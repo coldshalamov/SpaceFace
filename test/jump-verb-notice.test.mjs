@@ -35,7 +35,17 @@ test('refusal lines name the cause and the fix with the world numbers', () => {
   );
   assert.equal(
     jumpAbortText({ reason: 'credits', creditsNeeded: 230, creditsHeld: 45 }),
-    'Gate toll 230 cr — purse holds 45 cr. Earn it at a dock.',
+    'Gate toll 230 cr — purse holds 45 cr, 185 cr short. Earn it at a dock.',
+  );
+  // SHIFT-20: the gap is the toll less the purse, so it can be read without doing the sum.
+  assert.equal(
+    jumpAbortText({ reason: 'credits', creditsNeeded: 230, creditsHeld: 0 }),
+    'Gate toll 230 cr — purse holds 0 cr, 230 cr short. Earn it at a dock.',
+  );
+  // A refusal whose purse already covers the toll has no gap to name; nothing is invented.
+  assert.equal(
+    jumpAbortText({ reason: 'credits', creditsNeeded: 230, creditsHeld: 230 }),
+    'Gate toll 230 cr — purse holds 230 cr. Earn it at a dock.',
   );
   assert.equal(jumpAbortText({ reason: 'cooldown', cooldownS: 8.4 }), 'Drive cooling — 9s');
 });
@@ -264,6 +274,6 @@ test('end to end: refusing a broke purser voices one toll line and no chart succ
     coursePayload: { type: 'sector', sectorId: 'sector_test_b', path: null, label: 'Test Toll Gate' },
   });
   assert.equal(ok, true);
-  assert.deepEqual(toasts.map((t) => t.text), ['Gate toll 230 cr — purse holds 5 cr. Earn it at a dock.'],
+  assert.deepEqual(toasts.map((t) => t.text), ['Gate toll 230 cr — purse holds 5 cr, 225 cr short. Earn it at a dock.'],
     'exactly one player-visible line: the refusal, with the fix');
 });

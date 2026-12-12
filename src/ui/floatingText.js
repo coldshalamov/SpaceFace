@@ -10,6 +10,7 @@ import { FACTION_BY_ID } from '../data/factions.js';
 import { SALVAGE_RIGHTS_KIND, salvageRightsItemsOf, isCreditChipPickup } from '../data/killRewards.js';
 import { STATION_BY_ID } from '../data/sectors.js';
 import { successfulPickupAmount } from '../core/pickupAcceptance.js';
+import { formatCredits } from '../core/numberFormat.js';
 import { damageLayer, admitLayerVoice } from '../audio/hitVoice.js';
 import { shouldHideOwnRepDelta } from '../story/endings/publicIdentity.js';
 import { lawStandingFoldFor } from './lawStandingFold.js';
@@ -67,11 +68,16 @@ export function miningYieldReportedAmount(payload) {
   return Number.isFinite(qty) && qty > 0 ? Math.floor(qty) : 0;
 }
 
+/** A salvage-rights gain reads through the shared money formatter: signed, grouped in the player's locale. */
+export function salvageRightsGainText(amount, state = null) {
+  return formatCredits(amount, state, { sign: true, unit: 'SALVAGE RIGHTS' });
+}
+
 export function pickupFloatingTextSpec(payload) {
   const qty = successfulPickupAmount(payload);
   if (qty <= 0) return null;
   if (payload && payload.kind === SALVAGE_RIGHTS_KIND) {
-    return { qty, text: '+' + qty + ' SALVAGE RIGHTS', cls: 'sf-ft--rights' };
+    return { qty, text: salvageRightsGainText(qty), cls: 'sf-ft--rights' };
   }
   if (isCreditChipPickup(payload)) {
     return { qty, text: '+' + qty + ' cr', cls: 'sf-ft--credits' };
@@ -911,7 +917,7 @@ export function createFloatingText(ctx) {
   on('loot:drop', (p) => {
     if (!p || !p.pos || !Array.isArray(p.items)) return;
     const rights = salvageRightsItemsOf(p.items).reduce((n, it) => n + (Number(it.salvageRights) || 0), 0);
-    if (rights > 0) spawn('+' + rights + ' SALVAGE RIGHTS', 'sf-ft--rights', p.pos.x, p.pos.z, null, { life: 1.4, vy: 36 });
+    if (rights > 0) spawn(salvageRightsGainText(rights, state), 'sf-ft--rights', p.pos.x, p.pos.z, null, { life: 1.4, vy: 36 });
   });
   // Dash feedback is pure world VFX (violet afterburner burst in render/vfx.js) — no floating
   // "DASH" label; word-pop combat juice reads as arcade-corny for a thruster impulse.

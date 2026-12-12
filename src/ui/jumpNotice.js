@@ -12,6 +12,7 @@
 // own moment.
 
 import { techDisplayName } from '../data/tech.js';
+import { formatCredits } from '../core/numberFormat.js';
 
 export const JUMP_ABORT_TTL_S = 3.5;
 
@@ -47,7 +48,11 @@ export function jumpAbortText(payload) {
     const needed = Number(payload && payload.creditsNeeded);
     const held = Number(payload && payload.creditsHeld);
     if (Number.isFinite(needed) && needed > 0 && Number.isFinite(held)) {
-      return `Gate toll ${needed.toLocaleString('en-US')} cr — purse holds ${held.toLocaleString('en-US')} cr. Earn it at a dock.`;
+      // The gap is the world's own two numbers subtracted — never a second toll calculation.
+      // A purse that already covers the toll (a stale refusal) has no gap to name.
+      const short = needed - Math.max(0, held);
+      const gap = short > 0 ? `, ${formatCredits(short)} short` : '';
+      return `Gate toll ${formatCredits(needed)} — purse holds ${formatCredits(held)}${gap}. Earn it at a dock.`;
     }
     return 'Not enough credits for the gate toll';
   }

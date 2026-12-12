@@ -80,10 +80,20 @@ test('the shell shows the menu title, and a raw sector id is never the window ti
   assert.equal(doc.title, 'SpaceFace');
   assert.equal(doc.title.includes('Helios'), false);
 
+  // SHIFT-05: a raw id is never printed, and a flight with no readable sector (a jump in
+  // between) keeps its mode word alone — no menu fallback, no dangling separator.
   const refused = composeWindowTitle(flightView({ sectorName: 'sector_helios_prime' }));
-  assert.equal(refused, 'SpaceFace');
+  assert.equal(refused, 'Adventure');
   assert.equal(refused.includes('sector_'), false);
-  assert.equal(composeWindowTitle(flightView({ sectorName: '—' })), 'SpaceFace');
+  assert.equal(composeWindowTitle(flightView({ sectorName: '—' })), 'Adventure');
+  assert.equal(composeWindowTitle(flightView({ sectorName: '' })), 'Adventure');
+  assert.equal(composeWindowTitle(flightView({ runKind: null, ruleset: 'swarm', sectorName: '' })), 'Swarm');
+  for (const sectorName of ['', '—', 'sector_helios_prime']) {
+    assert.doesNotMatch(composeWindowTitle(flightView({ sectorName })), /[—-]\s*$/, 'no trailing separator');
+  }
+  // No mode word and no sector still falls back to the menu identity.
+  assert.equal(composeWindowTitle({ mode: 'flight', sectorName: '' }), 'Flight');
+  assert.equal(composeWindowTitle({ mode: 'menu', sectorName: '' }), 'SpaceFace');
 });
 
 // Execute the real ui.init/destroy, with only unrelated visual mounts replaced.
@@ -211,10 +221,11 @@ test('the real UI root installs a state-driven title without a command bar or HU
   bus.emit('mission:updated', { missionId: 'race_fixture_4242' });
   expectTitle('Adventure — Ceres Belt');
 
-  // Neither unknown IDs nor unrelated debug/per-tick changes become title text.
+  // Neither unknown IDs nor unrelated debug/per-tick changes become title text. SHIFT-05: a
+  // flight whose sector cannot be named (the gap during a jump) keeps its mode word alone.
   state.world.currentSectorId = 'sector_unknown_4242';
   bus.emit('sector:enter', { sectorId: state.world.currentSectorId });
-  expectTitle('SpaceFace');
+  expectTitle('Adventure');
   state.world.currentSectorId = 'sector_ceres_belt';
   bus.emit('sector:enter', { sectorId: state.world.currentSectorId });
   state.world.currentSectorId = 'sector_helios_prime';

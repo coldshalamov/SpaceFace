@@ -5,6 +5,7 @@ import { starvedIndustryNeedFor } from '../systems/economy.js';
 import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { rockName } from './asteroid/rockNames.js';
 import { SECTORS } from '../data/sectors.js';
+import { FACTION_BY_ID } from '../data/factions.js';
 import {
   CONFLICT_REACTION_SURFACES,
   selectConflictReaction,
@@ -35,12 +36,29 @@ export function combatOpen(state) {
   return !!(state && state.combat && state.combat.active);
 }
 
+// One side of a declared war, in words. The live producer (factions._refreshConflictState)
+// sends `sides` as the pair key's raw ids and `sideNames` as the authored names, in the same
+// order, so the authored name wins; an id that resolves to a faction reads as that faction; a
+// bare display word passes through. Anything still id-shaped is not a name: it reads as nothing.
+function warSideName(payload, index) {
+  const named = Array.isArray(payload.sideNames) ? payload.sideNames[index] : null;
+  if (typeof named === 'string' && named.trim()) return named.trim();
+  const side = Array.isArray(payload.sides) ? payload.sides[index] : null;
+  if (typeof side !== 'string' || !side.trim()) return null;
+  const faction = FACTION_BY_ID.get(side.trim());
+  // The same short name the producer writes into `sideNames`, so both paths read alike.
+  if (faction && (faction.short || faction.name)) return faction.short || faction.name;
+  return /[_:]/.test(side) ? null : side.trim();
+}
+
 export function declaredWarHeadline(payload) {
   if (!payload || !payload.pairKey) return null;
   if (payload.tension != null && Number(payload.tension) < WAR_THRESHOLD) return null;
-  const sides = Array.isArray(payload.sides) && payload.sides.length
-    ? payload.sides.filter(Boolean).join(' and ')
-    : 'Two houses';
+  // Source order is kept: the first side the front names reads first. The payload carries no
+  // initiator, so the line names both houses and never says which one started it.
+  const first = warSideName(payload, 0);
+  const second = warSideName(payload, 1);
+  const sides = first && second && first !== second ? `${first} and ${second}` : 'Two houses';
   return {
     text: `${sides} are at war.`,
     kind: 'war_declared',

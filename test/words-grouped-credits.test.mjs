@@ -16,9 +16,9 @@ import { bestKnownSellOffers } from '../src/ui/galaxyMap.js';
 
 test('the jump notice names a four-figure toll grouped', () => {
   const line = jumpAbortText({ reason: 'credits', creditsNeeded: 12450, creditsHeld: 312 });
-  assert.equal(line, 'Gate toll 12,450 cr — purse holds 312 cr. Earn it at a dock.');
+  assert.equal(line, 'Gate toll 12,450 cr — purse holds 312 cr, 12,138 cr short. Earn it at a dock.');
   assert.equal(jumpAbortText({ reason: 'credits', creditsNeeded: 950, creditsHeld: 40 }),
-    'Gate toll 950 cr — purse holds 40 cr. Earn it at a dock.', 'small money stays plain');
+    'Gate toll 950 cr — purse holds 40 cr, 910 cr short. Earn it at a dock.', 'small money stays plain');
 });
 
 test('the chart remembers sell offers grouped, largest first', () => {

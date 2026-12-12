@@ -82,9 +82,11 @@ export function composeWindowTitle(view, menuTitle = MENU_TITLE) {
   const mode = typeof view.mode === 'string' ? view.mode : '';
   if (mode !== 'flight' && mode !== 'paused') return menu;
   const label = resolveLabel(view);
+  if (!label) return menu;
+  // A jump leaves the world with no sector for a moment. The flight is still the flight, so the
+  // title keeps its mode word alone — never a dangling separator, never a raw id.
   const sector = displaySector(view.sectorName);
-  if (!label || !sector) return menu;
-  return `${label} — ${sector}`;
+  return sector ? `${label} — ${sector}` : label;
 }
 
 export function syncWindowTitle(doc, view, menuTitle = MENU_TITLE) {

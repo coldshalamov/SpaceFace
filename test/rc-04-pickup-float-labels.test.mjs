@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { pickupFloatingTextSpec } from '../src/ui/floatingText.js';
+import { pickupFloatingTextSpec, salvageRightsGainText } from '../src/ui/floatingText.js';
 import { SWARM_EVENT_POD_KIND } from '../src/systems/swarmEvents.js';
 import { MILL_ORE_KIND, MILL_ORE_CREDITS } from '../src/systems/asteroidMillArena.js';
 import { SWARM_REPAIR_KIND } from '../src/systems/swarmSupply.js';
@@ -62,6 +62,14 @@ test('credit chips and salvage rights are unchanged', () => {
   assert.equal(chip.text, '+40 cr');
   const rights = pickupFloatingTextSpec(pod('salvage_rights', 2, { salvageRights: 2 }));
   assert.equal(rights.text, '+2 SALVAGE RIGHTS');
+});
+
+test('SHIFT-14: a large salvage-rights gain keeps its sign and its grouping', () => {
+  const big = pickupFloatingTextSpec(pod('salvage_rights', 12450, { salvageRights: 12450 }));
+  assert.equal(big.text, '+12,450 SALVAGE RIGHTS');
+  assert.equal(big.qty, 12450, 'the spec still carries the raw count for callers');
+  assert.equal(salvageRightsGainText(12450, { settings: { locale: 'de-DE' } }), '+12.450 SALVAGE RIGHTS',
+    'the loot-drop mint reads the player\'s own locale through the shared formatter');
 });
 
 test('nothing in the spec can produce the word Item', () => {

@@ -126,6 +126,6 @@ test('X-04 completion names the pay and the kept home toll, once', () => {
 test('X-04 the refusal remedy names the earning path with world numbers', () => {
   assert.equal(
     jumpAbortText({ reason: 'credits', creditsNeeded: 194, creditsHeld: 120 }),
-    'Gate toll 194 cr — purse holds 120 cr. Earn it at a dock.',
+    'Gate toll 194 cr — purse holds 120 cr, 74 cr short. Earn it at a dock.',
   );
 });
