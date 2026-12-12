@@ -1,9 +1,13 @@
-// presentedFromTable: the one reader over the render table at the presented moment.
+// Both delivery routes read the accepted render-table pair at the drawn moment.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
-import { beginFrameRecord, presentedFromTable } from '../src/render/presentedFrameRecord.js';
-import { setActivePoseFeed } from '../src/core/simPoseTable.js';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter, sampleRenderPose } from '../src/core/renderTable.js';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
+
+const presentedFromTable = (reader, timeS, id, generation, out) =>
+  sampleRenderPose(reader, reader.bracket(timeS, {}), id, generation, out);
 
 const DT = 1 / 60;
 const body = (id, x, z, gen = id * 10, rot = 0) => ({
@@ -90,14 +94,19 @@ for (const transfer of [false, true]) {
         structuredClone(buffer, { transfer: [buffer] });
       }
     }
-    const feed = { active: true, tableReader: reader };
-    setActivePoseFeed(feed);
+    const display = createDisplaySample(), world = createPresentationWorld();
+    function begin(tick) {
+      const { snapshot } = reader.read(tick);
+      world.updateFromEntities([rock]);
+      world.applySharedPoseTable(snapshot, true, reader);
+      display.publish(world, tick * DT, 1, { active: true, tableReader: reader, snapshot });
+      return beginFrameRecord(state, display.sample((tick - 0.5) * DT), display, DT, DT);
+    }
     try {
       send(1, 0);
       reader.read(1);
       send(2, 10);
-      feed.snapshot = reader.read(2).snapshot;
-      const frame = beginFrameRecord(state, 0, { presentedTimeS: 1.5 * DT }, DT, DT);
+      const frame = begin(2);
       const reads = reader.getStats().reads;
       // The writer laps the ring, and the journal peeks, during the same display frame.
       for (let tick = 3; tick <= 10; tick++) {
@@ -108,10 +117,9 @@ for (const transfer of [false, true]) {
       assert.equal(reader.getStats().reads, reads + 8, 'only the explicit journal peeks read the table');
       rock.occupantGeneration++;
       send(11, 20);
-      feed.snapshot = reader.read(11).snapshot;
-      beginFrameRecord(state, 0, { presentedTimeS: 10.5 * DT }, DT, DT);
+      begin(11);
       assert.equal(frame.presented(9, {}).x, 20, 'same journal generation cannot blend a new occupant');
-    } finally { setActivePoseFeed(null); }
+    } finally { display.dispose(); }
   });
 }
 

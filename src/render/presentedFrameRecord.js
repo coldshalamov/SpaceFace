@@ -4,7 +4,7 @@
 // The renderer opens the record the moment the snapshot fence has chosen the frame's moment
 // (beginFrameRecord) and seals it once the camera has been solved on that same alpha
 // (sealFrameRecord). In between, `presented(id, out)` answers "where is this body drawn" through
-// this module's one reader (representative actors, Line roots, fence rows, the render table), so a
+// this module's one reader (representative actors, Line roots, the accepted display sample), so a
 // circle, a camera or a gun that reads it sits exactly under the hull the player sees.
 //
 // Shape of state.render.frameRecord (one object, mutated in place, never reallocated):
@@ -20,8 +20,6 @@
 //   presented(id, out) -> out | null   {x, z, rot} drawn position of a live body, or null
 
 import { getLatestSnapshotFence } from './snapshotFence.js';
-import { createRenderTableReader, getActiveRenderTable, sampleRenderPose } from '../core/renderTable.js';
-import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { representativeActorForId } from './representativeCombatActors.js';
 import { readFrameOrigin, readFrameOriginSeq } from './frameCoordinates.js';
 
@@ -66,16 +64,20 @@ export function presentedFrameEpoch() {
   return _frameOpen ? _frameEpoch : 0;
 }
 
-function resolveFencePose(fence, entityId, slotHint) {
-  const pose = fence.presentedPose(entityId, _fencePoseScratch, slotHint);
-  return pose && pose.valid === true ? pose : null;
+function resolveFencePose(fence, entity, slotHint) {
+  const pose = fence.presentedPose(entity.id, _fencePoseScratch, slotHint, undefined, undefined, entity.occupantGeneration);
+  return pose?.valid ? pose : null;
 }
 
-function fencePresentedPose(entity, slotHint = -1) {
-  if (!entity || entity.packetLineEndpoint || !Number.isSafeInteger(entity.id)) return null;
-  const fence = getLatestSnapshotFence();
-  if (!fence || typeof fence.presentedPose !== 'function') return null;
-  if (!_frameOpen || fence !== _frameFence) return resolveFencePose(fence, entity.id, slotHint);
+function fencePresentedPose(entity, slotHint, state) {
+  if (!Number.isSafeInteger(entity?.id)) return null;
+  const record = state?.render?.frameRecord;
+  // A held attachment keeps its packet pose until a matching frame is
+  // selected. A newly-created renderer must not pull it into the next world.
+  if (entity.packetLineEndpoint && !record?.frame) return null;
+  const fence = record?.frame ? record.display : _frameOpen ? _frameFence : getLatestSnapshotFence();
+  if (!fence?.presentedPose) return null;
+  if (!_frameOpen || fence !== _frameFence) return resolveFencePose(fence, entity, slotHint);
   let rec = _poseCache.get(entity.id);
   if (rec === undefined) {
     rec = { epoch: 0, valid: false, x: 0, y: 0, z: 0, rot: 0 };
@@ -84,46 +86,11 @@ function fencePresentedPose(entity, slotHint = -1) {
   if (rec.epoch !== _frameEpoch || rec.life !== entity.occupantGeneration) {
     rec.epoch = _frameEpoch;
     rec.life = entity.occupantGeneration;
-    const pose = resolveFencePose(fence, entity.id, slotHint);
+    const pose = resolveFencePose(fence, entity, slotHint);
     rec.valid = pose !== null;
     if (pose) { rec.x = pose.x; rec.y = pose.y; rec.z = pose.z; rec.rot = pose.rot; }
   }
   return rec.valid ? rec : null;
-}
-
-
-// ---- the render table at the presented moment ---------------------------------------------------
-// The RTB2 render table (core/renderTable.js) is the one table of body poses. This reads it at the
-// frame record's presented time: the bracketing slots, alpha clamped to [0,1], a hold on the newest
-// slot, never an extrapolation, never a lerp across an epoch change or a generation change.
-const _tableBracket = {};
-const _tablePoseScratch = { x: 0, z: 0, rot: 0 };
-/**
- * Pose of body `id` (life `generation`, 0/absent = any) at `timeS` from a render table reader.
- * Writes {x, z, rot} into `out` and returns it, or returns null when the table holds no row for
- * that life. `bracketScratch` is caller-owned reusable storage.
- */
-export function presentedFromTable(reader, timeS, id, generation, out, bracketScratch = _tableBracket) {
-  if (!reader || !Number.isFinite(timeS)) return null;
-  return sampleRenderPose(reader, reader.bracket(timeS, bracketScratch), id, generation, out);
-}
-
-let _tableReader = null;
-let _tableReaderFor = null;
-function tableReader() {
-  const table = getActiveRenderTable();
-  if (!table) return null;
-  if (_tableReaderFor !== table) {
-    _tableReaderFor = table;
-    try { _tableReader = createRenderTableReader(table); } catch { _tableReader = null; }
-  }
-  return _tableReader;
-}
-
-function readTablePose(state, entity, out) {
-  const rec = state && state.render && state.render.frameRecord;
-  if (!rec?.reader || !Number.isSafeInteger(entity?.id)) return null;
-  return sampleRenderPose(rec.reader, rec.pair, entity.id, entity.occupantGeneration, out);
 }
 
 function representativeAnchorPose(state, entity) {
@@ -151,27 +118,15 @@ function posedStructuralLineRoot(state, endpoint) {
     ? root : null;
 }
 
-/**
- * The entity's anchor at the drawn moment. Prefer a same-life representative actor or
- * bound Line root, then the legacy fence or newest-tick prevPos→pos blend. out must be
- * caller-owned ({x, z}); it is always written so a call
- * can never read a stale scratch.
- *
- * `slotHint` (optional) is the entity's presentation-world slot. Passing it resolves the
- * bracket rows through the pack's slot table instead of the entityId column; callers that do
- * not know the slot still get a per-pack probe cache in the fence, never a per-call scan.
- */
-export function readPresentedXZ(entity, alpha, out, slotHint = -1, state = null) {
+// Keep one answer for the cable socket, field, HUD and instanced draw.
+// Callers always copy the returned values before resolving another body.
+function drawnPose(entity, slotHint, state) {
   const frame = state?.render?.frameRecord;
-  if (frame?.transferring) {
-    out.x = entity?.pos?.x || 0;
-    out.z = entity?.pos?.z || 0;
-    return out;
-  }
-  const represented = representativeAnchorPose(state, entity);
-  if (Number.isFinite(represented?.pos?.x) && Number.isFinite(represented?.pos?.z)) {
-    out.x = represented.pos.x;
-    out.z = represented.pos.z;
+  if (frame?.transferring) return null;
+  const actor = representativeAnchorPose(state, entity);
+  const out = _fencePoseScratch;
+  if (Number.isFinite(actor?.pos?.x) && Number.isFinite(actor?.pos?.z)) {
+    out.x = actor.pos.x; out.z = actor.pos.z; out.rot = actor.rot || 0;
     return out;
   }
   const root = posedStructuralLineRoot(state, entity);
@@ -179,25 +134,13 @@ export function readPresentedXZ(entity, alpha, out, slotHint = -1, state = null)
     const origin = frame?.origin ?? readFrameOrigin(state, out);
     out.x = origin.x + root.position.x;
     out.z = origin.z + root.position.z;
+    out.rot = Number.isFinite(root.rotation?.y) ? -root.rotation.y : entity.rot || 0;
     return out;
   }
-  // A rock's drawn pose is the render table's (the instanced rock pool is fed from it).
-  if (entity && entity.type === 'asteroid' && readTablePose(state, entity, _tablePoseScratch)) {
-    out.x = _tablePoseScratch.x;
-    out.z = _tablePoseScratch.z;
-    return out;
-  }
-  const presented = fencePresentedPose(entity, slotHint);
-  if (presented) {
-    out.x = presented.x;
-    out.z = presented.z;
-    return out;
-  }
-  if (readTablePose(state, entity, _tablePoseScratch)) {
-    out.x = _tablePoseScratch.x;
-    out.z = _tablePoseScratch.z;
-    return out;
-  }
+  return fencePresentedPose(entity, slotHint, state);
+}
+
+function fallbackPosition(entity, alpha, out) {
   const pos = entity && entity.pos;
   const x = Number.isFinite(pos && pos.x) ? pos.x : 0;
   const z = Number.isFinite(pos && pos.z) ? pos.z : 0;
@@ -214,20 +157,7 @@ export function readPresentedXZ(entity, alpha, out, slotHint = -1, state = null)
   return out;
 }
 
-/**
- * The entity's heading at the drawn moment. The fence's presented heading is the one the
- * hull actually drew; the prevRot→rot shortest-path blend is the no-fence fallback.
- */
-export function readPresentedRot(entity, alpha, slotHint = -1, state = null) {
-  if (state?.render?.frameRecord?.transferring) return entity?.rot || 0;
-  const represented = representativeAnchorPose(state, entity);
-  if (represented) return represented.rot || 0;
-  const meshYaw = posedStructuralLineRoot(state, entity)?.rotation?.y;
-  if (Number.isFinite(meshYaw)) return -meshYaw;
-  if (entity && entity.type === 'asteroid' && readTablePose(state, entity, _tablePoseScratch)) return _tablePoseScratch.rot;
-  const presented = fencePresentedPose(entity, slotHint);
-  if (presented) return presented.rot;
-  if (readTablePose(state, entity, _tablePoseScratch)) return _tablePoseScratch.rot;
+function fallbackHeading(entity, alpha) {
   const rot = entity && Number.isFinite(entity.rot) ? entity.rot : 0;
   if (!Number.isFinite(alpha) || alpha >= 1) return rot;
   const prevRot = entity && Number.isFinite(entity.prevRot) ? entity.prevRot : rot;
@@ -243,13 +173,30 @@ export function readPresentedRot(entity, alpha, slotHint = -1, state = null) {
   return prevRot + delta * alpha;
 }
 
+export function readPresentedXZ(entity, alpha, out, slotHint = -1, state = null) {
+  const pose = drawnPose(entity, slotHint, state);
+  if (!pose) return fallbackPosition(entity, state?.render?.frameRecord?.transferring ? 1 : alpha, out);
+  out.x = pose.x;
+  out.z = pose.z;
+  return out;
+}
+
+export function readPresentedRot(entity, alpha, slotHint = -1, state = null) {
+  return drawnPose(entity, slotHint, state)?.rot
+    ?? fallbackHeading(entity, state?.render?.frameRecord?.transferring ? 1 : alpha);
+}
+
 function readPresented(rec, id, out) {
   const state = rec._state;
   const entity = state && state.entities && state.entities.get(id);
   if (!entity || entity.alive === false) return null;
-  if (entity.type === 'asteroid' && readTablePose(state, entity, out)) return out;
-  readPresentedXZ(entity, rec.alpha, out, -1, state);
-  out.rot = readPresentedRot(entity, rec.alpha, -1, state);
+  const pose = drawnPose(entity, -1, state);
+  if (pose) {
+    out.x = pose.x; out.z = pose.z; out.rot = pose.rot;
+  } else {
+    fallbackPosition(entity, rec.alpha, out);
+    out.rot = fallbackHeading(entity, rec.alpha);
+  }
   return out;
 }
 
@@ -262,7 +209,7 @@ export function frameRecordOf(state) {
     rec = {
       frame: 0, alpha: 1, sequence: -1, presentedTimeS: NaN, worldDt: 0, wallDt: 0,
       cameraSolved: false, camX: 0, camZ: 0, _state: state,
-      presented: null, origin: { x: 0, z: 0 }, reader: null, pair: {},
+      presented: null, origin: { x: 0, z: 0 }, display: null,
     };
     rec.presented = (id, out) => readPresented(rec, id, out);
     render.frameRecord = rec;
@@ -294,17 +241,7 @@ export function beginFrameRecord(state, alpha, fence, worldDt, wallDt) {
   rec.alpha = !rec.transferring && Number.isFinite(alpha) ? Math.max(0, Math.min(1, alpha)) : 1;
   rec.sequence = fence && Number.isFinite(fence.sequence) ? fence.sequence : -1;
   rec.presentedTimeS = fence && Number.isFinite(fence.presentedTimeS) ? fence.presentedTimeS : NaN;
-  if (fence?.pair) {
-    rec.reader = rec.transferring ? null : fence.reader;
-    rec.pair = fence.pair;
-  } else {
-    const feed = getActivePoseFeed();
-    const accepted = feed?.active && feed.tableReader ? feed.snapshot : null;
-    rec.reader = !rec.transferring && Number.isFinite(rec.presentedTimeS)
-      ? (feed ? (accepted ? feed.tableReader : null) : tableReader()) : null;
-    if (rec.reader) rec.reader.bracket(rec.presentedTimeS, rec.pair, accepted);
-    else rec.pair.slotA = rec.pair.slotB = null;
-  }
+  rec.display = rec.transferring ? null : fence;
   rec.worldDt = Number.isFinite(worldDt) ? worldDt : 0;
   rec.wallDt = Number.isFinite(wallDt) ? wallDt : 0;
   rec.cameraSolved = false;

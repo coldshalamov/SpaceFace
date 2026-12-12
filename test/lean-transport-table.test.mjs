@@ -16,10 +16,8 @@ import {
   createRenderTable,
   createRenderTableReader,
   createRenderTableWriter,
-  getActiveRenderTable,
   poseSpanAlpha,
   resolveExtrapolationAlpha,
-  setActiveRenderTable,
 } from '../src/core/renderTable.js';
 import { readDying } from '../src/combat/lifecycle.js';
 
@@ -57,14 +55,8 @@ function advance(state, writer, ticks = 1, move = 1) {
 
 const rowField = (slot, row, field) => slot.rows[row * RENDER_ROW_STRIDE + field];
 
-test('lean transport is the default wire and the active table is a plain slot', () => {
+test('lean transport is the default wire', () => {
   assert.equal(TRANSPORT_LEAN_DEFAULT, true);
-  assert.equal(getActiveRenderTable(), null);
-  const t = createRenderTable({ capacity: 8, shared: false });
-  setActiveRenderTable(t);
-  assert.equal(getActiveRenderTable(), t);
-  setActiveRenderTable(null);
-  assert.equal(getActiveRenderTable(), null);
 });
 
 for (const shared of [false, true]) {

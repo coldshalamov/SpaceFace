@@ -69,7 +69,7 @@ import { RACING_RECORD_STORAGE_KEY } from '../systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from '../systems/racingGhosts.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
-  applyRenderVitals, createRenderTableReader, getActiveRenderTable, setActiveRenderTable, RENDER_ROW,
+  applyRenderVitals, createRenderTableReader, RENDER_ROW,
 } from './renderTable.js';
 import { SimEventRingConsumer } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
@@ -732,7 +732,6 @@ export function createSimLaneRuntime({
   // Only isolated pages can share the roster. Other pages receive compact
   // pose transfers on the independent port and durable events as spill rows.
   const { renderTableDescriptor, leanRingBuffer, leanRingShared } = initParts;
-  if (renderTableDescriptor) setActiveRenderTable(renderTableDescriptor);
   let leanActive = false;
   let lean = null;
   let leanDrainTimer = null;
@@ -3890,7 +3889,6 @@ export function createSimLaneRuntime({
       const leanStorage = lean.takeUnappliedStorage();
       if (leanStorage.length) applyClosingStorage({ storageOps: leanStorage });
     }
-    if (renderTableDescriptor && getActiveRenderTable() === renderTableDescriptor) setActiveRenderTable(null);
     poseFeed.active = false;
     closeCombatPictureSource();
     poseChannel?.port1.close();

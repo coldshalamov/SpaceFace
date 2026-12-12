@@ -1334,12 +1334,7 @@ export function sampleRenderPose(reader, pair, id, occupant, out, full = false, 
   return out;
 }
 
-// ---- the active table (one per realm) ---------------------------------------------------------
-let activeRenderTable = null;
-export function setActiveRenderTable(table) { activeRenderTable = table || null; }
-export function getActiveRenderTable() { return activeRenderTable; }
-
-// ---- pose alpha (same math as render/snapshotFence.js; B6 moves the fence onto these) -----------
+// Pose interpolation and bounded legacy coast helpers.
 
 const EXTRAPOLATION_MAX_HOPS = 24;
 const EXTRAPOLATION_MAX_HOP_WU = 40;

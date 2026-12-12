@@ -54,11 +54,19 @@ export function createDisplaySample() {
       this.presentedTimeS = Math.max(pair.slotA.simTime, Math.min(snap.simTime, displayTimeS));
       return pair.alpha;
     },
-    presentedPose(id, out = {}, hint = -1, alpha = pair.alpha, generation) {
+    presentedPose(id, out = {}, hint = -1, alpha = pair.alpha, generation, occupant) {
       const w = this.world;
       if (!w) return null;
       const slot = hint >= 0 && w.entityIds[hint] === id ? hint : w.getSlotForEntityId(id);
+      // A packet socket may precede mesh admission. It can use the
+      // accepted pair only for the same life, never a global reader.
+      if (!(slot >= 0) && occupant > 0 && this.reader) {
+        const pose = sampleRenderPose(this.reader, pair, id, occupant, out);
+        if (pose) pose.valid = true;
+        return pose;
+      }
       if (!(slot >= 0) || !w.alive[slot] || w.doomed[slot] || w.allocatedAt[slot] > this.allocation
+          || (occupant > 0 && w.occupantGenerations[slot] > 0 && w.occupantGenerations[slot] !== occupant)
           || (generation != null && w.slotGenerations[slot] !== generation)) return null;
       out.valid = true;
       if (this.reader && sampleRenderPose(this.reader, pair, id, w.occupantGenerations[slot], out,

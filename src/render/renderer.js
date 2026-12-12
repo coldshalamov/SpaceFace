@@ -1256,7 +1256,8 @@ function refreshEntityViewSlot(owner, world, slot, entity, mesh, visualRadius, r
       && mesh.userData?.combatActorEpoch != null
       && mesh.userData.combatActorEpoch === owner.state.render?.combatActors?.epoch
       && representativeActorForId(owner.state, entity.id) === entity) return;
-  world.refreshVisibleEntity(slot, entity, visualRadius);
+  world.refreshVisibleEntity(slot, entity, visualRadius,
+    mesh.userData?.combatActorEpoch == null ? owner._snapshotFence?.reader : null);
 }
 
 // rfx shadowCadence: drifting/tumbling asteroid instance uploads re-arm the directional shadow
@@ -29198,18 +29199,8 @@ export const render = {
           refreshEntityViewSlot(this, world, slot, entity, mesh, viewRadius, retainPacketView);
         }
         const dirty = world.dirtyMasks[slot];
-        // E1 stop freeze-short: a row whose sim bytes stopped changing is not necessarily at
-        // rest — the presented clock may still be 1–3 ticks behind the authoritative stop.
-        // The fence's per-slot presented-sample token moves while that sample changes, so a
-        // clean row is re-posed until the drawn pose reaches the stop, then left alone.
-        // Packet roots also retain this write cadence. Animation may add to the base
-        // hull pose after the write, and socket caches consume the pose-write stamp.
-        const presentedToken = this._snapshotFence
-          && typeof this._snapshotFence.presentedSampleToken === 'function'
-          ? this._snapshotFence.presentedSampleToken(slot, entityId) : 0;
-        const tokenChanged = presentedToken !== 0
-          && (userData.sfPresentedSampleToken !== presentedToken
-            || userData.sfPresentedSampleEntityId !== entityId);
+        // An additive motion callback needs the hull's base bank again
+        // even when the ship is parked. Other roots use the pose delta.
         const isPlayer = !!(packedFlags & PRESENTATION_FLAGS.PLAYER)
           || entityId === this.state.playerId
           || !!(entity && entity.id === this.state.playerId);
@@ -29231,13 +29222,11 @@ export const render = {
         // here so the draw guard/manager can never hide it for the rest of this binding.
         if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
         if ((dirty & (PRESENTATION_DIRTY.TRANSFORM | PRESENTATION_DIRTY.BINDING
-          | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot) || tokenChanged) {
+          | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot)
+            || (userData.hull && userData.updateAuthoredMotion)) {
           posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedAlpha);
           poseApplied = !!posed;
-          if (posed && presentedToken !== 0) {
-            userData.sfPresentedSampleToken = presentedToken;
-            userData.sfPresentedSampleEntityId = entityId;
-          }
+
           if (posed) this._persistentSubmitLanes.markDirty(entityId, 'transform');
           transformed++;
         } else {

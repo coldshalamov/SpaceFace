@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { displayFixture } from './helpers/displaySample.mjs';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
@@ -216,7 +217,6 @@ test('retained packet rows skip the second identical world refresh on matched mo
     const meshes = new Map();
     let refreshes = 0;
     let authored = 0;
-    let pendingTokenReads = 0;
     const refresh = world.refreshVisibleEntity;
     world.refreshVisibleEntity = (...args) => { refreshes++; return refresh(...args); };
     const owner = Object.assign(Object.create(render), {
@@ -224,10 +224,7 @@ test('retained packet rows skip the second identical world refresh on matched mo
       _presentationQueries: createPresentationQueries(world), _presentationQueryOptions: {},
       _entityFrame: createRenderEntityFrame(), _entityViewDiagnostics: {}, _hlodDiagnostics: {},
       _persistentSubmitLanes: createPersistentSubmitLanes(), _creditChipSubmittable: [],
-      _snapshotFence: { latestSnapshot: () => null, presentedSampleToken(_slot, id) {
-        if (meshes.get(id).userData.pipelinesPending) pendingTokenReads++;
-        return state.tick;
-      } },
+      _snapshotFence: { latestSnapshot: () => null },
       _queueHiddenSubtreeFreeze() {},
       _frameMembrane: { origin: { x: 0, z: 0 } },
       _entityViewCullBounds: () => ({ x: state.tick * 3, z: 0, halfX: 230, halfZ: 120,
@@ -273,7 +270,7 @@ test('retained packet rows skip the second identical world refresh on matched mo
       const ship = meshes.get(shipId);
       shipPoseFrames.push([ship.visible, ship.userData.hull.rotation.x, ship.userData.sfPoseWriteSeq]);
     }
-    return { frames, shipPoseFrames, authored, refreshes, pendingTokenReads,
+    return { frames, shipPoseFrames, authored, refreshes,
       resizedRadius: world.radii[world.handleForEntityId(1).slot] };
   }
   const baseline = run(false);
@@ -290,8 +287,63 @@ test('retained packet rows skip the second identical world refresh on matched mo
   assert.deepEqual(retained.shipPoseFrames, baseline.shipPoseFrames);
   assert.ok(retained.shipPoseFrames.every(([visible, bank, seq], index) =>
     visible && bank === 0.375 && seq === index + 1), 'each stationary ship frame resets base bank before animation');
-  assert.equal(retained.pendingTokenReads, 1);
   t.diagnostic(`world slot refreshes ${baseline.refreshes} → ${retained.refreshes}`);
+});
+
+test('a table-driven hulk turns between ticks and settles exactly despite a lagging facade', t => {
+  const world = createPresentationWorld();
+  const { display, publish } = displayFixture(world);
+  t.after(() => display.dispose());
+  const body = { id: 5, type: 'asteroid', occupantGeneration: 5, alive: true, radius: 8,
+    pos: { x: 0, y: 0, z: 0 }, flags: {}, data: {} };
+  const mesh = new THREE.Group();
+  const scene = new THREE.Scene();
+  scene.add(mesh);
+  const handle = world.allocateEntity(body);
+  world.bindMesh(handle, mesh, body, body.radius);
+  const state = { mode: 'flight', run: { kind: 'survival' }, simTime: 0, tick: 0,
+    entities: new Map([[body.id, body]]), render: {} };
+  const owner = Object.assign(Object.create(render), {
+    state, scene, _meshes: new Map([[body.id, mesh]]), _presentationWorld: world, _snapshotFence: display,
+    _presentationQueries: createPresentationQueries(world), _presentationQueryOptions: {},
+    _entityFrame: createRenderEntityFrame(), _entityViewDiagnostics: {}, _hlodDiagnostics: {},
+    _persistentSubmitLanes: createPersistentSubmitLanes(), _creditChipSubmittable: [],
+    _frameMembrane: { origin: { x: 0, z: 0 } }, _queueHiddenSubtreeFreeze() {},
+    _entityViewCullBounds: () => ({ x: 0, z: 0, halfX: 240, halfZ: 120, glassHalfX: 240, glassHalfZ: 120 }),
+    viewport: { width: 1280, height: 720 },
+  });
+  const commit = (tick, x, q) => {
+    state.tick = tick;
+    state.simTime = tick / 60;
+    publish([{ ...body, pos: { ...body.pos, x }, quat: { x: q, y: 0, z: 0, w: Math.sqrt(1 - q * q) } }], state.simTime);
+  };
+  const draw = time => {
+    const alpha = display.sample(time / 60);
+    owner._snapshotPresentationAlpha = alpha;
+    owner._snapshotPresentationSequence = display.sequence;
+    owner.syncEntityViews(alpha);
+  };
+  commit(1, 0, 0);
+  commit(2, 12, 0);
+  draw(1.5);
+  assert.ok(Math.abs(mesh.position.x - 6) < 1e-8);
+  draw(1.75);
+  assert.ok(Math.abs(mesh.position.x - 9) < 1e-8);
+  commit(3, 12, 0);
+  draw(2.25);
+  assert.equal(mesh.position.x, 12);
+  commit(4, 12, 0.6);
+  draw(3.25);
+  const quarter = mesh.quaternion.x;
+  draw(3.75);
+  assert.ok(quarter > 0 && mesh.quaternion.x > quarter && mesh.quaternion.x < 0.6);
+  commit(5, 12, 0.6);
+  draw(4.25);
+  assert.ok(Math.abs(mesh.quaternion.x - 0.6) < 1e-8);
+  assert.equal(world.x[world.getSlotForEntityId(body.id)], 12, 'the culling grid keeps the accepted body');
+  const stamp = mesh.userData.sfPoseWriteSeq;
+  draw(4.75);
+  assert.equal(mesh.userData.sfPoseWriteSeq, stamp, 'settled roots stop composing');
 });
 
 test('packet mesh admission uses the drawn recipe and loses authority when its life retires', (t) => {

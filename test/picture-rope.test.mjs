@@ -9,12 +9,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  createRenderTable, createRenderTableReader, createRenderTableWriter, setActiveRenderTable,
+  createRenderTable, createRenderTableReader, createRenderTableWriter,
   RENDER_ROW, RENDER_ROW_STRIDE,
 } from '../src/core/renderTable.js';
 import { createCommittedLineView, fillCommittedLine } from '../src/runtime/combatLineFrames.js';
 import { resolveTetherCableView } from '../src/render/masslinePresentation.js';
 import { presentedAnchorXZ } from '../src/render/presentedAnchor.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 
 const DT = 1 / 60;
 const WORLD_EPOCH = 7;
@@ -49,13 +52,20 @@ function makeWorld() {
   // The writer the worker lane runs: hull rows and the tether group in one seqlock window.
   const writer = createRenderTableWriter(table, { groups: { tether: fillCommittedLine } });
   const view = createCommittedLineView();
-  return { state, source, target, attachment, table, reader, latestOut, writer, view };
+  const bindings = createPresentationWorld();
+  const display = createDisplaySample();
+  return { state, source, target, attachment, reader, latestOut, writer, view, bindings, display };
 }
 
 function publish(world, tick) {
   world.state.tick = tick;
   world.state.simTime = tick * DT;
   world.writer.writeTick(world.state, tick, tick * DT, tick * 16);
+  const { snapshot } = world.reader.read(tick);
+  world.bindings.updateFromEntities([...world.state.entities.values()]);
+  world.bindings.applySharedPoseTable(snapshot, true, world.reader);
+  world.display.publish(world.bindings, tick * DT, WORLD_EPOCH,
+    { active: true, tableReader: world.reader, snapshot });
   return world.reader.latest(world.latestOut).slot;
 }
 
@@ -90,12 +100,11 @@ test('sockets resolve from the same bracket as the hulls during a hard orbit', (
   assert.equal(bx, 130);
 
   try {
-    setActiveRenderTable(world.table);
-    world.state.render.frameRecord = { presentedTimeS: 0.5 * DT, alpha: 0.5 };
+    beginFrameRecord(world.state, world.display.sample(0.5 * DT), world.display, DT, DT);
     assert.deepEqual(anchorOf(packetTarget, 0.5, world.state), { x: (ax + bx) / 2, z: 8 },
       'socket is the bracket midpoint the hull is drawn at, not the latest tick');
   } finally {
-    setActiveRenderTable(null);
+    world.display.dispose();
     delete world.state.render.frameRecord;
   }
   feed(world); // repeat present of the same tick must keep the bracket
@@ -125,17 +134,16 @@ test('a membership change snaps only the discontinuous end to its first valid sa
   world.attachment.targetGeneration = 41;
   world.state.player.tether.targetId = 9;
   try {
-    setActiveRenderTable(world.table);
     publish(world, 2);
     feed(world);
     const packetTarget = world.view.tether.target;
     assert.equal(packetTarget.id, 9);
     // Bracket midpoint between the old roster and the new body: snap to the new sample.
-    world.state.render.frameRecord = { presentedTimeS: 1.5 * DT, alpha: 0.5 };
+    beginFrameRecord(world.state, world.display.sample(1.5 * DT), world.display, DT, DT);
     assert.deepEqual(anchorOf(packetTarget, 0.5, world.state), { x: 500, z: -300 },
       'first active frame presents the new body itself — no blend to the previous id or origin');
   } finally {
-    setActiveRenderTable(null);
+    world.display.dispose();
     delete world.state.render.frameRecord;
   }
   const packetTarget = world.view.tether.target;
@@ -158,6 +166,9 @@ test('a skipped publication holds, then the committed cut removes the line', () 
   assert.equal(world.view.tether.target.id, 2);
   assert.deepEqual(anchorOf(world.view.tether.target, 1, world.state), { x: 100, z: 0 },
     'held socket stays on the last applied sample, never origin');
+  beginFrameRecord(world.state, world.display.sample(DT), world.display, DT, DT);
+  assert.deepEqual(anchorOf(world.view.tether.target, 1, world.state), { x: 136, z: 0 },
+    'the selected frame carries the held line along with its moving body');
 
   // The committed cut lands next tick.
   world.state.player.tether.active = false;

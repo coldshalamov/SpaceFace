@@ -49,7 +49,7 @@ const VIS_CACHE_CLEARED = Object.freeze({
   x: NaN, z: NaN, radius: NaN,
   boundsX: NaN, boundsZ: NaN, halfX: NaN, halfZ: NaN,
   originX: NaN, originZ: NaN, playerId: NaN, held: NaN,
-  motionEpoch: -1, motionX: NaN, motionZ: NaN,
+  turning: false, motionEpoch: -1, motionX: NaN, motionZ: NaN,
   result: false,
 });
 
@@ -703,6 +703,7 @@ export function createPresentationWorld(options = {}) {
       ? record.visualRevision >>> 0
       : 0;
     world.entityIds[slot] = entityId;
+    world.poseOffsets[slot] = 0;
     world.typeCodes[slot] = typeCode(record && record.entityType || entity && entity.type);
     world.flags[slot] = PRESENTATION_FLAGS.NONE;
     world.doomed[slot] = 0;
@@ -847,8 +848,13 @@ export function createPresentationWorld(options = {}) {
 
   function writeSharedPose(slot, x, y, z, rot, bank, pitch, qx = 0, qy = 0, qz = 0, qw = 0) {
     const turned = writeAttitude(slot, qx, qy, qz, qw);
+    // A quaternion can turn in place. Keep sampling that pair and write
+    // the final orientation once when consecutive endpoints agree again.
+    const entry = world.visCache[slot];
+    const lastTurn = entry.turning;
+    entry.turning = turned;
     const changed = writePoseScalars(slot, x, y, z, world.x[slot], world.y[slot], world.z[slot],
-      rot, bank, pitch, world.rot[slot], world.bank[slot], world.pitch[slot]) || turned;
+      rot, bank, pitch, world.rot[slot], world.bank[slot], world.pitch[slot]) || turned || lastTurn;
     if (changed) {
       markDirtyBits(slot, PRESENTATION_DIRTY.TRANSFORM);
       if (typeNames[world.typeCodes[slot]] === 'asteroid') asteroidDirty = true;
@@ -1006,8 +1012,13 @@ export function createPresentationWorld(options = {}) {
     return true;
   }
 
-  function refreshVisibleEntity(slot, entity, visualRadius = null) {
+  function refreshVisibleEntity(slot, entity, visualRadius = null, reader = null) {
     if (slot < 0 || slot >= world.capacity || world.alive[slot] !== 1 || !entity) return false;
+    // The table already placed this life in the culling grid. A late
+    // facade must not overwrite that pair or run a second pose comparison.
+    if (reader && reader === poseOwner && world.poseOffsets[slot] > 0 && world.entityRefs[slot] === entity) {
+      return refreshMetadata(slot, entity, visualRadius);
+    }
     if (PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP && world.entityRefs[slot] === entity) {
       const value = entity;
       const pos = value.pos && typeof value.pos === 'object' ? value.pos : EMPTY_OBJECT;
@@ -1637,7 +1648,8 @@ export function createPresentationWorld(options = {}) {
   function poseHasDelta(slot) {
     return world.prevX[slot] !== world.x[slot] || world.prevY[slot] !== world.y[slot]
       || world.prevZ[slot] !== world.z[slot] || world.prevRot[slot] !== world.rot[slot]
-      || world.prevBank[slot] !== world.bank[slot] || world.prevPitch[slot] !== world.pitch[slot];
+      || world.prevBank[slot] !== world.bank[slot] || world.prevPitch[slot] !== world.pitch[slot]
+      || world.visCache[slot].turning;
   }
 
   function clearDirty(slot, mask = PRESENTATION_DIRTY.ALL) {
