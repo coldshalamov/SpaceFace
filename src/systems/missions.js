@@ -6534,6 +6534,18 @@ export function missionReceiptFor(m, outcome, reason, settlement = {}) {
   const cause = m && m.cause && typeof m.cause === 'object' ? m.cause : null;
   const nextStationIds = setPieceReceipt && Array.isArray(setPieceReceipt.nextStationIds)
     ? [...setPieceReceipt.nextStationIds] : [];
+  // SHIFT-47: stamp the last known destination names so the archive still names the place
+  // after the static catalog entry is gone. Conditional below — no resolvable name, no field.
+  const destStationInfo = m && m.destStationId ? STATION_INFO.get(m.destStationId) : null;
+  const destParams = m && m.params && typeof m.params === 'object' ? m.params : {};
+  const destStationName = settlement.destStationName
+    || (m && (m.destStationName || m.destinationName || m.destName))
+    || destParams.destStationName || destParams.destinationName || destParams.destName
+    || (destStationInfo && destStationInfo.name) || null;
+  const destSectorInfo = (m && m.destSectorId ? SECTOR_BY_ID.get(m.destSectorId) : null)
+    || (destStationInfo && destStationInfo.sectorId ? SECTOR_BY_ID.get(destStationInfo.sectorId) : null);
+  const destSectorName = settlement.destSectorName || (m && m.destSectorName)
+    || destParams.destSectorName || (destSectorInfo && destSectorInfo.name) || null;
   const setPieceFields = (setPieceReceipt || (m && m.source === SET_PIECE_MISSION_SOURCE
     && cause && cause.chainId)) ? {
     chainId: setPieceReceipt && setPieceReceipt.chainId || cause && cause.chainId || null,
@@ -6565,6 +6577,8 @@ export function missionReceiptFor(m, outcome, reason, settlement = {}) {
     stationId: m && m.stationId || null,
     destStationId: m && m.destStationId || null,
     destSectorId: m && m.destSectorId || null,
+    ...(destStationName ? { destStationName } : {}),
+    ...(destSectorName ? { destSectorName } : {}),
     rewardCr,
     collateralRefundCr,
     collateralLostCr,

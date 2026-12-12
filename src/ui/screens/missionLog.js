@@ -2234,8 +2234,13 @@ export function recommendedActions(state, activeMissions, trackedMissionId) {
 function receiptDestinationLabel(receipt) {
   const stnInfo = receipt && receipt.destStationId ? STATION_INFO.get(receipt.destStationId) : null;
   if (stnInfo && stnInfo.name) return stnInfo.name;
+  // SHIFT-47: the catalog entry is gone — the name stamped at settle is the last known place.
+  if (receipt && typeof receipt.destStationName === 'string' && receipt.destStationName) {
+    return receipt.destStationName;
+  }
   const secInfo = receipt && receipt.destSectorId ? SECTOR_BY_ID.get(receipt.destSectorId) : null;
-  return secInfo && secInfo.name ? secInfo.name : '';
+  if (secInfo && secInfo.name) return secInfo.name;
+  return receipt && typeof receipt.destSectorName === 'string' ? receipt.destSectorName : '';
 }
 
 function receiptOutcomeLabel(outcome) {
