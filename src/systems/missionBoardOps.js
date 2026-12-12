@@ -121,124 +121,123 @@ export const missionBoardOps = {
       }
       return board;
     }
-    // External causal POI leads are durable player-earned rows, not epoch rerolls. Carry their
-    // still-valid identities through an ordinary board refresh while keeping the source bounded.
+    // fh2-sector-mission-board-retained-single-pass: classify previousSlots in ONE loop into
+    // the same retained buckets the old separate filter passes filled, applying the same source,
+    // expiry, validation and cap rules. Buckets keep previousSlots order (a length cap takes the
+    // first matches, exactly as filter().slice() did), board assembly below keeps the old bucket
+    // order, and generated offers still follow onboarding/first-trade. Checks stay independent
+    // (no else-if) so a row matching two predicates keeps both seats, as the filters did.
     const previousSlots = board && Array.isArray(board.slots) ? board.slots : [];
-    const retainedPoiOffers = previousSlots.filter((offer) => offer && offer.source === 'poiBehavior'
-      && (!Number.isFinite(offer.expiresAtEpoch) || offer.expiresAtEpoch > epoch))
-      .slice(0, POI_CAUSAL_BOARD_CAP);
-    // Landmark surveys are player-earned authored work, not an epoch reroll. Keep only the current
-    // validated shape so a stale/corrupt saved offer cannot survive a board refresh.
-    const retainedLandmarkOffers = previousSlots.filter((offer) => (
-      offer && offer.source === LANDMARK_QUEST_SOURCE && validateLandmarkQuestOffer(offer)
-    ));
-    // An in-flight set-piece chain is authored progress, not an expiring procedural roll. Preserve
-    // every sibling/recovery row through board refresh; its cause is the save-safe chain cursor.
-    const retainedSetPieceOffers = previousSlots.filter((offer) => (
-      offer && offer.source === SET_PIECE_MISSION_SOURCE && setPieceCauseOf(offer)
-    ));
-    // G06 first-trade teach offer is once-per-run authored progress — keep it through epoch refresh
-    // until accepted or expired so ensureBoard cannot swallow the corridor lesson.
-    const retainedFirstTradeOffers = previousSlots.filter((offer) => (
-      offer && offer.source === 'firstTradeContract'
-      && (!Number.isFinite(offer.expiresAtEpoch) || offer.expiresAtEpoch > epoch)
-    )).slice(0, 1);
-    // Ghost-convoy lane bounties are once-per-run authored progress minted from real lane losses:
-    // the news line told the player exactly which station holds this row, so a board refresh must
-    // not swallow it (the ledger never re-fires a lane, so a dropped row kills the arc for the save).
-    // No slice cap: lossLedger mints one row per faction lane and never re-mints a lane, and two
-    // lanes can post to one desk — a cap of one deleted the second lane's row for the save.
-    const retainedGhostConvoyOffers = previousSlots.filter((offer) => (
-      offer && offer.source === 'ghostConvoyRumor'
-    ));
-    // One salvage contract minted from a completed cargo-kill sale. The news line names this
-    // station, so a board refresh must not drop the row before the player can take it.
-    const retainedCargoKillOffers = previousSlots.filter((offer) => (
-      offer && offer.source === 'cargoKillChain'
-      && (!Number.isFinite(offer.expiresAtEpoch) || offer.expiresAtEpoch > epoch)
-    )).slice(0, 1);
-    // Wreck-communicator contracts are discovery progress, not an epoch reroll: the player found
-    // the signal, so the row survives refresh until it is accepted. Stable point-derived ids
-    // keep the ingest dedupe honest; settle receipts still block a completed offer's replay.
-    // No slice cap: salvage._offerFromPoint is one-shot (point.offered), so a dropped row can
-    // never re-emit — capping retention deletes authored discovery work for the save.
-    const retainedSalvageOffers = previousSlots.filter((offer) => (
-      offer && offer.source === 'salvage'
-      && (!Number.isFinite(offer.expiresAtEpoch) || offer.expiresAtEpoch > epoch)
-    ));
-    // Ecology site offers are emitted once and then offersEmitted stays set forever — they
-    // cannot re-emit, so retention is the only place the contract lives. No slice cap: a
-    // multi-desk site (Ashfall Reach carries nine authored rows, Charon seven) posts them all
-    // to one station, and any cap silently deletes the excess authored work (D132).
-    const retainedEcologyOffers = previousSlots.filter((offer) => (
-      offer && offer.source === 'ecology'
-      && (!Number.isFinite(offer.expiresAtEpoch) || offer.expiresAtEpoch > epoch)
-    ));
-    // B7 follow-ons are the contract the set piece just became. A refresh must not
-    // eat them before the player can take the salvage, the escape, or the tow.
-    const retainedSetPieceFollowOns = previousSlots.filter((offer) => (
-      offer && offer.source === SET_PIECE_FOLLOW_ON_SOURCE
-      && (!Number.isFinite(offer.expiresAtEpoch) || offer.expiresAtEpoch > epoch)
-    )).slice(0, 4);
-    // B5's three authored choices are tutorial progress, not disposable procedural rows. Keep them
-    // together through an epoch refresh until the player accepts one; acceptMission withdraws the
-    // two unchosen siblings atomically before publishing mission:accepted.
-    const retainedOnboardingChoices = previousSlots.filter((offer) => (
-      offer && offer.source === ONBOARDING_CHOICE_SOURCE
-      && state.onboarding && state.onboarding.active && !state.onboarding.finished
-    )).slice(0, ONBOARDING_CHOICE_LOOPS.length);
-    // PQ-019C: an authored heist row (standing contract or its one reduced-stake recovery) is
-    // authored progress, not a procedural roll. Carry it through an epoch refresh; _syncHeistOffer
-    // re-posts the standing row only when none is present, so a pending recovery is never replaced.
-    const retainedHeistOffers = previousSlots.filter((offer) => (
-      offer && offer.type === PQ019C_HEIST_TYPE
-    )).slice(0, 1);
-    // W-TENDER: the standing tender row is authored work carried through refresh while unresolved
-    // — append-only, like the heist retention above. The fail-forward spot row carries only while
-    // its reason still stands (tenderSpotRowRetained: contract ore still aboard, inside its
-    // time_limit_s — the mega-heist retention's completedEndgamePull shape), so a row the pilot
-    // never accepted cannot sit on the desk board forever with its stale hold brief.
-    const retainedTenderOffers = previousSlots.filter((offer) => (
-      offer && (offer.type === TENDER_HAUL_TYPE
-        || (offer.source === TENDER_SPOT_SOURCE && tenderSpotRowRetained(state, offer, epoch)))
-    ));
-    // BREAKAWAY: the standing Third Shift row is authored progress for the same reason.
-    const retainedBreakawayOffers = previousSlots.filter((offer) => (
-      offer && offer.type === BREAKAWAY_RECOVERY_TYPE
-    )).slice(0, 1);
-    // SF-143: the standing Counterweight Watch row is authored progress the same way.
-    const retainedCounterweightOffers = previousSlots.filter((offer) => (
-      offer && offer.type === COUNTERWEIGHT_WATCH_TYPE
-    )).slice(0, 1);
-    // PB-MIS-E: the two Forge yard rows are authored work kept through refresh while un-settled —
-    // `_syncYardContractOffers` decides re-post by the durable yardContracts ledger, not epoch.
-    const retainedYardOffers = previousSlots.filter((offer) => (
-      offer && offer.source === YARD_WORK_SOURCE
-    ));
-    const retainedAuthoredSetPieces = previousSlots.filter((offer) => (
-      offer && offer.source === AUTHORED_SET_PIECE_SOURCE
-    ));
-    const retainedMegaHeists = previousSlots.filter((offer) => (
-      offer && offer.source === MEGA_HEIST_SOURCE
-      && !completedEndgamePull(state, offer.params && offer.params.megaHeistId)
-    ));
-    const retainedCapitalBoss = previousSlots.filter((offer) => (
-      offer && offer.source === CAPITAL_BOSS_SOURCE
-      && !completedEndgamePull(state, offer.params && offer.params.capitalBossId)
-    ));
-    // postBoardOffer rows are posted authored work kept until accepted — same
-    // class as the other player-earned retentions; acceptMission withdraws them.
-    // One-shot emitters belong here too: The Lost Coils latches `own.offers[id]` before the row
-    // can post again, an aftermath cause parked at `offered` is never reopened, black-flag rows
-    // carry their own eligibility pruning (blackFlagMissions.refresh), and the Book-4 DOUBLED
-    // interdiction choice stands until taken or the book closes (_syncDoubledInterdictionOffer
-    // strips it the moment it is no longer live). Dropping any of them on the 600 s rebuild
-    // deleted a contract class the player could never see again.
-    const retainedPostedOffers = previousSlots.filter((offer) => (
-      offer && ([POSTED_BOARD_SOURCE, 'mercyService', 'wreckCourt',
-        'uniqueWreck', 'encounterAftermath', 'blackFlag'].includes(offer.source)
-        || offer.storyTag === 'campaign47a:b4:doubled')
-    ));
+    const retainedPoiOffers = [];
+    const retainedLandmarkOffers = [];
+    const retainedSetPieceOffers = [];
+    const retainedFirstTradeOffers = [];
+    const retainedGhostConvoyOffers = [];
+    const retainedCargoKillOffers = [];
+    const retainedSalvageOffers = [];
+    const retainedEcologyOffers = [];
+    const retainedSetPieceFollowOns = [];
+    const retainedOnboardingChoices = [];
+    const retainedHeistOffers = [];
+    const retainedTenderOffers = [];
+    const retainedBreakawayOffers = [];
+    const retainedCounterweightOffers = [];
+    const retainedYardOffers = [];
+    const retainedAuthoredSetPieces = [];
+    const retainedMegaHeists = [];
+    const retainedCapitalBoss = [];
+    const retainedPostedOffers = [];
+    const postedRetainedSources = new Set([POSTED_BOARD_SOURCE, 'mercyService', 'wreckCourt',
+      'uniqueWreck', 'encounterAftermath', 'blackFlag']);
+    const onboardingActive = !!(state.onboarding && state.onboarding.active && !state.onboarding.finished);
+    for (const offer of previousSlots) {
+      if (!offer) continue;
+      const live = !Number.isFinite(offer.expiresAtEpoch) || offer.expiresAtEpoch > epoch;
+      // External causal POI leads are durable player-earned rows, not epoch rerolls. Carry their
+      // still-valid identities through an ordinary board refresh while keeping the source bounded.
+      if (offer.source === 'poiBehavior' && live
+        && retainedPoiOffers.length < POI_CAUSAL_BOARD_CAP) retainedPoiOffers.push(offer);
+      // Landmark surveys are player-earned authored work. Keep only the current validated shape
+      // so a stale/corrupt saved offer cannot survive a board refresh.
+      if (offer.source === LANDMARK_QUEST_SOURCE && validateLandmarkQuestOffer(offer)) {
+        retainedLandmarkOffers.push(offer);
+      }
+      // An in-flight set-piece chain is authored progress, not an expiring procedural roll.
+      if (offer.source === SET_PIECE_MISSION_SOURCE && setPieceCauseOf(offer)) {
+        retainedSetPieceOffers.push(offer);
+      }
+      // G06 first-trade teach offer is once-per-run authored progress: keep it until accepted
+      // or expired so ensureBoard cannot swallow the corridor lesson.
+      if (offer.source === 'firstTradeContract' && live && retainedFirstTradeOffers.length < 1) {
+        retainedFirstTradeOffers.push(offer);
+      }
+      // Ghost-convoy lane bounties are once-per-run progress minted from real lane losses; the
+      // news line named this station, and the ledger never re-fires a lane. No cap: two lanes
+      // can post to one desk, and a cap of one deleted the second lane's row for the save.
+      if (offer.source === 'ghostConvoyRumor') retainedGhostConvoyOffers.push(offer);
+      // One salvage contract minted from a completed cargo-kill sale; the news line names this
+      // station, so a refresh must not drop it before the player can take it.
+      if (offer.source === 'cargoKillChain' && live && retainedCargoKillOffers.length < 1) {
+        retainedCargoKillOffers.push(offer);
+      }
+      // Wreck-communicator contracts are discovery progress: the player found the signal, so the
+      // row survives until accepted. No cap: salvage._offerFromPoint is one-shot (point.offered),
+      // so a dropped row can never re-emit.
+      if (offer.source === 'salvage' && live) retainedSalvageOffers.push(offer);
+      // Ecology site offers are emitted once (offersEmitted stays set forever): retention is
+      // the only place the contract lives. No cap: a multi-desk site posts many rows to one
+      // station, and any cap silently deletes the excess authored work (D132).
+      if (offer.source === 'ecology' && live) retainedEcologyOffers.push(offer);
+      // B7 follow-ons are the contract the set piece just became. A refresh must not eat them
+      // before the player can take the salvage, the escape, or the tow.
+      if (offer.source === SET_PIECE_FOLLOW_ON_SOURCE && live
+        && retainedSetPieceFollowOns.length < 4) retainedSetPieceFollowOns.push(offer);
+      // B5's three authored choices are tutorial progress. Keep them together through refresh
+      // until the player accepts one; acceptMission withdraws the two unchosen siblings.
+      if (offer.source === ONBOARDING_CHOICE_SOURCE && onboardingActive
+        && retainedOnboardingChoices.length < ONBOARDING_CHOICE_LOOPS.length) {
+        retainedOnboardingChoices.push(offer);
+      }
+      // PQ-019C: an authored heist row (standing contract or its one reduced-stake recovery) is
+      // authored progress. _syncHeistOffer re-posts only when none is present.
+      if (offer.type === PQ019C_HEIST_TYPE && retainedHeistOffers.length < 1) {
+        retainedHeistOffers.push(offer);
+      }
+      // W-TENDER: the standing tender row is authored work carried through refresh while
+      // unresolved. The fail-forward spot row carries only while its reason still stands
+      // (tenderSpotRowRetained: contract ore still aboard, inside its time_limit_s).
+      if (offer.type === TENDER_HAUL_TYPE
+        || (offer.source === TENDER_SPOT_SOURCE && tenderSpotRowRetained(state, offer, epoch))) {
+        retainedTenderOffers.push(offer);
+      }
+      // BREAKAWAY / SF-143: the standing Third Shift and Counterweight Watch rows are authored
+      // progress the same way.
+      if (offer.type === BREAKAWAY_RECOVERY_TYPE && retainedBreakawayOffers.length < 1) {
+        retainedBreakawayOffers.push(offer);
+      }
+      if (offer.type === COUNTERWEIGHT_WATCH_TYPE && retainedCounterweightOffers.length < 1) {
+        retainedCounterweightOffers.push(offer);
+      }
+      // PB-MIS-E: the two Forge yard rows are authored work kept while un-settled:
+      // _syncYardContractOffers decides re-post by the durable yardContracts ledger, not epoch.
+      if (offer.source === YARD_WORK_SOURCE) retainedYardOffers.push(offer);
+      if (offer.source === AUTHORED_SET_PIECE_SOURCE) retainedAuthoredSetPieces.push(offer);
+      if (offer.source === MEGA_HEIST_SOURCE
+        && !completedEndgamePull(state, offer.params && offer.params.megaHeistId)) {
+        retainedMegaHeists.push(offer);
+      }
+      if (offer.source === CAPITAL_BOSS_SOURCE
+        && !completedEndgamePull(state, offer.params && offer.params.capitalBossId)) {
+        retainedCapitalBoss.push(offer);
+      }
+      // postBoardOffer rows are posted authored work kept until accepted; acceptMission
+      // withdraws them. One-shot emitters belong here too (Lost Coils latch, aftermath cause
+      // parked at `offered`, black-flag rows prune themselves, the Book-4 DOUBLED choice stands
+      // until taken or the book closes). Dropping any on the 600 s rebuild deleted a contract
+      // class the player could never see again.
+      if (postedRetainedSources.has(offer.source)
+        || offer.storyTag === 'campaign47a:b4:doubled') retainedPostedOffers.push(offer);
+    }
     board = {
       refreshEpoch: epoch,
       slots: [
