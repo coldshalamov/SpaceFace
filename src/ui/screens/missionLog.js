@@ -29,6 +29,8 @@ export { objectiveText, continueRecap } from '../sim/missionRecap.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { starterRamSentence } from '../../data/starterJobs.js';
 import { labelCase } from '../labelCase.js';
+import { trackedJob } from '../trackedJob.js';
+import { calendarDay } from '../../data/worldCalendar.js';
 import { COMMODITY_BY_ID as CMDTY_BY_ID } from '../../data/commodities.js';
 import { confirm } from '../confirm.js';
 import { FACTION_BY_ID } from '../../data/factions.js';
@@ -276,7 +278,7 @@ function traceReadHtml(state, m) {
   const remaining = windowClock ? windowClock.remainingS : Math.max(0, (Number(m.deadline_s) || 0) - simTime);
   const clock = missionClockFrac(m, simTime);
   const urgent = !windowClock && remaining > 0 && remaining < 120;
-  return 'Tracing<b>' + Math.round(missionProgressFrac(m) * 100) + '%</b>'
+  return 'Tracing<b>' + (m.objectiveTarget > 0 ? Math.round(missionProgressFrac(m) * 100) + '%' : missionProgressCount(m)) + '</b>'
     + (clock != null ? '· <b' + (urgent ? ' class="is-threat"' : '') + '>' + escapeHtml(fmtTime(remaining)) + '</b><span class="orr-mdial__trace-left">' + (windowClock ? (windowClock.label || 'window left') : 'left') + '</span>' : '· no clock');
 }
 
@@ -288,22 +290,28 @@ function missionDialInnerHtml(state, m) {
   const remaining = windowClock ? windowClock.remainingS : Math.max(0, (Number(m.deadline_s) || 0) - simTime);
   const urgent = !windowClock && remaining > 0 && remaining < 120;
   const frac = missionProgressFrac(m);
+  const count = missionProgressCount(m);
   return '<span class="orr-mdial__face"><img src="' + escapeHtml(destArtUrl(m)) + '" alt="" decoding="async"></span>'
     + missionDialSvg({ progress: frac, time: clock, urgent })
     + '<div class="orr-mdial__ghost" aria-hidden="true"></div>'
-    + '<div class="orr-mdial__read"><span class="orr-mdial__pct">' + Math.round(frac * 100) + '<small>%</small></span>'
-    + '<span class="orr-mdial__w">Complete</span></div>'
+    + '<div class="orr-mdial__read"><span class="orr-mdial__pct">'
+    + (m.objectiveTarget > 0 ? Math.round(frac * 100) + '<small>%</small>' : count) + '</span>'
+    + '<span class="orr-mdial__w">' + (m.objectiveTarget > 0 ? count : 'Done') + '</span></div>'
     + (clock != null
       ? '<div class="orr-mdial__clock-read' + (urgent ? ' is-threat' : '') + '"><b>' + escapeHtml(fmtTime(remaining)) + '</b>' + (windowClock ? (windowClock.label || 'window left') : 'left') + '</div>'
       : '<div class="orr-mdial__clock-read">No clock</div>')
     + '<div class="orr-mdial__trace-read" hidden></div>';
 }
 
-/** How far a contract has come, 0..1. */
+function missionProgressCount(m) {
+  const progress = Math.max(0, Number(m?.objectiveProgress) || 0);
+  const target = Number(m?.objectiveTarget);
+  return target > 0 ? Math.min(progress, target) + ' of ' + target : String(progress);
+}
+
+/** An unknown total has no arc. Don't turn one delivery into an invented 100%. */
 function missionProgressFrac(m) {
-  const prog = Math.max(0, Number(m && m.objectiveProgress) || 0);
-  const tgt = Math.max(1, Number(m && m.objectiveTarget) || 1);
-  return Math.max(0, Math.min(1, prog / tgt));
+  return m?.objectiveTarget > 0 ? Math.min(1, Math.max(0, Number(m.objectiveProgress) || 0) / m.objectiveTarget) : 0;
 }
 
 /**
@@ -780,12 +788,8 @@ function missionTitle(m) {
 }
 
 function missionProgressLabel(m) {
-  const prog = Math.max(0, Number(m && m.objectiveProgress) || 0);
-  const tgt = Math.max(1, Number(m && m.objectiveTarget) || 1);
-  return Math.min(100, Math.round((prog / tgt) * 100)) + '% complete';
+  return m?.objectiveTarget > 0 ? Math.round(missionProgressFrac(m) * 100) + '% complete' : missionProgressCount(m) + ' done';
 }
-
-
 
 function cargoLoad(state) {
   const cargo = state && state.player && state.player.cargo;
@@ -2384,6 +2388,19 @@ export const missionLogScreen = {
     // Title. The campaign thread's headline, when one exists, is the one sentence under it.
     const head = el('header', 'k-title');
     head.appendChild(el('h1', 'k-display k-t-title', 'Missions'));
+    const jump = el('button', 'k-word k-word--fine sf-mlog-jump', 'Return to tracked work');
+    jump.type = 'button';
+    jump.hidden = true;
+    jump.addEventListener('click', () => {
+      const job = trackedJob(this._ctx.state);
+      if (!job || this._trackedRow?.dataset.id !== String(job.id)) { this._render(); return; }
+      this._select(job.id);
+      if (this._stageEl) this._stageEl.scrollTop = 0;
+      this._trackedRow?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+      this._trackedRow?.focus?.({ preventScroll: true });
+    });
+    head.appendChild(jump);
+    this._jump = jump;
     const storySub = el('p', 'k-t-emph k-62 sf-mlog-story-line');
     storySub.hidden = true;
     head.appendChild(storySub);
@@ -2472,9 +2489,10 @@ export const missionLogScreen = {
     this._careerHeader = careerH;
     this._careerEl = careerEl;
 
-    // Completed receipts, folded behind a fine Show/Hide word.
+    // One disclosure owns history. A settled job stays readable even when older jobs fold.
     const compH = el('div', 'k-row k-row--static sf-mlog-section-comp');
-    compH.appendChild(el('div', 'k-caps', 'Completed'));
+    this._compTitle = el('div', 'k-caps', 'Settled');
+    compH.appendChild(this._compTitle);
     const toggle = el('button', 'k-word k-word--fine sf-mlog-toggle', 'Show');
     toggle.type = 'button';
     toggle.setAttribute('aria-expanded', 'false');
@@ -2488,16 +2506,12 @@ export const missionLogScreen = {
     compList.hidden = true;
     body.appendChild(compList);
     this._compListEl = compList;
+    this._compToggle = toggle;
     this._compVisible = false;
-
     toggle.addEventListener('click', () => {
       this._compVisible = !this._compVisible;
-      compList.hidden = !this._compVisible;
-      toggle.textContent = this._compVisible ? 'Hide' : 'Show';
-      toggle.setAttribute('aria-expanded', this._compVisible ? 'true' : 'false');
       cue('confirm');
-      if (this._compVisible) this._renderCompleted();
-      if (this._corrVisible) this._renderCorridorLog();
+      this._renderCompleted();
       this._placeHand(true);
     });
 
@@ -2720,6 +2734,7 @@ export const missionLogScreen = {
 
   onShow(ctx) {
     if (ctx) this._ctx = ctx;
+    this._compVisible = false;
     this._render();
     this._arrive();
     cue('open');
@@ -2904,6 +2919,8 @@ export const missionLogScreen = {
     this._renderCareerChip(state);
     this._renderCommissions(state, entries);
 
+    this._trackedRow = null;
+    if (this._jump) this._jump.hidden = true;
     this._listEl.innerHTML = '';
 
     if (!activeMissions.length) {
@@ -2911,7 +2928,7 @@ export const missionLogScreen = {
         this._listEl.innerHTML = '<div class="sf-mlog-empty"><p class="k-sentence k-62">No active contracts. Visit a station board or bar to accept work.</p></div>';
       }
       this._renderChosen(state, null, tracked, entries);
-      if (this._compVisible) this._renderCompleted();
+      this._renderCompleted();
       if (this._corrVisible) this._renderCorridorLog();
       this._restoreFocusToken(focusToken);
       this._placeHand();
@@ -2951,6 +2968,7 @@ export const missionLogScreen = {
       const frac = missionProgressFrac(m);
       if (row.style && typeof row.style.setProperty === 'function') row.style.setProperty('--mlog-p', String(Math.round(frac * 1000) / 1000));
       if (m.id === tracked) {
+        this._trackedRow = row;
         row.classList.add('tracked');
         row.setAttribute('aria-description', 'Tracked');
       }
@@ -2983,7 +3001,7 @@ export const missionLogScreen = {
     this._listEl.appendChild(list);
 
     this._renderChosen(state, activeMissions.find((m) => m.id === this._focusedId) || null, tracked, entries);
-    if (this._compVisible) this._renderCompleted();
+    this._renderCompleted();
     if (this._corrVisible) this._renderCorridorLog();
     this._restoreFocusToken(focusToken);
     if (this._observeHangRows) this._observeHangRows();
@@ -3080,9 +3098,13 @@ export const missionLogScreen = {
     const hang = this._hangEl;
     if (!hang || !richDom() || !hang.style || typeof hang.style.setProperty !== 'function') return;
     const limit = Number(hang.clientHeight) || 0;
+    const hr = hang.getBoundingClientRect();
+    if (this._trackedRow && this._jump) {
+      const r = this._trackedRow.getBoundingClientRect();
+      this._jump.hidden = !limit || (r.top >= hr.top && r.bottom <= hr.bottom);
+    }
     const more = (Number(hang.scrollHeight) || 0) - (Number(hang.scrollTop) || 0) - limit > 2;
     if (!more || !(limit > 0)) { hang.style.removeProperty('--ml-cut'); return; }
-    const hr = hang.getBoundingClientRect();
     const z = archiveZoom(hang, hr);
     let cut = 0;
     for (const node of hang.querySelectorAll('.k-row')) {
@@ -3332,7 +3354,7 @@ export const missionLogScreen = {
     const frac = missionProgressFrac(m);
     const dial = el('div', 'orr-mdial');
     dial.setAttribute('role', 'img');
-    dial.setAttribute('aria-label', missionProgressLabel(m) + (clock != null ? ', ' + fmtTime(remaining) + ' left' : ''));
+    dial.setAttribute('aria-label', missionProgressLabel(m) + (m.objectiveTarget > 0 ? ', ' + missionProgressCount(m) : '') + (clock != null ? ', ' + fmtTime(remaining) + ' left' : ''));
     dial.innerHTML = missionDialInnerHtml(state, m);
     this._dialEl = dial;
     // The dial and the verbs under it (the DOM keeps the verbs after the terms, so keyboard order
@@ -3341,7 +3363,7 @@ export const missionLogScreen = {
     side.appendChild(dial);
 
     const pctEl = dial.querySelector('.orr-mdial__pct');
-    if (pctEl && richDom() && (this._rolledFor !== m.id)) {
+    if (pctEl && m.objectiveTarget > 0 && richDom() && (this._rolledFor !== m.id)) {
       const pctText = pctEl.querySelector('small');
       const digits = el('span', 'orr-mdial__num');
       pctEl.textContent = '';
@@ -3721,14 +3743,32 @@ export const missionLogScreen = {
       body: COUNTERWEIGHT_EVENTS.find(e => e.id === result.eventId)?.title || result.eventId || '',
       meta: result.reason ? String(result.reason).replaceAll('_', ' ') : '',
       outcome: [result.outcome, result.medal].filter(Boolean).join(' · '), tone: 'neutral' } : null;
-    const receipts = [...missionReceiptRows(this._ctx.state, 5), ...spurReceipts, ...(circuitReceipt ? [circuitReceipt] : []), ...(cinderglass ? [cinderglass] : [])];
+    const ledger = this._ctx.state.missions?.receipts;
+    const newest = Array.isArray(ledger) && ledger.find(Boolean);
+    const extras = [...spurReceipts, ...(circuitReceipt ? [circuitReceipt] : []), ...(cinderglass ? [cinderglass] : [])];
+    const count = (newest ? ledger.length : 0) + extras.length;
+    const folded = count > 3;
+    if (this._compToggle) {
+      const dated = Number.isFinite(newest?.at_s);
+      this._compTitle.textContent = dated ? 'Settled · Day ' + calendarDay(newest.at_s) : 'Settled';
+      const toggle = this._compToggle;
+      toggle.hidden = !!newest && !folded && !log.length;
+      toggle.textContent = this._compVisible ? 'Hide' : folded ? 'Show ' + (count - 1) + ' older' : newest ? 'Career totals' : 'Show';
+      toggle.setAttribute('aria-expanded', String(this._compVisible));
+      this._compListEl.hidden = !newest && !this._compVisible && !folded;
+      if (this._compListEl.hidden) { this._compListEl.innerHTML = ''; return; }
+    }
     this._compListEl.innerHTML = '';
+    // Format only visible settlements. A long ledger stays cheap on each objective update.
+    const limit = folded && !this._compVisible ? 1 : count;
+    const receipts = missionReceiptRows(this._ctx.state, limit);
+    if (receipts.length < limit) receipts.push(...extras.slice(0, limit - receipts.length));
     if (!receipts.length && !log.length) {
       this._compListEl.innerHTML = '<div class="sf-mlog-empty"><p class="k-sentence k-38">No settlement receipts yet. The ledger writes its first line the first time a job pays out.</p></div>';
       return;
     }
     // Completed rows read at 38 %: plain spans inside static rows (k-row__name would lift them).
-    const frag = document.createDocumentFragment();
+    const frag = document.createDocumentFragment?.() || el('div');
     if (!receipts.length && log.length) {
       const note = el('div', 'sf-mlog-empty');
       note.appendChild(el('p', 'k-sentence k-38', 'No recent receipts in this save yet. Career totals below were restored from older records.'));
@@ -3749,7 +3789,7 @@ export const missionLogScreen = {
       }
       frag.appendChild(receiptList);
     }
-    if (log.length) {
+    if (log.length && this._compVisible) {
       // CAREER TOTALS by contract type.
       frag.appendChild(sectionHeader('Career totals', 'sf-mlog-comp-subhead'));
       const totals = el('div', 'k-rows sf-mlog-comp-rows');

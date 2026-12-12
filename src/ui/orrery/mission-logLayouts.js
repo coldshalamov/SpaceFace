@@ -28,6 +28,19 @@ export function injectMissionLogLayouts(doc = globalThis.document) {
   const style = doc.createElement('style');
   style.id = 'sf-mlog-layout';
   style.textContent = `
+  /* The title stays put when the pinned node scrolls away. Keep its shortcut
+     outside the moving beam, and clear of the campaign line. */
+  ${ML} > .k-title:has(.sf-mlog-jump:not([hidden])) {
+    display:grid !important; grid-template-columns:max-content minmax(0, 1fr);
+    column-gap:18px; align-items:center;
+  }
+  ${ML} > .k-title .sf-mlog-story-line { grid-column:1 / -1; }
+  ${ML} .sf-mlog-jump:not([hidden]) {
+    justify-self:start; min-height:40px; white-space:normal !important;
+    font-size:14px !important; line-height:1.2; text-align:left;
+  }
+  ${ML} :is(.sf-mlog-jump, .sf-mlog-toggle)[hidden] { display:none !important; }
+  ${ML} .orr-mdial__w { letter-spacing:.08em !important; font-variant-numeric:tabular-nums; }
   /* The route band's FROM/TO ends: the base (wide) band held each end to one line with an
      ellipsis, so a long destination lost its sector — "Ruined Cache Station (Ashfall …" on the
      real pixels (ui-bench mission-log, the traced two-contract state, 2026-10-24). The narrow
