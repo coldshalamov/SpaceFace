@@ -458,7 +458,7 @@ test('Anvil: guns land at 8 % of the same burst on a Wasp', () => {
 // round 30 · The Forge Regent
 // ---------------------------------------------------------------------------------------------
 
-test('Forge Regent: the three stages land at 66 % / 33 %, stage one drags the room, the crack opens for 4 s', () => {
+test('Forge Regent: stages land at 66 % / 33 %, the intake draws only on cue, the crack opens for 4 s', () => {
   assert.equal(regentStageFor(1), 1);
   assert.equal(regentStageFor(REGENT_STAGE2_HULL), 2, '66 % is the stage-two door');
   assert.equal(regentStageFor(REGENT_STAGE3_HULL), 3, '33 % is the stage-three door');
@@ -477,20 +477,21 @@ test('Forge Regent: the three stages land at 66 % / 33 %, stage one drags the ro
   const stages = named(h, 'swarmBoss:stage');
   assert.ok(stages.some((entry) => entry.payload.stage === 1), 'stage one is live');
 
-  // Stage one feeds the room to the furnace: a loose rock inside the intake is named and
-  // pushed toward the mouth with a real physics command.
+  // Only the working intake draws mass. Set the next locked bearing along +X.
+  h.player.pos = { x: boss.pos.x + 190, z: boss.pos.z };
   const rock = h.ctx.helpers.spawnEntity({
     type: 'asteroid', team: 2, pos: { x: boss.pos.x + 160, z: boss.pos.z },
     vel: { x: 0, z: 0 }, radius: 16, mass: 40, hull: 200, hullMax: 200, data: {},
   });
   const impulse = regentDragImpulse(rock, boss.pos, 0.2);
   assert.ok(impulse && impulse.x < 0, 'the drag points from the body at the furnace mouth');
-  let drag = null;
-  for (let i = 0; i < 30 && !drag; i += 1) {
-    step(h, 1);
-    drag = named(h, 'swarmBoss:drag').find((entry) => entry.payload.ids.includes(rock.id));
-  }
-  assert.ok(drag, 'stage one drags the loose body');
+  const aft = h.ctx.helpers.spawnEntity({ ...rock, pos: { x: boss.pos.x - 90, z: boss.pos.z } });
+  step(h, 30);
+  assert.equal(named(h, 'swarmBoss:drag').length, 0, 'no permanent room-wide pull');
+  for (let i = 0; i < 2200 && fightOf(h, 30).cast?.beatId !== 'feed_pull'; i++) step(h);
+  const drag = named(h, 'swarmBoss:drag').at(-1);
+  assert.ok(drag?.payload.ids.includes(rock.id), 'the locked intake draws the wreck in its lane');
+  assert.ok(!drag.payload.ids.includes(aft.id), 'the same mass behind the furnace stays free');
 
   // Stage two at 66 %.
   boss.hull = boss.hullMax * 0.6;
@@ -566,10 +567,12 @@ test('the five authored tricks are the five course champions — the Iron Maw is
 });
 
 test('a champion row that returns in the deep rotation keeps its trick', () => {
-  // The trick belongs to the ROW, not the course number: wave 40 fields the Corsair Wing
-  // again and it must still fly as one formation.
-  const h = createBoot(40);
-  startWave(h, 40);
+  // Follow the endless rotation to the returning wing. Wave 40 now fields the Foreman.
+  const wave = Array.from({ length: 30 }, (_, i) => 35 + i * 5)
+    .find(w => swarmBossFor(w)?.id === 'corsair_wing');
+  assert.ok(wave);
+  const h = createBoot(wave);
+  startWave(h, wave);
   const wing = cohort(h).filter((entity) => entity.data.lootTableId === 'corsair_raider'
     && entity.data.boss?.kind === 'swarm');
   assert.equal(wing.length, 5, 'the deep decade fields the wing');

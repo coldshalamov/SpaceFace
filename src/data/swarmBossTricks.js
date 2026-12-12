@@ -72,8 +72,9 @@ export const ANVIL_CONTACT_REPEAT_TICKS = 12;
 export const REGENT_STAGE2_HULL = 0.66;
 export const REGENT_STAGE3_HULL = 0.33;
 /** Stage 1 — bodies within this radius are dragged toward the furnace mouth. */
-export const REGENT_DRAG_RADIUS_WU = 420;
-export const REGENT_DRAG_ACCEL_WU_S2 = 26;
+export const REGENT_DRAG_RADIUS_WU = 300;
+// Enough to bring a resting wreck 160 units out to the lip during the 2.2 s tell.
+export const REGENT_DRAG_ACCEL_WU_S2 = 75;
 export const REGENT_DRAG_INTERVAL_TICKS = 12;
 /** Stage 3 — the crown overheats on this cadence and the crack opens for four seconds. */
 export const REGENT_CRACK_TICKS = 240;

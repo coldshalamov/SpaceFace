@@ -17,6 +17,19 @@ const REQUIRED_ACTION_TAGS = Object.freeze({
 });
 export function validFightId(id) {return typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9_:/.-]{0,159}$/.test(id) && !['constructor','prototype','__proto__'].includes(id);}
 
+// The contact owner supplies a confirmed nozzle hit. Change the score's own shapes so
+// the warning and the attack spend exactly the same lane, including in mirrored arenas.
+export function feedRegentNozzle(r, nozzle, jam) {
+  const c = r?.cast;
+  // Old in-progress saves have a single wide cone. Let that warning finish as authored.
+  if (r?.mode !== 'swarm' || r.phase !== 'tell' || c?.beatId !== 'feed_pull'
+    || c.fired || c.shapes.length !== 2 || !c.shapes[nozzle] || (c.armed && !jam)) return null;
+  c.armed = true;
+  if (jam) c.shapes.splice(nozzle, 1);
+  const beat = getBeat(requireCapitalBossEncounter(r.encounterId).score, c.beatId);
+  return telegraph(r, c, beat);
+}
+
 /** JSON-only state. The caller owns this record inside GameState, never inside the renderer. */
 export function createCapitalBossFight({ encounterId, fightId, bossId, targetId, tick=0, mirror=1 }) {
   requireCapitalBossEncounter(encounterId);requireTick(tick);
@@ -179,9 +192,11 @@ export function stepCapitalBossFight(r,o) {
     for(let i=r.actIndex+1;i<s.acts.length;i++) if(shouldEnter(s.acts[i],boss,disabled,o.stallTicks)) next=i;
     if(next!==r.actIndex) enterAct(next);
   }
-  if(r.cast && !usable(getBeat(s,r.cast.beatId))) {
+  const dryIntake = r.cast?.armed === false && r.cast.beatId === 'feed_pull'
+    && r.clock - r.cast.startedAt >= getBeat(s, 'feed_pull').tellTicks;
+  if(r.cast && (dryIntake || !usable(getBeat(s,r.cast.beatId)))) {
     const priorCast=r.cast,beat=getBeat(s,priorCast.beatId);
-    const reason=blockReason(beat);
+    const reason=blockReason(beat) || 'empty_intake';
     cancel(reason);r.phase='recovery';r.nextAt=r.clock+150;
     r.recovery={beatId:beat.id,startedAt:r.clock,durationTicks:150,heading:priorCast.heading,cancelled:true};
     emit('countered',{reason,beatId:beat.id,startedAt:r.recovery.startedAt,title:beat.title,counter:beat.counter});order('recovery');
@@ -247,6 +262,8 @@ export function stepCapitalBossFight(r,o) {
       const b=selected;r.castOrdinal++;r.telemetry.casts++;r.phase='tell';r.recovery=null;
       r.cast={id:`${r.fightId}:${r.castOrdinal}`,beatId:b.id,startedAt:r.clock,locked:b.trackTicks===0,
         fired:false,hitKeys:[],heading:lockedHeading(boss,target,b,disabled,r.mirror),shapes:resolveBossShapes(b,boss,target,r.mirror)};
+      // Absent on pre-intake saves and outside Swarm. Both keep their original live blast.
+      if (r.mode === 'swarm' && b.id === 'feed_pull') r.cast.armed = false;
       emit('telegraph',telegraph(r,r.cast,b));order('tell',null,r.cast.heading);wingGate(false);
     } else {
       if(!r.disarmedSpoken) { r.disarmedSpoken=true; emit('disarmed',{}); }
@@ -265,7 +282,8 @@ function lockedHeading(boss,target,beat,disabled,mirror) {
     ? Math.atan2(target.pos.z-boss.pos.z,target.pos.x-boss.pos.x) : (boss.rot||0);
 }
 function telegraph(r,c,b) {
-  return {castId:c.id,beatId:b.id,title:b.title,cue:b.cue,counter:b.counter,locked:c.locked,
+  const counter = b.id === 'feed_pull' && r.mode !== 'swarm' ? 'Cross the locked furnace jets.' : b.counter;
+  return {castId:c.id,beatId:b.id,title:b.title,cue:b.cue,counter,locked:c.locked,
     clock:r.clock,startedAt:c.startedAt,fireAt:c.startedAt+b.tellTicks,
     endAt:c.startedAt+b.tellTicks+b.activeTicks,shapes:copy(c.shapes)};
 }

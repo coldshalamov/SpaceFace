@@ -47,7 +47,7 @@ export const REGENT = freezeDeep({
         enter: { hullAtMost: 0.66, anyDisabled: ['subsystem_drive'] },
         bark: 'FORGE REGENT: Drive limps. The plate banks the turn for it.',
         disabledBarks: { subsystem_drive: 'FORGE REGENT: The drive is out. The crown still asks.' }, doctrine: 'capital_broadside',
-        opening: [], pattern: ['slag_sweep', 'crossing_beam', 'furnace_beam', 'slag_sweep', 'rim_check'],
+        opening: [], pattern: ['slag_sweep', 'feed_pull', 'crossing_beam', 'furnace_beam', 'slag_sweep', 'rim_check'],
         physicalStory: 'Stage two feeds the furnace back into the room: slag lanes pour across the floor on the crown\'s tell while the crossing beam sweeps the stern.' },
       { id: 'the_last_furnace', title: 'III · THE LAST FURNACE', callout: 'SPEND THE PLATE',
         enter: { hullAtMost: 0.33, anyDisabled: ['subsystem_power'] },
@@ -82,13 +82,13 @@ export const REGENT = freezeDeep({
         shapes: [lane(0, 22, 560, 34, 0, 'target')], packet: packet({ thermal: 28 }),
         expose: THROW_WINDOW,
         counter: 'The final burn commits longest and recovers longest. The room is full of plate — spend it.' }),
-      // SWARM-BOSSES-1 — stage one's intake. A cone toward the furnace mouth, not a chase:
-      // the trick system drags loose bodies in on the same clock this beat telegraphs.
+      // Repeat with the screen present so the pilot can jam either half with an escort.
       beat({ id: 'feed_pull', title: 'FEED THE MOUTH', cue: 'maw.stern',
         requires: ['power'], trackTicks: 0, tellTicks: 132, activeTicks: 24, recoverTicks: 174,
         motion: { forward: 0.2, brake: false },
-        shapes: [sector(0, 0.62, 40, 300, 'target')], packet: packet({ thermal: 12 }),
-        counter: 'The intake cone pulls the room toward the mouth. Cross it, or feed it something that hurts.' }),
+        shapes: [sector(-0.31, 0.31, 40, 300, 'target'), sector(0.31, 0.31, 40, 300, 'target')],
+        packet: packet({ thermal: 12 }),
+        counter: 'Scrap arms both jets. Throw an escort into one to jam it.' }),
       // Stage two — slag lanes across the floor. Four lane halves paint two full lines
       // through the crown's own axis; the floor warning is the existing capital telegraph.
       beat({ id: 'slag_sweep', title: 'SLAG LANES', cue: 'maw.crossing',

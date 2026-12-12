@@ -16,8 +16,7 @@
 //                        freight reversals are answered as the crane's lane throws.
 //   25 The Anvil         stamps the 8 % gun response and routes thrown-body momentum damage on
 //                        contact, scaled by mass x closing speed.
-//   30 The Forge Regent  reads its hull as the three-stage ladder, drags loose bodies toward
-//                        the furnace mouth in stage one, and opens the four-second overheat
+//   30 The Forge Regent  feeds through two committed nozzles and opens the four-second overheat
 //                        crack in stage three.
 //
 // Determinism: state.tick / state.simTime only; every body list walk is in entity-list order.
@@ -26,6 +25,10 @@
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { readPlayerAssistChain } from '../combat/impulseKernel.js';
+import { feedRegentNozzle } from '../combat/capitalBossScore.js';
+import { wrapAngle } from '../combat/capitalBossGeometry.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { swarmBossFor } from '../data/swarmMode.js';
 import {
@@ -44,6 +47,7 @@ import {
   ANVIL_GUN_DAMAGE_MULT,
   REGENT_CRACK_PERIOD_TICKS,
   REGENT_DRAG_INTERVAL_TICKS,
+  REGENT_DRAG_RADIUS_WU,
   REGENT_FIRST_CRACK_DELAY_TICKS,
   REGENT_WEAK_SPOT_MULT,
   anvilThrownDamage,
@@ -99,6 +103,27 @@ function isContainerBody(entity) {
 const LOOSE_DRAG_TYPES = new Set([
   'asteroid', 'wreck', 'debris', 'payload', 'container', 'pickup', 'mine',
 ]);
+
+// The opening extends to the hull, inside the blast's harmless inner radius. Resolve
+// the nozzle against the current mouth and the locked bearings of the warning.
+function intakeNozzle(cast, boss, pos) {
+  const dx = pos.x - boss.pos.x, dz = pos.z - boss.pos.z;
+  const heading = Math.atan2(dz, dx);
+  for (let i = 0; i < cast.shapes.length; i++) {
+    const s = cast.shapes[i];
+    if (dx * dx + dz * dz <= s.outer * s.outer &&
+      Math.abs(wrapAngle(heading - s.heading)) <= s.halfAngle + 1e-8) return i;
+  }
+  return -1;
+}
+
+function regentFeedBody(body, state) {
+  if (!body?.pos || body.alive === false || body.id === state.playerId ||
+      body.data?.boss || body.data?.missionTag === 'capital_boss' || body.physicsBody?.dynamic === false) return false;
+  if (LOOSE_DRAG_TYPES.has(body.type)) return true;
+  return body.type === 'ship' && cohortBody(body) && body.hull > 0 &&
+    body.data.runWave === state.run.wave && !!readPlayerAssistChain(body, state, { observeOnly: true });
+}
 
 function relativeSpeed(a, b) {
   const ax = finite(a && a.vel && a.vel.x);
@@ -175,6 +200,8 @@ export const swarmBossTricks = {
     this._craneStaggerUntil = 0;
     this._craneStaggerOpen = false;
     this._regentStage = 0;
+    this._regentLastDrag = -Infinity;
+    this._intakeCandidates = [];
     this._regentCrackOpen = false;
     this._regentNextCrackAt = Infinity;
     this._regentLastCrackEnd = 0;
@@ -594,20 +621,20 @@ export const swarmBossTricks = {
       if (stage === 2) this._say('The furnace pours back.', 'warn');
       if (stage === 3) this._say('The Regent comes out.', 'warn');
     }
-    if (stage === 1) this._dragRoomToFurnace(st, boss);
+    if (fight?.phase === 'tell' && fight.cast?.beatId === 'feed_pull') {
+      this._dragRoomToFurnace(st, boss, fight.cast);
+    }
     if (stage === 3) this._stepRegentCrack(st, boss);
   },
 
-  _dragRoomToFurnace(st, boss) {
+  _dragRoomToFurnace(st, boss, cast) {
     const tick = tickOf(st);
-    if (tick - (this._regentLastDrag || -Infinity) < REGENT_DRAG_INTERVAL_TICKS) return;
+    if (tick - this._regentLastDrag < REGENT_DRAG_INTERVAL_TICKS) return;
     this._regentLastDrag = tick;
     const ids = [];
-    for (const entity of st.entityList || []) {
-      if (!entity || entity.alive === false || entity.id === boss.id || entity.id === st.playerId) continue;
-      if (!LOOSE_DRAG_TYPES.has(entity.type)) continue;
-      if (entity.data && entity.data.runCohort === 'survival' && entity.data.boss) continue;
-      if (entity.data && entity.data.missionTag === 'capital_boss') continue;
+    const nearby = queryNearbyEntities(st, boss.pos, REGENT_DRAG_RADIUS_WU, this._intakeCandidates);
+    for (const entity of nearby) {
+      if (!regentFeedBody(entity, st) || intakeNozzle(cast, boss, entity.pos) < 0) continue;
       const impulse = regentDragImpulse(entity, boss.pos, REGENT_DRAG_INTERVAL_TICKS / 60);
       if (!impulse) continue;
       if (queuePhysicsImpulse(entity, { x: impulse.x, z: impulse.z }, {
@@ -616,11 +643,34 @@ export const swarmBossTricks = {
     }
     if (ids.length > 0) {
       this._emit('swarmBoss:drag', {
-        bossId: this._trick.id, wave: this._wave, stage: 1,
+        bossId: this._trick.id, wave: this._wave, stage: this._regentStage,
         ids, count: ids.length, toward: { x: finite(boss.pos.x), z: finite(boss.pos.z) },
         tick,
       });
     }
+  },
+
+  _feedRegent(boss, body, impact, bossIsA) {
+    const state = this.state;
+    if (impact.tick !== state.tick || !(impact.preSolveClosingSpeed > 0) ||
+        !regentFeedBody(body, state)) return;
+    if (impact.backend === 'rapier-dynamic' &&
+      (boss.occupantGeneration !== (bossIsA ? impact.aGeneration : impact.bGeneration) ||
+       body.occupantGeneration !== (bossIsA ? impact.bGeneration : impact.aGeneration))) return;
+    const fight = regentFightOf(state, boss.id);
+    if (fight?.phase !== 'tell' || fight.cast?.beatId !== 'feed_pull') return;
+    const nozzle = intakeNozzle(fight.cast, boss, impact.pos || body.pos);
+    if (nozzle < 0) return;
+    // This contact belongs to collisionConsequences. Never remove or damage the escort
+    // again here, even when more than one solver receipt arrives for the same impact.
+    const warning = feedRegentNozzle(fight, nozzle, body.type === 'ship');
+    if (!warning) return;
+    const jammed = warning.shapes.length === 1 && body.type === 'ship';
+    this._emit('capitalBoss:telegraph', {
+      type: 'telegraph', fightId: fight.fightId, encounterId: fight.encounterId,
+      tick: state.tick, simTime: state.simTime, ...warning,
+    });
+    this._say(jammed ? 'Nozzle jammed. Cross on the dark side.' : 'Furnace armed. Clear the jets.', 'warn');
   },
 
   _stepRegentCrack(st, boss) {
@@ -735,6 +785,10 @@ export const swarmBossTricks = {
     const bodyId = bossIsA ? payload.bId : payload.aId;
     const body = entityAt(this.state, bodyId);
     if (!body || body.id === this.state.playerId) return;
+    if (trick.kind === 'regent') {
+      this._feedRegent(boss, body, payload, bossIsA);
+      return;
+    }
     if (trick.kind === 'crane') {
       if (!isContainerBody(body)) return;
       const speed = Number.isFinite(payload.preSolveClosingSpeed)
