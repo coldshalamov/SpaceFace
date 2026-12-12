@@ -9,7 +9,8 @@
 //   strikePhase     — the phase name published while the attack is live (fire window)
 //   attack          — 'gun_pass' (run through the player's predicted position with guns hot),
 //                     'ram_fuse' (close to a hold ring, light the fuse, commit straight in),
-//                     'gun_hold' (hold a firing post and burst)
+//                     'gun_hold' (hold a firing post and burst),
+//                     'flyby' (cross the flared lane and extend past the target)
 //   speed           — cruise WU/s (the character sheet's number; the archetype owns its pace)
 //   strikeSpeedMult — committed-run speed as a fraction of cruise
 //   ringWU          — the radius it presses at around the player before a strike
@@ -30,6 +31,22 @@ const row = (r) => Object.freeze({ ...r,
   interest: Object.freeze(r.interest), danger: Object.freeze(r.danger) });
 
 export const PACK_ARCHETYPES = Object.freeze({
+  // The two interceptors share a corridor and wing budget. Reavers press
+  // together behind cover. Lighter Corsairs fan wider and evade sooner.
+  reaver_pirate: row({
+    doctrineId: 'interceptor_flyby', useDoctrine: true,
+    attack: 'flyby', speed: 112, strikeSpeedMult: 1, ringWU: 150,
+    separationWU: 74, dodgeTier: 'medium', flankCover: true,
+    interest: { goal: 1.1, flow: 0.5, cohesion: 0.35, side: 0.14 },
+    danger: { hazard: 1, body: 0.75 },
+  }),
+  corsair_raider: row({
+    doctrineId: 'interceptor_flyby', useDoctrine: true,
+    attack: 'flyby', speed: 147, strikeSpeedMult: 1, ringWU: 150,
+    separationWU: 98, dodgeTier: 'light', flankCover: true,
+    interest: { goal: 1.2, flow: 0.25, cohesion: 0.15, side: 0.28 },
+    danger: { hazard: 1, body: 1 },
+  }),
   wasp_swarmer: row({
     doctrineId: 'swarm_pack', windupPhase: 'engine_flare', windupKind: 'engine_flare', strikePhase: 'strike',
     attack: 'gun_pass', speed: 120, strikeSpeedMult: 1.2, ringWU: 210, ingressWU: 330,

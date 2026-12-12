@@ -34,7 +34,7 @@ import { SIM_DT } from '../../core/clock.js';
 import { createPackPilot, planPackPilot } from '../enemyMind/runtime.js';
 import { ENEMY_MIND_TUNING } from '../../data/enemyMindTuning.js';
 import { enemyJobFor } from '../../data/enemyJobs.js';
-import { coverOnApproach } from './geometry.js';
+import { coverOnApproach, crossingRecipe } from './geometry.js';
 import { cancelDoctrineRow, sampleDoctrineRows, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
 import { writeControlRequest, writeCoreMotor } from './motor.js';
 import {
@@ -106,7 +106,8 @@ export function isCorePackCandidate(entity, state) {
 }
 
 function packAvailable(state, e) {
-  if (!ordinarySwarmFighter(state, e) || !e.data.ai || e.data.swarmChoirSinger === true) return false;
+  if (!ordinarySwarmFighter(state, e) || !e.data.ai || e.data.swarmChoirSinger === true
+    || e.data.swarmBossWing != null) return false;
   // The tactical planner sees the named siege or escort target.
   const target = authoritativeAssignmentTargetId(e.data.ai.activity);
   return target == null || target === state.playerId;
@@ -255,6 +256,7 @@ export class AICoreBrain {
     this.thinkSlot = 0;
     this.pilotSlot = 0;
     this.flightHeads = [];
+    this.flightCrossings = [];
     this.hazardSlot = 0;
     this.cap = 0;
     this._grow(64);
@@ -452,7 +454,9 @@ export class AICoreBrain {
       if (row === units.length || units[row].slotIndex !== i) continue;
       const rec = units[row++];
       const ai = e.data.ai;
-      const wing = ai.wingId || ai.squadId || null;
+      const raider = rec.arch.attack === 'flyby';
+      const wing = raider ? ai.squadId || ai.wingId || ai.encounterId || null : ai.wingId || ai.squadId || null;
+      if (raider && rec.wing !== wing) rec.recipe = wing == null ? null : crossingRecipe(this.seed, wing);
       if (rec.mind && rec.wing !== wing) {
         rec.mind.order = rec.mind.plan = null;
         rec.mind.obs.friends.length = 0;
@@ -470,8 +474,18 @@ export class AICoreBrain {
           this.flightSum = next;
         }
         this.flightSum.fill(0, f * 5, f * 5 + 5);
+        const crossings = this.flightCrossings[f];
+        if (crossings) crossings.size = crossings.limit = crossings.busy = 0;
       }
       rec.flight = f;
+      if (raider) {
+        // Reserve a slot from flare through release. Count existing passes
+        // in the same snapshot as flight spacing, before anyone can claim a
+        // new one. A dead, reassigned or gripped pilot vanishes from both.
+        const lanes = this.flightCrossings[f] ||= { size: 0, limit: 0, busy: 0 };
+        if (lanes.size++ % rec.recipe.memberCount < rec.recipe.tokens.close_attack) lanes.limit++;
+        if (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE) lanes.busy++;
+      }
       if (rec.mind) {
         rec.nextPeer = this.flightHeads[f];
         this.flightHeads[f] = rec;
@@ -707,17 +721,25 @@ export class AICoreBrain {
     }
     // ---- role script ------------------------------------------------------------------------
     const holdsPost = arch.useDoctrine && arch.attack === 'gun_hold';
+    const raider = arch.attack === 'flyby';
     if (arch.useDoctrine) {
       const target = rec.fire.combatDoctrine?.targetId;
       const live = target == null ? null : state.entities.get(target);
       const lost = target != null && (!live || live.alive === false || live !== rec.target
         || live.occupantGeneration !== rec.targetGeneration);
-      if (held || fleeing || searching || panicked || holdFire || lost || (holdsPost && cover)) {
+      const waiting = raider && rec.phase === PACK_PHASE.APPROACH
+        && (!rec.fire.combatDoctrine || rec.fire.combatDoctrine.phase === 'ingress');
+      const lanes = waiting && rec.flight >= 0 ? this.flightCrossings[rec.flight] : null;
+      if (held || fleeing || searching || panicked || holdFire || lost || (holdsPost && cover)
+        || (raider && cover && rec.phase !== PACK_PHASE.STRIKE)) {
         cancelDoctrineRow(rec, ctx, state, tick);
         this._holdFire(e);
         rec.phase = fleeing || panicked ? PACK_PHASE.RECOVER : PACK_PHASE.APPROACH;
+      } else if (lanes && lanes.busy >= lanes.limit) {
+        this._holdFire(e);
       } else if (decide) {
         const d = stepDoctrineRow(rec, ctx, state, tick);
+        if (lanes && d?.windup) lanes.busy++;
         rec.phase = d?.windup ? PACK_PHASE.WINDUP : d?.committedRun ? PACK_PHASE.STRIKE
           : d?.exposedRecovery ? PACK_PHASE.RECOVER : PACK_PHASE.APPROACH;
         rec.phaseTick = d?.phaseStartedTick ?? tick;
@@ -788,7 +810,15 @@ export class AICoreBrain {
     const hasFlight = f != null && f >= 0 && fs[f * 5 + 4] > 1;
     let goalX = 0; let goalZ = 0;
     const doctrine = arch.useDoctrine ? rec.fire.combatDoctrine : null;
-    if (doctrine?.flightPoint && (rec.phase === PACK_PHASE.STRIKE || rec.phase === PACK_PHASE.RECOVER)) {
+    const crossing = raider && doctrine?.aimCommit;
+    if (crossing) {
+      // Fly down the same line that was announced. The existing doctrine
+      // can wave off an early dodge. A late one leaves the flank exposed.
+      faceX = goalX = Math.cos(crossing.bearing);
+      faceZ = goalZ = Math.sin(crossing.bearing);
+      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
+      speed = rec.phase === PACK_PHASE.STRIKE ? strikeSpeed : cruise * 0.95;
+    } else if (doctrine?.flightPoint && (rec.phase === PACK_PHASE.STRIKE || rec.phase === PACK_PHASE.RECOVER)) {
       // The moving wall cannot pivot to follow a late dodge. Its existing
       // doctrine fixes the destination beyond the pilot, then orders egress.
       const gx = doctrine.flightPoint.x - ex, gz = doctrine.flightPoint.z - ez;
@@ -834,7 +864,7 @@ export class AICoreBrain {
       goalX = sx / sl; goalZ = sz / sl;
       writeInterest(interest, goalX, goalZ, w.goal, 0.3);
       speed = cruise * (sl > 160 ? 0.85 : 0.6);
-    } else if (hasFlight && !arch.useDoctrine && rec.phase === PACK_PHASE.APPROACH && !panicked && !fleeing
+    } else if (hasFlight && (!arch.useDoctrine || raider) && rec.phase === PACK_PHASE.APPROACH && !panicked && !fleeing
         && order?.ownManeuver && order.verb !== 'withdraw' && order.verb !== 'panic') {
       // Orders bias the approach only. A committed run, visible obstacle or
       // incoming body still wins, and no radio report can authorize fire.
@@ -915,7 +945,7 @@ export class AICoreBrain {
       speed = cruise * clamp(hl / 140, 0.05, 0.75);
       aim = true;
       routed = true;
-    } else if (!(doctrine?.flightPoint && rec.phase === PACK_PHASE.STRIKE)
+    } else if (!((crossing || doctrine?.flightPoint) && rec.phase === PACK_PHASE.STRIKE)
       && typeof ctx.levelRoute === 'function'
       && ctx.levelRoute(ex, ez, px, pz, this.routePoint, e, searching)) {
       const rx = this.routePoint.x - ex; const rz = this.routePoint.z - ez;
@@ -1012,7 +1042,8 @@ export class AICoreBrain {
           }
     }
     // Thrown bodies (only kinds that dodge; fodder is ammunition and never sidesteps).
-    if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) {
+    if (!(crossing && rec.phase === PACK_PHASE.STRIKE)
+      && arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) {
       this._dodge(rec, tick, ex, ez, radius, danger, interest);
     }
 
@@ -1066,8 +1097,10 @@ export class AICoreBrain {
 
     // ---- facing: predictive aim while armed, flight direction otherwise ---------------------
     if (doctrine?.aimCommit) {
-      faceX = Math.cos(doctrine.aimCommit.bearing);
-      faceZ = Math.sin(doctrine.aimCommit.bearing);
+      if (!crossing) {
+        faceX = Math.cos(doctrine.aimCommit.bearing);
+        faceZ = Math.sin(doctrine.aimCommit.bearing);
+      }
     } else if (aim) {
       const t = dist / SHOT_SPEED_REF;
       faceX = px + pvx * t - ex; faceZ = pz + pvz * t - ez;

@@ -1,3 +1,13 @@
+import { hashUnit } from '../contracts.js';
+import { INTERCEPTOR_SCISSORS_RECIPE, PINCER_SWEEP_RECIPE } from '../../data/squadChoreography.js';
+
+// The squad planner and the pack motor must agree on which wing was sent
+// in. The same authored close-attack slots budget committed crossing lanes.
+export function crossingRecipe(seed, squadKey, fast = true) {
+  return hashUnit(seed, String(squadKey), 'squad_recipe') < (fast ? 0.5 : 0.35)
+    ? INTERCEPTOR_SCISSORS_RECIPE : PINCER_SWEEP_RECIPE;
+}
+
 // Only the current shortlist can block this pass. A new hole takes effect on
 // the next steering tick even if this pilot's broadphase slot is still ahead.
 // Foundry boxes are handled by the level's gap router.

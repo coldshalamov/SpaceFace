@@ -8,6 +8,7 @@ import { SpatialHash } from '../src/core/spatialHash.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { crossingRecipe } from '../src/ai/core/geometry.js';
 
 function flight(kinds, solids = []) {
   const pilot = { id: 1, team: 0, type: 'ship', alive: true, data: {},
@@ -123,6 +124,68 @@ function swarm() {
   state.playerId = pilot.id;
   return { sim, state, pilot };
 }
+
+function armedPilot(sim, kind, x, z, wingId) {
+  const spec = makeEnemySpawnSpec(kind, 2, { x, z }, {
+    motive: 'arena_contract', engagementTrigger: 'authorized_hostile_spawn', zoneId: 'foundry',
+    startedTick: 0, noFireResponseWindowS: 1,
+  });
+  spec.rot = Math.atan2(-z, -x);
+  spec.data.runCohort = 'survival';
+  Object.assign(spec.data.ai, { huntPlayer: true, forcePlayerTarget: true, hostileTeams: [0],
+    wingId, roe: 'weapons_free', activity: { kind: 'attack_run', startedTick: 0 } });
+  return sim.spawn(spec);
+}
+
+test('a raider flies the warned lane past a late dodge, then breaks off when wounded', t => {
+  const { sim, state, pilot } = swarm();
+  t.after(() => sim.dispose());
+  const raider = armedPilot(sim, 'reaver_pirate', 250, 0);
+  const cues = [], phases = [];
+  sim.bus.on('ai:telegraph', e => cues.push(e));
+  sim.bus.on('ai:doctrinePhase', e => phases.push(e));
+  sim.runTicks(8);
+  const brain = sim.helpers.aiCore;
+  assert.ok(brain.has(raider.id));
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].kind, 'engine_flare');
+  for (let i = 0; i < 60 && !raider.data.intent?.fire; i++) sim.runTicks(1);
+  assert.ok(raider.data.intent?.fire);
+  assert.ok(state.tick >= cues[0].tick + 36);
+  const row = brain.records.get(raider.id);
+  pilot.pos.z = 125;
+  sim.runTicks(7);
+  assert.ok(row.dirX < -0.8 && Math.abs(row.dirZ) < 0.25, 'fly the crossing instead of curling after the pilot');
+  assert.equal(row.fire.combatDoctrine.aimCommit.bearing, cues[0].aimCommit.bearing);
+  raider.hull = 1;
+  sim.runTicks(1);
+  assert.ok(!raider.data.intent?.fire);
+  assert.ok(phases.some(e => e.phase === 'wounded_fallback'));
+});
+
+test('a wing budgets announced passes together and frees a lane on a withdrawal', t => {
+  const { sim } = swarm();
+  t.after(() => sim.dispose());
+  const members = Array.from({ length: 4 }, (_, i) =>
+    armedPilot(sim, i % 2 ? 'corsair_raider' : 'reaver_pirate', 245, (i - 1.5) * 85, 'red'));
+  sim.runTicks(12);
+  const brain = sim.helpers.aiCore;
+  const warned = e => !!brain.records.get(e.id)?.fire.combatDoctrine?.aimCommit;
+  const limit = crossingRecipe(brain.seed, 'red').tokens.close_attack;
+  assert.ok(members.every(e => brain.has(e.id)));
+  assert.equal(members.filter(warned).length, limit);
+  const lead = members.find(warned);
+  const reserve = members.filter(e => !warned(e));
+  setEntityDoctrine(lead, { activity: { kind: 'flee' } });
+  sim.runTicks(8);
+  assert.ok(!warned(lead) && !lead.data.intent?.fire);
+  assert.ok(reserve.some(warned));
+  assert.equal(members.filter(warned).length, limit);
+  const named = members.find(warned);
+  named.data.swarmBossWing = 'corsair_wing';
+  sim.runTicks(1);
+  assert.ok(!brain.has(named.id), 'the wing commander takes over immediately');
+});
 
 function lancer() {
   const { sim, state, pilot } = swarm();

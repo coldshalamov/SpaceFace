@@ -21,15 +21,13 @@ import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
 import { corsairWingCue, corsairWingDecision } from '../ai/corsairWing.js';
+import { crossingRecipe } from '../ai/core/geometry.js';
 import {
   ManeuverKind,
   NORMALIZED_THRUSTER_REQUEST_FLAG,
-  hashUnit,
   wrapAngle,
 } from '../ai/contracts.js';
 import {
-  SQUAD_RECIPE_INTERCEPTOR_SCISSORS,
-  SQUAD_RECIPE_PINCER_SWEEP,
   SQUAD_RECIPE_STANDOFF_GUNLINE,
   SQUAD_SOCKET,
   getSquadRecipe,
@@ -1623,14 +1621,7 @@ function autoRecipeForSquad(members, squadKey, seed) {
   }
   // A marksman on the squad anchors everyone behind the firing line.
   if (ranged > 0) return SQUAD_RECIPE_STANDOFF_GUNLINE;
-  if (fast === members.length) {
-    return hashUnit(seed, squadKey, 'squad_recipe') < 0.5
-      ? SQUAD_RECIPE_INTERCEPTOR_SCISSORS
-      : SQUAD_RECIPE_PINCER_SWEEP;
-  }
-  return hashUnit(seed, squadKey, 'squad_recipe') < 0.35
-    ? SQUAD_RECIPE_INTERCEPTOR_SCISSORS
-    : SQUAD_RECIPE_PINCER_SWEEP;
+  return crossingRecipe(seed, squadKey, fast === members.length).id;
 }
 
 function incumbentAutoRecipe(members, squadKey) {
