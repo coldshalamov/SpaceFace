@@ -55,14 +55,14 @@ function spawnOne(h, enemyId, wave, extra = {}) {
   return h.state.entities.get(receipt.spawnedIds[0]);
 }
 
-test('the three lawful archetypes unlock on the roster clock — and the trader stays out', () => {
+test('the Warden steps into the battery on 11, both law hulls debut in the cordon on 19 and the trader stays out', () => {
   const idsAt = (wave) => new Set(swarmRosterFor(wave).map((e) => e.enemyId));
-  assert.ok(!idsAt(8).has('warden_escort'));
-  assert.ok(idsAt(9).has('warden_escort'), 'warden unlocks at wave 9');
-  assert.ok(!idsAt(12).has('customs_cutter'));
-  assert.ok(idsAt(13).has('customs_cutter'), 'cutter unlocks at wave 13 — the ghost owns 12');
-  assert.ok(!idsAt(14).has('patrol_lawman'));
-  assert.ok(idsAt(15).has('patrol_lawman'), 'lawman unlocks at wave 15');
+  assert.ok(!idsAt(10).has('warden_escort'));
+  assert.ok(idsAt(11).has('warden_escort'));
+  for (const id of ['customs_cutter', 'patrol_lawman']) {
+    assert.ok(!idsAt(18).has(id));
+    assert.ok(idsAt(19).has(id));
+  }
   for (let wave = 1; wave <= 90; wave++) {
     assert.ok(!idsAt(wave).has('mule_trader'),
       `wave ${wave}: the fleeing trader is never arena ammunition`);

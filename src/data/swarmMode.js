@@ -389,32 +389,34 @@ const GATES = Object.freeze(['nw', 'ne', 'se', 'sw', 'front', 'rear', 'diagonal_
  * stays absent: it is a fleeing_trader (alwaysFlee, defensiveOnly) marked illegalToKill.
  */
 export const SWARM_ROSTER = Object.freeze([
-  { enemyId: 'wasp_swarmer', role: 'mass', fromWave: 1, weight: 10, name: 'Wasp Swarmer' },
-  { enemyId: 'reaver_pirate', role: 'pressure', fromWave: 2, weight: 6, name: 'Reaver Pirate' },
-  { enemyId: 'choir_zealot', role: 'mass', fromWave: 4, weight: 7, name: 'Choir Zealot' },
-  // The dart joins one wave after the zealot pack: by round five the room is crowded enough
-  // that "the hull running at you IS the ordnance" stays legible instead of being lost noise.
+  { enemyId: 'wasp_swarmer', role: 'mass', weight: 10, name: 'Wasp Swarmer' },
+  { enemyId: 'reaver_pirate', role: 'pressure', weight: 6, name: 'Reaver Pirate' },
+  { enemyId: 'choir_zealot', role: 'mass', weight: 7, name: 'Choir Zealot' },
   // Light enough to sling, fuse-lit on approach, and it pops where it dies either way.
-  { enemyId: 'detonator_dart', role: 'pressure', fromWave: 5, weight: 4, name: 'Detonator Dart' },
-  { enemyId: 'mine_layer_jackal', role: 'disruptor', fromWave: 6, weight: 2, name: 'Mine-Layer Jackal' },
-  { enemyId: 'lancer_sniper', role: 'reach', fromWave: 8, weight: 3, name: 'Lancer Sniper' },
+  { enemyId: 'detonator_dart', role: 'pressure', weight: 4, name: 'Detonator Dart' },
+  { enemyId: 'mine_layer_jackal', role: 'disruptor', weight: 2, name: 'Mine-Layer Jackal' },
+  { enemyId: 'lancer_sniper', role: 'reach', weight: 3, name: 'Lancer Sniper' },
   // The warden is the roster's bodyguard: it picks a packmate and screens it, so the pack
   // stops reading as disposable chaff exactly when the rooms start throwing it.
-  { enemyId: 'warden_escort', role: 'support', fromWave: 9, weight: 2, name: 'Warden Escort' },
-  { enemyId: 'corsair_raider', role: 'elite', fromWave: 10, weight: 3, name: 'Corsair Raider' },
+  { enemyId: 'warden_escort', role: 'support', weight: 2, name: 'Warden Escort' },
+  { enemyId: 'corsair_raider', role: 'elite', weight: 3, name: 'Corsair Raider' },
   // The cutter's interdiction kit (EMP on occasion, plated prow) is a specialist problem,
   // not fodder — it arrives as a disruptor, after the room has taught dodging as a verb.
-  // (Wave 13, not 12: the ghost already owns that debut — one new silhouette at a time.)
-  { enemyId: 'customs_cutter', role: 'disruptor', fromWave: 13, weight: 2, name: 'Customs Cutter' },
-  { enemyId: 'quiet_ghost', role: 'reach', fromWave: 12, weight: 2, name: 'Quiet Ghost' },
-  { enemyId: 'pd_screen_escort', role: 'support', fromWave: 14, weight: 2, name: 'Point-Defense Screen' },
+  { enemyId: 'customs_cutter', role: 'disruptor', weight: 2, name: 'Customs Cutter' },
+  { enemyId: 'quiet_ghost', role: 'reach', weight: 2, name: 'Quiet Ghost' },
+  { enemyId: 'pd_screen_escort', role: 'support', weight: 2, name: 'Point-Defense Screen' },
   // The lawman is the roster's duelist: plated enough to shrug the throw answer, committed
   // enough to keep pressing while the rest of the pack cycles.
-  { enemyId: 'patrol_lawman', role: 'elite', fromWave: 15, weight: 2, name: 'Patrol Lawman' },
-  { enemyId: 'tether_control_raider', role: 'control', fromWave: 16, weight: 2, name: 'Tether-Control Raider' },
-  { enemyId: 'bruiser_brawler', role: 'anchor', fromWave: 18, weight: 2, name: 'Bruiser Brawler' },
-  { enemyId: 'field_anchor_controller', role: 'anchor', fromWave: 22, weight: 2, name: 'Anchor Controller' },
-]);
+  { enemyId: 'patrol_lawman', role: 'elite', weight: 2, name: 'Patrol Lawman' },
+  { enemyId: 'tether_control_raider', role: 'control', weight: 2, name: 'Tether-Control Raider' },
+  { enemyId: 'bruiser_brawler', role: 'anchor', weight: 2, name: 'Bruiser Brawler' },
+  { enemyId: 'field_anchor_controller', role: 'anchor', weight: 2, name: 'Anchor Controller' },
+].map(entry => Object.freeze({
+  ...entry,
+  // Public compatibility for plan snapshots, mutators and the warm reserve.
+  // Only the course can assign a debut. An uncast hull stays on the endless ladder.
+  get fromWave() { return swarmCastDebutWaveFor(entry.enemyId) ?? SWARM_ENCORE_WAVE; },
+})));
 
 export const SWARM_BOSS_ENEMY_ID = 'dreadnought_boss';
 
@@ -993,7 +995,7 @@ export function swarmQuota(wave) {
  * (`src/systems/combat.js`). That is hit-point inflation, which this mode is forbidden to use.
  * Swarm materialization still passes `swarmLevel` into that path, so the only legal return is 1
  * at every wave. Count, composition, mass, hazards and bearings carry the difficulty curve —
- * the roster's own `fromWave` unlocks and the concurrency ramp are the intensity dials.
+ * the course's own debuts and the concurrency ramp are the intensity dials.
  */
 export function swarmLevel(wave) {
   swarmWaveOf(wave);
@@ -1092,7 +1094,8 @@ export function swarmCatalogIssues() {
 export function swarmNewcomerFor(wave) {
   const w = swarmWaveOf(wave);
   if (w <= 1) return null;
-  return SWARM_ROSTER.find((entry) => entry.fromWave === w) || null;
+  const newcomer = swarmCastNewcomerFor(w);
+  return newcomer ? SWARM_ROSTER.find(entry => entry.enemyId === newcomer.enemyId) : null;
 }
 
 /**
@@ -1452,18 +1455,25 @@ function swarmCastWaveIds(w, boss) {
   return ids;
 }
 
+let castDebuts = null;
 /**
  * The course wave an enemy id first fields on — counting the champion packages alongside the
  * cast rows, so the Corsair Wing's wave-10 debut is what introduces the corsair silhouette.
  * Null for ids no authored wave fields.
  */
 export function swarmCastDebutWaveFor(enemyId, upToWave = SWARM_WAVE_MAX) {
-  const top = Math.min(swarmWaveOf(upToWave), SWARM_WAVE_MAX);
-  for (let w = 1; w <= top; w += 1) {
-    if (!swarmCastFor(w)) continue;
-    if (swarmCastWaveIds(w, swarmBossFor(w)).includes(enemyId)) return w;
+  // Derive once, including champion-only first appearances. Stream selection
+  // and warm planning used to walk the whole cast once for every candidate.
+  if (!castDebuts) {
+    castDebuts = new Map();
+    for (let w = 1; w <= SWARM_WAVE_MAX; ++w) {
+      for (const id of swarmCastWaveIds(w, swarmBossFor(w))) {
+        if (!castDebuts.has(id)) castDebuts.set(id, w);
+      }
+    }
   }
-  return null;
+  const debut = castDebuts.get(enemyId);
+  return debut <= swarmWaveOf(upToWave) ? debut : null;
 }
 
 /**

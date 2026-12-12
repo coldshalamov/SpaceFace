@@ -4,6 +4,7 @@ import { corsairWingCue, corsairWingDecision } from '../src/ai/corsairWing.js';
 import { ContactKind, ManeuverKind, ObjectiveKind } from '../src/ai/contracts.js';
 import { CombatDoctrineRuntime } from '../src/ai/combatDoctrine.js';
 import { applyMindAwareFiringIntent } from '../src/systems/tacticalAI.js';
+import { committedAttackLaneReceipt } from '../src/render/vfx/actionEventRecipes.js';
 import { CORSAIR_WING_BREAK_TICKS, CORSAIR_WING_LINEUP_TICKS, CORSAIR_WING_SPACING_WU,
   CORSAIR_WING_VOLLEY_TICKS } from '../src/data/swarmBossTricks.js';
 import { corsairs } from './helpers/swarm-wing.mjs';
@@ -53,6 +54,13 @@ test('four Corsairs commit to five places and fire parallel past a pilot in the 
       if (doctrine.telegraphStarted) {
         const cue = corsairWingCue(doctrine, e, state.tick);
         assert.equal(cue.attackLine.heading, cue.aimCommit.bearing);
+        const lane = committedAttackLaneReceipt('ai:telegraph', {
+          kind: cue.telegraph.kind, phase: cue.phase, doctrineId: combatDoctrineId,
+          entityId: e.id, targetId: pilot.id, tick: state.tick,
+          sourceGeneration: e.occupantGeneration, targetGeneration: pilot.occupantGeneration,
+          attackLine: cue.attackLine, aimCommit: cue.aimCommit,
+        }, state);
+        assert.equal(lane?.bearing, heading, 'the renderer accepts the parallel warning');
         cues.set(e.id, cue.attackLine.heading);
       }
       applyMindAwareFiringIntent({ ...decision, combatDoctrine: doctrine, action: { actionId: 'action_burst' } }, state);

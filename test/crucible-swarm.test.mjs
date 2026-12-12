@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
+import { enemyTellJobFor } from '../src/data/enemyJobs.js';
 import { createGameState } from '../src/core/gameState.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -56,7 +57,6 @@ import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { SPAWN_BUDGET_DEFAULT_MAX } from '../src/data/survivalActs.js';
 import { SWARM_SPAWN_CAP, swarmPressureAt } from '../src/data/swarmMode.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
-import { mulberry32 } from '../src/core/rng.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
@@ -233,14 +233,17 @@ test('endless rounds have finite cohorts and no global sector-clear requirement'
   }
 });
 
-test('pressure and quota rise, and the roster opens one archetype at a time', () => {
+test('pressure and quota rise, and the roster teaches one unfamiliar tell at a time', () => {
   assert.equal(swarmConcurrent(1), SWARM_CONCURRENT_MIN);
   let previousRoster = 0;
+  const learned = new Set();
   for (let wave = 1; wave <= 40; wave++) {
-    const roster = swarmRosterFor(wave).length;
-    assert.ok(roster >= previousRoster, 'the roster never shrinks');
-    assert.ok(roster - previousRoster <= 1, 'at most one new silhouette per wave');
-    previousRoster = roster;
+    const roster = swarmRosterFor(wave);
+    assert.ok(roster.length >= previousRoster, 'the roster never shrinks');
+    const prior = learned.size;
+    for (const { enemyId } of roster) learned.add(enemyTellJobFor({ runCohort: 'survival', lootTableId: enemyId }));
+    assert.ok(learned.size - prior <= 1, `one new combat job at wave ${wave}`);
+    previousRoster = roster.length;
     if (wave > 1 && !isSwarmBossWave(wave) && !isSwarmBossWave(wave - 1)) {
       // The quota RISES until it caps, then holds — wave length is a constant, not a curve, or a
       // late wave would take ten minutes. Concurrency is what keeps climbing.
@@ -267,14 +270,12 @@ test('pressure and quota rise, and the roster opens one archetype at a time', ()
 });
 
 test('a newly unlocked archetype actually shows up on the wave that unlocked it', () => {
-  // Weighted-pick bias, not a promise from a comment: roll the stream and count.
-  for (const wave of [2, 4, 6, 8, 10, 12]) {
-    const roster = swarmRosterFor(wave);
-    const newest = roster[roster.length - 1];
-    const rng = mulberry32(wave * 7919 + 1);
+  // Sample the probability space evenly so the check measures the authored bias.
+  for (const newest of SWARM_ROSTER) {
+    const wave = newest.fromWave;
     let hits = 0;
     for (let i = 0; i < 400; i++) {
-      if (pickSwarmArchetype(wave, rng()).enemyId === newest.enemyId) hits++;
+      if (pickSwarmArchetype(wave, (i + 0.5) / 400).enemyId === newest.enemyId) hits++;
     }
     assert.ok(hits > 20, `wave ${wave} actually fields ${newest.enemyId} (${hits}/400)`);
   }
@@ -507,11 +508,14 @@ test('at the Bench the player controls when the next round begins', (t) => {
   tick(h, 1000);
   assert.equal(h.state.run.wave, 10);
   assert.equal(h.state.run.phase, 'draft');
-  for (let hand = 0; hand < 2; hand++) {
+  const banked = h.state.run.pilot.banked;
+  assert.ok(banked > 0, 'the checkpoint has picks to spend');
+  for (let hand = 0; hand < banked; hand++) {
     assert.ok(h.state.run.pilot.offer, 'the checkpoint deals its banked picks at the break');
     h.bus.emit('run:pilotCardRequested', { index: 0 });
   }
-  assert.equal(h.state.run.pilot.offer, null, 'both hands for this break are resolved');
+  assert.equal(h.state.run.pilot.banked, 0);
+  assert.equal(h.state.run.pilot.offer, null, 'the break deals the whole bank before opening the Bench');
   h.bus.emit('run:draftPickRequested', { offerId: null }); tick(h, 5);
   assert.equal(h.state.run.phase, 'refit', 'after the banked hands and shop are resolved, the refit bench opens');
   tick(h, 1000);
@@ -610,13 +614,12 @@ test('the stat curve is pinned at 1, so a deep run ends on execution rather than
   assert.equal(levelForWave(60), 1, 'the authored arc materializes at level 1 as well');
 });
 
-test('everything the mode has is on the table by the last roster unlock', () => {
-  // The claim the cap is priced on: by the wave the final archetype arrives, concurrency,
-  // roster and chip valuation are all maxed, so the only thing left to test is whether the
-  // player can keep doing it. The wave is derived from the roster, not a magic number.
+test('the full cast is legal at its last debut and the remaining regular rounds reach the pressure ceiling', () => {
   const full = Math.max(...SWARM_ROSTER.map((entry) => entry.fromWave));
-  assert.equal(swarmConcurrent(full), SWARM_CONCURRENT_MAX, 'concurrency is at its ceiling');
-  assert.equal(swarmQuota(full), SWARM_QUOTA_CAP, 'the chip-valuation curve is at its cap');
+  const lastRegular = SWARM_WAVE_MAX - 1;
+  assert.ok(full <= lastRegular);
+  assert.equal(swarmConcurrent(lastRegular), SWARM_CONCURRENT_MAX, 'concurrency is at its ceiling');
+  assert.equal(swarmQuota(lastRegular), SWARM_QUOTA_CAP, 'the chip-valuation curve is at its cap');
   assert.equal(swarmRosterFor(full).length, SWARM_ROSTER.length, 'every archetype has arrived');
   // PQ-174.01 design memo: return 1 at every swarm wave so scaleCombatant cannot inflate hull.
   assert.equal(swarmLevel(full), 1);

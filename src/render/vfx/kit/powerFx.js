@@ -41,14 +41,14 @@ import { drawnBody } from '../../frameView.js';
 // The tell source at its drawn pose; one scratch per reader, read within the same call.
 const _tellDrawn = { pos: { x: 0, z: 0 } };
 const _tellUpdateDrawn = { pos: { x: 0, z: 0 } };
-import { enemyJobFor } from '../../../data/enemyJobs.js';
+import { enemyJobFor, enemyTellJobFor, ENEMY_JOB_TELL } from '../../../data/enemyJobs.js';
 import { worldNowFor } from '../../worldFrame.js';
 import { clearPlowRims, createPlowRimPrecompileMesh } from '../../forceLanguage/plowRim.js';
 
 // Tell colours: the job palette (minimap CONTACT_JOB_PALETTE), lifted to HDR.
 const TELL_COLORS = Object.freeze({
-  burst: [3.2, 1.6, 0.45], reach: [2.4, 0.9, 3.2], seize: [3.2, 2.8, 0.8], deny: [1.4, 1.3, 3.2],
-  rush: [3.0, 0.8, 0.6], wall: [3.0, 2.1, 1.9], skirmish: [3.0, 1.1, 2.0], source: [3.0, 0.5, 1.2], default: [3.0, 0.9, 0.6],
+  burst: [3.2, 1.6, 0.45], reach: [3.2, 2.0, 0.85], seize: [3.2, 1.25, 0.36], deny: [3.0, 1.5, 0.43],
+  rush: [3.0, 0.8, 0.6], wall: [3.0, 1.15, 0.65], skirmish: [3.0, 0.98, 0.64], source: [3.0, 0.63, 0.31], default: [3.0, 0.9, 0.6],
 });
 
 const TAU = Math.PI * 2;
@@ -93,6 +93,42 @@ function reducedFlags(state) {
 }
 
 const BODY_TYPES = new Set(['ship', 'asteroid', 'debris', 'pickup', 'payload', 'cargo', 'drone', 'wreck', 'mine']);
+
+function emitHullTell(field, signal, e, x, z, k, duration, c) {
+  const h = Number.isFinite(e.rot) ? e.rot : 0;
+  const fx = Math.cos(h), fz = Math.sin(h);
+  const r = Math.max(7, Math.min(36, e.radius || 10));
+  const still = field.reduced?.motion || field.reduced?.flash;
+  const phase = still ? 0 : TAU * k * duration * signal.hz;
+  const pulse = still ? 0.6 : 0.5 + 0.5 * Math.cos(phase);
+  const y = 2 + r * 0.54;
+  let forward = 0, side = 0, dx = fx, dz = fz, span = 0;
+  let size = 0.4, gain = 1;
+  switch (signal.pattern) {
+    case 'exhaust': forward = -0.87; size = 0.39 + 0.2 * pulse; gain = 0.5 + pulse; break;
+    case 'fuse': forward = 0.48; size = 0.48 + 0.26 * k;
+      gain = still ? 1 : 1 + 0.48 * Math.cos(phase * (1 + 1.5 * k)); break;
+    case 'barrel': forward = 0.92; span = 0.84; size = 0.14; gain = 0.4 + 1.2 * k; break;
+    case 'prow': forward = 0.67; dx = -fz; dz = fx; span = 1.5; size = 0.27; gain = 0.8 + 0.5 * pulse; break;
+    case 'wings':
+      emitTellLight(field, y, x - fz * r * 0.82, z + fx * r * 0.82, r * 0.4, still ? 0.95 : 0.28 + pulse, c);
+      side = -0.82; gain = still ? 0.95 : 1.28 - pulse; break;
+    case 'rotor': forward = 0.62 * Math.cos(phase); side = 0.62 * Math.sin(phase);
+      emitTellLight(field, y, x - (fx * forward - fz * side) * r, z - (fz * forward + fx * side) * r, r * 0.29, 0.62, c);
+      break;
+    case 'hook': forward = 0.91; side = 0.48 * Math.sin(phase); gain = 1.25; break;
+    case 'bay': forward = -0.27; size = 0.83 + 0.12 * pulse; gain = 0.55 + 0.66 * k; break;
+  }
+  emitTellLight(field, y, x + (fx * forward - fz * side) * r, z + (fz * forward + fx * side) * r,
+    Math.max(1.45, r * size), gain, c, dx, dz, span * r);
+}
+
+function emitTellLight(fx, y, x, z, size, gain, c, dx = 0, dz = 0, span = 0) {
+  const r = c[0] * gain, g = c[1] * gain, b = c[2] * gain;
+  fx._spark(x, y, z, span ? dx * 4 : 0, 0, span ? dz * 4 : 0,
+    fx.time, 0.055, size, size, 0, span / 4, r, g, b, r, g, b,
+    span ? SPARK_SHAPE.STREAK : SPARK_SHAPE.GLOW, SPARK_ADD);
+}
 
 export class PowerFx {
   /**
@@ -512,8 +548,8 @@ export class PowerFx {
    *   reach     a charge-up line on the floor from the sniper to its target, thin and dim at first,
    *             brightening and tightening until it fires.
    *   seize     a cable reaching from the grappler toward the hull, extending over the wind-up.
-   *   deny      a ring at the source swelling to the reach of the field it is about to lay.
-   *   others    an engine flare and a short warning ring at the ship.
+   *   Hull lights follow the same job as the warning voice. All use the
+   *   existing streak/glow batch, at most two lights per active wind-up.
    */
   telegraph(p, state) {
     if (!p || p.entityId == null) return;
@@ -524,20 +560,22 @@ export class PowerFx {
       : state?.entities?.get?.(p.entityId);
     if (!e || !e.pos) return;
     const d = e.data || {};
-    const row = enemyJobFor(d.enemyTypeId || d.lootTableId || d.archetypeId || (exact ? p.sourceEnemyTypeId : null));
-    const job = (typeof d.combatJob === 'string' && d.combatJob)
-      || (exact ? p.sourceCombatJob : null) || row?.job || null;
+    const job = (exact && p.sourceCombatJob) || enemyTellJobFor(d)
+      || (exact ? enemyJobFor(p.sourceEnemyTypeId)?.job : null);
     const dur = Math.max(0.25, Math.min(4, (Number(p.durationTicks) || 60) / 60));
     const tells = this.tells || (this.tells = new Map());
     const key = exact ? JSON.stringify([e.id, p.sourceGeneration]) : e.id;
-    const prev = tells.get(key);
+    const prior = tells.get(key);
+    const prev = prior?.generation === e.occupantGeneration && prior?.phase === p.phase ? prior : null;
     if (!prev && tells.size > 16) { const first = tells.keys().next().value; tells.delete(first); }
     const shouldBurst = !prev || (this.time - prev.lastBurst) >= 0.38;
     const seed = prev ? prev.seed : hashString('tell:' + e.id + ':' + Math.round(now * 60));
     tells.set(key, {
       id: e.id,
+      generation: e.occupantGeneration,
       targetId: p.targetId,
       job,
+      signal: ENEMY_JOB_TELL[job] || null,
       phase: p.phase || null,
       born: prev ? prev.born : this.time,
       until: this.time + dur,
@@ -547,7 +585,7 @@ export class PowerFx {
       line: p.attackLine || null,
       seed,
     });
-    if (!shouldBurst) return;
+    if (!shouldBurst || (p.kind === 'engine_flare' && ENEMY_JOB_TELL[job] && p.phase !== 'incoming_mass')) return;
     // Start of a tell: a directional glint and streak sparks along the threat axis (no rings —
     // owner 2026-11-23). Throttled per entity so continuous incoming_mass ticks never stack.
     const l = this._toLocal(e.pos.x, e.pos.z);
@@ -586,11 +624,18 @@ export class PowerFx {
       if (exact ? cueTick > exact.tick + exact.durationTicks : t > tl.until) { tells.delete(id); continue; }
       const e = exact ? resolveDoctrineDangerTellSource(state, exact, drawnBody(state, tl.id, _tellUpdateDrawn))
         : ents?.get?.(id);
-      if (!e || !e.pos || e.alive === false) { tells.delete(id); continue; }
+      if (!e || !e.pos || e.alive === false || (!exact && tl.generation !== e.occupantGeneration)) {
+        tells.delete(id);
+        continue;
+      }
       const a = this._toLocal(e.pos.x, e.pos.z); const ax = a.x; const az = a.z;
       const k = exact ? Math.min(1, Math.max(0, (cueTick - exact.tick) / exact.durationTicks))
-        : (t - tl.born) / tl.dur; // 0 -> 1 over the wind-up
+        : Math.min(1, (t - tl.born) / tl.dur); // 0 -> 1 over the wind-up
       const c = TELL_COLORS[tl.job] || TELL_COLORS.default;
+      if (tl.signal && tl.phase !== 'incoming_mass') {
+        emitHullTell(this, tl.signal, e, ax, az, k, tl.dur, c);
+        if (tl.job !== 'burst' && tl.job !== 'reach' && tl.job !== 'seize') continue;
+      }
       const target = tl.targetId != null ? ents?.get?.(tl.targetId) : null;
       const targetPos = exact && target?.occupantGeneration !== exact.targetGeneration
         ? { x: exact.targetX, z: exact.targetZ } : target?.pos;
@@ -615,24 +660,13 @@ export class PowerFx {
         const h = Number.isFinite(e.rot) ? e.rot : Math.atan2(bz - az, bx - ax);
         const L = 60 + 220 * k;
         this._lane(ax, az, ax + Math.cos(h) * L, az + Math.sin(h) * L, c, 0.5 + 0.8 * k, true, t);
-        this._spark(ax, 2.2, az, 0, 0, 0, t, 0.05, 6 + 4 * k, 6 + 4 * k, 0, 0, c[0] * 1.5, c[1] * 1.5, c[2] * 1.5, c[0], c[1], c[2], SPARK_SHAPE.GLOW, SPARK_ADD);
       } else if (tl.job === 'reach' && len0 > 4) {
         // Charge-up line on the floor: dim and wide early, bright and thin just before the shot.
         this._lane(ax, az, bx, bz, c, 0.25 + 1.2 * k * k, false, t, 1.6 - 0.9 * k);
       } else if (tl.job === 'seize' && len0 > 4) {
         const f = Math.min(1, 0.2 + k);
         this._lane(ax, az, ax + (bx - ax) * f, az + (bz - az) * f, c, 0.6 + 0.6 * k, true, t);
-      } else if (tl.job === 'deny') {
-        if (((t * 60) | 0) % 6 === 0) {
-          const spin = k * Math.PI * 0.5;
-          for (let i = 0; i < 4; i++) {
-            const ang = spin + i * (Math.PI / 2);
-            const v = 95 + 140 * k;
-            this._spark(ax + Math.cos(ang) * 8, 1.6, az + Math.sin(ang) * 8, Math.cos(ang) * v, 0, Math.sin(ang) * v,
-              t, 0.24, 1.4, 0.5, 3.0, 0.05, c[0], c[1], c[2], c[0] * 0.25, c[1] * 0.25, c[2] * 0.25, SPARK_SHAPE.STREAK, SPARK_ADD);
-          }
-        }
-      } else {
+      } else if (!tl.signal) {
         const h = Number.isFinite(e.rot) ? e.rot : 0;
         this._spark(ax - Math.cos(h) * 8, 2, az - Math.sin(h) * 8, 0, 0, 0, t, 0.05, 5 + 3 * k, 5, 0, 0, c[0], c[1], c[2], c[0], c[1], c[2], SPARK_SHAPE.GLOW, SPARK_ADD);
       }
