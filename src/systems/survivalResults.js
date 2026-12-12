@@ -1459,6 +1459,7 @@ export const survivalResults = {
     // like the stake, so the plate and the settlement read the same stamp the run began with.
     if (challenge.ruleset === SWARM_RULESET) {
       if (this._shattered) result.cargoShattered = this._shattered;
+      if (run.telemetry?.kilnWager) result.kilnWager = { ...run.telemetry.kilnWager };
       const round = Math.max(this._highestEntered, run.wave || 0);
       if (outcome === 'defeat' || (outcome === 'victory' && isSwarmBossWave(round))) {
         const next = swarmCourseFor(round + 1, run.arenaId);

@@ -190,6 +190,8 @@ import { comboSummary } from '../../systems/stuntCombo.js';
 import { el, settle, stamp, cue } from '../kit/index.js';
 import { renderResultsSheet, resultsSheetModel } from './resultsSheet.js';
 import { counted, pluralWord } from '../numberFormat.js';
+import { KILN_WAGERS, kilnRunOverLine } from '../../data/swarmCourseCast.js';
+import { otherDoorHint } from '../../data/barks.js';
 import { createBrandMark } from '../brandMark.js';
 import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
 
@@ -4221,6 +4223,22 @@ function endRunOverFilm(rootEl, ctx) {
   if (skipWord) skipWord.hidden = true;
 }
 
+// Two-ink portrait cut for the existing mark seat. No image request at death.
+function kilnPortrait() {
+  const mark = el('span', 'sf-mark sf-mark--death sf-runover__kiln-face');
+  mark.setAttribute('role', 'img');
+  mark.setAttribute('aria-label', 'Madame Kiln');
+  mark.innerHTML = '<svg viewBox="0 0 96 96" width="100%" height="100%" aria-hidden="true">'
+    + '<path fill="#f2b950" d="M46 2 86 15 95 56 74 91 24 94 3 62 8 21Z"/>'
+    + '<path fill="#211619" d="M6 67 23 51 14 34 29 35 14 15 39 22 40 1 51 16 72 6 64 20 83 21 71 35 78 45 73 68 88 70 68 90H29L9 79 28 69 25 57Z"/>'
+    + '<path fill="#f8d4a2" d="M34 35 56 23 71 36 65 58 53 72 43 69 30 51Z"/>'
+    + '<path fill="#211619" d="M24 37 49 41 77 33 74 46 59 51 53 46 52 56 46 55 48 46 40 52 29 48Z"/>'
+    + '<path fill="#f25b42" d="M33 41 44 44 38 47ZM58 42 70 39 64 46ZM38 58 61 55 49 64ZM22 53 28 55 27 70 21 64Z"/>'
+    + '<path fill="none" stroke="#f8d4a2" stroke-width="3" d="M22 45Q7 64 40 63M34 76 44 89M70 70 57 88"/>'
+    + '<circle cx="40" cy="63" r="4" fill="#f2b950"/></svg>';
+  return mark;
+}
+
 export const crucibleResultsScreen = {
   id: 'crucibleResults',
   data: { locked: true },
@@ -4264,8 +4282,8 @@ export const crucibleResultsScreen = {
     this._root = rootEl;
     this._plateOpen = true;
     this._runOverDismissed = false;
+    if (this._showRelay) rootEl.classList.remove('is-replaying');
     this._showRelay = false;
-    rootEl.classList.remove('is-replaying');
     this._againQueued = false;
     this._runOverKeySpec = null;
     this._resultSig = resultVersion(owner);
@@ -4664,18 +4682,20 @@ export const crucibleResultsScreen = {
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
     const headWrap = el('header', `sf-runover__head${kind === 'defeat' ? ' sf-runover__head--defeat' : ''}`);
-    // One punk-smiley stencil on every plate, in flow above the title — never over the
-    // text. The death plate sprays it in; the other endings carry the same tag still.
-    headWrap.appendChild(createBrandMark(doc, 'death', { spray: kind === 'defeat' }));
+    headWrap.appendChild(kind === 'defeat' ? kilnPortrait() : createBrandMark(doc, 'death'));
     const headCopy = el('div', 'sf-runover__head-copy');
     const title = el('h1', 'sf-runover__title', RUN_OVER_TITLES[kind] || RUN_OVER_TITLES.defeat);
     title.id = 'sf-crucible-results-title';
     headCopy.appendChild(title);
-    // The short line rides the quote's type (crucibleResultsLayouts); it has no speaker now.
+    // Kiln gets one line. The receipt below names the actual killer.
     const lead = el('p', 'sf-runover__kiln');
     lead.appendChild(el('span', 'sf-runover__quote', runOverLine(result, kind)));
     const bestMomentLine = runOverBestMomentLine(result);
     if (bestMomentLine) lead.appendChild(el('span', 'sf-runover__best', bestMomentLine));
+    const bet = result.kilnWager;
+    const offer = bet && KILN_WAGERS.find(item => item.id === bet.id);
+    if (offer) lead.appendChild(el('span', 'sf-runover__best sf-runover__wager',
+      offer.label + (bet.status === 'won' ? ' · +' + bet.paid + ' Scrap' : ' · No payout')));
     if (result.cargoShattered > 0) lead.appendChild(el('span', 'sf-runover__best',
       'Cargo lost · ' + result.cargoShattered + (result.cargoShattered === 1 ? ' unit shattered' : ' units shattered')));
     headCopy.appendChild(lead);
@@ -4765,6 +4785,7 @@ export const crucibleResultsScreen = {
       const tree = el('button', 'sf-runover__build', buildText);
       tree.type = 'button';
       tree.dataset.action = 'pilot-tree';
+      tree.style.minHeight = '44px';
       tree.setAttribute('aria-label', `${buildText}. Open this run's Pilot Tree.`);
       tree.addEventListener('click', () => ctx.bus.emit('ui:pushScreen', { id: 'pilotTree', source: 'crucible-results' }));
       buildBody.appendChild(tree);
@@ -4792,6 +4813,8 @@ export const crucibleResultsScreen = {
       });
       buildBody.appendChild(hitsLine);
     }
+    const bestBuild = loadCrucibleMeta().records?.lifetime?.bestBuild;
+    buildBody.appendChild(el('p', 'sf-runover__detail sf-runover__bridge', otherDoorHint('swarm', bestBuild)));
     buildRow.appendChild(buildBody);
     plate.appendChild(buildRow);
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
@@ -5434,8 +5457,7 @@ export function runOverLine(result, kind = 'defeat') {
   if (kind === 'win') return `Thirty rounds, and the Pit is yours.${tail}`;
   if (kind === 'retired') return `Round ${round}.${tail}`;
   if (kind === 'extracted') return `Cashed out at round ${round}.${tail}`;
-  const killer = runOverKiller(result);
-  return `${killer.name} took you out.${tail}`;
+  return kilnRunOverLine(result) + tail;
 }
 
 /**

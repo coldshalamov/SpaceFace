@@ -117,6 +117,8 @@ test('Run Over keeps only the lethal branch, shows actual shattered freight and 
   const root = game.mount();
   assert.match(root.textContent, /You → Wasp Swarmer → Corsair Raider · Roped\. Released\. Crushed\./);
   assert.match(root.textContent, /Cargo lost/);
+  assert.match(root.querySelector('.sf-runover__bridge').textContent, /Adventure/);
+  assert.equal(root.querySelector('.sf-runover__kiln-face').getAttribute('aria-label'), 'Madame Kiln');
   assert.equal(root.querySelector('.sf-runover__answer').textContent, result.teach.killerAnswer);
   assert.equal(root.querySelector('.sf-runover__next').textContent, result.teach.nextRound);
   const replay = root.querySelector('.sf-runover__replay');

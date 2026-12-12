@@ -148,6 +148,9 @@ html.sf-reduce-motion .sf-prompt[data-enter]:not(.sf-prompt--leaving) { animatio
   margin-top: 10px;
 }
 .sf-prompt__choices[hidden] { display: none !important; }
+#sf-prompt-deck :is([data-deck-id="swarm:kiln"], [data-deck-id="swarm:next-round"]) .sf-prompt__choice {
+  min-height: 44px;
+}
 .sf-prompt__choice {
   display: flex;
   align-items: center;

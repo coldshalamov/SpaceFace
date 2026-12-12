@@ -20,6 +20,8 @@ import { economyReadView } from '../../../systems/economy.js';
 import { FACTION_BY_ID as FAC } from '../../../data/factions.js';
 import { MISSION_TYPES } from '../../../data/missions.js';
 import { SECTORS, SECTOR_NAME_BY_ID } from '../../../data/sectors.js';
+import { otherDoorHint } from '../../../data/barks.js';
+import { loadCrucibleMeta } from '../../../systems/survivalRecords.js';
 import { replayStandingLines } from '../../../story/endings/worldAfter.js';
 import { journeyActTrackerLabel } from '../../../data/journeyActs.js';
 import { currentAct, offerAdvancesAct } from '../../../story/campaign47a/storySpine.js';
@@ -923,6 +925,7 @@ export function createContractsScreen(ctx) {
   const cinderglassContact = mountCinderglassJobContracts(ctx, el);
   const dispatchEl = el.querySelector('.sx-ct-dispatch__label');
   const postedHereEl = el.querySelector('.sx-ct__hang > .k-caps');
+  let swarmHint = '';
   const standingEl = document.createElement('p');
   standingEl.className = 'k-sentence';
   standingEl.setAttribute('data-replay-standing-orders', '');
@@ -1093,8 +1096,9 @@ export function createContractsScreen(ctx) {
     const dispatch = missionBoardDispatchLabel(state, stationId, list.length);
     const standing = [replayStandingLines(state).join(' '), standingOrderProgressLines(state, stationId).join(' ')].filter(Boolean).join(' ');
     if (dispatchEl.textContent !== dispatch) dispatchEl.textContent = dispatch;
-    standingEl.textContent = standing;
-    standingEl.hidden = !standing;
+    const line = standing || (stationId === 'station_helios' ? swarmHint : '');
+    standingEl.textContent = line;
+    standingEl.hidden = !line;
     if (!list.length) {
       mountDataState(boardEl, 'empty', {
         code: 'BOARD_EMPTY',
@@ -2143,6 +2147,9 @@ export function createContractsScreen(ctx) {
     onShow(c) {
       const next = c || ctx;
       applyShowOptions(next || {});
+      if (next.state?.ui?.dockedStationId === 'station_helios') {
+        swarmHint = otherDoorHint('adventure', loadCrucibleMeta().records?.lifetime?.bestBuild);
+      }
       arriving = true;
       renderAll(next.state || {}, { animate: true });
       arriving = false;

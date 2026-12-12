@@ -394,7 +394,7 @@ test('PQ-174.06: the mounted plate carries the story band from live telemetry', 
   const { lines } = mountResults(resultA);
   const text = lines.join(String.fromCharCode(10));
   assert.equal(lines[0], 'Run over');
-  assert.ok(/took you out\. Best chain 11\./.test(text), 'the short line carries the killer and the live best chain');
+  assert.ok(/Best chain 11\./.test(text), 'the live best chain follows Kiln’s call');
   assert.ok(!lines.includes('Best moment'));
   assert.ok(lines.includes('Killed by'));
   assert.doesNotMatch(text, /You converged on|Build code|ms before the fatal hit|Recorded tell|\?/);

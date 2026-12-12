@@ -29,6 +29,7 @@ import {
   SURVIVAL_BOSS_CIRCUIT_LENGTH,
 } from './survivalCircuit.js';
 import { isEndlessRuleset } from './survivalEndless.js';
+import { KILN_WAGERS } from '../data/swarmCourseCast.js';
 import { SWARM_BREATH_TICKS } from '../data/swarmMode.js';
 import {
   SWARM_DEEP_WAVE_MAX,
@@ -146,6 +147,19 @@ export const survivalRun = {
     this._unsubs.push(this.bus.on('run:arenaIntroComplete', () => this._onArenaIntroComplete()));
     this._unsubs.push(this.bus.on('run:waveIntroComplete', () => this._onWaveIntroComplete()));
     this._unsubs.push(this.bus.on(WAVE_CLEARED_SEAM, (payload) => this._onWaveCleared(payload)));
+    this._unsubs.push(this.bus.on('swarm:eventVerdict', p => this._takeKilnWager(p)));
+    this._unsubs.push(this.bus.on('combat:damage', p => {
+      if (this._kiln?.wave === 1 && p?.targetId === this.state.playerId && p.hullDamage > 0) this._kiln.hit = true;
+    }));
+    this._unsubs.push(this.bus.on('entity:killed', p => {
+      if (this._kiln?.watchLock && this._kiln.lock != null && p?.id === this._kiln.lock) this._kiln.bossKilled = true;
+    }));
+    this._unsubs.push(this.bus.on('swarm:chain', p => {
+      if (this._kiln && p?.wave === this._kiln.wave && p.chain >= 10) this._kiln.chain = true;
+    }));
+    this._unsubs.push(this.bus.on('run:awarded', p => {
+      if (this._kiln && p?.wave === this._kiln.wave && p.credits > 0) this._kiln.earned += p.credits;
+    }));
     this._unsubs.push(this.bus.on('run:draftResolved', () => this._onDraftResolved()));
     this._unsubs.push(this.bus.on('run:modifierChosen', () => this._onDraftResolved()));
     this._unsubs.push(this.bus.on('run:refitClosed', () => this._onRefitClosed()));
@@ -212,7 +226,9 @@ export const survivalRun = {
       return;
     }
     if (phase === 'active') {
+      if (this._kiln?.watchLock) this._watchKilnLock();
       if (!this._waveCleared) return;
+      if (this._kiln) this._settleKilnWager(run);
       this._requestTransition('active', 'cleanup', REASON_WAVE_CLEAR);
       return;
     }
@@ -235,6 +251,7 @@ export const survivalRun = {
   },
 
   _resetMachine() {
+    this._kiln = null;
     this._runTick = 0;
     this._phaseTicks = 0;
     this._cleanupTicks = SURVIVAL_CLEANUP_TICKS;
@@ -439,7 +456,12 @@ export const survivalRun = {
     this._waveIntroHandled = false;
     this._planFailed = false;
     if (phase === 'active') {
-      this._emit('run:waveStarted', { wave: run.wave, tick: this._runTick });
+      const offer = run.wave === 1 && run.ruleset === 'swarm' && !run.practice && !run.telemetry?.circuit;
+      const bet = run.telemetry?.kilnWager;
+      this._kiln = offer || bet?.status === 'open'
+        ? { wave: run.wave, earned: 0, watchLock: bet?.id === 'sigil' && run.wave === 5 } : null;
+      this._emit('run:waveStarted', { wave: run.wave, tick: this._runTick,
+        ...(offer ? { kilnOffer: { runToken: run.retireToken } } : {}) });
       if (this._controlMark == null) {
         this._controlMark = {
           seed: Number.isInteger(run.seed) ? run.seed : this._launchSeed,
@@ -930,6 +952,46 @@ export const survivalRun = {
     if (!run.telemetry || typeof run.telemetry !== 'object') run.telemetry = {};
     run.telemetry.circuit = circuit;
     return circuitFor(run) != null;
+  },
+
+  _takeKilnWager(p) {
+    if (p?.eventId !== 'kiln' || this._kiln?.wave !== 1 || this._kiln.answered || this._waveCleared) return;
+    const run = liveSurvivalRun(this.state);
+    if (run?.phase !== 'active' || run.retireToken !== p.runToken || run.wave !== 1) return;
+    const offer = KILN_WAGERS.find(row => row.id === p.choice);
+    if (!offer && p.choice !== 'pass') return;
+    this._kiln.answered = true;
+    if (!offer) return;
+    run.telemetry.kilnWager = { id: offer.id, status: 'open' };
+    this._emit('swarm:announce', { kind: 'kiln', text: 'On the books · ' + offer.label });
+  },
+
+  _watchKilnLock() {
+    const round = this._kiln;
+    const selected = this.state.player?.targetId;
+    if (round.lock == null) {
+      const boss = this.state.entities.get(selected)?.data?.boss;
+      if (boss?.kind === 'swarm' && boss.wave === round.wave) round.lock = selected;
+    } else if (selected !== round.lock) {
+      // Killing a lock target also clears selection. Only dropping a *live* boss loses the bet.
+      const target = this.state.entities.get(round.lock);
+      round.broken = !round.bossKilled && !!target && target.alive !== false && !(target.hull <= 0);
+      round.watchLock = false;
+    }
+  },
+
+  _settleKilnWager(run) {
+    // Called on the phase edge, after the clear bonus and chip sweep have settled.
+    const round = this._kiln;
+    this._kiln = null;
+    const bet = run.telemetry?.kilnWager;
+    if (bet?.status !== 'open') return;
+    if ((bet.id === 'chain' && !round.chain) || (bet.id === 'sigil' && run.wave !== 5)) return;
+    const won = bet.id === 'clean' ? !round.hit : bet.id === 'chain' || (round.bossKilled === true && !round.broken);
+    bet.status = won ? 'won' : 'lost';
+    bet.paid = won ? Math.round(round.earned / 10) : 0;
+    if (bet.paid) this._emit('run:awardRequested', { credits: bet.paid, wave: run.wave, reason: 'kiln_wager' });
+    this._emit('swarm:announce', { kind: 'kiln', text: won ? 'Kiln paid · +' + bet.paid + ' Scrap' : 'Kiln keeps the change.' });
   },
 
   _onDraftResolved() {

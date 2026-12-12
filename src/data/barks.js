@@ -3607,3 +3607,13 @@ export default {
   trafficRadioSituationFor,
   trafficRoleRadioFor,
 };
+
+// The same gear has two lives. Name a real record only when the pilot has one.
+export function otherDoorHint(door, bestBuild) {
+  const name = typeof bestBuild === 'string' && bestBuild !== 'Starter loadout' ? bestBuild.trim().slice(0, 38) : '';
+  if (door === 'swarm') return name
+    ? 'Keep parts of ' + name + ' in Adventure. Earn rigs from episodes.'
+    : 'Adventure episodes pay permanent rigs. The yard raid pays +1 Shot.';
+  return name ? 'Try ' + name + ' again in Swarm. Guns are on loan.'
+    : 'Try the guns on loan in Swarm. Earn rigs here for keeps.';
+}

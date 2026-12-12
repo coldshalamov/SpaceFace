@@ -22,11 +22,10 @@ test('only a Swarm death gets the six-line plate', () => {
   assert.equal(isSwarmRunOver({ ...DEATH, stopReason: 'player_retired' }), false);
 });
 
-test('the short line names the killer and the best chain, for every ending', () => {
-  assert.equal(runOverLine(DEATH), 'Reaver Corsair took you out. Best chain 24.');
-  assert.equal(runOverLine({ ...DEATH, bestChain: 1 }), 'Reaver Corsair took you out.');
-  assert.equal(runOverLine({ ...DEATH, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), 'The room took you out. Best chain 24.',
-    'a killer nothing can name is still a place, never "unknown"');
+test('Kiln calls the loss once, the killer row names the ship and the best chain still prints', () => {
+  assert.equal(runOverLine(DEATH), 'Mind the holes. We rent these seats. Best chain 24.');
+  assert.equal(runOverLine({ ...DEATH, bestChain: 1 }), 'Mind the holes. We rent these seats.');
+  assert.equal(runOverLine({ ...DEATH, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), 'One seat vacant. Still warm. Best chain 24.');
   assert.equal(runOverLine(DEATH, 'retired'), 'Round 6. Best chain 24.');
   assert.equal(runOverLine({ ...DEATH, bestChain: 1 }, 'retired'), 'Round 6.');
   assert.doesNotMatch(runOverLine(DEATH, 'retired'), /Run ended/i);

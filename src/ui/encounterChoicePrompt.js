@@ -11,6 +11,7 @@
 // Headless safety: promptDeck.js is importable without a DOM, and with no live deck instance
 // (node tests, probes) the adapter's verbs simply no-op.
 
+import { KILN_WAGERS } from '../data/swarmCourseCast.js';
 import { getPromptDeck } from './promptDeck.js';
 
 export function createEncounterChoicePrompt(ctx = {}) {
@@ -133,6 +134,23 @@ export function createEncounterChoicePrompt(ctx = {}) {
   // `wager.timeout`) — this adapter renders the offer and returns exactly one
   // `swarm:eventVerdict`, never a second clock and never a guess at the stakes.
   const SWARM_WAGER_DECK_ID = 'swarm:event-wager';
+  const kilnId = 'swarm:kiln';
+  const closeKiln = () => getPromptDeck()?.resolveDecision(kilnId);
+  function openKiln(p) {
+    const deck = getPromptDeck();
+    if (!deck || !p?.kilnOffer) return;
+    const runToken = p.kilnOffer.runToken;
+    deck.offerDecision({
+      id: kilnId, sender: 'MADAME KILN', headline: 'Pick one. No buy-in.',
+      statusFlag: 'WAGER', detail: 'Meet your goal and clear that round for +10% of its Scrap.',
+      choices: [...KILN_WAGERS, { id: 'pass', label: 'Pass', cancel: true }],
+      onChoose(choice) {
+        closeKiln();
+        bus.emit('swarm:eventVerdict', { eventId: 'kiln', wave: 1, runToken, choice });
+      },
+    });
+  }
+  const kilnOffs = [bus.on('run:waveStarted', openKiln), bus.on('run:waveCleared', closeKiln), bus.on('run:ended', closeKiln)];
 
   const swarmWagerOffered = (payload) => {
     if (!payload || !payload.eventId || !payload.wager) return false;
@@ -193,6 +211,7 @@ export function createEncounterChoicePrompt(ctx = {}) {
     choose: () => false,
     tick: () => {},
     destroy: () => {
+      for (const off of kilnOffs) off?.();
       warnedDefenseIds.clear();
       try { bus.off && bus.off('encounter:choiceOffered', offered); } catch (_) {}
       try { bus.off && bus.off('encounter:resolved', resolved); } catch (_) {}
