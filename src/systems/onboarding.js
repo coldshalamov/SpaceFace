@@ -173,7 +173,7 @@ import {
   RESCUE_ESCAPE_WU,
   buildRescueFunnelEvent,
   buildRescueStartedEvent,
-  freshRescueState,
+  freshRescueState, PRACTICE_LINE_REACH, loosePracticeMass,
   makeRescueCastSpecs,
   rescueBeatLine,
   rescuePlayerLatchedTo,
@@ -521,12 +521,16 @@ function hasPlayerSelectedNavWaypoint(state) {
   return waypoint.kind === 'nav' || waypoint.kind === 'local';
 }
 
+function practiceRock(owner, body) {
+  return !!body && owner.state?.onboarding?.rescue?.ids?.rock === body.id;
+}
+
 function validTrainingDerelict(owner) {
   const wreck = owner._derelictId != null && owner.state?.entities?.get(owner._derelictId);
   return wreck && wreck === owner._derelictBody && wreck.alive !== false
     && occupantGenerationOf(wreck) === owner._derelictGeneration
-    && wreck.data?.onboarding === true
-    && (wreck.data?.kind === 'derelict' || wreck.data?.rescueRole === 'rock') ? wreck : null;
+    && ((wreck.data?.onboarding === true && (wreck.data?.kind === 'derelict' || wreck.data?.rescueRole === 'rock'))
+      || (practiceRock(owner, wreck) && loosePracticeMass(wreck))) ? wreck : null;
 }
 
 function tetherLessonIsLocal(state, owner) {
@@ -1662,7 +1666,7 @@ export const onboarding = {
       if (!body || !body.pos) return false;
       st.nav.waypoint = buildOnboardingObjectiveWaypoint({ ...beat, line: ob.beatAction }, {
         pos: body.pos,
-        label: body.data && body.data.rescueRole === 'rock' ? 'Loose rock' : 'Derelict',
+        label: practiceRock(this, body) ? 'Loose rock' : 'Derelict',
       });
       return true;
     }
@@ -2274,6 +2278,24 @@ export const onboarding = {
   },
 
   _onMissionCompleted(payload) {
+    // A pilot may take and finish a paying ticket before the rail catches up.
+    // The receipt, not a second visit to the Jobs screen, releases that pilot.
+    const ob = this.state.onboarding;
+    if (ob && payload?.missionId != null && payload.rewardCr > 0
+      && (ob.deferredMissionId === payload.missionId || ob.recommendedMissionId === payload.missionId
+        || payload.source === 'starterJob' || payload.source === FIRST_TRADE_CONTRACT_SOURCE)) {
+      if (ob.active && !ob.finished) {
+        this._completeFirstHourProfile();
+        this._finish();
+      }
+      delete ob.finishedAt;
+      ob.recommendedMissionId = null;
+      if (ob.rangePromptActive) {
+        ob.rangePromptActive = false;
+        ob.rangePrompt = null;
+        this.bus.emit('onboarding:rangePrompt', { active: false });
+      }
+    }
     // X-04: the paid line must speak even off-rail — accepting the run ends the rail, so the
     // dock-beat early-return below cannot carry it. "Keep the home toll" is the round trip's
     // last cost named at the moment the player has the purse for it.
@@ -2305,11 +2327,12 @@ export const onboarding = {
     const beat = BEATS[ob.currentBeat];
     if (!beat) return;
     if (beat.key === 'rope' && eventName !== 'target:acquired') {
-      if (!payload || payload.targetId !== this._derelictId) return;
+      if (!payload || payload.targetId !== this._derelictId
+        || (payload.ownerId != null && payload.ownerId !== this.state.playerId)) return;
       if (!this._liveTrainingDerelict()) return;
     }
     // Followup barks (fire once per beat). The loose-rock latch hands straight to the swing verb.
-    const rockTableau = beat.key === 'rope' && this._liveTrainingDerelict()?.data?.rescueRole === 'rock';
+    const rockTableau = beat.key === 'rope' && practiceRock(this, this._liveTrainingDerelict());
     const spent = rockTableau && ob.beatDoneAt[beat.key] != null;
     const rockLatch = rockTableau && eventName === 'tether:latched';
     const raidLatch = eventName === 'raid:latched'; // the wing's withdrawal is the line on completion
@@ -2332,7 +2355,7 @@ export const onboarding = {
     const done = beat.done;
     let resolved = false;
     const tetherBody = beat.key === 'rope' ? this._liveTrainingDerelict() : null;
-    const onTableauRock = !!(tetherBody && tetherBody.data && tetherBody.data.rescueRole === 'rock');
+    const onTableauRock = practiceRock(this, tetherBody);
     if (onTableauRock && eventName === 'tether:latched' && payload && payload.targetId === this._derelictId) {
       resolved = true; // OPENING-1b: the first latch on the loose rock is the lesson
     } else if (done === 'tether:released' && eventName === 'tether:released' && ob.tetherReeled === true) {
@@ -2708,11 +2731,18 @@ export const onboarding = {
     if (!ob || !ob.active || ob.finished) return;
     const beat = BEATS[ob.currentBeat];
     if (!beat || ob.beatDoneAt[beat.key] != null || beat.key !== 'rope') return;
-    if (!tetherLessonIsLocal(this.state, this)) return;
+    if (!tetherLessonIsLocal(this.state, this) && ob.tetherSectorId !== this.state.world?.currentSectorId) return;
     const player = this.state.entities.get(this.state.playerId);
     if (!player || !player.pos) return;
-    if (!this._liveTrainingDerelict()) {
+    const current = validTrainingDerelict(this);
+    const drifted = practiceRock(this, current) && current.pos
+      && Math.hypot(current.pos.x - player.pos.x, current.pos.z - player.pos.z) > PRACTICE_LINE_REACH
+      && !rescuePlayerLatchedTo(this.state, player.id, current.id);
+    if (!current || drifted) {
       const oldId = this._derelictId;
+      if (this._rescue() && !this._borrowPracticeRock(player.pos, PRACTICE_LINE_REACH)) {
+        this._respawnRescueSlot('swing');
+      }
       this._spawnDerelict();
       if (this._liveTrainingDerelict()) {
         ob.tetherReeled = false;
@@ -2742,7 +2772,8 @@ export const onboarding = {
     const rescueRockId = st.onboarding && st.onboarding.rescue && st.onboarding.rescue.ids
       ? st.onboarding.rescue.ids.rock : null;
     const rescueRock = rescueRockId != null && st.entities ? st.entities.get(rescueRockId) : null;
-    if (rescueRock && rescueRock.alive !== false && rescueRock.data && rescueRock.data.rescueRole === 'rock') {
+    if (rescueRock && rescueRock.alive !== false && (rescueRock.data?.rescueRole === 'rock'
+      || (loosePracticeMass(rescueRock) && isThrowableRock(rescueRock)))) {
       if (st.onboarding && !st.onboarding.tetherSectorId && st.world?.currentSectorId) {
         st.onboarding.tetherSectorId = st.world.currentSectorId;
       }
@@ -2803,7 +2834,7 @@ export const onboarding = {
 
   _removeTrainingActors() {
     const tetherBody = this._liveTrainingDerelict();
-    const tetherIsTableau = !!(tetherBody && tetherBody.data && tetherBody.data.rescueRole === 'rock');
+    const tetherIsTableau = practiceRock(this, tetherBody);
     for (const id of [tetherBody && !tetherIsTableau ? this._derelictId : null]) {
       if (id != null && this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
     }
@@ -3786,9 +3817,17 @@ export const onboarding = {
   // it. Only an empty pocket still fails and restages — retry, never a wall.
   _swingRetargetRock(reason) {
     const st = this.state;
-    const rescue = this._rescue();
     const player = st.entities && st.entities.get(st.playerId);
-    const substitute = player && player.pos ? this._nearestSwingThrowable(player.pos) : null;
+    if (this._borrowPracticeRock(player?.pos, 1800)) {
+      this._setRescueWaypoint(true);
+      this._refreshBeatPanel();
+    } else this._rescueFail('swing', reason);
+  },
+
+  _borrowPracticeRock(origin, reach) {
+    const st = this.state;
+    const rescue = this._rescue();
+    const substitute = rescue && this._nearestSwingThrowable(origin, reach, rescue.ids.rock);
     if (rescue && substitute) {
       // The abandoned tableau body leaves with the pointer — unless the pilot is still
       // attached to it (that latch's own throw completes the beat), and a world body is
@@ -3804,24 +3843,20 @@ export const onboarding = {
       rescue.rockLatched = rescuePlayerLatchedTo(st, st.playerId, substitute.id);
       rescue.rockReeled = false;
       rescue.rockReleasedAfterReel = false;
-      this._setRescueWaypoint(true);
-      this._refreshBeatPanel();
-      return;
+      return true;
     }
-    this._rescueFail('swing', reason);
+    return false;
   },
 
-  _nearestSwingThrowable(origin) {
+  _nearestSwingThrowable(origin, reach = 1800, skipId = null) {
     const st = this.state;
-    const entities = st && st.entities;
-    if (!entities || typeof entities.values !== 'function' || !origin) return null;
+    if (!st || !origin) return null;
     let best = null;
-    let bestD = 1800; // the beat's own out-of-reach bound — a farther "nearest" is not in reach
-    for (const e of entities.values()) {
-      if (!e || e.alive === false || !e.pos || e.id === st.playerId) continue;
-      if (!isThrowableRock(e)) continue;
-      const d = e.data || {};
-      if (d.rescue === true || d.onboarding === true) continue;
+    let bestD = reach;
+    const asteroids = indexedTypeScan(st, 'asteroids');
+    const wrecks = indexedTypeScan(st, 'wrecks');
+    for (const lane of asteroids === wrecks ? [asteroids] : [asteroids, wrecks]) for (const e of lane) {
+      if (e?.id === skipId || !loosePracticeMass(e) || !isThrowableRock(e)) continue;
       const dist = Math.hypot(e.pos.x - origin.x, e.pos.z - origin.z);
       if (dist < bestD) { bestD = dist; best = e; }
     }
@@ -3848,9 +3883,7 @@ export const onboarding = {
   // ── Raid beat (thesis-first route) — the enemy becomes a projectile ──────────────────
   // A real raider is working over a civilian hauler beside the rescue wall. The taught swing
   // applies unchanged: latch the raider, reel, orbit for speed, release at the rock. Whip
-  // recoil + tumble contact (masslineImpactDamage, production flags) do the killing; the beat
-  // resolves only on that momentum kill. A gun kill restages the raider once — the lesson
-  // retries, it never walls; a second refusal resolves the beat and the rail moves on.
+  // recoil + tumble contact can finish him. An ordinary kill or a clean getaway also counts.
 
   _raid() {
     const ob = this.state && this.state.onboarding;
@@ -4253,7 +4286,9 @@ export const onboarding = {
     const wingRecorded = wingId != null;
     // X-02: the wing's own death ends its part — never a restage, never a beat result.
     if (wingRecorded && payload.id === wingId && !wingIdIsForeign) { raid.wingDone = true; return; }
-    if (payload.id !== raid.ids.raider) return;
+    if (payload.id == null || payload.id !== raid.ids.raider || ob.beatDoneAt.raider != null) return;
+    const raider = this.state.entities?.get(payload.id);
+    if (raider && raider.data?.onboardingRaid !== true) return;
     // X-02 v3: a stray wing round into the towed raider converges like a gun kill — silently,
     // because "the raider broke off" is not what the player did.
     if (wingRecorded && !wingIdIsForeign && (payload.killerId === wingId || payload.ownerId === wingId)) {
@@ -4275,14 +4310,24 @@ export const onboarding = {
       this._emitMilestone('momentumKill', { cause: 'throw', beat: 'raid' });
       return;
     }
-    // Gun kill: retry the lesson once; a second refusal resolves the beat — the world moves on.
+    // Do not resurrect a paid-for kill or award a momentum stunt for gunfire.
     raid.gunKills += 1;
-    if (raid.gunKills === 1) {
-      this._respawnRaidRaider('Another one, then. Latch him this time.');
-      return;
-    }
+    this._clearRaidLesson(beat, 'Raider down. Dock at Helios.');
+  },
+
+  _clearRaidLesson(beat, line) {
+    const ob = this.state.onboarding;
     this._beatDone(beat);
-    this._emitMilestone('momentumKill', { cause: 'guns', beat: 'raid' });
+    const swing = ob.pace?.swing;
+    if (swing?.pendingLesson === 'raid') {
+      swing.pendingAtS = null;
+      swing.pendingLesson = null;
+    }
+    if (Array.isArray(ob.trackerCaptions)) ob.trackerCaptions.length = 0;
+    ob.beatAction = line;
+    this._clearObjectiveWaypoint();
+    this._sayTutorial(line);
+    this._refreshBeatPanel();
   },
 
   _respawnRaidRaider(line, opts = {}) {
@@ -4394,27 +4439,19 @@ export const onboarding = {
       if (range >= RAID_WITHDRAW_RADIUS_WU
           && dx * player.vel.x + dz * player.vel.z >= range * RAID_WITHDRAW_SPEED_WU) {
         raid.pilotWithdrew = true;
-        this._beatDone(beat);
-        const swing = ob.pace?.swing;
-        if (swing?.pendingLesson === 'raid') {
-          swing.pendingAtS = null;
-          swing.pendingLesson = null;
-        }
+        this._clearRaidLesson(beat, "You're clear. Dock at Helios.");
         this._emitMilestone('raidWithdrawn');
-        this._sayTutorial("You're clear. Back to the mining job.");
         return;
       }
     }
-    // A raider that somehow drifts clear restages near the wall — retry, never a wall.
-    // A morale-broken raider is the same failed attempt: it cannot be slammed, and leaving
-    // a 33-hull fugitive circling forever strands the lesson. Restage it like the drift case.
+    // Breaking morale is a win. Never replace a fleeing hull under the pointer.
     const raiderAi = raider.data && raider.data.ai;
     const raiderFled = raider.alive === false
       ? false
       : raiderAi && (raiderAi.fsm === 'flee'
         || (raiderAi.activity && raiderAi.activity.kind === ActivityKind.DISENGAGE));
-    if ((raiderFled && !towLatched) || gap > 3000) {
-      this._respawnRaidRaider('He ran. Follow the diamond and latch him.');
+    if (!towLatched && (raiderFled || gap > 3000)) {
+      this._clearRaidLesson(beat, 'Raider broke off. Dock at Helios.');
     } else if (!rock) {
       this._restoreRaidThrowRock(raid, player, raider);
     }
@@ -4650,7 +4687,7 @@ export const onboarding = {
       // objective slot until the first latch; the mission itself stays pinned.
       const teachingLatch = ob.beatDoneAt.rope == null
         && tracked?.storyTag === CONTRACT_47A_B0_TAG && tracked.params?.sampleRecovered !== true
-        && this._liveTrainingDerelict()?.data?.rescueRole === 'rock';
+        && practiceRock(this, this._liveTrainingDerelict());
       // A job taken mid-rail waits in deferredMissionId and its arrow is cleared on accept
       // (_onMissionAccepted), so yielding to it would leave the slot empty. Yield to a deferred job
       // only once a Track click has put its own arrow up; the 47-A path is unchanged.
@@ -4752,7 +4789,7 @@ export const onboarding = {
     let target = null;
     if (beat && beat.key === 'rope') {
       const derelict = this._liveTrainingDerelict();
-      if (derelict) target = { pos: derelict.pos, label: derelict.data && derelict.data.rescueRole === 'rock' ? 'Loose rock' : 'Derelict' };
+      if (derelict) target = { pos: derelict.pos, label: practiceRock(this, derelict) ? 'Loose rock' : 'Derelict' };
     }
     else if (beat && beat.key === 'dock') target = this._findHelios();
     // The job pick waits at the same berth.

@@ -14,9 +14,24 @@
 // never activates this rail, so its golden snapshot is untouched.
 
 import { applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
+import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { RESCUE_BEAT_LINES, RANGE_POINTER_LINE } from '../ui/hudAttention.js';
 
 export const RESCUE_SEED_SALT = 'rescue-opening';
+
+// A replacement must fit the actual starter Line. The wider swing recovery
+// radius is for a lesson already in motion, after a successful latch.
+export const PRACTICE_LINE_REACH = ATTACHMENT_DEFS.find(d => d.id === 'tether_standard').maxLength;
+
+/** Borrow ordinary loose masses only. Mission, claim and cargo owners keep their own bodies. */
+export function loosePracticeMass(e) {
+  const d = e?.data;
+  return !!e && e.alive !== false && !!e.pos && e.collides !== false && d?.tetherable !== false
+    && !e.flags?.missionPinned && !e.flags?.protected && !d?.missionPinned && !d?.missionId
+    && !d?.missionTag && !d?.contract47aSample && !d?.physicalRole && !d?.claimId
+    && !d?.claimedBy && !d?.custodyOwner && !d?.ownerId && !d?.rescue && !d?.onboarding
+    && !d?.worldSiteId && !d?.anchored && !d?.protected;
+}
 
 // Fixed seed the headless rescue proof runs on (scenario + focused test share it).
 export const RESCUE_PROOF_SEED = 47;
