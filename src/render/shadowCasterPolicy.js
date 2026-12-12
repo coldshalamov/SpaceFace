@@ -350,8 +350,10 @@ function makeShadowPolicyWalker(root, lodLevel, options) {
     ));
     // Far / low-LOD roots keep receiveShadow so entering the local box looks correct immediately,
     // but they do not enter the directional shadow-map caster set.
-    object.castShadow = allowCast && opaqueReceiver;
-    noteReceiver(object, opaqueReceiver);
+    // Color leaves covered by a merged station shell receive light normally.
+    // The shell casts once for the whole batch and never shades a color pixel.
+    object.castShadow = allowCast && opaqueReceiver && !object.userData?.spacefaceShadowBatched;
+    noteReceiver(object, opaqueReceiver && !object.userData?.spacefaceDepthPrepass);
   };
   const finish = (finishOptions) => {
     if (finishOptions && finishOptions.out && typeof finishOptions.out === 'object') {

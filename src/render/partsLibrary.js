@@ -5569,6 +5569,7 @@ function* installWreckCathedralOpaqueDepthPrepass(root, placeId, bindings) {
       prepass.visible = source.visible;
       prepass.userData = {
         spacefaceDepthPrepass: true,
+        spacefaceNoShadow: true,
         spacefaceDepthRole: spec.role,
         spacefacePartUrl: source.userData.spacefacePartUrl,
         spacefacePartUrls: source.userData.spacefacePartUrls,
@@ -5636,6 +5637,8 @@ function stationDepthPrepassEligibleMaterial(material) {
     && material.depthWrite !== false
     && (material.depthFunc === undefined || material.depthFunc === THREE.LessEqualDepth)
     && !(Number(material.alphaTest) > 0)
+    && !material.alphaHash && !material.alphaToCoverage && !material.wireframe
+    && !material.clippingPlanes?.length && !material.clipShadows
     && (!Number.isFinite(Number(material.opacity)) || Number(material.opacity) >= 1)
     && !material.displacementMap
     && material.polygonOffset !== true
@@ -5829,20 +5832,39 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
         && depthGeometries.length === 1 && depthGeometries[0] === geometry
         && geometry.index?.count && geometry.attributes.position.count
         && geometry.drawRange.start === 0 && geometry.drawRange.count >= geometry.index.count) {
+      // A position-only batch can replace the original shadow draws only
+      // when the depth program would use the same faces and all triangles.
+      const material = source.material;
+      const caster = source.castShadow && !source.userData.spacefaceNoShadow
+        && !Array.isArray(material) && material.side === THREE.FrontSide && material.shadowSide == null
+        && material.blending === THREE.NormalBlending && !material.transmission
+        && !source.customDepthMaterial && !source.customDistanceMaterial
+        && source.onBeforeShadow === THREE.Object3D.prototype.onBeforeShadow
+        && source.onAfterShadow === THREE.Object3D.prototype.onAfterShadow;
       const key = [scope.id, tags?.lod, source.layers.mask, source.visible, source.frustumCulled,
-        source.userData.spacefacePartUrl, local.elements.join(',')].join('|');
+        caster, source.userData.spacefacePartUrl, local.elements.join(',')].join('|');
       const group = staticLanes.get(key);
       if (group) {
         group.depthGeometries.push(geometry);
+        if (caster) group.casters.push(source);
         continue;
       }
       row.staticLanes = true;
+      if (caster) row.casters = [source];
       staticLanes.set(key, row);
     }
     batches.push(row);
   }
-  for (const { source, scope, local, tags, depthGeometries, staticLanes: shared } of batches) {
+  for (const { source, scope, local, tags, depthGeometries, staticLanes: shared, casters } of batches) {
     const draws = shared && depthGeometries.length > 1 ? mergeStationDepthLanes(depthGeometries) : depthGeometries;
+    // A detached package or an unsupported layout retains its original casters.
+    const castBatch = !!casters && draws !== depthGeometries;
+    if (castBatch) {
+      for (const leaf of casters) {
+        leaf.castShadow = false;
+        leaf.userData.spacefaceShadowBatched = true;
+      }
+    }
     for (const depthGeometry of draws) {
       const prepass = new THREE.Mesh(depthGeometry, depthMaterial);
       prepass.name = `${source.name || 'StationMesh'}_OpaqueDepthPrepass`;
@@ -5851,11 +5873,12 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
       prepass.matrix.copy(local);
       prepass.layers.mask = source.layers.mask;
       prepass.frustumCulled = source.frustumCulled;
-      prepass.castShadow = false;
+      prepass.castShadow = castBatch;
       prepass.receiveShadow = false;
       prepass.visible = source.visible;
       prepass.userData = {
         spacefaceDepthPrepass: true,
+        spacefaceNoShadow: !castBatch,
         spacefaceDepthRole: 'station-occluder',
         spacefacePartUrl: source.userData?.spacefacePartUrl,
         spacefacePartUrls: source.userData?.spacefacePartUrls,

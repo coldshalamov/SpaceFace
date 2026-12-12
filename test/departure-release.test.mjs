@@ -9,6 +9,9 @@ import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js'
 import { prepareRenderPackageBlueprint, assembleRenderPackageRecord } from '../src/render/assetLoader.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { clearStaticBatchGeometryCacheForTests, releaseStaticBatchGeometryTree } from '../src/render/staticBatchGeometryCache.js';
+import { syncShadowCasterPolicy } from '../src/render/shadowCasterPolicy.js';
+import { collectPotentialShadowCastSubjects, collectPotentialShadowCastSubjectsSteps,
+  withheldDepthCasterProvablyDead } from '../src/render/residencyManager.js';
 
 test('Helios batches matching flight-static depth lanes per LOD without changing color geometry', async t => {
   const dir = new URL('../assets/ships/release/render-packages/helios-trade-hub/', import.meta.url);
@@ -62,8 +65,14 @@ test('Helios batches matching flight-static depth lanes per LOD without changing
     else if (node.isMesh && node.userData.spacefaceTags?.lod) surfaces.push(node);
   });
   assert.equal(surfaces.length, metadata.runtime.primitives.length);
+  const potential = collectPotentialShadowCastSubjects(root);
+  const staged = collectPotentialShadowCastSubjectsSteps(root);
+  let step;
+  do { step = staged.next(); } while (!step.done);
+  assert.deepEqual(new Set(step.value), new Set(potential));
   for (const lod of ['lod0', 'lod1', 'lod2']) {
     root.userData.updateLod(lod);
+    syncShadowCasterPolicy(root, lod, { allowCast: true });
     const current = depth.filter(mesh => mesh.visible);
     assert.ok(current.length > 0);
     assert.ok(current.every(mesh => mesh.userData.spacefaceTags.lod === lod && !mesh.material.colorWrite));
@@ -72,13 +81,20 @@ test('Helios batches matching flight-static depth lanes per LOD without changing
     assert.ok(current.some(mesh => !pkg.resources.includes(mesh.geometry)), 'a combined buffer serves this LOD');
     root.updateMatrixWorld(true);
     for (const mesh of current) {
+      assert.equal(mesh.receiveShadow, false, 'a depth-only pass has no light receiver');
+      assert.equal(mesh.castShadow, potential.includes(mesh));
       const targets = surfaces.filter(leaf => leaf.userData.spacefaceTags.lod === lod
         && leaf.matrixWorld.equals(mesh.matrixWorld) && !leaf.material.transparent
+        && !!leaf.userData.spacefaceShadowBatched === mesh.castShadow
         && !leaf.material.alphaTest && leaf.material.depthWrite && leaf.material.opacity === 1
         && leaf.geometry.boundingSphere?.radius * leaf.matrixWorld.getMaxScaleOnAxis() >= 40);
       let cursor = 0;
       const geometry = mesh.geometry;
       for (const leaf of targets) {
+        assert.equal(leaf.castShadow, !mesh.castShadow);
+        assert.equal(leaf.receiveShadow, true, 'the lit surface still receives shadows');
+        assert.equal(potential.includes(leaf), !mesh.castShadow);
+        assert.equal(withheldDepthCasterProvablyDead(leaf, root), mesh.castShadow);
         const source = leaf.geometry;
         for (const i of [0, source.index.count >> 1, source.index.count - 1]) {
           const original = source.index.getX(i), copied = geometry.index.getX(cursor + i);
@@ -89,7 +105,16 @@ test('Helios batches matching flight-static depth lanes per LOD without changing
       }
       assert.equal(geometry.index.count, cursor, 'all selected triangles retained');
     }
-    t.diagnostic(`${lod} · ${surfaces.filter(mesh => mesh.visible).length} color lanes, ${current.length} depth draws`);
+    const shown = surfaces.filter(mesh => mesh.visible);
+    const opaque = shown.filter(mesh => !mesh.material.transparent && mesh.material.depthWrite &&
+      mesh.material.opacity >= 1 && mesh.material.blending === THREE.NormalBlending);
+    const casters = [...shown, ...current].filter(mesh => mesh.castShadow);
+    const triangles = rows => rows.reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0);
+    assert.equal(triangles(casters), triangles(opaque), 'shadow geometry covers the entire opaque silhouette once');
+    assert.ok(casters.length < opaque.length);
+    t.diagnostic(`${lod} · ${shown.length} color, ${current.length} depth, ${opaque.length + current.length} → ${casters.length} shadow draws, ${triangles(casters)} caster triangles`);
+    syncShadowCasterPolicy(root, lod, { allowCast: false });
+    assert.ok(casters.every(mesh => !mesh.castShadow), 'leaving the local shadow box disables all cast lanes');
   }
   // Re-enter after a GPU upload released the package's CPU attribute arrays. A second
   // bind must not rebuild the depth buffer or silently expand back to one draw per source.

@@ -3532,6 +3532,11 @@ function materialCanCastShadow(material) {
   return true;
 }
 
+function shadowCastExcluded(ud) {
+  return ud?.spacefaceNoShadow === true || ud?.spacefaceShadowBatched === true
+    || ud?.sharedContactShadow === true || ud?.authoredReadableFallbackLayer === true;
+}
+
 /**
  * Can a withheld member still mint (or regain) a current depth mark under the
  * given root? A member that is detached without an unbind — its ancestor walk
@@ -3554,10 +3559,7 @@ export function withheldDepthCasterProvablyDead(mesh, root) {
   // live reading vetoes the rescue forever (geometryPending rebuild-bridge
   // parks, GL dispose drains clearing mesh.geometry).
   if ('geometry' in mesh && mesh.geometry == null) return true;
-  const ud = mesh.userData || {};
-  if (ud.spacefaceNoShadow === true
-    || ud.sharedContactShadow === true
-    || ud.authoredReadableFallbackLayer === true) return true;
+  if (shadowCastExcluded(mesh.userData)) return true;
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   if (!materials.some(materialCanCastShadow)) return true;
   for (let p = mesh; p; p = p.parent) {
@@ -3597,10 +3599,7 @@ export function collectPotentialShadowCastSubjects(roots, nodeBudget = null) {
     // skips them, and marking them would only pin an unstaged entry that re-collects
     // under every later delta. A mesh that gains geometry later collects then.
     if ('geometry' in object && object.geometry == null) return;
-    const ud = object.userData || {};
-    if (ud.spacefaceNoShadow === true
-      || ud.sharedContactShadow === true
-      || ud.authoredReadableFallbackLayer === true) return;
+    if (shadowCastExcluded(object.userData)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     if (!materials.some(materialCanCastShadow)) return;
     casting.push(object);
@@ -3636,10 +3635,7 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
           && !seen.has(object)) {
         seen.add(object);
         if (!('geometry' in object && object.geometry == null)) {
-          const ud = object.userData;
-          if (!(ud?.spacefaceNoShadow === true
-            || ud?.sharedContactShadow === true
-            || ud?.authoredReadableFallbackLayer === true)) {
+          if (!shadowCastExcluded(object.userData)) {
             const material = object.material;
             const canCast = Array.isArray(material) ? material.some(materialCanCastShadow) : materialCanCastShadow(material);
             if (canCast) casting.push(object);
@@ -4036,10 +4032,7 @@ export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, render
         seen.add(object);
         // Identical verdict chain to collectPotentialShadowCastSubjectsSteps.
         if (!('geometry' in object && object.geometry == null)) {
-          const ud = object.userData || {};
-          if (!(ud.spacefaceNoShadow === true
-            || ud.sharedContactShadow === true
-            || ud.authoredReadableFallbackLayer === true)) {
+          if (!shadowCastExcluded(object.userData)) {
             const materials = Array.isArray(object.material) ? object.material : [object.material];
             if (materials.some(materialCanCastShadow)) {
               let unstagedMesh = false;
