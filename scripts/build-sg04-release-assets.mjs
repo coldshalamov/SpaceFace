@@ -142,6 +142,9 @@ const SG04_TEXTURE_EDGE_BUDGET = Object.freeze({
   engine_resonator: 512,
   pod_47a_evidence_spindle: 512,
   pod_cargo_container: 512,
+  // Towable Foundry equipment shares the same trim at roughly 30–80 pixels in flight.
+  hazard_arc_coil: 256,
+  hazard_fire_brazier: 256,
   // Modular hull cores (asset pass, 2026-12-05). Each core shipped its own 1024 px albedo and three
   // own 1024 px ORM maps: about 5.3 MB of GPU texture and 1.3-3.4 MB of package for a 10-14 m body,
   // which covers 136-186 px at the closest normal framing. 512 is still 2.7x that framing. The ten

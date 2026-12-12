@@ -1,0 +1,237 @@
+{
+  "anchors": [],
+  "assetId": "sf.render.gravity-core",
+  "collisions": [],
+  "compiler": {
+    "name": "spaceface-render-package-compiler",
+    "version": "1.0.0"
+  },
+  "contentHash": "7ec2a3333a42e4723c52cb0c939d50bc523fbeef67afe5c2609acb72a1868c43",
+  "dynamicGroups": [],
+  "geometry": [
+    {
+      "bounds": {
+        "max": [
+          19.3379956210584,
+          16.47168810737869,
+          18.012975692749023
+        ],
+        "min": [
+          -12.677131744715627,
+          -16.955143765337674,
+          -18.012975692749023
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "f1961d19d477ca1a106a77ff1611dc8bb7182ad3722bd4efd3c38c19f58958d3",
+      "id": "sf.render.gravity-core.node.lod0-gravity-core.primitive.0",
+      "indexCount": 1980,
+      "indexed": true,
+      "materialHash": "a74218b17987e466dc3e22797963a9b80f913dc2fea5019cf9e2e9b248cc591f",
+      "materialPipelineKey": "opaque",
+      "meshName": "gravity-core",
+      "nodeId": "sf.render.gravity-core.node.lod0-gravity-core",
+      "primitiveIndex": 0,
+      "vertexCount": 1084
+    }
+  ],
+  "hlods": [],
+  "kind": "place",
+  "lods": [],
+  "materials": [
+    {
+      "hash": "a74218b17987e466dc3e22797963a9b80f913dc2fea5019cf9e2e9b248cc591f",
+      "id": "material:a74218b17987e466dc3e2279",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "Kiln trim",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "srgb",
+          "name": "Kiln hot seam",
+          "slot": "emissive",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Kiln oxide",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Kiln oxide",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sf.render.gravity-core.node.lod0-gravity-core",
+      "localTransform": [
+        18.012975692749023,
+        0,
+        0,
+        0,
+        0,
+        18.012975692749023,
+        0,
+        0,
+        0,
+        0,
+        18.012975692749023,
+        0,
+        3.3304319381713867,
+        -0.2417278289794922,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_gravity-core",
+      "nodeName": "LOD0_gravity-core",
+      "nodePath": [
+        0
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.gravity-core.body",
+      "worldTransform": [
+        18.012975692749023,
+        0,
+        0,
+        0,
+        0,
+        18.012975692749023,
+        0,
+        0,
+        0,
+        0,
+        18.012975692749023,
+        0,
+        3.3304319381713867,
+        -0.2417278289794922,
+        0,
+        1
+      ]
+    }
+  ],
+  "provenance": {
+    "semantics": {
+      "sha256": "863db881308168af74bfaed91ca59309d341da02a5ed16fcf65b3c7af7496985"
+    },
+    "sourceGlb": {
+      "bytes": 42180,
+      "sha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+      "uri": "gravity-core.glb"
+    },
+    "sourceManifest": {
+      "bytes": 2882,
+      "sha256": "2a438c765ab5eb51228f331d5aa675af4f73ac308bacadfa1b21d6ec28cb5389",
+      "uri": "assets/ships/render-packages/inputs/gravity-core.json"
+    }
+  },
+  "render": {
+    "bytes": 37564,
+    "sha256": "495d08bed44923a8160c8ff926a752726feb6a059b73a26138cb9bdf58c8fe86",
+    "uri": "render.glb"
+  },
+  "runtime": {
+    "bounds": {
+      "center": [
+        3.3304319381713867,
+        -0.2417278289794922,
+        0
+      ],
+      "max": [
+        19.3379956210584,
+        16.47168810737869,
+        18.012975692749023
+      ],
+      "min": [
+        -12.677131744715627,
+        -16.955143765337674,
+        -18.012975692749023
+      ],
+      "size": [
+        32.01512736577403,
+        33.42683187271636,
+        36.02595138549805
+      ]
+    },
+    "hidden": [],
+    "legacyPart": false,
+    "markers": [],
+    "materialProfileRoles": {
+      "hull": 1
+    },
+    "materialProfiles": [
+      {
+        "allowTextures": true,
+        "planIndex": 1,
+        "role": "hull"
+      }
+    ],
+    "nodeCount": 2,
+    "primitives": [
+      {
+        "canopy": false,
+        "matrix": [
+          18.012975692749023,
+          0,
+          0,
+          0,
+          0,
+          18.012975692749023,
+          0,
+          0,
+          0,
+          0,
+          18.012975692749023,
+          0,
+          3.3304319381713867,
+          -0.2417278289794922,
+          0,
+          1
+        ],
+        "name": "LOD0_gravity-core",
+        "planIndex": 1,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      }
+    ],
+    "schema": "spaceface.renderPackageRuntime.v1",
+    "slot": "place",
+    "url": "assets/ships/release/parts/hazard-totems/gravity-core.glb"
+  },
+  "runtimeHash": "6643d939c619eda62ca41c29eea3e9e967cb8e754a769941237787f6d809bbc3",
+  "schema": "spaceface.renderPackage.v1",
+  "spatialClusters": [
+    {
+      "bounds": {
+        "max": [
+          19.3379956210584,
+          16.47168810737869,
+          18.012975692749023
+        ],
+        "min": [
+          -12.677131744715627,
+          -16.955143765337674,
+          -18.012975692749023
+        ]
+      },
+      "id": "sf.render.gravity-core.body",
+      "nodeIds": [
+        "sf.render.gravity-core.node.lod0-gravity-core"
+      ]
+    }
+  ]
+}

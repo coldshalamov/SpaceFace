@@ -10928,6 +10928,66 @@
       "metadataUrl": "assets/ships/release/render-packages/manifold-warden-lod2/render-package.json",
       "releaseSha256": "72a3556899248cc5a4da392d7e7c4a97f88749a2d11747588b14b6986f5a80ca",
       "releaseBytes": 411080
+    },
+    {
+      "key": "arc-coil",
+      "assetId": "sf.render.arc-coil",
+      "runtimeAssetId": "arc-coil",
+      "kind": "place",
+      "slot": "place",
+      "releaseAssetId": "hazard_arc_coil",
+      "sourceUrl": "assets/ships/release/parts/hazard-totems/arc-coil.glb",
+      "sceneRoot": true,
+      "dynamicNameIncludes": [],
+      "outputDir": "assets/ships/release/render-packages/arc-coil",
+      "metadataUrl": "assets/ships/release/render-packages/arc-coil/render-package.json",
+      "releaseSha256": "b3ff711ff44311053c468f8abe2e02eff5d6c0830fcddb0b1e95ef1b41c0cd06",
+      "releaseBytes": 117960
+    },
+    {
+      "key": "fire-brazier",
+      "assetId": "sf.render.fire-brazier",
+      "runtimeAssetId": "fire-brazier",
+      "kind": "place",
+      "slot": "place",
+      "releaseAssetId": "hazard_fire_brazier",
+      "sourceUrl": "assets/ships/release/parts/hazard-totems/fire-brazier.glb",
+      "sceneRoot": true,
+      "dynamicNameIncludes": [],
+      "outputDir": "assets/ships/release/render-packages/fire-brazier",
+      "metadataUrl": "assets/ships/release/render-packages/fire-brazier/render-package.json",
+      "releaseSha256": "5045df981e8e2eb0bd5fd18584df948b49987b5d82829367502929dede0f0a8b",
+      "releaseBytes": 91056
+    },
+    {
+      "key": "gravity-core",
+      "assetId": "sf.render.gravity-core",
+      "runtimeAssetId": "gravity-core",
+      "kind": "place",
+      "slot": "place",
+      "releaseAssetId": "hazard_gravity_core",
+      "sourceUrl": "assets/ships/release/parts/hazard-totems/gravity-core.glb",
+      "sceneRoot": true,
+      "dynamicNameIncludes": [],
+      "outputDir": "assets/ships/release/render-packages/gravity-core",
+      "metadataUrl": "assets/ships/release/render-packages/gravity-core/render-package.json",
+      "releaseSha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+      "releaseBytes": 42180
+    },
+    {
+      "key": "heat-core",
+      "assetId": "sf.render.heat-core",
+      "runtimeAssetId": "heat-core",
+      "kind": "place",
+      "slot": "place",
+      "releaseAssetId": "hazard_heat_core",
+      "sourceUrl": "assets/ships/release/parts/hazard-totems/heat-core.glb",
+      "sceneRoot": true,
+      "dynamicNameIncludes": [],
+      "outputDir": "assets/ships/release/render-packages/heat-core",
+      "metadataUrl": "assets/ships/release/render-packages/heat-core/render-package.json",
+      "releaseSha256": "899d36d4c1e5abaa142efe357e8c63023e5fa741012675999ba2401c81484fd3",
+      "releaseBytes": 36132
     }
   ]
 }

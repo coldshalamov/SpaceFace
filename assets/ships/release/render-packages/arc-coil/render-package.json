@@ -1,0 +1,1250 @@
+{
+  "anchors": [
+    {
+      "id": "sf.render.arc-coil.anchor.socket-arc-core",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        12,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Arc_Core",
+      "nodePath": [
+        0,
+        7
+      ],
+      "parentNodeId": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        12,
+        0,
+        1
+      ]
+    }
+  ],
+  "assetId": "sf.render.arc-coil",
+  "collisions": [],
+  "compiler": {
+    "name": "spaceface-render-package-compiler",
+    "version": "1.0.0"
+  },
+  "contentHash": "391d73da1b7630defe0670705e3c9b0631717eb1ff2b9f32dbc1abdb1ff902f3",
+  "dynamicGroups": [],
+  "geometry": [
+    {
+      "bounds": {
+        "max": [
+          21,
+          5.398803626744826,
+          21
+        ],
+        "min": [
+          -21,
+          -11.798803722112257,
+          -21
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "1124a6d64af03e7b19eb600389e4c15c56224589ddb9737e08621250681ae056",
+      "id": "sf.render.arc-coil.node.lod0-brushedmetal-copper.primitive.0",
+      "indexCount": 1692,
+      "indexed": true,
+      "materialHash": "a1669fad9638dd7a6c4e85775dcbbb3ceee3c0ae40112c75d25e9587376714ed",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_BrushedMetal_copper",
+      "nodeId": "sf.render.arc-coil.node.lod0-brushedmetal-copper",
+      "primitiveIndex": 0,
+      "vertexCount": 600
+    },
+    {
+      "bounds": {
+        "max": [
+          14.137366671563214,
+          10.200497212355984,
+          14.301475524902344
+        ],
+        "min": [
+          -14.137366671563214,
+          9.149502215439426,
+          -14.301475524902344
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7f8150be0296531dd9a42a48c8d80e703653710a5f7c053c0d349fb4104ad7f1",
+      "id": "sf.render.arc-coil.node.lod0-brushedmetal.primitive.0",
+      "indexCount": 240,
+      "indexed": true,
+      "materialHash": "32f431449f0a3e727354013a1404dbeb1b143dc054bdefb0f16e631829c99884",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_BrushedMetal",
+      "nodeId": "sf.render.arc-coil.node.lod0-brushedmetal",
+      "primitiveIndex": 0,
+      "vertexCount": 144
+    },
+    {
+      "bounds": {
+        "max": [
+          13.520000457763672,
+          12.000282974308941,
+          13.520000457763672
+        ],
+        "min": [
+          -13.520000457763672,
+          11.379717140131977,
+          -13.520000457763672
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "f3639cdbc4d8481b77ede62718347788aba277af5eee82345bf6edbf6e9d9b51",
+      "id": "sf.render.arc-coil.node.lod0-coil-core-band.primitive.0",
+      "indexCount": 144,
+      "indexed": true,
+      "materialHash": "f98acf003996ca63d64bcf9d51499c48c1830c8353229aa79a34ccf73c52242e",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_coil-core-band",
+      "nodeId": "sf.render.arc-coil.node.lod0-coil-core-band",
+      "primitiveIndex": 0,
+      "vertexCount": 48
+    },
+    {
+      "bounds": {
+        "max": [
+          23.871973037719727,
+          11.97632537027971,
+          23.871973037719727
+        ],
+        "min": [
+          -23.871973037719727,
+          -22.081323958841722,
+          -23.871973037719727
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "c29917d9c8e603e754d9d1e8e8668eaf6b6c30b912ad8e17971793283c59afef",
+      "id": "sf.render.arc-coil.node.lod0-deadmetal-recess.primitive.0",
+      "indexCount": 2904,
+      "indexed": true,
+      "materialHash": "278f4313849ef6804e301fbbffe9a783712f8f39a2b87bd38cae2a1c3c30703c",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_deadmetal_recess",
+      "nodeId": "sf.render.arc-coil.node.lod0-deadmetal-recess",
+      "primitiveIndex": 0,
+      "vertexCount": 1270
+    },
+    {
+      "bounds": {
+        "max": [
+          22.372802734375,
+          9.298864571354839,
+          22.372802734375
+        ],
+        "min": [
+          -22.372802734375,
+          -17.99886342694566,
+          -22.372802734375
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "b553ce99551328a78d9629e7d36ee8fc825d7d22529f94d3f8147e55069ff7c8",
+      "id": "sf.render.arc-coil.node.lod0-hull.primitive.0",
+      "indexCount": 1404,
+      "indexed": true,
+      "materialHash": "050781cc7ded0365e5b20a45b073753947e93817d412420c6461884972e59544",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Hull",
+      "nodeId": "sf.render.arc-coil.node.lod0-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 512
+    },
+    {
+      "bounds": {
+        "max": [
+          2.537416041564959,
+          12.000081937190185,
+          2.7707250118255615
+        ],
+        "min": [
+          -2.436018050384539,
+          11.974914629582276,
+          -2.8012828826904297
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "c4f53003f0a2efe53928f51217dc02c13cb601582d124078d73cd914a4c5509d",
+      "id": "sf.render.arc-coil.node.lod0-livery-tag.primitive.0",
+      "indexCount": 702,
+      "indexed": true,
+      "materialHash": "403120febad27344c640bd99a2fc92b634948341c82665ae5c0968151c6409a0",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Livery_tag",
+      "nodeId": "sf.render.arc-coil.node.lod0-livery-tag",
+      "primitiveIndex": 0,
+      "vertexCount": 400
+    },
+    {
+      "bounds": {
+        "max": [
+          6.399998664855957,
+          9.78000803429181,
+          -13.399727489701828
+        ],
+        "min": [
+          -6.400001525878906,
+          9.229991240915709,
+          -18.400270793684403
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "c3771e8a766b7c777db49e18af12f8c3244da34dd32e4ed31838ff17d569928c",
+      "id": "sf.render.arc-coil.node.lod0-warning.primitive.0",
+      "indexCount": 1140,
+      "indexed": true,
+      "materialHash": "ff5cf4a6d700b828e7e043088d90310434f666081548e06829f22d772231fbca",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Warning",
+      "nodeId": "sf.render.arc-coil.node.lod0-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 330
+    }
+  ],
+  "hlods": [],
+  "kind": "place",
+  "lods": [],
+  "materials": [
+    {
+      "hash": "050781cc7ded0365e5b20a45b073753947e93817d412420c6461884972e59544",
+      "id": "material:050781cc7ded0365e5b20a45",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "278f4313849ef6804e301fbbffe9a783712f8f39a2b87bd38cae2a1c3c30703c",
+      "id": "material:278f4313849ef6804e301fbb",
+      "name": "Material_Hull_recess",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "32f431449f0a3e727354013a1404dbeb1b143dc054bdefb0f16e631829c99884",
+      "id": "material:32f431449f0a3e727354013a",
+      "name": "Material_BrushedMetal",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "403120febad27344c640bd99a2fc92b634948341c82665ae5c0968151c6409a0",
+      "id": "material:403120febad27344c640bd99",
+      "name": "Material_Accent_tag",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "a1669fad9638dd7a6c4e85775dcbbb3ceee3c0ae40112c75d25e9587376714ed",
+      "id": "material:a1669fad9638dd7a6c4e8577",
+      "name": "Material_BrushedMetal_copper",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "f98acf003996ca63d64bcf9d51499c48c1830c8353229aa79a34ccf73c52242e",
+      "id": "material:f98acf003996ca63d64bcf9d",
+      "name": "Material_Emissive_Cyan_core_band",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "ff5cf4a6d700b828e7e043088d90310434f666081548e06829f22d772231fbca",
+      "id": "material:ff5cf4a6d700b828e7e04308",
+      "name": "Material_Warning",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sf.render.arc-coil.node.lod0-brushedmetal",
+      "localTransform": [
+        14.301475524902344,
+        0,
+        0,
+        0,
+        0,
+        14.301475524902344,
+        0,
+        0,
+        0,
+        0,
+        14.301475524902344,
+        0,
+        0,
+        9.674999713897705,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_BrushedMetal",
+      "nodeName": "LOD0_BrushedMetal",
+      "nodePath": [
+        0,
+        0
+      ],
+      "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.arc-coil.body",
+      "worldTransform": [
+        14.301475524902344,
+        0,
+        0,
+        0,
+        0,
+        14.301475524902344,
+        0,
+        0,
+        0,
+        0,
+        14.301475524902344,
+        0,
+        0,
+        9.674999713897705,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.arc-coil.node.lod0-brushedmetal-copper",
+      "localTransform": [
+        21,
+        0,
+        0,
+        0,
+        0,
+        21,
+        0,
+        0,
+        0,
+        0,
+        21,
+        0,
+        0,
+        -3.200000047683716,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_BrushedMetal_copper",
+      "nodeName": "LOD0_BrushedMetal_copper",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.arc-coil.body",
+      "worldTransform": [
+        21,
+        0,
+        0,
+        0,
+        0,
+        21,
+        0,
+        0,
+        0,
+        0,
+        21,
+        0,
+        0,
+        -3.200000047683716,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.arc-coil.node.lod0-coil-core-band",
+      "localTransform": [
+        13.520000457763672,
+        0,
+        0,
+        0,
+        0,
+        13.520000457763672,
+        0,
+        0,
+        0,
+        0,
+        13.520000457763672,
+        0,
+        0,
+        11.690000057220459,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_coil-core-band",
+      "nodeName": "LOD0_coil-core-band",
+      "nodePath": [
+        0,
+        2
+      ],
+      "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.arc-coil.body",
+      "worldTransform": [
+        13.520000457763672,
+        0,
+        0,
+        0,
+        0,
+        13.520000457763672,
+        0,
+        0,
+        0,
+        0,
+        13.520000457763672,
+        0,
+        0,
+        11.690000057220459,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.arc-coil.node.lod0-deadmetal-recess",
+      "localTransform": [
+        23.871973037719727,
+        0,
+        0,
+        0,
+        0,
+        23.871973037719727,
+        0,
+        0,
+        0,
+        0,
+        23.871973037719727,
+        0,
+        0,
+        -5.052499294281006,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_deadmetal_recess",
+      "nodeName": "LOD0_deadmetal_recess",
+      "nodePath": [
+        0,
+        3
+      ],
+      "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.arc-coil.body",
+      "worldTransform": [
+        23.871973037719727,
+        0,
+        0,
+        0,
+        0,
+        23.871973037719727,
+        0,
+        0,
+        0,
+        0,
+        23.871973037719727,
+        0,
+        0,
+        -5.052499294281006,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.arc-coil.node.lod0-hull",
+      "localTransform": [
+        22.372802734375,
+        0,
+        0,
+        0,
+        0,
+        22.372802734375,
+        0,
+        0,
+        0,
+        0,
+        22.372802734375,
+        0,
+        0,
+        -4.34999942779541,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Hull",
+      "nodeName": "LOD0_Hull",
+      "nodePath": [
+        0,
+        4
+      ],
+      "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.arc-coil.body",
+      "worldTransform": [
+        22.372802734375,
+        0,
+        0,
+        0,
+        0,
+        22.372802734375,
+        0,
+        0,
+        0,
+        0,
+        22.372802734375,
+        0,
+        0,
+        -4.34999942779541,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.arc-coil.node.lod0-livery-tag",
+      "localTransform": [
+        2.7860039472579956,
+        0,
+        0,
+        0,
+        0,
+        2.7860039472579956,
+        0,
+        0,
+        0,
+        0,
+        2.7860039472579956,
+        0,
+        0.05069899559020996,
+        11.98749828338623,
+        -0.015278935432434082,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Livery_tag",
+      "nodeName": "LOD0_Livery_tag",
+      "nodePath": [
+        0,
+        5
+      ],
+      "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.arc-coil.body",
+      "worldTransform": [
+        2.7860039472579956,
+        0,
+        0,
+        0,
+        0,
+        2.7860039472579956,
+        0,
+        0,
+        0,
+        0,
+        2.7860039472579956,
+        0,
+        0.05069899559020996,
+        11.98749828338623,
+        -0.015278935432434082,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.arc-coil.node.lod0-warning",
+      "localTransform": [
+        6.400000095367432,
+        0,
+        0,
+        0,
+        0,
+        6.400000095367432,
+        0,
+        0,
+        0,
+        0,
+        6.400000095367432,
+        0,
+        -0.000001430511474609375,
+        9.50499963760376,
+        -15.899999141693115,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Warning",
+      "nodeName": "LOD0_Warning",
+      "nodePath": [
+        0,
+        6
+      ],
+      "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.arc-coil.body",
+      "worldTransform": [
+        6.400000095367432,
+        0,
+        0,
+        0,
+        0,
+        6.400000095367432,
+        0,
+        0,
+        0,
+        0,
+        6.400000095367432,
+        0,
+        -0.000001430511474609375,
+        9.50499963760376,
+        -15.899999141693115,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SF_ARC-COIL_ROOT",
+      "nodeName": "SF_ARC-COIL_ROOT",
+      "nodePath": [
+        0
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.arc-coil.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.arc-coil.node.socket-arc-core",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        12,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Arc_Core",
+      "nodeName": "SOCKET_Arc_Core",
+      "nodePath": [
+        0,
+        7
+      ],
+      "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.arc-coil.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        12,
+        0,
+        1
+      ]
+    }
+  ],
+  "provenance": {
+    "semantics": {
+      "sha256": "9daf083f3a03e42a344ddbf49b44f64bf0c583fbdabb554acd8566658602fa5a"
+    },
+    "sourceGlb": {
+      "bytes": 117960,
+      "sha256": "b3ff711ff44311053c468f8abe2e02eff5d6c0830fcddb0b1e95ef1b41c0cd06",
+      "uri": "arc-coil.glb"
+    },
+    "sourceManifest": {
+      "bytes": 6560,
+      "sha256": "e89e1173f5148f770a8dba04260f4ba63d5016b54410c2e6aafa3e2261c18231",
+      "uri": "assets/ships/render-packages/inputs/arc-coil.json"
+    }
+  },
+  "render": {
+    "bytes": 119556,
+    "sha256": "9d0c8716feadb2c7ad7758b2d452003b388c02aa44e6f4884819a2ef9eb6f1e5",
+    "uri": "render.glb"
+  },
+  "runtime": {
+    "bounds": {
+      "center": [
+        0,
+        -5.04052049226639,
+        0
+      ],
+      "max": [
+        23.871973037719727,
+        12.000282974308941,
+        23.871973037719727
+      ],
+      "min": [
+        -23.871973037719727,
+        -22.081323958841722,
+        -23.871973037719727
+      ],
+      "size": [
+        47.74394607543945,
+        34.08160693315067,
+        47.74394607543945
+      ]
+    },
+    "hidden": [],
+    "legacyPart": false,
+    "markers": [
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          12,
+          0,
+          1
+        ],
+        "name": "SOCKET_Arc_Core",
+        "planIndex": 9,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Arc_Core",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Arc_Core",
+            "recordIds": [
+              "sf.render.arc-coil.anchor.socket-arc-core",
+              "sf.render.arc-coil.node.socket-arc-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      }
+    ],
+    "materialProfileRoles": {
+      "accent": 1,
+      "hull": 2,
+      "mechanical": 2,
+      "signal": 1,
+      "warning": 1
+    },
+    "materialProfiles": [
+      {
+        "allowTextures": true,
+        "planIndex": 2,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 3,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 4,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 5,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 6,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 7,
+        "role": "accent"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 8,
+        "role": "warning"
+      }
+    ],
+    "nodeCount": 10,
+    "primitives": [
+      {
+        "canopy": false,
+        "matrix": [
+          14.301475524902344,
+          0,
+          0,
+          0,
+          0,
+          14.301475524902344,
+          0,
+          0,
+          0,
+          0,
+          14.301475524902344,
+          0,
+          0,
+          9.674999713897705,
+          0,
+          1
+        ],
+        "name": "LOD0_BrushedMetal",
+        "planIndex": 2,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          21,
+          0,
+          0,
+          0,
+          0,
+          21,
+          0,
+          0,
+          0,
+          0,
+          21,
+          0,
+          0,
+          -3.200000047683716,
+          0,
+          1
+        ],
+        "name": "LOD0_BrushedMetal_copper",
+        "planIndex": 3,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          13.520000457763672,
+          0,
+          0,
+          0,
+          0,
+          13.520000457763672,
+          0,
+          0,
+          0,
+          0,
+          13.520000457763672,
+          0,
+          0,
+          11.690000057220459,
+          0,
+          1
+        ],
+        "name": "LOD0_coil-core-band",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          23.871973037719727,
+          0,
+          0,
+          0,
+          0,
+          23.871973037719727,
+          0,
+          0,
+          0,
+          0,
+          23.871973037719727,
+          0,
+          0,
+          -5.052499294281006,
+          0,
+          1
+        ],
+        "name": "LOD0_deadmetal_recess",
+        "planIndex": 5,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          22.372802734375,
+          0,
+          0,
+          0,
+          0,
+          22.372802734375,
+          0,
+          0,
+          0,
+          0,
+          22.372802734375,
+          0,
+          0,
+          -4.34999942779541,
+          0,
+          1
+        ],
+        "name": "LOD0_Hull",
+        "planIndex": 6,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          2.7860039472579956,
+          0,
+          0,
+          0,
+          0,
+          2.7860039472579956,
+          0,
+          0,
+          0,
+          0,
+          2.7860039472579956,
+          0,
+          0.05069899559020996,
+          11.98749828338623,
+          -0.015278935432434082,
+          1
+        ],
+        "name": "LOD0_Livery_tag",
+        "planIndex": 7,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          6.400000095367432,
+          0,
+          0,
+          0,
+          0,
+          6.400000095367432,
+          0,
+          0,
+          0,
+          0,
+          6.400000095367432,
+          0,
+          -0.000001430511474609375,
+          9.50499963760376,
+          -15.899999141693115,
+          1
+        ],
+        "name": "LOD0_Warning",
+        "planIndex": 8,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      }
+    ],
+    "schema": "spaceface.renderPackageRuntime.v1",
+    "slot": "place",
+    "url": "assets/ships/release/parts/hazard-totems/arc-coil.glb"
+  },
+  "runtimeHash": "429167f675f6ac7d312a3f6c5fff5ff47459f3be5a80770830fd5a4215cbdad5",
+  "schema": "spaceface.renderPackage.v1",
+  "spatialClusters": [
+    {
+      "bounds": {
+        "max": [
+          23.871973037719727,
+          12.000282974308941,
+          23.871973037719727
+        ],
+        "min": [
+          -23.871973037719727,
+          -22.081323958841722,
+          -23.871973037719727
+        ]
+      },
+      "id": "sf.render.arc-coil.body",
+      "nodeIds": [
+        "sf.render.arc-coil.node.lod0-brushedmetal",
+        "sf.render.arc-coil.node.lod0-brushedmetal-copper",
+        "sf.render.arc-coil.node.lod0-coil-core-band",
+        "sf.render.arc-coil.node.lod0-deadmetal-recess",
+        "sf.render.arc-coil.node.lod0-hull",
+        "sf.render.arc-coil.node.lod0-livery-tag",
+        "sf.render.arc-coil.node.lod0-warning",
+        "sf.render.arc-coil.node.sf-arc-coil-root",
+        "sf.render.arc-coil.node.socket-arc-core"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,190 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hazard_arc_coil",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.arc-coil",
+    "dynamicNameIncludes": [],
+    "key": "arc-coil",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/arc-coil/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/arc-coil",
+    "releaseAssetId": "hazard_arc_coil",
+    "releaseBytes": 117960,
+    "releaseSha256": "b3ff711ff44311053c468f8abe2e02eff5d6c0830fcddb0b1e95ef1b41c0cd06",
+    "runtimeAssetId": "arc-coil",
+    "sceneRoot": true,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/hazard-totems/arc-coil.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 8,
+    "id": "hazard_arc_coil",
+    "kind": "part:hazard-totems",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 29,
+    "release": "assets/ships/release/parts/hazard-totems/arc-coil.glb",
+    "releaseBytes": 117960,
+    "releaseSha256": "b3ff711ff44311053c468f8abe2e02eff5d6c0830fcddb0b1e95ef1b41c0cd06",
+    "source": "assets/ships/parts/hazard-totems/arc-coil.glb",
+    "sourceBytes": 346448,
+    "sourceSha256": "3de37dfae91d47e852ed71eece7795d8bbd5a286bf8a70c3a5dffb735773d603",
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "arc-coil",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/hazard-totems/arc-coil.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [
+      {
+        "id": "sf.render.arc-coil.anchor.socket-arc-core",
+        "kind": "socket",
+        "node": "SOCKET_Arc_Core",
+        "parentNodeId": "sf.render.arc-coil.node.sf-arc-coil-root"
+      }
+    ],
+    "assetId": "sf.render.arc-coil",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.arc-coil.node.lod0-brushedmetal",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal",
+        "node": "LOD0_BrushedMetal",
+        "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.arc-coil.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.arc-coil.node.lod0-brushedmetal-copper",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_BrushedMetal_copper",
+        "node": "LOD0_BrushedMetal_copper",
+        "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.arc-coil.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.arc-coil.node.lod0-coil-core-band",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_coil-core-band",
+        "node": "LOD0_coil-core-band",
+        "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.arc-coil.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.arc-coil.node.lod0-deadmetal-recess",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_deadmetal_recess",
+        "node": "LOD0_deadmetal_recess",
+        "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.arc-coil.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.arc-coil.node.lod0-hull",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Hull",
+        "node": "LOD0_Hull",
+        "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.arc-coil.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.arc-coil.node.lod0-livery-tag",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Livery_tag",
+        "node": "LOD0_Livery_tag",
+        "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.arc-coil.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.arc-coil.node.lod0-warning",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_Warning",
+        "node": "LOD0_Warning",
+        "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.arc-coil.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.arc-coil.node.sf-arc-coil-root",
+        "independentlyCulled": false,
+        "mergeBoundary": "SF_ARC-COIL_ROOT",
+        "node": "SF_ARC-COIL_ROOT",
+        "parentId": null,
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.arc-coil.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.arc-coil.node.socket-arc-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "SOCKET_Arc_Core",
+        "node": "SOCKET_Arc_Core",
+        "parentId": "sf.render.arc-coil.node.sf-arc-coil-root",
+        "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.arc-coil.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 117960,
+    "sha256": "b3ff711ff44311053c468f8abe2e02eff5d6c0830fcddb0b1e95ef1b41c0cd06",
+    "uri": "assets/ships/release/parts/hazard-totems/arc-coil.glb"
+  }
+}

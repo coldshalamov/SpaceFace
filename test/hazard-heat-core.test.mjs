@@ -16,6 +16,7 @@ import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { installHazardTotemVisuals } from '../src/render/vfx/hazardArcVfx.js';
+import { installVisualOverrides } from '../src/render/visualOverrides.js';
 
 function makeFields() {
   const live = new Map();
@@ -75,9 +76,11 @@ test('the installed Heat Core shelters a tow and shocks cold hostiles without ex
     assert.equal(core.mass, 70);
     assert.equal(core.flags.invuln, true);
     assert.equal(core.data.masslineTetherable, true);
-    const visual = installHazardTotemVisuals({ build: () => null }).build(core);
+    const visual = installHazardTotemVisuals(installVisualOverrides({ build() { assert.fail('hazards have a package boundary'); } })).build(core);
     assert.equal(visual.name, 'HeatCore');
-    assert.ok(visual.children.some(child => child.isPointLight));
+    assert.match(visual.userData.authoredPackageUrl, /hazard-totems\/heat-core\.glb$/);
+    assert.ok(visual.getObjectByName('hazard-heat-glow'));
+    assert.ok(!visual.children.some(child => child.isPointLight));
     visual.userData.disposeOwned();
     const at = (x, z) => ({ x: room.at.x + x, z: room.at.z + z });
     const pilot = h.ctx.helpers.spawnEntity({ type: 'ship', team: 0, isPlayer: true, pos: at(-680, 0),

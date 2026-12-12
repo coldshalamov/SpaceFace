@@ -1,0 +1,87 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hazard_gravity_core",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.gravity-core",
+    "dynamicNameIncludes": [],
+    "key": "gravity-core",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/gravity-core/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/gravity-core",
+    "releaseAssetId": "hazard_gravity_core",
+    "releaseBytes": 42180,
+    "releaseSha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+    "runtimeAssetId": "gravity-core",
+    "sceneRoot": true,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/hazard-totems/gravity-core.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "hazard_gravity_core",
+    "kind": "part:hazard-totems",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 4,
+    "release": "assets/ships/release/parts/hazard-totems/gravity-core.glb",
+    "releaseBytes": 42180,
+    "releaseSha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+    "source": "assets/ships/parts/hazard-totems/gravity-core.glb",
+    "sourceBytes": 73512,
+    "sourceSha256": "e085e44ea73ed2197bb3c31bb2e08c88811de9bc4bcad27eafbb71deb85057ce",
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "gravity-core",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/hazard-totems/gravity-core.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.gravity-core",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.gravity-core.node.lod0-gravity-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_gravity-core",
+        "node": "LOD0_gravity-core",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.gravity-core.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 42180,
+    "sha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+    "uri": "assets/ships/release/parts/hazard-totems/gravity-core.glb"
+  }
+}

@@ -7175,6 +7175,62 @@
       "ktx2Textures": 6,
       "meshoptBufferViews": 36,
       "contractNodeCount": 21
+    },
+    {
+      "id": "hazard_arc_coil",
+      "kind": "part:hazard-totems",
+      "source": "assets/ships/parts/hazard-totems/arc-coil.glb",
+      "release": "assets/ships/release/parts/hazard-totems/arc-coil.glb",
+      "sourceSha256": "3de37dfae91d47e852ed71eece7795d8bbd5a286bf8a70c3a5dffb735773d603",
+      "releaseSha256": "b3ff711ff44311053c468f8abe2e02eff5d6c0830fcddb0b1e95ef1b41c0cd06",
+      "sourceBytes": 346448,
+      "releaseBytes": 117960,
+      "textures": 3,
+      "ktx2Textures": 3,
+      "meshoptBufferViews": 29,
+      "contractNodeCount": 8
+    },
+    {
+      "id": "hazard_fire_brazier",
+      "kind": "part:hazard-totems",
+      "source": "assets/ships/parts/hazard-totems/fire-brazier.glb",
+      "release": "assets/ships/release/parts/hazard-totems/fire-brazier.glb",
+      "sourceSha256": "759aa4bf24d8295d40e957ccc64184eee84467cef4936afaf6a51debdfd1f07a",
+      "releaseSha256": "5045df981e8e2eb0bd5fd18584df948b49987b5d82829367502929dede0f0a8b",
+      "sourceBytes": 245672,
+      "releaseBytes": 91056,
+      "textures": 3,
+      "ktx2Textures": 3,
+      "meshoptBufferViews": 25,
+      "contractNodeCount": 9
+    },
+    {
+      "id": "hazard_gravity_core",
+      "kind": "part:hazard-totems",
+      "source": "assets/ships/parts/hazard-totems/gravity-core.glb",
+      "release": "assets/ships/release/parts/hazard-totems/gravity-core.glb",
+      "sourceSha256": "e085e44ea73ed2197bb3c31bb2e08c88811de9bc4bcad27eafbb71deb85057ce",
+      "releaseSha256": "23afd8de6e7c9a6cf6ec584283b5778d466b08a7658de104d639ee7e5e550ece",
+      "sourceBytes": 73512,
+      "releaseBytes": 42180,
+      "textures": 3,
+      "ktx2Textures": 3,
+      "meshoptBufferViews": 4,
+      "contractNodeCount": 1
+    },
+    {
+      "id": "hazard_heat_core",
+      "kind": "part:hazard-totems",
+      "source": "assets/ships/parts/hazard-totems/heat-core.glb",
+      "release": "assets/ships/release/parts/hazard-totems/heat-core.glb",
+      "sourceSha256": "0a654f2a358a951b7091f29b1071d6f9a0c79a34c974efe5ac618215ca7eadb3",
+      "releaseSha256": "899d36d4c1e5abaa142efe357e8c63023e5fa741012675999ba2401c81484fd3",
+      "sourceBytes": 63624,
+      "releaseBytes": 36132,
+      "textures": 3,
+      "ktx2Textures": 3,
+      "meshoptBufferViews": 4,
+      "contractNodeCount": 1
     }
   ]
 }

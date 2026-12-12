@@ -3,8 +3,7 @@
 import * as THREE from 'three';
 import { FIRE_BRAZIER } from '../../data/hazardTotems.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
-import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
-import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
+import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 
 const TAU = Math.PI * 2;
 const WAKE_LIMIT = FIRE_BRAZIER.charged.pointLimit;
@@ -113,21 +112,8 @@ function flameMaterial() {
 
 function shared() {
   if (resources) return resources;
-  const steel = new THREE.MeshStandardMaterial({
-    color: FIRE_BRAZIER.look.bodyColor, roughness: 0.72, metalness: 0.65,
-  });
-  const rim = new THREE.MeshStandardMaterial({
-    color: FIRE_BRAZIER.look.bodyColor, roughness: 0.45, metalness: 0.55,
-    emissive: FIRE_BRAZIER.look.rimColor, emissiveIntensity: 1.8,
-  });
-  for (const material of [steel, rim]) {
-    stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.HULL);
-    installIllustratedSurface(material);
-  }
   resources = {
-    steel, rim, flame: flameMaterial(),
-    drum: new THREE.CylinderGeometry(1, 1, 1, 32),
-    lip: new THREE.TorusGeometry(0.94, 0.06, 8, 40),
+    flame: flameMaterial(),
     chamberTongue: tongueGeometry(CHAMBER_SECTIONS, 0.51, -0.10),
     wakeTongue: tongueGeometry(WAKE_SECTIONS, 1.08, -0.15),
   };
@@ -153,29 +139,11 @@ function updateFlames(body, time, reduced) {
 }
 
 /** Called by both the factory facade and the standalone effects lab. */
-export function buildFireBrazierVisual(entity) {
+export function buildFireBrazierVisual(entity, root = new THREE.Group()) {
   const s = shared();
   const radius = FIRE_BRAZIER.radius;
-  const root = new THREE.Group();
   root.name = 'HazardFireBrazier';
-  const foot = -0.92 * radius;
   const top = 0.5 * radius;
-  const drum = new THREE.Mesh(s.drum, s.steel);
-  drum.name = 'brazier-drum';
-  drum.scale.set(radius, top - foot, radius);
-  drum.position.y = (foot + top) / 2;
-  drum.castShadow = true;
-  drum.receiveShadow = true;
-  drum.userData.borrowedGeometryMaterial = true;
-  root.add(drum);
-  const rim = new THREE.Mesh(s.lip, s.rim);
-  rim.name = 'brazier-emissive-rim';
-  rim.scale.setScalar(radius);
-  rim.rotation.x = -Math.PI / 2;
-  rim.position.y = top;
-  rim.userData.borrowedGeometryMaterial = true;
-  root.add(rim);
-
   const count = FIRE_BRAZIER.look.flameCount;
   const fan = new THREE.InstancedMesh(s.chamberTongue, s.flame, count);
   fan.name = 'brazier-flame-fan';
@@ -200,7 +168,6 @@ export function buildFireBrazierVisual(entity) {
   updateFlames(body, 0, false);
   root.userData.kind = 'prop';
   root.userData.hazardTotem = 'fire';
-  root.userData.generatedVisualProducer = 'visual-factory-procedural';
   root.userData.hazardFire = body;
   root.userData.disposeOwned = () => {
     fan.dispose();
@@ -217,19 +184,11 @@ export function buildFireBrazierVisual(entity) {
   return root;
 }
 
-/** Warm the metal finishes and the shared flame program before the player sees them. */
+/** Warm the chamber and wake flame program before the player sees them. */
 export function createFireHazardPrewarmGroup() {
   const s = shared();
   const group = new THREE.Group();
   group.name = 'SF_Precompile_FireBrazier';
-  for (const [geometry, material] of [[s.drum, s.steel], [s.lip, s.rim]]) {
-    const mesh = new THREE.Mesh(geometry, material);
-    if (material === s.steel) {
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-    }
-    group.add(mesh);
-  }
   const chamber = new THREE.InstancedMesh(s.chamberTongue, s.flame, 1);
   chamber.setColorAt(0, WHITE);
   group.add(chamber);

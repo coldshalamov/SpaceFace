@@ -1,0 +1,87 @@
+{
+  "catalog": {
+    "releaseManifest": "assets/ships/release/release_manifest.json",
+    "runtimeManifest": "src/render/renderPackageManifest.js",
+    "schema": "spaceface.renderPackagePilots.v1"
+  },
+  "compiler": {
+    "externalizeKtx2": false,
+    "externalizeKtx2Hashes": null,
+    "name": "spaceface-render-package-compiler",
+    "positionPrecisionPolicy": "standard",
+    "sourceAssetId": "hazard_heat_core",
+    "version": "1.0.0"
+  },
+  "flightStatic": {
+    "policy": {
+      "schema": "spaceface.flightRenderPackagePilots.v1"
+    },
+    "selected": false
+  },
+  "pilot": {
+    "assetId": "sf.render.heat-core",
+    "dynamicNameIncludes": [],
+    "key": "heat-core",
+    "kind": "place",
+    "metadataUrl": "assets/ships/release/render-packages/heat-core/render-package.json",
+    "outputDir": "assets/ships/release/render-packages/heat-core",
+    "releaseAssetId": "hazard_heat_core",
+    "releaseBytes": 36132,
+    "releaseSha256": "899d36d4c1e5abaa142efe357e8c63023e5fa741012675999ba2401c81484fd3",
+    "runtimeAssetId": "heat-core",
+    "sceneRoot": true,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/hazard-totems/heat-core.glb"
+  },
+  "releaseRow": {
+    "contractNodeCount": 1,
+    "id": "hazard_heat_core",
+    "kind": "part:hazard-totems",
+    "ktx2Textures": 3,
+    "meshoptBufferViews": 4,
+    "release": "assets/ships/release/parts/hazard-totems/heat-core.glb",
+    "releaseBytes": 36132,
+    "releaseSha256": "899d36d4c1e5abaa142efe357e8c63023e5fa741012675999ba2401c81484fd3",
+    "source": "assets/ships/parts/hazard-totems/heat-core.glb",
+    "sourceBytes": 63624,
+    "sourceSha256": "0a654f2a358a951b7091f29b1071d6f9a0c79a34c974efe5ac618215ca7eadb3",
+    "textures": 3
+  },
+  "runtime": {
+    "assetId": "heat-core",
+    "motionBank": null,
+    "slot": "place",
+    "sourceUrl": "assets/ships/release/parts/hazard-totems/heat-core.glb"
+  },
+  "schema": "spaceface.renderPackagePilotInputs.v1",
+  "semanticManifest": {
+    "anchors": [],
+    "assetId": "sf.render.heat-core",
+    "collisions": [],
+    "dynamicGroups": [],
+    "hlods": [],
+    "kind": "place",
+    "lods": [],
+    "mergeGroups": [],
+    "schema": "spaceface.renderPackageSource.v1",
+    "semanticNodes": [
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.heat-core.node.lod0-heat-core",
+        "independentlyCulled": false,
+        "mergeBoundary": "LOD0_heat-core",
+        "node": "LOD0_heat-core",
+        "parentId": null,
+        "pipelineKey": "opaque",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.heat-core.body",
+        "transparency": "opaque"
+      }
+    ]
+  },
+  "sourceGlb": {
+    "bytes": 36132,
+    "sha256": "899d36d4c1e5abaa142efe357e8c63023e5fa741012675999ba2401c81484fd3",
+    "uri": "assets/ships/release/parts/hazard-totems/heat-core.glb"
+  }
+}

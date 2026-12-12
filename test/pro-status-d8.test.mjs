@@ -8,6 +8,7 @@ import { collectStatusAttachedVictims, matterKindForStatusId } from '../src/rend
 import { StatusMatterVfx, writeIonizedArcPoints, createStatusMatterPrewarmGroup } from '../src/render/vfx/statusMatterVfx.js';
 import { buildFireBrazierVisual, updateFireBrazierVisuals, createFireHazardPrewarmGroup } from '../src/render/vfx/hazardFireVfx.js';
 import { installHazardTotemVisuals } from '../src/render/vfx/hazardArcVfx.js';
+import { installVisualOverrides } from '../src/render/visualOverrides.js';
 
 function fixture(statusId,expiresTick=24){
   const scene=new THREE.Scene(),root=new THREE.Group();
@@ -81,18 +82,18 @@ test('fire brazier packs three curved chamber flames into one factory mesh',()=>
   const before=JSON.stringify(entity),root=buildFireBrazierVisual(entity);
   const body=root.userData.hazardFire;
   assert.equal(body.radius,24);
-  assert.equal(root.getObjectByName('brazier-drum').material.color.getHex(),0x2b2b2e);
-  assert.equal(root.getObjectByName('brazier-emissive-rim').material.emissive.getHex(),0xff7a1a);
+  assert.equal(root.getObjectByName('brazier-drum'),undefined);
   const fan = root.getObjectByName('brazier-flame-fan');
   assert.ok(fan.isInstancedMesh);
   assert.equal(fan.count, 3);
   assert.equal(fan.geometry.index.count / 3, 36);
   assert.deepEqual(body.flames.map(flame => flame.hz), [8, 10, 12]);
   const mockRenderer={compile(scene){let meshes=0;scene.traverse(node=>{if(node.isMesh){assert.ok(node.geometry);assert.ok(node.material);meshes++;}});return meshes;}};
-  assert.equal(mockRenderer.compile(root), 3);
-  const vf = installHazardTotemVisuals({ build: () => null });
+  assert.equal(mockRenderer.compile(root), 1);
+  const vf = installHazardTotemVisuals(installVisualOverrides({ build() { assert.fail('hazards have a package boundary'); } }));
   const factoryRoot = vf.build({ ...entity, id: 88 });
   assert.equal(factoryRoot.name, 'HazardFireBrazier');
+  assert.match(factoryRoot.userData.authoredPackageUrl, /hazard-totems\/fire-brazier\.glb$/);
   factoryRoot.userData.disposeOwned();
   assert.equal(JSON.stringify(entity),before);root.userData.disposeOwned();
 });
@@ -141,7 +142,7 @@ test('the existing precompile keepalive includes every new status and fire mater
   assert.match(warm,/group\.add\(createStatusMatterPrewarmGroup\(\), createFireHazardPrewarmGroup\(\)\)/);
   assert.equal(createStatusMatterPrewarmGroup().children.length,3);
   const group = createFireHazardPrewarmGroup();
-  assert.equal(group.children.length, 4);
+  assert.equal(group.children.length, 2);
   const [chamber, wake] = group.children.filter(mesh => mesh.isInstancedMesh);
   assert.equal(chamber.material, wake.material);
   assert.equal(chamber.instanceColor.count, 1);

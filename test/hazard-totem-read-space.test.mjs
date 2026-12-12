@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from '../src/render/vfx/hazardArcVfx.js';
+import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import { GRAVITY_DUST_MAX, createGravityHazardPrewarmGroup } from '../src/render/vfx/hazardGravityVfx.js';
 import { createHeatHazardPrewarmGroup } from '../src/render/vfx/hazardHeatVfx.js';
 import { createSpaceArenaPrecompileGroup } from '../src/render/arenaSets/spaceArenaKit.js';
@@ -20,8 +21,8 @@ function bus() {
 }
 
 function mount(kind, id) {
-  const vf = installHazardTotemVisuals({ build: () => { throw new Error('factory must not build a hazard'); } });
-  const entity = { id, radius: 20, data: { hazardTotem: kind } };
+  const vf = installHazardTotemVisuals(installVisualOverrides({ build() { assert.fail('hazards have a package boundary'); } }));
+  const entity = { id, type: 'prop', radius: 20, data: { hazardTotem: kind } };
   const root = vf.build(entity);
   const scene = new THREE.Scene();
   scene.add(root);

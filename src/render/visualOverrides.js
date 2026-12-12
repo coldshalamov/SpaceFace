@@ -1232,6 +1232,12 @@ export function lastShiftRecorderPackagedPropSpec(entity) {
   return LAST_SHIFT_RECORDER_PACKAGED_PROP;
 }
 
+// The admission census and the live assembler both use the totem's current kind.
+const TOTEM_MODELS = Object.freeze({
+  arc: 'hazard-totems/arc-coil.glb', fire: 'hazard-totems/fire-brazier.glb',
+  gravity: 'hazard-totems/gravity-core.glb', heat: 'hazard-totems/heat-core.glb',
+});
+
 export function packagedPropSpec(entity) {
   if (!entity || entity.alive === false) return null;
   const recorder = lastShiftRecorderPackagedPropSpec(entity);
@@ -1239,6 +1245,10 @@ export function packagedPropSpec(entity) {
   const data = entity.data || {};
   if (data.authoredPayloadAssetId) return null;
   if (data.precompileProbe === true) return null;
+  const totem = data.hazardTotem;
+  if (totem && Object.hasOwn(TOTEM_MODELS, totem)) {
+    return { file: TOTEM_MODELS[totem], slot: 'place', radius: entity.radius, hideImmediately: true, totem };
+  }
   if (typeof data.packagedPropFile === 'string' && data.packagedPropFile) {
     return {
       file: data.packagedPropFile.replace(/^[\\/]+/, ''),
@@ -1670,6 +1680,9 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         disposeDetachedPackagedGroup(packaged);
         return false;
       }
+      // The Foundry sockets are authored relative to the upright physics seat.
+      // Recentring these on Y lifts the feet and buries the flame and arc roots.
+      if (spec.totem === 'arc' || spec.totem === 'fire') packaged.position.y = 0;
       if ((await driveLeg(batchPackagedPropOpaqueMeshesSteps(packaged))) === COMMIT_ORPHANED) {
         disposeDetachedPackagedGroup(packaged);
         return false;
@@ -1772,7 +1785,8 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       // sync → settle) — debit the paced ledger for its real cost.
       legStarted = legNow();
       detachBoundaryResolvingMarker(root);
-      hideProceduralPropDrawables(root);
+      // Totems start on an empty boundary. Their only other children are live tells.
+      if (!spec.totem) hideProceduralPropDrawables(root);
       root.add(packaged);
       // CX-093: keep the cargo container's amber placard light seated flush on top of the authored
       // pod_cargo_container so cargo reads immediately from its amber placard light at flight range.
@@ -2081,8 +2095,10 @@ export function installVisualOverrides(factory, options = {}) {
       && !(authoredWholeShipsOnly && !requiredWholeShip);
     const authoredCargoCapsule = hasExplicitAuthoredPayloadPresentation(entity);
     const lastShiftRecorder = lastShiftRecorderPackagedPropSpec(entity);
-    const explicitPackagedProp = (entity?.type === 'drone' || entity?.type === 'wreck')
-      && typeof entity.data?.packagedPropFile === 'string' && packagedPropSpec(entity);
+    const explicitPackagedProp = entity?.data?.hazardTotem
+      ? packagedPropSpec(entity)?.totem
+      : (entity?.type === 'drone' || entity?.type === 'wreck')
+        && typeof entity.data?.packagedPropFile === 'string' && packagedPropSpec(entity);
     const scenarioProp = directShip || isWorldPlaceProp(entity) || authoredCargoCapsule || lastShiftRecorder || explicitPackagedProp
       ? null
       : build47aScenarioProp(entity);

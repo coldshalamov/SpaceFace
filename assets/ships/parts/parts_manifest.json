@@ -12826,6 +12826,136 @@
         ]
       },
       "note": "Original Forge Swarm anchor; shared Forge finish, three LODs, phase-driven rigid mechanisms."
+    },
+    {
+      "id": "hazard_arc_coil",
+      "category": "hazard-totems",
+      "priority": "P1",
+      "file": "hazard-totems/arc-coil.glb",
+      "tris": 2780,
+      "bytes": 346448,
+      "textureSize": 1024,
+      "tintable": {},
+      "note": "Foundry hazard. Authored body, label and luminous fittings.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Arc_Core"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -23.871973037719727,
+          -22.079999923706055,
+          -23.871973037719727
+        ],
+        "max": [
+          23.871973037719727,
+          12.000001907348633,
+          23.871973037719727
+        ],
+        "dimensionsM": [
+          47.74394607543945,
+          34.08000183105469,
+          47.74394607543945
+        ]
+      }
+    },
+    {
+      "id": "hazard_fire_brazier",
+      "category": "hazard-totems",
+      "priority": "P1",
+      "file": "hazard-totems/fire-brazier.glb",
+      "tris": 1240,
+      "bytes": 245672,
+      "textureSize": 1024,
+      "tintable": {},
+      "note": "Foundry hazard. Authored body, label and luminous fittings.",
+      "hooks": [],
+      "sockets": [
+        "SOCKET_Flame_01",
+        "SOCKET_Flame_02",
+        "SOCKET_Flame_03"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -24,
+          -22.079999923706055,
+          -23.600000381469727
+        ],
+        "max": [
+          24,
+          12,
+          23.600000381469727
+        ],
+        "dimensionsM": [
+          48,
+          34.079999923706055,
+          47.20000076293945
+        ]
+      }
+    },
+    {
+      "id": "hazard_gravity_core",
+      "category": "hazard-totems",
+      "priority": "P1",
+      "file": "hazard-totems/gravity-core.glb",
+      "tris": 660,
+      "bytes": 73512,
+      "textureSize": 128,
+      "tintable": {},
+      "note": "Kiln hazard. Shared cold-rolled iron trim, insulated fittings and hot seams.",
+      "hooks": [],
+      "sockets": [],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -12.677404403686523,
+          -16.954994201660156,
+          -18.012975692749023
+        ],
+        "max": [
+          19.338268280029297,
+          16.471538543701172,
+          18.012975692749023
+        ],
+        "dimensionsM": [
+          32.01567268371582,
+          33.42653274536133,
+          36.02595138549805
+        ]
+      }
+    },
+    {
+      "id": "hazard_heat_core",
+      "category": "hazard-totems",
+      "priority": "P1",
+      "file": "hazard-totems/heat-core.glb",
+      "tris": 600,
+      "bytes": 63624,
+      "textureSize": 128,
+      "tintable": {},
+      "note": "Kiln hazard. Shared cold-rolled iron trim, insulated fittings and hot seams.",
+      "hooks": [],
+      "sockets": [],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -19.350000381469727,
+          -13.5,
+          -16.600000381469727
+        ],
+        "max": [
+          19.350000381469727,
+          15.25,
+          16.600000381469727
+        ],
+        "dimensionsM": [
+          38.70000076293945,
+          28.75,
+          33.20000076293945
+        ]
+      }
     }
   ],
   "runtimeSlots": {

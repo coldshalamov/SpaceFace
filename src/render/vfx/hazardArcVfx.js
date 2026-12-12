@@ -4,15 +4,11 @@
 // Render-only and read-only. It never writes entity.data or state; it listens to the sim's two
 // events ('hazard:totemMode', 'hazard:arcDischarge') and draws.
 //
-//   * The body is the coil entity's own mesh: installHazardTotemVisuals() wraps the visual factory's
-//     build() (outside the hero/authored overrides) so a body tagged data.hazardTotem gets this
-//     procedural drum instead of the factory's fail-closed fallback. It rides the ordinary pose
-//     pipeline (presented clock, floor-law height and tilt, culling) like any other loose body.
-//   * Materials: the drum, windings and band are MeshStandardMaterial in the shared HULL role with
-//     the illustrated lighting hook, the same family as every other procedural body. Arcs, the ring
-//     and the hit flashes are additive MeshBasicMaterial. Every arc program is drawn (degenerate,
-//     not culled) from the moment the first coil body is built — inside round planning, behind the
-//     loading veil — so the first discharge compiles nothing on glass.
+//   * The package owns the body. Only charged arcs, sparks, flames and field
+//     effects are attached here. The root follows the normal pose, tilt,
+//     admission and culling path for loose bodies.
+//   * Every arc program is drawn (degenerate, not culled) while loading so
+//     the first discharge compiles nothing on glass.
 //   * Arcs are discrete and readable: a jagged bolt, bright for ~110 ms, re-jagged twice (three
 //     shapes), a fork off the middle on a charged hop, and a flash where it lands. The struck hull's
 //     spark and flash come from combat's own damage receipt (HIT-FEEL-1's impact read), not here.
@@ -25,8 +21,7 @@
 //     dims and slows the strikes.
 
 import * as THREE from 'three';
-import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
-import { installIllustratedSurface, canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
+import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { buildHazardKindVisual, updateHazardKindVisuals } from './hazardKindVisuals.js';
 import { HAZARD_TOTEM_TAG, hazardTotemKind } from '../../data/hazardTotems.js';
@@ -96,12 +91,6 @@ let _shared = null;
 function shared() {
   if (_shared) return _shared;
   const look = hazardTotemKind('arc').look;
-  const lit = (params) => {
-    const m = stampSharedMaterialRole(new THREE.MeshStandardMaterial(params), SHARED_MATERIAL_ROLE.HULL);
-    installIllustratedSurface(m);
-    m.dispose = () => {};
-    return m;
-  };
   const across = gradientTexture(false);
   const radial = gradientTexture(true);
   // `hdr` lifts the colour past 1 so the bolt feeds the bloom like the rest of the game's energy
@@ -119,26 +108,12 @@ function shared() {
   const geo = (g) => { g.dispose = () => {}; return g; };
   _shared = {
     look,
-    steel: lit({ color: look.bodyColor, roughness: 0.46, metalness: 0.82 }),
-    steelDark: lit({ color: 0x15181c, roughness: 0.6, metalness: 0.7 }),
-    copper: lit({ color: look.copperColor, roughness: 0.32, metalness: 0.92 }),
-    ceramic: lit({ color: 0xd9d2c3, roughness: 0.38, metalness: 0.05 }),
     boltCore: additive(0xf4fbff, 1.0, across, 3.2),
     boltGlow: additive(look.arcGlow, 0.85, across, 1.6),
     crawl: additive(look.arcColor, 1.0, across, 2.2),
     flash: additive(0xbfe6ff, 1.0, radial, 2.4),
     ring: additive(look.arcGlow, 0.16, null),
-    // Unit-scale geometry, scaled per coil radius.
-    drum: geo(new THREE.CylinderGeometry(0.8, 0.86, 1, 28, 1)),
-    flange: geo(new THREE.CylinderGeometry(0.98, 1.0, 1, 28, 1)),
-    winding: geo(new THREE.TorusGeometry(0.84, 0.065, 8, 40)),
-    bandRing: geo(new THREE.TorusGeometry(0.5, 0.05, 8, 48)),
-    cap: geo(new THREE.CylinderGeometry(0.62, 0.7, 1, 24, 1)),
-    stud: geo(new THREE.CylinderGeometry(0.07, 0.09, 1, 8, 1)),
-    eye: geo(new THREE.CircleGeometry(0.17, 24)),
-    well: geo(new THREE.CylinderGeometry(0.42, 0.42, 1, 32, 1)),
     flashDisc: geo(new THREE.CircleGeometry(1, 20)),
-    rib: geo(new THREE.BoxGeometry(0.1, 1, 0.16)),
   };
   return _shared;
 }
@@ -261,62 +236,16 @@ export function isHazardTotemEntity(entity) {
 const coilRoots = new Map(); // entity id -> root
 const coreRoots = new Map(); // gravity / heat core entity id -> { root, kind, fx }: each kind is its own module
 
-/** PURE-ish builder: the Arc Coil's drum, sized to the entity's collider. */
-export function buildArcCoilVisual(entity) {
+export function buildArcCoilVisual(entity, root) {
   const s = shared();
   const kind = hazardTotemKind(entity.data[HAZARD_TOTEM_TAG]) || hazardTotemKind('arc');
   const r = Number(entity.radius) > 0 ? Number(entity.radius) : kind.radius;
-  const root = new THREE.Group();
   root.name = 'HazardArcCoil';
   // The drum stands on the Foundry deck: its foot sits 0.92 r under the body centre, so with the
   // floor law off (centre on the play plane) it hovers a hair over the deck, and with the law on
   // (centre at deck + 0.8 r) its foot is just inside it.
   const foot = -0.92 * r;
   const top = 0.5 * r;
-  const h = top - foot;
-  const add = (geo, mat, name, sx, sy, sz, y, rx = 0) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.name = name;
-    m.scale.set(sx, sy, sz);
-    m.position.y = y;
-    m.rotation.x = rx;
-    root.add(m);
-    return m;
-  };
-  add(s.flange, s.steelDark, 'coil-foot', r, h * 0.12, r, foot + h * 0.06);
-  add(s.drum, s.steel, 'coil-drum', r, h * 0.86, r, foot + h * 0.12 + h * 0.43);
-  for (let i = 0; i < 3; i++) {
-    add(s.winding, s.copper, `coil-winding-${i}`, r, r, r * 0.9, foot + h * (0.3 + i * 0.17), Math.PI / 2);
-  }
-  // Six steel ribs hold the windings: the drum reads as a machine from any heading.
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const rib = add(s.rib, s.steelDark, `coil-rib-${i}`, r, h * 0.7, r, foot + h * 0.52);
-    rib.position.x = Math.cos(a) * r * 0.86;
-    rib.position.z = Math.sin(a) * r * 0.86;
-    rib.rotation.y = -a;
-  }
-  add(s.cap, s.steelDark, 'coil-cap', r, h * 0.08, r, top - h * 0.04);
-  // The core well: a dark recess the band rings and the eye sits in.
-  add(s.well, s.steelDark, 'coil-core-well', r, 0.6, r, top + 0.1);
-  // The core band: one blue-white ring on the top face, the thing the top-down camera reads.
-  const bandMat = cloneMaterialPreservingShaderHooks(s.copper);
-  bandMat.color.setHex(0x101820);
-  bandMat.emissive = new THREE.Color(kind.look.coreColor);
-  bandMat.emissiveIntensity = 0.9;
-  bandMat.roughness = 0.25;
-  bandMat.metalness = 0.4;
-  installIllustratedSurface(bandMat);
-  const band = add(s.bandRing, bandMat, 'coil-core-band', r, r, r, top + 0.4, Math.PI / 2);
-  const eyeMat = cloneMaterialPreservingShaderHooks(bandMat);
-  installIllustratedSurface(eyeMat);
-  const eye = add(s.eye, eyeMat, 'coil-core-eye', r, r, r, top + 0.6, -Math.PI / 2);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const stud = add(s.stud, s.ceramic, `coil-insulator-${i}`, r, h * 0.16, r, top + h * 0.08);
-    stud.position.x = Math.cos(a) * r * 0.82;
-    stud.position.z = Math.sin(a) * r * 0.82;
-  }
   // Two crawling arcs live on the skin (children: they ride the body).
   const crawls = [];
   for (let i = 0; i < 2; i++) {
@@ -351,18 +280,17 @@ export function buildArcCoilVisual(entity) {
   ring.renderOrder = 5;
   ring.visible = true; // warm; the first frames hide it unless charged
   root.add(ring);
-  const ownedMaterials = [bandMat, eyeMat];
   const ownedGeometries = [ringGeo, ...crawls.map((m) => m.geometry), ...swirls.map((m) => m.geometry)];
   root.userData.kind = 'prop';
   root.userData.hazardTotem = kind.id;
-  root.userData.generatedVisualProducer = 'visual-factory-procedural';
   root.userData.hazardCoil = {
-    entityId: entity.id, kind, r, top, foot, band, eye, bandMat, eyeMat, crawls, swirls, ring,
+    entityId: entity.id, kind, r, top, foot, hull: null, bandMat: null, crawls, swirls, ring,
     crawlNextAt: 0, crawlUntil: 0, crawlStep: 0, warmFrames: WARM_FRAMES,
     groundNextAt: 0, groundStep: 0,
   };
   root.userData.disposeOwned = () => {
-    for (const m of ownedMaterials) m.dispose();
+    root.userData.hazardCoil.bandMat?.dispose();
+    if (coilRoots.get(entity.id) === root) coilRoots.delete(entity.id);
     for (const g of ownedGeometries) g.dispose();
   };
   canonicalizeObjectSurfaceProgramKeys(root);
@@ -370,46 +298,39 @@ export function buildArcCoilVisual(entity) {
   return root;
 }
 
-/** A dense fractured neutron chunk, lit from within rather than a drawn range ring. */
-function buildGravityCoreVisual(entity) {
+function buildCoreVisual(entity, root) {
   const heat = entity.data[HAZARD_TOTEM_TAG] === 'heat';
-  const root = new THREE.Group();
   root.name = heat ? 'HeatCore' : 'GravityCore';
-  const radius = Number(entity.radius) || 20;
-  const geometry = new THREE.IcosahedronGeometry(radius, 1);
-  const material = new THREE.MeshStandardMaterial({ color: heat ? 0x583022 : 0x141c2b, roughness: 0.48,
-    metalness: 0.65, emissive: heat ? 0xff5810 : 0x102a42, emissiveIntensity: heat ? 1.4 : 0.65, flatShading: true });
-  const body = new THREE.Mesh(geometry, material);
-  body.scale.set(1, 0.78, 0.88);
-  root.add(body);
-  const light = new THREE.PointLight(heat ? 0xff7a25 : 0x6ad4ff, heat ? 700 : 300, heat ? 180 : 100);
-  light.position.y = radius * 0.5;
-  root.add(light);
   root.userData.kind = 'prop';
   root.userData.hazardTotem = heat ? 'heat' : 'gravity';
-  root.userData.generatedVisualProducer = 'visual-factory-procedural';
   const kind = heat ? 'heat' : 'gravity';
   const fx = heat ? attachHeatFx(root, entity) : attachGravityFx(root, entity);
   coreRoots.set(entity.id, { root, kind, fx });
   root.userData.disposeOwned = () => {
-    geometry.dispose(); material.dispose();
     if (heat) disposeHeatFx(fx); else disposeGravityFx(fx);
     if (coreRoots.get(entity.id)?.root === root) coreRoots.delete(entity.id);
   };
   return root;
 }
 
-/**
- * Wrap the live visual factory once, outside installVisualOverrides: a hazard body builds its own
- * drum, everything else goes to the factory untouched.
- */
+/** Wrap the authored package boundary with the effects driven by this body. */
 export function installHazardTotemVisuals(vf) {
   if (!vf || typeof vf.build !== 'function' || vf.__hazardTotemWrapped) return vf;
   const inner = vf.build.bind(vf);
-  vf.build = (entity) => (isHazardTotemEntity(entity)
-    ? buildHazardKindVisual(entity) || (entity.data[HAZARD_TOTEM_TAG] === 'fire' ? buildFireBrazierVisual(entity)
-      : (entity.data[HAZARD_TOTEM_TAG] === 'gravity' || entity.data[HAZARD_TOTEM_TAG] === 'heat') ? buildGravityCoreVisual(entity) : buildArcCoilVisual(entity))
-    : inner(entity));
+  vf.build = (entity) => {
+    if (!isHazardTotemEntity(entity)) return inner(entity);
+    const special = buildHazardKindVisual(entity);
+    if (special) return special;
+    const root = inner(entity);
+    if (!root) return root;
+    switch (entity.data[HAZARD_TOTEM_TAG]) {
+      case 'arc': return buildArcCoilVisual(entity, root);
+      case 'fire': return buildFireBrazierVisual(entity, root);
+      case 'gravity':
+      case 'heat': return buildCoreVisual(entity, root);
+      default: return root;
+    }
+  };
   vf.__hazardTotemWrapped = true;
   return vf;
 }
@@ -686,8 +607,19 @@ function tickCoil(root, now, reduced, f, state, origin) {
   // Core band: a slow breath dormant, a hot flicker charged.
   const breath = 0.5 + 0.5 * Math.sin(now * (charged ? 9 : 2.2) + c.entityId);
   const glow = charged ? 1.8 + (reduced ? 0.3 : 0.9 * breath) : 0.55 + 0.35 * breath;
-  c.bandMat.emissiveIntensity = glow;
-  c.eyeMat.emissiveIntensity = glow * 1.3;
+  // Clone only the luminous strip on admission. Charging this coil must not
+  // light the other two coils that share its decoded material.
+  const hull = root.userData.hull;
+  if (hull && c.hull !== hull) {
+    c.hull = hull;
+    c.bandMat?.dispose();
+    c.bandMat = null;
+    hull.traverse(mesh => {
+      if (c.bandMat || !mesh.material?.name?.includes('Cyan_core_band')) return;
+      mesh.material = c.bandMat = cloneMaterialPreservingShaderHooks(mesh.material);
+    });
+  }
+  if (c.bandMat) c.bandMat.emissiveIntensity = glow;
   // Reach ring: the floor under the coil, flat whatever the body's tilt, while charged.
   const ring = c.ring;
   const showRing = charged || c.warmFrames > 0;

@@ -1,0 +1,237 @@
+{
+  "anchors": [],
+  "assetId": "sf.render.heat-core",
+  "collisions": [],
+  "compiler": {
+    "name": "spaceface-render-package-compiler",
+    "version": "1.0.0"
+  },
+  "contentHash": "1ea50558401c25f4aeb80462b83480cbabab64c4b1ee12d65bc9e43152bd9213",
+  "dynamicGroups": [],
+  "geometry": [
+    {
+      "bounds": {
+        "max": [
+          19.350000381469727,
+          15.249758424199227,
+          16.600477941938397
+        ],
+        "min": [
+          -19.350000381469727,
+          -13.499758424199227,
+          -16.600477941938397
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "44f47a103a5951f11eb84b14b00ca1a14db800d052a1d8bee917766fc66d7424",
+      "id": "sf.render.heat-core.node.lod0-heat-core.primitive.0",
+      "indexCount": 1800,
+      "indexed": true,
+      "materialHash": "a74218b17987e466dc3e22797963a9b80f913dc2fea5019cf9e2e9b248cc591f",
+      "materialPipelineKey": "opaque",
+      "meshName": "heat-core",
+      "nodeId": "sf.render.heat-core.node.lod0-heat-core",
+      "primitiveIndex": 0,
+      "vertexCount": 952
+    }
+  ],
+  "hlods": [],
+  "kind": "place",
+  "lods": [],
+  "materials": [
+    {
+      "hash": "a74218b17987e466dc3e22797963a9b80f913dc2fea5019cf9e2e9b248cc591f",
+      "id": "material:a74218b17987e466dc3e2279",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "Kiln trim",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "srgb",
+          "name": "Kiln hot seam",
+          "slot": "emissive",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Kiln oxide",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "Kiln oxide",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sf.render.heat-core.node.lod0-heat-core",
+      "localTransform": [
+        19.350000381469727,
+        0,
+        0,
+        0,
+        0,
+        19.350000381469727,
+        0,
+        0,
+        0,
+        0,
+        19.350000381469727,
+        0,
+        0,
+        0.875,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_heat-core",
+      "nodeName": "LOD0_heat-core",
+      "nodePath": [
+        0
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.heat-core.body",
+      "worldTransform": [
+        19.350000381469727,
+        0,
+        0,
+        0,
+        0,
+        19.350000381469727,
+        0,
+        0,
+        0,
+        0,
+        19.350000381469727,
+        0,
+        0,
+        0.875,
+        0,
+        1
+      ]
+    }
+  ],
+  "provenance": {
+    "semantics": {
+      "sha256": "9a3f4feaf67a61ceb3c14ef461254e30b2fefc342df75fb690ddc27080d6c13e"
+    },
+    "sourceGlb": {
+      "bytes": 36132,
+      "sha256": "899d36d4c1e5abaa142efe357e8c63023e5fa741012675999ba2401c81484fd3",
+      "uri": "heat-core.glb"
+    },
+    "sourceManifest": {
+      "bytes": 2822,
+      "sha256": "77b8885a8c5d22dc335b8bb54a0ab58bbb55eef426c83bd6707ee951c4a22d0d",
+      "uri": "assets/ships/render-packages/inputs/heat-core.json"
+    }
+  },
+  "render": {
+    "bytes": 35036,
+    "sha256": "14b408db403f1863dcd12e7e77f775c82c5682dacdb2e72f9131cf05127b5d88",
+    "uri": "render.glb"
+  },
+  "runtime": {
+    "bounds": {
+      "center": [
+        0,
+        0.875,
+        0
+      ],
+      "max": [
+        19.350000381469727,
+        15.249758424199227,
+        16.600477941938397
+      ],
+      "min": [
+        -19.350000381469727,
+        -13.499758424199227,
+        -16.600477941938397
+      ],
+      "size": [
+        38.70000076293945,
+        28.749516848398454,
+        33.200955883876794
+      ]
+    },
+    "hidden": [],
+    "legacyPart": false,
+    "markers": [],
+    "materialProfileRoles": {
+      "hull": 1
+    },
+    "materialProfiles": [
+      {
+        "allowTextures": true,
+        "planIndex": 1,
+        "role": "hull"
+      }
+    ],
+    "nodeCount": 2,
+    "primitives": [
+      {
+        "canopy": false,
+        "matrix": [
+          19.350000381469727,
+          0,
+          0,
+          0,
+          0,
+          19.350000381469727,
+          0,
+          0,
+          0,
+          0,
+          19.350000381469727,
+          0,
+          0,
+          0.875,
+          0,
+          1
+        ],
+        "name": "LOD0_heat-core",
+        "planIndex": 1,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      }
+    ],
+    "schema": "spaceface.renderPackageRuntime.v1",
+    "slot": "place",
+    "url": "assets/ships/release/parts/hazard-totems/heat-core.glb"
+  },
+  "runtimeHash": "1b67b7e805d47f795a4af1000e8a7078f3e830de58bbb93fcee6a133344ef552",
+  "schema": "spaceface.renderPackage.v1",
+  "spatialClusters": [
+    {
+      "bounds": {
+        "max": [
+          19.350000381469727,
+          15.249758424199227,
+          16.600477941938397
+        ],
+        "min": [
+          -19.350000381469727,
+          -13.499758424199227,
+          -16.600477941938397
+        ]
+      },
+      "id": "sf.render.heat-core.body",
+      "nodeIds": [
+        "sf.render.heat-core.node.lod0-heat-core"
+      ]
+    }
+  ]
+}
