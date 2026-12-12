@@ -14,7 +14,8 @@
 //
 // The HUD READS state for display and never mutates sim state (§5, §0.6).
 
-import { drawnBodyForId } from './line/model.js';
+import { drawnBodyForId, massTag } from './line/model.js';
+import { lineBodyMassT } from './lineRelation.js';
 import { adventureSenseFor, isAdventureSensesActive } from '../ai/adventureSenses.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
 import { createRadar } from './radar.js';
@@ -304,10 +305,58 @@ export function isSustainedMaxRateTurn(turnRate, turnCeiling, isBoosting = false
 
 // ── Mission tracker helpers ──────────────────────────────────────────────────────────────────
 const MT_STATION_BY_ID = new Map();
+const MT_REFUEL_STATION_IDS = new Set();
 for (const sec of SECTORS) {
   for (const st of sec.stations || []) {
     MT_STATION_BY_ID.set(st.id, st.name);
+    if (Array.isArray(st.services) && st.services.includes('refuel')) MT_REFUEL_STATION_IDS.add(st.id);
   }
+}
+
+// SHIFT-15: the nearest refuel berth the HUD already knows — live entityIndex station
+// lanes intersected with authored sector services that include 'refuel'. Anything else
+// (no ready index, no lane row, no position) names nothing; the warning falls back bare.
+export function nearestKnownRefuelName(state, pos) {
+  if (!state || !pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.z))) return '';
+  if (!entityIndexReady(state)) return '';
+  const index = state.entityIndex;
+  let bestName = '';
+  let bestSq = Infinity;
+  for (const lane of [index.stations, index.dockStations]) {
+    if (!Array.isArray(lane)) continue;
+    for (const e of lane) {
+      if (!e || e.alive === false || e.type !== 'station' || !e.pos) continue;
+      const stationId = (e.data && e.data.stationId) || e.stationId || null;
+      if (!stationId || !MT_REFUEL_STATION_IDS.has(stationId)) continue;
+      const dx = Number(e.pos.x) - Number(pos.x);
+      const dz = Number(e.pos.z) - Number(pos.z);
+      if (!Number.isFinite(dx) || !Number.isFinite(dz)) continue;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < bestSq) {
+        bestSq = distSq;
+        bestName = MT_STATION_BY_ID.get(stationId) || (e.data && e.data.name) || e.name || '';
+      }
+    }
+  }
+  return bestName;
+}
+
+// SHIFT-58: a contact is docked at the player's own berth when its docked flag is set,
+// the player is docked too (`flags.docked` read as in wantedReason.js), and no known
+// berth id on either side contradicts the match.
+export function contactDockedAtPlayerBerth(state, contact, player) {
+  if (!contact) return false;
+  const contactDocked = (contact.flags && contact.flags.docked === true) || contact.docked === true
+    || !!(contact.data && contact.data.docked === true);
+  if (!contactDocked) return false;
+  const ui = state && state.ui;
+  const playerBerthId = (ui && ui.dockedStationId) || (player && player.dockedStationId) || null;
+  const playerDocked = !!playerBerthId || (ui && ui.docked === true)
+    || !!(player && player.flags && player.flags.docked === true);
+  if (!playerDocked) return false;
+  const contactBerthId = contact.dockedStationId || contact.stationId
+    || (contact.data && (contact.data.dockedStationId || contact.data.stationId)) || null;
+  return !(contactBerthId && playerBerthId && String(contactBerthId) !== String(playerBerthId));
 }
 const PERSISTENT_CARGO_BY_ID = new Map(PERSISTENT_CARGO.map((c) => [c.id, c]));
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
@@ -3057,6 +3106,16 @@ export function createHud(ctx, alerts) {
     '<path d="M0 5H9.5"/><path d="M9.5 5 12.5 2 15.5 5 12.5 8Z"/></svg>' +
     '<span class="sf-aimtag__text">GUNS</span>';
   const lineTargetText = lineTargetTag.querySelector('.sf-aimtag__text');
+  // fh2-feel-verbs-line-aim-mass-tag: while a lock is held the Line pill stands down and the
+  // selection sigil carries the rope prompt, so the sigil's own mass tag (x1.4 HEAVY) rides at
+  // the locked hull in the same aimtag voice. DOM-painted like the heavy-stop line; the GUNS
+  // tag above is canvas-painted, this one is not, so they never double-paint.
+  const lockMassTag = document.createElement('div');
+  lockMassTag.className = 'sf-aimtag';
+  lockMassTag.setAttribute('aria-hidden', 'true');
+  lockMassTag.innerHTML = '<span class="sf-aimtag__text"></span>';
+  const lockMassText = lockMassTag.querySelector('.sf-aimtag__text');
+  root.appendChild(lockMassTag);
   // A world tag's box, estimated from its words (no layout read): the mark, the gap and the
   // tracked capitals of the data face. Clear means inside the screen's safe margin and off every
   // HUD panel a world label must not sit in (the shared cached avoid snapshot: read after the
@@ -4010,6 +4069,8 @@ export function createHud(ctx, alerts) {
       setClass(lockDiamond, 'visible', false);
       setDisplay(targetEdge, false);
       setClass(lineTargetTag, 'visible', false);
+      setClass(lockMassTag, 'visible', false);
+      lockMassTag._sfOkAt = 0;
       hideContactMarks(0);
       updateGravityMarkOverlays(null);
       updateMomentumSinkOverlays(null);
@@ -4115,6 +4176,14 @@ export function createHud(ctx, alerts) {
     // A known selected contact may outlive its rendered mesh. Only an offscreen cue can
     // fall back to its live position; never draw a bracket over an unpresented onscreen hull.
     const cueAnchor = tgtAnchor || (tgt && tgt.pos);
+    // The locked sigil's mass tag, captured here (the projection scratch is reused below) and
+    // painted after the GUNS tag so the two never seat on the same side of the hull.
+    let lockMassTagText = '';
+    let lockMassX = 0, lockMassY = 0, lockMassHullPx = 0;
+    const lockedMass = (tgt && tgt.alive && state.player && state.player.targetId === tid
+      && state.player.telekinesis?.phase !== 'aim'
+      && !(state.player.tether?.active && state.player.tether.targetId === tid))
+      ? massTag(tgt, lineBodyMassT(p)) : null;
     if (tgt && tgt.alive && cueAnchor && Number.isFinite(cueAnchor.x)
       && Number.isFinite(cueAnchor.z) && helpers.worldToScreen) {
       const proj = projectTargetCenter(cueAnchor);
@@ -4133,6 +4202,11 @@ export function createHud(ctx, alerts) {
         // marker — the selection circle under the hull. The HUD only draws the off-frame arrow.
         setDisplay(targetEdge, false);
         setClass(lockDiamond, 'visible', false);
+        if (lockedMass && proj.onScreen) {
+          lockMassTagText = lockedMass.text;
+          lockMassX = proj.x; lockMassY = proj.y;
+          lockMassHullPx = Math.max(16, targetPixelRadius(cueAnchor, Number(tgt.radius) || 8, proj)) + 8;
+        }
       } else {
         setClass(lockDiamond, 'visible', false);
         // Same presenter as the roster/panel: an unscanned wreck-like keeps its broadcast
@@ -4141,7 +4215,7 @@ export function createHud(ctx, alerts) {
         // fh2-feel-swarm-curve-17: a selected champion's edge arrow carries its
         // trick beside its name, the same short words the hull plate wears.
         const championPlate = championNameplateFor(tgt);
-        const text = `TARGET${marker.aft ? ' AFT' : ''} · ${name}${championPlate ? ` · ${championPlate.trick}` : ''} · ${formatDistance(marker.distance)}`;
+        const text = `TARGET${marker.aft ? ' AFT' : ''} · ${name}${championPlate ? ` · ${championPlate.trick}` : ''}${lockedMass ? ` · ${lockedMass.text}` : ''} · ${formatDistance(marker.distance)}`;
         setText(targetEdgeLabel, text);
         setAttr(targetEdge, 'aria-label', text);
         setDataEdge(targetEdge, marker.edge);
@@ -4201,6 +4275,7 @@ export function createHud(ctx, alerts) {
     // It sits under the hull, else over it, and never on an instrument: with neither side clear
     // it drops its words.
     let tagShown = false;
+    let gunsTagSeat = null;
     const lineDivergent = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET;
     if ((lineDivergent || (gunLineBlocked && leadEnt && leadEnt.id === tid)) && helpers.worldToScreen) {
       const effId = lineDivergent ? truth.effectiveGunTargetId : tid;
@@ -4224,6 +4299,7 @@ export function createHud(ctx, alerts) {
             stampMarkLive(lineTargetTag);
             setClass(lineTargetTag, 'visible', true);
             setHudScreenTransform(lineTargetTag, effX, effY, { offset: 'translate(-50%,0)' });
+            gunsTagSeat = effY === below ? 'below' : 'above';
             tagShown = true;
           } else {
             lineTargetTag._sfOkAt = 0;
@@ -4232,6 +4308,28 @@ export function createHud(ctx, alerts) {
       }
     }
     if (!tagShown) setClass(lineTargetTag, 'visible', markStillLive(lineTargetTag));
+    // The locked sigil's mass tag: under the locked hull, else over it, never on the GUNS
+    // tag's side and never on an instrument. Weight informs; it never refuses (R12).
+    let massTagShown = false;
+    if (lockMassTagText) {
+      const tagW = WORLD_TAG_PAD_PX + lockMassTagText.length * WORLD_TAG_CHAR_PX;
+      const below = lockMassY + lockMassHullPx;
+      const above = lockMassY - lockMassHullPx - WORLD_TAG_H_PX;
+      const centreBlocked = worldTagCenterCovered(lockMassX, lockMassY, worldTagAvoid.get());
+      const seat = centreBlocked ? null
+        : (gunsTagSeat !== 'below' && worldTagClear(lockMassX - tagW / 2, below, tagW, WORLD_TAG_H_PX) ? 'below'
+          : gunsTagSeat !== 'above' && worldTagClear(lockMassX - tagW / 2, above, tagW, WORLD_TAG_H_PX) ? 'above' : null);
+      if (seat) {
+        setText(lockMassText, lockMassTagText);
+        stampMarkLive(lockMassTag);
+        setClass(lockMassTag, 'visible', true);
+        setHudScreenTransform(lockMassTag, lockMassX, seat === 'below' ? below : above, { offset: 'translate(-50%,0)' });
+        massTagShown = true;
+      } else {
+        lockMassTag._sfOkAt = 0;
+      }
+    }
+    if (!massTagShown) setClass(lockMassTag, 'visible', markStillLive(lockMassTag));
     // Edge-of-screen threat indicators live on the overlay cadence: their inputs (hostile set,
     // projected edge placement) are refreshed at 30 Hz alongside the other world-anchored DOM.
     if (overlayTick) {
@@ -4246,6 +4344,7 @@ export function createHud(ctx, alerts) {
   // 60Hz cheap path
   // ---------------------------------------------------------------------------
   let lowShieldActive = false, lowHullActive = false, lowFuelActive = false, fuelWarnArmed = false;
+  let lowFuelText = '';
   let bingoFuelActive = false;
   let cachedNavStationId = null;
   let cachedNavEntity = null;
@@ -4286,13 +4385,20 @@ export function createHud(ctx, alerts) {
       fuelFrac,
       fuelWarnArmed,
     );
-    if (fuel.raise) alerts.raise({ key: 'low-fuel', sev: 'warn', text: 'FUEL LOW', ttl: Infinity });
+    // SHIFT-15: name the nearest already-known refuel berth beside the warning; with
+    // none known the bare words stand (empty-route fallback).
+    const refuelName = fuel.low ? nearestKnownRefuelName(state, p && p.pos) : '';
+    const fuelText = refuelName ? `FUEL LOW · ${refuelName}` : 'FUEL LOW';
+    if (fuel.raise || (fuel.low && fuelText !== lowFuelText)) {
+      alerts.raise({ key: 'low-fuel', sev: 'warn', text: fuelText, ttl: Infinity });
+    }
     if (fuel.speak && ctx.bus && typeof ctx.bus.emit === 'function') {
       // Finite ttl takes the one-voice floor and the existing alert tone. The pill stays
       // until the tank climbs back out. Empty still owns OUT OF FUEL on its own event.
-      ctx.bus.emit('alert', { key: 'fuel-low', sev: 'warn', text: 'FUEL LOW', ttl: 3 });
+      ctx.bus.emit('alert', { key: 'fuel-low', sev: 'warn', text: fuelText, ttl: 3 });
     }
     if (fuel.clear) alerts.clear('low-fuel');
+    lowFuelText = fuel.low ? fuelText : '';
     lowFuelActive = fuel.low;
     fuelWarnArmed = fuel.nextArmed;
     // RC-GLASS 474 — the bingo-fuel line speaks once, deeper than FUEL LOW.
@@ -4518,7 +4624,7 @@ export function createHud(ctx, alerts) {
       stamp: 0,
       // Last value written to each field. A write happens only when one of these changes.
       name: '', iffColor: '', icon: '', glyph: '', stateWord: '', stateCls: '',
-      tier: -1, dist: null, speed: '', detail: '', selected: false, unscanned: false,
+      tier: -1, dist: null, distText: null, speed: '', detail: '', selected: false, unscanned: false,
       objectiveGeneration: null,
     };
 
@@ -4621,12 +4727,17 @@ export function createHud(ctx, alerts) {
       rec.stateCls = stateCls;
     }
     if (rec.tier !== c.threatTier) { paintTierSegments(rec.tierEl, c.threatTier); rec.tier = c.threatTier; }
-    if (rec.dist !== dist) {
-      const distText = formatDistance(dist);
+    // SHIFT-58: a contact docked at the player's own berth is not "0 m away" — drop the
+    // distance suffix (and its spoken form) until it undocks. Keyed on the displayed
+    // text so docking/undocking rewrites the row even at an unchanged range.
+    const distText = contactDockedAtPlayerBerth(state, e, player) ? '' : formatDistance(dist);
+    if (rec.distText !== distText) {
       rec.distEl.textContent = distText;
-      applyDistanceSpeech(rec.distEl, distText);
-      rec.dist = dist;
+      if (distText) applyDistanceSpeech(rec.distEl, distText);
+      else { setTitle(rec.distEl, ''); clearAttr(rec.distEl, 'aria-label'); }
+      rec.distText = distText;
     }
+    rec.dist = dist;
     if (rec.speed !== speedText) { rec.speedEl.textContent = speedText; rec.speed = speedText; }
     if (rec.detail !== detail) {
       if (detail) {
