@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { SpatialHash } from '../src/core/spatialHash.js';
+import { NEAR_WORK_TOKEN_BUDGET } from '../src/core/activityScheduler.js';
 import {
   createNearestEntityQueryService,
   findNearestEntityIdFullScan,
@@ -580,6 +581,30 @@ test('npcJobsRuntime does not flee from a same-faction armed ally and still reco
   assert.equal(wantedState.npcJobs.byId['job:civilian'].job.phase, NPC_JOB_PHASE.FLEE);
   assert.equal(wantedState.npcJobs.byId['job:civilian'].threatId, player.id,
     'the explicit wanted-player proximity rule remains intact');
+});
+
+test('rotating threat slices reach every selected civilian across wrap without raising the sensor budget', () => {
+  const budget = NEAR_WORK_TOKEN_BUDGET;
+  const civilians = Array.from({ length: budget + 3 }, (_, i) => entity(100 + i, i, 0));
+  const hostile = entity(1, 30, 0, { team: 1 });
+  const state = stateFor([...civilians, hostile]);
+  // Opposite insertion order to the scheduler's sorted ids, including across the wrap.
+  for (const ship of [...civilians].reverse()) {
+    const id = ship.data.jobId = 'job:' + ship.id;
+    state.npcJobs.byId[id] = { job: transitJob(id), entityId: ship.id, lastAdvanceSimT: 0, threatId: null };
+  }
+  const runtime = Object.create(npcJobsRuntime);
+  runtime.init({ state, bus: { on() {}, emit() {} }, helpers: {}, registry: {} });
+  state.tick = 100;
+  runtime.update(1 / 60, state);
+  const fleeing = () => civilians.filter(ship => state.npcJobs.byId[ship.data.jobId].threatId === hostile.id);
+  assert.deepEqual(fleeing().map(ship => ship.id), civilians.slice(0, budget).map(ship => ship.id));
+  assert.equal(runtime.threatQueryDiagnostics().lastBatchRequests, budget);
+  state.tick += 4;
+  state.simTime += 4 / 60;
+  runtime.update(1 / 60, state);
+  assert.equal(fleeing().length, civilians.length);
+  assert.equal(runtime.threatQueryDiagnostics().lastBatchRequests, budget);
 });
 
 test('npcJobsRuntime senses threats at deterministic 15 Hz while advancing and driving every fixed tick', () => {

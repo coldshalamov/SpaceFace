@@ -4689,6 +4689,7 @@ export const npcJobsRuntime = {
       || tick < lastThreatQueryTick
       || tick - lastThreatQueryTick >= THREAT_QUERY_INTERVAL_TICKS;
     let threatRequests = EMPTY_THREAT_REQUESTS;
+    let rotated = null;
     if (shouldQueryThreats) {
       // Civilian flight remains a 60 Hz writer. Only its coarse threat sensor is sampled at 15 Hz,
       // on the deterministic fixed-step clock; entity churn bypasses the cadence above.
@@ -4711,6 +4712,13 @@ export const npcJobsRuntime = {
         );
       }
       threatRequests = threatQueries.execute();
+      // A budgeted slice is in rotating stable-id order. Deliver those results
+      // by job id while preserving insertion order for all flight writers.
+      if (threatIds !== ids) {
+        rotated = this._rotatedThreats || (this._rotatedThreats = new Map());
+        rotated.clear();
+        for (const request of threatRequests) rotated.set(request.requestId, request);
+      }
       this._lastThreatQueryTick = Number.isFinite(tick) ? tick : null;
       this._threatQueryDirty = false;
     }
@@ -4719,11 +4727,10 @@ export const npcJobsRuntime = {
 
     for (let index = 0; index < ids.length; index++) {
       const jobId = ids[index];
-      let threatRequest = null;
-      const pendingRequest = threatRequests[threatRequestIndex];
-      if (pendingRequest && pendingRequest.requestId === jobId) {
-        threatRequest = pendingRequest;
-        threatRequestIndex++;
+      let threatRequest = rotated ? rotated.get(jobId) : threatRequests[threatRequestIndex];
+      if (!rotated && threatRequest) {
+        if (threatRequest.requestId === jobId) threatRequestIndex++;
+        else threatRequest = null;
       }
 
       const entry = byId[jobId];

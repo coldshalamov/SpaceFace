@@ -687,45 +687,20 @@ export function flightPlantPhase(plant, idx) {
   return h % FLIGHT_PLANT_STRIDE;
 }
 
-// One door list narrowed to one sector, in the door list's own order. `at` keeps each entry's
-// index in the door list so profiler keys and a mid-pass fallback stay aligned with it. With a
-// `phases` table (the flight door) the entries are also split into one ordered bucket per slot.
-function sectorListFor(doorList, sectorId, phases = null) {
-  const plants = [];
-  const at = [];
-  const buckets = phases ? Array.from({ length: FLIGHT_PLANT_STRIDE }, () => ({ plants: [], at: [] })) : null;
+// Cache each active door index once. A Swarm tick owns one list, a flight tick
+// owns one hashed bucket. Both reference the same door roster and profiler keys.
+function sectorListFor(doorList, sectorId, phases) {
+  const slots = Array.from({ length: phases ? FLIGHT_PLANT_STRIDE : 1 }, () => []);
   for (let i = 0; i < doorList.length; i++) {
     const sectors = plantSectorsOf(doorList[i]);
-    if (sectors === null || sectors.includes(sectorId)) {
-      plants.push(doorList[i]);
-      at.push(i);
-      if (buckets) {
-        const bucket = buckets[phases[i]];
-        bucket.plants.push(doorList[i]);
-        bucket.at.push(i);
-      }
-    }
+    if (!sectors || sectors.includes(sectorId)) slots[phases ? phases[i] : 0].push(i);
   }
-  return { plants, at, buckets };
+  return slots;
 }
 
 // The profiler row id for a walked plant, built once per list instead of per call.
 function profileKeysFor(list) {
   return list.map((plant, i) => `plants.${plant.name || i}`);
-}
-
-// The ordered tick can reach every child. Isolate failures at the call so a routine update
-// does not allocate a callback for each plant.
-function runPlantUpdate(plant, key, dt, state, prof, profActive) {
-  if (typeof plant.update !== 'function') return;
-  const t0 = profActive ? nowNs() : 0;
-  try {
-    plant.update(dt, state);
-    // Per-plant attribution (no-freeze world speed): only while the profiler is armed.
-    if (profActive) prof.record(key, nowNs() - t0);
-  } catch (err) {
-    reportPlantFailure(plant.name, err);
-  }
 }
 
 // Returns true when the plant came up clean. Init failures are logged and the child is
@@ -750,6 +725,7 @@ export const plantsRuntime = {
     if (ownsContext(this)) return;
     this._ctx = ctx;
     this._boundPlants = [];
+    this._plantsByDoor = { flight: [], swarm: [] };
     // Multiplexed door-aware event hub: all 300+ plants share ONE ctx.bus subscription per
     // event name instead of ~90 individual closures on physics:impact and ~60 on entity:killed.
     // On emit, the racing-corridor check and active door ('swarm' vs 'flight') run once, and
@@ -758,17 +734,12 @@ export const plantsRuntime = {
     this._eventHub = eventHub;
 
     const invokeList = (list, payload, event) => {
-      if (!list || list.length === 0) return;
       for (let i = 0; i < list.length; i++) {
         const entry = list[i];
-        const suppressRemoval = WORLD_REPLACEMENT_RESET_EVENTS.has(event);
-        if (suppressRemoval) this._suppressPlantEntityRemoval = true;
         try {
           entry.fn(payload, event);
         } catch (err) {
           reportPlantFailure(entry.name, err);
-        } finally {
-          if (suppressRemoval) this._suppressPlantEntityRemoval = false;
         }
       }
     };
@@ -777,7 +748,17 @@ export const plantsRuntime = {
       let channel = eventHub.get(event);
       if (channel) return channel;
       channel = { all: [], swarm: [], flight: [], off: null };
+      const replacingWorld = WORLD_REPLACEMENT_RESET_EVENTS.has(event);
       const dispatcher = (payload, evName) => {
+        // Reset listeners all live on the shared channel. Suppress removal once
+        // for the entire dispatch, including nested reset callbacks.
+        if (replacingWorld) {
+          const previous = this._suppressPlantEntityRemoval;
+          this._suppressPlantEntityRemoval = true;
+          try { invokeList(channel.all, payload, evName); }
+          finally { this._suppressPlantEntityRemoval = previous; }
+          return;
+        }
         if (channel.all.length > 0) invokeList(channel.all, payload, evName);
         if (isRacingCorridorSession(ctx.state)) return;
         const doorList = liveDoorFor(ctx.state) === 'swarm' ? channel.swarm : channel.flight;
@@ -833,27 +814,13 @@ export const plantsRuntime = {
       if (safeRun(plant.name, () => plant.init(plantContext))) {
         CHILD_OWNERS.set(plant, this);
         this._boundPlants.push(plant);
+        if (typeof plant.update === 'function') {
+          if (door !== 'swarm') this._plantsByDoor.flight.push(plant);
+          if (door !== 'flight') this._plantsByDoor.swarm.push(plant);
+        }
       }
     }
     this._initBoundPlants = this._boundPlants;
-    this._updatablePlants = this._boundPlants.filter(p => typeof p.update === 'function');
-    // Per-door update lists (SIM-RATE-TIERS-BREADTH batch D): each plant declares `modes`
-    // read from its own guard — 'swarm' plants check a live survival-ruleset run, the rest
-    // are Adventure flight vignettes. A plant with no declaration stays on the flight list,
-    // matching its `mode !== 'flight'` early return; only a declared 'swarm' entry is
-    // walked during a Swarm run, so campaign vignettes cost nothing there.
-    this._plantsByDoor = { flight: [], swarm: [] };
-    for (const p of this._updatablePlants) {
-      const door = plantDoorOf(p);
-      if (door === 'swarm') {
-        this._plantsByDoor.swarm.push(p);
-      } else if (door === 'all') {
-        this._plantsByDoor.swarm.push(p);
-        this._plantsByDoor.flight.push(p);
-      } else {
-        this._plantsByDoor.flight.push(p);
-      }
-    }
     this._profileKeysByDoor = {
       flight: profileKeysFor(this._plantsByDoor.flight),
       swarm: profileKeysFor(this._plantsByDoor.swarm),
@@ -874,58 +841,59 @@ export const plantsRuntime = {
   update(dt, state) {
     if (!ownsContext(this) || state !== this._ctx.state) return;
     if (isRacingCorridorSession(state)) return;
-    const prof = getSimStepProfiler();
-    const profActive = prof.active;
-    if (this._boundPlants !== this._initBoundPlants) {
-      const plants = this._boundPlants;
-      for (let i = 0; i < plants.length; i++) {
-        runPlantUpdate(plants[i], `plants.${plants[i].name || i}`, dt, state, prof, profActive);
-      }
-      return;
-    }
-    // Only plants that have an update are walked (most are event-only), only the list for
-    // the live door (a survival-ruleset run walks 'swarm', everything else 'flight'), and
-    // only the plants active in the live sector.
+    const profiler = getSimStepProfiler();
+    const custom = this._boundPlants !== this._initBoundPlants;
     const door = liveDoorFor(state);
-    const doorList = this._plantsByDoor[door];
-    const keys = this._profileKeysByDoor[door];
+    const roster = custom ? this._boundPlants : this._plantsByDoor[door];
+    const keys = profiler.active && !custom ? this._profileKeysByDoor[door] : null;
     const world = state.world;
-    const sectorId = world ? world.currentSectorId : undefined;
-    const cache = this._sectorLists[door];
-    const flightDoor = door === 'flight';
-    let active = cache.get(sectorId);
-    if (active === undefined) {
-      active = sectorListFor(doorList, sectorId, flightDoor ? this._flightPhases : null);
-      cache.set(sectorId, active);
+    const sectorId = world?.currentSectorId;
+    const phases = !custom && door === 'flight' ? this._flightPhases : null;
+    const slot = phases ? this._advanceFlightClock(dt, state, world, sectorId) : 0;
+    let active = null;
+    if (!custom) {
+      const cache = this._sectorLists[door];
+      let slots = cache.get(sectorId);
+      if (!slots) {
+        slots = sectorListFor(roster, sectorId, phases);
+        cache.set(sectorId, slots);
+      }
+      active = slots[slot];
     }
-    if (flightDoor) {
-      this._updateFlightSlot(dt, state, active, doorList, keys, world, sectorId, prof, profActive);
-      return;
-    }
-    const { plants, at } = active;
-    for (let k = 0; k < plants.length; k++) {
-      runPlantUpdate(plants[k], keys[at[k]], dt, state, prof, profActive);
-      if (state.world !== world || (world && world.currentSectorId !== sectorId)) {
-        // A plant moved the sector mid-pass. Every later plant gets its call, as before, so
-        // its own guard reads the new sector.
-        for (let i = at[k] + 1; i < doorList.length; i++) {
-          runPlantUpdate(doorList[i], keys[i], dt, state, prof, profActive);
-        }
-        return;
+
+    let elapsed = phases ? this._flightPhaseAccumDt[slot] : dt;
+    const profiling = profiler.active;
+    for (let k = 0; k < (active || roster).length; k++) {
+      const index = active ? active[k] : k;
+      if (!active && phases && phases[index] !== slot) continue;
+      const plant = roster[index];
+      if (custom && typeof plant.update !== 'function') continue;
+      try {
+        const start = profiling ? nowNs() : 0;
+        plant.update(elapsed, state);
+        if (profiling) profiler.record(keys ? keys[index] : `plants.${plant.name || index}`, nowNs() - start);
+      } catch (err) {
+        reportPlantFailure(plant.name, err);
+      }
+      if (active && (state.world !== world || world?.currentSectorId !== sectorId)) {
+        // Sector changed mid-pass. The remaining entries in this slot must see
+        // the new sector through their own guards, in original roster order.
+        if (phases) this._flightPhaseAccumDt.fill(0);
+        active = null;
+        elapsed = dt;
+        k = index;
       }
     }
+    if (phases) this._flightPhaseAccumDt[slot] = 0;
   },
-  // One tick of the hashed flight door: every slot is owed this tick's dt, the slot whose turn
-  // it is runs its bucket with everything it was owed, then clears its debt.
-  _updateFlightSlot(dt, state, active, doorList, keys, world, sectorId, prof, profActive) {
+  _advanceFlightClock(dt, state, world, sectorId) {
     const STRIDE = FLIGHT_PLANT_STRIDE;
     const owed = this._flightPhaseAccumDt;
     const last = this._flightLast;
     const tick = Number.isInteger(state.tick) ? state.tick : this._flightTickFallback++;
     const gap = tick - last.tick;
     if (last.world !== world || last.sector !== sectorId || last.tick < 0 || gap < 0 || gap > STRIDE) {
-      owed.fill(0);
-      for (let i = 0; i < STRIDE; i++) owed[i] += dt;
+      owed.fill(dt);
     } else {
       const span = dt * Math.max(1, gap);
       for (let i = 0; i < STRIDE; i++) owed[i] += span;
@@ -933,25 +901,7 @@ export const plantsRuntime = {
     last.world = world;
     last.sector = sectorId;
     last.tick = tick;
-    const slot = ((tick % STRIDE) + STRIDE) % STRIDE;
-    const slotDt = owed[slot];
-    const bucket = active.buckets[slot];
-    const plants = bucket.plants;
-    const at = bucket.at;
-    for (let k = 0; k < plants.length; k++) {
-      runPlantUpdate(plants[k], keys[at[k]], slotDt, state, prof, profActive);
-      if (state.world !== world || (world && world.currentSectorId !== sectorId)) {
-        // A plant moved the sector mid-pass. Every later plant of this slot still gets its
-        // call so its own guard reads the new sector; the debt it was owed is spent.
-        owed.fill(0);
-        const phases = this._flightPhases;
-        for (let i = at[k] + 1; i < doorList.length; i++) {
-          if (phases[i] === slot) runPlantUpdate(doorList[i], keys[i], dt, state, prof, profActive);
-        }
-        return;
-      }
-    }
-    owed[slot] = 0;
+    return ((tick % STRIDE) + STRIDE) % STRIDE;
   },
   destroy() {
     if (!ownsContext(this)) return;
@@ -976,7 +926,7 @@ export const plantsRuntime = {
     }
     this._boundPlants = [];
     this._initBoundPlants = null;
-    this._updatablePlants = null;
+    this._plantsByDoor = null;
     this._sectorLists = null;
     this._profileKeysByDoor = null;
     this._ctx = null;
