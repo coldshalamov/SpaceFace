@@ -193,6 +193,21 @@ test('a body leaves the retain when it crosses the glass edge, and rejoins it af
   assert.ok(leftGlass > 0, 'rock must leave the glass');
 });
 
+test('zoom and tilt change the bodies crossing a band without waking a whole sector', () => {
+  const moving = makeWorld(42), full = makeWorld(42);
+  for (let i = 0; i < 40; i++) {
+    moving.camera.zoom = full.camera.zoom = 144 + i * 2;
+    moving.camera.tilt = full.camera.tilt = 60 + i / 4;
+    moving.entities.get(1).maxSpeed = full.entities.get(1).maxSpeed = 400 + i * 5;
+    for (const body of full.entityList) requestActivityReclassify(full, body);
+    const rt = ensureActivityClassified(moving);
+    assert.deepEqual(snapshot(moving, rt), snapshot(full, ensureActivityClassified(full)));
+    if (i > 1) assert.ok(rt.classifyVisits < moving.entityList.length / 2, 'most bodies stayed in their bands');
+    mutateQuiet(moving);
+    mutateQuiet(full);
+  }
+});
+
 function mutateQuiet(state) {
   const player = state.entities.get(1);
   player.pos.x += player.vel.x / 60;

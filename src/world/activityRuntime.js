@@ -148,12 +148,11 @@ export function simGlassHalfExtentsFromState(state) {
 }
 
 export function physicsReachWuFromState(state, originEntity = null) {
-  const glass = simGlassHalfExtentsFromState(state);
-  const player = originEntity || null;
-  const speed = Math.max(
-    TABLE_REFERENCE_SPEED_WU,
-    finite(player && player.maxSpeed),
-  );
+  return reachForGlass(simGlassHalfExtentsFromState(state), originEntity);
+}
+
+function reachForGlass(glass, player) {
+  const speed = Math.max(TABLE_REFERENCE_SPEED_WU, finite(player && player.maxSpeed));
   return physicsReachWu({
     glassDiagonalWu: 2 * Math.hypot(glass.halfX, glass.halfZ),
     maxRelativeSpeedWu: speed,
@@ -977,19 +976,12 @@ const PIN_REASON_BIT = Object.freeze({
   [PIN_REASON.PHYSICAL_INTEREST]: 65536,
 });
 
-// Validity-margin retain (B1). One retain for every non-craft body: rocks, payloads, wrecks,
-// pickups, debris, set-piece and plain stations, beacons, fx, props, gates. A full evaluation
-// records the relative pose it classified (body minus player origin), the extents epoch, the
-// pin-facts revision and the distance to the nearest edge of every band that evaluation read.
-// While the relative pose stays inside that margin, the extents and the facts are unchanged, no
-// entity-local pin input moved, no wake is due and no collision is imminent, a full evaluation
-// would write the identical stamp, so the body republishes that stamp instead.
+// Settled bodies keep their stamps until a real band crossing, pin, wake or collision.
+// Smooth camera motion must not wake the entire sector on every fixed step.
 // SF_CLASSIFY_VERIFY=1 re-runs the full evaluation for every retained body and throws on any
 // difference.
 const CLASSIFY_VERIFY = typeof process !== 'undefined' && !!process && !!process.env
   && process.env.SF_CLASSIFY_VERIFY === '1';
-// Float slack so rounding in the band tests can never disagree with the recorded margin.
-const MARGIN_RETAIN_SLACK_WU = 1e-3;
 const LOCAL_TETHER = 1, LOCAL_ESCORT = 2, LOCAL_MISSION = 4, LOCAL_ITINERARY = 8;
 const LOCAL_FOUNDRY = 16, LOCAL_COMBAT = 32, LOCAL_NAMED = 64;
 const marginRetainStats = { armed: 0, retained: 0, verified: 0 };
@@ -1043,17 +1035,19 @@ function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
       || (typeof ai?.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile'))) bits |= LOCAL_MISSION;
   return bits;
 }
-// Euclidean distance from |offset| (adx, adz) to the edge of the axis-aligned box of half
-// extents (hx, hz): how far the relative pose can move before the `<=` box test flips.
-function boxEdgeDistance(adx, adz, hx, hz) {
-  if (adx <= hx && adz <= hz) {
-    const ix = hx - adx;
-    const iz = hz - adz;
-    return ix < iz ? ix : iz;
-  }
-  const ox = adx > hx ? adx - hx : 0;
-  const oz = adz > hz ? adz - hz : 0;
-  return Math.sqrt(ox * ox + oz * oz);
+// Both owners compare the actual predicates used by classification. Keep the submit
+// box separate from the prefetch disc (an off-screen ship can be in just the disc),
+// and test both hysteresis edges so an S1 exit and an S2 entry stay distinct.
+const GLASS = 1, SUBMIT = 2, PREFETCH = 4, ENTER_NEAR = 8, EXIT_NEAR = 16;
+function activityBands(pass, dx, dz, visual) {
+  const x = Math.abs(dx), z = Math.abs(dz);
+  const d2 = dx * dx + dz * dz;
+  const radius = pass.prefetchR + visual;
+  return (x <= pass.glass.halfX + visual && z <= pass.glass.halfZ + visual ? GLASS : 0)
+    | (x <= pass.submit.halfX + visual && z <= pass.submit.halfZ + visual ? SUBMIT : 0)
+    | (d2 <= radius * radius ? PREFETCH : 0)
+    | (d2 <= pass.enter2 ? ENTER_NEAR : 0)
+    | (d2 <= pass.exit2 ? EXIT_NEAR : 0);
 }
 
 function verifyFail(entity, what, got, want) {
@@ -1069,31 +1063,21 @@ function verifyFail(entity, what, got, want) {
 function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCraft, ai) {
   const eid = entity.id;
   const origin = pass.origin;
-  const glass = pass.glass;
-  const submit = pass.submit;
-  const prefetchR = pass.prefetchR;
   const facts = pass.facts;
   const simTime = pass.simTime;
   const px = finite(entity.pos && entity.pos.x);
   const pz = finite(entity.pos && entity.pos.z);
   const dx = px - origin.x;
   const dz = pz - origin.z;
-  const dist2 = dx * dx + dz * dz;
   const visual = entityPresenceRadius(entity);
-  const onGlass = Math.abs(dx) <= glass.halfX + visual && Math.abs(dz) <= glass.halfZ + visual;
-  const submitRunway = Math.abs(dx) <= submit.halfX + visual && Math.abs(dz) <= submit.halfZ + visual;
-  const prefetchKeep = dist2 <= (prefetchR + visual) * (prefetchR + visual);
-  const onRunway = submitRunway || prefetchKeep;
+  const bands = activityBands(pass, dx, dz, visual);
   pass.dx = dx;
   pass.dz = dz;
-  pass.dist2 = dist2;
   pass.visual = visual;
-  pass.onGlass = onGlass;
-  pass.submitRunway = submitRunway;
-  pass.prefetchKeep = prefetchKeep;
-  ctx.visibleOnGlass = onGlass;
-  ctx.onGlass = onGlass;
-  ctx.onRunway = onRunway;
+  pass.bands = bands;
+  const onGlass = !!(bands & GLASS);
+  ctx.visibleOnGlass = ctx.onGlass = onGlass;
+  ctx.onRunway = !!(bands & (SUBMIT | PREFETCH));
   ctx.mapOrRadar = isCraft || entityType === 'station';
   ctx.hostileAggro = pass.hasAggro && facts.aggro.has(eid);
   ctx.projectileThreat = pass.hasProjThreat && facts.projectileThreat.has(eid);
@@ -1130,7 +1114,7 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
   ctx.imminentCollision = imminentCollisionFor(pass.player, entity, pass.collisionIds);
   ctx.aggregateOnly = entityType === 'ship'
     && !onGlass
-    && !submitRunway
+    && !(bands & SUBMIT)
     && !(local & (LOCAL_ITINERARY | LOCAL_NAMED | LOCAL_COMBAT | LOCAL_MISSION));
   ctx.dormant = false;
 }
@@ -1142,70 +1126,43 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
  */
 function readClassifyInputs(state, runtime, player, simTime) {
   const cam = simCamera(state, runtime.cameraScratch);
-  const glass = glassHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
-  const speed = Math.max(
-    TABLE_REFERENCE_SPEED_WU,
-    finite(player && player.maxSpeed),
-  );
-  const submit = submitCullHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, speed, cam.tilt);
-  const prefetchR = residencyPrefetchRadius(speed, cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
-  const reach = physicsReachWuFromState(state, player);
-  const facts = runtime.pinFacts;
-  rebuildPinFacts(state, player, facts, simTime);
-
-  runtime.physicsReachWu = reach;
-  runtime.glassHalfX = glass.halfX;
-  runtime.glassHalfZ = glass.halfZ;
-  runtime.runwayHalfX = submit.halfX;
-  runtime.runwayHalfZ = submit.halfZ;
-  runtime.prefetchRadiusWu = prefetchR;
-  const inputs = runtime._classifyInputs || (runtime._classifyInputs = {
-    glass: null, submit: null, prefetchR: 0, reach: 0, facts: null,
-  });
-  inputs.glass = glass;
-  inputs.submit = submit;
-  inputs.prefetchR = prefetchR;
-  inputs.reach = reach;
-  inputs.facts = facts;
+  const speed = Math.max(TABLE_REFERENCE_SPEED_WU, finite(player && player.maxSpeed));
+  const radius = finite(player && player.radius);
+  const inputs = runtime._classifyInputs || (runtime._classifyInputs = { facts: runtime.pinFacts });
+  inputs.changed = inputs.zoom !== cam.zoom || inputs.tilt !== cam.tilt || inputs.fov !== cam.fov
+    || inputs.speed !== speed || inputs.radius !== radius;
+  if (inputs.changed) {
+    inputs.zoom = cam.zoom;
+    inputs.fov = cam.fov;
+    inputs.tilt = cam.tilt;
+    inputs.speed = speed;
+    inputs.radius = radius;
+    const glass = inputs.glass = glassHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
+    const submit = inputs.submit = submitCullHalfExtents(cam.zoom, cam.fov, TABLE_SIM_ASPECT, speed, cam.tilt);
+    runtime.physicsReachWu = inputs.reach = reachForGlass(glass, player);
+    runtime.prefetchRadiusWu = inputs.prefetchR = residencyPrefetchRadius(speed, cam.zoom, cam.fov, TABLE_SIM_ASPECT, cam.tilt);
+    runtime.glassHalfX = glass.halfX;
+    runtime.glassHalfZ = glass.halfZ;
+    runtime.runwayHalfX = submit.halfX;
+    runtime.runwayHalfZ = submit.halfZ;
+  }
+  inputs.facts = runtime.pinFacts;
+  rebuildPinFacts(state, player, inputs.facts, simTime);
   return inputs;
 }
 
-/**
- * Fill the per-pass classify scratch (band edges, extents epoch, fact presence flags) that
- * classification and retention read. Bumps the extents epoch when
- * any band edge moved. Shared by classifyWorld and the lean presentation pass.
- */
 function fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds) {
-  const glass = inputs.glass;
-  const submit = inputs.submit;
-  const prefetchR = inputs.prefetchR;
-  const reach = inputs.reach;
-  const facts = inputs.facts;
-  // Extents epoch: every band edge the validity-margin retain measured against moves with these.
-  const ext = runtime._marginExtents || (runtime._marginExtents = {
-    glassHalfX: NaN, glassHalfZ: NaN, submitHalfX: NaN, submitHalfZ: NaN, prefetchR: NaN, reach: NaN, epoch: 0,
-  });
-  if (ext.glassHalfX !== glass.halfX || ext.glassHalfZ !== glass.halfZ
-    || ext.submitHalfX !== submit.halfX || ext.submitHalfZ !== submit.halfZ
-    || ext.prefetchR !== prefetchR || ext.reach !== reach) {
-    ext.glassHalfX = glass.halfX;
-    ext.glassHalfZ = glass.halfZ;
-    ext.submitHalfX = submit.halfX;
-    ext.submitHalfZ = submit.halfZ;
-    ext.prefetchR = prefetchR;
-    ext.reach = reach;
-    ext.epoch++;
-  }
+  const { glass, submit, prefetchR, reach, facts } = inputs;
   const passWorldRecordBag = state.world && state.world.records && state.world.records.byId;
   const pass = runtime._classifyPass || (runtime._classifyPass = {
-    origin: null, glass: null, submit: null, prefetchR: 0, reach: 0, enterWu: 0, exitWu: 0,
-    simTime: 0, facts: null, rev: 0, ext: 0, player: null, playerId: null, collisionIds: null,
+    origin: null, glass: null, submit: null, prefetchR: 0, reach: 0, enter2: 0, exit2: 0,
+    simTime: 0, facts: null, player: null, playerId: null, collisionIds: null,
     recordBag: null, currentSectorId: undefined,
     hasAggro: false, hasProjThreat: false, hasFieldDriven: false, hasPhysInterest: false,
     hasTether: false, hasTracked: false, hasDmgBy: false, hasDmgPlayer: false,
     hasDockId: false, hasHailId: false, hasMiningId: false,
     // Per-body scratch written by fillClassifyContext.
-    dx: 0, dz: 0, dist2: 0, visual: 0, onGlass: false, submitRunway: false, prefetchKeep: false,
+    dx: 0, dz: 0, visual: 0, bands: 0,
     worldRec: null, scheduledWakeDue: false,
   });
   pass.origin = origin;
@@ -1213,11 +1170,10 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
   pass.submit = submit;
   pass.prefetchR = prefetchR;
   pass.reach = reach;
-  pass.enterWu = Math.max(0, finite(reach)) + NEAR_ENTER_PAD_WU;
-  pass.exitWu = Math.max(0, finite(reach)) + NEAR_EXIT_PAD_WU;
+  pass.enter2 = (Math.max(0, finite(reach)) + NEAR_ENTER_PAD_WU) ** 2;
+  pass.exit2 = (Math.max(0, finite(reach)) + NEAR_EXIT_PAD_WU) ** 2;
   pass.simTime = simTime;
   pass.facts = facts;
-  pass.ext = ext.epoch;
   pass.player = player;
   pass.playerId = player && player.id;
   pass.collisionIds = collisionIds;
@@ -1463,9 +1419,7 @@ function refreshTallyClearance(state, runtime) {
 //     pins, gyre corridor and tally body), a requested reclassify, a physics-interest
 //     withdrawal or a forced partition refresh;
 //   - a wake falling due (stamp / data / AI / world-record nextEventAtT);
-//   - its relative pose to the player leaving the validity margin its last evaluation
-//     measured to the nearest glass / runway / prefetch / near-band edge (coarse movement
-//     against the bands, player motion included), or an imminent collision;
+//   - a glass, runway, prefetch or near-band crossing, or an imminent collision;
 //   - its type, presence radius, physics body, local mission/tether/escort bits or the
 //     craft/AI terms its tier reads changing.
 // Direct `alive = false` writes that bypass the retire queue are caught by the liveness
@@ -1480,7 +1434,6 @@ function newActivityOwner() {
     seeded: false,
     sectorId: undefined,
     listRef: null,
-    ext: -1,
     records: new Map(),
     owners: new Map(),
     pending: new Set(),
@@ -1634,7 +1587,7 @@ function ownerEnsureRec(runtime, owner, entity) {
   rec = {
     entity, id: entity.id, type: entity.type, stamp: null, data: entity.data || null,
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
-    partition: 0, s3Mobile: false, settled: false, rx: 0, rz: 0, m2: 0, ext: -1, t: 0,
+    partition: 0, s3Mobile: false, settled: false, bands: 0, t: 0,
     untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0,
     forcePartition: false, evalTick: -999999, _aiTick: -999999, _trafficTick: -999999,
   };
@@ -1644,8 +1597,7 @@ function ownerEnsureRec(runtime, owner, entity) {
   return rec;
 }
 
-// Both owners use the same validity margin. The geometry is from this body's actual
-// evaluation. A wake or a catch-up move during the evaluation must run again.
+// A catch-up move during the evaluation invalidates the geometry just read.
 function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
   rec.settled = false;
   if (!stamp || !stamp.pins || entity.isPlayer === true || entity.id === pass.playerId) return;
@@ -1653,28 +1605,8 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
   if (!(stamp.graceUntilT < 0)) return;
   const data = entity.data || EMPTY_FACT_BAG;
   if (data.trafficRole || pass.worldRec) return;
-  const { dx, dz, dist2, visual, glass, submit, onGlass, submitRunway, prefetchKeep } = pass;
+  const { dx, dz, visual } = pass;
   if (finite(entity.pos?.x) - pass.origin.x !== dx || finite(entity.pos?.z) - pass.origin.z !== dz) return;
-  const dist = Math.sqrt(dist2);
-  let margin = boxEdgeDistance(Math.abs(dx), Math.abs(dz), glass.halfX + visual, glass.halfZ + visual);
-  if (!onGlass) {
-    const boxD = boxEdgeDistance(Math.abs(dx), Math.abs(dz), submit.halfX + visual, submit.halfZ + visual);
-    const discD = Math.abs((pass.prefetchR + visual) - dist);
-    let runwayD;
-    if (submitRunway || prefetchKeep) {
-      runwayD = Math.max(submitRunway ? boxD : 0, prefetchKeep ? discD : 0);
-    } else {
-      runwayD = boxD < discD ? boxD : discD;
-    }
-    if (runwayD < margin) margin = runwayD;
-  }
-  if (stamp.pins.length === 0 && !data.foundryHallPiece) {
-    const edge = isExactTier(stamp.simTier) ? pass.exitWu : pass.enterWu;
-    const bandD = Math.abs(edge - dist);
-    if (bandD < margin) margin = bandD;
-  }
-  margin -= MARGIN_RETAIN_SLACK_WU;
-  if (!(margin > 0)) return;
   const facts = pass.facts;
   let untilT = Infinity;
   if (facts) {
@@ -1683,10 +1615,7 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
     const pl = facts.damagedPlayerUntil && facts.damagedPlayerUntil.get(entity.id);
     if (Number.isFinite(pl) && pl < untilT) untilT = pl;
   }
-  rec.rx = dx;
-  rec.rz = dz;
-  rec.m2 = margin * margin;
-  rec.ext = pass.ext;
+  rec.bands = pass.bands;
   rec.t = pass.simTime;
   rec.untilT = untilT;
   rec.wakeAtT = Number.isFinite(stamp.nextEventAtT) && stamp.nextEventAtT >= 0 ? stamp.nextEventAtT : Infinity;
@@ -1698,8 +1627,8 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
 }
 
 /** True while a settled body's class provably cannot have moved since its last evaluation. */
-function ownerSettled(runtime, pass, rec, entity, simTime) {
-  if (rec.settled !== true || rec.ext !== pass.ext) return false;
+function bodySettled(runtime, pass, rec, entity, simTime, mirror) {
+  if (!rec.settled) return false;
   const stamp = entity.activity;
   if (!stamp || stamp !== rec.stamp) return false;
   if (entity.type !== rec.type) return false;
@@ -1709,7 +1638,7 @@ function ownerSettled(runtime, pass, rec, entity, simTime) {
   if (dueAt(data.nextEventAtT, simTime) != null) return false;
   const ai = ownerAiRecord(entity);
   if (ai !== null) {
-    if (dueAt(ai.nextEventAtT, simTime) != null) return false;
+    if (mirror || dueAt(ai.nextEventAtT, simTime) != null) return false;
     const aiActivity = ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
     if (aiActivity && dueAt(aiActivity.nextEventAtT, simTime) != null) return false;
   }
@@ -1720,13 +1649,13 @@ function ownerSettled(runtime, pass, rec, entity, simTime) {
   if (bag && data.worldRecordId && bag[data.worldRecordId]) return false;
   if (entityPresenceRadius(entity) !== rec.visual) return false;
   if (entity.radius !== rec.radius) return false;
-  if (entity.physicsBody !== rec.bodyRef) return false;
+  if (!mirror && entity.physicsBody !== rec.bodyRef) return false;
   if (bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits) return false;
   const pos = entity.pos;
   const origin = pass.origin;
-  const ddx = (finite(pos && pos.x) - origin.x) - rec.rx;
-  const ddz = (finite(pos && pos.z) - origin.z) - rec.rz;
-  if (!(ddx * ddx + ddz * ddz < rec.m2)) return false;
+  const dx = finite(pos && pos.x) - origin.x;
+  const dz = finite(pos && pos.z) - origin.z;
+  if (activityBands(pass, dx, dz, rec.visual) !== rec.bands) return false;
   if (imminentCollisionFor(pass.player, entity, pass.collisionIds)) return false;
   return true;
 }
@@ -1847,7 +1776,6 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const inputs = readClassifyInputs(state, runtime, player, simTime);
   const collisionIds = authoritativeCollisionIds(state);
   const pass = fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds);
-  const extChanged = owner.ext >= 0 && pass.ext !== owner.ext;
   if (boundary) {
     runtime.activeAiEntities.length = 0;
     runtime.activeTrafficEntities.length = 0;
@@ -1980,13 +1908,10 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     }
     const force = (forcePartIds.size > 0 && forcePartIds.has(rec.id))
       || (!boundary && rec.bodyRef !== entity.physicsBody);
-    let dirty = extChanged || force || (dirtyEntities.size > 0 && dirtyEntities.has(entity))
-      || (dirtyIds.size > 0 && dirtyIds.has(rec.id));
-    if (!dirty && boundary === false && rec.evalTick === tick) {
-      dirty = false; // already evaluated this tick; no flag or pin input moved since
-    } else if (!dirty && !ownerSettled(runtime, pass, rec, entity, simTime)) {
-      dirty = true;
-    }
+    const dirty = force || (dirtyEntities.size > 0 && dirtyEntities.has(entity))
+      || (dirtyIds.size > 0 && dirtyIds.has(rec.id))
+      || ((boundary || inputs.changed || rec.evalTick !== tick)
+        && !bodySettled(runtime, pass, rec, entity, simTime, false));
     if (dirty) {
       if (force) rec.forcePartition = true;
       const scheduledWakeDue = ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld);
@@ -2011,7 +1936,6 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
 
   runtime.physicsInterestWithdrawals?.clear();
   runtime.counts.physics = runtime.physicsStatics.length + runtime.physicsDynamics.length;
-  owner.ext = pass.ext;
   owner.lastTick = tick;
   runtime.classifyMode = 'incremental';
 }
@@ -2038,7 +1962,6 @@ function seedActivityOwner(state, runtime, owner) {
     }
   }
   const pass = runtime._classifyPass;
-  owner.ext = pass.ext;
   collectLeanFactBits(runtime, pass.facts, pass.playerId, owner.factBits, owner.factUntilBy, owner.factUntilPlayer);
   owner.collisionPrev = new Set();
 }
@@ -2181,28 +2104,9 @@ export function ensureActivityClassified(state) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// Lean presentation activity (Track D step D2, SF_RENDER_PATH). The render lane's activity frame is
-// MAINTAINED, not rescanned. Under the lean path the main lane's mirrored state (a registered
-// presentation mirror; never the authoritative sim, whose pass above is untouched) keeps one record
-// per body and re-runs the full per-body evaluation only when something that body's class reads
-// changed:
-//   - spawn (a row object the pass has not seen), despawn (a seen row gone or dead) and id reuse;
-//   - its position crossing a 64 wu grid cell;
-//   - its validity margin being spent: the relative pose (body minus player) left the margin to the
-//     nearest glass / runway / prefetch / near-band edge its last evaluation measured, which is how
-//     player motion and the camera reach bodies that did not move themselves;
-//   - the camera extents changing (every margin is re-measured);
-//   - a state change it reads: a new data / flags object or stamp (re-delivered spawn), a pin fact
-//     about it appearing, vanishing or changing (target, aggro, damage pins, tethers...) or expiring,
-//     an owner reclassify request or physics-interest withdrawal, a due wake, its local mission /
-//     tether / escort / itinerary bits, its presence radius, or an imminent collision.
-// Bodies that can never settle (craft, projectiles, the player, traffic, anything with a pending
-// grace or wake or durable record) are evaluated every pass, exactly as the full scan does. A full
-// re-evaluation of every body runs only on sector change and on load / restore.
-// The tier lists, glass / runway sets, counts and physics lanes are updated by delta; the classes
-// written onto each body equal a full scan over the same states (test/lean-presentation-activity).
-
-export const LEAN_ACTIVITY_CELL_WU = 64;
+// The presentation mirror compares the same bands and wake facts as the worker.
+// Its craft and projectiles arrive with fresh motion every publication. Keep
+// evaluating those directly, and maintain tier lists and physics lanes by delta.
 
 /** True when `state` is the render lane's mirror of the worker's world (never the sim authority). */
 export function isActivityPresentationMirror(state) {
@@ -2242,10 +2146,6 @@ function newLeanActivity() {
     dirtyIds: new Set(),
     stats: { passes: 0, reseeds: 0, evaluated: 0, settled: 0, spawns: 0, despawns: 0 },
   };
-}
-
-function leanCell(v) {
-  return Math.floor(v / LEAN_ACTIVITY_CELL_WU);
 }
 
 function leanTierSet(lean, tier) {
@@ -2431,46 +2331,6 @@ function markChangedFacts(dirty, cur, prev) {
   for (const id of prev.keys()) if (!cur.has(id)) dirty.add(id);
 }
 
-/**
- * A settled body's relative pose (body minus player) is still inside the
- * validity margin of every band edge it measured, the extents epoch is unchanged, no timed fact
- * or wake fell due, it carries the same stamp, and every body-local input still reads the same
- * (a re-delivered spawn swaps the data / flags objects; vitals folds and the mirrored world
- * records can change them in place, so those are re-read, not trusted). Pin facts, owner
- * requests, withdrawals and collision ids arrive through the dirty-id set. No imminent collision.
- */
-function leanSettled(rec, entity, pass, simTime, playerRadius, pvx, pvz) {
-  if (rec.settled !== true || rec.ext !== pass.ext) return false;
-  if (entity.activity !== rec.stamp) return false;
-  const pos = entity.pos;
-  const origin = pass.origin;
-  const relX = finite(pos && pos.x) - origin.x;
-  const relZ = finite(pos && pos.z) - origin.z;
-  const ddx = relX - rec.rx;
-  const ddz = relZ - rec.rz;
-  if (!(ddx * ddx + ddz * ddz < rec.m2)) return false;
-  if (simTime > rec.untilT || simTime >= rec.wakeAtT || !(simTime >= rec.t)) return false;
-  if (entity.radius !== rec.radius || entity.type !== rec.type || entity.isPlayer === true) return false;
-  const data = entity.data || EMPTY_FACT_BAG;
-  if (dueAt(data.nextEventAtT, simTime) != null) return false;
-  if (data.trafficRole || ownerAiRecord(entity) !== null) return false;
-  const records = pass.recordBag;
-  if (records && data.worldRecordId && records[data.worldRecordId]) return false;
-  if (entityPresenceRadius(entity) !== rec.visual) return false;
-  if (bodyLocalBits(entity, data, pass.runtime) !== rec.localBits) return false;
-  const player = pass.player;
-  if (player) {
-    // imminentCollisionFor can only answer true inside its own coarse reach.
-    const vel = entity.vel;
-    const rvx = finite(vel && vel.x) - pvx;
-    const rvz = finite(vel && vel.z) - pvz;
-    const reach = Math.max(0, finite(rec.radius)) + playerRadius
-      + Math.sqrt(rvx * rvx + rvz * rvz) * COLLISION_LOOKAHEAD_S;
-    if (relX * relX + relZ * relZ <= reach * reach && imminentCollisionFor(player, entity, null)) return false;
-  }
-  return true;
-}
-
 function leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorld) {
   const data = entity.data || EMPTY_FACT_BAG;
   const entityType = entity.type;
@@ -2481,7 +2341,7 @@ function leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorl
   const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
   const scheduledWakeDue = pass.scheduledWakeDue;
   // Owner views are rebuilt every pass from bodies evaluated this pass. Every member is evaluated
-  // every pass: craft never arm a margin, and traffic bodies never settle.
+  // every pass: craft never reuse a stamp, and traffic bodies never settle.
   if (ai && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) runtime.activeAiEntities.push(entity);
   if (data.trafficRole && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) {
     runtime.activeTrafficEntities.push(entity);
@@ -2563,7 +2423,6 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
   const inputs = readClassifyInputs(state, runtime, player, simTime);
   const collisionIds = authoritativeCollisionIds(state);
   const pass = fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds);
-  pass.runtime = runtime;
   const ctx = prepareClassifyContext(runtime, player, simTime, origin, inputs.reach, inputs.facts);
   const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
 
@@ -2613,9 +2472,6 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
     if (typeof collisionIds.forEach === 'function') collisionIds.forEach((id) => addId(dirty, id));
   }
 
-  const playerRadius = player ? Math.max(0, finite(player.radius)) : 0;
-  const playerVx = player ? finite(player.vel && player.vel.x) : 0;
-  const playerVz = player ? finite(player.vel && player.vel.z) : 0;
   const passNo = ++lean.passNo;
   const stats = lean.stats;
   stats.passes++;
@@ -2623,34 +2479,27 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
     if (!entity || entity.alive === false) continue;
-    const pos = entity.pos;
-    const cx = leanCell(finite(pos && pos.x));
-    const cz = leanCell(finite(pos && pos.z));
     let rec = lean.records.get(entity);
     let evaluate = reseed;
     if (rec === undefined) {
       const prior = lean.owners.get(entity.id);
       if (prior !== undefined && prior.entity !== entity) leanRetire(lean, runtime, prior, true);
       rec = {
-        entity, id: entity.id, cx, cz, seen: 0, stamp: null, data: null, flags: null,
+        entity, id: entity.id, seen: 0, stamp: null, data: null, flags: null,
         published: false, simTier: null, presentationTier: null, partition: 0, s3Mobile: false,
-        settled: false, rx: 0, rz: 0, m2: 0, ext: -1, t: 0, untilT: 0, wakeAtT: 0,
+        settled: false, bands: 0, t: 0, untilT: 0, wakeAtT: 0,
         radius: 0, visual: 0, localBits: 0, type: null,
       };
       lean.records.set(entity, rec);
       lean.owners.set(entity.id, rec);
       stats.spawns++;
       evaluate = true;
-    } else if (rec.cx !== cx || rec.cz !== cz) {
-      rec.cx = cx;
-      rec.cz = cz;
-      evaluate = true;
     }
     if (rec.seen === passNo) continue; // the same row listed twice
     rec.seen = passNo;
     seen++;
     if (!evaluate && (dirty.has(rec.id)
-      || !leanSettled(rec, entity, pass, simTime, playerRadius, playerVx, playerVz))) evaluate = true;
+      || !bodySettled(runtime, pass, rec, entity, simTime, true))) evaluate = true;
     if (evaluate) leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorld);
     else stats.settled++;
   }
