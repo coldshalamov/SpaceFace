@@ -28,7 +28,9 @@ import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
 import { FOUNDRY_WORN_STEEL_TEXTURE, createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
-import { createFoundryStaticSectorVisibility } from './foundryStaticIndexPrefix.js';
+import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
+import { lookupAsset } from '../assetIndex.js';
+import { takeCachedStaticBatchGeometry, rememberStaticBatchGeometry, retainStaticBatchGeometry } from '../staticBatchGeometryCache.js';
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.js';
 import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows,
@@ -777,9 +779,11 @@ const _mergeVec = new THREE.Vector3();
 const _mergeNormal = new THREE.Vector3();
 const _mergeNormalMat = new THREE.Matrix3();
 
-function mergeStaticChunkGeometries(chunks, bakeVertexColors) {
+function mergeStaticChunkGeometries(chunks, bakeVertexColors, projectedSteel = false) {
   const first = chunks[0].geometry;
-  const candidateAttrs = ['position', 'normal', 'tangent', 'uv'];
+  // Only the single stored-light hall draw derives steel UVs from hall position and normal.
+  // Its initial Lambert material also has no map. Keep all authored streams on the other paths.
+  const candidateAttrs = projectedSteel ? ['position', 'normal'] : ['position', 'normal', 'tangent', 'uv'];
   const attrNames = candidateAttrs.filter((name) => {
     const ref = first.getAttribute(name);
     if (!ref) return false;
@@ -1082,6 +1086,41 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
   return entries.length > 0 && placements.length > 0;
 }
 
+// The static placements are fixed for this module. The same four release files feed every
+// occurrence, including the pods. A source override must always go through its own loader.
+function foundryStaticKey(files) {
+  const hashes = [];
+  for (const file of files) {
+    const hash = lookupAsset(`${RELEASE_PROP_ROOT}${file}.glb`)?.hash;
+    if (!hash) return '';
+    hashes.push(hash);
+  }
+  return 'foundry-props-v1|' + hashes.join('|');
+}
+
+async function packFoundryStatics(loaded, active) {
+  const statics = loaded.filter(row => row.record && row.name !== 'Foundry cargo');
+  const geometries = new Set(statics.flatMap(({ record, preferredLod }) =>
+    recordAtPreferredLod(record, preferredLod).primitives.map(row => row.geometry)));
+  const release = retainPackageGeometryCpu(geometries);
+  try {
+    await rehydrateDetachedGeometries(geometries);
+    if (!active()) return null;
+    const chunks = [];
+    for (const { record, placements, name, preferredLod } of statics) {
+      mountPart(null, record, placements, name, null, null, chunks, preferredLod);
+    }
+    const { sectors, fallback } = partitionFoundryStaticChunks(chunks);
+    const ordered = !fallback.length;
+    const input = ordered ? sectors.flatMap(sector => sector.chunks) : chunks;
+    const geometry = input.length && mergeStaticChunkGeometries(input, true, true);
+    if (geometry && ordered) geometry.userData.foundrySectors = foundryStaticSectorRanges(sectors);
+    return geometry || null;
+  } finally {
+    release();
+  }
+}
+
 function* createFoundrySetSteps(scene, {
   renderer, loadPart = loadAuthoredPart, loadDeckTexture = null, gpu = null, shadows = true,
   requireAuthoredProps = false, signal,
@@ -1379,46 +1418,44 @@ function* createFoundrySetSteps(scene, {
   const assetRoot = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
   let publishStaticSectorVisibility = null;
   const jobs = foundryPropJobs();
-  const propsReady = renderer ? Promise.all(jobs.map(async ([file, placements, name, preferredLod, instanced = false]) => {
-    const record = await loadPart(`${assetRoot}${file}.glb`, {
+  const key = renderer && assetRoot === RELEASE_PROP_ROOT && loadPart === loadAuthoredPart
+      && !globalThis.__SF_DEV_SOURCE_ASSETS__ ? foundryStaticKey(new Set(jobs.map(job => job[0]))) : '';
+  const cached = key && takeCachedStaticBatchGeometry(key);
+  let releaseProps = cached && retainStaticBatchGeometry(cached);
+  const loadJobs = cached ? jobs.filter(job => job[2] === 'Foundry cargo') : jobs;
+  const sources = new Map();
+  const propsReady = renderer ? Promise.all(loadJobs.map(async ([file, placements, name, preferredLod, instanced = false]) => {
+    if (!sources.has(file)) sources.set(file, loadPart(`${assetRoot}${file}.glb`, {
       renderer, slot: 'place', optional: !requireAuthoredProps, signal,
       residencyOwner: owner, isResidencyOwnerActive: active,
-    });
+    }));
+    const record = await sources.get(file);
+    if (requireAuthoredProps && !record?.primitives?.length) throw new Error(`${name} did not load authored geometry`);
     return { record, placements, name, preferredLod, instanced };
   })).then(async (loaded) => {
     if (!active()) return;
     const bake = await bakeReady;
     if (!active()) return;
     if (bake) {
-      const statics = loaded.filter(({ record, name }) => record && name !== 'Foundry cargo');
-      const geometries = new Set(statics.flatMap(({ record, preferredLod }) =>
-        recordAtPreferredLod(record, preferredLod).primitives.map(row => row.geometry)));
-      const release = retainPackageGeometryCpu(geometries);
-      try {
-        await rehydrateDetachedGeometries(geometries);
-        if (!active()) return;
-        const chunks = [];
-        for (const { record, placements, name, preferredLod } of statics) {
-          mountPart(root, record, placements, name, cargo, own, chunks, preferredLod, cheapMat);
+      let product = cached || await packFoundryStatics(loaded, active);
+      if (!active()) { if (product && !cached) product.dispose(); return; }
+      if (product) {
+        if (!cached && key && product.userData.foundrySectors && loaded.every(row => row.record?.renderPackage)) {
+          product = rememberStaticBatchGeometry(key, product);
+          releaseProps = retainStaticBatchGeometry(product);
         }
-        const { sectors, fallback } = partitionFoundryStaticChunks(chunks);
-        const sectorOrdered = fallback.length === 0;
-        const mergeInput = sectorOrdered ? sectors.flatMap(sector => sector.chunks) : chunks;
-        const geometry = mergeInput.length > 0 && mergeStaticChunkGeometries(mergeInput, true);
-        if (geometry) {
-          // Lit from the start (re-seated on the stored-light material once the bake lands): no unlit prop ever shows.
-          const material = own(new THREE.MeshLambertMaterial({ vertexColors: true }));
-          const roomProps = new THREE.Mesh(own(geometry), material);
-          roomProps.name = 'Foundry static props';
-          freezeStaticMatrix(roomProps);
-          root.add(roomProps);
-          if (sectorOrdered) publishStaticSectorVisibility = createFoundryStaticSectorVisibility(roomProps, sectors);
-          const moving = loaded.find(row => row.name === 'Foundry cargo');
-          if (moving?.record) mountPart(root, moving.record, moving.placements, moving.name, cargo, own, null, moving.preferredLod, cheapMat);
-          return;
-        }
-      } finally {
-        release();
+        const geometry = releaseProps ? bindFoundryStaticGeometry(product) : product;
+        const material = own(new THREE.MeshLambertMaterial({ vertexColors: true }));
+        const roomProps = new THREE.Mesh(own(geometry), material);
+        roomProps.name = 'Foundry static props';
+        freezeStaticMatrix(roomProps);
+        root.add(roomProps);
+        const ranges = product.userData.foundrySectors;
+        if (ranges) publishStaticSectorVisibility = createFoundryStaticSectorVisibility(
+          roomProps, ranges, releaseProps ? product.index.array : null);
+        const moving = loaded.find(row => row.name === 'Foundry cargo');
+        if (moving?.record) mountPart(root, moving.record, moving.placements, moving.name, cargo, own, null, moving.preferredLod, cheapMat);
+        return;
       }
     }
     const staticChunks = [];
@@ -1872,8 +1909,9 @@ function* createFoundrySetSteps(scene, {
       root.removeFromParent();
       for (const mesh of tintedMeshes.keys()) releaseBodyTint(mesh);
       root.traverse(object => { if (object.castShadow) object.castShadow = false; });
-      disposeSubtree(root, { extra: resources });
-      resources.clear();
+    disposeSubtree(root, { extra: resources });
+    if (releaseProps) releaseProps();
+    resources.clear();
       getAssetResidency(renderer)?.releaseOwner(owner, 'foundry-set-exit');
     },
   };

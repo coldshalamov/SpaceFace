@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
 import { ensureLoadSession } from '../src/core/loadSession.js';
-import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { buildFoundryLevelRows, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { disposeObjectNode, render, withFoundryStowawayReserve } from '../src/render/renderer.js';
 import { planFoundryVisualReserve } from '../src/runtime/foundryVisualReservePlan.js';
@@ -54,9 +54,10 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const propMaterial = new THREE.MeshStandardMaterial();
   const prop = { primitives: [{ name: 'LOD0_Hull', tags: { lod: 'lod0' }, geometry: propGeometry, material: propMaterial }] };
   t.after(() => { propGeometry.dispose(); propMaterial.dispose(); });
+  const loads = [];
   const set = createFoundrySet(scene, {
     renderer: { initTexture(texture) { warmed.push(texture); } },
-    loadPart: async () => prop,
+    loadPart: async url => { loads.push(url); return prop; },
     loadDeckTexture: async () => deck,
   });
   t.after(() => set.dispose());
@@ -70,12 +71,14 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.equal(tiles.material.map, deck);
   assert.equal(deck.colorSpace, THREE.SRGBColorSpace);
   assert.notEqual(tiles.material.customProgramCacheKey(), machines.material.customProgramCacheKey());
-  const { blocks, billetRanges } = buildFoundryLevelRows();
+  const { blocks, billetRanges, breaches } = buildFoundryLevelRows();
   const billetIndices = new Set();
   for (const [first, after] of billetRanges) {
     for (let index = first; index < after; index++) billetIndices.add(index);
   }
-  assert.equal(billetIndices.size, 351);
+  const patchedRows = breaches.reduce((total, { start, end }) => total + end - start, 0);
+  const billetStacks = FOUNDRY_LEVEL_PLAN.solids.filter(piece => piece.obstacle === 'ingots' && !piece.breach);
+  assert.equal(billetIndices.size, 9 * billetStacks.length + patchedRows, 'billets and patched steel share the tint channel');
   const actualTint = new THREE.Color();
   const expectedTint = new THREE.Color();
   for (let index = 0; index < machines.count; index++) {
@@ -147,6 +150,11 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.equal(props.length, 1);
   const [roomProps] = props;
   const { geometry, material } = roomProps;
+  const propsLoaded = loads.filter(url => /place_(container_rack|conveyor_truss|maintenance_gantry|cargo_pod_standard)\.glb$/.test(url));
+  assert.equal(new Set(propsLoaded).size, 4, 'all static sources and moving cargo are loaded');
+  assert.equal(propsLoaded.length, 4, 'wing and bay placements share the same load');
+  assert.deepEqual(Object.keys(geometry.attributes).sort(), ['color', 'normal', 'position']);
+  assert.ok(set.root.getObjectByName('Foundry cargo').geometry.attributes.uv, 'moving cargo retains authored UVs');
   const index = geometry.getIndex();
   const fullIndex = index.array.slice();
   const bounds = geometry.boundingSphere;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Float32BufferAttribute } from 'three';
-import { createFoundryStaticIndexPrefix } from '../src/render/arenaSets/foundryStaticIndexPrefix.js';
+import { bindFoundryStaticGeometry, createFoundryStaticIndexPrefix } from '../src/render/arenaSets/foundryStaticIndexPrefix.js';
 
 function indexedGeometry(indices, IndexArray = Uint16Array) {
   const geometry = new BufferGeometry();
@@ -16,6 +16,27 @@ function drawnIndices(geometry) {
   const { start, count } = geometry.drawRange;
   return [...geometry.index.array.subarray(start, start + count)];
 }
+
+test('the hall pack can feed two cameras without sharing visibility, GPU handles or the mutable prefix', () => {
+  const indices = [0, 1, 2, 3, 4, 5, 5, 6, 3, 7, 8, 9];
+  const product = indexedGeometry(indices);
+  product.computeBoundingBox();
+  product.computeBoundingSphere();
+  const first = bindFoundryStaticGeometry(product);
+  const second = bindFoundryStaticGeometry(product);
+  assert.equal(first.attributes.position.array, second.attributes.position.array);
+  assert.notEqual(first.attributes.position, second.attributes.position);
+  assert.notEqual(first.index.array.buffer, second.index.array.buffer);
+  const counts = [3, 0, 6, 0, 0, 0, 0, 3];
+  const a = createFoundryStaticIndexPrefix(first, counts, product.index.array);
+  const b = createFoundryStaticIndexPrefix(second, counts, product.index.array);
+  a.applyMask(0b10000001);
+  b.applyMask(0b00000100);
+  assert.deepEqual(drawnIndices(first), [0, 1, 2, 7, 8, 9]);
+  assert.deepEqual(drawnIndices(second), [3, 4, 5, 5, 6, 3]);
+  assert.deepEqual([...product.index.array], indices);
+  assert.throws(() => createFoundryStaticIndexPrefix(first, counts, first.index.array), /separate complete index/);
+});
 
 test('noncontiguous sectors keep one material index and retain the all-sector bounds', () => {
   const canonical = [0, 1, 2, 3, 4, 5, 5, 6, 3, 7, 8, 9];

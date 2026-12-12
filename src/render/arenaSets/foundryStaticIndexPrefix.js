@@ -1,4 +1,4 @@
-import { DynamicDrawUsage, Frustum, Matrix4 } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Frustum, Matrix4 } from 'three';
 
 const SECTOR_COUNT = 8;
 
@@ -8,7 +8,7 @@ const SECTOR_COUNT = 8;
  * The existing index attribute and its capacity stay fixed. Visible sectors can reuse a
  * resident span, or the owner compacts them into the index prefix for a single draw.
  */
-export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts) {
+export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts, packedIndex = null) {
   const index = geometry.getIndex();
   const active = index?.array;
   if (index?.itemSize !== 1 || !(active instanceof Uint16Array || active instanceof Uint32Array)) {
@@ -16,7 +16,9 @@ export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts) {
   }
   if (sectorIndexCounts.length !== SECTOR_COUNT) throw new RangeError('Expected eight Foundry sector counts');
 
-  const canonical = active.slice();
+  const canonical = packedIndex ?? active.slice();
+  if (canonical.constructor !== active.constructor || canonical.length !== active.length
+      || canonical.buffer === active.buffer) throw new RangeError('Foundry requires a separate complete index');
   const blocks = new Array(SECTOR_COUNT);
   let populatedMask = 0;
   let end = 0;
@@ -113,14 +115,34 @@ export function createFoundryStaticIndexPrefix(geometry, sectorIndexCounts) {
   };
 }
 
+/** The reusable room owns only bounds and counts. No scene object or source package stays pinned. */
+export function foundryStaticSectorRanges(sectors) {
+  return sectors.map(({ bounds, chunks }) => ({
+    bounds,
+    count: chunks.reduce((sum, { geometry }) =>
+      sum + (geometry.index?.count ?? geometry.getAttribute('position').count), 0),
+  }));
+}
+
+/** Borrow immutable vertex data. Each room owns its GPU handles, index publication and draw range. */
+export function bindFoundryStaticGeometry(product) {
+  const geometry = new BufferGeometry();
+  for (const [name, attribute] of Object.entries(product.attributes)) {
+    geometry.setAttribute(name, new BufferAttribute(attribute.array, attribute.itemSize, attribute.normalized));
+  }
+  geometry.setIndex(new BufferAttribute(product.index.array.slice(), 1));
+  geometry.boundingBox = product.boundingBox.clone();
+  geometry.boundingSphere = product.boundingSphere.clone();
+  return geometry;
+}
+
 /** Select the whole hall-local envelopes before a camera's scene traversal uploads the index. */
-export function createFoundryStaticSectorVisibility(mesh, sectors) {
-  const boxes = sectors.map(sector => sector.bounds);
-  const counts = sectors.map(sector => sector.chunks.reduce((count, { geometry }) =>
-    count + (geometry.index?.count ?? geometry.getAttribute('position').count), 0));
+export function createFoundryStaticSectorVisibility(mesh, ranges, packedIndex) {
+  const boxes = ranges.map(range => range.bounds);
+  const counts = ranges.map(range => range.count);
   if (counts.filter(count => count > 0).length < 2 || counts.some(count => count % 3 !== 0)) return null;
 
-  const prefix = createFoundryStaticIndexPrefix(mesh.geometry, counts);
+  const prefix = createFoundryStaticIndexPrefix(mesh.geometry, counts, packedIndex);
   const frustum = new Frustum();
   const clipFromHall = new Matrix4();
   return camera => {
