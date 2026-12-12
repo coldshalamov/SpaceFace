@@ -72,7 +72,7 @@ import {
 } from '../data/combatDefs.js';
 import { ENEMY_TYPES, isEliteCombatant } from '../data/enemies.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId, CombatDoctrineRuntime, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
 import { applyNpcFieldDeploy } from '../ai/npcFieldDeploy.js';
 import { stepEgressExits } from '../ai/egressExit.js';
 import { getCombatKernel } from '../combat/kernel.js';
@@ -548,10 +548,10 @@ export function createTacticalAISystem({
     // nemesis or panic denial, suppressed stock fire) paints nothing rather than lying
     // about a volley it cannot release; if the hold lifts while that cue is still live,
     // the deferred emit below lands inside the same announce window instead of stranding
-    // the warning. The ledger keys on the record's own frozen telegraph, so it expires
-    // for free the moment the doctrine leaves the cue phase.
-    const pendingCue = entity && doctrine && doctrine.telegraph
-      && heldLaneTelegraphs.get(entity) === doctrine.telegraph ? doctrine.telegraph : null;
+    // the warning. A cached pilot can still hold a previous order on its expiry tick.
+    const cue = doctrine?.telegraph;
+    const remaining = cue ? cue.startedTick + cue.durationTicks - tick : 0;
+    const pendingCue = entity && remaining > 0 && heldLaneTelegraphs.get(entity) === cue ? cue : null;
     if (entity && !pendingCue && heldLaneTelegraphs.has(entity)) heldLaneTelegraphs.delete(entity);
     const committedCue = !!(doctrine && doctrine.telegraph && doctrine.aimCommit && doctrine.attackLine);
     const laneHeld = committedCue && (doctrine.telegraphStarted || pendingCue)
@@ -568,7 +568,7 @@ export function createTacticalAISystem({
         doctrineId: doctrine.doctrineId,
         phase: doctrine.phase,
         kind: doctrine.telegraph.kind,
-        durationTicks: doctrine.telegraph.durationTicks,
+        durationTicks: pendingCue ? remaining : doctrine.telegraph.durationTicks,
         attackLine: doctrine.attackLine || null,
         ...((doctrine.doctrineId === 'interceptor_flyby' || doctrine.doctrineId === 'brawler_commit')
           && doctrine.aimCommit ? { aimCommit: doctrine.aimCommit, sourceGeneration: entity?.occupantGeneration, targetGeneration } : {}),
@@ -611,6 +611,12 @@ export function createTacticalAISystem({
     return doctrine;
   }
 
+  // The pack and scripted squads share one store for the life of this run. Admitting a pack
+  // hull never constructs the squad planner just to get at its doctrine records.
+  function doctrineRows(state) {
+    return packCtx.doctrines ??= new CombatDoctrineRuntime({ seed: seed ?? state?.meta?.seed ?? 1 });
+  }
+
   function ensureStack(state) {
     if (stack) return stack;
     if (!ctxRef) throw new Error('tacticalAI used before init');
@@ -640,7 +646,8 @@ export function createTacticalAISystem({
       config: mindConfig,
     });
     stack = new TacticalAIStack({
-      seed: seed == null ? (state && state.meta && state.meta.seed) || 1 : seed,
+      seed: seed ?? state?.meta?.seed ?? 1,
+      combatDoctrine: doctrineRows(state),
       ports,
       config: runtimeConfig,
       shapeBehavior: (behavior, entityId) => shapeIntroDartApproach(
@@ -725,6 +732,7 @@ export function createTacticalAISystem({
     counterplayBindingVersion = -1;
     cast.reset();
     if (pack) pack.reset();
+    packCtx.doctrines = null;
     resetFirstSessionAttackerOwnership(ctxRef && ctxRef.state);
   }
 
@@ -995,7 +1003,7 @@ export function createTacticalAISystem({
         }
         packCtx.bus = ctxRef && ctxRef.bus;
         packCtx.sensors = ctxRef.helpers.aiSensors;
-        packCtx.doctrines = ensureStack(state).combatDoctrine;
+        doctrineRows(state);
         pack.step(state, packCtx, shipLikeList, Number.isInteger(state && state.tick) ? state.tick : 0, cast);
       } else if (pack) {
         pack.releaseAll();

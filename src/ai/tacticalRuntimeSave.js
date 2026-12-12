@@ -22,6 +22,7 @@ const CADENCE_FIELDS = ['lastDecisionTick', 'lastOwnershipRefreshTick', 'lastMan
 // These are actual sensor, directive, formation and maneuver identity fields. Labels, reason
 // strings, action IDs, squad IDs, role names and other arbitrary strings are never rewritten.
 const ID_FIELDS = new Set(['id', 'entityId', 'actorId', 'memberId', 'playerId', 'targetId',
+  'custodyTargetId', 'maneuverTargetId', 'directiveTargetId',
   'focusTargetId', 'ownerId', 'leaderId', 'anchorLeaderId', 'coverId', 'sourceId', 'obstacleId']);
 
 function referencesInvalidTarget(decision, invalid) {
@@ -33,8 +34,15 @@ function referencesInvalidTarget(decision, invalid) {
 
 // Prune in the SAVED identity space. A rejected saved id may already be a valid different
 // actor's new id, so it must never be compared to rebased identities or forgotten afterward.
-function pruneSourceIdentities(runtime, invalid) {
+function pruneSourceIdentities(runtime, invalid, bindings) {
   const stale = new Set();
+  // Pack pilots borrow a sensor frame and never enter squad memory. Validate their persistent
+  // phase against the same physical receipts, before a reused id can acquire another hull's run.
+  for (const [id, record] of runtime.components.combatDoctrine.byEntity) {
+    if (record.entityId !== id || !bindings.has(id)
+      || (record.targetId != null && !bindings.has(record.targetId))
+      || (record.custodyTargetId != null && !bindings.has(record.custodyTargetId))) stale.add(id);
+  }
   for (const [id, row] of runtime.memory) {
     if (invalid.has(id) || [...row.contacts.values()].some((contact) =>
       [contact.id, contact.targetId, contact.ownerId].some((target) => invalid.has(target)))) stale.add(id);
@@ -89,6 +97,8 @@ function rebindData(value, bindings) {
       ? new Map([...item].map(([id, target]) => [bindings.get(id)?.id ?? id, bindings.get(target)?.id ?? target]))
       : ID_FIELDS.has(key) ? bindings.get(item)?.id ?? item : rebindData(item, bindings);
   }
+  // A tether action can address an attachment instead of the contact's body.
+  if (value.actionTargetId != null && value.actionTargetId === value.targetId) output.actionTargetId = output.targetId;
   for (const [field, id] of [
     ['occupantGeneration', value.id ?? value.entityId], ['targetGeneration', value.targetId],
     ['ownerGeneration', value.ownerId], ['sourceGeneration', value.sourceId],
@@ -287,7 +297,7 @@ export function restoreTacticalRuntime(stack, state, payload, restoreBindings = 
     for (const decision of runtime.stack.lastResult?.decisions || []) {
       if (!bindings.has(decision.entityId)) invalid.add(decision.entityId);
     }
-    pruneSourceIdentities(runtime, invalid);
+    pruneSourceIdentities(runtime, invalid, bindings);
     const accepted = runtime.components.commander.acceptedLeaderGeneration;
     runtime = rebindData(runtime, bindings);
     runtime.memory = runtime.memory.map(([id, row]) => [bindings.get(id)?.id ?? id, row]);

@@ -177,6 +177,44 @@ function combatActor(entity, anchor, squadId) {
   };
 }
 
+test('a pack Bruiser keeps its committed turn across a save without borrowing squad memory', () => {
+  const warm = host();
+  const { actor, player } = warm;
+  actor.pos.x = 240;
+  combatActor(actor, 0, 'bruisers');
+  actor.data.runCohort = 'survival';
+  actor.data.lootTableId = 'bruiser_brawler';
+  Object.assign(actor.data.ai, { combatDoctrineId: 'brawler_commit', huntPlayer: true,
+    forcePlayerTarget: true, motive: 'arena_contract' });
+  advance(warm, 7);
+  const brain = warm.sim.helpers.aiCore;
+  const order = brain.records.get(actor.id).fire.combatDoctrine;
+  assert.equal(order.targetId, player.id);
+  assert.equal(warm.tactical.stack.lastDecisionByEntity.has(actor.id), false);
+  advance(warm, 6);
+  assert.equal(brain.records.get(actor.id).fire.combatDoctrine, order, 'the pilot reuses its own order');
+  const row = warm.tactical.stack.combatDoctrine.byEntity.get(actor.id);
+  assert.ok(row.lastTick > 6);
+  const envelope = JSON.parse(JSON.stringify(warm.saver.serialize('pack-order')));
+  const cold = host();
+  assert.equal(cold.saver.loadEnvelope(envelope, 'pack-order'), true);
+  const restored = cold.tactical.stack.combatDoctrine.byEntity.get(actor.id);
+  assert.deepEqual(restored, row);
+  const previous = restored.lastTick;
+  advance(cold, 6);
+  assert.equal(cold.tactical.stack.combatDoctrine.byEntity.get(actor.id), restored);
+  assert.ok(restored.lastTick > previous, 'the live pack advances the restored row');
+  assert.equal(cold.sim.helpers.aiCore.records.get(actor.id).fire.combatDoctrine.phase, restored.phase);
+
+  const binding = envelope.data.tacticalAI.bindings.find((entry) => entry.id === actor.id);
+  binding.generation++;
+  envelope.checksum = fnv1a(JSON.stringify(envelope.data));
+  const replacement = host();
+  assert.equal(replacement.saver.loadEnvelope(envelope, 'pack-order'), true);
+  assert.equal(replacement.tactical.stack.combatDoctrine.byEntity.has(actor.id), false,
+    'the same numeric id cannot inherit a different physical life’s windup');
+});
+
 test('actual chained restore keeps typed IDs separate from a stale target identity', () => {
   const warm = host({ prefix: true });
   warm.staleTarget.pos.x = 400;

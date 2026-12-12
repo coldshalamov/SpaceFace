@@ -79,7 +79,7 @@ test('cold committed warning uses the restored record and emits once after repea
     const decision = cold.tactical.stack.lastResult.decisions.find(row => row.entityId === 2);
     assert.notEqual(record.telegraph, decision.combatDoctrine.telegraph,
       'JSON restores value copies, so cached-decision pointer identity is insufficient');
-    step(cold, 2);
+    step(warm, 2); step(cold, 2);
     assert.equal(cold.cues().length, 0, 'a still-held restored lane does not announce early');
     for (const h of [warm, cold]) h.state.entities.get(2).data.ai.arrivalHoldUntil = 0;
     step(warm, 3); step(cold, 3);
@@ -89,10 +89,12 @@ test('cold committed warning uses the restored record and emits once after repea
     assert.equal(cue.targetGeneration, cold.state.entities.get(1).occupantGeneration);
     assert.deepEqual(cue.aimCommit, warm.cues()[0].aimCommit, 'the restored warning never changes committed aim');
     assert.deepEqual(cue.attackLine, warm.cues()[0].attackLine);
-    step(cold, 3);
-    cold.state.entities.get(2).data.ai.arrivalHoldUntil = 10; step(cold, 4);
-    cold.state.entities.get(2).data.ai.arrivalHoldUntil = 0; step(cold, 5);
-    assert.equal(cold.cues().length, 1, 'repeat update and later hold/release cannot remint the same cue');
+    assert.equal(cue.durationTicks, record.telegraph.startedTick + record.telegraph.durationTicks - 3,
+      'an early release paints only the remaining warning time');
+    step(cold, 4);
+    cold.state.entities.get(2).data.ai.arrivalHoldUntil = 10; step(cold, 5);
+    cold.state.entities.get(2).data.ai.arrivalHoldUntil = 0; step(cold, 6);
+    assert.equal(cold.cues().length, 1, 'later turns and a second hold/release cannot remint the same cue');
   } finally { warm.tactical.destroy(); cold?.tactical.destroy(); }
 });
 
@@ -101,11 +103,19 @@ test('a noncommitted doctrine and a completed announce do not invent a cold warn
     const warm = host(initialState(kind === 'noncommitted' ? 'mine_layer_wake' : 'interceptor_flyby')); let cold;
     try {
       step(warm, 0); step(warm, 1);
-      if (kind === 'expired') step(warm, 31);
+      if (kind === 'expired') {
+        const cue = warm.tactical.stack.combatDoctrine.byEntity.get(2).telegraph;
+        const end = cue.startedTick + cue.durationTicks;
+        for (let tick = 2; tick < end; tick++) step(warm, tick);
+        assert.equal(warm.tactical.stack.combatDoctrine.byEntity.get(2).telegraph, cue);
+        warm.state.entities.get(2).data.ai.arrivalHoldUntil = 0;
+        step(warm, end);
+        assert.equal(warm.cues().length, 0, 'even an off-slot pilot must lose the warning on its exact end tick');
+      }
       const snapshot = warm.tactical.stack.lastResult.decisions.find(row => row.entityId === 2)?.combatDoctrine;
       assert.ok(snapshot);
       if (kind === 'noncommitted') assert.equal(snapshot.aimCommit, null);
-      else assert.equal(snapshot.telegraph, null, 'the real doctrine has left its announce phase');
+      else assert.ok(!snapshot.telegraph || snapshot.telegraph.startedTick + snapshot.telegraph.durationTicks <= warm.state.tick);
       cold = coldFrom(warm);
       cold.state.entities.get(2).data.ai.arrivalHoldUntil = 0;
       step(cold, warm.state.tick + 1);

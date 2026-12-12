@@ -49,7 +49,7 @@ export function friendlySeparationRadiusForTier(tier) {
  * control leaves through the SG-02 maneuver port as normalized force/torque requests.
  */
 export class TacticalAIStack {
-  constructor({ seed = 1, ports, config = {}, shapeBehavior = null } = {}) {
+  constructor({ seed = 1, ports, config = {}, shapeBehavior = null, combatDoctrine = null } = {}) {
     this.seed = (Number(seed) >>> 0) || 1;
     this.ports = assertAIPorts(ports);
     // Authored owners may shape intent before the single physical planner computes motors.
@@ -76,7 +76,7 @@ export class TacticalAIStack {
       ? null : { value: DEFAULT_FRIENDLY_SEPARATION_RADIUS, valueOf() { return this.value; } };
     if (this.friendlySeparationCell) maneuverConfig.friendlySeparationRadius = this.friendlySeparationCell;
     this.maneuver = new ManeuverPlanner({ seed: this.seed, trace: traceForLayer(activeTrace, TraceLayer.MANEUVER), config: maneuverConfig });
-    this.combatDoctrine = new CombatDoctrineRuntime({ seed: this.seed });
+    this.combatDoctrine = combatDoctrine || new CombatDoctrineRuntime({ seed: this.seed });
     const runtimeConfig = config.runtime && typeof config.runtime === 'object' ? config.runtime : {};
     this.memberBatchSize = normalizeOptionalPositiveInt(runtimeConfig.memberBatchSize);
     this.memberBatchTargetTicks = normalizePositiveInt(runtimeConfig.memberBatchTargetTicks, 1);
@@ -379,7 +379,7 @@ export class TacticalAIStack {
               disabledNonlethalTargetId: disabledNonlethalTarget === undefined
                 ? undefined
                 : disabledNonlethalTarget && disabledNonlethalTarget.id,
-            });
+            }, this.freezeResults ? null : (priorDecision?.combatDoctrine ?? {}));
           } else {
             combatDoctrine = priorDecision.combatDoctrine;
           }

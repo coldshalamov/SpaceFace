@@ -95,7 +95,7 @@ export function stepDoctrineRow(rec, ctx, state, tick) {
   const doctrine = ctx.doctrines.update({
     tick, entityId: rec.id, doctrineId: rec.arch.doctrineId,
     perception: rec.frame, directive: fire.directive, disabledNonlethalTargetId: target && target.id,
-  });
+  }, fire.combatDoctrine ?? {});
   const ai = rec.entity.data.ai;
   if (doctrine?.fallbackSpent) ai.woundedFallbackSpent = true;
   else if (doctrine?.fallbackRearmed) ai.woundedFallbackSpent = false;

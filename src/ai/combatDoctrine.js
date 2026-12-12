@@ -387,10 +387,8 @@ function escortWard(perception, self) {
   return best;
 }
 
-// The doctrine step is a plain function: the fixed-step AI core calls it per row (job 17) and the
-// CombatDoctrineRuntime wrapper below calls it for every hull still on the stack. It reads only
-// `perception.self` and `perception.contacts`; it never touches the runtime instance, its
-// `byEntity` map or `snapshot()`, so the stack and the core take a bit-identical path.
+// Both the pack and the squad planner advance the same persistent records through this step.
+// It reads perception only. The caller publishes the resulting order to the hull's current pilot.
 //
 // `perception.self` fields read here (the core's frameFor must fill exactly these): id, team, pos,
 // rot, vel, radius, hullFraction, heatFraction, roe, activity { kind, reason, targetId,
@@ -533,7 +531,7 @@ export class CombatDoctrineRuntime {
     this.frame = { seed: this.seed, target: null, factionBehavior: null };
   }
 
-  update(args = {}) {
+  update(args = {}, order = null) {
     const { entityId, perception, directive = null } = args;
     const previous = this.byEntity.get(entityId);
     const frame = this.frame;
@@ -546,7 +544,7 @@ export class CombatDoctrineRuntime {
       return null;
     }
     if (record !== previous) this.byEntity.set(entityId, record);
-    const result = snapshot(record, frame.target, directive, frame.factionBehavior, perception.self);
+    const result = projectOrder(record, frame.target, directive, frame.factionBehavior, perception.self, order);
     frame.target = frame.factionBehavior = null;
     return result;
   }
@@ -1588,7 +1586,9 @@ function beginReform(record, tick) {
   enter(record, 'reform', tick, null);
 }
 
-function snapshot(record, target, directive, factionBehavior = null, self = null) {
+// Only the persistent record advances the phase. Live consumers lend their existing order
+// for this turn. A standalone reader gets an immutable value it may keep across turns.
+function projectOrder(record, target, directive, factionBehavior, self, order) {
   const phase = record.phase;
   const doctrineId = record.doctrineId;
   // Row 491 intent-cycle classification (see WINDUP_PHASES above) — derived, never authored,
@@ -1873,60 +1873,64 @@ function snapshot(record, target, directive, factionBehavior = null, self = null
     preferredRange = ventPressRange(preferredRange);
   }
   if (assignedTargetBreak) formationLocked = false;
-  return Object.freeze({
-    doctrineId,
-    cutterAttachmentId: doctrineId === CombatDoctrineId.SCISSORWAKE ? record.cutterAttachmentId || null : null,
-    flightProfile: record.flightProfile,
-    phase,
-    phaseStartedTick: record.phaseStartedTick,
-    targetId: target ? target.id : record.targetId,
-    actionTargetId: record.actionTargetId,
-    cycle: record.cycle,
-    side: record.side,
-    lateralSign,
-    faceTarget,
-    faceAngle,
-    aimCommit: aimCommitted
-      ? Object.freeze({
-        bearing: record.aimCommitBearing,
-        capRad: Number.isFinite(record.aimCommitCapRad) ? record.aimCommitCapRad : SNIPER_AIM_CORRECTION_RAD,
-        ...(Number.isInteger(record.aimCommitUntilTick) ? { untilTick: record.aimCommitUntilTick } : {}),
-      })
-      : null,
-    telegraph: record.telegraph,
-    telegraphStarted: record.telegraphStartedTick === record.lastTick,
-    // Row 491 intent cycle: the beat the hull is flying (see WINDUP_PHASES above).
-    windup,
-    committedRun,
-    exposedRecovery,
-    // FB-020: the boss stage + turret-loss edge ride the doctrinePhase emission so a transition
-    // telegraphed by the stage cue is also identifiable as the physical loss that caused it.
-    bossStage: record.bossStage || 0,
-    turretEdge: record.turretEdge || 0,
-    fireWindow: !!record.fireWindow,
-    ramAuthorized: record.ramAuthorized === true,
-    // S11: the last-few hunt order (see update()). Surface-only; the maneuver layer turns it
-    // into the boost approach and the order's ACTIVITY remains the authoritative assignment.
-    hunt: record.swarmHunt === true,
-    phaseChanged: !!target && record.phaseChangedTick === record.lastTick,
-    formationLocked,
-    maneuverTargetId,
-    flightPoint: doctrineId === CombatDoctrineId.SCISSORWAKE && phase === 'spool_cue' ? null : record.flightPoint,
-    openingOpen: record.openingOpen === true,
-    openingCue: record.openingCue || null,
-    openingTransitionId: record.openingTransitionId || null,
-    maneuverKind,
-    preferredRange,
-    allowedActionId,
-    outcome: record.outcome,
-    fallbackSpent: record.fallbackArmed === false,
-    fallbackRearmed: record.fallbackRearmed === true,
-    contestKind: doctrineId === CombatDoctrineId.TETHER_CONTROL_RAIDER && phase === 'control'
-      ? 'tether-control-contest'
-      : null,
-    directiveTargetId: directive && directive.objective && directive.objective.targetId,
-    attackLine: (record.preferredRange = preferredRange, attackLineFor(record, self)),
-  });
+  const out = order ?? {};
+  out.doctrineId = doctrineId;
+  out.cutterAttachmentId = doctrineId === CombatDoctrineId.SCISSORWAKE ? record.cutterAttachmentId || null : null;
+  out.flightProfile = record.flightProfile;
+  out.phase = phase;
+  out.phaseStartedTick = record.phaseStartedTick;
+  out.targetId = target ? target.id : record.targetId;
+  out.actionTargetId = record.actionTargetId;
+  out.cycle = record.cycle;
+  out.side = record.side;
+  out.lateralSign = lateralSign;
+  out.faceTarget = faceTarget;
+  out.faceAngle = faceAngle;
+  if (aimCommitted) {
+    const bearing = record.aimCommitBearing;
+    const capRad = Number.isFinite(record.aimCommitCapRad) ? record.aimCommitCapRad : SNIPER_AIM_CORRECTION_RAD;
+    const untilTick = Number.isInteger(record.aimCommitUntilTick) ? record.aimCommitUntilTick : undefined;
+    // Event listeners can retain this corridor after the hull changes course.
+    if (!out.aimCommit || out.aimCommit.bearing !== bearing || out.aimCommit.capRad !== capRad
+      || out.aimCommit.untilTick !== untilTick) {
+      out.aimCommit = Object.freeze(untilTick === undefined ? { bearing, capRad } : { bearing, capRad, untilTick });
+    }
+  } else out.aimCommit = null;
+  out.telegraph = record.telegraph;
+  out.telegraphStarted = record.telegraphStartedTick === record.lastTick;
+  // Row 491 intent cycle: the beat the hull is flying (see WINDUP_PHASES above).
+  out.windup = windup;
+  out.committedRun = committedRun;
+  out.exposedRecovery = exposedRecovery;
+  // FB-020: the boss stage + turret-loss edge ride the doctrinePhase emission so a transition
+  // telegraphed by the stage cue is also identifiable as the physical loss that caused it.
+  out.bossStage = record.bossStage || 0;
+  out.turretEdge = record.turretEdge || 0;
+  out.fireWindow = !!record.fireWindow;
+  out.ramAuthorized = record.ramAuthorized === true;
+  // S11: the last-few hunt order (see update()). Surface-only; the maneuver layer turns it
+  // into the boost approach and the order's ACTIVITY remains the authoritative assignment.
+  out.hunt = record.swarmHunt === true;
+  out.phaseChanged = !!target && record.phaseChangedTick === record.lastTick;
+  out.formationLocked = formationLocked;
+  out.maneuverTargetId = maneuverTargetId;
+  out.flightPoint = doctrineId === CombatDoctrineId.SCISSORWAKE && phase === 'spool_cue' ? null : record.flightPoint;
+  out.openingOpen = record.openingOpen === true;
+  out.openingCue = record.openingCue || null;
+  out.openingTransitionId = record.openingTransitionId || null;
+  out.maneuverKind = maneuverKind;
+  out.preferredRange = preferredRange;
+  out.allowedActionId = allowedActionId;
+  out.outcome = record.outcome;
+  out.fallbackSpent = record.fallbackArmed === false;
+  out.fallbackRearmed = record.fallbackRearmed === true;
+  out.contestKind = doctrineId === CombatDoctrineId.TETHER_CONTROL_RAIDER && phase === 'control'
+    ? 'tether-control-contest'
+    : null;
+  out.directiveTargetId = directive && directive.objective && directive.objective.targetId;
+  record.preferredRange = preferredRange;
+  out.attackLine = attackLineFor(record, self);
+  return order ? out : Object.freeze(out);
 }
 
 /**
