@@ -1,5 +1,6 @@
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { syncEntityTags } from '../core/entityQuery.js';
 import { buildCargoManifest } from '../economy/freightCausality.js';
 import { isBlindPass, stageBlindPass, steerBlindPass } from '../missions/starterWaspRoute.js';
 import { syncSlateCore } from '../missions/slateCoreWorksite.js';
@@ -53,6 +54,14 @@ import { setEntityType } from '../core/entityQuery.js';
 import { registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { CONTRACT_47A_B2_TAG, isStagedAuthoredPiece, missionTargetSlotOf } from './missionShared.js';
 import { authoredTenderHaul, isTenderRivalHull, spawnTenderRivals } from '../missions/tenderHaul.js';
+
+function stampSpineTug(state, tug, spineId) {
+  const d = tug.data;
+  if (d.spineId === spineId && d.spineIndex === 0) return;
+  d.spineId = spineId;
+  d.spineIndex = 0;
+  syncEntityTags(state, tug);
+}
 
 export const missionSpawningOps = {
   // =========================================================================================
@@ -370,8 +379,7 @@ export const missionSpawningOps = {
         tug.data.spineBreakMissionId = missionId;
         tug.data.spineBreakAttempt = worksite.attempt;
         tug.data.spineBreakTugGeneration = worksite.tugGeneration;
-        tug.data.spineId = worksite.spineId;
-        tug.data.spineIndex = 0;
+        stampSpineTug(this.state, tug, worksite.spineId);
       }
     }
     const byIndex = new Map();
@@ -498,8 +506,7 @@ export const missionSpawningOps = {
     tugData.spineBreakTugIdentity = tugIdentity;
     tugData.spineBreakMissionId = String(m.id);
     tugData.spineBreakAttempt = worksite.attempt;
-    tugData.spineId = worksite.spineId;
-    tugData.spineIndex = 0;
+    stampSpineTug(state, tug, worksite.spineId);
 
     const present = this._adoptSpineBreakContainers(m);
     const byIndex = new Set(worksite.containers.map((row) => row.index));
@@ -536,6 +543,7 @@ export const missionSpawningOps = {
       pod.data.cargoValueCr = SPINE_BREAK_CONTAINER_VALUE_CR - slot * 150;
       pod.data.authoredLoose = slot >= SPINE_BREAK_HEAD_LINKED;
       pod.data.encounterId = `mission:${m.id}:attempt:${worksite.attempt}`;
+      syncEntityTags(state, pod);
       worksite.containers.push({ index: slot, id: pod.id,
         generation: pod.occupantGeneration ?? null,
         identity: spineBreakContainerIdentity(m, slot, worksite.attempt),

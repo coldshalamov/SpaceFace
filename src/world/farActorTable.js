@@ -132,9 +132,6 @@ function finite(n, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function isExactTier(tier) {
-  return tier === SIM_TIER.S0_EXACT || tier === SIM_TIER.S1_NEAR;
-}
 
 export function ensureFarActorTable(state) {
   if (!state || typeof state !== 'object') return null;
@@ -388,17 +385,21 @@ function survivalHold(state) {
 }
 
 export function shouldVirtualizeFarActor(entity, state) {
-  // Exactly one encounter-local siege ark is retained until its capital owner retires it.
-  // Never pin its wreck or create a second far-ledger copy while its score is active.
-  if (entity?.type === 'ship' && entity.alive !== false
-      && entity.data?.lootTableId === 'last_argument' && entity.data?.lastArgumentKey) return false;
   if (!entity || entity.alive === false) return false;
   if (entity.isPlayer === true || entity.id === state.playerId) return false;
-  if (survivalHold(state)) return false;
+  // Exact and near actors cannot be shelved. Reject them before consulting the
+  // mission, encounter, dressing and worksite owners for every body in view.
+  const activity = entity.activity;
+  const tier = activity?.simTier;
+  if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
+  if (activity.pinnedExact || survivalHold(state)) return false;
   const type = entity.type;
   if (type !== 'ship' && type !== 'drone' && type !== 'wreck') return false;
   const flags = entity.flags || {};
   const data = entity.data || {};
+  // Exactly one encounter-local siege ark is retained until its capital owner retires it.
+  // Never pin its wreck or create a second far-ledger copy while its score is active.
+  if (type === 'ship' && data.lootTableId === 'last_argument' && data.lastArgumentKey) return false;
   // Only the two current shift ships doing actual work need native flight
   // beyond the player's local table. Their existing owner releases the pin
   // when work is interrupted or the sector changes.
@@ -469,13 +470,7 @@ export function shouldVirtualizeFarActor(entity, state) {
   // Book 2 visit sat in 'active' forever after).
   const _farDir = state.encounterDirector;
   if (_farDir && _farDir.squadMembership && _farDir.squadMembership[entity.id] != null) return false;
-  if (data.nestEncounterId != null) return false;
-  const activity = entity.activity;
-  if (!activity || !activity.simTier) return false;
-  if (activity.pinnedExact || isExactTier(activity.simTier)) return false;
-  return activity.simTier === SIM_TIER.S2_ABSTRACT
-    || activity.simTier === SIM_TIER.S3_DORMANT
-    || activity.simTier === SIM_TIER.S4_AGGREGATE;
+  return data.nestEncounterId == null;
 }
 
 function pickHullDefId(data) {
@@ -1190,10 +1185,9 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
       ? entities.get(farIds[i])
       : null;
     if (entity && typeof shouldRetain === 'function' && shouldRetain(entity, state)) continue;
-    if (!shouldVirtualizeFarActor(entity, state)) continue;
+    if (shelved >= MAX_FAR_SHELVE_PER_TICK || !shouldVirtualizeFarActor(entity, state)) continue;
     virtSeen++;
     if (dist2(entity.pos, player.pos) <= exit2) continue;
-    if (shelved >= MAX_FAR_SHELVE_PER_TICK) continue;
     const rec = insertFarActor(state, entity, simTime, helpers);
     const remove = helpers && typeof helpers.removeEntity === 'function' ? helpers.removeEntity : null;
     if (remove) remove(entity.id, { immediate: true, reason: 'virtualize' });

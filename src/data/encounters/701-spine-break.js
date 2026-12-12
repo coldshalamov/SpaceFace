@@ -9,6 +9,7 @@
 //
 // The re-link is physical (faction_meridian's recouple radius), never a menu.
 import { deepFreeze, defineEncounter } from './catalog.js';
+import { syncEntityTags } from '../../core/entityQuery.js';
 import {
   SPINE_BREAK_CONFIG,
   SPINE_BREAK_CONTAINER_VALUE_CR,
@@ -113,11 +114,16 @@ export const runtime = Object.freeze({
       pod.data.cargoValueCr = SPINE_BREAK_CONTAINER_VALUE_CR - i * 150;
       pod.data.authoredLoose = !linked;
       pod.data.encounterId = live.id;
+      syncEntityTags(state, pod);
       all.push(pod);
     }
     if (!all.length) return d.abort(live, 'no_bodies');
     // The tug itself is index 0 of the same train.
-    if (tug.data) { tug.data.spineId = spineId; tug.data.spineIndex = 0; }
+    if (tug.data) {
+      tug.data.spineId = spineId;
+      tug.data.spineIndex = 0;
+      syncEntityTags(state, tug);
+    }
 
     live.data.spineBreak = {
       spineId,

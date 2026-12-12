@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { faction as MTS } from '../src/data/factions/mts.js';
-import { factionMeridian } from '../src/systems/faction_meridian.js';
+import { factionMeridian, MERIDIAN_FREIGHT_TAG } from '../src/systems/faction_meridian.js';
+import { createSimulation } from '../src/core/sim.js';
+import { queryTagged } from '../src/core/entityQuery.js';
 import * as SPINE_BREAK from '../src/data/encounters/701-spine-break.js';
 
 function makeBus() {
@@ -17,7 +19,7 @@ function makeState() {
 }
 
 let seq = 0;
-function spawn(state, spec) {
+function spawn(state, spec, sim) {
   const e = {
     id: spec.id || `e${++seq}`,
     alive: true,
@@ -29,6 +31,7 @@ function spawn(state, spec) {
     factionId: spec.factionId || null,
     data: spec.data || {},
   };
+  if (sim) return sim.spawn(e);
   state.entities.set(e.id, e);
   return e;
 }
@@ -155,8 +158,8 @@ test('a linked container’s ticker holds — the bleed is for lost mass only', 
 
 // ── Spine Break (E-05) — stub director + the real coupler system ─────────────────────────
 
-function makeDirectorHarness() {
-  const state = makeState();
+function makeDirectorHarness(sim = null) {
+  const state = sim?.state || makeState();
   state.player = { id: 'player', alive: true, pos: { x: 300, z: 0 }, mass: 55, data: {} };
   const events = [];
   const grants = [];
@@ -179,7 +182,7 @@ function makeDirectorHarness() {
     player: () => state.player,
     stream: () => { let s = 777; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; },
     spawnShips: (lv, ships) => ships.map((sh) => {
-      const e = spawn(state, { x: sh.pos.x, z: sh.pos.z, mass: 300, type: 'ship', factionId: sh.factionId || 'faction_mts', data: { ai: {} } });
+      const e = spawn(state, { x: sh.pos.x, z: sh.pos.z, mass: 300, type: 'ship', factionId: sh.factionId || 'faction_mts', data: { ai: {} } }, sim);
       if (sh.scanLabel) e.data.scanLabel = sh.scanLabel;
       lv.roles[e.id] = sh.role; lv.ids.push(e.id);
       return e.id;
@@ -190,7 +193,7 @@ function makeDirectorHarness() {
         x: spec.pos.x, z: spec.pos.z, mass: spec.unitMass * spec.amount || 40,
         type: 'pickup', factionId: spec.factionId,
         data: { kind: 'cargo', commodityId: spec.commodityId, amount: spec.amount },
-      });
+      }, sim);
       e.vel = { x: spec.vel.x, z: spec.vel.z };
       lv.roles[e.id] = 'freight_pod'; lv.ids.push(e.id);
       return e;
@@ -217,10 +220,14 @@ function tickS(h, seconds) {
 }
 
 test('Spine Break fires: the coupler law spills the tail, tickers bleed, buyer waits', () => {
-  const h = makeDirectorHarness();
+  const sim = createSimulation({ seed: 701 });
+  const h = makeDirectorHarness(sim);
+  const freight = () => queryTagged(h.state, MERIDIAN_FREIGHT_TAG).map(e => e.id);
+  assert.deepEqual(freight(), []); // index exists before the encounter stamps the train
   SPINE_BREAK.runtime.fire(h.d, h.live, h.state);
   const rec = h.live.data.spineBreak;
   assert.ok(rec);
+  assert.deepEqual(freight(), [rec.tugId, ...rec.containerIds]);
   assert.equal(rec.looseIds.length, 4, 'the Reach left four boxes adrift');
   tickS(h, 0.5);
   // The tail spilled through the REAL mechanic, not a scripted stamp.
@@ -231,6 +238,14 @@ test('Spine Break fires: the coupler law spills the tail, tickers bleed, buyer w
   }
   const buyer = h.state.entities.get(rec.buyerId);
   assert.equal(buyer.factionId, 'faction_pitborn');
+  assert.deepEqual(freight(), [rec.tugId, ...rec.containerIds], 'spill keeps loose ticker bodies indexed');
+  sim.helpers.removeEntity(rec.looseIds[0], { immediate: true });
+  sim.spawn({ type: 'ship', id: rec.looseIds[0], pos: { x: 2, z: 10 }, data: {} });
+  const survivors = new Set([rec.tugId, ...rec.containerIds]);
+  survivors.delete(rec.looseIds[0]);
+  assert.deepEqual(freight(), h.state.entityList.filter(e => survivors.has(e.id)).map(e => e.id),
+    'freight follows the live list after swap removal and ignores a reused id');
+  sim.dispose();
 });
 
 test('re-couple three loose boxes to the tail and the broker pays the fee', () => {

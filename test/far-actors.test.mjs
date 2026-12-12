@@ -67,6 +67,23 @@ function spawnShip(helpers, spec) {
   return ent;
 }
 
+test('local traffic skips remote ownership probes until it enters a shelf tier', () => {
+  const { state, helpers } = boot();
+  const ship = spawnShip(helpers, { pos: { x: 50, z: 0 } });
+  const data = ship.data;
+  let reads = 0;
+  Object.defineProperty(ship, 'data', { get() { reads++; return data; } });
+  for (const tier of [SIM_TIER.S0_EXACT, SIM_TIER.S1_NEAR]) {
+    ship.activity.simTier = tier;
+    assert.equal(shouldVirtualizeFarActor(ship, state), false);
+  }
+  assert.equal(reads, 0);
+  ship.activity.simTier = SIM_TIER.S2_ABSTRACT;
+  assert.equal(shouldVirtualizeFarActor(ship, state), true);
+  data.missionPinned = true;
+  assert.equal(shouldVirtualizeFarActor(ship, state), false);
+});
+
 test('the carrier owns its transient parts instead of shelving anonymous far NPCs', () => {
   const { state } = boot();
   for (const type of ['drone', 'ship', 'wreck']) {

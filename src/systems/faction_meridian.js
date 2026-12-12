@@ -191,11 +191,18 @@ const countState = (rows, s) => {
 // The exchange-desk census reads one tag lane (entityList order, live members): any station
 // (by type — its factionId and gate stamp are read at the site, since factionId is rewritten
 // after spawn elsewhere) or a body stamped meridianExchange, which only spawn literals write.
-// The spine and ticker passes in update stay list walks: spineId/spineIndex/cargoValueCr are
-// stamped after spawn by the 701 spine encounter and missionSpawningOps, which do not re-tag.
 export const MERIDIAN_DESK_TAG = registerEntityTag('meridianDesk',
   (e) => e.type === 'station' || !!(e.data && e.data.meridianExchange === true));
 const deskRows = [];
+// A snap exchanges a link for spineLoose, and recoupling reverses that change.
+// Both stay in this lane. The two post-spawn stamp sites reindex the new train.
+export const MERIDIAN_FREIGHT_TAG = registerEntityTag('meridianFreight', (e) => {
+  const d = e.data;
+  return !!d && (d.spineLoose === true || Number.isFinite(d.cargoValueCr)
+    || (typeof d.spineId === 'string' && Number.isFinite(d.spineIndex)));
+});
+const freightRows = [];
+const noLooseFreight = Object.freeze([]);
 
 function entityListOf(state) {
   if (Array.isArray(state.entityList)) return state.entityList;
@@ -567,18 +574,6 @@ export const factionMeridian = {
       if (!tug || tug.alive === false || !td || td.spineBreakTug !== true
           || td.spineBreakMissionId == null || !td.spineId
           || !Number.isInteger(td.spineBreakAttempt)) continue;
-      const followers = members.filter((e) => {
-        const d = e && e.data;
-        return e && e.alive !== false && e.type === 'payload' && d
-          && d.spineBreakContainer === true
-          && d.meridianMissionOwnedCargo === true
-          && String(d.spineBreakMissionId) === String(td.spineBreakMissionId)
-          && d.spineBreakAttempt === td.spineBreakAttempt
-          && d.spineId === td.spineId && d.spineLoose !== true
-          && d.spineBreakTugId === tug.id
-          && d.spineBreakTugGeneration === (tug.occupantGeneration ?? null)
-          && state.entities?.get(e.id) === e;
-      }).sort((a, b) => a.data.spineIndex - b.data.spineIndex);
       const vel = tug.vel || { x: 0, z: 0 };
       const speed = Math.hypot(num(vel.x), num(vel.z));
       const heading = speed > 0.5
@@ -586,7 +581,16 @@ export const factionMeridian = {
         : num(tug.rot);
       const ux = Math.cos(heading), uz = Math.sin(heading);
       let previous = tug;
-      for (const body of followers) {
+      // The coupler pass already sorted this train. Skip severed and foreign links in place.
+      for (const body of members) {
+        const d = body.data;
+        if (body.alive === false || body.type !== 'payload' || !d || d.spineBreakContainer !== true
+            || d.meridianMissionOwnedCargo !== true
+            || String(d.spineBreakMissionId) !== String(td.spineBreakMissionId)
+            || d.spineBreakAttempt !== td.spineBreakAttempt || d.spineId !== td.spineId
+            || d.spineLoose === true || d.spineBreakTugId !== tug.id
+            || d.spineBreakTugGeneration !== (tug.occupantGeneration ?? null)
+            || state.entities?.get(body.id) !== body) continue;
         const slot = {
           x: num(previous.pos && previous.pos.x) - ux * LINK_GAP,
           z: num(previous.pos && previous.pos.z) - uz * LINK_GAP,
@@ -702,11 +706,27 @@ export const factionMeridian = {
     const now = Number(state.simTime) || 0;
     const step = Number(dt) > 0 ? Number(dt) : 1 / 60;
     const entities = entityListOf(state);
+    const freight = entities === state.entityList ? queryTagged(state, MERIDIAN_FREIGHT_TAG, freightRows) : entities;
+    const loose = freight.length ? this._tickFreight(state, mer, freight, step, now) : noLooseFreight;
+    if (freight === freightRows) freight.length = 0;
 
+    // ── the exchange ledger ──────────────────────────────────────────────────────────
+    // Ledger work is simTime-stamped bookkeeping: 15 Hz with the accumulated step.
+    const ledgerStep = (scans?.ledger ?? step);
+    if (ledgerStep <= 0) return;
+    const desks = this._desks(state, entities);
+    this._tickContracts(state, mer, desks, now);
+    this._tickClaims(state, mer, desks, loose, now);
+    this._tickConvoys(state, mer, desks, ledgerStep, now);
+    this._tickWarrants(state, mer, now);
+    this._tickAccount(state, mer, ledgerStep, now);
+  },
+
+  _tickFreight(state, mer, freight, step, now) {
     // Group spine members; a body is a member while it carries spineId+spineIndex and lives.
     const spines = new Map();
     const loose = [];
-    for (const e of entities) {
+    for (const e of freight) {
       if (!e || e.alive === false || !e.pos) continue;
       const d = e.data || {};
       if (d.spineLoose === true) { loose.push(e); continue; }
@@ -811,7 +831,7 @@ export const factionMeridian = {
     this._tickMissionSpineFollowers(state, spines);
 
     // ── 3. hull tickers count a drifting container down ───────────────────────────────
-    for (const e of entities) {
+    for (const e of freight) {
       if (!e || e.alive === false) continue;
       const d = e.data || {};
       if (!Number.isFinite(d.cargoValueCr)) continue;
@@ -834,17 +854,7 @@ export const factionMeridian = {
         }
       }
     }
-
-    // ── the exchange ledger ──────────────────────────────────────────────────────────
-    // Ledger work is simTime-stamped bookkeeping: 15 Hz with the accumulated step.
-    const ledgerStep = (scans?.ledger ?? step);
-    if (ledgerStep <= 0) return;
-    const desks = this._desks(state, entities);
-    this._tickContracts(state, mer, desks, now);
-    this._tickClaims(state, mer, desks, loose, now);
-    this._tickConvoys(state, mer, desks, ledgerStep, now);
-    this._tickWarrants(state, mer, now);
-    this._tickAccount(state, mer, ledgerStep, now);
+    return loose;
   },
 
   // ── manifest contracts ─────────────────────────────────────────────────────
