@@ -70,7 +70,7 @@ test('JSON cold Continue preserves the next production sensor cadence, decision 
   assert.deepEqual(slice, captured);
   const planEntry = warm.saver._saveCapturePlan().find(([key]) => key === 'tacticalAI');
   assert.deepEqual(JSON.parse(JSON.stringify(planEntry[1]())), slice, 'incremental and synchronous saves capture the same slice');
-  assert.equal(slice.version, 1, 'the actual envelope must contain owned tactical memory');
+  assert.equal(slice.version, 2, 'the actual envelope must contain current tactical memory');
   assert.ok(slice.actors > 0);
   assert.ok(slice.maxContacts > 0);
   assert.ok(Buffer.byteLength(JSON.stringify(slice)) <= 1024 * 1024);

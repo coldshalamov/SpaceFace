@@ -492,7 +492,7 @@ export function createTacticalAISystem({
   // The AI core (src/ai/core/brain.js): one shared pass for every ordinary Swarm ship.
   // Production only — injected-port fixtures keep their historical stack-only behavior.
   let pack = null;
-  const packCtx = { bus: null, levelRoute, levelHold, publishDoctrine, sensors: null, doctrines: null };
+  const packCtx = { bus: null, levelRoute, levelHold, publishDoctrine, sensors: null, doctrines: null, restoredFighters: null };
 
   // One cue ledger and one fire gate for row and squad decisions. Losing
   // sight, cover or a generation cancels the same painted lane in either case.
@@ -703,6 +703,7 @@ export function createTacticalAISystem({
     resetFlights(flights);
     if (pack) pack.reset();
     packCtx.doctrines = null;
+    packCtx.restoredFighters = null;
     resetFirstSessionAttackerOwnership(ctxRef && ctxRef.state);
   }
 
@@ -717,6 +718,16 @@ export function createTacticalAISystem({
     if (!saved) { resetRuntime(); return; }
     lastDecisionTick = saved.lastDecisionTick;
     lastOwnershipRefreshTick = saved.lastOwnershipRefreshTick;
+    packCtx.restoredFighters = saved.fighters;
+    for (const [id, pilot] of saved.fighters) {
+      const order = liveStack.combatDoctrine.byEntity.get(id);
+      const cue = order?.telegraph;
+      if (cue && order.targetId === pilot.targetId && Number.isFinite(order.aimCommitBearing)
+        && order.aimCommitUntilTick > state.tick && cue.startedTick <= state.tick
+        && cue.startedTick + cue.durationTicks > state.tick) {
+        heldLaneTelegraphs.set(state.entities.get(id), cue);
+      }
+    }
     for (const decision of liveStack.lastResult?.decisions || []) {
       const entity = state.entities.get(decision.entityId);
       if (entity) lastDecisionEntityRefs.set(entity.id, entity);
@@ -887,7 +898,7 @@ export function createTacticalAISystem({
       return captureTacticalRuntime(stack, ctxRef.state, {
         lastDecisionTick, lastOwnershipRefreshTick, lastManeuverRequests: [],
         bodyLaunches: new Map([...bodyLaunchRt].map(([id, { actor, ...row }]) => [id, row])),
-      });
+      }, pack, packCtx.restoredFighters);
     },
 
     update(_dt, state) {
@@ -976,6 +987,7 @@ export function createTacticalAISystem({
         packCtx.sensors = ctxRef.helpers.aiSensors;
         doctrineRows(state);
         pack.step(state, packCtx, shipLikeList, Number.isInteger(state && state.tick) ? state.tick : 0, cast);
+        packCtx.restoredFighters = null;
       } else if (pack) {
         pack.releaseAll();
       }

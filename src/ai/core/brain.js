@@ -37,6 +37,7 @@ import { enemyJobFor } from '../../data/enemyJobs.js';
 import { coverOnApproach, crossingRecipe } from './geometry.js';
 import { cancelDoctrineRow, sampleDoctrineRows, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
 import { writeControlRequest, writeCoreMotor } from './motor.js';
+import { resumeFighter } from './save.js';
 import {
   CONTEXT_SLOTS, clearMap, writeInterest, addInterest, writeDanger, writeSweptCircleDanger,
   chooseDirection,
@@ -223,6 +224,13 @@ export class FighterCast {
           if (held) holdFire(e);
         }
       }
+      // An old save can carry a live ownership stamp even when a new target,
+      // pending hail or sense change has returned the pilot to another planner.
+      if (allowPack && !row?.arch && ai?.coreOwned) {
+        delete ai.coreOwned;
+        transfer?.(e);
+        holdFire(e);
+      }
       if (controlled) {
         this.excluded.add(e);
         if (!this.counterplay.length) {
@@ -405,6 +413,7 @@ export class AICoreBrain {
           this.thinkSlot = (this.thinkSlot + 1) % SENSOR_PERIOD;
           rec.fire.combatDoctrine = null;
         }
+        if (ctx.restoredFighters) resumeFighter(rec, ctx.restoredFighters.get(e.id), state, ctx.doctrines);
         rec.nextHazard = tick + 1 + this.hazardSlot;
         this.hazardSlot = (this.hazardSlot + 1) % HAZARD_REFRESH_TICKS;
         this.records.set(e.id, rec);

@@ -1,5 +1,5 @@
 {
-  "saveVersion": 30,
+  "saveVersion": 31,
   "sectionVersions": {
     "aceMemory": 1,
     "aftermathWrecks": 1,
@@ -664,6 +664,7 @@
       "settings.gameplay.autosaveIntervalS: number",
       "settings.gameplay.controlScheme: string",
       "settings.gameplay.controlSchemeV2: boolean",
+      "settings.gameplay.controlSchemeV3: boolean",
       "settings.gameplay.damageNumbers: boolean",
       "settings.gameplay.difficulty: string",
       "settings.gameplay.gameSpeed: number",

@@ -2,8 +2,9 @@
 // never cross this boundary. The owning system rebuilds those against the restored GameState.
 import { occupantGenerationOf } from '../core/entity.js';
 import { stableId } from './contracts.js';
+import { boundFighterRows, captureFighterRows, restoredFighterRows } from './core/save.js';
 
-const VERSION = 1;
+const VERSION = 2;
 const MAX_ACTORS = 256;
 const MAX_CONTACTS = 256;
 const MAX_ITEMS = 4096;
@@ -39,7 +40,7 @@ function pruneSourceIdentities(runtime, invalid, bindings) {
   // Pack pilots borrow a sensor frame and never enter squad memory. Validate their persistent
   // phase against the same physical receipts, before a reused id can acquire another hull's run.
   for (const [id, record] of runtime.components.combatDoctrine.byEntity) {
-    if (record.entityId !== id || !bindings.has(id)
+    if (record.entityId !== id || invalid.has(id) || !bindings.has(id)
       || (record.targetId != null && !bindings.has(record.targetId))
       || (record.custodyTargetId != null && !bindings.has(record.custodyTargetId))) stale.add(id);
   }
@@ -195,7 +196,7 @@ function validClock(value, tick) {
   return value === -Infinity || Number.isInteger(value) && value >= 0 && value <= tick;
 }
 
-export function captureTacticalRuntime(stack, state, cadence) {
+export function captureTacticalRuntime(stack, state, cadence, brain = null, pending = null) {
   if (!stack) return null;
   const actors = [...stack.memory.byEntity];
   if (actors.length > MAX_ACTORS) return null;
@@ -206,7 +207,10 @@ export function captureTacticalRuntime(stack, state, cadence) {
       if (row.contacts.size > MAX_CONTACTS || row.events.length > MAX_CONTACTS) throw new RangeError('Tactical sensor memory exceeds bound');
       return [id, pick(row, ['self', 'contacts', 'events', 'tick', 'revision'])];
     });
+    const fighters = captureFighterRows(brain, state, pending);
+    if (fighters.length > MAX_ACTORS) return null;
     const runtime = {
+      fighters,
       cadence: pick(cadence, CADENCE_FIELDS),
       stack: pick(stack, STACK_FIELDS),
       director: stack.director.state,
@@ -260,7 +264,7 @@ function restoreHeldOrders(stack, state) {
 }
 
 export function restoreTacticalRuntime(stack, state, payload, restoreBindings = []) {
-  if (!payload || payload.version !== VERSION || payload.tick !== state.tick || payload.seed !== stack.seed
+  if (!payload || (payload.version !== VERSION && payload.version !== 1) || payload.tick !== state.tick || payload.seed !== stack.seed
     || !Array.isArray(payload.bindings) || payload.bindings.length > MAX_ITEMS
     || !Number.isInteger(payload.actors) || payload.actors < 0 || payload.actors > MAX_ACTORS
     || !Number.isInteger(payload.maxContacts) || payload.maxContacts < 0 || payload.maxContacts > MAX_CONTACTS) return null;
@@ -291,11 +295,16 @@ export function restoreTacticalRuntime(stack, state, payload, restoreBindings = 
       const entity = state.entities.get(id);
       if (!entity || entity.alive === false || entity.type !== binding.type
         || occupantGenerationOf(entity) !== generation) invalid.add(binding.id);
-      else bindings.set(binding.id, { id, generation });
+      else bindings.set(binding.id, { id, generation, savedGeneration: binding.generation });
     }
     for (const [id] of runtime.memory) if (!bindings.has(id)) invalid.add(id);
     for (const decision of runtime.stack.lastResult?.decisions || []) {
       if (!bindings.has(decision.entityId)) invalid.add(decision.entityId);
+    }
+    if (payload.version === 1) runtime.fighters = null;
+    else {
+      if (!Array.isArray(runtime.fighters) || runtime.fighters.length > MAX_ACTORS) return null;
+      runtime.fighters = boundFighterRows(runtime.fighters, bindings, invalid);
     }
     pruneSourceIdentities(runtime, invalid, bindings);
     const accepted = runtime.components.commander.acceptedLeaderGeneration;
@@ -345,6 +354,7 @@ export function restoreTacticalRuntime(stack, state, payload, restoreBindings = 
       || !validClock(runtime.cadence.lastDecisionTick, state.tick)
       || !validClock(runtime.cadence.lastOwnershipRefreshTick, state.tick)) return null;
     restoreHeldOrders(stack, state);
+    runtime.cadence.fighters = restoredFighterRows(runtime.fighters, state, stack.combatDoctrine.byEntity);
     return runtime.cadence;
   } catch { return null; }
 }
