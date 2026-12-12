@@ -696,6 +696,16 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
 
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet):is(:hover, :active) { transform:none; }
+/* Only clear the scorecard once the recorded scene is visible. Leave Retry and
+   the focused replay key in the same order, even if the stage fails to load. */
+${RO}.is-replaying[data-k-stage="live"] { background:transparent !important; }
+${RO}.is-replaying[data-k-stage="live"] > .sf-runover__plate {
+  grid-column:1 / -1; align-self:end; justify-self:center; background:none !important; border:none; box-shadow:none;
+}
+${RO}.is-replaying[data-k-stage="live"] > :is(.sf-runover__summary, .sf-runover__impact),
+${RO}.is-replaying[data-k-stage="live"] > .sf-runover__plate > :not(.sf-runover__foot),
+${RO}.is-replaying[data-k-stage="live"] .sf-runover__foot > :not(.sf-runover__again, .sf-runover__replay) { display:none !important; }
+${RO}.is-replaying[data-k-stage="live"] .sf-runover__foot > .sf-runover__again { flex:1 1 auto; }
 /* forced colours: the spray edge is colourwork — high-contrast players get the flat
    system-palette title, matching the round-titles parity fix. */
 @media (forced-colors:active){ ${RO} .sf-runover__title{text-shadow:none !important} }

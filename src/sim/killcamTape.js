@@ -326,7 +326,7 @@ export function encodeKillcamTape(recorder, meta = {}) {
   const ringLength = Number.isInteger(recorder._sampleCount) && recorder._sampleCount >= 2
     ? recorder._sampleCount : KILLCAM_SAMPLE_COUNT;
   const endSample = recorder.sampleSeq;
-  const fromSample = Math.max(0, endSample - ringLength + 1);
+  const fromSample = Math.max(meta.fromSample || 0, endSample - ringLength + 1);
   const ships = [];
   for (const track of recorder._ships) {
     if (!track.used || track.lastSample < fromSample) continue;
@@ -522,6 +522,40 @@ export function takeKillcamTape(meta = {}) {
     session.tape = encodeKillcamTape(session.recorder, meta);
   }
   return session.tape;
+}
+
+// Seal only the people in a witnessed relay. A missing rock, recycled track or
+// a kill outside the live ring gets words alone. Neither the full fight nor a
+// new recording crosses the worker boundary with the results.
+export function retainedRelayTape(state, relay) {
+  if (!relay || state !== killcamRecorder.state || !Number.isInteger(relay.rootTick) || !Number.isInteger(relay.tick)) return null;
+  const start = Math.floor(relay.rootTick / KILLCAM_SAMPLE_STRIDE);
+  const hit = Math.floor(relay.tick / KILLCAM_SAMPLE_STRIDE);
+  const rec = session.recorder;
+  if (start <= rec.sampleSeq - rec._sampleCount || hit > rec.sampleSeq || hit <= start) return null;
+  const ids = new Set([relay.actorId, ...relay.bodyIds]);
+  const ships = [], rounds = [];
+  for (const pool of [rec._ships, rec._rounds]) {
+    for (const track of pool) {
+      if (!track.used || !ids.has(track.id) || track.firstSample > start + 1 || track.lastSample < hit - 1) continue;
+      if (track.id === relay.targetId && (!track.dead || Math.abs(track.lastSample - hit) > 1)) continue;
+      ids.delete(track.id);
+      (pool === rec._ships ? ships : rounds).push(track);
+    }
+  }
+  if (ids.size) return null;
+  return encodeKillcamTape({
+    sampleSeq: Math.min(rec.sampleSeq, hit + 12), _ships: ships, _rounds: rounds,
+    flashesBetween: rec.flashesBetween, _forces: rec._forces,
+  }, { seed: state.run.seed, fromSample: Math.max(0, rec.sampleSeq - rec._sampleCount + 1, start - 10) });
+}
+
+export function playRelayTape(tape) {
+  if (!isKillcamTape(tape)) return false;
+  session.tape = tape;
+  session.elapsed = 0;
+  session.skipped = false;
+  return true;
 }
 
 /** Test/teaardown seam. */

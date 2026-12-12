@@ -125,6 +125,41 @@ export function stuntCargoOf(root) {
   const c=root?.sourceCargo;
   return c?{commodityId:c.commodityId,amount:c.amount,name:COMMODITY_NAME_BY_ID.get(c.commodityId)??'cargo'}:null;
 }
+// A root can hit several victims. Walk backwards from this particular kill so a
+// glancing blow on a different branch never lengthens the winning relay.
+export function stuntRelay(trick) {
+  if (trick?.consequence?.killed !== true || !Array.isArray(trick.causeChain)) return null;
+  const sourceId = trick.secondaryIds?.[0];
+  if (sourceId == null || sourceId === trick.actorId || trick.targetId == null || sourceId === trick.targetId) return null;
+  const bodies = new Set([trick.targetId]);
+  const verbs = [];
+  let via = trick.targetId, depth = 0;
+  for (let i = trick.causeChain.length - 1; i >= 0; --i) {
+    const n = trick.causeChain[i];
+    if (n.tick > trick.tick) continue;
+    let verb;
+    if (n.kind === 'contact' && n.targetId === via && n.sourceId != null) {
+      if (via === trick.targetId) verb = trick.metrics?.projectileOnly ? 'Hit' : 'Crushed';
+      via = n.sourceId;
+      bodies.add(via);
+    } else if (n.entityId === via) {
+      if (n.kind === 'constraint' || n.kind === 'bridle') verb = 'Roped';
+      else if (n.kind === 'projectile_redirect') verb = 'Deflected';
+      else if (n.kind === 'release' && n.reason !== 'break') verb = 'Released';
+      else if (n.kind === 'reflection' && n.unreflectedMiss) verb = 'Banked';
+      else if (n.kind === 'field_exit') verb = 'Slung';
+      else if (n.kind === 'line_intercept') verb = 'Tripped';
+      else if (n.kind === 'shove') verb = 'Shoved';
+      else continue;
+    } else continue;
+    ++depth;
+    if (verb && !verbs.includes(verb)) verbs.unshift(verb);
+  }
+  if (via !== sourceId || verbs.length < 2) return null;
+  if (verbs.length > 3) verbs.splice(1, verbs.length - 3);
+  return { depth, bodies: bodies.size, bodyIds: [...bodies], sourceId, line: verbs.join('. ') + '.' };
+}
+
 export class StuntDetector {
   constructor({playerId=null}={}) { this.playerId=playerId;this.tick=0;this.incidents=new Map();this.detectedTricks=[]; }
   setPlayerId(id) { this.playerId=id??null; }

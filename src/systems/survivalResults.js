@@ -20,8 +20,12 @@ import { circuitSummaryFor } from './survivalCircuit.js';
 import { challengeFromRun } from './survivalMutators.js';
 import { currentStuntRunRules, recordSimulationAssistProfile } from '../combat/stuntRunRules.js';
 import { normalizeGameSpeed } from '../core/timeEffects.js';
-import { TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
+import { enemyTellJobFor, ENEMY_JOB_WORDS } from '../data/enemyJobs.js';
+import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
+import { swarmCourseFor } from '../data/swarmCourse.js';
+import { TRICK_DEFINITIONS, stuntRelay } from '../combat/stuntRecognition.js';
 import { captureKillReplay } from './killReplay.js';
+import { retainedRelayTape } from '../sim/killcamTape.js';
 import { thinBlackBoxTape } from '../sim/blackBoxTape.js';
 import { normalizeRunShareWreck } from '../core/runShareCode.js';
 import { counted } from '../core/numberFormat.js';
@@ -32,6 +36,17 @@ export const DAMAGE_TRAIL_LENGTH = 8;
 // Dead contacts keep their names this long on the run — covers the longest realistic
 // post-mortem ordnance flight, not an identity archive.
 const RECENT_KILLER_LABEL_MAX = 96;
+
+function killerAnswer(data) {
+  const affix = SWARM_AFFIX_BY_ID[data?.swarmAffix];
+  return affix ? affix.name + ' · ' + affix.blurb : ENEMY_JOB_WORDS[enemyTellJobFor(data)]?.answer || null;
+}
+
+function relayLabel(state, id, fallback) {
+  const label = attackerLabel(state, id);
+  if (label !== 'Unknown contact' && label !== 'Ship' && label !== 'Projectile') return label;
+  return fallback && fallback !== String(id) ? fallback : label === 'Unknown contact' ? null : label;
+}
 
 /** How many telegraphed tells before a death the summary keeps. Bounded ring, same as damage. */
 export const TELEGRAPH_TRAIL_LENGTH = 16;
@@ -590,6 +605,10 @@ export const survivalResults = {
     this._unsubs.push(this.bus.on('combat:damage', (p) => this._onDamage(p)));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onCollisionTaken(p)));
     this._unsubs.push(this.bus.on('swarm:pressureSpend', () => this._onBreathBought()));
+    this._unsubs.push(this.bus.on('cargo:fragileLost', p => {
+      if (liveSurvivalRun(this.state) && Number.isInteger(p?.totalShatteredQty) && p.totalShatteredQty > 0)
+        this._shattered += p.totalShatteredQty;
+    }));
     this._unsubs.push(this.bus.on('stunt:trickDetected', (p) => this._onTrick(p)));
     this._unsubs.push(this.bus.on('stunt:trickAmended', (p) => this._onTrick(p)));
     // PQ-174.06: the tells before a death. A death the player could not have read is a bug
@@ -655,7 +674,7 @@ export const survivalResults = {
 
   /** The finished run's summary, or null before one has ended. Read by the results surface. */
   lastResult() {
-    return this._result ? JSON.parse(JSON.stringify(this._result)) : null;
+    return this._result ? structuredClone(this._result) : null;
   },
 
   /**
@@ -697,6 +716,8 @@ export const survivalResults = {
     this._pendingResults = null;
     this._defeatReceipt = null;
     this._stuntKills = [];
+    this._hero = null;
+    this._shattered = 0;
     this._lastVictim = null;
     this._deepContinued = false;
     this._deadHull = null;
@@ -835,6 +856,17 @@ export const survivalResults = {
       || (Array.isArray(trick.victimLives) && trick.victimLives.some((v) => v && v.dead))
     );
     if (!isKill) return;
+    const relay = this.state.run.ruleset === SWARM_RULESET && trick.actorId === this.state.playerId && stuntRelay(trick);
+    const best = this._hero;
+    if (relay && (!best || relay.depth > best.depth || (relay.depth === best.depth &&
+        (relay.bodies > best.bodies || (relay.bodies === best.bodies && trick.tick < best.tick))))) {
+      const source = relayLabel(this.state, relay.sourceId, trick.sourceName);
+      const victim = relayLabel(this.state, trick.targetId, trick.targetName);
+      if (source && victim) this._hero = {
+        ...relay, kind: 'relay', actorId: trick.actorId, targetId: trick.targetId, source, victim,
+        rootTick: trick.rootTick, tick: trick.tick, wave: this.state.run.wave,
+      };
+    }
     let provisional = null;
     if (trick.targetId != null) {
       provisional = this._stuntKills.find((row) => row && row.provisional === true && row.victimId === trick.targetId) || null;
@@ -961,6 +993,7 @@ export const survivalResults = {
       : null;
     ledger[String(payload.id)] = {
       label,
+      ...(run.ruleset === SWARM_RULESET ? { answer: killerAnswer(victim?.data) } : {}),
       factionId: (victim && (victim.factionId || (victim.data && victim.data.factionId))) || null,
       tick: this._tickNow(),
     };
@@ -1329,7 +1362,7 @@ export const survivalResults = {
       // the draft the run recorded, never a constant.
       // Run Over's best moment (04_SWARM.md §8): the run's best room kill, else its best chain,
       // else its busiest round — structured, so the plate words it.
-      bestMoment: bestMomentFor({
+      bestMoment: this._hero || bestMomentFor({
         stuntKills: this._stuntKills,
         bestChain: this._bestChain,
         chainWave: this._chainPeak && this._chainPeak.wave,
@@ -1425,6 +1458,17 @@ export const survivalResults = {
     // SWARM-06: the Threat wager and the perk loadout the run flew under — flat on the result
     // like the stake, so the plate and the settlement read the same stamp the run began with.
     if (challenge.ruleset === SWARM_RULESET) {
+      if (this._shattered) result.cargoShattered = this._shattered;
+      const round = Math.max(this._highestEntered, run.wave || 0);
+      if (outcome === 'defeat' || (outcome === 'victory' && isSwarmBossWave(round))) {
+        const next = swarmCourseFor(round + 1, run.arenaId);
+        const id = receipt?.killerId ?? receipt?.attackerId ?? receipt?.source?.entityId;
+        const contact = id != null && (!receipt?.source?.kind || receipt.source.kind === 'contact');
+        result.teach = {
+          killerAnswer: contact ? killerAnswer(this._entityById(id)?.data) || run.telemetry?.recentKillerLabels?.[id]?.answer || null : null,
+          nextRound: next ? 'Round ' + next.round + ', ' + next.name + ' · ' + (next.question || next.twist) : null,
+        };
+      }
       const threats = run.telemetry && Array.isArray(run.telemetry.threats) ? run.telemetry.threats : [];
       if (threats.length) result.threats = threats.slice();
       const perks = run.telemetry && Array.isArray(run.telemetry.perks) ? run.telemetry.perks : [];
@@ -1490,6 +1534,10 @@ export const survivalResults = {
     // rematched sea. One extra row over the usual cap is the whole point of the feature.
     if (rematch && rematch.line) {
       result.moments = [{ text: rematch.line }, ...result.moments].slice(0, DEATH_MOMENT_LIMIT + 1);
+    }
+    if (outcome === 'defeat' && this._hero) {
+      const tape = retainedRelayTape(this.state, this._hero);
+      if (tape) result.highlight = tape;
     }
     this._result = result;
     this._resultEnded = run.phase === 'ended' || run.phase === 'victory';

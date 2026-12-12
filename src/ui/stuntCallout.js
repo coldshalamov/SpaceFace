@@ -29,7 +29,7 @@
 // document the owner is inert and every builder stays pure and testable.
 
 import { claimCalloutVoice } from './calloutVoice.js';
-import { TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
+import { TRICK_DEFINITIONS, stuntRelay } from '../combat/stuntRecognition.js';
 import { styleMultiplier } from '../systems/stuntCombo.js';
 import { bombPrimeLine, statusPayoffLine } from '../data/statusPayoffs.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -530,7 +530,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     if (!name) return;
     const now = wallNow();
     const key = `ep:${trick.episodeId ?? trick.trickId}`;
-    const mom = trickMomentumText(trick);
+    const mom = stuntRelay(trick)?.line || trickMomentumText(trick);
     addLine(key, name, mom, now, CALLOUT_TTL_MS, false, trick.rarity);
     spoken = trickSpokenText(trick);
     if (mom) spoken = `${spoken}, ${mom}`;

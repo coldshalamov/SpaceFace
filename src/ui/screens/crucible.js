@@ -112,6 +112,7 @@ import { ensureStuntCallout, releaseStuntCallout } from '../stuntCallout.js';
 import {
   clearKillcamTape,
   killcamStageRequestFor,
+  playRelayTape,
   skipKillcamPlayback,
   takeKillcamTape,
 } from '../../sim/killcamTape.js';
@@ -4176,14 +4177,14 @@ function dismissRunOverPlate(screenDef, rootEl, ctx, doc) {
 
 /** One Again press: end the film, start the next run, and take the plate off the screen. */
 function startRunOverAgain(screenDef, rootEl, ctx, doc, retry, button, result = null) {
+  if (button && button.disabled) return;
+  endRunOverFilm(rootEl, ctx);
+  try { clearKillcamTape(); } catch { /* the replay is optional */ }
   if (!retry) {
     dismissRunOverPlate(screenDef, rootEl, ctx, doc);
     leaveCrucibleResults(ctx, true);
     return;
   }
-  if (button && button.disabled) return;
-  endRunOverFilm(rootEl, ctx);
-  try { clearKillcamTape(); } catch { /* the replay is optional */ }
   if (button) button.disabled = true;
   const setup = retry.setup;
   if (setup.dailyDateKey || setup.weeklyMutatorId) {
@@ -4235,7 +4236,7 @@ export const crucibleResultsScreen = {
     // Run Over, Run ended and Cashed out read on a still plate: no film behind them. Only the
     // round-30 win and the Gauntlet plates keep their staged replay.
     const plate = swarmPlateKind(last);
-    if (plate && plate !== 'win') return null;
+    if (plate && plate !== 'win' && !this._showRelay) return null;
     return killcamStageRequestFor(ctx && ctx.state);
   },
 
@@ -4263,6 +4264,8 @@ export const crucibleResultsScreen = {
     this._root = rootEl;
     this._plateOpen = true;
     this._runOverDismissed = false;
+    this._showRelay = false;
+    rootEl.classList.remove('is-replaying');
     this._againQueued = false;
     this._runOverKeySpec = null;
     this._resultSig = resultVersion(owner);
@@ -4673,6 +4676,8 @@ export const crucibleResultsScreen = {
     lead.appendChild(el('span', 'sf-runover__quote', runOverLine(result, kind)));
     const bestMomentLine = runOverBestMomentLine(result);
     if (bestMomentLine) lead.appendChild(el('span', 'sf-runover__best', bestMomentLine));
+    if (result.cargoShattered > 0) lead.appendChild(el('span', 'sf-runover__best',
+      'Cargo lost · ' + result.cargoShattered + (result.cargoShattered === 1 ? ' unit shattered' : ' units shattered')));
     headCopy.appendChild(lead);
     if (result.recordRules?.mode === 'practice') headCopy.appendChild(el('p', 'sf-runover__note', 'Practice run. No ranked score or rewards.'));
     else if (kind === 'retired') headCopy.appendChild(el('p', 'sf-runover__note', 'Ended early, so this run is unranked.'));
@@ -4707,12 +4712,14 @@ export const crucibleResultsScreen = {
     plate.appendChild(figs);
 
     const rows = el('div', 'sf-runover__rows');
-    const row = (label, main, detail = '') => {
+    const row = (label, main, detail = '', teach = null) => {
       const r = el('div', 'sf-runover__row');
       r.appendChild(el('p', 'sf-runover__label', label));
       const body = el('div', 'sf-runover__body');
       body.appendChild(el('p', 'sf-runover__main', main));
       if (detail) body.appendChild(el('p', 'sf-runover__detail', detail));
+      if (teach?.killerAnswer) body.appendChild(el('p', 'sf-runover__detail sf-runover__answer', teach.killerAnswer));
+      if (teach?.nextRound) body.appendChild(el('p', 'sf-runover__detail sf-runover__next', teach.nextRound));
       r.appendChild(body);
       rows.appendChild(r);
       return r;
@@ -4720,7 +4727,7 @@ export const crucibleResultsScreen = {
     let rowsAppended = false;
     if (kind === 'defeat') {
       const killer = runOverKiller(result);
-      row('Killed by', killer.name, killer.detail);
+      row('Killed by', killer.name, killer.detail, result.teach);
       plate.appendChild(rows);
       rowsAppended = true;
     }
@@ -4864,7 +4871,23 @@ export const crucibleResultsScreen = {
       return b;
     };
     // Again keeps the ordinary launch rules. A course rematch is a deliberate practice choice in Share.
-    // No film plays behind this plate, so there is no Skip word either.
+    if (result.highlight && !ctx.state.settings?.video?.motionReduce) {
+      const replay = quiet('Replay', 'sf-runover__replay');
+      replay.addEventListener('click', () => {
+        const manager = ctx.screenManager || ctx.screens;
+        if (this._showRelay) {
+          this._showRelay = false;
+          endRunOverFilm(rootEl, ctx);
+          rootEl.classList.remove('is-replaying');
+          replay.textContent = 'Replay';
+        } else if (playRelayTape(result.highlight)) {
+          this._showRelay = true;
+          replay.textContent = 'Skip replay';
+          rootEl.classList.add('is-replaying');
+        }
+        manager?.syncVisibility?.();
+      });
+    }
     // Named by the setup screen's own title ('Swarm'), so the word is the screen it opens.
     quiet('Back to Swarm', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
     quiet('Menu', 'sf-runover__menu').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx); });
@@ -5451,6 +5474,7 @@ export function runOverBestMomentLine(result) {
   const moment = result && result.bestMoment;
   if (!moment || typeof moment !== 'object') return '';
   const round = Number.isInteger(moment.wave) && moment.wave > 0 ? `, round ${moment.wave}` : '';
+  if (moment.kind === 'relay') return 'You → ' + moment.source + ' → ' + moment.victim + ' · ' + moment.line;
   if (moment.kind === 'stunt') {
     const name = typeof moment.name === 'string' && moment.name ? moment.name : null;
     const victim = typeof moment.victim === 'string' && moment.victim ? moment.victim : null;
