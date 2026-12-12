@@ -60,7 +60,7 @@ test('presentation skips inactive LOD leaf work while visible matrices match nat
         tree.leaves[i].visible = (i % 3) === (Math.floor(frame / 10) % 3);
       }
     }
-    updatePresentedObjectMatrices(candidate.root);
+    updatePresentedObjectMatrices([candidate.root]);
     reference.root.updateMatrixWorld();
     for (let i = 0; i < candidate.leaves.length; i++) {
       if (candidate.leaves[i].visible) {
@@ -82,13 +82,13 @@ test('explicit matrix updates and world queries still refresh inactive LOD geome
   installStaticLodLeafMatrixUpdate(leaf);
   root.position.set(12, 13, 14);
   leaf.position.set(2, 3, 4);
-  updatePresentedObjectMatrices(root);
+  updatePresentedObjectMatrices([root]);
   assert.equal(leaf.matrixWorldNeedsUpdate, true);
   root.updateMatrixWorld(true);
   assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(leaf.matrixWorld).toArray(), [14, 16, 18]);
   root.position.set(22, 23, 24);
   leaf.position.set(5, 6, 7);
-  updatePresentedObjectMatrices(root);
+  updatePresentedObjectMatrices([root]);
   assert.deepEqual(leaf.getWorldPosition(new THREE.Vector3()).toArray(), [27, 29, 31]);
 });
 
@@ -103,9 +103,9 @@ test('a frozen leaf refreshes its parent pose on first visible presentation', ()
   installStaticLodLeafMatrixUpdate(leaf);
   root.position.set(30, 40, 50);
   root.updateMatrix();
-  updatePresentedObjectMatrices(root);
+  updatePresentedObjectMatrices([root]);
   leaf.visible = true;
-  updatePresentedObjectMatrices(root);
+  updatePresentedObjectMatrices([root]);
   assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(leaf.matrixWorld).toArray(), [34, 45, 56]);
 });
 
@@ -143,13 +143,13 @@ test('vendored frozen ancestors cannot conceal a deferred dirty leaf on LOD re-e
   root.updateMatrixWorld(true);
   leaf.visible = false;
   root.position.set(20, 0, 30);
-  helpers.updatePresentedObjectMatrices(root);
+  helpers.updatePresentedObjectMatrices([root]);
   assert.equal(leaf.matrixWorldNeedsUpdate, true);
   // Motion has stopped. The vendor's frozen-ancestor fast path must not trap
   // the deferred dirty leaf when visibility changes without another parent pose.
-  helpers.updatePresentedObjectMatrices(root);
+  helpers.updatePresentedObjectMatrices([root]);
   leaf.visible = true;
-  helpers.updatePresentedObjectMatrices(root);
+  helpers.updatePresentedObjectMatrices([root]);
   assert.deepEqual(new vendor.Vector3().setFromMatrixPosition(leaf.matrixWorld).toArray(), [22, 0, 33]);
 });
 
@@ -158,18 +158,18 @@ test('new children or runtime tags immediately defeat a registered hidden leaf s
   const leaf = lodLeaf();
   installStaticLodLeafMatrixUpdate(leaf);
   root.add(leaf);
-  updatePresentedObjectMatrices(root);
+  updatePresentedObjectMatrices([root]);
   const socket = new THREE.Object3D();
   socket.userData.spacefaceSocket = true;
   socket.position.set(2, 3, 4);
   leaf.add(socket);
   root.position.set(7, 8, 9);
-  updatePresentedObjectMatrices(root);
+  updatePresentedObjectMatrices([root]);
   assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(socket.matrixWorld).toArray(), [9, 11, 13]);
   leaf.remove(socket);
   leaf.userData.animated = true;
   leaf.position.set(11, 12, 13);
-  updatePresentedObjectMatrices(root);
+  updatePresentedObjectMatrices([root]);
   assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(leaf.matrixWorld).toArray(), [18, 20, 22]);
 });
 
@@ -204,18 +204,20 @@ test('repeat installation is idempotent and clones acquire no presentation owner
   assert.equal(source.updateMatrixWorld, updater);
   const clone = source.clone();
   assert.equal(clone.updateMatrixWorld, THREE.Object3D.prototype.updateMatrixWorld);
+  const root = new THREE.Group();
+  root.add(clone);
   clone.position.set(6, 7, 8);
-  updatePresentedObjectMatrices(clone);
+  updatePresentedObjectMatrices([root]);
   assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(clone.matrixWorld).toArray(), [6, 7, 8]);
   assert.equal(installStaticLodLeafMatrixUpdate(clone), true);
-  updatePresentedObjectMatrices(clone);
+  updatePresentedObjectMatrices([root]);
   assert.equal(clone.matrixWorldNeedsUpdate, true);
 });
 
 test('throwing custom traversals do not leave the presentation skip enabled', () => {
   const root = new THREE.Group();
   root.updateMatrixWorld = () => { throw new Error('fixture'); };
-  assert.throws(() => updatePresentedObjectMatrices(root), /fixture/);
+  assert.throws(() => updatePresentedObjectMatrices([root]), /fixture/);
   const leaf = lodLeaf();
   installStaticLodLeafMatrixUpdate(leaf);
   leaf.position.set(3, 4, 5);

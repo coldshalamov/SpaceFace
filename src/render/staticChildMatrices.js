@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { admitCompiledProjectionGroup } from './compiledWorldDrawCommands.js';
 
 const nativeMatrixWorldUpdate = THREE.Object3D.prototype.updateMatrixWorld;
-let presentedMatrixPass = false;
 
 function staticLodLeaf(object) {
   if (!object || !object.isMesh || object.isSkinnedMesh || object.isInstancedMesh
@@ -18,7 +17,7 @@ function updateStaticLodLeafMatrixWorld(force) {
   // presentation transform; explicit bounds/socket/world queries still run the
   // normal Three methods outside the presentation pass. A live child graft or
   // newly added runtime tag immediately defeats the skip in retail as well as dev.
-  if (presentedMatrixPass && this.visible === false && staticLodLeaf(this)) {
+  if (THREE.Object3D._sfPresentedMatrixPass && this.visible === false && staticLodLeaf(this)) {
     this.matrixWorldNeedsUpdate = true;
     // A clean sfMatrixFrozen ancestor otherwise hides this pending flag from
     // the vendor traversal when the parent stops moving before LOD re-entry.
@@ -45,21 +44,22 @@ export function installStaticLodLeafMatrixUpdate(object) {
   return true;
 }
 
-// The native traversal owns every required world transform. Only registered,
-// invisible static LOD leaves defer their products during this presentation pass.
-// Keeping the pending dirty flag guarantees a full refresh on the first visible
-// frame, including when a frozen leaf's parent moved while it was inactive.
-export function updatePresentedObjectMatrices(root, force) {
-  if (!root || typeof root.updateMatrixWorld !== 'function') return;
-  const previous = presentedMatrixPass;
-  const prevThree = THREE.Object3D._sfPresentedMatrixPass;
-  presentedMatrixPass = true;
+// One pass per roster, including inactive LOD handling in the vendored
+// traversal. A hidden root always owes its latest world pose on re-entry.
+export function updatePresentedObjectMatrices(roots, force) {
+  const previous = THREE.Object3D._sfPresentedMatrixPass;
   THREE.Object3D._sfPresentedMatrixPass = true;
   try {
-    root.updateMatrixWorld(force);
+    for (const root of roots) {
+      if ((root.visible === false || root.parent?.visible === false)
+          && !root.isCamera && !root.isLight && !root.isBone) {
+        root.matrixWorldNeedsUpdate = true;
+        continue;
+      }
+      root.updateMatrixWorld(force);
+    }
   } finally {
-    presentedMatrixPass = previous;
-    THREE.Object3D._sfPresentedMatrixPass = prevThree;
+    THREE.Object3D._sfPresentedMatrixPass = previous;
   }
 }
 

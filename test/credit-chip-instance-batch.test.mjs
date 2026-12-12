@@ -113,6 +113,7 @@ test('a chip that stops submitting draws directly again the same frame', () => {
 
   pool.sync([kept.root, scooped.root]);
   assert.equal(pool.stats.chips, 2);
+  assert.ok(batchMeshes(pool).every(mesh => !mesh.matrixAutoUpdate), 'world poses never move their carrier');
   const scoopedLeaves = creditChipPartLeaves(scooped.root);
   assert.ok(scoopedLeaves.every((leaf) => leaf.visible === false));
 

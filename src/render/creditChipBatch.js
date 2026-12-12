@@ -175,6 +175,7 @@ export function createCreditChipBatch(scene, options = {}) {
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3)
         .setUsage(THREE.DynamicDrawUsage);
     }
+    mesh.matrixAutoUpdate = false; // Identity carrier. The batch writes each pickup's world pose.
     mesh.count = 0;
     mesh.visible = false;
     // The instances are per-chip world poses; a batch-level bound would need a rebuild every
