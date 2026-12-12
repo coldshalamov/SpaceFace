@@ -8,7 +8,11 @@
 // Provenance: 4-round adversarial design duel vs gemini-3.7-flash (arena + rendered galleries in
 // .dev/icon-arena/, shot_v4.png is the shipped set). Constraints that survived every round:
 //   * IFF orthogonality — hostile=triangle, friendly=diamond, neutral=square, target=ring;
-//     the dashed `ghost_*` variants mean "unconfirmed contact" and keep the same silhouettes.
+//     the `ghost_*` variants mean "unconfirmed contact" and keep the same silhouettes. They are
+//     dashed AND leave the top corner open (the apex of the triangle and the diamond, the top-right
+//     corner of the square): at the 11 px roster size a 1.6 px dash fuses into a solid line, but a
+//     gap in the outline still shows, so a ghost never reads as a confirmed contact in greyscale.
+//     The ally chevron has no top corner to open and stays dash-only.
 //   * Ship classes read as a size/complexity ladder: scout < fighter < gunship < frigate < capital;
 //     miner/freighter are civilian silhouettes outside the warship ladder.
 //   * No glyph may read as a real-world symbol (the credits roundel read as ©, the g2 cube as cargo).
@@ -79,9 +83,10 @@ const STROKES = {
   iff_neutral:    [['M5 5h14v14H5Z']],
   iff_ally:       [['M5 8.5 12 15.5 19 8.5']],
   iff_target:     [['M20.5 12A8.5 8.5 0 1 0 3.5 12A8.5 8.5 0 1 0 20.5 12'], ['M14.4 12A2.4 2.4 0 1 0 9.6 12A2.4 2.4 0 1 0 14.4 12']],
-  ghost_hostile:  [['M12 4.5 20 19H4Z', 1, DASH]],
-  ghost_friendly: [['M12 4.5 19.5 12 12 19.5 4.5 12Z', 1, DASH]],
-  ghost_neutral:  [['M5 5h14v14H5Z', 1, DASH]],
+  // Same outlines as the iff_* rows with the top corner left open (see the header).
+  ghost_hostile:  [['M14.8 9.5 20 19H4l5.2-9.5', 1, DASH]],
+  ghost_friendly: [['M14.8 7.3 19.5 12 12 19.5 4.5 12l4.7-4.7', 1, DASH]],
+  ghost_neutral:  [['M14.5 5H5v14h14V9.5', 1, DASH]],
   ghost_ally:     [['M5 8.5 12 15.5 19 8.5', 1, DASH]],
   unknown:        [['M12 3.5 20.5 12 12 20.5 3.5 12Z', 1, DASH], ['M10.2 9.7c0-1.9 3.8-1.9 3.8 0 0 1.6-1.9 2-1.9 3.6'], ['M12 16v.1']],
 
