@@ -81,6 +81,13 @@ function near(id, modes, period = 1, phase = 0) { return row(id, modes, SYSTEM_C
 function glass(id, modes) { return row(id, modes, SYSTEM_CLOCK.GLASS, 1, 0); }
 function calendar(id, modes, rank) { return row(id, modes, SYSTEM_CLOCK.CALENDAR, CALENDAR_CLOCK_PERIOD_TICKS, 0, rank); }
 
+// Keep collision and status work on the owning tick. Only the named scans
+// receive a slower elapsed step. Period and phase use the same 60 Hz clock.
+function scans(owner, ...parts) {
+  owner.scans = Object.freeze(parts.map(([key, period, phase]) => Object.freeze({ key, period, phase })));
+  return owner;
+}
+
 const rows = [
   table('input', ALL),
   table('autoTargetAssist', ALL),
@@ -238,16 +245,16 @@ const rows = [
   calendar('factions', ADVENTURE, 31),
   near('massSignature', ADVENTURE, 6, 5),
   near('faction_concord', ADVENTURE, 6, 2),
-  table('faction_meridian', ADVENTURE),
-  table('faction_helix', ADVENTURE),
+  scans(table('faction_meridian', ADVENTURE), ['ledger', 4, 0]),
+  scans(table('faction_helix', ADVENTURE), ['packs', 3, 2], ['desks', 3, 0]),
   near('faction_drift', ADVENTURE, 6, 5),
   near('understoryGardens', ALL, 6, 2),
   near('fulfillmentRoutes', ADVENTURE, 6, 0),
-  table('pitbornCull', ADVENTURE),
-  table('vaelLiens', ALL),
-  table('archiveRedaction', ALL),
+  scans(table('pitbornCull', ADVENTURE), ['balls', 3, 0], ['yard', 3, 1]),
+  scans(table('vaelLiens', ALL), ['telegraph', 3, 1], ['scan', 3, 2]),
+  scans(table('archiveRedaction', ALL), ['censors', 3, 2], ['desks', 3, 1]),
   near('choirResonance', ADVENTURE, 6, 0),
-  near('vergeCourt', ALL, 6, 1),
+  scans(near('vergeCourt', ALL, 6, 1), ['measure', 12, 1]),
   near('frontierHomesteads', ALL, 6, 1),
   calendar('sectorSim', ADVENTURE, 32),
   near('towlineTable', ADVENTURE),
@@ -466,6 +473,10 @@ for (const r of rows) {
   Object.freeze(r);
 }
 export const SYSTEM_SCHEDULE = Object.freeze(rows);
+
+export function systemScans(id) {
+  return byId.get(clockLookupId(id))?.scans;
+}
 
 /** Period in ticks for a cadenced system (1 = every tick). */
 export function systemCadenceTicks(id) {

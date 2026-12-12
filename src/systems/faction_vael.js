@@ -52,7 +52,6 @@ import VAEL_FACTION, {
 import { hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
 import {
@@ -2161,18 +2160,18 @@ export const vaelLiens = {
         || e.data?.vaelDebtor === true))));
   },
 
-  update(dt, state) {
+  update(dt, state, scans) {
     // A dormant arena creates no sector visits or contract traffic and normalizes nothing.
     if (!this.hasWork(state)) return;
     const v = ensureVaelState(state);
     // One normalization at the update boundary. The ledger remains the same object
     // for the synchronous phases below, even when they add or settle rows.
     const visit = this._visit(state, v);
-    if (strideDt(this, 'telegraph', dt, 3, state) > 0) this._telegraphTenders(state, v);
+    if ((scans?.telegraph ?? dt) > 0) this._telegraphTenders(state, v);
     this._tickAnchors(state, dt, v);
     this._overrideHead(state, dt);
     // The bucket census is a fast index (rows re-prove ownership): refresh at 20 Hz.
-    if (strideDt(this, 'scan', dt, 3, state) > 0 || !this._scanCache || this._scanState !== state) {
+    if ((scans?.scan ?? dt) > 0 || !this._scanCache || this._scanState !== state) {
       this._scanCache = this._scan(state);
       this._scanState = state;
     }

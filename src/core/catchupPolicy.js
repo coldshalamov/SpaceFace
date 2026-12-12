@@ -1,6 +1,5 @@
-// Extra Swarm steps run every due simulation owner. Adventure keeps the table clock
-// plus due calendar owners. Glass/HUD/voice never run on extra catch-up steps.
-// Adventure near owners run on the primary tick, not catch-up. Anything that
+// Extra steps keep due clocks. Only full-rate Adventure near observers
+// and presentation work wait for the primary step. Anything that
 // feeds the physics step (a control or impulse consumed once per fixed step) is NOT a near owner:
 // aiPorts and planetRuntime are table clocks, or an N-step frame would give them 1/N of their input.
 //
@@ -20,6 +19,7 @@ import {
   SIM_MODE,
   systemCadencePhase,
   systemCadenceTicks,
+  systemScans,
   systemRunsInMode,
 } from '../sim/schedule.js';
 
@@ -87,9 +87,11 @@ export function isCalendarTick(state, systemName) {
   return calendarCohortTickMod(systemName) === mod;
 }
 
-function runsOnExtraStep(clock, mode) {
+function runsOnExtraStep(clock, mode, name) {
+  // At 30 fps every even tick can be an extra step. Dropping a scheduled
+  // turn there would permanently park traffic and its civilian jobs.
   return clock === SYSTEM_CLOCK.TABLE || clock === SYSTEM_CLOCK.CALENDAR
-    || (mode === SIM_MODE.SWARM && clock === SYSTEM_CLOCK.NEAR);
+    || (clock === SYSTEM_CLOCK.NEAR && (mode === SIM_MODE.SWARM || systemCadenceTicks(name) > 1));
 }
 
 function isProductionClockState(state) {
@@ -103,7 +105,7 @@ function skipSystem(systemName, state, catchupOnly) {
   if (catchupOnly && !extra) return false;
   const clock = getSystemClock(systemName);
   if (!isProductionClockState(state)) return extra && clock !== SYSTEM_CLOCK.TABLE;
-  if (extra && !runsOnExtraStep(clock, mode)) return true;
+  if (extra && !runsOnExtraStep(clock, mode, systemName)) return true;
   if (clock === SYSTEM_CLOCK.CALENDAR) return !isCalendarTick(state, systemName);
   const tick = Number.isInteger(state.tick) ? state.tick : 0;
   if (tick <= 1 || state.clockWake?.calendar === true) return false;
@@ -149,13 +151,11 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     all.push(system);
     if (typeof system.drainTick === 'function') tickDrains.push(system);
     const clock = getSystemClock(system.name);
-    if (clock === SYSTEM_CLOCK.TABLE) {
-      table.push(system);
-      tableCalendar.push(system);
-    }
+    if (clock === SYSTEM_CLOCK.TABLE) table.push(system);
+    const extra = runsOnExtraStep(clock, SIM_MODE.UNSCOPED, system.name);
+    if (extra) tableCalendar.push(system);
     if (clock === SYSTEM_CLOCK.CALENDAR) {
       calendar.push(system);
-      tableCalendar.push(system);
       tickQueues[calendarCohortTickMod(system.name)].push(system);
       catchupTickQueues[calendarCohortTickMod(system.name)].push(system);
     } else {
@@ -168,7 +168,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
       for (let m = 0; m < CALENDAR_CLOCK_PERIOD_TICKS; m++) {
         if (period > 1 && m % period !== phase) continue;
         tickQueues[m].push(system);
-        if (clock === SYSTEM_CLOCK.TABLE) catchupTickQueues[m].push(system);
+        if (extra) catchupTickQueues[m].push(system);
       }
     }
   }
@@ -186,7 +186,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     const mCalendar = calendar.filter(filterFn);
     // Filter the already-ordered primary queue. Appending the due near owners would
     // run combatOutcome after save and publish a different fight on a slow frame.
-    const keepExtra = (s) => runsOnExtraStep(getSystemClock(s.name), mode);
+    const keepExtra = (s) => runsOnExtraStep(getSystemClock(s.name), mode, s.name);
     const mTableCalendar = mAll.filter(keepExtra);
     const mTickQueues = [];
     const mCatchupTickQueues = [];
@@ -209,11 +209,18 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
   const freshRecord = (baseline, mode) => ({
     baseline, stamps: new Map(), reseed: new Set(), seeded: true, mode,
   });
-  // Calendar membership is fixed at partition time; updateDt is called for every queued
-  // system every step, so the non-calendar early-out must not re-derive the clock from
-  // the manifest by name on each call.
-  // Cadenced owners receive elapsed time the same way calendar owners do.
-  const calendarSet = new Set([...calendar, ...cadenced]);
+  // Compile elapsed clocks only for slow owners and owners with slower scans.
+  // Full-rate systems still take one lookup with no tick-time allocations.
+  const timedOwners = new Set([...calendar, ...cadenced]);
+  const clocks = new Map();
+  for (const system of all) {
+    const scans = systemScans(system.name);
+    const timed = timedOwners.has(system);
+    if (timed || scans) clocks.set(system, {
+      timed, dt: 0, scans, period: systemCadenceTicks(system.name), work: scans ? Object.create(null) : undefined,
+      pending: scans?.map(() => 0), epoch: null, lastTick: -1,
+    });
+  }
   let clockRecords = new WeakMap();
   if (state && typeof state === 'object') {
     clockRecords.set(state, freshRecord(Number(state.simTime), resolveActiveSimMode(state)));
@@ -263,10 +270,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
       if (typeof unsubscribe === 'function') clockUnsubscribes.push(unsubscribe);
     }
   }
-  function updateDt(system, fixedDt, currentState) {
-    if (!calendarSet.has(system)) return fixedDt;
-    const host = currentState && typeof currentState === 'object' ? currentState : null;
-    if (!host || !isProductionClockState(host)) return fixedDt;
+  function elapsedDt(system, fixedDt, host) {
     const simTime = Number(host.simTime);
     if (!Number.isFinite(simTime)) return fixedDt;
     let record = clockRecords.get(host);
@@ -295,10 +299,36 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     const hasStamp = stamped !== undefined;
     const prev = hasStamp ? stamped : record.baseline;
     record.stamps.set(system, simTime);
-    if (!hasStamp && !record.seeded) return fixedDt;
+    // On entry the mode boundary is observed after core.preStep advanced
+    // simTime. The first dispatched turn still owns that fixed step.
+    if (!hasStamp && (!record.seeded || prev === simTime)) return fixedDt;
     if (!Number.isFinite(prev)) return fixedDt;
     const elapsed = simTime - prev;
     return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : fixedDt;
+  }
+  function prepareUpdate(system, fixedDt, host) {
+    const clock = clocks.get(system);
+    if (!clock || !isProductionClockState(host)) return null;
+    const dt = clock.timed ? elapsedDt(system, fixedDt, host) : fixedDt;
+    clock.dt = dt;
+    if (!clock.scans) return clock;
+    const tick = host.tick;
+    const epoch = clockRecords.get(host);
+    const first = clock.epoch !== epoch || tick <= clock.lastTick || tick - clock.lastTick > clock.period;
+    const wake = host.clockWake?.calendar === true;
+    for (let i = 0; i < clock.scans.length; i++) {
+      const { key, period, phase } = clock.scans[i];
+      const elapsed = first ? dt : clock.pending[i] + dt;
+      const due = first || wake || tick % period === phase;
+      clock.work[key] = due ? elapsed : 0;
+      clock.pending[i] = due ? 0 : elapsed;
+    }
+    clock.epoch = epoch;
+    clock.lastTick = tick;
+    return clock;
+  }
+  function updateDt(system, fixedDt, host) {
+    return prepareUpdate(system, fixedDt, host)?.dt ?? fixedDt;
   }
   function dispose() {
     for (const unsubscribe of clockUnsubscribes.splice(0)) {
@@ -317,6 +347,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     catchupTickQueues: calendar.length || cadenced.length ? catchupTickQueues : null,
     modePartitions,
     updateDt,
+    prepareUpdate,
     noteStepMode,
     /**
      * Advance per-tick drain owners once per fixed step. This is the E2 economy-slice invariant:
@@ -402,37 +433,4 @@ export function isLegacyCatchupPresentationCapability(systemName) {
   const cap = getSystemCapability(systemName);
   const kind = cap && cap.capability;
   return kind === 'hud' || kind === 'voice';
-}
-
-/**
- * Per-function stride gate for systems that stay on the 60 Hz table clock but whose scans
- * (entity-list censuses, ring tests, observers) do not need every step. `holder` is the
- * system object; the accumulator lives on it (transient, never saved). Returns the
- * accumulated dt when the gate fires, else 0. The first call for a key always fires, so a
- * single direct update() call (tests, boot) still does its work; later firings are
- * staggered by a stable per-key phase so owners do not land on the same step.
- * `n` is the stride in 60 Hz steps; accumulating dt means integrators that take the
- * returned dt see the same total time.
- */
-export function strideDt(holder, key, dt, n = 4, state = null) {
-  // Stride only inside the production host (same gate the calendar clock uses). Direct
-  // update() drivers — tests, labs, legacy profiles — keep per-call behavior.
-  if (!isProductionClockState(state)) return dt > 0 ? dt : 1 / 60;
-  let acc = holder.__strideAcc;
-  if (!acc) acc = holder.__strideAcc = Object.create(null);
-  const period = n / 60 - 1e-6;
-  const d = dt > 0 ? dt : 0;
-  let r = acc[key];
-  if (r === undefined) {
-    let h = 0;
-    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
-    // First call fires; the first interval is shortened by the key's phase to stagger owners.
-    acc[key] = { t: 0, need: period - (((h >>> 0) % n) / 60) };
-    return d > 0 ? d : 1 / 60;
-  }
-  r.t += d;
-  if (r.t + 1e-9 < r.need) return 0;
-  const out = r.t;
-  r.t = 0; r.need = period;
-  return out;
 }

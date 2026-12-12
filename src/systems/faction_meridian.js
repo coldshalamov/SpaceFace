@@ -84,7 +84,6 @@ import { faction as MTS } from '../data/factions/mts.js';
 import { hash32, drawSeeded } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hasExplicitPickupAcceptance, finiteWholePickupAmount } from '../core/pickupAcceptance.js';
-import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
 import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
@@ -698,7 +697,7 @@ export const factionMeridian = {
 
   // ── main tick ─────────────────────────────────────────────────────────────
 
-  update(dt, state) {
+  update(dt, state, scans) {
     const mer = ensureMeridianState(state);
     const now = Number(state.simTime) || 0;
     const step = Number(dt) > 0 ? Number(dt) : 1 / 60;
@@ -838,7 +837,7 @@ export const factionMeridian = {
 
     // ── the exchange ledger ──────────────────────────────────────────────────────────
     // Ledger work is simTime-stamped bookkeeping: 15 Hz with the accumulated step.
-    const ledgerStep = strideDt(this, 'ledger', step, 4, state);
+    const ledgerStep = (scans?.ledger ?? step);
     if (ledgerStep <= 0) return;
     const desks = this._desks(state, entities);
     this._tickContracts(state, mer, desks, now);

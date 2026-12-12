@@ -60,7 +60,6 @@ import {
 } from '../missions/frontierReceivingTags.js';
 import { hash32, drawSeeded } from '../core/rng.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
-import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
 import { queryAsteroidField } from '../world/asteroidField.js';
 import { COMMODITIES } from '../data/commodities.js';
@@ -2689,8 +2688,7 @@ export const frontierHomesteads = {
     this._tickLeads(state);
     this._tickDebts(state);
     this._tickDisputes(state);
-    const raidDt = strideDt(this, 'raids', dt, 3, state);
-    if (raidDt > 0) this._tickRaids(state, raidDt);
+    this._tickRaids(state, dt);
     this._tickVendettas(state);
     // Board events dirtied the wanted tag set — reconcile once, on the
     // transition, then ride each tag onto its body. Neither scans entities.

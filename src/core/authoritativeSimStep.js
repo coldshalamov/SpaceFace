@@ -102,12 +102,12 @@ export function createAuthoritativeStepper({
         publishBoundary(tickBoundary);
         postInputPartitions.drainStep(dt, state);
         const queue = updateQueueForThisStep(postInputPartitions, state);
-        const updateDt = postInputPartitions.updateDt;
+        const prepareUpdate = postInputPartitions.prepareUpdate;
         for (let i = 0; i < queue.length; i++) {
           const system = queue[i];
-          const systemDt = updateDt(system, dt, state);
+          const clock = prepareUpdate(system, dt, state);
           if (idleOwners.size && idleOwners.has(system) && system.hasWork(state) === false) continue;
-          system.update(systemDt, state);
+          system.update(clock?.dt ?? dt, state, clock?.work);
         }
         if (deferred) bus?.drainStepDeferred?.();
         if (core?.lifetimeSweep) core.lifetimeSweep(dt, state);
@@ -139,10 +139,10 @@ export function createAuthoritativeStepper({
       finally { if (measure) recordTiming(perf, profile, now, 'core.tickDrains', drainStart); }
 
       const queue = updateQueueForThisStep(postInputPartitions, state);
-      const updateDt = postInputPartitions.updateDt;
+      const prepareUpdate = postInputPartitions.prepareUpdate;
       for (let i = 0; i < queue.length; i++) {
         const system = queue[i];
-        const systemDt = updateDt(system, dt, state);
+        const clock = prepareUpdate(system, dt, state);
         if (idleOwners.size && idleOwners.has(system)) {
           // The probe is the owner's whole cost on a quiet tick; it is timed under its name.
           const t = measure ? now() : 0;
@@ -152,13 +152,13 @@ export function createAuthoritativeStepper({
             continue;
           }
           if (countSystems) tier1.countSystemInvocation(system.name);
-          try { system.update(systemDt, state); }
+          try { system.update(clock?.dt ?? dt, state, clock?.work); }
           finally { if (measure) recordTiming(perf, profile, now, system.name, t); }
           continue;
         }
         if (countSystems) tier1.countSystemInvocation(system.name);
         const t = measure ? now() : 0;
-        try { system.update(systemDt, state); }
+        try { system.update(clock?.dt ?? dt, state, clock?.work); }
         finally { if (measure) recordTiming(perf, profile, now, system.name, t); }
       }
 

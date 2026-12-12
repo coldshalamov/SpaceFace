@@ -45,7 +45,6 @@
 import { faction as HELIX } from '../data/factions/helix.js';
 import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { strideDt } from '../core/catchupPolicy.js';
 import { counted } from '../core/numberFormat.js';
 import { queryTagged, queryTypes, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 
@@ -2043,7 +2042,7 @@ export const factionHelix = {
   },
 
   // ── the tick ────────────────────────────────────────────────────────────────────
-  update(dt, state) {
+  update(dt, state, scans) {
     const now = num(state.simTime);
     if (survivalRunActive(state)) {
       if (isObj(state.helix) && !Number.isFinite(state.helix._campaignPausedAt)) {
@@ -2055,9 +2054,9 @@ export const factionHelix = {
     const hx = ensureHelixState(state);
     const step = Math.max(0, num(dt, 1 / 60));
     const entities = entityListOf(state);
-    if (strideDt(this, 'packs', step, 3, state) > 0) this._tickPacks(state, hx, entities, now);
+    if ((scans?.packs ?? step) > 0) this._tickPacks(state, hx, entities, now);
     this._tickLienDrones(state, hx, entities, now);
-    const deskStep = strideDt(this, 'desks', step, 3, state);
+    const deskStep = (scans?.desks ?? step);
     if (deskStep > 0) this._tickDesks(state, hx, entities, now, deskStep);
     this._tickNotices(state, hx, entities, now, step);
     this._tickFines(state, hx, now);

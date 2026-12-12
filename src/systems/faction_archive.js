@@ -65,7 +65,6 @@ import {
 import { occupantGenerationOf } from '../core/entity.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { hash32 } from '../core/rng.js';
-import { strideDt } from '../core/catchupPolicy.js';
 import { entityIndexFresh, queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 import { LINE_HEAD_TAG } from './lineHeads.js';
 
@@ -2039,11 +2038,11 @@ export const archiveRedaction = {
     return this._anyArchiveBody(state);
   },
 
-  update(dt, state) {
+  update(dt, state, scans) {
     // A dormant arena starts no Adventure field cast and normalizes nothing.
     if (!this.hasWork(state)) return;
     ensureArchiveState(state);
-    if (strideDt(this, 'censors', dt, 3, state) > 0) this._tickCensors(state);
+    if ((scans?.censors ?? dt) > 0) this._tickCensors(state);
     this._tickPageDrones(state, dt);
     this._indexHead(state, dt);
     // The file's clock always runs — forgiveness and amnesty are the Archive's,
@@ -2053,7 +2052,7 @@ export const archiveRedaction = {
     // must never lapse with zero agency because the pilot was docked.
     if (state.mode !== 'flight') return;
     // Desk census / errands / couriers / field cast are proximity and clock work: 20 Hz.
-    const deskDt = strideDt(this, 'desks', dt, 3, state);
+    const deskDt = (scans?.desks ?? dt);
     if (deskDt <= 0) return;
     const desks = this._scanDesks(state);
     this._tickDesk(state, desks);

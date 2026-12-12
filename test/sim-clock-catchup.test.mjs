@@ -321,8 +321,8 @@ test('skip helpers agree with the production catch-up queues on due, non-due, bo
   });
   assert.deepEqual(
     updateQueueForThisStep(partitions, prod(30, 1)).map((s) => s.name),
-    ['physics', 'barkDirector', 'missions'],
-    'due catch-up: cohort-0 owners run alongside table',
+    ['physics', 'barkDirector', 'missions', 'npcJobsRuntime'],
+    'due catch-up keeps low-frequency jobs in the same order as the primary tick',
   );
   assert.equal(shouldSkipSystemThisStep('barkDirector', prod(30, 1)), false);
   assert.equal(shouldSkipSystemOnCatchup('barkDirector', prod(30, 1)), false);
@@ -343,16 +343,17 @@ test('skip helpers agree with the production catch-up queues on due, non-due, bo
   assert.equal(shouldSkipSystemOnCatchup('economy', prod(40, 2)), false);
   assert.deepEqual(
     updateQueueForThisStep(partitions, prod(1, 1)).map((s) => s.name),
-    ['physics', 'barkDirector', 'missions', 'economy'],
+    ['physics', 'barkDirector', 'missions', 'economy', 'npcJobsRuntime'],
     'bootstrap ticks run the whole calendar even on catch-up',
   );
   assert.deepEqual(
     updateQueueForThisStep(partitions, prod(7, 1, { clockWake: { calendar: true } })).map((s) => s.name),
-    ['physics', 'barkDirector', 'missions', 'economy'],
+    ['physics', 'barkDirector', 'missions', 'economy', 'npcJobsRuntime'],
     'a calendar wake runs every owner even on catch-up',
   );
   assert.equal(shouldSkipSystemThisStep('economy', prod(7, 1, { clockWake: { calendar: true } })), false);
-  assert.equal(shouldSkipSystemThisStep('npcJobsRuntime', prod(30, 1)), true, 'near owners never run on catch-up');
+  assert.equal(shouldSkipSystemThisStep('npcJobsRuntime', prod(30, 1)), false);
+  assert.equal(shouldSkipSystemThisStep('npcJobsRuntime', prod(31, 1)), true);
   const legacy = { runtime: { profileId: 'legacy47a' }, tick: 30, simCatchupIndex: 1 };
   assert.deepEqual(
     updateQueueForThisStep(partitions, legacy).map((s) => s.name),

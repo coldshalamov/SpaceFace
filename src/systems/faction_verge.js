@@ -53,7 +53,6 @@ import {
 } from '../data/factions/vergelayers.js';
 import { MACHINE_SITES } from '../data/precursorMachines.js';
 import { rankForState } from './factions.js';
-import { strideDt } from '../core/catchupPolicy.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
@@ -1946,7 +1945,7 @@ export const vergeCourt = {
     return t.level !== v.treatment.level || t.watch !== v.watch.level;
   },
 
-  update(dt, state) {
+  update(dt, state, scans) {
     if (!this.hasWork(state)) return;
     ensureVergeState(state);
     // Keep border posture current even without a machine. Dormant arenas need
@@ -1957,14 +1956,13 @@ export const vergeCourt = {
     }
     this._tickDirectives(state, dt);
     // Mass weigh-ins are an O(machines x bodies) census of stamps that only change on refit.
-    if (strideDt(this, 'measure', dt, 8, state) > 0) this._tickMeasureEngines(state);
+    if ((scans?.measure ?? dt) > 0) this._tickMeasureEngines(state);
     this._tickAppeal(state);
     this._tickJury(state);
     this._tickLineTrial(state);
     // Border authority: posture first so the rings answer with the standing in hand.
     this._tickTreatment(state);
-    const cpDt = strideDt(this, 'checkpoints', dt, 3, state);
-    if (cpDt > 0) this._tickCheckpoints(state, cpDt);
+    this._tickCheckpoints(state, dt);
     this._tickPermits(state, dt);
     this._tickEscort(state, dt);
     this._tickPursuit(state, dt);
