@@ -20,6 +20,7 @@ const NO_BODIES = Object.freeze([]);
 const CENTERS = 0;
 const COLLIDERS = 1;
 const STRIKE_FOOTPRINT = 2;
+const CRAFT_CENTERS = 3;
 
 export function buildStepSpatialQuery(state) {
   let query = STEP_QUERIES.get(state);
@@ -145,9 +146,10 @@ function isSweepCollider(body) {
 
 function appendStepCandidate(body, x, z, radius, kind, out) {
   if (!body?.pos || body.alive === false || (kind === COLLIDERS && !isSweepCollider(body))) return;
+  if (kind === CRAFT_CENTERS && body.type !== 'ship' && body.type !== 'drone') return;
   const dx = body.pos.x - x;
   const dz = body.pos.z - z;
-  const reach = kind === CENTERS ? radius : radius + (body.radius || 0);
+  const reach = kind === CENTERS || kind === CRAFT_CENTERS ? radius : radius + (body.radius || 0);
   if (kind === STRIKE_FOOTPRINT ? Math.max(Math.abs(dx), Math.abs(dz)) <= reach : dx * dx + dz * dz <= reach * reach) {
     out.push(body);
   }
@@ -212,6 +214,12 @@ export function queryStepField(state, pos, radius, radial, contains, out) {
 
 export function queryStepRadius(state, pos, radius, out) {
   return queryStepBodies(state, pos, radius, out, CENTERS);
+}
+
+// Hull fuses ignore passing shots. Filter them in the shared gather, before
+// the sort, instead of repeatedly sorting a volley for every nearby fuse.
+export function queryStepCraft(state, pos, radius, out) {
+  return queryStepBodies(state, pos, radius, out, CRAFT_CENTERS);
 }
 
 export function queryStepColliders(state, pos, radius, out) {

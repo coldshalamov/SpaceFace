@@ -2566,7 +2566,7 @@ export const weapons = {
     }
 
     reserveProjectileCapacity(state, 1, e);
-    const spawned = this.helpers.spawnEntity({
+    const shot = {
       type: 'projectile',
       pos: muzzle,
       vel,
@@ -2579,7 +2579,10 @@ export const weapons = {
       ttl,
       collides: true,
       data,
-    });
+    };
+    const spawned = !isMissile && !data.mortar && !data.returnArc && this.helpers.spawnGunBolt
+      ? this.helpers.spawnGunBolt(shot)
+      : this.helpers.spawnEntity(shot);
     if(spawned)observeProjectileEmission(state,spawned,e);
     if (spawned && opts?.spec && (opts.liveRuntime || attackSpecHasLiveHit(opts.spec))) {
       const { spec, liveRuntime } = opts;

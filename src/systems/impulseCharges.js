@@ -39,7 +39,7 @@ import {
 } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+import { hasActiveSpatialHash, queryNearbyEntities, queryStepCraft } from '../core/spatialQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import {
   appendProximityHullSupplements, DETONATOR_TAG, queryTagMembers, watchProximityHullSpawns,
@@ -760,11 +760,16 @@ export const impulseCharges = {
           ?? (aiData.activity && aiData.activity.targetId)
           ?? aiData.retaliationTargetId)
         : null;
-      const near = stickCandidatesNear(state, dart.pos, triggerRange, this._stickScratch);
+      // A cold hash otherwise falls back to the complete collidables lane,
+      // including every bolt. Only live collidable hulls can trip this fuse.
+      const cold = entityIndexMarked(state.entityIndex) && !hasActiveSpatialHash(state.spatialHash);
+      const near = cold
+        ? queryStepCraft(state, dart.pos, triggerRange, this._stickScratch)
+        : stickCandidatesNear(state, dart.pos, triggerRange, this._stickScratch);
       let hostile = null;
       for (const cand of near) {
         if (!cand || cand.id === dart.id || cand.alive === false || !cand.pos) continue;
-        if (cand.team === dart.team) continue;
+        if ((cold && !cand.collides) || cand.team === dart.team) continue;
         if (cand.type !== 'ship' && cand.type !== 'drone') continue;
         if (fuseTargetId != null && cand.id !== fuseTargetId) continue;
         // stickCandidatesNear degrades to the whole entityList when no spatial hash is live —

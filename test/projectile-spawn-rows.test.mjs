@@ -16,7 +16,9 @@ test('volley holes recycle in lowest-row order, including holes on 32-row bounda
       host._spawnProjectile(pilot, { ...def, defId: def.id }, def, 0, null, false, sim.state, {});
       return sim.state.entityIndex.projectiles.at(-1);
     };
+    const hullSlots = sim.state.transforms.count;
     const wall = Array.from({ length: 99 }, fire);
+    assert.equal(sim.state.transforms.count, hullSlots, 'plain gunfire never allocates hull transforms');
     const retired = [96, 31, 64, 0, 97, 32, 95, 63, 98];
     for (const i of retired) sim.helpers.removeEntity(wall[i].id, { immediate: true });
     assert.equal(projectileStore.high, 95);
@@ -33,5 +35,12 @@ test('volley holes recycle in lowest-row order, including holes on 32-row bounda
     const visible = [];
     projectileStore.visitActive(sim.state.entityIndex.projectiles, b => visible.push(b));
     assert.deepEqual(visible.slice(-next.length), next);
+    assert.equal(sim.state.transforms.count, hullSlots);
+    const missile = WEAPONS.find(w => w.id === 'wpn_missile_rack_m');
+    host._spawnProjectile(pilot, { ...missile, defId: missile.id }, missile, 0, null, true, sim.state, {});
+    const guided = sim.state.entityIndex.projectiles.at(-1);
+    assert.equal(guided.data.kind, 'missile');
+    assert.equal(projectileStore.boundSlot(guided), -1);
+    assert.equal(sim.state.transforms.count, hullSlots + 1, 'guidance keeps a body');
   } finally { sim.dispose(); }
 });

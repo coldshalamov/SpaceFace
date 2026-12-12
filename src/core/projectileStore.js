@@ -75,17 +75,24 @@ export class ProjectileStore {
     return bolt?.id === id ? bolt : null;
   }
 
+  // The row is valid only for this particular occupant. Special ordnance
+  // can also have a flight slot, but still owns its payload on the body.
+  boundSlot(entity) {
+    const slot = entity?._slot;
+    return this.columnBound[slot] && this.entities[slot] === entity ? slot : -1;
+  }
+
   // The world's projectile lane already holds the spawn order. A store slot
   // can be reused before a later projectile leaves that lane, so walking slot
   // numbers directly would scramble ties or include another simulation.
-  visitActive(lane, visit) {
+  visitActive(lane, visit, other = null) {
     if (!lane) return;
     for (let i = 0, n = lane.length; i < n; ++i) {
       const e = lane[i];
-      if (e?.type !== 'projectile' || e.alive === false) continue;
-      const slot = e._slot;
-      const bound = this.columnBound[slot] && this.entities[slot] === e;
-      if (visit(e, bound ? slot : -1) === false) break;
+      if (!e || e.alive === false) continue;
+      if (e.type === 'projectile') {
+        if (visit(e, this.boundSlot(e)) === false) break;
+      } else if (other && other(e, -1) === false) break;
     }
   }
 

@@ -11,6 +11,8 @@
 // window's own tick space so old marks age out with the tape instead of pointing past it.
 
 import { createForceTapeRecorder } from '../sim/forceTape.js';
+import { projectileStore } from '../core/projectileFlight.js';
+import { queryStepRadius } from '../core/spatialQuery.js';
 
 export const KILL_REPLAY_S = 5;
 export const KILL_REPLAY_DT = 1 / 60;
@@ -215,7 +217,7 @@ function recordTape(state) {
 function recordEntityPoses(state, player, recording) {
   // 10 Hz, 30 seconds, at most twelve nearby actors. Never retain live entities.
   const candidates = [];
-  const consider = (entity) => {
+  const consider = (entity, slot = -1) => {
     if (!entity || entity.alive === false || !entity.pos || entity.id == null) return;
     const actualDistance = (entity.pos.x - player.pos.x) ** 2 + (entity.pos.z - player.pos.z) ** 2;
     if (entity !== player && actualDistance > 1400 ** 2) return;
@@ -225,18 +227,22 @@ function recordEntityPoses(state, player, recording) {
     // A field of small rocks must not evict the visited landmark or the pilot.
     const distance = actualDistance - (entity === player ? 2e12 : authored ? 1e12 : 0);
     const at = candidates.findIndex((row) => row.distance > distance);
-    if (at < 0) { if (candidates.length < ADVENTURE_POSE_ACTORS) candidates.push({ entity, distance }); }
-    else { candidates.splice(at, 0, { entity, distance }); candidates.length = Math.min(candidates.length, ADVENTURE_POSE_ACTORS); }
+    if (at < 0) { if (candidates.length < ADVENTURE_POSE_ACTORS) candidates.push({ entity, distance, slot }); }
+    else { candidates.splice(at, 0, { entity, distance, slot }); candidates.length = Math.min(candidates.length, ADVENTURE_POSE_ACTORS); }
   };
-  if (state.entityList) for (const entity of state.entityList) consider(entity);
-  else state.entities?.forEach(consider);
+  // Projectiles share the step grid with pilots. Visit that one local slice
+  // in stable order and copy scalars now, before any slot can be recycled.
+  if (state.entityList) {
+    const nearby = queryStepRadius(state, player.pos, 1400, []);
+    projectileStore.visitActive(nearby, consider, consider);
+  } else state.entities?.forEach(entity => consider(entity));
   for (const row of state.world?.dressing?.rows || []) consider(row);
-  const poses = candidates.map(({ entity }) => ({
+  const poses = candidates.map(({ entity, slot }) => ({
     tick: state.tick, id: String(entity.id), generation: entity.occupantGeneration || 0,
     x: Number(entity.pos.x) || 0, z: Number(entity.pos.z) || 0,
     heading: Number(entity.rot) || 0, type: String(entity.type || ''),
-    player: entity === player, team: entity.team || 0,
-    radius: entity.data?.visualRadius || entity.radius || entity.collisionRadius || 0,
+    player: entity === player, team: (slot >= 0 ? projectileStore.team[slot] : entity.team) || 0,
+    radius: entity.data?.visualRadius || (slot >= 0 ? projectileStore.radius[slot] : entity.radius) || entity.collisionRadius || 0,
     visual: entity.data?.lootTableId || entity.data?.defId || entity.data?.hullDefId || null,
     weaponId: entity.data?.weaponId || null,
     silhouette: entity.data?.silhouette || null, factionId: entity.factionId || entity.data?.factionId || null,

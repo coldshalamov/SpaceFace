@@ -18,6 +18,7 @@
 
 import { laneCore } from './crowdCore/loader.js';
 import { ProjectileStore } from './projectileStore.js';
+import { DEFAULT_MASK, SimVector3 } from './entity.js';
 
 export const GHOST_RESYNC_EPS2 = 1e-4;
 const fr = Math.fround;
@@ -97,6 +98,24 @@ const boltFields = {
   ttl: boltField('life'), radius: boltField('radius'),
 };
 
+// Ordinary gunfire has no rigid body, ship systems, attachments or transform
+// table slot. Keep only a view for the ordered world index, fields, attack
+// listeners and saves. Its world-space vectors also retain the final pose
+// after a row is freed. Local f32 flight still has one owner below.
+export function makeGunBoltView(spec, id) {
+  const pos = new SimVector3().copy(spec.pos);
+  return {
+    id, type: 'projectile', alive: true,
+    pos, prevPos: pos.clone(), vel: new SimVector3().copy(spec.vel),
+    rot: spec.rot, prevRot: spec.rot, angVel: 0,
+    bank: 0, prevBank: 0, pitch: 0, prevPitch: 0,
+    mass: spec.mass, hull: 1, hullMax: 1, collides: true, collisionMask: DEFAULT_MASK.projectile,
+    team: spec.team, ownerId: spec.ownerId, factionId: spec.factionId,
+    flags: { boosting: false, docked: false, invuln: false, noInterp: false },
+    ttl: spec.ttl, radius: spec.radius, data: spec.data,
+  };
+}
+
 export function bindBoltColumns(entity, tick = 0) {
   if (entity.type !== 'projectile' || entity.data?.kind !== 'bullet') return;
   const life = entity.ttl, radius = entity.radius;
@@ -146,8 +165,8 @@ export function bindBoltAttackRuntime(entity, runtime) {
 }
 
 export function projectileDamage(entity) {
-  const slot = entity?._slot;
-  return store.columnBound[slot] && store.entities[slot] === entity ? store.damage[slot] : entity?.data?.damage;
+  const slot = store.boundSlot(entity);
+  return slot >= 0 ? store.damage[slot] : entity?.data?.damage;
 }
 
 export function freeProjectileSlot(entity) {
@@ -158,9 +177,8 @@ export function freeProjectileSlot(entity) {
 }
 
 export function projectileRadius(entity) {
-  const slot = entity._slot;
-  return store.columnBound[slot] && store.entities[slot] === entity
-    ? store.radius[slot] : entity.radius;
+  const slot = store.boundSlot(entity);
+  return slot >= 0 ? store.radius[slot] : entity.radius;
 }
 
 /** Fly the live projectile list in persistent slots, publishing the result to each entity. */

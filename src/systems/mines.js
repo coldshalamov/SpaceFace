@@ -27,7 +27,7 @@ import { scalarHitToDamagePacket, npcCrossfireAdmits } from '../combat/damage.js
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { currentChainWreckWitness, isThrownMassTag } from '../combat/killCausality.js';
 import { Masks } from '../core/entity.js';
-import { queryStepColliders, queryStepRadius, queryStepStrikeCandidates, syncStepSpatialQuery } from '../core/spatialQuery.js';
+import { queryStepColliders, queryStepCraft, queryStepStrikeCandidates, syncStepSpatialQuery } from '../core/spatialQuery.js';
 import { discEntryFraction } from './spawnClearance.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSwarmSpecialistRun } from '../data/swarmSpecialists.js';
@@ -470,10 +470,9 @@ export const mines = {
     let bestDistance = Infinity;
     const scratch = this._triggerScratch || (this._triggerScratch = []);
     const lane = state.entityIndex?.shipLike || state.entityList;
-    queryStepRadius(state, mine.pos, r, scratch);
+    queryStepCraft(state, mine.pos, r, scratch);
     for (const e of scratch) {
       if (!e || !e.alive || e.id === mine.id || !e.pos) continue;
-      if (!TRIGGER_TYPES.has(e.type)) continue;
       if (playerOrdnance) {
         if (grace && e.id === playerId) continue;
       } else {

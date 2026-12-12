@@ -1,7 +1,7 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
 import { bindEntityTransform, releaseEntityTransform } from './transformTable.js';
-import { bindBoltColumns, freeProjectileSlot, projectileStore } from './projectileFlight.js';
+import { bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStore } from './projectileFlight.js';
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
@@ -459,10 +459,15 @@ export const core = {
       return sealFastEntity(e);
       } catch (error) { releaseEntityTransform(state.transforms, e); throw error; }
     };
-    const spawnEntity = (spec) => {
+    const spawnIndexed = (spec, plainGun) => {
       const index = ensureEntityIndex(state);
       reconcileEntityIndexSource(index, state.entityList);
-      const e=constructEntity(spec),id=e.id;
+      const e = plainGun ? makeGunBoltView(spec, allocateEntityId(state)) : constructEntity(spec);
+      const id = e.id;
+      if (plainGun) {
+        stampOccupantGeneration(state, e);
+        stampAttackSource(state, e);
+      }
       bindBoltColumns(e, state.tick);
       const entities = state.entities, hadKey = entities.has(id);
       entities.set(id, e);
@@ -478,6 +483,8 @@ export const core = {
       bus.emit('entity:spawned', { id, type: e.type, entity: e });
       return e;
     };
+    const spawnEntity = (spec) => spawnIndexed(spec, false);
+    const spawnGunBolt = (spec) => spawnIndexed(spec, true);
     // The normal allocator/constructor is shared; only publication is staged.
     const stageEntitySpawn = (spec) => {
       const index=ensureEntityIndex(state);reconcileEntityIndexSource(index,state.entityList);
@@ -693,7 +700,7 @@ export const core = {
     // that legitimately keep receipts for cross-step settlement — for the price of two small
     // allocations per corpse. Fresh literals keep retention safe for every listener.
     Object.assign(ctx.helpers, {
-      spawnEntity, stageEntitySpawn, getEntity, removeEntity, removeEntitiesAtIndices, queryRadius, player,
+      spawnEntity, spawnGunBolt, stageEntitySpawn, getEntity, removeEntity, removeEntitiesAtIndices, queryRadius, player,
       entityIndex: () => ensureEntityIndex(state),
       markEntityVisualChanged,
       requestPresentationRebuild,
