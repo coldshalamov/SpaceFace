@@ -142,7 +142,8 @@ async function startWorker(tag) {
   const previousSelf = globalThis.self;
   const posts = [];
   const listeners = [];
-  globalThis.self = { postMessage(message) { posts.push(message); for (const fn of listeners) fn(message); } };
+  // Rapier reads self.performance on its first solve, just as it does in a browser worker.
+  globalThis.self = { performance, postMessage(message) { posts.push(message); for (const fn of listeners) fn(message); } };
   const url = new URL(`${WORKER.href}?${tag}-${Date.now()}`);
   const taps = [];
   const hook = registerHooks({
@@ -351,7 +352,7 @@ function assertParity(leanLane, legacyLane, label) {
 
 test('a drain never blocks: one event per frame at a spent budget, in order, markers after their records', async (t) => {
   const previousSelf = globalThis.self;
-  globalThis.self = { postMessage() {} };
+  globalThis.self = { performance, postMessage() {} };
   t.after(() => { if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf; });
   const { writeLeanTurnRecords, buildLeanDurable } = await import(`${WORKER.href}?budget-${Date.now()}`);
   const { SimEventRingProducer } = await import('../src/core/simEventRing.js');
@@ -479,7 +480,7 @@ function fakeTable() {
 
 async function leanWorkerModule(t, tag) {
   const previousSelf = globalThis.self;
-  globalThis.self = { postMessage() {} };
+  globalThis.self = { performance, postMessage() {} };
   t.after(() => { if (previousSelf === undefined) delete globalThis.self; else globalThis.self = previousSelf; });
   return import(`${WORKER.href}?${tag}-${Date.now()}`);
 }
