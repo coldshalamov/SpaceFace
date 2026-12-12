@@ -133,6 +133,12 @@ function driveToFirstPlan(h) {
   h.bus.emit('run:loadoutReady', { source: 'test' });
   h.bus.emit('run:openingPrepareRequested', { source: 'test' });
   assert.equal(h.state.run.phase, 'draft', 'the opening stop is the armory');
+  const picks = h.state.run.pilot.banked;
+  for (let i = 0; i < picks; i++) {
+    assert.ok(h.state.run.pilot.offer?.cards.length, 'the checkpoint pays its catch-up hand before launch');
+    h.bus.emit('run:pilotCardRequested', { index: 0 });
+  }
+  assert.equal(h.state.run.pilot.banked, 0);
   h.bus.emit('run:draftResolved', {});
   for (let i = 0; i < 6 && h.state.run.phase !== 'wave_intro'; i += 1) {
     survivalRun.update(DT);
@@ -241,12 +247,13 @@ test('the checkpoint armory stocks a deeper shelf than wave 0 — never an empty
   );
 });
 
-test('the gate: an unearned checkpoint stays locked — stars are the only key', () => {
+test('rooms can open at zero stars while their checkpoints still require a champion clear', () => {
   resetMeta();
   // A fresh ladder banks no checkpoint: the only zone row the door can offer is Round 1.
   const fresh = emptySwarmLadder();
   assert.equal(swarmArenaIsUnlocked(fresh, 'helios_core'), true, 'the Foundry is always open');
-  assert.equal(swarmArenaIsUnlocked(fresh, 'lagrange_crucible'), false, 'stars gate the next room');
+  assert.equal(swarmArenaIsUnlocked(fresh, 'lagrange_crucible'), true, 'Lagrange is a starting room');
+  assert.equal(swarmArenaIsUnlocked(fresh, 'cinder_sluice'), false, 'stars gate the later rooms');
 
   // The door's own rule — zones 0..rec.checkpoint, anything deeper clamps back to the
   // earned deepest pick. On a fresh ladder every bought-wave pick fails that test.

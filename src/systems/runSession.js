@@ -52,7 +52,8 @@ import { SWARM_BOSS_FIRST } from '../data/swarmMode.js';
 import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
-  SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX, SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID,
+  SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
+  SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID,
   SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
 import {
   SWARM_LEGENDARY_RECORD_KIND,
@@ -64,6 +65,19 @@ import {
 
 /** At most this many hands are dealt per round break; surplus level-ups carry to the next break. */
 const PILOT_HANDS_PER_BREAK = 2;
+
+// fh2-deal-reply — the trajectory pairs the second earned hand's partner slot answers: parallel
+// fire (+1 Shot) takes a bank (Bounce) or penetration (Pierce); a force pick (Knockback or
+// Strong Mind) takes reach (Long Reel) or extra grip (Wide Mind); a handling pick (Long Reel or
+// Wide Mind) takes the force (Strong Mind). Ranked first picks outside this table fall back to
+// partnersOf in the draw; eligibility and caps still gate every candidate.
+const DEAL_REPLY_PARTNER_IDS = Object.freeze({
+  [SWARM_RANK_SHOT_ID]: Object.freeze([SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID]),
+  [SWARM_RANK_KNOCK_ID]: Object.freeze([SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID]),
+  [SWARM_RANK_MIND_ID]: Object.freeze([SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID]),
+  [SWARM_RANK_LONG_REEL_ID]: Object.freeze([SWARM_RANK_MIND_ID]),
+  [SWARM_RANK_WIDE_ID]: Object.freeze([SWARM_RANK_MIND_ID]),
+});
 
 // Named combos (fh2-feel-swarm-curve-32): the first live occurrence of a ranked pair in a
 // run fires run:comboSeen once. Detection reconstructs each occurrence from receipts the
@@ -1145,7 +1159,7 @@ export const runSession = {
    * or not at all). The wild slot can carry the Tumbler at the round-four break, a forced
    * legendary at the round-five boss break, or a rare legendary from round six.
    */
-  _drawPilotCards(state, run) {
+  _drawPilotCards(state, run, replyTo = null) {
     const rng = state && typeof state.rng === 'function' ? state.rng : null;
     if (!rng) return null;
     const pilot = run.pilot;
@@ -1206,8 +1220,10 @@ export const runSession = {
         if (rank > anchorRank) { anchor = id; anchorRank = rank; }
       }
       if (anchor && pickedIds.length < 2) {
-        const partnerIds = new Set(partnersOf(anchor).map((row) => row.id));
-        drawFrom(eligible.filter((card) => partnerIds.has(card.id) && !pickedIds.includes(card.id)));
+        const replyIds = DEAL_REPLY_PARTNER_IDS[replyTo];
+        const reply = replyIds && regularEligible.filter(card => replyIds.includes(card.id) && !pickedIds.includes(card.id));
+        const partnerIds = reply?.length ? null : partnersOf(anchor).map(row => row.id);
+        drawFrom(reply?.length ? reply : eligible.filter(card => partnerIds.includes(card.id) && !pickedIds.includes(card.id)));
       }
     }
 
@@ -1543,7 +1559,11 @@ export const runSession = {
   _dealPilotHand() {
     const run = this._pilotRun(this.state);
     if (!run || run.pilot.offer || run.pilot.banked <= 0) return false;
-    const cards = this._drawPilotCards(this.state, run);
+    // With one level per round the second pick usually comes at the NEXT break.
+    // Read the committed choice from the pilot so a save between rounds works too.
+    const nodes = run.pilot.nodes;
+    const replyTo = !this._openingDraft && nodes?.length === 1 ? nodes[0] : null;
+    const cards = this._drawPilotCards(this.state, run, replyTo);
     if (!cards || cards.length === 0) return false;
     const next = forkRun(run, 'pilot');
     if (!next) return false;
