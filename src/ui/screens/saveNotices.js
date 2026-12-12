@@ -23,6 +23,9 @@ const REASON_WORD = Object.freeze({
   compressed_envelope: 'the file needs the full load to open',
 });
 
+// A stamp this far ahead of the clock is a different clock's, not a save from "today".
+const FUTURE_STAMP_SLACK_MS = 5 * 60 * 1000;
+
 function slotWord(id) {
   if (id == null || id === '') return 'a slot';
   const key = String(id);
@@ -35,10 +38,15 @@ function reasonWord(reason) {
   return 'it could not be used';
 }
 
-/** How old the restored generation is, relative to now. */
+/**
+ * How old the restored generation is, relative to now. A stamp that is missing, unreadable or in the
+ * future (a clock that moved, a copy from another machine) is "date unknown": the line never
+ * guesses a time, and so never calls an unstamped save "filed earlier today" like a brand-new one.
+ * The save system sends `savedAt: null` when the previous generation carried no stamp.
+ */
 export function generationAge(savedAt, now = Date.now()) {
   const t = Date.parse(savedAt || '');
-  if (!Number.isFinite(t)) return 'an earlier generation';
+  if (!Number.isFinite(t) || t - now > FUTURE_STAMP_SLACK_MS) return 'date unknown';
   const days = Math.floor((now - t) / 86400000);
   if (days <= 0) return 'filed earlier today';
   if (days === 1) return '1 day older';
