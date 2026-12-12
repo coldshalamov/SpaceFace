@@ -800,6 +800,20 @@ export function alienSitesForSector(sectorId) {
   return Object.values(ALIEN_SITES).filter((site) => site.sectorId === sectorId);
 }
 
+/** SiteId -> first shepherd (in list order) for that site. Shepherds without a
+ *  ecology siteId are skipped; later shepherds on a shared site never replace
+ *  the first, matching a linear find over the same list. */
+export function buildShepherdBySite(shepherds) {
+  const bySite = new Map();
+  for (const shepherd of shepherds || []) {
+    const siteId = shepherd && shepherd.data && shepherd.data.ecology
+      ? shepherd.data.ecology.siteId : null;
+    if (siteId == null || bySite.has(siteId)) continue;
+    bySite.set(siteId, shepherd);
+  }
+  return bySite;
+}
+
 // ── Public read helpers (doc 08 §8 API surface) ──────────────────────────────────────────────
 
 function siteOverride(state, sectorId) {

@@ -21,6 +21,7 @@ import {
   planInfestationModules,
   planPhantomContacts,
   pointContaminationAt,
+  buildShepherdBySite,
   recordContaminationKnowledge,
   scannerBiologyLabel,
   EXPOSURE_MODEL,
@@ -555,7 +556,7 @@ function tickAmbientDrifter(world, state, ae, sectorId, player, dt) {
     strainId: null,
   });
   const rec = siteRecord(state, ref.faunaKey);
-  tickFauna(world, e, site, rec, true, [], player, now, dt, sectorId, false, false, stealthMult(state), [e]);
+  tickFauna(world, e, site, rec, true, null, player, now, dt, sectorId, false, false, stealthMult(state), [e]);
 }
 const AMBIENT_DRIFT_SITE_CACHE = {};
 
@@ -1811,9 +1812,11 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
       const sp = faunaSpeciesById(e.data.ecology.speciesId);
       if (sp && sp.relay) faunaCache.shepherds.push(e);
     }
+    faunaCache.shepherdBySite = buildShepherdBySite(faunaCache.shepherds);
   }
   const fauna = faunaCache.fauna;
-  const shepherds = faunaCache.shepherds;
+  // Relay membership and site belong to the same versioned cast.
+  const shepherdBySite = faunaCache.shepherdBySite;
   tickDiscoverySound(world, fauna, 'fauna', player, Number(state.simTime) || 0);
   // Note: no early return on empty fauna — vignettes, tolls, and relay pulses still fire
   // in contaminated sectors whose cast is empty (falseFauna sites, harvested-out sites).
@@ -2262,7 +2265,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
       // A kelp strand is a physics chain: its bodies are placed by the physics owner and bound
       // by tickKelpStrands, never walked by kinematic steering.
       if (eco.kelpRoot || eco.kelpRootId != null) continue;
-      tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, sectorId,
+      tickFauna(world, e, site, rec, coherent, shepherdBySite, player, now, dt, sectorId,
         predatorAlive, weatherSlow, stealthM, fauna);
     }
   }
@@ -2774,7 +2777,7 @@ function tickKelpStrands(world, state, fauna, player, now, dt, hasKelp) {
   }
 }
 
-function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, sectorId,
+function tickFauna(world, e, site, rec, coherent, shepherdBySite, player, now, dt, sectorId,
   predatorAlive = false, weatherSlow = false, stealthM = 1, siteFauna = null) {
   const state = world && world.state;
   const eco = e.data.ecology;
@@ -3018,7 +3021,7 @@ function tickFauna(world, e, site, rec, coherent, shepherds, player, now, dt, se
   }
 
   // Relay broadcast: coherent fauna bias headings toward the shepherd's slow consensus turn.
-  const shepherd = shepherds.find((s) => s.data.ecology.siteId === site.siteId);
+  const shepherd = shepherdBySite ? (shepherdBySite.get(site.siteId) || null) : null;
 
   // ── AE-124 (G10) lure override: a burning lure outranks the player plume for
   // heat-sensitive drives until it burns out. ──
