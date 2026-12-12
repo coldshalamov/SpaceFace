@@ -422,6 +422,46 @@ export class LoadSession {
     return !this.aborted;
   }
 
+  // A tow can be outside the camera census but already connected to the pilot
+  // on the incoming side. Admit both ends before the departing mesh sweep. Read
+  // the small live line table, never the sector's entity list.
+  bindSectorRoster(state, ids = new Set(), rows = null) {
+    if (this.aborted) return;
+    const pilot = state.entities?.get?.(state.playerId);
+    const retain = (id, generation) => {
+      if (id == null || ids.has(id)) return;
+      const body = state.entities?.get?.(id);
+      if (!body || body.alive === false || body._noMesh
+          || (generation != null && body.occupantGeneration !== generation)) return;
+      ids.add(id);
+      rows?.push(body);
+    };
+    if (pilot && pilot.alive !== false) {
+      retain(state.playerId);
+      const lines = state.combat?.attachments?.byId;
+      const tether = state.player?.tether;
+      if (tether?.active && (!tether.attachmentId || !lines)) retain(tether.targetId, tether.targetGeneration);
+      for (const key in lines) {
+        const line = lines[key];
+        if (line?.state !== 'active') continue;
+        if (line.ownerId === state.playerId && (line.ownerGeneration == null || line.ownerGeneration === pilot.occupantGeneration)) {
+          retain(line.targetId, line.targetGeneration);
+        } else if (line.targetId === state.playerId && (line.targetGeneration == null || line.targetGeneration === pilot.occupantGeneration)) {
+          retain(line.ownerId, line.ownerGeneration);
+        }
+      }
+    }
+    this.roster.liveSectorFirstFlightIds = ids;
+  }
+
+  armSectorAdmission(state, serial) {
+    if (this.aborted || (this.holds.sectorShellAdmission && this.holds.sectorShellAdmissionSerial === serial)) return;
+    this.holds.sectorShellAdmission = true;
+    this.holds.sectorShellAdmissionSerial = serial;
+    this.roster.arrivalIds = null;
+    this.bindSectorRoster(state);
+  }
+
   /** Run `fn(reason)` once when this session aborts (immediately when it already has). */
   onAbort(fn) {
     if (typeof fn !== 'function') return () => {};
@@ -464,6 +504,10 @@ export class LoadSession {
       try { iter.return(); } catch (_) { /* best effort */ }
     }
     this.roster.arrivalIter = null;
+    this.roster.arrivalIds = null;
+    this.roster.liveSectorFirstFlightIds = null;
+    holds.sectorShellAdmission = false;
+    holds.sectorShellAdmissionSerial = null;
     const watch = this.veil.stallWatch;
     this.veil.stallWatch = null;
     if (watch && typeof watch.stop === 'function') {

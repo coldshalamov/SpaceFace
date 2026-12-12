@@ -12215,7 +12215,7 @@ export function createSectorEnterMaterializer({
           && state.world.enterSerial !== enterEpoch)) {
         return { skipped: true, reason: 'stale-enter-superseded' };
       }
-      if (state.mode !== 'flight') {
+      if (state.mode !== 'flight' && state.mode !== 'paused') {
         drainDeferredEnterMaterializers(state, sector);
         return { skipped: true, reason: 'not-flight' };
       }
@@ -12685,14 +12685,11 @@ export function createSectorEnterMaterializer({
             }
           }
           presentation.length = 0;
+          // Publish the census we just built, including any retained tow,
+          // before releasing the old scene. A delayed cook must stamp nothing.
+          if (cookStale()) return cookSuperseded;
+          getLoadSession(state).bindSectorRoster(state, cookSeen, firstFlightEntities);
         }
-        // A superseded cook stamps nothing and sweeps nothing: its late id-set could
-        // land after the live cook's own, and its departing sweep would dispose
-        // live-mounted meshes under the new world's relevance test.
-        if (cookStale()) return cookSuperseded;
-        getLoadSession(state).roster.liveSectorFirstFlightIds = new Set(
-          firstFlightEntities.map((entity) => entity && entity.id).filter((id) => id != null),
-        );
         // Departing a dense sector sweeps hundreds of mounted meshes through GL dispose —
         // the same brick class the build drain below slices, so it rides the same clock.
         this._meshReleaseBatchBegin?.();

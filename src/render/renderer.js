@@ -13918,11 +13918,13 @@ export const render = {
     const captureLiveSectorCookStale = () => {
       const cookWorld = state.world;
       const cookRender = state.render;
+      const cookSession = getLoadSession(state);
       const cookEnterSerial = cookWorld && cookWorld.enterSerial;
       const cookSectorId = cookWorld && cookWorld.currentSectorId;
       const cookGeneration = this._liveSectorCookGeneration;
       return (expectedGeneration = cookGeneration) => !rendererGenerationIsActive()
         || this.state !== state || state.world !== cookWorld || state.render !== cookRender
+        || cookSession.aborted || getLoadSession(state) !== cookSession
         || !cookWorld || cookWorld.enterSerial !== cookEnterSerial
         || cookWorld.currentSectorId !== cookSectorId
         || this._liveSectorCookGeneration !== expectedGeneration;
@@ -18568,9 +18570,7 @@ export const render = {
     // The sim's enter step asks the render owner to arm the arrival hold (an intent, not a write
     // into render state): the hold and its epoch stamp live on this launch's LoadSession.
     state.render.armSectorShellAdmission = (enterSerial) => {
-      const holds = getLoadSession(this).holds;
-      holds.sectorShellAdmission = true;
-      holds.sectorShellAdmissionSerial = enterSerial;
+      getLoadSession(this).armSectorAdmission(state, enterSerial);
     };
     // Mirror of the listener's continuous branch (the arm site below): a live-GPU
     // continuous enter always takes the handoff hold, so the same deferred-FIFO
@@ -20315,8 +20315,7 @@ export const render = {
       this._updateHazardVisuals(sector);
       if (state.mode === 'loading' && sector) getLoadSession(this).opening.pendingPostOpeningSector = sector;
       if (state.mode !== 'loading' && continuous !== true && exactSectorId) {
-        getLoadSession(state).holds.sectorShellAdmission = true;
-        getLoadSession(state).holds.sectorShellAdmissionSerial = enterEpoch != null ? enterEpoch : null;
+        getLoadSession(state).armSectorAdmission(state, enterEpoch ?? null);
         // The roster census + reserve ride the residency service's slice clock —
         // the publish stamps on completion a beat or two later, which is safe:
         // readers fail open on the unset fields (miss accounting skips early).
@@ -25351,7 +25350,10 @@ export const render = {
   // see the previous roster or the new complete one.
   *_publishArrivalRosterSteps(exactSectorId, batchRows = 1024) {
     const state = this.state;
-    if (!state || state.mode !== 'flight' || !exactSectorId) return null;
+    if (!state || (state.mode !== 'flight' && state.mode !== 'paused') || !exactSectorId) return null;
+    const session = getLoadSession(this);
+    const world = state.world;
+    const serial = world?.enterSerial;
     // The roster census has no sector predicate: every live typed entity on stage is
     // roster-eligible, including foreign-claimed visitors and adopted actors whose
     // canonical stamp names another sector (e.homeSectorId outlives a cross-sector
@@ -25391,7 +25393,10 @@ export const render = {
         } catch (_) { /* a root without leaves keeps its type key */ }
       }
     }
-    getLoadSession(this).roster.arrivalIds = new Set(roster.ids);
+    if (session.aborted || getLoadSession(this) !== session || this.state !== state
+        || state.world !== world || world?.enterSerial !== serial
+        || (world?.currentSectorId && world.currentSectorId !== exactSectorId)) return null;
+    session.roster.arrivalIds = new Set(roster.ids);
     this._arrivalRosterPresentOrigin = roster.presentOrigin;
     if (state.render) {
       state.render.arrivalRoster = {
