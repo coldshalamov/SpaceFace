@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MeshStandardMaterial } from 'three';
+import { Group, MeshStandardMaterial } from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import {
   createShipMicroMotionTracker,
@@ -35,6 +35,38 @@ function createMockMesh() {
     },
   };
 }
+
+test('ship micro-motion: one pose per occupant composes powered bank and recoil once', () => {
+  const tracker = createShipMicroMotionTracker();
+  const entity = { id: 42, type: 'ship', occupantGeneration: 3, rot: 0,
+    vel: { x: 50, z: 0 }, bank: 0.14, pitch: 0.06, flags: {} };
+  const mesh = createMockMesh();
+  const hull = mesh.userData.hull = new Group();
+  hull.matrixAutoUpdate = false;
+  function present(time) {
+    hull.rotation.set(entity.bank, 0.17, entity.pitch);
+    tracker.updateCraftMicroMotion(entity, mesh, time, 0.016, { motionReduce: true });
+    return tracker.peekRecord(entity.id);
+  }
+  const rec = present(1);
+  const pose = rec.localPose;
+  const expected = new Group();
+  expected.rotation.set(rec.turnBank, 0.17, entity.pitch);
+  expected.scale.copy(hull.scale);
+  expected.updateMatrix();
+  assert.ok(expected.matrix.elements.every((v, i) => Math.abs(v - hull.matrix.elements[i]) < 1e-6));
+  tracker.onFire({ ownerId: entity.id, weaponId: 'wpn_railgun_m', hardpointIdx: 0 });
+  assert.equal(present(1.016).localPose, pose);
+  assert.ok(pose.x < 0);
+  assert.equal(hull.matrix.elements[12], pose.x);
+  assert.equal(entity.bank, 0.14);
+  assert.equal(entity.pitch, 0.06);
+  entity.occupantGeneration++;
+  const replacement = present(1.032);
+  assert.notEqual(replacement.localPose, pose);
+  assert.equal(replacement.recoilX, 0);
+  assert.equal(hull.matrix.elements[12], 0);
+});
 
 test('ship micro-motion: weapon fire induces recoil kick and spring-damped recovery', () => {
   const tracker = createShipMicroMotionTracker();

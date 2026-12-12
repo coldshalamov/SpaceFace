@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { render } from '../src/render/renderer.js';
 import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { isPhysicsBoundWholeHulk } from '../src/data/wholeShipVisualIdentity.js';
@@ -67,12 +67,6 @@ test('late physics binding retires a running scale-in and spiral tilt', () => {
 });
 
 test('snapshot bank and pitch cannot tilt a physics-bound hulk', () => {
-  const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const method = source.match(/  _applyPresentationPose\([^]*?\n  \},/)[0];
-  const ownerMethod = new Function('applySnapshotPoseToMesh', 'snapshotHasEntityGeneration',
-    'poseSpanAlpha', 'LOOP_FIXED_DT', 'POSE_JUMP_WU', 'attributePoseJump', 'isPhysicsBoundWholeHulk',
-    `return { ${method} };`)(sf.applySnapshotPoseToMesh, sf.snapshotHasEntityGeneration,
-    sf.poseSpanAlpha, 1 / 60, Infinity, () => {}, isPhysicsBoundWholeHulk);
   const fence = sf.createSnapshotFence({ capacity: 4 });
   const snapshot = fence.beginPack(1, 0, 0);
   const index = snapshot.write(9, 0, 100, 0, 200, 0, Math.sin(0.25), 0, Math.cos(0.25), 1, 1, 1, 0);
@@ -80,7 +74,7 @@ test('snapshot bank and pitch cannot tilt a physics-bound hulk', () => {
   snapshot.setGeneration(index, 1);
   fence.commit();
   const entity = wreck(9);
-  const owner = { ...ownerMethod, _presentationWorld: { entityIds: Uint32Array.of(9),
+  const owner = { _applyPresentationPose: render._applyPresentationPose, _presentationWorld: { entityIds: Uint32Array.of(9),
     slotGenerations: Uint32Array.of(1), bank: Float32Array.of(0.3), pitch: Float32Array.of(0.2) },
     _snapshotFence: fence, _frameMembrane: { origin: { x: 0, z: 0 } },
     state: { entities: new Map([[9, entity]]), accumulator: 0, render: {} } };

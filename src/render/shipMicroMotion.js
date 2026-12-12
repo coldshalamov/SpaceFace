@@ -72,6 +72,7 @@
 
 import { resolveRcsFirings, resolveActuatorScale } from './rcsJets.js';
 import { massYieldScale } from './bodyImpactCompression.js';
+import { applyLocalMotionPose, createPoseOffsetRecord } from './instanceLayer/poseOffsets.js';
 import { resolveGunHullNudge } from './feel.js';
 export { massYieldScale } from './bodyImpactCompression.js';
 import {
@@ -800,10 +801,17 @@ export function createShipMicroMotionTracker() {
     busRef.emit('ship:contactSquash', contactSquashPayload);
   }
 
-  function getRecord(entityId) {
+  function getRecord(entityId, generation = null) {
     let rec = craftMotion.get(entityId);
+    if (rec && generation != null && rec.generation != null && generation !== rec.generation) {
+      clearRecordMeshRefs(rec);
+      spiralDone.delete(entityId);
+      rec = null;
+    }
+    if (rec && generation != null) rec.generation = generation;
     if (!rec) {
       rec = {
+        generation, localPose: createPoseOffsetRecord(),
         // Recoil state (spring damped)
         recoilX: 0,
         recoilVelX: 0,
@@ -1900,10 +1908,6 @@ export function createShipMicroMotionTracker() {
       }
     }
   }
-  function applyWeaponFinGlow(weapons, heat) {
-    const glow = finGlowForHeat(heat, finGlowScratch);
-    for (let i = 0; i < weapons.length; i++) writeFinGlow(weapons[i], glow);
-  }
 
   // God-rank running lights: scale whatever the damage driver just wrote this frame (its
   // authored base, flicker and all) by the rank light scale. The damage driver rewrites
@@ -1939,6 +1943,21 @@ export function createShipMicroMotionTracker() {
     rec.rankNavScale = lightScale;
   }
 
+  // One local pose per occupant. Snapshot sync still owns the root and primary bank.
+  function commitHullPose(hull, rec, scaleX = 1, scaleY = 1, scaleZ = 1) {
+    const motion = rec.localPose;
+    motion.positionValid = motion.yawValid = true;
+    const scaled = scaleX !== 1 || scaleY !== 1 || scaleZ !== 1;
+    motion.scaleValid = !!hull.scale && (scaled || rec.hullScaleDirty === true);
+    if (motion.scaleValid) {
+      motion.sx = rec.hullScaleX * scaleX;
+      motion.sy = rec.hullScaleY * scaleY;
+      motion.sz = rec.hullScaleZ * scaleZ;
+      rec.hullScaleDirty = scaled;
+    }
+    applyLocalMotionPose(hull, motion);
+  }
+
   function updateCraftMicroMotion(entity, mesh, simTime, frameDt, options = {}) {
     if (!entity || !mesh) return;
     const hull = mesh.userData && mesh.userData.hull;
@@ -1947,7 +1966,8 @@ export function createShipMicroMotionTracker() {
     const reducedMotion = options.motionReduce === true;
     const dt = Math.min(0.05, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
     if (dt <= 0) return;
-    const rec = getRecord(entity.id);
+    const rec = getRecord(entity.id, entity.occupantGeneration);
+    const motion = rec.localPose;
     rec.frameSim = simTime;
     const isPlayer = options.playerId != null ? entity.id === options.playerId : entity.isPlayer === true;
     // God-rank ship look (fh2-feel-swarm-curve-25): player only, from the live run record
@@ -2048,92 +2068,14 @@ export function createShipMicroMotionTracker() {
         // Absolute writes — do not rely on pose-apply having just reset bank/pitch.
         const baseBank = Number.isFinite(entity.bank) ? entity.bank : 0;
         const basePitch = Number.isFinite(entity.pitch) ? entity.pitch : 0;
-        hull.position.x = 0;
-        hull.position.y = idleBreathHeave;
-        hull.position.z = 0;
-        hull.rotation.x = baseBank + idleBreathRoll;
-        hull.rotation.z = basePitch + idleBreathPitch;
-        if (rec.hullYawBase == null) {
-          rec.hullYawBase = Number.isFinite(hull.rotation.y) ? hull.rotation.y : 0;
-        }
-        hull.rotation.y = rec.hullYawBase || 0;
-        if (hull.scale && rec.hullScaleDirty) {
-          if (typeof hull.scale.set === 'function') {
-            hull.scale.set(rec.hullScaleX, rec.hullScaleY, rec.hullScaleZ);
-          } else {
-            hull.scale.x = rec.hullScaleX;
-            hull.scale.y = rec.hullScaleY;
-            hull.scale.z = rec.hullScaleZ;
-          }
-          rec.hullScaleDirty = false;
-        }
-        // Turret idle sweep + barrel settle still run so parked armed craft keep UVP.
-        const weapons = (mesh.userData && mesh.userData.weapons)
-          || (hull.userData && hull.userData.weapons);
-        if (weapons && Array.isArray(weapons)) {
-          let targetEntity = null;
-          if (options.entities && typeof options.entities.get === 'function') {
-            const targetId = (options.playerId === entity.id)
-              ? options.playerTargetId
-              : (entity.data && (entity.data.targetId || (entity.data.ai && entity.data.ai.targetId)));
-            if (targetId) targetEntity = options.entities.get(targetId);
-          }
-          for (let i = 0; i < weapons.length; i++) {
-            const wProp = weapons[i];
-            if (!wProp || !wProp.userData) continue;
-            const barrel = wProp.userData.barrel;
-            if (barrel) {
-              if (wProp.userData.barrelBaseX == null) {
-                wProp.userData.barrelBaseX = barrel.position.x;
-                wProp.userData.barrelRecoilX = 0;
-              }
-              if (Math.abs(wProp.userData.barrelRecoilX) > 0.001) {
-                wProp.userData.barrelRecoilX *= Math.exp(-22.0 * dt);
-                barrel.position.x = wProp.userData.barrelBaseX + wProp.userData.barrelRecoilX;
-              } else if (wProp.userData.barrelRecoilX !== 0) {
-                wProp.userData.barrelRecoilX = 0;
-                barrel.position.x = wProp.userData.barrelBaseX;
-              }
-            }
-            if (wProp.userData.isTurret && wProp.userData.turretHead) {
-              const turretHead = wProp.userData.turretHead;
-              let desiredYaw = 0;
-              let inArc = false;
-              if (targetEntity && targetEntity.pos && entity.pos) {
-                const dx = targetEntity.pos.x - entity.pos.x;
-                const dz = targetEntity.pos.z - entity.pos.z;
-                const worldAngle = Math.atan2(dz, dx);
-                const shipRot = Number.isFinite(entity.rot) ? entity.rot : mesh.rotation.y;
-                const relYaw = wrapAngle(worldAngle - shipRot);
-                const mountYaw = wProp.rotation.y || 0;
-                desiredYaw = wrapAngle(relYaw - mountYaw);
-                if (Math.abs(desiredYaw) <= 1.31) inArc = true;
-              }
-              if (!inArc) desiredYaw = Math.sin(simTime * 0.85 + i * 1.6) * 0.45;
-              const currentYaw = turretHead.rotation.y;
-              const diff = wrapAngle(desiredYaw - currentYaw);
-              const slewRate = inArc ? 3.4 : 1.6;
-              const maxStep = slewRate * dt;
-              turretHead.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), maxStep);
-            }
-          }
-          // God-rank heat floor: a parked god-rank player's barrels stay hot (settled
-          // craft skip the live fin block below, so the floor lands here too).
-          applyWeaponFinGlow(weapons, rankParams
-            ? Math.max(rec.weaponHeat || 0, rankParams.heatFloor)
-            : (rec.weaponHeat || 0));
-          rec.lastFiredHardpoint = -999;
-        }
-        const drill = (mesh.userData && mesh.userData.drill)
-          || (hull.userData && hull.userData.drill);
-        if (drill && drill.userData && drill.userData.drillBit) {
-          const isMining = (entity.data && entity.data.miningBeamActive)
-            || (options.playerMiningActive && entity.id === options.playerId);
-          if (isMining) {
-            drill.userData.drillBit.rotation.x += dt * 32.0;
-          }
-        }
-        if (rankParams) applyRankNavLights(rec, mesh, hull, rankParams.lightScale);
+        motion.x = motion.z = 0;
+        motion.y = idleBreathHeave;
+        motion.rx = baseBank + idleBreathRoll;
+        motion.rz = basePitch + idleBreathPitch;
+        if (rec.hullYawBase == null) rec.hullYawBase = Number.isFinite(hull.rotation.y) ? hull.rotation.y : 0;
+        motion.ry = rec.hullYawBase;
+        commitHullPose(hull, rec);
+        updateMountArticulation(entity, mesh, hull, simTime, dt, options, rankParams, rec, true);
         return;
       }
     }
@@ -2576,25 +2518,23 @@ export function createShipMicroMotionTracker() {
       : Math.abs(loftTarget - loftCurrent) < 1e-4 ? loftTarget
         : loftCurrent + (loftTarget - loftCurrent) * (1 - Math.exp(-loftRate * dt));
 
-    // Apply composite displacements to hull.position (local space: +X forward, +Y up, +Z lateral)
+    // Apply composite displacements to the pose (local space: +X forward, +Y up, +Z lateral)
     const surgeSquatX = rec.accelSurge * 0.8;
     if (!reducedMotion) {
-      hull.position.x = rec.recoilX + rec.flinchX + boostJitterX + surgeSquatX + jumpShudderX + rcsKickFwd
+      motion.x = rec.recoilX + rec.flinchX + boostJitterX + surgeSquatX + jumpShudderX + rcsKickFwd
         + haulShiftX;
-      hull.position.y = idleBreathHeave + boostJitterY + rec.subTumbleHeave + rec.tumbleLoft;
-      hull.position.z = rec.flinchZ + shudderOffset + jumpShudderZ + rcsKickLat
+      motion.y = idleBreathHeave + boostJitterY + rec.subTumbleHeave + rec.tumbleLoft;
+      motion.z = rec.flinchZ + shudderOffset + jumpShudderZ + rcsKickLat
         + haulShiftZ;
     } else {
-      hull.position.x = rec.recoilX * 0.3 + rcsKickFwd * 0.3 + haulShiftX;
-      hull.position.y = 0;
-      hull.position.z = rcsKickLat * 0.3 + haulShiftZ;
+      motion.x = rec.recoilX * 0.3 + rcsKickFwd * 0.3 + haulShiftX;
+      motion.y = 0;
+      motion.z = rcsKickLat * 0.3 + haulShiftZ;
     }
 
     if (rec.deathSlideT >= 0 && entity.pos && mesh && mesh.position) {
       rec.deathSlideT += dt;
       if (reducedMotion || rec.deathSlideT >= DEATH_SLIDE_S) {
-        mesh.position.x = entity.pos.x;
-        mesh.position.z = entity.pos.z;
         rec.deathSlideT = -1;
         rec.deathSlideVel = null;
       } else {
@@ -2614,8 +2554,11 @@ export function createShipMicroMotionTracker() {
           });
         }
         clampSlideAgainstHulls(entity.pos, offset, hulls, entity.id);
-        mesh.position.x = entity.pos.x + offset.x;
-        mesh.position.z = entity.pos.z + offset.z;
+        // The root may be camera-relative. Project the world slide into its local basis.
+        const yaw = mesh.rotation?.y ?? -rec.rot;
+        const cos = Math.cos(yaw), sin = Math.sin(yaw);
+        motion.x += offset.x * cos - offset.z * sin;
+        motion.z += offset.x * sin + offset.z * cos;
       }
     }
 
@@ -2623,15 +2566,17 @@ export function createShipMicroMotionTracker() {
     // scale (state stays readable), so it is added after the shared channel scale.
     // CX-086: presentation-only turn banking replaces sim bank on normal flight (bounded <= 25°),
     // leaving tumble/recovery roll untouched.
+    motion.rx = hull.rotation.x;
+    motion.rz = hull.rotation.z;
     if (!isTumblingPose && Math.abs(bankNow) < Math.PI * 0.5) {
       // The external impulse spring owns the base roll until it settles.
-      hull.rotation.x += rec.turnBank - (pose?.externalShove ? 0 : bankNow);
+      motion.rx += rec.turnBank - (pose?.externalShove ? 0 : bankNow);
     }
-    hull.rotation.x += (rec.flinchRoll + idleBreathRoll + rcsRoll + swingBank + rebootRock
+    motion.rx += (rec.flinchRoll + idleBreathRoll + rcsRoll + swingBank + rebootRock
       + critList + critCough + rec.haulPose.bank) * (reducedMotion ? 0.3 : 1.0);
-    hull.rotation.z += (rec.recoilPitch + rec.flinchPitch + rec.accelSurge + idleBreathPitch + rcsPitchKick) * (reducedMotion ? 0.3 : 1.0);
-    hull.rotation.x += rec.subTumbleRoll;
-    hull.rotation.z += rec.subTumblePitch;
+    motion.rz += (rec.recoilPitch + rec.flinchPitch + rec.accelSurge + idleBreathPitch + rcsPitchKick) * (reducedMotion ? 0.3 : 1.0);
+    motion.rx += rec.subTumbleRoll;
+    motion.rz += rec.subTumblePitch;
     // Impact yaw swing on the hull channel — unowned here (entity sync only resets the root yaw,
     // which is −entity.rot, so sim-frame yaw writes mirrored). Absolute set around the authored
     // base, spring-decays back to it; for the player hull that channel is the heading itself, so
@@ -2643,7 +2588,7 @@ export function createShipMicroMotionTracker() {
     const hullYawOffset = isPlayer
       ? 0
       : clamp((rec.impactYaw + rec.haulPose.yaw + recoverYawTrim) * (reducedMotion ? 0.3 : 1.0) + rec.subTumbleYaw, -0.62, 0.62);
-    hull.rotation.y = (rec.hullYawBase || 0) - hullYawOffset;
+    motion.ry = (rec.hullYawBase || 0) - hullYawOffset;
 
     // Hull-scale channels: materialize ramp, cloak ripple, swing stretch, shield breath.
     // hull.scale is set-once-at-build everywhere, so this tracker owns it multiplicatively
@@ -2684,15 +2629,7 @@ export function createShipMicroMotionTracker() {
         scaleX += w; scaleY += w * 0.7; scaleZ += w;
       }
     }
-    const scaleActive = scaleX !== 1 || scaleY !== 1 || scaleZ !== 1;
-    if (hull.scale && (scaleActive || rec.hullScaleDirty)) {
-      const tx = rec.hullScaleX * scaleX;
-      const ty = rec.hullScaleY * scaleY;
-      const tz = rec.hullScaleZ * scaleZ;
-      if (typeof hull.scale.set === 'function') hull.scale.set(tx, ty, tz);
-      else { hull.scale.x = tx; hull.scale.y = ty; hull.scale.z = tz; }
-      rec.hullScaleDirty = scaleActive;
-    }
+    commitHullPose(hull, rec, scaleX, scaleY, scaleZ);
 
     // 9. Weapon thermal dissipation & cooling fin blackbody glow
     if (rec.isVenting) {
@@ -2703,6 +2640,10 @@ export function createShipMicroMotionTracker() {
       rec.weaponHeat = Math.max(0, rec.weaponHeat - dt * 0.22);
     }
 
+    updateMountArticulation(entity, mesh, hull, simTime, dt, options, rankParams, rec, false);
+  }
+
+  function updateMountArticulation(entity, mesh, hull, simTime, dt, options, rankParams, rec, settled) {
     // 10. Mechanical weapon barrel recoil stroke & dynamic turret target tracking
     const weapons = (mesh.userData && mesh.userData.weapons)
       || (hull.userData && hull.userData.weapons);
@@ -2716,6 +2657,9 @@ export function createShipMicroMotionTracker() {
         if (targetId) targetEntity = options.entities.get(targetId);
       }
 
+      const glow = finGlowForHeat(rankParams
+        ? Math.max(rec.weaponHeat || 0, rankParams.heatFloor)
+        : (rec.weaponHeat || 0), finGlowScratch);
       for (let i = 0; i < weapons.length; i++) {
         const wProp = weapons[i];
         if (!wProp || !wProp.userData) continue;
@@ -2727,7 +2671,7 @@ export function createShipMicroMotionTracker() {
             wProp.userData.barrelBaseX = barrel.position.x;
             wProp.userData.barrelRecoilX = 0;
           }
-          if (rec.lastFiredHardpoint === i || rec.lastFiredHardpoint === -1) {
+          if (!settled && (rec.lastFiredHardpoint === i || rec.lastFiredHardpoint === -1)) {
             wProp.userData.barrelRecoilX = -Math.max(0.14, (rec.lastFiredKick || 0.2) * 0.7);
           }
           if (Math.abs(wProp.userData.barrelRecoilX) > 0.001) {
@@ -2771,10 +2715,7 @@ export function createShipMicroMotionTracker() {
           turretHead.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), maxStep);
         }
 
-        // --- Cooling fins thermal blackbody glow (god-rank floor for the player) ---
-        writeFinGlow(wProp, finGlowForHeat(rankParams
-          ? Math.max(rec.weaponHeat || 0, rankParams.heatFloor)
-          : (rec.weaponHeat || 0), finGlowScratch));
+        writeFinGlow(wProp, glow);
       }
       rec.lastFiredHardpoint = -999;
     }
@@ -2802,18 +2743,31 @@ export function createShipMicroMotionTracker() {
     lastSimTime = simTime;
     const dt = Math.min(0.05, Math.max(0, Number.isFinite(frameDt) ? frameDt : 0));
     if (dt <= 0) return false;
-    const rec = getRecord(entity.id);
+    const rec = getRecord(entity.id, entity.occupantGeneration);
+    const motion = rec.localPose;
+    motion.positionValid = motion.yawValid = motion.scaleValid = false;
+    motion.rx = mesh.rotation?.x ?? 0;
+    motion.ry = mesh.rotation?.y ?? 0;
+    motion.rz = mesh.rotation?.z ?? 0;
+    const active = advanceSpiral(entity, mesh, simTime, dt, a11y, rec, motion);
+    if (motion.yawValid || motion.scaleValid || motion.rx !== mesh.rotation?.x || motion.rz !== mesh.rotation?.z) {
+      applyLocalMotionPose(mesh, motion);
+    }
+    return active;
+  }
+
+  function advanceSpiral(entity, mesh, simTime, dt, a11y, rec, motion) {
     const presenting = wreckMeshPresenting(mesh);
     const boundHulk = isPhysicsBoundWholeHulk(entity);
     // Root yaw is supplied by the physics pose. A late binding may arrive after
     // legacy presentation started, so retire its accumulated nonplanar tilt.
     // A wreck on the Foundry floor (freeAttitude) keeps the solver's tilt, so it is not flattened here.
     if (boundHulk && mesh.rotation && mesh.userData?.freeAttitude !== true) {
-      const rotation = mesh.rotation;
-      const changed = rotation.x !== 0 || rotation.z !== 0 || rec.wreckBoundPlanar === false;
-      rotation.x = 0; rotation.z = 0;
-      if (rec.wreckBoundPlanar === false) rotation.y = -(Number.isFinite(entity.rot) ? entity.rot : 0);
-      if (changed && mesh.matrixAutoUpdate === false && typeof mesh.updateMatrix === 'function') mesh.updateMatrix();
+      motion.rx = motion.rz = 0;
+      if (rec.wreckBoundPlanar === false) {
+        motion.ry = -(Number.isFinite(entity.rot) ? entity.rot : 0);
+        motion.yawValid = true;
+      }
     }
     rec.wreckBoundPlanar = boundHulk;
 
@@ -2829,36 +2783,22 @@ export function createShipMicroMotionTracker() {
       rec.wreckScaleBaseY = base && Number.isFinite(base.y) ? base.y : 1;
       rec.wreckScaleBaseZ = base && Number.isFinite(base.z) ? base.z : 1;
     }
-    if (boundHulk && rec.wreckPresented && rec.materializeT0 >= 0 && mesh.scale) {
-      if (typeof mesh.scale.set === 'function') mesh.scale.set(rec.wreckScaleBaseX, rec.wreckScaleBaseY, rec.wreckScaleBaseZ);
-      else { mesh.scale.x = rec.wreckScaleBaseX; mesh.scale.y = rec.wreckScaleBaseY; mesh.scale.z = rec.wreckScaleBaseZ; }
-      rec.materializeT0 = -1;
-    } else if (!boundHulk && rec.materializeT0 >= 0 && mesh.scale) {
+    if (mesh.scale && rec.materializeT0 >= 0 && (!boundHulk || rec.wreckPresented)) {
       const k = (simTime - rec.materializeT0) / MATERIALIZE_S;
-      if (!Number.isFinite(k) || k < 0 || k >= 1) {
-        rec.materializeT0 = -1;
-        if (typeof mesh.scale.set === 'function') {
-          mesh.scale.set(rec.wreckScaleBaseX, rec.wreckScaleBaseY, rec.wreckScaleBaseZ);
-        } else {
-          mesh.scale.x = rec.wreckScaleBaseX;
-          mesh.scale.y = rec.wreckScaleBaseY;
-          mesh.scale.z = rec.wreckScaleBaseZ;
-        }
-      } else {
-        const e = 1 - Math.pow(1 - k, 3);
-        const f = (0.55 + 0.45 * e) * (1 + Math.sin(k * Math.PI) * MATERIALIZE_OVERSHOOT);
-        if (typeof mesh.scale.set === 'function') {
-          mesh.scale.set(rec.wreckScaleBaseX * f, rec.wreckScaleBaseY * f, rec.wreckScaleBaseZ * f);
-        } else {
-          mesh.scale.x = rec.wreckScaleBaseX * f;
-          mesh.scale.y = rec.wreckScaleBaseY * f;
-          mesh.scale.z = rec.wreckScaleBaseZ * f;
-        }
-      }
+      let f = 1;
+      if (boundHulk || !Number.isFinite(k) || k < 0 || k >= 1) rec.materializeT0 = -1;
+      else f = (0.55 + 0.45 * (1 - Math.pow(1 - k, 3))) * (1 + Math.sin(k * Math.PI) * MATERIALIZE_OVERSHOOT);
+      motion.scaleValid = true;
+      motion.sx = rec.wreckScaleBaseX * f;
+      motion.sy = rec.wreckScaleBaseY * f;
+      motion.sz = rec.wreckScaleBaseZ * f;
     }
 
     if (rec.spiralState === 2) {
-      if (!boundHulk && rec.spiralY !== 0 && mesh.rotation) mesh.rotation.y += rec.spiralY;
+      if (!boundHulk && rec.spiralY !== 0 && mesh.rotation) {
+        motion.ry += rec.spiralY;
+        motion.yawValid = true;
+      }
       return true;
     }
     if (rec.spiralState === 0) {
@@ -2904,9 +2844,10 @@ export function createShipMicroMotionTracker() {
     if (!boundHulk && mesh.rotation) {
       // Root yaw is pose-owned (absolute every synced frame): add the running TOTAL so the
       // spin survives the reset. Root pitch/roll persist, so they accumulate directly.
-      mesh.rotation.y += rec.spiralY;
-      mesh.rotation.x += dy * 0.45;
-      mesh.rotation.z += dy * 0.3;
+      motion.yawValid = true;
+      motion.ry += rec.spiralY;
+      motion.rx += dy * 0.45;
+      motion.rz += dy * 0.3;
     }
     const radius = Number.isFinite(entity.radius) && entity.radius > 0 ? entity.radius : 6;
     const meshVisible = mesh.visible !== false;
