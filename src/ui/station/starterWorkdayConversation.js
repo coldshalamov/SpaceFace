@@ -33,9 +33,12 @@ function starterTickets(state) {
 }
 
 function currentPosting(state, job, step) {
-  const slots = state?.missions?.boards?.[STATION]?.slots;
+  const board = state?.missions?.boards?.[STATION];
+  const slots = board?.slots;
   if (!Array.isArray(slots)) return null;
+  // Use the board owner's clock, including when sector entry is deferred.
   const exact = slots.filter((mission) => mission
+    && !(Number.isFinite(mission.expiresAtEpoch) && mission.expiresAtEpoch <= board.refreshEpoch)
     && mission.source === 'starterJob'
     && mission.params?.starterJobId === job.id
     && mission.params?.starterStep === step.step

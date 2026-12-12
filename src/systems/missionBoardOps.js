@@ -42,7 +42,7 @@ import { buildEndgameBoardOffers, buildMissionBoardContract, getDeepReachOperati
 import { actAdvancingTypes, currentAct, offerAdvancesAct } from '../story/campaign47a/storySpine.js';
 import { hasAshCacheStoryClearance } from '../story/campaign47a/ashCacheAccess.js';
 import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
-import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, starterEpisodeOfferIdsReady } from '../data/starterJobs.js';
+import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
 import { capFirstHourFactionIds } from '../data/factionPresence.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../data/adventureEpisodes.js';
 import { raceCourseForSector } from '../data/raceCourses.js';
@@ -1488,19 +1488,40 @@ export const missionBoardOps = {
   _injectStarterJob(info, offers, cap) {
     const ship = activeOwnedShip(this.state);
     const next = ship && nextStarterStep(this.state, ship.defId);
-    if (!next) return;
+    if (!next) return false;
+    let changed = false;
+    // Settlement consumes a step's offer: prune any lingering row for a settled step so a
+    // completed ticket never sits on the board beside its successor.
+    const doneSteps = starterJobStepsDone(this.state, next.job.id);
+    for (let i = offers.length - 1; i >= 0; i--) {
+      const row = offers[i];
+      if (row && row.source === 'starterJob' && row.params
+        && row.params.starterJobId === next.job.id
+        && Number.isInteger(row.params.starterStep) && row.params.starterStep <= doneSteps) {
+        offers.splice(i, 1);
+        changed = true;
+      }
+    }
     // Never repost a step already being flown: board-slot dedupe alone let accept → sync repost
-    // the same step (paying twice, spawning a second body). A migrating save holding the old
-    // iron leg plus the new rope leg likewise keeps to the one active starter job.
+    // the same step (paying twice, spawning a second body). Only an accepted mission is active;
+    // a retained dead row must not swallow the unfinished ticket.
     const activeStarter = this.state.missions && this.state.missions.active;
-    if (Array.isArray(activeStarter) && activeStarter.some((row) => row && row.params
-      && row.params.starterJobId === next.job.id)) return;
-    const already = offers.some((offer) => offer && offer.params
+    if (Array.isArray(activeStarter) && activeStarter.some((row) => row && row.status === 'active' && row.params
+      && row.params.starterJobId === next.job.id)) return changed;
+    const existing = offers.find((offer) => offer && offer.params
       && offer.params.starterJobId === next.job.id
       && offer.params.starterStep === next.step.step);
-    if (already) return;
+    if (existing) {
+      // Older boards inherited the random job's expiry. Keep the agreed terms and identity.
+      if (existing.source !== 'starterJob' || !Number.isFinite(existing.expiresAtEpoch)) return changed;
+      delete existing.expiresAtEpoch;
+      return true;
+    }
     const offer = this._rollOffer(next.step.type, info, () => 0.2, 0, 90, { attachConditions: false });
-    if (!offer) return;
+    if (!offer) return changed;
+    // Authored standing work, consumed when accepted/settled — never an epoch expiry. The
+    // rolled body's expiresAtEpoch (epoch 0 + 1) killed every ticket a board refresh later.
+    delete offer.expiresAtEpoch;
     offer.id = `starter-${next.job.id}-${next.step.step}`;
     offer.title = next.step.title;
     offer.reward_cr = next.step.rewardCr;
@@ -1545,6 +1566,7 @@ export const missionBoardOps = {
     offer.destSectorId = info.sectorId;
     offers.unshift(offer);
     if (offers.length > cap) offers.length = cap;
+    return true;
   },
 
   /** Keep the starter's next opening step on a board that has not rolled its epoch yet.
@@ -1552,7 +1574,7 @@ export const missionBoardOps = {
   _syncStarterJobOffer(info, board) {
     if (!info || info.id !== 'station_helios' || !board || !Array.isArray(board.slots)) return false;
     const before = board.slots.length;
-    this._injectStarterJob(info, board.slots, before + 2);
+    const starterChanged = this._injectStarterJob(info, board.slots, before + 2) === true;
     this._injectStarterEpisodeOffer(info, board.slots, before + 2);
     const firstBoardChanged = this._injectFirstBoardOffers(info, board.slots, before + 3);
     // The authored first board retires the moment its third ticket settles: a retained board
@@ -1563,7 +1585,7 @@ export const missionBoardOps = {
       const kept = board.slots.filter((offer) => !(offer && offer.source === 'firstBoard'));
       if (kept.length !== board.slots.length) { board.slots = kept; pruned = true; }
     }
-    return pruned || firstBoardChanged || board.slots.length !== before;
+    return pruned || starterChanged || firstBoardChanged || board.slots.length !== before;
   },
 
   /**
@@ -1587,9 +1609,15 @@ export const missionBoardOps = {
     for (const row of FIRST_BOARD_TICKETS) {
       if (!allowedFactions.has(row.factionId)) continue;
       const named = (offer) => offer && offer.params && offer.params.firstBoardId === row.id;
-      if (offers.some(named) || active.some(named)) continue;
+      const existing = offers.find(named);
+      if (existing?.source === 'firstBoard' && Number.isFinite(existing.expiresAtEpoch)) {
+        delete existing.expiresAtEpoch;
+        posted = true;
+      }
+      if (existing || active.some(named)) continue;
       const offer = this._rollOffer(row.type, info, () => 0.2, 0, 90, { attachConditions: false });
       if (!offer) continue;
+      delete offer.expiresAtEpoch;
       offer.id = `first-board-${row.verb}`;
       offer.title = row.title;
       offer.reward_cr = row.rewardCr;
