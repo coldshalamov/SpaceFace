@@ -758,6 +758,18 @@ export const save = {
     return this._slotEpochs?.get(slot) || 0;
   },
 
+  // Capture before the first callback or wait. A later save to a different
+  // slot doesn't supersede this one. A new run, restore or same-slot write does.
+  _writeOwner(slot) {
+    return { slot, slotEpoch: this.slotEpoch(slot), runEpoch: this._runEpoch,
+      restoreSequence: this._restoreSequence };
+  },
+
+  _writeOwnerCurrent(owner) {
+    return owner.runEpoch === this._runEpoch && owner.restoreSequence === this._restoreSequence
+      && (owner.slotEpoch == null || owner.slotEpoch === this.slotEpoch(owner.slot));
+  },
+
   bumpSlotEpoch(slot) {
     if (!this._slotEpochs) this._slotEpochs = new Map();
     const next = this.slotEpoch(slot) + 1;
@@ -829,11 +841,17 @@ export const save = {
 
   _scheduleBlobMirror(key, raw, gen) {
     if (!this._blobStoreRealmOk() || typeof raw !== 'string') return null;
+    const epoch = this._runEpoch, restore = this._restoreSequence;
+    // Primary and backup advance the same slot epoch. Compare the individual
+    // blob stamp so our own primary cannot invalidate its preceding backup.
+    const current = () => epoch === this._runEpoch && restore === this._restoreSequence
+      && this._legacyStoreGen(key) === gen;
     const pending = (async () => {
       try {
         const { buffer, gz } = await textToStoredBuffer(raw);
+        if (!current()) return;
         const msg = await this._blobStoreRequest('store_put', { key, gen, buffer, gz }, { transfer: [buffer] });
-        if (msg && msg.type === 'stored' && msg.receipt) {
+        if (current() && msg?.type === 'stored' && msg.receipt?.key === key && msg.receipt.gen === gen) {
           const cache = this._blobRawCache || (this._blobRawCache = new Map());
           cache.set(key, { raw, gen: msg.receipt.gen });
         }
@@ -885,8 +903,10 @@ export const save = {
 
   async _primeSaveBlobStoreOnce() {
     if (!this._blobStoreRealmOk() || typeof localStorage === 'undefined') return;
+    const epoch = this._runEpoch, restore = this._restoreSequence;
+    const current = () => this._runEpoch === epoch && this._restoreSequence === restore;
     const listMsg = await this._blobStoreRequest('store_list', {});
-    if (!listMsg || listMsg.type !== 'blob_list' || !Array.isArray(listMsg.receipts)) return;
+    if (!current() || !listMsg || listMsg.type !== 'blob_list' || !Array.isArray(listMsg.receipts)) return;
     const receipts = new Map();
     for (const receipt of listMsg.receipts) {
       if (receipt && classifySaveBlobKey(receipt.key) !== null && Number.isSafeInteger(receipt.gen)) {
@@ -903,6 +923,7 @@ export const save = {
     const cache = this._blobRawCache || (this._blobRawCache = new Map());
     const keys = new Set([...legacyKeys, ...receipts.keys()]);
     for (const key of keys) {
+      if (!current()) return;
       const legacyGen = this._legacyStoreGen(key);
       const receipt = receipts.get(key) || null;
       let legacyRaw = null;
@@ -913,6 +934,7 @@ export const save = {
         if (got && got.ok && got.buffer && receiptIsCurrent(got.receipt, legacyGen)) {
           try { raw = await storedBufferToText(got.buffer, got.gz); } catch (_) { /* fall through to legacy */ }
         }
+        if (!current() || this._legacyStoreGen(key) !== legacyGen || localStorage.getItem(key) !== legacyRaw) continue;
         if (typeof raw === 'string') {
           if (legacyRaw == null) {
             // IndexedDB-only rescue: restore the legacy bytes through the one
@@ -940,10 +962,11 @@ export const save = {
       // worker verifies the stored bytes and writes the receipt last.
       let prepared = null;
       try { prepared = await textToStoredBuffer(legacyRaw); } catch (_) { /* prime is best-effort */ }
-      if (!prepared) continue;
+      if (!prepared || !current() || this._legacyStoreGen(key) !== legacyGen) continue;
       const msg = await this._blobStoreRequest('store_put',
         { key, gen: legacyGen, buffer: prepared.buffer, gz: prepared.gz }, { transfer: [prepared.buffer] });
-      if (msg && msg.type === 'stored' && msg.receipt) {
+      if (current() && this._legacyStoreGen(key) === legacyGen && msg?.type === 'stored'
+        && msg.receipt?.key === key && msg.receipt.gen === legacyGen) {
         cache.set(key, { raw: legacyRaw, gen: msg.receipt.gen });
       }
     }
@@ -953,6 +976,8 @@ export const save = {
   // selection, and keep the body in memory rather than copying it to localStorage.
   async _primePointerBodies() {
     if (typeof localStorage === 'undefined') return;
+    const epoch = this._runEpoch, restore = this._restoreSequence;
+    const current = () => this._runEpoch === epoch && this._restoreSequence === restore;
     const bodies = new Map();
     try {
       for (let i = 0; i < localStorage.length; i++) {
@@ -962,15 +987,21 @@ export const save = {
           const record = localStorage.getItem(key);
           const pointer = parsePointer(record);
           if (!pointer || key !== SAVE_POINTER_PREFIX + pointer.slot) continue;
+          const owner = this._writeOwner(pointer.slot);
           const result = await this._blobStoreRequest('loadByPointer', pointer);
+          if (!current()) return;
           if (!result?.ok || !(result.buffer instanceof ArrayBuffer)
-            || result.buffer.byteLength !== pointer.bytes || localStorage.getItem(key) !== record) continue;
+            || result.buffer.byteLength !== pointer.bytes || localStorage.getItem(key) !== record
+            || !this._writeOwnerCurrent(owner)) continue;
           const bytes = new Uint8Array(result.buffer);
           const raw = await storedBufferToText(result.buffer, bytes[0] === 0x1f && bytes[1] === 0x8b);
-          if (localStorage.getItem(key) === record) bodies.set(LS_PREFIX + pointer.slot, { record, raw });
+          if (localStorage.getItem(key) === record && this._writeOwnerCurrent(owner)) {
+            bodies.set(LS_PREFIX + pointer.slot, { record, raw });
+          }
         } catch (_) { /* a bad body must not hide other slots */ }
       }
     } catch (_) { /* missing or invalid bodies fall back to legacy */ }
+    if (!current()) return;
     this._pointerBodies = bodies;
     this._slotIndexCache = null;
     this._sharedStoreCollectCache = null;
@@ -2279,7 +2310,9 @@ export const save = {
       this._emitSaveTimingError(timing);
       return false;
     }
+    const owner = this._writeOwner(slot);
     this.bus.emit('save:started', { slot, reason, autosave });
+    if (!this._writeOwnerCurrent(owner)) return false;
     this._noteWritePending(slot, reason, autosave);
     // Establish the save boundary before any serializer reads live state. Manual saves are
     // synchronous; autosaves use the same boundary in their chunked capture below. The journal
@@ -2306,6 +2339,7 @@ export const save = {
       return false;
     }
     const t = nowMs();
+    if (!this._writeOwnerCurrent(owner)) return false;
     const write = this._writeSlot(slot, envelope);
     const writeMs = nowMs() - t;
     // A later synchronous write already owns this slot. A waiting paced save must not
@@ -2374,8 +2408,7 @@ export const save = {
     }
 
     const state = this.state;
-    const job = { slot, reason, autosave, started, superseded: false, runEpoch: this._runEpoch,
-      liveQuick, restoreSequence: this._restoreSequence };
+    const job = { ...this._writeOwner(slot), reason, autosave, started, superseded: false, liveQuick };
     if (this._activePacedSave) this._activePacedSave.superseded = true;
     this._activePacedSave = job;
     // An explicit paced write to the autosave slot (exit-to-menu, or a UI save that names
@@ -2385,7 +2418,10 @@ export const save = {
     // would otherwise concede on _writeSlot's drift check, which could leave the older
     // autosave as the final generation over an exit save. The cancel gives the in-flight
     // transaction its terminal 'superseded' receipt instead of an abandoned pendingWrite.
-    if (slot === AUTOSAVE_SLOT) this._cancelActiveAutosave('superseded', { immediate: true });
+    if (slot === AUTOSAVE_SLOT) {
+      this._cancelActiveAutosave('superseded', { immediate: true });
+      job.slotEpoch = this.slotEpoch(slot); // rollback may have reinstated the last good bytes
+    }
     this.bus.emit('save:started', { slot, reason, autosave });
     if (this._activePacedSave !== job || this.state !== state || job.runEpoch !== this._runEpoch
         || job.restoreSequence !== this._restoreSequence) {
@@ -2415,7 +2451,7 @@ export const save = {
     const abortReason = () => {
       if (this.state !== state || job.runEpoch !== this._runEpoch
           || job.restoreSequence !== this._restoreSequence) return 'stale';
-      if (job.superseded) return 'superseded';
+      if (job.superseded || !this._writeOwnerCurrent(job)) return 'superseded';
       if (this._restoring) return 'restoring';
       return null;
     };
@@ -3023,6 +3059,9 @@ export const save = {
   _publishSaveResult(slot, envelope, write, timing) {
     this._recordSaveTiming(timing);
     if (write && write.ok) {
+      // The verified primary supersedes a prior IDB pointer. Retiring it earlier
+      // would strand a good generation on quota or read-back failure.
+      this._retireSlotPointer(slot);
       this._patchSlotIndexAfterWrite(slot, envelope, write);
       this.state.save.currentSlot = slot;
       if (write.backupCreated) {
@@ -4268,6 +4307,13 @@ export const save = {
     return { slot: best, reason: primary.reason || 'no_save', recoveryReason: backup.reason || 'no_backup' };
   },
 
+  _retireSlotPointer(slot) {
+    if (typeof localStorage === 'undefined') return;
+    const key = SAVE_POINTER_PREFIX + slot;
+    if (localStorage.getItem(key) != null) localStorage.removeItem(key);
+    this._pointerBodies?.delete(LS_PREFIX + slot);
+  },
+
   deleteSlot(slot) {
     try {
       installSaveStoreWriteTracking();
@@ -4276,6 +4322,7 @@ export const save = {
         // Deleting a slot deletes both stores: _removeBlobKey bumps the stamp,
         // removes the legacy bytes and schedules the IndexedDB delete.
         this._removeBlobKey(LS_PREFIX + slot);
+        this._retireSlotPointer(slot);
         this._removeBlobKey(RECOVERY_PREFIX + slot);
         if (slot === AUTOSAVE_SLOT) this._removeBlobKey(OLDER_AUTOSAVE_KEY);
       }
@@ -4468,11 +4515,11 @@ export const save = {
     const now = nowMs();
     if (!options.force && now - this._lastAutosaveAt < AUTOSAVE_DEBOUNCE_MS) return false;
     const job = {
+      ...this._writeOwner(AUTOSAVE_SLOT),
       reason: _reason || 'autosave',
       force: !!options.force,
       requestedAt: now,
       requestedSimTime: Number.isFinite(state.simTime) ? state.simTime : 0,
-      runEpoch: this._runEpoch,
     };
     this._autosavePending = job;
     try {
@@ -4549,9 +4596,8 @@ export const save = {
   },
 
   _flushAutosave(job) {
-    if (!job || this._autosavePending !== job || this._autosaveInFlight
-      || job.runEpoch !== this._runEpoch) return false;
-    if (this._campaignAutosaveSuppressed()) {
+    if (!job || this._autosavePending !== job || this._autosaveInFlight) return false;
+    if (!this._writeOwnerCurrent(job) || this._campaignAutosaveSuppressed()) {
       if (this._autosavePending === job) this._autosavePending = null;
       return false;
     }
@@ -4576,8 +4622,8 @@ export const save = {
     this._autosaveInFlight = true;
     this._activeAutosaveJob = job;
     job.generation = ++this._autosaveGeneration;
-    job.restoreSequence = this._restoreSequence;
     this.bus.emit('save:started', { slot: AUTOSAVE_SLOT, reason: job.reason, autosave: true });
+    if (!this._autosaveJobCurrent(job)) return false;
     this._noteWritePending(AUTOSAVE_SLOT, job.reason, true);
     if (!this._hasPlayerEntity()) {
       const timing = this._saveTiming({
@@ -5296,8 +5342,8 @@ export const save = {
   },
 
   async _commitAutosaveSnapshot(job, snapshot) {
-    if (!job || !snapshot || !this._autosaveInFlight) return false;
-    if (this._restoring || job.restoreSequence !== this._restoreSequence) {
+    if (!job || !snapshot || !this._autosaveInFlight || this._activeAutosaveJob !== job) return false;
+    if (this._restoring || !this._writeOwnerCurrent(job)) {
       const timing = this._saveTiming({
         slot: AUTOSAVE_SLOT, reason: job.reason, autosave: true, started: job.requestedAt,
         serializeMs: snapshot.serializeMs, stringifyMs: snapshot.stringifyMs,
@@ -5334,7 +5380,7 @@ export const save = {
     // the await already cancelled this job and published its own terminal receipt —
     // finish quietly instead of writing over the newer generation.
     if (!this._autosaveInFlight || this._activeAutosaveJob !== job) return false;
-    if (this._restoring || job.restoreSequence !== this._restoreSequence) {
+    if (this._restoring || !this._writeOwnerCurrent(job)) {
       const timing = this._saveTiming({
         slot: AUTOSAVE_SLOT, reason: job.reason, autosave: true, started: job.requestedAt,
         serializeMs: snapshot.serializeMs, stringifyMs: snapshot.stringifyMs,
@@ -5611,6 +5657,9 @@ export const save = {
 
   _autosaveReadPrevious(job, snapshot, tx) {
     if (!this._autosaveTransactionCurrent(job, snapshot, tx)) return false;
+    if (!this._writeOwnerCurrent(job)) {
+      return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'superseded' });
+    }
     const started = workNowMs();
     try { tx.previousRaw = localStorage.getItem(LS_PREFIX + AUTOSAVE_SLOT); }
     catch (error) { return this._finishAutosaveTransaction(job, snapshot, tx, { ok: false, reason: 'read_failed' }); }
@@ -6332,7 +6381,9 @@ export const save = {
     const acceptEpoch = this._runEpoch;
     const request = { acceptSeq, acceptEpoch };
     if (this._saveBootPrime) await this._saveBootPrime;
+    if (this._restoreRequestStale(request)) return true;
     await this._primeSaveBlobStore();
+    if (this._restoreRequestStale(request)) return true;
     await this._primePointerBodies();
     if (this._restoreRequestStale(request)) return true;
     let skippedNewer = null;
