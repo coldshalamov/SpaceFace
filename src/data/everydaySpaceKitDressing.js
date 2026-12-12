@@ -225,19 +225,24 @@ function habitationPart(id, family, anchor, label, radius) {
   });
 }
 
+// Radii 24-45 WU (fh2-u-habitation-kit fix round): the first pass used 6-14 WU
+// and read as specks at play zoom. These spans (drawn ~1.5-1.9x radius wide)
+// match the rock-interior kit's legibility bar. Every part carries an authored
+// census skin row (src/data/modelTruthCensus.json, skin:place_hab_*) so the
+// dressing spawn takes a real fixed physics body, not just a collider string.
 export const HABITATION_KIT_MODELS = Object.freeze([
-  habitationPart('place_hab_bunk_row', 'habitation', 'station', 'Bunk Row', 10),
-  habitationPart('place_hab_window_strip', 'habitation', 'station', 'Lit Window Strip', 9),
-  habitationPart('place_hab_gantry', 'garrison', 'station', 'Crew Gantry', 14),
-  habitationPart('place_hab_guard_post', 'garrison', 'station', 'Guard Post', 8),
-  habitationPart('place_hab_drying_line', 'habitation', 'wreck', 'Drying Line', 9),
-  habitationPart('place_hab_cargo_cage', 'garrison', 'station', 'Cargo Cage', 10),
-  habitationPart('place_hab_lamp_mast', 'civic', 'station', 'Lamp Mast', 7),
-  habitationPart('place_hab_hatch_door', 'habitation', 'wreck', 'Hatch Door', 8),
-  habitationPart('place_hab_hammock_net', 'habitation', 'wreck', 'Hammock Net', 8),
-  habitationPart('place_hab_stair_gantry', 'garrison', 'station', 'Stair Gantry', 12),
-  habitationPart('place_hab_notice_board', 'civic', 'station', 'Notice Board', 6),
-  habitationPart('place_hab_heater_grille', 'habitation', 'wreck', 'Heater Grille', 7),
+  habitationPart('place_hab_bunk_row', 'habitation', 'station', 'Bunk Row', 34),
+  habitationPart('place_hab_window_strip', 'habitation', 'station', 'Lit Window Strip', 32),
+  habitationPart('place_hab_gantry', 'garrison', 'station', 'Crew Gantry', 45),
+  habitationPart('place_hab_guard_post', 'garrison', 'station', 'Guard Post', 28),
+  habitationPart('place_hab_drying_line', 'habitation', 'wreck', 'Drying Line', 30),
+  habitationPart('place_hab_cargo_cage', 'garrison', 'station', 'Cargo Cage', 34),
+  habitationPart('place_hab_lamp_mast', 'civic', 'station', 'Lamp Mast', 24),
+  habitationPart('place_hab_hatch_door', 'habitation', 'wreck', 'Hatch Door', 28),
+  habitationPart('place_hab_hammock_net', 'habitation', 'wreck', 'Hammock Net', 28),
+  habitationPart('place_hab_stair_gantry', 'garrison', 'station', 'Stair Gantry', 42),
+  habitationPart('place_hab_notice_board', 'civic', 'station', 'Notice Board', 24),
+  habitationPart('place_hab_heater_grille', 'habitation', 'wreck', 'Heater Grille', 26),
 ]);
 
 export const HABITATION_KIT_MODEL_BY_ID = Object.freeze(Object.fromEntries(
@@ -417,15 +422,20 @@ const HABITATION_SWITCHYARD_ANCHOR = Object.freeze({
 });
 // Between the switchyard's main loop (centre local 620,600, halfZ 80) and the
 // spur loop (centre 620,915, halfZ 65): the crew shack row in the yard gap.
+// Two tight rows in the loop gap (fix round: parts are 3-4x larger, centres
+// kept just over the sum of neighbouring radii so the cluster reads as one
+// settlement row, not scattered furniture). All nine parts stand here,
+// stair_gantry included.
 const HABITATION_SWITCHYARD_PROPS = Object.freeze([
-  Object.freeze({ placeId: 'place_hab_bunk_row', x: 530, z: 750, rot: 0 }),
-  Object.freeze({ placeId: 'place_hab_window_strip', x: 585, z: 742, rot: 0 }),
-  Object.freeze({ placeId: 'place_hab_hatch_door', x: 640, z: 752, rot: 0 }),
-  Object.freeze({ placeId: 'place_hab_heater_grille', x: 675, z: 758, rot: 0.4 }),
-  Object.freeze({ placeId: 'place_hab_lamp_mast', x: 715, z: 735, rot: 0 }),
-  Object.freeze({ placeId: 'place_hab_notice_board', x: 505, z: 768, rot: -0.3 }),
-  Object.freeze({ placeId: 'place_hab_drying_line', x: 700, z: 785, rot: 1.2 }),
-  Object.freeze({ placeId: 'place_hab_cargo_cage', x: 470, z: 780, rot: 0.2 }),
+  Object.freeze({ placeId: 'place_hab_bunk_row', x: 465, z: 750, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_window_strip', x: 552, z: 742, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_hatch_door', x: 632, z: 752, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_heater_grille', x: 700, z: 745, rot: 0.4 }),
+  Object.freeze({ placeId: 'place_hab_stair_gantry', x: 785, z: 760, rot: -0.2 }),
+  Object.freeze({ placeId: 'place_hab_notice_board', x: 470, z: 815, rot: -0.3 }),
+  Object.freeze({ placeId: 'place_hab_cargo_cage', x: 555, z: 820, rot: 0.2 }),
+  Object.freeze({ placeId: 'place_hab_drying_line', x: 640, z: 810, rot: 1.2 }),
+  Object.freeze({ placeId: 'place_hab_lamp_mast', x: 715, z: 820, rot: 0 }),
 ]);
 
 // Niner Bastion berth: station_dione_customs authored local is the bastion
@@ -435,12 +445,13 @@ const HABITATION_NINER_ANCHOR = Object.freeze({
 });
 const HABITATION_NINER_PROPS = Object.freeze([
   Object.freeze({ placeId: 'place_hab_guard_post', x: -430, z: -860, rot: -0.4 }),
-  Object.freeze({ placeId: 'place_hab_gantry', x: -375, z: -1015, rot: 0.3 }),
-  Object.freeze({ placeId: 'place_hab_lamp_mast', x: -455, z: -755, rot: 0 }),
-  Object.freeze({ placeId: 'place_hab_cargo_cage', x: -315, z: -885, rot: 0.15 }),
-  Object.freeze({ placeId: 'place_hab_window_strip', x: -495, z: -1125, rot: 0 }),
-  Object.freeze({ placeId: 'place_hab_notice_board', x: -345, z: -755, rot: -0.2 }),
-  Object.freeze({ placeId: 'place_hab_bunk_row', x: -280, z: -1020, rot: 0.1 }),
+  Object.freeze({ placeId: 'place_hab_gantry', x: -375, z: -1030, rot: 0.3 }),
+  Object.freeze({ placeId: 'place_hab_lamp_mast', x: -460, z: -750, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_cargo_cage', x: -310, z: -880, rot: 0.15 }),
+  Object.freeze({ placeId: 'place_hab_window_strip', x: -500, z: -1140, rot: 0 }),
+  Object.freeze({ placeId: 'place_hab_notice_board', x: -340, z: -750, rot: -0.2 }),
+  Object.freeze({ placeId: 'place_hab_bunk_row', x: -275, z: -1035, rot: 0.1 }),
+  Object.freeze({ placeId: 'place_hab_stair_gantry', x: -240, z: -780, rot: 0.5 }),
 ]);
 
 const HABITATION_WRECK_CLUSTERS = Object.freeze({
@@ -456,7 +467,7 @@ const HABITATION_WRECK_CLUSTERS = Object.freeze({
     Object.freeze({ placeId: 'place_hab_drying_line', dx: 45, dz: -75, rot: 1.0 }),
     Object.freeze({ placeId: 'place_hab_hammock_net', dx: 130, dz: -40, rot: -0.6 }),
     Object.freeze({ placeId: 'place_hab_hatch_door', dx: 20, dz: 85, rot: -0.9 }),
-    Object.freeze({ placeId: 'place_hab_cargo_cage', dx: 110, dz: 70, rot: 0.15 }),
+    Object.freeze({ placeId: 'place_hab_cargo_cage', dx: 125, dz: 85, rot: 0.15 }),
     Object.freeze({ placeId: 'place_hab_heater_grille', dx: -30, dz: -95, rot: 0.5 }),
   ]),
 });

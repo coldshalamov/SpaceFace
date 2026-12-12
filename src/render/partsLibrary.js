@@ -6603,6 +6603,18 @@ function getHabitationMaterials() {
   if (!habitationMaterials) {
     habitationMaterials = {
       ...getSectorLandmarkMaterials(),
+      // Fix round: habitation lit edges burn brighter than the shared landmark
+      // glows so lit windows, hatch slits and gear-tick rows read at play zoom
+      // (amber/cyan gear ticks, never steam). Shared landmark mats untouched.
+      glowAmber: new THREE.MeshStandardMaterial({
+        color: 0x2a1808, roughness: 0.35, metalness: 0.2, emissive: 0xffa64d, emissiveIntensity: 3.4,
+      }),
+      glowCyan: new THREE.MeshStandardMaterial({
+        color: 0x0a1a20, roughness: 0.35, metalness: 0.2, emissive: 0x53e9ff, emissiveIntensity: 3.6,
+      }),
+      glowPale: new THREE.MeshStandardMaterial({
+        color: 0x16202a, roughness: 0.4, metalness: 0.2, emissive: 0xcfeeff, emissiveIntensity: 2.2,
+      }),
       brass: new THREE.MeshStandardMaterial({ color: 0x9a7434, roughness: 0.42, metalness: 0.85 }),
       cloth: new THREE.MeshStandardMaterial({ color: 0x6b5a43, roughness: 0.9, metalness: 0.05 }),
       paper: new THREE.MeshStandardMaterial({
@@ -6638,6 +6650,10 @@ function buildHabitationPartProp(placeId, radius) {
   const scaled = (mesh) => { mesh.scale.setScalar(r); return mesh; };
 
   if (stem === 'bunk_row') {
+    // Shack backing plate + roof: the bunks read as bolted inside a hull wall,
+    // not floating furniture (fix round).
+    add('shackwall', box('bunk_shackwall', 1.85, 0.92, 0.12), mats.hull, 0, 0.46, -0.42);
+    add('shackroof', box('bunk_shackroof', 1.95, 0.08, 0.55), mats.dark, 0, 0.95, -0.2);
     add('back', box('bunk_back', 1.5, 0.55, 0.14), mats.hull, 0, 0.32, -0.28);
     for (const side of [-1, 1]) add(`post_${side}`, box('bunk_post', 0.08, 0.6, 0.3), mats.dark, side * 0.72, 0.3, -0.1);
     for (let i = 0; i < 3; i += 1) {
@@ -6649,7 +6665,10 @@ function buildHabitationPartProp(placeId, radius) {
     }
     sectorLandmarkTickRow(root, 'hab_bunk_ticks', mats.glowAmber, r, -0.7, 0.7, -0.2, 0.62, 7, 0.07);
   } else if (stem === 'window_strip') {
-    add('wall', box('win_wall', 1.8, 0.45, 0.16), mats.hull, 0, 0.3, 0);
+    // Taller hull backing + parapet returns: a lit shack front, not a panel.
+    add('wall', box('win_wall', 1.8, 0.85, 0.16), mats.hull, 0, 0.48, 0);
+    add('parapet', box('win_parapet', 1.95, 0.09, 0.3), mats.dark, 0, 0.95, 0);
+    for (const side of [-1, 1]) add(`return_${side}`, box('win_return', 0.08, 0.85, 0.5), mats.worn, side * 0.94, 0.48, -0.18);
     add('plinth', box('win_plinth', 1.9, 0.1, 0.3), mats.dark, 0, 0.05, 0);
     for (const side of [-1, 1]) add(`post_${side}`, box('win_post', 0.07, 0.52, 0.2), mats.brass, side * 0.93, 0.3, 0);
     for (let i = 0; i < 6; i += 1) {
@@ -6686,7 +6705,7 @@ function buildHabitationPartProp(placeId, radius) {
     }
     const sag = [[-0.55, 0.8, 0.18], [0, 0.74, 0], [0.55, 0.8, -0.18]];
     sag.forEach(([x, y, rz], i) => {
-      const seg = add(`line_${i}`, box('dry_line', 0.55, 0.02, 0.02), mats.worn, x, y, 0);
+      const seg = add(`line_${i}`, box('dry_line', 0.55, 0.045, 0.045), mats.worn, x, y, 0);
       seg.rotation.z = rz;
     });
     [-0.6, -0.2, 0.2, 0.6].forEach((x, i) => {
@@ -6739,6 +6758,9 @@ function buildHabitationPartProp(placeId, radius) {
       add(`net_${i}`, box('ham_net', 0.28, 0.03, 0.42), mats.cloth, x, 0.44 + 0.19 * d * d, 0);
     }
     for (const side of [-1, 1]) add(`tie_${side}`, box('ham_tie', 0.08, 0.05, 0.08), mats.glowPale, side * 0.75, 0.72, 0);
+    // Amber gear-tick row along the net's top edge (fix round): the dark cloth
+    // alone was invisible at play zoom.
+    sectorLandmarkTickRow(root, 'hab_ham_ticks', mats.glowAmber, r, -0.65, 0.65, 0.24, 0.62, 7, 0.07);
   } else if (stem === 'stair_gantry') {
     for (let i = 0; i < 6; i += 1) {
       add(`step_${i}`, box('stair_step', 0.28, 0.05, 0.4), mats.worn, -0.75 + i * 0.24, 0.12 + i * 0.14, 0);
@@ -6765,6 +6787,8 @@ function buildHabitationPartProp(placeId, radius) {
     }
     sectorLandmarkTickRow(root, 'hab_notice_ticks', mats.glowCyan, r, -0.4, 0.4, 0.05, 0.92, 5, 0.05);
   } else if (stem === 'heater_grille') {
+    // Hull backing plate behind the stove body so the grille reads attached.
+    add('backplate', box('heater_backplate', 1.15, 0.95, 0.1), mats.hull, 0, 0.48, -0.3);
     add('plinth', box('heater_plinth', 0.9, 0.1, 0.52), mats.hull, 0, 0.05, 0);
     add('body', box('heater_body', 0.8, 0.62, 0.42), mats.dark, 0, 0.41, 0);
     add('face', box('heater_face', 0.66, 0.46, 0.04), mats.worn, 0, 0.43, 0.23);

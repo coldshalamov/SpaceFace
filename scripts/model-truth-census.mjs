@@ -48,6 +48,7 @@ import { unmeasuredHitVolumeIds } from '../src/data/modelTruthMounts.js';
 import { resolveCraftProportions } from '../src/core/sg02DynamicBodyOwner.js';
 import { displacementScalar, silhouetteRadius as geologySilhouetteRadius } from '../src/render/objectSpaceGeology.js';
 import { PART_LIBRARY_CONTRACT, liveSolidGlbCatalog } from '../src/render/partsLibrary.js';
+import { HABITATION_KIT_IDS } from '../src/data/everydaySpaceKitDressing.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(ROOT, 'src/data/modelTruthCensus.json');
@@ -836,6 +837,19 @@ async function buildCensus() {
     }
   }
   process.stderr.write('\n');
+  // Procedural habitation parts (fh2-u-habitation-kit fix round) have no GLB to
+  // measure: their census rows carry authored footprint skins and are preserved
+  // verbatim from the previous census on a full rebuild, so --check stays honest
+  // instead of silently dropping their solid bodies.
+  if (!ONLY) {
+    try {
+      const previous = JSON.parse(readFileSync(OUT, 'utf8'));
+      const authoredIds = new Set(HABITATION_KIT_IDS);
+      for (const row of previous.rows || []) {
+        if (authoredIds.has(row.id) && !rows.some((entry) => entry.id === row.id)) rows.push(row);
+      }
+    } catch { /* first build: no previous census to preserve from */ }
+  }
   rows.sort((a, b) => a.family.localeCompare(b.family) || a.id.localeCompare(b.id));
   const red = rows.filter((row) => row.status === 'red').length;
   return {

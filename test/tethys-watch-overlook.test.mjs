@@ -41,7 +41,7 @@ function segmentDistance(p, a, b) {
 
 test('Tethys replaces the existing four core slots with the four released place identities, plus the switchyard habitation cluster', () => {
   const result = rows();
-  // fh2-u-habitation-kit: the eight procedural crew-shack parts ride the same
+  // fh2-u-habitation-kit: the nine procedural crew-shack parts ride the same
   // dressing owner after the four overlook slots (proven placed in
   // test/u-habitation-kit.test.mjs); this test keeps owning the overlook four.
   const overlook = result.filter(row => PROPS.some(prop => prop.placeId === row.placeId));
@@ -58,7 +58,7 @@ test('Tethys replaces the existing four core slots with the four released place 
     assert.ok(!['place_transponder_gate', 'place_interdiction_buoy'].includes(row.placeId));
   }
   const habitation = result.filter(row => isHabitationKitPlaceId(row.placeId));
-  assert.equal(habitation.length, 8, 'switchyard crew-shack cluster');
+  assert.equal(habitation.length, 9, 'switchyard crew-shack cluster (incl. stair gantry, fix round)');
   assert.ok(habitation.every(row => row.everydaySpaceKit === true));
 });
 
@@ -137,12 +137,16 @@ test('placement leaves the existing log work, Berth Three, counterweight and fre
     { x: -937.37, z: -738.48, radius: 60 }, // surveyor's second scan mark
     { x: -1320, z: 420, radius: 100 }, // existing Quiet fence receiver
   ];
-  // Overlook rows only: the habitation cluster stands at the switchyard loop
-  // gap (fh2-u-habitation-kit) and is governed by its own placement test.
-  for (const row of rows().filter(row => !isHabitationKitPlaceId(row.placeId))) {
+  // Fix round (defect 5): habitation rows are IN this clearance check against
+  // the log work, Berth Three and both freight corridors — not filtered out.
+  // Only the trade-hub surround assertion below stays overlook-only: the
+  // switchyard crew shack deliberately stands between the loops it serves.
+  for (const row of rows()) {
     for (const site of work) assert.ok(distance(row.pos, site) > clearance(row) + site.radius, `${row.name} crowds existing work`);
-    assert.ok(segmentDistance(row.pos, { x: -880, z: -520 }, { x: -380, z: -520 }) > clearance(row) + 80);
-    assert.ok(segmentDistance(row.pos, { x: -972.5, z: -549.07 }, { x: -640, z: -1180 }) > clearance(row) + 60);
+    assert.ok(segmentDistance(row.pos, { x: -880, z: -520 }, { x: -380, z: -520 }) > clearance(row) + 80, `${row.name} blocks freight corridor`);
+    assert.ok(segmentDistance(row.pos, { x: -972.5, z: -549.07 }, { x: -640, z: -1180 }) > clearance(row) + 60, `${row.name} blocks freight corridor`);
+  }
+  for (const row of rows().filter(row => !isHabitationKitPlaceId(row.placeId))) {
     assert.ok(distance(row.pos, { x: 1050, z: 380 }) > 2000, 'do not enter the trade-hub/Latch Nine service surround');
   }
 });

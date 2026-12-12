@@ -116,7 +116,15 @@ export const STILLS = [
   // fh2-u-habitation-kit: lived-in clusters — the switchyard crew shack between
   // the loops (same yard stage) and the Den wreck settlement in Pallas.
   { id: 'habitation-switchyard', place: 'sector_tethys_junction', tick: 600, stage: 'tethys-switchyard', look: { pilotAt: { x: 12908, z: 8942 } }, covers: 'Switchyard crew shack habitation cluster between the rail loops: bunk row, lit window strip, hatch door, heater grille, lamp mast, notice board, drying line and cargo cage standing lived-in beside the freight loops (fh2-u-habitation-kit)' },
-  { id: 'habitation-den', place: 'sector_pallas_drift', tick: 600, look: { pilotAt: { poiId: 'poi_den_arch_a', dx: 90, dz: 60 } }, covers: 'Pallas Den inhabited wreck habitation cluster at the Archipelago Hulk: bunk row, drying line, hammock net, hatch door, cargo cage and heater grille (fh2-u-habitation-kit)' },
+  // Fix round close framing (restores the close play-zoom row the wide stage
+  // replaced in d0200ba6e94): pilot posed just south of the crew-shack cluster
+  // (local 620,860 -> global 12908,9052) so residency admits every part and
+  // the chase camera frames the whole row at play zoom. The original
+  // follow:'scene:SF_Habitation_bunk_row' does not reach place stills (host
+  // look flags carry boss only), and its old pilotAt sits inside the now-solid
+  // window strip, which ejects the pilot out of frame.
+  { id: 'habitation-switchyard-close', place: 'sector_tethys_junction', tick: 600, look: { pilotAt: { x: 12908, z: 9052 } }, covers: 'Switchyard crew shack habitation cluster at play zoom: bunk row with shack backing, lit window strip, hatch door, heater grille, stair gantry, notice board, cargo cage, drying line and lamp mast (fh2-u-habitation-kit fix round)' },
+  { id: 'habitation-den', place: 'sector_pallas_drift', tick: 600, look: { pilotAt: { poiId: 'poi_den_arch_a', dx: 90, dz: 60 } }, covers: 'Pallas Den inhabited wreck habitation cluster at the Archipelago Hulk: bunk row, drying line, hammock net, hatch door, cargo cage and heater grille (fh2-u-habitation-kit fix round)' },
   // fh2-u-rock-interior-kit: manufactured terrain inside mined rock — the worked
   // face at the Ceres Abandoned Driller and the baffle/rib flanks of the Nest berth.
   { id: 'rock-interior-driller', place: 'sector_ceres_belt', tick: 60, stage: 'rock-interior-bay', look: { pilotAt: { poiId: 'poi_driller', dx: -70, dz: -280 } }, covers: 'Ceres mined-rock interior at the Abandoned Driller face: terraced cut face with strata bands, cut bay frame with rock cheeks, blast baffle wall, ore rail run, lamp row, scaffold deck, crusher bay, shaft collar and conduit run standing in the worked cut (fh2-u-rock-interior-kit)' },

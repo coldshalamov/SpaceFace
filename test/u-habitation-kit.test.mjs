@@ -33,7 +33,8 @@ test('twelve procedural parts, each with a collider id and a collision radius', 
   for (const model of HABITATION_KIT_MODELS) {
     assert.ok(model.id.startsWith('place_hab_'), model.id);
     assert.equal(model.colliderId, `habitation:${model.id.replace(/^place_hab_/, '')}`);
-    assert.ok(Number.isFinite(model.radius) && model.radius >= 4, `${model.id} radius`);
+    // Fix round: radii 24-45 WU so the parts read at play zoom (was 6-14 WU specks).
+    assert.ok(Number.isFinite(model.radius) && model.radius >= 24, `${model.id} radius`);
     assert.ok(['habitation', 'garrison', 'civic'].includes(model.family), `${model.id} family`);
     assert.ok(['station', 'wreck'].includes(model.anchor), `${model.id} anchor`);
     assert.equal(model.procedural, true);
@@ -92,6 +93,25 @@ test('authored clusters need their named anchor: missing or duplicate anchors in
   assert.ok(noPoi.every((row) => !isHabitationKitPlaceId(row.placeId)), 'wrong wreck POI placed habitation rows');
 });
 
+test('the union of placed parts across all authored clusters is all twelve ids', () => {
+  const rng = () => 0.5;
+  const placed = new Set();
+  const collect = (rows) => { for (const row of rows) if (isHabitationKitPlaceId(row.placeId)) placed.add(row.placeId); };
+  collect(everydaySpaceKitDressingForSector('sector_tethys_junction', 'core', rng, {
+    stations: [{ stationId: 'station_tethys', pos: { x: 1050, z: 380 } }],
+  }));
+  collect(everydaySpaceKitDressingForSector('sector_dione_lane', 'core', rng, {
+    stations: [{ stationId: 'station_dione_customs', pos: { x: -580, z: -980 } }],
+  }));
+  collect(everydaySpaceKitDressingForSector('sector_charon_expanse', 'belt', rng, {
+    wrecks: [{ poiId: 'poi_charon_tether_wreck', pos: { x: 0, z: 0 } }],
+  }));
+  collect(everydaySpaceKitDressingForSector('sector_pallas_drift', 'belt', rng, {
+    wrecks: [{ poiId: 'poi_den_arch_a', pos: { x: 0, z: 0 } }],
+  }));
+  assert.deepEqual([...placed].sort(), [...HABITATION_KIT_IDS].sort());
+});
+
 function enterAndCollectHabitation(sim, sectorId) {
   sim.registry.get('world').enterSector(sectorId, { placePlayer: false });
   const active = sim.state.world.sectorContents[sectorId] || {};
@@ -101,9 +121,15 @@ function enterAndCollectHabitation(sim, sectorId) {
   ];
   const rows = residents
     .filter((ent) => ent && ent.data && ent.data.everydaySpaceKit === true && isHabitationKitPlaceId(ent.data.placeId))
-    .map((ent) => ({ placeId: String(ent.data.placeId), x: Number(ent.pos.x), z: Number(ent.pos.z), radius: ent.radius }));
+    .map((ent) => ({
+      placeId: String(ent.data.placeId), x: Number(ent.pos.x), z: Number(ent.pos.z), radius: ent.radius,
+      collides: ent.collides === true,
+      physicsBody: ent.physicsBody || null,
+      collisionProxy: ent.data.collisionProxy || null,
+    }));
   const poiPos = (poiId) => (active.pois || []).find((row) => (row.poiId || row.id) === poiId)?.pos;
-  return { rows, poiPos };
+  const gatePos = (active.gates || []).map((gate) => gate.pos).filter(Boolean);
+  return { rows, poiPos, gatePos };
 }
 
 function keyOf(row) { return `${row.placeId}@${row.x},${row.z}`; }
@@ -131,7 +157,16 @@ test('the ordinary sector load places the kit at the switchyard, the bastion and
     for (const row of tethys.rows) {
       assert.ok(dist(row, yardCentre) <= 450, `${row.placeId} is not at the switchyard (${dist(row, yardCentre)})`);
       assert.equal(row.radius, HABITATION_KIT_MODEL_BY_ID[row.placeId].radius);
+      // Fix round: real census-backed solidity through the sector load, and no
+      // part blocks a Switchyard gate lane (nearest gate well clear).
+      assert.equal(row.collides, true, `${row.placeId} must collide`);
+      assert.ok(row.physicsBody && row.physicsBody.dynamic === false, `${row.placeId} must carry a fixed physics body`);
+      assert.equal(row.collisionProxy, `skin:${row.placeId}`, `${row.placeId} must ride its census skin`);
+      for (const gate of tethys.gatePos) {
+        assert.ok(dist(row, gate) > row.radius + 300, `${row.placeId} blocks a switchyard gate lane`);
+      }
     }
+    assert.ok(tethys.rows.some((row) => row.placeId === 'place_hab_stair_gantry'), 'switchyard needs its stair gantry');
     const tethysKeys = tethys.rows.map(keyOf);
     assert.equal(new Set(tethysKeys).size, tethysKeys.length, 'duplicate switchyard rows');
 
@@ -142,7 +177,13 @@ test('the ordinary sector load places the kit at the switchyard, the bastion and
     const berth = sectorLocalToGlobalForSector(NINER_BASTION.berthLocal, NINER_BASTION.sectorId);
     for (const row of dione.rows) {
       assert.ok(dist(row, berth) <= 500, `${row.placeId} is not at the bastion (${dist(row, berth)})`);
+      assert.equal(row.collides, true, `${row.placeId} must collide`);
+      assert.equal(row.collisionProxy, `skin:${row.placeId}`, `${row.placeId} must ride its census skin`);
+      for (const gate of dione.gatePos) {
+        assert.ok(dist(row, gate) > row.radius + 300, `${row.placeId} blocks a bastion gate lane`);
+      }
     }
+    assert.ok(dione.rows.some((row) => row.placeId === 'place_hab_stair_gantry'), 'bastion needs its stair gantry');
 
     // Charon inhabited wreck: the Snapped-Tether Hab-Pod.
     const charon = enterAndCollectHabitation(sim, 'sector_charon_expanse');
@@ -150,7 +191,11 @@ test('the ordinary sector load places the kit at the switchyard, the bastion and
     assert.ok(habPod, 'Charon hab-pod POI must exist in the loaded sector');
     assert.ok(charon.rows.length >= 4, `hab-pod cluster missing (${charon.rows.length})`);
     assert.ok(charon.rows.some((row) => row.placeId === 'place_hab_drying_line'), 'hab-pod needs its drying line');
-    for (const row of charon.rows) assert.ok(dist(row, habPod) <= 300, `${row.placeId} drifted from the hab-pod`);
+    for (const row of charon.rows) {
+      assert.ok(dist(row, habPod) <= 300, `${row.placeId} drifted from the hab-pod`);
+      assert.equal(row.collides, true, `${row.placeId} must collide`);
+      assert.equal(row.collisionProxy, `skin:${row.placeId}`, `${row.placeId} must ride its census skin`);
+    }
 
     // Pallas inhabited wreck: the Den archipelago hulk.
     const pallas = enterAndCollectHabitation(sim, 'sector_pallas_drift');
@@ -158,7 +203,14 @@ test('the ordinary sector load places the kit at the switchyard, the bastion and
     assert.ok(denHulk, 'Den archipelago hulk POI must exist in the loaded sector');
     assert.ok(pallas.rows.length >= 4, `den cluster missing (${pallas.rows.length})`);
     assert.ok(pallas.rows.some((row) => row.placeId === 'place_hab_hammock_net'), 'den needs its hammock net');
-    for (const row of pallas.rows) assert.ok(dist(row, denHulk) <= 300, `${row.placeId} drifted from the den hulk`);
+    for (const row of pallas.rows) {
+      assert.ok(dist(row, denHulk) <= 300, `${row.placeId} drifted from the den hulk`);
+      assert.equal(row.collides, true, `${row.placeId} must collide`);
+      assert.equal(row.collisionProxy, `skin:${row.placeId}`, `${row.placeId} must ride its census skin`);
+    }
+    // Union across the four live clusters is the whole kit (no dead part).
+    const union = new Set([...tethys.rows, ...dione.rows, ...charon.rows, ...pallas.rows].map((row) => row.placeId));
+    assert.deepEqual([...union].sort(), [...HABITATION_KIT_IDS].sort());
 
     // Leave and return: the same authored rows, same places, no duplicates.
     enterAndCollectHabitation(sim, 'sector_ceres_belt');

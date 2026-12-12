@@ -141,7 +141,10 @@ test('all other exercised sectors retain the sealed PR552 picker output', () => 
   // Re-pinned deliberately for fh2-u-habitation-kit: Tethys snapshots now carry
   // the eight procedural switchyard habitation rows appended after its four
   // overlook slots; every other exercised sector's picker rows are unchanged.
-  assert.equal(digest, '22d39d255d353b123f729dfcc299dc0455830755881bbdf35a6d378e6763b87e');
+  // Re-pinned again for the kit fix round: the switchyard cluster gains its
+  // ninth part (stair gantry) and all twelve parts move to 24-45 WU radii with
+  // retuned centres; every other exercised sector's picker rows are unchanged.
+  assert.equal(digest, 'c30f5e61829954785048cf461c832aa47eeebf444e522632756cbd4172d3dfd7');
 });
 
 // Execute the actual resolver body without importing its large Three.js graph.
