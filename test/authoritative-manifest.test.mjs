@@ -320,7 +320,7 @@ test('every production update-order system has exactly one declared clock', () =
   assert.deepEqual(violations, [], `clock declaration violations: ${violations.join('; ')}`);
 });
 
-test('every manifest id resolves to a real browser factory and every Node-safe id to a Node factory', async () => {
+test('every manifest id resolves to a real browser factory and only worker-lane ids to Node factories', async () => {
   // Regression: 0a59973d4e referenced ids/constants with no module on master and crashed boot.
   // The browser lookup must materialize ALL IDs. The Node table intentionally excludes
   // main-realm HUD adapters as well as the five presentation platform systems.
@@ -330,7 +330,8 @@ test('every manifest id resolves to a real browser factory and every Node-safe i
   const nodeTable = getNodeSystemFactoryTable();
   const ids = [...new Set([...PRODUCTION_INIT_ORDER, ...PRODUCTION_UPDATE_ORDER])];
   assert.deepEqual(ids.filter((id) => !browserTable.get(id)), [], 'missing browser factories');
-  assert.deepEqual(ids.filter((id) => isNodeSafeSystemId(id) && !nodeTable.get(id)), [], 'missing Node-safe factories');
+  const workerIds = new Set(getAuthoritativeInitOrder('production', { nodeSafeOnly: true }));
+  for (const id of ids) assert.equal(nodeTable.has(id), workerIds.has(id), id);
 });
 
 for (const [id, adapter] of [

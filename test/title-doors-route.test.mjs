@@ -12,6 +12,11 @@ function fakePage({ labVisible = false } = {}) {
   const log = [];
   const loc = (sel) => ({
     first: () => loc(sel),
+    getByRole: (role, { name, exact }) => {
+      assert.equal(role, 'button');
+      assert.equal(exact, true);
+      return loc(sel + ' ' + name);
+    },
     isVisible: async () => (sel.includes('[data-action="circuits"]') ? labVisible : true),
     click: async () => { log.push(['click', sel]); },
     evaluate: async () => { log.push(['dom-click', sel]); },
@@ -23,7 +28,8 @@ test('pressNewGame presses the New Game hook and waits for the New Game screen',
   const page = fakePage();
   await pressNewGame(page);
   assert.deepEqual(page.log[0], ['click', '[data-screen="mainMenu"] [data-action="newGame"]']);
-  assert.equal(page.log[1][0], 'wait');
+  assert.deepEqual(page.log[1], ['click', '#sf-confirm-root New adventure']);
+  assert.equal(page.log[2][0], 'wait');
   assert.deepEqual(page.log[page.log.length - 1], ['wait', '[data-screen="newGame"]', 'visible']);
 });
 
@@ -54,21 +60,13 @@ test('pressTitleAction reaches a hidden lab verb through its own handler, and a 
   assert.deepEqual(shown.log[0], ['click', '[data-screen="mainMenu"] [data-action="circuits"]']);
 });
 
-test('with a save the Adventure door is Continue and New Game steps into the small row as its plain word', () => {
-  assert.match(MENU, /const adventure = hasSave \? cont : ng/);
-  assert.match(MENU, /ng\.classList\.add\('of-title-row-item'\)/);
-  assert.match(CSS, /of-title-row-item > button\.of-door > \.of-door__plain \{ display:inline !important; \}/);
+test('Adventure stays one door while the chooser offers Continue only for a known slot', () => {
+  assert.match(MENU, /if \(ng\) ng.classList.add\('of-title-door', 'is-adventure'\)/);
+  assert.match(MENU, /if \(cont\) cont.hidden = true/);
+  assert.match(MENU, /if \(latest\) choices.push\(\{ label: 'Continue/);
+  assert.match(MENU, /disabled: latest.meta.reason === 'newer_version'/);
+  assert.match(MENU, /choices.push\(\{ label: 'New adventure', value: 'newGame' \}, \{ label: 'Load', value: 'load' \}/);
   assert.match(MENU, /Start a new game\?/);
-});
-
-test('while the shared store is the only thing that could enable Continue, the word waits in the small row as its plain self', () => {
-  // DEMO-FIX-FRONT-1: a machine with no local save used to render the sync wait as a fully
-  // dressed 'Checking saves' door card among the small row's words. The branch now tags the
-  // li with the row-item class, so the word shows as its plain self (or hides once the sync
-  // settles with nothing to continue).
-  assert.match(MENU, /_layoutTitleRow\(checking = false\)/);
-  assert.match(MENU, /if \(checking && !hasSave && cont\) cont\.classList\.add\('of-title-row-item'\)/);
-  assert.match(MENU, /this\._layoutTitleRow\(true\)/);
 });
 
 test('the doors are the composition at every size, and the lab verbs are hidden unless the dev switch is on', () => {

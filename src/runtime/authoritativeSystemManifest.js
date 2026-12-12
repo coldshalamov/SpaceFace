@@ -384,7 +384,7 @@ export function isNodeSafeSystemId(id) {
  * worker and reading `document` is the leak this closes (FIX-04); their
  * sim-side effects reach the main lane through the event bridge instead.
  */
-function isWorkerLaneSystemId(id) {
+export function isWorkerLaneSystemId(id) {
   if (!isNodeSafeSystemId(id)) return false;
   const cap = getSystemCapability(id);
   return cap.phase !== 'platform' && cap.domGuarded !== true;

@@ -1,8 +1,5 @@
-// The title's route into a new Adventure (TITLE-02, design/overhaul/08_INTERFACE.md §2): two doors,
-// SWARM and ADVENTURE. The ADVENTURE door is the same button the title always had (data-action="newGame",
-// accessible name "New Game"); pressing it opens the New Game screen. With a save present the door itself
-// becomes Continue and New Game stands in the small row under the doors, so the same button is pressed in
-// both states. Scripts press New Game through here so the route is written once.
+// The Adventure door opens a chooser. Select by name because an existing save
+// inserts Continue before New adventure. A second confirmation protects that save.
 //
 //   await pressNewGame(page);                      // Playwright page
 //   await pressTitleAction(page, 'circuits');      // a lab verb (hidden on a player's title)
@@ -29,6 +26,7 @@ export async function pressTitleAction(page, action, { timeout = 60000 } = {}) {
  */
 export async function pressNewGame(page, { timeout = 60000 } = {}) {
   await pressTitleAction(page, 'newGame', { timeout });
+  await page.locator('#sf-confirm-root').getByRole('button', { name: 'New adventure', exact: true }).click({ timeout });
   const confirmOk = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok:visible';
   await page.waitForSelector(`[data-screen="newGame"]:visible, ${confirmOk}`, { state: 'visible', timeout });
   const ask = page.locator(confirmOk).first();

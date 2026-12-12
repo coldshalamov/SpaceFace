@@ -2,7 +2,7 @@
 // Materializes the authoritative production manifest without presentation platform systems
 // (render/vfx/feel/audio/ui). Avoids the browser registry path (Three.js).
 
-import { isNodeSafeSystemId } from './authoritativeSystemManifest.js';
+import { isWorkerLaneSystemId } from './authoritativeSystemManifest.js';
 import { createProExperienceSystemEntries } from '../features/proExperienceSystems.js';
 import { core } from '../core/coreSystem.js';
 import { runSession } from '../systems/runSession.js';
@@ -24,7 +24,6 @@ import { heroBeat } from '../systems/heroBeat.js';
 import { swarmElites } from '../systems/swarmElites.js';
 import { swarmCourseTwists } from '../systems/swarmCourseTwists.js';
 import { swarmBossTricks } from '../systems/swarmBossTricks.js';
-import { swarmJuiceHud } from '../ui/swarmJuiceHud.js';
 import { survivalRewards } from '../systems/survivalRewards.js';
 import { survivalWave } from '../systems/survivalWave.js';
 import { survivalRun } from '../systems/survivalRun.js';
@@ -46,24 +45,16 @@ import { latchNine } from '../systems/latchNine.js';
 import { scissorwake } from '../systems/scissorwake.js';
 import { tallyThree } from '../systems/tallyThree.js';
 import { lastShift } from '../systems/lastShift.js';
-import { lastShiftPrompt } from '../ui/lastShiftPrompt.js';
 import { redKite } from '../systems/redKite.js';
-import { redKitePrompt } from '../ui/redKitePrompt.js';
 import { sableVenn } from '../systems/sableVenn.js';
 import { ilexArk } from '../systems/ilexArk.js';
-import { ilexArkPrompt } from '../ui/ilexArkPrompt.js';
 import { kilnback } from '../systems/kilnback.js';
 import { mothlight } from '../systems/mothlight.js';
-import { mothlightPrompt } from '../ui/mothlightPrompt.js';
 import { palletJack } from '../systems/palletJack.js';
-import { palletJackPrompt } from '../ui/palletJackPrompt.js';
 import { secondRinse } from '../systems/secondRinse.js';
 import { towlineTable } from '../systems/towlineTable.js';
-import { towlineTablePrompt } from '../ui/towlineTablePrompt.js';
 import { borrowedVoice } from '../systems/borrowedVoice.js';
-import { borrowedVoicePrompt } from '../ui/borrowedVoicePrompt.js';
 import { borrowedSun } from '../systems/borrowedSun.js';
-import { borrowedSunPrompt } from '../ui/borrowedSunPrompt.js';
 import { scanReveal } from '../systems/scanReveal.js';
 import { buildIdentity } from '../systems/buildIdentity.js';
 import { lawSecurity } from '../systems/lawSecurity.js';
@@ -106,13 +97,6 @@ import { emergentPrimitives } from '../systems/emergentPrimitives.js';
 import { environmentMaterials } from '../systems/environmentMaterials.js';
 import { environmentalMachinery } from '../systems/environmentalMachinery.js';
 import { planetRuntime } from '../systems/planetRuntime.js';
-import { massSeedHud } from '../ui/massSeedHud.js';
-import { fieldHud } from '../ui/fieldHud.js';
-import { pylonHud } from '../ui/pylonHud.js';
-import { planetHud } from '../ui/planetHud.js';
-import { miningHud } from '../ui/miningHud.js';
-import { survivalHud } from '../ui/survivalHud.js';
-import { crucibleFocus } from '../ui/crucibleFocus.js';
 import { masslineThrow } from '../systems/masslineThrow.js';
 import { telekinesis } from '../systems/telekinesis.js';
 import { tumbleStates } from '../systems/tumbleStates.js';
@@ -124,7 +108,6 @@ import { lootShards } from '../systems/lootShards.js';
 import { terrainAnchors } from '../systems/terrainAnchors.js';
 import { jettisonImpulse } from '../systems/jettisonImpulse.js';
 import { volatileExposure } from '../systems/volatileExposure.js';
-import { masslineHud } from '../ui/masslineHud.js';
 import { mining } from '../systems/mining.js';
 import { fieldDepletion } from '../systems/fieldDepletion.js';
 import { cargo } from '../systems/cargo.js';
@@ -229,7 +212,6 @@ import { gravedigger } from '../systems/gravedigger.js';
 import { salvage } from '../systems/salvage.js';
 import { voiceArbiter } from '../ui/voiceArbiter.js';
 import { sectorPostcard } from '../ui/sectorPostcard.js';
-import { sectorArrivalPlate } from '../ui/sectorArrivalPlate.js';
 import { dockDenyBanner } from '../ui/dockDenyBanner.js';
 import { stationBroadcast } from '../systems/stationBroadcast.js';
 import { hazardHints } from '../data/hazardLanguage.js';
@@ -319,12 +301,9 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['swarmSupply', swarmSupply],
     ['swarmDrops', swarmDrops],
     ['swarmChain', swarmChain],
-    // The manifest marks swarmJuice node-safe (sim-phase juice detector) and swarmJuiceHud
-    // domGuarded — without table rows every Node production-fidelity boot throws
-    // "missing system swarmJuice for init order" before the first tick.
+    // HUD listeners live in presentationRegistry. The worker owns only the detector.
     ['swarmJuice', swarmJuice],
     ['heroBeat', heroBeat],
-    ['swarmJuiceHud', swarmJuiceHud],
     // swarmElites is nodeSafe (sim-phase Threat/affix/perk runtime, SWARM-06) — without a row
     // every Node production-fidelity boot throws "missing system swarmElites for init order".
     ['swarmElites', swarmElites],
@@ -376,24 +355,16 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['scissorwake', scissorwake],
     ['tallyThree', tallyThree],
     ['lastShift', lastShift],
-    ['lastShiftPrompt', lastShiftPrompt],
     ['redKite', redKite],
-    ['redKitePrompt', redKitePrompt],
     ['sableVenn', sableVenn],
     ['ilexArk', ilexArk],
-    ['ilexArkPrompt', ilexArkPrompt],
     ['kilnback', kilnback],
     ['mothlight', mothlight],
-    ['mothlightPrompt', mothlightPrompt],
     ['palletJack', palletJack],
-    ['palletJackPrompt', palletJackPrompt],
     ['secondRinse', secondRinse],
     ['towlineTable', towlineTable],
-    ['towlineTablePrompt', towlineTablePrompt],
     ['borrowedVoice', borrowedVoice],
-    ['borrowedVoicePrompt', borrowedVoicePrompt],
     ['borrowedSun', borrowedSun],
-    ['borrowedSunPrompt', borrowedSunPrompt],
     // Pro-experience owners (shipbreakingYard, rigWorkshop, salvageTender(+Prompt),
     // salvageOutfits(+Prompt), industrialDisasters) — node-safe sim entries shared with
     // the browser registry; shipbreakingYardBrowser stays browser-only by capability.
@@ -545,16 +516,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['plants', plantsRuntime],
     ['v2FlavorRuntime', v2FlavorRuntime],
     ['onboarding', onboarding],
-    ['masslineHud', masslineHud],
-    ['massSeedHud', massSeedHud],
-    ['fieldHud', fieldHud],
-    ['pylonHud', pylonHud],
-    ['planetHud', planetHud],
-    ['miningHud', miningHud],
-    ['survivalHud', survivalHud],
-    ['crucibleFocus', crucibleFocus],
     ['sectorPostcard', sectorPostcard],
-    ['sectorArrivalPlate', sectorArrivalPlate],
     ['dockDenyBanner', dockDenyBanner],
     ['stationBroadcast', stationBroadcast],
     ['hazardHints', hazardHints],
@@ -596,7 +558,7 @@ export function getNodeSystemFactoryTable(options = {}) {
   const lookup = new Map();
   for (const [id, system] of entries) {
     if (!system) continue;
-    if (!isNodeSafeSystemId(id) && id !== 'core') continue;
+    if (!isWorkerLaneSystemId(id) && id !== 'core') continue;
     lookup.set(id, system);
     if (typeof system.name === 'string' && system.name) lookup.set(system.name, system);
   }

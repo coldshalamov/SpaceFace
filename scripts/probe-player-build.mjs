@@ -43,6 +43,7 @@ const { values } = parseArgs({ args, options: {
   'setup-dwell-ms': { type: 'string' },
   'route-only': { type: 'boolean' },
   'small-viewport': { type: 'boolean' },
+  'adventure-only': { type: 'boolean' },
   'swarm-launch-only': { type: 'boolean' },
   'swarm-again-only': { type: 'boolean' },
   'again-pad-trace': { type: 'boolean' },
@@ -63,6 +64,7 @@ const { values } = parseArgs({ args, options: {
 if (values.help) {
   console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only [--small-viewport]] [--electron | --chromium-software | --chromium-hardware]');
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
+  console.log('  --route-only --adventure-only checks the cold Adventure chooser, launch, flight, thrust and pause.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  Add --baseline-source=.devshots/<overlay>.json.gz --title-dwell-ms=6000 --setup-dwell-ms=4000 to measure cold Launch to submitted thrust.');
   console.log('  --route-only --swarm-again-only [--again-cycles=10] measures public retirement and Again in one session.');
@@ -83,6 +85,7 @@ if (values.help) {
 }
 const routeOnly = values['route-only'] === true;
 const smallViewport = values['small-viewport'] === true;
+const adventureOnly = values['adventure-only'] === true;
 const swarmLaunchOnly = values['swarm-launch-only'] === true;
 const swarmAgainOnly = values['swarm-again-only'] === true;
 const againPadTrace = values['again-pad-trace'] === true;
@@ -120,6 +123,10 @@ const inputLatencyRate = values['input-latency-rate'] === undefined ? null : Num
 const inputLatencySamples = Number(values['input-latency-samples'] ?? 200);
 const coldLaunch = values['baseline-source'] !== undefined
   || values['title-dwell-ms'] !== undefined || values['setup-dwell-ms'] !== undefined;
+if (adventureOnly && (!routeOnly || swarmLaunchOnly || swarmAgainOnly || swarmArena || coldLaunch
+    || inputLatencyRate !== null || flightCadence)) {
+  throw new Error('--adventure-only requires --route-only without a Swarm or cadence selection');
+}
 const baselineSource = values['baseline-source'] ? path.resolve(ROOT, values['baseline-source']) : null;
 const titleDwellMs = Number(values['title-dwell-ms'] ?? 0);
 const setupDwellMs = Number(values['setup-dwell-ms'] ?? 0);
@@ -210,6 +217,19 @@ if (!inheritedOwnerHoldsLock()) {
 
 trace(`\n=== probe-player-build ${new Date().toISOString()} ===`);
 const startedAt = performance.now();
+const doorTimes = {};
+async function checkAdventureDoor() {
+  stage = 'Adventure launch';
+  const selectedAt = performance.now();
+  await pressNewGame(page, { timeout: T(180000) });
+  doorTimes.adventureSetupMs = Math.round(performance.now() - selectedAt);
+  trace('Adventure chooser to interactive setup ' + doorTimes.adventureSetupMs + ' ms');
+  const beforeAdventureLaunch = await observeBeforeLaunch();
+  await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
+  trace('Adventure setup submitted');
+  await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
+  await captureScreen('07-adventure-pause.png');
+}
 const probeBudgetMs = routeOnly ? 295000 + (againCycles - 1) * 200000 : 600000;
 const T = (ms) => {
   const left = Math.floor(probeBudgetMs - (performance.now() - startedAt));
@@ -319,6 +339,7 @@ function readFlightState() {
       && (entity.type === 'ship' || entity.type === 'asteroid' || entity.type === 'station')) bodies++;
   }
   return { speed, time: state?.simTime ?? null, wallAtMs: performance.now(), bodies,
+    incident: state?.player?.heatLastIncident ?? null,
     arenaId: state?.run?.arenaId ?? null, round: state?.run?.wave ?? null,
     player: player?.alive && player.hullMax > 0 && Number.isFinite(player.pos?.x) && Number.isFinite(player.pos?.z)
       ? { x: player.pos.x, z: player.pos.z, speed: Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0) } : null };
@@ -403,6 +424,7 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
       throw new Error(`Loading interrupted (${[stage, code].filter(Boolean).join(' / ') || 'startup'}): ${message || 'no technical detail'}`);
     }
     flightVeilWaitMs = Math.round(performance.now() - waitingSince);
+    doorTimes[door + 'LaunchMs'] = flightVeilWaitMs;
     trace(`${door} flight veil lifted after ${flightVeilWaitMs} ms`);
     if (captureReveal) await captureReveal();
   } finally {
@@ -574,6 +596,11 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       `callback samples=${cadence?.callbackWork?.count ?? 0}, worker samples=${worker?.completeStepSamples ?? 0}`);
   }
   const before = await page.evaluate(readFlightState);
+  if (door === 'ADVENTURE' && openingEvidence?.[door]) {
+    openingEvidence[door].beforeFirstInput = { simTime: before.time, player: before.player,
+      initialIncident: start.incident, incident: before.incident };
+    if (before.incident) trace('Adventure before first input ' + JSON.stringify(before.incident));
+  }
   if (noLiveFootage) await checkLiveFootage(door);
   const pictureErrors = [];
   const flightPicture = (name) => capture(name, true).catch((error) => {
@@ -612,8 +639,17 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     record(`${door}_THRUST`, Number.isFinite(before.speed) && Number.isFinite(after.speed) && after.speed > before.speed,
       `visible Speed gauge ${before.speed} → ${after.speed}`);
   }
+  // A scored kill can open the real level-up hand during the flight sample.
+  // Esc belongs to the hand until the pilot has taken the offered card.
+  const pause = page.locator('[data-screen="pause"]').first();
+  const offer = page.locator('button.pc__card[data-index="0"]:visible').first();
+  for (let pick = 0; door.startsWith('SWARM') && pick < 8 && await offer.isVisible(); pick++) {
+    const card = await offer.elementHandle({ timeout: T(3000) });
+    await offer.click({ timeout: T(3000) });
+    await card.waitForElementState('hidden', { timeout: T(5000) });
+  }
   await page.keyboard.press('Escape');
-  await page.locator('[data-screen="pause"]').first().waitFor({ state: 'visible', timeout: T(15000) });
+  await pause.waitFor({ state: 'visible', timeout: T(15000) });
   record(`${door}_CONTROL`, true, 'Esc pause opened in flight');
 }
 
@@ -1197,9 +1233,15 @@ try {
   }
   await title.waitFor({ timeout: T(90000) });
   const titleReadyAt = coldLaunch ? performance.now() : null;
+  doorTimes.probeToTitleMs = Math.round(performance.now() - startedAt);
   record('TITLE', true, 'main menu visible');
   // A title screenshot can leave several extra seconds for shader warmup before the dash.
   const titleImage = coldLaunch || inputLatencyRate !== null ? null : await captureScreen('01-title.png');
+  // The source title can be interactive before main.js installs the renderer.
+  // Wait for that handoff before testing the native backend.
+  if (sourceRoot) {
+    await page.waitForFunction(() => typeof window.SF === 'object', null, { timeout: T(60000) }).catch(() => {});
+  }
   if (chromiumHardware && !coldLaunch) {
     let observed = titleImage ? resolutionEvidence.captures['01-title.png'] : null;
     if (!observed?.gpu?.renderer) {
@@ -1218,12 +1260,6 @@ try {
     record('CHROMIUM_HARDWARE', true, gpu.renderer);
   }
 
-  // The title is interactive long before the game exists: the game graph streams in behind it and
-  // main.js publishes window.SF only when it takes the title over. Wait for that handoff (the
-  // stream's worst case) instead of asserting a game handle at the first title frame.
-  if (sourceRoot) {
-    await page.waitForFunction(() => typeof window.SF === 'object', null, { timeout: T(60000) }).catch(() => {});
-  }
   const hooks = await page.evaluate(() => ({
     SF: typeof window.SF,
     WITNESS: typeof window.__SF_WITNESS__,
@@ -1235,118 +1271,111 @@ try {
   if (noLiveFootage) await checkLiveFootage('title', true);
   if (inputLatencyRate !== null) await selectInputLatencyRate(inputLatencyRate);
 
-  // --- Swarm door ---
-  stage = 'Swarm launch';
-  if (coldLaunch) {
-    await dwellBefore(title.locator('[data-action="swarm"]').first(), titleDwellMs, 'actualTitleDwellMs', titleReadyAt);
-  }
-  // The door press IS the launch on a fresh profile (one press to play). Only the arena route needs the
-  // setup screen, which the hidden lab verb opens; there the launch is the "Launch round 1" button.
-  const launchButton = page.getByRole('button', { name: 'Launch round 1', exact: true });
-  if (swarmArena) {
-    await pressTitleAction(page, 'swarmSetup', { timeout: T(30000) });
-    await selectSwarmArena();
+  if (adventureOnly) await checkAdventureDoor();
+  else await checkSwarmDoor();
+
+  async function checkSwarmDoor() {
+    stage = 'Swarm launch';
+    if (coldLaunch) {
+      await dwellBefore(title.locator('[data-action="swarm"]').first(), titleDwellMs, 'actualTitleDwellMs', titleReadyAt);
+    }
+    // The visible door opens the preparation card. Measure launch from its actual
+    // submit button, after any ship and arena choices, on a fresh profile too.
+    await pressTitleAction(page, 'swarm', { timeout: T(30000) });
+    const launchButton = page.getByRole('button', { name: 'Launch round 1', exact: true });
+    await launchButton.waitFor({ state: 'visible', timeout: T(30000) });
+    if (swarmArena) await selectSwarmArena();
     if (coldLaunch) await dwellBefore(launchButton, setupDwellMs, 'actualSetupDwellMs');
-  } else if (coldLaunch) {
-    // Both dwells sit on the title before the single door press: this route has no setup screen.
-    await dwellBefore(title.locator('[data-action="swarm"]').first(), setupDwellMs, 'actualSetupDwellMs');
-  }
-  const launchSwarm = swarmArena
-    ? () => launchButton.click({ timeout: T(30000) })
-    : () => pressTitleAction(page, 'swarm', { timeout: T(30000) });
-  const beforeSwarmLaunch = await observeBeforeLaunch();
-  const captureSwarmReveal = async (foundryProjection) => {
-    if (!swarmArena && !smallViewport) await recordFoundryFirstScreen(foundryProjection);
-    if (coldLaunch && Number.isFinite(swarmLaunchEvidence?.reveal?.atMs)) {
-      // The input witness has already stamped its own clock; the reveal capture can therefore
-      // double as the required 600 ms body census without costing the launch measurement.
-      await page.waitForFunction(
-        (atMs) => window.performance.now() >= atMs + 600,
-        swarmLaunchEvidence.reveal.atMs,
-        { timeout: T(5000) },
-      ).catch(() => null);
-      swarmLaunchEvidence.undrawnSolidAt600Ms = await page.evaluate(() => {
-        const census = window.SF?.state?.render?.streamingCensus;
-        return census ? {
-          atMs: window.performance.now(),
-          count: census.solidUndrawn600 ?? 0,
-          sample: Array.isArray(census.solidUndrawn) ? census.solidUndrawn.slice(0, 8) : [],
-        } : null;
-      }).catch(() => null);
-    }
-    const state = await page.evaluate(readFlightState);
-    if (swarmArena) await recordSwarmArenaFlight(state);
-    const file = '02-swarm-reveal.png';
-    await capture(file);
-    const picture = resolutionEvidence.captures[file];
-    picture.foundryLighting = await withPlaywrightDeadline(T(2000),
-      () => new Error('Foundry lighting observation did not respond'),
-      () => page.evaluate(readFoundryLightingReceipt))
-      .catch(error => ({ status: 'unavailable', reason: String(error?.message || error).slice(0, 160) }));
-    if (coldLaunch) picture.capturedAfterControlWitness = swarmLaunchEvidence?.status === 'submitted';
-    if (coldLaunch && chromiumHardware) {
-      const gpu = picture?.gpu;
-      if (gpu?.software !== false || !/D3D11|Direct3D11/i.test(gpu.renderer ?? '')) {
-        throw new Error(`Native D3D11 was not confirmed: ${gpu?.renderer ?? 'unavailable'}`);
+    const launchSwarm = () => launchButton.click({ timeout: T(30000) });
+    const beforeSwarmLaunch = await observeBeforeLaunch();
+    const captureSwarmReveal = async (foundryProjection) => {
+      if (!swarmArena && !smallViewport) await recordFoundryFirstScreen(foundryProjection);
+      if (coldLaunch && Number.isFinite(swarmLaunchEvidence?.reveal?.atMs)) {
+        // The input witness has already stamped its own clock; the reveal capture can therefore
+        // double as the required 600 ms body census without costing the launch measurement.
+        await page.waitForFunction(
+          (atMs) => window.performance.now() >= atMs + 600,
+          swarmLaunchEvidence.reveal.atMs,
+          { timeout: T(5000) },
+        ).catch(() => null);
+        swarmLaunchEvidence.undrawnSolidAt600Ms = await page.evaluate(() => {
+          const census = window.SF?.state?.render?.streamingCensus;
+          return census ? {
+            atMs: window.performance.now(),
+            count: census.solidUndrawn600 ?? 0,
+            sample: Array.isArray(census.solidUndrawn) ? census.solidUndrawn.slice(0, 8) : [],
+          } : null;
+        }).catch(() => null);
       }
-      record('CHROMIUM_HARDWARE', true, gpu.renderer);
-    }
-    const raster = picture?.worldRaster;
-    record('SWARM_REVEAL', Boolean(state.player && state.bodies > 0 && raster?.width > 0 && raster?.height > 0),
-      `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
-  };
-  if (!coldLaunch) {
-    await launchSwarm();
-    trace('Swarm launch submitted');
-  }
-  if (inputLatencyRate !== null) {
-    stage = 'Swarm input latency';
-    await observeFlightOpening('SWARM', beforeSwarmLaunch);
-    await page.mouse.move(viewport.width / 2 + 8, viewport.height / 2 + 2);
-    inputLatencyEvidence = await measureInputLatency(page, { rate: inputLatencyRate, requested: inputLatencySamples, timeout: T });
-    const sample = inputLatencyEvidence;
-    record('SWARM_INPUT_LATENCY', sample.meetsTargets,
-      `${sample.submitted}/${sample.requested} submitted, ${sample.timeouts} timeouts, ${sample.unattempted} unattempted; median ${sample.medianMs?.toFixed(1) ?? '?'} ms, p95 ${sample.p95Ms?.toFixed(1) ?? '?'} ms, cadence ${sample.drawIntervals.observedHz?.toFixed(1) ?? '?'} Hz`
-      + (sample.interruption ? `, ${sample.interruption}` : ''));
-  } else if (swarmLaunchOnly) {
-    if (coldLaunch) await checkSwarmColdLaunch(launchSwarm, beforeSwarmLaunch, captureSwarmReveal);
-    else await observeFlightOpening('SWARM', beforeSwarmLaunch, captureSwarmReveal);
-  } else if (swarmAgainOnly) {
-    await observeFlightOpening('SWARM', beforeSwarmLaunch);
-    await runSwarmAgainCycles();
-  } else if (matureSwarmCadence) {
-    await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
-  } else {
-    await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
-    await captureScreen('04-swarm-pause.png');
-
-    // --- Run over -> Again, the replay door a real player uses after a run ends ---
-    stage = 'Swarm retire';
-    await retireSwarm();
-    record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
-    await captureScreen('04b-swarm-run-over.png');
-    if (!routeOnly) {
-      stage = 'Swarm Again';
-      const beforeSwarmAgain = await observeBeforeLaunch();
-      await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
-      await checkFlight('SWARM_AGAIN', '04c-again-flight-a.png', '04d-again-flight-b.png', beforeSwarmAgain);
-    }
-
-    if (!swarmArena) {
-      // The short gate exercises a return to the menu. The release smoke keeps its cold Adventure boot.
-      stage = 'Adventure launch';
-      if (routeOnly) {
-        await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
-      } else {
-        await page.reload({ waitUntil: 'domcontentloaded', timeout: T(60000) });
+      const state = await page.evaluate(readFlightState);
+      if (swarmArena) await recordSwarmArenaFlight(state);
+      const file = '02-swarm-reveal.png';
+      await capture(file);
+      const picture = resolutionEvidence.captures[file];
+      picture.foundryLighting = await withPlaywrightDeadline(T(2000),
+        () => new Error('Foundry lighting observation did not respond'),
+        () => page.evaluate(readFoundryLightingReceipt))
+        .catch(error => ({ status: 'unavailable', reason: String(error?.message || error).slice(0, 160) }));
+      if (coldLaunch) picture.capturedAfterControlWitness = swarmLaunchEvidence?.status === 'submitted';
+      if (coldLaunch && chromiumHardware) {
+        const gpu = picture?.gpu;
+        if (gpu?.software !== false || !/D3D11|Direct3D11/i.test(gpu.renderer ?? '')) {
+          throw new Error(`Native D3D11 was not confirmed: ${gpu?.renderer ?? 'unavailable'}`);
+        }
+        record('CHROMIUM_HARDWARE', true, gpu.renderer);
       }
-      await title.waitFor({ timeout: T(30000) });
-      await pressNewGame(page, { timeout: T(30000) });
-      const beforeAdventureLaunch = await observeBeforeLaunch();
-      await page.getByRole('button', { name: 'Launch', exact: true }).click({ timeout: T(30000) });
-      trace('Adventure setup submitted');
-      await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
-      await captureScreen('07-adventure-pause.png');
+      const raster = picture?.worldRaster;
+      record('SWARM_REVEAL', Boolean(state.player && state.bodies > 0 && raster?.width > 0 && raster?.height > 0),
+        `player=${Boolean(state.player)}, bodies=${state.bodies}, raster=${raster?.width ?? 0}x${raster?.height ?? 0}`);
+    };
+    if (!coldLaunch) {
+      await launchSwarm();
+      trace('Swarm launch submitted');
+    }
+    if (inputLatencyRate !== null) {
+      stage = 'Swarm input latency';
+      await observeFlightOpening('SWARM', beforeSwarmLaunch);
+      await page.mouse.move(viewport.width / 2 + 8, viewport.height / 2 + 2);
+      inputLatencyEvidence = await measureInputLatency(page, { rate: inputLatencyRate, requested: inputLatencySamples, timeout: T });
+      const sample = inputLatencyEvidence;
+      record('SWARM_INPUT_LATENCY', sample.meetsTargets,
+        `${sample.submitted}/${sample.requested} submitted, ${sample.timeouts} timeouts, ${sample.unattempted} unattempted; median ${sample.medianMs?.toFixed(1) ?? '?'} ms, p95 ${sample.p95Ms?.toFixed(1) ?? '?'} ms, cadence ${sample.drawIntervals.observedHz?.toFixed(1) ?? '?'} Hz`
+        + (sample.interruption ? `, ${sample.interruption}` : ''));
+    } else if (swarmLaunchOnly) {
+      if (coldLaunch) await checkSwarmColdLaunch(launchSwarm, beforeSwarmLaunch, captureSwarmReveal);
+      else await observeFlightOpening('SWARM', beforeSwarmLaunch, captureSwarmReveal);
+    } else if (swarmAgainOnly) {
+      await observeFlightOpening('SWARM', beforeSwarmLaunch);
+      await runSwarmAgainCycles();
+    } else if (matureSwarmCadence) {
+      await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
+    } else {
+      await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
+      await captureScreen('04-swarm-pause.png');
+
+      // --- Run over -> Again, the replay door a real player uses after a run ends ---
+      stage = 'Swarm retire';
+      await retireSwarm();
+      record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
+      await captureScreen('04b-swarm-run-over.png');
+      if (!routeOnly) {
+        stage = 'Swarm Again';
+        const beforeSwarmAgain = await observeBeforeLaunch();
+        await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
+        await checkFlight('SWARM_AGAIN', '04c-again-flight-a.png', '04d-again-flight-b.png', beforeSwarmAgain);
+      }
+
+      if (!swarmArena) {
+        // The short gate exercises a return to the menu. The release smoke keeps its cold Adventure boot.
+        stage = 'Adventure launch';
+        if (routeOnly) {
+          await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
+        } else {
+          await page.reload({ waitUntil: 'domcontentloaded', timeout: T(60000) });
+        }
+        await title.waitFor({ timeout: T(30000) });
+        await checkAdventureDoor();
+      }
     }
   }
 } catch (error) {
@@ -1409,7 +1438,8 @@ function writeReport(ok) {
       swarmLaunchEvidence: swarmLaunchEvidence ?? { status: 'unavailable', reason: 'Cold launch was not reached' } } : {}),
     swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
     ...(inputLatencyRate === null ? {} : { inputLatencyEvidence: inputLatencyEvidence ?? null }),
-    scope: inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
+    doorTimes,
+    scope: adventureOnly ? 'adventure' : inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
       : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
     consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
   }, null, 2) + '\n');
@@ -1418,7 +1448,7 @@ function writeReport(ok) {
 const failed = results.filter((r) => !r.pass);
 writeReport(failed.length === 0);
 trace(failed.length ? `${failed.length} failure(s). Server log tail:\n${serverLog.slice(-2000)}`
-  : inputLatencyRate !== null ? 'Swarm input latency capture completed'
+  : adventureOnly ? 'Adventure route check passed' : inputLatencyRate !== null ? 'Swarm input latency capture completed'
     : swarmAgainOnly ? 'Swarm Again control check passed' : swarmLaunchOnly ? 'Swarm launch checks passed'
     : matureSwarmCadence ? 'Swarm cadence capture completed' : 'all player-bundle checks passed');
 process.exit(failed.length ? 1 : 0);
