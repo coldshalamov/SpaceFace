@@ -1268,3 +1268,47 @@ test('batched compile rejections across yieldToMain never surface as unhandled r
     process.off('unhandledRejection', onUnhandled);
   }
 });
+
+test('opening colour groups share a compile walk without combining geometry touches or light owners', async () => {
+  const scene = new THREE.Scene();
+  const meshes = Array.from({ length: 23 }, (_, i) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    mesh.name = String(i);
+    scene.add(mesh);
+    return mesh;
+  });
+  meshes[12].add(new THREE.PointLight());
+  const groups = [], submitted = [], touched = [];
+  const result = await admitOpeningUnitsAcrossSlices({
+    renderer: {}, units: { programSubjects: meshes }, strict: true,
+    issueKeyFor: mesh => mesh.name === '5' ? '2' : mesh.name,
+    beginReadinessBatch: () => ({ drain: () => ({ programs: 0 }), close() {} }),
+    compileOne(mesh) { assert.equal(mesh, meshes[12]); submitted.push(mesh); },
+    compileLeaves(leaves) {
+      const { subject, end } = openingColorCompileUnit(leaves, 0, leaves.length);
+      assert.equal(end, leaves.length);
+      groups.push(leaves.length);
+      subject.traverse(node => { if (node.isMesh) submitted.push(node); });
+      return { linked: true };
+    },
+    touchOne(mesh) { touched.push(mesh); return { skipped: false }; },
+  });
+  assert.deepEqual(groups, [8, 3, 8, 2]);
+  assert.deepEqual(submitted, meshes.filter(m => m !== meshes[5]));
+  assert.equal(result.results[5].compiled.reason, 'program-signature-covered');
+  assert.equal(result.results[6].compiled.linked, true);
+  assert.deepEqual(touched, meshes);
+  assert.ok(meshes.every(m => m.parent === scene));
+});
+
+test('a failed opening colour group rejects strict readiness before the first touch', async () => {
+  const leaves = [new THREE.Mesh(), new THREE.Mesh()];
+  let touched = false;
+  await assert.rejects(admitOpeningUnitsAcrossSlices({
+    renderer: {}, units: { programSubjects: leaves }, strict: true,
+    beginReadinessBatch: () => ({ drain: () => ({ programs: 0 }), close() {} }),
+    compileLeaves: async () => { throw new Error('lost colour group'); },
+    touchOne: () => { touched = true; },
+  }), /lost colour group/);
+  assert.equal(touched, false);
+});

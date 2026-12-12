@@ -1,3 +1,4 @@
+import { MASSIVE_ANCHOR_MIN_MASS } from '../../src/combat/masslineTargetScoring.js';
 import { FOUNDRY_START_PRESS_ID, planFoundryHall } from '../../src/data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../../src/data/swarmArenaLayout.js';
 
@@ -9,6 +10,7 @@ export function foundryFirstScreenLandmarks() {
   const hearth = hall.machines.find(row => row.kind === 'hearth');
   return {
     arenaId: FOUNDRY_ARENA_ID,
+    anchorMass: MASSIVE_ANCHOR_MIN_MASS,
     gatehouse: { id: hall.gateDoor.id, ...hall.gateDoor.local },
     pressThroat: { id: press.id, ...press.local },
     hearthRim: [
@@ -56,8 +58,8 @@ export function readFoundryFirstScreenProjection(landmarks, browser = window) {
     gatehouse: projectLocal(landmarks.gatehouse),
     pressThroat: projectLocal(landmarks.pressThroat),
     // The placements in the plan may be rejected at spawn. Count only live opening ammunition.
-    throwables: (state.entityList ?? []).filter(entity => entity?.type === 'asteroid' && entity.alive
-      && entity.pos && entity.data?.openingPocket === true && entity.data?.throwable === true)
+    throwables: (state.entityList ?? []).filter(entity => (entity?.type === 'asteroid' || entity?.type === 'wreck') && entity.alive
+      && entity.pos && entity.data?.openingPocket === true && Number(entity.mass) > 0 && Number(entity.mass) < landmarks.anchorMass)
       .map(entity => project(entity.id, entity.pos)),
     hearthRim: landmarks.hearthRim.map(projectLocal),
   };

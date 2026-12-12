@@ -67,10 +67,12 @@ test('the browser observation projects the mounted hall and only actual live thr
   };
   const [at] = hall.openingRocks;
   const rock = { id: 1, type: 'asteroid', alive: true, pos: { x: at.x + 3, z: at.z + 1 },
-    data: { openingPocket: true, throwable: true } };
+    mass: 220, data: { openingPocket: true } };
   const state = { mode: 'flight', run: { arenaId: landmarks.arenaId, wave: 1 }, tick: 2,
     render: { readWorldRaster: () => raster },
-    entityList: [rock, { ...rock, id: 2, alive: false }, { ...rock, id: 3, data: { throwable: true } }] };
+    entityList: [rock, { ...rock, id: 2, alive: false }, { ...rock, id: 3, data: {} },
+      { ...rock, id: 4, mass: landmarks.anchorMass, data: { openingPocket: true, throwable: true } },
+      { ...rock, id: 5, mass: 0 }] };
   const browser = { innerWidth: 1280, innerHeight: 720, performance: { now: () => 5 },
     SF: { state, registry: new Map([['render', owner]]) } };
   const receipt = readFoundryFirstScreenProjection(landmarks, browser);

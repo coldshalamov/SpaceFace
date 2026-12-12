@@ -9847,9 +9847,9 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   const firstDrawWork = workOwner ? beginBootWork(workOwner, 'first-draws', ordered.length) : null;
   let programsDone = 0;
   let firstDrawsDone = 0;
-  const countCompiled = (promise) => (programWork
+  const countCompiled = (promise, count = 1) => (programWork
     ? Promise.resolve(promise).then((value) => {
-      programsDone += 1;
+      programsDone += count;
       programWork.update(programsDone);
       return value;
     })
@@ -9980,32 +9980,50 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     const issueStarted = now();
     for (let index = 0; index < ordered.length; index++) {
       if (overBudget()) break;
-      const subject = ordered[index];
-      let issueKey = null;
-      if (issueKeyFor) {
-        try { issueKey = issueKeyFor(subject); } catch (_) { issueKey = null; }
-      }
-      if (issueKey && seenIssueKeys.has(issueKey)) {
-        // Keep the touch index without scheduling a promise for a covered compile.
-        issueSettled.push(COVERED_PROGRAM_ISSUE);
-        issueDedupeSkips += 1;
-        continue;
-      }
+      // Only the loading colour pass can share its lighting walk. The first
+      // physical draw below still visits every original geometry, in order.
+      const grouped = typeof options.compileLeaves === 'function' && isOpeningColorBatchLeaf(ordered[index]);
+      const leaves = grouped ? [] : null;
+      const firstSlot = issueSettled.length;
+      const first = ordered[index];
+      let count = 0;
+      do {
+        const subject = ordered[index];
+        let issueKey = null;
+        if (issueKeyFor) {
+          try { issueKey = issueKeyFor(subject); } catch (_) { issueKey = null; }
+        }
+        if (issueKey && seenIssueKeys.has(issueKey)) {
+          issueSettled.push(COVERED_PROGRAM_ISSUE);
+          issueDedupeSkips += 1;
+        } else {
+          if (issueKey) seenIssueKeys.add(issueKey);
+          count++;
+          issueSettled.push(null);
+          leaves?.push(subject);
+        }
+        if (!grouped || count >= PACE_MAX_UNITS || index - firstSlot >= 63
+            || !isOpeningColorBatchLeaf(ordered[index + 1])) break;
+        index += 1;
+      } while (true);
+      if (!count) continue;
       reportCoveredPrograms();
-      if (issueKey) seenIssueKeys.add(issueKey);
       const unitStarted = now();
-      const submit = () => (compileOne ? compileOne(subject, compileOptions) : null);
-      const issuedCompile = countCompiled(submitSerial ? submitSerial(submit, submitAdmission) : submit());
-      // Keep receipts index-aligned across yields. Observe rejections immediately and keep
-      // them for strict settlement without building promises for the covered indices.
-      const issueIndex = issueSettled.length;
-      issueSettled.push(null);
+      const submit = () => grouped ? options.compileLeaves(leaves, compileOptions)
+        : (compileOne ? compileOne(first, compileOptions) : null);
+      const issuedCompile = countCompiled(submitSerial ? submitSerial(submit, submitAdmission) : submit(), count);
+      const endSlot = issueSettled.length;
+      const settle = result => {
+        for (let i = firstSlot; i < endSlot; i++) {
+          if (issueSettled[i] === null) issueSettled[i] = result;
+        }
+      };
       pendingIssues.push(Promise.resolve(issuedCompile).then(
-        value => { issueSettled[issueIndex] = { status: 'fulfilled', value }; },
-        reason => { issueSettled[issueIndex] = { status: 'rejected', reason }; },
+        value => settle({ status: 'fulfilled', value }),
+        reason => settle({ status: 'rejected', reason }),
       ));
       paceDebtMs += now() - unitStarted;
-      paceDebtUnits += 1;
+      paceDebtUnits += count;
       // Pace before the scheduled yield: the pacer drains everything queued so far behind a
       // task-queue slot, so the drain stays bounded instead of piling up the whole cohort.
       // Each pace waits a presented frame (~60-100 ms on SwiftShader while the shell paints), so

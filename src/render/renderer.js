@@ -18334,6 +18334,18 @@ export const render = {
               try { return renderer.properties.get(material)?.currentProgram || null; }
               catch (_) { return null; }
             };
+            const needsColorLink = subject => {
+              for (const material of materialList(subject)) {
+                if (materialAlreadyLinked(material, subject)) continue;
+                const holder = enclosingCompileRoot(subject);
+                const name = (holder && (holder.name || holder.type)) || 'detached';
+                rockIssuedByRoot.set(name, (rockIssuedByRoot.get(name) || 0) + 1);
+                if (rawProgramFor(material)) rockIssuedWarmVariant += 1; else rockIssuedCold += 1;
+                return true;
+              }
+              rockReadySkips += 1;
+              return false;
+            };
             rockPools = await admitOpeningUnitsAcrossSlices({
               units: cookUnits,
               renderer,
@@ -18347,25 +18359,24 @@ export const render = {
               deadlineMs: cookDeadlineMs - (cookNow() - cookStarted),
               beginReadinessBatch: () => beginScenePipelineReadinessBatch(renderer),
               compileOne: async (subject) => {
-                // Fresh readiness re-probe at issue time (the units carry every
-                // material through now): a subject whose materials all still have
-                // linked programs skips the issue entirely, and one that lost a
-                // program since the census compiles here behind the shell.
-                let warm = true;
-                for (const material of materialList(subject)) {
-                  if (!materialAlreadyLinked(material, subject)) {
-                    if (!rawProgramFor(material)) warm = false;
-                    const holder = enclosingCompileRoot(subject);
-                    const name = (holder && (holder.name || holder.type)) || 'detached';
-                    rockIssuedByRoot.set(name, (rockIssuedByRoot.get(name) || 0) + 1);
-                    if (warm) rockIssuedWarmVariant += 1; else rockIssuedCold += 1;
-                    await stampSubjectEnvAsync(subject);
-                    return whileRevealed(subject, () => this._compilePostRoute(route, subject, cam.obj, scene));
-                  }
-                }
-                rockReadySkips += 1;
-                return Promise.resolve({ skipped: true, reason: 'programs-ready' });
+                if (!needsColorLink(subject)) return { skipped: true, reason: 'programs-ready' };
+                await stampSubjectEnvAsync(subject);
+                return whileRevealed(subject, () => this._compilePostRoute(route, subject, cam.obj, scene));
               },
+              // Same bounded, synchronous colour compile view as the first touch pass.
+              // These are childless meshes. Stamp their own materials before checking
+              // the program variant, and leave every parent and draw owner in place.
+              compileLeaves: state.mode === 'loading' && renderer.isWebGLRenderer === true
+                && typeof renderer.compile === 'function' && renderer.extensions?.get?.('KHR_parallel_shader_compile')
+                ? leaves => {
+                  const cold = leaves.filter(leaf => {
+                    if (this._envMap) bindEnvironmentToStandardMaterials(leaf, this._envMap);
+                    return needsColorLink(leaf);
+                  });
+                  if (!cold.length) return { skipped: true, reason: 'programs-ready' };
+                  const { subject } = openingColorCompileUnit(cold, 0, cold.length);
+                  return whileRevealed(subject, () => this._compilePostRoute(route, subject, cam.obj, scene));
+                } : null,
               touchOne: (subject) => {
                 if (!touchCanDraw(subject)) {
                   touchesSkippedHidden += 1;
