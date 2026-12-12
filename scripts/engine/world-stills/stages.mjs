@@ -701,7 +701,9 @@ function rockInteriorHero(ctx, placeId) {
   }
   const focus = target ? { x: target.pos.x, z: target.pos.z } : { x: pl.pos.x, z: pl.pos.z };
   const radius = Math.max(10, Number(target?.radius) || 48);
-  const half = radius * 2.6;
+  // Wide enough to keep the authored rock mass behind the part in frame
+  // (fh2-u-rock-interior-kit fix round): the part set into rock is the shot.
+  const half = radius * 3.4;
   const camFit = { x0: focus.x - half, z0: focus.z - half, x1: focus.x + half, z1: focus.z + half };
   return { events: [], holdFrames: 12, focus, focusAbsolute: true, camFit,
     rockInteriorPlaceId: placeId, rockInteriorFound: !!target,
