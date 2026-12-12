@@ -34,7 +34,7 @@ import { SLICES } from '../contextWheel.js';
 import { BINDINGS } from '../bindings.js';
 import { isSwarmControls } from '../../data/swarmControls.js';
 import { contextActionAllowed, contextHelpRows, contextUiAllowed, inputContextFor } from '../../data/inputContexts.js';
-import { el, words, settle, cue } from '../kit/index.js';
+import { el, words, settle, cue, stack, panel, grid, row } from '../kit/index.js';
 import { decorateEntityNode } from '../entityResolver.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { injectHelpLayouts } from '../orrery/helpLayouts.js';
@@ -780,7 +780,11 @@ export const helpScreen = {
     this._nowEl = now;
 
     // The six sections on a ladder: words on a spine, a tick each, the Hand on the open one.
-    const hang = el('nav', 'k-hang orr-help__rail');
+    // Kit layout (fh2-d-layout-kit-move-pause-settings): the rail is a Stack in the hang
+    // track; role=navigation keeps the landmark the nav element carried.
+    const hang = stack([], { gap: 'sm' });
+    hang.classList.add('k-hang', 'orr-help__rail');
+    hang.setAttribute('role', 'navigation');
     hang.setAttribute('aria-label', 'Help sections');
     const tabs = words(TABS.map((t) => ({ action: t, label: t, current: t === this._activeTab })), {
       ariaLabel: 'Help sections', followLayout: true,
@@ -802,8 +806,10 @@ export const helpScreen = {
     hang.appendChild(tabs);
     rootEl.appendChild(hang);
 
-    // The stage: the chosen tab's instrument; rebuilt by _render.
-    const body = el('section', 'k-stage orr-help__stage');
+    // The stage: the chosen tab's instrument; rebuilt by _render. A kit Panel bounds it in
+    // the stage track (the help sheet's own stage rules still govern its paint and overflow).
+    const body = panel([], { gap: 'sm' });
+    body.classList.add('k-stage', 'orr-help__stage');
     body.id = 'orr-help-stage';
     body.setAttribute('role', 'tabpanel');
     rootEl.appendChild(body);
@@ -924,7 +930,8 @@ export const helpScreen = {
     const state = ctx.state;
     const swarmHelp = isSwarmControls(state);
     const sections = controlSections(state);
-    const wrap = el('div', 'orr-help-controls');
+    const wrap = grid([], { gap: 'sm' });
+    wrap.classList.add('orr-help-controls');
     const rigHost = el('div', 'orr-help-controls__rig');
     rigHost.setAttribute('role', 'group');
     rigHost.setAttribute('aria-label', 'Ship controls diagram: press any key, mouse button or pad button to highlight what it controls');
@@ -936,7 +943,8 @@ export const helpScreen = {
     // the ladder of every key, beside the diagram
     const head = el('div', 'orr-hreg__head');
     head.appendChild(el('p', 'orr-hreg__title', 'Every key'));
-    const secNav = el('div', 'orr-hreg__secs');
+    const secNav = row([], { gap: 'sm' });
+    secNav.classList.add('orr-hreg__secs');
     const scroll = el('div', 'orr-hreg__scroll');
     scroll.tabIndex = 0;
     scroll.setAttribute('aria-label', 'Every key, by section');
@@ -1175,7 +1183,8 @@ export const helpScreen = {
     const sorted = SHIPS.slice().sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
     if (!this._ship || !sorted.some((s) => s.id === this._ship)) this._ship = playerHullId(ctx && ctx.state);
     if (!sorted.some((s) => s.id === this._ship)) this._ship = sorted[0].id;
-    const wrap = el('div', 'orr-help-list');
+    const wrap = grid([], { gap: 'sm' });
+    wrap.classList.add('orr-help-list');
     const side = el('div', 'orr-help-list__side');
     const stage = el('div', 'orr-help-list__stage');
     wrap.append(side, stage);
@@ -1275,7 +1284,8 @@ export const helpScreen = {
     const sorted = COMMODITIES.slice()
       .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
     if (!this._good || !sorted.some((c) => c.id === this._good)) this._good = sorted[0].id;
-    const wrap = el('div', 'orr-help-list orr-help-list--goods');
+    const wrap = grid([], { gap: 'sm' });
+    wrap.classList.add('orr-help-list', 'orr-help-list--goods');
     const side = el('div', 'orr-help-list__side');
     const stage = el('div', 'orr-help-list__stage');
     wrap.append(side, stage);
@@ -1357,7 +1367,8 @@ export const helpScreen = {
       if (best && (best.oreTable[this._ore] || 0) > 0) this._rock = best.id;
     }
     if (!this._rock || !ASTEROIDS.some((a) => a.id === this._rock)) this._rock = ASTEROIDS[0].id;
-    const wrap = el('div', 'orr-help-list orr-help-list--ores');
+    const wrap = grid([], { gap: 'sm' });
+    wrap.classList.add('orr-help-list', 'orr-help-list--ores');
     const side = el('div', 'orr-help-list__side');
     const stage = el('div', 'orr-help-list__stage');
     wrap.append(side, stage);
@@ -1424,7 +1435,8 @@ export const helpScreen = {
 
   // ---------------------------------------------------------------- FACTIONS: the crest orbit
   _renderFactions() {
-    const wrap = el('div', 'orr-help-factions');
+    const wrap = grid([], { gap: 'sm' });
+    wrap.classList.add('orr-help-factions');
     const orbitHost = el('div', 'orr-help-factions__orbit');
     const reading = el('div', 'orr-help-reading orr-help-reading--faction');
     wrap.append(orbitHost, reading);
