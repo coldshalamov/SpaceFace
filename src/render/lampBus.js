@@ -54,6 +54,44 @@ export function tickLampBus(timeS, reducedFlash = false) {
   LAMP_UNIFORMS.sfLampMotion.value = reducedFlash ? 0 : 1;
 }
 
+// Hazard beacon channel: the one double-pulse danger warning, shared by authored
+// MeshStandard lamps (through installLampBus + the GLSL below) and by the CPU-driven
+// beacon beads in beaconLampLife.js (through beaconHazardLampGain, its JS mirror).
+// Unlike the nav channels the floor is 0: the exponential tails fall to ~0 between the
+// two taps and for the rest of the period, leaving a genuinely unlit gap — the pattern
+// itself (two flashes, then dark) must read as a warning in greyscale, with no colour.
+// `steady` is the gain an authored hazard lamp holds under reduced-flash; the beacon
+// beads instead stretch the period (see BEACON_REDUCED_PERIOD_MUL) so the warning is
+// slowed, never silenced. Two taps per 1.0 s is 2 Hz, under the 3 Hz ceiling.
+export const BEACON_HAZARD_LAMP_CHANNEL_ID = 'beacon_hazard';
+export const BEACON_HAZARD_LAMP_CHANNEL = Object.freeze({
+  period: 1.0, floor: 0, steady: 0.85, attack: 0.04, tau: 0.06, tapAt: 0.30, tapAmp: 0.95, offset: 0,
+});
+
+function hazardFlashShape(t, attack, tau) {
+  return Math.min(t / attack, 1) * Math.exp(-Math.max(t - attack, 0) / tau);
+}
+
+/**
+ * JS mirror of the GLSL envelope for BEACON_HAZARD_LAMP_CHANNEL (floor 0), for the
+ * beacon beads which are MeshBasicMaterial and cannot take the shader hook.
+ * `periodMul` stretches the cycle (reduced motion); attack/tau/tap stay in seconds,
+ * so the two taps stay crisp and the unlit gap simply lasts longer.
+ */
+export function beaconHazardLampGain(timeS, phaseCycles = 0, periodMul = 1) {
+  const c = BEACON_HAZARD_LAMP_CHANNEL;
+  const mul = Number.isFinite(periodMul) && periodMul > 0 ? periodMul : 1;
+  const period = c.period * mul;
+  const t0 = Number.isFinite(timeS) ? timeS : 0;
+  const cycle = ((t0 / period + phaseCycles) % 1 + 1) % 1;
+  const t = cycle * period;
+  const first = hazardFlashShape(t, c.attack, c.tau);
+  let t2 = t - c.tapAt;
+  if (t2 < 0) t2 += period;
+  const second = c.tapAmp * hazardFlashShape(t2, c.attack, c.tau);
+  return Math.max(first, second);
+}
+
 // GLSL mirror of lampGain() in src/data/lampChannels.js (that function is what tests evaluate).
 //   sfLampShape = (period s, floor, steady, cycle offset)   sfLampFlash = (attack s, decay tau s, tap time s, tap amp)
 export const LAMP_GAIN_GLSL = /* glsl */`
@@ -92,7 +130,8 @@ export function lampShareToken(material) {
  * idempotent. Returns true when the material is (now) on the bus.
  */
 export function installLampBus(material, channelId) {
-  const channel = LAMP_CHANNELS[channelId];
+  const channel = LAMP_CHANNELS[channelId]
+    || (channelId === BEACON_HAZARD_LAMP_CHANNEL_ID ? BEACON_HAZARD_LAMP_CHANNEL : null);
   if (!channel || !material || (!material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial)
       || material.transparent || material.opacity < 1 || material.transmission > 0) return false;
   if (material.onBeforeCompile?.[TAG] === LAMP_BUS_VERSION) return true;

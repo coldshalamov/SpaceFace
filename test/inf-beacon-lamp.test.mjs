@@ -15,7 +15,7 @@ import {
   BEACON_LAMP_COLORS,
   BEACON_LAMP_WARN_S,
   BEACON_RUNNING_FLOOR,
-  BEACON_WORKING_FLOOR,
+  BEACON_SAFE_STEADY_GLOW,
   BeaconLampLayer,
   beaconLampHeight,
   beaconLampSize,
@@ -65,7 +65,7 @@ test('a permanent buoy runs a light that breathes but never goes dark', () => {
   assert.ok(minGlow < 0.8, 'a running light breathes; it is not a steady floodlight');
 });
 
-test('a working claim beacon pulses claim green with a lit floor', () => {
+test('a working claim beacon holds a steady green between warnings', () => {
   const claim = buoy({ data: { storyPropKind: 'claim_beacon', expireAt: NOW + 30 } });
   let peak = 0;
   let minGlow = 2;
@@ -76,8 +76,8 @@ test('a working claim beacon pulses claim green with a lit floor', () => {
     peak = Math.max(peak, plan.glow01);
     minGlow = Math.min(minGlow, plan.glow01);
   }
-  assert.ok(peak > 0.85, 'the working pulse reaches full lamp brightness');
-  assert.ok(minGlow >= BEACON_WORKING_FLOOR - 1e-9);
+  assert.equal(peak, BEACON_SAFE_STEADY_GLOW);
+  assert.equal(minGlow, peak);
 });
 
 test('a lease nearly up switches to the amber anti-collision double-flash', () => {
@@ -88,7 +88,7 @@ test('a lease nearly up switches to the amber anti-collision double-flash', () =
     const plan = resolveBeaconLampPlan(warn, NOW + t, false, {});
     assert.equal(plan.mode, 'warn');
     assert.equal(plan.colorHex, BEACON_LAMP_COLORS.warn);
-    const hot = plan.glow01 > BEACON_WORKING_FLOOR + 0.2;
+    const hot = plan.glow01 > 0.36;
     if (hot && !inPulse) { peaks++; inPulse = true; }
     if (!hot) inPulse = false;
   }
@@ -102,7 +102,7 @@ test('reduced motion slows the blink; it never silences it', () => {
     let peaks = 0;
     let inPulse = false;
     for (let t = 0; t < 10; t += 0.01) {
-      const hot = resolveBeaconLampPlan(warn, NOW + t, reduced, {}).glow01 > BEACON_WORKING_FLOOR + 0.2;
+      const hot = resolveBeaconLampPlan(warn, NOW + t, reduced, {}).glow01 > 0.36;
       if (hot && !inPulse) { peaks++; inPulse = true; }
       if (!hot) inPulse = false;
     }
@@ -112,12 +112,12 @@ test('reduced motion slows the blink; it never silences it', () => {
   const reduced = countPeaks(true);
   assert.ok(reduced < full / 2, `reduced stretches the period (full ${full} peaks, reduced ${reduced})`);
   assert.ok(reduced >= 4, 'slowed, never silenced — a dark lamp reads as a dead buoy');
-  // And the reduced lamp is never dark across a whole stretched period.
+  // Even the slower warning has a dark gap after the pair.
   let minGlow = 2;
   for (let t = 0; t < 2.7; t += 0.02) {
     minGlow = Math.min(minGlow, resolveBeaconLampPlan(warn, NOW + t, true, {}).glow01);
   }
-  assert.ok(minGlow >= BEACON_WORKING_FLOOR - 1e-9);
+  assert.ok(minGlow < 0.01);
 });
 
 test('dead, moved-away and non-beacon entities carry no lamp plan', () => {

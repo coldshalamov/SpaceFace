@@ -9,8 +9,12 @@
 //
 // Decision layer (pure, headless-testable):
 //   resolveBeaconLampPlan — one beacon's lamp plan: a running light for permanent buoys, a
-//     working blink for a claim beacon holding its zone, and a fast anti-collision double-flash
-//     once its lease is nearly up. Reduced motion slows every blink; it never silences one.
+//     STEADY safe light for a claim beacon holding its zone, and a hazard double-pulse once
+//     its lease is nearly up. The hazard pattern is the lamp-bus channel
+//     (beaconHazardLampGain in lampBus.js): two flashes then a genuinely unlit gap, so the
+//     danger warning reads in greyscale from its pattern alone, and the steady safe state
+//     is distinct from it without needing colour. Reduced motion stretches the hazard
+//     period; it never silences the warning.
 //
 // Presentation: one small additive light body (a squashed octahedron — an authored 3D bead, not
 // a camera-facing card) riding each tracked buoy's root. Slots are bounded, created once per
@@ -18,19 +22,19 @@
 // lights are toggled and no materials are created per frame.
 
 import * as THREE from 'three';
+import { beaconHazardLampGain } from './lampBus.js';
 
 // The warn window: expireAt inside this reads as "lease nearly up" — the same boundary the
 // mooring sway uses for its harder, faster warn rock.
 export const BEACON_LAMP_WARN_S = 8;
 
-// Working blink: a claim beacon says "holding" with a slow confident pulse. The lamp never
-// goes fully dark (the far-strobe floor law): a dark beacon reads as a dead one.
-export const BEACON_WORKING_PERIOD_S = 2.4;
-export const BEACON_WORKING_FLOOR = 0.16;
+// Safe state: a claim beacon holding its zone is STEADY — one constant, clearly lit level.
+// Steady-vs-double-flash is the greyscale cue: safe never pulses, hazard never holds.
+export const BEACON_SAFE_STEADY_GLOW = 0.85;
 
-// Warn: the anti-collision double-flash — two short flashes per period, not a metronome.
-export const BEACON_WARN_PERIOD_S = 0.9;
-const WARN_PULSES = [[0.04, 0.16], [0.36, 0.48]];
+// Warn (hazard): the lamp-bus double-pulse channel — period owned by lampBus.js
+// (BEACON_HAZARD_LAMP_CHANNEL.period), two taps then an unlit gap (floor 0).
+export const BEACON_WARN_PERIOD_S = 1.0;
 
 // Running light: permanent buoys breathe slow and shallow, always lit.
 export const BEACON_RUNNING_PERIOD_S = 4.8;
@@ -68,25 +72,12 @@ export function beaconLampPhase(entityId) {
   return ((hash >>> 0) / 4294967296 + 0.38196601125) % 1;
 }
 
-/** Brightness envelope of one pulse window pair (u01 in [0,1)), deterministic. */
-function pulseEnvelope(u01, pulses) {
-  let peak = 0;
-  for (let p = 0; p < pulses.length; p++) {
-    const a0 = pulses[p][0];
-    const a1 = pulses[p][1];
-    if (u01 >= a0 && u01 <= a1) {
-      const t = (u01 - a0) / (a1 - a0);
-      peak = Math.max(peak, Math.sin(t * Math.PI));
-    }
-  }
-  return peak;
-}
-
 /**
  * One beacon's lamp plan. Fields (all written on reuse):
  *   live     false when this entity is not a lamp-bearing beacon (caller releases the slot)
  *   mode     'running' | 'working' | 'warn'
- *   glow01   lamp brightness this instant, 0..1, never 0 for a live beacon
+ *   glow01   lamp brightness this instant, 0..1; only the hazard double-pulse reaches
+ *            ~0, in its unlit gap — every other live mode stays lit
  *   colorHex the lamp color for the current mode
  *
  * Deterministic off (entity id, state.simTime) — no RNG, no wall time.
@@ -118,22 +109,19 @@ export function resolveBeaconLampPlan(entity, now, reduced = false, out = {}) {
   const claim = data.storyPropKind === 'claim_beacon';
   out.live = true;
   if (claim && Number.isFinite(expireAt) && expireAt - t < BEACON_LAMP_WARN_S) {
-    // Lease nearly up: the anti-collision double-flash, slowed not silenced under reduced motion.
-    const period = BEACON_WARN_PERIOD_S * mul;
-    const u01 = ((t / period + phase) % 1 + 1) % 1;
+    // Lease nearly up (several seconds of notice): the lamp-bus hazard double-pulse —
+    // two flashes, then a genuinely unlit gap. No floor: darkness is part of the warning.
+    // Reduced motion stretches the period; the warning is slowed, never silenced.
     out.mode = 'warn';
     out.colorHex = BEACON_LAMP_COLORS.warn;
-    out.glow01 = Math.max(BEACON_WORKING_FLOOR, pulseEnvelope(u01, WARN_PULSES));
+    out.glow01 = clamp01(beaconHazardLampGain(t, phase, mul));
     return out;
   }
   if (claim) {
-    // Working claim beacon: a slow confident pulse with a lit floor.
-    const period = BEACON_WORKING_PERIOD_S * mul;
-    const c = (((t / period + phase) % 1) + 1) % 1;
+    // Safe state: steady and lit — the greyscale-distinct counterpart of the hazard pulse.
     out.mode = 'working';
     out.colorHex = BEACON_LAMP_COLORS.working;
-    out.glow01 = BEACON_WORKING_FLOOR + (1 - BEACON_WORKING_FLOOR)
-      * Math.max(0, Math.sin(c * Math.PI * 2)) * Math.max(0, Math.sin(c * Math.PI * 2));
+    out.glow01 = BEACON_SAFE_STEADY_GLOW;
     return out;
   }
   // Permanent buoy: a running light that breathes slow and shallow, always lit.
