@@ -2,7 +2,8 @@
 //   node scripts/test-kit/own-tree.mjs [--base=<commit>] --own=<path>[,<path>...] -- <command> [args...]
 // Every tracked file that is modified or deleted in the working tree and not listed in --own is served to
 // Node's module loader at its HEAD content (a trailing "/" in --own means a whole folder). Your own files and
-// every clean file load from disk as usual. No worktree, no repo copy: only the dirty files' HEAD text goes to
+// clean files normally load from disk. Long replay runs also pin clean src modules, since files can change
+// after the initial diff. Use --snapshot-src for other long tests. The selected Git objects go to
 // a temp dir that is removed when the command exits. The hook is passed through NODE_OPTIONS, so child
 // processes (node --test workers, check:sim children, behaviour-lock jobs) inherit it. It composes with
 // scripts/test-kit/register.mjs (the vendored-three resolve hook): both may be registered.
@@ -48,7 +49,15 @@ const requested = opts.find(o => o.startsWith('--base='))?.slice(7) || 'HEAD';
 const base = String(git(['rev-parse', '--verify', '--end-of-options', requested + '^{commit}'])).trim();
 const changed = git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', '--diff-filter=MDT', base, '--',
   ':(icase)*.js', ':(icase)*.mjs', ':(icase)*.cjs', ':(icase)*.json']);
-const wanted = String(changed).split('\0').filter(p => p && !isOwn(p));
+const paths = new Set(String(changed).split('\0'));
+// Each replay starts new processes. An initially clean import can acquire a new dependency
+// between two launches. Serve the same packed sources to every child in a replay batch.
+if (opts.includes('--snapshot-src') || cmd.some(s => s === 'check:sim' || /(?:^|[\\/])behaviour-lock\.mjs$/.test(s))) {
+  for (const p of String(git(['ls-tree', '-r', '-z', '--name-only', base, '--', 'src/'])).split('\0')) {
+    if (/\.(?:[mc]?js|json)$/i.test(p)) paths.add(p);
+  }
+}
+const wanted = [...paths].filter(p => p && !isOwn(p));
 
 // One git cat-file --batch for all base blobs.
 const served = [];
