@@ -746,6 +746,10 @@ export function emptyCrucibleProfile() {
     // perk loadout (the pick only — earns are derived from the ladder and challenges), and the
     // challenge ledger (one paid row per daily date / weekly mutator).
     crossover: emptyCrossover(),
+    // fh2-u-champion-bounties: Pit champions a settled run has honestly broken, keyed by
+    // champion id — the record Adventure reads to post a champion bounty. Empty on old
+    // saves (normalizeChampionsBroken defaults an absent field to {}).
+    championsBroken: {},
     perks: emptyPerks(),
     challenges: emptyChallenges(),
     // RC-CRUCIBLE-DOOR (row 481): the last death suffered OUTSIDE the door, kept so the
@@ -759,6 +763,61 @@ export function emptyCrucibleProfile() {
     // truly ends. A quit or a closed window leaves it intact.
     resume: null,
   });
+}
+
+/**
+ * fh2-u-champion-bounties — the champions a settled Pit run proves broken. The authored
+ * course fields the Iron Maw at round 5 in the Foundry (SWARM_COURSE_BOSSES); a run earns
+ * the row when its cleared span covers that round in that arena, exactly the span law the
+ * crossover ledger uses. Practice and Circuit journeys earn nothing (the caller gates
+ * Circuit; practice folds into `facts.practice`).
+ */
+export const CHAMPION_BOUNTY_CHAMPIONS = Object.freeze([
+  Object.freeze({ id: 'iron_maw', wave: 5, arenaId: 'helios_core' }),
+]);
+
+/** Migrated championsBroken slice: known champions only, honest stamps, absent field → {}. */
+export function normalizeChampionsBroken(raw) {
+  const out = {};
+  const src = asObject(raw);
+  if (!src) return out;
+  for (const champion of CHAMPION_BOUNTY_CHAMPIONS) {
+    const row = asObject(src[champion.id]);
+    if (!row) continue;
+    out[champion.id] = {
+      wave: Number.isInteger(row.wave) && row.wave > 0 ? row.wave : champion.wave,
+      arenaId: typeof row.arenaId === 'string' && row.arenaId ? row.arenaId : champion.arenaId,
+      at: typeof row.at === 'string' && row.at ? row.at : null,
+    };
+  }
+  return out;
+}
+
+/** Apply one settled run's facts; returns the next slice plus newly broken champion ids. */
+export function applyChampionsBrokenResult(current, facts = {}, at = null) {
+  const next = normalizeChampionsBroken(current);
+  const newly = [];
+  if (!facts || facts.ruleset !== 'swarm' || facts.practice === true) {
+    return { championsBroken: next, newly };
+  }
+  const stamp = typeof at === 'string' && at ? at : null;
+  for (const champion of CHAMPION_BOUNTY_CHAMPIONS) {
+    if (next[champion.id]) continue;
+    if (facts.arenaId !== champion.arenaId) continue;
+    if (!(facts.startWave <= champion.wave && facts.lastClearedWave >= champion.wave)) continue;
+    next[champion.id] = { wave: champion.wave, arenaId: champion.arenaId, at: stamp };
+    newly.push(champion.id);
+  }
+  return { championsBroken: next, newly };
+}
+
+/** The live Pit record Adventure reads: broken champions off the one profile bag. */
+export function crucibleChampionsBroken(storage = liveStorage()) {
+  try {
+    return normalizeChampionsBroken(loadCrucibleMeta(storage).championsBroken);
+  } catch {
+    return {};
+  }
 }
 
 function emptyLineMeta() {
@@ -1055,6 +1114,7 @@ function migrateProfile(raw) {
     hangar: migrateHangar(src.hangar),
     ladder: migrateSwarmLadder(src.ladder),
     crossover: migrateCrossover(src.crossover),
+    championsBroken: normalizeChampionsBroken(src.championsBroken),
     perks: migratePerks(src.perks),
     challenges: migrateChallenges(src.challenges),
     lastAdventureDeath: normalizeAdventureDeath(src.lastAdventureDeath),
@@ -1076,6 +1136,7 @@ function migrateProfile(raw) {
         || key === 'hangar'
         || key === 'ladder'
         || key === 'crossover'
+        || key === 'championsBroken'
         || key === 'perks'
         || key === 'challenges'
         || key === 'lastAdventureDeath'
@@ -2234,6 +2295,18 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   if (crossEval.earned.length) {
     compact.crossoverEarned = crossEval.earned.map((entry) => entry.id);
   }
+  // fh2-u-champion-bounties: the same settled span proves which Pit champions fell — the
+  // record Adventure boards read. A Circuit journey proves nothing here either.
+  const championFacts = crossoverFactsFor(compact);
+  const championEval = isCircuit
+    ? { championsBroken: normalizeChampionsBroken(loaded.championsBroken), newly: [] }
+    : applyChampionsBrokenResult(loaded.championsBroken, {
+      ...championFacts,
+      arenaId: compact.arenaId || (compact.recordRules && compact.recordRules.arenaId) || null,
+    }, recordedAt);
+  if (championEval.newly.length) {
+    compact.championsBroken = championEval.newly.slice();
+  }
   // W4-2 Shop Window: every settled run also records what the pilot FLEW — the fitted guns
   // and the hull — into the discovery ledger, so the window can point at the Adventure
   // source for each. Practice discovers honestly: seeing is not earning.
@@ -2304,6 +2377,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     unlocks: evaluated.unlocks,
     ladder: ladderEval ? ladderEval.ladder : loaded.ladder,
     crossover: crossEval.crossover,
+    championsBroken: championEval.championsBroken,
     challenges: challengeEval.challenges,
     records: {
       byKey,

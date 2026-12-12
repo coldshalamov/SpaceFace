@@ -419,6 +419,7 @@ import {
 import { FACTION_BY_ID } from '../data/factions.js';
 import { COMMODITY_BY_ID, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { counted, formatCredits } from '../core/numberFormat.js';
+import { crucibleChampionsBroken } from './survivalRecords.js';
 
 // R6-partial — per-step coalescing of this system's own mission:updated publications.
 // The step's drives and the mixed-in ops can publish the same mission several times in
@@ -538,6 +539,39 @@ export const REFINERY_SUPPLY_SOURCE = 'refinerySupply';
 export const REFINERY_SUPPLY_GOOD = 'cmdty_refined_metals';
 export const REFINERY_SUPPLY_QTY = 8;
 export const REFINERY_SUPPLY_PAY_MULT = 1.6;
+
+// fh2-u-champion-bounties — a Pit champion loose in the Reach. The Iron Maw is the first
+// slice (one champion, one sector, one bounty; the Forge Regent never leaves the Pit): a
+// single capital hull whose Adventure spawn, score fight, kill credit and purse are the
+// existing capital_boss mission machinery, posted as an authored board offer once the
+// Crucible profile proves the champion broken (survivalRecords settle). The hull stamps
+// from the same boss sheet the Swarm wave materializer stamps (decorateCapitalBossSpawnSpec
+// + stampBoss in capitalBossSpawn.js) and capitalBossEncounters drives the same score.
+// Completion stamps a lazy ledger (absent on old saves) so the posting is consumed once.
+export const CHAMPION_BOUNTY_SOURCE = 'championBounty';
+export const CHAMPION_BOUNTY_CHAMPION_ID = 'iron_maw';
+export const CHAMPION_BOUNTY_STATION_ID = 'station_reach';
+export const CHAMPION_BOUNTY_DEF = Object.freeze({
+  id: 'champion_bounty_iron_maw',
+  title: "Bounty: Dreadnought 'Iron Maw'",
+  brief: 'The Iron Maw you broke in the Pit is loose in Ashfall Reach, on its own ground. Bring it down there — mass through the heavy, cross the bow. One posting, one purse.',
+  physicalVerb: 'throw',
+  startStationId: CHAMPION_BOUNTY_STATION_ID,
+  destStationId: 'station_ashcache',
+  destSectorId: 'sector_ashfall_reach',
+  factionId: 'faction_reach',
+  riskTier: 4,
+  rewardCr: 6500,
+  collateralCr: 600,
+  durationS: 2400,
+  distance: 1400,
+  twistClauseId: 'throw_it',
+  encounterId: 'capital_boss_hulk',
+  methods: CAPITAL_BOSS.methods,
+  primaryRole: 'capital_hull',
+  subsystemRoles: CAPITAL_BOSS.subsystemRoles,
+  methodHooks: CAPITAL_BOSS.methodHooks,
+});
 
 export const missions = {
   // The ops spreads must stay in the literal, not only in init: tests and tools clone or
@@ -672,6 +706,40 @@ export const missions = {
       expiresAtEpoch: epoch + 1,
       storyTag: null,
     });
+  },
+
+  /**
+   * fh2-u-champion-bounties — post the Iron Maw bounty on Reach Station's board once the
+   * Pit record proves the champion broken. Reuses the capital_boss offer/spawn/complete
+   * path wholesale (custom source + champion params only); consumed once via the lazy
+   * championBountyLedger stamped at completion, so a finished bounty never re-posts and
+   * an abandoned one simply posts again on the next dock. No-op until the Pit fact exists.
+   */
+  _syncChampionBountyOffer(stationId) {
+    const state = this.state;
+    if (!state || !state.missions || stationId !== CHAMPION_BOUNTY_STATION_ID) return null;
+    if (!crucibleChampionsBroken()[CHAMPION_BOUNTY_CHAMPION_ID]) return null;
+    const ledger = state.missions.championBountyLedger;
+    if (ledger && typeof ledger === 'object' && ledger[CHAMPION_BOUNTY_CHAMPION_ID]) return null;
+    const active = (state.missions.active || []).some((m) => m && m.status === 'active'
+      && m.source === CHAMPION_BOUNTY_SOURCE && m.params
+      && m.params.championId === CHAMPION_BOUNTY_CHAMPION_ID);
+    if (active) return null;
+    const posted = Object.values(state.missions.boards || {}).some((board) => (
+      board && Array.isArray(board.slots) && board.slots.some((o) => (
+        o && o.source === CHAMPION_BOUNTY_SOURCE && o.params
+        && o.params.championId === CHAMPION_BOUNTY_CHAMPION_ID
+      ))
+    ));
+    if (posted) return null;
+    const offer = stampCapitalBossTwist(buildCapitalBossOffer(CHAMPION_BOUNTY_DEF, this._epoch()));
+    if (!offer) return null;
+    offer.source = CHAMPION_BOUNTY_SOURCE;
+    offer.title = CHAMPION_BOUNTY_DEF.title;
+    offer.brief = CHAMPION_BOUNTY_DEF.brief;
+    offer.summary = CHAMPION_BOUNTY_DEF.brief;
+    offer.params = { ...offer.params, championId: CHAMPION_BOUNTY_CHAMPION_ID, championBounty: true };
+    return this.postBoardOffer(offer);
   },
 
   _adoptLiveMissionTargets(m) {
@@ -967,6 +1035,8 @@ export const missions = {
       this.ensureBoard(stationId);
       // fh2-u-ore-purity: a refinery desk posts its standing supply order on the dock.
       this._syncRefinerySupplyOffer(stationId);
+      // fh2-u-champion-bounties: Reach Station posts the Pit champion's bounty on the dock.
+      this._syncChampionBountyOffer(stationId);
       this._onDockedAuthoredRaces(stationId);
       // W-BOOKS-0-2 (§34.7): the Skim resolves inline at the Pit before the dock step is
       // recorded — the ordered B0 list needs 'skim' landed before 'dock'.
@@ -5416,6 +5486,18 @@ export const missions = {
         ? this.state.missions.refinerySupplyLedger
         : (this.state.missions.refinerySupplyLedger = {});
       ledger[m.stationId] = this._epoch();
+    }
+    // fh2-u-champion-bounties: a completed champion bounty is consumed once, forever —
+    // the lazy ledger (absent on old saves) is what keeps it off every later board.
+    if (m && m.source === CHAMPION_BOUNTY_SOURCE && this.state && this.state.missions
+      && m.params && m.params.championId) {
+      const ledger = this.state.missions.championBountyLedger
+        && typeof this.state.missions.championBountyLedger === 'object'
+        ? this.state.missions.championBountyLedger
+        : (this.state.missions.championBountyLedger = {});
+      ledger[m.params.championId] = {
+        atSimTime: Number.isFinite(this.state.simTime) ? this.state.simTime : null,
+      };
     }
     try {
       this._completeMissionBody(m, index);
