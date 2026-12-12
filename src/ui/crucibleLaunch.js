@@ -28,7 +28,7 @@ import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { clearQueuedChallenge } from '../systems/survivalMutators.js';
 import { swarmArcadeSeedFor } from '../data/swarmLadder.js';
 import {
-  rememberedSwarmStakeId, storedSwarmStakeId, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
+  rememberedSwarmStakeId, storedSwarmStakeId, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY, rememberedSwarmPilot,
 } from '../data/swarmDoorRound.js';
 
 /**
@@ -488,13 +488,16 @@ export function lastSwarmDoorPick() {
   const hull = typeof pick.hullId === 'string' ? SHIPS.find((ship) => ship && ship.id === pick.hullId) : null;
   const hullId = hull && (!hull.swarmEarned || swarmCrossoverEarned(hull.swarmEarned)) ? hull.id : null;
   const guns = pick.guns && typeof pick.guns === 'object' ? { ...pick.guns } : {};
-  return { arenaId, hullId, guns };
+  const pilot = rememberedSwarmPilot(pick);
+  return pilot ? { arenaId, hullId, guns, pilotId: pilot.id } : { arenaId, hullId, guns };
 }
-export function rememberSwarmDoorPick({ arenaId = null, hullId = null, gunDefId = null } = {}) {
+export function rememberSwarmDoorPick({ arenaId = null, hullId = null, gunDefId = null, pilotId } = {}) {
   try {
     if (!globalThis.localStorage) return;
     const prior = lastSwarmDoorPick();
-    const next = { arenaId: arenaId || prior.arenaId, hullId: hullId || prior.hullId, guns: prior.guns };
+    const next = { ...prior, arenaId: arenaId || prior.arenaId, hullId: hullId || prior.hullId };
+    const pilot = pilotId && rememberedSwarmPilot({ pilotId });
+    if (pilot) next.pilotId = pilot.id;
     if (hullId && gunDefId) next.guns[hullId] = gunDefId;
     globalThis.localStorage.setItem(DOOR_PICK_KEY, JSON.stringify(next));
   } catch { /* optional */ }

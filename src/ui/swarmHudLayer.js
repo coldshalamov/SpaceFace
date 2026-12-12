@@ -425,6 +425,9 @@ export function createSwarmHudLayer() {
     // XP bar flanks: LV N (left), LEVEL N ride (centre, transient ~1.2 s), +1 pick / N picks (right).
     const xpFlanks = mk('div', 'sf-swhud__xp-flanks', root);
     const lv = mk('div', 'sf-swhud__lv', xpFlanks);
+    const pilotFace = mk('img', 'sf-swhud__face', lv);
+    pilotFace.hidden = true;
+    pilotFace.decoding = 'async';
     const lvK = mk('span', 'sf-swhud__lv-k', lv);
     lvK.textContent = 'LV';
     const lvN = mk('span', 'sf-swhud__lv-n', lv);
@@ -540,7 +543,7 @@ export function createSwarmHudLayer() {
     dom = {
       root,
       xpRail, xpFill, xpTipRail, xpFlash,
-      lv, lvN, lvRide, picks,
+      lv, lvN, lvRide, pilotFace, picks,
       notes, cast, castGlyphs, castLine, castAnswer, guidance, twist, heroCue, mods, death,
       centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit,
       boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossSegs, bossInst, buildPlate,
@@ -603,6 +606,8 @@ export function createSwarmHudLayer() {
       out[i++] = v.xpFlashAt;
       out[i++] = v.xpFlashing;
       out[i++] = v.levelRideText;
+      out[i++] = v.look;
+      out[i++] = v.pilotQuip;
       out[i++] = v.banked;
       out[i++] = v.pickText;
       out[i++] = v.pickPulsing;
@@ -677,9 +682,20 @@ export function createSwarmHudLayer() {
       setData(d.xpFlash, 'flash', '');
     }
 
-    const showRide = !!view.levelRideText;
-    setHidden(d.lvRide, !showRide);
-    if (showRide) setText(d.lvRide, view.levelRideText);
+    if (view.look !== cache.look) {
+      cache.look = view.look;
+      setHidden(d.pilotFace, !view.look);
+      if (view.look) {
+        d.pilotFace.alt = view.look.name;
+        d.pilotFace.src = view.look.portrait;
+      }
+    }
+    const ride = view.levelRideText || view.pilotQuip;
+    setHidden(d.lvRide, !ride);
+    if (ride) {
+      setData(d.lvRide, 'quip', view.pilotQuip ? '1' : '0');
+      setText(d.lvRide, ride);
+    }
 
     const showPicks = !!view.pickText;
     setHidden(d.picks, !showPicks);
@@ -957,6 +973,8 @@ export const SWARM_HUD_LAYER_CSS = `
   box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
+.sf-swhud__face { width: 23px; height: 23px; object-fit: cover; object-position: 50% 25%; align-self: center; border-radius: 3px; }
+.sf-swhud__lv-ride[data-quip="1"] { max-width: calc(100% - 180px); letter-spacing: .01em; text-align: center; white-space: normal; }
 .sf-swhud__lv-k {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;

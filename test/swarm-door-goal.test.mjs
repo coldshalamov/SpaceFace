@@ -16,7 +16,7 @@ import {
   saveCrucibleMeta,
   useCrucibleMetaStorage,
 } from '../src/systems/survivalRecords.js';
-import { installDom } from './helpers/mini-dom.mjs';
+import { dispatch, installDom } from './helpers/mini-dom.mjs';
 
 function memoryStorage() {
   const rows = new Map();
@@ -184,6 +184,35 @@ test('the live throw card tracks device and button remaps while the pilot keeps 
   assert.equal(root.ownerDocument.activeElement, card);
   card.click();
   assert.equal(details.hidden, true);
+});
+
+test('the Swarm gun opens the Rig, previews a mounted gun without purchasing it and fits through Launch', t => {
+  const { root, screen, restore } = mountDoor(null);
+  t.after(() => { screen.dispose(); clearCrucibleSetup(); restore(); useCrucibleMetaStorage(null); });
+  const gun = [...root.querySelectorAll('.sf-play-pick')].find(n => n.dataset.pick === 'gun');
+  const active = () => [...gun.querySelectorAll('.sf-play-pick__opt')].find(n => !n.hidden);
+  active().click();
+  const rig = root.querySelector('.sf-rig');
+  assert.ok(rig);
+  const parts = rig.querySelectorAll('.sf-rig__shelf button');
+  assert.equal(parts.length, 3);
+  assert.equal(rig.querySelectorAll('.sf-rig__faces button').length, 8);
+  const next = [...parts].find(button => button.dataset.rigPart !== active().dataset.value);
+  next.focus();
+  dispatch(next, 'focus');
+  const strip = rig.querySelector('.sf-rig__strip');
+  assert.match(strip.textContent, /Preview.*Mass.*Handling.*DPS/);
+  assert.equal(rig.querySelector('.sf-rig__mount').dataset.preview, '1');
+  assert.notEqual(active().dataset.value, next.dataset.rigPart);
+  assert.ok(screen.onEscape());
+  assert.equal(root.querySelector('.sf-rig'), null);
+  assert.equal(root.ownerDocument.activeElement, active());
+  active().click();
+  const choice = [...root.querySelectorAll('.sf-rig__shelf button')].find(b => b.dataset.rigPart === next.dataset.rigPart);
+  choice.click();
+  assert.equal(active().dataset.value, choice.dataset.rigPart);
+  root.querySelector('.sf-play__go').click();
+  assert.equal(lastCrucibleSetup().retryOpeningEquipment.gun.defId, choice.dataset.rigPart);
 });
 
 test('the live difficulty picker moves the selected reward beside Launch and starts that stake once', t => {

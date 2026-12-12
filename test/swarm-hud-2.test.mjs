@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
+import { rememberSwarmDoorPick } from '../src/ui/crucibleLaunch.js';
 import { createGameState } from '../src/core/gameState.js';
 import { runXpForLevel } from '../src/core/runState.js';
 import { isSwarmHudActive } from '../src/ui/swarmGlass.js';
@@ -120,6 +121,37 @@ function makeSwarmState(overrides = {}) {
   };
   return state;
 }
+
+test('the pilot plate persists while the run-start quip expires and stays gone', () => {
+  const prior = globalThis.localStorage;
+  let pick;
+  globalThis.localStorage = { getItem: key => key === 'sf.swarm.doorPick.v1' ? pick : null,
+    setItem: (key, value) => { if (key === 'sf.swarm.doorPick.v1') pick = value; } };
+  try {
+    withFakeDoc(() => {
+      const state = makeSwarmState({ wave: 1 });
+      const bus = createBus();
+      survivalHud.init({ state, bus });
+      rememberSwarmDoorPick({ pilotId: 'rook' });
+      bus.emit('run:started', {});
+      survivalHud.update(DT, state);
+      const d = survivalHud._swarmLayer.dom;
+      assert.equal(d.pilotFace.alt, 'Rook');
+      assert.match(d.pilotFace.src, /portrait_rook/);
+      assert.equal(d.lvRide.textContent, 'Put it on my tab.');
+      state.simTime += 4;
+      survivalHud.update(DT, state);
+      assert.ok(d.lvRide.hidden);
+      survivalHud._swarmLayer.hide();
+      survivalHud.update(DT, state);
+      assert.ok(d.lvRide.hidden);
+      assert.ok(!d.pilotFace.hidden);
+    });
+  } finally {
+    if (prior === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prior;
+  }
+});
 
 test('Item 1: top-edge XP bar uses scaleX, LV N left, LEVEL N centre ride ~1.2 s, +1 pick pulse -> quiet N picks', () => {
   withFakeDoc(() => {

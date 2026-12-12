@@ -1,0 +1,66 @@
+import { ensureStyle } from '../kit/style.js';
+
+export function injectRigLayouts(doc) {
+  ensureStyle(doc, 'sf-rig-sheet', CSS);
+}
+
+const CSS = `
+.sf-rig {
+  --brass: var(--dp-hand-hot, #ffd98c);
+  --rim: rgb(163 208 220 / .28);
+  position:absolute; inset:0; z-index:620; overflow:auto; overscroll-behavior:contain;
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(370px,37%); grid-template-rows:auto minmax(265px,1fr) auto;
+  gap:12px 3vw; padding:clamp(16px,3vw,45px) max(24px,5vw); box-sizing:border-box;
+  background:radial-gradient(ellipse at 30% 40%,rgb(35 68 79 / .8),rgb(6 14 24 / .98) 70%),#08111c;
+  font:500 15px/1.32 var(--dp-face-read, system-ui,sans-serif); color:var(--dp-ink,#eee8dc);
+  text-align:left; pointer-events:auto;
+}
+.sf-rig > header, .sf-rig__pilots { grid-column:1/-1; min-width:0; }
+.sf-rig > header { display:flex; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid var(--rim); padding-bottom:10px; }
+.sf-rig h2 { margin:0; font:770 clamp(22px,2.5vw,40px)/1.1 var(--dp-face-display,system-ui); }
+.sf-rig small { display:block; font:500 14px/1.3 var(--dp-face-read, system-ui); color:#c1d7db; text-wrap:pretty; }
+.sf-rig button {
+  display:flex; align-items:center; gap:12px; min-height:44px; min-width:44px;
+  border:1px solid var(--rim); border-radius:5px; background:#0b1b25; color:inherit;
+  padding:10px 15px; font:700 16px/1.25 var(--dp-face-display,system-ui); cursor:pointer; text-align:left;
+}
+.sf-rig button[aria-pressed="true"] { border-color:var(--brass); color:var(--brass); box-shadow:inset 0 -3px var(--brass); }
+.sf-rig button:hover, .sf-rig button:focus-visible { outline:2px solid #88efff; outline-offset:2px; background-color:#153442; }
+.sf-rig__ship { position:relative; min-width:0; min-height:0; }
+.sf-rig .sf-rig__mount { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:56px; height:56px; padding:0;
+  border-radius:50%; border:2px solid var(--brass); outline:1px solid #1e4a56; outline-offset:4px; justify-content:center;
+  pointer-events:auto; box-shadow:0 0 24px rgb(244 176 62 / .28); }
+.sf-rig__mount[data-preview="1"] { border-color:#88efff; border-style:dashed; }
+.sf-rig__shelf { margin:auto 0; display:grid; gap:10px; }
+.sf-rig__shelf button > span:last-child { min-width:0; }
+.sf-rig__shelf strong, .sf-rig__pilots strong { color:var(--brass); text-transform:uppercase; letter-spacing:.09em; font-size:13px; }
+.sf-rig__shelf button small { margin-top:3px; }
+.sf-rig__shelf button[aria-pressed="true"]::after { content:"✓"; margin-left:auto; }
+.sf-rig__strip { font:600 14px/1.35 var(--dp-face-read, system-ui); color:#adf1ee; font-variant-numeric:tabular-nums; text-wrap:balance; }
+.sf-rig .sf-rig__strip { min-height:2.7em; }
+.sf-rig__pilots { display:grid; gap:7px; }
+.sf-rig__faces { display:flex; gap:8px; padding:4px; overflow-x:auto; }
+.sf-rig .sf-rig__faces button { flex:1 0 100px; justify-content:flex-start; font-size:14px; gap:7px; padding:4px 7px 4px 4px; }
+.sf-rig__faces img { width:38px; height:44px; border-radius:2px; object-fit:cover; object-position:50% 28%; }
+@media (max-width:980px) {
+ .sf-rig { grid-template-columns:minmax(0,1fr) minmax(330px,46%); padding:16px 22px; gap:10px; }
+ .sf-rig .sf-rig__faces button { flex-direction:column; flex-basis:70px; gap:2px; padding:4px 6px; }
+}
+@media (max-height:540px) and (min-width:661px) {
+ .sf-rig { grid-template-rows:auto minmax(212px,1fr) auto; padding:8px 20px; gap:4px 12px; }
+ .sf-rig > header {padding:0 0 4px;}
+ .sf-rig__shelf { gap:5px; }
+ .sf-rig__shelf button {padding:3px 8px; font-size:14px;}
+ .sf-rig__shelf button small {margin:0; font-size:12px;}
+ .sf-rig__shelf .sf-rig__strip { font-size:13px; }
+ .sf-rig__pilots { gap:0; }
+ .sf-rig .sf-rig__faces button { flex-direction:row; flex-basis:88px; font-size:12px; }
+ .sf-rig .sf-rig__faces img {width:30px; height:34px;}
+}
+@media (max-width:660px) {
+ .sf-rig { grid-template-columns:1fr; grid-template-rows:auto minmax(168px,27vh) auto auto; padding:16px; }
+ .sf-rig .sf-rig__mount { width:44px; height:44px; }
+ .sf-rig__shelf { gap:8px; }
+ .sf-rig__shelf button { padding:6px 10px; }
+}
+`;

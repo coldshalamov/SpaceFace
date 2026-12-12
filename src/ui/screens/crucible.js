@@ -2605,7 +2605,12 @@ export const crucibleScreen = {
         picks: [
           {
             id: 'gun', label: 'Starting gun', sub: true,
-            options: () => swarmOpeningGuns(playHullId()).map((g) => ({ value: g.defId, name: g.name, line: g.line })),
+            rig: () => ({
+              hullId: playHullId(),
+              sheetFor: id => swarmDoorSheetForStarterId((doorStarterByHull.get(playHullId()) || doorStarters[0]).starterId, id),
+              setPilot: pilotId => { rememberSwarmDoorPick({ pilotId }); cue('confirm'); },
+            }),
+            options: () => swarmOpeningGuns(playHullId()).map(g => ({ ...g, value: g.defId })),
             value: () => playGun,
             choose: (id) => { playGun = id; cue('confirm'); },
           },
@@ -2711,7 +2716,7 @@ export const crucibleScreen = {
    *  holds focus (the ship, a pick, More) keeps its own native Enter. Focus lost to the page after a
    *  wait or a click on the picture must not leave the advertised key dead. */
   onKey(ev) {
-    if (!this._front || this._doorView !== 'play' || ev.key !== 'Enter') return false;
+    if (!this._front || this._doorView !== 'play' || ev.key !== 'Enter' || this._front.rigOpen) return false;
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     if (active !== this._front.play && isOtherEnterControl(active)) return false;
     if (!ev.repeat) this._playSwarm?.();
@@ -2720,6 +2725,7 @@ export const crucibleScreen = {
 
   /** Behind More, Esc returns to the front; on the front it leaves as every screen does. */
   onEscape() {
+    if (this._front?.rigOpen) { this._front.closeRig(); return true; }
     if (this._front && this._doorView === 'more') { cue('close'); this._showFront?.(); return true; }
     return false;
   },

@@ -145,6 +145,11 @@ export function createSlotJig({ host } = {}) {
     });
     const t = pts[spec.target];
     if (!t) return;
+    // The Rig seats the live fitting control on this same projected socket, even after resize.
+    if (spec.onSocket) {
+      spec.onSocket(t.x, t.y);
+      return;
+    }
     layer.appendChild(svg('circle', { cx: t.x.toFixed(1), cy: t.y.toFixed(1), r: 9, class: 'orr-slotjig__halo' }));
     layer.appendChild(svg('circle', { cx: t.x.toFixed(1), cy: t.y.toFixed(1), r: 6.5, class: 'orr-slotjig__lit' }));
     layer.appendChild(svg('circle', { cx: t.x.toFixed(1), cy: t.y.toFixed(1), r: 2.4, fill: 'var(--dp-hand-hot, #ffd98c)' }));

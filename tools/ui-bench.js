@@ -1773,6 +1773,7 @@ async function goto(rawId) {
         const opponent = state.ui.manifestOpponent;
         bus.emit('ui:manifestStart', { stake: shot.manifestStake, opponentId: opponent.id, opponentName: opponent.name });
       }
+      if (shot.rig === 'swarm') root.querySelector('[data-open-rig="swarm"]:not([hidden])').click();
       if (shot.record) screen._focus?.('record:deeds');
       // ...and opens the receipt list the way a player does, through its own Show toggle.
       if (shot.receipts) root.querySelector('[aria-controls="sf-mlog-completed-list"]')?.click();

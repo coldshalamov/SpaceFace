@@ -18,6 +18,7 @@ import { createHullRing } from './hullRing.js';
 import { rollTo } from './text.js';
 import { createSpring } from './motion.js';
 import { createSlotJig } from './slotJig.js';
+import { openSwarmRig } from '../screens/rig.js';
 import { createYardCarousel } from './yardCarousel.js';
 import { injectOrreryTurntableStyles } from './stopDial.js';
 import { ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
@@ -597,6 +598,31 @@ export function createSwarmPlayFront({
   const list = make('div', 'sf-play__picks');
   panel.append(kicker, title, lede, list);
   let shipStage = null;
+  let rig = null;
+  let trigger = null;
+  function closeRig(restore = true) {
+    if (!rig) return;
+    rig.dispose();
+    rig = null;
+    for (const child of front.children) child.inert = false;
+    shipStage?.setActive?.(restore);
+    if (restore) trigger?.focus?.({ preventScroll: true });
+    trigger = null;
+  }
+  function showRig(row) {
+    if (rig) return;
+    const { spec } = row;
+    const children = Array.from(front.children);
+    rig = openSwarmRig({
+      host: front, rig: spec.rig(), guns: spec.options(), value: spec.value(),
+      choose: id => { spec.choose(id); paint(); },
+      close: () => closeRig(),
+    });
+    if (!rig) return;
+    for (const child of children) child.inert = true;
+    shipStage?.setActive?.(false);
+    trigger = row.buttons.find(b => !b.hidden);
+  }
 
   const rows = [];
   for (const spec of picks) {
@@ -781,10 +807,16 @@ export function createSwarmPlayFront({
           b = make('button', 'sf-play-pick__opt');
           b.setAttribute('role', 'radio');
           b.dataset.value = String(option.value);
-          // A press on the chosen face steps forward: the pad's A and a tap both cycle the pick.
-          b.addEventListener('click', () => row.step(1, true));
+          // The gun's arrows quick-fit an adjacent starter. Its face opens the physical Rig.
+          b.addEventListener('click', () => row.spec.rig ? showRig(row) : row.step(1, true));
         }
         b.textContent = option.name;
+        if (row.spec.rig) {
+          row.group.querySelector('.sf-play-pick__label').textContent = 'Open Rig';
+          b.dataset.openRig = 'swarm';
+          b.setAttribute('aria-haspopup', 'dialog');
+          b.setAttribute('aria-label', 'Open Rig · ' + option.name + ' · Pilot and gun');
+        }
         const on = option.value === value;
         b.setAttribute('aria-checked', String(on));
         b.tabIndex = on ? 0 : -1;
@@ -852,8 +884,11 @@ export function createSwarmPlayFront({
         : pick && rows.find(r => r.spec.id === pick)?.buttons.find(b => !b.hidden);
       (target || go).focus?.({ preventScroll: !target });
     },
-    setActive(value) { shipStage?.setActive?.(value); },
+    get rigOpen() { return !!rig; },
+    closeRig,
+    setActive(value) { if (!value) closeRig(false); shipStage?.setActive?.(value); },
     dispose() {
+      closeRig(false);
       offControls();
       compact?.removeEventListener?.('change', seatPowers);
       shipStage?.dispose?.();

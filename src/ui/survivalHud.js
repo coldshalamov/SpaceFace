@@ -16,6 +16,7 @@
 import { capitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { CAPITAL_BOSS_CHOREOGRAPHY } from '../data/combatDefs.js';
 import { SWARM_BUILD_NAMES } from '../data/swarmRanks.js';
+import { rememberedSwarmPilot } from '../data/swarmDoorRound.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
   SURVIVAL_CLEANUP_TICKS,
@@ -638,6 +639,8 @@ export const survivalHud = {
     this._bossBuildName = '';
     this._swarmLayer = null;
     this._swarmView = Object.create(null);
+    this._swarmView.look = rememberedSwarmPilot();
+    this._pilotQuipUntil = -1;
     this._swarmHudClass = null;
     this._pilot = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
@@ -653,6 +656,8 @@ export const survivalHud = {
     this._unsubs.push(this.bus.on('run:levelUp', (p) => this._onLevelUp(p)));
     this._unsubs.push(this.bus.on('run:started', () => {
       this._clearEarn();
+      this._swarmView.look = rememberedSwarmPilot();
+      this._pilotQuipUntil = this._swarmView.look ? (this.state.simTime || 0) + 3.6 : -1;
       this._bossBuildUntil = -1;
       this._bossBuildName = '';
       this._plan = null;
@@ -1050,6 +1055,9 @@ export const survivalHud = {
     }
     v.levelRideText = !clearUp && simTime <= this._levelRideUntil && this._levelRideLevel > 0
       ? `LEVEL ${this._levelRideLevel}` : '';
+    // One opening line on the existing HUD rail. A level or a clear always takes priority.
+    if (clearUp || v.levelRideText) this._pilotQuipUntil = -1;
+    v.pilotQuip = simTime < this._pilotQuipUntil ? v.look.quip : '';
     const banked = run.pilot && Number.isInteger(run.pilot.banked) ? Math.max(0, run.pilot.banked) : 0;
     const pickPulsing = banked > 0 && simTime <= this._pickPulseUntil;
     v.banked = banked;

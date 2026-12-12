@@ -15,6 +15,7 @@ import { COMBAT_LAB_ARENAS } from './combatLabSetups.js';
 import { swarmArcadeSeedFor } from './swarmLadder.js';
 import { SWARM_QUICK_START } from './swarmQuickStart.js';
 import { normalizeSwarmStake } from './swarmStakes.js';
+import { SWARM_PILOT_LOOKS } from './swarmPilotLooks.js';
 
 /** The door's remembered picks; the title warm and the door must read the same keys. */
 export const SWARM_DOOR_PICK_KEY = 'sf.swarm.doorPick.v1';
@@ -34,6 +35,11 @@ function readJson(key) {
     const value = JSON.parse(raw);
     return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
   } catch (_) { return null; }
+}
+
+/** Only the Rig and HUD read this cosmetic preference. Never add it to a run request. */
+export function rememberedSwarmPilot(pick = readJson(SWARM_DOOR_PICK_KEY)) {
+  return SWARM_PILOT_LOOKS.find(look => look.id === pick?.pilotId) || null;
 }
 
 /** The room the door remembers, or null when the pick is absent or no longer a real room. */
