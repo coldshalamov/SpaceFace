@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { acquireSharedKtx2Loader } from './assetLoader.js';
+import { decodeOpeningImages } from './textureBank.js';
 
 export const ROCK_SURFACE_ASSETS = Object.freeze({
   baseColor: '/assets/ships/release/surfaces/common-rock/rock_basecolor.png',
@@ -90,56 +91,20 @@ export function preloadRockSurfaceLibrary(renderer, options = {}) {
   return readyPromise;
 }
 
-function disposeRockTextures(textures) {
-  for (const texture of new Set(textures)) texture?.dispose();
-}
-
 async function loadRockSurfaces(renderer, options) {
-  const loadTexture = typeof options.loadTexture === 'function'
-    ? options.loadTexture
-    : (url) => new THREE.TextureLoader().loadAsync(url);
-  // Sibling `.ktx2` transcodes (scripts/encode-world-ktx2.mjs) move decode onto the shared
-  // pool; a missing file or unavailable transcoder falls back to the raster source.
-  const trySharedKtx2 = !options.loadCompressedTexture && options.ktx2 !== false;
-  const ktx2Ready = trySharedKtx2 ? acquireSharedKtx2Loader(renderer) : null;
-  const loadCompressedTexture = options.loadCompressedTexture ?? (async url => (await ktx2Ready)?.loadAsync(url));
-  const loadSurface = async (url) => {
-    try {
-      const texture = await loadCompressedTexture(`${url}.ktx2`);
-      if (texture) return texture;
-    } catch { /* raster fallback below */ }
-    options.signal?.throwIfAborted();
-    return loadTexture(url);
-  };
-  const results = await Promise.allSettled([
-    loadSurface(ROCK_SURFACE_ASSETS.baseColor),
-    loadSurface(ROCK_SURFACE_ASSETS.normal),
-    loadSurface(ROCK_SURFACE_ASSETS.orm),
-  ]);
-  const textures = results.map(result => result.status === 'fulfilled' ? result.value : null);
-  const [baseColor, normal, orm] = textures;
-  try {
-    options.signal?.throwIfAborted();
-    const failure = results.find(result => result.status === 'rejected');
-    if (failure) throw failure.reason;
-    configureSurfaceTexture(baseColor, { color: true, role: TEXTURE_ROLES.baseColor });
-    configureSurfaceTexture(normal, { role: TEXTURE_ROLES.normal });
-    configureSurfaceTexture(orm, { role: TEXTURE_ROLES.orm });
-    // The packed ORM map serves AO, roughness, and metalness from one sampled texture. Common-rock
-    // geometry uses TEXCOORD_0 for every role, matching the promoted Rock A contract.
-    orm.channel = 0;
-    if (renderer && typeof renderer.initTexture === 'function') {
-      renderer.initTexture(baseColor);
-      renderer.initTexture(normal);
-      renderer.initTexture(orm);
-    }
-    // Publication is the commit point: decoded maps are not observable as ready until every
-    // required GPU initialization has completed without throwing.
-    return Object.freeze({ baseColor, normal, orm });
-  } catch (error) {
-    disposeRockTextures(textures);
-    throw error;
-  }
+  const ktx2 = !options.loadCompressedTexture && options.ktx2 !== false
+    ? acquireSharedKtx2Loader(renderer) : null;
+  const jobs = Object.entries(ROCK_SURFACE_ASSETS).map(([slot, url]) => ({ slot, url }));
+  const [baseColor, normal, orm] = await decodeOpeningImages(renderer, jobs, (texture, job) => {
+    configureSurfaceTexture(texture, { color: job.slot === 'baseColor', role: TEXTURE_ROLES[job.slot] });
+    // One packed UV0 map supplies AO, roughness and metalness.
+    if (job.slot === 'orm') texture.channel = 0;
+  }, {
+    ...options,
+    loadCompressedTexture: options.loadCompressedTexture
+      ?? (ktx2 ? async url => (await ktx2)?.loadAsync(url) : null),
+  });
+  return Object.freeze({ baseColor, normal, orm });
 }
 
 export function getReadyRockSurfaceTextures() {

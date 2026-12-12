@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
+import { decodeOpeningImages } from './textureBank.js';
 
 // Generated, seamless surface maps for the two creature-like bodies that were flat-coloured primitives: the
 // alien fauna (faunaVisuals.js `tissueMat`, every species body) and the Verge-Layer machines
@@ -45,30 +46,24 @@ export function bindCreatureSkin(material, name, apply) {
 export function preloadCreatureSkinLibrary(renderer, options = {}) {
   if (readySkins) return Promise.resolve(readySkins);
   if (readyPromise) return readyPromise;
-  const loadTexture = typeof options.loadTexture === 'function'
-    ? options.loadTexture
-    : (url) => new THREE.TextureLoader().loadAsync(url);
   const jobs = [];
   for (const [skin, files] of Object.entries(CREATURE_SKIN_ASSETS)) {
     for (const [slot, url] of Object.entries(files)) jobs.push({ skin, slot, url });
   }
-  readyPromise = Promise.all(jobs.map((job) => loadTexture(job.url))).then((textures) => {
-    const skins = {};
-    jobs.forEach((job, index) => {
-      const texture = textures[index];
-      texture.colorSpace = job.slot === 'baseColor' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      texture.wrapS = THREE.RepeatWrapping;
-      texture.wrapT = THREE.RepeatWrapping;
-      texture.repeat.set(CREATURE_SKIN_REPEAT[job.skin][0], CREATURE_SKIN_REPEAT[job.skin][1]);
-      texture.minFilter = THREE.LinearMipmapLinearFilter;
-      texture.magFilter = THREE.LinearFilter;
-      texture.generateMipmaps = true;
-      texture.anisotropy = ANISOTROPY_MAX;
-      texture.userData = { ...(texture.userData || {}), spacefaceSurfaceRole: `creature-skin-${job.skin}-${job.slot}` };
-      texture.needsUpdate = true;
-      (skins[job.skin] || (skins[job.skin] = {}))[job.slot] = texture;
-      if (renderer && typeof renderer.initTexture === 'function') renderer.initTexture(texture);
-    });
+  const skins = {};
+  readyPromise = decodeOpeningImages(renderer, jobs, (texture, job) => {
+    texture.colorSpace = job.slot === 'baseColor' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(CREATURE_SKIN_REPEAT[job.skin][0], CREATURE_SKIN_REPEAT[job.skin][1]);
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = ANISOTROPY_MAX;
+    texture.userData = { ...(texture.userData || {}), spacefaceSurfaceRole: `creature-skin-${job.skin}-${job.slot}` };
+    texture.needsUpdate = true;
+    (skins[job.skin] || (skins[job.skin] = {}))[job.slot] = texture;
+  }, options).then(() => {
     for (const skin of Object.keys(skins)) Object.freeze(skins[skin]);
     readySkins = Object.freeze(skins);
     for (const entry of waitingMaterials) {

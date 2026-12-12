@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { acquireSharedKtx2Loader } from './assetLoader.js';
+import { decodeOpeningImages } from './textureBank.js';
 
 // Surface families for the asteroid types that used to be flat-tinted bare spheres: metallic,
 // crystalline and exotic rocks. Each family is a generated, seamless 512 px albedo (plus a normal map
@@ -57,36 +58,23 @@ function configure(texture, { color = false, role }) {
 export function preloadRockFamilyLibrary(renderer, options = {}) {
   if (readyFamilies) return Promise.resolve(readyFamilies);
   if (readyPromise) return readyPromise;
-  const loadTexture = typeof options.loadTexture === 'function'
-    ? options.loadTexture
-    : (url) => new THREE.TextureLoader().loadAsync(url);
-  // Every family map ships a sibling `url.ktx2` (scripts/encode-world-ktx2.mjs). Transcoding on
-  // the shared pool replaces the main-thread image decode; a missing file or an unavailable
-  // transcoder falls straight back to the raster source.
-  const ktx2Ready = options.ktx2 === false
-    ? Promise.resolve(null)
-    : acquireSharedKtx2Loader(renderer);
-  const loadJobTexture = async (url) => {
-    const ktx2 = await ktx2Ready;
-    if (ktx2) {
-      try { return await ktx2.loadAsync(`${url}.ktx2`); } catch { /* raster fallback below */ }
-    }
-    return loadTexture(url);
-  };
+  const ktx2 = !options.loadCompressedTexture && options.ktx2 !== false
+    ? acquireSharedKtx2Loader(renderer) : null;
   const jobs = [];
   for (const [family, files] of Object.entries(ROCK_FAMILY_ASSETS)) {
     for (const [slot, url] of Object.entries(files)) jobs.push({ family, slot, url });
   }
-  readyPromise = Promise.all(jobs.map((job) => loadJobTexture(job.url))).then((textures) => {
-    const families = {};
-    jobs.forEach((job, index) => {
-      const texture = configure(textures[index], {
-        color: job.slot !== 'normal',
-        role: `asteroid-family-${job.family}-${job.slot}`,
-      });
-      (families[job.family] || (families[job.family] = {}))[job.slot] = texture;
-      if (renderer && typeof renderer.initTexture === 'function') renderer.initTexture(texture);
+  const families = {};
+  readyPromise = decodeOpeningImages(renderer, jobs, (texture, job) => {
+    (families[job.family] || (families[job.family] = {}))[job.slot] = configure(texture, {
+      color: job.slot !== 'normal',
+      role: `asteroid-family-${job.family}-${job.slot}`,
     });
+  }, {
+    ...options,
+    loadCompressedTexture: options.loadCompressedTexture
+      ?? (ktx2 ? async url => (await ktx2)?.loadAsync(url) : null),
+  }).then(() => {
     for (const family of Object.keys(families)) Object.freeze(families[family]);
     readyFamilies = Object.freeze(families);
     return readyFamilies;
