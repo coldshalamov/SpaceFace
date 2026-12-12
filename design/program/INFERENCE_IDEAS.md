@@ -14,10 +14,10 @@ Take a clean owner, check that the ordinary route uses it and make the named dif
 | SHIFT-03 | **Salvage** · Give salvage a three-shard silhouette in the shared glyph set | `src/ui/glyphs.js` | Readable beside a cargo crate at the smallest receipt size | No new font | OPEN |
 | SHIFT-04 | **Unconfirmed** · Leave the top corner of an unconfirmed contact open | `src/ui/glyphs.js` | Confirmed and unknown differ in greyscale | Keep team colours | OPEN |
 | SHIFT-05 | **Clean caption** · Use the flight mode alone when no sector name exists | `src/ui/windowTitle.js` | No trailing separator during a jump | Keep build identity | OPEN |
-| SHIFT-06 | **Cargo grades** · Cut two keel slots into the top grade and one into the middle | `src/ui/icons/commodityGlyphs.js` | Three grades stay distinct at inventory size | Do not change prices | OPEN |
-| SHIFT-07 | **Medicine** · Use a recessed cut through the medical cross | `src/ui/icons/commodityGlyphs.js` | It cannot be mistaken for an add button | Keep the atlas footprint | OPEN |
-| SHIFT-08 | **Tow** · Hang the small load below the tug with visible cable slack | `src/ui/icons/missionGlyphs.js` | Tow and escort cards differ in a single colour | No new objective type | OPEN |
-| SHIFT-09 | **Magnet** · Leave a gap between magnet and salvage plate | `src/ui/icons/missionGlyphs.js` | The plate reads separately at small size | No animation loop | OPEN |
+| SHIFT-06 | **Cargo grades** · Cut two keel slots into the top grade and one into the middle | `src/ui/icons/commodityGlyphs.js` | Three grades stay distinct at inventory size | Do not change prices | LANDED |
+| SHIFT-07 | **Medicine** · Use a recessed cut through the medical cross | `src/ui/icons/commodityGlyphs.js` | It cannot be mistaken for an add button | Keep the atlas footprint | LANDED |
+| SHIFT-08 | **Tow** · Hang the small load below the tug with visible cable slack | `src/ui/icons/missionGlyphs.js` | Tow and escort cards differ in a single colour | No new objective type | LANDED |
+| SHIFT-09 | **Magnet** · Leave a gap between magnet and salvage plate | `src/ui/icons/missionGlyphs.js` | The plate reads separately at small size | No animation loop | LANDED |
 | SHIFT-10 | **Bar** · Put one missing chip in the rim of the bar glass | `src/ui/icons/stationGlyphs.js` | Silhouette survives the selected state | Keep the hit box | OPEN |
 | SHIFT-11 | **Arrival risk** · Spell out the existing security tier beside its colour | `src/ui/sectorPostcard.js` | A muted palette still gives risk | No new risk calculation | OPEN |
 | SHIFT-12 | **Empty country** · Use “No public berth” where the actual public berth count is zero | `src/ui/sectorPostcard.js` | A sector without a berth never suggests a dock | Unknown data stays blank | OPEN |

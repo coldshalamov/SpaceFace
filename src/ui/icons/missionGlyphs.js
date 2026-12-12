@@ -46,8 +46,8 @@ export const MISSION_TYPE_GLYPHS = Object.freeze({
   mining_quota: `<path ${STROKE} d="M4 17 6 11l5-2.2 4.5 2.4 1.5 5.8Z"/><path ${STROKE} d="M20.5 4 12 12.5M17.6 4h2.9v2.9" opacity="0.9"/>`,
   // a lifting magnet, and the plate coming up to it
   salvage_retrieval: cut((p) => {
-    p.stroke('M6.5 13V9.5a5.5 5.5 0 0 1 11 0V13');
-    p.line([[4, 16.5], [20, 16.5]]); p.line([[7.5, 20], [16.5, 20]]);
+    p.stroke('M5 12V10a7 7 0 0 1 14 0v2h-4v-2a3 3 0 0 0-6 0v2Z');
+    p.stroke('M3 17.5 21 16 18 20 6 21Z');
   }),
   // a shadowing pair of chevrons — one hull following another
   escort: `<path ${STROKE} d="m6 8 5.5 4L6 16M12.5 8 18 12l-5.5 4"/>`,
@@ -65,8 +65,8 @@ export const MISSION_TYPE_GLYPHS = Object.freeze({
   demolition: `<path ${STROKE} d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4M6 6l2.6 2.6M18 6l-2.6 2.6M6 18l2.6-2.6M18 18l-2.6-2.6"/><circle cx="12" cy="12" r="1.6" ${STROKE}/>`,
   // a crate run on a dashed, unlit route
   smuggling_run: `<rect x="5" y="6" width="14" height="9.5" ${STROKE}/><path ${STROKE} stroke-dasharray="2.6 2.8" d="M5 20h14" opacity="0.85"/>`,
-  // a hook line down to a drifting hull
-  tow_recovery: `<path ${STROKE} d="M12 3.5v8a3.6 3.6 0 0 0 7.2 0"/><path ${STROKE} d="M4 19.5h16l-2.8-4h-10.4Z" opacity="0.85"/>`,
+  // a tug with a slack line trailing back to a load
+  tow_recovery: `<path ${STROKE} d="M9 4H16L21 9H9ZM11 9Q3 9 6 16"/><path ${STROKE} d="M3 16H13L11 21H4Z" opacity="0.85"/>`,
   // a berth cradle holding one light — the quiet job
   quiet_berth: `<path ${STROKE} d="M4.5 14h15l-2.4 6H6.9Z"/><path ${STROKE} d="M12 10.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6Z" opacity="0.85"/>`,
   // a bolt through a case — the interception

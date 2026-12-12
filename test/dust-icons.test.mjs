@@ -14,6 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { COMMODITIES } from '../src/data/commodities.js';
+import { WORKS_CONTRACT_TYPE } from '../src/data/worksContracts.js';
 import { MISSION_TYPES } from '../src/data/missions.js';
 import {
   COMMODITY_CATEGORY_GLYPHS,
@@ -90,10 +91,11 @@ test('rare stock carries a grade keel; everyday stock carries none', () => {
   const diamond = COMMODITIES.find((c) => c.id === 'cmdty_gem_diamond'); // tier 4
   assert.ok(iron && titanium && diamond, 'catalogue rows for the grade ladder');
   assert.doesNotMatch(commodityGlyphSvg(iron), /data-glyph-grade="[1-9]/, 'tier 0: no grade bar');
-  assert.match(commodityGlyphSvg(titanium), /data-glyph-grade="2"/, 'tier 2: short keel');
-  assert.match(commodityGlyphSvg(diamond), /data-glyph-grade="4"/, 'tier 4: full keel');
-  assert.ok(commodityGlyphSvg(diamond).includes('M5.5 21.7h13'), 'tier 4 keel is the wide bar');
-  assert.ok(commodityGlyphSvg(titanium).includes('M8.5 21.7h7'), 'tier 2 keel is the short bar');
+  assert.match(commodityGlyphSvg(titanium), /data-glyph-grade="2"/, 'tier 2: one slot');
+  assert.match(commodityGlyphSvg(diamond), /data-glyph-grade="4"/, 'tier 4: two slots');
+  const keel = def => [...commodityGlyphSvg(def).matchAll(/ d="([^"]+)"/g)].at(-1)[1];
+  assert.equal(keel(titanium).match(/h/g).length, 2, 'mid grade has two separated marks');
+  assert.equal(keel(diamond).match(/h/g).length, 3, 'top grade has three separated marks');
 });
 
 test('the market row graft swaps the glyph and preserves the row CSS contract', () => {
@@ -113,8 +115,8 @@ test('the market row graft swaps the glyph and preserves the row CSS contract', 
 });
 
 test('every mission type resolves to a glyph and a labelled chip', () => {
-  const types = MISSION_TYPES.map((def) => def.type);
-  assert.equal(types.length, MISSION_GLYPH_TYPE_IDS.length, 'glyph set covers exactly the catalogue');
+  const types = [...new Set([...MISSION_TYPES.map((def) => def.type), WORKS_CONTRACT_TYPE])];
+  assert.equal(types.length, MISSION_GLYPH_TYPE_IDS.length, 'glyph set covers the catalogue and the separate Works counter');
   for (const type of types) {
     assert.ok(hasMissionTypeGlyph(type), `${type}: has a glyph`);
     assertWellFormedSvg(missionTypeGlyphSvg(type), type);

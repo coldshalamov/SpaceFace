@@ -14,8 +14,8 @@
 // colour literals: monochrome wayfinding only (TONE_BIBLE §2 — icons are signage, not jokes).
 //
 // Grade bar: `marketTier` is the catalogue's own rarity ladder (the minimum sector tier where
-// a station may stock the good). Tier 2–3 draws a short bar under the silhouette, tier 4 a
-// full-width one — the premium lots (platinoids, gems, credentials) carry a heavier keel.
+// a station may stock the good). Tier 2–3 carries two separated bars. Premium stock
+// carries three. The gaps survive the square stroke caps at market size.
 // Deterministic from data; no ambient state is read.
 //
 // Geometry comes from the instrument hand (orrery/insignia.js) where a glyph has been redrawn: a
@@ -66,8 +66,8 @@ export const COMMODITY_CATEGORY_GLYPHS = Object.freeze({
   }),
   // food: a grain head on its stalk
   food: `<path ${STROKE} d="M12 20.5V7"/><path ${STROKE} d="m12 10-3.5-2.5M12 10l3.5-2.5M12 13.5 8.5 11M12 13.5l3.5-2.5M12 7 10.2 4M12 7l1.8-3" opacity="0.85"/>`,
-  // med: a plain bold cross — the one glyph that is its symbol and nothing else
-  med: `<path ${STROKE} d="M9.5 4.5h5V9.5h5v5h-5v5h-5v-5h-5v-5h5Z"/>`,
+  // med: a notched cross stamped into the corner of a field pack
+  med: `<path ${STROKE} d="M9 3H15V9H21V15H15V21H9V15H3V9H9Z M15 12H21"/>`,
   // contraband: a sealed case, struck through
   contraband: `<rect x="5" y="7.5" width="14" height="10.5" ${STROKE}/><path ${STROKE} d="M5 11.5h14" opacity="0.7"/><path ${STROKE} d="M4.5 20.5 19.5 5.5"/>`,
   // military: a pointed round over its driving band
@@ -81,8 +81,8 @@ function gradeBarFor(marketTier) {
   const tier = Math.floor(Number(marketTier));
   if (!Number.isFinite(tier) || tier < 2) return '';
   return tier >= 4
-    ? `<path ${STROKE} d="M5.5 21.7h13" opacity="0.85"/>`
-    : `<path ${STROKE} d="M8.5 21.7h7" opacity="0.85"/>`;
+    ? `<path ${STROKE} d="M3.5 21.9h3m4 0h3m4 0h3" opacity="0.85"/>`
+    : `<path ${STROKE} d="M6 21.9h4m4 0h4" opacity="0.85"/>`;
 }
 
 function categoryOf(def) {
