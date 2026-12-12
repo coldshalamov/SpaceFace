@@ -6,7 +6,8 @@ import {
 } from '../src/render/instanceLayer/instanceLayer.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { render } from '../src/render/renderer.js';
-import { createDisplaySample, createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 import { createRenderTable, createRenderTableWriter, createRenderTableReader } from '../src/core/renderTable.js';
 import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
@@ -29,7 +30,7 @@ test('a drawn field rock keeps its pose and body while promotion reaches the del
   const world = createPresentationWorld();
   const source = createPresentationJournal(1024);
   const publisher = createPresentationPublisher(world, state, { journal: source });
-  const fence = createSnapshotFence({ capacity: 8 });
+  const fence = createDisplaySample();
   const scene = new THREE.Scene();
   const owner = Object.assign(Object.create(render), {
     state, scene, _presentationWorld: world, _snapshotFence: fence, _posePackLifecycleGeneration: 5,
@@ -82,16 +83,13 @@ test('a drawn field rock keeps its pose and body while promotion reaches the del
     if (spawn) source.recordSpawn(tick, spawn);
     else source.recordTransform(tick, player);
     publisher.consume(null, { atomic: true });
-    packPresentationWorldToFence(world, fence, tick * DT, 7);
-    return fence.samplePresentationAlpha(DT, 0, DT, 1);
+    fence.publish(world, tick * DT, 7);
+    return fence.sample(tick * DT);
   }
   publish(1, player);
   for (let tick = 2; tick <= 60; tick++) publish(tick);
   state.entities.set(rock.id, rock);
-  // CLOCK-2: the fence's reserve is priced from pack lateness, so on this clean stream the
-  // presented moment sits a few ms behind the newest pack and reaches the spawn pack within two
-  // ticks of it landing. Until then the promotion pose holds the rock where it was drawn; from
-  // then on the fence pose owns it.
+  // The first published live slot replaces the dormant promotion on that draw.
   let firstApplied = null;
   for (let tick = 61; tick <= 63; tick++) {
     const alpha = publish(tick, tick === 61 ? rock : null);
@@ -182,7 +180,7 @@ for (const transfer of [false, true]) {
       present(tick);
     };
     const draw = time => {
-      const a = display.samplePresentationAlpha(DT, 0, DT, 1, DT, time);
+      const a = display.sample(time);
       const record = beginFrameRecord(owner.state, a, display, DT, DT);
       owner._snapshotPresentationAlpha = a;
       owner._snapshotPresentationSequence = display.sequence;
@@ -312,7 +310,7 @@ function rebuildFlightFixture() {
   };
   const mesh = { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 }, userData: {} };
   function draw() {
-    const alpha = fence.samplePresentationAlpha(DT, 0, DT, 1);
+    const alpha = fence.sample();
     owner._snapshotPresentationAlpha = alpha;
     owner._snapshotPresentationSequence = fence.sequence;
     assert.equal(owner._applyPresentationPose(world.getSlotForEntityId(1), mesh, alpha), true);
@@ -415,7 +413,7 @@ test('the player pose has one writer and no separate lead', () => {
 
 test('a live view sweep shares the selected pose pair while paced views read newly published packs', t => {
   const world = createPresentationWorld();
-  const fence = createSnapshotFence({ capacity: 8 });
+  const { display: fence, publish } = displayFixture(world);
   const origin = { x: 100, z: 0 };
   const scene = new THREE.Scene();
   const entities = new Map();
@@ -436,7 +434,7 @@ test('a live view sweep shares the selected pose pair while paced views read new
   const hiding = bind(12, 105);
   const steady = bind(13, 115);
   const old = bind(14, 118);
-  packPresentationWorldToFence(world, fence, DT, 1);
+  publish([...entities.values()], DT);
 
   function move(id, x) {
     const entity = entities.get(id);
@@ -445,7 +443,7 @@ test('a live view sweep shares the selected pose pair while paced views read new
   }
   move(11, 112);
   move(12, 110);
-  packPresentationWorldToFence(world, fence, 2 * DT, 1);
+  publish([...entities.values()], 2 * DT);
   world.retire(14, 1);
   const recycled = bind(14, 120, 2);
   assert.notEqual(recycled.handle.generation, old.handle.generation);
@@ -481,7 +479,7 @@ test('a live view sweep shares the selected pose pair while paced views read new
   const previousRead = t.mock.method(fence, 'previousSnapshot');
   owner.syncEntityViews(0);
   assert.equal(latestRead.mock.callCount(), 1);
-  assert.equal(previousRead.mock.callCount(), 1);
+  assert.equal(previousRead.mock.callCount(), 0, 'the selected pair already contains the previous commit');
   assert.equal(moving.mesh.position.x, 6, 'visible motion follows the selected interpolation alpha');
   assert.equal(hiding.mesh.position.x, 10, 'the exiting root takes the current pose');
   assert.equal(hiding.mesh.userData.sfRowFaultedEpoch, undefined, 'leaving view must not quarantine the mesh');
@@ -491,7 +489,8 @@ test('a live view sweep shares the selected pose pair while paced views read new
   const steps = owner.syncEntityViewsSteps(0);
   assert.equal(steps.next().done, false);
   move(11, 116);
-  packPresentationWorldToFence(world, fence, 3 * DT, 1);
+  publish([...entities.values()], 3 * DT);
+  fence.sample(2.5 * DT);
   while (!steps.next().done) {}
   assert.equal(moving.mesh.position.x, 14, 'the paced sweep sees the next pair and recomputes its alpha');
   assert.equal(recycled.mesh.visible, true, 'the paced sweep sees the recycled life once it is packed');

@@ -4,7 +4,7 @@ import { render } from '../src/render/renderer.js';
 import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { isPhysicsBoundWholeHulk } from '../src/data/wholeShipVisualIdentity.js';
-import * as sf from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 
 function wreck(id) {
   return { id, type: 'wreck', alive: true, pos: { x: 100, z: 200 }, rot: 0.5, radius: 8,
@@ -67,12 +67,8 @@ test('late physics binding retires a running scale-in and spiral tilt', () => {
 });
 
 test('snapshot bank and pitch cannot tilt a physics-bound hulk', () => {
-  const fence = sf.createSnapshotFence({ capacity: 4 });
-  const snapshot = fence.beginPack(1, 0, 0);
-  const index = snapshot.write(9, 0, 100, 0, 200, 0, Math.sin(0.25), 0, Math.cos(0.25), 1, 1, 1, 0);
-  snapshot.setLean(index, 0.3, 0.2);
-  snapshot.setGeneration(index, 1);
-  fence.commit();
+  const fence = displayFixture().publish([{ id: 9, alive: true, pos: { x: 100, y: 0, z: 200 },
+    rot: 0.5, bank: 0.3, pitch: 0.2 }]);
   const entity = wreck(9);
   const owner = { _applyPresentationPose: render._applyPresentationPose, _presentationWorld: { entityIds: Uint32Array.of(9),
     slotGenerations: Uint32Array.of(1), bank: Float32Array.of(0.3), pitch: Float32Array.of(0.2) },

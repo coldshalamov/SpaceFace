@@ -5,11 +5,7 @@ import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
-import {
-  createSnapshotFence,
-  packPresentationWorldToFence,
-  snapshotIndexOf,
-} from '../src/render/snapshotFence.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
 
 const COUNT = 600;
 const ATOMIC = Object.freeze({ atomic: true });
@@ -70,15 +66,13 @@ function workerRebuild(rows) {
 }
 
 function assertCompleteSnapshot(world, state) {
-  const fence = createSnapshotFence();
-  packPresentationWorldToFence(world, fence, state.simTime, 1);
+  const fence = createDisplaySample();
+  fence.publish(world, state.simTime, 1);
   const snapshot = fence.latestSnapshot();
   assert.equal(snapshot.simTime, 2);
-  assert.equal(snapshot.count, COUNT, 'a completed live picture retains the whole resident set');
+  assert.equal(snapshot.world.activeCount, COUNT, 'a completed live picture retains the whole resident set');
   for (const row of state.entityList) {
-    const index = snapshotIndexOf(snapshot, row.id);
-    assert.ok(index >= 0, `entity ${row.id} is present`);
-    assert.equal(snapshot.columns.position[index * 3], row.pos.x,
+    assert.equal(snapshot.presentedPose(row.id, {}).x, row.pos.x,
       `entity ${row.id} must match the completed state stamped on this picture`);
   }
 }

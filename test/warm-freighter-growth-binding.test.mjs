@@ -22,7 +22,7 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import { render } from '../src/render/renderer.js';
-import { createSnapshotFence } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 import { isPhysicsBoundWholeHulk } from '../src/data/wholeShipVisualIdentity.js';
 
 function boot() {
@@ -173,10 +173,8 @@ test('actual worker dressing delta reaches the main facade and mounted renderer 
     mesh.matrixAutoUpdate=false;
     const origin={x:8192,y:0,z:28672};
     const frame={origin,toLocal(p,out){out.x=p.x-origin.x;out.z=p.z-origin.z;return out;}};
-    const fence=createSnapshotFence({capacity:2});
-    const snap=fence.beginPack(1,0,0), idx=snap.write(actual.id,0,actual.pos.x,0,actual.pos.z,0,0,0,1,1,1,1,0);
-    snap.setGeneration(idx,0);fence.commit();
-    const mounted={...render,state:main,_presentationWorld:{entityIds:Uint32Array.of(actual.id),slotGenerations:Uint32Array.of(0)},
+    const fence=displayFixture().publish([actual]);
+    const mounted={...render,state:main,_presentationWorld:fence.world,
       _snapshotFence:fence,_frameMembrane:frame};
     assert.equal(mounted._applyPresentationPose(0,mesh,1,true),true);
     // Exercise the actual renderer hulk policy, then compare the sampled asset
@@ -187,10 +185,8 @@ test('actual worker dressing delta reaches the main facade and mounted renderer 
     const fit=physical.radius*2/C.assetSize.x;
     hull.scale.setScalar(fit);hull.position.set(-C.assetCenter.x*fit,-C.assetCenter.y*fit,-C.assetCenter.z*fit);
     hull.rotation.set(.16,0,-.11);hostMesh.add(hull);hostMesh.userData.hull=hull;
-    const hostFence=createSnapshotFence({capacity:2}), hostSnap=hostFence.beginPack(1,0,0);
-    const hi=hostSnap.write(physical.id,0,physical.pos.x,0,physical.pos.z,0,Math.sin(physical.rot/2),0,Math.cos(physical.rot/2),1,1,1,0);
-    hostSnap.setLean(hi,physical.bank,physical.pitch);hostSnap.setGeneration(hi,0);hostFence.commit();
-    const hostMounted={...render,state:main,_presentationWorld:{entityIds:Uint32Array.of(physical.id),slotGenerations:Uint32Array.of(0)},
+    const host=displayFixture(), hostFence=host.publish([physical]);
+    const hostMounted={...render,state:main,_presentationWorld:host.world,
       _snapshotFence:hostFence,_frameMembrane:frame};
     const verifyHostContact=()=>{
       assert.equal(hostMounted._applyPresentationPose(0,hostMesh,1,true),true);
@@ -225,10 +221,7 @@ test('actual worker dressing delta reaches the main facade and mounted renderer 
     assert.equal(facade.data.warmFreighterVisualPose.bank,0);assert.equal(facade.data.warmFreighterVisualPose.pitch,0);
     assert.equal(bound.host.bank,.16);assert.equal(bound.host.pitch,-.11);
     assert.equal(mounted._applyPresentationPose(0,mesh,1,true),true);verify();
-    const movedSnap=hostFence.beginPack(1,1,0);
-    const movedIndex=movedSnap.write(physical.id,0,physical.pos.x,0,physical.pos.z,0,
-      Math.sin(physical.rot/2),0,Math.cos(physical.rot/2),1,1,1,0);
-    movedSnap.setLean(movedIndex,physical.bank,physical.pitch);movedSnap.setGeneration(movedIndex,0);hostFence.commit();
+    host.publish([physical],1);
     verifyHostContact();
     direct._syncWorldPresentationTableMeshes();
     eq(localMesh.position.x,actual.pos.x-origin.x);eq(localMesh.position.y,actual.data.warmFreighterVisualPose.height);

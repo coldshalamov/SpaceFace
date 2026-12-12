@@ -40,6 +40,7 @@ export function installGameCadenceProbe() {
   };
   // Probe scratch only. Retain event witnesses, not one more object/trace row per draw.
   const signedLast = { hasPose: false, authority: false, stable: 0, camera: false };
+  const priorPose = {}, latestPose = {};
   const lastCameraMatrices = new Float64Array(32);
   const epsilon = 1e-4;
   const resetSignedPose = () => {
@@ -63,27 +64,22 @@ export function installGameCadenceProbe() {
     const latest = fence?.latestSnapshot?.(), prior = fence?.previousSnapshot?.();
     const world = owner?._presentationWorld;
     const slot = world?.getSlotForEntityId?.(playerId);
-    // Match the renderer's O(1) slot hints; probing the lazy identity maps would rebuild them.
-    const row = latest?.slotRows?.[slot], prevRow = prior?.slotRows?.[slot];
-    const columns = latest?.columns, prevColumns = prior?.columns;
-    const p = row * 3, pp = prevRow * 3;
-    // Fence generations are render-slot lives, not the simulation entity's occupant generation.
-    const poseGeneration = columns?.generation?.[row];
-    const currentGeneration = Number.isInteger(slot) && slot >= 0
+    const poseGeneration = Number.isInteger(slot) && slot >= 0
       && world.alive?.[slot] === 1 && world.entityIds?.[slot] === playerId
       ? world.slotGenerations?.[slot] : null;
     const alpha = owner?._snapshotPresentationAlpha;
     const epoch = latest?.poseEpoch;
-    const authority = Number.isInteger(row) && Number.isInteger(prevRow)
-      && columns?.entityId?.[row] === playerId && prevColumns?.entityId?.[prevRow] === playerId
-      && meshGeneration === generation && Number.isInteger(currentGeneration)
-      && poseGeneration === currentGeneration && prevColumns?.generation?.[prevRow] === currentGeneration
-      && Number.isFinite(epoch) && prior.poseEpoch === epoch
+    // Query both accepted ends through the renderer. This rejects slot reuse
+    // and scene changes and never acquires a newer ring entry mid-frame.
+    const authority = !!prior && meshGeneration === generation && Number.isInteger(poseGeneration)
+      && generation === world.occupantGenerations?.[slot] && Number.isFinite(epoch)
       && Number.isFinite(prior.simTime) && Number.isFinite(latest.simTime) && latest.simTime > prior.simTime
       && Number.isFinite(alpha) && alpha >= 0 && alpha <= 1
       && owner._snapshotPresentationSequence === latest.sequence
-      && Number.isFinite(columns.position[p]) && Number.isFinite(columns.position[p + 2])
-      && Number.isFinite(prevColumns.position[pp]) && Number.isFinite(prevColumns.position[pp + 2]);
+      && !!latest.presentedPose?.(playerId, priorPose, slot, 0, poseGeneration)
+      && !!latest.presentedPose(playerId, latestPose, slot, 1, poseGeneration)
+      && Number.isFinite(latestPose.x) && Number.isFinite(latestPose.z)
+      && Number.isFinite(priorPose.x) && Number.isFinite(priorPose.z);
     if (signedLast.hasPose && (signedLast.id !== playerId || signedLast.generation !== generation
         || (Number.isInteger(poseGeneration) && Number.isInteger(signedLast.poseGeneration)
           && poseGeneration !== signedLast.poseGeneration)
@@ -126,18 +122,18 @@ export function installGameCadenceProbe() {
         if (signedMotion.cameraOnlyMoves === 1) kind = 'camera-only-motion';
       }
     }
-    const spanX = authority ? columns.position[p] - prevColumns.position[pp] : 0;
-    const spanZ = authority ? columns.position[p + 2] - prevColumns.position[pp + 2] : 0;
+    const spanX = authority ? latestPose.x - priorPose.x : 0;
+    const spanZ = authority ? latestPose.z - priorPose.z : 0;
     const length = Math.hypot(spanX, spanZ);
     const dirX = length > epsilon ? spanX / length : 0;
     const dirZ = length > epsilon ? spanZ / length : 0;
     let stable = 0;
     if (authority && length > epsilon && signedLast.hasPose && signedLast.authority) {
       const direction = dirX * signedLast.dirX + dirZ * signedLast.dirZ;
-      const priorAdvance = (prevColumns.position[pp] - signedLast.priorX) * signedLast.dirX
-        + (prevColumns.position[pp + 2] - signedLast.priorZ) * signedLast.dirZ;
-      const latestAdvance = (columns.position[p] - signedLast.latestX) * signedLast.dirX
-        + (columns.position[p + 2] - signedLast.latestZ) * signedLast.dirZ;
+      const priorAdvance = (priorPose.x - signedLast.priorX) * signedLast.dirX
+        + (priorPose.z - signedLast.priorZ) * signedLast.dirZ;
+      const latestAdvance = (latestPose.x - signedLast.latestX) * signedLast.dirX
+        + (latestPose.z - signedLast.latestZ) * signedLast.dirZ;
       progress = dx * dirX + dz * dirZ;
       if (direction >= 0.98 && priorAdvance >= -epsilon && latestAdvance >= -epsilon
           && prior.simTime >= signedLast.priorTime) stable = signedLast.stable + 1;
@@ -163,8 +159,8 @@ export function installGameCadenceProbe() {
           priorSimTime: signedLast.priorTime, simTime: signedLast.simTime },
         after: { x, y, z, screenX, screenY, sequence: latest?.sequence ?? null, alpha: alpha ?? null,
           priorSimTime: prior?.simTime ?? null, simTime: latest?.simTime ?? null },
-        authority: authority ? { priorX: prevColumns.position[pp], priorZ: prevColumns.position[pp + 2],
-          latestX: columns.position[p], latestZ: columns.position[p + 2] } : null,
+        authority: authority ? { priorX: priorPose.x, priorZ: priorPose.z,
+          latestX: latestPose.x, latestZ: latestPose.z } : null,
         cameraBefore: signedLast.camera ? { x: signedLast.cameraX, y: signedLast.cameraY, z: signedLast.cameraZ } : null,
         cameraAfter: cameraValid ? { x: cm[12] + ox, y: cm[13] + oy, z: cm[14] + oz } : null,
         playerId, generation, poseGeneration, poseEpoch: epoch ?? null, frameOriginSeq: st.world.frameOriginSeq,
@@ -180,10 +176,10 @@ export function installGameCadenceProbe() {
     signedLast.authority = authority && length > epsilon;
     signedLast.stable = stable;
     signedLast.dirX = dirX; signedLast.dirZ = dirZ;
-    signedLast.priorX = authority ? prevColumns.position[pp] : null;
-    signedLast.priorZ = authority ? prevColumns.position[pp + 2] : null;
-    signedLast.latestX = authority ? columns.position[p] : null;
-    signedLast.latestZ = authority ? columns.position[p + 2] : null;
+    signedLast.priorX = authority ? priorPose.x : null;
+    signedLast.priorZ = authority ? priorPose.z : null;
+    signedLast.latestX = authority ? latestPose.x : null;
+    signedLast.latestZ = authority ? latestPose.z : null;
     signedLast.priorTime = prior?.simTime;
     signedLast.simTime = latest?.simTime;
     signedLast.sequence = latest?.sequence;

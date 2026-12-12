@@ -42,7 +42,7 @@ import { entityVisualCullRadius } from '../src/render/visualCullRadius.js';
 import { entityPresenceRadius } from '../src/world/activityClassification.js';
 import { collectJournalPresentationEntities } from '../src/world/presentationSources.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
-import { createSnapshotFence, packPresentationWorldToFence, applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { createDisplaySample, applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import * as entityMeshVisibility from '../src/render/entityMeshVisibility.js';
 import { rootOnLiveGlass } from '../src/render/cameraClearanceGuard.js';
@@ -521,8 +521,8 @@ test('rail entities reach the renderer draw path: posed, submitted, admission-du
     // world -> fence pack -> snapshot pose onto the factory-built root.
     const world = createPresentationWorld();
     world.rebuildFromEntities(collectJournalPresentationEntities(state));
-    const fence = createSnapshotFence();
-    packPresentationWorldToFence(world, fence, state.simTime || 120, 1);
+    const fence = createDisplaySample();
+    fence.publish(world, state.simTime || 120, 1);
     const snapshot = fence.latestSnapshot();
     assert.ok(snapshot, 'fence committed a snapshot');
     const vf = createVisualFactory();
@@ -535,7 +535,7 @@ test('rail entities reach the renderer draw path: posed, submitted, admission-du
     const built = rails.map((rail) => {
       const root = vf.build(rail);
       assert.ok(root, `${rail.data.switchyardRailId} builds through the factory dispatch`);
-      const posed = applySnapshotPoseToMesh(root, snapshot, rail.id, { x: 0, y: 0, z: 0 }, null, 1);
+      const posed = applySnapshotPoseToMesh(root, snapshot, rail.id, { x: 0, y: 0, z: 0 });
       assert.equal(posed, true, `${rail.data.switchyardRailId} is posed from the fence snapshot`);
       const onGlass = rootOnLiveGlass(
         { x: root.position.x, z: root.position.z, glassHalfX: 400, glassHalfZ: 300 },
@@ -599,8 +599,8 @@ test('rail roots enter live geometry admission through the renderer submit sweep
     invalidateResidencyContextGeneration();
     const world = createPresentationWorld();
     world.rebuildFromEntities(collectJournalPresentationEntities(state));
-    const fence = createSnapshotFence();
-    packPresentationWorldToFence(world, fence, state.simTime || 120, 1);
+    const fence = createDisplaySample();
+    fence.publish(world, state.simTime || 120, 1);
     const snapshot = fence.latestSnapshot();
     assert.ok(snapshot, 'fence committed a snapshot');
     const vf = createVisualFactory();
@@ -617,7 +617,7 @@ test('rail roots enter live geometry admission through the renderer submit sweep
         `${rail.data.switchyardRailId} fresh geometry is unresident on the real root`);
       const handle = world.handleForEntityId(rail.id);
       assert.ok(handle, `${rail.data.switchyardRailId} is in the presentation world`);
-      const posed = applySnapshotPoseToMesh(root, snapshot, rail.id, { x: 0, y: 0, z: 0 }, null, 1);
+      const posed = applySnapshotPoseToMesh(root, snapshot, rail.id, { x: 0, y: 0, z: 0 });
       assert.equal(posed, true, `${rail.data.switchyardRailId} is posed from the fence snapshot`);
       scene.add(root);
       world.bindMesh(handle, root, rail);

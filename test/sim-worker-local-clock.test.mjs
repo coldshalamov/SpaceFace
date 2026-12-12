@@ -11,7 +11,6 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
-import { createSnapshotFence, packPresentationWorldToFence, snapshotIndexOf } from '../src/render/snapshotFence.js';
 import {
   laneDomEvent,
   laneRpc,

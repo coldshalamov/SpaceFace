@@ -1,22 +1,13 @@
-// One presentation clock for the fight, measured on the real snapshot fence.
-//
-// A 60 Hz fight (the player's ship firing forward at a moving target that fires back) is committed
-// with wall jitter and periodic stalls, so the main thread sees late and coalesced packets. Each
-// display frame runs the production order: read the newest combat packet and outcome batch, present
-// the combat view (the sim lane's pose projection), pack and sample the fence (the renderer's
-// prepareFrame), take the drawn-clock seam, then read what the weapon presenter would draw.
-//
-// Contract, at 60 / 90 / 144 Hz display:
-//   - a flying bolt holds still on at most 2 % of frames;
-//   - bolts sit on the same presented moment as the ship they belong with: the player's bolts on
-//     the one fence clock that draws the player's ship and everyone else at the same moment;
-//   - the muzzle cue fires the frame its bolt appears, and the hit cue the frame its bolt is gone.
+// Move one fight through the same demand clock, committed pair, combat rows
+// and cue release as flight. A late worker can hold the whole picture. A bolt
+// must never stall independently of its ship or dispatch a cue ahead of it.
 //
 // COMBAT_CLOCK_TABLE=1 prints the measured table.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createSnapshotFence } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
+import { DisplayClock } from '../src/core/clock.js';
 import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketWriter } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
@@ -35,17 +26,6 @@ const BOLT_SPEED = 600;
 const MUZZLE = 10;
 const RANGE = 420;
 const WALL_ORIGIN_MS = 10000;
-
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6D2B79F5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** The fight: constant-velocity ships and bolts, so every drawn position names one sim moment. */
 function createFight({ tickOrigin = 0, simOrigin = 0 } = {}) {
@@ -98,35 +78,18 @@ function createFight({ tickOrigin = 0, simOrigin = 0 } = {}) {
   };
 }
 
-/** Wall time each step's commit reaches the main thread: jitter plus a stall every ~0.6 s. */
-function arrivalSchedule(steps, seed, silence = null, block = null) {
-  const random = mulberry32(seed);
-  const arrivals = new Float64Array(steps + 1);
-  let stalledUntil = 0;
-  for (let step = 1; step <= steps; step++) {
-    let at = step * DT + (random() - 0.5) * 0.006;
-    if (step % 37 === 0) stalledUntil = at + 0.025 + random() * 0.02;
-    if (at < stalledUntil) at = stalledUntil;
-    // A long delivery silence: the sim kept running and the whole backlog lands at once.
-    if (silence && at >= silence[0] && at < silence[1]) at = silence[1];
-    // A blocked worker: no sim time passes, and the stream resumes where it stopped.
-    if (block && step * DT >= block[0]) at += block[1];
-    arrivals[step] = Math.max(arrivals[step - 1], at);
-  }
-  return arrivals;
-}
 
 function measure(hz, {
-  seconds = 8, seed = 7, tickOrigin = 0, simOrigin = 0, pauseAt = null, silence = null, block = null,
+  seconds = 8, tickOrigin = 0, simOrigin = 0, pauseAt = null, silence = null, block = null,
   measureFrom = 1.5,
 } = {}) {
   const fight = createFight({ tickOrigin, simOrigin });
-  const steps = Math.ceil(seconds * 60) + 30;
-  const arrivals = arrivalSchedule(steps, seed, silence, block);
-  const fence = createSnapshotFence({ capacity: 4 });
+  const { display: fence, publish } = displayFixture();
+  const clock = new DisplayClock();
   const writer = createCombatDrawPacketWriter(null, { capacity: 256 });
   const fill = createProjectileDrawWriter();
   const view = createCommittedCombatFrameView();
+  view.setTableFed(true);
   const reader = view.createReader(() => 2, () => 0);
   const cueFrames = { fire: new Map(), hit: new Map() };
   let frame = 0;
@@ -143,7 +106,8 @@ function measure(hz, {
   consumer.reset(1);
 
   let sequence = 0;
-  let delivered = 0;
+  let completed = 0, delivered = 0, deliveredTime = simOrigin;
+  const records = [];
   const cover = () => {
     const shown = view.observation;
     if (!shown) return;
@@ -164,12 +128,13 @@ function measure(hz, {
   for (frame = 0; frame < frames; frame++) {
     const wall = (frame + 0.37) * frameDt;
     const paused = pauseAt != null && wall >= pauseAt[0] && wall < pauseAt[1];
-    // The worker commits every step; the main thread only ever reads the newest packet and table.
-    let fresh = false;
-    const records = [];
-    while (!paused && delivered < steps && arrivals[delivered + 1] + (pauseAt && wall >= pauseAt[1]
-      ? pauseAt[1] - pauseAt[0] : 0) <= wall) {
-      delivered++;
+    // Worker steps are requested by the previous animation callback. A
+    // blocked worker produces no steps. A delayed transfer can deliver only
+    // its newest picture, plus all the ordered events since the last one.
+    const blocked = block && wall >= block[0] && wall < block[0] + block[1];
+    const silent = silence && wall >= silence[0] && wall < silence[1];
+    while (!paused && !blocked && completed < clock.targetTick) {
+      completed++;
       for (const event of fight.step()) {
         records.push({ ...event, sequence: ++sequence, gameplayCommit: fight.state.tick });
       }
@@ -179,30 +144,31 @@ function measure(hz, {
         scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 2, lifecycleGeneration: 0,
         adventureSceneRevision: 0, coverageTick: state.tick, gameplayCommit: state.tick,
         physicsCommit: state.tick, simTime: state.simTime, timeOrigin: WALL_ORIGIN_MS,
-        monotonicMs: arrivals[delivered] * 1000, resolvedInputSequence: state.tick,
+        monotonicMs: wall * 1000, resolvedInputSequence: state.tick,
         outcomeSequence: sequence, playerId: PLAYER,
       }, columns => fill(state, columns)));
       assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
-      fresh = true;
     }
-    if (fresh) {
+    if (!silent && delivered < completed) {
+      delivered = completed;
+      deliveredTime = fight.state.simTime;
       const accepted = reader.read();
       assert.equal(view.applyAccepted(accepted, 2), true);
       feedCombatTable(view, accepted);
       if (records.length) consumer.accept({ epoch: 1, records });
-    }
-    // Sim lane pose projection, before the renderer runs.
-    view.present(WALL_ORIGIN_MS + wall * 1000, paused ? 0 : 1, true);
-    cover();
-    // Renderer prepareFrame: pack the newest poses, then sample the playout clock.
-    if (fresh) {
+      records.length = 0;
       const t = fight.state.simTime - simOrigin;
-      const pack = fence.beginPack(2, fight.state.simTime, 0);
-      pack.write(PLAYER, 0, fight.shipX(PLAYER, t), 0, 0, 0, 0, 0, 1, 1, 1, 1, 0);
-      pack.write(TARGET, 0, fight.shipX(TARGET, t), 0, 0, 0, 0, 0, 1, 1, 1, 1, 0);
-      fence.commit();
+      const ship = id => ({ id, alive: true, type: 'ship', occupantGeneration: id,
+        pos: { x: fight.shipX(id, t), y: 0, z: 0 } });
+      publish([ship(PLAYER), ship(TARGET)], fight.state.simTime);
     }
-    fence.samplePresentationAlpha(paused ? 0 : frameDt, 0, DT, 1, frameDt);
+    if (!paused) clock.advance(frameDt, 1, completed, hz);
+    const time = clock.timeOf({ valid: delivered > 0, steps: delivered, simTime: deliveredTime });
+    if (delivered) {
+      view.presentOnClock(time);
+      fence.sample(time);
+    }
+    cover();
     // The drawn-clock seam between prepareFrame and the VFX update.
     if (view.presentOnClock(fence.presentedTimeS, fence.leadTimeS)) cover();
 
@@ -215,13 +181,19 @@ function measure(hz, {
     lastPresented = presented;
     lastLead = lead;
     const shipMoment = (id) => {
-      const drawn = fence.presentedRawPose(id, pose);
+      const drawn = fence.presentedPose(id, pose);
       return drawn ? (drawn.x - (id === PLAYER ? 0 : RANGE)) / SHIP_VX : NaN;
     };
     const playerMoment = shipMoment(PLAYER);
     const targetMoment = shipMoment(TARGET);
     for (const bolt of view.projectiles.entities) {
       const shot = fight.shots.get(bolt.id);
+      // The projectile presenter retains its last card at the exact point
+      // of impact for that tick. Its flight ends as the hit cue plays.
+      if (bolt.terminal) {
+        assert.equal(bolt.pos.x, fight.shipX(shot.ownerId === PLAYER ? TARGET : PLAYER, shot.hitStep * DT));
+        continue;
+      }
       const record = seen.get(bolt.id) ?? { first: frame, last: frame, x: NaN, frame: -2 };
       const x = bolt.pos.x;
       // Bolt and ship both fly at constant velocity, so each drawn position is a sim moment.
@@ -312,7 +284,7 @@ for (const hz of [60, 90, 144]) {
     if (process.env.COMBAT_CLOCK_TABLE) console.log(row(result));
     assert.ok(result.fires > 40 && result.hits > 40, 'the fight fired and landed bolts');
     assert.ok(result.holdPct <= 2, `${hz} Hz: bolts held still on ${result.holdPct.toFixed(2)} % of frames`);
-    // What is left is the fence's own playout servo bending its rate; ships bend with it.
+    // On-time demand at any refresh rate gives evenly spaced heads.
     assert.ok(result.stepCv < 0.08, `${hz} Hz: head spacing varies by ${(result.stepCv * 100).toFixed(1)} %`);
     assert.ok(Math.abs(result.playerGap.mean) < 0.01 && result.playerGap.sd < 0.01,
       `${hz} Hz: the player's bolts ride the player's ship clock (${result.playerGap.mean} ms, sd ${result.playerGap.sd})`);
@@ -334,9 +306,7 @@ test('cue ticks follow the committed samples when the tick counter and sim clock
   assert.equal(result.undispatched <= 4, true, `cues are not left waiting (${result.undispatched})`);
 });
 
-test('a delivery silence long enough to re-seat the fence leaves the fight on its clocks afterwards', () => {
-  // 2.6 s without a commit, then the backlog at once: the fence coasts, holds, and re-seats on
-  // the newest pack. The combat view follows the re-seat instead of clamping to its old moment.
+test('a long delivery silence leaves the fight on its clock afterwards', () => {
   const result = measure(90, { silence: [3, 5.6], measureFrom: 6.2 });
   assert.ok(result.hits > 10 && result.fires > 10);
   assert.ok(Math.abs(result.playerGap.mean) < 0.01 && result.playerGap.sd < 0.01,
@@ -351,8 +321,8 @@ for (const [label, options] of [
   ['a 300 ms worker block', { block: [3, 0.3] }],
   ['a 700 ms worker block', { block: [3, 0.7] }],
   ['a 1500 ms worker block', { block: [3, 1.5] }],
-  ['a 400 ms delivery burst', { silence: [3, 3.4] }],
-  ['a 1200 ms delivery burst', { silence: [3, 4.2] }],
+  ['a 400 ms delivery delay', { silence: [3, 3.4] }],
+  ['a 1200 ms delivery delay', { silence: [3, 4.2] }],
 ]) {
   test(`through ${label} no bolt hangs still while its clock is moving`, () => {
     for (const hz of [60, 144]) {

@@ -208,13 +208,9 @@ export function createPresentationWorld(options = {}) {
     // unconsumed VISIBILITY mark defeats both retain paths. `world.visible` is
     // deliberately NOT this bit: it is the query's own admission bookkeeping.
     doomed: new Uint8Array(0),
-    // Pack-owned dirty bit: only writers that can alter a snapshot's packed
-    // bytes (pose scalars, flags/typeCodes, fresh alloc) set it; the fence pack
-    // consults it instead of the sync-owned PRESENTATION_DIRTY mask so
-    // never-visited slots (allocated ALL for life) and byte-identical
-    // BINDING/VISIBILITY/VISUAL marks stop paying the full scalar write per
-    // presented frame.
-    packDirty: new Uint8Array(0),
+    // The published allocation watermark rejects slots reused after a frame
+    // was selected, including a new occupant with the very same entity ID.
+    allocatedAt: new Float64Array(0),
     poseOffsets: new Int32Array(0),
     radii: new Float64Array(0),
     prevX: new Float64Array(0),
@@ -227,9 +223,6 @@ export function createPresentationWorld(options = {}) {
     prevBank: new Float64Array(0),
     prevPitch: new Float64Array(0),
     rot: new Float64Array(0),
-    // Cached half-yaw sin/cos for snapshot-fence packing. Updated only when rot changes.
-    yawSin: new Float64Array(0),
-    yawCos: new Float64Array(0),
     bank: new Float64Array(0),
     pitch: new Float64Array(0),
     // FLOOR-GRAVITY-1: a free body's attitude quaternion (x, y, z, w per slot; all zero = planar).
@@ -285,7 +278,7 @@ export function createPresentationWorld(options = {}) {
     world.flags = growTyped(world.flags, Uint8Array, capacity);
     world.dirtyMasks = growTyped(world.dirtyMasks, Uint8Array, capacity);
     world.doomed = growTyped(world.doomed, Uint8Array, capacity);
-    world.packDirty = growTyped(world.packDirty, Uint8Array, capacity);
+    world.allocatedAt = growTyped(world.allocatedAt, Float64Array, capacity);
     world.poseOffsets = growTyped(world.poseOffsets, Int32Array, capacity);
     dirtyPositions = growTyped(dirtyPositions, Int32Array, capacity, INVALID_INDEX);
     world.radii = growTyped(world.radii, Float64Array, capacity);
@@ -299,8 +292,6 @@ export function createPresentationWorld(options = {}) {
     world.prevBank = growTyped(world.prevBank, Float64Array, capacity);
     world.prevPitch = growTyped(world.prevPitch, Float64Array, capacity);
     world.rot = growTyped(world.rot, Float64Array, capacity);
-    world.yawSin = growTyped(world.yawSin, Float64Array, capacity);
-    world.yawCos = growTyped(world.yawCos, Float64Array, capacity);
     world.bank = growTyped(world.bank, Float64Array, capacity);
     world.pitch = growTyped(world.pitch, Float64Array, capacity);
     world.attitude = growTyped(world.attitude, Float64Array, capacity * 4);
@@ -474,12 +465,6 @@ export function createPresentationWorld(options = {}) {
       || world.bank[slot] !== nextBank || world.pitch[slot] !== nextPitch
       || world.prevRot[slot] !== nextPrevRot || world.prevBank[slot] !== nextPrevBank
       || world.prevPitch[slot] !== nextPrevPitch;
-    // The prev* columns are unpacked — a prev-only rebase produces a
-    // byte-identical packed row, so it must not claim the fence pack's dirty
-    // bit.
-    const packedChanged = world.x[slot] !== nextX || world.y[slot] !== nextY
-      || world.z[slot] !== nextZ || world.rot[slot] !== nextRot
-      || world.bank[slot] !== nextBank || world.pitch[slot] !== nextPitch;
     // When the skip path is on, identical pose scalars skip re-assigns (and
     // refreshVisibleEntity may have already returned). Toggle off restores the
     // prior always-write behavior for A/B microbench.
@@ -503,18 +488,9 @@ export function createPresentationWorld(options = {}) {
     world.prevRot[slot] = nextPrevRot;
     world.prevBank[slot] = nextPrevBank;
     world.prevPitch[slot] = nextPrevPitch;
-    if (world.rot[slot] !== nextRot) {
-      const half = nextRot * 0.5;
-      world.yawSin[slot] = Math.sin(half);
-      world.yawCos[slot] = Math.cos(half);
-    } else if (world.yawSin[slot] === 0 && world.yawCos[slot] === 0) {
-      // Slot grown/zero-filled; identity yaw still needs cos=1 for fence packing.
-      world.yawCos[slot] = 1;
-    }
     world.rot[slot] = nextRot;
     world.bank[slot] = nextBank;
     world.pitch[slot] = nextPitch;
-    if (packedChanged) markPackedDirty(slot);
     if (gridChanged && world.alive[slot]) insertIntoGrid(slot);
     return true;
   }
@@ -564,7 +540,6 @@ export function createPresentationWorld(options = {}) {
     qx = finite(qx); qy = finite(qy); qz = finite(qz); qw = finite(qw);
     if (a[o] === qx && a[o + 1] === qy && a[o + 2] === qz && a[o + 3] === qw) return false;
     a[o] = qx; a[o + 1] = qy; a[o + 2] = qz; a[o + 3] = qw;
-    markPackedDirty(slot);
     return true;
   }
 
@@ -608,9 +583,6 @@ export function createPresentationWorld(options = {}) {
   function refreshMetadata(slot, entity, visualRadius = null) {
     if (!entity || typeof entity !== 'object') return false;
     let changed = false;
-    // Only flags/typeCodes feed the packed row — radius and entityRef churn is
-    // byte-identical for the fence pack.
-    let packedChanged = false;
     world.entityRefs[slot] = entity;
     const nextType = typeCode(entity.type);
     if (world.typeCodes[slot] !== nextType) {
@@ -619,7 +591,6 @@ export function createPresentationWorld(options = {}) {
       }
       world.typeCodes[slot] = nextType;
       changed = true;
-      packedChanged = true;
     }
     const nextFlags = presentationFlags(entity);
     if (nextFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) cancelEntryMotion(slot);
@@ -627,7 +598,6 @@ export function createPresentationWorld(options = {}) {
       world.flags[slot] = nextFlags;
       setSpecialMembership(slot, isSpecial(nextFlags));
       changed = true;
-      packedChanged = true;
     }
     // Only a caller that minted a cull radius may write radii — the apply/record
     // paths pass none, and stomping the bind-stamped visual radius back to
@@ -648,13 +618,8 @@ export function createPresentationWorld(options = {}) {
         changed = true;
       }
     }
-    if (packedChanged) markPackedDirty(slot);
     if (changed) markDirtyBits(slot, PRESENTATION_DIRTY.VISUAL);
     return changed;
-  }
-
-  function markPackedDirty(slot) {
-    if (world.packDirty) world.packDirty[slot] = 1;
   }
 
   function ensureDirtySlotsCapacity(needed) {
@@ -741,7 +706,6 @@ export function createPresentationWorld(options = {}) {
     world.typeCodes[slot] = typeCode(record && record.entityType || entity && entity.type);
     world.flags[slot] = PRESENTATION_FLAGS.NONE;
     world.doomed[slot] = 0;
-    markPackedDirty(slot);
     writeDirtyMask(slot, PRESENTATION_DIRTY.ALL);
     // refreshMetadata only writes radii for a caller-minted visual radius now, so the
     // alloc path seeds entity.radius directly — with the same maxRadius bookkeeping
@@ -770,7 +734,7 @@ export function createPresentationWorld(options = {}) {
     addActive(slot);
     insertIntoGrid(slot);
     byId.set(entityId, slot);
-    diagnostics.allocations++;
+    world.allocatedAt[slot] = ++diagnostics.allocations;
     diagnostics.free = freeCount;
     if (typeNames[world.typeCodes[slot]] === 'asteroid') asteroidDirty = true;
     return handleForSlot(slot);
@@ -831,7 +795,6 @@ export function createPresentationWorld(options = {}) {
     clearVisCacheEntry(slot);
     world.visible[slot] = 0;
     world.doomed[slot] = 0;
-    world.packDirty[slot] = 0;
     writeDirtyMask(slot, PRESENTATION_DIRTY.NONE);
     world.entityRefs[slot] = null;
     world.boundEntityRefs[slot] = null;

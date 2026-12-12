@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { classifyEntityViewBand, ENTITY_VIEW_BAND, shouldRunEntityClosures } from '../src/render/entityViewSyncBand.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
-import { createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { render } from '../src/render/renderer.js';
@@ -41,8 +41,8 @@ test('the renderer promotes a boosting ship ahead of the next drive update and s
   const world = createPresentationWorld();
   const handle = world.allocateEntity(ship, 1);
   world.bindMesh(handle, mesh, ship, ship.radius);
-  const fence = createSnapshotFence({ capacity: 8 });
-  packPresentationWorldToFence(world, fence, 1 / 60, 1);
+  const fence = createDisplaySample();
+  fence.publish(world, 1 / 60, 1);
   const bounds = { x: 0, z: 0, halfX: 130, halfZ: 90, glassHalfX: 53, glassHalfZ: 30 };
   const view = Object.assign(Object.create(render), {
     scene, state: { mode: 'flight', world: {}, settings: {}, render: {}, entities: new Map([[ship.id, ship]]) },

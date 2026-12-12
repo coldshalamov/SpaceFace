@@ -3,7 +3,8 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { createShipMicroMotionTracker } from '../src/render/shipMicroMotion.js';
 import { createProjectileMotionTracker } from './helpers/projectileMotionHarness.mjs';
-import { createSnapshotFence, applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 
 function createMockWeaponProp(isTurret = false) {
   const barrel = {
@@ -247,10 +248,7 @@ test('torpedo arming heartbeat belongs to the shot, not to the session clock', (
 
 test('missile wobble stays bounded across repeated snapshot poses and respects a new base', () => {
   const tracker = createProjectileMotionTracker();
-  const fence = createSnapshotFence({ capacity: 2 });
-  const snap = fence.beginPack(1, 1);
-  snap.write(77, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0);
-  fence.commit();
+  const fence = displayFixture().publish([{ id: 77, alive: true, pos: { x: 0, y: 0, z: 0 } }], 1);
   const mesh = new THREE.Group();
   mesh.rotation.x = 0.2; mesh.rotation.z = -0.3;
   const entity = { id: 77, data: { kind: 'missile' } };

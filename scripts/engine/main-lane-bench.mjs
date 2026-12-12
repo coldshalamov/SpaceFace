@@ -2,7 +2,7 @@
 //
 // Sizes the main-thread slice that publication and apply own, with no GL and no game boot:
 // the real worker step runs through leanWorkerHarness, the real simLaneMain consumes its
-// replies, and per frame the real presentationPublisher + snapshotFence pack consume the
+// replies, and per frame the real presentationPublisher + active display sample consume the
 // lane's completed-tick journal range exactly as presentationRunner/renderer do in flight
 // (publisher.consume(frame, { atomic: true }) is renderer's LIVE_POSE_PUBLICATION).
 //
@@ -15,7 +15,7 @@
 //                  event replay inside simLaneMain/leanTransport)
 //   publisher      consumeLatestCompletedTick + presentationPublisher.consume
 //   poseFeed       presentationWorld.applySharedPoseTable (facade pose rows)
-//   fence          packPresentationWorldToFence (snapshot fence pack)
+//   fence          bind the accepted display pair and select its time
 //   mainLaneTotal  mainApply + publisher + poseFeed + fence
 // plus bytes allocated per frame (60-tick heap windows after a forced GC; needs
 // --expose-gc, otherwise the raw heap delta over the measured span).
@@ -60,7 +60,7 @@ const { laneRpc, laneSetMode, laneBusEmit, laneDomEvent } = await import('../../
 const { createLeanWorkerHarness } = await import('../test-kit/leanWorkerHarness.mjs');
 const { createPresentationWorld } = await import('../../src/render/presentationWorld.js');
 const { createPresentationPublisher } = await import('../../src/render/presentationPublisher.js');
-const { createSnapshotFence, packPresentationWorldToFence } = await import('../../src/render/snapshotFence.js');
+const { createDisplaySample } = await import('../../src/render/snapshotFence.js');
 const { getActivePoseFeed } = await import('../../src/core/simPoseTable.js');
 const { SWARM_RULESET } = await import('../../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } =
@@ -162,7 +162,7 @@ await lane.readyPromise;
 // Presentation consumers, wired as renderer/presentationRunner wire them.
 const world = createPresentationWorld();
 const publisher = createPresentationPublisher(world, mainState, { journal: lane.journal });
-const fence = createSnapshotFence();
+const fence = createDisplaySample();
 let fenceEpoch = 0;
 let pendingJournalStart = 0;
 let pendingJournalEnd = 0;
@@ -245,12 +245,13 @@ function presentFrame() {
     presentDebug.poseFeedActiveFrames++;
     const q0 = now();
     const retire = feed.snapshot.writes !== lastPoseRetireWrites;
-    poseApplied = world.applySharedPoseTable(feed.snapshot, retire) || 0;
+    poseApplied = world.applySharedPoseTable(feed.snapshot, retire, feed.tableReader) || 0;
     if (retire) lastPoseRetireWrites = feed.snapshot.writes;
     poseMs = now() - q0;
   }
   const f0 = now();
-  const packed = packPresentationWorldToFence(world, fence, Number(mainState.simTime) || 0, fenceEpoch);
+  const packed = fence.publish(world, feed?.active ? feed.snapshot.simTime : Number(mainState.simTime) || 0, fenceEpoch, feed);
+  fence.sample(feed?.displayTimeS);
   const fenceMs = now() - f0;
   return { publisherMs, poseMs, fenceMs, poseApplied, packed, publication };
 }

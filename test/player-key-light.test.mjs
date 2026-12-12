@@ -9,7 +9,7 @@ import { createPersistentSubmitLanes } from '../src/render/persistentSubmitLanes
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { render } from '../src/render/renderer.js';
-import { createSnapshotFence, packPresentationWorldToFence } from '../src/render/snapshotFence.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
 
 function setup(t) {
   const scene = new THREE.Scene();
@@ -84,8 +84,8 @@ test('the renderer keeps the key through hitstop and clears it when the player m
   const handle = world.allocateRecord({ type: 'ship', entityId: player.id, generation: 1, ...player.pos, rot: 0 }, player);
   scene.add(mesh);
   world.bindMesh(handle, mesh, player);
-  const fence = createSnapshotFence({ capacity: 8 });
-  packPresentationWorldToFence(world, fence, 1 / 60, 1);
+  const fence = createDisplaySample();
+  fence.publish(world, 1 / 60, 1);
   const query = { visibleCount: 1, visibleSlots: [handle.slot], visibleGenerations: [handle.generation], hiddenCount: 0 };
   const owner = Object.assign(Object.create(render), {
     state, scene, _meshes: new Map([[player.id, mesh]]),

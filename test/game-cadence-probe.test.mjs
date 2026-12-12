@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installGameCadenceProbe, summarizeGameCadence, distribution } from '../scripts/lib/gameCadenceProbe.mjs';
-import { createSnapshotFence, applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 
 test('healthy browser cadence cannot hide a frozen world behind a live HUD', () => {
   const rows = Array.from({ length: 61 }, (_, i) => ({
@@ -181,16 +182,12 @@ test('actual mesh observation counts interpolated movement when the simulation t
 });
 
 function attachMotionFence(harness) {
-  const fence = createSnapshotFence({ capacity: 4 });
+  const { display: fence, world, publish } = displayFixture();
   harness.owner._snapshotFence = fence;
-  const world = { getSlotForEntityId: id => id === 1 ? 0 : -1,
-    alive: Uint8Array.of(1), entityIds: Uint32Array.of(1), slotGenerations: Uint32Array.of(7) };
   harness.owner._presentationWorld = world;
   const pack = (x, simTime, { epoch = 0, poseGeneration = 7 } = {}) => {
-    const snapshot = fence.beginPack(1, simTime, epoch, 1);
-    snapshot.slotRows[0] = snapshot.write(1, 0, x, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0);
-    snapshot.setGeneration(0, poseGeneration);
-    fence.commit();
+    if (world.occupantGenerations[0] !== harness.player.occupantGeneration) world.retire(1);
+    publish([{ ...harness.player, id: 1, type: 'ship', alive: true, pos: { x, y: 0, z: 0 } }], simTime, epoch);
     world.slotGenerations[0] = poseGeneration;
     harness.mesh.userData.presentationOccupantGeneration = harness.player.occupantGeneration;
   };
@@ -201,8 +198,7 @@ function attachMotionFence(harness) {
     harness.owner._snapshotPresentationSequence = fence.sequence;
     // Deliberately different: the observer must read the fence's actual alpha.
     harness.state.render.interpolationAlpha = 1;
-    applySnapshotPoseToMesh(harness.mesh, fence.latestSnapshot(), 1, harness.state.world.frameOrigin,
-      fence.previousSnapshot(), alpha);
+    applySnapshotPoseToMesh(harness.mesh, fence.latestSnapshot(), 1, harness.state.world.frameOrigin, alpha);
     harness.draw();
   };
   pack(0, 0);

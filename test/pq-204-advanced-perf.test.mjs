@@ -20,11 +20,8 @@ import { npcFlightNeedsCommand } from '../src/systems/flightV3.js';
 import { core } from '../src/core/coreSystem.js';
 import { beacons } from '../src/systems/beacons.js';
 import { createPipelineAdmissionTracker, installAfterPresentCompileDrain } from '../src/render/pipelineReadiness.js';
-import {
-  applySnapshotPoseToMesh,
-  createSnapshotFence,
-  packPresentationWorldToFence,
-} from '../src/render/snapshotFence.js';
+import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 import { canonicalizeSurfaceProgramFamilyKey } from '../src/render/illustratedSurface.js';
 import { createPresentationRunner } from '../src/core/loop.js';
 import {
@@ -243,30 +240,17 @@ test('after-present compile admits one queued subject', async () => {
   await second;
 });
 
-test('snapshot fence packs and interpolates bank/pitch without entity refs', () => {
-  const fence = createSnapshotFence({ capacity: 4 });
-  const world = {
-    getDiagnostics() { return { active: 1 }; },
-    activeSlots: [0],
-    alive: [1],
-    entityIds: [7],
-    typeCodes: [1],
-    x: [10],
-    y: [0],
-    z: [4],
-    rot: [0],
-    flags: [1],
-    bank: [0.2],
-    pitch: [-0.1],
-  };
-  packPresentationWorldToFence(world, fence, 1, 3);
-  world.x[0] = 20;
-  world.bank[0] = 0.6;
-  world.pitch[0] = 0.1;
-  packPresentationWorldToFence(world, fence, 2, 3);
+test('the committed pair interpolates bank/pitch without entity refs', () => {
+  const { display: fence, publish } = displayFixture();
+  const ship = { id: 7, type: 'ship', alive: true, pos: { x: 10, y: 0, z: 4 }, bank: 0.2, pitch: -0.1 };
+  publish([ship], 1);
+  ship.pos.x = 20;
+  ship.bank = 0.6;
+  ship.pitch = 0.1;
+  publish([ship], 2);
   const hull = { rotation: { x: 0, y: 0, z: 0 } };
   const mesh = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, userData: { hull } };
-  applySnapshotPoseToMesh(mesh, fence.latestSnapshot(), 7, { x: 0, z: 0 }, fence.previousSnapshot(), 0.5);
+  applySnapshotPoseToMesh(mesh, fence.latestSnapshot(), 7, { x: 0, z: 0 }, 0.5);
   assert.equal(mesh.position.x, 15);
   assert.ok(Math.abs(hull.rotation.x - 0.4) < 1e-5);
   assert.ok(Math.abs(hull.rotation.z) < 1e-5);

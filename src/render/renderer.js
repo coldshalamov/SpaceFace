@@ -389,7 +389,6 @@ import { itineraryPositionInto, itineraryVelocityInto } from '../world/worldCatc
 import {
   applySnapshotPoseToMesh,
   createDisplaySample,
-  poseSpanAlpha,
   snapshotHasEntityGeneration,
 } from './snapshotFence.js';
 import { beginFrameRecord, sealFrameRecord } from './presentedFrameRecord.js';
@@ -440,7 +439,7 @@ import { ensurePerfRuntime } from '../core/perfRuntime.js';
 import { perfCountersRequested } from '../core/perfCounters.js';
 import { shouldSkipFlightDraw } from '../core/presentationFreeze.js';
 import { drainDeferredEnterMaterializers, drainDeferredEnterSlice, dropDeadDeferredEnterEntries } from '../core/sectorEnterDefer.js';
-import { LOOP_FIXED_DT } from '../core/simulationRunner.js';
+
 import { installGlInstrumentation } from './glInstrumentation.js';
 import { installDomInstrumentation } from '../ui/domInstrumentation.js';
 import {
@@ -28730,11 +28729,9 @@ export const render = {
     });
   },
 
-  _resolvePresentationPoseAlpha(snapshot, previous, alpha) {
-    return Number.isFinite(this._snapshotPresentationAlpha)
-      && this._snapshotPresentationSequence === snapshot.sequence
-      ? this._snapshotPresentationAlpha
-      : poseSpanAlpha(snapshot, previous, this.state?.accumulator, LOOP_FIXED_DT, alpha);
+  _resolvePresentationPoseAlpha(snapshot, alpha) {
+    return this._snapshotPresentationSequence === snapshot.sequence && Number.isFinite(this._snapshotPresentationAlpha)
+      ? this._snapshotPresentationAlpha : (snapshot.pair?.alpha ?? alpha);
   },
 
   // Where the render table draws a pool-owned rock (frame-local), or null when the pool does not own it.
@@ -28748,7 +28745,7 @@ export const render = {
   },
 
   _applyPresentationPose(slot, mesh, alpha, currentOnly = false,
-    selectedSnapshot, selectedPrevious, selectedAlpha) {
+    selectedSnapshot, selectedAlpha) {
     if (!mesh || !mesh.position) return false;
     const world = this._presentationWorld;
     const origin = this._frameMembrane && this._frameMembrane.origin;
@@ -28762,10 +28759,8 @@ export const render = {
     const fence = this._snapshotFence;
     const snapshot = selectedSnapshot === undefined ? fence?.latestSnapshot() : selectedSnapshot;
     if (!snapshot) return false;
-    const previous = currentOnly ? null
-      : selectedSnapshot === undefined ? fence.previousSnapshot() : selectedPrevious;
     const poseAlpha = currentOnly ? 1
-      : selectedSnapshot === undefined ? this._resolvePresentationPoseAlpha(snapshot, previous, alpha) : selectedAlpha;
+      : selectedSnapshot === undefined ? this._resolvePresentationPoseAlpha(snapshot, alpha) : selectedAlpha;
     const poseBeforeX = mesh.position.x;
     const poseBeforeZ = mesh.position.z;
     const applied = applySnapshotPoseToMesh(
@@ -28773,7 +28768,6 @@ export const render = {
       snapshot,
       world.entityIds[slot],
       origin,
-      previous,
       poseAlpha,
       slot,
       world.slotGenerations?.[slot],
@@ -28795,10 +28789,6 @@ export const render = {
         hull.rotation.x = 0; hull.rotation.z = 0;
         if (hull.matrixAutoUpdate === false && typeof hull.updateMatrix === 'function') hull.updateMatrix();
       }
-    } else if (hull && !snapshot.world && !(snapshot.columns && snapshot.columns.bank && snapshot.columns.pitch)) {
-      hull.rotation.x = world.bank[slot];
-      hull.rotation.z = world.pitch[slot];
-      if (hull.matrixAutoUpdate === false && typeof hull.updateMatrix === 'function') hull.updateMatrix();
     }
     // Socket-pose cache signal (rfx socketPoseCache): vfx memoizes trail/RCS socket world poses on
     // the view until this stamp moves — the same "the renderer wrote a new root pose" signal this
@@ -28980,9 +28970,8 @@ export const render = {
     // The loading sweep crosses presents, so its rows select from the fence on each read.
     const selectedSnapshot = !paced && (query.hiddenCount || query.visibleCount)
       ? (this._snapshotFence?.latestSnapshot() ?? null) : undefined;
-    const selectedPrevious = selectedSnapshot && query.visibleCount ? this._snapshotFence.previousSnapshot() : null;
     const selectedAlpha = selectedSnapshot && query.visibleCount
-      ? this._resolvePresentationPoseAlpha(selectedSnapshot, selectedPrevious, alpha) : alpha;
+      ? this._resolvePresentationPoseAlpha(selectedSnapshot, alpha) : alpha;
     let transformed = 0;
     let fullSynced = 0;
     let overheadCuesSeen = false;
@@ -29243,7 +29232,7 @@ export const render = {
         if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
         if ((dirty & (PRESENTATION_DIRTY.TRANSFORM | PRESENTATION_DIRTY.BINDING
           | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot) || tokenChanged) {
-          posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedPrevious, selectedAlpha);
+          posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedAlpha);
           poseApplied = !!posed;
           if (posed && presentedToken !== 0) {
             userData.sfPresentedSampleToken = presentedToken;
@@ -32040,16 +32029,8 @@ export const render = {
     if (holdOpeningPicture) this._beginWorldFrame(frameDt, true);
     if (!holdOpeningPicture) {
       if (this._snapshotFence) {
-        this._snapshotPresentationAlpha = this._snapshotFence.samplePresentationAlpha(
-          this._presentationFrameDt,
-          this.state ? this.state.accumulator : 0,
-          LOOP_FIXED_DT,
-          alpha,
-          this._lastRawFrameDt,
-          getActivePoseFeed()?.displayTimeS,
-        );
+        this._snapshotPresentationAlpha = this._snapshotFence.sample(getActivePoseFeed()?.displayTimeS);
         this._snapshotPresentationSequence = this._snapshotFence.sequence;
-
       }
       // ONE WORLD CLOCK: the fence has just chosen the moment this frame draws. Everything
       // world-space below (and vfx.update after this call) advances by this one frame.

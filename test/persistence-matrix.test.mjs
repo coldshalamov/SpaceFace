@@ -21,7 +21,7 @@ import {
   upsertRecord,
 } from '../src/world/worldRecords.js';
 import { isEntityRenderRelevant } from '../src/render/renderer.js';
-import { packPresentationWorldToFence, createSnapshotFence } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 
 function makeState(entities, extras = {}) {
   const map = new Map();
@@ -207,23 +207,12 @@ test('recent-memory records expire; wrecks do not', () => {
   assert.equal(bag.byId.wr_wreck.recordId, 'wr_wreck');
 });
 
-test('snapshot fence packs presentation-world columns without live object chase', () => {
-  const world = {
-    alive: new Uint8Array([1, 1]),
-    activeSlots: new Uint32Array([0, 1]),
-    entityIds: new Float64Array([11, 22]),
-    typeCodes: new Uint16Array([1, 1]),
-    x: new Float64Array([3, 8]),
-    y: new Float64Array([0, 0]),
-    z: new Float64Array([4, 1]),
-    flags: new Uint32Array([0, 0]),
-    getDiagnostics() { return { active: 2 }; },
-  };
-  const fence = createSnapshotFence({ capacity: 8 });
-  const packed = packPresentationWorldToFence(world, fence, 12);
-  assert.equal(packed, 2);
-  const latest = fence.latestSnapshot();
-  assert.equal(latest.columns.entityId[0], 11);
-  assert.equal(latest.columns.position[0], 3);
-  assert.equal(fence.sequence, 1);
+test('the committed presentation sample keeps body poses without reading live objects', () => {
+  const rock = { id: 11, alive: true, pos: { x: 3, y: 0, z: 4 } };
+  const { publish } = displayFixture();
+  const display = publish([rock, { id: 22, alive: true, pos: { x: 8, y: 0, z: 1 } }], 12);
+  rock.pos.x = 500;
+  assert.equal(display.world.activeCount, 2);
+  assert.equal(display.presentedPose(11, {}).x, 3);
+  assert.equal(display.sequence, 1);
 });

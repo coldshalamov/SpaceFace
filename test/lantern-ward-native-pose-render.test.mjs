@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import { createOrdnanceMotionTracker } from './helpers/ordnanceMotionHarness.mjs';
-import { applySnapshotPoseToMesh, createSnapshotFence } from '../src/render/snapshotFence.js';
+import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 import {
   LANTERN_WARD_HARDWARE_ROLES, lanternWardHardwareSpec,
 } from '../src/data/lanternWardHardware.js';
@@ -35,11 +36,8 @@ function busFixture() {
     emit(name, data) { for (const listener of listeners.get(name) || []) listener(data); },
   };
 }
-function applyNativePose(fence, entity, root, time, origin = ORIGIN) {
-  const snapshot = fence.beginPack(1, time, 1);
-  const row = snapshot.write(entity.id, 0, entity.pos.x, 0, entity.pos.z,
-    0, Math.sin(entity.rot / 2), 0, Math.cos(entity.rot / 2), 1, 1, 1, 0);
-  snapshot.setGeneration(row, entity.occupantGeneration); fence.commit();
+function applyNativePose(fixture, entity, root, time, origin = ORIGIN) {
+  const fence = fixture.publish([entity], time);
   assert.equal(applySnapshotPoseToMesh(root, fence.latestSnapshot(), entity.id, origin), true);
 }
 function articulatedPose(root) {
@@ -91,7 +89,7 @@ test('all six Ward bodies retain the native pose and authored articulation after
     try {
       for (const [index, role] of LANTERN_WARD_HARDWARE_ROLES.entries()) {
         const entity = hardware(role, 602 + index), root = visuals.build(entity);
-        const nativeScale = root.scale.clone(), base = { ...entity.pos }, fence = createSnapshotFence({ capacity: 1 });
+        const nativeScale = root.scale.clone(), base = { ...entity.pos }, fence = displayFixture();
         try {
           assert.equal(nativeScale.x, role === 'maintenance_part' ? 5 : 1);
           // Spawn envelopes can arrive before a renderer knows the full recipe.
@@ -156,7 +154,7 @@ test('stale tumble and scale clean up on the exact mesh, across pooled IDs and f
         root.rotation.x = 8.53470120867; root.rotation.z = -6.2016253899;
       }
       root.matrixAutoUpdate = false; root.updateMatrix();
-      applyNativePose(createSnapshotFence({ capacity: 1 }), entity, root, 10.02);
+      applyNativePose(displayFixture(), entity, root, 10.02);
       const before = JSON.stringify(entity);
       tracker.updateOrdnanceMotion(entity, root, 10.02, 1 / 60, null, { reducedMotion: true });
       checkNativePose(root, entity, nativeScale, `${role}/${mode}`);

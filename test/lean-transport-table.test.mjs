@@ -21,10 +21,6 @@ import {
   resolveExtrapolationAlpha,
   setActiveRenderTable,
 } from '../src/core/renderTable.js';
-import {
-  poseSpanAlpha as fencePoseSpanAlpha,
-  resolveExtrapolationAlpha as fenceResolveExtrapolationAlpha,
-} from '../src/render/snapshotFence.js';
 import { readDying } from '../src/combat/lifecycle.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -203,7 +199,7 @@ test('one readable tick brackets with itself', () => {
   assert.equal(b.spanS, 0);
 });
 
-test('bracket alpha equals the fence span alpha for the same ticks', () => {
+test('bracket alpha equals the fixed-step span fraction for the same ticks', () => {
   const table = createRenderTable({ capacity: 4, shared: false });
   const writer = createRenderTableWriter(table);
   const reader = createRenderTableReader(table);
@@ -217,8 +213,8 @@ test('bracket alpha equals the fence span alpha for the same ticks', () => {
     for (let i = 1; i <= 16; i++) {
       const acc = (i / 16) * DT;
       const renderTime = latest.simTime + acc - DT;
-      const fence = fencePoseSpanAlpha(latest, previous, acc, DT, 1);
-      assert.equal(poseSpanAlpha(latest, previous, acc, DT, 1), fence);
+      const fence = 1 - (DT - acc) / (back * DT);
+      assert.ok(Math.abs(poseSpanAlpha(latest, previous, acc, DT, 1) - fence) < 1e-12);
       if (back === 1) {
         const b = reader.bracket(renderTime, {});
         assert.equal(b.slotB.tick, 6);
@@ -229,17 +225,11 @@ test('bracket alpha equals the fence span alpha for the same ticks', () => {
   }
 });
 
-test('the copied alpha math matches the fence exactly', () => {
-  const alphas = [-1, 0, 0.3, 1, 1.7, 9, 30, NaN];
-  const hops = [[0, 0], [5, 3], [39, 0], [41, 0], [70, 10], [200, 0], [NaN, 0]];
-  const spans = [0, DT, 2 * DT, 5 * DT, -1, NaN];
-  for (const a of alphas) for (const [dx, dz] of hops) for (const s of spans) {
-    assert.equal(resolveExtrapolationAlpha(a, 1, 2, 1 + dx, 2 + dz, s),
-      fenceResolveExtrapolationAlpha(a, 1, 2, 1 + dx, 2 + dz, s), `a=${a} hop=${dx},${dz} span=${s}`);
-  }
-  const pairs = [[null, null], [{ simTime: 1 }, { simTime: 1 }], [{ simTime: 1 }, { simTime: 0.9 }], [{ simTime: 1 }, { simTime: 2 }]];
-  for (const [l, p] of pairs) for (const acc of [0, 0.004, DT, 0.05, NaN]) for (const dt of [DT, 0, NaN]) {
-    assert.equal(poseSpanAlpha(l, p, acc, dt, 0.5), fencePoseSpanAlpha(l, p, acc, dt, 0.5));
+test('teleports and degenerate spans cannot blend against invalid history', () => {
+  assert.equal(resolveExtrapolationAlpha(0.5, 1, 2, 42, 2, DT), 1);
+  assert.equal(resolveExtrapolationAlpha(0.5, 1, 2, 42, 2, DT * 2), 0.5);
+  for (const simTime of [1, 2, NaN]) {
+    assert.equal(poseSpanAlpha({ simTime: 1 }, { simTime }, DT, DT, 0.5), 0.5);
   }
 });
 

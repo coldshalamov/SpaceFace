@@ -4,7 +4,7 @@ import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
 import { DisplayClock } from '../src/core/clock.js';
 import { createRenderTable, createRenderTableReader } from '../src/core/renderTable.js';
-import { createSnapshotFence } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 
 for (const hz of [60, 144, 30]) {
   test(`frame-clock: ${hz} Hz displays one second of 60 Hz flight without drift`, () => {
@@ -17,7 +17,7 @@ for (const hz of [60, 144, 30]) {
       done = next;
     }
     assert.equal(done, 60);
-    assert.equal(clock.presentedTick, 60 - Math.max(1, 60 / hz));
+    assert.equal(clock.presentedTick, 60 - 60 / hz);
   });
 }
 
@@ -28,12 +28,9 @@ test('frame-clock: a 200 ms stall stops at committed history, hidden wall time i
   assert.equal(clock.presentedTick, 24);
   assert.equal(clock.advance(16, 0, 24), 24);
   assert.equal(clock.advance(1 / 60, 1, 24), 25);
-  const fence = createSnapshotFence({ capacity: 1 });
-  for (const t of [1, 1.02]) {
-    fence.beginPack(1, t, 1).write(7, 0, t, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0);
-    fence.commit();
-  }
-  const sample = t => fence.samplePresentationAlpha(0.016, 0, 1 / 60, 1, 0.016, t);
+  const { display: fence, publish } = displayFixture();
+  for (const t of [1, 1.02]) publish([{ id: 7, alive: true, pos: { x: t, y: 0, z: 0 } }], t);
+  const sample = t => fence.sample(t);
   assert.ok(Math.abs(sample(1.01) - 0.5) < 1e-8);
   assert.equal(fence.presentedTimeS, fence.leadTimeS);
   assert.equal(sample(1.15), 1);

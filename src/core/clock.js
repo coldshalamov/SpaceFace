@@ -41,8 +41,14 @@ export class DisplayClock {
     const lead = Math.min(3 * SUBTICKS_PER_TICK, Math.max(whole, Math.round(delay * SUBTICKS_PER_TICK)));
     this.subticks = Math.min(current + whole, completed * SUBTICKS_PER_TICK + lead);
     const now = this.subticks / SUBTICKS_PER_TICK;
-    const limit = (Math.round(this.presentedTick * SUBTICKS_PER_TICK) + whole) / SUBTICKS_PER_TICK;
-    this.presentedTick = Math.max(this.presentedTick, Math.min(completed, now - delay, limit));
+    // The worker was asked for ceil(previous demand), so its accepted
+    // pair brackets that exact phase. A fixed one-tick delay falls behind
+    // the pair on high-Hz panels and in slow time, freezing moving ships.
+    // A late callback may cover several ticks, but never extrapolate a pose
+    // or replay the whole gap on the first ordinary callback after a stall.
+    const limit = (Math.round(this.presentedTick * SUBTICKS_PER_TICK)
+      + Math.max(SUBTICKS_PER_TICK, whole)) / SUBTICKS_PER_TICK;
+    this.presentedTick = Math.max(this.presentedTick, Math.min(completed, current / SUBTICKS_PER_TICK, limit));
     this.targetTick = Math.max(this.targetTick, Math.ceil(now));
     return this.targetTick;
   }

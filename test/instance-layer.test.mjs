@@ -1,12 +1,12 @@
 // Instance layer: membership, minimal uploads, zero steady-state allocation, and matrices that equal
-// what the per-entity Object3D path (applySnapshotPoseToMesh) produces for the same poses.
+// an independently composed Object3D hierarchy for the same poses.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createInstanceLayer, composePartMatrix } from '../src/render/instanceLayer/instanceLayer.js';
 import { createPoseFeed, FREE_ATTITUDE_FLAG } from '../src/render/instanceLayer/feedFromPoseTable.js';
 import { createAppearance, installInstanceAppearance } from '../src/render/instanceLayer/instanceAppearance.js';
-import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { resolveExtrapolationAlpha } from '../src/core/renderTable.js';
 
 function lcg(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
 
@@ -325,7 +325,28 @@ function referenceWorld(snap, prev, alpha, origin, id, parts, scaleCol) {
   root.add(hull);
   root.userData.hull = hull;
   const i = [...snap.columns.entityId].indexOf(id);
-  assert.ok(applySnapshotPoseToMesh(root, snap, id, origin, prev, alpha));
+  const cols = snap.columns, from = prev?.columns;
+  const j = from ? from.entityId.indexOf(id) : -1;
+  const t = j < 0 ? 1 : resolveExtrapolationAlpha(alpha, from.position[j*3], from.position[j*3+2],
+    cols.position[i*3], cols.position[i*3+2], snap.simTime - prev.simTime);
+  const blend = (key, k, n) => {
+    const to = cols[key][i*n+k];
+    return j < 0 ? to : from[key][j*n+k] + (to - from[key][j*n+k]) * t;
+  };
+  root.position.set(blend('position',0,3) - origin.x, blend('position',1,3) - (origin.y || 0),
+    blend('position',2,3) - origin.z);
+  const q = new THREE.Quaternion().fromArray(cols.quaternion, i * 4);
+  if (j >= 0) {
+    const prior = new THREE.Quaternion().fromArray(from.quaternion, j * 4);
+    const sign = q.dot(prior) < 0 ? -1 : 1;
+    for (const k of ['x', 'y', 'z', 'w']) q[k] = prior[k] + (q[k] * sign - prior[k]) * t;
+  }
+  if (cols.flags[i] & FREE_ATTITUDE_FLAG) root.quaternion.copy(q.normalize().conjugate());
+  else {
+    root.rotation.y = -2 * Math.atan2(q.y, q.w);
+    hull.rotation.x = blend('bank',0,1);
+    hull.rotation.z = blend('pitch',0,1);
+  }
   root.scale.set(snap.columns.scale[i * 3], snap.columns.scale[i * 3 + 1], snap.columns.scale[i * 3 + 2]);
   const leaves = parts.map(p => {
     const leaf = new THREE.Mesh();

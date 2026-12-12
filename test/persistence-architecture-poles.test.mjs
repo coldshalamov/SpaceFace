@@ -29,12 +29,8 @@ import {
   consumePersistentSubmitUploads,
   createPersistentSubmitLanes,
 } from '../src/render/persistentSubmitLanes.js';
-import {
-  applySnapshotPoseToMesh,
-  createSnapshotFence,
-  packEntityIntoSnapshot,
-  SNAPSHOT_FENCE_BUFFERS,
-} from '../src/render/snapshotFence.js';
+import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 import { getActivityFrame } from '../src/core/worldActivityManager.js';
 import { resolve as resolveMaterial } from '../src/render/materialLibrary.js';
 import { createSaveDirtyJournal, shouldSerializeDuringPresent } from '../src/save/saveDirtyJournal.js';
@@ -142,70 +138,24 @@ test('persistent dirty ranges upload in place without a mega-batch pack', () => 
   assert.equal(second.uploaded, 0);
 });
 
-test('snapshot fence publishes a complete packed frame the present path can read', () => {
-  const fence = createSnapshotFence({ capacity: 8 });
-  const snap = fence.beginPack(2, 12.5);
-  packEntityIntoSnapshot(snap, { id: 1, alive: true, pos: { x: 3, y: 0, z: 4 } });
-  packEntityIntoSnapshot(snap, { id: 2, alive: true, pos: { x: 8, y: 0, z: 0 } });
-  const seq = fence.commit();
-  assert.equal(seq, 1);
-  const latest = fence.latestSnapshot();
-  assert.equal(latest.count, 2);
-  assert.equal(latest.columns.entityId[0], 1);
-  assert.equal(latest.columns.position[0], 3);
-  const firstIndex = latest.indexByEntityId;
-  // The playout ring is SNAPSHOT_FENCE_BUFFERS deep (18), not a triple buffer: a slot is
-  // reused only after one full ring rotation. Derive the loop from the exported depth.
-  for (let tick = 0; tick < SNAPSHOT_FENCE_BUFFERS; tick++) {
-    const next = fence.beginPack(1, 13 + tick);
-    packEntityIntoSnapshot(next, { id: 10 + tick, alive: true, pos: { x: tick, y: 0, z: 0 } });
-    fence.commit();
-  }
-  assert.equal(fence.latestSnapshot().indexByEntityId, firstIndex,
-    'a ring slot retains its index map/facade across one full rotation');
-});
-
-test('snapshot fence columns and indices survive capacity growth without facade replacement', () => {
-  const fence = createSnapshotFence({ capacity: 2 });
-  const publish = (ids) => {
-    const snapshot = fence.beginPack(ids.length, ids.length);
-    for (const id of ids) {
-      packEntityIntoSnapshot(snapshot, {
-        id,
-        alive: true,
-        pos: { x: id * 2, y: id, z: -id },
-      });
-    }
-    fence.commit();
-  };
-
-  publish([1]);
-  const first = fence.latestSnapshot();
-  const firstColumns = first.columns;
-  const firstIndices = first.indexByEntityId;
-  // Fill the rest of the playout ring so the growth pack returns to the first slot. The
-  // facade object must survive both rotation and the typed-array replacement on growth.
-  for (let i = 0; i < SNAPSHOT_FENCE_BUFFERS - 1; i++) publish([2 + i]);
-  publish([10, 11, 12, 13, 14]);
-
-  const grown = fence.latestSnapshot();
-  assert.equal(grown.columns, firstColumns,
-    'the reused ring slot keeps one columns facade');
-  assert.equal(grown.indexByEntityId, firstIndices,
-    'the reused ring slot keeps one entity index facade');
-  assert.equal(grown.columns.entityId[4], 14);
-  assert.equal(grown.columns.position[12], 28,
-    'the facade follows the replacement typed array after growth');
-  const mesh = { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 } };
-  assert.equal(applySnapshotPoseToMesh(mesh, grown, 14, { x: 1, y: 2, z: 3 }), true);
+test('a growing committed roster keeps its display owner and drops retired IDs', () => {
+  const { display, publish } = displayFixture();
+  const bodies = ids => ids.map(id => ({ id, alive: true, pos: { x: id*2, y: id, z: -id } }));
+  publish(bodies([1]));
+  const first = display.latestSnapshot();
+  publish(bodies([10,11,12,13,14]));
+  assert.equal(display.latestSnapshot(), first);
+  assert.equal(display.presentedPose(1), null);
+  assert.equal(display.presentedPose(14).x, 28);
+  const mesh = { position: {}, rotation: { y: 0 } };
+  assert.equal(applySnapshotPoseToMesh(mesh, display, 14, { x: 1, y: 2, z: 3 }), true);
   assert.deepEqual(mesh.position, { x: 27, y: 12, z: -17 });
 });
 
 test('snapshot pose apply does not chase a live entity', () => {
-  const fence = createSnapshotFence({ capacity: 4 });
-  const snap = fence.beginPack(1, 1);
-  packEntityIntoSnapshot(snap, { id: 4, alive: true, pos: { x: 6, y: 0, z: 2 } });
-  fence.commit();
+  const body = { id: 4, alive: true, pos: { x: 6, y: 0, z: 2 } };
+  const fence = displayFixture().publish([body]);
+  body.pos.x = -100;
   const mesh = { position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 } };
   assert.equal(applySnapshotPoseToMesh(mesh, fence.latestSnapshot(), 4, { x: 1, z: 0 }), true);
   assert.equal(mesh.position.x, 5);
