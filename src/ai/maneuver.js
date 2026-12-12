@@ -1,3 +1,4 @@
+import { MANEUVER_SPEED_CAPS } from '../data/aiBehaviours.js';
 import {
   deriveEnemyMotionScale,
   ENEMY_MOTION_IDENTITY_SCALE,
@@ -165,19 +166,7 @@ function queuedGapSlot(self, anchor, ships, obstacles) {
   return points.get(self.id) || null;
 }
 
-export const MANEUVER_SPEED_CAPS = Object.freeze({
-  // Row 491 (build_map §33.2): everyday enemies must cruise ≥70% of the player's average
-  // (~124 WU/s for a baseline Hitch, measured 2026-10-21 at ~50 vs the player's ~117). Light
-  // hulls (motion scale 1.0) reach interceptSpeed × temperament (0.88+0.24·verve ≈ 0.97–1.12),
-  // so 100 keeps the everyday pass at ~97–112 — a pass is possible while the player's own
-  // cruise (124) and boost ceiling (172) still outrun it. Heavier hulls scale down through
-  // deriveEnemyMotionScale (drifter/bastion ≈ 0.57 → ~57): proportionally lower, still closing.
-  interceptSpeed: 100,
-  approachSpeed: 84,
-  orbitSpeed: 92,
-  retreatSpeed: 120,
-  escapeSpeed: 140,
-});
+export { MANEUVER_SPEED_CAPS };
 
 const DEFAULTS = Object.freeze({
   interceptHorizonTicks: 45,

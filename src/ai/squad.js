@@ -1,3 +1,4 @@
+import { IDENTITY_WING_ROLE } from '../data/aiBehaviours.js';
 import {
   ContactKind,
   ObjectiveKind,
@@ -385,14 +386,7 @@ function assignRoles(members) {
 // behavior opts out of destruction (non-lethal interdiction, convoys, fixed-route logistics —
 // e.g. K1 fulfillment) run authored tactic contracts and never draw one.
 
-export const IDENTITY_WING_ROLE = Object.freeze({
-  swarm_pack: 'flank',
-  ranged_disengager: 'kite',
-  mine_layer_wake: 'area_denial',
-  shield_breaker: 'shield_breaker',
-  escort_screen: 'screen',
-  field_anchor_controller: 'screen',
-});
+export { IDENTITY_WING_ROLE };
 
 export function resolveWingComposition(squadId, members, seed = 1, factionBehavior = null) {
   const doctrineIds = members.map((member) => member.combatDoctrineId).filter(Boolean);

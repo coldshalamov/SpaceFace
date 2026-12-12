@@ -12,7 +12,9 @@ import { getAsteroidFieldRock, promoteAsteroidFieldRock } from '../world/asteroi
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { pilotPersonalityDef } from '../data/pilotPersonalities.js';
+import { pilotPersonalityDef, pilotPersonalityDrive } from '../data/pilotPersonalities.js';
+import { TRAFFIC_COURSE } from '../data/aiBehaviours.js';
+import { queryStepColliders } from '../core/spatialQuery.js';
 import { isMasslineLatchedPickup } from './mining.js';
 import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { RECORD_KIND } from '../world/worldRecords.js';
@@ -882,12 +884,14 @@ export const trafficRoleOps = {
   _stepOrbit(e, rec, stations, dt) {
     const station = stations[0];
     if (!station) { setIntent(e, 0, 0, false, false, null, e.rot); return; }
-    rec.orbitPhase = (rec.orbitPhase || 0) + dt * 0.25;
-    const R = 180;
+    const R = Math.max(TRAFFIC_COURSE.orbitWu,
+      trafficRadius(station) + trafficRadius(e) + TRAFFIC_COURSE.orbitClearanceWu);
+    const rate = Math.min(TRAFFIC_COURSE.orbitRate, TRAFFIC_ROLES.patrol.speed / R);
+    rec.orbitPhase = (rec.orbitPhase || 0) + dt * rate;
     const tx = station.pos.x + Math.cos(rec.orbitPhase) * R;
     const tz = station.pos.z + Math.sin(rec.orbitPhase) * R;
-    const aim = Math.atan2(tz - e.pos.z, tx - e.pos.x);
-    setIntent(e, 0, 1, false, false, null, aim);
+    const dx = tx - e.pos.x, dz = tz - e.pos.z;
+    this._driveTrafficLeg(e, station, Math.hypot(dx, dz), Math.atan2(dz, dx), false, false, true);
   },
 
   // Pirates/raiders flee from the nearest hostile (the player) — they raid weak targets but bolt
@@ -2039,7 +2043,7 @@ export const trafficRoleOps = {
     if (this._salvageTargetCache
         && this._salvageTargetCacheTick != null
         && tick - this._salvageTargetCacheTick < 4
-        && !shouldRunOnTick(tick, 'traffic:salvageList', 4)) {
+        && (tick === this._salvageTargetCacheTick || !shouldRunOnTick(tick, 'traffic:salvageList', 4))) {
       return this._salvageTargetCache;
     }
     const out = [];
@@ -2776,32 +2780,53 @@ export const trafficRoleOps = {
     return entity.data.salvorTargetKey;
   },
 
-  // CH-61 spacing sight: the nearest live ship-like hull ahead of this one within
-  // the band, or -1 when the lane ahead reads clear. Bounded: one capped walk of
-  // the ship-like index, run only on this hull's plan-gated ticks (the drive site
-  // sits behind _ambientPlanGate, so this is a few walks per hull per second).
-  _nearestHullAhead(entity, bandWu) {
-    if (!entity || !entity.pos || !(bandWu > 0)) return -1;
-    const ships = this.state && this.state.entityIndex && this.state.entityIndex.shipLike;
-    if (!Array.isArray(ships)) return -1;
-    const cf = Math.cos(entity.rot || 0);
-    const sf = Math.sin(entity.rot || 0);
-    let best = -1;
-    const cap = Math.min(ships.length, 64);
-    for (let i = 0; i < cap; i++) {
-      const other = ships[i];
-      if (!other || other === entity || other.alive === false || !other.pos) continue;
-      const dx = other.pos.x - entity.pos.x;
-      const dz = other.pos.z - entity.pos.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 > bandWu * bandWu) continue;
-      // "Ahead" is honest geometry: inside the nose cone, not a sphere.
-      const fwd = cf * dx + sf * dz;
-      if (fwd <= 0) continue;
-      const d = Math.sqrt(d2);
-      if (best < 0 || d < best) best = d;
+  // Read the step grid once for spacing off the nose and solid cover on the
+  // intended leg. A distant hull's spawn order cannot hide a nearby obstacle.
+  _driveTrafficLeg(e, target, dist, aim, expressBoost, stationTraffic, patrol = false) {
+    const personality = !patrol && !e.data?.scenarioActorId && pilotPersonalityDef(this.state, e);
+    const band = personality ? Math.max(personality.spacingLookaheadWu || 0,
+      personality.boostWhenClearWu || 0, personality.boostWhenNearWu || 0) : 0;
+    const course = TRAFFIC_COURSE;
+    const avoid = !e.data?.scenarioActorId && !e.data?.jobId && !e.data?.activityActorSlotId;
+    const fx = Math.cos(aim), fz = Math.sin(aim);
+    const speed = (e.vel?.x || 0) * fx + (e.vel?.z || 0) * fz;
+    const sight = avoid ? Math.min(dist, Math.max(course.sightWu, speed * course.sightSeconds)) : 0;
+    const margin = trafficRadius(e) + course.clearanceWu;
+    let hullD2 = Infinity, first = sight, side = 0, offset = 0;
+    if (this.state && (band || sight)) {
+      const nearby = queryStepColliders(this.state, e.pos, Math.max(band, sight + margin),
+        this._trafficSightScratch || (this._trafficSightScratch = []));
+      const nx = Math.cos(e.rot || 0), nz = Math.sin(e.rot || 0);
+      for (let i = 0; i < nearby.length; i++) {
+        const other = nearby[i];
+        if (other === e || other === target) continue;
+        const dx = other.pos.x - e.pos.x, dz = other.pos.z - e.pos.z;
+        if (band && (other.type === 'ship' || other.type === 'drone')) {
+          const d2 = dx * dx + dz * dz;
+          if (d2 <= band * band && d2 < hullD2 && dx * nx + dz * nz > 0) hullD2 = d2;
+          continue;
+        }
+        if (!sight || (other.type !== 'asteroid' && other.type !== 'wreck')) continue;
+        const along = dx * fx + dz * fz;
+        const width = margin + trafficRadius(other);
+        const lateral = dz * fx - dx * fz;
+        if (along <= 0 || along - width >= first || Math.abs(lateral) >= width) continue;
+        const entry = along - Math.sqrt(width * width - lateral * lateral);
+        if (entry >= first) continue;
+        first = entry;
+        side = lateral > 0 ? -1 : 1;
+        offset = side * Math.atan2(width - Math.abs(lateral), along);
+      }
+      nearby.length = 0;
     }
-    return best;
+    const drive = personality && pilotPersonalityDrive(personality, {
+      distToTarget: dist, distToHullAhead: hullD2 < Infinity ? Math.sqrt(hullD2) : -1,
+      simTime: this.state.simTime, hullId: e.id,
+    });
+    const throttle = patrol ? Math.min(1, dist / TRAFFIC_ROLES.patrol.speed) : drive?.moveZ ?? 1;
+    setIntent(e, side * course.bypassStrafe, side ? Math.min(throttle, course.bypassThrottle) : throttle,
+      !side && (expressBoost || !!drive?.boost), false, null, aim + (offset || drive?.aimAngleOffset || 0));
+    if (stationTraffic) e.data.intent.brake = false;
   },
 
   _releaseShelvedSalvorClaims(worldRecordId) {

@@ -13,7 +13,7 @@ import { cancelAnvilSpillRendezvous } from '../world/anvilSpillRecovery.js';
 import { bindRestoredCharonSupply, materializeCharonSupply, ownsCharonSupplyHull, charonSupplyRoundBoundary, reconcileCharonSupply, stepCharonSupply, releaseCharonSupply, normalizeCharonSupply, charonSupplyPickupReceipt, charonSupplySpillReceipt, charonSupplyDestroyed } from '../world/charonSalvageSupply.js';
 import { spillVulturesSpillReceipt, spillVulturesPickupReceipt, spillVulturesDestroyed, stepSpillVultures, releaseSpillVultures } from '../world/spillVultures.js';
 import { gratitudeParcelArrivalReceipt, stepGratitudeParcel, releaseGratitudeParcel } from '../world/gratitudeParcel.js';
-import { pilotPersonalityDef, pilotPersonalityDrive, pilotPersonalityFor } from '../data/pilotPersonalities.js';
+import { pilotPersonalityFor } from '../data/pilotPersonalities.js';
 import { releaseTallyPause, tallyPassageTarget, isTallyPassageJob } from './tethysTallyPassage.js';
 import { TETHYS_TALLY, tallyMarks, tallyRouteDuration } from '../data/tethysTallyPassage.js';
 import {claimsTallyAssessor} from '../world/tallyThreeIdentity.js';
@@ -51,10 +51,12 @@ import { raceLeaseActive } from './racingSteer.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
-import { shouldRunOnTick, takeNearWorkSlice, ownerAiRecord, ownerTeamId, isActiveOwner, hashOwnerKey } from '../core/activityScheduler.js';
-import { NEAR_EXIT_PAD_WU, SIM_TIER } from '../world/activityClassification.js';
+import { shouldAmbientHaulerPlan, takeNearWorkSlice } from '../core/activityScheduler.js';
+import { systemCadenceTicks } from '../sim/schedule.js';
+import { NEAR_EXIT_PAD_WU } from '../world/activityClassification.js';
 import { tableSimAuthorityWuFromState } from '../render/tabletopPolicy.js';
 import {
+  activityClassificationCurrent,
   ensureActivityClassified,
   entityNeedsAiThink,
   getActivityOwnerEntities,
@@ -63,6 +65,7 @@ import {
 } from '../world/activityRuntime.js';
 import {
   entityIndexLaneVersion,
+  indexedShipLikeScan,
   forEachFieldRock,
   forEachJobInteractable,
   forEachLivingWorldActor,
@@ -220,6 +223,12 @@ const HELIOS_STATION_TRAFFIC = [
 export function isHeliosStationTraffic(entity) {
   return entity?.data?.identityKey?.startsWith(HELIOS_STATION_TRAFFIC_PREFIX) === true;
 }
+function queueTrafficPilot(entity, inCeres, urgent, rest) {
+  const slot = entity.data?.activityActorSlotId;
+  const immediate = inCeres || isHeliosStationTraffic(entity) || (slot && CERES_ACTIVITY_CAST_BY_SLOT_ID.has(slot));
+  (immediate ? urgent : rest).push(entity);
+}
+
 function isHeliosStationTrafficStop(station) {
   const id = stationIdentity(station);
   return id === 'station_helios' || id === 'station_coalition';
@@ -675,12 +684,9 @@ export const CERES_ORE_BARGE_UNLOAD_ACTION = Object.freeze({
   action: 'unload', phase: NPC_JOB_PHASE.UNLOAD, intentField: 'destination',
 });
 
-// Ambient-plan gate periods, locked to shouldAmbientHaulerPlan's defaults: trafficPlanOpts never
-// passes activePeriodTicks/sleepPeriodTicks/nearPeriodTicks, so the scheduler's own fallbacks
-// (max(2,…)=2 / max(8,…)=8 / max(2,…)=2) are the constants the call site always produces.
-const AMBIENT_ACTIVE_PERIOD = 2;
-const AMBIENT_SLEEP_PERIOD = 8;
-const AMBIENT_NEAR_PERIOD = 2;
+// A scheduled traffic turn already owns the near-work slice. Applying another
+// tick modulo inside it strands every pilot whose phase cannot land on that turn.
+const SCHEDULED_TRAFFIC = systemCadenceTicks('traffic') > 1;
 
 // ── PQ-045.causal-chain ──────────────────────────────────────────────────────────────────────────
 // Nine catalog microevents form ONE authored causal story in the Ceres reference sector (the
@@ -1871,15 +1877,11 @@ export const traffic = {
     this._townCallsignSaltByShip = new Map();
     this._active = []; // entity ids we spawned (for cleanup)
     this._stationScratch = [];
-    this._activeTrafficScratch = [];
     this._activeTrafficIdsScratch = new Set();
     this._recordIndexByIdScratch = new Map();
     this._pendingJobActionIds = new Set();
     this._pendingMinerWorkIds = new Set();
     this._pendingArrivalIds = new Set();
-    // owner -> cached {near,sleep,active} FNV phases for the ambient-plan gate. Entity objects are
-    // stable across ticks; a rebuilt entity (load/restore) re-keys naturally through the WeakMap.
-    this._ambientPhaseCache = new WeakMap();
     this._pendingJobActionTokens = new Map();
     this._pendingMinerWorkTokens = new Map();
     this._pendingArrivalTokens = new Map();
@@ -3583,6 +3585,7 @@ export const traffic = {
     if (!sectorId) return;
     const tracked = new Set((this.state.traffic.freighters || []).map((f) => f && f.id));
     let adoptIdx = 0;
+    let namedHolders;
     forEachLivingWorldActor(this.state, (e) => {
       if (e.type !== 'ship' || e.isPlayer || claimsTallyAssessor(e)) return;
       const d = e.data || {};
@@ -3604,12 +3607,20 @@ export const traffic = {
         const contact = NAMED_LANE_CONTACTS.find((c) => c && c.id === d.ai.namedLaneContactId);
         if (!contact) delete d.ai.namedLaneContactId;
         else {
-          let held = false;
-          for (const other of this.state.entityList) {
-            if (!other || other === e || other.alive === false || other.type !== 'ship') continue;
-            if (other.data && other.data.namedLaneContactId === contact.id) { held = true; break; }
+          // A return can promote several couriers together. Snapshot existing
+          // holders once and claim each callsign in the original actor order.
+          if (!namedHolders) {
+            namedHolders = new Set();
+            for (const other of indexedShipLikeScan(this.state)) {
+              if (other?.type === 'ship' && other.alive !== false && other.data?.namedLaneContactId) {
+                namedHolders.add(other.data.namedLaneContactId);
+              }
+            }
           }
-          if (!held) this._stampNamedLaneContact(e, contact);
+          if (!namedHolders.has(contact.id)) {
+            this._stampNamedLaneContact(e, contact);
+            namedHolders.add(contact.id);
+          }
         }
       }
       if (tracked.has(e.id)) return;
@@ -3920,15 +3931,9 @@ export const traffic = {
     if (!contactId) return;
     const contact = NAMED_LANE_CONTACTS.find((c) => c && c.id === contactId);
     if (!contact) { delete d.ai.namedLaneContactId; return; }
-    // Only one live hull may wear a contact's face — the fixture's own guard. The enter race
-    // can twin her: a shelved row persists across a sector round trip, the fixture re-mints a
-    // fresh courier pocket-side, and both rows promote in one approach pass. The first
-    // re-stamp wins; the second stays anonymous (her durable ai id kept for a later heal when
-    // the holder dies) instead of doubling the named presence on one lane.
-    for (const other of this.state.entityList) {
-      if (!other || other === ent || other.alive === false || other.type !== 'ship') continue;
-      if (other.data && other.data.namedLaneContactId === contactId) return;
-    }
+    // Adoption chose the sole live owner. Only the winner may restore
+    // the callsign after route stamping replaced the scanner label.
+    if (d.namedLaneContactId !== contactId) return;
     this._stampNamedLaneContact(ent, contact);
   },
 
@@ -3959,65 +3964,6 @@ export const traffic = {
       else aliveIds.push(rec.id);
     }
     this._active = this._retainLiveOwnedIds(aliveIds);
-  },
-
-  // Allocation-free mirror of shouldAmbientHaulerPlan -> shouldOwnerThink from
-  // core/activityScheduler.js, which is outside this task's edit scope. Same reads, same branch
-  // order, same result; the only differences are that the {…options} spread and the
-  // `${tag}:${id}` key string are replaced by cached per-owner FNV phases. trafficPlanOpts never
-  // sets ownerKey/activePeriodTicks/sleepPeriodTicks/nearPeriodTicks, so the scheduler's own
-  // defaults (anon / 2 / 8 / 2) are the constants mirrored above.
-  _ambientPlanGate(tick, owner, options) {
-    const ai = ownerAiRecord(owner);
-    const team = ownerTeamId(owner);
-    const combat = ai && ai.combatant === true;
-    const hostile = !!(team != null && options.playerTeam != null
-      && team !== options.playerTeam
-      && ai && ai.passive !== true);
-    if (combat || hostile) return true;
-    const activity = owner && owner.activity;
-    const tier = activity && activity.simTier;
-    if (tier === SIM_TIER.S2_ABSTRACT || tier === SIM_TIER.S3_DORMANT || tier === SIM_TIER.S4_AGGREGATE) {
-      if (!(activity && activity.pinnedExact)) return false;
-    }
-    if (tier === SIM_TIER.S1_NEAR && !(activity && activity.pinnedExact)) {
-      return this._ambientPhaseRun(tick, owner, 'near');
-    }
-    if (!isActiveOwner(owner, options)) {
-      return this._ambientPhaseRun(tick, owner, 'sleep');
-    }
-    return this._ambientPhaseRun(tick, owner, 'active');
-  },
-
-  _ambientPhaseRun(tick, owner, tag) {
-    const period = tag === 'sleep' ? AMBIENT_SLEEP_PERIOD
-      : tag === 'near' ? AMBIENT_NEAR_PERIOD
-      : AMBIENT_ACTIVE_PERIOD;
-    // Identical to shouldRunOnTick: ((t % period) + period) % period === ownerPhase(key, period).
-    const t = Number.isInteger(tick) ? tick : Math.floor(Number(tick) || 0);
-    return ((t % period) + period) % period === this._ambientPhase(owner, tag);
-  },
-
-  _ambientPhase(owner, tag) {
-    const period = tag === 'sleep' ? AMBIENT_SLEEP_PERIOD
-      : tag === 'near' ? AMBIENT_NEAR_PERIOD
-      : AMBIENT_ACTIVE_PERIOD;
-    if (!owner || typeof owner !== 'object') {
-      // Original key is `owner && (...)`: a falsy owner IS the key (null -> ''), not 'anon'.
-      return hashOwnerKey(owner) % period;
-    }
-    let rec = this._ambientPhaseCache.get(owner);
-    if (!rec || rec.id !== owner.id) {
-      const suffix = owner.id != null ? owner.id : 'anon';
-      rec = {
-        id: owner.id,
-        near: hashOwnerKey(`near:${suffix}`) % AMBIENT_NEAR_PERIOD,
-        sleep: hashOwnerKey(`sleep:${suffix}`) % AMBIENT_SLEEP_PERIOD,
-        active: hashOwnerKey(`active:${suffix}`) % AMBIENT_ACTIVE_PERIOD,
-      };
-      this._ambientPhaseCache.set(owner, rec);
-    }
-    return rec[tag];
   },
 
   // fh2-u-lived-in-events: the five lived-in links' physical legs. Movement stays job-owned
@@ -4560,7 +4506,7 @@ export const traffic = {
       return;
     }
     this._coldburnRey?.update(dt);
-    ensureActivityClassified(state);
+    if (!activityClassificationCurrent(state)) ensureActivityClassified(state);
     this._ensureState();
     this._releaseTrafficWatches(state);
     this._stepTrafficRadio(state);
@@ -4642,17 +4588,19 @@ export const traffic = {
     const recordIndex = this._recordIndexByIdScratch || (this._recordIndexByIdScratch = new Map());
     recordIndex.clear();
     let beforeLoss;
-    const activeTraffic = this._activeTrafficScratch || (this._activeTrafficScratch = []);
-    activeTraffic.length = 0;
-    const activeTrafficIds = this._activeTrafficIdsScratch
-      || (this._activeTrafficIdsScratch = new Set());
+    const player = state.entities?.get?.(state.playerId);
+    const scheduled = SCHEDULED_TRAFFIC && state.runtime?.profileId === 'production';
+    const inCeres = state.world?.currentSectorId === CERES_ACTIVITY_SECTOR_ID;
+    const trafficUrgent = this._trafficTokenUrgent || (this._trafficTokenUrgent = []);
+    const trafficRest = this._trafficTokenRest || (this._trafficTokenRest = []);
+    const activeTrafficIds = this._activeTrafficIdsScratch || (this._activeTrafficIdsScratch = new Set());
+    trafficUrgent.length = trafficRest.length = 0;
     activeTrafficIds.clear();
-    const hasLivePlayer = state.playerId != null
-      && state.entities && typeof state.entities.get === 'function'
-      && !!state.entities.get(state.playerId);
-    for (const entity of getActivityOwnerEntities(state, 'traffic')) {
-      activeTraffic.push(entity);
-      activeTrafficIds.add(entity.id);
+    // Keep activity order first, followed by legacy records in reverse roster
+    // order. Authored cast and apron pilots need an immediate braking turn.
+    for (const e of getActivityOwnerEntities(state, 'traffic')) {
+      queueTrafficPilot(e, inCeres, trafficUrgent, trafficRest);
+      activeTrafficIds.add(e.id);
     }
     for (let i = list.length - 1; i >= 0; i--) {
       const rec = list[i];
@@ -4669,12 +4617,11 @@ export const traffic = {
       if (rec.worldSiteRoute) anyWorldSiteRoute = true;
       // Legacy/fixture traffic records may predate data.trafficRole. Preserve their exact/near
       // behavior without re-admitting remote passive records to the owner loop.
-      if (!activeTrafficIds.has(e.id) && (!hasLivePlayer || entityNeedsAiThink(e, state))) {
-        activeTraffic.push(e);
+      if (!activeTrafficIds.has(e.id) && (!player || entityNeedsAiThink(e, state))) {
+        queueTrafficPilot(e, inCeres, trafficUrgent, trafficRest);
         activeTrafficIds.add(e.id);
       }
     }
-    const player = hasLivePlayer ? state.entities.get(state.playerId) : null;
     // One entity walk per tick serves every world-site route: resolving each routed freighter's
     // site through a full entity scan was O(routedFreighters × entities) at 60 Hz. The index is
     // built before the stepper loop, whose world-site branch only reads positions and writes
@@ -4691,36 +4638,14 @@ export const traffic = {
       ? liveWorldRecordMap
         || buildWorldRecordIndex(state, this._worldRecordIndexScratch || (this._worldRecordIndexScratch = new Map()))
       : null;
-    // Retained per-tick options record: _ambientPlanGate reads playerId/playerTeam/
-    // authorityRadius/origin synchronously, so the same object is rewritten each update.
-    const trafficPlanOpts = this._trafficPlanOpts || (this._trafficPlanOpts = {
-      playerId: null, playerTeam: null, authorityRadius: 0, origin: null,
-    });
-    trafficPlanOpts.playerId = state.playerId;
-    trafficPlanOpts.playerTeam = player && player.team;
-    trafficPlanOpts.authorityRadius = tableSimAuthorityWuFromState(state);
-    trafficPlanOpts.origin = player && player.pos;
-    const inCeres = state.world && state.world.currentSectorId === CERES_ACTIVITY_SECTOR_ID;
-    const trafficUrgent = this._trafficTokenUrgent || (this._trafficTokenUrgent = []);
-    const trafficRest = this._trafficTokenRest || (this._trafficTokenRest = []);
-    trafficUrgent.length = 0;
-    trafficRest.length = 0;
-    if (inCeres) {
-      // Authored pocket jobs commission on the first Ceres ticks, before slot ids are stable
-      // enough to NEAR-slice. Ambient leftovers stay urgent here; other sectors still slice.
-      for (let i = 0; i < activeTraffic.length; i++) trafficUrgent.push(activeTraffic[i]);
-    } else {
-      for (let i = 0; i < activeTraffic.length; i++) {
-        const entity = activeTraffic[i];
-        const slot = entity && entity.data && entity.data.activityActorSlotId;
-        // Station services need to see the apron edge promptly to brake under flight physics.
-        if (isHeliosStationTraffic(entity) || (slot && CERES_ACTIVITY_CAST_BY_SLOT_ID.has(slot))) {
-          trafficUrgent.push(entity);
-        } else trafficRest.push(entity);
-      }
-      const trafficSlice = takeNearWorkSlice(state, 'traffic', trafficRest);
-      for (let i = 0; i < trafficSlice.length; i++) trafficUrgent.push(trafficSlice[i]);
-    }
+    // Legacy simulations run traffic every tick and retain their original
+    // id-based planning cadence. Production is already staggered by schedule.
+    const trafficPlanOpts = scheduled ? null : {
+      playerId: state.playerId, playerTeam: player?.team, origin: player?.pos,
+      authorityRadius: tableSimAuthorityWuFromState(state),
+    };
+    const trafficSlice = takeNearWorkSlice(state, 'traffic', trafficRest);
+    for (let i = 0; i < trafficSlice.length; i++) trafficUrgent.push(trafficSlice[i]);
     for (const e of trafficUrgent) {
       const i = recordIndex.get(e.id);
       if (i === undefined) continue;
@@ -4747,7 +4672,7 @@ export const traffic = {
         continue;
       }
       const stationTraffic = isHeliosStationTraffic(e);
-      if (!stationTraffic && hasLivePlayer && entityNeedsAiThink(e, state) === false) continue;
+      if (!scheduled && !stationTraffic && player && entityNeedsAiThink(e, state) === false) continue;
       // Retire only this exact rescue hull's old unleased generic tender assignment. Until
       // that owner releases it, the normal job and violence branches remain authoritative.
       if (rec.role === 'rescue' && e.data?.jobId) this._releaseLegacyRescueJob(e, rec);
@@ -4789,7 +4714,7 @@ export const traffic = {
         if (e.data?.jobId && this.helpers.npcJobs?.controlClaim?.(e.data.jobId)) continue;
         if (e.data?.jobId) this.helpers.npcJobs?.release?.(e.data.jobId);
         if (e.data?.jobId) continue;
-        if (this._ambientPlanGate(state.tick, e, trafficPlanOpts)) {
+        if (scheduled || shouldAmbientHaulerPlan(state.tick, e, trafficPlanOpts)) {
           this._stepHeliosOreCarrier(e, rec, stations, state);
           this._syncTrafficRecordToData(e, rec);
         }
@@ -4829,9 +4754,7 @@ export const traffic = {
       if (role.flees) { this._stepFlee(e, rec, stations, state); this._syncTrafficRecordToData(e, rec); continue; }       // pirate/raider
       if (role.loiters || rec.role === 'tourist') { this._stepTourist(e, rec, stations, state, dt); this._syncTrafficRecordToData(e, rec); continue; } // tourist
       if (rec.role === 'rescue') { if (this._stepRescue(e, rec, stations, state, dt)) { this._syncTrafficRecordToData(e, rec); continue; } } // rescue craft responding to distress/survivor
-      // Miners/escorts/haulers keep last intent on skipped ticks. Hostiles still plan every tick.
-      // _ambientPlanGate is the allocation-free mirror of shouldAmbientHaulerPlan (above).
-      if (!stationTraffic && !this._ambientPlanGate(state.tick, e, trafficPlanOpts)) continue;
+      if (!scheduled && !stationTraffic && !shouldAmbientHaulerPlan(state.tick, e, trafficPlanOpts)) continue;
       if (role.seeks === 'asteroid') { this._stepMiner(e, rec, stations, state); this._syncTrafficRecordToData(e, rec); continue; } // miner
       if (role.escorts) { this._stepEscort(e, rec, list, state); this._syncTrafficRecordToData(e, rec); continue; }       // convoy escort
       if (rec.role === 'tug') { if (this._stepTug(e, rec, stations, state, dt)) { this._syncTrafficRecordToData(e, rec); continue; } } // tug assisting disabled ship
@@ -4898,28 +4821,7 @@ export const traffic = {
       }
       // drive: face the target, thrust forward. moveZ=1 means forward along the nose.
       const expressBoost = !!(role.express && massline2Flag('hitchhiking'));
-      // CH-61: a pilot with a temperament flies the leg differently — spacing to
-      // the hull ahead, boost appetite, weave, early approach braking. The
-      // decision is pure and stamped per hull; a hull with no temperament (or a
-      // temperament with nothing to say this tick) flies the historical default
-      // verbatim, so scenario casts and determinism envelopes are untouched.
-      let drive = null;
-      const pDef = this.state && !e.data?.scenarioActorId
-        ? pilotPersonalityDef(this.state, e) : null;
-      if (pDef) {
-        const ahead = this._nearestHullAhead(e, Math.max(pDef.spacingLookaheadWu || 0, pDef.boostWhenClearWu || 0, pDef.boostWhenNearWu || 0));
-        drive = pilotPersonalityDrive(pDef, {
-          distToTarget: dist,
-          distToHullAhead: ahead,
-          simTime: state.simTime,
-          hullId: e.id,
-        });
-      }
-      const throttleZ = drive && drive.moveZ != null ? drive.moveZ : 1;
-      const boost = expressBoost || !!(drive && drive.boost);
-      const aim = aimAngle + (drive && drive.aimAngleOffset ? drive.aimAngleOffset : 0);
-      setIntent(e, 0, throttleZ, boost, false, null, aim);
-      if (stationTraffic) e.data.intent.brake = false;
+      this._driveTrafficLeg(e, target, dist, aimAngle, expressBoost, stationTraffic);
       this._syncTrafficRecordToData(e, rec);
       // V3 reads this intent and applies real thrust. Traffic never writes velocity, so a latched
       // player receives only the Rapier constraint pull and whatever momentum the liner earns.

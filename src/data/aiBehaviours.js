@@ -79,3 +79,33 @@ export const PACK_FIRE_PHASE_BY_DOCTRINE = Object.freeze({
 export function packArchetypeFor(enemyId) {
   return typeof enemyId === 'string' ? PACK_ARCHETYPES[enemyId] || null : null;
 }
+
+// Civilian routes and station patrols steer through the same local clearance check.
+
+export const TRAFFIC_COURSE = Object.freeze({
+  clearanceWu: 12, sightWu: 100, sightSeconds: 1.4, bypassStrafe: 0.8, bypassThrottle: 0.4,
+  orbitWu: 180, orbitRate: 0.25, orbitClearanceWu: 32,
+});
+
+export const IDENTITY_WING_ROLE = Object.freeze({
+  swarm_pack: 'flank',
+  ranged_disengager: 'kite',
+  mine_layer_wake: 'area_denial',
+  shield_breaker: 'shield_breaker',
+  escort_screen: 'screen',
+  field_anchor_controller: 'screen',
+});
+
+export const MANEUVER_SPEED_CAPS = Object.freeze({
+  // Row 491 (build_map §33.2): everyday enemies must cruise ≥70% of the player's average
+  // (~124 WU/s for a baseline Hitch, measured 2026-10-21 at ~50 vs the player's ~117). Light
+  // hulls (motion scale 1.0) reach interceptSpeed × temperament (0.88+0.24·verve ≈ 0.97–1.12),
+  // so 100 keeps the everyday pass at ~97–112 — a pass is possible while the player's own
+  // cruise (124) and boost ceiling (172) still outrun it. Heavier hulls scale down through
+  // deriveEnemyMotionScale (drifter/bastion ≈ 0.57 → ~57): proportionally lower, still closing.
+  interceptSpeed: 100,
+  approachSpeed: 84,
+  orbitSpeed: 92,
+  retreatSpeed: 120,
+  escapeSpeed: 140,
+});
