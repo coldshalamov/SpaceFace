@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { buildPlacePropRootSteps } from '../src/render/partsLibrary.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
+import { prepareRenderPackageBlueprint, assembleRenderPackageRecord } from '../src/render/assetLoader.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 
 test('station depth coverage uses the visible surface projection and follows its LOD', () => {
   const geometry = new THREE.BoxGeometry(160, 90, 100);
@@ -46,6 +51,78 @@ test('station depth coverage uses the visible surface projection and follows its
   root.userData.updateLod('lod1');
   for (const prepass of depth) {
     assert.equal(prepass.visible, prepass.userData.spacefaceTags.lod === 'lod1');
+  }
+});
+
+test('Helios batches matching flight-static depth lanes per LOD without changing color geometry', async t => {
+  const dir = new URL('../assets/ships/release/render-packages/helios-trade-hub/', import.meta.url);
+  const metadata = JSON.parse(readFileSync(new URL('render-package.json', dir)));
+  const binding = lookupAsset(metadata.assetId);
+  const bytes = readFileSync(new URL(metadata.render.uri, dir));
+  const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  // Use the shipped triangles and transforms. Omit texture fetches on the headless depth path.
+  parser.register(({ json }) => ({
+    name: 'headless-depth',
+    loadMaterial(index) {
+      const surface = json.materials[index];
+      return Promise.resolve(new THREE.MeshStandardMaterial({
+        transparent: surface.alphaMode === 'BLEND',
+        alphaTest: surface.alphaMode === 'MASK' ? surface.alphaCutoff ?? 0.5 : 0,
+        side: surface.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+      }));
+    },
+  }));
+  const loader = createRenderPackageLoader({
+    loadGlb: () => parser.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ''),
+    prepareDecoded: (decoded, meta, _, plan) => prepareRenderPackageBlueprint(binding, decoded, meta, { plan }),
+  });
+  t.after(() => loader.dispose());
+  const pkg = await loader.load(metadata, { expectedContentHash: binding.hash, expectedRuntimeHash: binding.runtimeHash });
+  const record = assembleRenderPackageRecord(pkg, binding.sourceUrl, metadata.assetId, binding);
+  const entity = { id: 4, type: 'station', radius: 80,
+    data: { stationId: 'station_helios', placeId: 'place_station_trade_hub', placeScale: 1 } };
+  const boundary = new THREE.Group();
+  boundary.userData.kind = 'station';
+  const steps = buildPlacePropRootSteps(entity, record, new THREE.Scene(), boundary);
+  let result;
+  do { result = steps.next(); } while (!result.done);
+  const { root } = result.value;
+  const { sources, drawables } = root.userData.stationOpaqueDepthPrepass;
+  assert.ok(drawables < sources, `expected fewer draws than ${sources} large surfaces, got ${drawables}`);
+  const depth = [], surfaces = [];
+  root.traverse(node => {
+    if (node.userData.spacefaceDepthPrepass) depth.push(node);
+    else if (node.isMesh && node.userData.spacefaceTags?.lod) surfaces.push(node);
+  });
+  assert.equal(surfaces.length, metadata.runtime.primitives.length);
+  for (const lod of ['lod0', 'lod1', 'lod2']) {
+    root.userData.updateLod(lod);
+    const current = depth.filter(mesh => mesh.visible);
+    assert.ok(current.length > 0);
+    assert.ok(current.every(mesh => mesh.userData.spacefaceTags.lod === lod && !mesh.material.colorWrite));
+    const depthPositions = current.map(mesh => mesh.geometry.attributes.position);
+    assert.ok(depthPositions.every(position => position.normalized && position.array instanceof Int16Array));
+    assert.ok(current.some(mesh => !pkg.resources.includes(mesh.geometry)), 'a combined buffer serves this LOD');
+    root.updateMatrixWorld(true);
+    for (const mesh of current) {
+      const targets = surfaces.filter(leaf => leaf.userData.spacefaceTags.lod === lod
+        && leaf.matrixWorld.equals(mesh.matrixWorld) && !leaf.material.transparent
+        && !leaf.material.alphaTest && leaf.material.depthWrite && leaf.material.opacity === 1
+        && leaf.geometry.boundingSphere?.radius * leaf.matrixWorld.getMaxScaleOnAxis() >= 40);
+      let cursor = 0;
+      const geometry = mesh.geometry;
+      for (const leaf of targets) {
+        const source = leaf.geometry;
+        for (const i of [0, source.index.count >> 1, source.index.count - 1]) {
+          const original = source.index.getX(i), copied = geometry.index.getX(cursor + i);
+          assert.deepEqual(new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, copied),
+            new THREE.Vector3().fromBufferAttribute(source.attributes.position, original));
+        }
+        cursor += source.index.count;
+      }
+      assert.equal(geometry.index.count, cursor, 'all selected triangles retained');
+    }
+    t.diagnostic(`${lod} · ${surfaces.filter(mesh => mesh.visible).length} color lanes, ${current.length} depth draws`);
   }
 });
 

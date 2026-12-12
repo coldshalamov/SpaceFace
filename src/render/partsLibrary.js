@@ -5660,6 +5660,24 @@ function stationDepthPrepassScope(source, root) {
   return scope || source.parent;
 }
 
+// Flight-static hulls keep a color mesh per material. Several of those meshes
+// can write the same depth shader in a single draw. Keep positions quantized
+// in their authored frame: baking world matrices here changes GPU rounding and
+// can make the actual color draw fail the depth test against its own surface.
+function mergeStationDepthLanes(lanes) {
+  const views = lanes.map(geometry => {
+    const view = new THREE.BufferGeometry();
+    view.setAttribute('position', geometry.getAttribute('position'));
+    view.setIndex(geometry.index);
+    return view;
+  });
+  const merged = mergeCompatibleGeometries(views);
+  if (!merged) return lanes;
+  merged.boundingSphere = lanes[0].boundingSphere.clone();
+  for (let i = 1; i < lanes.length; i++) merged.boundingSphere.union(lanes[i].boundingSphere);
+  return [merged];
+}
+
 function* installStationOpaqueDepthPrepass(root, entity, bindings) {
   if (!root || !entity || entity.type !== 'station') return;
   const sources = [];
@@ -5709,6 +5727,8 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
 
   const depthMaterial = stationDepthPrepassMaterial();
   const prepasses = [];
+  const batches = [];
+  const staticLanes = new Map();
   for (const source of sources) {
     yield;
     const geometry = source.geometry;
@@ -5767,7 +5787,28 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
     }
     const tags = clonePrimitiveTags(source.userData?.spacefaceTags);
     if (tags) delete tags.mount; // a depth shell must never resolve as an attachment target
-    for (const depthGeometry of depthGeometries) {
+    const row = { source, scope, local, tags, depthGeometries };
+    if (root.userData.spacefaceFlightStaticV3 && source.userData.spacefaceRenderPackageDirect
+        && !tags?.damageRole && !stationDepthPrepassDynamicNode(source)
+        && depthGeometries.length === 1 && depthGeometries[0] === geometry
+        && geometry.index?.array?.length && geometry.attributes.position.array?.length
+        && geometry.drawRange.start === 0 && geometry.drawRange.count >= geometry.index.count) {
+      const key = [scope.id, tags?.lod, source.layers.mask, source.visible, source.frustumCulled,
+        source.userData.spacefacePartUrl, local.elements.join(',')].join('|');
+      const group = staticLanes.get(key);
+      if (group) {
+        group.depthGeometries.push(geometry);
+        continue;
+      }
+      row.staticLanes = true;
+      staticLanes.set(key, row);
+    }
+    batches.push(row);
+  }
+  for (const { source, scope, local, tags, depthGeometries, staticLanes: shared } of batches) {
+    const draws = shared && depthGeometries.length > 1 ? mergeStationDepthLanes(depthGeometries) : depthGeometries;
+    if (draws !== depthGeometries) yield;
+    for (const depthGeometry of draws) {
       const prepass = new THREE.Mesh(depthGeometry, depthMaterial);
       prepass.name = `${source.name || 'StationMesh'}_OpaqueDepthPrepass`;
       prepass.matrixAutoUpdate = false;
@@ -5797,7 +5838,7 @@ function* installStationOpaqueDepthPrepass(root, entity, bindings) {
   root.userData.stationOpaqueDepthPrepass = {
     drawables: prepasses.length,
     sources: sources.length,
-    geometry: 'shared-position-index-views',
+    geometry: prepasses.length < sources.length ? 'static-position-batches' : 'shared-position-index-views',
     material: 'position-only-front-sided',
     ordering: 'traversal-prepend-before-siblings',
     minWorldRadius: STATION_DEPTH_PREPASS_MIN_WORLD_RADIUS,
