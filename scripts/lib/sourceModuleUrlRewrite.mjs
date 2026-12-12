@@ -1,12 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { parse } from '@babel/parser';
-import traverseModule from '@babel/traverse';
-import generateModule from '@babel/generator';
-import * as t from '@babel/types';
-
-const traverse = traverseModule.default || traverseModule;
-const generate = generateModule.default || generateModule;
+import { traverseFast } from '@babel/types';
 
 function sourceUrlPath(root, filePath) {
   const absoluteRoot = resolve(root);
@@ -27,29 +22,6 @@ function isImportMetaUrl(node) {
   return node.property?.type === 'StringLiteral' && node.property.value === 'url';
 }
 
-function sourceUrlExpression(sourcePath, globalBinding) {
-  const globalRef = () => t.identifier(globalBinding.name);
-  const workerBase = t.logicalExpression(
-    '&&',
-    t.binaryExpression('===', t.unaryExpression('typeof', t.memberExpression(globalRef(), t.identifier('self'))), t.stringLiteral('object')),
-    t.logicalExpression('&&',
-      t.binaryExpression('!==', t.memberExpression(globalRef(), t.identifier('self')), t.nullLiteral()),
-      t.memberExpression(t.memberExpression(globalRef(), t.identifier('self')), t.identifier('location')),
-    ),
-  );
-  const workerUrl = t.memberExpression(
-    t.newExpression(t.memberExpression(globalRef(), t.identifier('URL')), [
-      t.stringLiteral(sourcePath),
-      t.memberExpression(t.memberExpression(t.memberExpression(globalRef(), t.identifier('self')), t.identifier('location')), t.identifier('href')),
-    ]),
-    t.identifier('href'),
-  );
-  return t.conditionalExpression(workerBase, workerUrl, t.memberExpression(
-    t.metaProperty(t.identifier('import'), t.identifier('meta')),
-    t.identifier('url'),
-  ));
-}
-
 /** Replace source-module import.meta.url with its same-origin URL in the raw dev tree. */
 export function rewriteSourceModuleUrls(sourceText, filePath, root) {
   const sourcePath = sourceUrlPath(root, filePath);
@@ -60,32 +32,26 @@ export function rewriteSourceModuleUrls(sourceText, filePath, root) {
     sourceFilename: filePath,
     plugins: ['importMeta', 'importAttributes'],
   });
-  let changed = false;
-  let globalBinding = null;
-  traverse(ast, {
-    Program(programPath) {
-      globalBinding = programPath.scope.generateUidIdentifier('sfSourceGlobal');
-      programPath.traverse({
-        MemberExpression(path) {
-          if (!isImportMetaUrl(path.node)) return;
-          path.replaceWith(sourceUrlExpression(sourcePath, globalBinding));
-          path.skip();
-          changed = true;
-        },
-      });
-      if (changed) {
-        programPath.unshiftContainer('body', t.variableDeclaration('const', [
-          t.variableDeclarator(t.identifier(globalBinding.name), t.identifier('globalThis')),
-        ]));
-      }
-      programPath.stop();
-    },
+  // Only substitute AST-confirmed spans. Building scopes and regenerating whole
+  // modules for one URL was doing the bundler's parsing and printing work twice.
+  const spans = [];
+  const used = new Set();
+  traverseFast(ast, node => {
+    if (isImportMetaUrl(node)) spans.push(node);
+    if (node.type === 'Identifier' && node.name.startsWith('_sfSourceGlobal')) used.add(node.name);
   });
-  return {
-    contents: changed ? generate(ast, { comments: true, compact: false }).code : sourceText,
-    changed,
-    sourcePath,
-  };
+  if (!spans.length) return { contents: sourceText, changed: false, sourcePath };
+  let ref = '_sfSourceGlobal';
+  while (used.has(ref)) ref += '_';
+  const url = '(' + ref + '.self?.location ? new ' + ref + '.URL(' + JSON.stringify(sourcePath)
+    + ', ' + ref + '.self.location.href).href : import.meta.url)';
+  let start = ast.program.directives.at(-1)?.end ?? ast.program.interpreter?.end ?? 0;
+  let contents = sourceText.slice(0, start) + '\nconst ' + ref + ' = globalThis;\n';
+  for (const node of spans.sort((a, b) => a.start - b.start)) {
+    contents += sourceText.slice(start, node.start) + url;
+    start = node.end;
+  }
+  return { contents: contents + sourceText.slice(start), changed: true, sourcePath };
 }
 
 /** esbuild onLoad transform and exact source-byte capture for the dev worker provider. */
@@ -101,7 +67,7 @@ function loaderForPath(filePath) {
   return 'file';
 }
 
-export function createSourceModuleUrlRewritePlugin({ root, onLoadSource = null, onLoadInput = null } = {}) {
+export function createSourceModuleUrlRewritePlugin({ root, onLoadInput = null } = {}) {
   if (!root) throw new TypeError('source URL rewriter requires the project root');
   return {
     name: 'spaceface-source-module-url',
@@ -113,16 +79,16 @@ export function createSourceModuleUrlRewritePlugin({ root, onLoadSource = null, 
         if (!rel || isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) return null;
         const sourceBytes = await readFile(absolutePath);
         if (typeof onLoadInput === 'function') onLoadInput(absolutePath, sourceBytes);
-        if (loaderForPath(absolutePath) !== 'js') {
+        const loader = loaderForPath(absolutePath);
+        if (loader !== 'js' || !sourceBytes.includes('import.meta')) {
           return {
             contents: sourceBytes,
-            loader: loaderForPath(absolutePath),
+            loader,
             resolveDir: dirname(absolutePath),
             watchFiles: [absolutePath],
           };
         }
         const sourceText = sourceBytes.toString('utf8');
-        if (typeof onLoadSource === 'function') onLoadSource(absolutePath, sourceText);
         const rewritten = rewriteSourceModuleUrls(sourceText, absolutePath, root);
         return {
           contents: rewritten.contents,

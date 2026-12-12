@@ -233,3 +233,45 @@ test('source URL AST rewrite keeps a native import.meta.url branch for non-worke
     else globalThis.self = previousSelf;
   }
 });
+
+test('rewritten source URLs resolve same-origin in a worker despite nested shadowing and decoys', async () => {
+  const source = [
+    `'use strict';`,
+    `// import.meta.url in a line comment is not code`,
+    `/* import.meta["url"] in a block comment is not code */`,
+    `export const decoyString = "import.meta.url";`,
+    'export const decoyTemplate = `import.meta["url"]`;',
+    `export function nestedUrls() {`,
+    `  const self = { location: { href: 'https://decoy.test/' } };`,
+    `  class URL { constructor() { this.href = 'https://decoy.test/wrong.js'; } }`,
+    `  const _sfSourceGlobal = {`,
+    `    self: { location: { href: 'https://decoy.test/' } },`,
+    `    URL: class { constructor() { this.href = 'https://decoy.test/wrong-global.js'; } },`,
+    `  };`,
+    `  return {`,
+    `    plain: import.meta.url,`,
+    `    computed: import.meta["url"],`,
+    '    templated: `${import.meta.url}|${import.meta["url"]}`,',
+    `  };`,
+    `}`,
+    `export const resolved = import.meta.resolve('https://example.test/asset.js');`,
+  ].join('\n');
+  const rewritten = rewriteSourceModuleUrls(source, 'C:/fixture/src/example.js', 'C:/fixture');
+  const expected = 'https://game.test/src/example.js';
+  const previousSelf = globalThis.self;
+  try {
+    globalThis.self = { location: { href: 'https://game.test/workers/wholeSimBrowserWorker.js' } };
+    const loaded = await import(`data:text/javascript;base64,${Buffer.from(rewritten.contents).toString('base64')}#worker-urls`);
+    assert.deepEqual(loaded.nestedUrls(), {
+      plain: expected,
+      computed: expected,
+      templated: `${expected}|${expected}`,
+    });
+    assert.equal(loaded.decoyString, 'import.meta.url');
+    assert.equal(loaded.decoyTemplate, 'import.meta["url"]');
+    assert.equal(loaded.resolved, 'https://example.test/asset.js', 'import.meta.resolve stays untouched');
+  } finally {
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
+  }
+});

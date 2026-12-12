@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import esbuild from 'esbuild';
 import { createSourceModuleUrlRewritePlugin } from './sourceModuleUrlRewrite.mjs';
@@ -18,9 +18,8 @@ function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 
-async function fileFingerprint(filePath) {
-  const [metadata, bytes] = await Promise.all([stat(filePath), readFile(filePath)]);
-  return `${metadata.size}:${sha256(bytes)}`;
+function fingerprint(bytes) {
+  return bytes.length + ':' + sha256(bytes);
 }
 
 // STAB-04: a dev checkout is never quiet — editors and agents rewrite source files
@@ -123,8 +122,8 @@ function importMapPlugin(entries) {
   return {
     name: 'spaceface-source-import-map',
     setup(build) {
-      build.onResolve({ filter: /.*/ }, (args) => {
-        if (args.path.startsWith('.') || args.path.startsWith('/') || isAbsolute(args.path)) return null;
+      build.onResolve({ filter: /^[^./]/ }, (args) => {
+        if (isAbsolute(args.path)) return null;
         if (args.path.startsWith('node:')) {
           if (args.kind !== 'dynamic-import') {
             throw new Error(`Only guarded dynamic node builtins are preserved as external worker imports: ${args.path}`);
@@ -172,10 +171,9 @@ export function createDevSimWorkerBundleProvider({
 
   async function buildFresh() {
     const importMapBytes = await readFileOrChanged(importMapFile);
-    const importMapHash = sha256(importMapBytes);
+    const importMapFingerprint = fingerprint(importMapBytes);
     const html = importMapBytes.toString('utf8');
     const importMapEntries = parseImportMap(html, projectRoot, importMapPath);
-    const capturedJs = new Map();
     const capturedInputs = new Map();
     const result = await buildApi.build({
       absWorkingDir: projectRoot,
@@ -206,11 +204,8 @@ export function createDevSimWorkerBundleProvider({
         importMapPlugin(importMapEntries),
         createSourceModuleUrlRewritePlugin({
           root: projectRoot,
-          onLoadSource(filePath, sourceText) {
-            capturedJs.set(resolve(projectRoot, filePath), sha256(sourceText));
-          },
-          onLoadInput(filePath, sourceBytes) {
-            capturedInputs.set(resolve(projectRoot, filePath), sha256(sourceBytes));
+          onLoadInput(filePath, bytes) {
+            capturedInputs.set(filePath, fingerprint(bytes));
           },
         }),
       ],
@@ -224,41 +219,28 @@ export function createDevSimWorkerBundleProvider({
       const absolute = isAbsolute(input) ? input : resolve(projectRoot, input);
       return containedPath(projectRoot, absolute);
     });
+    // onLoad saw the original bytes, including JS before the URL transform.
+    // Validate them together at handoff, after the potentially costly output encoding.
     const fingerprints = new Map();
     for (const filePath of inputPaths) {
-      const buildHash = capturedInputs.get(filePath);
-      if (!buildHash) throw new Error(`Dev sim worker input was not captured during build: ${relative(projectRoot, filePath)}`);
-      const rel = relative(projectRoot, filePath);
-      const now = await readFileOrChanged(filePath);
-      if (sha256(now) !== buildHash) throw inputChangedDuringBuild(`Dev sim worker input changed during build: ${rel}`, rel);
-      fingerprints.set(filePath, `${now.length}:${buildHash}`);
+      const stamp = capturedInputs.get(filePath);
+      if (!stamp) throw new Error(`Dev sim worker input was not captured during build: ${relative(projectRoot, filePath)}`);
+      fingerprints.set(filePath, stamp);
     }
-    for (const [filePath, buildHash] of capturedJs) {
-      const rel = relative(projectRoot, filePath);
-      const now = await readFileOrChanged(filePath, 'utf8');
-      if (sha256(now) !== buildHash) throw inputChangedDuringBuild(`Dev sim worker source changed during build: ${rel}`, rel);
-    }
-    const currentImportMapBytes = await readFileOrChanged(importMapFile);
-    if (sha256(currentImportMapBytes) !== importMapHash) {
-      const rel = relative(projectRoot, importMapFile);
-      throw inputChangedDuringBuild(`Dev sim worker import map changed during build: ${rel}`, rel);
-    }
-    const importMapFingerprint = `${currentImportMapBytes.length}:${importMapHash}`;
+
     // esbuild escapes everything outside ASCII except inside regular-expression literals, where
     // the same \uXXXX escape means the same character. Escaping those too is what lets the
     // browser hold the worker's source at one byte per character.
     const code = output.text.replace(/[^\x00-\x7f]/g,
       (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
-    const digest = sha256(JSON.stringify({
-      code,
+    const digest = createHash('sha256').update(code).update(JSON.stringify({
       importMap: importMapFingerprint,
       inputs: [...fingerprints].sort(([a], [b]) => a.localeCompare(b)),
-    }));
+    })).digest('hex');
     return {
       code,
       bytes: Buffer.from(code, 'utf8'),
       digest,
-      inputs: [...fingerprints.keys()],
       fingerprints,
       importMapFingerprint,
     };
@@ -266,34 +248,33 @@ export function createDevSimWorkerBundleProvider({
 
   // A file that cannot be re-read in the verification phase is treated as one more
   // input that moved mid-build — a write is usually still finishing (rename/save).
-  async function readFileOrChanged(filePath, encoding) {
+  async function readFileOrChanged(filePath) {
     try {
-      return await readFile(filePath, encoding);
+      return await readFile(filePath);
     } catch {
       const rel = relative(projectRoot, filePath);
       throw inputChangedDuringBuild(`Dev sim worker input changed during build: ${rel}`, rel);
     }
   }
 
-  async function fingerprintOrChanged(filePath) {
-    try {
-      return await fileFingerprint(filePath);
-    } catch {
-      const rel = relative(projectRoot, filePath);
-      throw inputChangedDuringBuild(`Dev sim worker input changed during build: ${rel}`, rel);
-    }
-  }
-
-  // Returns the project-relative path of the first input whose on-disk bytes no
-  // longer match the artifact's verified fingerprints, or null when it is fresh.
+  // Keep a small I/O window. Every file is compared by content, even when its
+  // timestamp and size survive an editor's atomic replacement.
   async function staleInput(artifact) {
-    if (await fingerprintOrChanged(importMapFile) !== artifact.importMapFingerprint) {
+    const entries = artifact.fingerprints.entries();
+    let stale = null;
+    async function verify() {
+      while (!stale) {
+        const { value, done } = entries.next();
+        if (done) return;
+        const [file, expected] = value;
+        if (fingerprint(await readFileOrChanged(file)) !== expected) stale = relative(projectRoot, file);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(8, artifact.fingerprints.size) }, verify));
+    if (fingerprint(await readFileOrChanged(importMapFile)) !== artifact.importMapFingerprint) {
       return relative(projectRoot, importMapFile);
     }
-    for (const [filePath, fingerprint] of artifact.fingerprints) {
-      if (await fingerprintOrChanged(filePath) !== fingerprint) return relative(projectRoot, filePath);
-    }
-    return null;
+    return stale;
   }
 
   async function isCurrent(artifact) {
@@ -315,8 +296,8 @@ export function createDevSimWorkerBundleProvider({
         const artifact = await buildFresh();
         const stale = await staleInput(artifact);
         if (!stale) return artifact;
-        lastError = inputChangedDuringBuild(
-          `Dev sim worker input changed before the bundle could be served: ${stale}`, stale);
+        const kind = stale === relative(projectRoot, importMapFile) ? 'import map' : 'input';
+        lastError = inputChangedDuringBuild(`Dev sim worker ${kind} changed during build: ${stale}`, stale);
       } catch (error) {
         if (error && error.devWorkerInputChanged === true) lastError = error;
         else if (isTransientBuildRead(error)) {
@@ -331,9 +312,9 @@ export function createDevSimWorkerBundleProvider({
     throw lastError;
   }
 
-  async function buildOnce() {
+  function buildOnce() {
     if (inFlight) return inFlight;
-    inFlight = buildWithRetries().then((artifact) => {
+    inFlight = isCurrent(readyArtifact).then(fresh => fresh ? readyArtifact : buildWithRetries()).then((artifact) => {
       readyArtifact = artifact;
       return artifact;
     }).finally(() => {
@@ -347,7 +328,7 @@ export function createDevSimWorkerBundleProvider({
       code: readyArtifact.code,
       bytes: Buffer.from(readyArtifact.bytes),
       digest: readyArtifact.digest,
-      inputCount: readyArtifact.inputs.length,
+      inputCount: readyArtifact.fingerprints.size,
       stale: true,
     };
   }
@@ -371,14 +352,6 @@ export function createDevSimWorkerBundleProvider({
       }
     },
     async getBundle() {
-      if (await isCurrent(readyArtifact)) {
-        return {
-          code: readyArtifact.code,
-          bytes: Buffer.from(readyArtifact.bytes),
-          digest: readyArtifact.digest,
-          inputCount: readyArtifact.inputs.length,
-        };
-      }
       let artifact;
       try {
         artifact = await buildOnce();
@@ -389,7 +362,7 @@ export function createDevSimWorkerBundleProvider({
         }
         throw plainFailure(error, attempts);
       }
-      return { code: artifact.code, bytes: Buffer.from(artifact.bytes), digest: artifact.digest, inputCount: artifact.inputs.length };
+      return { code: artifact.code, bytes: Buffer.from(artifact.bytes), digest: artifact.digest, inputCount: artifact.fingerprints.size };
     },
   });
 }
