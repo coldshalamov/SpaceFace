@@ -153,6 +153,36 @@ export function releaseVerdictCopy(rating, { plain = false } = {}) {
   return `${grade} · ${cause}`;
 }
 
+// fh2-wayfinding-tether-cue-three-states — one custody read answers latched / throw-ready /
+// cut-free on the existing held cue and verdict pill. Custody is the live displayed line;
+// the verb is throwActionCue, so kbm, gamepad and touch teach the same action through the
+// current binding. READY and LATCHED both carry ANYTIME: a launch never needs the perfect
+// frame. Only a real sever is cut-free; a grade or a break keeps the verdict's own words.
+export function tetherCueRead(state) {
+  if (!state || typeof state !== 'object') return null;
+  const line = displayedPlayerLine(state);
+  const managed = state.render?.combatLine?.managed === true;
+  const remoteActive = managed ? line?.remote === true : state.player?.remoteMassline?.active === true;
+  const targetId = !remoteActive && line && line.targetId != null ? line.targetId : null;
+  if (targetId != null && massline2Flag('throw') && isThrowArmPayload(state)) {
+    const verb = throwActionCue(state);
+    const ready = releaseWindowOpen(state);
+    const text = ready ? `ON TARGET · ${verb} ANYTIME` : `LATCHED · ${verb} ANYTIME`;
+    return {
+      phase: ready ? 'throw-ready' : 'latched', targetId, windowOpen: ready, text,
+      ariaLabel: ready
+        ? `On target. ${verb} any time.`
+        : `Latched. ${verb} throws at any time.`,
+    };
+  }
+  const verdict = state.masslineReleaseVerdict;
+  if (verdict && verdict.severed === true && finite(state.simTime) < finite(verdict.untilSimTime)) {
+    const text = releaseVerdictCopy(verdict, { plain: true });
+    return { phase: 'cut-free', targetId: verdict.targetId ?? null, windowOpen: false, text, ariaLabel: 'Line cut.' };
+  }
+  return null;
+}
+
 function isQuickThrowVerdict(state, verdict) {
   if (verdict?.classification !== 'messy' || verdict.broke || verdict.severed) return false;
   const lastThrow = state.massline2?.throw?.lastThrow;
@@ -170,6 +200,7 @@ function resetPreviewStyles(dom, readyDetonator = false, visorLatch = false) {
   setClass(dom.previewEl, 'ml2-visor-latch', visorLatch);
   setClass(dom.previewSvg, 'ml2-latch-leader', visorLatch);
   setClass(dom.previewMark, 'ml2-visor-latch-pin', visorLatch);
+  setAttr(dom.previewEl, 'data-tether-cue', '');
   setClass(dom.previewEl, 'ml2-preview-verdict', false);
   for (const g of VERDICT_GRADE_CLASSES) {
     setClass(dom.previewEl, `ml2-verdict-${g}`, false);
@@ -1557,13 +1588,14 @@ export const masslineHud = {
   },
 
   _renderHeldThrowCue(dom, state, player, w2s) {
-    const held = state.entities && state.entities.get ? state.entities.get(state.player.tether.targetId) : null;
+    const read = tetherCueRead(state);
+    const held = read && state.entities && state.entities.get ? state.entities.get(read.targetId) : null;
     if (!held || !held.pos || held.id === state.playerId) return this._hideAcquisitionPreview(dom);
     const screen = projectWorld(w2s, held.pos.x, held.pos.z);
     if (!finiteProjection(screen) || !screen.onScreen) return this._hideAcquisitionPreview(dom);
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     if (pointUnderHud(screen.x, screen.y, liveObstacles, 16)) return this._hideAcquisitionPreview(dom);
-    const text = throwActionCue(state);
+    const text = read.text;
     resetPreviewStyles(dom);
     const placed = placeHudBracketWords(this, dom.previewEl, text, { x: screen.x, y: screen.y }, player, w2s,
       { w: viewportExtent('innerWidth', 'clientWidth', 1440), h: viewportExtent('innerHeight', 'clientHeight', 900) },
@@ -1577,8 +1609,9 @@ export const masslineHud = {
     setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'data-bracket-state', 'CAN');
     setAttr(dom.previewEl, 'data-throw-cue', '1');
-    setAttr(dom.previewEl, 'data-window', releaseWindowOpen(state) ? '1' : '0');
-    setAttr(dom.previewEl, 'aria-label', text);
+    setAttr(dom.previewEl, 'data-tether-cue', read.phase);
+    setAttr(dom.previewEl, 'data-window', read.windowOpen ? '1' : '0');
+    setAttr(dom.previewEl, 'aria-label', read.ariaLabel);
   },
 
   // VERB-25 — a mass seed under the cursor uses the same preview caption, not a second mark.
@@ -1752,7 +1785,8 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(placed.x)}px, ${Math.round(placed.y)}px, 0)`);
     setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'data-bracket-state', 'verdict');
-    setAttr(dom.previewEl, 'aria-label', text);
+    setAttr(dom.previewEl, 'data-tether-cue', verdict.severed === true ? 'cut-free' : '');
+    setAttr(dom.previewEl, 'aria-label', verdict.severed === true ? 'Line cut.' : text);
     setAttr(dom.previewEl, 'data-receipt-id', '');
     setAttr(dom.previewEl, 'data-target-id', String(verdict.targetId ?? ''));
     setClass(dom.previewEl, 'ml2-preview-offscreen', offscreen);
@@ -1771,6 +1805,7 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'display', 'none');
     setText(dom.previewEl, '');
     setAttr(dom.previewEl, 'data-throw-cue', '0');
+    setAttr(dom.previewEl, 'data-tether-cue', '');
     setAttr(dom.previewEl, 'data-window', '0');
     setBracketShape(dom.previewMark, '');
     setAttr(dom.previewMark, 'aria-hidden', 'true');

@@ -7,6 +7,10 @@ export const THREAT_EAR_RANGE_WU = 1600;
 export const LOCKING_GUN_GAIN = 0.45;
 /** The generic discharge recipe an uncatalogued weapon falls back to; a locking shot on it is dropped, hum only. */
 export const LOCKING_GUN_UNKNOWN_RECIPE = 'sfx_wpn_unclassified';
+/** Rear lockers drop to this share of their hum pitch, alongside the rear muffling
+ *  cutoff — redundant timbre over pan, so front/rear survives on one mono speaker.
+ *  Front lockers keep full pitch; stereo pan is unchanged. */
+export const THREAT_EAR_REAR_PITCH_RATE = 0.82;
 
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
@@ -57,7 +61,11 @@ export function threatEarBearing(player, entity) {
   const right = dx * -Math.sin(rot) + dz * Math.cos(rot);
   const forward = dx * Math.cos(rot) + dz * Math.sin(rot);
   const distance = Math.hypot(dx, dz);
-  return { right, forward, distance, cutoff: forward < 0 ? 1500 : 6000 };
+  return {
+    right, forward, distance,
+    cutoff: forward < 0 ? 1500 : 6000,
+    pitchRate: forward < 0 ? THREAT_EAR_REAR_PITCH_RATE : 1,
+  };
 }
 
 export function createThreatEar(ctx, destination) {
@@ -86,17 +94,22 @@ export function createThreatEar(ctx, destination) {
         if (!v) {
           const osc = ctx.createOscillator(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
           const pan = typeof ctx.createPanner === 'function' ? ctx.createPanner() : ctx.createStereoPanner();
-          osc.type = 'triangle'; osc.frequency.value = 96 + (Number(e.id) || 0) % 7 * 13;
+          const baseFreq = 96 + (Number(e.id) || 0) % 7 * 13;
+          osc.type = 'triangle'; osc.frequency.value = baseFreq * bearing.pitchRate;
           filter.type = 'lowpass';
           gain.gain.value = 0;
           if ('panningModel' in pan || !pan.pan) {
             pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 1; pan.maxDistance = 8; pan.rolloffFactor = 1;
           }
           osc.connect(filter); filter.connect(gain); gain.connect(pan); pan.connect(destination); osc.start();
-          v = { osc, filter, gain, pan }; voices.set(e.id, v);
+          v = { osc, filter, gain, pan, baseFreq, pitchRate: bearing.pitchRate }; voices.set(e.id, v);
         }
         const t = ctx.currentTime;
         v.filter.frequency.setTargetAtTime(bearing.cutoff, t, 0.08);
+        if (bearing.pitchRate !== v.pitchRate) {
+          v.pitchRate = bearing.pitchRate;
+          v.osc.frequency.setTargetAtTime(v.baseFreq * v.pitchRate, t, 0.08);
+        }
         v.gain.gain.setTargetAtTime(0.018 * Math.max(0, 1 - bearing.distance / 1800), t, 0.1);
         const x = bearing.right / 200, z = -bearing.forward / 200;
         if (v.pan.positionX) {
