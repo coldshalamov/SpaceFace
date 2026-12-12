@@ -59,7 +59,6 @@ import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { selectNext } from '../combat/targetSelect.js';
 import { verbChip, verbChipKey } from './controlPrompts.js';
 import { telekinesisOwned } from '../data/telekinesis.js';
-import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { FLIGHT_POWER_COPY, POWER_SLOT, liveTeachVerb } from './powerRail.js';
@@ -154,7 +153,7 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
 
   if (v === 'telekinesis') {
     if (!telekinesisOwned(state)) return null;
-    const tkKey = verbChipKey(state, 'telekinesis') || (device === 'kbm' ? 'RMB' : '');
+    const tkKey = verbChipKey(state, 'telekinesis');
     if (device === 'kbm') {
       return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis, kicker: `${tkKey} · Telekinesis`,
         line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go.', sticky, repeat };
@@ -175,14 +174,14 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
     }
     return { id, mechanic: SWARM_TEACH_MECHANIC.telekinesis,
       kicker: verbChip(state, 'telekinesis', 'Telekinesis'),
-      line: 'Time almost stops. Tap Telekinesis to box targets, then drag the way they go.', sticky, repeat };
+      line: 'Tap Telekinesis to box targets. Drag Fire and lift to throw them.', sticky, repeat };
   }
 
   if (v === 'lock') {
     const kicker = verbChip(state, 'cycleTarget', 'Target');
     if (device === 'kbm') {
-      const lockKey = verbChipKey(state, 'cycleTarget') || TARGET_KEY_HOSTILE;
-      const objKey = TARGET_KEY_OBJECT;
+      const lockKey = verbChipKey(state, 'cycleTarget');
+      const objKey = verbChipKey(state, 'cycleObject');
       return { id, mechanic: SWARM_TEACH_MECHANIC.lock, kicker: `${lockKey} · Target`,
         line: `Press ${lockKey} to target the next enemy, and your guns lead it. ${objKey} targets an object.`, sticky, repeat };
     }
@@ -209,7 +208,7 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
     const kicker = verbChip(state, 'tether', 'Rope');
     if (device === 'touch') {
       return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
-        line: 'Tap Rope to rope a ship or rock. Hold and release to throw it.', sticky, repeat };
+        line: 'Tap Rope to catch a ship or rock. Flick the flight stick to throw it.', sticky, repeat };
     }
     if (lineKey) {
       return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
@@ -221,7 +220,7 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
 
   if (v === 'throw') {
     const lineKey = verbChipKey(state, 'tether');
-    const tkKey = verbChipKey(state, 'telekinesis') || (device === 'kbm' ? 'RMB' : '');
+    const tkKey = verbChipKey(state, 'telekinesis');
     const throwKeys = [lineKey, tkKey].filter(Boolean).join(' / ');
     if (device === 'touch') {
       return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit, kicker: 'Rope / Telekinesis · Throw',
@@ -845,10 +844,10 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         const line = lock
           ? (device === 'touch' ? 'Tap an enemy to lock it, and your guns lead it.'
             : device === 'gamepad' ? `Hold ${gamepadGlyphForName('l1', getGamepadGlyphSet())} and flick the right stick toward an enemy to lock it.`
-              : `Press ${key || TARGET_KEY_HOSTILE} to lock the next enemy, and your guns lead it.`)
-          : (device === 'touch' ? 'Hold two fingers to slow time and box targets.'
-            : device === 'gamepad' ? `Hold ${key || 'LB + A'} to slow time and box targets.`
-              : `Hold ${key || 'right mouse'} to slow time and box targets.`);
+              : `Press ${key} to lock the next enemy, and your guns lead it.`)
+          : (device === 'touch' ? 'Tap Telekinesis to box targets. Drag Fire and lift to throw.'
+            : device === 'gamepad' ? (key ? `Press ${key} to box targets, then release ${verbChipKey(state, 'fire') || 'Fire'} to throw.` : 'Box targets, then aim and throw.')
+              : `Drag ${key} to box targets. Drag left mouse and release to throw.`);
         if (!lock) retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
         offer({ id: `firstuse:${verbId}`, mechanic: lock ? SWARM_TEACH_MECHANIC.lock : SWARM_TEACH_MECHANIC.telekinesis,
           kicker: lock ? 'TARGET' : 'TELEKINESIS', line, sticky: true, repeat: true });

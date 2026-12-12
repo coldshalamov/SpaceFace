@@ -3516,6 +3516,11 @@ export function createSimLaneRuntime({
         laneDomEvent(flightMouseDownDescriptor(e, currentCanvas, pointer, st, captureCursorAim));
       },
       onPointerLeave: () => laneDomEvent({ type: 'tetherPointerLeave' }),
+      onMouseCancel: () => {
+        cursorScreen.has = false;
+        rightPress.x = rightPress.y = null;
+        laneDomEvent({ type: 'tetherPointerLeave', cancelMouse: true });
+      },
       onCanvasChanged: (replacement) => {
         canvas = replacement;
         laneDomEvent({ type: 'tetherPointerLeave' });

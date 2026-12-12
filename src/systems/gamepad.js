@@ -1632,6 +1632,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       const padList = !enabled ? [] : laneFrame ? laneFrame.pads
         : (typeof navigator !== 'undefined' && navigator.getGamepads)
           ? (navigator.getGamepads() || []) : [];
+      const reconnecting = this._sawDisconnect;
       const pad = selectActivePad(this, padList, dz);
 
       const wasConnected = this.connected;
@@ -1712,6 +1713,8 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
               ttl: 6,
             });
           }
+        } else if (connectionEvents && reconnecting) {
+          bus?.emit?.('toast', { text: 'Controller connected.', kind: 'info', ttl: 3 });
         }
       }
       if (!pad) {

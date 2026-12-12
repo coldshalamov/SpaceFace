@@ -1,5 +1,5 @@
-import { BINDINGS } from './bindings.js';
-import { gamepadGlyphForAction, getPromptDevice } from './bindings.js';
+import { BINDINGS, gamepadGlyphForAction, getGamepadPromptRevision, getPromptDevice } from './bindings.js';
+import { TARGET_KEY_HOSTILE, TARGET_KEY_OBJECT } from './targetKeys.js';
 import { formatBindingCode, resolveActionCodes, resolveActionLabel, MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
 
 function defaultPromptState(scheme) {
@@ -107,7 +107,8 @@ function padGlyph(action) {
   return gamepadGlyphForAction(action) || '';
 }
 
-const GAMEPAD_PROMPTS = Object.freeze(Object.fromEntries(Object.entries({
+function buildPadPrompts() {
+  return Object.freeze(Object.fromEntries(Object.entries({
   flight: `Left stick fly  •  Right stick aim  •  ${padGlyph('fire')} fire  •  ${padGlyph('mine')} mine / selected Site beam  •  ${padGlyph('boost')} boost  •  ${padGlyph('brake')} brake  •  ${padGlyph('shove')} shove  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('massline')} Rope: hold to reel, let go to throw  •  ${padGlyph('dock')} dock when prompted  •  ${padGlyph('cycleTarget')} target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('map')} star map  •  ${padGlyph('pause')} → Pause → Mission Log`,
   mining: `${padGlyph('mine')} hold to mine  •  Release to cool  •  Fly through cargo drift  •  ${padGlyph('cycleTarget')} next signal`,
   combat: `${padGlyph('fire')} fire  •  Right stick aim at target  •  ${padGlyph('cycleTarget')} cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  ${padGlyph('countermeasure')} countermeasure  •  ${padGlyph('bomb')} bomb  •  ${padGlyph('cycleBomb')} cycle bombs  •  ${padGlyph('boost')} boost to dodge  •  ${padGlyph('pause')} pause`,
@@ -120,7 +121,8 @@ const GAMEPAD_PROMPTS = Object.freeze(Object.fromEntries(Object.entries({
   firstCombat: `Fire with ${padGlyph('fire')}. ${padGlyph('cycleTarget')} cycles targets.`,
   firstStation: `Review Departure Check before ${padGlyph('dock')} undocks.`,
   firstGate: `Open the Star Map with ${padGlyph('map')}. Plot a gate route.`,
-}).map(([key, line]) => [key, dropUnboundHints(line)])));
+  }).map(([key, line]) => [key, dropUnboundHints(line)])));
+}
 
 const TOUCH_PROMPTS = Object.freeze({
   flight: 'Left side: drag to fly  •  Right side: drag to aim and fire  •  Rope key: tap to rope or throw, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
@@ -158,24 +160,49 @@ function controlKbm() {
   return _CONTROL_KBM;
 }
 
+let padRevision = -1, padPrompts;
 export const CONTROL_PROMPTS = Object.freeze({
   get kbm() { return controlKbm(); },
-  gamepad: GAMEPAD_PROMPTS,
+  get gamepad() {
+    const revision = getGamepadPromptRevision();
+    if (revision !== padRevision) {
+      padPrompts = buildPadPrompts();
+      padRevision = revision;
+    }
+    return padPrompts;
+  },
   touch: TOUCH_PROMPTS,
 });
 
-export function currentPromptModality(ctx = {}) {
-  const touchConnected = !!(ctx.touch && typeof ctx.touch.isConnected === 'function' && ctx.touch.isConnected());
-  const gamepadConnected = !!(ctx.gamepad && typeof ctx.gamepad.isConnected === 'function' && ctx.gamepad.isConnected());
-  if (touchConnected && gamepadConnected) {
-    return ((ctx.gamepad.lastActiveMs || 0) >= (ctx.touch.lastActiveMs || 0)) ? 'gamepad' : 'touch';
+// Presence is not activity. The UI router already arbitrates accepted device
+// gestures and pushes the live map and face-button family to bindings.js.
+export const currentPromptModality = getPromptDevice;
+
+const TOUCH_ACTION = Object.freeze({
+  telekinesis: 'Telekinesis', tether: 'Rope', cycleTarget: 'Tap enemy', cycleObject: 'Tap object',
+  throw: 'Drag Fire', fire: 'Fire', boost: 'Boost', brake: 'Hold stick centered',
+  chart: 'Map', pause: 'Pause', dock: 'Dock',
+});
+const FIXED_KEY = Object.freeze({
+  cycleTarget: TARGET_KEY_HOSTILE, cycleObject: TARGET_KEY_OBJECT,
+  throw: 'LMB drag', pause: 'Esc',
+});
+
+function actionKey(state, action, device) {
+  if (device === 'touch') return TOUCH_ACTION[action] || 'TAP';
+  if (device === 'gamepad') return padGlyph(action === 'throw' ? 'fire' : action === 'chart' ? 'map' : action);
+  if (action === 'chart' || action === 'dock') {
+    return formatBindingCode(BINDINGS[action === 'chart' ? 'localmap' : 'dock'].code);
   }
-  if (gamepadConnected) return 'gamepad';
-  if (touchConnected) return 'touch';
-  return 'kbm';
+  return FIXED_KEY[action] || resolveActionLabel(state, action, { arrows: 'word' }) || '';
 }
 
-export function controlPrompt(key, modality = 'kbm', state = null) {
+export function controlPrompt(key, modality = getPromptDevice(), state = null) {
+  if (key === 'rope') key = 'tether';
+  if (Object.hasOwn(TOUCH_ACTION, key)) {
+    return actionKey(state || _promptState || defaultPromptState(_kbmScheme), key, modality);
+  }
+  if (modality === 'gamepad') return CONTROL_PROMPTS.gamepad[key] || CONTROL_PROMPTS.kbm[key] || '';
   if (modality === 'kbm' || !CONTROL_PROMPTS[modality]) {
     const live = state || _promptState || defaultPromptState(_kbmScheme);
     const built = buildKbmPrompts(live);
@@ -192,12 +219,9 @@ export function controlPrompt(key, modality = 'kbm', state = null) {
  */
 /** The key half of verbChip, so a tracker cap and the aim chip name the same control. */
 export function verbChipKey(state, action) {
-  const device = getPromptDevice();
-  if (device === 'gamepad') return gamepadGlyphForAction(action) || '';
-  if (device === 'touch') return 'TAP';
-  return resolveActionLabel(state || _promptState || defaultPromptState(_kbmScheme), action, { arrows: 'word' }) || '';
+  return actionKey(state || _promptState || defaultPromptState(_kbmScheme), action, getPromptDevice());
 }
 export function verbChip(state, action, verb) {
-  const key = verbChipKey(state, action);
+  const key = getPromptDevice() === 'touch' ? 'TAP' : verbChipKey(state, action);
   return key ? `${key} · ${verb}` : verb;
 }

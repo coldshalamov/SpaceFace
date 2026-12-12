@@ -1154,6 +1154,13 @@ function reseatTelekinesisPress(host, d) {
   pending.push({ kind: 'right', pressed: true, reseat: true, x: at.x, z: at.z });
 }
 
+function cancelMouseGesture(host) {
+  if (host._tkLeftDown || host._tkRightHeld) abandonTelekinesisGesture(host);
+  if (host._m0) discardDeviceFlightEdges(host, 'mouse', 'pointercancel', 'fire');
+  host._m0 = host._m1 = host._launchMouseHold = host._birthFenceMouse0 = false;
+  host._tetherPointerOnCanvas = false;
+}
+
 export function domMouseUpEvent(host, d = {}) {
   if (!host) return;
   seatCursorWorld(host, d);
@@ -1304,6 +1311,7 @@ export const input = {
         domPointerMoveEvent(this, d);
         break;
       case 'tetherPointerLeave':
+        if (d.cancelMouse) cancelMouseGesture(this);
         this._laneTetherPointer = null;
         break;
       case 'mousedown':
@@ -1466,6 +1474,7 @@ export const input = {
       windowTarget,
       onMouseDown: (e, canvas) => domMouseDownEvent(this, flightMouseDownDescriptor(e, canvas, pointerDescriptor(e), this.state)),
       onPointerLeave: () => { this._tetherPointerOnCanvas = false; },
+      onMouseCancel: () => cancelMouseGesture(this),
       onCanvasChanged: (canvas) => {
         this._canvas = canvas;
         this._tetherPointerOnCanvas = false;
@@ -1624,6 +1633,10 @@ export const input = {
       // here as well as in the modal update, without inventing a line release.
       clearFlightEdges(this, 'paused');
       this.gamepad?.cancelLaneTransitions?.();
+      // The chart may open and close entirely between simulation ticks. A trigger
+      // used for zoom is still down on return, but its flight press never began.
+      this._gamepadLifecycleQuarantine = freshGamepadLifecycleQuarantine({ continuous: true });
+      this._padFlick = null;
       this._touchThrow = null;
       this._cancelPowerHolds(this.state);
       this._clearKeyboardLineGesture();
@@ -1929,7 +1942,8 @@ export const input = {
       const lbHeld = typeof gp.modifierHeld === 'function'
         ? gp.modifierHeld('l1')
         : !!(gp.actions && gp.actions.rig && gp.actions.rig.held);
-      flicked = lbHeld && gp.captureMode !== true && mag > 0.7 && flick.prevMag <= 0.7
+      flicked = lbHeld && this._gamepadLifecycleActionAllowed('rightStick')
+        && gp.captureMode !== true && mag > 0.7 && flick.prevMag <= 0.7
         && tick - flick.lastLowTick <= 7;
       flick.prevMag = mag;
     } else {

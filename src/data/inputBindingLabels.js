@@ -156,10 +156,23 @@ export function resolveActionCodes(state, action) {
   return binding(state, action);
 }
 
+// Presentation reads the printed key. The simulation keeps binding the physical code.
+let printedKeys = null;
+export async function readKeyboardLayout(keyboard) {
+  try {
+    printedKeys = await keyboard?.getLayoutMap?.() || null;
+  } catch {
+    printedKeys = null; // unavailable outside a supported, focused browser context
+  }
+}
+
 /** Short player-facing name for one KeyboardEvent.code. */
 export function formatBindingCode(code, { arrows = 'glyph' } = {}) {
   if (!code) return '';
-  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Key[A-Z]$/.test(code)) {
+    const letter = printedKeys?.get?.(code);
+    return typeof letter === 'string' && /^\p{L}$/u.test(letter) ? letter.toUpperCase() : code.slice(3);
+  }
   if (/^Digit\d$/.test(code)) return code.slice(5);
   if (/^Numpad\d$/.test(code)) return `Num ${code.slice(6)}`;
   if (code.startsWith('Arrow')) {

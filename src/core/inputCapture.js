@@ -342,8 +342,29 @@ export function flightPointerOnCanvas(event, canvas) {
     && event.clientY >= bounds.top && event.clientY < bounds.bottom);
 }
 
-export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDown, onCanvasChanged, onPointerLeave, suppressContextMenu }) {
+export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDown, onCanvasChanged, onPointerLeave, onMouseCancel, suppressContextMenu }) {
   let disposed = false;
+  // Capture begins on pointerdown. The compatibility mouseup is still the only
+  // ordinary release, so implicit lostpointercapture after pointerup cannot cancel it.
+  let captured = null;
+  const pointerDown = (e) => {
+    if (isTouchPointer(e) || e.pointerId == null || !canvas || e.target !== canvas) return;
+    captured = e.pointerId;
+    try { canvas.setPointerCapture?.(captured); } catch { /* native drag: leave below */ }
+  };
+  const pointerUp = (e) => {
+    if (captured === e.pointerId) captured = null;
+  };
+  const lost = (e) => {
+    if (captured == null || (e?.pointerId != null && captured !== e.pointerId)) return;
+    captured = null;
+    onMouseCancel?.();
+  };
+  const leave = (e) => {
+    if (isTouchPointer(e)) return;
+    onPointerLeave?.(e);
+    if (e.buttons && captured != null && !canvas?.hasPointerCapture?.(captured)) lost(e);
+  };
   const mouseDown = (event) => {
     if (isTouchPointer(event)) return;
     onMouseDown(event, canvas);
@@ -353,13 +374,20 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
   const attach = () => {
     const surface = canvas || windowTarget;
     surface.addEventListener?.('mousedown', mouseDown);
-    if (onPointerLeave) surface.addEventListener?.('pointerleave', onPointerLeave);
+    surface.addEventListener?.('pointerdown', pointerDown);
+    surface.addEventListener?.('pointerleave', leave);
+    surface.addEventListener?.('lostpointercapture', lost);
+    windowTarget?.addEventListener?.('pointerup', pointerUp, true);
     if (suppressContextMenu) surface.addEventListener?.('contextmenu', contextMenu);
   };
   const detach = () => {
     const surface = canvas || windowTarget;
     surface.removeEventListener?.('mousedown', mouseDown);
-    if (onPointerLeave) surface.removeEventListener?.('pointerleave', onPointerLeave);
+    surface.removeEventListener?.('pointerdown', pointerDown);
+    surface.removeEventListener?.('pointerleave', leave);
+    surface.removeEventListener?.('lostpointercapture', lost);
+    windowTarget?.removeEventListener?.('pointerup', pointerUp, true);
+    if (!disposed) lost();
     if (suppressContextMenu) surface.removeEventListener?.('contextmenu', contextMenu);
   };
   // Keep the binding on the node so Orrery's non-bubbling redispatch also reaches flight input.

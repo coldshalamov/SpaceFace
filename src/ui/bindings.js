@@ -6,6 +6,7 @@
 // out of sync with the actual handler. This is the lightweight "live binding registry" the spec asks
 // for: prompts render from this registry, not from literal key names.
 
+import { formatBindingCode } from '../data/inputBindingLabels.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import {
   GAMEPAD_DEFAULT_BINDINGS,
@@ -135,6 +136,7 @@ const TOUCH_LABEL_FOR = Object.freeze({
 });
 
 let _promptDevice = 'kbm';
+let _padRevision = 0;
 let _padMap = null;            // resolved gamepad action -> [std button names]
 let _padGlyphSet = 'xb';       // settings.controls.gamepad.glyphSet, pushed by the device arbiter
 let _padCaptureHandler = null; // Settings pad-remap capture (one at a time)
@@ -147,10 +149,13 @@ export function getPromptDevice() {
 }
 export function setGamepadPromptBindings(map) {
   _padMap = map || null;
+  _padRevision++;
 }
 export function setGamepadGlyphSet(set) {
   _padGlyphSet = normalizeGamepadGlyphSet(set);
+  _padRevision++;
 }
+export function getGamepadPromptRevision() { return _padRevision; }
 export function getGamepadGlyphSet() {
   return _padGlyphSet;
 }
@@ -190,5 +195,6 @@ export function promptLabel(action, device) {
     const label = TOUCH_LABEL_FOR[action];
     if (label) return `[ ${label} ]`;
   }
+  if (dev === 'kbm' && b?.code && /^Key[A-Z]$/.test(b.code) && !b.shift) return `[ ${formatBindingCode(b.code)} ]`;
   return b ? `[ ${b.label} ]` : '';
 }

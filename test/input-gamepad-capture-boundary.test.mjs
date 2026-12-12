@@ -83,7 +83,7 @@ function fixture({ cargoOpen = false, flight = false, simLane, connected = true 
   };
 }
 
-test('worker flight relabels prompts on neutral controller hot-plug', () => {
+test('worker flight relabels on the first pad gesture, never a neutral hot-plug', () => {
   const f = fixture({ flight: true, simLane: 'worker', connected: false });
   try {
     assert.equal(getPromptDevice(), 'kbm');
@@ -92,10 +92,14 @@ test('worker flight relabels prompts on neutral controller hot-plug', () => {
     f.plug();
     f.tick();
     assert.equal(f.gamepad.isConnected(), true);
-    assert.equal(getPromptDevice(), 'gamepad');
-    assert.equal(promptLabel('dock'), '[ ↑ ]');
+    assert.equal(getPromptDevice(), 'kbm');
     assert.equal(f.gamepad.lastActiveSeq, lastActivity);
     assert.equal(f.gamepad.helmGestureEdge, false);
+
+    f.button(7, true);
+    f.tick();
+    assert.equal(getPromptDevice(), 'gamepad');
+    assert.equal(promptLabel('dock'), '[ ↑ ]');
 
     f.keyboard();
     f.tick();

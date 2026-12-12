@@ -24,7 +24,7 @@ import {
   getGamepadCaptureHandler,
 } from './bindings.js';
 import { selectedWorldSiteTarget } from '../core/inputCapture.js';
-import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { readKeyboardLayout, resolveActionLabel } from '../data/inputBindingLabels.js';
 import { captureCommsReplayPad, resolveGamepadBindings } from '../systems/gamepad.js';
 import { MAP_FOCUS, openGalaxyMap, isMapScreenId } from './mapAuthority.js';
 import { targetDisplayName } from './targetPanel.js';
@@ -347,7 +347,13 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // keyboard act during pad flight still flips the chips, and a pad edge flips them back.
   const _deviceOrder = { kbm: 0, gamepad: -1, touch: -1 };
   let _deviceCounter = 0;
-  let _seenPadConnected = null;
+  const keyboard = globalThis.navigator?.keyboard;
+  if (keyboard?.getLayoutMap) {
+    const refresh = () => { void readKeyboardLayout(keyboard); };
+    refresh();
+    keyboard.addEventListener?.('layoutchange', refresh);
+    unsubscribers.push(() => keyboard.removeEventListener?.('layoutchange', refresh));
+  }
   let _seenPadSeq = -1;
   let _seenTouchSeq = -1;
   let _lastPromptDevice = 'kbm';
@@ -2025,24 +2031,20 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (ctx.touch && menusLive) {
       ctx.touch.tick(dt);
     }
-    // Mid-flight hot-plug can relabel the prompts without a helm gesture. Real activity
-    // below still takes precedence, and the first observation just establishes presence.
+    // Presence is not a gesture. On loss keep the last live device's hints until
+    // a real button or stick movement on the replacement takes them back.
     const padConnected = gp?.isConnected?.() === true;
-    if (padConnected && _seenPadConnected === false && state.mode === 'flight') noteDevice('gamepad');
-    _seenPadConnected = padConnected;
+    if (!padConnected) _deviceOrder.gamepad = -1;
     // PQ-164.01: fold new pad/touch activity edges into the prompt-device order. When both moved
     // this frame, the shared input sequence decides which was truly later.
     const padSeq = gp && Number.isFinite(gp.lastActiveSeq) ? gp.lastActiveSeq : -1;
     const tp = ctx.touch;
     const touchSeq = tp && Number.isFinite(tp.lastActiveSeq) ? tp.lastActiveSeq : -1;
-    if (padSeq !== _seenPadSeq && touchSeq !== _seenTouchSeq) {
-      if (padSeq < touchSeq) { noteDevice('gamepad'); noteDevice('touch'); }
-      else { noteDevice('touch'); noteDevice('gamepad'); }
-    } else if (padSeq !== _seenPadSeq) {
-      noteDevice('gamepad');
-    } else if (touchSeq !== _seenTouchSeq) {
-      noteDevice('touch');
-    }
+    const newPad = padConnected && padSeq >= 0 && padSeq !== _seenPadSeq;
+    const newTouch = touchSeq >= 0 && touchSeq !== _seenTouchSeq;
+    if (newTouch && (!newPad || touchSeq < padSeq)) noteDevice('touch');
+    if (newPad) noteDevice('gamepad');
+    if (newTouch && newPad && touchSeq >= padSeq) noteDevice('touch');
     _seenPadSeq = padSeq;
     _seenTouchSeq = touchSeq;
     syncPromptDevice();
