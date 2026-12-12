@@ -183,25 +183,40 @@ function planFerro(world, bodies, dt, out) {
   }
 }
 
+function elasticContacts(contacts) {
+  if (contacts.length < 2) return contacts;
+  // Body IDs include both numbers and authored names. Keep the lexical
+  // ordering of the old pair key, including 10 before 2 and stable ties.
+  const keys = new Map();
+  for (const c of contacts) {
+    if (!keys.has(c.aId)) keys.set(c.aId, String(c.aId));
+    if (!keys.has(c.bId)) keys.set(c.bId, String(c.bId));
+  }
+  return contacts.slice().sort((a, b) => {
+    const ax = keys.get(a.aId), bx = keys.get(b.aId);
+    if (ax !== bx) return ax < bx ? -1 : 1;
+    const az = keys.get(a.bId), bz = keys.get(b.bId);
+    return az < bz ? -1 : az > bz ? 1 : 0;
+  });
+}
+
+function canCompress(body) {
+  return body.laws.elastic && (body.phase === 'intact' || body.phase === 'shard');
+}
+
 function planElastic(world, bodies, contacts, dt, out) {
   const map = world.bodies;
   const compressed = new Set();
-  const ordered = [...contacts].sort((a, b) => {
-    const ak = `${a.aId}\0${a.bId}`;
-    const bk = `${b.aId}\0${b.bId}`;
-    return ak < bk ? -1 : ak > bk ? 1 : 0;
-  });
+  const ordered = elasticContacts(contacts);
   for (let i = 0; i < ordered.length; i++) {
     const contact = ordered[i];
     const a = map.get(contact.aId);
     const b = map.get(contact.bId);
     if (!a || !b) continue;
-    const elasticSide = [a, b]
-      .filter((body) => body.laws.elastic && (body.phase === 'intact' || body.phase === 'shard'))
-      .sort(byId);
-    if (elasticSide.length === 0) continue;
+    const aElastic = canCompress(a), bElastic = canCompress(b);
+    if (!aElastic && !bElastic) continue;
     out.lawEvals += 1;
-    const elastic = elasticSide[0];
+    const elastic = aElastic && (!bElastic || byId(a, b) <= 0) ? a : b;
     const other = elastic === a ? b : a;
     const closing = Math.min(BUDGET.speedCap, Math.max(0, finite(contact.closingSpeed)));
     if (!(closing > 0.05)) continue;
@@ -603,9 +618,9 @@ export function stepReactiveMatter(world, input = {}) {
     else out.chain.push(item);
   }
   world.deferred = [];
-  const lateBodies = sortedBodies(world);
-  considerVolatile(world, lateBodies, contacts, out);
-  considerBrittle(world, lateBodies, contacts, out);
+  // The drain below is the first point where reactions can replace bodies.
+  considerVolatile(world, bodies, contacts, out);
+  considerBrittle(world, bodies, contacts, out);
   drainQueue(world, out);
   world.dissipatedImpulse += out.dissipatedImpulse;
 

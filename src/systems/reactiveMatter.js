@@ -479,17 +479,27 @@ function adhesivePair(state, a, b) {
   return null;
 }
 
+// Both the bus and the physics receipts can carry this contact. Keep the
+// first copy for this tick and direction without concatenating entity IDs.
+function firstImpact(seen, row) {
+  let byA = seen.get(row.tick);
+  if (!byA) seen.set(row.tick, byA = new Map());
+  let targets = byA.get(row.aId);
+  if (!targets) byA.set(row.aId, targets = new Set());
+  if (targets.has(row.bId)) return false;
+  targets.add(row.bId);
+  return true;
+}
+
+function adhesiveOrder(a, b) {
+  return a.order < b.order ? -1 : a.order > b.order ? 1 : 0;
+}
+
 // A gentle contact while polymers are aboard is the spray. A hard strike, a
 // distant contact, or an empty hold leaves the hull bare — a miss is not a status.
 function commitAdhesive(state, world, deposits, dt) {
   const notices = [];
-  const rows = deposits.slice().sort((p, q) => {
-    const ps = String(p.target && (p.target.data?.reactiveMatter?.key ?? p.target.id));
-    const qs = String(q.target && (q.target.data?.reactiveMatter?.key ?? q.target.id));
-    if (ps < qs) return -1;
-    if (ps > qs) return 1;
-    return 0;
-  });
+  const rows = deposits.sort(adhesiveOrder);
   const seen = new Set();
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -538,7 +548,7 @@ export const reactiveMatter = {
     // object stepReactiveMatter reads synchronously.
     this._contacts = [];
     this._deposits = [];
-    this._contactSeen = new Set();
+    this._contactSeen = new Map();
     this._stepInput = { dt: 0, contacts: this._contacts };
     this._off = [];
     if (ctx.bus && typeof ctx.bus.on === 'function') {
@@ -596,12 +606,17 @@ export const reactiveMatter = {
       const row = pending[i];
       const a = state.entities.get(row.aId), b = state.entities.get(row.bId);
       if (!a?.data?.reactiveMatter && !b?.data?.reactiveMatter) continue;
-      const key = `${row.tick}:${String(row.aId)}:${String(row.bId)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      contacts.push({ ...row, aId: ensureCounterpart(world, a), bId: ensureCounterpart(world, b) });
+      if (!firstImpact(seen, row)) continue;
+      // copyImpact already made this private to the material step.
+      row.aId = ensureCounterpart(world, a);
+      row.bId = ensureCounterpart(world, b);
+      contacts.push(row);
       const pair = adhesivePair(state, a, b);
-      if (pair) deposits.push({ player: pair.player, target: pair.target, closing: row.closingSpeed });
+      if (pair) {
+        pair.closing = row.closingSpeed;
+        pair.order = String(pair.target?.data?.reactiveMatter?.key ?? pair.target?.id);
+        deposits.push(pair);
+      }
     }
     // splice(0) allocated a drained array every tick even with nothing pending; rows pushed
     // mid-drain (none today — the loop never emits) would stay queued via the fallback splice.

@@ -749,10 +749,17 @@ export function recordImpulseProvenance(entity, input = {}) {
   });
   RECENT_IMPULSES.set(entity, record);
   IMPULSE_PROVENANCE_GENERATION = (IMPULSE_PROVENANCE_GENERATION + 1) >>> 0 || 1;
-  const history = RECENT_IMPULSE_HISTORY.get(entity) || EMPTY_IMPULSE_HISTORY;
-  const next = history.slice(Math.max(0, history.length - IMPULSE_PROVENANCE_HISTORY_LIMIT + 1));
-  next.push(record);
-  RECENT_IMPULSE_HISTORY.set(entity, Object.freeze(next));
+  let history = RECENT_IMPULSE_HISTORY.get(entity);
+  if (!history) {
+    history = { rows: [], head: 0, view: null };
+    RECENT_IMPULSE_HISTORY.set(entity, history);
+  }
+  if (history.rows.length < IMPULSE_PROVENANCE_HISTORY_LIMIT) history.rows.push(record);
+  else {
+    history.rows[history.head] = record;
+    history.head = (history.head + 1) % IMPULSE_PROVENANCE_HISTORY_LIMIT;
+  }
+  history.view = null;
   // SWARM-TRUTH-1: automatically stamp assist-chain root on deliberate verbs, or propagate
   // an explicit assistChain passed by chain producers (collisions, cook-offs, blasts).
   // Passive bumps ('direct_contact', 'environment') never open a root chain.
@@ -879,8 +886,17 @@ export function markKickStampSpent(entity, stamp) {
 export function readRecentImpulseProvenanceHistory(entity, tick, maxAgeTicks = IMPULSE_PROVENANCE_MAX_AGE_TICKS,
   observeOnly = false) {
   if (!entity || typeof entity !== 'object') return EMPTY_IMPULSE_HISTORY;
-  const history = RECENT_IMPULSE_HISTORY.get(entity) || EMPTY_IMPULSE_HISTORY;
-  if (history.length === 0) return history;
+  const ring = RECENT_IMPULSE_HISTORY.get(entity);
+  if (!ring) return EMPTY_IMPULSE_HISTORY;
+  // The immutable view can outlive the next collision. Build it only for a
+  // reader and share it until a write or destructive age filter changes it.
+  if (!ring.view) {
+    const rows = ring.rows;
+    const ordered = new Array(rows.length);
+    for (let i = 0; i < rows.length; i++) ordered[i] = rows[(ring.head + i) % rows.length];
+    ring.view = Object.freeze(ordered);
+  }
+  const history = ring.view;
   const now = nonNegativeInteger(tick);
   const maxAge = nonNegativeInteger(maxAgeTicks);
   let recent = null;
@@ -900,9 +916,11 @@ export function readRecentImpulseProvenanceHistory(entity, tick, maxAgeTicks = I
     RECENT_IMPULSE_HISTORY.delete(entity);
     return EMPTY_IMPULSE_HISTORY;
   }
-  const frozen = Object.freeze(recent);
-  RECENT_IMPULSE_HISTORY.set(entity, frozen);
-  return frozen;
+  ring.head = 0;
+  ring.rows.length = recent.length;
+  for (let i = 0; i < recent.length; i++) ring.rows[i] = recent[i];
+  ring.view = Object.freeze(recent);
+  return ring.view;
 }
 
 export function clearImpulseProvenance(entity) {

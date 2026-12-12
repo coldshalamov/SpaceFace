@@ -42,9 +42,14 @@ export function materializeSpectrum(model, state, helpers, saved = []) {
   refreshSpectrumBodies(model, state);
 }
 
+const liveScratch = new WeakMap();
 export function refreshSpectrumBodies(model, state) {
   if (!model?.liveBound) return;
-  const def = model.liveDefinition, rows = new Map();
+  let scratch = liveScratch.get(model);
+  if (!scratch) liveScratch.set(model, scratch = { rows: new Map(), towed: new Set() });
+  const def = model.liveDefinition, { rows, towed } = scratch;
+  rows.clear();
+  towed.clear();
   for (const binding of model.bindings || []) {
     const entity = state.entities.get(binding.entityId);
     if (entity?.data?.spectrumCaseId === model.caseId && entity.data.spectrumKey === binding.key
@@ -68,28 +73,37 @@ export function refreshSpectrumBodies(model, state) {
   poses.body = def.bodyId === 'sled' ? pose(rows.get('body:sled')) : poses.emitters[def.bodyId];
   model.livePoses = poses;
   const player = state.entities.get(state.playerId);
+  if (player?.pos && def.props.length) {
+    const links = state.combat?.attachments?.byId;
+    for (const id in links) {
+      const a = links[id];
+      if (a?.state === 'active' && (a.ownerId === state.playerId || a.controllerId === state.playerId)) {
+        towed.add(a.targetId);
+      }
+    }
+  }
   for (const prop of def.props) {
     const entity = rows.get(`prop:${prop.id}`), p = pose(entity);
     if (!p || !player?.pos) continue;
-    const latched = Object.values(state.combat?.attachments?.byId || {}).some((a) => a?.state === 'active'
-      && a.targetId === entity.id && (a.ownerId === state.playerId || a.controllerId === state.playerId));
-    observeSpectrumTow(model, prop.id, p, player.pos, state.simTime, latched);
+    observeSpectrumTow(model, prop.id, p, player.pos, state.simTime, towed.has(entity.id));
   }
+}
+
+function driveOrbit(model, state, dt, row, key) {
+  const binding = model.bindings?.find(b => b.key === key);
+  const entity = binding && state.entities.get(binding.entityId);
+  if (!entity || entity.alive === false || entity.occupantGeneration !== binding.generation) return;
+  const dx = row.center.x - entity.pos.x, dz = row.center.z - entity.pos.z;
+  const omega2 = row.omega * row.omega;
+  queuePhysicsImpulse(entity, { x: dx * omega2 * entity.mass * dt, y: 0, z: dz * omega2 * entity.mass * dt },
+    { source: 'spectrum-orbit', tick: state.tick, dt, continuous: true });
 }
 
 export function driveSpectrumBodies(model, state, dt) {
   if (!model?.liveBound || !Number.isFinite(dt) || dt <= 0) return;
   const def = model.liveDefinition;
-  const arcs = [...def.emitters.filter((row) => row.motion === 'arc').map((row) => ({ ...row, key: `emitter:${row.id}` })),
-    ...def.occluders.filter((row) => row.motion === 'sweep').map((row) => ({ ...row, key: `occluder:${row.id}` }))];
-  for (const row of arcs) {
-    const binding = model.bindings?.find((b) => b.key === row.key), entity = state.entities.get(binding?.entityId);
-    if (!entity || entity.alive === false || entity.occupantGeneration !== binding.generation) continue;
-    const dx = row.center.x - entity.pos.x, dz = row.center.z - entity.pos.z;
-    const omega2 = row.omega * row.omega;
-    queuePhysicsImpulse(entity, { x: dx * omega2 * entity.mass * dt, y: 0, z: dz * omega2 * entity.mass * dt },
-      { source: 'spectrum-orbit', tick: state.tick, dt, continuous: true });
-  }
+  for (const row of def.emitters) if (row.motion === 'arc') driveOrbit(model, state, dt, row, `emitter:${row.id}`);
+  for (const row of def.occluders) if (row.motion === 'sweep') driveOrbit(model, state, dt, row, `occluder:${row.id}`);
 }
 
 export function captureSpectrumBodies(model, state) {

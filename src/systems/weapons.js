@@ -484,15 +484,15 @@ export function foldShotIntoYoungestPlayerRow(state, ownerId, weaponId, damage, 
   const lane = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles)
     ? index.projectiles
     : (state.entityList || []);
+  if (lane.length < PLAYER_PROJECTILE_FOLD_CAP) return null;
   let live = 0;
   let target = null;
   for (let i = lane.length - 1; i >= 0; i--) {
     const row = lane[i];
     if (!row || row.alive === false || row.type !== 'projectile' || row.ownerId !== ownerId) continue;
     live += 1;
-    if (target) continue;
-    const d = row.data;
-    if (d && d.kind === 'bullet' && d.weaponId === weaponId) target = row;
+    if (!target && row.data?.kind === 'bullet' && row.data.weaponId === weaponId) target = row;
+    if (target && live >= PLAYER_PROJECTILE_FOLD_CAP) break;
   }
   if (live < PLAYER_PROJECTILE_FOLD_CAP || !target) return null;
   const d = target.data;
@@ -514,6 +514,10 @@ export function foldShotIntoYoungestPlayerRow(state, ownerId, weaponId, damage, 
   d.foldCount = (d.foldCount | 0) + 1;
   return target;
 }
+
+function numericBodyId(body) { return typeof body.id === 'number'; }
+function numericBodyOrder(a, b) { return a.id - b.id; }
+function seekerOrder(a, b) { return a.seekKey < b.seekKey ? -1 : a.seekKey > b.seekKey ? 1 : 0; }
 
 function publishWeaponsQuiet(state, latched) {
   const rt = state.weaponRuntime || (state.weaponRuntime = {});
@@ -2264,8 +2268,20 @@ export const weapons = {
         contains: (body) => body.type !== 'projectile'
           && weaponConeContainsBody(origin, dir, range, def.coneHalfAngleDeg, body),
       });
-    bodies.sort((a, b) => typeof a.id === 'number' && typeof b.id === 'number'
-      ? a.id - b.id : String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
+    if (bodies.length > 1) {
+      if (bodies.every(numericBodyId)) bodies.sort(numericBodyOrder);
+      else {
+        // Authored Adventure bodies can mix named and numeric IDs.
+        const keys = this._coneIds || (this._coneIds = new Map());
+        for (const body of bodies) keys.set(body.id, String(body.id));
+        bodies.sort((a, b) => {
+          if (numericBodyId(a) && numericBodyId(b)) return numericBodyOrder(a, b);
+          const left = keys.get(a.id), right = keys.get(b.id);
+          return left < right ? -1 : left > right ? 1 : 0;
+        });
+        keys.clear();
+      }
+    }
     const kernel = getCombatKernel(this.ctx);
     const damage = (w.dmg != null ? w.dmg : def.dmg)
       * (e.id === state.playerId ? swarmChainDamageScale(state) : 1)
@@ -2378,13 +2394,16 @@ export const weapons = {
     if (def && def.swarmSeekers === true && isMissile && volley.emitted.length > 0) {
       const scratch = this._attackQueryScratch || (this._attackQueryScratch = []);
       const range = w.range != null ? w.range : def.range || 600;
-      const candidates = collectAttackCandidates(state, e.pos, range, scratch, e.id, e.team)
-        .map((c) => c.id)
-        .sort();
-      seekTargets = [];
-      if (tgt && tgt.id != null) seekTargets.push(tgt.id);
-      for (const id of candidates) if (!seekTargets.includes(id)) seekTargets.push(id);
-      if (!seekTargets.length) seekTargets = null;
+      const candidates = collectAttackCandidates(state, e.pos, range, scratch, e.id, e.team);
+      // Candidate records belong to this volley. Preserve the old lexical
+      // order (10 before 2), including the primary lock in the first seat.
+      const seen = this._seekerIds || (this._seekerIds = new Set());
+      seen.clear();
+      if (tgt?.id != null) seen.add(tgt.id);
+      for (const c of candidates) c.seekKey = String(c.id);
+      candidates.sort(seekerOrder);
+      for (const c of candidates) seen.add(c.id);
+      if (seen.size) seekTargets = Array.from(seen);
     }
     // Echo (SEED-SW-10): while the run owns the record, a fitted player gun duplicates
     // every fifth emitted projectile — deterministic per gun (`w._echoShots`), identical

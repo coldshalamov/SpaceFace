@@ -272,7 +272,10 @@ function buildResult(runtime, def, telemetry, command, events, cut, energyCost =
   };
 }
 
+// Only frozen definitions prepared by this module can take the fast path.
+const preparedDefs = new WeakSet();
 function normalizeDef(defLike = {}) {
+  if (preparedDefs.has(defLike)) return defLike;
   const d = { ...DEFAULT_MASSLINE_DEF, ...(defLike || {}), visual: { ...DEFAULT_MASSLINE_DEF.visual, ...((defLike && defLike.visual) || {}) } };
   d.minLength = positive(d.minLength, DEFAULT_MASSLINE_DEF.minLength);
   d.maxLength = Math.max(d.minLength, positive(d.maxLength, DEFAULT_MASSLINE_DEF.maxLength));
@@ -286,9 +289,8 @@ function normalizeDef(defLike = {}) {
 export function scaleMasslineDefForClass(defLike, classIndex) {
   const def = normalizeDef(defLike);
   const idx = Math.max(1, Math.min(8, Math.floor(Number(classIndex) || 1)));
-  if (idx <= 1) return def;
   const mult = LINE_CLASS_BUDGET_MULT[idx] || 1.0;
-  return {
+  const prepared = idx <= 1 ? def : {
     ...def,
     maxTension: def.maxTension * mult,
     maxYank: (def.maxYank || 420) * mult,
@@ -297,6 +299,9 @@ export function scaleMasslineDefForClass(defLike, classIndex) {
     reelOutSpeed: def.reelOutSpeed * mult,
     maxLength: def.maxLength * (1 + 0.12 * (idx - 1)),
   };
+  Object.freeze(prepared.visual);
+  preparedDefs.add(prepared);
+  return Object.freeze(prepared);
 }
 
 const LINE_CLASS_BUDGET_MULT = Object.freeze({ 1: 1.0, 2: 1.35, 3: 1.8, 4: 2.4, 5: 3.2, 6: 4.3, 7: 5.8, 8: 8.0 });

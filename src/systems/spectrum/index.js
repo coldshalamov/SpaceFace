@@ -134,19 +134,21 @@ export const spectrum = {
     if (!model || !model.caseId) return;
     if (model.liveBound) refreshSpectrumBodies(model, state);
     if (this._pendingResult) { this.bus.emit('signal:scanResults', this._pendingResult); this._pendingResult = null; }
+    let before = -1;
+    if (!model.resolved && state.mode === 'flight' && state.timeScale > 0) {
+      driveSpectrumBodies(model, state, _dt);
+      if (state.input?.actions?.brake || state.input?.brake) {
+        const player = playerOf(state);
+        if (player?.pos) {
+          before = model.receipts.length;
+          applyBrake(model, player.pos, player.vel || { x: 0, z: 0 }, state.simTime || 0);
+        }
+      }
+    }
+    // A braking frame publishes and announces the same post-brake view.
     state.spectrumPublic = publicSpectrum(model);
-    if (model.resolved) { this._emitResolved(); return; }
-    if (state.mode !== 'flight' || !(state.timeScale > 0)) return;
-    driveSpectrumBodies(model, state, _dt);
-    const actions = state.input && state.input.actions;
-    if (!actions?.brake && !state.input?.brake) return;
-    const player = playerOf(state);
-    if (!player || !player.pos) return;
-    const before = model.receipts.length;
-    const result = applyBrake(model, player.pos, player.vel || { x: 0, z: 0 }, state.simTime || 0);
-    this._flushReceipts(before);
-    if (result && result.resolved) this._emitResolved();
-    state.spectrumPublic = publicSpectrum(model);
+    if (before >= 0) this._flushReceipts(before);
+    if (model.resolved) this._emitResolved(state.spectrumPublic);
   },
 
   _resolveLiveOpening(state) {
@@ -332,9 +334,8 @@ export const spectrum = {
     }
   },
 
-  _emitResolved() {
+  _emitResolved(view = publicSpectrum(this.state?.spectrum)) {
     const model = this.state && this.state.spectrum;
-    const view = publicSpectrum(model);
     if (!view || !this.bus) return;
     const key = `${model.sectorId || 'isolated'}:${model.caseId}:${model.armedAt}`;
     if (this._resolvedKeys.has(key)) return;

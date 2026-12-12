@@ -440,7 +440,7 @@ export class TacticalAIStack {
     }
 
     const resultSquads = this.freezeResults ? squads.slice() : squads;
-    const resultDecisions = this.freezeResults ? decisions.sort(compareDecisionEntity) : decisions;
+    const resultDecisions = this.freezeResults ? sortRosterRows(decisions, true) : decisions;
     const result = freeze({
       version: AI_CONTRACT_VERSION,
       tick,
@@ -709,7 +709,7 @@ function normalizeRoster(value, freezeResults = true) {
   if (!Array.isArray(value)) throw new TypeError('ports.roster.listSquads() must return an array');
   if (value[NORMALIZED_ROSTER_FLAG] === true) return value;
   const freeze = freezeResults ? Object.freeze : identity;
-  return value.map((squad, squadIndex) => {
+  const squads = value.map((squad, squadIndex) => {
     if (!squad || squad.id == null) throw new TypeError(`squad ${squadIndex} requires id`);
     if (!Array.isArray(squad.members) || squad.members.length === 0) throw new TypeError(`squad ${squad.id} requires members`);
     const members = squad.members.map((member, memberIndex) => {
@@ -742,12 +742,14 @@ function normalizeRoster(value, freezeResults = true) {
       factionBehavior: normalizeFactionBehaviorProfile(squad.factionBehavior),
       members: freeze(members),
     });
-  }).sort((a, b) => stableId(a.id).localeCompare(stableId(b.id)));
+  });
+  return sortRosterRows(squads);
 }
 
 function uniqueMembers(roster, alreadySorted = false, out = null, seen = null) {
   const members = out || [];
   const seenIds = seen || new Set();
+  const keys = alreadySorted ? null : new Map();
   members.length = 0;
   seenIds.clear();
   for (const squad of roster) {
@@ -755,10 +757,11 @@ function uniqueMembers(roster, alreadySorted = false, out = null, seen = null) {
       const key = stableId(member.id);
       if (seenIds.has(key)) continue;
       seenIds.add(key);
+      keys?.set(member, key);
       members.push(member);
     }
   }
-  return alreadySorted ? members : members.sort((a, b) => stableId(a.id).localeCompare(stableId(b.id)));
+  return alreadySorted ? members : sortRosterRows(members, false, keys);
 }
 
 function rosterSignature(squad) {
@@ -788,10 +791,17 @@ function identity(value) {
   return value;
 }
 
-function compareDecisionEntity(a, b) {
-  const ak = stableId(a && a.entityId);
-  const bk = stableId(b && b.entityId);
-  return ak < bk ? -1 : (ak > bk ? 1 : 0);
+function sortRosterRows(rows, decisions = false, keys = null) {
+  if (rows.length < 2) return rows;
+  if (!keys) {
+    keys = new Map();
+    for (const row of rows) keys.set(row, stableId(decisions ? row?.entityId : row.id));
+  }
+  return rows.sort((a, b) => {
+    const ak = keys.get(a), bk = keys.get(b);
+    // Roster ports use locale order. Frozen decision records use code-unit order.
+    return decisions ? (ak < bk ? -1 : ak > bk ? 1 : 0) : ak.localeCompare(bk);
+  });
 }
 
 function retickDecision(decision, tick, doctrine = decision && decision.combatDoctrine) {

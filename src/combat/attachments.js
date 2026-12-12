@@ -379,8 +379,8 @@ export function automaticMasslineBreakAllowed(def, owner, target) {
 // winch/heat/reel policy comes from the generated DEFAULT_MASSLINE_DEF. Heavy targets still stall
 // the winch through mass-ratio physics. Automatic overload failure is enabled only by the explicit
 // endpoint policy passed below, never inferred from ordinary load.
-function masslineDefFor(def, tetherPolicy = null, automaticBreak = true) {
-  const breakPolicy = tetherPolicy && tetherPolicy.break;
+const masslineDefs = new WeakMap();
+function masslineDefFor(attachment, def, tetherPolicy, breakPolicy, automaticBreak, lineClass) {
   const brk = breakPolicy || (def && def.break) || {};
   const reelRate = Number.isFinite(tetherPolicy && tetherPolicy.reelRate)
     ? tetherPolicy.reelRate
@@ -394,18 +394,30 @@ function masslineDefFor(def, tetherPolicy = null, automaticBreak = true) {
   const overloadGraceS = Number.isFinite(authoredGrace) && authoredGrace > 0 ? authoredGrace : 0.22;
   const authoredCat = def && def.massline && Number(def.massline.catastrophicRatio);
   const catastrophicRatio = Number.isFinite(authoredCat) && authoredCat > 1 ? authoredCat : 1.75;
-  return {
-    minLength: Number.isFinite(def && def.minLength) ? def.minLength : undefined,
+  // Watch the effective values, including in-place policy edits and the
+  // pilot's current Line Class. A saved/rebound attachment gets a fresh key.
+  const minLength = Number.isFinite(def && def.minLength) ? def.minLength : undefined;
+  const maxTension = Number.isFinite(brk.maxTension) ? brk.maxTension : 140;
+  const maxImpulse = Number.isFinite(brk.maxImpulse) ? brk.maxImpulse : 90;
+  const maxYank = Number.isFinite(brk.maxYank) ? brk.maxYank : 420;
+  const cached = masslineDefs.get(attachment);
+  if (cached && cached.lineClass === lineClass && cached.minLength === minLength
+    && cached.maxLength === maxLength && cached.reelRate === reelRate && cached.maxTension === maxTension
+    && cached.maxImpulse === maxImpulse && cached.maxYank === maxYank && cached.overloadGraceS === overloadGraceS
+    && cached.catastrophicRatio === catastrophicRatio && cached.automaticBreak === automaticBreak) return cached.value;
+  const value = scaleMasslineDefForClass({
+    minLength,
     maxLength: maxLength == null ? undefined : maxLength,
     reelInSpeed: reelRate == null ? undefined : reelRate,
     reelOutSpeed: reelRate == null ? undefined : reelRate,
-    maxTension: Number.isFinite(brk.maxTension) ? brk.maxTension : 140,
-    maxImpulse: Number.isFinite(brk.maxImpulse) ? brk.maxImpulse : 90,
-    maxYank: Number.isFinite(brk.maxYank) ? brk.maxYank : 420,
+    maxTension, maxImpulse, maxYank,
     overloadGraceS,
     catastrophicRatio,
     automaticBreak: automaticBreak !== false,
-  };
+  }, lineClass);
+  masslineDefs.set(attachment, { lineClass, minLength, maxLength, reelRate, maxTension,
+    maxImpulse, maxYank, overloadGraceS, catastrophicRatio, automaticBreak, value });
+  return value;
 }
 
 export function createAttachmentService(context) {
@@ -429,10 +441,10 @@ export function createAttachmentService(context) {
       // revision can repeat across a restore, so read the mirrored map live.
       if (!hasAttachmentKeys(map)) return EMPTY_ATTACHMENTS;
       const rows = Object.values(map);
-      return (activeOnly ? rows.filter(isActiveAttachment) : rows).sort(byId);
+      return sortAttachments(activeOnly ? rows.filter(isActiveAttachment) : rows);
     }
     if (orderedFor !== container || orderedMap !== map || orderedRevision !== revision) {
-      orderedCache = Object.values(map).sort(byId);
+      orderedCache = sortAttachments(Object.values(map));
       activeCache = orderedCache.filter(isActiveAttachment);
       orderedFor = container;
       orderedMap = map;
@@ -1169,8 +1181,7 @@ export function createAttachmentService(context) {
         // bit-identical to the proven envelope). NPC lines and the legacy 47-A def never scale.
         const lineClassIndex = attachment.ownerId === state.playerId
           ? (state.lineProgression && state.lineProgression.classIndex) || 1 : 1;
-        const masslineDef = scaleMasslineDefForClass(
-          masslineDefFor(def, { ...activePolicy, break: breakPolicy }, automaticBreak), lineClassIndex);
+        const masslineDef = masslineDefFor(attachment, def, activePolicy, breakPolicy, automaticBreak, lineClassIndex);
         if (!attachment.masslineRuntime) {
           // Seed the winch from the ACTUAL attachment rest length, not the def's defaultLength,
           // so a neutral (no-reel) command holds the engagement distance rather than drifting the
@@ -1356,7 +1367,7 @@ export function createAttachmentService(context) {
   }
 
   function selectSocket(runtime, requiredTags, explicitId, entityId, ignoreAttachmentId = null) {
-    const sockets = runtime && runtime.sockets ? Object.values(runtime.sockets).sort(byId) : [];
+    const sockets = runtime && runtime.sockets ? sortAttachments(Object.values(runtime.sockets)) : [];
     const required = new Set(requiredTags || []);
     for (const socket of sockets) {
       if (explicitId && socket.id !== explicitId) continue;
@@ -1494,8 +1505,21 @@ function hasAttachmentKeys(map) {
   return false;
 }
 
-function byId(a, b) {
-  return compareText(String(a.id), String(b.id));
+function sortAttachments(rows, broken = false) {
+  if (rows.length < 2) return rows;
+  // Live handles are already strings. Legacy numeric sockets also sort lexically.
+  let keys;
+  for (const row of rows) {
+    if (typeof row.id !== 'string') (keys ||= new Map()).set(row.id, String(row.id));
+  }
+  return rows.sort((a, b) => {
+    if (broken) {
+      const aTick = Number.isInteger(a.brokenTick) ? a.brokenTick : -1;
+      const bTick = Number.isInteger(b.brokenTick) ? b.brokenTick : -1;
+      if (aTick !== bTick) return aTick - bTick;
+    }
+    return compareText(keys?.get(a.id) ?? a.id, keys?.get(b.id) ?? b.id);
+  });
 }
 
 function isActiveAttachment(attachment) {
@@ -1505,11 +1529,7 @@ function isActiveAttachment(attachment) {
 function pruneBrokenAttachmentHistory(byId) {
   const broken = Object.values(byId || {}).filter((attachment) => attachment && attachment.state === 'broken');
   if (broken.length <= BROKEN_ATTACHMENT_HISTORY_LIMIT) return false;
-  broken.sort((a, b) => {
-    const aTick = Number.isInteger(a.brokenTick) ? a.brokenTick : -1;
-    const bTick = Number.isInteger(b.brokenTick) ? b.brokenTick : -1;
-    return aTick - bTick || compareText(String(a.id), String(b.id));
-  });
+  sortAttachments(broken, true);
   const remove = broken.length - BROKEN_ATTACHMENT_HISTORY_LIMIT;
   for (let i = 0; i < remove; i++) delete byId[broken[i].id];
   return true;
