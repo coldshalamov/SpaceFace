@@ -752,7 +752,7 @@ import {
   collectOpeningEntityRootCandidatesSteps,
   collectOpeningShadowCasterRootCandidatesSteps,
   openingCompileIssueKey,
-  openingPreparedLeafKey,
+  recordOpeningDraws, openingPreparationContext, openingPreparationDelta,
   resolveTouchDrawableSession,
   openingAdmissionSubjects,
 } from './runtime/openingAdmissionPlanning.js';
@@ -11582,24 +11582,17 @@ export const render = {
         return result;
       });
     };
-    const openingResourceContext = () => `${state.contextRestoreSeq || 0}`
-      + `:${this._envMap?.uuid || ''}:${this._shadowDepthEnabled()}:${POST_PROCESS_ROUTE.GRAPH}`;
-    // The run/admission serial is not a GPU input: the same untouched objects remain proven
-    // across a same-sector Again. Physical invalidation belongs to the context below (context
-    // restore, environment, shadow mode and post route) plus the leaf's own strict versions.
-    const openingStampContext = () => openingResourceContext();
+    const openingResourceContext = () => openingPreparationContext(
+      renderer, this._envMap || scene.environment, this._renderGraph?.sceneTarget, POST_PROCESS_ROUTE.GRAPH,
+      currentResidencyContextGeneration(), shadowCensusEpoch(), this._shadowDepthEnabled(),
+    );
     state.render.openingResourceContext = () => rendererGenerationIsActive() && !this._contextLost
       && this._contextRecovery?.pending !== true ? openingResourceContext() : null;
     const rememberOpeningPreparedLeaves = (root, drawnIds) => {
-      if (state.mode !== 'loading' || !root || !drawnIds.size) return;
-      const stamps = getLoadSession(this).picture.preparedLeaves || (getLoadSession(this).picture.preparedLeaves = new WeakMap());
-      const context = openingStampContext();
-      const remember = (leaf) => {
-        if (!drawnIds.has(leaf.uuid)) return;
-        const key = openingPreparedLeafKey(leaf, context);
-        if (key) stamps.set(leaf, key);
-      };
-      if (root.traverse) root.traverse(remember); else remember(root);
+      if (state.mode !== 'loading' || !root || !drawnIds.size || !rendererGenerationIsActive()) return;
+      const picture = getLoadSession(this).picture;
+      const stamps = picture.preparedLeaves ??= new WeakMap();
+      recordOpeningDraws(root, drawnIds, stamps, openingResourceContext());
     };
     this._rememberOpeningPreparedLeaves = rememberOpeningPreparedLeaves;
     // Loading-shell form of the touch above: one render draws the whole group on the same target.
@@ -11612,14 +11605,21 @@ export const render = {
       // around the synchronous submitted draw: another group must never capture these
       // ancestors' temporary warm visibility as their live state (idle rifts/beam pools).
       const restores = [];
+      let result;
       try {
         for (const subject of list) restores.push(revealSubjectWithAncestors(subject));
-        return this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, list, cam.obj, scene, {
+        result = this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, list, cam.obj, scene, {
           drawableSession, scissorForWarmup: scissorForWarmup && state.mode === 'loading',
         });
       } finally {
         for (let index = restores.length - 1; index >= 0; index--) restores[index]();
       }
+      // Record this call's actual draws after restoring temporary counts,
+      // before another async job can refit a material or instance slot.
+      if (result?.drawnLeafIds?.length && !result.incomplete && !result.contextLost && !result.skipped) {
+        rememberOpeningPreparedLeaves(list, new Set(result.drawnLeafIds));
+      }
+      return result;
     };
     const admissionPaceYield = () => yieldToNextPresent({ boundMs: FLIGHT_ADMISSION_PRESENT_BOUND_MS });
     // The session mint is an O(scene) drawable enumeration — pace its Steps twin
@@ -13410,6 +13410,21 @@ export const render = {
       lightSigFor: () => this._depthCollectLightSig(scene),
       stagingName: 'SF_OpeningShadowPipelineAdmission',
     }, yieldToBrowser);
+    const parallelOpeningColor = () => state.mode === 'loading' && renderer.isWebGLRenderer === true
+      && typeof renderer.compile === 'function' && renderer.extensions?.get?.('KHR_parallel_shader_compile');
+    const compileOpeningLeaves = (leaves, compileOptions) => {
+      const restores = [];
+      try {
+        for (const leaf of leaves) {
+          if (this._envMap) bindEnvironmentToStandardMaterials(leaf, this._envMap);
+          restores.push(revealSubjectWithAncestors(leaf));
+        }
+        const { subject } = openingColorCompileUnit(leaves, 0, leaves.length);
+        return this._compilePostRoute(POST_PROCESS_ROUTE.GRAPH, subject, cam.obj, scene, compileOptions);
+      } finally {
+        for (let i = restores.length - 1; i >= 0; i--) restores[i]();
+      }
+    };
     const compileOpeningSubmissionPlan = async (plan, options = {}) => {
       const assertActive = () => {
         if (!rendererGenerationIsActive() || (options.isActive && !options.isActive())) {
@@ -13496,10 +13511,9 @@ export const render = {
       const allSubjects = openingAdmissionSubjects(subjects, pooledSubjects, scene, {
         mobileFirstPicture: isMobileRenderContext() && !survivalRunHoldsArena(state),
       });
-      const deltaSubjects = options.strict === true ? allSubjects.filter((subject) => {
-        const key = openingPreparedLeafKey(subject, openingStampContext());
-        return !key || getLoadSession(this).picture.preparedLeaves?.get(subject) !== key;
-      }) : allSubjects;
+      const deltaSubjects = options.strict === true
+        ? openingPreparationDelta(allSubjects, getLoadSession(this).picture.preparedLeaves, openingResourceContext())
+        : allSubjects;
       // Chunked like the seal/rockPool legs — the full opening draw set is the largest
       // subject list in the run; a monolithic dedupe lands inside the veil-lift frame.
       const unitSeenMaterials = new Set();
@@ -13533,35 +13547,20 @@ export const render = {
       // One bounded task issues a group of exact color leaves. Hidden
       // ancestors can carry lights, so only visible paths may share a light
       // census. A hidden path keeps the original one-subject reveal.
-      const parallelColor = state.mode === 'loading' && renderer.isWebGLRenderer === true
-        && typeof renderer.compile === 'function' && renderer.extensions?.get?.('KHR_parallel_shader_compile');
-      const compileExactLeaves = (leaves, compileOptions) => {
-        assertActive();
-        const restores = [];
-        try {
-          for (const leaf of leaves) {
-            if (this._envMap) bindEnvironmentToStandardMaterials(leaf, this._envMap);
-            restores.push(revealSubjectWithAncestors(leaf));
-          }
-          const { subject } = openingColorCompileUnit(leaves, 0, leaves.length);
-          return this._compilePostRoute(route, subject, cam.obj, scene, compileOptions);
-        } finally {
-          // Do not leave a dormant emitter visible while the driver links.
-          for (let i = restores.length - 1; i >= 0; i--) restores[i]();
-        }
-      };
+      const parallelColor = parallelOpeningColor();
       const result = deltaSubjects.length > 0
         ? await admitOpeningUnitsAcrossSlices({
           units,
           renderer,
           strict: options.strict === true,
           isActive: () => { assertActive(); return true; },
+          issueKeyFor: openingCompileIssueKey,
           beginReadinessBatch: () => {
             const batch = beginScenePipelineReadinessBatch(renderer);
             if (batch?.paceQueue?.submit) batch.submit = batch.paceQueue.submit;
             return batch;
           },
-          compileLeaves: parallelColor ? compileExactLeaves : null,
+          compileLeaves: parallelColor ? compileOpeningLeaves : null,
           requireVisibleParents: true,
           compileOne: async (subject, compileOptions = {}) => {
             // The env stamp is visibility-independent — pace it outside the
@@ -13581,17 +13580,16 @@ export const render = {
         : { skipped: true, reason: 'empty opening draw set' };
       const shadowResult = await warmOpeningShadowPipelines(allSubjects);
       assertActive();
-      const drawnIds = new Set();
-      for (const row of result.results || []) {
-        for (const id of row.touched?.drawnLeafIds || []) drawnIds.add(id);
-      }
-      for (const subject of deltaSubjects) rememberOpeningPreparedLeaves(subject, drawnIds);
+      const programTable = Object.freeze({ table: admittedKeys.size,
+        issued: (result.issued || 0) - (result.issueDedupeSkips || 0),
+        incomplete: result.incomplete ? 1 : 0, skipped: deltaSubjects.length === 0 });
       // A superseded drain resolving last must not clobber the live ceremony's
       // admission keys — same guard the capture/receipt stamps carry.
       if (!admissionStale()) getLoadSession(this).picture.shadowAdmission = shadowResult;
       this._firstPresentGpuReady = true;
       return {
         schema: plan.schema,
+        programTable,
         drawLeaves: subjects.length,
         materials: units.materialCount,
         geometries: units.geometryCount,
@@ -18676,139 +18674,25 @@ export const render = {
       } else {
         syncVisiblePointLightBudget(scene, state.settings && state.settings.video);
       }
-      const opening = new Set(openingSubjects);
-      // One chunked scene walk mints the pool roots and every drawable subject:
-      // late-admitted mesh roots bucket by ancestor chain, the uncompiled sweep
-      // is the same list's not-in-opening filter, and compile subjects bucket
-      // under their enclosing compile root — ~1 traversal instead of 4-6 atomic
-      // walks plus a per-root DFS. A Steps-less host keeps the sync path.
+      // Every drawable under a mesh or instance pool is already in this
+      // walk. Do not climb to each ancestor, rebucket, then traverse each
+      // selected root again. A leaf admitted earlier still has to match
+      // its own physical receipt (a replacement may keep the same UUID).
       const collectLateAdmissionCensus = async () => {
-        const censusIter = typeof collectInstancePoolCompileRootsAndSubjectsSteps === 'function'
-          ? collectInstancePoolCompileRootsAndSubjectsSteps(scene, 256) : null;
-        // Roots, late-admitted entities and the uncompiled sweep all derive
-        // from the one combined {roots, subjects} walk — the same derivation
-        // the healthy drive runs below, shared so a Steps-less host or a torn
-        // drive pays one atomic collect instead of three separate walks plus
-        // the per-root subject re-collects the null-subjects shape forced.
-        const deriveCensus = async (censusValue) => {
-          let meshWalkVisited = 0;
-          const meshRootSet = new Set();
-          for (const root of this._meshes.values()) {
-            if (root) meshRootSet.add(root);
-            if (++meshWalkVisited % 256 === 0 && await postPace()) {
-              return { superseded: true, roots: [], lateEntities: [], uncompiled: [], subjects: null };
-            }
+        const walk = collectInstancePoolCompileRootsAndSubjectsSteps(scene, 256);
+        try {
+          for (;;) {
+            const step = walk.next();
+            if (step.done) return step.value;
+            if (await postPace()) return { superseded: true };
           }
-          const lateRootSet = new Set();
-          const enclosingMemo = new Map();
-          const enclosingMeshRoot = (subject) => {
-            const chain = [];
-            let hit = null;
-            let node = subject;
-            while (node) {
-              if (meshRootSet.has(node)) { hit = node; break; }
-              if (enclosingMemo.has(node)) { hit = enclosingMemo.get(node); break; }
-              chain.push(node);
-              node = node.parent;
-            }
-            for (const entry of chain) enclosingMemo.set(entry, hit);
-            return hit;
-          };
-          const uncompiled = [];
-          for (const subject of censusValue.subjects) {
-            if (await postPace()) {
-              return { superseded: true, roots: [], lateEntities: [], uncompiled: [], subjects: null };
-            }
-            if (opening.has(subject)) continue;
-            uncompiled.push(subject);
-            const holder = enclosingMeshRoot(subject);
-            if (holder) lateRootSet.add(holder);
-          }
-          // _meshes insertion order — the same order the registry walk produced.
-          const lateEntities = [];
-          for (const root of this._meshes.values()) {
-            if (++meshWalkVisited % 256 === 0 && await postPace()) {
-              return { superseded: true, roots: [], lateEntities: [], uncompiled: [], subjects: null };
-            }
-            if (lateRootSet.has(root)) lateEntities.push(root);
-          }
-          return {
-            roots: censusValue.roots,
-            lateEntities,
-            uncompiled,
-            subjects: censusValue.subjects,
-          };
-        };
-        if (!censusIter) {
-          return deriveCensus(collectInstancePoolCompileRootsAndSubjects(scene));
-        }
-        let census = null;
-        for (;;) {
-          let censusStep;
-          try {
-            censusStep = censusIter.next();
-          } catch (driveError) {
-            closeCookStepsIter(censusIter);
-            stormWarn('late-admission-census-drive-failed-running-the-s', '[render] late-admission census drive failed; running the sync twin', driveError);
-            return deriveCensus(runCookSyncTwin('late-admission census',
-              () => collectInstancePoolCompileRootsAndSubjects(scene), { roots: [], subjects: [] }));
-          }
-          if (censusStep.done) { census = censusStep.value; break; }
-          if (await postPace()) return { superseded: true, roots: [], lateEntities: [], uncompiled: [], subjects: null };
-        }
-        return deriveCensus(census || { roots: [], subjects: [] });
+        } catch (error) {
+          if (postSuperseded()) return { superseded: true };
+          stormWarn('late-admission-census-drive-failed-running-the-s', '[render] late-admission census failed, retrying synchronously', error);
+          return collectInstancePoolCompileRootsAndSubjects(scene);
+        } finally { walk.return?.(); }
       };
-      // flatMap(collectCompileSubjects) without the per-root re-traversal: bucket
-      // the census subjects under their nearest enclosing compile root (nested
-      // roots dedupe downstream anyway), with a direct collect for roots the
-      // scene walk never reached.
-      const subjectsForCompileRoots = async (roots, censusSubjects) => {
-        if (!censusSubjects) {
-          const fallbackOut = [];
-          for (const root of roots) {
-            if (await postPace()) return { superseded: true, subjects: [] };
-            fallbackOut.push(...(await collectCompileSubjectsPaced(root, postPace)));
-          }
-          return { subjects: fallbackOut };
-        }
-        const compileRootSet = new Set(roots.filter(Boolean));
-        const enclosingMemo = new Map();
-        const enclosingCompileRoot = (subject) => {
-          const chain = [];
-          let hit = null;
-          let node = subject;
-          while (node) {
-            if (compileRootSet.has(node)) { hit = node; break; }
-            if (enclosingMemo.has(node)) { hit = enclosingMemo.get(node); break; }
-            chain.push(node);
-            node = node.parent;
-          }
-          for (const entry of chain) enclosingMemo.set(entry, hit);
-          return hit;
-        };
-        const perRootSubjects = new Map();
-        for (const subject of censusSubjects) {
-          if (await postPace()) return { superseded: true, subjects: [] };
-          const holder = enclosingCompileRoot(subject);
-          if (!holder) continue;
-          let bucket = perRootSubjects.get(holder);
-          if (!bucket) perRootSubjects.set(holder, (bucket = []));
-          bucket.push(subject);
-        }
-        const out = [];
-        for (const root of roots) {
-          const bucket = perRootSubjects.get(root);
-          if (bucket === undefined) {
-            // The fallback traverse IS the slice's cost — pace per root so a
-            // packed-warm rescan doesn't stack dozens of subtree walks inside
-            // one leg.
-            if (await postPace()) return { superseded: true, subjects: [] };
-            out.push(...(await collectCompileSubjectsPaced(root, postPace)));
-          } else out.push(...(bucket.length > 0 ? bucket : [root]));
-        }
-        return { subjects: out };
-      };
-      const dedupeLateSubjects = async (subjects, postRoute = null) => {
+      const dedupeLateSubjects = async (subjects) => {
         const linearTarget = true;
         const skipReady = (material, object) => {
           try {
@@ -18824,9 +18708,10 @@ export const render = {
         const seenGeometries = new Set();
         const programSubjects = [];
         const geometrySubjects = [];
-        for (let i = 0; i < subjects.length; i += 1024) {
-          const part = uniqueAdmissionUnits(subjects, {
-            start: i, end: i + 1024,
+        const stamps = getLoadSession(this).picture.preparedLeaves;
+        for (let i = 0; i < subjects.length; i += 256) {
+          const delta = openingPreparationDelta(subjects.slice(i, i + 256), stamps, openingResourceContext());
+          const part = uniqueAdmissionUnits(delta, {
             seenMaterials,
             seenGeometries,
             liveSceneOnly: true,
@@ -18861,35 +18746,24 @@ export const render = {
       const colorPrepareStarted = postNow();
       const postCensus = await collectLateAdmissionCensus();
       if (postCensus.superseded === true) return postSupersededResult();
-      const lateEntities = postCensus.lateEntities;
-      const poolRoots = postCensus.roots;
-      const uncompiledScene = postCensus.uncompiled;
-      const lateCandidates = [];
-      const seenLate = new Set();
-      for (const root of [...lateEntities, ...poolRoots]) {
-        if (!root || seenLate.has(root)) continue;
-        seenLate.add(root);
-        lateCandidates.push(root);
-      }
-      for (const root of uncompiledScene) {
-        if (!root || seenLate.has(root)) continue;
-        seenLate.add(root);
-        lateCandidates.push(root);
-      }
-      // Roster prewarm roots (hull/wreck/deployable exemplars + the mountable-part catalog)
-      // are mounted directly on the scene, not in _meshes, and their color programs are
-      // already linked — so neither lateEntities nor the color-miss sweep can return them.
-      // Their shadow-depth variants would otherwise stay cold and link on the fight's first
-      // caster refresh. Admitting them here is a deduped no-op for anything already warm.
       const prewarmRoots = [...(this._rosterPrewarmRoots || [])];
       if (this._rosterPartCatalogRoot) prewarmRoots.push(this._rosterPartCatalogRoot);
+      const subjects = postCensus.subjects;
+      // A hidden prewarm root may still be detached when the scene walk
+      // runs. Preserve its explicit first-flight coverage without rescanning
+      // the far more common mounted roots.
       for (const root of prewarmRoots) {
-        if (!root || seenLate.has(root)) continue;
-        seenLate.add(root);
-        lateCandidates.push(root);
+        let node = root;
+        while (node && node !== scene) node = node.parent;
+        if (!node && root) subjects.push(...await collectCompileSubjectsPaced(root, postPace));
       }
+      const depthSet = new Set(openingSubjects);
+      const covered = depthSet.size;
+      for (const subject of subjects) depthSet.add(subject);
+      for (const pool of postCensus.roots) depthSet.add(pool);
+      for (const root of prewarmRoots) depthSet.add(root);
+      const lateRoots = depthSet.size - covered;
       let lateColor = queued;
-      const lateCompileRoots = [...lateEntities, ...poolRoots, ...uncompiledScene, ...prewarmRoots];
       let colorPrepareMs = Math.round(postNow() - colorPrepareStarted);
       // Reveal helpers live at pass scope — the rescan loop below reuses them for delta
       // cohorts a joiner needed covered but the first sweep had not attached.
@@ -18908,6 +18782,7 @@ export const render = {
       const admitPostColor = (units, route, scissorForWarmup = false) => {
         let touchSession = null;
         return this._admitPostOpeningColor(units, route, {
+          compileLeaves: parallelOpeningColor() ? compileOpeningLeaves : null,
           issueKeyFor: openingCompileIssueKey,
           stampSubjectEnv: stampSubjectEnvAsync,
           whileRevealed,
@@ -18921,11 +18796,9 @@ export const render = {
           isActive: () => !postSuperseded(),
         });
       };
-      if (lateCompileRoots.length > 0) {
-        const lateSubjectSet = await subjectsForCompileRoots(lateCompileRoots, postCensus.subjects);
-        if (lateSubjectSet.superseded === true) return postSupersededResult();
+      if (subjects.length > 0) {
         const route = POST_PROCESS_ROUTE.GRAPH;
-        const units = await dedupeLateSubjects(lateSubjectSet.subjects, route);
+        const units = await dedupeLateSubjects(subjects);
         if (units.superseded === true) return postSupersededResult();
         colorPrepareMs = Math.round(postNow() - colorPrepareStarted);
         lateColor = await admitPostColor(units, route, true);
@@ -18936,7 +18809,7 @@ export const render = {
       // chunks per subject group under one light signature — per-caster verdicts
       // are independent, so the union equals the atomic call's.
       const postShadowStarted = postNow();
-      const depthSubjects = [...openingSubjects, ...lateCandidates];
+      const depthSubjects = [...depthSet];
       // The mark signature describes the light set the ceremony actually stages.
       // The epoch-keyed memo serves the identical sig — a mutation re-mints once
       // (vs every drift retry paying a whole-scene traverse) and same-epoch calls
@@ -19093,10 +18966,10 @@ export const render = {
       }
       if (postSuperseded()) return postSupersededResult();
       return {
-        skipped: pendingCount === 0 && lateCandidates.length === 0 && !sectorResult,
+        skipped: pendingCount === 0 && lateRoots === 0 && !sectorResult,
         queued,
         sector: sectorResult,
-        lateRoots: lateCandidates.length,
+        lateRoots,
         colorPrepareMs,
         timing: {
           postEnvironmentMs,
@@ -34631,6 +34504,9 @@ export const render = {
       isActive: options.isActive,
       issueKeyFor: options.issueKeyFor,
       beginReadinessBatch: () => (batch = beginScenePipelineReadinessBatch(renderer, { independent: true })),
+      requireVisibleParents: true,
+      compileLeaves: options.compileLeaves ? (leaves, compileOptions) =>
+        options.compileLeaves(leaves, { ...compileOptions, readinessBatch: batch }) : null,
       compileOne: async (subject, compileOptions) => {
         await options.stampSubjectEnv(subject);
         return options.whileRevealed(subject, () => this._compilePostRoute(

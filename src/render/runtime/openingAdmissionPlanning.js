@@ -135,8 +135,23 @@ const _compileIssueMaterialKeys = new WeakMap();
 
 function compileIssueMaterialKey(material) {
   if (!material || typeof material !== 'object') return null;
+  // Three advances material.version on a shader change. Custom shaders
+  // can also be patched in place before the next needsUpdate assignment.
+  let patch, defines;
+  try {
+    patch = material.customProgramCacheKey?.() || '';
+    defines = material.defines ? JSON.stringify(material.defines) : '';
+  } catch { return null; }
+  const variant = [material.side, material.flatShading, material.vertexColors,
+    material.transparent, material.alphaTest > 0, material.alphaHash, material.depthPacking,
+    material.premultipliedAlpha, material.alphaToCoverage, material.fog, material.toneMapped,
+    material.normalMapType, material.precision, material.glslVersion, material.dithering,
+    material.clearcoat > 0, material.transmission > 0, material.sheen > 0, material.anisotropy > 0,
+    material.iridescence > 0, material.dispersion > 0].join(',');
   const cached = _compileIssueMaterialKeys.get(material);
-  if (cached !== undefined) return cached;
+  if (cached && cached.version === material.version && cached.patch === patch && cached.variant === variant
+      && cached.defines === defines && cached.vertex === material.vertexShader
+      && cached.fragment === material.fragmentShader) return cached.key;
   let key = null;
   try {
     // Producer-side subject key: material type + customProgramCacheKey + defines + blending +
@@ -144,19 +159,12 @@ function compileIssueMaterialKey(material) {
     // families share that string across distinct maps/defines (openingSubmissionPlan §key).
     key = openingProgramSubjectKey(material) || null;
   } catch (_) { key = null; }
-  if (key) {
-    // three's program cache keys on the FULL customProgramCacheKey() — the default returns
-    // onBeforeCompile.toString(), so two same-length patches with equal sampled chars still
-    // link separate programs. A partial fingerprint would merge them and skip the compile
-    // the round then pays mid-flight; the whole string is the only honest dedupe.
-    try {
-      const cpck = typeof material.customProgramCacheKey === 'function'
-        ? String(material.customProgramCacheKey() || '')
-        : '';
-      key += `|cpck:${cpck}`;
-    } catch (_) { key = null; }
-  }
-  _compileIssueMaterialKeys.set(material, key);
+  if (!key) return null;
+  // An opening subject key is a producer manifest. The actual link needs
+  // the complete shader sources, even for equal-length custom patches.
+  key = internCompileIssueKey(JSON.stringify([key, variant, patch, material.vertexShader, material.fragmentShader]));
+  _compileIssueMaterialKeys.set(material, { key, version: material.version, variant, patch, defines,
+    vertex: material.vertexShader, fragment: material.fragmentShader });
   return key;
 }
 
@@ -181,7 +189,7 @@ export function openingCompileIssueKey(subject) {
   for (let i = 0; i < materials.length; i++) {
     const key = compileIssueMaterialKey(materials[i]);
     if (!key) return null;
-    parts += (i > 0 ? ',' : '') + internCompileIssueKey(key);
+    parts += (i > 0 ? ',' : '') + key;
   }
   const geometry = subject.geometry;
   const { attributes, morphs } = compileIssueGeometrySignature(geometry);
@@ -218,15 +226,50 @@ export function openingPreparedLeafKey(subject, context = '') {
   )).join('|');
   const materials = (Array.isArray(subject.material) ? subject.material : [subject.material]).filter(Boolean);
   const materialState = materials.map((material) => {
-    const textures = Object.values(material).filter((value) => value?.isTexture)
-      // Compressed package texels are immutable after decode; their version is also the
-      // upload generation. An upload-only reversion is not a new program input.
-      .map((texture) => `${texture.uuid}:${texture.isCompressedTexture === true ? 'compressed-upload' : texture.version}`).join(',');
+    let textures = '';
+    const addTexture = (name, value) => {
+      if (!value?.isTexture) return;
+      // Compressed texels are immutable. Reattaching upload data alone
+      // doesn't change the source, sampler or shader.
+      textures += `|${name}:${value.uuid}:${value.channel}:${value.mapping}:${value.colorSpace}:`
+        + (value.isCompressedTexture === true ? 'compressed-upload' : value.version);
+    };
+    for (const name in material) addTexture(name, material[name]);
+    for (const name in material.uniforms) addTexture('uniform.' + name, material.uniforms[name]?.value);
     return `${material.uuid}:${material.version}:${textures}`;
   }).join('|');
   const morphs = Object.values(geometry.morphAttributes || {}).flat().map(openingResourceVersion).join('|');
   return `${context};${program};${geometry.uuid};${openingResourceVersion(geometry.index)};${versions};${morphs};${materialState}`
-    + `;${openingResourceVersion(subject.instanceMatrix)}:${openingResourceVersion(subject.instanceColor)}:${subject.count ?? ''}`;
+    + `;${openingResourceVersion(subject.instanceMatrix)}:${openingResourceVersion(subject.instanceColor)}:${subject.count ?? ''}`
+    + `;${openingResourceVersion(subject.morphTexture)}:${openingResourceVersion(subject.skeleton?.boneTexture)}`
+    + `;${subject.castShadow === true}:${openingResourceVersion(subject.customDepthMaterial)}`;
+}
+
+export function openingPreparationContext(renderer, environment, target, route, generation, lights, shadows) {
+  const texture = target?.texture;
+  return `${generation}:${route}:${openingResourceVersion(environment)}:${lights}:${shadows}`
+    + `:${renderer?.toneMapping}:${renderer?.shadowMap?.type}:${target?.samples}:${texture?.format}:${texture?.type}:${texture?.colorSpace}`;
+}
+
+export function recordOpeningDraws(root, drawnIds, stamps, context) {
+  const remember = leaf => {
+    if (!drawnIds.has(leaf.uuid)) return;
+    const key = openingPreparedLeafKey(leaf, context);
+    if (key) stamps.set(leaf, key);
+  };
+  if (Array.isArray(root)) root.forEach(remember);
+  else if (root.traverse) root.traverse(remember);
+  else remember(root);
+}
+
+// Only a receipt from this leaf's own physical draw authorizes omission.
+// A material or program match says nothing about its independent buffers.
+export function openingPreparationDelta(subjects, stamps, context) {
+  if (!stamps) return subjects;
+  return subjects.filter(subject => {
+    const prior = stamps.get(subject);
+    return !prior || prior !== openingPreparedLeafKey(subject, context);
+  });
 }
 
 /** Reuse a cook-owned drawable census only while it still belongs to this scene and generation. */

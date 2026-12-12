@@ -506,7 +506,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       const admitted = await submission;
       assertActive();
       if (admitted === false || admitted?.ok === false) throw new Error('opening submission admission failed');
-      await awaited(compileOpeningProgramTable(render, plan, { isActive }));
+      await awaited(compileOpeningProgramTable(render, plan, { isActive, submission: admitted }));
       assertActive();
       startPhase('residency');
       const residency = Promise.resolve(render.prepareOpeningGpuResources({ required: true, isActive }));
@@ -619,7 +619,13 @@ const OPENING_PLAN_INCOMPLETE = 'OPENING_PLAN_INCOMPLETE';
  * so every program the first picture's producers draw is linked before the veil lifts. Programs
  * the submission drain already linked are cache hits. Records the receipt on the load census.
  */
-export async function compileOpeningProgramTable(render, plan, { isActive } = {}) {
+export async function compileOpeningProgramTable(render, plan, { isActive, submission } = {}) {
+  // Strict submission already linked this plan through the real scene
+  // target and settled the entire driver cohort. Never census it twice.
+  if (submission?.programTable && getLoadSession(render).picture.plan === plan) {
+    getLoadSession(render).census.programTable = submission.programTable;
+    return submission.programTable;
+  }
   const subjects = plan && Array.isArray(plan.compileSubjects) ? plan.compileSubjects : [];
   const { table, representatives } = programTableRepresentatives(subjects);
   const receipt = { table: table.length, issued: 0, incomplete: 0, skipped: false };
@@ -738,7 +744,7 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     if (submission === false || submission?.ok === false) {
       throw new Error('mobile opening submission admission failed');
     }
-    await compileOpeningProgramTable(render, plan, { isActive });
+    await compileOpeningProgramTable(render, plan, { isActive, submission });
     assertActive();
     const residency = Promise.resolve(render.prepareOpeningGpuResources({ required: true, isActive }));
     if (strict) getLoadSession(render).promises.openingGpuResidency = residency;

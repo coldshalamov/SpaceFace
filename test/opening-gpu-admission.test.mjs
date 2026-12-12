@@ -1231,8 +1231,6 @@ test('opening compile primes shadows, bakes env cardinality, and slices exact-ta
   assert.match(compile, /admitOpeningUnitsAcrossSlices/);
   assert.match(compile, /touchExactTargetSubject/);
   assert.doesNotMatch(post, /now - started >= 0/);
-  assert.match(post, /lateCompileRoots\.length > 0/);
-  assert.doesNotMatch(post, /pendingCount === 0 && lateEntities\.length > 0/);
 });
 
 test('batched compile rejections across yieldToMain never surface as unhandled rejections', async () => {

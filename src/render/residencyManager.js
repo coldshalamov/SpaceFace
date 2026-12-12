@@ -9111,8 +9111,11 @@ export function uniqueAdmissionUnits(subjects, options = {}) {
         addedProgram = true;
       }
     }
-    if (object.geometry && !seenGeometries.has(object.geometry)) {
-      seenGeometries.add(object.geometry);
+    // Instance, batch and skeleton buffers belong to the draw object.
+    // Sharing a base geometry never admits another object's upload.
+    const resource = object.isInstancedMesh || object.isBatchedMesh || object.isSkinnedMesh ? object : object.geometry;
+    if (object.geometry && !seenGeometries.has(resource)) {
+      seenGeometries.add(resource);
       geometrySubjects.push(object);
     }
   }
