@@ -1087,6 +1087,13 @@ export const missionObjectiveOps = {
       if (count >= cap) continue;
       ledgers[rowKey] = { dayKey, count: count + 1 };
       state.player.researchPoints = (state.player.researchPoints || 0) + rp;
+      // SHIFT-18: a bounty grant names its quarry when the settled contract carries one.
+      // storyTarget.name is the mark stamped on the hull at spawn, read off the mission
+      // being granted — never minted here. Absent on unnamed writs and the mining row.
+      const quarryName = rowKey === 'research:bounty'
+        && mission.storyTarget && typeof mission.storyTarget.name === 'string'
+        && mission.storyTarget.name.trim()
+        ? mission.storyTarget.name.trim() : null;
       this.bus.emit('research:pointsChanged', {
         researchPoints: state.player.researchPoints,
         source: rowKey,
@@ -1095,6 +1102,7 @@ export const missionObjectiveOps = {
         dayKey,
         dailyCount: count + 1,
         dailyCap: cap,
+        ...(quarryName ? { quarryName } : {}),
       });
       total += rp;
     }

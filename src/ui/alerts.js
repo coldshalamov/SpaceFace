@@ -71,7 +71,12 @@ function researchGrantKey(p) {
 function researchGrantLabel(p) {
   if (researchGrantIsFirst(p)) return `first ${p.scope}`;
   const s = typeof p.source === 'string' ? p.source : '';
-  if (s === 'research:bounty') return 'bounty fieldwork';
+  // SHIFT-18: the grant carries the settled writ's quarry when it has one; the lead
+  // names that person instead of the jargon, and unnamed writs keep the old wording.
+  if (s === 'research:bounty') {
+    const quarry = typeof p.quarryName === 'string' && p.quarryName.trim() ? p.quarryName.trim() : null;
+    return quarry ? `bounty on ${quarry}` : 'bounty fieldwork';
+  }
   if (s === 'research:mining') return 'mining fieldwork';
   if (s === 'research:contract') return 'contract fieldwork';
   if (s === 'scan_rp_bonus') return 'scan bonus';
