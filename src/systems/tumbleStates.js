@@ -581,6 +581,9 @@ export const tumbleStates = {
       victimMass: massOf(victim),
       worldBody: input.worldBody === true,
       shove: isShoveClassHitstunSource(input.source),
+      // fh2-strike-drift: a rope throw/whip is a launch — it earns the ballistic beat
+      // (one screen of uncontrolled coast) exactly like a shove-class hit does.
+      launch: input.source === 'rope_throw' || input.source === 'rope_whip',
       chainCount,
       recovering,
       leverArm: measuredLeverArm,

@@ -330,9 +330,14 @@ export function resolveHitstunLaw(input = {}) {
   // screen off the line it was flying. It never starts a stun — no base stun, no beat — and
   // never shortens one (consumers take max(existing, now + durationS)). `shoveBeatS` reports
   // only a beat that actually set the duration; a base law already past the screen reads 0.
+  // fh2-strike-drift: a rope LAUNCH earns the same ballistic interval. A moderate throw's
+  // base duration ends after ~50 WU, handing the helm back (and the flight servo's brake
+  // with it) before the hull has crossed the screen it was thrown across; the launch beat
+  // keeps it uncontrolled through that coast. The beat only ever extends the disruption —
+  // when it ends, recovery begins with the hull's velocity untouched, never cancelled.
   let durationS = baseDurationS;
   let shoveBeatS = 0;
-  if (input.shove === true && baseDurationS > 0 && u >= SHOVE_BEAT_LAW.minU && deltaV > 0) {
+  if ((input.shove === true || input.launch === true) && baseDurationS > 0 && u >= SHOVE_BEAT_LAW.minU && deltaV > 0) {
     const beatS = Math.min(
       SHOVE_BEAT_LAW.maxS,
       Math.ceil((SHOVE_BEAT_LAW.screenWu / deltaV) * 60 - 1e-12) / 60,
