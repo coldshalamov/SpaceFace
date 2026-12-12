@@ -202,9 +202,6 @@ html body .pc__key2:focus-visible { outline:2px solid #f2b950 !important; outlin
 .pc__key2[aria-disabled="true"] .pc__price { color:rgb(242 240 234 / .48); }
 .pc__purse { font-size:14px; font-weight:500; color:var(--pc-mute); font-variant-numeric:tabular-nums; }
 .pc__purse--short { color:var(--dp-danger-hot, #ff8670); }
-.pc__timer { display:flex; align-items:center; gap:10px; min-width:200px; font-size:14px; color:var(--pc-mute); font-variant-numeric:tabular-nums; }
-.pc__track { position:relative; flex:1 1 auto; height:5px; min-width:96px; border-radius:2px; background:var(--dp-fin-well-bg); box-shadow:var(--dp-fin-well); overflow:hidden; }
-.pc__fill { position:absolute; inset:0 auto 0 0; width:100%; background:var(--dp-fin-lit), var(--pc-lamp); }
 .pc__status { flex:none; min-height:20px; margin:0; font-size:14px; font-weight:500; color:var(--dp-danger-hot, #ff8670); text-align:center; }
 
 @keyframes pc-head-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }

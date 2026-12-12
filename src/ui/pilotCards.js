@@ -8,7 +8,7 @@
 // It never calls drawPilotOffer / choosePilotCard / rerollPilotOffer.
 //
 // Three exports carry the feature:
-//   * pilotCardFace / readPilotHand / pilotBreathSeconds — pure, no DOM;
+//   * pilotCardFace / readPilotHand — pure, no DOM;
 //   * createPilotCardsView — the one card layout, mounted by both homes below;
 //   * pilotCardsScreen     — the breath: a modal pushed over the between-round draft, so the hand is
 //                            resolved first and the draft is revealed when the cards close;
@@ -20,6 +20,9 @@ import { pilotBendGroupFor, getPilotCard, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pi
 import { isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
+import { swarmCourseFor } from '../data/swarmCourse.js';
+import { isSwarmBossWave, isSwarmDraftWave, isSwarmRefitWave } from '../data/swarmMode.js';
+import { getPromptDeck } from './promptDeck.js';
 import { swarmChampionPreviewLine } from '../data/swarmJuice.js';
 import { dpIcon } from './deckplate/icons.js';
 import { cue, stack, row, grid } from './kit/index.js';
@@ -37,20 +40,10 @@ export const PILOT_CARD_INTENT = 'run:pilotCardRequested';
 export const PILOT_REROLL_INTENT = 'run:pilotRerollRequested';
 /** The breath is over (a card taken to the last pick, or Later): the run may start the next round. */
 export const PILOT_BREATH_END_INTENT = 'run:breathEndRequested';
-/** Retired timing (kept for callers that still read it): the breath used to close itself after
- *  4 s, stretching 2 s per extra waiting pick up to 10 s. Since 2026-11-20 it never auto-closes. */
-export const PILOT_BREATH_BASE_S = 4;
-export const PILOT_BREATH_STEP_S = 2;
-export const PILOT_BREATH_MAX_S = 10;
 /** How long an intent may go unanswered before the card says it did not register. */
 const PENDING_GIVE_UP_MS = 1500;
 const PICK_CONFIRM_MS = 300;
 const PICK_PIP_FILL_MS = 180;
-
-export function pilotBreathSeconds(banked) {
-  const waiting = Number.isInteger(banked) && banked > 1 ? banked - 1 : 0;
-  return Math.min(PILOT_BREATH_MAX_S, PILOT_BREATH_BASE_S + PILOT_BREATH_STEP_S * waiting);
-}
 
 // One colour and one icon per branch. The branch NAME always prints beside the colour, so colour
 // is never the only channel.
@@ -386,13 +379,13 @@ export function createHeldRanksStrip(doc, run, className = '') {
 }
 
 /**
- * Repaint the break's champion-preview line from the run (fh2-feel-swarm-curve-35): the next
- * champion and its trick, from swarmJuice's own read of the pinned rotation data. Hidden when
- * no champion is coming inside the window. Returns visibility.
+ * One clue about the very next fight. At a boss break name the champion's trick.
  */
 export function paintChampionPreviewLine(el, run) {
   if (!el) return false;
-  const line = swarmChampionPreviewLine(run);
+  const next = run?.ruleset === 'swarm' && swarmCourseFor(run.wave + 1, run.arenaId);
+  const line = next && (isSwarmBossWave(next.round) ? swarmChampionPreviewLine(run)
+    : 'Round ' + next.round + ' · ' + next.name + ' · ' + next.twist);
   el.hidden = !line;
   if (!line) { el._championPreviewLine = ''; return false; }
   if (el._championPreviewLine === line) return true;
@@ -479,8 +472,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   // What you already hold, one line under the hand (fh2-feel-swarm-curve-31): hidden until the
   // first ranked pick lands, repainted on every render from the run's own rank counts.
   const heldStrip = createHeldRanksStrip(doc, state.run);
-  // The next champion and its trick, one line under the strip (fh2-feel-swarm-curve-35):
-  // painted from the run on every render, hidden while no champion is inside the window.
   const championPreview = make(doc, 'p', 'pc__champion-preview');
   championPreview.dataset.championPreview = 'line';
   paintChampionPreviewLine(championPreview, state.run);
@@ -497,12 +488,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   const rerollKey = make(doc, 'kbd', '');
   reroll.append(rerollKey, rerollWord, rerollPrice);
   const purse = make(doc, 'span', 'pc__purse');
-  const timer = make(doc, 'div', 'pc__timer');
-  const timerWord = make(doc, 'span', 'pc__timer-word');
-  const track = make(doc, 'span', 'pc__track');
-  const fill = make(doc, 'span', 'pc__fill');
-  track.appendChild(fill);
-  timer.append(timerWord, track);
   const later = make(doc, 'button', 'pc__key2');
   later.type = 'button';
   later.dataset.action = 'later';
@@ -510,12 +495,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   later.append(laterKey, make(doc, 'span', '', 'Later'));
   const run = state.run;
   const firstSwarmBreak = run?.ruleset === 'swarm' && run.phase === 'draft' && run.wave === 1;
-  bar.append(reroll, purse, timer);
+  bar.append(reroll, purse);
   if (!firstSwarmBreak) bar.appendChild(later);
   root.append(head, hand, heldStrip, championPreview, status, bar);
-  // No clock (director, 2026-11-20): the player reads until they take a card or
-  // press Later, which leaves the pick banked. A card that closes itself mid-sentence is a lost pick.
-  timer.hidden = true;
   if (host && typeof host.appendChild === 'function') host.appendChild(root);
 
   let lastDevice, lastPadRevision;
@@ -525,11 +507,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   let cardTakes = [];       // each card's footer action word (updated on press, reset on refuse)
   let nextPips = [];        // each card's outlined pip, if it has one
   let pending = null;       // { at, kind, index }
-  let deadline = 0;
-  let breathMs = 0;
   let closed = false;
-  let lastSecond = -1;
-  let lastFillPct = -1;
   let generation = 0;
 
   function emit(event, payload) {
@@ -630,26 +608,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     }
   }
 
-  function startBreath(hand0) {
-    // The breath no longer times out; `deadline` stays 0 so tick never closes the cards.
-    void hand0;
-    deadline = 0;
-    breathMs = 0;
-    lastSecond = -1;
-    lastFillPct = -1;
-  }
-
-  /**
-   * Give the still-standing hand a full breath again. A screen can be hidden by an external
-   * stack pop (never through its own close), which leaves the old wall-clock deadline in the
-   * past; re-showing must not then close the cards on their first tick.
-   */
-  function restartBreath(hand0 = current) {
-    if (closed || !hand0) return false;
-    startBreath(hand0);
-    return true;
-  }
-
   function render(nowMs = now()) {
     if (closed) return false;
     const accepted = pending?.kind === 'card' && state.run?.pilot?.banked < current.banked;
@@ -688,7 +646,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
       hand.dataset.generation = String(generation);
       pending = null;
       status.textContent = '';
-      if (!current || next.banked !== current.banked || next.ids.join() !== current.ids.join()) startBreath(next);
       if (focusInHand) {
         // The first card takes the keyboard so Enter/Space and the pad's accept have a target.
         const first = cards[0];
@@ -819,7 +776,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     return false;
   }
 
-  /** Drive: poll the run for a changed hand, and time the breath. Returns false once closed. */
+  /** Only an unanswered intent expires. Reading a hand never spends or skips it. */
   function tick(nowMs = now()) {
     if (closed) return false;
     if (!render(nowMs)) return false;
@@ -829,16 +786,6 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
         : 'The re-roll did not go through. No Scrap was spent.';
       if (pending.kind === 'card') clearChosenState();
       pending = null;
-    }
-    if (deadline) {
-      // A transient UI hold (the bench and the tests set it) keeps the breath open for a still.
-      if (state.ui && state.ui.pilotBreathHold === true) deadline = nowMs + breathMs;
-      const left = Math.max(0, deadline - nowMs);
-      const seconds = Math.ceil(left / 1000);
-      if (seconds !== lastSecond) { lastSecond = seconds; timerWord.textContent = `Closes in ${seconds} s`; }
-      const pct = Math.round((left / Math.max(1, breathMs)) * 100);
-      if (pct !== lastFillPct) { lastFillPct = pct; fill.style.width = `${pct}%`; }
-      if (left <= 0) { close('timeout'); return false; }
     }
     return !closed;
   }
@@ -859,11 +806,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
 
   render();
   return {
-    root, render, tick, choose, reroll: doReroll, dismiss, key, destroy, focusIndex, restartBreath,
+    root, render, tick, choose, reroll: doReroll, dismiss, key, destroy, focusIndex,
     get cards() { return cards; },
     get hand() { return current; },
     get closed() { return closed; },
-    elements: { kicker, title, sub, hand, heldStrip, championPreview, status, reroll, rerollPrice, purse, timer, timerWord, fill, later },
+    elements: { kicker, title, sub, hand, heldStrip, championPreview, status, reroll, rerollPrice, purse, later },
   };
 }
 
@@ -912,7 +859,7 @@ export const pilotCardsScreen = {
     if (ctx) s.ctx = ctx;
     // A screen re-shown after being hidden gets a fresh breath and a fresh read of the run.
     if (s.view && s.view.closed) this._build();
-    else if (s.view) { s.view.render(); s.view.restartBreath(); }
+    else s.view?.render();
     cue('open');
     // The pick confirmation rides the UI frame clock while the modal holds the fight.
     if (s.timer) s.timer();
@@ -998,6 +945,32 @@ export function createPilotBreathController({ state, bus, clearActive }) {
   let breathKey = null;       // the draft this breath was already pushed for
   let latest = state;         // the state the run HUD last ticked with
   let breathPoll = null;
+  let advanceWave = null;
+  const advanceId = 'swarm:next-round';
+  function clearAdvance() {
+    if (advanceWave == null) return;
+    getPromptDeck()?.resolveDecision(advanceId);
+    advanceWave = null;
+  }
+  function offerAdvance(run) {
+    const wave = run?.wave;
+    if (run?.phase !== 'cleanup' || run.ruleset !== 'swarm' || wave <= 1 || run.pilot?.banked ||
+        run.pilot?.offer || run.telemetry?.circuit || isSwarmDraftWave(wave) || isSwarmRefitWave(wave)) return clearAdvance();
+    if (advanceWave === wave) return;
+    const next = swarmCourseFor(wave + 1, run.arenaId);
+    const deck = getPromptDeck();
+    if (!next || !deck) return;
+    advanceWave = wave;
+    const runToken = run.retireToken;
+    deck.offerDecision({
+      id: advanceId, sender: 'ROUND CLEAR', headline: next.name, detail: next.twist,
+      statusFlag: 'Automatic start', choices: [{ id: 'next', label: 'Start now' }],
+      onChoose() {
+        deck.resolveDecision(advanceId);
+        bus.emit(PILOT_BREATH_END_INTENT, { wave, runToken });
+      },
+    });
+  }
   const offs = [];
 
   // THE BREATH WHILE PAUSED. The run HUD's tick is a simulation system: it stops the moment the
@@ -1033,7 +1006,7 @@ export function createPilotBreathController({ state, bus, clearActive }) {
   if (bus && typeof bus.on === 'function') {
     const listen = (event, fn) => { const off = bus.on(event, fn); if (typeof off === 'function') offs.push(off); };
     listen('run:started', () => { breathKey = null; });
-    listen('run:ended', () => { stopBreathPoll(); });
+    listen('run:ended', () => { stopBreathPoll(); clearAdvance(); });
     listen('run:draftOffered', () => { startBreathPoll(); });
     listen('ui:pushScreen', (p) => {
       if (p && p.id === 'crucibleDraft') startBreathPoll();
@@ -1042,10 +1015,12 @@ export function createPilotBreathController({ state, bus, clearActive }) {
 
   function tick(st = state) {
     if (st) latest = st;
+    if (advanceWave != null || st?.run?.phase === 'cleanup') offerAdvance(liveSurvival(st));
     tryBreath(st);
   }
 
   function destroy() {
+    clearAdvance();
     stopBreathPoll();
     while (offs.length) { try { offs.pop()(); } catch { /* bus already gone */ } }
     breathKey = null;

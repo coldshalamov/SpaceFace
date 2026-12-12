@@ -149,7 +149,7 @@ export const survivalRun = {
     this._unsubs.push(this.bus.on('run:draftResolved', () => this._onDraftResolved()));
     this._unsubs.push(this.bus.on('run:modifierChosen', () => this._onDraftResolved()));
     this._unsubs.push(this.bus.on('run:refitClosed', () => this._onRefitClosed()));
-    this._unsubs.push(this.bus.on('run:breathEndRequested', () => this._onBreathEnd()));
+    this._unsubs.push(this.bus.on('run:breathEndRequested', p => this._onBreathEnd(p)));
     this._unsubs.push(this.bus.on('run:extractionRequested', () => this._onExtractionRequested()));
     this._unsubs.push(this.bus.on('run:partialBankRequested', () => this._onPartialBankRequested()));
     this._unsubs.push(this.bus.on('run:swarmDeepRequested', () => this._onSwarmDeepRequested()));
@@ -949,8 +949,15 @@ export const survivalRun = {
     return !!run.pilot?.offer && (firstBreak || !this._breathEnded);
   },
 
-  _onBreathEnd() {
+  _onBreathEnd(p) {
     const run = liveSurvivalRun(this.state);
+    if (p?.wave != null) {
+      // The empty-break button only shortens this cleanup. A late delivery cannot dismiss a hand.
+      if (run?.phase === 'cleanup' && run.ruleset === 'swarm' && run.wave === p.wave && run.wave > 1 &&
+          run.retireToken === p.runToken && !run.pilot?.banked && !run.pilot?.offer &&
+          !swarmShopsThisWave(run) && !isSwarmRefitWave(run.wave)) this._cleanupTicks = 0;
+      return;
+    }
     if (!run || run.phase !== 'draft') return;
     if (isSwarmRuleset(run.ruleset) && run.wave === 1 && run.pilot?.offer) return;
     this._breathEnded = true;

@@ -14,6 +14,8 @@ import { survivalRun } from '../src/systems/survivalRun.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { createPilotBreathController, pilotCardsScreen } from '../src/ui/pilotCards.js';
+import { createPromptDeck } from '../src/ui/promptDeck.js';
+import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { swarmChainBridge } from '../src/ui/survivalHud.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
@@ -234,6 +236,33 @@ test('the clear precedes Kiln and the hands, and round two waits through the pic
   assert.equal(manager.isOpen(), false);
   tick();
   assert.deepEqual(planned, [1, 2], 'round two begins on resume without waiting out the paused tick floor');
+});
+
+test('empty cleanup offers the next room without stealing a waiting hand, and pad confirm advances at once', t => {
+  const { state, bus, tick, planned } = playRoundOne(t, { credited: false });
+  const document = promptDeckDocument(1280, 720);
+  const deck = createPromptDeck({ state, bus, document });
+  const ctl = createPilotBreathController({ state, bus });
+  t.after(() => { ctl.destroy(); deck.destroy(); });
+  tick(720);
+  assert.equal(state.run.phase, 'draft');
+  assert.ok(state.run.pilot.offer);
+  bus.emit('run:pilotCardRequested', { index: 0 });
+  tick();
+  bus.emit('run:waveIntroComplete', {});
+  tick();
+  assert.equal(state.run.phase, 'active');
+  bus.emit('run:waveCleared', { wave: 2, runWave: 2, killed: 0 });
+  tick();
+  assert.equal(state.run.phase, 'cleanup');
+  assert.equal(state.run.pilot.banked, 0);
+  ctl.tick();
+  assert.equal(deck.raisedId, 'swarm:next-round');
+  assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+  tick(2);
+  ctl.tick();
+  assert.deepEqual(planned, [1, 2, 3]);
+  assert.equal(deck.size, 0);
 });
 
 for (const slot of [1, 2]) {

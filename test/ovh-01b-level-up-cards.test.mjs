@@ -10,13 +10,11 @@ import { createUiInput } from '../src/ui/input.js';
 import { PILOT_REROLL_SCRAP, getPilotCard } from '../src/data/pilotTree.js';
 import * as pilotCards from '../src/ui/pilotCards.js';
 import {
-  PILOT_BREATH_MAX_S,
   PILOT_CARD_INTENT,
   PILOT_CARDS_SCREEN_ID,
   PILOT_REROLL_INTENT,
   createPilotBreathController,
   createPilotCardsView,
-  pilotBreathSeconds,
   breathStop,
   pilotCardFace,
   pilotCardsScreen,
@@ -291,7 +289,7 @@ test('the cards never close themselves: the player reads until a pick or Later',
     view.clock.t += 120000;
     assert.equal(view.view.tick(view.clock.t), true, `${banked} waiting pick(s) still up after two minutes`);
     assert.deepEqual(view.closes, []);
-    assert.equal(view.view.elements.timer.hidden, true, 'no countdown is drawn');
+    assert.equal(view.view.elements.timer, undefined, 'there is no countdown');
   }
 });
 

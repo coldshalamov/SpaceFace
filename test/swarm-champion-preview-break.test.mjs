@@ -1,4 +1,4 @@
-// fh2-feel-swarm-curve-35 — the round-5 break previews the next champion: one line under the
+// fh2-feel-swarm-curve-35 — the final break before a boss previews the next champion: one line under the
 // held-ranks strip at the pilot-card break names the coming champion and its trick, from the
 // pinned rotation data (test/swarm-champion-preview.test.mjs pins swarmNextBossFor's label,
 // wave and line). Driven through the live break view over a real run record, the same shape
@@ -86,13 +86,13 @@ function breakState(wave, { ruleset = 'swarm', arenaId = 'helios_core' } = {}) {
   return state;
 }
 
-test('at the round-5 break the line under the held-ranks strip names the next champion and its trick', () => {
+test('at the round-9 break the line under the held-ranks strip names the next champion and its trick', () => {
   const doc = fakeDoc();
-  const state = breakState(5);
+  const state = breakState(9);
   const view = createPilotCardsView({ state, bus: fakeBus(), host: doc.createElement('div'), doc });
   const { heldStrip, championPreview, hand } = view.elements;
 
-  const boss = swarmNextBossFor(6, 'helios_core');
+  const boss = swarmNextBossFor(10, 'helios_core');
   assert.equal(boss.id, 'corsair_wing', 'the champion after the round-5 Iron Maw');
   assert.equal(
     championPreview.textContent,
@@ -113,16 +113,18 @@ test('at the round-5 break the line under the held-ranks strip names the next ch
 
 test('the first champion is previewed at the breaks before it — and the line stays quiet outside its window', () => {
   const doc = fakeDoc();
-  // The bench shape (tools/ui-bench.js seeds pilot-cards-ranked at wave 3): Iron Maw at 5.
+  // The next round deserves the one clue, even when a champion is waiting beyond it.
   const early = createPilotCardsView({ state: breakState(3), bus: fakeBus(), host: doc.createElement('div'), doc });
-  assert.match(early.elements.championPreview.textContent, /'Iron Maw' waits at round 5/);
-  assert.match(early.elements.championPreview.textContent, /Cross its bow before it fires\./);
+  assert.match(early.elements.championPreview.textContent, /Round 4.*Mind the Gap.*Throw the rocks/);
+  const ready = createPilotCardsView({ state: breakState(4), bus: fakeBus(), host: doc.createElement('div'), doc });
+  assert.match(ready.elements.championPreview.textContent, /'Iron Maw' waits at round 5/);
+  assert.match(ready.elements.championPreview.textContent, /Cross its bow before it fires\./);
   assert.equal(early.elements.championPreview.hidden, false);
 
-  // Past the win the next champion stands nine rounds out: no line, no countdown.
+  // The endless boss rotation continues, but the hand only prints the immediate next room.
   const late = createPilotCardsView({ state: breakState(30), bus: fakeBus(), host: doc.createElement('div'), doc });
   assert.equal(late.elements.championPreview.hidden, true, 'round 30 previews nothing');
-  assert.equal(swarmChampionPreviewLine({ ruleset: 'swarm', wave: 30, arenaId: 'helios_core' }), null);
+  assert.match(swarmChampionPreviewLine({ ruleset: 'swarm', wave: 30, arenaId: 'helios_core' }), /round 35/);
 
   // Not a Swarm run, not a break: quiet.
   const arc = createPilotCardsView({ state: breakState(5, { ruleset: 'scored' }), bus: fakeBus(), host: doc.createElement('div'), doc });
