@@ -11,6 +11,7 @@
 //
 //   node scripts/probe-player-build.mjs
 //   npm run check:play-route -- --root=build/show-873a4e4 --port=41810 --label=show
+import { DESTRUCTIVE_HOLD_MS } from '../src/ui/kit/holdVerb.js';
 import { spawn } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -682,7 +683,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
 
 async function retireSwarm(fromConfirmation = false) {
   if (!fromConfirmation) await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
-  await page.getByRole('button', { name: 'Retire run', exact: true }).click({ timeout: T(15000) });
+  await page.getByRole('button', { name: /\bRetire run$/ }).click({ delay: DESTRUCTIVE_HOLD_MS + 100, timeout: T(15000) });
   await page.locator('button[data-action="again"]:visible').first().waitFor({ timeout: T(90000) });
 }
 
@@ -999,7 +1000,7 @@ async function recoverAgainRoute() {
         || state.render?.contextRecovery?.pending || document.getElementById('sf-world-hold')) return false;
       const actionName = button => (button.getAttribute('aria-label') || button.textContent).trim();
       const confirm = document.querySelector('.sf-confirm button.sf-confirm__ok');
-      if (confirm && visible(confirm) && actionName(confirm) === 'Retire run') return 'confirmation';
+      if (confirm && visible(confirm) && /\bRetire run$/.test(actionName(confirm))) return 'confirmation';
       const buttons = [...document.querySelectorAll('#screens button')];
       if (buttons.some(button => visible(button) && actionName(button) === 'End run')) return 'pause';
       return state.mode === 'flight' && document.visibilityState === 'visible'

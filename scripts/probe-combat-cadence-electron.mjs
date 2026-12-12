@@ -5,6 +5,7 @@
 // summaries.  This closes the gap between the early-combat profile and the sustained wave-2/3
 // route without adding a second game path or changing simulation state.
 
+import { DESTRUCTIVE_HOLD_MS } from '../src/ui/kit/holdVerb.js';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -518,7 +519,7 @@ async function verifyRetireAndReturn(page, log, outputDir) {
   }
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: /^End run\b/ }).click();
-  await page.getByRole('button', { name: /^Retire run\b/ }).click();
+  await page.getByRole('button', { name: /\bRetire run$/ }).click({ delay: DESTRUCTIVE_HOLD_MS + 100 });
   await page.waitForFunction(() => window.SF?.ctx?.screenManager?.top() === 'crucibleResults',
     null, { timeout: 30_000 });
   log('route retirement: debrief displayed');

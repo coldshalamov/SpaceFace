@@ -1,6 +1,60 @@
 import { el } from './dom.js';
 import { cancelUiFrame } from '../uiFrameClock.js';
 
+export const DESTRUCTIVE_HOLD_MS = 1200;
+const padHolds = new WeakMap();
+
+export function feedFocusedHold(button, action, dt) {
+  const feed = padHolds.get(button);
+  if (!feed) return false;
+  feed(action, dt);
+  return true;
+}
+
+// A single gesture across pointer, keyboard and pad. A pad press is admitted at
+// the focused word only, never carried into it by a menu move or a reconnect.
+export function bindDestructiveHold(button, { onFire, now } = {}) {
+  button.setAttribute?.('data-hold', '');
+  const hold = attachHoldVerb(button, { ms: DESTRUCTIVE_HOLD_MS, onFire });
+  const activation = bindHoldActivation(button, { hold, now });
+  let padSeconds = null;
+  function cancelPad() {
+    if (padSeconds !== null) hold.feed(false);
+    padSeconds = null;
+  }
+  button.addEventListener?.('blur', cancelPad);
+  const win = button.ownerDocument?.defaultView;
+  win?.addEventListener?.('blur', cancelPad);
+  const control = {
+    hold, activation,
+    cancel() {
+      activation.cancel?.();
+      cancelPad();
+      hold.feed(false);
+    },
+    pad(action, dt) {
+      if (!action?.held || button.disabled || button.ownerDocument?.activeElement !== button) {
+        cancelPad();
+        return;
+      }
+      if (action.pressed) padSeconds = 0;
+      else if (padSeconds === null) return;
+      else padSeconds += Math.min(0.1, Math.max(0, Number(dt) || 0));
+      hold.feed(true, padSeconds);
+    },
+    dispose() {
+      cancelPad();
+      padHolds.delete(button);
+      win?.removeEventListener?.('blur', cancelPad);
+      button.removeEventListener?.('blur', cancelPad);
+      activation.dispose();
+      hold.dispose();
+    },
+  };
+  padHolds.set(button, control.pad);
+  return control;
+}
+
 /**
  * Hold-to-fire verb (D30): a footer word whose consequence is big enough that a tap must not
  * fire it — ending a run, taking the win. Keyboard and pad feed the same helper, so the two
@@ -200,6 +254,7 @@ export function bindHoldActivation(node, { hold, now = holdClockNow, enabled } =
     view.addEventListener('blur', onBlur);
   }
   return {
+    cancel: abandon,
     dispose() {
       if (typeof node.removeEventListener !== 'function') return;
       node.removeEventListener('pointerdown', onPointerDown);

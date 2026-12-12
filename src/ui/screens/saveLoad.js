@@ -26,7 +26,8 @@ import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
 import { confirm } from '../confirm.js';
-import { el, rows, words, hero, settle, cue, stack, grid, attachHoldVerb, bindHoldActivation } from '../kit/index.js';
+import { el, rows, words, hero, settle, cue, stack, grid } from '../kit/index.js';
+import { bindDestructiveHold, DESTRUCTIVE_HOLD_MS } from '../kit/holdVerb.js';
 import { decorateEntityNode } from '../entityResolver.js';
 import { createStageHull, STAGE_HULL_RELEASE_MS } from './stageHull.js';
 import { injectDeckplate, dpMark } from '../deckplate/index.js';
@@ -469,25 +470,10 @@ export function slotBadges(id, meta, currentSlot, latestSlot) {
   return badges;
 }
 
-/** Delete is a hold, never a tap: the ring fills for this long before anything is erased. */
-export const DELETE_HOLD_MS = 1200;
-
-/**
- * Bind the Delete word's hold-to-confirm gesture through the kit's one hold
- * grammar: pointer and Enter/Space presses feed the ring, a completed 1.2 s
- * hold fires exactly once, and the click a press produces is swallowed — so a
- * tap, a click, or one Enter press alone can never delete. The pad path feeds
- * the same verb from the screen's onPadButton (hold pad X).
- */
-export function bindDeleteHold(button, { onFire, now } = {}) {
-  const hold = attachHoldVerb(button, { ms: DELETE_HOLD_MS, onFire });
-  const activation = bindHoldActivation(button, now ? { hold, now } : { hold });
-  return {
-    hold,
-    activation,
-    dispose() { activation.dispose(); hold.dispose(); },
-  };
-}
+// Keep the save screen's public gesture names. The same ring protects resets
+// and run retirement, including the duration and interrupted-hold rules.
+export const DELETE_HOLD_MS = DESTRUCTIVE_HOLD_MS;
+export const bindDeleteHold = bindDestructiveHold;
 
 export function slotBadgeRole(badge) {
   if (badge === 'Recovery') return 'foe';
@@ -1733,6 +1719,10 @@ export const saveLoadScreen = {
     } else if (shouldOfferNewGameShortcut(meta, saveAllowed)) {
       items.push({ action: 'newGame', label: 'New game', primary: true });
     }
+    if (refs._actCtx?.id !== id || !occupied) {
+      refs._deleteHold?.cancel();
+      refs._deletePadSlot = null;
+    }
     refs._actCtx = { id, meta, occupied };
     if (!refs.labelField) {
       // No hand-set width: the field takes its caption stack's width (the reading sheet caps
@@ -1906,8 +1896,11 @@ export const saveLoadScreen = {
   },
 
   onPadButton(name, st, ctx) {
-    if (name !== 'x' || !refs || !refs._deleteHoldVerb) return;
-    try { refs._deleteHoldVerb.feed(!!(st && st.held), st && st.heldFor); } catch (e) { /* best-effort */ }
+    if (name !== 'x' || !refs?._deleteHoldVerb) return;
+    if (st?.pressed) refs._deletePadSlot = refs._actCtx?.id;
+    const valid = !!st?.held && refs._deletePadSlot != null && refs._deletePadSlot === refs._actCtx?.id;
+    refs._deleteHoldVerb.feed(valid, st?.heldFor);
+    if (!valid) refs._deletePadSlot = null;
   },
 
   /** ORRERY facts: one cell per fact, kept across renders, so the credits roll from the last save's

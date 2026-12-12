@@ -18,6 +18,8 @@
 // Presentation-side only. No simulation or game imports.
 
 export const TITLE_PAD_CONFIRM_BUTTONS = Object.freeze([0, 9]);
+const BACK = 1;
+const TITLE_ACTIONS = [...TITLE_PAD_CONFIRM_BUTTONS, BACK];
 const DPAD_UP = 12;
 const DPAD_DOWN = 13;
 const DPAD_LEFT = 14;
@@ -30,7 +32,7 @@ const FOCUSABLE = 'button[data-action], [data-action][tabindex], a[href]';
 export function createTitlePadPoller({ document: doc, navigator: nav = globalThis.navigator, onMove = null } = {}) {
   let stopped = false;
   let armed = false;               // the first poll only records what is already held
-  const held = new Set();          // confirm buttons held on the previous poll
+  let held = new Set(), nextHeld = new Set();            // action buttons held on the previous poll
   let dir = null;                  // the held arrow key, or null
   let holdFrom = 0;
   let nextRepeat = 0;
@@ -67,15 +69,22 @@ export function createTitlePadPoller({ document: doc, navigator: nav = globalThi
   function poll(nowMs) {
     if (stopped) return;
     const list = pads();
-    let confirm = false;
+    let confirm = false, back = false;
+    nextHeld.clear();
     let up = false;
     let down = false;
     let left = false;
     let right = false;
     for (const pad of list) {
       if (!pad || pad.connected === false) continue;
-      for (const index of TITLE_PAD_CONFIRM_BUTTONS) {
-        if (pressed(pad, index)) confirm = confirm || !held.has(`${pad.index ?? 0}:${index}`);
+      for (const index of TITLE_ACTIONS) {
+        if (!pressed(pad, index)) continue;
+        const key = (pad.index ?? 0) * 32 + index;
+        nextHeld.add(key);
+        if (!held.has(key)) {
+          if (index === BACK) back = true;
+          else confirm = true;
+        }
       }
       const x = pad.axes && typeof pad.axes[0] === 'number' ? pad.axes[0] : 0;
       const y = pad.axes && typeof pad.axes[1] === 'number' ? pad.axes[1] : 0;
@@ -84,14 +93,9 @@ export function createTitlePadPoller({ document: doc, navigator: nav = globalThi
       left = left || pressed(pad, DPAD_LEFT) || x < -STICK_DEADZONE;
       right = right || pressed(pad, DPAD_RIGHT) || x > STICK_DEADZONE;
     }
-    // What is held now, for the next edge.
-    const nowHeld = new Set();
-    for (const pad of list) {
-      if (!pad || pad.connected === false) continue;
-      for (const index of TITLE_PAD_CONFIRM_BUTTONS) if (pressed(pad, index)) nowHeld.add(`${pad.index ?? 0}:${index}`);
-    }
-    held.clear();
-    for (const id of nowHeld) held.add(id);
+    const previous = held;
+    held = nextHeld;
+    nextHeld = previous;
     // One active direction: vertical wins when both axes are pressed, and a change of direction
     // (including vertical releasing to horizontal) starts a new edge and hold.
     const vertical = up === down ? null : (up ? 'ArrowUp' : 'ArrowDown');
@@ -99,6 +103,10 @@ export function createTitlePadPoller({ document: doc, navigator: nav = globalThi
     const want = vertical || horizontal;
     if (!armed) { armed = true; dir = want; holdFrom = nowMs; nextRepeat = INITIAL_DELAY_MS; return; }
 
+    if (back) {
+      if (titleControl()) step('Escape');
+      return;
+    }
     if (want !== dir) {
       dir = want;
       holdFrom = nowMs;

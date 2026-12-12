@@ -1166,7 +1166,7 @@ export const pauseScreen = {
           title: 'End this run?',
           body: 'Retire and see your flight record. Only completed rounds count as cleared.',
           note: 'Retired runs are unranked. Unbanked salvage does not carry back to the hangar.',
-          confirmLabel: 'Retire run', danger: true,
+          confirmLabel: 'Retire run', danger: true, holdToConfirm: true,
         });
         if (ok && pauseRetireToken(ctx && ctx.state) === token
           && ctx.helpers?.workerReadGeneration?.() === generation) {

@@ -14,6 +14,7 @@ import { isTextEntryTarget } from '../input/textEntry.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { isConfirmOpen, confirmGamepadAccept, confirmGamepadCancel, confirmGamepadNav } from './confirm.js';
 import { getPromptDeck } from './promptDeck.js';
+import { feedFocusedHold } from './kit/holdVerb.js';
 import {
   BINDINGS,
   flightHudFocusShortcut,
@@ -1686,9 +1687,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   }
 
   function handleGamepadUi(dt) {
-    if (!gp || !gp.isConnected()) return;
+    if (!gp?.isConnected() || getGamepadConfig().enabled === false) {
+      if (gp?.deviceLostThisFrame) feedFocusedHold(document.activeElement, null, 0);
+      return;
+    }
     const cfg = getGamepadConfig();
-    if (cfg.enabled === false) return;
     // PQ-164.01: while Settings captures a pad rebind, buttons route to the capture handler and
     // nowhere else — gamepad.js keeps gp.actions inert under captureMode, so the sim merge and
     // the UI navigation below both stay quiet for the duration.
@@ -1746,8 +1749,9 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // key, B cancels, and D-pad/stick moves focus between Cancel and the verb — a danger
     // dialog defaults to Cancel, so without nav a pad could never accept one.
     if (isConfirmOpen()) {
-      if (gp.actions.accept && gp.actions.accept.pressed) confirmGamepadAccept();
-      if (gp.actions.cancel && gp.actions.cancel.pressed) confirmGamepadCancel();
+      if (gp.actions.cancel?.pressed) { confirmGamepadCancel(); return; }
+      const holding = feedFocusedHold(document.activeElement, gp.actions.accept, dt);
+      if (!holding && gp.actions.accept?.pressed) confirmGamepadAccept();
       for (const d of ['up', 'down', 'left', 'right']) {
         if (navNow[d] && !_nav[d]) confirmGamepadNav(d);
         _nav[d] = navNow[d];
@@ -1884,7 +1888,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       }
 
       // Accept / Cancel (A / B).
-      if (gp.actions.accept && gp.actions.accept.pressed) {
+      const holding = feedFocusedHold(document.activeElement, gp.actions.cancel?.pressed ? null : gp.actions.accept, dt);
+      if (!holding && gp.actions.accept?.pressed && !gp.actions.cancel?.pressed) {
         activateFocused();
         // The audio system voices ui:confirm itself; a second ui_confirm cue here played the
         // same sample twice on every pad accept.
@@ -1909,6 +1914,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         else if (!lockedNow) screenManager.popScreen();
         bus.emit('ui:cancel', {});
         bus.emit('audio:cue', { id: 'ui_back' });
+        return;
       }
 
       // Named pad verbs for screens that declare `onPadButton` (D30 refit footer): raw X/Y —

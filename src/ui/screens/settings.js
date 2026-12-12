@@ -876,10 +876,17 @@ export const settingsScreen = {
   // The seam the focused test replaces; the shipped route is the kit confirm.
   _confirmReset(opts) { return confirm(opts); },
 
+  _askBindingReset(which) {
+    return this._confirmReset({
+      title: `Reset ${which}?`, body: `This replaces your custom ${which} with the defaults.`,
+      confirmLabel: 'Reset', cancelLabel: 'Keep', danger: true, holdToConfirm: true,
+    });
+  },
+
   _askReset(ctx, page) {
     if (!RESET_PAGES[page]) return Promise.resolve(false);
     return Promise.resolve(this._confirmReset({
-      title: 'Reset this page?',
+      title: 'Reset this page?', danger: true, holdToConfirm: true,
       body: SETTINGS_RESET_COPY[page],
       confirmLabel: 'Reset',
       cancelLabel: 'Keep',
@@ -1556,7 +1563,9 @@ export const settingsScreen = {
       build.key(GAMEPAD_REBIND_LABELS[action] || action, keyText,
         (btn) => this._capturePad(ctx, btn, action, padMap));
     });
-    build.word('Reset pad layout', () => {
+    build.word('Reset pad layout', async () => {
+      const ok = await this._askBindingReset('pad layout');
+      if (!ok) return;
       this._set(ctx, 'controls', 'gamepad', { ...gp(), bindings: null });
       this._render(ctx);
     }, 'Press a row to rebind; Backspace restores one row.');
@@ -1659,7 +1668,9 @@ export const settingsScreen = {
     });
 
     // reset word
-    build.word('Reset key bindings', () => {
+    build.word('Reset key bindings', async () => {
+      const ok = await this._askBindingReset('key bindings');
+      if (!ok) return;
       s.controls.bindings = null;
       s.controls.masslineBindingProfile = MASSLINE_BINDING_PROFILE_SPACE;
       laneWriteSetting(ctx.state, 'settings.controls.bindings', null);

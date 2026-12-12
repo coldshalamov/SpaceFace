@@ -15,6 +15,7 @@
 // danger line (the loss statement) when a call site wants it out of the reading flow.
 
 import { planConfirmCopy } from './kit/motion.js';
+import { bindDestructiveHold, DESTRUCTIVE_HOLD_MS } from './kit/holdVerb.js';
 import { getStage } from './stage.js';
 import { requestUiFrame } from './uiFrameClock.js';
 
@@ -93,11 +94,12 @@ function tryFocusActiveScreen() {
  * @param {string} [opts.body]    - explanatory text (may contain <b> via text, but we use textContent so it's literal)
  * @param {string} [opts.confirmLabel='Confirm']
  * @param {string} [opts.cancelLabel='Cancel']
+ * @param {boolean} [opts.holdToConfirm=false] require an uninterrupted hold on the confirmation key
  * @param {boolean} [opts.danger=false] - renders the confirm button + title in the danger color
  * @param {*}      [opts.cancelValue=false] — resolved on the cancel key (Esc keeps dismissValue)
- * @param {(close:function(*):void)=>HTMLElement} [opts.render] � builds extra controls shown under the body;
+ * @param {(close:function(*):void)=>HTMLElement} [opts.render] — builds extra controls shown under the body;
  *   any `.sf-confirm__key` inside joins the Tab/arrow/pad focus walk, and `close(value)` resolves the dialog
- * @param {boolean} [opts.escHint=true] � print the Esc badge on the cancel key
+ * @param {boolean} [opts.escHint=true] — print the Esc badge on the cancel key
  * @param {*}      [opts.dismissValue]      — resolved on Esc/backdrop/external dismiss; defaults to cancelValue
  * @returns {Promise<boolean>}
  */
@@ -165,7 +167,8 @@ export function confirm(opts) {
   const okBtn = dialog.querySelector('.sf-confirm__ok');
   // same whitespace discipline as the plan, with Cancel as the safe default label
   cancelBtn.textContent = String(opts.cancelLabel == null ? '' : opts.cancelLabel).replace(/\s+/g, ' ').trim() || 'Cancel';
-  okBtn.textContent = copy.confirmLabel;
+  const needsHold = opts.holdToConfirm === true;
+  okBtn.textContent = needsHold ? `Hold ${DESTRUCTIVE_HOLD_MS / 1000}s · ${copy.confirmLabel}` : copy.confirmLabel;
   // the destructive verb keeps a red rule at rest and only floods red on intent (hover/focus);
   // a non-danger affirmative is the screen's one lamp key
   okBtn.className = 'sf-confirm__key sf-confirm__ok ' + (opts.danger ? 'sf-confirm__key--hazard' : 'sf-confirm__key--lamp');
@@ -254,9 +257,11 @@ export function confirm(opts) {
   function onBackdropClick(ev) {
     if (ev.target === root) close(dismissValue);
   }
+  let confirmationHold;
   const close = (v) => {
     if (settled) return;
     settled = true;
+    confirmationHold?.dispose();
     // Release the Stage seat first — keepEl leaves the root mounted for its exit beat; the
     // emptied root is :empty (display:none) once teardown clears it, and a queued prompt that
     // never mounted just leaves the queue.
@@ -298,7 +303,8 @@ export function confirm(opts) {
   _openResolver = close;
   _openDismissValue = dismissValue;
 
-  okBtn.addEventListener('click', (ev) => { ev.stopPropagation(); close(true); });
+  if (needsHold) confirmationHold = bindDestructiveHold(okBtn, { onFire: () => close(true) });
+  else okBtn.addEventListener('click', (ev) => { ev.stopPropagation(); close(true); });
   cancelBtn.addEventListener('click', (ev) => {
     // cancelValue stays overridable (First Light's calm preset rides the cancel key); the
     // default contract is the literal close(false) the a11y gate pins on this dialog.
@@ -320,6 +326,9 @@ export function confirm(opts) {
   // Esc cancels. Enter follows the focused button so danger dialogs can default safely to Cancel.
   dialog.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(dismissValue); }
+    else if (needsHold && document.activeElement === okBtn && (ev.key === 'Enter' || ev.key === ' ')) {
+      ev.preventDefault(); // the button's hold owns the gesture
+    }
     else if (ev.key === 'Enter') {
       if (document.activeElement === okBtn) { ev.preventDefault(); ev.stopPropagation(); close(true); }
       else if (document.activeElement === cancelBtn) { ev.preventDefault(); ev.stopPropagation(); close(cancelValue); }
