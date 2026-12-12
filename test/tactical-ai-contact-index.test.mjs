@@ -26,6 +26,44 @@ test('a replacement hull gets its own live sensor pose and tags when an ID recyc
   assert.ok(!contact.tags.includes('faction_free'));
 });
 
+test('a dense wing shares a hull fix while each observer keeps its own sight and remembered vectors', t => {
+  const sim = createSimulation({ seed: 47, systems: [aiPorts], updateOrder: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const listeners = [0, 130].map(x => sim.spawn({ type: 'ship', team: 2, pos: { x, z: 0 },
+    collides: true, radius: 10, data: { ai: { sensorRange: 400 } } }).id);
+  const courier = sim.spawn({ type: 'ship', team: 1, pos: { x: 200, z: 0 }, vel: { x: -20, z: 0 },
+    collides: true, radius: 12, factionId: 'faction_free', mass: 55,
+    data: { combat: { targetId: listeners[1] }, weapons: [{}], derived: { cargoMass: 0 } } });
+  for (let i = 0; i < 100; i++) sim.spawn({ type: 'asteroid', collides: true,
+    radius: 10, pos: { x: 900 + i, z: 100 } });
+  sim.step();
+  const read = () => {
+    const frames = sim.helpers.aiSensors.liveFramesFor(listeners, state.tick);
+    return listeners.map(id => frames.get(id).contacts.find(c => c.id === courier.id));
+  };
+  const [a, b] = read();
+  assert.ok(sim.helpers.inspectAIPorts().sensorBatches > 0);
+  assert.ok(a.confidence < b.confidence);
+  assert.equal(a.pos, b.pos);
+  assert.equal(a.vel, b.vel);
+  assert.ok(a.tags.includes('armed'));
+  courier.pos.x = 246;
+  courier.vel.x = 12;
+  courier.mass = 812;
+  courier.data.derived.cargoMass = 42;
+  courier.data.weapons.length = 0;
+  courier.data.combat.targetId = listeners[0];
+  sim.step();
+  const [next] = read();
+  assert.deepEqual([next.pos.x, next.vel.x, next.cargoBand, next.operationalMassBand, next.targetId],
+    [246, 12, 'rich', 'capital', listeners[0]]);
+  assert.ok(!next.tags.includes('armed'));
+  assert.deepEqual([a.pos.x, a.vel.x, a.cargoBand, a.operationalMassBand, a.targetId],
+    [200, -20, 'empty', 'medium', listeners[1]]);
+  assert.ok(a.tags.includes('armed'));
+});
+
 test('live batches reuse contact bases without changing accepted contact order', t => {
   const sim = createSimulation({ seed: 47, systems: [aiPorts], updateOrder: [] });
   t.after(() => sim.dispose());

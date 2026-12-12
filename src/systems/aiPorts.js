@@ -41,7 +41,7 @@ import {
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { automaticMasslineBreakAllowed } from '../combat/attachments.js';
-import { isRecovering, isTumbling, readTumbleStatus } from '../combat/tumbleStatus.js';
+import { isRecovering, isTumbling } from '../combat/tumbleStatus.js';
 import { playerFixFor } from '../ai/playerAwareness.js';
 import { turretPhaseEdges as turretPhaseEdgesFor, turretLossCount } from '../combat/turretSubsystems.js';
 import {
@@ -110,13 +110,9 @@ export const aiPorts = {
     this.helpers = ctx.helpers || (ctx.helpers = {});
     this._pendingManeuvers = new Map();
     this._capabilityCache = new WeakMap();
-    this._tagCacheTick = -1;
-    this._tagCache = new Map();
     this._subsystemFractionCacheTick = -1;
     this._subsystemFractionCache = new Map();
-    this._contactBaseCacheTick = -1;
-    this._contactBaseCache = new Map();
-    this._contactBasePersistent = new WeakMap();
+    this._contactRows = new WeakMap();
     this._attachmentCacheTick = -1;
     this._attachmentIndexCache = { all: EMPTY_ATTACHMENTS, byEntity: new Map() };
     this._recentEventCacheTick = -1;
@@ -431,7 +427,6 @@ export const aiPorts = {
       entity,
       range,
       confidenceScale,
-      this.helpers,
       attachmentIndex,
       freeze,
       this._sensorCandidateScratch,
@@ -718,21 +713,6 @@ export const aiPorts = {
     return value;
   },
 
-  _tagsFor(entity, runtime) {
-    const state = this.state;
-    const tick = Number.isInteger(state && state.tick) ? state.tick : -1;
-    if (this._tagCacheTick !== tick) {
-      this._tagCacheTick = tick;
-      this._tagCache.clear();
-    }
-    let tags = this._tagCache.get(entity);
-    if (!tags) {
-      tags = tagsFor(entity, runtime, Object.freeze);
-      this._tagCache.set(entity, tags);
-    }
-    return tags;
-  },
-
   _subsystemFractionsFor(entity, runtime) {
     const state = this.state;
     const tick = Number.isInteger(state && state.tick) ? state.tick : -1;
@@ -748,120 +728,22 @@ export const aiPorts = {
     return fractions;
   },
 
-  _currentContactBaseCache() {
+  // One projection per physical occupant, refreshed once on its first sighting
+  // this tick. Each observer still gets a distinct confidence, hostility and fix.
+  _contactBaseFor(entity, attachmentIndex, kind, row = this._contactRows.get(entity)) {
     const state = this.state;
-    const tick = Number.isInteger(state && state.tick) ? state.tick : -1;
-    if (this._contactBaseCacheTick !== tick) {
-      this._contactBaseCacheTick = tick;
-      this._contactBaseCache.clear();
-    }
-    return this._contactBaseCache;
-  },
-
-  _contactBaseFor(entity, attachmentIndex, kind) {
-    const state = this.state;
-    let base = this._currentContactBaseCache().get(entity);
-    if (!base) {
-      const runtime = combatRuntimeFor(state, entity.id);
-      const data = entity.data || null;
-      const pb = entity.physicsBody || null;
-      const pbMass = pb ? pb.mass : undefined;
-      const pbDynamic = pb ? pb.dynamic : undefined;
-      const dockRadius = data ? data.dockRadius : undefined;
-      const fortifyVer = data && data.swarmFortify ? data.swarmFortify.schemaVersion : undefined;
-      const objectiveValueRaw = data ? data.objectiveValue : undefined;
-      const cargoMassRaw = data ? data.cargoMass : undefined;
-      const derivedCargoMass = data && data.derived ? data.derived.cargoMass : undefined;
-      const combatTargetId = data && data.combat ? data.combat.targetId : null;
-      const weaponsLen = data && Array.isArray(data.weapons) ? data.weapons.length : 0;
-      const roleTag = data ? (data.scenarioRole || data.role || data.archetype || null) : null;
-      const capabilitiesRef = runtime ? runtime.capabilities : undefined;
-      const physicsResponseRef = runtime ? runtime.physicsResponse : undefined;
-      const tumbleRef = runtime ? readTumbleStatus(state, entity) : null;
-      const tethered = !!(attachmentIndex && attachmentIndex.byEntity && attachmentIndex.byEntity.has(entity.id));
-      if (entity.id !== state.playerId) {
-        const persistMap = this._contactBasePersistent || (this._contactBasePersistent = new WeakMap());
-        const rec = persistMap.get(entity);
-        if (rec
-          && rec.runtime === runtime
-          && rec.capabilitiesRef === capabilitiesRef
-          && rec.physicsResponseRef === physicsResponseRef
-          && rec.tumbleRef === tumbleRef
-          && rec.tethered === tethered
-          && rec.kind === kind
-          && rec.team === entity.team
-          && rec.ownerId === entity.ownerId
-          && rec.radius === entity.radius
-          && rec.mass === entity.mass
-          && rec.pbMass === pbMass
-          && rec.pbDynamic === pbDynamic
-          && rec.collides === entity.collides
-          && rec.factionId === entity.factionId
-          && rec.dataRef === data
-          && rec.dockRadius === dockRadius
-          && rec.fortifyVer === fortifyVer
-          && rec.objectiveValueRaw === objectiveValueRaw
-          && rec.cargoMassRaw === cargoMassRaw
-          && rec.derivedCargoMass === derivedCargoMass
-          && rec.combatTargetId === combatTargetId
-          && rec.weaponsLen === weaponsLen
-          && rec.roleTag === roleTag
-          && rec.maxSpeed === entity.maxSpeed
-          && rec.turnRate === entity.turnRate) {
-          const px = finite(entity.pos && entity.pos.x);
-          const pz = finite(entity.pos && entity.pos.z);
-          if (px !== rec.pos.x || pz !== rec.pos.z) rec.pos = { x: px, z: pz };
-          const vx = finite(entity.vel && entity.vel.x);
-          const vz = finite(entity.vel && entity.vel.z);
-          if (vx !== rec.vel.x || vz !== rec.vel.z) rec.vel = { x: vx, z: vz };
-          base = rec.base;
-          base.pos = rec.pos;
-          base.vel = rec.vel;
-          this._contactBaseCache.set(entity, base);
-          this._diag.contactBaseHit++;
-          return base;
-        }
-        base = buildContactBase(state, entity, runtime, attachmentIndex, kind, identity, this);
-        persistMap.set(entity, {
-          runtime,
-          capabilitiesRef,
-          physicsResponseRef,
-          tumbleRef,
-          tethered,
-          kind,
-          team: entity.team,
-          ownerId: entity.ownerId,
-          radius: entity.radius,
-          mass: entity.mass,
-          pbMass,
-          pbDynamic,
-          collides: entity.collides,
-          factionId: entity.factionId,
-          dataRef: data,
-          dockRadius,
-          fortifyVer,
-          objectiveValueRaw,
-          cargoMassRaw,
-          derivedCargoMass,
-          combatTargetId,
-          weaponsLen,
-          roleTag,
-          maxSpeed: entity.maxSpeed,
-          turnRate: entity.turnRate,
-          pos: base.pos,
-          vel: base.vel,
-          base,
-        });
-        this._contactBaseCache.set(entity, base);
-        this._diag.contactBaseBuild++;
-        return base;
-      }
-      base = buildContactBase(state, entity, runtime,
-        attachmentIndex, kind, identity, this);
-      this._contactBaseCache.set(entity, base);
-      this._diag.contactBaseMiss++;
-    }
-    return base;
+    if (!row || row.generation !== entity.occupantGeneration || row.base.id !== entity.id) {
+      row = { generation: entity.occupantGeneration, base: null };
+      this._contactRows.set(entity, row);
+      this._diag.contactBaseBuild++;
+    } else if (row.tick === state.tick && row.base.kind === kind) {
+      return row.base;
+    } else if (entity.id === state.playerId) this._diag.contactBaseMiss++;
+    else this._diag.contactBaseHit++;
+    row.base = buildContactBase(state, entity, combatRuntimeFor(state, entity.id),
+      attachmentIndex, kind, identity, row);
+    row.tick = state.tick;
+    return row.base;
   },
 
   _attachmentIndex() {
@@ -1417,9 +1299,7 @@ function emitCloakFadeContact(state, self, other, kind, now, attachmentIndex, fr
   }
   const confidence = Math.max(0, track.conf * fraction);
   const hostile = isHostileForAI(state, self, other);
-  const base = cacheOwner && typeof cacheOwner._contactBaseFor === 'function'
-    ? cacheOwner._contactBaseFor(other, attachmentIndex, kind)
-    : buildContactBase(state, other, combatRuntimeFor(state, targetId), attachmentIndex, kind, freeze, cacheOwner);
+  const base = cacheOwner._contactBaseFor(other, attachmentIndex, kind);
   const threat = threatFor(state, self, other, hostile);
   const ghostPos = freeze({ x: track.x + track.vx * age, z: track.z + track.vz * age });
   const ghostVel = freeze({ x: track.vx, z: track.vz });
@@ -1526,11 +1406,11 @@ function invalidateSensorBatch(batch) {
   batch.right.length = 0;
 }
 
-function entityContacts(state, self, range, confidenceScale, helpers, attachmentIndex, freeze, candidateScratch, outScratch, cacheOwner, candidateOverride, contactRecords, dressingBatch, hazardRange) {
+function entityContacts(state, self, range, confidenceScale, attachmentIndex, freeze, candidateScratch, outScratch, cacheOwner, candidateOverride, contactRecords, dressingBatch, hazardRange) {
   const out = outScratch || [];
   out.length = 0;
   const records = Array.isArray(contactRecords) ? contactRecords : null;
-  const candidates = candidateOverride || nearbyEntities(state, self.pos, range, helpers, candidateScratch);
+  const candidates = candidateOverride || nearbyEntities(state, self, range, candidateScratch);
   const rangeSq = range * range;
   // Massline cloak (Wave M2 §4.2, flag massline2.cloak — OFF headless): a cloaked ship OUTSIDE
   // its live detection radius is never made a fresh contact, so the tactical stack genuinely
@@ -1547,16 +1427,19 @@ function entityContacts(state, self, range, confidenceScale, helpers, attachment
   // A wing shares contact classification. Range, cloak, allegiance and memory
   // remain observer-specific. A synchronous fade listener can change a body's
   // role, so invalidate both groups before processing any more contacts.
-  const kinds = dressingBatch ? (candidates === dressingBatch.first ? dressingBatch.left : dressingBatch.right) : null;
-  const hasContactBaseCache = !!(cacheOwner && typeof cacheOwner._contactBaseFor === 'function');
-  let contactBaseCache = null;
+  const shared = dressingBatch ? (candidates === dressingBatch.first ? dressingBatch.left : dressingBatch.right) : null;
+  const rows = cacheOwner._contactRows;
   for (let ci = 0; ci < candidates.length; ci++) {
     const other = candidates[ci];
     if (!other || other === self || !other.alive) continue;
-    let kind = kinds ? kinds[ci] : undefined;
+    // A candidate starts as a kind only. Promote it to the complete projection
+    // on the first in-range sighting, so the next observer needs no map lookup.
+    const slot = shared ? shared[ci] : undefined;
+    let base = slot && typeof slot === 'object' ? slot : null;
+    let kind = base ? base.kind : slot;
     if (kind === undefined) {
       kind = contactKindFor(other);
-      if (kinds) kinds[ci] = kind;
+      if (shared) shared[ci] = kind;
     }
     if (!kind) continue;
     const op = other.pos;
@@ -1566,11 +1449,9 @@ function entityContacts(state, self, range, confidenceScale, helpers, attachment
     const outOfRange = distanceSq > rangeSq;
     // Shared spatial supersets include distant bodies. Only an active cloak can
     // still emit an established ghost outside sensor range; preserve that path.
-    if (cloakLive && (!outOfRange || hasActiveCloakRuntime(state, other))
+    if (cloakLive && hasActiveCloakRuntime(state, other)
       && cloakHidesEntityFrom(state, self, other)) {
       const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
-      // Fade can dispatch a synchronous event. Recheck the cache tick after dispatch.
-      contactBaseCache = null;
       if (dispatched && dressingBatch) invalidateSensorBatch(dressingBatch);
       continue;
     }
@@ -1587,12 +1468,12 @@ function entityContacts(state, self, range, confidenceScale, helpers, attachment
       }
     }
     const hostile = isHostileForAI(state, self, other);
-    let base;
-    if (hasContactBaseCache) {
-      contactBaseCache ??= cacheOwner._currentContactBaseCache();
-      base = contactBaseCache.get(other) || cacheOwner._contactBaseFor(other, attachmentIndex, kind);
-    } else {
-      base = buildContactBase(state, other, combatRuntimeFor(state, other.id), attachmentIndex, kind, freeze, cacheOwner);
+    if (!base) {
+      const row = rows.get(other);
+      if (row && row.tick === state.tick && row.generation === other.occupantGeneration
+          && row.base.id === other.id && row.base.kind === kind) base = row.base;
+      else base = cacheOwner._contactBaseFor(other, attachmentIndex, kind, row || null);
+      if (shared) shared[ci] = base;
     }
     const confidence = confidenceFor(Math.sqrt(distanceSq), range, confidenceScale);
     const threat = hostile ? threatFor(state, self, other, true) : 0;
@@ -1642,8 +1523,7 @@ function entityContacts(state, self, range, confidenceScale, helpers, attachment
     for (let i = 0; i < out.length; i++) if (out[i] && out[i].id === pilot.id) { existing = i; break; }
     if (fix.seen && (existing < 0 || out[existing].visible === false)) {
       const hostile = isHostileForAI(state, self, pilot);
-      const base = buildContactBase(state, pilot, combatRuntimeFor(state, pilot.id),
-        attachmentIndex, 'ship', freeze, cacheOwner);
+      const base = cacheOwner._contactBaseFor(pilot, attachmentIndex, ContactKind.SHIP);
       const threat = threatFor(state, self, pilot, hostile);
       const at = existing < 0 ? out.length : existing;
       if (records) {
@@ -1655,7 +1535,7 @@ function entityContacts(state, self, range, confidenceScale, helpers, attachment
       const reported = { ...pilot, pos: { x: fix.x, z: fix.z }, vel: { x: 0, z: 0 } };
       const hostile = isHostileForAI(state, self, pilot);
       const base = buildContactBase(state, reported, combatRuntimeFor(state, pilot.id),
-        attachmentIndex, 'ship', freeze, cacheOwner);
+        attachmentIndex, 'ship', freeze);
       const threat = threatFor(state, self, reported, hostile);
       if (records) {
         const rec = fillSensorContact(ensureSensorContactRecord(records, out.length), base, REPORTED_TRACK_CONFIDENCE, threat, hostile);
@@ -1686,7 +1566,7 @@ function entityContacts(state, self, range, confidenceScale, helpers, attachment
       : offender;
     const hostile = isHostileForAI(state, self, offender);
     const base = buildContactBase(state, reported, combatRuntimeFor(state, offender.id),
-      attachmentIndex, 'ship', freeze, cacheOwner);
+      attachmentIndex, 'ship', freeze);
     const threat = threatFor(state, self, reported, hostile);
     const confidence = reported === offender ? 1 : REPORTED_TRACK_CONFIDENCE;
     if (records) {
@@ -1723,8 +1603,7 @@ function entityContacts(state, self, range, confidenceScale, helpers, attachment
   if (assigned && assigned.alive && (assignedKind === ContactKind.SHIP || fortifyObjective)
     && !out.some(c => c.id === assigned.id) && !cloakHidesPlayerFrom(state, self, assigned)) {
     const hostile = isHostileForAI(state, self, assigned);
-    const base = buildContactBase(state, assigned, combatRuntimeFor(state, assigned.id),
-      attachmentIndex, assignedKind, freeze, cacheOwner);
+    const base = cacheOwner._contactBaseFor(assigned, attachmentIndex, assignedKind);
     const threat = threatFor(state, self, assigned, hostile);
     if (records) {
       const rec = fillSensorContact(ensureSensorContactRecord(records, out.length), base, REPORTED_TRACK_CONFIDENCE, threat, hostile);
@@ -1747,8 +1626,7 @@ function entityContacts(state, self, range, confidenceScale, helpers, attachment
     const dzl = finite(self.pos && self.pos.z) - finite(towedLure.pos && towedLure.pos.z);
     const lureDistanceSq = dxl * dxl + dzl * dzl;
     if (lureDistanceSq <= rangeSq) {
-      const base = buildContactBase(state, towedLure, combatRuntimeFor(state, towedLure.id),
-        attachmentIndex, ContactKind.OBJECTIVE, freeze, cacheOwner);
+      const base = cacheOwner._contactBaseFor(towedLure, attachmentIndex, ContactKind.OBJECTIVE);
       const hostile = isHostileForAI(state, self, towedLure);
       const threat = threatFor(state, self, towedLure, hostile);
       const confidence = confidenceFor(Math.sqrt(lureDistanceSq), range, confidenceScale);
@@ -1847,38 +1725,53 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
   }
 }
 
-function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, cacheOwner) {
-  const tethered = attachmentsFor(attachmentIndex, other.id).length > 0;
+function contactVector(previous, value, freeze) {
+  const x = finite(value && value.x), z = finite(value && value.z);
+  return previous && previous.x === x && previous.z === z ? previous : freeze({ x, z });
+}
+
+function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, row = null) {
+  const contact = row?.base || { alive: true, valid: true, visible: true, exposed: false, ownedBySelf: false };
+  const data = other.data;
+  const capabilities = runtime?.capabilities;
+  const armed = !!(Array.isArray(data?.weapons) && data.weapons.length);
   const disabled = isDisabled(runtime, other);
-  const tags = cacheOwner && typeof cacheOwner._tagsFor === 'function'
-    ? cacheOwner._tagsFor(other, runtime)
-    : tagsFor(other, runtime, freeze);
-  const contact = {
-    id: other.id,
-    kind,
-    team: other.team == null ? null : other.team,
-    classification: classificationFor(other),
-    pos: vec2(other.pos, freeze),
-    vel: vec2(other.vel, freeze),
-    radius: positive(other.radius, 0),
-    planarRadius: steeringPlanarRadius(other),
-    alive: true,
-    valid: true,
-    visible: true,
-    targetId: other.data && other.data.combat ? other.data.combat.targetId : null,
-    ownerId: other.ownerId == null ? null : other.ownerId,
-    disabled,
-    tumbling: runtime ? isTumbling(state, other) : false,
-    tethered,
-    exposed: false,
-    ownedBySelf: false,
-    objectiveValue: objectiveValueFor(other),
-    fortifyTarget: other.data?.swarmFortify?.schemaVersion === 1,
-    massClass: Math.max(1, Math.round(Math.log2(positive(other.mass, 1) + 1))),
-  };
-  writeOperationalBands(contact, state, other, tethered, disabled);
-  contact.tags = tags;
-  return contact;
+  const tethered = attachmentsFor(attachmentIndex, other.id).length > 0;
+  // Only tag sets need capability enumeration and sorting. Changing the aim,
+  // damage or velocity cannot invalidate the hull's faction and equipment.
+  if (!row?.base || row.capabilities !== capabilities || row.armed !== armed
+      || row.collides !== other.collides || row.faction !== other.factionId
+      || contact.disabled !== disabled || other.id === state.playerId) {
+    contact.tags = tagsFor(other, runtime, Object.freeze);
+    if (row) {
+      row.capabilities = capabilities;
+      row.armed = armed;
+      row.collides = other.collides;
+      row.faction = other.factionId;
+    }
+  }
+  // Vectors escape into perception memory. Replace a moving fix, never edit
+  // coordinates already observed by a pilot whose next turn has not arrived.
+  contact.pos = contactVector(contact.pos, other.pos, freeze);
+  contact.vel = contactVector(contact.vel, other.vel, freeze);
+  contact.id = other.id;
+  contact.kind = kind;
+  contact.team = other.team ?? null;
+  contact.classification = classificationFor(other);
+  contact.radius = positive(other.radius, 0);
+  contact.planarRadius = steeringPlanarRadius(other);
+  contact.targetId = data?.combat ? data.combat.targetId : null;
+  contact.ownerId = other.ownerId ?? null;
+  contact.disabled = disabled;
+  contact.tumbling = !!runtime && isTumbling(state, other);
+  contact.tethered = tethered;
+  contact.objectiveValue = objectiveValueFor(other);
+  contact.fortifyTarget = data?.swarmFortify?.schemaVersion === 1;
+  if (!row?.base || row.mass !== other.mass) {
+    contact.massClass = Math.max(1, Math.round(Math.log2(positive(other.mass, 1) + 1)));
+    if (row) row.mass = other.mass;
+  }
+  return writeOperationalBands(contact, state, other, tethered, disabled);
 }
 
 function attachmentContacts(state, self, range, confidenceScale, activeAttachments = null, freeze = Object.freeze, outScratch = null) {
@@ -2127,11 +2020,13 @@ function tagsFor(entity, runtime, freeze = Object.freeze) {
   return freeze(tags.sort());
 }
 
-function nearbyEntities(state, pos, range, helpers = null, scratch = null) {
-  // The old hash supplied every cell intersecting the sensor square, including
-  // its corners. Cloaked contacts in that footprint can still leave a fading track.
-  const cell = state.spatialHash?.cell ?? 64;
-  return queryStepRadius(state, pos, Math.SQRT2 * (range + cell), scratch || []);
+function nearbyEntities(state, self, range, scratch) {
+  // The center query already tests the exact range. Only established tracks
+  // can emit a ghost from the old cell corners before another visible contact.
+  const tracks = state.massline2?.cloakTracks?.get(self.id);
+  const radius = tracks?.size && massline2Flag('cloak', state.runtime?.features)
+    ? Math.SQRT2 * (range + (state.spatialHash?.cell ?? 64)) : range;
+  return queryStepRadius(state, self.pos, radius, scratch || []);
 }
 
 
@@ -2152,11 +2047,23 @@ function sensorBounds(rows, start, end, cell) {
     radius: Math.hypot(maxX - minX, maxZ - minZ) * 0.5, largest };
 }
 
+// A circumscribed circle around the padded cell squares covers over four
+// times the live area of a compact wing. Enclose just its sensor discs.
+function sensorReach(center, requests, start, end) {
+  let reach = 0;
+  for (let i = start; i < end; i++) {
+    const r = requests[i];
+    reach = Math.max(reach, Math.hypot(r.x - center.x, r.z - center.z) + r.r);
+  }
+  return reach + 1e-6;
+}
+
 function querySensorBatch(state, requests) {
   const count = requests.length;
   const cell = state.spatialHash?.cell ?? 64;
   const union = sensorBounds(requests, 0, count, cell);
   const area = union.radius * union.radius;
+  const tracks = state.massline2?.cloakTracks?.size && massline2Flag('cloak', state.runtime?.features);
   // Compact packs take the common path without a sort or a second spatial query.
   if (count > 1 && area > 3 * union.largest * union.largest) {
     let bestGap = 0, cut = 0, bestAxis = 0;
@@ -2177,13 +2084,13 @@ function querySensorBatch(state, requests) {
       const a = sensorBounds(requests, 0, cut, cell);
       const b = sensorBounds(requests, cut, count, cell);
       if (a.radius * a.radius + b.radius * b.radius < area) {
-        const left = queryStepRadius(state, a, a.radius, requests[0].out);
-        const right = queryStepRadius(state, b, b.radius, requests[cut].out);
+        const left = queryStepRadius(state, a, sensorReach(a, requests, 0, cut), requests[0].out);
+        const right = queryStepRadius(state, b, sensorReach(b, requests, cut, count), requests[cut].out);
         // A cloaked ship inside the old union can contribute a fading fix to either
         // wing even outside its current radius. Visit the ship index just once.
         // Contacts and memory still belong to each observer, including the fallback
         // for a track outside the original union.
-        if (state.massline2?.cloakTracks?.size && massline2Flag('cloak', state.runtime?.features)) {
+        if (tracks) {
           for (const ship of indexedShipLikeOrEntitiesScan(state)) {
             if (!ship.alive || !ship.pos || !hasActiveCloakRuntime(state, ship)) continue;
             const dx = ship.pos.x - union.x, dz = ship.pos.z - union.z;
@@ -2197,7 +2104,8 @@ function querySensorBatch(state, requests) {
       }
     }
   }
-  const shared = queryStepRadius(state, union, union.radius, requests[0].out);
+  const reach = tracks ? union.radius : sensorReach(union, requests, 0, count);
+  const shared = queryStepRadius(state, union, reach, requests[0].out);
   for (const request of requests) request.out = shared;
   return false;
 }
