@@ -305,6 +305,19 @@ export function explainDeniedLoad(denial) {
   return null;
 }
 
+/** Keep the entered amount intact until the pilot explicitly picks the smaller order. */
+export function marketLimitingFactor({ mode, qty, maxAffordable, creditCap, stockCap, holdCap } = {}) {
+  const max = Math.max(0, Math.floor(Number(maxAffordable) || 0));
+  if (max && qty <= max) return null;
+  const units = max.toLocaleString('en-US') + (max === 1 ? ' unit' : ' units');
+  const reason = (factor, sentence) => ({ factor, sentence, maxAffordable: max });
+  if (mode === 'sell') return reason('held', max ? units + ' available to sell.' : 'No sellable cargo aboard.');
+  if (max === stockCap) return reason('stock', max ? 'Station can spare ' + units + '.' : 'Station stock depleted.');
+  if (max === holdCap) return reason('hold', max ? 'Room for ' + units + '.' : 'Hold full.');
+  if (max === creditCap) return reason('credits', max ? 'Credits cover ' + units + '.' : 'Short on credits.');
+  return reason('quote', max ? 'Station can quote ' + units + '.' : 'Live quote unavailable.');
+}
+
 function tradeFailureText(reason) {
   const explained = explainDeniedLoad({ reason });
   if (explained) return explained;

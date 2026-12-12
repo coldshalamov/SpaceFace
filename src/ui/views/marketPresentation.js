@@ -529,7 +529,17 @@ export function marketReceiptRow(k, v, tone) {
   const cls = tone === 'gain' ? ' k-good' : tone === 'loss' ? ' k-bad' : '';
   return `<li class="k-row k-row--static sx-kv"><span>${escapeHtml(k)}</span><b class="k-row__num${cls}">${escapeHtml(v)}</b></li>`;
 }
-export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '', totalText = '', note = '', limit = 0 }) {
+// Inline Max uses the dial’s live, re-quoted quantity handler.
+export function marketTradeNoteHtml({ note = '', qty = 0, limit = 0, limitFactor = '' } = {}) {
+  const max = Math.max(0, Math.floor(Number(limit) || 0));
+  const named = Math.floor(Number(qty) || 0);
+  const offer = limitFactor && max >= 1 && named > max
+    ? ` <button type="button" class="k-word k-word--body sx-trade__usemax" data-q="max"${limitFactor ? ` data-limit-factor="${escapeHtml(String(limitFactor))}"` : ''} aria-label="Use maximum affordable quantity, ${fmt(max)}">Use ${fmt(max)}</button>`
+    : '';
+  return `${escapeHtml(note)}${offer}`;
+}
+export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '', totalText = '', note = '', limit = 0, limitFactor = '' }) {
+  const noteHtml = marketTradeNoteHtml({ note, qty, limit, limitFactor });
   const word = side => {
     const live = side === mode;
     return `<li><button type="button" class="k-word k-word--emph sx-seg__btn sx-trade__go sx-trade__go--${side}${live ? ' is-on k-word--primary' : ''}" data-mode="${side}" aria-pressed="${live}"${live ? ` data-go${canAct ? '' : ' disabled'} aria-describedby="sx-trade-note"` : ''}>${live ? `${side === 'buy' ? 'Buy' : 'Sell'} ${fmt(qty)}` : side === 'buy' ? 'Buy' : 'Sell'}</button></li>`;
@@ -541,5 +551,5 @@ export function marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel = '
     <div class="so-trade-total"><span data-trade-total-label>${escapeHtml(totalLabel)}</span><strong data-trade-total>${escapeHtml(totalText)}</strong></div>
     <details class="so-trade-breakdown"><summary>Quote breakdown <span>Live · includes price impact</span></summary><ul class="k-rows sx-trade__rows" data-market-intel>${receiptHtml}</ul></details>
     <ul class="k-words k-words--row sx-seg sx-trade__words" role="group" aria-label="Buy or sell">${word('buy')}${word('sell')}</ul>
-    <p class="k-t-fine k-38 sx-trade__note" id="sx-trade-note" tabindex="0" ${note ? '' : 'hidden'}>${escapeHtml(note)}</p></div>`;
+    <p class="k-t-fine k-38 sx-trade__note" id="sx-trade-note" tabindex="0" ${noteHtml ? '' : 'hidden'}>${noteHtml}</p></div>`;
 }

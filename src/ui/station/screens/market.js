@@ -1,8 +1,8 @@
 import { traderHasBestBuyer, traderHistorySpanS, traderTrendLine } from '../../../data/pilotWork.js';
 import { activeTradingSkillBadges, goldenRouteTipForCommodity } from '../marketPresentation.js';
 import { bestKnownSell } from '../../marketIntelligence.js';
-import { maxAffordableQuantity } from '../../../economy/tradePlanning.js';
-import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketVsAvg, marketQuoteHtml, marketTradeHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness, presentSupplyChain } from '../../views/marketPresentation.js';
+import { maxAffordableQuantity, fullQuantityQuote } from '../../../economy/tradePlanning.js';
+import { MARKET_FILTERS, marketFamily, marketBrowserHtml, marketRowHtml, marketVsAvg, marketQuoteHtml, marketTradeHtml, marketTradeNoteHtml, marketReceiptRow as rowKV, saleLineHtml, rememberedSurveyFreshness, presentSupplyChain } from '../../views/marketPresentation.js';
 import { marketFrameHtml } from '../../views/stationFrames.js';
 // src/ui/station/screens/market.js — "Market": the dense register (Frontend Task C §1.3).
 // Left half: the commodity table — name, buy, sell, stock, held — twelve rows visible with hairlines,
@@ -48,7 +48,7 @@ import { presentCommodityIntel, presentInspectorRows } from '../../marketIntelPr
 import { starvedNeedLine } from '../../worldNewsBeats.js';
 // Trade-route intel + course plotting reuse the canonical market logic (same waypoint/ui:setCourse
 // contract the legacy panel used) — never re-derive routes or nav here.
-import { computeBestTrades, applyTradeNavigation, formatRouteCard, routeIsActionable } from '../../market/tradeLogic.js';
+import { computeBestTrades, applyTradeNavigation, formatRouteCard, routeIsActionable, marketLimitingFactor } from '../../market/tradeLogic.js';
 import { chooseAdventureDecision, presentSurfaceDecisions } from '../../adventureDecisions.js';
 import {
   dressState,
@@ -1619,11 +1619,27 @@ export function createMarketScreen(ctx) {
     } catch (_) { return null; }
   }
 
+  // The price includes bulk impact. Reuse the exact search's first rejected
+  // quantity to distinguish a money limit from an unavailable quote.
+  function tradeQuantityDetail(state, row) {
+    if (mode === 'sell' && row) return { maxAffordable: marketSellQuantity(state, row.id) };
+    const stockCap = Math.max(0, Math.floor(Number(row.entry && row.entry.stock) || 0) - 1);
+    const holdCap = slotFitFor(state, row.id);
+    const balance = credits(state);
+    let creditCap = null;
+    const maxAffordable = maxAffordableQuantity({
+      limit: Math.min(stockCap, holdCap), credits: balance,
+      quote: n => {
+        const quote = selectedTradeQuote(state, row, n);
+        if (fullQuantityQuote(quote, n) && quote.total > balance) creditCap = n - 1;
+        return quote;
+      },
+    });
+    return { maxAffordable, stockCap, holdCap, creditCap };
+  }
+
   function tradeQuantityLimit(state, row) {
-    if (mode === 'sell' && row) return marketSellQuantity(state, row.id);
-    const stock = Math.max(0, Math.floor(Number(row.entry && row.entry.stock) || 0) - 1);
-    const limit = Math.min(stock, slotFitFor(state, row.id));
-    return maxAffordableQuantity({ limit, credits: credits(state), quote: (n) => selectedTradeQuote(state, row, n) });
+    return tradeQuantityDetail(state, row).maxAffordable;
   }
 
   // A sealed lot stays on the sell list. The dial, the sale line, and the hold
@@ -2395,7 +2411,8 @@ export function createMarketScreen(ctx) {
     const held = heldQty(state, r.id);
     const cr = credits(state);
     const free = holdFree(state);
-    const maxQty = tradeQuantityLimit(state, r);
+    const limitDetail = tradeQuantityDetail(state, r);
+    const maxQty = limitDetail.maxAffordable;
     pinSealedSellQuantity(state, r.id);
     if (!receiptOnly && !pendingTrade) qty = marketQuantityAfterRefresh(qty, maxQty);
     // This one selected-quantity quote drives both the receipt the pilot sees and the presenter.
@@ -2432,6 +2449,7 @@ export function createMarketScreen(ctx) {
     const sealedUnits = mode === 'sell' ? reservedCargoQuantity(state, r.id) : 0;
     const sealedHold = mode === 'sell' && isUnsellableCargo(state, r.id) && freeSell <= 0;
     const sealedWithoutMarket = sealedUnits > 0 && entry == null && marketTable(state) !== null;
+    const limiting = pendingTrade || sealedUnits > 0 ? null : marketLimitingFactor({ mode, qty, ...limitDetail });
     const note = pendingTrade && pendingTrade.status === 'pending' ? 'Trade sent. Waiting for the station to confirm what settled.'
       : retryPending ? 'The result is unknown. Retry the original confirmed order with the same terms and ID. If it already committed, the station returns its saved result without another charge.'
       : pendingTrade && !pendingAtOriginalStation ? 'The original order is still unresolved. Return to the original station to retry these same confirmed terms; do not place a fresh order.'
@@ -2439,9 +2457,8 @@ export function createMarketScreen(ctx) {
       : sealedHold ? 'Sealed contract cargo cannot be sold'
       : sealedWithoutMarket ? `${sealedUnits} units sealed on contract. This station does not trade ${def.name}.`
       : sealedUnits > 0 ? `${sealedUnits} units sealed on contract — sell limit is ${freeSell} units`
-      : maxQty < 1 ? (mode === 'buy' ? 'Not enough credits, stock, or hold space.' : 'Nothing to sell here.')
+      : limiting ? limiting.sentence
       : qty < 1 ? ''
-      : qty > maxQty ? 'This quantity exceeds available stock or hold space.'
       : !quoteReady ? (quote && quote.partial ? 'The board cannot fill this quantity. Lower it before confirming.' : 'Live quote unavailable.')
       : mode === 'buy' && quote && quote.total > cr ? 'Not enough credits for this quantity.'
       : '';
@@ -2466,7 +2483,7 @@ export function createMarketScreen(ctx) {
       if (goWord) goWord.textContent = goLabel(mode);
       else go.textContent = goLabel(mode);
       const noteEl = tradeEl.querySelector('.sx-trade__note');
-      noteEl.textContent = note;
+      noteEl.innerHTML = marketTradeNoteHtml({ note, qty, limit: maxQty, limitFactor: limiting ? limiting.factor : '' });
       noteEl.hidden = !note;
       syncHoldArc(state, r.def, r.id);
       for (const row of tradeEl.querySelectorAll('.k-row')) paintRow(row, false);
@@ -2475,7 +2492,7 @@ export function createMarketScreen(ctx) {
     }
 
     // Preserve the native event contract: the live side commits, the other side switches mode.
-    tradeEl.innerHTML = bindStationMarkup(marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel: mode === 'buy' ? 'Total cost' : 'Sale proceeds', totalText: quoteReady ? fmt(total) + ' cr' : '—', note, limit: maxQty }));
+    tradeEl.innerHTML = bindStationMarkup(marketTradeHtml({ mode, qty, canAct, receiptHtml, totalLabel: mode === 'buy' ? 'Total cost' : 'Sale proceeds', totalText: quoteReady ? fmt(total) + ' cr' : '—', note, limit: maxQty, limitFactor: limiting ? limiting.factor : '' }));
     dressConsole();
     // The commit is the tab's one Lamp Key; its word morphs between BUY and SELL.
     const goBtn = tradeEl.querySelector('[data-go]');
