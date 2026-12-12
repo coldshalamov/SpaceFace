@@ -21,6 +21,8 @@ import {
   openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
 } from '../src/render/pipelineReadiness.js';
 import { ensureLoadSession, getLoadSession } from '../src/core/loadSession.js';
+import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
+import { runNewGameStartTransition } from '../src/core/newGameStartTransition.js';
 // Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
 globalThis.getLoadSession = getLoadSession;
 import { replaceLoadSession } from '../src/core/loadSession.js';
@@ -1074,3 +1076,102 @@ test('explicit cancellation retires its stale generation/world without clearing 
   }
 });
 
+test('one New Game first-picture request carries its receipt into flight only after physics agrees', async () => {
+  const guard = createRunTransitionGuard();
+  const token = guard.begin('new-game');
+  const picture = deferred();
+  const physics = deferred();
+  let pictureCalls = 0;
+  let flights = 0;
+  const stages = [];
+  const transition = runNewGameStartTransition({
+    guard,
+    token,
+    prepareRun() {},
+    waitForLibrary: () => true,
+    waitForVisuals: () => true,
+    // Production New Game supplies only this one owner call; there is no second GPU callback.
+    waitForWarmup: () => { pictureCalls += 1; return picture.promise; },
+    waitForPhysics: () => physics.promise,
+    reportProgress: (stage) => stages.push(stage.id),
+    enterFlight: () => { flights += 1; },
+  });
+  await flush();
+  assert.equal(pictureCalls, 1, 'the first-picture owner is requested once');
+  assert.equal(flights, 0, 'a slow picture alone cannot release input');
+  picture.resolve(true);
+  await flush();
+  assert.equal(pictureCalls, 1, 'the GPU stage reuses the carried receipt, not a second request');
+  assert.ok(stages.includes('gpu-resources'), 'the carried receipt still publishes the GPU stage');
+  assert.equal(flights, 0, 'the picture cannot release input while physics is still pending');
+  physics.resolve(true);
+  assert.deepEqual(await transition, { stale: false, enteredFlight: true });
+  assert.equal(flights, 1);
+  assert.equal(pictureCalls, 1);
+});
+
+test('New Game, Continue and a late subscriber join one first-picture request per generation', async () => {
+  const cook = deferred();
+  let cookCalls = 0;
+  const { state } = fixture({
+    prepareLiveSectorBeforeFlight: () => { cookCalls += 1; return cook.promise; },
+  });
+  const options = { isActive: () => true, isTransitionCurrent: () => true };
+  const first = waitForOpeningFirstPicture(state, options);
+  const second = waitForOpeningFirstPicture(state, options);
+  assert.equal(second, first, 'a same-generation caller joins the identical request');
+  await flush();
+  assert.equal(cookCalls, 1, 'the sector cook starts once for the generation');
+  cook.resolve({ skipped: false, opening: { settled: true } });
+  assert.equal(await first, true);
+  const late = waitForOpeningFirstPicture(state, options);
+  assert.equal(late, first, 'a UI subscriber attaching after success still joins the same request');
+  assert.equal(await late, true);
+  assert.equal(cookCalls, 1);
+});
+
+test('a late completion from a replaced generation cannot release the current picture', async () => {
+  const oldCook = deferred();
+  const newCook = deferred();
+  let cookCalls = 0;
+  const { state } = fixture({
+    prepareLiveSectorBeforeFlight: () => (++cookCalls === 1 ? oldCook.promise : newCook.promise),
+  });
+  const options = { isActive: () => true, isTransitionCurrent: () => true };
+  const oldRun = waitForOpeningFirstPicture(state, options);
+  await flush();
+  assert.equal(cookCalls, 1);
+  state.render.admissionRunGeneration += 1;
+  replaceLoadSession(state.render, state, { reason: 'replaced-save' });
+  const newRun = waitForOpeningFirstPicture(state, options);
+  assert.notEqual(newRun, oldRun, 'a replaced generation never joins the stale request');
+  await flush();
+  assert.equal(cookCalls, 2);
+  oldCook.resolve({ skipped: false, opening: { settled: true } });
+  await assert.rejects(oldRun, (error) => error.name === 'AbortError');
+  assert.equal(waitForOpeningFirstPicture(state, options), newRun,
+    'the stale rejection must not evict the current generation request');
+  assert.notEqual(getLoadSession(state).picture.ready, true);
+  newCook.resolve({ skipped: false, opening: { settled: true } });
+  assert.equal(await newRun, true);
+  assert.equal(getLoadSession(state).picture.ready, true);
+});
+
+test('a rejected first-picture request frees the session slot for a Retry', async () => {
+  const failure = new Error('required ship.glb missing');
+  let attempts = 0;
+  const { state } = fixture({
+    prepareOpeningGpuResources: async () => {
+      attempts += 1;
+      if (attempts === 1) throw failure;
+      return { skipped: false };
+    },
+  });
+  const options = { isActive: () => true, isTransitionCurrent: () => true };
+  const first = waitForOpeningFirstPicture(state, options);
+  await assert.rejects(first, (error) => error === failure);
+  const retry = waitForOpeningFirstPicture(state, options);
+  assert.notEqual(retry, first);
+  assert.equal(await retry, true);
+  assert.equal(attempts, 2);
+});

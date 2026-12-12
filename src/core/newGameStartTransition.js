@@ -74,6 +74,7 @@ export async function runNewGameStartTransition(options = {}) {
       );
     }
 
+    // New Game supplies one joined picture gate. Independent GPU gates still run when provided.
     if (typeof waitForWarmup === 'function') {
       publishProgress(reportStage, current, 'render-pipelines', 0.78, 'Preparing the visuals');
         if (!current()) return stale();
@@ -88,10 +89,12 @@ export async function runNewGameStartTransition(options = {}) {
       }
     }
     if (!current()) return stale();
-    if (typeof waitForGpuResources === 'function') {
+    if (typeof waitForGpuResources === 'function' || typeof waitForWarmup === 'function') {
       publishProgress(reportStage, current, 'gpu-resources', 0.9, 'Preparing the opening route');
-        if (!current()) return stale();
-      let gpuReady = await waitForGpuResources();
+      if (!current()) return stale();
+      let gpuReady = typeof waitForGpuResources === 'function'
+        ? await waitForGpuResources()
+        : true;
       if (!current()) return stale();
       let admission = typeof readPackageAdmission === 'function' ? readPackageAdmission() : null;
       if (gpuReady !== true && admission && admission.status === 'pending') {

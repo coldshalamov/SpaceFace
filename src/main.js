@@ -1416,23 +1416,11 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         'new-game',
       ),
     ),
+    // This includes GPU residency. Continue joins the same renderer-owned preparation.
     waitForWarmup: () => withLoadingGatePulse(
       bus, runTransitionGuard, transitionToken, 'new-game',
       'render-pipelines', 0.78, 'Preparing the visuals',
       (elapsed) => (elapsed > 8000 ? 'Still preparing the visuals' : 'Linking the first-flight render pipelines'),
-      () => waitForRequiredOpeningPicture(state, () => runTransitionGuard.isCurrent(transitionToken)),
-    ),
-    waitForGpuResources: () => withLoadingGatePulse(
-      bus, runTransitionGuard, transitionToken, 'new-game',
-      'gpu-resources', 0.9, 'Preparing the opening route',
-      () => {
-        const ledger = state.render && getLoadSession(state.render).census.cookLedger;
-        const rows = Array.isArray(ledger) ? ledger.filter((row) => row && row.step && row.step !== 'lane') : [];
-        const done = rows.filter((row) => row.outcome === 'resolved' || row.outcome === 'skipped').length;
-        return done > 0
-          ? `Loading the opening stretch smoothly — ${done} warmup steps finished`
-          : 'Loading the opening stretch smoothly';
-      },
       () => waitForRequiredOpeningPicture(state, () => runTransitionGuard.isCurrent(transitionToken)),
     ),
     waitForPhysics: () => withLoadingGatePulse(
