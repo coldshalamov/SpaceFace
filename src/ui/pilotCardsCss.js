@@ -26,7 +26,10 @@ export const PILOT_CARDS_CSS = `
   font-weight:800; font-size:clamp(28px, 4.2vh, 42px); line-height:1.02; letter-spacing:-.02em; text-transform:none; color:var(--pc-ink); }
 .pc__sub { margin:0; font-size:14px; font-weight:500; color:var(--pc-mute); }
 
-.pc__hand { display:flex; justify-content:center; align-items:stretch; gap:clamp(14px, 1.8vw, 22px); width:100%; max-width:1090px; }
+/* The hand is a kit Grid (fh2-d-layout-kit-move-swarm-screens, data-k-layout in pilotCards.js):
+   columns wrap by construction at phone widths instead of the old flex row squishing three
+   cards past their words. The sheet keeps only the hand's measure. */
+.pc__hand { width:100%; max-width:1090px; grid-auto-rows:max-content; }
 .pc__card { --pc:#f2b950; --pc-bar:var(--pc);
   position:relative; box-sizing:border-box; flex:1 1 0; min-width:0; max-width:348px; min-height:0;
   display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr auto; row-gap:0; justify-items:stretch; text-align:left;
@@ -213,16 +216,14 @@ html.sf-reduce-motion .pc__card:is(:hover, :focus-visible, :active, [data-chosen
 html.sf-reduce-motion .pc__arrow, .sf-reduce-motion .pc__arrow { transform:none; transition:none; }
 html.sf-reduce-motion .pc__key2, .sf-reduce-motion .pc__key2 { transition:none; }
 html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2:is(:hover, :active) { transform:none; }
- html.sf-reduce-motion .pc__card { animation:none; transition:none; }
-  html.sf-reduce-motion .pc__head { animation:none; }
-  html.sf-reduce-motion .pc__card:is(:hover, :focus-visible, :active, [data-chosen="1"], [data-dimmed="1"]) { transform:none; animation:none; }
-  html.sf-reduce-motion .pc__arrow { transform:none; transition:none; } 
 @media (max-width: 760px) and (orientation: portrait) {
   .pc { justify-content:flex-start; overflow:hidden; gap:10px; padding:14px 14px 0; }
   .pc__head, .pc__bar, .pc__status { flex:0 0 auto; }
   .pc__head { gap:4px; }
+  /* kit Grid at one column here; the hand is the screen's one scroll region */
   .pc__hand { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
-    flex-direction:column; justify-content:flex-start; align-items:stretch; gap:12px; max-width:428px; overflow-anchor:none;
+    grid-template-columns:minmax(0, 1fr); align-content:start;
+    max-width:428px; overflow-anchor:none;
     padding:6px 6px 12px; margin:-6px 0 0; box-sizing:border-box; scroll-padding:8px 0 12px; }
   .pc__card { flex:0 0 auto; max-width:none; min-height:56px; }
   .pc__foot { min-height:44px; box-sizing:border-box; }
@@ -249,7 +250,8 @@ html.sf-reduce-motion .pc__key2:is(:hover, :active), .sf-reduce-motion .pc__key2
   .pc__kicker, .pc__sub { display:none; }
   .pc__title { font-size:24px; line-height:1.05; }
   .pc__hand { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
-    flex-direction:column; justify-content:flex-start; align-items:stretch; gap:12px; max-width:680px;
+    grid-template-columns:minmax(0, 1fr); align-content:start;
+    max-width:680px;
     padding:6px 6px 12px; margin:0 auto; box-sizing:border-box; scroll-padding:8px 0 12px; }
   .pc__card { flex:0 0 auto; max-width:none; min-width:0; min-height:56px; }
   .pc__status:empty { display:none; }

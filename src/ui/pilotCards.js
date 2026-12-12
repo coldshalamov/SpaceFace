@@ -22,7 +22,7 @@ import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
 import { swarmChampionPreviewLine } from '../data/swarmJuice.js';
 import { dpIcon } from './deckplate/icons.js';
-import { cue } from './kit/index.js';
+import { cue, stack, row, grid } from './kit/index.js';
 import { onUiFrame } from './uiFrameClock.js';
 import { pilotCardArtSvg } from './pilotCardArt.js';
 import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
@@ -442,18 +442,25 @@ function scrapWord(n) { return `${Number(n).toLocaleString('en-US')} Scrap`; }
  */
 export function createPilotCardsView({ state, bus, host, doc = globalThis.document, onClose, now = () => performance.now() }) {
   injectPilotCardsCss(doc);
-  const root = make(doc, 'section', 'pc pc--screen');
+  // Kit layout (fh2-d-layout-kit-move-swarm-screens): the breath is a kit Stack, the hand a
+  // wrapping Grid and the footer bar a wrapping Row — the `.pc*` classes keep the card faces'
+  // look, the primitives own the geometry so nothing can spill past the screen. The hand is
+  // the one scroll region on a phone (its sheet rule), the bar stays pinned under it.
+  const root = stack([], { gap: 'md', doc });
+  root.classList.add('pc', 'pc--screen');
   root.dataset.pilotCards = 'screen';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-labelledby', 'pc-title');
-  const head = make(doc, 'header', 'pc__head');
+  const head = stack([], { gap: 'sm', doc });
+  head.classList.add('pc__head');
   const kicker = make(doc, 'span', 'pc__kicker');
   const title = make(doc, 'h2', 'pc__title');
   title.id = 'pc-title';
   const sub = make(doc, 'p', 'pc__sub');
   head.append(kicker, title, sub);
-  const hand = make(doc, 'div', 'pc__hand');
+  const hand = grid([], { gap: 'lg', minColumn: 16, doc });
+  hand.classList.add('pc__hand');
   hand.setAttribute('role', 'group');
   hand.setAttribute('aria-label', 'Pilot cards');
   // What you already hold, one line under the hand (fh2-feel-swarm-curve-31): hidden until the
@@ -467,7 +474,8 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   const status = make(doc, 'p', 'pc__status');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
-  const bar = make(doc, 'div', 'pc__bar');
+  const bar = row([], { gap: 'md', doc });
+  bar.classList.add('pc__bar');
   const reroll = make(doc, 'button', 'pc__key2');
   reroll.type = 'button';
   reroll.dataset.action = 'reroll';

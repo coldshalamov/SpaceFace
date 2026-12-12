@@ -20,7 +20,7 @@
 // hull's plan view brightens back toward the ship it was.
 
 import { STORY_BEATS } from '../../data/missions.js';
-import { el, settle, cue } from '../kit/index.js';
+import { el, settle, cue, stack, row } from '../kit/index.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { injectSaveLayouts } from '../orrery/saveLayouts.js';
 import { injectGameOverLayouts } from '../orrery/gameOverLayouts.js';
@@ -456,8 +456,13 @@ export const gameOverScreen = {
     rootEl.appendChild(title);
 
     // .k-stage — three hero blocks, the coverage sentence, the recovery sentence.
-    const stage = el('section', 'k-stage');
-    const heroes = el('div', 'k-words k-words--row sf-go-grid');
+    // Kit layout (fh2-d-layout-kit-move-swarm-screens): the stage is a Stack and the hero
+    // row a wrapping Row, so at narrow widths the blocks take lines instead of spilling;
+    // the orrery sheet's `.sf-go-grid` rules still govern the row's paint above them.
+    const stage = stack([], { gap: 'sm' });
+    stage.classList.add('k-stage');
+    const heroes = row([], { gap: 'sm' });
+    heroes.classList.add('k-words', 'k-words--row', 'sf-go-grid');
     this._summaryEls = Object.create(null);
     // `.sf-go-grid .v` is what the public-route check reads; the hero numbers carry the class.
     // The sheet's words are "recovery dock", "recovery cost", "cargo"; the public-route check reads
@@ -509,9 +514,11 @@ export const gameOverScreen = {
     this._summaryEls.lifespan = el('span');
     this._summaryEls.damage = el('span');
 
-    // .k-foot — the actions as words.
+    // .k-foot — the actions as words. A kit Row (wraps by construction); the sheet's
+    // `.sf-go-foot > .k-words` rules key on the classes, not the old ul tag.
     const foot = el('footer', 'k-foot sf-go-foot');
-    const list = el('ul', 'k-words k-words--row');
+    const list = row([], { gap: 'sm' });
+    list.classList.add('k-words', 'k-words--row');
     list.setAttribute('aria-label', 'After action');
     foot.appendChild(list);
 

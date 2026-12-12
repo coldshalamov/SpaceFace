@@ -15,7 +15,10 @@
 // primitives, not by joining a second list here. The fh2-d-layout-kit-move-pause-settings
 // screens (pause, settings, save-load, help) are folded in by name below: KIT_MOVE_SCREENS
 // pins those four rows in the manifest, so dropping one fails the manifest audit instead of
-// silently leaving the kit check without the screens it was built for.
+// silently leaving the kit check without the screens it was built for. The swarm screens
+// (game-over, crucible-results) are pinned the same way in KIT_MOVE_SWARM_SCREENS; the pilot
+// hand has no manifest row, so its kit roots are pinned by
+// test/kit-move-swarm-screens.test.mjs instead.
 //
 // Every finding names the surface, the victim element, and the element covering it, so a row
 // is a work order, not a mood.
@@ -57,12 +60,13 @@ const SETTLE_MS = 500;
 const PIXEL_DIR = path.resolve(ROOT, '.devshots/ui-layout');
 
 const KIT_MOVE_SCREENS = ['pause', 'settings', 'save-load', 'help'];
+const KIT_MOVE_SWARM_SCREENS = ['game-over', 'crucible-results'];
 
 try {
   const problems = auditManifest(SURFACES);
-  for (const id of KIT_MOVE_SCREENS) {
+  for (const id of [...KIT_MOVE_SCREENS, ...KIT_MOVE_SWARM_SCREENS]) {
     if (!AUTOMATABLE_SURFACES.some((s) => s.id === id)) {
-      problems.push(`kit-move screen '${id}' is missing from the automatable surface list (fh2-d-layout-kit-move-pause-settings rows must stay in the kit check)`);
+      problems.push(`kit-move screen '${id}' is missing from the automatable surface list (kit-move rows must stay in the kit check)`);
     }
   }
   if (problems.length) {

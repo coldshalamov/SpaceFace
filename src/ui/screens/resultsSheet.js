@@ -3,7 +3,7 @@
 // never ranks a kit, and never counts a streak.
 
 import { survivalArenaById } from '../../data/survivalArenas.js';
-import { el } from '../kit/index.js';
+import { el, stack } from '../kit/index.js';
 import { decrypt } from '../orrery/text.js';
 import { injectCrucibleResultsSheetLayout } from '../orrery/crucible-resultsLayouts.js';
 
@@ -82,7 +82,11 @@ export function resultsSheetModel({ result, overconfidenceStreak } = {}) {
 export function renderResultsSheet(model) {
   const sheet = model && typeof model === 'object' ? model : resultsSheetModel();
   injectCrucibleResultsSheetLayout();
-  const root = el('section', 'sf-crres__sheet');
+  // Kit layout (fh2-d-layout-kit-move-swarm-screens): the sheet is a Stack, each captioned
+  // ladder a Stack of its own, so rows shrink inside the band instead of spilling past it;
+  // the `.sf-crres__*` sheet rules still govern paint and margins above the kit gap.
+  const root = stack([], { gap: 'sm' });
+  root.classList.add('sf-crres__sheet');
   root.setAttribute('aria-label', 'Results sheet');
 
   // The band title carries the same heading role as every other band on the plate
@@ -102,8 +106,10 @@ export function renderResultsSheet(model) {
 
   /** One captioned ladder: the caption takes a stagger slot, each row the next. */
   const ladderBlock = (caption, rows, listClass) => {
+    const block = stack([], { gap: 'sm' });
+    block.classList.add('sf-crres__ladder');
     const cap = el('p', 'k-caps sf-crres__sheet-sub', caption);
-    root.appendChild(cap);
+    block.appendChild(cap);
     decrypt(cap, caption, { ...DECRYPT, delay: listAt() });
     const list = el('ul', `k-rows ${listClass}`);
     list.setAttribute('aria-label', caption);
@@ -120,7 +126,8 @@ export function renderResultsSheet(model) {
       decrypt(nameSpan, name, at);
       decrypt(num, detail, at);
     }
-    root.appendChild(list);
+    block.appendChild(list);
+    root.appendChild(block);
   };
 
   if (sheet.stuntRows.length) ladderBlock('Stunt rounds', sheet.stuntRows, 'sf-crres__stunt-rows');
