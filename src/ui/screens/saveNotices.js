@@ -19,6 +19,8 @@ const REASON_WORD = Object.freeze({
   empty_profile: 'the pilot record was blank on arrival',
   corrupt_backup: 'the backup was damaged before it could help',
   write_interrupted: 'the last write never finished',
+  manual_restore: 'the latest copy could not be loaded',
+  compressed_envelope: 'the file needs the full load to open',
 });
 
 function slotWord(id) {

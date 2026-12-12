@@ -26,7 +26,7 @@ import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
 import { confirm } from '../confirm.js';
-import { el, rows, words, hero, settle, cue, stack, grid } from '../kit/index.js';
+import { el, rows, words, hero, settle, cue, stack, grid, attachHoldVerb, bindHoldActivation } from '../kit/index.js';
 import { decorateEntityNode } from '../entityResolver.js';
 import { createStageHull, STAGE_HULL_RELEASE_MS } from './stageHull.js';
 import { injectDeckplate, dpMark } from '../deckplate/index.js';
@@ -41,6 +41,7 @@ import { hullPosterUrl } from '../hullPosters.js';
 import {
   backupKeptLine,
   importDestination,
+  loadFailureLine,
   profileImportedLine,
   recoveryFailedLine,
   recoveryNotice,
@@ -417,10 +418,6 @@ function overwriteConfirmBody(id, meta) {
   return 'This will replace the existing save in ' + slotLabel(id) + ': ' + slotConfirmSummary(meta) + '. This cannot be undone.';
 }
 
-function deleteConfirmBody(id, meta) {
-  return 'This will delete ' + slotLabel(id) + ': ' + slotConfirmSummary(meta) + '. This cannot be undone.';
-}
-
 export function importConfirmBody(file) {
   const name = (typeof file === 'string' ? file : (file && file.name)) || 'selected save file';
   const dest = importSlotWord || 'the selected slot';
@@ -470,6 +467,26 @@ export function slotBadges(id, meta, currentSlot, latestSlot) {
   if (latestSlot && id === latestSlot && id !== currentSlot) badges.push('Latest');
   if (meta && meta.version != null) badges.push('v' + meta.version);
   return badges;
+}
+
+/** Delete is a hold, never a tap: the ring fills for this long before anything is erased. */
+export const DELETE_HOLD_MS = 1200;
+
+/**
+ * Bind the Delete word's hold-to-confirm gesture through the kit's one hold
+ * grammar: pointer and Enter/Space presses feed the ring, a completed 1.2 s
+ * hold fires exactly once, and the click a press produces is swallowed — so a
+ * tap, a click, or one Enter press alone can never delete. The pad path feeds
+ * the same verb from the screen's onPadButton (hold pad X).
+ */
+export function bindDeleteHold(button, { onFire, now } = {}) {
+  const hold = attachHoldVerb(button, { ms: DELETE_HOLD_MS, onFire });
+  const activation = bindHoldActivation(button, now ? { hold, now } : { hold });
+  return {
+    hold,
+    activation,
+    dispose() { activation.dispose(); hold.dispose(); },
+  };
 }
 
 export function slotBadgeRole(badge) {
@@ -1144,6 +1161,11 @@ export const saveLoadScreen = {
       shipName.classList.add('fh-title');
       if (portrait) pin(portrait, { 'border-left': '0' });
     }
+    // The load-failure plate: hidden until a load of the shown slot fails, then it
+    // carries Restore backup (when a good copy exists) and Export broken file.
+    const failPlate = el('div', 'sf-slot-failure');
+    failPlate.hidden = true;
+    captionStack.insertBefore(failPlate, actions);
     if (objective) objective.classList.add('sf-slot-detail');
     if (fine) fine.classList.add('sf-slot-context');
     // The page of the record, top to bottom: which slot and when (fine), the hull, where the run
@@ -1223,6 +1245,14 @@ export const saveLoadScreen = {
     const unsubLoadFailed = ctx.bus.on('save:error', (payload = {}) => {
       const reason = payload && payload.reason;
       if (!LOAD_STAGE_REASONS.has(reason) && !String(reason || '').startsWith('import_')) return;
+      // The failure plate: a load that could not open its slot never ends in a
+      // silent reset — the stage keeps the slot, the reason, and its way out.
+      const failSlot = (payload && payload.slot != null && String(payload.slot) !== '')
+        ? String(payload.slot)
+        : (refs && refs.selected);
+      if (refs && failSlot && (loadRequested || String(failSlot) === String(refs.selected))) {
+        refs._loadFailure = { slot: String(failSlot), reason: reason || 'load_failed' };
+      }
       if (!loadRequested) return;
       loadRequested = false;
       cancelHullRelease();
@@ -1299,7 +1329,8 @@ export const saveLoadScreen = {
     refs = {
       root: rootEl, title, heading, sub, hang, stage, foot, list: null, orr, factCells: null, arrive: false,
       caption, captionStack, shipName, portrait, scars, repairs, titles, standing, rapSheet, grudge,
-      objective, credits, fine, actions, facts,
+      objective, credits, fine, actions, facts, failPlate,
+      _loadFailure: null, _failPlateSig: '', _deleteHold: null, _deleteHoldVerb: null,
       selected: null, shownShipId: null, ids: [], slots: {},
       saveSys: ctx && ctx.registry && ctx.registry.get ? ctx.registry.get('save') : null,
       cancelHullRelease, unsubLoading, unsubStartFailed, unsubLoadFailed, unsubSynced, unsubValidated, unsubCompleted, unsubDeleted,
@@ -1537,6 +1568,7 @@ export const saveLoadScreen = {
     const id = refs.selected;
     const meta = refs.slots[id];
     const occupied = isOccupied(meta);
+    this._renderFailurePlate(ctx, id, meta);
     const saveAllowed = refs.saveAllowed;
     const saved = occupied ? readSlotSaveData(ctx, id) : null;
     // A memo miss defers the whole fill — the blob materializes lazily inside the
@@ -1735,6 +1767,7 @@ export const saveLoadScreen = {
         if (button.classList.contains('k-word--primary')) dressLampKey(button);
         else button.classList.add('sf-save-verb', ...(button.dataset.action === 'delete' ? ['sf-save-verb--danger'] : []));
       }
+      this._bindStageDeleteHold(ctx, list);
       refs.actions.appendChild(list);
       return;
     }
@@ -1747,7 +1780,121 @@ export const saveLoadScreen = {
         : 'small';
       paintKey(button, kind);
     }
+    this._bindStageDeleteHold(ctx, list);
     refs.actions.appendChild(list);
+  },
+
+  /** Hold-to-delete on the stage's Delete word (see bindDeleteHold); rebuilt with the words. */
+  _bindStageDeleteHold(ctx, list) {
+    if (refs && refs._deleteHold) {
+      try { refs._deleteHold.dispose(); } catch (e) { /* the old word is gone either way */ }
+      refs._deleteHold = null;
+      refs._deleteHoldVerb = null;
+    }
+    if (!list || typeof list.querySelector !== 'function') return;
+    let button = null;
+    try { button = list.querySelector('[data-action="delete"]'); } catch (e) { button = null; }
+    if (!button) return;
+    if (typeof button.setAttribute === 'function') {
+      button.setAttribute('title', 'Hold for 1.2 seconds to delete');
+    }
+    if (button.dataset) button.dataset.hint = 'hold';
+    const bound = bindDeleteHold(button, {
+      onFire: () => {
+        const live = refs && refs._actCtx;
+        if (live) this._deleteSlotNow(ctx, live.id);
+      },
+    });
+    if (refs) {
+      refs._deleteHold = bound;
+      refs._deleteHoldVerb = bound.hold;
+    }
+  },
+
+  /** The failure plate: reason, Restore backup when a good copy exists, Export broken file. */
+  _renderFailurePlate(ctx, id, meta) {
+    const plate = refs && refs.failPlate;
+    if (!plate) return;
+    const fail = refs._loadFailure;
+    if (!fail || String(fail.slot) !== String(id)) {
+      if (!plate.hidden) { plate.hidden = true; plate.innerHTML = ''; refs._failPlateSig = ''; }
+      return;
+    }
+    let backupAvailable = !!(meta && (meta.recoveryAvailable || meta.integrity === 'recovery'));
+    if (!backupAvailable) {
+      try {
+        backupAvailable = typeof localStorage !== 'undefined'
+          && localStorage.getItem(RECOVERY_PREFIX + id) != null;
+      } catch (e) { backupAvailable = false; }
+    }
+    const sig = fail.slot + '|' + fail.reason + '|' + (backupAvailable ? '1' : '0');
+    if (sig === refs._failPlateSig && !plate.hidden) return;
+    refs._failPlateSig = sig;
+    plate.innerHTML = '';
+    plate.hidden = false;
+    const line = loadFailureLine(fail);
+    plate.appendChild(el('p', 'sf-slot-failure__text', line ? line.text : 'Could not load this save.'));
+    const items = [];
+    if (backupAvailable) items.push({ action: 'restore', label: 'Restore backup', primary: true });
+    items.push({ action: 'exportBroken', label: 'Export broken file' });
+    const list = words(items, {
+      row: true, size: 'emph', ariaLabel: 'Save recovery',
+      onPick: (action) => {
+        if (action === 'restore') this._restoreBackup(ctx, id);
+        else this._exportBroken(ctx, id);
+      },
+    });
+    if (!refs.orr && typeof list.querySelectorAll === 'function') {
+      for (const button of list.querySelectorAll('.k-word')) {
+        paintKey(button, button.dataset.action === 'restore' ? 'primary' : 'small');
+      }
+    }
+    plate.appendChild(list);
+  },
+
+  async _restoreBackup(ctx, id) {
+    if (refs) refs._loadFailure = null;
+    refs.selected = id;
+    refs.markLoadRequested();
+    if (this.hull) this.hull.deactivate();
+    const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
+    let handled = false;
+    if (sys && typeof sys.restoreBackup === 'function') {
+      try { handled = await sys.restoreBackup(id); }
+      catch (e) { handled = false; }
+    }
+    if (!handled) {
+      // No direct restore lane (the sim-lane facade): the forwarded game:load
+      // carries the flag to the realm that owns the bytes, whose own handler
+      // routes it to restoreBackup there.
+      ctx.bus.emit('game:load', { slot: id, restoreBackup: true });
+    }
+  },
+
+  async _exportBroken(ctx, id) {
+    const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
+    let text = null;
+    if (sys && typeof sys.exportBrokenSlot === 'function') {
+      try { text = sys.exportBrokenSlot(id); } catch (e) { text = null; }
+    }
+    if (!text) {
+      try { text = (typeof localStorage !== 'undefined' && localStorage.getItem(LS_PREFIX + id)) || null; } catch (e) { text = null; }
+    }
+    if (!text) { ctx.bus.emit('toast', { text: 'Nothing to export', kind: 'warn', ttl: 2500 }); return; }
+    try {
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'spaceface_' + id + '_broken.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      ctx.bus.emit('toast', { text: slotLabel(id) + ' exported as a broken file', kind: 'info', ttl: 2500 });
+    } catch (e) { ctx.bus.emit('toast', { text: 'Export failed', kind: 'warn', ttl: 2500 }); }
+  },
+
+  onPadButton(name, st, ctx) {
+    if (name !== 'x' || !refs || !refs._deleteHoldVerb) return;
+    try { refs._deleteHoldVerb.feed(!!(st && st.held), st && st.heldFor); } catch (e) { /* best-effort */ }
   },
 
   /** ORRERY facts: one cell per fact, kept across renders, so the credits roll from the last save's
@@ -1801,6 +1948,7 @@ export const saveLoadScreen = {
       });
       if (!ok) return;
       refs.selected = id;
+      refs._loadFailure = null;
       // The loading shell is about to cover the stage: stop the hull now; mount() frees its context.
       refs.markLoadRequested();
       if (this.hull) this.hull.deactivate();
@@ -1852,12 +2000,16 @@ export const saveLoadScreen = {
       return;
     }
     if (action === 'delete') {
-      const ok = await confirm({
-        title: 'Delete this save?',
-        body: deleteConfirmBody(id, meta),
-        confirmLabel: 'Delete', danger: true,
-      });
-      if (!ok) return;
+      // A pick alone never deletes: taps, clicks and single Enter presses land
+      // here (the hold binder swallows press clicks; a pad/assistive click with
+      // no press behind it still reaches onPick). Deletion itself only happens
+      // through _deleteSlotNow, fired by a completed 1.2 s hold on the word.
+      ctx.bus.emit('toast', { text: 'Hold Delete for 1.2 seconds to delete this save', kind: 'warn', ttl: 2500 });
+      return;
+    }
+  },
+
+  async _deleteSlotNow(ctx, id) {
       const sys = ctx.registry && ctx.registry.get && ctx.registry.get('save');
       let deleted = false;
       if (sys && typeof sys.deleteSlot === 'function') { try { sys.deleteSlot(id); deleted = true; } catch (e) {} }
@@ -1882,7 +2034,6 @@ export const saveLoadScreen = {
       }
       ctx.bus.emit('toast', { text: deleted ? slotLabel(id) + ' deleted' : 'Delete failed', kind: deleted ? 'info' : 'warn', ttl: 2500 });
       this._render(ctx);
-    }
   },
 
   async _export(ctx) {
@@ -2054,6 +2205,7 @@ export const saveLoadScreen = {
         }
       } catch (e) {}
     }
+    try { refs && refs._deleteHold && refs._deleteHold.dispose(); } catch (e) { /* the word is gone either way */ }
     if (_slotDataFillTimer != null) { clearTimeout(_slotDataFillTimer); _slotDataFillTimer = null; }
     if (this.hull) { this.hull.dispose(); this.hull = null; }
     if (this._film) { this._film.dispose(); this._film = null; }

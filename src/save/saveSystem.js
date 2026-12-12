@@ -464,11 +464,15 @@ export const save = {
       // (staged sf.* bytes). Restoring here would parse the envelope on main —
       // exactly the stall the lane exists to remove — into a dead mirror.
       if (laneCommandSink && laneCommandSink()) return false;
-      const load = () => this.load((p && p.slot) || 'latest');
+      const load = () => (p && p.restoreBackup) === true
+        ? this.restoreBackup((p && p.slot) || 'quick')
+        : this.load((p && p.slot) || 'latest');
       const defer = this.helpers && this.helpers.deferLoadedGameRestore;
       // The painted defer path swallows a promise (nextPaint().then(restore).catch), so the
       // worker-pool restore lane can take it; the immediate fallback keeps the sync contract.
-      const loadDeferred = () => this.load((p && p.slot) || 'latest', { preferAsync: true });
+      const loadDeferred = () => (p && p.restoreBackup) === true
+        ? this.restoreBackup((p && p.slot) || 'quick')
+        : this.load((p && p.slot) || 'latest', { preferAsync: true });
       if (typeof defer === 'function' && defer(loadDeferred) === true) return;
       load();
     });
@@ -6239,6 +6243,77 @@ export const save = {
       { slot, reason: primary.reason || 'no_save', recoveryReason: backup.reason || 'no_backup' },
       skippedNewer ? { skippedNewer } : null));
     return false;
+  },
+
+  /**
+   * Restore the previous good generation explicitly (the load-failure plate's
+   * Restore backup). A named load already auto-recovers a corrupt primary, so
+   * this reaches the copies that path refuses: a primary from a newer build
+   * (never overwritten, never rotated over) and a restore that failed on the
+   * first attempt. Validation runs before any destructive restore, exactly as
+   * load()'s recovery branch; the accepted backup then self-heals the primary.
+   */
+  restoreBackup(slot) {
+    if (laneCommandSink && laneCommandSink()) {
+      laneBusEmit('game:load', {
+        slot: slot || 'quick', restoreBackup: true,
+        __laneStorageFallback: _collectSharedStoreFallback(this),
+      });
+      return true;
+    }
+    slot = slot || 'quick';
+    let backupRaw = null;
+    let recoveryKey = RECOVERY_PREFIX + slot;
+    try { backupRaw = this._rawForBlobKey(recoveryKey); }
+    catch (err) {
+      this.bus.emit('save:error', { slot, reason: 'read_failed', recoveryReason: 'read_failed' });
+      return false;
+    }
+    let backup = this._prepareEnvelopeString(backupRaw);
+    const nearerRaw = backupRaw;
+    if (slot === AUTOSAVE_SLOT && !backup.ok && backup.reason !== 'compressed_envelope') {
+      const oldest = this._readOlderAutosave();
+      if (oldest) {
+        recoveryKey = OLDER_AUTOSAVE_KEY;
+        backupRaw = oldest;
+        backup = this._prepareEnvelopeString(backupRaw);
+      }
+    }
+    if (!backup.ok && backup.reason === 'compressed_envelope' && typeof this.loadAsync === 'function') {
+      return this.loadAsync(slot);
+    }
+    if (!backup.ok) {
+      this.bus.emit('save:error', {
+        slot, reason: backup.reason || 'no_backup', recoveryReason: backup.reason || 'no_backup',
+      });
+      return false;
+    }
+    let primaryRawSeen = null;
+    try { primaryRawSeen = this._rawForBlobKey(LS_PREFIX + slot); }
+    catch (err) { /* promotion below re-checks the stored bytes before writing */ }
+    const restored = this._restorePreparedEnvelope(backup, slot, { emitError: false, recovered: true });
+    if (!restored) {
+      this.bus.emit('save:error', { slot, reason: 'load_failed', recoveryReason: 'no_backup' });
+      return false;
+    }
+    const promoted = this._promoteRecoveryCopy(slot, backup, backupRaw, primaryRawSeen, recoveryKey, nearerRaw);
+    this._publishRecovery({
+      slot,
+      source: 'previous_generation',
+      failedReason: 'manual_restore',
+      recoveredSavedAt: backup.env.savedAt || null,
+      recoveredVersion: backup.env.version | 0,
+      promoted,
+    });
+    return true;
+  },
+
+  /** The primary bytes exactly as stored — even (especially) when they do not parse. */
+  exportBrokenSlot(slot) {
+    try {
+      const raw = this._rawForBlobKey(LS_PREFIX + (slot || 'quick'));
+      return typeof raw === 'string' && raw ? raw : null;
+    } catch (err) { return null; }
   },
 
   /**

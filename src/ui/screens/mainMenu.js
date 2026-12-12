@@ -450,15 +450,21 @@ function refreshSwarmBestBadge(button) {
   }).catch(() => {});
 }
 
-/** The Continue door's own line: the ship, the place, the time played — never the slot, the clock
- *  or the bank balance (those stay on the Load screen). */
+/** The Continue door's own line: the ship, the place, the round, the time played and the purse —
+ *  what is in the save, from its header summary when the writer stamped one. */
 function continueDoorLine(meta) {
   if (!meta) return '';
   const parts = [];
   if (meta.shipName) parts.push(shipDisplayName(meta.shipName));
   if (meta.sectorName) parts.push(meta.sectorName);
+  const head = meta.summary && typeof meta.summary === 'object' ? meta.summary : null;
+  const round = head && Number.isInteger(head.round) ? head.round
+    : (Number.isInteger(meta.round) ? meta.round : null);
+  if (round != null) parts.push('Round ' + round);
   const playtime = fmtPlaytime(meta.playtimeS);
   if (playtime) parts.push(playtime);
+  const credits = fmtCredits(head && Number.isFinite(head.credits) ? head.credits : meta.credits);
+  if (credits) parts.push(credits);
   return parts.join(' · ') || 'Pick up where you left off';
 }
 

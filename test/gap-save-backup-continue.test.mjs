@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { fnv1a } from '../src/save/checksum.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { save, slotCardFromEnvelopeData } from '../src/save/saveSystem.js';
-import { slotSummaryLines } from '../src/ui/screens/saveLoad.js';
+import { bindDeleteHold, slotSummaryLines } from '../src/ui/screens/saveLoad.js';
 import { loadFailureLine } from '../src/ui/screens/saveNotices.js';
 
 function makeData(credits, playtimeS) {
@@ -159,6 +159,117 @@ test('a newer-build save refuses the write and the rotation never touches it or 
       'no rotation ran: the newer bytes never became the backup');
     assert.ok(goodRaw.length > 0);
   } finally { h.restore(); }
+});
+
+test('Restore backup loads the previous good save over a corrupt primary, and the broken bytes export raw', () => {
+  const storage = makeStorage();
+  const h = installHarness(storage);
+  try {
+    h.setRunData(4200, 900, 2);
+    save._writeSlot('quick', save.serialize('quick'));
+    const firstRaw = storage.getItem('sf.save.quick');
+    h.setRunData(9100, 1500, 4);
+    save._writeSlot('quick', save.serialize('quick'));
+    assert.equal(storage.getItem('sf.recovery.quick'), firstRaw);
+
+    storage.setItem('sf.save.quick', '{corrupt-primary');
+    assert.equal(save.exportBrokenSlot('quick'), '{corrupt-primary',
+      'the broken primary exports exactly as stored, never the backup in its place');
+
+    let restored = null;
+    save._restore = (data, slot) => { restored = { credits: data.player.credits, slot }; };
+    assert.equal(save.restoreBackup('quick'), true);
+    assert.deepEqual(restored, { credits: 4200, slot: 'quick' },
+      'Restore backup loads the previous generation, not the corrupt primary');
+    assert.equal(storage.getItem('sf.save.quick'), firstRaw, 'the restored generation self-heals the primary');
+    const receipt = h.events.find((event) => event.name === 'save:recovered');
+    assert.equal(receipt?.payload.failedReason, 'manual_restore');
+    assert.equal(receipt?.payload.promoted, true);
+  } finally { h.restore(); }
+});
+
+test('a newer-build primary refuses the ordinary load but Restore backup still reaches the last good copy', () => {
+  const storage = makeStorage();
+  const h = installHarness(storage);
+  try {
+    h.setRunData(4200, 900, 2);
+    save._writeSlot('quick', save.serialize('quick'));
+    const goodRaw = storage.getItem('sf.save.quick');
+    h.setRunData(9100, 1500, 4);
+    save._writeSlot('quick', save.serialize('quick'));
+    const newerData = makeData(1, 60);
+    storage.setItem('sf.save.quick', JSON.stringify({
+      fmt: 'spaceface-save', version: CURRENT_VERSION + 1, savedAt: '2027-01-01T00:00:00.000Z',
+      playtimeS: 60, slot: 'quick', checksum: fnv1a(JSON.stringify(newerData)), data: newerData,
+    }));
+
+    let restored = null;
+    save._restore = (data) => { restored = data.player.credits; };
+    assert.equal(save.load('quick'), false, 'the ordinary load refuses a newer-build save');
+    assert.equal(restored, null);
+    assert.equal(save.restoreBackup('quick'), true, 'the explicit Restore reaches the backup the load refused');
+    assert.equal(restored, 4200);
+    assert.equal(storage.getItem('sf.save.quick'), goodRaw);
+  } finally { h.restore(); }
+});
+
+test('Delete needs the full 1.2 s hold: taps and single Enter presses never fire', () => {
+  globalThis.document ??= {
+    createElement: (tag) => ({
+      tag, className: '', textContent: '',
+      style: { props: {}, setProperty(k, v) { this.props[k] = v; } },
+      setAttribute() {},
+      appendChild(n) { (this.children ||= []).push(n); return n; },
+    }),
+  };
+  const listeners = new Map();
+  const children = [];
+  const button = {
+    children,
+    dataset: {},
+    appendChild(n) { children.push(n); return n; },
+    querySelector(sel) { return children.find((c) => c.className === sel.slice(1)) || null; },
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type) || [];
+      listeners.set(type, list.filter((f) => f !== fn));
+    },
+    dispatch(type, event = {}) {
+      for (const fn of (listeners.get(type) || [])) fn({ preventDefault() {}, stopPropagation() {}, ...event });
+    },
+  };
+  let t = 0;
+  let fired = 0;
+  const bound = bindDeleteHold(button, { onFire: () => { fired += 1; }, now: () => t });
+  try {
+    button.dispatch('pointerdown', { button: 0 });
+    t = 1100;
+    button.dispatch('pointerup', { button: 0 });
+    assert.equal(fired, 0, 'a pointer hold released at 1.1 s does not delete');
+
+    t = 2000;
+    button.dispatch('pointerdown', { button: 0 });
+    t = 3200;
+    button.dispatch('pointerup', { button: 0 });
+    assert.equal(fired, 1, 'a full 1.2 s pointer hold deletes exactly once');
+    button.dispatch('click', {});
+    assert.equal(fired, 1, 'the click the release produces is swallowed, not a second delete');
+
+    t = 4000;
+    button.dispatch('keydown', { key: 'Enter' });
+    t = 4100;
+    button.dispatch('keyup', { key: 'Enter' });
+    assert.equal(fired, 1, 'one Enter press alone never deletes');
+
+    t = 5000;
+    button.dispatch('keydown', { key: 'Enter' });
+    t = 6200;
+    button.dispatch('keyup', { key: 'Enter' });
+    assert.equal(fired, 2, 'holding Enter for the full 1.2 s deletes');
+  } finally { bound.dispose(); }
 });
 
 test('the load-failure plate line names the slot and the reason', () => {
