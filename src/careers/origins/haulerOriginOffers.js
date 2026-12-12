@@ -195,6 +195,59 @@ export function buildHaulerStepMissionOffer(state, step, attempt, offerNonce, op
   };
 }
 
+/**
+ * Optional independent side job offered after the manifest-truth step: one sealed,
+ * unlisted crate hauled back from that step's destination to its origin. Board-shaped
+ * like a step offer, but deliberately carries no origin career/step/story/marker state
+ * so completing it can never advance or hijack the origin chain.
+ */
+export function buildHaulerSideLotOffer(state, contract) {
+  if (!contract || contract.stepId !== 'manifest_truth') return null;
+  if (typeof contract.missionId !== 'string' || contract.missionId.length === 0) return null;
+  const first = HAULER_STEPS[0];
+  const seed = (state && state.meta && state.meta.seed) || 1;
+  const commodityId = 'cmdty_stolen_goods';
+  const cargoValue = COMMODITY_BY_ID.get(commodityId).basePrice;
+  const copy = 'One stolen crate back to Helios. Catch a gap between patrols for 480 cr. '
+    + 'Hand it over at inspection and lose the bonus. Get caught and pay a fine. Your freight wage is already paid.';
+
+  return {
+    id: haulerMissionId(seed, 'side_lot', 0, hash32(seed, contract.missionId)),
+    type: 'smuggling_run',
+    title: 'Nothing to Declare',
+    stationId: first.destStationId,
+    // A private favour. The licensed freight company has no stake in its outcome.
+    factionId: null,
+    riskTier: 1,
+    reward_cr: 480,
+    collateral_cr: 0,
+    destStationId: first.originStationId,
+    destSectorId: first.originSectorId,
+    originStationId: first.destStationId,
+    originSectorId: first.destSectorId,
+    commodityId,
+    qty: 1,
+    params: {
+      cmdtyId: commodityId,
+      qty: 1,
+      haulerSideLot: true,
+      cargoValue,
+      fValue: 1 + cargoValue / 8000,
+      taskTime: 20,
+      passengers: 0,
+    },
+    preloadedCargo: true,
+    objectiveTarget: 1,
+    objectiveProgress: 0,
+    mapLabel: 'Unlisted crate to Helios',
+    time_limit_s: 240,
+    duration_s: 240,
+    expiresAtEpoch: haulerOfferExpiresAtEpoch(state, state?.simTime, 240),
+    description: copy,
+    brief: copy,
+  };
+}
+
 export function buildFirstDockOriginOffer(state, stationId, offerNonce) {
   const seed = (state && state.meta && state.meta.seed) || 1;
   const first = HAULER_STEPS[0];

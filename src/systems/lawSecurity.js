@@ -1,6 +1,6 @@
 import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
-import { massDiscrepancy } from './cargoCustody.js';
+import { isHaulerSideLot, massDiscrepancy } from './cargoCustody.js';
 // lawSecurity.js — jurisdiction, motive, and response authority for live space.
 //
 // This system closes the gap between the tactical AI's final fire gate and authored encounter
@@ -12,7 +12,7 @@ import { massDiscrepancy } from './cargoCustody.js';
 
 import { hash32 } from '../core/rng.js';
 import { pilotHas } from '../data/pilotTree.js';
-import { removeCargo } from './cargo.js';
+import { releasableContractUnits, removeCargo } from './cargo.js';
 import { shouldSkipFullTickSystems } from '../core/presentationFreeze.js';
 import { isRunSealed } from '../core/runSeal.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -738,7 +738,10 @@ export const lawSecurity = {
     };
     ledger.active = activeCase;
     this._inspectionRebindPasses = 0;
-    this._emit('lawfulInspection:offered', publicLawfulInspection(activeCase));
+    const prompt = publicLawfulInspection(activeCase);
+    const lot = offer.hasIllicit && surrenderableSideLot(state);
+    if (lot) prompt.sideLotId = lot.id;
+    this._emit('lawfulInspection:offered', prompt);
     this._say('bark', 'CONCORD PATROL: HOLD FOR CARGO INSPECTION.',
       `lawful-inspection:offer:${activeCase.id}`, activeCase.factionId);
   },
@@ -795,6 +798,16 @@ export const lawSecurity = {
     if (!activeCase || !payload || payload.caseId !== activeCase.id
       || activeCase.phase !== 'offered') return false;
     const choice = payload.choice;
+    if (choice === 'surrender_lot') {
+      const lot = activeCase.hasIllicit && surrenderableSideLot(this.state);
+      if (!lot || lot.id !== payload.sideLotId) {
+        // The parcel was lost while the decision was open. Keep the remaining
+        // choices live instead of submitting an unintended scan.
+        this._emit('lawfulInspection:offered', publicLawfulInspection(activeCase));
+        return false;
+      }
+      return this._beginLawfulInspectionScan(activeCase, 'surrender_lot', lot);
+    }
     if (choice === 'comply') return this._beginLawfulInspectionScan(activeCase, payload.source || 'ui');
     if (choice === 'bribe') {
       if (!activeCase.hasIllicit || !(activeCase.estFine > 0)) return false;
@@ -860,7 +873,7 @@ export const lawSecurity = {
     return false;
   },
 
-  _beginLawfulInspectionScan(activeCase, source) {
+  _beginLawfulInspectionScan(activeCase, source, sideLot = null) {
     const state = this.state;
     const player = entityById(state, state.playerId);
     const patrol = inspectionPatrolByWorldRecord(state, activeCase.patrolWorldRecordId);
@@ -879,6 +892,16 @@ export const lawSecurity = {
 
     activeCase.phase = 'scanning';
     delete activeCase.breakRangeSince;
+    if (sideLot) {
+      // The ordinary contract owner releases just its own sealed unit. There
+      // is no bond. The patrol still reads every other lot in the hold.
+      if (!this.registry?.get('missions')?.abandonMission?.(sideLot.id)) {
+        activeCase.phase = 'offered';
+        this._emit('lawfulInspection:offered', publicLawfulInspection(activeCase));
+        return false;
+      }
+      this._emit('toast', { text: 'Crate surrendered. Side pay lost. Freight wage kept.', kind: 'info', ttl: 4 });
+    }
     this._emit('lawfulInspection:scanning', {
       ...publicLawfulInspection(activeCase),
       source: String(source || 'unknown'),
@@ -7658,6 +7681,11 @@ function inspectionOfferOptions(state, econ) {
     bribeCost: hasIllicit ? Math.max(50, Math.round(estFine * 0.30)) : 0,
     spoofChance: playerHasSpoofGear(state) ? 0.75 : 0.35,
   };
+}
+
+function surrenderableSideLot(state) {
+  return state.missions?.active?.find(m => m?.status === 'active' && isHaulerSideLot(m)
+    && releasableContractUnits(state, m) === 1);
 }
 
 function publicLawfulInspection(activeCase) {

@@ -1,7 +1,7 @@
 // src/ui/lawfulInspectionPrompt.js — adapter from lawSecurity's inspection case events to the
 // flight decision deck (src/ui/promptDeck.js).
 //
-// offered → a warn-kind decision with one verb (COMPLY — HOLD FOR SCAN); scanning → the same
+// offered → a decision with choices from the current hold; scanning → the same
 // decision switches to a status frame; resolved → the frame resolves and a receipt line goes to
 // the reserved receipt lane (HUD_FLIGHT_ATTENTION: results are facts, not cards).
 //
@@ -30,7 +30,8 @@ export function createLawfulInspectionPrompt(ctx = {}) {
       kind: 'warn',
       sender: 'Concord Traffic Control',
       headline: 'Lawful cargo inspection',
-      detail: offerDetail(payload.deadlineAt, payload.hasIllicit === true),
+      detail: payload.sideLotId ? 'Freight wage paid. Surrender the crate and patrol scans only the rest of your hold.'
+        : offerDetail(payload.deadlineAt, payload.hasIllicit === true),
       deadlineAt: finiteOrNull(payload.deadlineAt),
       choices: offerChoices(payload),
       onChoose: (choiceId, source) => {
@@ -39,7 +40,8 @@ export function createLawfulInspectionPrompt(ctx = {}) {
           statusFlag: 'TRANSMITTING COMPLIANCE…',
           choices: offerChoices(payload).map((row) => ({ ...row, disabled: true })),
         });
-        bus.emit('lawfulInspection:choose', { caseId, choice: choiceId, source });
+        bus.emit('lawfulInspection:choose', { caseId, choice: choiceId, source,
+          ...(choiceId === 'surrender_lot' ? { sideLotId: payload.sideLotId } : {}) });
       },
     });
   };
@@ -109,6 +111,11 @@ function offerChoices(payload) {
     title: 'Comply. Hold for cargo scan.',
   }];
   if (payload && payload.hasIllicit === true) {
+    if (payload.sideLotId) choices.push({
+      id: 'surrender_lot',
+      label: 'Surrender crate · lose 480 cr bonus',
+      title: 'Give up the side job. Your legal freight wage stays paid. The rest of your hold will be scanned.',
+    });
     const bribe = Math.max(0, Math.round(Number(payload.bribeCost) || 0)).toLocaleString('en-US');
     const pct = Math.round((Number(payload.spoofChance) || 0.35) * 100);
     choices.push({

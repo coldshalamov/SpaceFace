@@ -1,4 +1,12 @@
 import { occupantGenerationOf } from '../core/entity.js';
+
+/** The same private parcel on the board and in the active mission bag. A pilot's
+ * loose stolen goods or another sealed shipment never authorize a handover. */
+export function isHaulerSideLot(row) {
+  return row?.type === 'smuggling_run' && row.preloadedCargo === true
+    && row.params?.haulerSideLot === true && row.params.cmdtyId === 'cmdty_stolen_goods'
+    && row.params.qty === 1 && row.stationId === 'station_coalition' && row.destStationId === 'station_helios';
+}
 // PQ-177.06 — operation-owned cargo and one-commit sales.
 // Production adapter for tools/reference/.../transferPlan.mjs semantics. That file is never imported.
 // Canonical writers stay economy→credits and cargo→player cargo. An operation hold is NOT the

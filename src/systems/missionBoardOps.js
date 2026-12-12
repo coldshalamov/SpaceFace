@@ -53,6 +53,7 @@ import { dedupWarn } from '../core/warnDedup.js';
 import { sayHeistCue } from '../missions/heistMissionRuntime.js';
 import { offerMixWeight } from '../data/missions.js';
 import { setPieceCauseOf } from './missionShared.js';
+import { isHaulerSideLot } from './cargoCustody.js';
 
 /** fh2-u-journey-acts: procedural types that rehearse the current act's verbs carry this
  *  multiplier inside the one weighted pick (`_pickType`). Arrangement, not a lock: a
@@ -60,6 +61,19 @@ import { setPieceCauseOf } from './missionShared.js';
 export const JOURNEY_ACT_WEIGHT_MULT = 2;
 
 export const missionBoardOps = {
+  declineHaulerSideLot(offerId) {
+    const { ui, missions } = this.state;
+    const stationId = ui?.dockedStationId;
+    const board = missions?.boards?.[stationId];
+    if (!ui?.docked || !offerId || !Array.isArray(board?.slots)) return false;
+    const at = board.slots.findIndex(offer => isHaulerSideLot(offer)
+      && offer.id === offerId && offer.stationId === stationId);
+    if (at < 0) return false;
+    board.slots.splice(at, 1);
+    this.bus.emit('mission:updated', { missionId: null, stationId });
+    return true;
+  },
+
   // =========================================================================================
   // BOARD GENERATION (deterministic, stable within an epoch)
   // =========================================================================================

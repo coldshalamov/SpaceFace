@@ -44,7 +44,9 @@ import { FACTION_BY_ID as FACTION_REC, FACTION_COLOR_BY_ID } from '../../data/fa
 import { COMMODITY_BY_ID as CMDTY_REC, COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
 import { escapeHtml } from '../comms.js';
 import { entitySpanHtml, decorateEntityNode } from '../entityResolver.js';
-import { confirm } from '../confirm.js';
+import { confirm, isConfirmOpen } from '../confirm.js';
+import { acceptMissionOnLane } from '../adventureDecisions.js';
+import { isHaulerSideLot } from '../../systems/cargoCustody.js';
 import {
   holdUnitSellPrice,
   setStationExitOwner,
@@ -432,6 +434,35 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   // ORRERY: the destinations stand on a ruled line; the Hand rides it to the open one.
   const dockRail = createStationRow({ row: dock.el.querySelector('.sx-dock__group--nav') });
   let shown = true;
+  let seenSideLot = null;
+
+  // The pay receipt and the new board row can reach the station in either
+  // order. Prompt once, from the posted row, and leave the main job intact.
+  function offerReturnLoad() {
+    if (!shown || stationId() !== 'station_coalition' || !state().ui?.docked || isConfirmOpen()) return;
+    const posted = () => state().missions?.boards?.[stationId()]?.slots?.find(isHaulerSideLot);
+    const lot = posted();
+    if (!lot || lot.id === seenSideLot) return;
+    seenSideLot = lot.id;
+    confirm({
+      title: 'Nothing to declare?',
+      body: '“The paperwork says eight crates. Funny. I count nine.”\n' + lot.brief,
+      confirmLabel: 'Take the crate',
+      cancelLabel: 'Leave it',
+      danger: true,
+      dismissValue: null,
+    }).then(async choice => {
+      if (choice == null || !shown || !state().ui?.docked || posted()?.id !== lot.id) return;
+      if (!choice) {
+        ctx.bus.emit('career:origin:decline', { careerId: 'hauler', sideLotOfferId: lot.id });
+        return;
+      }
+      const result = await acceptMissionOnLane(ctx.bus, lot.id);
+      if (!result.ok || (result.emitted && !state().missions?.active?.some(isHaulerSideLot))) {
+        showReceipt('Hold refused', 'Check cargo space and active jobs', 'The crate is still in Jobs');
+      }
+    });
+  }
   const effects = createStationEffects({ root: rootEl, app, body: bodyEl, dock: dock.el, credits: creditsEl, getState: state });
   // Comms and Help are not places either. The receipt lane (.sx-comms) stays: purchases and
   // payouts still say themselves there; only the two keys leave the foot.
@@ -1162,6 +1193,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // mission handoff already used it, the Missions badge updates without yanking the player back.
     // INF-095: hidden in flight, this is pure waste (plus hidden auto-opens) — onShow recomputes.
     if (!shown) return;
+    offerReturnLoad();
     applyDockAttention({
       allowAutoOpen: !kiteOpen && payload.onboardingChoice === true,
       refreshActive: !kiteOpen,
@@ -1898,6 +1930,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // INF-095: the cached app survives undock; event-driven refreshes while hidden are DOM
     // churn nobody sees. onShow renders everything from live state, so resume needs no catch-up.
     if (!shown) return;
+    offerReturnLoad();
     renderStatus();
     lawFineDesk.refresh();
     effects.syncPolicy();
@@ -1960,6 +1993,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   arriving = false;
   let pendingArrival = true;
   function resetDockAttention() {
+    seenSideLot = null;
     pendingArrival = true;
     attentionAutoOpenedThisDock = false;
   }
@@ -2058,6 +2092,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         activeTile.addEventListener('blur', clearQuietFocus);
         try { activeTile.focus({ preventScroll: true }); } catch (_) {}
       }
+      offerReturnLoad();
     },
     onHide() {
       if (dockConfirmGuard) { dockConfirmGuard(); dockConfirmGuard = null; }

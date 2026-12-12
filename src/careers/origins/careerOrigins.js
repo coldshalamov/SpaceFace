@@ -573,6 +573,10 @@ export function createCareerOriginsSystem() {
         }
       });
       this._listen(CAREER_ORIGINS_EVENTS.DECLINE, (payload) => {
+        if (payload?.sideLotOfferId != null) {
+          if (payload.careerId === 'hauler') this._missionAuthority()?.declineHaulerSideLot?.(payload.sideLotOfferId);
+          return;
+        }
         if (payload && payload.careerId) this.decline(payload.careerId);
       });
       this._listen(CAREER_ORIGINS_EVENTS.REOFFER, (payload) => {
@@ -842,7 +846,10 @@ export function createCareerOriginsSystem() {
           ? { kind: 'market_spread', missionId: payload.missionId, missionPaid: true }
           : { kind: 'mission_completed', missionId: payload.missionId, missionPaid: true },
         simTimeOf(this.state));
-        if (result && result.ok) emitIntents(this.bus, result.intents);
+        if (result?.ok) {
+          emitIntents(this.bus, result.intents);
+          if (result.sideLotOffer) this._missionAuthority()?.postBoardOffer?.(result.sideLotOffer);
+        }
       }
       this._completeMissionRouteLink(payload);
     },

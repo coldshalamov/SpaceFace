@@ -14,6 +14,7 @@ import {
 import {
   buildFirstDockOriginOffer,
   buildHaulerStepMissionOffer,
+  buildHaulerSideLotOffer,
   buildStepMarketSnapshot,
   stepDefAt,
 } from './haulerOriginOffers.js';
@@ -422,6 +423,9 @@ function succeedStep(state, simTime, via, opts = {}) {
     completedStepId: contract.stepId,
     nextStepId: own.stepId,
     nextMissionPreview: nextOffer,
+    // A preview, manual drop or unrelated mission never mints another lot.
+    sideLotOffer: via === 'mission_completed' && opts.missionPaid
+      ? buildHaulerSideLotOffer(state, contract) : null,
     intents,
   };
 }
