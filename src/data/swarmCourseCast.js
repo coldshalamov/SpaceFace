@@ -613,8 +613,8 @@ function castIssuesFor(cast) {
 // an unrecorded death stays unfiled.
 export const KILN_WAGERS = Object.freeze([
   Object.freeze({ id: 'clean', label: 'Round 1 · no hull hits' }),
-  Object.freeze({ id: 'chain', label: 'Reach a 10-kill chain' }),
-  Object.freeze({ id: 'sigil', label: 'Keep the first boss locked until it dies' }),
+  Object.freeze({ id: 'chain', label: 'Chain 10 kills' }),
+  Object.freeze({ id: 'sigil', label: 'Lock boss 1 until it dies' }),
 ]);
 
 const KILN_RUN_OVER_LINES = Object.freeze({

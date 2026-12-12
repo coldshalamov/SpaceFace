@@ -226,6 +226,7 @@ export const survivalRun = {
       return;
     }
     if (phase === 'active') {
+      if (this._kiln?.offerUntil != null && this.state.simTime >= this._kiln.offerUntil) this._kiln = null;
       if (this._kiln?.watchLock) this._watchKilnLock();
       if (!this._waveCleared) return;
       if (this._kiln) this._settleKilnWager(run);
@@ -456,12 +457,13 @@ export const survivalRun = {
     this._waveIntroHandled = false;
     this._planFailed = false;
     if (phase === 'active') {
-      const offer = run.wave === 1 && run.ruleset === 'swarm' && !run.practice && !run.telemetry?.circuit;
       const bet = run.telemetry?.kilnWager;
+      const offer = !bet && run.wave === 1 && run.ruleset === 'swarm' && !run.practice && !run.telemetry?.circuit;
+      const offerUntil = offer ? this.state.simTime + 12 : null;
       this._kiln = offer || bet?.status === 'open'
-        ? { wave: run.wave, earned: 0, watchLock: bet?.id === 'sigil' && run.wave === 5 } : null;
+        ? { wave: run.wave, earned: 0, offerUntil, watchLock: bet?.id === 'sigil' && run.wave === 5 } : null;
       this._emit('run:waveStarted', { wave: run.wave, tick: this._runTick,
-        ...(offer ? { kilnOffer: { runToken: run.retireToken } } : {}) });
+        ...(offer ? { kilnOffer: { runToken: run.retireToken, deadlineAt: offerUntil } } : {}) });
       if (this._controlMark == null) {
         this._controlMark = {
           seed: Number.isInteger(run.seed) ? run.seed : this._launchSeed,
@@ -955,13 +957,14 @@ export const survivalRun = {
   },
 
   _takeKilnWager(p) {
-    if (p?.eventId !== 'kiln' || this._kiln?.wave !== 1 || this._kiln.answered || this._waveCleared) return;
+    if (p?.eventId !== 'kiln' || this._kiln?.offerUntil == null
+      || this.state.simTime >= this._kiln.offerUntil || this._waveCleared) return;
     const run = liveSurvivalRun(this.state);
     if (run?.phase !== 'active' || run.retireToken !== p.runToken || run.wave !== 1) return;
     const offer = KILN_WAGERS.find(row => row.id === p.choice);
     if (!offer && p.choice !== 'pass') return;
-    this._kiln.answered = true;
-    if (!offer) return;
+    if (!offer) { this._kiln = null; return; }
+    this._kiln.offerUntil = null;
     run.telemetry.kilnWager = { id: offer.id, status: 'open' };
     this._emit('swarm:announce', { kind: 'kiln', text: 'On the books · ' + offer.label });
   },

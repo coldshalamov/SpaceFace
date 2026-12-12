@@ -139,10 +139,14 @@ export function createEncounterChoicePrompt(ctx = {}) {
   function openKiln(p) {
     const deck = getPromptDeck();
     if (!deck || !p?.kilnOffer) return;
-    const runToken = p.kilnOffer.runToken;
+    const { runToken, deadlineAt } = p.kilnOffer;
+    if (ctx.state?.simTime >= deadlineAt) return;
     deck.offerDecision({
-      id: kilnId, sender: 'MADAME KILN', headline: 'Pick one. No buy-in.',
-      statusFlag: 'WAGER', detail: 'Meet your goal and clear that round for +10% of its Scrap.',
+      id: kilnId, sender: 'MADAME KILN', headline: 'Clear for +10% Scrap',
+      statusFlag: 'FREE BET', detail: 'Auto-pass', deadlineAt,
+      // This offer has no outstanding settlement to wait for. Retire it at
+      // the same instant as the sim, without the usual reply grace period.
+      onTick() { if (ctx.state?.simTime >= deadlineAt) closeKiln(); },
       choices: [...KILN_WAGERS, { id: 'pass', label: 'Pass', cancel: true }],
       onChoose(choice) {
         closeKiln();

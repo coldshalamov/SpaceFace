@@ -114,3 +114,22 @@ test('eight distinct calls use the receipt and never blame a weapon if the cause
   assert.equal(new Set(examples.map(defeat => kilnRunOverLine({ defeat }))).size, 8);
   assert.equal(kilnRunOverLine(null), kilnRunOverLine({ defeat: { source: { kind: 'unknown' } } }));
 });
+
+test('12 seconds of flight automatically pass the wager and a late answer cannot debit or award Scrap', t => {
+  const { state, deck, tick, bus, clear } = play(t);
+  const late = { eventId: 'kiln', runToken: state.run.retireToken, choice: 'clean', wave: 1 };
+  const start = state.run.credits;
+  state.simTime = 11.9;
+  tick();
+  assert.equal(deck.raisedId, 'swarm:kiln');
+  state.simTime = 12 + 1 / 60;
+  bus.emit('swarm:eventVerdict', late); // Input can arrive before the sim step retires the offer.
+  tick();
+  assert.equal(deck.size, 0);
+  assert.equal(state.run.credits, start);
+  assert.equal(state.run.phase, 'active');
+  bus.emit('swarm:eventVerdict', late);
+  clear();
+  assert.equal(state.run.telemetry.kilnWager, undefined);
+  assert.equal(state.run.credits, start + 120);
+});
