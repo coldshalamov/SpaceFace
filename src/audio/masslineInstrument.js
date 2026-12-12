@@ -66,6 +66,57 @@ export const MASSLINE_ATTACH_BARE_GAIN = 0.78;
 export const MASSLINE_ATTACH_HEAVY_HEAVINESS = 0.6;
 export const MASSLINE_ATTACH_HEAVY_CAPTION = 'Heavy line on.';
 
+// fh2-mix-reel-complete-click — a finished reel seats with the existing hitch latch click
+// (the charge-plant / hitch family, never a generic confirm) once the reel whine has
+// fallen silent. Arming is the live reel stream itself: reel-in steps (after < before)
+// accumulate travel; a pay-out step disarms. A break, cut or lost target clears the bout
+// in audioSystem and keeps its own voice — it never borrows this click. The travel floor
+// keeps a momentary tap on the winch from seating; silence is measured in sim ticks
+// against the whine's own 12-tick cadence.
+export const MASSLINE_REEL_COMPLETE = Object.freeze({
+  event: 'reelComplete',
+  recipeId: 'sfx_hitch_latch',
+  caption: 'Line seated.',
+  gain: 0.66,
+  rate: 1,
+});
+export const MASSLINE_REEL_SEAT_MIN_TRAVEL_WU = 30;
+export const MASSLINE_REEL_SEAT_SILENCE_TICKS = 18;
+
+/** One live tether:reel step folded into the seat bout. Pure: reel-in arms and
+ * accumulates, pay-out disarms, a zero/unknown step leaves the bout untouched. */
+export function resolveReelSeatStep(bout, before, after) {
+  const b = Number(before);
+  const a = Number(after);
+  if (!Number.isFinite(b) || !Number.isFinite(a)) {
+    return Object.freeze({ armed: !!(bout && bout.armed), travelWU: Math.max(0, Number(bout && bout.travelWU) || 0) });
+  }
+  const delta = b - a;
+  if (delta > 0) {
+    return Object.freeze({ armed: true, travelWU: Math.round(((Number(bout && bout.travelWU) || 0) + delta) * 1000) / 1000 });
+  }
+  if (delta < 0) return Object.freeze({ armed: false, travelWU: 0 });
+  return Object.freeze({ armed: !!(bout && bout.armed), travelWU: Math.max(0, Number(bout && bout.travelWU) || 0) });
+}
+
+/** The completion verdict, pure. Fires only for an armed bout with real travel, a silent
+ * gap past the whine cadence, and a line that is still alive — a dead line (lineActive
+ * false) is a break/cut/lost target, whose own voice already spoke. */
+export function resolveReelCompleteClick(input = {}) {
+  if (input.armed !== true || input.lineActive === false) return null;
+  const travel = Number(input.travelWU);
+  if (!Number.isFinite(travel) || travel < MASSLINE_REEL_SEAT_MIN_TRAVEL_WU) return null;
+  const gap = Number(input.nowTick) - Number(input.lastReelTick);
+  if (!Number.isFinite(gap) || gap < MASSLINE_REEL_SEAT_SILENCE_TICKS) return null;
+  return Object.freeze({
+    ...MASSLINE_REEL_COMPLETE,
+    schema: 'spaceface.masslineReelComplete.v1',
+    play: true,
+    travelWU: Math.round(travel * 1000) / 1000,
+    silenceTicks: Math.round(gap),
+  });
+}
+
 /** Towed mass carried on an attach input/payload, or null when absent (bare line). Pure. */
 export function readAttachTowMass(input) {
   const payload = input && input.payload;

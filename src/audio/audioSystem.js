@@ -72,7 +72,7 @@ import {
 } from './bombAudio.js';
 import { bindFieldAudio, isFieldLoopKey } from './fieldAudio.js';
 import { bindCommissionCues } from './commissionCues.js';
-import { readAttachTowMass, resolveMasslineInstrument, resolveTetherTone } from './masslineInstrument.js';
+import { readAttachTowMass, resolveMasslineInstrument, resolveReelCompleteClick, resolveReelSeatStep, resolveTetherTone } from './masslineInstrument.js';
 import {
   IMPACT_MATERIAL_PAIRS,
   IMPACT_PAIR_FAMILIES,
@@ -3642,6 +3642,8 @@ export const audio = {
     bus.on('tether:reel', (p) => this._onMasslineInstrument('reel', p));
     bus.on('tether:releaseRated', (p) => this._onMasslineInstrument('release', p));
     bus.on('tether:broken', (p) => {
+      // A snapped / cut / lost line ends any reel bout by failure: the seat click stands down.
+      this._clearReelSeatBout();
       const reason = String((p && p.reason) || '').toLowerCase();
       // A chosen cut stamps the release window so a later releaseRated does not snap.
       // Presentation's quiet set (sector changes, accepted handoff, flight exit) is the
@@ -3659,6 +3661,9 @@ export const audio = {
       if (head && String(head).toLowerCase().includes('bridle')) this._onMasslineInstrument('bridle', p);
     });
     bus.on('tether:strain', (p) => {
+      // The strain receipt is the live cadence that proves the line survived the reel;
+      // the seat click rides it, after the whine has fallen silent (no polling).
+      this._maybeReelCompleteClick();
       const tether = this.state && this.state.player && this.state.player.tether;
       const load = Number(tether && tether.load);
       const phase = tether && tether.phase;
@@ -3682,6 +3687,7 @@ export const audio = {
       this.play(id, { gain: 0.65 });
     });
     bus.on('tether:broke', (p) => {
+      this._clearReelSeatBout();
       const id = combatVerbRecipe('tether:broke');
       if (!id) return;
       // tether:broken is the line-death authority: its instrument snap already carries this
@@ -3700,6 +3706,7 @@ export const audio = {
       this.play(id, { gain: 0.8 });
     });
     bus.on('tether:cut', (p) => {
+      this._clearReelSeatBout();
       const id = combatVerbRecipe('tether:cut');
       if (!id) return;
       const twang = resolveLineReleaseTwang(p || {});
@@ -8756,11 +8763,49 @@ export const audio = {
     }
   },
 
+  _clearReelSeatBout() {
+    const rt = this.rt;
+    if (!rt) return;
+    rt._reelSeatArmed = false;
+    rt._reelSeatTravelWU = 0;
+    rt._reelSeatLastTick = NaN;
+  },
+
+  // fh2-mix-reel-complete-click: the hitch latch that ends a completed reel. Driven by the
+  // live strain cadence (which only arrives while the line survives), so the click lands
+  // after the whine's last step has fallen silent and never on a break/cut/lost line —
+  // those clear the bout in their own handlers above. One shot per bout: the arm clears
+  // before the play, so a blocked play cannot machine-gun on later strain receipts.
+  _maybeReelCompleteClick() {
+    const rt = this.rt;
+    if (!rt || rt._reelSeatArmed !== true) return null;
+    const tether = this.state && this.state.player && this.state.player.tether;
+    const voice = resolveReelCompleteClick({
+      armed: true,
+      travelWU: rt._reelSeatTravelWU || 0,
+      lastReelTick: rt._reelSeatLastTick,
+      nowTick: Number(this.state && this.state.tick),
+      lineActive: !!(tether && tether.active),
+    });
+    if (!voice) return null;
+    this._clearReelSeatBout();
+    const started = this.play(voice.recipeId, {
+      gain: voice.gain,
+      rate: voice.rate,
+      captionOwned: true,
+    });
+    if (started) this._emitPresentationCaption(voice.caption, { shape: 'arc' });
+    return started || null;
+  },
+
   _onMasslineInstrument(event, payload) {
     // The release voice is the chosen let-go. A break or a lost target still emits the rated
     // receipt for the grade readout with deliberate:false — the break snap already owns that
     // ear, so a failed line must not also sing the successful-release whoosh, hush the world
     // as a stunt, or caption "release".
+    // Attach starts a fresh bout; break and release (chosen or failed) end it without
+    // the seat click — their own voices own those exits.
+    if (event === 'attach' || event === 'break' || event === 'release') this._clearReelSeatBout();
     if (event === 'release' && !(payload && payload.deliberate === true)) return;
     const tether = this.state && this.state.player && this.state.player.tether;
     // fh2-mix-heavy-tow-attach: mass AT ATTACH only, resolved on this event tick (never per
@@ -8792,6 +8837,23 @@ export const audio = {
     if (!voice) return;
     if (event === 'reel') {
       const tick = Number(this.state && this.state.tick);
+      // Seat bout, folded on every live step before the whine cooldown below: reel-in
+      // travel arms it, pay-out disarms it. Player rows only; an absent actor/playerId
+      // keeps the instrument's existing bare-line behaviour.
+      if (this.rt && Number.isFinite(tick)) {
+        const playerId = this.state && this.state.playerId;
+        const mine = playerId == null || !payload || payload.actorId == null || payload.actorId === playerId;
+        if (mine) {
+          const bout = resolveReelSeatStep(
+            { armed: this.rt._reelSeatArmed === true, travelWU: this.rt._reelSeatTravelWU || 0 },
+            payload && payload.before,
+            payload && payload.after,
+          );
+          this.rt._reelSeatArmed = bout.armed;
+          this.rt._reelSeatTravelWU = bout.travelWU;
+          this.rt._reelSeatLastTick = tick;
+        }
+      }
       const last = this.rt && this.rt._masslineReelLastTick;
       if (Number.isFinite(tick) && Number.isFinite(last) && tick - last < 12) return;
       if (this.rt && Number.isFinite(tick)) this.rt._masslineReelLastTick = tick;
