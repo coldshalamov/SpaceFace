@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
-import { FOUNDRY_CRUSHER_ANVIL_WU } from '../../data/foundryArenaPlan.js';
 import {
   FOUNDRY_CRUSHER_PRESS, FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
   FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
@@ -31,7 +30,8 @@ import { FOUNDRY_WORN_STEEL_TEXTURE, createFoundryStoredLight, makeFoundryBodyLi
 import { createFoundryStaticSectorVisibility } from './foundryStaticIndexPrefix.js';
 import { partitionFoundryStaticChunks } from './foundryStaticSectors.js';
 import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.js';
-import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, machineFootprints } from './foundryStencils.js';
+import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows,
+  foundryRamFootprint, bindFoundryRamPaint, machineFootprints } from './foundryStencils.js';
 import { circuitSignageRows } from './spaceArenaKit.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
@@ -1220,7 +1220,9 @@ function* createFoundrySetSteps(scene, {
     color: 0xffffff, vertexColors: true, transparent: true, opacity: 0, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, name: 'foundry-stencils',
   }));
-  const stencilMesh = new THREE.Mesh(own(buildFoundryStencilGeometry(STENCIL_ROWS.filter(row => !row.wall))), stencil);
+  // The two live rams share this existing draw with the floor.
+  const stencilFloorRows = STENCIL_ROWS.filter(row => !row.wall);
+  const stencilMesh = new THREE.Mesh(own(buildFoundryStencilGeometry(stencilFloorRows)), stencil);
   stencilMesh.name = 'Foundry stencils';
   stencilMesh.receiveShadow = true;
   stencilMesh.frustumCulled = false;
@@ -1326,12 +1328,8 @@ function* createFoundrySetSteps(scene, {
   }
   const ramHeight = 6;
   const ramRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
-    const alongZ = press.yaw % 2 === 0;
-    // The long-cycle crusher's mouth and anvil flank the middle of its physical frame.
-    const anvilX = press.id === FOUNDRY_CRUSHER_PRESS.id ? FOUNDRY_CRUSHER_ANVIL_WU : press.local.x;
-    return [anvilX, FOUNDRY_DECK_Y + 30 + ramHeight / 2, press.local.z,
-      press.id === 'foundry_start_press' ? press.halfX * 2 : press.halfX * (alongZ ? 2 : 1),
-      ramHeight, press.halfZ * (alongZ ? 1 : 2), LEVEL_COLORS.piston];
+    const { x, z, width, depth } = foundryRamFootprint(press);
+    return [x, FOUNDRY_DECK_Y + 30 + ramHeight / 2, z, width, ramHeight, depth, LEVEL_COLORS.piston];
   });
   const startRamIndex = LIVE_PRESS_LAYOUT.findIndex(({ press }) => press.id === 'foundry_start_press');
   const openFrameIndex = ramRows.length;
@@ -1356,6 +1354,7 @@ function* createFoundrySetSteps(scene, {
   const livePresses = LIVE_PRESS_LAYOUT.map(({ press }, ramIndex) => ({
     id: press.id,
     toy: null,
+    paint: bindFoundryRamPaint(stencilMesh.geometry, stencilFloorRows, press.id, ramY + ramHeight / 2 + 0.12),
     motion: createFoundryStartPressMotion({ ramMesh, ramIndex, lampMesh: pressLamps,
       firstLampIndex: ramIndex * 2, openFrameIndex: ramIndex === startRamIndex ? openFrameIndex : null }),
   }));
@@ -1560,7 +1559,7 @@ function* createFoundrySetSteps(scene, {
       furnaceFlare = false;
       for (const press of livePresses) {
         press.toy = installed ? toySpecs.find(toy => toy?.kind === 'crusher' && toy.pressId === press.id) ?? null : null;
-        if (!press.toy) press.motion.update(null, 0);
+        if (!press.toy) press.paint(press.motion.update(null, 0));
       }
     },
     updateTally(wave, remaining) { tallyBoard?.update(wave, remaining); },
@@ -1776,6 +1775,7 @@ function* createFoundrySetSteps(scene, {
       for (const press of livePresses) {
         press.frame = press.motion.update(press.toy, press.id === 'foundry_start_press' ? machineElapsed : pressElapsed, options,
           press.id === 'foundry_start_press' ? pressTrapClock : null);
+        press.paint(press.frame);
       }
       let hearthSwell = Math.min(1, furnaceFlare ? Math.max(150 / 231, roundFurnace * 2.2) : roundFurnace);
       for (const fixture of heatFixtures) {

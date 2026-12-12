@@ -37,9 +37,12 @@ test('the ram shares the opening delay and surge with the installed crusher and 
   dropAt(13.56, 15);
   dropAt(13.62, 30);
   dropAt(13.9, 30);
-  dropAt(14.2, 15);
-  dropAt(14.5, 0);
-  assert.equal(at(14.5).lamp, 'amber');
+  dropAt(14.2, 30);
+  dropAt(14.5, 30);
+  assert.equal(at(14.5).lamp, 'off');
+  dropAt(14.8, 15);
+  dropAt(15.1, 0);
+  assert.equal(at(15.11).lamp, 'amber');
   assert.equal(at(13.5, { motionReduce: true }).dropWu, 30, 'seeking back uses the current simulation phase');
   assert.equal(sampleFoundryStartPressMotion(null, 14.2, null, scratch).lamp, 'off');
 });
@@ -282,7 +285,9 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
     assert.equal(lampHex(0), 0xff3025, 'the lamps hold red through the drop');
     assert.equal(lampHex(3), 0, 'the trap clock is not leaked into the central press');
     frameAt(20.96);
-    assert.equal(ram.count, 5, 'the frame reopens when the 0.35 + 0.6 s stroke ends');
+    assert.equal(lampHex(0), 0, 'safe return begins with the danger lamps off');
+    frameAt(21.56);
+    assert.equal(ram.count, 5, 'the frame reopens after the safe return');
     assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 33) < 1e-4, 'the ram is raised again in calm');
     assert.equal(lampHex(0), 0xffa13b, 'calm returns to the amber standby lamp');
   } finally { set.dispose(); }

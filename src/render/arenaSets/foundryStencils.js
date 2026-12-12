@@ -7,7 +7,9 @@
 import * as THREE from 'three';
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_START_PRESS_ID, FOUNDRY_GATEHOUSE,
+  FOUNDRY_HALL_START,
 } from '../../data/foundryHall.js';
+import { FOUNDRY_CRUSHER_ANVIL_WU } from '../../data/foundryArenaPlan.js';
 import { hash32 } from '../../core/rng.js';
 import { FOUNDRY_BAY_EXTENTS } from './foundryLevelArchitecture.js';
 import { SMILEY_CELL } from '../smileyMark.js';
@@ -144,6 +146,126 @@ function hazardRows(plan, blockers) {
   return { strips, keepClear, boxes };
 }
 
+/** Width of the proof-load and receiving-notch stripes on a live press face. */
+const PRESS_FACE_STRIPE_WU = 5;
+/** Paint margin kept inside the die-bed edges, so stripes sit on the bed steel, never over its threshold paint. */
+const PRESS_FACE_INSET_WU = 3;
+
+function pressTravelDir(press, alongZ) {
+  if (press.id === FOUNDRY_CRUSHER_PRESS.id) {
+    // The crusher's mouth sits west of its anvil in the plan (FOUNDRY_CRUSHER_MOUTH_WU < ANVIL_WU):
+    // travel runs mouth -> anvil, toward the anvil's authored offset.
+    return FOUNDRY_CRUSHER_ANVIL_WU >= press.local.x ? [1, 0] : [-1, 0];
+  }
+  // The start press's stroke reads from the hall start toward the press (the same sign its crusher
+  // toy carries in the arena plan): the pilot approaches from the start side, so the mouth is -dir.
+  if (alongZ) return [0, press.local.z >= FOUNDRY_HALL_START.z ? 1 : -1];
+  return [press.local.x >= FOUNDRY_HALL_START.x ? 1 : -1, 0];
+}
+
+// The steel ram and its paint must agree, including the crusher's offset anvil.
+export function foundryRamFootprint(press) {
+  const alongZ = press.yaw % 2 === 0;
+  return {
+    x: press.id === FOUNDRY_CRUSHER_PRESS.id ? FOUNDRY_CRUSHER_ANVIL_WU : press.local.x,
+    z: press.local.z,
+    width: press.halfX * (alongZ ? 2 : 1), depth: press.halfZ * (alongZ ? 1 : 2),
+  };
+}
+
+function pressFaceStencilRows(plan) {
+  const rows = [];
+  const W = PRESS_FACE_STRIPE_WU;
+  const inset = PRESS_FACE_INSET_WU;
+  for (const press of plan.presses) {
+    if (press.id !== FOUNDRY_START_PRESS_ID && press.id !== FOUNDRY_CRUSHER_PRESS.id) continue;
+    const alongZ = press.yaw % 2 === 0; // corridor through the throat runs along z; throat width across x
+    const throatHalf = alongZ ? press.halfX : press.halfZ;
+    const corridorHalf = alongZ ? press.halfZ : press.halfX;
+    const { x: cx, z: cz } = press.local;
+    const [dx, dz] = pressTravelDir(press, alongZ); // corridor unit, mouth -> anvil
+    const [tx, tz] = [-dz, dx]; // throat unit
+    const at = (throatOff, corridorOff) => [cx + tx * throatOff + dx * corridorOff, cz + tz * throatOff + dz * corridorOff];
+    const wear = (seed) => 0.55 + 0.45 * (((hash32(Math.round(cx), Math.round(cz), seed) >>> 3) % 100) / 100);
+    const run = (from, to, perp, role, face, seedBase) => {
+      const [ax, az] = from;
+      const [bx, bz] = to;
+      const len = Math.hypot(bx - ax, bz - az);
+      const n = Math.max(3, Math.round(len / 24));
+      const hw = W / 2;
+      for (let i = 0; i < n; i++) {
+        const a = [ax + (bx - ax) * (i / n), az + (bz - az) * (i / n)];
+        const b = [ax + (bx - ax) * ((i + 1) / n), az + (bz - az) * ((i + 1) / n)];
+        rows.push({
+          cell: STENCIL_CELL.solid, role, face, pressId: press.id,
+          corners: [[a[0] - perp[0] * hw, a[1] - perp[1] * hw], [b[0] - perp[0] * hw, b[1] - perp[1] * hw],
+            [b[0] + perp[0] * hw, b[1] + perp[1] * hw], [a[0] + perp[0] * hw, a[1] + perp[1] * hw]],
+          hex: i % 2 ? HAZARD_BLACK : HAZARD_YELLOW, k: wear(seedBase + i),
+        });
+      }
+    };
+    // Fixed face: the blunt receiving notch on the die bed. Its side rails sit with their outer
+    // edges flush on the throat clearance the columns leave (throatHalf from the press centre),
+    // and its back rail closes the notch inside the far bed edge. Square ends, no chevron points:
+    // it frames where a body is received, where the hazard bands warn.
+    for (const side of [-1, 1]) {
+      const throatOff = side * (throatHalf - W / 2);
+      run(at(throatOff, -(corridorHalf - inset)), at(throatOff, corridorHalf - W - inset), [tx, tz], 'receivingNotch', 'fixed', side < 0 ? 11 : 23);
+    }
+    run(at(-(throatHalf - W), corridorHalf - inset - W / 2), at(throatHalf - W, corridorHalf - inset - W / 2),
+      [dx, dz], 'receivingNotch', 'fixed', 37);
+    // The leading rail is six units wide even in the open pose.
+    const ram = foundryRamFootprint(press);
+    const center = (ram.x - cx) * dx + (ram.z - cz) * dz;
+    const length = alongZ ? ram.depth : ram.width;
+    const lip = center - length / 2 + W / 2 + 0.5;
+    run(at(-throatHalf, lip), at(throatHalf, lip),
+      [dx, dz], 'proofLoad', 'moving', 53);
+    const arrowSize = Math.min(throatHalf, length - 14);
+    const [arrowX, arrowZ] = at(0, center);
+    rows.push({
+      cell: STENCIL_CELL.arrow, role: 'hook', face: 'moving', pressId: press.id,
+      x: arrowX, z: arrowZ, size: arrowSize, ux: dx, uz: dz, hex: YELLOW,
+    });
+  }
+  return rows;
+}
+
+// Keep both rams on the deck's one atlas draw. Each strip and hook occupy consecutive
+// quads. Only a changed pose uploads those few vertices.
+export function bindFoundryRamPaint(geometry, rows, id, topY) {
+  const first = rows.findIndex(row => row.pressId === id && row.role === 'proofLoad');
+  const hook = rows.findIndex(row => row.pressId === id && row.role === 'hook');
+  const { position, color } = geometry.attributes;
+  const start = first * 4, end = (hook + 1) * 4;
+  const paint = color.array.slice(start * 3, (end - 4) * 3);
+  position.setUsage(THREE.DynamicDrawUsage);
+  color.setUsage(THREE.DynamicDrawUsage);
+  let prevY, prevClosed, prevLight = 0;
+  return function poseRamPaint(frame) {
+    const y = topY - frame.dropWu;
+    if (y !== prevY || frame.fullFace !== prevClosed) {
+      // With the center panel absent the hook shows through the aperture, on the bed.
+      for (let i = start; i < end; i++) {
+        position.setY(i, !frame.fullFace && i >= end - 4 ? STENCIL_Y : y);
+      }
+      position.addUpdateRange(start * 3, (end - start) * 3);
+      position.needsUpdate = true;
+      prevY = y;
+      prevClosed = frame.fullFace;
+    }
+    const light = frame.returnGlint;
+    if (light === prevLight) return;
+    for (let i = 0; i < paint.length; i += 3) {
+      color.setXYZ(start + i / 3, paint[i] + 0.12 * light, paint[i + 1] + 0.34 * light,
+        paint[i + 2] + 0.55 * light);
+    }
+    color.addUpdateRange(start * 3, paint.length);
+    color.needsUpdate = true;
+    prevLight = light;
+  };
+}
+
 /**
  * The stencil rows for a hall plan: { cell, x, z, size, ux, uz, hex }, where (ux, uz) is the unit
  * vector the decal's top points along (hall-local, floor plane). Deterministic: hash32 of the plan.
@@ -162,6 +284,9 @@ export function foundryStencilRows(plan) {
     return true;
   });
   rows.push(...hazards.strips);
+  // Live-press faces next, while the hazard boxes still guard the press footprints: proof-load
+  // stripe and hook on the mouth side, receiving notch on the bed, all cut to those footprints.
+  rows.push(...pressFaceStencilRows(plan));
   solids.push(...hazards.boxes);
   for (const m of plan.machines) solids.push([m.x, m.z, (m.halfX ?? 20) + 8, (m.halfZ ?? 20) + 8]);
   const clear = (x, z, r) => {

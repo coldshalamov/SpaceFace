@@ -65,12 +65,16 @@ vec3 foundryRamp(vec3 light) {
   vec3 gate = mix(${glslVec3(FOUNDRY_LIGHT_RAMP.gate.low)}, ${glslVec3(FOUNDRY_LIGHT_RAMP.gate.high)}, light.b);
   return light.r * house + light.g * fire + light.b * gate;
 }
-vec3 foundryLightAt(vec2 at) {
+// Carry signed foot clearance in the existing layer lookup's alpha channel.
+vec4 foundrySample(vec2 at) {
   vec2 uv = (at - foundryBounds.xy) * foundryBounds.zw;
   float sweep = smoothstep(-0.08, 0.08, foundryDials.r * 1.16 - 0.08 - (1.0 - clamp(uv.y, 0.0, 1.0)));
-  vec3 light = texture2D(foundryLayers, clamp(uv, 0.0, 1.0)).rgb
-    * vec3(sweep * foundryDials.r * foundryHousePulse, foundryDials.gb);
-  return foundryRamp(light);
+  vec4 layers = texture2D(foundryLayers, clamp(uv, 0.0, 1.0));
+  vec3 light = layers.rgb * vec3(sweep * foundryDials.r * foundryHousePulse, foundryDials.gb);
+  return vec4(foundryRamp(light), layers.a);
+}
+vec3 foundryLightAt(vec2 at) {
+  return foundrySample(at).rgb;
 }
 `;
 
@@ -230,10 +234,15 @@ ${shader.fragmentShader}`
             vec2 toEye = (foundryWorldToHall * vec4(cameraPosition, 1.0)).xz - foundryDeckXZ;
             vec2 sheenOffset = 40.0 * toEye * inversesqrt(max(dot(toEye, toEye), 1.0));
             vec2 foundryOccHere = foundryOcc(foundryDeckXZ);
+            vec4 deckLight = foundrySample(foundryDeckXZ);
             vec3 foundryIrradiance = (foundryHemisphere(vec3(0.0, 1.0, 0.0))
-              + foundryLightAt(foundryDeckXZ) * foundryFloorLightResponse
+              + deckLight.rgb * foundryFloorLightResponse
               + foundryEventLit(foundryDeckXZ) * (1.0 - foundryOccHere.r))
               * (1.0 - ${FOUNDRY_CONTACT_SHADOW.toFixed(2)} * foundryOccHere.g);
+            // Contact shadow under each column, a thin cool lip just outside it.
+            float toolEdge = max(0.0, 1.0 - 7.0 * abs(deckLight.a - 0.64));
+            foundryIrradiance *= mix(0.42, 1.0, smoothstep(0.40, 0.86, deckLight.a));
+            foundryIrradiance += vec3(0.10, 0.21, 0.32) * toolEdge * foundryFloorLightResponse;
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
             #ifdef STANDARD
               float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
@@ -306,7 +315,7 @@ ${shader.fragmentShader}`
         `);
     }
   };
-  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit'
+  material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/foot-v1'
     : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint' : ''}`;
   return material;
 }

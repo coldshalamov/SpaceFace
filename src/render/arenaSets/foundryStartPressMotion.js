@@ -15,6 +15,7 @@ const WARNING_TOGGLES_PER_S = 6;
  */
 export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, clock = null) {
   out.dropWu = 0;
+  out.returnGlint = 0;
   out.lamp = 'off';
   if (toy?.kind !== 'crusher' || !Number.isFinite(elapsedS) || elapsedS < 0) {
     out.toy = null;
@@ -47,14 +48,23 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
     const surgeS = out.trap && Number.isFinite(clock?.surgeS) ? clock.surgeS
       : toy.cycle?.surgeS ?? CRUSHER_CYCLE.surgeS;
     const ageS = Math.max(0, surgeS - remainingS);
-    // A short trap stroke still has to meet the bed: keep the fast drop, then compress only
-    // the rise into whatever stroke time remains. The ambient one-second surge keeps RISE_S.
-    const riseS = Math.min(RISE_S, Math.max(0, surgeS - DROP_S));
-    const riseT = riseS > 0 ? remainingS / riseS : 1;
+    // stepCrusher still crushes until the LAST tick of surge. Keep the die down.
     out.lamp = 'red';
-    out.dropWu = options?.motionReduce ? TRAVEL_WU : TRAVEL_WU * Math.min(1, ageS / DROP_S, riseT);
+    out.dropWu = options?.motionReduce ? TRAVEL_WU : TRAVEL_WU * Math.min(1, ageS / DROP_S);
   } else {
     out.lamp = 'amber';
+    const start = clock?.originS ?? (toy.ram ? (toy.firstWarningDelayS || 0) : 0);
+    // The initial delay is also labelled calm. There is no preceding blow to lift from.
+    if (elapsedS >= start && !options?.motionReduce) {
+      const calmS = toy.cycle?.calmS ?? CRUSHER_CYCLE.calmS;
+      const age = Math.max(0, calmS - remainingS);
+      if (age < RISE_S) {
+        out.lamp = 'off';
+        out.dropWu = TRAVEL_WU * (1 - age / RISE_S);
+        const travel = out.dropWu / TRAVEL_WU;
+        out.returnGlint = options?.flashReduce ? 0 : 4 * travel * (1 - travel);
+      }
+    }
   }
   return out;
 }
@@ -106,7 +116,9 @@ export function createFoundryStartPressMotion({
       sampleFoundryStartPressMotion(toy, elapsedS, options, frame, clock);
       // Close the center in the last part of the warning, before the lethal stroke starts.
       const fullFace = !rim || frame.phase === 'surge'
+        || (frame.phase === 'calm' && frame.dropWu > 0)
         || (frame.phase === 'warning' && frame.phaseEndsAtS - elapsedS <= DROP_S);
+      frame.fullFace = fullFace;
       if (frame.dropWu !== lastDropWu || fullFace !== lastFullFace) {
         seatRam(frame.dropWu, fullFace);
         lastDropWu = frame.dropWu;

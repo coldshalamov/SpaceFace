@@ -76,7 +76,18 @@ test('Foundry hazard paint: every live machine is ringed on its open sides, cut 
   const { foundryGroundEventSpec } = await import('../src/render/arenaSets/foundryEventLight.js');
   const feet = machineFootprints(FOUNDRY_LEVEL_PLAN);
   assert.ok(feet.some(f => f.id === 'foundry_start_press') && feet.some(f => f.id === 'foundry_crusher_press') && feet.some(f => f.kind === 'hearth'));
-  const strips = foundryStencilRows(FOUNDRY_LEVEL_PLAN).filter(r => r.cell === STENCIL_CELL.solid);
+  // The deck's warning bands stand outside each footprint. The ram and bed share
+  // that atlas patch but carry their own paint inside the physical throat.
+  const solids = foundryStencilRows(FOUNDRY_LEVEL_PLAN).filter(r => r.cell === STENCIL_CELL.solid);
+  const strips = solids.filter(r => !r.pressId);
+  for (const face of solids.filter(r => r.pressId)) {
+    const press = feet.find(row => row.id === face.pressId);
+    assert.ok(['proofLoad', 'receivingNotch'].includes(face.role));
+    for (const [x, z] of face.corners) {
+      assert.ok(Math.abs(x - press.x) <= press.halfX && Math.abs(z - press.z) <= press.halfZ,
+        face.pressId + ' ' + face.role + ' stays inside the throat');
+    }
+  }
   assert.ok(strips.length > 0);
   for (const id of ['foundry_start_press', 'foundry_crusher_press', 'foundry_hearth']) {
     const f = feet.find(row => row.id === id);
