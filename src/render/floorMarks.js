@@ -244,6 +244,26 @@ export function scorchSizeForMass(shipClass, radius) {
   return clamp(finite(radius, 14) * 1.55, 8, 90) * 0.8 * 2;
 }
 
+/** True for the boss tier of the table above (capital, or its 'boss'/'large' aliases). */
+export function isBossScorchClass(shipClass) {
+  return knownScorchClassSize(shipClass) === FLOOR_MARK_SCORCH_BOSS_WU;
+}
+
+/**
+ * The mark angle (deck atan2(z, x) convention, matching the mark vertex rotation) for a hit
+ * direction `{x, z}` off a kill receipt's `presentation.direction`. A missing, zero or non-finite
+ * direction falls back to `fallbackAngle` (the caller's deterministic angle), so a receipt
+ * without a direction lays exactly the mark it always did.
+ */
+export function scorchDirectionAngle(direction, fallbackAngle = 0) {
+  if (direction && Number.isFinite(direction.x) && Number.isFinite(direction.z)
+    && Math.hypot(direction.x, direction.z) > 1e-8) {
+    return Math.atan2(direction.z, direction.x);
+  }
+  // A null fallback stays null: the caller reads "no usable direction" and keeps its own angle.
+  return fallbackAngle === null ? null : finite(fallbackAngle, 0);
+}
+
 /** Dent diameter (20..50 WU) mapped linearly from Heavy (6,000) to Massive (20,000+) momentum. */
 export function dentSizeForMomentum(momentum) {
   const m = finite(momentum, 0);
@@ -961,7 +981,8 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX, onlyVaria
 
     if (kind === FLOOR_MARK_KIND.scorch) {
       // A burn: a dense brown-black heart inside a softer soot halo, with an asymmetric, ragged
-      // fringe and two thin splatter rays. It is cold: nothing here outshines the lamp pool.
+      // fringe, two thin splatter rays and one long scratch along the tile axis. It is cold:
+      // nothing here outshines the lamp pool.
       const spokes = 5 + (variant % 4);
       const n3 = makeNoise(seed + 3313, 13);
       const skewPhase = hash01(seed + 23) * TAU;
@@ -993,12 +1014,21 @@ export function paintFloorMarkKind(kind, data, tilePx = ATLAS_TILE_PX, onlyVaria
             Math.pow(Math.max(0, Math.cos(3 * ang) * cosA - Math.sin(3 * ang) * sinA), 70),
             Math.pow(Math.max(0, Math.cos(3 * ang) * cosB - Math.sin(3 * ang) * sinB), 70),
           ) * rayReach * (0.35 + 0.3 * n2(u * 0.7, v * 0.7));
-          const dark = Math.max(halo * (0.6 + 0.3 * n), dense * (0.92 + 0.08 * n), ray * 0.5);
+          // The long scratch: a thin dark tear along the tile's long axis (+x), running past the
+          // halo to the tile edge so its ends show beyond the disc. A mark's ring angle rotates
+          // the whole tile, so a boss kill laid at the hit direction's angle leaves the scratch
+          // lying along the blow (SHIFT-25); other scorches keep their deterministic angle.
+          const scratchCentre = 0.02 * Math.sin(dx * 5.0 + phase);
+          const scratchDist = Math.abs(dy - scratchCentre);
+          const scratchAlong = 1 - smoothstep(0.78, 0.98, Math.abs(dx));
+          const scratch = (1 - smoothstep(0.012, 0.042, scratchDist)) * scratchAlong
+            * (0.72 + 0.28 * n2(u * 0.8, v * 0.8));
+          const dark = Math.max(halo * (0.6 + 0.3 * n), dense * (0.92 + 0.08 * n), ray * 0.5, scratch * 0.85);
           const o = ((oy + py) * size + (ox + px)) * 4;
           data[o] = clamp01(dark) * 255;
           data[o + 1] = 0;
           data[o + 2] = 0;
-          data[o + 3] = clamp01(Math.max(halo, ray)) * 255;
+          data[o + 3] = clamp01(Math.max(halo, ray, scratch * 0.9)) * 255;
         }
       }
       continue;
@@ -2859,7 +2889,16 @@ export function createFloorMarksSystem(scene, options = {}) {
     } else {
       visibleSize = scorchSizeForMass(victimClass, finite(p.radius, finite(victim && victim.radius, 14)));
     }
-    const slot = addSizedScorch(pos.x, pos.z, visibleSize);
+    // SHIFT-25: a boss-tier kill lays its scorch along the blow that killed it, when the receipt
+    // carries one (`presentation.direction`, the same vector the dying-hull read uses). The mark
+    // keeps its table size and pool slot; only its angle changes, so the tile's long scratch
+    // lies along the hit. No usable direction (or a non-boss kill) keeps the deterministic angle.
+    const hitAngle = isBossScorchClass(victimClass)
+      ? scorchDirectionAngle(p.presentation && p.presentation.direction, null)
+      : null;
+    const slot = hitAngle === null
+      ? addSizedScorch(pos.x, pos.z, visibleSize)
+      : addSizedScorch(pos.x, pos.z, visibleSize, hitAngle);
     // Kept for this instant only: a crush event that follows at once takes it back.
     if (deathScorchFrame !== frameStamp) {
       deathScorch.clear();

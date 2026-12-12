@@ -24,6 +24,27 @@ export const WEAR_SCORCH_U_MAX = 0.18;
 export const WEAR_SCORCH_ALPHA = 0.55;
 export const WEAR_RASH_EDGE_V = 0.06;
 export const WEAR_RASH_NOSE_U = 0.9;
+// SHIFT-32: polished rubs hugging the exposed rim itself (the flank edges and the nose edge),
+// on top of the scattered rash bites inside the same bands. Placed segments, never a noise layer.
+export const WEAR_EDGE_POLISH_SEGMENTS = 42;
+
+/**
+ * How exposed a sheet point is (0 recessed .. 1 on an edge): the flank bands (v within
+ * WEAR_RASH_EDGE_V of either beam edge) and the nose band (u past WEAR_RASH_NOSE_U) wear at
+ * full weight; the recessed centre wears least. The generator uses it to weight seams and
+ * edge polish, so a lit edge reads polished beside recessed paint.
+ */
+export function wearBandWeight(u, v) {
+  const uu = Number.isFinite(u) ? Math.min(1, Math.max(0, u)) : 0.5;
+  const vv = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.5;
+  const bandStep = (edge0, edge1, x) => {
+    const t = Math.min(1, Math.max(0, (x - edge0) / ((edge1 - edge0) || 1)));
+    return t * t * (3 - 2 * t);
+  };
+  const flank = 1 - bandStep(WEAR_RASH_EDGE_V * 0.4, WEAR_RASH_EDGE_V, Math.min(vv, 1 - vv));
+  const nose = bandStep(WEAR_RASH_NOSE_U, 1.0, uu);
+  return Math.max(flank, nose);
+}
 
 function hashString(text) {
   let h = 2166136261 >>> 0;
@@ -66,7 +87,17 @@ export function wearPlanFor(classId) {
     if (part === 2) rash.push({ u: range(WEAR_RASH_NOSE_U + 0.005, 0.985), v: range(0.10, 0.90), du: 0.006, dv: length });
     else rash.push({ u: range(0.06, 0.94), v: part === 0 ? range(0.008, WEAR_RASH_EDGE_V - 0.012) : range(1 - WEAR_RASH_EDGE_V + 0.012, 0.992), du: length, dv: 0.005 });
   }
-  return { classId, seams, streaks, scorch, rash };
+  // Edge polish (SHIFT-32): longer rubs seated on the rim itself - the outer half of each
+  // flank band and the last sliver of the nose band - in the same thirds as the rash. Drawn
+  // after the rash, so every mark above keeps its seeded place exactly as before.
+  const edgePolish = [];
+  for (let i = 0; i < WEAR_EDGE_POLISH_SEGMENTS; i++) {
+    const length = range(0.02, 0.06);
+    const part = i % 3;
+    if (part === 2) edgePolish.push({ u: range(0.986, 0.994), v: range(0.08, 0.92), du: 0.004, dv: length });
+    else edgePolish.push({ u: range(0.05, 0.90), v: part === 0 ? range(0.002, 0.014) : range(0.986, 0.998), du: length, dv: 0.004 });
+  }
+  return { classId, seams, streaks, scorch, rash, edgePolish };
 }
 
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -120,10 +151,31 @@ export function wearSheetPixels(classId) {
       }
     }
   }
-  // Seams: hairline panel breaks across the whole beam.
+  // Edge polish: bright rubs along the rim, tapered at both ends of each placed segment and
+  // weighted by band exposure, so the flank and nose edges read polished (channel B, beside
+  // the rash) while the recessed centre keeps only the dimmer marks below.
+  for (const b of plan.edgePolish) {
+    const x0 = Math.round(b.u * N), y0 = Math.round(b.v * N);
+    const w = Math.max(2, Math.round(b.du * N)), h = Math.max(2, Math.round(b.dv * N));
+    for (let y = y0; y < y0 + h; y++) {
+      for (let x = x0; x < x0 + w; x++) {
+        const along = b.du > b.dv ? (x - x0) / w : (y - y0) / h;
+        const taper = Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, along)))), 0.5);
+        const band = wearBandWeight((x + 0.5) / N, (y + 0.5) / N);
+        paintMax(data, x, y, 2, 0.9 * taper * (0.7 + 0.3 * band));
+      }
+    }
+  }
+  // Seams: hairline panel breaks across the whole beam, weighted by band exposure - full
+  // strength where the seam meets the exposed flanks, recessed (dimmer) across the centre.
   for (const u of plan.seams) {
     const x = Math.round(u * N);
-    for (let y = 0; y < N; y++) { paintMax(data, x, y, 3, 0.5); paintMax(data, x + 1, y, 3, 0.2); }
+    for (let y = 0; y < N; y++) {
+      const band = wearBandWeight(u, (y + 0.5) / N);
+      const alpha = 0.5 * (0.45 + 0.75 * band);
+      paintMax(data, x, y, 3, alpha);
+      paintMax(data, x + 1, y, 3, alpha * 0.4);
+    }
   }
   return data;
 }

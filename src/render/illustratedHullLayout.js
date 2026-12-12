@@ -6,6 +6,29 @@ const coordinates = new WeakMap();
 const point = new Vector3();
 const identity = new Matrix4();
 
+// SHIFT-31: an outlaw-patched hull is the generic-ship grammar (kind 1) with the side stripe
+// broken at one repaired panel seam. It needs its own kind value because the kind is the only
+// layout parameter the surface hook forwards to the shader; every other kind keeps straight
+// paint, and the player's own hull (kind 1, low strength) is never patched.
+export const HULL_LAYOUT_KIND_OUTLAW_PATCHED = 10;
+// Normalised hull x (`sfLong`) of the repaired seam: panel-grid seam n = 3, i.e.
+// (x + 0.51) * 7 = 3 exactly, where the grid already draws a seam. It sits well aft of the
+// nose band (0.22..0.30), so the break can never touch the nose mark.
+export const HULL_LAYOUT_REPAIR_SEAM_LONG = 3 / 7 - 0.51;
+
+/** True only for the outlaw-patched layout (kind 10, or an explicit `seamBreak: 1` param). */
+export function hullLayoutHasSeamBreak(layout) {
+  return !!layout && (layout.seamBreak === 1 || layout.kind === HULL_LAYOUT_KIND_OUTLAW_PATCHED);
+}
+
+/** JS mirror of the GLSL repair-seam mask: 1 on the seam, 0 a panel away (and at the nose band). */
+export function repairSeamMask(longPos) {
+  if (!Number.isFinite(longPos)) return 0;
+  const d = Math.abs(longPos - HULL_LAYOUT_REPAIR_SEAM_LONG);
+  const t = Math.min(1, Math.max(0, (0.024 - d) / (0.024 - 0.010)));
+  return t * t * (3 - 2 * t);
+}
+
 export function hullLayoutForAsset(assetId = '') {
   const id = String(assetId).toLowerCase();
   if (id === 'place_habitat_pod_derelict') return { kind: 9, strength: 0.65, accent: '#cbaa79' };
@@ -16,6 +39,10 @@ export function hullLayoutForAsset(assetId = '') {
   if (/station/.test(id)) return { kind: 4, strength: 0.9, accent: '#dda877' };
   if (/yard_tug|cradle|ore_barge|prospector|repair_tender|scrap_sweeper/.test(id)) return { kind: 2, strength: 0.95, accent: '#eedeb0' };
   if (/bastion|wasp|hornet|inspection_cutter/.test(id)) return { kind: 3, strength: 0.92, accent: '#dec793' };
+  // Outlaw-patched: the authored hulls the raider livery dresses (illustratedLivery.js:
+  // helios_span_reach, ashline_rig). Same strength/accent as the generic helios grammar below;
+  // `seamBreak` marks the stripe break the shader applies for kind 10 only.
+  if (/helios_span_reach|ashline_rig/.test(id)) return { kind: HULL_LAYOUT_KIND_OUTLAW_PATCHED, strength: 0.86, accent: '#e6d5ae', seamBreak: 1 };
   if (/kestrel|borrowed_time/.test(id)) return { kind: 1, strength: 0.46, accent: '#afd3c9' };
   if (/helios_|ashline_rig|survey_pin|rescue_lifter|apron_shuttle|salvage_cutter|express_liner|volatiles_tanker|drifter/.test(id)) return { kind: 1, strength: 0.86, accent: '#e6d5ae' };
   if (/aftermath|dead_hulk|debris|pod_|rescue_capsule|lane_|tally|claim_mark|cold_locker|ash_pin|whistle|memorial|mining_drone/.test(id)) return { kind: 2, strength: 0.65, accent: '#cbaa79' };
@@ -103,6 +130,13 @@ export const HULL_LAYOUT_GLSL = /* glsl */`
   float sfNoseBand = smoothstep(0.22, 0.23, sfLong) * (1.0 - smoothstep(0.29, 0.30, sfLong));
   float sfSternBand = smoothstep(-0.36, -0.35, sfLong) * (1.0 - smoothstep(-0.27, -0.26, sfLong));
   float sfStripe = 1.0 - smoothstep(0.013, 0.013 + fwidth(sfSpan), abs(sfSpan - 0.30));
+  // Outlaw-patched hulls only (kind 10): the stripe is broken at the repaired panel seam
+  // (grid seam n = 3, sfLong -0.08143 - the JS HULL_LAYOUT_REPAIR_SEAM_LONG). The mask cuts
+  // sfStripe alone, before sfMark is built, so the nose-band mark beside it is never covered
+  // and every clean hull keeps its stripe straight.
+  float sfOutlaw = (sfLayoutKind > 9.5 && sfLayoutKind < 10.5) ? 1.0 : 0.0;
+  float sfRepairSeam = 1.0 - smoothstep(0.010, 0.024 + fwidth(sfLong), abs(sfLong - (-0.08143)));
+  sfStripe *= 1.0 - sfOutlaw * sfRepairSeam * 0.92;
   float sfMark = sfNoseBand * (0.32 + 0.68 * sfDeck) + sfStripe * 0.5;
   float sfUndercoat = 0.80 + sfPanel * 0.16 + (sfPanelHash - 0.5) * 0.06 - sfSpine * 0.52 - sfShoulder * 0.23;
   // Two recessed equipment wells inside the central service deck. A wide bevel and louvres
@@ -118,7 +152,7 @@ export const HULL_LAYOUT_GLSL = /* glsl */`
   float sfLouvrePhase = sfLong * 75.0;
   float sfLouvreVisibility = 1.0 - smoothstep(0.25, 0.65, fwidth(sfLouvrePhase));
   float sfLouvre = pow(0.5 + 0.5 * cos(sfLouvrePhase * 6.283185), 2.0) * sfWell * sfLouvreVisibility;
-  float sfEquipment = sfLayoutKind < 3.5 ? 1.0 : 0.0;
+  float sfEquipment = (sfLayoutKind < 3.5 || sfOutlaw > 0.5) ? 1.0 : 0.0;
   sfSurfaceRelief += (sfWellRim * 0.002 - sfWell * 0.004 + sfLouvre * 0.0025)
     * max(sfHullSize.x, sfHullSize.z) * sfEquipment * sfLayoutStrength;
   if (sfLayoutKind > 1.5 && sfLayoutKind < 2.5) {
@@ -151,6 +185,9 @@ export const HULL_LAYOUT_GLSL = /* glsl */`
     float sfServiceBlock = (1.0 - smoothstep(-0.13, -0.08, sfLong)) * smoothstep(-0.18, -0.12, sfP.z);
     sfUndercoat = 0.72 + sfPanel * 0.16 - sfServiceBlock * 0.36;
     sfMark = sfAccess * sfDeck * 0.65 + sfNoseBand * sfShoulder;
+  } else if (sfLayoutKind > 9.5 && sfLayoutKind < 10.5) {
+    // Outlaw-patched (kind 10): the generic-ship defaults above stand (nose band, broken
+    // stripe, spine and wells); no comb, chevron or district repaint replaces them.
   } else if (sfLayoutKind > 8.5) {
     // Pressure shells retain the broad panel seams over their authored finish.
     sfUndercoat = 0.86 + sfPanel * 0.12;
@@ -175,7 +212,7 @@ export const HULL_LAYOUT_GLSL = /* glsl */`
   }
   vec3 sfPanelPaint = diffuseColor.rgb * sfPanelTemp * max(0.10, sfUndercoat - sfSeam * 0.55);
   sfPanelPaint = mix(sfPanelPaint, vec3(0.09, 0.10, 0.12), sfFastenerHead * 0.85);
-  if (sfLayoutKind < 3.5) sfPanelPaint = mix(sfPanelPaint,
+  if (sfLayoutKind < 3.5 || sfOutlaw > 0.5) sfPanelPaint = mix(sfPanelPaint,
     vec3(0.015, 0.030, 0.050) * (0.65 + sfAlbedoY * 0.45), sfSpine * 0.72);
   sfPanelPaint = mix(sfPanelPaint, vec3(0.012, 0.023, 0.033) + sfLouvre * vec3(0.075, 0.11, 0.12),
     sfWell * sfEquipment * 0.92);
