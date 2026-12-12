@@ -169,7 +169,9 @@ import {
 import { cueVariantFor } from './cueVariants.js';
 import {
   admitLayerVoice,
+  admitSelfHitVoice,
   damageLayer,
+  noteSelfHitVoice,
   dopplerFactor,
   impactVoicePerformance,
   layerRecipeId,
@@ -192,6 +194,7 @@ import {
   isPriorityCue,
   isPriorityDuckTarget,
   PRIORITY_DUCK_THRESHOLD,
+  selfHitPriorityCue,
 } from './cuePriorityBus.js';
 import { TABLE_HEARING_FAR_WU, TABLE_HEARING_PAN_WU } from '../render/tabletopPolicy.js';
 import { entityNeedsExactAudio } from './audioActiveSet.js';
@@ -3203,6 +3206,10 @@ export const audio = {
         ? { position: this._playerPos(), gain: 0.64, critical: true, noDistanceCull: true }
         : { position, gain: 0.64, critical: true });
       if (isPlayer) {
+        // fh2-mix-self-hit-layer-read: the collapse claims the self-hit slot — a damage tick
+        // in the same breath stays silent under it (a tick is not a break, and must not mask one).
+        const selfBook = this.rt._layerVoiceBook || (this.rt._layerVoiceBook = Object.create(null));
+        noteSelfHitVoice(selfBook, this.state.playerId, this._wallClockMs());
         // The personal layer is the bare discharge: the pop recipe already carries
         // sfx_shield_break_crack, which the universal signature above just played —
         // one collapse, one crack.
@@ -5875,12 +5882,24 @@ export const audio = {
     const target = p.targetId != null && entities && typeof entities.get === 'function'
       ? entities.get(p.targetId)
       : null;
-    const impact = resolveImpactDamageVoice(p, target);
-    const recipeId = impact && impact.recipeId || layerRecipeId(layer);
-    if (!recipeId) return;
     const nowMs = this._wallClockMs();
     if (!rt._layerVoiceBook) rt._layerVoiceBook = Object.create(null);
-    if (!admitLayerVoice(rt._layerVoiceBook, p.targetId, layer, nowMs)) return;
+    // fh2-mix-self-hit-layer-read: on your own hull only the dominant layer's recipe speaks,
+    // gated per target (not per layer) so a repeat tick in another layer inside the gap stays
+    // silent and no louder material cue outranks layer truth. Other ships keep both lanes.
+    let impact = null;
+    let recipeId = null;
+    if (isPlayerHit) {
+      const selfTargetId = p.targetId != null ? p.targetId : (this.state && this.state.playerId);
+      if (!admitSelfHitVoice(rt._layerVoiceBook, selfTargetId, nowMs)) return;
+      recipeId = layerRecipeId(layer);
+    } else {
+      impact = resolveImpactDamageVoice(p, target);
+      recipeId = (impact && impact.recipeId) || layerRecipeId(layer);
+      if (!recipeId) return;
+      if (!admitLayerVoice(rt._layerVoiceBook, p.targetId, layer, nowMs)) return;
+    }
+    if (!recipeId) return;
     // One contact, one voice across both raw owners: the projectile chip (`_onHit`) and this
     // layer voice can see the same asteroid hit in one tick. Ships only reach this handler (and
     // `_onHit` returns for them), so only the asteroid chip needs the cross-owner claim; two
@@ -5917,6 +5936,9 @@ export const audio = {
       entity: isPlayerHit ? target : attacker,
       velocity: isPlayerHit ? undefined : (attacker && attacker.vel),
     });
+    // After the voice plays (so the squelch window can never eat the hit itself): your own
+    // engine and weapon loops bow briefly under the layer voice.
+    if (isPlayerHit) this._applyPriorityCue(selfHitPriorityCue(layer));
   },
 
   _onDoctrineTelegraphAudio(p) {

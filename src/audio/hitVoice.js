@@ -14,11 +14,16 @@ const LAYER_RECIPE = Object.freeze({
 
 /** Shield collapse is owned by shieldDown. A tick is not a break. */
 export function damageLayer(payload) {
-  if (!payload || payload.brokeShield) return null;
-  if (payload.shieldAbsorbed || Number(payload.shieldDamage) > 0 || payload.dominantLayer === 'shield') {
+  if (!payload || payload.brokeShield || payload.shieldBroke) return null;
+  // fh2-mix-self-hit-layer-read: the receipt's dominant layer is the truth — a small
+  // shield scratch riding on a hull breach must not read as a shield tick.
+  if (payload.dominantLayer === 'shield' || payload.dominantLayer === 'armor' || payload.dominantLayer === 'hull') {
+    return payload.dominantLayer;
+  }
+  if (payload.shieldAbsorbed || Number(payload.shieldDamage) > 0) {
     return 'shield';
   }
-  if (payload.dominantLayer === 'armor' || Number(payload.armorDamage) > 0 || payload.kind === 'armor') {
+  if (Number(payload.armorDamage) > 0 || payload.kind === 'armor') {
     return 'armor';
   }
   return 'hull';
@@ -40,6 +45,25 @@ export function admitLayerVoice(book, targetId, layer, nowMs) {
   if (!Number.isFinite(now)) return false;
   if (last != null && now - last < LAYER_GAP_MS) return false;
   book[key] = now;
+  return true;
+}
+
+/**
+ * Self-hit gate (fh2-mix-self-hit-layer-read): one voice per target per gap across ALL layers.
+ * Unlike `admitLayerVoice` (per target+layer, for other ships), a hit on your own hull admits
+ * only its dominant layer — a repeat in any layer inside the gap stays silent so no tick can
+ * stack over (or mask) the voice that earned the slot.
+ */
+export function admitSelfHitVoice(book, targetId, nowMs) {
+  return admitLayerVoice(book, targetId, 'self', nowMs);
+}
+
+/** Unconditional stamp: a shield collapse claims the self-hit slot so no tick rides over it. */
+export function noteSelfHitVoice(book, targetId, nowMs) {
+  if (!book || targetId == null) return false;
+  const now = Number(nowMs);
+  if (!Number.isFinite(now)) return false;
+  book[String(targetId) + ':self'] = now;
   return true;
 }
 

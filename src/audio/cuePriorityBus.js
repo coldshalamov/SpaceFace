@@ -8,6 +8,18 @@ export const SWARM_CUE_IMPORTANCE = Object.freeze({
   'pick:rank': 0.84,
   'god:stinger': 0.96,
 });
+// fh2-mix-self-hit-layer-read: an admitted hit on your own ship bows your engine and weapon
+// loops under its layer voice. Above the duck threshold, below the shield-break/critical band.
+export const SELF_HIT_DUCK_IMPORTANCE = 0.86;
+
+export function selfHitPriorityCue(layer) {
+  if (layer !== 'shield' && layer !== 'armor' && layer !== 'hull') return null;
+  return Object.freeze({
+    id: 'player.damage.' + layer,
+    importance: SELF_HIT_DUCK_IMPORTANCE,
+    playerRelevance: 1,
+  });
+}
 export const PRIORITY_DUCK_TARGETS = Object.freeze(['weaponLoop', 'engineLoop']);
 export const PRIORITY_DUCK_UNAFFECTED_TARGETS = Object.freeze([
   'critical',
