@@ -53,7 +53,7 @@ export const SWARM_COURSE = Object.freeze([
   // Catching and returning the dart needs a quiet floor, with the heavy rocks offered as stock.
   courseRound(3, 'Hot Potato', 'Catch the dart. Throw it home.', null, null,
     roomSpec('idle')),
-  // The start press is always hall machinery; the round teaches it without spending a machine slot.
+  // The rock works head-on. Pilots who slip the charge can shoot the bare stern.
   courseRound(4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.', null, null,
     roomSpec('idle')),
   // The Maw owns the middle; the furnace makes feeding it a readable, dangerous option.
@@ -173,6 +173,7 @@ const FOUNDRY_COURSE_ROUNDS = Object.freeze(Object.fromEntries([1, 4]
 const ROUND_FIVE = 5;
 const LOCAL_BOSS_ROUND = new Map(ARENA_BOSS_IDS.map((arenaId) => [arenaId, Object.freeze({
   ...SWARM_COURSE[ROUND_FIVE - 1], name: arenaBossIdentityFor(arenaId, ROUND_FIVE).label,
+  room: roomSpec('boss'),
 })]));
 
 /**

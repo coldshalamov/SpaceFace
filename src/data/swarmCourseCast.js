@@ -194,7 +194,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     question: 'Rope a Dart and throw it back into the Wasps.',
   }),
   recipeRound(4, [W('wasp_swarmer', 10)], {
-    // One gun-resistant Bruiser the guns cannot answer; Wasps on the diagonals are the room's
+    // One Bruiser with a gun-resistant bow. Wasps on the diagonals are the room's
     // ammunition. Reinforcements stay Wasps so only the one armored Bruiser ever spawns.
     groups: [
       { cast: [{ enemyId: 'bruiser_brawler', count: 1, weaponDamageMult: 0.08 }],
@@ -206,7 +206,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     ],
   }, 'Throw rocks at the armored Bruiser', {
     answerVerb: 'throw',
-    question: 'Gunfire barely scratches the Bruiser. Throw rocks from the pile into it.',
+    question: 'Bruiser’s plated up front. Throw a rock or shoot it in the back.',
   }),
   recipeRound(5, [W('detonator_dart', 6), W('wasp_swarmer', 4)], {
     // Iron Maw (boss): four Darts at once, one staged Dart with time for a latch before its fuse.
@@ -217,7 +217,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     ],
   }, 'Throw anything in.', {
     answerVerb: 'lock',
-    question: 'Tab the staged Dart, rope it before its fuse, and throw it into the four.',
+    question: 'Tab the staged Dart. After the broadside, throw it back at the boss.',
   }),
   recipeRound(6, [W('bruiser_brawler', 5), W('wasp_swarmer', 3), W('choir_zealot', 2)], {
     // Two lines of chargers. Leave room for a sidestep before the named Bruiser commits.

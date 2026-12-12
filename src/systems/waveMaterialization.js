@@ -404,7 +404,7 @@ export function materializeWaveBatch(ctx, request) {
         const seatOptions = { anchor, velocity: spec.vel, reserved,
           clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
           clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup,
-          capital: req.capitalBoss === true };
+          capital: req.capitalBoss === true, openingBay: req.openingBay === true };
         const route = req.foundryPressRoute;
         let open = null;
         if (route && !fortifiedIngress) {
@@ -437,7 +437,9 @@ export function materializeWaveBatch(ctx, request) {
       spec.data = spec.data || {};
       // Initial pose is spawn-owned. The eight-arm rig and the first locked tell share +X
       // forward, without a runtime transform correction fighting the native helm.
-      if (spec.data.ironKraken || req.dartLesson === true) {
+      const platedBruiser = req.swarm === true && req.enemyId === 'bruiser_brawler'
+        && req.wave === 4 && Number.isFinite(req.weaponDamageMult);
+      if (spec.data.ironKraken || req.dartLesson === true || req.openingBay === true || platedBruiser) {
         spec.rot = Math.atan2(anchor.z - spec.pos.z, anchor.x - spec.pos.x);
       }
       if (req.dartLesson === true) spec.data.dartLessonUntilTick = (ctx.state.tick >>> 0) + 4 * 60;
@@ -527,6 +529,7 @@ export function materializeWaveBatch(ctx, request) {
       if (typeof req.role === 'string') spec.data.runRole = req.role;
       if (Number.isFinite(req.weaponDamageMult)) {
         spec.data.weaponDamageMult = Math.max(0, Math.min(1, req.weaponDamageMult));
+        if (platedBruiser) spec.data.weaponPlateFrontOnly = true;
       }
       // THE BOSS RECORD travels with the body: every system that must know "is this hull a
       // boss" (bar, music, stagger, death, reward, rim) reads data.boss, stamped here once.

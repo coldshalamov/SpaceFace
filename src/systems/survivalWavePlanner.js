@@ -63,7 +63,8 @@ import {
   swarmRewards,
   swarmWaveOf,
 } from '../data/swarmMode.js';
-import { swarmCastFor, swarmCastIssues } from '../data/swarmCourseCast.js';
+import { swarmCastIssues } from '../data/swarmCourseCast.js';
+import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_EVENT_BY_ID } from '../data/swarmEvents.js';
 import { swarmTwistFor, SWARM_QUIET_HOLD_TICKS } from '../data/swarmTwists.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
@@ -443,7 +444,8 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   // (the roster-clock debut, the mass-gap wall, the kraken cameo, the mooring_line act) all
   // yield on cast waves. The mutator and the Circuit still own their rooms outright —
   // heavies_only and a journey round suppress the cast exactly like they suppress the act.
-  const cast = !heaviesOnly && !circuitRound ? swarmCastFor(w) : null;
+  const course = !heaviesOnly && !circuitRound ? swarmCourseFor(w, arenaId) : null;
+  const cast = course?.cast ?? null;
   if (cast) {
     const castIssues = swarmCastIssues(w);
     if (castIssues.length) return invalid(castIssues);
@@ -803,7 +805,7 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     // mutator that rewrites the room's law (shutter_alternating) wins over both — the same
     // applyMutators the recipe path runs, and the authored blurb contracts every wave.
     arenaPhase: applyMutators((act && act.arenaPhase) || swarmArenaPhase(w, seed), mutators),
-    roomMachines: Object.freeze([...(swarmArenaRoom(w).machines || [])]),
+    roomMachines: course?.room?.machines ?? Object.freeze([...(swarmArenaRoom(w).machines || [])]),
     rewards,
     draftExpectation: isSwarmRefitWave(w)
       ? { kind: 'refit', choices: null }

@@ -1337,6 +1337,10 @@ export const survivalWave = {
         swarm: !!this._swarm,
         wardenPair,
         dartLesson,
+        // Only the three already waiting for the door get front-row seats.
+        // The owed river still uses its authored approach to the press.
+        openingBay: !!this._openingBeat && this._wave === 1 && !entry.afterOpeningBeat
+          && entry.enemyId === 'wasp_swarmer' && !!activeFoundryHall(this.state),
         foundryPressRoute,
         requireClearMassline: !!maw && !maw.mawSupplyTell && !maw.bossKilled && !maw.terminal,
         champion: entry.champion === true,

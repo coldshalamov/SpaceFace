@@ -1,8 +1,18 @@
-// content.swarm-rounds-1-5 — the teaching ladder, walked as data. Rounds 1-5 each teach one verb
-// by needing it: shoot + telekinesis, Tab-lock, rope, throw, then the boss. The course cast is the
+// The first five rounds offer a useful play without making it compulsory. The course cast is the
 // one debut clock; the room hands the player a latchable rock inside rope reach of the spawn.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createSimulation } from '../src/core/sim.js';
+import { createRunState } from '../src/core/runState.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { combat } from '../src/systems/combat.js';
+import { spawnBudget } from '../src/systems/spawnBudget.js';
+import { survivalWave } from '../src/systems/survivalWave.js';
+import { planWave } from '../src/systems/survivalWavePlanner.js';
+import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
 
 import { SWARM_COURSE_CAST, swarmCastFirstWaveFor, swarmCastIdsFor } from '../src/data/swarmCourseCast.js';
 import { swarmCastDebutWaveFor } from '../src/data/swarmMode.js';
@@ -20,6 +30,67 @@ const ROPE_REACH_WU = OPENING_POCKET_FLY_WU;
 const ROUNDS = [1, 2, 3, 4, 5];
 const ROUND_VERBS = ['telekinesis', 'lock', 'rope', 'throw'];
 const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper'], 3: ['detonator_dart'], 4: ['bruiser_brawler'], 5: [] };
+
+test('the planner gives every arena a file, a clear flank, a lone Dart, a plated bow and its own champion', () => {
+  for (const { id: arenaId } of COMBAT_LAB_ARENAS) {
+    const rounds = ROUNDS.map(wave => planWave({ seed: 73311, arenaId, wave, mode: 'swarm' }));
+    const [file, flank, volley, armor, boss] = rounds;
+    for (const [i, plan] of rounds.entries()) {
+      assert.ok(plan.schedule, arenaId + ' round ' + (i + 1));
+      assert.deepEqual(plan.roomMachines, swarmCourseFor(i + 1, arenaId).room.machines);
+      if (arenaId !== FOUNDRY_ARENA_ID) assert.deepEqual(plan.roomMachines, [], 'no furnace in space');
+    }
+    assert.deepEqual(file.schedule.map(e => [e.enemyId, e.count, !!e.afterOpeningBeat]),
+      [['wasp_swarmer', 3, false], ['wasp_swarmer', 7, true]]);
+    assert.equal(file.schedule[0].gateGroup, file.schedule[1].gateGroup);
+    const snipers = flank.schedule.find(e => e.enemyId === 'lancer_sniper');
+    assert.equal(snipers.count, 2);
+    assert.ok(flank.schedule.every(e => e === snipers || e.gateGroup !== snipers.gateGroup));
+    assert.deepEqual(volley.schedule.filter(e => e.atTick === 0).map(e => [e.enemyId, e.count, e.debut]),
+      [['detonator_dart', 1, true]]);
+    const heavy = armor.schedule.find(e => e.enemyId === 'bruiser_brawler');
+    assert.ok(heavy.count === 1 && heavy.atTick === 0 && heavy.weaponDamageMult < 1);
+    assert.equal(boss.objective.kind, 'boss');
+    assert.ok(boss.swarm.bossLabel.includes(swarmCourseFor(5, arenaId).name));
+    assert.ok(boss.schedule.some(e => e.champion && e.enemyId === boss.swarm.bossEnemyId));
+    const dart = boss.schedule.find(e => e.staged && e.enemyId === 'detonator_dart');
+    assert.ok(dart && dart.count === 1 && boss.schedule.every(e => e === dart || e.gateGroup !== dart.gateGroup));
+  }
+});
+
+test('the live round-four Bruiser presents its bow and pays off circling, deflections and throws', t => {
+  const seed = 73311;
+  const sim = createSimulation({ seed, systems: [spawnBudget, combat, survivalWave] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, radius: 14, pos: { x: 300, z: -260 },
+    vel: { x: 0, z: 0 }, hull: 300, hullMax: 300 });
+  state.playerId = pilot.id;
+  const arenaId = 'the_hive';
+  const wave = 4;
+  state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed }), arenaId, phase: 'active', wave };
+  const plan = planWave({ seed, arenaId, wave, mode: 'swarm', playerOrigin: pilot.pos });
+  bus.emit('run:wavePlanned', { wave, plan });
+  bus.emit('run:waveStarted', { wave });
+  noteSwarmPilotAction(state);
+  const bruiser = [...state.entities.values()].find(e => e.data?.lootTableId === 'bruiser_brawler');
+  assert.ok(bruiser);
+  const nose = { x: Math.cos(bruiser.rot), z: Math.sin(bruiser.rot) };
+  const dx = pilot.pos.x - bruiser.pos.x, dz = pilot.pos.z - bruiser.pos.z;
+  assert.ok(nose.x * dx + nose.z * dz > Math.hypot(dx, dz) * 0.99);
+  const hit = (kind, approach) => sim.helpers.routeCombatDamage({
+    attackerId: pilot.id, targetId: bruiser.id, origin: { kind },
+    packet: scalarHitToDamagePacket({ damage: 20, damageType: 'kinetic', approach }),
+  }).rawTotal;
+  const front = hit('weapon');
+  const returned = hit('weapon', nose);
+  assert.ok(front > 0 && returned > 5 * front, 'the incoming ray can come from behind the shooter');
+  assert.ok(hit('collision', { x: -nose.x, z: -nose.z }) > 5 * front, 'the bow does not blunt throws');
+  pilot.pos.x = bruiser.pos.x - dx;
+  pilot.pos.z = bruiser.pos.z - dz;
+  assert.equal(hit('weapon'), returned, 'a clean shot from astern gets full damage');
+});
 
 test('the ladder is five rounds long', () => {
   assert.equal(SWARM_TEACHING_LADDER_ROUNDS, ROUNDS.length);

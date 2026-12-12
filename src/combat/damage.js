@@ -294,7 +294,8 @@ export function createDamageRouter(context, statusService, options = {}) {
       const answer = target.data;
       const originKind = input && input.origin && input.origin.kind;
       let answerMult = 1;
-      if (originKind === 'weapon' && Number.isFinite(answer.weaponDamageMult)) {
+      if (originKind === 'weapon' && Number.isFinite(answer.weaponDamageMult)
+          && (!answer.weaponPlateFrontOnly || strikesBow(target, attacker, packet.hit))) {
         answerMult *= clamp(answer.weaponDamageMult, 0, 1);
       }
       if (originKind === 'collision' && Number.isFinite(answer.collisionDamageMult)) {
@@ -1023,6 +1024,19 @@ function acquireDamageEmitPayload() {
   const dp = _damageEmitPool[_damageEmitDepth];
   _damageEmitDepth += 1;
   return dp;
+}
+
+// A returned shot or a fragment can approach from behind its original shooter.
+// Prefer the incoming ray, then the contact point, then the shooter's bearing.
+// This plate only attenuates guns. A thrown hull hits the prow at full strength.
+function strikesBow(target, attacker, hit) {
+  const angle = target.rot || 0;
+  const fx = Math.cos(angle);
+  const fz = Math.sin(angle);
+  if (hit?.approach) return hit.approach.x * fx + hit.approach.z * fz < 0;
+  const from = hit?.pos && (hit.pos.x !== target.pos.x || hit.pos.z !== target.pos.z)
+    ? hit.pos : attacker?.pos;
+  return !!from && (from.x - target.pos.x) * fx + (from.z - target.pos.z) * fz > 0;
 }
 
 function resolveDirectionalArmor(target, attacker, packet, origin) {

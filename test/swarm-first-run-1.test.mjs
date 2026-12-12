@@ -238,7 +238,7 @@ test('round 4 is the one throw round in every room; only the Foundry cast carrie
   // answer verb in every arena. The Foundry's only difference is the cast's press approaches.
   const foundry = swarmCourseFor(4, 'helios_core');
   assert.equal(foundry.twist, 'Heavy plate shrugs guns. Throw the rocks.');
-  assert.equal(foundry.question, 'Gunfire barely scratches the Bruiser. Throw rocks from the pile into it.');
+  assert.match(foundry.question, /plated up front.*throw a rock.*shoot it in the back/i);
   assert.equal(foundry.answerVerb, 'throw');
   const foundryCast = swarmCastFor(4, 'helios_core');
   const tethysCast = swarmCastFor(4, 'tethys_hub');

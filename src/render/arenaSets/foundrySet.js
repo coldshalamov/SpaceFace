@@ -1655,6 +1655,7 @@ function* createFoundrySetSteps(scene, {
         }
       }
       // 2) Blast doors: a pack arriving in a door's mouth grinds that door open.
+      let openingPackInBay = false;
       if (hallFound) {
         if (arrivalWave !== wave) { arrivalWave = wave; seenArrivals.clear(); }
         for (const entity of entities) {
@@ -1694,7 +1695,10 @@ function* createFoundrySetSteps(scene, {
             const reach = pilot ? GATE_PILOT_REACH : r + GATE_CLEAR_MARGIN;
             if (s > reach || s < -2 * FOUNDRY_GATEHOUSE.hx - r || Math.abs(a) > FOUNDRY_GATEHOUSE.hz + r) continue;
             busy = true;
-            if (!pilot) pilotOnly = false;
+            if (!pilot) {
+              pilotOnly = false;
+              if (wave === 1 && s <= r) openingPackInBay = true;
+            }
           }
           if (busy) {
             if (gateDoor.target !== 1 && gateDoor.open < 0.001) {
@@ -1718,8 +1722,10 @@ function* createFoundrySetSteps(scene, {
             && Math.abs(lz - FOUNDRY_GATEHOUSE.z) <= FOUNDRY_GATEHOUSE.hz + 8;
           break;
         }
-        gateRoof.visible = !inBay;
-        tallyBoard?.setVisible(!inBay);
+        // Cut away the roof, not the blast door. Show the first three waiting
+        // under the warning lights before the leaves start to grind apart.
+        gateRoof.visible = !inBay && !openingPackInBay;
+        tallyBoard?.setVisible(gateRoof.visible);
       }
       // 3) The round's own bank plates stand on foundations down to the floor.
       if (bankWave === wave) return false;

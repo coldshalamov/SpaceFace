@@ -248,7 +248,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   // Round one comes in through the gatehouse beside the start pocket: seat it inside the bay,
   // behind the closed door, so the door opens on camera and the pack pours out.
   if (hall.gateDoor && state?.run?.wave === 1) {
-    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat);
+    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, options.openingBay);
     if (seat) return seat;
   }
   // A capital-class hull (a round-five boss) holds its broadside where it arrives, so it comes in
@@ -290,15 +290,17 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   return null;
 }
 
-function findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat) {
+function findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, openingBay = false) {
   const door = hall.gateDoor;
   const g = FOUNDRY_GATEHOUSE;
   const inward = { x: -door.normal.x, z: -door.normal.z };
   const depthSpan = Math.max(0, 2 * (g.hx - g.wall) - 2 * r - 8);
   const across = Math.max(0, g.hz - g.wall - r - 4);
-  for (let sample = 0; sample < DOOR_SEAT_SAMPLES; sample++) {
-    const t = ((sample * 0.7548776662466927) % 1);
-    const lane = ((sample * 0.5698402909980532) % 1) * 2 - 1;
+  // Readable silhouettes across the opening, away from the near wall and back
+  // of the shed. A blocked seat still falls through to the swept bay search.
+  for (let sample = openingBay ? -3 : 0; sample < DOOR_SEAT_SAMPLES; sample++) {
+    const t = sample < 0 ? 0 : (sample * 0.7548776662466927) % 1;
+    const lane = sample < 0 ? (sample + 2) * 0.58 : ((sample * 0.5698402909980532) % 1) * 2 - 1;
     const depth = g.wall + r + 4 + depthSpan * t;
     const pos = {
       x: door.pos.x + inward.x * depth + door.along.x * lane * across,
