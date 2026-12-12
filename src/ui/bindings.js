@@ -141,8 +141,19 @@ let _padMap = null;            // resolved gamepad action -> [std button names]
 let _padGlyphSet = 'xb';       // settings.controls.gamepad.glyphSet, pushed by the device arbiter
 let _padCaptureHandler = null; // Settings pad-remap capture (one at a time)
 
+const promptListeners = new Set();
+export function onPromptControlsChanged(listener) {
+  promptListeners.add(listener);
+  return () => promptListeners.delete(listener);
+}
+function promptControlsChanged() {
+  for (const listener of promptListeners) listener();
+}
 export function setPromptDevice(device) {
-  _promptDevice = (device === 'gamepad' || device === 'touch') ? device : 'kbm';
+  const next = device === 'gamepad' || device === 'touch' ? device : 'kbm';
+  if (next === _promptDevice) return;
+  _promptDevice = next;
+  promptControlsChanged();
 }
 export function getPromptDevice() {
   return _promptDevice;
@@ -150,10 +161,12 @@ export function getPromptDevice() {
 export function setGamepadPromptBindings(map) {
   _padMap = map || null;
   _padRevision++;
+  if (_promptDevice === 'gamepad') promptControlsChanged();
 }
 export function setGamepadGlyphSet(set) {
   _padGlyphSet = normalizeGamepadGlyphSet(set);
   _padRevision++;
+  if (_promptDevice === 'gamepad') promptControlsChanged();
 }
 export function getGamepadPromptRevision() { return _padRevision; }
 export function getGamepadGlyphSet() {

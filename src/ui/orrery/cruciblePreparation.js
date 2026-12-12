@@ -5,7 +5,8 @@ import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { MODULES } from '../../data/modules.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
-import { swarmStakeFor, swarmStakeYield } from '../../data/swarmStakes.js';
+import { swarmStakeFor, swarmStakePressure, swarmStakeYield } from '../../data/swarmStakes.js';
+import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
 import { SWARM_BOSS_EVERY, SWARM_REFIT_EVERY } from '../../data/swarmMode.js';
 import { applyWeaponsColdLoadout } from '../../systems/survivalMutators.js';
 import { buildSlotList } from '../../systems/ships.js';
@@ -639,7 +640,12 @@ export function createSwarmPlayFront({
   }
 
   const go = make('button', 'sf-play__go');
-  go.append(make('span', 'sf-play__go-word', 'Launch round 1'), make('span', 'sf-play__key', 'Enter'));
+  const reward = make('p', 'sf-play__reward');
+  reward.id = 'sf-play-reward';
+  reward.hidden = true;
+  reward.setAttribute('aria-live', 'polite');
+  const playKey = make('span', 'sf-play__key', 'Enter');
+  go.append(make('span', 'sf-play__go-word', 'Launch round 1'), playKey);
   go.setAttribute('aria-label', 'Launch round 1');
   go.addEventListener('click', () => onPlay());
   const alt = make('div', 'sf-play__alt');
@@ -656,40 +662,84 @@ export function createSwarmPlayFront({
     alt.appendChild(back);
   }
   const leave = make('button', 'sf-play__quiet sf-play__back');
-  leave.append(make('span', 'sf-play__quiet-word', 'Back'), make('span', 'sf-play__key sf-play__key--quiet', 'Esc'));
+  const backKey = make('span', 'sf-play__key sf-play__key--quiet', 'Esc');
+  leave.append(make('span', 'sf-play__quiet-word', 'Back'), backKey);
   leave.addEventListener('click', () => onBack());
   alt.appendChild(leave);
-  panel.append(go, alt);
-  // THE POWER STRIP: what a pilot can do, the key it is on and one sentence each, so the first
-  // minute does not start by guessing. Rows come from the caller (the binding table decides the
-  // key caps), so a rebound key reads true here.
+  panel.append(reward, go, alt);
+  // Only the caps and copy change when the player switches devices. Keep the
+  // button (and its focus) in place while the pilot reads the longer version.
   const powersPlate = make('aside', 'sf-play__powers');
   powersPlate.setAttribute('aria-label', 'Your powers');
   powersPlate.append(make('h2', 'sf-play__powers-title', 'Your powers'));
   const powersList = make('ul', 'sf-play__powers-list');
   powersPlate.appendChild(powersList);
-  function paintPowers() {
-    const entries = typeof powers === 'function' ? powers() : powers;
-    powersList.textContent = '';
-    for (const entry of Array.isArray(entries) ? entries : []) {
-      const li = make('li', `sf-play__power${entry.id === 'telekinesis' ? ' sf-play__power--lead' : ''}`);
-      li.dataset.power = entry.id || '';
-      li.append(make('kbd', 'sf-play__power-key', entry.key),
-        make('strong', 'sf-play__power-name', entry.name),
-        make('span', 'sf-play__power-line', entry.line));
-      powersList.appendChild(li);
+  const caps = new Map();
+  let explain = null, grab, release, details;
+  const entries = typeof powers === 'function' ? powers() : powers;
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const lead = entry.id === 'telekinesis';
+    const li = make('li', 'sf-play__power' + (lead ? ' sf-play__power--lead' : ''));
+    li.dataset.power = entry.id;
+    const key = make('kbd', 'sf-play__power-key', entry.key);
+    caps.set(entry.id, key);
+    if (lead) {
+      explain = make('button', 'sf-play__explain');
+      explain.setAttribute('aria-expanded', 'false');
+      grab = make('span', 'sf-play__grab');
+      release = make('span', 'sf-play__release');
+      details = make('span', 'sf-play__details');
+      details.hidden = true;
+      explain.append(key, make('strong', 'sf-play__power-name', entry.name), grab, release, details);
+      explain.addEventListener('click', () => {
+        details.hidden = !details.hidden;
+        explain.setAttribute('aria-expanded', String(!details.hidden));
+      });
+      li.appendChild(explain);
+    } else {
+      li.append(key, make('strong', 'sf-play__power-name', entry.name), make('span', 'sf-play__power-line', entry.line));
     }
-    powersPlate.hidden = !powersList.children.length;
+    powersList.appendChild(li);
   }
-  paintPowers();
+  powersPlate.hidden = !caps.size;
+  function refreshControls() {
+    const device = getPromptDevice(), pad = device === 'gamepad', touch = device === 'touch';
+    playKey.textContent = pad ? gamepadGlyphForAction('accept') : touch ? 'Tap' : 'Enter';
+    backKey.textContent = pad ? gamepadGlyphForAction('cancel') : touch ? '' : 'Esc';
+    backKey.hidden = touch;
+    for (const entry of typeof powers === 'function' ? powers() : entries || []) {
+      const cap = caps.get(entry.id);
+      if (!cap) continue;
+      const lead = entry.id === 'telekinesis';
+      const action = entry.id === 'line' ? 'tether' : entry.id === 'plow' ? 'rig' : entry.id;
+      cap.textContent = pad ? gamepadGlyphForAction(action) || '—' : touch ? (lead ? '2 fingers' : 'Tap') : entry.key;
+      if (!lead) continue;
+      grab.textContent = pad ? 'Grab at the reticle.' : touch ? 'Drag a box on the gun side.' : 'Drag a box around targets.';
+      release.textContent = pad ? 'Aim and release ' + gamepadGlyphForAction('fire') + ' to throw.'
+        : touch ? 'Drag Fire and lift to throw.' : 'Left-drag and release to throw.';
+      details.textContent = touch || pad
+        ? 'Time slows while you aim. Boxed kill plates orbit as shields until you throw. Use Telekinesis again to cancel.'
+        : entry.line;
+    }
+  }
+  refreshControls();
+  const offControls = onPromptControlsChanged(refreshControls);
   front.append(artBox, shade, room, powersPlate, panel);
+  // The narrow and short layouts scroll the picks. Keep the throw with them.
+  const compact = doc.defaultView?.matchMedia?.('(max-width:640px), (orientation:landscape) and (max-height:600px)');
+  const seatPowers = () => {
+    if (compact?.matches) panel.insertBefore(powersPlate, reward);
+    else if (powersPlate.parentNode !== front) front.insertBefore(powersPlate, panel);
+  };
+  seatPowers();
+  compact?.addEventListener?.('change', seatPowers);
   root.appendChild(front);
 
   // Up/Down walk the front's stops: the chosen ship, each pick's chosen option, PLAY, then the
   // quiet keys.
   const stops = () => [...(shipStage ? [shipStage.chosenButton()].filter(Boolean) : []),
     ...rows.map((r) => r.buttons.find((b) => b.getAttribute('aria-checked') === 'true')), go,
-    ...alt.querySelectorAll('button')].filter(Boolean);
+    ...alt.querySelectorAll('button'), explain].filter(Boolean);
   front.addEventListener('keydown', (event) => {
     // Let each native button own its action. In particular Enter on a selector must
     // change that selection, not launch an unreviewed run.
@@ -747,7 +797,15 @@ export function createSwarmPlayFront({
       if (!same) row.opts.replaceChildren(...keep);
       row.buttons = keep;
       const chosen = options.find((o) => o.value === value) || options[0] || null;
-      row.line.textContent = chosen?.line || '';
+      if (row.spec.id === 'difficulty') {
+        const stake = swarmStakeFor(value);
+        row.line.textContent = swarmStakePressure(stake.id);
+        const standard = stake.earn === 1 && stake.score === 1;
+        reward.hidden = standard;
+        reward.textContent = standard ? '' : swarmStakeYield(stake.id);
+        if (standard) go.removeAttribute('aria-describedby');
+        else go.setAttribute('aria-describedby', reward.id);
+      } else row.line.textContent = chosen?.line || '';
       if (chosen?.art) { row.thumb.src = chosen.art; row.thumb.hidden = false; } else { row.thumb.hidden = true; row.thumb.removeAttribute('src'); }
       const single = options.length < 2;
       row.prev.hidden = single; row.next.hidden = single;
@@ -791,6 +849,12 @@ export function createSwarmPlayFront({
     // Up reaches the ship and the picks, and each selector keeps its native Enter.
     focus() { try { go.focus({ preventScroll: true }); } catch { /* best-effort */ } },
     setActive(value) { shipStage?.setActive?.(value); },
-    dispose() { shipStage?.dispose?.(); shipStage = null; front.remove(); },
+    dispose() {
+      offControls();
+      compact?.removeEventListener?.('change', seatPowers);
+      shipStage?.dispose?.();
+      shipStage = null;
+      front.remove();
+    },
   };
 }

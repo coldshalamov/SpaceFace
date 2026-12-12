@@ -91,10 +91,14 @@ export function swarmStakePitch(stakeId, zeroScrapOpening = false) {
   const stake = swarmStakeFor(stakeId);
   // Plain words (design/overhaul/08_INTERFACE.md §5): no purse, no ×, no "% pressure".
   const start = zeroScrapOpening || !(stake.purse > 0) ? 'Start with 0 Scrap' : `Start with ${stake.purse} Scrap`;
-  const pressurePct = Math.round(Math.abs(stake.pressure - 1) * 100);
-  const pressure = stake.pressure === 1 ? 'normal enemy count'
-    : stake.pressure < 1 ? `${pressurePct}% fewer enemies` : `${pressurePct}% more enemies`;
-  return `${start} · ${pressure} · ${swarmStakeYield(stakeId)}`;
+  return `${start} · ${swarmStakePressure(stakeId)} · ${swarmStakeYield(stakeId)}`;
+}
+
+export function swarmStakePressure(stakeId) {
+  const { pressure } = swarmStakeFor(stakeId);
+  if (pressure === 1) return 'normal enemy count';
+  const pct = Math.round(Math.abs(pressure - 1) * 100);
+  return `${pct}% ${pressure < 1 ? 'fewer' : 'more'} enemies`;
 }
 
 /**

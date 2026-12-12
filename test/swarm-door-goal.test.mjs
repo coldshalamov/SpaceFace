@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { setGamepadPromptBindings, setPromptDevice } from '../src/ui/bindings.js';
+import { lastCrucibleSetup } from '../src/ui/crucibleLaunch.js';
+import { swarmStakeYield } from '../src/data/swarmStakes.js';
 import { createGameState } from '../src/core/gameState.js';
 import { SURVIVAL_UNLOCK_CATALOG } from '../src/data/survivalUnlocks.js';
 import { doorGoalLines, crucibleScreen } from '../src/ui/screens/crucible.js';
@@ -95,10 +98,11 @@ function mountDoor(mutate) {
   const root = document.createElement('div');
   document.body.appendChild(root);
   const screen = Object.create(crucibleScreen);
-  const bus = { emit() {}, on() {}, off() {}, once() {} };
+  const events = [];
+  const bus = { emit(name) { events.push(name); }, on() {}, off() {}, once() {} };
   try {
     screen.mount(root, { state: createGameState(4242), bus, registry: { get: () => null } });
-    return { root, screen, restore };
+    return { root, screen, restore, events };
   } catch (err) {
     screen.dispose?.();
     restore();
@@ -145,4 +149,58 @@ test('the mounted Swarm door renders the goal line under the Play key', () => {
     fresh.restore();
     useCrucibleMetaStorage(null);
   }
+});
+
+test('the live throw card tracks device and button remaps while the pilot keeps focus', t => {
+  const { root, screen, restore } = mountDoor(null);
+  t.after(() => {
+    screen.dispose();
+    setPromptDevice('kbm');
+    setGamepadPromptBindings(null);
+    restore();
+    useCrucibleMetaStorage(null);
+  });
+  const card = root.querySelector('.sf-play__explain');
+  const cap = card.querySelector('.sf-play__power-key');
+  const details = card.querySelector('.sf-play__details');
+  assert.equal(cap.textContent, 'RMB');
+  assert.equal(details.hidden, true);
+  card.focus();
+  assert.equal(screen.onKey({ key: 'Enter' }), false, 'reading the throw cannot also launch');
+  card.click();
+  assert.match(details.textContent, /orbit.*peeks/);
+  assert.equal(card.getAttribute('aria-expanded'), 'true');
+  setPromptDevice('gamepad');
+  assert.match(cap.textContent, /LB.*X/);
+  setGamepadPromptBindings({ telekinesis: ['r1+action'], fire: ['l2'] });
+  assert.match(cap.textContent, /RB.*X/);
+  assert.match(card.querySelector('.sf-play__release').textContent, /LT/);
+  setPromptDevice('touch');
+  assert.match(cap.textContent, /2 fingers/);
+  assert.match(card.querySelector('.sf-play__release').textContent, /Fire/);
+  assert.equal(root.ownerDocument.activeElement, card);
+  card.click();
+  assert.equal(details.hidden, true);
+});
+
+test('the live difficulty picker moves the selected reward beside Launch and starts that stake once', t => {
+  const { root, screen, events, restore } = mountDoor(null);
+  t.after(() => { screen.dispose(); restore(); useCrucibleMetaStorage(null); });
+  const row = [...root.querySelectorAll('.sf-play-pick')].find(n => n.dataset.pick === 'difficulty');
+  const [prev, next] = row.querySelectorAll('.sf-play-pick__step');
+  const reward = root.querySelector('.sf-play__reward');
+  const go = root.querySelector('.sf-play__go');
+  assert.equal(reward.hidden, false);
+  assert.match(row.querySelector('.sf-play-pick__line').textContent, /35% fewer enemies/);
+  assert.doesNotMatch(row.querySelector('.sf-play-pick__line').textContent, /Scrap/);
+  assert.equal(reward.textContent, swarmStakeYield('exhibition'));
+  assert.equal(go.getAttribute('aria-describedby'), reward.id);
+  next.click();
+  assert.equal(reward.hidden, true);
+  assert.equal(reward.textContent, '');
+  prev.click();
+  assert.equal(go.getAttribute('aria-label'), 'Launch round 1');
+  go.click(); go.click();
+  assert.equal(events.filter(e => e === 'game:new').length, 1);
+  assert.equal(lastCrucibleSetup().swarmStake, 'exhibition');
 });
