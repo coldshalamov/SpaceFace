@@ -67,7 +67,7 @@ import { PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock, queryAstero
 import { promoteFarActor, queryFarActors } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
-import { flyProjectiles, projectileRadius, projectileDamage } from './projectileFlight.js';
+import { flyProjectiles, projectileStore, projectileRadius, projectileDamage } from './projectileFlight.js';
 import { preloadLaneTransforms } from './crowdCore/coreTransformTable.js';
 const _projectileFlightCtx = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null,
@@ -224,6 +224,8 @@ export const physics = {
     this._scratch = [];
     this._prevPosScratch = { x: 0, z: 0 };
     this._projectileSweepLimitScratch = { x: 0, z: 0, expired: false };
+    this._projectileSweepEnd = { x: 0, z: 0 };
+    this._projectileVisited = [];
     this._broodSweepRequestScratch = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, radius: 0 };
     this._broodHitScratch = { ok: false, wave: 0, kind: '', slot: -1, life: 0, t: Infinity, x: 0, z: 0 };
     this._segmentHitScratch = createSegmentHitRecord();
@@ -1515,17 +1517,18 @@ export const physics = {
     // A rec promoted by an earlier projectile already self-skips: promote marks rec.alive
     // false, and the per-projectile filters below test exactly that.
     let unionMinX = Infinity, unionMinZ = Infinity, unionMaxX = -Infinity, unionMaxZ = -Infinity;
-    let sweepCandidate = false;
-    for (const proj of projectiles) {
+    const hasDormant = state.world?.asteroidField?.grid?.size > 0 || state.world?.farActors?.grid?.size > 0;
+    const start = this._prevPosScratch;
+    const flightEnd = this._projectileSweepEnd;
+    const limit = this._projectileSweepLimitScratch;
+    if (hasDormant) for (const proj of projectiles) {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
-      const start = previousPosInto(this._prevPosScratch, proj, dt);
-      const limit = this._projectileSweepLimitScratch;
-      if (!projectileSweepLimitInto(limit, proj, start, proj.pos)) continue;
-      sweepCandidate = true;
-      const reach = Math.hypot(proj.pos.x - start.x, proj.pos.z - start.z) * 0.5 + (projectileRadius(proj) || 0) + 120;
+      projectileSegmentInto(start, flightEnd, proj, dt);
+      if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) continue;
+      const reach = Math.hypot(flightEnd.x - start.x, flightEnd.z - start.z) * 0.5 + (projectileRadius(proj) || 0) + 120;
       if (!(reach > 0)) continue;
-      const cx = (start.x + proj.pos.x) * 0.5;
-      const cz = (start.z + proj.pos.z) * 0.5;
+      const cx = (start.x + flightEnd.x) * 0.5;
+      const cz = (start.z + flightEnd.z) * 0.5;
       unionMinX = Math.min(unionMinX, cx - reach);
       unionMinZ = Math.min(unionMinZ, cz - reach);
       unionMaxX = Math.max(unionMaxX, cx + reach);
@@ -1547,8 +1550,7 @@ export const physics = {
     // Promotion budget for this sweep call: mints beyond the cap stay dormant and retry
     // next covering sweep. Reset here, not per projectile.
     this._sweepPromoteBudget = PROJECTILE_FIELD_PROMOTION_LIMIT;
-    // Any projectile that appears mid-sweep (a promote spawning one) was not covered by the
-    // union disc; _admitProjectileSweepBodies falls back to its own queries in that case.
+    // A reflected segment can leave the union disc. Admission falls back to a local query.
     this._sweepUnionBoundsX0 = unionMinX;
     this._sweepUnionBoundsZ0 = unionMinZ;
     this._sweepUnionBoundsX1 = unionMaxX;
@@ -1556,7 +1558,7 @@ export const physics = {
     this._sweepUnionRocksLive = unionRocks;
     this._sweepUnionActorsLive = unionActors;
     // Only refresh the settled poses if a projectile survived the sweep limit.
-    if (sweepCandidate) this._syncProjectileBroadphase(state);
+    let broadphaseReady = false;
     const searchStart = profile ? nowNs() : 0;
     let publicationNs = 0;
     const honorAuthored = false;
@@ -1570,122 +1572,162 @@ export const physics = {
         return holder ? { id: state.playerId, team: holder.team } : null;
       } catch (_) { return null; }
     })();
+    // Keep spawn order even when an earlier slot is recycled during hit publication.
+    // Split children join the live list with their own birth segment.
+    const visited = this._projectileVisited;
     for (const proj of projectiles) {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
-      const start = previousPosInto(this._prevPosScratch, proj, dt);
-      const limit = this._projectileSweepLimitScratch;
-      if (!projectileSweepLimitInto(limit, proj, start, proj.pos)) {
-        retireContinuingProjectile(proj);
-        continue;
-      }
-      const end = limit;
-      const sweepRadius = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + (projectileRadius(proj) || 0);
-      const center = this._projectileQueryCenter || (this._projectileQueryCenter = { x: 0, z: 0 });
-      center.x = (start.x + end.x) * 0.5;
-      center.z = (start.z + end.z) * 0.5;
-      // The shared query includes offscreen colliders and solid dressing.
-      const candidates = queryStepColliders(state, center, sweepRadius + this._projectileHullPadding, out);
-      extra.length = 0;
-      this._admitProjectileSweepBodies(state, proj, start, end, extra);
-      let bestTarget = this._bestProjectileTarget(
-        proj, start, end, candidates, null, honorAuthored, this._projectileHullPadding, orbitHolder);
-      bestTarget = this._bestProjectileTarget(proj, start, end, extra, bestTarget, honorAuthored, -1, orbitHolder);
-      let broodOwner = null;
-      let broodCandidate = null;
-      if (shouldQuerySwarmBroodProjectile(proj, state)) {
-        broodOwner = this.registry && typeof this.registry.get === 'function'
-          ? this.registry.get('swarmArena') : null;
-      }
-      if (typeof broodOwner?.queryBroodProjectileHit === 'function') {
-        const request = this._broodSweepRequestScratch;
-        request.from.x = start.x; request.from.z = start.z;
-        request.to.x = end.x; request.to.z = end.z;
-        request.radius = projectileRadius(proj) || 0;
-        broodCandidate = broodOwner.queryBroodProjectileHit(request, this._broodHitScratch);
-      }
-      // Linked shield pylons (packet 06): a hostile round stops at the first panel crossing on this
-      // SAME path. The shared geometry read decides (relation-selective: the owner's and allies'
-      // rounds pass), the round ends at the intercept and never also hits the target behind it, and
-      // the accepted contact is only RECORDED here - the shieldPylons system debits it once.
-      if (hasBlockingPanels(state)) {
-        const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, proj.ownerId,
-          start.x, start.z, end.x, end.z, projectileRadius(proj) || 0, { fallbackTeam: proj.data?.attackSource?.team ?? proj.team, sourceLife: proj.data?.attackSource?.life ?? null });
-        const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t);
-        const wallBeatsBrood = wall && (!broodCandidate || wall.t <= broodCandidate.t);
-        if (wallBeatsEntity && wallBeatsBrood) {
+      const slot = projectileSegmentInto(start, flightEnd, proj, dt);
+      const generation = slot >= 0 ? projectileStore.generation[slot] : 0;
+      const radius = (slot >= 0 ? projectileStore.radius[slot] : proj.radius) || 0;
+      if (slot >= 0) projectileStore.seen[slot] = 0;
+      visited.length = 0;
+      for (;;) {
+        if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) {
+          retireContinuingProjectile(proj);
+          break;
+        }
+        if (!broadphaseReady) {
+          this._syncProjectileBroadphase(state);
+          broadphaseReady = true;
+        }
+        const ownerId = slot >= 0 ? projectileStore.owner[slot] : proj.ownerId;
+        const end = limit;
+        const sweepRadius = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + radius;
+        const center = this._projectileQueryCenter || (this._projectileQueryCenter = { x: 0, z: 0 });
+        center.x = (start.x + end.x) * 0.5;
+        center.z = (start.z + end.z) * 0.5;
+        // The shared query includes offscreen colliders and solid dressing.
+        const candidates = queryStepColliders(state, center, sweepRadius + this._projectileHullPadding, out);
+        extra.length = 0;
+        if (hasDormant) this._admitProjectileSweepBodies(state, proj, start, end, extra);
+        let bestTarget = this._bestProjectileTarget(
+          proj, start, end, candidates, null, honorAuthored, this._projectileHullPadding, orbitHolder, radius, ownerId, visited);
+        if (extra.length) bestTarget = this._bestProjectileTarget(
+          proj, start, end, extra, bestTarget, honorAuthored, -1, orbitHolder, radius, ownerId, visited);
+        let broodOwner = null;
+        let broodCandidate = null;
+        if (shouldQuerySwarmBroodProjectile(proj, state)) {
+          broodOwner = this.registry && typeof this.registry.get === 'function'
+            ? this.registry.get('swarmArena') : null;
+        }
+        if (typeof broodOwner?.queryBroodProjectileHit === 'function') {
+          const request = this._broodSweepRequestScratch;
+          request.from.x = start.x; request.from.z = start.z;
+          request.to.x = end.x; request.to.z = end.z;
+          request.radius = radius;
+          broodCandidate = broodOwner.queryBroodProjectileHit(request, this._broodHitScratch);
+        }
+        // Linked shield pylons (packet 06): a hostile round stops at the first panel crossing on this
+        // SAME path. The shared geometry read decides (relation-selective: the owner's and allies'
+        // rounds pass), the round ends at the intercept and never also hits the target behind it, and
+        // the accepted contact is only RECORDED here - the shieldPylons system debits it once.
+        if (hasBlockingPanels(state)) {
+          const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
+            start.x, start.z, end.x, end.z, radius, { fallbackTeam: proj.data?.attackSource?.team ?? proj.team, sourceLife: proj.data?.attackSource?.life ?? null });
+          const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t);
+          const wallBeatsBrood = wall && (!broodCandidate || wall.t <= broodCandidate.t);
+          if (wallBeatsEntity && wallBeatsBrood) {
+            const publishStart = profile ? nowNs() : 0;
+            proj.pos.x = wall.cx;
+            proj.pos.z = wall.cz;
+            acceptIntercept(state, wall, PYLON_CONTACT.PROJECTILE, { damage: projectileDamageOf(proj) }, proj.ownerId);
+            this.bus.emit('shieldPylon:intercepted', {
+              projectileId: proj.id, ownerId: proj.ownerId, team: proj.team, pairId: wall.pairId,
+              x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, tick: state && Number.isInteger(state.tick) ? state.tick : 0,
+            });
+            if (slot < 0 || projectileStore.generation[slot] === generation) retireContinuingProjectile(proj);
+            if (profile) publicationNs += nowNs() - publishStart;
+            break;
+          }
+        }
+        if (broodCandidate && (!bestTarget || broodCandidate.t < this._bestSegmentHitScratch.t)) {
           const publishStart = profile ? nowNs() : 0;
-          proj.pos.x = wall.cx;
-          proj.pos.z = wall.cz;
-          acceptIntercept(state, wall, PYLON_CONTACT.PROJECTILE, { damage: projectileDamageOf(proj) }, proj.ownerId);
-          this.bus.emit('shieldPylon:intercepted', {
-            projectileId: proj.id, ownerId: proj.ownerId, team: proj.team, pairId: wall.pairId,
-            x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, tick: state && Number.isInteger(state.tick) ? state.tick : 0,
+          const previousX = proj.pos.x, previousZ = proj.pos.z;
+          proj.pos.x = broodCandidate.x;
+          proj.pos.z = broodCandidate.z;
+          retireContinuingProjectile(proj);
+          const broodReceipt = broodOwner.commitBroodProjectileHit(broodCandidate, {
+            projectileId: proj.id,
+            ownerId: proj.ownerId,
+            damage: projectileDamageOf(proj),
+            sourceId: proj.data?.weaponId || null,
+            damageType: proj.data?.damageType || null,
           });
-          retireContinuingProjectile(proj);
+          if (broodReceipt?.ok === true) {
+            this._diag.sweptProjectileHits++;
+            // Reuse the ordinary physical-contact presentation/audio path. The virtual target has
+            // no entity writer, so weapons/combat cannot apply a second hull hit; Brood already
+            // committed its typed-array life through the canonical owner above.
+            const receiptStart = profile ? nowNs() : 0;
+            const payload = projectileHitPayload(proj,
+              `brood:${broodReceipt.targetId}`, { x: broodReceipt.pos.x, z: broodReceipt.pos.z }, broodReceipt);
+            if (dispatchProfile) emitProfiledProjectileHit(this.bus, payload, dispatchProfile, receiptStart);
+            else this.bus.emit('projectile:hit', payload);
+            if (profile) publicationNs += nowNs() - publishStart;
+            break;
+          }
+          proj.alive = true;
+          proj.pos.x = previousX;
+          proj.pos.z = previousZ;
           if (profile) publicationNs += nowNs() - publishStart;
-          continue;
         }
-      }
-      if (broodCandidate && (!bestTarget || broodCandidate.t < this._bestSegmentHitScratch.t)) {
+        if (!bestTarget) {
+          this._considerProjectileNearMiss(proj, start, end, state);
+          if (limit.expired) {
+            proj.pos.x = end.x;
+            proj.pos.z = end.z;
+            retireContinuingProjectile(proj);
+          }
+          break;
+        }
+        const bestHit = this._bestSegmentHitScratch;
+        const vx = proj.vel?.x, vz = proj.vel?.z;
         const publishStart = profile ? nowNs() : 0;
-        const previousX = proj.pos.x, previousZ = proj.pos.z;
-        proj.pos.x = broodCandidate.x;
-        proj.pos.z = broodCandidate.z;
-        retireContinuingProjectile(proj);
-        const broodReceipt = broodOwner.commitBroodProjectileHit(broodCandidate, {
-          projectileId: proj.id,
-          ownerId: proj.ownerId,
-          damage: projectileDamageOf(proj),
-          sourceId: proj.data?.weaponId || null,
-          damageType: proj.data?.damageType || null,
-        });
-        if (broodReceipt?.ok === true) {
-          this._diag.sweptProjectileHits++;
-          // Reuse the ordinary physical-contact presentation/audio path. The virtual target has
-          // no entity writer, so weapons/combat cannot apply a second hull hit; Brood already
-          // committed its typed-array life through the canonical owner above.
-          const receiptStart = profile ? nowNs() : 0;
-          const payload = projectileHitPayload(proj,
-            `brood:${broodReceipt.targetId}`, { x: broodReceipt.pos.x, z: broodReceipt.pos.z }, broodReceipt);
-          if (dispatchProfile) emitProfiledProjectileHit(this.bus, payload, dispatchProfile, receiptStart);
-          else this.bus.emit('projectile:hit', payload);
-          if (profile) publicationNs += nowNs() - publishStart;
-          continue;
-        }
-        proj.alive = true;
-        proj.pos.x = previousX;
-        proj.pos.z = previousZ;
+        proj.pos.x = bestHit.x;
+        proj.pos.z = bestHit.z;
+        const hitPos = { x: proj.pos.x, z: proj.pos.z };
+        // PQ-133.04: physics issues the trusted surface-contact receipt at the real seam. The
+        // receipt binds proj.id/target.id/tick and publishes exactly the payload's own values.
+        const receipt = surfaceContactFromBodies(proj, bestTarget, {
+          point: hitPos,
+          normal: foundryBankPlateProxy(bestTarget) && !(bestTarget.shield > 0)
+            ? { x: bestHit.nx, z: bestHit.nz } : projectileContactFrame(proj, bestTarget, hitPos).normal,
+          velocity: proj.vel,
+        }, state && Number.isInteger(state.tick) ? state.tick : 0);
+        const payload = projectileHitPayload(proj, bestTarget, hitPos, receipt);
+        if (dispatchProfile) emitProfiledProjectileHit(this.bus, payload, dispatchProfile, publishStart);
+        else this.bus.emit('projectile:hit', payload);
+        this._diag.sweptProjectileHits++;
         if (profile) publicationNs += nowNs() - publishStart;
-      }
-      if (!bestTarget) {
-        this._considerProjectileNearMiss(proj, start, end, state);
-        if (limit.expired) {
-          proj.pos.x = end.x;
-          proj.pos.z = end.z;
-          retireContinuingProjectile(proj);
+        // Listeners can despawn the bolt, reuse its slot, or authorize a pierce or bank.
+        // Only the same live generation can spend any part of this segment again.
+        if (slot >= 0 && projectileStore.generation[slot] !== generation) {
+          if (proj._slot === undefined) proj.alive = false;
+          break;
         }
-        continue;
+        retireContinuingProjectile(proj);
+        if (slot < 0 || !proj.alive || !proj.collides) break;
+        visited.push(bestTarget);
+        start.x = proj.pos.x; start.z = proj.pos.z;
+        if (proj.vel.x !== vx || proj.vel.z !== vz) {
+          // A bank's listener already offset the bolt from the surface. Use the time left
+          // before clipping, since the bank can also reset the travel limit.
+          const speed = Math.hypot(vx, vz);
+          if (!(speed > 0)) break;
+          const remaining = Math.hypot(flightEnd.x - hitPos.x, flightEnd.z - hitPos.z) / speed;
+          flightEnd.x = start.x + proj.vel.x * remaining;
+          flightEnd.z = start.z + proj.vel.z * remaining;
+          projectileStore.x[slot] = Math.fround(flightEnd.x - projectileStore.ox);
+          projectileStore.z[slot] = Math.fround(flightEnd.z - projectileStore.oz);
+          projectileStore.vx[slot] = Math.fround(proj.vel.x);
+          projectileStore.vz[slot] = Math.fround(proj.vel.z);
+        }
+        proj.pos.x = flightEnd.x; proj.pos.z = flightEnd.z;
+        if (start.x === flightEnd.x && start.z === flightEnd.z) break;
       }
-      const bestHit = this._bestSegmentHitScratch;
-      const publishStart = profile ? nowNs() : 0;
-      proj.pos.x = bestHit.x;
-      proj.pos.z = bestHit.z;
-      const hitPos = { x: proj.pos.x, z: proj.pos.z };
-      // PQ-133.04: physics issues the trusted surface-contact receipt at the real seam. The
-      // receipt binds proj.id/target.id/tick and publishes exactly the payload's own values.
-      const receipt = surfaceContactFromBodies(proj, bestTarget, {
-        point: hitPos,
-        normal: foundryBankPlateProxy(bestTarget) && !(bestTarget.shield > 0)
-          ? { x: bestHit.nx, z: bestHit.nz } : projectileContactFrame(proj, bestTarget, hitPos).normal,
-        velocity: proj.vel,
-      }, state && Number.isInteger(state.tick) ? state.tick : 0);
-      const payload = projectileHitPayload(proj, bestTarget, hitPos, receipt);
-      if (dispatchProfile) emitProfiledProjectileHit(this.bus, payload, dispatchProfile, publishStart);
-      else this.bus.emit('projectile:hit', payload);
-      retireContinuingProjectile(proj);
-      this._diag.sweptProjectileHits++;
-      if (profile) publicationNs += nowNs() - publishStart;
     }
+    visited.length = 0;
     if (profile) {
       const loopNs = nowNs() - searchStart;
       profile.record('physics.sweep.setup', searchStart - setupStart);
@@ -1769,17 +1811,19 @@ export const physics = {
     syncStepSpatialQuery(state);
   },
 
-  _bestProjectileTarget(proj, start, end, list, bestTarget, honorAuthored, padReject = -1, orbitHolder = null) {
+  _bestProjectileTarget(proj, start, end, list, bestTarget, honorAuthored, padReject = -1, orbitHolder = null,
+      radius = projectileRadius(proj) || 0, ownerId = proj.ownerId, visited = EMPTY_SWEEP_LIST) {
     if (!list || list.length === 0) return bestTarget;
     const hit = this._segmentHitScratch;
     const bestHit = this._bestSegmentHitScratch;
     for (let i = 0; i < list.length; i++) {
       const tgt = list[i];
       if (!tgt || !tgt.alive || tgt === proj || !tgt.collides || tgt.type === 'projectile' || !physicsBodyNativeReady(tgt)) continue;
-      if (proj.ownerId === tgt.id && !opticSplinterHitsOwner(proj)) continue;
+      if (ownerId === tgt.id && !opticSplinterHitsOwner(proj)) continue;
+      if (visited.length && visited.includes(tgt)) continue;
       // A kinematic bomb proxy stands in for its owner's own ordnance: the owner's fire
       // passes through it (PQ-205.02) exactly as if it had hit the owner ship itself.
-      if (tgt.type === 'bomb' && tgt.data && tgt.data.ownerId === proj.ownerId) continue;
+      if (tgt.type === 'bomb' && tgt.data && tgt.data.ownerId === ownerId) continue;
       // fh2-u-plate-orbit fix (D1): a plate HELD IN ORBIT (the telekinesis stamp) is a
       // projectile-blocking body for HOSTILE rounds only — the smallest admission change in
       // this sweep, keyed on the flag, so no other body's behaviour moves. Enemy rounds meet
@@ -1790,18 +1834,18 @@ export const physics = {
       const orbitGate = orbitHolder && tgt.data && tgt.data.orbitHeld === true
         && tgt.data.orbitHeldBy === orbitHolder.id
         && (tgt.type === 'wreck' || tgt.type === 'debris');
-      const orbitBlocks = orbitGate && proj.ownerId !== orbitHolder.id
+      const orbitBlocks = orbitGate && ownerId !== orbitHolder.id
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
       if (!orbitBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
-      if (padReject >= 0 && !segmentCircleHitInto(hit, start, end, tgt.pos, (projectileRadius(proj) || 0) + (tgt.radius || 0) + padReject)) continue;
+      if (padReject >= 0 && !segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
       // Optic recipes own circular receiver geometry at the reference radius; the visual
       // asset proxy and calibrated moving-body envelope cannot change their bank/fuse paths.
       const manifest = tgt.shield > 0 || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
-      if (!segmentCircleHitInto(hit, start, end, tgt.pos, (projectileRadius(proj) || 0) + projectileProxyRadius(tgt, manifest))) continue;
+      if (!segmentCircleHitInto(hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))) continue;
       // The broad circle is not a solid hull: authored/measured compounds can have
       // open mouths and corridors. Active shields retain their spherical interception
       // (including player shield protection); damage/attribution still uses the same owner.
-      if (manifest && !sweepCollisionProxyInto(hit, tgt, manifest, start, end, projectileRadius(proj) || 0)) continue;
+      if (manifest && !sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius)) continue;
       if (!bestTarget || hit.t < bestHit.t) {
         bestTarget = tgt;
         copySegmentHit(bestHit, hit);
@@ -2859,11 +2903,24 @@ function copySegmentHit(out, hit) {
   return out;
 }
 
-function previousPosInto(out, e, dt) {
-  if (e.prevPos && Number.isFinite(e.prevPos.x) && Number.isFinite(e.prevPos.z)) return e.prevPos;
-  out.x = e.pos.x - ((e.vel && e.vel.x) || 0) * dt;
-  out.z = e.pos.z - ((e.vel && e.vel.z) || 0) * dt;
-  return out;
+function projectileSegmentInto(start, end, e, dt) {
+  const slot = e._slot;
+  if (projectileStore.columnBound[slot] && projectileStore.flightReady[slot] && projectileStore.entities[slot] === e
+      && projectileStore.seen[slot] === projectileStore.epoch) {
+    start.x = projectileStore.startX[slot]; start.z = projectileStore.startZ[slot];
+    end.x = projectileStore.x[slot] + projectileStore.ox;
+    end.z = projectileStore.z[slot] + projectileStore.oz;
+    return slot;
+  }
+  // Seekers, other body-backed ordnance and sweeps without a native step.
+  end.x = e.pos.x; end.z = e.pos.z;
+  if (e.prevPos && Number.isFinite(e.prevPos.x) && Number.isFinite(e.prevPos.z)) {
+    start.x = e.prevPos.x; start.z = e.prevPos.z;
+  } else {
+    start.x = end.x - ((e.vel && e.vel.x) || 0) * dt;
+    start.z = end.z - ((e.vel && e.vel.z) || 0) * dt;
+  }
+  return -1;
 }
 
 function closestPointOnSegmentInto(out, start, end, point) {

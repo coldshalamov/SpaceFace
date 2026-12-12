@@ -5,6 +5,8 @@ export class ProjectileStore {
   constructor() {
     this.capacity = 1024;
     this.x = new Float64Array(this.capacity); this.z = new Float64Array(this.capacity);
+    this.startX = new Float64Array(this.capacity); this.startZ = new Float64Array(this.capacity);
+    this.ox = 0; this.oz = 0; this.boundCount = 0;
     this.vx = new Float64Array(this.capacity); this.vz = new Float64Array(this.capacity);
     this.rot = new Float64Array(this.capacity);
     this.life = new Float64Array(this.capacity); this.radius = new Float64Array(this.capacity);
@@ -30,7 +32,7 @@ export class ProjectileStore {
     vx.set(this.vx.subarray(0, this.high)); vz.set(this.vz.subarray(0, this.high));
     this.x = x; this.z = z; this.vx = vx; this.vz = vz;
     if (capacity !== this.capacity) {
-      for (const key of ['rot', 'life', 'radius', 'spawnTick', 'generation', 'damage', 'pierceLeft', 'bounceLeft']) {
+      for (const key of ['startX', 'startZ', 'rot', 'life', 'radius', 'spawnTick', 'generation', 'damage', 'pierceLeft', 'bounceLeft']) {
         const column = new this[key].constructor(capacity);
         column.set(this[key].subarray(0, this.high)); this[key] = column;
       }
@@ -53,6 +55,8 @@ export class ProjectileStore {
     this.generation[slot]++; this.life[slot] = 0; this.radius[slot] = 0; this.spawnTick[slot] = 0;
     this.damage[slot] = 0; this.pierceLeft[slot] = 0; this.bounceLeft[slot] = 0;
     this.team[slot] = undefined; this.owner[slot] = undefined; this.flags[slot] = undefined;
+    if (this.columnBound[slot]) this.boundCount--;
+    this.seen[slot] = 0;
     this.flightReady[slot] = false; this.columnBound[slot] = false;
     this.vx[slot] = 0; this.vz[slot] = 0;
     let i = 0; while (i < this.freeSlots.length && this.freeSlots[i] < slot) i++;

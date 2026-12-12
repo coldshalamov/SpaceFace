@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createSimulation } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { bindBoltColumns, flyProjectiles, freeProjectileSlot, projectileStore } from '../src/core/projectileFlight.js';
+import { weapons } from '../src/systems/weapons.js';
+import { combat } from '../src/systems/combat.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { compileAttackSpec } from '../src/combat/attackSpec.js';
+import { createLineage } from '../src/combat/attackLineage.js';
+
+const DT = 1 / 60;
+const fr = Math.fround;
+const flightCtx = () => ({ steps: 1, substeps: 6, h: fr(fr(DT) / 6), ox: 0, oz: 0,
+  consumeCommand: () => null, consumeContinuation: () => null, massOf: () => 1 });
+const ship = (sim, x, z, team, radius = 3) => sim.spawn(
+  { type: 'ship', team, pos: { x, z }, radius, hull: 800, hullMax: 800, collides: true });
+const bolt = (sim, ownerId) => sim.spawn({ type: 'projectile', team: 0, ownerId,
+  pos: { x: -20, z: 0 }, vel: { x: 3600, z: 0 }, radius: 1, ttl: 5, collides: true,
+  data: { kind: 'bullet', damage: 17 } });
+
+function flyAndSweep(sim, shot) {
+  flyProjectiles(sim.state.entityIndex.projectiles, flightCtx());
+  assert.ok(shot.pos.x > 35, `bolt flew to x=${shot.pos.x}`);
+  sim.registry.get('physics').sweepProjectiles(DT, sim.state);
+}
+
+test('bound bolt hits the nearest eligible target despite reversed candidates, then its recycled slot ignores the old bolt', () => {
+  const sim = createSimulation({ seed: 4242, systems: [physics] });
+  let replacement = null;
+  try {
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const owner = ship(sim, 0, 0, 0); // on the path, but ineligible: the bolt's owner
+    const far = ship(sim, 35, 0, 1); // spawned before near, so candidates arrive far-first
+    const near = ship(sim, 20, 0, 1);
+    const shot = bolt(sim, owner.id);
+    const slot = shot._slot;
+    assert.equal(projectileStore.owner[slot], owner.id);
+    assert.equal(projectileStore.damage[slot], 17);
+    const hits = [];
+    bus.on('projectile:hit', payload => {
+      hits.push(payload);
+      if (replacement || payload.projectileId !== shot.id) return;
+      freeProjectileSlot(shot);
+      replacement = { id: 900001, type: 'projectile', alive: true, team: 2, ownerId: 987654,
+        pos: { x: 500, z: 500 }, vel: { x: 0, z: 0 }, rot: 0, radius: 2, ttl: 3, collides: true,
+        flags: { fresh: true }, data: { kind: 'bullet', damage: 3, ownerId: 987654 } };
+      bindBoltColumns(replacement, state.tick);
+    });
+    flyAndSweep(sim, shot);
+    assert.equal(hits[0]?.targetId, near.id);
+    assert.equal(hits[0].damage, 17);
+    assert.ok(replacement, 'hit listener recycled the slot');
+    assert.equal(replacement._slot, slot);
+    assert.equal(shot.alive, false);
+    assert.equal(replacement.alive, true);
+    assert.deepEqual(replacement.pos, { x: 500, z: 500 });
+    assert.equal(hits.length, 1);
+    shot.data.damage = 99; shot.data.ownerId = 111111;
+    assert.equal(replacement.ownerId, 987654);
+    assert.equal(replacement.data.damage, 3);
+  } finally {
+    if (replacement) freeProjectileSlot(replacement);
+    sim.dispose();
+  }
+});
+
+test('equal-time contacts keep the first candidate under the existing tie policy', () => {
+  const sim = createSimulation({ seed: 4242, systems: [physics] });
+  try {
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const first = ship(sim, 10, 8, 1, 10);
+    const second = ship(sim, 10, -8, 1, 10);
+    const owner = ship(sim, -60, 0, 0);
+    const shot = bolt(sim, owner.id);
+    const hits = [];
+    bus.on('projectile:hit', payload => { if (payload.projectileId === shot.id) hits.push(payload); });
+    flyAndSweep(sim, shot);
+    assert.equal(hits[0]?.targetId, first.id);
+    assert.notEqual(hits[0]?.targetId, second.id);
+  } finally { sim.dispose(); }
+});
+
+function fireAndIntegrate(sim, target, modifiers, ricochet = false) {
+  const { state } = sim;
+  state.mode = 'flight';
+  const shooter = ship(sim, -60, 0, 0);
+  state.playerId = shooter.id;
+  const def = { ...WEAPONS.find(row => row.id === 'wpn_pulse_laser_s'), hullRicochet: ricochet };
+  const compiled = compileAttackSpec({ weaponId: def.id, modifiers });
+  assert.equal(compiled.ok, true);
+  const spec = compiled.spec;
+  const liveRuntime = createLineage({ spec, createdTick: state.tick, sourceEntityId: shooter.id });
+  sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, target, false, state, { spec, liveRuntime });
+  const shot = state.entityIndex.projectiles.at(-1);
+  shot.prevPos.set(-20, 0, 0);
+  shot.pos.set(-20, 0, 0);
+  shot.vel.set(3600, 0, 0);
+  const host = sim.registry.get('physics');
+  host._integrateProjectiles(state, {
+    world: { integrationParameters: { numSolverIterations: 4 } },
+    fixedDt: DT, _frameOrigin: { x: 245, z: -300 },
+  }, 1);
+  return shot;
+}
+
+test('one live step spends two pierces in distance order and stops on the third hull', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const far = ship(sim, 30, 0, 1), middle = ship(sim, 15, 0, 1), near = ship(sim, 0, 0, 1);
+    const shot = fireAndIntegrate(sim, near, [['mod_piercing_core', 2]]);
+    const hits = [];
+    sim.bus.on('projectile:hit', payload => hits.push(payload));
+    sim.registry.get('physics').sweepProjectiles(DT, sim.state);
+    assert.deepEqual(hits.map(hit => hit.targetId), [near.id, middle.id, far.id]);
+    assert.ok(hits.every(hit => hit.damage === shot.data.damage && hit.projectileId === shot.id));
+    assert.ok([near, middle, far].every(target => target.hull < 800));
+    assert.equal(projectileStore.pierceLeft[shot._slot], 0);
+    assert.equal(shot.alive, false);
+  } finally { sim.dispose(); }
+});
+
+test('a live bank spends only the remaining flight time on a second surface behind the muzzle', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const front = ship(sim, 0, 0, 1), behind = ship(sim, -30, 0, 1);
+    const shot = fireAndIntegrate(sim, front, [['mod_bank_shot', 1]], true);
+    const hits = [];
+    sim.bus.on('projectile:hit', payload => hits.push(payload));
+    sim.registry.get('physics').sweepProjectiles(DT, sim.state);
+    assert.deepEqual(hits.map(hit => hit.targetId), [front.id, behind.id]);
+    assert.ok(front.hull < 800 && behind.hull < 800);
+    assert.equal(projectileStore.bounceLeft[shot._slot], 0);
+    assert.equal(shot.alive, false);
+  } finally { sim.dispose(); }
+});
+
+test('a surviving bank finishes the step in its flight column and cannot overshoot into the next hull', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const front = ship(sim, 0, 0, 1), distant = ship(sim, -56, 0, 1);
+    const shot = fireAndIntegrate(sim, front, [['mod_bank_shot', 1]], true);
+    const hits = [];
+    sim.bus.on('projectile:hit', payload => hits.push(payload));
+    sim.registry.get('physics').sweepProjectiles(DT, sim.state);
+    assert.deepEqual(hits.map(hit => hit.targetId), [front.id]);
+    assert.equal(shot.alive, true);
+    assert.equal(distant.hull, 800);
+    assert.ok(shot.pos.x < -35 && shot.pos.x > -52);
+    assert.equal(projectileStore.x[shot._slot], Math.fround(shot.pos.x - 245));
+    assert.equal(projectileStore.vx[shot._slot], Math.fround(shot.vel.x));
+  } finally { sim.dispose(); }
+});

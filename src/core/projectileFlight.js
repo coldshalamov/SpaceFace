@@ -69,7 +69,7 @@ export function bindBoltColumns(entity, tick = 0) {
   if (entity.type !== 'projectile' || entity.data?.kind !== 'bullet') return;
   const life = entity.ttl, radius = entity.radius;
   const slot = store.alloc(entity), generation = store.generation[slot];
-  store.columnBound[slot] = true;
+  store.columnBound[slot] = true; store.boundCount++;
   store.life[slot] = life; store.radius[slot] = radius; store.spawnTick[slot] = tick;
   store.damage[slot] = entity.data.damage || 0;
   store.team[slot] = entity.team; store.owner[slot] = entity.ownerId; store.flags[slot] = entity.flags;
@@ -143,15 +143,18 @@ export function projectileRadius(entity) {
 /** Fly the live projectile list in persistent slots, publishing the result to each entity. */
 export function flyProjectiles(list, ctx) {
   const { steps, substeps, h, ox, oz } = ctx;
-  // Entities can disappear from the index between ticks, so reclaim those slots before allocation.
+  // Bound bullets are freed at despawn. Only legacy bodies can disappear from the index
+  // without releasing their slots. Do not run two extra passes over an all-bullet fight.
   const seen = ++store.epoch;
-  for (const e of list) {
-    const slot = e._slot;
-    if (e.alive && e.type === 'projectile' && e.physicsBody !== false && e.vel && store.entities[slot] === e) store.seen[slot] = seen;
-  }
-  for (let i = store.high - 1; i >= 0; i--) {
-    const e = store.entities[i];
-    if (e && store.seen[i] !== seen && !store.columnBound[i]) store.free(i);
+  store.ox = ox; store.oz = oz;
+  if (store.high > store.boundCount + store.freeSlots.length) {
+    for (const e of list) {
+      const slot = e._slot;
+      if (e.alive && e.type === 'projectile' && e.physicsBody !== false && e.vel && store.entities[slot] === e) store.seen[slot] = seen;
+    }
+    for (let i = store.high - 1; i >= 0; i--) {
+      if (store.entities[i] && store.seen[i] !== seen && !store.columnBound[i]) store.free(i);
+    }
   }
   store.ensureColumns(store.high);
   for (const e of list) {
@@ -165,6 +168,14 @@ export function flyProjectiles(list, ctx) {
     else {
       const dx = lx - store.x[slot], dz = lz - store.z[slot];
       rebuild = dx * dx + dz * dz > GHOST_RESYNC_EPS2;
+    }
+    if (store.columnBound[slot]) {
+      // Store the beginning of the world-space segment before the local f32 kernel runs.
+      // An authored displacement since the previous fixed tick belongs to the same sweep.
+      const previous = e.prevPos;
+      store.startX[slot] = Number.isFinite(previous?.x) ? previous.x : pos.x;
+      store.startZ[slot] = Number.isFinite(previous?.z) ? previous.z : pos.z;
+      store.seen[slot] = seen;
     }
     if (rebuild) {
       store.flightReady[slot] = true;
