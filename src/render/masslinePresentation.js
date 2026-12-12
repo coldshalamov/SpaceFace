@@ -667,13 +667,11 @@ export function resolveTumbleRecoverPose(input = {}, out = {}) {
 /**
  * Which tether record the cable draws from this frame.
  *
- * A committed combat frame is authoritative only while it actually carries a line. When it is
- * `managed` but empty (the tick before its attachment row lands, or a packet that publishes no
- * attachment), the legacy player tether is still live and must keep drawing: a latched Line is
- * never allowed to vanish because one publication path is a frame behind. Pure so the rule can be
- * pinned without a renderer.
+ * A first packet may arrive before its line. After the first latch the
+ * committed cut wins over a lagging player mirror, including on repeat frames.
  */
 export function resolveTetherCableView(playerTether, remoteTether, committed) {
+  if (committed?.managed && committed.cut) return { tether: null, remote: false, committed: false };
   const committedTether = committed && committed.managed === true && committed.tether
     ? committed.tether
     : null;

@@ -3687,9 +3687,9 @@ export const vfx = {
       this._trailStreakColor.r, this._trailStreakColor.g, this._trailStreakColor.b, op0, priority,
     );
     if (slot < 0) return null;
-    // Legacy streaks were published the moment they spawned; keep that first-frame read.
-    this._leanEffects.setTrailUniforms(this._t || 0, ((this._t || 0) * 0.35) % 1);
-    this._leanEffects.commitFamily('streak');
+    // Streaks publish once per frame in _commitLeanEffects, which runs before the draw, so a
+    // spawn still draws on its first frame. A spawn after that commit (the update tails)
+    // publishes on the next frame instead of committing mid-frame once per spawn.
     return this._leanSpawnReceipt(slot, life, baseSize, baseSize, op0);
   },
 
@@ -9990,10 +9990,7 @@ export const vfx = {
     const committed = this.state.render?.combatLine;
     const playerTether = this.state.player && this.state.player.tether;
     const remoteTether = this.state.player && this.state.player.remoteMassline;
-    // A committed combat frame is authoritative ONLY while it actually carries a line. When the
-    // frame is `managed` but empty (the tick before its attachment row lands, or a packet that
-    // publishes no attachment), fall back to the legacy player tether instead of drawing nothing:
-    // a latched Line must stay visible the whole time it is held, slack included.
+    // The shared resolver distinguishes a late first packet from an explicit cut.
     const view = resolveTetherCableView(playerTether, remoteTether, committed);
     const { remote, committed: committedLine } = view;
     const tether = view.tether;

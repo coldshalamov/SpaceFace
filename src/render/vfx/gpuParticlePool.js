@@ -1395,12 +1395,6 @@ export class GpuParticlePool {
     for (const family of this.familyList()) this._commitFamily(family, rel);
   }
 
-  /** Publish one family now (legacy trail streaks were drawn the moment they spawned). */
-  commitFamily(id) {
-    const family = this.families[id];
-    if (family) this._commitFamily(family, this.clock - this.epoch);
-  }
-
   _commitFamily(family, rel) {
     trimHighWater(family, this.clock);
     const u = family.material.uniforms;

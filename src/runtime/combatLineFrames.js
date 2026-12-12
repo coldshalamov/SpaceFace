@@ -95,14 +95,36 @@ export function fillCommittedLine(state, columns, rowCount) {
 }
 
 export function createCommittedLineView() {
-  const source = { alive: true, packetLineEndpoint: true, pos: {}, vel: {} };
-  const target = { alive: true, packetLineEndpoint: true, pos: {}, data: {} };
+  const source = { alive: true, packetLineEndpoint: true, pos: {}, prevPos: {}, vel: {}, prevRot: 0 };
+  const target = { alive: true, packetLineEndpoint: true, pos: {}, prevPos: {}, data: {} };
   const bolus = { role: 'uvula' };
   const line = { active: true, source, target, sourceAnchor: {}, targetAnchor: {} };
   const tableFrame = { epoch: 0, attachments: null, attachmentCount: 0 };
+  let lastTick;
+  // One bracket per endpoint: keep the previous sample of the SAME life (id + generation + world
+  // epoch) so the socket blends prev->curr at the hulls' alpha instead of sitting a tick ahead of
+  // the drawn hull. A membership change (new id, recycled generation, new world epoch) snaps:
+  // prev becomes curr, so nothing blends toward the previous body or the origin.
+  function advanceEndpoint(endpoint, id, generation, epoch, x, z, rot) {
+    const sameLife = endpoint.id === id && endpoint.occupantGeneration === generation
+      && endpoint.worldEpoch === epoch;
+    const nextSample = lastTick == null || tableFrame.tick !== lastTick;
+    if (!sameLife || nextSample) {
+      endpoint.prevPos.x = sameLife ? endpoint.pos.x : x;
+      endpoint.prevPos.z = sameLife ? endpoint.pos.z : z;
+      if (rot !== undefined) endpoint.prevRot = sameLife ? endpoint.rot : rot;
+    }
+    endpoint.id = id;
+    endpoint.occupantGeneration = generation;
+    endpoint.worldEpoch = epoch;
+    endpoint.pos.x = x;
+    endpoint.pos.z = z;
+    if (rot !== undefined) endpoint.rot = rot;
+  }
   return {
     managed: false,
     tether: null,
+    cut: false,
     /**
      * Take one render-table slot's tether row (the poses' own tick). A dropped group is held.
      * `worldEpoch` is the combat actors' world epoch: the endpoints are matched to drawn bodies by it.
@@ -110,6 +132,7 @@ export function createCommittedLineView() {
     applyTable(slot, worldEpoch) {
       if (!slot || slot.valid !== true || (slot.groupOverflow & RENDER_GROUP_OVERFLOW.TETHER)) return false;
       tableFrame.epoch = worldEpoch;
+      tableFrame.tick = slot.tick;
       tableFrame.attachments = slot.tether;
       tableFrame.attachmentCount = slot.tetherCount;
       this.apply(tableFrame);
@@ -118,8 +141,16 @@ export function createCommittedLineView() {
     apply(frame) {
       const { attachments, attachmentCount } = frame;
       this.managed = attachmentCount === 0 || attachments[A.KIND] === COMMITTED_LINE;
-      this.tether = null;
-      if (attachmentCount === 0 || !this.managed) return;
+      if (attachmentCount === 0 || !this.managed) {
+        // Retain a committed cut across duplicate presents and later empty
+        // turns. A prior world's cut cannot suppress a new world's latch.
+        this.cut = this.managed && line.worldEpoch === frame.epoch && (!!this.tether || this.cut);
+        this.tether = null;
+        source.worldEpoch = target.worldEpoch = null;
+        lastTick = undefined;
+        return;
+      }
+      this.cut = false;
       const flags = attachments[A.FLAGS];
       const id = attachments[A.ID];
       if (line.id !== id) line.attachmentId = `att_${String(id).padStart(6, '0')}`;
@@ -143,23 +174,17 @@ export function createCommittedLineView() {
       line.targetAnchor.x = attachments[A.BX];
       line.targetAnchor.y = attachments[A.BY];
       line.targetAnchor.z = attachments[A.BZ];
-      source.id = line.sourceId;
-      source.occupantGeneration = line.sourceGeneration;
-      source.worldEpoch = frame.epoch;
-      source.pos.x = attachments[A.SOURCE_X];
-      source.pos.z = attachments[A.SOURCE_Z];
-      source.rot = attachments[A.SOURCE_ROT];
+      advanceEndpoint(source, line.sourceId, line.sourceGeneration, frame.epoch,
+        attachments[A.SOURCE_X], attachments[A.SOURCE_Z], attachments[A.SOURCE_ROT]);
       source.vel.x = attachments[A.SOURCE_VX];
       source.vel.z = attachments[A.SOURCE_VZ];
       source.radius = attachments[A.SOURCE_RADIUS];
       source.lineRadius = attachments[A.SOURCE_LINE_RADIUS];
-      target.id = line.targetId;
-      target.occupantGeneration = line.targetGeneration;
-      target.worldEpoch = frame.epoch;
-      target.pos.x = attachments[A.TARGET_X];
-      target.pos.z = attachments[A.TARGET_Z];
+      advanceEndpoint(target, line.targetId, line.targetGeneration, frame.epoch,
+        attachments[A.TARGET_X], attachments[A.TARGET_Z]);
       target.lineRadius = attachments[A.TARGET_LINE_RADIUS];
       target.data.bolus = flags & BOLUS ? bolus : null;
+      lastTick = frame.tick;
       this.tether = line;
     },
   };
