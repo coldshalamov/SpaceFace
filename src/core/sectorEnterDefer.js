@@ -209,6 +209,10 @@ export function deferredEnterProviderInFlight(state, provider) {
   return false;
 }
 
+// All producers append here. Drains can shift, clear or splice the FIFO, so
+// rebuild once on their next append. The index never owns or drains an entry.
+const providerIndex = new WeakMap();
+
 export function deferSectorEnterMaterialization(state, payload, provider) {
   const render = state && state.render;
   const willRun = render && ((
@@ -223,9 +227,13 @@ export function deferSectorEnterMaterialization(state, payload, provider) {
   // provider on whatever world was then current, forever.
   const epoch = payload && Number.isFinite(payload.enterEpoch) ? payload.enterEpoch
     : (state.world && Number.isFinite(state.world.enterSerial) ? state.world.enterSerial : null);
-  // A second emit carrying the same epoch must not stack a second copy of this
-  // system's entry — both would drain and the cohort would materialize twice.
-  if (queue.some((entry) => entry && entry.provider === provider && entry.epoch === epoch)) return true;
+  let index = providerIndex.get(queue);
+  if (!index || index.length !== queue.length || index.epoch !== epoch) {
+    index = { epoch, length: queue.length, seen: new Set() };
+    for (const entry of queue) if (entry?.epoch === epoch) index.seen.add(entry.provider);
+    providerIndex.set(queue, index);
+  }
+  if (index.seen.has(provider)) return true;
   // Carry the emit's own clock: the drains pin it on render._deferredEnterClock
   // while a provider runs so schedulers inside the deferred path stamp the same
   // dueAt the emit path would have (emitSimTime > drain-time simTime wobble).
@@ -233,6 +241,7 @@ export function deferSectorEnterMaterialization(state, payload, provider) {
     : (Number.isFinite(state.simTime) ? state.simTime : null);
   const tick = payload && Number.isFinite(payload.enterTick) ? payload.enterTick
     : (Number.isFinite(state.tick) ? state.tick : null);
-  queue.push({ epoch, provider, clock, tick, iterator: null, done: false });
+  index.seen.add(provider);
+  index.length = queue.push({ epoch, provider, clock, tick, iterator: null, done: false });
   return true;
 }

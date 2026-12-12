@@ -1873,7 +1873,6 @@ export const traffic = {
     this._stationScratch = [];
     this._activeTrafficScratch = [];
     this._activeTrafficIdsScratch = new Set();
-    this._recordByIdScratch = new Map();
     this._recordIndexByIdScratch = new Map();
     this._pendingJobActionIds = new Set();
     this._pendingMinerWorkIds = new Set();
@@ -2344,13 +2343,7 @@ export const traffic = {
     // replace a resident, and count shelved services before permitting this exception.
     const roster = this.state.traffic.freighters || [];
     const priorityMissing = priorityCourierServiceForSector(sectorId)
-      && roster.some(row => row.authoredActivityCast)
-      && !roster.some(row => this._isPriorityCourierServiceCandidate(row, liveEntity(this.state, row.id)))
-      && !roster.some(row => isPriorityCourierItinerary(liveEntity(this.state, row.id)?.data?.itinerary))
-      && ![...(this.state.world?.farActors?.byId?.values?.() || [])]
-        .some(row => isPriorityCourierItinerary(row.data?.itinerary || row.route))
-      && !Object.values(this.state.world?.records?.byId || {})
-        .some(row => isPriorityCourierItinerary(row.itinerary));
+      && needsPriorityCourier(this, roster);
     const need = Math.max(priorityMissing ? 1 : 0, count - already);
       if (need <= 0) {
         this._ensurePriorityCourierService(sectorId, stations);
@@ -3111,6 +3104,7 @@ export const traffic = {
     if (!hooks.length) return 0;
     this._ensureState();
     let assigned = 0;
+    let carriers;
     for (const hook of hooks) {
       if (sectorId === CERES_ACTIVITY_SECTOR_ID && hook.id === CERES_CINDER_HOOK_ID) {
         assigned += this._applyCeresServiceHook(hook);
@@ -3124,39 +3118,8 @@ export const traffic = {
         && rec.worldSiteRoute.hookId === hook.id
         && liveEntity(this.state, rec.id));
       if (existing) continue;
-      const eligibleRoles = new Set(hook.eligibleRoles || []);
-      const available = this.state.traffic.freighters
-        .map((rec) => ({ rec, entity: liveEntity(this.state, rec && rec.id) }))
-        .filter(({ rec, entity }) => rec && entity && !isHeliosStationTraffic(entity)
-          && !(entity.data && (entity.data.jobId
-            || entity.data.namedLaneContactId
-            || entity.data.worldSiteTrafficHookId
-            || entity.data.claimTravelTrafficHookId
-            // An authored activity slot (pocket cast, starter shift) already owns its hull —
-            // same exclusion convention as industryHaulerEligible.
-            || entity.data.activityActorSlotId
-            || entity.data.ceresActivityCast === true
-            || entity.data.authoredActivityCast === true)))
-        .sort((a, b) => stableTrafficKey(a.entity).localeCompare(stableTrafficKey(b.entity)));
-      // World-record rematerialization preserves the durable entity tag but rebuilds the transient
-      // traffic record. Rebind that same ambient slot before looking for a new one; otherwise the
-      // preserved tag excludes its owner from candidates and the authored route silently vanishes
-      // after a leave/return or Continue.
-      const marked = this.state.traffic.freighters
-        .map((rec) => ({ rec, entity: liveEntity(this.state, rec && rec.id) }))
-        .filter(({ rec, entity }) => rec && entity
-          && entity.data && entity.data.worldSiteTrafficHookId === hook.id
-          && (eligibleRoles.has(rec.role) || isWorldSiteTrafficFallbackRole(rec.role))
-          && !entity.data.jobId)
-        .sort((a, b) => stableTrafficKey(a.entity).localeCompare(stableTrafficKey(b.entity)))[0];
-      const preferred = available.find(({ rec }) => eligibleRoles.has(rec.role));
-      // Seeded ambient mixes can legitimately contain no authored preferred role (for example,
-      // a high-security pocket of escorts, patrols, a working miner, and an express liner). Keep
-      // the population cap honest: reserve one idle civilian hull already in the pocket rather
-      // than spawning a ninth ship or silently dropping the service. Combat-pattern roles remain
-      // unavailable so the fallback cannot steal a patrol, escort, or raider from its owner.
-      const fallback = available.find(({ rec }) => isWorldSiteTrafficFallbackRole(rec.role));
-      const chosen = marked || preferred || fallback;
+      carriers ??= sortedHookCarriers(this.state);
+      const chosen = hookCarrier(carriers, hook, 'worldSiteTrafficHookId');
       if (!chosen) continue;
       chosen.rec.worldSiteRoute = {
         hookId: hook.id,
@@ -3248,6 +3211,7 @@ export const traffic = {
     if (!hooks.length) return 0;
     let assigned = 0;
     const stations = this._sectorStations();
+    let carriers;
     for (const hook of hooks) {
       const station = stations.find((candidate) => stationIdentity(candidate) === hook.stationId);
       if (!station || !hook.slingPos) continue;
@@ -3255,28 +3219,8 @@ export const traffic = {
         && rec.claimTravelRoute.hookId === hook.id
         && liveEntity(this.state, rec.id));
       if (existing) continue;
-      const eligibleRoles = new Set(hook.eligibleRoles || []);
-      const available = this.state.traffic.freighters
-        .map((rec) => ({ rec, entity: liveEntity(this.state, rec && rec.id) }))
-        .filter(({ rec, entity }) => rec && entity && !isHeliosStationTraffic(entity)
-          && !(entity.data && (entity.data.jobId
-            || entity.data.namedLaneContactId
-            || entity.data.worldSiteTrafficHookId
-            || entity.data.claimTravelTrafficHookId
-            || entity.data.activityActorSlotId
-            || entity.data.ceresActivityCast === true
-            || entity.data.authoredActivityCast === true)))
-        .sort((a, b) => stableTrafficKey(a.entity).localeCompare(stableTrafficKey(b.entity)));
-      const marked = this.state.traffic.freighters
-        .map((rec) => ({ rec, entity: liveEntity(this.state, rec && rec.id) }))
-        .filter(({ rec, entity }) => rec && entity
-          && entity.data && entity.data.claimTravelTrafficHookId === hook.id
-          && (eligibleRoles.has(rec.role) || isWorldSiteTrafficFallbackRole(rec.role))
-          && !entity.data.jobId)
-        .sort((a, b) => stableTrafficKey(a.entity).localeCompare(stableTrafficKey(b.entity)))[0];
-      const preferred = available.find(({ rec }) => eligibleRoles.has(rec.role));
-      const fallback = available.find(({ rec }) => isWorldSiteTrafficFallbackRole(rec.role));
-      const chosen = marked || preferred || fallback;
+      carriers ??= sortedHookCarriers(this.state);
+      const chosen = hookCarrier(carriers, hook, 'claimTravelTrafficHookId');
       if (!chosen) continue;
       chosen.rec.claimTravelRoute = {
         hookId: hook.id,
@@ -4695,10 +4639,9 @@ export const traffic = {
     // Remove dead record bindings once, then let the classifier-owned traffic view drive all
     // behavior. Far S2/S3/S4 freighters remain in entityList and their durable record, but do not
     // enter this owner loop until a scheduled wake or explicit pin makes them due.
-    const recordById = this._recordByIdScratch || (this._recordByIdScratch = new Map());
-    const recordIndexById = this._recordIndexByIdScratch || (this._recordIndexByIdScratch = new Map());
-    recordById.clear();
-    recordIndexById.clear();
+    const recordIndex = this._recordIndexByIdScratch || (this._recordIndexByIdScratch = new Map());
+    recordIndex.clear();
+    let beforeLoss;
     const activeTraffic = this._activeTrafficScratch || (this._activeTrafficScratch = []);
     activeTraffic.length = 0;
     const activeTrafficIds = this._activeTrafficIdsScratch
@@ -4715,13 +4658,14 @@ export const traffic = {
       const rec = list[i];
       const e = state.entities.get(rec.id);
       if (!e || !e.alive) {
+        // Only a death shifts surviving indices. Express routing uses the original ordinal.
+        beforeLoss ??= list.slice();
         if (rec && rec.worldSiteRoute) lostWorldSiteRoute = true;
         if (rec && rec.claimTravelRoute) lostClaimTravelRoute = true;
         list.splice(i, 1);
         continue;
       }
-      recordById.set(rec.id, rec);
-      recordIndexById.set(rec.id, i);
+      recordIndex.set(rec.id, i);
       if (rec.worldSiteRoute) anyWorldSiteRoute = true;
       // Legacy/fixture traffic records may predate data.trafficRole. Preserve their exact/near
       // behavior without re-admitting remote passive records to the owner loop.
@@ -4778,9 +4722,9 @@ export const traffic = {
       for (let i = 0; i < trafficSlice.length; i++) trafficUrgent.push(trafficSlice[i]);
     }
     for (const e of trafficUrgent) {
-      const rec = recordById.get(e.id);
-      if (!rec) continue;
-      const i = recordIndexById.get(e.id);
+      const i = recordIndex.get(e.id);
+      if (i === undefined) continue;
+      const rec = (beforeLoss || list)[i];
       // The seven authored pocket actors yield movement to npcJobsRuntime. A completed one-shot job
       // releases data.jobId; recommission it from the same immutable activity descriptor before any
       // ambient role branch can run. The reserved Cinder service slot is excluded and continues to
@@ -5323,6 +5267,57 @@ export function entityPos(entity) {
 
 export function isSurvivalCohort(entity) {
   return !!(entity && entity.data && entity.data.runCohort === 'survival');
+}
+
+function needsPriorityCourier(owner, roster) {
+  const state = owner.state;
+  let authored = false;
+  for (const row of roster) {
+    if (row.authoredActivityCast) authored = true;
+    const entity = liveEntity(state, row.id);
+    if (owner._isPriorityCourierServiceCandidate(row, entity)
+      || isPriorityCourierItinerary(entity?.data?.itinerary)) return false;
+  }
+  if (!authored) return false;
+  for (const row of state.world?.farActors?.byId?.values() || []) {
+    if (isPriorityCourierItinerary(row.data?.itinerary || row.route)) return false;
+  }
+  const records = state.world?.records?.byId;
+  for (const id in records) {
+    if (Object.hasOwn(records, id) && isPriorityCourierItinerary(records[id].itinerary)) return false;
+  }
+  return true;
+}
+
+// The order is fixed for one hook batch. Roles and claims stay live so the first
+// assignment removes that carrier from consideration for every subsequent hook.
+function sortedHookCarriers(state) {
+  const rows = [];
+  for (const rec of state.traffic.freighters) {
+    const entity = rec && liveEntity(state, rec.id);
+    if (entity) rows.push({ rec, entity, key: stableTrafficKey(entity) });
+  }
+  return rows.sort((a, b) => a.key.localeCompare(b.key));
+}
+
+function hookCarrier(rows, hook, tag) {
+  const roles = new Set(hook.eligibleRoles);
+  let preferred, fallback;
+  for (const row of rows) {
+    const { entity, rec } = row;
+    const data = entity.data;
+    if (data?.jobId) continue;
+    const matches = roles.has(rec.role);
+    const civilian = isWorldSiteTrafficFallbackRole(rec.role);
+    // A durable world record may have lost only its transient route on re-entry.
+    if (data && data[tag] === hook.id && (matches || civilian)) return row;
+    if (preferred || isHeliosStationTraffic(entity) || data?.namedLaneContactId
+      || data?.worldSiteTrafficHookId || data?.claimTravelTrafficHookId
+      || data?.activityActorSlotId || data?.ceresActivityCast === true || data?.authoredActivityCast === true) continue;
+    if (matches) preferred = row;
+    else if (civilian) fallback ??= row;
+  }
+  return preferred || fallback;
 }
 
 export function stableTrafficKey(entity) {
