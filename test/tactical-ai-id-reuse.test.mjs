@@ -187,19 +187,24 @@ test('recycled tactical AI ids do not inherit the prior actor decision or fire r
   const replacementManeuvers = maneuvers.slice(maneuversBeforeReplacementTick);
   const replacementAI = tactical.stack.inspect({ entityId: actorB.id });
 
-  assert.deepEqual(replacementManeuvers, [], 'the replacement must not receive A\'s skipped-tick maneuver');
-  assert.equal(sensorCalls.some((call) => call.entityId === actorB.id && call.tick === state.tick), false,
-    'the default skipped tick need not sensor-refresh, but must not replay stale state');
-  assert.equal(replacementAI.perception.self, null, 'B must not inherit A\'s perception self frame');
+  // Spawn is an immediate turn even between scheduled squad turns. With no contact B
+  // holds, and A's old observed target must not survive in the commander's plan.
+  assert.deepEqual(sensorCalls.at(-1), { entityId: actorB.id, tick: state.tick, contactCount: 0 });
+  assert.equal(replacementAI.perception.tick, state.tick);
   assert.deepEqual(replacementAI.perception.contacts, [], 'B must not inherit A\'s perceived target');
-  assert.equal(replacementAI.behavior, null, 'B must not inherit A\'s action executor state');
-  assert.equal(replacementAI.maneuver, null, 'B must not inherit A\'s maneuver runtime');
+  const fresh = tactical.stack.lastResult;
+  assert.equal(fresh.squads[0].focusTargetId, null);
+  assert.equal(fresh.decisions[0].directive.objective.targetId, null);
+  assert.equal(replacementAI.behavior.status, 'idle');
+  assert.equal(replacementAI.behavior.targetId, null);
+  assert.equal(replacementManeuvers.length, 1);
+  assert.equal(replacementManeuvers[0].tick, state.tick);
+  assert.equal(replacementManeuvers[0].kind, 'hold');
   assert.equal(replacementAI.combatDoctrine, null, 'B must not inherit A\'s doctrine state');
-  assert.equal(starts.length, 1, 'B must not start A\'s action before a fresh decision');
+  assert.equal(starts.length, 1, 'only A started the burst');
   assert.equal(actorB.data.intent.fire, false);
-  assert.equal(actorB.data.intent.fireBlockReason, 'replacement-sentinel',
-    'a cached A decision must not revalidate fire against B');
-  assert.equal(actorB.data.intent.fireBlockerId, 'replacement-sentinel');
+  assert.equal(actorB.data.intent.fireBlockReason, null);
+  assert.equal(actorB.data.intent.fireBlockerId, null);
 });
 
 test('tactical AI lifecycle subscriptions are idempotent and teardown-safe', () => {

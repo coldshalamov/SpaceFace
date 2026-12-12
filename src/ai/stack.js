@@ -504,7 +504,17 @@ export class TacticalAIStack {
     if (typeof this.ports.actions.forget === 'function') this.ports.actions.forget(entityId);
     this.perceptionCache.delete(entityId);
     this.lastDecisionByEntity.delete(entityId);
-    if (this.entitySquad.delete(entityId)) this.syncedRoster = null;
+    this.lastMindPlans?.delete(entityId);
+    const squadId = this.entitySquad.get(entityId);
+    if (this.entitySquad.delete(entityId)) {
+      this.syncedRoster = null;
+      // A same-id replacement can have an identical roster signature but no knowledge of
+      // the previous life’s target. Rebuild that squad unless _syncRoster already did so.
+      if (this.lastSquadResults.delete(squadId)) {
+        this.squadSignatures.delete(squadId);
+        this.commander.unregisterSquad(squadId);
+      }
+    }
   }
 
   _farOrigin() {

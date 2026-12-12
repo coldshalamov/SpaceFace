@@ -26,7 +26,7 @@ const ID_FIELDS = new Set(['id', 'entityId', 'actorId', 'memberId', 'playerId', 
 
 function referencesInvalidTarget(decision, invalid) {
   const directive = decision.directive || decision;
-  return [decision.action?.targetId, decision.combatDoctrine?.targetId,
+  return [decision.action?.targetId, decision.combatDoctrine?.targetId, decision.enemyMind?.targetId,
     directive.focusTargetId, directive.objective?.targetId,
     directive.formation?.coverId, directive.formation?.anchorLeaderId].some((id) => invalid.has(id));
 }
@@ -216,6 +216,39 @@ export function captureTacticalRuntime(stack, state, cadence) {
   } catch { return null; }
 }
 
+// The three planners hold their outputs between staggered turns. Recover those turns from
+// the v1 records instead of advancing a formation or drawing a new plan on the first cold tick.
+function restoreHeldOrders(stack, state) {
+  const { director, telemetry, squads, decisions } = stack.lastResult;
+  const published = (tick) => Number.isInteger(tick) && tick >= 0 && tick <= stack.lastTick;
+  if (published(director?.tick) && telemetry) {
+    stack.lastDirectorTick = director.tick;
+    stack.lastDirectorResult = director;
+    stack.lastTelemetry = telemetry;
+  }
+  const mindTick = state.enemyMind?.lastTick;
+  if (stack.enemyMind && published(mindTick)) {
+    stack.lastMindTick = mindTick;
+    stack.lastMindPlans = new Map();
+    for (const { entityId, enemyMind } of decisions) {
+      if (enemyMind?.tick === mindTick) stack.lastMindPlans.set(entityId, enemyMind);
+    }
+  }
+  // Only the commander's directives have passed the saved-life filter. A missing member or
+  // target must trigger a fresh order, even if the published result still mentions that id.
+  for (const { squadId, tick } of squads || []) {
+    const squad = stack.commander.squads.get(squadId);
+    if (!published(tick) || !squad || !stack.squadSignatures.has(squadId)
+      || !(squad.lastDirectives instanceof Map) || squad.lastDirectives.size !== squad.members.length) continue;
+    stack.lastSquadResults.set(squadId, {
+      squadId, tick, tactic: squad.currentTactic, callsign: squad.callsign,
+      focusTargetId: squad.focusTargetId, directives: squad.lastDirectives,
+    });
+    // A squad admitted mid-interval can have a later tick than the shared turn.
+    if (stack.lastCommanderTick === -Infinity || tick < stack.lastCommanderTick) stack.lastCommanderTick = tick;
+  }
+}
+
 export function restoreTacticalRuntime(stack, state, payload, restoreBindings = []) {
   if (!payload || payload.version !== VERSION || payload.tick !== state.tick || payload.seed !== stack.seed
     || !Array.isArray(payload.bindings) || payload.bindings.length > MAX_ITEMS
@@ -301,6 +334,7 @@ export function restoreTacticalRuntime(stack, state, payload, restoreBindings = 
       || !(runtime.cadence.bodyLaunches instanceof Map)
       || !validClock(runtime.cadence.lastDecisionTick, state.tick)
       || !validClock(runtime.cadence.lastOwnershipRefreshTick, state.tick)) return null;
+    restoreHeldOrders(stack, state);
     return runtime.cadence;
   } catch { return null; }
 }
