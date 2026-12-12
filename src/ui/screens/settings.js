@@ -1465,7 +1465,7 @@ export const settingsScreen = {
       refs.familyValue = (familyRow && typeof familyRow.querySelector === 'function'
         ? familyRow.querySelector('.k-t-emph')
         : null) || (familyRow && familyRow.lastElementChild) || null;
-      build.note('Click a key, then press its new key. Fixed shortcuts are listed below.');
+      build.note('Click a key, then press its new key. A key already in use swaps places. Fixed shortcuts are listed below.');
       // Each section builds its own lists in order; the pane is one column.
       this._renderControlsRebind(ctx, pane);
       this._renderFixedShortcuts(pane);
@@ -1706,19 +1706,23 @@ export const settingsScreen = {
         // reserved code (stock travelBurn ships KeyH while Help owns h/H) is refused rather
         // than silently reinstalling a dead or double-firing seat.
         const def = (base && base[action]) || DEFAULT_BINDINGS[action] || [];
-        const ownerOf = (code) => INTERFACE_KEY_OWNERS.get(code)
-          || (() => {
-            const owner = REBINDABLE.find((other) => other !== action && (live[other] || []).includes(code));
-            return owner && (REBIND_LABELS[owner] || owner);
-          })();
-        const clashOwner = def.map(ownerOf).find(Boolean);
-        if (clashOwner) {
-          const conflict = settingsInUseLabel(clashOwner);
+        // Interface-owned defaults still refuse (there is no verb to swap with). A default now
+        // deliberately owned by another flight verb swaps instead: that verb takes this action's
+        // current primary (or explicit unbind), never a silent duplicate.
+        const interfaceClash = def.map((code) => INTERFACE_KEY_OWNERS.get(code)).find(Boolean);
+        if (interfaceClash) {
+          const conflict = settingsInUseLabel(interfaceClash);
           btn.textContent = conflict;
           announceBindingConflict(btn, conflict);
           cue('deny');
           setTimeout(() => done(false), 900);
           return;
+        }
+        const clashOther = REBINDABLE.find((other) => other !== action
+          && def.some((code) => (live[other] || []).includes(code)));
+        if (clashOther) {
+          const prevPrimary = (live[action] || [])[0] || null;
+          this._commitBind(ctx, clashOther, prevPrimary ? prevPrimary : [], live, base);
         }
         this._commitBind(ctx, action, null, live, base);
         done(true);
@@ -1740,16 +1744,17 @@ export const settingsScreen = {
         setTimeout(() => done(false), 900);
         return;
       }
+      let swapOther = null;
       for (const other of REBINDABLE) {
         if (other === action) continue;
-        if ((live[other] || []).includes(ev.code)) {
-          const conflict = settingsInUseLabel(REBIND_LABELS[other] || other);
-          btn.textContent = conflict;
-          announceBindingConflict(btn, conflict);
-          cue('deny');
-          setTimeout(() => done(false), 900);
-          return;
-        }
+        if ((live[other] || []).includes(ev.code)) { swapOther = other; break; }
+      }
+      if (swapOther) {
+        // Conflict swaps (fh2-gap-accessibility-pack): the other verb takes this action's
+        // previous primary — or an explicit unbind when this action had none — so the pressed
+        // code is never silently duplicated and never silently refused.
+        const prevPrimary = (live[action] || [])[0] || null;
+        this._commitBind(ctx, swapOther, prevPrimary ? prevPrimary : [], live, base);
       }
       this._commitBind(ctx, action, ev.code, live, base);
       done(true);
@@ -1772,6 +1777,11 @@ export const settingsScreen = {
     if (code == null) {
       delete s.controls.bindings[action]; // reset to default
       live[action] = def.slice();
+    } else if (Array.isArray(code)) {
+      // Explicit list (a swap partner with no primary to give): [] is a real unbind, stored
+      // as-is so the default cannot silently re-claim a code this swap just gave away.
+      s.controls.bindings[action] = code.slice();
+      live[action] = code.slice();
     } else {
       // keep the arrow-cluster secondary if the default had one and it's not the code being set
       const secondary = def.length > 1 ? def[1] : null;
@@ -1841,12 +1851,10 @@ export const settingsScreen = {
       const others = { ...liveMap, [action]: [] };
       const conflict = findGamepadBindConflict(others, action, stdName);
       if (conflict) {
-        const conflictLabel = settingsInUseLabel(GAMEPAD_REBIND_LABELS[conflict] || conflict);
-        btn.textContent = conflictLabel;
-        announceBindingConflict(btn, conflictLabel);
-        cue('deny');
-        setTimeout(() => done(false), 900);
-        return;
+        // Pad conflicts swap too (fh2-gap-accessibility-pack): the displaced action takes this
+        // action's previous button, or an explicit unbind when it had none.
+        const prevBtn = (liveMap[action] || [])[0] || null;
+        this._commitPadBind(ctx, conflict, prevBtn ? prevBtn : []);
       }
       this._commitPadBind(ctx, action, stdName);
       done(true);
@@ -1867,6 +1875,7 @@ export const settingsScreen = {
     if (!s.controls.gamepad) s.controls.gamepad = { enabled: true, deadzone: 0.12, invertY: false };
     const overrides = { ...(s.controls.gamepad.bindings || {}) };
     if (stdName == null) delete overrides[action];
+    else if (Array.isArray(stdName)) overrides[action] = stdName.slice();
     else overrides[action] = [stdName];
     // Same ownership on the pad: an old verb's saved button never outlives its power's own row.
     for (const old of POWER_LEGACY_ACTIONS[action] || []) delete overrides[old];
