@@ -6,7 +6,7 @@ Hard launches should make a pilot follow the victim with their eyes. Work throug
 
 ## Build
 
-Accumulate signed changes on the existing angular state. Opposite blows cancel spin. Keep a bounded disruption chain even under continuous fire. Use the new dominant impulse for credit.
+Keep the signed yaw already covered by test/tumble-anim-1.test.mjs, including equal opposite wing strikes in one tick. The missing case is a later counterhit on a spinning target. Carry the measured angular velocity into the new contact, including a reversal during stabilization. Keep the existing five-second chain ceiling and credit the new dominant impulse once. Never add an extra torque to the point impulse that already reached the physics body.
 
 **Files:** `src/systems/tumbleStates.js`, `src/combat/impulseKernel.js`, `src/systems/collisionConsequences.js`, `test/strike-return.test.mjs` **Lane:** sim
 

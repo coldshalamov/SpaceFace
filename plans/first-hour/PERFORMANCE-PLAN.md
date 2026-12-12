@@ -29,6 +29,16 @@ After grouping colour links for up to eight adjacent leaves per issue, one Launc
 
 The material correction makes the first throw visible and saves 26,278 transferred asset bytes before HTTP compression. It has the same number of texels. Stop spending opening work on unchanged resources in [the late pass](briefs/fh2-departure-ticket.md) and stop deriving [the same cast](briefs/fh2-resident-course.md) separately. Keep the whole playable run ready before flight. Record title, chooser, Launch to first control and sustained world rate separately. The observed launch times still leave room for a second problem on the owner's normal build or save.
 
+### Where to spend the next loading change
+
+The integrated Intel D3D11 source run after the Helios seating and graphics lease fixes (director-crossing) went from Swarm through Run over into Adventure. Swarm needed **77.00 s** from Launch to reveal and ran at **0.885×** world speed. Adventure on that warm renderer needed **30.21 s** and ran at **0.965×**. Both accepted thrust and pause. The pilot stayed at (1400, −520) at zero speed through the opening idle sample, nearest edge 49 WU away. A previous attempt had lost the required jump ring's external owner. Keep the single current-generation retry on the same mounted actor, and keep bad content terminal.
+
+Swarm spent 45.75 s in live.cook. Of 3,859 rockPools subjects, issue already merged 3,356, skipped 228 ready ones and submitted 275. That took 11.38 s of the group's 13.64 s. Touch took 0.62 s. Stop prioritising faster touches. The remaining issue set includes 195 under SF_CrucibleBoundedWarm. Buffer preparation took 9.35 s with 114 textures. Treat ledger entries as nested or overlapping intervals. There is no evidence yet for a total load-time win. A warm second door cannot settle a three-to-five-minute cold launch report.
+
+1. Use the existing manifest to resolve recipe → program key once, including lights, target, clipping, instancing and depth. Let distinct geometry retain its own buffer receipt even where program keys agree. Carry that result into first-frame admission. The late pass should visit changed membership and resources exclusively. Context restoration invalidates GPU receipts.
+2. Keep the whole Swarm catalogue covered. The run can change composition at a checkpoint or through a boss escort. A wave-one filter on the warm list would shift a link into combat. Compile shared variants from one representative and bind the other recipe instances to those results. Exercise a cold restore directly into a later round.
+3. In Adventure, select the berth, fitted children and reachable moving traffic by destination. Reserve unrelated rooms at the existing transition. Use the current sector's live records even for a visiting Ceres hull. Check a turn back towards the gate at full boost and immediately after Continue.
+
 ## 1. Runtime decisions and budgets
 
 [Engine target](../../design/program/engine/TARGET.md) owns the architecture. Read this page for the order of cost reduction, reference workloads and observations. A build order inferred solely from a historical stage number is unreliable.
