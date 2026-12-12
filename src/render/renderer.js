@@ -20106,23 +20106,7 @@ export const render = {
       if (this._menuAdventureWarmDeferredForStock === true) return;
       this._beginMenuAdventureOpeningWarm();
     });
-    // New-game embark dwell — the form's committed sector/starter (plus its seed once one is
-    // decided) enumerate the whole first-sector authored cast, so Launch lands on warmed
-    // files instead of paying every decode inside the loading window.
-    onBus('game:embarkSpeculation', (p) => {
-      this._prefetchEmbarkVisuals(p);
-      // LOAD-03: the crucible door's embark speculation carries the picked arena's sector.
-      // While the crucible menu warm is staged it (re)targets the sector-scene cohort —
-      // Adventure's own speculation never reaches the arm because no menu warm exists.
-      try {
-        const sectorId = p && typeof p.sectorId === 'string' && p.sectorId ? p.sectorId : null;
-        if (sectorId) {
-          this._menuSwarmSpec = { sectorId, seed: Number.isFinite(p.seed) ? p.seed : null,
-            arenaOnly: p.swarmArenaOnly === true };
-          if (this._titleSwarmLoad) this._armMenuSwarmSceneWarm(this._menuSwarmSpec);
-        }
-      } catch (_) { /* scene warm speculation is best-effort */ }
-    });
+    onBus('game:embarkSpeculation', (p) => this._prefetchEmbarkVisuals(p));
     onBus('run:ended', () => {
       try {
         const census = this._programCensus;
@@ -20688,6 +20672,15 @@ export const render = {
     if (!sectorId) return;
     const seed = Number.isFinite(payload.seed) ? payload.seed : null;
     const arenaOnly = payload.swarmArenaOnly === true;
+    // A title forecast can still own a Swarm lease when New Game emits its first
+    // selection. Only explicit arena selections can retarget its menu work.
+    if (!arenaOnly) {
+      this._menuSwarmSpec = null;
+      if (this._menuSwarmSceneWarm) this._discardMenuSwarmSceneWarm();
+    } else if (state?.mode === 'menu') {
+      this._menuSwarmSpec = { sectorId, seed };
+      if (this._titleSwarmLoad) this._armMenuSwarmSceneWarm(this._menuSwarmSpec);
+    }
     const stage = arenaOnly && state?.mode === 'menu' && state.ui?.screenStack?.at(-1) === 'crucible'
       ? state.ui.stageRequest : null;
     // Sector alone is ambiguous: Lagrange and the Foundry both live in Helios Prime.
@@ -22468,7 +22461,9 @@ export const render = {
     // stay cached for the next Swarm door); a Swarm launch joins it.
     if (!survivalRunHoldsArena(state) || state.run?.ruleset !== SWARM_RULESET) {
       this._cancelTitleSwarmLoad();
-    } else if (this._menuSwarmSceneWarm?.building === true) {
+      this._menuSwarmSpec = null;
+    }
+    if (this._menuSwarmSceneWarm?.building === true) {
       // A scene/rock warm still decoding when the veil takes the screen would ride into the
       // cook as extra hidden roots and pending admissions; its finished programs are already
       // in the driver cache, so stop the remainder here instead of charging the launch for it.
@@ -22706,7 +22701,7 @@ export const render = {
         const forecast = doorSwarmRoundForecast();
         if (forecast && forecast.sectorId) {
           this._menuSwarmSpec = {
-            sectorId: forecast.sectorId, seed: forecast.seed, arenaOnly: true, titleForecast: true,
+            sectorId: forecast.sectorId, seed: forecast.seed,
           };
         }
       }
@@ -22813,20 +22808,8 @@ export const render = {
     } catch (_) { /* teardown is best-effort */ }
   },
 
-  /**
-   * LOAD-03 — the Swarm door's sector-scene warm. The menu roster warm owns the wave-1 hull
-   * cohort; the rest of a first door's cost lives in the picked arena's sector recipe — the
-   * station/gate/POI-landmark/dressing/field-geology authored bodies, the ambient traffic
-   * hulls, the authored debris-rock family, and the instanced rock pool chunks. Those are
-   * the authored-upgrade-idle, post-opening-pipeline, first-frame-census and rock-pool rows
-   * a same-session second door already finds warm. Beginning them during the pre-match dwell
-   * leaves PLAY to find decodes settled and program families linked instead of compiling
-   * behind the veil. Everything mints through the shared lanes: loadAuthoredPart dedupes the
-   * decode a live boundary would post, compile/admit land under the same canonical program
-   * keys, and the pending promises ride _rosterPrewarmPending — a PLAY pressed mid-warm
-   * joins the same in-flight work rather than posting duplicates. The cohort is data-layer
-   * enumeration only; no sim state is read or written.
-   */
+  // The title owns shared arena rock programs and post resources only. The
+  // actual sector cast belongs to its live bank with the player's approach.
   _beginMenuSwarmSceneWarm(spec) {
     const { renderer, scene, state } = this;
     if (!renderer || !scene || !state || !this.vf) return null;
@@ -22835,13 +22818,10 @@ export const render = {
     if (!sectorId) return null;
     // A live run owns its scene: mid-run crucible screens share the door ids, so the menu
     // cohort refuses to mint behind flight the same way the roster warm refuses.
-    if (state.mode === 'flight' || survivalRunHoldsArena(state)) return null;
-    if (this._contextLost === true) return null;
+    if (state.mode !== 'menu' || survivalRunHoldsArena(state) || this._contextLost === true) return null;
     const warm = {
       root: new THREE.Group(),
       sectorId,
-      arenaOnly: spec.arenaOnly === true,
-      titleForecast: spec.titleForecast === true,
       building: true,
     };
     const root = warm.root;
@@ -22872,9 +22852,8 @@ export const render = {
     const root = warm.root;
     const sectorId = warm.sectorId;
     const ownsWarm = () => this._menuSwarmSceneWarm === warm && this._contextLost !== true;
-    const alive = () => ownsWarm() && warm.building === true;
-    const ownsCompile = () => ownsWarm()
-      && (state.mode !== 'loading' || survivalRunHoldsArena(state));
+    const alive = () => ownsWarm() && warm.building === true && state.mode === 'menu';
+    const ownsCompile = alive;
     // Pending promises register exactly like the roster warm's track(): the cook's settle
     // hold covers them, so PLAY continues this work instead of duplicating it.
     const track = (promise, label = 'swarm-scene-warm') => {
@@ -22963,35 +22942,12 @@ export const render = {
           await paceIfDue();
         }
       }
-      // The arena's sector recipe, enumerated the same way the save-envelope sector warm
-      // enumerates it: stations/gates, POI landmarks, palette dressing rows, field geology,
-      // world one-offs and the sector's ambient traffic hulls. The debris-rock family rides
-      // along unconditionally — every arena mints authored geology bodies the sector recipe
-      // cannot name (its substances come from the arena's own layout).
-      let requests = [];
-      if (alive() && warm.arenaOnly !== true) {
-        try {
-          const bank = this._sectorArchetypeBank;
-          requests = bank ? bank.sectorLoadRequests(sectorId).slice() : [];
-        } catch (error) {
-          stormWarn('menu-swarm-scene-warm-enumerate-failed',
-            '[render] menu swarm scene enumerate failed', error);
-          requests = [];
-        }
-      }
+      if (!alive()) return;
       const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
         || 'assets/ships/release/parts/';
-      const seenUrls = new Set(requests.map((request) => `${request.url}::${request.slot}`));
-      for (const body of ROCK_BODIES || []) {
-        const placeId = `place_rock_${body.substance}_${body.sizeClass}`;
-        const url = `${releaseRoot}places/${placeId}.glb`;
-        if (seenUrls.has(`${url}::place`)) continue;
-        seenUrls.add(`${url}::place`);
-        requests.push({ url, slot: 'place' });
-      }
-      // Two decode lanes (the cook's catalog spends eight inside the loading window): the
-      // menu dwell is the longer runway and must keep pre-match frames light, so the same
-      // files spread across more of it.
+      const requests = ROCK_BODIES.map(({ substance, sizeClass }) => ({
+        url: releaseRoot + 'places/place_rock_' + substance + '_' + sizeClass + '.glb', slot: 'place',
+      }));
       let cursor = 0;
       const worker = async () => {
         while (cursor < requests.length && alive()) {
@@ -23063,7 +23019,7 @@ export const render = {
       // before the player pressed Launch, and how much did it decode/compile?
       if (state.render) {
         state.render.menuSceneWarm = {
-          sectorId: warm.sectorId, arenaOnly: warm.arenaOnly === true,
+          sectorId: warm.sectorId, arenaOnly: true,
           decoded: warm.decoded || 0, compiled: warm.compiled || 0,
           startedAt: Math.round(startedAt), finishedAt: Math.round(now()),
         };
@@ -23091,7 +23047,7 @@ export const render = {
       ? spec.sectorId : null;
     if (!sectorId) return;
     const warm = this._menuSwarmSceneWarm;
-    if (warm && warm.sectorId === sectorId && warm.arenaOnly === (spec.arenaOnly === true)
+    if (warm && warm.sectorId === sectorId
         && Array.isArray(this._rosterPrewarmRoots) && this._rosterPrewarmRoots.includes(warm.root)) {
       return;
     }

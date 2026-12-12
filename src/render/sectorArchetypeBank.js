@@ -888,19 +888,6 @@ export function createSectorArchetypeBank(options = {}) {
     leaseSector.clear();
   }
 
-  /** The load requests ({ url, slot }) of a sector's stack, for callers that need the decoded records. */
-  function sectorLoadRequests(sectorId, loadOptions = {}) {
-    const sid = String(sectorId || '');
-    if (!sid) return [];
-    const entry = entryForSector(sid, loadOptions);
-    const out = [];
-    for (const item of entry.items) {
-      const spec = resolveSectorCastItemLoadSpec(item);
-      if (spec) out.push({ url: spec.url, slot: spec.slot });
-    }
-    return out;
-  }
-
   function leaseTable() {
     const out = {};
     for (const [owner, sid] of leaseSector) out[owner] = sid;
@@ -965,7 +952,6 @@ export function createSectorArchetypeBank(options = {}) {
     leaseTable,
     releaseAll,
     dispose,
-    sectorLoadRequests,
     releaseSectorPin,
     noteArchetypeEvicted,
     isSectorCastResident,

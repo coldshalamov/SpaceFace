@@ -133,7 +133,7 @@ test('the Swarm warm run excludes campaign places, mints the rock cohort, and se
       mode: 'menu',
       render: { compileObjectPipelines: async (subject) => { compiled.push(subject); return { ok: true }; } },
     },
-    bloom: { prepareResources: async () => ({ warmed: true }) },
+    _renderGraph: { prepareResources: async () => ({ warmed: true }) },
     _rosterPrewarmPendingLabels: { set(_promise, label) { requests.push(label); } },
   });
   const warm = {
@@ -162,8 +162,8 @@ test('launch stops a yielded menu post allocation and drains the warm receipt', 
   let cancellationName = null;
   const owner = menuOwner({
     state: { mode: 'menu', render: {} },
-    bloom: {
-      async prepareResources(yieldToMain) {
+    _renderGraph: {
+      async prepareResources({ yieldToMain }) {
         await yieldToMain();
         gpuAllocations++;
         const nextAllocation = yieldToMain();
@@ -280,30 +280,31 @@ test('Swarm setup decodes the common geology after the starter and stops when th
   assert.equal(work.length, 2);
 });
 
-test('menu warm arm rides the real crucible trigger and embark speculation', () => {
-  // The trigger is the real ui:screenTop id gate the door already uses — the scene warm
-  // must arm from inside the menu roster begin, not a parallel event.
-  const beginDef = RENDERER_SOURCE.indexOf('_beginMenuCrucibleRosterWarm() {');
-  const endDef = RENDERER_SOURCE.indexOf('/**', beginDef + 1);
-  const beginBlock = RENDERER_SOURCE.slice(beginDef, endDef);
-  assert.match(beginBlock, /this\._warmTitleSwarmRun\(\)/, 'the door starts the run load on the loader');
-  assert.match(beginBlock, /this\._armMenuSwarmSceneWarm\(this\._menuSwarmSpec\)/,
-    'the door-stage arms the sector-scene cohort with the latest speculation');
+test('an Adventure selection cancels a live Swarm forecast even when the sector matches', () => {
+  const owner = menuOwner({ _titleSwarmLoad: {}, _warmSectorRecipeStubs() {} });
+  const spec = { sectorId: 'sector_helios_prime', seed: 7, shipDefId: 'ship_hornet' };
+  owner._prefetchEmbarkVisuals({ ...spec, swarmArenaOnly: true });
+  const warm = owner._menuSwarmSceneWarm;
+  assert.ok(warm?.building);
+  owner._prefetchEmbarkVisuals(spec);
+  assert.equal(owner._menuSwarmSceneWarm, null);
+  assert.equal(owner._menuSwarmSpec, null);
+  assert.equal(warm.building, false);
+  assert.equal(warm.root.parent, null);
+  owner._prefetchEmbarkVisuals({ ...spec, seed: 8 });
+  assert.equal(owner._menuSwarmSceneWarm, null);
+});
 
-  // Embark speculation only retargets while the crucible menu warm lives — Adventure's own
-  // embark emits must not mint Swarm work.
-  const busDef = RENDERER_SOURCE.indexOf("onBus('game:embarkSpeculation'");
-  const busBlock = RENDERER_SOURCE.slice(busDef, busDef + 1400);
-  assert.match(busBlock, /this\._prefetchEmbarkVisuals\(p\)/);
-  assert.match(busBlock, /this\._menuSwarmSpec = \{ sectorId, seed: Number\.isFinite\(p\.seed\)/);
-  assert.match(busBlock, /if \(this\._titleSwarmLoad\) this\._armMenuSwarmSceneWarm/,
-    'the sector-scene arm stays gated to a live title Swarm load');
-
-  // Screen leave cancels through the shared discard — no second teardown path.
-  const discardDef = RENDERER_SOURCE.indexOf('_discardEarlyCrucibleWarm() {');
-  const discardBlock = RENDERER_SOURCE.slice(discardDef, discardDef + 900);
-  assert.match(discardBlock, /this\._discardMenuSwarmSceneWarm\(\)/);
-  assert.match(discardBlock, /this\._menuSwarmSpec = null/);
+test('Continue cancels a title forecast without a roster or a setup event', () => {
+  let releases = 0;
+  const owner = menuOwner({ _titleSwarmLoad: { cancel() { releases++; } } });
+  const warm = owner._beginMenuSwarmSceneWarm({ sectorId: 'sector_helios_prime' });
+  owner.state.mode = 'loading';
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(releases, 1);
+  assert.equal(owner._menuSwarmSceneWarm, null);
+  assert.equal(warm.building, false);
+  assert.equal(warm.root.parent, null);
 });
 
 test('the scene cohort warms the same rows the first cook pays', () => {
@@ -311,9 +312,7 @@ test('the scene cohort warms the same rows the first cook pays', () => {
   const endDef = RENDERER_SOURCE.indexOf('/**', beginDef + 1);
   const runBlock = RENDERER_SOURCE.slice(beginDef, endDef);
   assert.ok(beginDef > 0);
-  // Sector recipe: the loader's closed stack for the arena's sector → decode + instantiate +
-  // compile under the canonical keys live boundaries use.
-  assert.match(runBlock, /sectorLoadRequests\(sectorId\)/);
+  assert.doesNotMatch(runBlock, /sectorLoadRequests/);
   assert.match(runBlock, /loadAuthoredPart\(request\.url, \{/);
   assert.match(runBlock, /instantiatePackagedPrimitives\(record, holder\)/);
   assert.match(runBlock, /canonicalizeObjectSurfaceProgramKeys\(holder\)/);
