@@ -132,15 +132,15 @@ test('in-flight locked state keeps the marks fully visible and unchanged', () =>
 test('the free pointer leaves the screen on the hand and comes back clean next round', () => {
   flight = true;
   const { reticle, state, move, run } = rig();
-  const ptr = reticle.group.getObjectByName('sf-free-pointer');
+  const ptr = reticle._debug;
   move(800, 400);
   run(0.2);
-  assert.equal(ptr.visible, true, 'the pointer draws in free flight');
+  assert.equal(ptr.pointerVisible, true, 'the pointer draws in free flight');
   state.run = { phase: 'draft' };
   run(0.25);
-  assert.equal(ptr.visible, false, 'no pointer glyph over the hand of 3');
+  assert.equal(ptr.pointerVisible, false, 'no pointer glyph over the hand of 3');
   state.run = { phase: 'combat' };
   run(STEP);
-  assert.equal(ptr.visible, true, 'back clean at the next round start');
+  assert.equal(ptr.pointerVisible, true, 'back clean at the next round start');
   reticle.dispose();
 });

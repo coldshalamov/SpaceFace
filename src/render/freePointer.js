@@ -32,24 +32,7 @@ export const FREE_POINTER = Object.freeze({
 
 const N = FREE_POINTER.streakSamples;
 
-const VERT = /* glsl */`
-uniform vec3 uCenter;
-uniform vec2 uRes;
-varying vec2 vP;
-void main() {
-  vec4 c = modelViewMatrix * vec4(uCenter, 1.0);
-  c = projectionMatrix * c;
-  vP = position.xy * ${FREE_POINTER.halfPx.toFixed(1)};
-  vP.y = -vP.y;   // CSS px from the centre, y down (screen)
-  c.xy += position.xy * ${FREE_POINTER.halfPx.toFixed(1)} * 2.0 / uRes * c.w;
-  gl_Position = c;
-}
-`;
-
-const FRAG = /* glsl */`
-precision highp float;
-varying vec2 vP;
-uniform float uDpr;
+export const POINTER_INK = /* glsl */`
 uniform float uAmt;
 uniform float uScale;
 uniform float uRot;
@@ -58,16 +41,16 @@ uniform vec2 uVel;
 uniform vec2 uTrail[${N}];
 uniform float uStreak;
 uniform vec3 uBlue;
-const float PI = 3.14159265;
+const float CLOCK_PI = 3.14159265;
 const float R_RING = 11.0;
-const float STEP = PI / 12.0;
+const float STEP = CLOCK_PI / 12.0;
 
 float segD(vec2 p, vec2 a, vec2 b) {
   vec2 pa = p - a; vec2 ba = b - a;
   return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
 }
 
-void main() {
+void drawPointer(vec2 vP) {
   float aa = 0.72 / uDpr;
   vec2 p = vP / max(uScale, 0.05);
   // Lean: stretch the whole instrument along the motion, a few percent, never more than a third.
@@ -91,7 +74,7 @@ void main() {
 
   // Ring: four arcs that sit between the bezel marks, stepped by the escapement.
   float a2 = ang - uRot;
-  float m = mod(a2 + PI * 0.25, PI * 0.5) - PI * 0.25;           // signed offset from the nearest arc centre
+  float m = mod(a2 + CLOCK_PI * 0.25, CLOCK_PI * 0.5) - CLOCK_PI * 0.25;           // signed offset from the nearest arc centre
   float ex = max(abs(m) - 0.50, 0.0);                             // past the arc end, radians
   vec2 lp = len * vec2(cos(ex), sin(ex));
   float dArc = length(lp - vec2(R_RING, 0.0)) - 1.15;
@@ -136,70 +119,45 @@ void main() {
 }
 `;
 
-export function createFreePointer({ renderOrder = 46 } = {}) {
+export function createFreePointer() {
   const trail = [];
   for (let i = 0; i < N; i++) trail.push(new THREE.Vector2());
-  const material = new THREE.ShaderMaterial({
-    name: 'sf-free-pointer',
-    uniforms: {
-      uCenter: { value: new THREE.Vector3() },
-      uRes: { value: new THREE.Vector2(1280, 800) },
-      uDpr: { value: 1 },
-      uAmt: { value: 1 },
-      uScale: { value: 1 },
-      uRot: { value: 0 },
-      uPulse: { value: 1 },
-      uVel: { value: new THREE.Vector2() },
-      uTrail: { value: trail },
-      uStreak: { value: 1 },
-      uBlue: { value: new THREE.Color(0.2, 0.62, 1.0) },
-    },
-    vertexShader: VERT,
-    fragmentShader: FRAG,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-    // Premultiplied "over", the same blend the reticle points use: the ink alpha takes light away
-    // under the lit line, the colour adds neon on top. Nothing flips with the background.
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-    toneMapped: false,
-  });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = renderOrder;
-  mesh.visible = false;
-  mesh.name = 'sf-free-pointer';
-
+  const uniforms = {
+    uRes: { value: new THREE.Vector2(1280, 800) },
+    uDpr: { value: 1 },
+    uAmt: { value: 1 },
+    uScale: { value: 1 },
+    uRot: { value: 0 },
+    uPulse: { value: 1 },
+    uVel: { value: new THREE.Vector2() },
+    uTrail: { value: trail },
+    uStreak: { value: 1 },
+    uBlue: { value: new THREE.Color(0.2, 0.62, 1.0) },
+  };
+  let visible = false;
   // Screen-space history (CSS px): the last few places the pointer really was.
   const histX = new Float32Array(N); const histY = new Float32Array(N);
   let head = 0; let acc = 0; let primed = false;
   let prevX = 0; let prevY = 0;
   let velX = 0; let velY = 0;
 
-  function reset() { primed = false; velX = velY = 0; acc = 0; for (let i = 0; i < N; i++) trail[i].set(0, 0); material.uniforms.uVel.value.set(0, 0); }
+  function hide() {
+    if (!visible) return;
+    visible = primed = false;
+    velX = velY = acc = 0;
+    for (const offset of trail) offset.set(0, 0);
+    uniforms.uVel.value.set(0, 0);
+  }
 
   return {
-    mesh,
-    hide() { if (mesh.visible) { mesh.visible = false; reset(); } },
-    /**
-     * Place and animate the pointer for this frame.
-     *  x, z: world (local frame) point; sx, sy: the pointer on screen, CSS px
-     *  amt 0..1 (visibility), scale (gathers while a lock sweeps in), clock: wall seconds
-     *  reduced: motionReduce; calm: flashReduce
-     */
-    draw(x, y, z, sx, sy, step, clock, amt, scale, reduced, calm) {
-      const u = material.uniforms;
-      mesh.visible = amt > 0.003;
-      if (!mesh.visible) { reset(); return; }
-      u.uCenter.value.set(x, y, z);
-      if (typeof window !== 'undefined') {
-        if (window.innerWidth > 0 && window.innerHeight > 0) u.uRes.value.set(window.innerWidth, window.innerHeight);
-        u.uDpr.value = window.devicePixelRatio || 1;
+    uniforms, hide,
+    get visible() { return visible; },
+    draw(sx, sy, step, clock, amt, scale, reduced, calm) {
+      if (amt <= 0.003) { hide(); return; }
+      visible = true;
+      const u = uniforms;
+      if (typeof window !== 'undefined' && window.innerWidth > 0 && window.innerHeight > 0) {
+        u.uRes.value.set(window.innerWidth, window.innerHeight);
       }
       u.uAmt.value = amt;
       u.uScale.value = scale;
@@ -238,11 +196,5 @@ export function createFreePointer({ renderOrder = 46 } = {}) {
         trail[i].set(ox, oy);
       }
     },
-    dispose() {
-      mesh.removeFromParent();
-      mesh.geometry.dispose();
-      material.dispose();
-    },
-    _debug: { material, trail },
   };
 }

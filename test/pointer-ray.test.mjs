@@ -34,7 +34,7 @@ test('pointer ray preserves the input calibration and the independent physical L
   }
 });
 
-test('the lane feeds a single camera sample to the telekinesis box and the reticle while panning', t => {
+test('the lane feeds a single camera sample to the telekinesis box and the reticle while panning', async t => {
   let pan = 0, cursorHits = 0;
   const helpers = { raycastToPlane(ndc, out) {
     if (ndc.x === 0.5 && ndc.y === 0) cursorHits++;
@@ -46,9 +46,14 @@ test('the lane feeds a single camera sample to the telekinesis box and the retic
     entities: new Map(), entityList: [], settings: { controls: { mouse: {} } }, render: {},
     meta: { seed: 1 }, input: {}, ui: { screenStack: [] }, tick: 0, simTime: 0, accumulator: 0, timeScale: 0.03,
   };
+  let receive, init;
   const lane = createSimLaneRuntime({
     state, registry: {}, helpers, bus: createBus(), flags: { lane: 'worker', warnings: [], sab: false },
-    channelFactory: () => ({ post() {}, onMessage() {}, terminate() {} }),
+    channelFactory: () => ({
+      post(msg) { if (msg.kind === 'init') init = msg; },
+      onMessage(fn) { receive = fn; },
+      terminate() {},
+    }),
   });
   const previousWindow = globalThis.window, previousDocument = globalThis.document;
   globalThis.window = Object.assign(new EventTarget(), { innerWidth: 1200, innerHeight: 800 });
@@ -59,6 +64,8 @@ test('the lane feeds a single camera sample to the telekinesis box and the retic
     host._targetReticle?.dispose(); host._telekinesisVfx?.dispose(); lane.close();
     globalThis.window = previousWindow; globalThis.document = previousDocument;
   });
+  receive({ kind: 'ready', seq: init.seq, leanTransport: { enabled: true, ringMode: 'spill', renderTable: false } });
+  await lane.readyPromise;
   vfx._initTelekinesisVfx.call(host);
   vfx._initTargetReticle.call(host);
   laneDomEvent({ type: 'mousemove', clientX: 900, clientY: 400, overFlightCanvas: true });

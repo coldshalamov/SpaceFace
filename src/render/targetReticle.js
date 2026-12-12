@@ -6,8 +6,7 @@
 //   free     the blue neon-clockwork pointer instrument (freePointer.js) at the mouse position, shown only
 //            once the mouse has one. It replaces the platform cursor (the OS image is hidden while this
 //            draws; `state.render.worldPointerLive` tells the UI layer so).
-//   sweep    on a new lock the core flies to the target (~150 ms, ease-out), the crosshair arms
-//            gathering into it.
+//   sweep    on a new lock the core flies to the target (~150 ms, ease-out), gathering the pointer into it.
 //   locked   the spark has dissolved into the circle: no core, no halo. The selection sigil assembles
 //            outward under the hull (hostile red, object gray, game focus blue) and a HARD lead glyph
 //            (thin cross inside a diamond, dark under-stroke) sits where the guns meet the target:
@@ -18,13 +17,14 @@
 //   leave    when the lock drops (break, clear, death) the sigil folds, the core turns neutral and
 //            returns to the live pointer, carrying the direction it was dragged.
 //
-// One Points draw. Every buffer is built once; nothing allocates per frame.
+// One instanced quad draw above the world, with separate depth-tested ink and particles below the hull.
 
 import * as THREE from 'three';
 import { createPointerRay } from '../core/pointerRay.js';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
-import { createFreePointer } from './freePointer.js';
+import { createFreePointer, FREE_POINTER, POINTER_INK } from './freePointer.js';
+import { createSightMarks } from './verbMarks.js';
 import { createMarksFade } from './frameMarks.js';
 import { PALETTE, SelectionSigil, SIGIL_CLASS, resolveSelectionSigil, sigilRadius } from './selectionSigil.js';
 
@@ -43,31 +43,24 @@ export const RETICLE = Object.freeze({
 });
 
 const N_CORE = 1;
-const ARMS = 4;
-const ARM_STEPS = 3;
-const N_ARM = ARMS * ARM_STEPS;
 const N_TRAIL = 6;
 const N_TAIL = 14;
 const N_BURST = 48;
 const I_CORE = 0;
-const I_ARM = N_CORE;
-const I_TRAIL = I_ARM + N_ARM;
+const I_TRAIL = N_CORE;
 const I_TAIL = I_TRAIL + N_TRAIL;
 const I_BURST = I_TAIL + N_TAIL;
 const I_GLYPH = I_BURST + N_BURST;
 const I_TICK = I_GLYPH + 1;
 const N_LIT = I_TICK + 1;
-// Every lit particle has a dark twin at the same place, 1.6x its size, drawn first in the same draw
-// (contrast comes from outline, not glow, so it reads on a light shaft and on tan decking alike).
-const DARK_AT = N_LIT;
+// Only the spark, trail and leash motes have a dark twin. The lead and hit
+// glyphs draw their own ink, and the assembly burst is purely additive.
 const UNDER_SCALE = 1.6;
 const UNDER_ALPHA = 0.78;
-export const RETICLE_PARTICLES = N_LIT * 2;
+export const RETICLE_PARTICLES = I_BURST + N_LIT + 1; // one final slot for the free pointer
 
-const ARM_PX = [11, 16.5, 22];
 const CORE_PX = 7.5;
-// The lead glyph and its hit ticks are one point sprite each, drawn by shape id in the same shader.
-const SHAPE_DISC = 0; const SHAPE_GLYPH = 1; const SHAPE_TICK = 2;
+const SHAPE_INK = -1, SHAPE_DISC = 0, SHAPE_GLYPH = 1, SHAPE_TICK = 2, SHAPE_POINTER = 3;
 const GLYPH_PX = 34;
 const TICK_PX = 54;
 export const HIT_TICK_S = Object.freeze({ shield: 0.13, hull: 0.13, kill: 0.24 });
@@ -78,57 +71,58 @@ const HIT_COLOR = {
   kill: new THREE.Color(1.0, 0.85, 0.55),
 };
 const GLYPH_COLOR = new THREE.Color(0.9, 0.98, 1.0);
-const ARM_SIZE_PX = 3.6;
 const NEUTRAL = new THREE.Color(0.72, 0.95, 1.0);
-const TAU = Math.PI * 2;
-/** Particle sizes above are in nominal px; the soft falloff of a point sprite needs about this much to read. */
 const SIZE_SCALE = 2.6;
 
-const POINT_VERT = /* glsl */`
-attribute float aAlpha;
-attribute float aSize;
-attribute vec3 aTint;
-attribute float aDark;
-attribute float aShape;
-uniform float uDpr;
-varying float vDark;
+const MARK_VERT = /* glsl */`
+attribute vec4 aMark;
+attribute vec4 aColor;
+uniform vec2 uRes;
+uniform vec2 uPixelScale;
+varying vec2 vCorner;
 varying float vShape;
 varying float vPx;
 varying float vAlpha;
 varying vec3 vTint;
 varying float vHot;
 void main() {
-  vAlpha = aAlpha;
-  vTint = aTint;
-  vDark = aDark;
-  vShape = aShape;
-  vPx = aSize;
-  vHot = aSize > 14.0 ? 1.0 : 0.0;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * mv;
-  gl_PointSize = aSize * uDpr;
+  vAlpha = aColor.w;
+  vTint = aColor.rgb;
+  vShape = aMark.w;
+  vPx = aMark.z;
+  vCorner = position.xy;
+  vHot = vPx > 14.0 ? 1.0 : 0.0;
+  vec4 world = vec4(aMark.x, ${RETICLE.y.toFixed(1)}, aMark.y, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * world;
+  vec2 scale = vShape > 2.5 ? 1.0 / uRes : uPixelScale;
+  gl_Position.xy += vCorner * vPx * scale * gl_Position.w;
 }
 `;
 
-const POINT_FRAG = /* glsl */`
+const MARK_FRAG = /* glsl */`
 precision highp float;
 varying float vAlpha;
 varying vec3 vTint;
 varying float vHot;
-varying float vDark;
+varying vec2 vCorner;
 varying float vShape;
 varying float vPx;
 uniform float uDpr;
+${POINTER_INK}
 // Distance (in CSS px) from p to the segment a-b.
 float segPx(vec2 p, vec2 a, vec2 b) {
   vec2 pa = p - a; vec2 ba = b - a;
   return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
 }
 void main() {
+  if (vShape > 2.5) {
+    drawPointer(vec2(vCorner.x, -vCorner.y) * (0.5 * vPx));
+    return;
+  }
   if (vShape > 0.5) {
     // Hard glyphs: coverage from exact line distances, a firm dark under-stroke around a lit line,
     // so they read on a light shaft and on tan decking alike. Lit adds light, ink takes it away.
-    vec2 p = (gl_PointCoord - 0.5) * vPx; p.y = -p.y;   // CSS px from the centre, y up
+    vec2 p = vCorner * (0.5 * vPx); // CSS px from the centre, y up
     float aa = 0.75 / uDpr;
     float lit = 0.0;
     float ink = 0.0;
@@ -157,10 +151,9 @@ void main() {
     gl_FragColor = vec4(vTint * lit * vAlpha, ink * vAlpha);
     return;
   }
-  vec2 q = gl_PointCoord - 0.5;
-  float d = length(q) * 2.0;
+  float d = length(vCorner);
   if (d > 1.0 || vAlpha <= 0.002) discard;
-  if (vDark > 0.5) {
+  if (vShape < -0.5) {
     // The under-stroke: a firm dark disc that darkens what is under it (premultiplied: ink colour, alpha = ink).
     float ink = vAlpha * smoothstep(1.0, 0.62, d);
     gl_FragColor = vec4(vTint * ink, ink);
@@ -187,32 +180,17 @@ export function createTargetReticle({
   // The hand-open / death hide (frameMarks.js): one fade scalar for the sigil, pointer and lead glyph.
   const marksFade = createMarksFade();
 
-  // ---- the one Points draw ----
-  const positions = new Float32Array(RETICLE_PARTICLES * 3);
-  const tints = new Float32Array(RETICLE_PARTICLES * 3);
-  const alphas = new Float32Array(RETICLE_PARTICLES);
-  const sizes = new Float32Array(RETICLE_PARTICLES);
-  const darks = new Float32Array(RETICLE_PARTICLES);
-  darks.fill(1, DARK_AT);
-  // Dark twins first, lit particles on top: one indexed draw, no second call.
-  const order = new Uint16Array(RETICLE_PARTICLES);
-  for (let i = 0; i < N_LIT; i++) { order[i] = DARK_AT + i; order[DARK_AT + i] = i; }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setIndex(new THREE.BufferAttribute(order, 1));
-  geometry.setAttribute('aDark', new THREE.BufferAttribute(darks, 1));
-  const shapes = new Float32Array(RETICLE_PARTICLES);
-  shapes[I_GLYPH] = SHAPE_GLYPH; shapes[I_TICK] = SHAPE_TICK;
-  geometry.setAttribute('aShape', new THREE.BufferAttribute(shapes, 1));
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute('aTint', new THREE.BufferAttribute(tints, 3).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1).setUsage(THREE.DynamicDrawUsage));
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  const pointer = createFreePointer();
+  const sight = createSightMarks(THREE, I_BURST, N_LIT + 1);
+  const { geometry } = sight;
+  const alphas = new Float32Array(N_LIT);
+  const viewport = new THREE.Vector4();
+  const pixelScale = new THREE.Vector2(1 / 1280, 1 / 800);
   const material = new THREE.ShaderMaterial({
     name: 'sf-target-reticle',
-    uniforms: { uDpr: { value: 1 } },
-    vertexShader: POINT_VERT,
-    fragmentShader: POINT_FRAG,
+    uniforms: { ...pointer.uniforms, uPixelScale: { value: pixelScale } },
+    vertexShader: MARK_VERT,
+    fragmentShader: MARK_FRAG,
     transparent: true,
     depthTest: false,
     depthWrite: false,
@@ -226,7 +204,13 @@ export function createTargetReticle({
     blendDstAlpha: THREE.OneFactor,
     toneMapped: false,
   });
-  const points = new THREE.Points(geometry, material);
+  const points = new THREE.Mesh(geometry, material);
+  // Match point-sprite sizing even when the flight render target is scaled.
+  points.onBeforeRender = (renderer) => {
+    renderer.getCurrentViewport(viewport);
+    const dpr = material.uniforms.uDpr.value;
+    pixelScale.set(dpr / Math.max(1, viewport.z), dpr / Math.max(1, viewport.w));
+  };
   points.frustumCulled = false;
   points.renderOrder = RETICLE.renderOrder;
   points.visible = false;
@@ -234,8 +218,6 @@ export function createTargetReticle({
   const group = new THREE.Group();
   group.name = 'sf-target-reticle-group';
   group.add(points);
-  const pointer = createFreePointer({ renderOrder: RETICLE.renderOrder });
-  group.add(pointer.mesh);
   if (scene && scene.add) scene.add(group);
 
   // ---- main-thread pointer (the sim's aimWorld lags at near-freeze) ----
@@ -338,23 +320,16 @@ export function createTargetReticle({
   setLockColors(lockKlass);
 
   function put(i, x, z, a, s, c) {
-    const k = i * 3;
-    positions[k] = x; positions[k + 1] = RETICLE.y; positions[k + 2] = z;
-    tints[k] = c.r; tints[k + 1] = c.g; tints[k + 2] = c.b;
-    alphas[i] = a; sizes[i] = s * SIZE_SCALE;
-    const j = DARK_AT + i; const m = j * 3;
-    tints[m] = 8 / 255; tints[m + 1] = 10 / 255; tints[m + 2] = 16 / 255;
-    positions[m] = x; positions[m + 1] = RETICLE.y; positions[m + 2] = z;
-    alphas[j] = i >= I_BURST ? 0 : a * UNDER_ALPHA; sizes[j] = s * SIZE_SCALE * UNDER_SCALE;
+    alphas[i] = a;
+    if (a <= 0.002) return;
+    const px = s * SIZE_SCALE;
+    if (i < I_BURST) sight.add(x, z, px * UNDER_SCALE, SHAPE_INK, 8 / 255, 10 / 255, 16 / 255, a * UNDER_ALPHA);
+    sight.add(x, z, px, SHAPE_DISC, c.r, c.g, c.b, a);
   }
   function putShape(i, x, z, a, px, c) {
-    const k = i * 3;
-    positions[k] = x; positions[k + 1] = RETICLE.y; positions[k + 2] = z;
-    tints[k] = c.r; tints[k + 1] = c.g; tints[k + 2] = c.b;
-    alphas[i] = a; sizes[i] = px;
-    alphas[DARK_AT + i] = 0;
+    alphas[i] = a;
+    sight.add(x, z, px, i === I_GLYPH ? SHAPE_GLYPH : SHAPE_TICK, c.r, c.g, c.b, a);
   }
-  function hideRange(from, n) { for (let i = from; i < from + n; i++) { alphas[i] = 0; alphas[DARK_AT + i] = 0; } }
 
   function resolveSubject(st, localize) {
     const s = resolve(st);
@@ -399,6 +374,8 @@ export function createTargetReticle({
     // fade is stepped on the same wall clock so it leaves while the world is held behind the cards.
     const marks = marksFade.update(state, step);
     sigil.setFade(marks);
+    sight.reset();
+    alphas.fill(0);
     material.uniforms.uDpr.value = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const flightOn = typeof document !== 'undefined' && document.body
       && document.body.classList.contains('sf-flight-pointer');
@@ -430,10 +407,8 @@ export function createTargetReticle({
         sigilOn = true;
         // Pad, touch and combat-stick play: no pointer to draw, but the lock still shows where the
         // guns meet the target and flashes landed hits, on the same glyph the mouse sees.
-        alphas.fill(0);
         placeGlyph(only, reduced, marks);
-        points.visible = true;
-        for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
+        points.visible = sight.flush();
       } else {
         const prevId = lockId;
         const aw = state.input && state.input.aimWorld;
@@ -441,10 +416,8 @@ export function createTargetReticle({
         if (flashing) {
           // No lock, but a landed hit still confirms at the gunsight (pad, stick, autofire).
           localize(aw.x, aw.z, pl); cx = pl.x; cz = pl.z; mode = 'free';
-          alphas.fill(0);
           placeGlyph(null, reduced, marks);
-          points.visible = true;
-          for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
+          points.visible = sight.flush();
         } else if (points.visible) points.visible = false;
         if (lockId != null) { fireLockCue('break', prevId); lockId = null; lockLanded = false; mode = 'free'; hasPos = false; colorMix = 1; offX = offZ = leanX = leanZ = 0; }
         if (sigilOn) dropSigil(state, prevId, step);
@@ -537,9 +510,9 @@ export function createTargetReticle({
 
     // ---- particles ----
     draw(step, reduced, wpp, sub, marks);
-    for (const name of ['position', 'aTint', 'aAlpha', 'aSize']) geometry.attributes[name].needsUpdate = true;
+    if (pointer.visible) sight.add(cx, cz, 2 * FREE_POINTER.halfPx, SHAPE_POINTER, 1, 1, 1, 1);
     const show = cursor.ok || mode !== 'free';
-    points.visible = show;
+    points.visible = sight.flush() && show;
     live = show && cursor.ok;
     if (render) render.worldPointerLive = live;
     return show;
@@ -585,18 +558,14 @@ export function createTargetReticle({
     put(I_CORE, cx, cz, showSpark ? sparkA : 0, CORE_PX, tint);
     const ptrA = (cursor.ok || mode !== 'free') && gather > 0.02 ? Math.min(1, gather * 1.4) : 0;
     const flashCalm = !!(stateRef && stateRef.settings && stateRef.settings.video && stateRef.settings.video.flashReduce);
-    pointer.draw(cx, RETICLE.y, cz, screen.x, screen.y, step, clock, ptrA * marks, 0.45 + 0.55 * gather, reduced, flashCalm);
-
-    // The old crosshair arms are retired: the free pointer is drawn by freePointer.js.
-    hideRange(I_ARM, N_ARM);
+    pointer.draw(screen.x, screen.y, step, clock, ptrA * marks, 0.45 + 0.55 * gather, reduced, flashCalm);
 
     // Comet tail behind the core while it moves (free and sweep).
     const vx = cx - px; const vz = cz - pz;
     const sp = Math.hypot(vx, vz);
     const moving = !reduced && mode === 'sweep' && sp > 0.4 * wpp;
-    for (let t = 0; t < N_TRAIL; t++) {
+    for (let t = 0; moving && t < N_TRAIL; t++) {
       const i = I_TRAIL + t;
-      if (!moving) { alphas[i] = 0; alphas[DARK_AT + i] = 0; continue; }
       const k = (t + 1) / (N_TRAIL + 1);
       const len = Math.min(sp * 5, 70 * wpp);
       put(i, cx - (vx / sp) * len * k, cz - (vz / sp) * len * k, 0.8 * (1 - k), 3.2 * (1 - k * 0.6), tint2);
@@ -607,9 +576,8 @@ export function createTargetReticle({
     const leashOn = mode === 'locked' && sub && lean > 0.35 * wpp;
     const tailLed = leashOn ? leadOffset(sub) : null;
     const tx = leanX + (tailLed ? tailLed.dx : 0); const tz = leanZ + (tailLed ? tailLed.dz : 0);
-    for (let t = 0; t < N_TAIL; t++) {
+    for (let t = 0; leashOn && t < N_TAIL; t++) {
       const i = I_TAIL + t;
-      if (!leashOn) { alphas[i] = 0; alphas[DARK_AT + i] = 0; continue; }
       const k = t / N_TAIL;
       // The spring sags slightly: motes bow sideways in proportion to the stretch, a little more at the middle.
       const bow = Math.sin(k * Math.PI) * Math.min(0.12, lean * 0.0015);
@@ -623,9 +591,9 @@ export function createTargetReticle({
     // Assembly burst: motes run out from the centre to the rim as the circle draws itself.
     const burstOn = mode === 'locked' && burstT < RETICLE.burstS && sub;
     if (burstOn) burstT += step;
+    if (!burstOn || burstT >= RETICLE.burstS) return;
     for (let b = 0; b < N_BURST; b++) {
       const i = I_BURST + b;
-      if (!burstOn || burstT >= RETICLE.burstS) { alphas[i] = 0; alphas[DARK_AT + i] = 0; continue; }
       const u = burstT / RETICLE.burstS;
       const rim = sigilRadius(sub.radius, lockKlass === SIGIL_CLASS.CARGO ? 2.4 : 3) * 0.92;
       const ang = b * 2.399963 + (b & 1 ? 0.5 : 0);
@@ -651,7 +619,6 @@ export function createTargetReticle({
         for (const [type, fn] of events) eventTarget.removeEventListener(type, fn, { capture: true });
       }
       group.removeFromParent();
-      pointer.dispose();
       geometry.dispose();
       material.dispose();
       sigil.dispose();
@@ -671,8 +638,8 @@ export function createTargetReticle({
       I_GLYPH, I_TICK, I_CORE,
       points,
       alphas,
-      sizes,
-      positions,
+      get pointerVisible() { return pointer.visible; },
+      I_TAIL, I_BURST,
       screen,
     },
   };
