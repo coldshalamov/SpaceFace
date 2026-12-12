@@ -18,6 +18,7 @@ test('the source simulation worker boots without browser import maps or graphics
       assert.ok(!edge.external, next);
       assert.ok(!/^(?:scripts|src\/testing)\//.test(edge.path), next);
       assert.ok(!/^src\/(?:ui\/masslineHud|render\/(?:residencyManager|feel|cameraDirector|snapshotFence))\.js$/.test(edge.path), next);
+      assert.ok(!/^src\/(?:systems\/(?:touch|mobile\/(?:bridge|view))|data\/arsenalPresentation)\.js$/.test(edge.path), next);
       paths.set(edge.path, next);
     }
   }

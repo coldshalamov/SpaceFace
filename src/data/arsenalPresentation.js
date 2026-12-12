@@ -16,7 +16,6 @@
 //
 // Pure reads: no bus, no DOM, no writes to `state`. Cached on the fitting / mode / binding
 // signature (`createArsenalPresentation`); readiness is live and recomputed on every read.
-import { entityIndexLane } from '../core/entityIndexRead.js';
 import { arsenalSentence } from './arsenalIdentity.js';
 import { FIELD_DEFS } from './fields.js';
 import { GYRE_SNARE } from './gyreSnare.js';
@@ -25,7 +24,7 @@ import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { WEAPONS } from './weapons.js';
 import { MODULES } from './modules.js';
 import { massline2Flag } from './featureFlags.js';
-import { resolveImpulseChargeCapacity } from './impulseChargeReadModel.js';
+import { armedOrdnanceCounts, resolveImpulseChargeCapacity, arsenalTimeS as simNow } from './impulseChargeReadModel.js';
 import { swarmCallinById, swarmCallinCount } from './swarmDraft.js';
 import { ATTACK_TRAIT_BY_ID } from './attackTraits.js';
 import {
@@ -39,7 +38,6 @@ import { cloakTimeS, fittedCloakModule } from '../systems/cloak.js';
 import { resolveActionCodes, formatBindingCode } from '../data/inputBindingLabels.js';
 import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { compileAttackSpec, describeAttackMetrics } from '../combat/attackSpec.js';
-import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { arsenalGlyphSource } from '../ui/orrery/arsenalGlyphs.js';
 import { counted } from '../core/numberFormat.js';
 
@@ -60,7 +58,6 @@ export const ARSENAL_BINDING_ACTIONS = Object.freeze([...Object.values(ARSENAL_V
 const OWN_DIGIT = Object.freeze({ pull: 'Digit1', shove: 'Digit2', pin: 'Digit3', bomb: 'Digit4', rig: 'Digit5' });
 const LOCK_KEYS = new Set(['NumLock', 'CapsLock', 'ScrollLock']);
 
-const simNow = (state) => (Number.isFinite(state && state.simTime) ? state.simTime : finite(state && state.tick) / 60);
 
 // ── bindings ────────────────────────────────────────────────────────────────────────────────────
 
@@ -90,32 +87,7 @@ function bindingFor(bindings, action, ownDigit) {
   return { action, codes, label: formatBindingCode(preferred), all, bound: true };
 }
 
-// — armed explosives (what a second Bomb press will set off; R17) ───────────────────────────────
-
-/**
- * Count the explosives a Bomb press will detonate, by the owners' own predicates:
- * armed sticky impulse charges (impulseCharges `_handleDetonate`), armed drift bombs
- * (bombs `commandDetonate`: phase 'drift', not retired, past its arming time) and planted
- * sticky-detonator charges (emergentPrimitives `detonateStickies`).
- */
-export function armedOrdnanceCounts(state, nowS = simNow(state)) {
-  const owner = state && state.playerId;
-  let charges = 0;
-  for (const e of indexedTypeScan(state, 'charges')) {
-    if (e && e.alive && e.type === 'charge' && e.data && e.data.ownerId === owner && e.data.armed) charges += 1;
-  }
-  let bombs = 0;
-  const source = entityIndexLane(state, 'bombs')
-    || ((state && state.entityList) || []);
-  for (const e of source) {
-    if (!e || !e.alive || e.type !== 'bomb' || !e.data) continue;
-    if (e.data.ownerId === owner && e.data.phase === 'drift' && !e.data.retired && nowS >= e.data.armedAt) bombs += 1;
-  }
-  let plants = 0;
-  const stickies = state && state.emergent && state.emergent.stickies;
-  if (Array.isArray(stickies)) for (const s of stickies) if (s && s.armed && s.ownerId === owner) plants += 1;
-  return { charges, bombs, plants, total: charges + bombs + plants };
-}
+export { armedOrdnanceCounts } from './impulseChargeReadModel.js';
 
 // ── the effective BOMB action ───────────────────────────────────────────────────────────────────
 

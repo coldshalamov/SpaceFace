@@ -80,7 +80,7 @@ import {
   shapePadAxis,
   shapePadVector,
 } from './gamepad.js';
-import { createTouch } from './touch.js';
+import { createLaneTouchReducer } from './mobile/laneTouchReducer.js';
 import { createMasslineInputGrammar } from './masslineInputGrammar.js';
 import { wrapAngle } from '../core/rng.js';
 import { massline2Flag, travelFlag } from '../data/featureFlags.js';
@@ -90,7 +90,7 @@ import { resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
 import { FLIGHT_CORE_KEYS, isSwarmControls } from '../data/swarmControls.js';
 import { contextActionAllowed, contextStockBindings } from '../data/inputContexts.js';
-import { armedOrdnanceCounts } from '../data/arsenalPresentation.js';
+import { armedOrdnanceCounts } from '../data/impulseChargeReadModel.js';
 import {
   POWER_VERBS, bombUsesCharge, powerVerbFor, powerUsesReleasePreview, savedCodesForPower, setHeldPower,
 } from './powerVerbs.js';
@@ -1224,7 +1224,7 @@ export const input = {
 
     // Touch layer (P1-12): virtual dual-stick + buttons for touchscreens. Auto-detects on touch
     // devices; the overlay is built lazily. Merged below alongside gamepad so gameplay is unchanged.
-    this.touch = createTouch(ctx);
+    this.touch = ctx.createTouch ? ctx.createTouch(ctx) : createLaneTouchReducer();
     ctx.touch = this.touch;
     this.touch.autoDetect();
 

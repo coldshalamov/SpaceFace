@@ -1,8 +1,43 @@
 // Read-only impulse-charge rules shared by the simulation owner and presentation.
 // Keep planning and fitting projections here so preview consumers do not load the tick system.
+import { entityIndexLane } from '../core/entityIndexRead.js';
+import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { MODULES } from './modules.js';
 import { massline2Flag } from './featureFlags.js';
+
+export function arsenalTimeS(state) {
+  if (Number.isFinite(state?.simTime)) return state.simTime;
+  const tick = Number(state?.tick);
+  return Number.isFinite(tick) ? tick / 60 : 0;
+}
+
+// — armed explosives (what a second Bomb press will set off; R17) ───────────────────────────────
+
+/**
+ * Count the explosives a Bomb press will detonate, by the owners' own predicates:
+ * armed sticky impulse charges (impulseCharges `_handleDetonate`), armed drift bombs
+ * (bombs `commandDetonate`: phase 'drift', not retired, past its arming time) and planted
+ * sticky-detonator charges (emergentPrimitives `detonateStickies`).
+ */
+export function armedOrdnanceCounts(state, nowS = arsenalTimeS(state)) {
+  const owner = state && state.playerId;
+  let charges = 0;
+  for (const e of indexedTypeScan(state, 'charges')) {
+    if (e && e.alive && e.type === 'charge' && e.data && e.data.ownerId === owner && e.data.armed) charges += 1;
+  }
+  let bombs = 0;
+  const source = entityIndexLane(state, 'bombs')
+    || ((state && state.entityList) || []);
+  for (const e of source) {
+    if (!e || !e.alive || e.type !== 'bomb' || !e.data) continue;
+    if (e.data.ownerId === owner && e.data.phase === 'drift' && !e.data.retired && nowS >= e.data.armedAt) bombs += 1;
+  }
+  let plants = 0;
+  const stickies = state && state.emergent && state.emergent.stickies;
+  if (Array.isArray(stickies)) for (const s of stickies) if (s && s.armed && s.ownerId === owner) plants += 1;
+  return { charges, bombs, plants, total: charges + bombs + plants };
+}
 
 const CHARGE_BY_ID = new Map(Object.entries(IMPULSE_CHARGES));
 const MODULE_BY_ID = new Map(MODULES.map((module) => [module.id, module]));

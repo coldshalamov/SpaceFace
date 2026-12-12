@@ -1,3 +1,4 @@
+import { createTouch } from '../src/systems/touch.js';
 // SF-276 — focus loss releases held controls and never replays stale edge actions.
 // The DOM adapter and native focus pause funnel into releaseHeldControls. Assertions pin the
 // COMMITTED contract consumers read (state.input.moveX/moveZ/turnIntent/fire/boost/brake,
@@ -87,7 +88,7 @@ function makeFixture(mobileSeams) {
   const bus = createBus();
   bus.on('input:worldGestureCancelled', (payload) => events.push({ type: 'worldGestureCancelled', payload }));
   const host = Object.create(input);
-  host.init({ state, bus, mobileSeams, helpers: { raycastToPlane: () => ({ x: 0, z: 0 }) } });
+  host.init({ state, bus, createTouch, mobileSeams, helpers: { raycastToPlane: () => ({ x: 0, z: 0 }) } });
   const step = (n = 1) => {
     for (let i = 0; i < n; i += 1) { state.tick += 1; host.update(1 / 60, state); }
   };
@@ -111,14 +112,14 @@ test('SF-276 window blur releases held thrust, boost, and fire before the next t
   const { dom, state, host, step, keydown, assertNeutralCommitted } = makeFixture();
   try {
     keydown('KeyW');            // forward thrust
-    keydown('KeyD');            // strafe
+    keydown('KeyD');            // yaw
     keydown('ShiftLeft');       // boost
     dom.canvasTarget.dispatch('mousedown', { button: 0, target: dom.canvasTarget, clientX: 640, clientY: 400 });
     step();
     assert.notEqual(state.input.moveZ, 0, 'held W commands thrust');
     assert.equal(state.input.boost, true, 'held Shift commands boost');
     assert.equal(state.input.fire, true, 'held LMB commands fire');
-    assert.notEqual(state.input.moveX, 0, 'held D commands strafe');
+    assert.notEqual(state.input.turnIntent, 0, 'held D commands yaw');
 
     // The window blurs; the OS never delivers the keyup/mouseup for these holds.
     dom.windowTarget.dispatch('blur');

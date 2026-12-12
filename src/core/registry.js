@@ -31,6 +31,7 @@ import { survivalWave } from '../systems/survivalWave.js';
 import { survivalRun } from '../systems/survivalRun.js';
 import { physics } from './physics.js';
 import { input } from '../systems/input.js';
+import { createTouch } from '../systems/touch.js';
 import { autoTargetAssist } from '../systems/autoTargetAssist.js';
 import { flybyFocus } from '../systems/flybyFocus.js';
 import { scanner, setScannerSiteProjectionSource } from '../systems/scanner.js';
@@ -665,6 +666,8 @@ function buildRegistrySystemLookup(aiSlot, flightSlot) {
 
 export function createRegistry(ctx) {
   if (ctx?.simLane === 'worker') return createPresentationRegistry(ctx);
+  // The main-realm host owns the deck. The worker only reduces resolved touch frames.
+  ctx.createTouch = createTouch;
   // The bore dead-drop cannot import the law system (cycle through combat and cargo): it gets the witness query here.
   setDeadDropWitnessSource(lawWitnessesNear);
   // The scanner cannot import the asteroid-site owner (cycle through drill, cargo and combat): same seam.
