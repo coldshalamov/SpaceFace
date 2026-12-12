@@ -209,6 +209,44 @@ test('the same strike rotates a higher inertia hull less, up to the hitstun and 
   assert.equal(tumbleYawKick(-1, 10, 300, 150, 5.75, 4), 0.25);
 });
 
+test('wing strikes bank in opposite directions on the presented clock, even between worker samples', () => {
+  withTumbleFlags(() => {
+    const poses = [];
+    for (const z of [-12, 12]) {
+      const victim = makeShip(7);
+      const sim = createSimHarness([victim]);
+      try {
+        const leverArm = measureHitLeverArm(victim, { x: 1, z: 0 }, { pos: { x: 0, z } });
+        publishHitstunImpulse(sim.bus, { source: 'weapon', victimId: victim.id, attackerId: 1,
+          attackerMass: 33, victimMass: victim.mass, deltaV: 82, dirX: 1, dirZ: 0, leverArm });
+        sim.step(24);
+        const { state } = sim;
+        const sample = state.combat.tumble[victim.id];
+        assert.equal(sample.phase, 'over');
+        const present = (dt, offset) => {
+          updateShipPitchPresentation(state, dt, sample.updatedAt + offset);
+          return [victim.pitch, victim.bank];
+        };
+        const previous = present(1 / 60, -DT);
+        const current = present(1 / 60, 0);
+        const coast = present(1 / 60, DT);
+        assert.ok(previous[0] > current[0] && current[0] > coast[0], 'phase advances on both sides of the sample');
+        assert.deepEqual(present(1 / 30, DT), coast);
+        assert.deepEqual(present(0, DT), coast);
+        assert.ok(Math.abs(current[1]) > 0.2 && Math.sign(current[1]) === Math.sign(leverArm));
+        poses.push(current);
+        const pos = { ...victim.pos };
+        state.settings.video.motionReduce = true;
+        const quiet = present(DT, 0);
+        assert.ok(Math.abs(quiet[1]) <= 0.16 && Math.sign(quiet[1]) === Math.sign(leverArm));
+        assert.deepEqual(present(DT, 0.08), quiet);
+        assert.deepEqual(victim.pos, pos);
+      } finally { sim.destroy(); }
+    }
+    assert.ok(Math.abs(poses[0][1] + poses[1][1]) < 1e-6);
+  });
+});
+
 test('port, centre and starboard hits compose through the real torque queue before physics consumes it', () => {
   withTumbleFlags(() => {
     const victim = makeShip(2);

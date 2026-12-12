@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { bootRealPath } from '../realPath.mjs';
 import { writeNpcIntent } from './feel.hitstun_curve.mjs';
-import { queuePhysicsImpulse, readPhysicsTelemetry } from '../../../../src/core/physicsAuthority.js';
+import { queuePhysicsImpulse, readPhysicsTelemetry, requestPhysicsTelemetry } from '../../../../src/core/physicsAuthority.js';
 import { resolveFlightProfile } from '../../../../src/core/flightDynamics.js';
 import { tumbleStates } from '../../../../src/systems/tumbleStates.js';
 import { vfx } from '../../../../src/render/vfx.js';
@@ -127,6 +127,7 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
 
   const victim = host.state.entities.get(2);
   if (!victim) throw new Error('feel.tumble_trail: victim entity 2 not found');
+  requestPhysicsTelemetry(victim);
   victim.radius = 24; // ribbon-eligible medium-large ship
 
   const scene = new THREE.Scene();

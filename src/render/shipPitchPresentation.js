@@ -334,8 +334,8 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       TUMBLE_BODY_OPTS.flipSpin = loss.flipSpin;
       TUMBLE_BODY_OPTS.leverArm = loss.leverArm;
       TUMBLE_BODY_OPTS.simTime = now;
-      TUMBLE_BODY_OPTS.elapsedS = loss.elapsedS;
-      TUMBLE_BODY_OPTS.remainS = loss.remainS;
+      TUMBLE_BODY_OPTS.elapsedS = loss.startedAt == null ? loss.elapsedS : Math.max(0, now - loss.startedAt);
+      TUMBLE_BODY_OPTS.remainS = loss.until == null ? loss.remainS : Math.max(0, loss.until - now);
       TUMBLE_BODY_OPTS.motionReduce = motionReduce;
       TUMBLE_BODY_OPTS.phaseBias = Number(entity.id) % 17;
       TUMBLE_BODY_OPTS.flightBank = 0;

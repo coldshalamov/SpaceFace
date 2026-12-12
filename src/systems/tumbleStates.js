@@ -24,7 +24,7 @@ import {
   WELL_TUMBLE_KIND,
   isRecovering,
   readTumbleStatus,
-  TUMBLE_STATUS_ID,
+  TUMBLE_STATUS_ID, tumbleAxis,
 } from '../combat/tumbleStatus.js';
 import {
   HITSTUN_CHAIN_LAW,
@@ -635,14 +635,13 @@ export const tumbleStates = {
         inertia, currentSpin, law.entrySpin);
     const spin = Math.abs(currentSpin + yawKick);
     const flipSpin = Number.isFinite(law.flipSpin) ? law.flipSpin : law.entrySpin;
-    const axes = resolveImpulseFlipVelocities({
-      dirX: dirLen > 1e-6 ? finite(input.dirX, 0) / dirLen : finite(velX + impulseX, 0),
-      dirZ: dirLen > 1e-6 ? finite(input.dirZ, 0) / dirLen : finite(velZ + impulseZ, 0),
-      rot: finite(victim.rot, startRot),
-      hitSide: resolvedHitSide,
-      leverArm: measuredLeverArm,
-      flipSpin,
-    });
+    const axes = tumbleAxis(
+      dirLen > 1e-6 ? finite(input.dirX, 0) : velX + impulseX,
+      dirLen > 1e-6 ? finite(input.dirZ, 0) : velZ + impulseZ,
+      finite(victim.rot, startRot), resolvedHitSide, measuredLeverArm, FLIP_AXIS,
+    );
+    const rollRate = Math.max(0, flipSpin) * axes.roll;
+    const pitchRate = Math.max(0, flipSpin) * axes.pitch;
     const prevRecover = victim.data && victim.data.tumbleRecover ? victim.data.tumbleRecover : null;
     const prevData = existing && existing.data ? existing.data : prevRecover;
     const hasCarry = !!(prevData && Number.isFinite(prevData.pitchAngle) && Number.isFinite(prevData.rollAngle));
@@ -651,11 +650,11 @@ export const tumbleStates = {
     const startPitchVel = hasCarry ? finite(prevData.pitchVel, 0) : 0;
     const startRollVel = hasCarry ? finite(prevData.rollVel, 0) : 0;
     const targetPitchVel = hasCarry
-      ? clamp(startPitchVel * 0.45 + axes.pitchVel, -7.8, 7.8)
-      : axes.pitchVel;
+      ? clamp(startPitchVel * 0.45 + pitchRate, -7.8, 7.8)
+      : pitchRate;
     const targetRollVel = hasCarry
-      ? clamp(startRollVel * 0.45 + axes.rollVel, -6.2, 6.2)
-      : axes.rollVel;
+      ? clamp(startRollVel * 0.45 + rollRate, -6.2, 6.2)
+      : rollRate;
     const inDurationS = hasCarry
       ? Math.max(1 / 60, Math.round(kin.inDurationS * 0.65 * 60) / 60)
       : kin.inDurationS;
@@ -1231,41 +1230,7 @@ export function overshootSettleCurve(s) {
   return 1 - rem * rem * Math.cos(1.25 * Math.PI * t);
 }
 
-function resolveImpulseFlipVelocities({ dirX, dirZ, rot, hitSide, leverArm, flipSpin }) {
-  let dx = finite(dirX, 0);
-  let dz = finite(dirZ, 0);
-  const len = Math.hypot(dx, dz);
-  if (len > 1e-6) {
-    dx /= len;
-    dz /= len;
-  } else {
-    dx = Math.cos(finite(rot, 0));
-    dz = Math.sin(finite(rot, 0));
-  }
-  const r = finite(rot, 0);
-  const cosR = Math.cos(r);
-  const sinR = Math.sin(r);
-  // Impulse vector projected into ship-local axes (+X nose, +Z starboard).
-  const localFwd = dx * cosR + dz * sinR;
-  const localLat = -dx * sinR + dz * cosR;
-  const side = hitSide === -1 ? -1 : 1;
-  const armAbs = Number.isFinite(leverArm) ? clamp(Math.abs(leverArm), 0, 1) : 0.45;
-  // Primary motion is end-over-end around the ship's lateral axis (hull.rotation.z pitch):
-  // struck in the nose (localFwd < 0) -> nose kicks up and over backward (+pitch);
-  // struck in the stern (localFwd > 0) -> nose pitches down and over forward (-pitch);
-  // pure broadside -> deterministic sign from hitSide/lever arm.
-  const pitchDir = Math.abs(localFwd) > 0.15 ? (localFwd < 0 ? 1 : -1) : side;
-  const pitchWeight = 0.72 + 0.28 * Math.abs(localFwd);
-  // Secondary roll coupling from lateral blow (broadside/diagonal shove), amplified by
-  // off-centre lever arm; pure fore/aft strikes pitch cleanly end-over-end with zero barrel roll.
-  const rollDir = Math.abs(localLat) > 0.15 ? (localLat > 0 ? 1 : -1) : side;
-  const rollWeight = clamp(Math.abs(localLat) * (0.45 + 0.25 * armAbs), 0, 0.65);
-  const rate = Math.max(0, finite(flipSpin, 0));
-  return {
-    pitchVel: pitchDir * rate * pitchWeight,
-    rollVel: rollDir * rate * rollWeight,
-  };
-}
+const FLIP_AXIS = { pitch: 0, roll: 0 };
 
 function stepActiveTumbleKinematics(data, dt, now) {
   if (!data || !Number.isFinite(data.pitchAngle) || !Number.isFinite(data.rollAngle)) return;

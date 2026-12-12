@@ -6,7 +6,9 @@
 import { INACTIVE_TUMBLE_VFX_PLAN } from './inactiveVfxPlan.js';
 import { worldNowFor } from './worldFrame.js';
 
-export const TUMBLE_STATUS_ID = 'status_tumbling';
+import { TUMBLE_STATUS_ID, tumbleAxis } from '../combat/tumbleStatus.js';
+export { TUMBLE_STATUS_ID };
+const FALLBACK_AXIS = { pitch: 0, roll: 0 };
 const EMPTY_THROWN_TRAIL_INPUT = Object.freeze({});
 
 /** @typedef {'idle'|'tumbling'|'drifting'|'recovering'} TumbleVisualMode */
@@ -323,7 +325,18 @@ export function resolveTumbleBodyLanguage(input = {}, out = {}) {
   const motionReduce = !!input.motionReduce;
 
   if (mode === 'idle' || motionReduce) {
-    return writeIdleTumbleBodyLanguage(input, out, mode, cause, attackerId, playerCaused, motionReduce);
+    writeIdleTumbleBodyLanguage(input, out, mode, cause, attackerId, playerCaused, motionReduce);
+    if (mode === 'tumbling') {
+      // One restrained tip, no repeated rotations or camera movement. Hold
+      // direction through the coast and hand the same pose to the recovery jets.
+      const lean = clamp01(elapsedS / 0.12);
+      const sign = finite(input.hitSide, 1) < 0 ? -1 : 1;
+      out.bank += sign * 0.16 * lean * (2 - lean);
+      out.deadThruster = lean;
+      out.tumblePhase = lean < 1 ? 'in' : 'over';
+      out.yawSign = sign;
+    }
+    return out;
   }
 
   const currentSpeed = Math.hypot(finite(input.velX, 0), finite(input.velZ, 0));
@@ -345,9 +358,13 @@ export function resolveTumbleBodyLanguage(input = {}, out = {}) {
     pitchVel = finite(input.pitchVel, 0);
     rollVel = finite(input.rollVel, 0);
     const updatedAt = finite(input.updatedAt, simTime);
-    const subDt = Math.max(0, Math.min(0.04, simTime - updatedAt));
-    pitch = input.pitchAngle + pitchVel * subDt;
-    bank = input.rollAngle + rollVel * subDt;
+    // The latest worker sample may lead the frame being displayed. Evaluate the
+    // unwrapped angle on the same timeline as the hull, never by frame count.
+    const dt = Math.max(-0.12, Math.min(0.12, simTime - updatedAt));
+    const drag = Math.max(0, finite(input.tumbleDrag, 0));
+    const travel = drag && input.phase === 'over' ? -Math.expm1(-drag * dt) / drag : dt;
+    pitch = input.pitchAngle + pitchVel * travel;
+    bank = input.rollAngle + rollVel * travel;
     visualSpinRate = Math.hypot(pitchVel, rollVel);
     const inDur = Math.max(0.08, finite(input.inDurationS, 0.14));
     tumblePhase = input.phase === 'in' || elapsedS < inDur ? 'in' : 'over';
@@ -387,21 +404,7 @@ export function resolveTumbleBodyLanguage(input = {}, out = {}) {
       dz = 0;
       len = 1;
     }
-    dx /= len;
-    dz /= len;
-    const rot = finite(input.rot, 0);
-    const cosR = Math.cos(rot);
-    const sinR = Math.sin(rot);
-    const localFwd = dx * cosR + dz * sinR;
-    const localLat = -dx * sinR + dz * cosR;
-    const hitSide = finite(input.hitSide, 1) < 0 ? -1 : 1;
-    const armAbs = Number.isFinite(input.leverArm) ? clamp01(Math.abs(input.leverArm)) : 0.45;
-    const pitchDir = Math.abs(localFwd) > 0.15 ? (localFwd < 0 ? 1 : -1) : hitSide;
-    const pitchWeight = 0.72 + 0.28 * Math.abs(localFwd);
-    const rollDir = Math.abs(localLat) > 0.15 ? (localLat > 0 ? 1 : -1) : hitSide;
-    // Continuous roll comes from lateral impulse (broadside/diagonal shove), not a pure fore/aft
-    // strike; a subtle precession wobble keeps pure end-over-end flips alive in 3D.
-    const rollWeight = Math.min(0.65, Math.abs(localLat) * (0.45 + 0.25 * armAbs));
+    const axis = tumbleAxis(dx, dz, finite(input.rot, 0), input.hitSide, input.leverArm, FALLBACK_AXIS);
 
     if (mode === 'drifting') {
       const driftAngle = Math.sin(simTime * 1.4 + phaseBias) * 0.18;
@@ -417,14 +420,14 @@ export function resolveTumbleBodyLanguage(input = {}, out = {}) {
       const rampWobble = elapsedS > 0 ? 1 - Math.exp(-elapsedS / TUMBLE_ENTRY_TAU_S) : 0;
       const precessionAmp = (0.045 + clamp01(spinBase / 4.5) * 0.04) * rampWobble;
       const precession = Math.sin(simTime * (2.2 + spinBase * 0.85) + phaseBias) * precessionAmp;
-      pitch = pitchDir * angle * pitchWeight;
-      bank = rollDir * angle * rollWeight + precession;
-      pitchVel = pitchDir * rate * pitchWeight;
-      rollVel = rollDir * rate * rollWeight;
+      pitch = axis.pitch * angle;
+      bank = axis.roll * angle + precession;
+      pitchVel = axis.pitch * rate;
+      rollVel = axis.roll * rate;
       visualSpinRate = Math.hypot(pitchVel, rollVel);
       const inDur = Math.max(0.08, finite(input.inDurationS, 0.14));
       tumblePhase = elapsedS < inDur ? 'in' : 'over';
-      flipAxis = Math.abs(pitchWeight) >= Math.abs(rollWeight) * 0.85 ? 'pitch' : 'roll';
+      flipAxis = Math.abs(axis.pitch) >= Math.abs(axis.roll) * 0.85 ? 'pitch' : 'roll';
       deadThruster = tumblePhase === 'in'
         ? clamp01(0.65 + (elapsedS / inDur) * 0.35)
         : 1;
@@ -535,7 +538,8 @@ export function resolveTumbleRecoverPose(input = {}, out = {}) {
   let yawSign;
 
   if (motionReduce) {
-    bank = flightBank;
+    const fade = (1 - t) * (1 - t);
+    bank = flightBank + Math.max(-0.16, Math.min(0.16, finite(input.fromBank, flightBank) - flightBank)) * fade;
     pitch = flightPitch;
     flipVel = 0;
     rollVel = 0;
