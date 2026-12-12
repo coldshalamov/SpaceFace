@@ -31,6 +31,7 @@ import { stationOwnerClass } from '../data/stationOwnerClass.js';
 import { acceptClearanceMesh } from './clearanceQuery.js';
 import { FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL, FLOOR_MARK_SHAPES_PER_KIND } from './floorMarks.js';
 import { presetFor } from './vfxColorLightDirector.js';
+import { mountYardLoader, releaseYardLoader } from './machineVisuals.js';
 
 /** At most this many berth floods are live at once — nearest to the player first. */
 export const BERTH_FLOOD_MAX_LIVE = 4;
@@ -181,6 +182,26 @@ function findWorkingApron(entity, root) {
 
 const FIXTURE_NAME = /Light_Berth_(\d+)/;
 
+// The packaged Helios lenses share one draw. Their semantic marker
+// transforms are identity, so a marker's origin would put all four lamps
+// at the hub. Split the lens vertices by berth quadrant once per geometry.
+const lensCenters = new WeakMap();
+function packedLensCenters(geometry) {
+  let centers = lensCenters.get(geometry);
+  if (centers) return centers;
+  const position = geometry.attributes.position;
+  const boxes = Array.from({ length: 4 }, () => new THREE.Box3());
+  const point = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i);
+    const index = point.z < 0 ? (point.x > 0 ? 0 : 1) : (point.x < 0 ? 2 : 3);
+    boxes[index].expandByPoint(point);
+  }
+  centers = boxes.map(box => box.isEmpty() ? null : box.getCenter(new THREE.Vector3()));
+  lensCenters.set(geometry, centers);
+  return centers;
+}
+
 /** Berth number named by a GLB node, or 0 when the node is not a berth fixture. */
 export function berthFixtureNumber(nodeName) {
   const m = FIXTURE_NAME.exec(String(nodeName || ''));
@@ -253,12 +274,13 @@ export function selectBerthFixtures(fixtures, cx, cz, maxLive = BERTH_FLOOD_MAX_
 }
 
 /** Ramp in over 0.4 s and out over 0.25 s, with Helios's numbered lamps staggered at arrival. */
-export function berthFloodEnvelope(level, wantOn, dt, arrivalAge = Infinity, berth = 1) {
+export function berthFloodEnvelope(level, wantOn, dt, arrivalAge = Infinity, berth = 1, ceiling = 1) {
   const step = Math.max(0, finite(dt));
   let next = finite(level);
   if (wantOn) {
     const age = arrivalAge < 6 ? Math.max(0, arrivalAge - (berth - 1) * 0.5) : Infinity;
-    next = Math.min(next + Math.min(step, age) / BERTH_FLOOD_RAMP_IN_S, age / BERTH_FLOOD_RAMP_IN_S);
+    next = next > ceiling ? Math.max(ceiling, next - step / BERTH_FLOOD_RAMP_OUT_S)
+      : Math.min(ceiling, next + Math.min(step, age) / BERTH_FLOOD_RAMP_IN_S, age / BERTH_FLOOD_RAMP_IN_S);
   } else next -= step / BERTH_FLOOD_RAMP_OUT_S;
   return next < 0 ? 0 : next > 1 ? 1 : next;
 }
@@ -359,8 +381,21 @@ export class StationBerthLightLayer {
 
   _collect(slot, node) {
     if (!slot || !node) return;
+    const mat = node.material;
+    if ((mat?.userData?.spacefaceAuthoredMaterialName || mat?.name) === 'Material_Emissive_Amber_floodlamp'
+        && node.geometry?.attributes?.position && !berthFixtureNumber(node.name)) {
+      const centers = packedLensCenters(node.geometry);
+      const score = node.userData?.spacefaceTags?.lod === 'lod1' ? 5 : 7;
+      for (let i = 0; i < centers.length; i++) {
+        const berth = i + 1;
+        if (centers[i] && !(slot.byBerth.get(berth)?.score >= score)) {
+          slot.byBerth.set(berth, { berth, node, score, local: centers[i] });
+        }
+      }
+      return;
+    }
     const berth = berthFixtureNumber(node.name);
-    if (!berth) return;
+    if (!berth || (node.isObject3D && !node.isMesh && !node.geometry)) return;
     const score = fixtureNodeScore(String(node.name));
     const previous = slot.byBerth.get(berth);
     if (!previous || score > previous.score) {
@@ -375,6 +410,7 @@ export class StationBerthLightLayer {
     const kit = this.mastKit || (this.mastKit = {
       box: new THREE.BoxGeometry(1, 1, 1),
       steel: new THREE.MeshStandardMaterial({ color: 0x353036, roughness: 0.72, metalness: 0.5 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xd39a50, roughness: 0.42, metalness: 0.68 }),
       lens: new THREE.MeshBasicMaterial({ color: new THREE.Color(YARD_SODIUM.color).multiplyScalar(1.7) }),
     });
     for (const mount of apron.mounts) {
@@ -396,11 +432,13 @@ export class StationBerthLightLayer {
       lens.position.y = YARD_MAST_HEIGHT;
       group.add(stem, hood, lens);
       root.add(group);
+      if (!slot.masts.length) mountYardLoader(root, group, kit, mount);
       slot.masts.push({ berth: slot.masts.length + 1, node: lens, group, mount });
     }
   }
 
   _drop(slot) {
+    if (slot.masts.length) releaseYardLoader(slot.root);
     for (const mast of slot.masts) mast.group.removeFromParent();
     slot.masts.length = 0;
     slot.apronMounted = false;
@@ -512,7 +550,8 @@ export class StationBerthLightLayer {
       for (const fixture of (slot.byBerth.size ? slot.byBerth.values() : slot.masts)) {
         const node = fixture.node;
         if (!node?.getWorldPosition) continue;
-        node.getWorldPosition(this._world);
+        if (fixture.local) node.localToWorld(this._world.copy(fixture.local));
+        else node.getWorldPosition(this._world);
         if (!Number.isFinite(this._world.x) || !Number.isFinite(this._world.z)) continue;
         out.push({
           key: berthFixtureKey(slot.stationId, fixture.berth),
@@ -520,8 +559,8 @@ export class StationBerthLightLayer {
           berth: fixture.berth,
           ownerClass: slot.ownerClass,
           deckY: slot.apron ? slot.apron.y + 0.16 : undefined,
-          poolX: fixture.mount ? this._world.x - fixture.mount.x * 0.7 : (lip ? lip.x : undefined),
-          poolZ: fixture.mount ? this._world.z - fixture.mount.z * 0.7 : (lip ? lip.z : undefined),
+          poolX: fixture.mount ? this._world.x - fixture.mount.x * 0.7 : lip && (lip.x + this._world.x) * 0.5,
+          poolZ: fixture.mount ? this._world.z - fixture.mount.z * 0.7 : lip && (lip.z + this._world.z) * 0.5,
           poolRadius: fixture.mount?.poolRadius,
           x: this._world.x,
           y: this._world.y,
@@ -543,6 +582,7 @@ export class StationBerthLightLayer {
     if (this.mastKit) {
       this.mastKit.box.dispose();
       this.mastKit.steel.dispose();
+      this.mastKit.brass.dispose();
       this.mastKit.lens.dispose();
       this.mastKit = null;
     }

@@ -127,6 +127,31 @@ test('reduced motion halves amplitude but keeps the reach direction', () => {
   assert.ok(Math.abs(half.yaw * 2 - full.yaw) < 1e-6, `half amplitude: ${half.yaw} vs ${full.yaw}`);
 });
 
+test('packed armor and warm running lights stay rigid and unknown duty has no guessed yaw', () => {
+  const tracker = createInfrastructureMotionTracker();
+  const b = bus();
+  tracker.bindEvents(b);
+  const { g, arm } = stationMesh();
+  const skins = ['LOD0_Armor', 'LOD1_Lights_Warm'].map(name => {
+    const node = new THREE.Group();
+    node.name = name;
+    g.add(node);
+    return node;
+  });
+  const entity = station();
+  tracker.updateStationMotion(entity, g, 1, 0.016);
+  b.emit('station:sideEvent', { kind: 'hauler_dock', stationId: 'ceres', durationS: 10, bearing: 0.5 });
+  tracker.updateStationMotion(entity, g, 5, 0.016);
+  assert.ok(arm.rotation.y > 0.1);
+  assert.ok(skins.every(node => node.rotation.y === 0 && node.rotation.z === 0));
+  const unknown = resolveStationArmPose({ duty: 'unmapped', amplitude: 0.7 }, 5, 10, 0.5, false);
+  assert.ok(Object.values(unknown).every(n => n === 0));
+  tracker.prune(new Set());
+  assert.equal(arm.rotation.y, 0.1);
+  assert.equal(tracker.stationArmRecord('ceres'), null);
+  tracker.unbindEvents();
+});
+
 test('no live event, no motion — arms hold their captured base', () => {
   const tracker = createInfrastructureMotionTracker();
   tracker.bindEvents(bus());

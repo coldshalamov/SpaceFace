@@ -8,6 +8,21 @@ function entity(winding = false) {
 function scanner(root) { return root.children.find(child => child.isGroup); }
 function near(actual, expected) { assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`); }
 
+test('the work fleet keeps its open fork, press collar and split crane as shared rigid meshes', () => {
+  for (const [kind, index, count] of [['debris_sorter', 0, 3], ['conservator', 0, 3], ['custodian', 1, 8]]) {
+    const first = buildMachineMesh(kind), next = buildMachineMesh(kind);
+    const part = first.children[index];
+    assert.equal(first.children.length, count);
+    assert.equal(part.geometry, next.children[index].geometry);
+    assert.equal(part.geometry.groups.length, 0, 'merged fittings use one material');
+    part.geometry.computeBoundingBox();
+    const { min, max } = part.geometry.boundingBox;
+    if (kind === 'debris_sorter') assert.ok(max.x - min.x > 2 * (max.z - min.z));
+    if (kind === 'custodian') assert.ok(max.z - min.z > 4 * (max.x - min.x));
+    if (kind === 'conservator') assert.ok(max.x - min.x > 1.5 && max.x < 0.95);
+  }
+});
+
 test('absolute clock initializes the current pose and eases later transitions', () => {
   const e = entity(false), root = buildMachineMesh(e), arm = scanner(root);
   root.userData.updateAuthoredMotion(e, 100);

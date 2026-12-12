@@ -9,9 +9,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'meshoptimizer';
 
 import { STATION_BY_ID } from '../src/data/sectors.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
+import { stationSideEventDirector } from '../src/systems/stationSideEventDirector.js';
+import { createInfrastructureMotionTracker } from '../src/render/infrastructureMotion.js';
+import { yardLoaderFor } from '../src/render/machineVisuals.js';
 import { createFloorMarksSystem, FLOOR_MARK_KIND, FLOOR_MARK_SCORCH_FILL } from '../src/render/floorMarks.js';
 import { render } from '../src/render/renderer.js';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
@@ -54,6 +59,25 @@ test('the release Helios GLB publishes the Light_Berth and Beacon_Lane fixture n
     assert.ok([...names].some((x) => x.startsWith(`LOD0_Beacon_Lane_${n}_`)),
       `Beacon_Lane_${n} missing from the release GLB`);
   }
+});
+
+test('Helios lights the four actual fused lens locations, including after a frame shift', async () => {
+  const bytes = readFileSync(RELEASE_GLB);
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  // Keep the shipped GLB hierarchy and meshopt data, skip GPU transcoding.
+  loader.register(() => ({ name: 'KHR_texture_basisu', loadTexture: () => Promise.resolve(new THREE.Texture()) }));
+  const { scene: root } = await loader.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  const station = { id: 'station_helios', type: 'station', view: { root } };
+  const layer = new StationBerthLightLayer();
+  layer.census([station], 0);
+  const seats = layer.readFixtures();
+  assert.equal(seats.length, 4);
+  assert.equal(new Set(seats.map(f => Math.sign(f.x) + ',' + Math.sign(f.z))).size, 4);
+  assert.ok(seats.every(f => Math.hypot(f.x, f.z) > 20 && f.y > 17 && f.y < 20));
+  root.position.x += 90;
+  const shifted = layer.readFixtures();
+  assert.ok(shifted.every((f, i) => Math.abs(f.x - seats[i].x - 90) < 1e-5));
+  layer.dispose();
 });
 
 test('the berthFlood preset carries the authored row and sits below combat cues', () => {
@@ -223,7 +247,8 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   for (const slot of held) {
     assert.equal(slot.obj.distance, 140);
     assert.equal(slot.obj.color.hex, '#ffc890');
-    assert.ok(Math.abs(slot.intensity - 3.2) < 1e-9, `steady peak after ramp-in, got ${slot.intensity}`);
+    const gain = Number(slot.sustainedKey.at(-1)) % 2 ? 0.84 : 0.48;
+    assert.ok(Math.abs(slot.intensity - 3.2 * gain) < 1e-9, 'the fixed key and fill settle after ramp-in');
     assert.equal(slot.admissionPriority, 0.5);
   }
   const berth1 = held.find((s) => s.sustainedKey === 'berth-flood:station_helios:1');
@@ -243,6 +268,26 @@ test('the live owner lights the nearest berths through the pooled claim and reti
   assert.equal(host._berthSplat.mesh.visible, false);
 });
 
+test('combat keeps its slots and a refused dock light ramps from darkness when admitted', () => {
+  const station = fakeStation('st_pressure', { 1: { x: 10, y: 12, z: 10 } });
+  const { host } = berthLightHost(station);
+  const effects = host._lights.map(() => host._claimEventLightSlot(0.9));
+  for (let step = 0; step < 6; step++) host._syncStationBerthLights(1 + step * 0.10, 1);
+  assert.equal(host._berthEnvelopes.size, 0);
+  assert.ok(effects.every(slot => slot.active && !slot.sustained));
+  host._retireEventLightSlot(effects.pop());
+  host._syncStationBerthLights(1.6, 1);
+  const slot = host._findSustainedEventLight('berth-flood:st_pressure:1');
+  const first = slot.peak;
+  assert.ok(first > 0 && first < 1);
+  host._syncStationBerthLights(1.7, 1);
+  const dim = slot.peak;
+  assert.ok(dim > first && dim < 1.5);
+  host._retireEventLightSlot(effects.pop());
+  host._syncStationBerthLights(1.8, 1);
+  assert.ok(slot.peak > dim && slot.peak < 2.6, 'restoration eases in on the retained slot');
+});
+
 function mountCatalogApron(stationId) {
   const stationRow = STATION_BY_ID.get(stationId);
   const station = makeCatalogStationSpawnSpec(stationRow, { id: 'test-sector' },
@@ -254,6 +299,46 @@ function mountCatalogApron(stationId) {
   station.view = { root };
   return { station, deck };
 }
+
+test('a Ceres cargo call drives one retained elbow through its dwell, release and remount', () => {
+  const { station } = mountCatalogApron('station_ceres');
+  const root = station.view.root;
+  const { host } = berthLightHost(station);
+  host._syncStationBerthLights(10, 1);
+  const loader = yardLoaderFor(root);
+  assert.ok(loader?.elbow.parent === loader.shoulder);
+  const rest = loader.elbow.rotation.y;
+  const tip = () => loader.elbow.localToWorld(new THREE.Vector3(4.16, -0.96, 0));
+  const home = tip();
+  const tracker = createInfrastructureMotionTracker();
+  const handlers = new Map();
+  const bus = { on(name, handler) { handlers.set(name, handler); }, emit(name, payload) { handlers.get(name)?.(payload); } };
+  tracker.bindEvents(bus);
+  const step = (t, reducedMotion = false) => tracker.updateStationMotion(station, root, t, 0.016, { reducedMotion });
+  step(10);
+  stationSideEventDirector._emitSeam.call({ bus }, { kind: 'hauler_dock', durationS: 10, bearing: 0.25 }, station,
+    { from: { x: 48, z: 20 }, to: { x: 12, z: 10 } }, []);
+  step(13);
+  const held = tip();
+  const swing = loader.elbow.rotation.y - rest;
+  assert.ok(held.distanceTo(home) > 3);
+  step(16);
+  assert.ok(tip().distanceTo(held) < 1e-6, 'both pins hold the cargo still');
+  step(16, true);
+  assert.ok(Math.abs(loader.elbow.rotation.y - rest - swing / 2) < 1e-6);
+  step(20);
+  assert.ok(tip().distanceTo(home) < 1e-6);
+  host._berthLayer.census([], 21);
+  assert.equal(yardLoaderFor(root), undefined);
+  assert.equal(loader.shoulder.parent.parent, null);
+  host._syncStationBerthLights(22, 1);
+  const next = yardLoaderFor(root);
+  assert.notEqual(next, loader);
+  assert.equal(next.elbow.rotation.y, rest);
+  assert.equal(next.elbow.geometry, loader.elbow.geometry);
+  tracker.unbindEvents();
+  host._berthLayer.dispose();
+});
 
 test('yard and outlaw docks light sodium masts and pools while the sim pose is held', (t) => {
   resetWorldFrame();
@@ -270,7 +355,7 @@ test('yard and outlaw docks light sodium masts and pools while the sim pose is h
     for (const slot of slots) {
       assert.equal(slot.obj.color.hex, '#ff9a3c');
       assert.equal(slot.obj.distance, 120);
-      assert.equal(slot.intensity, 2.6);
+      assert.equal(slot.intensity, 2.6 * (slot.sustainedKey.endsWith(':1') ? 0.84 : 0.48));
       assert.equal(slot.admissionPriority, 0.5);
       assert.ok(slot.obj.position.y > host.state.render.stationApron.y);
     }
@@ -281,7 +366,8 @@ test('yard and outlaw docks light sodium masts and pools while the sim pose is h
     player.pos.x = 5000;
     beginWorldFrame({ wallDt: 0.1, presentedS: 1 });
     host._updateApronFlood();
-    assert.ok(Math.abs(slots[0].intensity - 2.6 * 0.6) < 1e-8, 'sodium retains its peak during ramp-out');
+    const key = slots.find(slot => slot.sustainedKey?.endsWith(':1'));
+    assert.ok(Math.abs(key.intensity - 2.6 * 0.84 * 0.6) < 1e-8, 'sodium retains its key ratio during ramp-out');
     assert.equal(host.state.render.stationApron, null);
     host._berthLayer.dispose();
     deck.geometry.dispose();

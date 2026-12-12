@@ -17,6 +17,7 @@
 // PURE RENDER-ONLY PRESENTATION: Determinism-safe, zero per-frame allocation.
 
 import { resolveStationSideEventVfxProfile } from './stationSideEventVfx.js';
+import { applyYardLoaderPose, yardLoaderFor } from './machineVisuals.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 
 function hashId(id) {
@@ -203,7 +204,8 @@ export function resolveStationArmArticulation(kind) {
 
 // Arm/crane/loader/gantry/boom hardware on the station model — same lazy-scan convention as the
 // sensor dishes above: authored kits that name nodes this way articulate for free.
-const ARM_NODE_PATTERN = /arm|crane|loader|gantry|clamp|boom/i;
+// The packed station also has LOD0_Armor and Lights_Warm. Neither is a pivot.
+const ARM_NODE_PATTERN = /(?:^|[_ .-])(?:dock|cargo|work|service)?(?:arm|crane|loader|gantry|clamp|boom)(?:$|[_ .\d-])/i;
 
 /**
  * The shared reach envelope: swing out over the first fifth, hold on target through the work,
@@ -224,15 +226,14 @@ export function resolveStationArmReach(ageS, durationS) {
  * Per-event arm pose in deltas off the captured node base. `bearingLocal` is the work site's
  * bearing relative to the station's own yaw, so a reach swings TOWARD the work, a release
  * swings away, and a slide/stroke ride their own axes. Returns {reach01, stroke01, yaw, slide,
- * pitch} — the caller adds them to captured bases; nothing here accumulates.
+ * pitch, elbow} — the caller adds them to captured bases; nothing here accumulates.
  */
-export function resolveStationArmPose(articulation, ageS, durationS, bearingLocal, reducedMotion) {
-  const pose = { reach01: 0, stroke01: 0, yaw: 0, slide: 0, pitch: 0 };
-  if (!articulation) return pose;
+export function resolveStationArmPose(articulation, ageS, durationS, bearingLocal, reducedMotion, pose = {}) {
+  pose.reach01 = pose.stroke01 = pose.yaw = pose.slide = pose.pitch = pose.elbow = 0;
+  if (!Number.isFinite(articulation?.amplitude)) return pose;
   const reach = resolveStationArmReach(ageS, durationS);
   const amp = articulation.amplitude * (reducedMotion ? 0.5 : 1);
   const progress = clamp((Number(ageS) || 0) / Math.max(0.5, Number.isFinite(durationS) ? durationS : 0.5), 0, 1);
-  pose.reach01 = reach;
   const bearing = Number.isFinite(bearingLocal) ? bearingLocal : 0;
   const toward = clamp(bearing, -1, 1); // radians of swing toward the work site
   if (articulation.duty === 'release-and-return') {
@@ -241,14 +242,20 @@ export function resolveStationArmPose(articulation, ageS, durationS, bearingLoca
     pose.slide = reach * amp;
   } else if (articulation.duty === 'stroke-and-return') {
     // The loader pumps twice per event: a double stroke on the reach envelope.
-    pose.stroke01 = Math.abs(Math.sin(progress * Math.PI * 2)) * reach;
+    pose.stroke01 = Math.min(1, Math.abs(Math.sin(progress * Math.PI * 2)) * 1.12) * reach;
     pose.pitch = pose.stroke01 * amp;
   } else if (articulation.duty === 'sweep') {
-    pose.yaw = Math.sin(progress * Math.PI * 2) * reach * amp;
-  } else {
+    pose.yaw = clamp(Math.sin(progress * Math.PI * 2) * 1.12, -1, 1) * reach * amp;
+  } else if (articulation.duty === 'reach-and-return') {
     pose.yaw = toward * reach * amp * 2 + reach * amp * 0.4;  // arm reaches toward the berth side
     pose.pitch = reach * amp * 0.25;
-  }
+  } else return pose;
+  pose.reach01 = reach;
+  // Unfold after the shoulder has started, hold the loaded fork at full
+  // extension, fold it first on the return. The stops are real dwells.
+  const fold = gateJumpSmooth((progress - 0.11) / 0.18)
+    * (1 - gateJumpSmooth((progress - 0.65) / 0.19));
+  pose.elbow = amp * (articulation.duty === 'stroke-and-return' ? 3.1 * pose.stroke01 : 3.3 * fold);
   return pose;
 }
 
@@ -313,6 +320,8 @@ export function createInfrastructureMotionTracker() {
       const stationId = payload.stationId != null ? String(payload.stationId) : null;
       if (!articulation || !stationId) return;
       armWork.set(stationId, {
+        stationId,
+        pose: {},
         kind: payload.kind,
         articulationId: articulation.id,
         eventId: payload.eventId != null ? String(payload.eventId) : null,
@@ -330,6 +339,7 @@ export function createInfrastructureMotionTracker() {
       if (typeof unsub === 'function') unsub();
     }
     busSubscribers = [];
+    for (const rec of infrastructureStates.values()) releaseInfrastructureRefs(rec);
     infrastructureStates.clear();
     dockPulse.stationId = null;
     dockPulse.kind = null;
@@ -377,14 +387,12 @@ export function createInfrastructureMotionTracker() {
 
   function noteBoundaryRoot(rec, mesh) {
     if (rec.boundaryRoot !== mesh) {
-      if (rec.boundaryRoot && boundaryIndex.get(rec.boundaryRoot) === rec) {
-        boundaryIndex.delete(rec.boundaryRoot);
-      }
+      if (rec.boundaryRoot) releaseInfrastructureRefs(rec);
       rec.boundaryRoot = mesh;
       const displaced = boundaryIndex.get(mesh);
       // A mesh re-seat steals the index entry — clear the displaced owner's
       // root field so its later drop can't delete our live mapping.
-      if (displaced && displaced !== rec) displaced.boundaryRoot = null;
+      if (displaced && displaced !== rec) releaseInfrastructureRefs(displaced);
       boundaryIndex.set(mesh, rec);
     }
   }
@@ -398,8 +406,21 @@ export function createInfrastructureMotionTracker() {
     }
   }
 
+  function writeStationArms(rec, pose, slideWu = 0) {
+    const loader = yardLoaderFor(rec.boundaryRoot);
+    if (loader && (pose || loader.moving)) applyYardLoaderPose(loader, pose);
+    if (!rec.armNodes) return;
+    for (const a of rec.armNodes) {
+      a.node.rotation.y = a.baseY + (pose?.yaw || 0);
+      a.node.rotation.z = a.baseZ + (pose?.pitch || 0);
+      if (a.node.position) a.node.position.x = a.basePX + (pose?.slide || 0) * slideWu;
+      if (a.node.matrixAutoUpdate === false) a.node.updateMatrix();
+    }
+  }
+
   function releaseInfrastructureRefs(rec) {
     if (!rec) return;
+    if (rec.armScanned) writeStationArms(rec, null);
     dropBoundaryIndex(rec);
     rec.dishNodes = null;
     rec.dishScanned = false;
@@ -593,35 +614,24 @@ export function createInfrastructureMotionTracker() {
       }
     }
     const armStationId = data.stationId != null ? String(data.stationId) : String(entity.id);
+    rec.stationId = armStationId;
     const work = armWork.get(armStationId) || armWork.get(String(entity.id)) || null;
-    if (work && rec.armNodes && rec.armNodes.length) {
+    if (work) {
       const articulation = resolveStationArmArticulation(work.kind);
       const durationS = work.durationS || 30;
       const age = simTime - work.t0;
-      if (age <= durationS && articulation) {
+      if (age >= 0 && age < durationS && articulation) {
         // The work site's bearing, carried by the event, in the station's own frame.
         const stationRot = Number.isFinite(entity.rot) ? entity.rot : 0;
         const bearingLocal = work.bearing - stationRot;
-        const pose = resolveStationArmPose(articulation, age, durationS, bearingLocal, reducedMotion);
+        const pose = resolveStationArmPose(articulation, age, durationS, bearingLocal, reducedMotion, work.pose);
         const slideWu = Math.max(2, Math.min(24, (Number(entity.radius) || 10) * 0.3));
-        for (const a of rec.armNodes) {
-          a.node.rotation.y = a.baseY + pose.yaw;
-          a.node.rotation.z = a.baseZ + pose.pitch;
-          if (a.node.position && typeof a.node.position.set === 'function') {
-            a.node.position.set(a.basePX + pose.slide * slideWu, a.node.position.y, a.node.position.z);
-          } else if (a.node.position) {
-            a.node.position.x = a.basePX + pose.slide * slideWu;
-          }
-        }
+        writeStationArms(rec, pose, slideWu);
       } else {
         // Settle: the event ended — arms come home and the record closes out.
-        for (const a of rec.armNodes) {
-          a.node.rotation.y = a.baseY;
-          a.node.rotation.z = a.baseZ;
-          if (a.node.position) a.node.position.x = a.basePX;
-        }
+        writeStationArms(rec, null);
         work.settledS = simTime;
-        armWork.delete(armStationId);
+        armWork.delete(work.stationId);
       }
     }
 
@@ -747,7 +757,10 @@ export function createInfrastructureMotionTracker() {
     if (!activeEntityIds || typeof activeEntityIds.has !== 'function') return;
     for (const id of infrastructureStates.keys()) {
       if (!activeEntityIds.has(id)) {
-        dropBoundaryIndex(infrastructureStates.get(id));
+        const rec = infrastructureStates.get(id);
+        if (rec.stationId != null) armWork.delete(rec.stationId);
+        armWork.delete(String(id));
+        releaseInfrastructureRefs(rec);
         infrastructureStates.delete(id);
       }
     }

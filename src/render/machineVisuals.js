@@ -7,6 +7,7 @@
 // pylon and a prism read as the same civilization.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { machineKindById } from '../data/precursorMachines.js';
 import { bindCreatureSkin } from './creatureSkinLibrary.js';
 import { getSurveyorGeometries } from './surveyorGeometry.js';
@@ -51,6 +52,56 @@ function geo(key, make) {
     cache.set(key, g);
   }
   return cache.get(key);
+}
+
+// Two rigid links bolted to the existing mast. Merge the pins, counterweight,
+// fork and captured freight into their parent links once, not one draw per part.
+const yardLoaders = new WeakMap();
+const boxAt = (x, y, z, w, h, d) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+
+export function mountYardLoader(root, mast, kit, mount) {
+  const shoulder = new THREE.Mesh(geo('yard_shoulder', () => mergeGeometries([
+    new THREE.CylinderGeometry(1.04, 1.14, 1.25, 12),
+    boxAt(2.55, 0, 0, 5.7, 0.86, 1.2),
+    boxAt(-1.2, 0, 0, 1.8, 1.18, 2.1),
+    new THREE.CylinderGeometry(0.91, 0.91, 1.36, 12).translate(5.45, 0, 0),
+  ])), kit.steel);
+  const elbow = new THREE.Mesh(geo('yard_fork', () => mergeGeometries([
+    new THREE.CylinderGeometry(0.67, 0.67, 1.64, 12),
+    boxAt(2.13, 0.44, 0, 4.4, 0.50, 0.85),
+    boxAt(4.16, 0, 0, 0.65, 0.96, 2.75),
+    boxAt(4.16, -0.71, -1.21, 0.64, 1.62, 0.36),
+    boxAt(4.16, -0.71, 1.21, 0.64, 1.62, 0.36),
+    boxAt(4.16, -0.96, 0, 2.52, 1.62, 2.07),
+  ])), kit.brass);
+  shoulder.name = 'Yard slewing pin';
+  elbow.name = 'Yard transfer fork';
+  shoulder.userData.borrowedGeometryMaterial = elbow.userData.borrowedGeometryMaterial = true;
+  shoulder.position.y = 3.05;
+  shoulder.scale.setScalar(Math.min(1, Math.max(0.55, Math.hypot(mount.x, mount.z) / 10)));
+  elbow.position.x = 5.45;
+  shoulder.add(elbow);
+  mast.add(shoulder);
+  const inward = new THREE.Vector3(-mount.x, 0, -mount.z)
+    .applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()).invert());
+  const base = Math.atan2(-inward.z, inward.x);
+  const loader = { shoulder, elbow, base, moving: false };
+  yardLoaders.set(root, loader);
+  applyYardLoaderPose(loader, null);
+}
+
+export function releaseYardLoader(root) {
+  yardLoaders.delete(root);
+}
+
+export function yardLoaderFor(root) {
+  return yardLoaders.get(root);
+}
+
+export function applyYardLoaderPose(loader, pose) {
+  loader.shoulder.rotation.y = loader.base + 0.93 + (pose?.yaw || 0) * 0.55;
+  loader.elbow.rotation.y = -2.42 + (pose?.elbow || 0);
+  loader.moving = !!pose;
 }
 
 // A working machine DEPLOYS its tool: the arm/spindle eases from stowed to working pose
@@ -191,9 +242,15 @@ function buildCustodian(entity = null) {
   shell.scale.setScalar(14);
   g.add(shell);
   const arm = geo('cust_arm', () => {
-    const s = new THREE.BoxGeometry(0.16, 0.1, 2.4);
-    s.translate(0, 0, -1.0);
-    return s;
+    // Four narrow crane booms with broad pivot collars and split
+    // tines. Preserve the sockets, extension and tip lamp locations.
+    return mergeGeometries([
+      boxAt(0, 0, -0.89, 0.14, 0.15, 2.04),
+      new THREE.CylinderGeometry(0.25, 0.29, 0.23, 8),
+      boxAt(0, 0, -1.81, 0.56, 0.15, 0.17),
+      boxAt(-0.24, 0, -2.0, 0.10, 0.12, 0.4),
+      boxAt(0.24, 0, -2.0, 0.10, 0.12, 0.4),
+    ]);
   });
   // Identical arms use one finish per machine. The first arm and first tip own
   // their materials; the other arms/tips borrow them during root teardown.
@@ -515,7 +572,12 @@ function buildCourier() {
 // Conservator: a squat canister with a vacuum intake skirt — the ring's janitor.
 function buildConservator() {
   const g = new THREE.Group();
-  const can = new THREE.Mesh(geo('con_can', () => new THREE.CylinderGeometry(0.6, 0.75, 1.1, 10)), metalMat());
+  const can = new THREE.Mesh(geo('con_can', () => mergeGeometries([
+    new THREE.CylinderGeometry(0.54, 0.60, 0.86, 8),
+    new THREE.CylinderGeometry(0.77, 0.77, 0.18, 8).translate(0, 0.46, 0),
+    boxAt(-0.7, 0, 0, 0.22, 1.1, 0.58),
+    boxAt(0.7, 0, 0, 0.22, 1.1, 0.58),
+  ])), metalMat());
   can.scale.setScalar(16);
   g.add(can);
   const skirt = new THREE.Mesh(geo('con_skirt', () => {
@@ -598,9 +660,15 @@ function buildAppealsClerk() {
 function buildDebrisSorter(entity = null) {
   const g = new THREE.Group();
   const mouth = new THREE.Mesh(geo('ds_mouth', () => {
-    const s = new THREE.CylinderGeometry(1.0, 0.55, 0.8, 12, 1, true);
-    s.rotateX(-Math.PI / 2);
-    return s;
+    // Broad loader scoop, with a cut-out through the middle so the
+    // ram remains visible all the way through the collecting stroke.
+    return mergeGeometries([
+      boxAt(0, -0.10, -0.29, 1.68, 0.54, 0.22),
+      boxAt(-0.82, 0, 0.04, 0.24, 0.68, 0.72),
+      boxAt(0.82, 0, 0.04, 0.24, 0.68, 0.72),
+      boxAt(-0.41, -0.25, 0.05, 0.16, 0.20, 0.70),
+      boxAt(0.41, -0.25, 0.05, 0.16, 0.20, 0.70),
+    ]);
   }), seamMat());
   mouth.scale.setScalar(14);
   g.add(mouth);

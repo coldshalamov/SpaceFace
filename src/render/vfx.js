@@ -9103,13 +9103,16 @@ export const vfx = {
 
     const lit = this._berthLitScratch || (this._berthLitScratch = []);
     lit.length = 0;
+    // A fixed key/fill pairing keeps the same lamp dominant through a
+    // flyby. Ease down under real pool pressure before ramping back up.
+    const berthCeiling = this._freeLightCount === 0 ? 0.44 : 1;
     let live = 0;
     for (let i = 0; i < selected.length; i++) {
       const fixture = selected[i];
       const preset = berthFloodPreset(fixture.ownerClass);
-      const level = berthFloodEnvelope(envelopes.get(fixture.key) || 0, true, dt,
-        fixture.stationId === HELIOS_STATION_ID ? arrivalAge : Infinity, fixture.berth);
       let slot = this._findSustainedEventLight(fixture.key);
+      const level = berthFloodEnvelope(slot ? envelopes.get(fixture.key) || 0 : 0, true, dt,
+        fixture.stationId === HELIOS_STATION_ID ? arrivalAge : Infinity, fixture.berth, berthCeiling);
       if (level === 0) {
         if (slot) {
           this._retireEventLightSlot(slot);
@@ -9118,37 +9121,19 @@ export const vfx = {
         envelopes.delete(fixture.key);
         continue;
       }
-      envelopes.set(fixture.key, level);
       if (!slot) {
         slot = held < BERTH_FLOOD_MAX_LIVE ? this._claimEventLightSlot(preset.priority, fixture.key) : null;
+        // Let departing lights finish fading. A refused light must not
+        // accumulate hidden gain and then switch on at full brightness.
         if (!slot) {
-          // Pool pressure: evict the farthest held berth light that is leaving the
-          // live set (lowest priority in the pool, farthest first), then retry once.
-          let victimKey = null;
-          let victimD2 = -1;
-          for (const key of envelopes.keys()) {
-            if (isSelected(key) || !this._findSustainedEventLight(key)) continue;
-            let d2 = 0;
-            for (let k = 0; k < fixtures.length; k++) {
-              if (fixtures[k].key === key) {
-                const dx = fixtures[k].x - pl.x, dz = fixtures[k].z - pl.z;
-                d2 = dx * dx + dz * dz;
-                break;
-              }
-            }
-            if (d2 > victimD2) { victimD2 = d2; victimKey = key; }
-          }
-          if (victimKey) {
-            this._retireEventLightSlot(this._findSustainedEventLight(victimKey));
-            envelopes.delete(victimKey);
-            held--;
-            slot = this._claimEventLightSlot(preset.priority, fixture.key);
-          }
+          envelopes.delete(fixture.key);
+          continue;
         }
-        if (!slot) continue;
         held++;
       }
-      const peak = preset.peak * level * accessibility.eventLightPeakScale;
+      envelopes.set(fixture.key, level);
+      const strength = level * (fixture.berth % 2 === 1 ? 0.84 : 0.48);
+      const peak = preset.peak * strength * accessibility.eventLightPeakScale;
       const y = fixture.deckY != null ? fixture.y
         : Number.isFinite(fixture.y) ? Math.min(42, Math.max(6, fixture.y)) : 12;
       slot.obj.position.set(fixture.x, y, fixture.z);
@@ -9161,7 +9146,7 @@ export const vfx = {
       slot.admissionPriority = preset.priority;
       live += 1;
       if (level > 0.02) {
-        fixture.level = level;
+        fixture.level = strength;
         lit.push(fixture);
       }
     }
