@@ -334,6 +334,9 @@ test('a "must be retained" instance throw classifies as the owner-lifecycle race
   assert.equal(admissionOwnerInactive({}, live,
     new Error('Render package sf.render.kestrel must be retained before creating an instance.')), true);
   assert.equal(admissionOwnerInactive({}, live,
+    new Error('Render package sf.render.jump-ring residency owner has been released.')), true,
+    'a warm jump ring can lose its external lease between Swarm and the Adventure opening');
+  assert.equal(admissionOwnerInactive({}, live,
     new Error('Render package sf.render.kestrel could not retain flight instance residency.')), false,
     'a retain-refusal is a different verdict — it stays a real failure');
   assert.equal(admissionOwnerInactive({}, live, new Error('geometry exploded')), false);

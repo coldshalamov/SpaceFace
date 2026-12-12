@@ -3094,7 +3094,10 @@ export function admissionOwnerInactive(options, entity, error = null) {
   // step later: the package can only lose its boundary-owner retain â€” and become sweepable â€” when
   // the admission's residency context ended between library load and instancing (same
   // classification the whole-ship LOD demotion catch already applies, ~6160).
-  return !!(error && /owner became inactive|must be retained before creating/i.test(String(error.message || error)));
+  // A sweep can retire the external lease while the package itself stays warm.
+  // That guard throws before instancing too. Let the mounted boundary mint a
+  // fresh epoch on readmission, without reviving an obsolete owner's pins.
+  return !!(error && /owner became inactive|must be retained before creating|residency owner has been released/i.test(String(error.message || error)));
 }
 
 /**
