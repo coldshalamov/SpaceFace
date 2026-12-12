@@ -1441,6 +1441,46 @@ export const tetherGameplay = {
     return { entity: target, targetWorld: surfacePointToward(target, player.pos) };
   },
 
+  // The dead hull still occupies its id during the kill emit. Carry the
+  // existing socket through that narrow window, before endpoint cleanup.
+  carryWreckSocket(victim, remainder, seam = null) {
+    const state = this.state;
+    const player = state.entities.get(state.playerId);
+    const attachments = combatKernel(this)?.attachments;
+    if (!player?.alive || !victim?.pos || !attachments?.rebind) return false;
+    const line = attachments.listForEntity(victim.id, true).find(a =>
+      a.defId === TETHER_DEF_ID && a.ownerId === player.id && a.targetId === victim.id
+      && (a.ownerGeneration == null || a.ownerGeneration === occupantGenerationOf(player))
+      && (a.targetGeneration == null || a.targetGeneration === occupantGenerationOf(victim)));
+    if (!line) return false;
+    const anchor = finitePoint(line.targetAnchorLocal);
+    const world = anchor && entityLocalPointToWorld(victim, anchor);
+    let carrier = remainder;
+    if (world && seam?.pos && remainder?.pos) {
+      // The split plane lies between the two surviving pieces. A central
+      // socket belongs to the larger half, including an exact tie.
+      const distance = part => Math.hypot(world.x - part.pos.x, world.z - part.pos.z) / Math.max(1, part.radius);
+      if (distance(seam) < distance(remainder)) carrier = seam;
+    }
+    const source = finitePoint(line.sourceAnchorLocal);
+    const rebound = carrier?.alive && world && attachments.rebind(line.id, player.id, {
+      targetId: carrier.id, targetWorld: world, restLength: line.restLength,
+      sourceSocketId: line.sourceSocketId, sourceWorld: source && entityLocalPointToWorld(player, source),
+      carrySocket: true,
+    });
+    if (!rebound?.ok) {
+      if (line.state === 'active') attachments.cut(line.id, player.id, 'socket_lost');
+      return false;
+    }
+    if (this._active?.attachmentId === line.id) this._active.targetId = carrier.id;
+    const mirror = state.player?.tether;
+    if (mirror?.active && mirror.attachmentId === line.id) {
+      mirror.targetId = carrier.id;
+      this._gripKey = `${line.id}|${carrier.id}`;
+    }
+    return true;
+  },
+
   // Adopt a player-owned active tether we aren't tracking: after save-reload (this._active is
   // system-private and does not persist) or when a scenario script created the attachment. Keeps
   // the mirror/HUD/cable deterministic across reloads — without this, an uninterrupted run and a

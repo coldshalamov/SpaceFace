@@ -4,8 +4,9 @@
 // A closing-speed note is taken before impact damage routes so mining can yield the single-wreck
 // spawn to two wreck pieces along one catalog seam. Not a general destruction solver.
 
-import { queuePhysicsImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
+import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
+import { worldPointToEntityLocal } from '../combat/geometry.js';
 import { forEachDressingRow } from '../world/dressingTable.js';
 import { findSwarmLocalSeat, sweptDiscsOverlap } from './swarmSafety.js';
 import {
@@ -14,6 +15,7 @@ import {
   OVERKILL_BLOW_MULT,
   OVERKILL_HULL_FRAC,
   OVERKILL_ORIGIN_KINDS,
+  seamAtContact,
   seamFor,
 } from '../data/hullFractureSeams.js';
 
@@ -52,7 +54,8 @@ function livePieceBudget(state) {
     || budget.listLength !== list?.length || budget.mapSize !== entities?.size) {
     let count = 0;
     for (const entity of list || entities?.values() || []) {
-      if (entity?.alive !== false && (entity?.data?.collisionTearOff === true || entity?.data?.fracturePiece)) count++;
+      if (entity?.alive !== false && (entity?.data?.collisionTearOff === true
+        || entity?.data?.fracturePiece || entity?.data?.arenaShardOf)) count++;
     }
     // The FIFO may span a tick boundary or an unrelated spawn. Keep its reservations
     // on the same ledger until the corresponding jobs actually mint their bodies.
@@ -153,6 +156,29 @@ function transientPlating(entity, protectedIds = null) {
     && !protectedIds?.has(entity.id);
 }
 
+// Called only at an eviction, a kill, or a wall crossing. A live line may
+// already exist before its HUD mirror catches up, including on Continue.
+export function heldBreakupBody(state, entityId) {
+  return entityId != null && protectedPlatingIds(state).has(entityId);
+}
+
+export function keepBreakupBody(state, body) {
+  if (!body || body.alive === false) return false;
+  if (heldBreakupBody(state, body.id) || state.player?.targetId === body.id
+      || body.data?.cargoManifest || body.data?.freightCustody || body.data?.salvageLots?.some(row => row.qty > 0)) return true;
+  const player = state.entities?.get(state.playerId);
+  if (!player?.pos || !body.pos || !body.vel) return false;
+  // Keep a body on a live collision course, not every rock moving vaguely
+  // toward the screen. Relative motion matters when the pilot is boosting.
+  const x = body.pos.x - player.pos.x, z = body.pos.z - player.pos.z;
+  const vx = body.vel.x - finite(player.vel?.x), vz = body.vel.z - finite(player.vel?.z);
+  const speedSq = vx * vx + vz * vz;
+  if (!(speedSq > 1)) return false;
+  const t = -(x * vx + z * vz) / speedSq;
+  return t > 0 && t <= 2 && (x + vx * t) ** 2 + (z + vz * t) ** 2
+    <= (finite(player.radius, 10) + finite(body.radius, 7) + 5) ** 2;
+}
+
 export function holdAttachedPlatingLifetimes(state, dt) {
   if (!state || !(dt > 0) || !Number.isFinite(dt)) return;
   // Iterate the few active endpoints, never the whole wreck field. Adding this tick
@@ -176,21 +202,38 @@ export function restoreCollisionTearOffs(state) {
   const protectedIds = protectedPlatingIds(state);
   for (const entity of state.entityList || state.entities?.values() || []) {
     if (!entity || entity.alive === false) continue;
-    if (transientPlating(entity, protectedIds)) pieces.push(entity);
-    else if (entity.data?.collisionTearOff === true || entity.data?.fracturePiece) durable.push(entity);
+    if (transientPlating(entity, protectedIds) && !keepBreakupBody(state, entity)) pieces.push(entity);
+    else if (entity.data?.collisionTearOff === true || entity.data?.fracturePiece || entity.data?.arenaShardOf) durable.push(entity);
   }
   const keep = Math.max(0, PHYSICAL_BREAKUP_LAW.livePieceCap - durable.length);
-  const sink = pieces[0] && keep > 0 ? pieces[0]
-    : durable.find((entity) => entity.type === 'wreck' && plainSalvagePool(entity));
+  const fallback = keep ? null : durable.find(e => e.type === 'wreck' && plainSalvagePool(e)
+    && !keepBreakupBody(state, e));
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i];
     piece.ttl = Number.isFinite(piece.ttl)
       ? Math.min(piece.ttl, PHYSICAL_BREAKUP_LAW.tearOffLifetimeS)
       : PHYSICAL_BREAKUP_LAW.tearOffLifetimeS;
-    if (i < keep || !sink) continue;
+    if (i < keep) continue;
+    const sink = keep ? pieces[i % keep] : fallback;
+    if (!sink) continue;
     const pool = sink.data.salvagePool || (sink.data.salvagePool = {});
     for (const [id, amount] of Object.entries(piece.data.salvagePool || {})) {
       pool[id] = (pool[id] || 0) + amount;
+    }
+    // Distribute old plating among the retained chips. The native owner
+    // integrates the momentum difference once at the next physical step.
+    const mass = finite(piece.physicsBody?.mass, finite(piece.mass));
+    const base = finite(sink.physicsBody?.mass, finite(sink.mass));
+    if (mass > 0 && base > 0) {
+      const inertia = finite(piece.physicsBody?.inertiaY, 0.5 * mass * finite(piece.radius, 1) ** 2);
+      const prior = finite(sink.physicsBody?.inertiaY, 0.5 * base * finite(sink.radius, 1) ** 2);
+      sink.mass = base + mass;
+      syncDerivedPhysicsMass(sink, sink.mass, prior + inertia, sink.radius);
+      const x = (finite(piece.vel?.x) - finite(sink.vel?.x)) * mass;
+      const z = (finite(piece.vel?.z) - finite(sink.vel?.z)) * mass;
+      const y = (finite(piece.angVel) - finite(sink.angVel)) * inertia;
+      if (x || z) queuePhysicsImpulse(sink, { x, z });
+      if (y) queuePhysicsTorqueImpulse(sink, { y });
     }
     piece.alive = false;
   }
@@ -305,8 +348,17 @@ export function notePendingSlam(target, slam = {}) {
     const oldest = pendingByVictimId.keys().next();
     if (oldest && !oldest.done) pendingByVictimId.delete(oldest.value);
   }
+  // Keep the material point, never the borrowed contact receipt. Some
+  // collision producers only know the two centers, so use the struck face.
+  const contact = slam.contact;
+  const point = Number.isFinite(contact?.x) && Number.isFinite(contact.z)
+    && Math.hypot(contact.x - target.pos?.x, contact.z - target.pos?.z) > 1e-4 ? contact : slam.striker;
   pendingByVictimId.set(target.id, {
     victimId: target.id,
+    victimGeneration: target.occupantGeneration,
+    rot: finite(target.rot),
+    impactLocal: Number.isFinite(point?.x) && Number.isFinite(point.z)
+      ? worldPointToEntityLocal(target, point) : null,
     closingSpeed,
     tick,
     pos: {
@@ -424,6 +476,8 @@ export function overkillNoteForKill({ victim, blow } = {}) {
   if (!isOverkillFractureCandidate(blow)) return null;
   return {
     victimId: victim.id,
+    victimGeneration: victim.occupantGeneration,
+    rot: finite(victim.rot),
     closingSpeed: NaN,
     overkill: true,
     originKind: blow.originKind,
@@ -450,6 +504,41 @@ function unitDir(dir) {
   return length > 1e-9 ? { x: x / length, z: z / length } : { x: 0, z: -1 };
 }
 
+function seamDirection(seam, heading) {
+  const { x, z } = seam.impulseDir;
+  const c = Math.cos(finite(heading)), s = Math.sin(finite(heading));
+  return unitDir({ x: -z * c - x * s, z: -z * s + x * c });
+}
+
+// The press owns the external kick. The seam and spine leave on the
+// nearest open side of its throat, so neither can be crushed recursively.
+export function pressWreck(ctx, wreck, toy, speed) {
+  const data = wreck?.data;
+  if (wreck?.type !== 'wreck' || wreck.alive === false || !data || !wreck.pos || !wreck.vel
+      || data.physicalBreakup || data.fracturePiece || data.collisionTearOff || data.arenaShardOf
+      || data.physicalCustodyOnly || data.playerWreck || data.salvageSourceKey || data.roomOwner
+      || wreck.physicsBody?.dynamic === false || !(speed >= fractureThresholdWU)) return false;
+  const mass = finite(wreck.physicsBody?.mass, finite(wreck.mass));
+  if (!(mass >= IMPACT_TEAROFF_LAW.minVictimMass)) return false;
+  const jaw = toy.anvil || toy.pos;
+  const axis = unitDir(toy.dir || { x: jaw.x - toy.pos.x, z: jaw.z - toy.pos.z });
+  const lateral = (wreck.pos.z - jaw.z) * axis.x - (wreck.pos.x - jaw.x) * axis.z;
+  const across = wreck.vel.z * axis.x - wreck.vel.x * axis.z;
+  const side = Math.sign(lateral) || Math.sign(across) || 1;
+  const outlet = { x: -axis.z * side, z: axis.x * side };
+  const kick = Math.max(0, Math.min(55, speed * 0.55) - across * side);
+  const pieces = spawnCollisionTearOff(ctx, {
+    victimId: wreck.id, pos: wreck.pos, vel: wreck.vel, angVel: wreck.angVel,
+    radius: wreck.radius, mass, count: 1, normal: outlet, closingSpeed: speed,
+    tick: ctx.state.tick, killedAt: ctx.state.simTime, pressOutlet: true,
+  });
+  // Even at the live-piece limit the stroke is spent. The intact hull
+  // carries all its original mass and goods through the same outward kick.
+  if (!pieces) consumeBreakup(wreck);
+  if (kick > 0) queuePhysicsImpulse(wreck, { x: outlet.x * kick * mass, z: outlet.z * kick * mass });
+  return true;
+}
+
 function wreckPhysicsBody(mass, radius) {
   return {
     schemaVersion: 1,
@@ -469,6 +558,7 @@ function pieceSpec({ note, mass, radius, offset, seam, role, salvagePool, label,
     type: 'wreck',
     pos: { x: note.pos.x + offset.x, z: note.pos.z + offset.z },
     vel: { x: note.vel.x, z: note.vel.z },
+    rot: finite(note.rot),
     angVel: finite(note.angVel),
     radius,
     mass,
@@ -549,7 +639,8 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   if (!state || !helpers || typeof helpers.spawnEntity !== 'function' || !note) return null;
   if (typeof state.rng !== 'function') return null;
   const victim = state.entities?.get(note.victimId);
-  if (breakupConsumed(victim)) return null;
+  if (breakupConsumed(victim)
+      || (note.victimGeneration != null && note.victimGeneration !== victim?.occupantGeneration)) return null;
 
   const budget = livePieceBudget(state);
   // A lethal split is atomic: mining falls back to the ordinary wreck if two pieces
@@ -557,12 +648,16 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   if (budget.count + 2 > PHYSICAL_BREAKUP_LAW.livePieceCap) return null;
 
   const classId = hullClassForMass(note.mass);
-  const seam = seamFor(classId, state.rng);
+  // Keep one seeded draw even for a direct strike so moving an impact from
+  // port to starboard cannot reroll subsequent drops or formation choices.
+  const fallback = seamFor(classId, state.rng);
+  const struck = seamAtContact(classId, note.impactLocal);
+  const seam = struck || fallback;
   if (!seam) return null;
 
   const markerId = options.markerId != null ? options.markerId
     : note.markerId != null ? note.markerId : null;
-  const dir = unitDir(seam.impulseDir);
+  const dir = struck ? seamDirection(seam, note.rot) : unitDir(seam.impulseDir);
   // Two native bodies must fit the mass floor or the ordinary single wreck wins.
   const hullMass = finite(note.mass);
   if (hullMass < 0.2) return null;
@@ -626,6 +721,9 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   const seat = fractureSeat(state, note, specs, impulses, capsuleReach);
   if (!seat) return null;
   if (seat !== note.pos) {
+    // A pilot-clear relocation would drag a held socket through the player.
+    // Keep the full body at the old socket instead of teleporting the pair.
+    if (heldBreakupBody(state, note.victimId)) return null;
     const x = seat.x - note.pos.x;
     const z = seat.z - note.pos.z;
     for (const spec of specs) {
@@ -633,21 +731,30 @@ export function spawnFracturePieces(ctx, note, options = {}) {
       spec.pos.z += z;
     }
   }
-  const seamEntity = helpers.spawnEntity(seamSpec);
   const remEntity = helpers.spawnEntity(remSpec);
+  if (!remEntity) return null;
+  const seamEntity = helpers.spawnEntity(seamSpec);
+  // If the spawn owner admitted the main body alone, it still carries the
+  // whole parent. Never ask mining to mint a second primary in this case.
+  if (!seamEntity) {
+    spendWreckMass(remEntity, remMass, -seamMass);
+    if (typeof options.bindAftermath === 'function') options.bindAftermath(remEntity);
+    recordLivePieces(state, budget, 1);
+    consumeBreakup(victim);
+    if (helpers.spawnLedger) helpers.spawnLedger.charge(helpers.spawnLedger.chipUnits);
+    return { seam: null, pieces: [remEntity], hullClass: classId };
+  }
   // A split is atomic (two pieces or none) so it always lands; it pays its two chips into the
   // tick's spawn ledger so the decoration and wave admissions behind it yield to it.
   if (helpers.spawnLedger) helpers.spawnLedger.charge(2 * helpers.spawnLedger.chipUnits);
 
-  const pieces = [seamEntity, remEntity].filter(Boolean);
+  const pieces = [seamEntity, remEntity];
   recordLivePieces(state, budget, pieces.length);
-  if (pieces.length) consumeBreakup(victim);
-  if (seamEntity && remEntity) {
-    queuePhysicsImpulse(seamEntity, impulses[0]);
-    queuePhysicsImpulse(remEntity, impulses[1]);
-  }
+  consumeBreakup(victim);
+  queuePhysicsImpulse(seamEntity, impulses[0]);
+  queuePhysicsImpulse(remEntity, impulses[1]);
 
-  if (typeof options.bindAftermath === 'function' && remEntity) {
+  if (typeof options.bindAftermath === 'function') {
     options.bindAftermath(remEntity);
   }
 
@@ -700,6 +807,28 @@ function spendWreckMass(wreck, priorMass, spent) {
   const inertia = finite(wreck.physicsBody?.inertiaY, 0.5 * priorMass * wreck.radius ** 2);
   wreck.mass = mass;
   syncDerivedPhysicsMass(wreck, mass, inertia * mass / priorMass, wreck.radius);
+}
+
+// A marker's primary wreck already exists. Pay for its shard from that
+// body's mass. Ejection is radial and inherits the surface speed at the
+// break, with an equal and opposite recoil queued on the native owner.
+export function shedArenaShard(state, helpers, parent, spec, speed) {
+  const mass = finite(parent?.physicsBody?.mass, finite(parent?.mass));
+  if (!parent?.pos || !parent.vel || mass < 1.2 || !tryClaimLivePieces(state, 1)) return null;
+  const spent = Math.min(mass * 0.35, mass - 0.4);
+  const x = spec.pos.x - parent.pos.x, z = spec.pos.z - parent.pos.z;
+  const radius = Math.max(1, Math.hypot(x, z));
+  const spin = finite(parent.angVel);
+  const dx = speed * x / radius - spin * z, dz = speed * z / radius + spin * x;
+  spec.mass = spec.physicsBody.mass = spent;
+  spec.vel = { x: parent.vel.x + dx, z: parent.vel.z + dz };
+  spec.angVel = spin;
+  const shard = helpers.spawnEntity(spec);
+  if (!shard) return null;
+  spendWreckMass(parent, mass, spent);
+  queuePhysicsImpulse(parent, { x: -dx * spent, z: -dz * spent });
+  helpers.spawnLedger?.charge(helpers.spawnLedger.chipUnits);
+  return shard;
 }
 
 export function spawnKillPlates(ctx, note, options = {}) {
@@ -938,7 +1067,7 @@ export function spawnCollisionTearOff(ctx, note) {
   if (typeof state.rng !== 'function') return null;
   if (!note.pos || !Number.isFinite(note.pos.x) || !Number.isFinite(note.pos.z)) return null;
   const victim = state.entities?.get(note.victimId);
-  if (breakupConsumed(victim) && !(note.dyingHullRupture === true && dyingRuptureMayShed(victim))) return null;
+  if (breakupConsumed(victim) && !((note.dyingHullRupture || note.pressOutlet) && dyingRuptureMayShed(victim))) return null;
   const budget = livePieceBudget(state);
   const remaining = Math.max(0, PHYSICAL_BREAKUP_LAW.livePieceCap - budget.count);
   if (remaining === 0) return null;
@@ -992,7 +1121,8 @@ export function spawnCollisionTearOff(ctx, note) {
     const angle = 2 * Math.PI * i / count + tangentJitter * 0.35;
     const normalPart = count > 2 ? firstSide * Math.cos(angle) : side;
     const sidePart = count > 2 ? firstSide * Math.sin(angle) : tangentJitter;
-    const dir = unitDir({ x: n.x * normalPart + tx * sidePart, z: n.z * normalPart + tz * sidePart });
+    const dir = note.pressOutlet ? n
+      : unitDir({ x: n.x * normalPart + tx * sidePart, z: n.z * normalPart + tz * sidePart });
     // Rupture pieces are the hull breaking apart, not peppered shrapnel: fewer, substantially
     // larger slabs. They still inherit the victim velocity in tearOffSpec; the fling only opens
     // the gap, it does not replace the ship's momentum. Ordinary contact shave-offs keep the
@@ -1009,6 +1139,7 @@ export function spawnCollisionTearOff(ctx, note) {
     const chipSpec = tearOffSpec({
       note: spawnNote, dir, speed: fling * flingScale, mass, radius, sectorId,
     });
+    if (note.pressOutlet) chipSpec.data.salvagePool = {};
     chipSpecs.push(chipSpec);
     extraX += mass * (chipSpec.vel.x - spawnNote.vel.x);
     extraZ += mass * (chipSpec.vel.z - spawnNote.vel.z);

@@ -65,6 +65,7 @@ import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardPhase } from '../data/anv
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { debrisCacheFor, spawnDebrisCachePods } from '../data/scanReveal.js';
 import { removeCargo, addCargo, slotFitFor, ensureSlots, syncItemsFromSlots, unitsPerSlotFor } from './cargo.js';
+import { releaseRackLots } from './cargoCustody.js';
 import { fillSlots } from '../data/cargoSlots.js';
 import {
   claimRichSeamOpportunity,
@@ -85,7 +86,7 @@ import {
   KILL_BURST_VEL_INHERIT,
   SALVAGE_RIGHTS_KIND,
 } from '../data/killRewards.js';
-import { consumeLethalBlow, consumePendingSlam, consumePendingSlamIfFresh, hullClassForMass, overkillNoteForKill, peekPendingSlam, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
+import { consumeLethalBlow, consumePendingSlam, consumePendingSlamIfFresh, heldBreakupBody, hullClassForMass, overkillNoteForKill, peekPendingSlam, spawnFracturePieces, spawnKillPlates } from './hullFracture.js';
 import { victimVisualFor } from './aftermathWrecks.js';
 import {
   BEAM_BY_ID,
@@ -2022,12 +2023,18 @@ export const mining = {
       ? aftermathOwner.immediateWreckPlan(p)
       : null;
     if (aftermathPlan?.deferred === true) return null;
+    const line = heldBreakupBody(this.state, p.id) ? this.registry?.get?.('tetherGameplay') : null;
+    const victim = this.state.entities?.get(p.id);
+    const rackOwner = victim?.data?.cargoManifest ? this.registry?.get?.('lootShards') : null;
     // A duplicate kill notification for a marker whose wreck is already live must not mint a second
     // salvage pool. The durable owner has already checked entity liveness for this exact marker.
     if (aftermathPlan && aftermathPlan.entityId != null) {
       consumePendingSlam(p.id);
       consumeLethalBlow(p.id, this.state && this.state.tick);
-      return this.state.entities && this.state.entities.get(aftermathPlan.entityId) || null;
+      const wreck = this.state.entities?.get(aftermathPlan.entityId) || null;
+      line?.carryWreckSocket?.(victim, wreck);
+      rackOwner?.settleBrokenRack?.(p, victim, wreck);
+      return wreck;
     }
 
     // entity:killed carries no tick, so read the sim clock. The combat:damage note above
@@ -2043,9 +2050,6 @@ export const mining = {
     // The overkill note is consumed here against the same kill tick (LETHAL_BLOW window is
     // 2 ticks; combat:damage and entity:killed fire synchronously in one routeDamage call).
     // A stale or non-overkill blow falls through to the anonymous wreck below.
-    const victim = (this.state.entities && typeof this.state.entities.get === 'function')
-      ? this.state.entities.get(p.id)
-      : null;
     let note = slamNote || null;
     if (!note) {
       const blow = consumeLethalBlow(p.id, killTick);
@@ -2083,13 +2087,19 @@ export const mining = {
           ? (entity) => aftermathOwner.bindImmediateWreck(aftermathPlan.markerId, entity)
           : null,
       });
-      if (fractured && fractured.pieces && fractured.pieces.length >= 2) return fractured.pieces;
+      if (fractured?.pieces?.length) {
+        const { pieces } = fractured;
+        const main = pieces[pieces.length - 1], seam = pieces.length > 1 ? pieces[0] : null;
+        line?.carryWreckSocket?.(victim, main, seam);
+        rackOwner?.settleBrokenRack?.(p, victim, main, seam);
+        return pieces;
+      }
     }
 
     const vx = Number(victim?.vel?.x ?? p?.vel?.x) || 0;
     const vz = Number(victim?.vel?.z ?? p?.vel?.z) || 0;
     const victimAngVel = Number(victim?.angVel ?? p?.angVel);
-    const angVel = Number.isFinite(victimAngVel) && Math.abs(victimAngVel) > 0.05
+    const angVel = Number.isFinite(victimAngVel) && (note || line || Math.abs(victimAngVel) > 0.05)
       ? victimAngVel
       : (((p.id || 1) * 9301 + 49297) % 233280 / 233280 - 0.5) * 1.5;
     const rot = Number(victim?.rot ?? p?.rot) || 0;
@@ -2126,14 +2136,16 @@ export const mining = {
       },
     };
     const wreck = this.helpers.spawnEntity(spec);
+    line?.carryWreckSocket?.(victim, wreck);
     if (wreck && aftermathPlan && aftermathOwner && typeof aftermathOwner.bindImmediateWreck === 'function') {
       aftermathOwner.bindImmediateWreck(aftermathPlan.markerId, wreck);
     }
+    rackOwner?.settleBrokenRack?.(p, victim, wreck);
     // fh2-u-plate-orbit fix (D3): an ordinary player kill also drops grabbable plate(s)
     // beside the wreck — one for a small hull, two for a heavy — through hull fracture's
     // own spawner. A slam/overkill split above already shed its seam plate, so this runs
     // only on the anonymous-wreck path, and only for the pilot's own kills.
-    if (wreck && this.state && this.state.playerId != null && p.killerId === this.state.playerId) {
+    if (!note && !line && wreck && this.state && this.state.playerId != null && p.killerId === this.state.playerId) {
       spawnKillPlates(this, {
         victimId: p.id,
         pos: { x: pos.x, z: pos.z },
@@ -2322,7 +2334,9 @@ export const mining = {
     }
     for (const id in got) {
       const take = got[id];
-      const spawned = admitted[id] ?? this._spawnPickup(wreck, id, take);
+      const spawned = admitted[id] ?? (d.salvageLots?.length
+        ? releaseRackLots(d.salvageLots, id, take, (qty, source) => this._spawnPickup(wreck, id, qty, source))
+        : this._spawnPickup(wreck, id, take));
       if (spawned > 0) {
         this.bus.emit('mining:yield', { commodityId: id, qty: spawned, pos: { x: wreck.pos.x, z: wreck.pos.z }, minerId: player ? player.id : null });
       }
@@ -3116,7 +3130,7 @@ export const mining = {
     if (lotSource && (typeof lotSource.richOpportunityId === 'string' || lotSource.lotId)) {
       if (!Array.isArray(cargo.richLots)) cargo.richLots = [];
       const lotId = lotSource.lotId || `rich-lot:${lotSource.richOpportunityId}`;
-      const existing = cargo.richLots.find((row) => row && row.lotId === lotId);
+      const existing = cargo.richLots.find((row) => row && row.lotId === lotId && row.commodityId === commodityId);
       const lot = {
         lotId,
         commodityId,

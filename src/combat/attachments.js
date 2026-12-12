@@ -989,8 +989,13 @@ export function createAttachmentService(context) {
     attachment.restLength = Number.isFinite(spec.restLength) && spec.restLength >= 0
       ? spec.restLength : Math.hypot(targetWorld.x - sourceWorld.x, targetWorld.z - sourceWorld.z);
     attachment.physicsHandle = null;
-    attachment.reelRevision = 0;
-    attachment.lastReelTick = null;
+    const carrySocket = spec.carrySocket === true && nextDef.id === previous.defId
+      && nextOwner.id === previous.ownerId && nextTarget.type === 'wreck';
+    if (!carrySocket) {
+      attachment.reelRevision = 0;
+      attachment.lastReelTick = null;
+      attachment.masslineRuntime = null;
+    }
     attachment.lastTension = 0;
     attachment.lastImpulse = 0;
     attachment.lastYank = 0;
@@ -998,7 +1003,6 @@ export function createAttachmentService(context) {
     attachment.nearBreakWarned = false;
     attachment.breakWarningUntilTick = null;
     attachment.physicsSpringState = null;
-    attachment.masslineRuntime = null;
     attachment.masslineTelemetry = null;
     if (nextDef.id !== previous.defId || nextOwner.id !== previous.ownerId
         || (nextController?.id ?? null) !== previous.controllerId) {
@@ -1025,6 +1029,7 @@ export function createAttachmentService(context) {
     }
 
     attachment.physicsHandle = serializableHandle(rebound.physicsHandle);
+    tickTelemetry.delete(attachment.id); // any same-tick sample belongs to the old target's mass
     noteAttachmentRosterChanged(state.combat.attachments);
     appendCombatTrace(state.combat, state.tick, 'attachment.rebound', {
       actorId: actorId == null ? attachment.controllerId ?? attachment.ownerId : actorId,
@@ -1039,6 +1044,7 @@ export function createAttachmentService(context) {
       restLength: attachment.restLength,
     });
     if (bus) bus.emit('tether:rebound', {
+      ...(carrySocket ? { socketCarried: true } : {}),
       actorId: actorId == null ? attachment.controllerId ?? attachment.ownerId : actorId,
       attachmentId: attachment.id,
       attachmentDefId: attachment.defId,

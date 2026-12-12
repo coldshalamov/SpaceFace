@@ -2,7 +2,7 @@
 //
 // Purpose: data for wrecking-ball fracture (PQ-154.00). Extreme collisions above fractureThresholdWU
 // split a ship hull along an authored structural seam instead of swapping to a flat wreck sprite.
-// A subsequent Grok lane will split hulls along these seams, spawning pieces that inherit motion and mass.
+// Model coordinates are +x starboard and -z forward. The sim flies down local +x.
 //
 // Pure data catalog and deterministic readers: no UI, no Math.random, no ambient randomness.
 
@@ -117,6 +117,21 @@ export function hullClassForMass(mass) {
     return 'medium';
   }
   return 'heavy';
+}
+
+// All seam sockets sit on the same normalized ring. Maximizing the dot
+// product gives the closest socket without measuring the distance twice.
+// Keep the authored first socket on an exact tie. A centre hit has no side.
+export function seamAtContact(classId, local) {
+  if (!Number.isFinite(local?.x) || !Number.isFinite(local.z)
+      || local.x * local.x + local.z * local.z < 1e-8) return null;
+  let best = null, score = -Infinity;
+  for (const seam of HULL_FRACTURE_SEAMS[classId] || []) {
+    const { x, z } = seam.impulseDir;
+    const dot = (local.z * x - local.x * z) / Math.hypot(x, z);
+    if (dot > score) { best = seam; score = dot; }
+  }
+  return best;
 }
 
 /**

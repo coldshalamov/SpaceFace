@@ -789,6 +789,8 @@ export const collisionConsequences = {
     if (isSlamFractureCandidate(target, closingSpeed)) {
       _slamArg.closingSpeed = closingSpeed;
       _slamArg.tick = tick;
+      _slamArg.contact = payload.pos;
+      _slamArg.striker = other.pos;
       notePendingSlam(target, _slamArg);
     }
     // fh2 tk-shatter: a cryo-locked hull whose impact passes hull minus the margin bursts
@@ -1451,7 +1453,7 @@ const _impulseArg = {
 };
 const _impulseDirScratch = { x: 0, z: 0 };
 const _hitSidePos = { pos: null };
-const _slamArg = { closingSpeed: 0, tick: 0 };
+const _slamArg = { closingSpeed: 0, tick: 0, contact: null, striker: null };
 const _traceArg = {};
 
 function finite(value, fallback = 0) {

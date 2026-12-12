@@ -1,5 +1,71 @@
 import { occupantGenerationOf } from '../core/entity.js';
 
+// SalvagePool is the inventory. These rows only identify the lots still in
+// that pool, so a second beam pass cannot open another copy of a shipment.
+export function transferRackLots(victim, spine, rack, retained, bus, stampCarrier) {
+  const data = victim?.data;
+  const manifest = data?.cargoManifest;
+  if (!manifest?.lines?.length || !spine?.data || data.manifestPayloadDropped
+      || data.freightCustody || data.freightRewardOwner === 'manifest_custody') return false;
+  const lots = new Map();
+  for (const line of manifest.lines) {
+    const lotId = line.lotId || manifest.lotId || manifest.manifestId;
+    const qty = Math.floor(Number(line.qty));
+    if (typeof lotId !== 'string' || !lotId || !line.commodityId || !Number.isSafeInteger(qty) || qty <= 0) return false;
+    let lot = lots.get(lotId);
+    if (!lot) {
+      // The first sealed lot is outboard unless the author named a rack.
+      // Splitting a seal by quantity would make one sellable id live twice.
+      const seamId = line.rackSeamId || manifest.rackSeamId;
+      const freed = rack && (seamId ? rack.data.fractureSeamId === seamId
+        : lots.size === 0 && /_(port|starboard)_/.test(rack.data.fractureSeamId));
+      lot = { body: freed ? rack : spine, lines: [] };
+      lots.set(lotId, lot);
+    }
+    lot.lines.push({ lotId, commodityId: line.commodityId, qty });
+  }
+  // The durable marker reserves a share of the cargo on ordinary deaths.
+  // Replace that reservation with the actual intact lots on a seam break.
+  const pool = spine.data.salvagePool ||= {};
+  for (const [id, qty] of Object.entries(retained || {})) {
+    if (pool[id] > qty) pool[id] -= qty;
+    else delete pool[id];
+  }
+  for (const { body, lines } of lots.values()) {
+    const hold = body.data.salvagePool ||= {};
+    const records = body.data.salvageLots ||= [];
+    for (const row of lines) {
+      hold[row.commodityId] = (hold[row.commodityId] || 0) + row.qty;
+      records.push(row);
+    }
+    if (body === rack) {
+      (body.flags ||= {}).persistent = true;
+      body.data.homeSectorId = spine.data.homeSectorId ?? data.homeSectorId;
+    }
+  }
+  if (spine.data.salvageLots?.length) stampCarrier(spine, victim);
+  if (rack?.data?.salvageLots?.length) stampCarrier(rack, victim);
+  data.manifestPayloadDropped = true;
+  for (const [lotId, { body }] of lots) {
+    bus?.emit('freight:custodyChanged', { manifestId: manifest.manifestId, lotId, carrierId: victim.id,
+      holderId: body.id, holderGeneration: occupantGenerationOf(body), holderKind: 'wreck', reason: 'rack_severed' });
+  }
+  return true;
+}
+
+export function releaseRackLots(lots, commodityId, amount, spawn) {
+  let released = 0;
+  for (const lot of lots) {
+    if (lot.commodityId !== commodityId || lot.qty <= 0) continue;
+    const want = Math.min(lot.qty, amount - released);
+    const got = spawn(want, { lotId: lot.lotId, sourceKind: 'wreck_salvage' });
+    lot.qty -= got;
+    released += got;
+    if (got !== want || released >= amount) return released;
+  }
+  return released + spawn(amount - released, null);
+}
+
 /** The same private parcel on the board and in the active mission bag. A pilot's
  * loose stolen goods or another sealed shipment never authorize a handover. */
 export function isHaulerSideLot(row) {

@@ -65,6 +65,7 @@ import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryRoomSolid } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { keepBreakupBody, pressWreck } from './hullFracture.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { terrainCrumpleDamage, playerTerrainCrumpleDamage, playerTerrainBounceSpeed, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, TERRAIN_CRUMPLE_LAW, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
@@ -1299,6 +1300,7 @@ export const survivalArena = {
       if (!e || e.alive === false || e.type !== 'wreck' || !e.pos || !e.data) continue;
       if (e.data.collisionTearOff !== true && !e.data.fracturePiece) continue;
       if (foundryHallEnclosed(hall, e.pos.x, e.pos.z, 0)) continue;
+      if (e.data.markerId || keepBreakupBody(state, e)) continue;
       if (typeof remove === 'function') remove(e.id, { reason: 'foundry_wall_scrap' });
       else e.alive = false;
     }
@@ -2361,6 +2363,9 @@ export const survivalArena = {
    */
   _crushBody(entity, toy, crush, state) {
     if (!entity || entity.alive === false) return false;
+    if (entity.type === 'wreck' && toy.ram && crush?.crushed && this.ctx) {
+      return pressWreck(this.ctx, entity, toy, crush.speed);
+    }
     // R13-6: a trap-fired stroke is aimed at what tripped it; only the ambient cycle, with its full
     // tell, threatens the pilot.
     if (crush && crush.trap === true && entity.id === state.playerId) return;

@@ -17,7 +17,8 @@ import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { salvagePoolFromManifest, spawnJettisonedCargoPod } from './lootShards.js';
-import { peekPendingSlam, IMPACT_TEAROFF_LAW, spawnCollisionTearOff } from './hullFracture.js';
+import { peekPendingSlam, IMPACT_TEAROFF_LAW, spawnCollisionTearOff,
+  heldBreakupBody, keepBreakupBody, shedArenaShard } from './hullFracture.js';
 import { combatFlag } from '../data/featureFlags.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
@@ -977,7 +978,7 @@ function isDuplicateRetainedRow(row, retained) {
     && !isProtectedMarker(row);
 }
 
-function rememberMarker(state, bus, marker, onEvicted = null, { publishNews = true } = {}) {
+function rememberMarker(state, bus, marker, onEvicted = null, { publishNews = true, owner = null } = {}) {
   const own = ensureAftermathState(state);
   if (!own || !marker || !marker.sectorId || !marker.markerId) return null;
   const arr = own.bySector[marker.sectorId] || (own.bySector[marker.sectorId] = []);
@@ -1004,7 +1005,8 @@ function rememberMarker(state, bus, marker, onEvicted = null, { publishNews = tr
     while (arr.length > markerCap) {
       let idx = -1;
       for (let i = arr.length - 1; i >= 0; i--) {
-        if (!isProtectedMarker(arr[i]) && retained.get(arr[i]?.markerId) !== arr[i]) {
+        if (!isProtectedMarker(arr[i]) && retained.get(arr[i]?.markerId) !== arr[i]
+            && !owner?._keepLiveMarker(arr[i])) {
           idx = i;
           break;
         }
@@ -1120,6 +1122,14 @@ function normalizeMarker(input) {
   // pool rebuilds its pool from its own residue, not from the generic class default.
   marker.manifestResidue = normalizeSalvagePool(input.manifestResidue);
   if (input.pinWreck === true) marker.pinWreck = true;
+  if (input.physicalBreakup === true) marker.physicalBreakup = true;
+  if (input.fracturePiece === 'remainder') {
+    marker.fracturePiece = 'remainder';
+    marker.fractureSeamId = boundedIdentityText(input.fractureSeamId);
+    marker.fractureVisual = normalizeVictimVisual(input.fractureVisual);
+    marker.fractureVictimRadius = boundedVictimRadius(input.fractureVictimRadius);
+    marker.fractureRuptureFired = input.fractureRuptureFired === true;
+  }
   if (isSiteWreckMarker(input)) {
     marker.siteId = WARM_FREIGHTER_HOST.siteId;
     marker.siteOutcome = ['live', 'destroyed', 'exhausted', 'claimed'].includes(input.siteOutcome)
@@ -1136,6 +1146,19 @@ function normalizeMarker(input) {
   }
   const savedPool = normalizeSalvagePool(input.salvagePool);
   marker.salvagePool = savedPool == null ? initialPoolForMarker(marker) : savedPool;
+  // Pre-rack saves have commodity counts only. Never replenish the pool
+  // from optional provenance, even if a save was taken halfway through a cut.
+  if (Array.isArray(input.salvageLots)) {
+    const left = { ...marker.salvagePool };
+    for (const row of input.salvageLots) {
+      const id = row?.commodityId;
+      if (!row?.lotId || typeof row.lotId !== 'string' || !(left[id] > 0)) continue;
+      const qty = Math.min(left[id], Math.floor(Number(row.qty)));
+      if (!(qty > 0)) continue;
+      (marker.salvageLots ||= []).push({ lotId: row.lotId, commodityId: id, qty });
+      left[id] -= qty;
+    }
+  }
   return marker;
 }
 
@@ -1818,7 +1841,7 @@ export const aftermathWrecks = {
           this._retireMarkerShard(item.markerId);
         }
       }
-    }, { publishNews });
+    }, { publishNews, owner: this });
     if (remembered) {
       rememberChainDeath(this.state, remembered.markerId, payload, entity);
       this._stampNearbyStructurePatch(remembered, payload);
@@ -1888,7 +1911,7 @@ export const aftermathWrecks = {
           this._retireMarkerShard(item.markerId);
         }
       }
-    });
+    }, { owner: this });
     if (remembered) {
       const current = currentWreckFieldId(this.state);
       if (remembered.sectorId && remembered.sectorId === current) {
@@ -1926,6 +1949,11 @@ export const aftermathWrecks = {
     return bound;
   },
 
+  _keepLiveMarker(marker, body = this._resolveBoundWreck(marker.markerId)) {
+    return keepBreakupBody(this.state, body)
+      || keepBreakupBody(this.state, this._resolveMarkerShard(marker.markerId));
+  },
+
   _enforceArenaWreckCap(sectorId, incoming = 1) {
     const bound = this._arenaWreckBodies(sectorId);
     if (bound.length + incoming <= ARENA_WRECK_CAP) return 0;
@@ -1934,15 +1962,17 @@ export const aftermathWrecks = {
     const pz = player && player.pos && Number.isFinite(player.pos.z) ? player.pos.z : 0;
     let retired = 0;
     while (bound.length && bound.length + incoming > ARENA_WRECK_CAP) {
-      let pick = 0;
+      let pick = -1;
       let farthestSq = -1;
       for (let i = 0; i < bound.length; i++) {
         const entity = bound[i].entity;
+        if (this._keepLiveMarker(bound[i].marker, entity)) continue;
         const dx = (entity.pos && Number.isFinite(entity.pos.x) ? entity.pos.x : 0) - px;
         const dz = (entity.pos && Number.isFinite(entity.pos.z) ? entity.pos.z : 0) - pz;
         const distSq = dx * dx + dz * dz;
         if (distSq > farthestSq) { farthestSq = distSq; pick = i; }
       }
+      if (pick < 0) break;
       const { marker, entity } = bound.splice(pick, 1)[0];
       this._writeBackBoundWreck(marker);
       entity.alive = false;
@@ -1983,6 +2013,9 @@ export const aftermathWrecks = {
     // Fresh-window peek: a slam note whose kill never landed in-window must not suppress this
     // wreck or its companion shard (D168 — the tickless peek used to read stale notes as live).
     if (skipIfFracture && peekPendingSlam(marker.victimId, this.state && this.state.tick)) return null;
+    // Hand the marker to mining in this same kill emit. The remove sweep
+    // would sever the live socket before a deferred body could accept it.
+    if (skipIfFracture && heldBreakupBody(this.state, marker.victimId)) return null;
     // Snapshot the cohort at kill: the run can close between the emit and the drain, and the
     // wreck must read as a body of the run that killed it, not the next one.
     const run = liveSurvivalRun(this.state);
@@ -2037,7 +2070,8 @@ export const aftermathWrecks = {
     if (!this._shards || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
     const existing = this._resolveMarkerShard(marker.markerId);
     if (existing) return existing;
-    const entity = this.helpers.spawnEntity(this._shardSpecForMarker(marker));
+    const parent = this._resolveBoundWreck(marker.markerId);
+    const entity = this._releaseArenaShard(marker, parent);
     if (!entity) return null;
     // run === undefined means a direct (non-deferred) call: read the cohort live as before.
     const liveRun = run === undefined ? liveSurvivalRun(this.state) : run;
@@ -2051,49 +2085,30 @@ export const aftermathWrecks = {
     return entity;
   },
 
-  _shardSpecForMarker(marker) {
+  _releaseArenaShard(marker, parent) {
     const seed = seedOf(this.state);
     const victimVel = boundedKillVel(marker.victimVel);
     const speed = Math.hypot(victimVel.x, victimVel.z);
     const victimRadius = boundedVictimRadius(marker.victimRadius) || WRECK_RADIUS;
     const shardRadius = Math.max(ARENA_SHARD_RADIUS_FLOOR, victimRadius);
-    // Scatter direction: within ±80° of the way the hull was moving, so the push can never
-    // oppose the inherited momentum (the body keeps the death's direction); a dead-stop kill
-    // with no velocity left takes a free angle. Position offset is drawn independently, but it
-    // must clear BOTH bodies' radii: a shard minted inside the hull it came from resolves the
-    // interpenetration as a hard contact on the first physics step.
-    const offsetAngle = (hash32(seed, marker.markerId, 'shardOffsetAngle') % 360) * (Math.PI / 180);
-    const offsetR = victimRadius + shardRadius + 3 + (hash32(seed, marker.markerId, 'shardOffsetR') % 14);
-    const spreadAngle = speed > 1e-6
+    // Spread along the actual separation vector, in the forward fan if drifting.
+    const angle = speed > 1e-6
       ? Math.atan2(victimVel.z, victimVel.x)
         + ((hash32(seed, marker.markerId, 'shardSpreadAngle') % 161) - 80) * (Math.PI / 180)
-      : offsetAngle;
+      : (hash32(seed, marker.markerId, 'shardOffsetAngle') % 360) * (Math.PI / 180);
+    const offsetR = victimRadius + shardRadius + 3 + (hash32(seed, marker.markerId, 'shardOffsetR') % 14);
     const spread = ARENA_SHARD_MIN_SEPARATION_SPEED
       + (hash32(seed, marker.markerId, 'shardSpread') % (ARENA_SHARD_MAX_SEPARATION_SPEED - ARENA_SHARD_MIN_SEPARATION_SPEED + 1));
-    const victimMass = boundedVictimMass(marker.victimMass);
-    const shardMass = victimMass != null ? victimMass * 0.35 : 1e6;
-    return {
+    return shedArenaShard(this.state, this.helpers, parent, {
       type: 'wreck',
       pos: {
-        x: marker.pos.x + Math.cos(offsetAngle) * offsetR,
-        z: marker.pos.z + Math.sin(offsetAngle) * offsetR,
+        x: marker.pos.x + Math.cos(angle) * offsetR,
+        z: marker.pos.z + Math.sin(angle) * offsetR,
       },
-      vel: boundedKillVel({
-        x: victimVel.x + Math.cos(spreadAngle) * spread,
-        z: victimVel.z + Math.sin(spreadAngle) * spread,
-      }),
-      angVel: boundedKillTumble(((hash32(seed, marker.markerId, 'shardSpin') % 200) - 100) / 100),
-      // At ≥ the victim's own on-screen size (the §25 Phase 3 bar), never below the floor.
       radius: shardRadius,
-      mass: shardMass,
       hull: 1,
       hullMax: 1,
-      // SFQ-B025: the body's physics mass IS the named shard mass — an authored physicsBody.mass
-      // keeps normalization from silently replacing it with the generic wreck-density value
-      // (the same law hullFracture's wreckPhysicsBody already follows).
-      physicsBody: { shape: 'capsule', mass: shardMass },
-      // Same ownership hole as the marker wreck: an adventure-sector shard is non-durable kill
-      // dressing — sector teardown owns its removal, not the records bag or the far shelf.
+      physicsBody: { shape: 'capsule' },
       homeSectorId: marker.sectorId,
       data: {
         homeSectorId: marker.sectorId,
@@ -2115,7 +2130,7 @@ export const aftermathWrecks = {
         arenaShardSectorId: marker.sectorId,
         killedAt: Number.isFinite(marker.t) ? marker.t : 0,
       },
-    };
+    }, spread);
   },
 
   _resolveMarkerShard(markerId) {
@@ -2327,12 +2342,20 @@ export const aftermathWrecks = {
   // entity:killed event, the durable marker therefore exists and can author the one immediate wreck
   // spec. Returning null is now rare: only non-shiplike or unplaceable kills fall back to mining's
   // ordinary anonymous wreck.
-  immediateWreckPlan(payload) {
+  _markerForKill(payload) {
     const entity = entityFor(this.state, payload && payload.id);
     const address = killMarkerAddress(this.state, payload || {}, entity);
     if (!address) return null;
     const records = ensureAftermathState(this.state)?.bySector[address.sectorId];
-    const marker = Array.isArray(records) ? records.find(item => item?.markerId === address.markerId) : null;
+    return Array.isArray(records) ? records.find(item => item?.markerId === address.markerId) : null;
+  },
+
+  retainedFreightFor(payload) {
+    return this._markerForKill(payload)?.manifestResidue || null;
+  },
+
+  immediateWreckPlan(payload) {
+    const marker = this._markerForKill(payload);
     if (!marker) return null;
     const existing = this._resolveBoundWreck(marker.markerId);
     // Mining must respect the durable owner's capacity refusal rather than create an
@@ -2387,7 +2410,7 @@ export const aftermathWrecks = {
     // from this same spec already carries the inherited momentum and must never be overwritten.
     const vx = Number(entity.vel && entity.vel.x) || 0;
     const vz = Number(entity.vel && entity.vel.z) || 0;
-    if (!(Math.hypot(vx, vz) > 1e-6)) {
+    if (!entity.data.fracturePiece && !(Math.hypot(vx, vz) > 1e-6)) {
       entity.vel.x = identity.vel.x; entity.vel.z = identity.vel.z;
       entity.angVel = identity.angVel;
       entity.mass = identity.mass;
@@ -2926,6 +2949,7 @@ export const aftermathWrecks = {
         proportions: WRECK_COLLIDER_PROPORTIONS,
         loot: [],
         salvagePool: poolForMarker(marker),
+        ...(marker.salvageLots?.length ? { salvageLots: marker.salvageLots } : {}),
         salvageTimeLeft: WRECK_SALVAGE_TIME,
         // The active Cinder contract already identifies its marked hulls. Publish the callsign
         // before scan resolution without revealing the manifest or changing unmarked wrecks.
@@ -2955,6 +2979,7 @@ export const aftermathWrecks = {
         // fragment (and its motion bank) instead of regressing to the whole-ship hulk. Only
         // stamped when the marker carries it: a null here would clobber a live fracture
         // piece's own stamp through the identity merge.
+        ...(marker.physicalBreakup ? { physicalBreakup: true } : {}),
         ...(marker.fracturePiece ? {
           fracturePiece: marker.fracturePiece,
           fractureSeamId: marker.fractureSeamId || null,
@@ -3070,6 +3095,12 @@ export const aftermathWrecks = {
     if (livePool && typeof livePool === 'object' && !Array.isArray(livePool)
       && livePool !== marker.salvagePool) {
       marker.salvagePool = normalizeSalvagePool(livePool) || {};
+    }
+    if (entity.data?.salvageLots) marker.salvageLots = entity.data.salvageLots.filter(row => row.qty > 0);
+    if (entity.data?.fracturePiece || entity.data?.physicalBreakup) {
+      marker.physicalBreakup = true;
+      marker.victimMass = boundedVictimMass(entity.mass);
+      marker.victimRadius = boundedVictimRadius(entity.radius);
     }
     marker.victimVel = boundedDriftVel(entity.vel);
     marker.victimAngVel = boundedTumble(entity.angVel);

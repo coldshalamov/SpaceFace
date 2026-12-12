@@ -575,7 +575,7 @@ function appendRichLot(cargo, source, commodityId, qty) {
   if (!lot) return;
   lot.qty = Math.min(lot.qty, qty);
   if (!Array.isArray(cargo.richLots)) cargo.richLots = [];
-  const existing = cargo.richLots.find((row) => row && row.lotId === lot.lotId);
+  const existing = cargo.richLots.find((row) => row && row.lotId === lot.lotId && row.commodityId === commodityId);
   if (existing) {
     const prevQty = existing.qty;
     existing.qty += lot.qty;

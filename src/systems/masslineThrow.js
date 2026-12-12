@@ -227,6 +227,22 @@ export const masslineThrow = {
       this._unsubs.push(this.bus.on('tether:latched', () => {
         clearSwingTraceReleasePaint();
       }));
+      this._unsubs.push(this.bus.on('tether:rebound', p => {
+        if (!p?.socketCarried || p.ownerId !== this.state.playerId
+            || this._releaseLatchAttachmentId !== p.attachmentId
+            || this._releaseLatchPayloadId !== p.previousTargetId) return;
+        // It is still the pilot's original pull. Keep a queued snap and its
+        // chosen aim, but recompute the window for the lighter payload.
+        this._releaseLatchPayloadId = p.targetId;
+        this._windowForecast = null;
+        this._throwPrediction = {};
+        this._socketCarry = { ...p, tick: this.state.tick };
+        const pending = this._pendingSnap;
+        const prefix = String(p.previousTargetId) + ':';
+        if (pending?.attachmentId === p.attachmentId && pending.identity?.startsWith(prefix)) {
+          pending.identity = String(p.targetId) + ':' + pending.identity.slice(prefix.length);
+        }
+      }));
       this._unsubs.push(this.bus.on('input:worldGestureCancelled', () => this._resetCadenceThrow(this.state)));
       for (const name of ['save:loaded', 'game:new', 'game:started', 'sector:exit', 'sector:enter']) {
         this._unsubs.push(this.bus.on(name, () => this._resetCadenceThrow(this.state)));
@@ -279,7 +295,11 @@ export const masslineThrow = {
       load: String(tether.phase || 'slack') === 'slack' ? 0 : clamp01(finite(tether.load, 0)) };
     const actions = state.input?.actions;
     const flick = actions?.touchThrow;
-    const flickPressed = !!flick && flick.targetId === payload.id && flick.attachmentId === tether.attachmentId;
+    const carried = this._socketCarry;
+    this._socketCarry = null;
+    const flickPressed = !!flick && flick.attachmentId === tether.attachmentId
+      && (flick.targetId === payload.id || (carried?.tick === state.tick && carried.attachmentId === tether.attachmentId
+        && carried.targetId === payload.id && carried.previousTargetId === flick.targetId));
     const mouseArmed = !!actions?.throwArm;
     const armed = mouseArmed || flickPressed;
     const pressed = flickPressed || actions?.throwTap === true || (mouseArmed && !this._throwArmWasHeld);
@@ -534,6 +554,7 @@ export const masslineThrow = {
   },
 
   _clearReleaseLatch() {
+    this._socketCarry = null;
     this._releaseLatchActive = false;
     this._releaseLatchPayloadId = null;
     this._releaseLatchAttachmentId = null;

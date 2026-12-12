@@ -42,6 +42,11 @@
 // PQ-148.03 — pods carry origin/destination/owner. A spilled named pod's owner reacts
 // (restitution / bounty / thanks) through barkDirector + comms:log.
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
+import { ownsFiniteWinnowManifest } from '../world/vestaWinnowRecovery.js';
+import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js';
+import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { peekPendingSlam } from './hullFracture.js';
+import { transferRackLots } from './cargoCustody.js';
 import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { ensureCombatant } from '../combat/runtime.js';
@@ -280,6 +285,28 @@ export function stampCargoIdentity(target, spec = {}) {
   const stamped = cargoIdentityOf(target);
   if (stamped) target.cargoIdentity = stamped;
   return target;
+}
+
+function stampManifestCarrier(entity, victim) {
+  const manifest = victim.data.cargoManifest;
+  entity.data.sourceVictimId = victim.id;
+  if (victim.data.openingRockCollateral && typeof victim.data.openingRockCollateral === 'object') {
+    entity.data.openingRockCollateral = { ...victim.data.openingRockCollateral };
+  }
+  entity.data.manifestId = typeof manifest.manifestId === 'string' ? manifest.manifestId : null;
+  stampCargoIdentity(entity.data, identityFromManifest(manifest, {
+    ownerId: manifest.ownerId || victim.id,
+    ownerName: manifest.ownerName || displayNameOf(victim),
+    originId: manifest.originId || manifest.originStationId,
+    destinationId: manifest.destinationId || manifest.destStationId,
+    role: manifest.role || 'civilian',
+    isCivilian: true,
+  }) || {
+    ownerId: victim.id,
+    ownerName: displayNameOf(victim),
+    originId: manifest.originId || manifest.originStationId || null,
+    destinationId: manifest.destinationId || manifest.destStationId || null,
+  });
 }
 
 function displayNameOf(entity) {
@@ -675,6 +702,7 @@ export const lootShards = {
     this.helpers = ctx.helpers;
     this.registry = ctx.registry || null;
     this._catchNetsQuiet = null;
+    this._breakingRacks = new WeakSet();
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('entity:killed', (p) => this._onKilled(p || {})));
@@ -1236,19 +1264,32 @@ export const lootShards = {
     // eligibility because custody can change hands between emit and drain; a refused mint
     // un-stamps so the hull is not marked for a pod it never received.
     if (!targetHostileToPlayer) {
+      const data = victim.data;
+      const manifest = data?.cargoManifest;
+      if (type === 'ship' && manifest && !data.freightCustody && !data.manifestPayloadDropped
+          && this._civilianManifestPayloadEligible(payload, victim)
+          && peekPendingSlam(victim.id, state.tick) && this.registry?.get?.('mining')
+          && !data.openingRockCollateral && !ownsFiniteWinnowManifest(state, victim) && !ownsFiniteCharonSupplyManifest(state, victim)
+          && !this.registry.get('aftermathWrecks')?.immediateWreckPlan?.(payload)?.deferred) {
+        // Mining owns the actual bodies later in this same kill emission.
+        // Do not queue a second payload before the rack has been assigned.
+        this._breakingRacks.add(victim);
+        return;
+      }
       const deferJob = this.helpers && this.helpers.deferEntitySpawnJob;
       if (typeof deferJob === 'function') {
         if (victim && victim.data
           && victim.data.manifestPayloadDropped !== true
           && this._civilianManifestPayloadEligible(payload, victim)) {
           victim.data.manifestPayloadDropped = true;
+          const retained = this.registry?.get?.('aftermathWrecks')?.retainedFreightFor?.(payload);
           deferJob(() => {
             if (!victim.data || victim.data.manifestPayloadDropped !== true) return;
             if (!this._civilianManifestPayloadEligible(payload, victim)) {
               victim.data.manifestPayloadDropped = false;
               return;
             }
-            this._mintCivilianManifestPayload(payload, victim);
+            this._mintCivilianManifestPayload(payload, victim, retained);
           });
         }
       } else {
@@ -1278,6 +1319,18 @@ export const lootShards = {
       vel,
       source: 'kill_burst',
     });
+  },
+
+  settleBrokenRack(payload, victim, spine, rack) {
+    if (!victim || !this._breakingRacks?.delete(victim)) return;
+    const retained = this.registry?.get?.('aftermathWrecks')?.retainedFreightFor?.(payload);
+    if (!this._civilianManifestPayloadEligible(payload, victim)) return;
+    if (!transferRackLots(victim, spine, rack, retained, this.bus, stampManifestCarrier)) {
+      this._trySpawnCivilianManifestPayload(payload, victim);
+    } else if (rack?.data?.salvageLots?.length) {
+      rack.homeSectorId = rack.data.homeSectorId;
+      syncEntitySectorMembership(this.state.entityIndex, rack);
+    }
   },
 
   // The eligibility half of the one-pod rule, hoisted so the deferred lane can check it at
@@ -1312,11 +1365,15 @@ export const lootShards = {
 
   // The materialization half. Callers have already passed eligibility and (for the deferred
   // lane) hold the manifestPayloadDropped stamp; re-checking eligibility is the caller's job.
-  _mintCivilianManifestPayload(payload, victim) {
+  _mintCivilianManifestPayload(payload, victim, retained = this.registry?.get?.('aftermathWrecks')?.retainedFreightFor?.(payload)) {
     const pos = victim.pos || (payload && payload.pos);
     const manifest = victim.data.cargoManifest;
 
     const pool = salvagePoolFromManifest(manifest);
+    for (const [id, amount] of Object.entries(retained || {})) {
+      if (pool[id] > amount) pool[id] -= amount;
+      else delete pool[id];
+    }
     const radius = Math.max(3, Math.min(25, Math.round((Number(victim.radius) || 10) * 0.4)));
     const mass = Math.max(20, radius * 12);
     const vel = victim.vel && typeof victim.vel === 'object'
@@ -1369,24 +1426,7 @@ export const lootShards = {
       worldRecordId: null,
       transientSector: false,
     }, this.helpers);
-    entity.data.sourceVictimId = victim.id;
-    if (victim.data.openingRockCollateral && typeof victim.data.openingRockCollateral === 'object') {
-      entity.data.openingRockCollateral = { ...victim.data.openingRockCollateral };
-    }
-    entity.data.manifestId = typeof manifest.manifestId === 'string' ? manifest.manifestId : null;
-    stampCargoIdentity(entity.data, identityFromManifest(manifest, {
-      ownerId: manifest.ownerId || victim.id,
-      ownerName: manifest.ownerName || displayNameOf(victim),
-      originId: manifest.originId || manifest.originStationId,
-      destinationId: manifest.destinationId || manifest.destStationId,
-      role: manifest.role || 'civilian',
-      isCivilian: true,
-    }) || {
-      ownerId: victim.id,
-      ownerName: displayNameOf(victim),
-      originId: manifest.originId || manifest.originStationId || null,
-      destinationId: manifest.destinationId || manifest.destStationId || null,
-    });
+    stampManifestCarrier(entity, victim);
     // Save/Continue: payloads are not world-record candidates; persist via entity flags.
     entity.flags = Object.assign({}, entity.flags, { persistent: true });
     // NXI-029 — a volatile haul keeps its hazard identity on the spilled body: the lamp and slam
