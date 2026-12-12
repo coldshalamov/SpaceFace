@@ -52,6 +52,8 @@ import {
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_CHARACTER_SHEET } from '../data/swarmCharacter.js';
+import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
+import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js';
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { selectNext } from '../combat/targetSelect.js';
@@ -262,6 +264,21 @@ const usedMechanics = new Set();   // mechanics the player has actually performe
 //   'queued'  waiting behind the card on the glass (or behind the loading veil)
 //   'visible' on the glass now, read clock running
 const cards = new Map();
+/**
+ * The one line the retry card reads for a confirmed killer. A counter that closes on a Foundry-only
+ * machine (the Bruiser's "crushers") keeps its words in the Foundry; in any other room it closes on
+ * that room's own first harmful hazard from the existing hazard table (Heat Core in Cryo), or just
+ * ends at its stem where the room has none, so no pilot is told to find a machine that is not there.
+ */
+export function swarmRetryCounterLine(foe, arenaId) {
+  const lead = foe && foe.counterLead;
+  if (!lead || arenaId === FOUNDRY_ARENA_ID) return foe ? foe.counter : '';
+  const spots = HAZARD_SPOTS_BY_ARENA[arenaId] || [];
+  const spot = spots.find((s) => s.kind !== 'shield_bell' && hazardTotemKind(s.kind));
+  return spot
+    ? `${lead.stem}, or lead it into the ${hazardTotemKind(spot.kind).label.toLowerCase()}.`
+    : `${lead.stem}.`;
+}
 // Again remounts the UI. Carry one confirmed counter across that boundary, never
 // the old tutorial queue or a guess from the nearest ship in the final frame.
 let retryCounter = null;
@@ -801,7 +818,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
         // Take this round's existing line once. It expires on the normal reading
         // clock, even if the enemy belongs to a later round.
         offer({ id: keepRound, mechanic: `counter:${retry.foe.enemyId}`, repeat: true,
-          kicker: `Last run · ${retry.foe.name}`, line: retry.foe.counter });
+          kicker: `Last run · ${retry.foe.name}`, line: swarmRetryCounterLine(retry.foe, retry.arenaId) });
       } else if (isSwarmRun(state) && wave >= 1 && wave <= SWARM_TEACHING_LADDER_ROUNDS) {
         const card = buildSwarmRoundCard(state, wave);
         if (card) offer(card);

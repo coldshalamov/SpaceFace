@@ -26,10 +26,16 @@
 //   tellId      — the in-world tell Lane S draws (>= 0.6 s before the ability lands); null is
 //                 legal only on rows whose ability is not a threat (fodder, the duelist)
 //   counter     — the exploit, one line, for callouts and the bestiary
+//   counterLead — optional {stem, foundryHazard}: the counter's closing clause names a Foundry-only
+//                 machine; off the Foundry the retry card swaps in the room's own hazard
 
 export const SWARM_CHARACTER_VERSION = 'swarm_character_v1';
 
 export const SWARM_PROTECTION_LAYERS = Object.freeze(['hull', 'armor', 'shield']);
+
+// The Bruiser's counter ends on a Foundry machine. Its stem is kept apart so a room without that
+// machine can finish the line with its own hazard (swarmTeaching.swarmRetryCounterLine).
+const BRUISER_COUNTER_STEM = 'A moving wall — throw things into it';
 
 export const SWARM_CHARACTER_SHEET = Object.freeze([
   Object.freeze({
@@ -142,7 +148,8 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     radius: 34, mass: 160, speed: 75,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'ram_wall', tellId: 'charge_line',
-    counter: 'A moving wall — throw things into it, or lead it into crushers.',
+    counter: `${BRUISER_COUNTER_STEM}, or lead it into crushers.`,
+    counterLead: Object.freeze({ stem: BRUISER_COUNTER_STEM, foundryHazard: 'crushers' }),
   }),
   Object.freeze({
     enemyId: 'field_anchor_controller', name: 'Anchor Controller', tier: 'heavy', dodgeTier: 'medium',
