@@ -29,6 +29,7 @@ import { BOOT_DIET_TITLE_BANNED_PREFIXES } from './lib/bootDietPrefixes.mjs';
 import { retailBundleAliases, retailThreeCorePlugin } from './lib/retailBundleAliases.mjs';
 import { pinVercelReleaseHtml, vercelReleaseBase } from './lib/vercelReleaseBase.mjs';
 import { buildRetailRuntimeWorkers, moduleWorkerEntryPoints, validateRetailModuleWorkers, RETAIL_BROWSER_TARGETS } from './lib/retailRuntimeWorkers.mjs';
+import { linkFlightChunks, wavePlugin } from './lib/retailFlightChunks.mjs';
 import { buildUiCssSidecars } from './lib/buildUiCssSidecars.mjs';
 import { playerDevModeStubSource, foldDevFlagImports } from './lib/playerDevModeStub.mjs';
 
@@ -121,13 +122,19 @@ const playerDevFlagPlugin = {
 };
 
 async function build() {
-  const releaseBase = vercelReleaseBase(process.env.VERCEL_URL);
   await buildUiCssSidecars({ root: ROOT });
   await recoverPublishedOutput();
   // The archetype tables are a build step, not a courtesy: the release bundle refuses to build when a
   // table is stale against the asset index or any authored key resolves to a stand-in. The check reads
   // JSON only (no GLB load); it names each stale table or stand-in key and exits nonzero.
   await runNodeGate('scripts/build-archetype-table.mjs', ['--check']);
+  await cleanOutputDir();
+  return packageRelease(await bundleScripts(true));
+}
+
+// A focused build uses the production graph and gates without copying the asset tree.
+async function bundleScripts(write) {
+  const releaseBase = vercelReleaseBase(process.env.VERCEL_URL);
   const screens = await screenEntries();
   // bootEntry is the bundled entry: it paints the boot instrument, then imports the game graph.
   // loadingTerminalArt and introSignalRemixBoot stay stable-named entry chunks so the dynamic
@@ -140,9 +147,9 @@ async function build() {
     ...moduleWorkerEntryPoints(ROOT) };
 
   console.log('[bundle] entry points:', Object.keys(entryPoints).length, '(bootEntry -> game + loadingTerminalArt + intro remix optics; ' + screens.length + ' screens via dynamic imports)');
-  await cleanOutputDir();
-
   const result = await esbuild.build({
+    write: false,
+    chunkNames: '[name]-[hash]',
     entryPoints,
     bundle: true,
     format: 'esm',
@@ -160,9 +167,9 @@ async function build() {
     conditions: ['browser', 'import'],
     // ...and the existing GLTFLoader alias remains pinned to its vendor copy.
     alias: retailBundleAliases(ROOT),
-    plugins: [retailThreeCorePlugin(ROOT), playerDevFlagPlugin],
+    plugins: [retailThreeCorePlugin(ROOT), wavePlugin, playerDevFlagPlugin],
     metafile: true,
-    logLevel: 'info',
+    logLevel: 'warning',
     // Treat dynamic imports of literal strings as code-splittable chunks (default).
     legalComments: 'none',
     define: {
@@ -178,6 +185,8 @@ async function build() {
     },
   });
 
+  await linkFlightChunks(result, { root: ROOT, outdir: OUT, entries: entryPoints, write });
+
   // Keep the optional graph outside the staged/published retail tree. It is diagnostic build
   // metadata, never a packaged runtime file or an input to the release receipt.
   if (METAFILE_OUT) {
@@ -192,6 +201,13 @@ async function build() {
   // imports behind the title, plus the presentationRegistry chunk) keeps the old ratchet: the count only
   // goes down as presentation helpers move leafward, and the build fails when it rises above it.
   assertBootDietBudget(result.metafile);
+  const files = Object.keys(result.metafile.outputs).filter(name => name.endsWith('.js'));
+  console.log('[bundle] ' + files.length + ' ESM files, ' + launchPlan(result.metafile).preloads.length + ' ahead of flight');
+  if (!write) await buildBundledHtml(result.metafile);
+  return result;
+}
+
+async function packageRelease(result) {
 
   // Copy every URL-fetched runtime root from one canonical map. Ship authoring sources, Blender
   // files, evidence, rejected candidates, and previous exports are intentionally excluded: normal
@@ -322,102 +338,55 @@ const BOOT_DIET_ALLOWLIST = /src\/(systems\/(gamepad|telemetry|achievements)(\/|
 // Ratchet: the measured ceiling at gate introduction. Only ever lower this number.
 const BOOT_DIET_MAX_SIM_INPUTS = 260;
 
-function bootDietClosureChunkNames(metafile, entryKey, includeEntryDynamicHop = true) {
-  const outputs = metafile && metafile.outputs ? metafile.outputs : {};
-  const allKeys = Object.keys(outputs).filter((name) => name.endsWith('.js'));
-  let prefix = '';
-  if (allKeys.length) {
-    prefix = allKeys[0].slice(0, allKeys[0].lastIndexOf('/') + 1);
-    for (const name of allKeys) {
-      while (prefix && !name.startsWith(prefix)) {
-        prefix = prefix.slice(0, prefix.lastIndexOf('/', prefix.length - 2) + 1);
-      }
-    }
-  }
-  const files = new Map();
-  for (const name of allKeys) files.set(name.slice(prefix.length), outputs[name]);
-  const seen = new Set();
-  const walk = (name, includeDynamicHop) => {
-    const info = files.get(name);
-    if (!info) return;
-    for (const imp of info.imports || []) {
-      if (!imp.path) continue;
-      const target = imp.path.startsWith(prefix) ? imp.path.slice(prefix.length) : imp.path;
-      if (!files.has(target)) continue;
-      if (imp.kind === 'import-statement' || (includeDynamicHop && imp.kind === 'dynamic-import')) {
-        if (!seen.has(target)) {
-          seen.add(target);
-          walk(target, false);
-        }
-      }
-    }
+// The same closure drives the budget and the browser hints. Only the title
+// dispatches flight waves. Following another dynamic hop here would eagerly
+// fetch every station panel, settings dialog and optional decoder.
+function launchPlan({ outputs }) {
+  const keyFor = input => {
+    const path = Object.keys(outputs).find(file => outputs[file].inputs?.[input]);
+    if (!path) throw new Error('[bundle] missing launch input ' + input);
+    return path;
   };
-  seen.add(entryKey);
-  walk(entryKey, includeEntryDynamicHop);
-  return { chunks: seen, files, prefix };
-}
-
-// The title chunk may import none of these (engine.boot-chunk-split): the page is interactive before the
-// game graph exists, and the graph streams in behind it.
-// (the banned list lives in ./lib/bootDietPrefixes.mjs)
-
-/**
- * Banned inputs inside the title closure: the entry chunk and the titleEntry chunk with everything they import
- * STATICALLY. Their dynamic imports are the game graph (the waves and main.js) and are deliberately not followed.
- */
-function bootDietTitleOffenders(metafile) {
-  const outputs = metafile && metafile.outputs ? metafile.outputs : {};
-  const entry = bootDietClosureChunkNames(metafile, 'main.js', false);
-  const titleKey = [...entry.files.keys()].find((name) => entry.files.get(name).inputs && 'src/ui/titleEntry.js' in entry.files.get(name).inputs);
-  if (!titleKey) throw new Error('[bundle] boot-diet gate: no chunk contains src/ui/titleEntry.js');
-  const title = bootDietClosureChunkNames(metafile, titleKey, false);
-  const offenders = new Map();
-  for (const closure of [entry, title]) {
-    for (const chunk of closure.chunks) {
-      const info = closure.files.get(chunk) || outputs[closure.prefix + chunk];
-      if (!info) continue;
-      for (const inputName of Object.keys(info.inputs || {})) {
-        if (BOOT_DIET_TITLE_BANNED_PREFIXES.some((p) => inputName.startsWith(p))) offenders.set(inputName, true);
-      }
+  const title = keyFor('src/ui/titleEntry.js');
+  const boot = keyFor('src/ui/bootEntry.js');
+  const prefix = boot.slice(0, boot.lastIndexOf('/') + 1);
+  const startup = new Set(), flight = new Set();
+  function include(file, set) {
+    if (set.has(file) || startup.has(file)) return;
+    if (!outputs[file]) throw new Error('[bundle] missing launch dependency ' + file);
+    set.add(file);
+    for (const edge of outputs[file].imports) {
+      if (edge.kind === 'import-statement') include(edge.path, set);
     }
   }
-  return { offenders: [...offenders.keys()], titleKey };
-}
-
-function bootDietSimInputs(metafile) {
-  const outputs = metafile && metafile.outputs ? metafile.outputs : {};
-  const offenders = new Map();
-  const closures = [];
-  const main = bootDietClosureChunkNames(metafile, 'main.js');
-  const titleKey = [...main.files.keys()].find((name) => main.files.get(name).inputs && 'src/ui/titleEntry.js' in main.files.get(name).inputs);
-  // The game closure is what the title chunk imports (one dynamic hop) behind the title.
-  closures.push(titleKey ? bootDietClosureChunkNames(metafile, titleKey) : main);
-  const pregKey = [...main.files.keys()].find((name) => name.startsWith('presentationRegistry-'));
-  if (pregKey) closures.push(bootDietClosureChunkNames(metafile, pregKey));
-  for (const { chunks, files, prefix } of closures) {
-    for (const chunk of chunks) {
-      const info = files.get(chunk) || outputs[prefix + chunk];
-      if (!info) continue;
-      for (const inputName of Object.keys(info.inputs || {})) {
-        if (!BOOT_DIET_SIM_PREFIXES.some((p) => inputName.startsWith(p))) continue;
-        if (BOOT_DIET_ALLOWLIST.test(inputName)) continue;
-        offenders.set(inputName, true);
-      }
+  include(boot, startup);
+  include(title, startup);
+  for (const file of new Set([keyFor('src/ui/gameGraphWaves.js'), title])) {
+    for (const edge of outputs[file].imports) {
+      if (edge.kind === 'dynamic-import') include(edge.path, flight);
     }
   }
-  return [...offenders.keys()];
+  if (!flight.has(keyFor('src/runtime/presentationRegistry.js'))) throw new Error('Missing flight presentation wave');
+  const sources = files => new Set([...files].flatMap(file => Object.keys(outputs[file].inputs)));
+  return {
+    title: './' + title.slice(prefix.length),
+    titleOffenders: [...sources(startup)].filter(input => BOOT_DIET_TITLE_BANNED_PREFIXES.some(p => input.startsWith(p))),
+    simInputs: [...sources(flight)].filter(input => !BOOT_DIET_ALLOWLIST.test(input) && BOOT_DIET_SIM_PREFIXES.some(p => input.startsWith(p))),
+    preloads: [...flight].map(file => './' + file.slice(prefix.length)),
+  };
 }
 
 function assertBootDietBudget(metafile) {
-  const title = bootDietTitleOffenders(metafile);
-  console.log(`[bundle] boot-diet gate: ${title.offenders.length} sim/render/vendor inputs in the title closure (budget 0)`);
-  if (title.offenders.length) {
+  const count = Object.keys(metafile.outputs).filter(name => name.endsWith('.js')).length;
+  if (count > 150) throw new Error('[bundle] ' + count + ' launch and lazy ESM files exceed the 150-file budget');
+  const { titleOffenders, simInputs: offenders } = launchPlan(metafile);
+  console.log(`[bundle] boot-diet gate: ${titleOffenders.length} sim/render/vendor inputs in the title closure (budget 0)`);
+  if (titleOffenders.length) {
     throw new Error(
-      `[bundle] boot-diet gate FAILED: ${title.offenders.length} inputs from src/{sim,systems,ai,combat,render}, vendor or node_modules in the title closure.\n`
+      `[bundle] boot-diet gate FAILED: ${titleOffenders.length} inputs from src/{sim,systems,ai,combat,render}, vendor or node_modules in the title closure.\n`
       + 'The title chunk (bootEntry.js + titleEntry.js) imports no game graph: it streams in behind the title (gameGraphWaves.js).\n'
-      + `  ${title.offenders.sort().slice(0, 12).join('\n  ')}`);
+      + `  ${titleOffenders.sort().slice(0, 12).join('\n  ')}`);
   }
-  const offenders = bootDietSimInputs(metafile);
   console.log(`[bundle] boot-diet gate: ${offenders.length} sim-domain inputs on the title's main thread (budget ${BOOT_DIET_MAX_SIM_INPUTS})`);
   if (offenders.length > BOOT_DIET_MAX_SIM_INPUTS) {
     const sample = offenders.sort().slice(0, 12).join('\n  ');
@@ -430,8 +399,8 @@ function assertBootDietBudget(metafile) {
 
 // Build the production index.html: same DOM shell as the dev index.html, but loads the bundled
 // main.js (no importmap — the bundle inlines three/rapier) and the copied CSS.
-async function buildBundledHtml(metafile) {
-  const devHtml = await readFile(join(ROOT, 'index.html'), 'utf8');
+export async function buildBundledHtml(metafile, read = readFile) {
+  const devHtml = await read(join(ROOT, 'index.html'), 'utf8');
   // The dev html has an importmap script + a module script pointing at ./src/main.js. Replace both
   // with a single module script pointing at the bundled ./main.js (esbuild names it after the first
   // entry point). Keep the CSS links, the DOM shell, the meta, the icon.
@@ -466,41 +435,11 @@ async function buildBundledHtml(metafile) {
   return pinVercelReleaseHtml(withGamePreloadList(html, metafile), process.env.VERCEL_URL);
 }
 
-/**
- * The chunks the title fetches ahead while the player looks at it (gameGraphWaves.js
- * fetchGameGraphAhead reads them from #sf-game-preloads): everything the titleEntry chunk reaches, statically
- * or dynamically, that is not already part of the title itself. Derived from the build graph, never listed by hand.
- */
-function gameChunkPreloadList(metafile) {
-  const entry = bootDietClosureChunkNames(metafile, 'main.js', false);
-  const titleKey = [...entry.files.keys()].find((name) => entry.files.get(name).inputs && 'src/ui/titleEntry.js' in entry.files.get(name).inputs);
-  if (!titleKey) throw new Error('[bundle] no chunk contains src/ui/titleEntry.js');
-  const title = bootDietClosureChunkNames(metafile, titleKey, false);
-  const titleSet = new Set([...entry.chunks, ...title.chunks]);
-  // Discovery order of the build graph, which follows the wave order: the chunk the first wave needs is first in
-  // the page's fetch queue, so the player's own press never waits behind the rest.
-  const seen = new Set();
-  const visit = (name) => {
-    for (const imp of entry.files.get(name)?.imports || []) {
-      if (!imp.path || (imp.kind !== 'import-statement' && imp.kind !== 'dynamic-import')) continue;
-      const target = imp.path.startsWith(entry.prefix) ? imp.path.slice(entry.prefix.length) : imp.path;
-      if (!entry.files.has(target) || seen.has(target) || titleSet.has(target)) continue;
-      seen.add(target);
-      visit(target);
-    }
-  };
-  // The waves may sit in a shared chunk the title chunk imports statically, so every title chunk is a start.
-  for (const name of [...titleSet].reverse()) visit(name);
-  // A facade chunk (a dynamic import of a module that lives in a shared chunk) has no inputs of its own and is a real hop.
-  const sourceOnly = (name) => { const inputs = Object.keys(entry.files.get(name).inputs || {}); return inputs.length > 0 && inputs.every((input) => input === 'src/ui/gameGraphModules.js'); };
-  return [...seen].filter((name) => !sourceOnly(name)).map((name) => './' + name);
-}
-
 function withGamePreloadList(html, metafile) {
-  const list = gameChunkPreloadList(metafile);
+  const { title, preloads: list } = launchPlan(metafile);
   const tag = '<script type="application/json" id="sf-game-preloads">' + JSON.stringify(list) + '</script>';
   if (!html.includes('</head>')) throw new Error('index.html has no head to carry the game preload list');
-  return html.replace('</head>', () => tag + '\n</head>');
+  return html.replace('</head>', () => '<link rel="modulepreload" href="' + title + '">\n' + tag + '\n</head>');
 }
 
 async function runLockedBuild() {
@@ -530,7 +469,12 @@ async function runLockedBuild() {
   return result;
 }
 
-runLockedBuild().catch((err) => {
-  console.error('[bundle] FAILED:', err);
-  process.exit(1);
-});
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    if (process.argv.includes('--scripts-only')) await bundleScripts(false);
+    else await runLockedBuild();
+  } catch (error) {
+    console.error('[bundle] FAILED:', error);
+    process.exitCode = 1;
+  }
+}

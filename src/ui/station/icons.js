@@ -18,7 +18,6 @@ const P = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="
 const RAW = {
   // --- dock actions ---
   repair: `<path ${P} d="M14.5 4.2a3.8 3.8 0 0 0-4.9 4.9l-5 5a1.7 1.7 0 0 0 2.4 2.4l5-5a3.8 3.8 0 0 0 4.9-4.9l-2.2 2.2-2.1-.6-.6-2.1Z"/>`,
-  repair: `<path ${P} d="M14.5 4.2a3.8 3.8 0 0 0-4.9 4.9l-5 5a1.7 1.7 0 0 0 2.4 2.4l5-5a3.8 3.8 0 0 0 4.9-4.9l-2.2 2.2-2.1-.6-.6-2.1Z"/>`,
   refuel: `<path ${P} d="M12 3.5c3 3.6 5 6.3 5 9.1a5 5 0 0 1-10 0c0-2.8 2-5.5 5-9.1Z"/><path ${P} d="M10 13.5a2.2 2.2 0 0 0 2.2 2.2" opacity="0.8"/>`,
   resupply: `<path ${P} d="M4 8.5 12 5l8 3.5-8 3.5Z"/><path ${P} d="M4 8.5v7L12 19l8-3.5v-7M12 12v7" opacity="0.85"/>`,
   undock: `<path ${P} d="M12 4.5 6.5 10M12 4.5 17.5 10M12 4.5V15"/><path ${P} d="M6 19h12" opacity="0.7"/>`,

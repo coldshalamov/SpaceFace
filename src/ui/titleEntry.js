@@ -208,7 +208,10 @@ export async function mountTitle({ document: doc = document, window: win = windo
   wireTitlePlateStageLabel(doc);
   bootMark('title-mounted');
   // The bytes of the whole game stream in at full speed from here; only evaluation is paced by frames.
-  fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules: () => import('./gameGraphModules.js') });
+  // The release page already holds the chunk URLs. Only raw source needs the file list.
+  const loadSourceModules = typeof __SPACEFACE_PRODUCTION__ !== 'undefined' && __SPACEFACE_PRODUCTION__
+    ? undefined : () => import('./gameGraphModules.js');
+  fetchGameGraphAhead({ document: doc, base: import.meta.url, loadSourceModules });
   // DECODER-PREWARM: the shared Basis transcoder and every pool worker start behind the boot veil,
   // before the first presented title frame. Left lazy, the first decoded texture paid up to 286 ms
   // of worker start-up on the presented thread. One boot function, awaited once; a host without a

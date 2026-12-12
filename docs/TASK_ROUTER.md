@@ -34,6 +34,7 @@ Use the matching tool before writing a new one. Add a fixture or scenario to its
 | Tests, checks, browser/Electron validation | [`VALIDATION_WORKFLOW.md`](./VALIDATION_WORKFLOW.md), plus the nearest `AGENTS.md` for the files involved |
 | Add a map-visible place or station | `src/data/PLACE_REGISTRATION.md` and its current atlas/map check |
 | Blender/GLB authoring | [`tools/blender/forge/FORGE.md`](../tools/blender/forge/FORGE.md) |
+| Does the retail startup graph link? | `node scripts/build-bundle.mjs --scripts-only` | Checks compiled modules, title isolation, preload list and HTML in memory. Skips asset copying, packaging and full boot. |
 | Asset manifest, release bundle, or deploy issue | [`VERCEL_DEPLOYMENT.md`](./VERCEL_DEPLOYMENT.md) and [`COMMON_BUGS.md`](./COMMON_BUGS.md) |
 | Product direction | [Build map](../build_map.md) and [owner rulings](../design/overhaul/00_RULINGS.md) |
 

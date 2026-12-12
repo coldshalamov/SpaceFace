@@ -568,7 +568,6 @@ function entityHomeSector(entity, pos) {
 
 function makeFeature(feature) {
   return Object.freeze({
-    radius: 0,
     count: 0,
     ...feature,
     x: finite(feature.x),
