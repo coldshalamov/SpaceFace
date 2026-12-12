@@ -274,6 +274,7 @@ export function transferRefusalText(res) {
  */
 export function siteDrawerModel({
   siteSys = null, siteId = null, drillActive = false, now = 0, cargoItems = null,
+  automationSys = null, bus = null,
 } = {}) {
   const site = siteSys && siteId && typeof siteSys.getSite === 'function' ? siteSys.getSite(siteId) : null;
   const projection = site && typeof siteSys.projection === 'function' ? siteSys.projection(siteId) : null;
@@ -409,8 +410,39 @@ export function siteDrawerModel({
     });
   }
 
+  // --- excavation robots: same drawer, same assignment verb as every other drone ---
+  const robotTargets = (projection && Array.isArray(projection.robotTargets)) ? projection.robotTargets : [];
+  const robotTargetName = (t) => {
+    if (!t) return 'Auto (nearest wild rock)';
+    const base = typeof t.name === 'string' && t.name.startsWith('cmdty_')
+      ? sentenceCase(commodityName(t.name)) : (t.name || 'Wild rock');
+    return t.yieldU != null ? `${base} (${t.yieldU} units left)` : base;
+  };
+  const robots = ((projection && projection.excavationRobots) || []).map((r) => {
+    const target = robotTargets.find((t) => t.id === r.targetAsteroidId) || null;
+    const phaseLabel = r.stockFull ? 'Idle — stock full'
+      : r.phase === 'digging' ? 'Digging' : r.phase === 'idle' ? 'Idle' : 'Seeking a rock';
+    const durabilityU = Math.max(1, Number(r.durabilityU) || 120);
+    const wearU = Math.max(0, Number(r.wearU) || 0);
+    const filled = Math.max(0, Math.min(10, Math.round((1 - wearU / durabilityU) * 10)));
+    return {
+      id: r.id,
+      callsign: r.callsign || 'Robot',
+      phase: r.phase || 'seeking',
+      phaseLabel,
+      targetAsteroidId: r.targetAsteroidId != null ? r.targetAsteroidId : null,
+      targetLabel: robotTargetName(target),
+      wearU,
+      durabilityU,
+      durabilityBar: `${'█'.repeat(filled)}${'░'.repeat(10 - filled)} ${wearU}/${durabilityU}`,
+      stateText: `${r.callsign || 'Robot'} — ${phaseLabel} · ${robotTargetName(target)} · hull wear ${wearU}/${durabilityU}`,
+    };
+  });
+
   const call = (fn, fallback) => (site ? fn() : fallback);
   return {
+    robots,
+    robotTargets: robotTargets.map((t) => ({ id: t.id, name: robotTargetName(t) })),
     hasSite: !!site,
     siteId: site ? site.id : null,
     totals,
@@ -551,6 +583,27 @@ export function siteDrawerModel({
           { ok: false, reason: 'no-site' },
         ),
       },
+      robotAssign: {
+        // The EXISTING drone assignment verb (automation.assignProgram, via ui:fleetOrder
+        // across the worker boundary) — robots are site mining-group members, no second verb.
+        owner: 'assignProgram',
+        robots,
+        targets: [{ id: 'auto', name: 'Auto (nearest wild rock)' },
+          ...robotTargets.map((t) => ({ id: t.id, name: robotTargetName(t) }))],
+        disabled: !site || !robots.length,
+        reason: !site ? NO_SITE_REASON : (robots.length ? null : 'No excavation robot aloft yet — build a Robot Factory and feed it parts.'),
+        apply: (robotId, targetRef) => {
+          const target = targetRef === 'auto' || targetRef == null ? null : targetRef;
+          if (automationSys && typeof automationSys.assignProgram === 'function') {
+            return { ok: automationSys.assignProgram(robotId, target) === true };
+          }
+          if (bus && typeof bus.emit === 'function') {
+            bus.emit('ui:fleetOrder', { shipId: robotId, order: 'assignProgram', targetRef: target, kind: 'robot' });
+            return { ok: true };
+          }
+          return { ok: false, reason: 'unavailable' };
+        },
+      },
     },
   };
 }
@@ -567,6 +620,7 @@ export const asteroidScreen = {
     const controlMap = resolveDrillControlMap(state);
     const drillSys = ctx.drill || (ctx.registry && ctx.registry.get('drill'));
     const siteSys = ctx.asteroidSites || (ctx.registry && ctx.registry.get('asteroidSites'));
+    const automationSys = ctx.automation || (ctx.registry && ctx.registry.get('automation')) || null;
     const sessionGate = createSessionMutationGate(() => screen._active);
 
     // The in-process owner answers immediately; the worker facade answers after its correlated
@@ -2065,6 +2119,19 @@ export const asteroidScreen = {
       siteUi.flights.className = 'aw-site-flights';
       cour.appendChild(siteUi.flights);
 
+      // Excavation robots — the factory's mining group, assigned with the drone verb.
+      const rob = siteBlock(grid, 'Excavation robots', 'robots');
+      siteUi.robotList = document.createElement('ol');
+      siteUi.robotList.className = 'aw-site-flights';
+      rob.appendChild(siteUi.robotList);
+      const robRow = verbRow(rob);
+      siteUi.robotSelect = verbSelect(robRow, 'Excavation robot');
+      siteUi.robotTargetSelect = verbSelect(robRow, 'Wild rock');
+      siteUi.robotAssignBtn = actionBtn(robRow, 'Assign');
+      siteUi.robotReason = siteReason(rob);
+      siteUi.robotSelect.addEventListener('change', () => refreshDrawer());
+      siteUi.robotAssignBtn.addEventListener('click', () => applyRobotAssign());
+
       // verb 1 — siteSys.setExportFlag
       const exp = siteBlock(grid, 'Ship or hold', 'exports');
       siteUi.exportRow = verbRow(exp);
@@ -2300,6 +2367,27 @@ export const asteroidScreen = {
       });
     }
 
+    function applyRobotAssign() {
+      const verb = siteUi.model && siteUi.model.verbs.robotAssign;
+      if (!verb || verb.disabled) return;
+      const robotId = siteUi.robotSelect && siteUi.robotSelect.value;
+      const targetRef = siteUi.robotTargetSelect && siteUi.robotTargetSelect.value;
+      if (!robotId) return;
+      settleSiteMutation(verb.apply(robotId, targetRef === 'auto' ? 'auto' : Number(targetRef)), (res) => {
+        if (res.ok) {
+          projDirty = true;
+          const robot = verb.robots.find((r) => r.id === robotId);
+          const label = robot ? robot.callsign : 'Robot';
+          pushLedgerLine('info', `${label} assignment sent.`);
+          announce(`${label} assigned.`);
+        } else {
+          announce('That robot cannot work that rock.');
+        }
+        refreshDrawer();
+        return res;
+      });
+    }
+
     function applyMachineMode(machineId, mode) {
       const verb = siteUi.model && siteUi.model.verbs.machineMode;
       if (!verb || verb.disabled) return;
@@ -2361,6 +2449,8 @@ export const asteroidScreen = {
         drillActive: !!(state.drill && state.drill.active),
         now: state.simTime,
         cargoItems: state.player && state.player.cargo ? state.player.cargo.items : null,
+        automationSys,
+        bus: ctx.bus || null,
       });
       siteUi.model = model;
       const t = model.totals;
@@ -2563,6 +2653,35 @@ export const asteroidScreen = {
       const anomVerb = model.verbs.anomaly;
       syncSelect(siteUi.anomSelect, anomVerb.anomalies);
       setDisabledWith(siteUi.anomReason, [siteUi.anomSelect, siteUi.anomBreachBtn], anomVerb.reason);
+
+      // Excavation robots: phase, target and hull-wear per robot, then the assign verb.
+      const robVerb = model.verbs.robotAssign;
+      if (siteUi.robotList) {
+        const sig = robVerb.robots.map((r) => `${r.id}:${r.phaseLabel}:${r.targetLabel}:${r.durabilityBar}`).join('|');
+        if (siteUi.robotSig !== sig) {
+          siteUi.robotSig = sig;
+          siteUi.robotList.textContent = '';
+          for (const robot of robVerb.robots) {
+            const li = document.createElement('li');
+            li.className = 'aw-site-flight';
+            const dot = document.createElement('i');
+            dot.className = `aw-dot ${robot.phase === 'digging' ? 'sky' : 'coral'}`;
+            dot.setAttribute('aria-hidden', 'true');
+            const text = document.createElement('span');
+            text.textContent = robot.stateText;
+            const wear = document.createElement('span');
+            wear.className = 'aw-ledger-clock';
+            wear.textContent = robot.durabilityBar;
+            li.append(dot, text, wear);
+            siteUi.robotList.appendChild(li);
+          }
+        }
+      }
+      if (siteUi.robotSelect) {
+        syncSelect(siteUi.robotSelect, robVerb.robots.map((r) => ({ id: r.id, name: r.callsign })));
+        syncSelect(siteUi.robotTargetSelect, robVerb.targets);
+        setDisabledWith(siteUi.robotReason, [siteUi.robotSelect, siteUi.robotTargetSelect, siteUi.robotAssignBtn], robVerb.reason);
+      }
     }
 
     // ---------- drawer lifecycle ----------

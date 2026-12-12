@@ -611,18 +611,30 @@ function normalizeExcavationRobots(site) {
     const seqMatch = /_(\d+)$/.exec(id);
     if (seqMatch) maxSeq = Math.max(maxSeq, Number(seqMatch[1]));
     const cargoU = finiteNumber(raw.cargoU, 0);
+    const wearU = Math.max(0, finiteNumber(raw.wearU, 0));
     out.push({
       id,
       factoryMachineId: raw.factoryMachineId,
+      groupId: typeof raw.groupId === 'string' && raw.groupId ? raw.groupId : `site:${site.id}`,
+      callsign: typeof raw.callsign === 'string' && raw.callsign ? raw.callsign : null,
       entityId: Number.isFinite(Number(raw.entityId)) ? Math.trunc(Number(raw.entityId)) : null,
       targetAsteroidId: Number.isFinite(Number(raw.targetAsteroidId)) ? Math.trunc(Number(raw.targetAsteroidId)) : null,
       phase: ['seeking', 'digging', 'idle'].includes(raw.phase) ? raw.phase : 'seeking',
       cargoGood: typeof raw.cargoGood === 'string' && COMMODITY_BY_ID.has(raw.cargoGood) ? raw.cargoGood : null,
       cargoU: Math.max(0, Math.min(cargoU, 64)),
       dugU: Math.max(0, Math.trunc(finiteNumber(raw.dugU, 0))),
+      wearU,
+      durabilityU: Math.max(1, Math.trunc(finiteNumber(raw.durabilityU, EXCAVATION_ROBOT.durabilityU))),
+      stockFull: raw.stockFull === true,
       builtT: Math.max(0, finiteNumber(raw.builtT, 0)),
-      shotDown: false,
+      // A robot killed but not yet settled when the save lands stays lost: the step
+      // delivers its cargo backlog, then splices the row — it never respawns.
+      shotDown: raw.shotDown === true,
     });
+    if (!out[out.length - 1].callsign) {
+      const seq = seqMatch ? Number(seqMatch[1]) : out.length;
+      out[out.length - 1].callsign = `Robot-${seq}`;
+    }
   }
   site.robotSeq = Math.max(0, Math.trunc(finiteNumber(site.robotSeq, 0)), maxSeq);
   if (out.length) site.excavationRobots = out;
@@ -2053,7 +2065,7 @@ export const asteroidSites = {
    * Never fires for the Core, for non-positive amounts, or for unanchored (volatile) sites, and
    * stays silent once producing — replays are idempotent by construction.
    */
-  _emitProductionReceipt(site, machine, { outputId, qty, recipeId } = {}) {
+  _emitProductionReceipt(site, machine, { outputId, qty, recipeId, receiptSuffix } = {}) {
     if (!site || !site.anchored || !machine || machine.defId === 'sm_massline_core') return false;
     if (!(Number(qty) > 0)) return false;
     if (!site.survey) {
@@ -2063,8 +2075,9 @@ export const asteroidSites = {
     }
     if (site.survey.lifecycle !== 'committed') return false;
     const tick = Math.max(0, Math.trunc(Number(this.state.tick) || 0));
+    const suffix = receiptSuffix ? `_${receiptSuffix}` : '';
     return this._acceptProductionReceipt(site, {
-      receiptId: `prod_${site.id}_${tick}_${machine.id}`,
+      receiptId: `prod_${site.id}_${tick}_${machine.id}${suffix}`,
       siteId: site.id,
       producerId: machine.id,
       defId: machine.defId,
@@ -2072,7 +2085,7 @@ export const asteroidSites = {
       outputId,
       positiveQuantity: qty,
       committedTick: tick,
-      sourceMutationId: `tick:${tick}:${machine.id}:${outputId}`,
+      sourceMutationId: `tick:${tick}:${machine.id}:${outputId}${suffix}`,
     }).ok;
   },
 
@@ -2740,7 +2753,9 @@ export const asteroidSites = {
     const empire = ensureEmpireState(this.state?.sites, this.state?.simTime);
     // builder_drone_wing - one extra transport drone slot per claimed rock.
     const maxDrones = getSiteDroneCapacity(site, empire) + builderBonusDroneSlots(this.state);
-    if (site.drones.length >= maxDrones) {
+    // Factory robots share the same drone slots as belt commissions.
+    const robotsAloft = Array.isArray(site.excavationRobots) ? site.excavationRobots.length : 0;
+    if (site.drones.length + robotsAloft >= maxDrones) {
       return { ok: false, reason: 'max-drones', maxDrones };
     }
     const sectorId = site.sectorId || this.state?.world?.currentSectorId || null;
@@ -3881,7 +3896,24 @@ export const asteroidSites = {
         // a berth and the next build replaces it over time.
         if (!store) { status.state = 'no-network'; status.limit = 'lane'; }
         else {
-          const wantsRobot = this._robotsOfFactory(site, m.id).length < EXCAVATION_ROBOT.maxPerFactory;
+          // Robots count against the SAME site drone capacity as belt commissions
+          // (getSiteDroneCapacity) plus the per-factory hold; in-progress builds on
+          // every factory reserve their slot so N factories cannot print past the cap.
+          const empire = ensureEmpireState(this.state?.sites, this.state?.simTime);
+          const droneCap = getSiteDroneCapacity(site, empire) + builderBonusDroneSlots(this.state);
+          const robotsAloft = Array.isArray(site.excavationRobots) ? site.excavationRobots.length : 0;
+          const buildsInFlight = (site.machines || []).filter((mm) => mm && mm.defId === 'sm_robot_factory' && mm.job).length;
+          const slotsUsed = (Array.isArray(site.drones) ? site.drones.length : 0) + robotsAloft + buildsInFlight;
+          const capOk = m.job ? true : slotsUsed < droneCap;
+          const wantsRobot = capOk && this._robotsOfFactory(site, m.id).length < EXCAVATION_ROBOT.maxPerFactory;
+          if (!capOk && !m.job) {
+            status.state = 'fleet-full';
+            status.limit = 'drone-capacity';
+            if ((Number(state.simTime) || 0) - (Number(m.capWarnT) || -1e9) > 120) {
+              m.capWarnT = Number(state.simTime) || 0;
+              this._ledger(site, 'warn', `Robot Factory idle — drone capacity full (${slotsUsed}/${droneCap}); excavation robots share the site drone slots.`);
+            }
+          }
           const speed = processSpeedParts(machineCapability(def, rt.geo[m.id], m.mode));
           const res = stepFabricator({
             machine: m,
@@ -3901,6 +3933,7 @@ export const asteroidSites = {
           const recipe = SITE_RECIPE_BY_ID.get(m.mode);
           status.progress = res.progress || (m.job ? m.job.progressS / (recipe ? recipe.buildS : 1) : 0);
           if (!wantsRobot && !m.job) status.state = 'fleet-full';
+          if (!capOk && !m.job) status.limit = 'drone-capacity';
           if (res.completed && res.completed.outputId === 'robot') {
             this._completeExcavationRobot(site, m, state);
           }
@@ -4612,14 +4645,16 @@ export const asteroidSites = {
   /**
    * A factory build finished: the robot joins the site as a durable row plus (when the
    * works sector is live) a real flying body beside the rock. It then sets itself on the
-   * nearest wild rock — the belt harvester's target rule — or waits for an explicit
-   * assignExcavationRobot order.
+   * nearest wild rock — the belt harvester's target rule — until the player assigns
+   * it a specific rock through automation.assignProgram (the one drone verb).
    */
   _completeExcavationRobot(site, machine, state) {
     if (!Array.isArray(site.excavationRobots)) site.excavationRobots = [];
     site.robotSeq = Math.max(0, Math.trunc(finiteNumber(site.robotSeq, 0))) + 1;
     const robot = {
       id: `robot_${machine.id}_${site.robotSeq}`,
+      callsign: `Robot-${site.robotSeq}`,
+      groupId: `site:${site.id}`,
       factoryMachineId: machine.id,
       entityId: null,
       targetAsteroidId: null,
@@ -4627,12 +4662,14 @@ export const asteroidSites = {
       cargoGood: null,
       cargoU: 0,
       dugU: 0,
+      wearU: 0,
+      durabilityU: EXCAVATION_ROBOT.durabilityU,
+      stockFull: false,
       builtT: Number(state && state.simTime) || 0,
       shotDown: false,
     };
     site.excavationRobots.push(robot);
-    this._ledger(site, 'good', 'Excavation robot rolled off the line — it is flying to a wild rock to dig.');
-    this.bus.emit('site:robotBuilt', { siteId: site.id, robotId: robot.id, factoryMachineId: machine.id });
+    this._ledger(site, 'good', `${robot.callsign} rolled off the line — it is flying to a wild rock to dig.`);
     this._emitProductionReceipt(site, machine, { outputId: 'robot', qty: 1, recipeId: 'sr_build_robot' });
     this._ensureRobotBody(site, robot, state);
     return robot;
@@ -4669,11 +4706,16 @@ export const asteroidSites = {
         kind: 'excavation_robot',
         siteId: site.id,
         robotId: robot.id,
+        callsign: robot.callsign || null,
+        name: robot.callsign || 'Excavation Robot',
+        groupId: robot.groupId || `site:${site.id}`,
         factoryMachineId: robot.factoryMachineId,
         sectorId: site.sectorId,
         homeSectorId: site.sectorId,
         digging: false,
-        targetAsteroidId: null,
+        digPhase: 0,
+        stockFull: false,
+        targetAsteroidId: robot.targetAsteroidId != null ? robot.targetAsteroidId : null,
       },
     });
     if (ent) robot.entityId = ent.id;
@@ -4698,37 +4740,6 @@ export const asteroidSites = {
     return true;
   },
 
-  /**
-   * Player assignment verb, mirroring automation.assignProgram(droneId, …): set a factory
-   * robot on a specific wild rock. Automatic nearest-rock seeking is the default; this
-   * overrides the target on the same durable row — no second assignment system.
-   */
-  assignExcavationRobot(robotId, asteroidId) {
-    const state = this.state;
-    if (!state || !state.sites || !state.entities) return { ok: false, reason: 'no-robot' };
-    for (const sid of state.sites.order || []) {
-      const site = state.sites.byId[sid];
-      const robot = site && Array.isArray(site.excavationRobots)
-        ? site.excavationRobots.find((r) => r && r.id === robotId) : null;
-      if (!robot) continue;
-      const target = typeof state.entities.get === 'function' ? state.entities.get(asteroidId) : null;
-      if (!target || target.alive === false || target.type !== 'asteroid'
-        || target.id === site.asteroidId || (target.data && target.data.siteId)) {
-        return { ok: false, reason: 'bad-target', siteId: site.id, robotId };
-      }
-      robot.targetAsteroidId = target.id;
-      robot.phase = 'seeking';
-      robot.shotDown = false;
-      const ent = robot.entityId != null && typeof state.entities.get === 'function'
-        ? state.entities.get(robot.entityId) : null;
-      if (ent && ent.data) ent.data.targetAsteroidId = target.id;
-      this._ledger(site, 'info', 'Excavation robot set on a wild rock.');
-      this.bus.emit('site:robotAssigned', { siteId: site.id, robotId: robot.id, asteroidId: target.id });
-      return { ok: true, siteId: site.id, robotId: robot.id, asteroidId: target.id };
-    }
-    return { ok: false, reason: 'no-robot', robotId };
-  },
-
   /** The harvester's rule (beltEmpireSystem.findNearestHarvestRock): nearest unclaimed rock. */
   _nearestWildRockForRobot(site, state, rockEnt) {
     if (!state.entities || typeof state.entities.forEach !== 'function') return null;
@@ -4737,11 +4748,46 @@ export const asteroidSites = {
     state.entities.forEach((ent) => {
       if (!ent || ent.alive === false || ent.type !== 'asteroid' || ent.id === site.asteroidId) return;
       if (ent.data && ent.data.siteId) return;
+      if (this._robotRockRemaining(ent) <= 0) return;
       if (!ent.pos || !Number.isFinite(ent.pos.x) || !Number.isFinite(ent.pos.z)) return;
       const dist = Math.hypot(ent.pos.x - rockEnt.pos.x, ent.pos.z - rockEnt.pos.z);
       if (dist <= EXCAVATION_ROBOT.rangeWu && dist < bestDist) { best = ent; bestDist = dist; }
     });
     return best;
+  },
+
+  /** Deliver a robot's whole-unit cargo backlog into the factory lane/export stock. */
+  _deliverRobotCargo(site, robot, factory, rt) {
+    const whole = Math.floor(Math.max(0, Number(robot.cargoU) || 0) + 1e-9);
+    if (whole <= 0 || !robot.cargoGood) return 0;
+    const laneKey = rt && rt.laneCompByMachine ? rt.laneCompByMachine[robot.factoryMachineId] : null;
+    const store = laneKey != null && rt.stores ? rt.stores[laneKey] : null;
+    let put = 0;
+    if (store) {
+      const cap = Number(rt.capacity && rt.capacity[laneKey]) || 0;
+      const room = Math.max(0, Math.floor(cap - storeTotal(store)));
+      put = Math.min(whole, room);
+      if (put > 0) store[robot.cargoGood] = (Number(store[robot.cargoGood]) || 0) + put;
+    } else {
+      put = whole;
+      if (!isPlainObject(site.exportBuffer)) site.exportBuffer = {};
+      site.exportBuffer[robot.cargoGood] = (Number(site.exportBuffer[robot.cargoGood]) || 0) + put;
+    }
+    if (put > 0) {
+      robot.cargoU = Math.max(0, Number(robot.cargoU) - put);
+      robot.dugU = (Number(robot.dugU) || 0) + put;
+      if (factory) this._emitProductionReceipt(site, factory, {
+        outputId: `${robot.cargoGood}:${robot.id}`, qty: put, recipeId: null, receiptSuffix: robot.id,
+      });
+    }
+    return put;
+  },
+
+  _robotRockRemaining(target) {
+    if (!target || !target.data) return Infinity;
+    const raw = target.data.yieldRemainingU != null ? target.data.yieldRemainingU : target.data.yieldU;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : Infinity;
   },
 
   /**
@@ -4772,10 +4818,16 @@ export const asteroidSites = {
         continue;
       }
       const hp = ent ? Number(ent.hp) : NaN;
-      if (robot.shotDown === true || (ent && (ent.alive === false || (Number.isFinite(hp) && hp <= 0)))) {
+      const wornOut = (Number(robot.wearU) || 0) >= Math.max(1, Number(robot.durabilityU) || EXCAVATION_ROBOT.durabilityU);
+      if (robot.shotDown === true || wornOut || (ent && (ent.alive === false || (Number.isFinite(hp) && hp <= 0)))) {
+        // The cargo backlog lands in stock before the row goes — a killed or worn-out
+        // robot never silently drops ore it already dug.
+        this._deliverRobotCargo(site, robot, factory, rt);
+        if (ent && ent.data) { ent.alive = false; ent.data.despawnAt = state.simTime || 0; ent.data.digging = false; }
         robots.splice(i, 1);
-        this._ledger(site, 'warn', 'Excavation robot lost — the factory will build its replacement.');
-        this.bus.emit('site:robotLost', { siteId: site.id, robotId: robot.id, factoryMachineId: robot.factoryMachineId });
+        this._ledger(site, 'warn', wornOut
+          ? `${robot.callsign || 'Excavation robot'} wore out — the factory will rebuild it (build cost applies again).`
+          : `${robot.callsign || 'Excavation robot'} lost — the factory will build its replacement.`);
         continue;
       }
       if (!ent) ent = this._ensureRobotBody(site, robot, state, rockEnt);
@@ -4787,6 +4839,7 @@ export const asteroidSites = {
         ? state.entities.get(robot.targetAsteroidId) : null;
       const targetOk = !!(target && target.alive !== false && target.type === 'asteroid'
         && target.id !== site.asteroidId && !(target.data && target.data.siteId)
+        && this._robotRockRemaining(target) > 0
         && target.pos && Number.isFinite(target.pos.x) && Number.isFinite(target.pos.z));
       if (!targetOk) {
         target = this._nearestWildRockForRobot(site, state, rockEnt);
@@ -4817,33 +4870,50 @@ export const asteroidSites = {
         ent.vel.x = Math.cos(toRock) * 6;
         ent.vel.z = Math.sin(toRock) * 6;
         ent.rot = toRock;
-        if (ent.data) {
-          ent.data.digging = true;
-          ent.data.digPhase = Math.round((Number(state.simTime) || 0) * 10) / 10;
-        }
         const oreGood = (target.data && typeof target.data.oreType === 'string'
           && COMMODITY_BY_ID.has(target.data.oreType)) ? target.data.oreType : 'cmdty_ore_iron';
         robot.cargoGood = oreGood;
+        const laneKey = rt && rt.laneCompByMachine ? rt.laneCompByMachine[robot.factoryMachineId] : null;
+        const store = laneKey != null && rt.stores ? rt.stores[laneKey] : null;
+        const room = store
+          ? Math.max(0, Math.floor((Number(rt.capacity && rt.capacity[laneKey]) || 0) - storeTotal(store)))
+          : Infinity;
+        if (room < 1) {
+          // Stock full: digging pauses instead of accumulating uncapped cargo.
+          robot.stockFull = true;
+          robot.phase = 'idle';
+          if (ent.data) { ent.data.digging = false; ent.data.stockFull = true; }
+          ent.vel.x = 0; ent.vel.z = 0;
+          continue;
+        }
+        robot.stockFull = false;
+        if (ent.data) {
+          ent.data.digging = true;
+          ent.data.stockFull = false;
+          ent.data.digPhase = Math.round((Number(state.simTime) || 0) * 10) / 10;
+        }
         robot.cargoU = Math.max(0, Number(robot.cargoU) || 0) + (EXCAVATION_ROBOT.mineRatePerMin / 60) * dtS;
-        const whole = Math.floor(robot.cargoU + 1e-9);
+        robot.cargoU = Math.min(robot.cargoU, 64);
+        const whole = Math.min(Math.floor(robot.cargoU + 1e-9), room);
         if (whole > 0) {
-          const laneKey = rt && rt.laneCompByMachine ? rt.laneCompByMachine[robot.factoryMachineId] : null;
-          const store = laneKey != null && rt.stores ? rt.stores[laneKey] : null;
-          let put = 0;
-          if (store) {
-            const cap = Number(rt.capacity && rt.capacity[laneKey]) || 0;
-            const room = Math.max(0, Math.floor(cap - storeTotal(store)));
-            put = Math.min(whole, room);
-            if (put > 0) store[oreGood] = (Number(store[oreGood]) || 0) + put;
-          } else {
-            put = whole;
-            if (!isPlainObject(site.exportBuffer)) site.exportBuffer = {};
-            site.exportBuffer[oreGood] = (Number(site.exportBuffer[oreGood]) || 0) + put;
-          }
+          const put = this._deliverRobotCargo(site, robot, factory, rt);
           if (put > 0) {
-            robot.cargoU = Math.max(0, robot.cargoU - put);
-            robot.dugU = (Number(robot.dugU) || 0) + put;
-            this._emitProductionReceipt(site, factory, { outputId: oreGood, qty: put, recipeId: 'sr_build_robot' });
+            // The rock pays for what the robot took: its remaining yield depletes.
+            if (target.data) {
+              const rem = this._robotRockRemaining(target);
+              if (Number.isFinite(rem)) target.data.yieldRemainingU = Math.max(0, rem - put);
+              if (Number.isFinite(Number(target.data.yieldU))) {
+                target.data.yieldU = Math.max(0, Number(target.data.yieldU) - put);
+              }
+            }
+            robot.wearU = (Number(robot.wearU) || 0) + put;
+            if (robot.wearU >= Math.max(1, Number(robot.durabilityU) || EXCAVATION_ROBOT.durabilityU)) {
+              // Worn out at the face: deliver (done above), drop the body, splice the
+              // row — the factory rebuilds it and charges the build cost again.
+              if (ent.data) { ent.alive = false; ent.data.despawnAt = state.simTime || 0; ent.data.digging = false; }
+              robots.splice(i, 1);
+              this._ledger(site, 'warn', `${robot.callsign || 'Excavation robot'} wore out — the factory will rebuild it (build cost applies again).`);
+            }
           }
         }
         continue;

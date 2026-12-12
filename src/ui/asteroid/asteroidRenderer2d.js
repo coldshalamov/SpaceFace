@@ -468,6 +468,28 @@ export function paintMachine(g, defId, x, y, opts = {}) {
     g.globalAlpha = 1;
     g.fillStyle = frame;
     g.fillRect(cx - 4, y + 4, 8, 8); // hopper
+  } else if (defId === 'sm_robot_factory') {
+    // Gantry arch over a robot cradle — not the fabricator's hooded body: twin
+    // columns, a crossbeam with a lit amber status strip, and the squat digger
+    // silhouette (gear ring) waiting in the saddle.
+    const p = status && Number.isFinite(status.progress) ? Math.max(0, Math.min(1, status.progress)) : 0;
+    g.fillStyle = frame;
+    g.fillRect(x + 8, y + 8, 5, TILE - 16);                    // left column
+    g.fillRect(x + TILE - 13, y + 8, 5, TILE - 16);            // right column
+    g.fillRect(x + 6, y + 6, TILE - 12, 5);                    // crossbeam
+    g.fillStyle = '#ffa64d';                                   // lit status strip
+    g.fillRect(x + 9, y + 7.5, Math.max(3, (TILE - 18) * p), 2);
+    g.fillStyle = body;                                        // cradle saddle + digger
+    g.fillRect(x + 11, cy + 6, TILE - 22, 4);
+    g.fillRect(cx - 7, cy - 4, 14, 9);
+    g.strokeStyle = '#ffa64d';                                 // amber gear ring on its back
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(cx + 3, cy - 6, 4, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = frame;                                       // track feet
+    g.fillRect(cx - 8, cy + 6, 5, 3);
+    g.fillRect(cx + 3, cy + 6, 5, 3);
   } else if (defId === 'sm_fabricator') {
     box(x + 6, y + 8, TILE - 12, TILE - 14);
     // Gantry + tool head sweeps with job progress; LED strip shows progress.

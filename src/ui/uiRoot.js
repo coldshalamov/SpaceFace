@@ -2402,7 +2402,10 @@ function targetLabel(e) {
   if (e.type === 'asteroid') return 'Asteroid';
   if (e.type === 'wreck') return 'Wreck';
   if (e.type === 'ship') return (e.data && e.data.name) || 'Ship';
-  if (e.type === 'drone') return 'Drone';
+  if (e.type === 'drone') {
+    return (e.data && e.data.kind === 'excavation_robot')
+      ? (e.data.callsign || e.data.name || 'Robot') : 'Drone';
+  }
   return e.type || 'Contact';
 }
 

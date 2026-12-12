@@ -25,6 +25,7 @@ import { readFileSync } from 'node:fs';
 
 import { generateDrillField, tileIndex } from '../src/systems/drill.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
+import { automation } from '../src/systems/automation.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { SITE_BALANCE } from '../src/data/sites.js';
 import { BINDINGS } from '../src/ui/bindings.js';
@@ -242,7 +243,7 @@ test('the Site drawer names the four owner APIs the context bay lost', () => {
     ['setExportFlag', 'setPodTarget', 'setMachineMode', 'transferGoods'],
   );
   for (const verb of Object.values(verbs)) {
-    assert.equal(typeof asteroidSites[verb.owner], 'function', `${verb.owner} is a live owner API`);
+    assert.equal(typeof (asteroidSites[verb.owner] || automation[verb.owner]), 'function', `${verb.owner} is a live owner API`); // robotAssign rides automation.assignProgram, the drone owner
     assert.equal(typeof verb.apply, 'function');
   }
 });

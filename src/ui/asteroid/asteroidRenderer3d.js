@@ -1194,7 +1194,7 @@ const MACHINE_KIND = {
   sm_fabricator: 'fabricator',
   sm_cargo_port: 'cargo_port',
   sm_shuttle_dock: 'cargo_port', // berth housing reuses the port's launch-collar body language
-  sm_robot_factory: 'fabricator', // assembly bay reuses the fabricator's gantry body language
+  sm_robot_factory: 'robot_factory', // gantry arch + robot cradle, distinct from the fabricator
   sm_charge_press: 'charge_press',
   sm_auto_drill: 'auto_drill',
   sm_relay: 'relay',

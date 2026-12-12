@@ -13,6 +13,7 @@ import { validateSurveyTarget } from './siteSurvey.js';
 import { solveRadiatorThermal, radiatorSignature } from './siteRadiatorReadModel.js';
 import { sellableCargoQuantity } from './cargoReservations.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
+import { EXCAVATION_ROBOT } from '../data/automation.js';
 import {
   evaluateSubterraneanSynergies,
   generateInteriorCutawaySchematic,
@@ -844,14 +845,41 @@ export const asteroidSiteReadMethods = {
       // Factory robots: durable rows for the drawer (bodies fly in the world beside the rock).
       excavationRobots: (Array.isArray(site.excavationRobots) ? site.excavationRobots : []).map((r) => ({
         id: r.id,
+        callsign: r.callsign || 'Robot',
+        groupId: r.groupId || `site:${site.id}`,
         factoryMachineId: r.factoryMachineId,
         phase: r.phase || 'seeking',
+        stockFull: r.stockFull === true,
         targetAsteroidId: r.targetAsteroidId != null ? r.targetAsteroidId : null,
         cargoGood: r.cargoGood || null,
         cargoU: round3(Number(r.cargoU) || 0),
         dugU: Math.max(0, Math.trunc(Number(r.dugU) || 0)),
+        wearU: Math.max(0, Math.trunc(Number(r.wearU) || 0)),
+        durabilityU: Math.max(1, Math.trunc(Number(r.durabilityU) || 120)),
         entityId: r.entityId != null ? r.entityId : null,
       })),
+      // Wild rocks a robot can be assigned to (same list the drawer offers; auto = nearest).
+      robotTargets: (() => {
+        const rocks = [];
+        const ents = this.state && this.state.entities;
+        const works = ents && site.asteroidId != null ? ents.get(site.asteroidId) : null;
+        if (ents && typeof ents.forEach === 'function' && works && works.pos) {
+          ents.forEach((ent) => {
+            if (!ent || ent.alive === false || ent.type !== 'asteroid' || ent.id === site.asteroidId) return;
+            if (ent.data && ent.data.siteId) return;
+            if (!ent.pos || !Number.isFinite(ent.pos.x) || !Number.isFinite(ent.pos.z)) return;
+            if (Math.hypot(ent.pos.x - works.pos.x, ent.pos.z - works.pos.z) > EXCAVATION_ROBOT.rangeWu) return;
+            const remRaw = ent.data && ent.data.yieldRemainingU != null ? ent.data.yieldRemainingU : ent.data && ent.data.yieldU;
+            if (Number.isFinite(Number(remRaw)) && Number(remRaw) <= 0) return;
+            rocks.push({
+              id: ent.id,
+              name: (ent.data && (ent.data.name || ent.data.oreType)) || 'Wild rock',
+              yieldU: Number.isFinite(Number(remRaw)) ? Math.max(0, Math.round(Number(remRaw))) : null,
+            });
+          });
+        }
+        return rocks.sort((a, b) => a.id - b.id);
+      })(),
       exportBuffer: site.exportBuffer,
       exportOff: site.exportOff,
       field: rt.field,

@@ -389,6 +389,50 @@ export function makeMachine(kind, S, envMap) {
     plate.position.z = S * 0.05; plate.receiveShadow = true; g.add(plate);
     const run = new THREE.Mesh(new THREE.BoxGeometry(S * 0.86, S * 0.13, S * 0.08), metalMat(brass, envMap));
     run.position.z = S * 0.13; run.castShadow = true; g.add(run);
+  } else if (kind === 'robot_factory') {
+    // Gantry arch over a robot cradle: two columns, a crossbeam with a lit status
+    // strip, and the squat digger silhouette (amber gear ring) waiting in the cradle.
+    // Deliberately not the fabricator's hooded gantry-head body.
+    for (const side of [-1, 1]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(S * 0.13, S * 0.78, S * 0.34), paintMat(0x4a3d2c, envMap, 0.64));
+      col.position.set(side * S * 0.31, S * 0.04, S * 0.32);
+      col.castShadow = true; col.receiveShadow = true;
+      g.add(col);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(S * 0.8, S * 0.15, S * 0.34), metalMat(steel, envMap));
+    beam.position.set(0, S * 0.4, S * 0.32);
+    beam.castShadow = true;
+    g.add(beam);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(S * 0.58, S * 0.045, S * 0.03), emissiveMat(0xffa64d, 1.3));
+    strip.position.set(0, S * 0.4, S * 0.51);
+    g.add(strip);
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(S * 0.52, S * 0.12, S * 0.42), metalMat(mid, envMap));
+    saddle.position.set(0, -S * 0.2, S * 0.3);
+    saddle.castShadow = true; saddle.receiveShadow = true;
+    g.add(saddle);
+    const bot = new THREE.Group();
+    bot.position.set(0, -S * 0.02, S * 0.34);
+    const botBody = new THREE.Mesh(new THREE.BoxGeometry(S * 0.36, S * 0.2, S * 0.3), paintMat(0x5a4a33, envMap, 0.6));
+    botBody.castShadow = true;
+    bot.add(botBody);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(S * 0.11, S * 0.028, 8, 18), emissiveMat(0xffa64d, 1.6));
+    ring.position.set(S * 0.07, S * 0.14, S * 0.17);
+    bot.add(ring);
+    for (let i = 0; i < 6; i++) {
+      const tooth = new THREE.Mesh(new THREE.BoxGeometry(S * 0.035, S * 0.05, S * 0.02), emissiveMat(0xffa64d, 1.6));
+      const a = (i / 6) * Math.PI * 2;
+      tooth.position.set(Math.cos(a) * S * 0.145, Math.sin(a) * S * 0.145, 0);
+      tooth.rotation.z = a;
+      ring.add(tooth);
+    }
+    dyn.orbit = ring;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(S * 0.11, S * 0.06, S * 0.12), metalMat(brass, envMap));
+      foot.position.set(sx * S * 0.13, -S * 0.13 + sy * S * 0.02, S * 0.08);
+      bot.add(foot);
+    }
+    g.add(bot);
+    dyn.cradleBot = bot;
   } else if (kind === 'charge_press') {
     // Twin upright columns, upper crosshead beam, reciprocating press ram, and ordnance anvil bed.
     for (const side of [-1, 1]) {

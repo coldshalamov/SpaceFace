@@ -17,7 +17,7 @@
 //
 // Pure-data deps only (no 'three'). Reads economy via the registry (priceOf/quote/getMarket),
 // danger from the SECTORS catalog (dangerIndex), the player tier from player.droneTierCap.
-import { DRONES, TRADERS, OUTPOSTS, AUTO_BALANCE } from '../data/automation.js';
+import { DRONES, TRADERS, OUTPOSTS, AUTO_BALANCE, EXCAVATION_ROBOT } from '../data/automation.js';
 import { builderUpkeepScale } from '../data/pilotWork.js';
 import { CLAIM_REFINERY_RECIPES, CLAIM_REFINERY_INPUT_IDS } from '../data/sites.js';
 import { TECH_NODES, techDisplayName } from '../data/tech.js';
@@ -2691,9 +2691,57 @@ export const automation = {
     return payload;
   },
 
+  _robotProgramTarget(robotId) {
+    const sites = this.state && this.state.sites;
+    if (!sites || !sites.byId || typeof robotId !== 'string') return null;
+    for (const sid of sites.order || Object.keys(sites.byId)) {
+      const site = sites.byId[sid];
+      const robot = site && Array.isArray(site.excavationRobots)
+        ? site.excavationRobots.find((r) => r && r.id === robotId) : null;
+      if (robot) return { site, robot };
+    }
+    return null;
+  },
+
+  _assignRobotProgram({ site, robot }, instruction) {
+    robot.groupId = typeof robot.groupId === 'string' && robot.groupId ? robot.groupId : `site:${site.id}`;
+    if (instruction == null || instruction === '' || instruction === 'auto') {
+      robot.targetAsteroidId = null;
+      robot.phase = 'seeking';
+      robot.stockFull = false;
+      const ent = robot.entityId != null && this.state.entities ? this.state.entities.get(robot.entityId) : null;
+      if (ent && ent.data) ent.data.targetAsteroidId = null;
+      this.toast(`${robot.callsign || 'Robot'} set to auto-seek the nearest wild rock`, 'info');
+      return true;
+    }
+    const targetId = Math.trunc(Number(instruction));
+    const target = Number.isFinite(targetId) && this.state.entities ? this.state.entities.get(targetId) : null;
+    const works = site.asteroidId != null && this.state.entities ? this.state.entities.get(site.asteroidId) : null;
+    const inRange = !!(target && works && target.pos && works.pos
+      && Math.hypot(target.pos.x - works.pos.x, target.pos.z - works.pos.z) <= EXCAVATION_ROBOT.rangeWu);
+    if (!target || target.alive === false || target.type !== 'asteroid'
+      || target.id === site.asteroidId || (target.data && target.data.siteId) || !inRange) {
+      this.toast(`${robot.callsign || 'Robot'} cannot work that rock — pick a wild rock in range`, 'error');
+      return false;
+    }
+    robot.targetAsteroidId = target.id;
+    robot.phase = 'seeking';
+    robot.stockFull = false;
+    const ent = robot.entityId != null && this.state.entities ? this.state.entities.get(robot.entityId) : null;
+    if (ent && ent.data) ent.data.targetAsteroidId = target.id;
+    this.toast(`${robot.callsign || 'Robot'} assigned to a wild rock`, 'success');
+    return true;
+  },
+
   // Assign (or clear) an alphabet program on a drone group. The drone then runs the template
   // instead of the legacy mine-to-buffer loop — mining into real cargo + selling at a depot.
   assignProgram(droneId, instruction, reaction = null) {
+    // Excavation robots (site Robot Factory bodies) are members of their site's mining
+    // group — the same drone capacity law as belt commissions. The ONE assignment verb
+    // routes them too: instruction is a wild-rock asteroid id, or null/'auto' for the
+    // default nearest-rock seek. There is no second robot assignment verb.
+    const robotHit = this._robotProgramTarget(droneId);
+    if (robotHit) return this._assignRobotProgram(robotHit, instruction);
     const g = this.state.automation.drones.find((x) => x.id === droneId);
     if (!g) return false;
     let custom = null;

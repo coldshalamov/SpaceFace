@@ -96,6 +96,7 @@ import { foundryGeologyStockRecipe } from '../runtime/foundryVisualReservePlan.j
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
 import { FIRST_ADVENTURE_TRAFFIC_KEY } from '../runtime/adventureTrafficRecipes.js';
 import { HELIOS_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
+import { resolveSectorWreckLandmark } from '../data/sectorVisualProfiles.js';
 import { noteSharedTextureConsumer, releaseSharedTextureConsumer } from './pooledPresentationMarks.js';
 import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -483,6 +484,9 @@ export const PQ_193_05_WRECK_PACKAGED_FILES = Object.freeze([
 export const PQ_193_05_UNCOMMISSIONED_ENTITY_TYPES = Object.freeze(['mine', 'massSeed']);
 export function resolve19305CensusAEntityPackagedFile(entity) {
   if (!entity) return null;
+  // Excavation robots are site digger bodies, not the player's mining drone: no packaged
+  // substitute — visualFactory's procedural digger (keyed by data.kind) owns them.
+  if (entity.type === 'drone' && entity.data && entity.data.kind === 'excavation_robot') return null;
   if (entity.type === 'drone') return PQ_193_05_DRONE_PACKAGED_FILE;
   if (entity.type === 'station' && entity.data
     && (entity.data.isGate === true || entity.data.isWormhole === true)) {
@@ -3403,7 +3407,8 @@ export function buildAuthoredPlaceProp(entity, options = {}) {
     // Procedural-only place families have no registered GLB by design; the fallback
     // builder owns their geometry, so return it directly instead of an empty admit.
     const pid = String(data.placeId || '');
-    if (pid.startsWith('alien_growth_') || pid.startsWith('machine_')) {
+    if (pid.startsWith('alien_growth_') || pid.startsWith('machine_')
+      || resolveSectorWreckLandmark(entity)) {
       return buildFallbackPlaceProp(entity);
     }
     return null;
@@ -6357,6 +6362,220 @@ function normalizePlacePropBindings(bindings) {
   }
 }
 
+// ── Sector wreck landmarks (fh2-u-sector-landmarks) ──────────────────────────────────────
+// Four named wreck POIs draw the shape their name promises instead of the shared dead
+// hulk. Procedural neon-clockwork bodies: gunmetal plate, gear-tick glow dashes along the
+// edges, built in the XZ plane at the entity's own radius so the drawn span matches the
+// collider the sim already gives the POI. No GLB exists for these shapes by design — the
+// fallback builder owns them, like the alien_growth_/machine_ families above.
+
+let sectorLandmarkMaterials = null;
+function getSectorLandmarkMaterials() {
+  if (!sectorLandmarkMaterials) {
+    const std = (color, roughness, metalness, emissive = 0x000000, emissiveIntensity = 0) => new THREE.MeshStandardMaterial({
+      color, roughness, metalness, emissive, emissiveIntensity,
+    });
+    sectorLandmarkMaterials = {
+      hull: std(0x3d4652, 0.5, 0.72),
+      dark: std(0x22282f, 0.68, 0.55),
+      worn: std(0x565e66, 0.62, 0.6),
+      ice: std(0xcfe9f7, 0.28, 0.08, 0x2a6a86, 1.15),
+      glowCyan: std(0x0b1518, 0.4, 0.2, 0x53e9ff, 2.4),
+      glowAmber: std(0x180f08, 0.4, 0.2, 0xffa64d, 2.2),
+      glowPale: std(0x10161a, 0.4, 0.2, 0xcfeeff, 2.6),
+    };
+  }
+  return sectorLandmarkMaterials;
+}
+
+const sectorLandmarkGeometryCache = new Map();
+function sectorLandmarkGeo(key, make) {
+  if (!sectorLandmarkGeometryCache.has(key)) {
+    const geometry = make();
+    geometry.userData = { ...(geometry.userData || {}), spacefaceSharedAsset: true };
+    sectorLandmarkGeometryCache.set(key, geometry);
+  }
+  return sectorLandmarkGeometryCache.get(key);
+}
+
+function sectorLandmarkMesh(name, geometry, material, parent) {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = name;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+// A row of short gear-tick glow dashes along a straight edge (local units, r = radius).
+function sectorLandmarkTickRow(parent, name, material, r, fromX, toX, z, y, count, tickLen) {
+  for (let i = 0; i < count; i += 1) {
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    const tick = sectorLandmarkMesh(
+      `${name}_${i}`,
+      sectorLandmarkGeo('lm_tick', () => new THREE.BoxGeometry(1, 0.1, 0.16)),
+      material, parent,
+    );
+    tick.scale.set(tickLen * r, 0.06 * r, 0.1 * r);
+    tick.position.set((fromX + (toX - fromX) * t) * r, y * r, z * r);
+  }
+}
+
+function buildSectorWreckLandmarkProp(landmark, radius) {
+  const mats = getSectorLandmarkMaterials();
+  const r = Math.max(4, Number(radius) || landmark.radius || 42);
+  const root = new THREE.Group();
+  root.name = `SF_SectorLandmark_${landmark.shape}`;
+  root.rotation.y = -Number(landmark.yawRad) || 0;
+  const box = (name, w, h, d) => sectorLandmarkGeo(`lm_${name}`, () => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    g.userData = { ...(g.userData || {}), lmDims: [w, h, d] };
+    return g;
+  });
+
+  if (landmark.shape === 'driller') {
+    // A. bore rig: aft housing, ringed drill mast, tapered bore cone, stabiliser arms.
+    const housing = sectorLandmarkMesh('driller_housing', box('driller_housing', 0.95, 0.46, 0.62), mats.hull, root);
+    housing.position.set(-0.3 * r, 0.12 * r, 0);
+    const rear = sectorLandmarkMesh('driller_rear', box('driller_rear', 0.3, 0.44, 0.5), mats.dark, root);
+    rear.position.set(-0.88 * r, 0.14 * r, 0);
+    const mast = sectorLandmarkMesh('driller_mast', sectorLandmarkGeo('lm_driller_mast', () => {
+      const g = new THREE.CylinderGeometry(0.11, 0.14, 0.62, 10);
+      g.rotateZ(-Math.PI / 2);
+      return g;
+    }), mats.worn, root);
+    mast.position.set(0.32 * r, 0.12 * r, 0);
+    const bore = sectorLandmarkMesh('driller_bore', sectorLandmarkGeo('lm_driller_bore', () => {
+      const g = new THREE.ConeGeometry(0.37, 1.05, 12);
+      g.rotateZ(-Math.PI / 2);
+      return g;
+    }), mats.dark, root);
+    bore.scale.setScalar(r);
+    bore.position.set(0.72 * r, 0.12 * r, 0);
+    for (let i = 0; i < 3; i += 1) {
+      const ring = sectorLandmarkMesh(`driller_bore_ring_${i}`, sectorLandmarkGeo('lm_driller_ring', () => {
+        const g = new THREE.CylinderGeometry(0.2, 0.2, 0.07, 12);
+        g.rotateZ(-Math.PI / 2);
+        return g;
+      }), mats.worn, root);
+      ring.scale.setScalar(r * (1 - i * 0.22));
+      ring.position.set((0.28 + i * 0.16) * r, 0.12 * r, 0);
+    }
+    for (const side of [-1, 1]) {
+      const arm = sectorLandmarkMesh(`driller_arm_${side}`, box('driller_arm', 0.72, 0.12, 0.18), mats.dark, root);
+      arm.position.set(-0.55 * r, 0.08 * r, side * 0.48 * r);
+      arm.rotation.y = side * 0.55;
+      const pad = sectorLandmarkMesh(`driller_pad_${side}`, box('driller_pad', 0.34, 0.1, 0.3), mats.worn, root);
+      pad.position.set(-0.82 * r, 0.05 * r, side * 0.66 * r);
+      pad.rotation.y = side * 0.55;
+    }
+    sectorLandmarkTickRow(root, 'driller_ticks', mats.glowAmber, r, -0.72, 0.1, 0.31, 0.31, 6, 0.07);
+    sectorLandmarkTickRow(root, 'driller_ticks_b', mats.glowAmber, r, -0.72, 0.1, -0.31, 0.31, 6, 0.07);
+  } else if (landmark.shape === 'freighter') {
+    // B. long freighter snapped at the cargo spine: two hulls, exposed ribs, engine bell.
+    const fwd = sectorLandmarkMesh('freighter_fwd', box('freighter_fwd', 0.85, 0.46, 0.54), mats.hull, root);
+    fwd.position.set(0.58 * r, 0.12 * r, 0);
+    const aft = sectorLandmarkMesh('freighter_aft', box('freighter_aft', 0.72, 0.46, 0.58), mats.hull, root);
+    aft.position.set(-0.62 * r, 0.12 * r, 0);
+    const bell = sectorLandmarkMesh('freighter_bell', sectorLandmarkGeo('lm_freighter_bell', () => {
+      const g = new THREE.CylinderGeometry(0.34, 0.15, 0.34, 12);
+      g.rotateZ(Math.PI / 2);
+      return g;
+    }), mats.dark, root);
+    bell.scale.setScalar(r);
+    bell.position.set(-1.02 * r, 0.12 * r, 0);
+    for (let i = 0; i < 3; i += 1) {
+      const rib = sectorLandmarkMesh(`freighter_rib_${i}`, box('freighter_rib', 0.07, 0.44, 0.64), mats.worn, root);
+      rib.position.set((-0.12 + i * 0.11) * r, 0.12 * r, 0);
+    }
+    const bridge = sectorLandmarkMesh('freighter_bridge', box('freighter_bridge', 0.3, 0.3, 0.34), mats.dark, root);
+    bridge.position.set(0.72 * r, 0.36 * r, 0);
+    sectorLandmarkTickRow(root, 'freighter_ticks', mats.glowCyan, r, -0.82, 0.85, 0.26, 0.32, 9, 0.07);
+    sectorLandmarkTickRow(root, 'freighter_ticks_b', mats.glowCyan, r, -0.82, 0.85, -0.26, 0.32, 9, 0.07);
+    sectorLandmarkTickRow(root, 'freighter_rib_ticks', mats.glowAmber, r, -0.14, 0.14, 0, 0.44, 3, 0.11);
+  } else if (landmark.shape === 'cut_runner') {
+    // C. a runner sheared in two: nose half and engine half drifted apart, cut rims lit.
+    const fwdGroup = new THREE.Group();
+    fwdGroup.name = 'cut_runner_fwd';
+    fwdGroup.position.set(0.6 * r, 0.1 * r, 0.32 * r);
+    fwdGroup.rotation.y = 0.5;
+    root.add(fwdGroup);
+    const fwdHull = sectorLandmarkMesh('cut_runner_fwd_hull', box('cut_fwd', 0.78, 0.32, 0.46), mats.hull, fwdGroup);
+    fwdHull.position.set(0, 0, 0);
+    const nose = sectorLandmarkMesh('cut_runner_nose', sectorLandmarkGeo('lm_cut_nose', () => {
+      const g = new THREE.ConeGeometry(0.24, 0.55, 10);
+      g.rotateZ(-Math.PI / 2);
+      return g;
+    }), mats.worn, fwdGroup);
+    nose.scale.setScalar(r);
+    nose.position.set(0.62 * r, 0, 0);
+    const aftGroup = new THREE.Group();
+    aftGroup.name = 'cut_runner_aft';
+    aftGroup.position.set(-0.64 * r, 0.1 * r, -0.3 * r);
+    aftGroup.rotation.y = -0.34;
+    root.add(aftGroup);
+    const aftHull = sectorLandmarkMesh('cut_runner_aft_hull', box('cut_aft', 0.85, 0.34, 0.5), mats.hull, aftGroup);
+    for (const side of [-1, 1]) {
+      const engine = sectorLandmarkMesh(`cut_runner_engine_${side}`, sectorLandmarkGeo('lm_cut_engine', () => {
+        const g = new THREE.CylinderGeometry(0.13, 0.17, 0.28, 10);
+        g.rotateZ(Math.PI / 2);
+        return g;
+      }), mats.dark, aftGroup);
+      engine.scale.setScalar(r);
+      engine.position.set(-0.55 * r, 0, side * 0.14 * r);
+    }
+    // Lit sheared faces: a pale tick row across each cut plane.
+    const cutFwd = sectorLandmarkMesh('cut_runner_cut_fwd', box('cut_face', 0.1, 0.52, 0.62), mats.glowPale, fwdGroup);
+    cutFwd.position.set(-0.42 * r, 0, 0);
+    const cutAft = sectorLandmarkMesh('cut_runner_cut_aft', box('cut_face', 0.1, 0.54, 0.66), mats.glowPale, aftGroup);
+    cutAft.position.set(0.46 * r, 0, 0);
+    sectorLandmarkTickRow(root, 'cut_runner_ticks', mats.glowCyan, r, -0.85, 0.8, 0.24, 0.28, 7, 0.06);
+    for (let i = 0; i < 4; i += 1) {
+      const shard = sectorLandmarkMesh(`cut_runner_shard_${i}`, box('cut_shard', 0.16, 0.08, 0.12), mats.worn, root);
+      shard.position.set((i - 1.5) * 0.16 * r, 0.03 * r, (i % 2 ? 0.14 : -0.12) * r);
+      shard.rotation.y = i * 0.8;
+    }
+  } else if (landmark.shape === 'ice_hull') {
+    // D. a hull locked inside its ice: dark core under tilted pale ice plates.
+    const core = sectorLandmarkMesh('ice_hull_core', box('ice_core', 1.35, 0.34, 0.48), mats.hull, root);
+    core.position.set(0, 0.1 * r, 0);
+    const bridge = sectorLandmarkMesh('ice_hull_bridge', box('ice_bridge', 0.32, 0.3, 0.34), mats.dark, root);
+    bridge.position.set(0.45 * r, 0.34 * r, 0);
+    const plates = [
+      [-0.45, 0.3, 0.3], [-0.05, 0.34, -0.2], [0.38, 0.3, 0.24],
+      [-0.25, 0.26, -0.3], [0.15, 0.24, 0.3], [-0.6, 0.2, -0.12],
+    ];
+    plates.forEach(([x, z, yaw], i) => {
+      const plate = sectorLandmarkMesh(`ice_hull_plate_${i}`, box('ice_plate', 0.72, 0.24, 0.64), mats.ice, root);
+      plate.position.set(x * r, (0.3 + (i % 3) * 0.04) * r, z * r);
+      plate.rotation.set((i % 2 ? -1 : 1) * 0.12, yaw, (i % 3 - 1) * 0.14);
+      plate.scale.setScalar(r);
+    });
+    const prow = sectorLandmarkMesh('ice_hull_prow', sectorLandmarkGeo('lm_ice_prow', () => {
+      const g = new THREE.ConeGeometry(0.3, 0.7, 4);
+      g.rotateZ(-Math.PI / 2);
+      return g;
+    }), mats.ice, root);
+    prow.scale.set(r, r * 0.55, r);
+    prow.position.set(0.85 * r, 0.16 * r, 0);
+    sectorLandmarkTickRow(root, 'ice_hull_ticks', mats.glowCyan, r, -0.6, 0.6, 0.37, 0.3, 7, 0.06);
+    sectorLandmarkTickRow(root, 'ice_hull_ticks_b', mats.glowCyan, r, -0.6, 0.6, -0.37, 0.3, 7, 0.06);
+  }
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    // Box parts are authored in unit fractions of the radius (positions likewise);
+    // scale any mesh still at unit scale so the drawn span matches the collider radius.
+    if (object.geometry.userData?.lmDims && object.scale.x === 1 && object.scale.y === 1 && object.scale.z === 1) {
+      object.scale.setScalar(r);
+    }
+    object.castShadow = true;
+    object.receiveShadow = true;
+  });
+  root.userData.sectorLandmark = landmark.shape;
+  root.userData.placeId = landmark.placeId;
+  return root;
+}
+
 export function buildFallbackPlaceProp(entity, placeFile = '') {
   const data = entity && entity.data || {};
   const placeId = data.placeId || String(placeFile || '').replace(/^places\//, '').replace(/\.glb$/, '');
@@ -6377,6 +6596,16 @@ export function buildFallbackPlaceProp(entity, placeFile = '') {
   // machine geometry â€” procedurally distinct from the organic kit on purpose.
   if (placeId.startsWith('machine_')) {
     group.add(buildMachineProp(placeId, data.scale ? data.scale * 10 : entity && entity.radius));
+  }
+  // fh2-u-sector-landmarks: the four assigned wreck POIs draw their own procedural
+  // landmark body instead of the shared dead hulk (entity placeId/collider unchanged).
+  const sectorLandmark = resolveSectorWreckLandmark(entity);
+  if (sectorLandmark) {
+    group.add(buildSectorWreckLandmarkProp(
+      sectorLandmark,
+      data.scale ? data.scale * 10 : (entity && entity.radius) || sectorLandmark.radius,
+    ));
+    group.userData.sectorLandmark = sectorLandmark.shape;
   }
   return group;
 }
@@ -6474,6 +6703,9 @@ function placeFileForEntity(entity) {
   const data = entity && entity.data || {};
   if (isCeresWorkfleetPlace(entity)) return ceresWorkfleetPlaceFile(entity);
   if (isCeresShipbreakSection(entity)) return CERES_SHIPBREAK_FILES[data.placeId];
+  // fh2-u-sector-landmarks: the four assigned wreck POIs draw their own procedural
+  // landmark (buildFallbackPlaceProp), never the shared dead hulk GLB.
+  if (resolveSectorWreckLandmark(entity)) return null;
   if (entity && entity.type === 'asteroid' && !hasExplicitAuthoredGeologyPresentation(entity)) return null;
   const claimSpecializationFile = CLAIM_SPECIALIZATION_PLACE_FILE_BY_ID[String(data.claimSpecId || '')];
   if (claimSpecializationFile) return claimSpecializationFile;

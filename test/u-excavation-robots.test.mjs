@@ -2,7 +2,7 @@
 // rock and dig ore into the site lane stock. Harness from test/u-shuttle-drones.test.mjs:
 // real asteroidSites tick + installMachine, seeded simTime, bodies spawned through the real
 // entity factory. The robot is built by the factory's own tick branch (never hand-created),
-// assigned through assignExcavationRobot, and killed through the real combat kernel.
+// assigned through automation.assignProgram (the one drone verb), and killed through the real combat kernel.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -12,6 +12,7 @@ import { physics } from '../src/core/physics.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
+import { automation } from '../src/systems/automation.js';
 import { SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID } from '../src/data/sites.js';
 import { EXCAVATION_ROBOT } from '../src/data/automation.js';
 import { COMMODITIES } from '../src/data/commodities.js';
@@ -74,7 +75,12 @@ function makeHarness({ credits = 100000, seed = 7 } = {}) {
   };
   const sys = Object.create(asteroidSites);
   sys.init({ state, bus, helpers, registry });
-  return { sys, state, bus, entities, helpers };
+  // The one assignment verb lives in automation; robot rows are its site-group members.
+  const auto = Object.create(automation);
+  auto.state = state;
+  auto.bus = bus;
+  auto.ctx = { helpers };
+  return { sys, auto, state, bus, entities, helpers };
 }
 
 function addAsteroid(h, id = 42) {
@@ -210,7 +216,7 @@ test('a powered, part-fed factory rolls out a robot body that flies to the wild 
   const laneStore = seedRobotInputs(h, site, 1);
   const inputsAtStart = { ...laneStore };
 
-  tickUntil(h, () => h.bus.events.some((e) => e.name === 'site:robotBuilt'), 220, 'factory build');
+  tickUntil(h, () => (site.excavationRobots || []).length >= 1, 220, 'factory build');
   assert.equal((site.excavationRobots || []).length, 1, 'exactly one robot record');
   const robot = site.excavationRobots[0];
   assert.equal(robot.factoryMachineId, factoryMachine(site).id);
@@ -230,6 +236,11 @@ test('a powered, part-fed factory rolls out a robot body that flies to the wild 
   assert.equal(body.hp, EXCAVATION_ROBOT.hull, 'the hp accessor reads the same hull');
   assert.equal(body.noPickup, true, 'the body is flagged out of the pickup collector');
   assert.equal(body.data.robotId, robot.id);
+  assert.match(robot.callsign, /^Robot-\d+$/, 'the robot carries a callsign, not a generic Drone label');
+  assert.equal(body.data.callsign, robot.callsign, 'the body carries the callsign for target UI');
+  assert.equal(body.data.name, robot.callsign);
+  assert.equal(robot.groupId, `site:${site.id}`, 'the robot joins the site mining group');
+  assert.equal(robot.durabilityU, EXCAVATION_ROBOT.durabilityU, 'wear budget is the 120u durability');
 
   // The body must not vacuum a loose ore pickup it flies over (shuttle trap).
   physics.init({ state: h.state, bus: h.bus, helpers: {} });
@@ -244,10 +255,15 @@ test('a powered, part-fed factory rolls out a robot body that flies to the wild 
   physics.collectPickups(h.state);
   assert.equal(pickup.alive, true, 'the robot passed over the ore and left it for the player');
 
-  // Assignment verb: the works rock itself is not a legal target; the wild rock is.
-  assert.equal(h.sys.assignExcavationRobot(robot.id, 42).ok, false, 'cannot set the robot on its own works rock');
-  const assigned = h.sys.assignExcavationRobot(robot.id, 43);
-  assert.equal(assigned.ok, true, JSON.stringify(assigned));
+  // Assignment goes through the ONE drone verb: automation.assignProgram. The works
+  // rock itself is not a legal target; the wild rock is; null returns to auto-seek.
+  assert.equal(typeof h.sys.assignExcavationRobot, 'undefined', 'the dead second verb is gone');
+  assert.equal(h.auto.assignProgram(robot.id, 42), false, 'cannot set the robot on its own works rock');
+  assert.equal(h.auto.assignProgram(robot.id, 43), true, 'the existing drone verb assigns the robot');
+  assert.equal(robot.targetAsteroidId, 43);
+  assert.equal(h.auto.assignProgram(robot.id, null), true, 'null clears back to auto-seek');
+  assert.equal(robot.targetAsteroidId, null);
+  assert.equal(h.auto.assignProgram(robot.id, 43), true);
   assert.equal(robot.targetAsteroidId, 43);
 
   const wild = h.entities.get(43);
@@ -273,7 +289,7 @@ test('a robot shot down is lost and the factory builds its replacement; save/loa
   const { site } = buildFactorySite(h);
   seedRobotInputs(h, site, 2); // one build now, one replacement later
 
-  tickUntil(h, () => h.bus.events.some((e) => e.name === 'site:robotBuilt'), 220, 'first build');
+  tickUntil(h, () => (site.excavationRobots || []).length >= 1, 220, 'first build');
   const first = site.excavationRobots[0];
   const body = robotBodies(h)[0];
   assert.ok(body, 'first robot body aloft');
@@ -299,10 +315,11 @@ test('a robot shot down is lost and the factory builds its replacement; save/loa
   kernel.prePhysics(1 / 60);
   kernel.dispose();
 
-  tickUntil(h, () => h.bus.events.some((e) => e.name === 'site:robotLost'), 30, 'robot loss settling');
+  tickUntil(h, () => (site.excavationRobots || []).length === 0, 30, 'robot loss settling');
+  assert.equal(h.bus.events.some((e) => e.name === 'site:robotLost'), false, 'no dead robotLost event (ledger line carries it)');
   assert.equal((site.excavationRobots || []).length, 0, 'the lost row is dropped, freeing the factory berth');
 
-  tickUntil(h, () => h.bus.events.filter((e) => e.name === 'site:robotBuilt').length >= 2, 260, 'replacement build');
+  tickUntil(h, () => (site.excavationRobots || []).length >= 1 && site.excavationRobots[0].id !== first.id, 260, 'replacement build');
   assert.equal(site.excavationRobots.length, 1, 'exactly one replacement robot');
   const replacement = site.excavationRobots[0];
   assert.notEqual(replacement.id, first.id, 'the replacement is a new robot, not a resurrected row');
@@ -335,4 +352,117 @@ test('a robot shot down is lost and the factory builds its replacement; save/loa
   h2.sys._normalize(h2.state.sites);
   assert.equal(old.excavationRobots, undefined, 'no robot state is stamped onto a robot-less site');
   assert.doesNotThrow(() => tick(h2, 3));
+});
+
+// ------------------------------------------------------- cap / wear / save edges
+
+test('robots count against the site drone capacity — factories cannot print past it', () => {
+  const h = makeHarness();
+  const { site } = buildFactorySite(h);
+  seedRobotInputs(h, site, 6);
+  // Six belt commissions already hold every site drone slot (commission-shaped rows).
+  site.drones = Array.from({ length: 6 }, (_, i) => ({
+    id: `drone_${i + 1}_harvester`, kind: 'harvester', installedT: 0,
+    targetAsteroidId: null, cargoGood: null, cargoU: 0, phase: 'idle', cycleCount: 0,
+  }));
+  tick(h, 240);
+  assert.equal((site.excavationRobots || []).length, 0, 'no robot built at drone capacity');
+  assert.equal(robotBodies(h).length, 0, 'no robot body aloft');
+  const proj = h.sys.projection(site.id);
+  const factory = proj.machines.find((m) => m.defId === 'sm_robot_factory');
+  assert.equal(factory.status.limit, 'drone-capacity', 'the refusal reads on the factory status');
+  assert.ok(
+    (site.ledger || []).some((l) => /drone capacity full/.test(l.text || '')),
+    'a readable refusal line lands in the site ledger',
+  );
+});
+
+test('a robot wears out after its durability of dug ore and the factory rebuilds it at full build cost', () => {
+  const h = makeHarness();
+  const { site } = buildFactorySite(h);
+  seedRobotInputs(h, site, 2);
+  tickUntil(h, () => (site.excavationRobots || []).length >= 1, 220, 'first build');
+  const first = site.excavationRobots[0];
+  first.wearU = first.durabilityU - 1; // one more dug unit spends the hull
+  assert.equal(h.auto.assignProgram(first.id, 43), true);
+  tickUntil(h, () => siteStock(site, 'cmdty_ore_iron') >= 1, 180, 'the last dug unit');
+  tick(h, 3);
+  assert.equal((site.excavationRobots || []).length, 0, 'the worn-out row is spliced after delivering its ore');
+  tickUntil(h, () => (site.excavationRobots || []).length >= 1 && site.excavationRobots[0].id !== first.id, 300, 'rebuild after wear-out');
+  const replacement = site.excavationRobots[0];
+  assert.equal(replacement.wearU, 0, 'the rebuild starts with a fresh hull');
+  assert.equal(replacement.durabilityU, EXCAVATION_ROBOT.durabilityU);
+});
+
+test('digging pauses with a readable stock-full state instead of accumulating cargo past a full store', () => {
+  const h = makeHarness();
+  const { site } = buildFactorySite(h);
+  seedRobotInputs(h, site, 1);
+  tickUntil(h, () => (site.excavationRobots || []).length >= 1, 220, 'factory build');
+  const robot = site.excavationRobots[0];
+  const body = robotBodies(h)[0];
+  assert.equal(h.auto.assignProgram(robot.id, 43), true);
+  tickUntil(h, () => robot.phase === 'digging' && body.data.digging === true, 180, 'digging at the face');
+  const rt = h.sys._runtime(site);
+  const laneKey = rt.laneCompByMachine[factoryMachine(site).id];
+  const store = rt.stores[laneKey];
+  store.cmdty_ore_iron = (Number(rt.capacity[laneKey]) || 0) + 50; // lane store full
+  robot.cargoU = 0.5;
+  tick(h, 12);
+  assert.equal(robot.stockFull, true, 'the robot reports stock full');
+  assert.ok(Math.abs(robot.cargoU - 0.5) < 1e-9, `cargo stopped accumulating (${robot.cargoU})`);
+});
+
+test('a robot killed but not yet settled survives the save as lost, delivering its cargo backlog before the row goes', () => {
+  const h = makeHarness();
+  const { site } = buildFactorySite(h);
+  seedRobotInputs(h, site, 1);
+  tickUntil(h, () => (site.excavationRobots || []).length >= 1, 220, 'factory build');
+  const robot = site.excavationRobots[0];
+  robot.cargoU = 2.5;
+  robot.cargoGood = 'cmdty_ore_iron';
+  robot.shotDown = true; // killed; the settling step has not run when the save lands
+  h.state.sites.byId[site.id] = JSON.parse(JSON.stringify(site));
+  const restored = h.state.sites.byId[site.id];
+  const stockBefore = siteStock(restored, 'cmdty_ore_iron');
+  h.sys._normalize(h.state.sites);
+  assert.equal(restored.excavationRobots[0].shotDown, true, 'shotDown persists through normalize');
+  tick(h, 3);
+  assert.equal(restored.excavationRobots, undefined, 'the lost row settles away — no resurrection on load');
+  assert.ok(Math.max(siteStock(restored, 'cmdty_ore_iron'), siteStock(site, 'cmdty_ore_iron')) - stockBefore >= 2, 'whole-unit cargo backlog delivered to stock before the splice'); // harness runtime cache stays bound to the pre-save site object
+  assert.equal(robotBodies(h).length, 0, 'the killed body does not respawn');
+});
+
+test('dismantling the factory mid-dig and mid-build leaves no orphan bodies and no double refund', () => {
+  // mid-dig
+  const h = makeHarness();
+  const { site } = buildFactorySite(h);
+  seedRobotInputs(h, site, 1);
+  tickUntil(h, () => (site.excavationRobots || []).length >= 1, 220, 'factory build');
+  const robot = site.excavationRobots[0];
+  const body = robotBodies(h)[0];
+  assert.equal(h.auto.assignProgram(robot.id, 43), true);
+  tickUntil(h, () => robot.phase === 'digging' && body.data.digging === true, 180, 'digging before dismantle');
+  const removed = h.sys.removeMachine(site.id, factoryMachine(site).id, { confirmSpill: true });
+  assert.equal(removed.ok, true, JSON.stringify(removed));
+  assert.equal((site.excavationRobots || []).length, 0, 'robot rows leave with the factory');
+  assert.equal(body.alive, false, 'the digging body is retired');
+  const controlAfterRemove = siteStock(site, 'cmdty_control_unit');
+  tick(h, 150);
+  assert.equal(robotBodies(h).length, 0, 'no orphan robot body after dismantle');
+  assert.equal((site.excavationRobots || []).length, 0, 'no replacement robot for a gone factory');
+  assert.equal(siteStock(site, 'cmdty_control_unit'), controlAfterRemove, 'salvage refunded exactly once');
+
+  // mid-build
+  const h2 = makeHarness();
+  const { site: site2 } = buildFactorySite(h2);
+  seedRobotInputs(h2, site2, 1);
+  tickUntil(h2, () => !!factoryMachine(site2).job, 220, 'build job started');
+  const removed2 = h2.sys.removeMachine(site2.id, factoryMachine(site2).id, { confirmSpill: true });
+  assert.equal(removed2.ok, true, JSON.stringify(removed2));
+  const control2 = siteStock(site2, 'cmdty_control_unit');
+  tick(h2, 200);
+  assert.equal((site2.excavationRobots || []).length, 0, 'no robot rolls out of a dismantled factory');
+  assert.equal(robotBodies(h2).length, 0, 'no orphan body from the cancelled build');
+  assert.equal(siteStock(site2, 'cmdty_control_unit'), control2, 'mid-build salvage refunded exactly once');
 });

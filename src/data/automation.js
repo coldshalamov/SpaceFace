@@ -31,7 +31,8 @@ export const EXCAVATION_ROBOT = Object.freeze({
   speedWuS: 95,
   rangeWu: 1100,        // wild-rock reach from the works rock (the belt harvester's envelope)
   mineRatePerMin: 4.5,  // ore units dug per minute at the rock face (the harvester's rate)
-  maxPerFactory: 4,     // robots aloft per factory before it idles
+  durabilityU: 120,     // ore units dug before the hull wears out and the factory rebuilds it (the upkeep, mirroring DRONES durabilityMax)
+  maxPerFactory: 4,     // robots aloft per factory before it idles (site drone capacity still applies on top)
 });
 
 export const TRADERS = [
