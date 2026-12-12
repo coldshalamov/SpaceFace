@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { SpatialHash } from '../src/core/spatialHash.js';
+import { createSimulation } from '../src/core/sim.js';
+import { registerEntityWorldRecordId } from '../src/world/livingWorldViews.js';
 import { NEAR_WORK_TOKEN_BUDGET } from '../src/core/activityScheduler.js';
 import {
   createNearestEntityQueryService,
@@ -605,6 +607,31 @@ test('rotating threat slices reach every selected civilian across wrap without r
   runtime.update(1 / 60, state);
   assert.equal(fleeing().length, civilians.length);
   assert.equal(runtime.threatQueryDiagnostics().lastBatchRequests, budget);
+});
+
+test('virtual worker misses sleep until registration, loss or a restored carrier changes the lane', t => {
+  const sim = createSimulation({ seed: 17, systems: [npcJobsRuntime] });
+  t.after(() => sim.dispose());
+  const runtime = sim.registry.get('npcJobsRuntime');
+  const { state } = sim;
+  state.mode = 'flight';
+  const hull = sim.spawn(entity(44, 30, 0));
+  sim.step(1 / 60);
+  const values = state.entities.values.bind(state.entities);
+  let walks = 0;
+  state.entities.values = () => { walks++; return values(); };
+  const lookup = () => runtime._findEntityByRecordId('unloaded-shift');
+  assert.equal(lookup(), null);
+  const firstMiss = walks;
+  for (let i = 0; i < 12; i++) assert.equal(lookup(), null);
+  assert.equal(walks, firstMiss, 'an unchanged absent worker does not walk the world again');
+  hull.data.worldRecordId = 'unloaded-shift';
+  registerEntityWorldRecordId(state.entityIndex, hull);
+  assert.equal(lookup(), hull);
+  sim.helpers.removeEntity(hull.id, { immediate: true });
+  assert.equal(lookup(), null);
+  const restored = sim.spawn({ ...entity(hull.id, 10, 0), data: { worldRecordId: 'unloaded-shift' } });
+  assert.equal(lookup(), restored);
 });
 
 test('npcJobsRuntime senses threats at deterministic 15 Hz while advancing and driving every fixed tick', () => {
