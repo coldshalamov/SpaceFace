@@ -1,3 +1,4 @@
+import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -61,12 +62,16 @@ function loadingOwnerFixture() {
   const owner = { state, _meshes: new Map(), _meshBuildQueuedIds: new Set(), _meshBuildQueue: [],
     _meshBuildQueueHead: 0, _sessionLiveSectorCookedId: 'sector_helios_prime',
     _frameMembrane: { toLocal(pos, out) { out.x = pos.x; out.z = pos.z; return out; } },
-    *_drainMeshBuildQueueSteps() {
-      const id = this._meshBuildQueue[this._meshBuildQueueHead++];
-      this._meshBuildQueuedIds.delete(id);
-      const entity = state.entities.get(id);
-      const mesh = new THREE.Group(); mesh.userData.authoredAssetState = 'authored';
-      entity.mesh = mesh; this._meshes.set(id, mesh); built.push(id);
+    *_drainMeshBuildQueueSteps(budget, { openingIds }) {
+      assert.equal(budget, Infinity);
+      while (openingIds.has(this._meshBuildQueue[this._meshBuildQueueHead])) {
+        const id = this._meshBuildQueue[this._meshBuildQueueHead++];
+        this._meshBuildQueuedIds.delete(id);
+        const entity = state.entities.get(id);
+        const mesh = new THREE.Group(); mesh.userData.authoredAssetState = 'authored';
+        entity.mesh = mesh; this._meshes.set(id, mesh); built.push(id);
+        yield;
+      }
     },
   };
   const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
@@ -76,11 +81,11 @@ function loadingOwnerFixture() {
   assert.ok(start > 0 && end > start, 'the real opening admission owner exists');
   new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ',
     'rendererGenerationIsActive', 'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission',
-    'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser',
+    'stageOpeningMeshes', 'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser',
     'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene', source.slice(start, end))
     .call(owner, state, { obj: { updateMatrixWorld() {} } }, THREE,
       () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, () => {},
-      createOpeningLoadingAdmission, enqueueMissingMeshBuildsSteps, promise => promise,
+      createOpeningLoadingAdmission, stageOpeningMeshes, enqueueMissingMeshBuildsSteps, promise => promise,
       () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene);
   let loadingListener;
   const listenerStart = source.indexOf("onBus('mode:changed', ({ mode } = {}) => {");

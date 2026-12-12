@@ -1,4 +1,4 @@
-import { prepareOpeningActors } from '../src/render/openingAdmission.js';
+import { prepareOpeningActors, stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { authoredUpgradeConcurrencyLimit } from '../src/render/authoredUpgradePolicy.js';
 import { resolveDecodeTaskBudgetLimit } from '../src/render/decodeTasks.js';
 import { authoredReadmissionStatus, publishPreparedAuthoredBoundary } from '../src/render/partsLibrary.js';
@@ -483,7 +483,7 @@ function loadingFixture() {
   const owner = { _meshes: new Map(), _meshBuildQueuedIds: new Set(), _meshBuildQueue: [], _meshBuildQueueHead: 0 };
   state.render.prepareLiveSectorBeforeFlight = (options) => { calls.push(options); return cook.promise; };
   const begin = evaluate(loadingCode, owner, {
-    state, THREE, createOpeningLoadingAdmission, observePipelineAdmission, isInitialAuthoredCompositionEntity,
+    stageOpeningMeshes, state, THREE, createOpeningLoadingAdmission, observePipelineAdmission, isInitialAuthoredCompositionEntity,
     rendererGenerationIsActive: () => true, releaseOpeningGraphPublication() {},
     scene: {}, resumeAuthoredUpgradeQueueForLoadingHulls,
     cam: {}, openingSubmissionCamera: () => null,
@@ -920,7 +920,7 @@ function fixture(providers = [], overrides = {}) {
     heliosArrivalFraming, POST_PROCESS_ROUTE: { GRAPH: 'renderGraph' },
     adventureTrafficVisualReserveRows, FIRST_ADVENTURE_TRAFFIC_KEY, representativeCombatActorRecipe,
     representativeCombatRecipeForEntity, observePipelineAdmission, createFoundrySet, isFoundrySetEntry,
-    prepareOpeningActors, authoredUpgradeConcurrencyLimit, resolveDecodeTaskBudgetLimit,
+    prepareOpeningActors, stageOpeningMeshes, authoredUpgradeConcurrencyLimit, resolveDecodeTaskBudgetLimit,
     authoredReadmissionStatus, publishPreparedAuthoredBoundary,
     admitSubjectPipelines: async () => { throw new Error('unexpected opening actor'); },
     isMobileRenderContext: () => false,

@@ -410,7 +410,7 @@ import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx,
 import { resolveWebGlContextAttributes, resolveWebGlRendererFlags } from './presentPath.js';
 import {
   createOpeningAdmissionCohort,
-  prepareOpeningActors,
+  prepareOpeningActors, stageOpeningMeshes,
   openingSubjectIdentity,
   shouldAdmitOpeningSubject,
 } from './openingAdmission.js';
@@ -12231,33 +12231,11 @@ export const render = {
       const keepSectorProofs = this._sessionLiveSectorCookedId != null
         && this._sessionLiveSectorCookedId === sector;
       if (!keepSectorProofs) getLoadSession(this).picture.preparedLeaves = new WeakMap();
-      const drive = async (steps) => {
-        let sliceAt = performance.now();
-        try {
-          for (;;) {
-            if (!active()) throw new Error('opening mesh preparation was superseded');
-            const step = steps.next();
-            if (step.done) return step.value;
-            if (performance.now() - sliceAt >= 4) { await yieldToBrowser(); sliceAt = performance.now(); }
-          }
-        } finally { steps.return?.(); }
-      };
-      const ready = (async () => {
-        await drive(enqueueMissingMeshBuildsSteps(cohort.entities(), this._meshes,
-          this._meshBuildQueuedIds, this._meshBuildQueue, (entity) => cohort.owns(entity)));
-        if (!active()) throw new Error('opening mesh preparation was superseded');
-        // Required roots lead, but the optional tail keeps its FIFO and ordinary sliced owner.
-        const tail = this._meshBuildQueue.slice(this._meshBuildQueueHead);
-        const requiredIds = new Set(cohort.entities().map((entity) => entity.id));
-        this._meshBuildQueue.splice(this._meshBuildQueueHead, tail.length,
-          ...tail.filter((id) => requiredIds.has(id)), ...tail.filter((id) => !requiredIds.has(id)));
-        while (this._meshBuildQueueHead < this._meshBuildQueue.length
-            && requiredIds.has(this._meshBuildQueue[this._meshBuildQueueHead])) {
-          await drive(this._drainMeshBuildQueueSteps(1));
-          await yieldToBrowser();
-        }
-        return true;
-      })();
+      const entities = cohort.entities();
+      const ready = stageOpeningMeshes(this, entities, new Set(entities.map(e => e.id)),
+        enqueueMissingMeshBuildsSteps, () => {
+          if (!active()) throw new Error('opening mesh preparation was superseded');
+        }, yieldToBrowser).then(() => true);
       getLoadSession(this).opening.loadingMeshesReady = observePipelineAdmission(ready);
       // Subject compiles/uploads overlap library loading. The post-visual readiness gate
       // starts the broad sector cook once its composition prerequisites have committed.
@@ -14170,15 +14148,6 @@ export const render = {
           const assertExactActive = () => {
             if (!exactActive || recookStale()) throw new Error('opening first-flight actor admission superseded');
           };
-          const driveActors = async (steps) => {
-            try {
-              for (;;) {
-                assertExactActive();
-                if (steps.next().done) break;
-                await yieldToBrowser();
-              }
-            } finally { steps.return?.(); }
-          };
           const warmPlayerPlasma = state.render.warmupOpeningEffectSubset;
           // Collected once here so the post-picture admit loop and specimen/leaf
           // lanes below see the same held authored roots.
@@ -14199,16 +14168,8 @@ export const render = {
               const firstFlightIds = getLoadSession(state).roster.liveSectorFirstFlightIds || new Set();
               for (const id of actorIds) firstFlightIds.add(id);
               getLoadSession(state).roster.liveSectorFirstFlightIds = firstFlightIds;
-              await driveActors(enqueueMissingMeshBuildsSteps(firstFlightActors,
-                this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue));
-              assertExactActive();
-              const tail = this._meshBuildQueue.slice(this._meshBuildQueueHead);
-              this._meshBuildQueue.splice(this._meshBuildQueueHead, tail.length,
-                ...tail.filter(id => actorIds.has(id)), ...tail.filter(id => !actorIds.has(id)));
-              while (this._meshBuildQueueHead < this._meshBuildQueue.length
-                  && actorIds.has(this._meshBuildQueue[this._meshBuildQueueHead])) {
-                await driveActors(this._drainMeshBuildQueueSteps(1));
-              }
+              await stageOpeningMeshes(this, firstFlightActors, actorIds, enqueueMissingMeshBuildsSteps,
+                assertExactActive, yieldToBrowser);
             }
             let playerPlasmaWarm = null;
             try {
@@ -14366,8 +14327,6 @@ export const render = {
                   // Optional lane: a window spent by the required lanes must degrade
                   // to the ordinary first-flight queue, not fail the opening.
                   try {
-                  await driveActors(enqueueMissingMeshBuildsSteps(immediateEntities,
-                    this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue));
                   const immediateIds = new Set(immediateEntities.map((entity) => entity.id));
                   // Membership like the actor lane: under liveSectorGpuAdmission the
                   // drain's per-row isEntityRenderRelevant re-check refuses anything not
@@ -14375,25 +14334,11 @@ export const render = {
                   const firstFlightIds = getLoadSession(state).roster.liveSectorFirstFlightIds || new Set();
                   for (const id of immediateIds) firstFlightIds.add(id);
                   getLoadSession(state).roster.liveSectorFirstFlightIds = firstFlightIds;
-                  // The actor lane's front-splice: a spent window must be spent on the
-                  // visible-first set, not the deferred tail behind it.
-                  const deferredTail = this._meshBuildQueue.slice(this._meshBuildQueueHead);
-                  this._meshBuildQueue.splice(this._meshBuildQueueHead, deferredTail.length,
-                    ...deferredTail.filter((id) => immediateIds.has(id)),
-                    ...deferredTail.filter((id) => !immediateIds.has(id)));
-                  while (this._meshBuildQueueHead < this._meshBuildQueue.length
-                      && immediateIds.has(this._meshBuildQueue[this._meshBuildQueueHead])
-                      && !recookStale()) {
-                    const builtId = this._meshBuildQueue[this._meshBuildQueueHead];
-                    const drainSteps = this._drainMeshBuildQueueSteps(1);
-                    const headBefore = this._meshBuildQueueHead;
-                    try { for (;;) { if (drainSteps.next().done) break; await yieldToBrowser(); } }
-                    finally { drainSteps.return?.(); }
-                    // A drain that exits without consuming its head row would spin this
-                    // lane forever — consume the row ourselves and move on.
-                    if (this._meshBuildQueueHead === headBefore) this._meshBuildQueueHead += 1;
-                    const builtRoot = this._meshes.get(builtId);
-                    if (builtRoot) firstFlightBuiltRoots.push({ id: builtId, root: builtRoot });
+                  await stageOpeningMeshes(this, immediateEntities, immediateIds, enqueueMissingMeshBuildsSteps,
+                    assertExactActive, yieldToBrowser);
+                  for (const id of immediateIds) {
+                    const root = this._meshes.get(id);
+                    if (root) firstFlightBuiltRoots.push({ id, root });
                   }
                   } catch (enqueueError) {
                     if (!recookStale()) throw enqueueError;
@@ -27689,7 +27634,7 @@ export const render = {
   // split into its own segments too, since the census is O(entityList) every
   // drain while the latches arm. Identical row order, budgets, hoists, and
   // verdicts to the sync drain.
-  *_drainMeshBuildQueueSteps(buildBudget, { protectedOnly = false, skipSweptDiscovery = false } = {}) {
+  *_drainMeshBuildQueueSteps(buildBudget, { protectedOnly = false, skipSweptDiscovery = false, openingIds = null } = {}) {
     let built = 0;
     // Rows dequeued this call (builds + skips): the skip verdict is the work the
     // slice bounds, so the continue-check must see it — a prefix of all skips
@@ -27909,6 +27854,9 @@ export const render = {
           deadlineGlassOnly = !resumedStartAllowed || resumedForcedBySkips;
         }
       }
+      // The opening owner already ordered the required prefix. Do not hoist
+      // ordinary glass work across it or consume its following ambient tail.
+      if (openingIds && !openingIds.has(this._meshBuildQueue[this._meshBuildQueueHead])) break;
       const peek = resolveWorldPresentationEntity(
         this.state,
         this._meshBuildQueue[this._meshBuildQueueHead],

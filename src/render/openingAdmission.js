@@ -162,3 +162,37 @@ export async function prepareOpeningActors(actors, {
     throw error;
   }
 }
+
+// Loading has a finite membership. Keep the queue's live FIFO tail intact and
+// visit the prefix once. The renderer yields at safe boundaries between rows,
+// so a cheap skip and a mesh build need not each consume an entire browser turn.
+export async function stageOpeningMeshes(owner, entities, ids, enqueue, assertActive, yieldToBrowser) {
+  let sliceAt = performance.now();
+  const drive = async steps => {
+    try {
+      for (;;) {
+        assertActive();
+        if (steps.next().done) break;
+        if (performance.now() - sliceAt >= 4) {
+          await yieldToBrowser();
+          sliceAt = performance.now();
+        }
+      }
+    } finally { steps.return?.(); }
+  };
+  await drive(enqueue(entities, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue));
+  assertActive();
+  const queue = owner._meshBuildQueue;
+  const head = owner._meshBuildQueueHead;
+  const later = [];
+  let write = head;
+  for (let i = head; i < queue.length; i++) {
+    const id = queue[i];
+    if (ids.has(id)) queue[write++] = id;
+    else later.push(id);
+  }
+  if (write === head) return;
+  for (const id of later) queue[write++] = id;
+  await drive(owner._drainMeshBuildQueueSteps(Infinity, { openingIds: ids, skipSweptDiscovery: true }));
+  assertActive();
+}

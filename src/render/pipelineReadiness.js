@@ -160,7 +160,10 @@ export async function admitRequiredOpeningShipMeshes(cohort, { rootFor, isBound,
   const ships = cohort.entities().filter((entity) => entity.type === 'ship' && entity.alive !== false);
   await Promise.all(ships.map(async (entity) => {
     const root = rootFor(entity);
-    if (!root || !isBound(entity, root)) throw new Error(`opening ship ${entity.id} has no bound mesh`);
+    if (!root || !isBound(entity, root)) {
+      const reason = root ? 'stale binding' : entity._meshBuildLastError || 'no root';
+      throw new Error(`opening ship ${entity.id} has no bound mesh (${entity.data?.defId || 'unknown hull'}, ${reason})`);
+    }
     if (typeof root.userData?.requestAuthoredUpgrade === 'function') {
       await admit(entity, root);
       const status = root.userData?.authoredAssetState;

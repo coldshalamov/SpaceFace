@@ -1,6 +1,10 @@
+import { getLoadSession } from '../src/core/loadSession.js';
+import { createOpeningLoadingAdmission } from '../src/render/pipelineReadiness.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareOpeningActors } from '../src/render/openingAdmission.js';
+import * as THREE from 'three';
+import { render, enqueueMissingMeshBuildsSteps } from '../src/render/renderer.js';
+import { prepareOpeningActors, stageOpeningMeshes } from '../src/render/openingAdmission.js';
 
 function flight() {
   const scene = {};
@@ -77,4 +81,33 @@ test('mobile requests one at a time and the original owner can retry once', asyn
   };
   await prepareOpeningActors(actors, options);
   assert.deepEqual(events.slice(0, 5), ['start1', 'start1', 'touch1', 'show1', 'start2']);
+});
+
+test('opening mesh drain crosses queued traffic without consuming the later flight queue', async () => {
+  const entities = new Map();
+  const state = { mode: 'loading', simTime: 0, entities, entityList: [], render: {} };
+  const built = [];
+  const queue = [7, 1, 8, 2];
+  for (const id of [...queue, 3]) {
+    const ship = { id, type: 'ship', alive: true, pos: { x: id, z: 0 }, rot: 0, radius: 6, data: {} };
+    state.entityList.push(ship);
+    entities.set(id, ship);
+  }
+  const owner = {
+    state, scene: new THREE.Scene(), _meshBuildQueue: queue, _meshBuildQueueHead: 0,
+    _meshBuildQueuedIds: new Set(queue), _meshes: new Map(), _meshesVersion: 0,
+    _frameMembrane: { toLocal: pos => pos }, _syncShadowCasterPolicyChecked() {},
+    _bindPresentationMesh() {}, _drainMeshBuildQueueSteps: render._drainMeshBuildQueueSteps,
+    vf: { build(e) { built.push(e.id); return new THREE.Group(); } },
+  };
+  const ids = new Set([1, 2, 3]);
+  getLoadSession(owner).opening.loadingAdmission = createOpeningLoadingAdmission({
+    entities: state.entityList, isRequired: e => ids.has(e.id),
+  });
+  await stageOpeningMeshes(owner, [...ids].map(id => entities.get(id)), ids,
+    enqueueMissingMeshBuildsSteps, () => {}, async () => {});
+  assert.deepEqual(built, [1, 2, 3]);
+  for (const id of ids) assert.equal(entities.get(id).view.root.parent, owner.scene);
+  assert.deepEqual(owner._meshBuildQueue.slice(owner._meshBuildQueueHead), [7, 8]);
+  assert.deepEqual([...owner._meshBuildQueuedIds], [7, 8]);
 });

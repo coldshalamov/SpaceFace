@@ -2,7 +2,7 @@
 
 `fh2-launch-berth` · Risk 3 · 90 minutes · Player value 5/5
 
-One fresh route showed WANTED CARGO THEFT before the first input. A second had no incident. Another opening met a CRUSHED warning under forward thrust. Treat the cause as open. Inspect the first theft receipt, victim, owner and pilot against the incident and displayed reason before changing law.
+One fresh route showed WANTED CARGO THEFT before the first input. A second had no incident. Another opening met a CRUSHED warning under forward thrust. The offset seat in the combined route held speed zero for 20 wall seconds with no incident. The first forward burn cleared the station but crossed a ship and raised a ramming warning. Separate moving traffic from the first tow lane through the harbour route owner. Keep valid collision consequences. The theft cause is open. Inspect the first theft receipt, victim, owner and pilot against the incident and displayed reason before changing law.
 
 ## Build
 
