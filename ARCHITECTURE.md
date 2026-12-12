@@ -240,8 +240,8 @@ function frame(now):
   requests.
 
 ### 2.3 `stepSim(dt)` — THE UNIFIED SIM UPDATE ORDER (authoritative)
-**Source of truth:** `src/runtime/authoritativeSystemManifest.js`
-(`PRODUCTION_INIT_ORDER` / `PRODUCTION_UPDATE_ORDER`, plus `SYSTEM_MODE_DECLARATIONS`).
+`src/sim/schedule.js` defines update order, modes and clocks. Initialization order lives in
+`src/runtime/authoritativeSystemManifest.js`.
 Generated navigation: `docs/SYSTEM_REGISTRY.md`. Do not re-list the full order here — it drifts.
 
 **Mode-scoped execution.** Each system declares the simulation modes it runs in
@@ -605,15 +605,14 @@ export default {
   mountUI(uiRoot) {}, refreshUI(data) {},
 }
 ```
-- Init and simulation update use their separate orders in `src/runtime/authoritativeSystemManifest.js`; presentation owners initialize in their corresponding manifest order.
 - Systems **never** mutate another system's owned state directly (§0.6). They call exposed helpers or emit intent events.
 - `ctx.helpers` exposes the cross-cutting core helpers (§4.3).
 
 ### 4.2 Registry & wiring
-**Source of truth for system IDs and order:** `src/runtime/authoritativeSystemManifest.js`
-The full browser registry materializes the simulation orders for main mode. The default worker
-uses its authoritative runtime plus `src/runtime/presentationRegistry.js` on the main thread.
-Direct browser-registry worker callers delegate to that same presentation factory.
+The browser runs the simulation in `src/core/wholeSimBrowserWorker.js`. The page uses
+`src/runtime/presentationRegistry.js` and sends commands through `src/core/simLaneMain.js`.
+Shared memory and transferable buffers serve the same simulation. Worker creation failures
+reach Retry. Synchronous test hosts use `scripts/test-kit/headlessLoop.mjs`.
 
 - `registry.init()` → init each registered system from the manifest order.
 - `registry.step(dt)` → run the manifest update order, then `core.lifetimeSweep(dt)`.

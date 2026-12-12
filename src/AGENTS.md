@@ -1,12 +1,13 @@
 # src/ agent orientation
 
 Read root `AGENTS.md` first. Use `docs/MODULE_MAP.md` to select an owner, then the nearest nested
-instructions. Do not infer the live backend from imports; root §5 and `core/registry.js` own selection.
+instructions. The browser starts its simulation in `core/wholeSimBrowserWorker.js`.
 
 ## Layer boundaries
 
-- `core/` — state, event bus, loop facade, registry, physics/lifetime authority. Order and clocks:
-  `src/runtime/AGENTS.md`.
+- `core/` — state, events, worker transport, frame pacing and physics.
+- `runtime/` — system initialization and host bindings.
+- `sim/schedule.js` — update order, modes and clocks. Shared simulation helpers live in `sim/runtime/`.
 - `systems/` — registered fixed-step systems and a few imported helpers.
 - `ai/` and `combat/` — shared tactical/combat libraries used by registered systems.
 - `data/` — stable IDs and data-driven definitions.
@@ -15,8 +16,8 @@ instructions. Do not infer the live backend from imports; root §5 and `core/reg
 - `testing/lab/` — deterministic gameplay scenarios. `testing/AGENTS.md` points at the lab.
 - `ui/` — DOM presentation and input intents. UI may update explicitly UI/input-owned selection state
   such as `state.player.targetId`; it must not mutate gameplay-owned outcomes.
-- `audio/`, `presentation/`, `save/`, `sim/`, `observability/` — each has an `AGENTS.md`. Audio and
-  presentation do not write outcomes. Save owns the envelope. `sim/` is tapes and pure projections.
+- `audio/`, `presentation/`, `save/`, `observability/` — each has an `AGENTS.md`. Audio and
+  presentation do not write outcomes. Save owns the envelope.
 - `world/`, `story/`, `characters/`, `nemesis/`, `chronicler/`, `onboarding/`, `localization/` —
   libraries. The registered writers stay in `systems/`. Read the folder note before editing.
 - `economy/`, `missions/`, `contracts/`, `careers/`, `balance/` — pure math, schemas, or harnesses.

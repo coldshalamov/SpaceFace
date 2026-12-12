@@ -1,8 +1,6 @@
 # src/systems/ agent orientation
 
-Registered systems implement `init(ctx)` and `update(dt, state)` and run in the order owned by
-`src/core/registry.js`. Use generated `docs/SYSTEM_REGISTRY.md` for navigation; do not copy the order
-into this file.
+Registered systems run in the order declared in `src/sim/schedule.js`. See `src/runtime/AGENTS.md` for registration and `docs/SYSTEM_REGISTRY.md` for navigation.
 
 ## Important routing
 

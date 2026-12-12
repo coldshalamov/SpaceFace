@@ -24,6 +24,7 @@
 | `src/economy/` | `src/systems/economy.js` | Pure market, customs, freight, and resource-budget math. | `src/economy/AGENTS.md` |
 | `src/features/` | `src/features/proExperienceSystems.js` | Fresh simulation owners shared by the browser and Node production registries. | `src/features/proExperienceSystems.js` |
 | `src/gallery/` | `src/gallery/orbital/live.js` | Browser-safe Gallery entry on the already running production sim. | `src/gallery/orbital/live.js` |
+| `src/input/` | `src/input/textEntry.js` | src/input/textEntry.js — the one definition of "the player is typing". | `src/input/textEntry.js` |
 | `src/law/` | `src/law/authorityResponse.js` | Pure deterministic response policy for lawful-jurisdiction incidents. | `src/law/authorityResponse.js` |
 | `src/localization/` | `src/localization/runtime.js` | Copy and layout. | `src/localization/AGENTS.md` |
 | `src/matter/` | `src/matter/aggregateCapture.js` | The merge step of a capture, shared by Gyre Snare and the Pull collector (packet 05: "extract only the reusable pure calculations/transaction seam that the two owners actually need"). | `src/matter/aggregateCapture.js` |
@@ -35,13 +36,13 @@
 | `src/presentation/` | `src/systems/presentationOrchestrator.js` | Pure cue data and classifiers. Not a registered system. | `src/presentation/AGENTS.md` |
 | `src/render/` | `src/render/renderer.js` | Presentation / GPU layer. Never writes sim state. | `src/render/AGENTS.md` |
 | `src/response/` | `src/response/mercyService/runtime.js` | Mercy Service runtime. One fixed 60 Hz step. | `src/response/mercyService/runtime.js` |
-| `src/runtime/` | `src/runtime/authoritativeSystemManifest.js` | The import-boundary-pure manifest: which systems exist, in what order, on which clock. | `src/runtime/AGENTS.md` |
+| `src/runtime/` | `src/runtime/authoritativeSystemManifest.js` | `authoritativeSystemManifest.js` owns initialization and profile selection. | `src/runtime/AGENTS.md` |
 | `src/save/` | `src/data/saveVersion.js` | The versioned envelope. | `src/save/AGENTS.md` |
 | `src/shipjack/` | `src/shipjack/componentProvenance.js` | Read-only component evidence and shop quotations. | `src/shipjack/componentProvenance.js` |
-| `src/sim/` | `src/sim/blackBoxTape.js` | Recordings and pure projections. | `src/sim/AGENTS.md` |
+| `src/sim/` | `src/sim/schedule.js` | `schedule.js` owns fixed-step order, mode filters and clocks. | `src/sim/AGENTS.md` |
 | `src/sports/` | `src/sports/kineticLeague/live.js` | Live circuit on the existing entity/physics/flight owners. | `src/sports/kineticLeague/live.js` |
 | `src/story/` | `src/systems/story.js` | Narrative libraries. `systems/story.js` is the registered overlay. | `src/story/AGENTS.md` |
-| `src/systems/` | `src/core/registry.js` | Registered systems implement `init(ctx)` and `update(dt, state)` and run in the order owned by `src/core/registry.js`. | `src/systems/AGENTS.md` |
+| `src/systems/` | `src/sim/schedule.js` | Registered systems run in the order declared in `src/sim/schedule.js`. | `src/systems/AGENTS.md` |
 | `src/testing/` | `src/testing/lab/index.js` | Lab harnesses and scenario fixtures. | `src/testing/AGENTS.md` |
 | `src/ui/` | `src/ui/uiRoot.js` | DOM/CSS overlay. Reads state and emits gameplay intents. | `src/ui/AGENTS.md` |
 | `src/world/` | `src/world/livingWorldViews.js` | Records, catch-up, and activity class for the sim. | `src/world/AGENTS.md` |
