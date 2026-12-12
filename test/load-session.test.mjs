@@ -165,33 +165,6 @@ test('no deleted render-state key survives in src/', () => {
   assert.deepEqual(hits, [], 'render-state forwarding views are deleted; read the LoadSession group field instead');
 });
 
-test('sectorLoad: retarget, cancel by owner, promote to arrival, parent abort cascades', () => {
-  const session = createLoadSession();
-  const charge = session.sectorLoad.begin('b', { owner: 'charge' });
-  const crossing = session.sectorLoad.begin('b', { owner: 'crossing' });
-  const retarget = session.sectorLoad.begin('c', { owner: 'charge' });
-  assert.equal(charge.signal.aborted, true);
-  assert.equal(retarget.signal.aborted, false);
-  assert.equal(session.sectorLoad.active('charge'), retarget);
-  // A jump abort cancels only the charge lease.
-  assert.equal(session.sectorLoad.cancel({ owner: 'charge', reason: 'jump-abort' }), true);
-  assert.equal(retarget.signal.aborted, true);
-  assert.equal(crossing.signal.aborted, false);
-  assert.equal(session.sectorLoad.active('charge'), null);
-  // Entering the sector moves the lease to the arrival owner.
-  const recovery = session.sectorLoad.begin('d', { owner: 'recovery' });
-  const promoted = session.sectorLoad.promote('d', ['charge', 'recovery']);
-  assert.equal(promoted, recovery);
-  assert.equal(session.sectorLoad.active('arrival'), recovery);
-  assert.equal(session.sectorLoad.active('recovery'), null);
-  session.abort('stalled');
-  assert.equal(crossing.signal.aborted, true);
-  assert.equal(recovery.signal.aborted, true);
-  assert.equal(session.sectorLoad.byOwner.size, 0);
-  // A lease begun after the abort is born aborted.
-  assert.equal(session.sectorLoad.begin('e', { owner: 'charge' }).signal.aborted, true);
-});
-
 test('a loading swap carries the veil shown record, the running stall watch and the title hand-over gates, and nothing else of the veil', () => {
   const owner = {}; const state = { render: {} };
   const first = ensureLoadSession(owner, state);

@@ -224,6 +224,7 @@ export function createResidencyPlanTable({ registry = null, fileBytesEstimate = 
     has: (key) => rows.has(norm(key)),
     residentCount() { let n = 0; for (const row of rows.values()) if (rank(row.state) >= STATE_RANK.DECODED) n += 1; return n; },
     trackedSectors: () => keysBySector.size,
+    forEachSectorKey(sectorId, visit) { keysBySector.get(sectorId)?.forEach(visit); },
     sectorResident(sectorId) {
       const set = keysBySector.get(String(sectorId));
       return !!set && set.size > 0;
@@ -6746,7 +6747,7 @@ export function createAssetResidencyRegistry(options = {}) {
   function prepareSectorExit(sectorId = currentSectorId, options = {}) {
     const exactSectorId = sectorId == null ? null : String(sectorId);
     if (exactSectorId == null) return 0;
-    unpinSectorResidency(exactSectorId);
+    if (!options.transferPin) unpinSectorResidency(exactSectorId);
     const includePlayer = options.includePlayer === true;
     const warmRole = includePlayer ? 'save-restore-hold' : 'warm-previous-sector';
     if (warmOwner) releaseOwner(warmOwner, 'warm-sector-expired');
@@ -6796,7 +6797,7 @@ export function createAssetResidencyRegistry(options = {}) {
   function prepareSectorExitDeferred(sectorId = currentSectorId, options = {}) {
     const exactSectorId = sectorId == null ? null : String(sectorId);
     if (exactSectorId == null) return null;
-    unpinSectorResidency(exactSectorId);
+    if (!options.transferPin) unpinSectorResidency(exactSectorId);
     const includePlayer = options.includePlayer === true;
     const warmRole = includePlayer ? 'save-restore-hold' : 'warm-previous-sector';
     const exitSectorMap = sectorOwnerIndex.get(exactSectorId);

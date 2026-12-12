@@ -6,8 +6,7 @@
 // runs the registered cleanups (a held graph-publication gate resolves, a roster iterator closes, a
 // scheduled first paint is forgotten) and detaches every continuation that captured it.
 //
-// Pure module: no Three.js, no DOM, no timers. The sector loader's per-owner child tokens
-// (`sectorLoad`) hang off the same signal, so a parent abort cascades to every in-flight lease.
+// Pure module: no Three.js, no DOM, no timers. Destination leases belong to the sector bank.
 
 import { wallNowMs } from './wallNow.js';
 import { createBootWorkMeter } from './bootWork.js';
@@ -331,67 +330,6 @@ function carryVeil(prev, next) {
   }
 }
 
-/**
- * Per-owner child tokens for the sector loader: `charge | crossing | recovery | arrival` each hold
- * at most one lease. A child aborts when the session aborts, when the same owner begins a new
- * destination (retarget), or when the owner is cancelled by name.
- */
-class SectorLoadTokens {
-  constructor(session) {
-    this._session = session;
-    this.byOwner = new Map();
-  }
-
-  /** Lease `sectorId` for `owner`; any earlier lease of that owner is cancelled (retarget). */
-  begin(sectorId, { owner = 'charge' } = {}) {
-    const session = this._session;
-    const prior = this.byOwner.get(owner);
-    if (prior) this._end(prior, 'retarget');
-    const controller = new AbortController();
-    const entry = { sectorId: sectorId == null ? null : String(sectorId), owner, controller, signal: controller.signal };
-    if (session.aborted) controller.abort(session.abortReason);
-    else session.signal.addEventListener('abort', () => this._end(entry, session.abortReason), { once: true });
-    this.byOwner.set(owner, entry);
-    return entry;
-  }
-
-  /** Cancel one owner's lease only (a jump abort cancels 'charge', never 'crossing' or 'arrival'). */
-  cancel({ owner = 'charge', reason = 'cancelled' } = {}) {
-    const entry = this.byOwner.get(owner);
-    if (!entry) return false;
-    this._end(entry, reason);
-    return true;
-  }
-
-  /** The destination was entered: the named owners' lease on `sectorId` becomes the arrival lease. */
-  promote(sectorId, fromOwners = ['charge', 'recovery']) {
-    const sid = sectorId == null ? null : String(sectorId);
-    let promoted = null;
-    for (const owner of fromOwners) {
-      const entry = this.byOwner.get(owner);
-      if (!entry || entry.sectorId !== sid) continue;
-      this.byOwner.delete(owner);
-      promoted = entry;
-    }
-    if (!promoted) return null;
-    const previousArrival = this.byOwner.get('arrival');
-    if (previousArrival && previousArrival !== promoted) this._end(previousArrival, 'arrival-replaced');
-    promoted.owner = 'arrival';
-    this.byOwner.set('arrival', promoted);
-    return promoted;
-  }
-
-  active(owner) {
-    const entry = this.byOwner.get(owner);
-    return entry && !entry.signal.aborted ? entry : null;
-  }
-
-  _end(entry, reason) {
-    if (this.byOwner.get(entry.owner) === entry) this.byOwner.delete(entry.owner);
-    if (!entry.signal.aborted) entry.controller.abort(reason);
-  }
-}
-
 let nextSessionId = 1;
 
 export class LoadSession {
@@ -414,7 +352,6 @@ export class LoadSession {
     this.roster = createRoster();
     this.census = createCensus();
     this.veil = createVeil();
-    this.sectorLoad = new SectorLoadTokens(this);
   }
 
   /** True while nothing has aborted or replaced this session. */

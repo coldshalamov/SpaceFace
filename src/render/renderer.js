@@ -19713,6 +19713,8 @@ export const render = {
       if (this._assetResidency) {
         const self = this;
         applySectorExitResidency(this._assetResidency, sectorId, {
+          // beginArrival pins the destination before surrendering the departure.
+          transferPin: !!this._sectorArchetypeBank,
           // The two census passes (sync + a microtask re-pass) used to land
           // inside the boundary-crossing frame — an O(assets x owners) census
           // plus release/dispose tails exactly when the next sector is still
@@ -19794,10 +19796,6 @@ export const render = {
           deferBudgetEnforce: true,
           deferWarmMint: true,
         });
-      }
-      const exactSectorId = sectorId == null ? null : String(sectorId);
-      if (this._sectorArchetypeBank && exactSectorId) {
-        this._sectorArchetypeBank.releaseSector(exactSectorId, { owner: 'arrival' });
       }
       this._publishAssetResidencyDiagnosticsDeferred();
     });
@@ -20272,6 +20270,7 @@ export const render = {
         const bank = this._sectorArchetypeBank;
         Promise.resolve(pipelinePrecompile).catch(() => null).then(() => {
           if (!rendererGenerationIsActive() || !state.world || state.world.currentSectorId !== exactSectorId) return;
+          if (enterEpoch != null && state.world.enterSerial !== enterEpoch) return;
           bank.prepareSectorCast({ sectorId: exactSectorId, state, pinActive: true, concurrency: 2 }).catch(() => {});
         });
       }
