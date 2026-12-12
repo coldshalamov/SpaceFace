@@ -177,6 +177,35 @@ function combatActor(entity, anchor, squadId) {
   };
 }
 
+test('Continue hands a legacy squad Lancer charge to the shared pilot on the same physical hull', () => {
+  const warm = host();
+  const { actor } = warm;
+  actor.pos.x = 280;
+  combatActor(actor, 0, 'lancers');
+  actor.data.lootTableId = 'lancer_sniper';
+  Object.assign(actor.data.ai, { combatDoctrineId: 'ranged_disengager', huntPlayer: true,
+    forcePlayerTarget: true, motive: 'arena_contract' });
+  advance(warm, 55);
+  const row = warm.tactical.stack.combatDoctrine.byEntity.get(actor.id);
+  assert.equal(row?.phase, 'charge_cue');
+  // Older builds saved ordinary Swarm Lancers with a full squad decision.
+  actor.data.runCohort = 'survival';
+  const envelope = JSON.parse(JSON.stringify(warm.saver.serialize('legacy-lancer')));
+  const cold = host();
+  assert.equal(cold.saver.loadEnvelope(envelope, 'legacy-lancer'), true);
+  const stack = cold.tactical.stack;
+  const restored = stack.combatDoctrine.byEntity.get(actor.id);
+  assert.deepEqual(restored, row);
+  assert.ok(stack.entitySquad.has(actor.id));
+  advance(cold, 6);
+  assert.equal(stack.entitySquad.has(actor.id), false);
+  assert.equal(stack.combatDoctrine.byEntity.get(actor.id), restored);
+  assert.ok(restored.lastTick > row.lastTick);
+  const order = cold.sim.helpers.aiCore.records.get(actor.id).fire.combatDoctrine;
+  assert.equal(order.phaseStartedTick, row.phaseStartedTick);
+  assert.equal(order.aimCommit.bearing, row.aimCommitBearing);
+});
+
 test('a pack Bruiser keeps its committed turn across a save without borrowing squad memory', () => {
   const warm = host();
   const { actor, player } = warm;

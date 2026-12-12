@@ -499,12 +499,12 @@ export class TacticalAIStack {
     this.requestedThinkIds.add(entityId);
   }
 
-  forgetEntity(entityId) {
+  forgetEntity(entityId, keepDoctrine = false) {
     this.memory.forgetEntity(entityId);
     this.requestedThinkIds.delete(entityId);
     this.executor.forget(entityId);
     this.maneuver.forget(entityId);
-    this.combatDoctrine.forget(entityId);
+    if (!keepDoctrine) this.combatDoctrine.forget(entityId);
     if (this.enemyMind) this.enemyMind.forget(entityId);
     if (typeof this.ports.actions.forget === 'function') this.ports.actions.forget(entityId);
     this.perceptionCache.delete(entityId);

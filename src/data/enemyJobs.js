@@ -57,7 +57,7 @@ export const ENEMY_JOBS = Object.freeze({
   wasp_swarmer: row('rush', 'pack', 1),
   choir_zealot: row('rush', 'pack', 1.5),
   detonator_dart: row('burst', 'pack', 2, 'detonator_fuse'),
-  lancer_sniper: row('reach', 'pack+', 4, 'charge_cue'),
+  lancer_sniper: row('reach', 'pack', 4, 'charge_cue'),
   mothlight: row('deny', 'pack+', 5, 'weapon_charge'),
   quiet_ghost: row('seize', 'pack+', 4, 'shimmer_ripple'),
   bruiser_brawler: row('wall', 'pack', 5),

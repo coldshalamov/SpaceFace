@@ -507,7 +507,17 @@ export function createTacticalAISystem({
   let counterplayBindingVersion = -1;
   const cast = new FighterCast();
   const flights = { squads: formationIndex(false), cohorts: formationIndex(true) };
-  function transferFighter(entity) {
+  function transferFighter(entity, firstRole = null) {
+    // A v1 save can have this same pilot in a squad that has since moved onto pack rows.
+    // Drop its old squad bindings before the row advances, retaining only a verified phase.
+    if (firstRole) {
+      if (!stack?.entitySquad.has(entity.id)) return;
+      const same = lastDecisionEntityRefs.get(entity.id) === entity
+        && stack.combatDoctrine.byEntity.get(entity.id)?.doctrineId === firstRole.doctrineId;
+      stack.forgetEntity(entity.id, same);
+      lastDecisionEntityRefs.delete(entity.id);
+      return;
+    }
     if (pack) pack.release(entity, ctxRef.state);
     invalidateEntity(entity.id);
     bodyLaunchRt.delete(entity.id);
@@ -525,6 +535,8 @@ export function createTacticalAISystem({
     announcePressureBreak(ctxRef, entity, doctrine, pressureBreakAnnounced, tick);
     const priorLane = entity && committedLaneCues.get(entity);
     const aim = doctrine?.aimCommit;
+    const paintsLane = doctrine?.doctrineId === 'interceptor_flyby' || doctrine?.doctrineId === 'brawler_commit'
+      || doctrine?.doctrineId === 'ranged_disengager';
     const targetGeneration = state.entities?.get?.(doctrine?.targetId)?.occupantGeneration;
     const sameLane = priorLane && aim && priorLane.sourceGeneration === entity.occupantGeneration
       && priorLane.doctrineId === doctrine.doctrineId && priorLane.targetId === doctrine.targetId
@@ -571,15 +583,14 @@ export function createTacticalAISystem({
         kind: doctrine.telegraph.kind,
         durationTicks: pendingCue ? remaining : doctrine.telegraph.durationTicks,
         attackLine: doctrine.attackLine || null,
-        ...((doctrine.doctrineId === 'interceptor_flyby' || doctrine.doctrineId === 'brawler_commit')
+        ...(paintsLane
           && doctrine.aimCommit ? { aimCommit: doctrine.aimCommit, sourceGeneration: entity?.occupantGeneration, targetGeneration } : {}),
         // FB-020: stage/edge so the listener can tell a mount-loss beat from a generic cue.
         bossStage: doctrine.bossStage || 0,
         turretEdge: doctrine.turretEdge || 0,
         tick,
       });
-      if (entity && aim && Number.isSafeInteger(entity.occupantGeneration)
-          && (doctrine.doctrineId === 'interceptor_flyby' || doctrine.doctrineId === 'brawler_commit')) {
+      if (paintsLane && entity && aim && Number.isSafeInteger(entity.occupantGeneration)) {
         committedLaneCues.set(entity, { sourceGeneration: entity.occupantGeneration,
           doctrineId: doctrine.doctrineId, targetId: doctrine.targetId, targetGeneration,
           untilTick: aim.untilTick, bearing: aim.bearing });
@@ -595,7 +606,7 @@ export function createTacticalAISystem({
         fireWindow: doctrine.fireWindow,
         maneuverKind: doctrine.maneuverKind,
         attackLine: doctrine.attackLine || null,
-        ...((doctrine.doctrineId === 'interceptor_flyby' || doctrine.doctrineId === 'brawler_commit')
+        ...(paintsLane
           ? { aimCommit: doctrine.aimCommit || null, sourceGeneration: entity?.occupantGeneration, targetGeneration } : {}),
         bossStage: doctrine.bossStage || 0,
         turretEdge: doctrine.turretEdge || 0,

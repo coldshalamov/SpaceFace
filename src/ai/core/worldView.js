@@ -1,3 +1,5 @@
+import { RANGED_PRESS_FLOOR_WU } from '../combatDoctrine.js';
+
 // Borrow the sensor owner's ephemeral batch. It carries ship, tether,
 // objective and hazard contacts together. No contact object may escape this
 // pack step: the next squad batch overwrites those records in place.
@@ -74,7 +76,9 @@ export function sampleDoctrineRows(rows, ids, records, ctx, tick) {
     const hurt = e.hull < r.hull || e.shield < r.shield;
     r.hull = e.hull;
     r.shield = e.shield;
-    if (r.pendingThink || (!hurt && tick % SENSOR_PERIOD !== r.thinkSlot)) continue;
+    // Closing under a charged Lancer's nose beats the shot even between its normal turns.
+    // Reuse the bounded observation queue, so only the doctrine can release or abort a shot.
+    if (r.pendingThink || (!hurt && tick % SENSOR_PERIOD !== r.thinkSlot && !pressedOnPost(r))) continue;
     r.pendingThink = true;
     if (ids.length < THINKS_PER_TICK) ids.push(r.id);
   }
@@ -85,6 +89,13 @@ export function sampleDoctrineRows(rows, ids, records, ctx, tick) {
     r.pendingThink = false;
     r.frame = frames.get(id);
   }
+}
+
+function pressedOnPost(row) {
+  if (row.arch.attack !== 'gun_hold' || !row.fire.combatDoctrine?.aimCommit || !row.target?.pos) return false;
+  const dx = row.target.pos.x - row.entity.pos.x;
+  const dz = row.target.pos.z - row.entity.pos.z;
+  return dx * dx + dz * dz < RANGED_PRESS_FLOOR_WU * RANGED_PRESS_FLOOR_WU;
 }
 
 // The same doctrine runtime and event publisher serve both the squad

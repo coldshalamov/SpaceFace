@@ -163,6 +163,7 @@ export class FighterCast {
           || row.doctrine !== ai?.combatDoctrineId || row.allowDoctrine !== allowDoctrine) {
           const arch = owner === 'pack' ? eligibleRole(kind, ai) : null;
           const role = arch?.useDoctrine && !allowDoctrine ? null : arch;
+          if (!row && role?.useDoctrine) transfer?.(e, role);
           if (row && (row.owner !== owner || row.arch !== role || row.ai !== ai
             || row.generation !== e.occupantGeneration)) transfer?.(e);
           row = { entity: e, id: e.id, generation: e.occupantGeneration, ai, kind, owner, scripted,
@@ -655,12 +656,13 @@ export class AICoreBrain {
       rec.cooldownUntil = Math.max(rec.cooldownUntil, tick + 30);
     }
     // ---- role script ------------------------------------------------------------------------
+    const holdsPost = arch.useDoctrine && arch.attack === 'gun_hold';
     if (arch.useDoctrine) {
       const target = rec.fire.combatDoctrine?.targetId;
       const live = target == null ? null : state.entities.get(target);
       const lost = target != null && (!live || live.alive === false || live !== rec.target
         || live.occupantGeneration !== rec.targetGeneration);
-      if (held || fleeing || searching || panicked || holdFire || lost) {
+      if (held || fleeing || searching || panicked || holdFire || lost || (holdsPost && cover)) {
         cancelDoctrineRow(rec, ctx, state, tick);
         this._holdFire(e);
         rec.phase = fleeing || panicked ? PACK_PHASE.RECOVER : PACK_PHASE.APPROACH;
@@ -763,6 +765,15 @@ export class AICoreBrain {
       writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
       speed = rec.phase === PACK_PHASE.STRIKE ? strikeSpeed : cruise;
       aim = rec.phase === PACK_PHASE.STRIKE;
+    } else if (holdsPost && doctrine?.phase === 'retreat') {
+      // A close press breaks the charge. Leave the post nose-first until the doctrine
+      // re-arms, even if the rest of this flight is still holding its line.
+      goalX = -toPx / dist; goalZ = -toPz / dist;
+      writeInterest(interest, goalX, goalZ, 1.5 * w.goal, 0.1);
+    } else if (holdsPost && doctrine?.aimCommit) {
+      goalX = Math.cos(doctrine.aimCommit.bearing);
+      goalZ = Math.sin(doctrine.aimCommit.bearing);
+      writeInterest(interest, goalX, goalZ, w.goal, 0.1);
     } else if (cover && rec.phase === PACK_PHASE.APPROACH) {
       // Split around real cover. The flank stays stable while the pilot
       // hides, and vanishes as soon as that cover is thrown aside.
@@ -791,6 +802,16 @@ export class AICoreBrain {
       goalX = sx / sl; goalZ = sz / sl;
       writeInterest(interest, goalX, goalZ, w.goal, 0.3);
       speed = cruise * (sl > 160 ? 0.85 : 0.6);
+    } else if (holdsPost && !panicked && !fleeing) {
+      // Slide across the firing band. Closing or opening the range takes priority over
+      // the sideways sweep, so a gunner can't park just outside the map.
+      const radial = clamp((dist - (doctrine?.preferredRange || arch.ringWU)) / 95, -1, 1);
+      const tangent = rec.side * (1 - 0.85 * Math.abs(radial));
+      const length = Math.hypot(radial, tangent) * dist;
+      goalX = (toPx * radial - toPz * tangent) / length;
+      goalZ = (toPz * radial + toPx * tangent) / length;
+      writeInterest(interest, goalX, goalZ, w.goal, w.side);
+      aim = true;
     } else if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'gun_hold') {
       goalX = rec.strikeX; goalZ = rec.strikeZ;
       writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
@@ -972,7 +993,10 @@ export class AICoreBrain {
     if (ttc < TTC_BRAKE_S) speed *= Math.max(0.25, ttc / TTC_BRAKE_S);
     // Feed the player's drift into the slot chase so a held ring holds while the player moves.
     let vdx = dx * speed; let vdz = dz * speed;
-    if (rec.phase === PACK_PHASE.APPROACH || (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'gun_hold')) {
+    if (holdsPost && doctrine?.aimCommit && !routed && tick >= rec.dodgeUntil) {
+      // The muzzle settles on its announced line. A thrown body can still force a dodge.
+      vdx = 0; vdz = 0;
+    } else if (rec.phase === PACK_PHASE.APPROACH || (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'gun_hold')) {
       vdx += pvx * 0.6; vdz += pvz * 0.6;
     }
     // Surface governor: toward every nearby solid, the commanded closing speed may never exceed

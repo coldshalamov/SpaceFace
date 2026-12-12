@@ -40,6 +40,15 @@ export const PACK_ARCHETYPES = Object.freeze({
     interest: { goal: 1, flow: 0.55, cohesion: 0.45, side: 0.15 },
     danger: { hazard: 1, body: 0 },
   }),
+  // The ranged doctrine owns the tell, the forecast bearing and the close-range interrupt.
+  // Lancers slide across the rim between shots and plant for the announced shot.
+  lancer_sniper: row({
+    doctrineId: 'ranged_disengager', useDoctrine: true,
+    attack: 'gun_hold', speed: 60, strikeSpeedMult: 1, ringWU: 280,
+    separationWU: 90, dodgeTier: 'medium', flankCover: true,
+    interest: { goal: 1.25, flow: 0.1, cohesion: 0.1, side: 0.12 },
+    danger: { hazard: 1, body: 0.85 },
+  }),
   // The existing brawler doctrine owns the warning, limited firing arc,
   // fixed charge point and breakaway. Only the hull's handling lives here.
   bruiser_brawler: row({

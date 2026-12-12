@@ -7,6 +7,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 
 function flight(kinds, solids = []) {
   const pilot = { id: 1, team: 0, type: 'ship', alive: true, data: {},
@@ -110,7 +111,7 @@ test('a Wasp flanks a rock covering the pilot and warns only after the lane clea
   assert.equal(cues[0]?.entityId, wasp.id);
 });
 
-function bruisers(count) {
+function swarm() {
   const sim = createSimulation({ seed: 42, systems: [createTacticalAISystem(), aiPorts] });
   const { state } = sim;
   state.mode = 'flight';
@@ -120,6 +121,73 @@ function bruisers(count) {
   const pilot = sim.spawn({ type: 'ship', isPlayer: true, team: 0, mass: 38, radius: 12,
     hull: 100, hullMax: 100, pos: { x: 0, z: 0 } });
   state.playerId = pilot.id;
+  return { sim, state, pilot };
+}
+
+function lancer() {
+  const { sim, state, pilot } = swarm();
+  const spec = makeEnemySpawnSpec('lancer_sniper', 2, { x: 280, z: 0 }, {
+    motive: 'arena_contract', engagementTrigger: 'authorized_hostile_spawn', zoneId: 'foundry',
+    startedTick: 0, noFireResponseWindowS: 1,
+  });
+  spec.rot = Math.PI - 0.14;
+  spec.data.runCohort = 'survival';
+  Object.assign(spec.data.ai, { huntPlayer: true, forcePlayerTarget: true, hostileTeams: [0],
+    roe: 'weapons_free', activity: { kind: 'attack_run', startedTick: 0 } });
+  const actor = sim.spawn(spec);
+  const cues = [], phases = [];
+  sim.bus.on('ai:telegraph', p => { if (p.entityId === actor.id) cues.push(p); });
+  sim.bus.on('ai:doctrinePhase', p => { if (p.entityId === actor.id) phases.push(p); });
+  return { sim, state, pilot, actor, cues, phases };
+}
+
+test('the Lancer paints the forecast bearing, fires after its charge and breaks off on a close pass', () => {
+  const { sim, pilot, actor, cues } = lancer();
+  try {
+    for (let i = 0; i < 60 && !cues.length; i++) sim.runTicks(1);
+    const rec = sim.helpers.aiCore.records.get(actor.id);
+    assert.equal(rec?.fire.combatDoctrine?.phase, 'charge_cue');
+    const bearing = rec.fire.combatDoctrine.aimCommit.bearing;
+    assert.equal(cues.length, 1);
+    assert.equal(cues[0].kind, 'weapon_charge');
+    assert.equal(cues[0].attackLine.heading, bearing);
+    assert.notEqual(bearing, actor.rot, 'a turning hull cannot drag the warning off the shot');
+    assert.ok(cues[0].durationTicks >= 36);
+    assert.ok(!actor.data.intent?.fire);
+    actor.rot = bearing;
+    sim.runTicks(cues[0].durationTicks);
+    assert.equal(rec.fire.combatDoctrine.phase, 'fire_window');
+    assert.equal(actor.data.intent?.fire, true, actor.data.intent?.fireBlockReason);
+    pilot.pos.x = actor.pos.x - 80;
+    sim.runTicks(1);
+    assert.equal(rec.fire.combatDoctrine.phase, 'retreat');
+    assert.ok(!actor.data.intent.fire);
+  } finally { sim.dispose(); }
+});
+
+test('dragging cover into a Lancer charge cancels its lane and earns a fresh warning', () => {
+  const { sim, state, actor, cues, phases } = lancer();
+  try {
+    const rock = sim.spawn({ type: 'asteroid', collides: true, radius: 34,
+      mass: 250, pos: { x: 140, z: 110 }, data: {} });
+    state.spatialHash = new SpatialHash();
+    state.spatialHash.rebuild(state.entityList);
+    for (let i = 0; i < 60 && !cues.length; i++) sim.runTicks(1);
+    assert.equal(cues.length, 1);
+    rock.pos.z = 0;
+    sim.runTicks(1);
+    assert.equal(phases.at(-1).phase, 'cancelled');
+    assert.ok(!actor.data.intent?.fire);
+    rock.pos.z = 110;
+    sim.runTicks(56);
+    assert.equal(cues.length, 2);
+    assert.ok(cues[1].durationTicks >= 36);
+    assert.ok(!actor.data.intent?.fire);
+  } finally { sim.dispose(); }
+});
+
+function bruisers(count) {
+  const { sim, state, pilot } = swarm();
   const wing = Array.from({ length: count }, (_, i) => sim.spawn({ type: 'ship', team: 1,
     radius: 34, mass: 160, hull: 280, hullMax: 280, pos: { x: 240, z: i * 65 }, rot: Math.PI,
     data: { runCohort: 'survival', lootTableId: 'bruiser_brawler', weapons: [{ defId: 'wpn_autocannon_m' }],

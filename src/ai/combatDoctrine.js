@@ -174,7 +174,7 @@ const RANGED_RETREAT_MAX_TICKS = 180;
 // Panic floor for the disengager ring. Post-A5 the shared engagement envelope is ~240-280 WU and
 // faction presence standoffs sample inside it, so the press trigger must sit below the lowest
 // authored standoff band (170 WU) instead of above the doctrine's own 240 WU default orbit.
-const RANGED_PRESS_FLOOR_WU = 140;
+export const RANGED_PRESS_FLOOR_WU = 140;
 // A committed corridor is owed its volley once announced. A window measured in ticks assumed the
 // standoff's faceTarget tracking left the nose nearly aligned at cue time; a heavy hull handed the
 // telegraph mid heading-flip (an enemy-mind crossing can carry well over 1 rad/s) slews onto the
@@ -1951,7 +1951,9 @@ export function attackLineFor(record, self) {
   const rot = Number.isFinite(self.rot) ? self.rot : 0;
   // LW-03: a committed-approach record draws its stamped firing corridor, not the hull's
   // transient heading — the announced lane IS the lane the volley can still correct inside.
-  const heading = runCorridorRecord(record) && RUN_CORRIDOR_PHASES.has(phase)
+  const charged = record.doctrineId === CombatDoctrineId.RANGED_DISENGAGER
+    && (phase === 'charge_cue' || phase === 'fire_window');
+  const heading = (charged || (runCorridorRecord(record) && RUN_CORRIDOR_PHASES.has(phase)))
     && Number.isFinite(record.aimCommitBearing) ? record.aimCommitBearing : rot;
 
   if (record && record._cachedAttackLine &&
