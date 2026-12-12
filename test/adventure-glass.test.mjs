@@ -25,10 +25,11 @@ test('Adventure flight is the flight glass, not the station or map', () => {
 
 test('Adventure flight is an actionable allowlist; prose and unknown sources stay off', () => {
   const st = flight();
-  for (const source of ['combat', 'objective', 'system', 'error', 'danger', 'warning']) {
+  // SHIFT-17: discovery is actionable — its Codex receipt must reach the pilot in flight.
+  for (const source of ['combat', 'objective', 'system', 'error', 'danger', 'warning', 'discovery']) {
     assert.equal(attentionAdmits(st, { source, text: 'Taking fire' }), true, source);
   }
-  for (const source of ['bark', 'chatter', 'news', 'landmark', 'codex', 'discovery', 'faction',
+  for (const source of ['bark', 'chatter', 'news', 'landmark', 'codex', 'faction',
     'contract', 'rumor', 'market']) {
     assert.equal(attentionAdmits(st, { source, text: 'The desk is open.' }), false, source);
   }

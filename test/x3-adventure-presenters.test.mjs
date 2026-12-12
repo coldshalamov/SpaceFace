@@ -289,7 +289,8 @@ test('Adventure flight: the acquisition bracket says a plain verdict, not mass t
   }
 });
 
-test('Adventure flight: a discovery plate tags its source, so the receipt lane refuses it', () => {
+// SHIFT-17: a discovery plate tags its source, and the receipt lane now admits it in flight.
+test('Adventure flight: a discovery plate receipt is admitted, not refused', () => {
   const t = installDom();
   const state = adventure({
     input: {},
@@ -310,7 +311,7 @@ test('Adventure flight: a discovery plate tags its source, so the receipt lane r
     const flightReceipt = admitReceipt({
       text: shown[0].text, kind: shown[0].kind, channel: shown[0].channel, state,
     });
-    assert.equal(flightReceipt.admit, false, 'the Adventure glass refuses the discovery prose');
+    assert.equal(flightReceipt.admit, true, 'SHIFT-17: the Adventure glass admits the discovery receipt');
     const stationState = { ...state, mode: 'station', ui: { docked: true } };
     assert.equal(admitReceipt({
       text: shown[0].text, kind: shown[0].kind, channel: shown[0].channel, state: stationState,

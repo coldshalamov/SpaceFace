@@ -174,7 +174,7 @@ export const salvage = {
     this.bus.on('salvage:fieldVulture', (p) => {
       const text = p && p.text ? String(p.text)
         : 'Vulture crew on the field — a salvage claim is already being stripped.';
-      this.bus.emit('toast', { text, kind: 'info', ttl: 4 });
+      this.bus.emit('toast', { text, kind: 'salvage', ttl: 4 });
       this.bus.emit('comms:log', {
         from: 'WRECK FIELD',
         text: p && p.detail ? String(p.detail) : 'A scavenger outfit filed the salvage claim first. What is left still drifts.',
@@ -1231,7 +1231,7 @@ export const salvage = {
     const mission = point.wreckMissionId ? this._resolveMission(point.wreckMissionId) : null;
     if (!mission) {
       // Communicator with no template (degraded) — still surface the discovery, no offer.
-      this.bus.emit('toast', { text: 'A dead communicator drifts silent in the wreckage.', kind: 'info', ttl: 3 });
+      this.bus.emit('toast', { text: 'A dead communicator drifts silent in the wreckage.', kind: 'salvage', ttl: 3 });
       return;
     }
 
@@ -1242,7 +1242,7 @@ export const salvage = {
 
     // The black-box / distress log line (the hook the brief asks for).
     this.bus.emit('comms:log', { from: mission.giver || 'Derelict', text: mission.log, kind: 'salvage' });
-    this.bus.emit('toast', { text: `Signal recovered — ${mission.giver}: "${truncate(mission.log, 80)}"`, kind: 'info', ttl: 5 });
+    this.bus.emit('toast', { text: `Signal recovered — ${mission.giver}: "${truncate(mission.log, 80)}"`, kind: 'salvage', ttl: 5 });
     this.bus.emit('audio:cue', { id: 'scan_resolve' });
 
     // The mission offer — a self-contained comms hook the missions/UI layer can consume. We do NOT

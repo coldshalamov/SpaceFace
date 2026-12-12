@@ -6,9 +6,11 @@
 //
 // Rules (design/program/finish/campaigns/X3/DIAGNOSIS.md):
 //   - Adventure flight admits only actionable receipts: combat, objective, system, error,
-//     danger and warning; an unknown source stays off the glass;
-//   - prose sources (bark, chatter, news, landmark, codex, discovery, faction, contract, lore)
-//     do not draw over the action; they belong to the bar, codex or station;
+//     danger, warning and discovery; an unknown source stays off the glass;
+//   - prose sources (bark, chatter, news, landmark, codex, faction, contract, lore)
+//     do not draw over the action; they belong to the bar, codex or station. A discovery
+//     receipt ("Discovery: … saved to Codex") is the exception: it names a place just
+//     charted, so it draws in flight with the exploration glyph;
 //   - a stunt/massline callout must be plain words: ≤ 3 words, no mass/tonnage/strain jargon,
 //     no bare ids or counters;
 //   - station and map screens are unchanged (their own surfaces own their words).
@@ -28,12 +30,14 @@ const ACTIONABLE_SOURCES = new Set([
   'combat', 'objective', 'system', 'error', 'danger', 'warning',
   // A capital-boss receipt is a fight receipt; Adventure has capital encounters too.
   'boss',
+  // A discovery names a place just found and saved to the Codex; it draws in flight.
+  'discovery',
 ]);
 // Kinds whose copy is actionable even in flight. 'warn' is the legacy spelling of 'warning'.
 const ACTIONABLE_KINDS = new Set(['error', 'danger', 'warning', 'warn']);
 // Kinds that describe mechanical feedback rather than a narrative channel. A receipt that names
 // no channel but carries one of these is a system receipt, so it keeps drawing.
-const MECHANICAL_KINDS = new Set(['success', 'good', 'credits', 'rep', 'info']);
+const MECHANICAL_KINDS = new Set(['success', 'good', 'credits', 'rep', 'info', 'salvage']);
 // A sentence with more than one clause is prose, not a flight callout. The store-page tagline
 // ("Light ships are ammunition. Swing a rock. Keep the speed.") is the test case: the lesson
 // stays in onboarding, but it does not draw over the action.

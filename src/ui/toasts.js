@@ -36,7 +36,7 @@ import { requestUiFrame } from './uiFrameClock.js';
 const MAX = RECEIPT_MAX;
 // Receipt kind icons — inline SVG from src/ui/glyphs.js (was text ✓ ✕ ! ¢ ◈, which leaned on
 // font-specific glyph coverage and read as a different visual language from the HUD line set).
-const KIND_ICON = { success: 'ok', good: 'ok', error: 'err', danger: 'err', warn: 'warn', info: 'info', stunt: 'info', kill: 'info', credits: 'credits', rep: 'rep', discovery: 'unknown' };
+const KIND_ICON = { success: 'ok', good: 'ok', error: 'err', danger: 'err', warn: 'warn', info: 'info', stunt: 'info', kill: 'info', credits: 'credits', rep: 'rep', discovery: 'unknown', salvage: 'salvage' };
 
 /** The first successful autosave after a new game, once per profile. Never a per-write receipt. */
 export function progressSavedReceipt(state, timing) {
@@ -327,7 +327,7 @@ export function createToasts(ctx) {
   // this same admission path once the instruction has left the tracker, so every ordinary gate
   // still applies at speak time. Nothing the player must act on is held: an error, a danger/warning
   // line or a tutorial line goes straight through.
-  const OPENING_HELD_KINDS = new Set(['good', 'info', 'success', 'credits', 'rep', 'discovery']);
+  const OPENING_HELD_KINDS = new Set(['good', 'info', 'success', 'credits', 'rep', 'discovery', 'salvage']);
   const OPENING_HELD_HOLD_MS = 25000;
   let openingHeld = null;
   function holdForOpeningThrow(text, kind) {
@@ -499,7 +499,10 @@ export function createToasts(ctx) {
       el.style.opacity = '';
       el.style.setProperty('--sf-toast-ttl', `${(normalizeTtlMs(ttl) / 1000).toFixed(2)}s`);
     }
-    node.icon.innerHTML = glyphSvg(KIND_ICON[kind] || 'info', 14);
+    // A discovery receipt names its channel (discoveryPlate sends generic kind 'info' on
+    // channel 'discovery'): it draws the exploration glyph, the dashed unknown diamond.
+    const iconKind = channel === 'discovery' ? 'discovery' : kind;
+    node.icon.innerHTML = glyphSvg(KIND_ICON[iconKind] || 'info', 14);
     node.body.textContent = text;
     // A grouped card's count badge stays cached on the pooled node, mounted only while >1.
     if (node.badge && node.badge.parentNode === el) el.removeChild(node.badge);
