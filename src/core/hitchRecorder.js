@@ -282,7 +282,7 @@ export function ensureHitchRecorder(state, options = {}) {
   let lastInputStamp = null;
   let lastPresentedAtMs = null;
   let proofEpoch = null;
-  let simStepP99Ms = null;
+  let simStepP99Ms = null, presentedFrameMs = null;
   let wakeLateP99Ms = null;
   let autosaveMainMs = 0;
   let pendingAutosaveMs = 0;
@@ -346,9 +346,14 @@ export function ensureHitchRecorder(state, options = {}) {
     }
     if (sample.paceActive !== false && sample.framePresented !== false) {
       const at = sample.frameWallMs;
-      if (!Number.isFinite(at)) observeTiming(frameTiming, sample.rawFrameDtMs);
-      else {
-        if (lastPresentedAtMs !== null) observeTiming(frameTiming, at - lastPresentedAtMs);
+      if (!Number.isFinite(at)) {
+        presentedFrameMs = sample.rawFrameDtMs;
+        observeTiming(frameTiming, presentedFrameMs);
+      } else {
+        if (lastPresentedAtMs !== null) {
+          presentedFrameMs = at - lastPresentedAtMs;
+          observeTiming(frameTiming, presentedFrameMs);
+        } else presentedFrameMs = null;
         lastPresentedAtMs = at;
       }
     }
@@ -448,6 +453,12 @@ export function ensureHitchRecorder(state, options = {}) {
     if (ringCount === HITCH_RING_SIZE) findRingMin();
   }
 
+  function rankedHitches() {
+    const order = [];
+    for (let i = 0; i < ringCount; i++) order.push(i);
+    return order.sort((a, b) => ringMs[b] - ringMs[a]);
+  }
+
   function buildRingReport(reason) {
     state.render?.gpuTimers?.poll();
     updateGpuSource();
@@ -456,9 +467,7 @@ export function ensureHitchRecorder(state, options = {}) {
       vendorTier: state.render?.gpu?.tier ?? null,
       passes: gpuSource ? gpuSource.getSplitSummary(retiredGpuSummary) : retiredGpuSummary,
     };
-    const order = [];
-    for (let i = 0; i < ringCount; i++) order.push(i);
-    order.sort((a, b) => ringMs[b] - ringMs[a]);
+    const order = rankedHitches();
     const classes = {};
     for (let i = 0; i < HITCH_RING_CLASSES.length; i++) classes[HITCH_RING_CLASSES[i]] = ringClassCounts[i];
     const spans = bootLedger.spans();
@@ -890,6 +899,13 @@ export function ensureHitchRecorder(state, options = {}) {
 
     writeRing(reason = 'manual') { return writeRingReport(reason); },
     ringReport(reason = 'read') { return buildRingReport(reason); },
+    // Read the live proof ledger without polling the GPU or assembling a trace.
+    readHitches() {
+      const worst = rankedHitches().slice(0, 10).map(i => ({
+        ms: ringMs[i], class: HITCH_RING_CLASSES[ringClass[i]], tick: ringTick[i],
+      }));
+      return { frameMs: presentedFrameMs, simStepP99Ms, worst };
+    },
 
     async capture(reason = 'manual', trigger = null) {
       if (captureInFlight) return captureInFlight;

@@ -16,6 +16,50 @@ import { recentRuntimeErrors, sanitizeErrorText } from '../core/errorBoundary.js
 import { startupJournalSnapshot } from '../core/startupJournal.js';
 import { leftoverVersionLabel, loadLeftoverVersionPayload } from './releaseIdentity.js';
 
+const HITCH_LABEL = Object.freeze({
+  compile: 'Shader compile', upload: 'Asset upload', gc: 'Garbage collection',
+  catchUp: 'Sim catch-up', workerStall: 'Worker stall', autosave: 'Autosave', other: 'Unattributed',
+});
+
+export function formatHitchReadout(report) {
+  const ms = value => Number.isFinite(value) ? value.toFixed(1) + ' ms' : '—';
+  const lines = ['FRAME LEDGER      F3 close · Shift+F3 Footprint',
+    'Frame ' + ms(report?.frameMs) + '     Sim step p99 ' + ms(report?.simStepP99Ms)];
+  if (!report) lines.push('Waiting for flight data');
+  else if (!report.worst.length) lines.push('No hitches recorded');
+  else {
+    lines.push('SLOWEST FRAMES            CAUSE');
+    for (const row of report.worst) {
+      lines.push(ms(row.ms).padStart(10) + '  t' + String(row.tick).padEnd(11)
+        + '  ' + (HITCH_LABEL[row.class] || HITCH_LABEL.other));
+    }
+  }
+  return lines.join('\n');
+}
+
+// Owned by the normal UI frame, never a second clock. The recorder already
+// classifies each hitch and keeps the slowest frames in descending priority.
+export function createHitchReadout(state) {
+  const el = document.createElement('pre');
+  el.id = 'sf-frame-truth';
+  el.setAttribute('aria-label', 'Frame timing and hitch causes');
+  el.style.cssText = 'position:fixed;top:8px;left:8px;z-index:2147483000;pointer-events:none;'
+    + 'margin:0;padding:10px 12px;border:1px solid #63958e;border-radius:5px;'
+    + 'font:clamp(10px,1vw,14px)/1.42 ui-monospace,Consolas,monospace;color:#d5f7ef;'
+    + 'background:rgba(6,16,23,.93);white-space:pre-wrap;max-width:calc(100vw - 42px)';
+  document.body.appendChild(el);
+  let next = 0;
+  function tick(dt) {
+    next -= dt;
+    if (next > 0) return;
+    next = .5;
+    const text = formatHitchReadout(state.hitchRecorder?.readHitches?.());
+    if (el.textContent !== text) el.textContent = text;
+  }
+  tick(0);
+  return { tick, dispose: () => el.remove() };
+}
+
 // Video settings that decide how hard the renderer works (state.settings.video).
 const VIDEO_KEYS = [
   'qualityPreset', 'renderScale', 'dynamicResolution', 'pixelRatioCap', 'frameCap', 'vsync',

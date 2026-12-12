@@ -1,13 +1,13 @@
 // E10 — Frame-truth recorder: one always-on, small-allocation ingest of the numbers every
-// performance campaign cites, one dev overlay, one JSON trace export. This module owns
+// performance campaign cites and a JSON trace export. This module owns
 // NOTHING authoritative: it reads the probes that already exist (presentationRunner frame
 // timings, sim-lane reply work, the snapshot fence's presented clock, the mirrored player
 // row) and records them in preallocated typed rings so a live session can always answer
 // "where did the frame go, and what did the ship do". The per-frame path reuses one value
-// object and caller-owned fence/lane scratch; only trace export, the 1 Hz overlay and rare
+// object and caller-owned fence/lane scratch; only trace export and rare
 // timeline events allocate.
 //
-// Player bundles ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)=false) get the inert recorder below: no rings, no overlay, no
+// Player bundles ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)=false) get the inert recorder below: no rings, no
 // hotkeys, no window hook — and nothing is stored on state, so the sim lane's per-reply
 // noteWorkerReply hook skips too.
 
@@ -15,7 +15,6 @@ import { CREDITS } from '../data/credits.js';
 
 const RING_FRAMES = 1800;          // ~30 s at 60 Hz
 const RING_REPLIES = 2048;         // 2–10 Hz replies → 3–6 minutes of arrivals
-const OVERLAY_UPDATE_MS = 100;
 const TIMELINE_EVENTS_MAX = 64;
 const APP_VERSION = typeof CREDITS?.version === 'string' ? CREDITS.version : null;
 
@@ -151,48 +150,6 @@ function ringStats(ring, field, window = Infinity) {
     max: sorted[sorted.length - 1],
     mean: total / values.length,
   };
-}
-
-function ensureOverlay(recorder) {
-  if (typeof document === 'undefined') return null;
-  if (recorder.overlayEl && recorder.overlayEl.isConnected) return recorder.overlayEl;
-  const el = document.createElement('div');
-  el.id = 'sf-frame-truth';
-  el.setAttribute('role', 'status');
-  el.setAttribute('aria-label', 'Frame truth diagnostics overlay');
-  el.style.cssText = 'position:fixed;top:8px;left:8px;z-index:2147483000;pointer-events:none;'
-    + 'font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;color:#d8e6ff;'
-    + 'background:rgba(6,12,24,0.82);border:1px solid rgba(120,170,255,0.35);border-radius:6px;'
-    + 'padding:8px 10px;white-space:pre;display:none;text-shadow:0 1px 2px rgba(0,0,0,0.8);';
-  document.body.appendChild(el);
-  recorder.overlayEl = el;
-  return el;
-}
-
-function fmt(value, digits = 1) {
-  return Number.isFinite(value) ? value.toFixed(digits) : '—';
-}
-
-function overlayText(recorder) {
-  const f = recorder.lastFrame;
-  const work = ringStats(recorder.replies, 'workMs', 120);
-  const cb = ringStats(recorder.frames, 'callbackMs', 600);
-  const present = ringStats(recorder.frames, 'presentMs', 600);
-  const jump = ringStats(recorder.frames, 'poseJumpWu', 600);
-  const ratio = ringStats(recorder.frames, 'jumpRatio', 600);
-  const interval = ringStats(recorder.replyIntervals, 'ms', 120);
-  const fps = f.rawFrameDtMs > 0 ? 1000 / f.rawFrameDtMs : 0;
-  const replyHz = interval.mean > 0 ? 1000 / interval.mean : 0;
-  return [
-    'FRAME TRUTH  (Ctrl+Alt+F hide · Ctrl+Alt+J export)',
-    `fps ${fmt(fps, 0)}  raw ${fmt(f.rawFrameDtMs)}ms  cb p50/p95 ${fmt(cb.p50)}/${fmt(cb.p95)}ms  present p50/p95 ${fmt(present.p50)}/${fmt(present.p95)}ms`,
-    `worker replies ${fmt(replyHz, 1)}/Hz  age ${fmt(f.replyAgeMs, 0)}ms  work p50/p95/max ${fmt(work.p50)}/${fmt(work.p95)}/${fmt(work.max)}ms`,
-    `apply ${fmt(f.applyMs)}ms  steps ${fmt(f.steps, 0)}  sim ${fmt(f.simTimeS, 2)}s tick ${fmt(f.tick, 0)}`,
-    `playout delay ${fmt(f.playoutDelayMs)}ms  extrapolating ${fmt(f.extrapolateMs)}ms  depth ${fmt(f.bufferDepthPacks, 0)} packs  rate ${fmt(f.playbackRate, 2)}x`,
-    `player ${fmt(f.playerX, 1)},${fmt(f.playerZ, 1)} @ ${fmt(f.playerSpeed, 1)}wu/s  drawn ${fmt(f.presentedSpeed, 1)}wu/s  jumps ${fmt(jump.n, 0)}/600f max ${fmt(jump.max, 2)}wu  ratio ${fmt(ratio.max, 2)}  held ${fmt(recorder.heldStreak, 0)}f`,
-    `draws ${fmt(f.drawCalls, 0)}  tris ${fmt(f.trianglesK, 0)}k  heap ${fmt(f.heapMB, 0)}MB  alloc ${fmt(f.allocBytesPerSec / 1024, 0)}KB/s  popIn ${fmt(f.popIn, 0)}`,
-    recorder.note,
-  ].filter(Boolean).join('\n');
 }
 
 function installHotkeys(recorder) {
@@ -381,8 +338,6 @@ export function ensureFrameTruth(state) {
     lastSectorCode: 0,
     sectorLegend: {},
     overlayVisible: false,
-    overlayEl: null,
-    overlayTimer: null,
     hotkeysInstalled: false,
     note: '',
     // Export-time extras (E5 probe): providers push () => ({...}) objects folded into
@@ -417,17 +372,6 @@ export function ensureFrameTruth(state) {
 
   recorder.setOverlayVisible = (visible) => {
     recorder.overlayVisible = visible === true;
-    const el = recorder.overlayVisible ? ensureOverlay(recorder) : recorder.overlayEl;
-    if (!el) return;
-    el.style.display = recorder.overlayVisible ? 'block' : 'none';
-    if (recorder.overlayVisible && recorder.overlayTimer === null) {
-      const tickOverlay = () => {
-        if (!recorder.overlayVisible) { recorder.overlayTimer = null; return; }
-        try { el.textContent = overlayText(recorder); } catch (_) { /* overlay never aborts */ }
-        recorder.overlayTimer = setTimeout(tickOverlay, OVERLAY_UPDATE_MS);
-      };
-      tickOverlay();
-    }
   };
 
   // One call per worker reply (2–10 Hz): the authoritative cost chain.

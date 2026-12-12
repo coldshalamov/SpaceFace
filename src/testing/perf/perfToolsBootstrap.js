@@ -50,7 +50,7 @@ export function bootstrapPerfTools(sf) {
 
   // Register dev keyboard shortcuts
   window.addEventListener('keydown', (ev) => {
-    // Ctrl + Alt + S: Toggle stats-gl (F3 is the Footprint screen)
+    // Ctrl + Alt + S: Toggle stats-gl
     if (ev.ctrlKey && ev.altKey && ev.code === 'KeyS') {
       ev.preventDefault();
       sf.perf.statsGl.toggle();
@@ -93,7 +93,7 @@ export function bootstrapPerfTools(sf) {
   }
 
   console.info('[SpaceFace] Performance review tools ready:');
-  console.info('  - stats-gl: Toggle with Ctrl+Alt+S (F3 is the Footprint screen) (or ?stats=1)');
+  console.info('  - stats-gl: Toggle with Ctrl+Alt+S (or ?stats=1)');
   console.info('  - Spector.js: Capture with Ctrl+Alt+C, UI with window.SF.perf.spector.displayUI() (or ?spector=1)');
   console.info('  - renderer.info: Dump stats with Ctrl+Alt+I or window.SF.dumpRenderInfo()');
 }

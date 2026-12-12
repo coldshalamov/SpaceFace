@@ -556,7 +556,7 @@ const RESERVED_LITERAL_CODES = Object.freeze({
   Tab: 'Target enemy (Shift-Tab: object)',
   Backspace: 'Clear target',
   F2: 'Ship',
-  F3: 'Footprint',
+  F3: 'Frame ledger (Shift-F3: Footprint)',
   F4: 'Range',
   F5: 'Quick save',
   F7: 'Debug overlay',

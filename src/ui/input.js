@@ -14,6 +14,7 @@ import { isTextEntryTarget } from '../input/textEntry.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { isConfirmOpen, confirmGamepadAccept, confirmGamepadCancel, confirmGamepadNav } from './confirm.js';
 import { getPromptDeck } from './promptDeck.js';
+import { createHitchReadout } from './diagnosticsReport.js';
 import { feedFocusedHold } from './kit/holdVerb.js';
 import {
   BINDINGS,
@@ -314,6 +315,11 @@ function sharesRow(a, b) {
 
 export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   const { state, bus } = ctx;
+  let hitchReadout = null;
+  function showHitches(visible) {
+    if (visible) hitchReadout ??= createHitchReadout(state);
+    else { hitchReadout?.dispose(); hitchReadout = null; }
+  }
   const gp = ctx.gamepad;
   let dockInRange = false;
   let dockStationId = null;
@@ -664,6 +670,19 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       return;
     }
 
+    // F3 is a live instrument, including while a screen sits over the flight.
+    // Shift+F3 still opens the pausing Footprint board.
+    if (key === 'F3' && !ev.shiftKey && !textEntry) {
+      ev.preventDefault();
+      ev.stopPropagation?.();
+      if (!ev.repeat) {
+        const visible = !hitchReadout;
+        state.frameTruth?.setOverlayVisible?.(visible);
+        showHitches(visible);
+      }
+      return;
+    }
+
     // --- if a modal is open, route to its handler, ESC = back ---
     if (modalOpen) {
       // Own the keydown before any close runs. popScreen clears ui-modal-open in this same
@@ -999,7 +1018,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         shipScreenRequest.toggleShipScreenRequest?.();
         return;
       case 'F3':
-        // THE FOOTPRINT (grammar §10.5; build map §11.12 J10). Pausing instrument, same ruling.
+        if (!ev.shiftKey || ev.repeat) return;
         if (!contextUiAllowed(state, 'footprint')) return;
         ev.preventDefault();
         screenManager.pushScreen('footprint');
@@ -2013,6 +2032,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   }
 
   function tick(dt) {
+    // The dev trace shortcut and URL opt into the same display as F3.
+    if (state.frameTruth && state.frameTruth.overlayVisible !== !!hitchReadout) {
+      showHitches(state.frameTruth.overlayVisible);
+    }
+    hitchReadout?.tick(dt);
     if (flightHudFocus) validateFlightHudFocus();
     tickLeash(dt);
     // Gesture capture must own the sample itself. Applying this after gp.tick commits the
@@ -2062,6 +2086,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   return {
     doDock, undock, tick,
     dispose() {
+      showHitches(false);
       cancelBiohazardDock();
       document.removeEventListener('keydown', onBlackoutKeyDown, true);
       document.removeEventListener('keydown', onFlightHudFocusKeyDown, true);
