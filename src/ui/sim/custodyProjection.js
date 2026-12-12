@@ -47,7 +47,7 @@ function pointCopy(value) {
 // One lot per held commodity. `qty` is the full held stack; `sellableQty` is what cargo's own
 // seal reader leaves the player (preloaded contract freight stays aboard). A sealed stack is
 // UNAVAILABLE custody, not zero stock — the distinction the transfer decision needs.
-function holdLots(state) {
+export function holdLots(state) {
   const items = state && state.player && state.player.cargo && state.player.cargo.items;
   const lots = [];
   if (!items || typeof items !== 'object') return lots;

@@ -3,15 +3,13 @@
 // the Undock tile's READY/CHECK/RISK summary, the Departure Check chips, and the 3-step
 // Getting Started handoff. Live consumers import this module directly.
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
-import { projectCargoCustody } from '../sim/custodyProjection.js';
+import { holdLots } from '../sim/custodyProjection.js';
 import { isPlayerWanted } from '../../systems/heat.js';
 import { WANTED_DOCKED_CLAUSE, wantedClearClause, wantedDockedHead, wantedKindText } from '../wantedReason.js';
 import { prettyType } from './stationHubFormatters.js';
-import { stationTabLabel } from './stationHubModel.js';
 import { activeMissionCount, deskJobCount } from './stationMissionModel.js';
 import { activeJobs, trackedJob } from '../trackedJob.js';
 import { playerYardSummary } from './serviceQuotes.js';
-import { sellableCargoQuantity } from '../../systems/cargoReservations.js';
 import { firstDockHandoffVisible as showFirstDockHandoff } from '../../presentation/stationBerthStage.js';
 
 
@@ -58,7 +56,7 @@ function departureTradeWaypointChip(state, waypoint) {
       label: 'Route',
       text: clipDepartureText(destination + ': no ' + commodityName + ' aboard'),
       targetTab: 'market',
-      actionLabel: 'Open Market to load route cargo',
+      tradeMode: 'buy', commodityId, verb: 'Buy ' + commodityName,
     };
   }
   if (commodityId) {
@@ -105,7 +103,7 @@ function departureMissionChip(state) {
       label: 'Track',
       text: one ? '1 untracked job' : jobs.length + ' untracked jobs',
       targetScreen: 'missionLog',
-      actionLabel: one ? 'Open Mission Log to track the active job' : 'Open Mission Log to pick a tracked job',
+      verb: 'Track a job',
     };
   }
   const waypoint = state && state.nav && state.nav.waypoint;
@@ -126,7 +124,7 @@ function departureMissionChip(state) {
     label: 'Track',
     text: 'No tracked job',
     targetTab: 'missions',
-    actionLabel: 'Open Missions to accept and track a job',
+    verb: 'Choose a job',
   };
 }
 
@@ -139,7 +137,15 @@ function departureCargoChip(state) {
   const free = Math.max(0, cap - safeUsed);
   const freeFrac = free / cap;
   const kind = free <= 0.1 ? 'bad' : (freeFrac < 0.18 ? 'warn' : 'ok');
-  const sealed = sealedHoldLine(state);
+  const lots = holdLots(state);
+  const sealed = sealedHoldLine(state, lots);
+  const prices = state.economy?.markets?.[state.ui?.dockedStationId];
+  const lot = lots.find(row => row.sellableQty > 0 && COMMODITY_BY_ID.has(row.commodityId)
+    && (!prices || Object.hasOwn(prices, row.commodityId)));
+  const remedy = lot ? {
+    targetTab: 'market', tradeMode: 'sell', commodityId: lot.commodityId,
+    verb: 'Sell ' + COMMODITY_BY_ID.get(lot.commodityId).name,
+  } : sealed ? { targetScreen: 'missionLog', verb: 'Review freight' } : {};
   // The hold is a slot bag (the head reads "Hold 3/12"): the check speaks slots too, not the
   // volume behind them ("240.4 units free" beside a 12-slot hold read as a different ship).
   const slotCount = Number(cargo.slotCount);
@@ -151,24 +157,21 @@ function departureCargoChip(state) {
       kind: slotKind,
       label: 'Hold',
       text: `${usedSlots} of ${slotCount} slots used` + (sealed ? ' · ' + sealed : ''),
-      targetTab: 'market',
-      actionLabel: slotKind === 'ok' ? 'Open Market to review cargo' : 'Open Market to sell cargo',
+      ...remedy,
     };
   }
   return {
     kind,
     label: 'Hold',
     text: fmtDepartUnits(free) + ' units free' + (sealed ? ' · ' + sealed : ''),
-    targetTab: 'market',
-    actionLabel: kind === 'ok' ? 'Open Market to review cargo' : 'Open Market to sell cargo',
+    ...remedy,
   };
 }
 
 /** Sealed contract freight, from the custody projection. Empty when the whole hold is yours. */
-export function sealedHoldLine(state) {
-  const projection = projectCargoCustody(state);
+export function sealedHoldLine(state, lots = holdLots(state)) {
   const parts = [];
-  for (const lot of projection.lots) {
+  for (const lot of lots) {
     if (!lot || lot.custody !== 'hold' || !(lot.qty > lot.sellableQty)) continue;
     const commodity = COMMODITY_BY_ID.get(lot.commodityId);
     const name = (commodity && commodity.name) || 'freight';
@@ -190,8 +193,7 @@ function departureFuelChip(state) {
     kind,
     label: 'Fuel',
     text: fmtPercent(frac) + ' · ' + fmtDepartUnits(current) + ' of ' + fmtDepartUnits(max),
-    targetTab: 'concourse',
-    actionLabel: kind === 'ok' ? 'Open the Concourse to review launch supplies' : 'Open the Concourse to refuel',
+    ...(kind === 'ok' ? {} : { targetTab: 'concourse', service: 'refuel', verb: 'Refuel' }),
   };
 }
 
@@ -209,8 +211,6 @@ function departureHeatChip(state) {
     kind: 'bad',
     label: 'Heat',
     text,
-    targetTab: 'concourse',
-    actionLabel: 'Open the Concourse before you undock wanted',
   };
 }
 
@@ -226,7 +226,7 @@ function departureHullChip(state) {
     label: 'Hull',
     text: fmtPercent(frac) + ' · ' + fmtDepartUnits(ship.hull || 0) + ' of ' + fmtDepartUnits(ship.hullMax),
     targetTab: 'concourse',
-    actionLabel: 'Open the Concourse to repair hull',
+    service: 'repair', verb: 'Repair hull',
   };
 }
 
@@ -248,7 +248,7 @@ function departureYardChip(state) {
     label: 'Yard',
     text,
     targetTab: 'concourse',
-    actionLabel: 'Open the Concourse to watch the yard finish the job',
+    service: head.type === 'refuel' ? 'refuel' : 'repair', verb: 'Check yard',
   };
 }
 
@@ -288,73 +288,9 @@ export function departureReadinessSummary(chips) {
   };
 }
 
-function cargoUsedUnits(state) {
-  const cargo = state && state.player && state.player.cargo || {};
-  const used = Number(cargo.usedVolume);
-  if (Number.isFinite(used) && used > 0) return used;
-  const items = cargo.items || {};
-  return Object.values(items).reduce((sum, qty) => sum + Math.max(0, Number(qty) || 0), 0);
-}
-
-/** Units aboard the pilot may actually sell here: sealed contract cargo (the 47-A sample a new
- *  pilot docks with) is not "what you hauled" and must not send them to sell it. */
-function sellableCargoUnits(state) {
-  const cargo = state && state.player && state.player.cargo || {};
-  const ids = new Set(Object.keys(cargo.items || {}));
-  for (const slot of (Array.isArray(cargo.slots) ? cargo.slots : [])) if (slot && slot.commodityId) ids.add(slot.commodityId);
-  if (!ids.size) return cargoUsedUnits(state);
-  let total = 0;
-  for (const id of ids) {
-    let qty = 0;
-    try { qty = Number(sellableCargoQuantity(state, id)) || 0; } catch (_) { qty = Number(cargo.items && cargo.items[id]) || 0; }
-    total += Math.max(0, qty);
-  }
-  return total;
-}
-
 /** Whether the opening docked route still owes the player the 3-step Getting Started strip. */
 export function firstDockHandoffVisible(state, stationId) {
   return showFirstDockHandoff(state, stationId);
-}
-
-// Launch readiness is about the SHIP, not about the job list: a "no tracked job" warning belongs to
-// the Jobs step, so the launch sentence and its key must only ever speak for hull, fuel, heat or a
-// paid yard job — otherwise the step sends the pilot to the board when the thing to fix is the hull.
-const SHIP_ISSUE_LABELS = new Set(['Hull', 'Fuel', 'Heat', 'Yard']);
-
-function shipIssueChip(chips) {
-  const ship = (Array.isArray(chips) ? chips : []).filter((chip) => chip && SHIP_ISSUE_LABELS.has(chip.label));
-  return ship.find((chip) => chip.kind === 'bad') || ship.find((chip) => chip.kind === 'warn') || null;
-}
-
-/** The ship problem in the check's own words: "Hull 41%", or the yard job's own sentence. */
-function departureIssueClause(chips) {
-  const issue = shipIssueChip(chips);
-  if (!issue) return '';
-  if (issue.label === 'Yard') return String(issue.text || '').trim();
-  if (issue.label === 'Heat') return 'You are wanted at this dock';
-  // "41% · 41 of 100" reads once, as "Hull 41%".
-  const figure = String(issue.text || '').split(' · ')[0].trim();
-  return figure ? `${issue.label} ${figure}` : '';
-}
-
-/** One sentence for a launch that is not ready: what is wrong, and that the fix is on this deck. */
-function launchStepText(departure, chips) {
-  const clause = departureIssueClause(chips);
-  if (clause) {
-    const wrong = departure.state === 'risk' ? 'Not safe to undock yet' : 'Check before you undock';
-    return `${wrong}: ${clause}. Service the ship here, then undock.`;
-  }
-  // The ship reads fine, so the remaining warning is the job list, which the Jobs step owns.
-  return 'The ship is ready. Take or track a job before you undock.';
-}
-
-function firstDockDepartureTarget(chips) {
-  // A ship issue is fixed on this deck, where the service strip is; only a clean launch is a verb.
-  if (shipIssueChip(chips)) return 'concourse';
-  const issue = (Array.isArray(chips) ? chips : []).find((chip) => chip && (chip.kind === 'bad' || chip.kind === 'warn'));
-  if (issue && issue.targetTab) return issue.targetTab;
-  return 'services'; // no ship issue: the step's one verb is undock
 }
 
 /** The sell → job → launch steps for the first-dock handoff strip. */
@@ -366,19 +302,21 @@ export function firstDockHandoffSteps(state = {}) {
   const missionDone = deskJobCount(state) > 0 || beatDoneAt.choice != null || ob.finished === true;
   const departureChips = departureReadinessChips(state);
   const departure = departureReadinessSummary(departureChips);
+  const hold = departureChips.find(c => c.label === 'Hold');
+  const issue = departureChips.find(c => c.label === 'Yard')
+    || departureChips.find(c => c.kind === 'bad') || departureChips.find(c => c.kind === 'warn');
   // FIRST HOUR (2026-11-21): the first dock is now the game's first objective, so "the dock beat
   // is done" no longer means anything was sold. The step reads the hold itself: something aboard
   // → sell it; nothing aboard → say so and open the prices (the click goes where the title says).
-  const hasCargo = sellableCargoUnits(state) > 0;
+  const hasCargo = !!hold?.commodityId;
   const stats = state.player && state.player.stats;
   const sold = !!(stats && Number(stats.tradesCount) > 0);
   const marketDone = !hasCargo;
-  return [
-    {
-      // Sell path opens Market → Selling (trade desk), not the Hold manifest.
+  const steps = [
+    state.player?.cargo && {
       key: 'hold',
       label: 'Cargo',
-      title: hasCargo ? 'Sell what you hauled' : (sold ? 'Cargo sold — hold is clear' : 'Nothing to sell yet'),
+      title: hasCargo ? hold.verb : (sold ? 'Cargo sold' : 'No cargo to sell here'),
       text: hasCargo
         ? 'Take it to the Market and sell it there.'
         : (sold
@@ -387,10 +325,10 @@ export function firstDockHandoffSteps(state = {}) {
       kind: marketDone ? 'ok' : 'warn',
       done: marketDone,
       targetTab: 'market',
-      tradeMode: hasCargo ? 'sell' : null,
+      tradeMode: hasCargo ? 'sell' : null, commodityId: hold?.commodityId, verb: hold?.verb,
     },
-    {
-      key: 'missions',
+    Array.isArray(state.missions?.active) && {
+      key: 'missions', verb: 'Choose a job',
       label: 'Jobs',
       title: missionDone ? 'Job on the board' : 'Take one easy job',
       text: missionDone
@@ -403,18 +341,16 @@ export function firstDockHandoffSteps(state = {}) {
       targetTab: 'missions',
     },
     {
-      key: 'departure',
-      label: 'Launch',
-      title: departure.state === 'ready' ? 'Safe to undock' : 'Fix launch risks',
-      // Say what is actually wrong, in the words the check itself uses ("Hull 41%", "Fuel 12%"):
-      // the key beside this sentence services the ship, and the strip under it names the three
-      // services, so the sentence does not have to repeat either.
-      text: departure.state === 'ready'
-        ? 'Fuel, hull and job all look good — undock when ready.'
-        : launchStepText(departure, departureChips),
-      kind: departure.state === 'risk' ? 'bad' : (departure.state === 'check' ? 'warn' : 'ok'),
-      done: departure.state === 'ready' && missionDone,
-      targetTab: firstDockDepartureTarget(departureChips),
+      key: 'departure', label: 'Launch',
+      title: issue ? issue.label + ' · ' + issue.text : 'Ready to fly',
+      text: issue?.service ? 'Check the quote on the service strip.' : issue ? 'Review before you leave.' : 'All checks clear.',
+      kind: issue?.kind || 'ok',
+      done: false,
+      targetTab: issue?.targetTab || 'services',
+      targetScreen: issue?.targetScreen,
+      service: issue?.service, tradeMode: issue?.tradeMode, commodityId: issue?.commodityId,
+      verb: issue?.verb || (issue ? 'Review launch' : 'Undock'),
     },
   ];
+  return steps.filter(Boolean).map(step => ({ ...step, status: step.done ? 'Done' : 'Next' }));
 }

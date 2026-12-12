@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createSimulation } from '../src/core/sim.js';
+import { addCargo } from '../src/systems/cargo.js';
+import { economy } from '../src/systems/economy.js';
+import { departureChipIntent } from '../src/ui/station/stationApp.js';
+import { firstDockHandoffSteps } from '../src/ui/station/stationDepartureModel.js';
+
+test('selling the named cargo through the trade desk changes the opening guide to Done and points to the Jobs board', t => {
+  const sim = createSimulation({ seed: 4242, systems: [economy] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_helios_prime';
+  state.ui.docked = true;
+  state.ui.dockedStationId = 'station_helios';
+  state.playerId = 1;
+  state.entities.set(1, { hull: 100, hullMax: 100 });
+  Object.assign(state.player.cargo, { capVolume: 100, capMass: 100, slotCount: 8 });
+  state.fuel = { current: 100, max: 100 };
+  bus.emit('economy:marketOpened', { stationId: state.ui.dockedStationId });
+  addCargo(state, 'cmdty_fuel_cells', 2);
+  const step = key => firstDockHandoffSteps(state).find(row => row.key === key);
+  const sell = step('hold');
+  assert.equal(sell.status, 'Next');
+  const open = departureChipIntent(sell);
+  assert.equal(open.destination, 'market');
+  const credits = state.player.credits;
+  bus.emit('ui:sell', { commodityId: open.options.commodityId, qty: 2, sourceStationId: state.ui.dockedStationId });
+  assert.ok(state.player.credits > credits);
+  assert.equal(step('hold').status, 'Done');
+  assert.equal(step('missions').status, 'Next');
+  assert.equal(departureChipIntent(step('missions')).destination, 'contracts');
+  assert.ok(!firstDockHandoffSteps({}).some(s => s.key === 'missions' || s.key === 'hold'));
+});

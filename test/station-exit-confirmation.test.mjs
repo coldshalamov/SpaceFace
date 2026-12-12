@@ -517,6 +517,34 @@ console.log('ok   stationExitNeedsConfirm gates implicit and explicit risk-unhel
   console.log('ok   implicit Departure Check dismiss keeps docked');
 }
 
+// The chip opens the quoted remedy. It never spends the player's credits.
+{
+  installDom();
+  const ctx = makeCtx(413);
+  const { app, pop, rootEl } = mountStationApp(ctx, { serviceQuote });
+  app.onShow();
+  ctx.state.entities.get(1).hull = 15;
+  ctx.bus.emit('station:exitRequest', { intent: 'implicit', source: 'backdrop' });
+  const hull = pop.querySelector('[data-departure-check="Hull"]');
+  assert.ok(hull, 'damaged hull names its own service');
+  ctx.emitted.length = 0;
+  hull.dispatchEvent(new FakeEvent('click', { target: hull, bubbles: true }));
+  assert.equal(document.activeElement?.getAttribute('data-cc-service'), 'repair');
+  assert.ok(!ctx.emitted.some(({ event }) => /repair|chargeCredits/i.test(event)));
+  ctx.state.player.cargo = { capVolume: 10, usedVolume: 10, items: { cmdty_ore_iron: 10 } };
+  ctx.bus.emit('station:exitRequest', { intent: 'implicit', source: 'backdrop' });
+  const sell = pop.querySelector('[data-departure-check="Hold"]');
+  assert.ok(sell);
+  sell.dispatchEvent(new FakeEvent('click', { target: sell, bubbles: true }));
+  assert.equal(rootEl.dataset.operation, 'market');
+  assert.equal(rootEl.querySelector('[data-cmdty="cmdty_ore_iron"]')?.getAttribute('aria-selected'), 'true');
+  app.back();
+  pumpUiFrame();
+  pumpUiFrame();
+  assert.equal(document.activeElement, launchAnywayButton(pop), 'back restores the refreshed check');
+  app.dispose();
+}
+
 // ── 6) Departure Check accept ("Launch Anyway") emits one canonical undock ───
 
 {
@@ -735,6 +763,7 @@ console.log('ok   stationExitNeedsConfirm gates implicit and explicit risk-unhel
   ctx.screenMemory = createScreenMemory(ctx.state);
   const original = JSON.stringify(ctx.state.onboarding);
   const { app, rootEl } = mountStationApp(ctx);
+  app.onShow();
   const rail = rootEl.querySelector('.sxb-handoff');
   assert.equal(rail.hidden, false);
   const dismiss = rail.querySelector('[data-handoff-dismiss]');

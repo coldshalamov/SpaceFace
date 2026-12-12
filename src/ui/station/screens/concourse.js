@@ -13,7 +13,6 @@ import {
   buildConcourseDoors,
 } from '../concourseModel.js';
 import { journalStripHtml, ensureJournalStripStyle } from '../../kit/journalStrip.js';
-import { firstDockHandoffVisible, firstDockHandoffSteps } from '../stationDepartureModel.js';
 
 function fmtCr(n) {
   return Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
@@ -42,16 +41,6 @@ function playerEntity(state) {
 // The hub's doors and the rail inside every door wear the same glyphs (People is two figures).
 const doorGlyphSvg = stationDoorGlyphSvg;
 
-// The filled key on the next-step plate names the verb the step asks for, not the room it lives in.
-const HANDOFF_VERBS = {
-  market: 'Open Market',
-  contracts: 'Open Jobs',
-  shipworks: 'Open Shipyard',
-  bar: 'Open People',
-  industry: 'Open Works',
-  undock: 'Undock',
-};
-
 export function createConcourseScreen(ctx, hooks = {}) {
   const el = document.createElement('section');
   el.className = 'sx-concourse';
@@ -61,24 +50,6 @@ export function createConcourseScreen(ctx, hooks = {}) {
 
   let lastSignature = '';
   let currentDoors = [];
-
-  function resolveHandoff(state, stationId) {
-    let visible = false;
-    try { visible = !!firstDockHandoffVisible(state, stationId); } catch (_) { visible = false; }
-    const dismissed = !!(ctx?.screenMemory?.read?.('station', 'firstDockHandoffDismissed', false));
-    if (!visible || dismissed) return null;
-    let steps = [];
-    try { steps = firstDockHandoffSteps(state) || []; } catch (_) { steps = []; }
-    const next = steps.find((st) => st && !st.done) || null;
-    if (!next) return null;
-    const doneCount = steps.filter((st) => st && st.done).length;
-    return {
-      next,
-      doneCount,
-      total: steps.length,
-      target: typeof hooks.resolveHandoffTarget === 'function' ? hooks.resolveHandoffTarget(next.targetTab) : null,
-    };
-  }
 
   function render() {
     const state = (ctx && ctx.state) || {};
@@ -98,7 +69,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
 
     const service = buildServiceBundle(state, ship, hooks.serviceQuote);
     const news = buildConcourseNews(state, stationId, identity);
-    const handoff = resolveHandoff(state, stationId);
+    const handoff = hooks.currentGuide?.();
     const attention = typeof hooks.getAttention === 'function' ? hooks.getAttention() : null;
     const doors = buildConcourseDoors(state, stationId, identity, {
       attention,
@@ -139,39 +110,18 @@ export function createConcourseScreen(ctx, hooks = {}) {
     // berth plate carrying the step in plain words and one filled key that actually does it. The
     // doors keep their summaries -- a stranger still reads where they are -- but the target door
     // is the only lit one, and Service ship drops to a quiet key so exactly one thing is filled.
-    const handoffKey = (() => {
-      if (!handoff || !handoff.next) return null;
-      const t = handoff.target || {};
-      const modeAttr = (handoff.next.tradeMode === 'sell' || handoff.next.tradeMode === 'buy')
-        ? ` data-cc-handoff-mode="${handoff.next.tradeMode}"`
-        : '';
-      // A launch risk resolves at the service strip the pilot is already standing in front of: the
-      // key services the ship instead of walking them back to the screen they are on. With nothing
-      // serviceable there is no key -- the plate still says the step in words.
-      if (t.destination === 'concourse') {
-        if (!service.actionableItems || service.actionableItems.length === 0) return null;
-        return { label: 'Service the ship', attr: ' data-cc-handoff-act="service-all"' };
-      }
-      if (t.destination) {
-        return {
-          label: HANDOFF_VERBS[t.destination] || 'Go',
-          attr: ` data-cc-handoff="${escapeHtml(t.destination)}"${modeAttr}`,
-        };
-      }
-      if (t.action) return { label: HANDOFF_VERBS[t.action] || 'Go', attr: ` data-cc-handoff-act="${escapeHtml(t.action)}"` };
-      return null;
-    })();
+    const handoffKey = handoff?.target && handoff.next.verb;
 
     const handoffHtml = handoff && handoff.next
       // The berth's own line shape, at its strongest tone: the step in plain words, one filled gold
       // key that does it, and the dismissal beside it. It is the only filled key on the deck while
       // it is up (Service ship folds into its item row below), so there is one thing to press.
       ? `<aside class="sx-cc__news" data-priority="high" aria-label="Next step">` +
-          `<span class="sx-cc__news-tag">Next step ${handoff.doneCount + 1} of ${handoff.total}</span>` +
+          `<span class="sx-cc__news-tag">${handoff.completed ? escapeHtml(handoff.completed) + ' · ' : ''}Next · ${escapeHtml(handoff.next.label)}</span>` +
           `<p class="sx-cc__news-text"><strong>${escapeHtml(handoff.next.title)}.</strong> ${escapeHtml(handoff.next.text)}</p>` +
           (handoffKey
-            ? `<button type="button" ${stationControlAttrs('handoff-step')} class="sx-cc-svc__primary"${handoffKey.attr}>` +
-                `<span class="sx-cc-svc__primary-label">${escapeHtml(handoffKey.label)}</span>` +
+            ? `<button type="button" ${stationControlAttrs('handoff-step')} class="sx-cc-svc__primary" data-cc-handoff="${escapeHtml(handoff.next.key)}">` +
+                `<span class="sx-cc-svc__primary-label">${escapeHtml(handoffKey)}</span>` +
               `</button>`
             : '') +
           `<button type="button" ${stationControlAttrs('dismiss-handoff')} class="sx-cc__teach-x" data-cc-handoff-dismiss aria-label="${stationControlLabel('dismiss-handoff')} guide">${stationControlLabel('dismiss-handoff')}</button>` +
@@ -207,11 +157,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
         ? `<p class="sx-cc-svc__note is-warn">${escapeHtml(service.blockedReason)}</p>`
         : '');
 
-    // While the guide owns the deck its key is the only filled one: Service ship folds into the
-    // item strip as one more dark key, so a stranger sees exactly one loud thing to press and the
-    // Repair/Refuel/Rearm row still does its job. When the guide's own step IS servicing the ship,
-    // the strip drops its duplicate -- one verb, one key.
-    const serviceInGuide = !!handoffKey && handoffKey.attr === ' data-cc-handoff-act="service-all"';
+    // A guide key reviews a service quote. Only the service buttons spend credits.
     const servicePrimaryHtml = handoffKey
       ? ''
       : `<button type="button" ${stationControlAttrs('service-all')} class="sx-cc-svc__primary${service.ready ? ' is-ready' : ''}${service.blocked ? ' is-blocked' : ''}"` +
@@ -220,7 +166,7 @@ export function createConcourseScreen(ctx, hooks = {}) {
           ` aria-label="${escapeHtml(service.primaryLabel + (service.blockedReason ? '. ' + service.blockedReason : ''))}">` +
           `<span class="sx-cc-svc__primary-label">${escapeHtml(service.primaryLabel)}</span>` +
         `</button>`;
-    const serviceQuietHtml = handoffKey && !serviceInGuide
+    const serviceQuietHtml = handoffKey
       ? `<button type="button" ${stationControlAttrs('service-all')} class="sx-cc-svc__item is-needed"` +
           ` data-cc-service-all${primaryDisabled ? ' aria-disabled="true"' : ''}` +
           `${service.blockedReason ? ` data-why="${escapeHtml(service.blockedReason)}"` : ''}` +
@@ -299,16 +245,9 @@ export function createConcourseScreen(ctx, hooks = {}) {
       render();
       return;
     }
-    const handoffAct = ev.target.closest('[data-cc-handoff-act]');
-    if (handoffAct) {
-      hooks.onHandoffAction?.(handoffAct.getAttribute('data-cc-handoff-act'));
-      return;
-    }
     const handoffDoor = ev.target.closest('[data-cc-handoff]');
     if (handoffDoor) {
-      const dest = handoffDoor.getAttribute('data-cc-handoff');
-      const tradeMode = handoffDoor.getAttribute('data-cc-handoff-mode') || undefined;
-      hooks.onOpenDoor?.(dest, tradeMode ? { tradeMode } : {});
+      hooks.followGuide?.(handoffDoor.getAttribute('data-cc-handoff'));
       return;
     }
     const newsLink = ev.target.closest('[data-news-door]');

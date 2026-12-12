@@ -302,21 +302,17 @@ function setTextIfChanged(node, value) {
   if (node && node.textContent !== next) node.textContent = next;
 }
 
-function departureChipIntent(chip) {
-  if (!chip) return null;
-  const signal = [
-    chip.getAttribute('data-departure-check'),
-    chip.getAttribute('data-check'),
-    chip.getAttribute('aria-label'),
-    chip.textContent,
-  ].filter(Boolean).join(' ').toLowerCase();
-  if (/\b(hull|armor|repair)\b/.test(signal)) return { service: 'repair' };
-  if (/\b(fuel|refuel)\b/.test(signal)) return { service: 'refuel' };
-  if (/\b(ammo|ammunition|rearm|resupply)\b/.test(signal)) return { service: 'resupply' };
-  if (/\b(hold|cargo|capacity|contraband)\b/.test(signal)) return { surface: 'hold' };
-  if (/\b(route|track|mission|objective|contract)\b/.test(signal)) return { navigate: 'contracts' };
-  const explicitNav = chip.getAttribute('data-pop-nav');
-  return explicitNav ? { navigate: explicitNav } : null;
+// UI copy is never a command. Sealed freight, fuel cargo and job titles can
+// all contain service names. Only the model's explicit destinations may act.
+export function departureChipIntent(row) {
+  if (!row?.verb) return null;
+  if (row.targetScreen) return { screen: row.targetScreen };
+  const target = resolveTarget(row.targetTab);
+  if (target.action) return { action: target.action };
+  if (!target.destination) return null;
+  const options = row.tradeMode ? { tradeMode: row.tradeMode, commodityId: row.commodityId }
+    : target.destination === 'contracts' ? { focusSurface: 'board' } : {};
+  return { destination: target.destination, options, service: row.service };
 }
 
 function rememberTradeIntent(set, intentId) {
@@ -482,6 +478,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   let commsUnread = 0;
   let readoutsSignature = '';
   let handoffSignature = '';
+  let guideThisDock = false;
+  let remedyReturn = null;
   /** @type {null|ReturnType<typeof missionDockAttention>} */
   let lastMissionAttention = null;
   /** One auto-open per dock session so refreshes do not yank the player mid-flow. */
@@ -640,12 +638,12 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // jump-to-fix button. "Launch anyway" is the one primary word.
     const rows = dep.chips.map((c) => {
       const cls = c.kind === 'bad' ? 'is-bad k-bad' : (c.kind === 'warn' ? 'is-warn k-signal' : 'is-ok k-good');
-      const dest = c.targetTab ? resolveTarget(c.targetTab).destination : null;
-      const attr = c.targetScreen ? ` data-pop-screen="${escapeHtml(c.targetScreen)}"`
-        : (dest ? ` data-pop-nav="${escapeHtml(dest)}"` : '');
-      const aria = escapeHtml((c.actionLabel || (c.label + ' ' + c.text)));
-      return `<li><button type="button" ${stationControlAttrs('departure-chip')} class="k-row sx-depchip ${cls}"${attr} aria-label="${aria}">` +
-        `<b class="k-row__name">${escapeHtml(c.label)}</b><span class="k-row__num">${escapeHtml(c.text)}</span></button></li>`;
+      const action = departureChipIntent(c);
+      const tag = action ? 'button' : 'div';
+      const attrs = action ? ` type="button" ${stationControlAttrs('departure-chip')} data-departure-check="${escapeHtml(c.label)}"` : '';
+      const name = action ? c.verb : c.label;
+      return `<li><${tag}${attrs} class="k-row sx-depchip ${cls}">` +
+        `<b class="k-row__name">${escapeHtml(name)}</b><span class="k-row__num">${escapeHtml(c.text)}</span></${tag}></li>`;
     }).join('');
     const stateCls = dep.state === 'ready' ? 'k-good' : (dep.state === 'check' ? 'k-signal' : 'k-bad');
     openPop(
@@ -702,23 +700,11 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   }
 
   popEl.addEventListener('click', (ev) => {
-    const departureChip = ev.target.closest('.sx-pop--dep .sx-depchip');
-    if (departureChip) {
-      const intent = departureChipIntent(departureChip);
-      if (intent && intent.service) {
-        const applied = runAction(intent.service);
-        if (applied !== false) closePop();
-        return;
-      }
-      if (intent && intent.surface === 'hold') {
-        openHoldPop(vitalsEl.querySelector('[data-hold]'));
-        return;
-      }
-      if (intent && intent.navigate) {
-        navigate(intent.navigate);
-        closePop();
-        return;
-      }
+    const chip = ev.target.closest('[data-departure-check]');
+    if (chip) {
+      const row = departureNow().chips.find(c => c.label === chip.getAttribute('data-departure-check'));
+      if (!followRemedy(row, 'check')) openDeparturePop();
+      return;
     }
     const holdItem = ev.target.closest('[data-hold-item]');
     if (holdItem) {
@@ -726,45 +712,60 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       closePop();
       return;
     }
-    const nav = ev.target.closest('[data-pop-nav]');
-    if (nav) { navigate(nav.getAttribute('data-pop-nav')); closePop(); return; }
-    const scr = ev.target.closest('[data-pop-screen]');
-    if (scr) { if (ctx.bus) ctx.bus.emit('ui:pushScreen', { id: scr.getAttribute('data-pop-screen') }); closePop(); return; }
     if (ev.target.closest('[data-pop-launch]')) { closePop(); commitUndock(); }
   });
 
-  // ---------- first-dock handoff ----------
-  function renderHandoff() {
-    const s = state();
-    let visible = false;
-    try { visible = !!firstDockHandoffVisible(s, stationId()); } catch (_) { visible = false; }
-    const dismissed = !!(ctx && ctx.screenMemory && ctx.screenMemory.read('station', 'firstDockHandoffDismissed', false));
-    let steps = [];
-    if (visible && !dismissed) { try { steps = firstDockHandoffSteps(s) || []; } catch (_) { steps = []; } }
-    if (!visible || dismissed || !steps.length) {
-      if (!handoffEl.hidden) handoffEl.hidden = true;
-      if (handoffSignature) handoffEl.replaceChildren();
-      handoffSignature = '';
-      return;
+  // Returning from a remedy recomputes the price, step and focus. A trip
+  // through a different door cancels this one-shot return.
+  function followRemedy(row, origin) {
+    const intent = departureChipIntent(row);
+    if (!intent) return false;
+    if (intent.action) { runAction(intent.action); return true; }
+    closePop();
+    if (intent.screen) {
+      remedyReturn = { origin, screen: intent.screen };
+      ctx.bus.emit('ui:pushScreen', { id: intent.screen });
+      return true;
     }
-    // ONBOARDING IS A LAMP ON THE NEXT THING TO DO.
-    //
-    // This was a row of three bevelled chips under a "Getting started" caps label plus a Dismiss —
-    // four controls carrying the same visual weight as UNDOCK, for guidance the player reads once.
-    // design/frontend/ONE_PHOTOGRAPH.md §4.7 kills the strip and names the replacement: light the
-    // destination that holds the next step, and say the one thing, once, in the reading voice.
-    //
-    // So: find the first step that is not done, put a travelling lamp on its tile in the dock, and
-    // print its sentence as a line of phosphor with a lamp bead. Two objects, not five, and the
-    // player's eye goes to the tab they actually have to press.
-    const next = steps.find((st) => !st.done) || null;
-    const doneCount = steps.filter((st) => st.done).length;
-    const target = next ? resolveTarget(next.targetTab) : null;
-    const attr = target
-      ? (target.destination
-        ? ` data-handoff="${escapeHtml(target.destination)}"`
-        : (target.action ? ` data-handoff-act="${escapeHtml(target.action)}"` : ''))
-      : '';
+    navigate(intent.destination, intent.options);
+    if (intent.service) {
+      const key = concourseScreen.el.querySelector(`[data-cc-service="${intent.service}"]`);
+      (key || launchEl).focus({ preventScroll: false });
+    } else {
+      remedyReturn = { origin, destination: intent.destination };
+    }
+    return true;
+  }
+
+  function returnToGuide(origin) {
+    requestUiFrame(() => {
+      if (!shown) return;
+      if (origin === 'check') { openDeparturePop(); return; }
+      const key = concourseScreen.el.querySelector('[data-cc-handoff]');
+      (key || launchEl).focus({ preventScroll: true });
+    });
+  }
+
+  // ---------- first-dock handoff ----------
+  function currentGuide() {
+    if (!guideThisDock || ctx?.screenMemory?.read?.('station', 'firstDockHandoffDismissed', false)) return null;
+    const steps = firstDockHandoffSteps(state());
+    const next = steps.find(st => !st.done);
+    if (!next) return null;
+    const done = steps.filter(st => st.done).map(st => st.label);
+    return { next, target: departureChipIntent(next), completed: done.length ? 'Done · ' + done.join(', ') : '' };
+  }
+
+  function followGuide(key) {
+    const next = currentGuide()?.next;
+    if (next?.key === key) followRemedy(next, 'guide');
+    else renderHandoff();
+  }
+
+  function renderHandoff() {
+    const guide = currentGuide();
+    const next = guide?.next;
+    const target = guide?.target;
 
     // The lamp on the rail. Cleared every pass so a completed step does not leave a lit tab behind.
     const dockEl = app.querySelector('.sxb-ops__dock');
@@ -777,15 +778,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       }
     }
 
-    const html = !next || !attr
+    const html = !next || !target || activeId === 'concourse'
       ? ''
-      : `<button type="button" ${stationControlAttrs('handoff-step')} class="sxb-next"${attr}` +
-          (next.tradeMode === 'sell' || next.tradeMode === 'buy' ? ` data-handoff-mode="${next.tradeMode}"` : '') +
-          ` data-why="${escapeHtml(next.text)}" aria-label="${escapeHtml(next.title + '. ' + next.text)}">` +
+      : `<button type="button" ${stationControlAttrs('handoff-step')} class="sxb-next" data-handoff="${escapeHtml(next.key)}"` +
+          ` data-why="${escapeHtml(next.text)}">` +
           `<span class="sxb-next__bead" aria-hidden="true"></span>` +
-          `<span class="sxb-next__t">${escapeHtml(next.title)}</span>` +
-          `<span class="sxb-next__w">${escapeHtml(next.text)}</span>` +
-          (steps.length > 1 ? `<span class="sxb-next__n" aria-hidden="true">${doneCount}/${steps.length}</span>` : '') +
+          `<span class="sxb-next__t">Next · ${escapeHtml(next.verb)}</span>` +
+          `<span class="sxb-next__w">${escapeHtml(guide.completed || next.text)}</span>` +
         `</button>` +
         `<button type="button" ${stationControlAttrs('dismiss-handoff')} class="sxb-next__x" data-handoff-dismiss` +
           ` aria-label="${stationControlLabel('dismiss-handoff')} getting started guidance">${stationControlLabel('dismiss-handoff')}</button>`;
@@ -807,10 +806,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       renderHandoff();
       return;
     }
-    const verb = ev.target.closest('[data-handoff-act]');
-    if (verb) { runAction(verb.getAttribute('data-handoff-act')); return; }
     const b = ev.target.closest('[data-handoff]');
-    if (b) navigate(b.getAttribute('data-handoff'), { tradeMode: b.getAttribute('data-handoff-mode') || undefined });
+    if (b) followGuide(b.getAttribute('data-handoff'));
   });
 
   // ---------- screens ----------
@@ -818,7 +815,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     serviceQuote: opts.serviceQuote,
     peopleTarget: 'bar',
     getAttention: () => lastMissionAttention,
-    resolveHandoffTarget: (tab) => resolveTarget(tab),
+    currentGuide,
     onOpenDoor: (dest, options = {}) => navigate(dest, options),
     onServiceAll: () => runAction('service-all'),
     onServiceOne: (id) => runAction(id),
@@ -826,7 +823,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       if (ctx && ctx.screenMemory) ctx.screenMemory.set('station', { firstDockHandoffDismissed: true });
       renderHandoff();
     },
-    onHandoffAction: (act) => runAction(act),
+    followGuide,
   });
   screenCache.set('concourse', concourseScreen);
 
@@ -884,6 +881,11 @@ export function createStationApp(rootEl, ctx, opts = {}) {
 
   function navigate(id, options = {}) {
     if (id === 'people') id = 'bar';
+    if (remedyReturn?.destination && id !== remedyReturn.destination) {
+      const origin = remedyReturn.origin;
+      remedyReturn = null;
+      if (id === 'concourse') returnToGuide(origin);
+    }
     if (id === 'concourse') {
       const leavingKite = kiteOpen;
       if (leavingKite) closeKite(false);
@@ -906,6 +908,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       bodyEl.removeAttribute('aria-labelledby');
       applyDestinationRegister('concourse');
       bodyEl.replaceChildren(concourseScreen.el);
+      renderHandoff();
       concourseScreen.onShow();
       effects.navigate();
       if (ctx && ctx.bus && prev) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
@@ -1994,6 +1997,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   let pendingArrival = true;
   function resetDockAttention() {
     seenSideLot = null;
+    guideThisDock = false;
+    remedyReturn = null;
     pendingArrival = true;
     attentionAutoOpenedThisDock = false;
   }
@@ -2007,7 +2012,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   /** Back out of a door to the hub. True when it moved (Esc and the rail's Back both land here). */
   function back() {
     if (!shown) return false;
-    if (!popEl.hidden) { closePop(); return true; }
+    if (!popEl.hidden && popKind) { closePop(); return true; }
     if (kiteOpen) { closeKite(); return true; }
     if (!activeId || activeId === 'concourse') return false;
     const left = activeId;
@@ -2042,6 +2047,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       // A child screen such as Manifest covers this same dock. Returning resumes the player's
       // active view.
       const enteringDock = pendingArrival;
+      if (enteringDock) guideThisDock = firstDockHandoffVisible(state(), stationId());
       bodyEl.classList.remove('k-out');
       footEl.classList.remove('k-out');
       // A stranger's first dock has one obvious next action: the job board, with the recommended
@@ -2091,6 +2097,10 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         activeTile.addEventListener('keydown', clearQuietFocus);
         activeTile.addEventListener('blur', clearQuietFocus);
         try { activeTile.focus({ preventScroll: true }); } catch (_) {}
+      }
+      if (remedyReturn?.screen) {
+        returnToGuide(remedyReturn.origin);
+        remedyReturn = null;
       }
       offerReturnLoad();
     },
