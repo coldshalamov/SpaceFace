@@ -18550,6 +18550,7 @@ function namedTrailSocketPose(ctx, e, socketName) {
 
 function isNozzleSocketObject(object) {
   if (!object || !object.userData || !object.userData.spacefaceSocket) return false;
+  if (object.userData.driveNozzle != null) return object.userData.driveNozzle;
   return /^SOCKET_Engine_/i.test(String(object.name || ''));
 }
 

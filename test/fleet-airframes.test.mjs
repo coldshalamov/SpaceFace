@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
+import * as THREE from 'three';
+import * as fleet from '../src/data/wholeShipVisualIdentity.js';
+import { buildComposedShip, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
+import { vfx } from '../src/render/vfx.js';
+
+await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+const read = async file => (await io.read('assets/ships/release/parts/' + file)).getRoot().listNodes();
+
+test('released player, traffic, faction and enemy meshes keep one flight basis', async () => {
+  const files = new Set();
+  for (const [name, map] of Object.entries(fleet)) {
+    if (name.startsWith('WHOLE_SHIP_FILE_BY_')) for (const file of Object.values(map)) files.add(file);
+    if (name.includes('_FACTION_KIT_BY_')) for (const kit of Object.values(map)) files.add(kit.file);
+  }
+  assert.equal(Object.keys(fleet.WHOLE_SHIP_FILE_BY_DEF_ID).length, 15);
+  for (const file of files) {
+    assert.ok(fleet.isPackagedLiveWholeShipFile(file), file);
+    const nodes = await read(file);
+    const box = new THREE.Box3(), vertex = new THREE.Vector3(), matrix = new THREE.Matrix4(), xyz = [];
+    const nav = {};
+    for (const node of nodes) {
+      if (!node.getMesh() || !node.getName().startsWith('LOD0_')) continue;
+      const local = new THREE.Box3();
+      matrix.fromArray(node.getWorldMatrix());
+      for (const primitive of node.getMesh().listPrimitives()) {
+        const points = primitive.getAttribute('POSITION');
+        // getElement decodes the normalized Int16 attributes of the release meshes.
+        for (let i = 0; i < points.getCount(); i++) {
+          local.expandByPoint(vertex.fromArray(points.getElement(i, xyz)).applyMatrix4(matrix));
+        }
+      }
+      box.union(local);
+      for (const side of ['PORT', 'STARBOARD']) {
+        if (node.getName().includes('HOOK_NAV_' + side)) nav[side] = local.getCenter(vertex).z;
+      }
+    }
+    const size = box.getSize(new THREE.Vector3()), center = box.getCenter(vertex);
+    assert.ok(size.x > 0 && size.y > 0 && size.z > 0, file);
+    assert.ok(Math.abs(center.x) < size.x * 0.07 && Math.abs(center.z) < size.z * 0.05, file);
+    assert.ok(nav.PORT < 0 && nav.STARBOARD > 0, file);
+    const socket = name => nodes.find(n => n.getName() === 'SOCKET_' + name)?.getWorldTranslation();
+    assert.ok(socket('Utility_Dorsal')[1] > socket('Cargo_Ventral')[1], file);
+    // Hornets have wing stations, the Saucer's central engine is ventral.
+    assert.ok((socket('Trail_Main') || socket('Trail_Port'))[0] < 0, file);
+    assert.ok(socket('Weapon_Front')?.[0] > 0 ||
+      (socket('Weapon_Port')[2] < 0 && socket('Weapon_Starboard')[2] > 0), file);
+  }
+});
+
+// Assemble the released socket matrices through the ordinary ship builder.
+// No textures or GL needed. The visual bounds above use the full meshes.
+async function assemble(data) {
+  const entity = { id: 37, type: 'ship', alive: true, team: 0, radius: 14, data };
+  const options = { requiredWholeShip: true };
+  const { file, assetId } = wholeShipVisualForEntity(entity, options);
+  const nodes = await read(file);
+  const markers = nodes.filter(n => n.getName().startsWith('SOCKET_')).map(n => ({
+    name: n.getName(), matrix: new THREE.Matrix4().fromArray(n.getWorldMatrix()),
+    tags: { socket: true }, userData: n.getExtras().spaceface || {},
+  }));
+  const record = { slot: 'hull', url: 'assets/ships/release/parts/' + file, assetId, markers,
+    bounds: { size: [2, 1, 1], center: [0, 0, 0] }, metadata: { integratedHardpoints: true },
+    primitives: [{ key: 'LOD0_Hull', name: 'LOD0_Hull', tags: { lod: 'lod0' },
+      matrix: new THREE.Matrix4(), material: new THREE.MeshStandardMaterial(), geometry: new THREE.BoxGeometry() }] };
+  const scene = new THREE.Scene(), owner = new THREE.Group();
+  scene.add(owner);
+  const { root } = buildComposedShip(entity, new Map([['hull', [record]]]), scene, owner, options);
+  return { point: name => root.getObjectByName('SOCKET_' + name)?.position,
+    plumes: vfx._trailSocketObjects({ view: { root } }).map(node => node.position.z) };
+}
+
+test('first-hour mounted hardware, ribbon and plasma sit on their own hull', async () => {
+  const hitch = await assemble({ defId: 'ship_kestrel' });
+  assert.ok(hitch.point('Utility_Dorsal').z < -3 && hitch.point('Weapon_Front').x >= 13.39);
+  const wasp = await assemble({ defId: 'ship_wasp' });
+  assert.equal(wasp.point('Utility_Dorsal').y, 1.12);
+  assert.equal(wasp.point('Trail_Port').z, -4.3);
+  const mule = await assemble({ defId: 'ship_mule' });
+  assert.equal(mule.point('Utility_Dorsal').y, 1.08);
+  assert.deepEqual(mule.point('Trail_Starboard').toArray(), [-5.71, -0.35, 2.25]);
+  const hornet = await assemble({ defId: 'ship_hornet' });
+  assert.equal(hornet.point('Weapon_Front'), undefined);
+  assert.deepEqual(hornet.plumes, [-0.5, 0.5]);
+  for (const [lootTableId, offset] of [['mine_layer_jackal', 2.8], ['reaver_pirate', 0.85], ['bruiser_brawler', 1.2]]) {
+    const hostile = await assemble({ defId: 'ship_wasp', lootTableId });
+    assert.deepEqual(hostile.plumes, [-offset, offset], lootTableId);
+  }
+  const express = await assemble({ defId: 'ship_mule', trafficRole: 'express' });
+  for (const role of ['RCS', 'Trail']) {
+    assert.ok(express.point(role + '_Port').z < 0 && express.point(role + '_Starboard').z > 0);
+  }
+});

@@ -16958,6 +16958,61 @@ function hullLocalPositionForSocket(hull, socketName) {
   return [local.x, local.y, local.z];
 }
 
+// Some Forge sockets came from an envelope fraction, not the modelled
+// deck/nozzle. These are GLB-local positions measured on LOD0. Index by
+// actual body (including faction paint), never the underlying combat chassis.
+// Both instance paths bind these inside their existing socket loop.
+const airframeFits = new Map();
+function registerAirframeFit(files, fit, kits = null) {
+  for (const file of files) airframeFits.set(file, fit);
+  if (kits) for (const { file } of Object.values(kits)) airframeFits.set(file, fit);
+}
+registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_kestrel],
+  { deck: 1.85, muzzle: [13.4, 1.33, 0] }, KESTREL_FACTION_KIT_BY_FACTION);
+registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_wasp, WHOLE_SHIP_FILE_BY_HOSTILE_ID.quiet_ghost],
+  { deck: 1.12, outboard: [-10.76, 0, 4.3], wakeX: -9.68 }, WASP_FACTION_KIT_BY_FACTION);
+registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_mule],
+  { deck: 1.08, outboard: [-5.71, -0.35, 2.25] }, MULE_FACTION_KIT_BY_FACTION);
+registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_drifter],
+  { deck: 1.28, outboard: [-9.06, 0.05, 2.15], wakeX: -8.38 }, DRIFTER_FACTION_KIT_BY_FACTION);
+registerAirframeFit([WHOLE_SHIP_FILE_BY_DEF_ID.ship_hornet, WHOLE_SHIP_FILE_BY_HOSTILE_ID.patrol_lawman,
+  WHOLE_SHIP_FILE_BY_HOSTILE_ID.customs_cutter], { deck: 0.69 });
+registerAirframeFit([WHOLE_SHIP_FILE_BY_HOSTILE_ID.mine_layer_jackal],
+  { deck: 0.56, outboard: [-7.66, 0.1, 2.8], twin: true });
+registerAirframeFit([WHOLE_SHIP_FILE_BY_HOSTILE_ID.bruiser_brawler],
+  { deck: 2.1, outboard: [-10.96, 0.3, 1.2], twin: true });
+registerAirframeFit([WHOLE_SHIP_FILE_BY_HOSTILE_ID.reaver_pirate],
+  { outboard: [-8.76, 0.1, 0.85], twin: true }, RIG_FACTION_KIT_BY_FACTION);
+registerAirframeFit([WHOLE_SHIP_FILE_BY_HOSTILE_ID.corsair_raider],
+  { outboard: [-8.76, 0.1, 0.715], twin: true });
+registerAirframeFit([WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE.express], { reverseSides: true });
+
+function airframeFit(record, placement) {
+  if (placement.label !== 'Hull') return null;
+  const file = normalizePartUrl(record.url).replace(/^.*\/parts\//, '').replace(/_lod[12]\.glb$/, '.glb');
+  return airframeFits.get(file);
+}
+
+function alignAirframeSocket(object, fit) {
+  const { name, position } = object;
+  if (fit.deck != null && name === 'SOCKET_Utility_Dorsal') position.y = fit.deck;
+  else if (fit.muzzle && name === 'SOCKET_Weapon_Front') position.fromArray(fit.muzzle);
+  else if (fit.reverseSides && /^SOCKET_(Trail|RCS)_(Port|Starboard)$/.test(name)) {
+    position.z = Math.abs(position.z) * (name.endsWith('_Port') ? -1 : 1);
+  } else if (fit.outboard && (name === 'SOCKET_Trail_Port' || name === 'SOCKET_Trail_Starboard')) {
+    position.fromArray(fit.outboard);
+    if (name === 'SOCKET_Trail_Port') position.z *= -1;
+    if (fit.twin) object.userData.driveNozzle = true;
+  } else if (fit.twin && name === 'SOCKET_Engine_Main') {
+    // Keep the central guidance point for the single ribbon. Plasma belongs
+    // on the two engine bells, not in the empty space between them.
+    object.userData.driveNozzle = false;
+    return;
+  } else if (fit.wakeX && name === 'SOCKET_Trail_Main') position.x = fit.wakeX;
+  else return;
+  object.updateMatrix();
+}
+
 /** Budget-heavy fitted modules â†’ mount descriptors (record + preferred socket + anchor fallback). */
 function fittedModuleMounts(entity, podRecords, greebleRecords, seed) {
   const { modules } = visibleFittingsForEntity(entity);
@@ -18017,6 +18072,7 @@ function* instantiatePartSteps(record, parent, placement, palette, scene, owner,
     registerBinding(object, primitive.tags, bindings);
   }
 
+  const socketFit = airframeFit(record, placement);
   for (const marker of record.markers) {
     if ((++visited % 128) === 0) yield;
     const object = new THREE.Object3D();
@@ -18033,6 +18089,7 @@ function* instantiatePartSteps(record, parent, placement, palette, scene, owner,
     if (marker.tags.socket) {
       if (bindings.socketNames.has(marker.name)) continue; // deterministic first-wins across repeated parts
       bindings.socketNames.add(marker.name);
+      if (socketFit) alignAirframeSocket(object, socketFit);
       object.userData.spacefaceSocket = true;
       object.userData.role = marker.tags.socketRole || marker.userData.role || 'attachment';
       object.userData.forward = marker.tags.socketForward || marker.userData.forward || [1, 0, 0];
@@ -18136,6 +18193,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
     );
   }
   const ceresNodeTags = normalizeCeresWorkfleetPackageNodes(record.assetId, planNodes, tagsByName);
+  const socketFit = airframeFit(record, placement);
   for (let i = 1; i < planNodes.length; i++) {
     if (i % 128 === 0) yield;
     const object = planNodes[i];
@@ -18195,6 +18253,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
         continue;
       }
       bindings.socketNames.add(object.name);
+      if (socketFit) alignAirframeSocket(object, socketFit);
       object.userData.spacefaceSocket = true;
       object.userData.role = tags.socketRole || object.userData.role || 'attachment';
       object.userData.forward = tags.socketForward || object.userData.forward || [1, 0, 0];
