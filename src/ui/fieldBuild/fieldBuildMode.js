@@ -1015,6 +1015,8 @@ export function createFieldBuildMode(ctx) {
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
 
+  let siteCheck = 0;
+  let lastSector = null;
   function frame(dt = 0.016, { hudVisible = true } = {}) {
     animTime += Math.max(0, Math.min(0.1, Number(dt) || 0.016));
     const inFlight = state?.mode === 'flight' && !state?.ui?.docked;
@@ -1028,14 +1030,27 @@ export function createFieldBuildMode(ctx) {
     const hudJob = ds ? ds.sfHudJob : '';
     const calmAllowed = active || (hudAttention ? hudAttention === 'calm'
       : !(hudJob === 'fight' || hudJob === 'hurt' || isSwarmGlass(state)));
-    const nearSiteOrClaimable = active || hasNearbyClaimableOrOwnedBody(state);
-    const pillHidden = !(inFlight && (hudVisible || active)) || !calmAllowed || !nearSiteOrClaimable;
+    if (!active) {
+      if (!inFlight || !hudVisible || !calmAllowed) {
+        siteCheck = 0;
+        if (!pillBtn.hidden) pillBtn.hidden = true;
+        return;
+      }
+      // The passive build invitation is a proximity readout, like the other station prompts.
+      // Run its spatial query on that cadence only in calm flight. The actual tool stays live.
+      siteCheck -= Number(dt) || 0;
+      if (siteCheck > 0 && lastSector === state.world?.currentSectorId) return;
+      lastSector = state.world?.currentSectorId;
+      siteCheck = 0.125;
+    } else siteCheck = 0;
+    const pillHidden = !active && !hasNearbyClaimableOrOwnedBody(state);
     if (pillBtn.hidden !== pillHidden) pillBtn.hidden = pillHidden;
     if (!pillHidden) {
-      const sys = currentSiteSys();
-      const sectorSitesCount = sys && state?.sites?.order
-        ? state.sites.order.filter((id) => state.sites.byId?.[id]?.sectorId === state?.world?.currentSectorId).length
-        : 0;
+      const sites = currentSiteSys() && state.sites;
+      let sectorSitesCount = 0;
+      if (sites?.order) for (const id of sites.order) {
+        if (sites.byId?.[id]?.sectorId === state.world?.currentSectorId) sectorSitesCount++;
+      }
       const badgeText = String(sectorSitesCount);
       if (pillBadge.textContent !== badgeText) pillBadge.textContent = badgeText;
       const badgeHidden = sectorSitesCount <= 0;

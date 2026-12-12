@@ -234,7 +234,7 @@ function mount(host) {
     geometry:q('.sf-integrity__geometry'), identity:q('.sf-integrity__identity'), shape:art.getAttribute('data-integrity-hull'),
     hullMeter:q('.sf-integrity__hull-readout'), shieldMeter:q('.sf-integrity__shield-readout'),
     digits:host.querySelectorAll('.sf-integrity__figures path'), number:null,
-    hullState:q('.sf-integrity__hull-state'), shieldState:q('.sf-integrity__shield-state'), hullValue:q('.sf-integrity__hull-value'),
+    hullLabel:q('.sf-integrity__label'), hullState:q('.sf-integrity__hull-state'), shieldState:q('.sf-integrity__shield-state'), hullValue:q('.sf-integrity__hull-value'),
     shieldValue:q('.sf-integrity__shield-value'), hullFill:q('.sf-integrity__bar-fill--hull'), shieldFill:q('.sf-integrity__bar-fill--shield'), shieldRail:q('.sf-integrity__rail-fill'),
     envelope:host.querySelectorAll('.sf-integrity__envelope'), echoes:host.querySelectorAll('.sf-integrity__envelope-echo') };
   wireGeometry(c); CACHE.set(host, c); return c;
@@ -338,14 +338,17 @@ export function updateShipCondition(host, entity, dt = 0, reducedMotion = false,
   attr(host, 'data-hull-id', shape); attr(host, 'data-unknown-hull', !known);
   attr(host, 'data-motion', m.motion); attr(host, 'data-flashes', m.flashes);
   const hullPercent = integrityPercent(m.hull, m.hullAvailable);
-  if (c.hullValue) text(c.hullValue, m.hullAvailable ? `${hullPercent}%` : hullPercent);
-  else figures(c, hullPercent);
+  if (c.hullValue) {
+    text(c.hullLabel, m.hullState === 'critical' ? 'Hull critical' : 'HULL');
+    text(c.hullValue, m.hullAvailable ? `${hullPercent}%` : hullPercent);
+  } else figures(c, hullPercent);
   text(c.hullState, m.repair > 0 && m.hullState === 'stable' && m.hull < 1 ? 'REPAIRING' : HULL_WORDS[m.hullState]);
   text(c.shieldState, SHIELD_WORDS[m.shieldState]);
   text(c.shieldValue, m.shieldAvailable ? integrityPercent(m.shield) + '%' : '—');
   barFill(c.hullFill, m.hullAvailable ? m.hull : 0);
   barFill(c.shieldFill, m.shieldAvailable ? m.shield : 0);
-  if (c.hullFill) { const crit = m.hullAvailable && m.hull <= .3; const r = c.hullFill.parentNode && c.hullFill.parentNode.parentNode; if (r) cls(r, 'has-critical', crit); }
+  const reading = c.hullFill?.parentNode?.parentNode;
+  if (reading) cls(reading, 'has-critical', m.hullState === 'critical' || m.hullState === 'destroyed');
   const h = m.hull * INTEGRITY_LAMINAE, ht = m.hullTrail * INTEGRITY_LAMINAE;
   for (let i = 0; i < c.cells.length; i++) {
     opacity(c.cells[i], clamp(h - i));

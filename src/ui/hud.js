@@ -21,7 +21,7 @@ import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerT
 import { createRadar } from './radar.js';
 import { mountIonStormHud } from './ionStormHud.js';
 import { mountTravelVectorHud } from './travelVectorHud.js';
-import { createTargetPanel, targetDisplayName, authoredSiteRosterDetail, isWorldSiteWorkTarget as isWorldSiteWorkTargetEntity } from './targetPanel.js';
+import { createTargetPanel, projectHudContact, targetDisplayName, authoredSiteRosterDetail, isWorldSiteWorkTarget as isWorldSiteWorkTargetEntity } from './targetPanel.js';
 import { createFloatingText } from './floatingText.js';
 import { afterLayout, createAvoidRects, invalidateAvoidRects, setAvoidRectReader } from './hudAvoidRects.js';
 import { createHudGeometry } from './hudGeometry.js';
@@ -3098,6 +3098,12 @@ export function createHud(ctx, alerts) {
   // bracket on the selected hull would lie — so that hull wears a small GUNS tag
   // (shape + words, never colour alone).
   const targetTruth = createTargetTruth();
+  // All selected-target instruments consume this frame's single identity and sensor projection.
+  const frameContact = {};
+  let framePlayer = null;
+  const selectionWorld = { x: 0, y: 0, z: 0 };
+  let selectionAnchor = null;
+
   const lineTargetTag = document.createElement('div');
   lineTargetTag.className = 'sf-aimtag';
   lineTargetTag.setAttribute('aria-hidden', 'true');
@@ -3980,10 +3986,9 @@ export function createHud(ctx, alerts) {
 
   function solveContactMarks() {
     contactMarkSpecCount = 0;
-    const p = state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId) : null;
+    const p = framePlayer;
     if (!p || !p.pos || !helpers.worldToScreen) return;
-    const selectedId = projectTargetTruth(state, targetTruth).selectedId;
+    const selectedId = targetTruth.selectedId;
     let n = 0;
     for (const row of contactCensus(state, p).rows) {
       const e = row.e;
@@ -4166,13 +4171,13 @@ export function createHud(ctx, alerts) {
     // Packet 02: the bracket's subject is the SELECTION as target truth judges it — a recycled id,
     // a dead body or a hull the player's sensors cannot see gets no bracket (no wallhack, no
     // inheritance). A concealed/recycled hull retires at once instead of riding the mark grace.
-    const truth = projectTargetTruth(state, targetTruth);
+    const truth = targetTruth;
     const tid = truth.selectedId;
     if (truth.selectedStatus === SELECTION_STATUS.CONCEALED || truth.selectedStatus === SELECTION_STATUS.RECYCLED) {
       lockDiamond._sfOkAt = 0;
     }
-    const tgt = tid != null ? resolveWorldPresentationEntity(state, tid) : null;
-    const tgtAnchor = tgt && tgt.alive ? presentedEntityAnchor(tgt) : null;
+    const tgt = frameContact.selection;
+    const tgtAnchor = selectionAnchor;
     // A known selected contact may outlive its rendered mesh. Only an offscreen cue can
     // fall back to its live position; never draw a bracket over an unpresented onscreen hull.
     const cueAnchor = tgtAnchor || (tgt && tgt.pos);
@@ -4760,7 +4765,7 @@ export function createHud(ctx, alerts) {
       ? state.entities.get(state.playerId)
       : null;
     const locked = !!(state.player && state.player.targetId != null);
-    const swarmRound = isSwarmGlass(state);
+    const swarmRound = hudLeanView.swarmGlass;
     if (!player || !player.pos) {
       mountContactRoster(rightDock, elOverview, radar.el, false);
       return;
@@ -5029,9 +5034,8 @@ export function createHud(ctx, alerts) {
   function updateTargetArcs() {
     // Packet 02: health rings follow the identity- and sensor-true selection (no rings on a hull
     // the player's sensors cannot see, none on a recycled number).
-    const tid = projectTargetTruth(state, targetTruth).selectedId;
-    const tgt = tid != null ? resolveWorldPresentationEntity(state, tid) : null;
-    const tgtAnchor = tgt && tgt.alive ? presentedEntityAnchor(tgt) : null;
+    const tgt = frameContact.selection;
+    const tgtAnchor = selectionAnchor;
 
     if (!tgt || !tgt.alive || !tgtAnchor) {
       retireTargetArcs();
@@ -5114,7 +5118,7 @@ export function createHud(ctx, alerts) {
   }
 
   function paintTargetPanel(tgtId, target, targetSurrendered, slow) {
-    const player = state.entities.get(state.playerId);
+    const player = framePlayer;
     const combatRelevant = target && (target.type === 'ship' || target.type === 'drone')
       && isHostileToPlayer(target, player ? player.team : 0, state);
     const miningRelevant = target && target.type === 'asteroid';
@@ -5128,14 +5132,12 @@ export function createHud(ctx, alerts) {
       if (wp && (!wp.until || (state.simTime || 0) < wp.until)) weakPoint = wp;
       else if (wp) revealedWeakPoints.delete(tgtId);
     }
-    if (routeOwnsAttention && target && !combatRelevant && !miningRelevant && !stationRelevant
-      && !targetSurrendered && !objectSelected && target.data?.worldSiteTargetable !== true) {
-      setDisplay(targetPanel.el, false);
-    } else {
-      targetPanelUpdateOptions.slow = slow;
-      targetPanelUpdateOptions.weakPoint = weakPoint;
-      targetPanel.update(targetPanelUpdateOptions);
-    }
+    targetPanelUpdateOptions.suppressed = !!(routeOwnsAttention && target && !combatRelevant && !miningRelevant && !stationRelevant
+      && !targetSurrendered && !objectSelected && target.data?.worldSiteTargetable !== true);
+    targetPanelUpdateOptions.slow = slow;
+    targetPanelUpdateOptions.weakPoint = weakPoint;
+    targetPanelUpdateOptions.contact = frameContact;
+    targetPanel.update(targetPanelUpdateOptions);
   }
 
   // The HUD's budgeted jobs (src/core/pacedSlice.js): each has a wanted rate, the group
@@ -5158,7 +5160,9 @@ export function createHud(ctx, alerts) {
   let leanCardSlow = false;
   function targetCardLeanDue() {
     if (!targetPanelSlowDue) {
-      const live = hudLeanView.targetStatusLive === true;
+      if (hudLeanView.swarmGlass && targetPanel.el.style.display === 'none') return false;
+      if (!frameContact.subject && !targetPanel.holdingLoss && targetPanel.el.style.display === 'none') return false;
+      const live = hudLeanView.targetStatusLive === true || targetPanel.holdingLoss;
       const moved = hudLean.changed(HUD_FAMILY.TARGET_CARD);
       if (!leanFamilyDue(HUD_FAMILY.TARGET_CARD, live)) return false;
       leanCardSlow = moved || !live;
@@ -5170,12 +5174,12 @@ export function createHud(ctx, alerts) {
   }
   const targetPanelTask = hudTasks.register('target-card', () => {
     if (!targetCardLeanDue()) return;
-    const tgtId = projectTargetTruth(state, targetTruth).selectedId;
-    const target = tgtId != null ? resolveWorldPresentationEntity(state, tgtId) : null;
+    const tgtId = targetTruth.selectedId;
+    const target = frameContact.selection;
     // The card's own slow readings keep their old 5 Hz: every other 10 Hz run.
     const slow = targetPanelSlowDue || leanCardSlow || (++targetPanelRuns % 2 === 0);
     targetPanelSlowDue = false;
-    paintTargetPanel(tgtId, target, isSurrenderedContact(target), slow);
+    paintTargetPanel(tgtId, target, hudLeanView.targetSurrendered, slow);
   }, { hz: HUD_RATES.targetCard, priority: 3 });
   const overviewTask = hudTasks.register('contact-roster', () => { updateOverview(); }, { hz: HUD_RATES.contactRoster, priority: 1 });
   // The two remaining DOM families (the `slow` and `overlayTick` gates below) answer to metronome
@@ -5319,7 +5323,7 @@ export function createHud(ctx, alerts) {
       // Swarm only: a Gauntlet or Foundry block run is an Adventure-shaped run and keeps the
       // open-world chrome it has always had (this brief covers a Swarm fight). isSwarmGlass is
       // the same predicate every other Swarm rule in this file uses.
-      syncSwarmGlanceChrome(isSwarmGlass(state));
+      syncSwarmGlanceChrome(hudLeanView.swarmGlass);
     }
     updateTetherFeedback(tether, latching, ml);
   }
@@ -5635,18 +5639,13 @@ export function createHud(ctx, alerts) {
     // The card's subject is engagedContactReadout's (targetPanel.js): the live selection, else the
     // hull the guns are on when the Massline owns fire control. Same rule, read here without the
     // row text so a gun-target switch or a divergence flip is a change on the card's own clock.
+    framePlayer = p;
     const truth = projectTargetTruth(state, targetTruth);
-    const tid = truth.selectedId;
-    const selection = tid != null ? resolveWorldPresentationEntity(state, tid) : null;
-    const liveSelection = selection && selection.alive !== false && selection.pos ? selection : null;
-    const gunId = truth.divergent ? truth.effectiveGunTargetId : null;
-    const engagedCandidate = gunId != null && state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(gunId) : null;
-    const engaged = engagedCandidate && engagedCandidate.alive ? engagedCandidate : null;
-    const subjectIsEngaged = !liveSelection && !!engaged;
-    const target = subjectIsEngaged ? engaged : selection;
-    v.targetId = subjectIsEngaged ? gunId : tid;
-    v.targetGunId = engaged ? gunId : null;
+    projectHudContact(state, truth, frameContact);
+    const { selection, subject: target, engaged } = frameContact;
+    selectionAnchor = selection ? presentedEntityAnchorPos(state, selection, selectionWorld) : null;
+    v.targetId = frameContact.subjectId;
+    v.targetGunId = engaged ? truth.effectiveGunTargetId : null;
     v.targetDivergent = truth.divergent === true;
     v.targetSurrendered = isSurrenderedContact(selection);
     // Timed statuses on the subject (the card's condition chips count them down).
@@ -5736,7 +5735,7 @@ export function createHud(ctx, alerts) {
       ? state.entities.get(state.playerId)
       : null;
     captureLeanFrame(p, frameDt);
-    const swarmTells = isSwarmGlass(state);
+    const swarmTells = hudLeanView.swarmGlass;
     // Lean: a frame with no live tell skips the whole pass (the pass itself has nothing to place).
     if (!swarmTells && anyLiveTell()) updateDoctrineTells(frameDt, false);
 
@@ -5855,9 +5854,8 @@ export function createHud(ctx, alerts) {
     // --- target panel: DOM/compositor surface; update on a fixed HUD cadence ---
     // Packet 02: the panel describes the selection as target truth judges it — never a concealed
     // or recycled hull. selectedId passes ledger bodies (rocks, far actors) through unchanged.
-    const tgtId = projectTargetTruth(state, targetTruth).selectedId;
-    const target = tgtId != null ? resolveWorldPresentationEntity(state, tgtId) : null;
-    const targetSurrendered = isSurrenderedContact(target);
+    const tgtId = targetTruth.selectedId;
+    const targetSurrendered = hudLeanView.targetSurrendered;
     const surrenderChanged = targetSurrendered !== lastTargetSurrendered;
     lastTargetSurrendered = targetSurrendered;
     // A new selection or a surrender shows on the very next frame, ahead of the card's rate.
@@ -5900,7 +5898,13 @@ export function createHud(ctx, alerts) {
     if (!deferReceiptPlacement) flushReceiptLane();
   }
 
-  function tickHidden(dt) {
+  function tickHidden(dt, entering = true) {
+    // Preserve damage and expiry while docked or paused. Retire visible geometry only once.
+    const p = state.entities.get(state.playerId);
+    syncSafetyAlerts(p);
+    if (wantedActive || ((state.player && state.player.heat) || 0) >= 0.15) syncWantedAlert();
+    if (alerts && alerts.tick) alerts.tick();
+    if (!entering) return;
     // Lean: whatever changed while the flight HUD was off the glass, every family repaints on
     // the first frame back.
     hudLean.invalidateAll();
@@ -5910,10 +5914,6 @@ export function createHud(ctx, alerts) {
     // to be released too, or a chip the player dismissed a run with would stay invisible after
     // returning through an Adventure flight.
     syncSwarmGlanceChrome(false);
-    const p = state.entities.get(state.playerId);
-    syncSafetyAlerts(p);
-    if (wantedActive || ((state.player && state.player.heat) || 0) >= 0.15) syncWantedAlert();
-    if (alerts && alerts.tick) alerts.tick();
     // The seat is only recomputed while the flight HUD ticks. A yield left on <body> after
     // dock, pause, a menu or Run Over kept hiding receipts and speaker cards that arrive there.
     lastVoiceYields = '';
@@ -5953,7 +5953,7 @@ export function createHud(ctx, alerts) {
     // A live Swarm round has no open-world goal: the arena's own round readout is the objective
     // and no campaign waypoint can be flown to. Gate at the owner so the chevron, its "GOAL ·"
     // label and its accessible name are never painted — not hidden after the fact.
-    if (isSwarmGlass(state)) {
+    if (hudLeanView.swarmGlass) {
       setDisplay(arrow, false);
       lastObjectiveMarkerText = '';
       lastObjectiveSig = null;

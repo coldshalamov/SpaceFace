@@ -108,13 +108,25 @@ function instrument(id='ship_kestrel', compact=false) {
   };};
   const host=node(),nodes={},groups={};host.classList={add(){}};
   for (const k of ['art','geometry','identity','hull-readout','shield-readout','hull-state','shield-state','shield-value','rail-fill','impact','repair']) nodes['.sf-integrity__'+k]=node();
-  if (compact) nodes['.sf-integrity__hull-value']=node();
+  if (compact) {
+    nodes['.sf-integrity__hull-value']=node();
+    nodes['.sf-integrity__label']=node();
+  }
   for(const [k,n]of[['lamina',16],['loss',16],['envelope',2],['envelope-echo',2],['figures path',3]]) groups['.sf-integrity__'+k]=Array.from({length:n},node);
   const art=nodes['.sf-integrity__art'];art.setAttribute('data-integrity-prefix','mock');art.setAttribute('data-integrity-hull',id);
   host.querySelector=k=>{stats.queries++;return nodes[k]??null;};host.querySelectorAll=k=>{stats.queries++;return groups[k]||[];};
   const q=k=>nodes['.sf-integrity__'+k];
   return {host,stats,q,groups};
 }
+
+test('the live compact hull shows a percentage and only hull loss trips its critical words',()=>{
+  const i=instrument('ship_kestrel',true);
+  for(const [hull,shield,label] of [[100,100,'HULL'],[100,0,'HULL'],[19,100,'Hull critical'],[32,0,'HULL']]){
+    updateShipCondition(i.host,sample(hull,shield),1/60);
+    assert.equal(i.q('label').textContent,label);
+    assert.equal(i.q('hull-value').textContent,hull+'%');
+  }
+});
 
 test('compact Hornet fills its actual silhouette and reports immediate percentages on the next occupant', () => {
   const markup=shipConditionMarkup('ship_hornet','compact-hornet',{compact:true});

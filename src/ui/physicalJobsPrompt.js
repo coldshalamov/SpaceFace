@@ -114,7 +114,7 @@ export function createPhysicalJobsPrompt(ctx) {
   on('wreckCourt:result', result => notify(result?.ok ? 'Evidence recorded in the notebook.' : `Evidence not accepted: ${String(result?.reason || 'read the bodies first').replace(/_/g, ' ')}.`));
   for (const type of ['game:new', 'game:load', 'save:restoring', 'sector:exit', 'game:exitToMenu', 'mercyService:completed', 'wreckCourt:ruled'])
     on(type, () => { pending = null; clearEvidence(); getPromptDeck()?.resolveDecision(id); });
-  return { mercy, court, frame() {
+  return { mercy, court, wantsFrame: () => !!pending, frame() {
     if (pending === 'mercy' && state.mercyServicePublic?.bodies?.length) { pending = null; mercy(); }
     if (pending === 'court' && state.wreckCourtPublic?.bodies?.length) { pending = null; court(); }
   }, dispose() { for (const off of offs) off(); clearEvidence(); getPromptDeck()?.resolveDecision(id); } };

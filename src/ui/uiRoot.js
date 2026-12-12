@@ -2177,7 +2177,7 @@ export const ui = {
           this.hud.frame(dt, true);
         } else {
           this._hudHiddenByDock = docked;
-          if (this.hud.tickHidden) this.hud.tickHidden(dt);
+          if (this.hud.tickHidden) this.hud.tickHidden(dt, this._hudVisibleLast !== false);
         }
         this._hudVisibleLast = hudVisible;
       }
@@ -2190,7 +2190,7 @@ export const ui = {
       const presenterWants = (presenter) => typeof presenter?.wantsFrame !== 'function' || presenter.wantsFrame(st);
       if (this.physicsVenueHud && presenterWants(this.physicsVenueHud)) this.physicsVenueHud.frame(st);
       if (this.spectrumOverlay && presenterWants(this.spectrumOverlay)) this.spectrumOverlay.frame(st);
-      this.physicalJobsPrompt?.frame();
+      if (this.physicalJobsPrompt && presenterWants(this.physicalJobsPrompt)) this.physicalJobsPrompt.frame();
       this.blackFlagPrompt?.frame();
       this.logbookRecap?.frame();
       this.proExperiences?.frame(dt, st, hudVisible);

@@ -58,6 +58,7 @@ import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { targetConditionReadout } from './targetCondition.js';
 import { BINDINGS } from './bindings.js';
+import { controlPrompt } from './controlPrompts.js';
 import { SECTORS, stationContactServices , STATION_BY_ID } from '../data/sectors.js';
 import { PASSENGER_LINER_ITINERARY_KIND } from '../data/laneContacts.js';
 import { SECTOR_ZONES } from '../data/sectorZones.js';
@@ -536,24 +537,23 @@ const _readoutTruth = createTargetTruth();
  *   subjectIsEngaged      — true when the subject IS the gun target and there is no selection.
  *   text                  — the row copy, or '' when there is nothing to report.
  */
-export function engagedContactReadout(state) {
-  const player = (state && state.player) || null;
-  const entities = (state && state.entities) || null;
-  if (!player || !entities) return { subjectId: null, subject: null, engaged: null, subjectIsEngaged: false, text: '' };
-  // Packet 02: the ONE target-truth projection (src/combat/targetTruth.js) decides what is selected
-  // and what the guns address — identity-safe and sensor-true. The weapons-written gunTargetId
-  // mirror is no longer a second reader's source.
-  const truth = projectTargetTruth(state, _readoutTruth);
-  const selId = truth.selectedId;
-  const selection = selId != null ? resolveWorldPresentationEntity(state, selId) : null;
-  const liveSelection = selection && selection.alive !== false && selection.pos ? selection : null;
-  // Divergence is "the guns address a hull that is not the selection" (the Massline owns them).
+export function projectHudContact(state, truth, out) {
+  const selectedId = truth.selectedId;
+  const selected = selectedId != null ? resolveWorldPresentationEntity(state, selectedId) : null;
   const gunId = truth.divergent ? truth.effectiveGunTargetId : null;
-  const engagedCandidate = gunId != null ? entities.get(gunId) : null;
-  const engaged = engagedCandidate && engagedCandidate.alive ? engagedCandidate : null;
-  const subjectIsEngaged = !liveSelection && !!engaged;
-  const subject = liveSelection || (subjectIsEngaged ? engaged : null);
-  const subjectId = subjectIsEngaged ? gunId : selId;
+  const engaged = gunId != null ? state.entities?.get(gunId) : null;
+  out.selection = selected?.alive !== false && selected?.pos ? selected : null;
+  out.engaged = engaged?.alive ? engaged : null;
+  out.subjectIsEngaged = !out.selection && !!out.engaged;
+  out.subject = out.selection || out.engaged;
+  out.subjectId = out.subjectIsEngaged ? gunId : selectedId;
+  return out;
+}
+
+export function engagedContactReadout(state, contact = null) {
+  if (!state?.player || !state.entities) return { subjectId: null, subject: null, engaged: null, subjectIsEngaged: false, text: '' };
+  const { subjectId, subject, engaged, subjectIsEngaged, selection: liveSelection } =
+    contact || projectHudContact(state, projectTargetTruth(state, _readoutTruth), {});
   let text = '';
   // Plain words: the Line has the guns, so the row names where they fire.
   if (subjectIsEngaged) text = '⌖ GUNS ON THIS SHIP';
@@ -1099,6 +1099,7 @@ export function createTargetPanel(ctx) {
   // toggle blurs right after, so Tab→Enter opens and immediately hands control back.
   el.addEventListener('mousedown', (ev) => ev.preventDefault());
   el.addEventListener('click', (ev) => {
+    if (lostAt != null) return;
     // The component chip is the card's one interactive child with its own verb — its click
     // cycles parts, never toggles the card.
     if (ev.target && ev.target.closest && ev.target.closest('.sf-target__component')) return;
@@ -1107,7 +1108,7 @@ export function createTargetPanel(ctx) {
     el.blur();
   });
   el.addEventListener('keydown', (ev) => {
-    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    if (lostAt != null || (ev.key !== 'Enter' && ev.key !== ' ')) return;
     // Consumed key: stopPropagation is the ONLY suppression the flight input adapter honors
     // (ui/input.js never inspects defaultPrevented). The chip's own handler keeps its verb;
     // the stop still shields the flight lane from a bound Enter/Space.
@@ -1121,6 +1122,16 @@ export function createTargetPanel(ctx) {
   el.addEventListener('pointerenter', () => { detailPeek = true; applyDetailState(); });
   el.addEventListener('pointerleave', () => { detailPeek = false; applyDetailState(); });
 
+  let lostAt = null;
+  let wasSelection = false;
+  function finishLoss() {
+    if (lostAt == null) return;
+    lostAt = null;
+    el.classList.remove('sf-target--lost');
+    el.removeAttribute('aria-disabled');
+    el.setAttribute('tabindex', '0');
+    el._sfAriaLabel = null;
+  }
   let lastTargetId = null;
   let lastName = null;
   let lastClass = null;
@@ -1151,25 +1162,39 @@ export function createTargetPanel(ctx) {
     tickN++;
     // Swarm glass (design/program/finish/swarm S2 task 4): the dossier card is Adventure
     // chrome — a live Swarm round never draws it.
-    if (isSwarmGlass(state)) {
+    if (options.suppressed || isSwarmGlass(state)) {
+      finishLoss();
+      wasSelection = false;
       setPanelDisplay('none');
-      lastTargetId = null;
-      lastEngagedKey = null;
-      lastObjectKey = null;
+      lastTargetId = lastEngagedKey = lastObjectKey = null;
       if (detailScan) { detailScan = false; applyDetailState(); }
       return;
     }
-    const gunRead = engagedContactReadout(state);
+    const gunRead = engagedContactReadout(state, options.contact);
     const t = gunRead.subject;
     const tid = gunRead.subjectId;
     if (!t || t.alive === false || !t.pos) {
-      setPanelDisplay('none');
-      lastTargetId = null;
-      lastEngagedKey = null;
-      lastObjectKey = null;
+      const now = state.simTime || 0;
+      if (wasSelection && lastName && lostAt == null) {
+        lostAt = now;
+        const key = controlPrompt('cycleTarget', undefined, state);
+        const words = lastName + ' · Lost · ' + key + ' to retarget';
+        setText(elName, words);
+        el.classList.add('sf-target--lost');
+        el.setAttribute('aria-label', words);
+        el.setAttribute('aria-disabled', 'true');
+        el.setAttribute('tabindex', '-1');
+      }
+      wasSelection = false;
+      lastTargetId = lastEngagedKey = lastObjectKey = null;
       if (detailScan) { detailScan = false; applyDetailState(); }
+      if (lostAt != null && now >= lostAt && now - lostAt < 1.6) return;
+      finishLoss();
+      setPanelDisplay('none');
       return;
     }
+    finishLoss();
+    wasSelection = !gunRead.subjectIsEngaged;
     setPanelDisplay('block');
     // Scan-revealed detail earns the open card: a pulse that resolved this hull to deep/full
     // disclosure (loadout, manifest, salvage hint) or exposed a weak point is exactly the moment
@@ -1482,5 +1507,5 @@ export function createTargetPanel(ctx) {
     tickN = 5;
   }
 
-  return { el, update, forceRefresh };
+  return { el, update, forceRefresh, get holdingLoss() { return lostAt != null; } };
 }

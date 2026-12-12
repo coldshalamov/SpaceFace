@@ -2,6 +2,8 @@
 // paints only when its slice of the record changed or its own animation is live. These tests
 // mutate one input and assert what paints; nothing changing must paint nothing.
 import test, { mock } from 'node:test';
+import { createAlerts } from '../src/ui/alerts.js';
+import { weapons } from '../src/systems/weapons.js';
 import assert from 'node:assert/strict';
 
 import { createHud } from '../src/ui/hud.js';
@@ -528,7 +530,9 @@ test('lean: nothing changes -> zero DOM writes, and the families skip', () => {
   const fx = mountLeanFixture();
   try {
     assert.ok(fx.record, 'the lean HUD owns an input record');
-    fx.steps(150);
+    // Quiet dimming intentionally changes the glass just after 2.5 seconds.
+    fx.steps(180);
+    assert.equal(fx.hudRoot.getAttribute('data-sf-quiet'), '1');
     const before = HUD_FAMILIES.map((_, i) => fx.record.stats(i));
     const writes = countDomWrites(fx.doc, () => fx.steps(30));
     assert.deepEqual(realWrites(writes), [], `a settled lean frame must not repaint: ${realWrites(writes).slice(0, 8).join(', ')}`);
@@ -778,6 +782,67 @@ test('the target card slice follows the card subject, the gun target and the div
   view.targetDivergent = false;
   captureHudLeanInputs(r, state, player, { pos: { x: 50, z: 0 }, hull: 50, hullMax: 100 }, view);
   assert.equal(r.changed(T), true, 'the guns rejoining the selection drops the row');
+});
+
+function addThreat(fx, id, name) {
+  const ship = { id, type: 'ship', team: 3, alive: true,
+    pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 }, hull: 80, hullMax: 100, shield: 0, shieldMax: 0,
+    data: { name, ai: { hostileTeams: [1] }, combat: { lockTarget: fx.player.id, lockProgress: 1 } } };
+  fx.state.entities.set(id, ship);
+  fx.state.entityList.push(ship);
+  return ship;
+}
+
+test('a lost selection keeps its name and retarget hint briefly, yields to a new ship, then clears', () => {
+  const fx = mountLeanFixture();
+  try {
+    const a = addThreat(fx, 'a', 'Hammer');
+    const b = addThreat(fx, 'b', 'Tongs');
+    fx.state.player.targetId = a.id;
+    fx.steps(5);
+    const panel = fx.doc.querySelector('.sf-target');
+    const name = panel.querySelector('.sf-target__name');
+    assert.match(name.textContent, /Hammer/);
+    a.alive = false;
+    fx.steps(4);
+    assert.match(name.textContent, /Hammer.*Lost.*Tab/i);
+    assert.equal(panel.getAttribute('aria-disabled'), 'true');
+    fx.state.player.targetId = b.id;
+    fx.steps(4);
+    assert.match(name.textContent, /Tongs/);
+    assert.equal(panel.classList.contains('sf-target--lost'), false);
+    b.alive = false;
+    fx.state.player.targetId = null;
+    fx.steps(4);
+    assert.match(name.textContent, /Tongs.*Lost/);
+    fx.steps(20, .1);
+    assert.equal(panel.style.display, 'none');
+  } finally { fx.restore(); }
+});
+
+test('the missile lamp follows the active attacker without firing a second drive interlock', () => {
+  const fx = mountLeanFixture();
+  try {
+    const { bus, state } = fx;
+    const alerts = createAlerts({ bus, state });
+    const system = Object.assign(Object.create(weapons), { bus, _playerIncomingLock: false });
+    const edges = [];
+    bus.on('combat:lockChanged', p => edges.push(p.locked));
+    const first = addThreat(fx, 'a', 'Hammer');
+    const second = addThreat(fx, 'b', null);
+    const read = () => {
+      system._publishIncomingLock(state);
+      alerts.tick(1 / 60);
+      return [...fx.doc.querySelectorAll('.sf-alert__text')].map(el => el.textContent).join(' ');
+    };
+    assert.match(read(), /Missile lock.*Hammer/);
+    first.alive = false;
+    assert.match(read(), /Missile lock.*Unknown attacker/);
+    assert.deepEqual(edges, [true]);
+    second.alive = false;
+    assert.doesNotMatch(read(), /Missile lock/);
+    assert.deepEqual(edges, [true, false]);
+  } finally { fx.restore(); }
 });
 
 test('lean: the card subject is the hull on the Massline when nothing is selected', () => {

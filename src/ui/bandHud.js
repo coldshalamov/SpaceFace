@@ -297,12 +297,6 @@ export function createBandHud(ctx, options = {}) {
 
   function update() {
     if (destroyed) return;
-    const own = state.bandRadio || {};
-    const channelId = status && status.channelId !== undefined ? status.channelId : own.channelId;
-    const effectiveId = status && status.effectiveChannelId || own.effectiveChannelId;
-    const sourceId = status && status.sourceId || own.effectiveSourceId;
-    const strength = clamp01(finite(status && status.signalStrength, finite(own.signalStrength, 0)));
-    const silence = !!(status && status.silence) || sourceId === 'planet_hush';
     // A live Swarm round has no band: the arena's own radio is off and the chip's "RADIO OFF"
     // (or a tuned channel from the campaign) is an open-world control the room cannot use
     // (SWARM-LEAK-01). Gate at the source so the chip is never painted, not hidden by a class.
@@ -310,6 +304,15 @@ export function createBandHud(ctx, options = {}) {
     const hidden = !(state.mode === 'flight' && !(state.ui && state.ui.docked))
       || isSwarmGlass(state)
       || hudAttention === 'fight' || hudAttention === 'teach';
+    setHidden(root, hidden);
+    if (hidden) { closeTuner(); return; }
+    const own = state.bandRadio || {};
+    const channelId = status && status.channelId !== undefined ? status.channelId : own.channelId;
+    const effectiveId = status && status.effectiveChannelId || own.effectiveChannelId;
+    const sourceId = status && status.sourceId || own.effectiveSourceId;
+    const strength = clamp01(finite(status && status.signalStrength, finite(own.signalStrength, 0)));
+    const silence = !!(status && status.silence) || sourceId === 'planet_hush';
+
 
     // Strength is published at 5 Hz but renders in four threshold buckets: the formatted
     // projection below is bucketed here (signalLabel) and the binder drops every write
@@ -334,7 +337,6 @@ export function createBandHud(ctx, options = {}) {
     const effectiveChannel = effectiveId || 'off';
     const shownText = refusalLine || text;
     lastShownText = shownText;
-    setHidden(root, hidden);
     setAttr(button, 'data-off', dataOff);
     setAttr(button, 'data-silence', dataSilence);
     setAttr(button, 'title', `Choose a radio channel. ${bandKeyLabel} cycles channels.`);
@@ -352,8 +354,7 @@ export function createBandHud(ctx, options = {}) {
       setAttr(button, 'aria-live', 'off');
       setAttr(button, 'aria-label', ariaLabel);
     }
-    if (hidden) closeTuner();
-    else paintTuner(channelId, shownText);
+    paintTuner(channelId, shownText);
   }
 
   function destroy() {

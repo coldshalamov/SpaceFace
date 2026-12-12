@@ -14,6 +14,7 @@
 //      mirror AND any parallel short-status toast that matches VOICE_OWNED_ALERT_TEXTS, so the
 //      voice is not duplicated bottom-right or via a second live region.
 //
+import { targetDisplayName } from './targetPanel.js';
 import { SEV_RANK } from './stageSeverity.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { stationName } from './sectorLawPresenter.js';
@@ -725,10 +726,15 @@ export function createAlerts(ctx) {
   // stay visible while the lock holds, so it stays a pill, not a one-shot voice. The emitter
   // fires only on lock CHANGE, so the pill carries ttl:Infinity; clear('lock') on unlock is
   // the only exit (a finite ttl let it expire mid-lock and blink on jittery re-acquire).
-  bus.on('combat:lockChanged', ({ locked }) => {
-    if (locked) raise({ key: 'lock', sev: 'danger', text: 'Missile lock', ttl: Infinity });
-    else clear('lock');
-  });
+  function updateLock({ locked, shooterId }) {
+    if (!locked) { clear('lock'); return; }
+    const source = ctx.state?.entities?.get?.(shooterId);
+    const name = source?.alive !== false && source?.type === 'ship' ? targetDisplayName(source) : null;
+    const attacker = name && name !== 'Unidentified' && name !== '—' ? name : 'Unknown attacker';
+    raise({ key: 'lock', sev: 'danger', text: 'Missile lock · ' + attacker, ttl: Infinity });
+  }
+  bus.on('combat:lockChanged', updateLock);
+  bus.on('combat:lockSourceChanged', updateLock);
   // cargo-full: arbiter owns the short status line. floatingText may still emit a parallel
   // toast('Hold full. Dock to sell.') — toasts.js drops it via isVoiceOwnedAlertToast. Numeric/loot floaters
   // are untouched. Tutorial longform ("Cargo hold full! Dock…") stays on the tutorial channel.

@@ -1443,7 +1443,7 @@ export const weapons = {
   _publishIncomingLock(state) {
     const playerId = state && state.playerId;
     let locked = false;
-    let shooterId = null;
+    let shooterId = null, shooterLife = null;
     if (playerId != null) {
       const ships = (state.entityIndex && (state.entityIndex.weaponShips || state.entityIndex.ships))
         || state.entityList;
@@ -1454,14 +1454,20 @@ export const weapons = {
         if (combat.lockTarget === playerId && (combat.lockProgress || 0) >= 1) {
           locked = true;
           shooterId = e.id;
+          shooterLife = targetIdentityGeneration(e);
           break;
         }
       }
     }
-    if (locked === this._playerIncomingLock) return;
+    const handoff = locked === this._playerIncomingLock;
+    if (handoff && (!locked || (shooterId === this._lockShooterId && shooterLife === this._lockShooterLife))) return;
     this._playerIncomingLock = locked;
+    this._lockShooterId = shooterId;
+    this._lockShooterLife = shooterLife;
     if (this.bus) {
-      this.bus.emit('combat:lockChanged', {
+      // A different seeker holding the same lock only renames the lamp. It must
+      // never trip the drive interlock or replay onboarding a second time.
+      this.bus.emit(handoff ? 'combat:lockSourceChanged' : 'combat:lockChanged', {
         locked,
         targetId: playerId,
         shooterId,
