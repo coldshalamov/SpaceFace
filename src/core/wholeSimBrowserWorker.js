@@ -236,7 +236,7 @@ function configureLeanTransport(msg, result = null) {
     try {
       const table = msg.renderTable ?? createRenderTable({ transfer: true });
       renderTableWriter = createRenderTableWriter(table, {
-        actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition,
+        actors: appendCombatActorRows, acquisition: fillCombatLineAcquisition, vitals: host.tableVitals,
         archetypeOf: renderTableArchetypeOf,
         // Beams, the tether line and projectiles are written from the same state, in the same
         // seqlock window, as the poses they connect (the committed frame's own fillers).
@@ -1531,11 +1531,8 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
     : mainAckJournalEnd;
   if (lean.enabled) lean.boundaries.length = 0;
 
-  // NO-FREEZE world speed (allocation): the reliable read-model detail (entity vitals walk and
-  // the domain diff) is the largest per-directive allocator (~180 KB/step measured). Both are
-  // shadow/diff based, so building them at most every LOCAL_DETAIL_INTERVAL_MS defers changes
-  // without losing any; motion and the player's dials ride the pose table every step. Any
-  // directive that carries commands, explicit steps, or runs paused builds them at once.
+  // Numeric dials travel with every pose. Domain and aux mirrors are
+  // independent of presentation and flush immediately on direct commands.
   const detailNow = localNowMs();
   const commandsNeedDetail = commands.length > 0
     && localCommandsNeedDetail(commands);
@@ -1567,6 +1564,10 @@ async function runLocalClockTick(force = false, explicitSteps = 0, publishReply 
   const turn = await openSimulationTurn(directive);
   if (lean.enabled && ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
   await advanceSimulationTurn(turn);
+  // A dock repair or fitting can complete on a turn with no physics step.
+  // Refresh the gauges once on that command. Never overwrite a sealed restore.
+  if (host.tableVitals && commandsNeedDetail && startCount === localClock.stepCount
+      && !continueAdmissionHeld() && !pendingContinuePicture) publishRenderRoster(host.state, host.journal);
   applyContinueAdmissionReady(continueAdmissionReady, 'clockCommand', true);
   postFlightActionReceipts();
   let reply = projectSimulationTurn(turn);

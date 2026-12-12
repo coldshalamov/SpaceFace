@@ -404,120 +404,175 @@ export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = nu
     if (e.boost.energy !== undefined) fields.boostEnergy = e.boost.energy;
     if (e.boost.max !== undefined) fields.boostMax = e.boost.max;
   }
+  writeColdVitals(e, krakenFrame, state, (key, value) => { fields[key] = value; });
+  // R12 aim tag: posture and body mass ride the vitals diff with explicit clear values (false / 0), so a body
+  // that turns dynamic again (the Orchard pod after release) stops reading ANCHOR on the main lane.
+  fields.fixedBody = ropeFixedValue(e);
+  fields.bodyMassT = ropeBodyMassValue(e);
+  return fields;
+}
+
+function writeColdVitals(e, krakenFrame, state, set, previous = null) {
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
   if (data) {
     const machine = data.machine;
     if (machine) {
-      fields.machineRepairing = Boolean(machine.repairing);
-      fields.machineWorking = Boolean(machine.working);
+      set('machineRepairing', Boolean(machine.repairing));
+      set('machineWorking', Boolean(machine.working));
     }
     const machineLife = type === 'machine' && machine ? machineVisualLife(e) : null;
     if (machineLife != null) {
-      fields.machineVisualLife = machineLife;
-      fields.machineVisualInterrogating = machine.interrogating === true;
-      fields.machineVisualAwakened = machine.awakened === true;
-      fields.machineVisualAwake = machine.awake === true;
-      fields.machineVisualScanning = machineVisualScanning(machine);
-      fields.machineVisualCollecting = machine.collectId != null;
+      set('machineVisualLife', machineLife);
+      set('machineVisualInterrogating', machine.interrogating === true);
+      set('machineVisualAwakened', machine.awakened === true);
+      set('machineVisualAwake', machine.awake === true);
+      set('machineVisualScanning', machineVisualScanning(machine));
+      set('machineVisualCollecting', machine.collectId != null);
     }
-    if (type === 'mine') fields.mineArmed = data.armed === true;
+    if (type === 'mine') set('mineArmed', data.armed === true);
     if (type === 'projectile' && data.kind === 'missile') {
-      fields.seekerSourceGeneration = e.occupantGeneration ?? null;
-      fields.seekerTargetId = data.targetId ?? null;
-      fields.seekerTargetGeneration = data.targetGeneration ?? null;
-      fields.seekerTurnRate = Number.isFinite(data.turnRate) ? data.turnRate : 0;
-      fields.seekerDiverted = data.diverted === true;
-      fields.seekerGuidanceBroken = data.guidanceBroken === true;
+      set('seekerSourceGeneration', e.occupantGeneration ?? null);
+      set('seekerTargetId', data.targetId ?? null);
+      set('seekerTargetGeneration', data.targetGeneration ?? null);
+      set('seekerTurnRate', Number.isFinite(data.turnRate) ? data.turnRate : 0);
+      set('seekerDiverted', data.diverted === true);
+      set('seekerGuidanceBroken', data.guidanceBroken === true);
     }
     const specialistFrame = (data.swarmSpecialist || data.lootTableId || data.enemyTypeId)
       ? swarmSpecialistFrameValue(e) : VITAL_SHADOW_MISSING;
-    if (specialistFrame !== VITAL_SHADOW_MISSING) fields.swarmSpecialistFrame = specialistFrame;
+    if (specialistFrame !== VITAL_SHADOW_MISSING) set('swarmSpecialistFrame', specialistFrame);
+    else if (previous?.swarmSpecialistFrame != null) set('swarmSpecialistFrame', null);
     const riderTell = (data.swarmAffix === 'rider' || data.swarmAffix2 === 'rider')
       ? riderTellValue(e, state) : VITAL_SHADOW_MISSING;
-    if (riderTell !== VITAL_SHADOW_MISSING) fields.swarmRideTell = riderTell;
-    const ruckusPose = data.ruckusPart ? ruckusVisualPoseValue(e) : null;
-    if (ruckusPose) fields.ruckusVisualPose = ruckusPose;
-    if (typeof data.scanLabel === 'string') fields.dataScanLabel = data.scanLabel;
+    if (riderTell !== VITAL_SHADOW_MISSING) set('swarmRideTell', riderTell);
+    const ruckusPose = data.ruckusPart ? ruckusVisualPoseValue(e, previous?.ruckusVisualPose) : null;
+    if (ruckusPose) set('ruckusVisualPose', ruckusPose);
+    if (typeof data.scanLabel === 'string') set('dataScanLabel', data.scanLabel);
     // Wreck concealment reads data.scanned — it flips after spawn, so it rides vitals like scanLabel.
-    if (data.scanned !== undefined) fields.dataScanned = data.scanned === true;
+    if (data.scanned !== undefined) set('dataScanned', data.scanned === true);
     if (type === 'beacon' && data.storyPropKind === 'claim_beacon' && Number.isFinite(data.expireAt)) {
-      fields.dataBeaconExpireAt = data.expireAt;
+      set('dataBeaconExpireAt', data.expireAt);
     }
     const ecology = data.ecology;
     if (ecology) {
-      fields.ecologyName = data.name ?? null;
-      fields.ecologyScanLabel = data.scanLabel ?? null;
-      fields.ecologySignalKind = data.scannerSignalKind ?? null;
-      fields.ecologyDisguised = ecology.disguised === true;
+      set('ecologyName', data.name ?? null);
+      set('ecologyScanLabel', data.scanLabel ?? null);
+      set('ecologySignalKind', data.scannerSignalKind ?? null);
+      set('ecologyDisguised', ecology.disguised === true);
     }
     const faunaLife = type === 'fauna' && ecology ? faunaVisualLife(e) : null;
     if (faunaLife != null) {
-      fields.ecologyVisualLife = faunaLife;
-      fields.ecologyVisualSpeciesId = typeof ecology.speciesId === 'string' ? ecology.speciesId : null;
-      fields.ecologyVisualDriveState = typeof ecology.driveState === 'string' ? ecology.driveState : null;
-      fields.ecologyVisualNurseryMode = typeof ecology.nurseryMode === 'string' ? ecology.nurseryMode : null;
-      fields.ecologyVisualMembers = Number.isFinite(ecology.visibleMembers) ? ecology.visibleMembers : null;
+      set('ecologyVisualLife', faunaLife);
+      set('ecologyVisualSpeciesId', typeof ecology.speciesId === 'string' ? ecology.speciesId : null);
+      set('ecologyVisualDriveState', typeof ecology.driveState === 'string' ? ecology.driveState : null);
+      set('ecologyVisualNurseryMode', typeof ecology.nurseryMode === 'string' ? ecology.nurseryMode : null);
+      set('ecologyVisualMembers', Number.isFinite(ecology.visibleMembers) ? ecology.visibleMembers : null);
     }
-    if (data.nemesis) fields.nemesisLivingHullJson = livingHullWireRecord(data.livingHull);
+    if (data.nemesis) set('nemesisLivingHullJson', livingHullWireRecord(data.livingHull));
     const cm = data.cm;
     if (cm) {
-      fields.cmEffectId = cm.effect ? countermeasureEffectId(cm.effect) : null;
-      fields.cmEffectKind = cm.effect?.cfg?.kind ?? null;
-      fields.cmEffectX = cm.effect?.originX ?? null;
-      fields.cmEffectZ = cm.effect?.originZ ?? null;
-      fields.cmEffectT = cm.effectT || 0;
+      set('cmEffectId', cm.effect ? countermeasureEffectId(cm.effect) : null);
+      set('cmEffectKind', cm.effect?.cfg?.kind ?? null);
+      set('cmEffectX', cm.effect?.originX ?? null);
+      set('cmEffectZ', cm.effect?.originZ ?? null);
+      set('cmEffectT', cm.effectT || 0);
     }
     const ai = data.ai;
     if (ai && typeof ai === 'object') {
-      fields.aiFsm = typeof ai.fsm === 'string' && ai.fsm
+      set('aiFsm', typeof ai.fsm === 'string' && ai.fsm
         ? ai.fsm
-        : (typeof ai.state === 'string' && ai.state ? ai.state : null);
+        : (typeof ai.state === 'string' && ai.state ? ai.state : null));
     }
     if (type === 'ship' && data.activityActorSlotId === 'pallas_seam_miner' && hasPallasSeamWorkLight(e)) {
-      fields.pallasSeamCutting = data.minerShiftActive === true;
-      fields.pallasSeamStandbyTick = pallasSeamStandbyTick(e);
+      set('pallasSeamCutting', data.minerShiftActive === true);
+      set('pallasSeamStandbyTick', pallasSeamStandbyTick(e));
     }
     if (type === 'ship' && (data.activityActorSlotId === 'helios_seam_miner' || data.activityActorSlotId === 'helios_starter_cutter')) {
-      fields.heliosCuttingActive = heliosCuttingValue(e);
-      fields.heliosCuttingLife = e.occupantGeneration ?? null;
-      fields.heliosCuttingJobId = data.jobId ?? null;
-      fields.heliosCuttingRecordId = data.worldRecordId ?? null;
-      fields.heliosCuttingSlotId = data.activityActorSlotId;
+      set('heliosCuttingActive', heliosCuttingValue(e));
+      set('heliosCuttingLife', e.occupantGeneration ?? null);
+      set('heliosCuttingJobId', data.jobId ?? null);
+      set('heliosCuttingRecordId', data.worldRecordId ?? null);
+      set('heliosCuttingSlotId', data.activityActorSlotId);
     }
     const ninthLife = type === 'payload' && data.ninthMouthRole ? ninthMouthLightLife(e) : null;
     if (ninthLife != null) {
       for (let k = 0; k < NINTH_MOUTH_LIGHT_VITAL_KEYS.length; k++) {
         const key = NINTH_MOUTH_LIGHT_VITAL_KEYS[k];
-        fields[key] = ninthMouthLightVitalValue(e, key, ninthLife);
+        set(key, ninthMouthLightVitalValue(e, key, ninthLife));
       }
     }
     const wardLife = data.lanternWardId != null ? lanternWardPresentationLife(e) : null;
     if (wardLife != null) {
       for (let k = 0; k < LANTERN_WARD_VITAL_KEYS.length; k++) {
         const key = LANTERN_WARD_VITAL_KEYS[k];
-        fields[key] = lanternWardVitalValue(e, key, wardLife);
+        set(key, lanternWardVitalValue(e, key, wardLife));
       }
     }
     for (let k = 0; k < AUTHORED_MOTION_FRAME_FIELDS.length; k++) {
       const key = AUTHORED_MOTION_FRAME_FIELDS[k];
+      if (e[key] === undefined) continue;
       const value = authoredMotionFrameValue(e, key);
-      if (value !== VITAL_SHADOW_MISSING) fields[key] = value;
+      if (value !== VITAL_SHADOW_MISSING) set(key, value);
     }
     const mawRadius = type === 'station' || data.mawWorksite != null || data.mawSlot != null
       ? mawPresentationRadius(e) : VITAL_SHADOW_MISSING;
-    if (mawRadius !== VITAL_SHADOW_MISSING) fields.mawPresentationRadius = mawRadius;
+    if (mawRadius !== VITAL_SHADOW_MISSING) set('mawPresentationRadius', mawRadius);
     const orchardPod = data.orchardKind === 'pod' ? orchardPodPublicValue(e) : VITAL_SHADOW_MISSING;
-    if (orchardPod !== VITAL_SHADOW_MISSING) fields.orchardPodPublic = orchardPod;
+    if (orchardPod !== VITAL_SHADOW_MISSING) set('orchardPodPublic', orchardPod);
   } else if (type === 'mine') {
-    fields.mineArmed = false;
+    set('mineArmed', false);
   }
-  if (krakenFrame !== VITAL_SHADOW_MISSING) fields.ironKrakenMotionFrame = krakenFrame;
-  // R12 aim tag: posture and body mass ride the vitals diff with explicit clear values (false / 0), so a body
-  // that turns dynamic again (the Orchard pod after release) stops reading ANCHOR on the main lane.
-  fields.fixedBody = ropeFixedValue(e);
-  fields.bodyMassT = ropeBodyMassValue(e);
-  return fields;
+  if (krakenFrame !== VITAL_SHADOW_MISSING) set('ironKrakenMotionFrame', krakenFrame);
+}
+
+// The table already visits each live body. Keep just the rare presentation
+// facts on its owner and send one complete changed family per life per turn.
+// No numeric snapshots, periodic roster census or retirement sweep.
+export function createRenderVitalEvents() {
+  const facts = new WeakMap();
+  const pending = new Map();
+  let fields;
+  let changed;
+  function set(key, value) {
+    if (fields?.[key] === value) return;
+    if (!fields) fields = {};
+    fields[key] = value;
+    changed = true;
+  }
+  function visit(state, entity, spawning = false) {
+    const generation = entity.occupantGeneration;
+    if (!Number.isSafeInteger(generation) || generation < 1) return;
+    let record = facts.get(entity);
+    if (record?.generation !== generation) record = null;
+    fields = record?.fields;
+    changed = false;
+    const data = entity.data;
+    writeColdVitals(entity, krakenMotionFrame(state, entity), state, set, fields);
+    if (!fields) return;
+    if (fields.swarmSpecialistFrame != null && !data) set('swarmSpecialistFrame', null);
+    if (fields.swarmRideTell != null && data?.swarmAffix !== 'rider' && data?.swarmAffix2 !== 'rider')
+      set('swarmRideTell', -generation);
+    if (fields.ironKrakenMotionFrame != null && !data?.ironKraken) set('ironKrakenMotionFrame', null);
+    if (fields.mawPresentationRadius != null && !isIntactMawWorksiteBody(entity)) set('mawPresentationRadius', null);
+    if (spawning) pending.delete(entity.id);
+    if (!changed) return;
+    if (!record) {
+      record = { entity, generation, fields };
+      facts.set(entity, record);
+    }
+    if (!spawning) pending.set(entity.id, record);
+  }
+  function drain(state) {
+    const out = [];
+    for (const [id, record] of pending) {
+      if (state.entities.get(id) !== record.entity || record.entity.occupantGeneration !== record.generation) continue;
+      out.push([id, { ...record.fields }, record.generation]);
+    }
+    pending.clear();
+    return out;
+  }
+  return { visit, drain, remoteThrottle: remoteEngineThrottleOf };
 }
 
 // `collectEntityVitals` ships the complete scalar row only when one of these
@@ -906,6 +961,8 @@ const VITAL_RETIRED_SCRATCH = { kraken: false, specialist: false, rider: false, 
 function entityInfoBlock(state, entityId, host) {
   const e = resolveWorldPresentationEntity(state, entityId);
   if (!e) return null;
+  // Spawn already ships all fields, superseding this life's pending change.
+  host.tableVitals?.visit(state, e, true);
   let dressingSourceIdentity;
   if (e.dressingResident === true) {
     dressingSourceIdentity = host.dressingSourceIdentities.get(e);
@@ -1239,15 +1296,15 @@ export function createCeresReceiptProjection(state, bus, nativePhysics = () => n
   const offLoad = bus.on('save:loaded', seed);
   seed();
 
-  function append(vitals, generation) {
+  function append(vitals, generation, tableFed = false) {
     if (workset.size === 0) return;
     const native = nativePhysics();
     function write(entity, fields, key, value) {
       const index = vitals.findIndex((entry) => entry[0] === entity.id);
-      if (!fields) fields = index >= 0 ? vitals[index][1] : entityVitalsOf(entity, krakenMotionFrame(state, entity), state);
+      if (!fields) fields = index >= 0 ? vitals[index][1] : tableFed ? {} : entityVitalsOf(entity, krakenMotionFrame(state, entity), state);
       fields[key] = value;
       if (index >= 0) vitals[index][1] = fields;
-      else vitals.push([entity.id, fields]);
+      else vitals.push(tableFed ? [entity.id, fields, entity.occupantGeneration] : [entity.id, fields]);
     }
 
     for (const [id, entry] of workset) {
@@ -1260,13 +1317,13 @@ export function createCeresReceiptProjection(state, bus, nativePhysics = () => n
       const role = ceresWorkfleetRoleForEntity(entity);
       entry.role = role;
       if (role === 'cradle') {
-        write(entity, entityVitalsOf(entity, krakenMotionFrame(state, entity), state), 'ceresCradlePublic', {
+        write(entity, null, 'ceresCradlePublic', {
           receipt: readCeresCradlePublicLayout(entity, state, native, generation),
           layout: entity.data?.ceresWorkfleetCradleLayout ?? null,
           itineraryLayout: entity.data?.itinerary?.ceresWorkfleet?.cradleLayout ?? null,
         });
       } else if (role === 'breaker' || role === 'cutterHead') {
-        write(entity, entityVitalsOf(entity, krakenMotionFrame(state, entity), state), 'ceresWorkfleetPublic', {
+        write(entity, null, 'ceresWorkfleetPublic', {
           receipt: readCeresWorkfleetPublicActuation(entity, state, generation, native),
           playerOwned: entity.playerOwned === true, dataPlayerOwned: entity.data?.playerOwned === true,
           controlled: !!entity.data?.controlLease, disabled: entity.data?.disabled === true,
@@ -1572,6 +1629,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     liveStep: null,
     tickBoundary: null,       // wire-side input boundary (production)
     inputPublishes: [],       // per-step publish records drained onto the reply
+    tableVitals: null,
     vitalShadow: new Map(),   // entityId -> current-life comparison record
     vitalSeen: new Set(),     // reused membership scratch for vitalShadow cleanup
     scheduledVitals: null,
@@ -2863,8 +2921,10 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     host.registry = registry;
     host.ceresReceiptProjection?.dispose();
     host.ceresReceiptProjection = createCeresReceiptProjection(state, host.bus, () => registry.get('physics')?._sg02);
+    host.tableVitals = msg.combatDrawTransport && typeof onFlightCommit === 'function'
+      ? createRenderVitalEvents() : null;
     host.scheduledVitals?.dispose();
-    host.scheduledVitals = createScheduledVitalProjection(state, host.bus, host.vitalShadow, () => state.run?.ruleset === SWARM_RULESET);
+    host.scheduledVitals = host.tableVitals ? null : createScheduledVitalProjection(state, host.bus, host.vitalShadow, () => state.run?.ruleset === SWARM_RULESET);
     // Sim-shaped facade for shared call sites (drain ctx, rpc handlers).
     host.sim = { helpers, spawn: (spec) => runtime.spawn(spec) };
 
@@ -2937,8 +2997,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     journal.markTransferredThrough(host.committedJournalSequence);
     const initAux = diffAuxTables(host.state);
     const initDomains = diffDomains(host.state, host.domainDiffSeq++);
-    // Vitals shadow primes on init — spawnInfo vitals already carry the fields.
-    collectEntityVitals(host.state, host.vitalShadow, host.vitalSeen, true);
+    if (!host.tableVitals) collectEntityVitals(host.state, host.vitalShadow, host.vitalSeen, true);
     host.ready = true;
     return {
       lifecycleGeneration: host.lifecycleGeneration,
@@ -3500,16 +3559,18 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     const vitalsMode = msg.vitalsMode === 'scheduled' && state.run?.ruleset !== SWARM_RULESET
       ? (replyDetail ? 'full' : 'none') : msg.vitalsMode ?? (replyDetail ? 'full' : 'none');
     let entityVitals = production ? [] : null;
-    if (production && vitalsMode === 'scheduled') {
+    if (production && host.tableVitals) {
+      entityVitals = host.tableVitals.drain(state);
+    } else if (production && vitalsMode === 'scheduled') {
       entityVitals = host.scheduledVitals.collect();
     } else if (production && vitalsMode === 'full') {
       entityVitals = collectEntityVitals(state, host.vitalShadow, host.vitalSeen, true);
       host.scheduledVitals.clearEvents();
     }
     // Native readiness and role clears travel on each reply, including light replies.
-    if (production) host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration);
+    if (production) host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration, !!host.tableVitals);
     replyRow('lane.reply.vitals');
-    const aux = diffAuxTables(state);
+    const aux = replyDetail || !host.tableVitals ? diffAuxTables(state) : { upserts: [], removals: [] };
     host.auxUpsertsTotal += aux.upserts.length;
     host.auxRemovalsTotal += aux.removals.length;
     replyRow('lane.reply.aux');

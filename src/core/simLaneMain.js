@@ -68,7 +68,7 @@ import { RACING_RECORD_STORAGE_KEY } from '../systems/racingSteer.js';
 import { RACING_GHOST_STORAGE_KEY } from '../systems/racingGhosts.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
-  createRenderTableReader, getActiveRenderTable, setActiveRenderTable, RENDER_ROW,
+  applyRenderVitals, createRenderTableReader, getActiveRenderTable, setActiveRenderTable, RENDER_ROW,
 } from './renderTable.js';
 import { SimEventRingConsumer } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
@@ -1294,13 +1294,13 @@ export function createSimLaneRuntime({
       if (occupant > 0 && Number.isSafeInteger(row.occupantGeneration) && row.occupantGeneration !== occupant) continue;
       const life = rosterFromTable && leanActive && lean.lifeOf(row.id);
       if (life && life.gen !== rows[o + RENDER_ROW.GENERATION]) continue;
-      if (!rosterFromTable && actorPoseForFacade(row) && combatActorView.coverageTick >= snap.tick) continue;
+      if (rosterFromTable) {
+        if (!applyRenderVitals(row, rows, o)) continue;
+        if (row.vel) row.vel.y = rows[o + RENDER_ROW.VY];
+      } else if (actorPoseForFacade(row) && combatActorView.coverageTick >= snap.tick) continue;
       applyFacadeHotFields(row, rows[o + 3], rows[o + 4], rows[o + 5], rows[o + 6],
         rows[o + 7], rows[o + 8], rows[o + 9], rows[o + 10], rows[o + 11],
-        rosterFromTable ? rows[o + RENDER_ROW.HULL] : undefined,
-        rosterFromTable ? rows[o + RENDER_ROW.SHIELD] : undefined,
-        rosterFromTable ? rows[o + RENDER_ROW.THROTTLE] : undefined);
-      if (rosterFromTable && row.vel && rows[o + RENDER_ROW.VY] !== undefined) row.vel.y = rows[o + RENDER_ROW.VY];
+        undefined, undefined, rosterFromTable ? rows[o + RENDER_ROW.THROTTLE] : undefined);
       touched++;
     }
     const player = snap.playerId > 0 ? entities.get(snap.playerId) : null;

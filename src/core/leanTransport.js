@@ -478,7 +478,10 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         break;
       case C_VITALS: {
         flushStructural();
-        const { payload: fields, envelope } = restoreLeanPayload(rec.payload, ['entityId']);
+        const { payload: fields, envelope } = restoreLeanPayload(rec.payload, ['entityId', 'occupantGeneration']);
+        // An old ring event can drain after a new spawn reused its id.
+        if (envelope?.occupantGeneration != null
+            && entities.get(envelope.entityId)?.occupantGeneration !== envelope.occupantGeneration) break;
         const row = [envelope ? envelope.entityId : null, fields];
         vitalsScratch[0] = row;
         lane.applyVitals(vitalsScratch, turnLifecycle());

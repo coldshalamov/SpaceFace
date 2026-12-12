@@ -127,7 +127,8 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
   if (Array.isArray(reply?.entityVitals)) {
     for (const row of reply.entityVitals) {
       producer.writeRecord(EVENT_KIND.VITALS, endTick, Array.isArray(row)
-        ? leanPayload(row[1], null, { entityId: row[0] })
+        ? leanPayload(row[1], null, row.length > 2
+          ? { entityId: row[0], occupantGeneration: row[2] } : { entityId: row[0] })
         : leanPayload(row));
     }
   }

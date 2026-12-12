@@ -44,10 +44,10 @@
 // part of the newest slot. Credit limits messages, never simulation steps.
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 5;
+export const RENDER_TABLE_VERSION = 6;
 export const RENDER_TABLE_SLOTS = 8;
 export const RENDER_TABLE_DEFAULT_CAPACITY = 4096;
-export const RENDER_ROW_STRIDE = 36;
+export const RENDER_ROW_STRIDE = 49;
 // Combat groups. Strides equal COMBAT_DRAW_BEAM / COMBAT_DRAW_ATTACHMENT / COMBAT_DRAW_ROW STRIDE in
 // runtime/combatDrawPacket.js (a test pins that); this module imports nothing so both realms load it.
 export const RENDER_BEAM_STRIDE = 12;
@@ -72,6 +72,9 @@ export const RENDER_ROW = Object.freeze({
   HULL_VALUE: 25, HULL_MAX: 26, SHIELD_VALUE: 27, SHIELD_MAX: 28,
   RADIUS: 29, VY: 30, BIRTH_TICK: 31, VISUAL_KEY: 32, APPEARANCE_REVISION: 33,
   VISUAL_FLAGS: 34, OWNER_ID: 35,
+  CAP: 36, CAP_MAX: 37, FUEL: 38, FUEL_MAX: 39, HEAT: 40, HEAT_MAX: 41,
+  MASS: 42, TTL: 43, BOOST_ENERGY: 44, BOOST_MAX: 45, BODY_MASS: 46,
+  REMOTE_THROTTLE: 47, VITALS: 48,
 });
 // The external picture adapter uses a different row layout. Both are read by
 // the same actor view, with the same identity and interpolation rules.
@@ -97,7 +100,55 @@ export const RENDER_FLAG = Object.freeze({
   CLOAKED: 1 << 3,
   SLEEPING: 1 << 4,
   FREE_ATTITUDE: 1 << 5,
+  FIXED: 1 << 6, COLLIDES: 1 << 7, PLAYER: 1 << 8,
 });
+
+// A zero dial is meaningful, whereas an absent dial must not invent a hull
+// or a shield for a prop. Each life has a presence mask for optional fields.
+const PRESENT = Object.freeze({
+  HULL_VALUE: 1 << 0, HULL_MAX: 1 << 1, SHIELD_VALUE: 1 << 2, SHIELD_MAX: 1 << 3,
+  RADIUS: 1 << 4, TEAM: 1 << 5, CAP: 1 << 6, CAP_MAX: 1 << 7,
+  FUEL: 1 << 8, FUEL_MAX: 1 << 9, HEAT: 1 << 10, HEAT_MAX: 1 << 11,
+  MASS: 1 << 12, TTL: 1 << 13, BOOST_ENERGY: 1 << 14, BOOST_MAX: 1 << 15,
+  COLLIDES: 1 << 16, PLAYER: 1 << 17, SLEEPING: 1 << 18, REMOTE: 1 << 19,
+});
+
+export function applyRenderVitals(row, rows, o) {
+  if (!row || row.id !== rows[o] || row.alive === false
+      || (row.occupantGeneration ?? 0) !== rows[o + RENDER_ROW.OCCUPANT]) return false;
+  const mask = rows[o + RENDER_ROW.VITALS];
+  const flags = rows[o + RENDER_ROW.FLAGS];
+  if (mask & PRESENT.HULL_VALUE) row.hull = rows[o + RENDER_ROW.HULL_VALUE];
+  if (mask & PRESENT.HULL_MAX) row.hullMax = rows[o + RENDER_ROW.HULL_MAX];
+  if (mask & PRESENT.SHIELD_VALUE) row.shield = rows[o + RENDER_ROW.SHIELD_VALUE];
+  if (mask & PRESENT.SHIELD_MAX) row.shieldMax = rows[o + RENDER_ROW.SHIELD_MAX];
+  if (mask & PRESENT.RADIUS) row.radius = rows[o + RENDER_ROW.RADIUS];
+  if (mask & PRESENT.TEAM) row.team = rows[o + RENDER_ROW.TEAM];
+  if (mask & PRESENT.CAP) row.cap = rows[o + RENDER_ROW.CAP];
+  if (mask & PRESENT.CAP_MAX) row.capMax = rows[o + RENDER_ROW.CAP_MAX];
+  if (mask & PRESENT.FUEL) row.fuel = rows[o + RENDER_ROW.FUEL];
+  if (mask & PRESENT.FUEL_MAX) row.fuelMax = rows[o + RENDER_ROW.FUEL_MAX];
+  if (mask & PRESENT.HEAT) row.heat = rows[o + RENDER_ROW.HEAT];
+  if (mask & PRESENT.HEAT_MAX) row.heatMax = rows[o + RENDER_ROW.HEAT_MAX];
+  if (mask & PRESENT.MASS) row.mass = rows[o + RENDER_ROW.MASS];
+  if (mask & PRESENT.TTL) row.ttl = rows[o + RENDER_ROW.TTL];
+  if (mask & (PRESENT.BOOST_ENERGY | PRESENT.BOOST_MAX)) {
+    const boost = row.boost ??= {};
+    if (mask & PRESENT.BOOST_ENERGY) row.boostEnergy = boost.energy = rows[o + RENDER_ROW.BOOST_ENERGY];
+    if (mask & PRESENT.BOOST_MAX) row.boostMax = boost.max = rows[o + RENDER_ROW.BOOST_MAX];
+  }
+  if (mask & PRESENT.REMOTE) {
+    const throttle = rows[o + RENDER_ROW.REMOTE_THROTTLE];
+    row.remoteEngineThrottle = throttle < 0 ? null : throttle;
+  }
+  if (mask & PRESENT.COLLIDES) row.collides = !!(flags & RENDER_FLAG.COLLIDES);
+  if (mask & PRESENT.PLAYER) row.isPlayer = !!(flags & RENDER_FLAG.PLAYER);
+  if (mask & PRESENT.SLEEPING) row.physicsSleeping = !!(flags & RENDER_FLAG.SLEEPING);
+  row.fixedBody = !!(flags & RENDER_FLAG.FIXED);
+  row.bodyMassT = rows[o + RENDER_ROW.BODY_MASS];
+  row.alive = !!(flags & RENDER_FLAG.ALIVE);
+  return true;
+}
 
 // Int32 header cells.
 const H_MAGIC = 0;
@@ -388,6 +439,9 @@ export function createRenderTableWriter(descriptor, options = {}) {
     if (isCloaked(state, e)) flags |= RENDER_FLAG.CLOAKED;
     if (e.physicsSleeping === true) flags |= RENDER_FLAG.SLEEPING;
     if (free) flags |= RENDER_FLAG.FREE_ATTITUDE;
+    if (e.physicsBody?.dynamic === false) flags |= RENDER_FLAG.FIXED;
+    if (e.collides) flags |= RENDER_FLAG.COLLIDES;
+    if (e.isPlayer) flags |= RENDER_FLAG.PLAYER;
     rows[o] = e.id;
     rows[o + RENDER_ROW.GENERATION] = generation;
     rows[o + RENDER_ROW.OCCUPANT] = Number.isSafeInteger(e.occupantGeneration) ? e.occupantGeneration : 0;
@@ -444,6 +498,42 @@ export function createRenderTableWriter(descriptor, options = {}) {
     rows[o + RENDER_ROW.SHIELD_MAX] = finiteOr(shieldMax);
     rows[o + RENDER_ROW.RADIUS] = finiteOr(e.radius);
     rows[o + RENDER_ROW.VISUAL_KEY] = 0;
+    const boost = e.boost;
+    rows[o + RENDER_ROW.CAP] = finiteOr(e.cap);
+    rows[o + RENDER_ROW.CAP_MAX] = finiteOr(e.capMax);
+    rows[o + RENDER_ROW.FUEL] = finiteOr(e.fuel);
+    rows[o + RENDER_ROW.FUEL_MAX] = finiteOr(e.fuelMax);
+    rows[o + RENDER_ROW.HEAT] = finiteOr(e.heat);
+    rows[o + RENDER_ROW.HEAT_MAX] = finiteOr(e.heatMax);
+    rows[o + RENDER_ROW.MASS] = finiteOr(e.mass);
+    rows[o + RENDER_ROW.TTL] = finiteOr(e.ttl);
+    rows[o + RENDER_ROW.BOOST_ENERGY] = finiteOr(boost?.energy);
+    rows[o + RENDER_ROW.BOOST_MAX] = finiteOr(boost?.max);
+    const nativeMass = e.physicsBody?.mass;
+    rows[o + RENDER_ROW.BODY_MASS] = nativeMass > 0 && nativeMass !== e.mass ? finiteOr(nativeMass) : 0;
+    const remote = options.vitals?.remoteThrottle(e, state);
+    rows[o + RENDER_ROW.REMOTE_THROTTLE] = remote ?? -1;
+    rows[o + RENDER_ROW.VITALS] =
+      (e.hull !== undefined ? PRESENT.HULL_VALUE : 0)
+      | (e.hullMax !== undefined ? PRESENT.HULL_MAX : 0)
+      | (e.shield !== undefined ? PRESENT.SHIELD_VALUE : 0)
+      | (e.shieldMax !== undefined ? PRESENT.SHIELD_MAX : 0)
+      | (e.radius !== undefined ? PRESENT.RADIUS : 0)
+      | (e.team !== undefined ? PRESENT.TEAM : 0)
+      | (e.cap !== undefined ? PRESENT.CAP : 0)
+      | (e.capMax !== undefined ? PRESENT.CAP_MAX : 0)
+      | (e.fuel !== undefined ? PRESENT.FUEL : 0)
+      | (e.fuelMax !== undefined ? PRESENT.FUEL_MAX : 0)
+      | (e.heat !== undefined ? PRESENT.HEAT : 0)
+      | (e.heatMax !== undefined ? PRESENT.HEAT_MAX : 0)
+      | (e.mass !== undefined ? PRESENT.MASS : 0)
+      | (e.ttl !== undefined ? PRESENT.TTL : 0)
+      | (boost?.energy !== undefined ? PRESENT.BOOST_ENERGY : 0)
+      | (boost?.max !== undefined ? PRESENT.BOOST_MAX : 0)
+      | (e.collides !== undefined ? PRESENT.COLLIDES : 0)
+      | (e.isPlayer !== undefined ? PRESENT.PLAYER : 0)
+      | (e.physicsSleeping !== undefined ? PRESENT.SLEEPING : 0)
+      | (remote !== undefined ? PRESENT.REMOTE : 0);
   }
 
   // Never crowd the pilot out of the one sealed slot in a densely populated save.
@@ -500,6 +590,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
         fillRow(slots, offset, state, e, generation, archetype);
         const represented = publishActors && actors.writeActor(state, e, slots, offset, ACTOR_ROW);
         if (untracked && !represented) continue;
+        options.vitals?.visit(state, e);
         const occupant = slots[offset + RENDER_ROW.OCCUPANT];
         if (!changed && (count >= prevCount || prevIds[count] !== e.id || prevGens[count] !== generation
           || prevOccupants[count] !== occupant || prevArchetypes[count] !== archetype)) changed = true;
