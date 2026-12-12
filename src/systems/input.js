@@ -427,6 +427,17 @@ const SAMPLED_EDGE_ACTIONS = new Set([
   'cycleBomb', 'cloak', 'travelBurn', 'jettisonLot', 'deployShieldPylon', 'autoFire',
 ]);
 
+// Do not let held menu confirmations fire on the first flight tick. Steering stays live.
+const BIRTH_CONFIRM_CODES = new Set(['Enter', 'NumpadEnter', 'Space']);
+
+function isBirthFencedCode(state, code) {
+  return BIRTH_CONFIRM_CODES.has(code) || actionForCode(state, code) === 'fire';
+}
+
+function birthFenceKeys(host) {
+  return host._birthFenceKeys || (host._birthFenceKeys = Object.create(null));
+}
+
 // Pad verbs that must re-prove a deliberate press after a lifecycle reset (blur, dock, resume).
 // The first connected sample must be neutral before a held button can re-arm an edge verb — a
 // chord physically held across a dock or a tab-hide must not fire the moment the pad publishes
@@ -558,6 +569,16 @@ export function applyFlightKeyEvent(host, event = {}) {
   const keys = host._keys;
   const pressed = event.pressed === true;
   const blocked = event.blocked === true;
+  // Launch-birth fence: a release consumes the fence; a repeat while fenced is still the
+  // outgoing hold and must not re-arm (continuous verbs included). A non-repeat press while
+  // fenced can only follow a lost keyup, so it is a genuine new press and clears the fence.
+  const fence = birthFenceKeys(host);
+  if (!pressed) {
+    if (fence[code]) delete fence[code];
+  } else if (fence[code]) {
+    if (event.repeat === true) return false;
+    delete fence[code];
+  }
   const swallowed = host._swallowedFlightKeys || (host._swallowedFlightKeys = Object.create(null));
   // A held movement key can resume after blur. Discrete actions need a new press to
   // sample the current input context and displayed target or attachment.
@@ -1054,6 +1075,21 @@ export function domMouseDownEvent(host, d = {}) {
   if (d.offCanvas === true || (!host._canvas && d.uiCommand === true)) {
     host._m0 = false; host._m1 = false; host._lineMouseDown = null;
     host._tkRightHeld = false; host._tkLeftDown = false;
+    if (d.button === 0) host._launchMouseHold = true;
+    return;
+  }
+  if (d.button === 0 && host._birthFenceMouse0) {
+    // Still the launch hold from the outgoing context: no level, no edge, until release.
+    host._m0 = false;
+    host._kbmActivityPending = true;
+    return;
+  }
+  if (d.button === 0 && shouldNeutralizeFlightInput(host.state, modalInputActive())) {
+    // A press taken while flight is not admitted belongs to the outgoing context: record
+    // the physical hold for the birth fence instead of arming fire before reveal.
+    host._launchMouseHold = true;
+    host._m0 = false;
+    host._kbmActivityPending = true;
     return;
   }
   if (d.button === 0) {
@@ -1107,6 +1143,8 @@ export function domMouseUpEvent(host, d = {}) {
       pushTelekinesisEdge(host, 'left', false);
     }
     host._m0 = false;
+    host._birthFenceMouse0 = false;
+    host._launchMouseHold = false;
   }
   if (d.button === 1) host._m1 = false;
   if (d.button === 2 && host._tkRightHeld) {
@@ -1157,6 +1195,9 @@ export const input = {
     this._screen = { x: Math.floor(viewportW * 0.5), y: Math.floor(viewportH * 0.5), active: false };
     resetDynamicFlightStick(this, Math.max(1, viewportW), Math.max(1, viewportH));
     this._combatStickPilotRun = null;
+    this._birthFenceKeys = Object.create(null);
+    this._birthFenceMouse0 = false;
+    this._launchMouseHold = false;
     this._m0 = false; this._m1 = false;
     this._tkRightHeld = false; this._tkLeftDown = false; this._tkPending = []; this._selPending = [];
     this._cmHeld = false;
@@ -1621,6 +1662,18 @@ export const input = {
     discardDeviceFlightEdges(this, 'mouse', _reason);
     discardSampledTouchPresses(this);
     this._touchThrow = null;
+    // Remember held fire before clearing the outgoing keys. Blur still allows repeat rearming.
+    if (_reason === 'new-game' || _reason === 'input-context-changed') {
+      const fence = birthFenceKeys(this);
+      const swallowed = this._swallowedFlightKeys;
+      if (swallowed) for (const code in swallowed) {
+        if (swallowed[code] && isBirthFencedCode(this.state, code)) fence[code] = true;
+      }
+      if (keys) for (const code in keys) {
+        if (keys[code] && isBirthFencedCode(this.state, code)) fence[code] = true;
+      }
+      if (this._m0 === true || this._launchMouseHold === true) this._birthFenceMouse0 = true;
+    }
     // Only a real neutral touch descriptor re-arms the worker deck after interruption.
     const touchQuarantine = this._touchPressQuarantine || (this._touchPressQuarantine = Object.create(null));
     for (const action of SAMPLED_TOUCH_PRESS_ACTIONS) touchQuarantine[action] ||= !!this.touch?.actions?.[action]?.held;
@@ -1634,6 +1687,7 @@ export const input = {
     this._clearKeyboardLineGesture();
     abandonTelekinesisGesture(this);
     this._m0 = false;
+    this._launchMouseHold = false;
     this._m1 = false;
     this._wheelLatches = Object.create(null);
     if (this._screen) this._screen.active = false;
