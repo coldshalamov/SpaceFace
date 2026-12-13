@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import {
-  FOUNDRY_LEVEL_PLAN, FOUNDRY_WALL_EDGE_H, FOUNDRY_WALL_FOOT_H, buildFoundryLevelRows, foundryOccupancyBoxes,
+  FOUNDRY_GRATE_TOP_Y, FOUNDRY_LEVEL_PLAN, FOUNDRY_WALL_EDGE_H, FOUNDRY_WALL_FOOT_H, buildFoundryLevelRows, foundryOccupancyBoxes,
 } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { createFoundryEventLight } from '../src/render/arenaSets/foundryEventLight.js';
 import { createFoundryOccupancy } from '../src/render/arenaSets/foundryOccupancy.js';
@@ -84,8 +84,9 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
   assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
 });
 
-// Every row top of the level at HEAD before the edge bands (recorded with a one-off node one-liner).
-const HEAD_ROW_TOPS = [-23.4, -23.22, -23, -22.1, -22, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
+// Every row top of the level at HEAD before the edge bands (recorded with a one-off node one-liner). The start
+// press's solid die bed (top -23.22) left the steel rows for the slat grates, which keep that top.
+const HEAD_ROW_TOPS = [-23.4, -23, -22.1, -22, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
   6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
   44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.1, 52.4, 52.5, 52.8, 53.3, 58, 62, 67.5, 76, 78, 79, 80, 96, 125.1, 126, 131,
   139.65, 140, 145, 153];
@@ -101,6 +102,7 @@ test('T7 structural steel keeps its heights and the new crossed patches stay bel
   }
   const tops = new Set(blocks.filter((_, i) => !patched.has(i)).map(b => Math.round((b[1] + b[4] / 2) * 1000) / 1000));
   for (const top of HEAD_ROW_TOPS) assert.ok(tops.has(top), `a row top at ${top} is gone: walls and machines keep their heights`);
+  assert.equal(Math.round(FOUNDRY_GRATE_TOP_Y * 1000) / 1000, -23.22, 'the slatted die beds sit where the solid bed did');
   const foot = -24 + FOUNDRY_WALL_FOOT_H;
   const wallTops = [24, 44, 62, 80, 96, 125.1, 140, 153, 52, 58, 76, 67.5, 46, 41, 38, 29, 26.5, 14, 12, 18, 16.6, 44.4, 44.5, 44.8, 52.4, 52.5, 52.8];
   const allowed = new Set([foot, ...wallTops.map(t => Math.round((t + FOUNDRY_WALL_EDGE_H) * 1000) / 1000)]);

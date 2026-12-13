@@ -14,6 +14,8 @@ export const BASE_POST_PASS_COUNT = 8; // atmosphere scene ao bloom composite ph
 export const LOOK_RESERVED = Object.freeze({
   'foundry-light-splat-skirt': Object.freeze({ scene: 'foundry', draws: 3, lights: 0, passes: 0, instancedMeshes: 0 }),
   'foundry-shafts': Object.freeze({ scene: 'foundry', draws: 0, lights: 0, passes: 1, instancedMeshes: 0 }),
+  // The slatted die beds and smelter grates (one static draw) and the rams' toothed rack faces (one draw).
+  'fh2-x-art-foundry-press': Object.freeze({ scene: 'foundry', draws: 2, lights: 0, passes: 0, instancedMeshes: 0 }),
   'helios-harbour-underlay': Object.freeze({ scene: 'helios', draws: 4, lights: 0, passes: 0, instancedMeshes: 0 }),
   'helios-berth-lights': Object.freeze({ scene: 'helios', draws: 0, lights: 4, passes: 0, instancedMeshes: 0 }),
 });

@@ -10,7 +10,7 @@
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_FREIGHT_LANE_Z, FOUNDRY_FREIGHT_STRIP_HALF, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
   FOUNDRY_BAYS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_BACK_X, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_SIDES, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_GAPS, FOUNDRY_PARTITION_X,
-  FOUNDRY_RACK_PITCH, FOUNDRY_START_PRESS_ID, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y, planFoundryHall,
+  FOUNDRY_RACK_PITCH, FOUNDRY_TUNNEL_DEPTH, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y, planFoundryHall,
 } from '../../data/foundryHall.js';
 import { hash32 } from '../../core/rng.js';
 
@@ -483,17 +483,48 @@ function dashedLine(rows, layer, x0, z0, x1, z1, width, dash, gap, hexA, hexB = 
   }
 }
 
-function floorZoneRows(plan, steel) {
+/** The top of every slat grate (die beds and smelter mouth grates): the old grate paint layer's face. */
+export const FOUNDRY_GRATE_TOP_Y = PAINT_Y + LAYER.grate + PAINT_H / 2;
+/** A press die bed's slat pitch: six open gaps across the throat, one under each tooth of the ram. */
+export const FOUNDRY_PRESS_BED_GAPS = 6;
+/** A smelter mouth grate's slat pitch, WU. */
+const SMELTER_GRATE_PITCH_WU = 92 / 9;
+
+/**
+ * The slat grates, hall-local: { kind, id, x, z, alongX, length, depth, gaps }. Slats repeat along `length`
+ * (x when alongX), each running across `depth`, with `gaps` real openings between them: a press's die bed across
+ * its throat (the ram's teeth come down into its gaps) and the grate in front of every smelter mouth.
+ */
+function grateRows(plan) {
+  const grates = [];
+  for (const press of plan.presses) {
+    const { x, z } = press.local;
+    const alongX = press.yaw % 2 === 0; // the throat (between the columns) runs along x
+    grates.push({
+      kind: 'press', id: press.id, x, z, alongX,
+      length: 2 * (alongX ? press.halfX : press.halfZ), depth: 2 * (alongX ? press.halfZ : press.halfX),
+      gaps: FOUNDRY_PRESS_BED_GAPS,
+    });
+  }
+  for (const piece of plan.solids) {
+    if (piece.obstacle !== 'smelter') continue;
+    const length = piece.halfX * 2;
+    grates.push({
+      kind: 'smelter', id: piece.id, x: piece.local.x, z: piece.local.z + piece.halfZ + 34, alongX: true,
+      length, depth: 44, gaps: Math.round(length / SMELTER_GRATE_PITCH_WU),
+    });
+  }
+  return grates;
+}
+
+function floorZoneRows(plan) {
   const rows = [];
-  // The flush die bed and striped thresholds show where a body can pass
-  // between the two ends of each press.
+  // Striped thresholds show where a body can pass between the two ends of each press, across the ends
+  // of its slatted die bed (grateRows).
   for (const press of plan.presses) {
     const { x, z } = press.local;
     const { halfX: hx, halfZ: hz } = press;
     const alongX = hx > hz;
-    // The opening press has a steel die bed between its painted hazard strips.
-    const bedRows = press.id === FOUNDRY_START_PRESS_ID ? steel : rows;
-    bedRows.push([x, PAINT_Y + LAYER.grate, z, hx * 2, PAINT_H, hz * 2, LEVEL_COLORS.grate]);
     const tile = 2 * Math.max(hx, hz) / 8;
     for (const side of [-1, 1]) {
       for (let i = 0; i < 8; i++) {
@@ -545,16 +576,6 @@ function floorZoneRows(plan, steel) {
       }
     }
   }
-  // Grates in front of every smelter mouth (south face), slats proud of the grate.
-  for (const piece of plan.solids) {
-    if (piece.obstacle !== 'smelter') continue;
-    const { x, z } = piece.local;
-    const gz = z + piece.halfZ + 34;
-    rows.push([x, PAINT_Y + LAYER.grate, gz, piece.halfX * 2, PAINT_H, 44, LEVEL_COLORS.grate]);
-    for (let t = -piece.halfX + 6; t <= piece.halfX - 6; t += 9) {
-      rows.push([x + t, PAINT_Y + LAYER.slat, gz, 2.4, PAINT_H, 40, LEVEL_COLORS.rib]);
-    }
-  }
   for (const machine of plan.machines) {
     if (machine.kind === 'press') continue;
     const { x, z, halfX: hx, halfZ: hz } = machine;
@@ -602,12 +623,13 @@ export function buildFoundryLevelRows(plan = FOUNDRY_LEVEL_PLAN) {
     lamps.push([sx * (HX + D), FOUNDRY_WALL_TOP_Y.east + 1, z, 5, 2, 18]);
     lamps.push([sx * FOUNDRY_PARTITION_X, FOUNDRY_WALL_TOP_Y.partition + 1, z, 5, 2, 18]);
   }
-  const paint = floorZoneRows(plan, blocks);
+  const paint = floorZoneRows(plan);
+  const grates = grateRows(plan);
   // Every lit lens gets a dark housing under it, in the same machinery batch: a bare emissive card
   // on a machine top or the floor read as a coloured marker, not as a lamp. Its top laps 0.1 into
   // the lens (hidden by it) and stands 0.1 off any surface plane, so no two faces share a plane.
   for (const [x, y, z, w, h, d] of lamps) {
     blocks.push([x, y - h / 2 - 1.1, z, w + 3.2, 2.4, d + 3.2, LEVEL_COLORS.wallDark]);
   }
-  return { blocks, hot, lamps, openings, props, paint, roof, billetRanges, breaches };
+  return { blocks, hot, lamps, openings, props, paint, grates, roof, billetRanges, breaches };
 }

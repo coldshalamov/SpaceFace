@@ -13,7 +13,7 @@ import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuPartic
 import { createHallShafts } from '../post/hallShafts.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
-  FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows, foundryOccupancyBoxes,
+  FOUNDRY_GRATE_TOP_Y, FOUNDRY_LEVEL_PLAN, FOUNDRY_PRESS_BED_GAPS, LEVEL_COLORS, buildFoundryLevelRows, foundryOccupancyBoxes,
 } from './foundryLevelArchitecture.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
@@ -177,6 +177,121 @@ const LIVE_PRESS_LAYOUT = ['foundry_start_press', FOUNDRY_CRUSHER_PRESS.id].map(
   return { press, lamps };
 });
 const LIVE_PRESS_LAMP_ROWS = LIVE_PRESS_LAYOUT.flatMap(layout => layout.lamps);
+
+// fh2-x-art-foundry: the press reads as teeth coming down through slats with live light in the gaps. The die beds
+// and the smelter mouth grates are real slat faces with real openings (the slat strip's own texels on each slat,
+// nothing drawn over a gap), each over a strip of the live heat glow; the live rams carry the toothed rack face,
+// one tooth over each gap of the bed below.
+export const FOUNDRY_PRESS_SLATS_TEXTURE = 'assets/background/foundry-press-slats-x3.webp';
+export const FOUNDRY_PRESS_SLIDER_TEXTURE = 'assets/background/foundry-press-slider-x3.webp';
+// The slat strip (1024 x 128) has a slat every 64 px, centred on multiples of 64 (half slats at both ends). Each slat's
+// measured columns, so a slat face takes exactly its own texels and the black gaps become openings.
+const SLAT_SPANS_PX = [[0, 16], [49, 81], [113, 147], [179, 212], [242, 277], [307, 341], [374, 408], [438, 468],
+  [499, 531], [561, 593], [623, 657], [687, 718], [750, 783], [815, 848], [878, 910], [942, 974], [1006, 1023]];
+const SLAT_PERIOD_PX = 64;
+// Rows 0-19 are the ochre-striped rail, rows 107-127 the bolted rail; the slats run between them.
+const SLAT_TOP_RAIL = 20 / 128;
+const SLAT_BOTTOM_RAIL = 21 / 128;
+// The rack strip: twelve ivory teeth, the first centred 47 px in, one every 84.8 px.
+const RACK_FIRST_TOOTH_PX = 47;
+const RACK_TOOTH_PITCH_PX = 84.8;
+// Slats are dark navy steel: the gain lifts them to read as steel beside the deck plate, not as holes.
+const GRATE_GAIN = 1.6;
+// Ivory teeth sit near paint brightness; held under it so the rack stays a steel face under the stencils.
+const RACK_GAIN = 0.8;
+// The rack face rides just above the ram top and under the ram's stencilled stripe (0.12 up).
+const RACK_LIFT = 0.06;
+// The live heat under every slat grate: dull ember at rest, red on the warning, white-hot on the stroke.
+const GRATE_GLOW_HEX = Object.freeze({ calm: 0x6c231b, warning: 0xff3325, surge: 0xffefd2 });
+const GRATE_GLOW_Y = FOUNDRY_DECK_Y + 0.15;
+
+/** The glow under one grate's open slat span (between its rails): a heat row, hall-local. */
+function grateGlowRow(grate, hex) {
+  const across = grate.depth * (1 - SLAT_TOP_RAIL - SLAT_BOTTOM_RAIL);
+  const centre = grate.depth * (SLAT_BOTTOM_RAIL - SLAT_TOP_RAIL) / 2;
+  return grate.alongX
+    ? [grate.x, GRATE_GLOW_Y, grate.z + centre, grate.length, 0.2, across, hex]
+    : [grate.x + centre, GRATE_GLOW_Y, grate.z, across, 0.2, grate.length, hex];
+}
+
+/** Up-facing quads (x0..x1, z0..z1) with per-corner UVs, wound to face up, in one geometry with a colour lane. */
+function quadGeometry(quads, gain, name) {
+  const positions = new Float32Array(quads.length * 12);
+  const normals = new Float32Array(quads.length * 12);
+  const uvs = new Float32Array(quads.length * 8);
+  const colors = new Float32Array(quads.length * 12).fill(gain);
+  const indices = new Uint32Array(quads.length * 6);
+  quads.forEach(({ x0, x1, z0, z1, y, uv }, i) => {
+    [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].forEach(([x, z], k) => {
+      positions.set([x, y, z], i * 12 + k * 3);
+      normals[i * 12 + k * 3 + 1] = 1;
+      uvs.set(uv[k], i * 8 + k * 2);
+    });
+    const b = i * 4;
+    indices.set([b, b + 2, b + 1, b, b + 3, b + 2], i * 6);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  geometry.name = name;
+  return geometry;
+}
+
+/** One grate-local rectangle (a along the slats' repeat, d across) placed in the hall, with its strip UVs. */
+function grateQuad(grate, a0, a1, d0, d1, u0, u1, v0, v1) {
+  const { x, z, alongX } = grate;
+  // Corners in quad order (x0,z0), (x1,z0), (x1,z1), (x0,z1): u follows the slats' repeat axis, v runs across.
+  return alongX
+    ? { x0: x + a0, x1: x + a1, z0: z + d0, z1: z + d1, y: FOUNDRY_GRATE_TOP_Y, uv: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] }
+    : { x0: x + d0, x1: x + d1, z0: z + a0, z1: z + a1, y: FOUNDRY_GRATE_TOP_Y, uv: [[u0, v0], [u0, v1], [u1, v1], [u1, v0]] };
+}
+
+/** Every slat grate as real faces: two rails the full length and one face per slat, the gaps between them open. */
+export function buildSlatGrateGeometry(grates = LEVEL_ROWS.grates) {
+  const quads = [];
+  for (const grate of grates) {
+    const { length: L, depth: D, gaps } = grate;
+    const pitch = L / gaps;
+    const top = D / 2 - D * SLAT_TOP_RAIL;
+    const bottom = -D / 2 + D * SLAT_BOTTOM_RAIL;
+    const uEnd = gaps * SLAT_PERIOD_PX / 1024;
+    quads.push(grateQuad(grate, -L / 2, L / 2, top, D / 2, 0, uEnd, 1 - SLAT_TOP_RAIL, 1));
+    quads.push(grateQuad(grate, -L / 2, L / 2, -D / 2, bottom, 0, uEnd, 0, SLAT_BOTTOM_RAIL));
+    for (let k = 0; k <= gaps; k++) {
+      const [p0, p1] = SLAT_SPANS_PX[k];
+      // A slat k sits at k pitches along the grate: its texels map back on the same scale, clipped to the ends.
+      const at = px => Math.min(L / 2, Math.max(-L / 2, -L / 2 + pitch * px / SLAT_PERIOD_PX));
+      const a0 = at(k === 0 ? 0 : p0);
+      const a1 = at(k === gaps ? k * SLAT_PERIOD_PX : p1 + 1);
+      const u0 = (k === 0 ? 0 : p0) / 1024;
+      const u1 = (k === gaps ? k * SLAT_PERIOD_PX : p1 + 1) / 1024;
+      if (a1 > a0) quads.push(grateQuad(grate, a0, a1, bottom, top, u0, u1, SLAT_BOTTOM_RAIL, 1 - SLAT_TOP_RAIL));
+    }
+  }
+  return quadGeometry(quads, GRATE_GAIN, 'sf-foundry-slat-grates');
+}
+
+/**
+ * The toothed rack face on each live ram's top, one quad per ram (posed every frame from the ram's own instance).
+ * Its teeth sit over the die bed's gaps: tooth j over gap j, the bed's rails under the rack's rails.
+ */
+function buildPressRackGeometry() {
+  const quads = LIVE_PRESS_LAYOUT.map(({ press }) => {
+    const bed = LEVEL_ROWS.grates.find(grate => grate.kind === 'press' && grate.id === press.id);
+    const pitch = bed.length / FOUNDRY_PRESS_BED_GAPS;
+    const u = a => (RACK_FIRST_TOOTH_PX + ((a + bed.length / 2) / pitch - 0.5) * RACK_TOOTH_PITCH_PX) / 1024;
+    // The ram spans the throat; corners in quad order with u along the throat, v across the ram.
+    const [u0, u1] = [u(-bed.length / 2), u(bed.length / 2)];
+    const uv = bed.alongX ? [[u0, 0], [u1, 0], [u1, 1], [u0, 1]] : [[u0, 0], [u0, 1], [u1, 1], [u1, 0]];
+    return { x0: 0, x1: 0, z0: 0, z1: 0, y: 0, uv };
+  });
+  return quadGeometry(quads, RACK_GAIN, 'sf-foundry-press-racks');
+}
 // fh2-x-foundry-works: the Escapement, a toothed wheel let into the deck (wheel-local rows; the
 // set turns the whole wheel one tooth a beat on the hall's machine clock, the clock the room bites
 // on, and rests it where it stopped between rounds). Steel teeth with an amber
@@ -530,7 +645,10 @@ export function foundryProceduralMeshes() {
     ['Foundry press rams', simple, LIVE_PRESS_LAYOUT.length + 4],
     ['Foundry press lamps', simple, LIVE_PRESS_LAMP_ROWS.length],
     ['Foundry live hearth and mouths', simple, FOUNDRY_LEVEL_PLAN.machines
-      .filter(machine => machine.kind !== 'press').reduce((n, machine) => n + (machine.kind === 'hearth' ? 11 : 6), 0)],
+      .filter(machine => machine.kind !== 'press').reduce((n, machine) => n + (machine.kind === 'hearth' ? 11 : 2), 0)
+      + LEVEL_ROWS.grates.filter(grate => grate.kind === 'press').length],
+    ['Foundry slat grates', buildSlatGrateGeometry(), 1],
+    ['Foundry press racks', buildPressRackGeometry(), 1],
   ];
   return rows.map(([name, geometry, instances]) => ({
     name, instances,
@@ -1361,6 +1479,30 @@ function* createFoundrySetSteps(scene, {
   const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows);
   yield 'machinery';
   const paintMesh = blocks(root, 'Foundry floor paint', paintMark, paint, LEVEL_ROWS.paint);
+  // The die beds and smelter grates: one static draw of real slat faces, hidden until the slat strip lands.
+  const grateMaterial = own(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, name: 'foundry-slat-grates' }));
+  const grateMesh = new THREE.Mesh(own(buildSlatGrateGeometry()), grateMaterial);
+  grateMesh.name = 'Foundry slat grates';
+  grateMesh.receiveShadow = true;
+  grateMesh.visible = false;
+  freezeStaticMatrix(grateMesh);
+  root.add(grateMesh);
+  const rackMaterial = own(new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, name: 'foundry-press-racks' }));
+  // The trim strips repeat along their length (U) and clamp across (V); full mip chain, trilinear, anisotropic.
+  const applyTrimStrip = (material, mesh) => texture => {
+    if (texture?.isTexture !== true) return;
+    if (!active()) return texture.dispose();
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.anisotropy = ANISOTROPY_MAX;
+    material.map = own(texture);
+    material.needsUpdate = true;
+    mesh.visible = true;
+  };
   // Stencils and spray tags (bay numbers, lane arrows, hazard marks, the X-eyed smiley): one static mesh
   // over the paint, invisible (opacity 0) until its worn-paint atlas has loaded.
   const stencil = own(new THREE.MeshLambertMaterial({
@@ -1408,12 +1550,19 @@ function* createFoundrySetSteps(scene, {
     if (machine.kind === 'hearth') {
       for (let i = -5; i <= 5; i++) heatRows.push([i * 12, FOUNDRY_DECK_Y + 0.8, 0, 5, 1, 128, 0xffffff]);
     } else {
+      // The mouth's face, and the live heat that shows through the slat grate in front of it.
       heatRows.push([machine.x, FOUNDRY_DECK_Y + 11, machine.z - 14.25, 44, 12, 1.4, 0xffffff]);
-      for (let i = -2; i <= 2; i++) {
-        heatRows.push([machine.x + i * 8, FOUNDRY_DECK_Y + 0.9, machine.z, 3, 0.5, 25, 0xffffff]);
-      }
+      const grate = LEVEL_ROWS.grates.find(row => row.kind === 'smelter' && row.id === machine.id);
+      if (grate) heatRows.push(grateGlowRow(grate, 0xffffff));
     }
     heatFixtures.push({ machine, first, end: heatRows.length, last: -1 });
+  }
+  // Every press bed glows through its slats; the two live presses' glow follows their stroke (frame below).
+  const pressGlowRow = new Map();
+  for (const grate of LEVEL_ROWS.grates) {
+    if (grate.kind !== 'press') continue;
+    pressGlowRow.set(grate.id, heatRows.length);
+    heatRows.push(grateGlowRow(grate, GRATE_GLOW_HEX.calm));
   }
   const heatMaterial = own(new THREE.MeshBasicMaterial({ toneMapped: false }));
   const heat = blocks(root, 'Foundry live hearth and mouths', simpleBox, heatMaterial, heatRows, false, false);
@@ -1590,8 +1739,45 @@ function* createFoundrySetSteps(scene, {
     paint: bindFoundryRamPaint(stencilMesh.geometry, stencilFloorRows, press.id, ramY + ramHeight / 2 + 0.12),
     motion: createFoundryStartPressMotion({ ramMesh, ramIndex, lampMesh: pressLamps,
       firstLampIndex: ramIndex * 2, openFrameIndex: ramIndex === startRamIndex ? openFrameIndex : null }),
+    glowRow: pressGlowRow.get(press.id),
+    glowHex: GRATE_GLOW_HEX.calm,
   }));
   pressLamps.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  // The toothed rack face on each live ram's top: shown with the closed face, riding the stroke, gone with the cutaway.
+  const rackGeometry = own(buildPressRackGeometry());
+  rackGeometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const rackMesh = new THREE.Mesh(rackGeometry, rackMaterial);
+  rackMesh.name = 'Foundry press racks';
+  rackMesh.receiveShadow = true;
+  rackMesh.frustumCulled = false;
+  rackMesh.visible = false;
+  freezeStaticMatrix(rackMesh);
+  root.add(rackMesh);
+  const rackPose = new THREE.Matrix4();
+  const rackSeats = livePresses.map(() => [NaN, NaN, NaN, NaN, NaN]);
+  function syncPressRacks() {
+    const position = rackGeometry.attributes.position;
+    let moved = false;
+    livePresses.forEach((press, i) => {
+      ramMesh.getMatrixAt(i, rackPose);
+      const e = rackPose.elements; // rams are never turned: the diagonal is the box size
+      const shown = press.frame?.fullFace === true && e[5] > ramHeight / 2;
+      const seat = rackSeats[i];
+      const y = shown ? e[13] + e[5] / 2 + RACK_LIFT : -1e4;
+      if (seat[0] === e[12] && seat[1] === y && seat[2] === e[14] && seat[3] === e[0] && seat[4] === e[10]) return;
+      seat[0] = e[12]; seat[1] = y; seat[2] = e[14]; seat[3] = e[0]; seat[4] = e[10];
+      const hx = shown ? e[0] / 2 : 0;
+      const hz = shown ? e[10] / 2 : 0;
+      [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].forEach(([dx, dz], k) => position.setXYZ(i * 4 + k, e[12] + dx, y, e[14] + dz));
+      moved = true;
+    });
+    if (moved) position.needsUpdate = true;
+  }
+  syncPressRacks();
+  const stripsReady = loadSetTexture ? Promise.all([
+    loadSetTexture(FOUNDRY_PRESS_SLATS_TEXTURE).then(applyTrimStrip(grateMaterial, grateMesh), () => {}),
+    loadSetTexture(FOUNDRY_PRESS_SLIDER_TEXTURE).then(applyTrimStrip(rackMaterial, rackMesh), () => {}),
+  ]) : Promise.resolve();
   let pressInstalledAtSim = null;
   const seenArrivals = new Set();
   let arrivalWave = null;
@@ -1665,7 +1851,7 @@ function* createFoundrySetSteps(scene, {
   const propsReady = renderer ? mountProps() : Promise.resolve();
   // The hall's slag and scrap rocks are resident with its props, so none pops in at the reveal.
   const rocksReady = preloadThemedRocks({ arenaId: FOUNDRY_ARENA_ID, renderer, isActive: active, signal, loadPart, owner });
-  const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady, steelReady, backdrop.ready]).then(([, , bake]) => {
+  const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady, steelReady, backdrop.ready, stripsReady]).then(([, , bake]) => {
     if (!bake || !active()) return;
     storedLight = createFoundryStoredLight(bake, own, backdrop.rim);
     lightBakeStats = {
@@ -1699,7 +1885,11 @@ function* createFoundrySetSteps(scene, {
     stenciled.polygonOffset = true;
     stenciled.polygonOffsetFactor = -2;
     stenciled.polygonOffsetUnits = -2;
-    const materials = new Map([[steel, structure], [paint, painted], [grout, joint], [stencil, stenciled]]);
+    // The slat grates and the rams' rack faces are lit as the deck is, by the light stored at their place in the hall.
+    const grates = own(makeFoundryStoredLightMaterial(grateMaterial, storedLight, { floor: true, lambert: true }));
+    const racks = own(makeFoundryStoredLightMaterial(rackMaterial, storedLight, { floor: true, lambert: true }));
+    const materials = new Map([[steel, structure], [paint, painted], [grout, joint], [stencil, stenciled],
+      [grateMaterial, grates], [rackMaterial, racks]]);
     // The stored machinery shader previously ignored the color lane. Keep that neutral response
     // outside the authored billet ranges and consume the existing RGB lane for the billets.
     const instanceColor = machinery.instanceColor;
@@ -1730,6 +1920,7 @@ function* createFoundrySetSteps(scene, {
     }
     renderer.initTexture?.(storedLight.uniforms.foundryLayers.value);
     if (stencil.map) renderer.initTexture?.(stencil.map);
+    for (const map of [grateMaterial.map, rackMaterial.map]) if (map) renderer.initTexture?.(map);
   });
 
   function updateCargo() {
@@ -1786,6 +1977,7 @@ function* createFoundrySetSteps(scene, {
       if (wallTagRow >= 0) wallTag.visible = machinery.userData.sightlineHidden[wallTagRow] !== 1;
       const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld) ?? false;
       const ramChanged = publishRamCutaway(camera, focusWorld);
+      syncPressRacks();
       const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld);
       return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged || craneHouseChanged;
     },
@@ -2087,7 +2279,16 @@ function* createFoundrySetSteps(scene, {
         press.frame = press.motion.update(press.toy, press.id === 'foundry_start_press' ? machineElapsed : pressElapsed, options,
           press.id === 'foundry_start_press' ? pressTrapClock : null);
         press.paint(press.frame);
+        const frame = press.frame;
+        const glowHex = frame?.phase === 'surge' ? GRATE_GLOW_HEX.surge
+          : frame?.phase === 'warning' && frame.lamp === 'red' ? GRATE_GLOW_HEX.warning : GRATE_GLOW_HEX.calm;
+        if (glowHex !== press.glowHex && press.glowRow != null) {
+          press.glowHex = glowHex;
+          heat.setColorAt(press.glowRow, color.setHex(glowHex));
+          heat.instanceColor.needsUpdate = true;
+        }
       }
+      syncPressRacks();
       // The hall's moving parts that ride with live bodies (the Escapement's teeth, the crane's
       // trolley) are drawn at the sim time the frame's bodies are drawn at, never a step ahead of them.
       const drawnNow = Number.isFinite(options.presentedTimeS) ? options.presentedTimeS : simTime;

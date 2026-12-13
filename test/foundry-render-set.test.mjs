@@ -2,7 +2,10 @@ import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { FOUNDRY_DECK_TEXTURE, FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
+import {
+  FOUNDRY_DECK_TEXTURE, FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, FOUNDRY_PRESS_SLATS_TEXTURE, FOUNDRY_PRESS_SLIDER_TEXTURE,
+  createFoundrySet, isFoundrySetEntry,
+} from '../src/render/arenaSets/foundrySet.js';
 import { FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
 import { ensureLoadSession } from '../src/core/loadSession.js';
 import { buildFoundryLevelRows, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
@@ -53,8 +56,12 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const deck = new THREE.Texture();
   const coldRolled = new THREE.Texture();
   const farWorks = new THREE.Texture();
-  // Each image the hall asks for by its own path: the deck plates, the structure's cold-rolled grain, the far works.
-  const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_WORN_STEEL_TEXTURE, coldRolled], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks]]);
+  const slats = new THREE.Texture();
+  const slider = new THREE.Texture();
+  // Each image the hall asks for by its own path: the deck plates, the structure's cold-rolled grain, the far works,
+  // the press slats and the ram's toothed rack.
+  const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_WORN_STEEL_TEXTURE, coldRolled], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks],
+    [FOUNDRY_PRESS_SLATS_TEXTURE, slats], [FOUNDRY_PRESS_SLIDER_TEXTURE, slider]]);
   for (const path of images.keys()) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} ships`);
   const propGeometry = new THREE.BoxGeometry(1, 0.6, 0.5);
   const propMaterial = new THREE.MeshStandardMaterial();
@@ -83,6 +90,45 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.equal(far.material.map, farWorks, 'the far works layer draws the painted skyline');
   assert.deepEqual([farWorks.wrapS, farWorks.wrapT], [THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping]);
   assert.ok(farWorks.generateMipmaps && farWorks.minFilter === THREE.LinearMipmapLinearFilter);
+  // The die beds and smelter grates are real slats with open gaps over the live heat; the strips repeat along, clamp across.
+  const grates = set.root.getObjectByName('Foundry slat grates');
+  const racks = set.root.getObjectByName('Foundry press racks');
+  assert.equal(grates.visible, true);
+  assert.equal(grates.material.map, slats, 'the slat faces take the press slat strip');
+  assert.equal(racks.material.map, slider, 'the rams take the toothed rack strip');
+  assert.equal(grates.material.customProgramCacheKey(), set.root.getObjectByName('Foundry stencils').material.customProgramCacheKey(),
+    'grates and racks share the floor program with the stencils');
+  for (const strip of [slats, slider]) {
+    assert.equal(strip.colorSpace, THREE.SRGBColorSpace);
+    assert.deepEqual([strip.wrapS, strip.wrapT], [THREE.RepeatWrapping, THREE.ClampToEdgeWrapping]);
+    assert.ok(strip.generateMipmaps && strip.minFilter === THREE.LinearMipmapLinearFilter && strip.anisotropy > 1);
+  }
+  const startBed = buildFoundryLevelRows().grates.find(grate => grate.kind === 'press' && grate.id === 'foundry_start_press');
+  const position = grates.geometry.attributes.position;
+  const grateIndex = grates.geometry.index;
+  const covered = [];
+  for (let q = 0; q < grateIndex.count / 6; q++) {
+    const corners = [0, 1, 2, 3].map(k => new THREE.Vector3().fromBufferAttribute(position, grateIndex.array[q * 6] + k));
+    const xs = corners.map(c => c.x);
+    const zs = corners.map(c => c.z);
+    if (Math.min(...zs) <= startBed.z && Math.max(...zs) >= startBed.z
+      && Math.min(...xs) >= startBed.x - startBed.length / 2 - 1e-6 && Math.max(...xs) <= startBed.x + startBed.length / 2 + 1e-6) {
+      covered.push([Math.min(...xs), Math.max(...xs)]);
+    }
+  }
+  covered.sort((a, b) => a[0] - b[0]);
+  assert.equal(covered.length, startBed.gaps + 1, 'the start press bed carries one slat face per slat across its middle');
+  const openings = covered.slice(1).map(([x0], k) => x0 - covered[k][1]);
+  assert.ok(openings.every(gap => gap > 0.35 * startBed.length / startBed.gaps), 'every gap between the slats is open to the glow under it');
+  const heat = set.root.getObjectByName('Foundry live hearth and mouths');
+  const glowUnderBed = [];
+  const pose = new THREE.Matrix4();
+  for (let i = 0; i < heat.count; i++) {
+    heat.getMatrixAt(i, pose);
+    if (Math.abs(pose.elements[12] - startBed.x) < 1e-6 && Math.abs(pose.elements[14] - startBed.z) < 2
+      && pose.elements[13] < FOUNDRY_DECK_Y + 0.78) glowUnderBed.push(i);
+  }
+  assert.equal(glowUnderBed.length, 1, 'live heat glows under the start press slats');
   assert.notEqual(tiles.material.customProgramCacheKey(), machines.material.customProgramCacheKey());
   const { blocks, billetRanges, breaches } = buildFoundryLevelRows();
   const billetIndices = new Set();
@@ -126,6 +172,16 @@ test('the Foundry admits stored room light without additive pools or practical-l
   set.frame(0, { toLocal(center, out) { out.x = center.x - 400; out.z = center.z + 100; } });
   const worldToHall = shader.uniforms.foundryWorldToHall.value;
   assert.deepEqual(new THREE.Vector3(110, 0, -100).applyMatrix4(worldToHall).toArray(), [0, 0, 0]);
+  // The crusher's ram always shows its closed face, so its toothed rack rides on top; the start press, idle in its
+  // open frame, carries no rack until it closes for the stroke.
+  const rams = set.root.getObjectByName('Foundry press rams');
+  const crusherRam = new THREE.Matrix4();
+  rams.getMatrixAt(1, crusherRam);
+  const rackY = racks.geometry.attributes.position;
+  const ramTop = crusherRam.elements[13] + crusherRam.elements[5] / 2;
+  assert.ok(rackY.getY(4) > ramTop && rackY.getY(4) < ramTop + 0.12, 'the crusher rack sits on the ram top, under its stencils');
+  assert.ok(Math.abs(Math.abs(rackY.getZ(6) - rackY.getZ(4)) - crusherRam.elements[10]) < 1e-6, 'the rack spans the crusher ram');
+  assert.ok(rackY.getY(0) < FOUNDRY_DECK_Y - 100, 'the open start press frame carries no rack');
 
   const sharedBodyMaterial = new THREE.MeshStandardMaterial();
   sharedBodyMaterial.userData.spacefaceSharedAsset = true;

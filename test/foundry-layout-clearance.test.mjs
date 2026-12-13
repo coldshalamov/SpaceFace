@@ -100,7 +100,7 @@ test('the first screen puts loose ammunition beside five pallets around the gate
 
 test('each press draws two 16 by 76 WU solids around a 92 WU unobstructed throat', () => {
   const hall = FOUNDRY_LEVEL_PLAN;
-  const { blocks, paint } = buildFoundryLevelRows(hall);
+  const { blocks, paint, grates } = buildFoundryLevelRows(hall);
   const startPress = hall.presses.find(press => press.id === FOUNDRY_START_PRESS_ID);
   assert.deepEqual(startPress.local, { x: 0, z: 430 });
   assert.equal(startPress.yaw, 0);
@@ -120,11 +120,18 @@ test('each press draws two 16 by 76 WU solids around a 92 WU unobstructed throat
       assert.ok(blocks.some(row => row[0] === x && row[2] === z && row[3] === hx * 2
         && row[5] === hz * 2 && row[6] === LEVEL_COLORS.pressBase));
     }
+    // The die bed is a slat grate across the whole throat (real slats, open gaps), not a solid row.
+    const beds = grates.filter(grate => grate.kind === 'press' && grate.id === press.id);
+    assert.equal(beds.length, 1, `${press.id} has one slatted die bed`);
+    const [bed] = beds;
+    assert.equal(bed.x, press.local.x);
+    assert.equal(bed.z, press.local.z);
+    assert.equal(bed.alongX ? bed.length : bed.depth, press.halfX * 2, `${press.id} die bed spans the throat in x`);
+    assert.equal(bed.alongX ? bed.depth : bed.length, press.halfZ * 2, `${press.id} die bed spans the throat in z`);
+    assert.equal(bed.length, 92, `${press.id} slats repeat between the columns`);
     const isBed = row => row[0] === press.local.x && row[2] === press.local.z
       && row[3] === press.halfX * 2 && row[5] === press.halfZ * 2 && row[6] === LEVEL_COLORS.grate;
-    const [bedRows, otherRows] = press.id === FOUNDRY_START_PRESS_ID ? [blocks, paint] : [paint, blocks];
-    assert.equal(bedRows.filter(isBed).length, 1, `${press.id} has one die bed in its intended batch`);
-    assert.equal(otherRows.some(isBed), false, `${press.id} has no duplicate die bed`);
+    assert.equal([...blocks, ...paint].some(isBed), false, `${press.id} has no solid die bed over its slats`);
   }
 });
 
