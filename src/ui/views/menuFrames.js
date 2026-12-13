@@ -31,7 +31,9 @@ import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
  */
 export const TITLE_PLATE_SRC = runtimeAssetUrl('assets/ui/generated/title/hangar-x3.webp', import.meta.url);
 /* The wall is cropped from its left at any aspect but 16:9 (cover, pinned right), so the shutter always
-   stands under the tag, which sits a fixed share in from the right edge (styles/brand-mark.css). */
+   stands under the tag, which sits a fixed share in from the right edge (styles/brand-mark.css). The doors
+   are seated from this plate's own geometry (the wall's foot, the hull's edge: titleDoorsLayouts.js "WHERE
+   THE WALL IS"), so a new plate or a new position re-measures those numbers in the same change. */
 const TITLE_PLATE_POSITION = '100% 50%';
 
 // The eyebrow's standing status line, resolved through the localization phrase layer.

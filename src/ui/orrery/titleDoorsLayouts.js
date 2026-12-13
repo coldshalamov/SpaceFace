@@ -1,8 +1,9 @@
 // TITLE-02 — the title is two doors (design/overhaul/08_INTERFACE.md §2; ledger A3, A11, A12): SWARM and
 // ADVENTURE side by side over the live hero scene, a small row of plain words under them (Load, Settings,
 // Help, Quit — and New Game when a save owns the Adventure door), the fine line (version, Credits,
-// Achievements) at the foot. The same composition at every size: the doors stand in the lower left,
-// clear of the hero; on a narrow screen they stack under the name.
+// Achievements) at the foot. The same composition at every size: the doors stand in the bare hangar wall
+// on the left, their words ending at the wall's foot, clear of the hull on the deck; the small row and the
+// fine line stand on the deck below them. On a narrow screen they stack under the name.
 //
 // Layout and type only. The buttons, their data-action hooks, aria names and DOM order are the title's own
 // (src/ui/screens/mainMenu.js). mainMenu marks the door items `of-title-door` + `is-adventure` / `is-swarm`
@@ -47,9 +48,42 @@ const STENCIL = `var(--dp-face-stencil, "SpaceFace Stencil", ${DISPLAY})`;
 const INK = 'var(--dp-ink, #e8e2d4)';
 const WALL = '#0d0e11';
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
-/* The door words stand on the hangar deck, and on a 16:10 screen the issued hull's nose runs in under the
-   Adventure door's name and line: a tight dark halo under the ink drop keeps every word readable on the lit
-   hull without a box behind it. */
+/* WHERE THE WALL IS. The title stands on the hangar plate (menuFrames.js TITLE_PLATE_SRC: 1920x1080, drawn
+   cover and pinned right), so one plate pixel is PLATE_PX of the window at any aspect, and plate point (x, y)
+   lands at (100vw - (1920 - x) * PLATE_PX, 50vh + (y - 540) * PLATE_PX). The bare wall meets the deck at plate
+   y 748. The issued hull stands on the deck to the right: above the wall's foot its leading edge is at plate
+   x 1012 and runs up and away, two pixels right for every one up; its nose and the lamp pool under it are on
+   the deck. The doors are bays IN that wall, so their words end at the wall's foot (the small row keeps its
+   seat on the deck), and the Adventure door keeps its name and line left of the hull's edge where it stands
+   furthest left: the far end of the idle drift (kit.css k-plate-drift, scale 1.1 after a 1.4% shift left).
+   The drift only ever moves the wall's foot down, so the words never meet the deck. */
+const PLATE_PX = 'max(100vw / 1920, 100vh / 1080)';
+const WALL_Y = 748;
+const WALL_FOOT = `calc(50vh + ${WALL_Y - 540} * ${PLATE_PX})`;
+const HULL_X = 1012, HULL_RISE = 2, DRIFT_SCALE = 1.1, DRIFT_SHIFT = 0.014, HULL_CLEAR = 24;
+const fix = (n) => Number(n.toFixed(2));
+/** The window x a word must stay left of, `above` px over the wall's foot: the hull's edge at the drift's far
+    end (x' = 1.1x - 6.54vw about the centre; the drift lowers the plate, so the row under the word only rises
+    and its edge only moves right of this), less HULL_CLEAR. */
+const hullEdge = (above) => {
+  const rise = fix(HULL_RISE * above - HULL_CLEAR);
+  return `calc(${fix((DRIFT_SCALE - (DRIFT_SCALE - 1) / 2 - DRIFT_SCALE * DRIFT_SHIFT) * 100)}vw`
+    + ` - ${fix(DRIFT_SCALE * (1920 - HULL_X))} * ${PLATE_PX} ${rise < 0 ? '-' : '+'} ${Math.abs(rise)}px)`;
+};
+/* The small row's seat on the deck (the column's foot) and the room the doors leave above them for the name
+   block: the wordmark (34vw at 11.4:1, screenLayouts.js) and the strap under it end 44px below the mark, and the
+   doors keep 40px clear of that. */
+const STAGE_FOOT = 'clamp(72px, 12vh, 104px)';
+const HEAD_CLEAR = `calc(${GUTTER} + clamp(25px, 2.98vw, 58px) + 84px)`;
+/* The stage column is two doors wide, held left of the hull's edge at the height of the Adventure door's name
+   (96px over the wall's foot); the Adventure line wraps before it reaches the edge at its own lowest row (24px
+   over the foot; 2px in a short window, where the line is one row and the status is gone). Its left edge is
+   the second door's: the gutter, half the stage and half the 12px gap. It never narrows past two rows of its
+   words (22ch): on a window squarer than 4:3 the halo below carries its end over the hull rather than cut it. */
+const STAGE_W = `min(980px, max(54vw, 560px), calc(100vw - 2 * ${GUTTER}), calc(${hullEdge(96)} - ${GUTTER}))`;
+const adventureLine = (above) => `max(22ch, min(40ch, calc(${hullEdge(above)} - ${GUTTER} - ${STAGE_W} / 2 - 6px)))`;
+/* On a window squarer than 4:3 the hull rises into the door words' corner even so: a tight dark halo under the
+   ink drop keeps every word readable on lit metal without a box behind it. */
 const DOOR_INK = 'var(--dp-fin-ink-drop), 0 0 3px rgb(5 6 9 / .85), 0 0 12px rgb(5 6 9 / .7)';
 const LIST = `${T} .of-title-actions > ul.dp-lit:not(.of-title-aside)`;
 const DOOR_LI = `${LIST} > li.of-title-door`;
@@ -57,21 +91,22 @@ const DOOR = `${DOOR_LI} > button.of-door`;
 const ROW_LI = `${LIST} > li:not(.of-title-door)`;
 const ROW_BTN = `${ROW_LI} > button`;
 const LAB = `${T} .of-title-actions > ul.of-title-aside`;
+const LIFT = `${T}:not(.orr-title--phone) .of-title-actions > ul.dp-lit:not(.of-title-aside) > li.of-title-door`;
 
 export const TITLE_DOORS_LAYOUT_CSS = `
 body .sf-confirm__keys--choices { display:flex; flex-direction:column; align-items:stretch; }
 body .sf-confirm__keys--choices .sf-confirm__key { width:100%; min-height:48px; justify-content:flex-start; text-align:left; white-space:normal; }
 body .sf-confirm__keys--choices .sf-confirm__key:focus { outline:2px solid ${GOLD}; outline-offset:2px; color:#141414; background:${GOLD}; }
 
-/* the stage: one column in the lower left — the doors, then the row. The frame (fixed, inset 0) is its
-   containing block, so the body box must not claim it. */
+/* the stage: one column on the left — the doors in the wall, then the row on the deck. The frame (fixed,
+   inset 0) is its containing block, so the body box must not claim it. */
 ${T} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${T} > .dp-frame__body { position:static !important; transform:none !important; contain:none !important; }
 ${T} .of-title-actions {
   position:absolute !important; left:${GUTTER} !important; right:auto !important; top:auto !important;
-  bottom:clamp(72px, 12vh, 104px) !important; transform:none !important;
+  bottom:${STAGE_FOOT} !important; transform:none !important;
   display:flex !important; flex-direction:column !important; gap:12px !important;
-  width:min(980px, max(54vw, 560px), calc(100vw - 2 * ${GUTTER})) !important; max-width:none !important; min-height:0 !important; height:auto !important;
+  width:${STAGE_W} !important; max-width:none !important; min-height:0 !important; height:auto !important;
   /* the column is exactly as tall as its words: clipping it cut off every focus ring and shadow that
      a door or a row key draws outside itself, so keyboard focus was only a 1px change of border colour */
   overflow:visible !important;
@@ -91,6 +126,9 @@ ${LIST} {
 ${LIST} > li { margin:0 !important; padding:0 !important; list-style:none; position:static !important; min-width:0; width:auto !important; max-width:none !important; }
 ${LIST} > li[hidden], ${LAB} > li[hidden], ${LAB}[hidden] { display:none !important; }
 ${LIST} > li.of-title-door { flex:1 1 calc(50% - 6px) !important; }
+/* the doors rise off the row until their words end at the wall's foot: the row's top (the stage foot, its
+   44px and the 12px gap) less the wall's foot */
+${LIFT} { margin-bottom:max(0px, calc(50vh - ${STAGE_FOOT} - 56px - ${WALL_Y - 540} * ${PLATE_PX})) !important; }
 ${LIST} > li.of-title-door.is-swarm { order:0; }
 ${LIST} > li.of-title-door.is-adventure { order:1; }
 ${ROW_LI} { order:2; flex:0 0 auto !important; }
@@ -128,7 +166,7 @@ ${DOOR} {
   position:relative !important; isolation:isolate; overflow:visible !important; container-type:inline-size;
   display:flex !important; flex-direction:column !important; justify-content:flex-end !important; align-items:flex-start !important;
   gap:0 !important;
-  width:100% !important; height:clamp(300px, 50vh, 520px) !important; min-height:0 !important;
+  width:100% !important; height:clamp(280px, min(50vh, calc(${WALL_FOOT} - ${HEAD_CLEAR})), 520px) !important; min-height:0 !important;
   margin:0 !important; padding:0 0 2px !important; box-sizing:border-box;
   text-align:left !important; white-space:normal !important; cursor:pointer;
   pointer-events:auto !important; touch-action:manipulation; user-select:none;
@@ -204,6 +242,7 @@ ${DOOR} > .of-door__line {
   text-wrap:pretty;
   font:400 clamp(13px, 1.8vh, 15px)/1.45 ${READ} !important; letter-spacing:0 !important; text-transform:none !important;
   color:rgb(${BONE} / .72) !important; opacity:1 !important; text-shadow:${DOOR_INK} !important; }
+${LIST} > li.is-adventure > button.of-door > .of-door__line { max-width:${adventureLine(24)}; }
 /* what the door knows about you: Swarm's best round, the bank on a save. Its row is always there so the
    door never changes height when it fills in. */
 ${DOOR} > .of-door__status { order:4; display:block; min-height:16px; margin-top:6px; font:600 12px/16px ${READ}; letter-spacing:.02em; color:${GOLD}; }
@@ -288,15 +327,19 @@ ${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${
 /* a short window: the doors give height before anything overlaps */
 @media (max-height:620px) and (min-width:701px) {
   ${T} .of-title-actions { bottom:56px !important; }
-  ${DOOR} { height:clamp(230px, 46vh, 280px) !important; }
+  ${LIFT} { margin-bottom:max(0px, calc(50vh - 112px - ${WALL_Y - 540} * ${PLATE_PX})) !important; }
+  ${DOOR} { height:clamp(230px, min(46vh, calc(${WALL_FOOT} - ${HEAD_CLEAR})), 280px) !important; }
   ${DOOR} > .of-door__art { margin-bottom:10px; }
   ${DOOR} > .of-door__line { font-size:13px !important; min-height:0; -webkit-line-clamp:1; }
+  ${LIST} > li.is-adventure > button.of-door > .of-door__line { max-width:${adventureLine(2)}; }
   ${DOOR} > .of-door__status { display:none; }
 }
 /* a narrow screen: the doors stack under the name, full width, then the row */
 @media (max-width:700px) {
   ${T} .of-title-actions { position:relative !important; left:auto !important; bottom:auto !important; width:100% !important; margin:24px 0 0 !important; }
   ${LIST} > li.of-title-door { flex:1 1 100% !important; }
+  ${LIFT} { margin-bottom:0 !important; }
+  ${LIST} > li.is-adventure > button.of-door > .of-door__line { max-width:40ch; }
   ${DOOR} { height:auto !important; min-height:0 !important; padding:0 0 14px !important; justify-content:flex-start !important; }
   ${DOOR} > .of-door__art { flex:0 0 132px; height:132px; margin-bottom:10px; }
   ${DOOR} > .of-door__status { display:none; }
