@@ -14,7 +14,7 @@ import test from 'node:test';
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
 import { LANDMARK_ROWS } from '../scripts/lib/sectorAnchors.mjs';
 import landmarkLorePack from '../src/data/flavor/080-landmark-lore.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
@@ -84,8 +84,6 @@ test('PQ-153.02 the six sectors each author their canon depth hero landmark', ()
 });
 
 test('PQ-153.02 seed 15302 headless census: six landmark reachable=yes on the live route', LONG, async () => {
-  const previousPlanet = PLANET_FLAGS.enabled;
-  PLANET_FLAGS.enabled = true;
   const host = await bootRealPath({
     seed: SEED,
     systems: [world, asteroidSites, fields, planetRuntime],
@@ -122,7 +120,6 @@ test('PQ-153.02 seed 15302 headless census: six landmark reachable=yes on the li
     assert.equal(yesCount, 6, 'six of six sector landmarks reachable');
   } finally {
     host.dispose();
-    PLANET_FLAGS.enabled = previousPlanet;
   }
 });
 
@@ -133,8 +130,6 @@ test('PQ-153.02 seed 15302 headless census: six landmark reachable=yes on the li
 // erased the Resonant Cathedral and the Skerris Throne), and the bar is an entity standing at
 // the landmark when the sector is entered FULL — not a record in a bag.
 test('PQ-153.02 gate-order travel leg: a live landmark entity stands in each sector on FULL arrival', LONG, async () => {
-  const previousPlanet = PLANET_FLAGS.enabled;
-  PLANET_FLAGS.enabled = true;
   const host = await bootRealPath({
     seed: SEED,
     systems: [world, asteroidSites, fields, planetRuntime],
@@ -177,6 +172,5 @@ test('PQ-153.02 gate-order travel leg: a live landmark entity stands in each sec
     }
   } finally {
     host.dispose();
-    PLANET_FLAGS.enabled = previousPlanet;
   }
 });

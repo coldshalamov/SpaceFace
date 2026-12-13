@@ -84,7 +84,7 @@ test('repeat uses ninety simulated seconds and off-sector or distant approach st
 test('production worker normal Anvil admission transports surfaced Alin and lifecycle clears', async () => {
   const { createSimHost } = await import('../scripts/lib/simWorkerHost.mjs');
   const { readFileSync } = await import('node:fs');
-  const { PLANET_SITE, PLANET_FLAGS } = await import('../src/data/planets.js');
+  const { PLANET_SITE } = await import('../src/data/planets.js');
   const { makeShipEntitySpec } = await import('../src/systems/ships.js');
   const lane = createSimHost();
   try {
@@ -92,7 +92,6 @@ test('production worker normal Anvil admission transports surfaced Alin and life
       scenarioContract: JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url))) });
     const { state, sim, registry } = lane.host;
     state.mode = 'flight'; state.world.currentSectorId = PLANET_SITE.sectorId;
-    PLANET_FLAGS.enabled = true;
     let reply = await lane.tick({ tick: 1, steps: 1, ackEnd: init.journalSequence });
     const frame = state.entities.get(state.planet.orchardFrameId);
     assert.ok(frame, 'normal planet owner admits the canonical frame');
@@ -231,8 +230,7 @@ test('ordinary thrust crosses the authored approach radius and discovers Alin on
   const { environmentalMachinery } = await import('../src/systems/environmentalMachinery.js');
   const { barkDirector } = await import('../src/systems/barkDirector.js');
   const { makeShipEntitySpec } = await import('../src/systems/ships.js');
-  const { PLANET_SITE, PLANET_FLAGS } = await import('../src/data/planets.js');
-  PLANET_FLAGS.enabled = true;
+  const { PLANET_SITE } = await import('../src/data/planets.js');
   const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; }, upsertWorldRecord: world.upsertWorldRecord };
   const trafficWork = { ...traffic, update(dt, state) { this._stepAnvilWork(dt, state); } };
   const sim = createSimulation({ seed: 424214, systems: [worldRecords, trafficWork, fields, planetRuntime,

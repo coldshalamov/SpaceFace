@@ -9,12 +9,11 @@ import { flightV3 } from '../../src/systems/flightV3.js';
 import { fields } from '../../src/systems/fields.js';
 import { planetRuntime } from '../../src/systems/planetRuntime.js';
 import { world } from '../../src/systems/world.js';
-import { PLANET_FLAGS,PLANET_SITE } from '../../src/data/planets.js';
-import { FIELD_FLAGS } from '../../src/data/fields.js';
+import { PLANET_SITE } from '../../src/data/planets.js';
 import { anvilWorkerRecordId } from '../../src/systems/anvilWork.js';
 const full=await anvilReceiverFixture(); let gateSpec;
 try{const g=full.state.entities.get(3);gateSpec=JSON.parse(JSON.stringify({type:g.type,pos:g.pos,rot:g.rot,radius:g.radius,mass:g.mass,data:g.data,physicsBody:g.physicsBody,collides:g.collides,hull:g.hull,hullMax:g.hullMax,team:g.team}));}finally{full.close();}
-PLANET_FLAGS.enabled=true;FIELD_FLAGS.enabled=true;
+
 const trafficWork={...traffic,update(dt,state){this._stepAnvilWork(dt,state);}};
 const worldRecords={name:'world',init(ctx){this.state=ctx.state;},upsertWorldRecord:world.upsertWorldRecord};
 const sim=createSimulation({seed:47,systems:[worldRecords,trafficWork,fields,planetRuntime,flightV3,physics]});

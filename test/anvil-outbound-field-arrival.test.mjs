@@ -9,8 +9,7 @@ import { traffic } from '../src/systems/traffic.js';
 import { world } from '../src/systems/world.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { ANVIL_WORK } from '../src/systems/anvilWork.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
 const trafficWork = { ...traffic, update(dt, state) { this._stepAnvilWork(dt, state); } };
@@ -18,12 +17,11 @@ const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; },
   upsertWorldRecord: world.upsertWorldRecord };
 
 test('outbound collector reaches its authored skim waypoint against the native planetary well', async t => {
-  const prior = [PLANET_FLAGS.enabled, FIELD_FLAGS.enabled];
-  PLANET_FLAGS.enabled = true; FIELD_FLAGS.enabled = true;
+
   // Production owner order: flight emits drive forces before fields, then native physics.
   const sim = createSimulation({ seed: 424214,
     systems: [worldRecords, trafficWork, flightV3, fields, planetRuntime, physics] });
-  t.after(() => { sim.dispose(); [PLANET_FLAGS.enabled, FIELD_FLAGS.enabled] = prior; });
+  t.after(() => { sim.dispose(); });
   const state = sim.state;
   state.mode = 'flight'; state.world.currentSectorId = PLANET_SITE.sectorId;
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
@@ -65,9 +63,7 @@ test('outbound collector reaches its authored skim waypoint against the native p
 });
 
 test('field capacity admission governs the collector compensation', t => {
-  const prior = [PLANET_FLAGS.enabled, FIELD_FLAGS.enabled];
-  PLANET_FLAGS.enabled = false; FIELD_FLAGS.enabled = true;
-  t.after(() => { [PLANET_FLAGS.enabled, FIELD_FLAGS.enabled] = prior; });
+
   const observed = [];
   for (const maxAffected of [2, 1]) {
     const sim = createSimulation({ seed: 424214, systems: [worldRecords, trafficWork, fields] });
@@ -83,10 +79,8 @@ test('field capacity admission governs the collector compensation', t => {
           mass: 55, inertiaY: 100, ccd: false, material: 'debris', revision: 0 } });
       fieldOwner.registerExternal({ id: 'limited-well', kind: 'well', center: { x: 0, z: 0 },
         radius: 1100, strength: 1000, damping: 0, maxAffected });
-      FIELD_FLAGS.enabled = false;
       owner._stepAnvilWork(SIM_DT, state);
       const baseline = collector.data.intent.moveZ;
-      FIELD_FLAGS.enabled = true;
       owner._stepAnvilWork(SIM_DT, state);
       assert.equal(collector.data.intent.moveZ, baseline,
         'a cold controller waits for an accepted force pass before compensating');
@@ -109,10 +103,6 @@ test('field capacity admission governs the collector compensation', t => {
       if (admitted) {
         assert.equal(accepted.ax, impulses.reduce((n, p) => n + p.x, 0) / (55 * SIM_DT));
         assert.equal(accepted.tick, state.tick);
-        FIELD_FLAGS.enabled = false;
-        owner._stepAnvilWork(SIM_DT, state);
-        assert.equal(collector.data.intent.moveZ, baseline, 'disabled force cannot provide feedback');
-        FIELD_FLAGS.enabled = true;
         collector.rot = Math.PI;
         owner._stepAnvilWork(SIM_DT, state);
         assert.equal(collector.data.intent.brake, true);
@@ -140,9 +130,9 @@ test('field capacity admission governs the collector compensation', t => {
 });
 
 test('accepted field feedback rejects stale passes, replaced lives and expired sources', t => {
-  const previous = FIELD_FLAGS.enabled; FIELD_FLAGS.enabled = true;
+
   const sim = createSimulation({ seed: 424214, systems: [worldRecords, trafficWork, fields] });
-  t.after(() => { sim.dispose(); FIELD_FLAGS.enabled = previous; });
+  t.after(() => { sim.dispose(); });
   const state = sim.state;
   state.mode = 'flight'; state.world.currentSectorId = PLANET_SITE.sectorId;
   const owner = sim.registry.get('traffic'), fieldOwner = sim.registry.get('fields');

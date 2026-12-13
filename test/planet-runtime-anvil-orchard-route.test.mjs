@@ -9,8 +9,7 @@ import { traffic } from '../src/systems/traffic.js';
 import { world } from '../src/systems/world.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { addEnvironmentHeat, queueEnvironmentImpact } from '../src/systems/environmentMaterials.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord } from '../src/data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY } from '../src/data/anvilOrchardBody.js';
 import { isOrchardFrame, isOrchardPod } from '../src/data/anvilOrchardIdentity.js';
@@ -23,8 +22,6 @@ const worldRecords = {
 };
 
 function boot() {
-  PLANET_FLAGS.enabled = true;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({ seed: 424214,
     systems: [worldRecords, trafficWork, fields, planetRuntime, flightV3, environmentalMachinery, physics] });
   const state = sim.state;
@@ -119,8 +116,6 @@ test('Anvil normal producer admits one authored Orchard frame and routes finite 
     'repeat checks reuse the same finite frame identity');
   } finally {
     t.sim.dispose();
-    PLANET_FLAGS.enabled = false;
-    FIELD_FLAGS.enabled = false;
   }
 });
 
@@ -148,7 +143,5 @@ test('Anvil Orchard admission does not rematerialize a shelved frame or reset it
     assert.equal(t.state.sites.anvilOrchard.lots[0].units, 4);
   } finally {
     t.sim.dispose();
-    PLANET_FLAGS.enabled = false;
-    FIELD_FLAGS.enabled = false;
   }
 });

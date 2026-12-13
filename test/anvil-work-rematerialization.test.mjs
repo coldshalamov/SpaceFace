@@ -89,7 +89,6 @@ test('terminal Anvil records stay terminal during hardware reconstruction', () =
 });
 
 // Original SF20-14: worker weather response survives the same residency route.
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
@@ -102,17 +101,15 @@ import { traffic } from '../src/systems/traffic.js';
 import { save } from '../src/save/saveSystem.js';
 import { world } from '../src/systems/world.js';
 import { anvilCollectorWorkStatus, anvilWorkerRecordId } from '../src/systems/anvilWork.js';
-import { PLANET_FLAGS } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { orchardWorkerWeather, orchardWorkSegmentExposed } from '../src/world/anvilOrchardWorkWeather.js';
 import { anvilOrchardGustGeometry, pointInsideAnvilOrchardGust } from '../src/data/environmentalMachinery.js';
 const trafficWork={...traffic,update(dt,state){this._stepAnvilWork(dt,state);}};
 const worldRecords={...world,update(){}};
 function boot(offset=180) {
-  PLANET_FLAGS.enabled=true;FIELD_FLAGS.enabled=true;
+
   const systems=[worldRecords,trafficWork,asteroidSites,fields,planetRuntime,flightV3,physics,environmentalMachinery,save];
   const updateOrder=PRODUCTION_UPDATE_ORDER.map(id=>systems.find(def=>def.name===(id==='flightSlot'?flightV3.name:id))).filter(Boolean);
-  const sim=createSimulation({seed:424214,runtimeConfig:{profileId:'production',features:PRODUCTION_FEATURES},systems,updateOrder});
+  const sim=createSimulation({seed:424214,runtimeConfig:{profileId:'production'},systems,updateOrder});
   const state=sim.state;state.mode='flight';state.world.currentSectorId=PLANET_SITE.sectorId;
   state.settings.gameplay.physicsBackend='rapier-dynamic';sim.step();
   const collector=state.entities.get(state.planet.witnessId),frame=state.entities.get(state.planet.orchardFrameId),owner=sim.registry.get('traffic');
@@ -228,7 +225,6 @@ test('real Continue preserves forecast hold and physical retreat without cargo o
     }finally{t.sim.dispose();}
   }
 });
-
 
 import { livingWorkStatusText, createContactHailResponse } from '../src/data/contactHail.js';
 test('collector target and existing ROUTE reply explain local hold without changing unrelated traders', () => {

@@ -10,8 +10,7 @@ import { save } from '../src/save/saveSystem.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { world } from '../src/systems/world.js';
 import { ANVIL_WORK, anvilWorkerRecordId } from '../src/systems/anvilWork.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 
 // Real production work, flight, field, band and physics handlers; unrelated traffic generators
 // are excluded. This is focused fixed-seed evidence, not full production-manifest acceptance.
@@ -19,7 +18,7 @@ const trafficWork = { ...traffic, update(dt, state) { this._stepAnvilWork(dt, st
 const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; },
   upsertWorldRecord: world.upsertWorldRecord };
 function boot() {
-  PLANET_FLAGS.enabled = true; FIELD_FLAGS.enabled = true;
+
   const sim = createSimulation({ seed: 424213, systems: [worldRecords, trafficWork, fields, planetRuntime, flightV3, physics] });
   const state = sim.state;
   state.mode = 'flight'; state.world.currentSectorId = PLANET_SITE.sectorId;
@@ -120,9 +119,8 @@ test('Anvil registration reuses one witness and never resurrects a retained dest
   assert.equal(t.owner.ensureAnvilWorker(t.state, t.sim.spawn, t.state.planet.center), null);
 });
 
-
 test('real save/load preserves a loaded return through world records and never transfers it twice', () => {
-  PLANET_FLAGS.enabled = true; FIELD_FLAGS.enabled = true;
+
   const sim = createSimulation({ seed: 424213, systems: [world, npcJobsRuntime, traffic, fields, planetRuntime, save] });
   try {
     const state = sim.state; state.mode = 'flight';
@@ -165,7 +163,6 @@ test('real save/load preserves a loaded return through world records and never t
     assert.equal(owner._transferAnvilLoad(after, stored), 0);
   } finally { sim.dispose(); }
 });
-
 
 test('Anvil thermal cap never gives a crowded-out collector free production', () => {
   const t = boot(); skim(t);

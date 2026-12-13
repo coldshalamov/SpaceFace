@@ -21,7 +21,7 @@ import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { planetRuntime } from '../src/systems/planetRuntime.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 import { world } from '../src/systems/world.js';
 import assert from 'node:assert/strict';
 
@@ -30,7 +30,6 @@ import { physics } from '../src/core/physics.js';
 import { fields } from '../src/systems/fields.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { ANVIL_ORCHARD, createOrchardRecord } from '../src/data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY } from '../src/data/anvilOrchardBody.js';
 import { anvilOrchardGustGeometry } from '../src/data/environmentalMachinery.js';
@@ -66,9 +65,6 @@ function rotateFromAxis(axis, angle) {
 // then use ordinary owner ticks; the feedback pilot emits keyboard transitions only.
 // This headless focused composition does not establish browser affordance or player feel.
 test('raw latch, steering and payout reach maximum capital tow from the authored Orchard', async () => {
-  const wasEnabled = FIELD_FLAGS.enabled, wasPlanetEnabled = PLANET_FLAGS.enabled;
-  PLANET_FLAGS.enabled = true;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({
     seed: 20261012,
     systems: [worldRecords, asteroidSites, input, flightV3, fields, planetRuntime, physics, environmentalMachinery, combat, tetherGameplay, cargo, mining],
@@ -158,7 +154,6 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
       && entity.data.worldRecordId === lotId);
     assert.ok(pod && native.records.has(pod.id));
 
-
     // G18-02 (b931aac851f): siteBeam ships unbound; this pilot rebinds it to B and the winch to ], as a player may.
     state.settings.controls.bindings = { ...state.settings.controls.bindings, siteBeam: ['KeyB'], reelOut: ['BracketRight'] };
     const keys = sim.registry.get('input');
@@ -218,6 +213,6 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
   } finally {
     sim.dispose();
     native?.dispose?.();
-    FIELD_FLAGS.enabled = wasEnabled; PLANET_FLAGS.enabled = wasPlanetEnabled;
+
   }
 });

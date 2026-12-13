@@ -21,10 +21,6 @@
 //                   propulsion kernel already owns; this system adds only heat + the assist shape
 //                   (which opposes tangential velocity — the momentum cost). Zero new writers.
 //
-// DETERMINISM / GOLDEN SAFETY (three independent layers, the fields.js recipe):
-//   1. PLANET_FLAGS Tier-B — OFF under node, so sf-sim / the 47a golden never construct anything.
-//   2. The site lives in sector_tethys_junction; the 47a scenario never enters it.
-//   3. This system is NOT in sf-sim.mjs's curated list.
 // All math is pure in (positions, authored constants, dt, state.simTime); no rng, no wall clock.
 //
 // SAVE POLICY: transient (the fields.js precedent — "deliberately sidesteps the save-schema
@@ -34,7 +30,7 @@
 // heat/stage in their existing persistent entity envelope; ordinary ship heat/stage — seconds-lived,
 // escape-window-forgiving scalars — reset. No save version bump, no golden hash movement.
 
-import { PLANET_SITE, planetSitesForSector, planetFlag, classifyPlanetRegion, PLANET_REGION_RANK, ANVIL_SLING_WITNESS, anvilSlingWitnessPose, anvilOrchardFramePosition } from '../data/planets.js';
+import { PLANET_SITE, planetSitesForSector, classifyPlanetRegion, PLANET_REGION_RANK, ANVIL_SLING_WITNESS, anvilSlingWitnessPose, anvilOrchardFramePosition } from '../data/planets.js';
 import { SECTOR_ZONES } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
@@ -228,7 +224,6 @@ export const planetRuntime = {
 
   update(dt, state) {
     let rt = ensureRuntime(state);
-    if (!planetFlag('enabled')) return;                       // golden-safety layer 1
     const sectorId = state.world && state.world.currentSectorId;
     const site = (planetSitesForSector(sectorId)[0]) || null; // layer 2: authored sectors only
 

@@ -8,14 +8,13 @@ import { fields } from '../src/systems/fields.js';
 import { planetRuntime } from '../src/systems/planetRuntime.js';
 import { world } from '../src/systems/world.js';
 import { ANVIL_WORK, anvilWorkerRecordId } from '../src/systems/anvilWork.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 
 const trafficWork = { ...traffic, update(dt, state) { this._stepAnvilWork(dt, state); } };
 const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; },
   upsertWorldRecord: world.upsertWorldRecord };
 function fixture(t, distance, relativeSpeed = 0, native = false) {
-  PLANET_FLAGS.enabled = true; FIELD_FLAGS.enabled = true;
+
   const sim = createSimulation({ seed: 424213, systems: [worldRecords, trafficWork, fields, planetRuntime, ...(native ? [flightV3, physics] : [])] });
   t.after(() => sim.dispose());
   const state = sim.state;
@@ -72,7 +71,6 @@ test('a foreign job or missing receiver cannot complete an empty return', t => {
   assert.equal(f.collector.data.itinerary.phase, 'return');
   assert.equal(f.collector.data.intent.brake, true);
 });
-
 
 test('an empty collector reaches its berth through ordinary native flight', async t => {
   const f = fixture(t, 936, 0, true);

@@ -15,7 +15,7 @@
  *     cargo ONLY through the cargo owner, no yield with the collector off / parked / out of band
  *   • reentry staging: Skim→Commit→Breakup→Descent ladder, escape regression (healthy-escape),
  *     burn damage routed with the named damageType, terminal via ordinary hull death
- *   • golden inertness (flag OFF → strict no-op) + save-transience (normalize-away on load)
+ *   • save-transience (normalize-away on load)
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -25,8 +25,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { cargo } from '../src/systems/cargo.js';
 import { planetRuntime } from '../src/systems/planetRuntime.js';
-import { PLANET_FLAGS, PLANET_SITE, classifyPlanetRegion } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { PLANET_SITE, classifyPlanetRegion } from '../src/data/planets.js';
 import { ZONE_TETHYS_ANVIL } from '../src/data/authoredPlaces.js';
 import { SECTOR_ZONES } from '../src/data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
@@ -63,8 +62,6 @@ function combatRecorder() {
 let combatRecorderState = null;
 
 function boot(seed = 1313, { withCargo = false } = {}) {
-  PLANET_FLAGS.enabled = true;
-  FIELD_FLAGS.enabled = true;
   const combat = combatRecorder();
   const systems = withCargo ? [fields, planetRuntime, combat, cargo] : [fields, planetRuntime, combat];
   const sim = createSimulation({ seed, bus: createBus(), systems });
@@ -94,7 +91,6 @@ function placePlayer(t, r, opts = {}) {
   t.player.vel.z = opts.vz ?? 0;
   t.player.rot = opts.rot ?? 0;
 }
-function cleanup() { PLANET_FLAGS.enabled = typeof window !== 'undefined'; }
 
 // ── Q18 identity transaction ─────────────────────────────────────────────────────────────────────
 
@@ -132,7 +128,6 @@ test('identity: ONE registration transaction binds entity + field + runtime to t
   assert.equal(t.state.fields.active.some((a) => a.id === rt.fieldId), false,
     'external profile carries no deploy-tool presentation record (no Intake funnel)');
   assert.ok(t.events.some((e) => e.name === 'planet:registered' && e.p.zoneId === PLANET_SITE.zoneId));
-  cleanup();
 });
 
 test('identity: no physics planet outside the authored sector; unwind on sector change', () => {
@@ -145,19 +140,6 @@ test('identity: no physics planet outside the authored sector; unwind on sector 
   assert.equal(t.state.planet.active, false, 'runtime unwinds outside the authored sector');
   const entity = t.state.entities.get(entityId);
   assert.ok(!entity || entity.alive === false, 'body despawns with the registration');
-  cleanup();
-});
-
-test('golden inertness: flag OFF -> strict no-op (no entity, no field, no state)', () => {
-  const t = boot(103);
-  PLANET_FLAGS.enabled = false;
-  stepN(t.sim, 3);
-  assert.equal(t.state.planet.active, false);
-  let planetEntities = 0;
-  for (const e of t.state.entities.values()) if (e.type === 'planet') planetEntities++;
-  assert.equal(planetEntities, 0);
-  assert.equal(t.state.fields.snapshot.length, 0);
-  cleanup();
 });
 
 // ── influence profile (annular, bounded, deterministic, heavy-shrug, predictor) ─────────────────
@@ -200,7 +182,6 @@ test('influence: deterministic sampling + heavy-shrug + predictor bend', () => {
   const straight = projectFieldTrajectory({ x: CENTRE.x - 1200, z: CENTRE.z + 1200 }, { x: 60, z: 0 }, [], { mass: 28, type: 'ship' }, { steps: 120, dt: 1 / 15 });
   const bent = projectFieldTrajectory({ x: CENTRE.x - 1200, z: CENTRE.z + 1200 }, { x: 60, z: 0 }, snapshot, { mass: 28, type: 'ship' }, { steps: 120, dt: 1 / 15 });
   assert.ok(bent.end.z < straight.end.z, 'projected path bends toward the mass (the predictor is honest)');
-  cleanup();
 });
 
 // ── band state machine ──────────────────────────────────────────────────────────────────────────
@@ -222,7 +203,6 @@ test('bands: semantic states publish and hysteresis prevents boundary flapping',
   assert.equal(t.state.planet.player.region, 'danger', 'inside edge+h stays in the deeper band');
   placePlayer(t, PLANET_SITE.bands.danger + PLANET_SITE.hysteresis + 6); stepN(t.sim, 1);
   assert.equal(t.state.planet.player.region, 'skim', 'clearing edge+h steps out');
-  cleanup();
 });
 
 // ── skim harvest ────────────────────────────────────────────────────────────────────────────────
@@ -269,7 +249,6 @@ test('harvest: yield = path x density through the cargo owner; off/parked/out-of
   assert.ok(t.events.filter((e) => e.name === 'planet:harvest').length > 0, 'harvest events emitted');
   const usedVol = t.state.player.cargo.usedVolume;
   assert.ok(usedVol > 0, 'cargo owner accounted the volume (single-writer respected)');
-  cleanup();
 });
 
 // ── reentry staging (the Plunge) ────────────────────────────────────────────────────────────────
@@ -318,7 +297,6 @@ test('plunge: stage ladder with escape regression; burn damage routed with the n
   assert.equal(t.player.alive, false, 'terminal stage kills through the normal hull path');
   assert.ok(stages().includes('aftermath'), 'aftermath recorded at the plunge point');
   assert.ok(t.state.planet.aftermath.length >= 0, 'aftermath memory bounded');
-  cleanup();
 });
 
 test('plunge: a hostile ship in the danger band takes the same staged consequence (the bait fantasy)', () => {
@@ -340,7 +318,6 @@ test('plunge: a hostile ship in the danger band takes the same staged consequenc
   assert.ok(hostileStages.includes('skim') && hostileStages.includes('commit') && hostileStages.includes('breakup'),
     `hostile walks the ladder (${hostileStages.join(',')})`);
   assert.ok(t.combat.calls.some((c) => c.targetId === hostile.id), 'hostile burn routed');
-  cleanup();
 });
 
 // ── save transience ─────────────────────────────────────────────────────────────────────────────
@@ -361,5 +338,4 @@ test('save: runtime is transient (normalize-away) and re-registers to the SAME i
   const entity = t.state.entities.get(t.state.planet.entityId);
   assert.equal(entity.pos.x, CENTRE.x);
   assert.equal(entity.pos.z, CENTRE.z);
-  cleanup();
 });

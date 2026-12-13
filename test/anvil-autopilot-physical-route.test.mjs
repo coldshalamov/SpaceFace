@@ -9,13 +9,12 @@ import {planetRuntime} from '../src/systems/planetRuntime.js';
 import {save} from '../src/save/saveSystem.js';
 import {world} from '../src/systems/world.js';
 import {makeShipEntitySpec} from '../src/systems/ships.js';
-import {PLANET_FLAGS,PLANET_SITE} from '../src/data/planets.js';
-import {FIELD_FLAGS} from '../src/data/fields.js';
+import {PLANET_SITE} from '../src/data/planets.js';
 
 test('local autopilot settles safely at Anvil and stays under control', async t=>{
- const old=[PLANET_FLAGS.enabled,FIELD_FLAGS.enabled]; PLANET_FLAGS.enabled=true; FIELD_FLAGS.enabled=true;
+
  const sim=createSimulation({seed:424214,systems:[{...world,update(){}},input,flightV3,fields,planetRuntime,physics]});
- t.after(()=>{sim.dispose();[PLANET_FLAGS.enabled,FIELD_FLAGS.enabled]=old;});
+ t.after(()=>{sim.dispose();});
  const s=sim.state;s.mode='flight';s.world.currentSectorId=PLANET_SITE.sectorId;s.settings.gameplay.physicsBackend='rapier-dynamic';sim.step();
  const c=s.planet.center; const target={x:c.x+1708,z:c.z};
  const p=sim.spawn({...makeShipEntitySpec('ship_kestrel',{pos:{x:c.x+3000,z:c.z},rot:Math.PI}),isPlayer:true});s.playerId=p.id;
@@ -33,9 +32,9 @@ test('local autopilot settles safely at Anvil and stays under control', async t=
 test('public Anvil chart course still rounds the planet after restoring the saved burn', async t=>{
  const {buildSystemModel,systemZoneTarget,commitCoursePayload}=await import('../src/ui/galaxyMap.js');
  const {anvilOrchardFramePosition}=await import('../src/data/planets.js');
- const old=[PLANET_FLAGS.enabled,FIELD_FLAGS.enabled];PLANET_FLAGS.enabled=true;FIELD_FLAGS.enabled=true;
+
  const sim=createSimulation({seed:424214,systems:[{...world,update(){}},input,flightV3,fields,planetRuntime,physics]});
- t.after(()=>{sim.dispose();[PLANET_FLAGS.enabled,FIELD_FLAGS.enabled]=old;});
+ t.after(()=>{sim.dispose();});
  const s=sim.state;s.mode='flight';s.world.currentSectorId=PLANET_SITE.sectorId;s.settings.gameplay.physicsBackend='rapier-dynamic';sim.step();
  const c=s.planet.center, frame=anvilOrchardFramePosition(c), angle=Math.atan2(frame.z-c.z,frame.x-c.x);
  const p=sim.spawn({...makeShipEntitySpec('ship_kestrel',{pos:{x:c.x-Math.cos(angle)*3000,z:c.z-Math.sin(angle)*3000},rot:angle}),isPlayer:true});s.playerId=p.id;

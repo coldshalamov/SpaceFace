@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSimulation} from '../src/core/sim.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
 import {PRODUCTION_UPDATE_ORDER} from '../src/runtime/authoritativeSystemManifest.js';
 import {world} from '../src/systems/world.js';
 import {traffic} from '../src/systems/traffic.js';
@@ -21,21 +20,18 @@ import {economy} from '../src/systems/economy.js';
 import {scanner} from '../src/systems/scanner.js';
 import {save} from '../src/save/saveSystem.js';
 import {makeShipEntitySpec} from '../src/systems/ships.js';
-import {PLANET_SITE,PLANET_FLAGS} from '../src/data/planets.js';
-import {FIELD_FLAGS} from '../src/data/fields.js';
-import {COMBAT_FLAGS} from '../src/data/featureFlags.js';
+import {PLANET_SITE} from '../src/data/planets.js';
 import {ANVIL_ORCHARD,normalizeOrchardRecord,orchardPhase} from '../src/data/anvilOrchard.js';
 import {orchardTowQuote,orchardTowLease} from '../src/world/anvilOrchardTowAssist.js';
 const worldRecords={name:'world',init(ctx){this.state=ctx.state;},upsertWorldRecord:world.upsertWorldRecord};
 const trafficWork={...traffic,update(dt,state){this._stepAnvilWork(dt,state);}};
 async function readyWorld({restoreWorld=false,amount=4}={}){
- const flags={planet:PLANET_FLAGS.enabled,fields:FIELD_FLAGS.enabled,shock:COMBAT_FLAGS.weaponImpulseConsequences};
- PLANET_FLAGS.enabled=true;FIELD_FLAGS.enabled=true;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
  const selectedSystems=[restoreWorld?{...world,update(){}}:worldRecords,trafficWork,asteroidSites,input,npcJobsRuntime,
   flightV3,fields,planetRuntime,physics,environmentalMachinery,combat,collisionConsequences,cargo,mining,economy,scanner,save];
  // Focused owner composition, with actual production feature gates and relative tick order.
  const updateOrder=PRODUCTION_UPDATE_ORDER.map(id=>selectedSystems.find(d=>d.name===(id==='flightSlot'?flightV3.name:id))).filter(Boolean);
- const sim=createSimulation({seed:424214,runtimeConfig:{profileId:'production',features:PRODUCTION_FEATURES},systems:selectedSystems,updateOrder});
+ const sim=createSimulation({seed:424214,runtimeConfig:{profileId:'production'},systems:selectedSystems,updateOrder});
  const state=sim.state;state.mode='flight';state.world.currentSectorId=PLANET_SITE.sectorId;state.settings.gameplay.physicsBackend='rapier-dynamic';
  if(restoreWorld)sim.registry.get('world').enterSector(state.world.currentSectorId,{placePlayer:false});
  sim.step();
@@ -57,10 +53,10 @@ async function readyWorld({restoreWorld=false,amount=4}={}){
  applyFlightKeyEvent(sim.registry.get('input'),{code:'Digit0',pressed:true});
  const offers=[],responses=[],done=[],lost=[],courses=[];sim.bus.on('ui:setCourse',p=>courses.push(p));sim.bus.on('contactHail:offer',p=>offers.push(p));sim.bus.on('contactHail:response',p=>responses.push(p));
  sim.bus.on('npcJobs:towAssistComplete',p=>done.push(p));sim.bus.on('npcJobs:towAssistLost',p=>lost.push(p));
- return {sim,state,frame,collector,receiver,player,pod,facade,native,offers,responses,done,lost,courses,flags};
+ return {sim,state,frame,collector,receiver,player,pod,facade,native,offers,responses,done,lost,courses};
 }
 function close(h){h.facade._disableSg02DynamicAuthority();h.sim.dispose();
- PLANET_FLAGS.enabled=h.flags.planet;FIELD_FLAGS.enabled=h.flags.fields;COMBAT_FLAGS.weaponImpulseConsequences=h.flags.shock;}
+ }
 function hire(h){
  h.sim.bus.emit('contactHail:request',{targetId:h.receiver.id});const offer=h.offers.at(-1);
  assert.ok(offer?.orchardQuote,JSON.stringify(offer));assert.equal(offer.orchardQuote.feeCr,32);
@@ -75,9 +71,6 @@ function hire(h){
 test('public hire uses existing receiver and physically retrieves an intact finite pod',async()=>{
  const h=await readyWorld();try{
   const manifest=structuredClone(h.receiver.data.cargoManifest),source=h.state.sites.anvilOrchard.sourceRemaining;
-  assert.equal(h.state.runtime.features.combat.weaponImpulseConsequences,true);
-  assert.equal(h.state.runtime.features.massline2.enabled,true);
-  assert.equal(h.state.runtime.features.massline2.masslineHeadFrameCoupler,true);
   hire(h);const start={...h.pod.pos}, data=structuredClone(h.pod.data);let attached=false,minRadius=Infinity,maxHeat=0;
   const damage=[];h.sim.bus.on('combat:collisionConsequence',p=>{if(p.targetId===h.pod.id)damage.push({tick:h.state.tick,phase:h.state.npcJobs.byId[h.receiver.data.jobId]?.towAssist?.phase,targetId:p.targetId,otherId:p.otherId,otherType:p.otherType,hullDamage:p.hullDamage,otherName:h.state.entities.get(p.otherId)?.data?.name,otherKind:h.state.entities.get(p.otherId)?.data?.orchardKind});});
   const impacts=[];h.sim.bus.on('physics:impact',p=>{if((p.aId===h.pod.id||p.bId===h.pod.id)){const other=h.state.entities.get(p.aId===h.pod.id?p.bId:p.aId);impacts.push({tick:h.state.tick,aId:p.aId,bId:p.bId,otherName:other?.data?.name,otherKind:other?.data?.orchardKind,otherRole:other?.data?.itinerary?.role,dp:p.dp,impulse:p.impulse,phase:h.state.npcJobs.byId[h.receiver.data.jobId]?.towAssist?.phase});if(impacts.length>32)impacts.shift();}});
@@ -307,7 +300,6 @@ test('cancelling an attached lease removes native line without changing finite c
   assert.equal(h.receiver.data.jobId,undefined);assert.equal(h.state.player.credits,468);assert.equal(h.lost.length,1);
  }finally{close(h);}
 });
-
 
 test('production host accepts scalar hail choice and ignores a forged frontend quote clone',async()=>{
  // Transport contract only: an explicitly staged native frame avoids claiming a normal

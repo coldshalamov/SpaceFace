@@ -16,8 +16,6 @@
 
 import { PRODUCTION_FEATURES } from '../runtime/runtimeProfiles.js';
 export const PLANET_FLAGS = { ...PRODUCTION_FEATURES.planets };
-export function planetFlag(name) { return !!PLANET_FLAGS[name]; }
-
 // The actual frame and its public approach share the same authored bearing.
 export function anvilOrchardFramePosition(center) {
   const radius = PLANET_SITE.bands.skim + (PLANET_SITE.bands.sling - PLANET_SITE.bands.skim) * 0.5;

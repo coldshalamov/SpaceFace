@@ -2,7 +2,7 @@ import test from 'node:test';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { planetRuntime } from '../src/systems/planetRuntime.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 import { world } from '../src/systems/world.js';
 import assert from 'node:assert/strict';
 
@@ -11,7 +11,6 @@ import { physics } from '../src/core/physics.js';
 import { fields, fieldBodyProfile } from '../src/systems/fields.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { ANVIL_ORCHARD, createOrchardRecord, orchardPhase } from '../src/data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY } from '../src/data/anvilOrchardBody.js';
 import { ANVIL_ORCHARD_GUST_PROFILE, anvilOrchardGustGeometry } from '../src/data/environmentalMachinery.js';
@@ -61,9 +60,6 @@ for (const scenario of [
   { name: 'outward side-clear escape remains outside heat bands through a complete gust', angle: 0.65, safe: true },
   { name: 'tangential side-clear escape is hazardous despite a cold distant hull', angle: 1.5, safe: false },
 ]) test(`authored maximum-spool Leviathan: ${scenario.name}`, async () => {
-  const wasEnabled = FIELD_FLAGS.enabled, wasPlanetEnabled = PLANET_FLAGS.enabled;
-  PLANET_FLAGS.enabled = true;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({
     seed: 20261012,
     systems: [worldRecords, asteroidSites, input, flightV3, fields, planetRuntime, physics, environmentalMachinery],
@@ -303,6 +299,6 @@ for (const scenario of [
   } finally {
     sim.dispose();
     native?.dispose?.();
-    FIELD_FLAGS.enabled = wasEnabled; PLANET_FLAGS.enabled = wasPlanetEnabled;
+
   }
 });

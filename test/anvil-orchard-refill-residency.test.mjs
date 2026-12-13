@@ -10,8 +10,7 @@ import { world } from '../src/systems/world.js';
 import { anvilWorkerRecordId } from '../src/systems/anvilWork.js';
 import { insertFarActor, promoteFarActor, getFarActor } from '../src/world/farActorTable.js';
 import { normalizeRecord } from '../src/world/worldRecords.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 
 // Controlled residency/custody contract tests. Their setup mutations do not constitute
 // flown gameplay, native restoration, production Continue or whole-game acceptance.
@@ -19,8 +18,7 @@ const records = { name: 'world', init({ state }) { this.state = state; },
   upsertWorldRecord: world.upsertWorldRecord };
 const trafficWork = { ...traffic, update(dt, state) { this._stepAnvilWork(dt, state); } };
 function fixture() {
-  const previous = [PLANET_FLAGS.enabled, FIELD_FLAGS.enabled];
-  PLANET_FLAGS.enabled = true; FIELD_FLAGS.enabled = true;
+
   const sim = createSimulation({ seed: 424214,
     systems: [spawnBudget, records, trafficWork, fields, planetRuntime] });
   const state = sim.state;
@@ -30,7 +28,7 @@ function fixture() {
   const receiver = state.entityList.find(e => e.data?.worldRecordId === anvilWorkerRecordId(state, 'receiver'));
   assert.ok(collector && receiver);
   return { sim, state, collector, receiver, owner: sim.registry.get('traffic'),
-    close() { sim.dispose(); [PLANET_FLAGS.enabled, FIELD_FLAGS.enabled] = previous; } };
+    close() { sim.dispose(); } };
 }
 function shelf(t, entity) {
   const row = insertFarActor(t.state, entity, t.state.simTime, t.sim.helpers);

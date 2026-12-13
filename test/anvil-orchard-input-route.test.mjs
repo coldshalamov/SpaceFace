@@ -27,8 +27,8 @@ const { planetRuntime } = await import('../src/systems/planetRuntime.js');
 const { traffic } = await import('../src/systems/traffic.js');
 const { flightV3 } = await import('../src/systems/flightV3.js');
 const { environmentalMachinery } = await import('../src/systems/environmentalMachinery.js');
-const { PLANET_FLAGS, PLANET_SITE } = await import('../src/data/planets.js');
-const { FIELD_FLAGS } = await import('../src/data/fields.js');
+const { PLANET_SITE } = await import('../src/data/planets.js');
+const {} = await import('../src/data/fields.js');
 const { world } = await import('../src/systems/world.js');
 
 // Focused owner composition, not a complete production-manifest or browser proof.
@@ -40,8 +40,7 @@ const worldRecords = { ...world, update() {} };
 const trafficWork = { ...traffic, update(dt, state) { this._stepAnvilWork(dt, state); } };
 
 test('raw input harvests an Orchard lot and Continue preserves worker hardware and closes its socket', async () => {
-  const previousPlanet = PLANET_FLAGS.enabled, previousFields = FIELD_FLAGS.enabled;
-  PLANET_FLAGS.enabled = true; FIELD_FLAGS.enabled = true;
+
   const sim = createSimulation({ seed: 424214, systems: [worldRecords, trafficWork,
     asteroidSites, input, flightV3, fields, planetRuntime, physics, environmentalMachinery, cargo, mining, save] });
   try {
@@ -217,6 +216,6 @@ test('raw input harvests an Orchard lot and Continue preserves worker hardware a
       workerId: restoredCollector.id, workerMass: restoredCollector.mass, workerRadius: restoredCollector.radius,
       sourceRemaining: state.sites.anvilOrchard.sourceRemaining, pickupEvents }));
   } finally {
-    sim.dispose(); PLANET_FLAGS.enabled = previousPlanet; FIELD_FLAGS.enabled = previousFields;
+    sim.dispose();
   }
 });

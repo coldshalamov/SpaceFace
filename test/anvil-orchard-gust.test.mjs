@@ -9,8 +9,7 @@ import { traffic } from '../src/systems/traffic.js';
 import { world } from '../src/systems/world.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { save } from '../src/save/saveSystem.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 import { ANVIL_ORCHARD, orchardPhase } from '../src/data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY } from '../src/data/anvilOrchardBody.js';
 import { SHIPS } from '../src/data/ships.js';
@@ -28,8 +27,6 @@ const worldRecords = {
   name: 'world', init(ctx) { this.state = ctx.state; }, upsertWorldRecord: world.upsertWorldRecord,
 };
 function boot({ withSave = false, deferredBackend = false } = {}) {
-  PLANET_FLAGS.enabled = true;
-  FIELD_FLAGS.enabled = true;
   const systems = [worldRecords, trafficWork, fields, planetRuntime, flightV3, environmentalMachinery, physics];
   if (withSave) systems.push(save);
   // Keep the harness's relevant step sequence production-relative: machinery schedules before
@@ -47,8 +44,6 @@ function boot({ withSave = false, deferredBackend = false } = {}) {
 }
 function close(t) {
   t.sim.dispose();
-  PLANET_FLAGS.enabled = false;
-  FIELD_FLAGS.enabled = false;
 }
 function liveFrame(state) {
   return [...state.entities.values()].find(entity => entity?.alive !== false && isOrchardFrame(entity));

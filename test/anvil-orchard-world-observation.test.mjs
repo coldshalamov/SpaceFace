@@ -159,11 +159,10 @@ test('normal populated entry before workers admits and continues an exact finite
  const [input,npcJobsRuntime,flightV3,fields,combat,collisionConsequences,cargo,mining,economy,scanner]=extra;
  const [world,traffic,asteroidSites,planetRuntime,environmentalMachinery]=modules.map((m,i)=>m[['world','traffic','asteroidSites','planetRuntime','environmentalMachinery'][i]]);
  const {physics}=await import('../src/core/physics.js'),{save}=await import('../src/save/saveSystem.js');
- const {PLANET_FLAGS,PLANET_SITE}=await import('../src/data/planets.js');
+ const {PLANET_SITE}=await import('../src/data/planets.js');
  const {ANVIL_ORCHARD}=await import('../src/data/anvilOrchard.js');
- const {PRODUCTION_FEATURES}=await import('../src/runtime/runtimeProfiles.js');
- const enabled=PLANET_FLAGS.enabled;PLANET_FLAGS.enabled=true;
- const sim=createSimulation({seed:424214,runtimeConfig:{profileId:'production',features:PRODUCTION_FEATURES},systems:[{...world,update(){}},{...traffic,update(dt,state){this._stepAnvilWork(dt,state);}},asteroidSites,input,npcJobsRuntime,flightV3,fields,planetRuntime,physics,environmentalMachinery,combat,collisionConsequences,cargo,mining,economy,scanner,save]});
+
+ const sim=createSimulation({seed:424214,runtimeConfig:{profileId:'production'},systems:[{...world,update(){}},{...traffic,update(dt,state){this._stepAnvilWork(dt,state);}},asteroidSites,input,npcJobsRuntime,flightV3,fields,planetRuntime,physics,environmentalMachinery,combat,collisionConsequences,cargo,mining,economy,scanner,save]});
  try{
   const state=sim.state;state.mode='flight';state.world.currentSectorId=PLANET_SITE.sectorId;state.settings.gameplay.physicsBackend='rapier-dynamic';
   sim.registry.get('world').enterSector(PLANET_SITE.sectorId,{placePlayer:false});sim.step();
@@ -179,5 +178,5 @@ test('normal populated entry before workers admits and continues an exact finite
   const row=structuredClone(state.sites.anvilOrchard),envelope=JSON.parse(JSON.stringify(sim.registry.get('save').serialize('entry-before-workers')));delete envelope.checksum;envelope.data.physics=null;
   assert.equal(sim.registry.get('save').loadEnvelope(envelope),true);
   assert.deepEqual(state.sites.anvilOrchard,row);assert.equal(state.entityList.filter(e=>e.data?.orchardKind==='pod').length,1);
- }finally{sim.dispose();PLANET_FLAGS.enabled=enabled;}
+ }finally{sim.dispose();}
 });
