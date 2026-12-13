@@ -101,17 +101,20 @@ export function resolvePdCharge(self, state, perception = null) {
 /**
  * Compute the ideal screen position between the escorted charge (ward) and the incoming threat.
  */
-export function pdScreenPosition(charge, threat, screenDistance = 240) {
-  if (!charge || !charge.pos) return null;
-  if (!threat || !threat.pos) return { x: charge.pos.x, z: charge.pos.z };
-  const dx = threat.pos.x - charge.pos.x;
-  const dz = threat.pos.z - charge.pos.z;
-  const len = Math.hypot(dx, dz);
-  if (len <= 1e-4) return { x: charge.pos.x, z: charge.pos.z };
-  return {
-    x: charge.pos.x + (dx / len) * screenDistance,
-    z: charge.pos.z + (dz / len) * screenDistance,
-  };
+export function pdScreenPosition(charge, threat, screenDistance = 240, out = {}) {
+  if (!charge?.pos) return null;
+  out.x = charge.pos.x;
+  out.z = charge.pos.z;
+  if (threat?.pos) {
+    const dx = threat.pos.x - out.x;
+    const dz = threat.pos.z - out.z;
+    const len = Math.hypot(dx, dz);
+    if (len > 1e-4) {
+      out.x += (dx / len) * screenDistance;
+      out.z += (dz / len) * screenDistance;
+    }
+  }
+  return out;
 }
 
 /**

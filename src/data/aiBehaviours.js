@@ -125,7 +125,8 @@ const wing = row({ ...PACK_ARCHETYPES.corsair_raider, attack: 'gun_pass',
   doctrineId: 'brawler_commit', flankCover: false, separationWU: 50 });
 const breaker = row({ ...PACK_ARCHETYPES.corsair_raider, attack: 'gun_pass',
   doctrineId: 'shield_breaker' });
-const screen = row({ ...PACK_ARCHETYPES.choir_zealot, useDoctrine: true, speed: 55 });
+const screen = row({ ...PACK_ARCHETYPES.choir_zealot, attack: 'screen', useDoctrine: true,
+  anchorToFlight: 'ward', speed: 55, ringWU: 120 });
 
 export function swarmCommandRole(data, kind) {
   if (!data.boss && data.runRole !== 'elite') return null;

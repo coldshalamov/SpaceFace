@@ -44,6 +44,7 @@ import {
 } from './steer.js';
 import { announcePackWindup, announcePackPhase, announceSearch, announceWoundedFallback, packTellTicks } from './effects.js';
 import { capitalBossOrder } from '../capitalBossOrders.js';
+import { pdScreenPosition, resolvePdCharge } from '../pdScreen.js';
 import { corsairWingPass } from '../corsairWing.js';
 import { packArchetypeFor, swarmCommandRole, PACK_FIRE_PHASE_BY_DOCTRINE } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
@@ -107,7 +108,11 @@ function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 export function isCorePackCandidate(entity, state) {
   const d = entity?.data;
   const kind = d?.lootTableId || d?.enemyTypeId;
-  if (!d?.ai || !eligibleRole(kind, d.ai) || isCounterplayOwned(entity, state)) return false;
+  if (!d?.ai || isCounterplayOwned(entity, state)) return false;
+  if (d.runCohort === 'survival' && swarmCommandRole(d, kind)) {
+    return entity.type === 'ship' && entity.alive !== false && entity.id !== state.playerId;
+  }
+  if (!eligibleRole(kind, d.ai)) return false;
   if (d.runCohort === 'survival') return packAvailable(state, entity) && !playerGripsFighter(state, entity);
   const link = pilotGrip(state);
   return state.run?.kind === 'adventure' && packArchetypeFor(kind)?.adventure === true
@@ -344,6 +349,7 @@ export class AICoreBrain {
     this.choice = { x: 1, z: 0, danger: 0, interest: 0 };
     this.routePoint = { x: 0, z: 0 };
     this.holdPoint = { x: 0, z: 0 };
+    this.screenPoint = { x: 0, z: 0 };
     this.lastStats = { units: 0, thinks: 0, hazardQueries: 0 };
   }
 
@@ -931,7 +937,23 @@ export class AICoreBrain {
     const doctrine = arch.useDoctrine ? rec.fire.combatDoctrine : null;
     const crossing = raider && doctrine?.aimCommit;
     const wingPass = corsairWingPass(e, tick);
-    if (wingPass) {
+    // The screen moves with the same ward its interception policy protects.
+    // Once the capital dies it can rally to a survivor or fight alone.
+    let screen = null;
+    if (arch.anchorToFlight === 'ward' && !fleeing && !panicked && !searching && !hunting) {
+      if (decide || !rec.ward?.alive || state.entities.get(rec.ward.id) !== rec.ward) {
+        rec.ward = resolvePdCharge(e, state, rec.frame);
+      }
+      if (rec.ward !== e) screen = pdScreenPosition(rec.ward, player, arch.ringWU, this.screenPoint);
+    }
+    if (screen) {
+      const gx = screen.x - ex, gz = screen.z - ez;
+      const distance = Math.hypot(gx, gz);
+      goalX = gx / (distance || 1); goalZ = gz / (distance || 1);
+      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.1);
+      speed = Math.min(cruise, distance * 1.6);
+      aim = true;
+    } else if (wingPass) {
       if (!decide && doctrine) ctx.refreshFire(rec.fire, e, state, tick, ctx.bus);
       // Fly back to the original seat. A kill leaves a real gap in the volley.
       const gx = wingPass.x - ex, gz = wingPass.z - ez;
@@ -1092,7 +1114,7 @@ export class AICoreBrain {
       routed = true;
     } else if (!((crossing || doctrine?.flightPoint) && rec.phase === PACK_PHASE.STRIKE)
       && typeof ctx.levelRoute === 'function'
-      && ctx.levelRoute(ex, ez, px, pz, this.routePoint, e, searching)) {
+      && ctx.levelRoute(ex, ez, screen ? screen.x : px, screen ? screen.z : pz, this.routePoint, e, searching)) {
       const rx = this.routePoint.x - ex; const rz = this.routePoint.z - ez;
       const rl = Math.sqrt(rx * rx + rz * rz) || 1;
       clearMap(interest);
@@ -1104,7 +1126,7 @@ export class AICoreBrain {
     }
     // Flight flow and cohesion as interest terms: the river's shape. A hunt approach is a
     // direct line and must not be bent by the flight's old orbit.
-    if (!routed && !huntingApproach && hasFlight && rec.phase !== PACK_PHASE.STRIKE && !inComb && !pass?.exitSide) {
+    if (!routed && !screen && !wingPass && !huntingApproach && hasFlight && rec.phase !== PACK_PHASE.STRIKE && !inComb && !pass?.exitSide) {
       const fvx = fs[f * 5 + 2]; const fvz = fs[f * 5 + 3];
       const fl = Math.sqrt(fvx * fvx + fvz * fvz);
       if (fl > 15) addInterest(interest, fvx / fl, fvz / fl, w.flow * 0.6);
@@ -1212,7 +1234,10 @@ export class AICoreBrain {
     if (ttc < TTC_BRAKE_S) speed *= Math.max(0.25, ttc / TTC_BRAKE_S);
     // Feed the player's drift into the slot chase so a held ring holds while the player moves.
     let vdx = dx * speed; let vdz = dz * speed;
-    if (holdsPost && doctrine?.aimCommit && !routed && tick >= rec.dodgeUntil) {
+    if (screen && !routed) {
+      vdx += rec.ward.vel?.x || 0;
+      vdz += rec.ward.vel?.z || 0;
+    } else if (holdsPost && doctrine?.aimCommit && !routed && tick >= rec.dodgeUntil) {
       // The muzzle settles on its announced line. A thrown body can still force a dodge.
       vdx = 0; vdz = 0;
     } else if (!wingPass && (rec.phase === PACK_PHASE.APPROACH || (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'gun_hold'))) {

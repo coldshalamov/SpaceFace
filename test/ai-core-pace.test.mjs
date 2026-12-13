@@ -47,6 +47,9 @@ function fly(frameTicks, pace, wave = 10) {
           if (!e.alive || e.type !== 'ship' || !e.data?.boss) continue;
           const row = ai.pack?.records.get(e.id);
           if (!row) continue; // wave owner can spawn after the tactical step
+          if (e.data.lootTableId === 'pd_screen_escort' && t > 24) {
+            assert.equal(row.ward?.data.lootTableId, 'the_anvil', 'the screen protects the capital');
+          }
           kinds.add(e.data.lootTableId);
           const order = capitalBossOrder(state, e.id);
           if (!order?.scoreOwnsAttacks) continue;
