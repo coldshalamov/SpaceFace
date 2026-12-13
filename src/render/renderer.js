@@ -717,7 +717,7 @@ import {
   RESIDENCY_HELD,
   RESIDENCY_LOOKAHEAD_S,
 } from './residencyManager.js';
-import { createCookQueuePaceDebt, makeGpuQueuePacer } from './gpuQueuePace.js';
+import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { whenStartupPictureRetired, startupPictureRetired } from '../core/bootShellPacing.js';
 import { beginBootWork } from '../core/bootWork.js';
 import {
@@ -769,7 +769,6 @@ import {
   materialHasCompiledProgram,
   materialList,
   openingColorCompileUnit,
-  readyOpeningTouchGroup,
   retryPendingExactTouch,
   touchSubjectOnExactTarget,
   collectAdmissionUnitsPaced, uniqueAdmissionUnits,
@@ -15785,7 +15784,6 @@ export const render = {
           shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render && state.render.gpu, renderer }),
           mode: state.mode,
         }).serialLinkRoute;
-        const censusStarted = prepareNow();
         let firstPictureError = null;
         if (ownsFirstPictureBarrier) {
           try {
@@ -16279,6 +16277,7 @@ export const render = {
         // Seal only the exact picture and pools declared by its current plan. On routes where the
         // plan is captured later, the exact opening residency pass and live first-flight cook own
         // those uploads; scanning the entire scene here only admits hidden/future resources early.
+        const censusStarted = prepareNow();
         let firstFrameResidency = null;
         let firstPictureResidencySubjects = [];
         try {
@@ -17466,261 +17465,120 @@ export const render = {
           }
           return { status, program: first === undefined ? null : first };
         };
-        let touched = 0;
-        let notReady = 0;
-        let noProgram = 0;
-        let switched = 0;
-        let touchMs = 0;
-        let maxTouchMs = 0;
-        const touchYieldStats = { count: 0, ms: 0 };
-        const yieldTouch = typeof options.yieldToMain === 'function' ? async () => {
-          const started = cookNow();
-          const previousEpoch = paceEpochNow();
-          touchYieldStats.count += 1;
-          try { return await options.yieldToMain(); }
-          finally { touchYieldStats.ms += cookNow() - started; restartCookStretchAfterFrame(previousEpoch); }
-        } : null;
-        // Issue every touch subject's compile as one readiness cohort on the exact post target, drain
-        // once, then touch: a draw against an unlinked program blocks the main thread in onFirstUse
-        // until ANGLE finishes the link (laneB-fixA: 5 of 89 touch subjects had no program at their
-        // draw and 7 drew another variant than the one compiled). Issue all without awaiting a compile
-        // (joined compiles settle only at drain) and restore the render target only after every issued
-        // compile has unwound.
+        // Share the issue, link fence, payload restore and draw scheduler with the
+        // pool pass. This first pass owns program exemplars. The buffer pass below
+        // still owns the remaining geometries, including empty instanced pools.
+        const loading = state.mode === 'loading';
+        const parallel = loading && renderer.isWebGLRenderer === true
+          && typeof renderer.compile === 'function' && renderer.properties?.get
+          && renderer.getContext && renderer.domElement?.addEventListener && renderer.domElement?.removeEventListener
+          && renderer.extensions?.get?.('KHR_parallel_shader_compile');
         const touchCompileStarted = cookNow();
-        const compileYield = yieldTouch ? createSlicedYield(yieldTouch, {
-          shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-          debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-        }) : null;
-        // The cohort compile and per-subject touch run after the cook.programs shadow arm has
-        // already restored the ambient state. During loading that ambient state is shadowless
-        // (no receiver census ran on this scene yet), so a lit subject compiled here keys on
-        // numDirLightShadows=0 — then the first presented frame draws with shadows armed and
-        // relinks the shadowed variant inside bloomScene (11.6 s on Intel/ANGLE, quarks lit
-        // VFXBatch). Arm the same shadow state the first draw will see so compile and touch
-        // build that variant instead.
         const restoreTouchShadows = armAdmissionShadows({
           renderer,
           light: this._shadowDepthLight(),
           enabled: this._shadowDepthEnabled(),
         });
-        const cohort = units.programSubjects.length > 0 ? beginScenePipelineReadinessBatch(renderer) : null;
-        const issued = [];
-        let issuedSubjects = 0;
-        let cohortDrain = null;
-        const groupColorCompiles = state.mode === 'loading' && renderer.isWebGLRenderer === true
-          && typeof renderer.compile === 'function' && renderer.properties?.get
-          && renderer.getContext && renderer.domElement?.addEventListener && renderer.domElement?.removeEventListener
-          && renderer.extensions?.get?.('KHR_parallel_shader_compile');
-        // Serial route behind the loading shell: most cohort subjects share a program cache key
-        // with one compiled earlier (perf lane, SwiftShader: 310-320 issued per cook, no link over
-        // 60 ms inside cook.touchCompile in 8/8 runs, ~75% of its wall idle). renderer.compile()
-        // then mints nothing and queues no GL work, yet each unit still paid a presented-frame
-        // wait + gl.finish, and the sliced yield right after it waited a second frame. Pace a
-        // unit that minted a program (its link stays alone in one bounded drain, as before) and
-        // otherwise only once a few units or a frame's worth of issue time has queued, the same
-        // bound openingGpuAdmission uses. The jump shell (flight) keeps per-unit pacing.
-        const cohortProgramCount = () => {
+        let readySkips = 0, compileCalls = 0, minted = 0, switched = 0, notReady = 0, noProgram = 0;
+        let touched = 0, touchMs = 0, maxTouchMs = 0;
+        let touchStarted;
+        let drawableSession;
+        const noProgramNames = [];
+        const active = () => !cookStale();
+        // A menu-lit shader can still owe the shadowed variant. Only retire
+        // unlit leaves that match the actual draw class, output and generation.
+        const needsLink = subject => {
+          if (!subject.material || cohortTier.get(subject) !== 2 || subject.children?.length || subject.isSkinnedMesh
+              || subject.isBatchedMesh || subject.geometry?.morphAttributes?.position) return true;
+          for (const material of materialList(subject)) {
+            if (!materialHasCompiledProgram(material, m => renderer.properties.get(m), subject, { linearTarget: true })) return true;
+          }
+          if (subjectProgramAtTouch(subject).status !== 'ready') return true;
+          readySkips++;
+          return false;
+        };
+        const compile = (subject, opts) => {
+          if (cookStale()) return { skipped: true, reason: 'superseded' };
+          const before = renderer.info?.programs?.length;
+          const restore = revealSubjectForCompile(subject);
           try {
-            const programs = renderer.info && renderer.info.programs;
-            return Array.isArray(programs) ? programs.length : -1;
-          } catch {
-            return -1;
+            compileCalls++;
+            return this._compilePostRoute(route, subject, cam.obj, scene, opts);
+          } finally {
+            restore();
+            if (before != null) minted += Math.max(0, renderer.info.programs.length - before);
           }
         };
-        const cohortPace = createCookQueuePaceDebt();
-        let cohortPaces = 0;
-        let cohortMinted = 0;
-        try {
-          if (cohort) {
-            try {
-              for (let index = 0; index < units.programSubjects.length;) {
-                if (cookOverBudget()) break;
-                const { subject, end, reveal } = groupColorCompiles
-                  ? openingColorCompileUnit(units.programSubjects, index)
-                  : { subject: units.programSubjects[index], end: index + 1, reveal: true };
-                const programsBefore = cohortProgramCount();
-                const issueStarted = cookNow();
-                const restoreSubject = reveal ? revealSubjectForCompile(subject) : null;
-                try {
-                  issued.push(Promise.resolve(this._compilePostRoute(route, subject, cam.obj, scene)).catch(() => null));
-                  issuedSubjects += end - index;
-                } catch {
-                  // A synchronous compile failure must not strand the rest of the cohort.
-                } finally {
-                  restoreSubject?.();
-                }
-                index = end;
-                const newPrograms = programsBefore < 0 ? 1 : Math.max(0, cohortProgramCount() - programsBefore);
-                const minted = newPrograms > 0;
-                cohortMinted += newPrograms;
-                // Serial-route queues (no KHR_parallel_shader_compile) would otherwise
-                // accumulate the whole cook in the command buffer and drain it inside one
-                // compositor readback — pacing keeps each forced drain bounded to one link.
-                let paced = false;
-                if (typeof cohort.paceQueue === 'function') {
-                  const coalesce = state.mode === 'loading';
-                  cohortPace.note(cookNow() - issueStarted);
-                  if (!coalesce || minted || cohortPace.due() || index === units.programSubjects.length) {
-                    await cohort.paceQueue();
-                    cohortPace.clear();
-                    cohortPaces += 1;
-                    paced = coalesce;
-                  }
-                }
-                // The pacer already yielded a real task-queue slot; a second sliced yield here
-                // only waited another frame.
-                if (compileYield) {
-                  if (paced) { if (typeof compileYield.restart === 'function') compileYield.restart(); }
-                  else await compileYield();
-                }
-              }
-              cohortDrain = await cohort.drain({
-                timeoutMs: Math.max(0, cookDeadlineMs - (cookNow() - cookStarted)),
-              });
-            } finally {
-              cohort.close();
-              // The bounded drain above already surrendered the deadline — the settle tail may
-              // wait on a compile that outlived it. Cap the bookkeeping await at a short tail so
-              // it cannot re-park the cook; the link work itself continues detached.
-              await Promise.race([
-                Promise.allSettled(issued),
-                new Promise((resolve) => setTimeout(resolve,
-                  Math.min(4000, Math.max(0, cookDeadlineMs - (cookNow() - cookStarted))))),
-              ]);
-              cohort.restoreEntryTarget();
-            }
+        const touch = async (leaves, programs) => {
+          if (touchStarted == null) {
+            touchStarted = cookNow();
+            if (loading) drawableSession = await mintTouchDrawableSession(scene);
           }
-          if (cookStale()) return cookSuperseded;
-          recordOpeningCookStep(state.render, 'cook.touchCompile', touchCompileStarted,
-            !cohort ? 'skipped' : (issuedSubjects < units.programSubjects.length ? 'timeout' : 'resolved'), {
-              issued: issuedSubjects,
-              compileCalls: issued.length,
-              unlinked: cohortDrain ? cohortDrain.programs : undefined,
-              contextLost: cohortDrain && cohortDrain.contextLost === true ? true : undefined,
-              yields: compileYield ? compileYield.yields : undefined,
-              minted: cohort ? cohortMinted : undefined,
-              paces: cohort && typeof cohort.paceQueue === 'function' ? cohortPaces : undefined,
-            });
-          // This hand-rolled cohort bypasses the admit driver, so it runs the same detach
-          // census itself: a cpu-detached package texture a touch below would force-upload
-          // reads emptied mipmaps inside the draw (D150) — re-attach those payloads first.
-          try {
-            await reattachDetachedSubjectTextures(units.programSubjects);
-            await reattachDetachedSubjectGeometries(units.programSubjects);
-          } catch (error) {
-            console.warn('[render] cook touch detach reattach failed', error);
-          }
-          // Loading and jump-shell veils: pack fast touches into the shared paced frame budget
-          // instead of paying a full rAF yield per 0.5 ms subject (145 yields = ~3.8 s of idle
-          // waiting on a jump while LOADING... is up).
-          const touchYield = yieldTouch && (state.mode === 'loading'
-              || getLoadSession(state)?.veil.holdsSim === true
-              || getLoadSession(state)?.holds.sectorShellAdmission === true)
-            ? createSlicedYield(yieldTouch, {
-              shouldYield: () => pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-              debit: notePacedFrameSpend,
-            })
-            : yieldTouch;
-          const touchStarted = cookNow();
-          const touchYieldStart = { ...touchYieldStats };
-          // Names of subjects that still had no compiled program at touch time — they are the
-          // programs the first presented frame will link synchronously. Counts alone never said
-          // which objects escaped every admission gate.
-          const noProgramNames = [];
-          const subjectName = (subject) => String(
-            subject && (subject.name || (subject.userData && subject.userData.assetId)
-              || (subject.material && subject.material.name))
-            || (subject && subject.type) || 'subject'
-          );
-          // Behind the loading shell the touches draw already-linked programs (notReady 0 in the
-          // perf lane's 16 SwiftShader runs, ~1 ms of draw each) — pace them on the same debt
-          // bound as the cohort above instead of a frame wait + gl.finish per touch.
-          const touchPace = createCookQueuePaceDebt();
-          let touchPaces = 0;
-          let touchPaceWaitMs = 0;
-          const drawableSession = state.mode === 'loading' && units.programSubjects.length
-            ? await mintTouchDrawableSession(scene) : null;
-          if (cookStale()) return cookSuperseded;
-          for (let index = 0; index < units.programSubjects.length; index += 1) {
-            const subject = units.programSubjects[index];
-            if (cookOverBudget()) break;
+          if (cookStale()) return { skipped: true, reason: 'superseded' };
+          const previous = programs || leaves.map(subject => {
             const before = subjectProgramAtTouch(subject);
-            if (before.status !== 'ready') notReady += 1;
+            if (before.status !== 'ready') notReady++;
             if (before.status === 'none') {
-              noProgram += 1;
-              if (noProgramNames.length < 12) noProgramNames.push(subjectName(subject));
+              noProgram++;
+              if (noProgramNames.length < 12) noProgramNames.push(String(subject.name || subject.type || 'subject'));
             }
-            const group = groupColorCompiles
-              ? readyOpeningTouchGroup(units.programSubjects, index, before, subjectProgramAtTouch) : null;
-            const leaves = group?.leaves || [subject];
-            const restores = [];
-            const drawStarted = cookNow();
-            const root = group ? leaves : subject;
-            let result;
-            try {
-              for (const leaf of leaves) restores.push(revealSubjectForCompile(leaf));
-              result = this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, root, cam.obj, scene, {
-                drawableSession, scissorForWarmup: state.mode === 'loading',
-              });
-            } finally {
-              for (let i = restores.length - 1; i >= 0; i--) restores[i]();
-            }
-            rememberTouch(root, result);
-            const drawMs = cookNow() - drawStarted;
-            touchMs += drawMs;
-            if (drawMs > maxTouchMs) maxTouchMs = drawMs;
-            for (let i = 0; i < leaves.length; i++) {
-              const previous = group ? group.programs[i] : before.program;
-              if (subjectProgramAtTouch(leaves[i]).program !== previous) switched += 1;
-            }
-            touched += leaves.length;
-            index += leaves.length - 1;
-            // Same queue pacing as the cohort compile above: on the serial route the touches'
-            // draws must drain in bounded groups, or the cook rebuilds the backlog. Only a touch
-            // whose program was not ready before the draw drains alone; a program switch is
-            // counted (switched) but does not force a drain. Perf lane cb1 logged 1-2 switches
-            // in 4 of 8 SwiftShader runs (notReady 0 in 7 of 8; run 4 had 1 not-ready touch).
-            let paced = false;
-            if (cohort && typeof cohort.paceQueue === 'function') {
-              const coalesce = state.mode === 'loading';
-              touchPace.note(drawMs);
-              if (!coalesce || before.status !== 'ready' || touchPace.due()
-                || index === units.programSubjects.length - 1) {
-                const paceStarted = cookNow();
-                try { await cohort.paceQueue(); }
-                finally { touchPaceWaitMs += cookNow() - paceStarted; }
-                touchPace.clear();
-                touchPaces += 1;
-                paced = coalesce;
-              }
-            }
-            if (touchYield) {
-              if (paced && typeof touchYield.restart === 'function') touchYield.restart();
-              else if (!paced) await touchYield();
-            }
-          }
-          if (cookStale()) return cookSuperseded;
-          recordOpeningCookStep(state.render, 'cook.touch', touchStarted,
-            touched < units.programSubjects.length ? 'timeout' : 'resolved', {
-            subjects: units.programSubjects.length,
-            firstPicture: firstPictureOrder.size > 0
-              ? units.programSubjects.reduce((count, subject) => (
-                count + (firstPictureOrder.has(subject) ? 1 : 0)
-              ), 0)
-              : undefined,
-            touched,
-            notReady,
-            noProgram,
-            noProgramNames: noProgramNames.length ? noProgramNames : undefined,
-            switched,
-            touchMs: Math.round(touchMs),
-            maxTouchMs: Math.round(maxTouchMs),
-            yields: touchYield && typeof touchYield.yields === 'number' ? touchYield.yields : undefined,
-            yieldWaitCount: touchYieldStats.count - touchYieldStart.count,
-            yieldWaitMs: Math.round(touchYieldStats.ms - touchYieldStart.ms),
-            paces: cohort && typeof cohort.paceQueue === 'function' ? touchPaces : undefined,
-            paceWaitMs: Math.round(touchPaceWaitMs),
+            return before.program;
           });
+          const root = leaves.length > 1 ? leaves : leaves[0];
+          const restores = [];
+          const started = cookNow();
+          let result;
+          try {
+            for (const leaf of leaves) restores.push(revealSubjectForCompile(leaf));
+            result = this._touchPostRoute(route, root, cam.obj, scene, {
+              drawableSession, scissorForWarmup: loading,
+            });
+          } finally {
+            for (let i = restores.length - 1; i >= 0; i--) restores[i]();
+          }
+          rememberTouch(root, result);
+          const ms = cookNow() - started;
+          touchMs += ms;
+          maxTouchMs = Math.max(maxTouchMs, ms);
+          for (let i = 0; i < leaves.length; i++) {
+            if (subjectProgramAtTouch(leaves[i]).program !== previous[i]) switched++;
+          }
+          if (!result?.incomplete && !result?.contextLost && !result?.skipped) touched += leaves.length;
+          return result;
+        };
+        try {
+          const result = cookOverBudget() ? null : await admitOpeningUnitsAcrossSlices({
+            units: { programSubjects: units.programSubjects },
+            renderer, isActive: active, now: cookNow,
+            deadlineMs: Math.max(1, cookDeadlineMs - (cookNow() - cookStarted)),
+            beginReadinessBatch: () => beginScenePipelineReadinessBatch(renderer),
+            issueKeyFor: loading ? openingCompileIssueKey : null,
+            prepareSubject: loading ? needsLink : null,
+            compileOne: compile,
+            compileLeaves: parallel ? (leaves, opts) =>
+              compile(openingColorCompileUnit(leaves, 0, leaves.length).subject, opts) : null,
+            touchOne: subject => touch([subject]),
+            touchMany: loading ? touch : null,
+            programAtTouch: loading ? subjectProgramAtTouch : null,
+            touchBatchSize: 8,
+            yieldToMain: paceCookStretch,
+          });
+          if (cookStale()) return cookSuperseded;
+          const total = units.programSubjects.length;
+          const finished = cookNow();
+          recordOpeningCookStep(state.render, 'cook.touchCompile', touchCompileStarted,
+            !total ? 'skipped' : result?.incomplete || !result ? 'timeout' : 'resolved', {
+              issued: result?.issued || 0, compileCalls, minted, readySkips,
+              issueDedupeSkips: result?.issueDedupeSkips, contextLost: result?.contextLost || undefined,
+              issueMs: result?.timing?.issueMs, drainMs: result?.timing?.drainMs,
+            }, touchStarted ?? finished);
+          recordOpeningCookStep(state.render, 'cook.touch', touchStarted ?? finished,
+            !total ? 'skipped' : result?.touched < total || !result ? 'timeout' : touched < total ? 'incomplete' : 'resolved', {
+              subjects: total, touched, switched, noProgram, notReady,
+              noProgramNames: noProgramNames.length ? noProgramNames : undefined,
+              touchMs: Math.round(touchMs), maxTouchMs: Math.round(maxTouchMs),
+              firstPicture: units.programSubjects.filter(subject => firstPictureOrder.has(subject)).length,
+            });
         } finally {
           restoreTouchShadows();
         }

@@ -924,11 +924,11 @@ export function beginOpeningCookLedger(render, kind, admissionRunGeneration) {
   return ledger;
 }
 
-export function recordOpeningCookStep(render, step, startedMs, outcome, detail = null) {
+export function recordOpeningCookStep(render, step, startedMs, outcome, detail = null, finishedMs = ledgerNow()) {
   if (!render || typeof render !== 'object') return null;
   let ledger = getLoadSession(render).census.cookLedger;
   if (!Array.isArray(ledger) || ledger.length === 0) ledger = beginOpeningCookLedger(render, 'implicit');
-  const at = ledgerNow();
+  const at = finishedMs;
   const origin = Number(ledger[0] && ledger[0].startedAt);
   const row = {
     step: String(step),

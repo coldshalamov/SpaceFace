@@ -3082,6 +3082,7 @@ function* walkPoolCensus(scene, nodesPerSlice, includeSubjects) {
 // bloomScene draw still links a depth program (~460 ms on Intel/ANGLE without parallel compile).
 import { revealSubjectForCompile } from './compilePresentSlice.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
+import { createCookQueuePaceDebt, COOK_PACE_MAX_UNITS as PACE_MAX_UNITS } from './gpuQueuePace.js';
 import {
   assertPackageTextureRefillReady,
   assertPackageGeometryRefillReady,
@@ -8942,9 +8943,9 @@ function isOpeningColorBatchLeaf(subject) {
 
 // A cold link must drain in isolation. Reuse one exact-target draw for the
 // contiguous ready leaves before it, preserving the first-picture ordering.
-export function readyOpeningTouchGroup(subjects, start, before, programAtTouch) {
+export function readyOpeningTouchGroup(subjects, start, before, programAtTouch, limit = PACE_MAX_UNITS) {
   if (before.status !== 'ready' || !isOpeningColorBatchLeaf(subjects[start])) return null;
-  const stop = Math.min(subjects.length, start + PACE_MAX_UNITS);
+  const stop = Math.min(subjects.length, start + Math.min(limit, PACE_MAX_UNITS));
   let programs;
   for (let i = start + 1; i < stop && isOpeningColorBatchLeaf(subjects[i]); i++) {
     const next = programAtTouch(subjects[i]);
@@ -9752,9 +9753,6 @@ export function touchSubjectOnExactTarget(renderer, renderTarget, subject, camer
   }
 }
 
-const PACE_BUDGET_MS = 24;
-const PACE_MAX_UNITS = 8;
-
 function exactTouchFailed(receipt) {
   return receipt?.contextLost === true || receipt?.incomplete === true
     || (receipt?.skipped === true && receipt.excluded !== true);
@@ -9960,8 +9958,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
       ...(isActive ? { isActive } : {}),
     }
     : undefined;
-  let paceDebtMs = 0;
-  let paceDebtUnits = 0;
+  const debt = createCookQueuePaceDebt();
   const issueSettled = [];
   const pendingIssues = [];
   let issuesDone = null;
@@ -9980,6 +9977,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   const issueKeyFor = typeof options.issueKeyFor === 'function' ? options.issueKeyFor : null;
   const seenIssueKeys = issueKeyFor ? new Set() : null;
   let issueDedupeSkips = 0;
+  const prepareSubject = !strict && typeof options.prepareSubject === 'function' ? options.prepareSubject : null;
   const prepareLeaf = !strict && typeof options.prepareLeaf === 'function' ? options.prepareLeaf : null;
   let readyLeaves = 0;
   let reportedIssueDedupeSkips = 0;
@@ -10018,7 +10016,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
         } else {
           if (issueKey) seenIssueKeys.add(issueKey);
           // Only cold leaves spend a compile slot. A ready leaf still owns its first draw.
-          if (grouped && prepareLeaf && !prepareLeaf(subject)) {
+          if (prepareSubject ? !prepareSubject(subject) : grouped && prepareLeaf && !prepareLeaf(subject)) {
             readyLeaves++;
             issueSettled.push(READY_PROGRAM_ISSUE);
           } else {
@@ -10047,8 +10045,10 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
         value => settle({ status: 'fulfilled', value }),
         reason => settle({ status: 'rejected', reason }),
       ));
-      paceDebtMs += now() - unitStarted;
-      paceDebtUnits += count;
+      if (!submitSerial && paceQueue) {
+        debt.note(now() - unitStarted);
+        for (let i = 1; i < count; i++) debt.note(0);
+      }
       // Pace before the scheduled yield: the pacer drains everything queued so far behind a
       // task-queue slot, so the drain stays bounded instead of piling up the whole cohort.
       // Each pace waits a presented frame (~60-100 ms on SwiftShader while the shell paints), so
@@ -10056,11 +10056,10 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
       // once a few units or a frame's worth of issue time has queued; the backlog stays a handful
       // of units deep, never the cohort.
       // The shared submit reservation already drains its callback; only older batches use this pacer.
-      if (!submitSerial && paceQueue && (paceDebtMs >= PACE_BUDGET_MS || paceDebtUnits >= PACE_MAX_UNITS
+      if (!submitSerial && paceQueue && (debt.due()
         || index === ordered.length - 1)) {
         await paceQueue();
-        paceDebtMs = 0;
-        paceDebtUnits = 0;
+        debt.clear();
       }
       if (yieldToMain && index < ordered.length - 1) await yieldToMain();
     }
@@ -10134,7 +10133,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   // Keep original receipt indices and never let strict first-picture callers omit a draw.
   const compact = !strict && touchMany && touchBatchSize > 1 && typeof options.touchEligible === 'function';
   const drawSlots = compact ? [] : null;
-  const draws = compact ? [] : ordered;
+  const draws = compact ? [] : issueSettled.length === ordered.length ? ordered : ordered.slice(0, issueSettled.length);
   if (compact) {
     for (let i = 0; i < issueSettled.length; i++) {
       if (options.touchEligible(ordered[i])) {
@@ -10146,8 +10145,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     }
   }
   await reattachDetachedAdmissionResources(draws, options.renderer, yieldToMain, isActive);
-  paceDebtMs = 0;
-  paceDebtUnits = 0;
+  debt.clear();
   const touchStarted = now();
   // Optional grouped touch: `touchMany(subjects)` draws a whole group in one render. Same subjects
   // in the same order, each drawn exactly as touchOne would draw it; what is shared is the
@@ -10167,18 +10165,18 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   // exists to remove. Every issued subject is drawn even over budget; subjects that were never
   // issued stay budget-gated, since their touch would pay a full blocking link under the shell.
   if (touchMany && touchBatchSize > 1) {
-    for (let index = 0; index < draws.length; index += touchBatchSize) {
-      if (overBudget() && index >= issueSettled.length) break;
-      // A batch must not straddle the issued boundary: an unissued subject pays a full
-      // blocking link under the shell, which is exactly what the deadline exists to avoid.
-      const group = draws.slice(index, Math.min(index + touchBatchSize, issueSettled.length));
-      if (!group.length) break;
+    const programAtTouch = typeof options.programAtTouch === 'function' ? options.programAtTouch : null;
+    for (let index = 0; index < draws.length;) {
+      // Never draw an unissued leaf. The first-picture pass also isolates
+      // cold leaves so a blocking link never holds up an entire group.
+      const ready = programAtTouch && readyOpeningTouchGroup(draws, index, programAtTouch(draws[index]), programAtTouch, touchBatchSize);
+      const group = ready?.leaves || draws.slice(index, index + (programAtTouch ? 1 : touchBatchSize));
       // A throwing touch reports per-row and keeps the rest of the cohort drawing — every
       // skipped issued subject would otherwise link inside the first presented scene pass.
       let touched = null;
       let touchError = null;
       try {
-        const touch = () => touchMany(group);
+        const touch = () => ready ? touchMany(group, ready.programs) : touchMany(group);
         touched = await retryPendingExactTouch(() => submitSerial
           ? submitSerial(touch, submitAdmission) : touch(), {
           renderer: options.renderer, isActive,
@@ -10193,9 +10191,10 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
         const slot = compact ? drawSlots[index + offset] : index + offset;
         results[slot] = { compiled: issueSettled[slot]?.value ?? null, touched, touchError };
       }
-      countTouched(index + group.length);
+      index += group.length;
+      countTouched(index);
       if (!submitSerial && paceQueue) await paceQueue();
-      if (!touchAlreadyPaced && yieldToMain && index + touchBatchSize < draws.length) await yieldToMain();
+      if (!touchAlreadyPaced && yieldToMain && index < draws.length) await yieldToMain();
     }
     if (compact) countTouched(issueSettled.length);
   } else {
@@ -10222,14 +10221,12 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
         touchError,
       });
       countTouched(results.length);
-      paceDebtMs += now() - touchUnitStarted;
-      paceDebtUnits += 1;
+      if (!submitSerial && paceQueue) debt.note(now() - touchUnitStarted);
       // Same bounded-backlog pacing as the issue loop (see PACE_BUDGET_MS).
-      if (!submitSerial && paceQueue && (paceDebtMs >= PACE_BUDGET_MS || paceDebtUnits >= PACE_MAX_UNITS
+      if (!submitSerial && paceQueue && (debt.due()
         || index === ordered.length - 1)) {
         await paceQueue();
-        paceDebtMs = 0;
-        paceDebtUnits = 0;
+        debt.clear();
       }
       if (!touchAlreadyPaced && yieldToMain && index < ordered.length - 1) await yieldToMain();
     }

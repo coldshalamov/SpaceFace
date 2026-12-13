@@ -4,6 +4,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import * as THREE from 'three';
+import { collectAdmissionUnitsPaced, admitOpeningUnitsAcrossSlices } from '../src/render/residencyManager.js';
 
 import { createAsteroidInstancePool, warmAsteroidInstanceKeys, warmAsteroidInstanceVariants } from '../src/render/instanceLayer/instanceLayer.js';
 import { render as renderSystem } from '../src/render/renderer.js';
@@ -171,17 +172,6 @@ test('a sliced yield lets small items share a frame and always yields when force
   assert.equal(await sliced(true), true);
   assert.equal(frames, 2);
   assert.equal(sliced.yields, 2);
-});
-
-test('the live cook compiles its touch subjects as one cohort before drawing them', async () => {
-  const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const start = renderer.indexOf('state.render.cookLiveSceneGpu = async');
-  const end = renderer.indexOf('state.render.runArrivalMaterialization = ', start);
-  assert.ok(start >= 0 && end > start);
-  const cook = renderer.slice(start, end);
-  assert.match(cook,
-    /beginScenePipelineReadinessBatch\(renderer\)[\s\S]*?await cohort\.drain\([\s\S]*?cohort\.close\(\);[\s\S]*?Promise\.allSettled\(issued\)[\s\S]*?cohort\.restoreEntryTarget\(\);[\s\S]*?touch\(group \? leaves : subject\)/);
-  assert.doesNotMatch(cook, /issued\.push\(await /, 'never await a compile inside the cohort issue loop');
 });
 
 test('the live-sector cook flushes the admission lane while it waits', async () => {
@@ -355,7 +345,15 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
   assert.ok(gpuNode, 'cookLiveSceneGpu assignment must exist in src/render/renderer.js');
   const gpuCode = rendererSource.slice(gpuNode.start, gpuNode.end);
 
-  async function runRockPoolsCase({ withLeafRoot = true, failAdmit = false } = {}) {
+  async function runRockPoolsCase({ withLeafRoot = true, failAdmit = false, present = false } = {}) {
+    const calls = [];
+    const exemplars = ['pilot', 'twin', 'nav'].map(name => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+      mesh.name = name;
+      return mesh;
+    });
+    const linked = new Set([exemplars[2].material]);
+    const program = { isReady: () => true };
     const recorded = [];
     let fieldStockWarmOptions = null;
     const coldMat = { name: 'ColdRockMat' };
@@ -373,7 +371,7 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
     };
     const scene = { environment: {}, children: [], add() {}, remove() {}, traverse() {} };
     const renderer = {
-      properties: { get: () => ({}) },
+      properties: { get: m => linked.has(m) ? { currentProgram: program } : {} },
       getRenderTarget: () => null,
       setRenderTarget() {},
       compile() {},
@@ -388,7 +386,13 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
       collectFirstFlightCookEntities: () => [],
       collectFirstFlightEffectRootsSteps: () => (function* () { return []; })(),
       collectFirstFlightEffectRoots: () => [],
-      collectPreparedAuthoredCompileRoots: () => [],
+      collectPreparedAuthoredCompileRoots: () => present ? exemplars : [],
+      buildOpeningSubmissionPlanSteps: function* () { return null; },
+      skipPreparedForSlice: () => null,
+      collectAdmissionUnitsPaced,
+      materialNeedsShadowVariant: () => false,
+      programWrapperDead: () => false,
+      rememberTouch: () => {},
       collectInstancePoolCompileRootsSteps: () => (function* () { return []; })(),
       collectInstancePoolCompileRoots: () => [],
       bindEnvironmentToStandardMaterialsSteps: () => (function* () {})(),
@@ -435,18 +439,11 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
         roots: [],
         subjects: withLeafRoot ? [coldSubject, readySubject] : [],
       }),
-      collectCompileSubjectsPaced: async () => [],
-      materialHasCompiledProgram: (material) => material === readyMat,
-      uniqueAdmissionUnits: (subjects, { start = 0, end = subjects.length, seenMaterials = new Set() } = {}) => {
-        const out = [];
-        for (const subject of subjects.slice(start, end)) {
-          if (!subject?.material || seenMaterials.has(subject.material)) continue;
-          seenMaterials.add(subject.material);
-          out.push(subject);
-        }
-        return { programSubjects: out, geometrySubjects: [] };
-      },
-      admitOpeningUnitsAcrossSlices: async ({ units, compileOne }) => {
+      collectCompileSubjectsPaced: async root => exemplars.includes(root) ? [root] : [],
+      materialHasCompiledProgram: material => material === readyMat || linked.has(material),
+      admitOpeningUnitsAcrossSlices: async options => {
+        if (options.programAtTouch) return admitOpeningUnitsAcrossSlices(options);
+        const { units, compileOne } = options;
         if (failAdmit) throw new Error('synthetic-pool-failure');
         for (const subject of units.programSubjects) await compileOne(subject);
         return {
@@ -457,8 +454,12 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
           timing: { issueMs: 1, drainMs: 0, touchMs: 0 },
         };
       },
-      openingCompileIssueKey: () => 'k',
-      beginScenePipelineReadinessBatch: () => ({ drain: async () => {}, close() {}, restoreEntryTarget() {} }),
+      openingCompileIssueKey: subject => subject.name === 'nav' ? 'nav' : 'shared',
+      beginScenePipelineReadinessBatch: () => ({
+        drain() { calls.push('drain'); return { programs: 0 }; },
+        close() { calls.push('close'); },
+        restoreEntryTarget() { calls.push('restore'); },
+      }),
       materialList: (subject) => (subject && subject.material ? [subject.material] : []),
       stampSubjectEnvAsync: async () => {},
       driveCompileShadowDepthPipelines: async () => ({ skipped: true }),
@@ -484,7 +485,15 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
       state, scene, renderer, cam: { obj: {} },
       _meshes: new Map(), _rosterPrewarmRoots: [], _asteroidInstancePool: {},
       _bakeEnv() {}, _selectPostRoute: () => 'bloom',
-      _compilePostRoute: async () => ({}),
+      _compilePostRoute: async (_route, subject) => {
+        calls.push('link ' + subject.name);
+        linked.add(subject.material);
+        return {};
+      },
+      _touchPostRoute: (_route, subjects) => {
+        for (const subject of [subjects].flat()) calls.push('draw ' + subject.name);
+        return {};
+      },
       _shadowDepthLight: () => null, _shadowDepthEnabled: () => false,
       _depthCollectLightSig: () => 'sig',
       _startDeferredWarmDecodes() {},
@@ -497,15 +506,19 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
     };
     const cookLiveSceneGpu = new Function('env', `with (env) { return (${gpuCode}); }`).call(owner, env);
     const result = await cookLiveSceneGpu({
-      present: false,
+      present,
       skipBuffers: true,
       holdLeftoverFx: true,
       warmFirstFlightFx: true,
       deadlineMs: 120000,
     });
-    return { result, fieldStockWarmOptions, rockPoolsStep: recorded.find((entry) => entry.step === 'cook.rockPools') };
+    return { result, calls, fieldStockWarmOptions, rockPoolsStep: recorded.find((entry) => entry.step === 'cook.rockPools') };
   }
 
+  const picture = await runRockPoolsCase({ present: true, withLeafRoot: false });
+  assert.deepEqual(picture.calls, ['link pilot', 'drain', 'close', 'restore', 'draw pilot', 'draw twin', 'draw nav'],
+    'link the shared shader once, skip the resident shader, restore the entry target and draw all three leaves');
+  assert.equal(picture.result.present.subjects, 3);
   const populated = await runRockPoolsCase({ withLeafRoot: true, failAdmit: false });
   assert.equal(populated.result.skipped, false);
   assert.equal(populated.fieldStockWarmOptions?.reuseFieldStockPool, true, 'the field-stock cook opts into its own mounted chunks');
