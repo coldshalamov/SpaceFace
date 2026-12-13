@@ -118,6 +118,29 @@ function haulerOf(d, live) {
   return d.entsOf(live, 'hauler')[0];
 }
 
+test('open-water escorts cover opposite corners and the route yields control to released guards', () => {
+  const state = makeState();
+  const d = scriptDelegate(state, []);
+  const live = liveFor(CURTAIN);
+  live.plan.ships.splice(1, 2, ...Array.from({ length: 2 }, () => ({ role: 'escort', archetype: 'patrol_lawman' })));
+  ENCOUNTER_SCRIPTS.convoy.fire(d, live, state);
+  const ward = haulerOf(d, live);
+  const [left, right] = d.entsOf(live, 'escort');
+  const tick = () => ENCOUNTER_SCRIPTS.convoy.tick(d, live, state, state.simTime);
+  const { x, z } = ward.pos;
+  live.data.end = { x: x + 2000, z };
+  tick();
+  assert.ok(left.data.intent.tx < x && right.data.intent.tx < x);
+  assert.ok(left.data.intent.tz > z && right.data.intent.tz < z);
+  left.data.ai.passive = false;
+  left.data.intent = { tx: 25, tz: 30, fire: true };
+  const rearX = right.data.intent.tx;
+  ward.pos.x += 100;
+  tick();
+  assert.equal(right.data.intent.tx, rearX + 100);
+  assert.deepEqual(left.data.intent, { tx: 25, tz: 30, fire: true });
+});
+
 test('curtain convoy opens a stance offer while predation telegraphs', () => {
   const emitted = [];
   const state = makeState();

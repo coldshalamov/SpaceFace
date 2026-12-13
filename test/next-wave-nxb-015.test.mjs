@@ -338,7 +338,7 @@ test('a permanently blocked gap releases the order instead of pinning the convoy
   assert.equal(live.data.passage.committedId, committed.id);
 });
 
-test('a clear lane never latches an order — ordinary transit is untouched', () => {
+test('a clear lane sends freight to port with the rear guard on its flanks', () => {
   const emitted = [];
   const state = makeState();
   const { d, live, haulers, escorts } = firedConvoy(state, emitted);
@@ -346,7 +346,7 @@ test('a clear lane never latches an order — ordinary transit is untouched', ()
   live.data.end = { x: 1280, z: 0 };
   tick(d, live, state);
   assert.equal(live.data.passage, undefined);
-  for (const e of [...haulers, ...escorts]) {
-    assert.ok(intent(e).tx > 1000 && Math.abs(intent(e).tz) < 1, `${e.id} steers the endpoint as before`);
-  }
+  for (const e of haulers) assert.equal(intent(e).tx, live.data.end.x);
+  for (const e of escorts) assert.ok(intent(e).tx < haulers[2].pos.x);
+  assert.ok(intent(escorts[0]).tz > 0 && intent(escorts[1]).tz < 0);
 });

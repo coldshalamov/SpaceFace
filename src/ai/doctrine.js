@@ -159,26 +159,19 @@ export function activityForEncounterSpawn(live, ship = {}, options = {}) {
   const phase = String(live && live.phase || (passive ? 'offer' : 'conflict'));
   const nowTick = Number.isInteger(options.tick) ? options.tick : Math.round(finite(options.now, 0) * 60);
   let kind = passive ? ActivityKind.LOITER : ActivityKind.ATTACK_RUN;
-  let roe = passive ? RulesOfEngagement.HOLD_FIRE : RulesOfEngagement.WEAPONS_FREE;
 
   if (shapeId === 'pirate_toll') {
     kind = passive || phase === 'offer' ? ActivityKind.HAIL_HOLD : ActivityKind.ATTACK_RUN;
-    roe = passive || phase === 'offer' ? RulesOfEngagement.HOLD_FIRE : RulesOfEngagement.WEAPONS_FREE;
   } else if (shapeId === 'patrol_scan') {
     kind = ActivityKind.SCAN_APPROACH;
-    roe = RulesOfEngagement.LAWFUL_WANTED_ONLY;
   } else if (shapeId === 'patrol_beat') {
     kind = ActivityKind.PATROL_ROUTE;
-    roe = RulesOfEngagement.LAWFUL_WANTED_ONLY;
   } else if (shapeId === 'convoy_departure' || shapeId === 'trader_run') {
     kind = role === 'escort' ? ActivityKind.SCREEN : ActivityKind.TRANSIT;
-    roe = role === 'escort' ? RulesOfEngagement.DEFENSIVE : RulesOfEngagement.HOLD_FIRE;
   } else if (shapeId === 'bounty_hunter' || shapeId === 'named_hunter') {
     kind = passive ? ActivityKind.HAIL_HOLD : ActivityKind.ATTACK_RUN;
-    roe = passive ? RulesOfEngagement.HOLD_FIRE : RulesOfEngagement.WEAPONS_FREE;
   } else if (shapeId === 'ambush_snare' || shapeId === 'claim_threat' || shapeId === 'distress_call') {
     kind = passive ? ActivityKind.LOITER : (role === 'escort' || role === 'threat' ? ActivityKind.SCREEN : ActivityKind.ATTACK_RUN);
-    roe = passive ? RulesOfEngagement.HOLD_FIRE : RulesOfEngagement.WEAPONS_FREE;
   }
 
   return normalizeActivity({

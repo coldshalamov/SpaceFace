@@ -392,7 +392,7 @@ export function stepCombatDoctrine(record, {
 } = {}, frame = null) {
   const doctrineId = normalizeCombatDoctrineId(doctrineValue);
   if (!doctrineId || entityId == null || !Number.isInteger(tick) || tick < 0) return null;
-  if (!combatActorEligible(perception)) return null;
+  if (!combatActorEligible(perception, doctrineId)) return null;
   const target = selectDoctrineTarget(doctrineId, perception);
   if (conditionalHostilityActor(perception) && !target && !(record && record.targetId != null)) {
     return null;
@@ -1835,11 +1835,13 @@ function targetScore(doctrineId, contact, ward = null) {
   return threat * 5 + (3 - bandScore(contact.mobilityBand, ['low', 'medium', 'high'])) * 2;
 }
 
-function combatActorEligible(perception) {
+function combatActorEligible(perception, doctrineId) {
   const self = perception && perception.self;
   const activity = self && self.activity;
   const kind = activity && activity.kind;
   const roe = self && self.roe;
+  // A convoy guard can interpose without being released to pursue a general attack.
+  if (roe === 'defensive') return kind === 'screen' && doctrineId === CombatDoctrineId.ESCORT_SCREEN;
   if (roe === 'weapons_free') return kind === 'attack_run' || kind === 'reposition' || kind === 'screen';
   if (roe === 'lawful_wanted_only') return kind === 'patrol_route' || kind === 'scan_approach';
   return false;

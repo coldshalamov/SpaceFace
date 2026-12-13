@@ -3064,25 +3064,42 @@ function convoyGapBlocker(state, live, front, rearT, headT, dirX, dirZ) {
   return blocker;
 }
 
-/** Ordered passage steering for the whole transit group. Returns nothing; only writes intent
- * on this encounter's own passive hulls — the same sanctioned writer the route already uses. */
+// Guard the rear corners on the road and through a gap. Released guards keep
+// their tactical intent, including fire, until handed back to the convoy.
+function screenConvoy(state, escorts, ward, dirX, dirZ) {
+  for (let i = 0; i < escorts.length; i++) {
+    const e = escorts[i];
+    if (convoyTargetDisabled(state, e)) continue;
+    const ai = e.data && e.data.ai;
+    if (ai && ai.passive === false) continue;
+    const rE = e.radius || 8, rW = ward.radius || 8;
+    const side = (i % 2 === 0) ? 1 : -1;
+    const back = rW + rE + CONVOY_HOLD_CLEAR + Math.floor(i / 2) * (rE * 2 + CONVOY_HOLD_CLEAR);
+    const flank = (rW + rE + 14) * side;
+    steerToward(e,
+      ward.pos.x - dirX * back - dirZ * flank,
+      ward.pos.z - dirZ * back + dirX * flank,
+      30);
+  }
+}
+
 function convoyPassageSteering(d, live, state, haulers, escorts, end, now) {
   const data = live.data;
   const movers = haulers.filter((e) => !convoyTargetDisabled(state, e));
-  const steerAll = () => {
-    for (const e of [...movers, ...escorts]) {
-      if (!convoyTargetDisabled(state, e)) steerToward(e, end.x, end.z, 120);
+  let dirX = 0, dirZ = 0;
+  const steerAll = (ward) => {
+    for (const e of movers) steerToward(e, end.x, end.z, 120);
+    if (ward) return screenConvoy(state, escorts, ward, dirX, dirZ);
+    for (const e of escorts) {
+      if (e.data?.ai?.passive !== false && !convoyTargetDisabled(state, e)) steerToward(e, end.x, end.z, 120);
     }
   };
-  if (!movers.length) { steerAll(); return; }
-  // A released order steers free for a beat before the corridor probe may re-queue it: this is
-  // the release half of "release/recompute", so a dead wait can never pin the convoy forever.
-  if (data.passageHoldUntil != null && now < data.passageHoldUntil) { steerAll(); return; }
-
+  // Free the whole convoy when a jam expires, including its rear guard.
+  if (!movers.length || now < data.passageHoldUntil) return steerAll();
   let cx = 0, cz = 0;
   for (const m of movers) { cx += m.pos.x; cz += m.pos.z; }
   cx /= movers.length; cz /= movers.length;
-  let dirX = end.x - cx, dirZ = end.z - cz;
+  dirX = end.x - cx; dirZ = end.z - cz;
   const dLen = Math.hypot(dirX, dirZ) || 1;
   dirX /= dLen; dirZ /= dLen;
   const projOf = (e) => e.pos.x * dirX + e.pos.z * dirZ;
@@ -3114,8 +3131,7 @@ function convoyPassageSteering(d, live, state, haulers, escorts, end, now) {
     gapZ = data.passage.gapZ;
   } else {
     delete data.passage;
-    steerAll();
-    return;
+    return steerAll(rear);
   }
 
   // The passage order is latched once from the live formation — frontmost freight first, ties by
@@ -3151,7 +3167,7 @@ function convoyPassageSteering(d, live, state, haulers, escorts, end, now) {
   for (const m of movers) {
     if (passage.order.indexOf(m.id) < 0 && projOf(m) <= passT + (m.radius || 8)) pending.push(m);
   }
-  if (!pending.length) { delete data.passage; steerAll(); return; }
+  if (!pending.length) { delete data.passage; return steerAll(rear); }
 
   const committed = pending[0];
   const committedT = projOf(committed);
@@ -3165,8 +3181,7 @@ function convoyPassageSteering(d, live, state, haulers, escorts, end, now) {
   } else if (now - passage.progressAt > CONVOY_STALL_S) {
     delete data.passage;
     data.passageHoldUntil = now + CONVOY_RELEASE_S;
-    steerAll();
-    return;
+    return steerAll();
   }
   steerToward(committed, end.x, end.z, 120);   // leading freight commits to the gap
 
@@ -3185,24 +3200,7 @@ function convoyPassageSteering(d, live, state, haulers, escorts, end, now) {
     if (pending.indexOf(m) < 0) steerToward(m, end.x, end.z, 120);
   }
 
-  // The escort keeps its guard target — the rear hauler — while the line waits (NXI-060):
-  // one flank station per escort, trailing the ward so the lane mouth stays clear. A rostered
-  // (weapons-free) escort is left to tacticalAI exactly as before.
-  const ward = rear;
-  for (let i = 0; i < escorts.length; i++) {
-    const e = escorts[i];
-    if (convoyTargetDisabled(state, e)) continue;
-    const ai = e.data && e.data.ai;
-    if (ai && ai.passive === false) continue;
-    const rE = e.radius || 8, rW = ward.radius || 8;
-    const side = (i % 2 === 0) ? 1 : -1;
-    const back = rW + rE + CONVOY_HOLD_CLEAR + Math.floor(i / 2) * (rE * 2 + CONVOY_HOLD_CLEAR);
-    const flank = (rW + rE + 14) * side;
-    steerToward(e,
-      ward.pos.x - dirX * back - dirZ * flank,
-      ward.pos.z - dirZ * back + dirX * flank,
-      30);
-  }
+  screenConvoy(state, escorts, rear, dirX, dirZ);
 }
 
 function convoyTick(d, live, state, now, isConvoy) {

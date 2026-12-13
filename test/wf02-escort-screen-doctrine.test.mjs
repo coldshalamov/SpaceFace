@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ContactKind, ManeuverKind, ObjectiveKind } from '../src/ai/contracts.js';
-import { ActivityKind, RulesOfEngagement, canFireByDoctrine } from '../src/ai/doctrine.js';
+import { ActivityKind, RulesOfEngagement, activityForEncounterSpawn, roeForEncounterSpawn, canFireByDoctrine } from '../src/ai/doctrine.js';
 import {
   CombatDoctrineId,
   CombatDoctrineRuntime,
@@ -97,6 +97,24 @@ function escortPerception(threatX, farX = 1500) {
     ],
   );
 }
+
+test('a convoy escort takes the screen station on its spawn orders without releasing the convoy to attack', () => {
+  const live = { shapeId: 'convoy_departure', anchor: { x: 0, z: 0 } };
+  function decide(ship, doctrineId = ESCORT) {
+    const view = escortPerception(320);
+    view.self.activity = activityForEncounterSpawn(live, ship);
+    view.self.roe = roeForEncounterSpawn(live, ship);
+    return new CombatDoctrineRuntime({ seed: SEED }).update({
+      tick: 0, entityId: 2, doctrineId, perception: view, directive: directive(),
+    });
+  }
+  const guard = { role: 'escort' };
+  assert.equal(roeForEncounterSpawn(live, guard), RulesOfEngagement.DEFENSIVE);
+  assert.equal(decide(guard).targetId, 1);
+  assert.equal(decide({ role: 'trader' }), null);
+  assert.equal(decide({ ...guard, roe: RulesOfEngagement.HOLD_FIRE }), null);
+  assert.equal(decide(guard, CombatDoctrineId.INTERCEPTOR_FLYBY), null);
+});
 
 test('the escort prefers the hostile pressing its ward over a richer hostile far from it', () => {
   const runtime = new CombatDoctrineRuntime({ seed: SEED });
