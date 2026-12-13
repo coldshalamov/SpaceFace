@@ -175,7 +175,6 @@ import { trafficRecoveryOps } from './trafficRecoveryOps.js';
 import { trafficCausalChainOps } from './trafficCausalChainOps.js';
 import { trafficNearMissOps, laneHornEligible, nearestTrafficShell } from './trafficNearMiss.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
-import { shipDisplayName } from '../data/ships.js';
 import { roadRageOps } from './roadRage.js';
 import { tailgaterOps } from './tailgater.js';
 import { rubberneckersOps } from './rubberneckers.js';
@@ -1949,8 +1948,6 @@ export const traffic = {
     this._initScramblePlant(ctx);
 
     this._unsubs.push(this.bus.on('sector:enter', (p) => this._onSectorEnter(p)));
-    // Fair start: harbour traffic that bumps the new pilot anyway owns it on the band.
-    this._unsubs.push(this.bus.on('physics:impact', (p) => this._onOpeningTrafficBump(p)));
     this._unsubs.push(this.bus.on('endgame:chosen', () => this._materializeEndingWorldPresence()));
     this._unsubs.push(this.bus.on('save:loaded', () => this._materializeEndingWorldPresence()));
     // Census arm: ambient traffic materialization lands inside the sector cook
@@ -4897,33 +4894,6 @@ export const traffic = {
     return true;
   },
 
-  /** A civilian that drove into the pilot during the opening says so: an apology, never a police line. */
-  _onOpeningTrafficBump(p) {
-    const state = this.state;
-    if (!p || !state || state.playerId == null || state.mode !== 'flight') return;
-    const otherId = p.aId === state.playerId ? p.bId : p.bId === state.playerId ? p.aId : null;
-    // Only the hull the physics owner names as the one that closed apologises.
-    if (otherId == null || p.causalActorId == null || p.causalActorId !== otherId) return;
-    if (!openingQuiet(state)) return;
-    const hull = state.entities && state.entities.get(otherId);
-    if (!hull || !laneHornEligible(hull, null, state)) return;
-    const said = this._openingApologies || (this._openingApologies = new Map());
-    const now = Number(state.simTime) || 0;
-    const last = said.get(hull.id);
-    if (last != null && now >= last && now - last < OPENING_APOLOGY_REPEAT_S) return;
-    said.set(hull.id, now);
-    const pilot = state.entities.get(state.playerId);
-    const pilotData = (pilot && pilot.data) || {};
-    const pilotName = shipDisplayName(pilotData.defId || pilotData.shipId || (pilot && pilot.shipId)) || 'pilot';
-    this.bus.emit('comms:popup', {
-      id: `traffic-apology:${hull.id}`,
-      sender: (hull.data && hull.data.trafficLabel) || 'TRAFFIC',
-      category: 'ambient',
-      ttl: 5,
-      text: `Sorry ${pilotName}, my fault.`,
-    });
-  },
-
   _publishTrafficCount(state = this.state) {
     if (!state) return;
     const freighters = state.traffic && state.traffic.freighters;
@@ -5137,7 +5107,6 @@ const OPENING_YIELD_LOOKAHEAD_WU = 260;
 const OPENING_YIELD_MARGIN_WU = 36;
 const OPENING_YIELD_BRAKE_WU = 90;
 const OPENING_YIELD_YAW_RAD = 0.7;
-const OPENING_APOLOGY_REPEAT_S = 20;
 
 /** The yield a civilian flies when the pilot sits on the route ahead of its nose, or null. Pure. */
 export function openingYieldFor(hull, pilot) {

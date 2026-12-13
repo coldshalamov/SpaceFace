@@ -5,7 +5,9 @@
 // closing speed), and blame, grace and heat are read by the live collision, law and heat systems.
 //   * The story-installed 47-A job is not a job the pilot took: the opening grace holds.
 //   * A hauler that drifts into a parked, towing pilot is nobody's ram: no heat packet, no
-//     incident, no "Rammed ..." suspicion line, in the opening or after it.
+//     incident, no "Rammed ..." suspicion line, in the opening or after it. In the opening the bump
+//     keys no radio at all: the floor carries one voice (Kessler's), so a hail it would hold back
+//     would only be a squelch with no words.
 //   * A pilot who drives into a parked hauler still rams it, and the law prices it after the opening.
 //
 // Run: node --test test/fair-start.test.mjs
@@ -73,8 +75,9 @@ async function boot(t, { onboarding = OPENING(), towing = true, pilotVel = 0, pe
   // The pilot is towing: the line's own record sits on the pilot's hull (the rope root the evidence
   // journal names), which used to turn any hauler that touched a towing pilot into the pilot's ram.
   if (towing) recordImpulseProvenance(pilot, { actorId: pilot.id, tag: 'massline', appliedTick: state.tick, magnitude: 400 });
-  const run = { sim, state, bus, pilot, pelican, heatPackets: [], incidents: [], impacts: [], damage: [], comms: [] };
+  const run = { sim, state, bus, pilot, pelican, heatPackets: [], incidents: [], impacts: [], damage: [], comms: [], radio: [] };
   bus.on('comms:popup', (p) => run.comms.push(p));
+  bus.on('barkDirector:voice', (p) => run.radio.push(p));
   bus.on('heat:changed', (p) => run.heatPackets.push(p));
   bus.on('law:reportIncidentReceipt', (p) => run.incidents.push(p));
   bus.on('physics:impact', (p) => run.impacts.push(p));
@@ -113,9 +116,11 @@ test('opening: a Pelican drifting into a parked, towing pilot raises no heat, fi
   assert.deepEqual(run.heatPackets, [], 'no heat packet');
   assert.deepEqual(run.incidents, [], 'no incident');
   assert.deepEqual(rammedLines(run), [], 'no "Rammed Pelican" line');
-  const apology = run.comms.filter((p) => /my fault/.test(p.text || ''));
-  assert.equal(apology.length, 1, 'the Pelican owns the bump on the band, once');
-  assert.equal(apology[0].text, 'Sorry Hitch, my fault.');
+  // The opening floor admits only Kessler's teaching and danger (voiceArbiter tutorialProtect), and
+  // the Adventure flight feed shows no ambient popup: any line the bump keyed would be a radio
+  // squelch with no words on screen. The bump says nothing.
+  assert.deepEqual(run.comms, [], 'the bump puts no popup on the band');
+  assert.deepEqual(run.radio, [], 'the bump keys no radio voice');
 });
 
 test('after the dock beat the same drift-in is still not the pilot\'s ram', async (t) => {
@@ -136,7 +141,6 @@ test('after the dock beat a pilot who drives into a parked hauler still rams it'
   assert.ok(run.damage.some((p) => p.attackerId === run.pilot.id && p.origin && p.origin.kind === 'collision'),
     'the ram names the pilot');
   assert.ok(run.heatPackets.some((p) => p.rammed === true), 'the heat ledger prices the ram');
-  assert.equal(run.comms.filter((p) => /my fault/.test(p.text || '')).length, 0, 'nobody apologises for the pilot\'s ram');
 });
 
 test('after the dock beat a rock the pilot threw into a hauler is still the pilot\'s hit', async (t) => {
