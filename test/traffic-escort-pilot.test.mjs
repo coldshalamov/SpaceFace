@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
+import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { traffic, CIVILIAN_ALARM_TTL_S } from '../src/systems/traffic.js';
 
 test('a convoy follows its turning ward, changes sides at the crossing and hears a shot on the next turn', t => {
@@ -47,4 +48,47 @@ test('a convoy follows its turning ward, changes sides at the crossing and hears
   assert.equal(right.data.violenceAlarmed, false);
   sim.helpers.removeEntity(right.id, { immediate: true });
   follows(left);
+});
+
+test('a convoy screens the reported flank, hands off on dispatch, then returns to its ward', t => {
+  const sim = createSimulation({ seed: 47, systems: [traffic, lawSecurity] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_test';
+  state.playerId = sim.spawn({ type: 'ship', isPlayer: true, team: 0, pos: { x: 250, z: 30 } }).id;
+  const station = sim.spawn({ type: 'station', pos: { x: 1700, z: 0 }, radius: 65 });
+  const hull = (role, x) => {
+    const entity = sim.spawn({ type: 'ship', team: 2, pos: { x, z: 0 }, radius: 10,
+      data: { trafficRole: role, ai: { passive: true, lawful: role === 'escort' } } });
+    state.traffic.freighters.push({ id: entity.id, role, targetId: station.id, waitT: 0, nextTradeT: 8 });
+    return entity;
+  };
+  const trader = hull('hauler', 0), escort = hull('escort', -80);
+  const raider = sim.spawn({ type: 'ship', team: 1, pos: { x: 200, z: 0 }, data: { ai: { passive: false } } });
+  const step = () => sim.runTicks(8);
+  step();
+  const fire = { ownerId: raider.id, origin: { ...raider.pos } };
+  bus.emit('combat:fire', fire);
+  step();
+  assert.equal(escort.data.intent.aimAngle, 0, 'untargeted fire does not scatter the convoy');
+  bus.emit('combat:fire', { ...fire, targetId: trader.id });
+  step();
+  assert.equal(trader.data.violenceAlarmed, true);
+  const bearing = escort.data.intent.aimAngle;
+  assert.ok(bearing > 0.5 && bearing < 1, 'round the shoulder instead of ramming through the trader');
+  assert.equal(escort.data.intent.fire, false);
+  raider.pos.z = -200;
+  step();
+  assert.equal(escort.data.intent.aimAngle, bearing, 'no tracking through cover');
+  const law = sim.registry.get('lawSecurity');
+  law._authorizeResponder(escort, raider, null, 'security_response');
+  const dispatched = { ...escort.data.intent };
+  step();
+  assert.deepEqual(escort.data.intent, dispatched, 'ambient flight yields to the dispatched pilot');
+  law._clearResponder(escort, raider.id);
+  state.simTime += CIVILIAN_ALARM_TTL_S + 1;
+  step();
+  assert.equal(escort.data.intent.aimAngle, 0);
+  assert.equal(escort.data.intent.fire, false);
 });

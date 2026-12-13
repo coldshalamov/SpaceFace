@@ -7,7 +7,7 @@ import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { NPC_JOB_SCHEMA } from './npcJobs.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { hash32 } from '../core/rng.js';
-import { CERES_ACTIVITY_CAST, CERES_ACTIVITY_CAST_BY_SLOT_ID, CERES_AMBUSH_HAULER_SLOT_ID, CERES_HANDOFF_ARRIVE_GAIN, CERES_HANDOFF_ARRIVE_HYSTERESIS_WU_S, CERES_JOB_ACTION_LEDGER_CAP, CERES_JOB_ACTION_RECEIPT_EVENT, CERES_JOB_ACTION_RECEIPT_SCHEMA, CERES_MINER_HAULER_HANDOFF_RANGE_WU, CERES_MINER_HAULER_HANDOFF_SCHEMA, CERES_ORE_BARGE_UNLOAD_ACTION, CERES_PRIMARY_ACTION_BY_JOB_KIND, CERES_REFINERY_HAULER_CAPACITY_U, CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, CERES_TENDER_SERVICE_CLEARANCE_WU, CERES_TENDER_SERVICE_DRIVE_ARMOR_FLAT, CERES_TENDER_SERVICE_DRIVE_ION_MULTIPLIER, CERES_TENDER_SERVICE_HOLD_S, CERES_TENDER_SERVICE_INCIDENT_SCHEMA, CERES_TENDER_SERVICE_REPAIR_AMOUNT, CERES_TENDER_SERVICE_STANDOFF_WU, CERES_TENDER_SERVICE_TERMINAL_STATES, CERES_TENDER_SLOT_ID, DOCK_RANGE, WELL_DRAG_HOLD_RADIUS_WU, entityWithWorldRecord, hasExactCeresSectorAuthority, liveEntity, sameJSONValue, setIntent, terminalWorldRecord, validCausalManifest } from './traffic.js';
+import { CIVILIAN_ALARM_TTL_S, CIVILIAN_VIOLENCE_RADIUS_SQ, CERES_ACTIVITY_CAST, CERES_ACTIVITY_CAST_BY_SLOT_ID, CERES_AMBUSH_HAULER_SLOT_ID, CERES_HANDOFF_ARRIVE_GAIN, CERES_HANDOFF_ARRIVE_HYSTERESIS_WU_S, CERES_JOB_ACTION_LEDGER_CAP, CERES_JOB_ACTION_RECEIPT_EVENT, CERES_JOB_ACTION_RECEIPT_SCHEMA, CERES_MINER_HAULER_HANDOFF_RANGE_WU, CERES_MINER_HAULER_HANDOFF_SCHEMA, CERES_ORE_BARGE_UNLOAD_ACTION, CERES_PRIMARY_ACTION_BY_JOB_KIND, CERES_REFINERY_HAULER_CAPACITY_U, CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, CERES_TENDER_SERVICE_CLEARANCE_WU, CERES_TENDER_SERVICE_DRIVE_ARMOR_FLAT, CERES_TENDER_SERVICE_DRIVE_ION_MULTIPLIER, CERES_TENDER_SERVICE_HOLD_S, CERES_TENDER_SERVICE_INCIDENT_SCHEMA, CERES_TENDER_SERVICE_REPAIR_AMOUNT, CERES_TENDER_SERVICE_STANDOFF_WU, CERES_TENDER_SERVICE_TERMINAL_STATES, CERES_TENDER_SLOT_ID, DOCK_RANGE, WELL_DRAG_HOLD_RADIUS_WU, entityWithWorldRecord, hasExactCeresSectorAuthority, liveEntity, sameJSONValue, setIntent, terminalWorldRecord, validCausalManifest } from './traffic.js';
 
 export const trafficEscortOps = {
   // Fold the original, ordered ward candidates into the traffic roster
@@ -60,6 +60,38 @@ export const trafficEscortOps = {
     return ward;
   },
 
+  // Use the reported bearing, never a live lock on a ship behind cover.
+  // Move round the hauler's shoulder if the intercept would cross its bow.
+  // Only law dispatch can authorize an attack or take the escort off station.
+  _screenConvoy(e, ward, now) {
+    if (!(now - this._lastCivilianAlarmAt <= CIVILIAN_ALARM_TTL_S)) return false;
+    const ox = e.pos.x - ward.pos.x, oz = e.pos.z - ward.pos.z;
+    if (ox * ox + oz * oz > CIVILIAN_VIOLENCE_RADIUS_SQ) return false;
+    const ring = this._violenceRing;
+    for (let i = 1; i <= ring.length; i++) {
+      const hit = ring[(this._violenceWrite + ring.length - i) % ring.length];
+      if (now - hit.t > CIVILIAN_ALARM_TTL_S || now < hit.t || hit.wardId !== ward.id
+          || hit.wardGeneration !== ward.occupantGeneration || hit.attackerId === e.id) continue;
+      const dx = hit.bearingX, dz = hit.bearingZ;
+      const range = Math.hypot(dx, dz);
+      if (!(range > 1)) continue;
+      const nx = dx / range, nz = dz / range;
+      const clearance = (ward.radius || 14) + (e.radius || 10) + 16;
+      const reach = Math.max(clearance, Math.min(84, range * 0.42));
+      let tx = nx * reach, tz = nz * reach;
+      if (ox * nx + oz * nz < 0) {
+        const side = nx * oz - nz * ox < 0 ? -1 : 1;
+        tx = -nz * side * (clearance + 28);
+        tz = nx * side * (clearance + 28);
+      }
+      const gap = Math.hypot(tx - ox, tz - oz);
+      setIntent(e, 0, gap < 10 ? 0 : Math.min(1, gap / 48), gap > 115, false, null,
+        gap < 10 ? Math.atan2(nz, nx) : Math.atan2(tz - oz, tx - ox));
+      return true;
+    }
+    return false;
+  },
+
   // Escorts convoy with the nearest civilian freighter — they shadow it, distinct from patrols.
   _stepEscort(e, list, state) {
     // C5 pile-up: a well-dragged hauler's escorts boost onto it and hold there for a bounded window.
@@ -88,6 +120,7 @@ export const trafficEscortOps = {
     }
     const ward = this._escortWard(e, frame, state);
     if (!ward) { setIntent(e, 0, 0, false, false, null, e.rot); return; }
+    if (this._screenConvoy(e, ward, state.simTime)) return;
     // hold station ~80 units behind the ward
     const back = ward.rot || 0;
     const tx = ward.pos.x - Math.cos(back) * 80;

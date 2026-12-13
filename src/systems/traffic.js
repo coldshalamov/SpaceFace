@@ -4684,6 +4684,10 @@ export const traffic = {
         this._reactPlayerNearMiss(e, rec, stations, state, player);
         continue;
       }
+      // The same lawful hull can switch from convoy work to an incident.
+      // Never stamp a passive route over the response pilot's turn or fire.
+      const ai = e.data?.ai;
+      if (ai?.lawful && !ai.passive && (ai.securityTargetId != null || ai.witnessIncidentId != null)) continue;
       const stationTraffic = isHeliosStationTraffic(e);
       if (!scheduled && !stationTraffic && player && entityNeedsAiThink(e, state) === false) continue;
       // Retire only this exact rescue hull's old unleased generic tender assignment. Until

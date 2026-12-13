@@ -154,6 +154,7 @@ export const trafficRoleOps = {
       slot.t = -Infinity;
       slot.attackerId = null;
       slot.victimId = null;
+      slot.wardId = null;
     }
     this._violenceWrite = 0;
     const list = this.state && this.state.traffic && this.state.traffic.freighters;
@@ -167,7 +168,7 @@ export const trafficRoleOps = {
     }
   },
 
-  _recordViolence(x, z, attackerId, victimId, t) {
+  _recordViolence(x, z, attackerId, victimId, t, attacker, ward) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
     this._ensureCivilianViolenceRing();
     const slot = this._violenceRing[this._violenceWrite];
@@ -177,6 +178,13 @@ export const trafficRoleOps = {
     this._lastCivilianAlarmAt = Math.max(this._lastCivilianAlarmAt ?? -Infinity, slot.t);
     slot.attackerId = attackerId == null ? null : attackerId;
     slot.victimId = victimId == null ? null : victimId;
+    slot.wardId = null;
+    if (ward?.pos && attacker?.type === 'ship' && attacker.pos && attacker !== ward) {
+      slot.wardId = ward.id;
+      slot.wardGeneration = ward.occupantGeneration;
+      slot.bearingX = attacker.pos.x - ward.pos.x;
+      slot.bearingZ = attacker.pos.z - ward.pos.z;
+    }
     this._violenceWrite = (this._violenceWrite + 1) % CIVILIAN_VIOLENCE_RING_CAP;
   },
 
@@ -212,7 +220,7 @@ export const trafficRoleOps = {
       x = from.x;
       z = from.z;
     }
-    this._recordViolence(x, z, attackerId, victimId, Number.isFinite(state && state.simTime) ? state.simTime : 0);
+    this._recordViolence(x, z, attackerId, victimId, Number.isFinite(state && state.simTime) ? state.simTime : 0, attacker, victim);
     // The spill names what landed: a whip-flung mass reads as the mass, not as gunfire.
     const cause = p.origin && typeof p.origin.kind === 'string' ? p.origin.kind : 'combat_damage';
     this._spillHaulerCargoFromViolence(victim, attacker, cause);
@@ -263,7 +271,7 @@ export const trafficRoleOps = {
     // Stamp the threatened hull, not the muzzle: witnesses (including the hull) sit in the 300 WU
     // bubble. Leave victimId empty so the existing combatant-skip still applies only to confirmed hits.
     const at = entityPos(victim) || origin;
-    this._recordViolence(at.x, at.z, ownerId, null, t);
+    this._recordViolence(at.x, at.z, ownerId, null, t, shooter, victim);
     this._spillHaulerCargoFromViolence(victim, shooter, 'combat_fire');
     this._broadcastCivilianDistress(victim, shooter, 'combat_fire');
   },
@@ -615,7 +623,7 @@ export const trafficRoleOps = {
       from.z,
       attackerId,
       victimId,
-      Number.isFinite(state && state.simTime) ? state.simTime : 0,
+      Number.isFinite(state && state.simTime) ? state.simTime : 0, attacker, victim,
     );
   },
 
