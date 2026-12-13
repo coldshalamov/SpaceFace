@@ -194,7 +194,19 @@ async function naturalDrop(set) {
     assert.equal(live().length, 1);
     const [next] = live();
     assert.notEqual(next.id, load.id);
-    if (set) assert.ok(Math.abs(jawX(set, 8) - closedJaw) < 1e-9, 'the jaws close on the next billet');
+    if (set) {
+      assert.ok(Math.abs(jawX(set, 8) - closedJaw) < 1e-9, 'the jaws close on the next billet');
+      // The melted billet sinks glowing into the deck where it lay, then is gone.
+      const [melt] = set.root.children.filter(node => node.name === 'Foundry billet melt' && node.visible);
+      assert.ok(melt, 'the melt is drawn');
+      assert.ok(Math.abs(melt.position.x + hall.at.x - reclaimed[0].x) < 1e-9);
+      assert.ok(Math.abs(melt.position.z + hall.at.z - reclaimed[0].z) < 1e-9);
+      const top = melt.position.y;
+      set.frame(0.45, null, { simTime: 38 });
+      assert.ok(melt.position.y < top - 10, 'sinking');
+      set.frame(0.5, null, { simTime: 38 });
+      assert.equal(melt.visible, false, 'under the deck and gone');
+    }
     at(41.49);
     assert.equal(warnings.length, 1);
     at(41.5);

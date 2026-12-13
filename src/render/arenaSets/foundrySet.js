@@ -239,6 +239,8 @@ const CRANE_TROLLEY_ROWS = [
 const CRANE_JAW_ROWS = [7, 8];
 // How far each jaw swings out when the latch trips.
 const CRANE_JAW_OPEN_WU = 12;
+// A melted billet's sink through the deck, seconds.
+const BILLET_MELT_S = 0.9;
 // How long a door stays open after its last arrival.
 const DOOR_HOLD_S = 2.6;
 // A door's warning lamps spin up for this long before its leaves move (the gatehouse's round-one
@@ -1423,12 +1425,32 @@ function* createFoundrySetSteps(scene, {
   craneLoadProxy.name = 'Foundry crane load';
   craneLoadProxy.visible = false;
   root.add(craneLoadProxy);
+  // A billet the crane melts down sinks glowing into the deck where it lay (two, for the rare tick
+  // that melts the one on the drop and the oldest on the deck together).
+  const billetMelts = [0, 1].map(() => {
+    const body = buildFoundryBillet({ radius: FOUNDRY_BILLET.radius });
+    body.name = 'Foundry billet melt';
+    body.visible = false;
+    root.add(body);
+    return { body, left: 0 };
+  });
   // The trolley's run: along the rail from `fromZ` to `toZ` starting at sim time `at` (null: on the
   // next drawn frame), riding with the room's live load `carry` while the clamp holds it.
   const trolley = { z: FOUNDRY_CRANE.stockZ, fromZ: FOUNDRY_CRANE.stockZ, toZ: FOUNDRY_CRANE.stockZ,
     at: -Infinity, carry: null, jawsOpen: false };
   let craneFlashReduce = false;
   const jawPose = new THREE.Object3D();
+  // The trolley runs home from where it stands (at sim time `at`; null: the next drawn frame),
+  // jaws open, or still gripping the round's load when the round took it off the clamp.
+  const sendTrolleyHome = (at, withLoad) => {
+    trolley.carry = null;
+    trolley.fromZ = trolley.z;
+    trolley.toZ = FOUNDRY_CRANE.stockZ;
+    trolley.at = Number.isFinite(at) ? at : null;
+    craneLoadProxy.visible = withLoad;
+    craneLoadProxy.position.set(FOUNDRY_CRANE.x, CRANE_BILLET_Y, FOUNDRY_CRANE.z + trolley.z);
+    setCraneJaws(!withLoad);
+  };
   const setCraneJaws = open => {
     if (trolley.jawsOpen === open) return;
     trolley.jawsOpen = open;
@@ -1771,6 +1793,8 @@ function* createFoundrySetSteps(scene, {
       // the round's drop stencil goes out with the round.
       dropLight.visible = false;
       litBillet = null;
+      // A load still on the clamp when the room goes (a restore, a release with no receipt) rides home.
+      if (!installed && trolley.carry != null) sendTrolleyHome(null, true);
       const furnace = installed && toySpecs.some(toy => toy?.id === 'foundry_furnace');
       const field = furnace && fieldSpecs.find(spec => spec.kind === 'repulsor');
       roundFurnace = furnace ? (field?.strength ?? 105) / 231 : 0;
@@ -1814,19 +1838,18 @@ function* createFoundrySetSteps(scene, {
         litBillet = null;
       }
       if (p?.entityId == null || p.entityId !== trolley.carry) return;
-      trolley.carry = null;
-      trolley.fromZ = trolley.z;
-      trolley.toZ = FOUNDRY_CRANE.stockZ;
-      trolley.at = Number.isFinite(p.at) ? p.at : null;
-      craneLoadProxy.visible = p.cancelled === true;
-      craneLoadProxy.position.set(FOUNDRY_CRANE.x, CRANE_BILLET_Y, FOUNDRY_CRANE.z + trolley.z);
-      setCraneJaws(p.cancelled !== true);
+      sendTrolleyHome(p.at, p.cancelled === true);
     },
-    // The crane melts down a billet past its deck limit where it lies: a slag flash and embers.
+    // The crane melts down a billet where it lies: it sinks glowing into the deck under a slag
+    // flash and embers.
     reclaimBillet(p) {
       if (!Number.isFinite(p?.x) || !Number.isFinite(p.z)) return;
       const x = p.x - center.x;
       const z = p.z - center.z;
+      const melt = billetMelts[0].left <= billetMelts[1].left ? billetMelts[0] : billetMelts[1];
+      melt.left = BILLET_MELT_S;
+      melt.body.position.set(x, FOUNDRY_DECK_Y + CRANE_BILLET_HALF_Y, z);
+      melt.body.visible = true;
       storedLight?.eventLight.pulse(x, z,
         foundryGroundEventSpec('slagSpit', '', { distance: 100, intensityScale: craneFlashReduce ? 0.5 : 1 }));
       const pool = gpuParticlePoolForScene(scene);
@@ -2091,6 +2114,13 @@ function* createFoundrySetSteps(scene, {
           if (trolley.carry == null && trolleyZ === trolley.toZ) craneLoadProxy.visible = false;
           else craneLoadProxy.position.set(FOUNDRY_CRANE.x, CRANE_BILLET_Y, FOUNDRY_CRANE.z + trolleyZ);
         }
+      }
+      for (const melt of billetMelts) {
+        if (!melt.body.visible) continue;
+        melt.left -= dt;
+        if (melt.left <= 0) { melt.body.visible = false; continue; }
+        const k = 1 - melt.left / BILLET_MELT_S;
+        melt.body.position.y = FOUNDRY_DECK_Y + CRANE_BILLET_HALF_Y - k * k * (2 * CRANE_BILLET_HALF_Y + 2);
       }
       const bite = wheelRunning ? crusherPhase(ESCAPEMENT_CLOCK, wheelElapsed).phase : 'calm';
       const pitHex = ESCAPEMENT_PIT_HEX[bite] ?? ESCAPEMENT_PIT_HEX.calm;
