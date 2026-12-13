@@ -172,6 +172,40 @@ test('D7: wake checks every recorded point, admits 40 WU not 41, and waits 30 ti
   assert.deepEqual(h.scheduled(at40.id).map((event) => event.tick), [6, 36, 66]);
 });
 
+test('D7: the hazard owner\'s own latch edge runs the crucible\'s escapement fast, and the release slows it again', async (t) => {
+  const THREE = await import('three');
+  const { buildInductionCrucibleVisual, updateInductionCrucibleVisuals } = await import('../src/render/vfx/hazardFireVfx.js');
+  const h = fixture(t);
+  const scene = new THREE.Scene();
+  const root = buildInductionCrucibleVisual(h.crucible);
+  scene.add(root);
+  t.after(() => root.userData.disposeOwned());
+  const host = { scene, bus: h.bus, state: h.state, _frameMembrane: { origin: { x: 0, z: 0 } } };
+  const dial = root.getObjectByName('crucible-escapement');
+  const tint = new THREE.Color();
+  const head = () => { let best = -1, bright = -1; for (let j = 0; j < dial.count; j++) { dial.getColorAt(j, tint); if (tint.r > bright) { bright = tint.r; best = j; } } return best; };
+  // Steps the dial head moves over one simulated second, sampled at the presented frame rate.
+  const stepsOverASecond = () => {
+    let moved = 0, last = head();
+    for (let f = 0; f < 60; f++) {
+      h.step();
+      updateInductionCrucibleVisuals(host, h.state.simTime, 1 / 60, {});
+      const now = head();
+      moved += (now - last + dial.count) % dial.count;
+      last = now;
+    }
+    return moved;
+  };
+  updateInductionCrucibleVisuals(host, h.state.simTime, 1 / 60, {});
+  const { dormant, charged } = INDUCTION_CRUCIBLE.look.stepHz;
+  assert.ok(Math.abs(stepsOverASecond() - dormant) <= 1);
+  h.latch();
+  assert.ok(Math.abs(stepsOverASecond() - charged) <= 1, 'the latch edge the sim publishes reaches the dial');
+  h.latch(false);
+  h.step();
+  assert.ok(Math.abs(stepsOverASecond() - dormant) <= 1, 'the release edge slows it again');
+});
+
 test('D7: the wake has 15 six-tick samples, sends defensive snapshots, and fades fully after release', (t) => {
   const h = fixture(t);
   const origin = { ...h.crucible.pos };

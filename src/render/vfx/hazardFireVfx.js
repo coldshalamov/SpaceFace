@@ -202,7 +202,12 @@ function instanced(geometry, count, name, renderOrder) {
 /** Light the coil, the dial and the melt for this frame. Writes only when a step or mode moved. */
 function updateCrucible(body, now, charged, reduced) {
   const hz = charged ? LOOK.stepHz.charged : LOOK.stepHz.dormant;
-  const clock = reduced ? 0 : now * hz + body.phase;
+  // The escapement integrates sim time at the current rate, so a latch or release changes its pace
+  // without the head jumping round the dial; it stands still while the sim is paused.
+  const elapsed = Number.isFinite(body.lastNow) ? Math.max(0, now - body.lastNow) : 0;
+  body.lastNow = now;
+  if (!reduced) body.clock += elapsed * hz;
+  const clock = reduced ? 0 : body.clock;
   const step = Math.floor(clock);
   if (step !== body.step || charged !== body.charged || reduced !== body.reduced) {
     body.step = step;
@@ -276,9 +281,10 @@ export function buildInductionCrucibleVisual(entity, root = new THREE.Group()) {
 
   const body = {
     radius, coil, ticks, melt, step: NaN, charged: false, reduced: false, meltLevel: NaN,
-    phase: (Number(entity.id) || 0) * 0.37,
+    // Each crucible starts its escapement at its own phase; the first drawn frame starts its clock.
+    clock: (Number(entity.id) || 0) * 0.37, lastNow: NaN,
   };
-  updateCrucible(body, 0, false, false);
+  updateCrucible(body, NaN, false, false);
   root.userData.kind = 'prop';
   root.userData.hazardTotem = 'fire';
   root.userData.hazardCrucible = body;
