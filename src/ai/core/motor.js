@@ -22,7 +22,8 @@ function approach(cur, target, step) {
 }
 
 /** Persistent mutable control request: one allocation per row, rewritten in place each tick. */
-export function writeControlRequest(rec, entityId, tick, values) {
+export function writeControlRequest(rec, entityId, tick, kind, heading, reason,
+  forward = 0, right = 0, yaw = 0, boost = false, brake = false) {
   let r = rec.req;
   if (!r) {
     r = rec.req = {
@@ -39,18 +40,16 @@ export function writeControlRequest(rec, entityId, tick, values) {
       reason: 'pack_context_steering',
     };
   }
-  const force = values.forceLocal || {};
   r.entityId = entityId;
   r.tick = tick;
-  r.kind = values.kind || ManeuverKind.HOLD;
-  r.forceLocal.forward = clamp(Number.isFinite(force.forward) ? force.forward : 0, -1, 1);
-  r.forceLocal.right = clamp(Number.isFinite(force.right) ? force.right : 0, -1, 1);
-  r.torqueYaw = clamp(Number.isFinite(values.torqueYaw) ? values.torqueYaw : 0, -1, 1);
-  r.boost = values.boost === true;
-  r.brake = values.brake === true;
-  r.targetHeading = wrapAngle(Number.isFinite(values.targetHeading) ? values.targetHeading : 0);
-  r.horizonTicks = Number.isInteger(values.horizonTicks) ? values.horizonTicks : 30;
-  r.reason = String(values.reason || 'pack_context_steering');
+  r.kind = kind;
+  r.forceLocal.forward = clamp(Number.isFinite(forward) ? forward : 0, -1, 1);
+  r.forceLocal.right = clamp(Number.isFinite(right) ? right : 0, -1, 1);
+  r.torqueYaw = clamp(Number.isFinite(yaw) ? yaw : 0, -1, 1);
+  r.boost = boost;
+  r.brake = brake;
+  r.targetHeading = wrapAngle(Number.isFinite(heading) ? heading : 0);
+  r.reason = reason;
   return r;
 }
 
@@ -75,14 +74,7 @@ export function writeCoreMotor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast
   rec.smR = approach(rec.smR, right, slew);
   rec.smT = approach(rec.smT, torque, slew);
   const speed = Math.sqrt(evx * evx + evz * evz);
-  writeControlRequest(rec, e.id, tick, {
-    kind: fast ? ManeuverKind.INTERCEPT : ManeuverKind.ORBIT,
-    forceLocal: { forward: rec.smF, right: rec.smR },
-    torqueYaw: rec.smT,
-    boost,
-    brake: speed > cruise * 1.45 || rec.brakeForSurface === true,
-    targetHeading: face,
-    horizonTicks: 30,
-    reason: boost ? 'pack_hunt' : 'pack_context_steering',
-  });
+  writeControlRequest(rec, e.id, tick, fast ? ManeuverKind.INTERCEPT : ManeuverKind.ORBIT,
+    face, boost ? 'pack_hunt' : 'pack_context_steering', rec.smF, rec.smR, rec.smT, boost,
+    speed > cruise * 1.45 || rec.brakeForSurface === true);
 }

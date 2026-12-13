@@ -218,7 +218,7 @@ export class TacticalAIStack {
         dueMembers.add(member.id);
       }
     }
-    const liveFrames = !this.freezeResults && typeof this.ports.sensors.liveFramesFor === 'function'
+    const liveFrames = refreshIds.length && !this.freezeResults && typeof this.ports.sensors.liveFramesFor === 'function'
       ? this.ports.sensors.liveFramesFor(refreshIds, tick, this.liveSensorBatchOptions) : null;
     if (profiling) {
       profiler.record('tacticalAI.stack.sensorBatch', nowNs() - phaseStart);

@@ -523,6 +523,16 @@ export const aiPorts = {
   _listSquads(tick, options = {}) {
     const state = this.state;
     const live = options.freezeResults === false;
+    const cast = this.helpers?.aiFighterCast;
+    const prior = live && this._liveRosterSnapshot;
+    // Every live craft was just partitioned. With only the pilot outside the
+    // core, the previous empty roster is still valid. A transition into
+    // emptiness must go through reconciliation once to retire old members.
+    if (prior?.size === 0 && cast?.tick === tick && tick === state.tick
+      && cast.pack.length && (cast.stackShips.length === 0
+        || (cast.stackShips.length === 1 && cast.stackShips[0].id === state.playerId))) {
+      return this._liveRosterScratch;
+    }
     const freeze = live ? identity : Object.freeze;
     const squads = this._rosterSquadsScratch || (this._rosterSquadsScratch = new Map());
     squads.clear();
@@ -533,9 +543,7 @@ export const aiPorts = {
     const playerId = player ? player.id : state && state.playerId;
     const playerTeam = player && player.team;
     const authorityOrigin = player && player.pos || null;
-    const cast = this.helpers?.aiFighterCast;
     const excluded = cast?.tick === state.tick && cast.excluded.size ? cast.excluded : null;
-    const prior = live && this._liveRosterSnapshot;
     const pass = ++this._rosterPass;
     let retained = !!prior;
     candidates.length = 0;

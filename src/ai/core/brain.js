@@ -685,8 +685,8 @@ export class AICoreBrain {
         rec.phase = PACK_PHASE.RECOVER;
       } else this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
       this._holdFire(e);
-      writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.HOLD, targetHeading: rot,
-        reason: redirected ? 'dart_redirected' : 'pack_tumbling' });
+      writeControlRequest(rec, e.id, tick, ManeuverKind.HOLD, rot,
+        redirected ? 'dart_redirected' : 'pack_tumbling');
       rec.smF = 0; rec.smR = 0; rec.smT = 0;
       rec.lastRot = rot; rec.lastRotTick = tick;
       return;
@@ -694,8 +694,7 @@ export class AICoreBrain {
     if (!player) {
       if (arch.useDoctrine) cancelDoctrineRow(rec, ctx, state, tick);
       this._holdFire(e);
-      writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.HOLD, brake: true, targetHeading: rot,
-        reason: 'pack_no_target' });
+      writeControlRequest(rec, e.id, tick, ManeuverKind.HOLD, rot, 'pack_no_target').brake = true;
       return;
     }
 
@@ -897,8 +896,7 @@ export class AICoreBrain {
         rec.lastRot = rot; rec.lastRotTick = tick;
         rec.smR = rec.smT = 0;
         rec.smF = clamp((strikeSpeed - Math.hypot(evx, evz)) / 30, 0, 1);
-        writeControlRequest(rec, e.id, tick, { kind: ManeuverKind.INTERCEPT,
-          forceLocal: { forward: rec.smF }, targetHeading: rot, reason: 'dart_committed' });
+        writeControlRequest(rec, e.id, tick, ManeuverKind.INTERCEPT, rot, 'dart_committed', rec.smF);
       }
       return;
     }

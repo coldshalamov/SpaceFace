@@ -47,3 +47,18 @@ test('core rows receive a live control on the extra step of a two-step frame', (
     || Math.abs(extra.control.torque.y) > 0, 'the extra-step control is not neutral');
   clearPhysicsAuthority(wasp);
 });
+
+test('a pilot who loses the target brakes without retaining the previous burn or turn', () => {
+  const { state, ships } = world();
+  const brain = new AICoreBrain({ seed: 7 });
+  const ctx = { bus: createBus() };
+  brain.step(state, ctx, ships, state.tick);
+  const row = brain.records.get(2), request = row.req, force = request.forceLocal;
+  assert.ok(force.forward || force.right || request.torqueYaw);
+  state.entities.delete(state.playerId);
+  for (let i = 0; i < 6; i++) brain.step(state, ctx, ships.slice(1), ++state.tick);
+  assert.ok(request === row.req && force === request.forceLocal);
+  assert.equal(request.reason, 'pack_no_target');
+  assert.deepEqual([force.forward, force.right, request.torqueYaw, request.boost, request.brake],
+    [0, 0, 0, false, true]);
+});
