@@ -526,7 +526,7 @@ test('PB-285: the live route consumes the model — draw reconciles, every commi
   assert.ok(src.includes('stable: c.stable || null'), 'contact click targets carry the stamp');
   assert.ok(src.includes('stable: p.stable || null'), 'system point targets carry the stamp');
   assert.ok(src.includes('stable: captureEntitySelection(e)'), 'markers stamp the live entity at build time');
-  assert.ok(src.includes("from './sim/stableSelection.js'"), 'the screen consumes the sim model, not a reimplementation');
+  assert.ok(src.includes("from '../sim/stableSelection.js'"), 'the screen consumes the sim model, not a reimplementation');
 
   // The armed course is gated for its whole life, not just the commit instant: the owner
   // stamps the bind, flight and every instrument resolve through it.

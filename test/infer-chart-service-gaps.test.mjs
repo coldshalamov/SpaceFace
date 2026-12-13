@@ -13,7 +13,7 @@ import { chartScreen } from '../src/ui/chart/chartScreen.js';
 test('the chart source wires the shared gap rule into the station inspector', () => {
   const source = readFileSync(fileURLToPath(new URL('../src/ui/chart/chartScreen.js', import.meta.url)), 'utf8');
   assert.ok(
-    source.includes("import { stationServiceGaps } from './dockArrival.js'"),
+    source.includes("import { stationServiceGaps } from '../dockArrival.js'"),
     'galaxyMap imports the berth gap rule',
   );
   assert.ok(
