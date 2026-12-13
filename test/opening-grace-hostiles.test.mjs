@@ -47,8 +47,11 @@ test('the hostile quiet is the opening, ended by the first accepted job or the d
   assert.equal(openingHostileQuiet({ onboarding: { active: true, finished: false, beatDoneAt: { tether: 1 } }, missions: { active: [{ id: 'j' }] } }), false,
     'an accepted job ends it even before the rail notices');
   assert.equal(openingHostileQuiet({ onboarding: { active: true, finished: false, beatDoneAt: { dock: 5 } } }), false);
-  assert.equal(openingContactGrace({ onboarding: { active: true, finished: false, beatDoneAt: {} } }, { kind: 'throw' }), true);
-  assert.equal(openingContactGrace({ onboarding: { active: true, finished: false, beatDoneAt: {} } }, { kind: 'weapon' }), false, 'gunfire is never graced');
+  assert.equal(openingContactGrace({ onboarding: { active: true, finished: false, beatDoneAt: {} } }, 'throw'), true);
+  assert.equal(openingContactGrace({ onboarding: { active: true, finished: false, beatDoneAt: {} } }, 'weapon'), false, 'gunfire is never graced');
+  assert.equal(openingHostileQuiet({ onboarding: { active: true, finished: false, beatDoneAt: {} },
+    missions: { active: [{ id: 'm_1', source: 'storyInstalled' }] } }), true,
+  'a contract the story installed (the 47-A cold start) is not a job the pilot took');
 });
 
 test('opening: bumps and thrown rocks on a hauler, many and close together, never raise heat or WANTED or open an incident', () => {
@@ -78,7 +81,7 @@ test('opening: firing on a hauler is still a crime and raises heat', () => {
 
 test('after the grace (job accepted) a thrown rock on a hauler is priced by the ordinary law again', () => {
   const run = boot({ jobAccepted: true });
-  assert.equal(openingContactGrace(run.state, { kind: 'throw' }), false);
+  assert.equal(openingContactGrace(run.state, 'throw'), false);
   run.sim.dispose();
 });
 

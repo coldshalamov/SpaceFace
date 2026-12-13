@@ -591,7 +591,7 @@ export const collisionConsequences = {
       // Wrecks share the contact damage law and combat's hull/death writer, but never
       // enter ship helm-loss or fracture paths. The pair cooldown already admitted this hit.
       // Uncaused ambient brushes leave wrecks intact as cover and throwable ammo.
-      const wreckUncaused = isUncausedContact(state, target, other, causalProvenance, null, pilotDealtMult);
+      const wreckUncaused = isUncausedContact(state, target, other, causalProvenance, null, pilotDealtMult, payload);
       if (!wreckUncaused) {
         const receipt = resolveCollisionConsequence({
           target, other, exchangedMomentum, tick, provenance: causalProvenance,
@@ -615,7 +615,7 @@ export const collisionConsequences = {
       // player ram lands with the player as attacker and the existing law judges it, while an
       // ambient rock nobody threw carries no player crime). No hitstun/fracture: it is bolted
       // to the station, exactly like the wreck branch above holds for wrecks.
-      const tankUncaused = isUncausedContact(state, target, other, causalProvenance, null, pilotDealtMult);
+      const tankUncaused = isUncausedContact(state, target, other, causalProvenance, null, pilotDealtMult, payload);
       const receipt = resolveCollisionConsequence({
         target, other, exchangedMomentum, tick, provenance: causalProvenance,
         pos: payload.pos, normal: payload.normal,
@@ -699,7 +699,7 @@ export const collisionConsequences = {
     _consequenceArgs.normal = payload.normal;
     _consequenceArgs.preSolveClosingSpeed = payload.preSolveClosingSpeed;
     // R11 / D19: no cause on either body and no active player strike → a bump, not a kill.
-    _consequenceArgs.uncaused = isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult);
+    _consequenceArgs.uncaused = isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult, payload);
     // Swarm: an uncaused bump is free (0 hull). Adventure keeps the kernel's 15 percent clamp.
     _consequenceArgs.uncausedIsFree = isSwarmRun(state);
     if (strikerLoose) {
@@ -738,7 +738,7 @@ export const collisionConsequences = {
         : exchange;
       if (solvedDv >= COLLISION_CONSEQUENCE_LIMITS.damageDeltaV) {
         const deliberateRam = other.id === state.playerId
-          && !isPassivePlayerBump(state, target, other, provenance, ramPlate);
+          && !isPassivePlayerBump(state, target, other, provenance, ramPlate, payload);
         const carried = deliberateRam
           ? stampAssistChain(target, { rootActorId: state.playerId, rootVerb: 'boost_ram',
             startedAt: Number(state.simTime) || 0, startedTick: tick, hops: 0 })
@@ -1050,8 +1050,11 @@ export const collisionConsequences = {
     const ploughing = other && other !== target ? isPloughing(this.state, other) : false;
     const carry = !shattered && !receipt.uncaused && activeThrownCarry(this.state, other);
     const life = target.occupantGeneration;
+    // A bump the pilot did not drive into is nobody's attack: an uncaused contact whose striking
+    // body is the pilot names no attacker, so the law and the heat ledger never read it as a ram.
+    const pilotBlameless = receipt.uncaused === true && other && other.id === this.state.playerId;
     const routed = kernel.routeDamage({
-      attackerId: lureCredit ? this.state.playerId : receipt.provenance.actorId,
+      attackerId: lureCredit ? this.state.playerId : pilotBlameless ? null : receipt.provenance.actorId,
       targetId: target.id,
       packet,
       origin: {
@@ -1650,8 +1653,11 @@ function causalProvenanceShadowsOnlyRope(causalProvenance) {
   return RAM_SHADOW_ROPE_TAG.test(String(causalProvenance.tag || ''));
 }
 
-const UNCAUSED_DRIFT_SPEED_WU_S = 28;
-const PLAYER_PASSIVE_RAM_SPEED_WU_S = 18;
+// Fair start (2026-12-13): blame follows the hull that drove into the other one. The pilot rams only
+// when the contact's own causal actor (the body that closed along the contact normal, measured
+// pre-solve by the physics owner) is the pilot AND the pre-solve closing speed reaches this bar.
+// A parked pilot a Pelican drifts into cannot ram it, however hard the bounce throws the pilot.
+const PLAYER_RAM_CLOSING_SPEED_WU_S = 18;
 
 function isSwarmRun(state) {
   const run = state && state.run;
@@ -1720,7 +1726,14 @@ function isPassiveLooseBody(state, entity, now) {
   return true;
 }
 
-function isPassivePlayerBump(state, target, player, provenance, ramPlate) {
+/** The pilot drove into this contact: the physics owner named the pilot as its causal actor and the
+ *  pre-solve closing speed reaches the ram bar. A tie (no causal actor) is nobody's ram. */
+function pilotDroveIntoContact(state, contact) {
+  if (!contact || contact.causalActorId == null || contact.causalActorId !== state.playerId) return false;
+  return finite(contact.preSolveClosingSpeed) >= PLAYER_RAM_CLOSING_SPEED_WU_S;
+}
+
+function isPassivePlayerBump(state, target, player, provenance, ramPlate, contact = null) {
   if (!state || !player || player.id !== state.playerId) return false;
   if (ramPlate) return false;
   if (player.flags && player.flags.boosting) return false;
@@ -1729,15 +1742,17 @@ function isPassivePlayerBump(state, target, player, provenance, ramPlate) {
   if (pilotHas(state, 'juggernaut_ram_plate') || pilotHas(state, 'juggernaut_snowplough')
     || pilotHas(state, 'juggernaut_iron_hull')) return false;
   if (readPlayerAssistChain(target, state, { observeOnly: true }) != null) return false;
-  if (provenance && isPlayerOwnedActor(state, provenance.actorId)
-    && provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') return false;
-  // SWARM-TRUTH-1: in Swarm, non-boost cruising bumps without Ram Plate / Tow Flail / Juggernaut
-  // are passive cruising bumps — never lethal rams and never assist-chain roots.
-  if (isSwarmRun(state)) return true;
-  const pv = player.vel;
-  const playerSpeed = pv ? Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) : 0;
-  if (playerSpeed >= PLAYER_PASSIVE_RAM_SPEED_WU_S) return false;
-  return true;
+  if (isSwarmRun(state)) {
+    if (provenance && isPlayerOwnedActor(state, provenance.actorId)
+      && provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') return false;
+    // SWARM-TRUTH-1: in Swarm, non-boost cruising bumps without Ram Plate / Tow Flail / Juggernaut
+    // are passive cruising bumps — never lethal rams and never assist-chain roots.
+    return true;
+  }
+  // Adventure: the pilot's own hull rams only what it drove into. A rope record on the pilot's
+  // body (the line pulling the pilot) says nothing about who closed on whom, so it no longer
+  // turns a hauler drifting into a towing pilot into the pilot's ram.
+  return !pilotDroveIntoContact(state, contact);
 }
 
 function isStaticWallBody(entity) {
@@ -1766,7 +1781,7 @@ function isContactHazardBody(entity) {
 //    one of the bodies there (weapon hit, tether throw, power field, boost ram, player charge, or
 //    a player-rooted chain within 3 hops / 4 s + 2 s tumbling);
 //  - outside Swarm, Adventure contact hazards, loose hulls and charging heavies keep authored law.
-function isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult = 1) {
+function isUncausedContact(state, target, other, provenance, ramPlate, pilotDealtMult = 1, contact = null) {
   if (ramPlate || pilotDealtMult !== 1 || !state || target.id === state.playerId) return false;
   const swarm = isSwarmRun(state);
   if (isLagrangeSlingshot(other, Number(state.simTime) || 0)) return false;
@@ -1777,7 +1792,7 @@ function isUncausedContact(state, target, other, provenance, ramPlate, pilotDeal
   const now = Number(state.simTime) || 0;
   if (swarm) {
     if (other.id === state.playerId) {
-      return isPassivePlayerBump(state, target, other, provenance, ramPlate);
+      return isPassivePlayerBump(state, target, other, provenance, ramPlate, contact);
     }
     if (isContactHazardBody(other)) {
       return !bodyIsPlayerRooted(state, target, now, provenance);
@@ -1795,7 +1810,7 @@ function isUncausedContact(state, target, other, provenance, ramPlate, pilotDeal
     return false;
   }
   if (other.id === state.playerId) {
-    return isPassivePlayerBump(state, target, other, provenance, ramPlate);
+    return isPassivePlayerBump(state, target, other, provenance, ramPlate, contact);
   }
   const passiveCounterpart = other.type === 'ship'
     || isStaticWallBody(other)
@@ -1811,7 +1826,7 @@ function isUncausedContact(state, target, other, provenance, ramPlate, pilotDeal
   }
   const actor = entityById(state, provenance.actorId);
   if (!actor) return passiveCounterpart && !contactIsPlayerRooted(state, target, other, provenance);
-  if (actor.id === state.playerId) return isPassivePlayerBump(state, target, actor, provenance, ramPlate);
+  if (actor.id === state.playerId) return isPassivePlayerBump(state, target, actor, provenance, ramPlate, contact);
   if (actor.type === 'ship' || isStaticWallBody(actor)) return true;
   return isPassiveLooseBody(state, actor, now);
 }

@@ -16,22 +16,22 @@ export function openingQuiet(state) {
   return true;
 }
 
-// W-1 (2026-12-06): a bump in the flying lesson is an accident, not a crime. For the whole opening
-// (exactly the span openingQuiet covers: until the dock beat) a collision kill or collision hit by
-// the pilot on harbour traffic files no charge, adds no heat, costs no standing and sends no
-// hunter. Collisions only: gunfire is never graced, and a collision that ends a sustained assault
-// is still an unlawful kill (SF-159). Pure read: no RNG, no mutation.
-export function openingCollisionGrace(state) {
-  return openingQuiet(state);
-}
+// The mission `source` the story stamps on a contract it installs itself (the 47-A cold-start job
+// every New Game carries in the background). The pilot never took it, so it never ends the grace.
+export const STORY_INSTALLED_MISSION_SOURCE = 'storyInstalled';
 
-// Opening grace (W1, 2026-12-07): until the first job is accepted or the dock beat ends, no lawful
-// hunter and no hostile encounter is admitted and a contact is never a crime. The rail already ends
-// when a contract is accepted, so `openingQuiet` is the one gate; the accepted-work read below only
-// makes the same fact hold for a job taken off the board before the rail has noticed.
+// Opening grace (W1, 2026-12-07; fair start 2026-12-13): until the pilot takes a job or the dock
+// beat ends, no lawful hunter and no hostile encounter is admitted and a contact is never a crime.
+// The rail already ends when a contract is accepted, so `openingQuiet` is the one gate; the
+// accepted-work read below only makes the same fact hold for a job taken off the board before the
+// rail has noticed. A contract the story installed is not a job the pilot accepted.
 export function openingFirstJobAccepted(state) {
   const active = state && state.missions && state.missions.active;
-  return Array.isArray(active) && active.length > 0;
+  if (!Array.isArray(active)) return false;
+  for (const mission of active) {
+    if (mission && mission.source !== STORY_INSTALLED_MISSION_SOURCE) return true;
+  }
+  return false;
 }
 
 /** No hostile body may be admitted, no warrant hunter or security dispatch may start. */
@@ -42,11 +42,16 @@ export function openingHostileQuiet(state) {
 /** Damage origins that are contact, not fire: ramming and the pilot's thrown mass. */
 const OPENING_CONTACT_ORIGINS = new Set(['collision', 'throw', 'thrown_mass']);
 /**
- * A contact the pilot makes during the opening is an accident: it opens no incident, raises no heat
- * and costs no standing. Gunfire is never graced (crime stays a crime).
+ * THE opening grace, the one predicate every system reads (lawSecurity's hit and kill verdicts,
+ * heat's suspicion), so a bump is an accident to all of them or to none. `originKind` is the damage
+ * origin's kind ('collision', 'throw', 'thrown_mass'); a collision kill passes 'collision'. A
+ * contact the pilot makes while the opening is quiet is an accident: it opens no incident, raises
+ * no heat and costs no standing. Gunfire is never graced (crime stays a crime), and a collision
+ * that ends a sustained assault is still an unlawful kill (SF-159, decided by the caller).
+ * Pure read: no RNG, no mutation.
  */
-export function openingContactGrace(state, origin) {
-  return !!(origin && OPENING_CONTACT_ORIGINS.has(origin.kind)) && openingHostileQuiet(state);
+export function openingContactGrace(state, originKind) {
+  return OPENING_CONTACT_ORIGINS.has(originKind) && openingHostileQuiet(state);
 }
 
 // Demo route (2026-11-23): the game's first instruction is the loose rock. Until it has been latched

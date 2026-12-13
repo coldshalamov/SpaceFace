@@ -621,8 +621,9 @@ export const heat = {
   _onDamage(p) {
     if (!p || p.attackerId !== this.state.playerId) return; // only the player's own attacks
     // The opening is the flying lesson: contact harm by the pilot is an accident for as long as it
-    // lasts. Gunfire is never graced, and neither is anything after the dock beat.
-    if (openingContactGrace(this.state, p.origin)) return;
+    // lasts. Gunfire is never graced, and neither is anything after the dock beat or the first job.
+    // The same predicate lawSecurity reads, so the law and the heat ledger never disagree on a bump.
+    if (openingContactGrace(this.state, p.origin && p.origin.kind)) return;
     if (!isWantedHeatVictim(this.state, p, p.targetId)) return;
     // A lawful target still chips while hostile: a lawful unit that only turned hostile because
     // the player fired first must not launder the rest of the assault — without the factionLawful

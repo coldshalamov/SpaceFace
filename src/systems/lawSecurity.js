@@ -106,7 +106,7 @@ import {
   entityIndexLaneVersion,
 } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
-import { openingCollisionGrace, openingContactGrace } from '../onboarding/openingQuiet.js';
+import { openingContactGrace } from '../onboarding/openingQuiet.js';
 import { queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
 
 
@@ -1251,7 +1251,7 @@ export const lawSecurity = {
     // below (SF-159), so one bump opens nothing while a run of rams on one hull is the attack it is,
     // grace or not. Gunfire is adjudicated as always.
     const openingContact = attacker.id === state.playerId && payload.origin?.kind === 'collision'
-      && openingCollisionGrace(state);
+      && openingContactGrace(state, 'collision');
     const player = entityById(state, state.playerId);
 
     if (!openingContact) this._observeInspectionCollateral(payload, attacker, target);
@@ -1269,7 +1269,7 @@ export const lawSecurity = {
       // W1 opening grace: the pilot's contact (a ram, a thrown rock) is an accident for the whole opening,
       // however many bumps land: it opens no incident and sends no responder. The harm stays recorded
       // above, so a deliberate ramming run still reads as the assault it is when it ends in a kill.
-      if (openingContactGrace(state, payload.origin)) return;
+      if (openingContactGrace(state, payload.origin?.kind)) return;
       // SF-159 holds for contact too: one collision chip is an accident (a pilot shoved into a
       // hauler by a third hull), so only a sustained run of harm on that victim opens a case.
       if (payload.origin && payload.origin.kind === 'collision'
@@ -3355,7 +3355,7 @@ export const lawSecurity = {
     // charge kind (standing and heat read kind:null as no charge), file nothing, keep no unreported
     // case for a wreck to confess later, and let the hauler's spilled cargo stay free loot. A
     // collision that ends a sustained assault is not an accident and falls through to be charged.
-    if (collisionKill && !sustainedAssault && openingCollisionGrace(state)) {
+    if (collisionKill && !sustainedAssault && openingContactGrace(state, 'collision')) {
       rememberOpeningRockCollateralVictim(state, victim, payload);
       publishTruth('accident');
       return;

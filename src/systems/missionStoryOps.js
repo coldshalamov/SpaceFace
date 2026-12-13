@@ -56,6 +56,7 @@ import { forEachJobInteractable, forEachLivingWorldActor } from '../world/living
 import { ensureCampaign47aState, failEncounter, initCampaignSidecar, syncObservedBeat } from '../story/campaign47a/index.js';
 import { resetRacingGhostSession } from './racingGhosts.js';
 import { steerIntentToward } from './missionShared.js';
+import { STORY_INSTALLED_MISSION_SOURCE } from '../onboarding/openingQuiet.js';
 import { playerWreckOffer, WRECK_REEL_WU } from '../data/wreckMissions.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { localizeText } from '../localization/sourceText.js';
@@ -2899,6 +2900,9 @@ export const missionStoryOps = {
       destSectorId: 'sector_helios_prime',
       distance: 600,
       storyTag: CONTRACT_47A_B0_TAG,
+      // The story put this job here; the pilot never took it. The opening grace (no hunters, no
+      // hostiles, a bump is an accident) lasts until the pilot accepts a job of their own.
+      source: STORY_INSTALLED_MISSION_SOURCE,
       campaign47aBeat: 0,
       title: CONTRACT_47A_B0_BODY.title,
       summary: CONTRACT_47A_B0_BODY.summary,
@@ -3590,6 +3594,9 @@ export const missionStoryOps = {
         ...a, targetEntityIds: [], _escorteeId: null, _escorteeArrived: false,
         status: a.status || 'active',
       };
+      // Saves from before the fair start carry the story-installed 47-A cold-start job with no
+      // source. It is the only producer of that tag, so stamp it: a mid-opening save keeps its grace.
+      if (row.storyTag === CONTRACT_47A_B0_TAG && row.source == null) row.source = STORY_INSTALLED_MISSION_SOURCE;
       if (row.type === 'tow_recovery') {
         // Old tickets can lack the deferred-spawn bit and carry the previous
         // run's raw latch handle. Reconstruct the job, never infer a delivery.

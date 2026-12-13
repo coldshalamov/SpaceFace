@@ -14,7 +14,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { heat, isPlayerWanted } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { factions } from '../src/systems/factions.js';
-import { openingCollisionGrace } from '../src/onboarding/openingQuiet.js';
+import { openingContactGrace } from '../src/onboarding/openingQuiet.js';
 
 const SECTOR = 'sector_tethys_junction';
 
@@ -77,11 +77,12 @@ function hit(run, victim, extra = {}) {
   });
 }
 
-test('openingCollisionGrace is exactly the opening span', () => {
-  assert.equal(openingCollisionGrace({ onboarding: { active: true, finished: false, beatDoneAt: { tether: 1 } } }), true);
-  assert.equal(openingCollisionGrace({ onboarding: { active: true, finished: false, beatDoneAt: { dock: 5 } } }), false);
-  assert.equal(openingCollisionGrace({ onboarding: { active: false, finished: true } }), false);
-  assert.equal(openingCollisionGrace({}), false);
+test('the one opening grace covers a collision for exactly the opening span', () => {
+  // One predicate for the hit, the kill and the heat ledger (fair start, 2026-12-13).
+  assert.equal(openingContactGrace({ onboarding: { active: true, finished: false, beatDoneAt: { rope: 1 } } }, 'collision'), true);
+  assert.equal(openingContactGrace({ onboarding: { active: true, finished: false, beatDoneAt: { dock: 5 } } }, 'collision'), false);
+  assert.equal(openingContactGrace({ onboarding: { active: false, finished: true } }, 'collision'), false);
+  assert.equal(openingContactGrace({}, 'collision'), false);
 });
 
 test('opening: ramming two berth haulers is an accident, with no heat, no charge and no standing change', () => {
