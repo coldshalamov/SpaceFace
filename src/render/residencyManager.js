@@ -10073,9 +10073,19 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     if (!submitSerial) await Promise.resolve();
     issueMs = now() - issueStarted;
     const drainStarted = now();
-    drained = await batch.drain(
+    const fence = batch.drain(
       deadlineMs > 0 ? { timeoutMs: Math.max(0, deadlineMs - (now() - started)) } : undefined,
     );
+    // Only the parallel colour producer returns the target synchronously. Join both
+    // owners before drawing or closing the batch, even if an upload loses its context.
+    if (pendingIssues.length && !submitSerial && !paceQueue && options.whileLinking && !strict) {
+      const [links, upload] = await Promise.allSettled([fence, Promise.resolve().then(options.whileLinking)]);
+      if (links.status === 'rejected') throw links.reason;
+      if (upload.status === 'rejected') throw upload.reason;
+      drained = links.value;
+    } else {
+      drained = await fence;
+    }
     // One rejected compile must not discard the cohort's touches — every issued unit that skips
     // its draw still links inside the first presented scene pass. Settle each and keep going.
     issuesDone = Promise.all(pendingIssues);

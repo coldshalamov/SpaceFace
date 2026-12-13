@@ -11,7 +11,7 @@ const start=source.lastIndexOf('            const settleDrawableSession =',ancho
 const end=source.indexOf('            if (cookStale()) return cookSuperseded;',anchor);
 const body=source.slice(start<0?anchor:start,end);
 const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
-const names=['admitOpeningUnitsAcrossSlices','uniqueAdmissionUnits','mintTouchDrawableSession','cookStale','remainingMs','renderer','staleSubjects','beginScenePipelineReadinessBatch','stampSubjectEnvAsync','revealSubjectWithAncestors','touchExactTargetSubject','touchExactTargetSubjects','cam','scene','state','createSlicedYield','yieldAndFlushLiveSectorGpu','pacedFrameSpend','PACED_FRAME_BUDGET_MS','notePacedFrameSpend','cookSuperseded'];
+const names=['admitOpeningUnitsAcrossSlices','uniqueAdmissionUnits','mintTouchDrawableSession','cookStale','remainingMs','renderer','staleSubjects','beginScenePipelineReadinessBatch','stampSubjectEnvAsync','revealSubjectWithAncestors','touchExactTargetSubject','touchExactTargetSubjects','cam','scene','state','createSlicedYield','yieldAndFlushLiveSectorGpu','pacedFrameSpend','PACED_FRAME_BUDGET_MS','notePacedFrameSpend','cookSuperseded','getLoadSession'];
 const run=new AsyncFunction(...names,'let materialSettle;\n'+body+'\nreturn materialSettle;');
 for(const mode of ['loading','flight'])for(const throws of [false,true])test(`settle preserves mode cadence and hidden chains (mode=${mode}, throw=${throws})`,async()=>{
  const scene=new THREE.Scene(),holder=new THREE.Group();holder.visible=false;scene.add(holder);
@@ -27,9 +27,9 @@ for(const mode of ['loading','flight'])for(const throws of [false,true])test(`se
   finally{for(let i=restores.length-1;i>=0;i--)restores[i]();}};
  const out=await run.call({_selectPostRoute:()=> 'bloom',_compilePostRoute:async()=>({ready:true})},
   admitOpeningUnitsAcrossSlices,uniqueAdmissionUnits,async()=>{censuses++;return drawableHideSession(scene);},()=>false,()=>6000,renderer,subjects,
-  ()=>({drain:async()=>({}),close(){},restoreEntryTarget(){}}),async()=>{},revealSubjectWithAncestors,touch,grouped,{obj:new THREE.PerspectiveCamera()},scene,{mode},fn=>fn,async()=>{},()=>0,4,()=>{},{});
+  ()=>({drain:async()=>({}),close(){},restoreEntryTarget(){}}),async()=>{},revealSubjectWithAncestors,touch,grouped,{obj:new THREE.PerspectiveCamera()},scene,{mode},fn=>fn,async()=>{},()=>0,4,()=>{},{},()=>({veil:{holdsSim:false}}));
  assert.equal(censuses,mode==='loading'?1:0,'only loading uses the reusable session');
  assert.equal(out.touched,8);assert.equal(holder.visible,false);assert.ok(subjects.every(s=>s.visible===false));assert.equal(target,null);
- if(!throws){assert.equal(draws,mode==='loading'?2:8,'loading groups four; flight keeps one-subject draws');assert.equal(seen.size,8,'every old touch still issues its draw');}
+ if(!throws){assert.equal(draws,mode==='loading'?1:8,'loading groups the eight leaves, flight keeps one-subject draws');assert.equal(seen.size,8,'every old touch still issues its draw');}
  else assert.ok(out.results.every(r=>r.touchError?.message==='touch-failed'));
 });

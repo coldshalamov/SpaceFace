@@ -783,21 +783,15 @@ test('the jump cook seals unstamped instance pools inside its admission window',
 test('the cook warms first-picture subjects before beyond-runway subjects', () => {
   const cookStart = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async');
   assert.ok(cookStart >= 0, 'the live cook must exist');
-  const unitsIndex = RENDERER_SOURCE.indexOf('const units = {', cookStart);
+  const unitsIndex = RENDERER_SOURCE.indexOf('const units = await collectAdmissionUnitsPaced(cohortSubjects,', cookStart);
   assert.ok(unitsIndex >= 0, 'the cook admission units must exist');
-  const compileLoopIndex = RENDERER_SOURCE.indexOf('openingColorCompileUnit(units.programSubjects, index)', unitsIndex);
-  assert.ok(compileLoopIndex > unitsIndex, 'the compile cohort loop must exist');
-  const between = RENDERER_SOURCE.slice(unitsIndex, compileLoopIndex);
-  assert.match(between, /openingSubjects\.map\(\(subject, index\) => \[subject, index\]\)/,
-    'the ordering key must come from the first-picture census order');
-  assert.match(between, /units\.programSubjects\.sort\(/,
-    'programSubjects must be sorted before the compile and touch loops consume it');
-  const touchLoopIndex = RENDERER_SOURCE.indexOf('const subject = units.programSubjects[index];', compileLoopIndex);
-  assert.ok(touchLoopIndex > compileLoopIndex, 'the touch loop must consume the same ordered list');
-  const cohort = RENDERER_SOURCE.slice(compileLoopIndex, touchLoopIndex);
-  assert.match(cohort, /subject: units\.programSubjects\[index\], end: index \+ 1/,
-    'single-subject compile must use the same ordered list');
-  assert.match(cohort, /index = end;/, 'the compile cohort must advance to the next ordered subject');
+  const submit = RENDERER_SOURCE.indexOf('await admitOpeningUnitsAcrossSlices({', unitsIndex);
+  assert.ok(submit > unitsIndex);
+  const order = RENDERER_SOURCE.slice(unitsIndex, submit);
+  assert.match(order, /openingSubjects\.map\(\(subject, index\) => \[subject, index\]\)/);
+  assert.match(order, /units\.programSubjects\.sort\(/);
+  assert.match(RENDERER_SOURCE.slice(submit, submit + 220), /programSubjects: units\.programSubjects/,
+    'the shared compile and draw scheduler receives the sorted cohort');
 });
 
 // compile() never uploads vertex buffers: a live-built mesh with unuploaded geometry used to
@@ -861,7 +855,7 @@ test('live mesh builds hold unready geometry behind the residency latch', () => 
 test('the cook censuses the presented picture instead of reading the stored opening plan', () => {
   const cookStart = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async');
   assert.ok(cookStart >= 0, 'the live cook must exist');
-  const unitsIndex = RENDERER_SOURCE.indexOf('const units = {', cookStart);
+  const unitsIndex = RENDERER_SOURCE.indexOf('const units = await collectAdmissionUnitsPaced(cohortSubjects,', cookStart);
   assert.ok(unitsIndex > cookStart, 'the cook admission units must exist');
   const between = RENDERER_SOURCE.slice(cookStart, unitsIndex);
   assert.match(between, /buildOpeningSubmissionPlanSteps\.call\(this\)/,

@@ -17185,6 +17185,7 @@ export const render = {
       // Draw one material at a time on the bloom target. A whole-scene bloom.render
       // while every drawable is revealed formed a framebuffer/texture feedback loop
       // and lost the Intel/ANGLE context.
+      let linkOpening = null;
       if (options.present === true && options.skipCompile === true) {
         present = { skipped: true, reason: 'session-recook-skip-bloom-touch' };
       } else if (options.present === true) {
@@ -17473,12 +17474,6 @@ export const render = {
           && typeof renderer.compile === 'function' && renderer.properties?.get
           && renderer.getContext && renderer.domElement?.addEventListener && renderer.domElement?.removeEventListener
           && renderer.extensions?.get?.('KHR_parallel_shader_compile');
-        const touchCompileStarted = cookNow();
-        const restoreTouchShadows = armAdmissionShadows({
-          renderer,
-          light: this._shadowDepthLight(),
-          enabled: this._shadowDepthEnabled(),
-        });
         let readySkips = 0, compileCalls = 0, minted = 0, switched = 0, notReady = 0, noProgram = 0;
         let touched = 0, touchMs = 0, maxTouchMs = 0;
         let touchStarted;
@@ -17546,51 +17541,63 @@ export const render = {
           if (!result?.incomplete && !result?.contextLost && !result?.skipped) touched += leaves.length;
           return result;
         };
-        try {
-          const result = cookOverBudget() ? null : await admitOpeningUnitsAcrossSlices({
-            units: { programSubjects: units.programSubjects },
-            renderer, isActive: active, now: cookNow,
-            deadlineMs: Math.max(1, cookDeadlineMs - (cookNow() - cookStarted)),
-            beginReadinessBatch: () => beginScenePipelineReadinessBatch(renderer),
-            // Unlike hidden roster twins, every live material must acquire its own
-            // currentProgram. Three shares the actual link within this lighting walk.
-            compileBatchSize: parallel ? 24 : 1,
-            prepareSubject: loading ? needsLink : null,
-            compileOne: compile,
-            compileLeaves: parallel ? (leaves, opts) =>
-              compile(openingColorCompileUnit(leaves, 0, leaves.length).subject, opts) : null,
-            touchOne: subject => touch([subject]),
-            touchMany: loading ? touch : null,
-            programAtTouch: loading ? subjectProgramAtTouch : null,
-            touchBatchSize: 8,
-            yieldToMain: paceCookStretch,
+        const admitColor = async (whileLinking) => {
+          const touchCompileStarted = cookNow();
+          const restoreTouchShadows = armAdmissionShadows({
+            renderer,
+            light: this._shadowDepthLight(),
+            enabled: this._shadowDepthEnabled(),
           });
-          if (cookStale()) return cookSuperseded;
-          const total = units.programSubjects.length;
-          const finished = cookNow();
-          recordOpeningCookStep(state.render, 'cook.touchCompile', touchCompileStarted,
-            !total ? 'skipped' : result?.incomplete || !result ? 'timeout' : 'resolved', {
-              issued: result?.issued || 0, compileCalls, minted, readySkips,
-              issueDedupeSkips: result?.issueDedupeSkips, contextLost: result?.contextLost || undefined,
-              issueMs: result?.timing?.issueMs, drainMs: result?.timing?.drainMs,
-            }, touchStarted ?? finished);
-          recordOpeningCookStep(state.render, 'cook.touch', touchStarted ?? finished,
-            !total ? 'skipped' : result?.touched < total || !result ? 'timeout' : touched < total ? 'incomplete' : 'resolved', {
-              subjects: total, touched, switched, noProgram, notReady,
-              noProgramNames: noProgramNames.length ? noProgramNames : undefined,
-              touchMs: Math.round(touchMs), maxTouchMs: Math.round(maxTouchMs),
-              firstPicture: units.programSubjects.filter(subject => firstPictureOrder.has(subject)).length,
+          try {
+            const result = cookOverBudget() ? null : await admitOpeningUnitsAcrossSlices({
+              units: { programSubjects: units.programSubjects },
+              renderer, isActive: active, now: cookNow,
+              deadlineMs: Math.max(1, cookDeadlineMs - (cookNow() - cookStarted)),
+              beginReadinessBatch: () => beginScenePipelineReadinessBatch(renderer),
+              // Unlike hidden roster twins, every live material must acquire its own
+              // currentProgram. Three shares the actual link within this lighting walk.
+              compileBatchSize: parallel ? 24 : 1, whileLinking,
+              prepareSubject: loading ? needsLink : null,
+              compileOne: compile,
+              compileLeaves: parallel ? (leaves, opts) =>
+                compile(openingColorCompileUnit(leaves, 0, leaves.length).subject, opts) : null,
+              touchOne: subject => touch([subject]),
+              touchMany: loading ? touch : null,
+              programAtTouch: loading ? subjectProgramAtTouch : null,
+              touchBatchSize: 8,
+              yieldToMain: paceCookStretch,
             });
-        } finally {
-          restoreTouchShadows();
-        }
-        present = {
-          skipped: false,
-          method: 'per-subject-touch',
-          route,
-          subjects: touched,
-          budgetMs: cookDeadlineMs,
+            if (cookStale()) return cookSuperseded;
+            const total = units.programSubjects.length;
+            const finished = cookNow();
+            recordOpeningCookStep(state.render, 'cook.touchCompile', touchCompileStarted,
+              !total ? 'skipped' : result?.incomplete || !result ? 'timeout' : 'resolved', {
+                issued: result?.issued || 0, compileCalls, minted, readySkips,
+                issueDedupeSkips: result?.issueDedupeSkips, contextLost: result?.contextLost || undefined,
+                issueMs: result?.timing?.issueMs, drainMs: result?.timing?.drainMs,
+              }, touchStarted ?? finished);
+            recordOpeningCookStep(state.render, 'cook.touch', touchStarted ?? finished,
+              !total ? 'skipped' : result?.touched < total || !result ? 'timeout' : touched < total ? 'incomplete' : 'resolved', {
+                subjects: total, touched, switched, noProgram, notReady,
+                noProgramNames: noProgramNames.length ? noProgramNames : undefined,
+                touchMs: Math.round(touchMs), maxTouchMs: Math.round(maxTouchMs),
+                firstPicture: units.programSubjects.filter(subject => firstPictureOrder.has(subject)).length,
+              });
+          } finally {
+            restoreTouchShadows();
+          }
+          present = {
+            skipped: false,
+            method: 'per-subject-touch',
+            route,
+            subjects: touched,
+            budgetMs: cookDeadlineMs,
+          };
         };
+        // KHR issues synchronously and restores the colour target on submission.
+        // Collect the upload roots first so that linking can hide their residency work.
+        if (parallel) linkOpening = admitColor;
+        else if (await admitColor() === cookSuperseded) return cookSuperseded;
       }
       if (cookStale()) return cookSuperseded;
       // skipBuffers means "do not re-upload the whole opening scene". First-flight
@@ -17725,46 +17732,54 @@ export const render = {
       // Buffer residency discovers hidden and dormant layers and submits their exact buffers via
       // scratch proxies. Live visibility and draw counts belong to the color and shadow routes.
       const buffersAreCurrent = () => !cookStale();
-      const buffersStarted = cookNow();
-      const bufferYieldStart = { ...bufferYieldStats };
-      const bufferSliceStart = typeof yieldBuffers.yields === 'number' ? yieldBuffers.yields : 0;
-      const bufferTiming = { submissions: 0, submissionMs: 0, syncMs: 0 };
       const bufferPolicy = openingLoadPolicy({
         shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render && state.render.gpu, renderer }),
         mode: state.mode,
       });
       let buffers;
-      try {
-        if (cookOverBudget()) {
-          buffers = { skipped: true, reason: 'loading-budget' };
-        } else {
-          buffers = await prepareStartupGpuResidency(renderer,
-            options.skipBuffers === true ? firstFlightBufferRoots : scene, {
-              geometryBatchDrawables: bufferPolicy.geometryBatchDrawables,
-              ...bufferPolicy.textureBatch,
-              includeGeometry: true,
-              includeEmpty: true,
-              isActive: buffersAreCurrent,
-              yieldToMain: yieldBuffers,
-              cookTiming: bufferTiming,
-            });
+      let uploadStarted = false;
+      const uploadBuffers = async () => {
+        uploadStarted = true;
+        const buffersStarted = cookNow();
+        const bufferYieldStart = { ...bufferYieldStats };
+        const bufferSliceStart = typeof yieldBuffers.yields === 'number' ? yieldBuffers.yields : 0;
+        const bufferTiming = { submissions: 0, submissionMs: 0, syncMs: 0 };
+        try {
+          if (cookOverBudget()) {
+            buffers = { skipped: true, reason: 'loading-budget' };
+          } else {
+            buffers = await prepareStartupGpuResidency(renderer,
+              options.skipBuffers === true ? firstFlightBufferRoots : scene, {
+                geometryBatchDrawables: bufferPolicy.geometryBatchDrawables,
+                ...bufferPolicy.textureBatch,
+                includeGeometry: true,
+                includeEmpty: true,
+                isActive: buffersAreCurrent,
+                yieldToMain: yieldBuffers,
+                cookTiming: bufferTiming,
+              });
+          }
+        } catch (error) {
+          if (cookStale()) return cookSuperseded;
+          throw error;
         }
-      } catch (error) {
         if (cookStale()) return cookSuperseded;
-        throw error;
-      }
+        recordOpeningCookStep(state.render, 'cook.buffers', buffersStarted,
+          buffers && buffers.reason === 'loading-budget' ? 'timeout' : 'resolved', {
+            roots: firstFlightBufferRoots.length,
+            textures: buffers ? buffers.textures : undefined,
+            yields: typeof yieldBuffers.yields === 'number' ? yieldBuffers.yields - bufferSliceStart : undefined,
+            yieldWaitCount: bufferYieldStats.count - bufferYieldStart.count,
+            yieldWaitMs: Math.round(bufferYieldStats.ms - bufferYieldStart.ms),
+            residencySubmissions: bufferTiming.submissions,
+            residencySubmissionMs: Math.round(bufferTiming.submissionMs),
+            residencySyncMs: Math.round(bufferTiming.syncMs),
+          });
+      };
+      if (linkOpening && await linkOpening(uploadBuffers) === cookSuperseded) return cookSuperseded;
+      // Empty cohorts, expired budgets and serial submitters still own their buffers.
+      if (!uploadStarted && !cookStale()) await uploadBuffers();
       if (cookStale()) return cookSuperseded;
-      recordOpeningCookStep(state.render, 'cook.buffers', buffersStarted,
-        buffers && buffers.reason === 'loading-budget' ? 'timeout' : 'resolved', {
-          roots: firstFlightBufferRoots.length,
-          textures: buffers ? buffers.textures : undefined,
-          yields: typeof yieldBuffers.yields === 'number' ? yieldBuffers.yields - bufferSliceStart : undefined,
-          yieldWaitCount: bufferYieldStats.count - bufferYieldStart.count,
-          yieldWaitMs: Math.round(bufferYieldStats.ms - bufferYieldStart.ms),
-          residencySubmissions: bufferTiming.submissions,
-          residencySubmissionMs: Math.round(bufferTiming.submissionMs),
-          residencySyncMs: Math.round(bufferTiming.syncMs),
-        });
       const layersStarted = cookNow();
       const layerYieldStart = { ...bufferYieldStats };
       const layerSliceStart = typeof yieldBuffers.yields === 'number' ? yieldBuffers.yields : 0;

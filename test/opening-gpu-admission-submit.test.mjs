@@ -239,3 +239,31 @@ for (const stop of ['cancel', 'context-loss']) {
     assert.equal(pacingTasks, 4, 'only three compiles and the first touch reach the paced reservation');
   });
 }
+
+test('first flight uploads during outstanding parallel links and joins both before drawing', async () => {
+  for (const fail of [false, true]) {
+    const events = [];
+    let finish;
+    const links = new Promise(resolve => { finish = resolve; });
+    const run = admitOpeningUnitsAcrossSlices({
+      subjects: [subject('hull')],
+      beginReadinessBatch: () => ({
+        drain() { events.push('link'); return links; },
+        close() { events.push('close'); },
+        restoreEntryTarget() { events.push('restore'); },
+      }),
+      compileOne() { events.push('issue'); return links; },
+      async whileLinking() {
+        events.push('upload');
+        finish({ contextLost: false, programs: 0 });
+        await Promise.resolve();
+        events.push('resident');
+        if (fail) throw new Error('upload lost');
+      },
+      touchOne() { events.push('draw'); },
+    });
+    if (fail) await assert.rejects(run, /upload lost/);
+    else await run;
+    assert.deepEqual(events, ['issue', 'link', 'upload', 'resident', 'close', 'restore', ...(fail ? [] : ['draw'])]);
+  }
+});

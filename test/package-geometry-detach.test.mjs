@@ -925,7 +925,8 @@ test('source pins: every remaining F2 gate/detach/ledger call site exists verbat
   const rendererSrc = read('src/render/renderer.js');
   assert.match(rendererSrc, /await reattachDetachedSubjectGeometries\(subject\);/);
   assert.match(rendererSrc, /await reattachDetachedSubjectGeometries\(this\.scene\);/);
-  assert.match(rendererSrc, /await reattachDetachedSubjectGeometries\(units\.programSubjects\);/);
+  assert.match(residency, /await reattachDetachedAdmissionResources\(draws, options\.renderer, yieldToMain, isActive\);/,
+    'the shared colour scheduler reattaches the draw list before touching');
   assert.match(rendererSrc, /await rehydrateDetachedGeometries\(detachedPendingGeometry, { yieldToMain: admissionPaceYield }\);/,
     'exact-target seam rehydrates pending geometry before the touch');
   assert.match(rendererSrc, /const releaseRestoreGeometryLeases = retainPackageGeometryCpu\(restoreGeometries\);[\s\S]*?await rehydrateDetachedGeometries\(restoreGeometries, { yieldToMain: yieldRestore }\);[\s\S]*?await prepareStartupGpuResidency\(renderer, scene, {[\s\S]*?finally {\s*releaseRestoreTextureLeases\(\);\s*releaseRestoreGeometryLeases\(\);/,
