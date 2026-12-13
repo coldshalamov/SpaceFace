@@ -87,7 +87,7 @@
       ]
     },
     {
-      "source": "/:file([A-Za-z0-9_-]+-[A-Z0-9]{8}\\.js)",
+      "source": "/:file([A-Za-z0-9_.-]+-[0-9a-f]{12}\\.js)",
       "headers": [
         {
           "key": "Cache-Control",

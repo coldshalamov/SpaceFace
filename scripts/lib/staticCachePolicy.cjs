@@ -1,7 +1,7 @@
 'use strict';
 
 // Content-class cache policy for the shared Browser/Electron static server.
-// Release GLB/KTX2/font/wasm bytes are immutable retail assets. HTML, source JS, CSS, JSON
+// Release GLB/KTX2/font/wasm bytes and content-hashed bundle chunks are immutable. HTML, source JS, CSS, JSON
 // configs, and saves stay no-cache. ETag lets a warm launch 304 instead of re-shipping megabytes.
 
 const IMMUTABLE_EXT = new Set([
@@ -13,8 +13,25 @@ const MUTABLE_EXT = new Set([
   '.html', '.htm', '.js', '.mjs', '.cjs', '.css', '.json', '.map', '.txt', '.md',
 ]);
 
+// The one definition of a content-hashed retail chunk: `<name>-<hash>.js` at the bundle root, where
+// <name> is [A-Za-z0-9_.-] and <hash> is HASHED_CHUNK_HASH_LENGTH lowercase hex characters of the
+// chunk's content hash. The retail linker (scripts/lib/retailFlightChunks.mjs) names every non-entry
+// chunk this way and fails the build if any entry (main.js, ui/*, workers/*) would match it; vercel.json's
+// immutable rule is `/:file(<HASHED_CHUNK_SOURCE>)` (test/hashed-chunk-cache-rule.test.mjs holds the two
+// strings equal); the header check and the retail boot check find chunks with isHashedChunkPath. Only a
+// name that changes whenever its bytes do may be cached forever: an unhashed file pinned immutable
+// would keep a player on stale code after an update.
+const HASHED_CHUNK_HASH_LENGTH = 12;
+const HASHED_CHUNK_SOURCE = `[A-Za-z0-9_.-]+-[0-9a-f]{${HASHED_CHUNK_HASH_LENGTH}}\\.js`;
+const HASHED_CHUNK_PATH = new RegExp(`^${HASHED_CHUNK_SOURCE}$`);
+
 function normalizePath(relativePath) {
   return String(relativePath || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+}
+
+/** True for a content-hashed retail chunk path relative to the bundle root (see HASHED_CHUNK_SOURCE). */
+function isHashedChunkPath(relativePath) {
+  return HASHED_CHUNK_PATH.test(normalizePath(relativePath));
 }
 
 function extname(relativePath) {
@@ -48,7 +65,8 @@ function isImmutableReleaseAsset(relativePath) {
 }
 
 function resolveStaticCacheControl(relativePath) {
-  if (isImmutableReleaseAsset(relativePath) && !isSaveOrMutableDocument(relativePath)) {
+  if (isHashedChunkPath(relativePath)
+    || (isImmutableReleaseAsset(relativePath) && !isSaveOrMutableDocument(relativePath))) {
     return 'public, max-age=31536000, immutable';
   }
   return 'no-cache';
@@ -103,6 +121,9 @@ function resolveStaticCacheHeaders(relativePath, stats, requestHeaders = {}, opt
 }
 
 module.exports = {
+  HASHED_CHUNK_HASH_LENGTH,
+  HASHED_CHUNK_SOURCE,
+  isHashedChunkPath,
   extname,
   isImmutableReleaseAsset,
   isImmutableAppSource,

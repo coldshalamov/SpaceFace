@@ -48,6 +48,7 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 
 import { collectPageIssues, summarizeIssues } from './lib/browser-issues.mjs';
+import staticCachePolicy from './lib/staticCachePolicy.cjs';
 import { DEFAULT_STARTER_ID, starterById } from '../src/data/newGameDefaults.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -287,7 +288,9 @@ export async function bundleShapeProblems(webRoot) {
   if (!existsSync(join(webRoot, 'main.js'))) problems.push('main.js is missing');
   if (!existsSync(join(webRoot, 'spaceface-release-build.json'))) problems.push('spaceface-release-build.json (release receipt) is missing');
   const names = await readdir(webRoot);
-  if (!names.some((name) => /-[A-Z0-9]{8}\.js$/.test(name))) problems.push('no content-hashed chunk (*-XXXXXXXX.js) found - not a code-split retail build');
+  if (!names.some((name) => staticCachePolicy.isHashedChunkPath(name))) {
+    problems.push('no content-hashed chunk (<name>-<hex hash>.js) found - not a code-split retail build');
+  }
   return problems;
 }
 

@@ -7,6 +7,9 @@ import { parseAst } from 'rollup/parseAst';
 import { dirname, posix, relative } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import staticCachePolicy from './staticCachePolicy.cjs';
+
+const { HASHED_CHUNK_HASH_LENGTH, isHashedChunkPath } = staticCachePolicy;
 
 // A dynamic import for each leaf creates hundreds of public entry facades.
 // Each generated wave is awaited for side effects only. Keep its import order
@@ -242,10 +245,21 @@ export async function linkFlightChunks(result, { root, outdir, entries, write })
     }],
   });
   try {
+    // Entries keep the stable names the page and the worker URLs use. Every other chunk is named to the one
+    // hashed-chunk shape the long-cache rules match (staticCachePolicy.cjs): esbuild's own hash comes off the
+    // name it gave the module, and the content hash is hex, so no hand-picked name can look like one.
     const { output } = await graph.generate({
-      format: 'es', entryFileNames: '[name].js', chunkFileNames: c => c.name.replace(/-[A-Z0-9]{8}$/, '') + '-[hash].js',
+      format: 'es', entryFileNames: '[name].js', hashCharacters: 'hex',
+      chunkFileNames: c => c.name.replace(/-[A-Z0-9]{8}$/, '').replace(/[^A-Za-z0-9_.-]/g, '_') + `-[hash:${HASHED_CHUNK_HASH_LENGTH}].js`,
       experimentalMinChunkSize: 65000, onlyExplicitManualChunks: true, manualChunks: id => groups.get(id), compact: true,
     });
+    // The web host caches a hashed name forever and revalidates everything else, so a stable file that looks
+    // hashed would pin a player to stale code, and a chunk that does not would be re-fetched every launch.
+    const misnamed = output.filter(file => isHashedChunkPath(file.fileName) !== (file.type === 'chunk' && !file.isEntry));
+    if (misnamed.length) {
+      throw new Error('[bundle] chunk names disagree with the long-cache rule (staticCachePolicy HASHED_CHUNK_SOURCE): '
+        + misnamed.map(file => (file.isEntry ? 'entry ' : 'chunk ') + file.fileName).join(', '));
+    }
     const linked = {};
     for (const file of output) {
       const inputs = {};

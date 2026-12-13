@@ -5,7 +5,8 @@
 // behaviours a Vercel deploy must have before the preview is trusted:
 //   - Cross-Origin-Opener-Policy / Cross-Origin-Embedder-Policy on every response;
 //   - document.crossOriginIsolated === true in Chromium;
-//   - hashed chunks immutable, index.html/main.js/styles no-cache, stable assets one-hour SWR;
+//   - every content-hashed chunk immutable and no stable-named entry, worker or document,
+//     index.html/main.js/styles no-cache, stable assets one-hour SWR;
 //   - brotli (or gzip) on the entry JS and JSON.
 //
 //   node scripts/check-web-release-headers.mjs
@@ -21,6 +22,9 @@ import path from 'node:path';
 
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
+import staticCachePolicy from './lib/staticCachePolicy.cjs';
+
+const { isHashedChunkPath } = staticCachePolicy;
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 function flagValue(flag, fallback = null) {
@@ -83,7 +87,15 @@ for (let attempt = 0; attempt < 60; attempt++) {
   await new Promise((resolve) => setTimeout(resolve, 200));
 }
 
-const hashedChunk = readdirSync(WEB).find((name) => /-[A-Z0-9]{8}\.js$/.test(name));
+// The bundle root's content-hashed chunks (the linker names them by the same rule vercel.json caches
+// forever) and every stable-named file a player re-fetches after an update: the page, the build receipt,
+// the entries and the workers.
+const filesIn = (dir) => (existsSync(path.join(WEB, dir))
+  ? readdirSync(path.join(WEB, dir), { withFileTypes: true }).filter((entry) => entry.isFile())
+    .map((entry) => (dir ? `${dir}/${entry.name}` : entry.name))
+  : []);
+const hashedChunks = filesIn('').filter((name) => isHashedChunkPath(name));
+const stableNames = [...filesIn('').filter((name) => !isHashedChunkPath(name)), ...filesIn('ui'), ...filesIn('workers')];
 const glb = (() => {
   const root = path.join(WEB, 'assets', 'ships', 'release', 'render-packages');
   if (!existsSync(root)) return null;
@@ -123,11 +135,22 @@ try {
   record('ENTRY_COMPRESSED', /^(?:br|gzip)$/.test(entry.headers['content-encoding'] || ''),
     `content-encoding=${entry.headers['content-encoding'] || 'none'} bytes=${entry.body.byteLength}`);
 
-  if (hashedChunk) {
-    const chunk = await head(`/${hashedChunk}`);
-    record('HASHED_CHUNK_IMMUTABLE', (chunk.headers['cache-control'] || '').includes('immutable'),
-      `${hashedChunk} cache-control=${chunk.headers['cache-control'] || 'missing'}`);
-  } else record('HASHED_CHUNK_IMMUTABLE', false, 'no content-hashed chunk found');
+  // Headers only, uncompressed: one cheap request per file, no body and no brotli pass.
+  const cacheControl = async (name) => {
+    const response = await fetch(new URL(name, url), { method: 'HEAD', headers: { 'Accept-Encoding': 'identity' } });
+    return response.headers.get('cache-control') || '';
+  };
+  const notImmutable = [];
+  for (const name of hashedChunks) if (!(await cacheControl(name)).includes('immutable')) notImmutable.push(name);
+  record('HASHED_CHUNK_IMMUTABLE', hashedChunks.length > 0 && !notImmutable.length,
+    !hashedChunks.length ? 'no content-hashed chunk found'
+      : `${hashedChunks.length - notImmutable.length}/${hashedChunks.length} immutable`
+        + (notImmutable.length ? `; not: ${notImmutable.slice(0, 6).join(', ')}` : ''));
+  const pinned = [];
+  for (const name of stableNames) if ((await cacheControl(name)).includes('immutable')) pinned.push(name);
+  record('STABLE_NAMES_REVALIDATE', !pinned.length,
+    pinned.length ? `immutable on a stable name (stale code after an update): ${pinned.slice(0, 6).join(', ')}`
+      : `${stableNames.length} stable-named files (${stableNames.filter((name) => name.endsWith('.js')).length} scripts) revalidate`);
 
   const releaseJson = await head('/spaceface-release-build.json');
   record('BUILD_RECEIPT_NO_CACHE', /max-age=0/.test(releaseJson.headers['cache-control'] || ''),
