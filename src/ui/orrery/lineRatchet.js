@@ -22,9 +22,10 @@ const STYLE_ID = 'sf-orrery-line-ratchet-style';
 
 export const LINE_RATCHET = Object.freeze({
   size: 244, c: 122, sweep: 240, teeth: 20, rTip: 104, rRoot: 90, rBezel: 115, rRivet: 115, rEscOut: 80, rEscIn: 72, escTicks: 12,
+  rPlateIn: 64, rPlateOut: 120,
 });
 const { size: SIZE, c: C, sweep: SWEEP, teeth: TEETH, rTip: R_TIP, rRoot: R_ROOT, rBezel: R_BEZEL, rRivet: R_RIVET,
-  rEscOut: R_ESC_OUT, rEscIn: R_ESC_IN, escTicks: ESC_TICKS } = LINE_RATCHET;
+  rEscOut: R_ESC_OUT, rEscIn: R_ESC_IN, escTicks: ESC_TICKS, rPlateIn: R_PLATE_IN, rPlateOut: R_PLATE_OUT } = LINE_RATCHET;
 const A0 = -SWEEP / 2;            // the sector's first tooth, lower left
 const A1 = SWEEP / 2;             // its last, lower right
 const PITCH = SWEEP / TEETH;
@@ -35,6 +36,11 @@ const CLICK = Object.freeze({ k: 520, c: 44 });
 const clamp01 = (n) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
 const f1 = (n) => (Math.round(n * 10) / 10).toString();
 const pt = (r, deg) => polar(C, C, r, deg).map(f1).join(' ');
+/** A closed ring sector between two radii: the plate the teeth are cut into. */
+const sectorD = (rIn, rOut, a0, a1) => {
+  const large = a1 - a0 > 180 ? 1 : 0;
+  return `M ${pt(rOut, a0)} A ${rOut} ${rOut} 0 ${large} 1 ${pt(rOut, a1)} L ${pt(rIn, a1)} A ${rIn} ${rIn} 0 ${large} 0 ${pt(rIn, a0)} Z`;
+};
 const groupT = (n) => String(Math.round(Math.max(0, n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 /**
@@ -74,7 +80,13 @@ const CSS = `
 .orr-ratchet::before { content:""; position:absolute; inset:8px; z-index:-1; border-radius:50%; pointer-events:none;
   background:radial-gradient(closest-side, rgb(3 9 14 / .58), rgb(3 9 14 / .42) 58%, rgb(3 9 14 / .12) 82%, transparent); }
 .orr-ratchet__face { position:absolute; left:0; top:0; width:${SIZE}px; height:${SIZE}px; overflow:visible; }
-.orr-ratchet__tooth { fill:rgb(226 240 244 / .1); stroke:rgb(226 240 244 / .46); stroke-width:1.1; stroke-linejoin:round; }
+/* The riveted plate the teeth are cut into: smoked gunmetal with a neon rim in the class's colour,
+   so the unlit teeth and the escapement read on any floor (a lit Foundry deck as well as space). */
+.orr-ratchet__plate { fill:rgb(7 13 19 / .8); stroke:rgb(0 0 0 / .55); stroke-width:1.2; stroke-linejoin:round; }
+.orr-ratchet__plate-lip { fill:none; stroke:rgb(226 240 244 / .14); stroke-width:1; }
+.orr-ratchet__rim-glow { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:5; stroke-opacity:.16; stroke-linecap:round; }
+.orr-ratchet__rim { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:1.4; stroke-opacity:.7; stroke-linecap:round; }
+.orr-ratchet__tooth { fill:rgb(226 240 244 / .12); stroke:rgb(226 240 244 / .5); stroke-width:1.1; stroke-linejoin:round; }
 .orr-ratchet__tooth.is-lit { fill:var(--orr-ratchet-neon); fill-opacity:.88; stroke:var(--orr-ratchet-neon); stroke-opacity:1; }
 .orr-ratchet__bloom { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:6; stroke-opacity:0; stroke-linejoin:round; }
 .orr-ratchet__bloom.is-lit { stroke-opacity:.26; }
@@ -127,10 +139,13 @@ export function createLineRatchet({ visor = false } = {}) {
   const s = svg('svg', { class: 'orr-svg orr-ratchet__face', viewBox: `0 0 ${SIZE} ${SIZE}`, 'aria-hidden': 'true' });
   root.appendChild(s);
 
-  // ---- the riveted plate the teeth are cut into: a bezel arc, rivets, and two stencil end-stops ----
+  // ---- the riveted plate the teeth are cut into: a smoked sector, a neon bezel rim, rivets, and two
+  //      stencil end-stops ----
   s.append(
-    svg('path', { d: arcD(C, C, R_BEZEL + 1.3, A0 - 4, A1 + 4), fill: 'none', stroke: 'rgb(0 0 0 / .5)', 'stroke-width': 1.3 }),
-    svg('path', { d: arcD(C, C, R_BEZEL, A0 - 4, A1 + 4), fill: 'none', stroke: 'rgb(206 232 240 / .42)', 'stroke-width': 1.1 }),
+    svg('path', { d: sectorD(R_PLATE_IN, R_PLATE_OUT, A0 - 6, A1 + 6), class: 'orr-ratchet__plate' }),
+    svg('path', { d: arcD(C, C, R_PLATE_IN + 1, A0 - 5, A1 + 5), class: 'orr-ratchet__plate-lip' }),
+    svg('path', { d: arcD(C, C, R_BEZEL, A0 - 4, A1 + 4), class: 'orr-ratchet__rim-glow' }),
+    svg('path', { d: arcD(C, C, R_BEZEL, A0 - 4, A1 + 4), class: 'orr-ratchet__rim' }),
     svg('path', { d: arcD(C, C, R_BEZEL, -62, -18), fill: 'none', stroke: 'rgb(255 255 255 / .7)', 'stroke-width': 1.6, 'stroke-linecap': 'round' }),
     svg('path', { d: arcD(C, C, R_ROOT - 1, A0, A1), fill: 'none', stroke: 'rgb(226 240 244 / .26)', 'stroke-width': 1 }),
   );
