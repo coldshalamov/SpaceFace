@@ -8,7 +8,7 @@ import { mulberry32, hash32, wrapAngle } from './rng.js';
 import { buildStepSpatialQuery, hasActiveSpatialHash, recordStepSpatialSpawn } from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
 import { markPlayerVisualRevision } from './playerVisualRevision.js';
-import { beginDirtyTick, markDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
+import { beginDirtyTick, markDirty, isDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
 import { stampNearWorkBudget, refreshNearWorkAlwaysAwake } from './activityScheduler.js';
 import { modelTruthProxyManifest } from '../data/modelTruth.js';
 import { measuredSkinAllowedFor } from '../data/collisionProxyManifests.js';
@@ -28,13 +28,6 @@ import {
 export { registerEntityTag, syncEntityTags } from './entityQuery.js';
 
 
-// Quiet Ceres keeps short-lived lanes empty; the clocks walk then only re-checks Infinity-ttl
-// movers whose POSE was already published in preStep. The walk is skipped when short-lived lanes
-// are empty, no shipLike carries despawnAt, and no wreck/asteroid lane holds a finite
-// ttl/despawnAt deadline (C8). Dirty-wake: any projectile/fx/bomb/charge/pickup/mine/snare/
-// payload on a lane, a shipLike/beacon despawnAt, or a timed wreck/loose asteroid restores the
-// full clocks path.
-
 function shortLivedClockLanesEmpty(index) {
   if (!index || index.__spacefaceEntityIndexV1 !== true || index.ready !== true) return false;
   const empty = (lane) => !lane || lane.length === 0;
@@ -49,52 +42,32 @@ function shortLivedClockLanesEmpty(index) {
     && empty(index.snares);
 }
 
-function shipLikeHasDespawnAt(index) {
-  const ships = index && index.shipLike;
-  if (!ships || ships.length === 0) return false;
-  for (let i = 0; i < ships.length; i++) {
-    const e = ships[i];
-    if (e && e.alive && e.data && e.data.despawnAt != null) return true;
+// Direct alive=false writers make this backward sweep necessary every tick.
+// On quiet ticks check the few possible wake conditions in that same walk.
+// A deadline restarts collection after the clocks run, so an expired body
+// and a combat casualty still leave in one descending swap-pop sequence.
+function collectCorpses(list, playerId, indices, checkDeadlines) {
+  indices.length = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const e = list[i];
+    if (!e) continue;
+    if (!e.alive) {
+      if (e.id !== playerId) indices.push(i);
+    } else if (checkDeadlines) {
+      switch (e.type) {
+        case 'wreck':
+        case 'asteroid':
+          if (e.ttl !== Infinity || e.data?.despawnAt != null) return false;
+          break;
+        case 'ship':
+        case 'drone':
+        case 'beacon':
+          if (e.data?.despawnAt != null) return false;
+      }
+    }
   }
-  return false;
+  return true;
 }
-
-// C8 (research I): a dynamic wreck or loose asteroid expires through the same clocks walk —
-// a ttl countdown or a data.despawnAt deadline. Its deadline must fail the quiet skip open
-// exactly like a shipLike despawnAt, so expiry never waits for an unrelated projectile to
-// wake a short-lived lane. Settled fields (deadline-free lanes, the common case) cost one
-// bounded lane walk over wrecks+asteroids and keep the skip; no universe scan, no behavior
-// change to lifetime semantics — the clocks path already owned both deadlines.
-function laneHasFiniteDeadline(lane) {
-  if (!lane || lane.length === 0) return false;
-  for (let i = 0; i < lane.length; i++) {
-    const e = lane[i];
-    if (!e || !e.alive) continue;
-    if (e.ttl !== Infinity) return true;
-    if (e.data && e.data.despawnAt != null) return true;
-  }
-  return false;
-}
-
-function timedWreckOrAsteroidDeadline(index) {
-  if (!index || index.__spacefaceEntityIndexV1 !== true || index.ready !== true) return false;
-  return laneHasFiniteDeadline(index.wrecks) || laneHasFiniteDeadline(index.asteroids);
-}
-
-
-// Story beacons can retire in an otherwise quiet scene. They have no dedicated typed
-// lane; radarContacts includes them but excludes the potentially large asteroid field.
-// Keep this after existing wake guards, and admit only the existing absolute deadline.
-function beaconHasDespawnAt(index) {
-  const contacts = index && index.radarContacts;
-  if (!contacts || contacts.length === 0) return false;
-  for (let i = 0; i < contacts.length; i++) {
-    const e = contacts[i];
-    if (e && e.alive && e.type === 'beacon' && e.data && e.data.despawnAt != null) return true;
-  }
-  return false;
-}
-
 
 const DAY_SECONDS = 600; // 10 sim-minutes per in-game "day" (faction decay/conflict cadence)
 
@@ -1002,14 +975,9 @@ export const core = {
       && Array.isArray(index.movables)
       ? index.movables
       : list;
-    // Quiet short-lived-lane clocks skip: when no projectile/fx/ordnance/pickup clocks exist and
-    // no shipLike, wreck/asteroid or beacon deadline requires work, the movable walk only
-    // re-checks Infinity-ttl movers. Skip it; dirty publish + corpse compact still run.
-    const skipQuietClocks = shortLivedClockLanesEmpty(index)
-      && !shipLikeHasDespawnAt(index)
-      && !timedWreckOrAsteroidDeadline(index)
-      && !beaconHasDespawnAt(index);
-    if (!skipQuietClocks) {
+    const corpseIndices = this._lifetimeCorpseIndices || (this._lifetimeCorpseIndices = []);
+    if (!shortLivedClockLanesEmpty(index)
+        || !collectCorpses(list, state.playerId, corpseIndices, true)) {
       for (let i = 0; i < clocks.length; i++) {
         const e = clocks[i];
         if (!e || e.id === state.playerId) continue;
@@ -1033,13 +1001,16 @@ export const core = {
           e.alive = false;
           markDirty(state, e.id, DIRTY.MEMBERSHIP);
         }
-        if (e.alive) {
+        // Moving bodies are already marked in preStep. This catches a body
+        // starting from rest or a pose written directly during the step.
+        if (e.alive && !isDirty(state, e.id, DIRTY.POSE)) {
           const pos = e.pos;
           const prev = e.prevPos;
           if (pos && prev && (pos.x !== prev.x || pos.z !== prev.z)) markDirty(state, e.id, DIRTY.POSE);
           else if (e.prevRot != null && e.rot !== e.prevRot) markDirty(state, e.id, DIRTY.POSE);
         }
       }
+      collectCorpses(list, state.playerId, corpseIndices, false);
     }
     const dirty = collectDirtyIds(
       state,
@@ -1061,23 +1032,6 @@ export const core = {
     const tier1 = state.perfRuntime && state.perfRuntime.tier1;
     if (tier1 && tier1.isEnabled()) {
       tier1.countEntityVisits(list.length, 'lifetime-sweep');
-    }
-    // Collect corpse slots before mutating: removal order stays the backward walk's
-    // highest-index-first sequence, and multi-corpse ticks pay one index pass instead of
-    // one ~30-bucket strip per corpse.
-    const corpseIndices = this._lifetimeCorpseIndices || (this._lifetimeCorpseIndices = []);
-    corpseIndices.length = 0;
-    // Same-tick corpse removal is load-bearing: ~168 sites write alive=false without
-    // marking DIRTY.MEMBERSHIP, so any deferred discovery (latch/probe/periodic) leaves
-    // a corpse visible to same-tick and few-tick consumers — the Ceres sector-identity
-    // regression (f39fd835c) traced to a single asteroid corpse surviving ~4 ticks and
-    // stalling the pocket tender's work cycle for the whole watch.
-    for (let i = list.length - 1; i >= 0; i--) {
-      const e = list[i];
-      // The defeated player stays in the world as a wreck until recovery at a dock revives
-      // this same body (combat.js restorePlayerAtRecoveryDock refuses once it is gone).
-      if (e && e.id === state.playerId) continue;
-      if (e && !e.alive) corpseIndices.push(i);
     }
     if (corpseIndices.length === 1) this._removeEntityAtIndex(corpseIndices[0], state);
     else if (corpseIndices.length > 1) this._removeEntitiesAtIndices(corpseIndices, state, { sortedUniqueDesc: true });

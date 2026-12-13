@@ -42,6 +42,20 @@ test('quiet Ceres Infinity-ttl movers skip clocks walk without dropping corpses'
   assert.ok(alive.length >= 9, `expected quiet fleet still alive, got ${alive.length}`);
 });
 
+test('a late deadline and direct casualties retire once in descending order, preserving the pilot', () => {
+  const { state, player, bus } = bootQuiet();
+  const [, front, due, , rear] = state.entityList;
+  const removed = [];
+  bus.on('entity:destroyed', e => removed.push(e.id));
+  core.preStep(1 / 60, state);
+  due.data = { despawnAt: state.simTime };
+  player.alive = front.alive = rear.alive = false;
+  core.lifetimeSweep(1 / 60, state);
+  assert.deepEqual(removed, [rear.id, due.id, front.id]);
+  assert.equal(state.entities.get(player.id), player);
+  assert.equal(state.entityList.length, 6);
+});
+
 test('projectile TTL still expires when short-lived lane is non-empty (dirty-wake)', () => {
   const { state, helpers } = bootQuiet();
   for (let i = 0; i < 6; i++) {
