@@ -156,7 +156,6 @@ try {
         record.type === 'presentation:cue' && record.payload && record.payload.id === 'scenario.signal.pulse'),
       hasSignalCueApplied: trace.some((record) =>
         record.type === 'presentation:cueApplied' && record.payload && record.payload.id === 'scenario.signal.pulse'),
-      kesslerCommsVisible: /Kestrel, that pulse is the job/i.test(document.body.textContent || ''),
       onboardingGateActive: !!(state.onboarding && state.onboarding.active && !state.onboarding.finished),
       openingSoloHolds: openingInstructionSolo(state),
       ambientGateProbeVisible: (document.body.textContent || '').includes(ambientGateProbe),
@@ -179,29 +178,43 @@ try {
   assert.equal(report.byType['scenario:loaded'], 1, 'live cold open should emit scenario:loaded once');
   assert.equal(report.byType['scenario:actorBindings'], 1, 'live cold open should emit actor binding evidence once');
   assert(report.byType['scenario:beatEntered'] >= 1, 'live cold open should emit beat entry evidence');
-  assert(report.hasKesslerDialogue, 'live cold open should emit Kessler scenario dialogue');
+  // Fair start: 47-A speaks on the beat a line describes (undock, first rope, first tow), never on
+  // the scenario clock, so the cold open itself is the tutorial's voice alone.
+  assert.equal(report.hasKesslerDialogue, false, 'the job does not talk over the opening: Kessler waits for the first undock');
   assert(report.hasSignalCue, 'live cold open should emit the first signal presentation cue');
   assert(report.hasSignalCueApplied, 'live cold open should apply the first signal presentation cue');
   assert.equal(report.onboardingGateActive, true, 'cold-open comms proof must exercise the active onboarding gate');
   assert.equal(report.ambientGateProbeVisible, false,
     'ordinary ambient chatter should remain held while authored scenario dialogue bypasses the onboarding gate');
-  // ff87322f3 ("Opening one-instruction rule") retires the authored-dialogue gate bypass while
-  // openingInstructionSolo(state) holds — the Kessler line is now held in the comms queue until
-  // the player does the thing or the opening window ends. The cold-open assertions above ran
-  // at the original moment; now stage the separate post-opening fixture and prove the held line
-  // renders even while ordinary attention remains occupied by the real tracked objective.
-  // Clearing nav is not a stable fixture: missions restores that objective every 0.75 sim seconds.
-  if (!report.kesslerCommsVisible) {
-    assert.equal(report.openingSoloHolds, true,
-      'Kessler line held from the comms feed while the opening one-instruction rule does not hold — report this state, do not patch it');
+  // The pilot's first undock is the job's first line. Undock the way the station's Launch does, then
+  // prove the line is emitted and renders. ff87322f3 ("Opening one-instruction rule") holds authored
+  // lines in the comms queue while openingInstructionSolo(state) holds, so stage the separate
+  // post-opening fixture when it does and prove the held line renders while ordinary attention
+  // stays on the real tracked objective. Clearing nav is not a stable fixture: missions restores
+  // that objective every 0.75 sim seconds.
+  await page.evaluate(() => window.SF.bus.emit('dock:undocked', {
+    committed: true, intent: 'explicit', source: 'check-47a-live-cold-open',
+  }));
+  await page.waitForFunction(
+    () => window.SF.eventTrace.snapshot().some((record) => record.type === 'scenario:dialogueLine'
+      && record.payload && record.payload.speakerActorId === 'contact_kessler'
+      && /that pulse is the job/i.test(record.payload.text || '')),
+    null,
+    { timeout: AUTHORED_START_TIMEOUT_MS },
+  );
+  const undockVisible = await page.evaluate(
+    () => /Hitch, that pulse is the job/i.test(document.body.textContent || ''));
+  if (!undockVisible) {
     const postOpening = await page.evaluate(async () => {
       const { OPENING_INSTRUCTION_WINDOW_S, openingWindowActive, openingInstructionSolo }
         = await import('/src/ui/hudAttention.js');
       const state = window.SF.state;
+      const heldBySolo = openingInstructionSolo(state);
       const waypoint = state.nav?.waypoint;
       const trackedId = state.ui?.trackedMissionId;
       state.onboarding.startedAt = Number(state.simTime) - OPENING_INSTRUCTION_WINDOW_S - 1;
       return {
+        heldBySolo,
         openingWindowActive: openingWindowActive(state),
         openingSoloHolds: openingInstructionSolo(state),
         waypointPreserved: state.nav?.waypoint === waypoint,
@@ -209,19 +222,19 @@ try {
       };
     });
     assert.deepEqual(postOpening, {
-      openingWindowActive: false, openingSoloHolds: false,
+      heldBySolo: true, openingWindowActive: false, openingSoloHolds: false,
       waypointPreserved: true, trackedMissionPreserved: true,
-    }, 'the post-opening fixture should release only the timed instruction gate');
+    }, 'only the opening one-instruction rule may hold the undock line; the fixture releases only that gate');
     await page.waitForFunction(
-      () => /Kestrel, that pulse is the job/i.test(document.body.textContent || ''),
+      () => /Hitch, that pulse is the job/i.test(document.body.textContent || ''),
       null,
       { timeout: AUTHORED_START_TIMEOUT_MS },
     );
   }
   const kesslerCommsEventuallyVisible = await page.evaluate(
-    () => /Kestrel, that pulse is the job/i.test(document.body.textContent || ''));
+    () => /Hitch, that pulse is the job/i.test(document.body.textContent || ''));
   assert(kesslerCommsEventuallyVisible,
-    'live cold open should render Kessler dialogue in the comms feed once the solo rule releases');
+    'live cold open should render the undock line in the comms feed once the solo rule releases');
 
   const missing = report.actors.filter((actor) => actor.required && actor.status !== 'bound');
   assert.deepEqual(missing, [], 'all required scenario actors should bind');

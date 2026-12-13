@@ -270,7 +270,8 @@ assert.equal(envelope.phase0ObservedTraceCounts['scenario:loaded'], 1, 'expected
 assert.equal(envelope.phase0ObservedTraceCounts['scenario:factsInitialized'], 1, 'expected telemetry should pin scenario fact initialization count');
 assert.equal(envelope.phase0ObservedTraceCounts['scenario:actorBindings'], 1, 'expected telemetry should pin scenario actor-binding audit count');
 assert.equal(envelope.phase0ObservedTraceCounts['scenario:beatEntered'], 1, 'expected telemetry should pin scenario beat entry count');
-assert.equal(envelope.phase0ObservedTraceCounts['scenario:dialogueLine'], 1, 'expected telemetry should pin authored scenario dialogue execution');
+assert.equal(envelope.phase0ObservedTraceCounts['scenario:dialogueLine'] || 0, 0,
+  'fair start: 47-A lines speak on undock, first rope and first tow, never the clock; the 47-A tape never undocks, so it records no line');
 assert.equal(envelope.phase0ObservedTraceCounts['tether:attached'], 1, 'expected telemetry should pin first Massline attach evidence');
 assert(!Object.prototype.hasOwnProperty.call(envelope, 'acceptancePlaceholders'),
   'telemetry envelope must use acceptanceCriteria, not placeholder acceptance fields');

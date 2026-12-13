@@ -58,7 +58,10 @@ assert.equal(counts['scenario:loaded'], 1, 'scenario trace should prove contract
 assert.equal(counts['scenario:factsInitialized'], 1, 'scenario trace should prove fact initialization');
 assert.equal(counts['scenario:actorBindings'], 1, 'scenario trace should prove actor binding audit');
 assert.equal(counts['scenario:beatEntered'], 1, 'scenario trace should prove beat entry');
-assert.equal(counts['scenario:dialogueLine'], 1, 'scenario trace should prove authored dialogue execution for the first beat');
+// Fair start: 47-A speaks on the beat a line describes (undock, first rope, first tow), never on the
+// scenario clock. This tape starts in flight and never undocks, so Kessler stays quiet through it;
+// test/fair-start.test.mjs drives the live cues.
+assert.equal(counts['scenario:dialogueLine'] || 0, 0, 'the job does not talk on the clock: no undock on this tape, no Kessler line');
 assert.equal(counts['tether:attached'], 1, 'scenario trace should prove the first Massline attach');
 const isAuthoredScenarioTetherCue = (record) => {
   const payload = record && record.payload || {};
@@ -90,9 +93,8 @@ assert(result.trace.records.some((record) => record.type === 'presentation:cue'
   && record.payload.id === 'scenario.signal.pulse'), 'trace records should include the first scenario presentation cue');
 assert(result.trace.records.some((record) => record.type === 'presentation:cue'
   && record.payload.id === 'tether.attach'), 'trace records should include the Massline attach presentation cue');
-assert(result.trace.records.some((record) => record.type === 'scenario:dialogueLine'
-  && record.payload.lineId === 'dialogue.47a.kessler.drop'
-  && record.payload.text.includes('sealed mass')), 'trace records should include the first authored Kessler line');
+assert(!result.trace.records.some((record) => record.type === 'scenario:dialogueLine'),
+  'the first Kessler line waits for the undock it describes, not the first beat\'s clock');
 
 const progressedTrace = runJson([
   'scripts/sf.mjs',
@@ -123,8 +125,8 @@ assert.equal(progressed.scenarioContract.boundActorCount, expectedActorCount, 'p
 assert.deepEqual(progressed.scenarioContract.unresolvedActorIds, [], 'progressed run should not lose actor bindings');
 assert((progressed.traceSummary.types['scenario:beatEntered'] || 0) >= 3,
   'progressed trace should prove the first three beat entries');
-assert.equal(progressed.traceSummary.types['scenario:dialogueLine'], 3,
-  'progressed trace should execute one authored dialogue line for each entered beat through scavenger arrival');
+assert.equal(progressed.traceSummary.types['scenario:dialogueLine'] || 0, 0,
+  'entering a beat no longer speaks its line: the undock, rope and tow lines wait for the pilot to do those things');
 const progressedPresentationCues = progressed.trace.records.filter((record) => record.type === 'presentation:cue');
 const progressedScenarioTetherCues = progressedPresentationCues.filter(isAuthoredScenarioTetherCue);
 assert.equal(progressed.metrics.masslineNearBreak, 0,
@@ -145,8 +147,8 @@ assert(progressed.trace.records.some((record) => record.type === 'scenario:beatE
   && record.payload.beatId === 'scavenger_arrival'), 'trace records should name scavenger_arrival');
 assert(progressed.trace.records.some((record) => record.type === 'presentation:cue'
   && record.payload.id === 'scenario.comms.kessler'), 'progressed trace should include Kessler comms as a semantic cue');
-assert(progressed.trace.records.some((record) => record.type === 'scenario:dialogueLine'
-  && record.payload.lineId === 'dialogue.47a.kessler.scavengers'), 'progressed trace should include the scavenger-arrival authored line');
+assert(!progressed.trace.records.some((record) => record.type === 'scenario:dialogueLine'
+  && record.payload.lineId === 'dialogue.47a.kessler.scavengers'), 'the scavenger line waits for the first tow after the rope line, not the beat clock');
 assert(progressed.metrics.firstHostileShotTick != null
   && progressed.metrics.firstHostileShotTick <= envelope.acceptanceCriteria.firstHostileShotTickMax,
   'progressed run should prove first hostile fire inside the authored 90s window');
