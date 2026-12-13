@@ -1035,7 +1035,9 @@ export function createRuntimeWitness({ nowMs = () => Date.now(), readSample, rea
 
   function observe(state, extras = {}) {
     const wall = finite(extras.wallMs, nowMs());
-    if (wall - lastWriteMs < RUNTIME_WITNESS_PERIOD_MS) return null;
+    // The interval clock is the only caller. A beat that lands a little early (timer drift after
+    // a late one) still counts, so a sample is never skipped into a 2 s gap.
+    if (wall - lastWriteMs < RUNTIME_WITNESS_PERIOD_MS * 0.9) return null;
     lastWriteMs = wall;
     const collected = typeof readSample === 'function'
       ? readSample(ring[head])

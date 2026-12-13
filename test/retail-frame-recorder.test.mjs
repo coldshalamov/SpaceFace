@@ -136,3 +136,11 @@ test('the frame loop makes one recorder call and never feeds the trace directly'
   assert.doesNotMatch(runner, /\.ingestFrame\(/, 'the trace is fed inside the recorder, from the same sample');
   assert.doesNotMatch(runner, /noteRingIngestCost/, 'the recorder times itself; no second cost call');
 });
+
+test('the flight witness, now beaten only by its own 1 Hz clock, keeps a beat that lands a little early', async () => {
+  const { createRuntimeWitness } = await import('../src/core/runtimeWitness.js');
+  const witness = createRuntimeWitness({ readSample: (into) => into });
+  assert.ok(witness.observe({}, { wallMs: 1000 }));
+  assert.ok(witness.observe({}, { wallMs: 1995 }), 'a 995 ms beat is kept, never skipped into a 2 s gap');
+  assert.equal(witness.observe({}, { wallMs: 2100 }), null, 'two beats inside one period still collapse to one');
+});
