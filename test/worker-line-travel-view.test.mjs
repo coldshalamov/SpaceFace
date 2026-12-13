@@ -6,6 +6,7 @@ import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { cloak } from '../src/systems/cloak.js';
 import { travelLanes } from '../src/systems/travelLanes.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
+import { masslineMarkRecord } from '../src/ui/markerCanvas.js';
 import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 
 const DT = 1 / 60;
@@ -118,7 +119,10 @@ test('worker self-sling and ability producers reach their existing main HUD surf
     hud.init({ state: view.main, bus: createBus(), helpers: { worldToScreen } }); hud.update(DT, view.main);
     assert.equal(dom.document.querySelector('.ml2-self').style.display, 'block');
     assert.equal(dom.document.querySelector('.ml2-throw').style.display, 'none', 'a heavy anchor uses self-sling ownership');
-    assert.equal(dom.document.querySelector('.ml2-ring').style.display, 'block');
+    // The visible cloak ring is the lean world mark the flight HUD's canvas paints every frame;
+    // the old DOM svg is retired on this glass.
+    assert.equal(masslineMarkRecord.cloak.show, true, 'the live cloak ring reaches the marker canvas');
+    assert.ok(masslineMarkRecord.cloak.radius > 0);
     // The cloak energy pill is telemetry, hidden on a flight glass; the ring above is the visible cloak.
     assert.equal(hud._dom.ckPill.classList.contains('ml2-on'), false);
     h.bus.emit('save:restoring', {}); h.state.tick++; view.sync(); hud.update(DT, view.main);
