@@ -49,7 +49,7 @@ export function createLineHardware(state, options = {}) {
   const admission = createAsyncAdmission({ label: 'line-class-hardware', timeoutMs: 120000 });
   const renderer = state?.render?.renderer;
   const owner = Object.freeze({ type: 'line-hardware' });
-  const materials = [], sharedMaterials = new Map(), scratch = {}, hot = new THREE.Color(0xff521c), classColor = new THREE.Color();
+  const materials = [], sharedMaterials = new Map(), scratch = {}, classColor = new THREE.Color();
   // G19-01: the class-up moment. The new colour reads in immediately; a 0.6 s bright pulse
   // marks the crossing itself on the winch and pads (the rope re-reads its width on its own frame).
   const white = new THREE.Color(0xffffff), pulseColor = new THREE.Color();
@@ -124,8 +124,8 @@ export function createLineHardware(state, options = {}) {
       pulseColor.copy(classColor).lerp(white, pulse * 0.85);
       for (const material of materials) {
         if (!material.emissive) continue;
-        material.emissive.copy(pulseColor).lerp(hot, scratch.heat);
-        material.emissiveIntensity = .12 + scratch.heat * 1.1 + pulse * 2.4;
+        material.emissive.copy(pulseColor);
+        material.emissiveIntensity = .12 + pulse * 2.4;
       }
       return true;
     },

@@ -1472,9 +1472,9 @@ const AFTERMATH_CAUSE_FIELDS = ['fingerprint', 'shapeId', 'sectorId', 'outcome',
   'createdTick', 'manifestId', 'commodityId'];
 
 // The appraisal normalizes the class from its earned/granted inputs; the cable and HUD also
-// read the owner's current heat and verdict. Keep private, unbounded stamp history off the wire.
+// read the owner's current verdict. Keep private, unbounded stamp history off the wire.
 const LINE_PROGRESSION_FIELDS = ['schemaVersion', 'tonnageLoggedT', 'highestHeldMassT',
-  'classIndex', 'grantedClassSteps', 'trialClassSteps', 'classFullControlMassT', 'overClass', 'winchHeat'];
+  'classIndex', 'grantedClassSteps', 'trialClassSteps', 'classFullControlMassT', 'overClass'];
 
 function projectAftermathCauses(causes) {
   // aftermathWrecks owns the 24-cause cap and restore normalization. Mirror only

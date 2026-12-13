@@ -238,9 +238,8 @@ export function lineClassForIndex(index) {
 }
 
 // ONE WEIGHT RULE: a held body is over class when its mass exceeds the current line class's
-// full-control ceiling. The overclass snap (systems/lineProgression.js) and the TOO HEAVY aim tag
-// (ui/masslineHud.js) both read this, so a body the tag lets you latch never snaps for weight and
-// anything that would snap says TOO HEAVY before the press.
+// full-control ceiling. Over class is a reading, never a failure: ruling R12 retired the overclass
+// snap, so mass only decides who moves and the line breaks on its one load envelope alone.
 export function bodyMassT(entity) {
   const pb = entity && entity.physicsBody && Number(entity.physicsBody.mass);
   if (Number.isFinite(pb) && pb > 0) return pb;
@@ -252,8 +251,8 @@ export function isOverLineClass(massT, classIndex) {
 }
 // The tutorial's two lesson bodies ride the line above class I by definition: the loose rock the
 // first throw is taught on, and the raid beat's raider (`data.onboardingRaid`) the second throw
-// swings into it. The aim tag and the overclass snap both read this so the opening never says
-// TOO HEAVY on them nor snaps the line.
+// swings into it. They log no tonnage and never read as over class, so the opening never says
+// TOO HEAVY on them.
 export function lineLessonBody(entity) {
   const data = entity && entity.data;
   return !!(data && (data.rescueRole === 'rock' || data.onboardingRaid === true));
@@ -273,9 +272,14 @@ export function defaultLineProgression() {
     trialClassSteps: 0,
     recordStamps: [],
     stamps: {},
-    winchHeat: 0,
   };
 }
+
+// Rope-only fields an older build saved: winch heat and the retired over-class strain factors.
+// Nothing reads them; an old save loads without them.
+const RETIRED_LINE_PROGRESSION_FIELDS = Object.freeze([
+  'winchHeat', 'overClassReelFactor', 'overClassTurnFactor', 'overClassSnapTensionFactor',
+]);
 
 export function normalizeLineProgression(raw) {
   const base = defaultLineProgression();
@@ -288,7 +292,7 @@ export function normalizeLineProgression(raw) {
   out.trialClassSteps = Math.max(0, Math.trunc(Number(raw.trialClassSteps) || 0));
   out.recordStamps = Array.isArray(raw.recordStamps) ? raw.recordStamps.slice(-32) : [];
   out.stamps = raw.stamps && typeof raw.stamps === 'object' && !Array.isArray(raw.stamps) ? { ...raw.stamps } : {};
-  out.winchHeat = Math.max(0, Math.min(1, Number(raw.winchHeat) || 0));
+  for (const field of RETIRED_LINE_PROGRESSION_FIELDS) delete out[field];
   out.classIndex = lineClassForTonnage(out.tonnageLoggedT, out.grantedClassSteps + out.trialClassSteps);
   return out;
 }

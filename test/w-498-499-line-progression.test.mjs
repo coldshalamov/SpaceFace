@@ -95,9 +95,9 @@ test('R12: a heavy hold never heats, clamps or snaps the line — mass decides w
     sys.update(1 / 60, state);
   }
   assert.equal(state.lineProgression.overClass, false, 'the rope never strains for mass (R12)');
-  assert.equal(state.lineProgression.overClassReelFactor, 1, 'no reel clamp');
-  assert.equal(state.lineProgression.overClassTurnFactor, 1, 'no turn clamp: an orbiting pilot keeps the nose');
-  assert.equal(state.lineProgression.winchHeat, 0, 'mass adds no winch heat');
+  for (const field of ['winchHeat', 'overClassReelFactor', 'overClassTurnFactor', 'overClassSnapTensionFactor']) {
+    assert.equal(field in state.lineProgression, false, `${field}: the rope carries no heat, clamp or strain factor`);
+  }
   assert.equal(cutCalls.length, 0, 'no timed snap for mass');
   bus.emit('tether:released', { targetId: 'heavy1' });
   assert.equal(state.lineProgression.tonnageLoggedT, 500, 'the heavy hold still logs its tonnage toward the ladder');
@@ -120,7 +120,7 @@ test('notice-01: a latched tutorial raider counts no held mass — no heat, no s
     sys.update(1 / 60, state);
   }
   assert.equal(state.lineProgression.overClass, false, 'the raid raider is never over class');
-  assert.equal(state.lineProgression.winchHeat, 0, 'no heat means the grace snap never arms');
+  assert.equal('winchHeat' in state.lineProgression, false, 'the lesson line carries no heat');
   assert.equal(cutCalls.length, 0, 'the line never cuts on the lesson');
   bus.emit('tether:released', { targetId: 'raider1' });
   assert.equal(state.lineProgression.tonnageLoggedT, 0,
@@ -135,13 +135,17 @@ test('notice-01: a latched tutorial raider counts no held mass — no heat, no s
   assert.equal(state.lineProgression.overClass, false, 'R12: ordinary 220 T never strains the line either');
 });
 
-test('w-499: no hold heats the winch, saved heat cools, and a stale bag normalizes clean', () => {
+test('w-499: no hold heats the winch, saved heat is dropped, and a stale bag normalizes clean', () => {
   const { state, bus, sys } = harness();
   bus.emit('tether:latched', { targetId: 'rock1' });
-  state.lineProgression.winchHeat = 0.6; // heat saved by an older build
-  for (let i = 0; i < 60; i += 1) sys.update(1 / 60, state);
+  // Fields an older build saved: rope heat and the retired over-class strain factors.
+  Object.assign(state.lineProgression, { winchHeat: 0.6, overClassReelFactor: 0.62,
+    overClassTurnFactor: 0.55, overClassSnapTensionFactor: 1.35 });
+  sys.update(1 / 60, state);
   // 30 T is above class I's 20 T full-control figure: under R12 that is not a strain, only who moves.
-  assert.ok(state.lineProgression.winchHeat < 0.6, 'saved heat cools; nothing adds heat (R12)');
+  for (const field of ['winchHeat', 'overClassReelFactor', 'overClassTurnFactor', 'overClassSnapTensionFactor']) {
+    assert.equal(field in state.lineProgression, false, `${field} from an old save is dropped (R12)`);
+  }
   assert.equal(state.lineProgression.overClass, false);
   const small = { id: 'pebble', mass: 5 };
   state.entities.set('pebble', small);
@@ -149,7 +153,6 @@ test('w-499: no hold heats the winch, saved heat cools, and a stale bag normaliz
   bus.emit('tether:latched', { targetId: 'pebble' });
   for (let i = 0; i < 60 * 10; i += 1) sys.update(1 / 60, state);
   assert.equal(state.lineProgression.overClass, false, '5 T is inside the class-I ceiling');
-  assert.equal(state.lineProgression.winchHeat, 0, 'heat fully decays');
 
   // Save round trip with the dispatcher's calling convention (serialize(), deserialize(bag)):
   // a raw bag normalizes into live state, a missing bag defaults.

@@ -26,9 +26,9 @@ function fixture() {
   return { geometry, source, hook, key, loadPart: async (file) => records.get(file) };
 }
 
-function state(heat) {
+function state(classIndex) {
   return { simTime: 1, playerId: 1, player: { tether: { active: true } },
-    entities: new Map(), lineProgression: { classIndex: 1, winchHeat: heat }, render: {} };
+    entities: new Map(), lineProgression: { classIndex }, render: {} };
 }
 
 function meshes(root) {
@@ -39,8 +39,9 @@ function meshes(root) {
 
 test('a rig shares repeated private materials without coupling another rig or its sources', async () => {
   const f = fixture();
-  const cold = createLineHardware(state(0), { loadPart: f.loadPart });
-  const hot = createLineHardware(state(1), { loadPart: f.loadPart });
+  // Two rigs on different Line Classes carry different class colours on their private materials.
+  const cold = createLineHardware(state(1), { loadPart: f.loadPart });
+  const hot = createLineHardware(state(8), { loadPart: f.loadPart });
   try {
     assert.equal(await cold.ready, true);
     assert.equal(await hot.ready, true);
@@ -63,7 +64,7 @@ test('a rig shares repeated private materials without coupling another rig or it
     assert.equal(cold.update(coldPlayer), true);
     assert.equal(hot.update(hotPlayer), true);
     assert.notEqual(coldMeshes[3].material.emissive.getHex(), hotMeshes[3].material.emissive.getHex(),
-      'heat updates remain independent between rigs');
+      'class colour updates remain independent between rigs');
     assert.equal(f.source[1].emissive.getHex(), 0x102031);
     assert.equal(f.source[1].emissiveIntensity, 0.3);
 

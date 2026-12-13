@@ -9,7 +9,7 @@ import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { lineProgression } from '../src/systems/lineProgression.js';
 
-test('native heavy anchor carries the owner class through the worker view without an over-class verdict (R12), then clears and restores', async () => {
+test('native heavy anchor carries the owner class and the line\'s load envelope through the worker view without an over-class verdict (R12), then clears and restores', async () => {
   const h = await bootRealPath({ seed: 10,
     systems: ['actions', 'flightV3', 'aiPorts', 'physics', combat, tetherGameplay, lineProgression],
     hulls: [{ hullId: 'ship_wasp', isPlayer: true, pos: { x: 0, z: 0 } }] });
@@ -40,13 +40,25 @@ test('native heavy anchor carries the owner class through the worker view withou
     assert.equal(view.lineProgression.privateScratch, undefined);
     assert.equal(view.lineProgression.classFullControlMassT, 20);
     assert.equal(view.lineProgression.overClass, false);
-    assert.equal(view.lineProgression.winchHeat, h.state.lineProgression.winchHeat);
+    assert.equal('winchHeat' in view.lineProgression, false, 'the rope carries no heat to project');
     const profile = readLineVisualProfile(view);
     assert.equal(profile.overClass, false);
     assert.equal(profile.verdictKnown, true);
-    assert.equal(profile.heat, h.state.lineProgression.winchHeat);
     assert.equal(profile.ceilingT, 20);
     assert.equal(readLineVisualProfile(h.state).overClass, false, 'the authoritative main lane still reads its own bag');
+
+    // A blade-cut load on the live line rides its one load envelope: the break authority publishes
+    // loadRatio, the tether mirror smooths it into tensionEstimate, and the worker view carries it to
+    // the ship instrument.
+    const attachments = h.runtime.getSystem('combat').ensureKernel().attachments;
+    assert.ok(attachments.addStoredLoad(h.state.player.tether.attachmentId, 0.5) > 0.45);
+    h.step(20, { after: sync });
+    view = sync();
+    const estimate = view.player.tether.tensionEstimate;
+    assert.ok(estimate > 0.3 && estimate < 0.75, `the envelope reaches the view (${estimate})`);
+    const words = lineStrainWords(view, readLineVisualProfile(view));
+    assert.equal(words.detail, `ROPE ${Math.round(estimate * 100)}%`);
+    assert.equal(words.warn, false, 'a half-rated line is not near break');
 
     h.step(1, { before() { h.state.input.actions.massline = { cut: true }; }, after: sync });
     h.step(2, { before() { h.state.input.actions.massline = null; }, after: sync });
@@ -57,22 +69,25 @@ test('native heavy anchor carries the owner class through the worker view withou
     assert.equal(readLineVisualProfile(view).overClass, false);
     assert.equal(view.lineProgression.tonnageLoggedT, 960);
 
+    // An older build's save still carries rope heat and strain factors: it loads without them.
     h.runtime.getSystem('lineProgression').deserialize({ data: { tonnageLoggedT: 15000,
-      grantedClassSteps: 1, trialClassSteps: 0, winchHeat: 0 } });
+      grantedClassSteps: 1, trialClassSteps: 0, winchHeat: .7, overClassSnapTensionFactor: 1.35 } });
     h.step(1); view = sync();
     assert.equal(view.lineProgression.classIndex, 3);
+    assert.equal('winchHeat' in h.state.lineProgression, false);
+    assert.equal('overClassSnapTensionFactor' in h.state.lineProgression, false);
     assert.equal(normalizeLineProgression(view.lineProgression).classIndex, 3,
       'the station appraisal can reconstruct the earned class from the bounded mirror');
     assert.equal(view.lineProgression.presentationHold.targetId, null);
   } finally { h.dispose(); }
 });
 
-test('projected verdict requires the same attachment and target lifetime; cooling and main-lane reads survive', () => {
+test('projected verdict requires the same attachment and target lifetime; load and main-lane reads survive', () => {
   const target = { id: 2, occupantGeneration: 7, alive: true };
   const state = { mode: 'flight', run: { kind: 'adventure', phase: 'inactive' },
-    player: { tether: { active: true, targetId: 2, attachmentId: 'a1' } },
+    player: { tether: { active: true, targetId: 2, attachmentId: 'a1', tensionEstimate: .4 } },
     entities: new Map([[2, target]]),
-    lineProgression: { classIndex: 1, overClass: true, winchHeat: .4,
+    lineProgression: { classIndex: 1, overClass: true,
       presentationHold: { targetId: 2, attachmentId: 'a1', occupantGeneration: 7 } } };
   let profile = readLineVisualProfile(state);
   assert.equal(profile.verdictKnown, true); assert.equal(profile.overClass, true);
@@ -89,16 +104,15 @@ test('projected verdict requires the same attachment and target lifetime; coolin
     state.lineProgression.presentationHold.occupantGeneration = 7;
     change(); profile = readLineVisualProfile(state);
     assert.equal(profile.verdictKnown, false); assert.equal(profile.overClass, null);
-    assert.equal(profile.heat, .4, 'winch heat remains a hardware reading during identity lag');
     const words = lineStrainWords(state, profile);
     assert.equal(words.title, 'LINE I · RATED 20 T');
-    assert.equal(words.detail, 'WINCH 40%');
+    assert.equal(words.detail, 'ROPE 40%', 'the line load stays readable during identity lag');
     assert.doesNotMatch(words.detail, /OVER CLASS|WITHIN CLASS/);
   }
   state.player.tether.active = false;
   profile = readLineVisualProfile(state);
-  assert.equal(profile.overClass, false); assert.equal(profile.heat, .4);
-  assert.equal(lineStrainWords(state, profile).detail, 'WINCH COOLING');
+  assert.equal(profile.overClass, false);
+  assert.equal(lineStrainWords(state, profile).detail, 'ROPE 0%', 'a released line carries no load');
 
   delete state.lineProgression.presentationHold;
   state.player.tether.active = true;

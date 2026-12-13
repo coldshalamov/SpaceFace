@@ -46,10 +46,7 @@ test('each saved class I–VIII paints distinct real hull hardware and the data-
     const cable = { coreHalfWidth: 1, sheathHalfWidth: 2, collarCrownHalfWidth: 3, collarLipHalfWidth: 4 };
     applyLineClassCableProfile(cable, profile); widths.push(cable.coreHalfWidth);
     assert.equal(cable.coreHalfWidth, cls.hardware.cableWidth);
-    const heated = { coreHalfWidth: 1, sheathHalfWidth: 2 };
-    applyLineClassCableProfile(heated, { ...profile, heat: 1 });
-    assert.equal(heated.coreHalfWidth, cable.coreHalfWidth, 'heat does not change the physical filament width');
-    assert.equal(heated.sheathHalfWidth, cable.sheathHalfWidth * 3, 'hot glow extends beyond the white filament');
+    assert.equal(cable.sheathHalfWidth, 2 * cls.hardware.cableWidth, 'the rope carries no heat skirt; the class width alone');
     assert.equal(JSON.stringify(state.lineProgression), before, 'the renderer never grants progression or buffs');
     assert.equal(player.mass, 20); assert.equal(player.radius, 6);
     const oldHull = hull; player.view.root = new THREE.Group(); rig.update(player);

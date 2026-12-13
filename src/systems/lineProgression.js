@@ -5,8 +5,8 @@
 //
 // Row 499's over-class strain (winch heat → a timed snap, reel and turn clamps) was retired on
 // 2026-11-18 by ruling R12 (design/overhaul/00_RULINGS.md): the rope never refuses or snaps for
-// mass. The bag keeps its `overClass` / `winchHeat` / factor fields at their neutral values so
-// every reader (tether owner, cable visual, worker view) keeps working unchanged.
+// mass, and it carries no heat. The line fails one physical way, on the attachment authority's
+// load envelope. The bag keeps only the `overClass` verdict (always false) for its readers.
 
 import {
   normalizeLineProgression,
@@ -15,9 +15,6 @@ import {
   lineLessonBody,
   stampLineRecord,
 } from '../data/lineProgression.js';
-
-// Saved winch heat from an older build cools away; nothing adds heat any more. Normalized 0→1.
-const WINCH_HEAT_DECAY_PER_S = 0.22;
 
 function bodyMassOf(entity) {
   const pb = entity && entity.physicsBody && Number(entity.physicsBody.mass);
@@ -40,7 +37,6 @@ export const lineProgression = {
     this._heldTargetId = null;
     this._heldMassT = 0;
     this._heldAttachmentId = null;
-    this._snapGraceUntil = 0;
     this._restoreLoadedHold = false;
     if (!this.state) return;
     this._ensureBag(this.state);
@@ -88,10 +84,8 @@ export const lineProgression = {
       ? state.entities.get(payload.targetId)
       : null;
     this._heldTargetId = payload.targetId ?? null;
-    // The lesson bodies (tutorial rock, raid-beat raider) count no mass: the opening's swing
-    // must never heat the winch toward a snap while the class ladder is still at I.
+    // The lesson bodies (tutorial rock, raid-beat raider) count no mass toward the class ladder.
     this._heldMassT = target && !lineLessonBody(target) ? bodyMassOf(target) : 0;
-    this._snapGraceUntil = 0;
     this._restoreLoadedHold = false;
     const player = this._player();
     const attachments = this._attachments();
@@ -126,10 +120,10 @@ export const lineProgression = {
     const attachments = this._attachments();
     if (!attachments || typeof attachments.listForEntity !== 'function') return;
     this._restoreLoadedHold = false;
-    this._heldTargetId = null; this._heldMassT = 0; this._heldAttachmentId = null; this._snapGraceUntil = 0;
+    this._heldTargetId = null; this._heldMassT = 0; this._heldAttachmentId = null;
     if (!tether?.active || !player || player.alive === false || !target || target.alive === false) return;
     // A serialized UI mirror cannot recreate a constraint. Only an active, player-controlled
-    // attachment in the loaded combat authority can resume heat, control costs and a snap.
+    // attachment in the loaded combat authority resumes the held tonnage.
     const held = attachments.listForEntity(player.id, true).find(a => a?.state === 'active'
       && (a.ownerId === player.id || a.controllerId === player.id)
       && a.targetId === target.id && (tether.attachmentId == null || a.id === tether.attachmentId));
@@ -156,7 +150,6 @@ export const lineProgression = {
     this._heldTargetId = null;
     this._heldMassT = 0;
     this._heldAttachmentId = null;
-    this._snapGraceUntil = 0;
   },
 
   _recomputeClass(state, bag) {
@@ -185,18 +178,11 @@ export const lineProgression = {
     const cls = lineClassForIndex(bag.classIndex);
     // Ruling R12 (design/overhaul/00_RULINGS.md, owner 2026-11-18): the rope never refuses and never
     // snaps for mass. Mass decides who moves — the physics owner (Rapier, masslineController) already
-    // swings a light ship round a heavy body and drags a light body behind a heavy ship, and the
-    // controller's own overload break still answers a violent yank. The class ladder (tonnage →
-    // class) stays; its budget meaning (tension, yank, reel, reach) is build-map OVH-07. So the
-    // over-class strain no longer exists: no heat accrues from mass, nothing clamps reel or turn,
-    // and old saved heat simply cools.
+    // swings a light ship round a heavy body and drags a light body behind a heavy ship. The class
+    // ladder (tonnage → class) stays; its budget meaning (rated tension, reel, reach) is build-map
+    // OVH-07, and the attachment authority's one load envelope grades the line by that rating.
     bag.overClass = false;
     bag.classFullControlMassT = cls.fullControlMassT;
-    bag.overClassReelFactor = 1;
-    bag.overClassTurnFactor = 1;
-    bag.overClassSnapTensionFactor = 1;
-    bag.winchHeat = Math.max(0, (bag.winchHeat || 0) - WINCH_HEAT_DECAY_PER_S * dt);
-    this._snapGraceUntil = 0;
   },
 
   // FRESH_RUN_SYSTEMS — New Game starts at class I with an empty ledger and no held body.
@@ -205,7 +191,6 @@ export const lineProgression = {
     this._heldTargetId = null;
     this._heldMassT = 0;
     this._heldAttachmentId = null;
-    this._snapGraceUntil = 0;
     if (this.state) this.state.lineProgression = normalizeLineProgression(null);
   },
 
@@ -220,7 +205,7 @@ export const lineProgression = {
     if (!state) return;
     const data = entry && entry.data !== undefined ? entry.data : entry;
     state.lineProgression = normalizeLineProgression(data);
-    this._heldTargetId = null; this._heldMassT = 0; this._heldAttachmentId = null; this._snapGraceUntil = 0;
+    this._heldTargetId = null; this._heldMassT = 0; this._heldAttachmentId = null;
     this._restoreLoadedHold = true;
   },
 };

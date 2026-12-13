@@ -100,8 +100,8 @@ test('row 492: strain swells the cable cross-section enough to read at the chase
 });
 
 test('row 492: strain raises the cable emissive (core filament and sheath halo)', () => {
-  const quiet = resolveMasslineCableRadiance({ load: 0, taut: false, whip: 0, reel: 0, heat: 0 });
-  const strained = resolveMasslineCableRadiance({ load: 1, taut: true, whip: 0, reel: 0, heat: 0 });
+  const quiet = resolveMasslineCableRadiance({ load: 0, taut: false, whip: 0, reel: 0 });
+  const strained = resolveMasslineCableRadiance({ load: 1, taut: true, whip: 0, reel: 0 });
 
   // The internal neon energy is the same force-neon law vfx.js multiplies by.
   assert.equal(strained.energy, resolveForceNeonScale('taut', { load: 1 }).energy);
@@ -126,11 +126,10 @@ test('row 492: strain raises the cable emissive (core filament and sheath halo)'
   assert.ok(resolveMasslineCableRadiance({ load: 0.5, reel: 0.6, taut: true }).sheath
     > resolveMasslineCableRadiance({ load: 0.5, taut: true }).sheath);
 
-  // The over-class winch heat warning lifts only the halo (vfx keeps the filament's colour law).
-  const cool = resolveMasslineCableRadiance({ load: 0.5, taut: true, heat: 0 });
-  const hot = resolveMasslineCableRadiance({ load: 0.5, taut: true, heat: 0.8 });
-  assert.equal(hot.core, cool.core);
-  assert.ok(hot.sheath > cool.sheath);
+  // The rope carries no heat: a stale heat input adds no light. Load is the only strain read.
+  const cool = resolveMasslineCableRadiance({ load: 0.5, taut: true });
+  const stale = resolveMasslineCableRadiance({ load: 0.5, taut: true, heat: 0.8 });
+  assert.deepEqual(stale, cool);
 
   // Reduced-motion/flash damp the neon energy toward hull-neutral, exactly as the force-neon law.
   const reduced = resolveMasslineCableRadiance({ load: 1, taut: true, motionReduce: true });

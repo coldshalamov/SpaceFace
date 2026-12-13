@@ -1080,13 +1080,11 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
  * with the same working load read the widths use, multiplied by the force-neon energy so a taut
  * line sits strictly above hull-neutral. vfx.js applies its own radiance/accessibility scales on
  * top; `motionReduce`/`flashReduce` damp the neon energy exactly as resolveForceNeonScale does.
- * `heat` is the sustained over-class winch warning read (lineProgression), halo only.
  */
 export function resolveMasslineCableRadiance(input = {}, out = {}) {
   const load = clamp01(finite(input.load, 0));
   const whip = clamp01(finite(input.whip, 0));
   const reel = clamp01(finite(input.reel, 0));
-  const heat = clamp01(finite(input.heat, 0));
   const neon = resolveForceNeonScale('taut', {
     load,
     motionReduce: input.motionReduce === true,
@@ -1096,7 +1094,7 @@ export function resolveMasslineCableRadiance(input = {}, out = {}) {
   // Core filament: hotter than the old 1.7·load law so a heavy swing's bright centre keeps a
   // multi-pixel read through the chase camera's AA, not a sub-pixel shimmer (tape 2026-10-21).
   out.core = (2.2 + load * 2.6 + reel * 1.5 + whip * 2.1) * energy;
-  out.sheath = (1.5 + load * 2.2 + reel * 1.2 + whip * 1.7 + heat * 0.6) * energy;
+  out.sheath = (1.5 + load * 2.2 + reel * 1.2 + whip * 1.7) * energy;
   out.energy = energy;
   return out;
 }

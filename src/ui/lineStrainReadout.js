@@ -1,5 +1,14 @@
 import { readLineVisualProfile } from '../render/lineVisualProfile.js';
 import { sampleWeighSlip } from '../systems/kesslerScaleWorksite.js';
+import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
+
+/** The line's load as its break is decided: the tether mirror's display-smoothed tensionEstimate
+ *  of the one load envelope (attachments.js publishes loadRatio; 1 is the rating the break uses,
+ *  fitted spool and Line Class included). A gone line reads 0. */
+export function lineStrainLoad(state, profile) {
+  const estimate = profile.active ? Number(state?.player?.tether?.tensionEstimate) : 0;
+  return Number.isFinite(estimate) && estimate > 0 ? Math.min(2, estimate) : 0;
+}
 
 export function lineStrainWords(state, profile) {
   // overClass is a positive signal from the progression owner, not an inverse proof that the
@@ -9,11 +18,15 @@ export function lineStrainWords(state, profile) {
     ? `RATED ${profile.ceilingT.toLocaleString('en-US')} T` : 'RATING UNKNOWN';
   const line = state?.player?.tether;
   const slip = profile.active && line?.active && sampleWeighSlip(state.entities?.get?.(line.targetId));
-  const detail = profile.overClass ? `OVER CLASS · WINCH ${Math.round(profile.heat * 100)}%`
-    : profile.active ? `WINCH ${Math.round(profile.heat * 100)}%` : 'WINCH COOLING';
+  const load = lineStrainLoad(state, profile);
+  // The same ROPE n% the load pill prints; it turns warn-coloured where the line starts to sing.
+  const percent = Math.round(Math.min(1, load) * 100);
   return {
     title: slip ? `47-A · SLIP ${slip.ticket} t · LINE ${slip.scale} t` : `LINE ${profile.label} · ${rating}`,
-    detail,
+    detail: profile.overClass ? `OVER CLASS · ROPE ${percent}%` : `ROPE ${percent}%`,
+    load,
+    percent,
+    warn: profile.overClass === true || load >= LINE_ENVELOPE.warnRatio,
   };
 }
 
@@ -32,7 +45,7 @@ const CSS = `
 .sf-line-strain__fill { height:100%; width:100%; transform-origin:left center; background:var(--dp-warn,#ffc078); }
 `;
 
-/** The hero instrument follows the ship. It reads the same saved/live bag as the cable and winch. */
+/** The hero instrument follows the ship: the saved Line Class and the live line's load envelope. */
 export function createLineStrainReadout(host) {
   const doc = host?.ownerDocument || (typeof document !== 'undefined' ? document : null);
   if (!host || !doc?.createElement) return null;
@@ -53,7 +66,7 @@ export function createLineStrainReadout(host) {
   // DOM writes are dirty-gated: identical text/aria/style assignments still cost
   // style/attribute processing every frame while a line stays hot.
   let lastTitle = '', lastDetail = '', lastOver = '', lastNow = '', lastLabel = '';
-  let lastTx = -1, lastTy = -1, lastHeat = -1;
+  let lastTx = -1, lastTy = -1, lastFill = -1;
   // Viewport size is a forced-layout read; cache it and refresh only when the window resizes.
   let viewW = 0, viewH = 0;
   const invalidateView = () => { viewW = 0; viewH = 0; };
@@ -64,7 +77,7 @@ export function createLineStrainReadout(host) {
     update(state, player, project) {
       readLineVisualProfile(state, profile);
       if (state.mode !== 'flight' || state.ui?.docked || !player?.alive || typeof project !== 'function'
-          || (!profile.active && profile.heat <= .02)) { hide(); return; }
+          || !profile.active) { hide(); return; }
       query.x = player.pos.x; query.z = player.pos.z;
       const center = project(query);
       if (!center || center.onScreen === false || !Number.isFinite(center.x) || !Number.isFinite(center.y)) { hide(); return; }
@@ -80,11 +93,11 @@ export function createLineStrainReadout(host) {
       const words = lineStrainWords(state, profile);
       if (words.title !== lastTitle) { lastTitle = words.title; title.textContent = words.title; }
       if (words.detail !== lastDetail) { lastDetail = words.detail; detail.textContent = words.detail; }
-      const over = String(profile.overClass);
+      const over = String(words.warn);
       if (over !== lastOver) { lastOver = over; root.dataset.over = over; }
       const label = `${words.title}. ${words.detail}`;
       if (label !== lastLabel) { lastLabel = label; root.setAttribute('aria-label', label); }
-      const now = String(Math.round(profile.heat * 100));
+      const now = String(words.percent);
       if (now !== lastNow) { lastNow = now; root.setAttribute('aria-valuenow', now); }
       const tx = Math.round(Math.max(16, Math.min(w - 236, x + clear)));
       const ty = Math.round(Math.max(16, Math.min(h - 70, y + 20)));
@@ -92,8 +105,8 @@ export function createLineStrainReadout(host) {
         lastTx = tx; lastTy = ty;
         root.style.transform = `translate3d(${tx}px,${ty}px,0)`;
       }
-      const heat = profile.heat;
-      if (heat !== lastHeat) { lastHeat = heat; fill.style.transform = `scaleX(${heat})`; }
+      const fillScale = words.percent / 100;
+      if (fillScale !== lastFill) { lastFill = fillScale; fill.style.transform = `scaleX(${fillScale})`; }
       if (root.hidden) root.hidden = false;
     },
     hide,

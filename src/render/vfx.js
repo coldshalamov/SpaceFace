@@ -7206,7 +7206,6 @@ export const vfx = {
     this._tetherColorCool = new THREE.Color('#39d0ff');
     this._tetherColorWarm = new THREE.Color('#ffb35c');
     this._tetherColorHot = new THREE.Color('#ff5c5c');
-    this._tetherColorOverheat = new THREE.Color('#ff2808');
     this._tetherColorWhite = new THREE.Color('#eaffff');
     // The best-release window, drawn on the cable itself: a pale gold-white no load ramp produces.
     this._tetherColorWindow = new THREE.Color('#fff2b8');
@@ -9723,8 +9722,6 @@ export const vfx = {
     cable.windowGlow += (windowTarget - cable.windowGlow)
       * (1 - Math.exp(-(windowTarget > cable.windowGlow ? 18 : 8) * Math.max(0, dt || 0)));
     if (cable.windowGlow > 0.01) this._ctmp.lerp(this._tetherColorWindow, Math.min(0.85, cable.windowGlow * 0.85));
-    // Sustained over-class heat is a steady physical warning, including reduced flash mode.
-    if (lineVisual.heat > 0) this._ctmp.lerp(this._tetherColorOverheat, Math.min(1, lineVisual.heat * 1.8));
     // A parting line is white-hot regardless of what load it was carrying a frame ago: the physical
     // load telemetry is already gone by the time the break event lands.
     if (visualSnap > 0) this._ctmp.lerp(this._tetherColorWhite, Math.min(1, visualSnap * 0.95));
@@ -9754,7 +9751,7 @@ export const vfx = {
     // (resolveMasslineCableRadiance; exercised at chase-camera pixel numbers in
     // test/zc-a34-line-visuals.test.mjs). Its internal energy is this same neonMul read.
     const cableRadiance = resolveMasslineCableRadiance(this._forceNeonMetrics({
-      load: l, whip: visualWhip, reel: cable.reelGlow, heat: lineVisual.heat, taut,
+      load: l, whip: visualWhip, reel: cable.reelGlow, taut,
     }), this._cableRadianceScratch ||= {});
     // PIC-13: the stored-swing-energy glow. The sim publishes tether.strainGlow per tick (0 when
     // the line is inactive); this is a straight transport into the ribbon frame, not a re-derivation.
@@ -9795,7 +9792,7 @@ export const vfx = {
       // Halo: tight and coloured. Its centre clears the bright-pass threshold for a crisp bloom
       // skirt around the white filament without swelling into a translucent sheet over the fight.
       intensity: cableRadiance.sheath * radiance * masslineA11y.radianceScale,
-      opacity: (0.18 + 0.16 * l + cable.reelGlow * 0.14 + visualWhip * 0.14 + lineVisual.heat * 0.18)
+      opacity: (0.18 + 0.16 * l + cable.reelGlow * 0.14 + visualWhip * 0.14)
         * cable.fade * masslineA11y.opacityScale,
     });
     // Ferrules run on the same shader as the rope, so the load colour, the travelling pulse and the
