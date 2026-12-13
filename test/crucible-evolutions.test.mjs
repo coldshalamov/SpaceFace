@@ -76,9 +76,10 @@ test('the trait and module catalogs both carry the retired synthesis trait clean
 test('the recipe dataset left the tree, and no pilot evolution id collides with a recipe', async () => {
   const gone = await import('../src/data/survivalEvolutions.js').then(() => false, () => true);
   assert.equal(gone, true, 'survivalEvolutions.js is deleted — the Bench sells gear only');
-  // The five pilot evolutions in pilotTree.js are the kept capstones, a different data set: no
-  // recipe ever touched one, and no former recipe id wears a pilot evolution id.
-  assert.equal(PILOT_EVOLUTIONS.length, 5, 'the five pilot capstones remain untouched');
+  // The pilot evolutions in pilotTree.js are a different data set: no recipe ever touched one,
+  // and no former recipe id wears a pilot evolution id. fh2-x-god-deck added the rope x mind
+  // (Slingshot) and ram x mind (Pile Driver) pairs, so seven now.
+  assert.equal(PILOT_EVOLUTIONS.length, 7, 'the seven pilot evolutions');
   const pilotIds = new Set(PILOT_EVOLUTIONS.map((row) => row.id));
   for (const recipeId of RETIRED_RECIPE_IDS) {
     assert.equal(pilotIds.has(recipeId), false, `recipe id ${recipeId} is not a pilot evolution`);

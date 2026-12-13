@@ -40,6 +40,7 @@ import {
 } from '../combat/impulseKernel.js';
 import { appendCombatTrace } from '../combat/trace.js';
 import { pilotHas } from '../data/pilotTree.js';
+import { telekinesisDeltaV, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../data/telekinesis.js';
 import { WEAPONS } from '../data/weapons.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
@@ -1232,6 +1233,35 @@ export const collisionConsequences = {
         && isHostileForAI(state, target, player)
         && positiveMass(target) <= positiveMass(other)) {
         out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft' };
+      }
+      // evolution_pile_driver (Ramming x Powers): a hostile hull you drive into leaves along the
+      // contact normal at your telekinesis throw speed (one reference box, the mind's own mass
+      // law, so every Strong Mind rank hurls it harder), as YOUR throw and YOUR kick: the next
+      // body it meets is hit by the player, and the Knockback chain reads it like any kick.
+      if (pilotHas(state, 'evolution_pile_driver')
+        && payload.causalActorId === state.playerId
+        && closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV
+        && target.id !== state.playerId
+        && (target.type === 'ship' || target.type === 'drone')
+        && isHostileForAI(state, target, player)
+        && throwSign !== 0 && (nx !== 0 || nz !== 0)) {
+        const speed = telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES, target);
+        const momentum = speed * positiveMass(target);
+        const impulse = { x: nx * throwSign * momentum, z: nz * throwSign * momentum };
+        if (momentum > 0 && queuePhysicsImpulse(target, impulse)) {
+          recordImpulseProvenance(target, {
+            actorId: state.playerId,
+            weaponId: null,
+            tag: 'pilot_pile_driver',
+            appliedTick: tick,
+            magnitude: momentum,
+            by: state.playerId,
+            at: Number.isFinite(state.simTime) ? state.simTime : 0,
+            impulse,
+            kickHops: 0,
+          });
+          stampPlayerThrow(state, target);
+        }
       }
       // shoulder_check: boosting into a body applies the Thump family's kick along the
       // contact normal, on top of the collision. The kick writes a stamp of its own —

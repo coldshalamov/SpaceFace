@@ -219,12 +219,20 @@ export const PILOT_EVOLUTIONS = Object.freeze([
   Object.freeze({ id: 'evolution_freight_train', kind: 'evolution', name: 'Freight Train', build: 'a heavy ram that tows and smashes', text: 'Whatever you tow smashes like a ram: it kills any enemy no heavier than you.', requires: Object.freeze(['juggernaut', 'rigger']) }),
   Object.freeze({ id: 'evolution_meteor_shower', kind: 'evolution', name: 'Meteor Shower', build: 'a bulldozer that shoots its own wall of rock', text: 'Rocks fired from the Plow kill every enemy they hit — and keep going.', requires: Object.freeze(['conjurer', 'gunner']) }),
   Object.freeze({ id: 'evolution_black_hole', kind: 'evolution', name: 'Black Hole', build: 'a ghost that leaves a trap where it vanished', text: 'Going dark leaves a strong Pull well where you stood. The pack falls in.', requires: Object.freeze(['conjurer', 'ghost']) }),
+  // fh2-x-god-deck — the rope x mind and ram x mind pairs (Freight Train is rope x ram). Each
+  // reads the telekinesis level, so every Strong Mind rank makes the combination hit harder.
+  Object.freeze({ id: 'evolution_slingshot', kind: 'evolution', name: 'Slingshot', build: 'a Line your mind throws', text: 'Line throws leave a fifth faster per telekinesis level: Strong Mind throws the Line too.', requires: Object.freeze(['rigger', 'conjurer']) }),
+  Object.freeze({ id: 'evolution_pile_driver', kind: 'evolution', name: 'Pile Driver', build: 'a ram that throws what it hits', text: 'Ram a ship and your mind throws it: it leaves at telekinesis speed and smashes the next.', requires: Object.freeze(['juggernaut', 'conjurer']) }),
 ]);
+
+/** Slingshot: each telekinesis level adds this fraction of a Line throw's speed (level 5 doubles it). */
+export const PILOT_SLINGSHOT_PER_TK_LEVEL = 0.2;
 
 // CX-144 rule 2 — the different-branch partner of every combat branch, read straight off the
 // named evolutions above (CX-022's build table in code): Orbital Saw pairs Gunner with Line,
 // Wrecking Ball pairs Knockback with Line, Freight Train pairs Ramming with Line, Meteor Shower
-// pairs Powers with Guns, and Black Hole pairs Powers with Stealth. This is not new content — it
+// pairs Powers with Guns, Black Hole pairs Powers with Stealth, Slingshot pairs Line with Powers
+// and Pile Driver pairs Ramming with Powers. This is not new content — it
 // is the existing two-branch build table, so a card from a partner is a card that makes the
 // player's current verb part of a named build rather than a fifth point in the same branch.
 function buildPartnersFor(branchId) {

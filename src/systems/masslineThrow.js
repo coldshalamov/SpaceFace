@@ -15,7 +15,8 @@
 // state.massline2.throw subtree (outside the sim-snapshot whitelist and the save schema) and cuts
 // the attachment through the same service tetherGameplay uses. The cut itself adds no free speed.
 import { MASSIVE_ANCHOR_MIN_MASS } from '../combat/masslineTargetScoring.js';
-import { pilotHas } from '../data/pilotTree.js';
+import { pilotHas, PILOT_SLINGSHOT_PER_TK_LEVEL } from '../data/pilotTree.js';
+import { telekinesisLevelFor } from '../data/telekinesis.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { captureEntitySelection, resolveEntitySelection } from '../ui/sim/stableSelection.js';
@@ -873,6 +874,10 @@ export const masslineThrow = {
     // physical tangent, which can hit a hull without crossing its center.
     const exitAngle = Math.atan2(finite(payload.vel?.z), finite(payload.vel?.x));
     const impulses = [];
+    // evolution_slingshot (Line x Powers) — every Line throw leaves faster by a fifth per
+    // telekinesis level, so each Strong Mind rank throws the Line harder too.
+    const slingshotF = pilotHas(state, 'evolution_slingshot')
+      ? PILOT_SLINGSHOT_PER_TK_LEVEL * telekinesisLevelFor(state) : 0;
     // OVH-01c2 rigger_sweet_spot — a release inside the lit window adds 25 % of the payload's
     // current speed along the swing the physics already earned. The impulse rides the same
     // authority every deliberate push uses; the swing's own exit is untouched without the node.
@@ -890,7 +895,7 @@ export const masslineThrow = {
         && Math.hypot(vx, vz) >= THROW_MIN_PAYLOAD_SPEED * 2 ? 0.5 : 0;
       const hurricaneF = pilotHas(state, 'rigger_hurricane') ? 1 : 0;
       const launchDv = LINE_LAUNCH_DV * strength;
-      const launchSpeed = launchDv * (1 + whipF + hurricaneF);
+      const launchSpeed = launchDv * (1 + whipF + hurricaneF + slingshotF);
       // With no aim at all (no lock, no pointer fix) the launch goes along the ship's nose.
       const bearing = aim && aim.target && aim.target.pos
         ? solveLeadAngle({ pos: payload.pos, vel: ZERO_VELOCITY },
@@ -902,6 +907,7 @@ export const masslineThrow = {
       impulses.push({ source: 'line_launch', impulse: null, dvWu: launchDv, angle: bearing });
       if (whipF > 0) impulses.push({ source: 'pilot_whip_snap', impulse: null, dvWu: launchDv * whipF });
       if (hurricaneF > 0) impulses.push({ source: 'pilot_hurricane', impulse: null, dvWu: launchDv * hurricaneF });
+      if (slingshotF > 0) impulses.push({ source: 'pilot_slingshot', impulse: null, dvWu: launchDv * slingshotF });
     }
     const sweetSpotDv = mode === 'snap' && pilotHas(state, 'rigger_sweet_spot')
       ? queueSpeedFractionImpulse(payload, 0.25)
@@ -916,6 +922,8 @@ export const masslineThrow = {
     if (whipDv > 0) impulses.push({ source: 'pilot_whip_snap', impulse: null, dvWu: whipDv });
     const hurricaneDv = !launched && pilotHas(state, 'rigger_hurricane') ? queueSpeedFractionImpulse(payload, 1) : 0;
     if (hurricaneDv > 0) impulses.push({ source: 'pilot_hurricane', impulse: null, dvWu: hurricaneDv });
+    const slingshotDv = !launched && slingshotF > 0 ? queueSpeedFractionImpulse(payload, slingshotF) : 0;
+    if (slingshotDv > 0) impulses.push({ source: 'pilot_slingshot', impulse: null, dvWu: slingshotDv });
     // evolution_wrecking_ball — a Line throw is the player's kick: what it hits next is theirs.
     if (pilotHas(state, 'evolution_wrecking_ball') && payload.vel) {
       const mass = Math.max(0.1, finite(payload.physicsBody && payload.physicsBody.mass, finite(payload.mass, 1)));

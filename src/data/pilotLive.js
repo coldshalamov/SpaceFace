@@ -109,6 +109,8 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'evolution_freight_train',
   'evolution_meteor_shower',
   'evolution_black_hole',
+  'evolution_slingshot',
+  'evolution_pile_driver',
 ]));
 
 let liveOverride = null;

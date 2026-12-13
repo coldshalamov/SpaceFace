@@ -1020,3 +1020,52 @@ test('line launch (owner 2026-12-07): the released body leaves at 140 wu/s towar
     }
   }
 });
+
+test('evolution_slingshot (Line x Powers): Line throws leave a fifth faster per telekinesis level', () => {
+  const launchSpeed = (pilotNodes) => {
+    const h = ropeHarness({ pilotNodes });
+    const payload = h.spawn(2, 'asteroid', 100, 0, { mass: 40, vel: { x: 0, z: 0 }, physicsBody: { dynamic: true, mass: 40 } });
+    const created = h.attachments.create({
+      defId: 'tether_standard', ownerId: h.player.id, targetId: payload.id,
+      sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 84, y: 0, z: 0 },
+    });
+    assert.ok(created.ok, 'the line is up');
+    h.state.player.tether = { active: true, attachmentId: created.attachment.id, targetId: payload.id,
+      phase: 'loaded', strain: 0.3, load: 0.5, restLength: 100 };
+    const system = Object.create(masslineThrow);
+    system.init({ state: h.state, bus: h.bus, helpers: {}, registry: h.registry });
+    const aim = { entity: null, target: { pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 } } };
+    assert.equal(system._executeThrow(h.state, h.player, payload, aim, {
+      valid: true, errorRad: 0, tolRad: 1, onSolution: true, interceptAngle: 0, payloadSpeed: 0, timeOfFlight: 1,
+    }, 'launch'), true);
+    const imp = consumePhysicsCommand(payload).impulses[0];
+    return Math.hypot(imp.x, imp.z) / 40;
+  };
+  assert.ok(Math.abs(launchSpeed(null) - 140) < 0.01, 'the plain launch');
+  assert.ok(Math.abs(launchSpeed(['evolution_slingshot']) - 140 * 1.2) < 0.01, 'telekinesis level 1: a fifth faster');
+  const strong = ['evolution_slingshot', 'conjurer_strong_mind', 'conjurer_strong_mind', 'conjurer_strong_mind', 'conjurer_strong_mind'];
+  assert.ok(Math.abs(launchSpeed(strong) - 140 * 2) < 0.01, 'Strong Mind at its top rank doubles the Line throw');
+  assert.ok(Math.abs(launchSpeed(['conjurer_strong_mind', 'conjurer_strong_mind']) - 140) < 0.01,
+    'Strong Mind alone never touches the Line');
+
+  const snapGain = (pilotNodes) => {
+    const h = ropeHarness({ pilotNodes });
+    const payload = h.spawn(2, 'asteroid', 100, 0, { mass: 40, vel: { x: 60, z: 0 }, physicsBody: { dynamic: true, mass: 40 } });
+    const created = h.attachments.create({
+      defId: 'tether_standard', ownerId: h.player.id, targetId: payload.id,
+      sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 84, y: 0, z: 0 },
+    });
+    h.state.player.tether = { active: true, attachmentId: created.attachment.id, targetId: payload.id,
+      phase: 'loaded', strain: 0.3, load: 0.5, restLength: 100 };
+    const system = Object.create(masslineThrow);
+    system.init({ state: h.state, bus: h.bus, helpers: {}, registry: h.registry });
+    assert.equal(system._executeThrow(h.state, h.player, payload, { entity: null }, {
+      valid: true, errorRad: 0, tolRad: 1, onSolution: true, interceptAngle: 0, payloadSpeed: 60, timeOfFlight: 1,
+    }, 'snap-manual'), true);
+    const command = consumePhysicsCommand(payload);
+    return command ? command.impulses.reduce((sum, imp) => sum + Math.hypot(imp.x, imp.z) / 40, 0) : 0;
+  };
+  assert.equal(snapGain(null), 0, 'a swing release keeps the swing it earned');
+  assert.ok(Math.abs(snapGain(['evolution_slingshot', 'conjurer_strong_mind']) - 60 * 0.4) < 1e-6,
+    'telekinesis level 2: a swing release leaves two fifths faster');
+});

@@ -945,3 +945,55 @@ test('evolution_freight_train — what you tow on the Line kills an enemy no hea
   emitImpact(plain.bus, t2, f2, { closing: 50 });
   assert.notEqual(f2.alive, false, 'without the evolution a tow is just a tow');
 });
+
+test('evolution_pile_driver — a ship you ram leaves at your telekinesis throw speed, as your throw and your kick', async () => {
+  const { telekinesisDeltaV, TELEKINESIS_ORBIT_THROW_BOXES } = await import('../src/data/telekinesis.js');
+  const ram = (nodes, { causal = 'player', team = 1 } = {}) => {
+    const { state, bus } = makeState(nodes);
+    makeCollisionCtx(state, bus, []);
+    const npc = makeBody({ id: 'npc', team, hull: 10000, hullMax: 10000, mass: 16,
+      extra: { data: team === 1 ? { encounter: { id: 'enc' } } : {} } });
+    state.entities.set(npc.id, npc);
+    state.player.combatSpeed = 200;
+    state.player.vel = { x: 150, z: 0 };
+    emitImpact(bus, state.player, npc, { closing: 120, causalActorId: causal });
+    const cmd = consumePhysicsCommand(npc);
+    const dv = cmd ? cmd.impulses.reduce((sum, imp) => sum + imp.x, 0) / 16 : 0;
+    return { state, npc, dv };
+  };
+  const level1 = ram(['evolution_pile_driver']);
+  assert.ok(Math.abs(level1.dv - telekinesisDeltaV(1, TELEKINESIS_ORBIT_THROW_BOXES, level1.npc)) < 1e-6,
+    `the rammed ship leaves at the mind's throw speed (got ${level1.dv})`);
+  assert.ok(level1.dv > 100, 'a light hull flies');
+  assert.ok(readKickStamp(level1.npc, level1.state), 'it flies as the player\'s kick');
+  assert.ok(level1.npc.data.thrownByPlayerUntil > level1.state.simTime, 'and as the player\'s throw');
+  const strong = ram(['evolution_pile_driver', 'conjurer_strong_mind', 'conjurer_strong_mind']);
+  assert.ok(Math.abs(strong.dv - telekinesisDeltaV(3, TELEKINESIS_ORBIT_THROW_BOXES, strong.npc)) < 1e-6);
+  assert.ok(strong.dv > level1.dv, 'every Strong Mind rank hurls it harder');
+  const plain = ram([]);
+  assert.equal(plain.dv, 0, 'without the evolution a ram throws nothing');
+  assert.equal(readKickStamp(plain.npc, plain.state), null);
+  assert.equal(ram(['evolution_pile_driver'], { causal: 'npc' }).dv, 0, 'a ship that rams you is not thrown');
+  assert.equal(ram(['evolution_pile_driver'], { team: 0 }).dv, 0, 'a friendly is never thrown');
+});
+
+test('evolution_pile_driver — the thrown ship is the player\'s body: with Billiards it kills the next enemy it meets', () => {
+  const { state, bus, foe } = evolutionScene(['evolution_pile_driver', 'bruiser_billiards']);
+  const rammed = foe('rammed');
+  rammed.physicsBody.mass = rammed.mass = 5;
+  state.player.combatSpeed = 200;
+  state.player.vel = { x: 150, z: 0 };
+  emitImpact(bus, state.player, rammed, { closing: 120, causalActorId: 'player' });
+  consumePhysicsCommand(rammed);
+  const next = foe('next');
+  emitImpact(bus, rammed, next, { closing: 50, tick: 11 });
+  assert.equal(next.alive, false, 'the rammed ship kills the one behind it');
+  const plain = evolutionScene(['bruiser_billiards']);
+  const r2 = plain.foe('rammed');
+  plain.state.player.combatSpeed = 200;
+  plain.state.player.vel = { x: 150, z: 0 };
+  emitImpact(plain.bus, plain.state.player, r2, { closing: 120, causalActorId: 'player' });
+  const n2 = plain.foe('next');
+  emitImpact(plain.bus, r2, n2, { closing: 50, tick: 11 });
+  assert.notEqual(n2.alive, false, 'without Pile Driver a plain ram passes no kick on');
+});

@@ -81,6 +81,28 @@ const ART_BY_ID = Object.freeze({
     + `<polyline points="126,66 142,54 128,50" fill="none" stroke="var(--pc2, #9fb6dc)" stroke-width="2.2"/>`
     + `<polyline points="182,66 166,54 180,50" fill="none" stroke="var(--pc2, #9fb6dc)" stroke-width="2.2"/>`
   ),
+  evolution_slingshot: () => wrap(
+    // The Line swings a rock round the ship; the mind's box closes on it and hurls it, faster.
+    SHIP(34, 60, 1.05, '#f6f4ee')
+    + `<path d="M46 58 Q70 18 104 30" fill="none" stroke="var(--pc, #4fd3e8)" stroke-width="2.4" stroke-dasharray="6 4"/>`
+    + `<polygon points="104,22 116,26 118,38 106,42 98,34" fill="var(--pc, #4fd3e8)"/>`
+    + `<path d="M90 16h-6v6M126 16h6v6M90 48h-6v-6M126 48h6v-6" fill="none" stroke="var(--pc2, #b68cff)" stroke-width="2"/>`
+    + `<path d="M130 32 L206 46" stroke="var(--pc2, #b68cff)" stroke-width="3"/>`
+    + `<path d="M136 42 L180 50M140 24 L176 30" stroke="var(--pc, #4fd3e8)" stroke-width="1.4" stroke-opacity=".6"/>`
+    + `<polyline points="196,36 210,46 196,56" fill="none" stroke="var(--pc2, #b68cff)" stroke-width="2.4"/>`
+    + ENEMY(224, 48, 0.85, '#f6f4ee')
+  ),
+  evolution_pile_driver: () => wrap(
+    // The hull rams the first ship; the mind's box takes it and drives it through the next.
+    `<polygon points="70,44 30,26 40,44 30,62" fill="var(--pc, #86d96f)"/>`
+    + `<polyline points="76,30 88,44 76,58" fill="none" stroke="#f6f4ee" stroke-width="2.4"/>`
+    + `<path d="M98 28h-6v6M126 28h6v6M98 60h-6v-6M126 60h6v-6" fill="none" stroke="var(--pc2, #b68cff)" stroke-width="2"/>`
+    + ENEMY(112, 44, 0.95, 'var(--pc2, #b68cff)', 'rgb(182 140 255 / .18)')
+    + `<path d="M134 44 L196 44" stroke="var(--pc2, #b68cff)" stroke-width="3" stroke-dasharray="8 4"/>`
+    + `<polyline points="186,32 198,44 186,56" fill="none" stroke="var(--pc, #86d96f)" stroke-width="2.4"/>`
+    + ENEMY(216, 38, 0.9, '#f6f4ee')
+    + `<path d="M204 24l8 8M226 24l-6 8M210 58l6-8" stroke="var(--pc, #86d96f)" stroke-width="1.8"/>`
+  ),
 
   // ── Knockback (bruiser) ─────────────────────────────────────────────────────────────────────
   bruiser_newtons_cradle: () => wrap(

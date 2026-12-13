@@ -248,6 +248,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // and a hand carrying a rare-framed legendary (job 12 deals those in a run).
   { id: 'pilot-cards-ranked', screen: 'pilotCards', backdrop: 'world', pilot: 'ranked' },
   { id: 'pilot-cards-legendary', screen: 'pilotCards', backdrop: 'world', pilot: 'legendary' },
+  // fh2-x-god-deck: the first earned hand (+1 Shot / Long Reel / a Mind card), then the new pairs.
+  { id: 'pilot-cards-deal', screen: 'pilotCards', backdrop: 'world', pilot: 'deal' },
   { id: 'crucible-refit', screen: 'crucibleRefit', backdrop: 'world' },
   { id: 'crucibleRefit', screen: 'crucibleRefit', backdrop: 'world' },
   { id: 'crucible-refit-swarm', screen: 'crucibleRefit', backdrop: 'world', ruleset: 'swarm' },
