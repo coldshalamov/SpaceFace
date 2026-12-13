@@ -37,12 +37,14 @@ export const KINETIC_LIMITS = frozen({
   },
 });
 
-function moduleRecord(id, name, mass, description) {
+// `sentence` is the one plain line a player reads for the relic (the same text as its identity
+// row in data/arsenalIdentity.js); `description` is the longer note.
+function moduleRecord(id, name, mass, sentence, description) {
   return {
     id: `unique_kinetic_${id}`, name, slotType: 'utility', size: 'S', tier: 2,
     mass, price: 0, energyDraw: 0, mods: {}, unique: true, purchasable: false,
     salvageOnly: true, exclusiveGroup: CATALYST_EXCLUSIVE_GROUP,
-    catalystId: id, description,
+    catalystId: id, sentence, description,
   };
 }
 
@@ -60,6 +62,7 @@ export const KINETIC_CATALYSTS = frozen([
       rig: 'The running Rig closes intake and brakes the magazine; it costs less capacitor but bleeds launch energy.',
     },
     module: moduleRecord('orbital_magazine', 'Orbital Magazine', 4,
+      'Pull stores up to three loose bodies in orbit round your hull; Shove throws them. Each one drains capacitor while it rides.',
       'Pull stores physical debris; Shove releases momentum. Loaded bodies drain capacitor and recoil into the hull.'),
   },
   {
@@ -75,6 +78,7 @@ export const KINETIC_CATALYSTS = frozen([
       rig: 'Starting the Rig vents the stored pulse into a much weaker early release; capacitor is not refunded.',
     },
     module: moduleRecord('aftershock_core', 'Aftershock Core', 5,
+      'Shove leaves a second, weaker push at the spot where you cast it. It can catch you on the way back.',
       'Shove leaves a delayed weaker echo at its cast point. The echo can move its owner; paid charge never refunds.'),
   },
   {
@@ -90,6 +94,7 @@ export const KINETIC_CATALYSTS = frozen([
       rig: 'Rig tensions the link and raises the sharing ceiling while more than doubling its running drain.',
     },
     module: moduleRecord('load_bridge', 'Load Bridge', 6,
+      'Pin one body and Pull another to link them: a shove on one is shared with the other. Drains capacitor while linked.',
       'Pin one body, Pull another: a tensioned bridge shares capped incoming impulse. Rig braces it at extra capacitor cost.'),
   },
 ]);

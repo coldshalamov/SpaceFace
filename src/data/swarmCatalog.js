@@ -20,11 +20,9 @@
 // Pure frozen-ish data: no bus, no RNG, no DOM. The one input is the authored exclusion set,
 // passed in by the caller so this file never has to import the draft pools (which import us).
 
+import { arsenalIdentity } from './arsenalIdentity.js';
 import { WEAPONS } from './weapons.js';
-import { MODULES as AUTHORED_MODULES } from './modules.js';
-
-// Shelf annotations belong to the catalog. Other consumers may freeze authored definitions.
-const MODULES = AUTHORED_MODULES.map((def) => ({ ...def }));
+import { MODULES } from './modules.js';
 
 export const SWARM_CATALOG_SCHEMA_VERSION = 1;
 
@@ -179,18 +177,18 @@ export function isSwarmRelevantDef(def) {
 }
 
 /**
- * One line for why this fitting is on a Swarm shelf. Prefers an authored
- * swarmReason, then the air sentence, then the first sentence of the description.
- * Relevant MODULES rows are stamped at load (authorSwarmFightReasons) so the
- * reason lives on the module. Weapons keep the derived sentence. Adventure-only
- * rows are not stamped. Adventure never reads swarmReason: the yard line is
- * arsenalSentence (identity, then sentence, then description).
+ * One line for why this fitting is on a Swarm shelf. A hand-authored swarmReason wins; after
+ * that the shelf reads what the fitter and the yard read (arsenalSentence's order: the identity
+ * row, then the def's own sentence, then the first sentence of its description), so one item
+ * cannot say two things in two shops.
  */
 export function swarmFightReason(def) {
   if (!def || typeof def !== 'object') return '';
   const own = typeof def.swarmReason === 'string' ? def.swarmReason.trim() : '';
   if (own.length >= 12) return own;
-  const sentence = typeof def.sentence === 'string' ? def.sentence.trim() : '';
+  const identity = typeof def.id === 'string' ? arsenalIdentity(def.id) : null;
+  const sentence = (identity && typeof identity.sentence === 'string' ? identity.sentence.trim() : '')
+    || (typeof def.sentence === 'string' ? def.sentence.trim() : '');
   if (sentence.length >= 12) return sentence;
   const desc = typeof def.description === 'string' ? def.description.trim() : '';
   if (desc.length >= 12) {
@@ -258,35 +256,6 @@ function rowSlotOf(defId) {
   const def = everyStockDef().find((entry) => entry.id === defId);
   return def ? def.slotType : null;
 }
-
-/**
- * Stamp one fight line onto each Swarm-relevant module. The air sentence is
- * already the one-liner; copying its first sentence onto `swarmReason` keeps
- * the reason on the module the shelf offers. Rows the shelf will not offer
- * stay untouched, and a hand-authored swarmReason of 12 characters or more wins.
- * Weapons are left alone: their derived sentence is the reason, and the module
- * table is what the shelf contract asked to carry.
- *
- * This annotates the catalog's own copies. Shared authored MODULES may already be
- * frozen by another consumer; importing the shelf must never mutate those owners.
- */
-function authorSwarmFightReasons(list) {
-  if (!Array.isArray(list)) return;
-  for (const def of list) {
-    if (!def || typeof def !== 'object') continue;
-    if (!isSwarmRelevantDef(def)) continue;
-    if (typeof def.swarmReason === 'string' && def.swarmReason.trim().length >= 12) continue;
-    const sentence = typeof def.sentence === 'string' ? def.sentence.trim() : '';
-    const desc = typeof def.description === 'string' ? def.description.trim() : '';
-    const line = sentence.length >= 12 ? sentence : desc;
-    if (line.length < 12) continue;
-    const cut = line.split(/(?<=[.!?])\s/)[0].trim();
-    if (cut.length < 12) continue;
-    def.swarmReason = cut.length > 160 ? `${cut.slice(0, 157)}…` : cut;
-  }
-}
-
-authorSwarmFightReasons(MODULES);
 
 /** Counts by shelf — the door and tests read this to say what the sandbox really stocks. */
 export function swarmCatalogCoverage() {

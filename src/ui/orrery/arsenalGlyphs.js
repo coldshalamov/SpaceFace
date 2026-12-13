@@ -7,11 +7,18 @@
 // and the flight sockets. No fonts, filters or animation.
 import { arsenalIdentity } from '../../data/arsenalIdentity.js';
 import { MARK_KEYS, markParts } from './arsenalMarks.js';
-import { LINE } from './insignia.js';
+import { insignia, LINE } from './insignia.js';
 
 const { form: F } = LINE;
 /** A stroke at the form weight: the rank marks a variant adds to its family's drawing. */
 const P = (d) => ({ tag: 'path', d, 'stroke-width': F });
+/** A trim that is a drawing instead of a stroke: a pointer is cut solid, never outlined. */
+const cutTrim = (extra) => {
+  if (typeof extra !== 'function') return [P(extra)];
+  const pen = insignia(12, 12);
+  extra(pen);
+  return pen.parts;
+};
 // Every mark is a getter: nothing is cut until something asks for it (arsenalMarks.js markParts).
 const raw = {};
 for (const key of MARK_KEYS) Object.defineProperty(raw, key, { enumerable: true, get: () => markParts(key) });
@@ -26,10 +33,23 @@ const variants = {
   'bumper-heavy': ['bumper', 'M2 19 4 22 M22 19 20 22'],
   'fire-lance-heavy': ['fire-lance', 'M8.4 7.6H15.6'],
   'grip-heavy': ['grip', 'M1 17 4 21 M23 17 20 21'],
+  // A winch is the spool whose line is being drawn back onto the drum; a double-entry mask is the
+  // page with a second column.
+  'winch': ['spool', (p) => p.dartAt([16.6, 21.4], [-1, 0], 3.6, 1.9)],
+  'ledger-double': ['proof', 'M12 4V12'], 'ledger-plus': ['proof', 'M15.6 4.2V8.6 M13.4 6.4H17.8'],
+  // A scoop ring is the scoop sheet, worn round the hull.
+  'skim-ring': ['skim', 'M2.6 8.6Q12 1.6 21.4 8.6'],
+  // A resonant coil is the Line's spool, with the ripple that keeps fauna asleep.
+  'coil-resonant': ['massline', 'M20 9.4Q21.6 11.4 20 13.4'],
+  // The longest spool has one more line wound on; a mass-shifter is the compactor with a sparkle;
+  // a vector rack is the charge rack that throws its charge.
+  'spool-long': ['spool', 'M6.2 4.8H17.8'],
+  'cargo-shift': ['cargo-compact', 'M20.4 2V5 M18.9 3.5H21.9'],
+  'vector-charge': ['charge', 'M20.4 3.6L22.2 1.8 M22.2 1.8H20 M22.2 1.8V4'],
 };
 for (const [id, [base, extra]] of Object.entries(variants)) {
   let parts = null;
-  Object.defineProperty(raw, id, { enumerable: true, get: () => parts || (parts = [...markParts(base), P(extra)]) });
+  Object.defineProperty(raw, id, { enumerable: true, get: () => parts || (parts = [...markParts(base), ...cutTrim(extra)]) });
 }
 
 const equipment = {
@@ -41,16 +61,54 @@ const equipment = {
   mod_twin_bridle_m: 'bridle', mod_line_head_multi_latch: 'bridle', unique_toll_saint_bridle: 'bridle', mod_mass_flail_rig_m: 'flail',
   mod_swing_drive_s: 'swing', mod_swing_drive_m: 'swing', mod_veil_step: 'blink',
   mod_cloak_mk1: 'cloak', mod_cloak_mk2: 'cloak', unique_quietcloak: 'cloak',
-  mod_charge_rack: 'charge', mod_charge_vector_rack: 'vector-mine',
+  mod_charge_rack: 'charge', mod_charge_vector_rack: 'vector-charge',
   mod_chaff_dispenser_m: 'chaff', unique_smokesong_chaff: 'chaff', mod_decoy_buoy_s: 'decoy',
   mod_ecm_jammer_l: 'jammer', mod_pds_servo_s: 'flak', mod_drone_bay_l: 'drone', mod_ram_plate: 'shunt',
   mod_afterburner_m: 'boost', mod_splitburner_m: 'boost', mod_loot_magnet_s: 'magnet', mod_deep_scoop_array_m: 'skim',
   mod_survey_suite: 'scan', unique_deepsurvey_suite: 'scan', mod_drill_amp: 'mining',
-  mod_winch_hd: 'massline', mod_massline_spool_m: 'massline', mod_massline_spool_l: 'massline', mod_sanction_spool: 'massline',
-  mod_twin_mount: 'split', mod_piercing_core: 'pierce', mod_forked_core: 'fork',
+  mod_winch_hd: 'winch', mod_massline_spool_m: 'spool', mod_massline_spool_l: 'spool-long', mod_sanction_spool: 'spool',
+  mod_resonant_massline_m: 'coil-resonant',
+  mod_twin_mount: 'split', mod_twin_mount_mk1: 'split', mod_piercing_core: 'pierce', mod_forked_core: 'fork',
   mod_bank_shot: 'bank', mod_smart_bank: 'bank', mod_ion_payload: 'emp', mod_incendiary_payload: 'plasma',
   mod_gravity_tag: 'marker', mod_relay_arc: 'chain', mod_bank_relay: 'chain', mod_tether_capacitor: 'capacitor',
   mod_conductive_path: 'primer', mod_cryo_payload: 'cryo', mod_cryo_gyros: 'gyros', mod_herald_fan: 'fan', mod_storm_carom: 'chain',
+
+  // Line heads: what the Line does once it has hold. The Standard Head is the Line itself.
+  mod_line_head_standard: 'massline', mod_line_head_coupler: 'head-coupler', mod_line_head_breaker: 'head-breaker',
+  mod_line_head_barb: 'head-barb', mod_line_head_weld: 'head-weld', mod_line_head_bell: 'head-bell',
+  mod_line_head_hush: 'head-hush', mod_line_head_override: 'head-override', mod_line_head_spore: 'head-spore',
+  mod_line_head_index: 'head-index', mod_line_head_evidence_clamp: 'head-clamp', mod_line_head_magnet: 'magnet',
+  mod_line_head_seal: 'head-seal', mod_line_head_sympathy: 'sympathy',
+  // Drives, thrusters, holds and shields: one drawing for the family, the size or unique trim tells the tiers apart.
+  mod_engine_ion_m: 'drive-ion', mod_engine_fusion_m: 'drive-fusion', mod_engine_sprint_m: 'drive-sprint',
+  mod_engine_endurance_m: 'drive-endurance', mod_engine_warp_l: 'drive-warp',
+  unique_blackbird_governor: 'drive-sprint', unique_pale_coil_warp_drive: 'drive-warp',
+  mod_thruster_stock_s: 'rcs-stock', mod_thruster_stock_m: 'rcs-stock', mod_thruster_stock_l: 'rcs-stock',
+  mod_thruster_stripped_s: 'rcs-stripped', mod_thruster_vernier_m: 'rcs-vernier', mod_thruster_gimbal_l: 'rcs-gimbal',
+  mod_harbor_brake_s: 'rcs-brake',
+  mod_cargo_pod_m: 'cargo-pod', mod_cargo_expander_l: 'cargo-expand', mod_cargo_compactor_l: 'cargo-compact',
+  mod_cargo_net_s: 'cargo-net', mod_smuggler_hold: 'cargo-hidden', mod_smuggler_hold_m: 'cargo-hidden',
+  unique_regular_mass_shifter: 'cargo-shift',
+  mod_shield_booster_s: 'shield-boost', mod_shield_liner_s: 'shield-liner', mod_shield_capacitor_m: 'shield-cap',
+  mod_shield_aegis_l: 'shield-aegis', unique_choir_bell_aegis: 'shield-aegis', mod_shield_hardener_m: 'harden',
+  mod_hull_patch_kit_s: 'patch', mod_hull_purge_ring_m: 'purge', mod_ram_plate_scarred: 'shunt',
+  mod_thermal_sink_s: 'heatsink', mod_thermal_sink_m: 'heatsink', unique_cryo_shroud_sink: 'heatsink',
+  mod_repair_nanobots_m: 'repair', unique_knitbots: 'repair',
+  // Not being read, and seeing one thing more.
+  mod_sensor_scrambler_s: 'scramble', mod_sensor_scrambler_m: 'scramble', unique_phantom_scrambler: 'scramble',
+  unique_double_entry_mask: 'ledger-double', mod_quiet_mask_s: 'heat-mask', mod_heat_lure_s: 'lure',
+  mod_sensor_array_l: 'dish', unique_truesight_scanner: 'dish', mod_signature_reader_s: 'signature',
+  mod_cargo_scanner_s: 'cargo-scan', unique_quadrille_box_reader: 'cargo-scan', mod_bio_spectral_pass_s: 'bio-scan',
+  mod_echo_recorder_s: 'echo', mod_host_cartography_s: 'map', mod_market_data_s: 'chart',
+  mod_triangulation_suite_s: 'triangulate', unique_first_notch_marker: 'triangulate',
+  mod_targeting_computer_m: 'targeting', mod_relay_needle_s: 'needle', mod_precursor_handshake_s: 'handshake',
+  mod_proof_recorder_s: 'proof', mod_quiet_equation_s: 'ledger-plus', mod_field_coherence_meter: 'meter',
+  mod_filament_contrast_s: 'contrast', mod_containment_seal_s: 'seal-kit', mod_quiet_intrusion_s: 'intrusion',
+  mod_lattice_coupler_s: 'lattice',
+  mod_filter_stack_s: 'filter', mod_filter_stack_m: 'filter', mod_quarantine_locker_s: 'locker',
+  // Each its own verb.
+  mod_scoop_ring_s: 'skim-ring', mod_pylon_projector_s: 'pylon', mod_battering_ram_s: 'ram', mod_claw_anchor_s: 'claw', mod_collector_maw_s: 'maw',
+  mod_jump_drive_m: 'jump', mod_boomerang_run: 'boomerang', mod_pinball_rush: 'pinball', mod_capture_cradle_m: 'cradle',
 };
 
 export const ARSENAL_TOOL_IDS = Object.freeze(Object.keys(equipment));
@@ -62,7 +120,7 @@ const equipmentTrim = Object.freeze({
   mod_bank_relay: 'M3 3H8V8',
   mod_storm_carom: 'M6 2 3 6H7L4 10',
   mod_herald_fan: 'M2 15 6 19 M22 15 18 19',
-  mod_sanction_spool: 'M2 2 6 4 10 2 M3 6H9',
+  mod_sanction_spool: 'M3.4 17.6V21.8 M1.3 19.7H5.5',
   mod_deep_scoop_array_m: 'M2 2 5 2 M19 2H22',
 });
 

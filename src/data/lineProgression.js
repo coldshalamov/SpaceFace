@@ -57,22 +57,22 @@ export const PROVENANCE_TIERS = Object.freeze({
 // reused where the existing specialized-line owner already implements the same physical law.
 export const LINE_HEADS = Object.freeze([
   Object.freeze({ id: 'head_standard', name: 'Standard Head', source: 'Hitch', rarityFloor: 'stock', behavior: 'standard', cableColor: '#7bd7ff', sentence: 'Rope, reel, swing and let go.' }),
-  Object.freeze({ id: 'head_coupler', name: 'Coupler Head', source: 'Meridian', rarityFloor: 'worked', behavior: 'train', cableColor: '#e8b45f', sentence: 'Chains held bodies into a train.' }),
+  Object.freeze({ id: 'head_coupler', name: 'Coupler Head', source: 'Meridian', rarityFloor: 'worked', behavior: 'train', cableColor: '#e8b45f', sentence: 'Links the bodies you hold into a chain, towed on one line.' }),
   Object.freeze({ id: 'head_breaker', name: 'Breaker Head', source: 'Drift', rarityFloor: 'worked', behavior: 'split_on_slam', cableColor: '#d9d9d9', sentence: 'A slammed rock splits into throwable chunks.' }),
   Object.freeze({ id: 'head_barb', name: 'Barb Head', source: 'Reach', rarityFloor: 'worked', behavior: 'hook_ship', cableColor: '#f07f72', sentence: 'Hooks a light ship and drags it.' }),
   Object.freeze({ id: 'head_weld', name: 'Weld Head', source: 'Frontier', rarityFloor: 'worked', behavior: 'weld_on_touch', cableColor: '#ff9d5c', sentence: 'Sticks the held object where it touches.' }),
-  Object.freeze({ id: 'head_hush', name: 'Hush Head', source: 'Quiet', rarityFloor: 'named', behavior: 'hide_mass', cableColor: '#8aa0a8', sentence: 'The held mass is hidden from scales.' }),
+  Object.freeze({ id: 'head_hush', name: 'Hush Head', source: 'Quiet', rarityFloor: 'named', behavior: 'hide_mass', cableColor: '#8aa0a8', sentence: 'Customs scales do not register the mass you are holding.' }),
   Object.freeze({ id: 'head_override', name: 'Override Head', source: 'Vael', rarityFloor: 'named', behavior: 'fire_held_thrusters', cableColor: '#9fb7ff', sentence: 'Fires the thrusters of a held ship.' }),
-  Object.freeze({ id: 'head_bell', name: 'Bell Head', source: 'Choir', rarityFloor: 'named', behavior: 'ring_on_slam', cableColor: '#d6b7ff', sentence: 'Slams ring and shatter nearby crystal.' }),
+  Object.freeze({ id: 'head_bell', name: 'Bell Head', source: 'Choir', rarityFloor: 'named', behavior: 'ring_on_slam', cableColor: '#d6b7ff', sentence: 'A slam throws out a shockwave that shatters nearby crystal.' }),
   Object.freeze({ id: 'head_spore', name: 'Spore Head', source: 'Understory', rarityFloor: 'named', behavior: 'sticky_rot', cableColor: '#8bd27a', sentence: 'Grows a sticky rot-skin on the held object.' }),
-  Object.freeze({ id: 'head_index', name: 'Index Head', source: 'Archive', rarityFloor: 'storied', behavior: 'scan_provenance', cableColor: '#ffd36e', sentence: 'Scanning while holding reveals full provenance.' }),
+  Object.freeze({ id: 'head_index', name: 'Index Head', source: 'Archive', rarityFloor: 'storied', behavior: 'scan_provenance', cableColor: '#ffd36e', sentence: 'Hold a body on the line to read who has owned it and where it has been.' }),
   Object.freeze({ id: 'head_evidence_clamp', name: 'Evidence Clamp', source: 'Concord', rarityFloor: 'storied', behavior: 'staple_pair', cableColor: '#7ba9ff', sentence: 'Staples two objects together.' }),
   Object.freeze({ id: 'head_magnet', name: 'Magnet Head', source: 'Pitborn', rarityFloor: 'storied', behavior: 'accrete_junk', cableColor: '#f0a14f', sentence: 'Pulls nearby junk onto the held object.' }),
   Object.freeze({ id: 'head_seal', name: 'Seal Head', source: 'Helix', rarityFloor: 'relic', behavior: 'lawful_mark', cableColor: '#ff6ea8', sentence: 'Sticks a Directorate fine on an enemy; lawful ships hunt it.' }),
-  Object.freeze({ id: 'head_multi_latch', name: 'Multi-latch Head', source: 'Verge', rarityFloor: 'relic', behavior: 'two_lines', masslineHeadId: 'twin_bridle', cableColor: '#ffffff', sentence: 'Two lines at once.' }),
+  Object.freeze({ id: 'head_multi_latch', name: 'Multi-latch Head', source: 'Verge', rarityFloor: 'relic', behavior: 'two_lines', masslineHeadId: 'twin_bridle', cableColor: '#ffffff', sentence: 'Two lines at once: latch two targets, and the pull tumbles both.' }),
   // Arsenal §7.3: Quantum Sympathy retires into this Relic head. It is intentionally not
   // a fifteenth shop verb: same outcome, different ownership.
-  Object.freeze({ id: 'head_sympathy', name: 'Sympathy Head', source: 'Verge', rarityFloor: 'relic', behavior: 'share_momentum', cableColor: '#c9f7ff', sentence: 'Linked bodies share momentum.' }),
+  Object.freeze({ id: 'head_sympathy', name: 'Sympathy Head', source: 'Verge', rarityFloor: 'relic', behavior: 'share_momentum', cableColor: '#c9f7ff', sentence: 'Bodies you link share their motion: shove one and the other feels the kick.' }),
 ]);
 
 export const LINE_HEAD_BY_ID = Object.freeze(Object.fromEntries(

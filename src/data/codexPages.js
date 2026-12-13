@@ -12,6 +12,7 @@
 // that view hands it.
 
 import { COMMODITIES } from './commodities.js';
+import { arsenalSentence } from './arsenalIdentity.js';
 import { SHIPS } from './ships.js';
 import { MODULES } from './modules.js';
 import { WEAPONS } from './weapons.js';
@@ -574,9 +575,17 @@ function modPhrase(key, value) {
   }
 }
 
+// A page leads with the catalogue's own line for the item (arsenalSentence: the identity row,
+// then the def's sentence, then its description) — the sentence the fitter and the shops print.
+const catalogueLine = (def) => String(arsenalSentence(def) || '').trim();
+const leadSentence = (line) => (line ? line.charAt(0).toUpperCase() + line.slice(1) : '');
+
 function moduleBody(def) {
   const sentences = [];
-  if (def.description) sentences.push(def.description);
+  const line = catalogueLine(def);
+  const lead = leadSentence(line);
+  if (lead) sentences.push(lead);
+  if (def.description && def.description !== line) sentences.push(def.description);
   const overlay = MODULE_OVERLAYS[def.id];
   const mods = def.mods && typeof def.mods === 'object' ? Object.keys(def.mods) : [];
   if (mods.length) {
@@ -603,7 +612,8 @@ function moduleBody(def) {
 
 function weaponBody(def) {
   const sentences = [];
-  if (def.sentence) sentences.push(def.sentence.charAt(0).toUpperCase() + def.sentence.slice(1));
+  const lead = leadSentence(catalogueLine(def));
+  if (lead) sentences.push(lead);
   const overlay = WEAPON_OVERLAYS[def.id];
   sentences.push(`Mounts ${def.mount || def.slotType || 'hardpoint'}${def.size ? ' ' + def.size : ''}, ${def.damageType || 'kinetic'} damage, ${def.dps != null ? def.dps + ' dps' : 'output unlisted'}.`);
   if (def.purchasable === false) sentences.push('Not on any market list; it arrives attached to the hull that owns it.');

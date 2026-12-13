@@ -171,7 +171,8 @@ export function formatWeaponShopFigures(def) {
         : figs.kick >= 400 ? 'Impact damage' : 'No direct damage';
   const reachText = `${Math.round(figs.reach)} m`;
   const kickText = figs.kick >= 400 ? 'Heavy kick' : figs.kick >= 80 ? 'Med kick' : figs.kick > 0 ? 'Light kick' : 'No kick';
-  const sustainText = figs.sustainS != null ? `${figs.sustainS}s burst` : 'Cool';
+  // "Cool" read as a temperature beside "Med kick"; this says the fact a buyer sorts by.
+  const sustainText = figs.sustainS != null ? `${figs.sustainS}s burst` : 'No overheat';
   return Object.freeze({
     family: figs.family,
     familyLabel: GUN_FAMILY_LABELS[figs.family] || figs.family,

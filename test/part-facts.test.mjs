@@ -16,6 +16,11 @@ import { MODULES } from '../src/data/modules.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { BOMB_DEFS, BOMB_IDS } from '../src/data/bombs.js';
 import { ATTACK_TRAITS } from '../src/data/attackTraits.js';
+import { arsenalIdentity } from '../src/data/arsenalIdentity.js';
+import { codexPageById } from '../src/data/codexPages.js';
+import { draftCatalogFor } from '../src/data/survivalDraft.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { swarmFightReason } from '../src/data/swarmCatalog.js';
 import {
   PART_DISPLAY_NAMES,
   PART_INTENTS,
@@ -35,25 +40,27 @@ const CATALOG = [...MODULES, ...WEAPONS];
 const PURCHASABLE_MODULES = PURCHASABLE.filter((def) => def.slotType !== 'weapon');
 const PURCHASABLE_WEAPONS = PURCHASABLE.filter((def) => def.slotType === 'weapon');
 
-test('the catalogue counts are stated honestly: 211 modules+weapons, 160 purchasable, 168 with bombs', () => {
+test('the catalogue counts are stated honestly: 213 modules+weapons, 161 purchasable, 169 with bombs', () => {
   // Where the count came from, so the next catalogue change knows what moved:
   //   39fe906efaf added three non-purchasable Kinetic Catalyst relic modules;
   //   b740fa368c7 added the Tumbler weapon (wpn_tumbler_m);
   //   b28a36673ad added the Incinerator Twin Laser M (wpn_incinerator_m);
   //   e8c819d1b3e added the Flamethrower S (wpn_flamethrower_s);
-  //   fh2-feel-swarm-curve-09b deleted the Triad Mount rig (mod_triad_mount).
-  assert.equal(CATALOG.length, 211);
-  assert.equal(PURCHASABLE.length, 160);
-  assert.equal(PURCHASABLE_MODULES.length, 129);
+  //   fh2-feel-swarm-curve-09b deleted the Triad Mount rig (mod_triad_mount);
+  //   da85c62a80d added the rank-one Twin Mount rig (mod_twin_mount_mk1), sold;
+  //   3822eb7e57d added the built-in Hull Accretion growth (wpn_hull_accretion), never sold.
+  assert.equal(CATALOG.length, 213);
+  assert.equal(PURCHASABLE.length, 161);
+  assert.equal(PURCHASABLE_MODULES.length, 130);
   assert.equal(PURCHASABLE_WEAPONS.length, 31);
   // Bombs are a separate catalogue: eight more purchasable ids that the module/weapon count above
-  // does not contain. 160 + 8 = 168 purchasable ids overall.
+  // does not contain. 161 + 8 = 169 purchasable ids overall.
   assert.equal(BOMB_IDS.length, 8);
-  assert.equal(PURCHASABLE.length + BOMB_IDS.length, 168);
+  assert.equal(PURCHASABLE.length + BOMB_IDS.length, 169);
 });
 
 test('every purchasable part has role, sentence, tier, intent and an honest preview state', () => {
-  assert.equal(PURCHASABLE.length, 160);
+  assert.equal(PURCHASABLE.length, 161);
   for (const def of PURCHASABLE) {
     const facts = partFacts(def.id);
     assert.ok(facts, `${def.id} has facts`);
@@ -97,7 +104,7 @@ test('the duplicate detector uses exact authored signatures, not role+intent+tie
     'Swing Drive M and S are different fittings, not one duplicate');
 });
 
-test('no role bucket swallows the catalogue and Utility stays a last resort', () => {
+test('no role bucket swallows the catalogue and no part is filed under a generic label', () => {
   const roles = new Map();
   for (const def of PURCHASABLE) {
     const facts = partFacts(def.id);
@@ -105,12 +112,35 @@ test('no role bucket swallows the catalogue and Utility stays a last resort', ()
   }
   const largest = Math.max(...roles.values());
   assert.ok(largest / PURCHASABLE.length < 0.3, `largest role bucket is ${largest}/${PURCHASABLE.length}`);
-  assert.ok((roles.get('Utility') || 0) / PURCHASABLE.length < 0.05,
-    `Utility share is ${((roles.get('Utility') || 0) / PURCHASABLE.length * 100).toFixed(1)}%`);
+  // The generic labels are gone, not rare: the whole catalogue (sold, salvaged or built in) reads
+  // as its own kind. "Utility" was 40% of the shelf and told a buyer nothing.
+  const everyRole = new Set(CATALOG.map((def) => partFacts(def.id).role));
+  for (const generic of ['Utility', 'Gun', 'Weapon', 'Tool mount', 'Hull burst', 'Ordnance rack']) {
+    assert.ok(!everyRole.has(generic), `no module or weapon is filed as the generic "${generic}"`);
+  }
   assert.ok(roles.get('Cloak') >= 1, 'cloak modules read as Cloak');
   assert.ok(roles.get('Armour') >= 1, 'hull plating reads as Armour');
   assert.ok(roles.get('Point defence') >= 1, 'point-defence gear reads as Point defence');
   assert.ok(roles.get('Sensor') >= 1, 'survey gear reads as Sensor');
+});
+
+test('every sentence speaks plain words: no internal codename, no key name, no vague figure', () => {
+  // Ruling R18. A player who has never seen the design docs meets these lines first.
+  const codenames = [/\bmassline/i, /\bmass seed/i, /\brepulsor/i, /\bcrucible/i, /\bgyre/i];
+  for (const def of [...CATALOG, ...BOMB_IDS.map((id) => BOMB_DEFS[id])]) {
+    const facts = partFacts(def.id);
+    const sentence = String(facts.sentence);
+    for (const codename of codenames) {
+      assert.ok(!codename.test(sentence), `${def.id} sentence carries an internal codename: ${sentence}`);
+    }
+    // The control is the boost key on every device; a sentence that names a keyboard key is wrong
+    // on a controller and on touch.
+    assert.ok(!/\b(Shift|Ctrl|Alt|Space|Tab|Enter)\b/.test(sentence), `${def.id} sentence names a keyboard key: ${sentence}`);
+    if (facts.weaponFigures) {
+      // "Cool" beside "Med kick" read as a temperature; the figure says the fact.
+      assert.notEqual(facts.weaponFigures.sustainText, 'Cool', `${def.id} does not print "Cool" as its heat figure`);
+    }
+  }
 });
 
 test('attack traits read as Fight kit, engines read as Drive, support parts read their job', () => {
@@ -134,6 +164,72 @@ test('attack traits read as Fight kit, engines read as Drive, support parts read
   assert.equal(partFacts('mod_ion_payload').intent, 'fight', 'a warhead core is attack kit');
 });
 
+test('a fitting whose job is a system keyed by its id reads as that job; a drive says what a drive changes', () => {
+  // Nothing in `mods` names these three: systems/shipjack.js knows them by id, so the role is
+  // authored, not guessed from the name.
+  assert.equal(partFacts('mod_claw_anchor_s').role, 'Anchor');
+  assert.equal(partFacts('mod_quiet_intrusion_s').role, 'Intrusion rig');
+  assert.equal(partFacts('mod_proof_recorder_s').role, 'Evidence kit');
+  // A drive changes thrust, boost speed and travel speed, never the fighting speed
+  // (systems/ships.js: only boostMaxSpeed scales). A sentence that says otherwise sells the wrong drive.
+  for (const id of ['mod_engine_ion_m', 'mod_engine_fusion_m', 'mod_engine_sprint_m', 'mod_engine_endurance_m', 'mod_engine_warp_l']) {
+    assert.match(partFacts(id).sentence, /boost|thrust|travel/i, `${id} says what the drive changes`);
+  }
+  // The Hull Accretion growth is rammed with, not fired: "1/s · 0 m" said nothing a buyer could use.
+  assert.equal(partFacts('wpn_hull_accretion').weaponFigures, null, 'a built-in with no reach prints no gun figures');
+  assert.ok(partFacts('wpn_pulse_laser_s').weaponFigures, 'a gun keeps its figures');
+  // A scrambler is customs gear and a drone bay mines for its keep.
+  assert.equal(partFacts('mod_sensor_scrambler_s').intent, 'sneak');
+  assert.equal(partFacts('mod_drone_bay_l').intent, 'work');
+});
+
+test('the Swarm hand writes its own short card lines, and they say what the fitting does', () => {
+  // The hand keeps short verb lines instead of the catalogue sentence (a verb card may not read as a
+  // number), so it is a second pen and it can drift. On 12-12 these cards said the opposite of the
+  // code: the reel "brought what you rope to you" (combat/attachments.js only scales the reel rate),
+  // the afterburner was "a hard shove on demand" (it lengthens the boost), the hardener armed "the
+  // screen" (combat/damage.js reduces hull damage) and the Fusion Drive "made the whole fight
+  // faster" (systems/ships.js scales only the boost speed).
+  const hand = new Map(draftCatalogFor(SWARM_RULESET).map((card) => [card.defId, card]));
+  const line = (id) => hand.get(id).blurb;
+  assert.match(line('mod_winch_hd'), /reel/i);
+  assert.doesNotMatch(line('mod_winch_hd'), /comes to you|not you to it/i,
+    'the winch reels quicker; it does not turn the reel round');
+  assert.match(line('mod_afterburner_m'), /boost/i);
+  assert.match(line('mod_shield_hardener_m'), /hull/i);
+  assert.doesNotMatch(line('mod_shield_hardener_m'), /screen/i, 'a hardener toughens the hull');
+  assert.doesNotMatch(line('mod_engine_fusion_m'), /fight[a-z]*[^.]*\bfaster\b/i,
+    'a drive does not raise the fighting speed');
+  // Reel and Pull were the same promise on two cards.
+  assert.notEqual(line('mod_winch_hd'), line('mod_tractor_beam_m'));
+});
+
+test('one sentence per item: its own line agrees with its identity row, and every shop prints that line', () => {
+  // arsenalSentence reads the identity row first and the def's own sentence second. Where both exist
+  // and differ, the second is stale copy waiting for a reader that skips the row — and two readers
+  // had one: the Swarm shelf and hand read only the def's sentence (data/swarmCatalog.js), the codex
+  // only a weapon's. Both read the row first now; keeping the two copies equal is what stops the
+  // next reader from printing a retired line.
+  for (const def of [...WEAPONS, ...MODULES]) {
+    const row = arsenalIdentity(def.id);
+    if (!row || typeof def.sentence !== 'string' || !def.sentence.trim()) continue;
+    assert.equal(def.sentence, row.sentence, `${def.id}: its own sentence says what its identity row says`);
+  }
+  // The one deliberate exception: seven weapons carry a hand-written Swarm line for the draft hand.
+  const SWARM_VOICE = ['wpn_disc_launcher_m', 'wpn_micro_barrage_m', 'wpn_plasma_cone_s',
+    'wpn_singularity_mortar_m', 'wpn_debris_orbit_s', 'wpn_glaive_s', 'wpn_tumbler_m'];
+  const capped = (line) => line.charAt(0).toUpperCase() + line.slice(1);
+  for (const def of [...WEAPONS, ...MODULES]) {
+    const fitter = partFacts(def.id).sentence;
+    if (!SWARM_VOICE.includes(def.id)) {
+      assert.equal(swarmFightReason(def), fitter, `${def.id}: the Swarm shelf and hand say what the fitter says`);
+    }
+    const page = codexPageById(def.id);
+    assert.ok(page, `${def.id} has a codex page`);
+    assert.ok(page.body.startsWith(capped(fitter)), `${def.id}: the codex page opens with the fitter's sentence`);
+  }
+});
+
 test('tiers are authored: ordnance reads unlockTier and no display name carries a second ladder', () => {
   assert.equal(tierWordFor(1), 'Mk I');
   assert.equal(tierWordFor(2), 'Mk I');
@@ -146,6 +242,12 @@ test('tiers are authored: ordnance reads unlockTier and no display name carries 
   }
   assert.equal(partFacts('bomb_anchor').tier, 'Mk I');
   assert.equal(partFacts('bomb_singularity').tier, 'Mk II');
+  // One ladder for the rigs of one trait: the rank-one Twin Mount is Mk I and the rank-two rig
+  // Mk II, so the tier column says which of the two same-named rigs is the stronger.
+  assert.equal(partFacts('mod_twin_mount_mk1').tier, 'Mk I', 'the rank-one rig reads Mk I');
+  assert.equal(partFacts('mod_twin_mount').tier, 'Mk II', 'the rank-two rig reads Mk II');
+  assert.ok(partFacts('mod_twin_mount_mk1').tierNumber < partFacts('mod_twin_mount').tierNumber,
+    'the rank-two rig sorts after the rank-one rig');
   for (const def of PURCHASABLE) {
     const facts = partFacts(def.id);
     assert.ok(!/\b(T2|Mk\s?[123])\b/i.test(facts.name), `${def.id} display name does not repeat the ladder: ${facts.name}`);

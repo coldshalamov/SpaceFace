@@ -24,12 +24,14 @@ const ALL_IDS = [...Object.keys(ARSENAL_IDENTITIES), ...ARSENAL_TOOL_IDS];
 // two tiers of the same drive). Anything not listed here that draws the same picture is a defect.
 const SAME_JOB = Object.freeze([
   [['wpn_flak_turret_s', 'mod_pds_servo_s'], 'a turret that shoots incoming fire down, as a weapon and as a point-defense servo'],
-  [['wpn_inertial_shunt_s', 'mod_ram_plate'], 'the ram plate IS the shunt: closing speed becomes the hit'],
-  [['wpn_vector_mine_m', 'mod_charge_vector_rack'], 'the vector charge and the rack that kicks it out behind you'],
+  [['wpn_inertial_shunt_s', 'mod_ram_plate', 'mod_ram_plate_scarred'], 'the ram plate IS the shunt: closing speed becomes the hit, and the scarred plate is that same plate earned'],
   [['power_charge', 'mod_charge_rack'], 'the sticky charge and the rack that carries it'],
-  [['power_massline', 'mod_winch_hd'], 'the Line and its winch'],
   [['power_scan', 'mod_survey_suite'], 'the scanner pulse and its survey suite'],
   [['mod_afterburner_m', 'mod_splitburner_m'], 'two afterburners: the same drive job at a different burn length'],
+  [['power_massline', 'mod_line_head_standard'], 'the Standard Head is the Line itself: rope, reel, swing, let go'],
+  [['mod_loot_magnet_s', 'mod_line_head_magnet'], 'both are the magnet that draws loose junk onto the hull'],
+  [['tool_quantum_sympathy', 'mod_line_head_sympathy'], 'linked bodies share one kick, as a tool and as a Line head'],
+  [['mod_twin_mount', 'mod_twin_mount_mk1'], 'the rank-one Twin Mount and the rig it is the first rank of'],
 ]);
 
 const sig = (id) => JSON.stringify(arsenalGlyph(id));
@@ -87,7 +89,7 @@ test('identical artwork exists only for declared same-job pairs, each with its r
   }
 });
 
-test('every weapon, bomb, field, power and call-in has an authored mark; every module is authored or an honestly-marked family fallback', () => {
+test('every weapon, bomb, field, power, call-in and module has an authored mark of its own; only an unknown id falls back to a family mark that says so', () => {
   for (const def of [...WEAPONS, ...Object.values(BOMB_DEFS), ...Object.values(FIELD_DEFS)]) {
     if (def.id === 'field_anchor_snare_standard' || def.id === 'wpn_gyre_snare') continue; // enemy-only / the Gyre has its power row
     assert.ok(arsenalGlyph(def.id), `${def.id} has an authored mark`);
@@ -98,54 +100,49 @@ test('every weapon, bomb, field, power and call-in has an authored mark; every m
   assert.equal(arsenalGlyphSource('power_travel_burn'), 'authored');
   assert.equal(arsenalGlyphSource('power_gyre'), 'authored');
 
+  // A fitting a player can hold is never one of a dozen rows wearing one generic picture: every
+  // module, sold or salvaged, resolves to a drawing that names it.
   const made = [];
   const doc = { createElementNS(ns, tag) { const node = { tag, attributes: {}, children: [], setAttribute(k, v) { this.attributes[k] = v; }, appendChild(c) { this.children.push(c); } }; made.push(node); return node; } };
-  let family = 0;
   for (const mod of MODULES) {
-    const source = equipmentGlyphSource({ defId: mod.id, category: mod.category });
-    assert.ok(source === 'authored' || source === 'family', mod.id);
+    assert.equal(equipmentGlyphSource({ defId: mod.id, category: mod.category }), 'authored', `${mod.id} is authored`);
     const svg = equipmentSvg({ defId: mod.id, category: mod.category }, doc);
-    assert.equal(svg.attributes['data-glyph-source'], source, `${mod.id}: the drawing says where it came from`);
-    if (source === 'authored') {
-      assert.equal(svg.attributes['data-arsenal'], mod.id, `${mod.id}: an authored mark names its item`);
-      assert.equal(svg.attributes['stroke-dasharray'], undefined);
-    } else {
-      family += 1;
-      assert.equal(svg.attributes['data-arsenal'], undefined, `${mod.id}: a family mark never claims to be the item`);
-      assert.equal(svg.attributes['stroke-dasharray'], undefined, `${mod.id}: a family mark is not dashed: no dash length was both a dash and legible at the 24 px of a fitting row`);
-      assert.equal(svg.attributes.viewBox, '0 0 24 24', `${mod.id}: a family mark is cut on the hand's grid, beside the authored marks`);
-      assert.equal(svg.attributes['stroke-width'], String(LINE.hairline), `${mod.id}: a family mark is the resting light, in the hand's hairline, never as an authored face`);
-      assert.ok(svg.attributes['data-glyph'], `${mod.id}: and names the kind of equipment it stands for`);
-      for (const node of svg.children) {
-        assert.equal(node.attributes.fill, undefined, `${mod.id}: a family mark is open: nothing solid, where an authored mark's pointers are`);
-        assert.equal(node.attributes['stroke-width'], String(LINE.hairline), `${mod.id}: every stroke of it is the hairline`);
-      }
-    }
+    assert.equal(svg.attributes['data-glyph-source'], 'authored', `${mod.id}: the drawing says where it came from`);
+    assert.equal(svg.attributes['data-arsenal'], mod.id, `${mod.id}: an authored mark names its item`);
+    assert.equal(svg.attributes['stroke-dasharray'], undefined);
   }
-  assert.ok(family > 0, 'the audit saw real generic fittings');
+  // A family mark is still the honest resting light for an id nobody drew: open, in the hairline, and
+  // it never claims to be the item.
+  const unknown = { defId: 'mod_custom_thing' };
+  assert.equal(equipmentGlyphSource(unknown), 'family');
+  const svg = equipmentSvg(unknown, doc);
+  assert.equal(svg.attributes['data-glyph-source'], 'family');
+  assert.equal(svg.attributes['data-arsenal'], undefined, 'a family mark never claims the item');
+  assert.equal(svg.attributes['stroke-dasharray'], undefined, 'a family mark is not dashed: no dash length was both a dash and legible at the 24 px of a fitting row');
+  assert.equal(svg.attributes.viewBox, '0 0 24 24', "a family mark is cut on the hand's grid, beside the authored marks");
+  assert.equal(svg.attributes['stroke-width'], String(LINE.hairline), "a family mark is the resting light, in the hand's hairline, never as an authored face");
+  assert.ok(svg.attributes['data-glyph'], 'and names the kind of equipment it stands for');
+  for (const node of svg.children) {
+    assert.equal(node.attributes.fill, undefined, "a family mark is open: nothing solid, where an authored mark's pointers are");
+    assert.equal(node.attributes['stroke-width'], String(LINE.hairline), 'every stroke of it is the hairline');
+  }
 });
 
-test('the shipworks rows draw every module: its authored mark, or an open family mark in the hairline that says so', () => {
-  let authored = 0, family = 0;
+test('the shipworks rows draw every module as its own authored mark; an unknown id gets an open family mark that says so', () => {
   for (const mod of MODULES) {
     const markup = equipmentIcon(mod, 24);
     assert.ok(markup.startsWith('<svg'), `${mod.id} always has a mark`);
     assert.doesNotMatch(markup, /<text|<filter|<animate|<image/);
-    if (arsenalGlyph(mod.id)) {
-      authored += 1;
-      assert.ok(markup.includes(`data-arsenal="${mod.id}"`), `${mod.id}: the row draws its own authored mark`);
-      assert.doesNotMatch(markup, /is-family|data-glyph-source="family"/);
-    } else {
-      family += 1;
-      assert.match(markup, /class="dp-icon arsenal-icon is-family"/, `${mod.id}: a generic mark is classed as one`);
-      assert.match(markup, /data-glyph-source="family"/);
-      assert.doesNotMatch(markup, /stroke-dasharray="/, `${mod.id}: not dashed: no dash length was both a dash and legible at 24 px`);
-      assert.match(markup, new RegExp(`stroke-width="${String(LINE.hairline).replace('.', '\\.')}"`), `${mod.id}: the resting light, cut in the hand's hairline`);
-      assert.doesNotMatch(markup.replace(/^<svg[^>]*>/, ''), /\sfill="/, `${mod.id}: open, nothing solid, never as an authored face`);
-      assert.doesNotMatch(markup, /data-arsenal=/, `${mod.id}: a generic mark never claims the item's identity`);
-    }
+    assert.ok(markup.includes(`data-arsenal="${mod.id}"`), `${mod.id}: the row draws its own authored mark`);
+    assert.doesNotMatch(markup, /is-family|data-glyph-source="family"/, `${mod.id}: nothing in the catalogue is a generic row any more`);
   }
-  assert.ok(authored > 10 && family > 10, `both kinds are present (${authored} authored, ${family} family)`);
+  const unknown = equipmentIcon('mod_custom_thing', 24);
+  assert.match(unknown, /class="dp-icon arsenal-icon is-family"/, 'a generic mark is classed as one');
+  assert.match(unknown, /data-glyph-source="family"/);
+  assert.doesNotMatch(unknown, /stroke-dasharray="/, 'not dashed: no dash length was both a dash and legible at 24 px');
+  assert.match(unknown, new RegExp(`stroke-width="${String(LINE.hairline).replace('.', '\\.')}"`), "the resting light, cut in the hand's hairline");
+  assert.doesNotMatch(unknown.replace(/^<svg[^>]*>/, ''), /\sfill="/, 'open, nothing solid, never as an authored face');
+  assert.doesNotMatch(unknown, /data-arsenal=/, "a generic mark never claims an item's identity");
 });
 
 test('the rail speaks only in authored marks, and the primary-weapon entry shows the fitted weapon itself', () => {

@@ -44,7 +44,11 @@ test('seed 4242 every module says what it already does', () => {
   const scrambler = mod('mod_sensor_scrambler_m');
   assert.ok(mask.mods.scannerCloak > scrambler.mods.scannerCloak);
   assert.ok(mask.mods.scanRangeMult > 1);
-  assert.match(airSentenceForId(mask.id), /quieter than a stock scrambler/);
+  // scannerCloak has one kind of reader, the customs scan (economy/customsRisk.js, economy.runScan;
+  // nothing in flight senses it), so the line says what that scan finds and that the mask beats the
+  // stock scrambler. It used to say the ship "reads quieter than a stock scrambler", which no system reads.
+  assert.match(airSentenceForId(mask.id), /customs scan/i);
+  assert.match(airSentenceForId(mask.id), /more than a stock scrambler/);
 
   assert.equal(mod('mod_quarantine_locker_s').mods.quarantineLocker, true);
   assert.match(airSentenceForId('mod_quarantine_locker_s'), /does not foul the hull/);

@@ -54,12 +54,12 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   {
     id: 'ram', defId: 'mod_ram_plate', verb: 'Ram',
     kind: 'verb', shape: 'ram',
-    blurb: 'A ram plate. Flying through something stops being your problem.',
+    blurb: 'A ram plate: the hull itself hits harder when you fly through something.',
   },
   {
     id: 'reel', defId: 'mod_winch_hd', verb: 'Reel',
     kind: 'verb', shape: 'reel',
-    blurb: 'The Line reels in hard: what you rope comes to you, not you to it.',
+    blurb: 'A hard reel and a long cast: the line reaches across the gap and hauls hard.',
   },
   {
     id: 'charges', defId: 'mod_charge_rack', verb: 'Charges',
@@ -69,12 +69,12 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   {
     id: 'burner', defId: 'mod_afterburner_m', verb: 'Burst',
     kind: 'verb', shape: null,
-    blurb: 'A hard shove on demand. The way out of a closing ring.',
+    blurb: 'A long, hard boost that carries you out of a closing ring, then a long wait before it lights again.',
   },
   {
     id: 'tractor', defId: 'mod_tractor_beam_m', verb: 'Pull',
     kind: 'verb', shape: null,
-    blurb: 'A line you put on a hull and haul.',
+    blurb: 'A line you put on a body and haul, and loose ore drifts to you on its own.',
   },
   {
     id: 'whip', defId: 'mod_elastic_whip_m', verb: 'Whip',
@@ -84,12 +84,12 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   {
     id: 'sweep', defId: 'mod_monofilament_sweep_m', verb: 'Sweep',
     kind: 'verb', shape: null,
-    blurb: 'A taut line that cuts whatever crosses it.',
+    blurb: 'A taut swing: it cuts a hostile line and hits the hull it crosses.',
   },
   {
     id: 'snare', defId: 'mod_transverse_snare_m', verb: 'Snare',
     kind: 'verb', shape: 'line_load',
-    blurb: 'One line laid across the lane they are coming down.',
+    blurb: 'One line laid across their lane: whatever crosses it at speed is snatched and tumbled.',
   },
   // FB-021 — the four live emergent weapons (src/data/emergentPrimitives.js) join the shelf as
   // verb cards. Each sentence names its primitive. `fromWave` is the debut gate the wave planner
@@ -128,12 +128,12 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   {
     id: 'chaff', defId: 'mod_chaff_dispenser_m', verb: 'Chaff',
     kind: 'verb', shape: null,
-    blurb: 'A cloud that breaks every missile lock behind you at once.',
+    blurb: 'A cloud that breaks the missile lock on you and pulls the shot wide.',
   },
   {
     id: 'booster', defId: 'mod_shield_booster_s', verb: 'Screen',
     kind: 'number', shape: null,
-    blurb: 'A heavier screen between the swarm and your hull.',
+    blurb: 'A thicker screen between the swarm and your hull, and it rebuilds while you fly.',
   },
   {
     id: 'sink', defId: 'mod_thermal_sink_s', verb: 'Cool',
@@ -143,12 +143,12 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   {
     id: 'hardener', defId: 'mod_shield_hardener_m', verb: 'Harden',
     kind: 'number', shape: null,
-    blurb: 'The screen shrugs every flavor of fire, not just one.',
+    blurb: 'The hull itself shrugs part of every hit that lands on it.',
   },
   {
     id: 'fusion', defId: 'mod_engine_fusion_m', verb: 'Drive',
     kind: 'number', shape: null,
-    blurb: 'More thrust under you. The whole fight gets faster.',
+    blurb: 'More thrust under you, a quicker boost and a quicker trip between fights.',
   },
 
   // SEED-SW-17 … 23 — the armory's authored weapon verbs. Each card is a live gun in

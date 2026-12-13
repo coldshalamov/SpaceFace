@@ -6,7 +6,10 @@
 // catalogue was ordered by slot letter, so a hull plate sat next to a tractor.
 //
 // THIS MODULE is the one place a part's player-facing facts come from:
-//   role       one or two words — what the part is ("Tractor", "Heavy gun", "Field drive")
+//   role       one or two words — the KIND of part it is ("Pulse gun", "Line head", "Heat sink").
+//              Two parts with one role do the same sort of thing; the sentence says how they differ.
+//              It is never the slot the part sits in ("Utility", "Gun · S") and never an internal
+//              name ("Hull burst", "Repulsor trap").
 //   sentence   one plain sentence — what it does, never a restatement of its name
 //   tier       Mk I / Mk II / Mk III, the ladder the owner allowed on 2026-10-21
 //   intent     what you want to DO when you go looking for it (Fight / Survive / Move / Carry /
@@ -91,9 +94,16 @@ export function tierWordFor(tier) {
   return TIER_WORDS[n] || (n <= 2 ? 'Mk I' : (n === 3 ? 'Mk II' : 'Mk III'));
 }
 
-/** The authored tier: modules/weapons use `tier`, ordnance uses `unlockTier`. */
+/**
+ * The authored tier: modules/weapons use `tier`, ordnance uses `unlockTier`. A rig that carries
+ * an attack-trait rank sits on that rank's rung instead, so one ladder separates the rigs of one
+ * trait: the rank-one Twin Mount reads Mk I and the rank-two rig Mk II (both were "Mk I", and a
+ * buyer could not tell the 1,200 cr rig from the 12,000 cr one).
+ */
 export function tierNumberFor(def) {
   if (!def) return 1;
+  const rank = Math.round(finite(def.attackTraitRank, 0));
+  if (rank > 0) return Math.min(5, rank * 2 - 1);
   return Math.round(finite(def.tier != null ? def.tier : def.unlockTier, 1));
 }
 
@@ -112,155 +122,176 @@ function changesMultiplier(mods, key) {
 
 /**
  * The attack-rig family is authored in `attackTraits.js`, not under module `mods`, so the generic
- * modifier ladder below cannot see it. One shared taxonomy names what each rig does; every rig is
- * bought to put damage on something, so its intent is Fight.
+ * modifier ladder below cannot see it. Two kinds cover it, because that is the choice a pilot makes:
+ * a SHOT RIG changes what a shot does on its way, a WARHEAD CORE changes what it leaves on the
+ * target. (Sixteen one-off names — Mount rig, Bank relay, Tether amp, Conductive path — made one
+ * kind of gear look like sixteen.) Every rig is bought to put damage on something: Fight.
  */
 const ATTACK_TRAIT_ROLES = Object.freeze({
-  mod_twin_mount: 'Mount rig',
-  mod_piercing_core: 'Piercing rig',
-  mod_forked_core: 'Forked rig',
-  mod_bank_shot: 'Bank rig',
-  mod_smart_bank: 'Smart bank',
-  mod_ion_payload: 'Warhead core',
-  mod_incendiary_payload: 'Warhead core',
-  mod_gravity_tag: 'Warhead core',
-  mod_relay_arc: 'Relay rig',
-  mod_bank_relay: 'Bank relay',
-  mod_tether_capacitor: 'Tether amp',
-  mod_conductive_path: 'Conductive path',
-  mod_cryo_payload: 'Warhead core',
-  mod_cryo_gyros: 'Cryo rig',
-  mod_herald_fan: 'Spread rig',
-  mod_storm_carom: 'Storm rig',
+  mod_twin_mount: 'Shot rig', mod_twin_mount_mk1: 'Shot rig', mod_piercing_core: 'Shot rig', mod_forked_core: 'Shot rig',
+  mod_bank_shot: 'Shot rig', mod_smart_bank: 'Shot rig', mod_relay_arc: 'Shot rig', mod_bank_relay: 'Shot rig',
+  mod_tether_capacitor: 'Shot rig', mod_conductive_path: 'Shot rig', mod_herald_fan: 'Shot rig', mod_storm_carom: 'Shot rig',
+  mod_ion_payload: 'Warhead core', mod_incendiary_payload: 'Warhead core', mod_gravity_tag: 'Warhead core', mod_cryo_payload: 'Warhead core',
+  mod_cryo_gyros: 'Cryo orbit',
 });
 
 /**
- * Live weapons whose job is positioning rather than direct damage. They are still bought to win a
- * fight, so they read as Fight with a specific role — not as a generic Tool mount / Work chip.
+ * What kind of weapon this is, in the words a pilot sorts by: how it is used and what the hit
+ * does. A label read off the stats ("Gun · S") told a new player nothing about a web-thrower or a
+ * rock shield, and the size letter is already on the name and the pips. Authored per id; a weapon
+ * nobody authored (modded content) falls back to how it aims. This catalogue changes no fitting
+ * legality and no tuning.
  */
-const WEAPON_ROLE_OVERRIDES = Object.freeze({
-  wpn_vector_mine_m: 'Shove mine',
-  wpn_mass_driver: 'Slug driver',
-  wpn_gravity_well_m: 'Gravity well',
+const WEAPON_ROLES = Object.freeze({
+  // Damage by steady fire.
+  wpn_pulse_laser_s: 'Pulse gun', wpn_pulse_laser_m: 'Pulse gun', unique_mirrorjaw_pulse: 'Pulse gun',
+  wpn_autocannon_s: 'Slug gun', wpn_autocannon_m: 'Slug gun', unique_ironsong_ac: 'Slug gun',
+  wpn_flamethrower_s: 'Flame gun', wpn_plasma_cannon_m: 'Plasma gun', wpn_plasma_cone_s: 'Plasma gun',
+  wpn_flak_turret_s: 'Turret', wpn_saucer_annihilator: 'Turret',
+  wpn_beam_laser_m: 'Beam', unique_veil_cutter: 'Beam', wpn_heavy_beam_l: 'Beam',
+  unique_lighthouse_heavy_beam: 'Beam', wpn_incinerator_m: 'Beam', wpn_saucer_death_ray: 'Beam',
+  wpn_railgun_m: 'Piercing gun', wpn_siege_lance_l: 'Piercing gun',
+  wpn_missile_rack_m: 'Missile rack', unique_nestbreaker_rack: 'Missile rack', wpn_micro_barrage_m: 'Missile rack',
+  wpn_torpedo_l: 'Torpedo',
+  // The hit is a shove: the room does the damage.
+  wpn_concussion_cannon_s: 'Impact gun', wpn_concussion_cannon_m: 'Impact gun', wpn_tumbler_m: 'Impact gun',
+  tool_seismic_gong: 'Impact gun', wpn_vector_mine_m: 'Shove mine', wpn_mass_driver: 'Slug driver',
+  wpn_gravity_well_m: 'Gravity well', wpn_singularity_mortar_m: 'Gravity mortar',
+  // The hit changes what the target can do.
+  wpn_emp_disruptor_m: 'Disabler', wpn_rcs_disruptor_m: 'Disabler', wpn_snarl_s: 'Web gun', tool_thruster_hijacker: 'Hijack dart',
+  // Trick shots.
+  wpn_bank_stream_m: 'Ricochet gun', wpn_disc_launcher_m: 'Ricochet gun', wpn_glaive_s: 'Returning blade', wpn_arc_caster: 'Chain gun',
+  wpn_debris_orbit_s: 'Rock shield', wpn_thermal_cooker: 'Beam',
+  // Tools that set a collision up.
+  tool_grav_anchor: 'Link tool', tool_quantum_sympathy: 'Link tool', wpn_momentum_sink_s: 'Latch gun',
+  wpn_gravity_marker_s: 'Tag gun', wpn_conductive_primer: 'Tag gun', tool_polarity_inverter: 'Charge gun',
+  tool_viscosity_field: 'Snare field', tool_hardlight_prism: 'Mirror', wpn_sticky_detonator: 'Sticky bomb',
+  wpn_inertial_shunt_s: 'Ram plate',
+  // Built in, never bought.
+  wpn_hull_accretion: 'Hull growth',
+});
+
+/** The three kinetic relics: each is its own kind of gear. */
+const CATALYST_ROLES = Object.freeze({ orbital_magazine: 'Debris magazine', aftershock_core: 'Shove echo', load_bridge: 'Impulse bridge' });
+
+/**
+ * The acquisition fittings whose identity is not a modifier: each is a system keyed by its id
+ * (systems/shipjack.js), so nothing in `mods` names it. Authored here, never guessed from its name.
+ */
+const AUTHORED_ROLES = Object.freeze({
+  mod_claw_anchor_s: 'Anchor', mod_quiet_intrusion_s: 'Intrusion rig', mod_proof_recorder_s: 'Evidence kit',
 });
 
 function attackTraitFor(def) {
   return ATTACK_TRAIT_BY_ID[def?.id] || ATTACK_TRAIT_BY_ID[def?.attackTraits?.[0]] || null;
 }
 
-/** The line-head / massline-head family reads as one authored role, not a generic utility. */
+/** The Line family: a head is what the Line does when it takes hold; the rest change how it holds. */
 function lineRoleFor(mods) {
-  if (mods.masslineHeadId === 'tractor' || hasPositive(mods, 'magnetRange') || mods.tractorWholeWrecks) return 'Tractor';
+  if (mods.lineHeadId) return 'Line head';
+  if (mods.masslineHeadId === 'tractor') return 'Tractor';
   if (mods.masslineHeadId === 'elastic_whip') return 'Snap line';
   if (mods.masslineHeadId === 'frame_coupler') return 'Hitch line';
   if (mods.masslineHeadId === 'monofilament_sweep') return 'Cutter line';
   if (mods.masslineHeadId === 'transverse_snare') return 'Snare line';
   if (mods.masslineHeadId === 'twin_bridle') return 'Twin bridle';
-  if (mods.lineHeadId) return 'Line head';
-  if (finite(mods.tetherSpoolMult, 1) > 1) return 'Long spool';
   if (finite(mods.tetherReelRateMult, 1) > 1) return 'Fast reel';
+  if (finite(mods.tetherSpoolMult, 1) > 1) return 'Long spool';
   if (mods.towFlail) return 'Mass flail';
   if (mods.resonantMassline) return 'Resonant line';
   return null;
 }
 
+/** The boost ram family: all three ride the boost key; what the nose does is what tells them apart. */
+const BOOST_RAM_ROLES = Object.freeze({ gravity: 'Boost ram', lance: 'Boost lance', grip: 'Boost claw' });
+
+/** Weapons whose payload is a shove or a setup rather than damage. They are still bought to win a fight. */
+const FIGHT_TOOLS = new Set(['wpn_vector_mine_m', 'wpn_mass_driver', 'wpn_gravity_well_m', 'wpn_hull_accretion']);
+
 /**
- * What the part is, in one or two words. Authored modifiers are read first, then the slot's own
- * family, then the item's own name for the handful of fittings whose identity is not a stat.
+ * What the part is, in one or two words: its KIND, so two parts with the same role do the same
+ * sort of thing and the sentence says how they differ. Authored tables are read first, then the
+ * modifier that carries the part's job, then the slot's own family. A role is never the slot the
+ * part happens to sit in ("Utility", "Gun · S") and never an internal name (Hull burst, Repulsor
+ * trap). "Utility" is only the last resort for a part nobody authored (modded content).
  */
 export function roleForPart(def, kind) {
   if (!def) return '';
   const mods = modsOf(def);
   if (kind === 'weapon') {
-    if (WEAPON_ROLE_OVERRIDES[def.id]) return WEAPON_ROLE_OVERRIDES[def.id];
-    if (def.emergentPrimitive) {
-      if (def.dmg > 0) return 'Special mount';
-      return 'Tool mount';
-    }
-    if (def.continuous) return 'Beam weapon';
-    if (def.tracking === 'homing') return 'Guided weapon';
+    if (WEAPON_ROLES[def.id]) return WEAPON_ROLES[def.id];
+    if (def.continuous) return 'Beam';
     if (def.tracking === 'auto_turret') return 'Turret';
+    if (def.tracking === 'homing') return 'Guided weapon';
+    if (def.tracking === 'deploy') return 'Deployable';
     if (finite(def.dmg, 0) <= 0) return 'Tool mount';
-    return `Gun · ${String(def.size || 'S').toUpperCase()}`;
+    return 'Gun';
   }
   if (kind === 'bomb') {
     const id = String(def.id || '');
     if (/goo|tar/.test(id)) return 'Tar bomb';
     if (/anchor|ballast/.test(id)) return 'Ballast bomb';
-    if (/emp|static|scrambler|havoc/.test(id)) return 'Disabler';
+    if (/scrambler|havoc/.test(id)) return 'Tumble bomb';
+    if (/emp|static/.test(id)) return 'Disabler';
     if (/concussion|shove/.test(id)) return 'Shove bomb';
     if (/singularity|gravity/.test(id)) return 'Gravity bomb';
     return 'Damage bomb';
   }
+  if (AUTHORED_ROLES[def.id]) return AUTHORED_ROLES[def.id];
   const attackTrait = attackTraitFor(def);
-  if (attackTrait) return ATTACK_TRAIT_ROLES[attackTrait.id] || `Attack ${attackTrait.family}`;
+  if (attackTrait) return ATTACK_TRAIT_ROLES[attackTrait.id] || 'Shot rig';
   const lineRole = lineRoleFor(mods);
   if (lineRole) return lineRole;
-  if (finite(mods.droneBay, 0) > 0 || mods.repairDockedDrones) return 'Drone bay';
+  if (CATALYST_ROLES[def.catalystId]) return CATALYST_ROLES[def.catalystId];
+  if (mods.droneBay) return 'Drone bay';
   if (mods.jumpDriveTier) return 'Jump drive';
-  if (hasPositive(mods, 'hullRepairOOC')) return 'Repair rig';
+  // A hidden hold is its own kind, whichever slot it sits in.
   if (hasPositive(mods, 'hiddenCargoPct')) return 'Hidden hold';
-  if (hasPositive(mods, 'scannerCloak') || mods.cloakBaseRadius) return 'Cloak';
-  if (mods.pointDefense) return 'Point defence';
-  if (hasPositive(mods, 'damageReductionPct') || hasPositive(mods, 'hullFlat') || mods.hullPurgeRing) return 'Armour';
-  if (hasPositive(mods, 'weaponRangePct')) return 'Range finder';
-  if (hasPositive(mods, 'weaponDmgPct') || mods.piercingCore || mods.forkedCore || mods.bankShot || mods.smartBank
-    || mods.ionPayload || mods.incendiaryPayload || mods.gravityTag || mods.relayArc || mods.bankRelay
-    || mods.conductivePath || mods.cryoPayload || mods.cryoGyros || mods.heraldFan || mods.stormCarom) return 'Warhead core';
-  if (hasPositive(mods, 'radarRangePct') || hasPositive(mods, 'scanRangeMult') || hasPositive(mods, 'scannerRadiusMult')
-    || hasPositive(mods, 'revealCargo') || hasPositive(mods, 'bioScanTier') || mods.hostMapReveal
-    || mods.marketIntel || hasPositive(mods, 'scanRpBonus') || mods.echoRecorder || mods.triangulation) return 'Sensor';
-  if (hasPositive(mods, 'cargoFlat') || hasPositive(mods, 'cargoCapPct')) return 'Cargo pod';
-  if (hasPositive(mods, 'shieldFlat') || hasPositive(mods, 'shieldRegenFlat')) return 'Shield booster';
-  if (hasPositive(mods, 'weaponHeatDissipPct')) return 'Heat sink';
-  if (hasPositive(mods, 'boostTopSpeedPct') || mods.boostDurS) return 'Afterburner';
-  // An engine is a Drive first. Most engines author `turnMult: 1` (the stock value); treating that
-  // as a positive manoeuvre multiplier named every engine "Manoeuvre kit" and hid the Drive family.
+  // A slot's own kind: whatever it tunes, a drive is a Drive and thrusters are Thrusters.
   if (def.slotType === 'engine') return 'Drive';
-  if (changesMultiplier(mods, 'turnMult') || changesMultiplier(mods, 'strafeMult')
-    || changesMultiplier(mods, 'brakeMult') || mods.heroManeuver) return 'Manoeuvre kit';
-  if (hasPositive(mods, 'topSpeed') || hasPositive(mods, 'accelMult') || hasPositive(mods, 'travelCeilingMult')) return 'Drive tune';
-  if (hasPositive(mods, 'loadCapacityMult') || hasPositive(mods, 'pylonPairs') || hasPositive(mods, 'impulseChargeCapacity')
-    || mods.bombPropulsion) return 'Ordnance rack';
-  if (hasPositive(mods, 'pullCollector') || hasPositive(mods, 'lootMagnetRange')) return 'Collector';
-  if (hasPositive(mods, 'bioFilterMult') || mods.stealthBioMult || mods.quarantineLocker) return 'Bio filter';
-  if (mods.coherenceMeter || mods.filamentContrast || mods.containmentSeal || mods.precursorHandshake
-    || mods.latticeCoupler || mods.quietEquation) return 'Survey kit';
+  if (def.slotType === 'thruster') return 'Thrusters';
+  if (def.slotType === 'shield') return 'Shield';
+  if (def.slotType === 'cargo') return 'Hold';
+  if (def.slotType === 'mining') return 'Mining tool';
+  if (hasPositive(mods, 'hullRepairOOC') || mods.repairDockedDrones) return 'Repair rig';
+  if (mods.cloakBaseRadius) return 'Cloak';
+  if (hasPositive(mods, 'scannerCloak')) return 'Scrambler';
+  if (hasPositive(mods, 'stealthBioMult')) return 'Stealth mask';
+  if (mods.pointDefense) return 'Point defence';
+  if (mods.hullPurgeRing) return 'Hull purge';
+  if (hasPositive(mods, 'damageReductionPct') || hasPositive(mods, 'hullFlat')) return 'Armour';
+  if (hasPositive(mods, 'shieldFlat') || hasPositive(mods, 'shieldRegenFlat')) return 'Shield';
+  // A part that cools the guns is a heat sink even when it toughens them too.
+  if (hasPositive(mods, 'weaponHeatDissipPct')) return 'Heat sink';
+  if (hasPositive(mods, 'weaponRangePct') || hasPositive(mods, 'weaponDmgPct')) return 'Fire control';
+  // The boost ram family: each is a weapon that rides the boost.
+  if (mods.hullBurst) return BOOST_RAM_ROLES[mods.hullBurst] || 'Boost ram';
+  if (hasPositive(mods, 'ramDamageDealtMult')) return hasPositive(mods, 'boostTopSpeedPct') ? 'Ram drive' : 'Ram plate';
+  if (hasPositive(mods, 'boostTopSpeedPct') || mods.boostDurS) return 'Afterburner';
+  if (mods.repulsionTrap) return 'Shove trap';
+  if (hasPositive(mods, 'pylonPairs')) return 'Barrier';
+  if (hasPositive(mods, 'impulseChargeCapacity')) return 'Charge rack';
+  if (hasPositive(mods, 'pullCollector') || hasPositive(mods, 'lootMagnetRange') || hasPositive(mods, 'magnetRange')) return 'Collector';
+  if (hasPositive(mods, 'richCoreRingPctBonus')) return 'Drill amp';
+  if (hasPositive(mods, 'radarRangePct') || hasPositive(mods, 'scanRangeMult') || hasPositive(mods, 'scannerRadiusMult')
+    || hasPositive(mods, 'revealCargo') || hasPositive(mods, 'scanRpBonus') || mods.echoRecorder || mods.triangulation
+    || mods.marketIntel || mods.hostMapReveal || mods.relayNeedle || mods.anomalyPingReduction
+    || mods.pingPersistMult || mods.overusePingThreshold) return 'Sensor';
+  if (hasPositive(mods, 'bioScanTier')) return 'Bio scanner';
+  if (hasPositive(mods, 'bioFilterMult') || mods.quarantineLocker) return 'Bio filter';
+  if (mods.coherenceMeter || mods.filamentContrast || mods.quietEquation) return 'Survey kit';
+  if (mods.containmentSeal) return 'Seal kit';
+  if (mods.precursorHandshake || mods.latticeCoupler) return 'Machine kit';
   if (mods.captureSurvivalMult) return 'Capture cradle';
-  if (mods.relayNeedle || mods.heatLure) return 'Beacon';
-  if (mods.repulsionTrap) return 'Repulsor trap';
+  if (mods.heatLure) return 'Decoy';
   if (mods.swingDrive) return 'Swing drive';
   if (mods.phaseBlink) return 'Blink drive';
+  if (mods.heroManeuver) return 'Stunt drive';
   if (mods.countermeasure) return 'Countermeasure';
-  if (hasPositive(mods, 'ramDamageDealtMult')) return 'Ram plate';
-  if (mods.hullBurst) return 'Hull burst';
-  if (hasPositive(mods, 'richCoreRingPctBonus')) return 'Drill amp';
-  if (mods.anomalyPingReduction || mods.pingPersistMult || mods.overusePingThreshold) return 'Survey kit';
-  if (mods.starterSafe) return 'Starter kit';
-  switch (def.slotType) {
-    case 'engine': return 'Drive';
-    case 'thruster': return 'Thrusters';
-    case 'shield': return 'Shield';
-    case 'cargo': return 'Hold';
-    case 'mining': return 'Mining tool';
-    case 'weapon': return 'Weapon';
-    default: break;
-  }
-  // The remainder carry their identity in the authored name (claw anchor, twin mount, proof kit).
-  const name = String(def.name || '');
-  if (/anchor|claw/i.test(name)) return 'Anchor';
-  if (/twin mount|multi.?mount/i.test(name)) return 'Mount rig';
-  if (/proof|evidence|recorder/i.test(name)) return 'Evidence kit';
-  if (/intrusion|mask/i.test(name)) return 'Intrusion rig';
-  if (/quarantine|seal/i.test(name)) return 'Seal kit';
-  if (/cartograph|survey|cartography|spectral/i.test(name)) return 'Survey kit';
-  if (/lure|decoy/i.test(name)) return 'Decoy beacon';
-  if (/patch|purge/i.test(name)) return 'Repair rig';
-  if (/afterburner|splitburner/i.test(name)) return 'Afterburner';
-  if (/payload/i.test(name)) return 'Warhead core';
-  if (/charge/i.test(name)) return 'Ordnance rack';
-  if (/cloak/i.test(name)) return 'Cloak';
-  if (/magnet/i.test(name)) return 'Collector';
+  if (hasPositive(mods, 'cargoFlat') || hasPositive(mods, 'cargoCapPct')) return 'Hold';
+  if (changesMultiplier(mods, 'turnMult') || changesMultiplier(mods, 'strafeMult')
+    || changesMultiplier(mods, 'brakeMult')) return 'Manoeuvre kit';
+  if (hasPositive(mods, 'topSpeed') || hasPositive(mods, 'accelMult') || hasPositive(mods, 'travelCeilingMult')) return 'Drive tune';
   return 'Utility';
 }
 
@@ -269,7 +300,7 @@ export function intentForPart(def, kind) {
   if (!def) return 'work';
   const mods = modsOf(def);
   if (kind === 'weapon') {
-    if (WEAPON_ROLE_OVERRIDES[def.id]) return 'fight';
+    if (FIGHT_TOOLS.has(def.id)) return 'fight';
     if (finite(def.dmg, 0) <= 0 || def.utilityVerb) return 'work';
     return 'fight';
   }
@@ -282,30 +313,28 @@ export function intentForPart(def, kind) {
   // The attack-rig family changes what a hit does; that is Fight work even though it bolts into a
   // utility slot. Its own role map above says which part of the hit it changes.
   if (attackTraitFor(def)) return 'fight';
+  // A boost ram, a ram plate and a barrier are how you hit things: Fight, not Move or Survive.
+  if (mods.hullBurst || hasPositive(mods, 'ramDamageDealtMult') || hasPositive(mods, 'pylonPairs')) return 'fight';
   // Jumping is travel: Move, not the utility slot's default Work. A heat sink exists to keep guns
   // firing; it is Fight support, not a work tool.
   if (mods.jumpDriveTier) return 'move';
   if (hasPositive(mods, 'weaponHeatDissipPct')) return 'fight';
   // Towing and line work is a job, not cargo: the Line is how you move someone else's hull.
-  if (mods.lineHeadId || mods.masslineHeadId || hasPositive(mods, 'magnetRange') || hasPositive(mods, 'tetherSpoolMult')
+  if (mods.lineHeadId || mods.masslineHeadId || hasPositive(mods, 'tetherSpoolMult')
     || hasPositive(mods, 'tetherReelRateMult') || mods.towFlail || mods.resonantMassline
     || mods.tractorWholeWrecks) return 'work';
   if (hasPositive(mods, 'damageReductionPct') || hasPositive(mods, 'shieldFlat') || hasPositive(mods, 'shieldRegenFlat')
-    || hasPositive(mods, 'hullFlat') || hasPositive(mods, 'hullRepairOOC') || mods.hullBurst
+    || hasPositive(mods, 'hullFlat') || hasPositive(mods, 'hullRepairOOC') || mods.repairDockedDrones
     || mods.hullPurgeRing || mods.pointDefense || hasPositive(mods, 'bioFilterMult')
     || mods.quarantineLocker) return 'survive';
   if (hasPositive(mods, 'scannerCloak') || mods.countermeasure || hasPositive(mods, 'hiddenCargoPct')
-    || mods.stealthBioMult || mods.heatLure || mods.relayNeedle || mods.cloakBaseRadius) return 'sneak';
-  if (mods.swingDrive || mods.phaseBlink || hasPositive(mods, 'ramDamageDealtMult') || hasPositive(mods, 'boostTopSpeedPct')
-    || hasPositive(mods, 'turnMult') || hasPositive(mods, 'strafeMult') || hasPositive(mods, 'brakeMult')
-    || mods.heroManeuver) return 'move';
+    || hasPositive(mods, 'stealthBioMult') || mods.heatLure || mods.cloakBaseRadius) return 'sneak';
+  if (mods.swingDrive || mods.phaseBlink || mods.heroManeuver || hasPositive(mods, 'boostTopSpeedPct')
+    || changesMultiplier(mods, 'turnMult') || changesMultiplier(mods, 'strafeMult') || changesMultiplier(mods, 'brakeMult')) return 'move';
   if (hasPositive(mods, 'cargoFlat') || hasPositive(mods, 'cargoCapPct') || hasPositive(mods, 'pullCollector')
-    || hasPositive(mods, 'lootMagnetRange') || hasPositive(mods, 'droneBay')) return 'carry';
-  if (mods.piercingCore || mods.forkedCore || mods.bankShot || mods.smartBank || mods.ionPayload
-    || mods.incendiaryPayload || mods.gravityTag || mods.relayArc || mods.bankRelay || mods.conductivePath
-    || mods.cryoPayload || mods.cryoGyros || mods.heraldFan || mods.stormCarom || hasPositive(mods, 'weaponDmgPct')
-    || hasPositive(mods, 'loadCapacityMult') || hasPositive(mods, 'impulseChargeCapacity') || hasPositive(mods, 'pylonPairs')
-    || mods.pointDefense) return 'fight';
+    || hasPositive(mods, 'lootMagnetRange') || hasPositive(mods, 'magnetRange')) return 'carry';
+  // Guns that reach farther or hit harder, and racks of throwable charges, are Fight work.
+  if (hasPositive(mods, 'weaponDmgPct') || hasPositive(mods, 'impulseChargeCapacity')) return 'fight';
   const slotDefault = SLOT_DEFAULT_INTENT[def.slotType] || 'work';
   return slotDefault;
 }
@@ -331,18 +360,21 @@ export function sentenceForPart(def, kind) {
   if (hasPositive(mods, 'boostTopSpeedPct')) return 'One long burn, then a wait before the next.';
   if (hasPositive(mods, 'turnMult') || hasPositive(mods, 'strafeMult') || hasPositive(mods, 'brakeMult')) return 'Changes how the hull turns, slides and stops.';
   if (hasPositive(mods, 'topSpeed') || hasPositive(mods, 'accelMult')) return 'Changes how hard you push and how fast you can run.';
-  if (hasPositive(mods, 'scannerCloak')) return 'Hides you from the instruments that would find you.';
+  // A scrambler is customs-scan gear: nothing in flight reads it (systems/economy.js owns the scan odds).
+  if (hasPositive(mods, 'scannerCloak')) return 'Lowers the chance that a customs scan of your hold finds contraband.';
   if (mods.pointDefense) return 'Shoots down what gets too close.';
   if (role === 'Anchor') return 'Holds the hull against a shove, a tow or a current.';
-  if (role === 'Mount rig') return 'Carries more than one gun on the same hardpoint.';
+  if (role === 'Shot rig') return 'Changes what your shots do on their way to the target.';
   if (role === 'Warhead core') return 'Changes what a hit leaves behind.';
+  if (role === 'Boost ram') return 'Boost to arm the nose: ram with it while the boost lasts.';
   if (role === 'Survey kit') return 'Finds what the ordinary instruments miss.';
+  if (role === 'Machine kit') return 'Speaks to machine sites for you.';
   if (role === 'Evidence kit') return 'Records what happened, and who did it.';
   if (role === 'Intrusion rig') return 'Gets you in without announcing the door.';
   if (role === 'Seal kit') return 'Keeps the bad air, the spores or the law out.';
-  if (role === 'Decoy beacon') return 'Puts a false reading where you are not.';
+  if (role === 'Decoy') return 'Puts a false reading where you are not.';
   if (role === 'Repair rig') return 'Puts the hull back together while you are out of the fight.';
-  if (role === 'Ordnance rack') return 'Carries more of what you throw, or throws it further.';
+  if (role === 'Charge rack') return 'Carries more of what you throw.';
   if (role === 'Collector') return 'Pulls what you fly past into the hold.';
   if (role === 'Afterburner') return 'One long burn, then a wait before the next.';
   if (role === 'Manoeuvre kit') return 'Changes how the hull answers the stick.';
@@ -359,7 +391,8 @@ export function sentenceForPart(def, kind) {
  * Everything a surface needs to explain one part.
  *
  * @param {string} id
- * @returns {null | Readonly<{id, name, kind, role, sentence, tier, tierNumber, intent, intentLabel, previewId, previewState}>}
+ * @returns {null | Readonly<{id, name, kind, role, sentence, tier, tierNumber, intent, intentLabel,
+ *   previewId, previewState, weaponFigures}>}
  */
 export function partFacts(id) {
   if (!id) return null;
@@ -385,7 +418,9 @@ export function partFacts(id) {
     intentLabel: intent.label,
     previewId,
     previewState: previewId ? 'ready' : 'not-built',
-    weaponFigures: weapon ? formatWeaponShopFigures(weapon) : null,
+    // Gun figures (rate, punch, reach, kick, burst) describe something that fires. A built-in that
+    // is not a gun — the Hull Accretion growth — has no reach and prints none, not "0 m".
+    weaponFigures: weapon && finite(weapon.range, 0) > 0 ? formatWeaponShopFigures(weapon) : null,
   });
 }
 
