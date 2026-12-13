@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { corsairWingCue, corsairWingDecision } from '../src/ai/corsairWing.js';
-import { ContactKind, ManeuverKind, ObjectiveKind } from '../src/ai/contracts.js';
+import { corsairWingCue, corsairWingPass } from '../src/ai/corsairWing.js';
+import { ContactKind, ObjectiveKind } from '../src/ai/contracts.js';
 import { CombatDoctrineRuntime } from '../src/ai/combatDoctrine.js';
 import { applyMindAwareFiringIntent } from '../src/systems/tacticalAI.js';
 import { committedAttackLaneReceipt } from '../src/render/vfx/actionEventRecipes.js';
@@ -17,16 +17,17 @@ test('four Corsairs commit to five places and fire parallel past a pilot in the 
   bus.emit('entity:killed', { id: middle.id });
   const live = wing.filter(member => member.alive);
   step(CORSAIR_WING_BREAK_TICKS);
-  const decisions = live.map(e => corsairWingDecision({ entityId: e.id,
-    directive: { objective: { targetId: pilot.id, kind: ObjectiveKind.FOCUS, targetObserved: true } } }, state, e.id));
-  const heading = decisions[0].maneuver.faceAngle;
+  const decisions = live.map(e => ({ entityId: e.id,
+    directive: { objective: { targetId: pilot.id, kind: ObjectiveKind.FOCUS, targetObserved: true } } }));
+  const heading = corsairWingPass(live[0], state.tick).angle;
   for (const [i, decision] of decisions.entries()) {
     const e = live[i];
-    assert.equal(decision.maneuver.kind, ManeuverKind.FORMATION);
-    assert.equal(decision.maneuver.faceAngle, heading);
+    const pass = corsairWingPass(e, state.tick);
+    assert.equal(pass.angle, heading);
+    assert.equal(corsairWingPass(e, pass.expiresAt), null);
     applyMindAwareFiringIntent(decision, state);
     assert.equal(e.data.intent.fire, false, 'a ship flying to its slot cannot spray through the gap');
-    Object.assign(e.pos, decision.maneuver.formationSlot);
+    e.pos.x = pass.x; e.pos.z = pass.z;
     e.rot = heading;
   }
   const a = live[1].pos, b = live[2].pos;

@@ -117,6 +117,31 @@ export function packArchetypeFor(enemyId) {
   return typeof enemyId === 'string' ? PACK_ARCHETYPES[enemyId] || null : null;
 }
 
+// The round planner can give one hull a different job. Keep its stamped
+// combat doctrine and the encounter's attack clock, even for a lone survivor.
+const capital = row({ ...PACK_ARCHETYPES.lancer_sniper, capital: true,
+  doctrineId: 'capital_broadside', dodgeTier: 'heavy', ringWU: 330, separationWU: 125 });
+const wing = row({ ...PACK_ARCHETYPES.corsair_raider, attack: 'gun_pass',
+  doctrineId: 'brawler_commit', flankCover: false, separationWU: 50 });
+const breaker = row({ ...PACK_ARCHETYPES.corsair_raider, attack: 'gun_pass',
+  doctrineId: 'shield_breaker' });
+const screen = row({ ...PACK_ARCHETYPES.choir_zealot, useDoctrine: true, speed: 55 });
+
+export function swarmCommandRole(data, kind) {
+  if (!data.boss && data.runRole !== 'elite') return null;
+  if (data.nemesis || data.swarmChoirSinger) return null;
+  const doctrine = data.ai.combatDoctrineId;
+  if (data.missionTag === 'capital_boss') return capital;
+  if (data.missionTag || (data.swarmBossWing && data.swarmBossWing !== 'corsair_wing')) return null;
+  if (kind === 'pd_screen_escort' && doctrine === 'escort_screen') return screen;
+  if (kind === 'corsair_raider') {
+    if (data.swarmBossWing === 'corsair_wing' && doctrine === 'brawler_commit') return wing;
+    if (doctrine === 'shield_breaker') return breaker;
+  }
+  const role = packArchetypeFor(kind);
+  return role && role.doctrineId === doctrine ? role : null;
+}
+
 // Civilian routes and station patrols steer through the same local clearance check.
 
 export const TRAFFIC_COURSE = Object.freeze({

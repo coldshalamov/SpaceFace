@@ -43,7 +43,9 @@ import {
   chooseDirection, favorOpenShoulder,
 } from './steer.js';
 import { announcePackWindup, announcePackPhase, announceSearch, announceWoundedFallback, packTellTicks } from './effects.js';
-import { packArchetypeFor, PACK_FIRE_PHASE_BY_DOCTRINE } from '../../data/aiBehaviours.js';
+import { capitalBossOrder } from '../capitalBossOrders.js';
+import { corsairWingPass } from '../corsairWing.js';
+import { packArchetypeFor, swarmCommandRole, PACK_FIRE_PHASE_BY_DOCTRINE } from '../../data/aiBehaviours.js';
 import { applyAIFiringIntent, clearAIFiringIntent } from '../../systems/aiFireIntent.js';
 import { playerFixFor, AWARENESS_SEARCH_S } from '../playerAwareness.js';
 import { cloakRuntimeFor } from '../../systems/cloak.js';
@@ -208,17 +210,20 @@ export class FighterCast {
       let row = e && this.rows.get(e);
       if (row || controlled || held || sector || (allowPack && d?.runCohort === 'survival' && ai)) {
         const scripted = !!(ai?.squadRecipe && !ai.autoSquadRecipe);
+        const command = allowPack && allowDoctrine && d?.runCohort === 'survival' && ai
+          && e.type === 'ship' && e.alive !== false && e.id !== state.playerId
+          ? swarmCommandRole(d, kind) : null;
         const owner = controlled ? 'counterplay' : held ? 'grip'
-          : sector || (allowPack && packAvailable(state, e)) ? 'pack' : 'stack';
+          : command || sector || (allowPack && packAvailable(state, e)) ? 'pack' : 'stack';
         if (!row || row.id !== e.id || row.generation !== e.occupantGeneration || row.ai !== ai
-          || row.kind !== kind || row.owner !== owner || row.scripted !== scripted
+          || row.kind !== kind || row.command !== command || row.owner !== owner || row.scripted !== scripted
           || row.doctrine !== ai?.combatDoctrineId || row.allowDoctrine !== allowDoctrine) {
-          const arch = owner === 'pack' ? eligibleRole(kind, ai) : null;
+          const arch = owner === 'pack' ? command || eligibleRole(kind, ai) : null;
           const role = arch?.useDoctrine && !allowDoctrine ? null : arch;
           if (!row && role?.useDoctrine) transfer?.(e, role);
           if (row && (row.owner !== owner || row.arch !== role || row.ai !== ai
             || row.generation !== e.occupantGeneration)) transfer?.(e);
-          row = { entity: e, id: e.id, generation: e.occupantGeneration, ai, kind, owner, scripted,
+          row = { entity: e, id: e.id, generation: e.occupantGeneration, ai, kind, owner, scripted, command,
             doctrine: ai?.combatDoctrineId, allowDoctrine, arch: role, slotIndex: -1 };
           this.rows.set(e, row);
           if (held) holdFire(e);
@@ -424,7 +429,7 @@ export class AICoreBrain {
       }
       rec.seen = tick;
       rec.slotIndex = row.slotIndex;
-      if (arch.useDoctrine) doctrineRows.push(rec);
+      if (arch.useDoctrine && !(arch.capital && capitalBossOrder(state, e.id)?.scoreOwnsAttacks)) doctrineRows.push(rec);
       if (units.length && units[units.length - 1].id > rec.id) sorted = false;
       if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) anyDodger = true;
       units.push(rec);
@@ -698,6 +703,18 @@ export class AICoreBrain {
       return;
     }
 
+    const score = arch.capital && capitalBossOrder(state, rec.id);
+    if (score?.scoreOwnsAttacks) {
+      // The combat score already owns its tell, target, shot and recovery.
+      // Drive the actual yaw motor even when the order supplies only a heading.
+      if (rec.fire.combatDoctrine) cancelDoctrineRow(rec, ctx, state, tick);
+      this._holdFire(e);
+      this._motor(rec, tick, e, rot, evx, evz, 0, 0,
+        Number.isFinite(score.heading) ? score.heading : rot, false, e.maxSpeed || arch.speed);
+      rec.req = ctx.shapeCapitalMotion(rec.req, state, e);
+      return;
+    }
+
     // What this hull knows: the live player, or — while the player is cloaked beyond this
     // hull's sight — the last known position (src/ai/playerAwareness.js, the one shared rule).
     // Only a cloak can give two observers different fixes. Otherwise the
@@ -723,7 +740,7 @@ export class AICoreBrain {
     const orderedExit = activity?.kind === 'flee';
     const holdFire = normalizeRoe(ai.roe) === RulesOfEngagement.HOLD_FIRE;
     const age = tick - rec.phaseTick;
-    const cruise = arch.speed;
+    const cruise = arch.capital && Number.isFinite(e.maxSpeed) ? e.maxSpeed : arch.speed;
     const strikeSpeed = cruise * arch.strikeSpeedMult;
     // S11: the wave owner's last-few hunt order. Outside the hull's own ring it gives up the
     // role script's orbit/recover geometry and flies the pilot down at boost speed; inside the
@@ -913,7 +930,16 @@ export class AICoreBrain {
     let goalX = 0; let goalZ = 0;
     const doctrine = arch.useDoctrine ? rec.fire.combatDoctrine : null;
     const crossing = raider && doctrine?.aimCommit;
-    if (crossing) {
+    const wingPass = corsairWingPass(e, tick);
+    if (wingPass) {
+      if (!decide && doctrine) ctx.refreshFire(rec.fire, e, state, tick, ctx.bus);
+      // Fly back to the original seat. A kill leaves a real gap in the volley.
+      const gx = wingPass.x - ex, gz = wingPass.z - ez;
+      const distance = Math.hypot(gx, gz);
+      goalX = gx / (distance || 1); goalZ = gz / (distance || 1);
+      writeInterest(interest, goalX, goalZ, 1.6 * w.goal, 0.05);
+      speed = Math.min(cruise, distance * 2);
+    } else if (crossing) {
       // Fly down the same line that was announced. The existing doctrine
       // can wave off an early dodge. A late one leaves the flank exposed.
       faceX = goalX = Math.cos(crossing.bearing);
@@ -1189,7 +1215,7 @@ export class AICoreBrain {
     if (holdsPost && doctrine?.aimCommit && !routed && tick >= rec.dodgeUntil) {
       // The muzzle settles on its announced line. A thrown body can still force a dodge.
       vdx = 0; vdz = 0;
-    } else if (rec.phase === PACK_PHASE.APPROACH || (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'gun_hold')) {
+    } else if (!wingPass && (rec.phase === PACK_PHASE.APPROACH || (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'gun_hold'))) {
       vdx += pvx * 0.6; vdz += pvz * 0.6;
     }
     // Surface governor: toward every nearby solid, the commanded closing speed may never exceed
@@ -1216,7 +1242,9 @@ export class AICoreBrain {
     rec.brakeForSurface = brakeForSurface;
 
     // ---- facing: predictive aim while armed, flight direction otherwise ---------------------
-    if (doctrine?.aimCommit) {
+    if (wingPass) {
+      faceX = wingPass.rightZ; faceZ = -wingPass.rightX;
+    } else if (doctrine?.aimCommit) {
       if (!crossing) {
         faceX = Math.cos(doctrine.aimCommit.bearing);
         faceZ = Math.sin(doctrine.aimCommit.bearing);
@@ -1231,7 +1259,8 @@ export class AICoreBrain {
     this._motor(rec, tick, e, rot, evx, evz, vdx, vdz, Math.atan2(faceZ, faceX),
       rec.phase === PACK_PHASE.STRIKE || tick < rec.dodgeUntil,
       huntingApproach ? cruise * HUNT_SPEED_MULT : cruise,
-      huntingApproach);
+      huntingApproach && !wingPass);
+    if (arch.capital) rec.req = ctx.shapeCapitalMotion(rec.req, state, e);
 
     // ---- fire: the shared gate decides every shot -------------------------------------------
     // The full gate (authority, lead, friendly lane, optic lane, line of sight) is the costly

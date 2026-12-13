@@ -20,7 +20,6 @@ import { foundryCapitalSeat, foundryGateHold, foundryPressApproachPoint } from '
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
-import { corsairWingDecision } from '../ai/corsairWing.js';
 import { crossingRecipe } from '../ai/core/geometry.js';
 import {
   ManeuverKind,
@@ -476,7 +475,7 @@ export function createTacticalAISystem({
   // Production only — injected-port fixtures keep their historical stack-only behavior.
   let pack = null;
   const packCtx = {
-    bus: null, levelRoute, levelHold, publishDoctrine, sensors: null, doctrines: null, restoredFighters: null,
+    bus: null, levelRoute, levelHold, publishDoctrine, shapeCapitalMotion, refreshFire: effects.fire, sensors: null, doctrines: null, restoredFighters: null,
     isLineDart: e => ctxRef?.registry?.get?.('impulseCharges')?.isLineDart?.(e),
   };
 
@@ -530,7 +529,7 @@ export function createTacticalAISystem({
       ports,
       config: runtimeConfig,
       shapeBehavior: (behavior, entityId) => shapeIntroDartApproach(
-        corsairWingDecision(palletJackDecision(behavior, state, entityId), state, entityId), state, entityId,
+        palletJackDecision(behavior, state, entityId), state, entityId,
       ),
     });
     bindHullResolver(stack);
@@ -539,6 +538,13 @@ export function createTacticalAISystem({
   }
 
   const capitalLegPoint = { x: 0, z: 0, speed: Infinity };
+  function shapeCapitalMotion(request, state, actor) {
+    const shaped = shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(request, state), state);
+    if (actor?.data?.missionTag === 'capital_boss' && state && foundryCapitalSeat(state, actor, capitalLegPoint)) {
+      return shapeLevelTransitRequest(shaped, state, actor, capitalLegPoint);
+    }
+    return shaped;
+  }
   function heavyAwareManeuverPort(basePort, stateProvider) {
     if (!basePort || typeof basePort.request !== 'function') return basePort;
     // LEAN-SIM A2: the steering motor's live controls pass the same heavy rule (flag off: unused).
@@ -549,13 +555,7 @@ export function createTacticalAISystem({
         const actor = entityForManeuver(state, request && request.entityId);
         const sensorPort = sensors || ctxRef?.helpers?.aiSensors;
         const informed = adventureManeuverFor(request, state, actor, sensorPort, frame);
-        const shaped = shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(informed, state), state);
-        // FOUNDRY-HALL-1: a capital boss in a closed level flies its arrival / re-seat leg.
-        if (actor && actor.data && actor.data.missionTag === 'capital_boss' && state
-          && foundryCapitalSeat(state, actor, capitalLegPoint)) {
-          return basePort.request(shapeLevelTransitRequest(shaped, state, actor, capitalLegPoint));
-        }
-        return basePort.request(shaped);
+        return basePort.request(shapeCapitalMotion(informed, state, actor));
       },
     };
   }

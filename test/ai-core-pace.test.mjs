@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { combat } from '../src/systems/combat.js';
+import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
+import { capitalBossOrder } from '../src/ai/capitalBossOrders.js';
 import { createSimulation } from '../src/core/sim.js';
 import { advanceFixedTimestep } from '../src/core/simulationRunner.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
@@ -14,14 +17,14 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 
 // Play the Wing's real opener through the production scheduler. Sample the
 // physics port before integration so another owner's cadence cannot mask a gap.
-function fly(frameTicks, pace) {
-  const seed = 4242, wave = 10, arenaId = 'helios_core';
+function fly(frameTicks, pace, wave = 10) {
+  const seed = 4242, arenaId = 'helios_core';
   const encounter = [], samples = [], cues = [];
-  const sim = createSimulation({ seed, systems: [spawnBudget, createTacticalAISystem(),
+  const sim = createSimulation({ seed, systems: [spawnBudget, combat, createTacticalAISystem(),
     { ...aiEncounter, update(dt, state) {
       encounter.push([state.tick, dt]);
       aiEncounter.update.call(this, dt, state);
-    } }, aiPorts, survivalWave, swarmBossTricks] });
+    } }, aiPorts, survivalWave, swarmBossTricks, createProductionCapitalBossEncounters()] });
   const { state, helpers, bus, registry } = sim;
   try {
     state.mode = 'flight';
@@ -35,13 +38,32 @@ function fly(frameTicks, pace) {
     bus.emit('run:wavePlanned', { wave, plan: planWave({ seed, arenaId, wave, ruleset: 'swarm' }) });
     bus.emit('run:waveStarted', { wave });
     const ai = registry.get('tacticalAI');
+    if (wave !== 10) {
+      const phases = new Set(), kinds = new Set();
+      for (let t = 0; t < 720; t++) {
+        sim.step(1 / 60);
+        assert.equal(ai.stack?.lastResult?.decisions.length || 0, 0, 'no duplicate squad decisions in wave ' + wave);
+        for (const e of state.entityList) {
+          if (!e.alive || e.type !== 'ship' || !e.data?.boss) continue;
+          const row = ai.pack?.records.get(e.id);
+          if (!row) continue; // wave owner can spawn after the tactical step
+          kinds.add(e.data.lootTableId);
+          const order = capitalBossOrder(state, e.id);
+          if (!order?.scoreOwnsAttacks) continue;
+          phases.add(order.phase);
+          assert.ok(Number.isFinite(row.req?.torqueYaw));
+          assert.ok(!e.data.intent?.fire, 'a score may never double-fire a stock broadside');
+        }
+      }
+      return { phases, kinds };
+    }
     let bank = 0;
     for (let frame = 0; samples.length < 120 && frame < 180; ++frame) {
       state.simCatchupIndex = 0;
       const result = advanceFixedTimestep(bank, frameTicks / 60, pace, dt => {
         if (samples.length >= 120) return false;
         sim.step(dt);
-        const decisions = ai.inspect()?.lastResult?.decisions || [];
+        assert.equal(ai.stack?.lastResult?.decisions.length || 0, 0);
         const rows = [];
         for (const e of state.entityList) {
           if (e.data?.runCohort !== 'survival' || e.type !== 'ship') continue;
@@ -54,10 +76,10 @@ function fly(frameTicks, pace) {
             e.rot = Math.PI;
           }
           const row = helpers.aiCore?.records.get(e.id);
-          const plan = decisions.find(d => d.entityId === e.id);
+          if (state.tick > 1) assert.ok(row, kind);
           const control = consumePhysicsCommand(e)?.control;
-          rows.push([kind, e.id, row?.phase ?? plan?.combatDoctrine?.phase,
-            row?.fire.directive.objective.targetId ?? plan?.directive?.objective?.targetId,
+          rows.push([kind, e.id, row?.phase,
+            row?.fire.directive.objective.targetId,
             !!e.data.intent?.fire, control?.force.x, control?.force.z, control?.torque.y]);
         }
         samples.push(rows);
@@ -86,5 +108,15 @@ test('the Wing and its chaff think, warn and steer on the same ticks through slo
     assert.deepEqual(slow.encounter, normal.encounter, '10 Hz encounter time is neither dropped nor duplicated');
     assert.deepEqual(slow.cues, normal.cues);
     for (let i = 0; i < 120; ++i) assert.deepEqual(slow.samples[i], normal.samples[i], `tick ${i + 1} pace ${pace}`);
+  }
+});
+
+test('capital scores own the tell and strike while every champion and escort has one helm', () => {
+  for (const [wave, kind] of [[5, 'dreadnought_boss'], [15, 'mirrorjaw_foreman'], [20, 'yardmaster'],
+    [25, 'the_anvil'], [30, 'forge_regent']]) {
+    const { phases, kinds } = fly(1, 1, wave);
+    assert.ok(kinds.has(kind), kind);
+    if (wave === 25) assert.ok(kinds.has('pd_screen_escort') && kinds.has('bruiser_brawler'));
+    assert.ok(phases.has('tell') && phases.has('active'), kind + ' ' + [...phases]);
   }
 });
