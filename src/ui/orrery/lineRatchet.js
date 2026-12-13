@@ -198,6 +198,11 @@ export function createLineRatchet({ visor = false } = {}) {
   let lastEsc = -1;
   let lastReadKey = '';
   let underPawl = 0;
+  // A reading is real once it comes from the progression bag. The HUD mounts (and arrives) before
+  // the first frame that carries the bag — the worker view mirrors it a frame or two later — so
+  // the first real reading seats silently, and the arrival run-up waits for it.
+  let seated = false;
+  let runUpOwed = false;
   const reading = {};
 
   const paintTeeth = (n) => {
@@ -236,11 +241,24 @@ export function createLineRatchet({ visor = false } = {}) {
     }
   };
 
+  /** The self-test: the pawl runs up from the first tooth, clicking, onto the real reading. */
+  const runUp = () => {
+    if (reducedMotion() || shownTeeth <= 0) return;
+    underPawl = 0;
+    step.set(0, { instant: true });
+    step.set(shownTeeth);
+  };
+
   /** `line` is the progression bag ({ classIndex, tonnageLoggedT }); the ratchet only reads it. */
   function update({ line = null, boost = 0, boosting = false, drive = false } = {}) {
     const r = lineRatchetRead(line, reading);
-    if (r.classIndex !== shownClass) {
-      const up = shownClass > 0 && r.classIndex > shownClass;
+    const real = !!line;
+    const firstReal = real && !seated;
+    if (r.classIndex !== shownClass || firstReal) {
+      // Only a class change between two real readings is a class-up worth a ring; the first real
+      // reading (or one after the bag went missing) seats whatever class it carries, quietly.
+      const up = seated && real && r.classIndex > shownClass;
+      seated = real;
       shownClass = r.classIndex;
       setText(numeral, r.label);
       setCssVar(root, '--orr-ratchet-neon', r.color);
@@ -249,6 +267,10 @@ export function createLineRatchet({ visor = false } = {}) {
       underPawl = r.teeth;
       step.set(r.teeth, { instant: true });
       if (up) throwRing();
+      if (firstReal && runUpOwed) {
+        runUpOwed = false;
+        runUp();
+      }
     } else if (r.teeth !== shownTeeth) {
       const back = r.teeth < shownTeeth;
       shownTeeth = r.teeth;
@@ -272,12 +294,10 @@ export function createLineRatchet({ visor = false } = {}) {
     }
   }
 
-  /** The self-test: the pawl runs up from the first tooth, clicking, onto the real reading. */
+  /** The arrival self-test. Owed until the first real reading lands, then played on it. */
   function arrive() {
-    if (reducedMotion() || shownTeeth <= 0) return;
-    underPawl = 0;
-    step.set(0, { instant: true });
-    step.set(shownTeeth);
+    if (seated) runUp();
+    else runUpOwed = true;
   }
 
   return {
