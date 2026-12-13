@@ -1323,7 +1323,9 @@ export function syncAsteroidInstancePool(pool, options = {}) {
       : classifiedRecords
         ? hasDirtyClassifiedRecord(classifiedRecords, pool)
         : true;
-  const retainMembership = !pool.dirty && !classifiedDirty && !cameraDirty;
+  // Moving either camera changes membership, never the rocks' world transforms.
+  pool._reuseRockWorld = !pool.dirty && !classifiedDirty;
+  const retainMembership = pool._reuseRockWorld && !cameraDirty;
   const canReuseStaticSubmission = retainMembership && !pool.motionDirty && !options.poseDirty;
   const stats = pool.stats;
   stats.registered = pool.byEntity.size;
@@ -1490,7 +1492,7 @@ function poseBucketRootsFromTable(pool, bucket) {
   for (let i = 0; i < bucket.records.length; i++) {
     const record = bucket.records[i];
     const root = record.ownerRoot;
-    if (root) poseRootFromTable(feed, record);
+    if (root && poseRootFromTable(feed, record)) root[rockMotionPending] = true;
   }
 }
 
@@ -1598,29 +1600,21 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
     // Per-record leaf.updateWorldMatrix(true, false) re-walks the whole ancestor chain for every
     // record — updateWorldMatrix has no dirty gate. One refresh per root covers its leaves too.
     if (root[rockPoseStamp] !== rockPosePass) {
-      root[rockPoseStamp] = rockPosePass;
       const moved = poseRootFromTable(pool._presentedFeed, record);
-      root[rockPoseChanged] = moved || root[rockMotionPending] || !retained;
+      root[rockPoseChanged] = moved || root[rockMotionPending] || !pool._reuseRockWorld
+        || root[rockPoseStamp] !== rockPosePass - 1;
+      root[rockPoseStamp] = rockPosePass;
       root[rockMotionPending] = false;
       if (root[rockPoseChanged]) root.updateWorldMatrix(true, true);
     }
-    // The roster and both frusta are unchanged. A tick that only moved other
-    // bodies cannot change this leaf's eligibility, pose or stable slot. When
-    // an earlier member left, compact the survivor normally into its new slot.
-    if (!root[rockPoseChanged]) {
-      if (previous < 0) continue;
-      if (previous === submitted && bucket.submittedRecords[submitted] === record) {
-        if (pool.appearanceQueue.size && pool.appearanceQueue.has(root[ROCK_APPEARANCE])) {
-          writeRockAppearance(bucket.mesh, dynamicBufferOwner, submitted, record);
-        }
-        record.slot = submitted++;
-        continue;
-      }
-    }
+    const sameSlot = !root[rockPoseChanged] && previous === submitted
+      && bucket.submittedRecords[submitted] === record;
+    if (retained && !root[rockPoseChanged] && previous < 0) continue;
     // With no live shadow ortho the upload cannot move a readable texel anyway, so records
     // stay shadow-relevant whenever the shadow frustum was not tested.
     let recordInShadow = true;
-    if (viewFrustumReady || shadowFrustumReady) {
+    const classify = !retained || !sameSlot;
+    if (classify && (viewFrustumReady || shadowFrustumReady)) {
       const geometry = leaf.geometry;
       if (!geometry || !geometry.attributes || !geometry.attributes.position) continue;
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
@@ -1632,11 +1626,20 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
       const inShadow = shadowFrustumReady && _shadowFrustum.intersectsSphere(_worldSphere);
       if (!inView && !inShadow) continue;
       recordInShadow = !shadowFrustumReady || inShadow;
-    } else if (root.userData.asteroidInstanceViewCulled) {
+    } else if (classify && root.userData.asteroidInstanceViewCulled) {
+      continue;
+    }
+    if (classify) stats.matrixEvaluations++;
+    // A pan still tests both frusta. Only a moved rock or a compacted slot
+    // needs a fresh transform and colour in the upload buffer.
+    if (sameSlot) {
+      if (pool.appearanceQueue.size && pool.appearanceQueue.has(root[ROCK_APPEARANCE])) {
+        writeRockAppearance(bucket.mesh, dynamicBufferOwner, submitted, record);
+      }
+      record.slot = submitted++;
       continue;
     }
     const elements = leaf.matrixWorld.elements;
-    stats.matrixEvaluations++;
     const offset = submitted * 16;
     let slotDirty = false;
     for (let component = 0; component < 16; component++) {
@@ -2083,9 +2086,8 @@ function nextPowerOfTwo(value) {
 
 function prepareFrustum(camera, projection, frustum) {
   if (!camera || !camera.projectionMatrix || !camera.matrixWorldInverse) return false;
-  if (typeof camera.updateWorldMatrix === 'function') camera.updateWorldMatrix(true, false);
-  else camera.updateMatrixWorld(true);
-  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  // cameraStateChanged already refreshed Three's view and inverse together.
+  if (!camera.isCamera) camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   frustum.setFromProjectionMatrix(projection);
   return true;
@@ -2252,9 +2254,7 @@ export function runAsteroidInstanceCameraDirtyMicrobench(options = {}) {
       camera.updateMatrixWorld(true);
       // Capture pre-sync dirty via a probe: reset initialized false would cheat. Instead
       // compare cameraState after sync — if reuse path, matrixEvaluations stay 0.
-      const beforeEvals = pool.stats.matrixEvaluations;
       const stats = syncAsteroidInstancePool(pool, { camera, shadowCamera, recordsDirty: false });
-      const evals = (stats && stats.matrixEvaluations | 0) - (beforeEvals | 0);
       // stats.matrixEvaluations is absolute counter reset each sync — read directly.
       if ((stats.matrixEvaluations | 0) > 0) dirtyFrames++;
       matrixEvals += stats.matrixEvaluations | 0;

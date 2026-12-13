@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { displayFixture } from './helpers/displaySample.mjs';
 import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
 import {
-  createAsteroidInstancePool, disposeAsteroidInstancePool, readAsteroidTablePosition, registerAsteroidBaseLeaf, syncAsteroidInstancePool,
+  createAsteroidInstancePool, disposeAsteroidInstancePool, readAsteroidTablePosition, registerAsteroidBaseLeaf, resolveAsteroidInstanceEntityId, syncAsteroidInstancePool,
 } from '../src/render/instanceLayer/instanceLayer.js';
 
 function rock(id, x, z) {
@@ -161,6 +161,45 @@ test('a hidden rock wakes from the table pose, not its stale root transform', ()
     assert.equal(root.position.x, 22);
   } finally {
     display.dispose();
+    disposeAsteroidInstancePool(pool);
+  }
+});
+
+test('a camera pan reuses static transforms and compacts picks while a towed rock moves', () => {
+  const { pool, make, camera } = setup();
+  try {
+    const a = rock(7, -700, 0), b = rock(8, 500, 0);
+    const roots = [make(a, -700, 0), make(b, 500, 0)];
+    const options = { camera, recordsDirty: false, origin: { x: 0, z: 0 },
+      presented: id => ({ ...(id === 7 ? a : b).pos, rot: 0 }) };
+    assert.equal(syncAsteroidInstancePool(pool, options).submitted, 2);
+    const mesh = pool.variants[0].mesh;
+    const pick = slot => resolveAsteroidInstanceEntityId(pool, mesh, slot);
+    assert.equal(pick(1), b.id);
+    let updates = 0;
+    for (const root of roots) {
+      const update = root.updateWorldMatrix;
+      root.updateWorldMatrix = function (...args) { updates++; return update.apply(this, args); };
+    }
+    camera.position.x += 20;
+    assert.equal(syncAsteroidInstancePool(pool, options).matrixUploads, 0);
+    camera.position.x = 600;
+    assert.equal(syncAsteroidInstancePool(pool, options).submitted, 1);
+    assert.equal(updates, 0, 'a cull change alone never recomposes a stationary subtree');
+    assert.equal(pick(0), b.id);
+    assert.equal(pick(1), null);
+    assert.equal(mesh.instanceMatrix.array[12], 500);
+    b.pos.x = 580;
+    options.poseDirty = true;
+    syncAsteroidInstancePool(pool, options);
+    assert.equal(updates, 1, 'only the moving root refreshes');
+    assert.equal(mesh.instanceMatrix.array[12], 580);
+    assert.equal(pick(0), b.id);
+    camera.position.x = 0;
+    assert.equal(syncAsteroidInstancePool(pool, options).submitted, 2);
+    assert.equal(pick(0), a.id);
+    assert.equal(pick(1), b.id);
+  } finally {
     disposeAsteroidInstancePool(pool);
   }
 });
