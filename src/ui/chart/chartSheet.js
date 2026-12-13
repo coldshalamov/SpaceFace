@@ -740,14 +740,15 @@ ${F} .gm-rail-commodity .sf-select__field::before { box-shadow:none !important; 
 ${F} .gm-tabs.k-words { padding:0 0 10px !important; }
 ${F} .gm-tab.k-word { padding:4px 10px !important; border-radius:6px !important; color:${MUTE} !important; font-size:13px !important; font-weight:600 !important; min-height:24px !important; }
 ${F} .gm-tab.k-word:is(:hover, :focus-visible) { color:${INK} !important; background:rgb(255 255 255 / .05) !important; }
-/* Keyboard focus on a tab is a bone ring inside the chip: the tab strip scrolls (an outside ring is
-   clipped), and gold is already the selected tab's own edge. */
-${F} .gm-tab.k-word:focus-visible { outline:2px solid ${INK} !important; outline-offset:-2px !important; }
-/* A holder named in an inspector row is a door: a full 24 px target (inline padding grows the target,
-   not the row). */
-${F} .gm-ins-row-val [data-entity] { padding-block:2px; }
 ${F} .gm-tab.k-word[aria-selected="true"], ${F} .gm-tab.k-word[aria-selected="true"]:is(:hover, :focus-visible) {
   background:${GOLD_TINT} !important; box-shadow:inset 0 0 0 1px ${GOLD} !important; color:${GOLD_TEXT} !important; }
+/* Keyboard focus on a tab is the kit's pale ring set inside the chip (orrery/tokens.js: the strip scrolls
+   and would clip a ring outside it). On the selected tab that ring takes the place of the gold edge,
+   so the ring reads against the tint and not against a second gold line beside it. */
+${F} .gm-tab.k-word[aria-selected="true"]:focus-visible { box-shadow:none !important; }
+/* A holder named in an inspector row is a door: a full 24 px target, with room under it so its focus
+   ring does not lie on the words wrapped below. */
+${F} .gm-ins-row-val [data-entity] { display:inline-block; padding-block:2px; margin-bottom:6px; }
 ${F} .gm-frame-group .gm-frame-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;
   font-size:13px !important; font-weight:600 !important; padding:5px 12px !important; }
 ${F} .gm-frame-group .gm-frame-btn:not(:disabled):is(:hover, :focus-visible) { background:${KEY_HOT} !important; border-color:${LINE} !important; }
