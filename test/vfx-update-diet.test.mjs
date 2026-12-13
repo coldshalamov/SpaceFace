@@ -147,8 +147,14 @@ test('a drifting hull lets the tumble walk sleep; a real tumble wakes it the sam
     'a passive drift sheds nothing, so the tumble walk sleeps instead of running every frame');
   assert.equal(registry.isAwake('tumbleBodyLanguage'), false);
 
-  // The sim starts a tumble: the hot combat mirror names it, the producer bumps the epoch.
-  h.state.combat.tumble = { [String(drifter.id)]: { mode: 'tumbling', spin: 6, startedAt: h.state.simTime } };
+  // The sim announces a tumble (tumbleStates.js publishes this receipt): the bus wakes the walk
+  // and the presentation producer reads the bridged event as a tumble on the same frame.
+  const now = h.state.simTime;
+  h.bus.emit('combat:tumbled', {
+    victimId: drifter.id, attackerId: h.player.id, cause: 'impact', hitSide: 1, leverArm: 4,
+    dirX: 1, dirZ: 0, spin: 6, flipSpin: 6, inDurationS: 0.133, durationS: 1.2,
+    startedAt: now, until: now + 1.2, tick: h.state.tick, time: now,
+  });
   frame(h);
   assert.equal(drifter.presentation.tumble.mode, 'tumbling');
   assert.ok(registry.runsOf('tumbleBodyLanguage') > sleptRuns, 'the tumble wakes the walk on its first frame');
