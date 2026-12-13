@@ -11,8 +11,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { runSession } from '../src/systems/runSession.js';
 import { fields as fieldOwner } from '../src/systems/fields.js';
 import { swarmFortify } from '../src/systems/swarmFortify.js';
@@ -89,10 +87,6 @@ function dist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 function speed(entity) { return Math.hypot(entity.vel?.x ?? 0, entity.vel?.z ?? 0); }
 
 test('Gravity Beacon gathers eight diving Wasp Swarmers onto a ring — none die on the device', async () => {
-  const prevFields = FIELD_FLAGS.enabled;
-  const prevCombat = COMBAT_FLAGS.weaponImpulseConsequences;
-  FIELD_FLAGS.enabled = true;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const sim = await makeSim(90314);
   const killed = [];
   const contacts = [];
@@ -150,8 +144,6 @@ test('Gravity Beacon gathers eight diving Wasp Swarmers onto a ring — none die
     assert.equal(farWasp.alive, false, 'the thrown-body kill path is unchanged');
   } finally {
     sim.dispose();
-    FIELD_FLAGS.enabled = prevFields;
-    COMBAT_FLAGS.weaponImpulseConsequences = prevCombat;
   }
 });
 
@@ -167,10 +159,6 @@ const CONTACT_DEVICES = [
 
 for (const probe of CONTACT_DEVICES) {
   test(`a light hostile pushed into a ${probe.deviceId} bounces — the structure never kills on contact`, async () => {
-    const prevFields = FIELD_FLAGS.enabled;
-    const prevCombat = COMBAT_FLAGS.weaponImpulseConsequences;
-    FIELD_FLAGS.enabled = true;
-    COMBAT_FLAGS.weaponImpulseConsequences = true;
     const sim = await makeSim(91700 + probe.deviceId.length * 13);
     const killed = [];
     const contacts = [];
@@ -215,8 +203,6 @@ for (const probe of CONTACT_DEVICES) {
       }
     } finally {
       sim.dispose();
-      FIELD_FLAGS.enabled = prevFields;
-      COMBAT_FLAGS.weaponImpulseConsequences = prevCombat;
     }
   });
 }

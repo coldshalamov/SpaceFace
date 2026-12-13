@@ -13,7 +13,6 @@ import { setup } from './fixtures/anvil-orchard-custody-source.mjs';
 import { ready } from './fixtures/anvil-orchard-custody-ready.mjs';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 
@@ -44,7 +43,7 @@ async function shockWorld({release=true}={}) {
 }
 
 for(const speed of [5,40,60]) test(`actual native ${speed} WU/s pod contact uses existing collision damage`,async()=>{
-  const prev=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const h=await shockWorld();
   try{
     const cargo=structuredClone(h.sim.state.player.cargo), credits=h.sim.state.player.credits;
@@ -73,14 +72,14 @@ for(const speed of [5,40,60]) test(`actual native ${speed} WU/s pod contact uses
       assert.equal(h.sim.state.entityList.filter(e=>e.alive!==false&&e.data?.commodityId===h.pod.data.commodityId).length,0);
       h.sim.registry.systems[0].lifetimeSweep(0,h.sim.state);assert.equal(h.losses.length,1);
     }
-  } finally{h.close();COMBAT_FLAGS.weaponImpulseConsequences=prev;}
+  } finally{h.close();}
 });
 
 // Rejection tests inject invalid event envelopes only; positive damage above requires
 // a real native contact. A copied identity never serves as a positive fixture.
 for(const refusal of ['stowed','copied','dead','replaced-life','missing-generation','stale-generation','custom-backend','save-cancel','world-replaced'])
   test(`shock refuses ${refusal} without changing finite custody`,async()=>{
-    const prev=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
     const h=await shockWorld({release:refusal!=='stowed'});
     const state=h.sim.state;
     try{
@@ -111,11 +110,11 @@ for(const refusal of ['stowed','copied','dead','replaced-life','missing-generati
       try{h.sim.bus.flush();}finally{h.owner.world=oldWorld;}
       assert.equal(target.hull,100);assert.equal(h.damage.length,0);
       assert.deepEqual(state.sites.anvilOrchard,row);
-    }finally{h.close();COMBAT_FLAGS.weaponImpulseConsequences=prev;}
+    }finally{h.close();}
   });
 
 test('same native contact still shocks the pod when its other endpoint dies before deferred resolution',async()=>{
-  const prev=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const h=await shockWorld();
   try{
     const dir={x:Math.cos(h.frame.rot),z:Math.sin(h.frame.rot)};
@@ -137,11 +136,11 @@ test('same native contact still shocks the pod when its other endpoint dies befo
     assert.equal(killedDuringContact,true);
     assert.equal(h.damage.length,1);assert.ok(h.pod.hull>0 && h.pod.hull<100);
     assert.equal(h.sim.state.sites.anvilOrchard.lots[0].outcome,'retained');
-  }finally{h.close();COMBAT_FLAGS.weaponImpulseConsequences=prev;}
+  }finally{h.close();}
 });
 
 test('native capture generations survive batched emission when a callback replaces a later endpoint',async()=>{
-  const prev=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const h=await shockWorld();
   try{
     const dir={x:Math.cos(h.frame.rot),z:Math.sin(h.frame.rot)};
@@ -176,12 +175,12 @@ test('native capture generations survive batched emission when a callback replac
     assert.equal(observed.length,2,'presentation sees the fresh capture but skips the pre-existing stale receipt');
     assert.deepEqual(observed[1],observed[0],'the historical receipt still names the original contact');
     assert.equal(replacement.hull,100);assert.equal(h.damage.length,0);
-  }finally{h.close();COMBAT_FLAGS.weaponImpulseConsequences=prev;}
+  }finally{h.close();}
 });
 
 for(const boundary of ['ordinary','world-replaced','cancelled'])
 test(`manifest-relative sim.step shock boundary: ${boundary}`,async()=>{
-  const prev=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   let onCompleted=null, completedEvents=0;
   const boundaryObserver={name:'shockBoundaryObserver',init({bus}){
     bus.on('physics:contactsCompleted',()=>{completedEvents++;onCompleted?.();});
@@ -240,5 +239,5 @@ test(`manifest-relative sim.step shock boundary: ${boundary}`,async()=>{
       assert.equal(pod.hull,100);assert.equal(destroyed,0);
       assert.equal(state.sites.anvilOrchard.lots[0].outcome,'retained');
     }
-  }finally{sim.dispose();COMBAT_FLAGS.weaponImpulseConsequences=prev;}
+  }finally{sim.dispose();}
 });

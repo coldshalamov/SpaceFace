@@ -4,7 +4,6 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import {
   combat,
 } from '../src/systems/combat.js';
@@ -81,8 +80,6 @@ test('combat: idle arms quiet latch, dock event wakes, clears, re-arms', () => {
   assert.equal(state.combatRuntime.quietLatched, true);
 });
 
-
-
 // ── mining ──────────────────────────────────────────────────────────────────
 test('mining: idle arms quiet latch, pickup/event/fire wakes, re-arms', () => {
   const { state, bus, ctx, index } = boot();
@@ -120,7 +117,6 @@ test('mining: idle arms quiet latch, pickup/event/fire wakes, re-arms', () => {
   assert.equal(state.miningRuntime.quietLatched, true);
 });
 
-
 // ── wingmen ─────────────────────────────────────────────────────────────────
 test('wingmen: empty fleet latches; ledger row gaining a live id wakes then re-arms', () => {
   const { state, ctx } = boot();
@@ -142,38 +138,32 @@ test('wingmen: empty fleet latches; ledger row gaining a live id wakes then re-a
 
 // ── collisionConsequences ───────────────────────────────────────────────────
 test('collisionConsequences: empty queues latch; stranded pending contact wakes and drains', () => {
-  const prevFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  try {
-    const { state, ctx, helpers } = boot();
-    const npcA = helpers.spawnEntity({
-      type: 'ship', pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 },
-      radius: 8, mass: 10, hull: 50, hullMax: 50, collides: true, team: 1, data: {},
-    });
-    const npcB = helpers.spawnEntity({
-      type: 'ship', pos: { x: 110, z: 0 }, vel: { x: 0, z: 0 },
-      radius: 8, mass: 10, hull: 50, hullMax: 50, collides: true, team: 1, data: {},
-    });
-    collisionConsequences.init(ctx);
-    tick(state, collisionConsequences, 3);
-    assert.equal(state.collisionConsequenceRuntime.quietLatched, true);
+  const { state, ctx, helpers } = boot();
+  const npcA = helpers.spawnEntity({
+    type: 'ship', pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 8, mass: 10, hull: 50, hullMax: 50, collides: true, team: 1, data: {},
+  });
+  const npcB = helpers.spawnEntity({
+    type: 'ship', pos: { x: 110, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 8, mass: 10, hull: 50, hullMax: 50, collides: true, team: 1, data: {},
+  });
+  collisionConsequences.init(ctx);
+  tick(state, collisionConsequences, 3);
+  assert.equal(state.collisionConsequenceRuntime.quietLatched, true);
 
-    // Synthetic wake injection: a deferred craft contact the stranded sweep must resolve.
-    const contactTick = state.tick - 1;
-    collisionConsequences._pendingCraftContacts.set('k0', {
-      key: 'k0', a: npcA, b: npcB,
-      payload: Object.freeze({ tick: contactTick, pos: { x: 0, z: 0 }, normal: { x: 0, z: 1 } }),
-      exchangedMomentum: 12, tick: contactTick, causalProvenance: null,
-    });
-    tick(state, collisionConsequences, 1);
-    assert.equal(state.collisionConsequenceRuntime.quietLatched, false,
-      'queued consequence work must disarm the latch');
-    assert.equal(collisionConsequences._pendingCraftContacts.size, 0, 'stranded contact drained');
-    tick(state, collisionConsequences, 2);
-    assert.equal(state.collisionConsequenceRuntime.quietLatched, true);
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = prevFlag;
-  }
+  // Synthetic wake injection: a deferred craft contact the stranded sweep must resolve.
+  const contactTick = state.tick - 1;
+  collisionConsequences._pendingCraftContacts.set('k0', {
+    key: 'k0', a: npcA, b: npcB,
+    payload: Object.freeze({ tick: contactTick, pos: { x: 0, z: 0 }, normal: { x: 0, z: 1 } }),
+    exchangedMomentum: 12, tick: contactTick, causalProvenance: null,
+  });
+  tick(state, collisionConsequences, 1);
+  assert.equal(state.collisionConsequenceRuntime.quietLatched, false,
+    'queued consequence work must disarm the latch');
+  assert.equal(collisionConsequences._pendingCraftContacts.size, 0, 'stranded contact drained');
+  tick(state, collisionConsequences, 2);
+  assert.equal(state.collisionConsequenceRuntime.quietLatched, true);
 });
 
 // ── chronicler ──────────────────────────────────────────────────────────────

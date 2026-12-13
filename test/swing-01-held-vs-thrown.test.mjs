@@ -26,8 +26,6 @@ import assert from 'node:assert/strict';
 
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
-import { restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { SHIPS } from '../src/data/ships.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
@@ -232,15 +230,9 @@ test('SWING-01: a held swing lands, and the throw is the payoff (10 seeds)', { t
   // createAuthoritativeRuntime applies the profile only for the duration of init/step. The
   // features this measurement depends on are therefore asserted on the PRODUCTION config the
   // runtime actually runs, and the live proof is read off each case below.
-  const previous = snapshotFeatureMaps();
-  assert.equal(PRODUCTION_FEATURES.combat.whipDamage, true, 'the whip damage law must be live');
-  assert.equal(PRODUCTION_FEATURES.combat.weaponImpulseConsequences, true, 'collision consequences must be live');
-  assert.equal(PRODUCTION_FEATURES.massline2.enabled, true, 'the massline block must be live');
-  assert.equal(PRODUCTION_FEATURES.massline2.throw, true, 'the held-body law must be live');
-  assert.equal(PRODUCTION_FEATURES.massline2.impactDamage, true, 'the whip recoil path must be live');
   assert.ok(TETHER, 'the standard Massline definition exists');
 
-  try {
+  {
     const results = { held: [], thrown: [] };
     for (const seed of SEEDS) {
       results.held.push(await runCase(seed, 'held'));
@@ -300,7 +292,5 @@ test('SWING-01: a held swing lands, and the throw is the payoff (10 seeds)', { t
       `design shape: a held swing must not be limp (held damage ${summary.held.damageMean})`
       + ` — ${JSON.stringify(summary)}`,
     );
-  } finally {
-    restoreFeatureMaps(previous);
   }
 });

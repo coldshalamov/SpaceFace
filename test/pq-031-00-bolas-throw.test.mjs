@@ -10,8 +10,6 @@ import { createStatusService } from '../src/combat/statuses.js';
 import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { resolveGovernedCombatSpeed } from '../src/core/flight/propulsionCatalog.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   tetherGameplay,
   TWIN_BRIDLE_HEAD_ID,
@@ -25,9 +23,6 @@ const DT = 1 / 60;
 const COMBAT_RANGE_WU = 220;
 
 test('PQ-031.00 seed 31000: two lights bridled within 3s at combat range both lose the helm', (t) => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
 
   assert.ok(TWIN_BRIDLE_SETUP_S <= 2, `the bolas is a throw, setup is ${TWIN_BRIDLE_SETUP_S}s`);
 
@@ -148,7 +143,7 @@ function harness() {
       actions: {},
       tetherMode: null,
     },
-    runtime: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtime: { profileId: 'production' },
     world: { currentSectorId: 'sector_test' },
     entities,
     entityList: [...entities.values()],

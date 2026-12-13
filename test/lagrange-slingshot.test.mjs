@@ -60,7 +60,6 @@ test('radial falls get no boost and player and loose-body speeds respect their c
 
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { combat } from '../src/systems/combat.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 test('a launched rock routes its impact through combat as thrown mass', () => {
   const h = setup(); pass(h);
@@ -72,8 +71,6 @@ test('a launched rock routes its impact through combat as thrown mass', () => {
   const combatOwner = Object.create(combat);
   combatOwner.init({ state: h.state, bus, helpers: {}, registry: { get() { return null; } } });
   const collisions = Object.create(collisionConsequences);
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   try {
     collisions.init({ state: h.state, bus, registry: { get(name) { return name === 'combat' ? combatOwner : null; } } });
     bus.emit('physics:impact', { consequenceKernelVersion: 1, tick: h.state.tick,
@@ -81,6 +78,5 @@ test('a launched rock routes its impact through combat as thrown mass', () => {
       pos: { ...victim.pos }, normal: { x: 1, z: 0 } });
     assert.equal(kills.length, 1);
     assert.equal(kills[0].presentation.cause, 'body_collision');
-  } finally { collisions.destroy(); swarmArena.destroy(); COMBAT_FLAGS.weaponImpulseConsequences = previous; }
+  } finally { collisions.destroy(); swarmArena.destroy(); }
 });
-

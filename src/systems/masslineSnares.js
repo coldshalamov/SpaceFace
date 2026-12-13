@@ -13,7 +13,6 @@ import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js
 import { Masks } from '../core/entity.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { lineSweepContact } from './masslineImpacts.js';
 import { isHostileToPlayer } from './scanner.js';
 import { createTetherWebs } from '../combat/tetherWebs.js';
@@ -485,7 +484,6 @@ export const masslineSnares = {
   _tumbleCaughtPursuer(state, victim, keptAnchor, contact) {
     if (!victim || (victim.type !== 'ship' && victim.type !== 'drone')) return;
     if (victim.id === state.playerId) return;
-    if (!combatFlag('weaponImpulseConsequences', state.runtime && state.runtime.features)) return;
     const deltaV = finite(contact && contact.transverseSpeed);
     if (!(deltaV > 0)) return;
     const dirX = finite(keptAnchor && keptAnchor.pos && keptAnchor.pos.x) - finite(contact && contact.pos && contact.pos.x);

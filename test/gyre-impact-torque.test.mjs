@@ -13,11 +13,8 @@ import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { gyreSnare } from '../src/systems/gyreSnare.js';
 import { physics } from '../src/core/physics.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 async function strike(offsetZ, { ballSpeed = 200, ballMass = 300, rockMass = 60, launched = true } = {}) {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true; // contact receipts are what the owner listens to
   const sim = createSimulation({ seed: 5, bus: createBus(), systems: [gyreSnare, physics] });
   const { state } = sim;
   state.mode = 'flight'; state.input.actions = {};
@@ -37,7 +34,6 @@ async function strike(offsetZ, { ballSpeed = 200, ballMass = 300, rockMass = 60,
     return { rock, ball };
   } finally {
     ps._disableSg02DynamicAuthority();
-    COMBAT_FLAGS.weaponImpulseConsequences = prev;
   }
 }
 

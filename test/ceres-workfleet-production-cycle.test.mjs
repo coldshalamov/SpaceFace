@@ -6,12 +6,9 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { CERES_WORKFLEET_CONTRACT as C } from '../src/data/ceresWorkfleet.js';
 import {getHeapStatistics as heapStatistics} from 'node:v8';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps,combatFlag} from '../src/data/featureFlags.js';
 import {realPathProof} from '../scripts/lib/bench/realPath.mjs';
 const DT=1/60;
-function withFeatures(runtime,fn){const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{return fn();}finally{restoreFeatureMaps(prior);}}
-async function prepareNative(runtime){const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{const result=await runtime.getSystem('physics').prepareBackend(runtime.state);assert.equal(combatFlag('weaponImpulseConsequences'),true);assert.equal(runtime.getSystem('physics')._sg02.captureContactImpacts,true,'production construction captures contact consequences');assert.ok(runtime.getSystem('physics')._sg02._eventQueue,'native event queue must exist before stepping');assert.equal(typeof runtime.getSystem('physics')._sg02._eventQueue.drainContactForceEvents,'function');return result;}finally{restoreFeatureMaps(prior);}}
-
+async function prepareNative(runtime){const result=await runtime.getSystem('physics').prepareBackend(runtime.state);assert.equal(runtime.getSystem('physics')._sg02.captureContactImpacts,true,'production construction captures contact consequences');assert.ok(runtime.getSystem('physics')._sg02._eventQueue,'native event queue must exist before stepping');assert.equal(typeof runtime.getSystem('physics')._sg02._eventQueue.drainContactForceEvents,'function');return result;}
 
 function productionSourceClosure() {
   const root=new URL('../',import.meta.url),seen=new Map();
@@ -60,9 +57,9 @@ test('complete production factory secures the original plate through the full am
       if(![p.targetId,p.attackerId,p.actorId,p.ownerId,p.aId,p.bId].some(id=>{const e=state.entities.get(id);return e?.data?.ceresWorkfleetRole||e?.data?.worldRecordId===C.identities.payload;})&&event!=='ceresWorkfleet:interrupted')return;
       const entry={tick:state.tick,event,p:structuredClone(p),actor:describe(p.attackerId??p.actorId??p.ownerId??p.aId),target:describe(p.targetId??p.bId)};appendFileSync(new URL('runtime-full-factory-events.jsonl',traceFolder),JSON.stringify(entry)+'\n');events.push(entry);if(firstEvents.length<100)firstEvents.push(entry);if(events.length>200)events.shift();
     });
-    const player=withFeatures(runtime,()=>runtime.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:state.player,pos:{x:0,z:0}})));state.playerId=player.id;
-    const w=runtime.getSystem('world');withFeatures(runtime,()=>w.enterSector(C.sectorId));
-    withFeatures(runtime,()=>w.relocatePlayerInSector(observer,{reason:'ceres-workfleet-full-cycle-proof'}));
+    const player=runtime.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:state.player,pos:{x:0,z:0}}));state.playerId=player.id;
+    const w=runtime.getSystem('world');w.enterSector(C.sectorId);
+    w.relocatePlayerInSector(observer,{reason:'ceres-workfleet-full-cycle-proof'});
     // Site residency is a per-tick reconcile: distant-entered payloads reauthor on the first
     // step after the player arrives inside the site's reservation.
     runtime.step(DT);
@@ -71,8 +68,8 @@ test('complete production factory secures the original plate through the full am
     const originalId=original.id,originalLife=original.occupantGeneration;
     assert.equal(await prepareNative(runtime),true);
     runtime.bus.on('worldSite:operationReceipt',p=>{if(p.siteId===C.siteId&&p.receipt?.complete)operations.push({tick:state.tick,operationId:p.operationId,stream:p.receipt.requestStreamId});});
-    assert.equal(withFeatures(runtime,()=>sites.applyWorldSiteBeamOperation({siteId:C.siteId,componentId:'long_plate_clamp',verb:'repair',amount:24,
-      requestStreamId:'player-industrial-beam',requestSequence:state.tick})).ok,true);
+    assert.equal(sites.applyWorldSiteBeamOperation({siteId:C.siteId,componentId:'long_plate_clamp',verb:'repair',amount:24,
+      requestStreamId:'player-industrial-beam',requestSequence:state.tick}).ok,true);
     // The authored cycle pace now outgrows the old cap: extract alone is a ~37k-tick tow and
     // withdraw-to-secured lands past tick 85k. 120k covers the measured physical cycle.
     for(let i=0;i<120000;i++) {
@@ -87,7 +84,7 @@ test('complete production factory secures the original plate through the full am
       }
       if(routeIndex<0&&phase==='extract')routeIndex=0;
       if(routeIndex>=0&&(!state.nav.autopilot?.active||state.nav.autopilot?.label!=='Ceres observation route')) {
-        withFeatures(runtime,()=>runtime.bus.emit('ui:setCourse',{pos:observerRoute[routeIndex],label:'Ceres observation route',arrivalRadius:36,autopilot:true}));
+        runtime.bus.emit('ui:setCourse',{pos:observerRoute[routeIndex],label:'Ceres observation route',arrivalRadius:36,autopilot:true});
         routeIndex=routeIndex===observerRoute.length-1?2:routeIndex+1;
       }
       if(state.tick%600===0){samples.push(structuredClone({player:{pos:{...player.pos},vel:{...player.vel},hull:player.hull,alive:player.alive,autopilot:state.nav.autopilot},fields:runtime.getSystem('fields')._kernel.list(),tick:state.tick,phase,section:describe(original.id),hardware:state.entityList.filter(e=>e.alive&&e.data?.ceresWorkfleetRole).map(e=>({...describe(e.id),rot:e.rot,hull:e.hull,nativePresent:runtime.getSystem('physics')._sg02?.records.has(e.id),activity:e.activity,frame:e._flightFrame,nativeForce:runtime.getSystem('physics')._sg02?.records.get(e.id)?.controlForce,control:e.data.controlLease,disabled:e.data.disabled,ai:e.data.ai,intent:e.data.intent})),lines:Object.values(state.combat?.attachments?.byId||{}).filter(a=>[state.npcJobs.ceresWorkfleet.mountId,state.npcJobs.ceresWorkfleet.towId,state.npcJobs.ceresWorkfleet.receiverId].includes(a.id)).map(a=>({...a}))}));appendFileSync(traceFile,JSON.stringify(samples.at(-1))+'\n');}
@@ -102,7 +99,7 @@ test('complete production factory secures the original plate through the full am
     const receipt={schema:'ceres.workfleet.full-production-cycle.v1',seed:48,observer,observerRoute,nativeFailure,profile:runtime.config.profileId,
       observerDeparture:'real-tow-attached',evidenceClass:runtime.config.evidenceClass,fingerprint:runtime.fingerprint,selectedSlots:runtime.manifest.selectedSlots,
       sourceClosure:sources,sourceUnchanged:productionSourceClosure().hash===sources.hash,
-      registry:runtime.manifest.authoritativeUpdateOrder.map(s=>s.name),backend:runtime.getSystem('physics')._diag.backend,captureContactImpacts:runtime.getSystem('physics')._sg02.captureContactImpacts,eventQueuePresent:!!runtime.getSystem('physics')._sg02._eventQueue,realPathProof:realPathProof(runtime),featureScope:'async preparation and all external setup/action/Continue calls use runtime.config.features',
+      registry:runtime.manifest.authoritativeUpdateOrder.map(s=>s.name),backend:runtime.getSystem('physics')._diag.backend,captureContactImpacts:runtime.getSystem('physics')._sg02.captureContactImpacts,eventQueuePresent:!!runtime.getSystem('physics')._sg02._eventQueue,realPathProof:realPathProof(runtime),
       tick:state.tick,simTime:state.simTime,mode:state.mode,sector:state.world.currentSectorId,originalId,originalLife,phases,operations,firstEvents,events,samples,job:structuredClone(job),payload:structuredClone(payload),
       originalBodyRetained:state.entities.get(originalId)===original&&original.alive&&original.occupantGeneration===originalLife&&original.data?.worldRecordId===C.identities.payload,
       hardware:bodies.map(e=>({id:e.id,worldRecordId:e.data.worldRecordId,role:e.data.ceresWorkfleetRole,mass:e.mass,hull:e.hull,
@@ -117,8 +114,8 @@ test('complete production factory secures the original plate through the full am
     assert.equal(payload.retained.receiverWorldRecordId,C.identities.cradle);assert.equal(payload.status,'released');
     assert.deepEqual(original.data.salvagePool,{});assert.equal(original.data.salvageAction,undefined);
     const beforeContinue={id:original.id,life:original.occupantGeneration,pos:{...original.pos},vel:{...original.vel},rot:original.rot,mass:original.mass};
-    const envelope=withFeatures(runtime,()=>runtime.getSystem('save').serialize('ceres-secured-full-factory'));
-    assert.equal(withFeatures(runtime,()=>runtime.getSystem('save').loadEnvelope(JSON.parse(JSON.stringify(envelope)),'ceres-secured-full-factory')),true);
+    const envelope=runtime.getSystem('save').serialize('ceres-secured-full-factory');
+    assert.equal(runtime.getSystem('save').loadEnvelope(JSON.parse(JSON.stringify(envelope)),'ceres-secured-full-factory'),true);
     state.mode='flight';state.ui.screenStack=[];assert.equal(await prepareNative(runtime),true);
     const restored=state.entityList.filter(e=>e.alive&&e.data?.worldRecordId===C.identities.payload);
     assert.equal(restored.length,1);const retained=restored[0];assert.equal(retained.mass,1800);
@@ -138,4 +135,3 @@ test('complete production factory secures the original plate through the full am
 
   }catch(error){diagnostic('test-error',{name:error.name,message:error.message,stack:error.stack});throw error;}finally{finished=true;diagnostic('test-finish');disposed=true;runtime.dispose();process.removeListener('uncaughtExceptionMonitor',onUncaught);}
 });
-

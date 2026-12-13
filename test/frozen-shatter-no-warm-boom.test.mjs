@@ -19,13 +19,9 @@ import { createCombatKernel } from '../src/combat/kernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { makeEntity } from '../src/core/entity.js';
 import { resetPendingSlams } from '../src/systems/hullFracture.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { vfx } from '../src/render/vfx.js';
 
-
 const DT = 1 / 60;
-COMBAT_FLAGS.weaponImpulseConsequences = true;
-process.on('exit', () => { COMBAT_FLAGS.weaponImpulseConsequences = false; });
 
 function ship(id, x, z, mass = 16, radius = 12) {
   return { id, occupantGeneration: id, type: 'ship', alive: true, collides: true, pos: { x, z }, vel: { x: 0, z: 0 },

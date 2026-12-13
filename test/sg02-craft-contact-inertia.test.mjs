@@ -6,7 +6,6 @@ import path from 'node:path';
 
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
 test('early ship-stat imports fall back before census load and recompute after it', () => {
@@ -94,29 +93,23 @@ async function collideAtSpeed(speed, id) {
 }
 
 test('measured Kestrel hull inertia resists glancing spin while heavy impacts keep their force', async () => {
-  const priorTumbleFling = COMBAT_FLAGS.tumbleFling;
-  COMBAT_FLAGS.tumbleFling = true;
-  try {
-    const light = await collideAtSpeed(12, 87001);
-    const heavy = await collideAtSpeed(65, 87003);
+  const light = await collideAtSpeed(12, 87001);
+  const heavy = await collideAtSpeed(65, 87003);
 
-    assert.equal(light.contacted, true, 'the low-speed case reaches a real Rapier contact');
-    assert.equal(heavy.contacted, true, 'the high-speed case reaches a real Rapier contact');
-    assert.equal(light.mass, 18, 'the canonical Kestrel mass is retained');
-    assert.ok(light.inertia > 650 && light.inertia < 850,
-      `yaw inertia reflects the measured Kestrel footprint, got ${light.inertia}`);
-    assert.ok(light.colliders > 1, 'the contact uses the authored compound hull skin');
-    assert.ok(Math.abs(light.gameYawRate) < 1,
-      `a small glancing contact should not fling the ship into a fast spin, got ${light.gameYawRate}`);
-    assert.ok(heavy.finalSpeed > light.finalSpeed * 3,
-      'the larger impact still transfers substantially more linear motion');
-    assert.ok(Math.abs(heavy.gameYawRate) > Math.abs(light.gameYawRate),
-      'the heavier off-center impact still produces a stronger physical response');
-    assert.ok(Math.abs(heavy.gameYawRate) < 6,
-      'a large impact remains inside the native yaw-rate safety envelope');
-    assert.ok(Math.abs(light.gameYawRate - light.nativeYawRate) < 1e-4,
-      'the entity mirror follows the native body yaw rate');
-  } finally {
-    COMBAT_FLAGS.tumbleFling = priorTumbleFling;
-  }
+  assert.equal(light.contacted, true, 'the low-speed case reaches a real Rapier contact');
+  assert.equal(heavy.contacted, true, 'the high-speed case reaches a real Rapier contact');
+  assert.equal(light.mass, 18, 'the canonical Kestrel mass is retained');
+  assert.ok(light.inertia > 650 && light.inertia < 850,
+    `yaw inertia reflects the measured Kestrel footprint, got ${light.inertia}`);
+  assert.ok(light.colliders > 1, 'the contact uses the authored compound hull skin');
+  assert.ok(Math.abs(light.gameYawRate) < 1,
+    `a small glancing contact should not fling the ship into a fast spin, got ${light.gameYawRate}`);
+  assert.ok(heavy.finalSpeed > light.finalSpeed * 3,
+    'the larger impact still transfers substantially more linear motion');
+  assert.ok(Math.abs(heavy.gameYawRate) > Math.abs(light.gameYawRate),
+    'the heavier off-center impact still produces a stronger physical response');
+  assert.ok(Math.abs(heavy.gameYawRate) < 6,
+    'a large impact remains inside the native yaw-rate safety envelope');
+  assert.ok(Math.abs(light.gameYawRate - light.nativeYawRate) < 1e-4,
+    'the entity mirror follows the native body yaw rate');
 });

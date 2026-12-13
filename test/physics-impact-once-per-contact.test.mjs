@@ -4,7 +4,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { physics } from '../src/core/physics.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
@@ -23,8 +22,6 @@ test('live contacts and hard re-hits reach collision consequences', async () => 
   state.mode = 'flight'; state.entityList = entities; state.entities = new Map(entities.map(e => [e.id, e]));
   const bus = createBus(), impacts = [];
   bus.on('physics:impact', p => impacts.push([p.aId, p.bId, p.preSolveClosingSpeed]));
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const consequenceSystem = Object.create(collisionConsequences);
   consequenceSystem.init({ state, bus, helpers: {} });
   let resolved = 0;
@@ -88,5 +85,5 @@ test('live contacts and hard re-hits reach collision consequences', async () => 
     assert.equal(impacts.filter(p => p[0] === 1 && p[1] === 2).length, 3, 'separation rearms the contact');
     assert.equal(resolved, 4, 'fresh contact reaches consequences');
 
-  } finally { consequenceSystem.destroy(); owner.dispose(); COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; }
+  } finally { consequenceSystem.destroy(); owner.dispose(); }
 });

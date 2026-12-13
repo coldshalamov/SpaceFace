@@ -5,7 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { spawnPayloadEntity } from '../src/combat/industrialBeam.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { cargo } from '../src/systems/cargo.js';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
 import { mining } from '../src/systems/mining.js';
@@ -273,33 +272,27 @@ test('real cargo pods from the shipped spawn seams are never pulled; overlap sti
 });
 
 test('a payload forged with combat-loot stamps is never attracted as a combat drop', () => {
-  const previous = COMBAT_FLAGS.arcadeLoot;
-  COMBAT_FLAGS.arcadeLoot = true;
-  try {
-    const { state, collected } = boot({ withCargo: true });
-    const pod = spawnPod(state, {
-      pos: { x: 1500, z: 0 },
-      vel: { x: 0, z: 0 },
-      salvagePool: { cmdty_scrap_metal: 3 },
-    });
-    pod.data.combatLoot = true;
-    pod.data.homeAt = 0;
-    giveBody(pod);
-    const pos0 = { x: pod.pos.x, z: pod.pos.z };
+  const { state, collected } = boot({ withCargo: true });
+  const pod = spawnPod(state, {
+    pos: { x: 1500, z: 0 },
+    vel: { x: 0, z: 0 },
+    salvagePool: { cmdty_scrap_metal: 3 },
+  });
+  pod.data.combatLoot = true;
+  pod.data.homeAt = 0;
+  giveBody(pod);
+  const pos0 = { x: pod.pos.x, z: pod.pos.z };
 
-    consumePhysicsCommand(pod);
-    for (let i = 0; i < 30; i++) mining._updatePickups(DT, state);
+  consumePhysicsCommand(pod);
+  for (let i = 0; i < 30; i++) mining._updatePickups(DT, state);
 
-    assert.equal(pod.vel.x, 0, 'combat-loot stamps must not buy a payload body any homing');
-    assert.equal(pod.vel.z, 0);
-    assert.equal(pod.pos.x, pos0.x);
-    assert.equal(pod.pos.z, pos0.z);
-    assert.equal(queuedImpulseCount(pod), 0);
-    assert.equal(pod.alive, true);
-    assert.equal(collected.filter((p) => p.pickupId === pod.id).length, 0);
-  } finally {
-    COMBAT_FLAGS.arcadeLoot = previous;
-  }
+  assert.equal(pod.vel.x, 0, 'combat-loot stamps must not buy a payload body any homing');
+  assert.equal(pod.vel.z, 0);
+  assert.equal(pod.pos.x, pos0.x);
+  assert.equal(pod.pos.z, pos0.z);
+  assert.equal(queuedImpulseCount(pod), 0);
+  assert.equal(pod.alive, true);
+  assert.equal(collected.filter((p) => p.pickupId === pod.id).length, 0);
 });
 
 test('a non-empty but uncollectible pool wins over a valid commodity fallback (collector precedence)', () => {

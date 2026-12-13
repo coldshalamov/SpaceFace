@@ -6,7 +6,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import * as impulseKernel from '../src/combat/impulseKernel.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -68,13 +67,6 @@ function harness() {
   return { player, victim, bus, state, kernel, tumble };
 }
 
-function withFlags(fn) {
-  const prev = { weaponImpulseConsequences: COMBAT_FLAGS.weaponImpulseConsequences, tumbleFling: COMBAT_FLAGS.tumbleFling };
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  COMBAT_FLAGS.tumbleFling = true;
-  try { return fn(); } finally { Object.assign(COMBAT_FLAGS, prev); }
-}
-
 function fire(h, deltaV) {
   h.bus.emit(HITSTUN_IMPULSE_EVENT, hitPayload(h.victim.id, deltaV, h.state.tick | 0));
   h.state.tick = (h.state.tick | 0) + 1;
@@ -126,126 +118,120 @@ test('a recovering ship refuses a sub-shove graze at the law level', () => {
 });
 
 test('four chained shove hits add strictly less each and never exceed 5.0 s continuous', () => {
-  withFlags(() => {
-    const h = harness();
-    try {
-      const spans = [];
-      const added = [];
-      // Hit 1 at t = 0.
+  const h = harness();
+  try {
+    const spans = [];
+    const added = [];
+    // Hit 1 at t = 0.
+    fire(h, SHOVE_DELTA_V);
+    let status = readTumbleStatus(h.state, h.victim);
+    assert.ok(status, 'the first shove hit must take the helm');
+    let prevUntil = status.data.until;
+    spans.push(prevUntil - status.data.startedAt);
+    added.push(prevUntil - 0);
+    // Hits 2-4 spaced so each would extend an undecayed chain: t = 2, 4, 4.5 s.
+    for (const at of [2, 4, 4.5]) {
+      seek(h, at);
       fire(h, SHOVE_DELTA_V);
-      let status = readTumbleStatus(h.state, h.victim);
-      assert.ok(status, 'the first shove hit must take the helm');
-      let prevUntil = status.data.until;
-      spans.push(prevUntil - status.data.startedAt);
-      added.push(prevUntil - 0);
-      // Hits 2-4 spaced so each would extend an undecayed chain: t = 2, 4, 4.5 s.
-      for (const at of [2, 4, 4.5]) {
-        seek(h, at);
-        fire(h, SHOVE_DELTA_V);
-        status = readTumbleStatus(h.state, h.victim);
-        assert.ok(status, `chained hit at t=${at} must keep a live tumble`);
-        const span = status.data.until - status.data.startedAt;
-        spans.push(span);
-        added.push(status.data.until - prevUntil);
-        prevUntil = status.data.until;
-      }
-      assert.ok(added[1] > 0, `second hit must still extend the tumble (added ${added[1]})`);
-      assert.ok(added[1] < added[0], `second hit adds ${added[1]}, strictly less than first hit ${added[0]}`);
-      assert.ok(added[2] < added[1], `third hit adds ${added[2]}, strictly less than second hit ${added[1]}`);
-      assert.ok(added[3] <= added[2], `fourth hit adds ${added[3]}, no more than third hit ${added[2]}`);
-      for (const span of spans) {
-        assert.ok(span <= 5.0 + 1e-9, `continuous helm loss never exceeds the 5.0 s ceiling (got ${span})`);
-      }
       status = readTumbleStatus(h.state, h.victim);
-      assert.equal(status.data.chainCount, 3, 'four hits record chain 0,1,2,3');
-    } finally {
-      h.tumble.destroy();
+      assert.ok(status, `chained hit at t=${at} must keep a live tumble`);
+      const span = status.data.until - status.data.startedAt;
+      spans.push(span);
+      added.push(status.data.until - prevUntil);
+      prevUntil = status.data.until;
     }
-  });
+    assert.ok(added[1] > 0, `second hit must still extend the tumble (added ${added[1]})`);
+    assert.ok(added[1] < added[0], `second hit adds ${added[1]}, strictly less than first hit ${added[0]}`);
+    assert.ok(added[2] < added[1], `third hit adds ${added[2]}, strictly less than second hit ${added[1]}`);
+    assert.ok(added[3] <= added[2], `fourth hit adds ${added[3]}, no more than third hit ${added[2]}`);
+    for (const span of spans) {
+      assert.ok(span <= 5.0 + 1e-9, `continuous helm loss never exceeds the 5.0 s ceiling (got ${span})`);
+    }
+    status = readTumbleStatus(h.state, h.victim);
+    assert.equal(status.data.chainCount, 3, 'four hits record chain 0,1,2,3');
+  } finally {
+    h.tumble.destroy();
+  }
 });
 
 test('a graze inside the 0.9 s window is refused without clearing recovery; after recovered the next hit is full', () => {
-  withFlags(() => {
-    const h = harness();
-    try {
-      const recoveredEvents = [];
-      h.bus.on('massline:recovered', (p) => recoveredEvents.push(p));
-      fire(h, SHOVE_DELTA_V);
-      let status = readTumbleStatus(h.state, h.victim);
-      assert.ok(status, 'setup: the opening hit tumbles');
-      const firstSpan = status.data.until - status.data.startedAt;
-      assert.equal(firstSpan, 4, `setup: first hit is the full 4 s beat (got ${firstSpan})`);
-      // Run past the helm loss into stabilization.
-      seek(h, status.data.until + 1 / 60);
-      h.tumble.update(1 / 60, h.state);
-      assert.equal(readTumbleStatus(h.state, h.victim), null, 'the opening ends');
-      assert.equal(isRecovering(h.state, h.victim), true, 'the ship is stabilizing');
-      const recoveringUntil = h.victim.data.recoveringUntil;
-      assert.ok(Number.isFinite(recoveringUntil), 'the window is stamped');
-      // A sub-shove graze inside the window: refused, recovery untouched.
-      h.bus.emit(HITSTUN_IMPULSE_EVENT, hitPayload(h.victim.id, GRAZE_DELTA_V, h.state.tick | 0));
-      assert.equal(readTumbleStatus(h.state, h.victim), null, 'the graze must not re-tumble a stabilizing ship');
-      assert.equal(isRecovering(h.state, h.victim), true, 'stabilization survives the graze');
-      assert.equal(h.victim.data.recoveringUntil, recoveringUntil, 'the window is not cleared or shortened');
-      // Close the window recognizably, then the next hit is a full first hit again.
-      seek(h, recoveringUntil + 1 / 60);
-      h.tumble.update(1 / 60, h.state);
-      assert.equal(isRecovering(h.state, h.victim), false, 'the window closes');
-      assert.ok(recoveredEvents.length >= 1, 'massline:recovered fires');
-      fire(h, SHOVE_DELTA_V);
-      status = readTumbleStatus(h.state, h.victim);
-      assert.ok(status, 'the next hit after recovery tumbles again');
-      assert.equal(status.data.chainCount, 0, 'the chain resets after recovery');
-      assert.ok(Math.abs((status.data.until - status.data.startedAt) - firstSpan) < 1e-9,
-        `and it lands the full first-hit duration again (${status.data.until - status.data.startedAt} vs ${firstSpan})`);
-    } finally {
-      h.tumble.destroy();
-    }
-  });
+  const h = harness();
+  try {
+    const recoveredEvents = [];
+    h.bus.on('massline:recovered', (p) => recoveredEvents.push(p));
+    fire(h, SHOVE_DELTA_V);
+    let status = readTumbleStatus(h.state, h.victim);
+    assert.ok(status, 'setup: the opening hit tumbles');
+    const firstSpan = status.data.until - status.data.startedAt;
+    assert.equal(firstSpan, 4, `setup: first hit is the full 4 s beat (got ${firstSpan})`);
+    // Run past the helm loss into stabilization.
+    seek(h, status.data.until + 1 / 60);
+    h.tumble.update(1 / 60, h.state);
+    assert.equal(readTumbleStatus(h.state, h.victim), null, 'the opening ends');
+    assert.equal(isRecovering(h.state, h.victim), true, 'the ship is stabilizing');
+    const recoveringUntil = h.victim.data.recoveringUntil;
+    assert.ok(Number.isFinite(recoveringUntil), 'the window is stamped');
+    // A sub-shove graze inside the window: refused, recovery untouched.
+    h.bus.emit(HITSTUN_IMPULSE_EVENT, hitPayload(h.victim.id, GRAZE_DELTA_V, h.state.tick | 0));
+    assert.equal(readTumbleStatus(h.state, h.victim), null, 'the graze must not re-tumble a stabilizing ship');
+    assert.equal(isRecovering(h.state, h.victim), true, 'stabilization survives the graze');
+    assert.equal(h.victim.data.recoveringUntil, recoveringUntil, 'the window is not cleared or shortened');
+    // Close the window recognizably, then the next hit is a full first hit again.
+    seek(h, recoveringUntil + 1 / 60);
+    h.tumble.update(1 / 60, h.state);
+    assert.equal(isRecovering(h.state, h.victim), false, 'the window closes');
+    assert.ok(recoveredEvents.length >= 1, 'massline:recovered fires');
+    fire(h, SHOVE_DELTA_V);
+    status = readTumbleStatus(h.state, h.victim);
+    assert.ok(status, 'the next hit after recovery tumbles again');
+    assert.equal(status.data.chainCount, 0, 'the chain resets after recovery');
+    assert.ok(Math.abs((status.data.until - status.data.startedAt) - firstSpan) < 1e-9,
+      `and it lands the full first-hit duration again (${status.data.until - status.data.startedAt} vs ${firstSpan})`);
+  } finally {
+    h.tumble.destroy();
+  }
 });
 
 for (const hitTimes of [[0], [0, 2, 4, 4.5]]) {
   test(`kernel expiry preserves the original denial cap through recovery after ${hitTimes.length} hits`, () => {
-    withFlags(() => {
-      const h = harness();
-      try {
-        for (const at of hitTimes) {
-          seek(h, at);
-          fire(h, SHOVE_DELTA_V);
-        }
-        const active = readTumbleStatus(h.state, h.victim);
-        const startedAt = active.data.startedAt;
-        const cap = startedAt + CHAIN().maxChainDurationS;
-        h.state.tick = active.expiresTick;
-        h.state.simTime = h.state.tick / 60;
-        h.kernel.prePhysics(1 / 60);
-        h.tumble.update(1 / 60, h.state);
-        assert.equal(readTumbleStatus(h.state, h.victim), null, 'the kernel expires the real active status');
-        assert.equal(isRecovering(h.state, h.victim), true, 'stabilization begins before the next emitter');
-        const recoveringUntil = h.victim.data.recoveringUntil;
+    const h = harness();
+    try {
+      for (const at of hitTimes) {
+        seek(h, at);
+        fire(h, SHOVE_DELTA_V);
+      }
+      const active = readTumbleStatus(h.state, h.victim);
+      const startedAt = active.data.startedAt;
+      const cap = startedAt + CHAIN().maxChainDurationS;
+      h.state.tick = active.expiresTick;
+      h.state.simTime = h.state.tick / 60;
+      h.kernel.prePhysics(1 / 60);
+      h.tumble.update(1 / 60, h.state);
+      assert.equal(readTumbleStatus(h.state, h.victim), null, 'the kernel expires the real active status');
+      assert.equal(isRecovering(h.state, h.victim), true, 'stabilization begins before the next emitter');
+      const recoveringUntil = h.victim.data.recoveringUntil;
 
-        // Weapons emit after the expiry sweep and tumble update on this same tick.
+      // Weapons emit after the expiry sweep and tumble update on this same tick.
+      h.bus.emit(HITSTUN_IMPULSE_EVENT, hitPayload(h.victim.id, SHOVE_DELTA_V, h.state.tick));
+      const renewed = readTumbleStatus(h.state, h.victim);
+      assert.ok(!renewed || renewed.data.until <= cap + 1e-9,
+        `renewed start ${renewed?.data.startedAt}, end ${renewed?.data.until} must stay within original cap ${cap}`);
+      if (h.state.simTime >= cap) {
+        assert.equal(renewed, null, 'a capped chain cannot schedule even one more tick of helm loss');
+        assert.equal(h.victim.data.recoveringUntil, recoveringUntil, 'a capped shove cannot cancel stabilization');
+        seek(h, recoveringUntil - 1 / 60);
         h.bus.emit(HITSTUN_IMPULSE_EVENT, hitPayload(h.victim.id, SHOVE_DELTA_V, h.state.tick));
-        const renewed = readTumbleStatus(h.state, h.victim);
-        assert.ok(!renewed || renewed.data.until <= cap + 1e-9,
-          `renewed start ${renewed?.data.startedAt}, end ${renewed?.data.until} must stay within original cap ${cap}`);
-        if (h.state.simTime >= cap) {
-          assert.equal(renewed, null, 'a capped chain cannot schedule even one more tick of helm loss');
-          assert.equal(h.victim.data.recoveringUntil, recoveringUntil, 'a capped shove cannot cancel stabilization');
-          seek(h, recoveringUntil - 1 / 60);
-          h.bus.emit(HITSTUN_IMPULSE_EVENT, hitPayload(h.victim.id, SHOVE_DELTA_V, h.state.tick));
-          assert.equal(readTumbleStatus(h.state, h.victim), null, 'the cap holds throughout stabilization');
-          seek(h, recoveringUntil + 1 / 60);
-          h.tumble.update(1 / 60, h.state);
-          fire(h, SHOVE_DELTA_V);
-          const fresh = readTumbleStatus(h.state, h.victim);
-          assert.equal(fresh.data.chainCount, 0, 'a fully recovered helm starts a new chain');
-          assert.ok(Math.abs((fresh.data.until - fresh.data.startedAt) - 4) < 1e-9,
-            `the next shove regains its full duration (${fresh.data.until - fresh.data.startedAt})`);
-        } else {
-          assert.equal(renewed.data.startedAt, startedAt, 'reentry before the cap retains the original start');
-        }
-      } finally { h.tumble.destroy(); }
-    });
+        assert.equal(readTumbleStatus(h.state, h.victim), null, 'the cap holds throughout stabilization');
+        seek(h, recoveringUntil + 1 / 60);
+        h.tumble.update(1 / 60, h.state);
+        fire(h, SHOVE_DELTA_V);
+        const fresh = readTumbleStatus(h.state, h.victim);
+        assert.equal(fresh.data.chainCount, 0, 'a fully recovered helm starts a new chain');
+        assert.ok(Math.abs((fresh.data.until - fresh.data.startedAt) - 4) < 1e-9,
+          `the next shove regains its full duration (${fresh.data.until - fresh.data.startedAt})`);
+      } else {
+        assert.equal(renewed.data.startedAt, startedAt, 'reentry before the cap retains the original start');
+      }
+    } finally { h.tumble.destroy(); }
   });
 }

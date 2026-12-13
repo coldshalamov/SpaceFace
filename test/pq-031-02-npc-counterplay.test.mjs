@@ -20,9 +20,7 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { MODULES } from '../src/data/modules.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   tetherGameplay,
   TWIN_BRIDLE_HEAD_ID,
@@ -37,9 +35,6 @@ const ANCHOR = ENEMY_TYPES.find((row) => row.id === 'field_anchor_controller');
 const RAIDER = ENEMY_TYPES.find((row) => row.id === 'tether_control_raider');
 
 test('PQ-031.02 seed 31002: an ace cuts the bridle and a heavy ignores it by mass', async (t) => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
 
   const plan = specialistPlanByEnemyId(RAIDER.id);
   assert.equal(plan.verb, 'cut_line', 'the specialist carries a line-cutter as a doctrine verb');
@@ -274,7 +269,7 @@ function harness(options = {}) {
       actions: {},
       tetherMode: null,
     },
-    runtime: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtime: { profileId: 'production' },
     world: { currentSectorId: 'sector_test' },
     entities,
     entityList: [...entities.values()],

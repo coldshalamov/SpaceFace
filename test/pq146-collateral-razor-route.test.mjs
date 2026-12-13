@@ -10,7 +10,6 @@ import {stuntGrammar} from '../src/systems/stuntGrammar.js';
 import {collisionConsequences} from '../src/systems/collisionConsequences.js';
 import {tumbleStates} from '../src/systems/tumbleStates.js';
 import {candidateStyle} from '../src/combat/stuntScoring.js';
-import {COMBAT_FLAGS} from '../src/data/featureFlags.js';
 
 function body(id,type,x,z,{mass=16,radius=8,hull=100,team=1,vx=0,vz=0}={}){
   return {id,type,alive:true,team,name:`${type} ${id}`,pos:{x,z},vel:{x:vx,z:vz},rot:0,angVel:0,radius,mass,hull,hullMax:hull,shield:0,armor:0,
@@ -26,7 +25,7 @@ async function razorBolas({grade='razor',wingman=true,replay=false}={}){
   const state={playerId:0,entities:new Map(entities.map(e=>[e.id,e])),entityList:entities,mode:'flight',tick:0,simTime:0,combat:{},factions:{},settings:{},player:{},
     run:{kind:'survival',phase:'active',seed:7,wave:1}};
   const bus=createBus(),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});owner.syncFromEntities(entities);owner.step(1/60);
-  const flag=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const helpers={combatPhysics:createSg02CombatPhysicsPort(owner)},kernel=createCombatKernel({state,bus,helpers}),registry={get:id=>id==='combat'?{kernel}:null};
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
   const consequence=Object.create(collisionConsequences);consequence.init({state,bus,registry});
@@ -49,7 +48,7 @@ async function razorBolas({grade='razor',wingman=true,replay=false}={}){
       bus.emit('combat:collisionConsequence',settled);
     }
     return {state,detected,amended,consequences,pointsAfterFirst,combo:state.stunts.combo};
-  }finally{tumble.destroy?.();grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();COMBAT_FLAGS.weaponImpulseConsequences=flag;}
+  }finally{tumble.destroy?.();grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();}
 }
 test('Razor Bolas · Collateral ×2: one primary, razor from the rated release, one amendment paid by difference',async()=>{
   const r=await razorBolas();

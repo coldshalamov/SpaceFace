@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { cargo } from '../src/systems/cargo.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { addSalvage } from '../src/systems/cargo.js';
@@ -17,7 +16,6 @@ const SEED = 4242;
 
 function rig() {
   const state = createGameState(SEED);
-  COMBAT_FLAGS.salvageBay = true;
   const raw = createBus();
   const emitted = [];
   const bus = {
@@ -34,7 +32,6 @@ function rig() {
 }
 
 // The bay cash-in is flag-gated in production; restore the flag after each test run.
-test.afterEach(() => { COMBAT_FLAGS.salvageBay = false; });
 
 function rail(state, active) {
   state.onboarding = { active, finished: !active };

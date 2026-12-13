@@ -6,7 +6,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import {
   FRACTURE_THRESHOLD_WU,
   hullClassForMass,
@@ -149,8 +148,6 @@ test('agy catalog classifies medium mass and picks a deterministic seam', () => 
 });
 
 test('a wrecking-ball slam on a medium at closing ≥ 30 produces ≥ 2 pieces; same seed same seam', () => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
 
   try {
     assert.equal(hullClassForMass(MEDIUM_MASS), 'medium');
@@ -196,13 +193,10 @@ test('a wrecking-ball slam on a medium at closing ≥ 30 produces ≥ 2 pieces; 
     second.sim.dispose();
   } finally {
     resetPendingSlams();
-    COMBAT_FLAGS.weaponImpulseConsequences = previous;
   }
 });
 
 test('a sub-threshold player kill leaves one salvage wreck and pays for its loose plate', () => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
 
   try {
     const t = boot(SEED + 1);
@@ -224,7 +218,6 @@ test('a sub-threshold player kill leaves one salvage wreck and pays for its loos
     t.sim.dispose();
   } finally {
     resetPendingSlams();
-    COMBAT_FLAGS.weaponImpulseConsequences = previous;
   }
 });
 

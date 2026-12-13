@@ -9,7 +9,6 @@ import {createBus} from '../src/core/eventBus.js';
 import {createCombatKernel} from '../src/combat/kernel.js';
 import {stuntGrammar} from '../src/systems/stuntGrammar.js';
 import {collisionConsequences} from '../src/systems/collisionConsequences.js';
-import {COMBAT_FLAGS} from '../src/data/featureFlags.js';
 import {createGameState} from '../src/core/gameState.js';
 import {makeEntity} from '../src/core/entity.js';
 import {hash32,mulberry32} from '../src/core/rng.js';
@@ -29,7 +28,7 @@ function body(id,type,x,z,{mass=16,radius=6,hull=100,team=1,vx=0,vz=0,collides=t
 async function impactScene(entities){
   const state={playerId:0,entities:new Map(entities.map(e=>[e.id,e])),entityList:entities,mode:'flight',tick:0,simTime:0,combat:{},factions:{},settings:{},player:{}};
   const bus=createBus(),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});owner.syncFromEntities(entities);owner.step(1/60);
-  const flag=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const helpers={combatPhysics:createSg02CombatPhysicsPort(owner)},kernel=createCombatKernel({state,bus,helpers});
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
   const consequence=Object.create(collisionConsequences);consequence.init({state,bus,registry:{get:id=>id==='combat'?{kernel}:null}});
@@ -38,7 +37,7 @@ async function impactScene(entities){
     shove(id,vx,vz){const e=state.entities.get(id);owner.applyImpulse({entityId:id,impulse:{x:e.mass*vx,y:0,z:e.mass*vz},tick:state.tick,reason:'weapon_hit',provenance:{actorId:0,weaponId:'wpn_concussion_cannon_m'}});},
     run(ticks){for(let i=0;i<ticks;i++){state.tick++;state.simTime=state.tick/60;owner.step(1/60);
       for(const p of owner.drainContactImpacts())bus.emit('physics:impact',{...p,tick:state.tick,consequenceKernelVersion:1});grammar.update(1/60,state);}},
-    close(){grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();COMBAT_FLAGS.weaponImpulseConsequences=flag;}};
+    close(){grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();}};
 }
 
 // The dead-mass route: a wreck thrown through a live hostile. With `cover`, a static asteroid sits
@@ -96,7 +95,7 @@ async function escapeScene({cargoLot=null}={}){
   ship(1,{x:-50,z:0},{x:player.vel.x+50,z:0},{ai:{huntPlayer:true,activity:{targetId:0}}});
   const civilian=ship(1,{x:600,z:600},{x:0,z:0},{role:'hauler'});
   const helpers={hash32,mulberry32,getEntity:id=>state.entities.get(id),spawnEntity:spawn};
-  const flag=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const kernel=createCombatKernel({state,bus,helpers}),registry={get:id=>id==='combat'?{kernel}:null};
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
   const consequence=Object.create(collisionConsequences);consequence.init({state,bus,registry});
@@ -110,7 +109,7 @@ async function escapeScene({cargoLot=null}={}){
     trap(behind){const def=IMPULSE_CHARGES.charge_repulsion_trap;
       charges._blastVictims(state,{pos:{x:player.pos.x-behind,z:player.pos.z},ownerId:0,radius:def.radius,impulse:def.impulse,damage:0,chargeId:'charge_repulsion_trap',excludeId:null,originId:'trap',sourceId:null,aftDrop:false,trigger:'proximity',link:1});},
     step(n,each=null){for(let i=0;i<n;i++){state.tick++;state.simTime=state.tick/60;for(const e of state.entityList)e.prevPos.copy(e.pos);each?.(state.tick);sim.update(DT,state);tumble.update(DT,state);grammar.update(DT,state);}},
-    close(){charges.destroy?.();tumble.destroy?.();grammar.destroy();consequence.destroy();kernel.dispose();sim._sg02.dispose();COMBAT_FLAGS.weaponImpulseConsequences=flag;}};
+    close(){charges.destroy?.();tumble.destroy?.();grammar.destroy();consequence.destroy();kernel.dispose();sim._sg02.dispose();}};
 }
 async function kickstartRun({cargoLot='pod:lot-1',harmTick=null}={}){
   const s=await escapeScene({cargoLot});

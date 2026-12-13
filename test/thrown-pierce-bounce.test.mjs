@@ -8,7 +8,6 @@ import { physics } from '../src/core/physics.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 function body(id, x, mass, vx = 0, dynamic = true) {
   return { id, occupantGeneration: id, type: 'asteroid', alive: true, collides: true,
@@ -32,7 +31,6 @@ test('a released piercing rock passes two light bodies and collides with a heavy
   const bodies = [body(1, 0, 20, 100), body(2, 12, 10), body(3, 24, 10), body(4, 36, 200)];
   bodies[1].type = bodies[2].type = 'ship';
   const h = await scene(['gunner_pierce', 'gunner_pierce'], bodies);
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   ensureCombatState(h.state);
   recordImpulseProvenance(bodies[0], { actorId: 99, weaponId: 'massline', tag: 'massline_whip', appliedTick: 10, magnitude: 2000 });
   const damage = [];

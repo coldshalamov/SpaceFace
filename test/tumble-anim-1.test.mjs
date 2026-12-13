@@ -16,7 +16,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import {
   HITSTUN_IMPULSE_EVENT,
   measureHitLeverArm,
@@ -51,20 +50,6 @@ import { hullHitFlashBook } from '../src/render/hullHitFlash.js';
 import { vfx } from '../src/render/vfx.js';
 
 const DT = 1 / 60;
-
-function withTumbleFlags(fn) {
-  const prev = {
-    weaponImpulseConsequences: COMBAT_FLAGS.weaponImpulseConsequences,
-    tumbleFling: COMBAT_FLAGS.tumbleFling,
-  };
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  COMBAT_FLAGS.tumbleFling = true;
-  try {
-    return fn();
-  } finally {
-    Object.assign(COMBAT_FLAGS, prev);
-  }
-}
 
 function makeShip(id, overrides = {}) {
   return {
@@ -210,74 +195,70 @@ test('the same strike rotates a higher inertia hull less, up to the hitstun and 
 });
 
 test('wing strikes bank in opposite directions on the presented clock, even between worker samples', () => {
-  withTumbleFlags(() => {
-    const poses = [];
-    for (const z of [-12, 12]) {
-      const victim = makeShip(7);
-      const sim = createSimHarness([victim]);
-      try {
-        const leverArm = measureHitLeverArm(victim, { x: 1, z: 0 }, { pos: { x: 0, z } });
-        publishHitstunImpulse(sim.bus, { source: 'weapon', victimId: victim.id, attackerId: 1,
-          attackerMass: 33, victimMass: victim.mass, deltaV: 82, dirX: 1, dirZ: 0, leverArm });
-        sim.step(24);
-        const { state } = sim;
-        const sample = state.combat.tumble[victim.id];
-        assert.equal(sample.phase, 'over');
-        const present = (dt, offset) => {
-          updateShipPitchPresentation(state, dt, sample.updatedAt + offset);
-          return [victim.pitch, victim.bank];
-        };
-        const previous = present(1 / 60, -DT);
-        const current = present(1 / 60, 0);
-        const coast = present(1 / 60, DT);
-        assert.ok(previous[0] > current[0] && current[0] > coast[0], 'phase advances on both sides of the sample');
-        assert.deepEqual(present(1 / 30, DT), coast);
-        assert.deepEqual(present(0, DT), coast);
-        assert.ok(Math.abs(current[1]) > 0.2 && Math.sign(current[1]) === Math.sign(leverArm));
-        poses.push(current);
-        const pos = { ...victim.pos };
-        state.settings.video.motionReduce = true;
-        const quiet = present(DT, 0);
-        assert.ok(Math.abs(quiet[1]) <= 0.16 && Math.sign(quiet[1]) === Math.sign(leverArm));
-        assert.deepEqual(present(DT, 0.08), quiet);
-        assert.deepEqual(victim.pos, pos);
-      } finally { sim.destroy(); }
-    }
-    assert.ok(Math.abs(poses[0][1] + poses[1][1]) < 1e-6);
-  });
+  const poses = [];
+  for (const z of [-12, 12]) {
+    const victim = makeShip(7);
+    const sim = createSimHarness([victim]);
+    try {
+      const leverArm = measureHitLeverArm(victim, { x: 1, z: 0 }, { pos: { x: 0, z } });
+      publishHitstunImpulse(sim.bus, { source: 'weapon', victimId: victim.id, attackerId: 1,
+        attackerMass: 33, victimMass: victim.mass, deltaV: 82, dirX: 1, dirZ: 0, leverArm });
+      sim.step(24);
+      const { state } = sim;
+      const sample = state.combat.tumble[victim.id];
+      assert.equal(sample.phase, 'over');
+      const present = (dt, offset) => {
+        updateShipPitchPresentation(state, dt, sample.updatedAt + offset);
+        return [victim.pitch, victim.bank];
+      };
+      const previous = present(1 / 60, -DT);
+      const current = present(1 / 60, 0);
+      const coast = present(1 / 60, DT);
+      assert.ok(previous[0] > current[0] && current[0] > coast[0], 'phase advances on both sides of the sample');
+      assert.deepEqual(present(1 / 30, DT), coast);
+      assert.deepEqual(present(0, DT), coast);
+      assert.ok(Math.abs(current[1]) > 0.2 && Math.sign(current[1]) === Math.sign(leverArm));
+      poses.push(current);
+      const pos = { ...victim.pos };
+      state.settings.video.motionReduce = true;
+      const quiet = present(DT, 0);
+      assert.ok(Math.abs(quiet[1]) <= 0.16 && Math.sign(quiet[1]) === Math.sign(leverArm));
+      assert.deepEqual(present(DT, 0.08), quiet);
+      assert.deepEqual(victim.pos, pos);
+    } finally { sim.destroy(); }
+  }
+  assert.ok(Math.abs(poses[0][1] + poses[1][1]) < 1e-6);
 });
 
 test('port, centre and starboard hits compose through the real torque queue before physics consumes it', () => {
-  withTumbleFlags(() => {
-    const victim = makeShip(2);
-    const h = createSimHarness([victim]);
-    const kick = (z, deltaV = 75) => {
-      const leverArm = measureHitLeverArm(victim, { x: 1, z: 0 }, { pos: { x: 0, z } });
-      publishHitstunImpulse(h.bus, { source: 'weapon', victimId: 2, attackerId: 1,
-        attackerMass: 33, victimMass: victim.mass, deltaV, dirX: 1, dirZ: 0, leverArm });
-    };
-    try {
-      kick(12, 0.01);
-      assert.equal(pendingYawImpulse(victim), 0, 'a graze leaves the pilot in control');
-      kick(12);
-      const first = pendingYawImpulse(victim);
-      assert.ok(first < 0, 'positive z times positive x gives negative game yaw');
-      kick(0);
-      assert.equal(pendingYawImpulse(victim), first, 'a centre hit adds no artificial braking torque');
-      kick(-12);
-      assert.ok(Math.abs(pendingYawImpulse(victim)) < 1e-6, 'equal opposite wing strikes cancel');
-      consumePhysicsCommand(victim);
-      kick(-12);
-      assert.ok(pendingYawImpulse(victim) > 0);
-      consumePhysicsCommand(victim);
-      assert.equal(pendingYawImpulse(victim), 0, 'no double-count next tick');
-      for (const hit of [{ source: 'gun' }, { source: 'weapon', provenance: { tag: 'inertial_shunt' } }]) {
-        publishHitstunImpulse(h.bus, { ...hit, victimId: 2, attackerId: 1,
-          attackerMass: 33, victimMass: victim.mass, deltaV: 75, dirX: 1, dirZ: 0, leverArm: 1 });
-        assert.equal(pendingYawImpulse(victim), 0, 'point and shunt torque have an existing owner');
-      }
-    } finally { h.destroy(); }
-  });
+  const victim = makeShip(2);
+  const h = createSimHarness([victim]);
+  const kick = (z, deltaV = 75) => {
+    const leverArm = measureHitLeverArm(victim, { x: 1, z: 0 }, { pos: { x: 0, z } });
+    publishHitstunImpulse(h.bus, { source: 'weapon', victimId: 2, attackerId: 1,
+      attackerMass: 33, victimMass: victim.mass, deltaV, dirX: 1, dirZ: 0, leverArm });
+  };
+  try {
+    kick(12, 0.01);
+    assert.equal(pendingYawImpulse(victim), 0, 'a graze leaves the pilot in control');
+    kick(12);
+    const first = pendingYawImpulse(victim);
+    assert.ok(first < 0, 'positive z times positive x gives negative game yaw');
+    kick(0);
+    assert.equal(pendingYawImpulse(victim), first, 'a centre hit adds no artificial braking torque');
+    kick(-12);
+    assert.ok(Math.abs(pendingYawImpulse(victim)) < 1e-6, 'equal opposite wing strikes cancel');
+    consumePhysicsCommand(victim);
+    kick(-12);
+    assert.ok(pendingYawImpulse(victim) > 0);
+    consumePhysicsCommand(victim);
+    assert.equal(pendingYawImpulse(victim), 0, 'no double-count next tick');
+    for (const hit of [{ source: 'gun' }, { source: 'weapon', provenance: { tag: 'inertial_shunt' } }]) {
+      publishHitstunImpulse(h.bus, { ...hit, victimId: 2, attackerId: 1,
+        attackerMass: 33, victimMass: victim.mass, deltaV: 75, dirX: 1, dirZ: 0, leverArm: 1 });
+      assert.equal(pendingYawImpulse(victim), 0, 'point and shunt torque have an existing owner');
+    }
+  } finally { h.destroy(); }
 });
 
 test('Phase 1 (In): spin-up ramps over ~110-200 ms scaling by class, and entry triggers HIT-FEEL-1 flash + sparks + thruster puff', () => {
@@ -292,7 +273,7 @@ test('Phase 1 (In): spin-up ramps over ~110-200 ms scaling by class, and entry t
   assert.ok(atlasCfg.inDurationS >= bruiserCfg.inDurationS && atlasCfg.inDurationS <= 0.21,
     `Atlas ramps slowest within 200 ms (${atlasCfg.inDurationS})`);
 
-  withTumbleFlags(() => {
+  (() => {
     const victim = makeShip(2, { mass: 16, radius: 12, pos: { x: 0, z: 0 }, vel: { x: 75, z: 0 } });
     const h = createSimHarness([victim]);
     hullHitFlashBook.clear();
@@ -341,71 +322,69 @@ test('Phase 1 (In): spin-up ramps over ~110-200 ms scaling by class, and entry t
       vfxSystem.destroy?.();
       h.destroy();
     }
-  });
+  })();
 });
 
 test('Phase 2 (Over): end-over-end angular momentum decays naturally and bowling-ball Bruiser tumbles a pin Wasp', () => {
-  withTumbleFlags(() => {
-    const bruiser = makeShip(2, {
-      mass: 70, radius: 20, combatSpeed: 112, maxSpeed: 112, driveId: 'drive_gravimetric_m',
-      pos: { x: 0, z: 0 }, vel: { x: 95, z: 0 }, hull: 400, hullMax: 400,
-    });
-    const waspPin = makeShip(3, {
-      mass: 16, radius: 12, combatSpeed: 105, maxSpeed: 105, driveId: 'drive_reaction_s',
-      pos: { x: 32, z: 6 }, vel: { x: 0, z: 0 }, hull: 1200, hullMax: 1200,
-    });
-    const h = createSimHarness([bruiser, waspPin]);
-    try {
-      // Player Mule rams/launches the Bruiser loose.
-      recordImpulseProvenance(bruiser, {
-        actorId: 1, weaponId: 'mod_ram_plate', tag: 'boost_ram', appliedTick: h.state.tick, magnitude: 4200,
-      });
-      h.bus.emit(HITSTUN_IMPULSE_EVENT, {
-        source: 'collision', victimId: bruiser.id, attackerId: 1, attackerMass: 33, victimMass: 70,
-        deltaV: 78, dirX: 1, dirZ: 0, hitSide: 1, leverArm: 0.65, tick: h.state.tick,
-      });
-      h.step(14); // Past spin-up ramp into 'over'
-      const earlyStatus = readTumbleStatus(h.state, bruiser);
-      assert.equal(earlyStatus.data.phase, 'over');
-      const earlyPitchVel = Math.abs(earlyStatus.data.pitchVel);
-      const earlyAngle = Math.abs(earlyStatus.data.pitchAngle);
-
-      h.step(30); // Half a second later: angular momentum carried & naturally slowing
-      const midStatus = readTumbleStatus(h.state, bruiser);
-      assert.ok(Math.abs(midStatus.data.pitchVel) < earlyPitchVel,
-        `angular momentum decays naturally (${earlyPitchVel.toFixed(2)} -> ${Math.abs(midStatus.data.pitchVel).toFixed(2)})`);
-      assert.ok(Math.abs(midStatus.data.pitchAngle) > earlyAngle + 1.0,
-        'end-over-end angle integrates forward monotonically around the lateral axis');
-
-      // Tumbling Bruiser strikes the stationary Wasp pin off-center (aId=2, bId=3, normal a->b = +x).
-      const consequences = [];
-      h.bus.on('combat:collisionConsequence', (p) => consequences.push(p));
-      h.bus.emit('physics:impact', {
-        consequenceKernelVersion: 1,
-        aId: bruiser.id,
-        bId: waspPin.id,
-        impulse: 16 * 15,
-        dp: 16 * 15,
-        tick: h.state.tick,
-        pos: { x: 20, z: 14 }, // glancing contact on Wasp's flank
-        normal: { x: 1, z: 0 },
-        preSolveClosingSpeed: 95,
-      });
-      h.step(2);
-
-      const pinConsequence = consequences.find((c) => c.targetId === waspPin.id);
-      assert.ok(pinConsequence, 'bowling-ball strike resolves consequence on the pin');
-      assert.equal(pinConsequence.projectileKnock, true, 'tumbling Bruiser hits with full projectile-hull transfer');
-      assert.ok(pinConsequence.impactDamage > 20, `pin takes real kinetic collision damage (${pinConsequence.impactDamage})`);
-      const pinTumble = readTumbleStatus(h.state, waspPin);
-      assert.ok(pinTumble, 'pin Wasp starts tumbling itself from the bowling-ball strike');
-      assert.ok(pinTumble.data.dirX > 0.9, 'pin knock direction matches the physical throw vector');
-      assert.ok(Number.isFinite(pinTumble.data.leverArm) && Math.abs(pinTumble.data.leverArm) > 0.4,
-        `glancing pin impact passes real lever arm (${pinTumble.data.leverArm})`);
-    } finally {
-      h.destroy();
-    }
+  const bruiser = makeShip(2, {
+    mass: 70, radius: 20, combatSpeed: 112, maxSpeed: 112, driveId: 'drive_gravimetric_m',
+    pos: { x: 0, z: 0 }, vel: { x: 95, z: 0 }, hull: 400, hullMax: 400,
   });
+  const waspPin = makeShip(3, {
+    mass: 16, radius: 12, combatSpeed: 105, maxSpeed: 105, driveId: 'drive_reaction_s',
+    pos: { x: 32, z: 6 }, vel: { x: 0, z: 0 }, hull: 1200, hullMax: 1200,
+  });
+  const h = createSimHarness([bruiser, waspPin]);
+  try {
+    // Player Mule rams/launches the Bruiser loose.
+    recordImpulseProvenance(bruiser, {
+      actorId: 1, weaponId: 'mod_ram_plate', tag: 'boost_ram', appliedTick: h.state.tick, magnitude: 4200,
+    });
+    h.bus.emit(HITSTUN_IMPULSE_EVENT, {
+      source: 'collision', victimId: bruiser.id, attackerId: 1, attackerMass: 33, victimMass: 70,
+      deltaV: 78, dirX: 1, dirZ: 0, hitSide: 1, leverArm: 0.65, tick: h.state.tick,
+    });
+    h.step(14); // Past spin-up ramp into 'over'
+    const earlyStatus = readTumbleStatus(h.state, bruiser);
+    assert.equal(earlyStatus.data.phase, 'over');
+    const earlyPitchVel = Math.abs(earlyStatus.data.pitchVel);
+    const earlyAngle = Math.abs(earlyStatus.data.pitchAngle);
+
+    h.step(30); // Half a second later: angular momentum carried & naturally slowing
+    const midStatus = readTumbleStatus(h.state, bruiser);
+    assert.ok(Math.abs(midStatus.data.pitchVel) < earlyPitchVel,
+      `angular momentum decays naturally (${earlyPitchVel.toFixed(2)} -> ${Math.abs(midStatus.data.pitchVel).toFixed(2)})`);
+    assert.ok(Math.abs(midStatus.data.pitchAngle) > earlyAngle + 1.0,
+      'end-over-end angle integrates forward monotonically around the lateral axis');
+
+    // Tumbling Bruiser strikes the stationary Wasp pin off-center (aId=2, bId=3, normal a->b = +x).
+    const consequences = [];
+    h.bus.on('combat:collisionConsequence', (p) => consequences.push(p));
+    h.bus.emit('physics:impact', {
+      consequenceKernelVersion: 1,
+      aId: bruiser.id,
+      bId: waspPin.id,
+      impulse: 16 * 15,
+      dp: 16 * 15,
+      tick: h.state.tick,
+      pos: { x: 20, z: 14 }, // glancing contact on Wasp's flank
+      normal: { x: 1, z: 0 },
+      preSolveClosingSpeed: 95,
+    });
+    h.step(2);
+
+    const pinConsequence = consequences.find((c) => c.targetId === waspPin.id);
+    assert.ok(pinConsequence, 'bowling-ball strike resolves consequence on the pin');
+    assert.equal(pinConsequence.projectileKnock, true, 'tumbling Bruiser hits with full projectile-hull transfer');
+    assert.ok(pinConsequence.impactDamage > 20, `pin takes real kinetic collision damage (${pinConsequence.impactDamage})`);
+    const pinTumble = readTumbleStatus(h.state, waspPin);
+    assert.ok(pinTumble, 'pin Wasp starts tumbling itself from the bowling-ball strike');
+    assert.ok(pinTumble.data.dirX > 0.9, 'pin knock direction matches the physical throw vector');
+    assert.ok(Number.isFinite(pinTumble.data.leverArm) && Math.abs(pinTumble.data.leverArm) > 0.4,
+      `glancing pin impact passes real lever arm (${pinTumble.data.leverArm})`);
+  } finally {
+    h.destroy();
+  }
 });
 
 test('Phase 3 (Out): recovery scales with spin & mass (heavies slower), damps in 2-3 opposing RCS pulses, overshoots and settles, then AI resumes', () => {
@@ -447,7 +426,7 @@ test('Phase 3 (Out): recovery scales with spin & mass (heavies slower), damps in
   assert.equal(pulseWindows, 3, 'high-spin recovery fires 3 distinct opposing RCS pulses with gaps');
 
   // Drive full in -> over -> out -> recovered lifecycle through sim + presentation + VFX!
-  withTumbleFlags(() => {
+  (() => {
     const ship = makeShip(2, { mass: 16, radius: 12, driveId: 'drive_reaction_s', vel: { x: 90, z: 0 } });
     const h = createSimHarness([ship]);
     const vfxSystem = Object.create(vfx);
@@ -518,12 +497,12 @@ test('Phase 3 (Out): recovery scales with spin & mass (heavies slower), damps in
       vfxSystem.destroy?.();
       h.destroy();
     }
-  });
+  })();
 });
 
 test('Determinism: repeated runs from identical inputs produce bit-identical tumble and recovery trajectories', () => {
   function runTrace() {
-    return withTumbleFlags(() => {
+    return (() => {
       const ship = makeShip(2, { mass: 70, radius: 20, combatSpeed: 112, driveId: 'drive_gravimetric_m' });
       const h = createSimHarness([ship]);
       const trace = [];
@@ -551,7 +530,7 @@ test('Determinism: repeated runs from identical inputs produce bit-identical tum
         h.destroy();
       }
       return trace;
-    });
+    })();
   }
 
   const runA = runTrace();
@@ -560,103 +539,99 @@ test('Determinism: repeated runs from identical inputs produce bit-identical tum
 });
 
 test('Worker-lane parity: sim owns entity.pitch/bank and hot state.combat.tumble mirror survives stale combat.entities', () => {
-  withTumbleFlags(() => {
-    const ship = makeShip(7, { mass: 70, radius: 20, combatSpeed: 112, driveId: 'drive_gravimetric_m' });
-    const h = createSimHarness([ship]);
-    try {
-      h.bus.emit(HITSTUN_IMPULSE_EVENT, {
-        source: 'collision', victimId: 7, attackerId: 1, attackerMass: 33, victimMass: 70,
-        deltaV: 90, dirX: -0.9, dirZ: 0.43, hitSide: 1, leverArm: 0.6, tick: h.state.tick,
-      });
+  const ship = makeShip(7, { mass: 70, radius: 20, combatSpeed: 112, driveId: 'drive_gravimetric_m' });
+  const h = createSimHarness([ship]);
+  try {
+    h.bus.emit(HITSTUN_IMPULSE_EVENT, {
+      source: 'collision', victimId: 7, attackerId: 1, attackerMass: 33, victimMass: 70,
+      deltaV: 90, dirX: -0.9, dirZ: 0.43, hitSide: 1, leverArm: 0.6, tick: h.state.tick,
+    });
 
-      // Step into active tumble WITHOUT calling updateShipPitchPresentation — sim itself writes pitch/bank & mirror.
-      h.step(20);
-      assert.ok(Math.abs(ship.pitch) > 0.35, `sim writes authoritative entity.pitch directly (${ship.pitch.toFixed(3)})`);
-      assert.ok(h.state.combat.tumble && h.state.combat.tumble['7']?.mode === 'tumbling', 'hot mirror publishes active tumble');
+    // Step into active tumble WITHOUT calling updateShipPitchPresentation — sim itself writes pitch/bank & mirror.
+    h.step(20);
+    assert.ok(Math.abs(ship.pitch) > 0.35, `sim writes authoritative entity.pitch directly (${ship.pitch.toFixed(3)})`);
+    assert.ok(h.state.combat.tumble && h.state.combat.tumble['7']?.mode === 'tumbling', 'hot mirror publishes active tumble');
 
-      // Simulate worker-lane main mirror where cold combat.entities hasn't arrived yet and entity.data has no tumbleRecover.
-      const mainFacadeState = {
-        simTime: h.state.simTime,
-        tick: h.state.tick,
-        playerId: h.state.playerId,
-        combat: { entities: {}, tumble: { 7: { ...h.state.combat.tumble['7'] } } },
-      };
-      const mainFacadeEntity = { id: 7, rot: ship.rot, angVel: ship.angVel, vel: ship.vel, data: {} };
-      const loss = readControlLossPresentation(mainFacadeState, mainFacadeEntity);
-      assert.equal(loss.mode, 'tumbling', 'main thread reads active tumble from hot combat.tumble mirror');
-      assert.ok(Math.abs(loss.pitchAngle - ship.pitch) < 1e-6, 'hot mirror carries exact sim pitchAngle');
+    // Simulate worker-lane main mirror where cold combat.entities hasn't arrived yet and entity.data has no tumbleRecover.
+    const mainFacadeState = {
+      simTime: h.state.simTime,
+      tick: h.state.tick,
+      playerId: h.state.playerId,
+      combat: { entities: {}, tumble: { 7: { ...h.state.combat.tumble['7'] } } },
+    };
+    const mainFacadeEntity = { id: 7, rot: ship.rot, angVel: ship.angVel, vel: ship.vel, data: {} };
+    const loss = readControlLossPresentation(mainFacadeState, mainFacadeEntity);
+    assert.equal(loss.mode, 'tumbling', 'main thread reads active tumble from hot combat.tumble mirror');
+    assert.ok(Math.abs(loss.pitchAngle - ship.pitch) < 1e-6, 'hot mirror carries exact sim pitchAngle');
 
-      // Advance until recovery begins and verify hot mirror transitions to recover mode.
-      let sawRecover = false;
-      for (let i = 0; i < 240; i++) {
-        h.step(1);
-        if (h.state.combat.tumble?.['7']?.mode === 'recover') {
-          sawRecover = true;
-          break;
-        }
+    // Advance until recovery begins and verify hot mirror transitions to recover mode.
+    let sawRecover = false;
+    for (let i = 0; i < 240; i++) {
+      h.step(1);
+      if (h.state.combat.tumble?.['7']?.mode === 'recover') {
+        sawRecover = true;
+        break;
       }
-      assert.equal(sawRecover, true, 'hot mirror transitions to recover mode');
-      const recFacadeState = {
-        simTime: h.state.simTime,
-        tick: h.state.tick,
-        playerId: h.state.playerId,
-        combat: {
-          // Stale cold status_tumbling still present in combat.entities while hot mirror moved to recover:
-          entities: { 7: { statuses: { status_tumbling: { id: 'status_tumbling', data: { startedAt: 0, until: h.state.simTime + 2 } } } } },
-          tumble: { 7: { ...h.state.combat.tumble['7'] } },
-        },
-      };
-      const lossDuringRec = readControlLossPresentation(recFacadeState, mainFacadeEntity);
-      assert.equal(lossDuringRec.mode, 'idle', 'hot recover mirror overrides stale cold status_tumbling');
-      const rec = readTumbleRecoveryPresentation(recFacadeState, mainFacadeEntity, h.state.simTime);
-      assert.ok(rec && rec.mode === 'recover' && rec.pulseCount >= 2, 'main thread reads recovery pulses without entity.data.tumbleRecover');
-
-      // Advance until recovery completes: hot mirror clears and entity.pitch/bank normalize to 0.
-      for (let i = 0; i < 240; i++) {
-        h.step(1);
-        if (!h.state.combat.tumble?.['7']) break;
-      }
-      assert.equal(h.state.combat.tumble?.['7'], undefined, 'hot mirror entry cleared once recovered');
-      assert.ok(Math.abs(ship.pitch) < 1e-3, `entity.pitch settles cleanly to 0 (${ship.pitch})`);
-      assert.ok(Math.abs(ship.bank) < 1e-3, `entity.bank settles cleanly to 0 (${ship.bank})`);
-    } finally {
-      h.destroy();
     }
-  });
+    assert.equal(sawRecover, true, 'hot mirror transitions to recover mode');
+    const recFacadeState = {
+      simTime: h.state.simTime,
+      tick: h.state.tick,
+      playerId: h.state.playerId,
+      combat: {
+        // Stale cold status_tumbling still present in combat.entities while hot mirror moved to recover:
+        entities: { 7: { statuses: { status_tumbling: { id: 'status_tumbling', data: { startedAt: 0, until: h.state.simTime + 2 } } } } },
+        tumble: { 7: { ...h.state.combat.tumble['7'] } },
+      },
+    };
+    const lossDuringRec = readControlLossPresentation(recFacadeState, mainFacadeEntity);
+    assert.equal(lossDuringRec.mode, 'idle', 'hot recover mirror overrides stale cold status_tumbling');
+    const rec = readTumbleRecoveryPresentation(recFacadeState, mainFacadeEntity, h.state.simTime);
+    assert.ok(rec && rec.mode === 'recover' && rec.pulseCount >= 2, 'main thread reads recovery pulses without entity.data.tumbleRecover');
+
+    // Advance until recovery completes: hot mirror clears and entity.pitch/bank normalize to 0.
+    for (let i = 0; i < 240; i++) {
+      h.step(1);
+      if (!h.state.combat.tumble?.['7']) break;
+    }
+    assert.equal(h.state.combat.tumble?.['7'], undefined, 'hot mirror entry cleared once recovered');
+    assert.ok(Math.abs(ship.pitch) < 1e-3, `entity.pitch settles cleanly to 0 (${ship.pitch})`);
+    assert.ok(Math.abs(ship.bank) < 1e-3, `entity.bank settles cleanly to 0 (${ship.bank})`);
+  } finally {
+    h.destroy();
+  }
 });
 
 test('a counterhit during stabilization spends residual spin first and cannot reset the chain window', () => {
-  withTumbleFlags(() => {
-    const victim = makeShip(2);
-    const h = createSimHarness([victim, makeShip(3)]);
-    const hits = [];
-    h.bus.on('combat:tumbled', hit => hits.push(hit));
-    const shove = (attackerId, hitSide, deltaV) => publishHitstunImpulse(h.bus, {
-      source: 'weapon', victimId: 2, attackerId, attackerMass: 33,
-      victimMass: victim.mass, deltaV, dirX: 1, dirZ: 0, hitSide,
-    });
-    try {
-      const start = h.state.simTime;
-      shove(1, 1, 45);
-      for (let i = 0; i < 300 && !isRecovering(h.state, victim); i++) h.step();
-      assert.ok(isRecovering(h.state, victim));
-      const before = victim.angVel;
-      assert.ok(before > 0);
-      shove(3, -1, 100);
-      assert.deepEqual(hits.map(hit => hit.attackerId), [1, 3]);
-      assert.equal(isRecovering(h.state, victim), false);
-      const inertia = ensurePhysicsBodySpec(victim).inertiaY;
-      const delta = pendingYawImpulse(victim) / inertia;
-      assert.ok(delta >= -6 && before + delta < 0, `opposing shove reverses yaw without a free brake (${before} + ${delta})`);
-      assert.ok(Math.abs(hits[1].spin - Math.abs(before + delta)) < 1e-6);
-      assert.equal(hits[1].startedAt, start);
-      while (h.state.simTime < start + 5) {
-        h.step(5);
-        shove(3, -1, 100);
-        assert.ok(hits.at(-1).until <= start + 5);
-      }
-      h.step(120);
-      assert.ok(!readTumbleStatus(h.state, victim) && !isRecovering(h.state, victim));
-    } finally { h.destroy(); }
+  const victim = makeShip(2);
+  const h = createSimHarness([victim, makeShip(3)]);
+  const hits = [];
+  h.bus.on('combat:tumbled', hit => hits.push(hit));
+  const shove = (attackerId, hitSide, deltaV) => publishHitstunImpulse(h.bus, {
+    source: 'weapon', victimId: 2, attackerId, attackerMass: 33,
+    victimMass: victim.mass, deltaV, dirX: 1, dirZ: 0, hitSide,
   });
+  try {
+    const start = h.state.simTime;
+    shove(1, 1, 45);
+    for (let i = 0; i < 300 && !isRecovering(h.state, victim); i++) h.step();
+    assert.ok(isRecovering(h.state, victim));
+    const before = victim.angVel;
+    assert.ok(before > 0);
+    shove(3, -1, 100);
+    assert.deepEqual(hits.map(hit => hit.attackerId), [1, 3]);
+    assert.equal(isRecovering(h.state, victim), false);
+    const inertia = ensurePhysicsBodySpec(victim).inertiaY;
+    const delta = pendingYawImpulse(victim) / inertia;
+    assert.ok(delta >= -6 && before + delta < 0, `opposing shove reverses yaw without a free brake (${before} + ${delta})`);
+    assert.ok(Math.abs(hits[1].spin - Math.abs(before + delta)) < 1e-6);
+    assert.equal(hits[1].startedAt, start);
+    while (h.state.simTime < start + 5) {
+      h.step(5);
+      shove(3, -1, 100);
+      assert.ok(hits.at(-1).until <= start + 5);
+    }
+    h.step(120);
+    assert.ok(!readTumbleStatus(h.state, victim) && !isRecovering(h.state, victim));
+  } finally { h.destroy(); }
 });

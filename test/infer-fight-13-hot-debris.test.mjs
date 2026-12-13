@@ -5,7 +5,6 @@ import { describe, it } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { makeEntity } from '../src/core/entity.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import {
   CAPITAL_HOT_DEBRIS_LAW,
@@ -106,9 +105,6 @@ function kineticOf(applied, index) {
 }
 
 describe('FIGHT-13 hot capital debris (seed 4242)', { concurrency: false }, () => {
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  process.on('exit', () => { COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; });
 
   it('a capital kill fractures into two stamped-hot pieces on the authored window', () => {
     resetPendingSlams();

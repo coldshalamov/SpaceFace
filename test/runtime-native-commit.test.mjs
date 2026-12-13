@@ -9,7 +9,6 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { combat } from '../src/systems/combat.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physicsBodyNativeReady, queuePhysicsImpulse, resolvePhysicsBodySpec, writePhysicsControl } from '../src/core/physicsAuthority.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
 
 const DT = 1 / 60;
@@ -26,7 +25,6 @@ function actor(id, dynamic, occupantGeneration = 1) {
 
 test('tumble material follows all commands in original order across sleep, wake, and retirement', async () => {
   const owner = await nativeOwner();
-  const flap = COMBAT_FLAGS.tumbleFling;
   const loose = actor(1, true);
   loose.activity = { simTier: SIM_TIER.S2_ABSTRACT };
   const fast = actor(2, true);
@@ -50,7 +48,6 @@ test('tumble material follows all commands in original order across sleep, wake,
     frames.push({ events: events.splice(0), receipts, poses: owner.quantizedSnapshot() });
   }
   try {
-    COMBAT_FLAGS.tumbleFling = true;
     owner.syncFromEntities([loose, fast, wall]);
     writePhysicsControl(loose, { mode: 'tumbling' });
     writePhysicsControl(fast, { mode: 'tumbling' });
@@ -63,7 +60,6 @@ test('tumble material follows all commands in original order across sleep, wake,
 
     owner.records.get(loose.id).body.sleep();
     loose.physicsSleeping = true;
-    COMBAT_FLAGS.tumbleFling = false;
     queuePhysicsImpulse(fast, { x: -60, z: 0 });
     step(2);
     assert.deepEqual(frames[1].events, [['command', 2], ['material', 1, false], ['material', 2, false]]);
@@ -81,7 +77,6 @@ test('tumble material follows all commands in original order across sleep, wake,
     assert.deepEqual(frames[3].events, []);
     assert.ok(frames[3].poses.every(record => record.id !== loose.id));
   } finally {
-    COMBAT_FLAGS.tumbleFling = flap;
     owner.dispose();
   }
 });

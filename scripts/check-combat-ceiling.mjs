@@ -1,5 +1,5 @@
 // check-combat-ceiling.mjs — BP-02 combat ceiling acceptance (Wave 2).
-// Exercises the shipped pure helpers and flag defaults; static-audits HUD hooks.
+// Exercises the shipped pure helpers; static-audits HUD hooks.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 
 import { solveLeadAngle } from '../src/systems/weapons.js';
 import { weakPointForEntity, isHitInWeakArc, WEAK_POINTS_BY_CLASS } from '../src/data/weakPoints.js';
-import { COMBAT_FLAGS, combatFlag } from '../src/data/featureFlags.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -15,15 +14,6 @@ function run(name, fn) {
   fn();
   console.log(`ok   ${name}`);
 }
-
-// ── Flag defaults (golden safety): OFF under node ───────────────────────────
-run('combat flags default OFF in node (missileV2, weakPoints)', () => {
-  assert.equal(typeof window, 'undefined', 'check must run headless');
-  assert.equal(COMBAT_FLAGS.missileV2, false);
-  assert.equal(COMBAT_FLAGS.weakPoints, false);
-  assert.equal(combatFlag('missileV2'), false);
-  assert.equal(combatFlag('weakPoints'), false);
-});
 
 // ── Lead solver: deterministic + shared model ─────────────────────────────
 run('solveLeadAngle is deterministic and responds to target motion', () => {

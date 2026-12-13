@@ -6,7 +6,6 @@ import {
   recordImpulseProvenance,
 } from '../src/combat/impulseKernel.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { createBus } from '../src/core/eventBus.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 
@@ -44,12 +43,6 @@ function harness(other) {
   return { player, victim, bus, state, collisions };
 }
 
-function withConsequences(flags, fn) {
-  const previous = { weaponImpulseConsequences: COMBAT_FLAGS.weaponImpulseConsequences };
-  Object.assign(COMBAT_FLAGS, { weaponImpulseConsequences: true, ...flags });
-  try { return fn(); } finally { Object.assign(COMBAT_FLAGS, previous); }
-}
-
 test('collisionSurface classifies authored physical bodies by material, not a closed type list', () => {
   assert.equal(collisionSurface({ type: 'pod' }), 'debris');
   assert.equal(collisionSurface({ type: 'prop' }), 'debris');
@@ -77,83 +70,77 @@ test('collisionSurface keeps ghosts, sensors, projectiles, and bodiless unknowns
 });
 
 test('a thrown crate with player provenance deals energy-scaled damage credited to the player', () => {
-  withConsequences({}, () => {
-    const crate = THROWABLE(9, 'crate', -420, { schemaVersion: 1, mass: 6, dynamic: true });
-    const h = harness(crate);
-    recordImpulseProvenance(crate, {
-      actorId: h.player.id, weaponId: 'massline', tag: 'massline_throw',
-      appliedTick: h.state.tick, magnitude: 540,
-    });
-    const packets = [];
-    const damage = [];
-    h.bus.on('combat:collisionConsequence', (p) => packets.push(p));
-    h.bus.on('combat:damage', (p) => damage.push(p));
-    h.bus.emit('physics:impact', {
-      consequenceKernelVersion: 1, aId: crate.id, bId: h.victim.id,
-      impulse: 640, dp: 640, tick: h.state.tick,
-      pos: { x: -400, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 90,
-    });
-    assert.equal(packets.length, 1, 'one consequence packet for the damageable side of a crate-on-hull hit');
-    assert.equal(packets[0].surface, 'debris');
-    assert.ok(packets[0].impactDamage > 0, 'a massive thrown crate must do real damage');
-    assert.equal(packets[0].provenance.actorId, h.player.id, 'the player keeps credit for what they threw');
-    assert.ok(damage.length >= 1, 'the packet routes real hull damage');
+  const crate = THROWABLE(9, 'crate', -420, { schemaVersion: 1, mass: 6, dynamic: true });
+  const h = harness(crate);
+  recordImpulseProvenance(crate, {
+    actorId: h.player.id, weaponId: 'massline', tag: 'massline_throw',
+    appliedTick: h.state.tick, magnitude: 540,
   });
+  const packets = [];
+  const damage = [];
+  h.bus.on('combat:collisionConsequence', (p) => packets.push(p));
+  h.bus.on('combat:damage', (p) => damage.push(p));
+  h.bus.emit('physics:impact', {
+    consequenceKernelVersion: 1, aId: crate.id, bId: h.victim.id,
+    impulse: 640, dp: 640, tick: h.state.tick,
+    pos: { x: -400, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 90,
+  });
+  assert.equal(packets.length, 1, 'one consequence packet for the damageable side of a crate-on-hull hit');
+  assert.equal(packets[0].surface, 'debris');
+  assert.ok(packets[0].impactDamage > 0, 'a massive thrown crate must do real damage');
+  assert.equal(packets[0].provenance.actorId, h.player.id, 'the player keeps credit for what they threw');
+  assert.ok(damage.length >= 1, 'the packet routes real hull damage');
 });
 
 test('the same authored body with impactDamageScale 0 hits for nothing', () => {
-  withConsequences({}, () => {
-    const slab = THROWABLE(9, 'crate', -420, { schemaVersion: 1, mass: 6, dynamic: true, impactDamageScale: 0 });
-    const h = harness(slab);
-    recordImpulseProvenance(slab, {
-      actorId: h.player.id, weaponId: 'massline', tag: 'massline_throw',
-      appliedTick: h.state.tick, magnitude: 540,
-    });
-    const packets = [];
-    const damage = [];
-    h.bus.on('combat:collisionConsequence', (p) => packets.push(p));
-    h.bus.on('combat:damage', (p) => damage.push(p));
-    h.bus.emit('physics:impact', {
-      consequenceKernelVersion: 1, aId: slab.id, bId: h.victim.id,
-      impulse: 640, dp: 640, tick: h.state.tick,
-      pos: { x: -400, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 90,
-    });
-    assert.equal(packets.length, 1);
-    assert.equal(packets[0].surface, 'debris');
-    assert.equal(packets[0].impactDamage, 0, 'an authored zero scale is honored');
-    assert.equal(damage.length, 0, 'no damage packet is routed');
+  const slab = THROWABLE(9, 'crate', -420, { schemaVersion: 1, mass: 6, dynamic: true, impactDamageScale: 0 });
+  const h = harness(slab);
+  recordImpulseProvenance(slab, {
+    actorId: h.player.id, weaponId: 'massline', tag: 'massline_throw',
+    appliedTick: h.state.tick, magnitude: 540,
   });
+  const packets = [];
+  const damage = [];
+  h.bus.on('combat:collisionConsequence', (p) => packets.push(p));
+  h.bus.on('combat:damage', (p) => damage.push(p));
+  h.bus.emit('physics:impact', {
+    consequenceKernelVersion: 1, aId: slab.id, bId: h.victim.id,
+    impulse: 640, dp: 640, tick: h.state.tick,
+    pos: { x: -400, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 90,
+  });
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0].surface, 'debris');
+  assert.equal(packets[0].impactDamage, 0, 'an authored zero scale is honored');
+  assert.equal(damage.length, 0, 'no damage packet is routed');
 });
 
 test('a thrown pod hits for damage; a ghost fx entity hits for zero', () => {
-  withConsequences({}, () => {
-    const pod = THROWABLE(9, 'pod', -420, { schemaVersion: 1, mass: 5, dynamic: true });
-    const fx = { id: 10, type: 'fx', alive: true, pos: { x: -420, z: 0 }, vel: { x: 0, z: 0 }, mass: 5, physicsBody: { mass: 5 }, flags: {}, data: {} };
-    const h = harness(pod);
-    h.state.entities.set(fx.id, fx);
-    h.state.entityList.push(fx);
-    recordImpulseProvenance(pod, {
-      actorId: h.player.id, weaponId: 'massline', tag: 'massline_throw',
-      appliedTick: h.state.tick, magnitude: 450,
-    });
-    const packets = [];
-    h.bus.on('combat:collisionConsequence', (p) => packets.push(p));
-    h.bus.emit('physics:impact', {
-      consequenceKernelVersion: 1, aId: pod.id, bId: h.victim.id,
-      impulse: 640, dp: 640, tick: h.state.tick,
-      pos: { x: -400, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 90,
-    });
-    assert.equal(packets.length, 1);
-    assert.equal(packets[0].surface, 'debris');
-    assert.ok(packets[0].impactDamage > 0);
-    packets.length = 0;
-    h.bus.emit('physics:impact', {
-      consequenceKernelVersion: 1, aId: fx.id, bId: h.victim.id,
-      impulse: 640, dp: 640, tick: h.state.tick,
-      pos: { x: -400, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 90,
-    });
-    assert.equal(packets.length, 1);
-    assert.equal(packets[0].surface, 'other');
-    assert.equal(packets[0].impactDamage, 0, 'a ghost fx body never deals collision damage');
+  const pod = THROWABLE(9, 'pod', -420, { schemaVersion: 1, mass: 5, dynamic: true });
+  const fx = { id: 10, type: 'fx', alive: true, pos: { x: -420, z: 0 }, vel: { x: 0, z: 0 }, mass: 5, physicsBody: { mass: 5 }, flags: {}, data: {} };
+  const h = harness(pod);
+  h.state.entities.set(fx.id, fx);
+  h.state.entityList.push(fx);
+  recordImpulseProvenance(pod, {
+    actorId: h.player.id, weaponId: 'massline', tag: 'massline_throw',
+    appliedTick: h.state.tick, magnitude: 450,
   });
+  const packets = [];
+  h.bus.on('combat:collisionConsequence', (p) => packets.push(p));
+  h.bus.emit('physics:impact', {
+    consequenceKernelVersion: 1, aId: pod.id, bId: h.victim.id,
+    impulse: 640, dp: 640, tick: h.state.tick,
+    pos: { x: -400, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 90,
+  });
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0].surface, 'debris');
+  assert.ok(packets[0].impactDamage > 0);
+  packets.length = 0;
+  h.bus.emit('physics:impact', {
+    consequenceKernelVersion: 1, aId: fx.id, bId: h.victim.id,
+    impulse: 640, dp: 640, tick: h.state.tick,
+    pos: { x: -400, z: 0 }, normal: { x: 1, z: 0 }, preSolveClosingSpeed: 90,
+  });
+  assert.equal(packets.length, 1);
+  assert.equal(packets[0].surface, 'other');
+  assert.equal(packets[0].impactDamage, 0, 'a ghost fx body never deals collision damage');
 });

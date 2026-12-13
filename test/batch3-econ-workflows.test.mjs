@@ -7,7 +7,6 @@ import { economy } from '../src/systems/economy.js';
 import { cargo, addCargo, addSalvage, cashInSalvage } from '../src/systems/cargo.js';
 import { addToShipment, shipmentQty } from '../src/systems/cargoCustody.js';
 import { TRADERS } from '../src/data/automation.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { formatTraderReceipt } from '../src/ui/screens/automationPanel.js';
 
 const ORE = 'cmdty_ore_iron';
@@ -131,8 +130,8 @@ test('a later throwing admission still announces the earlier accepted physical d
 
 test('docked salvage settlement pays the active price through economy and keeps lots above the credit limit', () => {
   const { state, hold } = boot();
-  const previous = COMBAT_FLAGS.salvageBay; COMBAT_FLAGS.salvageBay = true;
-  try {
+
+  {
     state.content = { commodities: [{ id: 'custom_scrap', volPerU: 1, massPerU: 1, legality: 'legal', basePrice: 100 }] };
     addSalvage(state, 'custom_scrap', 2);
     const before = state.player.credits;
@@ -144,7 +143,7 @@ test('docked salvage settlement pays the active price through economy and keeps 
     hold._cashInSalvage({ stationId: STATION });
     assert.equal(state.player.credits, Number.MAX_SAFE_INTEGER - 100);
     assert.equal(state.player.salvageBay.items.custom_scrap, 2);
-  } finally { COMBAT_FLAGS.salvageBay = previous; }
+  }
 });
 
 test('reroute starts a new journey without clearing unpaid upkeep or distress', () => {

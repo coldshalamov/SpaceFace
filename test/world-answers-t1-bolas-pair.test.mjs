@@ -13,7 +13,6 @@ import {createBus} from '../src/core/eventBus.js';
 import {createCombatKernel} from '../src/combat/kernel.js';
 import {stuntGrammar} from '../src/systems/stuntGrammar.js';
 import {collisionConsequences} from '../src/systems/collisionConsequences.js';
-import {COMBAT_FLAGS} from '../src/data/featureFlags.js';
 import {BRIDLE_EVIDENCE,EVIDENCE_REVISION,journalFor} from '../src/combat/stuntEvidence.js';
 import {stuntSpecificLine,stuntAccountFor,STUNT_VARIANT_LINES} from '../src/combat/stuntWitnesses.js';
 import {stuntVariantFor,classifyStuntEvidence} from '../src/combat/stuntRecognition.js';
@@ -32,7 +31,7 @@ function body(id,type,x,z,{mass=MASS,radius=RADIUS,hull=60,team=1,vx=0,vz=0}={})
 async function scene(entities,seed){
   const state={playerId:0,seed,meta:{seed},entities:new Map(entities.map(e=>[e.id,e])),entityList:entities,mode:'flight',tick:0,simTime:0,combat:{},factions:{},settings:{},player:{}};
   const bus=createBus(),owner=await createSg02DynamicBodyOwner({fixedDt:1/60,quantum:1e-5,mode:'rapier-dynamic',publishTelemetry:false});owner.syncFromEntities(entities);
-  const flag=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const helpers={combatPhysics:createSg02CombatPhysicsPort(owner)},kernel=createCombatKernel({state,bus,helpers});
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
   const consequence=Object.create(collisionConsequences);consequence.init({state,bus,registry:{get:id=>id==='combat'?{kernel}:null}});
@@ -50,7 +49,7 @@ async function scene(entities,seed){
       for(const e of entities)if(e.physicsBody.dynamic&&e.id!==0&&e.alive!==false)writePhysicsControl(e,idle());
       owner.step(1/60);
       for(const p of owner.drainContactImpacts())bus.emit('physics:impact',{...p,tick:state.tick,consequenceKernelVersion:1});grammar.update(1/60,state);}},
-    close(){grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();COMBAT_FLAGS.weaponImpulseConsequences=flag;}};
+    close(){grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();}};
 }
 // PQ-031.01's rig: two hulls orbiting each other while their centre drifts into a rock.
 function pairAndRock({phase=0,spin=55,drift=42,rockRadius=ROCK_RADIUS}={}){

@@ -29,7 +29,6 @@ import { materializeWaveBatch } from '../src/systems/waveMaterialization.js';
 import { bombs } from '../src/systems/bombs.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 function prepareScenario(targetX = 112) {
   const scenario = bombScenario();
@@ -252,7 +251,6 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
   const native = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: 1 / 60 });
   let combatSystem = null;
   let consequences = null;
-  const previousImpulseConsequences = COMBAT_FLAGS.weaponImpulseConsequences;
   try {
     const { state, player, target, maneuvers, bus } = s;
     state.player.ownedShips[0].fittings = ['wpn_pulse_laser_s', 'mod_pinball_rush'];
@@ -273,7 +271,6 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     bus.on('physics:impact', payload => impacts.push(payload));
     bus.on('combat:damage', payload => damage.push(payload));
     bus.on('entity:killed', payload => kills.push(payload));
-    COMBAT_FLAGS.weaponImpulseConsequences = true;
     combatSystem = Object.create(combat);
     combatSystem.init({ state, bus, helpers: s.helpers, registry: { get: name => name === 'combat' ? combatSystem : null } });
     consequences = Object.create(collisionConsequences);
@@ -340,7 +337,6 @@ test('Pinball Rush hold/release spends one canonical dash and leaves contacts to
     assert.equal(state.heroManeuverRuntime.heroManeuverStatus.phase, 'pinball_target_lost',
       'a destroyed locked target ends the bounded dash state without a second hit');
   } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = previousImpulseConsequences;
     consequences?.destroy();
     combatSystem?.destroy?.();
     native.dispose();

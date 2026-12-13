@@ -61,7 +61,6 @@ import { publishHitstunImpulse, readRecentImpulseProvenance, recordImpulseProven
 import { GRAVITY_MARK_STATUS_ID, PINNED_STATUS_ID, STATUS_DEFS, UNMOORED_STATUS_ID } from '../data/combatDefs.js';
 import { bombDef, resolvedBombDef } from '../data/bombs.js';
 import { bombFieldEnvelope, bombSurfaceFalloff, fillBombViscosityImpulse } from '../combat/bombDynamics.js';
-import { combatFlag } from '../data/featureFlags.js';
 import {
   ORBIT_NODE_TYPE,
   attachOrbitWorld,
@@ -2728,7 +2727,6 @@ export const fields = {
 
   _publishWellHitstun(entity, rec, state) {
     if (!entity || !rec) return;
-    if (!combatFlag('weaponImpulseConsequences')) return;
     const deltaV = Math.hypot(rec.dx, rec.dz);
     if (!(deltaV > 0)) return;
     const victimMass = positive(entity.physicsBody && entity.physicsBody.mass, positive(entity.mass, 1));

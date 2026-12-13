@@ -1,12 +1,12 @@
 // Massline rung 14 acceptance check: tether:whipImpact produces player-facing feedback through the
-// existing presentation pipeline AND (flag-gated) routes damage through the combat kernel.
+// existing presentation pipeline AND routes damage through the combat kernel.
 //
 // This is the consume half of rung 13's emit, in two halves:
 //   • Feedback (unconditional): presentationOrchestrator subscribes to tether:whipImpact (sibling
 //     of the massline:threat wiring), maps it to the 'tether.whip_impact' cue with
 //     severity -> magnitude, rating + latched/slung riding the tags, and the STRUCK BODY as the
 //     cue target. Adapters fan it out to an audio crack + non-diegetic HUD readout + caption.
-//   • Damage (combat.whipDamage flag, OFF in the node golden / ON in the browser): combat.js
+//   • Damage: combat.js
 //     routes momentum-scaled kinetic damage to the struck body through the kernel
 //     (scalarHitToDamagePacket -> routeDamage) — single-writer discipline, never direct hp.
 //     Only solid/crushing ratings hurt; glances are feedback-only.
@@ -21,7 +21,6 @@ import { presentationAdapters } from '../src/systems/presentationAdapters.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { combat } from '../src/systems/combat.js';
 import { createGameState } from '../src/core/gameState.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { PRESENTATION_RECIPES, validatePresentationRecipes } from '../src/presentation/cueRecipes.js';
 
 // Sanity: the whip recipe exists and the whole recipe table still validates.
@@ -158,19 +157,17 @@ function assertEndToEndFromRealObserver() {
   assert.equal(h.alerts.length, 1, 'end-to-end impact must reach the HUD as one alert');
 }
 
-// 6. Damage half: with the flag on, a solid whip on a damageable body routes EXACTLY through the
+// 6. Damage half: a solid whip on a damageable body routes EXACTLY through the
 //    kernel (the mock is the only mutator) with the momentum-scaled kinetic packet and the
 //    friendly-fire flags matching impulse-charge blasts. Attacker is the player (kill credit).
 function assertDamageRoutesThroughKernel() {
   const h = createCombatHarness();
-  withFlag(true, () => {
-    h.bus.emit('tether:whipImpact', {
-      targetId: 20, victimId: 30, relSpeed: 60, massSpeed: 60, mass: 640,
-      momentum: 640 * 60, slung: false, severity: 60 / 95, rating: 'solid', tick: h.state.tick, time: 1,
-    });
+  h.bus.emit('tether:whipImpact', {
+    targetId: 20, victimId: 30, relSpeed: 60, massSpeed: 60, mass: 640,
+    momentum: 640 * 60, slung: false, severity: 60 / 95, rating: 'solid', tick: h.state.tick, time: 1,
   });
 
-  assert.equal(h.routed.length, 1, `solid whip with flag on must route damage once; got ${h.routed.length}`);
+  assert.equal(h.routed.length, 1, `solid whip must route damage once; got ${h.routed.length}`);
   const req = h.routed[0];
   assert.equal(req.targetId, 30, 'damage must target the struck body');
   assert.equal(req.attackerId, h.state.playerId, 'the whip is the player\'s hit (kill credit)');
@@ -184,34 +181,22 @@ function assertDamageRoutesThroughKernel() {
     { x: req.packet.hit.pos.x, z: req.packet.hit.pos.z }, 'the hit position must be the victim');
 }
 
-// 7. Gates: the damage cap holds; glances, non-damageable victims, and the flag-off default
-//    (the node golden) never touch the kernel.
+// 7. Gates: the damage cap holds; glances and non-damageable victims never touch the kernel.
 function assertDamageCapAndGates() {
   const cap = createCombatHarness();
-  withFlag(true, () => {
-    cap.bus.emit('tether:whipImpact', whipDamagePayload({ victimId: 30, momentum: 1e6, rating: 'crushing' }));
-  });
+  cap.bus.emit('tether:whipImpact', whipDamagePayload({ victimId: 30, momentum: 1e6, rating: 'crushing' }));
   assert.equal(cap.routed.length, 1, 'a crushing whip must route damage');
   assert.ok(Math.abs(cap.routed[0].packet.channels.kinetic - 45) < 1e-9,
     `whip damage must cap at 45; got ${cap.routed[0].packet.channels.kinetic}`);
 
   const glance = createCombatHarness();
-  withFlag(true, () => {
-    glance.bus.emit('tether:whipImpact', whipDamagePayload({ victimId: 30, momentum: 640 * 30, rating: 'glance' }));
-  });
+  glance.bus.emit('tether:whipImpact', whipDamagePayload({ victimId: 30, momentum: 640 * 30, rating: 'glance' }));
   assert.equal(glance.routed.length, 0, 'a glance is feedback-only — no damage');
 
   const rock = createCombatHarness();
-  withFlag(true, () => {
-    rock.bus.emit('tether:whipImpact', whipDamagePayload({ victimId: 31, momentum: 640 * 60, rating: 'solid' }));
-  });
+  rock.bus.emit('tether:whipImpact', whipDamagePayload({ victimId: 31, momentum: 640 * 60, rating: 'solid' }));
   assert.equal(rock.routed.length, 0, 'an asteroid victim takes no hull damage');
 
-  const off = createCombatHarness();
-  withFlag(false, () => {
-    off.bus.emit('tether:whipImpact', whipDamagePayload({ victimId: 30, momentum: 640 * 60, rating: 'solid' }));
-  });
-  assert.equal(off.routed.length, 0, 'flag off (the node-golden default) must never route damage');
 }
 
 // ---- feedback harness (mirrors check-massline-threat-feedback.mjs) ----
@@ -321,8 +306,4 @@ function whipDamagePayload(overrides) {
   };
 }
 
-function withFlag(value, fn) {
-  const prior = COMBAT_FLAGS.whipDamage;
-  COMBAT_FLAGS.whipDamage = value;
-  try { fn(); } finally { COMBAT_FLAGS.whipDamage = prior; }
-}
+

@@ -10,8 +10,6 @@ import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { resolveGovernedCombatSpeed } from '../src/core/flight/propulsionCatalog.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   masslineSnares,
   TRANSVERSE_SNARE_CATCH_COUPLING,
@@ -73,7 +71,6 @@ function createHarness(options = {}) {
     playerId: player.id,
     player: {},
     input: { aimWorld: { x: 100, z: 0 }, actions: {} },
-    runtime: { features: PRODUCTION_FEATURES },
     entities: new Map([[player.id, player], [victim.id, victim]]),
     entityList: [player, victim],
     entityIndex: {
@@ -204,9 +201,6 @@ function immediateBus() {
 }
 
 test('PQ-030.01 seed 30001: full-burn pursuer is caught, yanked toward the anchor, and tumbled', (t) => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
 
   const h = createHarness({
     victim: {

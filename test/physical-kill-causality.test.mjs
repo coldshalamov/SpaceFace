@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { combat } from '../src/systems/combat.js';
 import { combatOutcome, combatOutcomeForEntity } from '../src/systems/combatOutcome.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -107,8 +106,6 @@ function harness() {
 }
 
 test('a direct Ram-Plate kill propagates exact physical causality into outcomes and morale', () => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
 
   const { state, player, leader, wingmate } = harness();
   const bus = createBus();
@@ -202,6 +199,5 @@ test('a direct Ram-Plate kill propagates exact physical causality into outcomes 
     outcomeSystem.destroy();
     combatSystem.destroy?.();
     bus.clear();
-    COMBAT_FLAGS.weaponImpulseConsequences = previous;
   }
 });

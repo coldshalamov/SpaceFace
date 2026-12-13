@@ -6,7 +6,6 @@ import { updateShipPitchPresentation } from '../src/render/shipPitchPresentation
 import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { resolveHitstunLaw } from '../src/combat/impulseKernel.js';
 import { WEAPONS } from '../src/data/weapons.js';
 
@@ -231,8 +230,6 @@ test('a committed heavy-autocannon burst accumulates into a Wasp tumble while on
       tick,
     });
   };
-  const previousImpulse = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   try {
     hit(30);
     assert.equal(readTumbleStatus(state, victim), null, 'the first heavy slug is a knockback, not a stunt');
@@ -244,7 +241,6 @@ test('a committed heavy-autocannon burst accumulates into a Wasp tumble while on
     assert.equal(status.data.dirX, 1, 'the tumble status carries the inertia direction for presentation');
     assert.equal(status.data.hitSide, 1);
   } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = previousImpulse;
     tumbleStates.destroy();
   }
 });

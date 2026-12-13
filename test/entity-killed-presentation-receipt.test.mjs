@@ -5,7 +5,6 @@ import * as THREE from 'three';
 
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { createBus } from '../src/core/eventBus.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { DEFAULT_VFX_ADMISSION_PRIORITY, deriveVfxAdmissionMetadata } from '../src/presentation/vfxAdmissionPriority.js';
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { PhasedExplosionLifecycle, explosionScheduleFor } from '../src/render/combat/phasedExplosions.js';
@@ -262,102 +261,96 @@ test('authored projectile routing preserves the real approach and surface normal
 });
 
 test('real lethal terrain and Ram-Plate contacts survive synchronous damage routing', () => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  try {
-    const terrainTarget = ship(9, 1, { hull: 1, vx: 84, vz: -12 });
-    const terrain = { id: 90, type: 'asteroid', alive: true, pos: { x: 46, z: 6 }, vel: { x: 0, z: 0 }, radius: 40, mass: 1e6, data: {} };
-    const terrainState = killState(terrainTarget);
-    terrainState.entities.set(terrain.id, terrain);
-    terrainState.entityList.push(terrain);
-    const terrainBus = createBus();
-    const terrainKills = [];
-    terrainBus.on('entity:killed', (payload) => terrainKills.push(payload));
-    const terrainCombat = Object.create(combat);
-    terrainCombat.init({ state: terrainState, bus: terrainBus, helpers: {}, registry: { get() { return null; } } });
-    const terrainSystem = Object.create(collisionConsequences);
-    terrainSystem.init({ state: terrainState, bus: terrainBus, registry: { get(name) { return name === 'combat' ? terrainCombat : null; } } });
-    recordImpulseProvenance(terrainTarget, {
-      actorId: terrainState.playerId,
-      weaponId: 'wpn_concussion_cannon_m',
-      tag: 'concussion_blast',
-      appliedTick: terrainState.tick,
-      magnitude: 5000,
-    });
-    terrainBus.emit('physics:impact', {
-      consequenceKernelVersion: 1,
-      tick: terrainState.tick,
-      aId: terrainTarget.id,
-      bId: terrain.id,
-      impulse: 5000,
-      pos: { x: 45, z: 6 },
-      normal: { x: -1, z: 0 },
-    });
-    assert.equal(terrainKills.length, 1);
-    assert.equal(terrainKills[0].presentation.impactLink.tag, 'concussion_blast');
-    assert.equal(terrainKills[0].presentation.impactLink.actorId, terrainState.playerId);
-    assert.equal(terrainKills[0].presentation.impactLink.appliedTick, terrainState.tick);
-    assert.deepEqual(terrainKills[0].presentation, {
-      version: 1,
-      cause: 'terrain_collision',
-      position: { x: 45, z: 6 },
-      direction: terrainKills[0].presentation.direction,
-      normal: { x: -1, z: 0 },
-      surface: 'terrain',
-      targetVelocity: { x: 84, z: -12 },
-      playerCaused: true,
-      impact: terrainKills[0].presentation.impact,
-      impactLink: terrainKills[0].presentation.impactLink,
-    });
-    assert.ok(terrainKills[0].presentation.impact.impactDamage > 0);
-    assert.ok(terrainKills[0].presentation.impact.exchangedMomentum > 0);
-    assert.ok(Math.abs(terrainKills[0].presentation.direction.x - 0.9899494936611665) < 1e-12);
-    assert.ok(Math.abs(terrainKills[0].presentation.direction.z + 0.1414213562373095) < 1e-12);
+  const terrainTarget = ship(9, 1, { hull: 1, vx: 84, vz: -12 });
+  const terrain = { id: 90, type: 'asteroid', alive: true, pos: { x: 46, z: 6 }, vel: { x: 0, z: 0 }, radius: 40, mass: 1e6, data: {} };
+  const terrainState = killState(terrainTarget);
+  terrainState.entities.set(terrain.id, terrain);
+  terrainState.entityList.push(terrain);
+  const terrainBus = createBus();
+  const terrainKills = [];
+  terrainBus.on('entity:killed', (payload) => terrainKills.push(payload));
+  const terrainCombat = Object.create(combat);
+  terrainCombat.init({ state: terrainState, bus: terrainBus, helpers: {}, registry: { get() { return null; } } });
+  const terrainSystem = Object.create(collisionConsequences);
+  terrainSystem.init({ state: terrainState, bus: terrainBus, registry: { get(name) { return name === 'combat' ? terrainCombat : null; } } });
+  recordImpulseProvenance(terrainTarget, {
+    actorId: terrainState.playerId,
+    weaponId: 'wpn_concussion_cannon_m',
+    tag: 'concussion_blast',
+    appliedTick: terrainState.tick,
+    magnitude: 5000,
+  });
+  terrainBus.emit('physics:impact', {
+    consequenceKernelVersion: 1,
+    tick: terrainState.tick,
+    aId: terrainTarget.id,
+    bId: terrain.id,
+    impulse: 5000,
+    pos: { x: 45, z: 6 },
+    normal: { x: -1, z: 0 },
+  });
+  assert.equal(terrainKills.length, 1);
+  assert.equal(terrainKills[0].presentation.impactLink.tag, 'concussion_blast');
+  assert.equal(terrainKills[0].presentation.impactLink.actorId, terrainState.playerId);
+  assert.equal(terrainKills[0].presentation.impactLink.appliedTick, terrainState.tick);
+  assert.deepEqual(terrainKills[0].presentation, {
+    version: 1,
+    cause: 'terrain_collision',
+    position: { x: 45, z: 6 },
+    direction: terrainKills[0].presentation.direction,
+    normal: { x: -1, z: 0 },
+    surface: 'terrain',
+    targetVelocity: { x: 84, z: -12 },
+    playerCaused: true,
+    impact: terrainKills[0].presentation.impact,
+    impactLink: terrainKills[0].presentation.impactLink,
+  });
+  assert.ok(terrainKills[0].presentation.impact.impactDamage > 0);
+  assert.ok(terrainKills[0].presentation.impact.exchangedMomentum > 0);
+  assert.ok(Math.abs(terrainKills[0].presentation.direction.x - 0.9899494936611665) < 1e-12);
+  assert.ok(Math.abs(terrainKills[0].presentation.direction.z + 0.1414213562373095) < 1e-12);
 
-    terrainSystem.destroy();
-    terrainBus.clear();
+  terrainSystem.destroy();
+  terrainBus.clear();
 
-    const ramTarget = ship(19, 1, { hull: 1, vx: 0, vz: 0 });
-    const ramState = killState(ramTarget);
-    const ramPlayer = ramState.entities.get(ramState.playerId);
-    ramPlayer.vel = { x: 90, z: 0 };
-    ramPlayer.data.derived.ramDamageDealtMult = 1.8;
-    const ramBus = createBus();
-    const ramKills = [];
-    ramBus.on('entity:killed', (payload) => ramKills.push(payload));
-    const ramCombat = Object.create(combat);
-    ramCombat.init({ state: ramState, bus: ramBus, helpers: {}, registry: { get() { return null; } } });
-    const ramSystem = Object.create(collisionConsequences);
-    ramSystem.init({ state: ramState, bus: ramBus, registry: { get(name) { return name === 'combat' ? ramCombat : null; } } });
-    ramBus.emit('physics:impact', {
-      consequenceKernelVersion: 1,
-      tick: ramState.tick,
-      aId: ramTarget.id,
-      bId: ramPlayer.id,
-      impulse: 5000,
-      pos: { x: 12, z: -3 },
-      normal: { x: 0, z: 1 },
-      // c3857c52 ("preserve causality for direct rams") made Ram-Plate attribution require a
-      // signed actor: collisionConsequences.js:452 declines the credit unless the impact names the
-      // actor who drove the contact. The REAL path supplies it — physics.js:1253 and
-      // sg02DynamicBodyOwner.js:917/939 both compute `causalActorId` via
-      // directContactCausalActorId. This hand-built payload predates that contract (written
-      // 2026-08-08) and omitted the field, so the assertion below has been red on master since.
-      causalActorId: ramPlayer.id,
-    });
-    assert.equal(ramKills.length, 1);
-    assert.equal(ramKills[0].presentation.cause, 'ship_collision');
-    assert.equal(ramKills[0].presentation.surface, 'craft');
-    assert.equal(ramKills[0].presentation.playerCaused, true);
-    assert.deepEqual(ramKills[0].presentation.targetVelocity, { x: 0, z: 0 });
-    assert.deepEqual(ramKills[0].presentation.direction, { x: 1, z: 0 },
-      'a moving Ram-Plate counterpart supplies the killing direction even when the victim was stationary');
+  const ramTarget = ship(19, 1, { hull: 1, vx: 0, vz: 0 });
+  const ramState = killState(ramTarget);
+  const ramPlayer = ramState.entities.get(ramState.playerId);
+  ramPlayer.vel = { x: 90, z: 0 };
+  ramPlayer.data.derived.ramDamageDealtMult = 1.8;
+  const ramBus = createBus();
+  const ramKills = [];
+  ramBus.on('entity:killed', (payload) => ramKills.push(payload));
+  const ramCombat = Object.create(combat);
+  ramCombat.init({ state: ramState, bus: ramBus, helpers: {}, registry: { get() { return null; } } });
+  const ramSystem = Object.create(collisionConsequences);
+  ramSystem.init({ state: ramState, bus: ramBus, registry: { get(name) { return name === 'combat' ? ramCombat : null; } } });
+  ramBus.emit('physics:impact', {
+    consequenceKernelVersion: 1,
+    tick: ramState.tick,
+    aId: ramTarget.id,
+    bId: ramPlayer.id,
+    impulse: 5000,
+    pos: { x: 12, z: -3 },
+    normal: { x: 0, z: 1 },
+    // c3857c52 ("preserve causality for direct rams") made Ram-Plate attribution require a
+    // signed actor: collisionConsequences.js:452 declines the credit unless the impact names the
+    // actor who drove the contact. The REAL path supplies it — physics.js:1253 and
+    // sg02DynamicBodyOwner.js:917/939 both compute `causalActorId` via
+    // directContactCausalActorId. This hand-built payload predates that contract (written
+    // 2026-08-08) and omitted the field, so the assertion below has been red on master since.
+    causalActorId: ramPlayer.id,
+  });
+  assert.equal(ramKills.length, 1);
+  assert.equal(ramKills[0].presentation.cause, 'ship_collision');
+  assert.equal(ramKills[0].presentation.surface, 'craft');
+  assert.equal(ramKills[0].presentation.playerCaused, true);
+  assert.deepEqual(ramKills[0].presentation.targetVelocity, { x: 0, z: 0 });
+  assert.deepEqual(ramKills[0].presentation.direction, { x: 1, z: 0 },
+    'a moving Ram-Plate counterpart supplies the killing direction even when the victim was stationary');
 
-    ramSystem.destroy();
-    ramBus.clear();
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = previous;
-  }
+  ramSystem.destroy();
+  ramBus.clear();
 });
 
 test('a thrown hull\'s kill publishes the real collision cause, not generic', () => {
@@ -365,8 +358,6 @@ test('a thrown hull\'s kill publishes the real collision cause, not generic', ()
   // physics:impact path so the kill receipt — and therefore the phased-explosion schedule —
   // follows the surface it hit. Massline provenance marks the hull player-thrown; the contact
   // itself is authored by the physics step, not by a synthesized meeting packet.
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const killPresentation = (body) => {
     const target = ship(9, 1, { hull: 1, vx: 120, vz: 0 });
     const state = killState(target);
@@ -405,7 +396,7 @@ test('a thrown hull\'s kill publishes the real collision cause, not generic', ()
     return kill.presentation;
   };
 
-  try {
+  {
   const terrainReceipt = killPresentation({
     id: 77, type: 'asteroid', alive: true,
     pos: { x: 40, z: 6 }, vel: { x: 0, z: 0 }, radius: 30, mass: 1e6, data: {},
@@ -427,8 +418,6 @@ test('a thrown hull\'s kill publishes the real collision cause, not generic', ()
     assert.notEqual(scheduleDef, generic, `${cause} must not reuse the generic schedule`);
     assert.notEqual(scheduleDef, gunKill, `${cause} must not read as a gun-kill schedule`);
   }
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = previous;
   }
 });
 

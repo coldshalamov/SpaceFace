@@ -24,11 +24,6 @@ import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createRunState } from '../src/core/runState.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import {
-  snapshotFeatureMaps,
-  restoreFeatureMaps,
-  COMBAT_FLAGS,
-} from '../src/data/featureFlags.js';
 
 const THUMP_IMPULSE = (() => {
   const def = WEAPONS.find((w) => w && w.id === 'wpn_concussion_cannon_m');
@@ -155,12 +150,6 @@ function makeWeaponsCtx(state, bus) {
   return { w, helpers };
 }
 
-function withCombatFlags(t, fn) {
-  const snap = snapshotFeatureMaps();
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  try { fn(); } finally { restoreFeatureMaps(snap); }
-}
-
 // ---------------------------------------------------------------------------
 
 test('OVH-01c1 kick stamp — player projectile impulse stamps { by, at, impulse } on the victim', () => {
@@ -257,7 +246,7 @@ function collisionPair(nodes, build, impact) {
   const kills = [];
   const { cc } = makeCollisionCtx(state, bus, kills);
   build(state);
-  withCombatFlags(null, () => impact(bus, state));
+  impact(bus, state);
   return { state, bus, kills };
 }
 
@@ -271,8 +260,8 @@ test('OVH-01c1 juggernaut_juggernaut — above cruise, struck target takes doubl
     state.entities.set(npc.id, npc);
     state.player.combatSpeed = 200;
     state.player.vel = { x: speed, z: 0 };
-    withCombatFlags(null, () => emitImpact(state.bus, state.player, npc,
-      { closing: 30, momentum: 2000 }));
+    emitImpact(state.bus, state.player, npc,
+      { closing: 30, momentum: 2000 });
     return 10000 - npc.hull;
   };
   const base = run([], 300);
@@ -295,7 +284,7 @@ test('OVH-01c1 juggernaut_snowplough — ramming a no-heavier hostile at ≥50% 
     state.entities.set(npc.id, npc);
     state.player.combatSpeed = 200;
     state.player.vel = { x: 150, z: 0 };
-    withCombatFlags(null, () => emitImpact(bus, state.player, npc, { closing: 120, causalActorId: 'player' }));
+    emitImpact(bus, state.player, npc, { closing: 120, causalActorId: 'player' });
     assert.equal(npc.alive, false, 'snowplough kills at threshold');
     assert.equal(kills[0].killerId, 'player');
   }
@@ -309,7 +298,7 @@ test('OVH-01c1 juggernaut_snowplough — ramming a no-heavier hostile at ≥50% 
     state.entities.set(npc.id, npc);
     state.player.combatSpeed = 200;
     state.player.vel = { x: 150, z: 0 };
-    withCombatFlags(null, () => emitImpact(bus, state.player, npc, { closing: 120, causalActorId: 'player' }));
+    emitImpact(bus, state.player, npc, { closing: 120, causalActorId: 'player' });
     assert.notEqual(npc.alive, false, 'no node, no plough kill');
     assert.equal(kills.length, 0);
   }
@@ -323,7 +312,7 @@ test('OVH-01c1 juggernaut_snowplough — ramming a no-heavier hostile at ≥50% 
     state.entities.set(heavy.id, heavy);
     state.player.combatSpeed = 200;
     state.player.vel = { x: 150, z: 0 };
-    withCombatFlags(null, () => emitImpact(bus, state.player, heavy, { closing: 120, causalActorId: 'player' }));
+    emitImpact(bus, state.player, heavy, { closing: 120, causalActorId: 'player' });
     assert.notEqual(heavy.alive, false, 'heavier target survives');
   }
   // A friendly contact does not plough.
@@ -335,7 +324,7 @@ test('OVH-01c1 juggernaut_snowplough — ramming a no-heavier hostile at ≥50% 
     state.entities.set(civ.id, civ);
     state.player.combatSpeed = 200;
     state.player.vel = { x: 150, z: 0 };
-    withCombatFlags(null, () => emitImpact(bus, state.player, civ, { closing: 120, causalActorId: 'player' }));
+    emitImpact(bus, state.player, civ, { closing: 120, causalActorId: 'player' });
     assert.notEqual(civ.alive, false, 'non-hostile never ploughs');
   }
 });
@@ -348,7 +337,7 @@ test('OVH-01c1 juggernaut_shoulder_check — boosting into a body adds a Thump k
   state.entities.set(npc.id, npc);
   state.player.combatSpeed = 200;
   state.player.flags.boosting = true;
-  withCombatFlags(null, () => emitImpact(bus, state.player, npc));
+  emitImpact(bus, state.player, npc);
   const cmd = consumePhysicsCommand(npc);
   assert.ok(cmd && cmd.impulses.length > 0, 'shoulder check queues a kick impulse');
   const mag = Math.hypot(cmd.impulses[0].x, cmd.impulses[0].z);
@@ -362,7 +351,7 @@ test('OVH-01c1 juggernaut_shoulder_check — boosting into a body adds a Thump k
   const npc2 = makeBody({ id: 'npc', team: 1, hull: 10000, hullMax: 10000 });
   plain.state.entities.set(npc2.id, npc2);
   plain.state.player.flags.boosting = true;
-  withCombatFlags(null, () => emitImpact(plain.bus, plain.state.player, npc2));
+  emitImpact(plain.bus, plain.state.player, npc2);
   const cmd2 = consumePhysicsCommand(npc2);
   assert.ok(!cmd2 || cmd2.impulses.length === 0, 'no node → no extra kick impulse');
   assert.equal(readKickStamp(npc2, plain.state), null);
@@ -374,7 +363,7 @@ test('OVH-01c1 juggernaut_unstoppable — contact never tumbles or disarms the p
   makeCollisionCtx(state, bus, kills);
   const heavy = makeBody({ id: 'big', team: 1, hull: 100000, hullMax: 100000, mass: 500 });
   state.entities.set(heavy.id, heavy);
-  withCombatFlags(null, () => emitImpact(bus, heavy, state.player, { closing: 500, momentum: 500000 }));
+  emitImpact(bus, heavy, state.player, { closing: 500, momentum: 500000 });
   assert.equal(state.player.alive, true);
   assert.equal(state.player.hull, 300, 'player takes no contact hull damage (invariant)');
   assert.ok(!state.player.data.control, 'no helm-loss control write on the player');
@@ -394,7 +383,7 @@ test('OVH-01c1 juggernaut_last_stand — collision damage dealt below 15% hull h
       recordImpulseProvenance(npc, {
         actorId: 'player', tag: 'weapon_hit', appliedTick: state.tick, magnitude: 10,
       });
-      withCombatFlags(null, () => emitImpact(bus, state.player, npc, { causalActorId: 'player' }));
+      emitImpact(bus, state.player, npc, { causalActorId: 'player' });
     }
     return state.player.hull;
   };
@@ -419,7 +408,7 @@ test('OVH-01c1 juggernaut_last_stand — collision damage dealt below 15% hull h
       recordImpulseProvenance(npc, {
         actorId: 'player', tag: 'weapon_hit', appliedTick: state.tick, magnitude: 10,
       });
-      withCombatFlags(null, () => emitImpact(bus, state.player, npc, { causalActorId: 'player' }));
+      emitImpact(bus, state.player, npc, { causalActorId: 'player' });
       assert.ok(state.player.hull > 40, `low-hull moment ${moment} still heals (got ${state.player.hull})`);
       assert.ok(state.player.hull <= 90 + 1e-9, `moment ${moment} stays at or under 30% of max`);
     }
@@ -625,12 +614,12 @@ test('OVH-01c1 bruiser_billiards — stamped body kills the first hostile it hit
   state.entities.set(hostile2.id, hostile2);
   stampKick(striker, state);
   // First hostile contact above the damage speed → dies with player credit.
-  withCombatFlags(null, () => emitImpact(bus, striker, hostile, { closing: 50 }));
+  emitImpact(bus, striker, hostile, { closing: 50 });
   assert.equal(hostile.alive, false, 'billiards kills the first hostile regardless of hull');
   assert.equal(kills[0].killerId, 'player');
   // Same kick, second contact → no second billiards kill (once per kick).
   bus.emitted.length = 0;
-  withCombatFlags(null, () => emitImpact(bus, striker, hostile2, { closing: 50, tick: 11 }));
+  emitImpact(bus, striker, hostile2, { closing: 50, tick: 11 });
   assert.notEqual(hostile2.alive, false, 'the kill allowance is spent once per kick');
   // Below the damage speed: no kill even with a fresh stamp.
   const { state: s2, bus: b2 } = makeState(['bruiser_billiards']);
@@ -642,7 +631,7 @@ test('OVH-01c1 bruiser_billiards — stamped body kills the first hostile it hit
   s2.entities.set(st2.id, st2);
   s2.entities.set(foe3.id, foe3);
   stampKick(st2, s2);
-  withCombatFlags(null, () => emitImpact(b2, st2, foe3, { closing: 3 }));
+  emitImpact(b2, st2, foe3, { closing: 3 });
   assert.notEqual(foe3.alive, false, 'under the damage speed there is no billiards kill');
 });
 
@@ -657,7 +646,7 @@ test('OVH-01c1 bruiser_pass_it_on — stamped body hands its kick to what it hit
   state.entities.set(hop.id, hop);
   state.entities.set(last.id, last);
   stampKick(striker, state, { impulse: { x: 500, z: 0 } });
-  withCombatFlags(null, () => emitImpact(bus, striker, hop, { closing: 20, normal: { x: 1, z: 0 } }));
+  emitImpact(bus, striker, hop, { closing: 20, normal: { x: 1, z: 0 } });
   const cmd = consumePhysicsCommand(hop);
   assert.ok(cmd && cmd.impulses.length > 0, 'the receiver takes the same kick impulse');
   const hopStamp = readKickStamp(hop, state);
@@ -665,7 +654,7 @@ test('OVH-01c1 bruiser_pass_it_on — stamped body hands its kick to what it hit
   assert.equal(hopStamp.kickHops, 1, 'one hop recorded');
   assert.equal(Math.hypot(cmd.impulses[0].x, cmd.impulses[0].z), 500, 'same kick magnitude');
   // The hop-1 stamp cannot pass it on again (one hop only).
-  withCombatFlags(null, () => emitImpact(bus, hop, last, { closing: 20, tick: 11 }));
+  emitImpact(bus, hop, last, { closing: 20, tick: 11 });
   assert.equal(readKickStamp(last, state), null, 'no second hop');
   const cmd2 = consumePhysicsCommand(last);
   assert.ok(!cmd2 || cmd2.impulses.length === 0, 'no second-hop impulse');
@@ -680,7 +669,7 @@ test('OVH-01c1 bruiser_wall_splat — stamped body dies on a fixed body above da
   state.entities.set(stamped.id, stamped);
   state.entities.set(wall.id, wall);
   stampKick(stamped, state);
-  withCombatFlags(null, () => emitImpact(bus, stamped, wall, { closing: 50 }));
+  emitImpact(bus, stamped, wall, { closing: 50 });
   assert.equal(stamped.alive, false, 'stamped body splats on the wall');
   assert.equal(kills[0].killerId, 'player');
   // Below the speed floor the same contact is an ordinary bounce.
@@ -692,7 +681,7 @@ test('OVH-01c1 bruiser_wall_splat — stamped body dies on a fixed body above da
   s2.state.entities.set(stamped2.id, stamped2);
   s2.state.entities.set(wall2.id, wall2);
   stampKick(stamped2, s2.state);
-  withCombatFlags(null, () => emitImpact(s2.bus, stamped2, wall2, { closing: 3 }));
+  emitImpact(s2.bus, stamped2, wall2, { closing: 3 });
   assert.notEqual(stamped2.alive, false, 'under the speed floor the body survives');
 });
 
@@ -705,7 +694,7 @@ test('OVH-01c1 bruiser_newtons_cradle — stamped body gives all momentum to the
   state.entities.set(striker.id, striker);
   state.entities.set(receiver.id, receiver);
   stampKick(striker, state);
-  withCombatFlags(null, () => emitImpact(bus, striker, receiver, { closing: 20 }));
+  emitImpact(bus, striker, receiver, { closing: 20 });
   const stop = consumePhysicsCommand(striker);
   assert.ok(stop && stop.impulses.length > 0, 'striker gets a full stop impulse');
   assert.ok(Math.abs(stop.impulses[0].x + 400) < 1e-6 && Math.abs(stop.impulses[0].z) < 1e-6,
@@ -733,7 +722,7 @@ test('OVH-01c1 contact order — one contact resolves the same with the ids swap
     state.entities.set(striker.id, striker);
     state.entities.set(receiver.id, receiver);
     stampKick(striker, state, { impulse: { x: 400, z: 0 } });
-    withCombatFlags(null, () => emitImpact(bus, low, high, { closing: 50 }));
+    emitImpact(bus, low, high, { closing: 50 });
     const impulseX = (body) => {
       const cmd = consumePhysicsCommand(body);
       return cmd && cmd.impulses.length ? cmd.impulses.reduce((sum, i) => sum + i.x, 0) : 0;
@@ -775,7 +764,7 @@ test('OVH-01c1 contact order — one contact resolves the same with the ids swap
     state.entities.set(foe.id, foe);
     state.entities.set(rock.id, rock);
     stampKick(stampedIsRock ? rock : foe, state, { impulse: { x: 900, z: 0 } });
-    withCombatFlags(null, () => emitImpact(bus, low, high, { closing: 50 }));
+    emitImpact(bus, low, high, { closing: 50 });
     return { foeAlive: foe.alive !== false, kills: kills.length };
   };
   assert.deepEqual(billiards(false, false), { foeAlive: true, kills: 0 },
@@ -802,7 +791,7 @@ test('OVH-01c1 kick stamps — only heavy gun impulses qualify; a Pew/Hose-weigh
     state.entities.set(wall.id, wall);
     state.entities.set(foe.id, foe);
     stampKick(stamped, state, { impulse: { x: impulse, z: 0 } });
-    withCombatFlags(null, () => emitImpact(bus, stamped, contact === 'wall' ? wall : foe, { closing: 50 }));
+    emitImpact(bus, stamped, contact === 'wall' ? wall : foe, { closing: 50 });
     const victim = contact === 'wall' ? stamped : foe;
     return { alive: victim.alive !== false, kills: kills.length };
   };
@@ -835,7 +824,7 @@ test('OVH-01c1 bosses — a Billiards / Wall Splat contact is a fixed chunk, nev
     state.entities.set(wall.id, wall);
     state.entities.set(foe.id, foe);
     stampKick(boss, state, { impulse: { x: 920, z: 0 } });
-    withCombatFlags(null, () => emitImpact(bus, boss, contact === 'wall' ? wall : foe, { closing: 50 }));
+    emitImpact(bus, boss, contact === 'wall' ? wall : foe, { closing: 50 });
     return { boss };
   };
   for (const contact of ['wall', 'foe']) {
@@ -863,7 +852,7 @@ test('OVH-01c1 juggernaut_last_stand — a player-thrown body\'s collision repai
   recordImpulseProvenance(rock, {
     actorId: 'player', tag: 'weapon_hit', appliedTick: state.tick, magnitude: 900,
   });
-  withCombatFlags(null, () => emitImpact(bus, rock, foe, { closing: 60, momentum: 900 }));
+  emitImpact(bus, rock, foe, { closing: 60, momentum: 900 });
   assert.ok(state.player.hull > 40, 'the damage dealt by the thrown body repairs the player');
   assert.ok(state.player.hull <= 90 + 1e-9, 'never above the node\'s 30 % cap');
 });
@@ -879,7 +868,7 @@ test('OVH-01c1 NPC exclusion — an NPC with the same contact/kick gets no pilot
   state.entities.set(b.id, b);
   // NPC-authored provenance — not a player kick stamp (by !== playerId).
   recordImpulseProvenance(a, { actorId: 'npcA', tag: 'weapon_hit', appliedTick: state.tick, magnitude: 500 });
-  withCombatFlags(null, () => emitImpact(bus, a, b, { closing: 60, momentum: 60000 }));
+  emitImpact(bus, a, b, { closing: 60, momentum: 60000 });
   assert.equal(readKickStamp(b, state), null, 'NPC contact writes no player kick stamp');
   assert.notEqual(b.alive, false, 'no billiards kill for NPC traffic');
   assert.equal(kills.filter((k) => k.killerId === 'player').length, 0, 'no player credit on NPC traffic');
@@ -908,8 +897,8 @@ test('evolution_wrecking_ball — a knocked body keeps killing: no single-kill a
   const a = foe('foeA');
   const b = foe('foeB');
   stampKick(striker, state);
-  withCombatFlags(null, () => emitImpact(bus, striker, a, { closing: 50 }));
-  withCombatFlags(null, () => emitImpact(bus, striker, b, { closing: 50, tick: 11 }));
+  emitImpact(bus, striker, a, { closing: 50 });
+  emitImpact(bus, striker, b, { closing: 50, tick: 11 });
   assert.equal(a.alive, false);
   assert.equal(b.alive, false, 'the second enemy dies too');
 });
@@ -922,8 +911,8 @@ test('evolution_meteor_shower — a Plow-launched rock kills every enemy it hits
     magnitude: 4000, by: 'player', at: state.simTime, impulse: { x: 4000, z: 0 }, kickHops: 0 });
   const a = foe('foeA');
   const b = foe('foeB');
-  withCombatFlags(null, () => emitImpact(bus, rock, a, { closing: 50 }));
-  withCombatFlags(null, () => emitImpact(bus, rock, b, { closing: 50, tick: 11 }));
+  emitImpact(bus, rock, a, { closing: 50 });
+  emitImpact(bus, rock, b, { closing: 50, tick: 11 });
   assert.equal(a.alive, false);
   assert.equal(b.alive, false);
   const other = evolutionScene(['evolution_meteor_shower']);
@@ -931,7 +920,7 @@ test('evolution_meteor_shower — a Plow-launched rock kills every enemy it hits
   other.state.entities.set(kicked.id, kicked);
   stampKick(kicked, other.state);
   const c = other.foe('foeC');
-  withCombatFlags(null, () => emitImpact(other.bus, kicked, c, { closing: 50 }));
+  emitImpact(other.bus, kicked, c, { closing: 50 });
   assert.notEqual(c.alive, false, 'a gun kick is not a Plow rock');
 });
 
@@ -941,18 +930,18 @@ test('evolution_freight_train — what you tow on the Line kills an enemy no hea
   state.entities.set(towed.id, towed);
   state.player.tether = { active: true, targetId: 'towed' };
   const light = foe('light');
-  withCombatFlags(null, () => emitImpact(bus, towed, light, { closing: 50 }));
+  emitImpact(bus, towed, light, { closing: 50 });
   assert.equal(light.alive, false, 'the towed rock smashes it like a ram');
   const heavy = makeBody({ id: 'heavy', team: 1, hull: 99999, mass: 500, extra: { data: { encounter: { id: 'enc' } } } });
   heavy.physicsBody.mass = 500;
   state.entities.set(heavy.id, heavy);
-  withCombatFlags(null, () => emitImpact(bus, towed, heavy, { closing: 50, tick: 12 }));
+  emitImpact(bus, towed, heavy, { closing: 50, tick: 12 });
   assert.notEqual(heavy.alive, false, 'an enemy heavier than you survives the hit');
   const plain = evolutionScene([]);
   const t2 = makeBody({ id: 'towed', team: 0, type: 'asteroid', hull: 500 });
   plain.state.entities.set(t2.id, t2);
   plain.state.player.tether = { active: true, targetId: 'towed' };
   const f2 = plain.foe('f2');
-  withCombatFlags(null, () => emitImpact(plain.bus, t2, f2, { closing: 50 }));
+  emitImpact(plain.bus, t2, f2, { closing: 50 });
   assert.notEqual(f2.alive, false, 'without the evolution a tow is just a tow');
 });

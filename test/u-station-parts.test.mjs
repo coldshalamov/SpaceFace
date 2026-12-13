@@ -7,7 +7,6 @@ import { core } from '../src/core/coreSystem.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { save } from '../src/save/saveSystem.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { weapons } from '../src/systems/weapons.js';
@@ -362,43 +361,37 @@ test('a tank kill whose body retired before dispatch still lands, via the spawn-
 });
 
 test('a whipped rock counts against the tank through the ordinary whip packet; the wreck refuses', () => {
-  const prevWhip = COMBAT_FLAGS.whipDamage;
-  COMBAT_FLAGS.whipDamage = true;   // Tier-B flag is off in the node golden lane; the browser rides on.
-  try {
   const env = boot(782);
-  const { state, tank, bus, helpers } = env;
-  const rock = helpers.spawnEntity({
-    type: 'payload', pos: { x: tank.pos.x + 60, z: tank.pos.z }, vel: { x: -80, z: 0 },
-    radius: 8, mass: 50, hull: 100, hullMax: 100, collides: true, team: 0,
-    data: { payloadType: 'rock_chunk', label: 'Thrown rock' },
-  });
-  assert.ok(rock);
-  const hullBefore = tank.hull;
-  bus.emit('tether:whipImpact', {
-    targetId: rock.id, victimId: tank.id, rating: 'solid', momentum: 72000,
-    tick: state.tick, pos: { ...tank.pos }, normal: { x: -1, z: 0 },
-  });
-  assert.ok(tank.hull < hullBefore, `the whip packet hurts the tank (${hullBefore} -> ${tank.hull})`);
-  assert.ok(seenHasAssault(env) , 'the whip hit is the player’s, judged by the station law');
-  function seenHasAssault(e) {
-    return e.seen.witnessedAssault.some((p) => p.victimId === tank.id && p.attackerId === state.playerId);
-  }
+const { state, tank, bus, helpers } = env;
+const rock = helpers.spawnEntity({
+  type: 'payload', pos: { x: tank.pos.x + 60, z: tank.pos.z }, vel: { x: -80, z: 0 },
+  radius: 8, mass: 50, hull: 100, hullMax: 100, collides: true, team: 0,
+  data: { payloadType: 'rock_chunk', label: 'Thrown rock' },
+});
+assert.ok(rock);
+const hullBefore = tank.hull;
+bus.emit('tether:whipImpact', {
+  targetId: rock.id, victimId: tank.id, rating: 'solid', momentum: 72000,
+  tick: state.tick, pos: { ...tank.pos }, normal: { x: -1, z: 0 },
+});
+assert.ok(tank.hull < hullBefore, `the whip packet hurts the tank (${hullBefore} -> ${tank.hull})`);
+assert.ok(seenHasAssault(env) , 'the whip hit is the player’s, judged by the station law');
+function seenHasAssault(e) {
+  return e.seen.witnessedAssault.some((p) => p.victimId === tank.id && p.attackerId === state.playerId);
+}
 
-  // Blow the tank, then whip the wreck: invuln scrap refuses the same packet.
-  shootUntilDown(env);
-  const wreck = findTank(state, true);
-  assert.ok(wreck);
-  const wreckHull = wreck.hull;
-  const assaultsBefore = env.seen.witnessedAssault.length;
-  bus.emit('tether:whipImpact', {
-    targetId: rock.id, victimId: wreck.id, rating: 'crushing', momentum: 72000,
-    tick: state.tick, pos: { ...wreck.pos }, normal: { x: -1, z: 0 },
-  });
-  assert.equal(wreck.hull, wreckHull, 'the wreck takes no whip damage');
-  assert.equal(env.seen.witnessedAssault.length, assaultsBefore, 'no fresh crime for hitting scrap');
-  } finally {
-    COMBAT_FLAGS.whipDamage = prevWhip;
-  }
+// Blow the tank, then whip the wreck: invuln scrap refuses the same packet.
+shootUntilDown(env);
+const wreck = findTank(state, true);
+assert.ok(wreck);
+const wreckHull = wreck.hull;
+const assaultsBefore = env.seen.witnessedAssault.length;
+bus.emit('tether:whipImpact', {
+  targetId: rock.id, victimId: wreck.id, rating: 'crushing', momentum: 72000,
+  tick: state.tick, pos: { ...wreck.pos }, normal: { x: -1, z: 0 },
+});
+assert.equal(wreck.hull, wreckHull, 'the wreck takes no whip damage');
+assert.equal(env.seen.witnessedAssault.length, assaultsBefore, 'no fresh crime for hitting scrap');
 });
 
 // ── Real physics step: rams and thrown rocks through the Rapier authority ─────────────────────
@@ -408,12 +401,9 @@ function bodySpec(mass, radius, material, dynamic = true) {
 }
 
 test('ramming the tank at speed hurts it and is a station crime; a slow bump and an ambient rock are not', async (t) => {
-  const prevFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const parts = createStationParts();
   const sim = createSimulation({ seed: 4242, systems: [parts, physics, combat, collisionConsequences, lawSecurity] });
   t.after(() => {
-    COMBAT_FLAGS.weaponImpulseConsequences = prevFlag;
     sim.registry.get('collisionConsequences')?.destroy?.();
     sim.registry.get('physics')?._sg02?.dispose?.();
     sim.dispose();

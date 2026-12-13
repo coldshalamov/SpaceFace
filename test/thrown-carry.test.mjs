@@ -13,7 +13,6 @@ import { rateRelease, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
@@ -23,7 +22,6 @@ function body(id, x, type = 'ship') {
     physicsBody: { schemaVersion: 1, dynamic: true, mass: 20, radius: 10, inertiaY: 40, shape: 'ball', material: 'ship', ccd: true } };
 }
 function fixture() {
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const state = createGameState(17), bus = createBus();
   const bodies = [body(1, -200), body(2, 0, 'asteroid'), body(3, 20), body(4, 60)];
   state.playerId = 1; state.mode = 'flight'; state.tick = 10; state.simTime = 10 / 60;

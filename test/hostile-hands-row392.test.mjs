@@ -16,8 +16,6 @@ import { normalizeActivity } from '../src/ai/doctrine.js';
 import { fields } from '../src/systems/fields.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 
 const DT = 1 / 60;
 function ship(id, team, x, ai = null) {
@@ -383,7 +381,6 @@ test('sidestep tape after incoming cue avoids an otherwise contacting launched b
 });
 
 test('catch and return passes player provenance through a lethal collision and real damage owner', () => {
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
   const h = fixture(); tickLaunch(h, 100); tickLaunch(h, 154);
   assert.equal(readRecentImpulseProvenance(h.body, 154).actorId, h.enemy.id);
   recordImpulseProvenance(h.body, { actorId: h.player.id, weaponId: 'wpn_concussion_cannon_m',
@@ -395,7 +392,6 @@ test('catch and return passes player provenance through a lethal collision and r
   const kernel = createCombatKernel({ state: h.state, bus: h.bus, helpers: {}, registry }, {
     onKill: (target, killerId) => { kills.push({ targetId: target.id, killerId }); target.alive = false; } });
   const consequences = Object.create(collisionConsequences);
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   consequences.init({ state: h.state, bus: h.bus, helpers: {}, registry });
   try {
     h.bus.emit('physics:impact', { aId: h.body.id, bId: h.enemy.id, tick: 156,
@@ -403,7 +399,7 @@ test('catch and return passes player provenance through a lethal collision and r
       pos: { x: 0, z: 0 }, normal: { x: 1, z: 0 } });
     h.bus.flush();
     assert.deepEqual(kills, [{ targetId: h.enemy.id, killerId: h.player.id }]);
-  } finally { consequences.destroy(); COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; }
+  } finally { consequences.destroy(); }
 });
 
 function wellFixture(identity = 'corsair') {
@@ -455,17 +451,13 @@ test('real maneuver planner clears the well on at least three of four seeded app
 });
 
 test('forced entry still gets a well impulse through the real fields owner', () => {
-  const previousFlag = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  try {
-    const h = wellFixture();
-    const owner = h.sim.registry.get('fields');
-    owner.registerExternal(h.well);
-    h.observer.pos.x = 130;
-    owner.update(DT, h.sim.state);
-    const command = consumePhysicsCommand(h.observer);
-    assert(command?.impulses.some(v => v.x < 0), 'corsair still pulled toward well center');
-  } finally { FIELD_FLAGS.enabled = previousFlag; }
+  const h = wellFixture();
+  const owner = h.sim.registry.get('fields');
+  owner.registerExternal(h.well);
+  h.observer.pos.x = 130;
+  owner.update(DT, h.sim.state);
+  const command = consumePhysicsCommand(h.observer);
+  assert(command?.impulses.some(v => v.x < 0), 'corsair still pulled toward well center');
 });
 
 test('same seed/tape produces identical selection, warnings, impulses and kill-credit records', () => {

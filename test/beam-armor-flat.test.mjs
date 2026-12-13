@@ -9,17 +9,14 @@ import { weapons, BEAM_ARMOR_PACKET_S } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { normalizeDamagePacket, scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { SIM_DT } from '../src/core/sim.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 // SF-2b #6: flat armor is deducted once per damage packet. A continuous beam emits one packet per
 // tick (60 dps -> 1-damage packets at 60 Hz), so before this fix a target's armorFlat was paid 60
 // times a second and flat 1-3 erased the beam (Beam Laser M: 1.9 dps on a Bruiser, 7 of 16 enemy
 // types unkillable in 60 s). The beam now pays the flat once per BEAM_ARMOR_PACKET_S.
 
-function bootWorld(seed = 9032, { production = false } = {}) {
+function bootWorld(seed = 9032) {
   const state = createGameState(seed);
-  // The production profile runs the forced heat vent; the process default (legacy 47-A) does not.
-  if (production) state.runtime = Object.freeze({ ...(state.runtime || {}), profileId: 'production', features: PRODUCTION_FEATURES });
   state.mode = 'flight';
   state.meta.seed = seed;
   const bus = createBus();
@@ -129,7 +126,7 @@ test('a projectile hit still pays the full flat armor', () => {
 // Laser M (55 heat/s against 25.3 dissipation) held full damage forever. It now trips the vent the
 // tick it pegs, like the projectile paths.
 test('a held beam pegs, vents every mount, then comes back (production profile)', () => {
-  const env = bootWorld(9033, { production: true });
+  const env = bootWorld(9033);
   const ship = shooter(env, { defId: 'wpn_beam_laser_m', slotIndex: 0 });
   plated(env, 0);
   const vents = [];
@@ -151,14 +148,4 @@ test('a held beam pegs, vents every mount, then comes back (production profile)'
   assert.equal(firedDuringVent, 0, 'no beam ray while the vent holds');
   assert.ok(vents.length >= 2, 'fires again after the vent and pegs again');
   assert.ok(duty > 0.6 && duty < 0.85, `sustained duty inside the 60-80 % band (${duty.toFixed(3)})`);
-});
-
-test('legacy 47-A profile keeps the vent off for beams too', () => {
-  const env = bootWorld(9034);
-  const ship = shooter(env, { defId: 'wpn_beam_laser_m', slotIndex: 0 });
-  plated(env, 0);
-  let firedTicks = 0;
-  for (let i = 0; i < 300; i++) { tick(env); if (env.state.combat.beams.length) firedTicks++; }
-  assert.equal((ship.data.weapons[0] && ship.data.weapons[0]._lockUntil) || 0, 0);
-  assert.equal(firedTicks, 300);
 });

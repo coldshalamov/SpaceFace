@@ -73,8 +73,6 @@ import {
 import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { SECTOR_ZONES } from '../src/data/sectorZones.js';
-import { combatFlag } from '../src/data/featureFlags.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { asteroidFormations } from '../src/systems/asteroidFormations.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
@@ -4314,23 +4312,21 @@ test('public toolkit acquisition stages before conflict and never treats yaw as 
     'the public view stage must precede live conflict classification and render-projection acquisition');
 });
 
-test('production toolkit fixture scopes field/runtime cleanup around every setup step', () => {
+test('production toolkit fixture scopes runtime cleanup around every setup step', () => {
   const source = runSeed47ToolkitCameraReposition.toString();
-  const enableIndex = source.indexOf('FIELD_FLAGS.enabled = true;');
-  const tryIndex = source.indexOf('try {', enableIndex);
+  const tryIndex = source.indexOf('try {');
   const runtimeIndex = source.indexOf('runtime = createAuthoritativeRuntime({', tryIndex);
   const sectorIndex = source.indexOf("enterSector('sector_ceres_belt'", runtimeIndex);
   const sg02Index = source.indexOf('if (physicsSystem._sg02Init)', sectorIndex);
   const directorIndex = source.indexOf("_seedCeresActivityAmbush('sector_ceres_belt')", sg02Index);
   const finallyIndex = source.indexOf('} finally {', directorIndex);
   const disposeIndex = source.indexOf('runtime?.dispose();', finallyIndex);
-  const restoreIndex = source.indexOf('FIELD_FLAGS.enabled = previousFieldFlag;', finallyIndex);
-  assert.ok(enableIndex >= 0 && tryIndex > enableIndex && runtimeIndex > tryIndex,
+  assert.ok(tryIndex >= 0 && runtimeIndex > tryIndex,
     'the cleanup boundary must open before authoritative runtime creation');
   assert.ok(sectorIndex > runtimeIndex && sg02Index > sectorIndex && directorIndex > sg02Index,
     'sector, SG-02, and director setup must remain inside the cleanup boundary');
-  assert.ok(finallyIndex > directorIndex && disposeIndex > finallyIndex && restoreIndex > disposeIndex,
-    'the outer finally must dispose any created runtime before restoring the global field flag');
+  assert.ok(finallyIndex > directorIndex && disposeIndex > finallyIndex,
+    'the outer finally must dispose any created runtime');
 });
 
 test('Ceres toolkit stage selects a current exact cohort intercept inside the fixed camera', () => {
@@ -4429,10 +4425,7 @@ test('Ceres cohort camera intercept is invariant under a nonzero canonical frame
 });
 
 test('seed-47 authored ambush pack traverses the toolkit camera corridor with production Flight V3 and Rapier', async (t) => {
-  const fieldFlagBeforeFixture = FIELD_FLAGS.enabled;
   const result = await runSeed47ToolkitCameraReposition();
-  assert.equal(FIELD_FLAGS.enabled, fieldFlagBeforeFixture,
-    'the production fixture must restore the process-global field feature flag');
   assert.deepEqual(result.runtime, {
     evidenceClass: 'production-manifest',
     aiBackend: 'sg06-tactical',
@@ -4440,7 +4433,6 @@ test('seed-47 authored ambush pack traverses the toolkit camera corridor with pr
   assert.deepEqual(result.physics, {
     backend: 'rapier-dynamic',
     sg02Ready: true,
-    weaponImpulseConsequences: true,
     captureContactImpacts: true,
   }, 'impact assertions are admissible only while production Rapier contact capture is active');
   assert.equal(result.collisionReceipt.pass, true);
@@ -7452,8 +7444,6 @@ async function runSeed47ToolkitCameraReposition() {
   assert.ok(Array.isArray(authoredRoster) && authoredRoster.includes('detonator_dart'),
     'the production toolkit fixture requires the authored zone_ceres_ambush detonator dart roster');
   const dt = 1 / 60;
-  const previousFieldFlag = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   let runtime = null;
   let physicsSystem = null;
   const reconcileProbe = [];
@@ -8390,10 +8380,6 @@ async function runSeed47ToolkitCameraReposition() {
       physics: {
         backend: state.physicsRuntime?.diagnostics?.backend || null,
         sg02Ready: state.physicsRuntime?.diagnostics?.sg02Ready === true,
-        weaponImpulseConsequences: combatFlag(
-          'weaponImpulseConsequences',
-          runtime.config.features,
-        ),
         captureContactImpacts: physicsSystem._sg02?.captureContactImpacts === true,
       },
       receipts,
@@ -8487,11 +8473,7 @@ async function runSeed47ToolkitCameraReposition() {
         physicsSystem._disableSg02DynamicAuthority();
       }
     } finally {
-      try {
-        runtime?.dispose();
-      } finally {
-        FIELD_FLAGS.enabled = previousFieldFlag;
-      }
+      runtime?.dispose();
     }
   }
 }

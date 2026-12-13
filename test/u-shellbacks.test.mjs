@@ -14,7 +14,6 @@ import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { Masks } from '../src/core/entity.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { save } from '../src/save/saveSystem.js';
 import { world as worldSystem } from '../src/systems/world.js';
@@ -26,8 +25,6 @@ const SITE_RADIUS = ALIEN_SITES.empty_skin.arrivalBands.close;
 // One shared harness: a real sim, a real gun, a real native body owner, and the real
 // ecology materialize/tick/event functions on the Empty Skin site.
 async function makeShellbackWorld({ clearLane = false } = {}) {
-  const previousImpulse = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true; // production runtime profile
   const sim = createSimulation({ seed: 47, systems: [weapons, physics, combat], updateOrder: [] });
   const state = sim.state;
   state.mode = 'flight'; state.simTime = 100;
@@ -44,7 +41,7 @@ async function makeShellbackWorld({ clearLane = false } = {}) {
   sim.bus.on('combat:damage', p => handleAlienEcologyEvent(world, 'combat:damage', p));
   const consequences = Object.create(collisionConsequences);
   consequences.init(sim.registry.ctx);
-  const cleanup = () => { consequences.destroy(); sim.dispose(); COMBAT_FLAGS.weaponImpulseConsequences = previousImpulse; };
+  const cleanup = () => { consequences.destroy(); sim.dispose(); };
   materializeAlienEcology(world, { id: site.sectorId }, world.active, [site]);
   const animal = state.entityList.find(e => e.data?.ecology?.speciesId === 'shellback');
   assert.ok(animal);

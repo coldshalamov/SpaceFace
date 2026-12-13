@@ -102,10 +102,6 @@ function lawfulWitness(run, pos) {
   });
 }
 
-function withLootShardsEnabled(fn) {
-  return fn();
-}
-
 function isKillBurstItem(item) {
   if (!item) return false;
   if (typeof item.commodityId === 'string' && item.commodityId) return true;
@@ -383,7 +379,7 @@ test('generic ship pricing does not criminalize a hostile-faction kill', () => {
   assert.equal(state.player.heat, 0, 'legitimate hostile combat remains heat-free');
 });
 
-test('production-order combat keeps encounter kills heat-free and eligible for hostile shards', () => withLootShardsEnabled(() => {
+test('production-order combat keeps encounter kills heat-free and eligible for hostile shards', () => {
   const run = bootCombat([lawSecurity, combat, lootShards, heat]);
   run.state.factions.faction_reach = { rep: -50, aggro: false };
   const wasp = run.sim.spawn({
@@ -409,9 +405,9 @@ test('production-order combat keeps encounter kills heat-free and eligible for h
   assert.equal(shardDropsOf(run).length, 1,
     'the explicit hostile receipt preserves the earned shard burst');
   run.sim.dispose();
-}));
+});
 
-test('production-order clean authored trader kill becomes WANTED and earns no hostile shards', () => withLootShardsEnabled(() => {
+test('production-order clean authored trader kill becomes WANTED and earns no hostile shards', () => {
   const run = bootCombat([lawSecurity, combat, lootShards, heat]);
   run.state.factions.faction_free = { rep: 40, aggro: false };
   const trader = run.sim.spawn(makeEnemySpawnSpec('mule_trader', 1, { x: 80, z: 0 }, {
@@ -437,7 +433,7 @@ test('production-order clean authored trader kill becomes WANTED and earns no ho
   assert.equal(shardDropsOf(run).length, 0,
     'a clean victim cannot become a hostile reward source by retaliating synchronously');
   run.sim.dispose();
-}));
+});
 
 test('player-initiated Rapier craft contact routes through combat into a clean-civilian reckless_kill conviction', async (t) => {
   const run = bootCombat([lawSecurity, physics, combat, lootShards, heat, collisionConsequences]);
@@ -504,7 +500,7 @@ test('an NPC striking a stationary player never assigns player legal causality t
   run.sim.dispose();
 });
 
-test('production-order multi-hit trader kill preserves first-hit clean provenance', () => withLootShardsEnabled(() => {
+test('production-order multi-hit trader kill preserves first-hit clean provenance', () => {
   const run = bootCombat([lawSecurity, combat, lootShards, heat]);
   run.state.factions.faction_free = { rep: 40, aggro: false };
   const trader = run.sim.spawn(makeEnemySpawnSpec('mule_trader', 1, { x: 80, z: 0 }, {
@@ -540,9 +536,9 @@ test('production-order multi-hit trader kill preserves first-hit clean provenanc
   assert.equal(shardDropsOf(run).length, 0,
     'self-defense retaliation cannot turn a clean multi-hit victim into a shard reward');
   run.sim.dispose();
-}));
+});
 
-test('production-order multi-hit hostile keeps first-hit reward eligibility', () => withLootShardsEnabled(() => {
+test('production-order multi-hit hostile keeps first-hit reward eligibility', () => {
   const run = bootCombat([lawSecurity, combat, lootShards, heat]);
   const hostile = run.sim.spawn({
     type: 'ship', team: 1, factionId: 'faction_reach', pos: { x: 80, z: 0 },
@@ -572,7 +568,7 @@ test('production-order multi-hit hostile keeps first-hit reward eligibility', ()
   assert.equal(shardDropsOf(run).length, 1,
     'a genuine hostile-at-first-hit remains eligible for its shard burst');
   run.sim.dispose();
-}));
+});
 
 test('player provenance recomputes for a replacement player identity on the same live victim', () => {
   const run = bootCombat([lawSecurity, combat, heat]);

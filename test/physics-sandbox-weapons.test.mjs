@@ -7,7 +7,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { GRAVITY_MARK_STATUS_ID } from '../src/data/combatDefs.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { buildWeaponDamagePacket, applyProjectilePhysicalContact, weapons } from '../src/systems/weapons.js';
@@ -28,7 +27,6 @@ function step(state, owner, count = 1, before) {
 }
 
 test('concussion transfers fixed momentum to production-mass rocks without making them weapon HP targets', async () => {
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   for (const radius of [16, 30, 44]) {
     const state = world(); const rock = spawn(state, { radius });
     assert.ok(resolvePhysicsBodySpec(rock).mass >= 0.25 * radius ** 3);
@@ -53,7 +51,6 @@ test('concussion transfers fixed momentum to production-mass rocks without makin
 });
 
 test('IFF rejects damage while allowing physical contact and Gravity Marker status reaches rocks', () => {
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const state = world();
   const shooter = spawn(state, { type: 'ship', mass: 16, radius: 4, team: 1 });
   const friend = spawn(state, { type: 'ship', mass: 16, radius: 4, team: 1, pos: { x: 100, z: 0 } });
@@ -76,7 +73,6 @@ test('IFF rejects damage while allowing physical contact and Gravity Marker stat
 });
 
 test('missile splash physically reaches scenery and delivers once at a direct impact', async () => {
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const state = world(); const direct = spawn(state, { pos: { x: 0, z: 0 }, radius: 16 });
   const nearby = spawn(state, { pos: { x: 36, z: 0 }, radius: 16 });
   const def = WEAPONS.find(w => w.id === 'wpn_missile_rack_m');
@@ -102,7 +98,6 @@ test('missile splash physically reaches scenery and delivers once at a direct im
 });
 
 test('Vector Mine and Wellhead act on real large rocks', async () => {
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const state = world(); const rock = spawn(state, { pos: { x: 60, z: 0 } });
   const mine = spawn(state, { type: 'vectormine', radius: 2, pos: { x: 0, z: 0 }, physicsBody: false });
   const host = { helpers: {}, bus: createBus() };

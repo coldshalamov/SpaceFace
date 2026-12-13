@@ -31,12 +31,6 @@ import { dyingHull } from '../src/systems/dyingHull.js';
 import { resetPendingSlams } from '../src/systems/hullFracture.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import {
-  applyFeatureConfigToMaps,
-  PRODUCTION_FEATURES,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
-import {
   LIFECYCLE,
   dyingFuseS,
   dyingWindowS,
@@ -54,13 +48,10 @@ const ARENA = 'helios_core';
 let previousFlags;
 let sessions;
 beforeEach(() => {
-  previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   sessions = [];
 });
 afterEach(() => {
   for (const h of sessions) h.dyingSystem?.destroy?.();
-  restoreFeatureMaps(previousFlags);
 });
 
 function boot({ seed = 4242, withDying = true, rngSeed = seed } = {}) {
@@ -334,23 +325,6 @@ test('a heavier hull fails longer and sheds fragments through the fracture owner
   // The wreck that shed them is spent: a later impact cannot shed it again.
   const heavyWreck = h.state.entities.get(heavy.wreckId);
   assert.equal(heavyWreck.data.physicalBreakup, true);
-});
-
-test('with the hull-burst switch off (the frozen profile) nothing is staged and nothing is stamped', () => {
-  const prev = snapshotFeatureMaps();
-  try {
-    applyFeatureConfigToMaps({ ...PRODUCTION_FEATURES, combat: { ...PRODUCTION_FEATURES.combat, tumbleFling: false } });
-    const h = boot();
-    const victim = liveHostiles(h)[0];
-    killByGunfire(h, victim);
-    h.tick(120);
-    assert.equal(events(h, 'dyingHull:begin').length, 0);
-    assert.equal(events(h, 'dyingHull:ruptured').length, 0);
-    assert.equal(h.state.dyingHullRuntime.begun, 0);
-    assert.ok(liveWrecks(h).length >= 1, 'the kill still leaves its ordinary wreck');
-  } finally {
-    restoreFeatureMaps(prev);
-  }
 });
 
 test('pause: a hull dying through a pause neither ruptures nor stalls; on resume it ruptures once, late and quiet', () => {

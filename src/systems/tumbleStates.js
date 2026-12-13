@@ -4,7 +4,6 @@
 // actual yaw/thruster authority through the physics command membrane, never a hidden gyro.
 // The player ship never tumbles. RCS disruption is a named non-impulse exception with its
 // authored ~1.6 s drift semantics, still written here so there is one control owner.
-import { combatFlag } from '../data/featureFlags.js';
 import { WEAPONS } from '../data/weapons.js';
 import {
   ensurePhysicsBodySpec,
@@ -255,7 +254,7 @@ export const tumbleStates = {
           e.bank = tumble.data.rollAngle;
           publishTumbleMirrorActive(state, e.id, tumble.data, tumble.attackerId);
         }
-        writePhysicsControl(e, tumbleControl(e, dt, tumble.data && tumble.data.kind));
+        writePhysicsControl(e, tumbleControl(tumble.data && tumble.data.kind));
         if (e.data && e.data.intent) {
           e.data.intent.fire = false;
           e.data.intent.moveX = 0;
@@ -345,7 +344,7 @@ export const tumbleStates = {
   // bodies arrive here — ships and drones keep their existing tumble provenance untouched.
   _onSlingRelease(payload) {
     const state = this.state;
-    if (!combatFlag('tumbleFling') || !state) return;
+    if (!state) return;
     const victim = entityById(state, payload.targetId);
     if (!canCarryThrowCredit(state, victim)) return;
     if (victim.type === 'ship' || victim.type === 'drone') return;
@@ -379,8 +378,8 @@ export const tumbleStates = {
     // thrown hull made on a rock was blamed on the hull itself (killerId === the hull, no loot burst;
     // measured on the real runtime by feel.fling_scene throwShort / throwLong, flights of 1.2 s and
     // 3.9 s alike). The record is the same kind a gun hit leaves, so the flight hold below carries it
-    // for the whole tumble plus recovery beat. Flag off (the frozen 47-A profile) writes nothing.
-    const throwTick = combatFlag('tumbleFling') && canCarryThrowCredit(state, victim) ? (state.tick | 0) : null;
+    // for the whole tumble plus recovery beat.
+    const throwTick = canCarryThrowCredit(state, victim) ? (state.tick | 0) : null;
     if (throwTick != null) {
       recordImpulseProvenance(victim, {
         actorId: state.playerId,
@@ -458,7 +457,7 @@ export const tumbleStates = {
 
   _onHitstunImpulse(payload) {
     const state = this.state;
-    if (!state || !combatFlag('weaponImpulseConsequences')) return;
+    if (!state) return;
     const source = payload && payload.source;
     if (source === 'rope_throw' || source === 'rope_whip') return;
     const victim = entityById(state, payload.victimId);
@@ -542,7 +541,6 @@ export const tumbleStates = {
     this._clearQuietLatch();
     if (victim.id === state.playerId) return;
     if (victim.type !== 'ship' && victim.type !== 'drone') return;
-    if (!input.requireMassline && !combatFlag('weaponImpulseConsequences')) return;
 
     const cruise = resolveGovernedCombatSpeed(victim, state, 0);
     // SFQ-B036 — bound control denial: a ship already tumbling or stabilizing chains the
@@ -712,7 +710,7 @@ export const tumbleStates = {
     // shove-class hit that tumbles the hull first cancels the hull's INBOUND velocity along the
     // push direction, and the hit's own delta-V then lands on a hull that starts from rest along it.
     // A hull already moving with the push, or across it, is untouched (B4/B5 clauses unchanged).
-    if (combatFlag('tumbleFling') && isShoveClassHitstunSource(input.source)) {
+    if (isShoveClassHitstunSource(input.source)) {
       this._cancelInboundVelocity(victim, input);
     }
     // Hull-burst overhaul slice A: whoever knocked this hull loose keeps the credit for as long as
@@ -721,19 +719,17 @@ export const tumbleStates = {
     // extends the tumble, so it extends the credit of the hit that started it (the hold itself only
     // ever extends a live record that is this tumble's cause or is already held; it cannot invent,
     // revive, or transfer credit).
-    if (combatFlag('tumbleFling')) {
-      // Hold through the active tumble now; _beginRecovery extends the hold to the exact
-      // spin-and-mass-scaled recovery window once the residual spin at tumble end is known.
-      const holdTicks = Math.ceil((until - now) * 60) + 1;
-      const cause = input.provenance && Number.isFinite(input.provenance.appliedTick)
-        ? input.provenance.appliedTick : null;
-      holdImpulseProvenance(victim, (state.tick | 0) + holdTicks, state.tick | 0, cause);
-    }
+    // Hold through the active tumble now; _beginRecovery extends the hold to the exact
+    // spin-and-mass-scaled recovery window once the residual spin at tumble end is known.
+    const holdTicks = Math.ceil((until - now) * 60) + 1;
+    const cause = input.provenance && Number.isFinite(input.provenance.appliedTick)
+      ? input.provenance.appliedTick : null;
+    holdImpulseProvenance(victim, (state.tick | 0) + holdTicks, state.tick | 0, cause);
 
     if (yawKick !== 0) queuePhysicsTorqueImpulse(victim, { x: 0, y: inertia * yawKick, z: 0 },
       input.source === 'collision' || input.source === 'rope_whip'
         ? { kind: 'contact_tumble_entry' } : null);
-    writePhysicsControl(victim, tumbleControl(victim, 1 / 60, input.kind));
+    writePhysicsControl(victim, tumbleControl(input.kind));
     // C10: a heavy that was mid-salvo keeps that bearing in its own frame — read before the fire
     // intent is silenced below.
     captureTumbleRakeSeed(state, victim);
@@ -868,10 +864,6 @@ export const tumbleStates = {
   },
 
   _tickRcsLatches(state) {
-    if (!combatFlag('weaponImpulseConsequences')) {
-      this._rcsDisrupt = new WeakMap();
-      return;
-    }
     const ships = (state.entityIndex && state.entityIndex.ships) || state.entityList;
     if (!ships) return;
     const tick = state.tick || 0;
@@ -917,7 +909,7 @@ export const tumbleStates = {
     const residualSpin = Math.max(Math.hypot(pitchVel, rollVel), Math.abs(finite(entity.angVel, 0)));
     const recoveryS = resolveTumbleRecoveryDurationS(entity, residualSpin, state);
     const recoverUntil = now + recoveryS;
-    if (combatFlag('tumbleFling') && state) {
+    if (state) {
       const holdTicks = Math.ceil(recoveryS * 60) + 1;
       holdImpulseProvenance(entity, (state.tick | 0) + holdTicks, state.tick | 0, null);
     }
@@ -1354,8 +1346,7 @@ const FREE_TUMBLE_CONTROL = {
   source: 'hitstun_free',
 };
 
-function tumbleControl(entity, dt, kind) {
-  if (!combatFlag('tumbleFling')) return recoveryControl(entity, dt, kind);
+function tumbleControl(kind) {
   FREE_TUMBLE_CONTROL.source = kind === MASSLINE_TUMBLE_KIND ? 'massline_tumble_free' : 'hitstun_free';
   return FREE_TUMBLE_CONTROL;
 }

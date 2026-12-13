@@ -15,7 +15,6 @@ import { ships as shipsProto, buildSlotList, fits } from '../src/systems/ships.j
 import { mining } from '../src/systems/mining.js';
 import { SHIPS } from '../src/data/ships.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { swarmHeldWeaponDefId } from '../src/systems/playerModifiers.js';
 import {
@@ -401,8 +400,6 @@ test('the arcade salvage scoop leaves the tap in place and real contact still bu
     systems: [runSessionProto, shipsProto, survivalArena, mining, 'physics'],
     hulls: [{ hullId: owned.defId, fittings: owned.fittings, isPlayer: true, pos: { x: 0, z: -600 } }],
   });
-  const originalArcadeLoot = COMBAT_FLAGS.arcadeLoot;
-  COMBAT_FLAGS.arcadeLoot = true;
   try {
     const { state, bus, player } = h;
     state.player.ownedShips = [owned];
@@ -438,7 +435,6 @@ test('the arcade salvage scoop leaves the tap in place and real contact still bu
     assert.equal(tap.alive, true);
     assert.equal(conversions.length, 0);
   } finally {
-    COMBAT_FLAGS.arcadeLoot = originalArcadeLoot;
     h.dispose();
   }
 });
@@ -732,7 +728,7 @@ test('a moving Crate cannot be bought and never leaves mid-hop', () => {
 
 test('teardown retires every pad and re-arm installs a fresh set', () => {
   const h = boot({ credits: 5000 });
-  try {
+  {
     const first = h.pads().map((e) => e.id);
     assert.equal(first.length, 7);
     h.destroy();
@@ -749,7 +745,7 @@ test('teardown retires every pad and re-arm installs a fresh set', () => {
       assert.ok(second.every((id) => !first.includes(id) || true), 'fresh install');
       assert.equal(h2.events.armed.length, 1);
     } finally { h2.destroy(); }
-  } finally { /* h already destroyed */ }
+  }
 });
 
 test('every planned arena arms its own floor; non-swarm rulesets still buy nothing', () => {

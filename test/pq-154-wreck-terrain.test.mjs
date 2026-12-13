@@ -15,7 +15,6 @@ import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { witnessLineOfSight, segmentHitsProxy } from '../src/combat/lineOfSight.js';
 import { resolveCollisionConsequence } from '../src/combat/impulseKernel.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { aftermathForSector, aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { resetPendingSlams } from '../src/systems/hullFracture.js';
 import { combat } from '../src/systems/combat.js';
@@ -172,8 +171,6 @@ test('PQ-154 terrain seed 15430: a wreck blocks line of sight like terrain', () 
 test('PQ-154 terrain seed 15430: an NPC chase into a wreck routes the debris-surface slam', () => {
   // Process maps boot legacy47a (gated off); production seeds this flag ON. Same toggle the
   // fracture suite uses to exercise the production consequence path headlessly.
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const ctx = boot();
   try {
     const { wreck } = killHaulerIntoWreck(ctx);
@@ -213,7 +210,6 @@ test('PQ-154 terrain seed 15430: an NPC chase into a wreck routes the debris-sur
     assert.ok(chaser.hull < hullBefore, 'the slam damage must actually land on the chaser');
   } finally {
     dispose(ctx);
-    COMBAT_FLAGS.weaponImpulseConsequences = previousFlag;
   }
 });
 

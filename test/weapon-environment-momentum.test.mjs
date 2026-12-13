@@ -7,7 +7,6 @@ import { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } from '../src/
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { deliverPhysicalImpulseDetailed } from '../src/combat/physicalEffects.js';
 import { buildWeaponDamagePacket, applyProjectilePhysicalContact } from '../src/systems/weapons.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { WEAPONS } from '../src/data/weapons.js';
 
 const DT = 1 / 60;
@@ -88,9 +87,6 @@ function near(actual, expected, label) {
 }
 
 test('ordinary weapon momentum reaches real Rapier bodies inversely to mass in both hit paths', async t => {
-  const before = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = before; });
   for (const path of ['damage', 'physical-contact']) {
     for (const mass of [2, 16, 180, 800]) {
       const row = await nativeHit({ mass, path, repeatContact: true });
@@ -112,9 +108,6 @@ test('ordinary weapon momentum reaches real Rapier bodies inversely to mass in b
 });
 
 test('an authored concussion hit launches 2t debris with native CCD and a real steel collision', async t => {
-  const before = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = before; });
   for (const path of ['damage', 'physical-contact']) {
     const row = await nativeHit({ mass: 2, path, def: concussion, steel: true });
     near(row.velocity.x, 512, `${path}: uncapped authored launch velocity`);
@@ -131,9 +124,6 @@ test('an authored concussion hit launches 2t debris with native CCD and a real s
 });
 
 test('concussion environmental override remains fixed 1024 momentum through both native hit paths', async t => {
-  const before = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = before; });
   for (const path of ['damage', 'physical-contact']) {
     const row = await nativeHit({ mass: 180, path, def: concussion });
     near(row.deliveries[0].impulse.x, 1024, `${path}: explicit concussion momentum`);
@@ -142,9 +132,6 @@ test('concussion environmental override remains fixed 1024 momentum through both
 });
 
 test('legacy weapon identity is compatible while explicit nonweapon damage and shared Force stay normalized', async t => {
-  const before = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = before; });
   const legacy = { weaponId: pulse.id, impulseProvenance: pulse.impulseProvenance };
   near((await nativeHit({ mass: 180, source: legacy })).velocity.x, 126 / 180, 'legacy weapon provenance');
   near((await nativeHit({ mass: 180, source: {}, origin: { kind: 'weapon', id: pulse.id } })).velocity.x,
@@ -156,9 +143,6 @@ test('legacy weapon identity is compatible while explicit nonweapon damage and s
 });
 
 test('ship response and protected player response agree with their unchanged nonweapon control', async t => {
-  const before = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = before; });
   for (const player of [false, true]) {
     const weapon = await nativeHit({ mass: 16, type: 'ship', player });
     const control = await nativeHit({ mass: 16, type: 'ship', player, source: { kind: 'ability' } });

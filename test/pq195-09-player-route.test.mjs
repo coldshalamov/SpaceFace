@@ -56,7 +56,6 @@ import {
   PQ019C_HEIST_STATION_ID,
 } from '../src/data/heistMission.js';
 import { forkReceiverWorld, forkInstrumentModel } from '../src/ui/forkInstrument.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 const SYSTEMS = [
   physics, world, heistFacilities, flightV3, combat, weapons, tetherGameplay,
@@ -148,7 +147,6 @@ async function scene({ seed = 19509 } = {}) {
   // The ordinary route runs the production profile, where impulse consequences are ON — the
   // SG-02 contact-force receipts that feed facility custody only exist under this flag
   // (physics.js reads the process map when the owner is created, i.e. at prepareBackend).
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   assert.equal(await sim.registry.get('physics').prepareBackend(state), true,
     'played against the production Rapier owner');
   state.player.heat = 0;

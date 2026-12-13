@@ -27,7 +27,6 @@ import {
   SHOCKWAVE_PASS_EVENT, SHOCKWAVE_SWEEP_LAW,
   advanceSweepFront, createShockwaveSweep, resolveSweepPass, sweptMassOf,
 } from '../combat/shockwaveSweep.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { Masks } from '../core/entity.js';
 import { bombCommand } from '../data/impulseChargeReadModel.js';
@@ -1393,7 +1392,6 @@ export const bombs = {
   // world, where the tumble threshold (SHOCKWAVE_SWEEP_LAW.tumbleDeltaV) decides whether an
   // object visibly tumbles, shudders, or barely stirs.
   _spawnSweep(bomb, def, pos, state, impulseOverride = null) {
-    if (!combatFlag('tumbleFling')) return;
     // The wave carries a fixed fraction of the payload's OWN impulse budget: a
     // zero-impulse payload (the singularity's opening, goo) births no wave at all —
     // "does not blast on arrival" must not grow a shove, evict a live front's slot,

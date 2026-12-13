@@ -19,7 +19,6 @@ import { liveSurvivalRun } from '../core/runState.js';
 import { salvagePoolFromManifest, spawnJettisonedCargoPod } from './lootShards.js';
 import { peekPendingSlam, IMPACT_TEAROFF_LAW, spawnCollisionTearOff,
   heldBreakupBody, keepBreakupBody, shedArenaShard } from './hullFracture.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
@@ -1461,7 +1460,6 @@ export const aftermathWrecks = {
   },
 
   _processImpactChips(payload) {
-    if (!combatFlag('tumbleFling')) return;
     const state = this.state;
     if (!state || !payload) return;
     const dp = Math.abs(Number(payload.dp) || Number(payload.impulse) || 0);

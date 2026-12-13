@@ -12,7 +12,6 @@ import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { runSession as runSessionProto } from '../src/systems/runSession.js';
 import { ships as shipsProto, buildSlotList, fits } from '../src/systems/ships.js';
 import { weapons as weaponsProto } from '../src/systems/weapons.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { bombs as bombsProto } from '../src/systems/bombs.js';
 import { BOMB_DEFS } from '../src/data/bombs.js';
 import { powerPreviewPlan } from '../src/data/powerPreview.js';
@@ -586,8 +585,6 @@ function weaponsHost(h) {
 for (const [tap, rofMult, heatMult] of [['overbore', 0.5, 1], ['hair_trigger', 2, 1.5]]) {
   test(`review 5: ${tap} bends a deploy weapon's cycle and heat for the player only`, () => {
     const h = boot();
-    const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-    COMBAT_FLAGS.weaponImpulseConsequences = true;
     try {
       const def = WEAPON_BY_ID.get('wpn_vector_mine_m');
       const sys = weaponsHost(h);
@@ -607,7 +604,7 @@ for (const [tap, rofMult, heatMult] of [['overbore', 0.5, 1], ['hair_trigger', 2
       const theirs = fire(npc, false);
       assert.equal(theirs._cooldown, plain._cooldown, 'NPC cycle unchanged');
       assert.equal(theirs._heat, plain._heat, 'NPC heat unchanged');
-    } finally { COMBAT_FLAGS.weaponImpulseConsequences = prev; h.destroy(); }
+    } finally { h.destroy(); }
   });
 }
 

@@ -16,8 +16,6 @@ import {
   resolveGovernedCombatSpeed,
 } from '../src/core/flight/propulsionCatalog.js';
 import { mulberry32 } from '../src/core/rng.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   MONOFILAMENT_CUT_LOAD,
   tetherGameplay,
@@ -129,7 +127,7 @@ function setupCutWorld(options = {}) {
     entities,
     entityList,
     input: { actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
-    runtime: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtime: { profileId: 'production' },
     combat: null,
   };
   ensureCombatState(state);
@@ -175,9 +173,6 @@ function setupCutWorld(options = {}) {
 }
 
 test('PQ-030.00 seed 30000: taut sweep cuts the NPC tow in one pass and kicks both ends', (t) => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
 
   const h = setupCutWorld();
   const kernel = createCombatKernel({

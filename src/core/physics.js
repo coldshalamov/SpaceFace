@@ -33,7 +33,6 @@ import {
 } from './pickupAcceptance.js';
 import { pickupCustodyAllowsCollector } from './pickupCustody.js';
 import { isRepairCanisterEntity } from './pickupKind.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 import { activeFoundryHall } from '../systems/foundryHallRuntime.js';
 import {
@@ -1007,7 +1006,6 @@ export const physics = {
       const init = (this._sg02OwnerFactory || createSg02DynamicBodyOwner)({
         orchardRestoreCapability:ORCHARD_RESTORE_CAPABILITIES.get(this),
         mode: 'rapier-dynamic',
-        captureContactImpacts: combatFlag('weaponImpulseConsequences'),
         publishTelemetry: shouldPublishSg02Telemetry(state),
         frameOrigin: worldFrameOrigin(state),
         frameOriginSeq: worldFrameOriginSeq(state),

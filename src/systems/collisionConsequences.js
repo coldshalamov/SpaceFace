@@ -39,7 +39,6 @@ import {
   stampAssistChain,
 } from '../combat/impulseKernel.js';
 import { appendCombatTrace } from '../combat/trace.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { WEAPONS } from '../data/weapons.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
@@ -211,7 +210,6 @@ export const collisionConsequences = {
     restoreCollisionTearOffs(this.state);
     this._pairTicks = new Map();
     this._pendingCraftContacts = new Map();
-    this._applicationEnabled = combatFlag('weaponImpulseConsequences');
     this._unsubs = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('physics:impact', (payload) => this._onImpact(payload || {})));
@@ -249,13 +247,6 @@ export const collisionConsequences = {
         }
       }
     }
-    const enabled = combatFlag('weaponImpulseConsequences');
-    if (!enabled) {
-      if (this._applicationEnabled) this._resetTransientState();
-      this._applicationEnabled = false;
-      return;
-    }
-    this._applicationEnabled = true;
     if (!state || state.mode !== 'flight') return;
     // FB-090 quiet latch: the two work queues are filled exclusively by this owner's own event
     // subscriptions (impacts defer craft contacts; fracture paths add live tear-off shards).
@@ -274,7 +265,6 @@ export const collisionConsequences = {
   },
 
   _onImpact(payload) {
-    if (!combatFlag('weaponImpulseConsequences')) return;
     const state = this.state;
     if (!state || state.mode !== 'flight' || payload.consequenceKernelVersion !== 1) return;
     const a = entityById(state, payload.aId);
@@ -510,9 +500,8 @@ export const collisionConsequences = {
     // Who is loose is read ONCE, before either side resolves: resolving one side tumbles it, and
     // reading the flag afterwards would let the striker take its own projectile knock whenever it
     // happened to be resolved second (id order), which is neither symmetric nor intended.
-    const projectiles = combatFlag('tumbleFling');
-    const looseA = projectiles && isLooseHull(this.state, a);
-    const looseB = projectiles && isLooseHull(this.state, b);
+    const looseA = isLooseHull(this.state, a);
+    const looseB = isLooseHull(this.state, b);
     // Kick stamps are read ONCE too (OVH-01c1 review): resolving the first direction stamps
     // the body it flung, and re-reading live in the second direction would spend that brand-new
     // stamp on the same collision — corrupting Newton's Cradle momentum and letting a rock
@@ -528,7 +517,7 @@ export const collisionConsequences = {
     const bStruck = lineHullId != null && String(a.id) === String(lineHullId);
     // Read both roots before either direction can stamp one. The incoming body
     // alone may pass the flight on, even when its id sorts after the victim.
-    const transfers = projectiles && payload.preSolveClosingSpeed >= PROJECTILE_HULL_LAW.minClosingSpeed;
+    const transfers = payload.preSolveClosingSpeed >= PROJECTILE_HULL_LAW.minClosingSpeed;
     const rootA = transfers && payload.causalActorId !== b.id
       ? readPlayerAssistChain(a, this.state, { observeOnly: true }) : null;
     const rootB = transfers && payload.causalActorId !== a.id
@@ -546,7 +535,7 @@ export const collisionConsequences = {
       // Orchard shock shares the existing collision law and combat writer, but never
       // enters craft hitstun/fracture/tear-off paths. Labels are only a cheap prefilter;
       // current native-ready custody is the authority for this exact released life.
-      if (!combatFlag('weaponImpulseConsequences') || state.mode !== 'flight'
+      if (state.mode !== 'flight'
         || entityById(state,target.id) !== target || entityById(state,other.id) !== other
         || target.data?.orchardKind !== 'pod' || payload.backend !== 'rapier-dynamic'
         || payload.tick !== state.tick

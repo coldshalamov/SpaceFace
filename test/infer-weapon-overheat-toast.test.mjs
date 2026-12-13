@@ -1,4 +1,4 @@
-// Holding fire on a cooked gun must say so once, then stay quiet until it cools.
+// Vent events own the overheat warning for a cooked gun.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -14,30 +14,18 @@ function host() {
   return { sys, state, player, events };
 }
 
-test('an overheated gun says so once while fire is held', () => {
+test('holding fire on a cooked gun emits one vent and no duplicate overheat toast', () => {
   const { sys, state, player, events } = host();
-  const w = { _heat: 100, heatMax: 100, heat: 8, energyCost: 1, _cooldown: 0 };
+  player.data = {};
+  state.simTime = 1;
+  const w = { defId: 'test', _heat: 100, heatMax: 100, heat: 8, energyCost: 1, _cooldown: 0 };
   const def = { heatPerShot: 8, heatMax: 100, energyCost: 1 };
-  sys._serviceProjectileWeapon(player, w, def, true, 50, 1 / 60, state, 0, null);
-  sys._serviceProjectileWeapon(player, w, def, true, 50, 1 / 60, state, 0, null);
-  const toasts = events.filter((event) => event.name === 'toast');
-  assert.equal(toasts.length, 1);
-  assert.equal(toasts[0].payload.text, 'Weapon overheated');
-});
-
-test('a cooled gun can say it again the next time it cooks', () => {
-  const { sys, state, player, events } = host();
-  sys._emitProjectileVolley = () => {};
-  const w = { _heat: 100, heatMax: 100, heat: 8, energyCost: 0, _cooldown: 0 };
-  const def = { heatPerShot: 8, heatMax: 100, energyCost: 0 };
-  sys._serviceProjectileWeapon(player, w, def, true, 50, 1 / 60, state, 0, null);
-  assert.equal(events.filter((event) => event.name === 'toast').length, 1);
-  w._heat = 0;
-  w._cooldown = 0;
-  sys._serviceProjectileWeapon(player, w, def, true, 50, 1 / 60, state, 0, null);
-  assert.equal(w._overheatTold, false);
-  w._heat = 100;
-  w._cooldown = 0;
-  sys._serviceProjectileWeapon(player, w, def, true, 50, 1 / 60, state, 0, null);
-  assert.equal(events.filter((event) => event.name === 'toast').length, 2);
+  sys.state = state;
+  sys._byId = new Map([[w.defId, def]]);
+  assert.equal(sys._beginVent(player, state, w), true);
+  assert.equal(sys._beginVent(player, state, w), false);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(sys._serviceProjectileWeapon(player, w, def, true, 50, 1 / 60, state, 0, null), 50);
+  }
+  assert.deepEqual(events.map(({ name, payload }) => [name, payload.phase]), [['weapons:vent', 'start']]);
 });

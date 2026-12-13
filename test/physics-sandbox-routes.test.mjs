@@ -25,14 +25,13 @@ import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { weapons, buildWeaponDamagePacket } from '../src/systems/weapons.js';
 import { bombs } from '../src/systems/bombs.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS, FIELD_DEFS } from '../src/data/fields.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
 import { environmentMaterials, addEnvironmentHeat } from '../src/systems/environmentMaterials.js';
 import { dockingCorridor } from '../src/systems/dockingCorridor.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { resolveAutopilotTarget } from '../src/systems/flightV3.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { environmentMaterialOf } from '../src/data/environmentMaterials.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import {
   schedulePhysicalBlast,
   deliverPhysicalImpulse,
@@ -297,8 +296,6 @@ test('committed work pose accepts a native sleeper and refuses stale or mismatch
 });
 
 test('crucible route: cone, repulsor, and well move generated debris the authored way', async () => {
-  const prevFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   // The ship's nose is set on the nearest generated rock before its Rapier body exists.
   const t = await bootArena(4242, { aimAtNearestDebris: true });
   try {
@@ -419,12 +416,10 @@ test('crucible route: cone, repulsor, and well move generated debris the authore
       assert.ok(speed(r) > 0.5,
         `after the well ends the launched rock keeps nonzero momentum (was ${postEndSpeeds[i].toFixed(2)}, now ${speed(r).toFixed(2)})`);
     });
-  } finally { FIELD_FLAGS.enabled = prevFields; t.sim.dispose(); }
+  } finally { t.sim.dispose(); }
 });
 
 test('crucible route: a concussion round out-throws a pulse round on comparable generated rocks', async () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const t = await bootArena(4242);
   try {
     const { sim, state, bus, player } = t;
@@ -458,12 +453,10 @@ test('crucible route: a concussion round out-throws a pulse round on comparable 
       `the generated rock receives concussion momentum / mass (${dvConc} versus ${expectedConc})`);
     assert.ok(dvConc >= 3 * dvPulse,
       `concussion Δv (${dvConc.toFixed(2)}) ≥ 3× pulse Δv (${dvPulse.toFixed(2)})`);
-  } finally { COMBAT_FLAGS.weaponImpulseConsequences = prev; t.sim.dispose(); }
+  } finally { t.sim.dispose(); }
 });
 
 test('crucible route: plasma splash delivers exactly once per generated body', async () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   // FIX-03: NO Swarm arena rolls crystal while its body is a placeholder (the Foundry's
   // LOOK-05D hold-out now covers every room) — the generated field's fracturable body is
   // slag (calcite), heated through the same weapon seam into the same fracture owner's shards.
@@ -520,14 +513,10 @@ test('crucible route: plasma splash delivers exactly once per generated body', a
     const dvB = dvel(pair.b.vel, beforeB);
     assert.ok(dvB > expectedB * 0.5 && dvB < expectedB * 1.5,
       `splash neighbour Δv ${dvB.toFixed(3)} ≈ exactly one accepted delivery ${expectedB.toFixed(3)}`);
-  } finally { COMBAT_FLAGS.weaponImpulseConsequences = prev; t.sim.dispose(); }
+  } finally { t.sim.dispose(); }
 });
 
 test('crucible route: a drift bomb and a deployed vector mine each deliver exactly once', async () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  const prevFling = COMBAT_FLAGS.tumbleFling;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  COMBAT_FLAGS.tumbleFling = true; // production profile: the shockwave sweep is part of the blast
   const t = await bootArena(4242);
   try {
     const { sim, state, bus, player } = t;
@@ -605,7 +594,7 @@ test('crucible route: a drift bomb and a deployed vector mine each deliver exact
       const dv = dvel(r.vel, mineBefore.get(r.id));
       assert.ok(dv > 0.05, `generated rock ${r.id} moved (${dv.toFixed(2)} wu/s)`);
     }
-  } finally { COMBAT_FLAGS.weaponImpulseConsequences = prev; COMBAT_FLAGS.tumbleFling = prevFling; t.sim.dispose(); }
+  } finally { t.sim.dispose(); }
 });
 
 test('crucible route: a hostile blast budgets the player but never takes the helm', async () => {
@@ -750,8 +739,6 @@ test('adventure route: heating generated volatile detonates once and generated c
 });
 
 test('adventure route: a missile blast moves generated scenery while the station still docks and blocks', async () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const t = await bootAdventure(4343, [world, weapons, environmentMaterials, physics, dockingCorridor, collisionConsequences]);
   try {
     const { sim, state, bus, player } = t;
@@ -849,5 +836,5 @@ test('adventure route: a missile blast moves generated scenery while the station
     assert.ok(maxOverlap < 3, `the station hull still blocks (${maxOverlap.toFixed(2)} wu overlap)`);
     assert.ok(distCenter < outer + 400, 'the hull never tunnels through the silhouette');
     assert.equal(player.hull, hullAtBerth, 'no collision-consequence damage on the player');
-  } finally { COMBAT_FLAGS.weaponImpulseConsequences = prev; t.sim.dispose(); }
+  } finally { t.sim.dispose(); }
 });

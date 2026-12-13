@@ -1381,7 +1381,7 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     submit();
     assert.doesNotMatch(words.textContent, /Detonator/);
   } finally {
-    hud.destroy(); 
+    hud.destroy();
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
@@ -1487,7 +1487,7 @@ test('the floating latch caption leaves the body it names visible', t => {
     const cx = x + captionWidth / 2, cy = y + captionHeight / 2;
     assert.ok(Math.hypot(cx - 300, cy - 345) < 220, 'the caption remains attached beside its mark');
   } finally {
-    hud.destroy(); 
+    hud.destroy();
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
@@ -1540,7 +1540,7 @@ test('cached HUD geometry moves the mass words without moving the world mark or 
     assert.equal(mark.style.display, 'none');
     assert.equal(mark.style.transform, anchored, 'the mark keeps its last world-anchored position while hidden');
   } finally {
-    hud.destroy(); 
+    hud.destroy();
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }

@@ -29,11 +29,8 @@ import {
   SHATTER_SHARD_COUNT,
   shatterFrozen,
 } from '../src/combat/emergentPrimitives.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 const DT = 1 / 60;
-COMBAT_FLAGS.weaponImpulseConsequences = true;
-process.on('exit', () => { COMBAT_FLAGS.weaponImpulseConsequences = false; });
 
 function ship(id, x, z, mass = 16, radius = 12) {
   return { id, occupantGeneration: id, type: 'ship', alive: true, collides: true, pos: { x, z }, vel: { x: 0, z: 0 },

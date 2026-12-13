@@ -10,7 +10,6 @@ import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { noteLethalBlow, restoreCollisionTearOffs, spawnCollisionTearOff, spawnFracturePieces } from '../src/systems/hullFracture.js';
 import { mining } from '../src/systems/mining.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 function harness(seed = 231) {
   const state = createGameState(seed);
@@ -219,8 +218,6 @@ test('attached plating survives its TTL and resumes normal expiry after release'
   const consequences = Object.create(collisionConsequences);
   consequences.init({ ...h, registry: { get: () => null } });
   const lifecycle = Object.assign(Object.create(core), { bus: h.bus });
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   try {
     for (let i = 0; i < 65; i++) {
       h.state.tick++;
@@ -238,7 +235,6 @@ test('attached plating survives its TTL and resumes normal expiry after release'
     assert.equal(h.state.entities.has(cargoChip.id), true, 'durable cargo remains after release');
   } finally {
     consequences.destroy();
-    COMBAT_FLAGS.weaponImpulseConsequences = previous;
   }
 });
 

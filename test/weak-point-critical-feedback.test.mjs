@@ -3,17 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { WEAK_POINTS_BY_CLASS } from '../src/data/weakPoints.js';
 import { combat } from '../src/systems/combat.js';
 import { createFloatingText, weakPointFloatingTextSpec } from '../src/ui/floatingText.js';
 
 const HIT = { targetId: 2, ownerId: 1, damage: 10, damageType: 'kinetic', pos: { x: -10, z: 0 } };
 
-function fixture(t, { enabled = true, shipClass = 'freighter' } = {}) {
-  const previousFlag = COMBAT_FLAGS.weakPoints;
-  COMBAT_FLAGS.weakPoints = enabled;
-  t.after(() => { COMBAT_FLAGS.weakPoints = previousFlag; });
+function fixture(t, { shipClass = 'freighter' } = {}) {
   const player = makeEntity({ type: 'ship', team: 0, pos: { x: -30, z: 0 }, hull: 1000, hullMax: 1000 });
   player.id = 1;
   const target = makeEntity({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, rot: 0,
@@ -123,7 +119,6 @@ for (const [name, options, hit, expected] of [
   ['outside the weak arc', {}, { ...HIT, pos: { x: 10, z: 0 } }, WITH_PIP],
   ['a hull without a weak point', { shipClass: 'fighter' }, HIT, WITH_PIP],
   ['a non-player attacker', {}, { ...HIT, ownerId: 3 }, ORDINARY],
-  ['the feature flag off', { enabled: false }, HIT, WITH_PIP],
   ['no hit position', {}, { ...HIT, pos: null }, WITH_PIP],
 ]) {
   test(`${name} keeps ordinary damage and floating text unchanged`, t => {

@@ -11,7 +11,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import {
   HITSTUN_IMPULSE_EVENT,
   PROJECTILE_HULL_LAW,
@@ -81,12 +80,6 @@ function harness({ strikerId = 2, victimId = 4 } = {}) {
   return { player, striker, victim, bus, state, kernel, tumble, collisions };
 }
 
-function withFlags(flags, fn) {
-  const previous = { weaponImpulseConsequences: COMBAT_FLAGS.weaponImpulseConsequences, tumbleFling: COMBAT_FLAGS.tumbleFling };
-  Object.assign(COMBAT_FLAGS, flags);
-  try { return fn(); } finally { Object.assign(COMBAT_FLAGS, previous); }
-}
-
 /** The player blasts the striker loose, then it meets the victim: the hull-on-hull contact. */
 function flingIntoVictim(h, { closing = 110 } = {}) {
   const hitTick = h.state.tick;
@@ -107,59 +100,41 @@ function flingIntoVictim(h, { closing = 110 } = {}) {
   return { events, hitTick };
 }
 
-test('flag on: the struck hull is knocked loose, hurt by the real closing speed, and the kill is the player\'s', () => {
-  withFlags({ weaponImpulseConsequences: true, tumbleFling: true }, () => {
-    const h = harness();
-    const { events } = flingIntoVictim(h);
-    const onVictim = events.find((e) => e.targetId === h.victim.id);
-    assert.ok(onVictim, 'the contact produced a consequence for the struck hull');
-    assert.equal(onVictim.projectileKnock, true, 'the projectile-hull law applied');
-    assert.ok(onVictim.deltaV > 80, `knocked at ~0.8 x 110 (got ${onVictim.deltaV})`);
-    assert.equal(onVictim.targetKilled, true, 'a flung hull now kills a Wasp-sized hull on contact');
-    assert.equal(onVictim.provenance.actorId, 1, 'and it is attributed to whoever flung the striker: the player');
-    // The struck hull got its own fresh record so ITS flight is still the player's.
-    const record = readRecentImpulseProvenance(h.victim, h.state.tick);
-    assert.ok(record && record.actorId === 1, 'the credit chains onto the struck hull');
-  });
+test('the struck hull is knocked loose, hurt by the real closing speed, and the kill is the player\'s', () => {
+  const h = harness();
+  const { events } = flingIntoVictim(h);
+  const onVictim = events.find((e) => e.targetId === h.victim.id);
+  assert.ok(onVictim, 'the contact produced a consequence for the struck hull');
+  assert.equal(onVictim.projectileKnock, true, 'the projectile-hull law applied');
+  assert.ok(onVictim.deltaV > 80, `knocked at ~0.8 x 110 (got ${onVictim.deltaV})`);
+  assert.equal(onVictim.targetKilled, true, 'a flung hull now kills a Wasp-sized hull on contact');
+  assert.equal(onVictim.provenance.actorId, 1, 'and it is attributed to whoever flung the striker: the player');
+  // The struck hull got its own fresh record so ITS flight is still the player's.
+  const record = readRecentImpulseProvenance(h.victim, h.state.tick);
+  assert.ok(record && record.actorId === 1, 'the credit chains onto the struck hull');
 });
 
 test('the chained credit outlives 3 s on the struck hull too (a live one, not killed by the contact)', () => {
-  withFlags({ weaponImpulseConsequences: true, tumbleFling: true }, () => {
-    const h = harness();
-    h.victim.hull = 5000; h.victim.hullMax = 5000; // survives, so its own tumble runs
-    // A hard strike (250 WU/s closing, knock ~200) puts the struck hull into the 3.5 s stun cap.
-    const { events } = flingIntoVictim(h, { closing: 250 });
-    assert.equal(events.find((e) => e.targetId === h.victim.id).targetKilled, false);
-    const tumble = readTumbleStatus(h.state, h.victim);
-    assert.ok(tumble, 'the struck hull is tumbling');
-    assert.ok((tumble.data.until - tumble.data.startedAt) * 60 > 190, 'and its flight is longer than the 3 s window');
-    const record = readRecentImpulseProvenance(h.victim, h.state.tick + 190);
-    assert.ok(record && record.actorId === 1, 'more than three seconds on, a rock kill of the struck hull is still the player\'s');
-  });
-});
-
-test('flag off (the frozen 47-A profile): the old first-tick reading, no chained credit', () => {
-  withFlags({ weaponImpulseConsequences: true, tumbleFling: false }, () => {
-    const h = harness();
-    const { events } = flingIntoVictim(h);
-    const onVictim = events.find((e) => e.targetId === h.victim.id);
-    assert.ok(onVictim);
-    assert.equal(onVictim.projectileKnock, undefined, 'no projectile law');
-    assert.ok(onVictim.deltaV < 20, `just the solver reading (got ${onVictim.deltaV})`);
-    assert.equal(readRecentImpulseProvenance(h.victim, h.state.tick), null, 'and no record is written on the struck hull');
-  });
+  const h = harness();
+  h.victim.hull = 5000; h.victim.hullMax = 5000; // survives, so its own tumble runs
+  // A hard strike (250 WU/s closing, knock ~200) puts the struck hull into the 3.5 s stun cap.
+  const { events } = flingIntoVictim(h, { closing: 250 });
+  assert.equal(events.find((e) => e.targetId === h.victim.id).targetKilled, false);
+  const tumble = readTumbleStatus(h.state, h.victim);
+  assert.ok(tumble, 'the struck hull is tumbling');
+  assert.ok((tumble.data.until - tumble.data.startedAt) * 60 > 190, 'and its flight is longer than the 3 s window');
+  const record = readRecentImpulseProvenance(h.victim, h.state.tick + 190);
+  assert.ok(record && record.actorId === 1, 'more than three seconds on, a rock kill of the struck hull is still the player\'s');
 });
 
 test('the knock does not depend on id order: the striker never takes its own projectile knock, whichever side resolves first', () => {
-  withFlags({ weaponImpulseConsequences: true, tumbleFling: true }, () => {
-    for (const ids of [{ strikerId: 2, victimId: 4 }, { strikerId: 9, victimId: 4 }]) {
-      const h = harness(ids);
-      const { events } = flingIntoVictim(h);
-      const onVictim = events.find((e) => e.targetId === h.victim.id);
-      const onStriker = events.find((e) => e.targetId === h.striker.id);
-      assert.equal(onVictim.projectileKnock, true, `striker ${ids.strikerId} vs victim ${ids.victimId}: the struck hull is knocked`);
-      assert.equal(onStriker && onStriker.projectileKnock, undefined,
-        'and the striker is not knocked by the hull it just struck, even though that hull was resolved (and tumbled) first');
-    }
-  });
+  for (const ids of [{ strikerId: 2, victimId: 4 }, { strikerId: 9, victimId: 4 }]) {
+    const h = harness(ids);
+    const { events } = flingIntoVictim(h);
+    const onVictim = events.find((e) => e.targetId === h.victim.id);
+    const onStriker = events.find((e) => e.targetId === h.striker.id);
+    assert.equal(onVictim.projectileKnock, true, `striker ${ids.strikerId} vs victim ${ids.victimId}: the struck hull is knocked`);
+    assert.equal(onStriker && onStriker.projectileKnock, undefined,
+      'and the striker is not knocked by the hull it just struck, even though that hull was resolved (and tumbled) first');
+  }
 });

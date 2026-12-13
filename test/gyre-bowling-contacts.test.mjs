@@ -10,11 +10,8 @@ import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { GYRE_SNARE as D } from '../src/data/gyreSnare.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 test('real field rocks gather, grow and bowl through several hulls with damage, knockback and pilot credit', async t => {
-  const previous = { consequences: COMBAT_FLAGS.weaponImpulseConsequences, fling: COMBAT_FLAGS.tumbleFling };
-  COMBAT_FLAGS.weaponImpulseConsequences = COMBAT_FLAGS.tumbleFling = true;
   const sim = createSimulation({ seed: 18122, bus: createBus(), systems: [gyreSnare, physics, environmentMaterials] });
   const { state } = sim;
   state.mode = 'flight'; state.input.actions = {};
@@ -83,7 +80,7 @@ test('real field rocks gather, grow and bowl through several hulls with damage, 
   } finally {
     impacts.destroy(); tumbles.destroy(); sim.registry.get('environmentMaterials').destroy();
     physicsOwner._disableSg02DynamicAuthority();
-    COMBAT_FLAGS.weaponImpulseConsequences = previous.consequences; COMBAT_FLAGS.tumbleFling = previous.fling;
+
   }
 });
 

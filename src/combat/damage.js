@@ -5,7 +5,6 @@ import { ensureCombatant, markCombatEnvironment, syncCombatantBounds } from './r
 import { damageSubsystem } from './subsystems.js';
 import { appendCombatTrace } from './trace.js';
 import { difficultyDamageScale } from '../data/difficulty.js';
-import { combatFlag } from '../data/featureFlags.js';
 import {
   measureHitLeverArm,
   publishHitstunImpulse,
@@ -857,9 +856,6 @@ export function createDamageRouter(context, statusService, options = {}) {
 
   function applyImpulse(target, attacker, packet, input, origin) {
     const tag = packet.source && packet.source.impulseProvenance || null;
-    if (tag && !combatFlag('weaponImpulseConsequences')) {
-      return { applied: false, reason: 'weapon_impulse_disabled' };
-    }
     const vector = resolveImpulseVector(target, attacker, packet.impulse, packet.hit);
     if (!vector) return { applied: false, reason: 'none' };
     try {
@@ -898,7 +894,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       if (provenance) {
         recordImpulseProvenance(target, { ...provenance, magnitude });
       }
-      if (target.id !== state.playerId && combatFlag('weaponImpulseConsequences')) {
+      if (target.id !== state.playerId) {
         publishHitstunImpulse(bus, {
           source: 'gun',
           victimId: target.id,

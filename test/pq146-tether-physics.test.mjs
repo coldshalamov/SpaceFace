@@ -8,7 +8,6 @@ import {collisionConsequences} from '../src/systems/collisionConsequences.js';
 import {createTitlesSystem} from '../src/systems/titles.js';
 import {barkDirector} from '../src/systems/barkDirector.js';
 import {voiceArbiter} from '../src/ui/voiceArbiter.js';
-import {COMBAT_FLAGS} from '../src/data/featureFlags.js';
 function body(id,x,z,vx=0,vz=0){return {id,name:`Pilot ${id}`,type:'ship',team:id===0?0:1,alive:true,collides:true,
  pos:{x,z},vel:{x:vx,z:vz},rot:0,angVel:0,mass:16,radius:6,hull:100,hullMax:100,shield:0,armor:0,
  data:{defId:'ship_kestrel',encounterId:'tether-proof',ai:id===0?{}:{huntPlayer:true}},
@@ -25,7 +24,7 @@ async function bolas({slack=false,armedWitness=true,attached=false,tow=false}={}
  const bus=createBus(),events=[];for(const name of ['stunt:trickDetected','combat:collisionConsequence','voice:surface','barkDirector:stuntRecognition'])bus.on(name,p=>events.push({name,p}));
  const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
  const owner=await createSg02DynamicBodyOwner({publishTelemetry:false});owner.syncFromEntities(entities);owner.step(1/60);
- const savedFlag=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
  const helpers={combatPhysics:createSg02CombatPhysicsPort(owner)},kernel=createCombatKernel({state,bus,helpers}),consequences=Object.create(collisionConsequences);
  consequences.init({state,bus,registry:{get:id=>id==='combat'?{kernel}:null}});
  const titles=createTitlesSystem();titles.init({state,bus});const arbiter=Object.create(voiceArbiter);arbiter.init({state,bus,helpers});const barks=Object.create(barkDirector);barks.init({state,bus,helpers});
@@ -39,7 +38,7 @@ async function bolas({slack=false,armedWitness=true,attached=false,tow=false}={}
    grammar.update(1/60,state);titles.update(1/60,state);barks.update(1/60,state);arbiter.update(1/60,state);bus.flush();
   }
   return {state,events};
- }finally{barks.destroy();titles.destroy();grammar.destroy();consequences.destroy();kernel.dispose();owner.dispose();bus.clear();COMBAT_FLAGS.weaponImpulseConsequences=savedFlag;}
+ }finally{barks.destroy();titles.destroy();grammar.destroy();consequences.destroy();kernel.dispose();owner.dispose();bus.clear();}
 }
 test('physical Bolas kill produces one Adventure incident, local Knotmaker and delivered same-session bark',async()=>{
  const {state,events}=await bolas();const tricks=events.filter(e=>e.name==='stunt:trickDetected').map(e=>e.p);

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
@@ -16,9 +15,6 @@ import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 
 const wave = 30, seed = 4242, arenaId = 'helios_core', ruleset = 'swarm';
 function finalAct(t) {
-  const oldImpacts = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true; // Production profile, including the real contact owner.
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = oldImpacts; });
   const sim = createSimulation({ seed, systems: [
     spawnBudget, combat, survivalWave, swarmBossTricks, collisionConsequences,
     createProductionCapitalBossEncounters(),

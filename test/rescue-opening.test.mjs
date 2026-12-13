@@ -21,7 +21,6 @@ import { buildWeaponDamagePacket } from '../src/systems/weapons.js';
 import { makeEntity } from '../src/core/entity.js';
 import { mulberry32 } from '../src/core/rng.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import {
   RESCUE_BEATS,
   RESCUE_ORDER,
@@ -214,23 +213,13 @@ function fireStarterAt(state, attackerId, targetId) {
   });
 }
 
-function withWeaponImpulse(fn) {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  try {
-    return fn();
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = previous;
-  }
-}
-
 function shoveScoutWithStarterGun(state, attacker, scout, shots = 4) {
   const results = [];
-  withWeaponImpulse(() => {
+  {
     for (let shot = 0; shot < shots; shot++) {
       results.push(fireStarterAt(state, attacker.id, scout.id));
     }
-  });
+  }
   return results;
 }
 
@@ -468,7 +457,7 @@ test('LIVE GATE: the starter gun applies impulse to the staged scout', () => {
   // leftover authored def plus leftover resolveWeaponImpulseForHit produce for a leftover
   // full-strength hit. Pin the leftover IDENTITY (Δv = J/m against the leftover authored mass),
   // never a leftover balance float — catalog and difficulty multipliers own those.
-  const magnitude = withWeaponImpulse(() => starterPulsePacket().impulse.magnitude);
+  const magnitude = starterPulsePacket().impulse.magnitude;
   assert.ok(magnitude > 0, 'the leftover production builder carries a leftover impulse identity');
   const expectedDeltaV = magnitude / scout.mass;
 

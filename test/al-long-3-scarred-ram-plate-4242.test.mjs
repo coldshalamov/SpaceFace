@@ -11,7 +11,6 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { save } from '../src/save/saveSystem.js';
@@ -173,12 +172,6 @@ function attachCollision(w) {
   return { collision, receipts, routed };
 }
 
-function enableImpulseConsequences(t) {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
-}
-
 function ramImpact({ tick, aId = PLAYER_ID, bId = RAM_TARGET_ID, causalActorId = PLAYER_ID, impulse = 800 }) {
   return {
     aId,
@@ -289,7 +282,6 @@ function continueWorld(data) {
 // ── 1. threshold and idempotence ─────────────────────────────────────────────────────────────
 
 test('three qualifying rams earn exactly one plate; replays and later rams add none', (t) => {
-  enableImpulseConsequences(t);
   const w = world();
   const rig = attachCollision(w);
   const hull = w.ships.ownedShip();
@@ -330,7 +322,6 @@ test('three qualifying rams earn exactly one plate; replays and later rams add n
 // ── 2. the live producer is the only evidence ───────────────────────────────────────────────
 
 test('the live collision owner is the producer: three real rams at 120/180/240 earn the plate', (t) => {
-  enableImpulseConsequences(t);
   const w = world();
   const rig = attachCollision(w);
 

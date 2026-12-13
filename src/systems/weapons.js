@@ -56,7 +56,6 @@ import { towedLureSignature } from '../ai/towedLure.js';
 import { temperamentFor } from '../ai/temperament.js';
 import { lockLineageSuppressed } from './countermeasures.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
-import { combatFlag } from '../data/featureFlags.js';
 import {
   aimTrueProjectileVelocity, solveTetherLeadSolution, solutionToleranceRad, orbitalConstraintState,
   masslineOwnsGuns,
@@ -202,7 +201,7 @@ function armoryVolleySpecView(spec, def) {
 }
 const NPC_FIRE_PLAYER_RADAR_RANGE = 4000;
 
-// MissileV2 (BP-02, flag `combat.missileV2` — OFF in the golden): a missile burns fuel for a fixed
+// Missile guidance: a missile burns fuel for a fixed
 // window, then the motor dies and it coasts ballistically ("break-and-coast"). While the motor burns,
 // its seeker only tracks a target that stays within its forward cone/range — juke behind the missile
 // and it loses the solution (real counterplay). All geometric/kinematic; draws no RNG.
@@ -348,12 +347,6 @@ export const BEAM_ARMOR_PACKET_S = 0.25;
 const OCCASIONAL_PERIOD_S = 12;
 const OCCASIONAL_WINDOW_S = 4;
 const DEFENSIVE_ENVELOPE_FRAC = 0.8;
-// Forced heat vent is AUTHORITATIVE combat behavior (lockout + heat dump). Gate on runtime features
-// / process combat flags — never `typeof window` (N1: Node/browser must not diverge by host).
-function isWeaponVentEnabled(state) {
-  const features = state && state.runtime && state.runtime.features;
-  return !!combatFlag('weaponHeatVent', features);
-}
 
 const DEG2 = WEAPONS; // keep import referenced even if tree-shaken oddly (no-op)
 let ROCK_KICK_DEFS = null;
@@ -1037,8 +1030,7 @@ export const weapons = {
     this._emitStoppedBeams(state);
     // 4) physics-weapon consequences (SF-10): tick deployed vector mines (arm → proximity → radial
     // impulse). Helm-loss and RCS disruption are owned by tumbleStates so there is one control
-    // writer. Strict no-op in the node golden — they gate on weaponImpulseConsequences, which the
-    // 47a scenario pins OFF — so they cannot perturb the frozen sim hash.
+    // writer.
     this._tickVectorMines(dt, state);
     state.weaponRuntime = state.weaponRuntime || {};
     state.weaponRuntime.diagnostics = this._diag;
@@ -1260,7 +1252,6 @@ export const weapons = {
   // is the "2-second vent" rhythm beat. Live NPCs obey the same per-gun `_lockUntil` clock the HUD
   // reads; player-only receipts drive HUD. The retired ship-wide `weaponVentUntil` is not a law.
   _tickVent(e, dt, state) {
-    if (!isWeaponVentEnabled(state || this.state)) return;
     const ws = e.data && e.data.weapons;
     if (!ws || !ws.length) return;
     const data = e.data;
@@ -1323,7 +1314,7 @@ export const weapons = {
   },
 
   _beginVent(e, state, weapon = null) {
-    if (!isWeaponVentEnabled(state || this.state) || !e) return false;
+    if (!e) return false;
     const now = state.simTime || 0;
     if (weapon && e.id === this.state.playerId) {
       // R5: lock only the gun that overheated, for PLAYER_GUN_LOCK_S.
@@ -1469,7 +1460,6 @@ export const weapons = {
 
   // --- homing projectile steering (physics.integrate only does pos += vel*dt) ---
   _steerHoming(dt, state) {
-    const missileV2 = combatFlag('missileV2');
     const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList;
     for (const p of projectiles) {
       if (p.type !== 'projectile' || !p.alive) continue;
@@ -1535,22 +1525,19 @@ export const weapons = {
       // is not a real entity — looking it up used to drop guidance and fly the round straight into
       // the ship it was already tracking.
       let guiding = !!(aim && turnRate > 0 && (lureDecoy || decoy || (tgt && tgt.alive)));
-      let motorOn = true;
-      if (missileV2) {
-        // Fuel: burn for MISSILE_FUEL_S, then the motor dies and the missile coasts (no guidance).
-        d.fuelS = (d.fuelS || 0) + dt;
-        motorOn = d.fuelS < MISSILE_FUEL_S;
-        if (!motorOn) {
-          guiding = false;
-        } else if (guiding) {
-          // Seeker line-of-sight: hold the solution only while the target stays in the forward cone
-          // and within seeker range. Break line of sight (juke behind it) and it flies straight.
-          const toT = Math.atan2(aim.z - p.pos.z, aim.x - p.pos.x);
-          const off = Math.abs(wrapAngle(toT - cur));
-          const dx = aim.x - p.pos.x, dz = aim.z - p.pos.z;
-          const inRange = (dx * dx + dz * dz) <= MISSILE_SEEKER_RANGE * MISSILE_SEEKER_RANGE;
-          if (off > MISSILE_SEEKER_CONE || !inRange) guiding = false;
-        }
+      // Fuel: burn for MISSILE_FUEL_S, then the motor dies and the missile coasts (no guidance).
+      d.fuelS = (d.fuelS || 0) + dt;
+      const motorOn = d.fuelS < MISSILE_FUEL_S;
+      if (!motorOn) {
+        guiding = false;
+      } else if (guiding) {
+        // Seeker line-of-sight: hold the solution only while the target stays in the forward cone
+        // and within seeker range. Break line of sight (juke behind it) and it flies straight.
+        const toT = Math.atan2(aim.z - p.pos.z, aim.x - p.pos.x);
+        const off = Math.abs(wrapAngle(toT - cur));
+        const dx = aim.x - p.pos.x, dz = aim.z - p.pos.z;
+        const inRange = (dx * dx + dz * dz) <= MISSILE_SEEKER_RANGE * MISSILE_SEEKER_RANGE;
+        if (off > MISSILE_SEEKER_CONE || !inRange) guiding = false;
       }
 
       if (guiding) {
@@ -1566,9 +1553,9 @@ export const weapons = {
         let lostReason = null;
         if (lureDecoy || decoy) lostReason = (d._cloakSeekerLoss > 0) ? 'cloak' : 'decoy';
         else if (d.diverted) lostReason = 'cloak';
-        else if (missileV2 && !motorOn) lostReason = 'burnout';
-        else if (missileV2 && !guiding && aim) lostReason = 'cone';
-        else if (missileV2 && !guiding && !aim) lostReason = 'range';
+        else if (!motorOn) lostReason = 'burnout';
+        else if (!guiding && aim) lostReason = 'cone';
+        else if (!guiding && !aim) lostReason = 'range';
         if (lostReason && !guiding && this.bus) {
           d._guidanceLostEmitted = true;
           this.bus.emit('missile:guidanceLost', {
@@ -1581,9 +1568,9 @@ export const weapons = {
         }
       }
       // ramp speed up to the weapon's max projectile speed while the motor burns; after burnout
-      // (missileV2 only) bleed speed gently so the coast reads as a spent, ballistic round.
+      // bleed speed gently so the coast reads as a spent, ballistic round.
       let sp = Math.hypot(p.vel.x, p.vel.z);
-      if (missileV2 && !motorOn) {
+      if (!motorOn) {
         sp = Math.max(0, sp - MISSILE_COAST_DRAG * dt);
       } else {
         const accel = d.projAccel || 0;
@@ -1596,7 +1583,7 @@ export const weapons = {
     }
   },
 
-  // Massline fire control solution for the local player (flag-gated by the caller). Returns
+  // Massline fire control solution for the local player. Returns
   // { target, targetId, angle, tolRad, constrained } when the player's tether is on a live
   // hostile ship/drone, else null. Pure read — never writes state.player.targetId, so Tab
   // selection stays free for throw aiming while the guns own the tethered hostile.
@@ -1661,7 +1648,7 @@ export const weapons = {
   // --- fire all weapons on a ship if it is firing this tick ---
   // aimAngle: the world angle to gimbal/turret toward (player mouse aim or NPC lead).
   // forceTarget: an explicit target entity (Massline tether / missile-lock); null = selected target.
-  // fireGate: massline tether-lock solution (player only, flag-gated) — fixed mounts withhold
+  // fireGate: massline tether-lock solution (player only) — fixed mounts withhold
   // off-solution rounds; turrets aim the constrained solution instead of the linear lead.
   _serviceShip(e, firing, isPlayer, dt, state, aimAngle, forceTarget, fireGate = null) {
     const ws = e.data && e.data.weapons;
@@ -1773,8 +1760,6 @@ export const weapons = {
     const heatMax = w.heatMax != null ? w.heatMax : def.heatMax || Infinity;
     const range = w.range != null ? w.range : def.range || 0;
     const overheated = (w._heat || 0) >= heatMax;
-    if (!overheated) w._overheatTold = false;
-    else if (firing && e.id === state.playerId) this._noteWeaponOverheat(w, state);
     let beamAim = aimAngle;
     const arcadeTarget = fireGate?.target || forceTarget;
     const arcadeAim = arcadeGunTarget(e, arcadeTarget, state);
@@ -1989,16 +1974,6 @@ export const weapons = {
     }
   },
 
-  _noteWeaponOverheat(w, state) {
-    if (!w || w._overheatTold) return;
-    w._overheatTold = true;
-    // One announcer per vent: where the forced-vent feature is on, the weapons:vent
-    // alert already owns the beat ("WEAPONS VENTING") and the receipt lane stays quiet.
-    // Where the feature is off (legacy profile), the toast is the only voice.
-    if (isWeaponVentEnabled(state || this.state)) return;
-    if (this.bus) this.bus.emit('toast', { text: 'Weapon overheated', kind: 'warn', ttl: 1.6 });
-  },
-
   /**
    * One capacitor line for the whole ship, per trigger hold. A passed energy check must not
    * re-arm it — the next mount, or the next round of the same hold, would speak again.
@@ -2061,10 +2036,8 @@ export const weapons = {
     const heatMaxRaw = w.heatMax != null ? w.heatMax : (def.heatMax != null ? def.heatMax : Infinity);
     const heatMax = heatPerShot > 0 && Number.isFinite(heatMaxRaw) && heatMaxRaw > 0 ? heatMaxRaw : Infinity;
     if ((w._heat || 0) >= heatMax) {
-      if (isPlayer) this._noteWeaponOverheat(w, state);
       return capLeft;            // overheated
     }
-    w._overheatTold = false;
     if (capLeft < energyCost) {
       if (isPlayer && energyCost > 0) this._noteCapacitorEmpty();
       return capLeft;
@@ -2735,12 +2708,9 @@ export const weapons = {
 
   // --- SF-10 DEPLOY verb: vector mine ------------------------------------------------------------
   // Fire a vector mine: gate on cooldown/cap/heat + the per-owner active-mine cap, spend cap/heat,
-  // and lob a deployable that later detonates into a radial impulse. Deploy is meaningful only when
-  // weapon impulse consequences are live (browser); the 47a golden pins the flag OFF, so a deploy
-  // weapon can never spawn a mine there even if one were somehow fitted — keeping the sim hash frozen.
+  // and lob a deployable that later detonates into a radial impulse.
   _serviceDeployWeapon(e, w, def, isPlayer, capLeft, state, aimAngle, misfireChance = 0) {
     void aimAngle;
-    if (!combatFlag('weaponImpulseConsequences')) return capLeft;
     if ((w._cooldown || 0) > 0) return capLeft;
     const energyCost = w.energyCost != null ? w.energyCost : def.energyCost || 0;
     const heatPerShot = (w.heat != null && Number.isFinite(w.heat) && w.heat > 0) ? w.heat
@@ -2748,10 +2718,8 @@ export const weapons = {
     const heatMaxRaw = w.heatMax != null ? w.heatMax : (def.heatMax != null ? def.heatMax : Infinity);
     const heatMax = heatPerShot > 0 && Number.isFinite(heatMaxRaw) && heatMaxRaw > 0 ? heatMaxRaw : Infinity;
     if ((w._heat || 0) >= heatMax) {
-      if (isPlayer) this._noteWeaponOverheat(w, state);
       return capLeft;            // overheated
     }
-    w._overheatTold = false;
     if (capLeft < energyCost) {
       if (isPlayer && energyCost > 0) this._noteCapacitorEmpty();
       return capLeft;
@@ -2854,7 +2822,6 @@ export const weapons = {
   // (flag pinned OFF). Proximity is a linear scan of the ship index, NOT a broadphase/spatial-hash
   // query (perf-budget constraint), and touches only mine.data — no entity motion is written here.
   _tickVectorMines(dt, state) {
-    if (!combatFlag('weaponImpulseConsequences')) return;
     const list = liveVectorMineList(state);
     if (!list.length) return;
     const now = state.simTime || 0;
@@ -3686,7 +3653,7 @@ export function applyProjectilePhysicalContact(host, payload) {
   const swarmAllyPlink = actorId !== state.playerId
     && target.team != null && projectile.team != null && target.team === projectile.team
     && target.data && target.data.runCohort === 'survival';
-  if (!swarmAllyPlink && Math.hypot(ix || 0, iz || 0) > 0 && (!source.impulseProvenance || combatFlag('weaponImpulseConsequences'))) {
+  if (!swarmAllyPlink && Math.hypot(ix || 0, iz || 0) > 0) {
     const provenance = { actorId, weaponId: data.weaponId, tag: source.impulseProvenance || 'weapon_hit', appliedTick: state.tick };
     // OVH-01c1 bruiser_heavy_slugs — a Thump-family shot from the player carries 30 % more kick
     // (impulse, never damage): scale the delivered momentum before the physics read.
@@ -3755,7 +3722,7 @@ export function applyProjectilePhysicalContact(host, payload) {
         const bag = target.data || (target.data = {});
         bag.kickStaggerUntil = (Number.isFinite(state.simTime) ? state.simTime : 0) + 1;
       }
-      if (combatFlag('weaponImpulseConsequences') && target.id !== state.playerId) {
+      if (target.id !== state.playerId) {
         const owner = state.entities.get(provenance.actorId);
         publishHitstunImpulse(host.bus, { source: 'gun', victimId: target.id, attackerId: provenance.actorId,
           attackerMass: Number(owner?.physicsBody?.mass ?? owner?.mass) || 1,
@@ -4318,7 +4285,6 @@ export function beamDamagePacket(w, def, damage, damageType, dt) {
 }
 
 export function buildWeaponDamagePacket(w, def, damage, damageType, pos = null) {
-  const applicationEnabled = combatFlag('weaponImpulseConsequences');
   const authoredStatuses = Array.isArray(w && w.statuses)
     ? w.statuses
     : (Array.isArray(def && def.statuses) ? def.statuses : []);
@@ -4329,7 +4295,7 @@ export function buildWeaponDamagePacket(w, def, damage, damageType, pos = null) 
     impulseProvenance: w.impulseProvenance || def.impulseProvenance,
     pureImpulse: (w.pureImpulse ?? def.pureImpulse) === true,   // 03 §10 the Tumbler: no damage, full kick
   };
-  const impulseIdentity = applicationEnabled ? resolveWeaponImpulseForHit(effective, damage) : null;
+  const impulseIdentity = resolveWeaponImpulseForHit(effective, damage);
   const packet = scalarHitToDamagePacket({
     damage,
     damageType,
@@ -4348,16 +4314,10 @@ export function buildWeaponDamagePacket(w, def, damage, damageType, pos = null) 
       kind: 'weapon',
       weaponId: w.defId || def.id || null,
       impulseProvenance: impulseIdentity && impulseIdentity.provenance || null,
-      ...(applicationEnabled && Number.isFinite(w.environmentImpulsePerHit ?? def.environmentImpulsePerHit)
+      ...(Number.isFinite(w.environmentImpulsePerHit ?? def.environmentImpulsePerHit)
         ? { environmentImpulse: (w.environmentImpulsePerHit ?? def.environmentImpulsePerHit) * (effective.dmg > 0 ? damage / effective.dmg : 1) } : null),
     },
   });
-  // Keep the flag-OFF projectile/save shape identical to the pre-PQ-009 packet. The impulse data is
-  // application state, so it must not hitch a ride in the frozen 47-A entity graph either.
-  if (!applicationEnabled) {
-    delete packet.tumbleTorque;
-    delete packet.source.impulseProvenance;
-  }
   return packet;
 }
 

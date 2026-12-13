@@ -68,7 +68,6 @@ import { observeAppliedImpulse, observeConstraint, observeRelease, observeContac
 import { observeAppliedSurfaceTorque } from '../combat/stuntProjectileEvidence.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { SIM_TIER } from '../world/activityClassification.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { resolveGovernedCombatSpeed } from './flight/propulsionCatalog.js';
 import { dressingDirtyYawRowsForLayer } from '../world/solidDressing.js';
 
@@ -238,8 +237,8 @@ const CRAFT_CONTACT_YAW_EPS = 0.05;     // leftover contact spin; above damping/
 const SANE_MAX_YAW_RATE = 6.0;   // absolute yaw-rate ceiling, above every legit tether clamp
 const MAX_OWNER_SUBSTEPS = 64;
 // Hull-burst overhaul slice A, "pinging off of objects" (owner, 2026-09-29): a hull that has lost
-// its helm (control mode 'tumbling') is a projectile, not a piloted craft. Under `combat.tumbleFling`
-// it gets a bouncy contact material (Max combine rule, so it beats the ship material's Min and any
+// its helm (control mode 'tumbling') is a projectile, not a piloted craft.
+// It gets a bouncy contact material (Max combine rule, so it beats the ship material's Min and any
 // rock/hull it meets), contact may spin it (the helm-locked yaw strip is off), and the per-tick
 // contact-sourced velocity bound is raised so a real rebound is not truncated to a 40 WU/s nudge.
 // Controlled hulls and the player keep the scraping material above. Placeholders; nothing has
@@ -2071,7 +2070,6 @@ export class Sg02DynamicBodyOwner {
     let deferredCount = 0;
     const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
     let chipCount = 0;
-    const tumbleFling = combatFlag('tumbleFling');
     this._refreshSleepPolicy();
     // Ceres includes a fixed cradle, so its bounded registration set is independent of
     // dynamicRecords. No additional full records scan merely to discover moving rigs.
@@ -2161,8 +2159,6 @@ export class Sg02DynamicBodyOwner {
           rec._pendingPierceScale = null;
           rec._pierceSource = null;
         }
-        // Switching the feature off must retire an already-installed tumble profile too.
-        // Fresh legacy bodies retain their untouched base-material path.
         const bounce = activeCarry && carry.bounce > 0;
         const materialTumble = rec._tumbling || bounce;
         // Crossing from ordinary tumble to fitted bounce (or back) changes
@@ -2170,7 +2166,7 @@ export class Sg02DynamicBodyOwner {
         const swap = materialTumble !== (rec._tumbleMaterial === true)
           || (materialTumble && bounce !== (rec._carryBounceMaterial === true));
         rec._carryBounceMaterial = bounce;
-        if (swap && (tumbleFling || rec._tumbleMaterial === true || bounce)) {
+        if (swap) {
           this._syncTumbleMaterial(rec, materialTumble);
         }
         if (player || held) {
@@ -5101,7 +5097,7 @@ export class Sg02DynamicBodyOwner {
       add3Into(rec.controlForce, force);     // continuous-only tracker for the structural-give
       add3Into(rec.controlTorque, torque);   // baseline (impulses mutate velocity immediately)
       rec.maxSpeed = positive(command.control.maxSpeed, Infinity);
-      rec._tumbling = command.control.mode === 'tumbling' && combatFlag('tumbleFling');
+      rec._tumbling = command.control.mode === 'tumbling';
     }
     for (const impulse of command.impulses || []) {
       const before = journalFor() ? bodyLinvel(rec.body) : null;

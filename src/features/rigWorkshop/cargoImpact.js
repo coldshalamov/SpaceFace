@@ -4,13 +4,12 @@ import { physicsBodyNativeReady } from '../../core/physicsAuthority.js';
 import { resolveCollisionConsequence } from '../../combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../../combat/damage.js';
 import { getCombatKernel } from '../../combat/kernel.js';
-import { combatFlag } from '../../data/featureFlags.js';
 
 export function installRelayCargoImpacts(ctx) {
   const { state, bus } = ctx;
   const recent = new WeakMap();
   const onImpact = p => {
-    if (state.mode !== 'flight' || !combatFlag('weaponImpulseConsequences')
+    if (state.mode !== 'flight'
       || p?.backend !== 'rapier-dynamic' || p.consequenceKernelVersion !== 1
       || p.tick !== state.tick || !(p.impulse > 0)) return;
     const w = state.rigWorkshop, job = w?.jobs?.relay;

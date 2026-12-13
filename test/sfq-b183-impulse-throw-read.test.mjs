@@ -20,7 +20,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { makeEntity } from '../src/core/entity.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { collisionThrowRead, impactRead } from '../src/render/combat/impactRead.js';
 import { vfx } from '../src/render/vfx.js';
 
@@ -201,9 +200,6 @@ function collisionReceipt({ withThrow = true, contact = { x: 6, z: 2 } } = {}) {
 // ── the pins ──────────────────────────────────────────────────────────────────────────────────
 
 describe('SFQ-B183 impulse throw read (seed 4242)', { concurrency: false }, () => {
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  process.on('exit', () => { COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; });
 
   it('seed 4242: the sim owner signs the throw — +normal for a bId victim, −normal for aId', () => {
     const h = bootSim();

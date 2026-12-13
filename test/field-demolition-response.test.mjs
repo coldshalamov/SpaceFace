@@ -6,14 +6,10 @@ import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 
 for (const kind of ['cone', 'repulsor']) test(`${kind} tumbles a light hull, spins rubble and preserves collision credit without a journal`, async () => {
-  const previous = { fields: FIELD_FLAGS.enabled, consequences: COMBAT_FLAGS.weaponImpulseConsequences, fling: COMBAT_FLAGS.tumbleFling };
-  FIELD_FLAGS.enabled = COMBAT_FLAGS.weaponImpulseConsequences = COMBAT_FLAGS.tumbleFling = true;
   const sim = createSimulation({ seed: 7721, bus: createBus(), systems: [fields, physics] });
   const { state } = sim;
   state.mode = 'flight'; state.input.actions = {};
@@ -51,13 +47,11 @@ for (const kind of ['cone', 'repulsor']) test(`${kind} tumbles a light hull, spi
     assert.equal(player.angVel, 0);
   } finally {
     tumbles.destroy(); physicsSys._disableSg02DynamicAuthority();
-    FIELD_FLAGS.enabled = previous.fields; COMBAT_FLAGS.weaponImpulseConsequences = previous.consequences; COMBAT_FLAGS.tumbleFling = previous.fling;
+
   }
 });
 
 test('a cone-launched rock hits a hull through real contacts and causes player-attributed crumple damage', async (t) => {
-  const previous = { fields: FIELD_FLAGS.enabled, consequences: COMBAT_FLAGS.weaponImpulseConsequences };
-  FIELD_FLAGS.enabled = COMBAT_FLAGS.weaponImpulseConsequences = true;
   const sim = createSimulation({ seed: 7722, bus: createBus(), systems: [fields, physics] });
   const { state } = sim; state.mode = 'flight'; state.input.actions = {};
   const player = sim.spawn({ type: 'ship', radius: 6, mass: 28, pos: { x: 0, z: 0 },
@@ -90,6 +84,6 @@ test('a cone-launched rock hits a hull through real contacts and causes player-a
     t.diagnostic(`seed7722: rock x=${rock.pos.x.toFixed(1)} WU, speed=${Math.hypot(rock.vel.x, rock.vel.z).toFixed(1)} WU/s; hull500→${victim.hull.toFixed(1)} at ${state.simTime.toFixed(2)}s; actor=${player.id}`);
   } finally {
     impacts.destroy(); physicsSys._disableSg02DynamicAuthority();
-    FIELD_FLAGS.enabled = previous.fields; COMBAT_FLAGS.weaponImpulseConsequences = previous.consequences;
+
   }
 });

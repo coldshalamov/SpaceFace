@@ -25,7 +25,6 @@ import {
   resolveCollisionProxyManifest,
   resolveCorridorAxisWorld,
 } from '../src/data/collisionProxyManifests.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 const DT = SIM_DT;
 const SECTOR = 'sector_helios_prime';
@@ -155,9 +154,7 @@ test('a hull driven into the recoiling station stays separated and takes no cons
   const t = await bootSector(4545, [physics, world, collisionConsequences]);
   try {
     const { sim, state, player, station } = t;
-    const prevConsequences = COMBAT_FLAGS.weaponImpulseConsequences;
-    COMBAT_FLAGS.weaponImpulseConsequences = true;
-    try {
+    {
       const manifest = resolveCollisionProxyManifest(station);
       // Drive the hull straight through the largest solid primitive — an off-corridor bearing,
       // guaranteed silhouette contact.
@@ -189,6 +186,6 @@ test('a hull driven into the recoiling station stays separated and takes no cons
       assert.equal(player.alive, true);
       sim.runTicks(600, DT);
       assert.equal(station.physicsBody.anchorRecoil.settled, true, 'the recoil still settles');
-    } finally { COMBAT_FLAGS.weaponImpulseConsequences = prevConsequences; }
+    }
   } finally { t.sim.dispose(); }
 });

@@ -18,9 +18,7 @@ import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { journalFor } from '../src/combat/stuntEvidence.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 const DT=1/60;
 async function scene({player}){
   const state=createGameState(14646);state.mode='flight';state.tick=0;state.simTime=0;state.entities.clear();state.entityList.length=0;state.entityIndex=null;state.playerId=0;
@@ -31,7 +29,7 @@ async function scene({player}){
     physicsBody:{schemaVersion:1,dynamic:true,radius:player.radius,mass:player.mass,inertiaY:48,ccd:true}});
   const helpers={hash32,mulberry32,getEntity:id=>state.entities.get(id),spawnEntity:spawn,
     queryRadius:(c,r,out)=>{out.length=0;for(const e of state.entityList)if(e.alive!==false&&Math.hypot(e.pos.x-c.x,e.pos.z-c.z)<=r+(e.radius||0))out.push(e);}};
-  const flags=[COMBAT_FLAGS.weaponImpulseConsequences,FIELD_FLAGS.enabled];COMBAT_FLAGS.weaponImpulseConsequences=true;FIELD_FLAGS.enabled=true;
+
   const kernel=createCombatKernel({state,bus,helpers}),registry={get:id=>id==='combat'?{kernel}:null};
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
   const consequence=Object.create(collisionConsequences);consequence.init({state,bus,registry});
@@ -48,7 +46,7 @@ async function scene({player}){
       sim._sg02.applyImpulse({entityId:body.id,impulse:{x:body.mass*(vx-body.vel.x),z:body.mass*(vz-body.vel.z)},provenance:{actorId:0,weaponId:'wpn_concussion_cannon_m'},tick:state.tick,reason:'weapon_hit'});},
     step(n=1,each=null){for(let i=0;i<n;i++){state.tick++;state.simTime=state.tick/60;for(const e of state.entityList)e.prevPos.copy(e.pos);each?.(state.tick);rig.update(DT,state);sim.update(DT,state);tumble.update(DT,state);grammar.update(DT,state);}},
     fieldExit(){for(const r of journalFor(state).roots.values()){const n=r.nodes.find(n=>n.kind==='field_exit');if(n)return n;}return null;},
-    close(){tumble.destroy?.();grammar.destroy();consequence.destroy();rig.destroy?.();kernel.dispose();sim._sg02.dispose();COMBAT_FLAGS.weaponImpulseConsequences=flags[0];FIELD_FLAGS.enabled=flags[1];}};
+    close(){tumble.destroy?.();grammar.destroy();consequence.destroy();rig.destroy?.();kernel.dispose();sim._sg02.dispose();}};
 }
 // A shove that would miss the Repulsor by more than a quarter of the combined radius is turned
 // into the ring; the ring bends the hull 55 degrees and releases it into a rock.

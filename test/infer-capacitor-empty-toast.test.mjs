@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { weapons } from '../src/systems/weapons.js';
 
 function host() {
@@ -119,7 +118,6 @@ test('with the vent alert live, holding fire into the vent posts no receipt', ()
   // Production profile: weapons:vent owns the beat (WEAPONS VENTING) so the
   // receipt lane stays silent — one vent, one voice.
   const { sys, state, player, events } = host();
-  state.runtime = { features: { combat: { weaponHeatVent: true } } };
   const cooked = { energyCost: 4, _cooldown: 0, _heat: 100, heat: 8, heatMax: 100 };
   sys._serviceProjectileWeapon(player, cooked, { energyCost: 4, heatPerShot: 8, heatMax: 100 }, true, 0, 1 / 60, state, 0, null);
   sys._serviceProjectileWeapon(player, cooked, { energyCost: 4, heatPerShot: 8, heatMax: 100 }, true, 0, 1 / 60, state, 0, null);
@@ -128,14 +126,10 @@ test('with the vent alert live, holding fire into the vent posts no receipt', ()
 
 test('a cooked empty mine names the heat, not the capacitor', () => {
   const { sys, state, player, events } = host();
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  try {
+  {
     const w = { energyCost: 8, _cooldown: 0, _heat: 100, heat: 6, heatMax: 100 };
     sys._serviceDeployWeapon(player, w, { energyCost: 8, heatPerShot: 6, heatMax: 100 }, true, 0, state, 0);
     assert.deepEqual(toasts(events), ['Weapon overheated']);
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = prev;
   }
 });
 

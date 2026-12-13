@@ -13,7 +13,6 @@ import {tumbleStates} from '../src/systems/tumbleStates.js';
 import {journalFor} from '../src/combat/stuntEvidence.js';
 import {serializeCombatState,restoreCombatState} from '../src/combat/persistence.js';
 import {readTumbleStatus} from '../src/combat/tumbleStatus.js';
-import {COMBAT_FLAGS} from '../src/data/featureFlags.js';
 
 function body(id,x,z,{mass=16,radius=8,hull=100,team=1,vx=0,vz=0,combatSpeed}={}){
   return {id,type:'ship',alive:true,team,name:`ship ${id}`,pos:{x,z},vel:{x:vx,z:vz},rot:0,angVel:0,radius,mass,hull,hullMax:hull,shield:0,armor:0,
@@ -26,7 +25,7 @@ async function world(entities,tick=0){
   const state={playerId:0,entities:new Map(entities.map(e=>[e.id,e])),entityList:entities,mode:'flight',tick,simTime:tick/60,combat:{},factions:{},settings:{},player:{},run:null,
     story:{titles:{byId:{}},titlesSeen:[]},world:{currentSectorId:'roundtrip'},meta:{seed:1}};
   const bus=createBus(),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});owner.syncFromEntities(entities);if(tick===0)owner.step(1/60);
-  const flag=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const helpers={combatPhysics:createSg02CombatPhysicsPort(owner)},kernel=createCombatKernel({state,bus,helpers}),registry={get:id=>id==='combat'?{kernel}:null};
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
   const consequence=Object.create(collisionConsequences);consequence.init({state,bus,registry});
@@ -38,7 +37,7 @@ async function world(entities,tick=0){
     run(until,each=null){while(state.tick<until){state.tick++;state.simTime=state.tick/60;each?.(state.tick);owner.step(1/60);
       for(const p of owner.drainContactImpacts())bus.emit('physics:impact',{...p,tick:state.tick,consequenceKernelVersion:1});tumble.update(1/60,state);grammar.update(1/60,state);}},
     snapshot(){return {tick:state.tick,entities:entities.map(cloneBody),stunts:structuredClone(grammar.serialize()),combat:serializeCombatState(state)};},
-    close(){tumble.destroy?.();grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();COMBAT_FLAGS.weaponImpulseConsequences=flag;}};
+    close(){tumble.destroy?.();grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();}};
 }
 async function restored(saved){
   const w=await world(saved.entities.map(cloneBody),saved.tick);

@@ -14,7 +14,6 @@ import { queryEntities, CORE_FLAGS } from '../core/coreQuery.js';
 import { opticBeamHit, opticMaterialOf, planArcWireContact } from '../combat/opticField.js';
 import { activeWebChords, noteArcWireShot } from '../combat/tetherWebs.js';
 import { markDirty, isDirty, hasDirty, DIRTY } from '../core/dirtyJournal.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { weakPointForEntity, isHitInWeakArc } from '../data/weakPoints.js';
 import { buildDefeatReceipt, buildRecoveryPlan, lawfulStationInSector,
   liveStationPosition } from '../combat/playerDefeat.js';
@@ -818,8 +817,7 @@ export const combat = {
       authoredPacket = { ...authoredPacket, flags: { ...authoredPacket.flags, allowAnyTarget: true } };
     }
     // Weak-point bonus (BP-02): a PLAYER shot landing in a large hull's exposed subsystem arc does
-    // bonus damage. Player-only + flag-gated (`combat.weakPoints`, OFF in the golden) + geometric, so
-    // NPC combat and the deterministic 47-A sim are untouched. Scales the outgoing packet.
+    // bonus damage. The arc check only scales the player's outgoing packet.
     const weakMult = this._weakPointMult(targetId, ownerId, pos);
     const gun = weaponId || authoredPacket.source?.weaponId;
     const result = this.ensureKernel().routeDamage({
@@ -840,8 +838,7 @@ export const combat = {
   },
 
   // Rung 14 (the damage half): a whip-impact from masslineImpacts becomes hull damage on the
-  // struck body — through the kernel (single-writer), never direct hp. Flag-gated: combat.whipDamage
-  // is OFF in the deterministic node golden and ON in the browser (featureFlags.js Tier-B model).
+  // struck body — through the kernel (single-writer), never direct hp.
   // Only energetic hits (rating solid/crushing, relSpeed >= 55) hurt; glances are feedback-only.
   // Friendly fire is on, matching impulse-charge blasts — physics doesn't check IFF.
   onWhipImpact(payload) {
@@ -856,7 +853,6 @@ export const combat = {
       }
       return null;
     }
-    if (!combatFlag('whipDamage')) return null;
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return null;
     const victim = this.state.entities.get(payload.victimId);
     // fh2-u-station-parts: the anchored fuel tank is a payload body, but a whipped body into it
@@ -919,7 +915,7 @@ export const combat = {
   // attacker is the local player, and the shot landed in the target's exposed subsystem arc. Emits a
   // combat:weakPointHit cue for the HUD callout. Never draws RNG; never mutates the target.
   _weakPointMult(targetId, ownerId, pos) {
-    if (!pos || ownerId !== this.state.playerId || !combatFlag('weakPoints')) return 1;
+    if (!pos || ownerId !== this.state.playerId) return 1;
     const target = this.state.entities && this.state.entities.get ? this.state.entities.get(targetId) : null;
     if (!target || target.alive === false) return 1;
     // The Kraken's timed aperture is adjudicated once by the canonical damage router,

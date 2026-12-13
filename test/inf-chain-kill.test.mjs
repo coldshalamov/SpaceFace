@@ -14,7 +14,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { killReplay, adventureTapeRecording } from '../src/systems/killReplay.js';
 
 function physicalShip(id, team) {
@@ -26,8 +25,6 @@ function physicalShip(id, team) {
 }
 
 test('real collision owner to combat deaths and chain reader: current-life contact only', () => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
   const a = physicalShip(2, 1), b = physicalShip(3, 1), player = physicalShip(1, 0);
   const state = { tick: 120, simTime: 2, mode: 'flight', playerId: 1, player: {}, meta: {seed: 47},
     settings: {gameplay: {difficulty: 'standard'}, video: {particleQuality: 'low'}, accessibility: {}},
@@ -62,7 +59,7 @@ test('real collision owner to combat deaths and chain reader: current-life conta
     assert.equal(c.alive, true, 'a later contact with the dead original hull is rejected by the canonical owner');
     assert.equal(deaths.length, 2);
     assert.equal(chains.length, 0);
-  } finally { collisions.destroy(); chain.destroy(); replay.destroy(); fighter.destroy?.(); bus.clear(); COMBAT_FLAGS.weaponImpulseConsequences = previous; }
+  } finally { collisions.destroy(); chain.destroy(); replay.destroy(); fighter.destroy?.(); bus.clear(); }
 });
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
@@ -83,7 +80,7 @@ test('native subsequent wreck collision reaches the chain tape and comms', async
     const fighter=h.runtime.getSystem('combat');
     // Kill inside the step: the deferred kill-wreck mint drains in the same step's lifetimeSweep,
     // so the body rides this step's collision pass exactly as the old synchronous mint did.
-    h.step(1,{before(){h.withFeatures(()=>fighter.kill(first,h.state.playerId,{origin:{kind:'weapon',id:'wpn_autocannon_s'},packet:{source:{kind:'weapon',weaponId:'wpn_autocannon_s'}}}));}});
+    h.step(1,{before(){fighter.kill(first,h.state.playerId,{origin:{kind:'weapon',id:'wpn_autocannon_s'},packet:{source:{kind:'weapon',weaponId:'wpn_autocannon_s'}}});}});
     const wreck=[...h.state.entities.values()].find(e=>e.type==='wreck'&&e.data?.markerId&&e.data?.aftermath?.victimId===first.id)
       || [...h.state.entities.values()].find(e=>e.type==='wreck'&&e.data?.markerId);
     assert.ok(wreck,'canonical aftermath spawned the live wreck');
@@ -92,8 +89,8 @@ test('native subsequent wreck collision reaches the chain tape and comms', async
     assert.equal(witness.firstId,first.id); assert.equal(witness.firstGeneration,first.occupantGeneration);
     assert.equal(witness.wreckId,wreck.id); assert.equal(witness.wreckGeneration,wreck.occupantGeneration);
     assert.ok(Object.isFrozen(witness));
-    h.withFeatures(()=>fighter.onHit({targetId:wreck.id,ownerId:h.state.playerId,weaponId:'wpn_autocannon_s',
-      damagePacket:{channels:{kinetic:0},impulse:{x:100,z:0},source:{kind:'weapon',weaponId:'wpn_autocannon_s',impulseProvenance:'weapon_hit'}}}));
+    fighter.onHit({targetId:wreck.id,ownerId:h.state.playerId,weaponId:'wpn_autocannon_s',
+      damagePacket:{channels:{kinetic:0},impulse:{x:100,z:0},source:{kind:'weapon',weaponId:'wpn_autocannon_s',impulseProvenance:'weapon_hit'}}});
     assert.equal(readRecentImpulseProvenance(wreck,h.state.tick)?.actorId,h.state.playerId,'actual combat impulse records ownership');
     h.step(240,{after(){if(second.alive===false)return false;}});
     const deaths=events.filter(e=>e.type==='entity:killed'); const chains=events.filter(e=>e.type==='combat:chainKill');
@@ -147,7 +144,6 @@ test('native subsequent wreck collision reaches the chain tape and comms', async
   } finally {h.dispose();}
 });
 
-
 test('chain matcher requires original and wreck generations, time and player cause', () => {
   const rows=[{victimId:5,gen:7,at:10}], witness={firstId:5,firstGeneration:7,deathTime:10,wreckId:6,wreckGeneration:2};
   const facts={witness,impactorId:6,impactorGen:2,cause:'generic',playerCaused:true,at:11};
@@ -169,7 +165,6 @@ test('lifecycle events clear run-local rows and latches', () => {
     assert.equal(system._latched.length,0);assert.equal(system._lastLineAt,-Infinity);system.destroy();bus.clear();
   }
 });
-
 
 test('worker projection bounds chain payload and preserves existing result wakeup', () => {
   const row=projectBridgeEvent('combat:chainKill',{firstId:'x'.repeat(1000),secondId:{nested:true},cause:'z'.repeat(1000),at:1,windowS:6,pos:{x:1,z:2},ignored:{deep:{a:{b:{c:1}}}}});

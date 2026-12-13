@@ -17,7 +17,6 @@ import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { environmentMaterials } from '../src/systems/environmentMaterials.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { isPlayerCreditedKill, readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { GYRE_SNARE } from '../src/data/gyreSnare.js';
@@ -335,8 +334,6 @@ async function bootRam(seed = 4242) {
 }
 
 test('accretion ram: stuck rubble strikes a boss through real physics and collisionConsequences, credited to the pilot', async () => {
-  const prevFlags = { consequences: COMBAT_FLAGS.weaponImpulseConsequences, fling: COMBAT_FLAGS.tumbleFling };
-  COMBAT_FLAGS.weaponImpulseConsequences = COMBAT_FLAGS.tumbleFling = true;
   const t = await bootRam(4242);
   try {
     const core = rock(t.sim, T.mawDist, 0, 120, 10);
@@ -432,8 +429,6 @@ test('accretion ram: stuck rubble strikes a boss through real physics and collis
     assert.ok(def && def.name === 'Hull Accretion', 'wpn_hull_accretion resolves to a weapon definition');
   } finally {
     t.cleanup();
-    COMBAT_FLAGS.weaponImpulseConsequences = prevFlags.consequences;
-    COMBAT_FLAGS.tumbleFling = prevFlags.fling;
   }
 });
 

@@ -29,7 +29,6 @@ import { swarmMagnetPickupBonus } from './playerModifiers.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { MODULES } from '../data/modules.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { entityIndexMarked, entityIndexLane, entityIndexVersion } from '../core/entityIndexRead.js';
@@ -1723,14 +1722,13 @@ export const mining = {
     this._diag.pickupsCollected = 0;
     const pvx = finiteNum(player.vel && player.vel.x);
     const pvz = finiteNum(player.vel && player.vel.z);
-    const arcadeLoot = combatFlag('arcadeLoot');
     for (const e of pickups) {
       if (!e.alive || (e.type !== 'pickup' && e.type !== 'payload')) continue;
       const pickupData = e.data || {};
       if (pickupData.physicalCustodyOnly === true) continue;
       // Combat loot (the player's own kill burst) waits out its beat, then homes from ANY distance;
       // everything else keeps the ordinary magnet range.
-      const combatLoot = arcadeLoot && e.type === 'pickup' && pickupData.combatLoot === true;
+      const combatLoot = e.type === 'pickup' && pickupData.combatLoot === true;
       const beatPending = combatLoot && state.simTime < finiteNum(pickupData.homeAt);
       if (pickupData.anchored) continue;
       if (e.type === 'payload' && !payloadHasCollectibleContent(pickupData)) continue;
@@ -2624,7 +2622,7 @@ export const mining = {
       despawnAt: this.state.simTime + PICKUP_TTL,
     };
     if (opts.commodityId) data.commodityId = opts.commodityId;
-    if (opts.combatLoot === true && combatFlag('arcadeLoot')) {
+    if (opts.combatLoot === true) {
       data.combatLoot = true;
       data.homeAt = this.state.simTime + LOOT_HOMING_BEAT_S;
     }
@@ -3036,7 +3034,6 @@ export const mining = {
   // goes through the ordinary collection path (chips pay through the economy owner, ore goes into the
   // hold, refused ore converts to credits), so nothing here writes credits or cargo directly.
   _bankCombatLoot() {
-    if (!combatFlag('arcadeLoot')) return 0;
     const state = this.state;
     const player = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
     if (!player || !Array.isArray(state.entityList)) return 0;
@@ -3061,7 +3058,6 @@ export const mining = {
   // pack"). Credits go through the economy owner (sole writer of state.player.credits). Run wallets
   // (Survival/Crucible) are never touched, and only the player's own kill burst is eligible.
   _convertOverflowToCredits(pickup, rejectedUnits) {
-    if (!combatFlag('arcadeLoot')) return false;
     const data = pickup && pickup.data;
     if (!data) return false;
     // Only loot the vacuum is allowed to pull (the same test as the homing write): owned chips,

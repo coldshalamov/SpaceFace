@@ -5,15 +5,13 @@
 // fixture pins that prefix as an immutable migration proof, so post-migration modules take the
 // next free order rather than slotting in by theme.
 import { deepFreeze, defineEncounter } from './catalog.js';
-import { combatFlag } from '../featureFlags.js';
 import { addSalvage, salvageScrapValue } from '../../systems/cargo.js';
 
 /** The plate the hauler names when the raiders are actually down. Legal scrap; any dock cashes the bay. */
 const OPENING_RAID_PLATE_ID = 'cmdty_comp_hullplate';
 
 function settleOpeningRaidPlate(d, state) {
-  const features = state?.runtime?.features;
-  if (!state?.player || !combatFlag('salvageBay', features)) return '';
+  if (!state?.player) return '';
   if (addSalvage(state, OPENING_RAID_PLATE_ID, 1) === 1) {
     return " Their plate's in your bay — any dock pays.";
   }

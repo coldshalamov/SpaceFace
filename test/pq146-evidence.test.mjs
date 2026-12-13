@@ -6,7 +6,6 @@ import {createCombatKernel} from '../src/combat/kernel.js';
 import {stuntGrammar} from '../src/systems/stuntGrammar.js';
 import {collisionConsequences} from '../src/systems/collisionConsequences.js';
 import {journalFor,serializeStuntEvidence,restoreStuntEvidence,bodyLife} from '../src/combat/stuntEvidence.js';
-import {COMBAT_FLAGS} from '../src/data/featureFlags.js';
 function body(id,type,x,z,vx=0,vz=0){const dynamic=type==='ship';return {id,type,alive:true,team:id===0?0:1,
   pos:{x,z},vel:{x:vx,z:vz},radius:dynamic?6:10,mass:dynamic?16:1000000,hull:100,hullMax:100,shield:0,armor:0,
   data:{defId:dynamic?'ship_kestrel':null,encounter:id===1?{id:'pq146'}:undefined},physicsBody:{schemaVersion:1,dynamic,radius:dynamic?6:10,mass:dynamic?16:1000000,inertiaY:48,ccd:true,revision:0}};}
@@ -17,7 +16,7 @@ async function run({shove=true,alreadyDoomed=false,submaterial=false}={}){
   const player=body(0,'ship',-100,-100),victim=body(1,'ship',submaterial?-60:-100,alreadyDoomed||submaterial?0:30,submaterial?20:86),rock=body(2,'asteroid',0,0);
   const entities=[player,victim,rock],state={playerId:0,entities:new Map(entities.map(e=>[e.id,e])),entityList:entities,mode:'flight',tick:0,simTime:0,combat:{},factions:{},settings:{},player:{}};
   const bus=createBus(),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});owner.syncFromEntities(entities);owner.step(1/60);
-  const previousConsequences=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const helpers={combatPhysics:createSg02CombatPhysicsPort(owner)};
   const kernel=createCombatKernel({state,bus,helpers});
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
@@ -29,7 +28,7 @@ async function run({shove=true,alreadyDoomed=false,submaterial=false}={}){
     for(const p of owner.drainContactImpacts())bus.emit('physics:impact',{...p,tick:state.tick,consequenceKernelVersion:1});
     grammar.update(1/60,state);
   }
-  return {state,owner,kernel,grammar,consequence,tricks,contacts,close(){grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();COMBAT_FLAGS.weaponImpulseConsequences=previousConsequences;}};
+  return {state,owner,kernel,grammar,consequence,tricks,contacts,close(){grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();}};
 }
 test('Rapier applied shove changes a miss into a lethal terrain contact and one Rock Discovery',async()=>{
   const h=await run();try{

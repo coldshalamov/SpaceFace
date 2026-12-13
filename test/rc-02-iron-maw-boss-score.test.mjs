@@ -24,8 +24,6 @@ import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { stampAssistChain } from '../src/combat/impulseKernel.js';
 import { capitalBossReadouts } from '../src/presentation/capitalBossPresentation.js';
 import { solveCadenceRelease } from '../src/combat/masslineReleaseGeometry.js';
-import { applyFeatureConfigToMaps, COMBAT_FLAGS, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { combat } from '../src/systems/combat.js';
 import { physics } from '../src/core/physics.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
@@ -358,9 +356,6 @@ test('the Iron Maw bow avoids the locked broadside and recovery opens a mass win
 });
 
 test('an aimed miss leaves Iron Maw intact and a physical recovery hit pays once', async (t) => {
-  const previousContactFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previousContactFlag; });
   const capital = createProductionCapitalBossEncounters();
   const sim = createSimulation({ seed: SEED, systems: [spawnBudget, physics, combat, survivalWave, masslineThrow, capital] });
   try {
@@ -457,9 +452,6 @@ test('an aimed miss leaves Iron Maw intact and a physical recovery hit pays once
 });
 
 test('the shared jaw consumes ordinary throws, spent Darts, and live Darts across its openings', async (t) => {
-  const previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  t.after(() => restoreFeatureMaps(previousFlags));
   for (const { enemyId, spent, lethal = false, opening = 'recovery' } of [
     { enemyId: 'wasp_swarmer', spent: false },
     { enemyId: 'detonator_dart', spent: false },

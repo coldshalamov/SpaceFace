@@ -5,7 +5,6 @@ import { createRunState } from '../src/core/runState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { readRecentImpulseProvenance, resolveWeaponImpulseForHit } from '../src/combat/impulseKernel.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -24,8 +23,6 @@ const hull = (id, team, hp = 30) => ({
 });
 
 test('a Tumbler bank shot keeps player credit and joins the physics multi-kill', () => {
-  const flags = { weaponImpulseConsequences: COMBAT_FLAGS.weaponImpulseConsequences, tumbleFling: COMBAT_FLAGS.tumbleFling };
-  Object.assign(COMBAT_FLAGS, { weaponImpulseConsequences: true, tumbleFling: true });
   const state = createGameState(9);
   state.mode = 'flight'; state.tick = 100; state.simTime = 100 / 60;
   state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
@@ -65,12 +62,6 @@ test('a Tumbler bank shot keeps player credit and joins the physics multi-kill',
     state.tick++; state.simTime += 1 / 60; juice.update(1 / 60, state);
     assert.deepEqual(words.filter(w => w.kind === 'multi').map(w => w.word), ['Pile-up 3']);
   } finally {
-    juice.destroy(); collisions.destroy(); tumble.destroy(); Object.assign(COMBAT_FLAGS, flags);
+    juice.destroy(); collisions.destroy(); tumble.destroy();
   }
 });
-
-
-
-
-
-

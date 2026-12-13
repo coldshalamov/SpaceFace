@@ -7,7 +7,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSg02CombatPhysicsPort, createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 
@@ -86,20 +85,12 @@ async function pinBox(mass) {
 }
 
 test('tension against a resting wreck contact does not fracture from solver support impulse', async t => {
-  const previous = { consequences: COMBAT_FLAGS.weaponImpulseConsequences, tumble: COMBAT_FLAGS.tumbleFling };
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  COMBAT_FLAGS.tumbleFling = true;
-  try {
-    for (const mass of [2, 24, 80]) {
-      const result = await pinBox(mass);
-      t.diagnostic(JSON.stringify(result));
-      assert.ok(result.contacts > 0, 'the diagnostic must exercise actual native contacts');
-      assert.ok(result.maxTension > 1000, 'the diagnostic must hold meaningful line tension');
-      assert.equal(result.softDamage.length, 0, 'a low closing-speed contact must not take impact damage');
-      assert.equal(result.softChips.length, 0, 'a low closing-speed contact must not shed physical chips');
-    }
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = previous.consequences;
-    COMBAT_FLAGS.tumbleFling = previous.tumble;
+  for (const mass of [2, 24, 80]) {
+    const result = await pinBox(mass);
+    t.diagnostic(JSON.stringify(result));
+    assert.ok(result.contacts > 0, 'the diagnostic must exercise actual native contacts');
+    assert.ok(result.maxTension > 1000, 'the diagnostic must hold meaningful line tension');
+    assert.equal(result.softDamage.length, 0, 'a low closing-speed contact must not take impact damage');
+    assert.equal(result.softChips.length, 0, 'a low closing-speed contact must not shed physical chips');
   }
 });

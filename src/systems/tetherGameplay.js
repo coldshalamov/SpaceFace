@@ -43,7 +43,6 @@ import {
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
 import { isHostileToPlayer } from './scanner.js';
 import { captureEntitySelection, resolveEntitySelection } from '../ui/sim/stableSelection.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { isMassSeedTetherEligible, massSeedLatchPreview } from './massSeed.js';
 import { specialistPlanByEnemyId } from '../ai/specialistPlans.js';
 import { lineSweepContact } from './masslineImpacts.js';
@@ -939,7 +938,6 @@ export const tetherGameplay = {
   // Two lights both lose the helm (B11). A heavy's share falls under the hitstun floor, so it
   // keeps the stick. This owner still never writes velocity.
   _tumbleBridledPair(state, source, target, attachment) {
-    if (!combatFlag('weaponImpulseConsequences', state.runtime && state.runtime.features)) return;
     if (!isBridleTumbleHull(source) || !isBridleTumbleHull(target)) return;
     const relX = finite(source.vel && source.vel.x) - finite(target.vel && target.vel.x);
     const relZ = finite(source.vel && source.vel.z) - finite(target.vel && target.vel.z);
@@ -4660,7 +4658,6 @@ function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kic
   const rz = cz - finite(body.pos.z);
   queuePhysicsTorqueImpulse(body, { x: 0, y: rx * jz - rz * jx, z: 0 });
   if (kickIds) kickIds.add(body.id);
-  if (!combatFlag('weaponImpulseConsequences', state.runtime && state.runtime.features)) return;
   if (body.type !== 'ship' && body.type !== 'drone') return;
   if (body.id === state.playerId) return;
   publishHitstunImpulse(bus, {

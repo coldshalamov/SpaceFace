@@ -16,7 +16,6 @@ import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
 import { journalFor } from '../src/combat/stuntEvidence.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { resolveGovernedCombatSpeed } from '../src/core/flight/propulsionCatalog.js';
 const DT=1/60;
 // Stunt gates key to the governed combat cruise the evidence journal resolves for the hull
@@ -35,7 +34,7 @@ async function scene({playerSpeed=150,z=0,pursuer=true,closing=50,pursuerOffset=
   const ship=(team,pos,vel,extra={})=>spawn({type:'ship',team,pos,vel,radius:6,mass:16,hull:100,hullMax:100,hullLength:20,physicsBody:{schemaVersion:1,dynamic:true,radius:6,mass:16,inertiaY:48,ccd:true},data:{encounter:{id:'escape'},...extra}});
   const player=ship(0,{x:0,z},{x:playerSpeed,z:0});
   const helpers={hash32,mulberry32,getEntity:id=>state.entities.get(id),spawnEntity:spawn};
-  const flag=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const kernel=createCombatKernel({state,bus,helpers}),registry={get:id=>id==='combat'?{kernel}:null};
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
   const consequence=Object.create(collisionConsequences);consequence.init({state,bus,registry});
@@ -54,7 +53,7 @@ async function scene({playerSpeed=150,z=0,pursuer=true,closing=50,pursuerOffset=
       sim._sg02.applyImpulse({entityId:0,impulse:{x:player.mass*(vx-player.vel.x),z:player.mass*(vz-player.vel.z)},provenance:{actorId:0},tick:state.tick,reason:'flight'});},
     step(n,each=null){for(let i=0;i<n;i++){state.tick++;state.simTime=state.tick/60;for(const e of state.entityList)e.prevPos.copy(e.pos);each?.(state.tick);sim.update(DT,state);tumble.update(DT,state);grammar.update(DT,state);}},
     root(){return [...journalFor(state).roots.values()].find(r=>r.sourceId===0)||null;},
-    close(){charges.destroy?.();tumble.destroy?.();grammar.destroy();consequence.destroy();kernel.dispose();sim._sg02.dispose();COMBAT_FLAGS.weaponImpulseConsequences=flag;}};
+    close(){charges.destroy?.();tumble.destroy?.();grammar.destroy();consequence.destroy();kernel.dispose();sim._sg02.dispose();}};
 }
 test('Kickstart: the trap blast launches the player past 1.25 cruise, the speed is kept and the pursuit is beaten',async()=>{
   const s=await scene();try{

@@ -7,7 +7,6 @@ import { ANVIL_ORCHARD } from '../data/anvilOrchard.js';
 // customs and HUD. All cargo mutation funnels through addCargo/removeCargo so the items mirror and
 // the usedVolume/usedMass caches never desync. The salvage bay joins the same shape.
 import { COMMODITIES, COMMODITY_NAME_BY_ID } from '../data/commodities.js';
-import { combatFlag } from '../data/featureFlags.js';
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import {
@@ -1129,7 +1128,7 @@ export const cargo = {
           emitChanged(state, cargo);
           return;
         }
-        const combatLoot = combatFlag('salvageBay', state.runtime?.features) && pickup && pickup.data
+        const combatLoot = pickup && pickup.data
           && pickup.data.combatLoot === true && pickup.data.wallet !== 'run';
         const accepted = combatLoot ? addSalvage(state, commodityId, qty) : addCargo(state, commodityId, qty, source);
         payload.acceptedAmount = accepted;
@@ -1632,7 +1631,6 @@ export const cargo = {
   _cashInSalvage(payload = {}) {
     // Admission and dock settlement must read the same runtime profile. Process-global
     // compatibility flags may belong to another concurrently hosted simulation.
-    if (!combatFlag('salvageBay', this.state.runtime?.features)) return;
     const sale = cashInSalvage(this.state, { includeIllicit: salvageBaySaleAllowsIllicit(this.state, payload.stationId) });
     const remaining = Object.entries(this.state.player.salvageBay?.items || {});
     const restricted = remaining.reduce((sum, [id, qty]) => sum + (defOf(this.state, id)?.legality && defOf(this.state, id).legality !== 'legal' ? Math.max(0, Number(qty) || 0) : 0), 0);

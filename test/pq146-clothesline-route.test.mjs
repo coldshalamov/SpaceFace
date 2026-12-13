@@ -9,7 +9,6 @@ import {createCombatKernel} from '../src/combat/kernel.js';
 import {stuntGrammar} from '../src/systems/stuntGrammar.js';
 import {collisionConsequences} from '../src/systems/collisionConsequences.js';
 import {journalFor} from '../src/combat/stuntEvidence.js';
-import {COMBAT_FLAGS} from '../src/data/featureFlags.js';
 
 function body(id,type,x,z,{mass=16,radius=8,hull=100,team=1,vx=0,vz=0,combatSpeed}={}){
   const dynamic=type!=='asteroid';
@@ -40,7 +39,7 @@ async function clothesline({pursuerX=-65,rock={x:-13,z:-12},slack=false}={}){
   const entities=[player,payload,pursuer,body(3,'asteroid',rock.x,rock.z,{radius:14})];
   const state={playerId:0,entities:new Map(entities.map(e=>[e.id,e])),entityList:entities,mode:'flight',tick:0,simTime:0,combat:{},factions:{},settings:{},player:{}};
   const bus=createBus(),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});owner.syncFromEntities(entities);owner.step(1/60);
-  const flag=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const helpers={combatPhysics:createSg02CombatPhysicsPort(owner)},kernel=createCombatKernel({state,bus,helpers});
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
   const consequence=Object.create(collisionConsequences);consequence.init({state,bus,registry:{get:id=>id==='combat'?{kernel}:null}});
@@ -53,7 +52,7 @@ async function clothesline({pursuerX=-65,rock={x:-13,z:-12},slack=false}={}){
       grammar.update(1/60,state);
     }
     return {state,tricks,contacts,journal:journalFor(state)};
-  }finally{grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();COMBAT_FLAGS.weaponImpulseConsequences=flag;}
+  }finally{grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();}
 }
 test('Clothesline: loaded line intercepts the pursuer on the segment and its deflected corridor ends on terrain',async()=>{
   const {state,tricks,contacts}=await clothesline();

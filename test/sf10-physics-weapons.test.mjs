@@ -14,7 +14,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { WEAPONS } from '../src/data/weapons.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import {
   resolveWeaponImpulseForHit,
   resolveCollisionConsequence,
@@ -222,182 +221,120 @@ test('impulse history preserves insertion order and the cutoff for earlier conta
 });
 
 test('concussion cannon: weapons no longer writes a post-hit helm override', () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  try {
-    const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, data: {} };
-    const enemy = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 40, z: 0 }, vel: { x: 25, z: -4 }, rot: 0, radius: 6, data: { intent: { thrust: 1, strafe: -1 } } };
-    const { host, state } = makeWeaponsHost([player, enemy]);
-    state.entityIndex = { ships: [player, enemy] };
-    assert.equal(typeof host._tickNpcCounterthrustRecovery, 'undefined',
-      'the retired concussion counterthrust writer is gone; tumbleStates owns helm-loss');
-    recordImpulseProvenance(enemy, {
-      actorId: player.id, weaponId: CONCUSSION.id, tag: CONCUSSION.impulseProvenance,
-      appliedTick: state.tick, magnitude: CONCUSSION.impulsePerHit,
-    });
-    const aiControl = writePhysicsControl(enemy, {
-      mode: 'ai', force: { x: -900, y: 0, z: 0 }, torque: { x: 0, y: 0, z: 12 }, source: 'aiPorts',
-    });
-    assert.deepEqual(consumePhysicsCommand(enemy).control, aiControl,
-      'weapons leaves the AI command intact; the hitstun law is the sole helm writer');
-    assert.deepEqual(enemy.vel, { x: 25, z: -4 }, 'weapons never rewrites impulse-authored velocity');
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = prev;
-  }
-});
-
-test('Concussion counterthrust recovery is a strict no-op when weapon impulse consequences are pinned OFF', () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = false;
-  try {
-    const enemy = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 40, z: 0 }, vel: { x: 25, z: 0 }, rot: 0, radius: 6, data: {} };
-    const { host, state } = makeWeaponsHost([
-      { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, data: {} },
-      enemy,
-    ]);
-    state.entityIndex = { ships: [enemy] };
-    recordImpulseProvenance(enemy, {
-      actorId: 1, weaponId: CONCUSSION.id, tag: CONCUSSION.impulseProvenance,
-      appliedTick: state.tick, magnitude: CONCUSSION.impulsePerHit,
-    });
-    assert.equal(typeof host._tickNpcCounterthrustRecovery, 'undefined');
-    assert.equal(consumePhysicsCommand(enemy), null, 'flag OFF preserves the frozen simulation path');
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = prev;
-  }
+  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, data: {} };
+  const enemy = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 40, z: 0 }, vel: { x: 25, z: -4 }, rot: 0, radius: 6, data: { intent: { thrust: 1, strafe: -1 } } };
+  const { host, state } = makeWeaponsHost([player, enemy]);
+  state.entityIndex = { ships: [player, enemy] };
+  assert.equal(typeof host._tickNpcCounterthrustRecovery, 'undefined',
+    'the retired concussion counterthrust writer is gone; tumbleStates owns helm-loss');
+  recordImpulseProvenance(enemy, {
+    actorId: player.id, weaponId: CONCUSSION.id, tag: CONCUSSION.impulseProvenance,
+    appliedTick: state.tick, magnitude: CONCUSSION.impulsePerHit,
+  });
+  const aiControl = writePhysicsControl(enemy, {
+    mode: 'ai', force: { x: -900, y: 0, z: 0 }, torque: { x: 0, y: 0, z: 12 }, source: 'aiPorts',
+  });
+  assert.deepEqual(consumePhysicsCommand(enemy).control, aiControl,
+    'weapons leaves the AI command intact; the hitstun law is the sole helm writer');
+  assert.deepEqual(enemy.vel, { x: 25, z: -4 }, 'weapons never rewrites impulse-authored velocity');
 });
 
 test('vector mine: deploy spends cap/heat and drops an armable mine behind the ship', () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  try {
-    const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, cap: 100, data: {} };
-    const { host, state, emitted } = makeWeaponsHost([player]);
-    const w = { defId: VECTOR_MINE.id, slotIndex: 0, _cooldown: 0, _heat: 0 };
-    const capAfter = host._serviceDeployWeapon(player, w, VECTOR_MINE, true, 100, state, 0);
+  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, cap: 100, data: {} };
+  const { host, state, emitted } = makeWeaponsHost([player]);
+  const w = { defId: VECTOR_MINE.id, slotIndex: 0, _cooldown: 0, _heat: 0 };
+  const capAfter = host._serviceDeployWeapon(player, w, VECTOR_MINE, true, 100, state, 0);
 
-    assert.ok(capAfter < 100, 'deploy spends capacitor');
-    assert.ok(w._heat > 0, 'deploy adds heat');
-    assert.ok(w._cooldown > 0, 'deploy sets a cooldown');
-    const mine = state.entityList.find((e) => e.type === 'vectormine');
-    assert.ok(mine, 'a vectormine entity is deployed');
-    assert.equal(mine.data.armed, false, 'the mine starts un-armed (arm delay protects the deployer)');
-    assert.equal(mine.collides, false, 'the mine is a logical trigger volume, not a physics body');
-    assert.equal(mine.physicsBody, false, 'proximity mines explicitly opt out of the Rapier body index');
-    // Behind the heading (rot 0 → behind is -x).
-    assert.ok(mine.pos.x < 0, 'the mine deploys behind the ship');
-    assert.ok(emitted.some((ev) => ev.name === 'weapons:mineDeployed'), 'deploy is receipted on the bus');
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = prev;
-  }
+  assert.ok(capAfter < 100, 'deploy spends capacitor');
+  assert.ok(w._heat > 0, 'deploy adds heat');
+  assert.ok(w._cooldown > 0, 'deploy sets a cooldown');
+  const mine = state.entityList.find((e) => e.type === 'vectormine');
+  assert.ok(mine, 'a vectormine entity is deployed');
+  assert.equal(mine.data.armed, false, 'the mine starts un-armed (arm delay protects the deployer)');
+  assert.equal(mine.collides, false, 'the mine is a logical trigger volume, not a physics body');
+  assert.equal(mine.physicsBody, false, 'proximity mines explicitly opt out of the Rapier body index');
+  // Behind the heading (rot 0 → behind is -x).
+  assert.ok(mine.pos.x < 0, 'the mine deploys behind the ship');
+  assert.ok(emitted.some((ev) => ev.name === 'weapons:mineDeployed'), 'deploy is receipted on the bus');
 });
 
 test('vector mine: arms after its delay, then a proximity trigger shoves every hull in the blast — including the owner — with zero hull damage', () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  try {
-    const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, cap: 100, data: {} };
-    const enemy = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, mass: LIGHT_MASS, data: {} };
-    const { host, state, emitted, applied, routed } = makeWeaponsHost([player, enemy]);
-    const w = { defId: VECTOR_MINE.id, slotIndex: 0, _cooldown: 0, _heat: 0 };
-    host._serviceDeployWeapon(player, w, VECTOR_MINE, true, 100, state, 0);
-    const mine = state.entityList.find((e) => e.type === 'vectormine');
-    const minePos = { x: mine.pos.x, z: mine.pos.z };
+  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, cap: 100, data: {} };
+  const enemy = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, mass: LIGHT_MASS, data: {} };
+  const { host, state, emitted, applied, routed } = makeWeaponsHost([player, enemy]);
+  const w = { defId: VECTOR_MINE.id, slotIndex: 0, _cooldown: 0, _heat: 0 };
+  host._serviceDeployWeapon(player, w, VECTOR_MINE, true, 100, state, 0);
+  const mine = state.entityList.find((e) => e.type === 'vectormine');
+  const minePos = { x: mine.pos.x, z: mine.pos.z };
 
-    // Before arming: even a hull sitting on the mine does not trigger it.
-    enemy.pos = { x: minePos.x + 5, z: minePos.z };
-    host._tickVectorMines(1 / 60, state);
-    assert.equal(mine.alive, true, 'an un-armed mine never triggers');
-    assert.equal(applied.length, 0, 'no impulse before arming');
+  // Before arming: even a hull sitting on the mine does not trigger it.
+  enemy.pos = { x: minePos.x + 5, z: minePos.z };
+  host._tickVectorMines(1 / 60, state);
+  assert.equal(mine.alive, true, 'an un-armed mine never triggers');
+  assert.equal(applied.length, 0, 'no impulse before arming');
 
-    // Advance past the arm delay → the mine arms (no trigger yet: move the enemy away first).
-    enemy.pos = { x: 900, z: 0 };
-    state.simTime = mine.data.armAt + 0.1;
-    host._tickVectorMines(1 / 60, state);
-    assert.equal(mine.data.armed, true, 'the mine arms after its delay');
-    assert.equal(mine.alive, true, 'arming alone does not detonate');
-    assert.ok(emitted.some((ev) => ev.name === 'weapons:mineArmed'), 'arming is receipted');
+  // Advance past the arm delay → the mine arms (no trigger yet: move the enemy away first).
+  enemy.pos = { x: 900, z: 0 };
+  state.simTime = mine.data.armAt + 0.1;
+  host._tickVectorMines(1 / 60, state);
+  assert.equal(mine.data.armed, true, 'the mine arms after its delay');
+  assert.equal(mine.alive, true, 'arming alone does not detonate');
+  assert.ok(emitted.some((ev) => ev.name === 'weapons:mineArmed'), 'arming is receipted');
 
-    // Bring an enemy into the trigger radius → detonation shoves BOTH the enemy and the nearby owner.
-    player.pos = { x: minePos.x - 20, z: minePos.z }; // owner within blastRadius (150) for self-boost
-    enemy.pos = { x: minePos.x + (VECTOR_MINE.mineTriggerRadius - 5), z: minePos.z };
-    host._tickVectorMines(1 / 60, state);
-    assert.equal(mine.alive, false, 'a hull inside the trigger radius detonates the mine');
-    // 07d681215 routes the blast through the physics command queue. The host spy
-    // no longer sees it; the shove is the queued impulse with the authored tag.
-    const shoveOf = (entity) => (consumePhysicsCommand(entity)?.impulses || [])
-      .find((row) => row.provenance?.tag === VECTOR_MINE.impulseProvenance) || null;
-    const enemyShove = shoveOf(enemy);
-    const ownerShove = shoveOf(player);
-    assert.ok(enemyShove, 'the triggering enemy is shoved');
-    assert.ok(ownerShove, 'the owner is shoved too — blast-yourself mobility');
-    for (const row of [enemyShove, ownerShove]) {
-      assert.equal(row.provenance.tag, VECTOR_MINE.impulseProvenance, 'the shove is a vector-mine physics-authority request');
-      assert.ok(Number.isFinite(row.x) && Number.isFinite(row.z) && Math.hypot(row.x, row.z) > 0, 'finite impulse vector');
-    }
-    assert.equal(routed.length, 0, 'the mine deals ZERO hull damage — it never routes a damage packet');
-    assert.ok(emitted.some((ev) => ev.name === 'weapons:mineDetonated'), 'detonation is receipted');
-    assert.ok(emitted.some((ev) => ev.name === 'presentation:vfxCue' && ev.payload.id === 'combat.vectorMine.detonate'),
-      'detonation emits its own distinct presentation cue');
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = prev;
+  // Bring an enemy into the trigger radius → detonation shoves BOTH the enemy and the nearby owner.
+  player.pos = { x: minePos.x - 20, z: minePos.z }; // owner within blastRadius (150) for self-boost
+  enemy.pos = { x: minePos.x + (VECTOR_MINE.mineTriggerRadius - 5), z: minePos.z };
+  host._tickVectorMines(1 / 60, state);
+  assert.equal(mine.alive, false, 'a hull inside the trigger radius detonates the mine');
+  // 07d681215 routes the blast through the physics command queue. The host spy
+  // no longer sees it; the shove is the queued impulse with the authored tag.
+  const shoveOf = (entity) => (consumePhysicsCommand(entity)?.impulses || [])
+    .find((row) => row.provenance?.tag === VECTOR_MINE.impulseProvenance) || null;
+  const enemyShove = shoveOf(enemy);
+  const ownerShove = shoveOf(player);
+  assert.ok(enemyShove, 'the triggering enemy is shoved');
+  assert.ok(ownerShove, 'the owner is shoved too — blast-yourself mobility');
+  for (const row of [enemyShove, ownerShove]) {
+    assert.equal(row.provenance.tag, VECTOR_MINE.impulseProvenance, 'the shove is a vector-mine physics-authority request');
+    assert.ok(Number.isFinite(row.x) && Number.isFinite(row.z) && Math.hypot(row.x, row.z) > 0, 'finite impulse vector');
   }
+  assert.equal(routed.length, 0, 'the mine deals ZERO hull damage — it never routes a damage packet');
+  assert.ok(emitted.some((ev) => ev.name === 'weapons:mineDetonated'), 'detonation is receipted');
+  assert.ok(emitted.some((ev) => ev.name === 'presentation:vfxCue' && ev.payload.id === 'combat.vectorMine.detonate'),
+    'detonation emits its own distinct presentation cue');
 });
 
 // --- RCS disruptor suppression window ---------------------------------------------------------
 
 test('RCS disruptor: tumbleStates latches a bounded turn-authority override on an NPC, then releases it', () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  try {
-    const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, data: {} };
-    const enemy = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 40, z: 0 }, vel: { x: 3, z: 0 }, rot: 0, radius: 6, data: { intent: { fire: true, aimAngle: 0 } } };
-    const { host, state, emitted } = makeTumbleHost([player, enemy]);
-    assert.equal(typeof weapons._tickRcsDisruption, 'undefined',
-      'weapons no longer writes RCS_DISRUPT_CONTROL; tumbleStates is the sole helm writer');
+  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, data: {} };
+  const enemy = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 40, z: 0 }, vel: { x: 3, z: 0 }, rot: 0, radius: 6, data: { intent: { fire: true, aimAngle: 0 } } };
+  const { host, state, emitted } = makeTumbleHost([player, enemy]);
+  assert.equal(typeof weapons._tickRcsDisruption, 'undefined',
+    'weapons no longer writes RCS_DISRUPT_CONTROL; tumbleStates is the sole helm writer');
 
-    const hitTick = state.tick;
-    recordImpulseProvenance(enemy, { actorId: player.id, weaponId: RCS.id, tag: RCS.impulseProvenance, appliedTick: hitTick, magnitude: RCS.impulsePerHit });
+  const hitTick = state.tick;
+  recordImpulseProvenance(enemy, { actorId: player.id, weaponId: RCS.id, tag: RCS.impulseProvenance, appliedTick: hitTick, magnitude: RCS.impulsePerHit });
 
-    state.tick = hitTick + 1;
-    host.update(1 / 60, state);
-    const cmd = consumePhysicsCommand(enemy);
-    assert.ok(cmd && cmd.control, 'a disrupted NPC receives a physics-control command');
-    assert.equal(cmd.control.mode, 'rcs_disrupted', 'the override is the RCS-disrupt mode');
-    assert.deepEqual(cmd.control.force, { x: 0, y: 0, z: 0 }, 'no thrust while disrupted (attitude drift)');
-    assert.deepEqual(cmd.control.torque, { x: 0, y: 0, z: 0 }, 'no steering torque while disrupted');
-    assert.equal(consumePhysicsCommand(player), null, 'the firing player is never disrupted');
-    assert.ok(emitted.some((ev) => ev.name === 'presentation:vfxCue' && ev.payload.id === 'ship.rcsDisrupt'),
-      'the disable emits its own sparking cue, distinct from the tumble cue');
+  state.tick = hitTick + 1;
+  host.update(1 / 60, state);
+  const cmd = consumePhysicsCommand(enemy);
+  assert.ok(cmd && cmd.control, 'a disrupted NPC receives a physics-control command');
+  assert.equal(cmd.control.mode, 'rcs_disrupted', 'the override is the RCS-disrupt mode');
+  assert.deepEqual(cmd.control.force, { x: 0, y: 0, z: 0 }, 'no thrust while disrupted (attitude drift)');
+  assert.deepEqual(cmd.control.torque, { x: 0, y: 0, z: 0 }, 'no steering torque while disrupted');
+  assert.equal(consumePhysicsCommand(player), null, 'the firing player is never disrupted');
+  assert.ok(emitted.some((ev) => ev.name === 'presentation:vfxCue' && ev.payload.id === 'ship.rcsDisrupt'),
+    'the disable emits its own sparking cue, distinct from the tumble cue');
 
-    const windowTicks = Math.round(RCS.rcsDisruptS * 60);
-    state.tick = hitTick + Math.floor(windowTicks / 2);
-    host.update(1 / 60, state);
-    assert.equal(consumePhysicsCommand(enemy).control.mode, 'rcs_disrupted', 'the override holds through the window');
+  const windowTicks = Math.round(RCS.rcsDisruptS * 60);
+  state.tick = hitTick + Math.floor(windowTicks / 2);
+  host.update(1 / 60, state);
+  assert.equal(consumePhysicsCommand(enemy).control.mode, 'rcs_disrupted', 'the override holds through the window');
 
-    state.tick = hitTick + windowTicks + 5;
-    host.update(1 / 60, state);
-    assert.equal(consumePhysicsCommand(enemy), null, 'the override expires — control is bounded, not permanent');
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = prev;
-  }
-});
-
-test('RCS disruption is a strict no-op when weapon impulse consequences are pinned OFF (golden-safe)', () => {
-  const prev = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = false;
-  try {
-    const enemy = { id: 2, type: 'ship', alive: true, team: 1, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, data: {} };
-    const { host, state } = makeTumbleHost([
-      { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 6, data: {} },
-      enemy,
-    ]);
-    recordImpulseProvenance(enemy, { actorId: 1, weaponId: RCS.id, tag: RCS.impulseProvenance, appliedTick: state.tick, magnitude: RCS.impulsePerHit });
-    host.update(1 / 60, state);
-    assert.equal(consumePhysicsCommand(enemy), null, 'flag OFF → no control override (golden byte-stable)');
-  } finally {
-    COMBAT_FLAGS.weaponImpulseConsequences = prev;
-  }
+  state.tick = hitTick + windowTicks + 5;
+  host.update(1 / 60, state);
+  assert.equal(consumePhysicsCommand(enemy), null, 'the override expires — control is bounded, not permanent');
 });
 
 // --- VFX identity + immutable-profile pooling -------------------------------------------------

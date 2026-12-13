@@ -10,7 +10,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { makeEntity } from '../src/core/entity.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { spawnCollisionTearOff, resetPendingSlams } from '../src/systems/hullFracture.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 
 function bootHarness(seed = 9017) {
   const state = createGameState(seed);
@@ -82,9 +81,6 @@ function tearOffs(state) {
 // The whole consequence path (and therefore tear-off) rides the production flag — tests seed
 // it on and restore it, the same contract the sibling consequence tests use.
 describe('collision tear-off', { concurrency: false }, () => {
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  process.on('exit', () => { COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; });
 
   it('a hard damaging hit sheds a physical plating shard with inherited momentum', () => {
     resetPendingSlams();

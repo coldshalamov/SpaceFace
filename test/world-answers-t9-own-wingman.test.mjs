@@ -11,7 +11,6 @@ import {createBus} from '../src/core/eventBus.js';
 import {createCombatKernel} from '../src/combat/kernel.js';
 import {stuntGrammar} from '../src/systems/stuntGrammar.js';
 import {collisionConsequences} from '../src/systems/collisionConsequences.js';
-import {COMBAT_FLAGS} from '../src/data/featureFlags.js';
 import {contractBook,contractCompletionsFor} from '../src/combat/stuntContracts.js';
 import {stuntSpecificLine,stuntAccountFor,STUNT_VARIANT_LINES} from '../src/combat/stuntWitnesses.js';
 import {stuntVariantFor} from '../src/combat/stuntRecognition.js';
@@ -27,7 +26,7 @@ function body(id,type,x,z,{mass=16,radius=6,hull=100,team=1,factionId,data={}}={
 async function scene(entities,seed){
   const state={playerId:0,seed,meta:{seed},entities:new Map(entities.map(e=>[e.id,e])),entityList:entities,mode:'flight',tick:0,simTime:0,combat:{},factions:{},settings:{},player:{}};
   const bus=createBus(),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});owner.syncFromEntities(entities);owner.step(1/60);
-  const flag=COMBAT_FLAGS.weaponImpulseConsequences;COMBAT_FLAGS.weaponImpulseConsequences=true;
+
   const helpers={combatPhysics:createSg02CombatPhysicsPort(owner)},kernel=createCombatKernel({state,bus,helpers});
   const grammar=Object.create(stuntGrammar);grammar.init({state,bus});
   const consequence=Object.create(collisionConsequences);consequence.init({state,bus,registry:{get:id=>id==='combat'?{kernel}:null}});
@@ -39,7 +38,7 @@ async function scene(entities,seed){
       provenance:actorId==null?undefined:{actorId,weaponId:'wpn_concussion_cannon_m'}});},
     run(ticks){for(let i=0;i<ticks;i++){state.tick++;state.simTime=state.tick/60;owner.step(1/60);
       for(const p of owner.drainContactImpacts())bus.emit('physics:impact',{...p,tick:state.tick,consequenceKernelVersion:1});grammar.update(1/60,state);}},
-    close(){grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();COMBAT_FLAGS.weaponImpulseConsequences=flag;}};
+    close(){grammar.destroy();consequence.destroy();kernel.dispose();owner.dispose();}};
 }
 // A fresh kill's hulk (origin faction `wreckFaction`) is shoved into a live hull of `victimFaction`.
 async function wreckThrow({seed=4242,wreckFaction='faction_reach',victimFaction='faction_reach',shover=0}={}){

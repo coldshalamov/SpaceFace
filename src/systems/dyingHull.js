@@ -33,7 +33,6 @@
 // WAVES / RUNS NEVER STALL: the successor is a `wreck`, not a combatant. Every run owner counted the
 // kill on the kill tick; a dying wreck is not in any hostile census, so no wave waits on it.
 //
-import { combatFlag } from '../data/featureFlags.js';
 import { hash32 } from '../core/rng.js';
 import {
   ensurePhysicsBodySpec,
@@ -120,9 +119,6 @@ function simNow(state) {
   return Number.isFinite(state.simTime) ? state.simTime : finite(state.tick) / 60;
 }
 
-function featuresOf(state) {
-  return state && state.runtime && state.runtime.features ? state.runtime.features : undefined;
-}
 
 /** A body the player (or any NPC) is physically hauling must not be shoved by a hidden nozzle. */
 function isTetherHeld(state, id) {
@@ -238,7 +234,6 @@ export const dyingHull = {
   _noteWreck(payload) {
     if (!payload || payload.entityId == null) return;
     const state = this.state;
-    if (!combatFlag('tumbleFling', featuresOf(state))) return;
     this._begin(state, {
       entityId: payload.entityId,
       markerId: payload.markerId,
