@@ -3612,12 +3612,88 @@ export default {
   trafficRoleRadioFor,
 };
 
-// The same gear has two lives. Name a real record only when the pilot has one.
+// The same gear has two lives. Name a real record only when the pilot has one. Adventure's job
+// board says it; Run Over never does (a death screen is not a shop window).
 export function otherDoorHint(door, bestBuild) {
+  if (door !== 'adventure') return '';
   const name = typeof bestBuild === 'string' && bestBuild !== 'Starter loadout' ? bestBuild.trim().slice(0, 38) : '';
-  if (door === 'swarm') return name
-    ? 'Keep parts of ' + name + ' in Adventure. Earn rigs from episodes.'
-    : 'Adventure episodes pay permanent rigs. The yard raid pays +1 Shot.';
   return name ? 'Try ' + name + ' again in Swarm. Guns are on loan.'
     : 'Try the guns on loan in Swarm. Earn rigs here for keeps.';
+}
+
+// ── RUN OVER ─────────────────────────────────────────────────────────────────────────────────────
+// The plate's one line, said to the pilot: the facts that ended the run, then the verdict. Second
+// person, short, no clerk words ("unranked", "ranked score") and no sales pitch. It reads only what
+// the settled result recorded (`result.defeat`'s physicalLabel / weapon / source.kind, the round,
+// kills and clock); an unrecorded cause is "They got you.", never an invented one.
+const RUN_OVER_NUMBER_WORDS = Object.freeze([
+  'Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+  'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
+]);
+const RUN_OVER_TENS_WORDS = Object.freeze(['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty']);
+
+/** A count under sixty in words ("Twenty", "Forty-five"); figures past that. */
+function runOverCountWords(n) {
+  if (!Number.isInteger(n) || n < 0) return String(n);
+  if (n < 20) return RUN_OVER_NUMBER_WORDS[n];
+  if (n < 60) {
+    const tens = RUN_OVER_TENS_WORDS[Math.floor(n / 10)];
+    return n % 10 ? `${tens}-${RUN_OVER_NUMBER_WORDS[n % 10].toLowerCase()}` : tens;
+  }
+  return String(n);
+}
+
+/** How long the run lasted, said out loud: "Twenty seconds", "Four minutes", "An hour and change". */
+function runOverSpan(seconds) {
+  const s = Math.floor(Number(seconds));
+  if (!Number.isFinite(s) || s < 0) return null;
+  if (s < 60) return `${runOverCountWords(s)} ${s === 1 ? 'second' : 'seconds'}`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${runOverCountWords(m)} ${m === 1 ? 'minute' : 'minutes'}`;
+  return 'An hour and change';
+}
+
+/** The run's kills, said out loud: "No kills", "One kill", "Twelve kills", "214 kills". */
+function runOverKillWords(kills) {
+  const k = Math.max(0, Math.floor(Number(kills) || 0));
+  if (k === 0) return 'No kills';
+  return `${runOverCountWords(k)} ${k === 1 ? 'kill' : 'kills'}`;
+}
+
+// What got you, by the death the receipt recorded (the defeat receipt's physicalLabel or weapon).
+const RUN_OVER_DEATH_VERDICTS = Object.freeze({
+  'arena impact': 'You hit the wall.',
+  'thrown mass': 'They threw it back.',
+  'hull ram': 'They rammed you.',
+  blast: 'They blew you open.',
+  crush: 'You got crushed.',
+  self: 'You did that yourself.',
+  other: 'They got you.',
+});
+
+function runOverDeathVerdict(defeat) {
+  const physical = defeat?.physicalLabel || defeat?.weapon;
+  if (typeof physical === 'string' && Object.hasOwn(RUN_OVER_DEATH_VERDICTS, physical)) return RUN_OVER_DEATH_VERDICTS[physical];
+  if (defeat?.source?.kind === 'self') return RUN_OVER_DEATH_VERDICTS.self;
+  if (/missile|torpedo|mine|rocket|blast/i.test(physical || '')) return RUN_OVER_DEATH_VERDICTS.blast;
+  return RUN_OVER_DEATH_VERDICTS.other;
+}
+
+/**
+ * Run Over's line for one ending (`kind` from crucible.js swarmPlateKind):
+ *   defeat     "Round 7. They got you."
+ *   retired    "Twenty seconds. No kills. You walked."
+ *   extracted  "Round 6. You took the money and ran."
+ *   win        "Thirty rounds. Still standing."
+ */
+export function runOverLine(result, kind = 'defeat') {
+  const round = Math.max(Number(result?.deepestWave) || 0, Number(result?.wave) || 0);
+  if (kind === 'win') return 'Thirty rounds. Still standing.';
+  if (kind === 'retired') {
+    const span = runOverSpan(result?.durationS);
+    return [span, runOverKillWords(result?.kills), 'You walked.'].filter(Boolean).join('. ');
+  }
+  const at = round > 0 ? `Round ${round}. ` : '';
+  if (kind === 'extracted') return `${at}You took the money and ran.`;
+  return `${at}${runOverDeathVerdict(result?.defeat)}`;
 }
