@@ -29,8 +29,7 @@ export const FIRST_USE_LINE = Object.freeze({
   get masslineThrow() {
     const device = getPromptDevice();
     const key = controlPrompt('tether', device);
-    if (device === 'touch') return `Slide ${key} up to reel. Flick to throw.`;
-    return key ? `Hold ${key} to reel. Release to throw.` : 'Reel in, then release to throw.';
+    return key ? `Press ${key} again to let go.` : 'Press the Rope key again to let go.';
   },
   masslineHitchhiking: 'Ride, then cut.',
   masslineSelfSling: 'Cut to sling.',

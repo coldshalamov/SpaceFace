@@ -30,8 +30,8 @@ const rows = [...railSrc.matchAll(/\['([^']+)',\s*'([^']+)'\]/g)].map((m) => ({ 
 assert.equal(rows.length, 4, 'the rail carries four rows');
 assert.match(rows[0].heading, /^Rope the loose rock$/, 'row 1 is the first instruction in flight');
 assert.match(rows[0].detail, /LINE_KEY/, 'row 1 carries the live Line key placeholder');
-assert.match(rows[1].detail, /Hold.*release to throw/i, 'row 2 teaches hold-to-reel and release-to-throw');
-assert.match(rows[1].heading, /^Throw/, 'row 2 is the throw');
+assert.match(rows[1].detail, /again to let go/i, 'row 2 teaches press-again-to-let-go');
+assert.match(rows[1].heading, /^Let it go/, 'row 2 is the let-go');
 assert.match(rows[2].heading, /^Dock at Helios$/, 'row 3 is the first dock');
 assert.match(rows[3].heading, /job/i, "row 4 is the first job (the live row follows the hull's own ticket)");
 for (const row of rows) {

@@ -7,8 +7,7 @@ Right mouse is not the Rope: it is telekinesis once the pilot owns it (`telekine
 
 ## 1. What the player meets
 
-The Rope is one button with one grammar: tap to latch what the aim means, tap again to throw, hold to
-reel. The aim tag on the target says what will happen: PAYLOAD
+The Rope is one button with one grammar: tap to latch what the aim means, tap again to let go (the pilot gets a small capped boost along its travel; the body keeps its own momentum). There is no hold and no scripted throw on the key (owner 2026-12-13). The aim tag on the target says what will happen: PAYLOAD
 (it moves more than you), ANCHOR (you swing round it) or EVEN (both move). Latching is never refused for
 mass. A heavy rock becomes a pivot; a light hull is dragged behind you. A swing that is released near the
 tangent is graded `messy`, `good`, `clean` or `razor` and named on screen. A thrown hull that hits something
@@ -38,8 +37,8 @@ defs `tether_standard` (the player's line), `attachment_massline`, `attachment_t
 **Input.** `src/systems/input.js` turns F, pad LT and the touch key into one `tether` hold plus
 `takeOldestTetherEdge` press edges, and sets `actions.throwArm` / `throwTap`. `flightMouseDownDescriptor`
 in `src/core/inputCapture.js` captures the line picture at the press. Keys: `tether: ['KeyF']` in
-`src/data/swarmControls.js`; the control row "F · Rope: hold to reel, let go to throw" is in `src/data/swarmControls.js` and the verb
-"Rope: hold to reel, let go to throw" is in `src/data/inputContexts.js`. Mouse 2 never drives the Rope: `domMouseDownEvent`
+`src/data/swarmControls.js`; the control row "F · Rope: tap to latch, tap again to let go" is in `src/data/swarmControls.js` and the verb
+"Rope: tap to latch, tap again to let go" is in `src/data/inputContexts.js`. Mouse 2 never drives the Rope: `domMouseDownEvent`
 sends it to telekinesis (`pushTelekinesisEdge`) only while `telekinesisOwned`, and otherwise it does nothing.
 
 **Gameplay owner.** `tetherGameplay` in `src/systems/tetherGameplay.js` is the one writer of
@@ -104,7 +103,8 @@ and off in the legacy 47-A profile.
 - Class scales tension, yank, impulse, reel speeds by the multiplier and `maxLength` by
   `1 + 0.12 * (class - 1)` (`scaleMasslineDefForClass`). Class I is the unscaled def.
 - Tonnage counts the held body's mass once per line end, not mass times distance. The two tutorial bodies
-  (`lineLessonBody`) count zero. `head_multi_latch` gives `maxLines = 2`.
+  (`lineLessonBody`) count zero. `head_multi_latch` fits the twin bridle, whose law is the two-line
+  latch.
 - Mass never refuses or snaps the line: `lineProgression.update` forces `overClass` false and cools old
   `winchHeat` at `WINCH_HEAT_DECAY_PER_S` 0.22.
 - `tether_standard`: `maxLength` 390, `minLength` 18, `reelRate` 69, spring `K 140, zeta 0.95,

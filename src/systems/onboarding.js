@@ -333,9 +333,8 @@ export const BEATS = [
     line: 'Rope the loose rock.',
     followups: [
       { on: 'target:acquired', line: 'Rope it.' },
-      { on: 'tether:latched', line: 'Hold to reel in.' },
+      { on: 'tether:latched', line: 'Press the Rope key again to let go.' },
       { on: 'tether:nearBreak', line: 'Ease off. Let the line settle.' },
-      { on: 'tether:reel', line: 'Let go to throw.' },
     ],
     done: 'tether:released',
   },
@@ -407,12 +406,12 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   },
   rope: (state, line) => latchTaughtLine(state, line),
   'rope:target:acquired': (state, line) => latchTaughtLine(state, line),
-  // Holding the Line reels in. Reverse with the Line held pays it out.
+  // The Line key is a plain toggle (owner 2026-12-13): press to latch, press again to let go.
   'rope:tether:latched': (state) => {
     const hold = verbBindingLabel(state, 'tether');
     if (!hold) return null;
     const reelOut = verbBindingLabel(state, 'reverse', undefined, { keyboardFallback: false });
-    return `Hold ${hold} to reel in${reelOut ? ` or hold ${reelOut} with it to pay out` : ''}.`;
+    return `Press ${hold} again to let go.`;
   },
   raider: (state) => {
     const latch = taughtLatchKey(state);

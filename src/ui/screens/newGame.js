@@ -269,7 +269,7 @@ function starterLoadoutRows(starter) {
 // (check-new-game-first-run-rail); the fourth row follows the picked hull's own Helios ticket.
 const FIRST_MINUTES = [
   ['Rope the loose rock', 'Aim at the marked rock beside you and tap the Line (LINE_KEY).'],
-  ['Throw it at the wreck', 'Hold the Line (LINE_KEY) to reel in, aim, and release to throw.'],
+  ['Let it go', 'Press the Line (LINE_KEY) again to let go: you get a small boost and the rock keeps its speed.'],
   ['Dock at Helios', 'DOCK_KEY · the autopilot flies you to the dock.'],
   ['Take a job', 'Pick work from the Helios Jobs board, then undock and do it.'],
 ];

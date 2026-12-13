@@ -8,7 +8,7 @@ Adventure share all of it: same flight model, same key set (Swarm admits a small
 The player flies a top-down ship with momentum. By default the nose follows the mouse cursor (the
 "helm-assist" scheme): W thrusts, S reverses or brakes, A and D strafe, the arrow keys turn the nose
 by hand, X is a full stop. The left mouse button fires. Shift boosts: a tap is a dash, a hold is a
-sustained boost that drains a boost pool. F throws or releases the Rope. Right mouse is telekinesis once the pilot owns it (Swarm from round 1,
+sustained boost that drains a boost pool. F latches the Rope; F again lets go. Right mouse is telekinesis once the pilot owns it (Swarm from round 1,
 Adventure from the Powers node of the Pilot Tree): right-drag a box, left-drag to aim, let go to throw;
 until then it is locked. 1 to 5 are the powers. Q opens the context wheel for everything else. E interacts.
 

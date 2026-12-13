@@ -31,7 +31,7 @@ import { classifyWeaponFamily } from '../data/vfxProfiles.js';
 //   3  Y / Triangle    -> BOMB (4), press again to detonate
 //   4  LB / L1         -> RIG / the Plow (5); station tab previous
 //   5  RB / R1         -> boost (held; tap + direction = dash); station tab next
-//   6  LT / L2         -> the Line — tap to latch/throw, hold to reel (same grammar as F)
+//   6  LT / L2         -> the Line — tap to latch, tap again to let go (same as F)
 //   7  RT / R2         -> fire (analog)
 //   8  View / Select   -> map (Adventure), scoreboard (Swarm)
 //   9  Menu / Start    -> pause
@@ -104,7 +104,7 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   // (left stick drives in screen space, right stick aims the reticle and the nose).
   // The five powers sit in rank order under the right thumb and the left bumper.
   fire: Object.freeze(['r2']),
-  massline: Object.freeze(['l2']),     // LT is the Line — tap latch/throw, hold to reel
+  massline: Object.freeze(['l2']),     // LT is the Line — tap latch, tap again to let go
   boost: Object.freeze(['r1']),        // RB boosts (held); a tap + direction dashes
   brake: Object.freeze(['l3']),        // click the drive stick for a full stop
   // The five powers (owner 2026-10-22, powerVerbs.js) in rank order.

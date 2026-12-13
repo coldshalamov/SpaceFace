@@ -33,7 +33,7 @@ import { createGameState } from '../src/core/gameState.js';
 
 // The R17 wheel: rarely-used verbs are wheel slices, capped at eight seats with contextual
 // slices (site beam, scoop, call-in) always fitting first. Verbs a dogfight needs kept real
-// keys instead — full stop X, scanner C, cloak V, mining beam G, strafe A/D, reel on the
+// keys instead — full stop X, scanner C, cloak V, mining beam G, strafe < >, reel on the
 // Line's own hold.
 const WHEEL_ACTIONS = [
   'siteBeam', 'scoop', 'cloak', 'countermeasure', 'cycleBomb',
@@ -69,13 +69,13 @@ test('G18-02: the six-input table is the Adventure default', () => {
   const st = flightState();
   assert.deepEqual(resolveActionCodes(st, 'forward'), ['KeyW', 'ArrowUp']);
   assert.deepEqual(resolveActionCodes(st, 'reverse'), ['KeyS', 'ArrowDown']);
-  // Helm-assist is the shipping scheme: the cursor faces the ship, A/D strafe, and the Left/Right
-  // arrows always turn the nose by hand (W1-KEYBOARD-TURN replaces the retired-yaw rule, so a
-  // keyboard-only pilot can steer in the default controls).
-  assert.deepEqual(resolveActionCodes(st, 'yawLeft'), ['ArrowLeft']);
-  assert.deepEqual(resolveActionCodes(st, 'yawRight'), ['ArrowRight']);
-  assert.deepEqual(resolveActionCodes(st, 'strafeLeft'), ['KeyA']);
-  assert.deepEqual(resolveActionCodes(st, 'strafeRight'), ['KeyD']);
+  // Pilot is the only default (owner 2026-12-11): A/D and the side arrows turn the nose, the mouse
+  // only aims. Strafe keeps a direct key of its own off the letters, the < > pair, so a keyboard
+  // pilot slides without opening the wheel (fh2-x-phone-verbs).
+  assert.deepEqual(resolveActionCodes(st, 'yawLeft'), ['KeyA', 'ArrowLeft']);
+  assert.deepEqual(resolveActionCodes(st, 'yawRight'), ['KeyD', 'ArrowRight']);
+  assert.deepEqual(resolveActionCodes(st, 'strafeLeft'), ['Comma']);
+  assert.deepEqual(resolveActionCodes(st, 'strafeRight'), ['Period']);
   assert.deepEqual(resolveActionCodes(st, 'boost'), ['ShiftLeft', 'ShiftRight']);
   assert.deepEqual(resolveActionCodes(st, 'contextWheel'), ['KeyQ']);
   assert.deepEqual(resolveActionCodes(st, 'pull'), ['Digit1']);
@@ -183,7 +183,7 @@ test('G18-02: the Swarm card matches the unified table', () => {
   assert.equal(verbs['Move'], 'W A S D');
   assert.equal(verbs['Aim'], 'Mouse');
   assert.equal(verbs['Fire'], 'LMB');
-  assert.equal(verbs['Rope: hold to reel, let go to throw'], 'F', 'the Rope is F; right mouse is telekinesis');
+  assert.equal(verbs['Rope: tap to latch, tap again to let go'], 'F', 'the Rope is F; right mouse is telekinesis');
   assert.equal(verbs['Telekinesis: RIGHT-drag a box, LEFT-drag to aim, let go to throw'], 'RMB');
   assert.equal(verbs['Boost / dash'], 'Shift');
   assert.equal(verbs['Interact'], 'E');

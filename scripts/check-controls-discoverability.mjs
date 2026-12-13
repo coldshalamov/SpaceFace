@@ -47,9 +47,9 @@ assert.match(settingsSource, /Fixed shortcuts are listed below/,
   'Controls intro should explain why fixed shortcuts appear beside rebinds');
 assert.match(settingsSource, /Flight keys above can be rebound here\. These interface shortcuts are for reference\./,
   'Controls footer should distinguish rebindable flight keys from fixed interface keys');
-assert.match(settingsSource, /tether: 'Rope: tap to rope, hold to reel, release to throw'/,
+assert.match(settingsSource, /tether: 'Rope: tap to rope, tap again to let go'/,
   'Settings must name the live Rope tap/hold grammar');
-assert.match(settingsSource, /massline: 'Rope: tap to rope, hold to reel, release to throw'/,
+assert.match(settingsSource, /massline: 'Rope: tap to rope, tap again to let go'/,
   'Settings pad remap must teach the Rope verb');
 assert.match(settingsSource, /dock: 'Dock \(when prompted\)'/,
   'Settings pad remap must disclose the Dock verb');

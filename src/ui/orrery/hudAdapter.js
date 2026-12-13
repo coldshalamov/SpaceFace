@@ -185,7 +185,7 @@ function activeLineControlHint(state, claimedDigits, device) {
   if (device === 'touch') return 'Slide Rope up to reel in · Down to pay out · Flick to throw';
   if (device === 'gamepad') {
     const key = controlPrompt('tether', device, state);
-    return key ? `Hold ${key} to reel in · Reverse to pay out · Release to throw` : '';
+    return key ? `Press ${key} again to let go` : '';
   }
   const label = action => {
     const codes = resolveActionCodes(state, action);

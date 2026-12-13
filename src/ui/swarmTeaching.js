@@ -189,14 +189,14 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
     const kicker = verbChip(state, 'tether', 'Rope');
     if (device === 'touch') {
       return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
-        line: 'Tap Rope to catch a ship or rock. Flick the flight stick to throw it.', sticky, repeat };
+        line: 'Tap Rope to catch a ship or rock. Tap Rope again to let go.', sticky, repeat };
     }
     if (lineKey) {
       return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
-        line: `Hold ${lineKey} to rope a ship or rock. Let go to throw it.`, sticky, repeat };
+        line: `Press ${lineKey} to rope a ship or rock. Press it again to let go.`, sticky, repeat };
     }
     return { id, mechanic: SWARM_TEACH_MECHANIC.rope, kicker,
-      line: 'Rope a ship or rock. Let go to throw it.', sticky, repeat };
+      line: 'Rope a ship or rock. Press the Rope key again to let go.', sticky, repeat };
   }
 
   if (v === 'throw') {

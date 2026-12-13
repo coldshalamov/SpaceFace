@@ -7,19 +7,19 @@ import {
   setPromptScheme,
 } from '../src/ui/controlPrompts.js';
 
-// The keyboard families teach the live bindings. The Line phrase is exactly "Rope: hold to reel, let go to throw"
+// The keyboard families teach the live bindings. The Line phrase is exactly "Rope: tap to latch, tap again to let go"
 // (director 2026-11-23). Unbound verbs are omitted, so the strings follow the keys that are bound now.
 const CLASSIC_KBM = Object.freeze({
-  flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  LMB fire  •  F Rope: hold to reel, let go to throw  •  2 shove  •  3 pin  •  G select · hold to use  •  Shift boost  •  Tab cycle targets  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
+  flight: 'W/Up thrust  •  X or S/Down brake  •  A D steer  •  Mouse aim  •  LMB fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  3 pin  •  G select · hold to use  •  Shift boost  •  Tab cycle targets  •  M local map  •  N star map  •  J log  •  K codex  •  I cargo  •  L comms',
   mining: 'G select · hold to mine  •  Release to cool  •  Fly through cargo drift  •  F rope, then B enter asteroid  •  Tab next signal',
-  combat: 'LMB fire  •  F Rope: hold to reel, let go to throw  •  2 shove  •  Mouse aim at target  •  Tab cycle targets  •  4 bomb  •  Shift boost to dodge',
+  combat: 'LMB fire  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  Mouse aim at target  •  Tab cycle targets  •  4 bomb  •  Shift boost to dodge',
   station: 'E dock  •  Hub: move between tabs  •  press to act  •  E undocks',
   gate: 'N open Star Map  •  Select destination  •  Jump to travel between systems',
   tutorialFlight: 'Follow the yellow nav arrow to the bad reading. W / Up thrusts, A D steer, and the mouse aims.',
   tutorialMine: 'The Hitch is armed: LMB fires the Pulse Laser S. Hold G on the marked rock to mine the mass reading, then collect the drift.',
   tutorialDock: 'Follow the cyan station arrow. Press E at the dock prompt. Bring the 47-A sample back before someone edits it out.',
   firstFlight: 'W thrusts. A D steer. Mouse aims.',
-  firstCombat: 'Fire with LMB. F Rope: hold to reel, let go to throw. 2 shove.',
+  firstCombat: 'Fire with LMB. F Rope: tap to latch, tap again to let go. 2 shove.',
   firstStation: 'Review Departure Check before E or Escape undocks.',
   firstGate: 'Open the Star Map (N). Plot a gate route.',
 });
@@ -27,11 +27,11 @@ const CLASSIC_KBM = Object.freeze({
 const SCHEME_OVERRIDES = Object.freeze({
   classic: Object.freeze({}),
   pilot: Object.freeze({
-    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Right mouse: telekinesis  •  F Rope: hold to reel, let go to throw  •  2 shove  •  3 pin  •  Shift boost  •  Tab cycle targets  •  M map  •  N chart',
-    combat: 'Right mouse: telekinesis  •  F Rope: hold to reel, let go to throw  •  2 shove  •  LMB fire  •  4 bomb',
-    tutorialFlight: 'Follow the yellow nav arrow. W thrusts; X or S/Down brakes; A/D turns; mouse aims; F Rope: hold to reel, let go to throw.',
+    flight: 'W thrust  •  X or S/Down brake  •  A D turn  •  Mouse aim  •  LMB fire  •  G select · hold to use  •  Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  3 pin  •  Shift boost  •  Tab cycle targets  •  M map  •  N chart',
+    combat: 'Right mouse: telekinesis  •  F Rope: tap to latch, tap again to let go  •  2 shove  •  LMB fire  •  4 bomb',
+    tutorialFlight: 'Follow the yellow nav arrow. W thrusts; X or S/Down brakes; A/D turns; mouse aims; F Rope: tap to latch, tap again to let go.',
     firstFlight: 'W thrusts. X or S/Down brakes to a stop. A D turn. Mouse aims.',
-    firstCombat: 'F Rope: hold to reel, let go to throw. 2 shove. Guns track lock.',
+    firstCombat: 'F Rope: tap to latch, tap again to let go. 2 shove. Guns track lock.',
   }),
 });
 
@@ -39,7 +39,7 @@ const SCHEME_OVERRIDES = Object.freeze({
 // the pause button Menu and the Massline A; a connected PlayStation pad reads its own glyphs at runtime.
 const PRESERVED_NON_KBM = Object.freeze({
   gamepad: Object.freeze({
-    flight: 'Left stick fly  •  Right stick aim  •  RT fire  •  ← mine / selected Site beam  •  RB boost  •  L3 brake  •  B shove  •  LB + A countermeasure  •  LT Rope: hold to reel, let go to throw  •  ↑ dock when prompted  •  LB + R3 target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  View star map  •  Menu → Pause → Mission Log',
+    flight: 'Left stick fly  •  Right stick aim  •  RT fire  •  ← mine / selected Site beam  •  RB boost  •  L3 brake  •  B shove  •  LB + A countermeasure  •  LT Rope: tap to latch, tap again to let go  •  ↑ dock when prompted  •  LB + R3 target  •  LB + flick right stick lock enemy  •  LB + B release lock  •  View star map  •  Menu → Pause → Mission Log',
     mining: '← hold to mine  •  Release to cool  •  Fly through cargo drift  •  LB + R3 next signal',
     combat: 'RT fire  •  Right stick aim at target  •  LB + R3 cycle targets  •  LB + flick right stick lock enemy  •  LB + B release lock  •  LB + A countermeasure  •  Y bomb  •  RB boost to dodge  •  Menu pause',
     station: '↑ dock when prompted  •  Hub: LB/RB tabs  •  D-pad/left stick focus  •  A act  •  B leave once aboard',
