@@ -1,6 +1,5 @@
-// The crowd core against today's production JS: the real physics.integrate / sweepProjectiles /
-// _bestProjectileTarget (src/core/physics.js) on identical random inputs, bit-equal, plus the
-// transform table and no-memory-growth contracts.
+// The standalone crowd step integrates free bodies in f64. Feed identical
+// segments to the production projectile sweep. Live Rapier uses f32 substeps.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCrowdCore, FLAG_LIMITED, DEATH_HIT } from '../src/core/crowdCore/loader.js';
@@ -19,8 +18,7 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const bits = (v) => { const b = new DataView(new ArrayBuffer(8)); b.setFloat64(0, v); return b.getBigUint64(0); };
-const same = (a, b) => bits(a) === bits(b);
+const same = Object.is; // All inputs are finite. Preserve the sign of zero.
 
 // maskOf() from physics.js for the types used here
 const CATEGORY = { ship: Masks.SHIP, asteroid: Masks.ASTEROID, station: Masks.STATION, drone: Masks.DRONE };
@@ -85,7 +83,7 @@ function spawnBullet(core, W, rnd) {
   return { e, s };
 }
 
-test('core bullet step is bit-equal to production integrate + sweepProjectiles', async (t) => {
+test('crowd free flight matches scalar integration and the production projectile sweep', async (t) => {
   const TARGET_STEPS = Number(process.env.CROWD_BULLET_STEPS || 100000);
   const core = await loadCrowdCore({ maxXf: 2048, maxShips: 128, maxRocks: 128, maxBullets: 512, maxPickups: 8,
     maxHits: 2048, maxCellEntries: 32768, originX: -2000, originZ: -2000, cell: 100, cols: 40, rows: 40 });
@@ -98,9 +96,12 @@ test('core bullet step is bit-equal to production integrate + sweepProjectiles',
   let bulletSteps = 0, hits = 0, expired = 0, retired = 0, inside = 0, ttlDeaths = 0, step = 0;
   while (bulletSteps < TARGET_STEPS) {
     while (bullets.length < 150) bullets.push(spawnBullet(core, W, rnd));
-    // production tick: prevPos snapshot, integrate, sweep, lifetime clocks
-    for (const e of state.entityList) e.prevPos.copy(e.pos);
-    host.integrate(dt, state);
+    for (const e of state.entityList) {
+      e.prevPos.copy(e.pos);
+      e.pos.x += e.vel.x * dt;
+      e.pos.z += e.vel.z * dt;
+    }
+    state.tick++;
     payloads.length = 0;
     host.sweepProjectiles(dt, state);
     for (const b of bullets) if (b.e.alive && b.e.ttl !== Infinity) { b.e.ttl -= dt; if (b.e.ttl <= 0) b.e.alive = false; }

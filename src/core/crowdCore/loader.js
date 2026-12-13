@@ -22,9 +22,8 @@ export const DEATH_LIMIT_END = 4;
 export const NO_FAMILY = 255;
 const XF_COLUMNS = 10;
 
-const WASM_URL = new URL('./crowd_core.wasm', import.meta.url);
-
 export async function readWasmBytes() {
+  const WASM_URL = new URL('./crowd_core.wasm', import.meta.url);
   if (typeof process !== 'undefined' && process.versions && process.versions.node) {
     const spec = 'node:fs/promises';
     const fs = await import(/* @vite-ignore */ spec);
