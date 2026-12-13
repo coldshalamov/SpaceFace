@@ -25,6 +25,7 @@ import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
+import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { Color, Scene } from 'three';
 import { crusherPhase } from '../src/data/arenaModuleLibrary.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
@@ -32,8 +33,8 @@ import { createVisualFactory } from '../src/render/visualFactory.js';
 
 const dt = 1 / 60;
 
-function roundOne() {
-  const sim = createSimulation({ seed: 4242, systems: [survivalArena, fields, physics, combat] });
+function roundOne(extraSystems = []) {
+  const sim = createSimulation({ seed: 4242, systems: [survivalArena, fields, physics, combat, ...extraSystems] });
   const { state, registry, bus } = sim;
   state.mode = 'flight';
   state.run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 }),
@@ -419,15 +420,17 @@ function billetBlows(bus, billet) {
   return blows;
 }
 
-test('fh2-x-billet-on-the-line: a roped billet drops from the clamp to ship height in about a quarter second, and a swing into a boss lands one blow of a quarter of its hull', async () => {
+test('fh2-x-billet-one-blow: a roped billet drops to ship height in a quarter second; a swing into a boss lands one blow of a quarter of its hull, nothing stacks on it, and the billet is spent as slag', async () => {
   const hall = await swarmHall(5);
   const { host, state, bus, step, billet, player, aimAt, latchBillet, boss, placeEntity } = hall;
   try {
     const maw = boss();
     assert.ok(maw, 'round five is a boss round');
     const blows = billetBlows(bus, billet);
-    const whips = [], landings = [], drops = [];
-    bus.on('tether:whipImpact', (p) => { if (p.targetId === billet.id) whips.push({ victimId: p.victimId, relSpeed: p.relSpeed, slung: p.slung }); });
+    const whips = [], landings = [], drops = [], slag = [], onBoss = [];
+    bus.on('tether:whipImpact', (p) => { if (p.targetId === billet.id) whips.push({ tick: p.tick, victimId: p.victimId, relSpeed: p.relSpeed, slung: p.slung }); });
+    bus.on('foundry:billetReclaimed', (p) => { if (p.entityId === billet.id) slag.push({ ...p, tick: state.tick }); });
+    bus.on('combat:damage', (p) => { if (p.targetId === maw.id) onBoss.push({ tick: state.tick, kind: p.origin?.kind, amount: p.amount }); });
     bus.on('physics:floorLanding', (p) => { if (p.entityId === billet.id) landings.push({ ...p }); });
     bus.on('foundry:craneDrop', (p) => drops.push({ ...p }));
     // On the clamp the billet hangs at the crane's clearance, wholly over the ships' plane.
@@ -470,16 +473,30 @@ test('fh2-x-billet-on-the-line: a roped billet drops from the clamp to ship heig
     assert.ok(blows[0].applied > 0, 'it hurts');
     assert.equal(maw.alive, true, 'one blow never ends the boss fight');
     assert.deepEqual(drops, [], 'a snatched billet is never the crane\'s drop');
+    // The authored blow replaces the Line's own whip packet and the contact's craft damage for the
+    // same strike: no stacking. (Iron Maw's own bite on any mass put into its hull is the boss's rule.)
+    const stacked = onBoss.filter((p) => p.tick === strike.tick && (p.kind === 'massline_whip' || p.kind === 'collision'));
+    assert.deepEqual(stacked, [], `nothing stacks on the blow ${JSON.stringify(onBoss)}`);
+    // One billet, one blow: the billet is spent. It slumps to the deck as glowing slag and the line lets go.
+    assert.equal(slag.length, 1, 'the spent billet melts down');
+    assert.ok(slag[0].tick - strike.tick <= 2, `it melts at once ${slag[0].tick} after ${strike.tick}`);
+    assert.equal(billet.alive, false);
+    assert.notEqual(state.player.tether?.active && state.player.tether.targetId === billet.id, true, 'the line no longer holds it');
+    // A second swing finds no billet: the pilot flies on and the boss takes no second blow from it.
+    await step(60, away);
+    assert.equal(blows.length, 1, 'one billet, one blow');
   } finally { host.dispose(); }
 });
 
-test('fh2-x-billet-on-the-line: the crane\'s own drop is the overhead hammer, and a billet landing on a boss\'s edge counts', async () => {
+test('fh2-x-billet-one-blow: the crane\'s own drop is the overhead hammer, a billet landing on a boss\'s edge counts, and the dropped billet is spent', async () => {
   const hall = await swarmHall(5);
   const { host, state, bus, step, billet, player, boss, placeEntity } = hall;
   try {
     const maw = boss();
     const blows = billetBlows(bus, billet);
-    const drops = [];
+    const drops = [], slag = [], loads = [];
+    bus.on('foundry:billetReclaimed', (p) => slag.push({ ...p }));
+    bus.on('foundry:craneLoad', (p) => loads.push({ ...p }));
     let warning = null;
     bus.on('foundry:craneWarning', (p) => { if (p.entityId === billet.id) warning = { ...p }; });
     bus.on('foundry:craneDrop', (p) => drops.push({ ...p }));
@@ -501,7 +518,69 @@ test('fh2-x-billet-on-the-line: the crane\'s own drop is the overhead hammer, an
     assert.ok(Math.abs(blows[0].amount - maw.hullMax * FOUNDRY_BILLET.bossHullShare) < 1e-6, JSON.stringify(blows[0]));
     assert.ok(blows[0].applied > 0, 'it hurts');
     assert.equal(maw.alive, true, 'one drop never ends the boss fight');
+    // The drop spends the billet: it slumps to the deck as slag, and the crane brings the next billet
+    // on its own cycle.
+    assert.equal(slag.filter((p) => p.entityId === billet.id).length, 1, 'the dropped billet melts after its blow');
+    assert.equal(billet.alive, false);
+    const firstLoads = loads.length;
+    // The idle pilot waits out the crane's rest on full hull (the boss round would end the run first).
+    for (let i = 0; i < 1200 && loads.length === firstLoads; i++) {
+      player.hull = player.hullMax;
+      await step(1, idle);
+    }
+    assert.equal(loads.length, firstLoads + 1, 'the trolley sets off with the next billet');
+    assert.notEqual(loads.at(-1).entityId, billet.id);
   } finally { host.dispose(); }
+});
+
+test('fh2-x-billet-one-blow: a billet strike counts only live ships and drones, and its one blow spends the billet', () => {
+  const { sim, state, bus, arena, pilot, seen, at, billets } = roundOne([masslineImpacts]);
+  try {
+    const t0 = seen.installed.installedAtSim;
+    state.run.phase = 'active';
+    // The crane brings its first load down the rail and lets it go on the drop.
+    for (let t = t0; t <= t0 + 16 && !(billets()[0]?.data.craneHeld === false); t += 0.25) at(t);
+    const billet = billets()[0];
+    assert.ok(billet && billet.data.craneHeld === false, 'the crane let its first billet go');
+    noteSwarmPilotAction(state);
+    const blows = billetBlows(bus, billet);
+    const slag = [];
+    bus.on('foundry:billetReclaimed', (p) => slag.push({ ...p }));
+    // The Line's own emitter: the thrown billet meets a body at a solid whip's speed.
+    const impacts = sim.registry.get('masslineImpacts');
+    impacts.update(dt, state);
+    const strike = (victim) => impacts._emitImpact(state.player.masslineImpacts, state, state.simTime,
+      billet, victim, 120, 120, true);
+    const near = (dx) => ({ x: billet.pos.x + dx, z: billet.pos.z });
+    // A wreck slab off a dying hull (a survival-cohort wreck) takes no blow, pays no room kill, and
+    // leaves the billet whole.
+    const slab = sim.spawn({ type: 'wreck', pos: near(50), vel: { x: 0, z: 0 }, radius: 14, mass: 6,
+      hull: 30, hullMax: 30, data: { runCohort: 'survival', runWave: 1 } });
+    strike(slab);
+    assert.deepEqual(blows, [], 'a wreck slab takes no blow');
+    at(state.simTime + dt);
+    assert.equal(billet.alive, true, 'the billet is not spent on a slab');
+    assert.deepEqual(slag, []);
+    // A live hostile hull takes the blow, flattened and credited to the pilot.
+    const wasp = sim.spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, near(60)) });
+    Object.assign(wasp.data, { runCohort: 'survival', runWave: 1 });
+    const second = sim.spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, near(-60)) });
+    Object.assign(second.data, { runCohort: 'survival', runWave: 1 });
+    strike(wasp);
+    assert.equal(blows.length, 1);
+    assert.equal(blows[0].targetId, wasp.id);
+    assert.equal(blows[0].attackerId, pilot.id);
+    assert.equal(wasp.alive, false, 'any hull but a boss is flattened');
+    // One billet, one blow: the same throw meeting a second hull lands nothing more.
+    strike(second);
+    assert.equal(blows.length, 1, 'one billet, one blow');
+    assert.equal(second.alive, true);
+    // The room's next tick melts the spent billet down where it lies.
+    at(state.simTime + dt);
+    assert.equal(billet.alive, false, 'the billet is spent');
+    assert.equal(slag.length, 1);
+    assert.equal(slag[0].entityId, billet.id);
+  } finally { sim.dispose(); }
 });
 
 test('the pilot bot ropes the billet only with a hostile in throw reach, then throws it at that hostile', async () => {

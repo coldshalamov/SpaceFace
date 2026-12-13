@@ -95,7 +95,7 @@ import {
 import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/survivalWaves.js';
 import { FOUNDRY_ARENA_ID, gateBearing } from '../data/swarmArenaLayout.js';
 import {
-  ARENA_ROOM_OWNER, FOUNDRY_BILLET,
+  ARENA_ROOM_OWNER, FOUNDRY_BILLET, isBilletStrike,
   alongBearing, foundryCraneTrolleyZ, planArenaFurnitureFrame, planFoundryFurniture, planFoundryToys, point,
 } from '../data/foundryArenaPlan.js';
 import {
@@ -1250,6 +1250,7 @@ export const survivalArena = {
     if (this._legendaries) this._legendaries.update(_dt, st);
     if (this._callins) this._callins.update(_dt, st);
     if (this._hazards) this._hazards.update(_dt, st);
+    this._meltSpentBillets();
     if (!liveSurvivalRun(st)) {
       if (this._dischargePending) this._resetStormDischarge();
       return;
@@ -2389,8 +2390,7 @@ export const survivalArena = {
   /**
    * As the trolley sets off, the crane clears its drop and its deck: a billet still lying on the
    * drop melts down where it lies (the next load never lands on it), and past `maxLoads` on the deck
-   * the oldest melts too. Only loose billets: never one on a line or on the clamp. Each melt is
-   * `foundry:billetReclaimed`; the Foundry set spits slag there and the audio melts it.
+   * the oldest melts too. Only loose billets: never one on a line or on the clamp.
    */
   _reclaimCraneLoad(crane, toy) {
     const loads = crane.loads;
@@ -2401,15 +2401,46 @@ export const survivalArena = {
       const onDrop = Math.hypot(old.pos.x - toy.pos.x, old.pos.z - toy.pos.z) < 2 * toy.radius;
       if ((onDrop || loads.length >= toy.maxLoads) && !old.data.craneHeld
         && lines.listForEntity(old.id, true).length === 0) {
-        loads.splice(i, 1);
-        old.alive = false;
-        const slot = this._roomIds.indexOf(old.id);
-        if (slot >= 0) this._roomIds.splice(slot, 1);
-        if (this._roomSolids.get(FOUNDRY_BILLET.id) === old) this._roomSolids.delete(FOUNDRY_BILLET.id);
-        this._emit('foundry:billetReclaimed', { entityId: old.id, x: old.pos.x, z: old.pos.z,
-          radius: old.radius, wave: this._wave });
+        this._meltBillet(old);
       } else i++;
     }
+  },
+
+  /**
+   * A billet melts down where it lies: the body leaves the room and `foundry:billetReclaimed` tells
+   * the Foundry set to sink it glowing into the deck under a slag flash and the audio to melt it.
+   * The one path for the crane clearing its deck and for a billet spent on its blow.
+   */
+  _meltBillet(billet) {
+    if (!billet || billet.alive === false) return;
+    billet.alive = false;
+    const loads = this._crane?.loads;
+    const at = loads ? loads.indexOf(billet) : -1;
+    if (at >= 0) loads.splice(at, 1);
+    const slot = this._roomIds.indexOf(billet.id);
+    if (slot >= 0) this._roomIds.splice(slot, 1);
+    if (this._roomSolids.get(FOUNDRY_BILLET.id) === billet) this._roomSolids.delete(FOUNDRY_BILLET.id);
+    this._emit('foundry:billetReclaimed', { entityId: billet.id, x: billet.pos.x, z: billet.pos.z,
+      radius: billet.radius, wave: this._wave });
+  },
+
+  /**
+   * One billet, one blow: a billet that has landed its blow is spent. It melts at the room's next
+   * tick, never inside the bus dispatch that delivered the blow (the Line's other readers of the same
+   * receipt and the rest of a drop's footprint still see the body they were handed). A spent billet
+   * lands no second blow.
+   */
+  _spendBillet(billet) {
+    if (billet.data.billetSpent) return;
+    billet.data.billetSpent = true;
+    (this._spentBillets ??= []).push(billet);
+  },
+
+  _meltSpentBillets() {
+    const spent = this._spentBillets;
+    if (!spent || spent.length === 0) return;
+    this._spentBillets = null;
+    for (const billet of spent) this._meltBillet(billet);
   },
 
   /** The drop warning: the floor stencil and siren, and Kiln's line the first time in a run. */
@@ -2428,63 +2459,58 @@ export const survivalArena = {
   },
 
   // The billet comes down hard: the crane's own drop, or a throw landing. Every hull its footprint
-  // lands on, out to that hull's own edge, takes the billet's verdict. A billet on a line never lands
-  // a blow by settling; its blows on a line are strikes (_onBilletStrike).
+  // lands on, out to that hull's own edge, takes the billet's verdict, and then the billet is spent.
+  // A billet on a line never lands a blow by settling; its blows on a line are strikes (_onBilletStrike).
   _onBilletLanding(landing) {
     const state = this.state;
     if (state?.run?.arenaId !== FOUNDRY_ARENA_ID || !landing) return;
     const billet = state.entities?.get(landing.entityId);
     if (!billet || billet.alive === false || billet.type !== 'prop' || billet.data?.propRole !== 'billet'
-      || billet.data.craneHeld || getCombatKernel(this.ctx)?.attachments?.listForEntity(billet.id, true)?.length) return;
+      || billet.data.craneHeld || billet.data.billetSpent
+      || getCombatKernel(this.ctx)?.attachments?.listForEntity(billet.id, true)?.length) return;
     if (billet === this._crane?.body && billet.data.craneClearance != null) {
       delete billet.data.craneClearance;
       this._emit('foundry:craneDrop', { entityId: billet.id, x: landing.x, z: landing.z,
         speed: landing.speed, radius: billet.radius, wave: this._wave });
     }
+    let landed = false;
     for (const entity of state.entities.values()) {
       if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone') || !entity.pos) continue;
       const dx = entity.pos.x - landing.x, dz = entity.pos.z - landing.z;
       const reach = billet.radius + finiteOf(entity.radius, 0);
-      if (dx * dx + dz * dz <= reach * reach) this._billetBlow(billet, entity, state.playerId);
+      if (dx * dx + dz * dz <= reach * reach && this._billetBlow(billet, entity, state.playerId)) landed = true;
     }
+    if (landed) this._spendBillet(billet);
   },
 
   // A pilot's line swings or throws the billet into a hull. This is the Line's own whip read
   // (masslineImpacts follows only the pilot's line and the throw it just let go, so the pilot who
-  // last held the billet is the pilot): the billet itself moving at `strikeSpeed` or faster and
-  // meeting the hull at that speed. A hull that drives into a slow billet is not struck by it.
+  // last held the billet is the pilot), judged by isBilletStrike: the billet itself moving at
+  // `strikeSpeed` or faster and meeting a live ship or drone at that speed. A hull that drives into
+  // a slow billet is not struck by it. The blow spends the billet.
   _onBilletStrike(hit) {
     const state = this.state;
-    if (state?.run?.arenaId !== FOUNDRY_ARENA_ID || !hit || !(hit.relSpeed >= FOUNDRY_BILLET.strikeSpeed)
-      || !(hit.massSpeed >= FOUNDRY_BILLET.strikeSpeed)) return;
+    if (state?.run?.arenaId !== FOUNDRY_ARENA_ID || !hit) return;
     const billet = state.entities?.get(hit.targetId);
-    if (!billet || billet.alive === false || billet.data?.propRole !== 'billet' || billet.data.craneHeld
-      || (hit.targetGeneration != null && billet.occupantGeneration !== hit.targetGeneration)) return;
-    const entity = state.entities.get(hit.victimId);
-    if (!entity || (hit.victimGeneration != null && entity.occupantGeneration !== hit.victimGeneration)) return;
-    this._billetBlow(billet, entity, state.playerId, hit.approach);
+    const entity = state.entities?.get(hit.victimId);
+    if (!isBilletStrike(hit, billet, entity) || billet.data.billetSpent) return;
+    if (this._billetBlow(billet, entity, state.playerId, hit.approach)) this._spendBillet(billet);
   },
 
   /**
-   * The billet's one verdict on a hostile hull, credited to `attackerId`: a boss loses
-   * `bossHullShare` of its hull and fights on; any other hull is flattened. Drops and strikes share
-   * one blow per billet and hull per `strikeCooldownS`, so a throw that strikes a hull and then lands
-   * on it is one blow, and a billet resting against a hull never grinds it. The verdict lands whole
-   * at the hull's centre: plate arcs and armoured prows read a contact point, and this blow is
-   * authored, never shed. `approach` is the way the billet came in.
+   * The billet's one verdict on a hostile ship or drone, credited to `attackerId`: a boss loses
+   * `bossHullShare` of its hull and fights on; any other hull is flattened. It replaces the Line's
+   * own whip packet and the contact's craft damage for the same strike (isBilletStrike), so it never
+   * stacks. The verdict lands whole at the hull's centre: plate arcs and armoured prows read a contact
+   * point, and this blow is authored, never shed. `approach` is the way the billet came in.
    */
   _billetBlow(billet, entity, attackerId, approach = null) {
     const state = this.state;
     const player = state.entities.get(state.playerId);
-    if (!player || !(entity.data?.runCohort === 'survival' || isHostileToPlayer(entity, player.team ?? 0, state))) return false;
+    if (!player || !entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')
+      || !(entity.data?.runCohort === 'survival' || isHostileToPlayer(entity, player.team ?? 0, state))) return false;
     const kernel = getCombatKernel(this.ctx);
     if (!kernel || typeof kernel.routeDamage !== 'function') return false;
-    const now = simTimeOf(state);
-    const blows = this._billetBlows ??= new Map();
-    for (const [key, until] of blows) if (until <= now) blows.delete(key);
-    const key = `${billet.id}>${entity.id}`;
-    if (blows.has(key)) return false;
-    blows.set(key, now + FOUNDRY_BILLET.strikeCooldownS);
     const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
     const damage = entity.data?.boss != null
       ? finiteOf(entity.hullMax, 0) * FOUNDRY_BILLET.bossHullShare : life * 2 + 25;
@@ -3549,7 +3575,7 @@ export const survivalArena = {
     this._cryoShocked = new Set();
     this._spaceBoundaryAlert = false;
     this._crane = null;
-    this._billetBlows = null;
+    this._spentBillets = null;
     this._roomIds = [];
     this._roomSolids = new Map();
     this._pendingRoomImpact = null;

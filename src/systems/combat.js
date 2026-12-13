@@ -30,6 +30,7 @@ import { WPN } from './enemySpawnSpec.js';
 import { clearanceFootprint, findSwarmLocalSeat, sweptDiscsOverlap } from './swarmSafety.js';
 import { isRepairCanisterEntity, repairCanisterHealAmount } from '../core/pickupKind.js';
 import { entityIndexVersion } from '../core/entityIndexRead.js';
+import { isBilletStrike } from '../data/foundryArenaPlan.js';
 export { makeEnemySpawnSpec, scaleCombatant, readEnemySpawnRepeatWork, resetEnemySpawnRepeatWork } from './enemySpawnSpec.js';
 
 // Massline whip damage (rung 14, flag combat.whipDamage): a solid/crushing whip-impact routes
@@ -855,6 +856,9 @@ export const combat = {
     }
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return null;
     const victim = this.state.entities.get(payload.victimId);
+    // fh2-x-billet-one-blow: a Foundry billet's strike is the room's authored blow
+    // (survivalArena._onBilletStrike); this momentum packet stands down for it, so it never stacks.
+    if (isBilletStrike(payload, mass, victim)) return null;
     // fh2-u-station-parts: the anchored fuel tank is a payload body, but a whipped body into it
     // counts like a whip into any structure — same momentum packet, no new rule. Its wreck is
     // invuln scrap and stays refused.

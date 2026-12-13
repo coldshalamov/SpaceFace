@@ -36,7 +36,8 @@ async function run() {
   const room = Object.create(survivalArena); room.init(ctx);
   const billet = room._spawnRoomSolid({ ...FOUNDRY_BILLET, pos: { x: 0, z: 0 } }, 'billet', { clearPilot: false });
   billet.pos.y = FOUNDRY_FLOOR_LAW.floorTopY + 0.8 * billet.radius + 60;
-  const awards = [], kills = [];
+  const awards = [], kills = [], slag = [];
+  bus.on('foundry:billetReclaimed', p => slag.push(p));
   const rewards = Object.create(survivalRewards); rewards.init(ctx);
   bus.on('run:awardRequested', p => { if (p.reason === 'kill') awards.push(p); });
   getCombatKernel(ctx).setKillHandler((victim, killerId, lethal) => {
@@ -59,16 +60,16 @@ async function run() {
     assert.deepEqual(enemies.map(e => e.alive), [false, false, false, true]);
     assert.deepEqual(kills.map(k => [k.killerId, k.presentation.cause, k.presentation.surface]), Array(3).fill([1, 'terrain_collision', null]));
     assert.deepEqual(awards.map(a => [a.causePhrase, a.xp]), Array(3).fill(['The arena', Math.round(killXpFor(1) * SWARM_ROOM_KILL_PAY)]));
-    assert.ok(owner.createAttachment({ attachmentId: 'billet-line', ownerId: pilot.id, targetId: billet.id, defId: 'tether_standard', sourceWorld: { x: -200, z: 0 }, targetWorld: { x: 0, z: 0 }, restLength: 100 }));
-    const x = billet.pos.x;
-    for (let i = 0; i < 120; i++) { owner.syncFromEntities(bodies); owner.step(DT); }
-    assert.ok(Math.abs(billet.pos.x - x) > 0.1, 'attached billet moves');
-    const ride = billet.pos.y - 0.8 * billet.radius - FOUNDRY_FLOOR_LAW.floorTopY;
-    assert.ok(ride > 0.5 && ride < 3, `on the line it rides just clear of the deck, never dragged on it: ${ride}`);
+    // fh2-x-billet-one-blow: one billet, one blow. The landing that flattened the pack spent the
+    // billet: at the room's next tick it slumps into the deck as glowing slag where it lay.
+    assert.equal(billet.alive, true, 'the footprint is judged whole before the billet melts');
+    room.update(DT, state);
+    assert.equal(billet.alive, false, 'the spent billet melts down');
+    assert.deepEqual(slag.map(p => [p.entityId, p.x, p.z]), [[billet.id, billet.pos.x, billet.pos.z]]);
     return { speed: landing.speed, kills, awards: awards.map(a => a.xp), x: billet.pos.x };
   } finally { owner.dispose(); rewards.destroy(); room.destroy(); }
 }
 
-test('a 20 t billet lands on a pack (every hull under its edge), pays the room kill and can be roped after rest, deterministically', async () => {
+test('a 20 t billet lands on a pack (every hull under its edge), pays the room kill and is spent as slag, deterministically', async () => {
   assert.deepEqual(await run(), await run());
 });

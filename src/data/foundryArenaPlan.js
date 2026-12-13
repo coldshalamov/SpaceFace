@@ -18,13 +18,31 @@ import { lineClassForIndex } from './lineProgression.js';
 // it on a hull (any hull its footprint lands on, out to that hull's own edge) or a pilot's line swings
 // or throws it into one at `strikeSpeed` or faster, it gives the billet's verdict: a boss loses
 // `bossHullShare` of its hull, one of the best blows of its fight, and any other hull is flattened.
-// One blow per hull per `strikeCooldownS`, so a billet resting against a hull never grinds it.
 // `strikeSpeed` is the Line's own floor for a solid whip hit (masslineImpacts WHIP_IMPACT_SOLID).
+// fh2-x-billet-one-blow: one billet, one blow. The blow is the Foundry's set-piece, not a club: the
+// billet that lands it is spent and slumps to the deck as glowing slag, and the crane brings the next
+// one on its own cycle. Only a live ship or drone takes it (never a wreck slab).
 export const FOUNDRY_BILLET = Object.freeze({
   id: 'foundry_billet', kind: 'billet', propRole: 'billet', entityType: 'prop',
   material: 'crate', solid: true, dynamic: true, mass: lineClassForIndex(1).fullControlMassT, radius: 40,
-  bossHullShare: 0.25, strikeSpeed: 55, strikeCooldownS: 1,
+  bossHullShare: 0.25, strikeSpeed: 55,
 });
+
+/**
+ * True when a Line whip receipt (`tether:whipImpact`: `targetId` the whipped body, `victimId` the body
+ * it met) is the billet's authored strike: a live billet off the crane's clamp, itself moving at
+ * `strikeSpeed` or faster, meeting a live ship or drone at that speed. The room lands the blow, and the
+ * whip's own momentum packet and the contact's craft damage stand down for this receipt, so the blow
+ * never stacks. Pure, so every reader gets the same verdict whatever order the bus calls them in.
+ */
+export function isBilletStrike(hit, billet, victim) {
+  return !!hit && !!billet && !!victim && billet.alive !== false && billet.data?.propRole === FOUNDRY_BILLET.propRole
+    && billet.data.craneHeld !== true
+    && hit.relSpeed >= FOUNDRY_BILLET.strikeSpeed && hit.massSpeed >= FOUNDRY_BILLET.strikeSpeed
+    && (hit.targetGeneration == null || billet.occupantGeneration === hit.targetGeneration)
+    && victim.alive !== false && (victim.type === 'ship' || victim.type === 'drone')
+    && (hit.victimGeneration == null || victim.occupantGeneration === hit.victimGeneration);
+}
 
 // fh2-x-foundry-works: the bridge crane is hall furniture and works from the first second of every
 // round. Its rail runs up the first screen beside the start pocket (+x is screen left), clear of the

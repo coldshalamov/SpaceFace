@@ -44,6 +44,7 @@ import { telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor, TELEKINESI
 import { WEAPONS } from '../data/weapons.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
+import { isBilletStrike } from '../data/foundryArenaPlan.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isPloughing, trackPloughReleases, ploughKill, PLOUGH_MIN_SPEED } from '../combat/ploughFlight.js';
@@ -393,6 +394,12 @@ export const collisionConsequences = {
     // next packmate) or, with a heavy involved, the PQ-140.01 verdict above.
     const club = String(pending.a.id) === String(payload.targetId) ? pending.a
       : String(pending.b.id) === String(payload.targetId) ? pending.b : null;
+    // fh2-x-billet-one-blow: a Foundry billet's strike is the room's authored blow, which replaces this
+    // contact's craft damage on both sides (survivalArena._onBilletStrike); it never stacks.
+    if (club && isBilletStrike(payload, club, club === pending.a ? pending.b : pending.a)) {
+      this._resolveDeferredCraftContact(pending, true, null);
+      return;
+    }
     const clubIsHull = !!club && DAMAGEABLE_MOTION.has(club.type);
     // The rope's authoritative hit is the cause of the whole contact even when the thrown hull has
     // no fresh impulse record left (a still-latched club is the common case). Stamp the cause on
