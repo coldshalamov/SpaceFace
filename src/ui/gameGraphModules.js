@@ -636,7 +636,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../save/sharedPlayerStore.js",
   "../runtime/simWorkerChannel.js",
   "../render/snapshotFence.js",
-  "../systems/legacyTouch.js",
   "../systems/mobile/model.js",
   "../data/inputCapturePredicates.js",
   "../input/textEntry.js",

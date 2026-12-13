@@ -46,14 +46,14 @@ const VIRTUAL_ACTIONS = new Set(['tether','reelIn','reelOut','brake', ...ALL_POW
 /**
  * Adapts mobile intent to the existing input instance. No fake KeyboardEvents, physics writes,
  * global key mutations, duplicate gameplay owners, or replacement of input.update.
- * Legacy trackpad exports and tick behavior remain intact; device ownership is still input.js's.
+ * Trackpad input and activity bookkeeping share the device owned by input.js.
  */
 export function enhanceMobileTouch(touch, ctx = {}, {
   mountView = mountMobileView, win = globalThis.window, doc = globalThis.document,
 } = {}) {
   const state = ctx.state;
   const model = new MobileGestures();
-  const legacyTick = touch.tick.bind(touch), legacyClear = touch._clearTouchState.bind(touch);
+  const deviceTick = touch.tick.bind(touch), clearDevice = touch._clearTouchState.bind(touch);
   let view = null, host = null, detach = null, frame = NEUTRAL(), unsubDock = null, unsubGuide = null;
   let lastContext = '', lastTick = -1, allowedLastTick = false, previousHolds = {};
   let previousLinePoint = null, linePointer = null;
@@ -139,7 +139,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     }
     if (!role) {
       frame = NEUTRAL();
-      legacyClear();
+      clearDevice();
       if (host?._holdToggleLatches) {
         for (const verb of ['boost','brake','massline','reelIn','reelOut','gyreSnare']) host._holdToggleLatches[verb] = false;
       }
@@ -259,7 +259,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     this.autoDetect();
   };
   touch.tick = function(dt, live = state, inputHost = null) {
-    if (!this.active) { legacyTick(dt, live, inputHost); return; }
+    if (!this.active) { deviceTick(dt, live, inputHost); return; }
     attach(inputHost);
     const chase = resolveSteeringView(live) === 'racing';
     const context = `${live.mode}:${live.playerId}:${chase}`;
@@ -320,7 +320,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     this._btnHeld.fire = !!frame.actions.fire;
     this._btnHeld.boost = !!frame.flight.boost;
     if (model.activity) { this._activityPending = true; model.activity = false; }
-    legacyTick(dt, live, inputHost);
+    deviceTick(dt, live, inputHost);
     // Rendering is event/tick driven, with numerics throttled by view. No second animation loop.
     view?.render(frame);
   };

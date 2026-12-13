@@ -68,7 +68,7 @@ Isolated evidence launches on Windows use software WebGL unless `SPACEFACE_EVIDE
 (require-corp because WebKit honours only that). `vercel.json` sends the same two headers for the
 public web build. Isolation unlocks SharedArrayBuffer and the sim worker transport.
 
-**Phone.** `src/systems/touch.js` `createTouch` wraps `src/systems/legacyTouch.js` with
+**Phone.** `src/systems/touch.js` `createTouch` builds a slim touch device and hands it to
 `enhanceMobileTouch` (`src/systems/mobile/bridge.js`). `shouldEnable` (`mobile/model.js`) turns the
 deck on for a coarse pointer with touch points and a short side of at least 280 px, unless
 `config.enabled` is set. The bridge sets `data-sf-mobile` on the document, emits `touch:enabled` and

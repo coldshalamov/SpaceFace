@@ -66,7 +66,6 @@
     "src/systems/input.js",
     "src/systems/laneErrands.js",
     "src/systems/lawSecurity.js",
-    "src/systems/legacyTouch.js",
     "src/systems/masslineThrow.js",
     "src/systems/mobile/bridge.js",
     "src/systems/mobile/instrument.js",
@@ -80,7 +79,8 @@
     "src/systems/stationBroadcast.js",
     "src/systems/swarmBrood.js",
     "src/systems/telemetry.js",
-    "src/systems/titles.js"
+    "src/systems/titles.js",
+    "src/systems/touch.js"
   ],
   "rawClockPerFile": {
     "src/core/bootScheduler.js": 1,

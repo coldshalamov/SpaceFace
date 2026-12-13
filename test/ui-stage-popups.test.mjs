@@ -23,7 +23,6 @@ const EXEMPT = new Map([
   ['src/testing/perf/spectorIntegration.js', 'dev-only SpectorJS perf capture integration'],
   ['src/features/cinderglassJob/integration.js', 'RESIDUAL DEBT: station contacts panel — feature-mounted DOM pending relocation into src/ui'],
   ['src/features/stormChase/presentation.js', 'RESIDUAL DEBT: glasswake HUD instrument — feature-mounted DOM pending relocation into src/ui'],
-  ['src/systems/legacyTouch.js', 'RESIDUAL DEBT: legacy touch overlay controls pending relocation into src/ui'],
   ['src/systems/onboarding.js', 'style-tag injection for the onboarding card glyphs — invisible stylesheet, not a popup'],
 ]);
 

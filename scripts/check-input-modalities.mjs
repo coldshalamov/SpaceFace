@@ -377,10 +377,6 @@ function newSession(domOpts = {}) {
     state,
     bus,
     helpers: { raycastToPlane: (ndc) => ({ x: ndc.x * 100, z: -ndc.y * 100 }) },
-    // The phone deck replaced the dual-stick overlay on the live route (pinned by
-    // test/mobile-flight.test.mjs and scripts/probe-mobile-flight.mjs). This check keeps the legacy
-    // overlay's verbs honest through the facade's `legacy` seam.
-    mobileSeams: { legacy: true },
   };
   input.init(ctx);
   return {
@@ -894,7 +890,7 @@ const TOUCH_MENU_VERBS = ['dock', 'localmap', 'missionLog', 'starmap', 'pause'];
     const routed = busEvents.some((e) => e.type === 'touch:uiAction' && e.payload && e.payload.action === verb);
     check(routed, `touch "${verb}" emits an immediate UI intent so a tap cannot be lost`);
     // Menu verbs ride the uiAction event ONLY — a polled pressed edge would re-toggle the
-    // screen the tap just opened (legacyTouch.js isMenuAction). Assert it stays clear.
+    // screen the tap just opened (the deck routes menu verbs as UI intents). Assert it stays clear.
     check(s.ctx.touch.actions[verb].pressed !== true,
       `touch "${verb}" stays off the polled edge so one tap cannot open then instantly close`);
     s.dom.touchRelease(verb);
