@@ -6,6 +6,7 @@
 // high, consonants mid, spaces low, both ends tapered), so a still frame reads as a voice trace and
 // never as a dotted rule under the name.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { reducedMotion } from './motion.js';
 import { svg, arcD, polar } from './svg.js';
@@ -43,14 +44,6 @@ html.sf-reduce-motion .orr-voicearc .orr-voicearc__bars { animation:none; opacit
 .orr-voicearc .orr-voicearc__sweep { fill:none; stroke:#fff; stroke-width:96; stroke-linecap:butt; stroke-dasharray:1 1; stroke-dashoffset:-1; animation:orr-voicearc-sweep 1s linear forwards; }
 @keyframes orr-voicearc-sweep { from { stroke-dashoffset:-1; } to { stroke-dashoffset:0; } }
 `;
-
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 /**
  * The rest envelope of a spoken line, resampled to `bars` heights in 0..1: a syllable-ish rhythm
@@ -98,7 +91,7 @@ export function createWaveform(host, { bars = 28, envelope = null } = {}) {
   const inert = { el: host, speak() {}, idle() {}, dispose() {} };
   if (!host || !doc || typeof doc.createElement !== 'function') return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-wave');
   host.setAttribute('aria-hidden', 'true');
   host.textContent = '';
@@ -185,7 +178,7 @@ export function createVoiceArc(host, { text = '', cx, cy, r, from = 232, to = 30
   const doc = host && host.ownerDocument;
   if (!doc) return null;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   const layer = svg('svg', { class: 'orr-svg orr-voicearc', 'aria-hidden': 'true', focusable: 'false' });
   const W = Math.max(1, host.clientWidth || 1); const H = Math.max(1, host.clientHeight || 1);
   layer.setAttribute('viewBox', `0 0 ${W} ${H}`);

@@ -10,6 +10,7 @@
 //
 // It seats the screen's own buttons (roving focus, data-action, aria-pressed) and follows aria-pressed; a
 // click on a word turns the ring to it. Reduced motion: no glide, the ring snaps. Nothing runs at rest.
+import { ensureStyle } from '../kit/style.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { svg } from './svg.js';
 import { createSpring, onFrame, reducedMotion } from './motion.js';
@@ -33,14 +34,6 @@ const CSS = `
 html.sf-reduce-motion .orr-yard .orr-yard__bead { transition:none; }
 `;
 let seq = 0;
-
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 const RING_K = 0.65;
 const RING_SQRT = Math.sqrt(1 - RING_K * RING_K);
@@ -75,7 +68,7 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     return { el: null, update() {}, layout() {}, setActive() {}, dispose() {} };
   }
   injectOrrery();
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   const wrap = doc.createElement('div');
   wrap.className = `orr-turntable orr-turntable--carousel orr-yard${modelRing ? ' orr-yard--models' : ''}`;
   const face = svg('svg', { class: 'orr-svg', 'aria-hidden': 'true' });

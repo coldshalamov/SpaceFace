@@ -19,6 +19,7 @@
 // A screen hands in the host, calls set() with the nodes and their states, and keeps its own handlers
 // through onPick. Without a layout (node tests, a hidden host) the instrument stands down.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { createSpring, reducedMotion, onFrame } from './motion.js';
@@ -266,14 +267,6 @@ html.sf-reduce-motion .orr-svg .con-star.is-igniting *, html.sf-reduce-motion .o
   .con-label__name, .con-label__cost { color:CanvasText !important; forced-color-adjust:none; }
 }
 `;
-
-function injectStyle(doc) {
-  if (!doc || !doc.head || typeof doc.getElementById !== 'function' || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 /** Prerequisite depth: the longest chain of prerequisites under a node (0 for a root). */
 export function constellationDepths(nodes) {
@@ -648,7 +641,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   const inert = { el: host, set() {}, choose() {}, focusChosen() {}, sweepInto() {}, relayout() {}, arrive() {}, button: () => null, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('con-sky', 'is-off');
   const layer = svg('svg', { class: 'orr-svg con-sky__svg', 'aria-hidden': 'true', focusable: 'false' });
   const starLayer = doc.createElement('div');

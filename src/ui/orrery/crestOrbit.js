@@ -11,6 +11,7 @@
 // `set()` with the powers and the chosen one, and keeps its own click handling: every crest is a
 // button carrying `data-fac`, the same hook the screen's rail rows carry.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -147,14 +148,6 @@ html.sf-reduce-motion .orr-crest, html.sf-reduce-motion .orr-crest > img, html.s
 .orr-svg text.orr-standing__rep { font-family:var(--dp-face-numeral, "Archivo"); font-size:12px; font-weight:600; letter-spacing:.02em; fill:rgb(248 244 234); }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 const f = (n) => Math.round(n * 100) / 100;
 const clampRep = (r) => Math.max(-REP_CAP, Math.min(REP_CAP, Number(r) || 0));
 
@@ -167,7 +160,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
   const inert = { el: host, set() {}, relayout() {}, active: () => false, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-crestorbit', 'is-off');
   const layer = svg('svg', { class: 'orr-svg', 'aria-hidden': 'true', focusable: 'false' });
   host.appendChild(layer);

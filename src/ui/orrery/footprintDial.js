@@ -30,6 +30,7 @@
 //
 // No layout (node tests) or no SVG: it stands down (INERT) and the screen's own words carry the facts.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, polar, arcD, circularText } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -338,14 +339,6 @@ html.sf-reduce-motion .fp-sector.is-settles .fp-sector__edge { animation:none; }
 @media (forced-colors: active) { .fp-dial__svg, .fp-dial__pool, .fp-token { display:none; } }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 /** Geometry for a dial in a w x h box: every ring's radius and width in CSS px. */
 export function dialGeometry(w, h) {
   const S = Math.max(0, Math.min(w, h));
@@ -429,7 +422,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
   const doc = host && host.ownerDocument;
   if (!doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('fp-dial');
   host.classList.toggle('is-hint-retired', hintRetired);
 

@@ -11,6 +11,7 @@
 // calls `onPick(id)`. Under `html.sf-reduce-motion` nothing moves; otherwise the scale draws in,
 // the ticks stagger in and the Hand's ring settles on a spring.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, arcD, polar } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { reducedMotion } from './motion.js';
@@ -95,14 +96,6 @@ html.sf-reduce-motion .orr-svg .orr-ltape__settle { animation:none; }
 html.sf-reduce-motion .orr-ltape__rise { animation:none; opacity:1; }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 const f = (n) => Math.round(n * 100) / 100;
 const fmt = (n) => Math.round(Math.abs(n)).toLocaleString('en-US');
 const signed = (n) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `−${fmt(n)}` : '0');
@@ -116,7 +109,7 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
   const inert = { el: host, set() {}, relayout() {}, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-ltape', 'is-off');
   const layer = svg('svg', { class: 'orr-svg orr-ltape__svg', 'aria-hidden': 'true', focusable: 'false' });
   host.appendChild(layer);

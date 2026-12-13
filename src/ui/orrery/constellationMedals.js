@@ -18,6 +18,7 @@
 // `createWordScale` lays a ruler under a row of words (the categories): a tick under each word, a count
 // under each tick, a bone bead that slides to the current word.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { createSpring, reducedMotion } from './motion.js';
@@ -193,14 +194,6 @@ html.sf-reduce-motion .con-morr__spot { display:none; }
 .orr-svg .con-wordscale__cursor { stroke:rgb(${WARM}); stroke-width:1.5; }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || typeof doc.getElementById !== 'function' || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 /** How far along a row is: 1 when earned, current/target for a counted goal, else 0. */
 export function medalProgress(row) {
   if (!row) return 0;
@@ -256,7 +249,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
   const inert = { el: host, list: null, set() {}, choose() {}, focusChosen() {}, arrive() {}, strike() {}, button: () => null, dispose() {} };
   if (!host || !doc || typeof doc.createElement !== 'function') return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('con-morr', 'is-off');
   const canDraw = typeof doc.createElementNS === 'function';
   const pool = doc.createElement('div');
@@ -895,7 +888,7 @@ export function createWordScale(wrap, list, { counts = null } = {}) {
   const inert = { update() {}, dispose() {} };
   if (!wrap || !list || !doc || typeof doc.createElementNS !== 'function') return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   wrap.classList.add('con-wordscale');
   const face = svg('svg', { class: 'orr-svg con-wordscale__face', 'aria-hidden': 'true', focusable: 'false' });
   wrap.appendChild(face);

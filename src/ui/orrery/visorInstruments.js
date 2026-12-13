@@ -1,3 +1,4 @@
+import { ensureStyle } from '../kit/style.js';
 import { shipConditionMarkup, updateShipCondition } from '../views/hullIntegrity.js';
 import { reducedMotion } from './motion.js';
 import { HEAT_AMBER_BAND } from '../weaponHeat.js';
@@ -495,12 +496,7 @@ function el(tag, className) {
 }
 
 export function createVisorReadouts(dial, shipId, heatLabel, heatValue) {
-  if (!document.getElementById(STYLE_ID)) {
-    const style = document.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = VISOR_INSTRUMENTS_CSS;
-    document.head.appendChild(style);
-  }
+  ensureStyle(document, STYLE_ID, VISOR_INSTRUMENTS_CSS);
 
   const root = el('div', 'orr-visor__readouts is-fight');
   const condition = el('div', 'orr-visor__integrity sf-schematic sf-integrity');

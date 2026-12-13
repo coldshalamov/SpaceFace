@@ -11,6 +11,7 @@
 // Where a hull has no plan render, or there is no layout at all (node tests), it stands down and
 // the rows keep their own flow.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, polar, arcD, ticksD, circularText } from './svg.js';
 import { createSpring } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -71,14 +72,6 @@ html.sf-reduce-motion .orr-hull--settled .orr-hull__label { transition:none; }
 @keyframes orr-hull-rise { from { opacity:0; } to { opacity:1; } }
 html.sf-reduce-motion .orr-hull__rise { animation:none; opacity:1; }
 `;
-
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 /** Bearing in dial degrees (0 = up, clockwise) from (cx, cy) to (x, y). */
 export function bearing(cx, cy, x, y) {
@@ -146,7 +139,7 @@ export function createHullSchematic({ host, avoid = () => [], onPick = null, lab
   if (!doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function'
     || typeof doc.createElement !== 'function') return INERT;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
 
   const pool = doc.createElement('div');
   pool.className = 'orr-hull__pool';

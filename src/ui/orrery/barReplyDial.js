@@ -13,6 +13,7 @@
 // runs per frame: the cursor moves only while its spring settles, the voices cross-fade on opacity, and
 // under reduced motion the cursor lands at once and the voices swap without a fade.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { createSpring } from './motion.js';
 import { svg, arcD, polar } from './svg.js';
@@ -47,14 +48,6 @@ const CSS = `
 html.sf-reduce-motion .orr-voicearc .orr-bardial__voice, html.sf-reduce-motion .orr-voicearc .orr-bardial__tick { transition:none; }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 const f = (n) => Math.round(n * 100) / 100;
 
 /**
@@ -80,7 +73,7 @@ export function createReplyDial(voice, { replies = [], R = 0, angles = null, foc
   if (!voice || !voice.layer || !replies.length) return null;
   const doc = voice.layer.ownerDocument;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   const { cx, cy, r, from, to, n, scale } = voice;
   const rad = R > 0 ? R : voice.reach + 26 + 10 * scale;
   const leanOf = (i) => (Array.isArray(leans) ? (leans[i] > 0 ? 1 : leans[i] < 0 ? -1 : 0) : 0);

@@ -12,6 +12,7 @@
 // else is bone light. The words are the screen's own (crucible.js decides them); this only lays them
 // out. No layout (node tests) or no SVG: it stands down, and the screen's rows carry the same facts.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, polar, arcD, ticksD, circularText } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { hullPosterUrl } from '../hullPosters.js';
@@ -61,14 +62,6 @@ html.sf-reduce-motion .orr-deathdial__rise, html.sf-reduce-motion .orr-deathdial
 /** Where each bearing word points, in dial degrees (0 = the bow, clockwise). */
 export const BEARING_DEG = Object.freeze({ FRONT: 0, STARBOARD: 90, AFT: 180, PORT: 270 });
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 const INERT = Object.freeze({ active: () => false, relayout() {}, dispose() {} });
 
 /**
@@ -95,7 +88,7 @@ export function createDeathDial({ host, hullId = null, direction = null, vitals 
   const doc = host && host.ownerDocument;
   if (!doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-deathdial');
 
   const pool = doc.createElement('div');

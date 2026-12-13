@@ -12,6 +12,7 @@
 //   arc with its ore on a leader.
 // Plus keyGlyph(): a binding drawn as its letter over a bar of light, never a chip.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { createSpring, reducedMotion, onFrame } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -222,14 +223,6 @@ html.sf-reduce-motion .orr-hmix__rockart { animation:none; }
 
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 function canDraw(host) {
   const doc = host && host.ownerDocument ? host.ownerDocument : globalThis.document;
   return !!(host && doc && typeof doc.createElementNS === 'function' && typeof host.getBoundingClientRect === 'function') ? doc : null;
@@ -345,7 +338,7 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
   const inert = { set() {}, dispose() {} };
   if (!doc || !loops.length) return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-hloop', 'is-off');
   const n = loops.length;
   const STEP = 360 / n;
@@ -654,7 +647,7 @@ export function createHullDial(host, { maxima = {} } = {}) {
   const inert = { set() {}, dispose() {} };
   if (!doc) return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-hdial', 'is-off');
   const pool = doc.createElement('i'); pool.className = 'orr-hdial__pool';
   const under = svg('svg', { class: 'orr-hi-svg', 'aria-hidden': 'true', focusable: 'false' });
@@ -910,7 +903,7 @@ export function createPriceDial(host, { items = [], glyph = () => '', onPick = (
   const inert = { set() {}, dispose() {} };
   if (!doc || !items.length) return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-hpdial', 'is-off');
   host.tabIndex = 0;
   host.setAttribute('role', 'slider');
@@ -1167,7 +1160,7 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
   const inert = { set() {}, dispose() {} };
   if (!doc || !asteroids.length) return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   const box = doc.createElement('div');
   box.className = 'orr-hmix is-off';
   host.appendChild(box);

@@ -11,6 +11,7 @@
 // It builds its own DOM inside `host` (one SVG and a readout), draws only on paint and resize, and
 // moves only the cursor group while scrubbed. Reduced motion changes nothing here: nothing animates
 // on its own. No SVG (the node tests' document): it stands down.
+import { ensureStyle } from '../kit/style.js';
 import { svg } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { labelCaseLine } from '../labelCase.js';
@@ -61,14 +62,6 @@ const CSS = `
 @media (forced-colors: active) { .orr-tape__svg { forced-color-adjust:auto; } }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 const f = (n) => Math.round(n * 10) / 10;
 
 /** "21m 0s", "1h 4m", "45s" -- the screen's own duration voice. */
@@ -94,7 +87,7 @@ export function createSortieTape({ host, onScrub = null } = {}) {
   const doc = (host && host.ownerDocument) || globalThis.document;
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-tape');
   // the tape is a group of stops (the launch, each moment, the loss): a keyboard walks them with the
   // arrows, a controller's d-pad with the shared spatial move, a pointer drags anywhere along it

@@ -11,6 +11,7 @@
 // A screen hands in the host and calls `set()` with the origin and destination; the instrument
 // reads the world's sector graph itself. Without a layout (node tests) or a graph it stands down.
 
+import { ensureStyle } from '../kit/style.js';
 import { SECTORS, SECTOR_BY_ID, dangerIndex } from '../../data/sectors.js';
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
@@ -79,14 +80,6 @@ const CSS = `
 html.sf-reduce-motion .orr-route__fade { animation:none; opacity:1; }
 html.sf-reduce-motion .orr-route__pulse-g { display:none; }
 `;
-
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 const SECTOR_OF_STATION = new Map(SECTORS.flatMap((s) => (s.stations || []).map((st) => [st.id, s.id])));
 
@@ -180,7 +173,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
   const inert = { el: host, set() {}, relayout() {}, active: () => false, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-route', 'is-off');
   if (captionMode === 'tether') host.classList.add('is-tether');
 

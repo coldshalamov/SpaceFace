@@ -15,6 +15,7 @@
 //   ordnance            readRailModel(state, simTime)     (slots 1..9, states ready/armed/cooling/…)
 //   tether              masslineInstrumentReadout(tether) + the attached body's mass — for a
 //                       declared manifest, only the measurement the loaded rope earned
+import { ensureStyle } from '../kit/style.js';
 import { weaponHeatSummary } from '../weaponHeat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
@@ -564,12 +565,7 @@ export function shipUnderInstrumentBox(screenPt, box, pad = 0) {
 export function mountOrreryCluster(root, state, { bus = null, helpers = null, rightDock = null, presentedAnchor = null } = {}) {
   if (!root || typeof document === 'undefined') return null;
   injectOrrery();
-  if (!document.getElementById('sf-orrery-hud-host')) {
-    const style = document.createElement('style');
-    style.id = 'sf-orrery-hud-host';
-    style.textContent = HOST_CSS;
-    document.head.appendChild(style);
-  }
+  ensureStyle(document, 'sf-orrery-hud-host', HOST_CSS);
   const player = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
   const defId = (player && player.data && (player.data.defId || player.data.shipId)) || 'ship_kestrel';
   const variantId = player?.data?.appearance?.variantId ?? null;

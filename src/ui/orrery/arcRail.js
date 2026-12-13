@@ -12,6 +12,7 @@
 //
 // Motion: the emblem's drift and the arrival are compositor transforms/opacity; the Hand is the
 // shared spring; nothing runs per frame at rest. Reduced motion (html.sf-reduce-motion) stills it.
+import { ensureStyle } from '../kit/style.js';
 import { svg, arcD, polar, circularText, ticksD } from './svg.js';
 import { createSpring } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -202,14 +203,6 @@ html.sf-reduce-motion .orr-arcrail.is-arriving .orr-arcrail__rail { animation:no
 html.sf-reduce-motion .orr-arcrail.is-arriving .orr-arcrail__rail { stroke-dashoffset:0; }
 @media (forced-colors: active) { .orr-arcrail__emblem, .orr-arcrail__glow { display:none; } }
 `;
-
-function injectStyle(doc = globalThis.document) {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const ROW_GAP = 26;
@@ -443,7 +436,7 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
     return { el: null, layout() {}, rest() {}, get geometry() { return null; }, dispose() {} };
   }
   injectOrrery();
-  injectStyle();
+  ensureStyle(doc, STYLE_ID, CSS);
   const home = host.parentNode;
   const homeNext = host.nextSibling;
   if (frame && host.parentNode !== frame) frame.appendChild(host);

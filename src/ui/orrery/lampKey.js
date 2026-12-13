@@ -13,6 +13,7 @@
 // A screen dresses its existing button; the word, the handlers and the attributes stay its own.
 // The station's one Lamp Key is the tab's commit verb (Accept, Trade, Buy); Undock stays a word.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 export const LAMPKEY_STYLE_ID = 'orr-lampkey-style';
@@ -118,11 +119,7 @@ html.sf-reduce-motion .orr-lampkey::after { animation:none; }
 export function injectLampKey(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(LAMPKEY_STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = LAMPKEY_STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, LAMPKEY_STYLE_ID, CSS);
 }
 
 /** The key's silhouette in the ring's own box (which stands RING_OUT outside the field on every side). */

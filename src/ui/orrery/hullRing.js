@@ -8,6 +8,7 @@
 // It draws into `host` (a layer covering the stage) and measures `anchor` (the hull's render box) once,
 // then again only on resize and on layout(): a paint (one per frame of a spin) reads no layout and makes no
 // nodes. Bone light: nothing here is a gain or in motion, so there is no ice.
+import { ensureStyle } from '../kit/style.js';
 import { svg } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
@@ -37,14 +38,6 @@ const CSS = `
 @media (forced-colors: active) { .orr-hullring { display:none; } }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 // three arcs of one ring (bearing 0 = up, clockwise): each fills clockwise from its start
 const SEGMENTS = [
   { from: 238, to: 302, side: 'left' },
@@ -64,7 +57,7 @@ export function createHullRing({ host, anchor } = {}) {
     return { paint() {}, layout() {}, dispose() {} };
   }
   injectOrrery();
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   const layer = svg('svg', { class: 'orr-svg orr-hullring', 'aria-hidden': 'true', style: '--orr-w-band:9px; --orr-band-a:.1' });
   host.appendChild(layer);
   let stats = null;

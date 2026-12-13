@@ -8,6 +8,7 @@
 // children[1] is the meta line, a `.sf-woi__hint` child exists, and paintHoverTagVitals /
 // placeHoverTag keep their shapes. The `.sf-woi__bar` slots and their `i` scaleX fills drive
 // the straight horizontal micro-bars directly (zero circular arc gauges floating over world bodies).
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-hover-tag';
@@ -76,12 +77,7 @@ export function createHoverTag(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return null;
   // The dials and leader draw with the orrery library's stroke classes; injection is idempotent.
   try { injectOrrery(doc); } catch (_) { /* tag still names and places without them */ }
-  if (!doc.getElementById(STYLE_ID)) {
-    const style = doc.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = CSS;
-    doc.head.appendChild(style);
-  }
+  ensureStyle(doc, STYLE_ID, CSS);
   const el = doc.createElement('div');
   el.className = 'sf-woi';
   el.hidden = true;

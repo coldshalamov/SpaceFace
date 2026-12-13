@@ -7,6 +7,7 @@
 //
 // No layout or no SVG (node tests): it stands down and the reading carries the words alone.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, polar, arcD, ticksD, circularText } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { hullPosterUrl } from '../hullPosters.js';
@@ -36,14 +37,6 @@ html.sf-reduce-motion .orr-slotjig .orr-slotjig__halo { animation:none; }
   paint-order:stroke; stroke:rgb(4 6 9 / .9); stroke-width:4px; stroke-linejoin:round; }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 const INERT = Object.freeze({ show() {}, dispose() {} });
 
 /** @param {{host: HTMLElement}} o a square-ish box the drawing fills */
@@ -51,7 +44,7 @@ export function createSlotJig({ host } = {}) {
   const doc = host && host.ownerDocument;
   if (!doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-slotjig');
   const art = doc.createElement('img');
   art.className = 'orr-slotjig__art';

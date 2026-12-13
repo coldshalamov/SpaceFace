@@ -18,6 +18,8 @@
 // edges, type sits on a 4 px rhythm and never below 12 px. The chart (galaxyMap.js) owns every verb; the
 // hub only asks it through the adapter and never forks behaviour.
 
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'sf-orrery-chart-hub';
 const C = 'html body #screens #sf-galaxymap.of-chart';
 const BONE = '236 230 216';
@@ -156,12 +158,7 @@ html.sf-reduce-motion ${C} :is(.gmh-card, .gmh-menu, .gmh-tool[data-tip]::after,
 `;
 
 function injectHubStyle(doc) {
-  if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }
 
 // ─── Glyphs: 24 grid, 1.5 stroke, the ORRERY hand ─────────────────────────────────────────────────

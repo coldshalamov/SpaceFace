@@ -18,6 +18,7 @@
 // DOM events and the pad's raw buttons while Help is open and reports them; Help is a modal, so the
 // flight input layer is already neutralised under it (systems/input.js shouldNeutralizeFlightInput).
 
+import { ensureStyle } from '../kit/style.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { svg, polar, arcD, ticksD, circularText } from './svg.js';
 import { reducedMotion, onFrame } from './motion.js';
@@ -262,14 +263,6 @@ html.sf-reduce-motion .orr-hrig .orr-hrig__fx.is-lit * { animation:none !importa
 }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 // A drawn pad, Xbox layout, in its own 300 x 132 frame. Each control carries the standard button
 // name(s) it answers to, so the echo can light exactly the button pressed.
 const PAD_BODY = 'M 62 34 C 96 22, 204 22, 238 34 C 270 44, 294 96, 286 116 C 280 132, 252 132, 240 116 L 214 88 C 190 82, 110 82, 86 88 L 60 116 C 48 132, 20 132, 14 116 C 6 96, 30 44, 62 34 Z';
@@ -341,7 +334,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
   };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-hrig', 'is-off');
 
   const pool = doc.createElement('i'); pool.className = 'orr-hrig__pool';

@@ -18,6 +18,7 @@
 // the checks and probes read) and only POSITIONS those rows and draws the instrument behind them. The
 // rail is drawn once per layout; the Hand is one <g> turned about the arc's centre (a transform, no
 // repaint of the rail); nothing runs per frame at rest. Reduced motion puts the Hand on its station.
+import { ensureStyle } from '../kit/style.js';
 import { svg } from './svg.js';
 import { createSpring } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -72,14 +73,6 @@ html.sf-reduce-motion .orr-film__rail.is-arriving .orr-film__draw { animation:no
 @media (forced-colors: active) { .orr-film__rail { display:none; } }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 const INERT = Object.freeze({ attach() {}, choose() {}, layout() {}, relayBeam() {}, dispose() {} });
 const f = (n) => Math.round(n * 100) / 100;
 let gradSeq = 0;
@@ -98,7 +91,7 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
   const doc = (host && host.ownerDocument) || globalThis.document;
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
 
   const gradId = `orr-film-grad-${++gradSeq}`;
   const layer = svg('svg', { class: 'orr-svg orr-film__rail', 'aria-hidden': 'true', focusable: 'false' });

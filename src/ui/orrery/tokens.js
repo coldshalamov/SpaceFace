@@ -8,6 +8,7 @@
 // owner's Windows has animation effects off, and inheriting that silently stripped every effect in
 // the game once already (2026-09-20). Reduce is a choice the player makes in Settings.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectConsoleStandard } from './consoleStandard.js';
 
 export const ORRERY_STYLE_ID = 'sf-orrery-style';
@@ -233,8 +234,5 @@ export function injectOrrery(doc = globalThis.document) {
   // The console standard is the shared floor (focus, keycaps, figures, panels, keys, tables);
   // it lands before this sheet and before any screen's layout sheet, so every screen out-specifies it.
   injectConsoleStandard(doc);
-  const style = doc.createElement('style');
-  style.id = ORRERY_STYLE_ID;
-  style.textContent = ORRERY_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, ORRERY_STYLE_ID, ORRERY_CSS);
 }

@@ -10,6 +10,7 @@
 //
 // Instruments stay light over the world. Interactive sheets and receipts carry their own contrast.
 
+import { ensureStyle } from '../kit/style.js';
 import { VISOR_HUD_CSS } from './visorHudSkin.js';
 
 const STYLE_ID = 'sf-orrery-hud-skin';
@@ -356,12 +357,7 @@ html.sf-reduce-motion ${S} #hud .sf-discovery-plate { transition:opacity .2s lin
 /** Inject the skin once and switch it on for this document. Returns a function that switches it off. */
 export function applyOrreryHudSkin(doc = globalThis.document) {
   if (!doc || !doc.head || !doc.body) return () => {};
-  if (!doc.getElementById(STYLE_ID)) {
-    const style = doc.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = ORRERY_HUD_SKIN_CSS + VISOR_HUD_CSS;
-    doc.head.appendChild(style);
-  }
+  ensureStyle(doc, STYLE_ID, ORRERY_HUD_SKIN_CSS + VISOR_HUD_CSS);
   doc.body.dataset.hudSkin = 'orrery';
   return () => { if (doc.body.dataset.hudSkin === 'orrery') delete doc.body.dataset.hudSkin; };
 }

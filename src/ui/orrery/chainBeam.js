@@ -11,6 +11,7 @@
 // A chain that cannot run plays a faint preview of the run when the pointer rests on its ring, ending at
 // the reason it cannot. Under reduced motion the fill and the drain stay; nothing travels.
 
+import { ensureStyle } from '../kit/style.js';
 import { svg, arcD, ticksD, polar } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { reducedMotion } from './motion.js';
@@ -133,14 +134,6 @@ html.sf-reduce-motion .orr-svg :is(.orr-chain__upulse, .orr-chain__outpulse) { d
 html.sf-reduce-motion .orr-chain__rise { animation:none; opacity:1; }
 `;
 
-function injectStyle(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 const f = (n) => Math.round(n * 100) / 100;
 let pathSeq = 0;
 
@@ -149,7 +142,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
   const inert = { el: host, set() {}, relayout() {}, active: () => false, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   host.classList.add('orr-chain', 'is-off');
   const layer = svg('svg', { class: 'orr-svg', 'aria-hidden': 'true', focusable: 'false' });
   host.appendChild(layer);
