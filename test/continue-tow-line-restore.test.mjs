@@ -1,0 +1,188 @@
+// Continue a save taken mid-tow (owner report 2026-12-13): the autosave had his ship roped to shard 1 of a
+// fractured authored boulder. Every shard carried the parent's authoredBoulderId, so all four shared one
+// stable key; restore collapsed them into the first-listed shard and re-bound his line to a rock ~1 km away
+// at the saved rest length, which flung the ship to 700-1,300 u/s. This drives the worker's own host
+// (createSimTestHost = what wholeSimBrowserWorker runs): real cursor + F input to latch, the save owner's
+// serialize, then Continue as main sends it (game:load with the staged bytes, physicsPrep, flight), and
+// measures from the first tick after load. The save is rewritten into the old shape (one shared boulder
+// key on every shard row and physics row), because that is what the owner's autosave holds.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSimTestHost } from '../src/testing/simTestHost.js';
+import { captureDisplayedLineIdentity } from '../src/core/inputCapture.js';
+import { fnv1a } from '../src/save/checksum.js';
+
+const BOULDER = 'test_fractured_boulder';
+const dom = (d) => ({ kind: 'domEvent', d });
+const speed = (e) => Math.hypot(e.vel.x, e.vel.z);
+const slotOf = (s, id) => s.entities.get(id)?.data?.asteroidSlotId ?? null;
+const playerLines = (s) => Object.values(s.combat?.attachments?.byId || {})
+  .filter((a) => a && a.state === 'active' && a.ownerId === s.playerId);
+const physicsLinesFromPlayer = (host) => {
+  const owner = host.registry.get('physics')?._sg02;
+  if (!owner || !owner.attachments) return null;
+  return [...owner.attachments.values()].filter((a) => a.ownerId === host.state.playerId).length;
+};
+
+// Fresh Adventure; four shards of one fractured boulder, listed shard 0 first. Shard 0 sits ~900 u off;
+// the pilot latches shard 1, ~100 u away, with the real cursor and F.
+async function towShardAndSave() {
+  const host = await createSimTestHost({ seed: 4242 });
+  try {
+    const s = host.state;
+    const p = s.entities.get(s.playerId);
+    const sector = s.world.currentSectorId;
+    const clear = (a, from, to) => !s.entityList.some((e) => {
+      if (!e || !e.alive || e.id === p.id || !e.pos || e.type === 'projectile' || e.type === 'fx') return false;
+      const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, along = dx * Math.cos(a) + dz * Math.sin(a);
+      if (along < from || along > to) return false;
+      return Math.abs(-dx * Math.sin(a) + dz * Math.cos(a)) < (e.radius || 10) + 40;
+    });
+    const bearings = [0, Math.PI / 2, -Math.PI / 2, Math.PI, Math.PI / 4, -Math.PI / 4, 3 * Math.PI / 4, -3 * Math.PI / 4];
+    const near = bearings.find((a) => clear(a, -20, 160));
+    assert.notEqual(near, undefined, 'a clear bearing for the towed shard');
+    const far = bearings.find((a) => a !== near && clear(a, 850, 950)) ?? near + Math.PI;
+    const shard = (i, a, d) => host.runtime.spawn({ type: 'asteroid',
+      pos: { x: p.pos.x + Math.cos(a) * d, z: p.pos.z + Math.sin(a) * d },
+      radius: 10, mass: 320, hull: 120, hullMax: 120, collides: true, homeSectorId: sector,
+      flags: { persistent: true },
+      data: { typeId: 'ast_metallic', fieldId: 'f_test_shards', homeSectorId: sector, sectorId: sector,
+        authoredBoulderId: BOULDER, asteroidSlotId: `boulder:${BOULDER}:shard:${i}`,
+        isChunk: true, materialFragment: true, fractured: true, tetherPayload: true,
+        size: 10, oreHP: 120, oreHPMax: 120, yieldU: 4 } });
+    const shards = [shard(0, far, 900), shard(1, near, 100), shard(2, far, 940), shard(3, far + 0.3, 900)];
+    await host.step(5);
+    const towed = shards[1];
+    await host.step(1, dom({ type: 'mousemove', clientX: 700, clientY: 300, movementX: 1, movementY: 0, overFlightCanvas: true }),
+      dom({ type: 'cursorProjection', x: towed.pos.x, z: towed.pos.z }));
+    await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,
+      tetherAttachment: captureDisplayedLineIdentity(s) }));
+    await host.step(1, dom({ type: 'keyup', code: 'KeyF', pressed: false }));
+    await host.step(30);
+    assert.equal(s.player.tether.active, true, 'the pilot is roped before the save');
+    assert.equal(s.player.tether.targetId, towed.id, 'the line holds shard 1');
+    const line = playerLines(s)[0];
+    const ship = s.entities.get(s.playerId);
+    const saved = {
+      lineId: line.id, rest: line.restLength, shipSpeed: speed(ship),
+      dist: Math.hypot(towed.pos.x - ship.pos.x, towed.pos.z - ship.pos.z),
+      towedPos: { x: towed.pos.x, z: towed.pos.z }, savedTowedId: towed.id,
+    };
+    const envelope = JSON.parse(JSON.stringify(host.registry.get('save').serialize('auto')));
+    return { envelope, saved };
+  } finally { host.dispose(); }
+}
+
+// The shape the owner's autosave holds: every shard row and physics row named by the parent's key.
+function legacyShape(envelope, { dropSavedId = null } = {}) {
+  const data = envelope.data;
+  const rows = data.entities.persistent;
+  let shardRows = 0;
+  for (const row of rows) {
+    if (row?.data?.authoredBoulderId !== BOULDER) continue;
+    row.stableEntityKey = `boulder:${BOULDER}`;
+    const body = data.physics?.bodies?.[String(row.id)];
+    if (body) body.stableKey = `boulder:${BOULDER}`;
+    shardRows++;
+  }
+  assert.equal(shardRows, 4, 'all four shards are in the save envelope');
+  if (dropSavedId != null) {
+    data.entities.persistent = rows.filter((row) => row.id !== dropSavedId);
+    if (data.physics?.bodies) delete data.physics.bodies[String(dropSavedId)];
+    if (Array.isArray(data.physics?.bodyOrder)) data.physics.bodyOrder = data.physics.bodyOrder.filter((id) => String(id) !== String(dropSavedId));
+    // The envelope validator refuses a physics joint whose body row is gone; a consistent save
+    // without that body has no joint row either. The combat line and the mirror still name it.
+    for (const [id, joint] of Object.entries(data.physics?.attachments || {})) {
+      if (String(joint.targetId) !== String(dropSavedId) && String(joint.ownerId) !== String(dropSavedId)) continue;
+      delete data.physics.attachments[id];
+      data.physics.attachmentOrder = (data.physics.attachmentOrder || []).filter((x) => x !== id);
+    }
+  }
+  envelope.checksum = fnv1a(JSON.stringify(data));
+  return envelope;
+}
+
+async function continueSave(envelope) {
+  const host = await createSimTestHost({ seed: 4242, boot: null });
+  const loaded = [];
+  host.bus.on('save:loaded', (p) => loaded.push(p && p.slot));
+  host.bus.on('save:error', (p) => loaded.push('error:' + JSON.stringify(p)));
+  await host.send(0, { kind: 'mode', mode: 'loading' },
+    { kind: 'busEmit', emit: 'game:load', payload: { slot: 'auto', __laneStorage: { 'sf.save.auto': JSON.stringify(envelope) } } });
+  for (let i = 0; i < 400 && !loaded.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
+  assert.deepEqual(loaded, ['auto'], 'Continue loads the autosave');
+  // finalizeLoadedGame on main: physics.prepareBackend -> lane facade -> rpc physicsPrep.
+  let reply = await host.send(0, { kind: 'rpc', id: 'continue-prep', op: 'physicsPrep', args: { backend: 'rapier-dynamic' } });
+  for (let i = 0; i < 400 && !((reply && reply.rpcAcks) || []).some((a) => a.id === 'continue-prep'); i++) {
+    await new Promise((r) => setTimeout(r, 10));
+    reply = await host.send(0);
+  }
+  await host.send(0, { kind: 'mode', mode: 'flight' });
+  assert.equal(host.state.physicsRuntime?.diagnostics?.sg02Ready, true, 'the physics world is live after Continue');
+  return host;
+}
+
+// Two seconds from the first tick after load, one tick at a time.
+async function watch(host, ticks = 120) {
+  const s = host.state;
+  const ship = s.entities.get(s.playerId);
+  const tick0 = s.tick, pos0 = { x: ship.pos.x, z: ship.pos.z };
+  let maxSpeed = speed(ship);
+  const slots = new Set();
+  for (let i = 0; i < ticks; i++) {
+    await host.step(1);
+    maxSpeed = Math.max(maxSpeed, speed(ship));
+    for (const line of playerLines(s)) slots.add(slotOf(s, line.targetId));
+  }
+  return { maxSpeed, slots: [...slots], ticks: s.tick - tick0, moved: Math.hypot(ship.pos.x - pos0.x, ship.pos.z - pos0.z) };
+}
+
+test('Continue mid-tow on an old-shape save: the line holds the same shard, the ship is not slung, F lets go', async () => {
+  const { envelope, saved } = await towShardAndSave();
+  const host = await continueSave(legacyShape(envelope));
+  try {
+    const s = host.state;
+    const ship = s.entities.get(s.playerId);
+    const shards = s.entityList.filter((e) => e && e.alive !== false && e.data?.authoredBoulderId === BOULDER);
+    assert.equal(shards.length, 4, 'every shard comes back as its own body');
+    const lines = playerLines(s);
+    assert.equal(lines.length, 1, 'the saved line is restored');
+    const target = s.entities.get(lines[0].targetId);
+    assert.equal(target.data.asteroidSlotId, `boulder:${BOULDER}:shard:1`, 'the line holds the shard it held at save');
+    assert.ok(Math.hypot(target.pos.x - saved.towedPos.x, target.pos.z - saved.towedPos.z) < 1, 'at its saved place');
+    assert.equal(s.player.tether.active, true);
+    assert.equal(s.player.tether.targetId, target.id, 'the line mirror steers toward that shard');
+    assert.ok(Math.abs(lines[0].restLength - saved.rest) < 1e-6, 'the saved rest length');
+    const live = Math.hypot(target.pos.x - ship.pos.x, target.pos.z - ship.pos.z);
+    assert.ok(Math.abs(live - saved.dist) < 1, `the saved line geometry (${live.toFixed(1)} vs ${saved.dist.toFixed(1)})`);
+
+    const run = await watch(host);
+    assert.equal(run.ticks, 120, 'two seconds of simulation ran');
+    assert.deepEqual(run.slots, [`boulder:${BOULDER}:shard:1`], 'the line never holds another rock');
+    assert.ok(run.maxSpeed <= saved.shipSpeed + 15,
+      `no energy is injected: max ${run.maxSpeed.toFixed(1)} u/s vs ${saved.shipSpeed.toFixed(1)} u/s saved`);
+
+    await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,
+      tetherAttachment: captureDisplayedLineIdentity(s) }));
+    await host.step(1, dom({ type: 'keyup', code: 'KeyF', pressed: false }));
+    await host.step(3);
+    assert.equal(s.player.tether.active, false, 'one F tap lets go');
+    assert.equal(playerLines(s).length, 0, 'no line is left on the ship');
+  } finally { host.dispose(); }
+});
+
+test('Continue when the towed shard did not come back: the line is cut cleanly, never re-bound', async () => {
+  const { envelope, saved } = await towShardAndSave();
+  const host = await continueSave(legacyShape(envelope, { dropSavedId: saved.savedTowedId }));
+  try {
+    const s = host.state;
+    assert.equal(playerLines(s).length, 0, 'no line record on the ship');
+    assert.equal(s.player.tether.active, false, 'the line mirror is inactive');
+    const physicsLines = physicsLinesFromPlayer(host);
+    if (physicsLines != null) assert.equal(physicsLines, 0, 'no physics joint on the ship');
+    const run = await watch(host);
+    assert.equal(run.ticks, 120);
+    assert.equal(run.slots.length, 0, 'nothing is towed');
+    assert.ok(run.maxSpeed <= saved.shipSpeed + 15, `the ship is not slung: max ${run.maxSpeed.toFixed(1)} u/s`);
+  } finally { host.dispose(); }
+});

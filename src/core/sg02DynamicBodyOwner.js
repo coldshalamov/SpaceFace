@@ -57,7 +57,7 @@ import { oneFeelContact } from '../data/swarmFeelProfile.js';
 import { isAnchoredPhysicalBody } from './physicalResponse.js';
 import { resolveCraftProportions } from './craftProportions.js';
 import { frameToGlobal, globalToFrame } from './coordinates.js';
-import { stableEntityKeyOf } from './stableEntityIdentity.js';
+import { stableEntityKeyOf, legacyStableEntityKeyOf } from './stableEntityIdentity.js';
 import { occupantGenerationOf } from './entity.js';
 import { loadRapierCompatRuntime, orchardRapierBaseline } from './rapierCompatRuntime.js';
 import { createOrchardNativeLane } from './anvilOrchardCollarQuery.js';
@@ -1020,7 +1020,8 @@ export class Sg02DynamicBodyOwner {
       else stableEntities.set(key, entity);
     }
     for (const [savedId, saved] of rows) {
-      let id = remap ? remap.get(savedId) : null;
+      const remapped = remap ? remap.get(savedId) : null;
+      let id = remapped;
       if (id == null && saved.stableKey) id = stableEntities.get(saved.stableKey)?.id ?? null;
       if (id == null) id = savedId;
       if (id == null) continue;
@@ -1029,8 +1030,11 @@ export class Sg02DynamicBodyOwner {
       if (!entity || entity.alive === false || !rec.spec.dynamic
         || !original || !entities.includes(entity) || original.life !== entity.occupantGeneration
         || original.spec !== entity.physicsBody || original.data !== entity.data) continue;
+      // A row from before the shard key split names a shard by its parent boulder's key; the
+      // explicit remap already proved which body it is, so that old key still matches it.
       if ((saved.entityType && entity.type !== saved.entityType)
-        || (saved.stableKey && stableEntityKeyOf(entity) !== saved.stableKey)) continue;
+        || (saved.stableKey && stableEntityKeyOf(entity) !== saved.stableKey
+          && !(remapped != null && legacyStableEntityKeyOf(entity) === saved.stableKey))) continue;
       if (!remap && (!Number.isSafeInteger(saved.sourceLife) || saved.sourceLife <= 0
         || occupantGenerationOf(entity) !== saved.sourceLife)) continue;
       const episode = saved.contactEpisode;
@@ -7669,8 +7673,19 @@ function resolveRestoredBodyId(savedId, restore, stableEntities) {
   const key = String(savedId);
   let id = restore.remap ? restore.remap.get(key) : null;
   const row = restore.rows && restore.rows.get(key);
-  if (id == null && row && row.stableKey) id = stableEntities.get(row.stableKey)?.id ?? null;
-  if (id == null) id = key;
+  // With a save remap, a line endpoint is the body the remap names (the same proof combat
+  // restores its line record through) or a durable world record found by its own key. An
+  // endpoint the load did not bring back is not restored: falling back to a raw id or a
+  // shared key welded a towed rock's line onto a different rock and slung the ship.
+  if (restore.remap) {
+    if (id == null && row && typeof row.stableKey === 'string' && row.stableKey.startsWith('world:')) {
+      id = stableEntities.get(row.stableKey)?.id ?? null;
+    }
+    if (id == null) return null;
+  } else {
+    if (id == null && row && row.stableKey) id = stableEntities.get(row.stableKey)?.id ?? null;
+    if (id == null) id = key;
+  }
   return typeof id === 'string' && /^-?\d+$/.test(id) ? Number(id) : id;
 }
 

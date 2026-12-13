@@ -9548,7 +9548,9 @@ export const save = {
           if (!saved || typeof saved !== 'object') continue;
           const recordId = saved.data && saved.data.worldRecordId;
           if (recordId != null) incomingRecordIds.add(recordId);
-          const stableKey = saved.stableEntityKey || stableEntityKeyOf(saved);
+          // Derive the key from the row's own data: rows written before shard keys split
+          // carry one shared boulder key for every shard of a fractured boulder.
+          const stableKey = stableEntityKeyOf(saved) || saved.stableEntityKey;
           if (stableKey) incomingStableKeys.add(stableKey);
         }
         const staleIds = [];
@@ -9647,7 +9649,7 @@ export const save = {
       // Stable identity names one world thing, not a generation of copies. Envelopes written
       // before the dormant-row consume fix can already carry duplicate generations; collapse
       // them onto the first restored carrier while preserving their id remap for references.
-      const stableKey = spec.stableEntityKey || stableEntityKeyOf(spec);
+      const stableKey = stableEntityKeyOf(spec) || spec.stableEntityKey;
       if (stableKey) {
         if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
         const carrier = this._restoreStableEntityCarriers.get(stableKey);
