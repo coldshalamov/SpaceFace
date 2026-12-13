@@ -15,6 +15,7 @@
 // The HUD READS state for display and never mutates sim state (§5, §0.6).
 
 import { drawnBodyForId, massTag } from './line/model.js';
+import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
 import { lineBodyMassT } from './lineRelation.js';
 import { adventureSenseFor, mirrorAdventureSense } from '../ai/adventureSenses.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
@@ -1436,44 +1437,47 @@ const MASSLINE_HEAD_LABELS = Object.freeze({
 });
 
 /**
+ * The line's ONE load envelope as the HUD reads it: the player mirror's tensionEstimate
+ * (attachments.js loadRatio, smoothed for display — measured tension and stored blade/brace load
+ * against the rating the break uses, fitted spool and Line Class included). 1 is the rating, the
+ * point past which the line fails. The remote snare/bridle mirror publishes no estimate and keeps
+ * its own strain read.
+ */
+export function masslineEnvelopeReading(tether) {
+  const reading = tether && Number.isFinite(tether.tensionEstimate) ? tether.tensionEstimate
+    : (tether && tether.strain);
+  return Number.isFinite(reading) ? Math.max(0, reading) : 0;
+}
+
+/**
  * Resolve the truthful Massline status copy from the gameplay-owned tether mirror.
- * Normal-load strain remains useful telemetry but is not a failure alarm. STRAINED/CRITICAL and
- * warning color are reserved for explicitly breakable, extreme-overload operations.
+ *
+ * warn is the rope ring's alarm, and it trips where the rope itself sings: the envelope reading at
+ * LINE_ENVELOPE.warnRatio (three quarters of the rating), the same point the LINE pill
+ * (line/model.js LINE_LOAD_WARN_ON) and the authority's tether:nearBreak cue use. It warns on ANY
+ * line, not only the automaticBreakAllowed endpoints: stored load (a braced recoil, a Monofilament
+ * cut) parts an ordinary line through the same envelope (masslineController.stepLineEnvelope), so a
+ * ring that waited for the break flag stayed calm while the pill and the cue sang.
  *
  * WHY THE ORDINARY BRANCHES DO NOT KEY OFF tether.strain ALONE.
  *
  * tether.strain is the honest physical ratio lastTension / breakTension, and for tether_standard
  * breakTension is 10500000 (src/data/combatDefs.js:234) because the Massline is deliberately
  * near-unbreakable. Measured with scripts/probe-tether-visual-drive.mjs (640-mass asteroid latched,
- * full main thrust opposing the line for 240 ticks, line HELD) strain peaks at ~1e-4. So the two
- * ordinary branches below used to read `strain > 0.85` / `strain > 0.6` and those halves were
- * unreachable dead code — the status line was saved only by its phase fallback, and any operation
- * that produced load without the sim naming a phase read as a bare LOCKED.
- *
- * The fix is NOT to rescale strain (the envelope is a protected hand-tuned value, build plan §3.5
- * row 2). It is to key onto tether.load / tether.phase, the presentation-oriented signals that
- * actually vary in play (same probe: load 0 → 0.55, phase slack → capture → loaded). This mirrors
- * what src/render/vfx.js:3337-3338 already does for the cable.
- *
- * The break read is the line's ONE load envelope as the break authority grades it: the player
- * mirror's tensionEstimate (attachments.js loadRatio — tension and stored blade/brace load against
- * the rating the break uses, fitted spool and Line Class included). The remote snare/bridle mirror
- * publishes no estimate and keeps its own strain read. It survives in two places, both legitimate:
- *   - the automaticBreakAllowed branches, the engineered extreme-load endpoint where the load
- *     genuinely can approach the envelope and CRITICAL/STRAINED is a real alarm;
- *   - as an UPPER escape hatch on the ordinary branches, so that if the load ever does climb
- *     it still overtakes the presentation read rather than being ignored.
+ * full main thrust opposing the line for 240 ticks, line HELD) strain peaks at ~1e-4, so a strain
+ * gate never fires. The working words key onto tether.load / tether.phase, the presentation signals
+ * that actually vary in play (same probe: load 0 → 0.55, phase slack → capture → loaded), the same
+ * read src/render/vfx.js:3337-3338 uses for the cable. The envelope reading is the upper escape
+ * hatch: a line singing at its warn ratio reads HIGH LOAD whatever its phase.
  */
 export function masslineTetherStatus(tether) {
-  const reading = tether && Number.isFinite(tether.tensionEstimate) ? tether.tensionEstimate
-    : (tether && tether.strain);
-  const envelope = Number.isFinite(reading) ? Math.max(0, reading) : 0;
+  const envelope = masslineEnvelopeReading(tether);
+  const singing = envelope >= LINE_ENVELOPE.warnRatio;
   // Saves written before tether.load existed degrade to the envelope read rather than reporting 0.
   const load = Number.isFinite(tether && tether.load)
     ? Math.max(0, Math.min(1, tether.load))
     : Math.min(1, envelope);
   const phase = (tether && tether.phase) || 'slack';
-  const automaticBreakAllowed = tether && tether.automaticBreakAllowed === true;
   const operation = tether && tether.reeling
     ? 'REELING'
     : tether && tether.payingOut
@@ -1482,23 +1486,21 @@ export function masslineTetherStatus(tether) {
         ? 'LINE CONTROL'
         : '';
   let status;
-  if (automaticBreakAllowed && envelope > 0.85) status = 'CRITICAL';
-  else if (automaticBreakAllowed && envelope > 0.6) status = 'STRAINED';
-  else if (tether && tether.kind === 'transverse_snare' && phase === 'deploying') status = 'DEPLOYING';
+  if (tether && tether.kind === 'transverse_snare' && phase === 'deploying') status = 'DEPLOYING';
   else if (tether && tether.kind === 'transverse_snare' && phase === 'armed') status = 'ARMED';
   else if (tether && tether.kind === 'transverse_snare' && phase === 'caught') status = 'CAUGHT';
   else if (tether && tether.kind === 'twin_bridle'
-      && (phase === 'overload' || load > TETHER_STATUS_HIGH_LOAD || envelope > 0.85)) status = 'HIGH LOAD';
+      && (phase === 'overload' || load > TETHER_STATUS_HIGH_LOAD || singing)) status = 'HIGH LOAD';
   else if (tether && tether.kind === 'twin_bridle') status = 'LINKED';
-  else if (phase === 'overload' || load > TETHER_STATUS_HIGH_LOAD || envelope > 0.85) {
+  else if (phase === 'overload' || load > TETHER_STATUS_HIGH_LOAD || singing) {
     status = operation ? `${operation} · HIGH LOAD` : 'HIGH LOAD';
-  } else if (phase === 'loaded' || load > TETHER_STATUS_LOADED_LOAD || envelope > 0.6) {
+  } else if (phase === 'loaded' || load > TETHER_STATUS_LOADED_LOAD) {
     status = operation ? `${operation} · LOADED` : 'LOADED';
   } else status = operation || 'LOCKED';
   const headLabel = MASSLINE_HEAD_LABELS[tether && tether.headId] || '';
   return {
     text: headLabel ? `${headLabel} · ${status}` : status,
-    warn: automaticBreakAllowed && envelope > 0.6,
+    warn: singing,
   };
 }
 
@@ -2406,13 +2408,17 @@ export function createHud(ctx, alerts) {
     });
   }
 
-  // ---- Travel Burn instrument (atlas D5 / W1-6 / W1-9) -----------------------------------------
-  // The visible tether ring and HUD state remain shared with the ORRERY Cluster.
+  // ---- the rope ring around the ship ------------------------------------------------------------
+  // The arc fills to the line's working load (the phase read) and, past that, to its load envelope,
+  // so a full arc is the rating the line fails at. It turns to the danger colour where the rope
+  // itself sings (masslineTetherStatus: LINE_ENVELOPE.warnRatio, on any line that can part), the
+  // same point as the LINE pill and the tether:nearBreak cue.
   function updateTetherFeedback(tether, latching, ml) {
     if (latching && tether) {
       const status = masslineTetherStatus(tether);
       setAttr(root, 'data-tether', status.warn ? 'strain' : 'latched');
-      const load = ml && Number.isFinite(ml.load) ? Math.max(0, Math.min(1, ml.load)) : 0;
+      const working = ml && Number.isFinite(ml.load) ? ml.load : 0;
+      const load = Math.max(0, Math.min(1, Math.max(working, masslineEnvelopeReading(tether))));
       setAttr(tetherArc, 'stroke-dasharray', `${(load * 67).toFixed(1)} 200`);
       return;
     }

@@ -23,6 +23,7 @@ import { audio } from '../src/audio/audioSystem.js';
 import { HAPTIC_VERB_PULSES, createGamepad } from '../src/systems/gamepad.js';
 import { createBus } from '../src/core/eventBus.js';
 import { masslineTetherStatus } from '../src/ui/hud.js';
+import { LINE_ENVELOPE } from '../src/core/constraints/masslineController.js';
 import { FIRST_USE_LINE } from '../src/ui/hudAttention.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
@@ -384,15 +385,27 @@ test('FB-013: each of the four heads has a status row for its working and standb
     });
     assert.equal(standby.text, slack, `${headId} names its standby`);
   }
-  // The extreme-load alarm keeps precedence over head copy. It reads the line's one load envelope
-  // (tensionEstimate, graded against the Line-Class-scaled rating the break uses), not the
-  // unscaled tension strain the mirror also carries.
-  const critical = masslineTetherStatus({
+  // The rope ring's alarm reads the line's one load envelope (tensionEstimate, graded against the
+  // Line-Class-scaled rating the break uses), not the unscaled tension strain the mirror also
+  // carries, and trips at the envelope's warn ratio — where the LINE pill and tether:nearBreak sing.
+  const singing = masslineTetherStatus({
     active: true, headId: 'tractor', kind: 'tractor', phase: 'overload',
     strain: 0.3, tensionEstimate: 0.9, load: 1, automaticBreakAllowed: true,
   });
-  assert.equal(critical.text, 'TRACTOR · CRITICAL');
-  assert.equal(critical.warn, true);
+  assert.equal(singing.text, 'TRACTOR · HIGH LOAD');
+  assert.equal(singing.warn, true);
+  // Stored load (a braced recoil, a Monofilament cut) parts an ordinary line too, so the ring warns
+  // on a line the break flag does not cover, at the same ratio.
+  const storedLoad = masslineTetherStatus({
+    active: true, headId: 'monofilament_sweep', kind: 'monofilament_sweep', phase: 'loaded',
+    strain: 0, tensionEstimate: LINE_ENVELOPE.warnRatio, load: 0.55, automaticBreakAllowed: false,
+  });
+  assert.equal(storedLoad.warn, true, 'an ordinary line warns at the envelope warn ratio');
+  const underWarn = masslineTetherStatus({
+    active: true, headId: 'tractor', kind: 'tractor', phase: 'loaded',
+    strain: 0, tensionEstimate: LINE_ENVELOPE.warnRatio - 0.01, load: 0.55, automaticBreakAllowed: true,
+  });
+  assert.equal(underWarn.warn, false, 'below the warn ratio the ring stays calm');
   const scaledClear = masslineTetherStatus({
     active: true, headId: 'tractor', kind: 'tractor', phase: 'loaded',
     strain: 0.9, tensionEstimate: 0.3, load: 0.55, automaticBreakAllowed: true,

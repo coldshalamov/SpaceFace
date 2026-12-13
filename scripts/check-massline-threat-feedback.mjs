@@ -174,19 +174,22 @@ function assertExtremeLoadWarnsEndToEnd() {
   assert.equal(h.alerts.length, 1, 'end-to-end threat must reach the HUD as one alert');
 }
 
-// 7. Persistent tether status copy follows the same mirrored authority: ordinary high load is
-//    factual and calm; explicit extreme-overload operations recover warning language and color.
+// 7. The rope ring's alarm follows the line's one load envelope: a line that reads under the
+//    envelope's warn ratio is factual and calm whatever its phase, and ANY line singing at the warn
+//    ratio warns — stored load parts an ordinary line too, so the break flag does not gate the ring.
+//    STRAINED/CRITICAL copy is gone: nothing on the live route drew it.
 function assertHudCopyMatchesBreakAuthority() {
   const ordinary = masslineTetherStatus({
     active: true,
     phase: 'overload',
     strain: 4,
+    tensionEstimate: 0.4,
     automaticBreakAllowed: false,
   }, true);
   assert.equal(ordinary.text, 'HIGH LOAD');
   assert.doesNotMatch(ordinary.text, /ORBIT ASSIST/,
     'internal orbit correction must not add another player-facing HUD announcement');
-  assert.equal(ordinary.warn, false);
+  assert.equal(ordinary.warn, false, 'the unscaled tension strain never trips the ring; the envelope does');
   assert.doesNotMatch(ordinary.text, /STRAINED|CRITICAL/,
     'ordinary load copy must not imply impending failure');
 
@@ -194,6 +197,7 @@ function assertHudCopyMatchesBreakAuthority() {
     active: true,
     phase: 'overload',
     strain: 4,
+    tensionEstimate: 0.4,
     reeling: true,
     automaticBreakAllowed: false,
   });
@@ -221,14 +225,17 @@ function assertHudCopyMatchesBreakAuthority() {
       `${headId} identity must not manufacture a break warning`);
   }
 
-  const extreme = masslineTetherStatus({
-    active: true,
-    phase: 'overload',
-    tensionEstimate: 0.9,
-    automaticBreakAllowed: true,
-  });
-  assert.equal(extreme.text, 'CRITICAL');
-  assert.equal(extreme.warn, true);
+  for (const automaticBreakAllowed of [true, false]) {
+    const singing = masslineTetherStatus({
+      active: true,
+      phase: 'loaded',
+      tensionEstimate: 0.9,
+      automaticBreakAllowed,
+    });
+    assert.equal(singing.text, 'HIGH LOAD');
+    assert.equal(singing.warn, true,
+      `a line singing past the envelope warn ratio warns (automaticBreakAllowed ${automaticBreakAllowed})`);
+  }
 }
 
 // ---- harness (mirrors check-massline-release-feedback.mjs) ----
