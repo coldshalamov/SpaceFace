@@ -1862,7 +1862,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           && !state.ui?.docked && !flightVeilHeld() && !worldHoldPlateVisible();
         if (!paceActive) hitchRecorder.interruptFlightTiming();
         if (renderedSnapshot || diagnostics.stepsThisFrame > 0) {
-          const hitchCostStart = measureNow();
+          const sampledAt = measureNow();
           const laneSample = simulationRunner.getFrameTruthSample?.(frameTruthLaneScratch) || null;
           const renderInfo = state.render && state.render.diagnostics
             ? state.render.diagnostics.info : null;
@@ -1984,7 +1984,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             sample.sector = state.world && state.world.currentSectorId != null
               ? String(state.world.currentSectorId) : null;
           }
-          hitchRecorder.observeFrame(sample, hitchCostStart);
+          hitchRecorder.observeFrame(sample, sampledAt);
         }
         // In the same `finally` as recordFrameCallback so a frame that threw still closes its
         // counter frame. Without this an error would fold two frames' counts into one and
@@ -2002,8 +2002,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         if (frame._tailErrs <= 20) console.error('[loop] frame tail error:', tailErr);
         else if (frame._tailErrs === 21) console.error('[loop] further frame tail errors suppressed');
       }
-      // 1 Hz flight recorder: dev-only, never sampled in a player bundle.
-      if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) captureWitness();
     }
 
     try {
@@ -2056,6 +2054,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   if (suspended && diagnostics.suspendCount === 0) {
     setAudioLifecycle('suspendForLifecycle', 'startup');
   }
+  // The 1 Hz flight recorder beats on its own clock, never from the frame loop: it must keep
+  // sampling when frames stop, to report the stall. Dev-only; a player bundle never samples it.
   if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof globalThis.window !== 'undefined') {
     witness.startClock(captureWitness, globalThis.window);
   }

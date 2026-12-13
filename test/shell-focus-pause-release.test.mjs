@@ -260,18 +260,30 @@ test('native occlusion pauses without DOM blur and native focus resumes without 
   lane.close();
 });
 
-test('a silent pose hold records the actual pause owner while world submissions continue', async () => {
+// The 1 Hz flight recorder beats on its own interval clock, not from the frame loop. Hand the
+// runner a window whose setInterval the test drives, one beat per ~1 s of frames.
+function installWitnessClock(t) {
+  const clock = { beat: null, frames: 0 };
+  globalThis.window = { setInterval(fn) { clock.beat = fn; return 1; }, clearInterval() { clock.beat = null; } };
+  t.after(() => { delete globalThis.window; });
+  clock.frame = (h) => { h.frame(); if (++clock.frames % 59 === 0) clock.beat?.(); };
+  return clock;
+}
+
+test('a silent pose hold records the actual pause owner while world submissions continue', async (t) => {
   const state = createState({
     playerId: 1, render: { worldSubmittedFrames: 0 },
     entities: new Map([[1, { pos: { x: 10, z: 20 }, vel: { x: 200, z: 0 } }]]),
   });
+  const clock = installWitnessClock(t);
   const h = await createHarness({ state });
+  assert.equal(typeof clock.beat, 'function', 'the witness runs on its own clock');
   const reports = [];
   const original = console.info;
   console.info = (prefix, payload) => { if (prefix === '[world-motion-hold]') reports.push(JSON.parse(payload)); };
   try {
     h.shell({ state: 'foreground-occluded', sequence: 1, reason: 'blur' });
-    for (let i = 0; i < 180; i++) h.frame();
+    for (let i = 0; i < 180; i++) clock.frame(h);
     assert.equal(reports.length, 1, 'repeated held frames produce one bounded report');
     assert.equal(reports[0].clockScale, 0);
     assert.equal(reports[0].pauseRequests[FOCUS_LOSS_TIME_SOURCE].scale, 0);
@@ -281,19 +293,20 @@ test('a silent pose hold records the actual pause owner while world submissions 
   } finally { console.info = original; h.controller.stop(); h.lane.close(); }
 });
 
-test('ordinary movement and a resting ship do not report a motion hold', async () => {
+test('ordinary movement and a resting ship do not report a motion hold', async (t) => {
   const player = { pos: { x: 10, z: 20 }, vel: { x: 200, z: 0 } };
   const state = createState({
     playerId: 1, render: { worldSubmittedFrames: 0 }, entities: new Map([[1, player]]),
   });
+  const clock = installWitnessClock(t);
   const h = await createHarness({ state });
   let reports = 0;
   const original = console.info;
   console.info = (prefix) => { if (prefix === '[world-motion-hold]') reports++; };
   try {
-    for (let i = 0; i < 180; i++) { player.pos.x++; state.simTime += 1 / 60; h.frame(); }
+    for (let i = 0; i < 180; i++) { player.pos.x++; state.simTime += 1 / 60; clock.frame(h); }
     player.vel.x = 0;
-    for (let i = 0; i < 180; i++) h.frame();
+    for (let i = 0; i < 180; i++) clock.frame(h);
     assert.equal(reports, 0);
   } finally { console.info = original; h.controller.stop(); h.lane.close(); }
 });

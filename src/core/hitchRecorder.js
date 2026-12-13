@@ -836,7 +836,7 @@ export function ensureHitchRecorder(state, options = {}) {
 
   // Development detail from the same sample: crowd rates, host memory and the recorder's own cost
   // ride into the frame-truth trace row, and a 750 ms frame arms the full report.
-  function noteFrameDetail(sample, hitchMs, started) {
+  function noteFrameDetail(sample, hitchMs, started, enteredAt) {
     rollRateCounters(started);
     pollHostMemory(started);
     if (!(shell && typeof shell.perfMetrics === 'function') && Number.isFinite(sample.heapMB)) {
@@ -859,7 +859,7 @@ export function ensureHitchRecorder(state, options = {}) {
       // Let this callback finish ingesting the hitch frame before the rare export copies the ring.
       setTimeout(() => { void recorder.capture('auto-frame-over-750ms', { frameMs: hitchMs, wallMs: sample.wallMs }); }, 0);
     }
-    pushCost(clock() - started);
+    pushCost(clock() - enteredAt);
   }
 
   const recorder = {
@@ -876,12 +876,13 @@ export function ensureHitchRecorder(state, options = {}) {
       paceCount = 0;
     },
 
-    // The one per-frame entry. `startedAt` is the frame's stamp taken before the sample was built,
-    // so the development cost column covers assembly plus ingest. A player bundle reads the sample
-    // into the ring and the proof and writes nothing back into it.
-    observeFrame(sample, startedAt) {
+    // The one per-frame entry. `frameAt` is the frame's wall stamp on the caller's clock. A player
+    // bundle reads the sample into the ring and the proof and writes nothing back into it; a dev
+    // build also times this ingest on the recorder's own clock for the trace's cost column.
+    observeFrame(sample, frameAt) {
       if (destroyed || !sample) return;
-      const started = Number.isFinite(startedAt) ? startedAt : clock();
+      const enteredAt = frameTruth ? clock() : 0;
+      const started = Number.isFinite(frameAt) ? frameAt : clock();
       const programs = Number.isFinite(sample.programCount) ? sample.programCount : 0;
       if (lastProgramCount >= 0 && programs > lastProgramCount) {
         ringCtx.programDelta = programs - lastProgramCount;
@@ -904,7 +905,7 @@ export function ensureHitchRecorder(state, options = {}) {
       updateGpuSource();
       noteRingFrame(sample, hitchMs, started);
       noteProofFrame(sample, started);
-      if (frameTruth) noteFrameDetail(sample, hitchMs, started);
+      if (frameTruth) noteFrameDetail(sample, hitchMs, started, enteredAt);
     },
 
     writeRing(reason = 'manual') { return writeRingReport(reason); },
