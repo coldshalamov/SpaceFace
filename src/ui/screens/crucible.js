@@ -75,7 +75,7 @@ import { SURVIVAL_UNLOCK_CATALOG } from '../../data/survivalUnlocks.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { createCruciblePreparation, createSwarmPlayFront } from '../orrery/cruciblePreparation.js';
 import { powerStripEntries } from '../powerRail.js';
-import { createHeldRanksStrip, heldRankEntries } from '../pilotCards.js';
+import { heldRankEntries } from '../pilotCards.js';
 import { pickBuildName, SWARM_BUILD_NAMES } from '../../data/swarmRanks.js';
 import { encodeSwarmCourse, decodeSwarmCourse } from '../../data/swarmQuickStart.js';
 import { queueSwarmRetryCounter } from '../swarmTeaching.js';
@@ -176,8 +176,8 @@ import { comboSummary } from '../../systems/stuntCombo.js';
 import { el, settle, stamp, cue } from '../kit/index.js';
 import { renderResultsSheet, resultsSheetModel } from './resultsSheet.js';
 import { counted, pluralWord } from '../numberFormat.js';
-import { KILN_WAGERS, kilnRunOverLine } from '../../data/swarmCourseCast.js';
-import { otherDoorHint } from '../../data/barks.js';
+import { KILN_WAGERS } from '../../data/swarmCourseCast.js';
+import { runOverLine } from '../../data/barks.js';
 import { createBrandMark } from '../brandMark.js';
 import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
 
@@ -4166,20 +4166,12 @@ function endRunOverFilm(rootEl, ctx) {
   if (skipWord) skipWord.hidden = true;
 }
 
-// Two-ink portrait cut for the existing mark seat. No image request at death.
-function kilnPortrait() {
-  const mark = el('span', 'sf-mark sf-mark--death sf-runover__kiln-face');
-  mark.setAttribute('role', 'img');
-  mark.setAttribute('aria-label', 'Madame Kiln');
-  mark.innerHTML = '<svg viewBox="0 0 96 96" width="100%" height="100%" aria-hidden="true">'
-    + '<path fill="#f2b950" d="M46 2 86 15 95 56 74 91 24 94 3 62 8 21Z"/>'
-    + '<path fill="#211619" d="M6 67 23 51 14 34 29 35 14 15 39 22 40 1 51 16 72 6 64 20 83 21 71 35 78 45 73 68 88 70 68 90H29L9 79 28 69 25 57Z"/>'
-    + '<path fill="#f8d4a2" d="M34 35 56 23 71 36 65 58 53 72 43 69 30 51Z"/>'
-    + '<path fill="#211619" d="M24 37 49 41 77 33 74 46 59 51 53 46 52 56 46 55 48 46 40 52 29 48Z"/>'
-    + '<path fill="#f25b42" d="M33 41 44 44 38 47ZM58 42 70 39 64 46ZM38 58 61 55 49 64ZM22 53 28 55 27 70 21 64Z"/>'
-    + '<path fill="none" stroke="#f8d4a2" stroke-width="3" d="M22 45Q7 64 40 63M34 76 44 89M70 70 57 88"/>'
-    + '<circle cx="40" cy="63" r="4" fill="#f2b950"/></svg>';
-  return mark;
+// The Run Over plate's hero words (headline, figures, labels, the keys) are set in capitals on
+// purpose, in the stencil face; the type governor (orrery/typeGovernor.js) lifts sheet-forced
+// capitals everywhere else on #screens, so these opt out of it.
+function keepInk(node) {
+  if (node && node.dataset) node.dataset.typeInk = 'keep';
+  return node;
 }
 
 export const crucibleResultsScreen = {
@@ -4559,11 +4551,11 @@ export const crucibleResultsScreen = {
     rootEl.dataset.plate = 'reading';
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
-    const title = el('h1', 'sf-runover__title', 'Run over');
+    const title = keepInk(el('h1', 'sf-runover__title', 'Run over'));
     plate.appendChild(title);
     const note = el('p', 'sf-runover__note', 'Reading the run back…');
     plate.appendChild(note);
-    const foot = el('div', 'sf-runover__foot');
+    const foot = keepInk(el('div', 'sf-runover__foot'));
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
     again.dataset.action = 'again';
@@ -4623,17 +4615,21 @@ export const crucibleResultsScreen = {
     }
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
-    const headWrap = el('header', `sf-runover__head${kind === 'defeat' ? ' sf-runover__head--defeat' : ''}`);
-    headWrap.appendChild(kind === 'defeat' ? kilnPortrait() : createBrandMark(doc, 'death'));
+    const headWrap = el('header', 'sf-runover__head');
+    // The punk smiley sprays onto every ending, win or lose: the game's own tag, never a portrait.
+    headWrap.appendChild(createBrandMark(doc, 'death', { spray: true }));
     const headCopy = el('div', 'sf-runover__head-copy');
-    const title = el('h1', 'sf-runover__title', RUN_OVER_TITLES[kind] || RUN_OVER_TITLES.defeat);
+    const title = keepInk(el('h1', 'sf-runover__title', RUN_OVER_TITLES[kind] || RUN_OVER_TITLES.defeat));
     title.id = 'sf-crucible-results-title';
     headCopy.appendChild(title);
-    // Kiln gets one line. The receipt below names the actual killer.
+    // One line, said to the pilot (barks.js runOverLine). The receipt below names the actual killer.
     const lead = el('p', 'sf-runover__kiln');
     lead.appendChild(el('span', 'sf-runover__quote', runOverLine(result, kind)));
     const bestMomentLine = runOverBestMomentLine(result);
     if (bestMomentLine) lead.appendChild(el('span', 'sf-runover__best', bestMomentLine));
+    // The best chain rides the same quiet line (it left the verdict, which stays four to six words).
+    const chain = Number(result && result.bestChain) || 0;
+    if (chain >= 2) lead.appendChild(el('span', 'sf-runover__chain', `Best chain ${chain}`));
     const bet = result.kilnWager;
     const offer = bet && KILN_WAGERS.find(item => item.id === bet.id);
     if (offer) lead.appendChild(el('span', 'sf-runover__best sf-runover__wager',
@@ -4642,11 +4638,10 @@ export const crucibleResultsScreen = {
       'Cargo lost · ' + result.cargoShattered + (result.cargoShattered === 1 ? ' unit shattered' : ' units shattered')));
     headCopy.appendChild(lead);
     if (result.recordRules?.mode === 'practice') headCopy.appendChild(el('p', 'sf-runover__note', 'Practice run. No ranked score or rewards.'));
-    else if (kind === 'retired') headCopy.appendChild(el('p', 'sf-runover__note', 'Ended early, so this run is unranked.'));
     headWrap.appendChild(headCopy);
     plate.appendChild(headWrap);
 
-    const figs = el('div', 'sf-runover__figures');
+    const figs = keepInk(el('div', 'sf-runover__figures'));
     let profile = null;
     try { profile = loadCrucibleMeta(); } catch { profile = null; }
     const deltas = runOverFigureDeltas(result, profile);
@@ -4676,7 +4671,7 @@ export const crucibleResultsScreen = {
     const rows = el('div', 'sf-runover__rows');
     const row = (label, main, detail = '', teach = null) => {
       const r = el('div', 'sf-runover__row');
-      r.appendChild(el('p', 'sf-runover__label', label));
+      r.appendChild(keepInk(el('p', 'sf-runover__label', label)));
       const body = el('div', 'sf-runover__body');
       body.appendChild(el('p', 'sf-runover__main', main));
       if (detail) body.appendChild(el('p', 'sf-runover__detail', detail));
@@ -4708,10 +4703,10 @@ export const crucibleResultsScreen = {
     const ship = Array.isArray(player?.ownedShips) ? player.ownedShips[player.activeShipIndex || 0] : null;
     const hullId = result.swarmBuild?.hullId || result.openingEquipment?.hullId || ship?.defId || lastCrucibleSetup()?.hullId || null;
     const hullName = (SHIPS.find((s) => s.id === hullId) || {}).name || null;
-    // The build panel (fh2-content-first-hour-run-over-build-and-again): the build you made as
-    // the trophy — its sayable name, the ranked cards with pips (or, holding none ranked, the
-    // run's draft picks as plain words), the feats this run earned, and the last hits as one
-    // line. The hull-and-branches line stays inside it as the way into this run's Pilot Tree.
+    // The build, as ONE line (fh2-x-title-and-run-over): its sayable name (the ranked commitment,
+    // else the settled build name) ahead of the hull, gun and branches — the line is the way into
+    // this run's Pilot Tree when the run took nodes. Under it, quiet: the feats this run earned and
+    // the last hits.
     const gunId = runOverFinalGunId(result, ship);
     const buildText = runOverBuildLine(pilot, hullName, gunId ? weaponDisplayName(gunId) : null);
     const panelModel = runOverBuildPanelModel(result, {
@@ -4719,27 +4714,20 @@ export const crucibleResultsScreen = {
       pilot,
       featsEarned: runOverFeatTrackerFor(ctx?.bus)?.feats() ?? null,
     });
+    const buildLine = panelModel.name && !buildText.startsWith(panelModel.name)
+      ? `${panelModel.name} · ${buildText}` : buildText;
     const buildRow = el('div', 'sf-runover__row sf-runover__row--build sf-runover__buildpanel');
-    buildRow.appendChild(el('p', 'sf-runover__label', 'Your build'));
+    buildRow.appendChild(keepInk(el('p', 'sf-runover__label', 'Your build')));
     const buildBody = el('div', 'sf-runover__body');
-    buildBody.appendChild(el('p', 'sf-runover__buildpanel-name', panelModel.name || buildText));
     if (pilot && Array.isArray(pilot.nodes) && pilot.nodes.length) {
-      const tree = el('button', 'sf-runover__build', buildText);
+      const tree = el('button', 'sf-runover__build', buildLine);
       tree.type = 'button';
       tree.dataset.action = 'pilot-tree';
-      tree.style.minHeight = '44px';
-      tree.setAttribute('aria-label', `${buildText}. Open this run's Pilot Tree.`);
+      tree.setAttribute('aria-label', `${buildLine}. Open this run's Pilot Tree.`);
       tree.addEventListener('click', () => ctx.bus.emit('ui:pushScreen', { id: 'pilotTree', source: 'crucible-results' }));
       buildBody.appendChild(tree);
     } else {
-      buildBody.appendChild(el('p', 'sf-runover__main', buildText));
-    }
-    // Ranked cards with pips, folded into the panel where the strip stood alone before
-    // (fh2-feel-swarm-curve-31). No ranked card held: the run's picks say it in words instead.
-    const heldStrip = createHeldRanksStrip(doc, lastHand || { pilot });
-    if (heldStrip && !heldStrip.hidden) buildBody.appendChild(heldStrip);
-    else if (panelModel.placeholder) {
-      buildBody.appendChild(el('p', 'sf-runover__buildpanel-picks', panelModel.placeholder));
+      buildBody.appendChild(el('p', 'sf-runover__main', buildLine));
     }
     if (panelModel.feats.length) {
       buildBody.appendChild(el('p', 'sf-runover__buildpanel-feats',
@@ -4771,16 +4759,13 @@ export const crucibleResultsScreen = {
         else pin.textContent = 'Couldn’t save · Retry';
       });
       buildBody.appendChild(pin);
-    } else {
-      buildBody.appendChild(el('p', 'sf-runover__detail sf-runover__bridge',
-        otherDoorHint('swarm', profile?.records?.lifetime?.bestBuild)));
     }
     buildRow.appendChild(buildBody);
     plate.appendChild(buildRow);
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
     if (kind === 'win') {
-      const foot = el('div', 'sf-runover__foot');
+      const foot = keepInk(el('div', 'sf-runover__foot'));
       const keep = el('button', 'sf-runover__again');
       keep.type = 'button';
       keep.dataset.action = 'keep-going';
@@ -4826,7 +4811,7 @@ export const crucibleResultsScreen = {
       }
       plate.appendChild(foot);
       rootEl.appendChild(plate);
-      const winSummary = buildRunOverSummaryCard(result, hullId, hullName);
+      const winSummary = keepInk(buildRunOverSummaryCard(result, hullId, hullName));
       rootEl.appendChild(winSummary);
       bindRunOverConfirm(this, rootEl, ctx, keep);
       this._dial = null;
@@ -4838,7 +4823,7 @@ export const crucibleResultsScreen = {
     }
 
     // The ways out. Again is the one primary: Enter presses it from anywhere on the plate.
-    const foot = el('div', 'sf-runover__foot');
+    const foot = keepInk(el('div', 'sf-runover__foot'));
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
     again.dataset.action = 'again';
@@ -4920,13 +4905,13 @@ export const crucibleResultsScreen = {
     this._dial = null;
     let sideCard = null;
     if (kind !== 'defeat') {
-      sideCard = buildRunOverSummaryCard(result, hullId, hullName);
+      sideCard = keepInk(buildRunOverSummaryCard(result, hullId, hullName));
       rootEl.appendChild(sideCard);
     } else if (result.defeat) {
       const spec = deathDialSpec(result, ctx);
       const impact = buildRunOverImpactCard(doc, spec);
       if (impact) {
-        sideCard = impact;
+        sideCard = keepInk(impact);
         rootEl.appendChild(impact);
       }
     }
@@ -5396,16 +5381,8 @@ export function runOverFigures(result) {
   return figures;
 }
 
-/** Kiln calls the cause and best chain. The killer row names the attacker. */
-export function runOverLine(result, kind = 'defeat') {
-  const chain = Number(result && result.bestChain) || 0;
-  const tail = chain >= 2 ? ` Best chain ${chain}.` : '';
-  const round = runOverRound(result);
-  if (kind === 'win') return `Thirty rounds, and the Pit is yours.${tail}`;
-  if (kind === 'retired') return `Round ${round}.${tail}`;
-  if (kind === 'extracted') return `Cashed out at round ${round}.${tail}`;
-  return kilnRunOverLine(result) + tail;
-}
+// runOverLine (the plate's one line) lives with the game's other spoken lines in src/data/barks.js.
+export { runOverLine };
 
 /**
  * fh2-u-endless-twists — Run Over's beaten-twist line, from the structured

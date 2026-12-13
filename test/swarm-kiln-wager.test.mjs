@@ -7,7 +7,6 @@ import { survivalRun } from '../src/systems/survivalRun.js';
 import { createPromptDeck } from '../src/ui/promptDeck.js';
 import { createEncounterChoicePrompt } from '../src/ui/encounterChoicePrompt.js';
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
-import { kilnRunOverLine } from '../src/data/swarmCourseCast.js';
 
 function play(t) {
   const state = createGameState(4242);
@@ -106,13 +105,6 @@ for (const drop of [true, false]) test('boss lock ' + (drop ? 'broken on a live 
   game.bus.emit('entity:killed', { id: 2, killerId: 1 });
   game.clear();
   assert.equal(game.state.run.credits, drop ? 600 : 612);
-});
-
-test('eight distinct calls use the receipt and never blame a weapon if the cause is missing', () => {
-  const examples = ['arena impact', 'thrown mass', 'hull ram', 'blast', 'crush'].map(physicalLabel => ({ physicalLabel }));
-  examples.push({ source: { kind: 'self' } }, { weapon: 'Laser' }, {});
-  assert.equal(new Set(examples.map(defeat => kilnRunOverLine({ defeat }))).size, 8);
-  assert.equal(kilnRunOverLine(null), kilnRunOverLine({ defeat: { source: { kind: 'unknown' } } }));
 });
 
 test('12 seconds of flight automatically pass the wager and a late answer cannot debit or award Scrap', t => {

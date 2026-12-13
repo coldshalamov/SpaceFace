@@ -607,33 +607,10 @@ function castIssuesFor(cast) {
   return issues;
 }
 
-// Madame Kiln's illegal-gameshow wagers and run-over ledger lines. The resolver reads
-// the death the result actually recorded — result.defeat's source.kind, physicalLabel,
-// weapon and attacker (the defeat receipt's own fields) — and never invents a cause:
-// an unrecorded death stays unfiled.
+// Madame Kiln's illegal-gameshow wagers. (Run Over's line is said to the pilot, in
+// src/data/barks.js runOverLine.)
 export const KILN_WAGERS = Object.freeze([
   Object.freeze({ id: 'clean', label: 'Round 1 · no hull hits' }),
   Object.freeze({ id: 'chain', label: 'Chain 10 kills' }),
   Object.freeze({ id: 'sigil', label: 'Lock boss 1 until it dies' }),
 ]);
-
-const KILN_RUN_OVER_LINES = Object.freeze({
-  'arena impact': 'The wall has declined your appeal.',
-  'thrown mass': 'Return postage was murder.',
-  'hull ram': 'Two ships. One parking space.',
-  blast: 'Did you keep the receipt for that bang?',
-  crush: 'I can file you under the door now.',
-  self: 'I owe you the bounty on yourself.',
-  gunfire: 'Mind the holes. We rent these seats.',
-  other: 'One seat vacant. Still warm.',
-});
-
-export function kilnRunOverLine(result) {
-  const defeat = result?.defeat;
-  const physical = defeat?.physicalLabel || defeat?.weapon;
-  if (Object.hasOwn(KILN_RUN_OVER_LINES, physical)) return KILN_RUN_OVER_LINES[physical];
-  if (defeat?.source?.kind === 'self') return KILN_RUN_OVER_LINES.self;
-  if (/missile|torpedo|mine|rocket|blast/i.test(physical)) return KILN_RUN_OVER_LINES.blast;
-  if (/cannon|gun|laser|beam|rifle/i.test(physical)) return KILN_RUN_OVER_LINES.gunfire;
-  return KILN_RUN_OVER_LINES.other;
-}

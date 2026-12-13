@@ -22,16 +22,33 @@ test('only a Swarm death gets the six-line plate', () => {
   assert.equal(isSwarmRunOver({ ...DEATH, stopReason: 'player_retired' }), false);
 });
 
-test('Kiln calls the loss once, the killer row names the ship and the best chain still prints', () => {
-  assert.equal(runOverLine(DEATH), 'Mind the holes. We rent these seats. Best chain 24.');
-  assert.equal(runOverLine({ ...DEATH, bestChain: 1 }), 'Mind the holes. We rent these seats.');
-  assert.equal(runOverLine({ ...DEATH, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), 'One seat vacant. Still warm. Best chain 24.');
-  assert.equal(runOverLine(DEATH, 'retired'), 'Round 6. Best chain 24.');
-  assert.equal(runOverLine({ ...DEATH, bestChain: 1 }, 'retired'), 'Round 6.');
-  assert.doesNotMatch(runOverLine(DEATH, 'retired'), /Run ended/i);
-  assert.equal(runOverLine(DEATH, 'extracted'), 'Cashed out at round 6. Best chain 24.');
-  assert.match(runOverLine(DEATH, 'win'), /^Thirty rounds/);
-  for (const kind of ['defeat', 'retired', 'extracted', 'win']) assert.doesNotMatch(runOverLine(DEATH, kind), /unknown|[?]|Kiln/i);
+test('the plate says the ending to the pilot in one punk line: facts, then the verdict (fh2-x-title-and-run-over)', () => {
+  // New rule: second person, no clerk words, no shop pitch. A death reads round then verdict; an ended
+  // run reads time and kills, then "You walked." and nothing else. The best chain moved to the quiet
+  // best-moment line beside it, so the verdict stays four to six words.
+  assert.equal(runOverLine(DEATH), 'Round 6. They got you.');
+  assert.equal(runOverLine({ ...DEATH, wave: 7, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), 'Round 7. They got you.');
+  assert.equal(runOverLine({ ...DEATH, durationS: 20, kills: 0, wave: 1 }, 'retired'), 'Twenty seconds. No kills. You walked.');
+  assert.equal(runOverLine(DEATH, 'retired'), 'Four minutes. Thirty-one kills. You walked.');
+  assert.equal(runOverLine({ ...DEATH, durationS: 61, kills: 1 }, 'retired'), 'One minute. One kill. You walked.');
+  assert.equal(runOverLine({ ...DEATH, kills: 214 }, 'retired'), 'Four minutes. 214 kills. You walked.');
+  assert.equal(runOverLine(DEATH, 'extracted'), 'Round 6. You took the money and ran.');
+  assert.equal(runOverLine(DEATH, 'win'), 'Thirty rounds. Still standing.');
+  for (const kind of ['defeat', 'retired', 'extracted', 'win']) {
+    assert.doesNotMatch(runOverLine(DEATH, kind), /unknown|[?]|Kiln|unranked|ranked|Adventure|rigs/i);
+  }
+});
+
+test('the death verdict reads the receipt and never blames a cause the receipt did not record', () => {
+  const said = (defeat) => runOverLine({ ...DEATH, defeat });
+  assert.equal(said({ physicalLabel: 'arena impact' }), 'Round 6. You hit the wall.');
+  assert.equal(said({ physicalLabel: 'thrown mass' }), 'Round 6. They threw it back.');
+  assert.equal(said({ physicalLabel: 'hull ram' }), 'Round 6. They rammed you.');
+  assert.equal(said({ physicalLabel: 'crush' }), 'Round 6. You got crushed.');
+  assert.equal(said({ weapon: 'Swarm Missile' }), 'Round 6. They blew you open.');
+  assert.equal(said({ source: { kind: 'self' } }), 'Round 6. You did that yourself.');
+  assert.equal(said({ weapon: 'Laser' }), 'Round 6. They got you.');
+  assert.equal(said(null), said({ source: { kind: 'unknown' } }), 'a missing receipt is the plain verdict');
 });
 
 test('what killed you is always named, without a faction, a "?" or "unknown"', () => {

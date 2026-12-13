@@ -34,9 +34,8 @@
   mix-blend-mode: screen;
 }
 
-/* Run over: the "you died" emblem, standing in the flow above the result. One
-   clipped print edge (a cut corner) only on this loss plate; the name beside it
-   is separate DOM and stays untouched. */
+/* Run over: the tag sprays onto every ending, win or lose (crucible.js passes spray:true),
+   standing in the flow beside the headline. Never swapped for a portrait. */
 .sf-mark--death {
   --sf-mark-size: clamp(96px, 15vh, 150px);
   --sf-mark-tilt: -6deg;
@@ -44,7 +43,6 @@
   position: relative;
   display: block;
   margin: 0 0 6px -8px;
-  clip-path: polygon(0 0, 100% 0, 100% 90%, 90% 100%, 0 100%);
 }
 
 /* Loading veil: small, bottom left above the scene name. */

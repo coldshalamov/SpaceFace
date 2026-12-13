@@ -1407,7 +1407,8 @@ test('a round-30 swarm win reads the Run Over plate and offers exactly Keep goin
   });
   const text = lines.join('\n');
   assert.equal(lines[0], 'The Pit is yours');
-  assert.match(text, /Thirty rounds, and the Pit is yours\. Best chain 31\./, 'one short line names the chain');
+  assert.ok(lines.includes('Thirty rounds. Still standing.'), 'one short line, said to the pilot');
+  assert.ok(lines.some((line) => line.startsWith('Best chain 31')), 'the chain rides the quiet best-moment line');
   assert.ok(text.includes('412'), 'the kills read big');
   assert.ok(!text.includes('Killed by'), 'a win names no killer');
   assert.ok(!/Deepest round|Run purse|Build code/.test(text), 'no ledger rows on the win plate');
@@ -1443,10 +1444,12 @@ test('End run from pause reads on the Run Over plate: Run ended, no killer, Agai
   });
   const text = lines.join('\n');
   assert.equal(lines[0], 'Run ended');
-  assert.match(text, /Round 4\. Best chain 9\./);
+  assert.ok(lines.includes('Three minutes. Twenty-two kills. You walked.'), text);
+  assert.ok(lines.some((line) => line.startsWith('Best chain 9')), text);
   assert.doesNotMatch(text, /Run ended at round/);
   assert.ok(text.includes('3:00'), 'the run clock reads m:ss');
-  assert.match(text, /Ended early, so this run is unranked\./);
+  // A quit run says "You walked." and that is all: no clerk sentence about ranking.
+  assert.doesNotMatch(text, /unranked|Ended early/i);
   assert.ok(!text.includes('Killed by'), 'an ended run names no killer');
   assert.ok(!/salvage|hangar\.|Run ledger|Build code/.test(text), 'no ledger or salvage words');
   const [summary] = findByClass(root, 'sf-runover__summary');
@@ -1792,9 +1795,9 @@ test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it 
   const detail = lines.find((line) => line.includes('% left'));
   assert.ok(detail, text);
   assert.ok(detail.includes('Boss: Iron Maw · 18% left'), detail);
-  // The killer row carries the name once. Kiln speaks to the actual cause, gunfire.
+  // The killer row carries the name once. The plate's line speaks to the pilot, not about the Maw.
   assert.equal(lines[lines.indexOf('Killed by') + 1], 'Reaver Corsair');
-  assert.ok(lines.some(line => line.startsWith('Mind the holes. We rent these seats.')), text);
+  assert.ok(lines.includes('Round 5. They got you.'), text);
   assert.ok(!lines.some((line) => /One more bite|Half fed/.test(line)), text);
   assert.ok(lines.filter((line) => line.includes('Madame Kiln')).every((line) => line.includes('Foundry')), text);
   assert.equal(lines.filter((line) => line === 'Killed by').length, 1, text);
@@ -1802,11 +1805,11 @@ test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it 
   assert.ok(findButtons(mountResults(ROUND_5_MAW_DEATH).root).some((b) => b.dataset.action === 'again'));
 });
 
-test('Kiln keeps the best chain and a champion that landed the fatal hit is named once', async () => {
+test('the line stays the verdict whatever the chain, and a champion that landed the fatal hit is named once', async () => {
   const { runOverKiller, runOverLine } = await import('../src/ui/screens/crucible.js');
   const byMawDeath = { ...ROUND_5_MAW_DEATH, defeat: { ...ROUND_5_MAW_DEATH.defeat, attacker: 'Iron Maw' } };
-  assert.equal(runOverLine({ ...byMawDeath, bestChain: 12 }), 'Mind the holes. We rent these seats. Best chain 12.');
-  assert.equal(runOverLine({ ...byMawDeath, bestChain: 1 }), 'Mind the holes. We rent these seats.', 'a chain of one is not worth a clause');
+  assert.equal(runOverLine({ ...byMawDeath, bestChain: 12 }), 'Round 5. They got you.');
+  assert.equal(runOverLine({ ...byMawDeath, bestChain: 1 }), 'Round 5. They got you.', 'the chain lives on the best-moment line');
   // A sliver of hull never rounds to "0% left".
   assert.match(runOverKiller({ ...ROUND_5_MAW_DEATH, boss: { name: 'Iron Maw', frac: 0.001 } }).detail, /Boss: Iron Maw · 1% left$/);
   // The champion that did the killing is not named twice.
