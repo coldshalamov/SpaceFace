@@ -6,7 +6,6 @@ import {
 } from '../scripts/lib/mobileWorkerContract.mjs';
 
 const workerUrls = {
-  digest: 'https://game.test/workers/renderPackageDigestWorker.js',
   prepass: 'https://game.test/workers/glbPrepassWorker.js',
 };
 

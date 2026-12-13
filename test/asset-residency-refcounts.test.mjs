@@ -10,7 +10,6 @@ import {
   createAssetResidencyRegistry,
   protectSharedGpuResource,
 } from '../src/render/residencyManager.js';
-import { getLoadSession } from '../src/core/loadSession.js';
 
 function gpuResource(label, byteSize = 1024) {
   let disposals = 0;
@@ -473,17 +472,27 @@ test('headless real release-GLB traversal plateaus through live sector events an
     const pageMessages = [];
     page.on('console', (message) => pageMessages.push(`${message.type()}: ${message.text()}`));
     await page.goto(`http://127.0.0.1:${address.port}/?debug=flight`, { waitUntil: 'domcontentloaded' });
+    // The title state and renderer now come up from the small first chunk, then the authored library
+    // preload starts behind it; on a loaded software-GL machine that took 15-25 s, so 20 s was a coin flip.
     await page.waitForFunction(() => !!(
       window.SF
       && window.SF.state
       && window.SF.state.render
       && window.SF.state.render.renderer
       && window.SF.state.render.authoredPartLibraryReady
-    ), null, { timeout: 20_000 });
+    ), null, { timeout: 60_000 });
     await page.evaluate(() => window.SF.state.render.authoredPartLibraryReady);
+    // The title shows from its small first chunk; the game graph streams in behind it and the game
+    // (world, sectors, sim lane) boots when that stream ends. The traversal drives live sector events,
+    // so wait for the booted world, not just the title's renderer.
+    await page.waitForFunction(() => {
+      const world = window.SF && window.SF.state && window.SF.state.world;
+      return !!(world && world.sectors && Object.keys(world.sectors).length >= 2);
+    }, null, { timeout: 120_000 });
 
     const proof = await page.evaluate(async () => {
       const loader = await import('/src/render/assetLoader.js');
+      const { getLoadSession } = await import('/src/core/loadSession.js');
       const residencyModule = await import('/src/render/residencyManager.js');
       const renderer = window.SF.state.render.renderer;
       const residency = residencyModule.getAssetResidency(renderer);

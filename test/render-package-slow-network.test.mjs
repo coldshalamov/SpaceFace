@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 
 import { createAsyncAdmission } from '../src/render/asyncAdmission.js';
 import { fetchVerifiedRenderBytes } from '../src/render/renderPackageLoader.js';
@@ -8,9 +7,8 @@ import { fetchVerifiedRenderBytes } from '../src/render/renderPackageLoader.js';
 // D188: fixed-time walls (per-fetch AbortSignal.timeout and the admission deadline) aborted
 // flowing multi-megabyte render.glb downloads on handset-class networks and failed the boot
 // closed. These tests pin the liveness contract: bytes on the wire re-arm every bound, silence
-// still aborts.
-
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+// still aborts. First-party bytes verify at build time, so the runtime check is the declared
+// byte length; the liveness walls are unchanged.
 
 function streamingBody(chunks, { gapMs = 0, stallAfterChunks = Infinity } = {}, signal = null) {
   let index = 0;
@@ -41,7 +39,7 @@ function streamingBody(chunks, { gapMs = 0, stallAfterChunks = Infinity } = {}, 
 const delay = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 function metadataFor(bytes) {
-  return { assetId: 'fixture.ship', render: { uri: 'render.glb', sha256: sha256(bytes), bytes: bytes.byteLength } };
+  return { assetId: 'fixture.ship', render: { uri: 'render.glb', bytes: bytes.byteLength } };
 }
 
 test('admission touch() re-arms the deadline while progress continues, silence still aborts', async () => {

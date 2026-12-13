@@ -141,7 +141,7 @@ test('stale-task subscription does not retain a completed warm owner scope', () 
       prepareDecoded: async () => Object.freeze({ url: sourceUrl }),
     });
     const runtime = { assets: new Map(), failures: new Map(), retiring: false, renderPackages: loader };
-    const pilot = { metadataUrl: metadata, expectedContentHash: metadata.contentHash, assetId: metadata.assetId };
+    const pilot = { metadataUrl: metadata, hash: metadata.contentHash, assetId: metadata.assetId };
     async function completeWarmLoad() {
       const ownerScope = { alive: true, payload: new Uint8Array(256 * 1024) };
       const ownerRef = new WeakRef(ownerScope);

@@ -1,5 +1,5 @@
 // feel-verbs hero-beat-world-stop: the sim names one hero beat (four causes, one 0.8 s gate on
-// state.simTime) with a wall-free payload; the stop that follows is the sim's (hero-beat-world-stop.test.mjs).
+// state.simTime) with a wall-free payload. The presentation stop is tested in time-beats.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';

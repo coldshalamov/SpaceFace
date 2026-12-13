@@ -124,10 +124,15 @@ test('at the rank cap the rank-up slot falls through and the capped card is neve
   assert.equal(harness.state.run.pilot.offer.cards[0], SWARM_RANK_SHOT_ID, 'rank 2 is dealt while held at 1');
   take(harness, SWARM_RANK_SHOT_ID);
 
-  // Rank 2 is the cap: the next hand cannot offer Shot again, and the slot falls through.
-  const cappedPilot = clone(harness.state.run.pilot);
-  assert.equal(isPilotCardEligible(getPilotCard(SWARM_RANK_SHOT_ID), cappedPilot, 'swarm'), false, 'cap reached');
   awardToLevel(harness, 4);
+  roundBreak(harness);
+  assert.equal(harness.state.run.pilot.offer.cards[0], SWARM_RANK_SHOT_ID, 'rank 3 is dealt while held at 2 (fh2-feel-swarm-curve-26b)');
+  take(harness, SWARM_RANK_SHOT_ID);
+
+  // Rank 3 is the cap: the next hand cannot offer Shot again, and the slot falls through.
+  const cappedPilot = clone(harness.state.run.pilot);
+  assert.equal(isPilotCardEligible(getPilotCard(SWARM_RANK_SHOT_ID), cappedPilot, 'swarm'), false, 'cap reached at rank 3');
+  awardToLevel(harness, 5);
   roundBreak(harness);
   const cards = harness.state.run.pilot.offer.cards;
   assert.equal(cards.length, 3, 'the hand is still three cards');

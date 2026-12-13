@@ -14,7 +14,7 @@ import { createTransientVfxMaterial } from '../src/render/combat/transientVfxMat
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import { ForceParticleFlow } from '../src/render/vfx/forceParticleFlow.js';
 import { IMPACT_KIND, WeaponDischargePool } from '../src/render/forceLanguage/weaponDischargePool.js';
-import { feel, HS_CAMERA_HOLD_MAX } from '../src/render/feel.js';
+import { feel } from '../src/render/feel.js';
 
 function wellBody() {
   const values = new Float32Array(36);
@@ -140,15 +140,11 @@ test('an unshielded hull contact adds a reflected ping; a shield does not fake o
   pool.dispose();
 });
 
-test('a heavy contact can hold the presented camera for a bounded beat', () => {
-  const holds = [];
+test('feel holds no camera: the camera-only hold is deleted and hero beats live in timeBeats', () => {
+  // fh2-feel-verbs-time-beats-presentation: _holdCameraBeat and HS_CAMERA_HOLD_MAX are gone.
+  // A heavy contact answers on bodies (squash, sparks, light), never by freezing the camera.
   const host = Object.create(feel);
-  host.state = { render: { cameraCtrl: { hold(seconds) { holds.push(seconds); return true; } } } };
-  assert.equal(host._holdCameraBeat(0.09), true);
-  assert.equal(holds[0], HS_CAMERA_HOLD_MAX);
-  assert.equal(host._holdCameraBeat(0), false);
-  host.state.render = {};
-  assert.equal(host._holdCameraBeat(0.03), false, 'a harness without a camera controller is safe');
+  assert.equal(typeof host._holdCameraBeat, 'undefined');
 });
 
 test('destruction publishes the same closed carrier through its existing instance contract', () => {

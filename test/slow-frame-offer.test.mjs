@@ -398,7 +398,7 @@ test('main.js feeds the offer from the presentation runner and registers the but
   assert.match(main, /from '\.\/ui\/toastAction\.js'/);
   assert.match(main, /installSlowFrameOffer\(\{ state, bus \}\)/);
   assert.match(main, /registerToastAction\(SLOW_OFFER_ACTION_ID,\s*\(\)\s*=>\s*slowFrameOffer\.accept\(\)\)/);
-  assert.match(main, /onPresented\(\)\s*\{[^}]*slowFrameOffer\.onPresented\(\)/);
+  assert.match(main, /onPresented\(\)\s*\{[^}]*slowFrameOffer\?\.onPresented\(\)/);
 });
 
 test('the hot path allocates nothing: the detector keeps fixed typed arrays only', () => {
