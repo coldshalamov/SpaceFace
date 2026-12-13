@@ -70,6 +70,7 @@ if (values.help) {
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  Add --baseline-source=.devshots/<overlay>.json.gz --title-dwell-ms=6000 --setup-dwell-ms=4000 to measure cold Launch to submitted thrust.');
   console.log('  --route-only --swarm-again-only [--again-cycles=10] measures public retirement and Again in one session.');
+  console.log('  On a player bundle (no source) each cycle retires from the pause, presses Again and checks the HUD speed rises under W.');
   console.log('  Add --again-pad-trace to record the exact opening seal and packaged shop-pad admission phases.');
   console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
   console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
@@ -155,9 +156,10 @@ if (swarmArena && (!routeOnly || !sourceRoot || flightCadence)) {
 if (swarmLaunchOnly && (!routeOnly || !sourceRoot)) {
   throw new Error('--swarm-launch-only requires --route-only on a source checkout');
 }
-if (swarmAgainOnly && (!routeOnly || !sourceRoot || swarmLaunchOnly || swarmArena || flightCadence)) {
-  throw new Error('--swarm-again-only requires --route-only on a source checkout with no other Swarm capture route');
+if (swarmAgainOnly && (!routeOnly || swarmLaunchOnly || swarmArena || flightCadence)) {
+  throw new Error('--swarm-again-only requires --route-only with no other Swarm capture route');
 }
+if (againPadTrace && !sourceRoot) throw new Error('--again-pad-trace requires a source checkout');
 if (values['again-cycles'] !== undefined && (!swarmAgainOnly || !Number.isInteger(againCycles) || againCycles < 1 || againCycles > 10)) {
   throw new Error('--again-cycles must be an integer from 1 to 10 with --route-only --swarm-again-only');
 }
@@ -289,6 +291,10 @@ const liveFootageAblation = flightCadence ? {
   checks: [],
 } : undefined;
 const consoleErrors = [];
+// The game's own startup and render warnings ([SpaceFace]/[boot]/[startup]/[render]) carry the loading verdict a
+// player bundle cannot expose any other way (no debug hook): a stalled launch names its blocker here.
+const consoleWarnings = [];
+const pendingWarnings = new Set();
 const pageErrors = [];
 const failedRequests = [];
 const httpErrors = [];
@@ -330,9 +336,11 @@ async function captureScreen(name) {
 }
 
 function readFlightState() {
-  const meter = document.querySelector('#hud [role="meter"][aria-label="Speed"]');
-  const reading = meter?.getAttribute('aria-valuenow');
-  const speed = reading == null ? null : Number(reading);
+  // The HUD publishes the ship's speed as #hud[data-speed] (the speed dial left the deck on 12-13);
+  // a build from before that still carries the dial's meter.
+  const published = document.querySelector('#hud')?.getAttribute('data-speed');
+  const reading = published ?? document.querySelector('#hud [role="meter"][aria-label="Speed"]')?.getAttribute('aria-valuenow');
+  const speed = reading == null || reading === '' ? null : Number(reading);
   const state = window.SF?.state;
   const player = state?.entities?.get(state.playerId);
   const neighbours = [];
@@ -683,7 +691,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       `moved ${move?.toFixed(2) ?? 'unknown'}, speed ${before.player?.speed.toFixed(1)} → ${after.player?.speed.toFixed(1)}`);
   } else {
     record(`${door}_THRUST`, Number.isFinite(before.speed) && Number.isFinite(after.speed) && after.speed > before.speed,
-      `visible Speed gauge ${before.speed} → ${after.speed}`);
+      `HUD speed ${before.speed} → ${after.speed}`);
   }
   // A kill can deal a hand between the screenshot and Escape. Wait on both
   // visible outcomes so the probe still exercises an actual pause after taking it.
@@ -1062,6 +1070,22 @@ async function recoverAgainRoute() {
   }
 }
 
+// A player bundle has no debug hook, so Again is checked the way a player meets it: fly, pause,
+// retire to the Run over plate, press Again, and the next run must fly (HUD speed rises under W).
+async function runPlayerAgainCycles(beforeLaunch) {
+  await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeLaunch);
+  for (let cycle = 1; cycle <= againCycles; cycle++) {
+    stage = `Swarm retire (cycle ${cycle})`;
+    await retireSwarm();
+    record('SWARM_RUN_OVER', true, `cycle ${cycle}: retiring the run reaches the Run over plate with Again`);
+    stage = `Swarm Again (cycle ${cycle})`;
+    const beforeAgain = await observeBeforeLaunch();
+    await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
+    const n = String(cycle).padStart(2, '0');
+    await checkFlight('SWARM_AGAIN', `04c-again-${n}-a.png`, `04d-again-${n}-b.png`, beforeAgain);
+  }
+}
+
 async function runSwarmAgainCycles() {
   const gpuWork = await withPlaywrightDeadline(T(2000), () => new Error('Again WebGL counters did not respond'),
     () => page.evaluate(installAgainWebGlCounters))
@@ -1275,6 +1299,17 @@ try {
     if (msg.type() === 'error' && msg.location().url?.endsWith('/__spaceface_player_store')
       && /404/.test(msg.text())) return;
     if (msg.type() === 'error') consoleErrors.push(`${msg.text()} @${msg.location().url}`);
+    if (msg.type() === 'warning' && /^\[(SpaceFace|boot|startup|render)\]/.test(msg.text()) && consoleWarnings.length < 40) {
+      const row = { text: msg.text().slice(0, 300), args: null };
+      consoleWarnings.push(row);
+      const job = Promise.all(msg.args().slice(1).map(arg => arg.jsonValue().catch(() => null)))
+        .then(values => {
+          if (values.length) row.args = JSON.stringify(values).slice(0, 8000);
+          trace(`console warning: ${row.text}${row.args ? ` ${row.args.slice(0, 2000)}` : ''}`);
+        }, () => {})
+        .finally(() => pendingWarnings.delete(job));
+      pendingWarnings.add(job);
+    }
   });
   page.on('pageerror', error => pageErrors.push(String(error.message || error)));
   page.on('requestfailed', req => failedRequests.push(`${req.url()} ${req.failure()?.errorText ?? ''}`));
@@ -1433,6 +1468,8 @@ try {
     } else if (swarmLaunchOnly) {
       if (coldLaunch) await checkSwarmColdLaunch(launchSwarm, beforeSwarmLaunch, captureSwarmReveal);
       else await observeFlightOpening('SWARM', beforeSwarmLaunch, captureSwarmReveal);
+    } else if (swarmAgainOnly && !sourceRoot) {
+      await runPlayerAgainCycles(beforeSwarmLaunch);
     } else if (swarmAgainOnly) {
       await observeFlightOpening('SWARM', beforeSwarmLaunch);
       await runSwarmAgainCycles();
@@ -1487,6 +1524,7 @@ try {
     await capture('failure.png').catch(() => {});
   }
 } finally {
+  await Promise.race([Promise.allSettled([...pendingWarnings]), new Promise(resolve => setTimeout(resolve, 3000))]);
   server?.kill();
   await browser?.close().catch(() => {});
   if (electronApp) {
@@ -1530,7 +1568,7 @@ function writeReport(ok) {
     doorTimes,
     scope: adventureOnly ? 'adventure' : inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
       : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
-    consoleErrors, pageErrors, failedRequests, httpErrors, serverLog,
+    consoleErrors, consoleWarnings, pageErrors, failedRequests, httpErrors, serverLog,
   }, null, 2) + '\n');
   renameSync(temporary, destination);
 }
