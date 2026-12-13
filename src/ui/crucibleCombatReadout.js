@@ -34,13 +34,14 @@ export function crucibleFittingDescription(defId, state) {
     return `Charges — ${binding(state, 'chargeThrow')} throw · ${binding(state, 'chargeDetonate')} detonate`;
   }
   if (weapons.has(defId) || ATTACK_TRAIT_BY_ID[defId]) return `Primary fire — ${fire()}`;
+  // The HUD names the power "Rope" (ui/powerRail.js); the card says what the HUD says.
   if (mods.masslineHeadId || mods.tetherReelRateMult || mods.tetherSpoolMult) {
-    return `Massline — ${binding(state, 'tether')} latch / hold to control`;
+    return `Rope — ${binding(state, 'tether')} latch / hold to control`;
   }
   if (mods.boostTopSpeedPct) return `Boost — ${binding(state, 'boost')}`;
   if (mods.phaseBlink) return `Blink — hold ${binding(state, 'boost')} to aim, release to jump`;
   if (mods.heroManeuver === 'pinball_rush') return `Pinball Rush — hold ${binding(state, 'boost')} to charge and aim · release to dash`;
-  if (mods.swingDrive) return `Swing — ${binding(state, 'boost')} while a Massline is taut`;
+  if (mods.swingDrive) return `Swing — ${binding(state, 'boost')} while a rope is taut`;
   if (mods.droneBay) return 'Drone bay — deploy and manage drones in Automation';
   if (mods.countermeasure) return `Countermeasure — ${binding(state, 'countermeasure')}`;
   if (mods.ramDamageDealtMult) return 'Ram — fly into a hull';
