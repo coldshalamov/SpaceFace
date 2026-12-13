@@ -12,7 +12,7 @@ import { reconcileMachineryBeforePhysics } from './machineryPresentation.js';
 import { reconcileLatchBeforePhysics } from './latchNineMaterialization.js';
 import { resolveDockRange } from './dockRange.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
-import { entityIndexMarked, entityIndexVersion } from './entityIndexRead.js';
+import { entityIndexMarked } from './entityIndexRead.js';
 // Physics system: integrate positions, rebuild the spatial hash, broad-phase + circle/circle
 // collision with response, swept projectile tests. Runs as steps 5-7 of the sim spine (§2.3).
 // Velocity is updated by flight (thrust/drag); physics integrates position from velocity.
@@ -424,61 +424,23 @@ export const physics = {
     }
   },
 
-  _rebuildSpatialHash(state, knownLayers = null) {
-    const hash = state.spatialHash;
-    if (!hash) return;
-    // Tier-1 causal count: the broad-phase membership walk visits each listed collider once.
-    const tier1 = state.perfRuntime && state.perfRuntime.tier1;
-    const countVisits = tier1 && tier1.isEnabled() ? tier1 : null;
-    const layers = knownLayers || spatialHashLayersFromState(state);
-    if (layers && typeof hash.rebuildLayers === 'function') {
-      if (countVisits) {
-        countVisits.countEntityVisits(
-          layers.statics.length + layers.dynamics.length,
-          'spatial-rebuild-layers',
-        );
-      }
-      hash.rebuildLayers(layers.statics, layers.dynamics, layers.staticVersion, layers.dynamicsVersion);
-      return;
-    }
-    if (countVisits) countVisits.countEntityVisits(state.entityList.length, 'spatial-rebuild');
-    hash.rebuild(state.entityList);
-  },
-
   _syncDynamicSpatialHash(state) {
     const hash = state.spatialHash;
     if (!hash) return;
-    const verdict = checkDynamicSpatialHashGate(state);
-    if (verdict.rebuild) {
-      this._rebuildSpatialHash(state, verdict.layers);
-      this._settleSpatialHashGate(state, hash, verdict.layers, verdict.mix);
-      this._diag.spatialHashSyncs++;
-      return;
+    const layers = spatialHashLayersFromState(state);
+    const tier = state.perfRuntime?.tier1;
+    if (layers && typeof hash.rebuildLayers === 'function') {
+      const { statics, dynamics, staticVersion, dynamicsVersion } = layers;
+      const changed = hash.rebuildLayers(statics, dynamics, staticVersion, dynamicsVersion, tier);
+      if (changed === false) {
+        this._diag.spatialHashSkips++;
+        return;
+      }
+    } else {
+      if (tier?.isEnabled()) tier.countEntityVisits(state.entityList.length, 'spatial-rebuild');
+      hash.rebuild(state.entityList);
     }
-    this._noteSpatialHashGateSkip(state);
-  },
-
-  _noteSpatialHashGateSkip(state) {
-    const hash = state && state.spatialHash;
-    this._diag.spatialHashSkips++;
-    if (hash && typeof hash.noteGateSkip === 'function') hash.noteGateSkip();
-  },
-
-  // Record the exact coverage the committed sync saw so the gate can prove a later tick's
-  // dynamics list is identical without walking buckets or member records.
-  _settleSpatialHashGate(state, hash, knownLayers = null, knownMix = null) {
-    const gate = spatialHashGateFor(state);
-    const layers = knownLayers || spatialHashLayersFromState(state);
-    gate.lastSyncTick = state && Number.isInteger(state.tick) ? state.tick : 0;
-    gate.staticVersion = layers && Number.isFinite(layers.staticVersion) ? layers.staticVersion : 0;
-    const indexVersion = entityIndexVersion(state);
-    if (indexVersion != null) gate.indexVersion = indexVersion;
-    gate.members = hash && hash._dynamicMembers ? hash._dynamicMembers.size : 0;
-    gate.mix = knownMix !== null
-      ? knownMix
-      : (layers && Array.isArray(layers.dynamics)
-        ? dynamicMembershipMix(hash && hash.cell, layers.dynamics)
-        : 0);
+    this._diag.spatialHashSyncs++;
   },
 
   _publishRuntime(state) {
@@ -2226,98 +2188,6 @@ export function spatialHashLayersFromState(state) {
     };
   }
   return null;
-}
-
-// FB-088 — the dynamic-hash rebuild gate. The layered hash already records every dynamic
-// member's cell span, so "did a body change cells" reduces to comparing an integer coverage
-// mix of the authoritative dynamics list against the mix the last committed sync saw. Any
-// cell crossing, spawn/despawn, death, or dynamic-set membership move perturbs the mix;
-// sliding inside the same cells does not. Statics ride `physicsStaticVersion` (the layered
-// rebuild still applies the static diff itself when the gate fires), and a forced rescan
-// every SPATIAL_HASH_FORCE_SYNC_TICKS bounds any silent writer that dodged every signal —
-// including foreign pose writes that skip the dirty journal entirely.
-const SPATIAL_HASH_GATE = new WeakMap();
-// state -> { mix, members, indexVersion, staticVersion, lastSyncTick }
-const SPATIAL_HASH_FORCE_SYNC_TICKS = 60;
-
-function spatialHashGateFor(state) {
-  let gate = SPATIAL_HASH_GATE.get(state);
-  if (!gate) {
-    gate = { mix: 0, members: -1, indexVersion: -1, staticVersion: -1, lastSyncTick: -1 };
-    SPATIAL_HASH_GATE.set(state, gate);
-  }
-  return gate;
-}
-
-/**
- * Rolling integer checksum over each live collider's cell span (id-mixed so a same-cells
- * member swap still perturbs it). Pure integer math — identical inputs give an identical
- * flag on every host and every backend.
- */
-function dynamicMembershipMix(cell, dynamics) {
-  const c = Number.isFinite(cell) && cell > 0 ? cell : 64;
-  const invC = ((c | 0) === c && (c & (c - 1)) === 0) ? (1 / c) : 0;
-  let mix = dynamics.length | 0;
-  for (let i = 0; i < dynamics.length; i++) {
-    const e = dynamics[i];
-    if (!e || e.alive === false || !e.collides || !e.pos || e.id == null) {
-      mix = Math.imul(mix ^ 0x5bd1e995, 16777619) | 0;
-      continue;
-    }
-    const r = e.radius || 0;
-    const px = e.pos.x;
-    const pz = e.pos.z;
-    const x0 = invC ? Math.floor((px - r) * invC) : Math.floor((px - r) / c);
-    const x1 = invC ? Math.floor((px + r) * invC) : Math.floor((px + r) / c);
-    const z0 = invC ? Math.floor((pz - r) * invC) : Math.floor((pz - r) / c);
-    const z1 = invC ? Math.floor((pz + r) * invC) : Math.floor((pz + r) / c);
-    mix = Math.imul(mix ^ (
-      Math.imul(x0, 73856093) ^ Math.imul(x1, 19349663)
-      ^ Math.imul(z0, 83492791) ^ Math.imul(z1, -1640531527)
-      ^ Math.imul(e.id, -2128831035) ^ Math.imul((r * 1024) | 0, -1028477387)
-    ), 16777619) | 0;
-  }
-  return mix;
-}
-
-const _spatialGateVerdictScratch = { rebuild: true, layers: null, mix: null };
-
-function checkDynamicSpatialHashGate(state) {
-  const out = _spatialGateVerdictScratch;
-  out.rebuild = true;
-  out.layers = null;
-  out.mix = null;
-  const hash = state && state.spatialHash;
-  if (!hash || typeof hash._syncDynamicLayer !== 'function') return out;
-  const layers = spatialHashLayersFromState(state);
-  out.layers = layers;
-  if (!layers || !Array.isArray(layers.dynamics)) return out;
-  const gate = spatialHashGateFor(state);
-  if (gate.lastSyncTick < 0) return out;
-  const tick = Number.isInteger(state.tick) ? state.tick : 0;
-  if (tick - gate.lastSyncTick >= SPATIAL_HASH_FORCE_SYNC_TICKS) return out;
-  const staticVersion = Number.isFinite(layers.staticVersion) ? layers.staticVersion : 0;
-  if (staticVersion !== gate.staticVersion) return out;
-  // Spawn/despawn/index rebuild: sanctioned membership moves bump the index version.
-  const indexVersion = entityIndexVersion(state);
-  if (indexVersion != null && indexVersion !== gate.indexVersion) return out;
-  const members = hash._dynamicMembers ? hash._dynamicMembers.size : 0;
-  if (members !== gate.members) return out;
-  const mix = dynamicMembershipMix(hash.cell, layers.dynamics);
-  out.mix = mix;
-  out.rebuild = mix !== gate.mix;
-  return out;
-}
-
-/**
- * The per-tick dirty flag the packet asks for, evaluated against the coverage the last
- * committed sync recorded. True while a queued change has not been rebuilt yet — so a query
- * arriving after a dirty tick still sees the flag up until physics runs the rebuild.
- * Fail-open everywhere (missing hash, missing index/layer authority) so callers that rely
- * on the legacy full rebuild keep their eager path.
- */
-export function shouldMaintainDynamicSpatialHash(state) {
-  return checkDynamicSpatialHashGate(state).rebuild;
 }
 
 function shouldUsePickupSpatialQuery(state, pickups, collectors) {

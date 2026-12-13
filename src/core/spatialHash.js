@@ -190,8 +190,12 @@ export class SpatialHash {
     this._updateActiveDiagnostics();
   }
 
-  rebuildLayers(staticEntities = [], dynamicEntities = [], staticVersion = 0, dynamicsVersion = null) {
-    if (this._staticVersion !== staticVersion) {
+  rebuildLayers(staticEntities = [], dynamicEntities = [], staticVersion = 0, dynamicsVersion = null, tier = null) {
+    const staticChanged = this._staticVersion !== staticVersion;
+    if (tier?.isEnabled()) {
+      tier.countEntityVisits(dynamicEntities.length + (staticChanged ? staticEntities.length : 0), 'spatial-rebuild-layers');
+    }
+    if (staticChanged) {
       // Incremental diff instead of clear+reinsert: only spawned/despawned/span-changed
       // statics are rehashed and only the cells they touched leave the query caches — a
       // version bump that changed no membership keeps every warm entry.
@@ -199,8 +203,15 @@ export class SpatialHash {
       this._staticVersion = staticVersion;
     }
 
-    this._syncDynamicLayer(dynamicEntities, dynamicsVersion);
-    this._updateActiveDiagnostics();
+    // The member table already holds exact entity identity and cell coverage.
+    // Determine changes while applying them, with no second footprint scan.
+    const changed = this._syncDynamicLayer(dynamicEntities, dynamicsVersion) || staticChanged;
+    if (changed) this._updateActiveDiagnostics();
+    else {
+      this._pending.gateSkips++;
+      this.diagnostics.gateSkips++;
+    }
+    return changed;
   }
 
   /**
@@ -209,9 +220,6 @@ export class SpatialHash {
    * Stamp-based queryRadius semantics are unchanged (queries always read live entity.pos).
    */
   _syncDynamicLayer(dynamicEntities, dynamicsVersion = null) {
-    this._pending.dynamicRebuilds++;
-    this.diagnostics.dynamicRebuilds++;
-
     // Version + length unchanged proves the lane's membership is identical to last pass —
     // every member gets re-stamped in the walk below, so the drop-unvisited sweep can only
     // be a no-op. Members that die or lose collides while IN the lane are removed inline,
@@ -353,10 +361,13 @@ export class SpatialHash {
     this._pending.dynamicUnchanged += unchanged;
     this.diagnostics.dynamicReinserts += membershipUpdates;
     this.diagnostics.dynamicUnchanged += unchanged;
-    if (membershipUpdates > 0) {
-      this._advanceDynamicQueryVersion();
-      this._clearDynamicQueryCache();
-    }
+    if (membershipUpdates === 0) return false;
+    // Count bucket changes, not the visits that found every member in place.
+    this._pending.dynamicRebuilds++;
+    this.diagnostics.dynamicRebuilds++;
+    this._advanceDynamicQueryVersion();
+    this._clearDynamicQueryCache();
+    return true;
   }
 
   _advanceDynamicQueryVersion() {
@@ -1019,16 +1030,6 @@ export class SpatialHash {
     this.diagnostics.dynamicBuckets = this._activeBuckets.length;
     this.diagnostics.staticBuckets = this._staticActiveBuckets.length;
     this.diagnostics.activeBuckets = this.diagnostics.dynamicBuckets + this.diagnostics.staticBuckets;
-  }
-
-  /**
-   * FB-088: the physics authority skipped a sync because the coverage gate proved no dynamic
-   * member moved cells / spawned / despawned and the static version is unchanged. Counted so
-   * the runtime witness can read gate behaviour next to the rebuild counters.
-   */
-  noteGateSkip() {
-    this._pending.gateSkips++;
-    this.diagnostics.gateSkips++;
   }
 
   flushPerfCounters(perfRuntime) {

@@ -12,7 +12,6 @@ import {
   NEAR_WORK_TOKEN_BUDGET,
 } from '../src/core/activityScheduler.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
-import { shouldMaintainDynamicSpatialHash } from '../src/core/physics.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
 import { resolveFarEncounters } from '../src/world/farEncounterOutcomes.js';
 import { mayRapierIslandSleep, shouldSkipSleepingKinematics } from '../src/core/sg02DynamicBodyOwner.js';
@@ -83,9 +82,6 @@ test('NEAR token budget always wakes the player and combatants', () => {
 });
 
 test('spatial hash stays on at sparse density and reuses a still dynamic query', () => {
-  assert.equal(shouldMaintainDynamicSpatialHash({
-    entityIndex: { __spacefaceEntityIndexV1: true, collidables: [1, 2], asteroids: [] },
-  }), true);
   const hash = new SpatialHash(64);
   const a = { id: 1, alive: true, collides: true, pos: { x: 4, z: 4 }, radius: 3 };
   const b = { id: 2, alive: true, collides: true, pos: { x: 12, z: 4 }, radius: 3 };
@@ -385,17 +381,10 @@ test('hitch compile waits for the picture and sleeping islands skip extra WASM',
     assert.equal(order.filter((item) => item === 'compile').length, 1);
   } finally { loop.close(); }
   const owner = fs.readFileSync(path.join(ROOT, 'src/core/sg02DynamicBodyOwner.js'), 'utf8');
-  // Ledger D78 close, 2026-09-27: the sleeping-island CPU skip this pin awaited IS LANDED —
-  // `_sleepingRecordSkipsCpu` guards the commandless step-through (the vm patch's mechanism,
-  // imported with a stricter shape than the originally pinned patch text: it additionally
-  // demands `!continuation`, so a reeled/continuing body never skips). Pin the semantics,
-  // not the patch's exact bytes.
-  // 242c19afdf0d (2026-10-14) kept that skip and closed the pre-step spin caches before
-  // stepping on, so a skipped sleeper cannot leave a stale torque sample. The 0ac86b41a78
-  // snapshot turned the skip into the pre-step else branch (the post-step skip still
-  // continues); the per-record command stamp (dcb805e491f) sits between the continuation read
-  // and the branch. Pin the semantics, not their adjacency.
-  assert.match(owner, /const continuation = consumeProjectileContinuation\(rec\.entity\);[\s\S]{0,160}?if \(!command && !continuation && this\._sleepingRecordSkipsCpu\(rec, false(?:, true)?\)\) \{\s*closePreStepAngular\(rec\);\s*invalidatePreStepYaw\(rec\);\s*closePreStepYaw\(rec\);\s*\} else \{/);
+  // Sleep can skip ordinary step work only after honoring commanded motion,
+  // bounce continuations and the pending velocity change from piercing.
+  assert.match(owner, /const asleep = !command && !continuation && this\._sleepingRecordSkipsCpu\(rec, false\)/);
+  assert.match(owner, /asleep && !pierce[\s\S]*?closePreStepAngular\(rec\);\s*invalidatePreStepYaw\(rec\);\s*closePreStepYaw\(rec\);/);
   assert.match(owner, /rec\._sleepAllowed !== allow/);
   // The post-step verdict is cached once per record per step: a sleeping island skips the
   // WASM kinematics readback and the give pass (a no-op on a body that did not move), and the

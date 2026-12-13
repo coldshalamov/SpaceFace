@@ -6,7 +6,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { queryStepColliders } from '../src/core/spatialQuery.js';
 import { makeEntity } from '../src/core/entity.js';
-import { physics, shouldMaintainDynamicSpatialHash } from '../src/core/physics.js';
+import { physics, spatialHashLayersFromState } from '../src/core/physics.js';
 
 // FB-088 — the dynamic spatial hash must only resync when a dynamic body's cell coverage
 // actually changed. Harness mirrors the quiet-clock suite: a bare game state, core prelude
@@ -15,9 +15,6 @@ import { physics, shouldMaintainDynamicSpatialHash } from '../src/core/physics.j
 function boot(seed = 4242) {
   const state = createGameState(seed);
   state.mode = 'flight';
-  // The legacy path runs integrate() in-process, which exercises the gate without the
-  // async Rapier owner (the gate sits in front of both backend paths).
-  state.settings.gameplay.physicsBackend = 'custom';
   const bus = createBus();
   const helpers = {};
   core.init({ state, bus, helpers, registry: null });
@@ -87,7 +84,7 @@ test('a body crossing a cell forces a resync on the next physics tick', () => {
   const parkedSyncs = dynamicSyncs(ctx.state) - base;
   assert.ok(parkedSyncs <= 2, `parked field should not resync, got ${parkedSyncs} in 10 ticks`);
 
-  // Silent pose write that dodges the dirty journal entirely — the coverage mix must
+  // Silent pose write that dodges the dirty journal entirely — the membership table must
   // still catch the crossing on the very next physics tick.
   rock.pos.x += 200;
   const before = dynamicSyncs(ctx.state);
@@ -158,14 +155,21 @@ test('projectile coverage follows sleeping collider changes and recycled lives',
   assert.equal(colliders(318, 1)[0], first, 'the sleeping rock remains in range');
 });
 
-test('gate stays fail-open without a hash or index authority', () => {
-  assert.equal(shouldMaintainDynamicSpatialHash({}), true);
-  assert.equal(shouldMaintainDynamicSpatialHash({
-    entityIndex: { __spacefaceEntityIndexV1: true, collidables: [1, 2], asteroids: [] },
-  }), true);
+test('an unchanged footprint cannot hide a same-id hull replacement or a small radius change', () => {
+  const { state, player } = boot();
+  const hash = state.spatialHash;
+  const roster = [player];
+  hash.rebuildLayers([], roster, 1, 1);
+  const replacement = makeEntity({ type: 'ship', id: player.id, pos: player.pos, radius: player.radius, collides: true });
+  roster[0] = replacement;
+  hash.rebuildLayers([], roster, 1, 2);
+  assert.equal(hash.queryRadius(0, 0, 4, [])[0], replacement);
+  replacement.radius += 0.0001;
+  hash.rebuildLayers([], roster, 1, 2);
+  assert.equal(hash.collisionRadiusBound(), replacement.radius);
 });
 
-test('300-tick combat scene: gated and ungated produce byte-identical neighbours', () => {
+test('300-tick combat scene: incremental and freshly rebuilt layers yield identical neighbours', () => {
   const run = (gated) => {
     const ctx = boot(4242);
     const movers = [];
@@ -190,8 +194,9 @@ test('300-tick combat scene: gated and ungated produce byte-identical neighbours
       }
       step(ctx);
       if (!gated) {
-        // Ungated twin: force the resync every tick, exactly the pre-gate behaviour.
-        ctx.state.spatialHash.rebuildLayers && physics._rebuildSpatialHash(ctx.state);
+        const { statics, dynamics, staticVersion, dynamicsVersion } = spatialHashLayersFromState(ctx.state);
+        ctx.state.spatialHash.clear();
+        ctx.state.spatialHash.rebuildLayers(statics, dynamics, staticVersion, dynamicsVersion);
       }
       snapshots.push(neighbourIds(ctx.state.spatialHash, 0, 0, 400).join(','));
     }
