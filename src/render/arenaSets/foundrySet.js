@@ -1704,8 +1704,6 @@ function* createFoundrySetSteps(scene, {
     walls.material = tintedStructure;
     leaves.material = tintedStructure;
     ramMesh.material = tintedStructure;
-    // The crane and the Escapement keep their amber girder, jaws, lintel and teeth under stored light.
-    for (const mesh of [crane, craneHouse, craneTrolley, escapement]) mesh.material = tintedStructure;
     const { tiles, albedo } = storedSurface;
     tiles.material = deck;
     for (let i = 0; i < albedo.length; i++) tiles.setColorAt(i, color.setHex(albedo[i]));
