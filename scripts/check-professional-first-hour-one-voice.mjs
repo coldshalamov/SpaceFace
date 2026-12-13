@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // ONEVOICE-CHECK-IMPL — Professional first-hour one-voice contract (fail-closed).
 //
-// Spec authority: design/spec2/00_MASTER_TASTE.md (pillar 3 + §5 voice) + design/spec2/03_FIRST_HOUR.md.
 // Related gates (not re-owned): check-one-voice, check-first-hour, check-first-dock-handoff,
 // check-encounter-one-voice.
 //

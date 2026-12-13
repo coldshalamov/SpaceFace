@@ -1,4 +1,4 @@
-// Acceptance check for design/spec2/02_FLIGHT_CAMERA_JUICE.md §5.
+// Acceptance check: flight/camera juice contract.
 // Headless: verifies bus events, state constants, profile multipliers, cue tables,
 // presentation-beat/trauma rules, cruise timing, and source-level VFX budget discipline.
 
