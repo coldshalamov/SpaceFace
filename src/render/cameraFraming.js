@@ -57,6 +57,43 @@ function clamp01(value) {
   return value <= 0 ? 0 : (value >= 1 ? 1 : value);
 }
 
+// ONE FLOOR (fh2-x-read-the-enemy-2): every automatic widening — the fight fit, a pack, the Line,
+// a lock, a throw, a flyby, speed and boost — stops before the hull it frames falls under 28 px at
+// 720p: 28/720 of the short screen side, so the rule holds at every resolution and on a portrait
+// phone. One number for the whole camera; the lock's old 22 px row is folded into it.
+export const HOSTILE_HULL_MIN_SCREEN_FRACTION = 28 / 720;
+
+/**
+ * The furthest the chase camera may stand before a hull of `radius` falls under
+ * HOSTILE_HULL_MIN_SCREEN_FRACTION of the short screen side. No hull = no ceiling.
+ */
+export function readableHullZoomCeiling(radius, fovDeg = DEFAULT_FOV, aspect = 1) {
+  const r = Number(radius);
+  if (!(r > 0)) return Infinity;
+  const fov = clamp(finiteOr(fovDeg, DEFAULT_FOV), 10, 140);
+  const shortSide = Math.min(1, Number.isFinite(aspect) && aspect > 0 ? aspect : 1);
+  return r / (Math.tan(fov * Math.PI / 360) * HOSTILE_HULL_MIN_SCREEN_FRACTION * shortSide);
+}
+
+/**
+ * The one function that decides the chase distance the zoom spring glides to. `baseZoom` is the
+ * door default or the pilot's request; `framedZoom` the solver's fit (fight extent, group fit,
+ * Line, lock, throw, flyby, gyre); `opening` the speed/boost opening; `fieldBuild` the build-tool
+ * view. Wideners do not stack: the frame opens to the largest one that asks, a fit below base (the
+ * idle tighten) still scales with an opening, and the readable-hull ceiling clamps last — never
+ * below the pilot's own base, so the wheel always wins. The result is a TARGET: stepCameraFraming
+ * runs it through one critically damped spring, so where two inputs cross the zoom rate stays
+ * continuous instead of kinking.
+ */
+export function composeChaseZoom(baseZoom, framedZoom, opening = 1, fieldBuild = 1, hullCeiling = Infinity) {
+  const base = Math.max(1, finiteOr(baseZoom, DEFAULT_ZOOM));
+  const fit = Math.max(0, finiteOr(framedZoom, base)) / base;
+  const open = Math.max(1, finiteOr(opening, 1), finiteOr(fieldBuild, 1));
+  const ratio = fit < 1 ? fit * open : Math.max(fit, open);
+  const ceiling = Number.isNaN(hullCeiling) ? Infinity : Math.max(base, hullCeiling);
+  return Math.max(CAMERA_ZOOM_FLOOR, Math.min(base * ratio, ceiling));
+}
+
 /** 1D critically damped spring state. */
 export function createCriticalSpring(initial = 0) {
   const v = finiteOr(initial, 0);
@@ -505,6 +542,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       focusZ: finiteOr(initialFocusZ, 0),
       zoom: finiteOr(initialZoom, DEFAULT_ZOOM),
       targetZoom: finiteOr(initialZoom, DEFAULT_ZOOM),
+      fitZoom: finiteOr(initialZoom, DEFAULT_ZOOM),
       leadX: 0,
       leadZ: 0,
       threatBiasX: 0,
@@ -571,6 +609,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.focusZ = fz;
   framingState.output.zoom = z;
   framingState.output.targetZoom = z;
+  framingState.output.fitZoom = z;
   framingState.output.leadX = 0;
   framingState.output.leadZ = 0;
   framingState.output.threatBiasX = 0;
@@ -1117,12 +1156,10 @@ export function stepCameraFraming(
   // The lock's hull-size ceiling is known before the bias, so the bias can be capped by what the
   // ceiling frame can show: the ship never settles further out than lockShipNdcCap from centre.
   const lockCeilingFor = (radius) => {
-    // The ceiling is a minimum on-screen hull size: the smaller hull may not shrink below
-    // minHullScreenFraction of the short screen side. Hull diameter / short side = r / (depth * tanHalf * min(1, aspect)).
-    const tanHalfFov = Math.tan(clamp(fov, 10, 140) * Math.PI / 360);
+    // The ceiling is the one readable-hull floor: the smaller hull may not shrink below 28/720 of
+    // the short screen side.
     const minR = Math.max(1, Math.min(playerRadius, radius));
-    const floorZoom = minR / (Math.max(1e-4, cfg.selectionFraming.minHullScreenFraction) * tanHalfFov * Math.min(1, aspect));
-    return clamp(floorZoom, baseZoom, CAMERA_ZOOM_CEILING);
+    return clamp(readableHullZoomCeiling(minR, fov, aspect), baseZoom, CAMERA_ZOOM_CEILING);
   };
   let lockCeilingZoom = CAMERA_ZOOM_CEILING;
   if (lockFit) lockCeilingZoom = lockCeilingFor(line.radius);
@@ -1674,8 +1711,19 @@ export function stepCameraFraming(
     : line.active
     ? Math.max(CAMERA_ZOOM_CEILING, baseZoom * line.maxMult)
     : Math.max(CAMERA_ZOOM_CEILING, baseZoom * (1 + zoomBand));
-  const targetZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR,
+  const fitZoom = clamp(baseZoom * zoomMultiplier, CAMERA_ZOOM_FLOOR,
     groupGatePass ? Math.max(zoomMaxBound, groupFitOut.minZoom) : zoomMaxBound);
+  // One spring, one target: the fit, the speed/boost opening and the build view compose BEFORE
+  // the spring, under the median hostile's readable-hull ceiling (fh2-x-read-the-enemy-2).
+  hostileRadii.length = hostileRadiusCount;
+  const medianHostileRadius = hostileRadiusCount > 0 ? medianOf(hostileRadii.sort(ascending)) : 0;
+  const targetZoom = composeChaseZoom(
+    baseZoom,
+    fitZoom,
+    finiteOr(view.zoomOpening, 1),
+    finiteOr(view.zoomFieldBuild, 1),
+    readableHullZoomCeiling(medianHostileRadius, fov, aspect),
+  );
 
   const zoomSettleS = line.tk && targetZoom > framingState.zoomSpring.value
     ? tkCfgS.zoomOutSettleS
@@ -1731,6 +1779,7 @@ export function stepCameraFraming(
   out.focusZ = lineOwnsFocus ? rawFinalZ : finalClamp.z;
   out.zoom = liveZoom;
   out.targetZoom = targetZoom;
+  out.fitZoom = fitZoom;
   out.leadX = framingState.leadSpring.x;
   out.leadZ = framingState.leadSpring.z;
   out.threatBiasX = framingState.threatSpring.x;
@@ -1756,8 +1805,7 @@ export function stepCameraFraming(
   out.gyreBowl = gyreBowl;
   out.groupFit = groupGatePass;
   out.groupFitZoom = groupGatePass ? groupFitOut.minZoom : 0;
-  hostileRadii.length = hostileRadiusCount;
-  out.medianHostileRadius = hostileRadiusCount > 0 ? medianOf(hostileRadii.sort(ascending)) : 0;
+  out.medianHostileRadius = medianHostileRadius;
   out.groupFitMemberCount = groupGatePass ? groupFitOut.memberCount : 0;
   out.groupFocusX = groupFitOut.focusX;
   out.groupFocusZ = groupFitOut.focusZ;

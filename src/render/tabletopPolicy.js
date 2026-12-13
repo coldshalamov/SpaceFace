@@ -58,9 +58,6 @@ const _submitCullCache = {
   result: { glass: { halfX: 0, halfZ: 0 }, runway: 0, halfX: 0, halfZ: 0 },
 };
 
-/** Swarm view area relative to Adventure (owner ruling: tighter than the old 1.6). */
-export const SWARM_FRAME_AREA = 1.2;
-
 /** Typical live maxSpeed (engine.topSpeed * SPEED_SCALE) used when state has no ship. */
 export const TABLE_REFERENCE_SPEED_WU = 160;
 
@@ -618,6 +615,16 @@ export const DEFAULT_ZOOM = 144;
 export const CHASE_ZOOM_DEFAULT = DEFAULT_ZOOM;
 const CHASE_CLOSE_SCALE = 0.85;
 export const CHASE_ZOOM_CLOSE = DEFAULT_ZOOM * CHASE_CLOSE_SCALE;
+// ONE ZOOM (fh2-x-read-the-enemy). Each door has one default distance: Adventure keeps the 144 WU
+// chase, a live Swarm run stands at 184 WU — about 28% more projected span with the same lens,
+// without shrinking fighters to specks. The chase camera installs it when the door changes; the
+// sim lane's derived view reads the same number, so the two can never disagree.
+export const SWARM_CHASE_ZOOM = 184;
+
+/** The door's default chase distance: Swarm's fight distance, or the Adventure chase. */
+export function resolveDoorZoom(state) {
+  return isSwarmControls(state) ? SWARM_CHASE_ZOOM : DEFAULT_ZOOM;
+}
 
 export function resolveChaseBaseZoom(requestedZoom, close) {
   const standard = finiteOr(requestedZoom, DEFAULT_ZOOM);
@@ -1123,10 +1130,13 @@ export function tableChaseFraming(state, viewport = null, out = null) {
   // follow(): the authored base FOV drives composition geometry; the feel-layer
   // cam.fov punch is transient spectacle and never reframes the envelope.
   const baseFov = Math.max(10, Math.min(140, finiteOr(video.fov, 50)));
-  // A live Swarm run frames SWARM_FRAME_AREA times the Adventure area (linear sqrt): tight enough
-  // that every hull reads as a ship, wide enough for the horde; the 28 px hull floor is untouched.
-  const swarmFrame = isSwarmControls(state) ? Math.sqrt(SWARM_FRAME_AREA) : 1;
-  const baseZoom = resolveChaseBaseZoom(camera.zoom, video.chaseClose) * swarmFrame;
+  // The request is the camera's own record. A Swarm run whose camera has not stood in the door yet
+  // (headless, or the first tick after a run reset wrote the fresh 144) derives the Swarm door
+  // distance the camera is about to install, never a second Swarm widener on top of the request.
+  const requestedZoom = camera.zoom === DEFAULT_ZOOM && !(camera.displayedZoom > 0)
+    ? resolveDoorZoom(state)
+    : camera.zoom;
+  const baseZoom = resolveChaseBaseZoom(requestedZoom, video.chaseClose);
   const motionReduced = motionReducedFromSettings(state?.settings);
 
   // The sim's own floating origin belongs to the DERIVED path below — entity

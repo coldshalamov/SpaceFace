@@ -39,6 +39,7 @@ import {
   reprojectCameraFramingState,
   stepCameraFraming,
 } from './cameraFraming.js';
+export { composeChaseZoom, readableHullZoomCeiling, HOSTILE_HULL_MIN_SCREEN_FRACTION } from './cameraFraming.js';
 // The settled chase-framing derivation (speed-zoom, threat/tether composition,
 // safe-rect, zoom ceilings) lives in src/render/tabletopPolicy.js — a Three-free module
 // the sim-lane projector (tableWorldToScreen) also consumes, so the worker's analytic
@@ -64,8 +65,11 @@ import {
   LOOKAHEAD_LEAD_S,
   LOOKAHEAD_LEAD_MAX_WU,
   LOOKAHEAD_LEAD_SMOOTHING_S,
+  resolveDoorZoom,
 } from './tabletopPolicy.js';
 export {
+  SWARM_CHASE_ZOOM,
+  resolveDoorZoom,
   chaseCompositionMotionScale,
   CONTEXT_ZOOM_MAX,
   resolveThreatZoomBias,
@@ -380,51 +384,12 @@ export function stepPhotoFreeCamera(photo, input, dt) {
   return photo;
 }
 
-const ZOOM_LERP = 4.0;              // /s — F5: the frame must open while the speed is still arriving
-
-// ONE ZOOM (fh2-x-read-the-enemy). Each door has one default distance: Adventure keeps the
-// 144 WU chase (DEFAULT_ZOOM), a live Swarm run stands at 184 WU — about 28% more projected span
-// than the 144 frame with the same lens, without shrinking fighters to specks. The camera alone
-// installs it when the door changes; the wheel, keys and pinch write the same request
-// (state.camera.zoom) and the pilot's own choice in a door sticks for the session.
-export const SWARM_CHASE_ZOOM = 184;
-// The one floor rule: automatic widening never takes the median hostile hull under 28 px tall at
-// 720p — 28/720 of the screen height, so the rule holds at every resolution.
-export const HOSTILE_HULL_MIN_SCREEN_FRACTION = 28 / 720;
-
-/** The door's default chase distance: Swarm's fight distance, or the Adventure chase. */
-export function resolveDoorZoom(state) {
-  return isSwarmControls(state) ? SWARM_CHASE_ZOOM : DEFAULT_ZOOM;
-}
-
-/**
- * The furthest the chase camera may stand before a hull of `radius` falls under
- * HOSTILE_HULL_MIN_SCREEN_FRACTION of the screen height. No hostile = no ceiling.
- */
-export function readableHullZoomCeiling(radius, fovDeg = 50) {
-  const r = Number(radius);
-  if (!(r > 0)) return Infinity;
-  const fov = Math.max(10, Math.min(140, finiteOr(fovDeg, 50)));
-  return r / (Math.tan(fov * Math.PI / 360) * HOSTILE_HULL_MIN_SCREEN_FRACTION);
-}
-
-/**
- * The one function that decides the chase distance. `baseZoom` is the door default or the
- * pilot's request; `framedZoom` is the framing solver's fit (fight extent, group fit, Line, lock,
- * throw, flyby, gyre); `opening` is the speed/boost opening; `fieldBuild` the build-tool view;
- * `push` a scripted transient. Wideners do not stack: the frame opens to the largest one that
- * asks, a fit below base (the idle tighten) still scales with an opening, and the readable-hull
- * ceiling clamps last — never below the pilot's own base, so the wheel always wins.
- */
-export function composeChaseZoom(baseZoom, framedZoom, opening = 1, fieldBuild = 1, push = 1, hullCeiling = Infinity) {
-  const base = Math.max(1, finiteOr(baseZoom, DEFAULT_ZOOM));
-  const fit = Math.max(0, finiteOr(framedZoom, base)) / base;
-  const open = Math.max(1, finiteOr(opening, 1), finiteOr(fieldBuild, 1));
-  const ratio = fit < 1 ? fit * open : Math.max(fit, open);
-  const wanted = base * ratio * Math.max(0, finiteOr(push, 1));
-  const ceiling = Number.isNaN(hullCeiling) ? Infinity : Math.max(base, hullCeiling);
-  return Math.max(CAMERA_ZOOM_MIN, Math.min(wanted, ceiling));
-}
+// ONE ZOOM (fh2-x-read-the-enemy). Each door has one default distance (SWARM_CHASE_ZOOM 184 for a
+// live Swarm run, DEFAULT_ZOOM 144 for Adventure; tabletopPolicy owns both so the sim lane derives
+// the same number). The camera alone installs it when the door changes or a run restarts; the
+// wheel, keys and pinch write the same request (state.camera.zoom) and the pilot's own choice in a
+// door sticks for the session. The fit, speed/boost opening, build view and the one readable-hull
+// floor compose into ONE target that ONE critically damped spring glides to (stepCameraFraming).
 // Flyable-ship remaster stills must use this pose: tools/blender/spaceface_chase_camera.py
 // (60° tilt, 50° vertical FOV, offset (0, D*sin60, -D*cos60)). Studio beauty cameras do not count.
 
@@ -539,11 +504,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _lastBaseZoom = _dynamicZoom;
   let _speedZoomFactor = SPEED_ZOOM_MIN;
   let _speedZoomSpeedEma = 0;
-  let _speedZoomDisplayed = 1;
   let _boostZoomFactor = 1;
-  // The readable-hull ceiling as shown: it slews at the framing's zoom rate, so a hostile entering,
-  // leaving or dying moves the frame smoothly instead of popping it to a new median.
-  let _hullCeilingShown = Infinity;
   let _velocityLeadX = 0;
   let _velocityLeadZ = 0;
 
@@ -646,9 +607,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     }
     _speedZoomFactor = 1;
     _speedZoomSpeedEma = 0;
-    _speedZoomDisplayed = 1;
     _boostZoomFactor = 1;
-    _hullCeilingShown = Infinity;
     _velocityLeadX = 0;
     _velocityLeadZ = 0;
     resetCameraFramingState(_framing, px, pz, _dynamicZoom);
@@ -701,16 +660,25 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let lastOpeningZoomRequest = c.zoom;
   // ONE ZOOM: the door the camera last framed and the request the pilot left in each door.
   let _door = null;
+  let _doorRun = state.meta;
   const _doorRequest = { swarm: null, adventure: null };
   function syncDoorZoom() {
     const door = isSwarmControls(state) ? 'swarm' : 'adventure';
-    if (door === _door) return;
+    // A run reset (Again, a new run) swaps state.meta and rewrites the request to the fresh 144
+    // before this frame: that 144 is the reset's, not the pilot's, so it is never kept.
+    const newRun = state.meta !== _doorRun;
+    _doorRun = state.meta;
+    if (door === _door && !newRun) {
+      _doorRequest[door] = c.zoom;
+      return;
+    }
     const leaving = _door;
     _door = door;
-    if (leaving != null) _doorRequest[leaving] = c.zoom;
+    if (leaving != null && !newRun) _doorRequest[leaving] = c.zoom;
     // The first door keeps the request the camera was built with (a restored or phone-seeded
-    // Adventure frame); Swarm always opens on its own distance or the pilot's earlier Swarm choice.
-    if (leaving == null && door !== 'swarm') return;
+    // Adventure frame), and so does an Adventure restart; Swarm always opens on its own distance
+    // or the pilot's earlier Swarm choice, on entry and on every retry.
+    if (door !== 'swarm' && (leaving == null || leaving === door)) return;
     const next = _doorRequest[door] ?? resolveDoorZoom(state);
     c.zoom = Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, finiteOr(next, DEFAULT_ZOOM)));
     // A door default is not a pilot zoom: the establishing look survives it.
@@ -844,7 +812,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         dynamicZoom: _dynamicZoom,
         composedZoom: c.composedZoom,
         speedZoomFactor: _speedZoomFactor,
-        speedZoomDisplayed: _speedZoomDisplayed,
+        zoomOpening: _speedZoomFactor * _boostZoomFactor,
+        fitZoom: _framing.output.fitZoom,
         speedEmaWu: _speedZoomSpeedEma,
         boostZoomFactor: _boostZoomFactor,
         pushZoom: _pushZoom,
@@ -1015,6 +984,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         c.focus.x = finiteOr(photo.focusX, finiteOr(c.focus.x, 0));
         c.focus.z = finiteOr(photo.focusZ, finiteOr(c.focus.z, 0));
         _dynamicZoom = Math.max(CAMERA_ZOOM_MIN, Math.min(CAMERA_ZOOM_MAX, finiteOr(photo.zoom, _dynamicZoom)));
+        _framing.zoomSpring.value = _dynamicZoom;
+        _framing.zoomSpring.velocity = 0;
         computeOffset(_dynamicZoom);
         const renderer = state.render && state.render.renderer;
         if (renderer && Number.isFinite(photo.exposure)) {
@@ -1035,6 +1006,13 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         stampDisplayedPose('overhead', 0);
         return;
       }
+      _fieldBuildBlend = damp(_fieldBuildBlend, _fieldBuildActive ? 1 : 0, 7.5, frameDt);
+      if (!_fieldBuildActive && _fieldBuildBlend < 0.005) {
+        _fieldBuildBlend = 0;
+        _fieldBuildPanX = 0;
+        _fieldBuildPanZ = 0;
+      }
+      const fbMult = _fieldBuildBlend > 0 ? 1 + (_fieldBuildZoomMult - 1) * _fieldBuildBlend : 1;
       const p = readPlayerEntity(state);
       const playerPoseAlpha = alpha;
       let fx = finiteOr(c.focus.x, 0), fz = finiteOr(c.focus.z, 0);
@@ -1140,6 +1118,33 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framingView.aspect = cam.aspect;
         _framingView.tiltDeg = c.tilt || 60;
         _framingView.motionReduced = motionReducedFromSettings(state?.settings);
+        // Speed and boost are an owner-approved opening (1.4x at 2x cruise, 1.8x at 3x; cap 2.5)
+        // outside the fight band. They feed the framing's ONE composed target with the fit and the
+        // build view, so a fit falling while boost rises glides through one spring instead of
+        // kinking where two separately damped values cross. Physics-earned overspeed and boost
+        // only open the frame; the resting frame is the calibrated door distance.
+        _speedZoomSpeedEma = damp(
+          _speedZoomSpeedEma,
+          playerSpeed,
+          1 / SPEED_ZOOM_SPEED_SMOOTHING_S,
+          frameDt,
+        );
+        const rawExceptional = _framingView.motionReduced ? 0 : readOwnedExceptionalSpeed(state);
+        if (rawExceptional > 0) {
+          _exceptionalHold = Math.min(0.40, _exceptionalHold + frameDt);
+        } else {
+          _exceptionalHold = 0;
+        }
+        const exceptionalSpeed = _exceptionalHold >= 0.40 ? rawExceptional : 0;
+        _speedZoomFactor = Math.max(1, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1));
+        _boostZoomFactor = stepBoostZoomFactor(
+          _boostZoomFactor,
+          !!p.flags?.boosting,
+          frameDt,
+          _framingView.motionReduced,
+        );
+        _framingView.zoomOpening = _speedZoomFactor * _boostZoomFactor;
+        _framingView.zoomFieldBuild = fbMult;
         // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy
         // fit used: hull-size-aware, never past COMPOSITION_ZOOM_MAX.
         _framingView.groupFitZoomCap = resolveCombatCompositionZoomCap(p, {
@@ -1200,36 +1205,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.dt = frameDt;
         _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
 
-        // Speed and boost survive the CX-019 rewrite inside the same ±zoomBand envelope as the
-        // fight-extent zoom. The resting frame is the calibrated CHASE_ZOOM_DEFAULT (the old
-        // speed-zoom's at-cap distance is baked into it), so speed never tightens the picture;
-        // physics-earned overspeed and boost only open it, capped at the band.
-        _speedZoomSpeedEma = damp(
-          _speedZoomSpeedEma,
-          playerSpeed,
-          1 / SPEED_ZOOM_SPEED_SMOOTHING_S,
-          frameDt,
-        );
-        const rawExceptional = _framingView.motionReduced ? 0 : readOwnedExceptionalSpeed(state);
-        if (rawExceptional > 0) {
-          _exceptionalHold = Math.min(0.40, _exceptionalHold + frameDt);
-        } else {
-          _exceptionalHold = 0;
-        }
-        const exceptionalSpeed = _exceptionalHold >= 0.40 ? rawExceptional : 0;
-        _speedZoomFactor = Math.max(1, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1));
-        _boostZoomFactor = stepBoostZoomFactor(
-          _boostZoomFactor,
-          !!p.flags?.boosting,
-          frameDt,
-          _framingView.motionReduced,
-        );
-
         _directorView.followX = framingOut.focusX;
         _directorView.followZ = framingOut.focusZ;
         _directorView.playerLocalX = _playerLocalScratch.x;
         _directorView.playerLocalZ = _playerLocalScratch.z;
-        _directorView.followZoom = framingOut.zoom * _speedZoomFactor;
+        _directorView.followZoom = framingOut.zoom;
         _directorView.fov = baseFov;
         _directorView.baseFov = baseFov;
         _directorView.aspect = cam.aspect;
@@ -1329,21 +1309,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         }
         _lastBaseZoom = baseZoom;
       }
-      // Compose the displayed speed/boost factor separately so a provenance clear eases through
-      // the same chase damping as a speed change, not as a one-frame snap. Fight-extent zoom is
-      // already critically damped inside the framing solver.
-      // The fight-extent zoom stays inside its authored band. Speed and boost are a separate,
-      // owner-approved opening (1.4x at 2x cruise, 1.8x at 3x; cap 2.5) and must not be flattened
-      // into the fight band, or the nimble hull loses the frame it was tuned for.
-      const targetSpeedBoost = _speedZoomFactor
-        * (directorOwnsComposition ? 1 : _boostZoomFactor);
-      _speedZoomDisplayed = damp(_speedZoomDisplayed, targetSpeedBoost, ZOOM_LERP, frameDt);
-      // stepCameraFraming already owns the floor, ordinary band, Line exception and critically
-      // damped live value; composeChaseZoom only combines it with the opening and the one
-      // readable-hull ceiling, both continuous, so no release-edge jump is introduced here.
-      const framedTarget = _framing.output.targetZoom;
-      const framedLive = _framing.output.zoom;
-      // Scripted non-hit push-zoom (dock fly-in / establishing transitions / death cam).
+      // Scripted non-hit push-zoom (dock fly-in / establishing transitions / death cam): a
+      // transient multiplier on the glided distance, never a second spring input.
       const pushMult = !directorOwnsComposition
         && (Math.abs(_pushZoom) > 0.0001 || Math.abs(_pushZoomPeak) > 0.0001) ? 1 + _pushZoom : 1;
       if (Math.abs(_pushZoom) > 0.0001 || Math.abs(_pushZoomPeak) > 0.0001) {
@@ -1357,30 +1324,20 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           if (Math.abs(_pushZoom) < 0.0001) _pushZoom = 0;
         }
       }
-      _fieldBuildBlend = damp(_fieldBuildBlend, _fieldBuildActive ? 1 : 0, 7.5, frameDt);
-      if (!_fieldBuildActive && _fieldBuildBlend < 0.005) {
-        _fieldBuildBlend = 0;
-        _fieldBuildPanX = 0;
-        _fieldBuildPanZ = 0;
-      }
-      const fbMult = _fieldBuildBlend > 0 ? 1 + (_fieldBuildZoomMult - 1) * _fieldBuildBlend : 1;
-      const rawHullCeiling = readableHullZoomCeiling(
-        _framing.output.medianHostileRadius,
-        finiteOr(state.settings && state.settings.video && state.settings.video.fov, 50),
-      );
-      const ceilingSlew = CAMERA_FRAMING_CONFIG.springs.maxZoomRateWuPerS * frameDt;
-      _hullCeilingShown = rawHullCeiling >= _hullCeilingShown
-        ? Math.min(rawHullCeiling, _hullCeilingShown + ceilingSlew)
-        : Math.max(rawHullCeiling, Math.min(_hullCeilingShown, _dynamicZoom) - ceilingSlew);
-      const hullCeiling = _hullCeilingShown;
-      const targetZoom = (p && p.pos)
-        ? composeChaseZoom(baseZoom, framedTarget, targetSpeedBoost, fbMult, pushMult, hullCeiling)
+      // stepCameraFraming composed the fit, the speed/boost opening, the build view and the
+      // readable-hull ceiling into one target and glided its one critically damped spring there.
+      const followed = !!(p && p.pos);
+      const targetZoom = followed
+        ? _framing.output.targetZoom * pushMult
         : baseZoom * pushMult * fbMult;
-      const nextFollowZoom = (p && p.pos)
-        ? composeChaseZoom(baseZoom, framedLive, _speedZoomDisplayed, fbMult, pushMult, hullCeiling)
+      const nextFollowZoom = followed
+        ? _framing.output.zoom * pushMult
         : baseZoom * pushMult * fbMult;
       if (holding && !_deathCam) {
-        // PQ-159.02 camera hold: freeze distance as well as look-at.
+        // PQ-159.02 camera hold: freeze distance as well as look-at. The spring holds with it, so
+        // the release glides from the held frame instead of jumping to where the spring ran on.
+        _framing.zoomSpring.value = _dynamicZoom / pushMult;
+        _framing.zoomSpring.velocity = 0;
       } else if (directorOwnsComposition) {
         _dynamicZoom = finiteOr(_directorFrame.zoom, _dynamicZoom);
         if (_deathCam && Math.abs(_pushZoom) > 0.0001) _dynamicZoom *= (1 + _pushZoom);

@@ -100,11 +100,11 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
   // A held selection (Tab lock) frames the fight like a fighting game holds two fighters: the Line's
   // two-point fit (requiredLineSwingZoom, lineFraming.safeNdc) with a ship-weighted focus. The ceiling
   // is a minimum on-screen hull size, not a fixed zoom: the smaller of the two hulls may not fall below
-  // minHullScreenFraction of the short screen side (about 22 px at 720p). Past it the camera holds, the
-  // ship stays in the central 70% and framing.targetOffFrame is true for the off-screen arrow.
+  // the camera's one readable-hull floor (28 px at 720p, HOSTILE_HULL_MIN_SCREEN_FRACTION in
+  // src/render/cameraFraming.js). Past it the camera holds, the ship stays in the central 70% and
+  // framing.targetOffFrame is true for the off-screen arrow.
   selectionFraming: Object.freeze({
     enabled: true,
-    minHullScreenFraction: 0.030,
     shipNdcCap: 0.3,          // a far lock never pulls the ship further than this from centre (ceiling frame)
     shipWeight: 0.62,         // focus sits 0.62 on the ship, 0.38 toward the target
     zoomOutSettleS: 0.30,     // the widening eases in over about 300 ms
