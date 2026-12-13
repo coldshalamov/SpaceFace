@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wingmen } from '../src/systems/wingmen.js';
+import { overrideDirectiveForWingOrder, perceptionForWingOrderCombatDoctrine } from '../src/ai/doctrine.js';
 
 function makeBus() {
   const handlers = new Map();
@@ -68,7 +69,7 @@ function rig() {
 }
 
 function guardWing(state, id, wingId, x, z, order = 'guard', targetRef = null) {
-  const e = place(state, { id: wingId, team: 0, pos: { x, z }, data: { ai: {} } });
+  const e = place(state, { id: wingId, team: 0, pos: { x, z }, data: { ai: {}, isWingman: true, wingmanOf: id } });
   const fs = { id, order, targetRef, _liveId: e.id, hullPct: 1 };
   state.automation.fleet.push(fs);
   return { e, fs };
@@ -240,4 +241,44 @@ test('a guard can hold a rock (claim protection)', () => {
   ticks(wings, state, 5);
   assert.equal(e.data.ai.activity.reason, 'wing_order:guard');
   assert.ok(anchorNear(e.data.ai.activity.anchor, rock.pos, 200));
+});
+
+const perceptionFor = (activity, contacts = []) => ({ self: { activity }, contacts });
+
+test('doctrine: wing_order:guard SCREENs on the preserved asset anchor', () => {
+  const { state, wings } = rig();
+  const miner = place(state, { id: 41, team: 2, pos: { x: 1500, z: 0 }, data: { ai: {} } });
+  const { e } = guardWing(state, 'w1', 11, 1400, 0, 'guard', { kind: 'ref', refId: miner.id });
+  ticks(wings, state, 5);
+  const activity = e.data.ai.activity;
+  assert.equal(activity.reason, 'wing_order:guard');
+  const squad = { objective: { kind: 'focus', targetId: 999 }, focusTargetId: 999, formation: { slot: { x: 0, z: 0 } } };
+  const ordered = overrideDirectiveForWingOrder(squad, perceptionFor(activity));
+  assert.equal(ordered.objective.kind, 'screen');
+  assert.equal(ordered.formation.slot.x, activity.anchor.x);
+  assert.equal(ordered.formation.slot.z, activity.anchor.z);
+});
+
+test('doctrine: guard_intercept FOCUSes the pirate (null squad objective), filters distractions, retreat wins', () => {
+  const { state, wings } = rig();
+  const miner = place(state, { id: 41, team: 2, pos: { x: 1500, z: 0 }, data: { ai: {} } });
+  const { e } = guardWing(state, 'w1', 11, 1400, 0, 'guard', { kind: 'ref', refId: miner.id });
+  const pirate = place(state, { id: 51, team: 1, pos: { x: 1700, z: 100 }, data: { ai: {}, combat: {} } });
+  ticks(wings, state, 5);
+  const activity = e.data.ai.activity;
+  assert.equal(activity.reason, 'wing_order:guard_intercept');
+  const contacts = [{ id: pirate.id, kind: 'ship', visible: false, confidence: 0.4 }, { id: 99, kind: 'ship', visible: true, confidence: 0.9 }];
+  const perception = perceptionFor(activity, contacts);
+  const ordered = overrideDirectiveForWingOrder({ objective: null, focusTargetId: null, formation: null }, perception);
+  assert.equal(ordered.objective.kind, 'focus');
+  assert.equal(ordered.objective.targetId, pirate.id);
+  assert.equal(ordered.focusTargetId, pirate.id);
+  assert.equal(ordered.objective.targetObserved, false);
+  const filtered = perceptionForWingOrderCombatDoctrine(perception, ordered);
+  assert.equal(filtered.contacts.length, 1);
+  assert.equal(filtered.contacts.some((c) => c.id === 99), false);
+  assert.equal(filtered.contacts[0].visible, false);
+  const retreat = overrideDirectiveForWingOrder({ objective: { kind: 'retreat', targetId: null }, focusTargetId: 7 }, perception);
+  assert.equal(retreat.objective.kind, 'retreat');
+  assert.equal(retreat.focusTargetId, 7);
 });

@@ -245,7 +245,11 @@ export function setEntityDoctrine(entity, values = {}) {
   return ai;
 }
 
-/** Player wing orders refine squad advice; retreat remains an absolute survival override. */
+function wingTargetOrder(reason) {
+  return reason === 'wing_order:attack' || reason === 'wing_order:guard_intercept';
+}
+
+/** Player wing orders refine squad advice. Retreat remains an absolute survival override. */
 export function overrideDirectiveForWingOrder(directive, perception, freeze = Object.freeze) {
   if (!directive) return directive;
   if (directive.objective && directive.objective.kind === ObjectiveKind.RETREAT) return directive;
@@ -292,15 +296,15 @@ export function overrideDirectiveForWingOrder(directive, perception, freeze = Ob
       }),
     });
   }
-  if (!directive.objective) return directive;
   if (!reason.startsWith('wing_order:')) return directive;
+  if (!directive.objective && !wingTargetOrder(reason) && reason !== 'wing_order:guard') return directive;
   const order = reason.slice('wing_order:'.length);
   let kind = ObjectiveKind.REFORM;
   let targetId = null;
-  if (order === 'attack') {
+  if (wingTargetOrder(reason)) {
     kind = ObjectiveKind.FOCUS;
     targetId = activity.targetId;
-  } else if (order === 'screen') {
+  } else if (order === 'screen' || order === 'guard') {
     kind = ObjectiveKind.SCREEN;
   } else if (order === 'hold') {
     kind = ObjectiveKind.HOLD;
@@ -316,7 +320,7 @@ export function overrideDirectiveForWingOrder(directive, perception, freeze = Ob
   // SF-057: a wing-order attack re-points the objective at the ordered target — keep the squad's
   // sighting verdict when it's the same target, else trust only the member's own contact.
   const observed = kind === ObjectiveKind.FOCUS && targetId != null
-    ? (directive.objective.targetId != null
+    ? (directive.objective?.targetId != null
         && stableId(directive.objective.targetId) === stableId(targetId)
         ? directive.objective.targetObserved
         : memberObservedTarget(perception, targetId))
@@ -339,7 +343,7 @@ export function perceptionForWingOrderCombatDoctrine(perception, directive, free
   const exactTargetId = directive.objective.targetId;
   if (!activity || exactTargetId == null) return perception;
   const reason = String(activity.reason || '');
-  if (reason !== 'wing_order:attack' && !isAuthoritativeAssignmentReason(reason)) return perception;
+  if (!wingTargetOrder(reason) && !isAuthoritativeAssignmentReason(reason)) return perception;
   const contacts = Array.isArray(perception.contacts) ? perception.contacts : [];
   const filtered = contacts
     .filter((contact) => contact && (contact.kind !== 'ship' || contact.id === exactTargetId))

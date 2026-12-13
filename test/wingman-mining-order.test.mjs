@@ -83,7 +83,7 @@ function rig() {
 }
 
 function mineWing(state, id, wingId, x, z) {
-  const e = place(state, { id: wingId, team: 0, pos: { x, z }, data: { ai: {} } });
+  const e = place(state, { id: wingId, team: 0, pos: { x, z }, data: { ai: {}, isWingman: true, wingmanOf: id } });
   const fs = { id, order: 'mine', _liveId: e.id, hullPct: 1 };
   state.automation.fleet.push(fs);
   return { e, fs };
