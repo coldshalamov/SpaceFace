@@ -168,7 +168,21 @@ test('the dealt hand prints pips to each cap, one composes line, and the legenda
   const branchOf = (card) => card.all((n) => n.className === 'pc__branch').map((n) => n.textContent);
   assert.deepEqual(branchOf(dominoCard), ['Legendary · lasts this run'], 'no branch points trail the legendary');
   assert.deepEqual(card_texts(dominoCard), ['Domino']);
+  // AST-X3 row 9: the legendary's painted emblem fills the icon slot at 1x and 2x.
+  const emblem = dominoCard.all((n) => n.className === 'pc__emblem')[0];
+  assert.ok(emblem, 'the legendary card shows its painted emblem');
+  assert.match(emblem.src, /assets\/ui\/generated\/legendary-x3\/48\/domino\.webp$/);
+  assert.match(emblem.srcset, /legendary-x3\/96\/domino\.webp 2x$/);
+  assert.equal(shotCard.all((n) => n.className === 'pc__emblem').length, 0, 'ordinary cards keep their icon');
   view.destroy();
+});
+
+test('a legendary with no painted emblem keeps the spark icon', () => {
+  const face = pilotCardFace(runState(), 'legendary_second_sun');
+  assert.equal(face.emblem, null);
+  for (const id of ['domino', 'graviton_heart', 'volatile_hulls', 'bumper_walls', 'chain_feeder', 'echo']) {
+    assert.match(pilotCardFace(runState(), 'legendary_' + id).emblem.src2x, new RegExp('/96/' + id + '\\.webp$'), id);
+  }
 });
 
 function card_texts(card) {

@@ -60,7 +60,7 @@ import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
   SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID,
-  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
+  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_META, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
 import {
   SWARM_LEGENDARY_RECORD_KIND,
   SWARM_ROOM_LEGENDARIES,
@@ -1232,17 +1232,16 @@ export const runSession = {
       const replyTo = choices?.length === 1 ? choices[0] : null;
       const firstHand = !Array.isArray(pilot?.nodes) || pilot.nodes.length === 0;
       const shot = eligible.find((card) => card.id === SWARM_RANK_SHOT_ID);
-      // The first earned choice teaches three attacks. Keep the paid reroll,
-      // checkpoint starts and later rewards on the full pool. Never grant a rank here.
-      if (firstHand && shot && run.wave === 1 && run.phase === 'draft' && !pilot.offer) {
-        const force = regularEligible.filter(card => card.id === SWARM_RANK_KNOCK_ID
-          || card.id === SWARM_RANK_MIND_ID);
-        const handling = regularEligible.filter(card => card.id === SWARM_RANK_LONG_REEL_ID
-          || card.id === SWARM_RANK_WIDE_ID);
-        if (force.length && handling.length) {
-          pickedIds.push(shot.id);
-          drawFrom(force);
-          drawFrom(handling);
+      // The deal (fh2-x-god-deck): the first earned hand is the run's three verbs, one card each —
+      // the gun (+1 Shot), the rope (Long Reel) and one seeded Mind card (Strong Mind or Wide
+      // Mind). The paid reroll, a checkpoint's opening draft and later rewards stay on the full
+      // pool; if any of the three is not eligible the ordinary rules deal. Never grant a rank here.
+      if (firstHand && shot && run.wave === 1 && run.phase === 'draft' && !pilot.offer && !this._openingDraft) {
+        const reel = regularEligible.find(card => card.id === SWARM_RANK_LONG_REEL_ID);
+        const mind = regularEligible.filter(card => SWARM_RANK_META[card.id]?.family === 'mind');
+        if (reel && mind.length) {
+          pickedIds.push(shot.id, reel.id);
+          drawFrom(mind);
           return pickedIds;
         }
       }

@@ -5,7 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { ROUND1_CLEAR_FLOOR_XP, runLevelForXp } from '../src/core/runState.js';
 import { SWARM_BREATH_TICKS, SWARM_CLEANUP_TICKS, SWARM_RULESET } from '../src/data/swarmMode.js';
-import { SWARM_RANK_SHOT_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID,
+import { SWARM_RANK_SHOT_ID, SWARM_RANK_MIND_ID,
   SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID } from '../src/data/swarmRanks.js';
 import { runSession } from '../src/systems/runSession.js';
 import { makeBudgetApi } from '../src/systems/spawnBudget.js';
@@ -98,7 +98,7 @@ function playRoundOne(t, { credited }) {
   return { state, bus, tick, planned, awards, juiceHud };
 }
 
-test('a clear with zero credited kills deals +1 Shot and gives the break its full minimum', (t) => {
+test('a clear with zero credited kills deals the gun, the rope and one Mind card, and gives the break its full minimum', (t) => {
   const { state, bus, tick, planned, awards } = playRoundOne(t, { credited: false });
   assert.ok(runLevelForXp(ROUND1_CLEAR_FLOOR_XP) >= 2);
   assert.ok(state.run.level >= 2);
@@ -106,11 +106,14 @@ test('a clear with zero credited kills deals +1 Shot and gives the break its ful
     { reason: 'wave_cleared', xp: ROUND1_CLEAR_FLOOR_XP, credits: 0 },
   ]);
   assert.equal(state.run.pilot.banked, 1);
-  const [shot, force, handling] = state.run.pilot.offer.cards;
+  // fh2-x-god-deck: the first earned hand is the deal — +1 Shot, Long Reel and exactly one
+  // seeded Mind card. Never a second Mind card, never a hand without the rope.
+  const [shot, reel, mind] = state.run.pilot.offer.cards;
+  assert.equal(state.run.pilot.offer.cards.length, 3);
   assert.deepEqual(state.run.pilot.nodes, []);
   assert.equal(shot, SWARM_RANK_SHOT_ID);
-  assert.ok([SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID].includes(force), force);
-  assert.ok([SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID].includes(handling), handling);
+  assert.equal(reel, SWARM_RANK_LONG_REEL_ID);
+  assert.ok([SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID].includes(mind), mind);
   const shotIndex = state.run.pilot.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
   assert.ok(shotIndex >= 0, 'the first hand contains +1 Shot');
   bus.emit('run:pilotCardRequested', { index: shotIndex });
@@ -273,3 +276,26 @@ for (const slot of [1, 2]) {
     assert.deepEqual(state.run.pilot.nodes, [card]);
   });
 }
+
+test('the deal draws its Mind card from the seed: both Mind cards appear across seeds, one per hand', (t) => {
+  // Live producer: runSession deals the hand when the round's break opens (run:transitioned to
+  // draft). Drive that seam directly across seeds; the Mind card is a seeded draw, never both.
+  const seen = new Set();
+  for (let seed = 1; seed <= 24; seed += 1) {
+    const state = createGameState(seed);
+    const bus = createBus();
+    runSession.init({ state, bus, helpers: {} });
+    bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed, arenaId: 'helios_core' });
+    const run = { ...state.run, phase: 'draft', wave: 1, pilot: { ...state.run.pilot, banked: 1 } };
+    state.run = run;
+    bus.emit('run:transitioned', { phase: 'draft', previousPhase: 'cleanup' });
+    const cards = state.run.pilot.offer.cards;
+    const minds = cards.filter(id => id === SWARM_RANK_MIND_ID || id === SWARM_RANK_WIDE_ID);
+    assert.deepEqual(cards.slice(0, 2), [SWARM_RANK_SHOT_ID, SWARM_RANK_LONG_REEL_ID], 'seed ' + seed);
+    assert.equal(minds.length, 1, 'seed ' + seed + ' deals exactly one Mind card');
+    seen.add(minds[0]);
+    runSession.destroy();
+  }
+  t.after(() => runSession.destroy());
+  assert.deepEqual([...seen].sort(), [SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID].sort());
+});

@@ -39,6 +39,7 @@ import { POWER_STRIP, powerKeyLabel } from './powerRail.js';
 import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision } from './bindings.js';
 import { verbChipKey } from './controlPrompts.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
+import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 
 export const PILOT_CARDS_SCREEN_ID = 'pilotCards';
 export const PILOT_CARD_INTENT = 'run:pilotCardRequested';
@@ -114,6 +115,18 @@ export function pilotCardPower(state, card) {
 function swarmLegendaryRowOf(id) {
   if (typeof id !== 'string') return null;
   return swarmLegendaryById(id) || swarmLegendaryById(id.replace(/^legendary_/, ''));
+}
+
+// The legendaries' own painted emblems (AST-X3 row 9): alpha WebPs at 48 and 96 px, keyed by the
+// catalog id. A legendary with no painted emblem (Second Sun) keeps the spark icon.
+const LEGENDARY_EMBLEM_IDS = new Set(['domino', 'graviton_heart', 'volatile_hulls', 'bumper_walls', 'chain_feeder', 'echo']);
+const LEGENDARY_EMBLEM_ROOT = 'assets/ui/generated/legendary-x3/';
+function legendaryEmblem(row) {
+  if (!row || !LEGENDARY_EMBLEM_IDS.has(row.id)) return null;
+  return {
+    src: runtimeAssetUrl(`${LEGENDARY_EMBLEM_ROOT}48/${row.id}.webp`, import.meta.url),
+    src2x: runtimeAssetUrl(`${LEGENDARY_EMBLEM_ROOT}96/${row.id}.webp`, import.meta.url),
+  };
 }
 
 // A held branch can turn today's offer into a named build. Show the closest
@@ -200,6 +213,7 @@ export function pilotCardFace(state, id) {
       color: EVOLUTION_LOOK.color,
       color2: null,
       icon: EVOLUTION_LOOK.icon,
+      emblem: legendaryEmblem(legendaryRow),
       branches: [{ id: 'legendary', name: 'Legendary', points: 0 }],
       branchLine: 'Legendary · lasts this run',
     };
@@ -585,7 +599,19 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
 
     const top = make(doc, 'span', 'pc__top');
     const icon = make(doc, 'span', 'pc__icon');
-    icon.innerHTML = dpIcon(face.icon, 24);
+    if (face.emblem) {
+      // A legendary's painted emblem fills the icon slot; the spark stays for the rest.
+      const img = make(doc, 'img', 'pc__emblem');
+      img.src = face.emblem.src;
+      img.srcset = `${face.emblem.src} 1x, ${face.emblem.src2x} 2x`;
+      img.alt = '';
+      img.decoding = 'async';
+      img.draggable = false;
+      img.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain';
+      icon.appendChild(img);
+    } else {
+      icon.innerHTML = dpIcon(face.icon, 24);
+    }
     const where = make(doc, 'span', 'pc__where');
     const branchLine = make(doc, 'span', 'pc__branch');
     if (face.kind !== 'node') {
