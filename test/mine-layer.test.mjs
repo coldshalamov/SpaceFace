@@ -150,7 +150,7 @@ test('proximity comparison remains defined at 1e308-class coordinates', () => {
   assert.deepEqual(run(Number.MAX_VALUE, 1e308), { alive: true, triggers: 0 }, 'finite extreme beyond target does not trigger');
 });
 
-test('parked mines do not shove stations, asteroids, payloads, or other mines', () => {
+test('parked mines do not shove stations, asteroids, payloads, or other mines', async t => {
   const rigidTypes = [
     { type: 'station', collisionMask: undefined },
     { type: 'asteroid', collisionMask: undefined },
@@ -161,7 +161,8 @@ test('parked mines do not shove stations, asteroids, payloads, or other mines', 
   for (const fixture of rigidTypes) {
     const sim = createSimulation({ seed: 303, systems: [mines, physics] });
     sim.state.mode = 'flight';
-    sim.state.settings.gameplay.physicsBackend = 'custom';
+    t.after(() => sim.dispose());
+    assert.ok(await sim.registry.get('physics').prepareBackend(sim.state));
     const mine = sim.registry.get('mines').placeMine({
       ownerId: null, pos: { x: 0, z: 0 }, team: 1, armDelayS: 99, telegraph: false,
     });
@@ -187,11 +188,12 @@ test('parked mines do not shove stations, asteroids, payloads, or other mines', 
   }
 });
 
-test('normal and mine-category projectiles can hit a mine', () => {
+test('normal and mine-category projectiles can hit a mine', async t => {
   for (const collisionMask of [undefined, 256]) {
     const sim = createSimulation({ seed: 304, systems: [mines, physics] });
     sim.state.mode = 'flight';
-    sim.state.settings.gameplay.physicsBackend = 'custom';
+    t.after(() => sim.dispose());
+    assert.ok(await sim.registry.get('physics').prepareBackend(sim.state));
     const mine = sim.registry.get('mines').placeMine({
       ownerId: null, pos: { x: 20, z: 0 }, team: 1, armDelayS: 99, telegraph: false,
     });
