@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
-import { buildClaimOwnershipMarkers } from '../src/ui/galaxyMap.js';
+import { buildClaimOwnershipMarkers } from '../src/ui/chart/chartScreen.js';
 import { depotPatrolMarker, DEPOT_PATROL_SHAPE_ID } from '../src/systems/claims.js';
 
 const SEED = 4242;

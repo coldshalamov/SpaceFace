@@ -132,7 +132,7 @@ notes.push(`${siteCount} data-state call site${siteCount === 1 ? '' : 's'} check
 // Named minimum adoption set (build_map §11.12 J01). A primitive nobody mounts on the
 // three live failure paths is ceremony.
 const NAMED_ADOPTION = [
-  ['src/ui/galaxyMap.js', /dataStateHtml\(\s*'error'/, 'Chart market-feed ERROR'],
+  ['src/ui/chart/chartScreen.js', /dataStateHtml\(\s*'error'/, 'Chart market-feed ERROR'],
   ['src/ui/station/screens/shipworks.js', /mountDataState\([^;]*['"]loading['"]/, 'Ship hull-resolve LOADING'],
   ['src/ui/dockDenyBanner.js', /mountDataState\([^;]*['"]denied['"]/, 'station dock-refusal DENIED'],
 ];

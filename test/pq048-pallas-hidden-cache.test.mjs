@@ -21,7 +21,7 @@ import { heat as heatProto } from '../src/systems/heat.js';
 import { scanner as scannerProto } from '../src/systems/scanner.js';
 import { buildShipLedger } from '../src/systems/shipLedger.js';
 import { world as worldProto } from '../src/systems/world.js';
-import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
+import { buildSystemModel, resolveCourseTarget } from '../src/ui/chart/chartScreen.js';
 import { pallasHiddenCachePromptView } from '../src/ui/recoveryEncounterPrompt.js';
 import { pallasHiddenCacheMapReadouts, pallasHiddenCacheMapTarget } from '../src/ui/chart/chartLayers.js';
 

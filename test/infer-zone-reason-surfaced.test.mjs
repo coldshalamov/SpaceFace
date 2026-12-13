@@ -10,7 +10,7 @@ import { world } from '../src/systems/world.js';
 import { createBus } from '../src/core/eventBus.js';
 import { FIRST_TRADE_CONTRACT_SOURCE } from '../src/data/economyContractTemplates.js';
 import { zoneAt, zonesForSector } from '../src/data/sectorZones.js';
-import { buildSystemModel, systemZoneTarget } from '../src/ui/galaxyMap.js';
+import { buildSystemModel, systemZoneTarget } from '../src/ui/chart/chartScreen.js';
 
 const SECTOR = 'sector_helios_prime';
 

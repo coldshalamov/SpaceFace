@@ -101,7 +101,7 @@
     "src/ui/forkInstrument.js": "b2400ef41791e2b1067d89993db89b4c93a4cd33b85ea7791db54b549861dc6c",
     "src/ui/frontierRumorMapLayer.js": "a86c790e7e9b6f7519e634767e60081b76f924bf335de7d9461d67cdac03fee2",
     "src/ui/fuelReserveWarning.js": "0259744d0e84e849600f05012a9002017073ad1a242f007940effbd0100f80f8",
-    "src/ui/galaxyMap.js": "2f80fb097116434a5d5790b5303f753583e267060c53075e8a894fdfbf15a270",
+    "src/ui/chart/chartScreen.js": "2f80fb097116434a5d5790b5303f753583e267060c53075e8a894fdfbf15a270",
     "src/ui/globalFind.js": "864d7cd912543f02d5cd4f53be96de19222049f9c9d6fba0b0f198ef6b124302",
     "src/ui/glyphs.js": "f54a95acd99ab8030e27a3d9ccfcd79f39f023b30b735f2dc3adeda2ac858865",
     "src/ui/gravityMarkOverlay.js": "28a1da02ea27126cb3346c0327f81cc755dc0baa5f59b183aef4d806e53389ab",

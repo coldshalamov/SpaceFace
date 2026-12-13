@@ -48,7 +48,7 @@ import {
   buildSystemModel,
   computePreviewRoute,
   resolveCourseTarget,
-} from '../../src/ui/galaxyMap.js';
+} from '../../src/ui/chart/chartScreen.js';
 import {
   embodimentDigest,
   projectSectorEmbodiment,
@@ -1073,7 +1073,7 @@ export function buildRoutingHonestyReport() {
 
     return {
       schema: 'spaceface.pq020-ceres-routing.v1',
-      routeOwner: 'src/ui/galaxyMap.js computePreviewRoute',
+      routeOwner: 'src/ui/chart/chartScreen.js computePreviewRoute',
       generic: {
         heliosToTethys: [...genericHeliosTethys],
         traversesCeres: genericHeliosTethys.includes(PQ020_SECTOR_ID),

@@ -212,7 +212,7 @@ const RAW_SURFACES = Object.freeze([
     owner: 'PQ-168', // build map §18.2
     title: 'THE CHART — local focus',
     archetype: 'INSTRUMENT',
-    ownerFile: 'src/ui/galaxyMap.js',
+    ownerFile: 'src/ui/chart/chartScreen.js',
     screenId: 'galaxyMap',
     root: ['[data-screen="galaxyMap"]'],
     entry: key('m', 'BINDINGS.localmap — opens the chart at LOCAL focus'),
@@ -222,7 +222,7 @@ const RAW_SURFACES = Object.freeze([
     owner: 'PQ-168', // build map §18.2
     title: 'THE CHART — galaxy focus',
     archetype: 'INSTRUMENT',
-    ownerFile: 'src/ui/galaxyMap.js',
+    ownerFile: 'src/ui/chart/chartScreen.js',
     screenId: 'galaxyMap',
     root: ['[data-screen="galaxyMap"]'],
     entry: key('n', 'BINDINGS.starmap — same screen, galaxy focus'),

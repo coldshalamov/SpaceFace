@@ -21,7 +21,7 @@ import { ships } from '../src/systems/ships.js';
 import { uniqueWrecks } from '../src/systems/uniqueWrecks.js';
 import { createMarketNews } from '../src/ui/marketNews.js';
 import { uniqueWreckMapReadouts } from '../src/ui/chart/chartLayers.js';
-import { resolveCourseTarget } from '../src/ui/galaxyMap.js';
+import { resolveCourseTarget } from '../src/ui/chart/chartScreen.js';
 
 const D10 = 'wreck_choir_tender';
 const D1 = 'wreck_isc_vigilant';

@@ -36,12 +36,12 @@ import {
   claimInspectorHtml,
   describeClaimMapMarker,
   emitGalaxyMapPrimaryAction,
-  galaxyMapScreen,
+  chartScreen,
   mapSearchItemHtml,
   resolveCourseTarget,
   resolveGalaxyMapPrimaryAction,
   setMapCanvasAriaLabel,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import {
   globalToSectorLocalForSector,
   sectorLocalToGlobalForSector,
@@ -1042,25 +1042,25 @@ test('normal LOCAL map route exposes owned bases and pointer course-setting emit
 
   // Exercise the actual canvas pointer handler used by a public double-click, not just the resolver.
   const old = {
-    canvas: galaxyMapScreen._canvas,
-    clickTargets: galaxyMapScreen._clickTargets,
-    ctx: galaxyMapScreen._ctx,
+    canvas: chartScreen._canvas,
+    clickTargets: chartScreen._clickTargets,
+    ctx: chartScreen._ctx,
   };
   const pointerBus = makeBus();
   let popped = 0;
   try {
-    galaxyMapScreen._canvas = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
-    galaxyMapScreen._clickTargets = [pointerTarget];
-    galaxyMapScreen._ctx = {
+    chartScreen._canvas = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+    chartScreen._clickTargets = [pointerTarget];
+    chartScreen._ctx = {
       state: h.state,
       bus: pointerBus,
       screenManager: { popScreen: () => { popped += 1; } },
     };
-    galaxyMapScreen._onCanvasDblClick({ clientX: 140, clientY: 90 });
+    chartScreen._onCanvasDblClick({ clientX: 140, clientY: 90 });
   } finally {
-    galaxyMapScreen._canvas = old.canvas;
-    galaxyMapScreen._clickTargets = old.clickTargets;
-    galaxyMapScreen._ctx = old.ctx;
+    chartScreen._canvas = old.canvas;
+    chartScreen._clickTargets = old.clickTargets;
+    chartScreen._ctx = old.ctx;
   }
   const emitted = pointerBus.emitLog.find((entry) => entry.evt === 'ui:setCourse');
   assert.ok(emitted, 'public pointer path emits ui:setCourse');
@@ -1077,23 +1077,23 @@ test('Enter and Space activate a selected claim without stealing text-entry keys
     id: 'player-claim:claim_keyboard', claimId: 'claim_keyboard', kind: 'claim', role: 'REFINERY',
     name: 'REFINERY · Keyboard Claim', x: 420, z: -180, targetEntityId: 'entity_keyboard_claim',
   };
-  const old = { ctx: galaxyMapScreen._ctx, selectedTarget: galaxyMapScreen._selectedTarget };
+  const old = { ctx: chartScreen._ctx, selectedTarget: chartScreen._selectedTarget };
   try {
     for (const key of ['Enter', ' ']) {
       const bus = makeBus();
       let popped = 0;
       let prevented = 0;
-      galaxyMapScreen._ctx = {
+      chartScreen._ctx = {
         state: h.state,
         bus,
         screenManager: { popScreen: () => { popped += 1; } },
       };
-      galaxyMapScreen._selectedTarget = target;
-      const handled = galaxyMapScreen.onKey({
+      chartScreen._selectedTarget = target;
+      const handled = chartScreen.onKey({
         key,
         target: { tagName: 'DIV', isContentEditable: false },
         preventDefault: () => { prevented += 1; },
-      }, galaxyMapScreen._ctx);
+      }, chartScreen._ctx);
       assert.equal(handled, true, `${JSON.stringify(key)} handles the selected base`);
       assert.equal(prevented, 1);
       const course = bus.emitLog.find((entry) => entry.evt === 'ui:setCourse');
@@ -1108,17 +1108,17 @@ test('Enter and Space activate a selected claim without stealing text-entry keys
     const textBus = makeBus();
     let textPops = 0;
     let textPrevented = 0;
-    galaxyMapScreen._ctx = {
+    chartScreen._ctx = {
       state: h.state,
       bus: textBus,
       screenManager: { popScreen: () => { textPops += 1; } },
     };
-    galaxyMapScreen._selectedTarget = target;
-    const handled = galaxyMapScreen.onKey({
+    chartScreen._selectedTarget = target;
+    const handled = chartScreen.onKey({
       key: 'Enter',
       target: { tagName: 'INPUT', isContentEditable: false },
       preventDefault: () => { textPrevented += 1; },
-    }, galaxyMapScreen._ctx);
+    }, chartScreen._ctx);
     assert.equal(handled, false, 'search input retains native Enter behavior');
     assert.equal(textPrevented, 0);
     assert.equal(textPops, 0);
@@ -1130,25 +1130,25 @@ test('Enter and Space activate a selected claim without stealing text-entry keys
       const typingBus = makeBus();
       let typingPops = 0;
       let typingPrevented = 0;
-      galaxyMapScreen._ctx = {
+      chartScreen._ctx = {
         state: h.state,
         bus: typingBus,
         screenManager: { popScreen: () => { typingPops += 1; } },
       };
-      galaxyMapScreen._selectedTarget = target;
-      const typingHandled = galaxyMapScreen.onKey({
+      chartScreen._selectedTarget = target;
+      const typingHandled = chartScreen.onKey({
         key,
         target: { tagName: 'INPUT', isContentEditable: false },
         preventDefault: () => { typingPrevented += 1; },
-      }, galaxyMapScreen._ctx);
+      }, chartScreen._ctx);
       assert.equal(typingHandled, false, `${JSON.stringify(key)} remains search text`);
       assert.equal(typingPrevented, 0, `${JSON.stringify(key)} retains native input behavior`);
       assert.equal(typingPops, 0, `${JSON.stringify(key)} does not close the map while typing`);
       assert.equal(typingBus.emitLog.some((entry) => entry.evt === 'ui:setCourse'), false);
     }
   } finally {
-    galaxyMapScreen._ctx = old.ctx;
-    galaxyMapScreen._selectedTarget = old.selectedTarget;
+    chartScreen._ctx = old.ctx;
+    chartScreen._selectedTarget = old.selectedTarget;
   }
 });
 
@@ -1161,45 +1161,45 @@ test('search selection hands keyboard focus to the claim primary action', () => 
     targetEntityId: 'entity_search_claim',
   };
   const old = {
-    ctx: galaxyMapScreen._ctx,
-    selectedTarget: galaxyMapScreen._selectedTarget,
-    button: galaxyMapScreen._setCourseButton,
-    canvas: galaxyMapScreen._canvas,
-    dpr: galaxyMapScreen._dpr,
-    visible: galaxyMapScreen._visible,
-    zoom: galaxyMapScreen._zoom,
-    targetZoom: galaxyMapScreen._targetZoom,
+    ctx: chartScreen._ctx,
+    selectedTarget: chartScreen._selectedTarget,
+    button: chartScreen._setCourseButton,
+    canvas: chartScreen._canvas,
+    dpr: chartScreen._dpr,
+    visible: chartScreen._visible,
+    zoom: chartScreen._zoom,
+    targetZoom: chartScreen._targetZoom,
   };
   const bus = makeBus();
   let focusCount = 0;
   let popped = 0;
   try {
-    galaxyMapScreen._ctx = {
+    chartScreen._ctx = {
       state: h.state,
       bus,
       screenManager: { popScreen: () => { popped += 1; } },
     };
-    galaxyMapScreen._canvas = { width: 1440, height: 900 };
-    galaxyMapScreen._dpr = 1;
-    galaxyMapScreen._visible = false;
-    galaxyMapScreen._setCourseButton = { focus: () => { focusCount += 1; } };
-    galaxyMapScreen._selectSearchTarget(target);
-    assert.equal(galaxyMapScreen._selectedTarget, target);
+    chartScreen._canvas = { width: 1440, height: 900 };
+    chartScreen._dpr = 1;
+    chartScreen._visible = false;
+    chartScreen._setCourseButton = { focus: () => { focusCount += 1; } };
+    chartScreen._selectSearchTarget(target);
+    assert.equal(chartScreen._selectedTarget, target);
     assert.equal(focusCount, 1, 'result Enter leaves search and focuses the primary action');
-    galaxyMapScreen._activateSelectedCourse();
+    chartScreen._activateSelectedCourse();
     const course = bus.emitLog.find((entry) => entry.evt === 'ui:setCourse');
     assert.ok(course, 'focused primary action follows the normal ui:setCourse path');
     assert.equal(course.payload.targetEntityId, target.targetEntityId);
     assert.equal(popped, 1);
   } finally {
-    galaxyMapScreen._ctx = old.ctx;
-    galaxyMapScreen._selectedTarget = old.selectedTarget;
-    galaxyMapScreen._setCourseButton = old.button;
-    galaxyMapScreen._canvas = old.canvas;
-    galaxyMapScreen._dpr = old.dpr;
-    galaxyMapScreen._visible = old.visible;
-    galaxyMapScreen._zoom = old.zoom;
-    galaxyMapScreen._targetZoom = old.targetZoom;
+    chartScreen._ctx = old.ctx;
+    chartScreen._selectedTarget = old.selectedTarget;
+    chartScreen._setCourseButton = old.button;
+    chartScreen._canvas = old.canvas;
+    chartScreen._dpr = old.dpr;
+    chartScreen._visible = old.visible;
+    chartScreen._zoom = old.zoom;
+    chartScreen._targetZoom = old.targetZoom;
   }
 });
 
@@ -1249,7 +1249,7 @@ test('git diff --check is clean for the feature paths', () => {
     'src/systems/claims.js',
     'src/data/claimableBodies.js',
     'src/ui/screens/base.js',
-    'src/ui/galaxyMap.js',
+    'src/ui/chart/chartScreen.js',
     'src/systems/automation.js',
     'test/claim-specializations.test.mjs',
   ];

@@ -15,7 +15,7 @@ import {
   modelTruthRow,
   modelTruthRows,
 } from '../src/data/modelTruth.js';
-import { buildLocalModel } from '../src/ui/galaxyMap.js';
+import { buildLocalModel } from '../src/ui/chart/chartScreen.js';
 
 const weaponsSrc = readFileSync(resolve(import.meta.dirname, '../src/systems/weapons.js'), 'utf8');
 
@@ -89,7 +89,7 @@ test('bolts and mine sensors use the census size, and the other 1.6s stay', () =
   const mark = chartMarkSizes(contact, pxPerWu);
   assert.equal(mark.pipPx, modelTruthPipRadius(contactShip) * pxPerWu);
   assert.equal(mark.nameplatePx, modelTruthNameplateHeight(contactShip) * pxPerWu);
-  const galaxy = readFileSync(resolve(import.meta.dirname, '../src/ui/galaxyMap.js'), 'utf8');
+  const galaxy = readFileSync(resolve(import.meta.dirname, '../src/ui/chart/chartScreen.js'), 'utf8');
   assert.match(galaxy, /chartMarkSizes\(p, pxPerWU\)/);
   assert.match(galaxy, /chartMarkSizes\(c, baseScale \* cam\.zoom\)/);
   assert.match(galaxy, /pointMark\.nameplatePx/);

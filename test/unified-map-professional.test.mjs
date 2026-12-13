@@ -8,7 +8,7 @@ import {
   normalizeMapOpenIntent,
 } from '../src/ui/mapAuthority.js';
 import {
-  galaxyMapScreen,
+  chartScreen,
   chartPingCourseTargets,
   clampMapLabelX,
   mapFocusButtonSelector,
@@ -16,7 +16,7 @@ import {
   mapTargetPriority,
   pickMapTargetAt,
   resolveGalaxyMapLayout,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { placeRadarObjectiveLabel } from '../src/ui/radar.js';
 import { save } from '../src/save/saveSystem.js';
 
@@ -115,13 +115,13 @@ test('radar goal plates stay inside supported canvases', () => {
 
 test('inspector target persists across scale changes and refreshes', () => {
   const selected = { id: 'station_helios', kind: 'station', name: 'Helios' };
-  galaxyMapScreen._selectedTarget = selected;
-  galaxyMapScreen._zoom = 1;
-  galaxyMapScreen._targetZoom = 1;
-  galaxyMapScreen._setScaleFocus(MAP_FOCUS.LOCAL, { draw: false });
-  assert.strictEqual(galaxyMapScreen._selectedTarget, selected);
-  galaxyMapScreen._setScaleFocus(MAP_FOCUS.GALAXY, { draw: false });
-  assert.strictEqual(galaxyMapScreen._selectedTarget, selected);
+  chartScreen._selectedTarget = selected;
+  chartScreen._zoom = 1;
+  chartScreen._targetZoom = 1;
+  chartScreen._setScaleFocus(MAP_FOCUS.LOCAL, { draw: false });
+  assert.strictEqual(chartScreen._selectedTarget, selected);
+  chartScreen._setScaleFocus(MAP_FOCUS.GALAXY, { draw: false });
+  assert.strictEqual(chartScreen._selectedTarget, selected);
 });
 
 test('save/load preserves objective marker identity and active local autopilot', () => {
@@ -173,11 +173,11 @@ test('gamepad map entry has a deterministic focused scale control', () => {
   );
   assert.equal(mapFocusButtonSelector({ source: 'keyboard', focus: MAP_FOCUS.LOCAL }), null,
     'keyboard map entry does not claim a scale chip (onShow parks on dialog root instead)');
-  const galaxyMap = read('../src/ui/galaxyMap.js');
+  const galaxyMap = read('../src/ui/chart/chartScreen.js');
   assert.match(galaxyMap, /mapFocusButtonSelector\(intent\)[\s\S]*querySelector\(focusSelector\)[\s\S]*\.focus\(/,
     'the live onShow path must focus the resolved gamepad scale control');
   // Regression: search must not be the first Tab stop / focus fallback, or M types into the box.
-  // The input markup lives in the extracted navigation frame, not galaxyMap.js.
+  // The input markup lives in the extracted navigation frame, not chartScreen.js.
   assert.match(read('../src/ui/views/navigationFrame.js'), /gm-search-input[^>]*tabindex="-1"/,
     'search is programmatic-only (Press /); never the autoFocus first-operable fallback');
   assert.match(galaxyMap, /_root\.focus/,

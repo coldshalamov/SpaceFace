@@ -11,8 +11,8 @@ import { laneRpc } from '../src/core/simLaneCommands.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 
 globalThis.document = fakeDom();
-const { buildLocalModel, buildSystemModel, galaxyMapScreen,
-  resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } = await import('../src/ui/galaxyMap.js');
+const { buildLocalModel, buildSystemModel, chartScreen,
+  resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } = await import('../src/ui/chart/chartScreen.js');
 const { targetDisplayName, targetInteractionClass, objectInfoLine } = await import('../src/ui/targetPanel.js');
 const { masslineHud } = await import('../src/ui/masslineHud.js');
 const { massPreviewWord } = await import('../src/ui/line/model.js');
@@ -45,7 +45,7 @@ function browserWorker() {
 // stubbed. Its classification, stable resolve, escaping and HTML branch are real.
 function inspect(state, target) {
   let html = '';
-  const screen = Object.assign(Object.create(galaxyMapScreen), {
+  const screen = Object.assign(Object.create(chartScreen), {
     _ctx: { state }, _root: { querySelector: () => null },
     _selectedTarget: target, _inspectorDetails: {}, _setCourseButton: {}, _activeTab: 'overview',
     _syncPublicIdentity() {}, _updateEngageControl() {}, _updatePlotControl() {},

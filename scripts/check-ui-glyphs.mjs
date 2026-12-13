@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict';
 import { hasGlyph, glyphSvg, drawGlyph } from '../src/ui/glyphs.js';
 
-// Names referenced by consumers (hud.js roster, toasts.js, galaxyMap.js, localmap.js, targetPanel.js).
+// Names referenced by consumers (hud.js roster, toasts.js, chartScreen.js, localmap.js, targetPanel.js).
 const REQUIRED = [
   // ship classes + fallback
   'scout', 'fighter', 'gunship', 'frigate', 'capital', 'miner', 'freighter',

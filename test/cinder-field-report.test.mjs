@@ -15,7 +15,7 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { rookPadPosition } from '../src/characters/rookRules.js';
 import { cinderPlayerTow, cinderRouteFocus, cinderFieldReport, cinderJournalAction } from '../src/missions/cinderRoute.js';
 import { flightDestinationSurface, resolveFlightObjectiveCommand } from '../src/ui/hud.js';
-import { resolveGalaxyMapPrimaryAction, resolveMapOpenTarget } from '../src/ui/galaxyMap.js';
+import { resolveGalaxyMapPrimaryAction, resolveMapOpenTarget } from '../src/ui/chart/chartScreen.js';
 import { targetDisplayName } from '../src/ui/targetPanel.js';
 import { serializeCombatState } from '../src/combat/persistence.js';
 import { save } from '../src/save/saveSystem.js';

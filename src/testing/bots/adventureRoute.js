@@ -11,7 +11,7 @@ import { LANE_HELIOS_CERES } from '../../data/travelLaneRoutes.js';
 import { SHIPPED_WEAPONS } from '../../data/weapons.js';
 import { berthAnchorFor, berthOfferStation, stationDisplayName } from '../../ui/berthOffer.js';
 import { commitDockedUiState } from '../../ui/dockStateCommit.js';
-import { buildSystemModel, emitGalaxyMapPrimaryAction, resolveGalaxyMapPrimaryAction } from '../../ui/galaxyMap.js';
+import { buildSystemModel, emitGalaxyMapPrimaryAction, resolveGalaxyMapPrimaryAction } from '../../ui/chart/chartScreen.js';
 import { boardLeadOfferId, missionDossierReadiness } from '../../ui/station/screens/contracts.js';
 import { commitStationUndock } from '../../ui/station/stationHubModel.js';
 import { WARM_CARGO_SOURCE } from '../../ui/station/stationMissionModel.js';

@@ -9,7 +9,7 @@ import {
   galaxyPresenceMarkerRows,
   setMapCanvasAriaLabel,
   visibleGalaxyPresence,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 function mapState({ reveal = true, revocationCount = 3, discoverAll = true } = {}) {
   const discovery = {};

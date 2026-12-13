@@ -10,7 +10,7 @@ import { travelLanes, sweptSlingRingPass } from '../src/systems/travelLanes.js';
 import { cruise } from '../src/systems/cruise.js';
 import { world } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
-import { galaxyMapScreen, memoryTint } from '../src/ui/galaxyMap.js';
+import { chartScreen, memoryTint } from '../src/ui/chart/chartScreen.js';
 import { travelVectorReadout, mountTravelVectorHud } from '../src/ui/travelVectorHud.js';
 import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.mjs';
 
@@ -32,7 +32,7 @@ test('4242: map alternatives plot and engage different physical approaches with 
   const f = fixture();
   const screen = { _ctx: { state: f.state, registry: { get: () => f.owner } },
     _alternativesDestination: () => ({ dest: 'sector_helios_prime', note: 'Ceres departure' }) };
-  const html = galaxyMapScreen._routeAlternativesHtml.call(screen, f.state);
+  const html = chartScreen._routeAlternativesHtml.call(screen, f.state);
   for (const mode of ['gate', 'dark', 'spine']) assert.match(html, new RegExp(`data-rail-alt="${mode}"`));
   const gate = f.routeTo('gate'), dark = f.routeTo('dark');
   assert.equal(gate.totalFuel, 0); assert.equal(dark.totalToll, 0); assert.ok(dark.totalFuel > 0);

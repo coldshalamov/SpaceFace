@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { drawObjectiveEdge } from '../src/ui/galaxyMap.js';
+import { drawObjectiveEdge } from '../src/ui/chart/chartScreen.js';
 import { chartObjectiveRoute } from '../src/ui/chart/chartObjective.js';
 import { buildChartLegend, chartLegendHtml, syncChartLegend } from '../src/ui/chart/chartLegend.js';
 

@@ -186,7 +186,7 @@ rack manifest, next-stage costs/available supply, paused service and recent hist
 `getSalvageTenderHomeMarker(state)` supplies the owned home's current/saved global
 position and sector. It remains available while the player is away. The local-map
 adapter uses the existing ownership-marker model for both SYSTEM and LOCAL charts.
-In `src/ui/galaxyMap.js`, import:
+In `src/ui/chart/chartScreen.js`, import:
 
 ```js
 import {

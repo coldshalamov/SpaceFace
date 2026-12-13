@@ -160,7 +160,7 @@ test('screens that name cargo use the one helper, not a private id-to-words fall
     'src/ui/missionPreflight.js',
     'src/ui/hudMeta.js',
     'src/ui/asteroid/inspector.js',
-    'src/ui/galaxyMap.js',
+    'src/ui/chart/chartScreen.js',
     'src/ui/marketNews.js',
     'src/ui/pirateParleyPrompt.js',
     'src/ui/screens/base.js',

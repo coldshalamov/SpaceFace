@@ -6,7 +6,7 @@ const documentRef = createDocumentFixture();
 globalThis.document = documentRef;
 globalThis.window = { devicePixelRatio: 1 };
 
-const { galaxyMapScreen } = await import('../src/ui/galaxyMap.js');
+const { chartScreen } = await import('../src/ui/chart/chartScreen.js');
 
 const emitted = [];
 const routeRequests = [];
@@ -39,24 +39,24 @@ const ctx = {
   },
 };
 const root = new FakeRoot(documentRef);
-galaxyMapScreen.mount(root, ctx);
+chartScreen.mount(root, ctx);
 
 // PQ-184.02: the scale label is part of the canvas draw path, but its value only changes when
 // crossing a map level. Two paints at one level must therefore perform one DOM write total.
 const levelEl = root.querySelector('[data-level]');
 const levelWritesBeforeDraw = levelEl.textContentWrites;
-galaxyMapScreen._draw();
-galaxyMapScreen._draw();
+chartScreen._draw();
+chartScreen._draw();
 assert.equal(levelEl.textContentWrites, levelWritesBeforeDraw + 1,
   'unchanged map-level paints must not rewrite the scale label');
 
 // The local model is state-derived; drawing the animated sweep against a paused sim should reuse
 // the same contacts, while a new state snapshot must rebuild them.
-const firstLocalModel = galaxyMapScreen._localModelForState(ctx.state);
-assert.strictEqual(galaxyMapScreen._localModelForState(ctx.state), firstLocalModel,
+const firstLocalModel = chartScreen._localModelForState(ctx.state);
+assert.strictEqual(chartScreen._localModelForState(ctx.state), firstLocalModel,
   'unchanged local state reuses its contact model during visual animation');
 const nextLocalState = { ...ctx.state, simTime: ctx.state.simTime + 1 };
-assert.notStrictEqual(galaxyMapScreen._localModelForState(nextLocalState), firstLocalModel,
+assert.notStrictEqual(chartScreen._localModelForState(nextLocalState), firstLocalModel,
   'a new simulation snapshot invalidates the local contact model');
 
 const knownSector = {
@@ -69,8 +69,8 @@ const knownSector = {
   x: 0,
   y: 0,
 };
-galaxyMapScreen._selectedTarget = knownSector;
-galaxyMapScreen._updateInspector();
+chartScreen._selectedTarget = knownSector;
+chartScreen._updateInspector();
 const details = root.querySelector('.gm-inspector-details');
 assert(details, 'the inspector should mount a dedicated details container beside the persistent action');
 assert.match(details.innerHTML, /Current Conditions/, 'a known sector exposes its compact live condition readout');
@@ -84,7 +84,7 @@ assert.match(details.innerHTML, /Why it changed/, 'the condition snapshot includ
 assert.match(details.innerHTML, /Crimson Reach raiders[\s\S]*Meridian trade routes[\s\S]*Concord holds Helios Prime uncontested/i,
   'the inspector presents the sanctioned 1–3 cause receipts in stable danger/price/control order');
 const writesAfterFirstSectorRender = details.innerHTMLWrites;
-galaxyMapScreen._updateInspector();
+chartScreen._updateInspector();
 assert.equal(details.innerHTMLWrites, writesAfterFirstSectorRender,
   'an unchanged causal snapshot reuses the existing inspector cache instead of churning the DOM');
 
@@ -95,39 +95,39 @@ Object.defineProperty(knownSector, 'security', {
   get() { overviewReads += 1; return 0.98; },
 });
 // History folded into Here (three tabs, 2026-11-23): Route is the tab that hides Here now.
-galaxyMapScreen._activeTab = 'travel';
-galaxyMapScreen._updateInspector();
+chartScreen._activeTab = 'travel';
+chartScreen._updateInspector();
 assert.equal(overviewReads, 0, 'Route must not compute the hidden sector Overview');
-galaxyMapScreen._activeTab = 'overview';
-galaxyMapScreen._updateInspector();
+chartScreen._activeTab = 'overview';
+chartScreen._updateInspector();
 assert.ok(overviewReads > 0, 'returning to Overview must read the current sector model');
 Object.defineProperty(knownSector, 'security', { configurable: true, writable: true, value: 0.98 });
 
 ctx.state.world.discovery = { sector_sker_haven: { discovered: false } };
-galaxyMapScreen._selectedTarget = {
+chartScreen._selectedTarget = {
   id: 'sector_sker_haven', sectorId: 'sector_sker_haven', kind: 'sector', name: 'Sker Haven',
   factionId: 'faction_reach', security: 0.08, x: 5, y: 5,
 };
-galaxyMapScreen._updateInspector();
+chartScreen._updateInspector();
 assert.doesNotMatch(details.innerHTML, /Current Conditions|Why it changed/,
   'an undiscovered real sector cannot reveal field causes through a forged selection');
 
 ctx.state.world.discovery = { sector_tethys_junction: { discovered: true } };
-galaxyMapScreen._selectedTarget = {
+chartScreen._selectedTarget = {
   id: 'sector_tethys_junction', sectorId: 'sector_tethys_junction', kind: 'sector', name: 'Tethys Junction',
   factionId: 'faction_mts', security: 0.65, x: 2, y: 2,
 };
-galaxyMapScreen._updateInspector();
+chartScreen._updateInspector();
 assert.match(details.innerHTML, /2 Jumps \(Fuel: 37 Units\)/,
   'the inspector reports the executable world plan instead of multiplying hops by a fixed fuel guess');
 assert.deepEqual(routeRequests.at(-1), { destination: 'sector_tethys_junction', mode: 'fuel' });
 
 ctx.registry.get = () => null;
-galaxyMapScreen._selectedTarget = {
+chartScreen._selectedTarget = {
   id: 'sector_ceres_belt', sectorId: 'sector_ceres_belt', kind: 'sector', name: 'Ceres Belt',
   factionId: 'faction_mts', security: 0.72, x: 1, y: 1,
 };
-galaxyMapScreen._updateInspector();
+chartScreen._updateInspector();
 assert.match(details.innerHTML, /1 Jump \(Fuel unavailable\)/,
   'the graph-only fallback reports hop reachability while refusing to invent fuel cost');
 assert.doesNotMatch(details.innerHTML, /Fuel: 10 Units/);
@@ -144,14 +144,14 @@ const helios = {
 };
 
 const refreshedHelios = { ...helios, x: 1296, z: -412 };
-galaxyMapScreen._selectedTarget = helios;
-galaxyMapScreen._updateInspector();
+chartScreen._selectedTarget = helios;
+chartScreen._updateInspector();
 const firstButton = root.querySelector('#gm-set-course-btn');
 assert(firstButton, 'Helios inspector should expose the Set Waypoint button');
 assert.equal(firstButton.textContent, 'Set Waypoint');
 firstButton.focus();
 
-galaxyMapScreen._updateInspector();
+chartScreen._updateInspector();
 const unchangedButton = root.querySelector('#gm-set-course-btn');
 assert.strictEqual(unchangedButton, firstButton,
   'unchanged inspector refreshes must preserve the exact live Set Waypoint button object');
@@ -173,11 +173,11 @@ assert.doesNotMatch(details.innerHTML, /Contract Objective/,
   'a titled mission must never fall through to the generic placeholder');
 
 const writesAfterFirstHeliosRender = details.innerHTMLWrites;
-galaxyMapScreen._updateInspector();
+chartScreen._updateInspector();
 assert.equal(details.innerHTMLWrites, writesAfterFirstHeliosRender,
   'identical inspector details must not churn the DOM or accessibility tree');
 
-galaxyMapScreen._selectedTarget = {
+chartScreen._selectedTarget = {
   id: 'zone_tether_test',
   kind: 'zone',
   name: 'Tether Test Zone',
@@ -186,7 +186,7 @@ galaxyMapScreen._selectedTarget = {
   x: 200,
   z: 75,
 };
-galaxyMapScreen._updateInspector();
+chartScreen._updateInspector();
 assert.strictEqual(root.querySelector('#gm-set-course-btn'), firstButton,
   'a legitimate target change must update the inspector without replacing its action button');
 assert.match(details.innerHTML, /Tether Test Zone/,
@@ -196,8 +196,8 @@ assert.equal(firstButton.textContent, 'Align Autopilot',
 assert.strictEqual(documentRef.activeElement, firstButton,
   'changing details and label must preserve action focus');
 
-galaxyMapScreen._selectedTarget = refreshedHelios;
-galaxyMapScreen._updateInspector();
+chartScreen._selectedTarget = refreshedHelios;
+chartScreen._updateInspector();
 assert.strictEqual(root.querySelector('#gm-set-course-btn'), firstButton);
 assert.equal(firstButton.textContent, 'Set Waypoint');
 firstButton.click();
@@ -220,8 +220,8 @@ assert.equal(popCount, 1, 'one action activation must pop exactly one screen');
 firstButton.focus();
 const beforeDeselectionEvents = emitted.filter((event) => event.type === 'ui:setCourse').length;
 const beforeDeselectionPops = popCount;
-galaxyMapScreen._selectedTarget = null;
-galaxyMapScreen._updateInspector();
+chartScreen._selectedTarget = null;
+chartScreen._updateInspector();
 assert.strictEqual(root.querySelector('#gm-set-course-btn'), firstButton,
   'deselecting must retain the same persistent action node');
 assert.equal(firstButton.isConnected, true, 'deselecting must not detach the persistent action');
@@ -235,8 +235,8 @@ assert.equal(emitted.filter((event) => event.type === 'ui:setCourse').length, be
 assert.equal(popCount, beforeDeselectionPops, 'a deselected hidden/disabled action must not pop a screen');
 
 const reselectedHelios = { ...helios, x: 1344, z: -396 };
-galaxyMapScreen._selectedTarget = reselectedHelios;
-galaxyMapScreen._updateInspector();
+chartScreen._selectedTarget = reselectedHelios;
+chartScreen._updateInspector();
 assert.strictEqual(root.querySelector('#gm-set-course-btn'), firstButton,
   'reselection must reuse the same persistent action node');
 assert.equal(firstButton.hidden, false, 'reselection must reveal the action again');
@@ -254,22 +254,22 @@ assert.equal(popCount, beforeReselectionPops + 1,
 assert.deepEqual(afterReselectionEvents.at(-1).payload.pos, { x: 1344, z: -396 },
   'reselection activation must resolve the latest target rather than a stale captured target');
 
-testRealShowHideLifecycle(galaxyMapScreen, ctx, firstButton);
+testRealShowHideLifecycle(chartScreen, ctx, firstButton);
 
 const preRemountHelios = { ...helios, x: 1440, z: -360 };
-galaxyMapScreen._selectedTarget = preRemountHelios;
-galaxyMapScreen._updateInspector();
+chartScreen._selectedTarget = preRemountHelios;
+chartScreen._updateInspector();
 assert.equal(firstButton.hidden, false);
 assert.equal(firstButton.disabled, false);
-galaxyMapScreen.mount(root, ctx);
+chartScreen.mount(root, ctx);
 const remountedButton = root.querySelector('#gm-set-course-btn');
 assert(remountedButton, 'a true remount must create a new live persistent action');
 assert.notStrictEqual(remountedButton, firstButton, 'a true remount replaces the old DOM tree exactly once');
 assert.equal(firstButton.isConnected, false, 'the previous action must be disconnected after remount');
 
 const remountedHelios = { ...helios, x: 1777, z: -333 };
-galaxyMapScreen._selectedTarget = remountedHelios;
-galaxyMapScreen._updateInspector();
+chartScreen._selectedTarget = remountedHelios;
+chartScreen._updateInspector();
 assert.equal(remountedButton.listenerCount('click'), 1,
   'the currently live remounted action must have exactly one activation handler');
 assert.equal(remountedButton.hidden, false);
@@ -292,7 +292,7 @@ assert.equal(popCount, beforeOldButtonPops + 1,
 assert.deepEqual(afterRemountEvents.at(-1).payload.pos, { x: 1777, z: -333 },
   'the remounted handler must resolve the target selected after mount');
 
-await testScheduledRefreshCadence(galaxyMapScreen, ctx, remountedButton);
+await testScheduledRefreshCadence(chartScreen, ctx, remountedButton);
 
 console.log('Galaxy map inspector stability OK: focus, deselection, remount disposal, one intent/pop, cached details, opening draw and idle sleep.');
 }

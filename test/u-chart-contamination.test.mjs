@@ -12,7 +12,7 @@ import {
   contaminationBandFor,
   recordContaminationKnowledge,
 } from '../src/data/alienEcology.js';
-import { buildGalaxyModel, galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { buildGalaxyModel, chartScreen } from '../src/ui/chart/chartScreen.js';
 
 const CHARON = 'sector_charon_expanse';
 const VEIL = 'sector_veil_nebula';
@@ -51,10 +51,10 @@ test('hover card: a surveyed heavy sector gains one Contamination line', () => {
   const state = makeState();
   recordContaminationKnowledge(state, CHARON, DOMAIN_THRESHOLD.knowledge);
 
-  const savedCtx = galaxyMapScreen._ctx;
-  galaxyMapScreen._ctx = { state, bus: null };
+  const savedCtx = chartScreen._ctx;
+  chartScreen._ctx = { state, bus: null };
   try {
-    const desc = galaxyMapScreen._describeTarget({
+    const desc = chartScreen._describeTarget({
       kind: 'sector', id: CHARON, sectorId: CHARON, name: 'Charon Expanse',
       factionId: null, security: 0.5, current: false,
     });
@@ -62,6 +62,6 @@ test('hover card: a surveyed heavy sector gains one Contamination line', () => {
     const row = (desc.rows || []).find((r) => r.k === 'Contamination');
     assert.equal(row?.v, 'Heavy');
   } finally {
-    galaxyMapScreen._ctx = savedCtx;
+    chartScreen._ctx = savedCtx;
   }
 });

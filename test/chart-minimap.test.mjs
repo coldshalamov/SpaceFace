@@ -7,7 +7,7 @@ import { world as worldSystem } from '../src/systems/world.js';
 import { ChartWorldModel } from '../src/ui/chart/chartWorldModel.js';
 import { ChartView } from '../src/ui/chart/chartView.js';
 import { collectChartMarks } from '../src/ui/chart/chartLayers.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { openGalaxyMap, MAP_FOCUS } from '../src/ui/mapAuthority.js';
 import { createChartGroundViewport } from '../src/ui/chart/chartMinimap.js';
 
@@ -45,7 +45,7 @@ test('local chart open takes the framing painted by flight', () => {
   const minimap = createChartGroundViewport({ model, view: { draw() {} } });
   const g = new Proxy({}, { get: () => () => {} });
   minimap.draw(g, { state, pose: { pos: { x: 120, z: -40 } }, sizePx: 200, spanWU: 5000 });
-  const screen = Object.create(galaxyMapScreen);
+  const screen = Object.create(chartScreen);
   for (const name of ['_syncReduceMotion', '_subscribeKills', '_restoreScreenState', '_syncMarketCommoditySelector', '_syncPublicIdentity', '_syncScaleButtons']) screen[name] = () => {};
   const ctx = { state, screenManager: { pushScreen() { screen.onShow(ctx); return true; } } };
   assert.equal(openGalaxyMap(ctx, { focus: MAP_FOCUS.LOCAL, source: 'keyboard' }), true);

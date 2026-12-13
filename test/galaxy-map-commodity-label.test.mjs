@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commodityMapLabel } from '../src/ui/galaxyMap.js';
+import { commodityMapLabel } from '../src/ui/chart/chartScreen.js';
 
 test('the map names a commodity by its catalog name, never a half-replaced id', () => {
   assert.equal(commodityMapLabel('cmdty_dmc_black_box'), 'DMC FLIGHT RECORDER');

@@ -4,8 +4,8 @@ import test from 'node:test';
 const {
   ASTEROID_GLYPH_CACHE_LIMIT,
   drawAsteroidMark,
-  galaxyMapScreen,
-} = await import('../src/ui/galaxyMap.js');
+  chartScreen,
+} = await import('../src/ui/chart/chartScreen.js');
 
 class FakePath2D {
   static instances = [];
@@ -96,34 +96,34 @@ test('asteroid marks reuse bounded exact geometry and preserve the immediate fal
 });
 
 test('galaxy map panel refresh consumes one invalidation and then sleeps', () => {
-  const originalPending = galaxyMapScreen._domRefreshPending;
-  const originalRail = galaxyMapScreen._updateRailSections;
-  const originalWeather = galaxyMapScreen._updateHeaderWeather;
-  const originalCargo = galaxyMapScreen._updateCargoDeck;
+  const originalPending = chartScreen._domRefreshPending;
+  const originalRail = chartScreen._updateRailSections;
+  const originalWeather = chartScreen._updateHeaderWeather;
+  const originalCargo = chartScreen._updateCargoDeck;
   const calls = [];
   try {
-    galaxyMapScreen._updateRailSections = () => calls.push('rail');
-    galaxyMapScreen._updateHeaderWeather = () => calls.push('weather');
-    galaxyMapScreen._updateCargoDeck = () => calls.push('cargo');
+    chartScreen._updateRailSections = () => calls.push('rail');
+    chartScreen._updateHeaderWeather = () => calls.push('weather');
+    chartScreen._updateCargoDeck = () => calls.push('cargo');
 
-    galaxyMapScreen._domRefreshPending = false;
-    galaxyMapScreen._refreshDomPanels({});
+    chartScreen._domRefreshPending = false;
+    chartScreen._refreshDomPanels({});
     assert.deepEqual(calls, [], 'canvas-only animation does not rebuild deferred panels');
 
-    galaxyMapScreen._domRefreshPending = true;
-    galaxyMapScreen._refreshDomPanels({});
+    chartScreen._domRefreshPending = true;
+    chartScreen._refreshDomPanels({});
     assert.deepEqual(calls, ['rail', 'weather', 'cargo'],
       'one invalidation refreshes each deferred panel once');
-    assert.equal(galaxyMapScreen._domRefreshPending, false,
+    assert.equal(chartScreen._domRefreshPending, false,
       'the panel invalidation is consumed after a successful refresh');
 
-    galaxyMapScreen._refreshDomPanels({});
+    chartScreen._refreshDomPanels({});
     assert.deepEqual(calls, ['rail', 'weather', 'cargo'],
       'a sleeping chart does not repeat panel work without another invalidation');
   } finally {
-    galaxyMapScreen._domRefreshPending = originalPending;
-    galaxyMapScreen._updateRailSections = originalRail;
-    galaxyMapScreen._updateHeaderWeather = originalWeather;
-    galaxyMapScreen._updateCargoDeck = originalCargo;
+    chartScreen._domRefreshPending = originalPending;
+    chartScreen._updateRailSections = originalRail;
+    chartScreen._updateHeaderWeather = originalWeather;
+    chartScreen._updateCargoDeck = originalCargo;
   }
 });

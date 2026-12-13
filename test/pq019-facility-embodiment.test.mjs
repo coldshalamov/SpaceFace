@@ -21,7 +21,7 @@ import { worldSiteAssetBinding, worldSiteSocketTransform } from '../src/data/wor
 import { resolvePlaceDrawScale } from '../src/render/partsLibrary.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
-import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
+import { buildSystemModel, resolveCourseTarget } from '../src/ui/chart/chartScreen.js';
 import { forEachDressingRow } from '../src/world/dressingTable.js';
 
 // Canonical authored projection: root + rotate((socket - visualCenter) * scale).

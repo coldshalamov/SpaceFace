@@ -8,17 +8,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
-import * as chart from '../src/ui/galaxyMap.js';
+import * as chart from '../src/ui/chart/chartScreen.js';
 import {
   isOneHopNeighbor,
   isPlayerInGateRange,
   resolveGalaxyMapPrimaryAction,
   emitGalaxyMapPrimaryAction,
   buildSystemModel,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const GALAXY_SRC = readFileSync(join(ROOT, 'src/ui/galaxyMap.js'), 'utf8');
+const GALAXY_SRC = readFileSync(join(ROOT, 'src/ui/chart/chartScreen.js'), 'utf8');
 
 test('seam source: galaxyMap reads live gateTo and emits world:requestJump', () => {
   assert.match(GALAXY_SRC, /data\.gateTo/);

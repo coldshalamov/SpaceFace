@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildLocalModel, commitCoursePayload, galaxyMapScreen, galaxyPresenceInspectorHtml,
-  mapSearchTargetPriority } from '../src/ui/galaxyMap.js';
+import { buildLocalModel, commitCoursePayload, chartScreen, galaxyPresenceInspectorHtml,
+  mapSearchTargetPriority } from '../src/ui/chart/chartScreen.js';
 import { createMapCamera, screenToGlobal } from '../src/ui/chart/chartInput.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { REGIONAL_ECONOMY_PROFILES } from '../src/data/regionalEconomyProfiles.js';
@@ -39,7 +39,7 @@ function chartState(currentSectorId = 'sector_helios_prime') {
 /** A headless chart: the real screen methods over a recording bus, DOM-free. */
 function headlessChart(state) {
   const bus = recordingBus();
-  const chart = Object.create(galaxyMapScreen);
+  const chart = Object.create(chartScreen);
   chart._ctx = { state, bus };
   chart._visible = true;
   chart._previewPts = null;

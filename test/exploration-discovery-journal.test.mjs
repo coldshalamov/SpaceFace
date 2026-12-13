@@ -8,7 +8,7 @@ import {
   sectorExplorationProgress,
 } from '../src/world/explorationJournal.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { buildSystemModel } from '../src/ui/galaxyMap.js';
+import { buildSystemModel } from '../src/ui/chart/chartScreen.js';
 
 // The census grows with authored content (beacons, derelicts, claim sites with discovery plates),
 // so each sector's total is read from the authored rows the census rule admits — never a frozen count.

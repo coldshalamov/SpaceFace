@@ -46,7 +46,7 @@ In Adventure the player finds optional jobs in fixed spots, each solved by physi
 - `src/data/anvilOrchard.js` (`ANVIL_ORCHARD`, `createOrchardRecord`, `normalizeOrchardRecord`) is the Orchard's saved ledger, with native bodies in `src/core/anvilOrchardNative.js`.
 - The Iron Maw capital boss lives in `src/data/encounters/capital-boss/iron-maw.js` (`IRON_MAW`, `IRON_MAW_JAW_BEATS`).
 
-**Signposts.** `src/data/expeditionSignposts.js` (`PRO_FIVE_SIGNPOSTS`, `expeditionSignpostsForSector`, `expeditionBarRumorRowsForSector`) is read by `src/ui/galaxyMap.js` and `src/ui/station/screens/bar.js`.
+**Signposts.** `src/data/expeditionSignposts.js` (`PRO_FIVE_SIGNPOSTS`, `expeditionSignpostsForSector`, `expeditionBarRumorRowsForSector`) is read by `src/ui/chart/chartScreen.js` and `src/ui/station/screens/bar.js`.
 
 ## 3. Rules and numbers in force
 

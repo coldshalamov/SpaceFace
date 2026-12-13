@@ -4,7 +4,7 @@
 //
 // The objective, the route polyline and the travel estimate come from the one route
 // source the autopilot already uses: a plotted `nav.route` when one exists, else the
-// shipped planner's preview path (`_previewPathTo` in galaxyMap.js, which prefers
+// shipped planner's preview path (`_previewPathTo` in chartScreen.js, which prefers
 // `world.computeRoute` and falls back to `computePreviewRoute` below), else — when no
 // charted path to the goal exists yet — the straight dashed way to the goal sector, so
 // the player still sees which way the job points. Drawing is the chart screen's job:

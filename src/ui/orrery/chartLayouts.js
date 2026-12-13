@@ -1,4 +1,4 @@
-// ORRERY composition for the Chart (the M-key map, src/ui/galaxyMap.js — design/frontend/ORRERY.md §6
+// ORRERY composition for the Chart (the M-key map, src/ui/chart/chartScreen.js — design/frontend/ORRERY.md §6
 // Chart). The chart's chrome becomes instruments of light over the paused world:
 //
 //   - the scale words stand on a ruled ZOOM LEVER (chartInstruments.createZoomLever) with the Hand on
@@ -318,7 +318,7 @@ ${C} .gm-ov-mission-pill:is(:hover, :focus-visible) { color:rgb(252 249 240) !im
 ${C} .gm-ov-mission-pill-g { color:var(--dp-hand-hot, #ffd98c); font-size:12px; flex:0 0 12px; }
 ${C} .gm-ov-mission-pill-t { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* Nearby is its own box of whole rows: a fixed row pitch, snapping row by row. Its height is the
-   column's spare room floored to whole rows (galaxyMap.js _fitNearby), so no row ever rests sliced
+   column's spare room floored to whole rows (chartScreen.js _fitNearby), so no row ever rests sliced
    at its edge; while rows sit past it the thin rail shows and the title carries the count. */
 ${C} .gm-ov-markers { display:flex; flex-direction:column; gap:0; margin:4px 0 8px; overflow-y:auto; overscroll-behavior:contain;
   scroll-snap-type:y mandatory; scrollbar-width:thin; scrollbar-color:rgb(${BONE} / .55) rgb(${BONE} / .08); }
@@ -647,7 +647,7 @@ ${C} .gm-locate-action { text-transform:none !important; letter-spacing:0 !impor
 /* The chart speaks the game's flat system (stationFlatLayouts.js): four plates over the map — the head, the
    lens rail, the inspector, the foot — flat dark keys and one flat gold primary, a switched-on thing marked by a
    1px gold edge on a flat gold tint, keys and labels in sentence case. The instruments of light (spines, beads,
-   blooms, sheens, pools of shade) are retired. This block sits above the chart's own sheet (galaxyMap.js), which
+   blooms, sheens, pools of shade) are retired. This block sits above the chart's own sheet (chartScreen.js), which
    lands after this one, so its selectors carry four :root. */
 
 /* nothing glows, shades or sheens */

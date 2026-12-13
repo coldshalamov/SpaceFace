@@ -16,7 +16,7 @@ export const BTN = Object.freeze({
 // Same catalog uiRoot.js SCREEN_MODULES registers on the default route (plus sandbox in dev).
 export const SCREEN_LOADERS = Object.freeze([
   { load: () => import('../../src/ui/station/stationScreen.js'), name: 'stationScreen' },
-  { load: () => import('../../src/ui/galaxyMap.js'), name: 'galaxyMapScreen' },
+  { load: () => import('../../src/ui/chart/chartScreen.js'), name: 'chartScreen' },
   { load: () => import('../../src/ui/ship/shipScreen.js'), name: 'shipScreen' },
   { load: () => import('../../src/ui/screens/range.js'), name: 'rangeScreen' },
   { load: () => import('../../src/ui/screens/footprint.js'), name: 'footprintScreen' },

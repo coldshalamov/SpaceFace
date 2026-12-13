@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { mapOperatorLabel } from '../src/ui/galaxyMap.js';
+import { mapOperatorLabel } from '../src/ui/chart/chartScreen.js';
 import { factionRepToastText } from '../src/ui/floatingText.js';
 import { factionStandingGuidance } from '../src/ui/factionStanding.js';
 

@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// The camera module must never import galaxyMap.js. This TEST may — and does, deliberately, so
+// The camera module must never import chartScreen.js. This TEST may — and does, deliberately, so
 // the threshold parity below is pinned against the real source rather than a copied constant.
 import {
   levelForZoom,
@@ -16,7 +16,7 @@ import {
   ZOOM_MAX as GALAXY_MAP_ZOOM_MAX,
   LEVEL_SYSTEM_AT as GALAXY_MAP_LEVEL_SYSTEM_AT,
   LEVEL_LOCAL_AT as GALAXY_MAP_LEVEL_LOCAL_AT,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 import {
   corridorPlayableBounds,

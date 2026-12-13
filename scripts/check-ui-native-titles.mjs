@@ -54,7 +54,7 @@ export function nativeTitlePropWrites(body) {
 // registered screens in uiRoot.js SCREEN_MODULES, the live station chain
 // (stationScreen → stationApp → dock + station/screens/*), the flight HUD, and galaxyMap.
 export const BANNED_FILES = [
-  'src/ui/galaxyMap.js',
+  'src/ui/chart/chartScreen.js',
   'src/ui/targetPanel.js',
   'src/ui/station/dock.js',
   'src/ui/station/stationApp.js',
@@ -74,7 +74,7 @@ export const ALLOWLIST = {};
 // like check-tier2-why pins its named set. `count` > 1 pins a repeated family of writers.
 export const WIRED_SITES = [
   {
-    file: 'src/ui/galaxyMap.js',
+    file: 'src/ui/chart/chartScreen.js',
     label: 'place + ribbon action reasons — unavailable actions keep a focus seat (aria-disabled, not disabled)',
     needles: [
       ['data-why="${escapeMapHtml(a.reason)}"', 2],

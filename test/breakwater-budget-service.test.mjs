@@ -36,7 +36,7 @@ import { createBreakwaterRow, nextActionFor, recomputePhase, recomputeStage } fr
 import { normalizeBreakwaterSpurRow } from '../src/features/breakwaterSpur/persistence.js';
 import { getBreakwaterSpurStatus, getBreakwaterSpurMapMarkers, buildBreakwaterSpurOffer } from '../src/features/breakwaterSpur/readModel.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
+import { buildSystemModel, resolveCourseTarget } from '../src/ui/chart/chartScreen.js';
 
 const DT = 1 / 60;
 const copy = v => JSON.parse(JSON.stringify(v));

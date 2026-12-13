@@ -28,7 +28,7 @@
 // and a focusable target ({focusable, focusId, target}) the chart-input job
 // steps through. Painting stays with the painters that already own it (the
 // baked terrain and live marks in chartView.js, the screen's tokens and labels
-// in galaxyMap.js); this table is the one source for WHAT exists at a band, and
+// in chartScreen.js); this table is the one source for WHAT exists at a band, and
 // chartLegend.js generates the Map key from it, so a mark kind a layer can emit
 // always has a legend row and a legend row never names a mark no layer emits.
 //

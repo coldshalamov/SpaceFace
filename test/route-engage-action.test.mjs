@@ -26,13 +26,13 @@ import {
   resolveRouteEngageAction,
   emitRouteEngageAction,
   emitGalaxyMapPrimaryAction,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { ROUTE_EXECUTOR_SCHEMA, ROUTE_EXECUTOR_STATUS, summarizeExecutor } from '../src/systems/routeFollower.js';
 import { computeDiscoveredRoute } from '../src/systems/routePlanner.js';
 import { world } from '../src/systems/world.js';
 
-const MAP_SOURCE = readFileSync(new URL('../src/ui/galaxyMap.js', import.meta.url), 'utf8');
-// Mounted control markup lives in the extracted navigation frame, not galaxyMap.js.
+const MAP_SOURCE = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
+// Mounted control markup lives in the extracted navigation frame, not chartScreen.js.
 const FRAME_SOURCE = readFileSync(new URL('../src/ui/views/navigationFrame.js', import.meta.url), 'utf8');
 const FOLLOWER_SOURCE = readFileSync(new URL('../src/systems/routeFollower.js', import.meta.url), 'utf8');
 const WORLD_SOURCE = readFileSync(new URL('../src/systems/world.js', import.meta.url), 'utf8');

@@ -10,9 +10,9 @@ import { globalToSectorLocalForSector, sectorGlobalOrigin } from '../src/data/se
 import { canNavigateToKnowledge, discoveryKnowledge } from '../src/ui/sim/discoveryKnowledge.js';
 import {
   chartPingCourseTargets,
-  galaxyMapScreen,
+  chartScreen,
   resolveCourseTarget,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 const SEED = 4242;
 const SECTOR = 'sector_tethys_junction';
@@ -86,9 +86,9 @@ test('seed 4242 system chart click is the unresolved contact, not the wreck', ()
   assert.deepEqual(chartPingCourseTargets(state, 'sector_ceres_belt').map((row) => row.targetEntityId), ['signal:4242-off']);
   assert.equal(resolveCourseTarget({ kind: 'rumor', x: 50, z: 50, courseDisabled: true }), null);
 
-  const host = Object.create(galaxyMapScreen);
+  const host = Object.create(chartScreen);
   host._clickTargets = [];
-  host._layers = { ...galaxyMapScreen._layers, discovery: true, holdings: false, route: false, market: false };
+  host._layers = { ...chartScreen._layers, discovery: true, holdings: false, route: false, market: false };
   host._ctx = { state, registry: { get() { return null; } } };
   host._canvas = null;
   host._root = null;

@@ -7,7 +7,7 @@ import { applyDomainPathUpdate, applySpawnInfos, createReadModel, DOMAIN_CADENCE
 import { createGameState } from '../src/core/gameState.js';
 import { BEATS } from '../src/systems/onboarding.js';
 import { missionMapAction, mapActionButtonAttrs, mapOpenIntentFromButton } from '../src/ui/screens/missionLog.js';
-import { commitCoursePayload, resolveMapOpenTarget } from '../src/ui/galaxyMap.js';
+import { commitCoursePayload, resolveMapOpenTarget } from '../src/ui/chart/chartScreen.js';
 import { resolvePlottedSeamWorkpoint } from '../src/ui/navigationWaypoint.js';
 import { pauseStatusLines } from '../src/ui/screens/pause.js';
 

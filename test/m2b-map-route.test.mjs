@@ -10,7 +10,7 @@ import { CORRIDOR_SECTOR_IDS } from '../src/data/sectorCoordinates.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const read = (path) => readFileSync(join(__dirname, '..', path), 'utf8');
 const WORLD = read('src/systems/world.js');
-const GALAXY_MAP = read('src/ui/galaxyMap.js');
+const GALAXY_MAP = read('src/ui/chart/chartScreen.js');
 
 function reachableFrom(start) {
   const byId = new Map(SECTORS.map((sector) => [sector.id, sector]));

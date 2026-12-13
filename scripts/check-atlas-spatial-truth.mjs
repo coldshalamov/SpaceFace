@@ -39,7 +39,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { buildSystemModel } from '../src/ui/galaxyMap.js';
+import { buildSystemModel } from '../src/ui/chart/chartScreen.js';
 import { buildAtlasIndex } from '../src/core/atlasIndex.js';
 import { SECTORS } from '../src/data/sectors.js';
 import {

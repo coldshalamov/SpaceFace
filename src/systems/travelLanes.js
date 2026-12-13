@@ -1559,7 +1559,7 @@ export const travelLanes = {
    * This is a PRODUCER. It emits `nav:laneStatus` and maintains a queryable `state.travelLanes`
    * subtree in one stable shape, so a map or HUD consumer reads one address instead of reaching
    * into lane internals. Drawing the segment chain on the chart belongs to a map-owning packet —
-   * `src/ui/galaxyMap.js` is neither owned by this packet nor safe to widen (D9.2), so this lands
+   * `src/ui/chart/chartScreen.js` is neither owned by this packet nor safe to widen (D9.2), so this lands
    * the producer and says so plainly rather than claiming the consumer.
    *
    * Emitted on CHANGE, not per tick: a per-tick nav event would be noise on the bus and would make

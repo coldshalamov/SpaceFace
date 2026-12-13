@@ -5,16 +5,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createScreenMemory } from '../src/ui/screenMemory.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 
 function stateWith(sectorId) {
   return { ui: {}, world: { currentSectorId: sectorId }, simTime: 100 };
 }
 
 function makeChart(mem, state) {
-  const screen = Object.create(galaxyMapScreen);
+  const screen = Object.create(chartScreen);
   screen._ctx = { state, screenMemory: mem };
-  screen._layers = { ...galaxyMapScreen._layers };
+  screen._layers = { ...chartScreen._layers };
   screen._activeTab = 'place';
   screen._selectedCommodity = 'cmdty_ore_iron';
   screen._bookmarks = [];

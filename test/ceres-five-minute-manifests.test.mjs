@@ -179,7 +179,7 @@ test('paired runtimes share exact route, source, scenario, regression, productio
     'src/systems/encounterDirector.js',
     'src/systems/encounterScripts.js',
     'src/systems/worldSiteKernel.js',
-    'src/ui/galaxyMap.js',
+    'src/ui/chart/chartScreen.js',
     'src/ui/screens/mainMenu.js',
     'src/ui/screens/sandbox.js',
     'src/ui/sandbox/sandboxSetup.js',

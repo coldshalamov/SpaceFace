@@ -1522,7 +1522,7 @@ console.log('Check 5 PASSED: autopilot works in assisted, drift, and newtonian m
 }
 
 {
-  const galaxyMapSrc = readFileSync(resolve(ROOT, 'src/ui/galaxyMap.js'), 'utf8');
+  const galaxyMapSrc = readFileSync(resolve(ROOT, 'src/ui/chart/chartScreen.js'), 'utf8');
   const worldSrc = readFileSync(resolve(ROOT, 'src/systems/world.js'), 'utf8');
   assert.match(galaxyMapSrc, /bus\.emit\('ui:setCourse'/,
     'the chart is the one map and must emit ui:setCourse to arm autopilot');

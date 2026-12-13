@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { createMapCamera, chartKeyAction } from '../src/ui/chart/chartInput.js';
 import { resolveMapFramingActions } from '../src/ui/mapAuthority.js';
 
 test('the live chart pans and returns through C without losing the zoom or changing layers', () => {
   const playerGlobal = { x: 14200, z: -3920 };
   const context = { playerGlobal };
-  const screen = Object.create(galaxyMapScreen);
+  const screen = Object.create(chartScreen);
   screen._ctx = { state: {} };
   screen._canvas = { getBoundingClientRect: () => ({ width: 1280, height: 720 }) };
   screen._camera = createMapCamera({ focusGlobal: playerGlobal, spanWU: 18500 });

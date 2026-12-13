@@ -1,5 +1,5 @@
 import { world } from '../src/systems/world.js';
-import { galaxyMapScreen, buildSystemModel, resolveMapOpenTarget, commitCoursePayload, applyMapOpenIntentToView, resolveGalaxyMapPrimaryAction } from '../src/ui/galaxyMap.js';
+import { chartScreen, buildSystemModel, resolveMapOpenTarget, commitCoursePayload, applyMapOpenIntentToView, resolveGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
@@ -135,7 +135,7 @@ function mapScene(stationId, width, height) {
  const sim=createSimulation({seed:47,systems:[{...world,update(){}}],updateOrder:[]});
  const s=sim.state;s.mode='flight';s.run.kind='adventure';dock(s,stationId);
  const events=[];for(const name of ['ui:setCourse','world:requestRoute','world:requestJump','nav:engageRoute'])sim.bus.on(name,p=>events.push([name,p]));
- const chart=Object.create(galaxyMapScreen),canvas={width,height,setAttribute(){},getBoundingClientRect:()=>({left:0,top:0,width,height,right:width,bottom:height})};
+ const chart=Object.create(chartScreen),canvas={width,height,setAttribute(){},getBoundingClientRect:()=>({left:0,top:0,width,height,right:width,bottom:height})};
  Object.assign(chart,{_ctx:{state:s,bus:sim.bus,registry:sim.registry},_clickTargets:[],_layers:{},_cams:{galaxy:{cx:0,cy:0,zoom:1},system:{cx:0,cy:0,zoom:1.5},local:{cx:0,cy:0,zoom:1.5}},_canvas:canvas,_dpr:1,_root:null,
   _drawSensorLattice(){},_drawLocalPreview(){},_drawEdgeScale(){},_placeLabels:()=>[],refresh(){},_updateEngageControl(){},_updateRailSections(){},_updatePlotControl(){},_updateNavFoot(){},_syncFramingControls(){},_updateRibbon(){}});
  const grad={addColorStop(){}};

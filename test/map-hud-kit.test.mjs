@@ -9,9 +9,9 @@ import { navigationFrameHtml } from '../src/ui/views/navigationFrame.js';
 import { listGamepadFocusables } from '../src/ui/input.js';
 import {
   applyMapEngage,
-  galaxyMapScreen,
+  chartScreen,
   resolveRouteEngageAction,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import {
   bindMapMarkup,
   MAP_CONTROLS,
@@ -173,7 +173,7 @@ function wiresPrimary(tag) {
 }
 
 function mapSources() {
-  const files = [join(ROOT, 'src', 'ui', 'galaxyMap.js')];
+  const files = [join(ROOT, 'src', 'ui', 'chart', 'chartScreen.js')];
   const dir = join(ROOT, 'src', 'ui', 'map');
   const walk = (current) => {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
@@ -196,7 +196,7 @@ test('the map workbench has one lamp accent and printed panels', () => {
   assert.match(MAP_WORKBENCH_CSS, /background:\s*var\(--dp-field\)/);
   assert.match(MAP_WORKBENCH_CSS, /border-radius:\s*0/);
   assert.doesNotMatch(MAP_WORKBENCH_CSS, /\.card\b|data-sf-card|sf-card/);
-  assert.match(read('src/ui/galaxyMap.js'), /MAP_WORKBENCH_CSS/);
+  assert.match(read('src/ui/chart/chartScreen.js'), /MAP_WORKBENCH_CSS/);
 });
 
 test('a raw button is not the primary map control', () => {
@@ -248,7 +248,7 @@ test('route engage is reachable from the keyboard and the pad', () => {
   assert.deepEqual(bus.events, ['nav:engageRoute']);
 
   const screenBus = { events: [], emit(name) { this.events.push(name); } };
-  const handled = galaxyMapScreen.onKey(
+  const handled = chartScreen.onKey(
     { key: 'g', target: { tagName: 'DIV' }, preventDefault() {} },
     { state: plotted, bus: screenBus },
   );

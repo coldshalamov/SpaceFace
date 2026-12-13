@@ -90,7 +90,7 @@ function runCmd(label, command, args) {
 section('static: public map authority + dual-primary rejection');
 
 assert.ok(existsSync(join(ROOT, 'src/ui/mapAuthority.js')), 'mapAuthority.js must exist');
-assert.ok(existsSync(join(ROOT, 'src/ui/galaxyMap.js')), 'galaxyMap.js must exist');
+assert.ok(existsSync(join(ROOT, 'src/ui/chart/chartScreen.js')), 'chartScreen.js must exist');
 assert.ok(existsSync(join(ROOT, 'test/m2-map-cutover.test.mjs')), 'cutover test must exist');
 assert.ok(existsSync(join(ROOT, 'test/m2-map-travel-semantics.test.mjs')), 'travel test must exist');
 
@@ -100,7 +100,7 @@ const uiRoot = read('src/ui/uiRoot.js');
 const pause = read('src/ui/screens/pause.js');
 const missionLog = read('src/ui/screens/missionLog.js');
 const stationHub = read('src/ui/station/stationApp.js') + read('src/ui/station/screens/contracts.js');
-const galaxyMap = read('src/ui/galaxyMap.js');
+const galaxyMap = read('src/ui/chart/chartScreen.js');
 const world = read('src/systems/world.js');
 const pkg = JSON.parse(read('package.json'));
 

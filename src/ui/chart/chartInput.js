@@ -23,7 +23,7 @@
 //   * The legacy builders multiply that by a `0.85` cosmetic inset. It is deliberately NOT baked
 //     in here — a camera should mean what it says. Apply padding at the draw site if wanted.
 //
-// PURITY — no DOM, no canvas, no import of galaxyMap.js, no module-level mutable state. Every
+// PURITY — no DOM, no canvas, no import of chartScreen.js, no module-level mutable state. Every
 // transform returns a NEW frozen camera; inputs are never mutated. Unit-testable under
 // `node --test` with no browser.
 
@@ -36,11 +36,11 @@ import {
 } from '../../data/sectorCoordinates.js';
 
 // ---------------------------------------------------------------------------------------------
-// Level thresholds — reproduced EXACTLY from src/ui/galaxyMap.js.
+// Level thresholds — reproduced EXACTLY from src/ui/chart/chartScreen.js.
 // ---------------------------------------------------------------------------------------------
 // These four numbers mirror `ZOOM_MIN` / `ZOOM_MAX` / `LEVEL_SYSTEM_AT` / `LEVEL_LOCAL_AT` in
-// galaxyMap.js (galaxyMap.js:98-101). They are redeclared rather than imported because this module
-// must not depend on galaxyMap.js (a 6,864-line DOM/canvas screen). `test/map-camera.test.mjs`
+// chartScreen.js (chartScreen.js:98-101). They are redeclared rather than imported because this module
+// must not depend on chartScreen.js (a 6,864-line DOM/canvas screen). `test/map-camera.test.mjs`
 // imports the galaxyMap originals and asserts these equal them, so any future drift in galaxyMap
 // fails `check:map-camera` loudly instead of silently desyncing the level boundaries.
 export const ZOOM_MIN = 0.35;

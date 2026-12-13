@@ -13,7 +13,7 @@ import {
 import { stationContacts } from '../src/systems/stationContacts.js';
 import { LAST_SHIFT, freshLastShiftRecord, lastShiftReport } from '../src/data/lastShift.js';
 import { MAP_FOCUS, MAP_SCREEN_ID } from '../src/ui/mapAuthority.js';
-import { applyMapOpenIntentToView } from '../src/ui/galaxyMap.js';
+import { applyMapOpenIntentToView } from '../src/ui/chart/chartScreen.js';
 import { buildReply, openDossArchiveMap } from '../src/ui/station/barContacts.js';
 
 const VESTA_DETAIL = Object.freeze({

@@ -188,7 +188,7 @@ class El {
 }
 
 /** Single simple selectors only — `#id`, `.class`, `tag`, `[attr]`, `[attr="v"]`. That is every
- *  selector galaxyMap.js actually uses; anything else must fail loudly rather than silently. */
+ *  selector chartScreen.js actually uses; anything else must fail loudly rather than silently. */
 function matchesSelector(el, sel) {
   const s = String(sel || '').trim();
   if (!s) return false;
@@ -293,17 +293,17 @@ if (typeof globalThis.Path2D !== 'function') {
 }
 
 const {
-  galaxyMapScreen,
+  chartScreen,
   resolveRouteEngageAction,
   resolveInspectorTabAvailability,
   readRouteExecutorForMap,
   MAP_INSPECTOR_TAB_IDS,
-} = await import('../src/ui/galaxyMap.js');
+} = await import('../src/ui/chart/chartScreen.js');
 const { resolveRouteRibbon, RIBBON_ACTION_IDS } = await import('../src/ui/chart/chartObjective.js');
 const { ROUTE_EXECUTOR_STATUS } = await import('../src/systems/routeFollower.js');
 
-const MAP_SOURCE = readFileSync(new URL('../src/ui/galaxyMap.js', import.meta.url), 'utf8');
-// Ribbon CSS moved out of galaxyMap.js into the views stylesheet (same rules, new home);
+const MAP_SOURCE = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
+// Ribbon CSS moved out of chartScreen.js into the views stylesheet (same rules, new home);
 // motion/contrast assertions read the stylesheet, behaviour assertions read the module.
 const NAV_CSS_SOURCE = readFileSync(new URL('../src/ui/views/navigationStyles.js', import.meta.url), 'utf8');
 const FOLLOWER_SOURCE = readFileSync(new URL('../src/systems/routeFollower.js', import.meta.url), 'utf8');
@@ -412,19 +412,19 @@ function mountWith(state, { busEvents = [] } = {}) {
     registry: { get: () => null },
     screenManager: { popScreen() {} },
   };
-  galaxyMapScreen._camera = null;
-  galaxyMapScreen._selectedTarget = null;
-  galaxyMapScreen._activeTab = 'place';
-  galaxyMapScreen._tabButtons = [];
-  galaxyMapScreen._bookmarks = [];
-  galaxyMapScreen._localIntel = null;
-  galaxyMapScreen._lastRibbonKey = null;
-  galaxyMapScreen._inspectorDetailsHtml = null;
-  galaxyMapScreen.mount(root, ctx);
-  galaxyMapScreen._ctx = ctx;
-  galaxyMapScreen._canvas = root.querySelector('canvas');
-  galaxyMapScreen._g = galaxyMapScreen._canvas.getContext('2d');
-  galaxyMapScreen._dpr = 1;
+  chartScreen._camera = null;
+  chartScreen._selectedTarget = null;
+  chartScreen._activeTab = 'place';
+  chartScreen._tabButtons = [];
+  chartScreen._bookmarks = [];
+  chartScreen._localIntel = null;
+  chartScreen._lastRibbonKey = null;
+  chartScreen._inspectorDetailsHtml = null;
+  chartScreen.mount(root, ctx);
+  chartScreen._ctx = ctx;
+  chartScreen._canvas = root.querySelector('canvas');
+  chartScreen._g = chartScreen._canvas.getContext('2d');
+  chartScreen._dpr = 1;
   return { root, ctx, busEvents };
 }
 
@@ -528,21 +528,21 @@ function mountWith(state, { busEvents = [] } = {}) {
   assert.ok(ribbonEl.hasAttribute('hidden'),
     'the ribbon must ship HIDDEN — an always-present ribbon is a new permanent panel');
 
-  galaxyMapScreen._draw();
+  chartScreen._draw();
   assert.equal(ribbonEl.hidden, true, 'with no route plotted the ribbon must stay hidden');
 
   // Now plot one and confirm it reveals.
   const routed = makeState({ route: makeRoute(2) });
   const m2 = mountWith(routed);
   const ribbon2 = m2.root.querySelector('#gm-route-ribbon');
-  galaxyMapScreen._draw();
+  chartScreen._draw();
   assert.equal(ribbon2.hidden, false, 'a plotted route must reveal the ribbon');
   assert.match(ribbon2.querySelector('#gm-ribbon-status').textContent, /plotted/i);
 
   // And that it goes away again — an instrument that reveals and then stays is a panel.
   routed.nav.route = null;
-  galaxyMapScreen._lastRibbonKey = null;
-  galaxyMapScreen._draw();
+  chartScreen._lastRibbonKey = null;
+  chartScreen._draw();
   assert.equal(ribbon2.hidden, true, 'clearing the route must HIDE the ribbon again, not merely blank it');
   ok('the route ribbon reveals on a route and hides again — contextual, not permanent');
 }
@@ -562,7 +562,7 @@ function mountWith(state, { busEvents = [] } = {}) {
     executor,
   });
   const { root } = mountWith(state);
-  galaxyMapScreen._draw();
+  chartScreen._draw();
 
   const legs = root.querySelectorAll('.gm-ribbon-leg');
   assert.equal(legs.length, 2, 'the ribbon must render one chip per real route leg');
@@ -663,8 +663,8 @@ function mountWith(state, { busEvents = [] } = {}) {
   // 6d. The measurable claim: the no-selection panel is SHORTER than the old always-on dump.
   // The old body rendered Command Status + trade lanes + best-known quotes + a note unconditionally
   // (five `gm-ins-section` blocks). Overview must be materially smaller than that.
-  galaxyMapScreen._draw();
-  galaxyMapScreen._updateInspector();
+  chartScreen._draw();
+  chartScreen._updateInspector();
   const panel = root.querySelector('#gm-tabpanel');
   const blocks = panel.querySelectorAll('.gm-ins-section');
   assert.ok(blocks.length <= 3,
@@ -687,11 +687,11 @@ function mountWith(state, { busEvents = [] } = {}) {
     executor: makeExecutor(ROUTE_EXECUTOR_STATUS.TRANSITING),
   });
   const { root } = mountWith(navState);
-  galaxyMapScreen._draw();
-  galaxyMapScreen._updateInspector();
+  chartScreen._draw();
+  chartScreen._updateInspector();
   const panel = root.querySelector('#gm-tabpanel');
   // It must be the SAME object the foot band reads, or panel and chart can disagree.
-  const ctxRows = galaxyMapScreen._navContext(galaxyMapScreen._ctx.state).rows;
+  const ctxRows = chartScreen._navContext(chartScreen._ctx.state).rows;
   assert.equal(ctxRows.length, 4, 'the shared nav context must answer all four navigation questions');
 
   const assertFootRows = (footRoot, where) => {
@@ -722,10 +722,10 @@ function mountWith(state, { busEvents = [] } = {}) {
     route: makeRoute(2),
     executor: makeExecutor(ROUTE_EXECUTOR_STATUS.TRANSITING),
   }));
-  galaxyMapScreen._canvas.width = 380;
-  galaxyMapScreen._canvas.height = 360;
-  galaxyMapScreen._draw();
-  galaxyMapScreen._updateInspector();
+  chartScreen._canvas.width = 380;
+  chartScreen._canvas.height = 360;
+  chartScreen._draw();
+  chartScreen._updateInspector();
   assertFootRows(smallRoot, 'small window');
   assert.equal(smallRoot.querySelector('#gm-tabpanel').querySelectorAll('.gm-nav-row').length, 0,
     'a small window must not fall back to a second copy in the panel');
@@ -756,18 +756,18 @@ function mountWith(state, { busEvents = [] } = {}) {
   assert.equal(stops[0].getAttribute('aria-selected'), 'true', 'the tab stop must be the selected tab');
 
   // Arrow-key traversal moves the selection AND the tab stop.
-  const before = galaxyMapScreen._activeTab;
+  const before = chartScreen._activeTab;
   stops[0].dispatch('keydown', { key: 'ArrowRight', preventDefault() {}, stopPropagation() {} });
-  assert.notEqual(galaxyMapScreen._activeTab, before, 'ArrowRight must move to the next tab');
+  assert.notEqual(chartScreen._activeTab, before, 'ArrowRight must move to the next tab');
   const stopsAfter = root.querySelectorAll('.gm-tab').filter((t) => t.getAttribute('tabindex') === '0');
   assert.equal(stopsAfter.length, 1, 'the roving tab stop must follow the selection');
-  assert.equal(stopsAfter[0].getAttribute('data-tab'), galaxyMapScreen._activeTab);
+  assert.equal(stopsAfter[0].getAttribute('data-tab'), chartScreen._activeTab);
 
   // End/Home wrap to the ends.
   stopsAfter[0].dispatch('keydown', { key: 'End', preventDefault() {}, stopPropagation() {} });
-  assert.equal(galaxyMapScreen._activeTab, MAP_INSPECTOR_TAB_IDS[MAP_INSPECTOR_TAB_IDS.length - 1]);
+  assert.equal(chartScreen._activeTab, MAP_INSPECTOR_TAB_IDS[MAP_INSPECTOR_TAB_IDS.length - 1]);
   stopsAfter[0].dispatch('keydown', { key: 'Home', preventDefault() {}, stopPropagation() {} });
-  assert.equal(galaxyMapScreen._activeTab, MAP_INSPECTOR_TAB_IDS[0]);
+  assert.equal(chartScreen._activeTab, MAP_INSPECTOR_TAB_IDS[0]);
   ok('the tablist is a real ARIA tablist with a roving tab stop and arrow/Home/End traversal');
 }
 
@@ -791,7 +791,7 @@ function mountWith(state, { busEvents = [] } = {}) {
     'Threat reason should reflect the expanded dossier scope');
 
   const { root } = mountWith(state);
-  galaxyMapScreen._setTab('history');
+  chartScreen._setTab('history');
   const panel = root.querySelector('#gm-tabpanel');
   // History folded into Here (three tabs): asking for it with nothing selected opens Here, which
   // is never blank — it says where you are.
@@ -810,7 +810,7 @@ function mountWith(state, { busEvents = [] } = {}) {
 {
   const state = makeWorldSiteState();
   const { root } = mountWith(state);
-  galaxyMapScreen._setTab('discovery');
+  chartScreen._setTab('discovery');
   const siteButton = root.querySelector('[data-world-site-id="world_site_helios_relay"]');
   assert.ok(siteButton, 'Discovery must expose an ordinary World Site selection row');
   assert.equal(siteButton.tagName, 'BUTTON');
@@ -818,11 +818,11 @@ function mountWith(state, { busEvents = [] } = {}) {
   siteButton.focus();
   assert.equal(document.activeElement, siteButton, 'World Site row must be keyboard focusable');
   siteButton.dispatch('click');
-  assert.equal(galaxyMapScreen._selectedTarget.mapKind, 'world-site');
+  assert.equal(chartScreen._selectedTarget.mapKind, 'world-site');
 
-  const selectedAvailability = resolveInspectorTabAvailability(state, galaxyMapScreen._selectedTarget);
+  const selectedAvailability = resolveInspectorTabAvailability(state, chartScreen._selectedTarget);
   assert.equal(selectedAvailability.history.available, true);
-  galaxyMapScreen._setTab('history');
+  chartScreen._setTab('history');
   const historyTab = root.querySelector('#gm-tab-place');
   assert.equal(historyTab.getAttribute('aria-selected'), 'true');
   assert.equal(historyTab.getAttribute('aria-disabled'), 'false');
@@ -848,8 +848,8 @@ function mountWith(state, { busEvents = [] } = {}) {
     vel: { x: 60, z: 0 },
   });
   const { root } = mountWith(state);
-  galaxyMapScreen._draw();
-  galaxyMapScreen._setTab('travel');
+  chartScreen._draw();
+  chartScreen._setTab('travel');
   const panel = root.querySelector('#gm-tabpanel');
   assert.match(panel.textContent, /INTERRUPTED/i, 'the Travel tab must surface interruption');
   assert.match(panel.textContent, /itinerary is kept/i,
@@ -868,7 +868,7 @@ function mountWith(state, { busEvents = [] } = {}) {
   const busEvents = [];
   const state = makeState({ route: makeRoute(2), executor: makeExecutor(ROUTE_EXECUTOR_STATUS.TRANSITING) });
   const { root } = mountWith(state, { busEvents });
-  galaxyMapScreen._draw();
+  chartScreen._draw();
 
   const disengage = root.querySelector('[data-ribbon-action="disengage"]');
   assert.ok(disengage, 'the disengage control must exist as a real button');
@@ -890,7 +890,7 @@ function mountWith(state, { busEvents = [] } = {}) {
   assert.match(pause.getAttribute('data-why') || '', /disengage/i,
     'an unavailable control must explain itself and name the shipped equivalent');
   busEvents.length = 0;
-  assert.equal(galaxyMapScreen._activateRibbonAction('pause'), false,
+  assert.equal(chartScreen._activateRibbonAction('pause'), false,
     'activating an unavailable action must return FALSE, never fake a success');
   assert.equal(busEvents.length, 0, 'not one event may escape from an unavailable action');
   ok('route control is reachable, emits only shipped verbs, and fails closed on pause');
@@ -911,7 +911,7 @@ function mountWith(state, { busEvents = [] } = {}) {
     vel: { x: 140, z: 0 },
   });
   const { root } = mountWith(state);
-  galaxyMapScreen._draw();
+  chartScreen._draw();
   const first = root.querySelector('[data-ribbon-action="disengage"]');
   assert.ok(first, 'sanity: disengage must be present while transiting');
 
@@ -921,12 +921,12 @@ function mountWith(state, { busEvents = [] } = {}) {
   // its distance line moved to the leg chip + foot row, and the remaining ETA/fuel fields are
   // whole-second labels that can sit unchanged across a short move.)
   const player = state.entities.get('player');
-  const keyBefore = galaxyMapScreen._lastRibbonKey;
+  const keyBefore = chartScreen._lastRibbonKey;
   for (let i = 0; i < 6; i++) {
     player.pos.x += 37;
-    galaxyMapScreen._draw();
+    chartScreen._draw();
   }
-  assert.notEqual(galaxyMapScreen._lastRibbonKey, keyBefore,
+  assert.notEqual(chartScreen._lastRibbonKey, keyBefore,
     'sanity: the ribbon change key MUST be turning over, or this test is not exercising the hazard');
 
   const after = root.querySelector('[data-ribbon-action="disengage"]');
@@ -937,7 +937,7 @@ function mountWith(state, { busEvents = [] } = {}) {
   // And a real status change must still rebuild the row, or the row would go stale.
   state.nav.executor.status = ROUTE_EXECUTOR_STATUS.INTERRUPTED;
   state.nav.executor.interruptReason = 'combat';
-  galaxyMapScreen._draw();
+  chartScreen._draw();
   const resumed = root.querySelector('[data-ribbon-action="resume"]');
   assert.equal(resumed.disabled, false,
     'a genuine status change must still refresh the action row — the key is coarse, not frozen');
@@ -952,14 +952,14 @@ function mountWith(state, { busEvents = [] } = {}) {
   const state = makeState({ sectorId: TETHYS });
   const { root } = mountWith(state, { busEvents });
   // With nothing selected there must be no place-action row at all.
-  galaxyMapScreen._updateInspector();
+  chartScreen._updateInspector();
   assert.equal(root.querySelector('#gm-place-actions').children.length, 0,
     'place actions must not render for a selection that does not exist');
 
-  galaxyMapScreen._selectedTarget = {
+  chartScreen._selectedTarget = {
     id: TETHYS, kind: 'sector', sectorId: TETHYS, name: 'Tethys Junction', x: 3, y: 2,
   };
-  galaxyMapScreen._updateInspector();
+  chartScreen._updateInspector();
   const acts = root.querySelectorAll('[data-place-action]');
   assert.ok(acts.length >= 4, 'inspect/plot/frame/bookmark/open-system must be offered');
   for (const a of acts) {
@@ -969,18 +969,18 @@ function mountWith(state, { busEvents = [] } = {}) {
 
   // FRAME is a real camera verb: it must actually move the camera, in the GLOBAL frame, to the
   // sector's authored origin — not to its graph coordinates.
-  const before = galaxyMapScreen._cameraOrInit().focusGlobal;
+  const before = chartScreen._cameraOrInit().focusGlobal;
   assert.ok(Math.hypot(before.x - TETHYS_ORIGIN.x, before.z - TETHYS_ORIGIN.z) > 1
     || true, 'sanity placeholder — the assertion that matters is the post-condition below');
-  assert.equal(galaxyMapScreen._activatePlaceAction('open-system'), true);
-  const after = galaxyMapScreen._cameraOrInit().focusGlobal;
+  assert.equal(chartScreen._activatePlaceAction('open-system'), true);
+  const after = chartScreen._cameraOrInit().focusGlobal;
   assert.ok(Math.abs(after.x - TETHYS_ORIGIN.x) < 1e-6 && Math.abs(after.z - TETHYS_ORIGIN.z) < 1e-6,
     'open-system must frame the sector ORIGIN in the global frame (ADR D2.1), not its graph coords');
 
   // BOOKMARK is screen-owned and must not touch sim state.
   const navBefore = JSON.stringify(state.nav);
-  assert.equal(galaxyMapScreen._activatePlaceAction('bookmark'), true);
-  assert.equal(galaxyMapScreen._bookmarks.length, 1);
+  assert.equal(chartScreen._activatePlaceAction('bookmark'), true);
+  assert.equal(chartScreen._bookmarks.length, 1);
   assert.equal(JSON.stringify(state.nav), navBefore,
     'a bookmark is a saved VIEW, not a fact about the universe — it must not write sim state');
   ok('place actions carry reasons, frame in the global frame, and bookmark without touching sim state');

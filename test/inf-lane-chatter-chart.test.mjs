@@ -18,11 +18,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { laneChatterForZone } from '../src/ui/chart/chartLayers.js';
-import { buildSystemModel, getSearchTargets } from '../src/ui/galaxyMap.js';
+import { buildSystemModel, getSearchTargets } from '../src/ui/chart/chartScreen.js';
 import { rumorKey } from '../src/systems/pirateRumor.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const GALAXY_MAP = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'galaxyMap.js'), 'utf8');
+const GALAXY_MAP = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'chart', 'chartScreen.js'), 'utf8');
 
 const SECTOR = 'sector_ceres_belt';
 const LANE = 'zone_ceres_ambush';

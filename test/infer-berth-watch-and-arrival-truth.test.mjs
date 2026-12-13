@@ -128,6 +128,6 @@ test('dockArrival and galaxyMap report moored and displaced faction-berth status
   assert.equal(heliosView.paperwork, 'Restricted cargo may draw a customs scan.');
 
   // Galaxy map wires factionBerthStatusLine into the station inspector
-  const mapSource = readFileSync(fileURLToPath(new URL('../src/ui/galaxyMap.js', import.meta.url)), 'utf8');
+  const mapSource = readFileSync(fileURLToPath(new URL('../src/ui/chart/chartScreen.js', import.meta.url)), 'utf8');
   assert.ok(mapSource.includes('factionBerthStatusLine(state, t.stationId || t.id)'));
 });

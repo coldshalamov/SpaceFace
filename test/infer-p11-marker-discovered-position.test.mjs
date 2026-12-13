@@ -13,7 +13,7 @@ import { createGameState } from '../src/core/gameState.js';
 import {
   aftermathChartMarkers,
   buildSystemModel,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 const SEED = 4242;
 const SECTOR_ID = 'sector_helios_prime';

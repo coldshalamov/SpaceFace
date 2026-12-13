@@ -4,10 +4,10 @@ import test from 'node:test';
 import { COMMODITIES } from '../src/data/commodities.js';
 import {
   bestKnownSectorMarket,
-  galaxyMapScreen,
+  chartScreen,
   marketIntelCommodityOptions,
   selectedMarketCommodityOnOpen,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 const IRON = 'cmdty_ore_iron';
 const WEAPONS = 'cmdty_weapons';
@@ -55,18 +55,18 @@ test('opening the map on a trade route follows the waypoint commodity', () => {
     'non-trade objectives must not silently retarget Market Intel',
   );
 
-  const prior = galaxyMapScreen._selectedCommodity;
+  const prior = chartScreen._selectedCommodity;
   try {
-    galaxyMapScreen._selectedCommodity = IRON;
-    galaxyMapScreen.onShow({ state });
+    chartScreen._selectedCommodity = IRON;
+    chartScreen.onShow({ state });
     assert.equal(
-      galaxyMapScreen._selectedCommodity,
+      chartScreen._selectedCommodity,
       WEAPONS,
       'the real map onShow path synchronizes its Market Intel selection',
     );
   } finally {
-    galaxyMapScreen.onHide();
-    galaxyMapScreen._selectedCommodity = prior;
+    chartScreen.onHide();
+    chartScreen._selectedCommodity = prior;
   }
 });
 

@@ -3,7 +3,7 @@
  *  Only the inspector is a field. The foot (route, cargo deck, the navigation answers) is words
  *  on hairlines over the chart: a field across the whole foot printed over the answers.
  *
- *  This sheet is injected LAST on the chart (src/ui/galaxyMap.js injectStyle: navigationStyles
+ *  This sheet is injected LAST on the chart (src/ui/chart/chartScreen.js injectStyle: navigationStyles
  *  -> CHART_HARDWARE -> this), after the deckplate CHART block and the ORRERY chartLayouts
  *  sheet, so equal-specificity rules here win the cascade. */
 const ATLAS_ART_URL = new URL('../../../assets/ui/generated/chart/atlas/atlas-relief.webp', import.meta.url).href;

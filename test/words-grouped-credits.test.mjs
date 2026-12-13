@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { jumpAbortText } from '../src/ui/jumpNotice.js';
-import { bestKnownSellOffers } from '../src/ui/galaxyMap.js';
+import { bestKnownSellOffers } from '../src/ui/chart/chartScreen.js';
 
 test('the jump notice names a four-figure toll grouped', () => {
   const line = jumpAbortText({ reason: 'credits', creditsNeeded: 12450, creditsHeld: 312 });
@@ -54,7 +54,7 @@ test('the legal money sites build grouped amounts (source contract)', () => {
     assert.match(source, pattern, `${file}: ${pattern}`);
   }
   // The chart's own Credits row was already grouped at its source — never double-formatted.
-  const chart = readFileSync(new URL('../src/ui/galaxyMap.js', import.meta.url), 'utf8');
+  const chart = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
   assert.match(chart, /const credits = state\.player && state\.player\.credits \? Math\.round\(state\.player\.credits\)\.toLocaleString\('en-US'\) : '0';/);
   assert.ok(!chart.includes('${Number(credits).toLocaleString'), 'the already-grouped string stays untouched');
 });

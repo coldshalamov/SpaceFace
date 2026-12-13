@@ -15,7 +15,7 @@
 //   • The wired module refreshes state.ui.priceForecast per sector on sector:enter / dock:docked and
 //     never speaks (voice:none). It is a read layer over the field, nothing more.
 //
-// noTouch honored: sectorSim.js / economy.js / galaxyMap.js are imported read-only (the exported
+// noTouch honored: sectorSim.js / economy.js / chartScreen.js are imported read-only (the exported
 // sectorSignalFor contract) or not at all. Budget: spawn:none · voice:none · draw:none.
 
 import { sectorSignalFor } from '../systems/sectorSim.js';

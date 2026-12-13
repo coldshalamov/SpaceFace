@@ -26,7 +26,7 @@ import {
   recommendedActions,
 } from '../src/ui/screens/missionLog.js';
 import { STATION_INFO } from '../src/ui/sim/missionRecap.js';
-import { applyMapOpenIntentToView, resolveMapOpenTarget } from '../src/ui/galaxyMap.js';
+import { applyMapOpenIntentToView, resolveMapOpenTarget } from '../src/ui/chart/chartScreen.js';
 import { mapHandoffAction, normalizeMapOpenIntent, setMapOpenIntent, takeMapOpenIntent } from '../src/ui/mapAuthority.js';
 
 const TAG = 'campaign47a:b0:recovery';

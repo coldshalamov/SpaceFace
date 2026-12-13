@@ -21,13 +21,13 @@ import {
 } from '../src/ui/mapAuthority.js';
 import {
   applyMapOpenIntentToView,
-  galaxyMapScreen,
+  chartScreen,
   levelForZoom,
   resolveMapOpenTarget,
   zoomForMapFocus,
   LEVEL_LOCAL_AT,
   LEVEL_SYSTEM_AT,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import {
   missionMapAction,
   tradeRouteMapAction,
@@ -140,13 +140,13 @@ function read(rel) {
     world: { currentSectorId: 'sector_helios_prime' },
   };
   setMapOpenIntent(showState, { focus: MAP_FOCUS.LOCAL, pos: { x: 5, z: 9 }, source: 'test-show' });
-  galaxyMapScreen.onShow({ state: showState });
-  assert.equal(levelForZoom(galaxyMapScreen._zoom), 'local');
+  chartScreen.onShow({ state: showState });
+  assert.equal(levelForZoom(chartScreen._zoom), 'local');
   assert.equal(showState.ui.mapOpenIntent, null, 'onShow must clear the one-shot intent');
-  assert.equal(galaxyMapScreen._cams.local.cx, 5);
-  assert.equal(galaxyMapScreen._cams.local.cy, 9);
-  assert.equal(galaxyMapScreen._selectedTarget, null, 'pos-only open must not invent station selection');
-  galaxyMapScreen.onHide();
+  assert.equal(chartScreen._cams.local.cx, 5);
+  assert.equal(chartScreen._cams.local.cy, 9);
+  assert.equal(chartScreen._selectedTarget, null, 'pos-only open must not invent station selection');
+  chartScreen.onHide();
 }
 
 // missionId/stationId → selection/inspector focus (no invent on plain focus)
@@ -237,18 +237,18 @@ function read(rel) {
     sectorId: 'sector_helios_prime',
     source: 'test-mission-select',
   });
-  galaxyMapScreen.onShow({ state: stationState });
-  assert.ok(galaxyMapScreen._selectedTarget, 'onShow must set selected target from mission/station intent');
-  assert.equal(galaxyMapScreen._selectedTarget.stationId, 'station_helios');
-  assert.equal(levelForZoom(galaxyMapScreen._zoom), 'local');
+  chartScreen.onShow({ state: stationState });
+  assert.ok(chartScreen._selectedTarget, 'onShow must set selected target from mission/station intent');
+  assert.equal(chartScreen._selectedTarget.stationId, 'station_helios');
+  assert.equal(levelForZoom(chartScreen._zoom), 'local');
   assert.equal(stationState.ui.mapOpenIntent, null);
 
   // Plain N/M-style re-open must clear selection (no invented target).
   setMapOpenIntent(stationState, { focus: MAP_FOCUS.GALAXY, source: 'test-plain-m' });
-  galaxyMapScreen.onShow({ state: stationState });
-  assert.equal(galaxyMapScreen._selectedTarget, null, 'plain focus open must not keep or invent selection');
-  assert.equal(levelForZoom(galaxyMapScreen._zoom), 'galaxy');
-  galaxyMapScreen.onHide();
+  chartScreen.onShow({ state: stationState });
+  assert.equal(chartScreen._selectedTarget, null, 'plain focus open must not keep or invent selection');
+  assert.equal(levelForZoom(chartScreen._zoom), 'galaxy');
+  chartScreen.onHide();
 
   // Off-sector GALAXY + stationId: sector cam + station target when static catalog has it.
   const offSectorState = {
@@ -308,8 +308,8 @@ function read(rel) {
   const prevRaf = globalThis.requestAnimationFrame;
   globalThis.cancelAnimationFrame = (id) => { cancelled.push(id); };
   // HAS_DOC is false in Node — onShow still must cancel a leftover handle before early return.
-  galaxyMapScreen._animFrame = 4242;
-  galaxyMapScreen._visible = true;
+  chartScreen._animFrame = 4242;
+  chartScreen._visible = true;
   const rafState = {
     ui: {},
     playerId: 0,
@@ -317,15 +317,15 @@ function read(rel) {
     world: { currentSectorId: 'sector_helios_prime' },
   };
   setMapOpenIntent(rafState, { focus: MAP_FOCUS.SYSTEM, source: 'test-raf' });
-  galaxyMapScreen.onShow({ state: rafState });
+  chartScreen.onShow({ state: rafState });
   assert.ok(cancelled.includes(4242), 'onShow must cancel prior animation frame before restart');
-  assert.equal(galaxyMapScreen._animFrame, null, 'headless onShow leaves no live rAF after cancel');
+  assert.equal(chartScreen._animFrame, null, 'headless onShow leaves no live rAF after cancel');
   // Second re-show with a synthetic handle still cancels (no stack).
-  galaxyMapScreen._animFrame = 7777;
+  chartScreen._animFrame = 7777;
   setMapOpenIntent(rafState, { focus: MAP_FOCUS.LOCAL, source: 'test-raf-2' });
-  galaxyMapScreen.onShow({ state: rafState });
+  chartScreen.onShow({ state: rafState });
   assert.ok(cancelled.includes(7777), 're-show must cancel the previous handle again');
-  galaxyMapScreen.onHide();
+  chartScreen.onHide();
   if (prevCancel) globalThis.cancelAnimationFrame = prevCancel;
   else delete globalThis.cancelAnimationFrame;
   if (prevRaf) globalThis.requestAnimationFrame = prevRaf;
@@ -423,7 +423,7 @@ const uiInputSrc = read('src/ui/input.js');
 const missionLogSrc = read('src/ui/screens/missionLog.js');
 const contractsSrc = read('src/ui/station/screens/contracts.js');
 const uiRootSrc = read('src/ui/uiRoot.js');
-const galaxyMapSrc = read('src/ui/galaxyMap.js');
+const galaxyMapSrc = read('src/ui/chart/chartScreen.js');
 const mapAuthSrc = read('src/ui/mapAuthority.js');
 
 assert.match(mapAuthSrc, /export function openGalaxyMap/, 'mapAuthority must export openGalaxyMap');
@@ -491,7 +491,7 @@ assert.match(uiRootSrc, /isMapScreenId\(id\)[\s\S]*openGalaxyMap/,
 // The chart is the one map — legacy map screen modules are deleted and absent from uiRoot.
 assert.doesNotMatch(uiRootSrc, /screens\/starmap\.js/, 'legacy starmap screen module must not be registered');
 assert.doesNotMatch(uiRootSrc, /screens\/localmap\.js/, 'legacy localmap screen module must not be registered');
-assert.match(uiRootSrc, /galaxyMap\.js/, 'galaxyMap must remain the live map module');
+assert.match(uiRootSrc, /chart\/chartScreen\.js/, 'the chart screen must remain the live map module');
 
 // Do not edit systems/input.js for this packet (authority is UI-owned).
 const systemsInput = read('src/systems/input.js');

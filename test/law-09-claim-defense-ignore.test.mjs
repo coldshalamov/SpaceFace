@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { claims as claimsBase } from '../src/systems/claims.js';
-import { describeClaimMapMarker, resolveClaimIgnoreAction } from '../src/ui/galaxyMap.js';
+import { describeClaimMapMarker, resolveClaimIgnoreAction } from '../src/ui/chart/chartScreen.js';
 
 const FRONTIER = 'sector_io_reach';
 

@@ -16,7 +16,7 @@
 //     the CURRENT sector only, on sector:enter / dock:docked. It never speaks (voice:none).
 //   • Cosmetic only — it NEVER couples to factionId hostility (scanner.isHostileToPlayer owns that).
 //
-// noTouch honored: sectorSim.js / galaxyMap.js / world.js are imported read-only (the exported
+// noTouch honored: sectorSim.js / chartScreen.js / world.js are imported read-only (the exported
 // sectorSignalFor contract) or not at all. Budget: spawn:none · voice:none · draw:none.
 
 import { sectorSignalFor } from '../systems/sectorSim.js';

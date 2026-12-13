@@ -46,7 +46,7 @@ test('seed 4242 the discovery selection names the earned step and hides the plac
   assert.equal(ping, 'close with the contact and scan to identify');
   assert.equal(ping.includes('400'), false);
   assert.equal(selectionKnowledgeLine(live, 'missing'), '');
-  const tab = readFileSync(new URL('../src/ui/galaxyMap.js', import.meta.url), 'utf8');
+  const tab = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
   assert.match(tab, /selectionKnowledgeLine\(state, t && t.id\)/);
   assert.match(tab, /escapeMapHtml\(knownLine\)/);
 });

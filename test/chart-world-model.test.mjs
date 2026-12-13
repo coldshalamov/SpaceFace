@@ -13,7 +13,7 @@ import { core } from '../src/core/coreSystem.js';
 import { world as worldSystem } from '../src/systems/world.js';
 import { ChartWorldModel } from '../src/ui/chart/chartWorldModel.js';
 import { bandAllowsKind, bandForZoom } from '../src/ui/chart/chartLod.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 
 const HELIOS = 'sector_helios_prime';
 
@@ -118,10 +118,10 @@ test('the chart screen syncs the new model on its live route', () => {
     factionId: 'faction_outlaw',
   });
 
-  galaxyMapScreen._localIntel = null;
-  galaxyMapScreen._localIntelSectorId = null;
-  galaxyMapScreen._localIntelSyncedAtS = -1;
-  const intel = galaxyMapScreen._syncLocalIntel(state);
+  chartScreen._localIntel = null;
+  chartScreen._localIntelSectorId = null;
+  chartScreen._localIntelSyncedAtS = -1;
+  const intel = chartScreen._syncLocalIntel(state);
   try {
     assert.ok(intel instanceof ChartWorldModel, 'chart screen owns a ChartWorldModel');
     assert.ok(intel.getTrack(traffic.id), 'live chart sync still remembers the contact');
@@ -131,8 +131,8 @@ test('the chart screen syncs the new model on its live route', () => {
     );
     assert.ok(intel.lastRefresh && intel.lastRefresh.sectorId === HELIOS);
   } finally {
-    galaxyMapScreen._localIntel = null;
-    galaxyMapScreen._localIntelSectorId = null;
-    galaxyMapScreen._localIntelSyncedAtS = -1;
+    chartScreen._localIntel = null;
+    chartScreen._localIntelSectorId = null;
+    chartScreen._localIntelSyncedAtS = -1;
   }
 });

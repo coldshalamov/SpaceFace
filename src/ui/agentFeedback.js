@@ -210,7 +210,7 @@ export function suggestCodePointers(snapshot) {
     ptrs.add('src/ui/station/stationApp.js');
   }
   if (screen === 'galaxyMap') {
-    ptrs.add('src/ui/galaxyMap.js');
+    ptrs.add('src/ui/chart/chartScreen.js');
   } else if (screen === 'pause') {
     ptrs.add('src/ui/screens/pause.js');
   } else if (screen === 'ship') {

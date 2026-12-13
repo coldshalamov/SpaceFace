@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isTextEntryTarget } from '../src/input/textEntry.js';
 import { voiceDismissBindingMatches, BINDINGS } from '../src/ui/bindings.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 
 // Minimal fake DOM node: matches the text-entry selector terms by tag / attribute on itself or an ancestor.
 function node({ tag = 'DIV', attrs = {}, parent = null } = {}) {
@@ -81,7 +81,7 @@ test('wiring: voice dismiss and the Chart ignore dropdowns and composites', () =
   assert.equal(voiceDismissBindingMatches({ ...base, target: node({ tag: 'SPAN', parent: comp }) }), false);
   assert.equal(voiceDismissBindingMatches({ ...base, target: node({ tag: 'SELECT' }) }), false);
   let prevented = 0;
-  const handled = galaxyMapScreen.onKey({ key: 'n', target: node({ tag: 'SELECT' }), preventDefault: () => { prevented += 1; } }, galaxyMapScreen._ctx);
+  const handled = chartScreen.onKey({ key: 'n', target: node({ tag: 'SELECT' }), preventDefault: () => { prevented += 1; } }, chartScreen._ctx);
   assert.equal(handled, false);
   assert.equal(prevented, 0);
 });

@@ -10,7 +10,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneRpc } from '../src/core/simLaneCommands.js';
-import { resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } from '../src/ui/galaxyMap.js';
+import { resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import { VX_FREE_DRIVE_POI, VX_FREE_DRIVE_SECTOR_ID } from '../src/data/vxFreeDriveRing.js';
 import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
 

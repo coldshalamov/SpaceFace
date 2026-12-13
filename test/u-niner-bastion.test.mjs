@@ -11,7 +11,7 @@ import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { NINER_BASTION } from '../src/data/sectorVisualProfiles.js';
 import { factions, ninerBastionReadout } from '../src/systems/factions.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { createSimulation } from '../src/core/sim.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { world } from '../src/systems/world.js';
@@ -163,7 +163,7 @@ test('the chart Threat tab renders the count a player can plan around', () => {
     ...h.state,
     world: { ...h.state.world, sectors },
   };
-  const chart = Object.create(galaxyMapScreen);
+  const chart = Object.create(chartScreen);
   chart._ctx = { state: chartState, bus: { emit() {} } };
   chart._visible = true;
   chart._selectedTarget = { kind: 'sector', id: NINER_BASTION.sectorId, sectorId: NINER_BASTION.sectorId };

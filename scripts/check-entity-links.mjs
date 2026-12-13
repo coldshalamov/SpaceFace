@@ -181,10 +181,10 @@ function* walk(dir) {
 // which has no drawer host while no screen is open) are documented residuals, not entries.
 const SURFACE_MANIFEST = [
   // [file, surface, adoption-site probe]
-  ['src/ui/galaxyMap.js', 'chart inspector faction/jurisdiction rows', /entityAttr\('faction:'/],
-  ['src/ui/galaxyMap.js', 'chart inspector commodity best-sell', /entityAttr\('commodity:'/],
-  ['src/ui/galaxyMap.js', 'chart inspector sector target', /entityAttr\('sector:'/],
-  ['src/ui/galaxyMap.js', 'chart inspector station title', /entityAttr\('station:'/],
+  ['src/ui/chart/chartScreen.js', 'chart inspector faction/jurisdiction rows', /entityAttr\('faction:'/],
+  ['src/ui/chart/chartScreen.js', 'chart inspector commodity best-sell', /entityAttr\('commodity:'/],
+  ['src/ui/chart/chartScreen.js', 'chart inspector sector target', /entityAttr\('sector:'/],
+  ['src/ui/chart/chartScreen.js', 'chart inspector station title', /entityAttr\('station:'/],
   ['src/ui/screens/missionLog.js', 'contract destination station', /entitySpanHtml\('station:' \+ m\.destStationId/],
   ['src/ui/screens/missionLog.js', 'contract destination sector', /entitySpanHtml\('sector:' \+ m\.destSectorId/],
   ['src/ui/screens/missionLog.js', 'contract terms: contract door', /entitySpanHtml\('contract:' \+ m\.id/],

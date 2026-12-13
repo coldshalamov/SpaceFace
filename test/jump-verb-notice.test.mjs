@@ -5,7 +5,7 @@
 //   2. the receipt binder (src/ui/toasts.js bindJumpDenialToasts) — one voice, deduped, unfiled excluded;
 //   3. the world's numbers (src/systems/world.js) — a real rejection carries fuelNeeded /
 //      creditsNeeded / cooldownS so the line can say the fix, not just the fault;
-//   4. the chart seam (src/ui/galaxyMap.js emitGalaxyMapPrimaryAction) — the success toast asks
+//   4. the chart seam (src/ui/chart/chartScreen.js emitGalaxyMapPrimaryAction) — the success toast asks
 //      the world first and names the sector, never a raw id over a refusal.
 //
 // Run: node --test test/jump-verb-notice.test.mjs
@@ -22,7 +22,7 @@ import {
   jumpAbortReceipt,
 } from '../src/ui/jumpNotice.js';
 import { bindJumpDenialToasts } from '../src/ui/toasts.js';
-import { emitGalaxyMapPrimaryAction } from '../src/ui/galaxyMap.js';
+import { emitGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 
 // ---------------------------------------------------------------------------------------
 // 1. The pure refusal line

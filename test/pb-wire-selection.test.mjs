@@ -18,7 +18,7 @@ import {
   resolveCourseEntityId,
   resolveCourseTarget,
   resolveGalaxyMapPrimaryAction,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { world } from '../src/systems/world.js';
 import { scanner } from '../src/systems/scanner.js';
 import { resolveAutopilotTarget } from '../src/systems/flightV3.js';
@@ -508,7 +508,7 @@ test('PB-285 REV-2: a recycled bind id cannot poison the serialized record', () 
 });
 
 test('PB-285: the live route consumes the model — draw reconciles, every commit gates', () => {
-  const src = readFileSync(join(ROOT, 'src/ui/galaxyMap.js'), 'utf8');
+  const src = readFileSync(join(ROOT, 'src/ui/chart/chartScreen.js'), 'utf8');
   const draw = src.slice(src.indexOf('_draw() {'));
   assert.ok(draw.includes('reconcileMapSelection('),
     'the draw path re-resolves the held selection before painting the ring/inspector');

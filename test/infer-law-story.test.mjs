@@ -12,7 +12,7 @@ import {
   resolveGalaxyMapPrimaryAction,
   emitGalaxyMapPrimaryAction,
   VALE_GATES_CLOSED_LINE,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { story } from '../src/systems/story.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { barkDirector } from '../src/systems/barkDirector.js';

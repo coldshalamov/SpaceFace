@@ -13,7 +13,7 @@ import {
   resolveCourseTarget,
   resolveGalaxyMapPlotAction,
   resolveGalaxyMapPrimaryAction,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { frontierRumorMapReadouts, frontierRumorMapTarget } from '../src/ui/chart/chartLayers.js';
 import { openTethysRumorGuidanceMap, tethysRumorGuidance } from '../src/ui/station/screens/bar.js';
 

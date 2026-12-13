@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { rangeScreen } from '../src/ui/screens/range.js';
 
 
@@ -18,7 +18,7 @@ test('the local chart draws a navigable course on the baked terrain, with no rel
     createLinearGradient: () => gradient, createRadialGradient: () => gradient,
     fillText: value => text.push(String(value)), strokeText() {} },
   { get: (target, key) => key in target ? target[key] : () => {} });
-  const screen = Object.create(galaxyMapScreen);
+  const screen = Object.create(chartScreen);
   Object.assign(screen, { _ctx: { state }, _canvas: { setAttribute() {} },
     _clickTargets: [], _scanRings: [], _previewPts: [], _reduceMotion: true,
     _layers: { route: true }, _cams: { local: { cx: 0, cy: 0, zoom: 1 } },

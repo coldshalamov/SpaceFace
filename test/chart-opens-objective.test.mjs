@@ -5,7 +5,7 @@
 // waypoint) through applyMapOpenIntentToView; nothing here hand-sets the view's answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMapOpenIntentToView, levelForZoom } from '../src/ui/galaxyMap.js';
+import { applyMapOpenIntentToView, levelForZoom } from '../src/ui/chart/chartScreen.js';
 import { MAP_FOCUS } from '../src/ui/mapAuthority.js';
 
 function makeView() {

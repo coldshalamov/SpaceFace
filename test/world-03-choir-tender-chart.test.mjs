@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { SECTORS } from '../src/data/sectors.js';
 import { uniqueWreckById } from '../src/data/uniqueWrecks.js';
-import { buildSystemModel } from '../src/ui/galaxyMap.js';
+import { buildSystemModel } from '../src/ui/chart/chartScreen.js';
 
 const SECTOR_ID = 'sector_helios_prime';
 

@@ -13,7 +13,7 @@ import { world as worldProto } from '../src/systems/world.js';
 
 // Enable the real inspector's string-building path without creating a browser/GPU context.
 globalThis.document = {};
-const { buildSystemModel, commitCoursePayload, galaxyMapScreen } = await import('../src/ui/galaxyMap.js');
+const { buildSystemModel, commitCoursePayload, chartScreen } = await import('../src/ui/chart/chartScreen.js');
 
 const SID = VX_FREE_DRIVE_SECTOR_ID;
 const BASE = SECTORS.find((sector) => sector.id === SID);
@@ -121,7 +121,7 @@ test('ordinary proximity identifies the named yard once and cold World restore r
 
 function inspectorHtml(state, target) {
   let html = null;
-  const screen = Object.assign(Object.create(galaxyMapScreen), {
+  const screen = Object.assign(Object.create(chartScreen), {
     _ctx: { state }, _root: { querySelector: () => null }, _selectedTarget: target,
     _activeTab: 'overview', _inspectorDetails: {}, _setCourseButton: {},
     _syncPublicIdentity() {}, _updateEngageControl() {}, _updatePlotControl() {},
@@ -151,7 +151,7 @@ test('real chart model, selected-POI reader and course intent retain the yard in
   assert.deepEqual(payload.pos, { x: target.x, z: target.z });
   assert.equal(payload.label, 'Cracker Run');
   assert.equal(payload.waypointKind, 'local');
-  const screen = Object.assign(Object.create(galaxyMapScreen), {
+  const screen = Object.assign(Object.create(chartScreen), {
     _ctx: h, _visible: true, _previewPts: null, refresh() {}, _draw() {}, _wake() {},
   });
   assert.equal(screen._commitCourse(target), true);

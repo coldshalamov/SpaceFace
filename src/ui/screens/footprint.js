@@ -22,7 +22,7 @@ import { isPlayerWanted, heatLevelFor } from '../../systems/heat.js';
 import { aceById } from '../../data/namedAces.js';
 import { mountDataState, settleDataState } from '../uiPrimitives.js';
 import { openGalaxyMap, MAP_FOCUS } from '../mapAuthority.js';
-import { resolveMapOpenTarget, applyMapOpenIntentToView } from '../galaxyMap.js';
+import { resolveMapOpenTarget, applyMapOpenIntentToView } from '../chart/chartScreen.js';
 import { el, words, settle, cue } from '../kit/index.js';
 import { entitySpanHtml, decorateEntityNode, entityLabel } from '../entityResolver.js';
 import { createHeatDial, heatReading } from '../orrery/footprintDial.js';

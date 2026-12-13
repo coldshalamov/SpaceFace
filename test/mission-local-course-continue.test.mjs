@@ -5,7 +5,7 @@ import { world } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
 import { resolveAutopilotTarget } from '../src/systems/flightV3.js';
 import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
-import { commitCoursePayload } from '../src/ui/galaxyMap.js';
+import { commitCoursePayload } from '../src/ui/chart/chartScreen.js';
 import { buildFirstTradeOffer } from '../src/data/economyContractTemplates.js';
 import { CONTRACT_47A_B0_TAG } from '../src/systems/missionShared.js';
 

@@ -25,7 +25,7 @@ import {
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { resolveAutopilotArrivalRadius } from '../src/systems/flightV3.js';
 import { traffic } from '../src/systems/traffic.js';
-import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
+import { buildSystemModel, resolveCourseTarget } from '../src/ui/chart/chartScreen.js';
 import { worldSiteHistoryRows, worldSiteMapMarkers } from '../src/ui/worldSiteMapLayer.js';
 
 const SITE_ID = 'world_site_helios_relay';

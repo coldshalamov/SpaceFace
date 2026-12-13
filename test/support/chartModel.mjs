@@ -1,10 +1,10 @@
-// Test-only zoom-dispatching chart model helper (moved out of src/ui/galaxyMap.js).
+// Test-only zoom-dispatching chart model helper (moved out of src/ui/chart/chartScreen.js).
 import {
   buildGalaxyModel,
   buildLocalModel,
   buildSystemModel,
   levelForZoom,
-} from '../../src/ui/galaxyMap.js';
+} from '../../src/ui/chart/chartScreen.js';
 
 export function buildMapModel(state, zoom, opts) {
   const level = levelForZoom(zoom);

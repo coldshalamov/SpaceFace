@@ -149,7 +149,7 @@ const checks = [
     ],
   },
   {
-    path: 'src/ui/galaxyMap.js',
+    path: 'src/ui/chart/chartScreen.js',
     label: 'Command map waypoint — active route has labeled endpoint pin and click target',
     needs: [
       'drawWaypointPin',

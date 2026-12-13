@@ -58,7 +58,7 @@ export function makeCatalogStationSpawnSpec(st, sector, pos, sectorOrigin, { pri
       name: st.name, size,
       // Chart note travels onto the live entity: the star chart's station lookup prefers live
       // entity data over the static catalog, so a catalog-only note would vanish once the
-      // sector spawns. See src/ui/galaxyMap.js `findStationRecord`.
+      // sector spawns. See src/ui/chart/chartScreen.js `findStationRecord`.
       chartNote: st.chartNote || null,
       // LOOK-05A: authored local lights for the station body (a Nocturne descriptor; render-only).
       ...(st.nocturne && typeof st.nocturne === 'object' ? { nocturne: st.nocturne } : {}),

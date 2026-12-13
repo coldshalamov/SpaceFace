@@ -13,7 +13,7 @@ import { missions, CONTRACT_47A_B2_TAG } from '../src/systems/missions.js';
 import { missionMapAction, recommendedActions, missionLogScreen, mapOpenIntentFromButton } from '../src/ui/screens/missionLog.js';
 import { resolveHudNavStation } from '../src/ui/hud.js';
 import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
-import { applyMapOpenIntentToView, resolveMapOpenTarget } from '../src/ui/galaxyMap.js';
+import { applyMapOpenIntentToView, resolveMapOpenTarget } from '../src/ui/chart/chartScreen.js';
 import { MAP_FOCUS, openGalaxyMap, takeMapOpenIntent } from '../src/ui/mapAuthority.js';
 import { ensurePadWalkDocument } from '../scripts/lib/pq16400-gamepad-screens.mjs';
 import { FIRST_TRADE_CONTRACT_SOURCE } from '../src/data/economyContractTemplates.js';

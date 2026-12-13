@@ -14,7 +14,7 @@
 //   • STALE IS HONEST — age bands fade; best-known always carries STALE_CAVEAT.
 //   • CORRUPT FAILS CLOSED — garbage memory/ledger yields empty/null, never throws.
 //
-// noTouch: market.js / galaxyMap.js / hud.js / economy.js / world.js /
+// noTouch: market.js / chartScreen.js / hud.js / economy.js / world.js /
 // save / registry / package / goldens. Budget: spawn:none · voice:none · draw:none.
 
 import { summarizeDemandDrivers } from './demandDriverSummary.js';

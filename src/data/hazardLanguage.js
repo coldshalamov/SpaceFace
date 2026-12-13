@@ -5,7 +5,7 @@
 // LABELS the shipped hazard causes — world.js `_tickHazards` already applies the effects and
 // already emits `hazard:enter`/`hazard:exit`; sectorZones.js already carries the hazard zone
 // types. Nothing here adds or changes an effect; sectors.js / sectorZones.js / world.js /
-// galaxyMap.js and the render root are unchanged by this module.
+// chartScreen.js and the render root are unchanged by this module.
 //
 // Two halves:
 //   • HAZARD_LANGUAGE — PURE table, total over sectors.js HAZARD_TYPES AND every `hazard:true`

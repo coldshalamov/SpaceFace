@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createMarketNews } from '../src/ui/marketNews.js';
-import { buildClaimOwnershipMarkers } from '../src/ui/galaxyMap.js';
+import { buildClaimOwnershipMarkers } from '../src/ui/chart/chartScreen.js';
 
 test('a witnessed wreck field is on the chart and a decay removes it', () => {
   const state = {

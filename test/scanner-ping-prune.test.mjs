@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { scanner } from '../src/systems/scanner.js';
-import { chartPingCourseTargets } from '../src/ui/galaxyMap.js';
+import { chartPingCourseTargets } from '../src/ui/chart/chartScreen.js';
 
 const SEED = 4242;
 const SECTOR = 'sector_test_ping_prune';

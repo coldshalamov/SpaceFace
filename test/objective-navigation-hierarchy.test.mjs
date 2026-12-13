@@ -15,7 +15,7 @@ import {
 import {
   activeMapGoal,
   pickMapTargetAt,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { BEATS, onboarding } from '../src/systems/onboarding.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');

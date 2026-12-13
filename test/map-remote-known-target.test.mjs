@@ -4,8 +4,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { buildSystemModel, commitCoursePayload, resolveGalaxyMapPrimaryAction,
-  emitGalaxyMapPrimaryAction, galaxyMapScreen, resolveRouteEngageAction, emitRouteEngageAction,
-  isOneHopNeighbor } from '../src/ui/galaxyMap.js';
+  emitGalaxyMapPrimaryAction, chartScreen, resolveRouteEngageAction, emitRouteEngageAction,
+  isOneHopNeighbor } from '../src/ui/chart/chartScreen.js';
 
 function stateFor(sector='sector_helios_prime') {
  const s=createGameState(4242);
@@ -38,7 +38,7 @@ for(const [name,sector]of cases)test(`known remote ${name} plots only, then uses
  assert.equal(events.some(e=>e.name==='world:requestJump'||e.name==='nav:engageRoute'),false);
  assert.equal(events.find(e=>e.name==='ui:setCourse').payload.pos,undefined);
  // The ordinary line/double-click path emits the same plot and keeps Engage reachable.
- const chart=Object.create(galaxyMapScreen);
+ const chart=Object.create(chartScreen);
  Object.assign(chart,{_ctx:{state:s,bus},_visible:true,_previewPts:null,_reduceMotion:true,refresh(){}});
  const previous=events.length;
  assert.equal(chart._commitCourse(marker),true);

@@ -39,7 +39,7 @@ import {
   resolveCourseTarget,
   buildLocalModel,
   buildGalaxyModel,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { missionMapAction } from '../src/ui/screens/missionLog.js';
 import { pauseMapAction } from '../src/ui/kit/objectiveLines.js';
 import { save } from '../src/save/saveSystem.js';
@@ -137,7 +137,7 @@ function sourceOpeners() {
     missionLog: read('src/ui/screens/missionLog.js'),
     stationHub: read('src/ui/station/stationApp.js') + read('src/ui/station/screens/contracts.js'),
     pause: read('src/ui/screens/pause.js'),
-    galaxyMap: read('src/ui/galaxyMap.js'),
+    galaxyMap: read('src/ui/chart/chartScreen.js'),
     world: read('src/systems/world.js'),
     scanner: read('src/systems/scanner.js'),
     saveSystem: read('src/save/saveSystem.js'),

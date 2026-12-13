@@ -92,7 +92,7 @@ test('direct receipts explain protected withdrawal and self-defense without law-
 });
 
 test('unified map inspector consumes the same law profile and exposes lawless response truth', () => {
-  const source = readFileSync(new URL('../src/ui/galaxyMap.js', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
   assert.match(source, /import \{ sectorLawProfile \} from '\.\/securityReadout\.js'/);
   assert.match(source, /Security & Jurisdiction/);
   assert.match(source, /<b[^>]*>ILLEGAL:<\/b> \$\{law\.illegal\}/);

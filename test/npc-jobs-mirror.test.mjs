@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildClaimOwnershipMarkers } from '../src/ui/galaxyMap.js';
+import { buildClaimOwnershipMarkers } from '../src/ui/chart/chartScreen.js';
 import { careersForSector } from '../src/ui/chart/chartLayers.js';
 import { towAssistWorkerEntry } from '../src/data/contactHail.js';
 import {

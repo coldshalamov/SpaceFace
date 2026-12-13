@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
-import { buildLocalModel, buildSystemModel, galaxyMapScreen, resolveCourseTarget } from '../src/ui/galaxyMap.js';
+import { buildLocalModel, buildSystemModel, chartScreen, resolveCourseTarget } from '../src/ui/chart/chartScreen.js';
 import { venueAnchorGlobal } from '../src/features/counterweightCircuit/physical.js';
 
 test('discovered circuit is a real local and system chart destination', () => {
@@ -24,7 +24,7 @@ test('discovered circuit is a real local and system chart destination', () => {
   const g = new Proxy({ globalAlpha: 1, measureText: t => ({ width: String(t).length * 7 }),
     createLinearGradient: () => gradient, createRadialGradient: () => gradient,
     fillText: t => text.push(String(t)), strokeText() {} }, { get: (o, k) => k in o ? o[k] : () => {} });
-  const chart = Object.create(galaxyMapScreen);
+  const chart = Object.create(chartScreen);
   Object.assign(chart, { _ctx: { state }, _selectedTarget: null, _clickTargets: [], _pointer: null, _hoverTarget: null,
     _line: null, _hold: null, _lock: null, _scanRings: [], _iris: null, _lastReadingRect: null, _previewPts: [],
     _reduceMotion: true, _animT: 0, _canvas: { setAttribute() {} },

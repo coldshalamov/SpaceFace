@@ -15,7 +15,7 @@
 //
 // All of it is the interface's own light and glass: no borders, no boxes, no pills; a vertical segment
 // of light marks the chosen row, a tick in the holder's hue marks a card, pools of shade have feathered
-// edges, type sits on a 4 px rhythm and never below 12 px. The chart (galaxyMap.js) owns every verb; the
+// edges, type sits on a 4 px rhythm and never below 12 px. The chart (chartScreen.js) owns every verb; the
 // hub only asks it through the adapter and never forks behaviour.
 
 import { ensureStyle } from '../kit/style.js';
@@ -271,7 +271,7 @@ const noop = Object.freeze({
 });
 
 /**
- * Mount the hub onto the chart's root. `adapter` is the chart's own verbs (see galaxyMap.js
+ * Mount the hub onto the chart's root. `adapter` is the chart's own verbs (see chartScreen.js
  * `_hubAdapter`). Returns the hub; a headless or failed mount returns an inert one.
  */
 export function mountChartHub(root, adapter, { searchInput = null, searchResults = null } = {}) {

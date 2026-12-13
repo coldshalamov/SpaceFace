@@ -72,7 +72,7 @@ async function runPointerRegression(page) {
   await marker.waitFor({ state: 'visible', timeout: 10_000 }).catch(async error => {
     const binding = await page.evaluate(async missionId => {
       const state = window.SF.state;
-      const { activeMapGoal } = await import('/src/ui/galaxyMap.js');
+      const { activeMapGoal } = await import('/src/ui/chart/chartScreen.js');
       const wp = state.nav?.waypoint;
       const mission = state.missions?.active?.find(m => m.id === missionId);
       const source = mission?.params?.sampleSource;

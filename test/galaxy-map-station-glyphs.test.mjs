@@ -8,11 +8,11 @@ import {
 import {
   buildLocalModel,
   buildSystemModel,
-  galaxyMapScreen,
-} from '../src/ui/galaxyMap.js';
+  chartScreen,
+} from '../src/ui/chart/chartScreen.js';
 
 function overviewMarkers(state, localModel) {
-  return galaxyMapScreen._overviewMarkersForState.call({
+  return chartScreen._overviewMarkersForState.call({
     _localModelForState: () => localModel,
     _claimsSystem: () => null,
   }, state);

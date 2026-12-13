@@ -100,7 +100,7 @@ jobs:
           route('src/ui/orrery/codexLayouts.js src/ui/orrery/archiveLayouts.js src/ui/screens/codex.js',
                 'codex codex-record')
           route('src/ui/orrery/sandboxLayouts.js src/ui/screens/sandbox.js', 'sandbox')
-          route('src/ui/orrery/chartLayouts.js src/ui/galaxyMap.js',
+          route('src/ui/orrery/chartLayouts.js src/ui/chart/chartScreen.js',
                 'chart-local chart-galaxy chart-route')
           route('src/ui/orrery/rangeLayouts.js src/ui/screens/range.js', 'range')
           route('src/ui/loadingPresenter.js', 'title')

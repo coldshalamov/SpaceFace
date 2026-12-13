@@ -10,7 +10,7 @@ import { missionLogScreen, storyActionForBeat } from '../src/ui/screens/missionL
 import { lootShards } from '../src/systems/lootShards.js';
 import { mining } from '../src/systems/mining.js';
 import { world } from '../src/systems/world.js';
-import { commitCoursePayload, getSearchTargets, resolveMapOpenTarget } from '../src/ui/galaxyMap.js';
+import { commitCoursePayload, getSearchTargets, resolveMapOpenTarget } from '../src/ui/chart/chartScreen.js';
 import { takeMapOpenIntent } from '../src/ui/mapAuthority.js';
 import { ensurePadWalkDocument } from '../scripts/lib/pq16400-gamepad-screens.mjs';
 

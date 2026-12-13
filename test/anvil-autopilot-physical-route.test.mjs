@@ -30,7 +30,7 @@ test('local autopilot settles safely at Anvil and stays under control', async t=
 });
 
 test('public Anvil chart course still rounds the planet after restoring the saved burn', async t=>{
- const {buildSystemModel,systemZoneTarget,commitCoursePayload}=await import('../src/ui/galaxyMap.js');
+ const {buildSystemModel,systemZoneTarget,commitCoursePayload}=await import('../src/ui/chart/chartScreen.js');
  const {anvilOrchardFramePosition}=await import('../src/data/planets.js');
 
  const sim=createSimulation({seed:424214,systems:[{...world,update(){}},input,flightV3,fields,planetRuntime,physics]});

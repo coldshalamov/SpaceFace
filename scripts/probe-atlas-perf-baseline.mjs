@@ -51,7 +51,7 @@ import {
   buildLocalModel,
   mapLabelPriority,
   pickMapTargetAt,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { buildMapModel } from '../test/support/chartModel.mjs';
 import { projectOntoLane, resolveLaneSegment, travelLanes } from '../src/systems/travelLanes.js';
 import { LANE_HELIOS_TETHYS, buildLaneGeometry } from '../src/data/travelLaneRoutes.js';

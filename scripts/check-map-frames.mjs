@@ -20,7 +20,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { buildSystemModel } from '../src/ui/galaxyMap.js';
+import { buildSystemModel } from '../src/ui/chart/chartScreen.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
@@ -295,7 +295,7 @@ function testDrawFrameGuard() {
   }
 
   // Source guard: the SYSTEM canvas must project only converted coordinates.
-  const src = readFileSync(new URL('../src/ui/galaxyMap.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
   // Match the DEFINITION, not the `this._drawSystem(...)` call site in _draw() — the call site
   // comes first in the file and sliced a 40-character window that trivially passed nothing.
   const start = src.indexOf('_drawSystem(g, state, w, h) {');

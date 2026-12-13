@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { MAP_CONTEXT_SCREEN_IDS } from '../src/data/inputContexts.js';
 import { isMapScreenId, normalizeMapOpenIntent } from '../src/ui/mapAuthority.js';
 import { controlSections } from '../src/ui/screens/help.js';
-import { aftermathChartMarkers } from '../src/ui/galaxyMap.js';
+import { aftermathChartMarkers } from '../src/ui/chart/chartScreen.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (...parts) => readFileSync(path.join(ROOT, ...parts), 'utf8');
@@ -39,7 +39,7 @@ test('uiRoot SCREEN_MODULES registers neither legacy map screen', () => {
   const match = uiRoot.match(/const SCREEN_MODULES\s*=\s*\[([\s\S]*?)\];/);
   assert.ok(match, 'uiRoot.js defines SCREEN_MODULES');
   const body = match[1];
-  assert.match(body, /galaxyMapScreen/, 'galaxyMap stays registered as the one chart');
+  assert.match(body, /chartScreen/, 'galaxyMap stays registered as the one chart');
   assert.doesNotMatch(body, /starmap/i, 'starmap is not a registered screen');
   assert.doesNotMatch(body, /localmap/i, 'localmap is not a registered screen');
 });
@@ -105,7 +105,7 @@ test('aftermathChartMarkers hides destroyed site wrecks without a state.ui latch
 });
 
 test('galaxyMap source keeps none of the retired chart branches', () => {
-  const chartSrc = read('src', 'ui', 'galaxyMap.js');
+  const chartSrc = read('src', 'ui', 'chart', 'chartScreen.js');
   for (const token of [
     '_systemWarp',
     '_dialScreen',
@@ -114,6 +114,6 @@ test('galaxyMap source keeps none of the retired chart branches', () => {
     'safeChartContext',
     'buildMapModel',
   ]) {
-    assert.equal(chartSrc.includes(token), false, `retired token ${token} remained in src/ui/galaxyMap.js`);
+    assert.equal(chartSrc.includes(token), false, `retired token ${token} remained in src/ui/chart/chartScreen.js`);
   }
 });

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { addCargo } from '../src/systems/cargo.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 
 function installDocument() {
   function el(tag) {
@@ -28,7 +28,7 @@ function installDocument() {
 }
 
 function cargoRow(state) {
-  const html = galaxyMapScreen._economyTabHtml(state);
+  const html = chartScreen._economyTabHtml(state);
   const match = html.match(/Cargo<\/span><span class="gm-ins-row-val">([^<]*)<\/span>/);
   assert.ok(match, 'the Economy tab names a cargo row');
   return match[1];

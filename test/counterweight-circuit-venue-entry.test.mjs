@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getCounterweightCircuitMapMarkers, counterweightDiscovered } from '../src/features/counterweightCircuit/readModel.js';
 import { VENUE_SECTOR_ID } from '../src/features/counterweightCircuit/definition.js';
-import { buildSystemModel } from '../src/ui/galaxyMap.js';
+import { buildSystemModel } from '../src/ui/chart/chartScreen.js';
 
 test('a visited Pallas chart exposes the advertised venue before physical discovery', () => {
   const row = { discovered: false, records: {}, attempt: null };

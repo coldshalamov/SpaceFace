@@ -7,7 +7,7 @@
 // or the framing the assertions read back.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeMapGoal, galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { activeMapGoal, chartScreen } from '../src/ui/chart/chartScreen.js';
 import {
   chartObjectiveRoute,
   chartOpenFit,
@@ -52,7 +52,7 @@ test('plain chart open frames the ship and the tracked objective together', () =
     const W = 1440;
     const H = 900;
     const canvas = { width: W, height: H, setAttribute() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: H, right: W, bottom: H }) };
-    chart = Object.create(galaxyMapScreen);
+    chart = Object.create(chartScreen);
     Object.assign(chart, {
       _ctx: { state: s, bus: sim.bus, registry: sim.registry },
       _clickTargets: [],

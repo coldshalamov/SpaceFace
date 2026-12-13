@@ -23,13 +23,13 @@ import {
   emitGalaxyMapPrimaryAction,
   resolveCourseTarget,
   isPlayerInGateRange,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const ROUTE = path.join(ROOT, 'scripts', 'lib', 'professionalTravelPublicRoute.mjs');
 const BROWSER = path.join(ROOT, 'scripts', 'check-professional-travel-public-route-browser.mjs');
 const ELECTRON = path.join(ROOT, 'scripts', 'check-professional-travel-public-route-electron.mjs');
-const GALAXY = path.join(ROOT, 'src', 'ui', 'galaxyMap.js');
+const GALAXY = path.join(ROOT, 'src', 'ui', 'chart', 'chartScreen.js');
 const PACKAGE = path.join(ROOT, 'package.json');
 
 test('travel route files exist', () => {

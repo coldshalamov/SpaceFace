@@ -148,7 +148,7 @@
     "src/systems/world.js",
     "src/ui/asteroid/asteroidRenderer3d.js",
     "src/ui/asteroid/asteroidScreen.js",
-    "src/ui/galaxyMap.js",
+    "src/ui/chart/chartScreen.js",
     "src/ui/hud.js",
     "src/ui/screens/crucible.js",
     "src/ui/screens/crucibleDraft.js",

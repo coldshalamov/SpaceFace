@@ -26,7 +26,7 @@ import { NPC_JOB_KIND } from '../src/systems/npcJobs.js';
 import { missions } from '../src/systems/missions.js';
 import { PQ019_HEIST_SECTOR_ID } from '../src/data/heistFacilities.js';
 import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
-import { activeMapGoal } from '../src/ui/galaxyMap.js';
+import { activeMapGoal } from '../src/ui/chart/chartScreen.js';
 import {
   PQ019C_HEIST_TYPE,
   PQ019C_HEIST_STATION_ID,

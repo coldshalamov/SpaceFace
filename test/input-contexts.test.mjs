@@ -21,7 +21,7 @@ import {
 } from '../src/data/swarmControls.js';
 import { resolveActionCodes, resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { openGalaxyMap } from '../src/ui/mapAuthority.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 
 const player = (extra = {}) => ({ id: 1, team: 0, hull: 100, hullMax: 100, ...extra });
 const enemy = (extra = {}) => ({ id: 2, team: 1, alive: true, ...extra });
@@ -82,8 +82,8 @@ test('X5 #7 live route: the real map opener writes the latch and the map owner c
   assert.equal(st.ui.mapOpen, true, 'openGalaxyMap must set ui.mapOpen');
   assert.equal(inputContextFor(st), 'map', 'the opened map resolves Map from live state');
   // The screen manager calls onHide when the map pops; the map owner owns the clear.
-  galaxyMapScreen._ctx = { state: st, bus };
-  galaxyMapScreen.onHide();
+  chartScreen._ctx = { state: st, bus };
+  chartScreen.onHide();
   assert.equal(st.ui.mapOpen, false, 'map hide must clear ui.mapOpen');
   assert.equal(inputContextFor(st), 'flight');
 });

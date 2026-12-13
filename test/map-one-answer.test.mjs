@@ -199,7 +199,7 @@ globalThis.window = {
 };
 globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 
-const { galaxyMapScreen } = await import('../src/ui/galaxyMap.js');
+const { chartScreen } = await import('../src/ui/chart/chartScreen.js');
 
 const HELIOS = 'sector_helios_prime';
 const TETHYS = 'sector_tethys_junction';
@@ -243,22 +243,22 @@ function mount(state) {
     registry: { get: () => null },
     screenManager: { popScreen() {} },
   };
-  galaxyMapScreen._camera = null;
-  galaxyMapScreen._selectedTarget = null;
-  galaxyMapScreen._activeTab = 'overview';
-  galaxyMapScreen._tabButtons = [];
-  galaxyMapScreen._bookmarks = [];
-  galaxyMapScreen._notes = new Map();
-  galaxyMapScreen._localIntel = null;
-  galaxyMapScreen._lastRibbonKey = null;
-  galaxyMapScreen._lastRibbonActionKey = null;
-  galaxyMapScreen._lastNavFootKey = null;
-  galaxyMapScreen._navContextKey = null;
-  galaxyMapScreen._lastNavContext = null;
-  galaxyMapScreen._inspectorDetailsHtml = null;
-  galaxyMapScreen._previewRouteKey = null;
-  galaxyMapScreen.mount(root, ctx);
-  galaxyMapScreen._ctx = ctx;
+  chartScreen._camera = null;
+  chartScreen._selectedTarget = null;
+  chartScreen._activeTab = 'overview';
+  chartScreen._tabButtons = [];
+  chartScreen._bookmarks = [];
+  chartScreen._notes = new Map();
+  chartScreen._localIntel = null;
+  chartScreen._lastRibbonKey = null;
+  chartScreen._lastRibbonActionKey = null;
+  chartScreen._lastNavFootKey = null;
+  chartScreen._navContextKey = null;
+  chartScreen._lastNavContext = null;
+  chartScreen._inspectorDetailsHtml = null;
+  chartScreen._previewRouteKey = null;
+  chartScreen.mount(root, ctx);
+  chartScreen._ctx = ctx;
   return root;
 }
 
@@ -269,10 +269,10 @@ function questionLabels(root) {
 test('the chart answers each navigation question once', () => {
   const state = makeState();
   const root = mount(state);
-  galaxyMapScreen._updateRibbon(state);
-  galaxyMapScreen._updateNavFoot(galaxyMapScreen._navContext(state));
-  galaxyMapScreen._syncPublicIdentity(state);
-  galaxyMapScreen._updateInspector();
+  chartScreen._updateRibbon(state);
+  chartScreen._updateNavFoot(chartScreen._navContext(state));
+  chartScreen._syncPublicIdentity(state);
+  chartScreen._updateInspector();
 
   assert.deepEqual(questionLabels(root), QUESTIONS, 'the foot is the only place the four questions are labelled');
   assert.equal(root.querySelectorAll('.gm-nav-row').length, 4);
@@ -292,7 +292,7 @@ test('the chart answers each navigation question once', () => {
   assert.equal(arriveHits, 1, 'the title must not copy the ribbon arrival sentence');
   assert.doesNotMatch(root.querySelector('.gm-stamp').textContent, /Arrive/);
 
-  galaxyMapScreen._selectedTarget = {
+  chartScreen._selectedTarget = {
     id: TETHYS,
     sectorId: TETHYS,
     kind: 'sector',
@@ -302,8 +302,8 @@ test('the chart answers each navigation question once', () => {
     x: 2,
     y: 1,
   };
-  galaxyMapScreen._inspectorDetailsHtml = null;
-  galaxyMapScreen._updateInspector();
+  chartScreen._inspectorDetailsHtml = null;
+  chartScreen._updateInspector();
 
   assert.deepEqual(questionLabels(root), QUESTIONS);
   assert.equal(panel.querySelectorAll('.gm-route-leg').length, 0,
@@ -320,7 +320,7 @@ test('the chart answers each navigation question once', () => {
   const destName = destination && destination.querySelector('.gm-nav-row-v').textContent;
   assert.equal(tracking.textContent.includes(destName), false,
     'tracking must not repeat the destination name');
-  const travel = galaxyMapScreen._travelTabHtml(state);
+  const travel = chartScreen._travelTabHtml(state);
   assert.equal(/Arrive /.test(travel), false, 'the Travel tab must not copy the ribbon arrival sentence');
   assert.match(travel, /Itinerary/);
   assert.match(travel, /Fuel remaining/);

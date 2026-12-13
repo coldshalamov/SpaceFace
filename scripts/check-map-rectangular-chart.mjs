@@ -2,7 +2,7 @@
 //
 // Acceptance for the dial's retirement: the SYSTEM level draws marks at TRUE projected positions
 // across the whole viewport, with no graduated gate ring, no square-root radial warp, no ring-crown
-// captions, and the distance scale reading on an edge ruler. Drives the real `galaxyMapScreen._draw`
+// captions, and the distance scale reading on an edge ruler. Drives the real `chartScreen._draw`
 // through the same recording-canvas shape check:map-never-lost uses (its harness is private, so the
 // minimal stubs live here too).
 
@@ -146,7 +146,7 @@ if (typeof globalThis.Path2D !== 'function') {
   };
 }
 
-const { galaxyMapScreen } = await import('../src/ui/galaxyMap.js');
+const { chartScreen } = await import('../src/ui/chart/chartScreen.js');
 
 function makeState({ sectorId = HELIOS, playerPos = { x: 0, z: 0 } } = {}) {
   const player = {
@@ -181,22 +181,22 @@ function mountWith(state) {
     registry: { get: () => null },
     screenManager: { popScreen() {} },
   };
-  galaxyMapScreen.mount(root, ctx);
-  galaxyMapScreen._ctx = ctx;
-  galaxyMapScreen._canvas = root.querySelector('canvas');
-  galaxyMapScreen._g = galaxyMapScreen._canvas.getContext('2d');
-  galaxyMapScreen._dpr = 1;
-  galaxyMapScreen._camera = null;
-  galaxyMapScreen._localIntel = null;
+  chartScreen.mount(root, ctx);
+  chartScreen._ctx = ctx;
+  chartScreen._canvas = root.querySelector('canvas');
+  chartScreen._g = chartScreen._canvas.getContext('2d');
+  chartScreen._dpr = 1;
+  chartScreen._camera = null;
+  chartScreen._localIntel = null;
   return root;
 }
 
 function drawAt(focus, state) {
-  galaxyMapScreen._setScaleFocus(focus, { draw: false, animate: false });
-  const g = galaxyMapScreen._g;
+  chartScreen._setScaleFocus(focus, { draw: false, animate: false });
+  const g = chartScreen._g;
   g._rec.texts.length = 0;
   g._rec.arcs.length = 0;
-  galaxyMapScreen._draw();
+  chartScreen._draw();
   return g._rec;
 }
 
@@ -217,7 +217,7 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
 
 // 3. Source-level pins: the square-root scale and ring-crown text never come back silently.
 {
-  const SOURCE = readFileSync(fileURLToPath(new URL('../src/ui/galaxyMap.js', import.meta.url)), 'utf8');
+  const SOURCE = readFileSync(fileURLToPath(new URL('../src/ui/chart/chartScreen.js', import.meta.url)), 'utf8');
   assert.doesNotMatch(SOURCE, /SQUARE-ROOT RADIAL SCALE \(the dial/, 'the warp law is retired with its code');
   assert.doesNotMatch(SOURCE, /GATE RING \$\{formatDistanceWU/, 'the ring-crown text is retired');
   assert.match(SOURCE, /_drawEdgeScale\(g, field, pxPerWU\)/, 'the edge ruler is wired into the SYSTEM draw');

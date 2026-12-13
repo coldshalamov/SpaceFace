@@ -20,7 +20,7 @@ import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
 import { episodeRingMarkers } from '../src/ui/chart/chartObjective.js';
 import { resolveEpisodeGoal } from '../src/ui/mapAuthority.js';
 import { episodeObjectiveSource, objectiveMarkerLine, objectiveTravelReadout } from '../src/ui/hud.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
 
 const HELIOS = 'sector_helios_prime';
@@ -234,12 +234,12 @@ test('the chart ribbon model carries the live marker (galaxyMap draw-site produc
   try {
     const { state } = sim;
     takeEpisode(sim, 'episode_yard_raid');
-    const ribbon = galaxyMapScreen._ribbonModel(state);
+    const ribbon = chartScreen._ribbonModel(state);
     assert.equal(ribbon.episodeMarkers.length, 1, 'fed from live state, not the empty default');
     assert.equal(ribbon.episodeMarkers[0].episodeId, 'episode_yard_raid');
     assert.deepEqual({ ...ribbon.episodeMarkers[0].center }, { x: -480, z: 720 });
     clearEpisode(sim, 'episode_yard_raid', 754);
-    assert.deepEqual(galaxyMapScreen._ribbonModel(state).episodeMarkers, [], 'cleared drops off the chart record too');
+    assert.deepEqual(chartScreen._ribbonModel(state).episodeMarkers, [], 'cleared drops off the chart record too');
   } finally {
     sim.dispose();
   }

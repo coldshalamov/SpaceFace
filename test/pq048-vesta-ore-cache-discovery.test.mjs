@@ -15,7 +15,7 @@ import { cargo as cargoProto } from '../src/systems/cargo.js';
 import { scanner as scannerProto } from '../src/systems/scanner.js';
 import { buildShipLedger } from '../src/systems/shipLedger.js';
 import { world as worldProto } from '../src/systems/world.js';
-import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
+import { buildSystemModel, resolveCourseTarget } from '../src/ui/chart/chartScreen.js';
 import { vestaOreCachePromptView } from '../src/ui/recoveryEncounterPrompt.js';
 import { vestaOreCacheMapReadouts, vestaOreCacheMapTarget } from '../src/ui/chart/chartLayers.js';
 

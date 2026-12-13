@@ -17,7 +17,7 @@ export const TRAVEL_FINGERPRINT_PATHS = Object.freeze([
   'scripts/check-professional-travel-public-route-electron.mjs',
   'test/professional-travel-public-route-contract.test.mjs',
   'test/galaxy-map-gate-jump-seam.test.mjs',
-  'src/ui/galaxyMap.js',
+  'src/ui/chart/chartScreen.js',
   'package.json',
 ]);
 

@@ -17,7 +17,7 @@ import {
 } from '../src/data/worldPressure.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { CAL_DAY_S } from '../src/data/worldCalendar.js';
-import { buildWorldReceiptMarks } from '../src/ui/galaxyMap.js';
+import { buildWorldReceiptMarks } from '../src/ui/chart/chartScreen.js';
 
 function makeBus() {
   const emitted = [];

@@ -50,7 +50,7 @@ export function createPq024AsteroidClaimManifest(overrides = {}) {
       'src/ui/asteroid/asteroidScreen.js',
       'src/ui/asteroid/buildPalette.js',
       'src/ui/bindings.js',
-      'src/ui/galaxyMap.js',
+      'src/ui/chart/chartScreen.js',
       'src/ui/input.js',
       'src/ui/station/screens/market.js',
       'src/ui/station/stationApp.js',

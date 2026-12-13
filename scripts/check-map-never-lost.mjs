@@ -3,7 +3,7 @@
 // This check exists because the two pure modules (chartInput's camera, mapAuthority's mapNavContext) and their unit tests
 // prove MATHS, not REACHABILITY. Under AGENTS.md's wired-features contract a passing unit test is
 // explicitly not completion — the behaviour has to be reachable on the default route. So this
-// mounts the real `galaxyMapScreen`, drives its real `_draw()` through a recording canvas, and
+// mounts the real `chartScreen`, drives its real `_draw()` through a recording canvas, and
 // asserts on what actually reached the glass.
 //
 // Every spatial assertion runs in sector_tethys_junction (global origin 12288, 8192) as well as, or
@@ -197,10 +197,10 @@ if (typeof globalThis.Path2D !== 'function') {
 }
 
 const {
-  galaxyMapScreen,
+  chartScreen,
   buildGalaxyModel,
   buildSystemModel,
-} = await import('../src/ui/galaxyMap.js');
+} = await import('../src/ui/chart/chartScreen.js');
 
 // ---------------------------------------------------------------------------------------------
 // State fixtures
@@ -248,22 +248,22 @@ function ctxFor(state) {
 function mountWith(state) {
   const root = new Root();
   const ctx = ctxFor(state);
-  galaxyMapScreen.mount(root, ctx);
-  galaxyMapScreen._ctx = ctx;
-  galaxyMapScreen._canvas = root.querySelector('canvas');
-  galaxyMapScreen._g = galaxyMapScreen._canvas.getContext('2d');
-  galaxyMapScreen._dpr = 1;
-  galaxyMapScreen._camera = null;
-  galaxyMapScreen._localIntel = null;
+  chartScreen.mount(root, ctx);
+  chartScreen._ctx = ctx;
+  chartScreen._canvas = root.querySelector('canvas');
+  chartScreen._g = chartScreen._canvas.getContext('2d');
+  chartScreen._dpr = 1;
+  chartScreen._camera = null;
+  chartScreen._localIntel = null;
   return { root, ctx };
 }
 
 function drawAt(focus, state) {
-  galaxyMapScreen._setScaleFocus(focus, { draw: false, animate: false });
-  const g = galaxyMapScreen._g;
+  chartScreen._setScaleFocus(focus, { draw: false, animate: false });
+  const g = chartScreen._g;
   g._rec.texts.length = 0;
   g._rec.arcs.length = 0;
-  galaxyMapScreen._draw();
+  chartScreen._draw();
   return g._rec;
 }
 
@@ -319,10 +319,10 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   mountWith(state);
   // The answers are the foot band (#gm-navfoot), a DOM row of the layout: the plate they used to be
   // was painted on the canvas under the DOM foot, and the foot's field printed over half of it.
-  const foot = galaxyMapScreen._navFootEl;
+  const foot = chartScreen._navFootEl;
   assert.ok(foot, 'the chart must wire the navigation foot band');
   for (const level of ['galaxy', 'system', 'local']) {
-    galaxyMapScreen._lastNavFootKey = null;
+    chartScreen._lastNavFootKey = null;
     foot.innerHTML = '';
     drawAt(level, state);
     const html = String(foot.innerHTML || '');
@@ -342,7 +342,7 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   mountWith(state);
   drawAt('system', state);
   // The address rides the POSITION answer in the foot band (DOM), not a canvas plate.
-  const text = String(galaxyMapScreen._navFootEl && galaxyMapScreen._navFootEl.innerHTML || '');
+  const text = String(chartScreen._navFootEl && chartScreen._navFootEl.innerHTML || '');
   assert.ok(/TRANSIT/.test(text), `deep space must render a transit address; got ${text.slice(0, 400)}`);
   assert.ok(/%/.test(text), 'the transit readout must carry progress along the chord');
   ok('deep space renders a transit address with progress, not a blank chart');
@@ -373,7 +373,7 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   ok('Frame both is visibly disabled and explains why when nothing is tracked');
 
   // Activating a disabled control must refuse, not fake success.
-  const moved = galaxyMapScreen._activateFraming('frame-both');
+  const moved = chartScreen._activateFraming('frame-both');
   assert.equal(moved, false, 'activating an unavailable framing action must return false, not pretend');
   ok('activating an unavailable framing action refuses instead of faking success');
 }
@@ -390,15 +390,15 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   drawAt('galaxy', state);
   const bothBtn = root.querySelector('#gm-frame-both-btn');
   assert.equal(bothBtn.disabled, false, 'a plotted route must enable Zoom: ship and destination');
-  const text = textOf(galaxyMapScreen._g._rec);
+  const text = textOf(chartScreen._g._rec);
   assert.ok(/Tethys/i.test(text), `the destination must be named on the chart; got ${text.slice(0, 400)}`);
   ok('a plotted route enables Frame both and names the destination on the chart');
 
   // And it must actually move the camera to contain both ends.
-  const before = galaxyMapScreen._camera;
-  const applied = galaxyMapScreen._activateFraming('frame-both');
+  const before = chartScreen._camera;
+  const applied = chartScreen._activateFraming('frame-both');
   assert.equal(applied, true, 'an available framing action must apply');
-  const after = galaxyMapScreen._camera;
+  const after = chartScreen._camera;
   assert.notEqual(after, before, 'framing must produce a new camera (cameras are frozen)');
   // Midpoint of Helios (0,0) and Tethys origin.
   assert.ok(Math.abs(after.focusGlobal.x - TETHYS_ORIGIN.x / 2) < 1e-6,
@@ -412,9 +412,9 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   const state = makeState({ sectorId: TETHYS, playerPos: { x: TETHYS_ORIGIN.x + 1500, z: TETHYS_ORIGIN.z + 900 } });
   mountWith(state);
   drawAt('galaxy', state);
-  const applied = galaxyMapScreen._activateFraming('return-to-ship');
+  const applied = chartScreen._activateFraming('return-to-ship');
   assert.equal(applied, true, 'Return to ship must apply when a ship exists');
-  const cam = galaxyMapScreen._camera;
+  const cam = chartScreen._camera;
   assert.equal(cam.focusGlobal.x, TETHYS_ORIGIN.x + 1500,
     'Return to ship must focus the ship in the GLOBAL frame, not a sector-local echo of it');
   assert.equal(cam.focusGlobal.z, TETHYS_ORIGIN.z + 900);
@@ -433,19 +433,19 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   // Scale changes preserve focus. This single property is what makes a threshold crossing read as
   // ZOOMING rather than as SWITCHING MAPS (ADR D3), and it is the thing the old three-camera design
   // could not do: each level remembered its own unrelated centre.
-  const focusBefore = galaxyMapScreen._camera.focusGlobal;
-  const canvas = galaxyMapScreen._canvas;
+  const focusBefore = chartScreen._camera.focusGlobal;
+  const canvas = chartScreen._canvas;
   let crossings = 0;
-  let lastLevel = galaxyMapScreen._activeLevel();
+  let lastLevel = chartScreen._activeLevel();
   for (let i = 0; i < 24; i += 1) {
-    galaxyMapScreen._onWheel({
+    chartScreen._onWheel({
       preventDefault() {}, deltaY: 120, clientX: 600, clientY: 410,
     });
-    const level = galaxyMapScreen._activeLevel();
+    const level = chartScreen._activeLevel();
     if (level !== lastLevel) { crossings += 1; lastLevel = level; }
   }
   assert.ok(crossings >= 1, 'wheeling out far enough must cross at least one scale threshold');
-  const focusAfter = galaxyMapScreen._camera.focusGlobal;
+  const focusAfter = chartScreen._camera.focusGlobal;
   // Zooming about the exact viewport centre is a pure scale change: the focus cannot move at all.
   assert.ok(Math.abs(focusAfter.x - focusBefore.x) < 1e-6,
     `focus must survive a threshold crossing; ${focusBefore.x} -> ${focusAfter.x}`);
@@ -464,9 +464,9 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   const { screenToGlobal } = await import('../src/ui/chart/chartInput.js');
   const viewport = { width: 1200, height: 820 };
   const cursor = { x: 300, y: 240 };
-  const worldBefore = screenToGlobal(galaxyMapScreen._camera, cursor, viewport);
-  galaxyMapScreen._onWheel({ preventDefault() {}, deltaY: -120, clientX: cursor.x, clientY: cursor.y });
-  const worldAfter = screenToGlobal(galaxyMapScreen._camera, cursor, viewport);
+  const worldBefore = screenToGlobal(chartScreen._camera, cursor, viewport);
+  chartScreen._onWheel({ preventDefault() {}, deltaY: -120, clientX: cursor.x, clientY: cursor.y });
+  const worldAfter = screenToGlobal(chartScreen._camera, cursor, viewport);
   assert.ok(Math.abs(worldAfter.x - worldBefore.x) < 1e-6,
     `cursor anchor drifted in x: ${worldBefore.x} -> ${worldAfter.x}`);
   assert.ok(Math.abs(worldAfter.z - worldBefore.z) < 1e-6,
@@ -480,9 +480,9 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   const state = makeState({ sectorId: TETHYS, playerPos: { x: TETHYS_ORIGIN.x, z: TETHYS_ORIGIN.z } });
   mountWith(state);
   drawAt('system', state);
-  const spanBefore = galaxyMapScreen._camera.spanWU;
-  galaxyMapScreen._onWheel({ preventDefault() {}, deltaY: -120, clientX: 600, clientY: 410 });
-  const spanAfter = galaxyMapScreen._camera.spanWU;
+  const spanBefore = chartScreen._camera.spanWU;
+  chartScreen._onWheel({ preventDefault() {}, deltaY: -120, clientX: 600, clientY: 410 });
+  const spanAfter = chartScreen._camera.spanWU;
   assert.ok(spanAfter < spanBefore,
     `zooming in must shrink the span (${spanBefore} -> ${spanAfter}); a wheel that cannot change scale is the defect this replaces`);
   ok('wheel zoom changes the camera span — scale actually responds within a level');
@@ -493,8 +493,8 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   const state = makeState({ sectorId: TETHYS, playerPos: { x: TETHYS_ORIGIN.x + 250, z: TETHYS_ORIGIN.z } });
   mountWith(state);
   for (const level of ['local', 'system', 'galaxy']) {
-    galaxyMapScreen._setScaleFocus(level, { draw: false, animate: false });
-    assert.equal(galaxyMapScreen._activeLevel(), level,
+    chartScreen._setScaleFocus(level, { draw: false, animate: false });
+    assert.equal(chartScreen._activeLevel(), level,
       `the ${level} bookmark must land in the ${level} level`);
   }
   ok('Local / System / Galaxy remain framing bookmarks that land in their own level');
@@ -506,19 +506,19 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   // is invisible in Helios — hence Tethys.
   const state = makeState({ sectorId: TETHYS, playerPos: { x: TETHYS_ORIGIN.x + 900, z: TETHYS_ORIGIN.z - 250 } });
   mountWith(state);
-  galaxyMapScreen._setScaleFocus('local', { draw: false, animate: false });
-  galaxyMapScreen._setScaleFocus('system', { draw: false, animate: false });
-  const sysCam = galaxyMapScreen._cams.system;
-  const cam = galaxyMapScreen._camera;
+  chartScreen._setScaleFocus('local', { draw: false, animate: false });
+  chartScreen._setScaleFocus('system', { draw: false, animate: false });
+  const sysCam = chartScreen._cams.system;
+  const cam = chartScreen._camera;
   assert.ok(Math.abs(sysCam.cx - (cam.focusGlobal.x - TETHYS_ORIGIN.x)) < 1e-6,
     `system draw camera must be sector-local; cx=${sysCam.cx} focus=${cam.focusGlobal.x}`);
   assert.ok(Math.abs(sysCam.cy - (cam.focusGlobal.z - TETHYS_ORIGIN.z)) < 1e-6);
   assert.ok(Math.abs(sysCam.cx) < 5000,
     'a global position leaked into the system draw frame — the RC-1 defect, relocated to the camera');
   // Galaxy's draw camera is the graph frame: exactly global / lattice.
-  galaxyMapScreen._setScaleFocus('galaxy', { draw: false, animate: false });
-  const galCam = galaxyMapScreen._cams.galaxy;
-  const cam2 = galaxyMapScreen._camera;
+  chartScreen._setScaleFocus('galaxy', { draw: false, animate: false });
+  const galCam = chartScreen._cams.galaxy;
+  const cam2 = chartScreen._camera;
   assert.ok(Math.abs(galCam.cx - cam2.focusGlobal.x / SECTOR_ORIGIN_LATTICE_WU) < 1e-9,
     'galaxy draw camera must be the graph frame (global / lattice)');
   ok('each level receives the camera converted into its OWN declared draw frame');
@@ -532,11 +532,11 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   const state = makeState({ sectorId: HELIOS, playerPos: { x: 0, z: 0 } });
   mountWith(state);
   drawAt('galaxy', state);
-  const layout = galaxyMapScreen._lastLabelLayout || [];
+  const layout = chartScreen._lastLabelLayout || [];
   // The canvas no longer paints a navigation plate, so there is nothing on the shared path for a
   // label to be placed under: the four answers are DOM in the foot row. Guard the other half of
   // that contract — the canvas must not grow the plate back under the DOM chrome.
-  const canvasText = (galaxyMapScreen._g._rec.texts || []).map((t) => t.text).join(' | ');
+  const canvasText = (chartScreen._g._rec.texts || []).map((t) => t.text).join(' | ');
   for (const label of ['POSITION', 'TRACKING', 'DESTINATION', 'NEXT LEG']) {
     assert.ok(!canvasText.includes(label),
       `the canvas must not paint the ${label} answer again: it lands under the DOM foot`);

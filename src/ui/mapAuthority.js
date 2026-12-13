@@ -348,7 +348,7 @@ function nextLegDetail(nextLeg, destination) {
  * Resolve the four always-present navigation facts.
  *
  * Inputs are passed explicitly rather than dug out of `state` so this module stays independent of
- * the 7,000-line map screen and unit-testable without one. The caller (galaxyMap.js) already owns
+ * the 7,000-line map screen and unit-testable without one. The caller (chartScreen.js) already owns
  * `playerEntity` / `activeMapGoal` / `currentSectorId` and hands their results in.
  *
  * @param {{

@@ -4,7 +4,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { world } from '../src/systems/world.js';
 import { resolveAutopilotTarget } from '../src/core/flight/flightPresentationReads.js';
 import { resolveAutopilotArrivalRadius } from '../src/systems/flightV3.js';
-import { buildLocalModel, commitCoursePayload, reconcileMapSelection } from '../src/ui/galaxyMap.js';
+import { buildLocalModel, commitCoursePayload, reconcileMapSelection } from '../src/ui/chart/chartScreen.js';
 import { lanternWardCradleApproach } from '../src/data/lanternWardNavigation.js';
 import { lanternWardHardwareSpec, lanternWardCanonicalAnchor } from '../src/data/lanternWardHardware.js';
 import { LANTERN_WARD_BODY_CONTRACTS, lanternWardPoint } from '../src/data/lanternWardLayout.js';

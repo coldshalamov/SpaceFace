@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
-import { resolveMapOpenTarget, commitCoursePayload, missionMapGeometry } from '../src/ui/galaxyMap.js';
+import { resolveMapOpenTarget, commitCoursePayload, missionMapGeometry } from '../src/ui/chart/chartScreen.js';
 
 // The towable 47-A sample body (fh2-content-47a-sample-body) replaced the mined field rock:
 // the chart's 47-A marker and selection point sit on the body being towed, not on the rock

@@ -17,7 +17,7 @@ import { world as worldPrototype } from '../src/systems/world.js';
 import { insertDressingRow, dropDressingRow } from '../src/world/dressingTable.js';
 import { VX_FREE_DRIVE_POI, VX_FREE_DRIVE_SECTOR_ID as SID,
   VX_FREE_DRIVE_ENTRY_GUIDANCE, VX_FREE_DRIVE_STRUCTURES } from '../src/data/vxFreeDriveRing.js';
-import { buildSystemModel, resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } from '../src/ui/galaxyMap.js';
+import { buildSystemModel, resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import { crackerRunEntryGuidance } from '../src/ui/crackerRunGuidance.js';
 import { resolveFlightObjectiveCommand, flightDestinationSurface,
   objectiveBearingGlyph, objectiveTravelReadout } from '../src/ui/hud.js';

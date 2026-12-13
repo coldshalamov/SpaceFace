@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createGameState} from '../src/core/gameState.js';
-import {galaxyMapScreen,resolveMapOpenTarget,resolveGalaxyMapPrimaryAction} from '../src/ui/galaxyMap.js';
+import {chartScreen,resolveMapOpenTarget,resolveGalaxyMapPrimaryAction} from '../src/ui/chart/chartScreen.js';
 
 function fixture(){
   const state=createGameState(4242);
@@ -24,7 +24,7 @@ function paint(state,selected,solveNavigation=false){
   const g=new Proxy({globalAlpha:1,measureText:t=>({width:String(t).length*7}),
     createLinearGradient:()=>gradient,createRadialGradient:()=>gradient,
     fillText:t=>text.push(String(t)),strokeText(){}},{get:(o,k)=>k in o?o[k]:()=>{}});
-  const chart=Object.create(galaxyMapScreen);
+  const chart=Object.create(chartScreen);
   Object.assign(chart,{_ctx:{state},_selectedTarget:selected,_clickTargets:[],_pointer:null,_hoverTarget:null,
     _line:null,_hold:null,_lock:null,_scanRings:[],_iris:null,_lastReadingRect:null,_previewPts:[],
     _reduceMotion:true,_animT:0,_canvas:{setAttribute(){}},

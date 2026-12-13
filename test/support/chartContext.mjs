@@ -1,4 +1,4 @@
-// Test-only chart 2D canvas context adapter (moved out of src/ui/galaxyMap.js).
+// Test-only chart 2D canvas context adapter (moved out of src/ui/chart/chartScreen.js).
 // Real browser 2D contexts provide every CanvasRenderingContext2D method directly;
 // headless fixtures that supply a partial recording stub wrap their context factory here.
 

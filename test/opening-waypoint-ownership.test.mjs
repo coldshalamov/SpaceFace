@@ -26,7 +26,7 @@ import {
   stagedOpeningOwnsCommand,
 } from '../src/ui/screens/missionLog.js';
 import { berthAnchorFor } from '../src/data/collisionProxyManifests.js';
-import { commitCoursePayload } from '../src/ui/galaxyMap.js';
+import { commitCoursePayload } from '../src/ui/chart/chartScreen.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { world as worldProto } from '../src/systems/world.js';
 

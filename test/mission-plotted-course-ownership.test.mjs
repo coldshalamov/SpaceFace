@@ -4,7 +4,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { missions as missionOwner, CONTRACT_47A_B1_TAG } from '../src/systems/missions.js';
 import { world as worldOwner } from '../src/systems/world.js';
-import { emitGalaxyMapPrimaryAction, getSearchTargets, resolveGalaxyMapPrimaryAction } from '../src/ui/galaxyMap.js';
+import { emitGalaxyMapPrimaryAction, getSearchTargets, resolveGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import { captureEntitySelection } from '../src/ui/sim/stableSelection.js';
 
 function fixture(storyTag = CONTRACT_47A_B1_TAG) {

@@ -31,7 +31,7 @@ import {
   buildSystemModel,
   resolveCourseTarget,
   resolveInspectorTabAvailability,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 const SITE_ID = 'world_site_wreck_cathedral';
 const SECTOR_ID = 'sector_ceres_belt';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildSystemModel,resolveCourseTarget} from '../src/ui/galaxyMap.js';
+import {buildSystemModel,resolveCourseTarget} from '../src/ui/chart/chartScreen.js';
 import {sectorLocalToGlobalForSector} from '../src/data/sectorCoordinates.js';
 import {createBreakwaterRow,recomputePhase,recomputeStage} from '../src/features/breakwaterSpur/project.js';
 import {getBreakwaterSpurMapMarkers,buildBreakwaterSpurOffer} from '../src/features/breakwaterSpur/readModel.js';

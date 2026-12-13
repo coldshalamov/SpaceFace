@@ -5,7 +5,7 @@
 // galaxy frame), supplied as a plain map like `_drawGalaxy` projects.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeMapGoal, galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { activeMapGoal, chartScreen } from '../src/ui/chart/chartScreen.js';
 import { chartObjectiveLinePoints } from '../src/ui/chart/chartObjective.js';
 import { createSimulation } from '../src/core/sim.js';
 import { world } from '../src/systems/world.js';
@@ -165,7 +165,7 @@ function galaxyScene({ route = null } = {}) {
   const W = 1440;
   const H = 900;
   const canvas = { width: W, height: H, setAttribute() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: W, height: H, right: W, bottom: H }) };
-  const chart = Object.create(galaxyMapScreen);
+  const chart = Object.create(chartScreen);
   Object.assign(chart, {
     _ctx: { state: s, bus: sim.bus, registry: sim.registry },
     _clickTargets: [],

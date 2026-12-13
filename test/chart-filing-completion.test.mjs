@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { world } from '../src/systems/world.js';
 import { sectorExplorationProgress } from '../src/world/explorationJournal.js';
 import { CHART_FILING, chartFilingBounty, normalizeChartFiling } from '../src/data/surveyCharts.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 
 // Chart filing — the sell side of sector survey. When a sector's authored-site census closes,
 // the world files the finished chart once: durable stamp on the discovery record, credits
@@ -230,9 +230,9 @@ test('proximity identifying the last site files the chart through the scan tick'
 
 test('the galaxy map sells the completion: fee preview before, filed stamp after', () => {
   const t = harness('sector_phoebe_echo');
-  galaxyMapScreen._selectedTarget = { kind: 'sector', id: 'sector_phoebe_echo' };
+  chartScreen._selectedTarget = { kind: 'sector', id: 'sector_phoebe_echo' };
 
-  const before = galaxyMapScreen._discoveryTabHtml(t.state);
+  const before = chartScreen._discoveryTabHtml(t.state);
   assert.match(before, /Chart fee/);
   assert.match(before, /4,360 cr on completion/);
   assert.doesNotMatch(before, /Chart filed/);
@@ -246,7 +246,7 @@ test('the galaxy map sells the completion: fee preview before, filed stamp after
     });
   }
 
-  const after = galaxyMapScreen._discoveryTabHtml(t.state);
+  const after = chartScreen._discoveryTabHtml(t.state);
   assert.match(after, /Chart filed/);
   assert.match(after, /4,360 cr/);
   assert.doesNotMatch(after, /Chart fee/);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createUiInput } from '../src/ui/input.js';
 import { takeMapOpenIntent } from '../src/ui/mapAuthority.js';
-import { applyMapOpenIntentToView, galaxyMapScreen, levelForZoom } from '../src/ui/galaxyMap.js';
+import { applyMapOpenIntentToView, chartScreen, levelForZoom } from '../src/ui/chart/chartScreen.js';
 import { createEntityLinks } from '../src/ui/entityLinks.js';
 import { MAP_PRESET_SPAN_WU } from '../src/ui/chart/chartInput.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
@@ -42,13 +42,13 @@ test('M and N open the same chart with ship and system framing through the keybo
     assert.equal(opened[1].intent.sectorId, sectorId);
     const view = applyMapOpenIntentToView({}, opened[1].intent, state);
     assert.equal(view.zoom, 2, 'a remote objective cannot replace the system view with galaxy scale');
-    const priorCtx = galaxyMapScreen._ctx, priorCamera = galaxyMapScreen._camera;
+    const priorCtx = chartScreen._ctx, priorCamera = chartScreen._camera;
     try {
-      galaxyMapScreen._ctx = { state };
-      const camera = galaxyMapScreen._adoptCameraFromLegacyView(state, view);
+      chartScreen._ctx = { state };
+      const camera = chartScreen._adoptCameraFromLegacyView(state, view);
       assert.deepEqual(camera.focusGlobal, sectorLocalToGlobalForSector({ x: 0, z: 0 }, sectorId));
-      assert.equal(camera.spanWU, galaxyMapScreen._systemSpan() || MAP_PRESET_SPAN_WU.system);
-    } finally { galaxyMapScreen._ctx = priorCtx; galaxyMapScreen._camera = priorCamera; }
+      assert.equal(camera.spanWU, chartScreen._systemSpan() || MAP_PRESET_SPAN_WU.system);
+    } finally { chartScreen._ctx = priorCtx; chartScreen._camera = priorCamera; }
   } finally {
     input.dispose(); globalThis.document = previousDoc; globalThis.window = previousWindow;
   }

@@ -16,7 +16,7 @@ import {
   saleCaption,
 } from '../src/audio/audioSystem.js';
 import { stuntScoreBpm } from '../src/audio/stuntScore.js';
-import { jumpTollCr, resolveGalaxyMapPrimaryAction } from '../src/ui/galaxyMap.js';
+import { jumpTollCr, resolveGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import { resolveGateVerdictRingRate } from '../src/render/infrastructureMotion.js';
 import { emitAdmittedRecipeCaption } from '../src/audio/recipeCaptions.js';
 

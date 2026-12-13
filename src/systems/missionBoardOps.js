@@ -2468,7 +2468,7 @@ export const missionBoardOps = {
    * One dry line of leg prose stamped onto the offer as `brief`. The title says what the contract is
    * called; the brief says what the leg is actually for. Composed from the same commodity/destination
    * material rather than hand-authored, so generated work reads like authored work. Working-space
-   * voice, clamped to 90 chars. Read by src/ui/galaxyMap.js (`missionChartBrief`) and the mission log.
+   * voice, clamped to 90 chars. Read by src/ui/chart/chartScreen.js (`missionChartBrief`) and the mission log.
    */
   _briefFor(typeId, p, dest, origin) {
     const destName = dest && dest.name ? dest.name : 'the destination';

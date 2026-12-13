@@ -1292,7 +1292,7 @@ async function sampleInstruments(page) {
     };
     const findLabelled = (re) => {
       // `.gm-route-ribbon` was a CLASS that does not exist — the ribbon is
-      // `class="gm-ribbon" id="gm-route-ribbon"` (galaxyMap.js:4735), so that selector matched
+      // `class="gm-ribbon" id="gm-route-ribbon"` (chartScreen.js:4735), so that selector matched
       // nothing and the scan silently fell through to whatever else was on screen. Third instance
       // of this exact bug class in this harness; when a selector is wrong the grader does not
       // error, it just measures something else.

@@ -8,7 +8,7 @@ import {
   buildLocalModel,
   buildSystemModel,
   mapTargetPriority,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 const SECTOR_ID = 'sector_helios_prime';
 const WRECK_ID = 'wreck_choir_tender';

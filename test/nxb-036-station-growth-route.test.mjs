@@ -19,7 +19,7 @@ import {
   buildClaimOwnershipMarkers,
   buildSystemModel,
   resolveCourseTarget,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { resolveTravelCeiling } from '../src/core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { galaxyMapScreen, mapLabelPriority } from '../src/ui/galaxyMap.js';
+import { chartScreen, mapLabelPriority } from '../src/ui/chart/chartScreen.js';
 import { placeChartLabels } from '../src/ui/orrery/chartLabels.js';
 
 function fixture() {
@@ -17,7 +17,7 @@ function fixture() {
 }
 
 function owner() {
-  const chart=Object.create(galaxyMapScreen);
+  const chart=Object.create(chartScreen);
   Object.assign(chart, { _visible:true, _zoom:0.1, _root:{}, _ctx:{state:{}},
     _labelSolveReuse:null, _clickTargets:[], _youScreen:null, _line:null, _hoverTarget:null,
     _lastReadingRect:null, _previewPts:[], _edgeScalePxPerWU:0,

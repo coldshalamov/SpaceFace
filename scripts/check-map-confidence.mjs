@@ -12,7 +12,7 @@ import {
   buildSystemModel,
   mapConfidenceForSector,
   MAP_CONFIDENCE_STALE_DAYS,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 
 let sections = 0;
 
@@ -130,7 +130,7 @@ function testRuntimeScope() {
   assert.equal(pkg.scripts['check:map-confidence'], 'node scripts/check-map-confidence.mjs',
     'package exposes check:map-confidence');
 
-  const galaxySource = readFileSync(new URL('../src/ui/galaxyMap.js', import.meta.url), 'utf8');
+  const galaxySource = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
   const sectorSimSource = readFileSync(new URL('../src/systems/sectorSim.js', import.meta.url), 'utf8');
   const economySource = readFileSync(new URL('../src/systems/economy.js', import.meta.url), 'utf8');
   const confidenceBlock = galaxySource.slice(

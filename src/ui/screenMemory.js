@@ -2,7 +2,7 @@
 //
 // A per-screen state bag, persisted per save: active tab, filters, sort order, layer set, zoom,
 // selection, scroll position. Invisible when present, infuriating when absent — inhibitor #7 is
-// "galaxyMap.js persists no layer toggle, commodity, zoom or tab; every open is a fresh open."
+// "chartScreen.js persists no layer toggle, commodity, zoom or tab; every open is a fresh open."
 //
 // It is Phase 0 rather than a feature for the reason §11.9 gives: anything every screen needs must
 // exist before the first screen is built, or every screen gets touched a second time.

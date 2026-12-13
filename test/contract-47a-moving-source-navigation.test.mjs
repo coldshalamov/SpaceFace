@@ -6,7 +6,7 @@ import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorke
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { missionMapAction, mapActionButtonAttrs, mapOpenIntentFromButton } from '../src/ui/screens/missionLog.js';
 import { normalizeMapOpenIntent } from '../src/ui/mapAuthority.js';
-import { resolveMapOpenTarget, resolveGalaxyMapPrimaryAction, commitCoursePayload } from '../src/ui/galaxyMap.js';
+import { resolveMapOpenTarget, resolveGalaxyMapPrimaryAction, commitCoursePayload } from '../src/ui/chart/chartScreen.js';
 import { resolveAutopilotTarget } from '../src/core/flight/flightPresentationReads.js';
 import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
 import { createGameState } from '../src/core/gameState.js';

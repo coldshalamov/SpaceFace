@@ -16,7 +16,7 @@ import { ChartWorldModel } from '../src/ui/chart/chartWorldModel.js';
 import { ChartCamera } from '../src/ui/chart/chartCamera.js';
 import { ChartView, bandWeightsForZoom, scatterRockfieldPoints } from '../src/ui/chart/chartView.js';
 import { radiiForSpan } from '../src/ui/chart/chartStyle.js';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 
 const HELIOS = 'sector_helios_prime';
 
@@ -192,33 +192,33 @@ test('the chart screen paints the new terrain on its live route', () => {
   model.refresh(state);
 
   const saved = {
-    intel: galaxyMapScreen._localIntel,
-    sectorId: galaxyMapScreen._localIntelSectorId,
-    syncedAt: galaxyMapScreen._localIntelSyncedAtS,
-    ctx: galaxyMapScreen._ctx,
-    camera: galaxyMapScreen._camera,
-    view: galaxyMapScreen._chartView,
-    chartCamera: galaxyMapScreen._chartCamera,
+    intel: chartScreen._localIntel,
+    sectorId: chartScreen._localIntelSectorId,
+    syncedAt: chartScreen._localIntelSyncedAtS,
+    ctx: chartScreen._ctx,
+    camera: chartScreen._camera,
+    view: chartScreen._chartView,
+    chartCamera: chartScreen._chartCamera,
   };
-  galaxyMapScreen._ctx = { state };
-  galaxyMapScreen._camera = null;
-  galaxyMapScreen._chartView = null;
-  galaxyMapScreen._chartCamera = null;
+  chartScreen._ctx = { state };
+  chartScreen._camera = null;
+  chartScreen._chartView = null;
+  chartScreen._chartCamera = null;
   try {
     const record = [];
     const g = stubContext(record);
-    galaxyMapScreen._paintChartTerrain(g, state, 1200, 800, model);
-    assert.ok(galaxyMapScreen._chartView, 'screen owns a ChartView after the terrain pass');
+    chartScreen._paintChartTerrain(g, state, 1200, 800, model);
+    assert.ok(chartScreen._chartView, 'screen owns a ChartView after the terrain pass');
     assert.ok(record.some((c) => Array.isArray(c) && c[0] === 'arc')
       || record.some((c) => Array.isArray(c) && c[0] === 'fillRect'),
       'terrain paint reached the canvas context');
   } finally {
-    galaxyMapScreen._localIntel = saved.intel;
-    galaxyMapScreen._localIntelSectorId = saved.sectorId;
-    galaxyMapScreen._localIntelSyncedAtS = saved.syncedAt;
-    galaxyMapScreen._ctx = saved.ctx;
-    galaxyMapScreen._camera = saved.camera;
-    galaxyMapScreen._chartView = saved.view;
-    galaxyMapScreen._chartCamera = saved.chartCamera;
+    chartScreen._localIntel = saved.intel;
+    chartScreen._localIntelSectorId = saved.sectorId;
+    chartScreen._localIntelSyncedAtS = saved.syncedAt;
+    chartScreen._ctx = saved.ctx;
+    chartScreen._camera = saved.camera;
+    chartScreen._chartView = saved.view;
+    chartScreen._chartCamera = saved.chartCamera;
   }
 });

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
+import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { createMapCamera } from '../src/ui/chart/chartInput.js';
 
 function screen() {
-  const s = Object.create(galaxyMapScreen);
+  const s = Object.create(chartScreen);
   Object.assign(s, {
     _camera: createMapCamera(), _visible: false, _reduceMotion: true,
     _canvas: { style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }), setPointerCapture() {} },

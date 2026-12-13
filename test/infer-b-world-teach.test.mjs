@@ -8,7 +8,7 @@ import { buildReply } from '../src/ui/station/barContacts.js';
 import {
   aftermathChartMarkers,
   buildSystemModel,
-} from '../src/ui/galaxyMap.js';
+} from '../src/ui/chart/chartScreen.js';
 import { buildMapModel } from './support/chartModel.mjs';
 import {
   bindReturningPilotSummary,

@@ -38,7 +38,7 @@ import { syncWorldSiteMaterialization } from '../../src/systems/worldSiteRuntime
 import {
   buildSystemModel,
   resolveCourseTarget,
-} from '../../src/ui/galaxyMap.js';
+} from '../../src/ui/chart/chartScreen.js';
 import {
   embodimentDigest,
   projectSectorEmbodiment,

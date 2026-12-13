@@ -7,7 +7,7 @@ import { searchEntities, resolveEntity, entityExists } from '../src/ui/entityRes
 import { createScreenMemory } from '../src/ui/screenMemory.js';
 import { createBus } from '../src/core/eventBus.js';
 import { mapControlAttrs, mapControlLabel } from '../src/ui/chart/chartInput.js';
-import galaxyMapScreen from '../src/ui/galaxyMap.js';
+import chartScreen from '../src/ui/chart/chartScreen.js';
 
 function makeState() {
   return {
@@ -65,7 +65,7 @@ test('prefix matches outrank substring matches', () => {
 test('chart notes round-trip through the galaxyMap screenMemory bag', () => {
   const state = makeState();
   const mem = createScreenMemory(state);
-  const screen = galaxyMapScreen;
+  const screen = chartScreen;
   const prevCtx = screen._ctx;
   const prevNotes = screen._notes;
   screen._ctx = { screenMemory: mem, state };
@@ -105,7 +105,7 @@ test('chart sweep verb fires world:requestSectorScan only for the sector the shi
   const emitted = [];
   bus.on('world:requestSectorScan', (p) => emitted.push(p));
 
-  const screen = galaxyMapScreen;
+  const screen = chartScreen;
   const prevCtx = screen._ctx;
   const prevTarget = screen._selectedTarget;
   screen._ctx = { bus, state };

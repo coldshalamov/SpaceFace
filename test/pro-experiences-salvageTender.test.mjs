@@ -26,7 +26,7 @@ import { createSalvageTenderPresentation, TENDER_EQUIPMENT, bindSalvageTenderAud
 import { bindNocturneScene, createLogicalLight, unbindNocturneScene } from '../src/render/nocturne/bridge.js';
 import { NocturneRegistry } from '../src/render/nocturne/registry.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
-import { resolveCourseTarget, commitCoursePayload, resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } from '../src/ui/galaxyMap.js';
+import { resolveCourseTarget, commitCoursePayload, resolveGalaxyMapPrimaryAction, emitGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 
 const SECTOR = 'sector_helios_prime';
 const DT = 1 / 60;
