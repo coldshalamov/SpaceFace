@@ -107,25 +107,23 @@ export function syncMawWorksite(owner, m, toGlobal) {
   // Reconciliation may run before the deferred destruction receipt. Record the
   // issued body's loss before considering any surviving same-lineage bodies.
   snapshotMawWorksite(owner, m);
+  const rows = Array.isArray(m.params.mawBodies) ? m.params.mawBodies : [];
+  if (owner.state.world?.currentSectorId !== SECTOR && !m.params.mawLedgerInvalid
+    && !rows.some(row => row?.lost || row?.spent)) return true;
+  // Group all four lots and the berth in scene order, even on a terminal pass.
+  const bySlot = [[], [], [], []], receivers = [];
+  for (const e of owner.state.entityList || []) {
+    if (e?.alive === false) continue;
+    const slot = e?.data?.mawSlot;
+    if (Number.isInteger(slot) && bySlot[slot] && belongs(e, m, slot)) bySlot[slot].push(e);
+    if (receiverOwned(e, m)) receivers.push(e);
+  }
   // A terminal issued slot cannot leave an already-live stale twin behind. Retire only
   // intact exact-owned bodies; material fragments retain their independent lifecycle.
-  const mawRows = Array.isArray(m.params.mawBodies) ? m.params.mawBodies : [];
-  const terminalSlots = new Set();
-  for (const row of mawRows) if (Number.isInteger(row?.slot) && row.slot >= 0 && row.slot <= 3 && (row.spent || row.lost)) terminalSlots.add(row.slot);
-  if (terminalSlots.size) {
-    const ownedBySlot = new Map();
-    for (const e of owner.state.entityList || []) {
-      if (e?.alive === false) continue;
-      const slot = e?.data?.mawSlot;
-      if (!terminalSlots.has(slot) || !belongs(e, m, slot)) continue;
-      const bucket = ownedBySlot.get(slot);
-      if (bucket) bucket.push(e); else ownedBySlot.set(slot, [e]);
-    }
-    for (const row of mawRows) {
-      if (!terminalSlots.has(row?.slot) || !(row.spent || row.lost)) continue;
-      for (const e of ownedBySlot.get(row.slot) || []) if (e.alive !== false) {
-        e.alive = false; owner.helpers?.spawnBudget?.releaseEntity?.(e.id);
-      }
+  for (const row of rows) {
+    if (!Number.isInteger(row?.slot) || row.slot < 0 || row.slot > 3 || !(row.spent || row.lost)) continue;
+    for (const e of bySlot[row.slot]) if (e.alive !== false) {
+      e.alive = false; owner.helpers?.spawnBudget?.releaseEntity?.(e.id);
     }
   }
   if (m.params.mawLedgerInvalid || m.params.mawBodies?.some?.(row => row.lost)) {
@@ -143,7 +141,7 @@ export function syncMawWorksite(owner, m, toGlobal) {
   }
   const ids = [];
   for (const row of m.params.mawBodies) {
-    const matches = (owner.state.entityList || []).filter(e => e?.alive !== false && belongs(e, m, row.slot));
+    const matches = bySlot[row.slot].filter(e => e.alive !== false);
     const live = matches.find(e => e.id === row.entityId) || matches[0];
     for (const duplicate of matches) if (duplicate !== live || row.spent || row.lost) duplicate.alive = false;
     if (row.spent || row.lost) continue;
@@ -159,7 +157,7 @@ export function syncMawWorksite(owner, m, toGlobal) {
     m.params.mawBodies.some(row => row.entityId === id && !row.spent && !row.lost))])];
   snapshotMawWorksite(owner, m);
   if (hasMawReceiving(m)) {
-    syncMawReceiver(owner, m);
+    syncMawReceiver(owner, m, receivers);
     const body = owner.state.entities.get(m.params.mawBodies[0]?.entityId);
     if (m.status === 'active' && mawAtReceiver(owner, m, body)) {
       const tether = owner.state.player?.tether;
@@ -252,8 +250,8 @@ export function mawWorksiteFocus(m, state, toGlobal) {
 // the original station gate and body ledger. No money, line class or force is written here.
 const receiverOwned = (e, m) => e?.data?.persistenceOwner === OWNER
   && e.data.mawMissionId === m.id && e.data.mawSlot === 'receiver' && e.data.materialFragment !== true;
-function syncMawReceiver(owner, m) {
-  const matches = (owner.state.entityList || []).filter(e => e.alive !== false && receiverOwned(e, m));
+function syncMawReceiver(owner, m, existing = []) {
+  const matches = existing.filter(e => e.alive !== false);
   for (const e of matches.slice(1)) owner.helpers.removeEntity?.(e.id);
   if (matches.length) return;
   const layout = mawReceivingLayout();

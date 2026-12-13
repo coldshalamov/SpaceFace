@@ -7603,24 +7603,29 @@ function hasLivePatrolScan(state) {
 
 function selectHeliosInspectionPatrol(state, player, alreadySettled = new Set()) {
   if (!player || !player.pos) return null;
-  const candidates = [];
+  const station = protectedStationAt(state, player);
+  if (station?.stationId !== LAWFUL_INSPECTION_STATION_ID) return null;
+  const rangeSq = LAWFUL_INSPECTION_SCAN_RANGE * LAWFUL_INSPECTION_SCAN_RANGE;
+  let best = null;
+  let bestDist = Infinity;
+  let bestId = null;
   forEachLivingWorldActor(state, (entity) => {
-    const worldRecordId = entity && entity.data && entity.data.worldRecordId;
-    if (!alreadySettled.has(worldRecordId)
-      && isEligibleHeliosInspectionPatrol(state, entity, player)
-      && distance2(player.pos, entity.pos) <= LAWFUL_INSPECTION_SCAN_RANGE * LAWFUL_INSPECTION_SCAN_RANGE) {
-      candidates.push(entity);
+    const worldRecordId = entity?.data?.worldRecordId;
+    if (!entity?.pos || alreadySettled.has(worldRecordId)) return;
+    const dist = distance2(player.pos, entity.pos);
+    if (!Number.isFinite(dist) || dist > rangeSq) return;
+    if (dist > bestDist || !isEligibleHeliosInspectionPatrol(state, entity, player, station)) return;
+    const id = String(worldRecordId);
+    if (!best || dist < bestDist || (dist === bestDist && id.localeCompare(bestId) < 0)) {
+      best = entity;
+      bestDist = dist;
+      bestId = id;
     }
   });
-  candidates.sort((a, b) => {
-    const d = distance2(a.pos, player.pos) - distance2(b.pos, player.pos);
-    if (d) return d;
-    return String(a.data.worldRecordId).localeCompare(String(b.data.worldRecordId));
-  });
-  return candidates[0] || null;
+  return best;
 }
 
-function isEligibleHeliosInspectionPatrol(state, patrol, player) {
+function isEligibleHeliosInspectionPatrol(state, patrol, player, station) {
   if (!patrol || patrol.alive === false || patrol.type !== 'ship' || !patrol.pos || !player || !player.pos) return false;
   if (currentSectorId(state) !== LAWFUL_INSPECTION_SECTOR_ID || patrol.factionId !== LAWFUL_INSPECTION_FACTION_ID) return false;
   const data = patrol.data || {};
@@ -7629,7 +7634,7 @@ function isEligibleHeliosInspectionPatrol(state, patrol, player) {
     || !durableInspectionWorldRecordId(data.worldRecordId)) return false;
   const homeSectorId = patrol.homeSectorId || data.homeSectorId || data.sectorId || null;
   if (homeSectorId && homeSectorId !== LAWFUL_INSPECTION_SECTOR_ID) return false;
-  const playerProtection = protectedStationAt(state, player);
+  const playerProtection = station || protectedStationAt(state, player);
   const patrolProtection = protectedStationAt(state, patrol);
   return playerProtection?.stationId === LAWFUL_INSPECTION_STATION_ID
     && patrolProtection?.stationId === LAWFUL_INSPECTION_STATION_ID;
