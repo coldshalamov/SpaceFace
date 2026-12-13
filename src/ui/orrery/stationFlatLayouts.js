@@ -7,6 +7,7 @@
 // sheet sits above all of them. It is kept last in <head> (a tab sheet injected later moves it back to the end) and
 // its selectors carry eight :root pseudo-classes, so a rule here wins against any tab rule of the same shape
 // without repeating class names. Geometry is desktop-only; colour and flatness hold on every size.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-station-flat';
@@ -305,16 +306,15 @@ ${S} .sfs__name { color:${MUTE} !important; }
 export function injectOrreryStationFlat(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (typeof doc.getElementById === 'function' && doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  // ensureStyle returns null when the sheet is already in this document: its keep-last observer is
+  // already watching <head>, so a second station or ship-screen mount must not stack another one.
+  const sheet = ensureStyle(doc, STYLE_ID, CSS);
+  if (!sheet) return;
   // a tab sheet injected the first time its tab renders lands after this one; move back to the end so the
   // flat system stays the top layer at equal specificity
-  const keepLast = () => { if (style.parentElement === doc.head && style.nextElementSibling) doc.head.appendChild(style); };
+  const keepLast = () => { if (sheet.parentElement === doc.head && sheet.nextElementSibling) doc.head.appendChild(sheet); };
   if (typeof MutationObserver === 'function') {
-    new MutationObserver((records) => { if (records.some(r => [...r.addedNodes].some(n => n !== style && n.nodeName === 'STYLE'))) keepLast(); })
+    new MutationObserver((records) => { if (records.some(r => [...r.addedNodes].some(n => n !== sheet && n.nodeName === 'STYLE'))) keepLast(); })
       .observe(doc.head, { childList: true });
   }
 }
