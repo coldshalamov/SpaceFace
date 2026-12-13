@@ -77,7 +77,7 @@ export function createDeterministicEventTrace(bus, state, options = {}) {
       type,
       // ship:thrust is every powered flight frame — sorted Object.keys walk dominated quiet
       // sanitizePayload self time. Typed fast path keeps identical JSON key order.
-      payload: (type === 'ship:thrust' && THRUST_TRACE_SANITIZE_FAST)
+      payload: type === 'ship:thrust'
         ? sanitizeThrustPayload(payload)
         : sanitizePayload(payload),
     };
@@ -114,17 +114,6 @@ export function createDeterministicEventTrace(bus, state, options = {}) {
       }
     },
   };
-}
-
-let THRUST_TRACE_SANITIZE_FAST = true;
-
-/** Bench-only: restore sorted Object.keys sanitize for ship:thrust A/B. */
-export function setThrustTraceSanitizeFastForBench(enabled) {
-  THRUST_TRACE_SANITIZE_FAST = enabled !== false;
-}
-
-export function getThrustTraceSanitizeFastForBench() {
-  return THRUST_TRACE_SANITIZE_FAST !== false;
 }
 
 /**

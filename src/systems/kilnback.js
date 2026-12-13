@@ -17,9 +17,6 @@ let KILNBACK_BIND_SCAN_LATCH = true;
 export function setKilnbackBindScanLatchForBench(enabled) {
   KILNBACK_BIND_SCAN_LATCH = enabled !== false;
 }
-export function getKilnbackBindScanLatchForBench() {
-  return KILNBACK_BIND_SCAN_LATCH !== false;
-}
 const BIND_SCAN_RESCAN_TICKS = 30;
 // data.lootTableId is a spawn-spec stamp (never post-spawn on a live entity), so an unbound
 // carrier can only appear via an indexed append/remove or a ship->wreck retype — the retype

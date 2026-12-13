@@ -94,14 +94,6 @@ import {
 
 // Quiet parked craft still paid full RCS/gimbal/bell/haul springs every closure tick.
 // Settled fast-path keeps zero-G idle breath (Massline UVP) and skips the rest.
-// Bench-only toggle restores the always-full path for A/B.
-let CRAFT_MICROMOTION_SETTLED_SKIP = true;
-export function setCraftMicroMotionSettledSkipForBench(enabled) {
-  CRAFT_MICROMOTION_SETTLED_SKIP = enabled !== false;
-}
-export function getCraftMicroMotionSettledSkipForBench() {
-  return CRAFT_MICROMOTION_SETTLED_SKIP !== false;
-}
 
 const SETTLED_SPRING_EPS = 1e-4;
 const SETTLED_SPEED_MAX = 12;
@@ -2034,8 +2026,7 @@ export function createShipMicroMotionTracker() {
     {
       const speed0 = entity.vel ? Math.hypot(entity.vel.x, entity.vel.z) : 0;
       const boosting0 = !!(entity.flags && entity.flags.boosting);
-      if (CRAFT_MICROMOTION_SETTLED_SKIP
-          && craftCosmeticSettled(rec, entity, options, speed0, boosting0)) {
+      if (craftCosmeticSettled(rec, entity, options, speed0, boosting0)) {
         lastSimTime = simTime;
         if (rec.prevSpeed == null) rec.prevSpeed = speed0;
         rec.prevSpeed = speed0;

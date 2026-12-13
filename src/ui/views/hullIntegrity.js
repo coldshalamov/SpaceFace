@@ -285,9 +285,6 @@ let HULL_INTEGRITY_QUIET_LATCH = true;
 export function setHullIntegrityQuietLatchForBench(enabled) {
   HULL_INTEGRITY_QUIET_LATCH = enabled !== false;
 }
-export function getHullIntegrityQuietLatchForBench() {
-  return HULL_INTEGRITY_QUIET_LATCH !== false;
-}
 
 /** Feed from the existing HUD frame. Returns the retained model for diagnostics; no per-frame subtree replacement. */
 export function updateShipCondition(host, entity, dt = 0, reducedMotion = false, reducedFlash = false) {
