@@ -106,7 +106,10 @@ export function createAnselsDish() {
       };
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('dock:range', (p) => this._onDock(p));
+      // The sector transition owns leaving: sector:exit drops the props, and sector:enter for
+      // anywhere else drops what a chunked enter's drain ticks (still in Helios) set back out.
       on('sector:exit', () => this._drop());
+      on('sector:enter', (p) => { if (p?.sectorId !== ANSELS_DISH_TUNING.sectorId) this._drop(); });
       on('save:loaded', () => this._drop({ removeEntities: false }));
       on('game:new', () => this._resetSession({ removeEntities: false }));
       on('game:newGame', () => this._resetSession({ removeEntities: false }));
@@ -128,8 +131,10 @@ export function createAnselsDish() {
     _drop(opts) {
       const rm = this.helpers?.removeEntity;
       if (opts?.removeEntities !== false && typeof rm === 'function') {
-        for (const id of [this._sillId, this._bellId, this._dishId]) {
-          if (id != null) rm(id);
+        // Only bodies that still carry this plant's stamp: an id from a replaced entity
+        // table may already belong to someone else.
+        for (const [id, stamp] of [[this._sillId, 'plantsPl273Sill'], [this._bellId, 'plantsPl273Bell'], [this._dishId, 'plantsPl273Dish']]) {
+          if (id != null && this._get(id)?.data?.[stamp] === true) rm(id);
         }
       }
       this._sillId = null;

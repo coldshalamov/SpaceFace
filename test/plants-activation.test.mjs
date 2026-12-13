@@ -291,11 +291,13 @@ test('Ansel\'s dish and Colm\'s winch leave with their sector on sector:exit, ar
       rt.update(DT, state);
     }
   };
-  // The sector change exactly as world.enterSector makes it: sector:exit for the old sector,
-  // then the new currentSectorId.
+  // The sector change as world.enterSectorChunked makes it: sector:exit for the old sector,
+  // then the new currentSectorId and sector:enter (the Helios leg below also drains ticks
+  // in between, as free flight and jump tunnels do).
   const travel = (to) => {
     bus.emit('sector:exit', { sectorId: state.world.currentSectorId, continuous: false, noTeleport: false });
     state.world.currentSectorId = to;
+    bus.emit('sector:enter', { sectorId: to, continuous: false, noTeleport: false });
   };
   const live = (flag) => state.entityList.filter((e) => e.data && e.data[flag] === true);
   const kind = (k) => state.entityList.filter((e) => e.data && e.data.storyPropKind === k);
@@ -308,9 +310,15 @@ test('Ansel\'s dish and Colm\'s winch leave with their sector on sector:exit, ar
     assert.equal(live('plantsPl273Bell').length, 1, 'the bell stands by the sill');
     assert.equal(live('plantsPl273Dish').length, 1, 'the night dish is on the sill');
 
-    travel(TWO_ROPES_TUNING.sectorId);
+    bus.emit('sector:exit', { sectorId: 'sector_helios_prime', continuous: false, noTeleport: false });
     assert.equal(live('plantsPl273Sill').length + live('plantsPl273Bell').length + live('plantsPl273Dish').length, 0,
       'sector:exit takes the sill, bell and dish away with you');
+    run(); // a free-flight handoff drains for a while still inside Helios
+    assert.equal(live('plantsPl273Sill').length, 1, 'still in Helios while the enter drains: the sill is set back out');
+    state.world.currentSectorId = TWO_ROPES_TUNING.sectorId;
+    bus.emit('sector:enter', { sectorId: TWO_ROPES_TUNING.sectorId, continuous: true, noTeleport: true });
+    assert.equal(live('plantsPl273Sill').length + live('plantsPl273Bell').length + live('plantsPl273Dish').length, 0,
+      'arriving anywhere else takes them away again');
     run();
     assert.equal(calls.dish, 0, 'out of Helios the dish plant is not called');
     assert.ok(calls.ropes > 0, 'the Well calls the winch plant');
