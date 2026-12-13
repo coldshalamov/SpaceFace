@@ -355,13 +355,11 @@ export function offerCardLines(offer, state) {
     // buyer's two questions — WHICH hardpoint, and what happens to what's there (a swap keeps
     // the old part as a spare; ships.fitModule is the authority).
     ? offer.slotLabel
-    : Array.isArray(offer.consumes) && offer.consumes.length
-      ? `Uses up ${offer.consumes.map(fittingName).join(' + ')}. Installs in slot ${offer.slotIndex + 1}.`
-      : offer.replaces
-        ? offer.replacesTrial
-          ? `Replaces borrowed ${offer.replacesName || fittingName(offer.replaces)} in slot ${offer.slotIndex + 1}. The loan ends.`
-          : `Replaces ${offer.replacesName || fittingName(offer.replaces)} in slot ${offer.slotIndex + 1}. The old part goes to your spares.`
-        : Number.isInteger(offer.slotIndex) ? `Installs in empty slot ${offer.slotIndex + 1}.` : '';
+    : offer.replaces
+      ? offer.replacesTrial
+        ? `Replaces borrowed ${offer.replacesName || fittingName(offer.replaces)} in slot ${offer.slotIndex + 1}. The loan ends.`
+        : `Replaces ${offer.replacesName || fittingName(offer.replaces)} in slot ${offer.slotIndex + 1}. The old part goes to your spares.`
+      : Number.isInteger(offer.slotIndex) ? `Installs in empty slot ${offer.slotIndex + 1}.` : '';
   const innate = state?.entities?.get?.(state.playerId)?.data?.weapons
     ?.find(w => w.intrinsic && w.slotIndex === offer.slotIndex);
   if (innate && !offer.replaces && offer.kind !== 'hull' && offer.kind !== 'service') {
@@ -2559,7 +2557,6 @@ export const crucibleDraftScreen = {
     const status = offer.purchaseStatus;
     const fitted = offer.purchased && (!status || status === 'Fitted');
     const card = el('button', 'sf-cru-card sf-cru-card--dealt');
-    card.classList.toggle('sf-cru-card--evo', offer.kind === 'evolution');
     card.type = 'button';
     card.dataset.offerId = offer.id;
     const glyph = equipmentPlate(offer, card.ownerDocument || globalThis.document);
@@ -2618,7 +2615,6 @@ export const crucibleDraftScreen = {
     (this._kitCards ||= []).push(kc);
     const root = kc.root;
     root.classList.add('sf-cru-card');
-    root.classList.toggle('sf-cru-card--evo', offer.kind === 'evolution');
     root.type = 'button';
     root.dataset.offerId = offer.id;
     const thumb = itemThumbElement(offer, { size: 'hero', className: 'orr-rearm-card-thumb', showCrest: true }, doc) || equipmentSvg(offer);
@@ -2664,8 +2660,6 @@ export const crucibleDraftScreen = {
     const status = offer.purchaseStatus;
     const fitted = offer.purchased && (!status || status === 'Fitted');
     const card = el('button', 'sf-cru-card');
-    // S15: a synthesis is the room's only golden row — it consumed your build to exist.
-    card.classList.toggle('sf-cru-card--evo', offer.kind === 'evolution');
     const visualShop = ctx.state?.run?.ruleset === 'swarm' && !!this._visualArmory;
     const doc = card.ownerDocument || globalThis.document;
     const thumb = itemThumbElement(offer, {

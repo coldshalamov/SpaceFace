@@ -141,10 +141,10 @@ test('live gear draft verbs validate, and retired trait verbs like Twin validate
       `catalog verb ${JSON.stringify(verb)} must validate`,
     );
   }
-  // fh2-feel-swarm-curve-09b took the trait rows off the Bench. The verbs below name run-modifier
-  // records that older saves still carry, so the validator keeps speaking them for those saves
-  // while no live card deals them any more.
-  const retired = ['Bank', 'Punch', 'Fork', 'Twin', 'Weight', 'Short', 'Freeze', 'Fan'];
+  // fh2-feel-swarm-curve-09b took the trait rows and the named-synthesis recipes off the Bench.
+  // The verbs below name run-modifier records that older saves still carry, so the validator
+  // keeps speaking them for those saves while no live card deals them any more.
+  const retired = ['Bank', 'Punch', 'Fork', 'Twin', 'Weight', 'Short', 'Freeze', 'Fan', 'Evolve'];
   for (const verb of retired) {
     assert.ok(RUN_MODIFIER_VERBS.includes(verb), `legacy verb ${JSON.stringify(verb)} still validates`);
     assert.equal(catalogVerbs.has(verb), false, `legacy verb ${JSON.stringify(verb)} is retired from the shelf`);

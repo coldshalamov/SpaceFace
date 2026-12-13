@@ -178,16 +178,14 @@ test('the armory screen shows dealt cards and keeps the shelf behind Browse all'
     const shelfRows = findAll(screen._cards, (n) => n.classList && n.classList.contains('sf-cru-card'));
     assert.equal(shelfRows.length, 5, 'the catalog lists every row');
 
-    // S15 — a synthesis row wears the room's only gold: the card that consumed the build's own
-    // parts must read as the super-card it is, dealt or shelved.
-    const golden = mkOffer('evo1', { kind: 'evolution', verb: 'Evolve' });
-    offers.push(golden);
+    // fh2-feel-swarm-curve-09b — the Bench sells gear only: no synthesis row ever wears the
+    // room's gold again, and no offer kind turns a row golden.
+    const plainOffer = mkOffer('g1', { defId: 'mod_snap_whip_s', kind: 'weapon', verb: 'Reel' });
+    offers.push(plainOffer);
     repaint();
-    const evoRow = findAll(screen._cards, (n) => n.dataset && n.dataset.offerId === 'evo1')[0];
-    assert.ok(evoRow, 'the synthesis row renders on the shelf');
-    assert.equal(evoRow.classList.contains('sf-cru-card--evo'), true, 'and it is gold');
-    const plainRow = findAll(screen._cards, (n) => n.dataset && n.dataset.offerId === 's1')[0];
-    assert.equal(plainRow.classList.contains('sf-cru-card--evo'), false, 'a plain card is not');
+    const plainRow = findAll(screen._cards, (n) => n.dataset && n.dataset.offerId === 'g1')[0];
+    assert.ok(plainRow, 'a plain gear row renders on the shelf');
+    assert.equal(plainRow.classList.contains('sf-cru-card--evo'), false, 'no row is golden — the synthesis gold left with the recipes');
   } finally {
     globalThis.document = savedDocument;
   }
