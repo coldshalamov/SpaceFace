@@ -2477,9 +2477,11 @@ export function createHud(ctx, alerts) {
     }
     publishClusterReserve();
   }
-  // FH2-HEAVY-HOLD: one plain line under the speed dial's reading — the live stop
-  // distance when it no longer fits before the nearest gate or rock. Painted by the
-  // readouts job (updateHeavyHoldWarning); hidden whenever the stop fits.
+  // FH2-HEAVY-HOLD: the live stop distance, shown only when it no longer fits before the
+  // nearest gate or rock, as two rows ("Stop … m" over "rock … m"). It takes the Line Ratchet's
+  // hub while it shows: flightCluster.js seats the red plate inside the teeth, clear of the key
+  // row, and hides the hub's class reading under it. Painted by the readouts job
+  // (updateHeavyHoldWarning); hidden whenever the stop fits.
   const heavyStopEl = document.createElement('div');
   heavyStopEl.className = 'sf-heavy-stop';
   heavyStopEl.hidden = true;
@@ -2487,11 +2489,11 @@ export function createHud(ctx, alerts) {
   heavyStopEl.style.fontSize = 'max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1)))';
   heavyStopEl.style.fontWeight = '600';
   heavyStopEl.style.color = '#ff8a70';
-  heavyStopEl.style.whiteSpace = 'nowrap';
+  heavyStopEl.style.whiteSpace = 'pre';
   heavyStopEl.style.textAlign = 'center';
   heavyStopEl.style.textShadow = '0 0 1px rgb(3 4 7 / .95), 0 0 3px rgb(3 4 7 / .85), 0 0 9px rgb(3 4 7 / .6)';
   const heavyStopSeat = (orreryCluster && orreryCluster.host
-    ? (orreryCluster.host.querySelector('.orr-speeddial__read') || orreryCluster.host.firstElementChild || orreryCluster.host)
+    ? orreryCluster.host.querySelector('.orr-cluster')
     : null) || root;
   heavyStopSeat.appendChild(heavyStopEl);
   // The context strip's box feeds the edge-arrow obstacle set (D240): its height follows content
@@ -5191,7 +5193,8 @@ export function createHud(ctx, alerts) {
   function updateHeavyHoldWarning(p) {
     if (!heavyStopEl) return;
     const line = p ? heavyHoldWarningLine(state, p) : null;
-    setText(heavyStopEl, line || '');
+    // one row per distance: the plate sits inside the ratchet's hub, which is taller than wide
+    setText(heavyStopEl, line ? line.replace(' · ', '\n') : '');
     setHidden(heavyStopEl, !line);
   }
 

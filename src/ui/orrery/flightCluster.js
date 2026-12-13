@@ -112,15 +112,22 @@ const CSS = `
   width:max-content; max-width:240px; padding:2px 8px; background:rgb(8 14 20 / .78); border-left:2px solid #ff644c;
   pointer-events:none; animation:none !important; }
 .orr-cluster__next[hidden] { display:none !important; }
-/* The heavy-stop cue ("Stop 340 m · rock 210 m"): hud.js seats it in this root. It reads as a red
-   stencil plate across the foot of the Line Ratchet's hub, where the eye already checks the
-   instrument. On the visor it starts at the cluster's own left edge, so the plate never runs off
-   the screen on the small ratchet of a narrow or short window. */
-.orr-cluster > .sf-heavy-stop { position:absolute; z-index:2; left:${RATCHET_AT.x}px; top:${RATCHET_AT.y + 74}px; transform:translateX(-50%);
-  padding:2px 10px; border:1px solid rgb(255 100 76 / .6); border-radius:2px; pointer-events:none;
-  background:linear-gradient(180deg, rgb(52 14 10 / .9), rgb(24 6 4 / .9)); box-shadow:0 2px 8px rgb(0 0 0 / .45); }
-.orr-cluster--visor > .sf-heavy-stop { left:0; transform:none; top:calc(var(--visor-dial-size, 194px) * .7); }
+/* The heavy-stop cue ("Stop 340 m" over "rock 210 m"): hud.js seats it in this root. While it shows
+   it takes the Line Ratchet's hub: a red-lit riveted plate centred inside the escapement, clear of
+   the teeth and of the key row that runs under the ratchet's open foot, and the hub's class reading
+   steps out from under it. The rows are set condensed so the plate fits the hub of the 1280-wide
+   ratchet too. */
+.orr-cluster > .sf-heavy-stop { position:absolute; z-index:3; left:${RATCHET_AT.x}px; top:${RATCHET_AT.y}px; transform:translate(-50%, -50%);
+  padding:3px 8px; line-height:1.15; border:1px solid rgb(255 100 76 / .72); border-radius:9px; pointer-events:none;
+  font-variation-settings:"wght" 650, "wdth" 72; letter-spacing:.01em;
+  background:
+    radial-gradient(circle at 6px 50%, rgb(255 138 112 / .75) 0 1.3px, transparent 1.8px),
+    radial-gradient(circle at calc(100% - 6px) 50%, rgb(255 138 112 / .75) 0 1.3px, transparent 1.8px),
+    linear-gradient(180deg, rgb(52 14 10 / .94), rgb(22 6 4 / .94));
+  box-shadow:0 0 0 1px rgb(0 0 0 / .5), 0 0 10px rgb(255 80 60 / .32), 0 2px 8px rgb(0 0 0 / .45); }
+.orr-cluster--visor > .sf-heavy-stop { left:calc(var(--visor-dial-size, 194px) / 2); top:calc(var(--visor-dial-size, 194px) / 2); }
 .orr-cluster > .sf-heavy-stop[hidden] { display:none; }
+.orr-cluster:has(> .sf-heavy-stop:not([hidden])) .orr-ratchet__read { visibility:hidden; }
 .orr-cluster__read { position:absolute; display:flex; flex-direction:column; gap:3px; }
 .orr-cluster__read .orr-value { font-size:15px; }
 .orr-cluster__heat-slots { display:flex; gap:3px; margin-top:1px; }
