@@ -1,22 +1,15 @@
 // Rescue-opening proof (PQ-163.00): the tow-rig opening on a fixed seed.
 //
-// Drives the REAL onboarding system over the event bus on seed 47: staging is
-// deterministic, the drill rail is untouched (B0 still thrust), and the funnel records
-// complete/fail per beat. No invented percentages — the funnel events are the deliverable.
+// Drives the REAL onboarding system over the event bus on seed 47: staging is deterministic, the
+// rail opens on the rope beat, and the swing (rock through the wreck) is the opening's one rescue
+// verb, opened behind the rope beat (onboarding.js RESCUE_PREREQ_ROUTE). The funnel records
+// complete/fail per beat; a failed swing restages its rock and retries without a wall. No invented
+// percentages — the funnel events are the deliverable.
 //
-// The shove beat is completed here by leftover production routeDamage against a leftover
-// hittable scout, fed the leftover packet leftover `buildWeaponDamagePacket` builds from the
-// leftover authored `wpn_pulse_laser_s` def. The combatPhysics port applies Δv = J/m — the
-// leftover magnitude (84) and the leftover mass (16) are read out of leftover production data,
-// not written here. Fail/escape/destroyed coverage stays. Whip remains a live untaught escape.
-//
-// WHAT THIS FILE CANNOT SEE, and what the receipt says out loud:
-//   1. The leftover ~118 wu the leftover scout must cross to reach the leftover wall is set by
-//      hand (`scout.pos = asteroid.pos + 40`). What is proven is leftover packet admission and
-//      the leftover speed the leftover gun raises — never the leftover crossing.
-//   2. `impulseApplied` here is guaranteed by this file's own port. Production routes to
-//      SG-02's applyImpulse, which returns false without a live dynamic Rapier record; a node
-//      test can never observe that leftover `physics_rejected`.
+// The shove and grab verbs are no longer reached by the rail, but the staged scout is still a real
+// body: the LIVE GATE below pins that the starter gun's production damage packet moves it by
+// Δv = J/m (this file's applyImpulse port; production routes to SG-02's Rapier owner, which a node
+// test cannot observe).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -29,25 +22,20 @@ import { makeEntity } from '../src/core/entity.js';
 import { mulberry32 } from '../src/core/rng.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
-import { FLIGHT_DRILL_BEATS } from '../src/onboarding/flightDrill.js';
 import {
   RESCUE_BEATS,
-  RESCUE_GATE,
   RESCUE_ORDER,
-  RESCUE_PREREQ,
   RESCUE_PROOF_SEED,
   RESCUE_SHOVE_PROOF_SPEED_WU,
   freshRescueState,
   makeRescueCastSpecs,
   rescueBeatLine,
-  rescuePodAtBeacon,
   rescueRangeRungId,
   rescueRockHitDerelict,
-  rescueScoutAtAsteroid,
 } from '../src/onboarding/rescueOpening.js';
 import { RESCUE_BEAT_LINES } from '../src/ui/hudAttention.js';
 import { resolveRescueEntryRung } from '../src/ui/screens/range.js';
-import { onboarding } from '../src/systems/onboarding.js';
+import { BEATS, onboarding } from '../src/systems/onboarding.js';
 
 // ── Minimal DOM stub: the system builds its status panel on the presentation route. ──────
 function stubElement() {
@@ -246,129 +234,24 @@ function shoveScoutWithStarterGun(state, attacker, scout, shots = 4) {
   return results;
 }
 
-// Drive the drill rail forward to the DONE of the named beat (mirrors the drill's own
-// proof). Resumes where the last call stopped: the drill retires old training actors on
-// trainer spawn, and an open rescue verb gates its drill beat, so replaying from thrust
-// would fight both. Rescue verbs are completed explicitly in the gaps between calls.
-// Production route order (onboarding.js BEATS): thrust/brake open cold, the tether attach
-// leads the story beats, and the firing drills sit behind the first dock (OPENING-1 — the
-// driver walks the same order the player now meets).
-// Demo route (2026-11-23): the throw hands to the berth before the raid, so the driver docks once.
-const DRILL_KEYS = ['tether', 'berth', 'raid', 'claimed', 'seam', 'dock', 'thrust', 'brake', 'marker', 'focus', 'burst', 'disengage'];
-function driveDrillTo(h, beatKey) {
-  const st = h.state;
-  const player = st.entities.get(st.playerId);
-  const sys = h.sys;
-  const derelictOf = () => st.entities.get(sys._derelictId);
-  const trainerOf = () => (sys._trainerId != null ? st.entities.get(sys._trainerId) : null);
-
-  const step = (key) => {
-    if (key === 'thrust') {
-      player.vel.x = 41;
-      tick(h);
-    } else if (key === 'brake') {
-      player.vel.x = 0;
-      player.vel.z = 0;
-      tick(h);
-    } else if (key === 'marker') {
-      tick(h); // enters marker, spawns the trainer
-      const trainer = trainerOf();
-      assert.ok(trainer, 'marker lesson must stage its trainer');
-      trainer.pos.x = player.pos.x + 100;
-      trainer.pos.z = player.pos.z;
-      tick(h);
-    } else if (key === 'focus') {
-      const trainer = trainerOf();
-      assert.ok(trainer, 'focus lesson needs its trainer');
-      h.bus.emit('flybyFocus:start', { targetId: trainer.id });
-      tick(h);
-    } else if (key === 'tether') {
-      tick(h); // the route opens on the tether beat: one tick stages its derelict
-      const derelict = derelictOf();
-      assert.ok(derelict, 'tether lesson must stage its derelict');
-      st.player.targetId = derelict.id;
-      h.bus.emit('tether:latched', { targetId: derelict.id });
-      h.bus.emit('tether:reel', { targetId: derelict.id, before: 80, after: 58 });
-      h.bus.emit('tether:released', { targetId: derelict.id });
-      tick(h);
-    } else if (key === 'burst') {
-      player.data.weapons[0]._heat = 36;
-      for (let i = 0; i < 3; i++) {
-        h.bus.emit('combat:fire', { ownerId: player.id, weaponId: 'pulse_laser_s' });
-      }
-      player.data.weapons[0]._heat = 2;
-      tick(h);
-    } else if (key === 'berth') {
-      // The first dock at Helios completes the berth; the raid waits behind it.
-      advanceTime(h);
-      tick(h);
-      h.bus.emit('dock:docked', { stationId: 'station_helios' });
-      assert.ok(h.state.onboarding.beatDoneAt.berth != null, 'docking at Helios completes the berth');
-      tick(h);
-    } else if (key === 'raid') {
-      // The raid beat: latch the staged raider, fling him, and the throw-kill resolves it.
-      advanceTime(h);
-      tick(h);
-      const raid = h.state.onboarding.raid;
-      assert.ok(raid && raid.ids.raider != null, 'raid lesson stages its raider');
-      const raider = h.state.entities.get(raid.ids.raider);
-      raider.vel.x = 200;
-      h.bus.emit('tether:latched', { targetId: raider.id });
-      h.bus.emit('tether:released', { targetId: raider.id });
-      h.bus.emit('entity:killed', { id: raider.id, killerId: st.entities.get(st.playerId).id, type: 'ship' });
-      tick(h);
-    } else if (key === 'disengage') {
-      const trainer = trainerOf();
-      assert.ok(trainer, 'disengage lesson needs its trainer');
-      trainer.pos.x = player.pos.x + 901;
-      trainer.pos.z = player.pos.z;
-      tick(h);
-    } else if (key === 'claimed') {
-      advanceTime(h);
-      tick(h);
-      const claimed = h.state.onboarding.claimed;
-      assert.ok(claimed && claimed.ids.pickups.length >= 1, 'claimed lesson stages its spill');
-      h.bus.emit('pickup:collected', {
-        pickupId: claimed.ids.pickups[0],
-        collectorId: h.state.playerId,
-        kind: 'cargo',
-        amount: 4,
-        commodityId: 'cmdty_salvage_electronics',
-        pos: { x: h.state.entities.get(h.state.playerId).pos.x, z: h.state.entities.get(h.state.playerId).pos.z },
-      });
-      tick(h);
-    } else if (key === 'seam') {
-      // OPENING-1: the seam lesson sits ahead of the first dock and mines the rock the rail
-      // bound at entry — a real mining:yield at its position is the authored SAMPLE receipt.
-      const rock = sys._miningRockId != null ? st.entities.get(sys._miningRockId) : null;
-      assert.ok(rock, 'seam lesson must stage its mining rock');
-      h.bus.emit('mining:yield', {
-        minerId: st.playerId,
-        commodityId: 'cmdty_ore_iron',
-        qty: 3, // SEAM_ORE_TARGET — the authored SAMPLE count
-        pos: { x: rock.pos.x, z: rock.pos.z },
-      });
-      tick(h);
-    } else if (key === 'dock') {
-      h.bus.emit('dock:docked', { stationId: 'station_helios' });
-      tick(h);
-    }
-  };
-
-  const start = h._drivenIdx || 0;
-  const target = DRILL_KEYS.indexOf(beatKey);
-  assert.ok(target >= start, `drill driver cannot rewind to ${beatKey}`);
-  for (let i = start; i <= target; i++) {
-    const key = DRILL_KEYS[i];
-    step(key);
-    advanceTime(h);
-    tick(h);
-    assert.ok(st.onboarding.beatDoneAt[key] != null, `drill beat must DONE: ${key}`);
-  }
-  h._drivenIdx = target + 1;
+// The live route to the swing: the rope beat stages its derelict, the first latch and release
+// finish it, and after the silence gate the swing is the current lesson.
+function reachSwing(h) {
+  launchDefaultRoute(h);
+  tick(h);
+  const derelictId = h.sys._derelictId;
+  assert.ok(derelictId != null, 'the rope beat stages its derelict');
+  h.state.player.targetId = derelictId;
+  h.bus.emit('tether:latched', { targetId: derelictId });
+  h.bus.emit('tether:released', { targetId: derelictId });
+  tick(h);
+  assert.ok(h.state.onboarding.beatDoneAt.rope != null, 'the first latch and release finish the rope beat');
+  advanceTime(h);
+  tick(h);
+  assert.equal(h.state.onboarding.rescue.current, 'swing', 'the swing opens behind the rope beat');
 }
 
-// Complete the current rescue verb the honest way the fiction demands.
+// Complete the swing the honest way the fiction demands: the released rock goes through the wreck.
 function completeSwing(h) {
   const rock = rescueActor(h, 'rock');
   const derelict = rescueActor(h, 'derelict');
@@ -384,27 +267,10 @@ function completeSwing(h) {
   tick(h);
 }
 
-function completeGrab(h) {
-  const st = h.state;
-  const player = st.entities.get(st.playerId);
-  const pod = rescueActor(h, 'pod');
-  const beacon = rescueActor(h, 'beacon');
-  assert.ok(pod && beacon, 'the grab needs its pod and its beacon');
-  h.bus.emit('tether:latched', { targetId: pod.id });
-  player.vel.x = 30;
-  player.vel.z = 0;
-  pod.pos.x = beacon.pos.x;
-  pod.pos.z = beacon.pos.z;
-  assert.ok(rescuePodAtBeacon(pod, beacon), 'the proof setup is a genuine delivery');
-  tick(h);
-}
-
 // ── Contract ──────────────────────────────────────────────────────────────────────────────
-test('rescue contract: three verbs in order, one line each, drill-gated, range-backed', () => {
+test('rescue contract: three verbs in order, one line each, range-backed', () => {
   assert.deepEqual(RESCUE_ORDER, ['swing', 'shove', 'grab']);
   assert.deepEqual(RESCUE_BEATS.map((b) => b.key), RESCUE_ORDER);
-  assert.deepEqual(RESCUE_PREREQ, { swing: 'tether', shove: 'burst', grab: 'disengage' });
-  assert.deepEqual(RESCUE_GATE, { swing: 'burst', shove: 'disengage', grab: 'seam' });
   for (const key of RESCUE_ORDER) {
     const line = rescueBeatLine(key);
     assert.ok(line, `rescue beat needs its verb line: ${key}`);
@@ -424,18 +290,15 @@ test('rescue contract: three verbs in order, one line each, drill-gated, range-b
   assert.deepEqual(JSON.parse(JSON.stringify(freshRescueState())), freshRescueState());
 });
 
-test('drill rail untouched: B0 is still thrust and the flight drill keeps its order', () => {
-  assert.deepEqual(
-    FLIGHT_DRILL_BEATS.map((beat) => beat.key),
-    ['thrust', 'brake', 'marker', 'focus', 'tether', 'burst', 'disengage'],
-  );
+test('the rail opens on the rope beat and no rescue verb speaks before it is done', () => {
   const h = bootRescue();
   launchDefaultRoute(h);
   tick(h);
-  assert.equal(h.state.onboarding.currentBeat, 0, 'B0 still opens the rail');
+  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'rope', 'the rope beat opens the rail');
   const lines = tutorialLines(h);
-  assert.ok(lines.length >= 1, 'B0 speaks once');
-  assert.ok(!lines.some((t) => t === rescueBeatLine('swing')), 'no rescue verb before its drill prereq');
+  assert.ok(lines.length >= 1, 'the rope beat speaks');
+  assert.equal(h.state.onboarding.rescue.current, null, 'no rescue verb is current before the rope beat is done');
+  assert.ok(!lines.some((t) => t === rescueBeatLine('swing')), 'no rescue verb before its prereq');
 });
 
 test('staging is deterministic on the fixed seed and stages a towable tableau', () => {
@@ -525,24 +388,15 @@ test('harness boots with a scenario payload never stage the rescue (golden-safe)
   assert.deepEqual(h.seen.rescue, [], 'no funnel events on a harness boot');
 });
 
-test('the three beats DONE on the fixed seed: swing, gun-shove, and grab in play', () => {
+test('the swing opens behind the rope beat, owns the marker, and the rock through the wreck completes it', () => {
   const h = bootRescue();
-  launchDefaultRoute(h);
+  reachSwing(h);
   const st = h.state;
-  const player = st.entities.get(st.playerId);
-
-  driveDrillTo(h, 'tether');
-  // The swing opens in the tether gap and gates the burst: one verb at a time.
-  assert.equal(st.onboarding.rescue.current, 'swing');
   const latchLine = st.nav.waypoint.reason;
   assert.match(latchLine, /^Rope the loose rock/);
-  assert.equal(tutorialLines(h).at(-1), latchLine);
+  assert.equal(tutorialLines(h).at(-1), latchLine, 'the tracker and the voice say the same line');
   assert.equal(st.nav.waypoint.markerId, 'rescue:swing');
-  const gatedBeat = st.onboarding.currentBeat;
-  tick(h);
-  assert.equal(st.onboarding.currentBeat, gatedBeat, 'the burst waits for the swing');
 
-  // Latch the rock, winch tight, cut — then the rock does the work through the wreck.
   const pickupsBefore = h.spawned.filter((e) => e.type === 'pickup').length;
   completeSwing(h);
   assert.equal(st.onboarding.rescue.beats.swing.state, 'done');
@@ -550,93 +404,12 @@ test('the three beats DONE on the fixed seed: swing, gun-shove, and grab in play
   assert.ok(h.spawned.filter((e) => e.type === 'pickup').length >= pickupsBefore + 2,
     'the vacuum shows itself: scrap shakes loose');
   const swingDone = h.seen.rescue.find((e) => e.event === 'rescue:beat' && e.beat === 'swing');
-  assert.deepEqual(
-    { beat: swingDone.beat, result: swingDone.result },
-    { beat: 'swing', result: 'complete' },
-  );
-
-  // Silence, then the drill resumes and the burst opens the shove.
-  advanceTime(h);
-  tick(h);
-  driveDrillTo(h, 'burst');
-  assert.equal(st.onboarding.rescue.current, 'shove');
-  assert.equal(tutorialLines(h).at(-1), rescueBeatLine('shove'));
-  assert.equal(st.nav.waypoint.markerId, 'rescue:shove');
-  const trainer = st.entities.get(h.sys._trainerId);
-  assert.ok(trainer && trainer.flags.invuln, 'gunnery trainer stays leftover invuln');
-  assert.equal(trainer._invulnUntil, Infinity);
-
-  // Taught verb: leftover production routeDamage walks leftover scout speed to the
-  // leftover 12 wu/s proof, then leftover contact completes leftover combat:shove.
-  const scout = rescueActor(h, 'scout');
-  const asteroid = rescueActor(h, 'asteroid');
-  const hits = shoveScoutWithStarterGun(st, player, scout, 4);
-  for (const result of hits) {
-    assert.equal(result.ok, true, 'starter-gun packets land on the leftover scout');
-    assert.notEqual(result.reason, 'target_invulnerable');
-    assert.equal(result.impulseApplied, true, 'leftover applyImpulse accepted the leftover packet');
-  }
-  const gunSpeed = Math.hypot(scout.vel.x, scout.vel.z);
-  assert.ok(gunSpeed >= RESCUE_SHOVE_PROOF_SPEED_WU, 'starter-gun impulse reaches leftover shove speed');
-  scout.pos.x = asteroid.pos.x + 40;
-  scout.pos.z = asteroid.pos.z;
-  assert.ok(rescueScoutAtAsteroid(scout, asteroid), 'gun-raised leftover speed plus leftover contact');
-  tick(h);
-  assert.equal(st.onboarding.rescue.beats.shove.state, 'done');
-  assert.equal(h.seen.shove.length, 1, 'the rail emits leftover combat:shove from leftover gun contact');
-  assert.equal(h.seen.shove[0].targetId, scout.id);
-
-  // Silence, disengage, and the grab opens with the pod as the mark.
-  advanceTime(h);
-  tick(h);
-  driveDrillTo(h, 'disengage');
-  assert.ok(st.onboarding.beatDoneAt.disengage != null);
-  assert.equal(st.onboarding.rescue.current, 'grab');
-  assert.equal(tutorialLines(h).at(-1), rescueBeatLine('grab'));
-  assert.equal(st.nav.waypoint.markerId, 'rescue:grab');
-
-  // Latch the pod and run it home at speed.
-  assert.match(st.nav.waypoint.label, /Escape Pod/, 'unlatched: the pod is the mark');
-  completeGrab(h);
-  assert.equal(st.onboarding.rescue.beats.grab.state, 'done');
-  assert.equal(st.onboarding.rescue.completed, true);
-  const complete = h.seen.rescue.find((e) => e.event === 'rescue:complete');
-  assert.ok(complete, 'the funnel closes with rescue:complete');
-  assert.deepEqual(complete.beats, ['swing', 'shove', 'grab']);
-
-  // One voice the whole way: exactly one line per verb, each the beat's verb.
-  const lines = tutorialLines(h);
-  const rescueLines = lines.filter((t) => t === latchLine || Object.values(RESCUE_BEAT_LINES).includes(t));
-  assert.deepEqual(rescueLines, [latchLine, rescueBeatLine('shove'), rescueBeatLine('grab')]);
+  assert.deepEqual({ beat: swingDone.beat, result: swingDone.result }, { beat: 'swing', result: 'complete' });
 });
 
-test('shove contact predicate fires after starter-gun impulse raises leftover scout speed', () => {
+test('a failed swing records the beat, restages the rock, and retries without a wall', () => {
   const h = bootRescue();
-  launchDefaultRoute(h);
-  driveDrillTo(h, 'tether');
-  completeSwing(h);
-  advanceTime(h);
-  tick(h);
-  driveDrillTo(h, 'burst');
-  assert.equal(h.state.onboarding.rescue.current, 'shove');
-  const player = h.state.entities.get(h.state.playerId);
-  const scout = rescueActor(h, 'scout');
-  const asteroid = rescueActor(h, 'asteroid');
-  const hits = shoveScoutWithStarterGun(h.state, player, scout, 4);
-  assert.equal(hits.every((result) => result.ok && result.impulseApplied), true);
-  scout.pos.x = asteroid.pos.x + 40;
-  scout.pos.z = asteroid.pos.z;
-  assert.ok(rescueScoutAtAsteroid(scout, asteroid), 'leftover gun speed plus leftover contact');
-  tick(h);
-  assert.equal(h.state.onboarding.rescue.beats.shove.state, 'done');
-  assert.equal(h.seen.shove.length, 1);
-});
-
-test('failures record the beat, restage the body, and retry without a wall', () => {
-  const h = bootRescue();
-  launchDefaultRoute(h);
-  driveDrillTo(h, 'tether');
-  assert.equal(h.state.onboarding.rescue.current, 'swing');
+  reachSwing(h);
 
   // The rock is destroyed mid-swing: fail, fresh rock, same verb still current.
   const rockId = h.state.onboarding.rescue.ids.rock;
@@ -651,34 +424,10 @@ test('failures record the beat, restage the body, and retry without a wall', () 
   assert.match(tutorialLines(h).at(-1), /^Rope the loose rock/, 'the retry re-speaks the latch');
 
   // Finish the swing after the fail: the funnel carries the fail count.
-  const rock = rescueActor(h, 'rock');
-  const derelict = rescueActor(h, 'derelict');
-  h.bus.emit('tether:latched', { targetId: rock.id });
-  h.bus.emit('tether:reel', { targetId: rock.id, before: 80, after: 40 });
-  h.bus.emit('tether:released', { targetId: rock.id });
-  rock.pos.x = derelict.pos.x + 20;
-  rock.pos.z = derelict.pos.z;
-  rock.vel.x = -30;
-  rock.vel.z = 0;
-  tick(h);
+  completeSwing(h);
   const done = h.seen.rescue.find((e) => e.event === 'rescue:beat' && e.beat === 'swing' && e.result === 'complete');
-  assert.ok(done);
+  assert.ok(done, 'the retried swing completes');
   assert.equal(done.fails, 1);
-
-  // An escaped scout fails the shove and is brought back into the tableau.
-  advanceTime(h);
-  tick(h);
-  driveDrillTo(h, 'burst');
-  const scout = rescueActor(h, 'scout');
-  const player = h.state.entities.get(h.state.playerId);
-  scout.pos.x = player.pos.x + 2000;
-  scout.pos.z = player.pos.z;
-  tick(h);
-  const shoveFail = h.seen.rescue.find((e) => e.event === 'rescue:beat' && e.beat === 'shove' && e.result === 'fail');
-  assert.ok(shoveFail, 'an escaped scout records the fail');
-  const resetScout = rescueActor(h, 'scout');
-  const backInRange = Math.hypot(resetScout.pos.x - player.pos.x, resetScout.pos.z - player.pos.z);
-  assert.ok(backInRange <= 1500, 'the scout is brought back: retry, not wall');
 });
 
 // ── The live gate ────────────────────────────────────────────────────────────────────────
@@ -753,63 +502,6 @@ test('LIVE GATE: the starter gun applies impulse to the staged scout', () => {
 // leftover player who reads "put the scout into the asteroid" as "kill it" can now destroy the
 // leftover lesson body. `_onRescueKilled` has no leftover scout branch — the leftover catch is
 // the 0.2 s leftover resolve tick, which sees no live actor and fails/restages. No leftover wall.
-test('a destroyed scout during the shove fails and restages instead of walling', () => {
-  const h = bootRescue();
-  launchDefaultRoute(h);
-  driveDrillTo(h, 'tether');
-  const rock = rescueActor(h, 'rock');
-  const derelict = rescueActor(h, 'derelict');
-  h.bus.emit('tether:latched', { targetId: rock.id });
-  h.bus.emit('tether:reel', { targetId: rock.id, before: 80, after: 40 });
-  h.bus.emit('tether:released', { targetId: rock.id });
-  rock.pos.x = derelict.pos.x + 20;
-  rock.pos.z = derelict.pos.z;
-  rock.vel.x = -30;
-  tick(h);
-  advanceTime(h);
-  tick(h);
-  driveDrillTo(h, 'burst');
-  assert.equal(h.state.onboarding.rescue.current, 'shove');
-
-  const scoutId = h.state.onboarding.rescue.ids.scout;
-  const asteroidId = h.state.onboarding.rescue.ids.asteroid;
-  const scout = rescueActor(h, 'scout');
-  scout.alive = false;
-  h.bus.emit('entity:killed', { id: scoutId, killerId: h.state.playerId, type: 'drone' });
-  assert.equal(h.state.onboarding.rescue.ids.scout, scoutId,
-    'the leftover killed handler has no leftover scout branch: nothing happens on the event');
-  tick(h);
-
-  const fail = h.seen.rescue.find((e) => e.event === 'rescue:beat' && e.beat === 'shove' && e.result === 'fail');
-  assert.ok(fail, 'the leftover resolve tick records the leftover fail');
-  assert.equal(fail.reason, 'scout lost');
-  assert.equal(h.state.onboarding.rescue.current, 'shove', 'the leftover beat retries: no leftover wall');
-  const fresh = rescueActor(h, 'scout');
-  assert.ok(fresh && fresh.id !== scoutId, 'a leftover fresh scout is staged');
-  assert.equal(!!fresh.flags.invuln, false, 'the leftover restage is leftover hittable too');
-  assert.equal(fresh._invulnUntil, undefined, 'the leftover respawn no longer stamps leftover invuln');
-  assert.equal(tutorialLines(h).at(-1), rescueBeatLine('shove'), 'the leftover verb is re-spoken once');
-
-  // PQ-163.00 receipt leftover, FIXED: the restage no longer re-rolls a whole tableau bearing
-  // from the current player position while the wall stands. The fresh scout is placed back on
-  // the STANDING wall's line at the authored 28 % offset (the same readable "push it along
-  // this line" problem as the first attempt), via the pure rescueSlotRespawnTransform.
-  assert.equal(h.state.onboarding.rescue.ids.asteroid, asteroidId, 'the leftover wall stands');
-  const player = h.state.entities.get(h.state.playerId);
-  const freshAsteroid = h.state.entities.get(asteroidId);
-  const toWallX = freshAsteroid.pos.x - player.pos.x;
-  const toWallZ = freshAsteroid.pos.z - player.pos.z;
-  const wallDist = Math.hypot(toWallX, toWallZ) || 1;
-  const along = ((fresh.pos.x - player.pos.x) * toWallX + (fresh.pos.z - player.pos.z) * toWallZ) / wallDist;
-  const lateral = Math.abs(
-    (fresh.pos.x - player.pos.x) * (-toWallZ / wallDist)
-    + (fresh.pos.z - player.pos.z) * (toWallX / wallDist),
-  );
-  assert.ok(Math.abs(along - wallDist * 0.72) <= 1e-6,
-    `the fresh scout sits on the wall line 28% in from the wall (got ${along.toFixed(1)} of ${(wallDist * 0.72).toFixed(1)})`);
-  assert.ok(lateral <= 1e-6, `the fresh scout does not strand off the wall line (lateral ${lateral.toFixed(1)})`);
-});
-
 test('a kill before its beat never yanks the rail', () => {
   const h = bootRescue();
   launchDefaultRoute(h);
