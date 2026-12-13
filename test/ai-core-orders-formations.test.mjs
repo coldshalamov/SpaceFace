@@ -186,6 +186,23 @@ test('a guard finishes its thrown-body reaction while a Wasp keeps its lane', ()
   assert.equal(brain.records.get(guard.id).dodgeUntil, 0, 'pool reuse clears the previous pilot’s dodge');
 });
 
+test('a thrown slab warns only the pilots in its sweep, breaks ties in source order and clears on deflection', () => {
+  const slab = (id, z) => ({ id, type: 'wreck', alive: true, radius: 15, data: {},
+    pos: { x: 580, z }, vel: { x: -500, z: 0 } });
+  const first = slab(50, 0), second = slab(49, 0), stray = slab(51, 1200);
+  const { brain, wing: [near, far], step } = flight(['choir_zealot', 'choir_zealot'], [first, second, stray]);
+  far.pos.z = 520;
+  step();
+  const rec = brain.records.get(near.id);
+  assert.deepEqual(rec.incoming.map(b => b.id), [first.id, second.id]);
+  assert.equal(rec.dodgeBodyId, first.id);
+  assert.equal(brain.records.get(far.id).incoming.length, 0);
+  first.vel.x = second.vel.x = 500;
+  step();
+  assert.equal(rec.dodgeBodyId, null);
+  assert.equal(rec.incoming.length, 0);
+});
+
 test('a Wasp flanks a rock covering the pilot and warns only after the lane clears', () => {
   const rock = { id: 44, type: 'asteroid', alive: true, collides: true, pos: { x: 110, z: 0 },
     vel: { x: 0, z: 0 }, radius: 42, mass: 500, data: {} };

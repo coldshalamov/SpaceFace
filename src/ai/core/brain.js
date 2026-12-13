@@ -94,6 +94,8 @@ const BOX_SURFACE_RADIUS = 4;
 const TTC_BRAKE_S = 1.5;
 const AVOID_HORIZON_S = 1.1;
 const BODY_SPEED_MIN = 120;
+const DODGE_LOOKAHEAD = 1.2;
+const DODGE_CLEARANCE = 26;
 const AUTH_RETRY_TICKS = 15;
 const SHOT_SPEED_REF = 620;
 const DODGE_WINDUP_TICKS = { light: 6, medium: 18 };
@@ -310,7 +312,7 @@ function newRecord(entity, arch, tick, seed) {
     hzBodies: new Array(HAZARD_SLOTS),
     // dodge
     dodgeUntil: 0, dodgeArmTick: -1, dodgeCooldownUntil: 0, dodgeX: 0, dodgeZ: 0,
-    dodgeBodyId: null, dodgeGeneration: null,
+    dodgeBodyId: null, dodgeGeneration: null, incoming: [],
     fireCheckedTick: -1,
     // the decision-shaped record the shared fire gate reads (mutated, never reallocated)
     fire: {
@@ -341,7 +343,7 @@ export class AICoreBrain {
     this.flightKeys = new Map();
     this.flightCount = 0;
     this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
-    this.bodies = [];
+    this.dodgers = [];
     this.hazardScratch = [];
     this.hazardGaps = new Float64Array(HAZARD_SLOTS);
     this.interest = new Float32Array(CONTEXT_SLOTS);
@@ -359,13 +361,14 @@ export class AICoreBrain {
     this.px = keep(this.px, Float32Array); this.pz = keep(this.pz, Float32Array);
     this.vx = keep(this.vx, Float32Array); this.vz = keep(this.vz, Float32Array);
     this.rad = keep(this.rad, Float32Array);
+    this.mate = keep(this.mate, Uint8Array);
     this.neighborScratch = keep(this.neighborScratch, Int32Array);
     this.cap = cap;
   }
 
   reset() {
     this.records.clear();
-    this.units.length = 0;
+    this.units.length = this.dodgers.length = 0;
     this.stackShips.length = 0;
     this.localCast?.reset();
     this.doctrineRows.length = this.sensorIds.length = this.thinkSlot = 0;
@@ -382,7 +385,7 @@ export class AICoreBrain {
 
   releaseAll(state) {
     for (const [id, rec] of this.records) this._release(id, rec, state);
-    this.units.length = 0;
+    this.units.length = this.dodgers.length = 0;
     this.flightHeads.length = 0;
   }
 
@@ -410,7 +413,7 @@ export class AICoreBrain {
     this.stackShips = cast.stackShips;
     const doctrineRows = this.doctrineRows;
     doctrineRows.length = 0;
-    let sorted = true, anyDodger = false;
+    let sorted = true;
     for (const row of cast.pack) {
       const e = row.entity, arch = row.arch;
       let rec = this.records.get(e.id);
@@ -437,7 +440,6 @@ export class AICoreBrain {
       rec.slotIndex = row.slotIndex;
       if (arch.useDoctrine && !(arch.capital && capitalBossOrder(state, e.id)?.scoreOwnsAttacks)) doctrineRows.push(rec);
       if (units.length && units[units.length - 1].id > rec.id) sorted = false;
-      if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) anyDodger = true;
       units.push(rec);
     }
     if (this.records.size !== units.length) {
@@ -445,14 +447,14 @@ export class AICoreBrain {
     }
     this.flightHeads.length = 0;
     if (!units.length) {
+      this.dodgers.length = 0;
       this.lastStats.units = this.lastStats.thinks = this.lastStats.hazardQueries = this.lastStats.sensorRows = 0;
       return 0;
     }
     this.ctx = ctx;
-    this.ships = ships;
-    this._snapshot(ships, units);
+    this._snapshot(ships, units, playerLive ? player : null);
     if (!sorted) units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    this._collectBodies(state, anyDodger);
+    if (this.maxDodgeRadius >= 0) this._projectBodies(state);
     if (doctrineRows.length) sampleDoctrineRows(doctrineRows, this.sensorIds, this.records, ctx, tick);
     this.lastStats.sensorRows = doctrineRows.length ? this.sensorIds.length : 0;
 
@@ -480,7 +482,7 @@ export class AICoreBrain {
         hazardQueries++;
       }
       if (decide) thinks++;
-      this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, ships, decide);
+      this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, decide);
       if (rec.arch.useDoctrine) rec.frame = null;
     }
     this.lastStats.units = units.length;
@@ -517,12 +519,15 @@ export class AICoreBrain {
     }
   }
 
-  _snapshot(ships, units) {
+  _snapshot(ships, units, player) {
     const n = ships.length;
     if (n > this.cap) this._grow(n);
     const keys = this.flightKeys;
     keys.clear();
     let count = 0, row = 0;
+    this.dodgers.length = n;
+    this.maxDodgeRadius = -1;
+    this.playerRow = -1;
     // Accumulate flight sums alongside the grid before sorting decisions by id.
     for (let i = 0; i < n; i++) {
       const e = ships[i];
@@ -530,8 +535,19 @@ export class AICoreBrain {
       this.px[i] = ok ? e.pos.x : 1e9; this.pz[i] = ok ? e.pos.z : 1e9;
       this.vx[i] = ok && e.vel ? e.vel.x : 0; this.vz[i] = ok && e.vel ? e.vel.z : 0;
       this.rad[i] = ok ? finite(e.radius, 12) : 0;
+      this.mate[i] = e?.data?.ai?.coreOwned === true ? 1 : 0;
+      if (e === player) this.playerRow = i;
+      this.dodgers[i] = null;
       if (row === units.length || units[row].slotIndex !== i) continue;
       const rec = units[row++];
+      const arch = rec.arch;
+      if (arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) {
+        this.dodgers[i] = rec;
+        rec.incoming.length = 0;
+        // Include the actual coordinate rounding error of the Float32 grid.
+        const pad = Math.max(Math.abs(this.px[i] - e.pos.x), Math.abs(this.pz[i] - e.pos.z));
+        this.maxDodgeRadius = Math.max(this.maxDodgeRadius, finite(e.radius, 12) + pad);
+      }
       const ai = e.data.ai;
       const raider = rec.arch.attack === 'flyby';
       const wing = raider ? autoSquadKeyFor(ai) : ai.wingId || ai.squadId || null;
@@ -588,10 +604,10 @@ export class AICoreBrain {
     }
   }
 
-  _collectBodies(state, wanted) {
-    const out = this.bodies;
-    out.length = 0;
-    if (!wanted) return;
+  // Query the ship grid once per fast body. Scatter its swept lane only to
+  // pilots it can reach, in physics order so simultaneous threats keep priority.
+  _projectBodies(state) {
+    const scratch = this.neighborScratch;
     const index = state.entityIndex;
     const rows = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
       && Array.isArray(index.physicsBodies) ? index.physicsBodies : EMPTY;
@@ -601,7 +617,13 @@ export class AICoreBrain {
       const s2 = b.vel.x * b.vel.x + b.vel.z * b.vel.z;
       if (s2 < BODY_SPEED_MIN * BODY_SPEED_MIN) continue;
       if (b.type === 'ship' && !isTumbling(state, b)) continue;
-      out.push(b);
+      const x = b.pos.x, z = b.pos.z;
+      const dx = b.vel.x * DODGE_LOOKAHEAD, dz = b.vel.z * DODGE_LOOKAHEAD;
+      const reach = this.maxDodgeRadius + finite(b.radius, 12) + DODGE_CLEARANCE;
+      const n = this.shipGrid.queryBounds(
+        x + Math.min(0, dx) - reach, z + Math.min(0, dz) - reach,
+        x + Math.max(0, dx) + reach, z + Math.max(0, dz) + reach, scratch);
+      for (let i = 0; i < n; i++) this.dodgers[scratch[i]]?.incoming.push(b);
     }
   }
 
@@ -675,7 +697,7 @@ export class AICoreBrain {
     this.hazardScratch.length = 0;
   }
 
-  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, ships, decide = true) {
+  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, decide = true) {
     const e = rec.entity;
     const arch = rec.arch;
     const ai = e.data.ai;
@@ -1164,55 +1186,10 @@ export class AICoreBrain {
         evx - (velocity?.x || 0), evz - (velocity?.z || 0), dh);
       if (t < ttc) ttc = t;
     }
-    // Ships: separation + reciprocal avoidance from relative motion.
-    const sepWU = arch.separationWU;
-    const myIndex = rec.slotIndex;
-    const scratch = this.neighborScratch;
-    const nearCount = this.shipGrid.queryRadius(ex, ez, NEIGHBOR_WU, scratch);
-    for (let ni = 0; ni < nearCount; ni++) {
-      const j = scratch[ni];
-      if (j !== myIndex) {
-            const ox = this.px[j] - ex; const oz = this.pz[j] - ez;
-            const d2 = ox * ox + oz * oz;
-            if (d2 < NEIGHBOR_WU * NEIGHBOR_WU && d2 > 1e-6) {
-              const other = ships[j];
-              const isPlayer = other === player;
-              const mate = !isPlayer && other.data && other.data.ai && other.data.ai.coreOwned === true;
-              // The player is the run's target: a committed pass skims past, never rams.
-              let clear;
-              if (isPlayer) {
-                clear = radius + this.rad[j] + (rec.phase === PACK_PHASE.STRIKE ? 14 : 60);
-              } else {
-                clear = radius + this.rad[j] + (mate ? sepWU * 0.5 : 30);
-              }
-              if (d2 < clear * clear) {
-                const od = Math.sqrt(d2);
-                writeDanger(danger, ox / od, oz / od, 0.55 + 0.45 * (1 - od / clear), 1.0);
-              }
-              // Reciprocal avoidance: time to closest approach of the relative motion.
-              const rvx = this.vx[j] - evx; const rvz = this.vz[j] - evz;
-              const rv2 = rvx * rvx + rvz * rvz;
-              if (rv2 > 1) {
-                const tca = -(ox * rvx + oz * rvz) / rv2;
-                if (tca > 0 && tca < AVOID_HORIZON_S) {
-                  const cxp = ox + rvx * tca; const czp = oz + rvz * tca;
-                  const need = radius + this.rad[j] + (isPlayer ? 10 : 12);
-                  if (cxp * cxp + czp * czp < need * need) {
-                    // Each side owns half the fix (the other hull runs the same rule): shade the
-                    // directions toward where the other WILL be, not where it is.
-                    const fx = ox + this.vx[j] * tca; const fz = oz + this.vz[j] * tca;
-                    const fl = Math.sqrt(fx * fx + fz * fz) || 1;
-                    const urgency = (1 - tca / AVOID_HORIZON_S) * (mate ? 0.5 : 0.8);
-                    writeDanger(danger, fx / fl, fz / fl, urgency, 0.7);
-                  }
-                }
-              }
-            }
-          }
-    }
+    this._avoidShips(rec, ex, ez, evx, evz, radius, danger);
     // Thrown bodies (only kinds that dodge; fodder is ammunition and never sidesteps).
     if (!(crossing && rec.phase === PACK_PHASE.STRIKE)
-      && arch.dodgeTier !== 'fodder' && arch.dodgeTier !== 'heavy' && arch.danger.body > 0) {
+      && this.dodgers[rec.slotIndex] === rec) {
       this._dodge(rec, tick, ex, ez, radius, danger, interest);
     }
 
@@ -1325,7 +1302,6 @@ export class AICoreBrain {
     const player = state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
     const playerLive = !!(player && player.alive !== false && player.pos);
     this.trackObservers = !!state.aiAwareness || cloakRuntimeFor(state, player)?.active === true;
-    const ships = this.ships || [];
     const ctx = this.ctx || {};
     for (const rec of this.units) {
       const e = rec && rec.entity;
@@ -1337,7 +1313,7 @@ export class AICoreBrain {
         this._think(state, ctx, rec, state.tick, playerLive ? player : null,
           playerLive ? player.pos.x : 0, playerLive ? player.pos.z : 0,
           playerLive && player.vel ? player.vel.x : 0, playerLive && player.vel ? player.vel.z : 0,
-          ships, false);
+          false);
       }
       if (!rec.req) continue;
       writeControl(e, controlFor(e, rec.req, dt, state));
@@ -1417,6 +1393,43 @@ export class AICoreBrain {
     return out;
   }
 
+  // One narrow phase over the packed pose columns. The old radius query
+  // computed each distance twice and fetched live entities for every pair.
+  _avoidShips(rec, ex, ez, evx, evz, radius, danger) {
+    const scratch = this.neighborScratch;
+    const n = this.shipGrid.queryBounds(ex - NEIGHBOR_WU, ez - NEIGHBOR_WU,
+      ex + NEIGHBOR_WU, ez + NEIGHBOR_WU, scratch);
+    for (let i = 0; i < n; i++) {
+      const j = scratch[i];
+      if (j === rec.slotIndex) continue;
+      const ox = this.px[j] - ex, oz = this.pz[j] - ez;
+      const d2 = ox * ox + oz * oz;
+      if (!(d2 < NEIGHBOR_WU * NEIGHBOR_WU && d2 > 1e-6)) continue;
+      const pilot = j === this.playerRow;
+      const mate = !pilot && this.mate[j];
+      const skin = radius + this.rad[j];
+      const clear = skin + (pilot ? (rec.phase === PACK_PHASE.STRIKE ? 14 : 60)
+        : mate ? rec.arch.separationWU * 0.5 : 30);
+      if (d2 < clear * clear) {
+        const od = Math.sqrt(d2);
+        writeDanger(danger, ox / od, oz / od, 0.55 + 0.45 * (1 - od / clear), 1.0);
+      }
+      // Reciprocal avoidance shades the predicted crossing, not the present bearing.
+      const rvx = this.vx[j] - evx, rvz = this.vz[j] - evz;
+      const rv2 = rvx * rvx + rvz * rvz;
+      if (rv2 <= 1) continue;
+      const tca = -(ox * rvx + oz * rvz) / rv2;
+      if (!(tca > 0 && tca < AVOID_HORIZON_S)) continue;
+      const cx = ox + rvx * tca, cz = oz + rvz * tca;
+      const need = skin + (pilot ? 10 : 12);
+      if (cx * cx + cz * cz >= need * need) continue;
+      const fx = ox + this.vx[j] * tca, fz = oz + this.vz[j] * tca;
+      const fl = Math.sqrt(fx * fx + fz * fz) || 1;
+      const urgency = (1 - tca / AVOID_HORIZON_S) * (mate ? 0.5 : 0.8);
+      writeDanger(danger, fx / fl, fz / fl, urgency, 0.7);
+    }
+  }
+
   _dodge(rec, tick, ex, ez, radius, danger, interest) {
     const arch = rec.arch;
     if (tick < rec.dodgeUntil) {
@@ -1425,15 +1438,15 @@ export class AICoreBrain {
       return;
     }
     let threat = null, soonest = Infinity;
-    for (const b of this.bodies) {
+    for (const b of rec.incoming) {
       const ox = b.pos.x - ex; const oz = b.pos.z - ez;
       const rvx = b.vel.x; const rvz = b.vel.z;
       const rv2 = rvx * rvx + rvz * rvz;
       const tca = -(ox * rvx + oz * rvz) / rv2;
-      if (!(tca > 0 && tca < 1.2)) continue;
+      if (!(tca > 0 && tca < DODGE_LOOKAHEAD)) continue;
       const mx = ox + rvx * tca; const mz = oz + rvz * tca;
       const miss = Math.sqrt(mx * mx + mz * mz);
-      const need = radius + finite(b.radius, 12) + 26;
+      const need = radius + finite(b.radius, 12) + DODGE_CLEARANCE;
       if (miss > need) continue;
       // Its path is danger whether or not we dodge yet.
       const rl = Math.sqrt(rv2);
