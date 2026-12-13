@@ -166,8 +166,9 @@ export function createLaneTouchReducer() {
   };
   touch.setEnabled = function (on) { if (on !== true) { this._clearTouchState(); this.active = false; } };
   touch.autoDetect = function () {};
-  touch.persistEnabled = function () {};
-  touch.applyOverlayConfig = function () { return {}; };
+  // No persistEnabled / applyOverlayConfig here: Settings writes controls.touch itself and the deck,
+  // which owns detection and layout on the main realm, re-reads it (laneTouchSurface.js). A no-op
+  // here used to swallow the Settings write, so Touch controls On / Off did nothing.
   touch.destroy = function () { this._clearTouchState(); this.active = false; };
 
   return touch;

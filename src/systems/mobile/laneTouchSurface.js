@@ -46,6 +46,14 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
   try { touch.autoDetect(); } catch (_) {}
   const onResize = () => { try { touch.autoDetect(); } catch (_) {} };
   window.addEventListener('resize', onResize);
+  // Settings > Touch controls (Auto / On / Off, size, thumb side) writes state.settings and says so
+  // on the bus: the deck re-reads it at once, not at the next window resize.
+  const offSettings = bus && typeof bus.on === 'function'
+    ? bus.on('settings:changed', (p) => {
+      if (p && p.section && p.section !== 'controls') return;
+      try { touch.autoDetect(); touch.applyOverlayConfig?.(); } catch (_) {}
+    })
+    : null;
 
   const stub = createStubInputHost(state);
   let raf = 0, lastMs = 0, lastJson = '', lastVerbs = '';
@@ -132,6 +140,7 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
       destroyed = true;
       if (raf) { try { window.cancelAnimationFrame(raf); } catch (_) {} raf = 0; }
       window.removeEventListener('resize', onResize);
+      if (typeof offSettings === 'function') offSettings();
       if (wasActive) {
         try { laneDomEvent({ type: 'touchFrame', frame: { active: false } }); } catch (_) {}
       }
