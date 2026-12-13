@@ -28,8 +28,9 @@ export const SPACE_SCALE_PX = [0, 4, 8, 12, 16, 24, 32, 48];
 
 /** Where a value is allowed to live: the token sources themselves. */
 const TOKEN_SOURCES = new Set(['src/ui/deckplate/tokens.js', 'src/ui/orrery/tokens.js']);
-/** Sanctioned private style tags: the one orrery injector and its sidecar loader. */
-const STYLE_TAG_OK = new Set(['src/ui/orrery/tokens.js', 'src/ui/orrery/cssSidecar.js']);
+/** Sanctioned style tags: the shared injector every component calls (ensureStyle), the orrery token
+ *  layer and its sidecar loader. Anything else creating a <style> is a private copy to move onto ensureStyle. */
+const STYLE_TAG_OK = new Set(['src/ui/kit/style.js', 'src/ui/orrery/tokens.js', 'src/ui/orrery/cssSidecar.js']);
 /** Vendored token roots no one may add to: --fh-* lives in assets/ui/kit/tokens/tokens.css, never linted. */
 export const KNOWN_ROOTS = ['--dp-', '--k-', '--orr-', '--sf-', '--fh-'];
 
