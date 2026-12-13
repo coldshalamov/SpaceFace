@@ -60,9 +60,7 @@ test('19 core rows close on the player, keep moving, and every kind strikes', ()
     state.tick = tick;
     state.simTime = tick * DT;
     brain.step(state, ctx, ships, tick);
-    brain.writeControls(state, DT,
-      (entity, request) => request,
-      (entity, control) => {
+    brain.submitControls(state, (entity, control) => {
         // Point-mass integration of the core's normalized control in the hull's local frame.
         const c = Math.cos(entity.rot); const s = Math.sin(entity.rot);
         const fwd = (control.forceLocal ? control.forceLocal.forward : 0) * 96;

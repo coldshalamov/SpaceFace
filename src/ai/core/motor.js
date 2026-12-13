@@ -3,24 +3,23 @@
 // where slew, turn-before-burn and brake limits live.
 import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle } from '../contracts.js';
 
-const YAW_SOFT = 0.55;
-const YAW_RATE = 2.4;
-const YAW_GAIN = 0.7;
-const YAW_LIMIT = 0.62;
+import { measureYawRate, smoothControls, yawRateTorqueFor } from '../steeringMotor.js';
+
+// Context steering supplies a velocity rather than a waypoint. Its hull tuning
+// uses the same yaw differentiator, torque law and input limits as held goals.
+const PACK = {
+  yawSoftAngle: 0.55, yawRateTarget: 2.4, yawRateGain: 0.7, yawLimit: 0.62, yawDeadband: 0.03,
+  inputSlewPerTick: 0.1, torqueSlewPerTick: 0.1,
+  emergencyInputSlewPerTick: 0.32, emergencyTorqueSlewPerTick: 0.32,
+};
+const raw = { forward: 0, right: 0, torqueYaw: 0 };
+const mode = { emergency: false };
 const ACCEL_GAIN = 2.6;
 const REF_FWD_ACCEL = 96;
 const REF_LAT_ACCEL = 52;
-const SLEW = 0.1;
-const SLEW_FAST = 0.32;
 const TURN_FIRST_ANGLE = 1.3;
 
 function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-function approach(cur, target, step) {
-  if (cur < target) return Math.min(target, cur + step);
-  if (cur > target) return Math.max(target, cur - step);
-  return cur;
-}
-
 /** Persistent mutable control request: one allocation per row, rewritten in place each tick. */
 export function writeControlRequest(rec, entityId, tick, kind, heading, reason,
   forward = 0, right = 0, yaw = 0, boost = false, brake = false) {
@@ -55,13 +54,8 @@ export function writeControlRequest(rec, entityId, tick, kind, heading, reason,
 
 /** Drive one row toward desired velocity (vdx, vdz) with its nose on `face`. */
 export function writeCoreMotor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast, cruise, boost = false) {
-  const gap = Math.max(1, tick - rec.lastRotTick);
-  const wy = wrapAngle(rot - rec.lastRot) / (gap / 60);
-  rec.lastRot = rot; rec.lastRotTick = tick;
-  const err = wrapAngle(face - rot);
-  const desiredWy = clamp(err / YAW_SOFT, -1, 1) * YAW_RATE;
-  const torque = Math.abs(err) < 0.03 && Math.abs(wy) < 0.08 ? 0
-    : clamp((desiredWy - wy) * YAW_GAIN, -YAW_LIMIT, YAW_LIMIT);
+  const wy = measureYawRate(rec, rot, tick);
+  raw.torqueYaw = yawRateTorqueFor(wrapAngle(face - rot), wy, 0, null, PACK);
   const c = Math.cos(rot); const s = Math.sin(rot);
   const ax = (vdx - evx) * ACCEL_GAIN; const az = (vdz - evz) * ACCEL_GAIN;
   let fwd = clamp((ax * c + az * s) / REF_FWD_ACCEL, -1, 1);
@@ -69,12 +63,12 @@ export function writeCoreMotor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast
   // Turn before burning: a hull pointed the wrong way does not floor it sideways.
   const velHeading = Math.atan2(vdz, vdx);
   if (!fast && Math.abs(wrapAngle(velHeading - rot)) > TURN_FIRST_ANGLE && fwd > 0.25) fwd = 0.25;
-  const slew = (fast ? SLEW_FAST : SLEW) * gap;
-  rec.smF = approach(rec.smF, fwd, slew);
-  rec.smR = approach(rec.smR, right, slew);
-  rec.smT = approach(rec.smT, torque, slew);
+  raw.forward = fwd;
+  raw.right = right;
+  mode.emergency = fast;
+  smoothControls(rec, tick, raw, PACK, mode, raw);
   const speed = Math.sqrt(evx * evx + evz * evz);
   writeControlRequest(rec, e.id, tick, fast ? ManeuverKind.INTERCEPT : ManeuverKind.ORBIT,
-    face, boost ? 'pack_hunt' : 'pack_context_steering', rec.smF, rec.smR, rec.smT, boost,
+    face, boost ? 'pack_hunt' : 'pack_context_steering', raw.forward, raw.right, raw.torqueYaw, boost,
     speed > cruise * 1.45 || rec.brakeForSurface === true);
 }

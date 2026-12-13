@@ -32,7 +32,7 @@ function drive(brain, state, ships, wasp, ticks) {
     state.tick += 1;
     state.simTime = state.tick * DT;
     brain.step(state, { bus }, ships, state.tick);
-    brain.writeControls(state, DT, (e, r) => r, (e, c) => {
+    brain.submitControls(state, (e, c) => {
       const cs = Math.cos(e.rot); const sn = Math.sin(e.rot);
       const fwd = (c.forceLocal ? c.forceLocal.forward : 0) * 96;
       const lat = (c.forceLocal ? c.forceLocal.right : 0) * 52;

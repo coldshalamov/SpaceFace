@@ -117,6 +117,13 @@ export const aiPorts = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || (ctx.helpers = {});
     this._pendingManeuvers = new Map();
+    // Every hull has one slot at the physics boundary. A row reuses its entry
+    // across steps, superseding any order queued before the lease changed.
+    this._queueCoreControl = (entity, request, row) => {
+      const entry = row.controlEntry ??= { entity, generation: row.generation, request, core: true };
+      entry.request = request;
+      this._pendingManeuvers.set(stableId(entity.id), entry);
+    };
     this._capabilityCache = new WeakMap();
     this._subsystemFractionCacheTick = -1;
     this._subsystemFractionCache = new Map();
@@ -198,14 +205,9 @@ export const aiPorts = {
     clearIneligibleAIFiringIntents(state, this.helpers);
     // The stack and core both fly their last plan from this tick's pose.
     // A missing request now means the hull relinquished control.
-    const core = this.helpers && this.helpers.aiCore;
-    const coreReady = core && usesSg02DynamicAuthority(state) && sg02Ready(state);
-    if (coreReady) {
-      core.writeControls(state, dt,
-        (entity, request) => controlFromManeuver(entity, request, dt, state),
-        writePhysicsControl,
-        (entity) => this.helpers.npcJobs?.crewResponseOwnsFlight?.(entity)
-          || this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity));
+    const core = this.helpers.aiCore;
+    if (core && usesSg02DynamicAuthority(state) && sg02Ready(state)) {
+      core.submitControls(state, this._queueCoreControl);
     }
     const hasPending = !!this._pendingManeuvers && this._pendingManeuvers.size > 0;
     if (!hasPending) return;
@@ -222,7 +224,7 @@ export const aiPorts = {
     const cast = this.helpers?.aiFighterCast;
     for (const entry of pending) {
       const entity = getEntity(state, entry.request.entityId);
-      if (!isLiveCraft(entity)) {
+      if (!isLiveCraft(entity) || entity !== entry.entity || entity.occupantGeneration !== entry.generation) {
         this._diag.droppedManeuvers++;
         this._diag.lastDropReason = 'entity_unavailable';
         continue;
@@ -230,7 +232,7 @@ export const aiPorts = {
       // An outgoing squad request must not overwrite the pack's new helm
       // or brake the pilot's gripped hull. Leave its physical impulses intact.
       if (entity.id !== state.playerId && cast?.tick === state.tick
-        && (cast.gripped === entity || (coreReady && entity.data?.ai?.coreOwned === true))) {
+        && (cast.gripped === entity || (!entry.core && entity.data?.ai?.coreOwned === true))) {
         this._rejectManeuver('helm_transferred');
         continue;
       }
@@ -318,8 +320,6 @@ export const aiPorts = {
   },
 
   _writeActivityManeuver(entity, entry, dt, state) {
-    if (this.helpers.npcJobs?.crewResponseOwnsFlight?.(entity)) return this._rejectManeuver('crew_response_owned');
-    if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity)) return this._rejectManeuver('ceres_tender_owned');
     const lease = this._maneuverEntryOwners.get(entry);
     if (lease) {
       if (!this._maneuverActivityCurrent(lease)) return false;
@@ -379,7 +379,7 @@ export const aiPorts = {
     if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity)) return this._rejectManeuver('ceres_tender_owned');
     if (entity.physicsBody && entity.physicsBody.dynamic === false) return this._rejectManeuver('body_not_dynamic');
     const normalized = normalizeManeuverRequest(request, state.tick);
-    this._pendingManeuvers.set(stableId(normalized.entityId), Object.freeze({ request: normalized }));
+    this._pendingManeuvers.set(stableId(normalized.entityId), { request: normalized, entity, generation: entity.occupantGeneration });
     this._diag.acceptedManeuvers++;
     return true;
   },

@@ -303,7 +303,7 @@ function newRecord(entity, arch, tick, seed) {
     pass: arch.combSpacing ? { slot: -1, axisX: 0, axisZ: 0, exitSide: 0 } : null,
     // motor
     lastRot: finite(entity.rot), lastRotTick: tick,
-    smF: 0, smR: 0, smT: 0,
+    smoothedForward: 0, smoothedRight: 0, smoothedTorqueYaw: 0,
     dirX: Math.cos(finite(entity.rot)), dirZ: Math.sin(finite(entity.rot)),
     lastThinkTick: -1,
     req: null,
@@ -724,8 +724,8 @@ export class AICoreBrain {
       this._holdFire(e);
       writeControlRequest(rec, e.id, tick, ManeuverKind.HOLD, rot,
         redirected ? 'dart_redirected' : 'pack_tumbling');
-      rec.smF = 0; rec.smR = 0; rec.smT = 0;
-      rec.lastRot = rot; rec.lastRotTick = tick;
+      rec.smoothedForward = 0; rec.smoothedRight = 0; rec.smoothedTorqueYaw = 0;
+      rec.lastRot = rot; rec.lastRotTick = rec.lastTick = tick;
       return;
     }
     if (!player) {
@@ -946,10 +946,10 @@ export class AICoreBrain {
           Math.atan2(rec.strikeZ, rec.strikeX), false, cruise);
       } else {
         // Engine only. Neither local avoidance nor the motor may cancel a sideways hit.
-        rec.lastRot = rot; rec.lastRotTick = tick;
-        rec.smR = rec.smT = 0;
-        rec.smF = clamp((strikeSpeed - Math.hypot(evx, evz)) / 30, 0, 1);
-        writeControlRequest(rec, e.id, tick, ManeuverKind.INTERCEPT, rot, 'dart_committed', rec.smF);
+        rec.lastRot = rot; rec.lastRotTick = rec.lastTick = tick;
+        rec.smoothedRight = rec.smoothedTorqueYaw = 0;
+        rec.smoothedForward = clamp((strikeSpeed - Math.hypot(evx, evz)) / 30, 0, 1);
+        writeControlRequest(rec, e.id, tick, ManeuverKind.INTERCEPT, rot, 'dart_committed', rec.smoothedForward);
       }
       return;
     }
@@ -1305,12 +1305,8 @@ export class AICoreBrain {
     }
   }
 
-  /**
-   * Write every live row's held control in row order. The aiPorts owner calls this after flight
-   * on every fixed step, so catch-up steps never coast and no maneuver request queue stands
-   * between the row and physics. `controlFor` and `writeControl` are injected by that owner.
-   */
-  writeControls(state, dt, controlFor, writeControl, flightBlocked = null) {
+  // Recompute the helm on catch-up steps and publish to the same port as squad orders.
+  submitControls(state, submit) {
     let written = 0;
     const player = state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
     const playerLive = !!(player && player.alive !== false && player.pos);
@@ -1321,7 +1317,7 @@ export class AICoreBrain {
       if (!e || e.alive === false) continue;
       const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(e.id) : e;
       if (live !== e || e.occupantGeneration !== rec.generation) continue;
-      if (flightBlocked && flightBlocked(e)) continue;
+      if (e.data?.ai?.coreOwned !== true) continue;
       if (rec.lastSteerTick !== state.tick) {
         this._think(state, ctx, rec, state.tick, playerLive ? player : null,
           playerLive ? player.pos.x : 0, playerLive ? player.pos.z : 0,
@@ -1329,7 +1325,7 @@ export class AICoreBrain {
           false);
       }
       if (!rec.req) continue;
-      writeControl(e, controlFor(e, rec.req, dt, state));
+      submit(e, rec.req, rec);
       written++;
     }
     return written;
