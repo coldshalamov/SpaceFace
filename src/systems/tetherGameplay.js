@@ -11,7 +11,7 @@
 // ADMISSION only (selection and the fresh press both fail closed with the same blocked reason the
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
-import { stampThrownCarry } from './collisionConsequences.js';
+import { stampPlayerThrow } from './collisionConsequences.js';
 import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
 import { lockedBody, lockedKind } from '../combat/aimPoint.js';
 import {
@@ -330,16 +330,12 @@ export const tetherGameplay = {
           this.bus.on('tether:releaseRated', (payload) => {
             try {
               const st = this.state;
-              if (!st || !payload || payload.targetId == null) return;
+              if (!st || !payload?.deliberate || payload.targetId == null
+                || (payload.sourceId != null && payload.sourceId !== st.playerId)) return;
               const target = st.entities.get(payload.targetId);
-              if (target) {
-                target.data = target.data || {};
-                // Canonical player-throw attribution for every player release — the gong, the
-                // box seat and every future plant read this regardless of fitted line head.
-                target.data.thrownByPlayerUntil = (Number(st.simTime) || 0) + 4;
-                target.data.lastThrowerId = st.playerId;
-                stampThrownCarry(st, target);
-              }
+              if (!target || target.alive === false || (payload.targetGeneration != null
+                && occupantGenerationOf(target) !== payload.targetGeneration)) return;
+              stampPlayerThrow(st, target);
               const headId = st.player && st.player.lineHeadId;
               const pl = st.entities && st.entities.get ? st.entities.get(st.playerId) : null;
               const head = headId || (pl && pl.data && pl.data.lineHeadId);

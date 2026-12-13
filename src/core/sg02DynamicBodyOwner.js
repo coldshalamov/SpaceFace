@@ -478,7 +478,7 @@ export class Sg02DynamicBodyOwner {
     this.captureContactImpacts = options.captureContactImpacts !== false;
     this._colliderOwners = new Map();
     this._pierceReceipts = [];
-    this._piercedCarries = new WeakMap();
+    this._throwContacts = new WeakMap();
     this._contactHooks = { filterContactPair: (a, b) => this._filterThrownContact(a, b) };
     // Retired-body pool keyed by collider contract (shape + bucketed geometry + collision
     // groups + material identity + canSleep/ccd). It began life as _ghostProjectilePool:
@@ -2152,11 +2152,14 @@ export class Sg02DynamicBodyOwner {
           }
           if (continuation) this._applyProjectileContinuation(rec, continuation);
         }
-        const pierce = rec._pendingPierceScale != null;
+        const pierce = rec._pendingPierceScale != null && rec._pierceSource === carry;
         if (pierce) {
           const v = bodyLinvel(rec.body), scale = rec._pendingPierceScale;
           setBodyLinvel(rec.body, { x: v.x * scale, y: v.y * scale, z: v.z * scale }, true);
+        }
+        if (rec._pendingPierceScale != null) {
           rec._pendingPierceScale = null;
+          rec._pierceSource = null;
         }
         // Switching the feature off must retire an already-installed tumble profile too.
         // Fresh legacy bodies retain their untouched base-material path.
@@ -2251,18 +2254,22 @@ export class Sg02DynamicBodyOwner {
     }
     for (const receipt of stepReceipts) {
       const a = this.records.get(receipt.aId), b = this.records.get(receipt.bId);
-      // A contact patch may be sliding rapidly, with only solver noise across its
-      // normal. Spend a reflection on an actual bank, never on this grazing motion.
-      if (!a || !b || !(receipt.preSolveClosingSpeed > TUMBLE_RICOCHET_MIN_CLOSING)) continue;
-      if (!(a.entity?.carry?.bounce > 0) && !(b.entity?.carry?.bounce > 0)) continue;
-      const av = bodyLinvel(a.body), bv = bodyLinvel(b.body);
-      const separating = (bv.x - av.x) * receipt.normal.x + (bv.z - av.z) * receipt.normal.z;
-      if (!(separating > 0)) continue;
-      if (a._carryBounceMaterial && a.entity.carry?.bounce > 0) a.entity.carry.bounce--;
-      if (b._carryBounceMaterial && b.entity.carry?.bounce > 0) b.entity.carry.bounce--;
+      if (!a || !b || !(a._carryBounceMaterial || b._carryBounceMaterial)) continue;
+      // Compound manifolds have already merged. A sliding contact may alternate
+      // between compression and separation on adjacent solves. Only rearm after
+      // leaving this surface or replacing its occupant.
+      const impact = receipt.preSolveClosingSpeed > TUMBLE_RICOCHET_MIN_CLOSING;
+      let bank = impact && (!a.spec.dynamic || !b.spec.dynamic);
+      if (impact && !bank) {
+        const av = bodyLinvel(a.body), bv = bodyLinvel(b.body);
+        bank = (bv.x - av.x) * receipt.normal.x + (bv.z - av.z) * receipt.normal.z > 0;
+      }
+      if (a._carryBounceMaterial) this._spendBank(a.entity.carry, b.entity, bank);
+      if (b._carryBounceMaterial) this._spendBank(b.entity.carry, a.entity, bank);
     }
     for (const { rec, receipt } of this._pierceReceipts) {
       // Apply the speed cost before the next solve; never restore a solved trajectory.
+      rec._pierceSource = rec.entity.carry;
       rec._pendingPierceScale = (rec._pendingPierceScale ?? 1) * 0.8;
       stepReceipts.push(receipt);
     }
@@ -2270,17 +2277,40 @@ export class Sg02DynamicBodyOwner {
     return this._bodyOut(table, count, stepReceipts, recoilRecords, sphOn ? sph : null, sphT);
   }
 
+  // One tiny history per release. A recatch replaces the carry object and
+  // retires every exclusion without mutating the entity or the save shape.
+  _throwHistory(carry) {
+    let history = this._throwContacts.get(carry);
+    if (!history) this._throwContacts.set(carry, history = { hits: new WeakMap(), passed: 0 });
+    return history;
+  }
+
+  _spendBank(carry, surface, bank) {
+    if (!(carry?.bounce > 0)) return;
+    const { hits } = this._throwHistory(carry);
+    const hit = hits.get(surface);
+    const life = surface.occupantGeneration;
+    if (hit && hit.life === life && hit.tick >= this.tick - 1) {
+      hit.tick = this.tick;
+    } else if (bank) {
+      hits.set(surface, { life, tick: this.tick, struck: this.tick + 1 });
+      carry.bounce--;
+    }
+  }
+
   _filterThrownContact(handleA, handleB) {
     const a = this._colliderOwners.get(handleA)?.rec;
     const b = this._colliderOwners.get(handleB)?.rec;
     if (!a || !b || a === b) return this.RAPIER.SolverFlags.COMPUTE_IMPULSE;
-    for (const [thrown, target] of [[a, b], [b, a]]) {
+    for (let side = 0; side < 2; side++) {
+      const thrown = side ? b : a, target = side ? a : b;
       const carry = thrown.entity?.carry;
-      if (!carry || !(carry.pierce > 0) || (this._simTick != null && this._simTick >= carry.expiresTick)) continue;
-      let passed = this._piercedCarries.get(carry);
-      if (!passed) this._piercedCarries.set(carry, passed = new Set());
-      if (passed.has(target.entity)) return null;
-      if (passed.size >= carry.pierce || !target.spec.dynamic || target.spec.mass > 1.5 * thrown.spec.mass) continue;
+      if (!(carry?.pierce > 0) || (this._simTick != null && this._simTick >= carry.expiresTick)
+        || !target.spec.dynamic || target.spec.mass > 1.5 * thrown.spec.mass) continue;
+      const history = this._throwHistory(carry);
+      const hit = history.hits.get(target.entity);
+      if (hit?.pierced && hit.life === target.entity.occupantGeneration) return null;
+      if (history.passed >= carry.pierce) continue;
       const dx = finite(target.expected?.x, this._kinOf(target, 'kinX')) - finite(thrown.expected?.x, this._kinOf(thrown, 'kinX'));
       const dz = finite(target.expected?.z, this._kinOf(target, 'kinZ')) - finite(thrown.expected?.z, this._kinOf(thrown, 'kinZ'));
       const d = Math.hypot(dx, dz);
@@ -2288,7 +2318,8 @@ export class Sg02DynamicBodyOwner {
       const tv = thrown.expected, ov = target.expected;
       const closing = Math.max(0, (finite(tv?.vx) - finite(ov?.vx)) * nx + (finite(tv?.vz) - finite(ov?.vz)) * nz);
       if (!(closing > 0)) return this.RAPIER.SolverFlags.COMPUTE_IMPULSE;
-      passed.add(target.entity);
+      history.hits.set(target.entity, { life: target.entity.occupantGeneration, pierced: true });
+      history.passed++;
       const first = compareIds(thrown.entity.id, target.entity.id) <= 0;
       const left = first ? thrown : target, right = first ? target : thrown;
       const sign = first ? 1 : -1;
@@ -3442,7 +3473,7 @@ export class Sg02DynamicBodyOwner {
       wy = clamp(wy, -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
       touched = true;
     }
-    if (rec._tumbling === true && this._stepContactReceipts && this._stepContactReceipts.length) {
+    if ((rec._tumbling || rec._carryBounceMaterial) && this._stepContactReceipts?.length) {
       const receipts = this._stepContactReceipts;
       const own = rec.entity.id;
       for (let i = 0; i < receipts.length; i++) {
@@ -3458,10 +3489,15 @@ export class Sg02DynamicBodyOwner {
         const nz = side * finite(receipt.normal && receipt.normal.z);
         const closing = -(finite(e.vx) * nx + finite(e.vz) * nz);
         if (!(closing > TUMBLE_RICOCHET_MIN_CLOSING)) continue;
-        const wanted = tumbleRestitutionFor(rec) * closing;
+        // CCD can leave a fitted rock almost stationary against a fixed
+        // wall. Return its earned normal speed while preserving the tangent.
+        const bank = rec._carryBounceMaterial
+          && this._throwContacts.get(rec.entity.carry)?.hits.get(other.entity)?.struck === this.tick;
+        if (!bank && !rec._tumbling) continue;
+        const wanted = (bank ? TUMBLE_RESTITUTION : tumbleRestitutionFor(rec)) * closing;
         const leaving = vx * nx + vz * nz;
         if (leaving < wanted) {
-          const add = Math.min(wanted - leaving, this._victimDvBound(rec));
+          const add = Math.min(wanted - leaving, bank ? TUMBLE_MAX_CONTACT_DV : this._victimDvBound(rec));
           vx += add * nx;
           vz += add * nz;
           touched = true;

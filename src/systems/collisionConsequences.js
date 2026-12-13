@@ -165,6 +165,15 @@ export function stampThrownCarry(state, body, batch = null) {
   bodies.set(body, body.occupantGeneration);
 }
 
+// A deliberate release changes hands. Grabbing a live projectile or breaking
+// a line leaves its earlier damage and thrower alone.
+export function stampPlayerThrow(state, body) {
+  const data = body.data ||= {};
+  data.thrownByPlayerUntil = (Number(state.simTime) || 0) + 4;
+  data.lastThrowerId = state.playerId;
+  stampThrownCarry(state, body);
+}
+
 function activeThrownCarry(state, body, settling = false) {
   const carry = body && body.carry;
   if (!carry) return null;

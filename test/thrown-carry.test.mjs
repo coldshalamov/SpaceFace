@@ -8,7 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createStatusService } from '../src/combat/statuses.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { rateRelease, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
@@ -38,6 +38,24 @@ function fixture() {
   return { state, bus, bodies, line, collision, statuses, registry };
 }
 function release(h) { h.bus.emit('tether:releaseRated', { targetId: 2, deliberate: true }); }
+test('a snag, a ripped line and a recycled target cannot steal the previous throw', () => {
+  const { bodies, state, bus } = fixture();
+  const rock = bodies[1];
+  rock.data.lastThrowerId = 99;
+  const rated = opts => bus.emit('tether:releaseRated', rateRelease(state, rock.id, opts));
+  bus.emit('tether:latched', { targetId: rock.id });
+  rated({ breakReason: 'strain', deliberate: false });
+  rated({ targetGeneration: 9999, deliberate: true });
+  assert.equal(rock.data.lastThrowerId, 99);
+  assert.equal(rock.carry, undefined);
+  rated({ deliberate: true });
+  const previous = rock.carry;
+  assert.equal(rock.data.lastThrowerId, state.playerId);
+  assert.equal(previous.flame, 2);
+  rated({ deliberate: true });
+  assert.notEqual(rock.carry, previous);
+});
+
 function advance(h, tick) {
   h.state.tick = tick; h.state.simTime = tick / 60;
   h.collision.update(1 / 60, h.state);

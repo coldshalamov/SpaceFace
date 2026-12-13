@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { physics } from '../src/core/physics.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 
@@ -80,15 +81,7 @@ test('legacy fallback: tangent-only slide at the rail produces no impact', () =>
   assert.equal(f.events.length, 0);
 });
 
-async function nativeBank(t, inward) {
-  const { events, mass, rail, second, state, observer, bus } = fixture({ x: inward, z: 110 });
-  observer.destroy();
-  mass.pos.z = inward > 6 ? -6 : 0;
-  rail.pos = { x: inward > 6 ? 105 : 104.01, z: 0 };
-  rail.radius = 100;
-  second.type = 'asteroid';
-  second.mass = 7;
-  second.pos = { x: -5, z: 30 };
+async function releaseNative(t, state, bus, rail, nodes, observer) {
   for (const body of state.entityList) {
     body.collides = true;
     body.physicsBody = { schemaVersion: 1, dynamic: body !== rail, mass: body.mass,
@@ -101,11 +94,24 @@ async function nativeBank(t, inward) {
   const registry = { get: name => name === 'physics' ? producer : null };
   const line = Object.create(tetherGameplay);
   line.init({ state, bus, registry, helpers: {} });
-  state.run = { ruleset: 'swarm', pilot: { nodes: ['gunner_bounce'] } };
-  observer.init({ state, bus, registry });
-  observer.update(1 / 60, state);
+  state.run = { ruleset: 'swarm', pilot: { nodes } };
+  observer?.init({ state, bus, registry });
+  observer?.update(1 / 60, state);
   state.player.tether.active = false;
-  bus.emit('tether:releaseRated', { targetId: mass.id, deliberate: true });
+  bus.emit('tether:releaseRated', { targetId: MASS_ID, deliberate: true });
+  return { owner, producer };
+}
+
+async function nativeBank(t, inward) {
+  const { events, mass, rail, second, state, observer, bus } = fixture({ x: inward, z: 110 });
+  observer.destroy();
+  mass.pos.z = inward > 6 ? -6 : 0;
+  rail.pos = { x: inward > 6 ? 105 : 104.01, z: 0 };
+  rail.radius = 100;
+  second.type = 'asteroid';
+  second.mass = 7;
+  second.pos = { x: -5, z: 30 };
+  const { owner, producer } = await releaseNative(t, state, bus, rail, ['gunner_bounce'], observer);
   assert.equal(mass.carry.bounce, 1);
   owner.syncFromEntities(state.entityList);
   let bank = null;
@@ -139,4 +145,49 @@ test('a fast slide with a tiny normal impulse keeps the bank for the next real h
   assert.equal(mass.carry.bounce, 1);
   assert.ok(mass.vel.z > 100);
   assert.deepEqual(events, []);
+});
+
+test('pierce passes one light hull once, loses speed and still banks on solid steel', async t => {
+  const { mass, rail, second, state, observer, bus } = fixture({ x: 120, z: 0 });
+  observer.destroy();
+  second.type = 'asteroid';
+  second.mass = 5;
+  second.pos = { x: 20, z: 0 };
+  rail.pos.x = 55;
+  const { owner, producer } = await releaseNative(t, state, bus, rail, ['gunner_pierce', 'gunner_bounce']);
+  owner.syncFromEntities(state.entityList);
+  const targets = [];
+  bus.on('physics:impact', hit => targets.push(hit.bId));
+  for (let tick = 1; tick <= 36; tick++) {
+    state.tick = tick;
+    state.simTime = tick / 60;
+    owner.step(1 / 60, tick);
+    producer._emitSg02ContactImpacts(state);
+    if (tick === 18) {
+      assert.ok(mass.pos.x > second.pos.x + second.radius && mass.vel.x > 90 && mass.vel.x < 100);
+      assert.equal(mass.carry.bounce, 1);
+    }
+  }
+  assert.deepEqual(targets, [second.id, rail.id]);
+  assert.equal(mass.carry.bounce, 0);
+  assert.ok(mass.vel.x < 0);
+});
+
+test('two bank ranks pay for leaving and striking the same rail twice', async t => {
+  const { mass, rail, state, observer, bus } = fixture({ x: 90, z: 0 });
+  observer.destroy();
+  rail.pos.x = 15;
+  const { owner } = await releaseNative(t, state, bus, rail, ['gunner_bounce', 'gunner_bounce']);
+  owner.syncFromEntities(state.entityList);
+  assert.equal(mass.carry.bounce, 2);
+  for (let tick = 1; tick <= 25; tick++) {
+    owner.step(1 / 60, tick);
+    if (tick === 10) {
+      assert.ok(mass.vel.x < 0 && mass.pos.x < 2, 'first impact separated');
+      assert.equal(mass.carry.bounce, 1);
+      queuePhysicsImpulse(mass, { x: (90 - mass.vel.x) * mass.mass, z: 0 });
+    }
+  }
+  assert.equal(mass.carry.bounce, 0);
+  assert.ok(mass.vel.x < 0);
 });
