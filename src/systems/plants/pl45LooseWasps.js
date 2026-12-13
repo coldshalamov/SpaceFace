@@ -15,6 +15,7 @@ export const PL45_TUNING = Object.freeze({
 
 export const pl45LooseWasps = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_tethys_junction']),
   name: 'plants45',
 
   init(ctx) {

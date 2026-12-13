@@ -30,6 +30,7 @@ function playerLineClass(state) {
 
 export const heistVanesOwnHull = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_VANES_HULL_TUNING.sector]),
   name: 'heistVanesOwnHull',
 
   init(ctx) {

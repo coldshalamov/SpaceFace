@@ -15,6 +15,7 @@ export const PL47_TUNING = Object.freeze({
 
 export const pl47HotContainer = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_vesta_forge']),
   name: 'plants47',
 
   init(ctx) {

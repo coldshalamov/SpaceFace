@@ -21,6 +21,7 @@ function angleDiff(a, b) {
 
 export const pl76LighthouseBeam = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_veil_nebula']),
   name: 'plants76',
 
   init(ctx) {

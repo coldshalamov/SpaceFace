@@ -14,6 +14,7 @@ export const PL98_TUNING = Object.freeze({
 
 export const pl98MirrorRock = {
   modes: ['flight'],
+  sectors: Object.freeze([PL98_TUNING.sector]),
   name: 'plants98',
 
   init(ctx) {

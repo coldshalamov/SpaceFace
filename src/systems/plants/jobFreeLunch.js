@@ -28,6 +28,7 @@ function dist(a, b) {
 
 export const jobFreeLunch = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_LUNCH_TUNING.sector]),
   name: 'jobFreeLunch',
 
   init(ctx) {

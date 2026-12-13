@@ -31,6 +31,7 @@ function speed(e) {
 
 export const jobBellLoad = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_BELL_TUNING.sector]),
   name: 'jobBellLoad',
 
   init(ctx) {

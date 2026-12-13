@@ -30,6 +30,7 @@ function speed(e) {
 
 export const jobColdSideFurnace = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_TRENCH_TUNING.sector]),
   name: 'jobColdSideFurnace',
 
   init(ctx) {

@@ -17,6 +17,7 @@ export const PL44_TUNING = Object.freeze({
 
 export const pl44HeavyTrapPod = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_sker_haven']),
   name: 'plants44',
 
   init(ctx) {

@@ -28,6 +28,7 @@ function dist(a, b) {
 
 export const jobBorrowedAccordingToYou = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_BORROWED_TUNING.sector]),
   name: 'jobBorrowedAccordingToYou',
 
   init(ctx) {

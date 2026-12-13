@@ -18,6 +18,7 @@ export const PL79_TUNING = Object.freeze({
 
 export const pl79SwingingLoad = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_hyperion_cut']),
   name: 'plants79',
 
   init(ctx) {

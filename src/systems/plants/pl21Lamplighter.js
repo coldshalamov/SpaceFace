@@ -20,6 +20,7 @@ export const PL21_TUNING = Object.freeze({
 
 export const pl21Lamplighter = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_helios_prime']),
   name: 'plants21',
 
   init(ctx) {

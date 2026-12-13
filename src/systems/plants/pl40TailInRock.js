@@ -13,6 +13,7 @@ export const PL40_TUNING = Object.freeze({
 
 export const pl40TailInRock = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_pallas_drift']),
   name: 'plants40',
 
   init(ctx) {

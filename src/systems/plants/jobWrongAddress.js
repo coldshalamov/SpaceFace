@@ -29,6 +29,7 @@ function dist(a, b) {
 
 export const jobWrongAddress = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_WRONG_TUNING.sector]),
   name: 'jobWrongAddress',
 
   init(ctx) {

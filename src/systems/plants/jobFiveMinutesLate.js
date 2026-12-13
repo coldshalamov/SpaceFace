@@ -26,6 +26,7 @@ function dist(a, b) {
 
 export const jobFiveMinutesLate = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_LATE_TUNING.sector]),
   name: 'jobFiveMinutesLate',
 
   init(ctx) {

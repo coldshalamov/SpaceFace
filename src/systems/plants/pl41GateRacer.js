@@ -20,6 +20,7 @@ export const PL41_TUNING = Object.freeze({
 
 export const pl41GateRacer = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_dione_lane']),
   name: 'plants41',
 
   init(ctx) {

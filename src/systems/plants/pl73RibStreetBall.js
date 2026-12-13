@@ -13,6 +13,7 @@ export const PL73_TUNING = Object.freeze({
 
 export const pl73RibStreetBall = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_pallas_drift']),
   name: 'plants73',
 
   init(ctx) {

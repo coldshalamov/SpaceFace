@@ -23,6 +23,7 @@ function dist(a, b) {
 
 export const jobSecondOwnerHull = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_OWNER_TUNING.sector]),
   name: 'jobSecondOwnerHull',
 
   init(ctx) {

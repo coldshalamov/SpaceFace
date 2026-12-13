@@ -27,6 +27,7 @@ function playerLineClass(state) {
 
 export const heistNinthMouthDoor = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_NINTH_TUNING.sector]),
   name: 'heistNinthMouthDoor',
 
   init(ctx) {

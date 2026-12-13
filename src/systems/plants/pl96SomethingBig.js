@@ -15,6 +15,7 @@ export const PL96_TUNING = Object.freeze({
 
 export const pl96SomethingBig = {
   modes: ['flight'],
+  sectors: Object.freeze([PL96_TUNING.sector]),
   name: 'plants96',
 
   init(ctx) {

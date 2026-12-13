@@ -25,6 +25,7 @@ function playerLineClass(state) {
 
 export const heistWarshipPourPlate = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_WARSHIP_TUNING.sector]),
   name: 'heistWarshipPourPlate',
 
   init(ctx) {

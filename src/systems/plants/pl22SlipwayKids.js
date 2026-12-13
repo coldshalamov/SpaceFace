@@ -20,6 +20,7 @@ export const PL22_TUNING = Object.freeze({
 
 export const pl22SlipwayKids = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_helios_prime']),
   name: 'plants22',
 
   init(ctx) {

@@ -18,6 +18,7 @@ export const PL71_TUNING = Object.freeze({
 
 export const pl71StalledCadet = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_dione_lane']),
   name: 'plants71',
 
   init(ctx) {

@@ -26,6 +26,7 @@ function playerCarriesStoryCargo(state) {
 
 export const pl97HonestScale = {
   modes: ['flight'],
+  sectors: Object.freeze([PL97_TUNING.sector]),
   name: 'plants97',
 
   init(ctx) {

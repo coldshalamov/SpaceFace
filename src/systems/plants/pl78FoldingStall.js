@@ -16,6 +16,7 @@ export const PL78_TUNING = Object.freeze({
 
 export const pl78FoldingStall = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_kepler_scar']),
   name: 'plants78',
 
   init(ctx) {

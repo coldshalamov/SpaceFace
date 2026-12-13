@@ -17,6 +17,7 @@ export const PL77_TUNING = Object.freeze({
 
 export const pl77ScarKite = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_ashfall_reach']),
   name: 'plants77',
 
   init(ctx) {

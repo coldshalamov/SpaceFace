@@ -18,6 +18,7 @@ export const PL49_TUNING = Object.freeze({
 
 export const pl49WeddingConvoy = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_helios_prime']),
   name: 'plants49',
 
   init(ctx) {

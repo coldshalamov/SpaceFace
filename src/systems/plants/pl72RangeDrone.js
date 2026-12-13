@@ -14,6 +14,7 @@ export const PL72_TUNING = Object.freeze({
 
 export const pl72RangeDrone = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_dione_lane']),
   name: 'plants72',
 
   init(ctx) {

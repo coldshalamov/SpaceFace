@@ -13,6 +13,7 @@ export const PL80_TUNING = Object.freeze({
 
 export const pl80ScaleCheater = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_nereid_shoal']),
   name: 'plants80',
 
   init(ctx) {

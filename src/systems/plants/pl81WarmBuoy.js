@@ -16,6 +16,7 @@ export const PL81_TUNING = Object.freeze({
 
 export const pl81WarmBuoy = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_sedna_dark']),
   name: 'plants81',
 
   init(ctx) {

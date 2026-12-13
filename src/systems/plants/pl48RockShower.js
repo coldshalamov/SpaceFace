@@ -18,6 +18,7 @@ export const PL48_TUNING = Object.freeze({
 
 export const pl48RockShower = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_pallas_drift']),
   name: 'plants48',
 
   init(ctx) {

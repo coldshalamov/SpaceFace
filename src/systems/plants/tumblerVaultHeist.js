@@ -39,6 +39,7 @@ function playerStealthy(state, player) {
 
 export const tumblerVaultHeistPlant = {
   modes: ['flight'],
+  sectors: Object.freeze([TUMBLER_VAULT_TUNING.sector]),
   name: 'tumblerVaultHeist',
 
   init(ctx) {

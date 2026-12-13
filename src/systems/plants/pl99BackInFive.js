@@ -21,6 +21,7 @@ function hasAnyEnding(state) {
 
 export const pl99BackInFive = {
   modes: ['flight'],
+  sectors: Object.freeze([PL99_TUNING.sector]),
   name: 'plants99',
 
   init(ctx) {

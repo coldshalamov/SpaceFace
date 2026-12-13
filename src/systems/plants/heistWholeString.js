@@ -29,6 +29,7 @@ function playerLineClass(state) {
 
 export const heistWholeString = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_STRING_TUNING.sector]),
   name: 'heistWholeString',
 
   init(ctx) {

@@ -16,6 +16,7 @@ export const PL82_TUNING = Object.freeze({
 
 export const pl82VigilLight = {
   modes: ['flight'],
+  sectors: Object.freeze(['sector_eunomia_gulf']),
   name: 'plants82',
 
   init(ctx) {

@@ -32,6 +32,7 @@ export function coolantSprayActive(simTime) {
 
 export const jobPlateWithYourName = {
   modes: ['flight'],
+  sectors: Object.freeze([J13_PLATE_TUNING.sector]),
   name: 'jobPlateWithYourName',
 
   init(ctx) {
