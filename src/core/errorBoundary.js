@@ -14,6 +14,7 @@
 // Pure of main.js (which runs boot() at import time) so the behaviour is unit-testable.
 
 import { presentReceipt } from './receiptPresenter.js';
+import { wallNowMs as defaultNow } from './wallNow.js';
 
 export const RING_MAX = 20;
 export const TOAST_COOLDOWN_MS = 10000;
@@ -100,12 +101,6 @@ function describe(err) {
     }
   } catch (_) { /* fall through to the plain-string description */ }
   return { message: sanitizeErrorText(err == null ? 'unknown error' : err), stack: '' };
-}
-
-function defaultNow() {
-  return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
-    ? performance.now()
-    : Date.now();
 }
 
 /**

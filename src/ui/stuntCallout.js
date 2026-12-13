@@ -40,6 +40,7 @@ import { isSwarmGlass } from './swarmGlass.js';
 import { isAdventureFlight, plainCallout } from './attentionGlass.js';
 import { getStage } from './stage.js';
 import { styleCauseFromKill } from '../systems/survivalStyle.js';
+import { wallNowMs as wallNow } from '../core/wallNow.js';
 
 /** How long one callout line stays up, in wall ms (presentation clock, like a toast ttl). */
 export const CALLOUT_TTL_MS = 2600;
@@ -296,13 +297,6 @@ export function trickSpokenText(trick) {
 function usable(doc) {
   return !!(doc && typeof doc.createElement === 'function'
     && doc.body && typeof doc.body.appendChild === 'function');
-}
-
-/** The one wall clock for line expiry — performance.now's scale, the same one rAF hands back. */
-function wallNow() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now()
-    : 0;
 }
 
 /** Test seam: the clock the layer's expiries run on, so a driver can pass consistent values. */

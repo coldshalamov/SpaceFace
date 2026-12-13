@@ -19,6 +19,7 @@
 // loading shell, never during flight) and the result is shared by every plume system.
 
 import * as THREE from 'three';
+import { wallNowMs as nowMs } from '../../../core/wallNow.js';
 
 // 64^3 RGBA8 is 1 MB. Bigger than it needs to be for the curl field, and exactly what the baked
 // filament field needs: with the octaves now resolved into the texture rather than re-sampled at
@@ -228,10 +229,6 @@ function* plumeBakeSlabs(n = VOLUME_SIZE) {
     yield;
   }
   return data;
-}
-
-function nowMs() {
-  return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
 
 function textureFromBytes(THREE_NS, data) {

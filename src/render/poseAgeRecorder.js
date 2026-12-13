@@ -13,6 +13,7 @@
 import { POSE_ROW, POSE_ROW_STRIDE } from '../core/simPoseTable.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { getLatestSnapshotFence } from './snapshotFence.js';
+import { wallNowMs as nowMs } from '../core/wallNow.js';
 const fenceScratch = { x: 0, y: 0, z: 0, rot: 0, valid: false };
 
 const TRACK_REFRESH_FRAMES = 30;
@@ -62,10 +63,6 @@ let watchedState = null;
 export function notePoseAgeRebase(dx, dz) {
   rec.rebaseX += Number(dx) || 0;
   rec.rebaseZ += Number(dz) || 0;
-}
-
-function nowMs() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 }
 
 function presentingLive(state) {

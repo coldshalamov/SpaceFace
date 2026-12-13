@@ -3,6 +3,8 @@
 // meshes and yield to the next present between them so each unique program
 // can land on its own beat. Opening/loading still compiles the whole batch.
 
+import { wallNowMs as taskNow } from '../core/wallNow.js';
+
 export function collectCompileSubjects(root) {
   if (!root) return [];
   if (typeof root.traverse !== 'function') return [root];
@@ -427,11 +429,6 @@ export function yieldAfterPresent() {
 export const BACKGROUND_TASK_LOG_MS = 4;
 const TASK_LOG_N = 96;
 const taskLog = { rows: new Array(TASK_LOG_N), head: 0, total: 0, over4: 0, over50: 0, worstMs: 0 };
-
-function taskNow() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now();
-}
 
 function armSiteLabel() {
   if (globalThis.__SF_TASK_TRACE__ !== true) return null;

@@ -11,6 +11,8 @@
 // only a program that failed to link pays for the logs. renderer.js skips this under ?shaderChecks=1
 // so shader work still gets three's full report with the failing source lines.
 
+import { wallNowMs as nowMs } from '../core/wallNow.js';
+
 const guardedPrograms = new WeakSet();
 const installedReporters = new WeakMap();
 const SHADER_LINK_POLL_MS = 8;
@@ -389,10 +391,6 @@ export function createLinkBlockLedger() {
       for (const key of Object.keys(this.byName)) delete this.byName[key];
     },
   };
-}
-
-function nowMs() {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 }
 
 function recordLinkBlock(ledger, program, ms) {

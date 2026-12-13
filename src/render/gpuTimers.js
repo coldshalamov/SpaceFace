@@ -3,6 +3,8 @@
 // Uses EXT_disjoint_timer_query_webgl2 (or the WebGL1 equivalent) with delayed readback.
 // Never spins on getQueryParameter; unsupported platforms report status "unavailable".
 
+import { wallNowMs as now } from '../core/wallNow.js';
+
 const RING_N = 64;
 const MAX_PENDING = 48;
 const TERMINAL_N = 128;
@@ -166,12 +168,6 @@ export function createGpuTimers(gl) {
     dropped: 0,
     rejected: 0,
   };
-
-  function now() {
-    return typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now();
-  }
 
   function nextId() {
     if (nextQueryId > Number.MAX_SAFE_INTEGER) {

@@ -7,6 +7,7 @@ import {
   hitchThresholdForBudget,
   isHitchFrame,
 } from './hitchClassifier.js';
+import { wallNowMs as nowMs } from './wallNow.js';
 
 const RING_N = 180;
 const BACKGROUND_JOB_RING_N = 128;
@@ -56,12 +57,6 @@ export function shouldSampleSystemTimingTick(simTick) {
   const slot = simTick % SYSTEM_TIMING_SAMPLE_PERIOD_TICKS;
   return ((slot * SYSTEM_TIMING_SAMPLES_PER_PERIOD) % SYSTEM_TIMING_SAMPLE_PERIOD_TICKS)
     < SYSTEM_TIMING_SAMPLES_PER_PERIOD;
-}
-
-function nowMs() {
-  return (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
-    ? performance.now()
-    : Date.now();
 }
 
 function createFrameHitchOwnerTotals() {
