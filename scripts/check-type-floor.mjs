@@ -48,7 +48,6 @@ const UNDER_14 = Object.freeze([
   'src/ui/hud.js',
   'src/ui/icons/missionGlyphs.js',
   'src/ui/killFeed.js',
-  'src/ui/lineStrainReadout.js',
   'src/ui/radar.js',
   'src/ui/map/mapWorkbenchCss.js',
   'src/ui/masslineCadenceReadout.js',

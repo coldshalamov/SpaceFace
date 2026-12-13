@@ -79,7 +79,6 @@ import {
   throwArcRead,
 } from './line/model.js';
 import { createMasslineCadenceReadout } from './masslineCadenceReadout.js';
-import { createLineStrainReadout } from './lineStrainReadout.js';
 // INF-078: the throw preview names protected bodies inside the predicted corridor using
 // the law's own protected definition and the release geometry's advisory corridor. Read
 // only on both sides — the cue never touches release authority.
@@ -1251,8 +1250,6 @@ export const masslineHud = {
     this._submittedPreviewAt = -Infinity;
     for (const off of this._receiptLifecycleUnsubs || []) if (typeof off === 'function') off();
     this._receiptLifecycleUnsubs = [];
-    this._lineStrainReadout?.destroy();
-    this._lineStrainReadout = null;
     if (this._cadenceReadout) {
       this._cadenceReadout.destroy();
       this._cadenceReadout = null;
@@ -1281,18 +1278,10 @@ export const masslineHud = {
 
     const ml2 = state.massline2 || EMPTY_HUD_OBJECT;
     paintFilament(dom, state, w2s);
-    // The line's load reading can change while the other HUD mirrors remain byte-for-byte quiet.
-    // The readout reads viewport size (forced layout) and follows the hull; 30 Hz is
-    // visually identical and halves that layout flush. Hidden-to-shown transitions still
-    // land within one extra frame.
-    this._strainFlip = !this._strainFlip;
     // S2 + X3: the Line's physical marks always draw; its telemetry words never do on a flight
-    // glass. Adventure keeps the winch/tonnage readout behind the Details surface.
+    // glass. The rope's load reads on the line hardware itself (the cable and the tether ring
+    // at the ship), never as a text readout following the hull.
     const quietTelemetry = isSwarmGlass(state) || isAdventureFlight(state);
-    if (quietTelemetry) this._lineStrainReadout?.hide();
-    else if (this._strainFlip || !this._lineStrainReadout?.root || this._lineStrainReadout.root.hidden) {
-      this._lineStrainReadout?.update(state, player, w2s);
-    }
     let hud, obstacles = EMPTY_FLIGHT_OBSTACLES;
     try { hud = this.registry?.get?.('ui')?.hud; obstacles = hud?.getFlightTextObstacles?.() || obstacles; }
     catch (_) { /* The optional presentation owner may be rebuilding. */ }
@@ -1406,7 +1395,6 @@ export const masslineHud = {
     setStyle(dom.ckPill, 'display', 'none');
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
     if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
-    this._lineStrainReadout?.hide();
     this._cadenceReadout?.hide();
   },
 
@@ -2396,7 +2384,6 @@ export const masslineHud = {
   _hideAll() {
     if (this._lean) clearMasslineMarkRecord();
     this._clearLineReceipt();
-    this._lineStrainReadout?.hide();
     const dom = this._dom;
     if (!dom) return;
     setStyle(dom.filament, 'display', 'none');
@@ -2623,8 +2610,6 @@ export const masslineHud = {
     }
 
     host.appendChild(root);
-    this._lineStrainReadout?.destroy();
-    this._lineStrainReadout = createLineStrainReadout(root);
     this._dom = {
       root, filament, fork, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
       ghostSvg, ghostPath,

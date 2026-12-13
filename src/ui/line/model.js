@@ -8,6 +8,7 @@ import { targetDisplayName } from '../targetPanel.js';
 import { lineReachForEntity } from '../radar.js';
 import { INPUT_WINDOWS } from '../../data/inputWindows.js';
 import { presentedXZ } from '../../render/frameView.js';
+import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
 
 export const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 // The body the player sees: the live entity (id, life, data) with its position replaced by the
@@ -312,8 +313,9 @@ export function lineBreakInvolvesPlayer(state, payload) {
 // telemetry already mirrors (tether.strain); trend is strain per second. The warning turns on
 // at high load (or moderate load climbing fast) and stays until the line relaxes well below
 // the trip band, so a tightening turn reads distinctly from steady towing without chattering
-// around the threshold. Presentation only — the solver is untouched.
-export const LINE_LOAD_WARN_ON = 0.75;
+// around the threshold. Presentation only — the solver is untouched. The steady trip point IS the
+// envelope's warnRatio: the pill, the tether ring and tether:nearBreak sing at the same load.
+export const LINE_LOAD_WARN_ON = LINE_ENVELOPE.warnRatio;
 export const LINE_LOAD_WARN_RISING_ON = 0.6;
 export const LINE_LOAD_RISE_RATE_ON = 0.5;
 export const LINE_LOAD_WARN_OFF = 0.5;

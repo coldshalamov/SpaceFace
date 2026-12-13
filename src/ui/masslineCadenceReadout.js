@@ -82,7 +82,7 @@ export function resolveCadenceDetailsPlacement({ width, height, obstacles = [], 
 }
 
 const DETAIL_OBSTACLES = '.sf-leftcontext, #sf-comms, .sf-rightdock, .orr-hud-cluster, .sf-prail, '
-  + '.sf-band-hud, .sf-command-deck, .sf-line-strain, .sf-caption.show, '
+  + '.sf-band-hud, .sf-command-deck, .sf-caption.show, '
   + '.sf-toast:not(.sf-toast--out), #alerts > .sf-alert:not([hidden]), .sf-dock-prompt, '
   + '#sf-prompt-deck, #sf-tutorial-flight-card, '
   + '.mf-buttons, .mf-stick, .mf-nodes';

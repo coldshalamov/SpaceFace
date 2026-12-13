@@ -1696,7 +1696,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "borrowedVoicePrompt.js",
   "hudSkipUnchanged.js",
   "masslineCadenceReadout.js",
-  "lineStrainReadout.js",
   "../law/protectedBodies.js",
   "openingLatchVerbRule.js",
   "markerCanvas.js",

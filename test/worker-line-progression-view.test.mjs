@@ -4,7 +4,7 @@ import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
 import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { normalizeLineProgression } from '../src/data/lineProgression.js';
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
-import { lineStrainWords } from '../src/ui/lineStrainReadout.js';
+import { LINE_ENVELOPE } from '../src/core/constraints/masslineController.js';
 import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { lineProgression } from '../src/systems/lineProgression.js';
@@ -56,9 +56,7 @@ test('native heavy anchor carries the owner class and the line\'s load envelope 
     view = sync();
     const estimate = view.player.tether.tensionEstimate;
     assert.ok(estimate > 0.3 && estimate < 0.75, `the envelope reaches the view (${estimate})`);
-    const words = lineStrainWords(view, readLineVisualProfile(view));
-    assert.equal(words.detail, `ROPE ${Math.round(estimate * 100)}%`);
-    assert.equal(words.warn, false, 'a half-rated line is not near break');
+    assert.ok(estimate < LINE_ENVELOPE.warnRatio, 'a half-rated line is not near break');
 
     h.step(1, { before() { h.state.input.actions.massline = { cut: true }; }, after: sync });
     h.step(2, { before() { h.state.input.actions.massline = null; }, after: sync });
@@ -104,15 +102,13 @@ test('projected verdict requires the same attachment and target lifetime; load a
     state.lineProgression.presentationHold.occupantGeneration = 7;
     change(); profile = readLineVisualProfile(state);
     assert.equal(profile.verdictKnown, false); assert.equal(profile.overClass, null);
-    const words = lineStrainWords(state, profile);
-    assert.equal(words.title, 'LINE I · RATED 20 T');
-    assert.equal(words.detail, 'ROPE 40%', 'the line load stays readable during identity lag');
-    assert.doesNotMatch(words.detail, /OVER CLASS|WITHIN CLASS/);
+    assert.equal(profile.ceilingT, 20);
+    assert.equal(state.player.tether.tensionEstimate, .4, 'the line load stays readable during identity lag');
   }
   state.player.tether.active = false;
   profile = readLineVisualProfile(state);
   assert.equal(profile.overClass, false);
-  assert.equal(lineStrainWords(state, profile).detail, 'ROPE 0%', 'a released line carries no load');
+  assert.equal(profile.active, false, 'a released line carries no load');
 
   delete state.lineProgression.presentationHold;
   state.player.tether.active = true;
