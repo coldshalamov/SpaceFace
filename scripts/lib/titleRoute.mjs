@@ -28,8 +28,8 @@ export async function pressNewGame(page, { timeout = 60000 } = {}) {
   await pressTitleAction(page, 'newGame', { timeout });
   await page.locator('#sf-confirm-root').getByRole('button', { name: 'New adventure', exact: true }).click({ timeout });
   const confirmOk = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok:visible';
-  await page.waitForSelector(`[data-screen="newGame"]:visible, ${confirmOk}`, { state: 'visible', timeout });
+  await page.waitForSelector(`[data-screen="newGame"] button:visible, ${confirmOk}`, { state: 'visible', timeout });
   const ask = page.locator(confirmOk).first();
   if (await ask.isVisible().catch(() => false)) await ask.click({ timeout });
-  await page.waitForSelector('[data-screen="newGame"]:visible', { state: 'visible', timeout });
+  await page.waitForSelector('[data-screen="newGame"] button:visible', { state: 'visible', timeout });
 }
