@@ -1794,6 +1794,10 @@ export const physics = {
       // A kinematic bomb proxy stands in for its owner's own ordnance: the owner's fire
       // passes through it (PQ-205.02) exactly as if it had hit the owner ship itself.
       if (tgt.type === 'bomb' && tgt.data && tgt.data.ownerId === ownerId) continue;
+      // A load clamped under the Foundry crane hangs at its clearance above the ships' plane
+      // (sg02DynamicBodyOwner floorSpawnY): rounds fly under it. It joins the plane, and the
+      // fight, when the latch trips or a pilot's line snatches it (both clear craneHeld).
+      if (tgt.data && tgt.data.craneHeld === true) continue;
       // fh2-u-plate-orbit fix (D1): a plate HELD IN ORBIT (the telekinesis stamp) is a
       // projectile-blocking body for HOSTILE rounds only — the smallest admission change in
       // this sweep, keyed on the flag, so no other body's behaviour moves. Enemy rounds meet
