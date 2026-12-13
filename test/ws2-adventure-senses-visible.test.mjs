@@ -190,3 +190,30 @@ test('shapeAdventureSenseManeuverRequest steers suspicious toward the player, re
   assert.ok(Math.abs(home.targetHeading - homeBearing) < 1e-9, 'slew back toward post');
   assert.equal(home.forceLocal.forward, 0.75);
 });
+
+test('earshot chain engages wingmen same tick in spawn order; removed caller cannot alert next tick', () => {
+  const { state } = fixture(850); // id9 at (850,0): inside 900 perception of player at origin
+  const mk = (id, team, x, z) => ({ id, type: 'ship', alive: true, team, hull: 100, hullMax: 100,
+    pos: { x, z }, data: { ai: { perceptionRange: 900, homePos: { x, z }, archetype: 'pirate' } } });
+  // 10: 400 from 9, 939 from player (earshot only); 11: 400 from 10, 1167 from player;
+  // 12: 500 from 11 (too far); 13: team 2, 400 from 10 (wrong team).
+  for (const e of [mk(10, 1, 850, 400), mk(11, 1, 850, 800), mk(12, 1, 850, 1300), mk(13, 2, 1250, 400)]) {
+    state.entities.set(e.id, e); state.entityList.push(e);
+  }
+  resetAdventureSenses(state);
+  const events = []; const bus = { emit: (n, p) => events.push([n, p]) };
+  state.simTime = 0;
+  updateAdventureSenses(state, bus);
+  const engaged = events.filter(([n, p]) => n === 'ai:senseTransition' && p.to === 'engaged');
+  assert.deepEqual(engaged.map(([, p]) => p.entityId), [9, 10, 11], 'A seen, B hears A, C hears B — one tick, spawn order');
+  assert.ok(engaged.every(([, p]) => p.from === 'unaware'));
+  assert.deepEqual(events.map(([, p]) => p.entityId), [9, 10, 11], 'far and other-team ships emit nothing');
+
+  state.entityList.splice(state.entityList.findIndex((e) => e.id === 9), 1); // old caller gone
+  const fresh = mk(14, 1, 1250, 0); // 400 from A's old post, >450 from engaged 10/11, outside player's rings
+  state.entities.set(14, fresh); state.entityList.push(fresh);
+  events.length = 0; state.simTime = 1 / 60;
+  updateAdventureSenses(state, bus);
+  assert.equal(adventureSenseFor(state, fresh).state, SENSE_STATE.UNAWARE, 'removed caller cannot alert the new teammate');
+  assert.deepEqual(events, []);
+});

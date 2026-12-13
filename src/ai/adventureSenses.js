@@ -71,14 +71,17 @@ function cloakFactor(state, entity, target) {
   return 1;
 }
 
-function heardEngagedWingman(state, entity, recs, x, z) {
+function wingmanCandidates(state) {
   const list = state.entityList;
   const index = state.entityIndex;
   // Core stamps the source when it reconciles; older ready indexes can lack the stamp.
   const indexed = index?.__spacefaceEntityIndexV1 === true && index.ready === true && Array.isArray(index.shipLike)
     && (index._sourceList == null || (index._sourceList === list && index._sourceLength === list?.length));
-  const candidates = indexed ? index.shipLike : list;
-  if (!candidates) return false;
+  return indexed ? index.shipLike : list;
+}
+
+function heardEngagedWingman(entity, recs, x, z, candidates) {
+  if (!candidates?.length) return false;
 
   const team = entity.team;
   for (const other of candidates) {
@@ -102,7 +105,7 @@ export function evaluateAdventureSense(state, entity, target, opts = {}) {
   return advanceSense(state, entity, target, recordsFor(state), nowS, opts.recentlyDamaged, opts);
 }
 
-function advanceSense(state, entity, target, recs, nowS, damaged, opts) {
+function advanceSense(state, entity, target, recs, nowS, damaged, opts, callers) {
   let rec = currentRecord(recs, entity);
   if (!rec) {
     const home = entity.data && entity.data.ai && entity.data.ai.homePos;
@@ -135,7 +138,7 @@ function advanceSense(state, entity, target, recs, nowS, damaged, opts) {
 
   // A wingman's call matters only when sight, damage, or an existing alert has not made contact.
   if (damaged || opts?.allyAlerted === true || dist <= perception
-    || heardEngagedWingman(state, entity, recs, ex, ez)) {
+    || heardEngagedWingman(entity, recs, ex, ez, callers ?? wingmanCandidates(state))) {
     rec.sense = SENSE_STATE.ENGAGED;
     rec.lastSeenS = nowS;
     rec.suspiciousSinceS = null;
@@ -237,6 +240,12 @@ export function updateAdventureSenses(state, bus = null) {
   let advanced = 0;
   const list = state.entityList || [];
   const recs = recordsFor(state);
+  // Seed once from live members. A call spreads immediately to later listeners,
+  // and the record check in heardEngagedWingman silences ships that break off.
+  const callers = [];
+  for (const member of wingmanCandidates(state) || []) {
+    if (member && currentRecord(recs, member)?.sense === SENSE_STATE.ENGAGED) callers.push(member);
+  }
   for (const entity of list) {
     if (!entity || entity.alive === false || !entity.pos) continue;
     if (!isAdventureSensesActive(state, entity)) continue;
@@ -248,8 +257,9 @@ export function updateAdventureSenses(state, bus = null) {
     const prev = rec ? rec.sense : SENSE_STATE.UNAWARE;
     const damaged = Number.isFinite(entity.data && entity.data.ai && entity.data.ai.lastDamagedS)
       ? (nowS - entity.data.ai.lastDamagedS) < 4 : false;
-    const after = advanceSense(state, entity, player, recs, nowS, damaged);
+    const after = advanceSense(state, entity, player, recs, nowS, damaged, undefined, callers);
     if (after && after.sense !== prev) {
+      if (after.sense === SENSE_STATE.ENGAGED) callers.push(entity);
       advanced += 1;
       if (bus && typeof bus.emit === 'function') {
         bus.emit('ai:senseTransition', {
