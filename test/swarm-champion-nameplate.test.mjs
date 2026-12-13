@@ -15,6 +15,7 @@ import { swarmElites } from '../src/systems/swarmElites.js';
 import { championNameplateFor, liveChampionNameplate } from '../src/ui/hudBrackets.js';
 import { haloTagWord } from '../src/ui/threatHalo.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
+import { survivalHud, swarmChainBridge } from '../src/ui/survivalHud.js';
 
 const DT = 1 / 60;
 
@@ -180,4 +181,48 @@ test('the hull plate paints over the champion, never fades, and leaves with it',
   body.alive = false;
   swarmJuiceHud.update(DT, h.state);
   assert.equal(dom.championPlate.hidden, true, 'the plate leaves when the champion dies');
+});
+
+test('the live Swarm boss bar names the trick and keeps the wing census on the bare boss name', (t) => {
+  const h = harness();
+  const a = championBody(1006, 6);
+  const b = championBody(1007, 6, { boss: { kind: 'swarm', name: 'Iron Maw', wave: 6 } });
+  h.state.entities.set(a.id, a);
+  h.state.entities.set(b.id, b);
+  swarmElites.update(DT, h.state);
+  const trick = SWARM_AFFIX_BY_ID[a.data.swarmAffix].name;
+
+  const vitals = survivalHud._bossVitals(h.state);
+  assert.equal(vitals.name, 'Iron Maw', 'the vitals keep the raw boss name the bridge census matches on');
+  assert.equal(vitals.trick, trick, 'the trick rides as its own field');
+
+  const prevDoc = globalThis.document;
+  const node = () => ({
+    children: [], parentNode: null, isConnected: true, style: {}, dataset: {},
+    className: '', id: '', hidden: false, textContent: '',
+    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
+    appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
+    removeChild() {}, setAttribute() {}, getAttribute() { return null; },
+  });
+  globalThis.document = {
+    body: node(), head: node(),
+    querySelector() { return null; }, getElementById() { return null; }, createElement() { return node(); },
+  };
+  const prevBossHp = swarmChainBridge.bossHp;
+  t.after(() => {
+    survivalHud.destroy();
+    swarmChainBridge.bossHp = prevBossHp;
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  });
+  survivalHud.init({ state: h.state, bus: h.bus });
+  // swarmJuiceHud's swarm:bossHp census names the wing by its bare boss name.
+  swarmChainBridge.bossHp = { name: 'Iron Maw', frac: 1, alive: 2, total: 2 };
+  h.state.simTime = 10;
+  survivalHud.update(DT, h.state);
+  const v = survivalHud._swarmView;
+  assert.equal(v.bossVisible, true);
+  assert.equal(v.bossName, `Iron Maw · ${trick}`, 'the boss bar wears the same words as the hull plate');
+  assert.match(v.bossPctText, /^2\/2 · /, 'the affixed wing still matches the census and keeps its alive/total tally');
+  assert.ok(v.bossAria.startsWith(`Iron Maw · ${trick} `), 'the spoken boss bar names the trick too');
 });

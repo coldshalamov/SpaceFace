@@ -61,6 +61,7 @@ import {
 } from './swarmHudLayer.js';
 import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb } from './swarmTeaching.js';
 import { SWARM_TEACHING_LADDER_ROUNDS } from '../data/swarmTeaching.js';
+import { championNameplateFor } from './hudBrackets.js';
 
 const STYLE_ID = 'sf-crun-css';
 /** How long an earn receipt stays on screen, in sim seconds. */
@@ -1102,7 +1103,9 @@ export const survivalHud = {
         || formatSwarmRoundName(run, fallbackArena);
       const bossTwists = endlessTwistBannerText(run.wave, planForWave && planForWave.swarm, run.seed);
       v.bossKicker = bossTwists ? `${kicker} · BOSS · ${bossTwists}` : `${kicker} · BOSS`;
-      v.bossName = baseName;
+      // The boss bar names the champion's affix trick; the round plate keeps the bare boss name.
+      const shownName = entityBoss && entityBoss.trick ? `${baseName} · ${entityBoss.trick}` : baseName;
+      v.bossName = shownName;
       v.bossFracQ = Math.round(frac * 1000) / 1000;
       const pctStr = `${Math.round(frac * 100)}%`;
       v.bossPctText = matchingBridge && matchingBridge.total > 1
@@ -1110,8 +1113,8 @@ export const survivalHud = {
         : (entityBoss && entityBoss.count > 1 ? `×${entityBoss.count} · ${pctStr}` : pctStr);
       const tally = entityBoss && entityBoss.plates && entityBoss.plates.length ? plateTally(entityBoss.plates) : null;
       v.bossAria = entityBoss?.winMeter === 'parts' && tally
-        ? `${baseName} parts remaining ${tally.attached} of ${tally.total}`
-        : `${baseName} hull ${Math.round(frac * 100)} percent${tally ? `, ${tally.attached} of ${tally.total} plates attached` : ''}`;
+        ? `${shownName} parts remaining ${tally.attached} of ${tally.total}`
+        : `${shownName} hull ${Math.round(frac * 100)} percent${tally ? `, ${tally.attached} of ${tally.total} plates attached` : ''}`;
       v.bossPips = entityBoss && entityBoss.plates ? entityBoss.plates.map((plate) => (plate.attached ? '1' : '0')).join('') : '';
       const bossFight = Object.values(st.capitalBossEncounters?.fights || {}).find((fight) =>
         fight && fight.terminal == null && st.entities?.get(fight.bossId)?.data?.boss);
@@ -1561,6 +1564,7 @@ export const survivalHud = {
     let max = 0;
     let name = null;
     let doctrineId = null;
+    let trick = null;
     // The champion bodies are `type: 'ship'` (waveMaterialization stamps the mark on the enemy
     // spec), so the ship lane is the whole domain. Walking `entities.values()` here paid for
     // every rock, projectile and dressing in the largest bag the game ever holds; the index
@@ -1575,6 +1579,13 @@ export const survivalHud = {
       // The doctrine this body flies names its phase table when no authored score drives it.
       if (!doctrineId) doctrineId = (data.ai && data.ai.combatDoctrineId) || null;
       if (!name && typeof boss.name === 'string' && boss.name) name = boss.name;
+      // fh2-feel-swarm-curve-17: the affixed champion's trick rides its boss-bar name, the same
+      // words its hull plate and edge arrow wear. It travels as its own field: `name` stays the raw
+      // boss name, because the boss bar matches the event bridge's census on that name.
+      if (!trick) {
+        const plate = championNameplateFor(entity);
+        if (plate) trick = plate.tricks.join(' + ');
+      }
       const hullMax = Number.isFinite(entity.hullMax) ? entity.hullMax
         : Number.isFinite(entity.data.hullMax) ? entity.data.hullMax : 0;
       const hullNow = Number.isFinite(entity.hull) ? Math.max(0, entity.hull)
@@ -1604,11 +1615,11 @@ export const survivalHud = {
         if (!record) continue;
         const hullPct = max > 0 ? hull / max : null;
         const parts = record.winMeter === 'parts' ? capitalBossMeterFraction(record) : null;
-        return { count, pct: livePct(parts != null ? parts : hullPct), name: name || null,
+        return { count, pct: livePct(parts != null ? parts : hullPct), name: name || null, trick,
           winMeter: record.winMeter, plates: record.plates, doctrineId };
       }
     }
-    return { count, pct: max > 0 ? livePct(hull / max) : null, name, winMeter: 'hull', plates: [], doctrineId };
+    return { count, pct: max > 0 ? livePct(hull / max) : null, name, trick, winMeter: 'hull', plates: [], doctrineId };
   },
 
   // ---- DOM ------------------------------------------------------------------
