@@ -83,7 +83,6 @@ import {
   resolveEngineProfileId,
   getEngineProfileBase,
   resolveMuzzleProfile,
-  resolveProjectileTrailProfile,
   resolveImpactPresentationProfile,
   buildProjectileTrailSpawnPlan,
   createProjectileTrailSpawnPlanScratch,
@@ -16033,8 +16032,7 @@ export const vfx = {
       const data = e.data || EMPTY_PROJECTILE_DATA;
       const recipe = resolveWeaponRecipe(data.weaponId, data);
       if (recipeUsesRibbonWake(recipe)) continue;
-      const prof = resolveProjectileTrailProfile(data.weaponId, data);
-      const plan = buildProjectileTrailSpawnPlan(prof, e, burst, this._projectileTrailPlanScratch);
+      const plan = buildProjectileTrailSpawnPlan(recipe.trail, e, burst, this._projectileTrailPlanScratch);
       if (plan.skip) continue;
       // Trails are frame dressing. The round keeps flying; the wake is only
       // painted while the body is on the glass.

@@ -221,10 +221,10 @@ test('ballistic muzzles breathe bore gas and carbon; energy stays clean', () => 
 });
 
 test('grazing kinetic hits skip; head-on hits dig in', () => {
-  const capture = (weaponId, approach, normal, shield = 0, projectileId = null) => {
+  const capture = (weaponId, approach, normal, shield = 0, bounced = false) => {
     const calls = { sprites: [], streaks: [], cones: [], lights: [] };
     const host = Object.create(vfx);
-    host._scene = {};
+    host._scene = new THREE.Scene();
     host._burst = 1;
     // The live init owns these scratch colours; the hit also emits ordinary armour spall.
     // Keep that path active while this fixture observes the grazing-specific cone/leader.
@@ -238,25 +238,24 @@ test('grazing kinetic hits skip; head-on hits dig in', () => {
     host._spawnProjectileTrailStreak = (...args) => calls.streaks.push(args);
     host._impactParticleCone = (...args) => calls.cones.push(args);
     host._flashLight = (...args) => calls.lights.push(args);
-    host._onProjectileHit({ weaponId, targetId: 17, approach, normal, projectileId });
+    host._onProjectileHit({ weaponId, targetId: 17, approach, normal, projectileId: 91, bounced });
     return calls;
   };
   const grazeApproach = { x: 0.97, z: -0.24 };
   const grazeNormal = { x: 0, z: 1 };
   const headOn = capture('wpn_autocannon_m', { x: 1, z: 0 }, { x: -1, z: 0 });
   assert.equal(headOn.cones.length, 1, 'head-on keeps only the incidence fan');
-  // The continuing tracer belongs to the shot, not the burst: physics emits projectile:hit
-  // while the round is still in the air (proj.alive flips after the emit), so a live
-  // projectileId draws the skip leader; ricochetSecondPath suppresses it for a spent round.
-  const graze = capture('wpn_autocannon_m', grazeApproach, grazeNormal, 0, 'shot-1');
-  assert.equal(graze.cones.length, 2, 'gouge plus the skipping burst');
+  // Both hits have a projectile id. Only the continuation reported by
+  // physics earns an outgoing streak. The reflected fan replaces incidence.
+  const graze = capture('wpn_autocannon_m', grazeApproach, grazeNormal, 0, true);
+  assert.equal(graze.cones.length, 1, 'one directed fan per contact');
   assert.equal(graze.cones[0][3], 0.42, 'skip burst is a tight directional fan');
   assert.ok(graze.streaks.length > headOn.streaks.length, 'a shot still in the air draws a leader');
   const spent = capture('wpn_autocannon_m', grazeApproach, grazeNormal);
-  assert.equal(spent.cones.length, 2, 'a spent round still gouges and throws the skip burst');
+  assert.equal(spent.cones[0][3], 0.42, 'a spent round still throws the reflected fan');
   assert.equal(spent.streaks.length, headOn.streaks.length, 'no continuing leader once the shot is gone');
   const shielded = capture('wpn_autocannon_m', grazeApproach, grazeNormal, 40);
-  assert.equal(shielded.cones.length, 1, 'rounds do not skip off shields');
+  assert.equal(shielded.cones.length, 0, 'an intact field emits no bare-hull sparks');
   const plasma = capture('wpn_plasma_cannon_m', grazeApproach, grazeNormal);
   assert.equal(plasma.cones.length, 1, 'plasma splashes; only slugs skip');
 });

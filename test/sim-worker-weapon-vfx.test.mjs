@@ -3,6 +3,9 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 
+import { applyWeaponVfxProjectiles, createReadModel } from '../src/sim/runtime/simReadModel.js';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
+import { createProjectileDrawWriter, createProjectileDrawView } from '../src/runtime/projectileDrawFrames.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -20,6 +23,58 @@ test('worker mesh decisions match the presenter for every mount and custom fallb
     const recipe = resolveWeaponRecipe(w.id, projectile.data);
     assert.equal(weaponDrawRecipe(weaponDrawKey(w.id, projectile.data)), recipe, w.id);
     assert.equal(projectileSkipsVisualFactoryMesh(projectile), recipe.flight.mode === FLIGHT_MODE.ENERGY_CARD, w.id);
+  }
+});
+
+test('full shot snapshots retire missing ids even with duplicates, and only membership invalidates the list', () => {
+  const model = createReadModel();
+  const a = { entityId: 7, x: 10 }, b = { entityId: 12, x: 15 };
+  applyWeaponVfxProjectiles(model, [a, b]);
+  const row = model.weaponVfxProjectiles.get(7);
+  const version = model.weaponVfxVersion;
+  applyWeaponVfxProjectiles(model, [b, { ...a, x: 22 }]);
+  assert.equal(model.weaponVfxVersion, version);
+  assert.equal(row.pos.x, 22);
+  applyWeaponVfxProjectiles(model, [a, a]);
+  assert.equal(model.weaponVfxProjectiles.size, 1);
+  assert.equal(model.weaponVfxProjectiles.get(7), row);
+  assert.equal(model.weaponVfxVersion, version + 1);
+  applyWeaponVfxProjectiles(model, [{ ...a, alive: false }]);
+  assert.equal(model.weaponVfxVersion, version + 2);
+  applyWeaponVfxProjectiles(model, []);
+  assert.equal(model.weaponVfxProjectiles.size, 0);
+});
+
+test('committed bolts carry the authored bank, disc and flame wakes across reused ids', t => {
+  const table = createRenderTable({ capacity: 8, shared: false });
+  const writer = createRenderTableWriter(table, { groups: { projectiles: createProjectileDrawWriter() } });
+  const reader = createRenderTableReader(table);
+  const view = createProjectileDrawView();
+  const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene() });
+  t.after(() => presenter.dispose());
+  const state = createGameState(42);
+  state.playerId = 1;
+  presenter.state = state;
+  const shot = { type: 'projectile', id: 44, ownerId: 2, team: 1, alive: true, flags: {},
+    radius: 1, rot: 0, pos: {x: 0, y: 0, z: 0}, vel: {x: 120, y: 0, z: 0} };
+  state.entityList = [shot];
+  let tick = 40;
+  for (const weaponId of ['wpn_bank_stream_m', 'wpn_disc_launcher_m', 'wpn_flamethrower_s', 'unknown_mount']) {
+    state.tick = shot.occupantGeneration = ++tick;
+    shot.data = { weaponId };
+    writer.writeTick(state, tick, tick / 60, 0);
+    view.applyTable(reader.latest({}).slot, 5);
+    view.presentAt(tick / 60);
+    presenter._syncBolts(view.entities, 1, null, 1 / 60);
+    assert.ok(presenter.bolts.byEntity.has(shot.id), weaponId);
+    const slot = presenter.ribbons.byEntity.get(shot.id);
+    if (weaponId === 'unknown_mount') {
+      assert.ok(slot == null || presenter.ribbons.lingerAge[slot] > 0, 'no new wake from an unknown mount');
+      continue;
+    }
+    const flight = resolveWeaponRecipe(weaponId).flight;
+    assert.equal(presenter.ribbons.width[slot], Math.fround(flight.ribbonWidth), weaponId);
+    assert.equal(presenter.ribbons.linger[slot], Math.fround(flight.ribbonLinger), weaponId);
   }
 });
 

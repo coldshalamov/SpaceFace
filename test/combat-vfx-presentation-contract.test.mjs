@@ -229,3 +229,18 @@ test('damage routing preserves presentation direction from projectile contact', 
   assert.deepEqual(packet.hit.approach, { x: 0.6, z: 0.8 });
   assert.deepEqual(packet.hit.normal, { x: -0.8, z: 0.6 });
 });
+
+test('an unprofiled round leaves no stale streak when the emitter reuses its plan', () => {
+  const shot = { pos: {x: 3, z: 4}, vel: {x: 210, z: 32} };
+  const scratch = createProjectileTrailSpawnPlanScratch();
+  const prof = resolveProjectileTrailProfile('wpn_bank_stream_m');
+  assert.ok(buildProjectileTrailSpawnPlan(prof, shot, 1, scratch).streak);
+  for (const invalid of [resolveProjectileTrailProfile('unknown_mount'), {...prof, life: NaN}]) {
+    const plan = buildProjectileTrailSpawnPlan(invalid, shot, 1, scratch);
+    assert.ok(plan.skip);
+    assert.equal(plan.reason, 'unprofiled');
+    assert.equal(plan.streak, null);
+    assert.equal(plan.emitCount, 0);
+    assert.equal(plan.life, 0);
+  }
+});

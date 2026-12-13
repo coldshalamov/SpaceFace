@@ -19,12 +19,19 @@ export const WEAPON_DRAW_VARIANTS = Object.freeze([
 ]);
 const weaponDrawKeys = new Map(WEAPON_DRAW_VARIANTS.map((variant, index) => [variant, index + 1]));
 
+// Reserve a wire value outside the authored variants. A custom round with
+// no usable family still draws its hot end, without pretending to be a shell.
+export const PLAIN_BOLT_KEY = 255;
+
 export function weaponDrawKey(id, data) {
-  return weaponDrawKeys.get(classifyWeaponFamily(id, data).variant) ?? weaponDrawKeys.get('autocannon');
+  const variant = classifyWeaponFamily(id, data).variant;
+  if (variant === 'autocannon' && id && !WEAPON_BY_ID.has(id)
+    && !data?.damageType && !data?.dmgType) return PLAIN_BOLT_KEY;
+  return weaponDrawKeys.get(variant) ?? PLAIN_BOLT_KEY;
 }
 
 export function isWeaponDrawKey(key) {
-  return Number.isInteger(key) && key > 0 && key <= WEAPON_DRAW_VARIANTS.length;
+  return key === PLAIN_BOLT_KEY || (Number.isInteger(key) && key > 0 && key <= WEAPON_DRAW_VARIANTS.length);
 }
 
 export const FLIGHT_MODE = Object.freeze({
@@ -299,6 +306,11 @@ export function classifyWeaponFamily(weaponId, weaponData = null, fallbackData =
 // tone key, delivery verb, signature impact grammar, and state beats.
 // Every Rearm & Swarm draft weapon gets a distinct icon plate — no two Rearm cards share art.
 const WEAPON_AUTHORED = Object.freeze({
+  // Debris clinging to the ship earns impact credit but has no mount or ammo.
+  wpn_hull_accretion: {
+    gunFamily: 'trick', delivery: 'contact', icon: 'thumb:ore_iron', iconTone: 'copper',
+    stateBeats: ['accrete', 'ram', 'shed'],
+  },
   // ── Hose
   wpn_bank_stream_m: {
     gunFamily: 'hose', delivery: 'ricochet', impactGrammar: 'stream',

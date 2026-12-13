@@ -2,7 +2,7 @@
 // Cosmetic only; sim never imports this module.
 import { WEAPONS } from '../data/weapons.js';
 import { SHIPS } from '../data/ships.js';
-import { classifyWeaponFamily } from '../data/vfxProfiles.js';
+import { classifyWeaponFamily, weaponDrawKey, WEAPON_DRAW_VARIANTS } from '../data/vfxProfiles.js';
 import { boltHueFor } from './weapons/boltHue.js';
 
 const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
@@ -799,47 +799,55 @@ export const PROJECTILE_TRAIL_PROFILES = Object.freeze({
   }),
 });
 
-const PROJECTILE_TRAIL_VARIANTS = Object.freeze({
-  'continuous-beam': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.kinetic, variant: 'continuous-beam' }),
-  'incinerator-beam': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.plasma, variant: 'incinerator-beam' }),
-  missile: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.missile, variant: 'missile' }),
-  torpedo: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.missile, variant: 'torpedo' }),
-  disruptor: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.emp, variant: 'disruptor' }),
-  railgun: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.rail, variant: 'railgun' }),
-  'siege-lance': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.rail, variant: 'siege-lance' }),
-  'thermal-bolt': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.plasma, variant: 'thermal-bolt' }),
-  'pulse-bolt': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.pulse, variant: 'pulse-bolt' }),
-  flak: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.kinetic, variant: 'flak' }),
-  autocannon: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.kinetic, variant: 'autocannon' }),
-  'concussion-slug': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.concussion, variant: 'concussion-slug' }),
-  'vector-mine': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.mine, variant: 'vector-mine' }),
-  filament: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.filament, variant: 'filament' }),
-  'field-ring': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['field-ring'], variant: 'field-ring' }),
-  'filament-latch': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['filament-latch'], variant: 'filament-latch' }),
-  'well-collar': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['well-collar'], variant: 'well-collar' }),
-  wedge: Object.freeze({ ...PROJECTILE_TRAIL_PROFILES.wedge, variant: 'wedge' }),
-  'sticky-charge': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['sticky-charge'], variant: 'sticky-charge' }),
-  'primer-arc': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['primer-arc'], variant: 'primer-arc' }),
-  'cooker-seam': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['cooker-seam'], variant: 'cooker-seam' }),
-  'driver-slug': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['driver-slug'], variant: 'driver-slug' }),
-  'ricochet-disc': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['ricochet-disc'], variant: 'ricochet-disc' }),
-  'return-glaive': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['return-glaive'], variant: 'return-glaive' }),
-  'singularity-mortar': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['singularity-mortar'], variant: 'singularity-mortar' }),
-  'debris-orbit': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['debris-orbit'], variant: 'debris-orbit' }),
-  'flame-fan': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['flame-fan'], variant: 'flame-fan' }),
-  'bank-stream': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['bank-stream'], variant: 'bank-stream' }),
-  'tumbler-bolt': Object.freeze({ ...PROJECTILE_TRAIL_PROFILES['tumbler-bolt'], variant: 'tumbler-bolt' }),
-});
+// One immutable plan per weapon variant. Ribbon and particle presenters
+// use the same identity. Connected wakes have their own diameter and fade
+// because a ribbon is continuous while a streak is emitted once per sample.
+function trail(variant, family, ribbonWidth = 0, ribbonLinger = 0) {
+  const profile = PROJECTILE_TRAIL_PROFILES[family];
+  if (!validTrail(profile)) return [variant, null];
+  return [variant, Object.freeze({ ...profile, variant, ribbonWidth, ribbonLinger })];
+}
 
-export function resolveProjectileTrailProfile(weaponId, projectileData = null) {
-  const data = projectileData || null;
-  const resolvedWeaponId = weaponId || (data && data.weaponId) || '';
-  const weaponDef = WEAPON_BY_ID.get(resolvedWeaponId) || null;
-  const presentation = resolveWeaponPresentationFamily(resolvedWeaponId, data, weaponDef);
-  // A pulse bolt belongs to the energy/plasma weapon family mechanically, but its wake is a short
-  // coherent ion shear. Reusing the thermal-plasma heat plan emitted three orange particle beads
-  // behind every cyan pulse at the real game camera.
-  return PROJECTILE_TRAIL_VARIANTS[presentation.variant] || PROJECTILE_TRAIL_VARIANTS.autocannon;
+function validTrail(profile) {
+  return !!profile?.class && !!profile.mode && Number.isFinite(profile.life) && profile.life > 0
+    && Number.isFinite(profile.size0) && profile.size0 > 0;
+}
+
+export const PROJECTILE_TRAIL_VARIANTS = Object.freeze(Object.fromEntries([
+  trail('pulse-bolt', 'pulse', 0.52, 0.075),
+  trail('thermal-bolt', 'plasma', 0.9, 0.18),
+  trail('autocannon', 'kinetic', 0.16, 0.05),
+  trail('flak', 'kinetic'),
+  trail('railgun', 'rail', 0.12, 0.07),
+  trail('siege-lance', 'rail', 0.7, 0.07),
+  trail('disruptor', 'emp', 0.34, 0.1),
+  trail('concussion-slug', 'concussion'),
+  trail('missile', 'missile', 0.45, 0.16),
+  trail('torpedo', 'missile', 0.82, 0.27),
+  trail('continuous-beam', 'kinetic'),
+  trail('incinerator-beam', 'plasma'),
+  trail('vector-mine', 'mine'),
+  trail('filament', 'filament', 0.07, 0.22),
+  trail('field-ring', 'field-ring', 0.71, 0.08),
+  trail('filament-latch', 'filament-latch', 0.27, 0.34),
+  trail('well-collar', 'well-collar'),
+  trail('wedge', 'wedge', 1.05, 0.06),
+  trail('sticky-charge', 'sticky-charge', 0.58, 0.2),
+  trail('primer-arc', 'primer-arc', 0.21, 0.09),
+  trail('cooker-seam', 'cooker-seam', 0.19, 0.16),
+  trail('driver-slug', 'driver-slug', 0.36, 0.04),
+  trail('ricochet-disc', 'ricochet-disc', 0.24, 0.14),
+  trail('return-glaive', 'return-glaive', 0.41, 0.14),
+  trail('singularity-mortar', 'singularity-mortar', 0.64, 0.22),
+  trail('debris-orbit', 'debris-orbit', 0.18, 0.1),
+  trail('flame-fan', 'flame-fan', 1.12, 0.24),
+  trail('bank-stream', 'bank-stream', 0.14, 0.09),
+  trail('tumbler-bolt', 'tumbler-bolt', 0.49, 0.14),
+]));
+
+export function resolveProjectileTrailProfile(weaponId, data = null) {
+  const key = weaponDrawKey(weaponId || data?.weaponId, data);
+  return PROJECTILE_TRAIL_VARIANTS[WEAPON_DRAW_VARIANTS[key - 1]] ?? null;
 }
 
 export function createProjectileTrailSpawnPlanScratch() {
@@ -869,13 +877,14 @@ export function createProjectileTrailSpawnPlanScratch() {
 }
 
 export function buildProjectileTrailSpawnPlan(profile, entity, burst = 1, out = null) {
-  const prof = profile || PROJECTILE_TRAIL_PROFILES.kinetic;
+  const prof = profile;
   const plan = out || createProjectileTrailSpawnPlanScratch();
   const vx = (entity && entity.vel && entity.vel.x) || 0;
   const vz = (entity && entity.vel && entity.vel.z) || 0;
   const speed = Math.hypot(vx, vz);
-  plan.skip = speed < 2;
-  plan.reason = plan.skip ? 'slow' : null;
+  plan.reason = !validTrail(prof) ? 'unprofiled' : speed < 2 ? 'slow' : null;
+  plan.skip = plan.reason !== null;
+  plan.emitCount = plan.life = 0;
   plan.streak = null;
   plan.sprite = null;
   plan.particle = null;
