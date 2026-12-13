@@ -20,9 +20,9 @@ import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 import { collectPresentedBodyLeaves } from '../src/render/worldObjectPicking.js';
 import {
   CREDIT_CHIP_PART_NAMES,
-  createCreditChipBatch,
   creditChipPartLeaves,
 } from '../src/render/creditChipBatch.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 
 function chipEntity(id) {
   return {
@@ -53,7 +53,7 @@ test('four instanced calls draw every chip with the factory geometry and the lea
   const scene = new THREE.Scene();
   const factory = createVisualFactory();
   const tracker = createPickupMotionTracker();
-  const pool = createCreditChipBatch(scene);
+  const pool = createCrowdDraw(scene);
   const chips = [];
   for (let i = 0; i < 14; i++) chips.push(buildChip(factory, scene, 900 + i, i * 4, -i * 3));
   // Pose them through the real presentation pass so the matrices are not the identity.
@@ -107,7 +107,7 @@ test('four instanced calls draw every chip with the factory geometry and the lea
 test('a chip that stops submitting draws directly again the same frame', () => {
   const scene = new THREE.Scene();
   const factory = createVisualFactory();
-  const pool = createCreditChipBatch(scene);
+  const pool = createCrowdDraw(scene);
   const kept = buildChip(factory, scene, 910, 0, 0);
   const scooped = buildChip(factory, scene, 911, 6, 0);
 
@@ -139,7 +139,7 @@ test('a chip that stops submitting draws directly again the same frame', () => {
 test('a hidden chip submits no instance, keeps drawing directly, and stays pickable', () => {
   const scene = new THREE.Scene();
   const factory = createVisualFactory();
-  const pool = createCreditChipBatch(scene);
+  const pool = createCrowdDraw(scene);
   const lit = buildChip(factory, scene, 920, 0, 0);
   const dark = buildChip(factory, scene, 921, 8, 0);
 
@@ -166,7 +166,7 @@ test('a hidden chip submits no instance, keeps drawing directly, and stays picka
 test('the batch grows past its initial capacity and keeps every chip', () => {
   const scene = new THREE.Scene();
   const factory = createVisualFactory();
-  const pool = createCreditChipBatch(scene);
+  const pool = createCrowdDraw(scene);
   const chips = [];
   for (let i = 0; i < 70; i++) chips.push(buildChip(factory, scene, 2000 + i, i * 2, 0));
   const stats = pool.sync(chips.map((chip) => chip.root));
@@ -183,7 +183,7 @@ test('repeated pickups share their authored parts and preserve individual pulse,
   const factory = createVisualFactory();
   const tracker = createPickupMotionTracker();
   const admitted = [];
-  const pool = createCreditChipBatch(scene, { onMeshCreated: mesh => admitted.push(mesh) });
+  const pool = createCrowdDraw(scene, { onMeshCreated: mesh => admitted.push(mesh) });
   const make = (id, data) => {
     const entity = { ...chipEntity(id), data };
     const root = factory.build(entity);
@@ -251,7 +251,7 @@ test('the warm hook publishes the four empty part batches before any chip exists
   const scene = new THREE.Scene();
   const factory = createVisualFactory();
   const created = [];
-  const pool = createCreditChipBatch(scene, { onMeshCreated: (mesh) => created.push(mesh) });
+  const pool = createCrowdDraw(scene, { onMeshCreated: (mesh) => created.push(mesh) });
   const seed = buildChip(factory, scene, 930, 0, 0);
   assert.equal(pool.warm(seed.root), true);
   assert.equal(created.length, 4, 'each part batch asks the admission latch to link its program');
@@ -273,7 +273,7 @@ test('a live chip produces one finite instance per part with the leaf world matr
   const scene = new THREE.Scene();
   const factory = createVisualFactory();
   const tracker = createPickupMotionTracker();
-  const pool = createCreditChipBatch(scene);
+  const pool = createCrowdDraw(scene);
   const chip = buildChip(factory, scene, 940, 12, -7);
   tracker.updatePickupMotion(chip.entity, chip.root, 2.5, 0.016, null, {});
 

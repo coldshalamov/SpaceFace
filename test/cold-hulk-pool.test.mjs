@@ -1,13 +1,10 @@
-// Cold hulks: once a Swarm hulk's ember is spent it joins the dead material set every spent hulk of
-// its hull shares (settleColdHulk), whether the hulk was deadened on its own or acquired from the
-// ready-body cache, and its rigid opaque leaves join the cross-owner instance pool
-// (poolColdHulkLeaves): one instanced draw per leaf for every cold hulk instead of one per hulk.
+// Spent hulls share the exact material and the same draw as their cold siblings.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.js';
 import { deadenPackagedHulkSteps, settleColdHulk, HULK_EMBER_SECONDS } from '../src/render/visualFactory.js';
-import { poolColdHulkLeaves, unpoolColdHulkLeaves } from '../src/render/partsLibrary.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 
 const liveHull = new THREE.MeshStandardMaterial({ name: 'Material_Hull', color: 0x8899aa, roughness: 0.4 });
 const liveArmor = new THREE.MeshStandardMaterial({ name: 'Material_Armor', color: 0x667788, roughness: 0.5 });
@@ -61,35 +58,33 @@ test('a hulk acquired from the ready-body cache joins the same cold set as a dea
     'ready clone -> blueprint -> captured dead clone -> live material: one cold set per live material');
 });
 
-test('cold hulk leaves pool across hulks and return to direct draws when unpooled', () => {
+test('cooling changes the fitted material in place and admits thrown hulks to the crowd', () => {
   const scene = new THREE.Scene();
   const hulks = [deadHulk(), deadHulk(), deadHulk()];
-  hulks.forEach((h, i) => { h.position.x = i * 10; scene.add(h); h.updateMatrixWorld(true); settleColdHulk(h); });
-  assert.equal(poolColdHulkLeaves(scene, hulks[0]), 2, 'the first hulk registers both leaves as candidates');
-  assert.equal(poolColdHulkLeaves(scene, hulks[1]), 2);
-  assert.equal(poolColdHulkLeaves(scene, hulks[2]), 2);
-  const slots = new Set();
-  for (const h of hulks) {
-    assert.equal(h.userData.coldHulkPooled, true);
-    for (const leaf of leaves(h)) {
-      assert.ok(Number.isInteger(leaf.userData.spacefaceInstancePoolSlot),
-        'every cold hulk leaf holds a slot in its (geometry, cold material) pool');
-      slots.add(`${leaf.userData.spacefaceInstancePoolKey}#${leaf.userData.spacefaceInstancePoolSlot}`);
-    }
+  const crowd = createCrowdDraw(scene);
+  hulks.forEach((root, i) => {
+    root.position.x = i * 10;
+    scene.add(root);
+    crowd.bind(root, null, i, 1, 'wreck', null);
+  });
+  assert.equal(crowd.sync(hulks).drawCalls, 0, 'hot materials remain independent');
+  for (const h of hulks) settleColdHulk(h);
+  assert.equal(crowd.sync(hulks).drawCalls, 2);
+  const batches = scene.children.filter(m => m.isInstancedMesh);
+  assert.equal(batches.length, 2);
+  assert.ok(batches.every(m => m.count === 3));
+  const matrix = new THREE.Matrix4();
+  hulks[1].position.x = -25;
+  crowd.sync(hulks);
+  for (const m of batches) {
+    m.getMatrixAt(1, matrix);
+    assert.equal(matrix.elements[12], -25);
   }
-  const keys = new Set([...slots].map((k) => k.split('#')[0]));
-  assert.equal(keys.size, 2, 'two leaves, two pools: one instanced draw per leaf for every cold hulk');
-  assert.equal(slots.size, 6);
-  // (Without a renderer the chunks wait for GPU admission, so the leaves still draw directly here;
-  // in the game the pool's admission lane links the instanced program and the proxies go quiet.)
-  assert.equal(unpoolColdHulkLeaves(scene, hulks[2]), true);
-  assert.ok(leaves(hulks[2]).every((m) => m.isMesh === true && !m.userData.spacefaceInstanceProxy
-    && m.userData.spacefaceInstancePoolSlot == null), 'unpooled: back on direct draws, no slot held');
-  assert.equal(poolColdHulkLeaves(scene, hulks[2]), 2, 'and pools again when the switch returns');
-});
-
-test('a hulk whose leaves are not on shared cold materials is left alone', () => {
-  const scene = new THREE.Scene();
-  const fresh = deadHulk(); scene.add(fresh); fresh.updateMatrixWorld(true);
-  assert.equal(poolColdHulkLeaves(scene, fresh), 0, 'a burning hulk keeps its own clones and direct draws');
+  crowd.end();
+  crowd.release(hulks[1], 1);
+  hulks[1].removeFromParent();
+  crowd.sync([hulks[0], hulks[2]]);
+  assert.ok(batches.every(m => m.count === 2));
+  crowd.dispose();
+  assert.ok(batches.every(m => !m.parent));
 });

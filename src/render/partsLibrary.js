@@ -113,6 +113,7 @@ import { detachBoundaryResolvingMarker, installBoundaryResolvingMarker, packaged
 import { getAssetResidency } from './residencyManager.js';
 import { attachAuthoredMotionDriver, attachAuthoredMotionDriverSteps, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { lampShareToken, instanceLampPhase } from './lampBus.js';
+import { hasCrowdDraw } from './instanceLayer/bodyArchetypes.js';
 import { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
 export { installSingleSamplePackedOrmShader } from './packedOrmShader.js';
 import { configureRealtimeCanopyMaterials } from './canopyMaterialPolicy.js';
@@ -14188,51 +14189,6 @@ export function syncHostileRetroIdleHotPool(scene, owner, wantOn) {
   return true;
 }
 
-// COLD HULKS DRAW AS ONE INSTANCED SET PER LEAF. A Swarm kill leaves a hulk of its hull (the arena
-// keeps up to 40) and each one drew every leaf directly: ten wasp hulks were 140 draws. Once a hulk's
-// ember is spent its leaves sit on the cold dead materials every spent hulk of that hull shares
-// (visualFactory.js settleColdHulk), so a leaf's (geometry, material) repeats across hulks exactly
-// like a ship hull's leaves do: each rigid opaque leaf joins the same cross-owner instance pool the
-// ships use, one instanced draw per leaf for every cold hulk of a hull. The proxy stays in the
-// hulk's graph (picking, bounds, visibility, teardown release are unchanged); the pool reads its
-// world matrix each frame, so a hulk thrown on the Line moves in its instance too.
-// ?rfx=-hulkPool keeps cold hulks on direct draws.
-export function poolColdHulkLeaves(scene, root) {
-  if (!scene?.isScene || !root || typeof root.traverse !== 'function') return 0;
-  const leaves = [];
-  root.traverse((object) => {
-    const material = object && object.isMesh ? object.material : null;
-    if (!material || Array.isArray(material) || material.userData?.spacefaceSharedAsset !== true) return;
-    if (object.userData?.spacefaceInstanceProxy || object.userData?.spacefacePackagePoolCandidate) return;
-    if (!isRigidOpaqueBatchableSurface(object, object.userData?.spacefaceTags || {}, RIGID_MOTION_POOL_OPTIONS)) return;
-    if (object.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender
-      || object.onAfterRender !== THREE.Object3D.prototype.onAfterRender) return;
-    leaves.push(object);
-  });
-  let pooled = 0;
-  const label = String(root.userData?.assetId || 'ColdHulk');
-  for (const object of leaves) {
-    try {
-      admitRenderPackageShipPoolCandidate(scene, root, object, object.geometry, object.material,
-        `${label}_${object.name || 'Mesh'}`, null, null);
-      pooled++;
-    } catch (error) {
-      dedupWarn('partsLibrary:cold-hulk-pool', '[partsLibrary] cold hulk leaf remains on its direct draw', error);
-    }
-  }
-  root.userData.coldHulkPooled = pooled > 0;
-  return pooled;
-}
-
-/** Undo poolColdHulkLeaves (in-run on/off measurement): every leaf back on its own direct draw. */
-export function unpoolColdHulkLeaves(scene, root) {
-  if (!root || root.userData?.coldHulkPooled !== true) return false;
-  try { releaseOwnerInstances(root); } catch (_) { /* release is best effort; leaves are restored below */ }
-  restorePackagePoolLeaves(scene, root);
-  root.userData.coldHulkPooled = false;
-  return true;
-}
-
 function restorePackagePoolLeaves(scene, root) {
   root.traverse((object) => {
     const data = object.userData;
@@ -17656,6 +17612,10 @@ function createRenderPackageShipNodeFactory({
       spacefacePoolStatus: tags.damageRole,
       spacefacePackageMaterialPrepared: true,
     };
+    // The world consumes the fitted mesh after LOD, pose and material changes.
+    // Do not also reserve an authored proxy. Lamp and damage signals have
+    // their own instance colour contract and keep their existing effect slots.
+    if (owner.userData.kind === 'ship' && !tags.damageRole && hasCrowdDraw(scene)) return object;
     return admitRenderPackageShipPoolCandidate(
       scene,
       owner,
@@ -17753,7 +17713,8 @@ export function shipPoolWarmSubjects(record, palettes, planEntries) {
 export function warmRenderPackageShipPool(scene, record, subjects, parent, enemySpecimen = null) {
   if (!scene?.isScene || !parent?.isObject3D || !subjects.length) return 0;
   const pools = sceneState(scene).pools;
-  const missing = subjects.filter(({ key }) => !pools.get(key)?.packageCount);
+  const world = hasCrowdDraw(scene);
+  const missing = subjects.filter(({ key, status }) => (!world || status) && !pools.get(key)?.packageCount);
   const poolAdmissions = new Set();
   let warmed = 0;
   if (missing.length) for (const side of ['A', 'B']) {

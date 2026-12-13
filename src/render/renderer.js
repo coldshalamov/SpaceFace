@@ -213,7 +213,6 @@ import {
   cancelAuthoredUpgradeQueue,
   pumpAuthoredUpgradeQueue,
   releaseOwnerInstances,
-  poolColdHulkLeaves,
   poolStandInLeaves,
   unpoolStandInLeaves,
   poolStaticPropLeaves,
@@ -309,7 +308,7 @@ import {
   warmAsteroidInstanceKeys,
   warmAsteroidInstanceVariants,
 } from './instanceLayer/instanceLayer.js';
-import { createCreditChipBatch } from './creditChipBatch.js';
+import { createCrowdDraw, crowdBodyType } from './instanceLayer/bodyArchetypes.js';
 import { applyLocalMotionPose } from './instanceLayer/poseOffsets.js';
 import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
@@ -8457,11 +8456,11 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   } else {
     abandonAsteroidInstancePool(owner._asteroidInstancePool, scene);
   }
-  try { owner._creditChipBatch?.dispose?.(); } catch (error) {
-    stormWarn('render:credit-chip-batch-dispose', '[render] credit chip batch dispose failed', error);
+  try { owner._crowdDraw?.dispose?.(); } catch (error) {
+    stormWarn('render:crowd-draw-dispose', '[render] crowd draw dispose failed', error);
   }
-  owner._creditChipBatch = null;
-  if (owner._creditChipSubmittable) owner._creditChipSubmittable.length = 0;
+  owner._crowdDraw = null;
+  owner._scrapGhosts = null;
   try { owner._scrapClearFlight?.clear?.(); } catch (_) { /* best effort */ }
   owner._scrapClearFlight = null;
   if (owner._hazardVisuals && Array.isArray(owner._hazardVisuals)) {
@@ -8612,8 +8611,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._floorMarksCtx = null;
   owner._shipAuxPool = null;
   owner._asteroidInstancePool = null;
-  owner._creditChipBatch = null;
-  owner._creditChipSubmittable = null;
+  owner._crowdDraw = null;
   owner._livingHullPresentation = null;
   owner._nemesisHullPresentations = null;
   owner._crucibleGhostPresentation = null;
@@ -9183,9 +9181,16 @@ export function isRigidOpaqueDefaultCohortSource(owner, source) {
     || rigidOpaqueShipSourceRoot(owner, source) != null;
 }
 
+function worldDrawPublished(owner) {
+  const session = getLoadSession(owner?.state?.render);
+  return Number.isFinite(session?.paint.firstPlayableFrameAt)
+    && session.holds.graphPublicationFrozen !== true && session.holds.sectorShellAdmission !== true
+    && owner._contextLost !== true && owner._contextRecovery?.pending !== true
+    && owner._rendererResourcesDisposed !== true;
+}
+
 function defaultRigidBatchOwnerResident(owner) {
   const state = owner?.state;
-  const renderState = state?.render;
   const stack = state?.ui?.screenStack;
   const hasScreen = Array.isArray(stack) && stack.length > 0;
   const pause = hasScreen && stack.length === 1 && stack[0] === 'pause'
@@ -9193,11 +9198,7 @@ function defaultRigidBatchOwnerResident(owner) {
   // Pause covers the same resident world. It can retain an existing finite
   // preparation, but menus/docks/loading cannot acquire that lifetime.
   return (pause || (state?.mode === 'flight' && !hasScreen)) && state?.ui?.docked !== true
-    && Number.isFinite(getLoadSession(renderState)?.paint.firstPlayableFrameAt)
-    && getLoadSession(renderState).holds.graphPublicationFrozen !== true
-    && getLoadSession(renderState).holds.sectorShellAdmission !== true
-    && owner._contextLost !== true && owner._contextRecovery?.pending !== true
-    && owner._rendererResourcesDisposed !== true;
+    && worldDrawPublished(owner);
 }
 
 function defaultRigidBatchMayPrepare(owner) {
@@ -9217,6 +9218,8 @@ function createRigidOpaqueBatchProbe(owner, scene, options = {}) {
     ? (source) => {
       if (RIGID_KESTREL_COHORT_SOURCE_NAMES.has(source?.name)
           && isRigidOpaqueKestrelPlayerSource(owner, source)) return true;
+      // Only heterogeneous remainders need the retained multi-draw planner.
+      if (owner._crowdDraw?.shares(source)) return false;
       const root = rigidOpaqueAshlineSourceRoot(owner, source), life = root && ashlineLifetimes.get(root);
       if (life) {
         return life.id === root.userData.presentationEntityId
@@ -10024,6 +10027,7 @@ export const render = {
           contextRoots,
           contextDisposeProvenance,
         );
+        this._crowdDraw?.contextLost();
         this._contextRecovery.detachedStaleDisposeListeners = detachReceipt.listenersDetached;
         this._contextRecovery.detachedContextResources = detachReceipt;
         // This provenance is consumed once here, but resources OUTSIDE the walked roots — parked
@@ -10816,19 +10820,7 @@ export const render = {
       shadowStageGate: () => this._shadowDepthEnabled()
         && !!(this.renderer && this.scene && this._keyLight),
     });
-    // PERF-HOT-03: every Swarm kill drops a four-part credit chip and nothing removes it until it
-    // is scooped or the round-clear sweep runs, so a round pays up to four submissions per chip.
-    // One instanced batch per part draws any number of them in four calls; the chip entities keep
-    // their own groups and every pose writer (pickupMotionPresentation) is untouched.
-    this._creditChipBatch = createCreditChipBatch(scene, {
-      // A batch minted mid-flight carries a never-linked instanced program; route it through the
-      // same admission latch the asteroid pool uses rather than linking it inside a presented pass.
-      onMeshCreated: (mesh) => {
-        const flightAdmission = state.mode === 'flight'
-          && Number.isFinite(state.render && getLoadSession(state).paint.firstPlayableFrameAt);
-        void admitSubjectPipelines(mesh, { debugBy: 'credit-chip-instances', urgent: flightAdmission });
-      },
-    });
+    this._crowdDraw = this._createCrowdDraw(scene, (mesh, options) => admitSubjectPipelines(mesh, options));
     this._scrapClearFlight = createScrapClearFlight();
     if (state.render) state.render.scrapClearFlight = this._scrapClearFlight;
     this._entityFrame = createRenderEntityFrame();
@@ -11231,9 +11223,7 @@ export const render = {
     this._rosterPrewarmWeaponIds = new Set();
     this._rosterPrewarmRoots = [];
     this._rosterPrewarmPending = new Set();
-    // PERF-HOT-03: chip roots this pass found submitting; refilled every sync, never retained
-    // across frames (a chip that leaves the list is un-hidden by the batch's next sync).
-    this._creditChipSubmittable = [];
+    this._scrapGhosts = null;
     // Diagnostics: what each pending bounded-warm promise is, so a settle that times out can
     // name what it was still waiting on instead of only counting it.
     this._rosterPrewarmPendingLabels = new WeakMap();
@@ -17934,8 +17924,8 @@ export const render = {
         boundary.userData.rosterPrewarmExemplar = true;
         boundary.userData.warmBuilding = true;
         // Link the instance layouts of pickup parts already in the launch roster.
-        if (spec.type === 'pickup' && this._creditChipBatch) {
-          try { this._creditChipBatch.warm(boundary); } catch (error) {
+        if (spec.type === 'pickup' && this._crowdDraw) {
+          try { this._crowdDraw.warm(boundary); } catch (error) {
             stormWarn('credit-chip-batch-warm-failed', '[render] credit chip batch warm failed', error);
           }
         }
@@ -18611,8 +18601,8 @@ export const render = {
             mesh.visible = false;
             root.add(mesh);
             if (spec.data?.broodRemain || mesh.userData?.broodRemainKind) warm.broodBodies.push(mesh);
-            if (spec.type === 'pickup' && this._creditChipBatch) {
-              try { this._creditChipBatch.warm(mesh); } catch (error) {
+            if (spec.type === 'pickup' && this._crowdDraw) {
+              try { this._crowdDraw.warm(mesh); } catch (error) {
                 stormWarn('credit-chip-batch-warm-failed', '[render] credit chip batch warm failed', error);
               }
             }
@@ -20443,15 +20433,12 @@ export const render = {
             const promote = closedCourse;
             const subjects = shipPoolWarmSubjects(record, palettesFor(file), planEntries);
             for (const { source: { geometry }, material, status } of subjects) {
-              // The closed course promotes real chunks before the pool census. Adventure
-              // has no such promotion, so it needs the matching count-zero instance.
-              if (!promote && !mountPoolTwin(holder, seenWarmPairs, geometry, material,
+              // Ordinary hulls share a crowd range in both modes. Only effect
+              // slots are promoted by the closed-course package census.
+              if ((!promote || !status) && !mountPoolTwin(holder, seenWarmPairs, geometry, material,
                 'SF_CrucibleWarm_PaletteTwin', status ? { instanceColor: true } : null)) continue;
-              // A plain opaque enemy family draws through the instanced chunk. Warming a
-              // direct mesh of that material links a second program the glass never shows.
-              // The player's own hull file still draws direct, so it keeps the specimen.
-              // Transparent, hooked, and player-stamped materials keep it too.
-              if (playerHullFile || !redundantDirectSpecimen(material)) {
+              // Singles and the admission bridge also need the native program.
+              if (!status || playerHullFile || !redundantDirectSpecimen(material)) {
                 const direct = new THREE.Mesh(geometry, material);
                 direct.visible = true;
                 direct.frustumCulled = false;
@@ -22525,6 +22512,32 @@ export const render = {
     return true;
   },
 
+  _createCrowdDraw(scene, admitSubjectPipelines) {
+    const state = this.state;
+    return createCrowdDraw(scene, {
+      onMeshCreated: (mesh) => {
+        // Never link a variant inside a world draw. The original rows cover
+        // asynchronous compile, residency, exact-target touch and depth staging.
+        // Exact-target and depth staging both reject a zero-count carrier.
+        // Keep this identity slot hidden until the range publishes real poses.
+        mesh.count = 1;
+        mesh.userData.sfPoolAdmissionLatched = true;
+        if (mesh.castShadow && this._shadowDepthEnabled() && this._keyLight) {
+          mesh.castShadow = false;
+          mesh.userData.sfPoolCastAuthored = true;
+          this._queueShadowDepthStage(mesh, null, null, { authoredCastShadow: true });
+        }
+        const isActive = () => !mesh.userData.crowdRetired;
+        const admit = () => isActive() && admitSubjectPipelines(mesh, {
+          debugBy: 'crowd-instances', openingRequired: state.mode === 'loading', isActive,
+        });
+        // Flight discovers repeats during submission. Let the graph finish
+        // before staging new subjects on the ordinary paced admission lane.
+        return state.mode === 'flight' ? Promise.resolve().then(admit) : admit();
+      },
+    });
+  },
+
   _bindPresentationMesh(entity, mesh) {
     const world = this._presentationWorld;
     if (!entity || !mesh) return false;
@@ -22637,6 +22650,10 @@ export const render = {
       delete mesh.userData.fieldRockOrigin;
     }
     syncPooledPresentationIdentity(mesh, entity.id, this);
+    if (crowdBodyType(entity.type) || entity.type === 'mine' || entity.type === 'vectormine' || entity.type === 'beacon') {
+      this._crowdDraw?.bind(mesh, this.state.world, entity.id, mesh.userData.presentationOccupantGeneration,
+        entity.type, this.state.run);
+    }
     entity.mesh = mesh;
     if (entity.view) entity.view.root = mesh;
     else entity.view = { root: mesh };
@@ -22754,6 +22771,7 @@ export const render = {
       const callerMatches = !marked || entityId == null
         || mesh.userData.sfBoundEntityId === entityId;
       if (callerMatches) {
+        this._crowdDraw?.release(mesh, entityId);
         globalProjectileMotion.releaseMesh(mesh);
         // Noted consumers were keyed under the mesh's own mark at sync time, so the
         // release must pay the mark's owner — a caller id that mismatches the mark
@@ -25722,10 +25740,7 @@ export const render = {
     const bandDt = worldFrame.jumped ? 0 : presFrameDt;
     const bandCamVX = bandDt > 0 ? query.cameraDeltaX / bandDt : 0;
     const bandCamVZ = bandDt > 0 ? query.cameraDeltaZ / bandDt : 0;
-    // PERF-HOT-03: chip roots this pass will hand to the instanced batch; refilled below and
-    // consumed at the end of the same pass. Clearing here (not only after the sync) keeps a pass
-    // that aborts mid-sweep from carrying stale roots into the next one.
-    if (this._creditChipSubmittable) this._creditChipSubmittable.length = 0;
+    this._scrapGhosts = null;
     // The whole preamble above (sequence mint, budgets, a11y, lamp bus, room
     // update, bounds, living counters, visibility-present, cast radius, player
     // local, the query mint) is one step in the opening publish — park here so
@@ -25934,11 +25949,10 @@ export const render = {
         if (userData.hulkEmber) {
           updateHulkEmber(userData.hulkEmber, simNow, _worldSiteA11y.reducedFlash);
           // Spent: the hulk joins the cold material set its kind shares, and its leaves join the
-          // cross-hulk instance pool. reducedFlash holds a steady ember only through the window,
+          // shared crowd ranges. reducedFlash holds a steady ember only through the window,
           // then settles cold on the same clock as every other wreck.
           if (hulkEmberSpent(userData.hulkEmber, simNow)) {
             settleColdHulk(mesh, { keepPrivate: false });
-            tryPresentedCall(this, 'cold-hulk-pool', () => poolColdHulkLeaves(this.scene, mesh));
           }
         }
         // Repeated static place props (rocks, monoliths, arena furniture) and BroodRemain debris
@@ -26219,17 +26233,11 @@ export const render = {
             void this._liveGeometryAdmissions?.enqueue(entity, mesh);
           }
         }
-        // The batch uses the solved body pose. Only credit chips can be
-        // claimed by the end-of-round scrap flight.
-        if (wantsVisible === true && typeName === 'pickup' && this._creditChipSubmittable
-            && (userData.pickupVisual === 'credit_chip' || userData.gem)) {
-          if (userData.pickupVisual === 'credit_chip' && this._scrapClearFlight
-              && this._scrapClearFlight.isClaimed(entityId, userData.presentationOccupantGeneration)) {
-            applyEntityMeshVisibility(mesh, false);
-            noteBodyDrawn(entityId, false);
-          } else {
-            this._creditChipSubmittable.push(mesh);
-          }
+        // A collected chip belongs to the flight ghost for this exact occupant.
+        if (wantsVisible && typeName === 'pickup' && userData.pickupVisual === 'credit_chip'
+            && this._scrapClearFlight?.isClaimed(entityId, userData.presentationOccupantGeneration)) {
+          applyEntityMeshVisibility(mesh, false);
+          noteBodyDrawn(entityId, false);
         }
         // D38 — a latched root on the live glass is a hole in the picture: whatever lane queued
         // its compile/residency while it was still off-glass must not finish under ambient FIFO
@@ -26378,9 +26386,6 @@ export const render = {
             const playerEntity = framePlayer;
             const pose = globalOrdnanceMotion.updateOrdnanceMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
             if (pose) applyLocalMotionPose(mesh, pose);
-            if (wantsVisible && (typeName === 'mine' || typeName === 'vectormine' || typeName === 'beacon')) {
-              this._creditChipSubmittable?.push(mesh);
-            }
           } else if (typeName === 'station' && machineAwake) {
             const isGate = entity.data && (entity.data.isGate || entity.data.isWormhole);
             const playerEntity = framePlayer;
@@ -26482,27 +26487,7 @@ export const render = {
       if (activeGhosts > 0) scrapFlightGhosts = this._scrapClearFlight.ghosts();
     }
 
-    // PERF-HOT-03: credit chips are four draw submissions each and a Swarm round drops one per
-    // kill with no mid-round cap. The sweep above just wrote every chip's pose, so hand this
-    // pass's submitting chips to the instanced batch (four calls for any number of them). The
-    // chip leaves keep their own groups; only the copy into the instance buffers happens here.
-    if (this._creditChipBatch && this._creditChipSubmittable) {
-      tryPresentedCall(this, 'credit-chip-instances', () => {
-        const frameOrigin = this._frameMembrane && this._frameMembrane.origin;
-        if (this.state && this.state.render) {
-          this.state.render.creditChipInstances = this._creditChipBatch.sync(
-            this._creditChipSubmittable,
-            scrapFlightGhosts,
-            frameOrigin,
-          );
-        } else {
-          this._creditChipBatch.sync(this._creditChipSubmittable, scrapFlightGhosts, frameOrigin);
-        }
-      });
-    }
-    // The optional batch scratch is absent in partial/headless owners and after teardown.
-    // Match the guarded preamble and batch submit; the rest of this frame must still publish.
-    if (this._creditChipSubmittable) this._creditChipSubmittable.length = 0;
+    this._scrapGhosts = scrapFlightGhosts;
 
     if (!overheadCuesSeen) {
       if (this._overheadCues) this._overheadCues.sync(null, null, presFrameDt, this.state);
@@ -30973,7 +30958,22 @@ export const render = {
     const frame = this._postFrameOptions || (this._postFrameOptions = { time: 0 });
     frame.time = Number.isFinite(time) ? time : 0;
     frame.combatVignette = combatVignette;
-    return this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard);
+    // The first picture is certified against the exact prepared draws. Keep
+    // those owners intact until publication. All world passes then share the
+    // same submission and the matrices solved above, including shadow depth.
+    const crowd = scene === this.scene && this._crowdDraw;
+    if (!crowd || !this._entityFrame || !worldDrawPublished(this)) {
+      return this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard);
+    }
+    try {
+      this.state.render.crowdInstances = crowd.sync(this._entityFrame.records, this._scrapGhosts,
+        this._frameMembrane.origin, this.state);
+    } catch (error) {
+      crowd.end();
+      stormWarn('render:crowd', '[render] retaining source draws after crowd submission failure', error);
+    }
+    try { return this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard); }
+    finally { crowd.end(); }
   },
 
   _disarmDrawHistogram() {

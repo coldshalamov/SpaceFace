@@ -144,7 +144,7 @@ test('appearance writes only dirty appearance ranges and defaults mean "plain ma
   assert.equal(key.colors[3], Math.fround(0.2));
 });
 
-test('a full key drops the member and never reallocates', () => {
+test('a full or unknown key refuses a replacement without losing the previous draw', () => {
   const layer = createInstanceLayer();
   layer.registerArchetype('r', [{ geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() }], { budget: 2 });
   layer.freeze();
@@ -158,6 +158,17 @@ test('a full key drops the member and never reallocates', () => {
   assert.equal(layer.stats.reallocations, 0);
   assert.equal(layer.setMember(99, 'nope', trans(0, 0, 0)), false);
   assert.equal(layer.stats.unknownArchetype, 1);
+  const other = layer.appendArchetype('other', hullParts().parts);
+  layer.setMember(25, other, trans(5, 0, 0));
+  for (const target of ['r', 'missing']) {
+    layer.beginFrame();
+    for (let i = 0; i < 4; i++) layer.setMember(i, 'r', trans(i, 0, 0));
+    assert.equal(layer.setMember(25, target, trans(20, 0, 0)), false);
+    layer.sweep();
+    layer.commit();
+    assert.equal(layer.hasMember(25), true);
+    assert.equal(other.parts[0].key.mesh.visible, true);
+  }
   // Registration after freeze is the sector-load path now (append-only); it no longer throws.
   assert.doesNotThrow(() => layer.registerArchetype('late', [{ geometry: new THREE.BoxGeometry(), material: new THREE.MeshStandardMaterial() }]));
 });

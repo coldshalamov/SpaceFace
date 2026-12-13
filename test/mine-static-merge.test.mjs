@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createCreditChipBatch } from '../src/render/creditChipBatch.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
 
 const context = {
@@ -90,7 +90,7 @@ test('merged mine details retain geometry, culling, arming and shared ownership'
 
 test('shared hardware keeps per-body spin, arming groups, blink owners and direct fallback', () => {
   const factory = createVisualFactory(), scene = new THREE.Scene(), draws = [];
-  const pool = createCreditChipBatch(scene, { onMeshCreated: m => draws.push(m) });
+  const pool = createCrowdDraw(scene, { onMeshCreated: m => draws.push(m) });
   const roots = [];
   for (const type of ['mine', 'vectormine', 'beacon']) {
     for (let i = 0; i < 3; i++) {

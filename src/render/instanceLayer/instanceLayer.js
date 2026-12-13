@@ -22,7 +22,7 @@
 //     only when a float actually changed, so sleeping rocks upload nothing.
 //   * commit() uploads one contiguous [lo, hi] instance range per attribute per dirty key (a reused
 //     range object pushed on attribute.updateRanges: the same contract as addUpdateRange without a
-//     per-frame allocation). Buffers are never reallocated during play; a full key drops the member
+//     per-frame allocation). Buffers are never reallocated during play; a full key refuses the write
 //     and counts it in stats.overflow rather than growing.
 //   * Per-key bounding sphere (from the members' translations) feeds three's frustum test; there is
 //     no per-member culling object. Frustum culling is therefore per draw key, not per body.
@@ -327,7 +327,7 @@ export class InstanceLayer {
       key.params2 = params2;
       key.param2Attr = param2Attr;
       key.slotMember = new Int32Array(cap).fill(-1);
-      key.slotPart = new Uint8Array(cap);
+      key.slotPart = new Uint32Array(cap);
       key.geomRadius = key.geometry.boundingSphere
         ? key.geometry.boundingSphere.radius + key.geometry.boundingSphere.center.length() : 1;
       this.root.add(mesh);
@@ -348,17 +348,18 @@ export class InstanceLayer {
    * matrix applied to banking parts; `appearance` a REUSED {r,g,b,glow,flash,dissolve,flags,alpha,
    * emissiveScale} (null = leave a live member's appearance alone, defaults for a new one). A bound
    * override record (setMemberParts) is applied on every call.
-   * Returns false when the archetype is unknown or a key is full (member dropped, counted).
+   * Refusal leaves the old slots intact and current for this frame.
    */
   setMember(entityId, archetype, world, appearance = null, hull = null) {
     if (!this.frozen) this.freeze();
     const arch = typeof archetype === 'string' ? this.archetypes.get(archetype) : archetype;
-    if (!arch) { this.stats.unknownArchetype++; return false; }
     let h = this._byId.get(entityId);
+    const previous = h === undefined ? null : this._archList[this._memberArch[h]];
+    if (previous && previous !== arch) this._memberStamp[h] = this._groupStamp[previous.group];
+    if (!arch || this._archList[arch.index] !== arch) { this.stats.unknownArchetype++; return false; }
     let fresh = false;
-    if (h !== undefined && this._memberArch[h] !== arch.index) { this.removeMember(entityId); h = undefined; }
-    if (h === undefined) {
-      h = this._acquire(entityId, arch);
+    if (previous !== arch) {
+      h = this._acquire(entityId, arch, previous);
       if (h < 0) return false;
       fresh = true;
     }
@@ -477,15 +478,18 @@ export class InstanceLayer {
     }
   }
 
-  _acquire(entityId, arch) {
+  _acquire(entityId, arch, previous) {
     const parts = arch.parts;
-    // Check every key before taking anything so a refusal leaves no half member.
+    // Reserve all parts first, including slots the old member would free.
     for (let p = 0; p < parts.length; p++) {
       const key = parts[p].key;
       let wanted = 1;
       for (let q = 0; q < p; q++) if (parts[q].key === key) wanted++;
+      if (key.count + wanted <= key.capacity) continue;
+      if (previous) for (const part of previous.parts) if (part.key === key) wanted--;
       if (key.count + wanted > key.capacity) { this.stats.overflow++; return -1; }
     }
+    if (previous) this.removeMember(entityId);
     let h;
     if (this._freeTop > 0) h = this._freeStack[--this._freeTop];
     else if (this._highWater < this._memberCapacity) h = this._highWater++;
@@ -688,6 +692,125 @@ function checkOverrides(arch, o) {
 }
 
 export function createInstanceLayer(options) { return new InstanceLayer(options); }
+
+// A cooked draw uses the asset's own material, geometry and program contract.
+// The presentation pass already has each part's final world matrix. Stream
+// these dense ranges directly, without building an appearance clone, a second
+// pose table or a slot for every possible fitting on every ship.
+export function createCrowdRange(scene, geometry, material, label, options) {
+  const range = {
+    geometry, material, label, mesh: null, pending: null, capacity: 0,
+    matrixRange: newRange(), colorRange: newRange(), rows: [],
+    cast: options.cast, receive: options.receive, order: options.order,
+    pulse: options.pulse, chip: options.chip, localMatrix: options.localMatrix,
+    lastUse: 0, refs: 0, retryAt: 0,
+  };
+
+  function retire(mesh) {
+    if (!mesh) return;
+    mesh.visible = false;
+    mesh.userData.crowdRetired = true;
+    mesh.removeFromParent();
+    scene.userData.shadowMeshNotes?.removed?.(mesh);
+    // A compile/touch can still own a carrier when the last actor goes away.
+    // Detach now, release its instance buffers once that exact work settles.
+    const work = mesh[rangeAdmission];
+    if (work) work.then(() => mesh.dispose(), () => mesh.dispose());
+    else mesh.dispose();
+  }
+
+  function allocate(capacity) {
+    const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    mesh.name = label;
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.matrixAutoUpdate = false;
+    mesh.frustumCulled = false; // rows have already passed the owner's visibility test
+    mesh.receiveShadow = range.receive;
+    mesh.castShadow = range.cast;
+    mesh.renderOrder = range.order;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (range.pulse) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * COL), COL)
+      .setUsage(THREE.DynamicDrawUsage);
+    const data = mesh.userData;
+    data.borrowedGeometryMaterial = true;
+    data.instanceLayerKey = label;
+    if (range.chip) data.creditChipInstances = true;
+    if (options.pickup) data.pickupInstances = true;
+    stampOpeningSubmissionPackage(mesh, {
+      schema: 'spaceface.crowdInstances.v1', producer: 'crowd-instances', part: label,
+      geometry: { type: geometry.type },
+      material: { type: material.type || 'MaterialArray', transparent: material.transparent === true },
+      instanceAbi: range.pulse ? ['instanceMatrix', 'instanceColor'] : ['instanceMatrix'],
+    }, { assetId: label, producer: 'crowd-instances' });
+    scene.add(mesh);
+    scene.userData.shadowMeshNotes?.added?.(mesh);
+    try {
+      const work = options.onMeshCreated?.(mesh);
+      if (work?.then) {
+        mesh[rangeAdmission] = work;
+        const settled = () => {
+          mesh[rangeAdmission] = null;
+          // A world transition can cancel a touch without rejecting the
+          // promise. Drop only this failed request. Retry on sustained demand.
+          if (range.pending !== mesh || poolBatchDrawReady(mesh)) return;
+          range.pending = null;
+          range.retryAt = range.lastUse + 60;
+          retire(mesh);
+        };
+        work.then(settled, settled);
+      }
+    } catch (error) {
+      retire(mesh);
+      throw error;
+    }
+    return mesh;
+  }
+
+  range.reserve = (count) => {
+    // Keep the old carrier drawable until its replacement has passed the
+    // pipeline, exact-target and shadow gates. Overspill stays in the same
+    // list as unique leaves and keeps its own draw until then.
+    if (count > range.capacity && range.lastUse >= range.retryAt
+        && (!range.pending || count > range.pending.instanceMatrix.count)) {
+      const next = allocate(THREE.MathUtils.ceilPowerOfTwo(Math.max(range.chip ? 64 : 16, count)));
+      retire(range.pending);
+      range.pending = next;
+    }
+    if (range.pending?.parent === scene && !range.pending[rangeAdmission] && poolBatchDrawReady(range.pending)
+        && (!range.cast || range.pending.castShadow)) {
+      retire(range.mesh);
+      range.mesh = range.pending;
+      range.mesh.count = 0;
+      range.pending = null;
+      range.capacity = range.mesh.instanceMatrix.count;
+    }
+    return range.mesh?.parent === scene && poolBatchDrawReady(range.mesh)
+      && (!range.cast || range.mesh.castShadow) ? range.capacity : 0;
+  };
+
+  range.publish = (count) => {
+    const mesh = range.mesh;
+    if (!mesh) return;
+    if (mesh.count !== count) mesh.userData.instanceCountChanged = true;
+    mesh.count = count;
+    mesh.visible = count > 0;
+    if (count) {
+      publishRange(mesh.instanceMatrix, range.matrixRange, 0, count - 1, MAT);
+      if (mesh.instanceColor) publishRange(mesh.instanceColor, range.colorRange, 0, count - 1, COL);
+    }
+  };
+
+  range.dispose = () => {
+    retire(range.pending);
+    retire(range.mesh);
+    range.mesh = range.pending = null;
+    range.capacity = range.retryAt = 0;
+    range.rows.length = 0;
+  };
+  return range;
+}
+const rangeAdmission = Symbol('crowdAdmission');
 
 // ---------------------------------------------------------------------------------------------
 // Rock submission pool (folded in from asteroidInstancePool.js; the one instanced rock draw).
