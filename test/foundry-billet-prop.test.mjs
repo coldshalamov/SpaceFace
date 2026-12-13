@@ -25,7 +25,8 @@ async function run() {
   const ctx = { state, bus, helpers };
   const pilot = { ...makeShipEntitySpec('ship_kestrel', { team: 0, pos: { x: -200, z: 0 } }), id: 1, alive: true };
   state.playerId = pilot.id; state.entities.set(pilot.id, pilot);
-  const enemies = [0, 45, 71].map((x, i) => {
+  // Two under the footprint, one a hair outside it (fh2-x-foundry-works: the steel billet is radius 40).
+  const enemies = [0, FOUNDRY_BILLET.radius - 25, FOUNDRY_BILLET.radius + 1].map((x, i) => {
     const e = { ...makeEnemySpawnSpec('wasp_swarmer', 1, { x, z: 0 }), id: 10 + i, alive: true };
     Object.assign(e.data, { runCohort: 'survival', runWave: 1 }); state.entities.set(e.id, e); return e;
   });

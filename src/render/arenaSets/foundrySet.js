@@ -40,6 +40,8 @@ import { FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStenc
   foundryRamFootprint, bindFoundryRamPaint, machineFootprints } from './foundryStencils.js';
 import { circuitSignageRows } from './spaceArenaKit.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
+import { crusherPhase } from '../../data/arenaModuleLibrary.js';
+import { FOUNDRY_ESCAPEMENT, foundryEscapementTurn } from '../../data/environmentalMachinery.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { createFoundryBossLook } from './foundryBossLook.js';
 import { bossOf } from '../../systems/capitalBossRecord.js';
@@ -171,6 +173,30 @@ const LIVE_PRESS_LAYOUT = ['foundry_start_press', FOUNDRY_CRUSHER_PRESS.id].map(
   return { press, lamps };
 });
 const LIVE_PRESS_LAMP_ROWS = LIVE_PRESS_LAYOUT.flatMap(layout => layout.lamps);
+// fh2-x-foundry-works: the Escapement, a toothed wheel let into the deck (wheel-local rows; the
+// set turns the whole wheel one tooth a beat on the sim's own clock). Steel teeth with an amber
+// tooth every third step (the CLACK), a dark rim, three spokes and an amber hub; under it a pit of
+// molten light that flares white on the bite.
+const ESCAPEMENT_ROWS = (() => {
+  const R = FOUNDRY_ESCAPEMENT.radius;
+  const rows = [];
+  for (let i = 0; i < FOUNDRY_ESCAPEMENT.teeth; i++) {
+    const a = i * Math.PI * 2 / FOUNDRY_ESCAPEMENT.teeth;
+    rows.push([Math.sin(a) * 0.88 * R, 5, Math.cos(a) * 0.88 * R, 0.2 * R, 10, 0.26 * R, i % 3 ? 0x8a929e : 0xd98e36, a]);
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = (i + 0.5) * Math.PI / 12;
+    rows.push([Math.sin(a) * 0.7 * R, 4, Math.cos(a) * 0.7 * R, 0.2 * R, 8, 0.12 * R, 0x39404b, a + Math.PI / 2]);
+  }
+  for (let i = 0; i < 3; i++) rows.push([0, 3, 0, 0.1 * R, 6, 1.36 * R, 0x586376, i * Math.PI / 3]);
+  rows.push([0, 6, 0, 0.3 * R, 12, 0.3 * R, 0xd98e36, Math.PI / 4]);
+  return rows;
+})();
+const ESCAPEMENT_PIT_ROWS = Array.from({ length: 6 }, (_, i) => {
+  const a = (i + 0.5) * Math.PI / 3;
+  const R = FOUNDRY_ESCAPEMENT.radius;
+  return [Math.sin(a) * 0.38 * R, 0.6, Math.cos(a) * 0.38 * R, 0.34 * R, 1.2, 0.5 * R, 0xb8401a, a];
+});
 // How long a door stays open after its last arrival.
 const DOOR_HOLD_S = 2.6;
 // A door's warning lamps spin up for this long before its leaves move (the gatehouse's round-one
@@ -450,6 +476,8 @@ export function foundryProceduralMeshes() {
     ['Foundry stencils', new THREE.PlaneGeometry(1, 1), STENCIL_ROWS.length],
     ['Foundry bridge crane', simple, 4],
     ['Foundry billet drop zone', simple, 32 + 2 * 5],
+    ['Foundry escapement wheel', simple, ESCAPEMENT_ROWS.length],
+    ['Foundry escapement pit', simple, ESCAPEMENT_PIT_ROWS.length],
     ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * 9],
     ['Foundry bank marker lenses (capacity)', simple, BANK_CAPACITY * 2],
     ['Foundry blast door leaves', simple, doorCount * 4],
@@ -1354,6 +1382,12 @@ function* createFoundrySetSteps(scene, {
   const dropLight = blocks(root, 'Foundry billet drop zone', simpleBox, fixtures.lamp, strips, false, false);
   crane.visible = dropLight.visible = false;
   let litBillet = null;
+  const escapement = blocks(root, 'Foundry escapement wheel', simpleBox, steel, ESCAPEMENT_ROWS, false, true);
+  const escapementPit = blocks(root, 'Foundry escapement pit', simpleBox, heatMaterial, ESCAPEMENT_PIT_ROWS, false, false);
+  escapementPit.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  escapement.visible = escapementPit.visible = false;
+  let escapementToy = null;
+  let escapementHex = -1;
   root.add(foundation);
   for (const object of root.children) if (object.isInstancedMesh) own(object);
   yield 'level-rows';
@@ -1654,6 +1688,16 @@ function* createFoundrySetSteps(scene, {
         crane.scale.z = bridge.railLength;
         crane.updateMatrix();
       }
+      escapementToy = installed ? toySpecs.find(toy => toy?.kind === 'escapement') ?? null : null;
+      escapement.visible = escapementPit.visible = !!escapementToy;
+      escapementHex = -1;
+      if (escapementToy) {
+        escapement.position.set(escapementToy.x, FOUNDRY_DECK_Y, escapementToy.z);
+        escapement.rotation.y = 0;
+        escapement.updateMatrix();
+        escapementPit.position.set(escapementToy.x, FOUNDRY_DECK_Y, escapementToy.z);
+        escapementPit.updateMatrix();
+      }
       const furnace = installed && toySpecs.some(toy => toy?.id === 'foundry_furnace');
       const field = furnace && fieldSpecs.find(spec => spec.kind === 'repulsor');
       roundFurnace = furnace ? (field?.strength ?? 105) / 231 : 0;
@@ -1901,6 +1945,19 @@ function* createFoundrySetSteps(scene, {
         press.frame = press.motion.update(press.toy, press.id === 'foundry_start_press' ? machineElapsed : pressElapsed, options,
           press.id === 'foundry_start_press' ? pressTrapClock : null);
         press.paint(press.frame);
+      }
+      if (escapementToy) {
+        // The wheel and the bite read the room's one install clock (survivalArena runs the same).
+        escapement.rotation.y = -foundryEscapementTurn(pressElapsed);
+        escapement.updateMatrix();
+        const bite = crusherPhase(escapementToy, pressElapsed).phase;
+        const hex = bite === 'surge' ? 0xffefd2 : bite === 'warning' ? 0xff5a1e : 0xb8401a;
+        if (hex !== escapementHex) {
+          escapementHex = hex;
+          color.setHex(hex);
+          for (let i = 0; i < ESCAPEMENT_PIT_ROWS.length; i++) escapementPit.setColorAt(i, color);
+          escapementPit.instanceColor.needsUpdate = true;
+        }
       }
       let hearthSwell = Math.min(1, furnaceFlare ? Math.max(150 / 231, roundFurnace * 2.2) : roundFurnace);
       for (const fixture of heatFixtures) {

@@ -3204,6 +3204,37 @@ function buildAsteroid(e, ownedRockSurface) {
   return g;
 }
 
+/**
+ * The Foundry crane's steel billet (src/data/foundryArenaPlan.js FOUNDRY_BILLET): a square-section
+ * ingot exactly on its floor collider's box (sg02's rock box, half extents 0.78 x 0.8 x 0.86 of the
+ * radius), cold machined steel on the faces and a white-hot rim along the four top edges.
+ */
+function buildFoundryBillet(e) {
+  const R = Math.max(6, Number(e.radius) || 40);
+  const g = new THREE.Group();
+  const hx = 0.78 * R, hy = 0.8 * R, hz = 0.86 * R;
+  const body = new THREE.Mesh(getGeometry('foundry:kiln', () => machinedBoxGeometry()),
+    getMaterial('foundrytoy:billet-steel', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+      color: 0x6d7178, roughness: 0.42, metalness: 0.72, emissive: 0x3a1206, emissiveIntensity: 0.35,
+    }), SHARED_MATERIAL_ROLE.STATION)));
+  body.scale.set(2 * hx, 2 * hy, 2 * hz);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  const rimGeometry = getGeometry('foundry:billet-rim', () => new THREE.BoxGeometry(1, 1, 1));
+  const ember = getMaterial('foundry:ember', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8a3c).multiplyScalar(4) }));
+  const t = Math.max(1, 0.07 * R);
+  for (const [x, z, sx, sz] of [[0, hz, 2 * hx, t], [0, -hz, 2 * hx, t], [hx, 0, t, 2 * hz], [-hx, 0, t, 2 * hz]]) {
+    const rim = new THREE.Mesh(rimGeometry, ember);
+    rim.position.set(x, hy, z);
+    rim.scale.set(sx + t, t, sz + t);
+    g.add(rim);
+  }
+  g.userData.kind = 'prop';
+  g.userData.roomToy = 'billet';
+  return g;
+}
+
 /** Dark industrial furniture. Matte, no white rings, no hostile-red lamps. */
 function buildFoundryToy(e) {
   const R = Math.max(6, Number(e.radius) || 16);
@@ -8893,6 +8924,9 @@ export function createVisualFactory({
           case 'beacon': return stampBuiltVisual(buildSiteBankPlateVisual(e) || buildSwarmFortifyVisual(e) || buildBeacon(e));
           case 'freighter': return stampBuiltVisual(optimizeStaticBatches(buildShipMesh(laneTrafficVisualEntity(e), resolvePalette(laneTrafficVisualEntity(e)))));
           case 'fx': return null; // fx entities are handled by the vfx particle system, not meshed
+          // The Foundry crane's billet is room furniture drawn here; other props wear their package.
+          case 'prop': return stampBuiltVisual(e.data?.propRole === 'billet' && e.data.roomOwner === 'survival-arena'
+            ? buildFoundryBillet(e) : buildFallback(e));
           default: return stampBuiltVisual(buildFallback(e));
         }
       } catch (err) {

@@ -177,17 +177,17 @@ test('the coil strike cracks once per discharge, charged full and dormant pitche
   assert.equal(played[1].opts.rate, 0.85);
 });
 
-test('the crane warns then lands, and the siren spans its 4 s warning', () => {
+test('the crane warns then lands, and the siren spans its 2 s warning', () => {
   const { host, played } = envAudioHost();
   host._onCraneWarning({ x: 40, z: -60 });
   host._onCraneDrop({ position: { x: 40, z: -60 } });
   assert.deepEqual(played.map((v) => v.recipeId), ['crane_siren', 'billet_land']);
   assert.equal(played[0].opts.warning, true);
   assert.deepEqual(played[1].opts.position, { x: 40, z: -60 });
-  // The sample is one two-tone cycle under the 60 KB cap; the recipe repeats it to ~4 s.
+  // The sample is one two-tone cycle under the 60 KB cap; the recipe repeats it to ~2.4 s.
   const siren = byId.get('crane_siren');
   const span = siren.repeatCount * siren.repeatIntervalS + SAMPLE_MANIFEST.get('crane_siren').seconds;
-  assert.ok(span >= 3.5, `siren span ${span.toFixed(2)}s covers the 4 s warning`);
+  assert.ok(span >= 2 && span <= 2.6, `siren span ${span.toFixed(2)}s covers the 2 s warning and ends at the drop`);
   assert.ok(SAMPLE_MANIFEST.get('press_slam').seconds <= 0.12, 'press_slam is the ~90 ms thud');
 });
 

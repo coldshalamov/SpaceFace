@@ -2,22 +2,30 @@ import { mulberry32 } from '../core/rng.js';
 import { CRUSHER_CYCLE } from './arenaModuleLibrary.js';
 import { foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START,
-  FOUNDRY_OBSTACLE_KINDS, FOUNDRY_PARTITION_X } from './foundryHall.js';
+  FOUNDRY_OBSTACLE_KINDS } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
 import { FOUNDRY_PRESS_TIMING, FOUNDRY_PRESS_TRAP } from './foundryMachineCycle.js';
+import { FOUNDRY_ESCAPEMENT } from './environmentalMachinery.js';
 
-// The crane arms this loose Foundry load. Its footprint is also the landing verdict radius.
+// The crane's load: a steel billet, a hot square-section ingot drawn as Foundry steel with glowing
+// edges (src/render/visualFactory.js buildFoundryBillet), sized to its floor collider.
+// Heavier than any crate (16-40), lighter than a fighting hull. Its footprint is also the landing
+// verdict radius.
 export const FOUNDRY_BILLET = Object.freeze({
   id: 'foundry_billet', kind: 'billet', propRole: 'billet', entityType: 'prop',
-  material: 'crate', packagedPropFile: 'places/place_cargo_pod_standard.glb',
-  solid: true, dynamic: true, mass: 55, radius: 70,
+  material: 'crate', solid: true, dynamic: true, mass: 55, radius: 40,
 });
 
-// The middle east door is a reserved clear lane in every seeded layout.
+// fh2-x-foundry-works: the bridge crane is hall furniture and works from the first second of every
+// round. Its rail runs up the first screen beside the start pocket (+x is screen left), clear of the
+// round-one pack's waiting line inside the gatehouse door, the opening rocks, the ingot stacks, the
+// press and the Escapement. The trolley brings a billet in over the drop and holds it `holdS`; the
+// floor stencil lights for the last `warnS` before the latch trips, and the pilot can rope the load
+// off the hook at any point in that hold. The next load comes `restS` after the drop: one every 20 s.
 export const FOUNDRY_CRANE = Object.freeze({
   id: 'foundry_bridge_crane', kind: 'crane', verb: 'drop', hazardType: 'debris',
-  x: FOUNDRY_PARTITION_X + 160, z: 0, railLength: 460,
-  radius: FOUNDRY_BILLET.radius, clearance: 60, warnS: 4, restS: 20, holdPerMass: 6,
+  x: 150, z: 280, railLength: 460,
+  radius: FOUNDRY_BILLET.radius, clearance: 60, holdS: 5, warnS: 2, restS: 15, holdPerMass: 6,
 });
 
 const TAU = Math.PI * 2;
@@ -122,6 +130,14 @@ function onCrusherPress(x, z) {
   return dx * dx + dz * dz < PLATE_RADIUS_WU ** 2;
 }
 
+/** True when a bank plate at hall-local (x, z) would stand over the crane's drop or the Escapement. */
+function onHallMachine(x, z) {
+  for (const m of [FOUNDRY_CRANE, FOUNDRY_ESCAPEMENT]) {
+    if ((x - m.x) ** 2 + (z - m.z) ** 2 < (PLATE_RADIUS_WU + m.radius + 20) ** 2) return true;
+  }
+  return false;
+}
+
 /** The capital the gatehouse bay is authored for (src/data/foundryHall.js, the bay's own note). */
 const BOSS_RADIUS_WU = 60;
 /** A plate clears the capital's hull as it comes in: no slab in the straight run from the gate. */
@@ -204,6 +220,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       && (onGatehouseApron(pos.x - at.x, pos.z - at.z)
         || onStartPocket(pos.x - at.x, pos.z - at.z)
         || onCrusherPress(pos.x - at.x, pos.z - at.z)
+        || onHallMachine(pos.x - at.x, pos.z - at.z)
         || onGateLane(hall, pos.x - at.x, pos.z - at.z)); k++) {
       bearing += TAU / 6;
       pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
@@ -240,9 +257,6 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       radius: 16,
       nocturne: FOUNDRY_GATE_NOCTURNE,
     });
-  }
-  if (hall && machineSet.has('crane') && (wave === 11 || wave === 24)) {
-    toys.push({ ...FOUNDRY_CRANE, pos: point(at, FOUNDRY_CRANE.x, FOUNDRY_CRANE.z) });
   }
   if (machineSet.has('furnace')) {
     toys.push({
@@ -340,6 +354,20 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
         radius: 20,
       });
     }
+  }
+  if (hall) {
+    // The hall's own machines run in every round of the run: the bridge crane and the Escapement.
+    toys.push({ ...FOUNDRY_CRANE, pos: point(at, FOUNDRY_CRANE.x, FOUNDRY_CRANE.z) });
+    const wheel = FOUNDRY_ESCAPEMENT;
+    const center = point(at, wheel.x, wheel.z);
+    // A ram with no shove: on the CLACK every body whose centre is on the wheel's face is bitten at
+    // the wheel's closing speed (survivalArena._crushBody). Non-solid; the Foundry set draws the wheel.
+    toys.push({
+      id: wheel.id, kind: 'escapement', ram: true, verb: 'kill', hazardType: 'debris', usable: true,
+      x: wheel.x, z: wheel.z, pos: center, anvil: { ...center }, dir: { x: 1, z: 0 },
+      radius: wheel.radius, anvilRadius: wheel.radius, strength: 0, teeth: wheel.teeth,
+      cycle: { ...wheel.cycle }, ramSpeedWuS: wheel.biteSpeedWuS,
+    });
   }
   return toys;
 }

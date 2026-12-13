@@ -3625,7 +3625,7 @@ export const audio = {
     // crusher and furnace throat publish combat:crushed with the crushing toy's id; the billet's
     // footprint verdict (crane job) will publish the same receipt with a billet toy id.
     bus.on('combat:crushed', (p) => this._onMachineCrushed(p));
-    // The bridge crane (fh2-feel-environment-foundry-bridge-crane) warns 4 s before the drop and
+    // The bridge crane (fh2-feel-environment-foundry-bridge-crane) warns 2 s before the drop and
     // publishes the drop itself; the siren and the landing thud sit on those two receipts.
     bus.on('foundry:craneWarning', (p) => this._onCraneWarning(p));
     bus.on('foundry:craneDrop', (p) => this._onCraneDrop(p));
@@ -7052,7 +7052,7 @@ export const audio = {
     return this.play(recipeId, { position, gain: 0.9 });
   },
 
-  // The crane siren warns for the 4 s the amber drop-zone light burns — the sound is the cue to
+  // The crane siren warns for the 2 s the amber drop-zone light burns — the sound is the cue to
   // time a throw (or leave the zone). Warning-class so it cuts the mix like the gate klaxon.
   _onCraneWarning(p) {
     return this.play('crane_siren', { position: machineEventPosition(p), gain: 0.8, warning: true });

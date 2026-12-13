@@ -159,6 +159,7 @@ import { isHostileToPlayer } from './scannerReadModel.js';
 import { HAZARD_TOTEM_TAG } from '../data/hazardTotems.js';
 import { emitFoundryPressCues } from './foundryGate.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
+import { KILN_CRANE_LINE } from '../data/barks.js';
 
 const CRYO_LOCK_REFRESH_LEAD_TICKS = 30;
 const BURNING_STATUS_DURATION_TICKS = 120;
@@ -2128,7 +2129,8 @@ export const survivalArena = {
           && simTimeOf(state) - foundry.machineStartedAt >= 6) this._tickCrane(toy, state);
         continue;
       }
-      if (toy.kind === 'crusher') {
+      // The Escapement is a hall ram on its own beat: the crusher law, kept out of the press voice.
+      if (toy.kind === 'crusher' || toy.kind === 'escapement') {
         const ram = toy.ram === true;
         const radial = toy.fieldKind === 'well';
         const nativePull = radial || ram;
@@ -2349,7 +2351,11 @@ export const survivalArena = {
         && line.targetGeneration === old.occupantGeneration
         && (line.controllerId ?? line.ownerId) === state.playerId
         && line.lastTension > toy.holdPerMass * state.entities.get(state.playerId)?.mass;
-      if (!stolen && old.alive !== false && now < crane.releaseAt) return;
+      if (!stolen && old.alive !== false && now < crane.releaseAt) {
+        // The stencil lights for the last `warnS` of the hold, where the billet will land.
+        if (!crane.warned && now >= crane.releaseAt - toy.warnS) this._warnCrane(crane);
+        return;
+      }
       old.data.craneHeld = false;
       crane.nextAt = now + toy.restS;
       this._emit('foundry:craneRelease', { entityId: old.id, stolen: !!stolen, x: old.pos.x, z: old.pos.z });
@@ -2374,9 +2380,23 @@ export const survivalArena = {
     this._roomSolids.set(FOUNDRY_BILLET.id, body);
     crane.body = body;
     crane.lineId = null;
-    crane.releaseAt = now + toy.warnS;
+    crane.releaseAt = now + toy.holdS;
+    crane.warned = false;
+  },
+
+  /** The drop warning: the floor stencil and siren, and Kiln's line the first time in a run. */
+  _warnCrane(crane) {
+    const body = crane.body;
+    crane.warned = true;
     this._emit('foundry:craneWarning', { entityId: body.id, x: body.pos.x, z: body.pos.z,
       radius: body.radius, releaseAt: crane.releaseAt, wave: this._wave });
+    // Once per hall: the hall record outlives its rounds and is rebuilt only for a new run.
+    const hall = this._hall;
+    if (hall && !hall.craneLineSaid) {
+      hall.craneLineSaid = true;
+      this._emit('voice:say', { channel: 'objective', id: 'foundry:crane:first', text: KILN_CRANE_LINE,
+        ttl: 4, speakerName: 'Kiln' });
+    }
   },
 
   _onBilletLanding(landing) {

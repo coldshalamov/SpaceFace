@@ -794,6 +794,43 @@ export const ALL_KILL_MACHINE_BY_ID = Object.freeze(Object.fromEntries(
   ALL_KILL_MACHINES.map((machine) => [machine.id, machine]),
 ));
 
+// fh2-x-foundry-works — the Foundry hall's own kill machine, the Escapement: a toothed wheel let
+// into the deck beside the start court that steps on a fixed beat, click... click... CLACK. The two
+// clicks are the tell and the CLACK is the bite: whatever lies across the teeth then is crushed. It
+// keeps the kill machines' warning/surge/calm cycle and their crumple law, but it is hall
+// furniture, not a sector machine: its seat is hall-local (the hall's anchor is fixed per run), the
+// Swarm room owner runs it as a hall ram (src/systems/survivalArena.js), and it never joins
+// ALL_KILL_MACHINES or a sector's list. Its beat is out of phase with the start press (first
+// stroke 12 s after first control) and the crane (drops at 6 + 5 s), so the room never lands two
+// blows on one tick.
+const ESCAPEMENT_BEAT_S = 1;
+export const FOUNDRY_ESCAPEMENT = Object.freeze({
+  id: 'foundry_escapement',
+  // Hall-local centre: the lower left of the first screen, clear of the start court's rocks and
+  // ingots, the hearth, the crate spots and the crane's drop.
+  x: 160,
+  z: 100,
+  // The wheel's tooth tips. The whole face is the bite: a body whose centre is on it at the CLACK.
+  radius: 60,
+  teeth: 12,
+  beatS: ESCAPEMENT_BEAT_S,
+  // One tooth per beat, snapped home in this long, then held.
+  snapS: 0.14,
+  cycle: Object.freeze({ warningS: 2 * ESCAPEMENT_BEAT_S, surgeS: 0.4, calmS: ESCAPEMENT_BEAT_S - 0.4 }),
+  // The closing speed the crumple law reads for the bite: heavy for a pilot caught on the teeth
+  // (about two thirds of a starter hull), and a thrown non-heavy hostile is taken outright.
+  biteSpeedWuS: 46,
+});
+
+/** The wheel's turn (radians) `elapsedS` into its cycle: one snapped tooth per beat. Pure. */
+export function foundryEscapementTurn(elapsedS) {
+  const e = FOUNDRY_ESCAPEMENT;
+  const t = Math.max(0, finite(elapsedS));
+  const beat = Math.floor(t / e.beatS);
+  const snap = Math.min(1, (t - beat * e.beatS) / e.snapS);
+  return (beat + 1 - (1 - snap) ** 3) * (Math.PI * 2 / e.teeth);
+}
+
 export function killMachinesForSector(sectorId) {
   const rule = SECTOR_LAW_MACHINES.find(machine => machine.sectorId === sectorId);
   if (rule) return [rule];

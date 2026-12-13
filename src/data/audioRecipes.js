@@ -4805,8 +4805,8 @@ export const RECIPES = [
     transientClick: { gain: 0.4 },
     pitchRange: [0.96, 1.03],
   },
-  // Crane warning: two tones (720/960 Hz) alternating for the 4 s the amber drop-zone light
-  // burns. The sample carries the first 0.6 s cycle; the synth repeats it (7 cycles, ~4 s).
+  // Crane warning: two tones (720/960 Hz) alternating for the 2 s the amber drop-zone light
+  // burns. The sample carries the first 0.6 s cycle; the synth repeats it (4 cycles, ~2.4 s).
   {
     id: 'crane_siren',
     twin: 'foundry:craneWarning',
@@ -4814,7 +4814,7 @@ export const RECIPES = [
     type: 'layered',
     layers: ['crane_siren_lo', 'crane_siren_hi'],
     gainMult: 0.85,
-    repeatCount: 6, repeatIntervalS: 0.6,
+    repeatCount: 3, repeatIntervalS: 0.6,
   },
   {
     id: 'crane_siren_lo',

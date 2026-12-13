@@ -43,7 +43,8 @@ function courseRound(round, name, twist, twistId, question = null, room = null) 
 }
 
 export const SWARM_COURSE = Object.freeze([
-  // The first lesson is only ship, pack and loose rock; no machine crowds the rope lesson.
+  // The first lesson is ship, pack and loose rock. The hall's own crane and Escapement already work
+  // (src/data/foundryArenaPlan.js); no round machine crowds the rope lesson.
   courseRound(1, 'Ten Wasps', 'One gate. Box and throw.', null, null,
     roomSpec('idle')),
   // Two doors are the whole problem; the wall gun is hall furniture, not a round machine.
@@ -73,9 +74,9 @@ export const SWARM_COURSE = Object.freeze([
   // The wing breaks into the crusher corridor named by the twist.
   courseRound(10, 'Corsair Wing', 'Break the wing. Then mind the crusher.', null,
     'Five as one. Ruin the formation.', roomSpec('boss', ['crusher'])),
-  // Strip the umbrella in the east lane, or bait it beneath the crane.
+  // Strip the umbrella in the east lane, or bait it beneath the hall's crane.
   courseRound(11, 'The Umbrella', 'Kill the Warden. The rest go bare.', null, null,
-    roomSpec('loose_plate', ['crane'])),
+    roomSpec('loose_plate')),
   // The delivery lane stays readable because the shutters sweep its edges on a slow clock.
   courseRound(12, 'Delivery', 'Cut the container loose before it stops.', 'delivery', null,
     roomSpec('shutter_slow', ['shutters'])),
@@ -114,7 +115,7 @@ export const SWARM_COURSE = Object.freeze([
     roomSpec('absorbent_screen')),
   // Ninety seconds of trade pressure uses the furnace as the obvious disposal valve.
   courseRound(24, 'Everything Must Go', 'Half price. Double trouble. Ninety seconds.', 'everything_must_go', null,
-    roomSpec('furnace_active', ['furnace', 'crane'])),
+    roomSpec('furnace_active', ['furnace'])),
   // The Anvil is fed into the crusher corridor rather than moved by guns.
   courseRound(25, 'The Anvil', "It won't move. Feed it everything else.", null, null,
     roomSpec('boss', ['crusher'])),

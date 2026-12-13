@@ -22,14 +22,14 @@ function runFor(wave) {
     { arenaId: FOUNDRY_ARENA_ID, phase: 'wave_intro', wave });
 }
 
-test('the ordinary Foundry course arms the bridge only on rounds 11 and 24', () => {
-  const armed = [];
+// fh2-x-foundry-works: the bridge is hall furniture that runs from round one (test/foundry-works.test.mjs
+// drives round one); no round of the course carries it as one of its two room machines any more.
+test('the bridge crane is the hall\'s own machine, never one of a round\'s room machines', () => {
   for (let wave = 1; wave <= 30; wave++) {
     const plan = planOrdinarySwarmRound(runFor(wave), wave);
     assert.ok(plan.roomMachines.length <= 2);
-    if (plan.roomMachines.includes('crane')) armed.push(wave);
+    assert.equal(plan.roomMachines.includes('crane'), false, `round ${wave}`);
   }
-  assert.deepEqual(armed, [11, 24]);
 });
 
 async function room(wave, set = null) {
@@ -72,15 +72,20 @@ async function room(wave, set = null) {
   assert.equal(warnings.length, 0);
   assert.equal(live().length, 0);
   at(18);
-  assert.equal(warnings.length, 1);
   const [load] = live();
+  assert.ok(load, 'the trolley brings the load six seconds into the live round');
+  // The trolley carries it in; the stencil lights for the last 2 s of the 5 s hold.
+  at(20.99);
+  assert.equal(warnings.length, 0);
+  at(21);
+  assert.equal(warnings.length, 1);
   assert.equal(load.id, warnings[0].entityId);
   assert.equal(load.mass, 55);
   assert.equal(load.data.masslineTetherable, true);
   assert.ok(Math.hypot(load.pos.x - pilot.pos.x, load.pos.z - pilot.pos.z) > load.radius * 2);
   assert.equal(load.pos.x, hall.at.x + FOUNDRY_CRANE.x);
   assert.equal(load.pos.z, hall.at.z + FOUNDRY_CRANE.z);
-  assert.equal(warnings[0].releaseAt, 22);
+  assert.equal(warnings[0].releaseAt, 23);
   return { sim, state, pilot, load, hall, at, live, warnings, releases, landings };
 }
 
@@ -102,12 +107,12 @@ async function naturalDrop(set) {
     }
     assert.equal(await sim.registry.get('physics').prepareBackend(state), true);
     for (let i = 0; i < 4; i++) sim.step(dt);
-    at(21.96);
+    at(22.96);
     sim.step(dt);
     assert.equal(releases.length, 0);
     assert.equal(landings.length, 0);
     assert.ok(Math.abs(load.pos.y - (FOUNDRY_FLOOR_LAW.floorTopY + .8 * load.radius + 60)) < .1);
-    at(22);
+    at(23);
     assert.equal(releases.length, 1);
     assert.equal(releases[0].stolen, false);
     if (light) assert.equal(light.visible, false);
@@ -116,10 +121,15 @@ async function naturalDrop(set) {
     assert.equal(landings.length, 1);
     const drop = landings[0];
     assert.ok(drop.speed >= FOUNDRY_FLOOR_LAW.landingMinSpeed);
-    assert.ok(Math.hypot(drop.x - warnings[0].x, drop.z - warnings[0].z) < .1);
-    at(41.99);
+    // The round's own sag may lean on the falling load; it still lands on its stencil.
+    assert.ok(Math.hypot(drop.x - warnings[0].x, drop.z - warnings[0].z) < 2, JSON.stringify([drop, warnings[0]]));
+    // The next load comes 15 s after the drop and its stencil 3 s later: one drop every 20 s.
+    at(37.99);
+    assert.equal(live().length, 1);
+    assert.equal(load.alive, true);
+    at(38);
     assert.equal(warnings.length, 1);
-    at(42);
+    at(41);
     assert.equal(warnings.length, 2);
     assert.equal(live().length, 1);
     assert.equal(load.alive, false);
@@ -133,7 +143,7 @@ async function naturalDrop(set) {
   } finally { sim.dispose(); }
 }
 
-test('the installed stencil, four-second warning and Rapier landing share one pose and repeat after 20 seconds', async () => {
+test('the installed stencil, two-second warning and Rapier landing share one pose and repeat every 20 seconds', async () => {
   const set = createFoundrySet(new Scene());
   try {
     await set.ready;
