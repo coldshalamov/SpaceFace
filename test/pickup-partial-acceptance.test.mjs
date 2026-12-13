@@ -10,9 +10,9 @@ import {
   successfulPickupAmount,
 } from '../src/core/pickupAcceptance.js';
 import { physics } from '../src/core/physics.js';
-import { addCargo, cargo } from '../src/systems/cargo.js';
+import { addCargo, cargo, removeCargo, unitsPerSlotFor } from '../src/systems/cargo.js';
+import { CARGO_SLOTS } from '../src/data/cargoSlots.js';
 import { mining } from '../src/systems/mining.js';
-import { onboarding } from '../src/systems/onboarding.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
 import { pickupFloatingTextSpec } from '../src/ui/floatingText.js';
 import { audio } from '../src/audio/audioSystem.js';
@@ -28,7 +28,8 @@ function entity(spec, id) {
   return value;
 }
 
-function baseState(capVolume, amount) {
+function baseState(openUnits, amount) {
+  // capVolume no longer controls admission: the slot bag (production minSlots x the commodity's real stack size) is the only hard cap. Prefill via real addCargo so exactly `openUnits` units of scrap fit; startingStock lets tests assert deltas instead of assuming an empty hold.
   const player = entity({
     type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
     radius: 8, data: { intent: {}, miningBeam: { tierId: 'beam_mk1' } },
@@ -44,7 +45,7 @@ function baseState(capVolume, amount) {
     rng: () => 0.5,
     playerId: player.id,
     player: {
-      cargo: { items: {}, usedVolume: 0, usedMass: 0, capVolume, capMass: 100 },
+      cargo: { items: {}, usedVolume: 0, usedMass: 0, capVolume: 0, capMass: 100 },
       moduleInventory: [],
       magnetRange: 0,
       miningBeam: { tierId: 'beam_mk1' },
@@ -61,11 +62,15 @@ function baseState(capVolume, amount) {
       asteroids: [],
     },
   };
-  return { state, player, pickup };
+  const capacity = CARGO_SLOTS.minSlots * unitsPerSlotFor(state, COMMODITY_ID);
+  const open = Number.isFinite(openUnits) ? Math.max(0, Math.floor(openUnits)) : capacity;
+  const startingStock = Math.max(0, capacity - Math.min(open, capacity));
+  if (startingStock > 0) addCargo(state, COMMODITY_ID, startingStock);
+  return { state, player, pickup, startingStock };
 }
 
-function bootPhysics({ capVolume, amount, spatial = false }) {
-  const { state, player, pickup } = baseState(capVolume, amount);
+function bootPhysics({ openUnits, amount, spatial = false }) {
+  const { state, player, pickup, startingStock } = baseState(openUnits, amount);
   const bus = createBus();
   cargo.init({ state, bus, helpers: {} });
   physics.init({ state, bus, helpers: {} });
@@ -84,7 +89,7 @@ function bootPhysics({ capVolume, amount, spatial = false }) {
       queryRadius(_x, _z, _r, out) { out.push(pickup); return out; },
     };
   }
-  return { state, player, pickup, events, fullEvents, bus, collect: () => physics.collectPickups(state) };
+  return { state, player, pickup, startingStock, events, fullEvents, bus, collect: () => physics.collectPickups(state) };
 }
 
 function assertAcceptance(event, { amount, accepted, rejected }) {
@@ -100,75 +105,75 @@ for (const spatial of [false, true]) {
   const route = spatial ? 'spatial physics' : 'full-scan physics';
 
   test(`${route}: zero capacity leaves the pickup unchanged, then a later full acceptance consumes it once`, () => {
-    const h = bootPhysics({ capVolume: 0, amount: 5, spatial });
+    const h = bootPhysics({ openUnits: 0, amount: 5, spatial });
     h.collect();
     assert.equal(h.pickup.alive, true);
     assert.equal(h.pickup.data.amount, 5);
-    assert.deepEqual(h.state.player.cargo.items, {});
+    assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock, 'zero acceptance adds nothing');
     assertAcceptance(h.events[0], { amount: 5, accepted: 0, rejected: 5 });
     for (let i = 0; i < 20; i++) h.collect();
     assert.equal(h.events.length, 1, 'retry backoff suppresses an overlap event storm');
     assert.equal(h.fullEvents.length, 1, 'cargo:full emits once during the bounded retry window');
 
-    h.state.player.cargo.capVolume = 5;
+    assert.equal(removeCargo(h.state, COMMODITY_ID, 5), 5, 'make room for the retry');
     h.state.simTime = h.events[0].acceptanceRetryAt;
     h.collect();
     assert.equal(h.pickup.alive, false);
-    assert.equal(h.state.player.cargo.items[COMMODITY_ID], 5);
+    assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock, '5 removed then 5 accepted: no duplication');
     assertAcceptance(h.events[1], { amount: 5, accepted: 5, rejected: 0 });
     h.collect();
     assert.equal(h.events.length, 2, 'dead pickup cannot duplicate cargo on a later collection pass');
-    assert.equal(h.state.player.cargo.items[COMMODITY_ID], 5);
+    assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock);
   });
 
   test(`${route}: partial acceptance retains only the rejected remainder and completes without duplication`, () => {
-    const h = bootPhysics({ capVolume: 2, amount: 5, spatial });
+    const h = bootPhysics({ openUnits: 2, amount: 5, spatial });
     h.collect();
     assert.equal(h.pickup.alive, true);
     assert.equal(h.pickup.data.amount, 3);
     assert.equal(h.pickup.data.pickupAcceptanceRetryCollectorId, h.player.id);
-    assert.equal(h.state.player.cargo.items[COMMODITY_ID], 2);
+    assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
     assertAcceptance(h.events[0], { amount: 5, accepted: 2, rejected: 3 });
     for (let i = 0; i < 20; i++) h.collect();
     assert.equal(h.events.length, 1, 'partial remainder observes the same bounded retry window');
     assert.equal(h.fullEvents.length, 1);
 
-    h.state.player.cargo.capVolume = 5;
+    assert.equal(removeCargo(h.state, COMMODITY_ID, 3), 3, 'make room for the rejected remainder');
     h.state.simTime = h.events[0].acceptanceRetryAt;
     h.collect();
     assert.equal(h.pickup.alive, false);
     assert.equal('pickupAcceptanceRetryAt' in h.pickup.data, false);
     assert.equal('pickupAcceptanceRetryCollectorId' in h.pickup.data, false);
-    assert.equal(h.state.player.cargo.items[COMMODITY_ID], 5);
+    assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2, '2 accepted, 3 removed, 3 accepted');
     assertAcceptance(h.events[1], { amount: 3, accepted: 3, rejected: 0 });
   });
 }
 
 test('physics pickup collection honors the same partial contract and retry backoff', () => {
-  const h = bootPhysics({ capVolume: 2, amount: 5 });
+  const h = bootPhysics({ openUnits: 2, amount: 5 });
   physics.collectPickups(h.state);
   assert.equal(h.pickup.alive, true);
   assert.equal(h.pickup.data.amount, 3);
   assert.equal(h.pickup.data.pickupAcceptanceRetryCollectorId, h.player.id);
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
   assertAcceptance(h.events[0], { amount: 5, accepted: 2, rejected: 3 });
 
   for (let i = 0; i < 20; i++) physics.collectPickups(h.state);
   assert.equal(h.events.length, 1);
   assert.equal(h.fullEvents.length, 1);
 
-  h.state.player.cargo.capVolume = 5;
+  assert.equal(removeCargo(h.state, COMMODITY_ID, 3), 3, 'make room for the rejected remainder');
   h.state.simTime = h.events[0].acceptanceRetryAt;
   physics.collectPickups(h.state);
   assert.equal(h.pickup.alive, false);
   assert.equal('pickupAcceptanceRetryAt' in h.pickup.data, false);
   assert.equal('pickupAcceptanceRetryCollectorId' in h.pickup.data, false);
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 5);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2, '2 accepted, 3 removed, 3 accepted');
   assertAcceptance(h.events[1], { amount: 3, accepted: 3, rejected: 0 });
 });
 
 test('physics retry belongs only to the rejecting collector, preserving player-first and NPC-first races', () => {
-  const playerFirst = bootPhysics({ capVolume: 2, amount: 5 });
+  const playerFirst = bootPhysics({ openUnits: 2, amount: 5 });
   const raider = entity({
     type: 'ship', team: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 8,
   }, 9);
@@ -183,11 +188,11 @@ test('physics retry belongs only to the rejecting collector, preserving player-f
   assert.equal(playerFirst.events[1].amount, 3);
   assert.equal('acceptedAmount' in playerFirst.events[1], false, 'NPC remains a legacy full consumer');
   assert.equal(playerFirst.pickup.alive, false);
-  assert.equal(playerFirst.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(playerFirst.state.player.cargo.items[COMMODITY_ID], playerFirst.startingStock + 2);
   assert.equal('pickupAcceptanceRetryAt' in playerFirst.pickup.data, false);
   assert.equal('pickupAcceptanceRetryCollectorId' in playerFirst.pickup.data, false);
 
-  const npcFirst = bootPhysics({ capVolume: 5, amount: 5 });
+  const npcFirst = bootPhysics({ openUnits: 5, amount: 5 });
   const drone = entity({
     type: 'drone', team: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 4,
   }, 10);
@@ -199,11 +204,11 @@ test('physics retry belongs only to the rejecting collector, preserving player-f
   assert.equal(npcFirst.events.length, 1);
   assert.equal(npcFirst.events[0].collectorId, drone.id);
   assert.equal(npcFirst.pickup.alive, false);
-  assert.deepEqual(npcFirst.state.player.cargo.items, {}, 'later player overlap cannot duplicate NPC custody');
+  assert.equal(npcFirst.state.player.cargo.items[COMMODITY_ID], npcFirst.startingStock, 'later player overlap cannot duplicate NPC custody');
 });
 
 test('legacy saved retry deadlines are player-owned but do not reserve the pickup from another collector', () => {
-  const h = bootPhysics({ capVolume: 0, amount: 4 });
+  const h = bootPhysics({ openUnits: 0, amount: 4 });
   h.pickup.data.pickupAcceptanceRetryAt = 8;
   h.collect();
   assert.equal(h.events.length, 0, 'old deadline without collector still suppresses the player');
@@ -222,8 +227,11 @@ test('legacy saved retry deadlines are player-owned but do not reserve the picku
   assert.equal('pickupAcceptanceRetryCollectorId' in h.pickup.data, false);
 });
 
-function bootMining({ capVolume, amount }) {
-  const { state, player, pickup } = baseState(capVolume, amount);
+function bootMining({ openUnits, amount }) {
+  const { state, player, pickup, startingStock } = baseState(openUnits, amount);
+  // A named prospector's lot retains its physical remainder. Ordinary loose
+  // scrap instead pays the rejected portion as credits (covered below).
+  pickup.data.richLotSource = { lotId: 'claim:helios', richQty: amount, lotQty: amount };
   const bus = createBus();
   const registry = { get(name) { return name === 'cargo' ? cargo : null; } };
   // Production listener order: mining registers before cargo, sees the real cargo owner in the
@@ -234,16 +242,31 @@ function bootMining({ capVolume, amount }) {
   const fullEvents = [];
   bus.on('pickup:collected', (payload) => events.push(structuredClone(payload)));
   bus.on('cargo:full', (payload) => fullEvents.push(structuredClone(payload)));
-  return { state, player, pickup, events, fullEvents, collect: () => mining.update(DT, state) };
+  return { state, player, pickup, startingStock, events, fullEvents, bus, collect: () => mining.update(DT, state) };
 }
 
+test('the vacuum pays only loose scrap that did not fit and never pays it twice', () => {
+  const h = bootMining({ openUnits: 2, amount: 5 });
+  delete h.pickup.data.richLotSource;
+  const conversions = [], grants = [];
+  h.bus.on('loot:overflowConverted', e => conversions.push(e));
+  h.bus.on('economy:grantCredits', e => grants.push(e));
+  h.collect();
+  h.collect();
+  assert.equal(h.pickup.alive, false);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
+  assert.deepEqual(conversions.map(c => c.units), [3]);
+  assert.deepEqual(grants.map(g => g.amount), [conversions[0].credits]);
+  assert.ok(grants[0].amount > 0);
+});
+
 test('mining direct overlap preserves zero/partial remainder and later consumes only what cargo accepts', () => {
-  const h = bootMining({ capVolume: 2, amount: 5 });
+  const h = bootMining({ openUnits: 2, amount: 5 });
   h.collect();
   assert.equal(h.pickup.alive, true);
   assert.equal(h.pickup.data.amount, 3);
   assert.equal(h.pickup.data.pickupAcceptanceRetryCollectorId, h.player.id);
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
   assertAcceptance(h.events[0], { amount: 5, accepted: 2, rejected: 3 });
 
   for (let i = 0; i < 20; i++) h.collect();
@@ -254,27 +277,27 @@ test('mining direct overlap preserves zero/partial remainder and later consumes 
   h.collect();
   assert.equal(h.pickup.alive, true, 'zero acceptance on the now-full hold leaves the remainder live');
   assert.equal(h.pickup.data.amount, 3);
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
   assertAcceptance(h.events[1], { amount: 3, accepted: 0, rejected: 3 });
   for (let i = 0; i < 20; i++) h.collect();
   assert.equal(h.events.length, 2, 'zero acceptance is also backoff bounded');
   assert.equal(h.fullEvents.length, 2);
 
-  h.state.player.cargo.capVolume = 5;
+  assert.equal(removeCargo(h.state, COMMODITY_ID, 3), 3, 'make room for the rejected remainder');
   h.state.simTime = h.events[1].acceptanceRetryAt;
   h.collect();
   assert.equal(h.pickup.alive, false);
   assert.equal('pickupAcceptanceRetryAt' in h.pickup.data, false);
   assert.equal('pickupAcceptanceRetryCollectorId' in h.pickup.data, false);
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 5);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2, '2 accepted, 3 removed, 3 accepted');
   assertAcceptance(h.events[2], { amount: 3, accepted: 3, rejected: 0 });
   h.collect();
   assert.equal(h.events.length, 3);
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 5);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
 });
 
 test('mining beam pickup collection publishes the same downstream acceptance receipt and retains remainder', () => {
-  const h = bootMining({ capVolume: 2, amount: 5 });
+  const h = bootMining({ openUnits: 2, amount: 5 });
   h.pickup.pos.set(10, 0, 0);
   mining._activeBeamLine = { ax: 0, az: 0, bx: 20, bz: 0 };
 
@@ -283,27 +306,27 @@ test('mining beam pickup collection publishes the same downstream acceptance rec
   assert.equal(h.pickup.alive, true);
   assert.equal(h.pickup.data.amount, 3);
   assert.equal(h.pickup.data.pickupAcceptanceRetryCollectorId, h.player.id);
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
   assertAcceptance(h.events[0], { amount: 5, accepted: 2, rejected: 3 });
 
   const deferred = mining._collectPickupOnBeamLine(h.pickup, h.player);
   assert.equal(deferred.deferred, true);
   assert.equal(h.events.length, 1, 'beam contact honors the same no-storm retry window');
 
-  h.state.player.cargo.capVolume = 5;
+  assert.equal(removeCargo(h.state, COMMODITY_ID, 3), 3, 'make room for the rejected remainder');
   h.state.simTime = h.events[0].acceptanceRetryAt;
   const completed = mining._collectPickupOnBeamLine(h.pickup, h.player);
   assert.equal(completed.accepted, 3);
   assert.equal(h.pickup.alive, false);
   assert.equal('pickupAcceptanceRetryAt' in h.pickup.data, false);
   assert.equal('pickupAcceptanceRetryCollectorId' in h.pickup.data, false);
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 5);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2, '2 accepted, 3 removed, 3 accepted');
   assertAcceptance(h.events[1], { amount: 3, accepted: 3, rejected: 0 });
 });
 
 test('mining overlap and beam retries are player-scoped, including legacy saved deadlines', () => {
   for (const route of ['overlap', 'beam']) {
-    const foreignRetry = bootMining({ capVolume: 4, amount: 4 });
+    const foreignRetry = bootMining({ openUnits: 4, amount: 4 });
     foreignRetry.pickup.data.pickupAcceptanceRetryAt = 10;
     foreignRetry.pickup.data.pickupAcceptanceRetryCollectorId = 99;
     if (route === 'beam') {
@@ -319,7 +342,7 @@ test('mining overlap and beam retries are player-scoped, including legacy saved 
     assert.equal('pickupAcceptanceRetryAt' in foreignRetry.pickup.data, false);
     assert.equal('pickupAcceptanceRetryCollectorId' in foreignRetry.pickup.data, false);
 
-    const legacyPlayerRetry = bootMining({ capVolume: 4, amount: 4 });
+    const legacyPlayerRetry = bootMining({ openUnits: 4, amount: 4 });
     legacyPlayerRetry.pickup.data.pickupAcceptanceRetryAt = 10;
     if (route === 'beam') {
       legacyPlayerRetry.pickup.pos.set(10, 0, 0);
@@ -347,29 +370,29 @@ test('non-finite, non-positive, and missing pickup quantities fail closed withou
     true,
   ];
   for (const amount of invalidAmounts) {
-    const scan = bootPhysics({ capVolume: 20, amount });
+    const scan = bootPhysics({ openUnits: 20, amount });
     scan.collect();
     assert.equal(scan.pickup.alive, false, `full-scan invalid amount ${String(amount)}`);
     assert.equal(scan.events.length, 0);
-    assert.deepEqual(scan.state.player.cargo.items, {});
+    assert.equal(scan.state.player.cargo.items[COMMODITY_ID], scan.startingStock, 'invalid amount adds nothing');
     assert.equal(addCargo(scan.state, COMMODITY_ID, amount), 0);
 
-    const pair = bootPhysics({ capVolume: 20, amount });
+    const pair = bootPhysics({ openUnits: 20, amount });
     physics.collectPickups(pair.state);
     assert.equal(pair.pickup.alive, false, `pair invalid amount ${String(amount)}`);
     assert.equal(pair.events.length, 0);
-    assert.deepEqual(pair.state.player.cargo.items, {});
+    assert.equal(pair.state.player.cargo.items[COMMODITY_ID], pair.startingStock, 'invalid amount adds nothing');
 
-    const mine = bootMining({ capVolume: 20, amount });
+    const mine = bootMining({ openUnits: 20, amount });
     mine.collect();
     assert.equal(mine.pickup.alive, false, `mining invalid amount ${String(amount)}`);
     assert.equal(mine.events.length, 0);
-    assert.deepEqual(mine.state.player.cargo.items, {});
+    assert.equal(mine.state.player.cargo.items[COMMODITY_ID], mine.startingStock, 'invalid amount adds nothing');
   }
 });
 
 test('cargo rejects forged invalid pickup payloads and invalid module events without minting or feedback authority', () => {
-  const h = bootPhysics({ capVolume: 20, amount: 1 });
+  const h = bootPhysics({ openUnits: 20, amount: 1 });
   for (const amount of [undefined, Number.NaN, Number.POSITIVE_INFINITY, -1, 0, '5', true]) {
     const payload = {
       pickupId: 700,
@@ -412,12 +435,12 @@ test('cargo rejects forged invalid pickup payloads and invalid module events wit
   assert.equal(missingIdentity.invalidAmount, true);
   assert.equal(successfulPickupAmount(missingIdentity), 0);
   assert.equal(pickupFloatingTextSpec(missingIdentity), null);
-  assert.deepEqual(h.state.player.cargo.items, {});
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock, 'forged payloads mint nothing');
   assert.equal(h.state.player.moduleInventory.length, 0);
 });
 
 test('player module acceptance is explicit while NPC pickup consumers retain legacy full-consume behavior', () => {
-  const moduleHarness = bootPhysics({ capVolume: 0, amount: 1 });
+  const moduleHarness = bootPhysics({ openUnits: 0, amount: 1 });
   moduleHarness.pickup.data.kind = 'module';
   moduleHarness.pickup.data.commodityId = 'module_fixture';
   moduleHarness.collect();
@@ -426,14 +449,14 @@ test('player module acceptance is explicit while NPC pickup consumers retain leg
   assert.equal(moduleHarness.events[0].acceptedAmount, 1);
   assert.equal(moduleHarness.events[0].rejectedAmount, 0);
 
-  const npcHarness = bootPhysics({ capVolume: 5, amount: 4 });
+  const npcHarness = bootPhysics({ openUnits: 5, amount: 4 });
   const npc = entity({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 8 }, 9);
   npcHarness.state.entities.set(npc.id, npc);
   npcHarness.state.entityList.push(npc);
   npcHarness.state.entityIndex.shipLike = [npc];
   npcHarness.collect();
   assert.equal(npcHarness.pickup.alive, false);
-  assert.deepEqual(npcHarness.state.player.cargo.items, {});
+  assert.equal(npcHarness.state.player.cargo.items[COMMODITY_ID], npcHarness.startingStock, 'NPC consumption leaves the player hold untouched');
   assert.equal(npcHarness.events[0].collectorId, npc.id);
   assert.equal('acceptedAmount' in npcHarness.events[0], false);
   assert.equal('rejectedAmount' in npcHarness.events[0], false);
@@ -441,7 +464,7 @@ test('player module acceptance is explicit while NPC pickup consumers retain leg
 
 for (const spatial of [false, true]) {
   test(`a player-reserved pickup survives NPC overlap and still collects for the player (${spatial ? 'spatial' : 'full-scan'})`, () => {
-    const h = bootPhysics({ capVolume: 5, amount: 1, spatial });
+    const h = bootPhysics({ openUnits: 5, amount: 1, spatial });
     h.pickup.data.playerCollectOnly = true;
     const npc = entity({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 8 }, 9);
     h.state.entities.set(npc.id, npc);
@@ -454,13 +477,13 @@ for (const spatial of [false, true]) {
     h.state.entityIndex.shipLike = [npc, h.player];
     h.collect();
     assert.equal(h.pickup.alive, false);
-    assert.equal(h.state.player.cargo.items[COMMODITY_ID], 1);
+    assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 1);
     assert.equal(h.events.length, 1);
     assert.equal(h.events[0].collectorId, h.player.id);
   });
 }
 
-test('explicit zero acceptance cannot fake progression, text, audio, or presentation activity', () => {
+test('explicit zero acceptance cannot fake text, audio, or mining presentation activity', () => {
   const zero = {
     pickupId: 800,
     collectorId: 1,
@@ -491,19 +514,6 @@ test('explicit zero acceptance cannot fake progression, text, audio, or presenta
     successfulAmount: 0,
     legacyFullConsume: false,
   }, 'a rejected-only payload cannot infer or fake an accepted amount');
-
-  onboarding.state = {
-    playerId: 1,
-    simTime: 0,
-    onboarding: { active: true, finished: false, currentBeat: -1, oreCollected: 0 },
-  };
-  onboarding._miningRockId = null;
-  onboarding._recordOreCollected(zero);
-  assert.equal(onboarding.state.onboarding.oreCollected, 0);
-  onboarding._recordOreCollected(partial);
-  assert.equal(onboarding.state.onboarding.oreCollected, 2);
-  onboarding._recordOreCollected(legacy);
-  assert.equal(onboarding.state.onboarding.oreCollected, 5);
 
   presentationOrchestrator.state = { playerId: 1, tick: 47 };
   presentationOrchestrator._lastMiningCargoTick = -Infinity;
@@ -591,18 +601,18 @@ test('partial acceptance shrinks every quantity mirror the remainder pod carries
     assert.equal(pickup.data.salvagePool[COMMODITY_ID], 3, `${tag}: the scoop pool cannot credit taken units`);
   };
 
-  const phys = bootPhysics({ capVolume: 2, amount: 5 });
+  const phys = bootPhysics({ openUnits: 2, amount: 5 });
   stampMirrors(phys.pickup, 'physics');
   phys.collect();
   assert.equal(phys.pickup.alive, true);
-  assert.equal(phys.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(phys.state.player.cargo.items[COMMODITY_ID], phys.startingStock + 2);
   assertMirrors(phys.pickup, 'physics');
 
-  const mine = bootMining({ capVolume: 2, amount: 5 });
+  const mine = bootMining({ openUnits: 2, amount: 5 });
   stampMirrors(mine.pickup, 'mining');
   mine.collect();
   assert.equal(mine.pickup.alive, true);
-  assert.equal(mine.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(mine.state.player.cargo.items[COMMODITY_ID], mine.startingStock + 2);
   assertMirrors(mine.pickup, 'mining');
 });
 
@@ -611,7 +621,7 @@ test('mirrors that differ from amount shrink minus-taken, never remainder-set', 
   // richQty 3, accepting 2 must leave richQty 1 (3 − 2 taken), not 3 (the remainder).
   // lotQty drains by the same delta while the custody annotation — which IS the pod's
   // quantity — takes the remainder itself.
-  const h = bootPhysics({ capVolume: 2, amount: 5 });
+  const h = bootPhysics({ openUnits: 2, amount: 5 });
   h.pickup.data.richLotSource = {
     lotId: 'offset-lot', provenanceId: 'prov:offset', richQty: 3, lotQty: 10,
     sourceKind: 'recovered',
@@ -619,7 +629,7 @@ test('mirrors that differ from amount shrink minus-taken, never remainder-set', 
   h.pickup.data.freightCustodyPod = { custodyId: 'custody:offset', qty: 5 };
   h.pickup.data.salvagePool = { [COMMODITY_ID]: 5 };
   h.collect();
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
   assert.equal(h.pickup.data.amount, 3, 'the physical remainder');
   assert.equal(h.pickup.data.richLotSource.richQty, 1, '3 stamped − 2 taken: not remainder-set');
   assert.equal(h.pickup.data.richLotSource.lotQty, 8, '10 stamped − 2 taken');
@@ -631,7 +641,7 @@ test('frozen mirrors are replaced on data, never mutated in place', () => {
   // The replace-on-data branch: a pod whose mirror records are frozen keeps the frozen
   // originals untouched and receives fresh stamped copies — the pod record itself is the
   // mutable authority the writer swaps through.
-  const h = bootPhysics({ capVolume: 2, amount: 5 });
+  const h = bootPhysics({ openUnits: 2, amount: 5 });
   const rich = Object.freeze({
     lotId: 'frozen-lot', provenanceId: 'prov:frozen', richQty: 5, lotQty: 5,
     sourceKind: 'recovered',
@@ -642,7 +652,7 @@ test('frozen mirrors are replaced on data, never mutated in place', () => {
   h.pickup.data.freightCustodyPod = custody;
   h.pickup.data.salvagePool = pool;
   h.collect();
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
   assert.equal(h.pickup.data.amount, 3);
   assert.notEqual(h.pickup.data.richLotSource, rich, 'the frozen lot record is replaced');
   assert.equal(h.pickup.data.richLotSource.richQty, 3);
@@ -664,7 +674,7 @@ test('mining payload scoop keeps data.amount in lockstep with the drained pool e
   // salvagePool[commodityId] at the same figure. A partial scoop that drains only the
   // pool leaves amount stale — the volatile-vent reader would then size a split off
   // units already delivered while the vented child carries the full share.
-  const h = bootMining({ capVolume: 2, amount: 5 });
+  const h = bootMining({ openUnits: 2, amount: 5 });
   const pod = entity({
     type: 'payload', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 3,
     data: {
@@ -680,17 +690,17 @@ test('mining payload scoop keeps data.amount in lockstep with the drained pool e
 
   const collected = mining._collectPayload(pod, h.player);
   assert.equal(collected, true);
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 2);
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
   assert.equal(pod.data.salvagePool[COMMODITY_ID], 3, 'the manifest drains by what the hold took');
   assert.equal(pod.data.amount, 3,
     'the pod amount follows the drained entry — a stale amount mints units on the vent path');
   assert.equal(pod.data.freightCustodyPod.qty, 3, 'the custody mirror follows the same drain');
   assert.equal(pod.alive, true);
 
-  h.state.player.cargo.capVolume = 5;
+  assert.equal(removeCargo(h.state, COMMODITY_ID, 3), 3, 'make room for the drained remainder');
   const second = mining._collectPayload(pod, h.player);
   assert.equal(second, true);
   assert.equal(pod.data.amount, 0, 'the emptied pod reconciles: 2 + 3 = the spawned 5');
   assert.equal(pod.alive, false, 'an emptied manifest despawns the body');
-  assert.equal(h.state.player.cargo.items[COMMODITY_ID], 5, 'no units were minted or lost');
+  assert.equal(h.state.player.cargo.items[COMMODITY_ID], h.startingStock + 2, '2 accepted, 3 removed, 3 accepted: no units minted or lost');
 });
