@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { buildStepSpatialQuery, syncStepSpatialQuery, queryStepColliders, queryStepStrikeCandidates, recordStepSpatialSpawn } from '../src/core/spatialQuery.js';
+import { buildStepSpatialQuery, syncStepSpatialQuery, queryStepRadius, queryStepColliders, queryStepStrikeCandidates, recordStepSpatialSpawn } from '../src/core/spatialQuery.js';
 import { queryEntities, queryRadiusIds, rowDistance, CORE_FLAGS } from '../src/core/coreQuery.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -84,4 +84,25 @@ test('a distant station leaves local sweeps local but its rim remains hittable e
   syncStepSpatialQuery(state);
   assert.deepEqual(hits(1), [1, 2]);
   assert.equal(query.maxRadius, 12);
+});
+
+test('queryStepRadius matches the live reference over a dense id-ordered scene with spawn, death and displacement', () => {
+  const state = createGameState(7);
+  const entities = Array.from({ length: 140 }, (_, i) => ({ id: i + 1, type: 'asteroid', alive: true, collides: true,
+    pos: { x: ((i * 37) % 140 - 70) * 14, z: ((i * 53) % 140 - 70) * 14 }, radius: 2 }));
+  const dead = entities[20], moved = entities[21];
+  dead.pos = { x: 5, z: 0 }; moved.pos = { x: 2500, z: 2500 };
+  state.entityList.push(...entities);
+  buildStepSpatialQuery(state);
+  const newborn = { id: 141, type: 'asteroid', alive: true, collides: true, pos: { x: 0, z: 10 }, radius: 2 };
+  state.entityList.push(newborn); recordStepSpatialSpawn(state, newborn);
+  dead.alive = false;
+  moved.pos = { x: 20, z: 0 }; syncStepSpatialQuery(state);
+  const ref = r => state.entityList.filter(e => e.alive !== false && e.pos.x ** 2 + e.pos.z ** 2 <= r * r)
+    .map(e => e.id).sort((a, b) => a - b);
+  for (const r of [4000, 120]) {
+    const got = queryStepRadius(state, { x: 0, z: 0 }, r, []).map(b => b.id);
+    assert.deepEqual(got, ref(r), `radius ${r} matches live reference in id order`);
+    assert.equal(new Set(got).size, got.length, `radius ${r} has no duplicates`);
+  }
 });

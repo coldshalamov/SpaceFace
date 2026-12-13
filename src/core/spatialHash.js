@@ -19,6 +19,23 @@ function queryFootprintKey(x0, x1, z0, z1, scanActive) {
   return `${x0}|${x1}|${z0}|${z1}|${mode}`;
 }
 
+// A body spanning several cells is emitted on its first visit. Both traversal
+// orders must share the same id stamp before merging the other layer.
+function collectBucket(bucket, seen, seenArr, stamp, out) {
+  for (let k = 0; k < bucket.length; k++) {
+    const e = bucket[k], id = e.id;
+    if (id >= 0 && id < 4096 && (id | 0) === id) {
+      if (seenArr[id] === stamp) continue;
+      seenArr[id] = stamp;
+    } else {
+      if (seen.get(id) === stamp) continue;
+      seen.set(id, stamp);
+    }
+    out.push(e);
+  }
+  return bucket.length;
+}
+
 export class SpatialHash {
   constructor(cell = 64) {
     this.cell = cell;
@@ -163,7 +180,7 @@ export class SpatialHash {
       if (!row) { row = new Map(); buckets.set(cx, row); }
       for (let cz = z0; cz <= z1; cz++) {
         let b = row.get(cz);
-        if (!b) { b = []; row.set(cz, b); }
+        if (!b) { b = []; row.set(cz, b); row.occupiedZ = null; }
         if (b.length === 0) {
           activeBuckets.push(b);
           activeCellX.push(cx);
@@ -566,7 +583,7 @@ export class SpatialHash {
         b.pop();
         // Continuous-world travel must not leave an ever-growing map of empty cell arrays.
         // Active-array references are compacted once per sync after all removals complete.
-        if (b.length === 0) row.delete(cz);
+        if (b.length === 0) { row.delete(cz); row.occupiedZ = null; }
       }
       if (row.size === 0) buckets.delete(cx);
     }
@@ -912,41 +929,24 @@ export class SpatialHash {
         if (cx < x0 || cx > x1) continue;
         const cz = activeCellZ[i];
         if (cz < z0 || cz > z1) continue;
-        const b = activeBuckets[i];
-        candidates += b.length;
-        for (let k = 0; k < b.length; k++) {
-          const e = b[k];
-          const id = e.id;
-          if (id >= 0 && id < 4096 && (id | 0) === id) {
-            if (seenArr[id] === stamp) continue;
-            seenArr[id] = stamp;
-          } else {
-            if (seen.get(id) === stamp) continue;
-            seen.set(id, stamp);
-          }
-          out.push(e);
-        }
+        candidates += collectBucket(activeBuckets[i], seen, seenArr, stamp, out);
       }
       return candidates;
     }
     for (let cx = x0; cx <= x1; cx++) {
       const row = buckets.get(cx);
       if (!row) continue;
-      for (let cz = z0; cz <= z1; cz++) {
-        const b = row.get(cz);
-        if (!b) continue;
-        candidates += b.length;
-        for (let k = 0; k < b.length; k++) {
-          const e = b[k];
-          const id = e.id;
-          if (id >= 0 && id < 4096 && (id | 0) === id) {
-            if (seenArr[id] === stamp) continue;
-            seenArr[id] = stamp;
-          } else {
-            if (seen.get(id) === stamp) continue;
-            seen.set(id, stamp);
-          }
-          out.push(e);
+      // On sparse columns, visit occupied cells in the same z order as
+      // the rectangle walk. In-cell motion never invalidates that order.
+      if (z1 - z0 > row.size * 2) {
+        const zs = row.occupiedZ ??= Array.from(row.keys()).sort((a, b) => a - b);
+        for (let i = 0; i < zs.length && zs[i] <= z1; i++) {
+          if (zs[i] >= z0) candidates += collectBucket(row.get(zs[i]), seen, seenArr, stamp, out);
+        }
+      } else {
+        for (let cz = z0; cz <= z1; cz++) {
+          const b = row.get(cz);
+          if (b) candidates += collectBucket(b, seen, seenArr, stamp, out);
         }
       }
     }

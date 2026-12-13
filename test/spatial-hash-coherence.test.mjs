@@ -218,3 +218,18 @@ test('public dynamic insert and full resets refresh ordinary and coherent query 
   hash.rebuild([cargo, ship]);
   assert.deepEqual(hash.queryRadiusCoherent('ship', 20, 20, 8), [cargo, ship]);
 });
+
+test('rectangular sparse-row view keeps raw dynamic-first x/z order across static moves and reinserts', () => {
+  const hash = new SpatialHash(64);
+  const dZ1 = body(12, 32, 96), dZ3 = body(10, 32, 224), dMulti = body(11, 128, 128, 40), dX2 = body(13, 160, 32);
+  const s00 = body(20, 32, 32), mover = body(21, 96, 224), pairA = body(22, 150, 150), pairB = body(23, 160, 160), sMulti = body(24, 288, 224, 40);
+  const fillers = Array.from({ length: 48 }, (_, i) => body(1000 + i, 8224 + i * 64, 8224));
+  const dyn = [dMulti, dZ3, dX2, dZ1, ...fillers];
+  hash.rebuildLayers([sMulti, pairA, mover, s00, pairB], dyn, 1);
+  assert.deepEqual(hash.queryRadiusView(128, 128, 128), [dZ1, dZ3, dMulti, dX2, s00, mover, pairA, pairB, sMulti]);
+  mover.pos.z = 32;
+  hash.rebuildLayers([sMulti, mover, s00, pairB], dyn, 2);
+  assert.deepEqual(hash.queryRadiusView(128, 128, 128), [dZ1, dZ3, dMulti, dX2, s00, mover, pairB, sMulti]);
+  hash.rebuildLayers([pairA, sMulti, mover, s00, pairB], dyn, 3);
+  assert.deepEqual(hash.queryRadiusView(128, 128, 128), [dZ1, dZ3, dMulti, dX2, s00, mover, pairB, pairA, sMulti]);
+});

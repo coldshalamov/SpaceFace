@@ -25,7 +25,7 @@ const CRAFT_CENTERS = 3;
 export function buildStepSpatialQuery(state) {
   let query = STEP_QUERIES.get(state);
   if (!query) {
-    query = { grid: createCsrGrid(), rows: [], spawned: new Set(), displaced: new Set(),
+    query = { grid: createCsrGrid(), rows: [], byOffset: [], spawned: new Set(), displaced: new Set(),
       spawnedColliders: [], displacedColliders: [], wideRows: [], wide: new Uint8Array(0),
       x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0) };
     STEP_QUERIES.set(state, query);
@@ -154,6 +154,35 @@ function compareBodies(a, b) {
   return compareStableIds(a.id, b.id);
 }
 
+// A whole wing can see most of a wave. Scatter contiguous ids into reusable
+// slots instead of comparison sorting hundreds of contacts every fixed step.
+// Sparse sector ids, mixed keys and duplicates keep the stable general order.
+function orderBodies(out, slots) {
+  if (out.length < 48) return out.sort(compareBodies);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < out.length; i++) {
+    const id = out[i].id;
+    if (!Number.isSafeInteger(id)) return out.sort(compareBodies);
+    if (id < lo) lo = id;
+    if (id > hi) hi = id;
+    if (hi - lo > out.length * 4) return out.sort(compareBodies);
+  }
+  const span = hi - lo + 1;
+  for (let i = 0; i < out.length; i++) {
+    const slot = out[i].id - lo;
+    if (slots[slot]) {
+      slots.fill(null, 0, span);
+      return out.sort(compareBodies);
+    }
+    slots[slot] = out[i];
+  }
+  for (let i = 0, j = 0; i < span; i++) {
+    if (slots[i]) out[j++] = slots[i];
+    slots[i] = null;
+  }
+  return out;
+}
+
 function isSweepCollider(body) {
   return body.collides && body.type !== 'projectile';
 }
@@ -197,8 +226,7 @@ function queryStepBodies(state, pos, radius, out, kind) {
     for (const body of displaced) appendStepCandidate(body, x, z, radius, kind, out);
     for (const body of spawned) appendStepCandidate(body, x, z, radius, kind, out);
   }
-  if (out.length > 1) out.sort(compareBodies);
-  return out;
+  return out.length > 1 ? orderBodies(out, query.byOffset) : out;
 }
 
 export function queryStepField(state, pos, radius, radial, contains, out) {
