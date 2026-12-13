@@ -122,7 +122,8 @@ test('the full chart teaches the exact vocabulary and brackets the actual live o
     'parity must reach the chart marker itself, not stop at a legend');
   assert.match(bridge, /screenModule\._clickTargets/,
     'the overlay must consume the chart authority instead of reimplementing projection');
-  assert.match(bridge, /import\('\.\.\/galaxyMap\.js'\)/);
+  assert.match(bridge, /import\('\.\.\/chart\/chartScreen\.js'\)/,
+    'the bridge reads the one chart host directly, never a second map module');
   // The bracket follows the chart on the one UI frame clock (uiFrameClock.js), not a private rAF.
   assert.match(bridge, /requestUiFrame\(draw\)/);
   assert.match(bridge, /visibilityOwner\.style\.display === 'none'/,

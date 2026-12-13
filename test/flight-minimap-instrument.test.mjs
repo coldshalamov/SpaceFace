@@ -9,6 +9,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { world as worldSystem } from '../src/systems/world.js';
+import { combat as combatSystem } from '../src/systems/combat.js';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createFlightMinimap } from '../src/ui/chart/chartMinimap.js';
 
 // --- a small DOM: enough element, canvas and document for the instrument ---------------------
@@ -117,6 +119,8 @@ function flight() {
   const world = Object.assign(Object.create(worldSystem), {});
   world.init(ctx);
   world.newGame();
+  // The live damage router: a hit on the player reaches the minimap as the router's own combat:damage.
+  Object.create(combatSystem).init(ctx);
   const player = helpers.spawnEntity({ type: 'ship', team: 1, pos: { x: 120, z: -40 }, radius: 4, mass: 12, hull: 100, hullMax: 100 });
   state.playerId = player.id;
   player.isPlayer = true;
@@ -228,9 +232,22 @@ test('a hull hit from combat tightens the scope to the fight range; destroy leav
   try {
     fx.minimap.draw(true);
     const calm = rangeOf(fx.canvas);
-    fx.bus.emit('combat:damage', {
-      targetId: fx.state.playerId, hullDamage: 12, attackerPos: { x: fx.player.pos.x + 200, z: fx.player.pos.z },
+    const hostile = fx.helpers.spawnEntity({
+      type: 'ship', team: 3, pos: { x: fx.player.pos.x + 200, z: fx.player.pos.z }, radius: 6, mass: 10, hull: 50, hullMax: 50,
     });
+    const hullHits = [];
+    fx.bus.on('combat:damage', (p) => { if (p && p.targetId === fx.state.playerId) hullHits.push(p.hullDamage); });
+    // The hostile's round lands on the player's hull through the live damage router.
+    fx.helpers.routeCombatDamage({
+      attackerId: hostile.id,
+      targetId: fx.state.playerId,
+      packet: {
+        ...scalarHitToDamagePacket({ damage: 12, damageType: 'kinetic', pos: { x: fx.player.pos.x + 4, z: fx.player.pos.z } }),
+        flags: { allowAnyTarget: true },
+      },
+      origin: { kind: 'weapon', weaponId: 'wpn_autocannon_s', sourceEntityId: hostile.id },
+    });
+    assert.ok(hullHits.length === 1 && hullHits[0] > 0, `the router reports a hull hit on the player (${hullHits})`);
     fx.state.simTime += 0.1;
     fx.minimap.draw(true);
     const fight = rangeOf(fx.canvas);

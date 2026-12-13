@@ -1,4 +1,4 @@
-// The full chart's symbol key and live-objective bracket. The chart (galaxyMap.js) renders the
+// The full chart's symbol key and live-objective bracket. The chart (chart/chartScreen.js) renders the
 // map; this bridge mounts the key that names the five flight identities the minimap draws, plus
 // the chart-only marks, and brackets the chart's own active objective target on the one UI frame
 // clock. It watches for the chart root and re-enhances a remounted chart. The flight HUD installs
@@ -175,8 +175,8 @@ function createRootState(root, key, overlay, viewport, canvas) {
   const ensureModule = () => {
     if (screenModule || modulePending) return;
     modulePending = true;
-    import('../galaxyMap.js')
-      .then((mod) => { screenModule = mod && mod.galaxyMapScreen; })
+    import('../chart/chartScreen.js')
+      .then((mod) => { screenModule = mod && mod.chartScreen; })
       .catch(() => { screenModule = null; })
       .finally(() => { modulePending = false; });
   };
