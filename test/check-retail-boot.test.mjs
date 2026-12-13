@@ -2,7 +2,7 @@
 // No browser, no build, no network: --dry-run must never launch anything.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -113,13 +113,18 @@ test('Swarm selects Hitch through the starter yard before choosing a gun and lau
 });
 
 test('Swarm retail readiness uses the current round-one fight plate and the unveiled picture', () => {
-  function observe({ wave = 1, phase = 'fight', covered = false, firstPicture = '100' } = {}) {
+  function observe({ wave = 1, phase = 'fight', covered = false, firstPicture = '100', speed = '0', legacyDial = false } = {}) {
     const box = (options = {}) => ({
       getClientRects: () => [{}], getAttribute: () => null, ...options,
     });
-    const meter = box({ getAttribute: () => '0' });
+    // The live HUD publishes speed as #hud[data-speed]; a pre-Field-Hardware bundle still has the
+    // dial's Speed meter. Both shapes must satisfy the same readiness contract.
+    const dial = box({ getAttribute: (name) => (name === 'aria-valuenow' ? speed : null) });
     const elements = new Map([
-      ['#hud', box({ querySelector: () => meter })],
+      ['#hud', box({
+        querySelector: () => dial,
+        getAttribute: (name) => (name === 'data-speed' ? (legacyDial ? null : speed) : null),
+      })],
       ['#screens', box({ hidden: true, getAttribute: () => 'true', querySelector: () => null })],
       ['#gl-canvas', box({ clientWidth: 1280, clientHeight: 720 })],
       ['#boot-overlay', box({ hidden: !covered, dataset: { firstPlayableFrameAt: firstPicture } })],
@@ -138,10 +143,16 @@ test('Swarm retail readiness uses the current round-one fight plate and the unve
   }
 
   const firstRound = observe();
+  assert.equal(firstRound.speed, 0, 'a level ship reads 0 m/s from #hud[data-speed]');
   assert.equal(firstRound.swarmRound, 'ROUND 1');
   assert.equal(isRetailFlightReady(firstRound, 'swarm'), true);
   assert.equal(firstRound.firstPictureAt, 100);
-  for (const state of [{ wave: 2 }, { phase: 'between' }, { covered: true }, { firstPicture: '' }, { firstPicture: 'NaN' }]) {
+  assert.equal(observe({ speed: '212' }).speed, 212,
+    'the ship speed comes from the live #hud[data-speed] attribute, not the retired dial');
+  assert.equal(observe({ speed: '212', legacyDial: true }).speed, 212,
+    'a bundle built before Field Hardware falls back to the dial meter only while data-speed is absent');
+  assert.equal(observe({ speed: '' }).speed, null, 'a blank published speed is not a reading');
+  for (const state of [{ wave: 2 }, { phase: 'between' }, { covered: true }, { firstPicture: '' }, { firstPicture: 'NaN' }, { speed: '' }]) {
     assert.equal(isRetailFlightReady(observe(state), 'swarm'), false, JSON.stringify(state));
   }
 });
@@ -173,6 +184,14 @@ test('world picture assessment rejects blank, static, and dimension-mismatched c
   assert.equal(summarizeWorldPicture(before, before).ok, false);
   assert.equal(summarizeWorldPicture(before, picture(() => 0)).ok, false);
   assert.throws(() => summarizeWorldPicture(before, { ...after, width: 32 }), /different sizes/);
+});
+
+test('the retail speed read shares its one attribute name with the live HUD producer', () => {
+  // This gate once read a Speed meter that Field Hardware deleted, so it would have failed every
+  // retail boot with "no speed". The producer and this reader must name the same attribute.
+  const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
+  assert.match(hud, /setAttr\(root, 'data-speed',/,
+    'src/ui/hud.js publishes the ship speed as #hud[data-speed]; scripts/check-retail-boot.mjs reads it');
 });
 
 test('--use-existing with no bundle on disk is a usage error that says how to get one', () => {

@@ -396,13 +396,18 @@ export function inspectFlight() {
   const overlay = document.querySelector('#boot-overlay');
   const armory = screens?.querySelector('[data-screen="crucibleDraft"][aria-modal="true"]');
   const round = document.querySelector('.sf-swhud__round[data-mode="fight"] .sf-swhud__round-kicker');
-  const meter = hud?.querySelector('[role="meter"][aria-label="Speed"]');
-  const value = meter?.getAttribute('aria-valuenow');
-  const speed = visible(meter) && value?.trim() ? Number(value) : null;
   const firstPictureReceipt = overlay?.dataset?.firstPlayableFrameAt;
   const firstPictureAt = firstPictureReceipt?.trim() ? Number(firstPictureReceipt) : null;
   const failure = [...document.querySelectorAll('[data-startup-failure], .sf-ng-launch-error')].find(visible);
   const hudVisible = visible(hud) && hud.getAttribute('aria-hidden') !== 'true' && !hud.inert;
+  // The flight HUD publishes the ship's speed as `#hud[data-speed]` (integer m/s, 10 Hz) since the
+  // m/s speed dial left the deck (Field Hardware, 12-13). A bundle from before that still carries
+  // the dial's meter, so it stays a fallback only while the attribute is absent.
+  const publishedSpeed = hud?.getAttribute('data-speed')?.trim() || '';
+  const dial = publishedSpeed ? null : hud?.querySelector('[role="meter"][aria-label="Speed"]');
+  const dialValue = visible(dial) ? (dial.getAttribute('aria-valuenow') || '').trim() : '';
+  const speedText = publishedSpeed || dialValue;
+  const speed = hudVisible && speedText ? Number(speedText) : null;
   const screensClosed = !!screens && screens.getAttribute('aria-hidden') === 'true' && !visible(screens);
   const canvasVisible = visible(canvas) && canvas.clientWidth > 100 && canvas.clientHeight > 100;
   const overlayVisible = visible(overlay);
@@ -531,7 +536,7 @@ async function exerciseFlight(page, options, record) {
       await withTimeout(page.keyboard.up('KeyW'), 8_000, 'KeyW up');
     }
     const { before, after } = flight.thrust;
-    record('thrust', true, `W increased the displayed speed from ${before} to ${after} world units per second`);
+    record('thrust', true, `W increased the displayed speed from ${before} to ${after} m/s`);
 
     check = 'world-picture';
     const afterPicture = await screenshot('retail-flight-after.png');
