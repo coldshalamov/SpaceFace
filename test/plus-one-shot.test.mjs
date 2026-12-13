@@ -17,6 +17,7 @@ import { WEAPONS } from '../src/data/weapons.js';
 import { SWARM_RANK_SHOT_ID, swarmRankAttackStacks } from '../src/data/swarmRanks.js';
 import { runSession } from '../src/systems/runSession.js';
 import { weapons } from '../src/systems/weapons.js';
+import { flyProjectiles } from '../src/core/projectileFlight.js';
 import { physics } from '../src/core/physics.js';
 import { combat } from '../src/systems/combat.js';
 import { CURRENT_VERSION } from '../src/save/migrations.js';
@@ -151,6 +152,42 @@ test('the third dealt +1 Shot pick fires four parallel bolts and leaves the next
     assert.ok(near(bolt.vel.x, vel.x) && near(bolt.vel.z, vel.z), 'all four travel in parallel');
     assert.equal(bolt.data.damage, gun.dmg, 'every bolt carries full damage');
   }
+});
+
+test('a post between the two right lanes clips only the outside bolt and siblings own independent hits', t => {
+  const sim = createSimulation({ seed: 91, systems: [weapons, physics, combat] });
+  t.after(() => sim.dispose());
+  const { state, registry } = sim;
+  state.mode = 'flight';
+  const ship = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 } });
+  state.playerId = ship.id;
+  const guns = registry.get('weapons');
+  const mount = { ...gun, defId: gun.id };
+  const origin = guns._muzzle(ship, mount, 0);
+  sim.spawn({ type: 'station', radius: 3, collides: true, pos: { x: origin.x, z: origin.z + 16 } });
+  const spec = specForShotRank(3);
+  guns._emitProjectileVolley(ship, mount, gun, 0, null, false, state, spec);
+  const bolts = state.entityIndex.projectiles;
+  assert.deepEqual(bolts.map(b => Math.round(b.pos.z - origin.z)), [-24, -8, 8]);
+  const roots = bolts.map(b => guns._attackLive.get(b.id).runtime);
+  assert.equal(new Set(roots.map(r => r.budget)).size, 1);
+  assert.equal(new Set(roots.map(r => r.visitedTargets)).size, 3);
+  assert.equal(new Set(roots.map(r => r.remaining)).size, 3);
+  assert.ok(bolts.every(b => b.ownerId === ship.id));
+
+  const victim = sim.spawn({ type: 'ship', team: 1, radius: 21, mass: 50, hull: 5000, hullMax: 5000,
+    pos: { x: origin.x + 45, z: origin.z - 8 }, collides: true });
+  const hits = [];
+  sim.bus.on('projectile:hit', p => { if (p.targetId === victim.id) hits.push([p.ownerId, p.damage]); });
+  const step = { steps: 1, substeps: 6, h: Math.fround(1 / 360), ox: 0, oz: 0,
+    consumeCommand: () => null, consumeContinuation: () => null, massOf: () => 1 };
+  for (let i = 0; i < 15 && hits.length < 3; i++) {
+    state.tick++;
+    flyProjectiles(bolts, step);
+    registry.get('physics').sweepProjectiles(1 / 60, state);
+  }
+  assert.deepEqual(hits, Array(3).fill([ship.id, gun.dmg]));
+
 });
 
 test('a pre-+1-Shot save converts its fitted triad/twin rigs to the parallel rig (v27 fixture)', () => {

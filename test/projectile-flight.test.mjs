@@ -83,6 +83,14 @@ test('the live-count memo agrees across repeated reserves and lane churn invalid
   assert.equal(projectiles[5].alive, false);
 });
 
+test('banking early keeps the unspent path past the ordinary return allowance', () => {
+  const bolt = { pos: { x: 300, z: 400 }, vel: { x: -100, z: 0 }, ttl: 95,
+    data: { spawnPos: { x: 0, z: 0 }, flightDistance: 10000 } };
+  assert.ok(refreshFlightAfterBounce(bolt, { x: 0, z: 0 }));
+  assert.equal(bolt.data.flightDistance, 9500);
+  assert.equal(bolt.ttl, 95);
+});
+
 test('a bounce refreshes enough travel to come back, then stops refreshing', () => {
   const projectile = {
     pos: { x: 900, z: 0 },

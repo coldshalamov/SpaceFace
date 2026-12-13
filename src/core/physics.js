@@ -16,7 +16,7 @@ import { entityIndexMarked } from './entityIndexRead.js';
 // Physics system: integrate positions, rebuild the spatial hash, broad-phase + circle/circle
 // collision with response, swept projectile tests. Runs as steps 5-7 of the sim spine (§2.3).
 // Velocity is updated by flight (thrust/drag); physics integrates position from velocity.
-import { Masks } from './entity.js';
+import { DEFAULT_MASK, Masks } from './entity.js';
 import {
   createSg02DynamicBodyOwner,
   SG02_BODY_RECORDS_SCHEMA_VERSION,
@@ -1642,8 +1642,9 @@ export const physics = {
         // receipt binds proj.id/target.id/tick and publishes exactly the payload's own values.
         const receipt = surfaceContactFromBodies(proj, bestTarget, {
           point: hitPos,
-          normal: foundryBankPlateProxy(bestTarget) && !(bestTarget.shield > 0)
-            ? { x: bestHit.nx, z: bestHit.nz } : projectileContactFrame(proj, bestTarget, hitPos).normal,
+          // The narrow phase already picked the exact face (or shield).
+          // Reconstructing from the centre turns long flat plates into spheres.
+          normal: { x: bestHit.nx, z: bestHit.nz },
           velocity: proj.vel,
         }, state && Number.isInteger(state.tick) ? state.tick : 0);
         const payload = projectileHitPayload(proj, bestTarget, hitPos, receipt);
@@ -1693,6 +1694,41 @@ export const physics = {
       profile.record('physics.sweep.hitEmit', dispatchProfile.emitNs);
       this._diag.lastProjectileHitProfile = dispatchProfile;
     }
+  },
+
+  // All parallel roots lie on two rays from the muzzle. One neighbourhood
+  // and one sweep per side clip the whole row, at the same radius, shields
+  // and measured hulls the forward flight will meet.
+  clipParallelVolley(state, owner, muzzle, dir, radius, roots) {
+    const reach = Math.max(-roots[0].lateralWu, roots[roots.length - 1].lateralWu);
+    if (!(reach > 0)) return;
+    this._syncProjectileBroadphase(state);
+    const pad = this._projectileHullPadding;
+    const near = queryStepColliders(state, muzzle, reach + radius + pad, this._laneCandidates ||= []);
+    const shot = this._laneShot ||= { type: 'projectile', collisionMask: DEFAULT_MASK.projectile };
+    shot.team = owner.team;
+    const holder = state.entities?.get(state.playerId);
+    const end = this._laneEnd ||= { x: 0, z: 0 };
+    const dx = -Math.sin(dir) * reach, dz = Math.cos(dir) * reach;
+    let left = -Infinity, right = Infinity;
+    for (let side = -1; side <= 1; side += 2) {
+      end.x = muzzle.x + dx * side;
+      end.z = muzzle.z + dz * side;
+      const target = this._bestProjectileTarget(shot, muzzle, end, near, null, false, pad, holder, radius, owner.id);
+      let t = target ? this._bestSegmentHitScratch.t : Infinity;
+      if (hasBlockingPanels(state)) {
+        const panel = interceptSegment(state, PYLON_CONTACT.PROJECTILE, owner.id,
+          muzzle.x, muzzle.z, end.x, end.z, radius, { fallbackTeam: owner.team, sourceLife: owner.occupantGeneration });
+        if (panel) t = Math.min(t, panel.t);
+      }
+      if (side < 0) left = -t * reach;
+      else right = t * reach;
+    }
+    let n = 0;
+    for (const root of roots) {
+      if (!root.lateralWu || (root.lateralWu > left && root.lateralWu < right)) roots[n++] = root;
+    }
+    roots.length = n;
   },
 
   _syncProjectileBroadphase(state) {
@@ -2392,42 +2428,6 @@ function canCollide(a, b, honorAuthoredMask) {
   return !!(a.collisionMask & maskOf(b, honorAuthoredMask));
 }
 
-/**
- * The approach unit vector and contact normal a projectile:hit payload publishes. Shared with
- * the surface-contact receipt seams (sweepProjectiles / resolvePair) so the physics-issued
- * receipt carries exactly the values the payload publishes (PQ-133.04).
- */
-function projectileContactFrame(proj, target, pos) {
-  const velocityX = Number(proj.vel && proj.vel.x);
-  const velocityZ = Number(proj.vel && proj.vel.z);
-  const rotation = Number(proj.rot) || 0;
-  const vx = Number.isFinite(velocityX) ? velocityX : Math.cos(rotation);
-  const vz = Number.isFinite(velocityZ) ? velocityZ : Math.sin(rotation);
-  const speed = Math.hypot(vx, vz) || 1;
-  const approach = { x: vx / speed, z: vz / speed };
-  let nx = target && target.pos ? Number(pos.x) - Number(target.pos.x) : -approach.x;
-  let nz = target && target.pos ? Number(pos.z) - Number(target.pos.z) : -approach.z;
-  const normalLength = Math.hypot(nx, nz);
-  if (normalLength > 1e-8) {
-    nx /= normalLength;
-    nz /= normalLength;
-  } else {
-    nx = -approach.x;
-    nz = -approach.z;
-  }
-  return { approach, normal: { x: nx, z: nz } };
-}
-
-function foundryBankPlateProxy(target) {
-  if (target?.physicsBody?.collisionProxyManifest?.id !== 'foundry:bank-plate') return false;
-  if (target?.data?.roomOwner === 'survival-arena' && target?.data?.roomKind === 'plate') return true;
-  if (target?.data?.swarmFortify?.deviceId === 'reflector_fin') return true;
-  // A player-built site Bank Plate (asteroidSites._ensureBankPlate) carries the same
-  // foundry:bank-plate proxy; its entity rot is the authored face yaw, so the sweep's
-  // contact normal is the plate's working face — no second reflection path.
-  return !!target?.data?.siteBankPlate;
-}
-
 export function projectileHitPayload(proj, targetOrId, pos, receipt) {
   const pd = proj.data || {};
   const target = targetOrId && typeof targetOrId === 'object' ? targetOrId : null;
@@ -2437,9 +2437,15 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
   const rotation = Number(proj.rot) || 0;
   const vx = Number.isFinite(velocityX) ? velocityX : Math.cos(rotation);
   const vz = Number.isFinite(velocityZ) ? velocityZ : Math.sin(rotation);
-  const frame = projectileContactFrame(proj, target, pos);
-  if (foundryBankPlateProxy(target) && !(target.shield > 0) && receipt?.normal) {
-    frame.normal = { x: receipt.normal.x, z: receipt.normal.z };
+  const speed = Math.hypot(vx, vz) || 1;
+  const approach = { x: vx / speed, z: vz / speed };
+  let normal;
+  if (receipt?.normal) normal = { x: receipt.normal.x, z: receipt.normal.z };
+  else {
+    const x = target?.pos ? pos.x - target.pos.x : 0;
+    const z = target?.pos ? pos.z - target.pos.z : 0;
+    const d = Math.hypot(x, z);
+    normal = d > 1e-8 ? { x: x / d, z: z / d } : { x: -approach.x, z: -approach.z };
   }
   // Copy the contact while the flight row is still ours. Keep the envelope
   // writable for synchronous pierce, deflection and damage arbitration.
@@ -2471,15 +2477,14 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
     damage: projectileDamage(proj) || 0,
     damageType: pd.damageType || 'kinetic',
     pos: { x: pos.x, z: pos.z },
-    approach: frame.approach,
-    normal: frame.normal,
+    approach, normal,
   };
   if (receipt) payload.receipt = receipt;
   if (pd.weaponId != null) payload.weaponId = pd.weaponId;
   payload.damagePacket = pd.damagePacket
-    ? cloneDamagePacketWithHit(pd.damagePacket, pos, frame.approach, frame.normal)
+    ? cloneDamagePacketWithHit(pd.damagePacket, pos, approach, normal)
     : scalarHitToDamagePacket({ damage: payload.damage, damageType: payload.damageType,
-      pos, approach: frame.approach, normal: frame.normal,
+      pos, approach, normal,
       source: pd.weaponId != null ? { weaponId: pd.weaponId } : null });
   return payload;
 }

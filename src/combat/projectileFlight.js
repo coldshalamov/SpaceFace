@@ -71,6 +71,13 @@ export function projectileTravelLimit(data) {
   return maxDistance > 0 ? maxDistance : 0;
 }
 
+function unspentTravel(data, x, z) {
+  const limit = projectileTravelLimit(data);
+  const origin = data?.spawnPos;
+  return limit > 0 && Number.isFinite(origin?.x) && Number.isFinite(origin.z)
+    ? Math.max(0, limit - Math.hypot(x - origin.x, z - origin.z)) : limit;
+}
+
 /**
  * Budget for a child body born from a parent that has already flown.
  * The child measures distance from its own birth point. It keeps whatever
@@ -80,14 +87,9 @@ export function projectileTravelLimit(data) {
 export function projectileContinuationPlan(parentData, pos, worldSpeed) {
   const speed = finiteSpeed(worldSpeed);
   const fresh = projectileFlightPlan(0, speed);
-  const limit = projectileTravelLimit(parentData);
-  const origin = parentData && parentData.spawnPos;
   const px = Number(pos && pos.x) || 0;
   const pz = Number(pos && pos.z) || 0;
-  let remaining = limit;
-  if (origin && Number.isFinite(origin.x) && Number.isFinite(origin.z) && limit > 0) {
-    remaining = Math.max(0, limit - Math.hypot(px - origin.x, pz - origin.z));
-  }
+  const remaining = unspentTravel(parentData, px, pz);
   const flightDistance = Math.min(fresh.flightDistance, Math.max(remaining, speed * 4));
   return {
     flightDistance,
@@ -121,8 +123,8 @@ export function refreshFlightAfterBounce(projectile, returnTo) {
     Math.max(4, back / speed + 1.5),
   );
   data.bounceRefreshes = refreshes + 1;
+  data.flightDistance = Math.max(unspentTravel(data, px, pz), speed * seconds, back + speed * 1.5);
   data.spawnPos = { x: px, z: pz };
-  data.flightDistance = Math.max(speed * seconds, back + speed * 1.5);
   projectile.ttl = Math.max(Number(projectile.ttl) || 0, seconds);
   return true;
 }

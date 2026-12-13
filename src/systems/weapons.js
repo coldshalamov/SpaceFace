@@ -2388,6 +2388,14 @@ export const weapons = {
       createdTick: tick,
     });
     const volley = emitVolley(spec, lineage);
+    const parallel = spec.emitter?.laneWu > 0 && volley.emitted.length > 1;
+    const muzzle = parallel ? this._muzzle(e, w, dir) : null;
+    if (parallel) {
+      const count = volley.emitted.length;
+      this.ctx?.registry?.get('physics')?.clipParallelVolley?.(
+        state, e, muzzle, dir, modelTruthBoltRadius(e), volley.emitted);
+      this._attackMetrics.rootsSuppressed += count - volley.emitted.length;
+    }
     const payloadScale = spec.costs && Number.isFinite(spec.costs.payloadScale) ? spec.costs.payloadScale : 1;
     const record = compactLineageRecord(lineage);
     this._attackMetrics.volleys += 1;
@@ -2427,13 +2435,18 @@ export const weapons = {
     if (volley.emitted.length + echoExtra > 0) {
       reserveProjectileCapacity(state, volley.emitted.length + echoExtra, e);
     }
+    let first = true;
     for (const root of volley.emitted) {
       const spawnOpts = {
+        muzzle,
         payloadScale,
         attackRuntime: record,
         spec,
-        liveRuntime: lineage,
+        // emitVolley already paid the family budget. Siblings share that
+        // ceiling, but each owns its path and can hit the same wide hull.
+        liveRuntime: parallel && !first ? { ...lineage, remaining: { ...lineage.remaining }, visitedTargets: new Map() } : lineage,
       };
+      first = false;
       if (seekTargets) {
         spawnOpts.seekTargetId = seekTargets[root.index % seekTargets.length];
       }
@@ -2457,12 +2470,12 @@ export const weapons = {
 
     // launch speed: missiles start slow and accelerate to projSpeed; bullets launch at projSpeed
     const launchSpeed = isMissile && projSpeedMin != null ? projSpeedMin : projSpeed;
-    const muzzle = this._muzzle(e, w, dir);
+    const muzzle = opts?.muzzle ? { ...opts.muzzle } : this._muzzle(e, w, dir);
     // Side-by-side bolts (+1 Shot): slide the muzzle across the line of fire, never along it.
     const lateralWu = opts && Number.isFinite(opts.lateralWu) ? opts.lateralWu : 0;
     if (lateralWu !== 0) {
-      muzzle.x -= Math.sin(dir) * lateralWu;
-      muzzle.z += Math.cos(dir) * lateralWu;
+      muzzle.x -= sf * lateralWu;
+      muzzle.z += cf * lateralWu;
     }
     // Bullets compensate lateral shooter velocity so the aimed line remains the collision line.
     // Missiles keep full inertial launch; their guidance owns the post-launch correction.
