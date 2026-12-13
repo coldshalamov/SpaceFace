@@ -91,12 +91,18 @@ export async function installFrameKeepalive(page) {
 
 /** Timer-polled replacement for Page.waitForSelector on frameless (event-rendered) pages. */
 async function waitForSelectorCondition(page, selector, { state = 'visible', timeout = 30_000, pollingMs = 50 } = {}) {
+  // Native waitForSelector matches ANY element in a selector list and understands Playwright's
+  // `:visible`; querySelector alone saw only the first match and threw on `:visible` (swallowed
+  // below), so a wait for a plainly visible button polled to its deadline.
   const query = ([sel, wanted]) => {
-    const el = document.querySelector(sel);
-    const attached = !!el;
-    const rect = attached ? el.getBoundingClientRect() : null;
-    const visible = attached && rect.width > 0 && rect.height > 0
-      && getComputedStyle(el).visibility !== 'hidden';
+    const css = sel.replace(/:visible\b/g, '');
+    const shown = (el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    };
+    const all = [...document.querySelectorAll(css)];
+    const attached = all.length > 0;
+    const visible = all.some(shown);
     if (wanted === 'attached') return attached;
     if (wanted === 'visible') return visible;
     if (wanted === 'hidden') return !visible;
@@ -117,7 +123,10 @@ async function waitForSelectorCondition(page, selector, { state = 'visible', tim
       if (signal.aborted) return;
       if (matched) {
         if (state === 'hidden' || state === 'detached') return null;
-        const handle = await page.evaluateHandle((sel) => document.querySelector(sel), selector);
+        const handle = await page.evaluateHandle((sel) => {
+          const all = [...document.querySelectorAll(sel.replace(/:visible\b/g, ''))];
+          return all.find((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }) || all[0] || null;
+        }, selector);
         if (signal.aborted) {
           try { await handle?.dispose?.(); } catch (_) { /* late handle after timeout */ }
           return;
