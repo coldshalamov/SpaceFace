@@ -11,7 +11,6 @@ import { ENCOUNTERS } from '../src/data/encounters.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { ensurePhysicsBodySpec, isDynamicPhysicsBodyEntity } from '../src/core/physicsAuthority.js';
 import { physics } from '../src/core/physics.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const SEED = 4242;
 const SECTOR = 'sector_ceres_belt';
@@ -132,7 +131,7 @@ test('too fast bursts the net: no pay, only loose alloys', () => {
 test('unattended on the real Rapier path the segment drifts without drag, hits the spar and stays crushed scrap', async () => {
   const h = makeHarness(SEED, {
     systems: [spawnBudget, encounterDirector, physics], updateOrder: [spawnBudget, encounterDirector, physics],
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   h.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   const physicsSystem = h.sim.registry.get('physics');

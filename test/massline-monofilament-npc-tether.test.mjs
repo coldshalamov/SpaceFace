@@ -13,7 +13,6 @@ import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { trigger as raiderAmbush } from '../src/data/encounters/334-tether-control-raider-ambush.js';
 import { MODULES } from '../src/data/modules.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   MONOFILAMENT_CUT_LOAD,
   tetherGameplay,
@@ -100,7 +99,7 @@ test('a taut Monofilament swing cuts a crossing NPC tow in one pass', () => {
     entities,
     entityList,
     input: { actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
-    runtime: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtime: { profileId: 'production' },
     combat: null,
   };
   ensureCombatState(state);
@@ -202,7 +201,7 @@ test('a slack Monofilament line does not cut a crossing NPC tow', () => {
     entities,
     entityList,
     input: { actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
-    runtime: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtime: { profileId: 'production' },
     combat: null,
   };
   ensureCombatState(state);
@@ -306,7 +305,7 @@ test('a taut tether-cutter sweep severs the player line in one pass', () => {
     entities,
     entityList,
     input: { actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
-    runtime: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtime: { profileId: 'production' },
     combat: null,
   };
   ensureCombatState(state);
@@ -367,4 +366,3 @@ test('a taut tether-cutter sweep severs the player line in one pass', () => {
   system.update(DT, state);
   assert.equal(cuts.length, 1, 'a severed player line is not cut again');
 });
-

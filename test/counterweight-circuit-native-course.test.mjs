@@ -12,8 +12,6 @@ import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { lineProgression } from '../src/systems/lineProgression.js';
 import { world } from '../src/systems/world.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { createCounterweightCircuitSystem } from '../src/features/counterweightCircuit/runtime.js';
 import { venueGlobalPos } from '../src/features/counterweightCircuit/physical.js';
 import { receiverFootprint, receiverContainsFootprint, cradleFit } from '../src/features/counterweightCircuit/course.js';
@@ -22,12 +20,10 @@ import { freshEventRecord } from '../src/features/counterweightCircuit/scoring.j
 
 const DT = 1 / 60;
 const ARTIFACTS = new URL('../.devshots/finish/integration-2026-11-04/circuit-final-feasibility/', import.meta.url);
-let flags;
 test.before(() => {
   mkdirSync(ARTIFACTS, { recursive: true });
-  flags = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
 });
-test.after(() => restoreFeatureMaps(flags));
 const point = b => ({ x: b.pos.x, z: b.pos.z, vx: b.vel.x, vz: b.vel.z, rot: b.rot, spin: b.angVel, hull: b.hull });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 

@@ -21,9 +21,6 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
-
-applyFeatureConfigToMaps(PRODUCTION_FEATURES); // massline2.throw is ON in production
 
 const SEED = 4242;
 const PLAYER_ID = 8;

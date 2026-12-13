@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import { firstIronContactIdentity } from '../src/data/heliosFirstIronContact.js';
 import { heliosSharedCutRead } from '../src/systems/heliosSharedCut.js';
 import { sellableCargoQuantity } from '../src/systems/cargo.js';
@@ -11,8 +10,7 @@ const DT=1/60;
 test('published production cutter, ordinary Hail and real extraction carry the active first ticket through Save and a fresh working hail', {timeout:120000}, async()=>{
  // Same calm-opening seed as helios-opening-native: 8008/31337 spawn a hostile whose hit
  // on the customs convoy scatters the starter cutter inside ~15s; 7701 stays clear.
- const flags=snapshotFeatureMaps(),r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:7701});
- applyFeatureConfigToMaps(r.config.features);
+ const r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:7701});
  try {
   const s=r.state,jobs=r.getSystem('npcJobsRuntime'),world=r.getSystem('world'),missions=r.getSystem('missions');
   s.mode='flight';s.ui.screenStack=[];r.getSystem('ships').newGame();
@@ -88,5 +86,5 @@ test('published production cutter, ordinary Hail and real extraction carry the a
     face:snapshot.resourceBodyId,oreAtSave:snapshot.ore,firstTicket:s.missions.starterJobStep?.starter_hitch ?? 0,
     cargo:sellableCargoQuantity(s,'cmdty_ore_iron'),renewedFaceId:renewed.faceId,grants:grants.length,
     placementFixtures:2,fullUiContinue:false}));
- } finally {r.dispose();restoreFeatureMaps(flags);}
+ } finally {r.dispose();}
 });

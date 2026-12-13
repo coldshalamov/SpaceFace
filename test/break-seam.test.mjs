@@ -44,13 +44,6 @@ test('an overfull legacy field folds mass and drift into the surviving pieces on
   assert.equal(momentum, total * (total - 1));
 });
 
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-
-const previous = snapshotFeatureMaps();
-test.before(() => applyFeatureConfigToMaps(PRODUCTION_FEATURES));
-test.after(() => restoreFeatureMaps(previous));
-
 function slam(t, side, { anchor = null, count = 0, heading = 0, manifest = null } = {}) {
   resetPendingSlams();
   const sim = createSimulation({ seed: 154, systems: [collisionConsequences, combat, tetherGameplay, ...(manifest ? [aftermathWrecks, lootShards, cargo] : []), mining] });

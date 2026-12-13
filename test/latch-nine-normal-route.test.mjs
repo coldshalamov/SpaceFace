@@ -18,20 +18,19 @@ import {entityHasDurableMarkers,captureEntityRecord} from '../src/world/worldRec
 import {machineryHasEffectivePresentation,bindMachineryPresentation,recordLatchAuthoredSource} from '../src/core/machineryPresentation.js';
 import {createAuthoritativeRuntime} from '../src/runtime/createAuthoritativeRuntime.js';
 import {makeShipEntitySpec} from '../src/systems/ships.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 const SECTOR='sector_tethys_junction';
 test('published default production route materializes and admits its real Tethys tender', async () => {
  const runtime=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:47});
  const state=runtime.state;
- const external=fn=>{const before=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{return fn();}finally{restoreFeatureMaps(before);}};
+ const external=fn=>{return fn();};
  try {
   state.mode='flight';
   const player=runtime.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:state.player,pos:{x:0,z:0},rot:0,fittings:[]}));state.playerId=player.id;
   external(()=>runtime.getSystem('world').enterSector(SECTOR,{continuous:true,noTeleport:true,placePlayer:false}));
   const destination=state.entityIndex.stations.find(e=>e.data?.stationId==='station_tethys');assert(destination);
   external(()=>runtime.getSystem('world').relocatePlayerInSector({x:destination.pos.x+450,z:destination.pos.z+220,heading:0},{reason:'latch-default-route'}));
-  const physics=runtime.getSystem('physics'),flags=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);
-  try {assert.equal(await physics.prepareBackend(state,{reset:true}),true);}finally{restoreFeatureMaps(flags);}
+  const physics=runtime.getSystem('physics');
+  assert.equal(await physics.prepareBackend(state,{reset:true}),true);
   for(let i=0;i<5;i++)runtime.step(1/60);
   const actors=state.entityList.filter(e=>e.alive&&isLatchActor(e));assert.equal(actors.length,1);
   const actor=actors[0];assert(readLatchNative(actor));assert(machineryHasEffectivePresentation(actor,state));

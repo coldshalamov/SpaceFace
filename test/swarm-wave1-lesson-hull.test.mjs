@@ -13,11 +13,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { simulateCrucibleSwarm } from '../scripts/lib/bench/crucibleBench.mjs';
 
@@ -55,20 +50,14 @@ function strike(runtime, state, target, attackerId, originKind) {
     source: { kind: originKind === 'collision' ? 'collision_asteroid' : 'weapon' },
   });
   packet.flags = { allowAnyTarget: true };
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime.config.features);
-  try {
-    return runtime.getSystem('combat').ensureKernel().routeDamage({
-      attackerId,
-      targetId: target.id,
-      packet,
-      origin: originKind === 'collision'
-        ? { kind: 'collision', id: 'asteroid' }
-        : { kind: 'weapon', id: 'wpn_test', weaponId: 'wpn_test' },
-    });
-  } finally {
-    restoreFeatureMaps(previous);
-  }
+  return runtime.getSystem('combat').ensureKernel().routeDamage({
+    attackerId,
+    targetId: target.id,
+    packet,
+    origin: originKind === 'collision'
+      ? { kind: 'collision', id: 'asteroid' }
+      : { kind: 'weapon', id: 'wpn_test', weaponId: 'wpn_test' },
+  });
 }
 
 function runSnapshot(state, wasp) {

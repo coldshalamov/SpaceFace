@@ -7,7 +7,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { runSession } from '../src/systems/runSession.js';
 import { buildSlotList, makeShipEntitySpec } from '../src/systems/ships.js';
 import { SHIPS } from '../src/data/ships.js';
@@ -44,7 +43,6 @@ function boot() {
   state.runtime = Object.freeze({
     ...(state.runtime || {}),
     profileId: 'production',
-    features: PRODUCTION_FEATURES,
   });
   state.mode = 'flight';
   state.entities.clear();

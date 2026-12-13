@@ -4,8 +4,6 @@
 
 import { createSimulation } from '../../src/core/sim.js';
 import { SECTORS } from '../../src/data/sectors.js';
-import { applyFeatureConfigToMaps, featureConfigFromMaps } from '../../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../../src/runtime/runtimeProfiles.js';
 import { economy } from '../../src/systems/economy.js';
 import { cargo } from '../../src/systems/cargo.js';
 import { factions } from '../../src/systems/factions.js';
@@ -45,17 +43,6 @@ export function stationRecord(stationId) {
   return STATION_INDEX.get(stationId) || null;
 }
 
-let featureSnapshot = null;
-
-export function useProductionFeatures() {
-  if (!featureSnapshot) featureSnapshot = featureConfigFromMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-}
-
-export function restoreFeatureMaps() {
-  if (featureSnapshot) applyFeatureConfigToMaps(featureSnapshot);
-}
-
 export function ensureMemoryStorage() {
   if (globalThis.localStorage && typeof globalThis.localStorage.getItem === 'function') return;
   const values = new Map();
@@ -70,7 +57,6 @@ export function ensureMemoryStorage() {
 }
 
 export function bootRedTeam(seed = 1845, extraSystems = []) {
-  useProductionFeatures();
   ensureMemoryStorage();
   const sim = createSimulation({
     seed: (Number(seed) >>> 0) || 1,

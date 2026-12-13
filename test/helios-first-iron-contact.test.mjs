@@ -338,9 +338,7 @@ test('native Hitch follows the chosen working fix, brakes and cuts first-ticket 
 test('production first-iron board and actual world-owned cutter provide a real working fix through scanner', async () => {
   const { createAuthoritativeRuntime } = await import('../src/runtime/createAuthoritativeRuntime.js');
   const { makeShipEntitySpec } = await import('../src/systems/ships.js');
-  const { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } = await import('../src/data/featureFlags.js');
-  const flags = snapshotFeatureMaps(), r = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 73319 });
-  applyFeatureConfigToMaps(r.config.features);
+  const r = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 73319 });
   try {
     const s = r.state, ships = r.getSystem('ships'), w = r.getSystem('world'), owner = r.getSystem('missions');
     s.mode = 'flight'; s.ui.screenStack = []; ships.newGame();
@@ -358,9 +356,8 @@ test('production first-iron board and actual world-owned cutter provide a real w
     assert.ok(responses.at(-1)?.firstIronCourse, JSON.stringify(responses.at(-1)));
     console.log('FIRST_IRON_PRODUCTION', JSON.stringify({ worker: worker.data.worldRecordId,
       entities: s.entityList.length, dressing: s.world.dressing?.rows.length, course: responses.at(-1).firstIronCourse }));
-  } finally { r.dispose(); restoreFeatureMaps(flags); }
+  } finally { r.dispose(); }
 });
-
 
 test('older course response does not consume a newer offer; dormant iron advice is a position, not a fabricated live target', async () => {
   const f = fixture(); let mounted; try {
@@ -383,7 +380,6 @@ test('older course response does not consume a newer offer; dormant iron advice 
     assert.ok(!moved || distance(moved.pos, r.firstIronCourse.pos) > 1);
   } finally { mounted?.close(); f.close(); }
 });
-
 
 test('published fallback cutter offers its actual shared face without stopping its work; other cuts remain optional', () => {
   const f = fixture(); try {
@@ -410,7 +406,6 @@ test('the existing first ticket and tracked inner claim explain the optional ord
   }finally{f.close();}
 });
 
-
 test('queued guidance rejects a depleted, replaced, shifted or obstructed working face', async () => {
   const changes=[f=>f.rock.data.oreHP=0,f=>f.rock.occupantGeneration++,f=>f.rock.pos.x+=20,
     (f,r)=>f.sim.spawn({type:'asteroid',pos:{...r.firstIronCourse.pos},radius:100,mass:1000,hull:100,
@@ -421,7 +416,6 @@ test('queued guidance rejects a depleted, replaced, shifted or obstructed workin
     f.bus.emit('contactHail:response',r);assert.equal(courses.length,0,String(change));
   }finally{mounted?.close();f.close();}}
 });
-
 
 test('first-iron directions neither arm nor refresh the 180-second claim, and physical bonus pickups remain single-use', () => {
   for(const phase of ['early','open','expired']){

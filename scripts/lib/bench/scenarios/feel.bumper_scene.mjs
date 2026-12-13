@@ -143,11 +143,7 @@ async function bootBumper(seed, { systems = BUMPER_SYSTEMS, playerPos = { x: 0, 
     },
     hulls: [{ hullId: PLAYER_HULL, pos: playerPos, rot: 0, isPlayer: true, fittings }],
   });
-  const features = host.runtime && host.runtime.config && host.runtime.config.features;
-  const impulseOn = !!(features && features.combat && features.combat.weaponImpulseConsequences);
-  const tumbleOn = !!(features && features.massline2 && features.massline2.enabled && features.massline2.tumble);
   const fitted = host.player && host.player.data && host.player.data.derived && host.player.data.derived.hullBurstKind;
-  if (!impulseOn || !tumbleOn) return { host, reason: 'production feel flags off' };
   if (fitted !== kind) return { host, reason: `the ${moduleId || 'bare'} burst is not in the derived stats (${fitted})` };
   return { host };
 }

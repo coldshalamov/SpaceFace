@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { CAVED_SHAFT_PROBE as C } from '../src/data/landmarkMissions.js';
 import { explorationDiscoveryPlates } from '../src/world/explorationJournal.js';
-const external = (r, fn) => { const old = snapshotFeatureMaps(); applyFeatureConfigToMaps(r.config.features); try { return fn(); } finally { restoreFeatureMaps(old); } };
+const external = (r, fn) => { return fn(); };
 const plate = s => explorationDiscoveryPlates(s).find(p => p.sectorId === C.sectorId && p.poiId === C.poiId);
 function boot() {
   const r = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 6607 });

@@ -4,7 +4,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
 import {
   ATTACK, AWARENESS, DENIAL, INERT, MARK_BELOW_PX, PHYSICAL, RELATION,
@@ -12,8 +11,6 @@ import {
 } from '../src/combat/contactClassifier.js';
 import { LIFECYCLE } from '../src/combat/lifecycle.js';
 import { semanticShape } from '../src/ui/accessibility.js';
-
-applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
 function boot(fittings = []) {
   const state = createGameState(4242);

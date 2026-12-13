@@ -63,7 +63,6 @@ function makeHarness() {
     ui: {},
     input: { actions: {} },
     world: {},
-    runtime: { features: {} },
     combat: undefined,
   };
   const physics = makePhysics();

@@ -2,15 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {restore,capture,pose,initialRecoveryWire} from './ceres-reacquire-harness.mjs';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
 import {ceresWorkfleetRetainsSection,clearCeresWorkfleetControls,syncCeresWorkfleetActivity} from '../src/systems/ceresWorkfleet.js';
 import {reconcileWorldSiteResidency} from '../src/systems/worldSiteRuntime.js';
-const prior=snapshotFeatureMaps();
 const wire=JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url)));
-test.before(()=>applyFeatureConfigToMaps(PRODUCTION_FEATURES));
-test.after(()=>restoreFeatureMaps(prior));
 const retire=h=>reconcileWorldSiteResidency(h.state,h.sites.ctx.helpers);
 test('far-player Continue keeps the original released section resident without altering its motion',async()=>{
  const h=await restore(wire);let continued;

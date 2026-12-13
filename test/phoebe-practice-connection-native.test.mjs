@@ -11,20 +11,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { BELLHOP } from '../src/data/bellhop.js';
 
 test('production world puts the existing chime floor at Phoebe, not the galactic origin', {skip:!!process.env.PHOEBE_RESUME_FAILED}, async () => {
  const rt=createAuthoritativeRuntime({profileId:'production',seed:113,nodeSafeOnly:true}),state=rt.state;
- const withFeatures=fn=>{const old=snapshotFeatureMaps();applyFeatureConfigToMaps(rt.config.features);try{return fn()}finally{restoreFeatureMaps(old)}};
  try {
   state.mode='flight';state.ui.screenStack=[];state.settings.gameplay.controlScheme='classic';state.settings.gameplay.physicsBackend='rapier-dynamic';state.settings.gameplay.aiBackend='sg06-tactical';
   const post=sectorLocalToGlobalForSector(BELLHOP.post,BELLHOP.sectorId);
   const player=rt.spawn(makeShipEntitySpec('ship_wasp',{isPlayer:true,player:state.player,pos:{x:post.x,z:post.z-400},fittings:[],team:0}));state.playerId=player.id;
-  const phy=rt.getSystem('physics');const old=snapshotFeatureMaps();applyFeatureConfigToMaps(rt.config.features);try{await phy.prepareBackend(state,{reset:true})}finally{restoreFeatureMaps(old)}
-  const w=rt.getSystem('world');withFeatures(()=>w.enterSector(BELLHOP.sectorId));
-  withFeatures(()=>w.relocatePlayerInSector({x:post.x,z:post.z-400,heading:0},{reason:'test-configured-chime-arrival'}));
+  const phy=rt.getSystem('physics');await phy.prepareBackend(state,{reset:true})
+  const w=rt.getSystem('world');w.enterSector(BELLHOP.sectorId);
+  w.relocatePlayerInSector({x:post.x,z:post.z-400,heading:0},{reason:'test-configured-chime-arrival'});
   for(let i=0;i<2;i++)rt.step(1/60);
   const robot=state.entityList.find(e=>e.alive&&e.data?.bellhop);
   const crystals=state.entityList.filter(e=>e.alive&&e.data?.bellhopCrystal);
@@ -56,21 +54,21 @@ test(process.env.BELL_RESTORE ? 'populated Save/Continue interrupts an unpaid of
     for(let i=0;i<30*60;i++){h.step(1);live=Object.values(h.state.encounterDirector.live).find(l=>l.shapeId===STRUCK_BELL_ID);if(live)break;}
     request={ok:!!live,encounterId:live?.id};
     if(!live)console.log('NO_ADMISSION',JSON.stringify({proof:h.proof(),admit:struckBellAdmission(h.state,d.registry,h.player),clear:struckBellPlacementClear(h.state),mode:h.state.mode,timeScale:h.state.timeScale,world:h.state.world.currentSectorId,player:{id:h.player.id,pos:h.player.pos,alive:h.player.alive},onboarding:h.state.onboarding,dir:h.state.encounterDirector,near:h.state.entityList.filter(e=>Math.hypot(e.pos.x-S.anchor.x,e.pos.z-S.anchor.z)<500).map(e=>({id:e.id,type:e.type,r:e.radius,pos:e.pos,data:e.data}))}));
-  }else request=h.withFeatures(()=>d.requestAuthoredEncounter({shapeId:STRUCK_BELL_ID,encounterId:'native-bell',sectorId:'sector_phoebe_echo',anchor:{...S.anchor},zoneType:'mining_belt',zoneName:'practice lesson',force:true}));
+  }else request=d.requestAuthoredEncounter({shapeId:STRUCK_BELL_ID,encounterId:'native-bell',sectorId:'sector_phoebe_echo',anchor:{...S.anchor},zoneType:'mining_belt',zoneName:'practice lesson',force:true});
   assert.equal(request.ok,true,JSON.stringify(request));
   live ||= h.state.encounterDirector.live['native-bell'];assert.ok(live);
   const get=role=>h.state.entities.get(live.ids.find(id=>live.roles[id]===role));
   const stone=get('stone'),bell=get('bell');assert.ok(stone&&bell);
   h.step(2);h.assertBodies([h.player,stone,bell]);
   if(process.env.BELL_RESTORE){
-    const save=h.runtime.getSystem('save');const env=h.withFeatures(()=>save.serialize('bell-native-private'));
-    const restored=h.withFeatures(()=>save.loadEnvelope(env,'bell-native-private'));assert.equal(restored,true);h.step(120);
+    const save=h.runtime.getSystem('save');const env=save.serialize('bell-native-private');
+    const restored=save.loadEnvelope(env,'bell-native-private');assert.equal(restored,true);h.step(120);
     assert.equal(h.state.encounterDirector.live[live.id],undefined);assert.equal(events.filter(e=>e.name==='economy:grantCredits'&&e.p.reason===STRUCK_BELL_ID).length,0);
     assert.notEqual(h.state.encounterDirector.stats.livedSeen?.[STRUCK_BELL_ID],'a');console.log('RESTORE_PASS',JSON.stringify({restored,events,proof:h.proof()}));return;
   }
   const creditsBefore=h.state.player.credits;
   const choirBefore=structuredClone(h.state.factions?.faction_choir ?? null);
-  h.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'a'}));
+  d._onChoose({encounterId:live.id,choiceId:'a'});
   h.state.player.targetId=stone.id;
   const key=(code,pressed)=>domKeyEvent(h.runtime.getSystem('input'),{code,pressed});
   if(POPULATED){key('ControlLeft',true);key('Space',true);h.step(1);key('Space',false);key('ControlLeft',false);h.step(2);}
@@ -101,19 +99,19 @@ test(process.env.BELL_RESTORE ? 'populated Save/Continue interrupts an unpaid of
    assert.equal(choirAfter.rep,(choirBefore?.rep ?? 0)+2);
    assert.deepEqual(choirAfter.history.filter(e=>e.reason===STRUCK_BELL_ID).map(e=>e.value),[2]);
    const save=h.runtime.getSystem('save'), before=h.state.player.credits;
-   const env=h.withFeatures(()=>save.serialize('bell-native-success'));
-   assert.equal(h.withFeatures(()=>save.loadEnvelope(env,'bell-native-success')),true);
-   h.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'a'}));h.step(120);
+   const env=save.serialize('bell-native-success');
+   assert.equal(save.loadEnvelope(env,'bell-native-success'),true);
+   d._onChoose({encounterId:live.id,choiceId:'a'});h.step(120);
    assert.deepEqual(h.state.factions.faction_choir,choirAfter);
    assert.equal(h.state.player.credits,before);assert.equal(h.state.encounterDirector.stats.livedSeen?.[STRUCK_BELL_ID],'a');
    if(!process.env.PHOEBE_CARRY_STONE){assert.equal(h.state.story.flags.bellhop_progress,5);assert.equal(h.state.story.flags.bellhop_sung,true);assert.equal(h.state.story.flags.bellhop_paid,true);assert.deepEqual(events.filter(e=>e.name==='economy:grantCredits'&&e.p.reason==='bellhop:song').map(e=>e.p.amount),[300]);}
    assert.equal(events.filter(e=>e.name==='economy:grantCredits'&&e.p.reason===STRUCK_BELL_ID).length,1);
    assert.equal(Object.values(h.state.encounterDirector.live).some(l=>l.shapeId===STRUCK_BELL_ID),false);
-   if(process.env.PHOEBE_SUCCESS_PATH)writeFileSync(process.env.PHOEBE_SUCCESS_PATH,gzipSync(JSON.stringify(h.withFeatures(()=>save.serialize('phoebe-connected-success')))));
+   if(process.env.PHOEBE_SUCCESS_PATH)writeFileSync(process.env.PHOEBE_SUCCESS_PATH,gzipSync(JSON.stringify(save.serialize('phoebe-connected-success'))));
    console.log('SUCCESS_RESTORE_PASS',JSON.stringify({creditsBefore,credits:before,choirBefore,choirAfter,choirRestored:h.state.factions.faction_choir,seen:h.state.encounterDirector.stats.livedSeen?.[STRUCK_BELL_ID],proof:h.proof()}));
   }
  }catch(error){
-  if(process.env.PHOEBE_FAILURE_PATH){const saved=h.withFeatures(()=>h.runtime.getSystem('save').serialize('phoebe-failed-route'));writeFileSync(process.env.PHOEBE_FAILURE_PATH,gzipSync(JSON.stringify(saved)));}
+  if(process.env.PHOEBE_FAILURE_PATH){const saved=h.runtime.getSystem('save').serialize('phoebe-failed-route');writeFileSync(process.env.PHOEBE_FAILURE_PATH,gzipSync(JSON.stringify(saved)));}
   throw error;
  }finally{h.dispose();}
 });
@@ -121,21 +119,18 @@ test(process.env.BELL_RESTORE ? 'populated Save/Continue interrupts an unpaid of
 async function populated(arrivalOffset={x:0,z:0}){
  const rt=createAuthoritativeRuntime({profileId:'production',seed:113,nodeSafeOnly:true}),state=rt.state;
  state.mode='flight';state.ui.screenStack=[];state.settings.gameplay.controlScheme='classic';state.settings.gameplay.physicsBackend='rapier-dynamic';state.settings.gameplay.aiBackend='sg06-tactical';
- const withFeatures=fn=>{const old=snapshotFeatureMaps();applyFeatureConfigToMaps(rt.config.features);try{return fn()}finally{restoreFeatureMaps(old)}};
  const player=rt.spawn(makeShipEntitySpec('ship_wasp',{isPlayer:true,player:state.player,pos:{x:S.anchor.x-30,z:S.anchor.z},fittings:[],team:0}));state.playerId=player.id;
- const phy=rt.getSystem('physics');const old=snapshotFeatureMaps();applyFeatureConfigToMaps(rt.config.features);try{await phy.prepareBackend(state,{reset:true})}finally{restoreFeatureMaps(old)}
- const w=rt.getSystem('world');withFeatures(()=>w.enterSector('sector_phoebe_echo'));
+ const phy=rt.getSystem('physics');await phy.prepareBackend(state,{reset:true})
+ const w=rt.getSystem('world');w.enterSector('sector_phoebe_echo');
  // Configured arrival in the authored practice clearing; no in-flight teleport.
  const selected = {x:S.anchor.x+arrivalOffset.x,z:S.anchor.z+arrivalOffset.z};
- withFeatures(()=>w.relocatePlayerInSector({x:selected.x,z:selected.z,heading:0},{reason:'test-configured-bell-arrival'}));
- const h={runtime:rt,state,bus:rt.bus,player,withFeatures,step(n){for(let i=0;i<n;i++)rt.step(1/60)},dispose(){rt.dispose()},
+ w.relocatePlayerInSector({x:selected.x,z:selected.z,heading:0},{reason:'test-configured-bell-arrival'});
+ const h={runtime:rt,state,bus:rt.bus,player,step(n){for(let i=0;i<n;i++)rt.step(1/60)},dispose(){rt.dispose()},
  assertBodies(es){for(const e of es){const r=phy._sg02.records.get(e.id);assert.equal(r?.entity,e);assert.equal(r.body.isValid(),true);}},
  proof(){return {backend:phy._diag.backend,manifest:rt.fingerprint,entities:state.entityList.length,fieldRows:state.world.asteroidField?.rocks?.length,dressingRows:state.world.dressing?.rows?.length,nativeBodies:phy._sg02.records.size}}};
  Object.defineProperty(h,'player',{get(){return state.entities.get(state.playerId);}});
  h.step(2);return h;
 }
-
-
 
 async function reachChime(h,events,stone){
  const key=(code,pressed)=>domKeyEvent(h.runtime.getSystem('input'),{code,pressed});
@@ -205,12 +200,12 @@ async function playChimesWithHull(h,events,fly,key,release){
   const proof={note,progress:h.state.story.flags.bellhop_progress,hit,player:{id:h.player.id,generation:h.player.occupantGeneration,alive:h.player.alive,hull:h.player.hull,invuln:h.player.flags?.invuln,pos:{...h.player.pos}},crystal:{id:crystal.id,alive:crystal.alive,hull:crystal.hull,pos:{...crystal.pos}}};strikes.push(proof);console.log('CHIME_HULL_STRIKE',JSON.stringify(proof));
   assert.ok(hit,'a native original player/crystal contact, not an injected impact event');assert.equal(h.state.story.flags.bellhop_progress,position+1);assert.ok(h.player.alive);
   console.log('CHIME_MEMORY',JSON.stringify({position:position+1,memory:process.memoryUsage(),capturedNoteImpacts:impacts.length}));
-  if(process.env.PHOEBE_CHECKPOINT_PREFIX){writeFileSync(process.env.PHOEBE_CHECKPOINT_PREFIX+'-note-'+(position+1)+'.json.gz',gzipSync(JSON.stringify(h.withFeatures(()=>h.runtime.getSystem('save').serialize('phoebe-note-'+(position+1))))));globalThis.flushQualifiedLedger?.();}
+  if(process.env.PHOEBE_CHECKPOINT_PREFIX){writeFileSync(process.env.PHOEBE_CHECKPOINT_PREFIX+'-note-'+(position+1)+'.json.gz',gzipSync(JSON.stringify(h.runtime.getSystem('save').serialize('phoebe-note-'+(position+1)))));globalThis.flushQualifiedLedger?.();}
   lastAngle=angle;
   if(position===0){
-   const save=h.runtime.getSystem('save'),env=h.withFeatures(()=>save.serialize('phoebe-partial-song'));
+   const save=h.runtime.getSystem('save'),env=save.serialize('phoebe-partial-song');
    const oldPlayer={id:h.player.id,generation:h.player.occupantGeneration};
-   const restored=h.withFeatures(()=>save.loadEnvelope(env,'phoebe-partial-song'));assert.equal(restored,true);
+   const restored=save.loadEnvelope(env,'phoebe-partial-song');assert.equal(restored,true);
    h.step(2);const currentPlayer=h.player;
    console.log('CHIME_PARTIAL_RESTORE',JSON.stringify({restored,progress:h.state.story.flags.bellhop_progress,credits:h.state.player.credits,sung:h.state.story.flags.bellhop_sung??false,oldPlayer,currentPlayer:{id:currentPlayer.id,generation:currentPlayer.occupantGeneration,alive:currentPlayer.alive,hull:currentPlayer.hull,invuln:currentPlayer.flags?.invuln},nativeSame:h.runtime.getSystem('physics')._sg02.records.get(currentPlayer.id)?.entity===currentPlayer}));
    assert.equal(h.state.story.flags.bellhop_progress,1);assert.notEqual(h.state.story.flags.bellhop_sung,true);
@@ -223,9 +218,9 @@ async function playChimesWithHull(h,events,fly,key,release){
  const credits=h.state.player.credits,flags={progress:h.state.story.flags.bellhop_progress,sung:h.state.story.flags.bellhop_sung,paid:h.state.story.flags.bellhop_paid};
  const world=h.runtime.getSystem('world');
  // Explicit sector transitions qualify residency/return; not a flown intersector journey.
- h.withFeatures(()=>world.enterSector('sector_eris_margin'));h.step(2);
+ world.enterSector('sector_eris_margin');h.step(2);
  assert.equal(h.state.entityList.some(e=>e.alive&&(e.data?.bellhop||e.data?.bellhopCrystal)),false);
- h.withFeatures(()=>world.enterSector(BELLHOP.sectorId));h.step(2);
+ world.enterSector(BELLHOP.sectorId);h.step(2);
  const returned=h.state.entityList.filter(e=>e.alive&&e.data?.bellhopCrystal);
  assert.equal(returned.length,5);assert.ok(returned.every(e=>e.data.bellhopTuned===true));
  assert.equal(h.state.player.credits,credits);assert.equal(h.state.story.flags.bellhop_progress,flags.progress);assert.equal(h.state.story.flags.bellhop_sung,flags.sung);assert.equal(h.state.story.flags.bellhop_paid,flags.paid);
@@ -261,7 +256,7 @@ test('retained failed-world continuation diagnosis', {skip:!process.env.PHOEBE_R
  const h=await populated();
  try {
   const env=JSON.parse(gunzipSync(readFileSync(process.env.PHOEBE_RESUME_FAILED)));
-  assert.equal(h.withFeatures(()=>h.runtime.getSystem('save').loadEnvelope(env,'phoebe-retained-diagnostic')),true);h.step(2);
+  assert.equal(h.runtime.getSystem('save').loadEnvelope(env,'phoebe-retained-diagnostic'),true);h.step(2);
   const p=h.player,r=h.runtime.getSystem('physics')._sg02.records.get(p.id);
   console.log('NEAR_NATIVE_SOLIDS',JSON.stringify([...h.runtime.getSystem('physics')._sg02.records.values()].filter(r=>r.entity?.pos&&Math.hypot(r.entity.pos.x-p.pos.x,r.entity.pos.z-p.pos.z)<200).map(r=>({id:r.entity.id,type:r.entity.type,pos:r.entity.pos,radius:r.entity.radius,data:r.entity.data}))));
   console.log('RESUMED_PLAYER_NATIVE',JSON.stringify({mode:h.state.mode,timeScale:h.state.timeScale,player:{id:p.id,generation:p.occupantGeneration,alive:p.alive,hull:p.hull,pos:p.pos,vel:p.vel,flags:p.flags},nativeSame:r?.entity===p,body:r?.body?.translation(),nativeVelocity:r?.body?.linvel(),input:h.state.input,ui:h.state.ui,flags:h.state.story.flags,credits:h.state.player.credits}));
@@ -270,6 +265,6 @@ test('retained failed-world continuation diagnosis', {skip:!process.env.PHOEBE_R
   const release=()=>{for(const code of ['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','Digit0','Space','ControlLeft'])key(code,false);};
   const {fly}=createPilot(h,{alive:false,pos:{},hull:0},key,release);
   await playChimesWithHull(h,events,fly,key,release);
-  if(process.env.PHOEBE_SUCCESS_PATH)writeFileSync(process.env.PHOEBE_SUCCESS_PATH,gzipSync(JSON.stringify(h.withFeatures(()=>h.runtime.getSystem('save').serialize('phoebe-recovery-success')))));
- }catch(error){if(process.env.PHOEBE_FAILURE_PATH)writeFileSync(process.env.PHOEBE_FAILURE_PATH,gzipSync(JSON.stringify(h.withFeatures(()=>h.runtime.getSystem('save').serialize('phoebe-resume-failed')))));throw error;}finally{h.dispose();}
+  if(process.env.PHOEBE_SUCCESS_PATH)writeFileSync(process.env.PHOEBE_SUCCESS_PATH,gzipSync(JSON.stringify(h.runtime.getSystem('save').serialize('phoebe-recovery-success'))));
+ }catch(error){if(process.env.PHOEBE_FAILURE_PATH)writeFileSync(process.env.PHOEBE_FAILURE_PATH,gzipSync(JSON.stringify(h.runtime.getSystem('save').serialize('phoebe-resume-failed'))));throw error;}finally{h.dispose();}
 });

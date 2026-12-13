@@ -47,12 +47,6 @@ try {
     return sf?.state?.mode === 'flight' && player?.mesh && !!sf?.registry?.get?.('vfx')?._scene;
   }, null, { timeout: 90_000 });
   await dismissTutorial(page);
-  // Fields is a browser build → FIELD_FLAGS.enabled is already true; assert it so the evidence is honest.
-  const flagOn = await page.evaluate(async () => {
-    const mod = await import('/src/data/fields.js');
-    return !!mod.FIELD_FLAGS.enabled;
-  });
-  if (!flagOn) throw new Error('FIELD_FLAGS.enabled false in browser — capture would be meaningless');
   await page.waitForTimeout(600);
 
   // Deploy each consumer via a REAL key press, verify it registered, settle the flow, capture.

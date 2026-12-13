@@ -16,7 +16,6 @@ import {
 import { fingerprintPayload } from './runtimeFingerprint.js';
 import {
   DEFAULT_RUNTIME_PROFILE_ID,
-  freezeFeatureConfig,
   getRuntimeProfile,
 } from './runtimeProfiles.js';
 
@@ -38,7 +37,6 @@ export function resolveRuntimeManifest(options = {}) {
   const explicitSystems = Array.isArray(options.explicitSystems) ? options.explicitSystems : null;
   const profileId = options.profileId || DEFAULT_RUNTIME_PROFILE_ID;
   const profile = getRuntimeProfile(profileId);
-  const features = freezeFeatureConfig(profile.features);
   const nodeSafeOnly = options.nodeSafeOnly === true;
   const tacticalAI = options.tacticalAI === true;
 
@@ -82,7 +80,6 @@ export function resolveRuntimeManifest(options = {}) {
     schema: 'spaceface.runtimeProfile.v1',
     profileId: profile.id,
     systemSet: profile.systemSet,
-    features,
   });
 
   const manifestHash = fingerprintPayload({
@@ -91,7 +88,6 @@ export function resolveRuntimeManifest(options = {}) {
     systemSet: profile.systemSet,
     authoritativeSystemIds,
     authoritativeUpdateOrderIds,
-    features,
     evidenceClass,
     nodeSafeOnly,
     tacticalAI,
@@ -135,7 +131,6 @@ export function resolveRuntimeManifest(options = {}) {
     profileHash,
     manifestHash,
     systemSet: profile.systemSet,
-    features,
     authoritativeSystemIds,
     authoritativeUpdateOrderIds,
     authoritativeSystems,
@@ -230,7 +225,7 @@ function materializeOrder(ids, lookup, slots, kind) {
 }
 
 /**
- * Compare two resolve results for authoritative identity (IDs + order + features + slots).
+ * Compare two resolve results for authoritative identity (IDs + order + slots).
  * Used by parity tests (Node vs browser-path materialization).
  * F11: selectedSlots (and manifestHash when present) are required — otherwise tactical/legacy
  * or flight-backend drift can be certified as identical.
@@ -240,7 +235,6 @@ export function authoritativeIdentityEqual(a, b) {
   if (a.profileId !== b.profileId) return false;
   if (!arrayEqual(a.authoritativeSystemIds, b.authoritativeSystemIds)) return false;
   if (!arrayEqual(a.authoritativeUpdateOrderIds, b.authoritativeUpdateOrderIds)) return false;
-  if (JSON.stringify(a.features) !== JSON.stringify(b.features)) return false;
   // F11: compare selectedSlots explicitly (manifest hash includes them when present).
   if (JSON.stringify(normalizeSlots(a.selectedSlots)) !== JSON.stringify(normalizeSlots(b.selectedSlots))) {
     return false;

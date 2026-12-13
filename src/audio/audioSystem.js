@@ -2174,7 +2174,7 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'massline.cloakOff': 'sfx_massline_cloak_off',
   // FB-073: 'massline.jettisonKick' (jettisonImpulse's physics-adjacent emit) deliberately has NO
   // row — the unguarded cargo:jettisoned handler is the single jettison voice (sfx_cargo_jettison),
-  // and a mapped row would stack a second hit on flag-on routes.
+  // and a mapped row would stack a second hit.
   'massline.bombDrop': 'sfx_massline_bomb_drop',
   'massline.reel': 'sfx_massline_reel_whine',
   'massline.release': 'sfx_massline_release',
@@ -6931,7 +6931,7 @@ export const audio = {
   // dash_punch sample binding at rate 0.8 — the old sfx_massline_jettison borrow and its flag
   // double-guard are gone; this handler is the single voice on every route. jettisonImpulse's
   // audio:cue stays physics-adjacent and unmapped (AUDIO_CUE_TO_RECIPE has no jettisonKick row),
-  // so the kick cue resolves to silence rather than stacking a second hit on flag-on routes.
+  // so the kick cue resolves to silence rather than stacking a second hit.
   // The receipt carries no position — a dump always happens at the dumping ship's hull, and
   // non-positional play() already reads as ship-local.
   _onCargoJettisoned(p) {

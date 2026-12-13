@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isolate, fixture, featureStub, body, tick } from './support.mjs';
+import { isolate, fixture, body, tick } from './support.mjs';
 import { forecastCadenceWindow, solveCadenceRelease } from '../../src/combat/masslineReleaseGeometry.js';
 const { masslineThrow, selfSlingBonusDv } = await isolate('src/systems/masslineThrow.js', {
-  '../data/featureFlags.js': featureStub,
   '../core/spatialQuery.js': { queryNearbyEntities: (_s, _p, _r, _scratch, entities) => entities },
 });
 function setup(mode = 'snap') {

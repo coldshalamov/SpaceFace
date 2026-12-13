@@ -4,7 +4,6 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import { LANTERN_WARD_RECORD_IDS as IDS, LANTERN_WARD_LAMP_SERIAL,
   lanternWardCanonicalAnchor } from '../src/data/lanternWardHardware.js';
 import { lanternWardPoint } from '../src/data/lanternWardLayout.js';
@@ -18,9 +17,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // focused work tests; no body pose, work phase, finite inventory or credit balance is assigned.
 test('full production finite-lamp service pays once through missions/economy and stays paid after restore',
   { timeout: 180000 }, async () => {
-  const prior = snapshotFeatureMaps();
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 7404 });
-  applyFeatureConfigToMaps(runtime.config.features);
   try {
     const state = runtime.state, registry = { get: name => runtime.getSystem(name) };
     const errors = [], commits = [], grants = [];
@@ -113,5 +110,5 @@ test('full production finite-lamp service pays once through missions/economy and
       phase: registry.get('npcJobsRuntime').lanternWardStatus().phase, reward: settled,
       balanceAtCommit, currentBalance: state.player.credits, grants: grants.length,
       supersededAutosaves: errors.length, restoredLamp: find('lamp').id }));
-  } finally { runtime.dispose(); restoreFeatureMaps(prior); }
+  } finally { runtime.dispose(); }
 });

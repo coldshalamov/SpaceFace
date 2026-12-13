@@ -9,12 +9,9 @@ import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { sableVenn } from '../src/systems/sableVenn.js';
 import { SABLE_VENN as S, sableVennWorkshop, sableVennServiceAvailable, sableVennPresentation } from '../src/data/sableVenn.js';
 import { SHIPS } from '../src/data/ships.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { SABLE_VENN_RADIUS } from '../src/data/sableVennBody.js';
 
-let previous;test.before(()=>{previous=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});test.after(()=>restoreFeatureMaps(previous));
 function boot(){const state=createGameState(401),sim=createSimulation({state,seed:401,systems:[ships,cargo,economy,spawnBudget,sableVenn]});
   state.mode='flight';state.world.currentSectorId='sector_helios_prime';const owner=sim.registry.get('ships');owner.newGame();
   const player=sim.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:state.player,fittings:state.player.ownedShips[0].fittings,pos:{x:0,z:0}}));state.playerId=player.id;

@@ -7,7 +7,6 @@ import { SECTORS } from '../../src/data/sectors.js';
 import { ECONOMY_BALANCE } from '../../src/data/economyDerived.js';
 import { stationTradeMults } from '../../src/economy/stationConditions.js';
 import { priceModForState } from '../../src/systems/factions.js';
-import { combatFlag } from '../../src/data/featureFlags.js';
 import { addCargo, cashInSalvage, salvageBayCap } from '../../src/systems/cargo.js';
 import { stationRecord } from './runtime.mjs';
 
@@ -76,7 +75,6 @@ function dockStationInfo(state) {
 /** Replaces cargo._cashInSalvage with the FIX.patch body. */
 export function installCargoFix(cargoSys) {
   cargoSys._cashInSalvage = function cashInSalvageFixed() {
-    if (!combatFlag('salvageBay')) return;
     const state = this.state;
     const bay = state && state.player && state.player.salvageBay;
     if (!bay || !bay.items) return;

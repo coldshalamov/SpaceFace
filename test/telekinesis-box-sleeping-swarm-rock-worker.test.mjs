@@ -18,7 +18,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } from '../src/core/simLaneCommands.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 import { SURVIVAL_ARENA_INTRO_TICKS, SURVIVAL_WAVE_INTRO_TICKS } from '../src/systems/survivalRun.js';
 import { deliverPhysicalImpulse } from '../src/combat/physicalEffects.js';
 import { telekinesisDeltaV } from '../src/data/telekinesis.js';
@@ -62,10 +61,7 @@ async function withSwarmRoom(run) {
     }));
     state.playerId = player.id;
     await asWorker(async () => {
-      const prev = snapshotFeatureMaps();
-      applyFeatureConfigToMaps(runtime.config && runtime.config.features);
-      try { assert.equal(await runtime.getSystem('physics').prepareBackend(state, { reset: true }), true, 'Rapier is the physics owner'); }
-      finally { restoreFeatureMaps(prev); }
+      assert.equal(await runtime.getSystem('physics').prepareBackend(state, { reset: true }), true, 'Rapier is the physics owner');
     });
     let seq = 0;
     let commandSequence = 0;

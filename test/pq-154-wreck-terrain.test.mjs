@@ -169,8 +169,6 @@ test('PQ-154 terrain seed 15430: a wreck blocks line of sight like terrain', () 
 });
 
 test('PQ-154 terrain seed 15430: an NPC chase into a wreck routes the debris-surface slam', () => {
-  // Process maps boot legacy47a (gated off); production seeds this flag ON. Same toggle the
-  // fracture suite uses to exercise the production consequence path headlessly.
   const ctx = boot();
   try {
     const { wreck } = killHaulerIntoWreck(ctx);

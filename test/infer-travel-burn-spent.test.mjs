@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 
 import { debitTravelBurn, flightV3 } from '../src/systems/flightV3.js';
 
-let previousTravelBurn = false;
 
 function rig(energy) {
   const events = [];

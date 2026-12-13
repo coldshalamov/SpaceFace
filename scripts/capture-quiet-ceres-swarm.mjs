@@ -2,11 +2,6 @@
 // Headless quiet Ceres vs crowded Ambush recapture. Combat/Swarm stay on the 60 Hz table.
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import {
@@ -73,10 +68,7 @@ async function capture({ label, seed, pocketId }) {
   player.vel.z = 0;
 
   const physics = runtime.getSystem('physics');
-  const prevFeatures = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
   const ready = await physics.prepareBackend(state, { reset: true });
-  restoreFeatureMaps(prevFeatures);
   if (ready !== true) throw new Error(`${label}: Rapier backend failed`);
 
   for (let i = 0; i < WARM_TICKS; i++) runtime.step(1 / 60);

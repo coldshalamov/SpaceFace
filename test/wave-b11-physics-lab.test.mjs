@@ -26,12 +26,6 @@ import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { requestSandboxGame } from '../src/ui/sandbox/sandboxSetup.js';
 import { createInputTapeDriver } from '../src/testing/lab/inputTape.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-  PRODUCTION_FEATURES,
-} from '../src/data/featureFlags.js';
 
 function createDomStub() {
   function makeNode(tag) {
@@ -497,8 +491,6 @@ function createToyHarness(seed = 4242) {
 }
 
 test('Wave B11: Spawn, latch, throw, and reset work from the lab controls', () => {
-  const flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const { doc } = createDomStub();
   const prevDoc = globalThis.document;
   globalThis.document = doc;
@@ -543,7 +535,6 @@ test('Wave B11: Spawn, latch, throw, and reset work from the lab controls', () =
       if (handle) handle.dispose();
     }
   } finally {
-    restoreFeatureMaps(flags);
     globalThis.document = prevDoc;
   }
 });

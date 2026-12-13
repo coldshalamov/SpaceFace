@@ -96,7 +96,6 @@ async function mountHails(f,{radial=false}={}){
  return {doc,ui,root,gamepad,close(){ui.destroy();globalThis.document=old;}};
 }
 
-
 test('first-ticket completion and actually held free iron unlock an optional buyer course, never a second payday', () => {
   const f = fixture(); try {
     const grants=[]; f.bus.on('economy:grantCredits', e=>grants.push(e));
@@ -259,9 +258,7 @@ test('restored canonical receipts and cargo reoffer directions without a new led
 test('production cutter marks the actual world-owned Helios buyer through scanner and navigation owners', async () => {
   const { createAuthoritativeRuntime } = await import('../src/runtime/createAuthoritativeRuntime.js');
   const { makeShipEntitySpec } = await import('../src/systems/ships.js');
-  const { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } = await import('../src/data/featureFlags.js');
-  const flags = snapshotFeatureMaps(), runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 73319 });
-  applyFeatureConfigToMaps(runtime.config.features);
+  const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 73319 });
   let mounted;
   try {
     const state = runtime.state, owner = runtime.getSystem('missions'), worldOwner = runtime.getSystem('world');
@@ -291,7 +288,7 @@ test('production cutter marks the actual world-owned Helios buyer through scanne
     console.log('FIRST_IRON_HOMEBOUND_PRODUCTION', JSON.stringify({ worker: worker.data.worldRecordId,
       buyer: station.data.stationId, buyerId: station.id, entities: state.entityList.length,
       dressing: state.world.dressing?.rows.length, dockingStage: destination.dockingStage }));
-  } finally { mounted?.close(); runtime.dispose(); restoreFeatureMaps(flags); }
+  } finally { mounted?.close(); runtime.dispose(); }
 });
 
 test('native first cut, scoop, cutter directions and manual return end in one separate ordinary iron sale',

@@ -8,13 +8,8 @@ import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { combat } from '../src/systems/combat.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 
 function stick(t, mass = 16) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  t.after(() => restoreFeatureMaps(previous));
   const sim = createSimulation({ seed: 239, systems: [impulseCharges, combat, collisionConsequences] });
   t.after(() => sim.dispose());
   const { state, bus, registry } = sim;

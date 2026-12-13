@@ -5,11 +5,9 @@ import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import { crusherPhase, stepCrusher } from '../src/data/arenaModuleLibrary.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { compileSwarmOptic } from '../src/data/swarmOpticArenas.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { fields } from '../src/systems/fields.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
@@ -23,9 +21,6 @@ const PRESS_ID = 'foundry_start_press_ram';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 async function installFoundryRound(t, wave) {
-  const priorFeatures = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  t.after(() => restoreFeatureMaps(priorFeatures));
   // Keep enemy AI out of the room so these trajectories test the authored machinery.
   // This is the same arena -> fields -> physics order the authoritative host uses.
   const sim = createSimulation({ seed: SEED, systems: [survivalArena, fields, physics] });

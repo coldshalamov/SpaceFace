@@ -12,8 +12,6 @@ import { scanner } from '../src/systems/scanner.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { createCounterweightCircuitSystem } from '../src/features/counterweightCircuit/runtime.js';
 import { venueAnchorGlobal, venueGlobalPos } from '../src/features/counterweightCircuit/physical.js';
 import { world } from '../src/systems/world.js';
@@ -23,9 +21,6 @@ import { COUNTERWEIGHT_EVENT_BY_ID, VENUE_SECTOR_ID } from '../src/features/coun
 import { ghostPoseAt } from '../src/features/counterweightCircuit/ghost.js';
 import { freshEventRecord, applyResultToRecord } from '../src/features/counterweightCircuit/scoring.js';
 
-let previousFlags;
-test.before(() => { previousFlags = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES); });
-test.after(() => restoreFeatureMaps(previousFlags));
 
 const DT = 1 / 60;
 const okay = (r) => assert.equal(r?.ok, true, r?.reason || JSON.stringify(r));
@@ -92,7 +87,6 @@ async function fixture({ seed = 8206, playerX = 40, withSave = false, withWorld 
   };
   return { sim, s, owner, native, kernel, player, tick, row, attach, near, offers, anchor, acceptPresentation };
 }
-
 
 function choose(f, action, offer = f.s.counterweightCircuitOffer) {
   f.sim.bus.emit('counterweightCircuit:action', {action, offerId: offer?.id, generation: offer?.generation});
@@ -173,7 +167,6 @@ function drivePilot(body, goal, { speed = 7, accel = 5 } = {}) {
     force: { x: ax * scale * body.mass, y: 0, z: az * scale * body.mass },
     torque: { x: 0, y: -body.angVel * (body.physicsBody?.inertiaY || body.mass) * 4, z: 0 }, maxSpeed: speed });
 }
-
 
 test('matched native pilot tow retains identical physical trajectory after forfeiture', async () => {
   async function run(convert) {

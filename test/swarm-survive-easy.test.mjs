@@ -16,11 +16,6 @@ import assert from 'node:assert/strict';
 
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
@@ -131,10 +126,7 @@ async function bootEasySwarm() {
   state.playerId = player.id;
 
   const physics = runtime.getSystem('physics');
-  const prevFeatures = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime.config && runtime.config.features);
   const ready = await physics.prepareBackend(state, { reset: true });
-  restoreFeatureMaps(prevFeatures);
   assert.equal(ready, true, 'the real Rapier backend must initialize');
 
   bus.emit('run:beginRequested', {

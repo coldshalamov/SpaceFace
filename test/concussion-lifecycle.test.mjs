@@ -23,12 +23,6 @@ import { weapons } from '../src/systems/weapons.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { ships, fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import {
-  applyFeatureConfigToMaps,
-  PRODUCTION_FEATURES,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { HITSTUN_CHAIN_LAW, HITSTUN_IMPULSE_EVENT } from '../src/combat/impulseKernel.js';
 import { isRecovering, readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import {
@@ -41,11 +35,8 @@ import {
 } from '../src/combat/lifecycle.js';
 
 const DT = 1 / 60;
-let previousFlags;
 let sessions;
 beforeEach(() => {
-  previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   sessions = [];
 });
 afterEach(() => {
@@ -54,7 +45,6 @@ afterEach(() => {
     h.sim.registry.get('physics')?._sg02?.dispose?.();
     h.sim.dispose();
   }
-  restoreFeatureMaps(previousFlags);
 });
 
 // Production relative order of the systems this claim crosses: physics settles, tumbleStates is the
@@ -62,7 +52,7 @@ afterEach(() => {
 async function harness() {
   const sim = createSimulation({
     seed: 4242,
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
     systems: [ships, combat, weapons, tumbleStates, physics],
     updateOrder: [physics, tumbleStates, weapons, combat],
     helpers: {},

@@ -151,9 +151,8 @@ test('native cough stops once through impulses; real re-towing preserves histori
 });
 
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-const external = (runtime, fn) => { const old = snapshotFeatureMaps(); applyFeatureConfigToMaps(runtime.config.features); try { return fn(); } finally { restoreFeatureMaps(old); } };
+const external = (runtime, fn) => { return fn(); };
 
 test('production Save captures native movement at world boundary; Continue, residency return and New Game', async () => {
   let runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 71 });

@@ -195,7 +195,7 @@ function harness({beat=2,sector='sector_tethys_junction',missionFirst=false}={})
   };
   const ac=vm.createContext({console,...rng,...coords,...route,...ns('src/data/factions/understory.js'),...ns('src/data/understoryReceiver.js'),SECTORS:[],syncEntitySectorMembership:noop,
     deferSectorEnterMaterialization:no,deferredEnterNow:s=>s.simTime,validateRunState:()=>({ok:false}),salvagePoolFromManifest:()=>({}),
-    peekPendingSlam:()=>null,IMPACT_TEAROFF_LAW:{},combatFlag:no,indexedTypeScan:(s,l)=>s.entityList.filter(e=>l!=='wrecks'||e.type==='wreck'),
+    peekPendingSlam:()=>null,IMPACT_TEAROFF_LAW:{},indexedTypeScan:(s,l)=>s.entityList.filter(e=>l!=='wrecks'||e.type==='wreck'),
     zoneAt:zones.zoneAt,zoneThreat:zones.zoneThreat,wreckClassById:id=>({id,label:id}),WRECK_COLLIDER_PROPORTIONS:{},normalizeCausalAftermath:()=>null,
     // Finite-manifest owners of unrelated routes (Vesta winnow, Charon supply) never own a Cinder hull.
     ownsFiniteWinnowManifest:no,ownsFiniteCharonSupplyManifest:no});
@@ -209,7 +209,7 @@ function harness({beat=2,sector='sector_tethys_junction',missionFirst=false}={})
   if(missionFirst)wire();aft.init({state,bus,helpers,registry});if(!missionFirst)wire();
   const booth=rook.createRookBooth();booth.init({state,bus,helpers,registry});
   const kc=vm.createContext({console,...ns('src/combat/rewardEligibility.js'),isHostileToPlayer:()=>true,
-    buildKillPresentationReceipt:()=>({}),killImpactorId:()=>null,massline2Flag:no});
+    buildKillPresentationReceipt:()=>({}),killImpactorId:()=>null});
   vm.runInContext(`this.kill=({${method(combat,'kill')}}).kill;`,kc);
   const fighter={kill:kc.kill,state,bus,helpers,rollLoot:()=>({credits:0,items:[]})};
   const dc=vm.createContext({console,...ns('src/combat/rewardEligibility.js'),
@@ -217,7 +217,7 @@ function harness({beat=2,sector='sector_tethys_junction',missionFirst=false}={})
       'publishHitstunImpulse','recordImpulseProvenance','signedHitSide','readPlayerFirstHitTruth','writePlayerFirstHitTruth',
       'wardScreenTarget','deliverPhysicalImpulseDetailed','isEnvironmentalBody','isPhysicalMissionBody','resolvePhysicsBodySpec',
       'addEnvironmentHeat','crossfireDisciplineFor'].map(name=>[name,()=>null])),
-    ensureCombatant:()=>({heat:0,heatMax:100,subsystems:{}}),difficultyDamageScale:()=>1,combatFlag:no,verbAcceptsType:()=>true,
+    ensureCombatant:()=>({heat:0,heatMax:100,subsystems:{}}),difficultyDamageScale:()=>1,verbAcceptsType:()=>true,
     GRAVITY_MARK_STATUS_ID:'gravity_mark',swarmPilotHasActed:()=>true,isHostileToPlayer:()=>true,
   });
   vm.runInContext(`${strip(damageSource)}\nthis.makeDamage=createDamageRouter;`,dc,{filename:'current-damage.js'});

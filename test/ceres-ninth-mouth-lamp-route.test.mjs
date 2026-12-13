@@ -6,11 +6,9 @@ import { isNinthMouthBodyEligible, ninthMouthRoleForRecord } from '../src/world/
 import { domKeyEvent } from '../src/systems/input.js';
 import { CERES_NINTH_MOUTH as CUT, worldPoint, localPoint } from '../src/data/ceresNinthMouth.js';
 import { ceresNinthMouthStatus } from '../src/systems/ceresNinthMouth.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 const clone=v=>JSON.parse(JSON.stringify(v));
 async function scene() {
  const rt=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:47});
- applyFeatureConfigToMaps(rt.config.features);
  const s=rt.state;s.mode='flight';s.run.kind='adventure';s.ui.screenStack=[];s.world.currentSectorId=CUT.sectorId;
  rt.getSystem('ships').newGame();
  const p=rt.spawn(makeShipEntitySpec('ship_pelican',{isPlayer:true,player:s.player,team:0,pos:worldPoint({x:-900,z:0}),fittings:[]}));
@@ -32,7 +30,7 @@ async function scene() {
 // The only initial fixture is a Pelican outside the existing production pocket.
 // After admission every displacement below comes from raw flight/Line input.
 test('rushed native lamp tow refuses Seat and Continue preserves the loose original',async t=>{
- const features=snapshotFeatureMaps();let r;
+ let r;
  try {
   r=await scene();const {rt,s,p,physics,input,key,step,entity}=r;
   let lamp=entity('lamp:0');const start={...lamp.pos},id=lamp.id,life=lamp.occupantGeneration;
@@ -70,5 +68,5 @@ test('rushed native lamp tow refuses Seat and Continue preserves the loose origi
   assert.equal(s.entityList.filter(e=>e.alive&&e.data?.ninthMouthIdentity===identity).length,1);
   assert.equal(s.npcJobs.ceresNinthMouth.rescue,null);
   t.diagnostic(JSON.stringify({proof:'raw-input negative placement and full loose-original Continue',moved,atRelease:localPoint(before.pos),speedAtRelease:Math.hypot(before.vel.x,before.vel.z)}));
- }finally{r?.rt.dispose();restoreFeatureMaps(features);}
+ }finally{r?.rt.dispose();}
 });

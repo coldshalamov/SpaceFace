@@ -4,7 +4,6 @@
 // Usage: node tools/agentic/a6DebugSwing.mjs
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../../src/runtime/nodeSystemFactoryTable.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../../src/data/featureFlags.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules } from '../../src/systems/ships.js';
 import { NEW_GAME } from '../../src/data/newGameDefaults.js';
 
@@ -16,11 +15,6 @@ const runtime = await createAuthoritativeRuntime({
   exclusions: ['input:no-op-headless'],
 });
 const { state, bus } = runtime;
-const withFeatures = (fn) => {
-  const prev = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime?.config?.features);
-  try { return fn(); } finally { restoreFeatureMaps(prev); }
-};
 
 const events = [];
 const origEmit = bus.emit.bind(bus);
@@ -49,7 +43,7 @@ const econ0 = runtime.getSystem('economy');
 if (econ0 && typeof econ0.newGame === 'function') econ0.newGame();
 world.enterSector('sector_helios_prime', {});
 origEmit('game:started', {});
-await withFeatures(() => runtime.getSystem('physics').prepareBackend(state, { reset: true }));
+await runtime.getSystem('physics').prepareBackend(state, { reset: true });
 runtime.runTicks(60, DT);
 
 const player = state.entities.get(state.playerId);
@@ -121,6 +115,6 @@ for (let i = 0; i < 60 * 45; i++) {
       break;
     }
   }
-  await withFeatures(() => runtime.runTicks(1, DT));
+  await runtime.runTicks(1, DT);
 }
 process.exit(0);

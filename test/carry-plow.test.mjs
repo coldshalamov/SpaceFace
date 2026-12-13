@@ -13,8 +13,6 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { physics } from '../src/core/physics.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 
 const rock = (id, x, z, mass) => ({ id, type: 'asteroid', alive: true, collides: true,
   pos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, radius: 8, mass, data: {},
@@ -78,9 +76,6 @@ test('Plow launch stamps independent Swarm-Flame carry on each captured body', (
 });
 
 test('a powered scoop fires two distinct rocks into two ships with one ignition each', async t => {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  t.after(() => restoreFeatureMaps(previous));
   const sim = createSimulation({ seed: 341, systems: [combat, collisionConsequences] });
   t.after(() => sim.dispose());
   const { state, bus, registry } = sim;

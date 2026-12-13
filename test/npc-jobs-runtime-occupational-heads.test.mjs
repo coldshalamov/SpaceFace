@@ -11,7 +11,6 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { combat } from '../src/systems/combat.js';
 import npcJobsRuntime from '../src/systems/npcJobsRuntime.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const SECTOR = 'sector_heads_test';
 
@@ -20,7 +19,7 @@ function boot() {
     seed: 2903,
     systems: [physics, combat, npcJobsRuntime],
     updateOrder: [npcJobsRuntime, physics, combat],
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   const { state } = sim;
   state.mode = 'flight';

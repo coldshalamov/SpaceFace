@@ -4,7 +4,6 @@ import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { reactiveMatter, installReactiveEntity } from '../src/systems/reactiveMatter.js';
 import { consumeAnchoredPhysicsImpulse, consumePhysicsCommand, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
-import { PRODUCTION_FEATURES, applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 
 function fixture(systems = [reactiveMatter], sectorId = 'sector_helios_prime') {
   const sim = createSimulation({ seed: 19, systems });
@@ -45,9 +44,6 @@ test('a saved demo tape never commands the real Adventure player', () => {
 });
 
 test('the production physics impact bus spends a canister once without a native owner on GameState', async (t) => {
-  const prior = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  t.after(() => restoreFeatureMaps(prior));
   const f = fixture([physics, reactiveMatter], 'sector_reactive_fixture');
   f.player.pos.set(-8, 0, 0); f.player.vel.set(120, 0, 0);
   const can = installReactiveEntity(f.state, { key: 'can', modelId: 'volatile_canister', x: 0, z: 0 }, f.sim.helpers);

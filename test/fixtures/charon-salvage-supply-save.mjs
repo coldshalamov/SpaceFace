@@ -3,16 +3,13 @@
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../../src/data/featureFlags.js';
 import { sectorLocalToGlobalForSector } from '../../src/data/sectorCoordinates.js';
 export function charonSupplySaveFixture() {
-  const flags = snapshotFeatureMaps(),
-    runtime = createAuthoritativeRuntime({
+  const runtime = createAuthoritativeRuntime({
       profileId: 'production',
       nodeSafeOnly: true,
       seed: 4242
     });
-  applyFeatureConfigToMaps(runtime.config.features);
   const state = runtime.state;
   state.mode = 'flight';
   state.ui.screenStack = [];
@@ -38,7 +35,6 @@ export function charonSupplySaveFixture() {
     source: () => state.entityList.find(e => e.alive && e.data?.activityObjectSlotId === 'charon_colony_air_pod'),
     close() {
       runtime.dispose();
-      restoreFeatureMaps(flags);
     }
   };
 }

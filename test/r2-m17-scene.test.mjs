@@ -73,15 +73,15 @@ function actor(host, role) {
 }
 
 function shoot(host, entity, damage = 10000) {
-  host.withFeatures(() => host.bus.emit('projectile:hit', createImpactHit({
+  host.bus.emit('projectile:hit', createImpactHit({
     targetId: entity.id, ownerId: host.player.id, damage, damageType: 'kinetic', pos: { ...entity.pos },
-  })));
+  }));
 }
 
 function stopMachine(host) {
   const plate = host.state.entityList.find(e => e.data?.killMachineAnvilId === MACHINE.anvil.id);
   assert.ok(plate, 'the terrain owner supplies the real machine plate');
-  host.withFeatures(() => host.runtime.getSystem('mining').applyMining(plate.id, 100000, 1 / 60));
+  host.runtime.getSystem('mining').applyMining(plate.id, 100000, 1 / 60);
   assert.equal(host.state.world.discovery[MACHINE.sectorId].machineShutdowns[MACHINE.id].cause,
     'machine_destroyed');
 }

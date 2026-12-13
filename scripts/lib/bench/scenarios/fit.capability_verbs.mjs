@@ -259,13 +259,13 @@ async function measureLine(seed, eventTrace) {
     writeRealPathInput(host.state, {});
     host.step(1);
 
-    const created = host.withFeatures(() => attachments.create({
+    const created = attachments.create({
       defId: 'tether_standard',
       ownerId: player.id,
       targetId: anchor.id,
       sourceWorld: { x: LINE_LENGTH_WU, y: 0, z: 0 },
       targetWorld: { x: 0, y: 0, z: 0 },
-    }));
+    });
     if (!created || created.ok !== true || !created.attachment) {
       return unmeasuredLine(verbs, `attachment not created (${(created && created.reason) || 'create_failed'})`);
     }
@@ -387,7 +387,7 @@ async function tryDeploy(seed, fittings) {
     host.bus.on('countermeasure:deployed', () => { events += 1; });
     host.step(2, { before: ({ state }) => { writeRealPathInput(state, {}); } });
     const system = host.runtime.getSystem('countermeasures');
-    const deployed = host.withFeatures(() => system._tryDeploy(player)) === true;
+    const deployed = system._tryDeploy(player) === true;
     host.step(1, { before: ({ state }) => { writeRealPathInput(state, {}); } });
     return { deployed, events, verb: verbs.field.verb, radiusWu: verbs.field.radiusWu, durationS: verbs.field.durationS };
   } finally {

@@ -244,16 +244,14 @@ test('one referenced alias lineage remains recoverable, while later distinct ali
 import { systemCadenceTicks } from '../src/runtime/authoritativeSystemManifest.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { serializeStuntEvidence } from '../src/combat/stuntEvidence.js';
 import { remapStuntReferences } from '../src/combat/stuntSaveReferences.js';
 
 for (const cold of [false, true]) for (const damaged of [false, true]) test(`actual ${cold ? 'cold asynchronous' : 'ready synchronous'} Continue preserves ${damaged ? 'damaged recoiled' : 'fresh'} native station witnesses through three cycles and leave/return`, async () => {
-  const priorFeatures = snapshotFeatureMaps();
   let runtime;
   const create = () => {
     const r = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 47 });
-    applyFeatureConfigToMaps(r.config.features); return r;
+    return r;
   };
   try {
     runtime = create();
@@ -336,7 +334,7 @@ for (const cold of [false, true]) for (const damaged of [false, true]) test(`act
       assert(native._sg02.records.get(entity.id)?.body.isEnabled());
       assert.equal(state.world.sectorContents.sector_vesta_forge.stations.find(row => row.stationId === entity.data.stationId)?.id, entity.id);
     }
-  } finally { runtime?.dispose(); restoreFeatureMaps(priorFeatures); }
+  } finally { runtime?.dispose(); }
 });
 
 for (const field of ['hull', 'pose', 'cargo', 'attachments', 'patch receipts']) test(`conflicting station ${field} rejects sync and async without changing outgoing state or input`, async t => {

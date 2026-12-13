@@ -1,12 +1,10 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {restore} from './ceres-reacquire-harness.mjs';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
 import {ceresWorkfleetPose} from '../src/data/ceresWorkfleet.js';
 import {stepCeresWorkfleet,consumeCeresHeadControl,consumeCeresBreakerControl,ceresWorkfleetHeadReturnTarget} from '../src/systems/ceresWorkfleet.js';
 import {ceresWorkfleetRecoveryClear} from '../src/systems/ceresWorkfleetRecovery.js';
 test('a solid admitted after head waypoint issuance revokes that exact request before native force application',async()=>{
- const flags=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
  const h=await restore(JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url))));
  try{
   for(let i=0;i<9000;i++){h.sim.step();if(h.job().phase==='head_retract'&&h.job().index===1)break;}
@@ -19,11 +17,11 @@ test('a solid admitted after head waypoint issuance revokes that exact request b
   for(let i=0;i<300;i++)h.sim.step();assert.equal(h.job().index,1,'a blocked safe prefix cannot be mistaken for the authored waypoint');
   solid.alive=false;h.physics._sg02.syncFromEntities(h.state.entityList);
   for(let i=0;i<5000&&h.job().phase==='head_retract';i++)h.sim.step();assert.notEqual(h.job().phase,'head_retract','cleared head path resumes through real physical docking');
- }finally{h.close();restoreFeatureMaps(flags);}
+ }finally{h.close();}
 });
 
 test('carrier return encloses the measured head outline without inventing contact at the cut mouth',async()=>{
- const flags=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
  const wire=JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-head-return-entry.json',import.meta.url)));
  // Observed full-production seed-47 carrier pose at release; the fixture supplies
  // the original head and plate. The real blade has clearance where a radius box does not.
@@ -40,5 +38,5 @@ test('carrier return encloses the measured head outline without inventing contac
   native.syncFromEntities(h.state.entityList);
   const hit=ceresWorkfleetRecoveryClear(native,h.state,b,from,to,{headTarget});
   assert.equal(hit.ok,false);assert.equal(hit.blocker,solid.data.worldRecordId);assert.equal(hit.part,'actual-head-route');
- }finally{h.close();restoreFeatureMaps(flags);}
+ }finally{h.close();}
 });

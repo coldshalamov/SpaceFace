@@ -1,6 +1,4 @@
 import {readFileSync} from 'node:fs';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createSimulation} from '../src/core/sim.js';import {createGameState} from '../src/core/gameState.js';
 import {PRODUCTION_INIT_ORDER,PRODUCTION_UPDATE_ORDER} from '../src/runtime/authoritativeSystemManifest.js';
@@ -28,33 +26,30 @@ async function restore(wire){
 }
 function capture(h){const records={byId:{},order:[]};for(const e of [h.b.breaker,h.b.cutterHead,h.b.cradle]){const r=captureEntityRecord(e,{sectorId:C.sectorId,tick:h.state.tick});records.byId[r.recordId]=r;records.order.push(r.recordId);}return clone({records,sites:h.sites.serialize(),jobs:h.owner.serialize(),combat:serializeCombatState(h.state),tick:h.state.tick,simTime:h.state.simTime});}
 
-
 for(const filename of ['seed47-head-return-entry.json','seed47-mid-head-return.json'])test(`${filename}: observed displaced carrier returns and docks its original head, including mid-return typed Continue`,async()=>{
- const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);
- try{
-  const wire=JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/'+filename,import.meta.url),'utf8'));
-  const live=await restore(wire),work=worldPose(C.route.breakerWorkPose);let continued=null;
-  const distance=e=>Math.hypot(e.pos.x-work.x,e.pos.z-work.z),start=distance(live.b.breaker);
-  const approach=155-(-16)+30+22;
-  // Existing carrier cruise/acceleration, authored head path at5WU/s, and30s settle per waypoint.
-  const budget=Math.ceil((start/.5+Math.hypot(live.b.breaker.vel.x,live.b.breaker.vel.z)/.1+approach/5+3*30)*60);
-  const initialSpeed=Math.hypot(live.b.breaker.vel.x,live.b.breaker.vel.z),brakingDistance=initialSpeed**2/(2*.1);
-  let peak=start,paused=0;
-  try{
-   for(let i=0;i<budget;i++){
-    live.sim.step();peak=Math.max(peak,distance(live.b.breaker));
-    if(live.job().blockedReason==='head-return-carrier-realigning')paused++;
-    if(i===150){const snap=capture(live);continued=await restore(snap);for(const role of ['breaker','cutterHead','section'])assert.deepEqual(pose(continued.b[role]),pose(live.b[role]),'Continue preserves observed body pose and momentum');}
-    if(continued)continued.sim.step();
-    if(live.job().phase==='tow_attach'&&continued?.job().phase==='tow_attach'&&live.service.get(live.job().mountId)?.state==='active'&&continued.service.get(continued.job().mountId)?.state==='active')break;
-   }
-   console.log('CERES_HEAD_RETURN_RESULT',JSON.stringify({budget,start,peak,brakingDistance,paused,live:{tick:live.state.tick,phase:live.job().phase,index:live.job().index,distance:distance(live.b.breaker)},continued:continued&&{tick:continued.state.tick,phase:continued.job().phase,index:continued.job().index,distance:distance(continued.b.breaker)}}));
-   for(const h of [live,continued]){
-    assert.equal(h.job().phase,'tow_attach','same controller resumes through real docking, not a changed phase assertion');
-    assert.ok(distance(h.b.breaker)<=.2);assert.equal(h.b.breaker.mass,3200);assert.equal(h.b.cutterHead.mass,60);assert.equal(h.b.section.mass,1800);
-    const line=h.service.get(h.job().mountId);assert.equal(line.state,'active');assert.equal(line.ownerId,h.b.cutterHead.id);assert.equal(line.targetId,h.b.breaker.id);
-   }
-   assert.ok(paused>0,'head waits outside carrier during real return');assert.ok(peak<=start+brakingDistance+.2,'carrier excursion remains within measured incoming momentum braking distance');
-  }finally{continued?.close();live.close();}
- }finally{restoreFeatureMaps(prior);}
+
+ const wire=JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/'+filename,import.meta.url),'utf8'));
+const live=await restore(wire),work=worldPose(C.route.breakerWorkPose);let continued=null;
+const distance=e=>Math.hypot(e.pos.x-work.x,e.pos.z-work.z),start=distance(live.b.breaker);
+const approach=155-(-16)+30+22;
+// Existing carrier cruise/acceleration, authored head path at5WU/s, and30s settle per waypoint.
+const budget=Math.ceil((start/.5+Math.hypot(live.b.breaker.vel.x,live.b.breaker.vel.z)/.1+approach/5+3*30)*60);
+const initialSpeed=Math.hypot(live.b.breaker.vel.x,live.b.breaker.vel.z),brakingDistance=initialSpeed**2/(2*.1);
+let peak=start,paused=0;
+try{
+ for(let i=0;i<budget;i++){
+  live.sim.step();peak=Math.max(peak,distance(live.b.breaker));
+  if(live.job().blockedReason==='head-return-carrier-realigning')paused++;
+  if(i===150){const snap=capture(live);continued=await restore(snap);for(const role of ['breaker','cutterHead','section'])assert.deepEqual(pose(continued.b[role]),pose(live.b[role]),'Continue preserves observed body pose and momentum');}
+  if(continued)continued.sim.step();
+  if(live.job().phase==='tow_attach'&&continued?.job().phase==='tow_attach'&&live.service.get(live.job().mountId)?.state==='active'&&continued.service.get(continued.job().mountId)?.state==='active')break;
+ }
+ console.log('CERES_HEAD_RETURN_RESULT',JSON.stringify({budget,start,peak,brakingDistance,paused,live:{tick:live.state.tick,phase:live.job().phase,index:live.job().index,distance:distance(live.b.breaker)},continued:continued&&{tick:continued.state.tick,phase:continued.job().phase,index:continued.job().index,distance:distance(continued.b.breaker)}}));
+ for(const h of [live,continued]){
+  assert.equal(h.job().phase,'tow_attach','same controller resumes through real docking, not a changed phase assertion');
+  assert.ok(distance(h.b.breaker)<=.2);assert.equal(h.b.breaker.mass,3200);assert.equal(h.b.cutterHead.mass,60);assert.equal(h.b.section.mass,1800);
+  const line=h.service.get(h.job().mountId);assert.equal(line.state,'active');assert.equal(line.ownerId,h.b.cutterHead.id);assert.equal(line.targetId,h.b.breaker.id);
+ }
+ assert.ok(paused>0,'head waits outside carrier during real return');assert.ok(peak<=start+brakingDistance+.2,'carrier excursion remains within measured incoming momentum braking distance');
+}finally{continued?.close();live.close();}
 });

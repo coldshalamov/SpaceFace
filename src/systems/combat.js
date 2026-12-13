@@ -911,8 +911,8 @@ export const combat = {
     return this.kernel;
   },
 
-  // Weak-point damage multiplier for a hit (BP-02). Returns >1 only when: the feature flag is on, the
-  // attacker is the local player, and the shot landed in the target's exposed subsystem arc. Emits a
+  // Weak-point damage multiplier for a hit (BP-02). Returns >1 only when the attacker is
+  // the local player and the shot landed in the target's exposed subsystem arc. Emits a
   // combat:weakPointHit cue for the HUD callout. Never draws RNG; never mutates the target.
   _weakPointMult(targetId, ownerId, pos) {
     if (!pos || ownerId !== this.state.playerId) return 1;

@@ -28,7 +28,6 @@ import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.j
 import { getDerivedStats } from '../src/systems/ships.js';
 import { SHIPS } from '../src/data/ships.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const DT = 1 / 60;
 const PLAYER_ID = 'player';
@@ -240,7 +239,7 @@ test('G18-03: the starter boost top speed is 2.0x its governed cruise', () => {
   assert.ok(kestrel, 'starter ship exists');
   const profile = resolvePropulsionProfile(
     { id: 'p', type: 'ship', data: { defId: 'ship_kestrel', derived: getDerivedStats('ship_kestrel', [], null) } },
-    { runtime: { features: PRODUCTION_FEATURES } },
+    {},
   );
   const cruise = profile.combatSpeed;
   const boostTop = cruise * (Number.isFinite(profile.boostSpeedMult) ? profile.boostSpeedMult : 1);

@@ -526,14 +526,14 @@ export async function runKnockBudget(seed, { simSeconds, emptyField = false } = 
             travelSinceRock = 0;
             const graze = travelSinceGraze >= cruiseSpeed * GRAZE_PERIOD_S;
             if (graze) travelSinceGraze = 0;
-            const plan = host.withFeatures(() => seedRock(host, player, graze));
+            const plan = seedRock(host, player, graze);
             rockPlans.push(plan);
             if (plan.headOn) { plannedHeadOns += 1; headOnIds.add(plan.id); }
             else if (plan.overlapFraction > 0) { plannedGrazes += 1; grazeIds.add(plan.id); }
           }
           if (travelSinceTraffic >= cruiseSpeed * TRAFFIC_PERIOD_S) {
             travelSinceTraffic = 0;
-            const entry = host.withFeatures(() => seedTraffic(host, player, traffic.length));
+            const entry = seedTraffic(host, player, traffic.length);
             traffic.push(entry);
             if (entry.overlapFraction > HEAD_ON_OVERLAP_FRACTION) { plannedHeadOns += 1; headOnIds.add(entry.ship.id); }
             else if (entry.overlapFraction > 0) { plannedGrazes += 1; grazeIds.add(entry.ship.id); }

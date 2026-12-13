@@ -80,17 +80,17 @@ const news = (h) => h.events.filter((e) => e.name === 'news:publish');
 const memory = (h) => h.state.story.depthProgramEncounters.completed[SHAPE];
 const voices = (h) => h.events.filter((e) => e.name === 'encounter:voice').map((e) => e.p.text).join('\n');
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
-const choose = (h, id) => h.host.withFeatures(() => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id }));
+const choose = (h, id) => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id });
 const ghostOf = (h) => h.ent(h.w.ghostId);
 
 // A player-authored sweep at a given radius — the scanner's own payload, seq monotonic.
 let seq = 0;
 function pulse(h, radius) {
   const p = h.ent(h.state.playerId);
-  h.host.withFeatures(() => h.bus.emit('scan:pulse', {
+  h.bus.emit('scan:pulse', {
     pos: { x: p.pos.x, z: p.pos.z }, radius,
     source: 'player-scanner', scannerId: p.id, seq: ++seq, simTime: h.state.simTime,
-  }));
+  });
 }
 
 test('the blank page is registered on the Quiet\'s own outlaw ground', () => {
@@ -199,9 +199,9 @@ test('a shot on the shadow burns the page and the ghost answers like a stalker',
   const h = await boot();
   try {
     const ghost = ghostOf(h);
-    h.host.withFeatures(() => h.bus.emit('combat:damage', {
+    h.bus.emit('combat:damage', {
       attackerId: h.state.playerId, targetId: ghost.id, applied: 40,
-    }));
+    });
     assert.equal(h.live.phase, 'conflict', 'the shadow answered the shot');
     assert.equal(ghost.data.ai.passive, false, 'it stopped watching');
     assert.equal(ghost.data.ai.activity.kind, 'attack_run');
@@ -219,13 +219,13 @@ test('killing the shadow after opening on it is written in ink', async () => {
   const h = await boot();
   try {
     const ghost = ghostOf(h);
-    h.host.withFeatures(() => h.bus.emit('combat:damage', {
+    h.bus.emit('combat:damage', {
       attackerId: h.state.playerId, targetId: ghost.id, applied: 40,
-    }));
+    });
     ghost.alive = false;
-    h.host.withFeatures(() => h.bus.emit('entity:killed', {
+    h.bus.emit('entity:killed', {
       id: ghost.id, killerId: h.state.playerId, type: 'ship', pos: { ...ghost.pos },
-    }));
+    });
     runUntilResolved(h, 6 * 60);
     assert.deepEqual(outcomes(h), ['burned']);
     assert.ok(quietReps(h).some((r) => r.delta === BLANK_PAGE.repGhostDown && r.reason === 'the_blank_page_ghost_down'));

@@ -12,7 +12,6 @@ test('authoritative runtime dispose retires initialized systems and closes stepp
       init() {},
       destroy() { destroyCalls++; },
     }],
-    seedProcessMaps: false,
   });
 
   runtime.dispose();

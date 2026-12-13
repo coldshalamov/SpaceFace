@@ -4,13 +4,12 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {createAuthoritativeRuntime} from '../src/runtime/createAuthoritativeRuntime.js';
 import {makeShipEntitySpec} from '../src/systems/ships.js';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 const root=new URL('../',import.meta.url),file=process.argv[2]||'test/fixtures/ceres-reacquire/seed47-mid-return.json.gz';
 const maxSteps=Number(process.argv[3]||90000);if(!Number.isSafeInteger(maxSteps)||maxSteps<1||maxSteps>200000)throw new Error('Bounded maxSteps required');
 const output=new URL('.devshots/ceres-reacquire/',root);mkdirSync(output,{recursive:true});
 const runtime=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:47}),state=runtime.state;
-const scope=fn=>{const p=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{return fn();}finally{restoreFeatureMaps(p);}};
-async function prepare(){const p=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{return await runtime.getSystem('physics').prepareBackend(state);}finally{restoreFeatureMaps(p);}}
+const scope=fn=>{return fn();};
+async function prepare(){return await runtime.getSystem('physics').prepareBackend(state);}
 state.mode='flight';state.ui.screenStack=[];const player=scope(()=>runtime.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:state.player,pos:{x:0,z:0}})));state.playerId=player.id;
 scope(()=>runtime.getSystem('world').enterSector(C.sectorId));await prepare();
 const bytes=readFileSync(new URL(file,root));const saved=JSON.parse(file.endsWith('.gz')?gunzipSync(bytes):bytes);

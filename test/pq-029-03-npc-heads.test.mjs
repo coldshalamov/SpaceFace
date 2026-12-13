@@ -14,11 +14,6 @@ import { NPC_JOB_PHASE } from '../src/systems/npcJobs.js';
 import { isHostileForAI } from '../src/ai/engagementAuthority.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { CERES_REFERENCE_ACCEPTANCE_ENTRY } from '../src/data/sectorActivityPockets.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
@@ -42,16 +37,6 @@ const HEAD_MODULES = Object.freeze([
   'mod_elastic_whip_m',
   'mod_frame_coupler_m',
 ]);
-
-function withFeatures(runtime, fn) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
-  try {
-    return fn();
-  } finally {
-    restoreFeatureMaps(previous);
-  }
-}
 
 function roleOf(entity) {
   const data = entity && entity.data || {};
@@ -140,7 +125,7 @@ async function bootCeres(seed) {
   player.vel.z = 0;
 
   const physics = runtime.getSystem('physics');
-  const ready = await withFeatures(runtime, () => physics.prepareBackend(state, { reset: true }));
+  const ready = await physics.prepareBackend(state, { reset: true });
   assert.equal(ready, true, 'SG-02 must come up for occupational lines');
   return { runtime, state };
 }

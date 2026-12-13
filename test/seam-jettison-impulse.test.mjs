@@ -5,7 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { jettisonImpulse } from '../src/systems/jettisonImpulse.js';
 
-function boot({ flagOn = true } = {}) {
+function boot() {
   const state = createGameState(47);
   state.mode = 'flight';
   state.playerId = 1;
@@ -32,7 +32,7 @@ function boot({ flagOn = true } = {}) {
 }
 
 test('dumping ore mass kicks the hull through the physics impulse seam', () => {
-  const { bus, system, impulses } = boot({ flagOn: true });
+  const { bus, system, impulses } = boot();
   try {
     bus.emit('cargo:jettisoned', { commodityId: 'cmdty_ore_iron', amount: 8 });
     assert.equal(impulses.length, 1, 'jettison of real mass must apply an impulse');
@@ -40,17 +40,6 @@ test('dumping ore mass kicks the hull through the physics impulse seam', () => {
     assert.equal(impulses[0].entityId, 1);
     const mag = Math.hypot(impulses[0].impulse.x, impulses[0].impulse.z);
     assert.ok(mag > 0.5, `impulse magnitude ${mag} must be a kick, not a token`);
-  } finally {
-    system.destroy?.();
-    bus.clear();
-  }
-});
-
-test('jettison impulse is inert when the massline-2 flag is off', () => {
-  const { bus, system, impulses } = boot({ flagOn: false });
-  try {
-    bus.emit('cargo:jettisoned', { commodityId: 'cmdty_ore_iron', amount: 8 });
-    assert.equal(impulses.length, 0);
   } finally {
     system.destroy?.();
     bus.clear();

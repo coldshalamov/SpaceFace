@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
@@ -16,7 +15,7 @@ import { survivalWave } from '../src/systems/survivalWave.js';
 import { swarmCourseTwists } from '../src/systems/swarmCourseTwists.js';
 
 test('Cryo Delivery seats escorts behind the freight, then only late cuts spend a lock on a hot impact', t => {
-  const sim = createSimulation({ seed: 4242, runtimeConfig: { features: PRODUCTION_FEATURES },
+  const sim = createSimulation({ seed: 4242, runtimeConfig: {},
     systems: [spawnBudget, survivalArena, survivalWave, swarmCourseTwists] });
   const { state, bus, registry } = sim;
   const arena = registry.get('survivalArena');

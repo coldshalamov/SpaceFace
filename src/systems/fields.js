@@ -3153,15 +3153,6 @@ const GOO_MOVEMENT = GOO_STATUS_DEF && GOO_STATUS_DEF.effects && GOO_STATUS_DEF.
   ? GOO_STATUS_DEF.effects.multipliers.movement
   : 0.72;
 
-const EMPTY_FAMILY_READ = Object.freeze({
-  edge: Object.freeze({ active: false, law: 'viscosity', controlFrozen: false, clouds: Object.freeze([]) }),
-  pin: Object.freeze({
-    law: 'mass_response', massScale: PIN_MASS_SCALE, storedImpulse: 0, teleports: false, rows: Object.freeze([]),
-  }),
-  bend: Object.freeze({ active: false, samples: Object.freeze([]), projectiles: Object.freeze([]) }),
-  breakout: Object.freeze({ mines: Object.freeze([]) }),
-});
-
 const _famAccel = { ax: 0, az: 0 };
 const _famRaw = { ax: 0, az: 0 };
 const _famVisc = { x: 0, y: 0, z: 0 };

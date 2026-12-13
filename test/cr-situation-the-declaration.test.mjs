@@ -57,8 +57,8 @@ const scans = (h) => h.events.filter((e) => e.name === 'contraband:scanned');
 const kickTo = (h, e, target, speed) => {
   const dx = target.x - e.pos.x, dz = target.z - e.pos.z, l = Math.hypot(dx, dz) || 1;
   const v = { x: dx / l * speed - e.vel.x, z: dz / l * speed - e.vel.z };
-  h.host.withFeatures(() => queuePhysicsImpulse(e, { x: v.x * e.mass, y: 0, z: v.z * e.mass },
-    { provenance: 'test_contact', tick: h.state.tick, kind: 'contact' }));
+  queuePhysicsImpulse(e, { x: v.x * e.mass, y: 0, z: v.z * e.mass },
+    { provenance: 'test_contact', tick: h.state.tick, kind: 'contact' });
 };
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
 

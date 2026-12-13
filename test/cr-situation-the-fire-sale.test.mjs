@@ -82,7 +82,7 @@ const charges = (h) => h.events.filter((e) => e.name === 'economy:chargeCredits'
 const reps = (h) => h.events.filter((e) => e.name === 'faction:repDelta').map((e) => ({ factionId: e.p.factionId, delta: e.p.delta, reason: e.p.reason }));
 const memory = (h) => h.state.story.depthProgramEncounters.completed[SHAPE];
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
-const choose = (h, id) => h.host.withFeatures(() => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id }));
+const choose = (h, id) => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id });
 
 /** Fly the player onto the pod by teleport — the physics pickup sweep does the real collection. */
 function standOnPod(h) {
@@ -218,7 +218,7 @@ test('kill the seller: the lot drifts out marked and the Syndicate files it', as
   try {
     const hauler = h.ent(h.w.haulerId);
     hauler.alive = false;
-    h.host.withFeatures(() => h.bus.emit('entity:killed', { id: hauler.id, killerId: h.state.playerId, type: 'ship', pos: { ...hauler.pos } }));
+    h.bus.emit('entity:killed', { id: hauler.id, killerId: h.state.playerId, type: 'ship', pos: { ...hauler.pos } });
     runUntilResolved(h, 4 * 60);
     assert.deepEqual(outcomes(h), ['robbed']);
     assert.ok(reps(h).some((r) => r.factionId === 'faction_mts' && r.delta === FIRE_SALE.repRob), 'the kill is filed');
@@ -234,7 +234,7 @@ test('shoot the seller without killing it: the lot kicks loose marked and the hu
   const h = await boot();
   try {
     const hauler = h.ent(h.w.haulerId);
-    h.host.withFeatures(() => h.bus.emit('combat:damage', { attackerId: h.state.playerId, targetId: hauler.id, applied: 40 }));
+    h.bus.emit('combat:damage', { attackerId: h.state.playerId, targetId: hauler.id, applied: 40 });
     h.host.step(4);
     assert.equal(h.w.haulerShot, true);
     const pod = h.ent(h.w.podId);
@@ -262,7 +262,7 @@ test('the wire remembers a robbery: wary hail, no haggle, and the lot stays bolt
       `the desk does not haggle with a name it filed: ${ids}`);
 
     const hauler = h.ent(w.haulerId);
-    h.host.withFeatures(() => h.bus.emit('combat:damage', { attackerId: h.state.playerId, targetId: hauler.id, applied: 40 }));
+    h.bus.emit('combat:damage', { attackerId: h.state.playerId, targetId: hauler.id, applied: 40 });
     h.host.step(4);
     assert.equal(h.live.phase, 'burning');
     assert.equal(w.podId, null, 'the wary wire kept the lot bolted — wounding it feeds you nothing');
@@ -285,13 +285,13 @@ test('a wary wire still spills the lot to a kill — a dead hull cannot hold cus
   const h = await boot([], { prior: 'robbed', priorFacts: { haulerShot: true } });
   try {
     const hauler = h.ent(h.w.haulerId);
-    h.host.withFeatures(() => h.bus.emit('combat:damage', { attackerId: h.state.playerId, targetId: hauler.id, applied: 40 }));
+    h.bus.emit('combat:damage', { attackerId: h.state.playerId, targetId: hauler.id, applied: 40 });
     h.host.step(4);
     assert.equal(h.live.phase, 'burning');
     assert.equal(h.w.podId, null, 'no free drop for the flagged hull');
 
     hauler.alive = false;
-    h.host.withFeatures(() => h.bus.emit('entity:killed', { id: hauler.id, killerId: h.state.playerId, type: 'ship', pos: { ...hauler.pos } }));
+    h.bus.emit('entity:killed', { id: hauler.id, killerId: h.state.playerId, type: 'ship', pos: { ...hauler.pos } });
     runUntilResolved(h, 4 * 60);
     assert.deepEqual(outcomes(h), ['robbed']);
     const pod = h.ent(h.w.podId);

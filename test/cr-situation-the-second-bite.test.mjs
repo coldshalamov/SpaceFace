@@ -171,7 +171,7 @@ test('fight off the pack and the scene stays open — the combat buys the tow, i
     for (const id of h.w.raiderIds) {
       const raider = h.ent(id);
       raider.alive = false;
-      h.host.withFeatures(() => h.bus.emit('entity:killed', { id, killerId: h.state.playerId, type: 'ship', pos: { ...raider.pos } }));
+      h.bus.emit('entity:killed', { id, killerId: h.state.playerId, type: 'ship', pos: { ...raider.pos } });
     }
     h.host.step(3 * 60);
     assert.equal(h.w.playerFought, true);
@@ -217,7 +217,7 @@ test('fire on the claim\'s own people: the registry is logged', async () => {
   try {
     const escort = h.ent(h.w.escortIds[0]);
     escort.alive = false;
-    h.host.withFeatures(() => h.bus.emit('entity:killed', { id: escort.id, killerId: h.state.playerId, type: 'ship', pos: { ...escort.pos } }));
+    h.bus.emit('entity:killed', { id: escort.id, killerId: h.state.playerId, type: 'ship', pos: { ...escort.pos } });
     runUntilResolved(h, 4 * 60);
     assert.equal(h.w.betrayed, true);
     assert.deepEqual(outcomes(h), ['betrayed']);

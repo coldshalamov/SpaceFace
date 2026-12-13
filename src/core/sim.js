@@ -167,7 +167,6 @@ export function createSimulation(options = {}) {
   if (runtimeConfig && state) {
     state.runtime = Object.freeze({
       profileId: runtimeConfig.profileId,
-      features: runtimeConfig.features,
       evidenceClass: evidenceClassification.class,
       exclusions: evidenceClassification.exclusions,
       profileHash: runtimeManifest && runtimeManifest.profileHash,

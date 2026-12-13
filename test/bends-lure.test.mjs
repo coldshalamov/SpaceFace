@@ -4,10 +4,8 @@ import test from 'node:test';
 import { tickSelection } from '../src/combat/targetSelect.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 import { GRAVITY_MARK_STATUS_ID } from '../src/data/combatDefs.js';
 import { FIELD_KINDS } from '../src/data/fields.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { massSeed } from '../src/systems/massSeed.js';
 import { physics } from '../src/core/physics.js';
 import { actions } from '../src/systems/actions.js';
@@ -27,8 +25,6 @@ function ship(sim, x, z, team) {
 }
 
 test('Pull accelerates the locked tow harder than a free twin and leaves the Pin anchored', async () => {
-  const restore = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES); // ordinary boot seeding (registry does this); restored below
   const sim = createSimulation({ seed: 4242, bus: createBus(), systems: [massSeed, fields, actions, physics, combat, tetherGameplay] });
   const { state } = sim;
   const physicsSys = sim.registry.get('physics');
@@ -113,6 +109,5 @@ test('Pull accelerates the locked tow harder than a free twin and leaves the Pin
     assert.deepEqual({ x: pin.pos.x, z: pin.pos.z }, pinPos, 'the anchored Pin is never relocated by the well');
   } finally {
     sim.dispose();
-    restoreFeatureMaps(restore);
   }
 });

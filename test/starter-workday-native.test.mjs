@@ -3,7 +3,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import { domKeyEvent } from '../src/systems/input.js';
 import { starterBuoySpec, starterBuoySavedMass, registerStarterBuoyTow, isOriginalStarterBuoyTow } from '../src/missions/starterWorkday.js';
 import { packagedPropSpec } from '../src/render/visualOverrides.js';
@@ -11,9 +10,7 @@ import { authoredPrewarmRequestsForEntities } from '../src/render/partsLibrary.j
 import { shiftTab } from './helpers/tabSelect.mjs';
 
 for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains native winching and recovers its original buoy after a broken line`, async () => {
-  const flags=snapshotFeatureMaps();
   const runtime=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:73319});
-  applyFeatureConfigToMaps(runtime.config.features);
   try {
     const s=runtime.state,ships=runtime.getSystem('ships'),world=runtime.getSystem('world'),missions=runtime.getSystem('missions'),physics=runtime.getSystem('physics'),save=runtime.getSystem('save'),input=runtime.getSystem('input');
     s.mode='flight';s.ui.screenStack=[];
@@ -112,9 +109,8 @@ for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains
     assert.equal(s.lineProgression.classIndex,priorClass);assert.equal(s.missions.starterJobStep.starter_pelican,priorStep);
     assert.equal(s.entityList.filter(e=>e.alive&&(e.data?.missionTag===mission.id||e.data?.missionId===mission.id)&&e.data?.physicalRole==='slag_core').length,1);
     console.log('NATIVE_STARTER_CONTINUE',JSON.stringify({mass:expectedMass,moved:Math.hypot(remembered.pos.x-start.x,remembered.pos.z-start.z),hull:remembered.hull,recordId:remembered.recordId,bodyCopies:copies.length,rewardEvents:awards.length}));
-  } finally {runtime.dispose();restoreFeatureMaps(flags);}
+  } finally {runtime.dispose();}
 });
-
 
 test('starter recovery exception refuses generic, failed, foreign and recycled occupants', () => {
   const mission={id:'known-starter',status:'active',type:'tow_recovery',destSectorId:'sector_helios_prime',targetEntityIds:[1],params:{starterJobId:'starter_pelican',starterStep:1,starterWorkdayVersion:1,requiredModule:'mod_winch_hd'}};

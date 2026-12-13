@@ -340,7 +340,6 @@ export const CANDIDATE_TRANSITIVE_SOURCE_PATHS = Object.freeze([
   'src/systems/flightV3.js',
   'src/systems/input.js',
   'src/systems/weapons.js',
-  'src/data/featureFlags.js',
   'src/contracts/simScenarioSchema.js',
   'src/testing/lab/runScenario.js',
   'src/testing/lab/oracleEngine.js',

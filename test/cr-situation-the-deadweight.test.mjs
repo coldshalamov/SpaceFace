@@ -63,9 +63,9 @@ const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => o
 const kill = (h, id, byPlayer = true) => {
   const e = h.ent(id);
   e.alive = false;
-  h.host.withFeatures(() => h.bus.emit('entity:killed', {
+  h.bus.emit('entity:killed', {
     id, killerId: byPlayer ? h.state.playerId : 999999, type: 'ship', pos: { ...e.pos },
-  }));
+  });
 };
 
 /** A real player line on the hulk through the shared kernel — the same table the encounter
@@ -76,9 +76,9 @@ function playerLatch(h, hullId) {
     defId: 'tether_standard', ownerId: h.state.playerId, targetId: hullId,
   });
   const att = made && made.ok === true ? made.attachment : null;
-  h.host.withFeatures(() => h.bus.emit('tether:attached', {
+  h.bus.emit('tether:attached', {
     targetId: hullId, byPlayer: true, attachmentId: att ? att.id : null,
-  }));
+  });
   return att;
 }
 
@@ -302,9 +302,9 @@ test('fire on the relief tug and the contract voids on the spot', async () => {
   try {
     const w = h.w;
     const tug = h.ent(w.tugId);
-    h.host.withFeatures(() => h.bus.emit('combat:damage', {
+    h.bus.emit('combat:damage', {
       targetId: tug.id, attackerId: h.state.playerId, amount: 4,
-    }));
+    });
     runUntilResolved(h, 60);
     assert.deepEqual(outcomes(h), ['contract_void']);
     assert.ok(reps(h).some((r) => r.factionId === 'faction_mts'
@@ -324,9 +324,9 @@ test('shoot the prize crew off the hulk and the clamp resets', async () => {
     h.state.simTime += Math.floor(DEADWEIGHT.clampS / 2);
     h.host.step(60);
     assert.ok(w.clampS > 0, 'the clamp was accruing');
-    h.host.withFeatures(() => h.bus.emit('combat:damage', {
+    h.bus.emit('combat:damage', {
       targetId: prize.id, attackerId: h.state.playerId, amount: 6,
-    }));
+    });
     h.host.step(10);
     assert.equal(w.prizeBolted, true, 'a hit prize crew cuts the clamp and bolts');
     assert.equal(w.clampS, 0, 'the clamp timer resets');

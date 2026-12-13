@@ -4,13 +4,8 @@ import {initialRecoveryWire,restore,capture} from './ceres-reacquire-harness.mjs
 import {CERES_WORKFLEET_CONTRACT as C,ceresWorkfleetPose as compose} from '../src/data/ceresWorkfleet.js';
 import {planCeresWorkfleetRecovery,restoreCeresWorkfleetRecovery,ceresWorkfleetRendezvous,ceresWorkfleetRecoveryClear} from '../src/systems/ceresWorkfleetRecovery.js';
 import {consumeCeresBreakerControl,stepCeresWorkfleet,ceresWorkfleetContactRetained,ceresWorkfleetWorldPose} from '../src/systems/ceresWorkfleet.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 import {createAuthoritativeRuntime} from '../src/runtime/createAuthoritativeRuntime.js';
 import {makeShipEntitySpec} from '../src/systems/ships.js';
-const features=snapshotFeatureMaps();
-test.before(()=>applyFeatureConfigToMaps(PRODUCTION_FEATURES));
-test.after(()=>restoreFeatureMaps(features));
 
 test('moving original native plate rendezvous seats and returns within its one finite deadline', async () => {
   const h=await restore(initialRecoveryWire({velocity:.1}));
@@ -89,7 +84,7 @@ test('native prediction refuses a legal slow rotation that closes the actual mou
 test('seed49 production route secures its finite plate through the ordinary physical receivers', async () => {
   const runtime=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:49});
   const state=runtime.state,phaseTicks=[];
-  const external=fn=>{const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{return fn();}finally{restoreFeatureMaps(prior);}};
+  const external=fn=>{return fn();};
   let deadline=null,sawMovingRecovery=false;
   try {
     state.mode='flight';state.ui.screenStack=[];
@@ -102,8 +97,8 @@ test('seed49 production route secures its finite plate through the ordinary phys
     runtime.step(1/60);
     const sites=runtime.getSystem('asteroidSites'),original=state.entityList.find(e=>e.alive&&e.data?.worldRecordId===C.identities.payload);
     assert.ok(original);const life=original.occupantGeneration;
-    const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);
-    try {assert.equal(await runtime.getSystem('physics').prepareBackend(state),true);}finally{restoreFeatureMaps(prior);}
+
+    assert.equal(await runtime.getSystem('physics').prepareBackend(state),true);
     assert.equal(external(()=>sites.applyWorldSiteBeamOperation({siteId:C.siteId,componentId:'long_plate_clamp',verb:'repair',amount:24,
       requestStreamId:'player-industrial-beam',requestSequence:state.tick})).ok,true);
     const route=[[-600,-950],[1600,-950],[2200,-950],[2200,-100],[1400,-100],[1400,-950]].map(([x,z])=>({x:x+C.sitePlacement.pos.x,z:z+C.sitePlacement.pos.z}));

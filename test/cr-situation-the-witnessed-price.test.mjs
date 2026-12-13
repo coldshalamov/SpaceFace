@@ -60,9 +60,9 @@ const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => o
 const kill = (h, id, byPlayer = true) => {
   const e = h.ent(id);
   e.alive = false;
-  h.host.withFeatures(() => h.bus.emit('entity:killed', {
+  h.bus.emit('entity:killed', {
     id, killerId: byPlayer ? h.state.playerId : 999999, type: 'ship', pos: { ...e.pos },
-  }));
+  });
 };
 
 test('the witnessed price is registered as a Helios freight-lane combat beat', () => {

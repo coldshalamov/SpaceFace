@@ -148,11 +148,10 @@ test('injected slots, aliases and per-runtime factories survive materialization'
   }
 });
 
-test('Node production resolve (nodeSafeOnly) shares feature values and authoritative ID order with browser path', () => {
+test('Node production resolve (nodeSafeOnly) shares profile identity and authoritative ID order with browser path', () => {
   const browserPath = resolveRuntimeManifest({ profileId: 'production', nodeSafeOnly: false });
   const nodePath = resolveRuntimeManifest({ profileId: 'production', nodeSafeOnly: true });
 
-  assert.deepEqual(browserPath.features, nodePath.features);
   assert.equal(browserPath.profileHash, nodePath.profileHash);
 
   // Node drops declared non-Node-safe systems, including presentation platform IDs,
@@ -219,7 +218,6 @@ test('focused explicit systems report exclusions and may not claim production-ma
     runtimeManifest: focused,
     runtimeConfig: {
       profileId: 'production',
-      features: focused.features,
       evidenceClass: focused.evidenceClass,
       exclusions: focused.exclusions,
     },
@@ -248,7 +246,7 @@ test('every production update-order system has exactly one declared clock', () =
 });
 
 test('every init owner has exactly one real binding across the two lanes', () => {
-  const presentation = createPresentationRegistry({ state: createGameState(17), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
+  const presentation = createPresentationRegistry({ state: createGameState(17), bus: createBus(), helpers: {} });
   const main = new Set(presentation.systems.map(system => system.name));
   const worker = getNodeSystemFactoryTable();
   for (const id of PRODUCTION_INIT_ORDER) {
@@ -262,7 +260,7 @@ for (const [id, adapter] of [
   ['ilexArkPrompt', ilexArkPrompt],
   ['towlineTablePrompt', towlineTablePrompt],
 ]) test(`${id} remains an imported, main-realm, init-only HUD adapter`, async () => {
-  const registry = createPresentationRegistry({ state: createGameState(19), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
+  const registry = createPresentationRegistry({ state: createGameState(19), bus: createBus(), helpers: {} });
   const nodePath = resolveRuntimeManifest({ profileId: 'production', nodeSafeOnly: true });
   assert.equal(registry.get(id), adapter, 'browser must materialize the real imported adapter');
   assert.equal(PRODUCTION_INIT_ORDER.filter((entry) => entry === id).length, 1);
@@ -282,7 +280,7 @@ test('missing required Node and main-realm factories still fail manifest materia
     () => resolveRuntimeManifest({ profileId: 'production', nodeSafeOnly: true, systemLookup: nodeTable }),
     /missing system "actions" for init order/,
   );
-  const presentation = createPresentationRegistry({ state: createGameState(23), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
+  const presentation = createPresentationRegistry({ state: createGameState(23), bus: createBus(), helpers: {} });
   for (const id of ['lastShiftPrompt', 'ilexArkPrompt', 'towlineTablePrompt']) {
     const browserTable = getNodeSystemFactoryTable();
     for (const system of presentation.systems) browserTable.set(system.name, system);

@@ -8,7 +8,6 @@
 
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../../src/runtime/nodeSystemFactoryTable.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../../src/data/featureFlags.js';
 import { applyCombatLabSetup } from '../../src/ui/sandbox/sandboxSetup.js';
 import { validateCombatLabSetup } from '../../src/contracts/combatLabSetupSchema.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules } from '../../src/systems/ships.js';
@@ -55,10 +54,7 @@ if (econ0 && typeof econ0.newGame === 'function') econ0.newGame();
 world.enterSector('sector_helios_prime', {});
 bus.emit('game:started', {});
 {
-  const prev = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime?.config?.features);
-  try { await runtime.getSystem('physics').prepareBackend(state, { reset: true }); }
-  finally { restoreFeatureMaps(prev); }
+  await runtime.getSystem('physics').prepareBackend(state, { reset: true });
 }
 runtime.runTicks(60, DT);
 

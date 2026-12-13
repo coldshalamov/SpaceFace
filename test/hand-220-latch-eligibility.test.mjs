@@ -79,7 +79,6 @@ test('B025 a just-destroyed hostile latches, is towed, releases with earned spee
   const { createCombatCatalog, ensureCombatState } = await import('../src/combat/runtime.js');
   const { createSg02DynamicBodyOwner } = await import('../src/core/sg02DynamicBodyOwner.js');
   const { writePhysicsControl } = await import('../src/core/physicsAuthority.js');
-  const { PRODUCTION_FEATURES } = await import('../src/runtime/runtimeProfiles.js');
 
   const DT = 1 / 60;
   const player = body(1, 'ship', 0, 0, { radius: 8, mass: 120 });
@@ -110,7 +109,6 @@ test('B025 a just-destroyed hostile latches, is towed, releases with earned spee
   const state = {
     mode: 'flight', tick: 100, simTime: 100 / 60, seed: SEED, rng: mulberry32(SEED),
     playerId: player.id,
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: 'sector_helios_prime' },
     entities: new Map([[player.id, player], [wreck.id, wreck], [victim2.id, victim2]]),
     entityList: [player, wreck, victim2],

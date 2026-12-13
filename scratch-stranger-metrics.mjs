@@ -43,8 +43,6 @@ import { factionPresence } from './src/systems/factionPresence.js';
 import { npcJobsRuntime } from './src/systems/npcJobsRuntime.js';
 import { onboarding } from './src/systems/onboarding.js';
 import { NEW_GAME } from './src/data/newGameDefaults.js';
-import { COMBAT_FLAGS, MASSLINE2_FLAGS, TRAVEL_FLAGS } from './src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from './src/runtime/runtimeProfiles.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from './src/systems/ships.js';
 import { createPlaythroughLedger } from './scripts/lib/bench/playthroughLedger.mjs';
 import { createStrangerPilot, createServices } from './scripts/lib/bench/playthroughStrangerPilot.mjs';
@@ -71,9 +69,6 @@ const { state, bus, registry } = sim;
 
 state.mode = 'flight';
 state.settings.gameplay.runtimeProfile = 'production';
-Object.assign(COMBAT_FLAGS, PRODUCTION_FEATURES.combat);
-Object.assign(MASSLINE2_FLAGS, PRODUCTION_FEATURES.massline2);
-Object.assign(TRAVEL_FLAGS, PRODUCTION_FEATURES.travel);
 state.settings.gameplay.physicsBackend = 'rapier-dynamic';
 state.settings.gameplay.flightBackend = 'v3';
 state.settings.gameplay.aiBackend = 'sg06-tactical';

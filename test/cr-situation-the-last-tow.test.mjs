@@ -34,10 +34,10 @@ function recordKill(host, pos, label = 'Sable Run') {
   const victim = host.spawnShip({ hullId: 'ship_mule', pos, factionId: 'faction_mts', team: 1 });
   victim.data.name = label;
   victim.alive = false;
-  host.withFeatures(() => host.bus.emit('entity:killed', {
+  host.bus.emit('entity:killed', {
     id: victim.id, killerId: KILLER_ID, type: 'ship', victimClass: 'hauler',
     factionId: victim.factionId, pos: { ...victim.pos }, sectorId: SECTOR, label,
-  }));
+  });
   return victim;
 }
 
@@ -92,9 +92,9 @@ const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => o
 const kill = (h, id, byPlayer = true) => {
   const e = h.ent(id);
   e.alive = false;
-  h.host.withFeatures(() => h.bus.emit('entity:killed', {
+  h.bus.emit('entity:killed', {
     id, killerId: byPlayer ? h.state.playerId : 999999, type: 'ship', pos: { ...e.pos },
-  }));
+  });
 };
 
 test('the last tow is registered as an aftermath retrieval beat', () => {
@@ -242,9 +242,9 @@ test('haul a latched pod to the detail\'s line and the hand-back fee pays on the
     const rec = w.pods[0];
     const pod = h.ent(rec.podId);
     // The player tethers the pod (the ordinary tow verb) and brings it to the tug.
-    h.host.withFeatures(() => h.bus.emit('tether:attached', {
+    h.bus.emit('tether:attached', {
       targetId: pod.id, byPlayer: true, pos: { ...pod.pos },
-    }));
+    });
     h.host.step(6);
     assert.ok(w.latched.includes(pod.id), 'the detail marked the player\'s line on the pod');
     // Deliver it inside the hand-back reach.

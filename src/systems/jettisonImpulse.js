@@ -6,7 +6,7 @@
 // chasing you and scooping your ore.
 //
 // Listens to the additive `cargo:jettisoned` seam (cargo.js emits it unconditionally; the event
-// itself is not state and nothing in the sim harness subscribes). Flag-gated; player-only.
+// itself is not state and nothing in the sim harness subscribes). Player only.
 import { COMMODITY_BY_ID as MASS_BY_ID } from '../data/commodities.js';
 
 const JETTISON_EJECT_SPEED = 60;   // wu/s the dumped mass is "pushed" backward at
@@ -69,9 +69,7 @@ export const jettisonImpulse = {
 
     const qty = Math.max(0, Number(payload.amount) || 0);
     if (!(qty > 0)) return;
-    // The kick's audio is the dump's voice, not the kick's: any real dump speaks, even a token
-    // one whose dv is below the physical-kick floor (otherwise small gas dumps are fully silent
-    // on routes where this flag is on and the audioSystem's own handler is gated off).
+    // Emit the cue even for a dump below the physical kick threshold.
     this.bus.emit('audio:cue', { id: 'massline.jettisonKick' });
     const def = MASS_BY_ID.get(payload.commodityId);
     const unitMass = def && Number.isFinite(def.massPerU) ? def.massPerU : 0.5;

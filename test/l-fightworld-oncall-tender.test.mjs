@@ -12,7 +12,6 @@ import { combat } from '../src/systems/combat.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { NPC_JOB_KIND } from '../src/systems/npcJobs.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const DRIVE = 'subsystem_drive';
 const SECTOR = 'sector_helios_prime';
@@ -251,7 +250,7 @@ function scavengerSim() {
     seed: 4242,
     systems: [physics, combat, npcJobsRuntime],
     updateOrder: [npcJobsRuntime, physics, combat],
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   sim.state.mode = 'flight';
   sim.state.world.currentSectorId = SCAV_SECTOR;

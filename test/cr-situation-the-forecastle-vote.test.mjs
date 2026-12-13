@@ -73,17 +73,17 @@ const memory = (h) => h.state.story.depthProgramEncounters.completed[SHAPE];
 const voices = (h) => h.events.filter((e) => e.name === 'encounter:voice').map((e) => e.p.text).join('\n');
 const moralDebts = (h) => (h.state.story.moralMemory && h.state.story.moralMemory.debts) || {};
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
-const choose = (h, id) => h.host.withFeatures(() => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id }));
+const choose = (h, id) => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id });
 const kill = (h, id, byPlayer = true) => {
   const e = h.ent(id);
   e.alive = false;
-  h.host.withFeatures(() => h.bus.emit('entity:killed', {
+  h.bus.emit('entity:killed', {
     id, killerId: byPlayer ? h.state.playerId : 999999, type: 'ship', pos: { ...e.pos },
-  }));
+  });
 };
-const hit = (h, id) => h.host.withFeatures(() => h.bus.emit('combat:damage', {
+const hit = (h, id) => h.bus.emit('combat:damage', {
   attackerId: h.state.playerId, targetId: id, applied: 20,
-}));
+});
 /** A real player line through the shared kernel — the attachment table the encounter reads. */
 function playerLatch(h, hullId) {
   const kernel = getCombatKernel({ state: h.state, bus: h.bus });
@@ -91,10 +91,10 @@ function playerLatch(h, hullId) {
     defId: 'tether_standard', ownerId: h.state.playerId, targetId: hullId,
   });
   const att = made && made.ok === true ? made.attachment : null;
-  h.host.withFeatures(() => h.bus.emit('tether:attached', {
+  h.bus.emit('tether:attached', {
     targetId: hullId, actorId: h.state.playerId, byPlayer: true,
     attachmentId: att ? att.id : null,
-  }));
+  });
   return att;
 }
 function stubLatch(h, hullId) {

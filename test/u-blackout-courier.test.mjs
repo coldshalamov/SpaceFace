@@ -195,11 +195,11 @@ function flyBesideCourier(h, { speed = 240, arrivedWu = 85, maxTicks = 9000 } = 
 
 /** The active player-owned kernel attachment on the courier, if the line is on her. */
 function kernelLineOnCourier(h) {
-  return h.host.withFeatures(() => {
+  return (() => {
     const kernel = getCombatKernel({ state: h.state, bus: h.bus });
     const rows = (kernel && kernel.attachments && kernel.attachments.listForEntity(h.w.courierId)) || [];
     return rows.find((a) => a && a.state === 'active' && a.ownerId === h.state.playerId) || null;
-  });
+  })();
 }
 
 /**

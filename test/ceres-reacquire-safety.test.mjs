@@ -1,12 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {restore,capture,pose} from './ceres-reacquire-harness.mjs';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
 import {stepCeresWorkfleet,clearCeresWorkfleetControls,syncCeresWorkfleetActivity,consumeCeresBreakerControl,consumeCeresHeadControl} from '../src/systems/ceresWorkfleet.js';
-const prior=snapshotFeatureMaps();let wire;
-test.before(async()=>{applyFeatureConfigToMaps(PRODUCTION_FEATURES);const h=await restore(JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url))));try{for(let i=0;i<9000;i++){h.sim.step();if(h.job().phase==='reacquire'&&h.job().reacquire?.leg==='approach'){wire=capture(h);break;}}assert.ok(wire);}finally{h.close();}});
-test.after(()=>restoreFeatureMaps(prior));
+let wire;
+test.before(async()=>{const h=await restore(JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url))));try{for(let i=0;i<9000;i++){h.sim.step();if(h.job().phase==='reacquire'&&h.job().reacquire?.leg==='approach'){wire=capture(h);break;}}assert.ok(wire);}finally{h.close();}});
 const blocked=h=>h.job().blockedReason?.startsWith('reacquire-');
 function obstacle(h,{ahead=3.7,side=55}={}){const b=h.b.breaker;return h.sim.spawn({type:'wreck',alive:true,hull:100,collides:true,pos:{x:b.pos.x+side,z:b.pos.z+90+ahead},vel:{x:0,z:0},rot:0,mass:100,radius:2,data:{worldRecordId:'proof:reacquire-obstacle'},physicsBody:{schemaVersion:1,dynamic:false,mass:100,radius:2,shape:'ball',useMeasuredSkin:false,material:'wreck'}});}
 test('late full-compound obstruction brakes, holds without creating a tow, and resumes after clearance',async()=>{const h=await restore(wire);try{

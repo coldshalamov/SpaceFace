@@ -10,14 +10,9 @@ import { towlineTable, towlineCrewPresentation } from '../src/systems/towlineTab
 import { TOWLINE_TABLE as C, TOWLINE_MEMBERS } from '../src/data/towlineTable.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../src/data/collisionProxyManifests.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { validateMotionBank } from '../src/contracts/motionBank.js';
 import { createTowlineTableVisualDriver, TOWLINE_MOTION_NODES } from '../src/render/towlineTableVisuals.js';
 
-let flags;
-test.before(() => { flags = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES); });
-test.after(() => restoreFeatureMaps(flags));
 const near = (a, b) => assert(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 const angle = (node, axis) => new THREE.Euler().setFromQuaternion(node.quaternion)[axis];
 

@@ -182,9 +182,7 @@ test('real settled voyage, capped reward and first harvest survive production Sa
   const { makeShipEntitySpec }=await import('../src/systems/ships.js');
   const { ILEX_START }=await import('../src/data/ilexArk.js');
   const { resolveCollisionProxyManifest,resolveDockAnchor }=await import('../src/data/collisionProxyManifests.js');
-  const { snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps }=await import('../src/data/featureFlags.js');
-  const flags=snapshotFeatureMaps(),runtime=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:804});
-  applyFeatureConfigToMaps(runtime.config.features);
+  const runtime=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:804});
   try {
     const s=runtime.state,world=runtime.getSystem('world'),owner=runtime.getSystem('ilexArk'),econ=runtime.getSystem('economy');
     s.mode='flight';s.ui.screenStack=[];s.settings.gameplay.physicsBackend='legacy';runtime.getSystem('ships').newGame();
@@ -211,9 +209,8 @@ test('real settled voyage, capped reward and first harvest survive production Sa
     assert.equal(save.loadEnvelope(save.serialize('ilex-greenhouse-after-crop')),true);
     const returned=reply(transport().land(s));assert.match(returned,/first harvest added 48u Provisions/);
     assert.match(returned,/current availability.*already have been traded/);assert.match(returned,/credited you 5 cr/);
-  } finally {runtime.dispose();restoreFeatureMaps(flags);}
+  } finally {runtime.dispose();}
 });
-
 
 test('foreign or future settlements and forged committed receipt identities fail closed', () => {
   const base=settled(['vault_2']);commitHarvest(base);

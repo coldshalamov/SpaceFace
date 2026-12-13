@@ -11,7 +11,6 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { createBus } from '../src/core/eventBus.js';
 import { getPropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { mulberry32 } from '../src/core/rng.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   MONOFILAMENT_BLADE_TAUT_RATIO,
   vfx,
@@ -109,7 +108,7 @@ function setupSwing(options = {}) {
     entities,
     entityList,
     input: { actions: { tetherFire: false, tetherCut: false, reelDelta: 0, massline: null } },
-    runtime: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtime: { profileId: 'production' },
     combat: null,
   };
   ensureCombatState(state);

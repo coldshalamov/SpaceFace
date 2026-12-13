@@ -6,12 +6,10 @@ import { isNinthMouthBodyEligible, ninthMouthRoleForRecord } from '../src/world/
 import { domKeyEvent } from '../src/systems/input.js';
 import { CERES_NINTH_MOUTH as CUT, worldPoint, localPoint } from '../src/data/ceresNinthMouth.js';
 import { ceresNinthMouthStatus } from '../src/systems/ceresNinthMouth.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { masslineFlightRead } from '../src/ui/masslineCadenceReadout.js';
 const clone=v=>JSON.parse(JSON.stringify(v));
 async function scene() {
  const rt=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:47});
- applyFeatureConfigToMaps(rt.config.features);
  const s=rt.state;s.mode='flight';s.run.kind='adventure';s.ui.screenStack=[];s.world.currentSectorId=CUT.sectorId;
  rt.getSystem('ships').newGame();
  const p=rt.spawn(makeShipEntitySpec('ship_pelican',{isPlayer:true,player:s.player,team:0,pos:worldPoint({x:-900,z:0}),fittings:[]}));
@@ -30,12 +28,11 @@ async function scene() {
  return {rt,s,p,physics,input,step,key,entity,jobs:rt.getSystem('npcJobsRuntime')};
 }
 
-
 // This pilot writes raw keys only. Native physics owns every displacement after
 // the single outside-pocket fixture in scene(). A slow Line pull followed by a
 // released coast is deliberate: payloads in vacuum do not acquire fake drag.
 test('earned original lamp Seat, original barge rescue, Continue and sector return',async t=>{
- const features=snapshotFeatureMaps();let r;
+ let r;
  try {
   r=await scene();const {rt,s,p,key,step,input,entity,physics,jobs}=r;
   const timing={arrival:s.simTime};let lamp=entity('lamp:0');const original={id:lamp.id,life:lamp.occupantGeneration,identity:lamp.data.ninthMouthIdentity,pos:{...lamp.pos}};
@@ -145,5 +142,5 @@ test('earned original lamp Seat, original barge rescue, Continue and sector retu
   assert.deepEqual(s.npcJobs.ceresNinthMouth.rescue,receipt);assert.equal(events.length,1);assert.equal(entity('lamp:0').data.ninthMouthInstalled,true);
   for(const role of [...CUT.definitions.map(d=>d.role),'barge']){assert.equal(ninthMouthRoleForRecord(s.world.records.byId[CUT.id+':'+role]),role);assert.equal(isNinthMouthBodyEligible(entity(role)),true);assert.equal(s.entityList.filter(e=>e.alive&&e.data?.ninthMouthRole===role).length,1);}
   t.diagnostic('One original lamp seated, original barge rescued once, full Continue and sector return preserved both. Other two lamps remain loose originals.');
- }finally{r?.rt.dispose();restoreFeatureMaps(features);}
+ }finally{r?.rt.dispose();}
 });

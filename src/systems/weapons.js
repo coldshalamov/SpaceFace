@@ -210,7 +210,7 @@ const MISSILE_SEEKER_CONE = 100 * RAD;   // seeker half-cone off the missile's h
 const MISSILE_SEEKER_RANGE = 2000;       // wu — beyond this the seeker can't hold the solution
 const MISSILE_COAST_DRAG = 16;           // wu/s^2 gentle speed bleed after burnout
 
-// Cloak interplay (flag massline2.cloak — "cloak is a verb"): a target that goes dark cannot hold
+// A cloaked target that goes dark cannot hold
 // what it had. A held/held-building lock bleeds out over CLOAK_LOCK_DROP_S — a short hold that
 // reads like the seeker head losing the emitter, not a snap — and an in-flight homing round loses
 // turn authority over CLOAK_SEEKER_DROP_S before adopting the chaff vocabulary (diverted + a stale
@@ -1386,7 +1386,7 @@ export const weapons = {
     // for racks that author no time — starting there silently ignored slower authored locks.
     if (!Number.isFinite(lockTimeS)) lockTimeS = 1.2;
     if (!needsLock) { combat.lockProgress = 0; combat.lockTarget = null; combat.lockTargetGeneration = null; return; }
-    // Cloak interplay (flag massline2.cloak): a target dark to THIS shooter cannot grow a lock and
+    // A cloaked target dark to THIS shooter cannot grow a lock and
     // bleeds a held one over CLOAK_LOCK_DROP_S — a bounded hold, not a snap. Inside the ring (or
     // under a scanner burn) the lock behaves exactly as before. One gate, player and NPC alike.
     const darkened = !!tgt && cloakHidesEntityFrom(state, e, tgt);
@@ -1493,7 +1493,7 @@ export const weapons = {
         : (d.targetId != null ? this.helpers.getEntity(d.targetId) : null);
       // A recycled entity id is not yesterday's target. The round stays a physical body.
       if (tgt && !guidanceAcceptsTarget(d, tgt)) tgt = null;
-      // Cloak interplay (flag massline2.cloak): a target dark to THIS seeker bleeds its tracking
+      // A cloaked target dark to THIS seeker bleeds its tracking
       // quality — turn authority scales down over CLOAK_SEEKER_DROP_S (ECM-style bleed on
       // data.turnRate), then the round adopts the chaff vocabulary: diverted onto a divertPos
       // snapshot of the last fix, residual turn authority only. No snap-off, no instant re-lock —
@@ -2818,8 +2818,8 @@ export const weapons = {
     return n;
   },
 
-  // Per-tick vector-mine lifecycle: expire → arm → proximity trigger. Strict no-op in the golden
-  // (flag pinned OFF). Proximity is a linear scan of the ship index, NOT a broadphase/spatial-hash
+  // Per-tick vector-mine lifecycle: expire → arm → proximity trigger.
+  // Proximity is a linear scan of the ship index, NOT a broadphase/spatial-hash
   // query (perf-budget constraint), and touches only mine.data — no entity motion is written here.
   _tickVectorMines(dt, state) {
     const list = liveVectorMineList(state);

@@ -14,7 +14,6 @@ import { ships, makeShipEntitySpec } from '../src/systems/ships.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { PRODUCTION_FEATURES, applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { world as worldOwner } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
@@ -232,14 +231,12 @@ test('native recovery cancellation releases its own line and resumes the same dr
 });
 
 test('the actual starter Hitch recovers Morrowlight with ordinary Flight V3 input and its standard native tow', async () => {
-  const flags = snapshotFeatureMaps();
   let sim, native;
   try {
-    applyFeatureConfigToMaps(PRODUCTION_FEATURES);
     sim = createSimulation({ seed: 34310,
       systems: [physics, combat, cargo, economy, stationServices, ships, flightV3, tetherGameplay, salvageTender],
       updateOrder: [combat, flightV3, salvageTender, physics, tetherGameplay, cargo, economy, stationServices],
-      runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES } });
+      runtimeConfig: { profileId: 'production' } });
     const { state } = sim;
     state.mode = 'flight'; state.world.currentSectorId = NEW_GAME.startingSectorId;
     state.player.credits = NEW_GAME.credits;
@@ -282,7 +279,7 @@ test('the actual starter Hitch recovers Morrowlight with ordinary Flight V3 inpu
     assert.ok(minimumGap > body.radius + player.radius, 'the recovery does not rely on ramming the light starter');
   } finally {
     for (const system of [...(sim?.registry.systems || [])].reverse()) system.destroy?.();
-    native?._sg02?.dispose?.(); sim?.dispose(); restoreFeatureMaps(flags);
+    native?._sg02?.dispose?.(); sim?.dispose();
   }
 });
 
@@ -794,7 +791,6 @@ test('cold Continue restores an in-flight tow and its original native rack cargo
     assert.deepEqual(pod.data.cargoManifest, expected.manifest);
   } finally { cold.close(); }
 });
-
 
 function presentationFixture() {
   const row = freshSalvageTender();

@@ -13,17 +13,12 @@ import { ALIEN_SITES } from '../src/data/alienEcology.js';
 import { WARM_FREIGHTER_HOST as C, warmFreighterAssetToLocal, warmFreighterCollisionModel, warmFreighterWorldScale } from '../src/data/warmFreighter.js';
 import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { sectorGlobalOrigin, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { fitPackagedGroup, wreckPackagedFile } from '../src/render/visualFactory.js';
 import { BORROWED_VOICE, BORROWED_VOICE_RECORDERS } from '../src/data/borrowedVoice.js';
 import { witnessLineOfSight } from '../src/combat/lineOfSight.js';
 
-const previous = snapshotFeatureMaps();
-test.before(() => applyFeatureConfigToMaps(PRODUCTION_FEATURES));
-test.after(() => restoreFeatureMaps(previous));
 function boot(saved = null) {
   const modules = { physics, combat, mining, aftermathWrecks };
   const sim = createSimulation({ seed: 47,

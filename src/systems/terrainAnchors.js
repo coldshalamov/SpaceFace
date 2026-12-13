@@ -13,7 +13,6 @@
 // resolution releases its ownership. The final owner schedules the engine's ordinary despawnAt
 // sweep after a short aftermath window. No spawnBudget interaction (that ledger counts SHIP slots).
 // A long TTL remains only as orphan/fizzle insurance. Deterministic: own seeded stream.
-// Flag-gated; not in the sim harness; encounterDirector itself is untouched.
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { withBankStone } from '../core/surfaceContact.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';

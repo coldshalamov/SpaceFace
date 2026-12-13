@@ -20,8 +20,7 @@
 //      same solution mirror the throw diamond reads, so there is exactly one release authority.
 //
 // Reads only: state.massline2.*, state.player.tether, entities, helpers.worldToScreen. Writes
-// nothing but its own DOM. Runs late in UPDATE_ORDER; every update exits immediately when the
-// master flag is off or the DOM is absent (headless-safe by construction).
+// nothing but its own DOM. Runs late in UPDATE_ORDER; updates exit immediately when the DOM is absent.
 import { ensureStyle } from './kit/style.js';
 import { setAttr, setClass, setCssVar, setStyle, setText } from './kit/bind.js';
 import { createSelectorRects } from './hudAvoidRects.js';
@@ -2418,7 +2417,7 @@ export const masslineHud = {
     if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
     this._lineLoad = null;
     // The panel gates itself on tether.active, not on flight/docked — hide it explicitly here so
-    // it never outlives the flight HUD (docked, flag off, dead player). hide() keeps the
+    // it never outlives the flight HUD (docked or dead player). hide() keeps the
     // readout's JS-side last-value caches authoritative.
     if (this._cadenceReadout) this._cadenceReadout.hide();
   },

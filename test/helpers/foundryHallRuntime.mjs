@@ -3,7 +3,6 @@
 // FOUNDRY-HALL-1 tests so they prove the hall on the real authority, not on a fake.
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../../src/runtime/nodeSystemFactoryTable.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 import { stuntGrammar } from '../../src/systems/stuntGrammar.js';
 import { SWARM_RULESET } from '../../src/data/swarmMode.js';
@@ -42,10 +41,7 @@ export async function bootFoundrySwarm({ seed = 4242, hullId = 'ship_hornet', st
   }));
   state.playerId = player.id;
   const physics = runtime.getSystem('physics');
-  const prev = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
   const ready = await physics.prepareBackend(state, { reset: true });
-  restoreFeatureMaps(prev);
   if (ready !== true) throw new Error('Rapier backend failed to initialize');
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: SWARM_RULESET, seed, arenaId: 'helios_core', startWave });
   bus.emit('run:loadoutReady', {});

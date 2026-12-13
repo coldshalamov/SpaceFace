@@ -16,8 +16,6 @@ import { ilexVaultSocket } from '../src/data/ilexArkBody.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../src/data/collisionProxyManifests.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { ilexArkPrompt } from '../src/ui/ilexArkPrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 import * as THREE from 'three';
@@ -25,7 +23,6 @@ import { collectEntityVitals } from '../src/runtime/laneSimulationService.js';
 import { applyEntityVitals, createReadModel } from '../src/sim/runtime/simReadModel.js';
 import { createIlexArkVisualDriver, ILEX_VAULT_NODES } from '../src/render/ilexArkVisuals.js';
 
-let previous;test.before(()=>{previous=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});test.after(()=>restoreFeatureMaps(previous));
 test('recovery offer follows any original loose vault after carrier separation and Continue',()=>{
   const h=fixture();try{
     h.accept();h.system.sever('vault_1');h.system.sever('vault_5');h.system._materialize();

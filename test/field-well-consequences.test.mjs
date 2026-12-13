@@ -8,12 +8,10 @@ import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fiel
 import { planetRuntime } from '../src/systems/planetRuntime.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { FIELD_MAX_ACCEL, WELL_GRIND } from '../src/data/fields.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 
 const OFF = { grindPriming: false, exitHitstun: false }, DT = 1 / 60;
 export function fieldConsequenceFixture(owner = fields) {
-  const prior = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
   const sim = createSimulation({ seed: 4409, systems: [owner], updateOrder: [] });
   const state = sim.state; state.mode = 'flight'; state.input.actions = {};
   const f = sim.registry.get('fields'), events = [];
@@ -43,7 +41,7 @@ export function fieldConsequenceFixture(owner = fields) {
   return { sim, state, f, events, spawn, player, register, tick,
     hits: () => events.filter(e => e.name === 'combat:hitstunImpulse'),
     grinds: () => events.filter(e => e.name === 'well:grind'),
-    close() { sim.dispose(); restoreFeatureMaps(prior); } };
+    close() { sim.dispose(); } };
 }
 const fixture = fieldConsequenceFixture;
 function near(a, b, message) { assert(Math.abs(a - b) < 1e-10, `${message}: ${a} != ${b}`); }

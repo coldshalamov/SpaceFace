@@ -21,7 +21,7 @@ test('worker presentation loads its real registry without importing the native p
     const { createGameState } = await import(new URL('src/core/gameState.js', root));
     const { createBus } = await import(new URL('src/core/eventBus.js', root));
     const { installSimCommandSink } = await import(new URL('src/core/simLaneCommands.js', root));
-    const ctx = { state: createGameState(47), bus: createBus(), helpers: {}, simLane: 'worker', applyRuntimeFeatures: false };
+    const ctx = { state: createGameState(47), bus: createBus(), helpers: {}, simLane: 'worker' };
     const registry = createPresentationRegistry(ctx);
     assert.equal(registry.systems.some(system => system.name === 'physics'), false);
     const commands = [];

@@ -172,7 +172,7 @@ for (const kind of ['normal', 'throw_from', 'failed_admission']) test('canonical
       assert.equal(toCalls, 1);
       assert.equal(to.data.ai.activity, null);
     });
-    assert.equal(h.withFeatures(() => port.request({
+    assert.equal(port.request({
       version: AI_CONTRACT_VERSION,
       entityId: to.id,
       tick: h.state.tick,
@@ -183,7 +183,7 @@ for (const kind of ['normal', 'throw_from', 'failed_admission']) test('canonical
       },
       torqueYaw: 0,
       reason: 'camp:lease'
-    })), true);
+    }), true);
     const owner = {
       state: h.state,
       bus: h.bus,
@@ -213,7 +213,7 @@ for (const kind of ['normal', 'throw_from', 'failed_admission']) test('canonical
       assert.equal(toCalls, 1);
       assert.equal(freightCalls, 2);
       assert.equal(events, 1);
-      h.withFeatures(() => ports.update(1 / 60, h.state));
+      ports.update(1 / 60, h.state);
       const command = consumePhysicsCommand(to);
       assert.equal(Math.hypot(command?.control?.force?.x || 0, command?.control?.force?.z || 0), 0);
       assert.equal(h.state.playerId, to.id);
@@ -263,7 +263,7 @@ test('capture cancels only its receipt and preserves foreign control and queued 
     port.claimActivity(e, e.data.ai.activity, {
       onCapture: () => calls++
     });
-    assert.equal(h.withFeatures(() => port.request({
+    assert.equal(port.request({
       version: AI_CONTRACT_VERSION,
       entityId: e.id,
       tick: h.state.tick,
@@ -274,8 +274,8 @@ test('capture cancels only its receipt and preserves foreign control and queued 
       },
       torqueYaw: 0,
       reason: 'camp:lease'
-    })), true);
-    h.withFeatures(() => ports.update(1 / 60, h.state));
+    }), true);
+    ports.update(1 / 60, h.state);
     const release = port.captureActivity(e);
     e.data.ai.activity = {
       kind: 'transit',

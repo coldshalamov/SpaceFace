@@ -229,10 +229,7 @@ test('a trap-fired stroke never bites the pilot; the ambient cycle still may', (
 
 test('what the press crushes follows the freshest impulse record and names the press on the receipt', async () => {
   const { combat } = await import('../src/systems/combat.js');
-  const { applyFeatureConfigToMaps, PRODUCTION_FEATURES, restoreFeatureMaps, snapshotFeatureMaps } = await import('../src/data/featureFlags.js');
-  const previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
+  {
     const state = createGameState(4242);
     state.simTime = 30;
     state.tick = 1800;
@@ -317,8 +314,6 @@ test('what the press crushes follows the freshest impulse record and names the p
     assert.equal(sprungHit.attackerId, state.playerId,
       'the separate player-thrown body in the bed carries the room-kill credit');
     combatSystem.kernel?.dispose();
-  } finally {
-    restoreFeatureMaps(previousFlags);
   }
 });
 
@@ -486,7 +481,6 @@ test('the trap waits 3 s into the round and the ambient cycle restarts from the 
   assert.equal(foundryMachinePhase(press, 6, clock), null);
   assert.equal(foundryMachinePhase(press, 10.46, clock).phase, 'warning');
 });
-
 
 test('a stale vx/vz mirror does not hide a fast throw (native velocity is read first)', (t) => {
   const world = bootRoom(t);

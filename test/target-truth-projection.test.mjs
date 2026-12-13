@@ -6,7 +6,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import {
   createAutoTargetRuntime,
   resolvePlayerGunTarget,
@@ -24,8 +23,6 @@ import {
 } from '../src/combat/targetIdentity.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
 import { laneInputWrite } from '../src/core/simLaneCommands.js';
-
-applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
 const RAW = 0.7; // the cursor's own aim angle, which only an overriding owner may change
 

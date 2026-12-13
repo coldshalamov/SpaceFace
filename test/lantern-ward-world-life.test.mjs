@@ -25,7 +25,6 @@ import { lanternWardSceneryProxy } from '../src/world/lanternWardDressing.js';
 import { captureEntityRecord, spawnSpecFromRecord } from '../src/world/worldRecords.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 const DT = 1 / 60, SECTOR = 'sector_helios_prime', anchor = { x: 1680, z: -820 };
 
 async function nativeHarness(seed = 47, restored = null, playerAt = { x: 1590, z: -520 }) {
@@ -357,9 +356,7 @@ test('pause, duplicate tick, malformed state and fabricated receipt cannot advan
 });
 
 test('full Adventure geography keeps the untouched original operation coherent with ordinary traffic and colliders', async () => {
-  const flags = snapshotFeatureMaps();
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 7402 });
-  applyFeatureConfigToMaps(runtime.config.features);
   try {
     const s = runtime.state, ships = runtime.getSystem('ships'), worldOwner = runtime.getSystem('world');
     s.mode = 'flight'; s.ui.screenStack = [];
@@ -396,5 +393,5 @@ test('full Adventure geography keeps the untouched original operation coherent w
     assert.equal(status.history.maintenanceServices, 1, 'the source bearing reaches its actual service face in ordinary geography');
     assert.equal(find('maintenance_part')[0].data.lanternWardCustody.holder, 'service_face');
     assert.equal(find('service_face')[0].data.lanternWardRepaired, true);
-  } finally { runtime.dispose(); restoreFeatureMaps(flags); }
+  } finally { runtime.dispose(); }
 });

@@ -9,9 +9,6 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { masslineThrow, assessTargetTurn } from '../src/systems/masslineThrow.js';
 import { solveThrowSolution } from '../src/combat/tetherFireControl.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
-
-applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
 const PLAYER_ID = 8;
 

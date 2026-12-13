@@ -91,7 +91,6 @@ const sim = createSimulation({
   runtimeManifest,
   runtimeConfig: {
     profileId: runtimeManifest.profileId,
-    features: runtimeManifest.features,
     evidenceClass: runtimeManifest.evidenceClass,
     exclusions: runtimeManifest.exclusions,
   },

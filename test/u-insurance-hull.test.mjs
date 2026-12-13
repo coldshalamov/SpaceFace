@@ -57,7 +57,7 @@ const outcomes = (h) => h.events.filter((e) => e.name === 'encounter:resolved').
 const grants = (h) => h.events.filter((e) => e.name === 'economy:grantCredits').map((e) => e.p.amount);
 const reps = (h) => h.events.filter((e) => e.name === 'faction:repDelta')
   .map((e) => ({ factionId: e.p.factionId, delta: e.p.delta, reason: e.p.reason }));
-const choose = (h, id) => h.host.withFeatures(() => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id }));
+const choose = (h, id) => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id });
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
 
 /** A real player line through the shared kernel — the attachment the encounter reads. */
@@ -67,10 +67,10 @@ function playerLatch(h, hullId) {
     defId: 'tether_standard', ownerId: h.state.playerId, targetId: hullId,
   });
   const att = made && made.ok === true ? made.attachment : null;
-  h.host.withFeatures(() => h.bus.emit('tether:attached', {
+  h.bus.emit('tether:attached', {
     targetId: hullId, actorId: h.state.playerId, byPlayer: true,
     attachmentId: att ? att.id : null,
-  }));
+  });
   return att;
 }
 

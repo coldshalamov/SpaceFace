@@ -65,10 +65,7 @@ const { validateCombatLabSetup } = await import('../src/contracts/combatLabSetup
 const { SURVIVAL_COHORT_TAG, materializeWaveBatch } = await import('../src/systems/waveMaterialization.js');
 const { TECH_NODES } = await import('../src/data/tech.js');
 const { INERTIAL_SHUNT_TUNING } = await import('../src/data/combatDefs.js');
-const { FIELD_FLAGS } = await import('../src/data/fields.js');
-const {
-  snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps,
-} = await import('../src/data/featureFlags.js');
+const {} = await import('../src/data/fields.js');
 
 const BIND = {
   forward: ['KeyW'], brake: ['Digit0'], boost: ['ShiftLeft'],
@@ -483,8 +480,6 @@ async function runCell({ seed }) {
     }
   });
 
-  const prevFieldsEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const deltas = [];
   const ents = [];
   const hostilesN = [];
@@ -492,118 +487,111 @@ async function runCell({ seed }) {
   let aiCensusLines = null;
   let aiBucketCtl = null;
   try {
-    const previousFlags = snapshotFeatureMaps();
-    try {
-      applyFeatureConfigToMaps(runtime.config.features);
-      unlockAllTech(state.player, shipsSys, economySys);
+    unlockAllTech(state.player, shipsSys, economySys);
 
-      const starter = COMBAT_LAB_STARTER_PACKAGES.find((s) => s.id === KIT_ID);
-      const arena = COMBAT_LAB_ARENAS.find((a) => a.id === ARENA_ID);
-      if (!starter) throw new Error(`crowd-stress: unknown kit "${KIT_ID}"`);
-      if (!arena) throw new Error(`crowd-stress: unknown arena "${ARENA_ID}"`);
+    const starter = COMBAT_LAB_STARTER_PACKAGES.find((s) => s.id === KIT_ID);
+    const arena = COMBAT_LAB_ARENAS.find((a) => a.id === ARENA_ID);
+    if (!starter) throw new Error(`crowd-stress: unknown kit "${KIT_ID}"`);
+    if (!arena) throw new Error(`crowd-stress: unknown arena "${ARENA_ID}"`);
 
-      const spawned = runtime.spawn(makeShipEntitySpec(starter.hullId, {
-        isPlayer: true,
-        player: state.player,
-        fittings: [],
-        pos: arena.spawnPos,
-        rot: 0,
-        team: 0,
-      }));
-      state.playerId = spawned.id;
+    const spawned = runtime.spawn(makeShipEntitySpec(starter.hullId, {
+      isPlayer: true,
+      player: state.player,
+      fittings: [],
+      pos: arena.spawnPos,
+      rot: 0,
+      team: 0,
+    }));
+    state.playerId = spawned.id;
 
-      if ((await physicsSys.prepareBackend(state, { reset: true })) !== true) {
-        throw new Error('crowd-stress: physics.prepareBackend did not return true');
-      }
-      instrumentPhysicsInternals(physicsSys, wrap);
-
-      const setup = validateCombatLabSetup({
-        schema: 'spaceface.combatLabSetup.v1',
-        hullId: starter.hullId,
-        loadout: starter.loadout.map((e) => ({ slotIndex: e.slotIndex, defId: e.defId })),
-        enemyPackageId: 'wasp_flight',
-        arenaId: ARENA_ID,
-        seed,
-        wave: 1,
-      });
-      if (!setup.ok || !setup.value) {
-        throw new Error(`crowd-stress: combat lab setup invalid: ${setup.issues && setup.issues[0] && setup.issues[0].message}`);
-      }
-
-      bus.emit('run:beginRequested', { kind: 'survival', ruleset: RULESET, seed, arenaId: ARENA_ID });
-      const fitReceipt = applyCombatLabSetup(ctx, setup.value);
-      if (!fitReceipt || fitReceipt.notFitted.length !== 0) {
-        throw new Error(`crowd-stress: kit did not fit: ${JSON.stringify(fitReceipt && fitReceipt.notFitted)}`);
-      }
-      bus.emit('run:loadoutReady', {});
-
-      const player = () => state.entityList.find((e) => e && e.id === state.playerId) || null;
-      // loadout → arena_intro (120 ticks) → wave_intro (90) → active; the machine's own
-      // phase timers advance it (same as the browser when the intro UI is absent).
-      let guard = 0;
-      while (state.run && state.run.phase !== 'active' && guard++ < 400) {
-        drivePilot({ state, player: player(), inputSys, aim, tick: state.tick | 0 });
-        runtime.step(SIM_DT);
-      }
-      if (!state.run || state.run.phase !== 'active') {
-        throw new Error(`crowd-stress: run never reached active (phase=${state.run && state.run.phase})`);
-      }
-
-      // Force the target wave exactly like the unobserved browser probe: claim the wave
-      // before it as cleared, release live hostiles to the lifetime sweep (the probe does
-      // this — otherwise wave-1 stragglers survive into the measured "wave-15" crowd), let
-      // the machine plan/materialize the real wave, skip the draft.
-      state.run.wave = WAVE - 1;
-      for (const e of state.entities.values()) {
-        if (e && e.alive !== false && e.type === 'ship' && e.id !== state.playerId
-          && e.data && e.data.combat && e.data.combat.hostile !== false) e.alive = false;
-      }
-      bus.emit('run:waveCleared', { wave: WAVE - 1 });
-      let jumped = false;
-      for (let i = 0; i < 2400 && !jumped; i++) {
-        // A null offerId is the draft's own legal skip; a no-op while no draft is open.
-        bus.emit('run:draftPickRequested', { offerId: null });
-        drivePilot({ state, player: player(), inputSys, aim, tick: state.tick | 0 });
-        runtime.step(SIM_DT);
-        if (state.run.phase === 'active' && state.run.wave === WAVE) jumped = true;
-      }
-      if (!jumped) {
-        throw new Error(`crowd-stress: wave ${WAVE} never went active (phase=${state.run.phase} wave=${state.run.wave})`);
-      }
-
-      // Warmup: the spawn schedule and reinforcement ramp fill the room; wrecks accumulate.
-      const topUp = { n: 0 };
-      for (let i = 0; i < WARMUP; i++) {
-        bus.emit('run:draftPickRequested', { offerId: null });
-        drivePilot({ state, player: player(), inputSys, aim, tick: state.tick | 0 });
-        if (i % 30 === 0) topUpShips(ctx, state, seed, topUp);
-        runtime.step(SIM_DT);
-      }
-
-      if (CENSUS) aiCensusLines = aiCensus(state);
-      if (AI_BUCKETS) aiBucketCtl = instrumentAIBuckets(runtime);
-      meterCtl.armed = true;
-      fanoutCtl.armed = true;
-      if (aiBucketCtl) aiBucketCtl.armed = true;
-      for (let i = 0; i < TICKS; i++) {
-        bus.emit('run:draftPickRequested', { offerId: null });
-        drivePilot({ state, player: player(), inputSys, aim, tick: state.tick | 0 });
-        if ((SHIPS > 0) && i % 30 === 0) topUpShips(ctx, state, seed, topUp);
-        const t0 = performance.now();
-        runtime.step(SIM_DT);
-        deltas.push(performance.now() - t0);
-        ents.push(liveEntityCount(state));
-        hostilesN.push(cohortHostiles(state).length);
-        shipsN.push(aiShips(state));
-      }
-      meterCtl.armed = false;
-      fanoutCtl.armed = false;
-      if (aiBucketCtl) aiBucketCtl.armed = false;
-    } finally {
-      restoreFeatureMaps(previousFlags);
+    if ((await physicsSys.prepareBackend(state, { reset: true })) !== true) {
+      throw new Error('crowd-stress: physics.prepareBackend did not return true');
     }
+    instrumentPhysicsInternals(physicsSys, wrap);
+
+    const setup = validateCombatLabSetup({
+      schema: 'spaceface.combatLabSetup.v1',
+      hullId: starter.hullId,
+      loadout: starter.loadout.map((e) => ({ slotIndex: e.slotIndex, defId: e.defId })),
+      enemyPackageId: 'wasp_flight',
+      arenaId: ARENA_ID,
+      seed,
+      wave: 1,
+    });
+    if (!setup.ok || !setup.value) {
+      throw new Error(`crowd-stress: combat lab setup invalid: ${setup.issues && setup.issues[0] && setup.issues[0].message}`);
+    }
+
+    bus.emit('run:beginRequested', { kind: 'survival', ruleset: RULESET, seed, arenaId: ARENA_ID });
+    const fitReceipt = applyCombatLabSetup(ctx, setup.value);
+    if (!fitReceipt || fitReceipt.notFitted.length !== 0) {
+      throw new Error(`crowd-stress: kit did not fit: ${JSON.stringify(fitReceipt && fitReceipt.notFitted)}`);
+    }
+    bus.emit('run:loadoutReady', {});
+
+    const player = () => state.entityList.find((e) => e && e.id === state.playerId) || null;
+    // loadout → arena_intro (120 ticks) → wave_intro (90) → active; the machine's own
+    // phase timers advance it (same as the browser when the intro UI is absent).
+    let guard = 0;
+    while (state.run && state.run.phase !== 'active' && guard++ < 400) {
+      drivePilot({ state, player: player(), inputSys, aim, tick: state.tick | 0 });
+      runtime.step(SIM_DT);
+    }
+    if (!state.run || state.run.phase !== 'active') {
+      throw new Error(`crowd-stress: run never reached active (phase=${state.run && state.run.phase})`);
+    }
+
+    // Force the target wave exactly like the unobserved browser probe: claim the wave
+    // before it as cleared, release live hostiles to the lifetime sweep (the probe does
+    // this — otherwise wave-1 stragglers survive into the measured "wave-15" crowd), let
+    // the machine plan/materialize the real wave, skip the draft.
+    state.run.wave = WAVE - 1;
+    for (const e of state.entities.values()) {
+      if (e && e.alive !== false && e.type === 'ship' && e.id !== state.playerId
+        && e.data && e.data.combat && e.data.combat.hostile !== false) e.alive = false;
+    }
+    bus.emit('run:waveCleared', { wave: WAVE - 1 });
+    let jumped = false;
+    for (let i = 0; i < 2400 && !jumped; i++) {
+      // A null offerId is the draft's own legal skip; a no-op while no draft is open.
+      bus.emit('run:draftPickRequested', { offerId: null });
+      drivePilot({ state, player: player(), inputSys, aim, tick: state.tick | 0 });
+      runtime.step(SIM_DT);
+      if (state.run.phase === 'active' && state.run.wave === WAVE) jumped = true;
+    }
+    if (!jumped) {
+      throw new Error(`crowd-stress: wave ${WAVE} never went active (phase=${state.run.phase} wave=${state.run.wave})`);
+    }
+
+    // Warmup: the spawn schedule and reinforcement ramp fill the room; wrecks accumulate.
+    const topUp = { n: 0 };
+    for (let i = 0; i < WARMUP; i++) {
+      bus.emit('run:draftPickRequested', { offerId: null });
+      drivePilot({ state, player: player(), inputSys, aim, tick: state.tick | 0 });
+      if (i % 30 === 0) topUpShips(ctx, state, seed, topUp);
+      runtime.step(SIM_DT);
+    }
+
+    if (CENSUS) aiCensusLines = aiCensus(state);
+    if (AI_BUCKETS) aiBucketCtl = instrumentAIBuckets(runtime);
+    meterCtl.armed = true;
+    fanoutCtl.armed = true;
+    if (aiBucketCtl) aiBucketCtl.armed = true;
+    for (let i = 0; i < TICKS; i++) {
+      bus.emit('run:draftPickRequested', { offerId: null });
+      drivePilot({ state, player: player(), inputSys, aim, tick: state.tick | 0 });
+      if ((SHIPS > 0) && i % 30 === 0) topUpShips(ctx, state, seed, topUp);
+      const t0 = performance.now();
+      runtime.step(SIM_DT);
+      deltas.push(performance.now() - t0);
+      ents.push(liveEntityCount(state));
+      hostilesN.push(cohortHostiles(state).length);
+      shipsN.push(aiShips(state));
+    }
+    meterCtl.armed = false;
+    fanoutCtl.armed = false;
+    if (aiBucketCtl) aiBucketCtl.armed = false;
   } finally {
-    FIELD_FLAGS.enabled = prevFieldsEnabled;
     try { runtime.dispose(); }
     finally { restoreRapierMethods(); }
   }

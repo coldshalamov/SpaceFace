@@ -7,7 +7,6 @@ import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import { fragileCargo } from '../src/systems/fragileCargo.js';
 import { addCargo } from '../src/systems/cargo.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 
 const POD_MASS = 24;        // real solver mass, above FIELD_COUPLING.refMass (12) → couple 0.5
 const PLAYER_MASS = 12;
@@ -17,13 +16,10 @@ const FRAGILE_ID = 'cmdty_quantum_cores';
 const FRAGILE_QTY = 20;
 
 async function bootRunaway(t) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  t.after(() => restoreFeatureMaps(previous));
   const sim = createSimulation({
     seed: 90210,
     bus: createBus(),
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
     systems: [fields, physics, fragileCargo],
   });
   const { state } = sim;

@@ -10,8 +10,7 @@ import { createPromptDeck } from '../src/ui/promptDeck.js';
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 import { world } from '../src/systems/world.js';
 
-const context = lane => ({ state: createGameState(), bus: createBus(), helpers: {}, simLane: lane,
-  applyRuntimeFeatures: false });
+const context = lane => ({ state: createGameState(), bus: createBus(), helpers: {}, simLane: lane });
 
 test('worker Adventure puts rescue and law decisions on the mounted deck and waits for payment replies', () => {
   const ctx = context('worker'), { bus, state } = ctx;

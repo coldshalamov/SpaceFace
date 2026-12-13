@@ -20,7 +20,6 @@ import { createRunState } from '../src/core/runState.js';
 import { createAdventurePilot } from '../src/data/pilotAdventure.js';
 import { getPilotCard, isPilotCardEligible } from '../src/data/pilotTree.js';
 import { runSession } from '../src/systems/runSession.js';
-import { TRAVEL_FLAGS, applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { survivalDraft } from '../src/systems/survivalDraft.js';
@@ -1603,7 +1602,6 @@ async function goto(rawId) {
   const shot = resolveShot(rawId) || { id: rawId, screen: rawId, backdrop: 'title' };
   const id = shot.screen;
   // Reset mutable overrides between shots.
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   applyBackdrop(shot);
   benchSaves = shot.saves === 'filed' ? createBenchSaveSystem() : null;
   currentShot = shot;
@@ -2136,7 +2134,6 @@ async function mountFlightHud(opts = {}) {
   // The labels the live route was seen to break, held in the still so the shot proves them:
   // a cooling travel drive carrying its break reason, a live FLYBY doctrine tell low over the
   // command deck, a long news headline, and long contact names on a pinned roster.
-  TRAVEL_FLAGS.travelBurn = true;
   state.input.travelDrive = { state: 'cooldown', breakReason: 'disrupted', cap: 0, ceiling: 320 };
   const benchContacts = [
     { id: 11, callsign: 'Relief-Freighter Choir-Tender', team: 1, x: 60, z: -140 },
@@ -2246,7 +2243,6 @@ async function mountFlightHud(opts = {}) {
     // Packet 02 (target truth): a hostile is SELECTED (11, the hexagram bracket) while a second
     // hostile (13) hangs on the player's Massline. The line owns the guns, so the lead pip and the
     // LINE TARGET tag belong on 13 — a confident mark on the selected hull would lie.
-    applyFeatureConfigToMaps(PRODUCTION_FEATURES);
     const selected = state.entities.get(11);
     // The player flies team 1; a hull is hostile only on another non-neutral team, so both are team 3.
     if (selected) { selected.team = 3; selected.data = { ...selected.data, ai: { huntPlayer: true } }; selected.vel = { x: 0, y: 0, z: 0 }; }

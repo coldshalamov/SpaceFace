@@ -10,13 +10,11 @@ import { npcJobsRuntime } from '../../src/systems/npcJobsRuntime.js';
 import { flightV3 } from '../../src/systems/flightV3.js';
 import { ships, makeShipEntitySpec } from '../../src/systems/ships.js';
 import { createChoirReliefBerth, normalizeChoirRelief } from '../../src/systems/choirReliefBerth.js';
-import { PRODUCTION_FEATURES } from '../../src/runtime/runtimeProfiles.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../../src/data/featureFlags.js';
-const flags=snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
 import { economy } from '../../src/systems/economy.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../../src/runtime/authoritativeSystemManifest.js';
 const selected=new Map([['physics',physics],['combat',combat],['npcJobsRuntime',npcJobsRuntime],['flightSlot',flightV3],['ships',ships],['economy',economy]]);
-const sim=createSimulation({seed:2027,systems:PRODUCTION_INIT_ORDER.map(id=>selected.get(id)).filter(Boolean),updateOrder:PRODUCTION_UPDATE_ORDER.map(id=>selected.get(id)).filter(Boolean),runtimeConfig:{profileId:'production',features:PRODUCTION_FEATURES}});
+const sim=createSimulation({seed:2027,systems:PRODUCTION_INIT_ORDER.map(id=>selected.get(id)).filter(Boolean),updateOrder:PRODUCTION_UPDATE_ORDER.map(id=>selected.get(id)).filter(Boolean),runtimeConfig:{profileId:'production'}});
 const s=sim.state; s.mode='flight';s.world.currentSectorId='sector_helios_prime';s.settings.gameplay.physicsBackend='rapier-dynamic';
 const player=sim.spawn(makeShipEntitySpec('ship_kestrel',{team:0,isPlayer:true,player:s.player,pos:{x:0,z:1000}}));s.playerId=player.id;
 const home=sim.spawn({type:'station',pos:{x:0,z:0},radius:80,hull:1000,hullMax:1000,data:{stationId:'station_helios'}});
@@ -42,4 +40,4 @@ try{
  mark('end');console.log(JSON.stringify({minDistance,restarted,departed,maxRemoteDepartures,sameIdentity:r.data.worldRecordId===rid}));
  assert.equal(maxRemoteDepartures,0);assert.notEqual(restarted,null);assert.notEqual(departed,null);assert(departed-restarted>=45-1e-6);assert.equal(r.data.worldRecordId,rid);
  const successorAt=wrecks.choirRelief.nextArrivalAtS;for(let i=0;i<20*60;i++)step();assert.equal(wrecks.choirRelief.runnersDeparted,1);assert.equal(wrecks.choirRelief.nextArrivalAtS,successorAt);assert.equal(s.entityList.filter(e=>e.alive&&e.data?.worldRecordId===rid).length,1);console.log('NATIVE_ONCE_ONLY_20S_PASS');
-}finally{p._disableSg02DynamicAuthority?.();sim.dispose();restoreFeatureMaps(flags);}
+}finally{p._disableSg02DynamicAuthority?.();sim.dispose();}

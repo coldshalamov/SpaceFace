@@ -9,9 +9,6 @@ import { economy } from '../src/systems/economy.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { shipbreakingYard } from '../src/features/shipbreakingYard/runtime.js';
 import { SHIPBREAKING_YARD_SITE as SITE } from '../src/features/shipbreakingYard/layouts.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
-let flags;test.before(()=>{flags=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});test.after(()=>restoreFeatureMaps(flags));
 const DT=1/60,okay=result=>assert.equal(result?.ok,true,result?.reason||JSON.stringify(result));
 // Initial scene and pilot placement are a fixture; all subsequent positions/velocities are native.
 // Explicit owner composition, not rendered full campaign or production update-order acceptance.
@@ -115,5 +112,3 @@ test('starter flies both original sorting loads and returns to a paid stopping p
     assert.equal(yard.deliver('engine', s.shipbreakingYard.revision, job.id).ok, false); assert.equal(s.player.credits, paid);
   } finally { yard.destroy(); native._disableSg02DynamicAuthority?.(); sim.dispose(); }
 });
-
-

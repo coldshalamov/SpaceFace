@@ -202,8 +202,7 @@ test('beam-tender: targeting stays predictable — a nearer rock wins the same a
 
 // --- the ROUTE half: the real input mapping must hand RMB to the beam on a latched casualty ---
 //
-// The production profile seeds massline2.throw = true (src/runtime/runtimeProfiles.js:23), and
-// input.js:1209-1211 steals the mine control whenever isThrowArmPayload claims the latch. A
+// Throw arming steals the mine control whenever isThrowArmPayload claims the latch. A
 // non-hostile casualty must keep RMB as the beam (rope-and-weld); a hostile must still throw.
 
 function makeInputHost() {
@@ -252,7 +251,6 @@ function makeRouteState() {
 }
 
 test('beam-tender route: a latched casualty keeps the beam on F and the weld runs to full', () => {
-  // production profile (runtimeProfiles.js:23)
   const host = makeInputHost();
   const state = makeRouteState();
   const casualty = makeShip(state, 20, { x: 120, z: 0, hull: 300, hullMax: 1000 });

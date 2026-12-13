@@ -5,8 +5,6 @@ import { CERES_WORKFLEET_CONTRACT as C } from '../src/data/ceresWorkfleet.js';
 import { stepCeresWorkfleet, consumeCeresBreakerControl, consumeCeresHeadControl,
   reconcileCeresWorkfleetPresentation } from '../src/systems/ceresWorkfleet.js';
 import { planCeresWorkfleetRecovery } from '../src/systems/ceresWorkfleetRecovery.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { createSimulation } from '../src/core/sim.js';
 import { world } from '../src/systems/world.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
@@ -18,9 +16,6 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 
 const DT=1/60,REASON='moving-load-outside-thrust-budget';
 const clone=value=>JSON.parse(JSON.stringify(value));
-const prior=snapshotFeatureMaps();
-test.before(()=>applyFeatureConfigToMaps(PRODUCTION_FEATURES));
-test.after(()=>restoreFeatureMaps(prior));
 
 // Measured seed48 full production tick22200, ten ticks before its legitimate
 // refusal. Restore these original bodies, advancing only the assessment age to

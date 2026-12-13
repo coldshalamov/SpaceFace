@@ -199,7 +199,6 @@ export const scenario = {
       });
     }
 
-    if (main && main.flagsOff) notes.push(main.flagsOff);
     if (main && main.unmeasuredReason) notes.push(main.unmeasuredReason);
     if (mine && mine.unmeasuredReason) notes.push(`vector mine: ${mine.unmeasuredReason}`);
     if (pulse && pulse.unmeasuredReason) notes.push(`held pulse: ${pulse.unmeasuredReason}`);
@@ -280,18 +279,6 @@ async function runShoveArm(seed, { weaponId, direction, tag, eventTrace, straigh
   });
 
   try {
-    const features = host.runtime && host.runtime.config && host.runtime.config.features;
-    const impulseOn = !!(features && features.combat && features.combat.weaponImpulseConsequences);
-    const tumbleOn = !!(features && features.massline2 && features.massline2.enabled && features.massline2.tumble);
-    if (!impulseOn || !tumbleOn) {
-      host.step(1);
-      return {
-        measured: false,
-        flagsOff: `STOP: production feel flags off (${[!impulseOn && 'weaponImpulseConsequences', !tumbleOn && 'massline2.tumble'].filter(Boolean).join(', ')})`,
-        realPathProof: host.proof(),
-      };
-    }
-
     const player = host.player;
     const spec = makeEnemySpawnSpec('wasp_swarmer', 1, { x: HOSTILE_POS.x, z: HOSTILE_POS.z }, {
       motive: 'motion_lab',
@@ -536,8 +523,6 @@ async function runMineArm(seed, { fire, tag, eventTrace, sampleTick = null }) {
       fittings: fittingsFromDefaultModules('ship_hornet', [MINE_WEAPON_ID]) }],
   });
   try {
-    const flagsOff = readFeelFlagsOff(host);
-    if (flagsOff) return unmeasuredArm(host.proof(), flagsOff);
     host.step(1);
     const player = host.player;
     const dropSpot = predictedMinePos(player);
@@ -604,12 +589,6 @@ async function runPulseArm(seed, { fire, tag, eventTrace }) {
   });
 
   try {
-    const flagsOff = readFeelFlagsOff(host);
-    if (flagsOff) {
-      host.step(1);
-      return { measured: false, flagsOff, realPathProof: host.proof() };
-    }
-
     const player = host.player;
     const victim = spawnSittingWasp(host, { x: PULSE_STANDOFF, z: 0 });
     host.step(1);
@@ -775,14 +754,6 @@ function findVectorMine(state) {
     if (entity && entity.alive && entity.type === 'vectormine') return entity;
   }
   return null;
-}
-
-function readFeelFlagsOff(host) {
-  const features = host.runtime && host.runtime.config && host.runtime.config.features;
-  const impulseOn = !!(features && features.combat && features.combat.weaponImpulseConsequences);
-  const tumbleOn = !!(features && features.massline2 && features.massline2.enabled && features.massline2.tumble);
-  if (impulseOn && tumbleOn) return null;
-  return `STOP: production feel flags off (${[!impulseOn && 'weaponImpulseConsequences', !tumbleOn && 'massline2.tumble'].filter(Boolean).join(', ')})`;
 }
 
 function unmeasuredArm(proof, reason, cruise) {

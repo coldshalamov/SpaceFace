@@ -324,8 +324,6 @@ async function runBrowserLabScenarioInternalBody(canonical, options = {}) {
       profileId: canonical.runtimeProfile === 'focused-lab' ? 'production' : (canonical.runtimeProfile || 'production'),
       seed: canonical.seed,
       systems,
-      // H1: production-profile steps seed process MAPS by default.
-      seedProcessMaps: options.seedProcessMaps,
     });
 
     const state = runtime.state;

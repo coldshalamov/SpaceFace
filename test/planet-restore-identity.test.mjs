@@ -9,11 +9,9 @@ import {world} from '../src/systems/world.js';
 import {npcJobsRuntime} from '../src/systems/npcJobsRuntime.js';
 import {save} from '../src/save/saveSystem.js';
 import {PLANET_SITE} from '../src/data/planets.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 function fixture(t,systems=[fields,planetRuntime]){
- const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);
- const sim=createSimulation({seed:424213,systems,updateOrder:[]});t.after(()=>{sim.dispose();restoreFeatureMaps(prior);});
+
+ const sim=createSimulation({seed:424213,systems,updateOrder:[]});t.after(()=>{sim.dispose();});
  const state=sim.state;state.mode='flight';state.world.currentSectorId=PLANET_SITE.sectorId;
  const owner=sim.registry.get('planetRuntime');owner.update(0,state);
  return{sim,state,owner,rt:state.planet,planet:state.entities.get(state.planet.entityId),witness:state.entities.get(state.planet.witnessId)};
@@ -51,7 +49,7 @@ test('ordinary traffic refresh pairs a replacement collector ID with its actual 
  owner._stepAnvilWork(SIM_DT,f.state);assert.equal(f.state.planet.witnessId,current.id);assert.equal(f.state.planet.witnessGeneration,occupantGenerationOf(current));current.data.stormshiftCollectorOn=true;f.owner._unwind('sector_exit');assert.equal(current.alive,true,'traffic retains its durable worker');assert.equal(current.data.stormshiftCollectorOn,false);
 });
 test('real save/load does not retire foreign convoy or cargo that reused old site IDs',t=>{
- const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);const sim=createSimulation({seed:424213,systems:[world,npcJobsRuntime,traffic,fields,planetRuntime,save]});t.after(()=>{sim.dispose();restoreFeatureMaps(prior);});const s=sim.state;s.mode='flight';const player=sim.spawn({type:'ship',team:0,hull:100,hullMax:100,pos:{x:0,z:0},radius:6,flags:{persistent:true}});s.playerId=player.id;sim.registry.get('world').enterSector(PLANET_SITE.sectorId);sim.step();const oldPlanet=s.entities.get(s.planet.entityId),oldWitness=s.entities.get(s.planet.witnessId);assert(oldPlanet&&oldWitness);
+ const sim=createSimulation({seed:424213,systems:[world,npcJobsRuntime,traffic,fields,planetRuntime,save]});t.after(()=>{sim.dispose();});const s=sim.state;s.mode='flight';const player=sim.spawn({type:'ship',team:0,hull:100,hullMax:100,pos:{x:0,z:0},radius:6,flags:{persistent:true}});s.playerId=player.id;sim.registry.get('world').enterSector(PLANET_SITE.sectorId);sim.step();const oldPlanet=s.entities.get(s.planet.entityId),oldWitness=s.entities.get(s.planet.witnessId);assert(oldPlanet&&oldWitness);
  const saver=sim.registry.get('save'),envelope=saver.serialize('planet-lifetime');assert.equal(saver.loadEnvelope(JSON.parse(JSON.stringify(envelope)),'planet-lifetime'),true);
  const foreignPlanet=s.entities.get(oldPlanet.id),foreignWitness=s.entities.get(oldWitness.id);assert(foreignPlanet&&foreignWitness);assert.notEqual(foreignPlanet,oldPlanet);assert.notEqual(foreignWitness,oldWitness);assert.notEqual(foreignPlanet.type,'planet');assert.equal(foreignPlanet.alive,true);assert.equal(foreignWitness.alive,true);assert.notEqual(occupantGenerationOf(foreignPlanet),occupantGenerationOf(oldPlanet));assert.notEqual(occupantGenerationOf(foreignWitness),occupantGenerationOf(oldWitness));
 });

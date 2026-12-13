@@ -57,7 +57,6 @@ function towHarness({ poolQty = 12 } = {}) {
       aimWorld: { ...load.pos }, aimAngle: 0, turnIntent: 0, moveX: 0, moveZ: 0,
       actions: {}, tetherMode: null,
     },
-    runtime: { features: {} },
     world: { currentSectorId: 'sector_test' },
     entities,
     entityList: [...entities.values()],

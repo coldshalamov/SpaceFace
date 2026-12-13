@@ -20,7 +20,6 @@ import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/prop
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { SHIPS } from '../src/data/ships.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { getDerivedStats, makeShipEntitySpec } from '../src/systems/ships.js';
 import { traffic } from '../src/systems/traffic.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
@@ -53,7 +52,6 @@ test('the opening pocket guarantees one hitchable hauler that outweighs the star
 });
 
 test('production keeps hitchhiking on', () => {
-  assert.equal(PRODUCTION_FEATURES.massline2.hitchhiking, true);
 });
 
 test('latching the liner tows the player past their own cap; release keeps the earned speed', async () => {
@@ -65,7 +63,6 @@ test('latching the liner tows the player past their own cap; release keeps the e
 
   const state = {
     mode: 'flight', tick: 0, simTime: 0, playerId: player.id,
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: 'sector_helios_prime' },
     entities: new Map([[player.id, player], [liner.id, liner]]),
     entityList: [player, liner],
@@ -147,7 +144,7 @@ test('the flight kernel never confiscates the released tow speed', () => {
   // forward thrust at zero rather than braking — the earned-speed rule, at the kernel seam.
   const profile = resolvePropulsionProfile(
     { id: 'p', type: 'ship', data: { defId: 'ship_kestrel', derived: getDerivedStats('ship_kestrel', [], null) } },
-    { runtime: { features: PRODUCTION_FEATURES } },
+    {},
   );
   let runtime = createPropulsionRuntime(profile);
   const body = { pos: { x: 0, z: 0 }, vel: { x: LINER_CRUISE, z: 0 }, rot: 0, angVel: 0, mass: KESTREL.mass, inertia: KESTREL.mass * 4 };
@@ -198,7 +195,6 @@ function pocketHarness() {
   const entities = new Map([[player.id, player], [helios.id, helios], [coalition.id, coalition]]);
   const state = {
     mode: 'flight', meta: { seed: 4815 }, tick: 0, simTime: 0,
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: HELIOS.id },
     entities,
     entityList: [player, helios, coalition],

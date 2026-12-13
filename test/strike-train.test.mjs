@@ -9,8 +9,6 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { physics } from '../src/core/physics.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES, restoreFeatureMaps,
-  snapshotFeatureMaps } from '../src/data/featureFlags.js';
 
 const DT = 1 / 60;
 function hull(id, x, hp = 1500) {
@@ -28,9 +26,6 @@ function hull(id, x, hp = 1500) {
 }
 
 async function train(t, speed, ids = [2, 3, 4], ram = false) {
-  const previous = snapshotFeatureMaps();
-  t.after(() => restoreFeatureMaps(previous));
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const player = hull(1, ram ? 0 : -200);
   const a = ram ? player : hull(ids[0], 0), b = hull(ids[1], 20), c = hull(ids[2], 40, 1);
   if (ram) player.flags.boosting = true;

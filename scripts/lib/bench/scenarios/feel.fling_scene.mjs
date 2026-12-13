@@ -153,12 +153,6 @@ async function runFling(seed, {
     systems: [...systems],
     hulls: [{ hullId: 'ship_kestrel', pos: playerPos, rot: 0, isPlayer: true }],
   });
-  const features = host.runtime && host.runtime.config && host.runtime.config.features;
-  const impulseOn = !!(features && features.combat && features.combat.weaponImpulseConsequences);
-  const tumbleOn = !!(features && features.massline2 && features.massline2.enabled && features.massline2.tumble);
-  if (!impulseOn || !tumbleOn) {
-    return { measured: false, reason: 'production feel flags off', realPathProof: host.proof() };
-  }
 
   const player = host.player;
   const rockEntities = rocks.map((r) => host.spawnObstacle({

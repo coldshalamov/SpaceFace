@@ -365,10 +365,7 @@ test('actual pickup during original jobs reports reserve shortfall before round 
   const { makeShipEntitySpec } = await import('../src/systems/ships.js');
   const { materializeCharonSupply } = await import('../src/world/charonSalvageSupply.js');
   const { sectorLocalToGlobalForSector } = await import('../src/data/sectorCoordinates.js');
-  const { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } = await import('../src/data/featureFlags.js');
-  const flags = snapshotFeatureMaps();
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 4242 });
-  applyFeatureConfigToMaps(runtime.config.features);
   const state = runtime.state, owner = runtime.getSystem('traffic');
   const materialize = owner._materializeAuthoredActivityCast;
   try {
@@ -413,6 +410,6 @@ test('actual pickup during original jobs reports reserve shortfall before round 
     assert.equal(actor.data.jobId, jobId, 'existing round remains owned by its original job');
   } finally {
     owner._materializeAuthoredActivityCast = materialize;
-    runtime.dispose(); restoreFeatureMaps(flags);
+    runtime.dispose();
   }
 });

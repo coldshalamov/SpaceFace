@@ -10,7 +10,6 @@ import { zonesForSector } from '../src/data/sectorZones.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { physics } from '../src/core/physics.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { planeArrests } from '../src/data/encounters/1106-edge-of-order.js';
 
 const SEED = 4242;
@@ -174,7 +173,7 @@ test('on the real Rapier path the plane stops inbound clumps without a fling, an
   const h = makeHarness({
     playerPos: at(scout, 0, 260),
     systems: [spawnBudget, encounterDirector, physics], updateOrder: [spawnBudget, encounterDirector, physics],
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   h.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   const physicsSystem = h.sim.registry.get('physics');

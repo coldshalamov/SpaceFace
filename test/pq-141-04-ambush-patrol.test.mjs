@@ -4,11 +4,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { SIM_DT } from '../src/core/sim.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
@@ -38,16 +33,6 @@ const WATCHED = Object.freeze([
   'combat:damage',
   ...LAW_EVENTS,
 ]);
-
-function withFeatures(runtime, fn) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
-  try {
-    return fn();
-  } finally {
-    restoreFeatureMaps(previous);
-  }
-}
 
 function liveShips(state) {
   return (state.entityList || []).filter((e) => e && e.alive !== false && e.type === 'ship');
@@ -135,7 +120,7 @@ async function bootAmbushRun(seed) {
   if (!physics || typeof physics.prepareBackend !== 'function') {
     throw new Error('PQ-141.04: physics.prepareBackend missing — not the real path');
   }
-  const ready = await withFeatures(runtime, () => physics.prepareBackend(state, { reset: true }));
+  const ready = await physics.prepareBackend(state, { reset: true });
   if (ready !== true) throw new Error('PQ-141.04: SG-02 failed to come up');
 
   const diag = (physics && physics._diag) || {};

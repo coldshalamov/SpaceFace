@@ -64,10 +64,7 @@ const { planWave } = await import('../src/systems/survivalWavePlanner.js');
 const { actIndexForWave, difficultyForWave } = await import('../src/data/survivalActs.js');
 const { normalizeMutators } = await import('../src/systems/survivalMutators.js');
 const { TECH_NODES } = await import('../src/data/tech.js');
-const { FIELD_FLAGS } = await import('../src/data/fields.js');
-const {
-  snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps,
-} = await import('../src/data/featureFlags.js');
+const {} = await import('../src/data/fields.js');
 const { realPathProof } = await import('./lib/bench/realPath.mjs');
 
 // Same bindings the Crucible bench's scripted pilot presses (crucibleBench.mjs:70) — the real
@@ -196,133 +193,124 @@ async function measureWaveCell({ seed, wave }) {
   const physicsSys = runtime.getSystem('physics');
   const combatSys = runtime.getSystem('combat');
 
-  const prevFieldsEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
-    const previousFlags = snapshotFeatureMaps();
-    try {
-      // The feature window the bench wraps its own boot in (crucibleBench.mjs:293-315) — SG-02
-      // must be built with contact capture ON or every contact number is a blank gauge.
-      applyFeatureConfigToMaps(runtime.config.features);
+    // The feature window the bench wraps its own boot in (crucibleBench.mjs:293-315) — SG-02
+    // must be built with contact capture ON or every contact number is a blank gauge.
 
-      unlockAllTech(state.player, shipsSys, economySys);
+    unlockAllTech(state.player, shipsSys, economySys);
 
-      const starter = COMBAT_LAB_STARTER_PACKAGES.find((s) => s.id === KIT_ID);
-      const arena = COMBAT_LAB_ARENAS.find((a) => a.id === ARENA_ID);
-      if (!starter) throw new Error(`probe: unknown kit "${KIT_ID}"`);
-      if (!arena) throw new Error(`probe: unknown arena "${ARENA_ID}"`);
+    const starter = COMBAT_LAB_STARTER_PACKAGES.find((s) => s.id === KIT_ID);
+    const arena = COMBAT_LAB_ARENAS.find((a) => a.id === ARENA_ID);
+    if (!starter) throw new Error(`probe: unknown kit "${KIT_ID}"`);
+    if (!arena) throw new Error(`probe: unknown arena "${ARENA_ID}"`);
 
-      const spawned = runtime.spawn(makeShipEntitySpec(starter.hullId, {
-        isPlayer: true,
-        player: state.player,
-        fittings: [],
-        pos: arena.spawnPos,
-        rot: 0,
-        team: 0,
-      }));
-      state.playerId = spawned.id;
+    const spawned = runtime.spawn(makeShipEntitySpec(starter.hullId, {
+      isPlayer: true,
+      player: state.player,
+      fittings: [],
+      pos: arena.spawnPos,
+      rot: 0,
+      team: 0,
+    }));
+    state.playerId = spawned.id;
 
-      if ((await physicsSys.prepareBackend(state, { reset: true })) !== true) {
-        throw new Error('probe: physics.prepareBackend did not return true — not the real path');
-      }
-      if (realPathProof(runtime).contactCaptureEnabled !== true) {
-        throw new Error('probe: SG-02 was built with contact capture OFF — blank gauge');
-      }
-
-      const setup = validateCombatLabSetup({
-        schema: 'spaceface.combatLabSetup.v1',
-        hullId: starter.hullId,
-        loadout: starter.loadout.map((e) => ({ slotIndex: e.slotIndex, defId: e.defId })),
-        enemyPackageId: 'wasp_flight',
-        arenaId: ARENA_ID,
-        seed,
-        wave: 1,
-      });
-      if (!setup.ok || !setup.value) {
-        throw new Error(`probe: combat lab setup invalid: ${setup.issues && setup.issues[0] && setup.issues[0].message}`);
-      }
-
-      bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'block', seed, arenaId: ARENA_ID });
-      const fitReceipt = applyCombatLabSetup(ctx, setup.value);
-      if (!fitReceipt || fitReceipt.notFitted.length !== 0) {
-        throw new Error(`probe: kit did not fit: ${JSON.stringify(fitReceipt && fitReceipt.notFitted)}`);
-      }
-      bus.emit('run:loadoutReady', {});
-
-      // Walk the real machine to active (intro is one tick each in sim terms).
-      let guard = 0;
-      while (state.run && state.run.phase !== 'active' && guard++ < 20) {
-        runtime.step(SIM_DT);
-      }
-      if (!state.run || state.run.phase !== 'active') {
-        throw new Error(`probe: run never reached active (phase=${state.run && state.run.phase})`);
-      }
-
-      // Empty wave 1 through the real damage owner; entity:destroyed releases the reservations
-      // (the foundry test's own kill path, test/pq-133-04-foundry.test.mjs:243-248).
-      for (const entity of cohortHostiles(state)) {
-        combatSys.onHit(createImpactHit({
-          targetId: entity.id,
-          ownerId: state.playerId,
-          damage: 100000,
-          damageType: 'kinetic',
-          weaponId: 'wpn_pulse_laser_s',
-          pos: entity.pos,
-        }));
-        bus.emit('entity:destroyed', { id: entity.id });
-      }
-
-      // The authored wave-N plan, with the machine's own arguments (survivalRun.js:362-373),
-      // delivered by the machine's own receipt. survivalWave materializes through spawnBudget;
-      // survivalArena tears down wave 1's room and installs wave N's (survivalArena.js:908).
-      const plan = planWave({
-        seed,
-        arenaId: ARENA_ID,
-        wave,
-        act: actIndexForWave(wave),
-        difficulty: difficultyForWave(wave),
-        mutators: normalizeMutators((state.run && state.run.arenaMutators) || []),
-        buildSummary: null,
-        ruleset: 'block',
-      });
-      if (!plan || plan.ok === false) throw new Error(`probe: planWave wave ${wave} failed`);
-      bus.emit('run:wavePlanned', { wave, plan, tick: state.tick | 0 });
-      bus.emit('run:waveStarted', { wave });
-
-      // Settle through the spawn schedule (batches due within 201 updates), pilot live.
-      stepTicks(runtime, state, SETTLE_TICKS);
-
-      // The measured window: pilot + runtime.step bracketed per tick — the same conservative
-      // upper bound the R4 instrument stated, now on the authored wave-N board.
-      const deltas = [];
-      let cohortAtWindow = 0;
-      const inputSys2 = runtime.getSystem('input');
-      const aim = { x: 0, z: 0 };
-      for (let i = 0; i < MEASURE_TICKS; i++) {
-        const tickStart = performance.now();
-        const player = state.entityList.find((e) => e && e.id === state.playerId) || null;
-        const seen = drivePilot({ state, player, inputSys: inputSys2, aim, tick: state.tick | 0 });
-        runtime.step(SIM_DT);
-        deltas.push(performance.now() - tickStart);
-        if (i === 0) cohortAtWindow = seen ? seen.hostiles : cohortHostiles(state).length;
-      }
-      if (state.run.phase !== 'active' || state.run.wave !== 1) {
-        throw new Error(`probe: machine moved underneath the cell (phase=${state.run.phase} wave=${state.run.wave})`);
-      }
-      return {
-        seed, wave,
-        samples: deltas.length,
-        mean: round2(deltas.reduce((s, d) => s + d, 0) / deltas.length),
-        p50: round2(percentile(deltas, 0.5)),
-        p95: round2(nearestRankP95(deltas)),
-        cohort: cohortAtWindow,
-        deltas,
-      };
-    } finally {
-      restoreFeatureMaps(previousFlags);
+    if ((await physicsSys.prepareBackend(state, { reset: true })) !== true) {
+      throw new Error('probe: physics.prepareBackend did not return true — not the real path');
     }
+    if (realPathProof(runtime).contactCaptureEnabled !== true) {
+      throw new Error('probe: SG-02 was built with contact capture OFF — blank gauge');
+    }
+
+    const setup = validateCombatLabSetup({
+      schema: 'spaceface.combatLabSetup.v1',
+      hullId: starter.hullId,
+      loadout: starter.loadout.map((e) => ({ slotIndex: e.slotIndex, defId: e.defId })),
+      enemyPackageId: 'wasp_flight',
+      arenaId: ARENA_ID,
+      seed,
+      wave: 1,
+    });
+    if (!setup.ok || !setup.value) {
+      throw new Error(`probe: combat lab setup invalid: ${setup.issues && setup.issues[0] && setup.issues[0].message}`);
+    }
+
+    bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'block', seed, arenaId: ARENA_ID });
+    const fitReceipt = applyCombatLabSetup(ctx, setup.value);
+    if (!fitReceipt || fitReceipt.notFitted.length !== 0) {
+      throw new Error(`probe: kit did not fit: ${JSON.stringify(fitReceipt && fitReceipt.notFitted)}`);
+    }
+    bus.emit('run:loadoutReady', {});
+
+    // Walk the real machine to active (intro is one tick each in sim terms).
+    let guard = 0;
+    while (state.run && state.run.phase !== 'active' && guard++ < 20) {
+      runtime.step(SIM_DT);
+    }
+    if (!state.run || state.run.phase !== 'active') {
+      throw new Error(`probe: run never reached active (phase=${state.run && state.run.phase})`);
+    }
+
+    // Empty wave 1 through the real damage owner; entity:destroyed releases the reservations
+    // (the foundry test's own kill path, test/pq-133-04-foundry.test.mjs:243-248).
+    for (const entity of cohortHostiles(state)) {
+      combatSys.onHit(createImpactHit({
+        targetId: entity.id,
+        ownerId: state.playerId,
+        damage: 100000,
+        damageType: 'kinetic',
+        weaponId: 'wpn_pulse_laser_s',
+        pos: entity.pos,
+      }));
+      bus.emit('entity:destroyed', { id: entity.id });
+    }
+
+    // The authored wave-N plan, with the machine's own arguments (survivalRun.js:362-373),
+    // delivered by the machine's own receipt. survivalWave materializes through spawnBudget;
+    // survivalArena tears down wave 1's room and installs wave N's (survivalArena.js:908).
+    const plan = planWave({
+      seed,
+      arenaId: ARENA_ID,
+      wave,
+      act: actIndexForWave(wave),
+      difficulty: difficultyForWave(wave),
+      mutators: normalizeMutators((state.run && state.run.arenaMutators) || []),
+      buildSummary: null,
+      ruleset: 'block',
+    });
+    if (!plan || plan.ok === false) throw new Error(`probe: planWave wave ${wave} failed`);
+    bus.emit('run:wavePlanned', { wave, plan, tick: state.tick | 0 });
+    bus.emit('run:waveStarted', { wave });
+
+    // Settle through the spawn schedule (batches due within 201 updates), pilot live.
+    stepTicks(runtime, state, SETTLE_TICKS);
+
+    // The measured window: pilot + runtime.step bracketed per tick — the same conservative
+    // upper bound the R4 instrument stated, now on the authored wave-N board.
+    const deltas = [];
+    let cohortAtWindow = 0;
+    const inputSys2 = runtime.getSystem('input');
+    const aim = { x: 0, z: 0 };
+    for (let i = 0; i < MEASURE_TICKS; i++) {
+      const tickStart = performance.now();
+      const player = state.entityList.find((e) => e && e.id === state.playerId) || null;
+      const seen = drivePilot({ state, player, inputSys: inputSys2, aim, tick: state.tick | 0 });
+      runtime.step(SIM_DT);
+      deltas.push(performance.now() - tickStart);
+      if (i === 0) cohortAtWindow = seen ? seen.hostiles : cohortHostiles(state).length;
+    }
+    if (state.run.phase !== 'active' || state.run.wave !== 1) {
+      throw new Error(`probe: machine moved underneath the cell (phase=${state.run.phase} wave=${state.run.wave})`);
+    }
+    return {
+      seed, wave,
+      samples: deltas.length,
+      mean: round2(deltas.reduce((s, d) => s + d, 0) / deltas.length),
+      p50: round2(percentile(deltas, 0.5)),
+      p95: round2(nearestRankP95(deltas)),
+      cohort: cohortAtWindow,
+      deltas,
+    };
   } finally {
-    FIELD_FLAGS.enabled = prevFieldsEnabled;
     runtime.dispose();
   }
 }

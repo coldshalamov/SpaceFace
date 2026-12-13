@@ -1,7 +1,6 @@
 // Compact probe of the anvil-orchard-tow scenario: latch the released pod, fly the escape,
 // log tug/pod radii, rest length and measured force to find why the payout never engages.
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { world } from '../src/systems/world.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
@@ -27,7 +26,7 @@ import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 
 const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; }, upsertWorldRecord: world.upsertWorldRecord };
-PLANET_FLAGS.enabled = true; FIELD_FLAGS.enabled = true;
+
 const sim = createSimulation({ seed: 20261012, systems: [worldRecords, asteroidSites, input, flightV3, fields, planetRuntime, physics, environmentalMachinery, combat, tetherGameplay, cargo, mining] });
 const state = sim.state;
 state.mode = 'flight';

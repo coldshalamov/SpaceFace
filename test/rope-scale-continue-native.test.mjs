@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { domKeyEvent } from '../src/systems/input.js';
@@ -33,8 +32,7 @@ test('Rope recovery admission rejects recycled, failed, foreign and non-original
 });
 
 test('published Rope original moving core survives full Continue and earns only fresh native dwell', async () => {
-  const flags=snapshotFeatureMaps(),r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:4242});
-  applyFeatureConfigToMaps(r.config.features);
+  const r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:4242});
   try {
     const s=r.state,ships=r.getSystem('ships'),world=r.getSystem('world'),mis=r.getSystem('missions'),physics=r.getSystem('physics'),save=r.getSystem('save'),input=r.getSystem('input'),telemetry=r.getSystem('masslineTelemetry');
     s.mode='flight';s.ui.screenStack=[];ships.newGame();s.onboarding={active:false,finished:true};
@@ -96,5 +94,5 @@ test('published Rope original moving core survives full Continue and earns only 
     const final=s.entityList.filter(e=>e.alive&&e.data?.worldRecordId===recordId);assert.equal(final.length,1);core=final[0];assert.deepEqual(mission.targetEntityIds,[core.id]);
     assert.ok(s.economyContracts.massScale.slips[slipId]);assert.equal(s.player.credits,credits);assert.equal(custody(),cargo);assert.equal(awards.length,0);assert.equal(events.length,1);
     console.log('ROPE_NATIVE_CONTINUE',JSON.stringify({recordId,identity,partialDwell:remembered.partialDwell,hull:remembered.hull,moved:Math.hypot(remembered.pos.x-start.x,remembered.pos.z-start.z),nativeMass:remembered.nativeMass,slipId,bodyCopies:final.length,measurements:events.length,rewards:awards.length,qualifiedPostContinueTicks:qualified}));
-  } finally {r.dispose();restoreFeatureMaps(flags);}
+  } finally {r.dispose();}
 });

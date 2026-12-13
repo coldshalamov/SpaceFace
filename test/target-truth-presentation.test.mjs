@@ -6,14 +6,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { projectTargetTruth, createTargetTruth, tetherLeadSolution } from '../src/combat/targetTruth.js';
 import { engagedContactReadout } from '../src/ui/targetPanel.js';
 import { computeLockedLeadPoint } from '../src/combat/autoTargetMode.js';
 import { bindSelection } from '../src/combat/targetIdentity.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
-
-applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
 // The rule the world target mark used (the mark itself is gone): the live selection, else the
 // engaged contact, else nothing. The projection below is what every presenter still reads.

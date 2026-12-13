@@ -6,11 +6,9 @@ import { isNinthMouthBodyEligible, ninthMouthRoleForRecord } from '../src/world/
 import { domKeyEvent } from '../src/systems/input.js';
 import { CERES_NINTH_MOUTH as CUT, worldPoint, localPoint } from '../src/data/ceresNinthMouth.js';
 import { ceresNinthMouthStatus } from '../src/systems/ceresNinthMouth.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 const clone=v=>JSON.parse(JSON.stringify(v));
 async function scene() {
  const rt=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:47});
- applyFeatureConfigToMaps(rt.config.features);
  const s=rt.state;s.mode='flight';s.run.kind='adventure';s.ui.screenStack=[];s.world.currentSectorId=CUT.sectorId;
  rt.getSystem('ships').newGame();
  const p=rt.spawn(makeShipEntitySpec('ship_pelican',{isPlayer:true,player:s.player,team:0,pos:worldPoint({x:-900,z:0}),fittings:[]}));
@@ -29,7 +27,7 @@ async function scene() {
  return {rt,s,p,physics,input,step,key,entity,jobs:rt.getSystem('npcJobsRuntime')};
 }
 test('production admission and real Line tow of the original rescue barge',async t=>{
- const features=snapshotFeatureMaps();let r;
+ let r;
  try {
   r=await scene(); const {rt,s,p,input,key,step,entity,jobs}=r;
   assert.equal(s.entityList.filter(e=>e.alive&&e.data?.ninthMouthIdentity).length,8);
@@ -74,13 +72,12 @@ test('production admission and real Line tow of the original rescue barge',async
   assert.equal(events.length,1);
   for(const role of [...CUT.definitions.map(d=>d.role),'barge']) {assert.equal(ninthMouthRoleForRecord(s.world.records.byId[CUT.id+':'+role]),role);assert.equal(s.entityList.filter(e=>e.alive&&e.data?.ninthMouthRole===role).length,1);}
   t.diagnostic('Continue and sector-return preserved original identity, pose and one receipt');
- } finally { r?.rt.dispose();restoreFeatureMaps(features); }
+ } finally { r?.rt.dispose();}
 });
 function distance(a,b){return Math.hypot(a.x-b.x,a.z-b.z);}
 
-
 test('real lamp Line motion; staged native Seat survives ticks and Continue, then Unbolt restores towable body',async t=>{
- const features=snapshotFeatureMaps();let r;
+ let r;
  try {
   r=await scene();const {rt,s,p,physics,input,key,step,entity}=r;
   const motion=e=>({pos:{x:e.pos.x,z:e.pos.z},vel:{x:e.vel.x,z:e.vel.z},rot:e.rot,angVel:e.angVel});
@@ -140,5 +137,5 @@ test('real lamp Line motion; staged native Seat survives ticks and Continue, the
   assert.deepEqual(motion(lamp),looseMotion);step(3);posture(false);
   assert.equal(s.entityList.filter(e=>e.alive&&e.data?.ninthMouthRole==='lamp:0').length,1);
   t.diagnostic(JSON.stringify({proof:'staged native Seat/Continue/Unbolt posture plus real Line after Unbolt',movedAfterUnbolt,mass:lamp.mass,light:lamp.data.ninthMouthLight}));
- } finally { r?.rt.dispose();restoreFeatureMaps(features); }
+ } finally { r?.rt.dispose();}
 });

@@ -3,7 +3,6 @@ import { resolveRuntimeManifest } from './resolveRuntimeManifest.js';
 import { DEFAULT_RUNTIME_PROFILE_ID } from './runtimeProfiles.js';
 import { isWorkerLaneSystemId, isMainLanePresentationSystemId } from './authoritativeSystemManifest.js';
 import { bindRuntimeToState } from './bindRuntimeToState.js';
-import { applyFeatureConfigToMaps } from '../data/featureFlags.js';
 import { createSystemLifecycle, TEARDOWN_DEPENDENCIES } from './registryLifecycle.js';
 import { createLaneSystemFacade } from './laneSystemFacades.js';
 import { createGamepad } from '../systems/gamepad.js';
@@ -109,7 +108,6 @@ export function createPresentationRegistry(ctx) {
     slots: { aiSlot: { name: 'tacticalAI' }, flightSlot: { name: 'flight' },
       aiBackend: 'sg06-tactical' },
   });
-  if (ctx.applyRuntimeFeatures !== false) applyFeatureConfigToMaps(resolved.features);
   bindRuntimeToState(ctx.state, resolved, resolved);
   const lookup = new Map(createEntries());
   const presentationIds = resolved.authoritativeSystemIds.filter(isMainLanePresentationSystemId);

@@ -165,7 +165,6 @@ function steerScene({ lureSignature = 1.0, tether = 'live', missileTarget = 'pla
   };
   const state = {
     mode: 'flight', playerId: player.id, tick: 120, simTime: 2, rng: () => 0.5,
-    runtime: { features: {} },
     player: tether === 'live'
       ? { tether: { active: true, targetId: lure.id, phase: 'loaded' } }
       : { tether: { active: false, targetId: null, phase: 'slack' } },
@@ -393,7 +392,6 @@ function pursuitScene({ lureSignature = 1.0, tether = 'live' } = {}) {
   };
   const state = {
     mode: 'flight', playerId: player.id, tick: 120, simTime: 2, rng: () => 0.5,
-    runtime: { features: {} },
     player: tether === 'live'
       ? { tether: { active: true, targetId: lure.id, phase: 'loaded' } }
       : { tether: { active: false, targetId: null, phase: 'slack' } },

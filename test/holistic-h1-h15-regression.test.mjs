@@ -1,4 +1,4 @@
-// Holistic V1 system-level hole regressions (H1–H15) + FIX2 (open/partial + N1/N2).
+// Holistic V1 system-level hole regressions (H1–H15) + FIX2 (open/partial + N2).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, copyFileSync, mkdtempSync } from 'node:fs';
@@ -12,7 +12,6 @@ import { evaluateOracles } from '../src/testing/lab/oracleEngine.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { resolveRuntimeManifest } from '../src/runtime/resolveRuntimeManifest.js';
-import { travelFlag, massline2Flag, combatFlag } from '../src/data/featureFlags.js';
 import {
   validateSimScenario,
   compileSimScenario,
@@ -37,18 +36,13 @@ const flightDoc = JSON.parse(readFileSync(
 
 // ── H1 ───────────────────────────────────────────────────────────────────────
 
-test('H1: production-profile lab step seeds process MAPS (travelBurn + massline2 enabled)', async () => {
-  let midStepFlags = null;
+test('H1: production-profile lab step exposes the selected profile', async () => {
+  let midStepProfile = null;
   const probe = {
-    name: 'h1FlagProbe',
+    name: 'h1ProfileProbe',
     init() {},
-    update() {
-      // Runs inside withFeatureMaps during runtime.step.
-      midStepFlags = {
-        travelBurn: travelFlag('travelBurn'),
-        masslineEnabled: massline2Flag('enabled'),
-        weaponImpulse: combatFlag('weaponImpulseConsequences'),
-      };
+    update(_dt, state) {
+      midStepProfile = state.runtime.profileId;
     },
   };
 
@@ -58,10 +52,7 @@ test('H1: production-profile lab step seeds process MAPS (travelBurn + massline2
     verbosity: 1,
   });
   assert.notEqual(result.exitClass, 3, result.error || 'infra');
-  assert.ok(midStepFlags, 'probe must run during a step');
-  assert.equal(midStepFlags.travelBurn, true, 'travelFlag(travelBurn) must be true mid-step');
-  assert.equal(midStepFlags.masslineEnabled, true, 'massline2Flag(enabled) must be true mid-step');
-  assert.equal(midStepFlags.weaponImpulse, true, 'combatFlag(weaponImpulseConsequences) must be true mid-step');
+  assert.equal(midStepProfile, 'production');
 });
 
 // ── H2 ───────────────────────────────────────────────────────────────────────
@@ -494,18 +485,4 @@ test('H12/H13: different saveLoadEquivalence produces different scenario digests
   const ha = createHash('sha256').update(canonicalStringify(a.canonical)).digest('hex');
   const hb = createHash('sha256').update(canonicalStringify(b.canonical)).digest('hex');
   assert.notEqual(ha, hb, 'comparison policy must affect canonical digest');
-});
-
-// ── N1 weapon vent not host-gated ────────────────────────────────────────────
-
-test('N1: weaponHeatVent is profile-driven (not typeof window)', () => {
-  assert.equal(combatFlag('weaponHeatVent', {
-    combat: { weaponHeatVent: true },
-  }), true);
-  assert.equal(combatFlag('weaponHeatVent', {
-    combat: { weaponHeatVent: false },
-  }), false);
-  const src = readFileSync(join(ROOT, '../src/systems/weapons.js'), 'utf8');
-  assert.equal(/WEAPON_VENT_ENABLED\s*=\s*typeof window/.test(src), false);
-  assert.match(src, /weaponHeatVent/);
 });

@@ -12,17 +12,12 @@ import { scanner } from '../src/systems/scanner.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { createCounterweightCircuitSystem } from '../src/features/counterweightCircuit/runtime.js';
 import { venueAnchorGlobal, venueGlobalPos } from '../src/features/counterweightCircuit/physical.js';
 import { COUNTERWEIGHT_EVENT_BY_ID, VENUE_SECTOR_ID } from '../src/features/counterweightCircuit/definition.js';
 import { ghostPoseAt } from '../src/features/counterweightCircuit/ghost.js';
 import { freshEventRecord, applyResultToRecord } from '../src/features/counterweightCircuit/scoring.js';
 
-let previousFlags;
-test.before(() => { previousFlags = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES); });
-test.after(() => restoreFeatureMaps(previousFlags));
 
 const DT = 1 / 60;
 const okay = (r) => assert.equal(r?.ok, true, r?.reason || JSON.stringify(r));

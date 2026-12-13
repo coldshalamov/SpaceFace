@@ -31,7 +31,7 @@ import {
   impulseCharges, bombPropulsionAvailable, BOMB_PROPULSION_DIALS,
 } from '../src/systems/impulseCharges.js';
 import { cloakHidesPlayerFrom } from '../src/systems/aiPorts.js';
-import { ENCOUNTER_SCRIPTS, patrolCanInitiateScan } from '../src/systems/encounterScripts.js';
+import { ENCOUNTER_SCRIPTS } from '../src/systems/encounterScripts.js';
 import { consumePhysicsCommand, queuePhysicsImpulse, writePhysicsControl, measureThrusterAuthority } from '../src/core/physicsAuthority.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { PRODUCTION_UPDATE_ORDER, isWorkerLaneSystemId } from '../src/runtime/authoritativeSystemManifest.js';

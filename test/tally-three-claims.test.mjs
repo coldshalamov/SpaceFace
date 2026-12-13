@@ -15,14 +15,9 @@ import {serializeCombatState} from '../src/combat/persistence.js';
 import {contactHailAvailability} from '../src/data/contactHail.js';
 import {TALLY_THREE as T,tallyThreeBody,tallyThreeSource} from '../src/data/tallyThree.js';
 import {TALLY_THREE_RADIUS,tallyThreePhysicalBody} from '../src/data/tallyThreeBody.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 import {createAuthoritativeRuntime} from '../src/runtime/createAuthoritativeRuntime.js';
 import {makeShipEntitySpec} from '../src/systems/ships.js';
 
-let originalFeatures;
-test.before(()=>{originalFeatures=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});
-test.after(()=>restoreFeatureMaps(originalFeatures));
 const clone=v=>JSON.parse(JSON.stringify(v));
 
 async function boot({wire=null}={}){
@@ -183,9 +178,9 @@ test('assessor uses one shared slot, respects denial, and releases its slot and 
 test('registered production owners preserve the native claim crate through Continue and accept an explicit refinery return',async()=>{
   const runtime=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:503});
   const state=runtime.state;
-  const external=fn=>{const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{return fn();}finally{restoreFeatureMaps(prior);}};
-  const prepare=async()=>{const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);
-    try{assert.equal(await runtime.getSystem('physics').prepareBackend(state),true);}finally{restoreFeatureMaps(prior);}};
+  const external=fn=>{return fn();};
+  const prepare=async()=>{
+    assert.equal(await runtime.getSystem('physics').prepareBackend(state),true);};
   try{
     state.mode='flight';state.ui.screenStack=[];
     const player=runtime.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:state.player,pos:{x:0,z:0}}));state.playerId=player.id;

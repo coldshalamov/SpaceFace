@@ -1106,7 +1106,7 @@ export const onboarding = {
     this._unsubs.push(bus.on('planet:bandFirst', (p) => this._speakBandFirst(p)));
     this._unsubs.push(bus.on('cargo:jettisoned', (p) => {
       // The drop-kick line owns an at-speed first dump; the shelf defers so the moment
-      // never speaks two lessons. At rest, flag-off, or any later dump the shelf names
+      // never speaks two lessons. At rest or on later dumps the shelf names
       // the verb itself — jettisonLot stays a bound verb the player used.
       const deferredToKick = this._dropKickJustSpoke === true;
       this._dropKickJustSpoke = false;

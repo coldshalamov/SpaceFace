@@ -5,13 +5,8 @@ import { CERES_WORKFLEET_CONTRACT as C } from '../src/data/ceresWorkfleet.js';
 import { stepCeresWorkfleet, ceresWorkfleetWorldPose, restoreCeresWorkfleetJob } from '../src/systems/ceresWorkfleet.js';
 import { ceresPlayerWinchApproach, ceresPlayerWinchReady } from '../src/systems/ceresPlayerWinching.js';
 import { ceresWorkfleetYardCall, stepCeresWorkfleetStagecraft } from '../src/systems/ceresWorkfleetStagecraft.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const DT = 1 / 60, clone = v => JSON.parse(JSON.stringify(v));
-const prior = snapshotFeatureMaps();
-test.before(() => applyFeatureConfigToMaps(PRODUCTION_FEATURES));
-test.after(() => restoreFeatureMaps(prior));
 const CRADLE = ceresWorkfleetWorldPose(C.route.receiverPose);
 function handoverWire(offset = -20) {
   const wire = initialRecoveryWire();
@@ -208,7 +203,6 @@ test('the fixed winch actually pulls from the outer apron into the original crad
   } finally { h.close(); }
 });
 
-
 test('raw Line handover through the full production factory survives its real Save/Continue envelope', async () => {
   const { createAuthoritativeRuntime } = await import('../src/runtime/createAuthoritativeRuntime.js');
   const { makeShipEntitySpec } = await import('../src/systems/ships.js');
@@ -216,7 +210,6 @@ test('raw Line handover through the full production factory survives its real Sa
   const { reconcileCeresWorkfleetPresentation } = await import('../src/systems/ceresWorkfleet.js');
   const rt = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 47 });
   try {
-    applyFeatureConfigToMaps(rt.config.features);
     const s = rt.state;
     s.mode = 'flight'; s.run.kind = 'adventure'; s.ui.screenStack = [];
     const wire = initialRecoveryWire();
@@ -337,7 +330,6 @@ test('a later physical drift can jam the plate honestly and the pilot can take t
   } finally {h.close();}
 });
 
-
 test('ready is immediate after arrival and repeats once for a new real Line in the same visit', async () => {
   const h = await fixture(-160);
   try {
@@ -362,7 +354,6 @@ test('ready is immediate after arrival and repeats once for a new real Line in t
   } finally { h.close(); }
 });
 
-
 test('the ready cue withdraws immediately when receiver admission or attachment exclusivity changes', async () => {
   const h = await fixture(-160);
   try {
@@ -380,7 +371,6 @@ test('the ready cue withdraws immediately when receiver admission or attachment 
     assert.equal(ceresPlayerWinchReady(h.state), false);
   } finally { h.close(); }
 });
-
 
 for (const event of ['tether:broken', 'ceresWorkfleet:interrupted'])
   test(`a cradle life replaced during ${event} cannot receive stale custody writes`, async () => {

@@ -10,7 +10,6 @@ import { zonesForSector } from '../src/data/sectorZones.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { physics } from '../src/core/physics.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const SEED = 4242;
 const SECTOR = 'sector_io_reach';
@@ -233,7 +232,7 @@ test('the deadline leaves the Courier cycling and the letter in the world', () =
 test('on the real Rapier path the bale bats the throw back; cleared lane plus renewed seal lets the Courier deliver', async () => {
   const h = makeHarness({
     systems: [spawnBudget, encounterDirector, physics], updateOrder: [spawnBudget, encounterDirector, physics],
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   h.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   const physicsSystem = h.sim.registry.get('physics');

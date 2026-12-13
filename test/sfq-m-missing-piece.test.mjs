@@ -10,7 +10,6 @@ import { zonesForSector } from '../src/data/sectorZones.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { physics } from '../src/core/physics.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const SEED = 4242;
 const SECTOR = 'sector_ashfall_reach';
@@ -124,7 +123,7 @@ test('the cracked insert works at reduced output and the Custodian keeps saying 
 test('on the real Rapier path a scan wakes the field and it draws a resting insert into the socket without a teleport', async () => {
   const h = makeHarness({
     systems: [spawnBudget, encounterDirector, physics], updateOrder: [spawnBudget, encounterDirector, physics],
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   h.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   const physicsSystem = h.sim.registry.get('physics');

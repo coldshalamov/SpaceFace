@@ -5,7 +5,6 @@ import { createSimulation } from '../src/core/sim.js';
 import { advance } from '../src/systems/npcJobs.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import { heliosCuttingCourtesyRead } from '../src/systems/heliosCuttingCourtesy.js';
 import { heliosSharedCutRead } from '../src/systems/heliosSharedCut.js';
 const DT=1/60;
@@ -13,8 +12,7 @@ test('opening producer recovers a drifting face, yields to the pilot and restore
  // Seed 7701: the ordinary production Helios opening is calm — 8008/31337 spawn a hostile
 // that hits the customs convoy near the claim inside ~15s and the worker's honest flee
 // never resolves inside the bounded window. The fixture only needs a quiet worksite.
-const flags=snapshotFeatureMaps(),r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:7701});
- applyFeatureConfigToMaps(r.config.features);
+const r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:7701});
  try {
   const s=r.state,jobs=r.getSystem('npcJobsRuntime'),world=r.getSystem('world');
   s.mode='flight';s.ui.screenStack=[];r.getSystem('ships').newGame();
@@ -92,7 +90,7 @@ const flags=snapshotFeatureMaps(),r=createAuthoritativeRuntime({profileId:'produ
   assert.equal(s.player.credits,snapshot.credits);assert.deepEqual(grants,[]);
   console.log('OPENING_INTERACTION_SAVE',JSON.stringify({atS:s.simTime,worker:snapshot.workerRecord,oreBefore:shared.ore,oreAfter:snapshot.ore,courtesyHeldS:.5,sharedHeldFrames:12}));
 
- } finally {r.getSystem('npcJobsRuntime')._sharedCutCleanup?.();r.getSystem('npcJobsRuntime')._cuttingCourtesyCleanup?.();r.dispose();restoreFeatureMaps(flags);}
+ } finally {r.getSystem('npcJobsRuntime')._sharedCutCleanup?.();r.getSystem('npcJobsRuntime')._cuttingCourtesyCleanup?.();r.dispose();}
 });
 
 // A rejected moving face must end this trip, not strand a worker at an obsolete mark.
@@ -163,7 +161,6 @@ test('unmoored empty return never posts ore, including restored and repeated unl
   }finally{h.dispose();}
  }
 });
-
 
 function remappedFaceFixture() {
  const f=returnFixture();f.s.mode='flight';f.e.data.trafficRole='miner';f.rock.vel.x=0;

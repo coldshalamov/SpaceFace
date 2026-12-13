@@ -14,7 +14,6 @@ import { ships, makeShipEntitySpec } from '../src/systems/ships.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { PRODUCTION_FEATURES, applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { world as worldOwner } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';

@@ -18,8 +18,6 @@ import { createSimulation } from '../src/core/sim.js';
 import { world } from '../src/systems/world.js';
 import { physics } from '../src/core/physics.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 
 function createMissionHarness(seed = 9301) {
@@ -148,8 +146,6 @@ function bringLooseBoxToTail(h, mission) {
 }
 
 test('native freight movement closes three real couplers before the mission handoff', async () => {
-  const flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const sim = createSimulation({ seed: 9301, systems: [physics, factionMeridian, economyProto, missionsProto], updateOrder: [] });
   try {
     const { state, registry, bus } = sim;
@@ -210,14 +206,11 @@ test('native freight movement closes three real couplers before the mission hand
     assert.equal(grants.filter(row => row.reason === `mission:${mission.id}`).length, 1);
   } finally {
     sim.dispose();
-    restoreFeatureMaps(flags);
   }
 });
 
 test('accepted Spine Break survives the public Save and Continue owner', async () => {
   const previousStorage = globalThis.localStorage;
-  const flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const values = new Map();
   globalThis.localStorage = {
     getItem: key => values.get(String(key)) ?? null,
@@ -308,7 +301,6 @@ test('accepted Spine Break survives the public Save and Continue owner', async (
     assert.equal(grants.filter(row => row.reason === `mission:${continued.id}`).length, 1);
   } finally {
     sim.dispose();
-    restoreFeatureMaps(flags);
     if (previousStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = previousStorage;
   }

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { PALLET_JACK as C } from '../src/data/palletJack.js';
 import { readTensionPolicy } from '../src/ai/tensionPolicy.js';
@@ -10,8 +9,8 @@ import { encounterPacingBlockReason } from '../src/systems/encounterDirector.js'
 import { palletJackPresentation } from '../src/systems/palletJack.js';
 
 const external = (runtime, fn) => {
-  const old = snapshotFeatureMaps(); applyFeatureConfigToMaps(runtime.config.features);
-  try { return fn(); } finally { restoreFeatureMaps(old); }
+
+  return fn();
 };
 const advance = (runtime, fn, cap, diagnostic) => {
   let n = 0; while (!fn() && n++ < cap) runtime.step(1 / 60);

@@ -78,8 +78,6 @@ function tearOffs(state) {
   return state.entityList.filter((e) => e && e.type === 'wreck' && e.data && e.data.collisionTearOff);
 }
 
-// The whole consequence path (and therefore tear-off) rides the production flag — tests seed
-// it on and restore it, the same contract the sibling consequence tests use.
 describe('collision tear-off', { concurrency: false }, () => {
 
   it('a hard damaging hit sheds a physical plating shard with inherited momentum', () => {

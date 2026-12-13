@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 
 // Full production factory, not a selected-owner simulation: machinery and terrain
 // producers must participate so a station-clear spawn cannot overlap a late anvil.
 // No tender/client pose edits. Player relocation uses the ordinary world entry API.
 export async function ceresTenderClearanceFixture() {
-  const flags = snapshotFeatureMaps();
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 47 });
-  applyFeatureConfigToMaps(runtime.config.features);
   const state = runtime.state;
   state.mode = 'flight';
   state.ui.screenStack = [];
@@ -28,14 +25,13 @@ export async function ceresTenderClearanceFixture() {
     assert.equal(await physics.prepareBackend(state), true);
   } catch (error) {
     runtime.dispose();
-    restoreFeatureMaps(flags);
     throw error;
   }
   return {
     sim: { registry: { get: id => runtime.getSystem(id) } },
     runtime, state, owner: runtime.getSystem('traffic'), player, physics,
     step(n = 1) { for (let i = 0; i < n; i++) runtime.step(1 / 60); },
-    close() { runtime.dispose(); restoreFeatureMaps(flags); }
+    close() { runtime.dispose(); }
   };
 }
 
@@ -61,7 +57,6 @@ export function compiledNativeRadius(record) {
   }
   return radius;
 }
-
 
 // Read-only observer shared with the existing production cargo run. No phase/pose
 // edits: the real producer, ordinary job owner and native physics must do the work.

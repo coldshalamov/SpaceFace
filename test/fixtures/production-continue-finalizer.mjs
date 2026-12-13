@@ -10,7 +10,6 @@ import { holdOpeningPresentationUntilPaint } from '../../src/render/pipelineRead
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 import { encodeSavePayload } from '../../src/save/saveWorker.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../../src/data/featureFlags.js';
 
 // Same source-execution seam as worker-continue-finalizer/continue-gpu-handover.
 // The save owner, main's routing/finalizer/mode functions, native physics and all
@@ -40,7 +39,6 @@ export async function productionContinueFixture({
   ruckusWarm = () => Promise.resolve(),
 } = {}) {
   const priorStorage = globalThis.localStorage;
-  const priorFeatures = snapshotFeatureMaps();
   const values = new Map();
   globalThis.localStorage = {
     get length() { return values.size; }, key: i => [...values.keys()][i] ?? null,
@@ -79,15 +77,11 @@ export async function productionContinueFixture({
     guard.begin('headless-fixture-close');
     runtime?.state.render?.cancelOpeningPresentationHold?.();
     runtime?.dispose();
-    restoreFeatureMaps(priorFeatures);
     if (priorStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = priorStorage;
   };
   try {
     runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 424214, helpers });
-    // Match the shipping dedicated Node sim realm (simWorkerHost.handleInitProduction):
-    // save callbacks also run between steps, outside runtime's restore-on-step wrapper.
-    applyFeatureConfigToMaps(runtime.config.features);
     const { state, bus } = runtime;
     const registry = { get: name => runtime.getSystem(name) };
     new Function('helpers', 'bus', 'state', 'runTransitionGuard', 'nextFrame', 'warmRuckusModel', 'console', routingSource)(

@@ -3,7 +3,6 @@ import test from 'node:test';
 import { readCryoWake } from '../src/systems/cryoWeatherRead.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { CRYO_ARENA_ID, cryoZoneAt } from '../src/systems/cryoDriftArena.js';
@@ -30,7 +29,7 @@ test('cold to insulated crossing north-east reads north-east, other cases read n
 });
 
 test('Lights Out routes real wave ghosts across the wreck, calls a bearing once and never burns cloak', t => {
-  const sim = createSimulation({ seed: 4242, runtimeConfig: { features: PRODUCTION_FEATURES },
+  const sim = createSimulation({ seed: 4242, runtimeConfig: {},
     systems: [spawnBudget, survivalArena, survivalWave, swarmCourseTwists] });
   const { state, bus, registry } = sim;
   const arena = registry.get('survivalArena');

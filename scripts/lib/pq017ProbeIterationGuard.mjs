@@ -67,7 +67,6 @@ const ROUTE_SOURCES = Object.freeze([
   'src/core/physicsAuthority.js',
   'src/core/sim.js',
   'src/data/combatDefs.js',
-  'src/data/featureFlags.js',
   'src/data/newGameDefaults.js',
   'src/data/worldSiteManifests.js',
   // J2: transitive gameplay deps + runtime selection surface

@@ -5,7 +5,7 @@ import {consumePhysicsCommand,writePhysicsControl,queuePhysicsImpulse} from '../
 const h=await bootRealPath({seed:4242,systems:['aiPorts','physics'],hulls:[{hullId:'ship_wasp',isPlayer:true,pos:{x:0,z:0}},{hullId:'ship_hornet',pos:{x:200,z:0}}]});
 try{
 h.step(1);const e=h.hulls[1],p=h.runtime.getSystem('aiPorts');h.assertBodies([e]);const api=p.helpers.aiManeuver;
-const flush=()=>h.withFeatures(()=>p.update(1/60,h.state)), req=()=>h.withFeatures(()=>api.request({version:AI_CONTRACT_VERSION,entityId:e.id,tick:h.state.tick,kind:'transit',forceLocal:{forward:1,right:0},torqueYaw:0,reason:'custody'}));
+const flush=()=>p.update(1/60,h.state), req=()=>api.request({version:AI_CONTRACT_VERSION,entityId:e.id,tick:h.state.tick,kind:'transit',forceLocal:{forward:1,right:0},torqueYaw:0,reason:'custody'});
 const claim=()=>{e.data.ai||={};e.data.ai.activity={kind:'transit',reason:'custody'};return api.claimActivity(e,e.data.ai.activity);};
 const force=()=>{const c=consumePhysicsCommand(e);return Math.hypot(c?.control?.force.x||0,c?.control?.force.z||0);};
 let l=claim();assert.ok(req());assert.equal(api.cancelActivity(l),true);flush();assert.equal(force(),0);

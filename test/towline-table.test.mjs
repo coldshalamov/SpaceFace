@@ -14,12 +14,9 @@ import { towlineTablePrompt } from '../src/ui/towlineTablePrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 import { TOWLINE_TABLE as C, TOWLINE_MEMBERS, towlineCleanupId, isTowlineCleanupTarget, normalizeTowlineTable } from '../src/data/towlineTable.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../src/data/collisionProxyManifests.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 
-let flags;test.before(()=>{flags=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});test.after(()=>restoreFeatureMaps(flags));
 function fixture({native=false}={}){
   const sim=createSimulation({seed:806,systems:[ships,spawnBudget,economy,...(native?[physics,aiPorts,flightV3,combat]:[]),npcJobsRuntime,towlineTable],
     helpers:native?{}:{combatPhysics:{createAttachment:r=>({id:r.attachmentId}),cutAttachment:()=>true}}});

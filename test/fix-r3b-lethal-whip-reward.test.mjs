@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { readRecentImpulseProvenance } from '../src/combat/impulseKernel.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 import { combat } from '../src/systems/combat.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
@@ -11,8 +10,6 @@ import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { earnLine } from '../src/ui/survivalHud.js';
 
 test('a fresh lethal whip names Massline whip on the real run award line', () => {
-  const previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const state = createGameState(4242), bus = createBus();
   const combatSystem = Object.create(combat);
   const session = Object.create(runSession), rewards = Object.create(survivalRewards);
@@ -72,6 +69,5 @@ test('a fresh lethal whip names Massline whip on the real run award line', () =>
     combatSystem.kernel?.dispose();
     rewards.destroy();
     session.destroy();
-    restoreFeatureMaps(previousFlags);
   }
 });

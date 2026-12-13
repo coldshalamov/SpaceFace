@@ -3,12 +3,9 @@
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../../src/data/featureFlags.js';
 import { VESTA_ORE_WINNOW } from '../../src/data/environmentalMachinery.js';
 export async function vestaWinnowRecoveryFixture() {
-  const flags = snapshotFeatureMaps();
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 47 });
-  applyFeatureConfigToMaps(runtime.config.features);
   const state = runtime.state, owner = runtime.getSystem('traffic'), save = runtime.getSystem('save');
   state.mode = 'flight'; state.ui.screenStack = [];
   const player = runtime.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player, team: 0, pos: { x: 0, z: 0 } }));
@@ -27,5 +24,5 @@ export async function vestaWinnowRecoveryFixture() {
   const batchId = live.data.winnowRecoveryBatchId;
   return { runtime, state, owner, save, tann, record, pods, batchId, cast, live,
     step(n = 1) { for (let i = 0; i < n; i++) runtime.step(1 / 60); },
-    close() { runtime.dispose(); restoreFeatureMaps(flags); } };
+    close() { runtime.dispose(); } };
 }

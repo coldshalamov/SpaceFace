@@ -13,9 +13,6 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import {
-  applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 
 async function boot(seed) {
   const table = getNodeSystemFactoryTable({ tacticalAI: true });
@@ -45,10 +42,7 @@ async function boot(seed) {
   world.relocatePlayerInSector({ x: at.x, z: at.z, heading: 0 }, { reason: 'probe:channels' });
   player.vel.x = 0; player.vel.z = 0;
   const physics = runtime.getSystem('physics');
-  const prev = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime.config.features);
-  try { await physics.prepareBackend(state, { reset: true }); }
-  finally { restoreFeatureMaps(prev); }
+  await physics.prepareBackend(state, { reset: true });
   return { runtime, state, bus: runtime.bus, player };
 }
 

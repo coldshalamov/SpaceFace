@@ -82,8 +82,7 @@ function harness() {
     SECTORS: [], hash32, syncEntitySectorMembership() {},
     deferSectorEnterMaterialization: () => false, deferredEnterNow: s => s.simTime,
     validateRunState: () => ({ ok: false }), salvagePoolFromManifest: () => ({}),
-    peekPendingSlam: () => null, IMPACT_TEAROFF_LAW: {}, combatFlag: () => false,
-    indexedTypeScan: s => s.entityList, zoneAt: () => null, zoneThreat: () => 0,
+    peekPendingSlam: () => null, IMPACT_TEAROFF_LAW: {}, indexedTypeScan: s => s.entityList, zoneAt: () => null, zoneThreat: () => 0,
     globalToSectorLocalForSector: coordinateContext.local, sectorMembershipAtGlobal: coordinateContext.membership,
     wreckClassById: id => ({ id, label: id }),
     WRECK_COLLIDER_PROPORTIONS: {}, normalizeCausalAftermath: () => null,
@@ -115,11 +114,10 @@ function harness() {
     'addEnvironmentHeat', 'crossfireDisciplineFor'].map(name => [name, () => null]));
   Object.assign(adapters, {
     ensureCombatant: () => ({ heat: 0, heatMax: 100, subsystems: {} }),
-    difficultyDamageScale: () => 1, combatFlag: () => false, verbAcceptsType: () => true,
+    difficultyDamageScale: () => 1, verbAcceptsType: () => true,
     GRAVITY_MARK_STATUS_ID: 'gravity_mark', swarmPilotHasActed: () => true,
     currentPlayerRewardIdentity: () => 'player-1', missionOwnsReward: () => false,
-    runOwnsReward: () => false, massline2Flag: () => false,
-    buildKillPresentationReceipt: () => ({}), killImpactorId: () => null,
+    runOwnsReward: () => false, buildKillPresentationReceipt: () => ({}), killImpactorId: () => null,
     createVictimRewardRng: () => () => 0.5,
   });
   vm.createContext(adapters);

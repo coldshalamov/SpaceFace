@@ -7,7 +7,6 @@ import { stationContactMemoryFor } from '../src/data/stationContacts.js';
 import { CERES_WORKFLEET_CONTRACT as C } from '../src/data/ceresWorkfleet.js';
 import { CERES_SHIPBREAK_MANIFEST as SITE } from '../src/data/ceresShipbreak.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { ceresShiftOutcome, ceresReturnChoices, ceresReturnReply,
   CERES_RETURN_CONTACT as CONTACT, CERES_RETURN_STATION as STATION } from '../src/story/ceresShiftReturn.js';
 import { generateContacts, getChoices, buildReply, emitBarContactChoice } from '../src/ui/station/barContacts.js';
@@ -182,9 +181,7 @@ test('mounted Bar preserves the interrupted return, keeps other topics, and answ
 });
 
 for (const braced of [false, true]) test(`native ${braced ? 'paid brace' : 'premature cut'} reaches the human return and full Save/Continue`, async () => {
-  const prior = snapshotFeatureMaps();
   const rt = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 48 });
-  applyFeatureConfigToMaps(rt.config.features);
   try {
     const s = rt.state, world = rt.getSystem('world'); s.mode = 'flight'; s.run.kind = 'adventure';
     const player = rt.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: s.player, pos: { x: 0, z: 0 }, fittings: [] })); s.playerId = player.id;
@@ -216,7 +213,7 @@ for (const braced of [false, true]) test(`native ${braced ? 'paid brace' : 'prem
     assert.equal(originals.length, 1); assert.equal(originals[0].mass, 1800);
     assert.equal(originals[0].physicsBody.dynamic, !braced);
     assert.equal(s.player.credits, credits + (braced ? 400 : 0));
-  } finally { rt.dispose(); restoreFeatureMaps(prior); }
+  } finally { rt.dispose(); }
 });
 
 test('production worker publishes all return steps and remembered emphasis through a cold contact bag', { timeout: 60000 }, async () => {
@@ -337,7 +334,6 @@ test('delayed authoritative replies reject stale outcomes and never overwrite a 
     assert.doesNotMatch(ui.stage.innerHTML, /Your part stands|looks for the current yard slip/);
   } finally { ui.close(); a.close(); f.close(); }
 });
-
 
 test('later loss or equipment custody does not erase a recorded completed lift', () => {
   for (const outcome of ['lost', 'custody']) {

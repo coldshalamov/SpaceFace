@@ -15,18 +15,14 @@ import { tetherGameplay, isAttachable } from '../src/systems/tetherGameplay.js';
 import { ships, fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { save } from '../src/save/saveSystem.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { isDirty, DIRTY } from '../src/core/dirtyJournal.js';
 import { pendingStuntBodyIds } from '../src/combat/stuntEvidence.js';
 
 // Focused deterministic Node verification, using solver-contact/movement fixtures.
 // This is not an autonomous full-fight playthrough or a renderer inspection.
 const DT = 1 / 60;
-let previousFlags;
 let sessions;
 beforeEach(() => {
-  previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   sessions = [];
 });
 afterEach(() => {
@@ -40,13 +36,12 @@ afterEach(() => {
     h.sim.registry.get('physics')?._sg02?.dispose();
     h.sim.dispose();
   }
-  restoreFeatureMaps(previousFlags);
 });
 
 function harness({ native = false, persistence = false } = {}) {
   const sim = createSimulation({
     seed: 4242,
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
     systems: [ships, combat, weapons, tumbleStates, collisionConsequences, masslineThrow,
       ...(native ? [physics, tetherGameplay] : []), ...(persistence ? [stuntGrammar, save] : [])],
     updateOrder: [weapons, combat, tumbleStates, collisionConsequences],

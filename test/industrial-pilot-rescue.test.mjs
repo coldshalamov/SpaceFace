@@ -1,9 +1,6 @@
 import { ships, makeShipEntitySpec } from '../src/systems/ships.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { combat } from '../src/systems/combat.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
-let flags;test.before(()=>{flags=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});test.after(()=>restoreFeatureMaps(flags));
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
@@ -77,7 +74,6 @@ async function boot({ scenarioId = 'drift', saved = null, preview = true, toolSy
   }
   return h;
 }
-
 
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 test('stock starter rescues original shelter pod, returns for medical consignment and retains honest mixed outcome', async()=>{

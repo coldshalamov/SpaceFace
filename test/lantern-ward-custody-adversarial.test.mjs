@@ -21,7 +21,6 @@ import { captureEntityRecord, spawnSpecFromRecord } from '../src/world/worldReco
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import { lanternWardPoint } from '../src/data/lanternWardLayout.js';
 
 const DT = 1 / 60, SECTOR = 'sector_helios_prime';
@@ -149,9 +148,7 @@ test('real player hand-off clears the crew clamp even with damaged lamp or missi
 });
 
 async function productionFixture(seed) {
-  const prior = snapshotFeatureMaps();
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed });
-  applyFeatureConfigToMaps(runtime.config.features);
   const state = runtime.state, registry = { get: name => runtime.getSystem(name) };
   try {
     await runNewGameSimBoot({ state, helpers: runtime.getHelpers(), bus: runtime.bus, registry,
@@ -159,10 +156,10 @@ async function productionFixture(seed) {
     state.mode = 'flight'; createTimeEffects(state).clear('runtime:loading'); runtime.bus.emit('game:started', {});
     const run = n => { for (let i = 0; i < n; i++) runtime.step(DT); };
     const actor = role => state.entityList.find(e => e.alive !== false && e.data?.worldRecordId === IDS[role]);
-    const close = () => { runtime.dispose(); restoreFeatureMaps(prior); };
+    const close = () => { runtime.dispose(); };
     run(10);
     return { runtime, state, registry, run, actor, close };
-  } catch (error) { runtime.dispose(); restoreFeatureMaps(prior); throw error; }
+  } catch (error) { runtime.dispose(); throw error; }
 }
 
 test('destroyed original stays absent across sector departure and the production save/Continue path',

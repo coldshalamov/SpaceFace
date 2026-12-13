@@ -14,7 +14,6 @@ import { ships, makeShipEntitySpec } from '../src/systems/ships.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { PRODUCTION_FEATURES, applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { world as worldOwner } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
@@ -77,7 +76,6 @@ async function boot({ native = false, credits = 1000, discover = true, saving = 
   };
 }
 
-
 test('recovery-side return check conserves cargo and plots live home without booking',async()=>{
  const h=await boot();try{
  h.row.owned=true;h.row.stage=2;const crate=h.tender.physical.recoveryBodies(h.row)[0];
@@ -106,10 +104,9 @@ test('prepaid service is not duplicated or silently netted from supply check',as
  }finally{h.close();}
 });
 test('planned fuel run reaches the marked original using starter flight and ordinary single-supply recovery',async()=>{
- const flags=snapshotFeatureMaps();let sim,native;
+ let sim,native;
  try{
- applyFeatureConfigToMaps(PRODUCTION_FEATURES);
- sim=createSimulation({seed:34310,systems:[physics,combat,cargo,economy,stationServices,ships,flightV3,salvageTender],updateOrder:[combat,flightV3,salvageTender,physics,cargo,economy,stationServices],runtimeConfig:{profileId:'production',features:PRODUCTION_FEATURES}});
+ sim=createSimulation({seed:34310,systems:[physics,combat,cargo,economy,stationServices,ships,flightV3,salvageTender],updateOrder:[combat,flightV3,salvageTender,physics,cargo,economy,stationServices],runtimeConfig:{profileId:'production'}});
  const s=sim.state;s.mode='flight';s.world.currentSectorId=NEW_GAME.startingSectorId;
  sim.registry.get('ships').newGame();const owned=s.player.ownedShips[0];
  const player=sim.spawn(makeShipEntitySpec(owned.defId,{isPlayer:true,team:0,player:s.player,fittings:owned.fittings,pos:{x:20,z:80},rot:0}));s.playerId=player.id;
@@ -131,7 +128,7 @@ test('planned fuel run reaches the marked original using starter flight and ordi
  assert.equal(s.player.cargo.items.cmdty_fuel_cells,1);assert.equal(pod.data.cargoManifest.totalQty,10);
  const returnCard=owner.inspect('supply_return').offer;assert.ok(returnCard);assert.match(returnCard.detail,/1 unsealed fuel cells/);assert.equal(owner.act('supply_return_course',returnCard.revision).ok,true);assert.equal(marked.autopilot,false);assert.equal(marked.targetEntityId,findTenderBody(s).id);assert.equal(s.salvageTender.service,null);
  console.log(JSON.stringify({nativeSelectiveLocker:{seconds:s.simTime,travel:Math.hypot(player.pos.x-origin.x,player.pos.z-origin.z),remaining:pod.data.cargoManifest.totalQty}}));
- }finally{for(const sys of [...(sim?.registry.systems||[])].reverse())sys.destroy?.();native?._sg02?.dispose?.();sim?.dispose();restoreFeatureMaps(flags);}
+ }finally{for(const sys of [...(sim?.registry.systems||[])].reverse())sys.destroy?.();native?._sg02?.dispose?.();sim?.dispose();}
 });
 
 test('return course preserves synchronous replacement cards and reset ownership',async()=>{

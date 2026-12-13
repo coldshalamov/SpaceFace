@@ -28,8 +28,6 @@ import { createDamageRouter } from '../src/combat/damage.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
 import { buildWeaponDamagePacket } from '../src/systems/weapons.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import { applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { feel } from '../src/render/feel.js';
 import { vfx } from '../src/render/vfx.js';
 import { NocturneRuntime } from '../src/render/nocturne/runtime.js';
@@ -71,7 +69,6 @@ function installDomStub() {
 }
 
 function boot() {
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const state = createGameState(4242);
   state.mode = 'flight';
   const bus = createBus();
@@ -161,7 +158,6 @@ function wireLiveChannels(state, bus) {
 }
 
 test('default-kit packets carry the mass channel under the production profile', () => {
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   // R5 Thump retune 2026-11-20: the concussion M wallops (920 → 1400) and the heavy autocannon
   // slug doubles (48 → 96; one slug stays sub-stun on a Wasp, see TUMBLE-READ-1 in data/weapons).
   const AUTHORED_IMPULSE = { wpn_autocannon_m: 96, wpn_concussion_cannon_m: 1400 };

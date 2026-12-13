@@ -14,7 +14,6 @@ import {
   validateCanonicalScenario,
   compileSimScenario,
 } from '../src/contracts/simScenarioSchema.js';
-import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { compareRuntimeFingerprints } from '../src/testing/lab/differentialReplay.js';
 import {
   validateBrokerClaim,
@@ -345,59 +344,6 @@ test('I8: settles on unsampled radialSpeed fails', () => {
   });
   assert.equal(oracle.ok, false);
   assert.ok(oracle.failed.some((f) => f.id === 'settles' || /radialSpeed|settles/.test(String(f.id))));
-});
-
-// ── I9: production map isolation over opposing ambient flags ─────────────────
-
-test('I9: production step binds own maps even over opposing ambient flags', async () => {
-  const {
-    combatFlag,
-    massline2Flag,
-    applyFeatureConfigToMaps,
-    snapshotFeatureMaps,
-    restoreFeatureMaps,
-  } = await import('../src/data/featureFlags.js');
-  const { PRODUCTION_FEATURES, cloneFeatureConfig } = await import('../src/runtime/runtimeProfiles.js');
-  const snap = snapshotFeatureMaps();
-  try {
-    // Opposing ambient residual: explicit all-false config in the process maps.
-    const opposing = cloneFeatureConfig(PRODUCTION_FEATURES);
-    opposing.combat.weaponImpulseConsequences = false;
-    opposing.massline2.enabled = false;
-    applyFeatureConfigToMaps(opposing);
-    assert.equal(combatFlag('weaponImpulseConsequences'), false);
-    assert.equal(massline2Flag('enabled'), false);
-
-    const prod = createAuthoritativeRuntime({
-      profileId: 'production',
-      seed: 1,
-      systems: [{
-        name: 'flagProbe',
-        update(_dt, state) {
-          state.obs = {
-            weaponImpulseConsequences: combatFlag('weaponImpulseConsequences'),
-            masslineEnabled: massline2Flag('enabled'),
-          };
-        },
-      }],
-      // default seedProcessMaps (true after I9)
-    });
-    try {
-      assert.equal(prod.featureMapIsolation, 'restore-on-step');
-      prod.step(1 / 60);
-      assert.deepEqual(prod.state.obs, {
-        weaponImpulseConsequences: true,
-        masslineEnabled: true,
-      }, 'production step must bind production flags despite opposing ambient maps');
-      // Ambient maps hand back untouched after the step.
-      assert.equal(combatFlag('weaponImpulseConsequences'), false);
-      assert.equal(massline2Flag('enabled'), false);
-    } finally {
-      prod.dispose();
-    }
-  } finally {
-    restoreFeatureMaps(snap);
-  }
 });
 
 // ── I10: fingerprint requires both hashes ────────────────────────────────────

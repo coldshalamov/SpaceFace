@@ -7,18 +7,15 @@ import {spawnSpecFromRecord} from '../src/world/worldRecords.js';
 import {initialRecoveryWire} from './ceres-reacquire-harness.mjs';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
 import {ceresWorkfleetWorldPose,reconcileCeresWorkfleetPresentation} from '../src/systems/ceresWorkfleet.js';
-import {applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps} from '../src/data/featureFlags.js';
 const clone=v=>JSON.parse(JSON.stringify(v));
 // The original plate and Class IV are staged prerequisites, not an earned-route claim.
 // After fixture initialization the pilot uses raw F/W/A/D and offered winch actions;
 // no body pose, velocity, mass, or class is overwritten to produce the swing.
 test('staged Class IV native swing transfers and survives full Continue with both lines', async t => {
-  const features = snapshotFeatureMaps();
   let rt;
   try {
     const wire=initialRecoveryWire();
     rt=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:47});
-    applyFeatureConfigToMaps(rt.config.features);
     const s=rt.state;s.mode='flight';s.run.kind='adventure';s.ui.screenStack=[];
     const cradle=ceresWorkfleetWorldPose({x:-200,z:-365,rot:0});
     wire.jobs.ceresWorkfleet.phase='player-retained';wire.jobs.ceresWorkfleet.towId=null;wire.jobs.ceresWorkfleet.mountId=null;
@@ -38,7 +35,7 @@ test('staged Class IV native swing transfers and survives full Continue with bot
     step(3);
     input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});
     input.ingestLaneDomEvent({type:'cursorProjection',x:plate().pos.x,z:plate().pos.z});step(2);
-    
+
     // Use the live keyboard Line through the shared input reducer.
     key('KeyF',true);step(1);
     key('KeyF',false);step(12);
@@ -78,6 +75,6 @@ test('staged Class IV native swing transfers and survives full Continue with bot
     step(18);const castoff=pose(plate());action('release');assert.equal(restored.get(id).state,'broken');assert.deepEqual(pose(plate()),castoff);
     t.diagnostic(`Native staged swing ${sweep.toFixed(5)} rad; original moved ${moved.toFixed(2)} WU; transferred/restored anchor length ${length.toFixed(5)} WU; both lines and cast-off momentum preserved.`);
   } finally {
-    try { rt?.dispose(); } finally { restoreFeatureMaps(features); }
+    rt?.dispose();
   }
 });

@@ -53,8 +53,6 @@ export function fieldVolumeOf(defOrKind) {
   return VOLUME_BY_KIND[defOrKind] || FIELD_VOLUMES.RING;
 }
 
-import { PRODUCTION_FEATURES } from '../runtime/runtimeProfiles.js';
-export const FIELD_FLAGS = { ...PRODUCTION_FEATURES.fields };
 // What the strong powers do. Every number is a force number; none touches enemy behaviour.
 // V2 is the only powers physics (W-1 2026-12-06).
 export const POWERS_PHYSICS = Object.freeze({

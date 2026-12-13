@@ -31,8 +31,6 @@ function rig() {
   return { state, bus, emitted, firstUse, toasts };
 }
 
-// The bay cash-in is flag-gated in production; restore the flag after each test run.
-
 function rail(state, active) {
   state.onboarding = { active, finished: !active };
 }

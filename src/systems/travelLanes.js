@@ -639,7 +639,7 @@ export const travelLanes = {
   /**
    * The tick.
    *
-   * STRICT NO-OP CONTRACT, in this order: flag off, no geometry, or no player ⇒ return before
+   * STRICT NO-OP CONTRACT, in this order: no geometry or no player ⇒ return before
    * touching anything at all. No lazy subtree creation, no field writes, no events, no spawns.
    */
   update(dt, state) {

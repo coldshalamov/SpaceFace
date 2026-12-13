@@ -6,7 +6,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat } from '../src/systems/combat.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 const DT=1/60;
 class FakeEventTarget {
   constructor() {
@@ -70,7 +69,6 @@ function installFakeInputDom() {
   };
 }
 
-
 for(const scheme of ['pilot','classic','helm-assist']) test(`real keyboard path: ${scheme} translates rather than spinning`,()=>{
   const dom=installFakeInputDom(),host=Object.create(input),state=createGameState(11),bus=createBus();
   const player={...makeShipEntitySpec('ship_saucer',{isPlayer:true}),id:1,alive:true};
@@ -99,7 +97,7 @@ for(const scheme of ['pilot','classic','helm-assist']) test(`real keyboard path:
 
 function battle() {
   const state=createGameState(11),bus=createBus();
-  state.runtime=Object.freeze({...state.runtime,profileId:'production',features:PRODUCTION_FEATURES});
+  state.runtime=Object.freeze({...state.runtime,profileId:'production'});
   state.mode='flight';state.entities.clear();state.nextEntityId=1;
   const index=()=>{
     state.entityList=[...state.entities.values()];

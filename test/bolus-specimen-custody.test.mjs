@@ -11,12 +11,11 @@ import { BOLUS_SECTOR_ID as SID, BOLUS_SPECIMEN_KEYS as KEYS, bolusSpecimenState
 import { materializeBolus, captureBolusSpecimens, captureBolusRib } from '../src/systems/theBolus.js';
 import { runNewGameSimBoot } from '../src/core/newGameBoot.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 const origin = { x: 120000, z: -47000 };
 const rows = (s, key) => s.entityList.filter(e => e.alive && e.data?.bolus?.key === key);
 const near = (a,b,t=1e-5) => assert(Math.abs(a-b)<=t, `${a} != ${b}`);
-const external = (r, fn) => { const old=snapshotFeatureMaps(); applyFeatureConfigToMaps(r.config.features); try{return fn();}finally{restoreFeatureMaps(old);} };
+const external = (r, fn) => { return fn(); };
 function fixture(flags={}) {
   const sim=createSimulation({seed:71,systems:[]}), s=sim.state; s.settings.gameplay.physicsBackend='legacy'; s.mode='flight'; s.world.currentSectorId=SID;
   Object.assign(ensureAlienEcologyState(s).sectorFlags,flags); const physics={};
@@ -119,14 +118,13 @@ test('ordinary production Save/Continue, actual sector retirement, death and New
   for(const key of [KEYS[0],'bolus_cyst']){const e=rows(s,key)[0];external(r,()=>r.getHelpers().routeCombatDamage({attackerId:null,targetId:e.id,packet:{...scalarHitToDamagePacket({damage:1000,damageType:'thermal',source:{kind:'bolus-specimen-test'}}),flags:{allowAnyTarget:true}}}));assert.equal(e.alive,false);}
   const lost=r.getSystem('save').serialize('bolus-specimen-loss');for(const key of [KEYS[0],'bolus_cyst'])assert.equal(lost.data.world.alienEcology.sectorFlags[stateKey(key)].status,'lost');
   assert.equal(await r.getSystem('save').loadEnvelope(lost,'bolus-specimen-loss'),true);s=r.state;for(const key of [KEYS[0],'bolus_cyst'])assert.equal(rows(s,key).length,0);
-  const oldMaps=snapshotFeatureMaps();applyFeatureConfigToMaps(r.config.features);
-  try { assert.equal((await runNewGameSimBoot({state:s,helpers:r.getHelpers(),bus:r.bus,registry:{get:name=>r.getSystem(name)},opts:{seed:71},awaitPhysicsPrep:true})).ok,true); } finally { restoreFeatureMaps(oldMaps); }
+
+  assert.equal((await runNewGameSimBoot({state:s,helpers:r.getHelpers(),bus:r.bus,registry:{get:name=>r.getSystem(name)},opts:{seed:71},awaitPhysicsPrep:true})).ok,true);
   for(const key of KEYS)assert.equal(ensureAlienEcologyState(s).sectorFlags[stateKey(key)],undefined);
   external(r,()=>r.getSystem('world').enterSector(SID,{continuous:false,noTeleport:true,placePlayer:false}));for(const key of KEYS){assert.equal(rows(s,key).length,1);assert.equal(rows(s,key)[0].hull,48);}
   console.log(JSON.stringify({fixture:'production native API, not browser/gate flight acceptance',specimens:5,nativeSave:'present',continued:5,retiredReturned:5,terminalLoss:2,newGame:5}));
  }finally{r?.dispose();}
 });
-
 
 test('terminal custody latches, bag replacement is idempotent, and inherited saves are not authority', () => {
   for (const status of ['lost', 'unavailable']) {
@@ -159,7 +157,6 @@ test('terminal custody latches, bag replacement is idempotent, and inherited sav
     assert.equal(readBolusSpecimenState({ [stateKey(key)]: Object.create({ version: 1, key, status: 'lost' }) }, key), null);
   } finally { h.close(); }
 });
-
 
 test('native warm-up preserves observed damage but never adopts scalar pose or velocity', () => {
   const h = fixture();

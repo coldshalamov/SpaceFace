@@ -4,7 +4,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { FACTION_BERTHS, factionBerthById, factionBerthHulkHome } from '../src/data/factionBerths.js';
@@ -17,9 +16,7 @@ const SEED = 4242;
 const HELIOS = 'sector_helios_prime';
 
 function external(runtime, fn) {
-  const old = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime.config.features);
-  try { return fn(); } finally { restoreFeatureMaps(old); }
+  return fn();
 }
 function boot(seed = SEED) {
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed });

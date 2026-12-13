@@ -22,9 +22,6 @@ import { tickSelection } from '../src/combat/targetSelect.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { resolvePlayerGunTarget } from '../src/combat/autoTargetMode.js';
 import { SCANNER_CONTACT_RANGE } from '../src/systems/scanner.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
-
-applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
 const PLAYER_ID = 8;
 

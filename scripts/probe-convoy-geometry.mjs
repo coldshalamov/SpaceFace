@@ -6,7 +6,6 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 
 const table = getNodeSystemFactoryTable({ tacticalAI: true });
 if (!table.get('stuntGrammar')) table.set('stuntGrammar', stuntGrammar);
@@ -26,9 +25,7 @@ runtime.getSystem('world').enterSector('sector_ceres_belt');
 const at = pocketEntryGlobal(PROOF_AMBUSH_POCKET_ID);
 runtime.getSystem('world').relocatePlayerInSector({ x: at.x, z: at.z, heading: 0 }, { reason: 'probe' });
 const physics = runtime.getSystem('physics');
-const prev = snapshotFeatureMaps();
-applyFeatureConfigToMaps(runtime.config.features);
-try { await physics.prepareBackend(state, { reset: true }); } finally { restoreFeatureMaps(prev); }
+await physics.prepareBackend(state, { reset: true });
 const bus = runtime.bus;
 const S = () => `${state.simTime.toFixed(2)}s #${state.tick}`;
 bus.on('tether:latched', (p) => console.log(`LATCH ${S()} target=${p.targetId}`));

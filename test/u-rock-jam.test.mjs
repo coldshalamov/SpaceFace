@@ -55,7 +55,7 @@ const grants = (h) => h.events.filter((e) => e.name === 'economy:grantCredits').
 function launch(h, e, dir, speed) {
   const player = h.ent(h.state.playerId);
   const impulse = { x: dir.x * e.mass * speed, y: 0, z: dir.z * e.mass * speed };
-  h.host.withFeatures(() => queuePhysicsImpulse(e, impulse, { provenance: 'plow_launch', tick: h.state.tick }));
+  queuePhysicsImpulse(e, impulse, { provenance: 'plow_launch', tick: h.state.tick });
   recordImpulseProvenance(e, {
     tag: 'plow_launch', actorId: player.id, appliedTick: h.state.tick | 0,
     magnitude: Math.hypot(impulse.x, impulse.z), by: player.id, at: h.state.simTime, impulse, kickHops: 0,

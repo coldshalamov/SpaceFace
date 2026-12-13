@@ -17,12 +17,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
-import {
-  applyFeatureConfigToMaps,
-  PRODUCTION_FEATURES,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { mines, MINE_STRIKE_MIN_SPEED, MINE_STRIKE_LINE_GAP_S } from '../src/systems/mines.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
@@ -30,10 +24,8 @@ import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { bindChainWreck, isThrownMassTag, rememberChainDeath } from '../src/combat/killCausality.js';
 
 function fixture(t) {
-  const flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const sim = createSimulation({ seed: 7, systems: [tumbleStates, mines] });
-  t.after(() => { sim.dispose(); restoreFeatureMaps(flags); });
+  t.after(() => { sim.dispose(); });
   const { state, bus } = sim;
   // The combat kernel is the damage owner the mines route through (production builds it in the
   // combat system; this harness builds the same per-state kernel directly).

@@ -17,7 +17,7 @@ function trackedBus() {
 
 test(`worker registry and UI mount share each registered prompt owner`, () => {
   const tracked = trackedBus(), ctx = { state: createGameState(), bus: tracked.bus, helpers: {},
-    simLane: 'worker', applyRuntimeFeatures: false };
+    simLane: 'worker' };
   ctx.registry = createPresentationRegistry(ctx);
   const circuit = ctx.registry.get('counterweightCircuitPrompt'), tender = ctx.registry.get('salvageTenderPrompt');
   assert.ok(circuit && tender);

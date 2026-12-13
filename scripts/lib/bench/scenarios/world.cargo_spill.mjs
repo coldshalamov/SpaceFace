@@ -15,7 +15,7 @@
 // production manifest) must publish freight.cargo_spilled onto the pod cloud — the same run that
 // proves the world reacted also proves the player was told.
 import { deliverProductionGunHit } from './feel.hitstun_curve.mjs';
-import { B10B_DEADLINE_S, bootWorld, bodilessActors, withFeatures } from './world.reaction_trio.mjs';
+import { B10B_DEADLINE_S, bootWorld, bodilessActors } from './world.reaction_trio.mjs';
 
 const DT = 1 / 60;
 const SETTLE_TICKS = 600;          // let the sector spawn and route its own traffic
@@ -67,7 +67,7 @@ export async function measureCargoSpill(seed) {
   const missingBodies = bodilessActors(runtime, { carrier, player });
 
   const hitTick = tick();
-  const host = { runtime, withFeatures: (fn) => withFeatures(runtime, fn) };
+  const host = { runtime };
   const hit = deliverProductionGunHit(host, carrier, { attackerId: player.id, nx: -1, nz: 0, magnitude: HIT_MAGNITUDE });
   runtime.runTicks(1, DT);
 

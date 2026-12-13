@@ -165,8 +165,6 @@ const STARTER_GUN_ID = 'wpn_pulse_laser_s';
 // hand here. Production derives leftover magnitude as `impulsePerHit * (damage / authoredDmg)`,
 // so a leftover hand-written 84 only matches a leftover FULL-strength hit; letting the builder
 // compute it keeps the leftover force identity a leftover derivation instead of a leftover claim.
-// Must be called with `weaponImpulseConsequences` ON — the builder reads the flag and strips the
-// leftover impulse identity when it is off.
 function starterPulseDef() {
   const def = WEAPONS.find((entry) => entry.id === STARTER_GUN_ID);
   assert.ok(def, 'the leftover starter gun is still an authored weapon');

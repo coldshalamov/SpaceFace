@@ -6,11 +6,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { SIM_DT } from '../src/core/sim.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
@@ -29,16 +24,6 @@ import {
 const SEED = 14920;
 const WINDOW_S = 300;
 const ROUTINE = Object.freeze(['inspection', 'transfer', 'repair', 'waiting', 'tug']);
-
-function withFeatures(runtime, fn) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
-  try {
-    return fn();
-  } finally {
-    restoreFeatureMaps(previous);
-  }
-}
 
 function text(value, limit = 80) {
   return typeof value === 'string' ? value.slice(0, limit) : null;
@@ -163,7 +148,7 @@ async function bootQuietCeres(seed) {
   if (!physics || typeof physics.prepareBackend !== 'function') {
     throw new Error('PQ-149.02: physics.prepareBackend missing — not the real path');
   }
-  const ready = await withFeatures(runtime, () => physics.prepareBackend(state, { reset: true }));
+  const ready = await physics.prepareBackend(state, { reset: true });
   if (ready !== true) throw new Error('PQ-149.02: SG-02 failed to come up');
   const diag = physics._diag || {};
   if (diag.sg02Ready !== true || String(diag.backend) !== 'rapier-dynamic') {

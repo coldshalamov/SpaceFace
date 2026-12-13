@@ -1,18 +1,16 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {restore,capture} from './ceres-reacquire-harness.mjs';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
 import {stepCeresWorkfleet,restoreCeresWorkfleetJob,consumeCeresBreakerControl} from '../src/systems/ceresWorkfleet.js';
 const observer={playerPosition:{x:C.sitePlacement.pos.x+350,z:C.sitePlacement.pos.z-400}};
-let wire;const flags=snapshotFeatureMaps();
-test.before(async()=>{applyFeatureConfigToMaps(PRODUCTION_FEATURES);const h=await restore(JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url))));try{
+let wire;
+test.before(async()=>{const h=await restore(JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url))));try{
  for(let i=0;i<9000;i++){h.sim.step();if(h.job().phase==='reacquire'){wire=capture(h);break;}}assert.ok(wire);
  // Constructed settled return case. Only initial construction is translated; all
  // subsequent return movement is produced by ordinary native thrust.
  for(const role of ['worker','cutterHead']){const r=wire.records.byId[C.identities[role]];r.pos.x+=520;r.vel={x:0,z:0};r.angVel=0;}
  Object.assign(wire.jobs.ceresWorkfleet,{reacquire:null,reacquireReturnBudget:null,reacquireRetryTick:wire.tick});
-}finally{h.close();}});test.after(()=>restoreFeatureMaps(flags));
+}finally{h.close();}});
 test('return deadline survives obstruction, replanning and typed Continue without reset',async()=>{const h=await restore(wire,observer);let resumed;
  try{for(let i=0;i<1200&&!h.job().reacquire;i++)h.sim.step();assert.equal(h.job().reacquire?.kind,'return-to-work',JSON.stringify(h.job()));
  const deadline=h.job().reacquireReturnBudget.deadlineTick,initial=h.b.breaker.pos.x;

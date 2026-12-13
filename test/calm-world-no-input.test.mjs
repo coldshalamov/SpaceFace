@@ -11,8 +11,6 @@ import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -23,12 +21,6 @@ import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { FREIGHT_DEBUT_WAVE } from '../src/systems/freightLane.js';
 
 const DT = 1 / 60;
-
-function withProdFeatures(fn) {
-  const prior = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try { return fn(); } finally { restoreFeatureMaps(prior); }
-}
 
 function bootSim({ swarm }) {
   const sim = createSimulation({ seed: 4242, systems: [combat, collisionConsequences], updateOrder: [] });
@@ -74,72 +66,66 @@ function rock(sim, x, extra = {}) {
 }
 
 test('Swarm: an uncaused hard bump costs 0 hull; Adventure keeps the 15 percent clamp', () => {
-  withProdFeatures(() => {
-    for (const swarm of [true, false]) {
-      const h = bootSim({ swarm });
-      try {
-        const w = h.wasp(170);
-        h.hit(w, rock(h.sim, 190));
-        const r = h.receipts.at(-1);
-        assert.equal(r.uncaused, true, `a rock nobody pushed is an uncaused bump (swarm=${swarm})`);
-        if (swarm) {
-          assert.equal(r.impactDamage, 0, 'Swarm: an uncaused bump costs no hull (was up to 15 percent)');
-          assert.equal(w.hull, 100);
-        } else {
-          assert.ok(r.impactDamage <= 100 * 0.15 + 1e-9, 'Adventure keeps the 15 percent cap on an uncaused bump');
-        }
-        assert.equal(w.alive, true);
-      } finally { h.sim.dispose(); }
-    }
-  });
+  for (const swarm of [true, false]) {
+    const h = bootSim({ swarm });
+    try {
+      const w = h.wasp(170);
+      h.hit(w, rock(h.sim, 190));
+      const r = h.receipts.at(-1);
+      assert.equal(r.uncaused, true, `a rock nobody pushed is an uncaused bump (swarm=${swarm})`);
+      if (swarm) {
+        assert.equal(r.impactDamage, 0, 'Swarm: an uncaused bump costs no hull (was up to 15 percent)');
+        assert.equal(w.hull, 100);
+      } else {
+        assert.ok(r.impactDamage <= 100 * 0.15 + 1e-9, 'Adventure keeps the 15 percent cap on an uncaused bump');
+      }
+      assert.equal(w.alive, true);
+    } finally { h.sim.dispose(); }
+  }
 });
 
 test('Swarm: an enemy drifting into a furnace takes nothing; a thrown one takes the authored hit', () => {
-  withProdFeatures(() => {
-    const h = bootSim({ swarm: true });
-    try {
-      const furnace = h.sim.spawn({
-        type: 'station', alive: true, pos: { x: 300, z: 0 }, vel: { x: 0, z: 0 },
-        radius: 30, mass: 10000, hull: 10000, hullMax: 10000, collides: true,
-        physicsBody: { schemaVersion: 1, dynamic: false, mass: 10000, radius: 30, material: 'station', revision: 0 },
-        data: { roomKind: 'furnace', hazardType: 'fire' },
-      });
-      const drifter = h.wasp(270);
-      h.hit(drifter, furnace);
-      const r1 = h.receipts.at(-1);
-      assert.equal(r1.uncaused, true, 'no player root: the furnace contact is uncaused');
-      assert.equal(r1.impactDamage, 0);
-      assert.equal(drifter.alive, true, 'a drifting enemy is safe');
+  const h = bootSim({ swarm: true });
+  try {
+    const furnace = h.sim.spawn({
+      type: 'station', alive: true, pos: { x: 300, z: 0 }, vel: { x: 0, z: 0 },
+      radius: 30, mass: 10000, hull: 10000, hullMax: 10000, collides: true,
+      physicsBody: { schemaVersion: 1, dynamic: false, mass: 10000, radius: 30, material: 'station', revision: 0 },
+      data: { roomKind: 'furnace', hazardType: 'fire' },
+    });
+    const drifter = h.wasp(270);
+    h.hit(drifter, furnace);
+    const r1 = h.receipts.at(-1);
+    assert.equal(r1.uncaused, true, 'no player root: the furnace contact is uncaused');
+    assert.equal(r1.impactDamage, 0);
+    assert.equal(drifter.alive, true, 'a drifting enemy is safe');
 
-      const thrown = h.wasp(270, 80);
-      recordImpulseProvenance(thrown, { actorId: h.player.id, tag: 'massline', appliedTick: h.state.tick, magnitude: 6000 });
-      thrown.pos.x = 270;
-      h.hit(thrown, furnace);
-      const r2 = h.receipts.at(-1);
-      assert.notEqual(r2.uncaused, true, 'a player-thrown body into a furnace is caused');
-    } finally { h.sim.dispose(); }
-  });
+    const thrown = h.wasp(270, 80);
+    recordImpulseProvenance(thrown, { actorId: h.player.id, tag: 'massline', appliedTick: h.state.tick, magnitude: 6000 });
+    thrown.pos.x = 270;
+    h.hit(thrown, furnace);
+    const r2 = h.receipts.at(-1);
+    assert.notEqual(r2.uncaused, true, 'a player-thrown body into a furnace is caused');
+  } finally { h.sim.dispose(); }
 });
 
 test('one helper: Adventure starter_pulse_plink reads "caused" with a player root and "uncaused" without', () => {
-  withProdFeatures(() => {
-    const h = bootSim({ swarm: false });
-    try {
-      const plink = (target) => recordImpulseProvenance(target, { actorId: 99999, tag: 'starter_pulse_plink', appliedTick: h.state.tick, magnitude: 100 });
-      const a = h.wasp(170);
-      plink(a);
-      h.hit(a, h.sim.spawn({ type: 'ship', alive: true, team: 1, pos: { x: 190, z: 0 }, vel: { x: 0, z: 0 }, radius: 12, mass: 40, hull: 60, hullMax: 60, flags: {}, collides: true,
-        physicsBody: { schemaVersion: 1, dynamic: true, mass: 40, radius: 12, inertiaY: 200, revision: 0 }, data: {} }));
-      assert.equal(h.receipts.at(-1).uncaused, true, 'no player root: uncaused');
+  const h = bootSim({ swarm: false });
+  try {
+    const plink = (target) => recordImpulseProvenance(target, { actorId: 99999, tag: 'starter_pulse_plink', appliedTick: h.state.tick, magnitude: 100 });
+    const a = h.wasp(170);
+    plink(a);
+    h.hit(a, h.sim.spawn({ type: 'ship', alive: true, team: 1, pos: { x: 190, z: 0 }, vel: { x: 0, z: 0 }, radius: 12, mass: 40, hull: 60, hullMax: 60, flags: {}, collides: true,
+      physicsBody: { schemaVersion: 1, dynamic: true, mass: 40, radius: 12, inertiaY: 200, revision: 0 }, data: {} }));
+    assert.equal(h.receipts.at(-1).uncaused, true, 'no player root: uncaused');
 
-      const b = h.wasp(400);
-      plink(b);
-      recordImpulseProvenance(b, { actorId: h.player.id, tag: 'massline', appliedTick: h.state.tick, magnitude: 6000 });
-      const o = rock(h.sim, 420);
-      h.hit(b, o);
-      assert.notEqual(h.receipts.at(-1).uncaused, true, 'player-rooted body: caused');
-    } finally { h.sim.dispose(); }
-  });
+    const b = h.wasp(400);
+    plink(b);
+    recordImpulseProvenance(b, { actorId: h.player.id, tag: 'massline', appliedTick: h.state.tick, magnitude: 6000 });
+    const o = rock(h.sim, 420);
+    h.hit(b, o);
+    assert.notEqual(h.receipts.at(-1).uncaused, true, 'player-rooted body: caused');
+  } finally { h.sim.dispose(); }
 });
 
 function bootFreight({ ruleset }) {

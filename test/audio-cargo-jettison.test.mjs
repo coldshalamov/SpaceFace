@@ -3,7 +3,7 @@
 // out of the hold) was total silence.
 // FB-073 — it now plays its own authored voice: `sfx_cargo_jettison` shares the massline kick's
 // dash_punch sample binding at rate 0.8. The old sfx_massline_jettison borrow and its
-// massline2Flag double-guard are gone: this handler is the single voice on every route, and
+// double guard are gone: this handler is the single voice on every route, and
 // jettisonImpulse's audio:cue stays unmapped (physics-adjacent, never a second hit).
 // Pure routing characterization: the AudioContext is never created here.
 import assert from 'node:assert/strict';

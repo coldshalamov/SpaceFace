@@ -4,8 +4,6 @@ import { createBus } from '../../src/core/eventBus.js';
 import { applyFrameOrigin, snapFrameOrigin } from '../../src/core/coordinates.js';
 import { physics } from '../../src/core/physics.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../../src/runtime/authoritativeSystemManifest.js';
-import { PRODUCTION_FEATURES } from '../../src/runtime/runtimeProfiles.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../../src/data/featureFlags.js';
 import { SECTORS } from '../../src/data/sectors.js';
 import { world } from '../../src/systems/world.js';
 import { traffic } from '../../src/systems/traffic.js';
@@ -29,8 +27,6 @@ export const SALVOR_POOL = Object.freeze({ cmdty_scrap_metal: 5, cmdty_salvage_e
 // and encounters are outside this bounded haul. No worker phase, position or speed is forced.
 export async function salvorNativeFixture({ drifting = false, withSave = false, adoptedScavenger = false,
   salvagePool = SALVOR_POOL } = {}) {
-  const priorFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const bus = createBus();
   let observedState = null;
   const intakeBefore = new WeakMap();
@@ -48,7 +44,7 @@ export async function salvorNativeFixture({ drifting = false, withSave = false, 
   const sim = createSimulation({
     seed: 424219,
     bus,
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
     systems: PRODUCTION_INIT_ORDER.map(id => selected.get(id)).filter(Boolean),
     updateOrder: PRODUCTION_UPDATE_ORDER.filter(id => id !== 'world')
       .map(id => selected.get(id)).filter(Boolean),
@@ -144,13 +140,11 @@ export async function salvorNativeFixture({ drifting = false, withSave = false, 
       close() {
         physicsOwner._disableSg02DynamicAuthority();
         sim.dispose();
-        restoreFeatureMaps(priorFlags);
       },
     };
   } catch (error) {
     sim.registry.get('physics')._disableSg02DynamicAuthority();
     sim.dispose();
-    restoreFeatureMaps(priorFlags);
     throw error;
   }
 }

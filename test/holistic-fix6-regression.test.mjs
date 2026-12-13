@@ -190,7 +190,6 @@ test('J2: candidate transitive sources include runtime/lab/gameplay deps', () =>
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/runtime/runtimeProfiles.js'));
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/runtime/resolveRuntimeManifest.js'));
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/systems/masslineInputGrammar.js'));
-  assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/data/featureFlags.js'));
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/systems/flightV3.js'));
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/testing/lab/runScenario.js'));
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/contracts/simScenarioSchema.js'));

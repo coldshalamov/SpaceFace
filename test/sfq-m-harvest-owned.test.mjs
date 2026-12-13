@@ -10,7 +10,6 @@ import { zonesForSector } from '../src/data/sectorZones.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { physics } from '../src/core/physics.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const SEED = 4242;
 const SECTOR = 'sector_vesta_forge';
@@ -104,7 +103,7 @@ test('presenting before logging does nothing; log the core then present it and t
 test('on the real Rapier path the draw brings an untouched core into the intake; it comes out as a lesser lot', async () => {
   const h = makeHarness({
     systems: [spawnBudget, encounterDirector, physics], updateOrder: [spawnBudget, encounterDirector, physics],
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   h.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   const physicsSystem = h.sim.registry.get('physics');

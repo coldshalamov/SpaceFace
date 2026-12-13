@@ -29,19 +29,15 @@ import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { openingHostileQuiet, openingContactGrace, STORY_INSTALLED_MISSION_SOURCE } from '../src/onboarding/openingQuiet.js';
 import { suspicionLineText } from '../src/ui/wantedReason.js';
 import { readFileSync } from 'node:fs';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 
 const SECTOR = 'sector_helios_prime';
 const OPENING = () => ({ active: true, finished: false, currentBeat: 0, beatDoneAt: {} });
 const AFTER_DOCK = () => ({ active: false, finished: true, currentBeat: 4, beatDoneAt: { rope: 5, raider: 10, dock: 20, ticket: 25 } });
 
 async function boot(t, { onboarding = OPENING(), towing = true, pilotVel = 0, pelicanVel = -40 } = {}) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  t.after(() => restoreFeatureMaps(previous));
   const sim = createSimulation({
     seed: 4747, bus: createBus(),
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
     systems: [physics, combat, collisionConsequences, lawSecurity, heat, factions, missions, traffic],
   });
   const { state, bus } = sim;

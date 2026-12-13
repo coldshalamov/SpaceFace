@@ -5,8 +5,7 @@
 // family bands live in src/data/gunFamilies.js; this bench measures every weapon against them.
 //
 // Harness: the same headless combat route scripts/bench-displacement-ttk.mjs uses — the real
-// createCombatKernel + collisionConsequences + buildWeaponDamagePacket under PRODUCTION_FEATURES
-// (weaponImpulseConsequences ON), routed per hit like the U11 GUNFIRE tactic. Scenario: one Wasp
+// createCombatKernel + collisionConsequences + buildWeaponDamagePacket, routed per hit like the U11 GUNFIRE tactic. Scenario: one Wasp
 // (wasp_swarmer: hull 55 / armor 8 / shield 25, mass 16 t) at mid range (~150 WU ahead of the
 // shooter, seeded spawn jitter); the shooter holds the trigger; hits arrive along +x so kick
 // pushes the Wasp away along the shot line.
@@ -37,12 +36,6 @@ import { mulberry32 } from '../src/core/rng.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import {
-  applyFeatureConfigToMaps,
-  PRODUCTION_FEATURES,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import {
   GUN_FAMILY_BANDS,
   GUN_FAMILY_BY_WEAPON_ID,
@@ -343,7 +336,6 @@ function buildScenario(seed) {
     combat: { beams: [], threatTables: new Map() },
     meta: { seed },
     rng,
-    runtime: { features: PRODUCTION_FEATURES },
   };
   const metrics = { damage: { weapon: 0, collision: 0 }, physicsImpulses: [] };
   const bus = createBus();
@@ -821,9 +813,7 @@ export function buildGunCurve(options = {}) {
   const seeds = Array.isArray(options.seeds) && options.seeds.length
     ? options.seeds.map((seed) => seed >>> 0)
     : [...DEFAULT_SEEDS];
-  const previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
+  {
     const rows = WEAPONS
       .filter((weapon) => weapon.slotType === 'weapon')
       .map((weapon) => benchWeapon(weapon, seeds));
@@ -858,8 +848,6 @@ export function buildGunCurve(options = {}) {
       verdictCounts: countBy(rows.map((row) => row.judgment.verdict)),
       rows,
     };
-  } finally {
-    restoreFeatureMaps(previousFlags);
   }
 }
 

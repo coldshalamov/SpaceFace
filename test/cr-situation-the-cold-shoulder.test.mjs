@@ -48,8 +48,8 @@ const outcomes = (h) => h.events.filter((e) => e.name === 'encounter:resolved').
 const grants = (h) => h.events.filter((e) => e.name === 'economy:grantCredits').map((e) => e.p.amount);
 const memory = (h) => h.state.story.depthProgramEncounters.completed[SHAPE];
 const toward = (from, to) => { const dx = to.pos.x - from.pos.x, dz = to.pos.z - from.pos.z, l = Math.hypot(dx, dz) || 1; return { x: dx / l, z: dz / l }; };
-const kick = (h, e, dir, speed, kind = 'contact') => h.host.withFeatures(() => queuePhysicsImpulse(e,
-  { x: dir.x * e.mass * speed, y: 0, z: dir.z * e.mass * speed }, { provenance: 'test_contact', tick: h.state.tick, kind }));
+const kick = (h, e, dir, speed, kind = 'contact') => queuePhysicsImpulse(e,
+  { x: dir.x * e.mass * speed, y: 0, z: dir.z * e.mass * speed }, { provenance: 'test_contact', tick: h.state.tick, kind });
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
 
 test('the cold shoulder is registered for the Veil fog and the Charon seams', () => {

@@ -1,27 +1,9 @@
 // Builds an isolated authoritative runtime instance bound to a profile.
-//
-// Feature config is instance-local and immutable after init (`runtime.config.features` /
-// `state.runtime.features`). Process-global flag MAPS (`COMBAT_FLAGS` / `MASSLINE2_FLAGS` /
-// `TRAVEL_FLAGS`) are still what most call sites read via combatFlag/massline2Flag/travelFlag
-// without a runtime argument. To keep multi-profile lab hosts honest, this runtime uses
-// **restore-on-step** isolation:
-//
-//   - Before init and each step/runTicks, the instance's feature config is applied to the MAPS.
-//   - After that call returns, the previous MAP snapshot is restored.
-//
-// This makes sequential multi-profile replay safe in one process. It does **not** support two
-// runtimes stepping concurrently (overlapping awaits / worker-shared maps); serialize steps.
-// Long-term, call sites should take an explicit features/runtime argument (directive preferred).
 
 import { bindRuntimeToState } from './bindRuntimeToState.js';
 import { createSimulation } from '../core/sim.js';
-import {
-  applyFeatureConfigToMaps,
-  snapshotFeatureMaps,
-  restoreFeatureMaps,
-} from '../data/featureFlags.js';
 import { resolveRuntimeManifest } from './resolveRuntimeManifest.js';
-import { freezeFeatureConfig, getRuntimeProfile } from './runtimeProfiles.js';
+import { getRuntimeProfile } from './runtimeProfiles.js';
 import { getNodeSystemFactoryTable } from './nodeSystemFactoryTable.js';
 
 function destroySimulationSystems(systems) {
@@ -52,12 +34,9 @@ function destroySimulationSystems(systems) {
  * @param {boolean} [options.nodeSafeOnly]
  * @param {boolean} [options.tacticalAI]
  * @param {'worker'} [options.stepMode] dedicated realm with live input and worker batching
- * @param {boolean} [options.seedProcessMaps] when true, bind MAPS for the duration of init/step only
- * @param {boolean} [options.restoreProcessMapsOnDispose] retained for API compat; restore-on-step is the owner
  */
 export function createAuthoritativeRuntime(options = {}) {
   const profileId = options.profileId || (options.systems ? null : 'production');
-  const dedicatedWorker = options.stepMode === 'worker';
   const explicit = Array.isArray(options.systems) ? options.systems : null;
   let systemLookup = options.systemLookup;
   let slots = options.slots || null;
@@ -91,25 +70,11 @@ export function createAuthoritativeRuntime(options = {}) {
 
   const config = Object.freeze({
     profileId: resolved.profileId,
-    features: freezeFeatureConfig(resolved.features),
     evidenceClass: resolved.evidenceClass,
     exclusions: resolved.exclusions,
   });
 
-  // Isolate feature overrides between hosts sharing the same JS realm.
-  const seedMaps = options.seedProcessMaps !== false;
   let disposed = false;
-
-  function withFeatureMaps(fn) {
-    if (!seedMaps) return fn();
-    const previous = snapshotFeatureMaps();
-    applyFeatureConfigToMaps(config.features);
-    try {
-      return fn();
-    } finally {
-      restoreFeatureMaps(previous);
-    }
-  }
 
   function assertRuntimeActive(action) {
     if (!disposed) return;
@@ -136,7 +101,7 @@ export function createAuthoritativeRuntime(options = {}) {
     }
 
     if (systemsForInit || systemsForUpdate) {
-      sim = withFeatureMaps(() => createSimulation({
+      sim = createSimulation({
         seed: options.seed,
         state: options.state,
         bus: options.bus,
@@ -151,17 +116,12 @@ export function createAuthoritativeRuntime(options = {}) {
         // Stage-8 whole-sim worker: the journal lives in the sim realm with the
         // sim (presentationAdapters records into it; the host drains it).
         presentationJournal: options.presentationJournal || null,
-      }));
+      });
       if (sim.state) {
         bindRuntimeToState(sim.state, config, resolved);
       }
     }
   }
-
-  // The dedicated worker owns its realm's maps for its lifetime. Labs and other
-  // shared-realm hosts still apply and restore maps around every call.
-  if (sim && dedicatedWorker && seedMaps) applyFeatureConfigToMaps(config.features);
-  const withStepMaps = dedicatedWorker ? fn => fn() : withFeatureMaps;
 
   const runtime = Object.freeze({
     schema: 'spaceface.authoritativeRuntime.v1',
@@ -172,15 +132,6 @@ export function createAuthoritativeRuntime(options = {}) {
       profileHash: resolved.profileHash,
       manifestHash: resolved.manifestHash,
     }),
-    /**
-     * Process-global MAP isolation mode for this host.
-     * `restore-on-step` = sequential stepping only; not safe for concurrent multi-runtime steps.
-     */
-    featureMapIsolation: seedMaps
-      ? (dedicatedWorker ? 'dedicated-worker' : 'restore-on-step')
-      : 'instance-config-only',
-    // Do NOT expose raw `sim` — callers must use step/runTicks so restore-on-step isolation runs.
-    // state/bus are safe to surface; unwrapped sim.step would bypass withFeatureMaps entirely.
     state: sim ? sim.state : options.state || null,
     bus: sim ? sim.bus : options.bus || null,
     /** Controlled setup ports for the lab (no unwrapped step). */
@@ -206,17 +157,17 @@ export function createAuthoritativeRuntime(options = {}) {
     keepalive(dt, wallDt) {
       if (!sim) throw new Error('Authoritative runtime has no simulation host');
       assertRuntimeActive('keepalive');
-      return withStepMaps(() => sim.keepalive(dt, wallDt));
+      return sim.keepalive(dt, wallDt);
     },
     step(dt, tickBoundary) {
       if (!sim) throw new Error('Authoritative runtime has no simulation host');
       assertRuntimeActive('step');
-      return withStepMaps(() => sim.stepWithResult(dt, tickBoundary));
+      return sim.stepWithResult(dt, tickBoundary);
     },
     runTicks(count, dt) {
       if (!sim) throw new Error('Authoritative runtime has no simulation host');
       assertRuntimeActive('run ticks');
-      return withStepMaps(() => sim.runTicks(count, dt));
+      return sim.runTicks(count, dt);
     },
     dispose() {
       if (disposed) return;
@@ -236,5 +187,5 @@ export function createAuthoritativeRuntime(options = {}) {
   return runtime;
 }
 
-/** Attach read-only runtime binding onto game state for instance-local feature reads. */
+/** Attach read-only runtime binding onto game state. */
 export { bindRuntimeToState } from './bindRuntimeToState.js';

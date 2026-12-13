@@ -123,12 +123,7 @@ import { missions } from '../src/systems/missions.js';
 import { ilexArk } from '../src/systems/ilexArk.js';
 import { ILEX_ARK as C, ILEX_START, ILEX_RECEIVER, ilexOutcomeText } from '../src/data/ilexArk.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../src/data/collisionProxyManifests.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 
-let flags;
-test.before(() => { flags = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES); });
-test.after(() => restoreFeatureMaps(flags));
 function finiteFixture() {
   let decision, offer;
   setPromptDeck({ offerDecision: row => { decision = row; return true; }, resolveDecision() {} });
@@ -153,7 +148,6 @@ function finiteFixture() {
     read() { assert.equal(owner.offer(),true); assert.equal(decision.detail,offer.text); return { offer, decision, text: decision.detail }; },
     close() { sim.dispose(); setPromptDeck(null); } };
 }
-
 
 import {getCombatKernel} from '../src/combat/kernel.js';
 for(const arrived of [0,1,5,6])test(`explicit filing commits exactly ${arrived}/6 originals and never repays after restore`,()=>{

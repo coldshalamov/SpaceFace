@@ -17,7 +17,6 @@ test('worker runtime reports gameplay and keepalive while publishing input at it
   const activity = { wallMs: 18 };
   const runtime = createAuthoritativeRuntime({
     stepMode: 'worker',
-    seedProcessMaps: false,
     bus,
     systems: [
       {

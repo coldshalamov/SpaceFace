@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { planArenaInstall } from '../src/systems/survivalArena.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
@@ -12,17 +11,11 @@ const DT = 1 / 60;
 const MAX_SURFACE_PENETRATION = 4;
 
 async function prepareProductionNative(runtime) {
-  const prior = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime.config.features);
-  try {
-    const physics = runtime.getSystem('physics');
-    const ready = await physics.prepareBackend(runtime.state);
-    assert.ok(physics._sg02, 'the production native authority is initialized');
-    assert.equal(physics._diag.backend, 'rapier-dynamic');
-    return ready;
-  } finally {
-    restoreFeatureMaps(prior);
-  }
+  const physics = runtime.getSystem('physics');
+  const ready = await physics.prepareBackend(runtime.state);
+  assert.ok(physics._sg02, 'the production native authority is initialized');
+  assert.equal(physics._diag.backend, 'rapier-dynamic');
+  return ready;
 }
 
 test('the production flight route cannot pass through the Foundry furnace body', async () => {

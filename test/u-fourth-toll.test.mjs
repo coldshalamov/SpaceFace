@@ -74,13 +74,13 @@ async function boot() {
   // The director's real entry: sector day is set to the booking's day, the player stands
   // in the booked trade-lane zone, and sector:enter runs the planner into pending. The
   // pump then fires the due item itself — pacing, pressure and proximity gates included.
-  host.withFeatures(() => {
+  {
     state.world.currentSectorId = booking.sectorId;
     state.world.activeSector = { stations: [], fields: [], hazards: [], pois: [], gates: [] };
     state.simTime = booking.day * ENCOUNTER_REPETITION_DAY_SECONDS;
     state.player.credits = 5000;
     bus.emit('sector:enter', { sectorId: booking.sectorId });
-  });
+  }
   const director = host.runtime.getSystem('encounterDirector');
   const dir = state.encounterDirector;
   const plannedBooking = (dir.pending || []).find((p) => p.encounterId === booking.item.encounterId);
@@ -113,7 +113,7 @@ const gateCues = (h) => h.events.filter((e) => e.name === 'presentation:cue' && 
   && String(e.p.sourceEvent || '').startsWith('fourth_toll:gate_open'));
 const refuseCues = (h) => h.events.filter((e) => e.name === 'presentation:cue' && e.p.id === REFUSE_CUE_ID
   && e.p.sourceEvent === 'fourth_toll:refused');
-const choose = (h, id) => h.host.withFeatures(() => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id }));
+const choose = (h, id) => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id });
 const alongPost = (h, pos) => (pos.x - h.w.post.x) * h.w.u.x + (pos.z - h.w.post.z) * h.w.u.z;
 const lateralPost = (h, pos) => (pos.x - h.w.post.x) * h.w.n.x + (pos.z - h.w.post.z) * h.w.n.z;
 

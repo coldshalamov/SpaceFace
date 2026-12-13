@@ -15,9 +15,6 @@ import { weapons } from '../src/systems/weapons.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
 import { lineAcquisition } from '../src/ui/line/model.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
-
-applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
 async function latchFixture(t, { far = false, blocked = false, touch = false, outside = false,
   nearPos = { x: outside ? 450 : 75, z: 0 }, hostilePos = { x: outside ? 1200 : 245, z: -10 } } = {}) {

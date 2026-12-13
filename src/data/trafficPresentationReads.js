@@ -253,7 +253,6 @@ export function trafficRoleMixForSector(sector, state = null) {
     out.courier *= 1.2;
     out.patrol *= 1.6;
   }
-  // Call-time gate: headless/golden and explicit flag-off sessions retain the exact prior role mix.
   // General salvors are demand-driven from live wrecks/payloads (see _dispatchGeneralSalvors).
   // Zero ambient weight so golden scenarios and ordinary pockets never roll a cutter from the
   // role mix alone — the cleanup profession only appears when there is something to clean.

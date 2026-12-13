@@ -16,14 +16,12 @@ import { cargo } from '../../src/systems/cargo.js';
 import { scanner } from '../../src/systems/scanner.js';
 import { save } from '../../src/save/saveSystem.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../../src/runtime/authoritativeSystemManifest.js';
-import { PRODUCTION_FEATURES } from '../../src/runtime/runtimeProfiles.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../../src/data/featureFlags.js';
 import { anvilWorkerRecordId } from '../../src/systems/anvilWork.js';
 import { anvilSpillReturnFacts, anvilSpillReturnQuote } from '../../src/world/anvilSpillRecovery.js';
 import { PLANET_SITE } from '../../src/data/planets.js';
-const flags=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
 const selected=new Map([['world',{...world,update(){}}],['traffic',{...traffic,update(){}}],['input',input],['flightSlot',flightV3],['physics',physics],['combat',combat],['tetherGameplay',tetherGameplay],['ships',ships],['economy',economy],['cargo',cargo],['scanner',scanner],['save',save]]);
-const sim=createSimulation({seed:47,runtimeConfig:{profileId:'production',features:PRODUCTION_FEATURES},systems:PRODUCTION_INIT_ORDER.map(id=>selected.get(id)).filter(Boolean),updateOrder:PRODUCTION_UPDATE_ORDER.map(id=>selected.get(id)).filter(Boolean)});
+const sim=createSimulation({seed:47,runtimeConfig:{profileId:'production'},systems:PRODUCTION_INIT_ORDER.map(id=>selected.get(id)).filter(Boolean),updateOrder:PRODUCTION_UPDATE_ORDER.map(id=>selected.get(id)).filter(Boolean)});
 const s=sim.state;s.mode='flight';s.ui.screenStack=[];s.world.currentSectorId=PLANET_SITE.sectorId;s.settings.gameplay.physicsBackend='rapier-dynamic';
 const owner=sim.registry.get('traffic'),phys=sim.registry.get('physics'),keys=sim.registry.get('input');
 owner.ensureAnvilWorker(s,sim.spawn,{x:0,z:0});
@@ -69,4 +67,4 @@ try{
  assert.equal(receiver.data.cargoManifest.totalQty,12);assert.equal(pod.data.amount,0);
  step(2);assert.equal(s.player.tether.active,false,'normal entity retirement releases the used line');
  console.log(JSON.stringify({ok:true,kind:'focused native original spill transport and explicit return',displacement,simTime:s.simTime,returned:result.qty,receiverHull:receiver.hull,playerHull:player.hull}));
-}finally{phys._disableSg02DynamicAuthority();sim.dispose();restoreFeatureMaps(flags);}
+}finally{phys._disableSg02DynamicAuthority();sim.dispose();}

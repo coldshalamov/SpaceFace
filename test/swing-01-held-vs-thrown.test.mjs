@@ -226,10 +226,6 @@ function aimError(club, target) {
 const mean = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0);
 
 test('SWING-01: a held swing lands, and the throw is the payoff (10 seeds)', { timeout: 600000 }, async () => {
-  // The process-global flag MAPS default to legacy47a until a runtime seeds them, and
-  // createAuthoritativeRuntime applies the profile only for the duration of init/step. The
-  // features this measurement depends on are therefore asserted on the PRODUCTION config the
-  // runtime actually runs, and the live proof is read off each case below.
   assert.ok(TETHER, 'the standard Massline definition exists');
 
   {

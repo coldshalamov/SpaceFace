@@ -94,7 +94,6 @@ function liveLine() {
     player: {},
     entities,
     entityList: [...entities.values()],
-    runtime: { features: {} },
     world: { currentSectorId: 'test-sector' },
   };
   ensureCombatState(state);

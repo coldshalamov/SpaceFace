@@ -12,7 +12,6 @@ import { automation } from '../src/systems/automation.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { tetherGameplay, TWIN_BRIDLE_DEF_ID } from '../src/systems/tetherGameplay.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/ships.js';
 
 const combatOwner = { name: 'combat', init(ctx) { this.kernel = getCombatKernel(ctx); } };
@@ -28,7 +27,6 @@ async function scene({ order = 'attack', heavyDef = 'ship_warden', wingDef = 'sh
   const player = sim.spawn(makeShipEntitySpec(playerDef, { team: 0,
     fittings: followUp ? fittingsFromDefaultModules(playerDef, ['mod_twin_bridle_m']) : [],
     pos: { x: 0, z: followUp ? 0 : -300 } }));
-  state.runtime = { features: PRODUCTION_FEATURES };
   state.playerId = player.id;
   const heavySpec = makeShipEntitySpec(heavyDef, { team: heavyTeam, factionId: 'faction_reach', pos: { x: followUp ? 375 : 400, z: 0 },
     ai: { archetype: 'brawler', hostileTeams: [0] } });

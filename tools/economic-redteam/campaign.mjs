@@ -6,7 +6,7 @@ import { dirname } from 'node:path';
 import { probeFamilies } from './families.mjs';
 import { runSearch } from './search.mjs';
 import { runStrategies } from './strategies.mjs';
-import { BASE_COMMIT, REVIEWED_HEAD, restoreFeatureMaps } from './runtime.mjs';
+import { BASE_COMMIT, REVIEWED_HEAD } from './runtime.mjs';
 import { admitFamilyEvidence, critique, playerVisibleSummary } from './reportEvidence.mjs';
 
 export const CAMPAIGN_ID = 'SF-CLOUD-13';
@@ -15,7 +15,7 @@ export function runCampaign(options = {}) {
   const seed = (Number(options.seed) >>> 0) || 1845;
   const sequences = Math.max(1, Math.floor(Number(options.sequences) || 500));
   const receiptPath = options.receiptPath || null;
-  try {
+  {
     const families = probeFamilies(seed).map(admitFamilyEvidence);
     const search = runSearch({
       seed: seed + 11,
@@ -88,7 +88,5 @@ export function runCampaign(options = {}) {
       writeFileSync(options.outPath, `${JSON.stringify(report, null, 2)}\n`);
     }
     return report;
-  } finally {
-    restoreFeatureMaps();
   }
 }

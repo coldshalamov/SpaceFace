@@ -489,8 +489,7 @@ function moraleDecision(members, state, baseline, patrol) {
   if (badProfitRisk(members, state)) return { reason: 'profit-risk-bad', outcome: 'fled', threat: player };
 
   const average = averageHullFraction(members);
-  // Massline tumble morale (Wave M2 §3.4, flag massline2.tumble — OFF headless so this file's
-  // deterministic contract check is untouched): a squadmate physically flung into a helpless spin
+  // A squadmate physically flung into a helpless spin
   // inside the last few seconds is a morale shock. Healthy crews shrug ONE tumble off; a crew
   // already worn below the retreat-adjacent bar breaks and leaves — routing an enemy by yeeting
   // his wingman is a story, not a kill. Deterministic (no RNG); relentless narrative combatants

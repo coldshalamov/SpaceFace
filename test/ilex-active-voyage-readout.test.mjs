@@ -10,12 +10,7 @@ import { ilexArkPrompt } from '../src/ui/ilexArkPrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 import { ILEX_ARK as C, ILEX_START, ILEX_RECEIVER, ilexOutcomeText } from '../src/data/ilexArk.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../src/data/collisionProxyManifests.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 
-let flags;
-test.before(() => { flags = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES); });
-test.after(() => restoreFeatureMaps(flags));
 function fixture() {
   let decision, offer;
   setPromptDeck({ offerDecision: row => { decision = row; return true; }, resolveDecision() {} });

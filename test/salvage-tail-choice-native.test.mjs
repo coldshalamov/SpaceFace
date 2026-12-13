@@ -63,7 +63,7 @@ for(const mode of ['interrupted','capture','foreign','completed','lost']){
  const kernel=h.runtime.getSystem('combat').kernel;
  for(const target of mode==='completed'?rs:[m]){
  const attacker=mode==='completed'?h.player:rs[0];
- const result=h.withFeatures(()=>kernel.routeDamage({attackerId:attacker.id,targetId:target.id,packet:{channels:{kinetic:100000},penetration:0,shieldBypass:0},origin:{kind:'qualification',id:'tail-terminal-route'}}));
+ const result=kernel.routeDamage({attackerId:attacker.id,targetId:target.id,packet:{channels:{kinetic:100000},penetration:0,shieldBypass:0},origin:{kind:'qualification',id:'tail-terminal-route'}});
  assert.equal(result.ok,true,JSON.stringify(result));assert.equal(target.alive,false);
  }
  h.step(240);

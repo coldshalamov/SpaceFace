@@ -22,13 +22,6 @@
 
 import { SIM_DT } from '../../../src/core/sim.js';
 import { loadModelTruthCensus } from '../../../src/data/modelTruth.js';
-import {
-  applyFeatureConfigToMaps,
-  combatFlag,
-  massline2Flag,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../../../src/data/featureFlags.js';
 import { createAuthoritativeRuntime } from '../../../src/runtime/createAuthoritativeRuntime.js';
 import { actions } from '../../../src/systems/actions.js';
 import { aiPorts } from '../../../src/systems/aiPorts.js';
@@ -115,14 +108,6 @@ export function realPathProof(runtime) {
     // False means SG-02 was built with contact capture off: the run still has real contact
     // physics, but emits no `physics:impact` receipts and `collisionConsequences` sees nothing.
     contactCaptureEnabled: !!(physicsSys && physicsSys._sg02 && physicsSys._sg02.captureContactImpacts),
-    // The runtime applies the profile's feature config to the process-global MAPS only inside
-    // step()/init. Read here (outside the window) these are the process defaults — false on this
-    // machine — which is exactly what a scenario's hook-time bus.emit or flag-gated call sees unless
-    // it goes through host.withFeatures(). A scenario that reports these as true proved nothing.
-    featuresOutsideStep: {
-      tumble: massline2Flag('tumble') === true,
-      weaponImpulseConsequences: combatFlag('weaponImpulseConsequences') === true,
-    },
     physicsBackend: String(gameplay.physicsBackend || 'none'),
     aiBackend: String(gameplay.aiBackend || 'none'),
     profileId: String((runtime && runtime.config && runtime.config.profileId) || 'unknown'),
@@ -156,7 +141,7 @@ export function realPathProof(runtime) {
  * @returns {Promise<object>} `{ runtime, state, bus, dt, player, hulls, spawnShip, spawnObstacle,
  *   step, proof, dispose }`
  */
-export async function bootRealPath({ seed, systems, hulls = [], prepareState = null, profileId = 'production', bounds = null, seedProcessMaps = true } = {}) {
+export async function bootRealPath({ seed, systems, hulls = [], prepareState = null, profileId = 'production', bounds = null } = {}) {
   if (!Number.isFinite(seed)) throw new Error('bootRealPath: `seed` must be a finite number (fixed seeds or it did not happen)');
   // Browser fixtures share production boot's measured-data prerequisite. Node initializes
   // this census on import; browsers must finish its fetch before runtime/ship construction
@@ -165,7 +150,7 @@ export async function bootRealPath({ seed, systems, hulls = [], prepareState = n
   const resolved = resolveSystems(systems);
   if (!resolved.some((s) => s && s.name === 'physics')) resolved.push(physics);
 
-  const runtime = createAuthoritativeRuntime({ profileId, seed, systems: resolved, seedProcessMaps });
+  const runtime = createAuthoritativeRuntime({ profileId, seed, systems: resolved });
   const state = runtime.state;
   if (!state) throw new Error('bootRealPath: runtime has no simulation state');
   state.mode = 'flight';
@@ -258,24 +243,6 @@ export async function bootRealPath({ seed, systems, hulls = [], prepareState = n
     },
 
     /**
-     * Runs `fn` with THIS runtime's feature config applied to the process-global flag MAPS, then
-     * restores them exactly as createAuthoritativeRuntime does around a step. Anything a scenario
-     * does from a step hook — a bus.emit of a gameplay event, any flag-gated call — otherwise runs
-     * against the process defaults (all false) and silently proves the wrong thing (FORCE lane,
-     * 2026-09-03: a rope throw produced 0 s helm loss because tumbleStates read massline2.tumble as
-     * false from the hook). Use: `host.withFeatures(() => host.bus.emit('massline:throw', {...}))`.
-     */
-    withFeatures(fn) {
-      const previous = snapshotFeatureMaps();
-      applyFeatureConfigToMaps(runtime.config.features);
-      try {
-        return fn();
-      } finally {
-        restoreFeatureMaps(previous);
-      }
-    },
-
-    /**
      * Throws, naming the offenders, if any of `entities` has no physics body after the first step.
      * SG-02 only gives a Rapier body to entities the activity classifier keeps near the player
      * (~750 WU on 2026-09-03); a farther entity never moves and reads dV = 0 forever — a clean table
@@ -320,27 +287,8 @@ export async function bootRealPath({ seed, systems, hulls = [], prepareState = n
     throw new Error('bootRealPath: physics.prepareBackend missing — this is not the real path');
   }
 
-  // `createAuthoritativeRuntime` uses restore-on-step isolation: the profile's feature config is
-  // applied to the process-global flag MAPS only for the duration of init and each step, and
-  // restored afterwards. `prepareBackend` is a lab/bench entry point that runs OUTSIDE that window,
-  // and it is where SG-02 is constructed:
-  //
-  //   createSg02DynamicBodyOwner({ captureContactImpacts: combatFlag('weaponImpulseConsequences'), … })
-  //
-  // Read outside the window, that flag returns the process default (false), so the owner is built
-  // with contact capture permanently OFF — the run then produces real contact physics but ZERO
-  // `physics:impact` receipts, and `collisionConsequences` never sees a single contact. Measured
-  // on 2026-09-03: 25 ticks of real contact response on the player hull, 0 receipts. Apply the
-  // runtime's own feature config across the prepare call so the bench boots the same combat
-  // configuration the game runs, then restore the maps exactly as the runtime does.
-  const previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime.config.features);
   let ready = false;
-  try {
-    ready = await physicsSys.prepareBackend(state, { reset: true });
-  } finally {
-    restoreFeatureMaps(previousFlags);
-  }
+  ready = await physicsSys.prepareBackend(state, { reset: true });
   if (ready !== true) throw new Error('bootRealPath: SG-02 dynamic authority failed to become ready');
 
   return host;

@@ -4,7 +4,6 @@ import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.
 import { createGameState } from '../src/core/gameState.js';
 import { clearEntityRuntime } from '../src/core/entity.js';
 import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
 
 const SEED = 4242;
@@ -21,10 +20,10 @@ async function startArena(h) {
   // Canonical scene construction spawns the player before encounter content. This also
   // reconciles the entity index after the old scene's store was cleared.
   h.spawnShip({ hullId: 'ship_kestrel', isPlayer: true, pos: { x: 0, z: 0 }, rot: 0 });
-  h.withFeatures(() => h.bus.emit('encounter:telegraph', {
+  h.bus.emit('encounter:telegraph', {
     encounterId: 'survival-arena-w1', kind: 'survival_arena', arcadeLayout: true,
     arenaSeed: state.meta.seed, pos: { x: 0, z: 0 },
-  }));
+  });
   const anchors = state.entityList.filter(e => e.data?.terrainAnchor);
   assert.equal(anchors.length, 6);
   const authored = anchors.map(e => ({ id: e.id, x: e.pos.x, z: e.pos.z, radius: e.radius, spin: e.angVel }));
@@ -32,13 +31,7 @@ async function startArena(h) {
   const rock = anchors[0];
   h.player.pos.x = rock.pos.x - 50;
   h.player.pos.z = rock.pos.z;
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime.config.features);
-  try {
-    assert.equal(await runtime.getSystem('physics').prepareBackend(state, { reset: true }), true);
-  } finally {
-    restoreFeatureMaps(previous);
-  }
+  assert.equal(await runtime.getSystem('physics').prepareBackend(state, { reset: true }), true);
   state.mode = 'flight';
   h.bus.emit('game:started', {});
   h.bus.flush();

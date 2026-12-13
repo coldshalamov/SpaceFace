@@ -74,13 +74,13 @@ async function boot() {
   // The director's real entry: sector day set to the booking's day, the player
   // inside the booked trade-lane zone, sector:enter plans the booking into
   // pending, and the pump fires it through its pacing/proximity gates.
-  host.withFeatures(() => {
+  {
     state.world.currentSectorId = booking.sectorId;
     state.world.activeSector = { stations: [], fields: [], hazards: [], pois: [], gates: [] };
     state.simTime = booking.day * ENCOUNTER_REPETITION_DAY_SECONDS;
     state.player.credits = 5000;
     bus.emit('sector:enter', { sectorId: booking.sectorId });
-  });
+  }
   const director = host.runtime.getSystem('encounterDirector');
   const dir = state.encounterDirector;
   const planned = (dir.pending || []).find((p) => p.encounterId === booking.item.encounterId);
@@ -144,11 +144,11 @@ function playerEnt(h) {
 
 /** The active player-owned kernel attachment on a body, if the line is on it. */
 function kernelLineOn(h, targetId) {
-  return h.host.withFeatures(() => {
+  return (() => {
     const kernel = getCombatKernel({ state: h.state, bus: h.bus });
     const rows = (kernel && kernel.attachments && kernel.attachments.listForEntity(targetId)) || [];
     return rows.find((a) => a && a.state === 'active' && a.ownerId === h.state.playerId) || null;
-  });
+  })();
 }
 
 /** Stage the player ship within latch range of the key (fixture placement only). */
@@ -197,7 +197,7 @@ function cutLineViaInput(h) {
 /** One real kernel damage packet from the player onto a body — the hit the kernel routes. */
 function playerHit(h, targetId, kinetic = 10000) {
   const kernel = getCombatKernel({ state: h.state, bus: h.bus });
-  const hit = h.host.withFeatures(() => kernel.routeDamage({
+  const hit = kernel.routeDamage({
     attackerId: h.state.playerId,
     targetId,
     packet: {
@@ -206,7 +206,7 @@ function playerHit(h, targetId, kinetic = 10000) {
       flags: { ignoreFriendlyFire: true, allowAnyTarget: true },
     },
     origin: { kind: 'weapon', id: h.state.playerId },
-  }));
+  });
   assert.equal(hit.ok, true, `kernel damage refused on ${targetId}: ${JSON.stringify(hit)}`);
   return hit;
 }
@@ -493,7 +493,7 @@ test('hard sector departure while turned resolves the authored left, not an abor
     assert.equal(h.w.flipped, true, 'the gun turned before departure');
 
     // The hard jump boundary: sector:exit for the scene's own sector, not continuous.
-    h.host.withFeatures(() => h.bus.emit('sector:exit', { sectorId: h.sectorId, continuous: false }));
+    h.bus.emit('sector:exit', { sectorId: h.sectorId, continuous: false });
     h.host.step(30);
     assert.deepEqual(outcomes(h), ['left'],
       'departure lands on the authored left receipt — no aborted:sector_exit');

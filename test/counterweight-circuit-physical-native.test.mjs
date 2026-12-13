@@ -8,17 +8,12 @@ import { ships, makeShipEntitySpec } from '../src/systems/ships.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { COUNTERWEIGHT_EVENT_BY_ID as EVENTS, VENUE_SECTOR_ID } from '../src/features/counterweightCircuit/definition.js';
 import { createCircuitPhysical, makeCohortSpec, venueGlobalPos, fittedManifest } from '../src/features/counterweightCircuit/physical.js';
 import { cradleFit, receiverFootprint, COURSE_CLEARANCE_SHIFTS, pickCourseShift } from '../src/features/counterweightCircuit/course.js';
 import { createAttemptState, advanceAttempt } from '../src/features/counterweightCircuit/attempt.js';
 
 const DT=1/60;
-let flags;
-test.before(()=>{flags=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});
-test.after(()=>restoreFeatureMaps(flags));
 
 // Scene initialization only. Every post-admission move below is a force or
 // impulse through the production membrane. No loop writes any pose/velocity.

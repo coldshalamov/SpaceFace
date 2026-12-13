@@ -14,11 +14,6 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SIM_DT } from '../../core/sim.js';
 import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../../data/featureFlags.js';
-import {
   CERES_ACTIVITY_POCKETS_BY_ID,
   CERES_ACTIVITY_SECTOR_ID,
   CERES_REFERENCE_ACCEPTANCE_ENTRY,
@@ -242,16 +237,6 @@ export function isGrabCargoTarget(entity, payload) {
 function entityById(state, id) {
   if (id == null || !state || !state.entities) return null;
   return state.entities.get(id) || null;
-}
-
-function withFeatures(runtime, fn) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
-  try {
-    return fn();
-  } finally {
-    restoreFeatureMaps(previous);
-  }
 }
 
 function realPathProof(runtime) {
@@ -1257,7 +1242,7 @@ async function bootCeresPocket(seed, options = {}) {
   if (!physics || typeof physics.prepareBackend !== 'function') {
     throw new Error('proof.sixty_seconds: physics.prepareBackend missing — not the real path');
   }
-  const ready = await withFeatures(runtime, () => physics.prepareBackend(state, { reset: true }));
+  const ready = await physics.prepareBackend(state, { reset: true });
   if (ready !== true) throw new Error('proof.sixty_seconds: SG-02 failed to come up');
 
   for (const name of [

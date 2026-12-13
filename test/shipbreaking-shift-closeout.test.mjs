@@ -18,8 +18,6 @@ import { scanner } from '../src/systems/scanner.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { serializeCombatState, restoreCombatState } from '../src/combat/persistence.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { shipbreakingYard } from '../src/features/shipbreakingYard/runtime.js';
 import { SHIPBREAKING_LAYOUTS, SHIPBREAKING_YARD_SITE as SITE, createYardLayout } from '../src/features/shipbreakingYard/layouts.js';
 import { yardBodyIdentity } from '../src/features/shipbreakingYard/physics.js';
@@ -45,9 +43,6 @@ import { forEachFieldRock } from '../src/world/livingWorldViews.js';
 import { WORLD_SITE_MANIFESTS } from '../src/data/worldSiteManifests.js';
 
 // Focused explicit production-owner composition. This is not a whole-game or visual verdict.
-let previousFlags;
-test.before(() => { previousFlags = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES); });
-test.after(() => restoreFeatureMaps(previousFlags));
 const DT = 1 / 60;
 const copy = value => JSON.parse(JSON.stringify(value));
 const sumMomentum = bodies => bodies.reduce((out, body) => ({ x: out.x + body.mass * body.vel.x, z: out.z + body.mass * body.vel.z }), { x: 0, z: 0 });

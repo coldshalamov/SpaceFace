@@ -93,8 +93,8 @@ function masslineTape(h) {
 const outcomes = (h) => h.events.filter((e) => e.name === 'encounter:resolved').map((e) => e.p.outcome);
 const grants = (h) => h.events.filter((e) => e.name === 'economy:grantCredits').map((e) => e.p.amount);
 const memory = (h) => h.state.story.depthProgramEncounters.completed[SHAPE];
-const kick = (h, e, v, kind = 'contact') => h.host.withFeatures(() => queuePhysicsImpulse(e,
-  { x: v.x * e.mass, y: 0, z: v.z * e.mass }, { provenance: 'test_contact', tick: h.state.tick, kind }));
+const kick = (h, e, v, kind = 'contact') => queuePhysicsImpulse(e,
+  { x: v.x * e.mass, y: 0, z: v.z * e.mass }, { provenance: 'test_contact', tick: h.state.tick, kind });
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
 
 test('the kick start is registered on ordinary lanes outside Helios', () => {

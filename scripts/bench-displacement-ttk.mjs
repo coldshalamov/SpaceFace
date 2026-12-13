@@ -11,12 +11,6 @@ import { createCombatKernel } from '../src/combat/kernel.js';
 import { COLLISION_CONSEQUENCE_LIMITS } from '../src/combat/impulseKernel.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import {
-  applyFeatureConfigToMaps,
-  PRODUCTION_FEATURES,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { buildWeaponDamagePacket } from '../src/systems/weapons.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import os from 'node:os';
@@ -70,9 +64,7 @@ export function buildDisplacementTtkBaseline(options = {}) {
   const seeds = Array.isArray(options.seeds) && options.seeds.length
     ? options.seeds.map((seed) => seed >>> 0)
     : [...DEFAULT_SEEDS];
-  const previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
+  {
     const rows = [];
     for (const hull of HULLS) {
       for (const seed of seeds) {
@@ -127,8 +119,6 @@ export function buildDisplacementTtkBaseline(options = {}) {
         },
       ])),
     };
-  } finally {
-    restoreFeatureMaps(previousFlags);
   }
 }
 
@@ -174,7 +164,6 @@ function runScenario({ seed, hull, tactic }) {
     combat: { beams: [], threatTables: new Map() },
     meta: { seed },
     rng,
-    runtime: { features: PRODUCTION_FEATURES },
   };
   const metrics = {
     damage: { weapon: 0, collision: 0, collateral: 0 },

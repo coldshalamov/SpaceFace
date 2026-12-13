@@ -5,10 +5,8 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { domKeyEvent } from '../src/systems/input.js';
 import { CERES_NINTH_MOUTH as CUT, worldPoint, localPoint } from '../src/data/ceresNinthMouth.js';
-import { applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 
 const rt = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 47 });
-applyFeatureConfigToMaps(rt.config.features);
 const s = rt.state; s.mode = 'flight'; s.run.kind = 'adventure'; s.ui.screenStack = []; s.world.currentSectorId = CUT.sectorId;
 rt.getSystem('ships').newGame();
 const p = rt.spawn(makeShipEntitySpec('ship_pelican', { isPlayer: true, player: s.player, team: 0, pos: worldPoint({ x: -900, z: 0 }), fittings: [] }));

@@ -11,13 +11,11 @@ import {tallyThree} from '../src/systems/tallyThree.js';
 import {towlineTable} from '../src/systems/towlineTable.js';
 import {TALLY_THREE as T,tallyThreeBody,tallyThreeSource} from '../src/data/tallyThree.js';
 import {getCombatKernel} from '../src/combat/kernel.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 
 // Non-native transaction fixture: initial poses are authored and native telemetry is
 // an explicit test port. It proves real owner/command transactions, never organic travel.
 test('real Tally command settlement enables Towline once without duplicate finite rewards', () => {
-  const flags=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
   let telemetry=false;
   const physicsPort={name:'physics',_sg02CombatPhysics:{getAttachmentTelemetry:()=>telemetry?{active:true}:null}};
   const state=createGameState(503);state.mode='flight';state.world.currentSectorId=T.sectorId;
@@ -52,5 +50,5 @@ test('real Tally command settlement enables Towline once without duplicate finit
     }
     assert.equal(events.length,1);
     assert.equal(towline._row.members.mara.source.receipt,null);
-  } finally {sim.dispose();restoreFeatureMaps(flags);}
+  } finally {sim.dispose();}
 });

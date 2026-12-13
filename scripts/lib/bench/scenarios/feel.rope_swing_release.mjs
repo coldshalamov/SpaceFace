@@ -134,13 +134,13 @@ export const scenario = {
       writeHandsOff(host.state);
       host.step(1);
 
-      const created = host.withFeatures(() => kernel.attachments.create({
+      const created = kernel.attachments.create({
         defId: TETHER_DEF_ID,
         ownerId: player.id,
         targetId: anchor.id,
         sourceWorld: { x: ANCHOR_POS.x + AUTHORED_LENGTH_WU, y: 0, z: ANCHOR_POS.z },
         targetWorld: { x: ANCHOR_POS.x, y: 0, z: ANCHOR_POS.z },
-      }));
+      });
       if (!created || created.ok !== true || !created.attachment) {
         return unmeasuredResult({
           eventTrace,
@@ -321,7 +321,7 @@ export const scenario = {
         return !!(attachment && attachment.state === 'active');
       })();
       if (stillAttached) {
-        const cut = host.withFeatures(() => kernel.attachments.cut(attachmentId, player.id, 'tether_cut'));
+        const cut = kernel.attachments.cut(attachmentId, player.id, 'tether_cut');
         if (!cut || cut.ok !== true) {
           return unmeasuredResult({
             eventTrace,

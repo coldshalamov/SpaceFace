@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { writePhysicsControl, physicsBodyNativeReady } from '../src/core/physicsAuthority.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { CERES_NINTH_MOUTH as CUT, worldPoint, localPoint } from '../src/data/ceresNinthMouth.js';
 import { ninthMouthBodySpec } from '../src/world/ceresNinthMouthBodies.js';
 
@@ -12,9 +10,6 @@ import { ninthMouthBodySpec } from '../src/world/ceresNinthMouthBodies.js';
 // authored cohort, but forces are test-pilot forces, not raw input or a tow line.
 // Production admission/player-route proof is ceres-ninth-mouth-native.test.mjs.
 const DT=1/60;
-let featureSnapshot;
-test.before(()=>{featureSnapshot=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});
-test.after(()=>restoreFeatureMaps(featureSnapshot));
 async function fixture() {
   const sim=createSimulation({seed:47,systems:[physics]});
   const s=sim.state;s.mode='flight';s.world.currentSectorId=CUT.sectorId;

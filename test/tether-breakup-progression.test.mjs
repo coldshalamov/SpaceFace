@@ -7,8 +7,6 @@ import { test } from 'node:test';
 // contact receipts drained off world.step and re-emitted as physics:impact exactly like
 // the sim lane does, the real combat kernel routing collision damage, the real
 // collisionConsequences admission chain, and the real lifetime owner retiring shards.
-// Flags are seeded from PRODUCTION_FEATURES — the same profile the Electron build runs —
-// so the whip-deferral and consequence gates behave exactly as they did in the recording.
 // Nothing fabricates a fragment: every shard is authored by spawnCollisionTearOff inside
 // the production consequence pipeline, from a contact Rapier actually measured.
 
@@ -23,12 +21,6 @@ import {
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { resetPendingSlams } from '../src/systems/hullFracture.js';
-import {
-  applyFeatureConfigToMaps,
-  PRODUCTION_FEATURES,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 
 const DT = 1 / 60;
 const SLAM_SPEED = 200;   // WU/s — saturates the 8→150 energy ramp (debrisCount 18 → 2 shards)
@@ -94,15 +86,12 @@ function nativePose(owner, entity) {
 
 test('held tether + real contact authority: production shards spawn, translate, retire, re-admit', { timeout: 120000 }, async () => {
   resetPendingSlams();
-  const flagSnapshot = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
   const state = createGameState(90210);
   state.mode = 'flight';
   state.tick = 0;
   state.simTime = 0;
   state.world.currentSectorId = 'sector-breakup';
-  state.runtime = { ...(state.runtime || {}), features: PRODUCTION_FEATURES };
   state.combat = state.combat && typeof state.combat === 'object' ? state.combat : {};
   state.combat.attachments = state.combat.attachments || { byId: {} };
 
@@ -368,6 +357,5 @@ test('held tether + real contact authority: production shards spawn, translate, 
     try { kernel?.dispose?.(); } catch (_) {}
     try { bus.clear(); } catch (_) {}
     try { owner.dispose(); } catch (_) {}
-    restoreFeatureMaps(flagSnapshot);
   }
 });

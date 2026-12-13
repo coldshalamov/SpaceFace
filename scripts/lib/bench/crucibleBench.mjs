@@ -36,10 +36,6 @@ import { validateCombatLabSetup } from '../../../src/contracts/combatLabSetupSch
 import { SURVIVAL_COHORT_TAG } from '../../../src/systems/waveMaterialization.js';
 import { SWARM_DEBRIS_TAG } from '../../../src/systems/swarmArena.js';
 import { TECH_NODES } from '../../../src/data/tech.js';
-import { FIELD_FLAGS } from '../../../src/data/fields.js';
-import {
-  snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps,
-} from '../../../src/data/featureFlags.js';
 
 import { computeRunHash } from './runHash.mjs';
 import { realPathProof } from './realPath.mjs';
@@ -242,12 +238,6 @@ export async function simulateCrucibleSwarm({
     throw new Error('simulateCrucibleSwarm: `seed` must be a finite number (fixed seeds or it did not happen)');
   }
 
-  // Production play has wells/repulsors. FIELD_FLAGS defaults OFF under node for the 47-A
-  // golden; without this opt-in the physics kit's Pull/Shove verbs are silent no-ops and the
-  // kit-order clause would be grading a gun that is missing half its grammar.
-  const prevFieldsEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-
   const log = [];
   const harnessBusEmits = [];
   const inputTape = [];
@@ -300,29 +290,11 @@ export async function simulateCrucibleSwarm({
   const producedActions = captureProducedActions(inputSys);
 
   try {
-    // ── THE FEATURE WINDOW (do not narrow it) ───────────────────────────────────
-    // createAuthoritativeRuntime applies the profile's feature config to the process-global
-    // flag MAPS only for the duration of init and each step(), and restores them afterwards.
-    // Every boot call below runs OUTSIDE that window — and `physics.prepareBackend` is where
-    // SG-02 is constructed:
-    //
-    //   createSg02DynamicBodyOwner({ captureContactImpacts: combatFlag('weaponImpulseConsequences'), … })
-    //
-    // Read outside the window that flag is the PROCESS DEFAULT (false), so the owner is built
-    // with contact capture permanently off for the whole run: real contact physics, but ZERO
-    // `physics:impact` receipts and `collisionConsequences` never sees a contact. Measured on
-    // this bench 2026-09-04 before this window existed: 900 ticks, rapierContacts 0,
-    // `physics:impact` never on the bus, and B13 reported MET against a blank gauge. Same
-    // defect a82158c8 fixed for the verb bench, and the reason realPath.mjs wraps its own
-    // prepare call. In the browser these flags are global from boot, so applying the runtime's
-    // own config across the boot is the faithful reproduction, not a workaround.
-    const previousFlags = snapshotFeatureMaps();
-    applyFeatureConfigToMaps(runtime.config.features);
     let fitReceipt;
     let starter;
     let arena;
     let spawned;
-    try {
+    {
       // 5. The run's arsenal is POSSIBILITY, not campaign research (§12.2). Without this,
       //    moduleFitBlocker's research gate silently refuses every tier-2+ weapon: a fresh
       //    game fits NONE of the Physics Toolkit / massline_rig. Walking the real tech tree
@@ -408,10 +380,7 @@ export async function simulateCrucibleSwarm({
       // 11. The loadout IS ready. Without this receipt survivalRun sits in `loadout` forever
       //     and no wave ever plans.
       harnessEmit(bus, harnessBusEmits, 'run:loadoutReady', {});
-    } finally {
-      restoreFeatureMaps(previousFlags);
     }
-
 
     const rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
     const verbCadence = 30 + Math.floor(rng() * 30);
@@ -689,7 +658,6 @@ export async function simulateCrucibleSwarm({
     };
   } finally {
     disposeHostileInFrameSampler(hostileInFrame);
-    FIELD_FLAGS.enabled = prevFieldsEnabled;
     runtime.dispose();
   }
 }
@@ -2802,9 +2770,6 @@ export async function simulateCrucibleDuel({
   const def = DUEL_ENEMY_BY_ID.get(archetypeId);
   if (!def) throw new Error(`simulateCrucibleDuel: unknown archetype "${archetypeId}"`);
 
-  const prevFieldsEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-
   const log = [];
   const raw = createBus();
   let _state = null;
@@ -2840,12 +2805,10 @@ export async function simulateCrucibleDuel({
   const producedActions = captureProducedActions(inputSys);
 
   try {
-    const previousFlags = snapshotFeatureMaps();
-    applyFeatureConfigToMaps(runtime.config.features);
     let starter;
     let arena;
     let spawned;
-    try {
+    {
       unlockAllTech(state.player, shipsSys, economySys);
       starter = COMBAT_LAB_STARTER_PACKAGES.find((s) => s.id === loadoutId);
       arena = COMBAT_LAB_ARENAS.find((a) => a.id === arenaId);
@@ -2888,8 +2851,6 @@ export async function simulateCrucibleDuel({
       if (!fitReceipt || fitReceipt.notFitted.length !== 0) {
         throw new Error(`simulateCrucibleDuel: loadout ${loadoutId} did not fit`);
       }
-    } finally {
-      restoreFeatureMaps(previousFlags);
     }
 
     // ── spawn the duelling wings ────────────────────────────────────────────────
@@ -3053,7 +3014,6 @@ export async function simulateCrucibleDuel({
       wallMs: wallMs == null ? 0 : wallMs,
     };
   } finally {
-    FIELD_FLAGS.enabled = prevFieldsEnabled;
     runtime.dispose();
   }
 }

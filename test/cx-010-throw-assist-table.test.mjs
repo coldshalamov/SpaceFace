@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { THROW_ASSIST_BY_DIFFICULTY, throwAssistFor } from '../src/systems/masslineThrow.js';
-import { isolate, fixture, featureStub, tick } from './massline-cadence/support.mjs';
+import { isolate, fixture, tick } from './massline-cadence/support.mjs';
 import { forecastCadenceWindow, solveCadenceRelease } from '../src/combat/masslineReleaseGeometry.js';
 
 const settings = (difficulty) => ({ settings: { gameplay: { difficulty } } });
@@ -46,7 +46,6 @@ test('inside Swarm the stake picks the row, not Settings: Exhibition is Easy and
 
 // --- The press promise, on the real release geometry (same isolation the cadence tests use). ---
 const { masslineThrow } = await isolate('src/systems/masslineThrow.js', {
-  '../data/featureFlags.js': featureStub,
   '../core/spatialQuery.js': { queryNearbyEntities: (_s, _p, _r, _scratch, entities) => entities },
 });
 function setup(stake) {

@@ -235,7 +235,6 @@ function harness({ targetAnchorLocal = { x: -16, z: 0 }, line = true, asteroidRa
       tetherMode: null,
       actions: { tetherFire: false, tetherCut: false, reelDelta: 0, massline: null },
     },
-    runtime: { features: {} },
     world: { currentSectorId: 'test-sector' },
     entities,
     entityList: [...entities.values()],

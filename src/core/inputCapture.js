@@ -8,8 +8,7 @@
 // reducer replays them verbatim). `uiCommand`/`offCanvas`/`neutralize` are computed on the realm
 // that owns the DOM; the sim realm never re-reads them.
 //
-// This module is a LEAF: it imports only data leaves (binding tables, capture predicates,
-// feature flags). It must never import the input system, a sim barrel, render, or ui — the
+// This module is a LEAF: it imports only data leaves (binding tables and capture predicates). It must never import the input system, a sim barrel, render, or ui — the
 // boot-diet gate in scripts/build-bundle.mjs counts what the title thread evaluates.
 //
 // The lane override latch (setLaneViewport/setLaneModalActive) is module state BY DESIGN and it

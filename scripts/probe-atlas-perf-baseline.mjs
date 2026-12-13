@@ -56,7 +56,6 @@ import { buildMapModel } from '../test/support/chartModel.mjs';
 import { projectOntoLane, resolveLaneSegment, travelLanes } from '../src/systems/travelLanes.js';
 import { LANE_HELIOS_TETHYS, buildLaneGeometry } from '../src/data/travelLaneRoutes.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CEILINGS_PATH = resolve(ROOT, 'test/atlas-perf-allocation-ceilings.json');
@@ -527,10 +526,6 @@ for (let i = 0; i < 6; i += 1) {
   laneSystem._trafficIds[i] = id;
   laneState.entities.set(id, { id, alive: true, pos: { x: 0, z: 0 }, rot: 0 });
 }
-const priorLaneFlag = TRAVEL_FLAGS.laneBoost;
-const priorBurnFlag = TRAVEL_FLAGS.travelBurn;
-TRAVEL_FLAGS.laneBoost = true;
-TRAVEL_FLAGS.travelBurn = true;
 const stepLaneRuntime = () => {
   laneState.simTime += 1 / 60;
   laneSystem.update(1 / 60, laneState);
@@ -542,8 +537,6 @@ record('lane', 'travelLanes.update@steady', {
   scale: { traffic: 6, beacons: laneSystem.geometry.beacons.length },
   note: 'Actual fixed-step lane path after all route entities are resident.',
 });
-TRAVEL_FLAGS.laneBoost = priorLaneFlag;
-TRAVEL_FLAGS.travelBurn = priorBurnFlag;
 
 // =================================================================================================
 // Report

@@ -1016,13 +1016,12 @@ async function runPlanet(page) {
   const shot = shooter(page, 'planet');
   try {
     const nav = await page.evaluate(async () => {
-      const { PLANET_SITE, PLANET_FLAGS } = await import('/src/data/planets.js');
+      const { PLANET_SITE } = await import('/src/data/planets.js');
       const { ZONE_TETHYS_ANVIL } = await import('/src/data/authoredPlaces.js');
       const { sectorLocalToGlobalForSector } = await import('/src/data/sectorCoordinates.js');
       const centre = sectorLocalToGlobalForSector(ZONE_TETHYS_ANVIL.center, PLANET_SITE.sectorId);
-      return { centre, enabled: !!PLANET_FLAGS.enabled };
+      return { centre };
     });
-    facts.planetFlag = nav.enabled;
     const keysDown = new Set();
     const hold = async (code, on) => {
       if (on === keysDown.has(code)) return;

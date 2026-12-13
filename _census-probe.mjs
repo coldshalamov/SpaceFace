@@ -1,10 +1,5 @@
 import { createAuthoritativeRuntime } from './src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from './src/runtime/nodeSystemFactoryTable.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from './src/data/featureFlags.js';
 import { makeShipEntitySpec } from './src/systems/ships.js';
 import { stuntGrammar } from './src/systems/stuntGrammar.js';
 import {
@@ -55,10 +50,7 @@ world.relocatePlayerInSector({ x: at.x, z: at.z, heading: 0 }, { reason: 'table-
 player.vel.x = 0;
 player.vel.z = 0;
 const physics = runtime.getSystem('physics');
-const prevFeatures = snapshotFeatureMaps();
-applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
 const ready = await physics.prepareBackend(state, { reset: true });
-restoreFeatureMaps(prevFeatures);
 console.log('ready', ready, 'player', JSON.stringify(player.pos), 'maxSpeed', player.maxSpeed);
 runtime.bus.on('encounter:telegraph', (p) => {
   const dx = (p?.pos?.x || 0) - player.pos.x;

@@ -8,7 +8,6 @@ import { ensureCombatState } from '../src/combat/runtime.js';
 import { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } from '../src/core/sg02DynamicBodyOwner.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { bountyHunt, makeBountyHunterSpec } from '../src/systems/bountyHunt.js';
@@ -384,7 +383,6 @@ test('seed 4242: a contest line can snap through the kernel overload rules witho
   assert.equal(t.events.resolved.length, 1);
 });
 
-
 test('seed 4242: Flight V3 physically flies the hunter to latch range and tactical steering yields its helm', async () => {
   const t = boot({ withHunters: true, withFlight: true });
   const hunter = contractHunter(t);
@@ -419,7 +417,6 @@ test('seed 4242: Flight V3 physically flies the hunter to latch range and tactic
   }
 });
 
-
 test('seed 4242: the real player Monofilament sweep severs the hunter cable and the prize can be reclaimed', () => {
   const t = boot({ withHunters: true });
   const { hunter, playerLine, rivalLine } = startHunterContest(t);
@@ -428,7 +425,7 @@ test('seed 4242: the real player Monofilament sweep severs the hunter cable and 
   hunter.pos = { x: 1320, z: 0 };
   const rock = t.sim.spawn({ type: 'asteroid', pos: { x: 1400, z: 40 }, mass: 800, radius: 10 });
   t.player.data = { ...t.player.data, derived: { masslineHeadId: 'monofilament_sweep' } };
-  t.state.runtime = { profileId: 'production', features: PRODUCTION_FEATURES };
+  t.state.runtime = { profileId: 'production' };
   t.state.input.actions = { tetherFire: false, tetherCut: false, reelDelta: 0 };
   const blade = t.kernel.attachments.create({ defId: 'tether_standard',
     ownerId: t.player.id, targetId: rock.id, sourceWorld: t.player.pos, targetWorld: rock.pos });

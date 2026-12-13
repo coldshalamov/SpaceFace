@@ -4,15 +4,13 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, restoreFeatureMaps, applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { domKeyEvent } from '../src/systems/input.js';
 import { SWEEP_WINDOW_ID, SWEEP_WINDOW_LANE as L, sweepWindowGapOpen } from '../src/systems/sweepWindowRuntime.js';
 
 test('native Eris catch-up keeps beam danger and Save receipts honest', async () => {
-  const flags=snapshotFeatureMaps(),r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:113});
-  applyFeatureConfigToMaps(r.config.features);
+  const r=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:113});
   try {
     const s=r.state,ships=r.getSystem('ships'),world=r.getSystem('world'),physics=r.getSystem('physics'),director=r.getSystem('encounterDirector'),input=r.getSystem('input'),save=r.getSystem('save');
     s.mode='flight';s.ui.screenStack=[];ships.newGame();s.onboarding={active:false,finished:true};
@@ -77,5 +75,5 @@ test('native Eris catch-up keeps beam danger and Save receipts honest', async ()
     assert.equal(s.player.credits,earned);assert.equal(earned,credits+30);assert.equal(s.factions.faction_quiet.rep,quiet+2);
     assert.equal(s.encounterDirector.receipts.filter(row=>row.shape===SWEEP_WINDOW_ID&&row.outcome==='a').length,1);
     console.log('ERIS_NATIVE_SAVE',JSON.stringify({encounterId,runnerId:runner.id,releaseAt,holdAt,waitingTicks,hazardTicks,reacquired,arrivalAt:receipts[0].t,runnerHull:runner.hull,creditsDelta:30,quietDelta:2,unfinishedReward:0,receipts:1,source:'production nodeSafeOnly; configured nearby arrival; actual keyboard flight; same-process full Save disk/JSON roundtrip when evidence directory is supplied'}));
-  } finally {r.dispose();restoreFeatureMaps(flags);}
+  } finally {r.dispose();}
 });

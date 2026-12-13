@@ -695,7 +695,6 @@ test('existing partial violence spill leaves only its finite remainder eligible 
   } finally { t.sim.dispose(); }
 });
 
-
 test('rematerialized original worker rebinds truthful identity before existing spill publication', () => {
   const t = boot(); try {
     load(t, 1);
@@ -711,7 +710,6 @@ test('rematerialized original worker rebinds truthful identity before existing s
     assert.equal(pod.data.destinationId, stationId);
   } finally { t.sim.dispose(); }
 });
-
 
 test('collecting the real spilled pod cannot also credit the empty NPC buyer trip', () => {
   const t = boot([cargo, mining]); try {
@@ -743,7 +741,6 @@ test('original-worker metadata repair cannot rename an in-place foreign identity
     assert.equal(rec.worldRecordId, 'foreign:replacement');
   } finally { t.sim.dispose(); }
 });
-
 
 test('collector works clockwise through the open band and retains original radial/outer-arc return', () => {
   const t = boot(); try {
@@ -929,7 +926,6 @@ test('fresh production observer admission has a measured native-clear placement'
  }
  }finally{f.close();}
 });
-
 
 test('receiver hail imports standalone without pulling a Flight V3 scanner cycle', async () => {
   const { spawnSync } = await import('node:child_process');
@@ -1155,14 +1151,12 @@ test('native buyer detour brakes or replans when another hull blocks its waypoin
 async function harvestBudgetFixture(t) {
   const { planetRuntime } = await import('../src/systems/planetRuntime.js');
   const { fields } = await import('../src/systems/fields.js');
-  const { PRODUCTION_FEATURES } = await import('../src/runtime/runtimeProfiles.js');
-  const { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } = await import('../src/data/featureFlags.js');
-  const prior = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
   const sim = createSimulation({ seed: 424213, systems: [
     { name: 'world', init(ctx) { this.state = ctx.state; }, upsertWorldRecord: world.upsertWorldRecord },
     traffic, fields, planetRuntime,
   ], updateOrder: [] });
-  t.after(() => { sim.dispose(); restoreFeatureMaps(prior); });
+  t.after(() => { sim.dispose(); });
   const state = sim.state; state.mode = 'flight'; state.world.currentSectorId = PLANET_SITE.sectorId;
   const planet = sim.registry.get('planetRuntime'); planet.update(0, state);
   const rt = state.planet, worker = state.entities.get(rt.witnessId);
@@ -1237,12 +1231,10 @@ test('actual save/load drops transient fractional carry without granting cargo t
   const { planetRuntime } = await import('../src/systems/planetRuntime.js');
   const { fields } = await import('../src/systems/fields.js');
   const { npcJobsRuntime } = await import('../src/systems/npcJobsRuntime.js');
-  const { PRODUCTION_FEATURES } = await import('../src/runtime/runtimeProfiles.js');
-  const { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } = await import('../src/data/featureFlags.js');
   const { occupantGenerationOf } = await import('../src/core/entity.js');
-  const prior = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+
   const sim = createSimulation({ seed: 424213, systems: [world, npcJobsRuntime, traffic, fields, planetRuntime, save] });
-  t.after(() => { sim.dispose(); restoreFeatureMaps(prior); });
+  t.after(() => { sim.dispose(); });
   const state = sim.state; state.mode = 'flight';
   const player = sim.spawn({ type: 'ship', team: 0, hull: 100, hullMax: 100,
     pos: { x: 0, z: 0 }, radius: 6, flags: { persistent: true } }); state.playerId = player.id;

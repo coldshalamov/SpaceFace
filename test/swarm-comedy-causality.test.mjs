@@ -7,8 +7,6 @@ import { test } from 'node:test';
 
 import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { readPlayerAssistChain, recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -18,8 +16,6 @@ import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 const DT = 1 / 60;
 
 function withSwarmSim(fn) {
-  const prior = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const sim = createSimulation({ seed: 4242, systems: [combat, collisionConsequences], updateOrder: [] });
   try {
     const state = sim.state;
@@ -63,7 +59,6 @@ function withSwarmSim(fn) {
     return fn({ sim, state, player, spawnWasp, spawnRock, slam });
   } finally {
     sim.dispose();
-    restoreFeatureMaps(prior);
   }
 }
 

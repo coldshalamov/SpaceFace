@@ -16,7 +16,6 @@ import { isHostileForAI } from '../src/ai/engagementAuthority.js';
 import { physics } from '../src/core/physics.js';
 import { combat } from '../src/systems/combat.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { SIM_DT } from '../src/core/sim.js';
 
 const SEED = 4242;
@@ -282,7 +281,7 @@ test('same seed twice gives the same layout and the same outcome', () => {
 test('the native rapier body honors the hulk authored mass (an impulse moves it like 180 t, not 1e6)', async () => {
   const sim = createSimulation({
     seed: SEED, systems: [spawnBudget, encounterDirector, physics, combat], updateOrder: [spawnBudget, encounterDirector, physics, combat],
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   const { state } = sim;
   state.mode = 'flight';

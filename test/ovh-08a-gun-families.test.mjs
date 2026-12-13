@@ -3,12 +3,6 @@ import { test } from 'node:test';
 
 import { WEAPONS } from '../src/data/weapons.js';
 import {
-  applyFeatureConfigToMaps,
-  PRODUCTION_FEATURES,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
-import {
   GUN_FAMILIES,
   GUN_FAMILY_BANDS,
   GUN_FAMILY_BY_WEAPON_ID,
@@ -132,18 +126,6 @@ test('bench pure helpers behave on fixed input', () => {
   assert.ok(needleMiss.checks.some((check) => check.clause === 'shotsToKill' && !check.pass));
 });
 
-// The bench harness measures under PRODUCTION_FEATURES (weaponImpulseConsequences ON) — a bare
-// runOnce would route damage with the impulse path gated off and read zero displacement.
-function runBench(options) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
-    return runOnce(options);
-  } finally {
-    restoreFeatureMaps(previous);
-  }
-}
-
 // OVH-08a fix finding 1 — fire cadence must be the live cooldown rule, not a rounded interval.
 // weapons.js sets `w._cooldown = 1/rof` seconds at each shot and `_tickWeapons` decrements it
 // `Math.max(0, cd − 1/60)` once per tick BEFORE the `_cooldown > 0` service gate: a mount
@@ -160,7 +142,7 @@ test('fire cadence counts the live cooldown decrements, not a rounded interval',
   // End to end through the real kernel: Bank Stream M's 21-shot kill lands on tick 100 — the
   // 1.667 s the review computed from the live cadence, not the old bench's 1.333 s.
   const bankStream = WEAPONS.find((weapon) => weapon.id === 'wpn_bank_stream_m');
-  const run = runBench({ weapon: bankStream, seed: 8081 });
+  const run = runOnce({ weapon: bankStream, seed: 8081 });
   assert.equal(run.shotsToKill, 21);
   assert.equal(run.ttkS, 1.666667);
 });
@@ -172,7 +154,7 @@ test('fire cadence counts the live cooldown decrements, not a rounded interval',
 test('singularity mortar runs flight, timed pull, then falloff blast', () => {
   const mortar = WEAPONS.find((weapon) => weapon.id === 'wpn_singularity_mortar_m');
   assert.ok(mortar.mortarShell.pullS > 0, 'the authored shell carries a pull window');
-  const run = runBench({ weapon: mortar, seed: 8081, probe: true });
+  const run = runOnce({ weapon: mortar, seed: 8081, probe: true });
   assert.ok(run.mortar.fired === 1, 'one trigger = one shell');
   assert.ok(run.mortar.contacts >= 1, 'the shell reached the Wasp inside its authored range');
   // ~150 WU at 190 WU/s: the impact packet lands ~0.7 s after the trigger, not on it.
@@ -195,7 +177,7 @@ test('singularity mortar runs flight, timed pull, then falloff blast', () => {
 test('the 2 s shove probe integrates exactly 120 ticks', () => {
   assert.equal(PROBE_TICKS, 120);
   const cannon = WEAPONS.find((weapon) => weapon.id === 'wpn_concussion_cannon_m');
-  const run = runBench({ weapon: cannon, seed: 8081, probe: true });
+  const run = runOnce({ weapon: cannon, seed: 8081, probe: true });
   // Constant post-hit velocity, no drag: displacement must equal final speed × 2.0 s — a 121st
   // step would overshoot by a full tick of drift (~0.96 WU here).
   assert.ok(

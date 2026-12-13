@@ -34,9 +34,9 @@ function setReachRep(h, target) {
   const delta = target - base;
   const steps = delta === 0 ? [1, -1] : [delta];
   for (const d of steps) {
-    h.host.withFeatures(() => h.bus.emit('faction:repDelta', {
+    h.bus.emit('faction:repDelta', {
       factionId: 'faction_reach', delta: d, reason: 'test_seed',
-    }));
+    });
   }
   assert.equal(h.state.factions.faction_reach.rep, target, `reach rep seeded to ${target}`);
 }
@@ -101,7 +101,7 @@ const repOf = (h) => h.state.factions.faction_reach.rep;
 const memory = (h) => h.state.story.depthProgramEncounters.completed[SHAPE];
 const voices = (h) => h.events.filter((e) => e.name === 'encounter:voice').map((e) => e.p.text).join('\n');
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
-const choose = (h, id) => h.host.withFeatures(() => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id }));
+const choose = (h, id) => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id });
 
 test('the vetting is registered on the Sker approach as a civilian minor', () => {
   const enc = ENCOUNTERS[SHAPE];
@@ -265,7 +265,7 @@ test('shoot the chord: the door answers with guns and the sector keeps the shot'
   const h = await boot({ reachRep: -10 });
   try {
     const vetter = h.ent(h.w.vetterId);
-    h.host.withFeatures(() => h.bus.emit('combat:damage', { attackerId: h.state.playerId, targetId: vetter.id, applied: 40 }));
+    h.bus.emit('combat:damage', { attackerId: h.state.playerId, targetId: vetter.id, applied: 40 });
     assert.equal(h.live.phase, 'conflict', 'the door answered the shot — the wire went cold');
     assert.match(voices(h), /the door answers/i);
     h.state.simTime += VETTING.windowS + 1;   // the pilot burned the leg out with the chord alive
@@ -285,7 +285,7 @@ test('kill the whole chord: the Bazaar heard all of it', async () => {
       const e = h.ent(id);
       if (e && e.type === 'ship') {
         e.alive = false;
-        h.host.withFeatures(() => h.bus.emit('entity:killed', { id: e.id, killerId: h.state.playerId, type: 'ship', pos: { ...e.pos } }));
+        h.bus.emit('entity:killed', { id: e.id, killerId: h.state.playerId, type: 'ship', pos: { ...e.pos } });
       }
     }
     runUntilResolved(h, 4 * 60);

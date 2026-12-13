@@ -3,7 +3,6 @@ import { globalToFrame } from '../src/core/coordinates.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { ensureAlienEcologyState } from '../src/data/alienEcologyState.js';
 import { BORROWED_VOICE as C, BORROWED_VOICE_RECORDERS as RECORDERS } from '../src/data/borrowedVoice.js';
@@ -13,8 +12,8 @@ import { getCombatKernel } from '../src/combat/kernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 
 const WORLD_CENTER=sectorLocalToGlobalForSector(C.center,C.sectorId);
-const external=(runtime,fn)=>{const old=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);
-  try{return fn();}finally{restoreFeatureMaps(old);}};
+const external=(runtime,fn)=>{
+  return fn();};
 test('normal R2 Charon source, native towing and a cold Continue retain evidence and permanent quarantine',async()=>{
   const source=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:816});let target;
   try{const s=source.state;s.mode='flight';ensureAlienEcologyState(s).revelation=2;

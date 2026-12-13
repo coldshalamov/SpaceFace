@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { resolveFlightProfile } from '../src/core/flightDynamics.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
@@ -15,8 +14,8 @@ import { authorizeAIEngagement } from '../src/ai/engagementAuthority.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 
 const external = (runtime, fn) => {
-  const previous = snapshotFeatureMaps(); applyFeatureConfigToMaps(runtime.config.features);
-  try { return fn(); } finally { restoreFeatureMaps(previous); }
+
+  return fn();
 };
 const advance = (runtime, until, cap) => {
   let ticks = 0; while (!until() && ticks++ < cap) runtime.step(1 / 60);

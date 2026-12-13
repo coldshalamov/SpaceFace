@@ -78,14 +78,14 @@ async function boot({ chairStory = true, bells = 0, standWu = 120 } = {}) {
       player.pos.x = SITE.x + 90;
       player.pos.z = SITE.z;
     },
-    latch: () => host.withFeatures(() => host.bus.emit('tether:attached', {
+    latch: () => host.bus.emit('tether:attached', {
       actorId: state.playerId, targetId: pod.id, attachmentId: 'att_test', restLength: 60,
-    })),
-    breakLine: (impulse, reason = 'tether_cut') => host.withFeatures(() => host.bus.emit('tether:broken', {
+    }),
+    breakLine: (impulse, reason = 'tether_cut') => host.bus.emit('tether:broken', {
       actorId: state.playerId, ownerId: state.playerId, controllerId: state.playerId,
       targetId: pod.id, attachmentId: 'att_test', reason,
       tension: 40, impulse,
-    })),
+    }),
   };
 }
 

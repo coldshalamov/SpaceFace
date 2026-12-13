@@ -252,7 +252,6 @@ test('F11: authoritativeIdentityEqual detects selectedSlots drift', () => {
     profileId: 'focused-lab',
     authoritativeSystemIds: ['a', 'b'],
     authoritativeUpdateOrderIds: ['a', 'b'],
-    features: { x: 1 },
     selectedSlots: { aiBackend: 'sg06-tactical' },
     manifestHash: 'abc',
   };

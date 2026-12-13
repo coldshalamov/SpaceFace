@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {physics} from '../src/core/physics.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
-let originalFeatures;test.before(()=>{originalFeatures=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});test.after(()=>restoreFeatureMaps(originalFeatures));
 import {createSimulation} from '../src/core/sim.js';
 import {createGameState} from '../src/core/gameState.js';
 import {salvage} from '../src/systems/salvage.js';

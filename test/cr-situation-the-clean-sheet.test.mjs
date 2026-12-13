@@ -71,16 +71,16 @@ const quietReps = (h) => h.events.filter((e) => e.name === 'faction:repDelta' &&
 const voices = (h) => h.events.filter((e) => e.name === 'encounter:voice').map((e) => e.p.text).join('\n');
 const memory = (h) => h.state.story.depthProgramEncounters.completed[SHAPE];
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
-const choose = (h, id) => h.host.withFeatures(() => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id }));
-const hit = (h, id) => h.host.withFeatures(() => h.bus.emit('combat:damage', {
+const choose = (h, id) => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id });
+const hit = (h, id) => h.bus.emit('combat:damage', {
   attackerId: h.state.playerId, targetId: id, applied: 20,
-}));
+});
 const kill = (h, id, byPlayer = true) => {
   const e = h.ent(id);
   e.alive = false;
-  h.host.withFeatures(() => h.bus.emit('entity:killed', {
+  h.bus.emit('entity:killed', {
     id, killerId: byPlayer ? h.state.playerId : 999999, type: 'ship', pos: { ...e.pos },
-  }));
+  });
 };
 
 test('the clean sheet is registered as a Quiet field-desk trade beat', () => {

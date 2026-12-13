@@ -15,14 +15,9 @@ import { createReadyPackagedBodyCache } from '../src/render/readyPackagedBodies.
 import { captureReadyWreck, createVisualFactory, deadenPackagedHulkSteps, hulkExemplarSpecsForShips,
   settleColdHulk, wreckPackagedFile } from '../src/render/visualFactory.js';
 import { releaseOwnerInstances } from '../src/render/partsLibrary.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const dt = 1 / 60;
 function split(t) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  t.after(() => restoreFeatureMaps(previous));
   const sim = createSimulation({ seed: 515, systems: [combat, tumbleStates, aftermathWrecks, mining] });
   const { bus, state, registry } = sim;
   const tracker = createShipMicroMotionTracker();

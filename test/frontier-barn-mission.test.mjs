@@ -10,8 +10,6 @@ import { save as saveProto } from '../src/save/saveSystem.js';
 import { ensureCampaign47aState, recordBeatStep } from '../src/story/campaign47a/index.js';
 import { physics } from '../src/core/physics.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 
 function makeHarness({ simTime = 0, seedOrdinary = false, terminalOrdinary = false } = {}) {
@@ -94,8 +92,6 @@ function modulesFor(h, m) {
 }
 
 test('native module movement raises the accepted Frontier job and pays through economy once', async () => {
-  const flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const sim = createSimulation({ seed: 47, systems: [physics, frontierHomesteads, economyProto, missionsProto], updateOrder: [] });
   try {
     const { state, registry, bus } = sim;
@@ -153,14 +149,11 @@ test('native module movement raises the accepted Frontier job and pays through e
     assert.equal(grants.filter(row => row.reason === `mission:${mission.id}`).length, 1);
   } finally {
     sim.dispose();
-    restoreFeatureMaps(flags);
   }
 });
 
 test('accepted Book 4 Frontier attempt survives public Save and Continue', async () => {
   const previousStorage = globalThis.localStorage;
-  const flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const values = new Map();
   globalThis.localStorage = {
     getItem: key => values.get(String(key)) ?? null,
@@ -246,15 +239,13 @@ test('accepted Book 4 Frontier attempt survives public Save and Continue', async
     assert.equal(bring.length, 1, 'Continue near the frame does not repeat the line');
   } finally {
     sim.dispose();
-    restoreFeatureMaps(flags);
     if (previousStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = previousStorage;
   }
 });
 
 test('public Continue preserves completed independent and mission steads and their ownership', async () => {
-  const previousStorage = globalThis.localStorage, flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
+  const previousStorage = globalThis.localStorage;
   const values = new Map();
   globalThis.localStorage = {
     getItem: key => values.get(String(key)) ?? null,
@@ -363,7 +354,7 @@ test('public Continue preserves completed independent and mission steads and the
     assert.equal(independentAfter.gone, false);
     assert.equal(missionAfter.gone, false);
   } finally {
-    sim.dispose(); restoreFeatureMaps(flags);
+    sim.dispose();
     if (previousStorage === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = previousStorage;
   }

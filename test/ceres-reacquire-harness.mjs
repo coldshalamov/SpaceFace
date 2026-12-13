@@ -1,6 +1,4 @@
 import {readFileSync} from 'node:fs';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createSimulation} from '../src/core/sim.js';import {createGameState} from '../src/core/gameState.js';
 import {PRODUCTION_INIT_ORDER,PRODUCTION_UPDATE_ORDER} from '../src/runtime/authoritativeSystemManifest.js';
@@ -27,8 +25,6 @@ export async function restore(wire,{playerPosition=null}={}){
  return {state,sim,sites,saver,physics,owner,b,job:()=>state.npcJobs.ceresWorkfleet,service:sim.registry.get('combat').kernel.attachments,close(){saver.destroy();sim.dispose();}};
 }
 export function capture(h){const records={byId:{},order:[]};for(const e of [h.b.breaker,h.b.cutterHead,h.b.cradle]){const r=captureEntityRecord(e,{sectorId:C.sectorId,tick:h.state.tick});records.byId[r.recordId]=r;records.order.push(r.recordId);}return clone({records,sites:h.sites.serialize(),jobs:h.owner.serialize(),combat:serializeCombatState(h.state),tick:h.state.tick,simTime:h.state.simTime});}
-
-
 
 const stage=worldPose(C.route.extraction.breakerTo);
 export function initialRecoveryWire({yaw=0,velocity=0,spin=0}={}){

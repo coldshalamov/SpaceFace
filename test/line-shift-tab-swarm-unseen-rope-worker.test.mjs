@@ -18,7 +18,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } from '../src/core/simLaneCommands.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 import { SURVIVAL_ARENA_INTRO_TICKS, SURVIVAL_WAVE_INTRO_TICKS } from '../src/systems/survivalRun.js';
 import { createUiInput } from '../src/ui/input.js';
 import { isAttachable, buildAcquisitionSnapshot } from '../src/systems/tetherGameplay.js';
@@ -62,10 +61,7 @@ async function withSwarmRoom(run) {
     }));
     state.playerId = player.id;
     await asWorker(async () => {
-      const prev = snapshotFeatureMaps();
-      applyFeatureConfigToMaps(runtime.config && runtime.config.features);
-      try { assert.equal(await runtime.getSystem('physics').prepareBackend(state, { reset: true }), true, 'Rapier is the physics owner'); }
-      finally { restoreFeatureMaps(prev); }
+      assert.equal(await runtime.getSystem('physics').prepareBackend(state, { reset: true }), true, 'Rapier is the physics owner');
     });
     let seq = 0;
     const shipped = [];
@@ -143,7 +139,6 @@ async function withSwarmRoom(run) {
     await run({ lane, bus, host, main, state, runtime, player, tick, flush, settle, drag, view, simBus, edges, shipped, watch });
   } finally { lane?.close(); host.shutdown(); globalThis.document = oldDoc; globalThis.window = oldWin; }
 }
-
 
 const gateCourtRocks = (state) => state.entityList.filter((e) => e && e.alive !== false && e.pos
   && e.data && e.data.stockpileId === 'gate_court');

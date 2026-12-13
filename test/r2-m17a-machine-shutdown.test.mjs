@@ -40,14 +40,14 @@ function plate(host) {
 }
 
 function mine(host, target, dps) {
-  host.withFeatures(() => host.runtime.getSystem('mining').applyMining(target.id, dps, 1 / 60));
+  host.runtime.getSystem('mining').applyMining(target.id, dps, 1 / 60);
 }
 
 function shoot(host, target, damage) {
-  host.withFeatures(() => host.bus.emit('projectile:hit', createImpactHit({
+  host.bus.emit('projectile:hit', createImpactHit({
     targetId: target.id, ownerId: host.player.id,
     damage, damageType: 'kinetic', pos: { ...target.pos },
-  })));
+  }));
 }
 
 test('destroying the live breaking plate shuts down the intake once and keeps it off', async () => {

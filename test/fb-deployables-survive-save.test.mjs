@@ -7,7 +7,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { makeEntity } from '../src/core/entity.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { WEB_DEF_ID, WEB_WEAPON_ID } from '../src/combat/tetherWebs.js';
 import { masslineSnares } from '../src/systems/masslineSnares.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
@@ -122,7 +121,6 @@ function boot({ remap = null, extraBodies = [] } = {}) {
     playerId: player.id,
     player: {},
     input: { aimWorld: { x: 100, z: 0 }, actions: {} },
-    runtime: { features: PRODUCTION_FEATURES },
     combat: { attachments: { byId: {} } },
     entities: new Map(bodies.map((e) => [e.id, e])),
     entityList: bodies.slice(),

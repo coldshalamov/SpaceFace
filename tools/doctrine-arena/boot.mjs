@@ -6,14 +6,6 @@ import { SIM_DT, createSimulation } from '../../src/core/sim.js';
 import { physics } from '../../src/core/physics.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 import { readPhysicsTelemetry } from '../../src/core/physicsAuthority.js';
-import {
-  applyFeatureConfigToMaps,
-  combatFlag,
-  massline2Flag,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../../src/runtime/runtimeProfiles.js';
 
 export const OPEN_SPACE_BOUNDS = Object.freeze({
   center: { x: 0, z: 0 },
@@ -37,10 +29,6 @@ export function realPathProof(runtime) {
     sg02DynamicBodies: Number.isFinite(diag.sg02DynamicBodies) ? diag.sg02DynamicBodies : 0,
     rapierContacts: Number.isFinite(diag.rapierContacts) ? diag.rapierContacts : 0,
     contactCaptureEnabled: !!(physicsSys && physicsSys._sg02 && physicsSys._sg02.captureContactImpacts),
-    featuresOutsideStep: {
-      tumble: massline2Flag('tumble') === true,
-      weaponImpulseConsequences: combatFlag('weaponImpulseConsequences') === true,
-    },
     physicsBackend: String(gameplay.physicsBackend || 'none'),
     aiBackend: String(gameplay.aiBackend || 'none'),
     profileId: String((runtime && runtime.config && runtime.config.profileId) || 'unknown'),
@@ -67,16 +55,6 @@ function finiteAxis(value) {
   return Math.max(-1, Math.min(1, n));
 }
 
-function withProductionFeatures(fn) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
-    return fn();
-  } finally {
-    restoreFeatureMaps(previous);
-  }
-}
-
 export async function bootArena({ seed, systems, hulls = [], prepareState = null, bounds = null } = {}) {
   if (!Number.isFinite(seed)) throw new Error('bootArena: seed must be a finite number');
   const resolved = Array.isArray(systems) ? systems.slice() : [];
@@ -84,7 +62,7 @@ export async function bootArena({ seed, systems, hulls = [], prepareState = null
   const sim = createSimulation({
     seed,
     systems: resolved,
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   const { state } = sim;
   state.mode = 'flight';
@@ -97,11 +75,11 @@ export async function bootArena({ seed, systems, hulls = [], prepareState = null
   const runtime = {
     state,
     bus: sim.bus,
-    config: { profileId: 'production', features: PRODUCTION_FEATURES },
+    config: { profileId: 'production' },
     getHelpers() { return sim.helpers; },
     getSystem(name) { return sim.registry.get(name); },
     step(dt) {
-      return withProductionFeatures(() => sim.step(dt));
+      return sim.step(dt);
     },
     spawn(spec) { return sim.spawn(spec); },
     dispose() { sim.dispose(); },
@@ -169,13 +147,7 @@ export async function bootArena({ seed, systems, hulls = [], prepareState = null
     throw new Error('bootArena: physics.prepareBackend missing');
   }
   let ready = false;
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
-    ready = await physicsSys.prepareBackend(state, { reset: true });
-  } finally {
-    restoreFeatureMaps(previous);
-  }
+  ready = await physicsSys.prepareBackend(state, { reset: true });
   if (ready !== true) throw new Error('bootArena: SG-02 dynamic authority failed to become ready');
   return host;
 }

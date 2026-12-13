@@ -74,7 +74,7 @@ async function boot(booked) {
 }
 
 const outcomes = (h) => h.events.filter((e) => e.name === 'encounter:resolved').map((e) => e.p.outcome);
-const choose = (h, id) => h.host.withFeatures(() => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id }));
+const choose = (h, id) => h.bus.emit('encounter:choose', { encounterId: h.live.id, choiceId: id });
 const runUntilResolved = (h, maxTicks) => h.host.step(maxTicks, { after: () => outcomes(h).length === 0 });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -103,9 +103,9 @@ const repDelta = (before, after) => Object.fromEntries(
  */
 function playerLatch(h, targetId) {
   const kernel = getCombatKernel({ state: h.state, bus: h.bus });
-  const made = h.host.withFeatures(() => kernel.attachments.create({
+  const made = kernel.attachments.create({
     defId: 'tether_standard', ownerId: h.state.playerId, targetId,
-  }));
+  });
   assert.equal(made.ok, true, `kernel refused the latch: ${JSON.stringify(made)}`);
   assert.ok(made.attachment && made.attachment.state === 'active', 'the attachment is live in the kernel');
   return made.attachment;
@@ -113,7 +113,7 @@ function playerLatch(h, targetId) {
 
 function playerCut(h, attachment) {
   const kernel = getCombatKernel({ state: h.state, bus: h.bus });
-  const cut = h.host.withFeatures(() => kernel.attachments.cut(attachment.id, h.state.playerId));
+  const cut = kernel.attachments.cut(attachment.id, h.state.playerId);
   assert.equal(cut.ok, true, `kernel refused the cut: ${JSON.stringify(cut)}`);
   assert.equal(attachment.state, 'broken', 'the line is really off the pod');
 }
@@ -159,7 +159,7 @@ function playerHit(h, targetId) {
   const kernel = getCombatKernel({ state: h.state, bus: h.bus });
   const target = h.ent(targetId);
   const before = (Number(target.shield) || 0) + (Number(target.hull) || 0);
-  const hit = h.host.withFeatures(() => kernel.routeDamage({
+  const hit = kernel.routeDamage({
     attackerId: h.state.playerId,
     targetId,
     packet: {
@@ -168,7 +168,7 @@ function playerHit(h, targetId) {
       flags: { ignoreFriendlyFire: true, allowAnyTarget: true },
     },
     origin: { kind: 'weapon', id: h.state.playerId },
-  }));
+  });
   assert.equal(hit.ok, true, `kernel damage refused: ${JSON.stringify(hit)}`);
   const after = (Number(target.shield) || 0) + (Number(target.hull) || 0);
   assert.ok(before > after || (Number(hit.totalApplied) || 0) > 0, 'the hit really landed on the raider');

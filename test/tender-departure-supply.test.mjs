@@ -14,7 +14,6 @@ import { ships, makeShipEntitySpec } from '../src/systems/ships.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { PRODUCTION_FEATURES, applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { world as worldOwner } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
@@ -129,10 +128,9 @@ test('cold restore recomputes supply routes from original manifests without stor
  }finally{g.close();}
 });
 test('planned fuel run reaches the marked original using starter flight and ordinary single-supply recovery',async()=>{
- const flags=snapshotFeatureMaps();let sim,native;
+ let sim,native;
  try{
- applyFeatureConfigToMaps(PRODUCTION_FEATURES);
- sim=createSimulation({seed:34310,systems:[physics,combat,cargo,economy,stationServices,ships,flightV3,salvageTender],updateOrder:[combat,flightV3,salvageTender,physics,cargo,economy,stationServices],runtimeConfig:{profileId:'production',features:PRODUCTION_FEATURES}});
+ sim=createSimulation({seed:34310,systems:[physics,combat,cargo,economy,stationServices,ships,flightV3,salvageTender],updateOrder:[combat,flightV3,salvageTender,physics,cargo,economy,stationServices],runtimeConfig:{profileId:'production'}});
  const s=sim.state;s.mode='flight';s.world.currentSectorId=NEW_GAME.startingSectorId;
  sim.registry.get('ships').newGame();const owned=s.player.ownedShips[0];
  const player=sim.spawn(makeShipEntitySpec(owned.defId,{isPlayer:true,team:0,player:s.player,fittings:owned.fittings,pos:{x:20,z:80},rot:0}));s.playerId=player.id;
@@ -153,7 +151,7 @@ test('planned fuel run reaches the marked original using starter flight and ordi
  assert.equal(reached,true);assert.ok(Math.hypot(player.pos.x-origin.x,player.pos.z-origin.z)>50);
  assert.equal(s.player.cargo.items.cmdty_fuel_cells,1);assert.equal(pod.data.cargoManifest.totalQty,10);
  console.log(JSON.stringify({nativeSelectiveLocker:{seconds:s.simTime,travel:Math.hypot(player.pos.x-origin.x,player.pos.z-origin.z),remaining:pod.data.cargoManifest.totalQty}}));
- }finally{for(const sys of [...(sim?.registry.systems||[])].reverse())sys.destroy?.();native?._sg02?.dispose?.();sim?.dispose();restoreFeatureMaps(flags);}
+ }finally{for(const sys of [...(sim?.registry.systems||[])].reverse())sys.destroy?.();native?._sg02?.dispose?.();sim?.dispose();}
 });
 
 test('replaced locker and synchronous replacement cards cannot be acted on by old departure actions',async()=>{

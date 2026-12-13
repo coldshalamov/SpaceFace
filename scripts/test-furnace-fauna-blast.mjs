@@ -91,7 +91,7 @@ const damagePath = new URL('../src/combat/damage.js', import.meta.url);
 if (existsSync(damagePath)) {
 
 const damageSource = readFileSync(damagePath, 'utf8');
-const damageAdapters = Object.fromEntries(["isCeresWorkfleetHardware","selectHitSubsystem","ensureCombatant","syncCombatantBounds","damageSubsystem","appendCombatTrace","difficultyDamageScale","combatFlag","publishHitstunImpulse","recordImpulseProvenance","signedHitSide","verbAcceptsType","isHostileToPlayer","currentPlayerRewardIdentity","readPlayerFirstHitTruth","writePlayerFirstHitTruth","wardScreenTarget","deliverPhysicalImpulseDetailed","isEnvironmentalBody","isPhysicalMissionBody","resolvePhysicsBodySpec","addEnvironmentHeat","GRAVITY_MARK_STATUS_ID","swarmPilotHasActed","crossfireDisciplineFor"].map(name => [name, () => null]));
+const damageAdapters = Object.fromEntries(["isCeresWorkfleetHardware","selectHitSubsystem","ensureCombatant","syncCombatantBounds","damageSubsystem","appendCombatTrace","difficultyDamageScale","publishHitstunImpulse","recordImpulseProvenance","signedHitSide","verbAcceptsType","isHostileToPlayer","currentPlayerRewardIdentity","readPlayerFirstHitTruth","writePlayerFirstHitTruth","wardScreenTarget","deliverPhysicalImpulseDetailed","isEnvironmentalBody","isPhysicalMissionBody","resolvePhysicsBodySpec","addEnvironmentHeat","GRAVITY_MARK_STATUS_ID","swarmPilotHasActed","crossfireDisciplineFor"].map(name => [name, () => null]));
 Object.assign(damageAdapters, {
  ensureCombatant: () => ({heat:0,heatMax:100,subsystems:{}}),
  difficultyDamageScale: () => 1,

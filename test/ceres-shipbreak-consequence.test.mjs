@@ -4,7 +4,6 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { createGameState } from '../src/core/gameState.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { CERES_SHIPBREAK_MANIFEST as SITE } from '../src/data/ceresShipbreak.js';
 import { CERES_WORKFLEET_CONTRACT as C } from '../src/data/ceresWorkfleet.js';
 import { stepCeresWorkfleet, reconcileCeresWorkfleetPresentation } from '../src/systems/ceresWorkfleet.js';
@@ -27,7 +26,7 @@ function deskReply(record) {
 // and movement setup are explicit fixtures, not a rendered public-route assertion.
 async function fixture() {
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 48 });
-  const flags = snapshotFeatureMaps(); applyFeatureConfigToMaps(runtime.config.features);
+
   const state = runtime.state; state.mode = 'flight';
   const player = runtime.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player,
     pos: { x: 0, z: 0 }, fittings: [] })); state.playerId = player.id;
@@ -59,7 +58,7 @@ async function fixture() {
   }
   return { runtime, state, get player() { return state.entities.get(state.playerId); }, sites, physics, jobs, events, component, beam,
     record: () => sites.getWorldSite(SITE.id),
-    close() { runtime.dispose(); restoreFeatureMaps(flags); } };
+    close() { runtime.dispose(); } };
 }
 
 test('cutting before bracing leaves the real free original and explains the lost job across full save restore', async () => {

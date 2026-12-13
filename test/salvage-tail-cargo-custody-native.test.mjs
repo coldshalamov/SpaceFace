@@ -57,10 +57,10 @@ for(const mode of ['intact_mule','physical_thief','restored_recovery','restored_
  const before=controls(target);
  const owner={state:h.state,bus:h.bus,helpers:d.helpers,validateTransferFittings:()=>true,nextInstanceId:()=>'tail:independent:instance:'+mode,getTransferCargoCapacity:()=>100,recomputeEntity(){},publishActiveRoleContext(){}};
  const ports=h.runtime.getSystem('aiPorts');
- if(mode!=='intact_mule') assert.equal(h.withFeatures(()=>ports.helpers.aiManeuver.request({version:AI_CONTRACT_VERSION,entityId:target.id,tick:h.state.tick,kind:'transit',forceLocal:{forward:1,right:0},torqueYaw:0,reason:'salvage_tail:freight_pod_recovery'})),true);
+ if(mode!=='intact_mule') assert.equal(ports.helpers.aiManeuver.request({version:AI_CONTRACT_VERSION,entityId:target.id,tick:h.state.tick,kind:'transit',forceLocal:{forward:1,right:0},torqueYaw:0,reason:'salvage_tail:freight_pod_recovery'}),true);
  let subscriberSafe=false;h.bus.on('ship:captured',()=>{assert.equal(stale(target),false,'capture subscribers see released activity'); const reentrant=JSON.parse(JSON.stringify(s.serialize('capture-subscriber')));assert.ok(reentrant);subscriberSafe=true;});
  const admitted=admitCapturedVessel(owner,{targetId:target.id,targetGeneration:1,vesselId,operationId:'tail:independent:capture:'+mode});assert.equal(admitted.ok,true,JSON.stringify(admitted));assert.equal(subscriberSafe,true);
- h.withFeatures(()=>ports.update(1/60,h.state));
+ ports.update(1/60,h.state);
  const capturedCommand=consumePhysicsCommand(target);if(mode!=='intact_mule')assert.equal(Math.hypot(capturedCommand?.control?.force?.x||0,capturedCommand?.control?.force?.z||0),0,'capture cancels leased pending thrust');
  const after=controls(target),staleImmediately=stale(target),ownedBefore=structuredClone(h.state.player.ownedShips.find(x=>x.vesselId===vesselId)?.cargo);
  assert.deepEqual(target.data.cargo,untouched);

@@ -140,9 +140,9 @@ function automationCut(h, oreToRemove) {
  */
 function playerLatch(h, targetId) {
   const kernel = getCombatKernel({ state: h.state, bus: h.bus });
-  const made = h.host.withFeatures(() => kernel.attachments.create({
+  const made = kernel.attachments.create({
     defId: 'tether_standard', ownerId: h.state.playerId, targetId,
-  }));
+  });
   assert.equal(made.ok, true, `kernel refused the latch: ${JSON.stringify(made)}`);
   assert.ok(made.attachment && made.attachment.state === 'active', 'the attachment is live in the kernel');
   return made.attachment;

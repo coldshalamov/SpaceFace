@@ -10,9 +10,6 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
-
-applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
 const PLAYER_ID = 8;
 

@@ -56,7 +56,6 @@ import {
   TRAVEL_DRIVE_STATES,
 } from '../src/core/flight/propulsionKernel.js';
 import { FRAME_REBASE_THRESHOLD_WU } from '../src/core/coordinates.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 
 const DT = 1 / 60;
 const TRIALS_PER_SUBJECT = 12;
@@ -234,10 +233,7 @@ console.log(
   `travel flags forced ON\n`
 );
 
-const previousFlags = { ...TRAVEL_FLAGS };
-Object.assign(TRAVEL_FLAGS, { travelBurn: true, boostNeverBrakes: true, dashMomentum: true });
-
-try {
+{
   const players = playerSubjects();
   const covered = new Set(players.map((s) => s.profile.id));
   const subjects = [...players, ...catalogueSubjects(covered)];
@@ -311,8 +307,6 @@ try {
       );
     }
   }
-} finally {
-  Object.assign(TRAVEL_FLAGS, previousFlags);
 }
 
 // --------------------------------------------------------------------------------------------

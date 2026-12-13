@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { activityActorSlotById } from '../src/data/sectorActivityPockets.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 
@@ -12,11 +11,9 @@ const SLOT = 'phoebe_shrine_tender';
 // The real world/traffic producers author every body. No pose edits follow the initial
 // observer placement, and no threat, FLEE, job phase, mission or receipt is overridden.
 test('Phoebe tender fresh spawn clears native neighbors and Continue preserves its existing pose and route', async () => {
-  const flags = snapshotFeatureMaps();
   let runtime;
   try {
     runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 47 });
-    applyFeatureConfigToMaps(runtime.config.features);
     const state = runtime.state;
     state.mode = 'flight';
     state.ui.screenStack = [];
@@ -103,6 +100,5 @@ test('Phoebe tender fresh spawn clears native neighbors and Continue preserves i
       'Continue preserves the existing job route without migration');
   } finally {
     runtime?.dispose();
-    restoreFeatureMaps(flags);
   }
 });

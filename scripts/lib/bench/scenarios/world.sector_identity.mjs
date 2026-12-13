@@ -30,10 +30,6 @@
 //   to the sector's own densest live work cluster — one symmetric rule, derived from the sector's own
 //   spawns, never a hand-picked coordinate per sector — and the module reports how many of the
 //   counted actors actually held a physics body (`bodiedActors` / `censusActors`).
-// TRAP 2 — FEATURE FLAGS (the a82158c8 bug). `createAuthoritativeRuntime` applies the profile's
-//   feature config to the process-global flag MAPS only inside `init`/`step`. Anything done BETWEEN
-//   ticks — `physics.prepareBackend`, any `bus.emit` — reads the process defaults (all false). Every
-//   such call here goes through `withFeatures()`.
 // TRAP 3 — COUNTS ARE NOT IDENTITY. "seventeen versus fourteen" is not a way of life. Every column
 //   compares in the shape a player would notice: which category DOMINATES, whether a category is
 //   present at all, or a ratio of at least 2x on a total large enough to mean something. The rule is
@@ -45,11 +41,6 @@
 import { createAuthoritativeRuntime } from '../../../../src/runtime/createAuthoritativeRuntime.js';
 import { core as dbgCore } from '../../../../src/core/coreSystem.js';
 import { makeShipEntitySpec } from '../../../../src/systems/ships.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../../../../src/data/featureFlags.js';
 import { realPathProof } from '../realPath.mjs';
 
 /** The two sectors this leaf makes true. Helios is the start; Ceres is one gate hop away. */
@@ -119,17 +110,6 @@ function live(state) {
   return (state.entityList || []).filter((e) => e && e.alive !== false);
 }
 
-/** TRAP 2. Run `fn` with the runtime's own feature configuration applied to the global flag maps. */
-function withFeatures(runtime, fn) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
-  try {
-    return fn();
-  } finally {
-    restoreFeatureMaps(previous);
-  }
-}
-
 /** TRAP 1. The set of entity ids SG-02 currently owns a body for, or null if unavailable. */
 function bodyRecords(runtime) {
   const physics = runtime && typeof runtime.getSystem === 'function' ? runtime.getSystem('physics') : null;
@@ -192,7 +172,7 @@ async function bootSector(seed, sectorId) {
   if (!physics || typeof physics.prepareBackend !== 'function') {
     throw new Error('world.sector_identity: physics has no prepareBackend — this is not the real path');
   }
-  const ready = await withFeatures(runtime, () => physics.prepareBackend(state, { reset: true }));
+  const ready = await physics.prepareBackend(state, { reset: true });
   if (ready !== true) throw new Error('world.sector_identity: SG-02 dynamic authority failed to come up');
 
   // The systems that MAKE a way of life. A missing one is a harness fault, never a finding.

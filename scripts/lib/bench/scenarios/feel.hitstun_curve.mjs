@@ -21,7 +21,7 @@ import { combat } from '../../../../src/systems/combat.js';
 import { impulseCharges } from '../../../../src/systems/impulseCharges.js';
 import { tumbleStates } from '../../../../src/systems/tumbleStates.js';
 import { fields } from '../../../../src/systems/fields.js';
-import { FIELD_DEFS, FIELD_FLAGS, FIELD_KINDS } from '../../../../src/data/fields.js';
+import { FIELD_DEFS, FIELD_KINDS } from '../../../../src/data/fields.js';
 import { bootRealPath } from '../realPath.mjs';
 
 export const SCREEN_DEPTH_WU = 115;
@@ -146,7 +146,6 @@ export async function runHitstunCells({
   const notes = [];
   let realPathProof = null;
   let cruiseField = null;
-  let flagsChecked = false;
 
   for (const source of sources) {
     for (const hullId of hulls) {
@@ -159,19 +158,6 @@ export async function runHitstunCells({
           eventTrace,
           beforeCell,
         });
-        if (!flagsChecked) {
-          flagsChecked = true;
-          if (cell.flagsOff) {
-            notes.push(cell.flagsOff);
-            return {
-              cells: [cell],
-              eventTrace,
-              realPathProof: cell.realPathProof || null,
-              cruiseField: cell.cruiseField || null,
-              notes,
-            };
-          }
-        }
         if (cell.cruiseField && !cruiseField) cruiseField = cell.cruiseField;
         if (cell.realPathProof && isReferenceCell(source, hullId, kIntended)) {
           realPathProof = cell.realPathProof;
@@ -197,38 +183,7 @@ async function measureOneCell({ seed, source, hullId, kIntended, eventTrace, bef
     hulls: [{ hullId: 'ship_kestrel', pos: { x: 0, z: 0 }, rot: 0, isPlayer: true }],
   });
 
-  const prevFieldEnabled = FIELD_FLAGS.enabled;
-  if (source === 'well_fling') FIELD_FLAGS.enabled = true;
   try {
-    const flagsOff = readFlagsOff(host.runtime);
-    if (flagsOff) {
-      host.step(1);
-      return {
-        source,
-        hullId,
-        hullMass: 0,
-        cruiseSpeed: 0,
-        kIntended,
-        k: NaN,
-        massRatio: 0,
-        mF: 0,
-        helmLossDurationS: NaN,
-        entrySpinRadPerS: NaN,
-        helmModes: [],
-        helmOwner: 'none',
-        recoveredAtTick: null,
-        recoveryObserved: false,
-        peakTorqueHelmLoss: NaN,
-        peakTorqueRecovery: NaN,
-        peakTorque: NaN,
-        zeroTorqueDurationS: NaN,
-        zeroTorqueRecoveryS: NaN,
-        measured: false,
-        flagsOff,
-        realPathProof: host.proof(),
-      };
-    }
-
     const player = host.player;
     const victim = host.spawnShip({
       hullId,
@@ -383,9 +338,9 @@ async function measureOneCell({ seed, source, hullId, kIntended, eventTrace, bef
           deliverLinearImpulse(victim, SHOVE_NX, SHOVE_NZ, mag);
           const deltaV = hullMass > 0 ? mag / hullMass : 0;
           authoredDeltaV = deltaV;
-          host.withFeatures(() => {
+          {
             host.bus.emit('massline:throw', { payloadId: victim.id, payloadSpeed: deltaV });
-          });
+          }
         } else if (source === 'well_fling') {
           const fieldsSys = host.runtime.getSystem('fields');
           if (!fieldsSys || !fieldsSys._kernel || typeof fieldsSys._kernel.register !== 'function') {
@@ -615,7 +570,6 @@ async function measureOneCell({ seed, source, hullId, kIntended, eventTrace, bef
       realPathProof: proof,
     };
   } finally {
-    FIELD_FLAGS.enabled = prevFieldEnabled;
     host.dispose();
   }
 }
@@ -645,13 +599,6 @@ function unmeasuredCell(base, proof, reason) {
     unmeasuredReason: reason,
     realPathProof: proof,
   };
-}
-
-function readFlagsOff(runtime) {
-  const features = runtime && runtime.config && runtime.config.features;
-  const impulse = !!(features && features.combat && features.combat.weaponImpulseConsequences);
-  if (impulse) return null;
-  return 'STOP: production feel flags off at run time (combat.weaponImpulseConsequences). This is a headline finding, not something to patch.';
 }
 
 export function readCruiseSpeed(entity) {
@@ -748,7 +695,7 @@ export function deliverProductionGunHit(host, victim, {
     },
     origin: { kind: 'weapon', id: weaponId, weaponId },
   });
-  return typeof host.withFeatures === 'function' ? host.withFeatures(apply) : apply();
+  return apply();
 }
 
 export function driveNotAnswering(entity, telemetry) {

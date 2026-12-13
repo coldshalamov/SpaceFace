@@ -5,13 +5,8 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { bombs } from '../src/systems/bombs.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { combat } from '../src/systems/combat.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 
 function boot(t) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  t.after(() => restoreFeatureMaps(previous));
   const sim = createSimulation({ seed: 60221, systems: [bombs, impulseCharges, combat] });
   t.after(() => sim.dispose());
   const { state, bus, registry } = sim;

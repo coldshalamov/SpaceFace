@@ -139,7 +139,7 @@ async function realService() {
   const ent = (id, type, x) => ({ id, type, alive: true, pos: { x, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, mass: 50, data: { collisionTearOff: true }, ttl: 5 });
   const list = [ent(1, 'ship', 0), ent(2, 'wreck', 60), ent(3, 'wreck', 90), ent(4, 'ship', 20)];
   const state = { tick: 5, simTime: 0.1, playerId: 1, mode: 'flight', entities: new Map(list.map((e) => [e.id, e])), entityList: list,
-    player: { miningTargetId: null, tether: null, remoteMassline: null }, runtime: { features: {} } };
+    player: { miningTargetId: null, tether: null, remoteMassline: null } };
   ensureCombatState(state);
   const physics = { createAttachment: () => ({ id: 'j' }), cutAttachment: () => true, getAttachmentTelemetry: () => ({ tension: 0, impulse: 0, yank: 0 }), setAttachmentReel: () => true };
   const service = createAttachmentService({ state, catalog: createCombatCatalog({ attachments: [def] }), helpers: { combatPhysics: physics }, bus: { emit() {} } });

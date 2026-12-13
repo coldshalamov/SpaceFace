@@ -26,12 +26,6 @@ import { claims as claimsBase } from '../src/systems/claims.js';
 import { factions as factionsBase } from '../src/systems/factions.js';
 import { combat } from '../src/systems/combat.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const SEED = 17002;
 const REPLAY_CHAIN = 'replay_auxiliary_watch';
@@ -265,43 +259,37 @@ test('PQ-170.02 seed 17002 yank and smash both close a mega-heist', () => {
 });
 
 test('PQ-170.02 seed 17002 Tollman is a distinct heavy with no immunity, killable by thrown mass', () => {
-  const flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
-    const h = bootPhysics();
-    unlockEndgame(h.state);
-    const mission = acceptOffer(h, 'station_sker', {
-      destStationId: 'station_sker',
-      find: (row) => row && row.params && row.params.capitalBossId === CAPITAL_BOSS_TOLLMAN.id,
-      active: (row) => row && row.type === CAPITAL_BOSS_TYPE && row.params && row.params.capitalBossId === CAPITAL_BOSS_TOLLMAN.id,
+  const h = bootPhysics();
+  unlockEndgame(h.state);
+  const mission = acceptOffer(h, 'station_sker', {
+    destStationId: 'station_sker',
+    find: (row) => row && row.params && row.params.capitalBossId === CAPITAL_BOSS_TOLLMAN.id,
+    active: (row) => row && row.type === CAPITAL_BOSS_TYPE && row.params && row.params.capitalBossId === CAPITAL_BOSS_TOLLMAN.id,
+  });
+  const capital = targetsByRole(h, mission, 'capital_hull')[0];
+  const rock = targetsByRole(h, mission, 'throw_mass')[0];
+  assert.ok(capital && rock);
+  assert.equal(capital.flags && capital.flags.invuln, false);
+  assert.equal(capital.data && capital.data.scanLabel, 'THE TOLLMAN');
+  assert.ok((capital.mass || 0) >= 400);
+  let throws = 0;
+  while (capital.alive !== false && throws < 10) {
+    h.sim.bus.emit('massline:throw', { payloadId: rock.id, aimTargetId: capital.id, payloadSpeed: 88 });
+    h.sim.bus.emit('tether:whipImpact', {
+      victimId: capital.id, targetId: rock.id, rating: 'solid', relSpeed: 88, mass: rock.mass || 180, momentum: 72000,
     });
-    const capital = targetsByRole(h, mission, 'capital_hull')[0];
-    const rock = targetsByRole(h, mission, 'throw_mass')[0];
-    assert.ok(capital && rock);
-    assert.equal(capital.flags && capital.flags.invuln, false);
-    assert.equal(capital.data && capital.data.scanLabel, 'THE TOLLMAN');
-    assert.ok((capital.mass || 0) >= 400);
-    let throws = 0;
-    while (capital.alive !== false && throws < 10) {
-      h.sim.bus.emit('massline:throw', { payloadId: rock.id, aimTargetId: capital.id, payloadSpeed: 88 });
-      h.sim.bus.emit('tether:whipImpact', {
-        victimId: capital.id, targetId: rock.id, rating: 'solid', relSpeed: 88, mass: rock.mass || 180, momentum: 72000,
-      });
-      h.state.tick = (h.state.tick | 0) + 1;
-      if (h.sim.registry.get('combat')?.kernel?.prePhysics) h.sim.registry.get('combat').kernel.prePhysics(1 / 60);
-      if (h.sim.registry.get('tumbleStates')?.update) h.sim.registry.get('tumbleStates').update(1 / 60, h.state);
-      throws += 1;
-    }
-    assert.equal(capital.alive, false, 'physics-only path must kill the Tollman');
-    assert.ok(h.completed.some((row) => row.capitalBossId === CAPITAL_BOSS_TOLLMAN.id));
-    assert.ok(h.claimsSys.endgamePulls().completed.capital_boss_tollman);
-    const refreshed = h.missionsSys.ensureBoard('station_sker');
-    assert.equal((refreshed.slots || []).some((row) => row && row.params && row.params.capitalBossId === CAPITAL_BOSS_TOLLMAN.id), false,
-      'a finished endgame heavy does not re-post');
-    h.sim.dispose();
-  } finally {
-    restoreFeatureMaps(flags);
+    h.state.tick = (h.state.tick | 0) + 1;
+    if (h.sim.registry.get('combat')?.kernel?.prePhysics) h.sim.registry.get('combat').kernel.prePhysics(1 / 60);
+    if (h.sim.registry.get('tumbleStates')?.update) h.sim.registry.get('tumbleStates').update(1 / 60, h.state);
+    throws += 1;
   }
+  assert.equal(capital.alive, false, 'physics-only path must kill the Tollman');
+  assert.ok(h.completed.some((row) => row.capitalBossId === CAPITAL_BOSS_TOLLMAN.id));
+  assert.ok(h.claimsSys.endgamePulls().completed.capital_boss_tollman);
+  const refreshed = h.missionsSys.ensureBoard('station_sker');
+  assert.equal((refreshed.slots || []).some((row) => row && row.params && row.params.capitalBossId === CAPITAL_BOSS_TOLLMAN.id), false,
+    'a finished endgame heavy does not re-post');
+  h.sim.dispose();
 });
 
 test('PQ-170.02 claims ledger, news, factions, and save round-trip a finished pull', () => {

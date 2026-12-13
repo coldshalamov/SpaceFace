@@ -23,7 +23,7 @@ function fixture(native = null) {
   const cutter = body(3, 'ship', 60, 70); cutter.data.lootTableId = C.enemyId;
   const entities = new Map([player, anchor, cutter].map(e => [e.id, e]));
   const state = { mode: 'flight', tick: 0, simTime: 0, playerId: 1, player: {}, entities,
-    entityList: [...entities.values()], runtime: { features: {} }, world: { currentSectorId: 'test-sector' } };
+    entityList: [...entities.values()], world: { currentSectorId: 'test-sector' } };
   ensureCombatState(state); const bus = createBus();
   const physics = native || { createAttachment: s => ({ id: s.attachmentId }), cutAttachment: () => true };
   if (native) native.syncFromEntities(state.entityList);

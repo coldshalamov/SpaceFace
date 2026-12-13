@@ -24,8 +24,8 @@ const pickup=await import(pathToFileURL(arg('--pickup-source','src/core/pickupAc
 const beamSource=read('--beam-source','src/combat/industrialBeam.js');
 const beam=project(between(beamSource,'export function spawnPayloadEntity(','// -----------------------------------------------------------------------------\n// Sector Transition')+'\n'+between(beamSource,'function hasCanonicalEntityLifecycle(','// Presentation cue'),{},['spawnPayloadEntity']);
 // Kill feature is enabled; gardens exit its real type guard. Volatile behavior is not exercised: ordinary iron has no volatile class. Native mass/volume/identity remain real.
-const loot=project(read('--loot-source','src/systems/lootShards.js'),{...identity,...pickup,...beam,...data,gardenGrowthRadius:radius,COMMODITIES,volatileClassOf:()=>null,massline2Flag:()=>true},['lootShards','spawnJettisonedCargoPod','volatileThrowSpeedScale']);
-const cargoModule=project(read('--cargo-source','src/systems/cargo.js'),{...pickup,...loot,COMMODITIES,PERSISTENT_CARGO:[],ANVIL_ORCHARD:{id:'anvil_storm_orchard'},combatFlag:()=>false},['cargo']);
+const loot=project(read('--loot-source','src/systems/lootShards.js'),{...identity,...pickup,...beam,...data,gardenGrowthRadius:radius,COMMODITIES,volatileClassOf:()=>null},['lootShards','spawnJettisonedCargoPod','volatileThrowSpeedScale']);
+const cargoModule=project(read('--cargo-source','src/systems/cargo.js'),{...pickup,...loot,COMMODITIES,PERSISTENT_CARGO:[],ANVIL_ORCHARD:{id:'anvil_storm_orchard'}},['cargo']);
 const miningSource=read('--mining-source','src/systems/mining.js');
 const miningMethods=between(miningSource,'  _collectPayload(payloadEntity, player) {','  _onPickupCollected(p) {')+'\n'+between(miningSource,'  _collectPickupViaEvent(pickup, player) {','  // Hull-burst overhaul slice A');
 const mining=vm.runInNewContext('({'+miningMethods+'})',{...pickup,isCreditChipPickup:d=>d.kind==='credits'});

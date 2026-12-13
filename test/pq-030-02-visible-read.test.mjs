@@ -8,7 +8,6 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { createBus } from '../src/core/eventBus.js';
 import { mulberry32 } from '../src/core/rng.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { masslineThreats, HOSTILE_SWEEP_THREAT_KIND } from '../src/systems/masslineThreats.js';
 import {
   HOSTILE_SWEEP_BEHAVIOUR,
@@ -151,7 +150,7 @@ test(`seed ${SEED}: leftover taut sweep cuts the player line and the observer na
     entities,
     entityList,
     input: { actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
-    runtime: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtime: { profileId: 'production' },
     combat: null,
   };
   ensureCombatState(state);

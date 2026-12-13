@@ -1,16 +1,10 @@
 import { promptAnswerKey } from '../src/data/inputContexts.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initialRecoveryWire, restore } from './ceres-reacquire-harness.mjs';
 import { CERES_WORKFLEET_CONTRACT as C } from '../src/data/ceresWorkfleet.js';
 import { CERES_WINCH_MODE, isCeresWinchAnchor, ceresWinchPoint } from '../src/data/ceresAnchorWinching.js';
 import { serializeCeresAnchorSwing, restoreCeresAnchorSwing, installCeresAnchorWinching, stepCeresAnchorWinching } from '../src/systems/ceresAnchorWinching.js';
-
-const featureSnapshot = snapshotFeatureMaps();
-test.before(() => applyFeatureConfigToMaps(PRODUCTION_FEATURES));
-test.after(() => restoreFeatureMaps(featureSnapshot));
 
 async function setup(x = -80, z = -165) {
   const wire = initialRecoveryWire();

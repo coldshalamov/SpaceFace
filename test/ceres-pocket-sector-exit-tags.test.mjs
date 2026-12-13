@@ -3,11 +3,6 @@ import test from 'node:test';
 
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import {
@@ -83,10 +78,7 @@ test('D207: Ceres pocket content survives the sector exit only sector-owned', as
   world.enterSector(PROOF_SECTOR_ID);
 
   const physics = runtime.getSystem('physics');
-  const prevFeatures = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
   const ready = await physics.prepareBackend(state, { reset: true });
-  restoreFeatureMaps(prevFeatures);
   assert.equal(ready, true, 'Rapier backend must come up');
 
   for (let i = 0; i < WARM_TICKS; i++) runtime.step(1 / 60);

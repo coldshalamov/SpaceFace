@@ -6,7 +6,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
 
-function boot({ flagOn = true } = {}) {
+function boot() {
   const state = createGameState(47);
   state.simTime = 30;
   state.entityList = [];
@@ -30,7 +30,7 @@ function boot({ flagOn = true } = {}) {
 }
 
 test('a bare encounter bubble grows two or three large rocks', () => {
-  const { state, bus, system, spawned } = boot({ flagOn: true });
+  const { state, bus, system, spawned } = boot();
   try {
     bus.emit('encounter:telegraph', { encounterId: 'enc_1', pos: { x: 400, z: -200 } });
     assert.ok(spawned.length >= 2 && spawned.length <= 3, `expected 2-3 anchors, got ${spawned.length}`);
@@ -43,17 +43,6 @@ test('a bare encounter bubble grows two or three large rocks', () => {
     bus.emit('encounter:resolved', { encounterId: 'enc_1' });
     assert.equal(spawned[0].data.terrainAnchorEncounterIds.length, 0);
     assert.ok(spawned[0].data.despawnAt <= state.simTime + 45);
-  } finally {
-    system.destroy?.();
-    bus.clear();
-  }
-});
-
-test('terrain anchors stay quiet when the flag is off', () => {
-  const { bus, system, spawned } = boot({ flagOn: false });
-  try {
-    bus.emit('encounter:telegraph', { encounterId: 'enc_off', pos: { x: 0, z: 0 } });
-    assert.equal(spawned.length, 0);
   } finally {
     system.destroy?.();
     bus.clear();

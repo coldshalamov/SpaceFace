@@ -45,7 +45,6 @@ import { survivalRoundWreckLatchLegal } from '../src/systems/tetherGameplay.js';
 const DT = 1 / 60;
 const ARENA = 'helios_core';
 
-let previousFlags;
 let sessions;
 beforeEach(() => {
   sessions = [];

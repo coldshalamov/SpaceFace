@@ -22,13 +22,6 @@
 //   THE RING (the player is moved to the event, never the event to the player's spawn point) and
 //   then ASSERTS a live body for every actor it depends on. A missing body reports
 //   `unmeasured: true` — which is a different answer from "never", and says so in the bar note.
-// TRAP 2 — FEATURE FLAGS. `createAuthoritativeRuntime` applies the profile's feature config to the
-//   process-global flag MAPS only inside `init` and `step`/`runTicks`, and restores them after.
-//   Anything this module does BETWEEN ticks — `physics.prepareBackend`, every `bus.emit` — reads the
-//   PROCESS DEFAULTS (all false), so a flag-gated listener is silently a no-op and SG-02 gets built
-//   with contact capture permanently OFF (the a82158c8 bug). Every such call here goes through
-//   `withFeatures()`, which snapshots, applies `runtime.config.features`, and restores exactly as
-//   the runtime does.
 //
 // Vision sentences under test:
 //   B10a "Maybe the patrol that was protecting it has to choose between chasing the attacker and
@@ -43,11 +36,6 @@
 import { createImpactHit } from '../../../../src/combat/damage.js';
 import { createAuthoritativeRuntime } from '../../../../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../../../../src/systems/ships.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../../../../src/data/featureFlags.js';
 import { realPathProof } from '../realPath.mjs';
 import { SECTOR_ANCHORS } from '../../../../src/data/sectorAnchors.js';
 import { sectorLocalToGlobalForSector } from '../../../../src/data/sectorCoordinates.js';
@@ -78,22 +66,6 @@ const speedOf = (e) => Math.hypot(finite(e && e.vel && e.vel.x), finite(e && e.v
 
 function live(state) {
   return (state.entityList || []).filter((e) => e && e.alive !== false);
-}
-
-/**
- * TRAP 2. Run `fn` with the runtime's own feature configuration applied to the process-global flag
- * maps, then restore them exactly as `createAuthoritativeRuntime` does around every step. Anything
- * this module does between ticks — `prepareBackend`, every `bus.emit` — must go through here, or it
- * reads the process defaults (all false) and a flag-gated listener silently never runs.
- */
-export function withFeatures(runtime, fn) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime && runtime.config && runtime.config.features);
-  try {
-    return fn();
-  } finally {
-    restoreFeatureMaps(previous);
-  }
 }
 
 /**
@@ -151,11 +123,7 @@ export async function bootWorld(seed, { arriveAtStationId = null } = {}) {
   if (!physics || typeof physics.prepareBackend !== 'function') {
     throw new Error('world.reaction_trio: physics has no prepareBackend — this is not the real path');
   }
-  // TRAP 2: `prepareBackend` runs OUTSIDE the runtime's feature window and is where SG-02 is built
-  // (`captureContactImpacts: combatFlag('weaponImpulseConsequences')`). Read outside the window that
-  // flag is the process default `false` and the owner is built with contact capture permanently off
-  // — real contact physics, zero `physics:impact` receipts. This is the a82158c8 bug.
-  const ready = await withFeatures(runtime, () => physics.prepareBackend(state, { reset: true }));
+  const ready = await physics.prepareBackend(state, { reset: true });
   if (ready !== true) throw new Error('world.reaction_trio: SG-02 dynamic authority failed to come up');
 
   for (const name of ['traffic', 'lawSecurity', 'aftermathWrecks', 'survivorPod']) {
@@ -294,12 +262,12 @@ export async function clausePatrolChoice(seed, { stimulus = true } = {}) {
   let witnessPresentAtDeath = false;
   let witnessDistanceAtDeath = null;
   if (stimulus) {
-    withFeatures(runtime, () => {
+    {
       bus.emit('combat:damage', {
         id: victim.id, targetId: victim.id, attackerId: attacker.id, sourceId: attacker.id,
         applied: 40, amount: 40, pos: { x: victim.pos.x, z: victim.pos.z },
       });
-    });
+    }
     runtime.runTicks(6, DT);
     victim.hull = 0;
     victim.alive = false;
@@ -310,13 +278,13 @@ export async function clausePatrolChoice(seed, { stimulus = true } = {}) {
     witnessDistanceAtDeath = distances.length ? Math.min(...distances) : null;
     witnessPresentAtDeath = witnessDistanceAtDeath != null && witnessDistanceAtDeath <= 450;
 
-    withFeatures(runtime, () => {
+    {
       bus.emit('entity:killed', {
         id: victim.id, killerId: attacker.id, type: victim.type,
         pos: { x: victim.pos.x, z: victim.pos.z }, factionId: victim.factionId,
         victimClass: 'civilian',
       });
-    });
+    }
   }
 
   const wreckPos = { x: victim.pos.x, z: victim.pos.z };
@@ -459,11 +427,9 @@ export async function clauseSpilledCargo(seed, { stimulus = true } = {}) {
 
   const spillT = finite(state.simTime);
   if (stimulus) {
-    withFeatures(runtime, () => {
-      bus.emit('freight:cargoSpilled', {
-        encounterId, custodyId: `cust:${seed}`, manifestId: `fm:${seed}`, carrierId: carrier.id,
-        cause: 'carrier_destroyed', qty: 36, podCount: pods.length, t: spillT,
-      });
+    bus.emit('freight:cargoSpilled', {
+      encounterId, custodyId: `cust:${seed}`, manifestId: `fm:${seed}`, carrierId: carrier.id,
+      cause: 'carrier_destroyed', qty: 36, podCount: pods.length, t: spillT,
     });
   }
 
@@ -645,8 +611,8 @@ export async function clauseWreckDrift(seed, { stimulus = true, collisionClear =
       // Ordinary small hits avoid testing overkill fracture instead of whole-hulk inheritance.
       const combat = runtime.getSystem('combat');
       while (victim.alive !== false && killHits < 100) {
-        const hit = withFeatures(runtime, () => combat.onHit(createImpactHit({ targetId: victim.id, ownerId: h.player.id,
-          damage: 40, damageType: 'kinetic', pos: { x: victim.pos.x, z: victim.pos.z } })));
+        const hit = combat.onHit(createImpactHit({ targetId: victim.id, ownerId: h.player.id,
+          damage: 40, damageType: 'kinetic', pos: { x: victim.pos.x, z: victim.pos.z } }));
         if (!hit.ok) throw new Error(`world.reaction_trio: wreck kill rejected: ${hit.reason}`);
         killHits++;
       }
@@ -656,7 +622,7 @@ export async function clauseWreckDrift(seed, { stimulus = true, collisionClear =
     // lifetimeSweep owns it). This harness reads the bound wreck between steps, so it must
     // materialize the owed spawn exactly where the sweep would — before _resolveBoundWreck
     // and before the coast loop's first physics pass can admit a record we never observed.
-    withFeatures(runtime, () => runtime.getHelpers().drainEntitySpawnJobs());
+    runtime.getHelpers().drainEntitySpawnJobs();
     const aftermath = runtime.getSystem('aftermathWrecks');
     wreck = marker ? aftermath._resolveBoundWreck(marker.markerId) : null;
     const wreckId = wreck?.id, wreckGeneration = wreck?.occupantGeneration;
@@ -812,12 +778,10 @@ async function civilianWindow(seed, stimulus) {
   for (let i = SAMPLE_STRIDE; i <= B10C_DEADLINE_S * 60; i += SAMPLE_STRIDE) {
     // Sustained gunfire for the whole window: the real events, with the real payload shapes.
     if (stimulus) {
-      withFeatures(runtime, () => {
-        bus.emit('combat:damage', {
-          targetId: shot.id, attackerId: shooter.id, sourceId: shooter.id,
-          applied: 12, amount: 12, rawTotal: 12,
-          pos: { x: shot.pos.x, z: shot.pos.z },
-        });
+      bus.emit('combat:damage', {
+        targetId: shot.id, attackerId: shooter.id, sourceId: shooter.id,
+        applied: 12, amount: 12, rawTotal: 12,
+        pos: { x: shot.pos.x, z: shot.pos.z },
       });
     }
     runtime.runTicks(SAMPLE_STRIDE, DT);

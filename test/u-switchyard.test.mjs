@@ -123,8 +123,6 @@ async function bootYard(seed, { simTime = null, savedWorld = null } = {}) {
 test('the yard runs: freight bodies circulate on both loops with a crew on station', LONG, async () => {
   let host;
   try {
-    // No FIELD_FLAGS forcing: the production profile applied by the real
-    // runtime boot owns that flag, and the yard must run under it as-is.
     host = await bootYard(7101, { simTime: 120 });
     const state = host.state;
     const events = { derailed: [], rerailed: [], toast: [], law: [], voiceSurface: [] };

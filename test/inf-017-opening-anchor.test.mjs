@@ -18,7 +18,7 @@ import {
   terrainAnchors,
 } from '../src/systems/terrainAnchors.js';
 
-function boot({ flagOn = true } = {}) {
+function boot() {
   const state = createGameState(47);
   state.simTime = 30;
   state.entityList = [];
@@ -52,7 +52,7 @@ function openingTelegraph(bus, encounterId, seed = 4242) {
 }
 
 test('INF-017: wave 1 leads with a substantial anchor on a clear corridor', () => {
-  const { bus, system, spawned } = boot({ flagOn: true });
+  const { bus, system, spawned } = boot();
   try {
     openingTelegraph(bus, 'survival-arena-w1');
     assert.equal(spawned.length, 6, `the arcade field keeps six anchors, got ${spawned.length}`);
@@ -83,7 +83,7 @@ test('INF-017: wave 1 leads with a substantial anchor on a clear corridor', () =
 });
 
 test('INF-017: later waves and non-swarm bubbles keep the shipped lanes', () => {
-  const { bus, system, spawned } = boot({ flagOn: true });
+  const { bus, system, spawned } = boot();
   try {
     openingTelegraph(bus, 'survival-arena-w2');
     assert.equal(spawned.length, 6);

@@ -8,7 +8,6 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { STRUCK_BELL_ID, STRUCK_BELL_SITE as S, struckBellAdmission, struckBellPlacementClear } from '../src/systems/struckBellRuntime.js';
 
 // Full production owners are the shipping gate; reduced-system diagnosis is explicit opt-in.
@@ -29,21 +28,21 @@ test(process.env.BELL_RESTORE ? 'populated Save/Continue interrupts an unpaid of
     for(let i=0;i<30*60;i++){h.step(1);live=Object.values(h.state.encounterDirector.live).find(l=>l.shapeId===STRUCK_BELL_ID);if(live)break;}
     request={ok:!!live,encounterId:live?.id};
     if(!live)console.log('NO_ADMISSION',JSON.stringify({proof:h.proof(),admit:struckBellAdmission(h.state,d.registry,h.player),clear:struckBellPlacementClear(h.state),mode:h.state.mode,timeScale:h.state.timeScale,world:h.state.world.currentSectorId,player:{id:h.player.id,pos:h.player.pos,alive:h.player.alive},onboarding:h.state.onboarding,dir:h.state.encounterDirector,near:h.state.entityList.filter(e=>Math.hypot(e.pos.x-S.anchor.x,e.pos.z-S.anchor.z)<500).map(e=>({id:e.id,type:e.type,r:e.radius,pos:e.pos,data:e.data}))}));
-  }else request=h.withFeatures(()=>d.requestAuthoredEncounter({shapeId:STRUCK_BELL_ID,encounterId:'native-bell',sectorId:'sector_phoebe_echo',anchor:{...S.anchor},zoneType:'mining_belt',zoneName:'practice lesson',force:true}));
+  }else request=d.requestAuthoredEncounter({shapeId:STRUCK_BELL_ID,encounterId:'native-bell',sectorId:'sector_phoebe_echo',anchor:{...S.anchor},zoneType:'mining_belt',zoneName:'practice lesson',force:true});
   assert.equal(request.ok,true,JSON.stringify(request));
   live ||= h.state.encounterDirector.live['native-bell'];assert.ok(live);
   const get=role=>h.state.entities.get(live.ids.find(id=>live.roles[id]===role));
   const stone=get('stone'),bell=get('bell');assert.ok(stone&&bell);
   h.step(2);h.assertBodies([h.player,stone,bell]);
   if(process.env.BELL_RESTORE){
-    const save=h.runtime.getSystem('save');const env=h.withFeatures(()=>save.serialize('bell-native-private'));
-    const restored=h.withFeatures(()=>save.loadEnvelope(env,'bell-native-private'));assert.equal(restored,true);h.step(120);
+    const save=h.runtime.getSystem('save');const env=save.serialize('bell-native-private');
+    const restored=save.loadEnvelope(env,'bell-native-private');assert.equal(restored,true);h.step(120);
     assert.equal(h.state.encounterDirector.live[live.id],undefined);assert.equal(events.filter(e=>e.name==='economy:grantCredits'&&e.p.reason===STRUCK_BELL_ID).length,0);
     assert.notEqual(h.state.encounterDirector.stats.livedSeen?.[STRUCK_BELL_ID],'a');console.log('RESTORE_PASS',JSON.stringify({restored,events,proof:h.proof()}));return;
   }
   const creditsBefore=h.state.player.credits;
   const choirBefore=structuredClone(h.state.factions?.faction_choir ?? null);
-  h.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'a'}));
+  d._onChoose({encounterId:live.id,choiceId:'a'});
   h.state.player.targetId=stone.id;
   const key=(code,pressed)=>domKeyEvent(h.runtime.getSystem('input'),{code,pressed});
   if(POPULATED){key('ControlLeft',true);key('Space',true);h.step(1);key('Space',false);key('ControlLeft',false);h.step(2);}
@@ -71,9 +70,9 @@ test(process.env.BELL_RESTORE ? 'populated Save/Continue interrupts an unpaid of
    assert.equal(choirAfter.rep,(choirBefore?.rep ?? 0)+2);
    assert.deepEqual(choirAfter.history.filter(e=>e.reason===STRUCK_BELL_ID).map(e=>e.value),[2]);
    const save=h.runtime.getSystem('save'), before=h.state.player.credits;
-   const env=h.withFeatures(()=>save.serialize('bell-native-success'));
-   assert.equal(h.withFeatures(()=>save.loadEnvelope(env,'bell-native-success')),true);
-   h.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'a'}));h.step(120);
+   const env=save.serialize('bell-native-success');
+   assert.equal(save.loadEnvelope(env,'bell-native-success'),true);
+   d._onChoose({encounterId:live.id,choiceId:'a'});h.step(120);
    assert.deepEqual(h.state.factions.faction_choir,choirAfter);
    assert.equal(h.state.player.credits,before);assert.equal(h.state.encounterDirector.stats.livedSeen?.[STRUCK_BELL_ID],'a');
    assert.equal(events.filter(e=>e.name==='economy:grantCredits'&&e.p.reason===STRUCK_BELL_ID).length,1);
@@ -86,19 +85,17 @@ test(process.env.BELL_RESTORE ? 'populated Save/Continue interrupts an unpaid of
 async function populated(arrivalOffset={x:0,z:0}){
  const rt=createAuthoritativeRuntime({profileId:'production',seed:113,nodeSafeOnly:true}),state=rt.state;
  state.mode='flight';state.ui.screenStack=[];state.settings.gameplay.controlScheme='classic';state.settings.gameplay.physicsBackend='rapier-dynamic';state.settings.gameplay.aiBackend='sg06-tactical';
- const withFeatures=fn=>{const old=snapshotFeatureMaps();applyFeatureConfigToMaps(rt.config.features);try{return fn()}finally{restoreFeatureMaps(old)}};
  const player=rt.spawn(makeShipEntitySpec('ship_wasp',{isPlayer:true,player:state.player,pos:{x:S.anchor.x-30,z:S.anchor.z},fittings:[],team:0}));state.playerId=player.id;
- const phy=rt.getSystem('physics');const old=snapshotFeatureMaps();applyFeatureConfigToMaps(rt.config.features);try{await phy.prepareBackend(state,{reset:true})}finally{restoreFeatureMaps(old)}
- const w=rt.getSystem('world');withFeatures(()=>w.enterSector('sector_phoebe_echo'));
+ const phy=rt.getSystem('physics');await phy.prepareBackend(state,{reset:true})
+ const w=rt.getSystem('world');w.enterSector('sector_phoebe_echo');
  // Configured arrival in the authored practice clearing; no in-flight teleport.
  const selected = {x:S.anchor.x+arrivalOffset.x,z:S.anchor.z+arrivalOffset.z};
- withFeatures(()=>w.relocatePlayerInSector({x:selected.x,z:selected.z,heading:0},{reason:'test-configured-bell-arrival'}));
- const h={runtime:rt,state,bus:rt.bus,player,withFeatures,step(n){for(let i=0;i<n;i++)rt.step(1/60)},dispose(){rt.dispose()},
+ w.relocatePlayerInSector({x:selected.x,z:selected.z,heading:0},{reason:'test-configured-bell-arrival'});
+ const h={runtime:rt,state,bus:rt.bus,player,step(n){for(let i=0;i<n;i++)rt.step(1/60)},dispose(){rt.dispose()},
  assertBodies(es){for(const e of es){const r=phy._sg02.records.get(e.id);assert.equal(r?.entity,e);assert.equal(r.body.isValid(),true);}},
  proof(){return {backend:phy._diag.backend,manifest:rt.fingerprint,entities:state.entityList.length,fieldRows:state.world.asteroidField?.rocks?.length,dressingRows:state.world.dressing?.rows?.length,nativeBodies:phy._sg02.records.size}}};
  h.step(2);return h;
 }
-
 
 test('populated quiet bearing earns the actual Vael/Choir tradeoff once across Save/Continue', {skip:!!process.env.BELL_RESTORE || !!process.env.BELL_ISOLATED}, async () => {
  // Configured quiet arrival, not a flown journey; no transform/velocity writes after admission.
@@ -114,7 +111,7 @@ test('populated quiet bearing earns the actual Vael/Choir tradeoff once across S
   assert.ok(observer);h.assertBodies([h.player,observer]);
   const credits=h.state.player.credits;
   const before=Object.fromEntries(['faction_vael','faction_choir'].map(id=>[id,structuredClone(h.state.factions[id]??null)]));
-  h.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'b'}));
+  d._onChoose({encounterId:live.id,choiceId:'b'});
   const start=h.state.simTime;
   for(let i=0;i<30*60&&h.state.encounterDirector.live[live.id];i++){
    beforeSettlement=Object.fromEntries(Object.keys(before).map(id=>[id,structuredClone(h.state.factions[id]??null)]));
@@ -139,9 +136,9 @@ test('populated quiet bearing earns the actual Vael/Choir tradeoff once across S
    assert.equal(after[id].rep,(beforeSettlement[id]?.rep??NEW_GAME.factionRep[id])+net);
    assert.deepEqual(after[id].history.filter(e=>e.reason===STRUCK_BELL_ID).map(e=>e.value),[delta]);
   }
-  const save=h.runtime.getSystem('save'),env=h.withFeatures(()=>save.serialize('bell-bearing-native'));
-  assert.equal(h.withFeatures(()=>save.loadEnvelope(env,'bell-bearing-native')),true);
-  h.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'b'}));h.step(120);
+  const save=h.runtime.getSystem('save'),env=save.serialize('bell-bearing-native');
+  assert.equal(save.loadEnvelope(env,'bell-bearing-native'),true);
+  d._onChoose({encounterId:live.id,choiceId:'b'});h.step(120);
   for(const id of Object.keys(after))assert.deepEqual(h.state.factions[id],after[id]);
   assert.equal(h.state.player.credits,credits);assert.equal(h.state.encounterDirector.stats.livedSeen?.[STRUCK_BELL_ID],'b');
   assert.equal(Object.values(h.state.encounterDirector.live).some(l=>l.shapeId===STRUCK_BELL_ID),false);

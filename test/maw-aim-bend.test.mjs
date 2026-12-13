@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { masslineThrow, mawBendDegFor } from '../src/systems/masslineThrow.js';
 import { IRON_MAW } from '../src/data/encounters/capital-boss/iron-maw.js';
 import { captureEntitySelection } from '../src/ui/sim/stableSelection.js';
-import { isolate, fixture, featureStub, tick } from './massline-cadence/support.mjs';
+import { isolate, fixture, tick } from './massline-cadence/support.mjs';
 import { forecastCadenceWindow, solveCadenceRelease } from '../src/combat/masslineReleaseGeometry.js';
 
 const DEG = Math.PI / 180;
@@ -163,7 +163,6 @@ test('with the jaw shut the stick point and the keyboard bind stand as aimed', (
 // solution just because the mouth point moved one tick later.
 test('a held press on the moving mouth survives the Maw\'s own motion', async () => {
   const { masslineThrow: isolated } = await isolate('src/systems/masslineThrow.js', {
-    '../data/featureFlags.js': featureStub,
     '../core/spatialQuery.js': { queryNearbyEntities: (_s, _p, _r, _scratch, entities) => entities },
   });
   const f = fixture();

@@ -12,7 +12,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const DT = 1 / 60;
 const STEPS = 240;
@@ -45,7 +44,6 @@ async function rig({ angVel, boxMass, boxRadius }) {
   const state = {
     mode: 'flight', tick: 0, simTime: 0, seed: 4242, rng: mulberry32(4242),
     playerId: player.id,
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: 'sector_helios_prime' },
     entities: new Map([[player.id, player], [box.id, box]]),
     entityList: [player, box],

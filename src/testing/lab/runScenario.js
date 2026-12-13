@@ -212,8 +212,6 @@ async function runLabScenarioInternalBody(scenarioDoc, options = {}) {
     const runtimeOptions = {
       profileId,
       seed: canonical.seed,
-      // H1: default seed production MAPS for non-legacy profiles (explicit false opts out).
-      seedProcessMaps: options.seedProcessMaps,
     };
     if (productionManifestRequested) {
       // No explicit systems list: createAuthoritativeRuntime materializes the Node-safe
@@ -964,7 +962,6 @@ export async function performSaveLoad(runtime, state, options = {}) {
         profileId,
         seed: state.meta && state.meta.seed,
         systems: recreateSystems,
-        seedProcessMaps: options.seedProcessMaps,
       });
       const nextSave = next.getSystem('save');
       if (!nextSave || typeof nextSave.loadEnvelope !== 'function') {

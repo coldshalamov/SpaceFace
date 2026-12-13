@@ -18,7 +18,6 @@
 
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../../src/runtime/nodeSystemFactoryTable.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../../src/data/featureFlags.js';
 import * as THREE from '../../node_modules/three/build/three.module.js';
 import { resolveChaseComposition } from '../../src/render/camera.js';
 import { resolveDockDeny } from '../../src/ui/dockDenyBanner.js';
@@ -97,11 +96,6 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
     exclusions: ['input:no-op-headless'],
   });
   const { state, bus } = runtime;
-  const withFeatures = (fn) => {
-    const prev = snapshotFeatureMaps();
-    applyFeatureConfigToMaps(runtime?.config?.features);
-    try { return fn(); } finally { restoreFeatureMaps(prev); }
-  };
 
   const events = [];
   for (const ev of WATCHED_EVENTS) bus.on(ev, (p) => events.push({ t: state.simTime, ev, p }));
@@ -173,7 +167,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
   if (econ0 && typeof econ0.newGame === 'function') econ0.newGame();
   world.enterSector('sector_helios_prime', {});
   bus.emit('game:started', {});
-  await withFeatures(() => runtime.getSystem('physics').prepareBackend(state, { reset: true }));
+  await runtime.getSystem('physics').prepareBackend(state, { reset: true });
   runtime.runTicks(60, DT);
 
   // D60 sub-step attribution: the per-system trap named `physics`; now name the sub-step.
@@ -1134,7 +1128,7 @@ export async function runOpeningSliceA6({ seed = SEED, verbose = false, maxSimSe
       }
     }
 
-    await withFeatures(() => runtime.runTicks(1, DT));
+    await runtime.runTicks(1, DT);
     if (player.alive === false) {
       phase = 'fail_dead';
       log(`PLAYER DIED t=${state.simTime.toFixed(1)} hull=${player.hull} shield=${player.shield}`);

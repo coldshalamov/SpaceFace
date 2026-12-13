@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
 import { anvilWorkerRecordId } from '../../src/systems/anvilWork.js';
 import { PLANET_SITE } from '../../src/data/planets.js';
 
 export async function anvilReceiverFixture({ envelope = null } = {}) {
-  const flags = snapshotFeatureMaps();
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 47 });
-  applyFeatureConfigToMaps(runtime.config.features);
   const state = runtime.state;
   state.mode = 'flight'; state.ui.screenStack = [];
   const world = runtime.getSystem('world'), physics = runtime.getSystem('physics');
@@ -37,7 +34,7 @@ export async function anvilReceiverFixture({ envelope = null } = {}) {
   assert.equal(await physics.prepareBackend(state), true);
   return { runtime, state, actor, physics, world, observerPlacements, owner: runtime.getSystem('traffic'),
     step(n = 1) { for (let i = 0; i < n; i++) runtime.step(1 / 60); },
-    close() { runtime.dispose(); restoreFeatureMaps(flags); } };
+    close() { runtime.dispose(); } };
 }
 
 // A shelved body is carried by its current far row. The world-record position is

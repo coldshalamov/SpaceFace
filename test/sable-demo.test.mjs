@@ -4,14 +4,11 @@ import { measureSableDemo } from '../src/core/sableDemo.js';
 import { createGameState } from '../src/core/gameState.js';
 import { buildSlotList, getDerivedStats } from '../src/systems/ships.js';
 import { SHIPS } from '../src/data/ships.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { sablePreviewStamp, sablePreviewMatches } from '../src/ui/orrery/sableDemo.js';
 import { startBenchServer } from '../scripts/lib/benchServer.mjs';
 import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
 
 const hull=SHIPS.find(s=>s.id==='ship_kestrel'),slots=buildSlotList(hull);
-let previous;test.before(()=>{previous=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);});test.after(()=>restoreFeatureMaps(previous));
 function inputs(type,moduleId){const beforeFittings=new Array(slots.length).fill(null),afterFittings=beforeFittings.slice();afterFittings[slots.findIndex(s=>s.type===type)]=moduleId;
   return {defId:hull.id,beforeFittings,afterFittings,moduleId};}
 

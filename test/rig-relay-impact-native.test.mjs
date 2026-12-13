@@ -7,13 +7,10 @@ import {collisionConsequences} from '../src/systems/collisionConsequences.js';
 import {createRigPhysicsAdapter} from '../src/features/rigWorkshop/physics.js';
 import {createWorkshopJobs} from '../src/features/rigWorkshop/jobs.js';
 import {queuePhysicsImpulse} from '../src/core/physicsAuthority.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
-import {applyFeatureConfigToMaps} from '../src/data/featureFlags.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {captureRigWorkshop,restoreRigWorkshop} from '../src/features/rigWorkshop/persistence.js';
-import {snapshotFeatureMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
-const flags=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);test.after(()=>restoreFeatureMaps(flags));
+
 async function fixture(empty=false,pair=false){
 
 const sim=createSimulation({seed:8202,systems:[economy,physics,combat,collisionConsequences]});

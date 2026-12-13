@@ -32,17 +32,9 @@ import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { mines } from '../src/systems/mines.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 import { runSwarmCausalityScenario } from '../scripts/check-swarm-causality.mjs';
 
 const DT = 1 / 60;
-
-function withProdFeatures(fn) {
-  const prior = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try { return fn(); } finally { restoreFeatureMaps(prior); }
-}
 
 // ---- Unit invariants: assist-chain window, hops, fodder HP, hazards, dart IFF ----
 
@@ -156,92 +148,90 @@ test('Swarm fodder hull sits in the 15-17 band: survives one light cook-off, die
 });
 
 test('Swarm furnace and arena mines spare unplaced enemies and kill/credit player-placed enemies', () => {
-  withProdFeatures(() => {
-    const sim = createSimulation({
-      seed: 4242,
-      systems: [combat, collisionConsequences, mines],
-      updateOrder: [],
-    });
-    try {
-      const state = sim.state;
-      state.mode = 'flight';
-      state.tick = 120;
-      state.simTime = 2.0;
-      state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, arenaId: 'helios_core', seed: 4242 });
-      state.run.phase = 'active';
-      state.run.wave = 1;
-      noteSwarmPilotAction(state);
-
-      const player = sim.spawn({
-        type: 'ship', alive: true, team: 0, pos: { x: -400, z: 0 }, vel: { x: 0, z: 0 },
-        rot: 0, angVel: 0, radius: 14, mass: 120, hull: 200, hullMax: 200, flags: {}, collides: true,
-        physicsBody: { schemaVersion: 1, dynamic: true, mass: 120, radius: 14, inertiaY: 600, revision: 0 },
-        data: {},
-      });
-      state.playerId = player.id;
-
-      // 1) Furnace contact: unplaced enemy survives; player-thrown enemy dies & credits player.
-      const furnace = sim.spawn({
-        type: 'station', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
-        radius: 34, mass: 50000, hull: 50000, hullMax: 50000, collides: true,
-        physicsBody: { schemaVersion: 1, dynamic: false, mass: 50000, radius: 34, material: 'station', revision: 0 },
-        data: { roomKind: 'furnace', hazard: true },
-      });
-      const unplaced = sim.spawn({
-        type: 'ship', alive: true, team: 1, pos: { x: 40, z: 0 }, vel: { x: -90, z: 0 },
-        rot: 0, angVel: 0, radius: 12, mass: 16, hull: 25, hullMax: 25, flags: {}, collides: true,
-        physicsBody: { schemaVersion: 1, dynamic: true, mass: 16, radius: 12, inertiaY: 200, revision: 0 },
-        data: { runCohort: 'survival', lootTableId: 'wasp_swarmer' },
-      });
-      sim.bus.emit('physics:impact', {
-        consequenceKernelVersion: 1, backend: 'rapier-dynamic', tick: state.tick,
-        aId: unplaced.id, bId: furnace.id, aGeneration: unplaced.occupantGeneration, bGeneration: furnace.occupantGeneration,
-        impulse: 1800, preSolveClosingSpeed: 100, pos: { x: 34, z: 0 }, normal: { x: 1, z: 0 },
-      });
-      assert.equal(unplaced.alive, true, 'unplaced enemy bumping Swarm furnace must survive');
-
-      const thrown = sim.spawn({
-        type: 'ship', alive: true, team: 1, pos: { x: 40, z: 10 }, vel: { x: -90, z: 0 },
-        rot: 0, angVel: 0, radius: 12, mass: 16, hull: 25, hullMax: 25, flags: {}, collides: true,
-        physicsBody: { schemaVersion: 1, dynamic: true, mass: 16, radius: 12, inertiaY: 200, revision: 0 },
-        data: { runCohort: 'survival', lootTableId: 'wasp_swarmer' },
-      });
-      recordImpulseProvenance(thrown, { actorId: player.id, tag: 'line_throw', appliedTick: state.tick, at: state.simTime, magnitude: 2000 });
-      const kills = [];
-      sim.bus.on('entity:killed', (p) => kills.push(p));
-      sim.bus.emit('physics:impact', {
-        consequenceKernelVersion: 1, backend: 'rapier-dynamic', tick: state.tick,
-        aId: thrown.id, bId: furnace.id, aGeneration: thrown.occupantGeneration, bGeneration: furnace.occupantGeneration,
-        impulse: 1800, preSolveClosingSpeed: 100, pos: { x: 34, z: 10 }, normal: { x: 1, z: 0 },
-      });
-      assert.equal(thrown.alive, false, 'player-thrown enemy slammed into Swarm furnace dies');
-      assert.ok(isPlayerCreditedKill(state, kills.at(-1), thrown), 'furnace throw kill credits player');
-
-      // 2) Arena mine: ignores unplaced enemy, triggers & credits player-thrown enemy.
-      const mineSys = sim.registry.get('mines');
-      const mine = mineSys.placeMine({
-        ownerId: 'survival-arena', team: 0, pos: { x: 250, z: 0 }, armDelayS: 0, telegraph: false,
-      });
-      const wanderer = sim.spawn({
-        type: 'ship', alive: true, team: 1, pos: { x: 260, z: 0 }, vel: { x: 0, z: 0 },
-        radius: 12, mass: 16, hull: 25, hullMax: 25, flags: {}, collides: true,
-        data: { runCohort: 'survival', lootTableId: 'wasp_swarmer' },
-      });
-      state.tick += 1; state.simTime = state.tick * DT;
-      mineSys.update(DT, state);
-      assert.equal(mine.alive, true, 'Swarm arena mine ignores unplaced wandering enemy');
-      assert.equal(wanderer.alive, true);
-
-      stampAssistChain(wanderer, { rootActorId: player.id, rootVerb: 'tether_throw', startedAt: state.simTime, startedTick: state.tick, hops: 0 });
-      state.tick += 1; state.simTime = state.tick * DT;
-      mineSys.update(DT, state);
-      assert.equal(mine.alive, false, 'Swarm arena mine triggers when player put enemy there');
-      assert.equal(wanderer.alive, false, 'player-placed enemy dies to arena mine');
-      assert.equal(kills.at(-1)?.killerId, player.id, 'arena mine kill credits player');
-    } finally {
-      sim.dispose();
-    }
+  const sim = createSimulation({
+    seed: 4242,
+    systems: [combat, collisionConsequences, mines],
+    updateOrder: [],
   });
+  try {
+    const state = sim.state;
+    state.mode = 'flight';
+    state.tick = 120;
+    state.simTime = 2.0;
+    state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, arenaId: 'helios_core', seed: 4242 });
+    state.run.phase = 'active';
+    state.run.wave = 1;
+    noteSwarmPilotAction(state);
+
+    const player = sim.spawn({
+      type: 'ship', alive: true, team: 0, pos: { x: -400, z: 0 }, vel: { x: 0, z: 0 },
+      rot: 0, angVel: 0, radius: 14, mass: 120, hull: 200, hullMax: 200, flags: {}, collides: true,
+      physicsBody: { schemaVersion: 1, dynamic: true, mass: 120, radius: 14, inertiaY: 600, revision: 0 },
+      data: {},
+    });
+    state.playerId = player.id;
+
+    // 1) Furnace contact: unplaced enemy survives; player-thrown enemy dies & credits player.
+    const furnace = sim.spawn({
+      type: 'station', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+      radius: 34, mass: 50000, hull: 50000, hullMax: 50000, collides: true,
+      physicsBody: { schemaVersion: 1, dynamic: false, mass: 50000, radius: 34, material: 'station', revision: 0 },
+      data: { roomKind: 'furnace', hazard: true },
+    });
+    const unplaced = sim.spawn({
+      type: 'ship', alive: true, team: 1, pos: { x: 40, z: 0 }, vel: { x: -90, z: 0 },
+      rot: 0, angVel: 0, radius: 12, mass: 16, hull: 25, hullMax: 25, flags: {}, collides: true,
+      physicsBody: { schemaVersion: 1, dynamic: true, mass: 16, radius: 12, inertiaY: 200, revision: 0 },
+      data: { runCohort: 'survival', lootTableId: 'wasp_swarmer' },
+    });
+    sim.bus.emit('physics:impact', {
+      consequenceKernelVersion: 1, backend: 'rapier-dynamic', tick: state.tick,
+      aId: unplaced.id, bId: furnace.id, aGeneration: unplaced.occupantGeneration, bGeneration: furnace.occupantGeneration,
+      impulse: 1800, preSolveClosingSpeed: 100, pos: { x: 34, z: 0 }, normal: { x: 1, z: 0 },
+    });
+    assert.equal(unplaced.alive, true, 'unplaced enemy bumping Swarm furnace must survive');
+
+    const thrown = sim.spawn({
+      type: 'ship', alive: true, team: 1, pos: { x: 40, z: 10 }, vel: { x: -90, z: 0 },
+      rot: 0, angVel: 0, radius: 12, mass: 16, hull: 25, hullMax: 25, flags: {}, collides: true,
+      physicsBody: { schemaVersion: 1, dynamic: true, mass: 16, radius: 12, inertiaY: 200, revision: 0 },
+      data: { runCohort: 'survival', lootTableId: 'wasp_swarmer' },
+    });
+    recordImpulseProvenance(thrown, { actorId: player.id, tag: 'line_throw', appliedTick: state.tick, at: state.simTime, magnitude: 2000 });
+    const kills = [];
+    sim.bus.on('entity:killed', (p) => kills.push(p));
+    sim.bus.emit('physics:impact', {
+      consequenceKernelVersion: 1, backend: 'rapier-dynamic', tick: state.tick,
+      aId: thrown.id, bId: furnace.id, aGeneration: thrown.occupantGeneration, bGeneration: furnace.occupantGeneration,
+      impulse: 1800, preSolveClosingSpeed: 100, pos: { x: 34, z: 10 }, normal: { x: 1, z: 0 },
+    });
+    assert.equal(thrown.alive, false, 'player-thrown enemy slammed into Swarm furnace dies');
+    assert.ok(isPlayerCreditedKill(state, kills.at(-1), thrown), 'furnace throw kill credits player');
+
+    // 2) Arena mine: ignores unplaced enemy, triggers & credits player-thrown enemy.
+    const mineSys = sim.registry.get('mines');
+    const mine = mineSys.placeMine({
+      ownerId: 'survival-arena', team: 0, pos: { x: 250, z: 0 }, armDelayS: 0, telegraph: false,
+    });
+    const wanderer = sim.spawn({
+      type: 'ship', alive: true, team: 1, pos: { x: 260, z: 0 }, vel: { x: 0, z: 0 },
+      radius: 12, mass: 16, hull: 25, hullMax: 25, flags: {}, collides: true,
+      data: { runCohort: 'survival', lootTableId: 'wasp_swarmer' },
+    });
+    state.tick += 1; state.simTime = state.tick * DT;
+    mineSys.update(DT, state);
+    assert.equal(mine.alive, true, 'Swarm arena mine ignores unplaced wandering enemy');
+    assert.equal(wanderer.alive, true);
+
+    stampAssistChain(wanderer, { rootActorId: player.id, rootVerb: 'tether_throw', startedAt: state.simTime, startedTick: state.tick, hops: 0 });
+    state.tick += 1; state.simTime = state.tick * DT;
+    mineSys.update(DT, state);
+    assert.equal(mine.alive, false, 'Swarm arena mine triggers when player put enemy there');
+    assert.equal(wanderer.alive, false, 'player-placed enemy dies to arena mine');
+    assert.equal(kills.at(-1)?.killerId, player.id, 'arena mine kill credits player');
+  } finally {
+    sim.dispose();
+  }
 });
 
 test('detonator_dart proximity pop spares same-team enemies; player-killed dart still chains into pack', () => {

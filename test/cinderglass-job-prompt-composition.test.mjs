@@ -8,7 +8,7 @@ import {mountProExperiencesBrowser} from '../src/features/proExperiencesBrowser.
 test(`worker browser borrows one prompt for all three occupations`,()=>{
  const bus=createBus(),counts=new Map(),on=bus.on.bind(bus);
  bus.on=(name,fn)=>{counts.set(name,(counts.get(name)||0)+1);const off=on(name,fn);return()=>{counts.set(name,counts.get(name)-1);off();};};
- const ctx={state:createGameState(),bus,helpers:{},simLane: 'worker',applyRuntimeFeatures:false};
+ const ctx={state:createGameState(),bus,helpers:{},simLane: 'worker'};
  ctx.registry=createPresentationRegistry(ctx);
  const owners=['counterweightCircuitPrompt','breakwaterSpurPrompt','cinderglassJobPrompt'].map(id=>ctx.registry.get(id));
  assert.ok(owners.every(Boolean));const mounted=mountProExperiencesBrowser(ctx);

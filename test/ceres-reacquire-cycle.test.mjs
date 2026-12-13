@@ -1,11 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {restore,capture,pose} from './ceres-reacquire-harness.mjs';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
 const input=file=>JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/'+file,import.meta.url)));
 for(const file of ['seed47-head-return-entry.json','seed47-mid-head-return.json'])test(`${file}: reacquires the actually released displaced plate and resumes physical extraction with Continue`,async()=>{
- const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);const wire=input(file);
+ const wire=input(file);
  if(file==='seed47-head-return-entry.json'){
   // This entry fixture records the plate at perfect rest; the displacement this
   // scenario reacquires was previously produced by a carrier/head contact during
@@ -46,5 +44,5 @@ for(const file of ['seed47-head-return-entry.json','seed47-mid-head-return.json'
    assert.equal(q.b.section.mass,1800);assert.ok(q.b.section.pos.z<plateBeforeTow.z-2,'existing native line resumes actual extraction');
   }
   console.log('CERES_REACQUIRE_CYCLE',JSON.stringify({file,tick:h.state.tick,continuedTick:resumed.state.tick,plateBeforeTow,after:original.pos,towId:h.job().towId}));
- }finally{resumed?.close();h.close();restoreFeatureMaps(prior);}
+ }finally{resumed?.close();h.close();}
 });

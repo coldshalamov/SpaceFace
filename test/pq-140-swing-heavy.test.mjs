@@ -18,7 +18,6 @@ import {
 import { createBus } from '../src/core/eventBus.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 
@@ -95,7 +94,6 @@ async function swingAround(playerDefId, otherDefId) {
     simTime: 0,
     playerId: player.id,
     meta: { seed: SEED },
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: 'sector_helios_prime' },
     entities: new Map([[player.id, player], [other.id, other]]),
     entityList: [player, other],

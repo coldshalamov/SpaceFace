@@ -14,14 +14,9 @@ import { economy } from '../src/systems/economy.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../src/core/physicsAuthority.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 
 const DT = 1 / 60;
 const RECEIVER_FIELDS = ['relativeVelocity', 'relativeSpin', 'speedLimit', 'spinLimit', 'firstUnmet', 'handlingSupported'];
-let flags;
-test.before(() => { flags = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES); });
-test.after(() => restoreFeatureMaps(flags));
 
 function pureFixture(eventId = 'soft_berth', legIndex = 1) {
   const def = EVENTS[eventId], fsm = createAttemptState(def, { attemptId: 1 });

@@ -4,8 +4,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { createSimulation } from '../src/core/sim.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { stampAssistChain } from '../src/combat/impulseKernel.js';
@@ -213,9 +211,7 @@ async function bowlLane({ speed, offset = 0, towedTo = -200, ticks = 330 }) {
   const ball = byRole('bowl_iron').find(e => Math.abs(side(e)) < 1);
   ball.pos.x = lane.x + lane.ux * towedTo;
   ball.pos.z = lane.z + lane.uz * towedTo;
-  const prior = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try { await rt.getSystem('physics').prepareBackend(state, {}); } finally { restoreFeatureMaps(prior); }
+  await rt.getSystem('physics').prepareBackend(state, {});
   const hold = byRole('rack_raider').map(e => ({ x: e.pos.x, z: e.pos.z, doctrine: DOCTRINE(e) }));
   // Two seconds on the approach with nothing touching the rack.
   for (let t = 0; t < 120; t++) rt.step(1 / 60);
@@ -265,9 +261,7 @@ test('in the engine\'s own physics a solid rock carried in and thrown straight t
 
 test('a real save and a real sector jump both bring the rack back as it was left', async () => {
   // Production profile, the save system's own envelope: the path a player's Continue takes.
-  const flags = snapshotFeatureMaps();
   const r = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 5150 });
-  applyFeatureConfigToMaps(r.config.features);
   const s = r.state;
   try {
     const ships = r.getSystem('ships'), world = r.getSystem('world'), mis = r.getSystem('missions');
@@ -331,7 +325,6 @@ test('a real save and a real sector jump both bring the rack back as it was left
     assert.deepEqual(grants, [2200], 'it is paid once, for the contract alone');
   } finally {
     r.dispose();
-    restoreFeatureMaps(flags);
   }
 });
 

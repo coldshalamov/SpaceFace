@@ -19,12 +19,6 @@ import {
 import { CAPITAL_BOSS_ENCOUNTER, CAPITAL_BOSS_SUBSYSTEM_ROLES } from '../src/data/encounters/capital-boss.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { SECTORS } from '../src/data/sectors.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { missions } from '../src/systems/missions.js';
 import { combat } from '../src/systems/combat.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
@@ -212,9 +206,7 @@ test('PQ-152.02 seed 15220 physics-only kill, thrown-mass subsystems, tumble, gu
   console.log('before thrown mass kills heavy: no (shield chip only, hull unchanged, subsystems full)');
   console.log('before subsystem disable by thrown mass: 0');
 
-  const flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
+  {
     const physics = bootPhysics(SEED);
     const mission = acceptCapital(physics);
     const capital = targetsByRole(physics, mission, 'capital_hull')[0];
@@ -291,7 +283,5 @@ test('PQ-152.02 seed 15220 physics-only kill, thrown-mass subsystems, tumble, gu
     console.log('immunity: no');
     console.log('encounter id:', CAPITAL_BOSS_ENCOUNTER_ID);
     console.log('seed:', SEED);
-  } finally {
-    restoreFeatureMaps(flags);
   }
 });

@@ -106,9 +106,8 @@ test('presentation and native admission override an otherwise ready cached signa
 });
 
 import {createAuthoritativeRuntime} from '../src/runtime/createAuthoritativeRuntime.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 import {makeShipEntitySpec} from '../src/systems/ships.js';
-const external=(runtime,fn)=>{const old=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{return fn();}finally{restoreFeatureMaps(old);}};
+const external=(runtime,fn)=>{return fn();};
 
 test('native production save mid-investigation and after archive/receiver loss retains honest recovery guidance',async()=>{
  let current=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:816});

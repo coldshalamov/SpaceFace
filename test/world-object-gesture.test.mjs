@@ -3,12 +3,6 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createGameState } from '../src/core/gameState.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-  PRODUCTION_FEATURES,
-} from '../src/data/featureFlags.js';
 import { input } from '../src/systems/input.js';
 import { mining, isBeamTargetEligible } from '../src/systems/mining.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
@@ -87,8 +81,6 @@ function withWorldObjectHarness(fn, opts = {}) {
   const names = ['window', 'document', 'innerWidth', 'innerHeight', 'addEventListener', 'removeEventListener', 'ResizeObserver'];
   const previous = {};
   for (const name of names) previous[name] = { present: Object.hasOwn(globalThis, name), value: globalThis[name] };
-  const flagSnapshot = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
   const win = new FakeEventTarget();
   win.innerWidth = VP.width; win.innerHeight = VP.height;
@@ -275,7 +267,6 @@ function withWorldObjectHarness(fn, opts = {}) {
     woi.destroy();
     thrower.destroy();
     host.destroy();
-    restoreFeatureMaps(flagSnapshot);
     for (const name of names) {
       if (previous[name].present) globalThis[name] = previous[name].value;
       else delete globalThis[name];

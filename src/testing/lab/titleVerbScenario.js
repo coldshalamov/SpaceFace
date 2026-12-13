@@ -5,8 +5,6 @@ import { createSimulation, SIM_DT } from '../../core/sim.js';
 import { physics } from '../../core/physics.js';
 import { combat } from '../../systems/combat.js';
 import { fields } from '../../systems/fields.js';
-import { FIELD_FLAGS } from '../../data/fields.js';
-import { COMBAT_FLAGS } from '../../data/featureFlags.js';
 import { weapons } from '../../systems/weapons.js';
 import { makeEnemySpawnSpec } from '../../systems/combat.js';
 
@@ -72,11 +70,8 @@ export async function createTitleVerbScenario(options = {}) {
         ownerId: player.id, team: 0, tag: 'environmental' });
       record('field', { before: { x: fieldBody.vel.x, z: fieldBody.vel.z } });
     }
-    const prior = FIELD_FLAGS.enabled, impactPrior = COMBAT_FLAGS.weaponImpulseConsequences;
-    FIELD_FLAGS.enabled = true;
-    COMBAT_FLAGS.weaponImpulseConsequences = true;
     const vx = payload.vel.x, vz = payload.vel.z;
-    try { sim.step(SIM_DT); } finally { FIELD_FLAGS.enabled = prior; COMBAT_FLAGS.weaponImpulseConsequences = impactPrior; }
+    sim.step(SIM_DT);
     // Observe the solver's contact response. Rapier's static-body contact does not
     // publish a physics:impact receipt on this focused host, so preserve the measured
     // near-contact velocity discontinuity without emitting a fabricated game event.

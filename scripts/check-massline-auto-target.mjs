@@ -36,12 +36,10 @@ import {
 import { weapons } from '../src/systems/weapons.js';
 import { tab } from '../test/helpers/tabSelect.mjs';
 import { tickSelection } from '../src/combat/targetSelect.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 
 // The gun-ownership rule is part of massline2 fire control; seed the production feature maps so the
 // flag reads the way it does in a real session.
-applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
 const PLAYER_ID = 8;
 

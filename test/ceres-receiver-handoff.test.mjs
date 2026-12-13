@@ -1,6 +1,4 @@
 import {readFileSync} from 'node:fs';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createSimulation} from '../src/core/sim.js';import {createGameState} from '../src/core/gameState.js';
 import {PRODUCTION_INIT_ORDER,PRODUCTION_UPDATE_ORDER} from '../src/runtime/authoritativeSystemManifest.js';
@@ -37,32 +35,30 @@ async function restore(wire){
 function capture(h){const records={byId:{},order:[]};for(const e of [h.b.breaker,h.b.cutterHead,h.b.cradle]){const r=captureEntityRecord(e,{sectorId:C.sectorId,tick:h.state.tick});records.byId[r.recordId]=r;records.order.push(r.recordId);}return clone({records,sites:h.sites.serialize(),jobs:h.owner.serialize(),combat:serializeCombatState(h.state),tick:h.state.tick,simTime:h.state.simTime});}
 
 test('receiver handoff retains both lines through disturbed open-shoe motion and physically secures through typed Continue',async()=>{
-const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-try{
- const wire=initialWire();
+
+const wire=initialWire();
  const sample=JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/current-pr216-open-shoes.json',import.meta.url),'utf8'));assert.equal(sample.phase,'unshoe');
  wire.tick=sample.tick;wire.simTime=sample.tick/60;
  wire.sites.worldById[C.siteId].payloads.long_plate.motion={pos:{x:sample.section.pos.x,z:sample.section.pos.z},vel:{x:sample.section.vel.x,z:sample.section.vel.z},rot:sample.section.rot,angVel:sample.section.angVel};
  const roles=new Map([[sample.section.id,'section']]);
  for(const observed of sample.hardware){
-  const role=observed.role;roles.set(observed.id,role);const spec=ceresWorkfleetHardwareSpec(role);
-  Object.assign(spec,{pos:{x:observed.pos.x,z:observed.pos.z},vel:{x:observed.vel.x,z:observed.vel.z},rot:observed.rot,angVel:observed.angVel});
-  // Deliberate reconstruction at the open-shoe boundary; motion is the observed sample.
-  const slide=0;spec.data.ceresWorkfleetSlide=slide;spec.data.itinerary.ceresWorkfleet.slide=slide;
-  const rec=captureEntityRecord({id:observed.id,...spec},{sectorId:C.sectorId,tick:sample.tick});wire.records.byId[rec.recordId]=rec;wire.records.order.push(rec.recordId);
+const role=observed.role;roles.set(observed.id,role);const spec=ceresWorkfleetHardwareSpec(role);
+Object.assign(spec,{pos:{x:observed.pos.x,z:observed.pos.z},vel:{x:observed.vel.x,z:observed.vel.z},rot:observed.rot,angVel:observed.angVel});
+// Deliberate reconstruction at the open-shoe boundary; motion is the observed sample.
+const slide=0;spec.data.ceresWorkfleetSlide=slide;spec.data.itinerary.ceresWorkfleet.slide=slide;
+const rec=captureEntityRecord({id:observed.id,...spec},{sectorId:C.sectorId,tick:sample.tick});wire.records.byId[rec.recordId]=rec;wire.records.order.push(rec.recordId);
  }
  const byId={};for(const line of sample.lines){const row=clone(line);row.ownerRef=refs(roles.get(row.ownerId));row.targetRef=refs(roles.get(row.targetId));delete row.ownerId;delete row.targetId;delete row.controllerId;byId[row.id]=row;}
  const find=role=>sample.lines.find(l=>roles.get(l.ownerId)===role).id;
  wire.combat={attachments:{byId}};Object.assign(wire.jobs.ceresWorkfleet,{phase:'unshoe',phaseTick:52830,index:C.route.loadedLegs.length,mountId:find('cutterHead'),towId:find('breaker'),receiverId:find('cradle')});
  const h=await restore(wire);let last='unshoe';try{
-  const original=h.b.section,life=original.occupantGeneration;
-  let transferred=false;
-  h.sim.bus.on('tether:broken',e=>{if(e.reason==='ceres_receiver_transfer'){assert.equal(ceresWorkfleetReceiverTransferReady(h.b.breaker,original),true,'opening shoes never authorizes a moving/misaligned transfer');transferred=true;}});
-  for(let i=0;i<18000;i++){h.sim.step();if(h.job().phase!==last)last=h.job().phase;if(['secured','worker-disabled','head-disabled','section-destroyed'].includes(last))break;}
-  assert.equal(original.mass,1800);assert.equal(original.occupantGeneration,life);assert.equal(h.job().phase,'secured');assert.equal(transferred,true);assert.ok(Math.hypot(original.pos.x-h.b.cradle.pos.x,original.pos.z-h.b.cradle.pos.z)<=2);
-  const continued=await restore(capture(h));try{for(let i=0;i<240;i++)continued.sim.step();assert.equal(continued.job().phase,'secured');assert.equal(continued.b.section.mass,1800);assert.ok(Math.hypot(continued.b.section.pos.x-continued.b.cradle.pos.x,continued.b.section.pos.z-continued.b.cradle.pos.z)<=2);}finally{continued.close();}
+const original=h.b.section,life=original.occupantGeneration;
+let transferred=false;
+h.sim.bus.on('tether:broken',e=>{if(e.reason==='ceres_receiver_transfer'){assert.equal(ceresWorkfleetReceiverTransferReady(h.b.breaker,original),true,'opening shoes never authorizes a moving/misaligned transfer');transferred=true;}});
+for(let i=0;i<18000;i++){h.sim.step();if(h.job().phase!==last)last=h.job().phase;if(['secured','worker-disabled','head-disabled','section-destroyed'].includes(last))break;}
+assert.equal(original.mass,1800);assert.equal(original.occupantGeneration,life);assert.equal(h.job().phase,'secured');assert.equal(transferred,true);assert.ok(Math.hypot(original.pos.x-h.b.cradle.pos.x,original.pos.z-h.b.cradle.pos.z)<=2);
+const continued=await restore(capture(h));try{for(let i=0;i<240;i++)continued.sim.step();assert.equal(continued.job().phase,'secured');assert.equal(continued.b.section.mass,1800);assert.ok(Math.hypot(continued.b.section.pos.x-continued.b.cradle.pos.x,continued.b.section.pos.z-continued.b.cradle.pos.z)<=2);}finally{continued.close();}
  }finally{h.close();}
-}finally{restoreFeatureMaps(prior);}
 });
 
 test('receiver release gate rejects unsettled and laterally drifting cargo without changing any kinematics',()=>{
@@ -100,7 +96,7 @@ function stepReceiverWinch(h){
  assert.equal(h.b.section.mass,1800);assert.equal(h.physics._sg02.records.get(h.b.section.id)?.entity,h.b.section);
 }
 test('receiver takes up measured post-field slack through repeated typed Saves without minting custody or repairing motion',async()=>{
- const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);let h;
+ let h;
  try{
   h=await restore(receiverSlackWire());assert.ok(receiverError(h)>2);
   const receiverId=h.job().receiverId;let maxTension=0;
@@ -116,10 +112,10 @@ test('receiver takes up measured post-field slack through repeated typed Saves w
   assert.ok(maxTension<400,'regression control remains a small physical take-up under the unchanged clamp law');
   for(let i=0;i<1200;i++)stepReceiverWinch(h);
   assert.equal(h.job().phase,'secured');assert.ok(receiverError(h)<=2);
- }finally{h?.close();restoreFeatureMaps(prior);}
+ }finally{h?.close();}
 });
 test('foreign pad obstruction stalls receiver take-up and removing it resumes the same original line',async()=>{
- const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);let h;
+ let h;
  try{
   h=await restore(receiverSlackWire());
   const obstacle=h.sim.spawn({type:'wreck',team:0,pos:{x:h.b.cradle.pos.x-35.5,z:h.b.cradle.pos.z},radius:.5,mass:100,hull:100,collides:true,
@@ -132,20 +128,20 @@ test('foreign pad obstruction stalls receiver take-up and removing it resumes th
   obstacle.alive=false;
   for(let i=0;i<2400&&h.job().phase!=='secured';i++)stepReceiverWinch(h);
   assert.equal(h.job().phase,'secured');assert.equal(h.job().receiverId,id);assert.ok(receiverError(h)<=2);
- }finally{h?.close();restoreFeatureMaps(prior);}
+ }finally{h?.close();}
 });
 test('cut or stale receiver custody never creates a replacement or runs the winch',async()=>{
- const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(PRODUCTION_FEATURES);
- try{for(const mode of ['cut','stale-target','lost-cradle']){
-  const h=await restore(receiverSlackWire());try{
-   const id=h.job().receiverId,line=h.service.get(id),length=line.restLength,count=Object.keys(h.state.combat.attachments.byId).length;
-   if(mode==='cut')h.service.cut(id,h.b.cradle.id,'receiver-endpoint-break');
-   else if(mode==='stale-target'){line.targetGeneration++;stepCeresWorkfleet(h.owner,1/60);assert.equal(line.restLength,length,'direct job tick rejects stale endpoint before native retirement');}
-   else {h.b.cradle.hull=0;h.b.cradle.alive=false;}
-   for(let i=0;i<120;i++)h.sim.step();
-   assert.equal(Object.keys(h.state.combat.attachments.byId).length,count,mode);
-   assert.equal(line.restLength,length,mode);assert.notEqual(h.job().phase,'secured',mode);
-   assert.equal(h.b.section.mass,1800);
-  }finally{h.close();}
- }}finally{restoreFeatureMaps(prior);}
+
+ for(const mode of ['cut','stale-target','lost-cradle']){
+const h=await restore(receiverSlackWire());try{
+ const id=h.job().receiverId,line=h.service.get(id),length=line.restLength,count=Object.keys(h.state.combat.attachments.byId).length;
+ if(mode==='cut')h.service.cut(id,h.b.cradle.id,'receiver-endpoint-break');
+ else if(mode==='stale-target'){line.targetGeneration++;stepCeresWorkfleet(h.owner,1/60);assert.equal(line.restLength,length,'direct job tick rejects stale endpoint before native retirement');}
+ else {h.b.cradle.hull=0;h.b.cradle.alive=false;}
+ for(let i=0;i<120;i++)h.sim.step();
+ assert.equal(Object.keys(h.state.combat.attachments.byId).length,count,mode);
+ assert.equal(line.restLength,length,mode);assert.notEqual(h.job().phase,'secured',mode);
+ assert.equal(h.b.section.mass,1800);
+}finally{h.close();}
+ }
 });

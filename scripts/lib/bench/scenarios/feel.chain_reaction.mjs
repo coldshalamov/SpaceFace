@@ -20,7 +20,7 @@
 // helm loss and inertia) is proved by `test/chain-tether-share.test.mjs` against the live
 // attachment records.
 
-import { FIELD_DEFS, FIELD_FLAGS } from '../../../../src/data/fields.js';
+import { FIELD_DEFS } from '../../../../src/data/fields.js';
 import { CHAIN_REACTION } from '../../../../src/data/impulseCharges.js';
 import { WEAPONS } from '../../../../src/data/weapons.js';
 import { COLLISION_CONSEQUENCE_LIMITS, resolveWeaponImpulseForHit } from '../../../../src/combat/impulseKernel.js';
@@ -240,7 +240,7 @@ async function runChainArm(seed, { eventTrace }) {
     bus.on('entity:killed', (p) => rec.killed.push({ tick: state.tick | 0, id: p && p.id }));
 
     // ── setup: the player throws a plate and it sticks. Cargo through the cargo writer.
-    host.withFeatures(() => addCargo(state, CHARGE_COMMODITY, 2));
+    addCargo(state, CHARGE_COMMODITY, 2);
     let ticks = host.step(1, { before: () => { writeRealPathInput(state, {}); parkAll(); } });
     host.assertBodies([player, carrier, ...cluster], 'chain reaction cast');
     const proof = host.proof();
@@ -367,10 +367,8 @@ async function runWellArm(seed, { eventTrace }) {
   // THE OPT-IN AND THE BOOT ARE BOTH INSIDE THE try: verbBench runs every scenario in ONE process,
   // so a boot that throws after the flag was raised would leave field forces switched on for every
   // lane that runs after this one — the exact golden-safety gate the flag exists to hold.
-  const previousFieldsFlag = FIELD_FLAGS.enabled;
   let host = null;
   try {
-    FIELD_FLAGS.enabled = true;
     host = await bootRealPath({
       seed,
       systems: [...CURVE_SYSTEMS],
@@ -482,7 +480,6 @@ async function runWellArm(seed, { eventTrace }) {
     };
   } finally {
     if (host) host.dispose();
-    FIELD_FLAGS.enabled = previousFieldsFlag;
   }
 }
 

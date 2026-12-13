@@ -3,8 +3,6 @@ import { createSimulation } from '../../src/core/sim.js';
 import { applyFrameOrigin, snapFrameOrigin } from '../../src/core/coordinates.js';
 import { physics } from '../../src/core/physics.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../../src/runtime/authoritativeSystemManifest.js';
-import { PRODUCTION_FEATURES } from '../../src/runtime/runtimeProfiles.js';
-import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../../src/data/featureFlags.js';
 import { PALLAS_SEAM as C } from '../../src/data/pallasSeamWork.js';
 import { world } from '../../src/systems/world.js';
 import { traffic } from '../../src/systems/traffic.js';
@@ -24,14 +22,11 @@ import { save } from '../../src/save/saveSystem.js';
 export async function pallasSeamNativeFixture({
   native = true
 } = {}) {
-  const flags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
   const selected = new Map([['aiSlot', createTacticalAISystem()], ['flightSlot', flightV3], ['physics', physics], ['aiPorts', aiPorts], ['combat', combat], ['world', world], ['npcJobsRuntime', npcJobsRuntime], ['ships', ships], ['traffic', traffic], ['save', save], ['mining', mining], ['cargo', cargo], ['fieldDepletion', fieldDepletion]]);
   const sim = createSimulation({
     seed: 4242,
     runtimeConfig: {
-      profileId: 'production',
-      features: PRODUCTION_FEATURES
+      profileId: 'production'
     },
     systems: PRODUCTION_INIT_ORDER.map(id => selected.get(id)).filter(Boolean),
     updateOrder: PRODUCTION_UPDATE_ORDER.filter(id => id !== 'world').map(id => selected.get(id)).filter(Boolean)
@@ -67,7 +62,6 @@ export async function pallasSeamNativeFixture({
     close() {
       phys._disableSg02DynamicAuthority();
       sim.dispose();
-      restoreFeatureMaps(flags);
     }
   };
 }

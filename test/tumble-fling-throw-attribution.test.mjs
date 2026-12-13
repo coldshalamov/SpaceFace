@@ -7,10 +7,8 @@
 // player kill, no kill-burst loot. Measured on the real runtime by feel.fling_scene throwShort
 // (flight 1.2 s) and throwLong (flight 3.9 s), before and after this change.
 //
-// The seam is tumbleStates._onThrow, which already runs on `massline:throw`: under
-// `combat.tumbleFling` it now leaves the same kind of record a gun hit leaves, and the existing
-// flight hold carries it for the whole tumble plus recovery beat. The frozen 47-A profile (flag
-// off) writes nothing, so its throws are byte-identical.
+// tumbleStates._onThrow records who threw the hull. The flight hold keeps the credit
+// through the tumble and recovery beat.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 

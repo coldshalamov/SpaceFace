@@ -22,12 +22,6 @@ import { resolvePlaceDrawScale } from '../src/render/partsLibrary.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
 import { buildSystemModel, resolveCourseTarget } from '../src/ui/galaxyMap.js';
-import {
-  PRODUCTION_FEATURES,
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { forEachDressingRow } from '../src/world/dressingTable.js';
 
 // Canonical authored projection: root + rotate((socket - visualCenter) * scale).
@@ -443,82 +437,76 @@ test('sector exit preserves a pending schedule and deterministically cleans an a
 });
 
 test('only real payload contacts emit idempotent catcher and fence candidate receipts', async () => {
-  const priorFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
-    const t = boot(19021);
-    assert.equal(t.state.settings.gameplay.physicsBackend, 'rapier-dynamic');
-    const backendReady = await t.sim.registry.get('physics').prepareBackend(t.state);
-    assert.equal(backendReady, true);
-    assert.equal(t.state.physicsRuntime.diagnostics.sg02Ready, true);
+  const t = boot(19021);
+  assert.equal(t.state.settings.gameplay.physicsBackend, 'rapier-dynamic');
+  const backendReady = await t.sim.registry.get('physics').prepareBackend(t.state);
+  assert.equal(backendReady, true);
+  assert.equal(t.state.physicsRuntime.diagnostics.sg02Ready, true);
 
-    t.system.requestLaunchSchedule({
-      scheduleId: 'pq019a-contact',
-      launchAtSimT: t.state.simTime,
-    });
+  t.system.requestLaunchSchedule({
+    scheduleId: 'pq019a-contact',
+    launchAtSimT: t.state.simTime,
+  });
+  t.sim.step(SIM_DT);
+  const capsule = roleEntities(t.state, 'cargo_capsule')[0];
+  const catcher = roleEntities(t.state, 'lawful_catcher_head')[0];
+  assert.ok(capsule && catcher);
+
+  capsule.pos.set(
+    catcher.pos.x - catcher.radius - capsule.radius + 1,
+    0,
+    catcher.pos.z,
+  );
+  capsule.vel.set(12, 0, 0);
+  t.sim.step(SIM_DT);
+  const candidates = t.events.filter((entry) => entry.name === 'heist:facilityCandidate');
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].payload.kind, 'lawful_catch_contact');
+  assert.equal(candidates[0].payload.payloadStableId, PQ019_CAPSULE.stableId);
+  assert.equal(candidates[0].payload.facilityId, 'lawful_catcher');
+  assert.ok(candidates[0].payload.physicsImpactDp > 0);
+
+  t.bus.emit('physics:impact', {
+    tick: candidates[0].payload.tick,
+    aId: capsule.id,
+    bId: catcher.id,
+    dp: 12,
+    pos: { x: catcher.pos.x, z: catcher.pos.z },
+  });
+  assert.equal(
+    t.events.filter((entry) => entry.name === 'heist:facilityCandidate').length,
+    1,
+    'duplicate same-tick contact is receipt-idempotent',
+  );
+
+  t.bus.emit('physics:impact', {
+    tick: t.state.tick + 1,
+    aId: t.player.id,
+    bId: catcher.id,
+    dp: 99,
+    pos: { x: catcher.pos.x, z: catcher.pos.z },
+  });
+  assert.equal(
+    t.events.filter((entry) => entry.name === 'heist:facilityCandidate').length,
+    1,
+    'ship overlap cannot satisfy the PAYLOAD-filtered receiver',
+  );
+
+  const fence = roleEntities(t.state, 'fence_receiver_head')[0];
+  assert.ok(fence);
+  capsule.pos.set(
+    fence.pos.x - fence.radius - capsule.radius + 1,
+    0,
+    fence.pos.z,
+  );
+  capsule.vel.set(12, 0, 0);
+  for (let tick = 0; tick < 6; tick++) {
     t.sim.step(SIM_DT);
-    const capsule = roleEntities(t.state, 'cargo_capsule')[0];
-    const catcher = roleEntities(t.state, 'lawful_catcher_head')[0];
-    assert.ok(capsule && catcher);
-
-    capsule.pos.set(
-      catcher.pos.x - catcher.radius - capsule.radius + 1,
-      0,
-      catcher.pos.z,
-    );
-    capsule.vel.set(12, 0, 0);
-    t.sim.step(SIM_DT);
-    const candidates = t.events.filter((entry) => entry.name === 'heist:facilityCandidate');
-    assert.equal(candidates.length, 1);
-    assert.equal(candidates[0].payload.kind, 'lawful_catch_contact');
-    assert.equal(candidates[0].payload.payloadStableId, PQ019_CAPSULE.stableId);
-    assert.equal(candidates[0].payload.facilityId, 'lawful_catcher');
-    assert.ok(candidates[0].payload.physicsImpactDp > 0);
-
-    t.bus.emit('physics:impact', {
-      tick: candidates[0].payload.tick,
-      aId: capsule.id,
-      bId: catcher.id,
-      dp: 12,
-      pos: { x: catcher.pos.x, z: catcher.pos.z },
-    });
-    assert.equal(
-      t.events.filter((entry) => entry.name === 'heist:facilityCandidate').length,
-      1,
-      'duplicate same-tick contact is receipt-idempotent',
-    );
-
-    t.bus.emit('physics:impact', {
-      tick: t.state.tick + 1,
-      aId: t.player.id,
-      bId: catcher.id,
-      dp: 99,
-      pos: { x: catcher.pos.x, z: catcher.pos.z },
-    });
-    assert.equal(
-      t.events.filter((entry) => entry.name === 'heist:facilityCandidate').length,
-      1,
-      'ship overlap cannot satisfy the PAYLOAD-filtered receiver',
-    );
-
-    const fence = roleEntities(t.state, 'fence_receiver_head')[0];
-    assert.ok(fence);
-    capsule.pos.set(
-      fence.pos.x - fence.radius - capsule.radius + 1,
-      0,
-      fence.pos.z,
-    );
-    capsule.vel.set(12, 0, 0);
-    for (let tick = 0; tick < 6; tick++) {
-      t.sim.step(SIM_DT);
-      if (t.events.filter((entry) => entry.name === 'heist:facilityCandidate').length >= 2) break;
-    }
-    const afterFence = t.events.filter((entry) => entry.name === 'heist:facilityCandidate');
-    assert.equal(afterFence.length, 2);
-    assert.equal(afterFence[1].payload.kind, 'fence_contact');
-    assert.equal(afterFence[1].payload.facilityId, 'fence_receiver');
-    assert.equal(afterFence[1].payload.payloadStableId, PQ019_CAPSULE.stableId);
-  } finally {
-    restoreFeatureMaps(priorFlags);
+    if (t.events.filter((entry) => entry.name === 'heist:facilityCandidate').length >= 2) break;
   }
+  const afterFence = t.events.filter((entry) => entry.name === 'heist:facilityCandidate');
+  assert.equal(afterFence.length, 2);
+  assert.equal(afterFence[1].payload.kind, 'fence_contact');
+  assert.equal(afterFence[1].payload.facilityId, 'fence_receiver');
+  assert.equal(afterFence[1].payload.payloadStableId, PQ019_CAPSULE.stableId);
 });

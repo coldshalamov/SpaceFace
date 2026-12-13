@@ -199,10 +199,8 @@ export async function runTumbleCase({ seed, caseName, deltaV = 0, eventTrace = [
       writeNpcIntent(victim, { moveZ: 1 });
 
       if (tick === SETTLE_TICKS && deltaV > 0) {
-        host.withFeatures(() => {
-          queuePhysicsImpulse(victim, { x: 0, y: 0, z: hullMass * deltaV });
-          host.bus.emit('massline:throw', { payloadId: victim.id, payloadSpeed: deltaV });
-        });
+        queuePhysicsImpulse(victim, { x: 0, y: 0, z: hullMass * deltaV });
+        host.bus.emit('massline:throw', { payloadId: victim.id, payloadSpeed: deltaV });
       }
 
       host.step(1);

@@ -72,13 +72,6 @@ import { save } from '../src/save/saveSystem.js';
 
 const DT = 1 / 60;
 
-/** Run `fn` with the named travel flags forced, restoring whatever was there before. */
-function withFlags(overrides, fn) {
-  const previous = {};
-  for (const key of Object.keys(overrides))
-  return fn();
-}
-
 // --------------------------------------------------------------------------------------------
 // The real spawn chain
 // --------------------------------------------------------------------------------------------
@@ -476,37 +469,35 @@ test('assisted flight governs the REAL player ship to throttle x combatSpeed', (
 });
 
 test('Travel Burn raises the REAL ship above its assisted cap, and only while engaged', () => {
-  withFlags({ travelBurn: true, boostNeverBrakes: true }, () => {
-    const { profile, body } = player();
-    const cap = profile.combatSpeed;
-    const ceiling = resolveTravelCeiling(profile);
-    assert.ok(ceiling > cap, 'the travel ceiling must exceed the governed cap or the axis is pointless');
+  const { profile, body } = player();
+  const cap = profile.combatSpeed;
+  const ceiling = resolveTravelCeiling(profile);
+  assert.ok(ceiling > cap, 'the travel ceiling must exceed the governed cap or the axis is pointless');
 
-    const engaged = fly(
-      profile,
-      body(),
-      { assistMode: 'assisted', throttle: 1, travelDrive: { state: 'engaged', cap: 0 } },
-      3600
-    );
-    assert.ok(
-      engaged.speed > cap * 1.5,
-      `an engaged burn must carry the real ship well past its combat cap (${engaged.speed} vs cap ${cap})`
-    );
-    assert.ok(
-      engaged.speed <= ceiling + 1e-6,
-      `an engaged burn must never exceed the ceiling (${engaged.speed} vs ${ceiling})`
-    );
+  const engaged = fly(
+    profile,
+    body(),
+    { assistMode: 'assisted', throttle: 1, travelDrive: { state: 'engaged', cap: 0 } },
+    3600
+  );
+  assert.ok(
+    engaged.speed > cap * 1.5,
+    `an engaged burn must carry the real ship well past its combat cap (${engaged.speed} vs cap ${cap})`
+  );
+  assert.ok(
+    engaged.speed <= ceiling + 1e-6,
+    `an engaged burn must never exceed the ceiling (${engaged.speed} vs ${ceiling})`
+  );
 
-    // The same run with the drive parked Off must stay governed. This is what makes the assertion
-    // above evidence of the AXIS rather than evidence of a long integration.
-    const off = fly(
-      profile,
-      body(),
-      { assistMode: 'assisted', throttle: 1, travelDrive: { state: 'off', cap: 0 } },
-      3600
-    );
-    assert.ok(off.speed <= cap * 1.02, `an Off drive must leave the governed cap intact (${off.speed})`);
-  });
+  // The same run with the drive parked Off must stay governed. This is what makes the assertion
+  // above evidence of the AXIS rather than evidence of a long integration.
+  const off = fly(
+    profile,
+    body(),
+    { assistMode: 'assisted', throttle: 1, travelDrive: { state: 'off', cap: 0 } },
+    3600
+  );
+  assert.ok(off.speed <= cap * 1.02, `an Off drive must leave the governed cap intact (${off.speed})`);
 });
 
 // --------------------------------------------------------------------------------------------
@@ -514,33 +505,29 @@ test('Travel Burn raises the REAL ship above its assisted cap, and only while en
 // --------------------------------------------------------------------------------------------
 
 test('RC-4 on the real player ship: held boost above the cap never commands reverse', () => {
-  withFlags({ boostNeverBrakes: true }, () => {
-    const { profile, body } = player();
-    const overspeed = profile.combatSpeed * positive(profile.boostSpeedMult, 1.55) * 1.4;
-    const { result } = fly(profile, body({ vel: { x: overspeed, z: 0 } }), {
-      assistMode: 'assisted',
-      throttle: 1,
-      boost: true,
-    });
-    assert.ok(
-      result.telemetry.manualLocal.forward >= 0,
-      `held boost commanded reverse thrust on the player's own ship (${result.telemetry.manualLocal.forward})`
-    );
+  const { profile, body } = player();
+  const overspeed = profile.combatSpeed * positive(profile.boostSpeedMult, 1.55) * 1.4;
+  const { result } = fly(profile, body({ vel: { x: overspeed, z: 0 } }), {
+    assistMode: 'assisted',
+    throttle: 1,
+    boost: true,
   });
+  assert.ok(
+    result.telemetry.manualLocal.forward >= 0,
+    `held boost commanded reverse thrust on the player's own ship (${result.telemetry.manualLocal.forward})`
+  );
 });
 
 test('held boost raises the real ship’s terminal speed rather than lowering it', () => {
   // The player-visible form of RC-4: the outcome, not the commanded acceleration. If boost ever
   // makes the ship slower again, this fails regardless of how the governor is refactored.
-  withFlags({ boostNeverBrakes: true }, () => {
-    const { profile, body } = player();
-    const plain = fly(profile, body(), { assistMode: 'assisted', throttle: 1 }, 1800);
-    const boosted = fly(profile, body(), { assistMode: 'assisted', throttle: 1, boost: true }, 1800);
-    assert.ok(
-      boosted.speed > plain.speed,
-      `held boost must not be a brake: boosted ${boosted.speed} vs unboosted ${plain.speed}`
-    );
-  });
+  const { profile, body } = player();
+  const plain = fly(profile, body(), { assistMode: 'assisted', throttle: 1 }, 1800);
+  const boosted = fly(profile, body(), { assistMode: 'assisted', throttle: 1, boost: true }, 1800);
+  assert.ok(
+    boosted.speed > plain.speed,
+    `held boost must not be a brake: boosted ${boosted.speed} vs unboosted ${plain.speed}`
+  );
 });
 
 test('the real ship spawns with a funded, bounded boost/dash pool', () => {
@@ -653,41 +640,39 @@ test('OVERSHOOT REMAINS POSSIBLE: ignoring BRAKE NOW in a manual burn sails past
   // route follower's auto-brake already lives), and this test never runs that layer. It pins that
   // the KERNEL contains no auto-arrival, not that the whole stack contains none. A full-stack
   // overshoot guard needs a harness that drives flightV3 with a destination, which does not exist.
-  withFlags({ travelBurn: true, boostNeverBrakes: true }, () => {
-    const { profile, body } = player();
-    const ceiling = resolveTravelCeiling(profile);
-    const arrivalRadius = 250; // a generous station approach envelope
+  const { profile, body } = player();
+  const ceiling = resolveTravelCeiling(profile);
+  const arrivalRadius = 250; // a generous station approach envelope
 
-    // Spend 60 s burning toward +x, then place the destination exactly where the braking solution
-    // says the ship can no longer stop, and keep flying — the pilot ignoring the cue.
-    const cruise = fly(
-      profile,
-      body(),
-      { assistMode: 'assisted', throttle: 1, travelDrive: { state: 'engaged', cap: 0 } },
-      3600
-    );
-    assert.ok(cruise.speed > profile.combatSpeed, 'set-up: the burn must actually be carrying speed');
-    assert.ok(cruise.speed <= ceiling + 1e-6, 'set-up: the burn must stay under the ceiling');
+  // Spend 60 s burning toward +x, then place the destination exactly where the braking solution
+  // says the ship can no longer stop, and keep flying — the pilot ignoring the cue.
+  const cruise = fly(
+    profile,
+    body(),
+    { assistMode: 'assisted', throttle: 1, travelDrive: { state: 'engaged', cap: 0 } },
+    3600
+  );
+  assert.ok(cruise.speed > profile.combatSpeed, 'set-up: the burn must actually be carrying speed');
+  assert.ok(cruise.speed <= ceiling + 1e-6, 'set-up: the burn must stay under the ceiling');
 
-    const solution = estimateBrakingSolution(cruise.body, profile);
-    // The destination sits INSIDE the stopping distance: braking now cannot prevent arrival
-    // overshoot. This is the "too late" regime the BRAKE NOW cue exists to warn about.
-    const destination = { x: cruise.body.pos.x + solution.directDistance * 0.5, z: 0 };
+  const solution = estimateBrakingSolution(cruise.body, profile);
+  // The destination sits INSIDE the stopping distance: braking now cannot prevent arrival
+  // overshoot. This is the "too late" regime the BRAKE NOW cue exists to warn about.
+  const destination = { x: cruise.body.pos.x + solution.directDistance * 0.5, z: 0 };
 
-    // The pilot ignores the cue and holds throttle.
-    const continued = fly(
-      profile,
-      { ...cruise.body },
-      { assistMode: 'assisted', throttle: 1, travelDrive: { state: 'engaged', cap: cruise.result.telemetry.travelCap } },
-      1200
-    );
-    const missDistance = Math.hypot(continued.body.pos.x - destination.x, continued.body.pos.z - destination.z);
-    assert.ok(
-      continued.body.pos.x > destination.x + arrivalRadius,
-      'the ship must be able to sail past its destination — auto-arrival in manual burn is rejected product'
-    );
-    assert.ok(missDistance > arrivalRadius, `overshoot must leave the arrival envelope (missed by ${missDistance})`);
-  });
+  // The pilot ignores the cue and holds throttle.
+  const continued = fly(
+    profile,
+    { ...cruise.body },
+    { assistMode: 'assisted', throttle: 1, travelDrive: { state: 'engaged', cap: cruise.result.telemetry.travelCap } },
+    1200
+  );
+  const missDistance = Math.hypot(continued.body.pos.x - destination.x, continued.body.pos.z - destination.z);
+  assert.ok(
+    continued.body.pos.x > destination.x + arrivalRadius,
+    'the ship must be able to sail past its destination — auto-arrival in manual burn is rejected product'
+  );
+  assert.ok(missDistance > arrivalRadius, `overshoot must leave the arrival envelope (missed by ${missDistance})`);
 });
 
 test('a manual full brake still stops the real ship in a bounded time', () => {
@@ -707,62 +692,60 @@ test('a manual full brake still stops the real ship in a bounded time', () => {
 // --------------------------------------------------------------------------------------------
 
 test('a saturated burn on the real ship stays finite and never tunnels its own hull', () => {
-  withFlags({ travelBurn: true, boostNeverBrakes: true }, () => {
-    const { entity, profile, body } = player();
-    const ceiling = resolveTravelCeiling(profile);
-    const hullRadius = entity.radius;
+  const { entity, profile, body } = player();
+  const ceiling = resolveTravelCeiling(profile);
+  const hullRadius = entity.radius;
 
-    let runtime = createPropulsionRuntime(profile);
-    const b = body();
-    let drive = { state: 'engaged', cap: 0 };
-    let maxStep = 0;
+  let runtime = createPropulsionRuntime(profile);
+  const b = body();
+  let drive = { state: 'engaged', cap: 0 };
+  let maxStep = 0;
 
-    for (let i = 0; i < 7200; i += 1) { // 2 simulated minutes
-      const result = stepPropulsion({
-        dt: DT,
-        body: b,
-        input: { assistMode: 'assisted', throttle: 1, boost: true, travelDrive: drive },
-        profile,
-        runtime,
-        environment: {},
-      });
-      runtime = result.runtime;
-      const accel = accelOf(result, b);
-      assert.ok(
-        Number.isFinite(accel.x) && Number.isFinite(accel.z),
-        `tick ${i}: acceleration went non-finite`
-      );
-      assert.ok(Number.isFinite(angularAccelOf(result, b)), `tick ${i}: angular acceleration went non-finite`);
-      b.vel.x += accel.x * DT;
-      b.vel.z += accel.z * DT;
-      const step = Math.hypot(b.vel.x, b.vel.z) * DT;
-      maxStep = Math.max(maxStep, step);
-      b.pos.x += b.vel.x * DT;
-      b.pos.z += b.vel.z * DT;
-      assert.ok(Number.isFinite(b.vel.x) && Number.isFinite(b.vel.z), `tick ${i}: velocity went non-finite`);
-      assert.ok(Number.isFinite(b.pos.x) && Number.isFinite(b.pos.z), `tick ${i}: position went non-finite`);
-      if (result.telemetry && Number.isFinite(result.telemetry.travelCap)) {
-        drive = { ...drive, cap: result.telemetry.travelCap };
-      }
+  for (let i = 0; i < 7200; i += 1) { // 2 simulated minutes
+    const result = stepPropulsion({
+      dt: DT,
+      body: b,
+      input: { assistMode: 'assisted', throttle: 1, boost: true, travelDrive: drive },
+      profile,
+      runtime,
+      environment: {},
+    });
+    runtime = result.runtime;
+    const accel = accelOf(result, b);
+    assert.ok(
+      Number.isFinite(accel.x) && Number.isFinite(accel.z),
+      `tick ${i}: acceleration went non-finite`
+    );
+    assert.ok(Number.isFinite(angularAccelOf(result, b)), `tick ${i}: angular acceleration went non-finite`);
+    b.vel.x += accel.x * DT;
+    b.vel.z += accel.z * DT;
+    const step = Math.hypot(b.vel.x, b.vel.z) * DT;
+    maxStep = Math.max(maxStep, step);
+    b.pos.x += b.vel.x * DT;
+    b.pos.z += b.vel.z * DT;
+    assert.ok(Number.isFinite(b.vel.x) && Number.isFinite(b.vel.z), `tick ${i}: velocity went non-finite`);
+    assert.ok(Number.isFinite(b.pos.x) && Number.isFinite(b.pos.z), `tick ${i}: position went non-finite`);
+    if (result.telemetry && Number.isFinite(result.telemetry.travelCap)) {
+      drive = { ...drive, cap: result.telemetry.travelCap };
     }
+  }
 
-    const finalSpeed = Math.hypot(b.vel.x, b.vel.z);
-    // Boost raises the cap multiplicatively on top of the burn cap, so the reachable speed can
-    // exceed the burn ceiling. The bound that actually matters is the ENGINEERING one.
-    assert.ok(
-      finalSpeed <= TRAVEL_CEILING_ABSOLUTE_WU_S * positive(profile.boostSpeedMult, 1.55) + 1,
-      `saturated burn+boost reached ${finalSpeed} WU/s — outside the engineering envelope`
-    );
-    assert.ok(
-      maxStep < hullRadius,
-      `per-tick displacement ${maxStep.toFixed(3)} WU reached the hull radius ${hullRadius} WU — collision can tunnel`
-    );
-    assert.ok(
-      maxStep < FRAME_REBASE_THRESHOLD_WU / 64,
-      `per-tick displacement ${maxStep.toFixed(3)} WU is not comfortably under the rebase threshold ${FRAME_REBASE_THRESHOLD_WU}`
-    );
-    assert.ok(ceiling > 0, 'set-up: the ceiling must exist');
-  });
+  const finalSpeed = Math.hypot(b.vel.x, b.vel.z);
+  // Boost raises the cap multiplicatively on top of the burn cap, so the reachable speed can
+  // exceed the burn ceiling. The bound that actually matters is the ENGINEERING one.
+  assert.ok(
+    finalSpeed <= TRAVEL_CEILING_ABSOLUTE_WU_S * positive(profile.boostSpeedMult, 1.55) + 1,
+    `saturated burn+boost reached ${finalSpeed} WU/s — outside the engineering envelope`
+  );
+  assert.ok(
+    maxStep < hullRadius,
+    `per-tick displacement ${maxStep.toFixed(3)} WU reached the hull radius ${hullRadius} WU — collision can tunnel`
+  );
+  assert.ok(
+    maxStep < FRAME_REBASE_THRESHOLD_WU / 64,
+    `per-tick displacement ${maxStep.toFixed(3)} WU is not comfortably under the rebase threshold ${FRAME_REBASE_THRESHOLD_WU}`
+  );
+  assert.ok(ceiling > 0, 'set-up: the ceiling must exist');
 });
 
 test('the kernel refuses to produce NaN from hostile state on the real ship', () => {

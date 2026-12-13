@@ -286,9 +286,7 @@ test('only exact active custody freezes the joint work assembly during offsector
 
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { observeProductionTender } from './fixtures/ceres-tender-clearance.mjs';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
-function withProductionFeatures(runtime,fn){const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{return fn();}finally{restoreFeatureMaps(prior);}}
-async function prepareProductionNative(runtime){const prior=snapshotFeatureMaps();applyFeatureConfigToMaps(runtime.config.features);try{const ok=await runtime.getSystem('physics').prepareBackend(runtime.state);assert.equal(runtime.getSystem('physics')._sg02.captureContactImpacts,true);assert.ok(runtime.getSystem('physics')._sg02._eventQueue);return ok;}finally{restoreFeatureMaps(prior);}}
+async function prepareProductionNative(runtime){const ok=await runtime.getSystem('physics').prepareBackend(runtime.state);assert.equal(runtime.getSystem('physics')._sg02.captureContactImpacts,true);assert.ok(runtime.getSystem('physics')._sg02._eventQueue);return ok;}
 
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { readFileSync } from 'node:fs';
@@ -302,13 +300,13 @@ test('complete production factory commissions the public site worker and yields 
   const runtime=createAuthoritativeRuntime({profileId:'production',nodeSafeOnly:true,seed:47});
   try {
     const state=runtime.state;state.mode='flight';state.ui.screenStack=[];
-    const player=withProductionFeatures(runtime,()=>runtime.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:state.player,pos:{x:0,z:0}})));state.playerId=player.id;
-    const w=runtime.getSystem('world');withProductionFeatures(runtime,()=>w.enterSector(C.sectorId));
-    withProductionFeatures(runtime,()=>w.relocatePlayerInSector({x:C.sitePlacement.pos.x-260,z:C.sitePlacement.pos.z-160,heading:0},{reason:'ceres-workfleet-production-proof'}));
+    const player=runtime.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:state.player,pos:{x:0,z:0}}));state.playerId=player.id;
+    const w=runtime.getSystem('world');w.enterSector(C.sectorId);
+    w.relocatePlayerInSector({x:C.sitePlacement.pos.x-260,z:C.sitePlacement.pos.z-160,heading:0},{reason:'ceres-workfleet-production-proof'});
     const sites=runtime.getSystem('asteroidSites');assert.ok(sites.getWorldSite(C.siteId),'ordinary sector producer creates Second Measure');
     assert.equal(await prepareProductionNative(runtime),true);
-    const brace=withProductionFeatures(runtime,()=>sites.applyWorldSiteBeamOperation({siteId:C.siteId,componentId:'long_plate_clamp',verb:'repair',amount:24,
-      requestStreamId:'player-industrial-beam',requestSequence:state.tick}));assert.equal(brace.ok,true);
+    const brace=sites.applyWorldSiteBeamOperation({siteId:C.siteId,componentId:'long_plate_clamp',verb:'repair',amount:24,
+      requestStreamId:'player-industrial-beam',requestSequence:state.tick});assert.equal(brace.ok,true);
     const tenderRoute=observeProductionTender(runtime);
     let sawThrust=false,maxTravel=0,originalBodies=null;
     // This remains the normal-path cutoff. An already-active authored recovery
@@ -353,8 +351,8 @@ test('complete production factory commissions the public site worker and yields 
     assert.equal(state.entityList.find(e=>e.alive&&e.data?.worldRecordId===C.identities.worker).data.ai.passive,true);
     assert.equal(sites.getWorldSite(C.siteId).completedOperations.cut_long_plate_seam.requestStreamId,'ceres-second-measure-cutter');
     const oldSection=section,oldTowId=job.towId;
-    const envelope=withProductionFeatures(runtime,()=>runtime.getSystem('save').serialize('ceres-production-mid-tow'));
-    assert.equal(withProductionFeatures(runtime,()=>runtime.getSystem('save').loadEnvelope(JSON.parse(JSON.stringify(envelope)),'ceres-production-mid-tow')),true);
+    const envelope=runtime.getSystem('save').serialize('ceres-production-mid-tow');
+    assert.equal(runtime.getSystem('save').loadEnvelope(JSON.parse(JSON.stringify(envelope)),'ceres-production-mid-tow'),true);
     state.mode='flight';state.ui.screenStack=[];await prepareProductionNative(runtime);
     for(let i=0;i<120;i++)runtime.step(DT);
     job=state.npcJobs.ceresWorkfleet;section=state.entityList.find(e=>e.alive&&e.data?.worldRecordId===C.identities.payload);
@@ -362,7 +360,7 @@ test('complete production factory commissions the public site worker and yields 
     const service=runtime.getSystem('combat').kernel.attachments;
     assert.equal(service.get(oldTowId).state,'active');assert.equal(service.get(oldTowId).targetId,section.id);
     const currentPlayer=state.entities.get(state.playerId);
-    const playerLine=withProductionFeatures(runtime,()=>service.create({defId:'tether_standard',ownerId:currentPlayer.id,targetId:section.id}));assert.equal(playerLine.ok,true);
+    const playerLine=service.create({defId:'tether_standard',ownerId:currentPlayer.id,targetId:section.id});assert.equal(playerLine.ok,true);
     runtime.step(DT);assert.equal(job.phase,'player-retained');
     assert.equal(service.get(playerLine.attachment.id).state,'active','player attachment remains owned by the player');
     assert.equal(service.get(job.towId).state,'broken','worker yields its own line');
@@ -397,7 +395,6 @@ test('published workfleet thrust clears on expired, cancelled and idle leases',(
   authorizeCeresBreakerControl(f.breaker,f.state,f.job,target);consumeCeresBreakerControl(f.breaker,f.state);
   clearCeresWorkfleetControls(f.state);assert.equal(f.breaker.data.ceresWorkfleetActuation.linearFraction,0);assert.equal(f.head._flightFrame.driveState,'idle');
 });
-
 
 import { consumePhysicsCommand, writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { readCeresWorkfleetActuation } from '../src/core/ceresWorkfleetActuation.js';

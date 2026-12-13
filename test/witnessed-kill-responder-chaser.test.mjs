@@ -9,11 +9,6 @@ import * as THREE from 'three';
 
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import {
-  applyFeatureConfigToMaps,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { tableChaseFraming } from '../src/render/tabletopPolicy.js';
 
 const SEEDS = [4242, 8008];
@@ -44,16 +39,6 @@ function isPointInFrame(camera, point) {
   );
 }
 
-function withFeatures(runtime, fn) {
-  const previous = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime?.config?.features);
-  try {
-    return fn();
-  } finally {
-    restoreFeatureMaps(previous);
-  }
-}
-
 async function runWitnessedKillSplit(seed) {
   const runtime = await createAuthoritativeRuntime({
     profileId: 'production',
@@ -82,7 +67,7 @@ async function runWitnessedKillSplit(seed) {
   world.enterSector(SECTOR_ID);
 
   const physics = runtime.getSystem('physics');
-  await withFeatures(runtime, () => physics.prepareBackend(state, { reset: true }));
+  await physics.prepareBackend(state, { reset: true });
 
   const stations = (state.entityList || []).filter((e) => e && e.type === 'station');
   const station = stations.find((s) => s.data?.stationId === 'station_helios') || stations[0];
@@ -110,7 +95,7 @@ async function runWitnessedKillSplit(seed) {
 
   const victimKillPos = { x: victim.pos.x, z: victim.pos.z };
 
-  withFeatures(runtime, () => {
+  {
     bus.emit('combat:damage', {
       id: victim.id,
       targetId: victim.id,
@@ -120,13 +105,13 @@ async function runWitnessedKillSplit(seed) {
       amount: 40,
       pos: victimKillPos,
     });
-  });
+  }
   runtime.runTicks(6, DT);
   victim.hull = 0;
   victim.alive = false;
 
   const deathSimT = state.simTime;
-  withFeatures(runtime, () => {
+  {
     bus.emit('entity:killed', {
       id: victim.id,
       killerId: player.id,
@@ -135,7 +120,7 @@ async function runWitnessedKillSplit(seed) {
       factionId: victim.factionId,
       victimClass: 'civilian',
     });
-  });
+  }
 
   let splitT = null;
   let chaserInFrameAt = null;

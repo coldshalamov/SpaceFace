@@ -17,7 +17,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { applyFeatureConfigToMaps, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { countermeasures } from '../src/systems/countermeasures.js';
 import { collisionConsequences, playerRamPlateImpact } from '../src/systems/collisionConsequences.js';
@@ -27,9 +26,6 @@ import { WEAPONS } from '../src/data/weapons.js';
 
 const DT = 1 / 60;
 
-// The deployable verbs (mine/well tick, PDS pass) gate on production feature flags that the real
-// runtime applies inside its step window; a bare node process reads the OFF defaults.
-applyFeatureConfigToMaps(PRODUCTION_FEATURES);
 
 function recordingBus() {
   const events = [];

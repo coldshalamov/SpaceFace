@@ -83,5 +83,4 @@ export function fixture() {
   const registry = { get: id => id === 'actions' ? { kernel } : null };
   return { state, bus, kernel, registry, attachments, attachment, def, player, payload, victim, helpers: {} };
 }
-export const featureStub = {};
 export function tick(f, n = 1) { f.state.tick += n; f.state.simTime = f.state.tick / 60; }

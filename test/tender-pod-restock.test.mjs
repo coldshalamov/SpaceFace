@@ -14,7 +14,6 @@ import { ships, makeShipEntitySpec } from '../src/systems/ships.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { PRODUCTION_FEATURES, applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { world as worldOwner } from '../src/systems/world.js';
 import { save } from '../src/save/saveSystem.js';
@@ -142,10 +141,9 @@ test('empty original shell accepts paid inventory, updates real native mass and 
  }finally{h.close();}
 });
 test('starter flight reaches original pod, recovers a supply and physically repacks it through the owner',async()=>{
- const flags=snapshotFeatureMaps();let sim,native;
+ let sim,native;
  try{
- applyFeatureConfigToMaps(PRODUCTION_FEATURES);
- sim=createSimulation({seed:34310,systems:[physics,combat,cargo,economy,stationServices,ships,flightV3,salvageTender],updateOrder:[combat,flightV3,salvageTender,physics,cargo,economy,stationServices],runtimeConfig:{profileId:'production',features:PRODUCTION_FEATURES}});
+ sim=createSimulation({seed:34310,systems:[physics,combat,cargo,economy,stationServices,ships,flightV3,salvageTender],updateOrder:[combat,flightV3,salvageTender,physics,cargo,economy,stationServices],runtimeConfig:{profileId:'production'}});
  const s=sim.state;s.mode='flight';s.world.currentSectorId=NEW_GAME.startingSectorId;
  sim.registry.get('ships').newGame();const owned=s.player.ownedShips[0];
  const player=sim.spawn(makeShipEntitySpec(owned.defId,{isPlayer:true,team:0,player:s.player,fittings:owned.fittings,pos:{x:20,z:80},rot:0}));s.playerId=player.id;
@@ -169,7 +167,7 @@ test('starter flight reaches original pod, recovers a supply and physically repa
  assert.equal(s.player.cargo.items[ELECTRONICS]||0,0);assert.equal(pod.data.cargoManifest.totalQty,11);assert.ok(Math.abs(pod.mass-beforeMass-.4)<1e-6);
  assert.ok(Math.abs(native._sg02.records.get(pod.id).body.mass()-pod.mass)<.001);
  console.log(JSON.stringify({nativePodRestock:{seconds:s.simTime,travel:Math.hypot(player.pos.x-origin.x,player.pos.z-origin.z),remaining:pod.data.cargoManifest.totalQty}}));
- }finally{for(const sys of [...(sim?.registry.systems||[])].reverse())sys.destroy?.();native?._sg02?.dispose?.();sim?.dispose();restoreFeatureMaps(flags);}
+ }finally{for(const sys of [...(sim?.registry.systems||[])].reverse())sys.destroy?.();native?._sg02?.dispose?.();sim?.dispose();}
 });
 
 test('same-ID replacement is not a restock target, and mode/save interruptions cannot resume a stale deposit',async()=>{

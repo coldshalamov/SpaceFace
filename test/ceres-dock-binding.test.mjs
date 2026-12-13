@@ -1,13 +1,11 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {restore,capture} from './ceres-reacquire-harness.mjs';
-import {snapshotFeatureMaps,applyFeatureConfigToMaps,restoreFeatureMaps} from '../src/data/featureFlags.js';
-import {PRODUCTION_FEATURES} from '../src/runtime/runtimeProfiles.js';
 import {queuePhysicsImpulse,queuePhysicsTorqueImpulse} from '../src/core/physicsAuthority.js';
 import {CERES_WORKFLEET_CONTRACT as C} from '../src/data/ceresWorkfleet.js';
-let wire;const prior=snapshotFeatureMaps();
-test.before(async()=>{applyFeatureConfigToMaps(PRODUCTION_FEATURES);const h=await restore(JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url))));try{
+let wire;
+test.before(async()=>{const h=await restore(JSON.parse(readFileSync(new URL('./fixtures/ceres-handoff/seed47-mid-head-return.json',import.meta.url))));try{
  for(let i=0;i<9000;i++){h.sim.step();if(h.job().phase==='tow_attach'&&!h.job().mountId){wire=capture(h);break;}}assert.ok(wire);
-}finally{h.close();}});test.after(()=>restoreFeatureMaps(prior));
+}finally{h.close();}});
 test('a real late head impulse revokes stale docking readiness before binding',async()=>{const h=await restore(wire);try{
  queuePhysicsImpulse(h.b.cutterHead,{x:60*.5,y:0,z:0});h.sim.step();
  assert.equal(h.job().mountId,null,'no clamp is minted from last tick readiness');assert.equal(h.job().phase,'tow_attach');assert.equal(h.job().blockedReason,'head-docking-settling');

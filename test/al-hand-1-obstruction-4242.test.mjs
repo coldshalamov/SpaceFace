@@ -25,7 +25,6 @@ import {
   TWIN_BRIDLE_HEAD_ID,
   validateTwinBridlePair,
 } from '../src/systems/tetherGameplay.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { denialNextAction, resolveMasslineBracketRead } from '../src/ui/line/model.js';
 
 const DT = 1 / 60;
@@ -733,7 +732,6 @@ test('AL-HF-08 §8: the Twin Bridle second press admits the remote A→B pair, n
     const h = buildHarness({
       player: player({ data: { derived: { masslineHeadId: TWIN_BRIDLE_HEAD_ID } } }),
       contacts: blocker ? [source, target, blocker] : [source, target],
-      runtime: { features: PRODUCTION_FEATURES },
     });
     const bridleEvents = [];
     h.bus.on('massline:bridleSetupEnded', (payload) => bridleEvents.push(structuredClone(payload)));

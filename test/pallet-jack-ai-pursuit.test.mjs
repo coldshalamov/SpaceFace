@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { PALLET_JACK as C } from '../src/data/palletJack.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 import { addCargo } from '../src/systems/cargo.js';
 
 const external = (runtime, fn) => {
-  const old = snapshotFeatureMaps(); applyFeatureConfigToMaps(runtime.config.features);
-  try { return fn(); } finally { restoreFeatureMaps(old); }
+
+  return fn();
 };
 
 test('Pallet Jack production AI captures the original drifting jettisoned load through its native clamp', async () => {

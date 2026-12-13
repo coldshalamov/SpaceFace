@@ -11,21 +11,13 @@ import { physics } from '../src/core/physics.js';
 import { ships, fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, ensurePhysicsBodySpec } from '../src/core/physicsAuthority.js';
-import {
-  applyFeatureConfigToMaps,
-  PRODUCTION_FEATURES,
-  restoreFeatureMaps,
-  snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { DYING_FORCE_LAW, dyingForces } from '../src/systems/dyingHull.js';
 
 const DT = 1 / 60;
-let previousFlags;
 let sims;
-beforeEach(() => { previousFlags = snapshotFeatureMaps(); applyFeatureConfigToMaps(PRODUCTION_FEATURES); sims = []; });
+beforeEach(() => { sims = []; });
 afterEach(() => {
   for (const sim of sims) { sim.registry.get('physics')?._sg02?.dispose?.(); sim.dispose(); }
-  restoreFeatureMaps(previousFlags);
 });
 
 test('dyingForces is pure, hash-seeded, bounded, and scales down (never to zero) with mass', () => {
@@ -51,7 +43,7 @@ test('dyingForces is pure, hash-seeded, bounded, and scales down (never to zero)
 test('through real physics: momentum is retained, the added velocity is the bounded nozzle dv, spin gains the tumble', async () => {
   const sim = createSimulation({
     seed: 4242,
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
     systems: [ships, physics],
     updateOrder: [physics],
     helpers: {},

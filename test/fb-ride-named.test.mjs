@@ -70,7 +70,6 @@ function rideHarness({ anchorVel = { x: 0, z: 0 }, playerVel = { x: 0, z: 0 }, g
       aimWorld: { ...liner.pos }, aimAngle: 0, turnIntent: 0, moveX: 0, moveZ: 0,
       actions: {}, tetherMode: null,
     },
-    runtime: { features: {} },
     world: { currentSectorId: 'sector_test' },
     entities,
     entityList: [...entities.values()],

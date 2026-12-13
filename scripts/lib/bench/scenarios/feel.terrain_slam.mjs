@@ -525,7 +525,7 @@ async function runSlam(seed, { caseId, hullId, cruiseFrac = null, matchAbsoluteS
       && Number.isFinite(hullBefore)
       && Number.isFinite(shieldBefore);
     const tumbleOwnerPresent = host.runtime.getSystem('tumbleStates') != null;
-    const tumbleLive = host.withFeatures(() => readCollisionTumble(host.state, hostile));
+    const tumbleLive = readCollisionTumble(host.state, hostile);
     const helmProof = consequenceReceipts.length > 0 && tumbleOwnerPresent === true;
     const hullLostFraction = damageProof && hullMax > 0 ? hullDelta / hullMax : (damageProof ? 0 : null);
     const lostHelm = helmProof ? (tumbleLive === true || tumbledEvents.length > 0) : null;
