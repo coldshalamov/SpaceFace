@@ -216,15 +216,13 @@
   .sf-stat--info:hover .sf-tip { display:block; }
 
   /* ===== bottom-right: tactical node map (radar) + target readout (§3D) ===== */
-  /* Borderless: the radar reads as a raw projection. The canvas uses compact size in normal
-     flight and switches to the larger tactical surface only while expanded. */
+  /* Borderless: the flight minimap reads as a raw projection. */
   .sf-rightdock { position:absolute; right:calc(22px + var(--sf-safe-inset-x, 0px)); bottom:22px; display:flex; flex-direction:column; align-items:flex-end; gap:8px;
     contain:layout paint style; }
   .sf-radar-wrap { display:flex; flex-direction:column; align-items:center; gap:6px; contain:layout paint style; }
   .sf-radar { position:relative; width:var(--sf-radar-size, 208px); height:var(--sf-radar-size, 208px); border-radius:50%; overflow:hidden; cursor:pointer;
     contain:layout paint style; }
-  .sf-radar--expanded { width:290px !important; height:290px !important; }
-  /* Canvas is centered so compact/expanded size changes stay anchored on the player marker. */
+  /* Canvas is centered so a size change stays anchored on the player marker. */
   .sf-radar canvas { display:block; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); }
   .sf-radar-objective-key { width:100%; text-align:center; color:var(--hud-amber);
     font-family:var(--hud-data); font-size:var(--dp-fs-data); font-weight:700; }
@@ -960,9 +958,6 @@
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-cluster__legend i {
       font-size: max(var(--dp-fs-body), calc(var(--dp-fs-data) / var(--visor-dial-scale, 1))) !important;
     }
-    :root[data-sf-mobile="1"] #hud .sf-radar-orrery text {
-      font-size: var(--dp-fs-body) !important;
-    }
 
     /* D202b: Prevent clipping and overlap of contextual strip on phone heights */
     :root[data-sf-mobile="1"] #hud > .sf-leftcontext {
@@ -1366,8 +1361,7 @@
      the roster and target card were hard-coded 232px while the radar was 180px and right-aligned,
      which is what read on screen as a staggered overhang; and .sf-target__bars was a fixed 220px
      inside a 212px content box, so it overhung the card by 9px at every viewport. One number now
-     decides the column, and --sf-radar-size is pinned to radar.js COMPACT_SIZE by
-     test/j07-hud-contract.test.mjs so the canvas can never drift from its dial again. */
+     decides the column. */
   #hud {
     --sf-dock-w:208px;
     --sf-radar-size:208px;
@@ -1542,9 +1536,8 @@
     .sf-sch-ship { width:50px; height:60px; }
     .sf-sch-ship--fill { width:50px; height:60px; }
     /* One number still owns the column at every breakpoint — the children stay width:100%.
-       The canvas is always drawn at COMPACT_SIZE, so any breakpoint that narrows the dial MUST
-       scale the canvas with it or the drawing is clipped by the dial's overflow:hidden. Pinned by
-       test/j07-hud-contract.test.mjs, which caught exactly that when this rule was first written. */
+       Any breakpoint that narrows the dial must scale the canvas with it, or the drawing is
+       clipped by the dial's overflow:hidden. */
     #hud { --sf-dock-w:172px; --sf-radar-size:172px; }
     .sf-radar canvas { width:172px !important; height:172px !important; }
     .sf-rightdock { right:calc(10px + var(--sf-safe-inset-x, 0px)); bottom:72px; }
@@ -1998,7 +1991,7 @@
   /* ===== Field Hardware instruments =====
      TRUTH FOR AUDITORS: despite the header's old wording, NO produced bezel/face/gauge/radar
      sprite from assets/ui/kit/assets/ is wired here. Every carrier below
-     (.sf-kit-bar border, .sf-kit-gauge face, .sf-kit-radar bezel/face/north) sets
+     (.sf-kit-bar border, .sf-kit-gauge face) sets
      background:none / background-image:none and the bars set border-image-source:none, so the
      geometry you see is CSS-drawn (mask arcs, needles, the canvas radar) over clear ground. */
   .sf-bars {
@@ -2093,43 +2086,10 @@
     min-height:calc(var(--sf-radar-size, 208px) + var(--sf-kit-radar-rim) * 2);
     padding:0; contain:layout style; background:none;
   }
-  .sf-kit-radar__bezel,
-  .sf-kit-radar__face,
-  .sf-kit-radar__n { position:absolute; pointer-events:none; }
-  .sf-kit-radar__bezel {
-    left:50%; top:0; width:100%; height:calc(var(--sf-radar-size, 208px) + var(--sf-kit-radar-rim) * 2);
-    transform:translateX(-50%);
-    background:none center / contain no-repeat;
-    z-index:0;
-  }
-  .sf-kit-radar__face {
-    left:50%; top:var(--sf-kit-radar-rim); width:var(--sf-radar-size, 208px); height:var(--sf-radar-size, 208px);
-    transform:translateX(-50%); border-radius:50%;
-    background:none center / contain no-repeat;
-    z-index:1;
-  }
-  html[data-k-temp="wanted"] .sf-kit-radar__face {
-    background-image:none;
-  }
   .sf-kit-radar .sf-radar {
     z-index:2; background:none; margin-top:var(--sf-kit-radar-rim);
   }
-  /* The objective key is an in-flow line under the dial, but the bezel and face are absolutely
-     positioned over the whole wrap and painted it out: only the two ends of the route readout
-     cleared the circle and the middle of the line was erased under the rim. It is the
-     instrument's bottom-lip legend, so it takes the dial's layer. */
   .sf-radar-wrap.sf-kit-radar .sf-radar-objective-key { position:relative; z-index:2; }
-  .sf-kit-radar__n {
-    left:50%; top:8px; width:16px; height:10px; transform:translateX(-50%);
-    background:none center / contain no-repeat;
-    z-index:3;
-  }
-  .sf-radar-wrap.sf-kit-radar.sf-radar-wrap--expanded {
-    --sf-kit-radar-rim:34px;
-    width:358px; min-height:358px;
-  }
-  .sf-radar-wrap.sf-kit-radar.sf-radar-wrap--expanded .sf-kit-radar__bezel { height:358px; }
-  .sf-radar-wrap.sf-kit-radar.sf-radar-wrap--expanded .sf-kit-radar__face { width:290px; height:290px; }
 
   @media (max-width:760px), (max-height:620px) {
     .sf-bars { grid-template-rows:auto 64px repeat(3, 28px); }
@@ -2251,7 +2211,7 @@
      column it lives in was still the pre-kit 188 px, and the wrap is left-aligned in it. Measured on
      the default route: the bezel's right edge landed at 1964 in a 1920 viewport, so the dial was cut
      off by the screen edge at every default size. The column owns the width (J07), so the column is
-     what moves; --sf-radar-size stays pinned to radar.js COMPACT_SIZE. */
+     what moves. */
   #hud { --sf-dock-w:256px; }
   /* Small viewports. The instrument keeps its whole box — bezel, window, needle pivot — and only
      the factor moves, so nothing can come apart. The reserve the left column has to clear comes
@@ -2306,7 +2266,6 @@
     .sf-kit-gauge__arc, .sf-kit-gauge__face { background:none; }
     .sf-kit-gauge__num { color:CanvasText; }
     .sf-kit-gauge__needle { color:CanvasText; }
-    .sf-kit-radar__bezel, .sf-kit-radar__face, .sf-kit-radar__n { display:none; }
     .sf-kit-radar .sf-radar { margin-top:0; }
     /* The Power Rail's sockets are PNG recesses, and forced colours repaints the surface behind a
        background image without repainting the image — a bay drawn on Canvas goes invisible or, on a
@@ -2646,19 +2605,6 @@
   #hud .sf-pslot[data-state="empty"] .sf-pslot__art { opacity:.22; }
   #hud .sf-prail[data-claimed] .sf-pslot__name { color:var(--dp-lamp); }
 
-  /* --- radar: the instrument binnacle — a machined ring, dark lens, warm rose --- */
-  #hud .sf-kit-radar__bezel {
-    background:none;
-    border:0; border-radius:50%;
-    box-shadow:none;
-  }
-  #hud .sf-kit-radar__face {
-    background:radial-gradient(circle at 50% 38%, rgb(0 0 0 / .24), rgb(0 0 0 / .5) 76%);
-    background-image:none; border-radius:50%;
-    box-shadow:none;
-  }
-  #hud .sf-kit-radar__n { filter:none; }
-
   /* --- integrity: quiet while the hull is whole, steps forward the moment it is not. The speed
          reading is the deck's display numeral; a healthy hull must not out-shout it. --- */
   /* Only the figures scale — the legends (HULL, %, STABLE) keep the 12 px type floor. */
@@ -2995,8 +2941,6 @@
   #hud .sf-integrity[data-hull="damaged"] .sf-integrity__gradient-core { stop-color:var(--dp-lamp-hot); }
   #hud .sf-integrity:is([data-hull="critical"], [data-hull="destroyed"]) .sf-integrity__gradient-edge { stop-color:var(--dp-danger); }
   #hud .sf-integrity:is([data-hull="critical"], [data-hull="destroyed"]) .sf-integrity__gradient-core { stop-color:var(--dp-danger-hot); }
-  /* the radar's north mark was the brightest mark on the scope; it is a bearing, not a signal */
-  #hud .sf-kit-radar__n { opacity:.55; filter:sepia(.5) saturate(.6); }
 
   /* the right dock's readouts are the same glass as the comms strip (the radar keeps its round
      binnacle): one material per function, left and right */
@@ -3201,21 +3145,11 @@
      it is the BAY band's only key -- which left the "BAY 0/6" legend over an empty box. A band with
      no key to show leaves the rail with it. */
   .sf-swarm-flight #hud .sf-prail__band[data-band="BAY"] { display:none; }
-  /* The scope's rim is one hairline ring ON THE SCOPE FACE, not a 14px bezel of dark metal -- and
-     not a ring on the empty bezel box either, which the bench rightly reports as a painted empty
-     box. The bezel element stays only as the layout host. */
-  #hud .sf-kit-radar__bezel { border:0; background:none; box-shadow:none; }
-  #hud .sf-kit-radar__face { box-shadow:none; outline:1px solid var(--dp-rule-hi); outline-offset:0; }
   /* a ready power is information (bone); amber is kept for what is armed or chosen, so the rail no
      longer lights a dozen amber marks at rest (critic round 3) */
   #hud .sf-pslot[data-state="ready"] .sf-pslot__art { color:var(--dp-ink); }
   #hud .sf-pslot[data-state="ready"] .sf-pslot__name { color:#cfdbe6; }
   #hud .sf-pslot__name { letter-spacing:.06em; }
-  /* the radar's north mark is a small machined pointer on the rim, not a grey sprite pill */
-  #hud .sf-kit-radar__n {
-    width:0; height:0; top:10px; background:none;
-    border-left:5px solid transparent; border-right:5px solid transparent; border-top:7px solid var(--dp-ink-dim);
-  }
   /* every label on the flight glass is an etched legend at reading contrast */
   #hud .sf-ob-kicker > span:first-child, #hud .sf-comm__tag {
     font-family:var(--dp-face-etch); font-variation-settings:"wght" 720, "wdth" 72; letter-spacing:.16em; text-transform:uppercase; color:var(--dp-ink-dim);
@@ -3279,10 +3213,6 @@
     #hud .sf-pslot[data-state="armed"] { background:Highlight; border:2px solid Highlight; }
     #hud .sf-kit-seg { background-color:Canvas; background-image:none; box-shadow:inset 0 0 0 1px GrayText; }
     #hud .sf-kit-seg.is-on { background-color:Highlight; box-shadow:none; }
-    #hud .sf-kit-radar__bezel, #hud .sf-kit-radar__face {
-      background:Canvas; border:1px solid CanvasText; box-shadow:none; filter:none; forced-color-adjust:none;
-    }
-    #hud .sf-kit-radar__n { display:none; }
     #hud .sf-kit-gauge {
       background:Canvas; border:1px solid CanvasText; box-shadow:none; border-radius:0;
       filter:none; forced-color-adjust:none;
