@@ -275,3 +275,43 @@ test('late light and heavy kill cues catch up to contact and their Swarm confirm
   assert.deepEqual(played.map(({ rate }, index) => rate / (index === 1 || index === 2 ? lightRate : heavyRate)),
     [1.012, 1.024, 1.036, 1.048]);
 });
+
+test('a rack of eight pays eight kills, bursts at 80 ms and leaves no fireball across sectors', (t) => {
+  const { system, state, bus, queued, spawn, kill } = liveFlight(t, 'survival');
+  const due = [], credited = [], chains = [];
+  bus.on('entity:killed', (p) => { if (p.killerId === state.playerId) credited.push(p); });
+  bus.on('swarm:chain', (p) => chains.push(p));
+  bus.installCommittedPresentationCapture((event, receipt) => {
+    if (event !== 'entity:killed') return false;
+    due.push(receipt);
+    return true;
+  });
+  state.simTime = 2;
+  state.tick = 120;
+  const xs = [100, 200, 300, 400, 500, 600, 700, 5000];
+  const bodies = xs.map((x) => spawn('ship', 90, x));
+  for (const body of bodies) kill(body);
+  assert.deepEqual(credited.map((p) => p.id), bodies.map((b) => b.id), 'one attributable gameplay kill per hull');
+  assert.equal(chains.length, 8, 'the real Swarm chain listener stepped once per hull');
+  assert.deepEqual(due.map((p) => [p.id, p.pos.x, p.provenance?.kind]), bodies.map((b) => [b.id, b.pos.x, 'weapon']));
+  const deliver = (receipt) => bus.emitCommittedPresentation('entity:killed', { ...receipt, presentationCommitted: true });
+  beginWorldFrame({ presentedS: 2 });
+  for (const receipt of due.splice(0)) deliver(receipt);
+  assert.equal(queued.length, 0, 'heavy beats wait for the 80 ms offset');
+  beginWorldFrame({ presentedS: 2.08 });
+  tick(system, state, 2.08);
+  assert.deepEqual(queued.map((q) => [q.p.id, q.p.pos.x]), bodies.map((b) => [b.id, b.pos.x]), 'all eight, distant included, once each');
+  assert.equal(new Set(queued.map((q) => q.p.pos.x)).size, 8, 'no duplicate positions');
+  state.simTime = 2.2;
+  state.tick = 132;
+  const ghost = spawn('ship', 90, 900);
+  kill(ghost);
+  beginWorldFrame({ presentedS: 2.2 });
+  deliver(due.shift());
+  assert.equal(queued.length, 8, 'the ninth beat is still pending');
+  bus.emit('sector:enter', { sectorId: 'helios_core' });
+  beginWorldFrame({ presentedS: 2.3 });
+  tick(system, state, 2.3);
+  assert.equal(queued.length, 8, 'sector reset leaves no ghost fireball');
+  assert.ok(!queued.some((q) => q.p.id === ghost.id));
+});

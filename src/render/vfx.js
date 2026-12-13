@@ -1564,15 +1564,10 @@ export const vfx = {
     // Kill beats with a non-zero class offset wait here for their due time (event time + offset).
     // Records are pooled — kills must not allocate in the render loop — and keyed to the presented
     // sim clock so a paused sim holds them. The pool grows (never evicts early) under a massacre.
-    this._pendingDetonations = [];
-    for (let i = 0; i < KILL_BEAT_POOL; i++) {
-      this._pendingDetonations.push({
-        active: false, at: 0, p: null, classId: null, radius: 0, cause: null,
-      });
-    }
-    // Quiet settled flight: empty pool latched after the first empty observe; a fresh kill beat
-    // (_fireKillBeat) or _resetPendingDetonations clears the latch.
-    this._pendingDetonationsQuietEmpty = false;
+    this._pendingDetonations = Array.from({ length: KILL_BEAT_POOL }, () => ({
+      at: 0, p: null, classId: null, radius: 0, cause: null, mass: 0,
+    }));
+    this._detonationCount = 0;
     // Smoke/vent trail state for hulls in their failure window.
     this._dyingHulls = [];
     // Transit sweep (feature 19): a fixed count of cyan streaks marching bow→stern over ~0.55 s
@@ -5509,8 +5504,8 @@ export const vfx = {
    * class offset for larger ones. No overload window, no second detonation. Presentation only.
    */
   _fireKillBeat(p, classId, scaledRadius, cause, mass) {
-    const now = Number.isFinite(this.state && worldNowFor(this.state))
-      ? worldNowFor(this.state) : (this._t || 0);
+    const presented = worldNowFor(this.state);
+    const now = Number.isFinite(presented) ? presented : (this._t || 0);
     const pos = this._posFrom(p, p && p.id);
     // A frozen hull that shattered dies by ice only: combat:shattered owns the burst (and its
     // flash), so no warm kill flash, fireball or kill voice stacks over it. The handoff note
@@ -5525,20 +5520,16 @@ export const vfx = {
     }
     const contact = Number.isFinite(p?.simTime) ? p.simTime : now;
     const at = contact + killBeatRecipe(classId).offsetS;
-    if (at <= now) {
+    // Worker receipts arrive together before the VFX update. Use the same dense
+    // batch for immediate and delayed bursts. Local, synchronous callers still
+    // get their zero-offset voice and fireball on this call.
+    const count = this._detonationCount ?? 0;
+    if ((at <= now && !p?.presentationCommitted) || count === KILL_BEAT_POOL_MAX) {
       this._startKillFireball(p, classId, scaledRadius, cause, mass);
       return;
     }
-    const list = this._pendingDetonations;
-    let rec = null;
-    for (let i = 0; i < list.length; i++) if (!list[i].active) { rec = list[i]; break; }
-    if (!rec) {
-      if (list.length >= KILL_BEAT_POOL_MAX) { this._startKillFireball(p, classId, scaledRadius, cause, mass); return; }
-      rec = { active: false, at: 0, p: null, classId: null, radius: 0, cause: null, mass: 0 };
-      list.push(rec);
-    }
-    this._pendingDetonationsQuietEmpty = false;
-    rec.active = true;
+    const rec = this._pendingDetonations[count] ??= {};
+    this._detonationCount = count + 1;
     rec.at = at;
     rec.p = p;
     rec.classId = classId;
@@ -5565,24 +5556,23 @@ export const vfx = {
   /** Drain the due kill beats. Runs on the presented sim clock like the gas phase. */
   _updatePendingDetonations() {
     const list = this._pendingDetonations;
-    if (!list) return;
-    if (this._pendingDetonationsQuietEmpty) return;
-    const now = Number.isFinite(this.state && worldNowFor(this.state))
-      ? worldNowFor(this.state) : (this._t || 0);
-    let anyActive = false;
-    for (let i = 0; i < list.length; i++) {
+    if (!this._detonationCount) return;
+    const presented = worldNowFor(this.state);
+    const now = Number.isFinite(presented) ? presented : (this._t || 0);
+    // Keep survivors in receipt order. Reuse released records at the tail.
+    let keep = 0;
+    for (let i = 0; i < this._detonationCount; i++) {
       const rec = list[i];
-      if (!rec.active) continue;
       if (now >= rec.at) {
-        rec.active = false;
         const payload = rec.p;
         rec.p = null;
         this._startKillFireball(payload, rec.classId, rec.radius, rec.cause, rec.mass);
       } else {
-        anyActive = true;
+        list[i] = list[keep];
+        list[keep++] = rec;
       }
     }
-    if (!anyActive) this._pendingDetonationsQuietEmpty = true;
+    this._detonationCount = keep;
   },
 
   /**
@@ -5720,9 +5710,9 @@ export const vfx = {
 
   _resetPendingDetonations() {
     if (!this._pendingDetonations) return;
-    for (const rec of this._pendingDetonations) { rec.active = false; rec.p = null; }
+    for (let i = 0; i < this._detonationCount; i++) this._pendingDetonations[i].p = null;
+    this._detonationCount = 0;
     if (this._dyingHulls) this._dyingHulls.length = 0;
-    this._pendingDetonationsQuietEmpty = false;
     this._transitSweepT = -1;
     this._transitSweepSpawned = 0;
   },
