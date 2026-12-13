@@ -298,7 +298,7 @@ async function capture(name, canvasOnly = false) {
   const options = { path: path.join(OUT, name), type: 'png', timeout: T(45000) };
   // The game canvas fills the viewport. Page capture avoids Playwright's element-stability
   // wait, which can time out while the live canvas is already visibly drawing.
-  if (canvasOnly) options.style = '#hud { opacity: 0 !important; }';
+  if (canvasOnly) options.style = '#hud { transition: none !important; opacity: 0 !important; }';
   const output = await page.screenshot(options);
   frames.push(name);
   let observed;
@@ -690,7 +690,16 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
 
 async function retireSwarm(fromConfirmation = false) {
   if (!fromConfirmation) await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
-  await page.getByRole('button', { name: /\bRetire run$/ }).click({ delay: DESTRUCTIVE_HOLD_MS + 100, timeout: T(15000) });
+  // The renderer can receive a synthetic down late. Keep the physical button
+  // held until the game's own timer dismisses the dialog, even on a busy host.
+  const retire = page.getByRole('button', { name: /\bRetire run$/ });
+  await retire.hover({ timeout: T(15000) });
+  await page.mouse.down();
+  try {
+    await retire.waitFor({ state: 'hidden', timeout: T(DESTRUCTIVE_HOLD_MS + 4000) });
+  } finally {
+    await page.mouse.up();
+  }
   await page.locator('button[data-action="again"]:visible').first().waitFor({ timeout: T(90000) });
 }
 
