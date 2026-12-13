@@ -1,4 +1,4 @@
-// The Stage — EC-G16 "one glass" / packet G16-01 (design/program/fleet/drafts/G16-one-glass.md §6).
+// The Stage — EC-G16 "one glass" / packet G16-01.
 // One host for every transient popup surface. Four named slots hold the game's transient chrome:
 //
 //   dialog — the centre dialog/card slot; owns #modal-backdrop and #screens (screenManager.js).

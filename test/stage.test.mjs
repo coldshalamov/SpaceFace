@@ -1,5 +1,5 @@
-// G16-01 the Stage — the one host for every transient popup (design/program/fleet/drafts/
-// G16-one-glass.md §4/§6). Headless fake-DOM proofs of the door contract: one visible item per
+// G16-01 the Stage — the one host for every transient popup. Headless fake-DOM proofs of
+// the door contract: one visible item per
 // slot (toasts: three), queued items order by severity then arrival, unknown slots throw, every
 // shown item carries the kit frame, and reduced motion cuts instead of settling.
 import assert from 'node:assert/strict';
