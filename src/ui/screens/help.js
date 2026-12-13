@@ -22,7 +22,7 @@ import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
 import { ORES, ASTEROIDS } from '../../data/mining.js';
 import { FACTION_META, FACTION_BY_ID } from '../../data/factions.js';
 import { createListControls } from '../listControls.js';
-import { activeScheme, formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
+import { formatBindingCode, resolveActionLabel, resolveActionCodes } from '../../data/inputBindingLabels.js';
 import { powersFireOnPress } from '../../systems/powerVerbs.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { staticVerbSentence } from '../../data/arsenalWords.js';
@@ -68,8 +68,8 @@ export function legalityRole(legality) {
 }
 
 // The control profile the Controls tab describes (settings.gameplay.controlScheme; the Settings
-// screen offers the same three). Named in the title's second line.
-const SCHEME_NAMES = { pilot: 'Pilot', 'helm-assist': 'Helm Assist', classic: 'Classic Throttle' };
+// screen offers the same two). Named in the title's second line.
+const SCHEME_NAMES = { pilot: 'Pilot', classic: 'Classic Throttle' };
 function profileName(state) {
   const scheme = state && state.settings && state.settings.gameplay && state.settings.gameplay.controlScheme;
   return (SCHEME_NAMES[scheme] || SCHEME_NAMES.pilot) + ' profile';
@@ -106,11 +106,6 @@ function liveBoostLabel(state) {
 
 function liveLineLabel(state) {
   return resolveActionLabel(state, 'tether', { sep: ' / ' }) || UNBOUND_BY_PLAYER;
-}
-
-function mouseSteersScheme(state) {
-  // Helm Assist: the nose follows the cursor; the Left/Right arrows turn it by hand (live keys).
-  return activeScheme(state) === 'helm-assist';
 }
 
 // INF-059: the gamepad section printed stock button names as literals, so a pad remap
@@ -299,7 +294,6 @@ export function controlSections(state) {
   // G18-02: a flight verb with no key seat that lives on the context wheel names the wheel
   // instead of an em-dash; verbs that are NOT wheel slices never falsely claim the wheel.
   const wheelKey = resolveActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
-  const mouseSteers = mouseSteersScheme(state);
   // A verb a keyboard player has no key for (and no wheel seat) gets no row: the reel rows only once
   // reel keys are bound (the Line's own hold reels by default, taught on the row above them), Gather
   // and the combination that teaches it only once Gather has a key.
@@ -312,16 +306,10 @@ export function controlSections(state) {
     && WHEEL_SLICE_ACTIONS.has(r[1])
     ? [r[0], r[1], `hold ${wheelKey} — context wheel`]
     : r));
-  const steerRows = mouseSteers
-    ? [
-      ['Steer & aim (nose follows cursor)', null, 'Mouse'],
-      ['Turn right by hand (takes the nose)', 'yawRight'],
-      ['Turn left by hand (takes the nose)', 'yawLeft'],
-    ]
-    : [
-      ['Steer right (yaw + bank)', 'yawRight'],
-      ['Steer left (yaw + bank)', 'yawLeft'],
-    ];
+  const steerRows = [
+    ['Steer right (yaw + bank)', 'yawRight'],
+    ['Steer left (yaw + bank)', 'yawLeft'],
+  ];
   // gamepadControlRows stays the pure projection (its stock callers pin every row, Cloak included);
   // the Help section drops the Cloak row for an unfitted pilot, same gate as the Flight list below.
   const padRows = gamepadControlRows(resolveGamepadBindings(state && state.settings));
@@ -533,31 +521,8 @@ function shortPad(label) {
 export function rigStations(state) {
   const padMap = resolveGamepadBindings(state && state.settings);
   const wheelKey = resolveActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
-  const mouseSteers = mouseSteersScheme(state);
-  const firstLabel = (action) => {
-    const codes = resolveActionCodes(state, action);
-    return codes.length ? formatBindingCode(codes[0]) : '';
-  };
   const out = [];
   for (const s of RIG_STATIONS) {
-    // In mouse-steered schemes (Helm Assist), merge the two yaw stations into one Steer & aim card
-    // instead of duplicating "Mouse · aim" on both sides of the hull.
-    if (mouseSteers && s.id === 'yawRight') continue;
-    if (mouseSteers && s.id === 'yawLeft') {
-      out.push({
-        id: 'steer',
-        action: null,
-        verb: 'Steer & aim',
-        part: 'bowL',
-        fx: 'steerL',
-        partName: 'bow',
-        side: 'left',
-        stick: 'left',
-        kb: { main: 'Mouse', alt: [firstLabel('yawLeft'), firstLabel('yawRight')].filter(Boolean).join(' ') },
-        pad: { main: 'L-stick', alt: '←→' },
-      });
-      continue;
-    }
     let kb;
     if (s.id === 'boost') {
       const label = liveBoostLabel(state);

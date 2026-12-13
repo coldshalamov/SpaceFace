@@ -16,6 +16,7 @@
 // The preview is decoration for sighted players: aria-hidden and inert (the Cluster's verb sockets are
 // focusable in flight and must not join the settings tab order). It stands down where the document has
 // no SVG (test shims), and loads the Cluster lazily so a broken Cluster never blanks Settings.
+import { ensureStyle } from '../kit/style.js';
 import { svg, arcD, polar, ticksD, circularText } from './svg.js';
 import { createSpring, reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
@@ -262,14 +263,6 @@ html.sf-reduce-motion .orr-set-preview *, html.sf-reduce-motion .orr-set-preview
 }
 @media (forced-colors: active) { .orr-set-preview { display:none; } }
 `;
-
-function injectStyle(doc) {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
 
 /** The stage side the HUD's type sizes are authored at; a smaller stage scales them up (--orr-set-k). */
 const STAGE_REF_SIDE = 560;
@@ -700,7 +693,6 @@ const FOOT_BY_TAB = Object.freeze({
  */
 export const STEERING_SCHEMES = Object.freeze([
   Object.freeze({ id: 'pilot', name: 'Pilot', line: 'A and D turn the ship; the mouse aims the guns.' }),
-  Object.freeze({ id: 'helm-assist', name: 'Helm Assist', line: 'The ship faces your cursor; A and D strafe.' }),
   Object.freeze({ id: 'classic', name: 'Classic Throttle', line: 'W and S thrust forward and back; A and D turn the ship.' }),
 ]);
 const schemeName = (settings) => {
@@ -717,7 +709,7 @@ const schemeName = (settings) => {
 export function createSettingsPreview(doc = globalThis.document) {
   if (!doc || typeof doc.createElementNS !== 'function' || typeof doc.createElement !== 'function' || !doc.head) return null;
   injectOrrery(doc);
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   const el = doc.createElement('section');
   el.className = 'orr-set-preview';
   el.setAttribute('aria-hidden', 'true');
