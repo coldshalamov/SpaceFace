@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   KILL_MACHINE_SECTOR_ID,
   KILL_MACHINES,
@@ -84,8 +83,6 @@ function formatRow(row) {
 
 async function runMachine(machine, { simTime, ticks }) {
   const pose = shovePose(machine);
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const host = await bootRealPath({
     seed: SEED,
     systems: [
@@ -166,7 +163,6 @@ async function runMachine(machine, { simTime, ticks }) {
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 

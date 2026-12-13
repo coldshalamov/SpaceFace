@@ -25,7 +25,6 @@ import { bombs } from '../src/systems/bombs.js';
 import { BOMB_CHARGE_CHOICE, BOMB_DEFS, BOMB_STARTER_KIT } from '../src/data/bombs.js';
 import { actions } from '../src/systems/actions.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { GRAVITY_MARK_STATUS_ID } from '../src/data/combatDefs.js';
 import { PLANET_REGION_RANK } from '../src/data/planets.js';
 import { POWER_SLOT, RAIL_SLOTS, readRailModel, resolveSlotLabels } from '../src/ui/powerRail.js';
@@ -205,26 +204,20 @@ function ship(id, x, z, team, data = {}) {
 }
 
 function pullOnLockedTarget(targetSpec) {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  try {
-    const sim = createSimulation({ seed: SEED, bus: createBus(), systems: [actions, fields] });
-    const { state } = sim;
-    state.mode = 'flight';
-    state.input.actions = {};
-    const player = sim.spawn(ship(1, 0, 0, 0));
-    const target = sim.spawn(targetSpec);
-    state.playerId = player.id;
-    state.player.targetId = target.id;
-    state.input.aimWorld = { x: 300, z: 0 };
-    state.input.actions.deployWell = true;
-    for (let i = 0; i < 4; i++) sim.step();
-    const runtime = state.combat && state.combat.entities && state.combat.entities[String(target.id)];
-    const pending = (runtime && runtime.pendingStatuses) || [];
-    return !!(runtime && (runtime.statuses?.[GRAVITY_MARK_STATUS_ID] || pending.some((p) => p && p.id === GRAVITY_MARK_STATUS_ID)));
-  } finally {
-    FIELD_FLAGS.enabled = previous;
-  }
+  const sim = createSimulation({ seed: SEED, bus: createBus(), systems: [actions, fields] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.input.actions = {};
+  const player = sim.spawn(ship(1, 0, 0, 0));
+  const target = sim.spawn(targetSpec);
+  state.playerId = player.id;
+  state.player.targetId = target.id;
+  state.input.aimWorld = { x: 300, z: 0 };
+  state.input.actions.deployWell = true;
+  for (let i = 0; i < 4; i++) sim.step();
+  const runtime = state.combat && state.combat.entities && state.combat.entities[String(target.id)];
+  const pending = (runtime && runtime.pendingStatuses) || [];
+  return !!(runtime && (runtime.statuses?.[GRAVITY_MARK_STATUS_ID] || pending.some((p) => p && p.id === GRAVITY_MARK_STATUS_ID)));
 }
 
 test('PULL marks a hostile hull it lands on with the gravity mark, and never a civilian', () => {

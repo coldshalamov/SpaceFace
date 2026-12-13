@@ -11,7 +11,6 @@ import {
   projectFieldTrajectory,
   sampleFieldAcceleration,
 } from '../src/core/fields/fieldKernel.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { hazardHints } from '../src/data/hazardLanguage.js';
 import {
   VEIL_WEATHER_SECTOR_ID,
@@ -164,8 +163,6 @@ async function runLive({ simTime, ticks, withHauler, withShot }) {
   const dir = STORM.field.dir;
   const vel = { x: dir.x * SHOT_SPEED, z: dir.z * SHOT_SPEED };
   const playerPos = alongPoint(STORM, 90, -28);
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const hulls = [{
     hullId: PLAYER_HULL_ID,
     pos: playerPos,
@@ -234,7 +231,6 @@ async function runLive({ simTime, ticks, withHauler, withShot }) {
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 
@@ -347,8 +343,6 @@ async function runPlayerFight(simTime) {
   const muzzle = alongPoint(STORM, 108, 36);
   const waspPos = alongPoint(STORM, 210, 0);
   const vel = { x: dir.x * SHOT_SPEED, z: dir.z * SHOT_SPEED };
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const host = await bootRealPath({
     seed: SEED,
     profileId: PROFILE_ID,
@@ -428,7 +422,6 @@ async function runPlayerFight(simTime) {
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 

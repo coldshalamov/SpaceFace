@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   APERTURE_CYCLE,
   APERTURE_DIR,
@@ -134,8 +133,6 @@ test('runtime registers the hold cone from occupancy during the open window', ()
     emit(name, payload) { events.push({ name, payload }); },
   };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({
       state, bus,
@@ -158,13 +155,10 @@ test('runtime registers the hold cone from occupancy during the open window', ()
     assert.equal(fieldBag.byId[APERTURE_HOLD_FIELD.id], undefined, 'the hold ends after 20 s without occupancy');
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 
 async function runBay({ jam, ticks }) {
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const origin = reinforcementPose();
   const host = await bootRealPath({
     seed: 2703,
@@ -245,7 +239,6 @@ async function runBay({ jam, ticks }) {
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 

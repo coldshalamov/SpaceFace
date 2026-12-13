@@ -11,13 +11,11 @@ import { kesslerPadPosition } from '../src/systems/kesslerScaleWorksite.js';
 import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
 import { kesslerDeckDampingImpulse, syncKesslerDeckDamping } from '../src/systems/kesslerDeckDamping.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { fieldBodyProfile } from '../src/core/fields/fieldReadModel.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 
 // The deck drag is a library driven by the field/impulse owner.
-FIELD_FLAGS.enabled = true;
 const DT = 1 / 60;
 const ANVIL_FIELD = normalizeField({ id: 'anvil', kind: 'well', center: { x: 14288, z: 5992 }, radius: 2600,
   strength: 240, innerRadius: 900, innerSoft: 250, falloff: 1.4, durationS: Infinity });

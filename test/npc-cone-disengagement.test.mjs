@@ -4,7 +4,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { planNpcFieldDeploy } from '../src/ai/npcFieldDeploy.js';
 const DT=1/60;
 function scene(){
@@ -14,7 +13,7 @@ function scene(){
  const npc=spawn('ship',0,0,{role:'scavenger',ai:{doctrine:'scavenger',passive:false,roe:'fire_at_will'}}),hull=spawn('wreck',90,0,{majorDebris:true});
  return {sim,s,npc,hull,f:sim.registry.get('fields'),p:sim.registry.get('physics')};
 }
-async function flags(fn){const old=FIELD_FLAGS.enabled;FIELD_FLAGS.enabled=true;try{return await fn();}finally{FIELD_FLAGS.enabled=old;}}
+async function flags(fn){return await fn();}
 test('active hostile cones remain, each explicit stood-down state stops immediately before hold expiry',()=>flags(()=>{
  for(const changes of [{passive:true},{pirateDisengaged:true},{roe:'hold_fire'}]){
   const t=scene(),id=t.f.applyNpcFieldPlan(t.s,t.npc);assert.ok(id);assert.ok(t.f._kernel.has(id));

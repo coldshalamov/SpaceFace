@@ -17,27 +17,10 @@ import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { fields, fieldBodyProfile } from '../src/systems/fields.js';
 import { massSeed } from '../src/systems/massSeed.js';
 import { fieldContainsPoint } from '../src/core/fields/fieldKernel.js';
-import { FIELD_DEFS, FIELD_ESCAPE_BOOST_ACCEL, FIELD_FLAGS } from '../src/data/fields.js';
+import { FIELD_DEFS, FIELD_ESCAPE_BOOST_ACCEL } from '../src/data/fields.js';
 
 const DT = SIM_DT;
 const SEED = 16000;
-
-function withFlag(on, fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = on;
-  let result;
-  try {
-    result = fn();
-  } catch (err) {
-    FIELD_FLAGS.enabled = prev;
-    throw err;
-  }
-  if (result && typeof result.then === 'function') {
-    return result.finally(() => { FIELD_FLAGS.enabled = prev; });
-  }
-  FIELD_FLAGS.enabled = prev;
-  return result;
-}
 
 function boot(seed = SEED, opts = {}) {
   const bus = createBus();
@@ -100,123 +83,111 @@ function seedField(t) {
 }
 
 test('the live mass seed mirrors a real lock-ring field into the kernel', () => {
-  withFlag(true, () => {
-    const t = boot();
-    const ent = deploySeedToActive(t);
-    const f = seedField(t);
-    assert.ok(f, 'a kernel field exists for the active seed');
-    assert.equal(f.sourceId, t.state.massSeed.seedId, 'hitch matching keys on the seed entity id');
-    assert.equal(f.lockStrength, FIELD_DEFS.seed.lockStrength);
-    assert.equal(f.strength, 0, 'un-latched bodies feel no standing gravity');
-    assert.equal(f.radius, FIELD_DEFS.seed.radius);
-    assert.equal(f.tag, 'external', 'the mirror stays out of serialize, the cap, and the funnel publish');
-    assert.equal(f.ownerId, t.player.id);
-    assert.ok(Math.hypot(f.center.x - ent.pos.x, f.center.z - ent.pos.z) < 1e-3);
-  });
+  const t = boot();
+  const ent = deploySeedToActive(t);
+  const f = seedField(t);
+  assert.ok(f, 'a kernel field exists for the active seed');
+  assert.equal(f.sourceId, t.state.massSeed.seedId, 'hitch matching keys on the seed entity id');
+  assert.equal(f.lockStrength, FIELD_DEFS.seed.lockStrength);
+  assert.equal(f.strength, 0, 'un-latched bodies feel no standing gravity');
+  assert.equal(f.radius, FIELD_DEFS.seed.radius);
+  assert.equal(f.tag, 'external', 'the mirror stays out of serialize, the cap, and the funnel publish');
+  assert.equal(f.ownerId, t.player.id);
+  assert.ok(Math.hypot(f.center.x - ent.pos.x, f.center.z - ent.pos.z) < 1e-3);
 });
 
 test('a rope-delivered body latches on ring entry; the ring clamps it', () => {
-  withFlag(true, () => {
-    const t = boot();
-    deploySeedToActive(t);
-    const f = seedField(t);
-    const rt = t.state.fields;
-    const victim = t.sim.spawn(makeShip({ x: f.center.x + f.radius + 120, z: f.center.z }));
-    t.state.player.tether = { active: true, targetId: victim.id, phase: 'taut' };
-    t.sim.step();
-    assert.equal(rt.hitches[victim.id], undefined, 'outside the ring is not a hitch');
+  const t = boot();
+  deploySeedToActive(t);
+  const f = seedField(t);
+  const rt = t.state.fields;
+  const victim = t.sim.spawn(makeShip({ x: f.center.x + f.radius + 120, z: f.center.z }));
+  t.state.player.tether = { active: true, targetId: victim.id, phase: 'taut' };
+  t.sim.step();
+  assert.equal(rt.hitches[victim.id], undefined, 'outside the ring is not a hitch');
 
-    victim.pos.x = f.center.x + f.radius * 0.4;
-    t.sim.step();
-    const rec = rt.hitches[victim.id];
-    assert.ok(rec, 'crossing the ring boundary while towed latches the hitch');
-    assert.equal(rec.sourceId, t.state.massSeed.seedId);
-    const profile = fieldBodyProfile(victim, t.state, {});
-    assert.equal(profile.hitchedTo, t.state.massSeed.seedId, 'the kernel hitch branch sees the latch');
-    assert.ok(t.emitted.some((e) => e.name === 'fields:hitchLatched'));
-  });
+  victim.pos.x = f.center.x + f.radius * 0.4;
+  t.sim.step();
+  const rec = rt.hitches[victim.id];
+  assert.ok(rec, 'crossing the ring boundary while towed latches the hitch');
+  assert.equal(rec.sourceId, t.state.massSeed.seedId);
+  const profile = fieldBodyProfile(victim, t.state, {});
+  assert.equal(profile.hitchedTo, t.state.massSeed.seedId, 'the kernel hitch branch sees the latch');
+  assert.ok(t.emitted.some((e) => e.name === 'fields:hitchLatched'));
 });
 
 test('roping the anchor itself never self-hitches', () => {
-  withFlag(true, () => {
-    const t = boot();
-    const ent = deploySeedToActive(t);
-    const rt = t.state.fields;
-    // The seed IS the rope anchor — towing it is the feature's primary verb. A self-hitch
-    // would fire toast/cue noise and burn a slot every time.
-    t.state.player.tether = { active: true, targetId: ent.id, phase: 'taut' };
-    t.sim.step();
-    t.sim.step();
-    assert.equal(rt.hitches[ent.id], undefined, 'the anchor cannot be its own catch');
-    assert.equal(rt.hitches[String(ent.id)], undefined);
-    assert.ok(!t.emitted.some((e) => e.name === 'toast' && /Hitched to the anchor/.test(e.payload?.text || '')),
-      'no hitched toast for the anchor itself');
-  });
+  const t = boot();
+  const ent = deploySeedToActive(t);
+  const rt = t.state.fields;
+  // The seed IS the rope anchor — towing it is the feature's primary verb. A self-hitch
+  // would fire toast/cue noise and burn a slot every time.
+  t.state.player.tether = { active: true, targetId: ent.id, phase: 'taut' };
+  t.sim.step();
+  t.sim.step();
+  assert.equal(rt.hitches[ent.id], undefined, 'the anchor cannot be its own catch');
+  assert.equal(rt.hitches[String(ent.id)], undefined);
+  assert.ok(!t.emitted.some((e) => e.name === 'toast' && /Hitched to the anchor/.test(e.payload?.text || '')),
+    'no hitched toast for the anchor itself');
 });
 
 test('release the rope and the body stays parked; re-roping pulls it free', () => {
-  withFlag(true, () => {
-    const t = boot();
-    deploySeedToActive(t);
-    const f = seedField(t);
-    const rt = t.state.fields;
-    const victim = t.sim.spawn(makeShip({ x: f.center.x, z: f.center.z }));
-    t.state.player.tether = { active: true, targetId: victim.id, phase: 'taut' };
-    t.sim.step();
-    assert.ok(rt.hitches[victim.id], 'delivered into the ring');
+  const t = boot();
+  deploySeedToActive(t);
+  const f = seedField(t);
+  const rt = t.state.fields;
+  const victim = t.sim.spawn(makeShip({ x: f.center.x, z: f.center.z }));
+  t.state.player.tether = { active: true, targetId: victim.id, phase: 'taut' };
+  t.sim.step();
+  assert.ok(rt.hitches[victim.id], 'delivered into the ring');
 
-    t.state.player.tether.active = false;
-    for (let i = 0; i < 5; i++) t.sim.step();
-    assert.ok(rt.hitches[victim.id], 'the clamp does not need the rope');
+  t.state.player.tether.active = false;
+  for (let i = 0; i < 5; i++) t.sim.step();
+  assert.ok(rt.hitches[victim.id], 'the clamp does not need the rope');
 
-    t.bus.emit('tether:latched', { targetId: victim.id });
-    assert.equal(rt.hitches[victim.id], undefined, 're-roping the body cuts the hitch');
-    t.sim.step();
-    t.sim.step();
-    assert.equal(rt.hitches[victim.id], undefined, 'a freed body inside the ring does not re-latch');
-  });
+  t.bus.emit('tether:latched', { targetId: victim.id });
+  assert.equal(rt.hitches[victim.id], undefined, 're-roping the body cuts the hitch');
+  t.sim.step();
+  t.sim.step();
+  assert.equal(rt.hitches[victim.id], undefined, 'a freed body inside the ring does not re-latch');
 });
 
 test('loose mass drifting through the ring is caught; ships are not auto-trapped', () => {
-  withFlag(true, () => {
-    const t = boot();
-    deploySeedToActive(t);
-    const f = seedField(t);
-    const rt = t.state.fields;
-    const pod = t.sim.spawn({
-      type: 'pickup', pos: { x: f.center.x + f.radius + 60, z: f.center.z },
-      vel: { x: 0, z: 0 }, radius: 4, alive: true, data: { kind: 'ore' },
-    });
-    pod.pos.x = f.center.x; // drifted inside between ticks
-    t.sim.step();
-    assert.ok(rt.hitches[pod.id], 'a pickup inside the ring is latched');
-
-    const bandit = t.sim.spawn(makeShip({ x: f.center.x, z: f.center.z }));
-    t.sim.step();
-    assert.equal(rt.hitches[bandit.id], undefined, 'ships are never auto-caught — the ring is a parking tool');
+  const t = boot();
+  deploySeedToActive(t);
+  const f = seedField(t);
+  const rt = t.state.fields;
+  const pod = t.sim.spawn({
+    type: 'pickup', pos: { x: f.center.x + f.radius + 60, z: f.center.z },
+    vel: { x: 0, z: 0 }, radius: 4, alive: true, data: { kind: 'ore' },
   });
+  pod.pos.x = f.center.x; // drifted inside between ticks
+  t.sim.step();
+  assert.ok(rt.hitches[pod.id], 'a pickup inside the ring is latched');
+
+  const bandit = t.sim.spawn(makeShip({ x: f.center.x, z: f.center.z }));
+  t.sim.step();
+  assert.equal(rt.hitches[bandit.id], undefined, 'ships are never auto-caught — the ring is a parking tool');
 });
 
 test('killing the seed drops the ring field and frees what it held', () => {
-  withFlag(true, () => {
-    const t = boot();
-    const ent = deploySeedToActive(t);
-    const f = seedField(t);
-    const rt = t.state.fields;
-    const victim = t.sim.spawn(makeShip({ x: f.center.x, z: f.center.z }));
-    t.state.player.tether = { active: true, targetId: victim.id, phase: 'taut' };
-    t.sim.step();
-    assert.ok(rt.hitches[victim.id]);
+  const t = boot();
+  const ent = deploySeedToActive(t);
+  const f = seedField(t);
+  const rt = t.state.fields;
+  const victim = t.sim.spawn(makeShip({ x: f.center.x, z: f.center.z }));
+  t.state.player.tether = { active: true, targetId: victim.id, phase: 'taut' };
+  t.sim.step();
+  assert.ok(rt.hitches[victim.id]);
 
-    ent.alive = false;
-    t.sim.step();
-    assert.ok(seedField(t) == null, 'the kernel mirror retires with the seed');
-    assert.equal(rt.hitches[victim.id], undefined, 'the hitch dies with its anchor');
-  });
+  ent.alive = false;
+  t.sim.step();
+  assert.ok(seedField(t) == null, 'the kernel mirror retires with the seed');
+  assert.equal(rt.hitches[victim.id], undefined, 'the hitch dies with its anchor');
 });
 
 test('the lock holds against boost and lets go when the hitch is cut', async () => {
-  await withFlag(true, async () => {
+  await (async () => {
     const t = boot(SEED + 1, { withPhysics: true });
     t.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
     assert.equal(await t.physicsSys.prepareBackend(t.state), true, 'rapier initializes headless');
@@ -259,5 +230,5 @@ test('the lock holds against boost and lets go when the hitch is cut', async () 
     } finally {
       if (typeof t.physicsSys._disableSg02DynamicAuthority === 'function') t.physicsSys._disableSg02DynamicAuthority();
     }
-  });
+  })();
 });

@@ -4,7 +4,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { FRONTIER_ANCHORS } from '../src/data/frontierRegions/index.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { SECTOR_LAW_MACHINES, killMachinesForSector, killMachinePhase } from '../src/data/environmentalMachinery.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
@@ -16,49 +15,47 @@ import { resolveDeepFieldStructureRecipe } from '../src/render/deepFieldStructur
 import { travelVectorReadout } from '../src/ui/travelVectorHud.js';
 
 test('4242: ten thin sectors materialize their named rule on the approach and the actual field law changes the flown vector', () => {
-  const previous = FIELD_FLAGS.enabled; FIELD_FLAGS.enabled = true;
-  try {
-    assert.equal(SECTOR_LAW_MACHINES.length, 10);
-    for (const machine of SECTOR_LAW_MACHINES) {
-      const state = createGameState(4242), bus = createBus(), events = [], placed = [];
-      state.mode = 'flight'; state.world.currentSectorId = machine.sectorId;
-      const sector = SECTORS.find(s => s.id === machine.sectorId);
-      state.world.sectors[sector.id] = sector; state.world.activeSector = { dressing: [] };
-      const player = { id: 1, alive: true, type: 'ship', mass: 28, pos: {
-        x: machine.globalPos.x + machine.dir.x * 30 + machine.perp.x * 16,
-        z: machine.globalPos.z + machine.dir.z * 30 + machine.perp.z * 16 } };
-      state.playerId = 1; state.entities.set(1, player);
-      const fields = { rows: new Map(), registerEnvironmental(spec) { this.rows.set(spec.id, { ...spec }); },
-        updateExternal(id, patch) { Object.assign(this.rows.get(id), patch); },
-        hasExternal(id) { return this.rows.has(id); }, unregisterExternal(id) { this.rows.delete(id); } };
-      const worldOwner = { _spawnPlaceProp(active, def, placeId, pos, options) {
-        const entity = { id: 100 + placed.length, pos, data: { placeId }, ...options };
-        active.dressing.push(entity); placed.push(entity); return entity;
-      } };
-      for (const name of ['toast', 'sector:physicalLaw', 'environmentalMachinery:ensureAnvil']) bus.on(name, payload => events.push({ name, payload }));
-      const owner = Object.create(environmentalMachinery);
-      owner.init({ state, bus, registry: { get: name => name === 'fields' ? fields : name === 'world' ? worldOwner : null } });
-      try {
-        assert.equal(killMachinesForSector(machine.sectorId)[0], machine, 'default adapter chooses this rule');
-        const station = FRONTIER_ANCHORS[machine.sectorId].stations[0].pos;
-        assert.ok(Math.hypot(station.x - machine.localPos.x, station.z - machine.localPos.z) >= 500, 'port mouth remains clear');
-        let surge = null;
-        for (let t = 0; t < 60; t += 0.25) {
-          state.simTime = t; owner.update(0.25, state);
-          if (killMachinePhase(machine, t).phase === 'surge') { surge = fields.rows.get(machine.fields[0].id); break; }
-        }
-        assert.ok(surge?.strength > 0, `${machine.id} has a real surge within the first minute`);
-        const field = normalizeField({ ...surge, tag: 'environmental', durationS: Infinity });
-        const acceleration = sampleFieldAcceleration(player.pos, { x: 0, z: 0 }, [field], state.simTime,
-          { id: 1, type: 'ship', mass: 28, team: 0, marked: false }, { ax: 0, az: 0 });
-        assert.ok(Math.hypot(acceleration.ax, acceleration.az) > 0.1, `${machine.id} changes flight through the shared kernel`);
-        assert.equal(placed.length, 1); assert.equal(placed[0].name, machine.mouth.name);
-        assert.equal(events.filter(e => e.name === 'sector:physicalLaw').length, 1);
-        assert.ok(events.some(e => e.name === 'toast' && e.payload.text.includes(machine.mouth.name)));
-        bus.emit('sector:exit', {}); assert.equal(fields.rows.size, 0, 'no old-sector force survives departure');
-      } finally { owner.destroy(); }
-    }
-  } finally { FIELD_FLAGS.enabled = previous; }
+
+  assert.equal(SECTOR_LAW_MACHINES.length, 10);
+  for (const machine of SECTOR_LAW_MACHINES) {
+    const state = createGameState(4242), bus = createBus(), events = [], placed = [];
+    state.mode = 'flight'; state.world.currentSectorId = machine.sectorId;
+    const sector = SECTORS.find(s => s.id === machine.sectorId);
+    state.world.sectors[sector.id] = sector; state.world.activeSector = { dressing: [] };
+    const player = { id: 1, alive: true, type: 'ship', mass: 28, pos: {
+      x: machine.globalPos.x + machine.dir.x * 30 + machine.perp.x * 16,
+      z: machine.globalPos.z + machine.dir.z * 30 + machine.perp.z * 16 } };
+    state.playerId = 1; state.entities.set(1, player);
+    const fields = { rows: new Map(), registerEnvironmental(spec) { this.rows.set(spec.id, { ...spec }); },
+      updateExternal(id, patch) { Object.assign(this.rows.get(id), patch); },
+      hasExternal(id) { return this.rows.has(id); }, unregisterExternal(id) { this.rows.delete(id); } };
+    const worldOwner = { _spawnPlaceProp(active, def, placeId, pos, options) {
+      const entity = { id: 100 + placed.length, pos, data: { placeId }, ...options };
+      active.dressing.push(entity); placed.push(entity); return entity;
+    } };
+    for (const name of ['toast', 'sector:physicalLaw', 'environmentalMachinery:ensureAnvil']) bus.on(name, payload => events.push({ name, payload }));
+    const owner = Object.create(environmentalMachinery);
+    owner.init({ state, bus, registry: { get: name => name === 'fields' ? fields : name === 'world' ? worldOwner : null } });
+    try {
+      assert.equal(killMachinesForSector(machine.sectorId)[0], machine, 'default adapter chooses this rule');
+      const station = FRONTIER_ANCHORS[machine.sectorId].stations[0].pos;
+      assert.ok(Math.hypot(station.x - machine.localPos.x, station.z - machine.localPos.z) >= 500, 'port mouth remains clear');
+      let surge = null;
+      for (let t = 0; t < 60; t += 0.25) {
+        state.simTime = t; owner.update(0.25, state);
+        if (killMachinePhase(machine, t).phase === 'surge') { surge = fields.rows.get(machine.fields[0].id); break; }
+      }
+      assert.ok(surge?.strength > 0, `${machine.id} has a real surge within the first minute`);
+      const field = normalizeField({ ...surge, tag: 'environmental', durationS: Infinity });
+      const acceleration = sampleFieldAcceleration(player.pos, { x: 0, z: 0 }, [field], state.simTime,
+        { id: 1, type: 'ship', mass: 28, team: 0, marked: false }, { ax: 0, az: 0 });
+      assert.ok(Math.hypot(acceleration.ax, acceleration.az) > 0.1, `${machine.id} changes flight through the shared kernel`);
+      assert.equal(placed.length, 1); assert.equal(placed[0].name, machine.mouth.name);
+      assert.equal(events.filter(e => e.name === 'sector:physicalLaw').length, 1);
+      assert.ok(events.some(e => e.name === 'toast' && e.payload.text.includes(machine.mouth.name)));
+      bus.emit('sector:exit', {}); assert.equal(fields.rows.size, 0, 'no old-sector force survives departure');
+    } finally { owner.destroy(); }
+  }
 });
 
 test('4242: forced interdiction warns at jump start and the arrival hulls use that same bearing', () => {

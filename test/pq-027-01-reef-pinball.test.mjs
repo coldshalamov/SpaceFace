@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   PALLAS_REEF_CYCLE_S,
   PALLAS_REEF_FIELD,
@@ -84,8 +83,6 @@ function formatRow(row) {
 
 async function runReef({ simTime, ticks }) {
   const pose = playerPose();
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const mineMinePairs = new Set();
   const cascadePairs = new Set();
   const cascadedIds = new Set();
@@ -176,7 +173,6 @@ async function runReef({ simTime, ticks }) {
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 

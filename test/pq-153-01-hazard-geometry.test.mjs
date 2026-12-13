@@ -28,8 +28,7 @@ import {
   weatherScanScale,
   weatherVolumesForSector,
 } from '../src/data/environmentalMachinery.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { SECTOR_WAY_OF_LIFE, WAY_OF_LIFE_SECTOR_IDS } from '../src/data/sectorWayOfLife.js';
 import { zonesForSector, ZONE_TYPES } from '../src/data/sectorZones.js';
@@ -219,10 +218,6 @@ test('PQ-153.01 seed 15310 a blind reviewer names each sector from motion', LONG
   const labels = named.map((row) => row.label);
   assert.equal(new Set(labels).size, 6, 'no two sectors share a motion name');
 
-  const previousFields = FIELD_FLAGS.enabled;
-  const previousPlanet = PLANET_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  PLANET_FLAGS.enabled = true;
   const host = await bootRealPath({
     seed: SEED,
     systems: [
@@ -297,7 +292,5 @@ test('PQ-153.01 seed 15310 a blind reviewer names each sector from motion', LONG
     assert.equal(proof.backend, 'rapier-dynamic');
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
-    PLANET_FLAGS.enabled = previousPlanet;
   }
 });

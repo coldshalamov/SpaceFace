@@ -13,7 +13,6 @@ import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { SPECIALIST_PLANS, specialistPlanByEnemyId } from '../src/ai/specialistPlans.js';
 import { applySpecialistCounterplay } from '../src/ai/specialistCounterplay.js';
 import { fields } from '../src/systems/fields.js';
@@ -181,114 +180,108 @@ test('PB-TAC-A a pass that expires without contact is a miss, not a silent reset
 });
 
 test('PB-TAC-A SF-052 cutter and ghost alternate: no overlapping commits, breather after each', () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  try {
-    const sim = createSimulation({ seed: 35901, bus: createBus(), systems: [fields] });
-    const { state } = sim;
-    state.mode = 'flight';
-    state.input.actions = {};
-    const player = sim.spawn({
-      type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
-      rot: 0, radius: 12, hull: 200, hullMax: 200, flags: {}, data: {},
-    });
-    state.playerId = player.id;
-    const fieldsSys = sim.registry.get('fields');
-    state.input.aimWorld = { x: 220, z: 0 };
-    state.input.actions.deployWell = true;
-    sim.step();
-    assert.ok(fieldsSys._kernel.size >= 1, 'player well is parked');
+  const sim = createSimulation({ seed: 35901, bus: createBus(), systems: [fields] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.input.actions = {};
+  const player = sim.spawn({
+    type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    rot: 0, radius: 12, hull: 200, hullMax: 200, flags: {}, data: {},
+  });
+  state.playerId = player.id;
+  const fieldsSys = sim.registry.get('fields');
+  state.input.aimWorld = { x: 220, z: 0 };
+  state.input.actions.deployWell = true;
+  sim.step();
+  assert.ok(fieldsSys._kernel.size >= 1, 'player well is parked');
 
-    ensureCombatState(state);
-    const attachments = createAttachmentService({
-      state,
-      catalog: createCombatCatalog(),
-      helpers: { combatPhysics: { createAttachment: () => ({ id: 'joint:x' }), cutAttachment: () => true } },
-      bus: createBus(),
-    });
-    const rock = { id: 'rock', type: 'asteroid', alive: true, pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 } };
-    state.entities.set(rock.id, rock);
-    const line = attachments.create({
-      defId: 'tether_standard',
-      ownerId: player.id,
-      targetId: rock.id,
-      sourceWorld: { x: 0, z: 0 },
-      targetWorld: { x: 120, z: 0 },
-    });
-    assert.equal(line.ok, true, line.reason || 'line must exist');
-    player.data = player.data || {};
-    player.data.derived = player.data.derived || {};
+  ensureCombatState(state);
+  const attachments = createAttachmentService({
+    state,
+    catalog: createCombatCatalog(),
+    helpers: { combatPhysics: { createAttachment: () => ({ id: 'joint:x' }), cutAttachment: () => true } },
+    bus: createBus(),
+  });
+  const rock = { id: 'rock', type: 'asteroid', alive: true, pos: { x: 120, z: 0 }, vel: { x: 0, z: 0 } };
+  state.entities.set(rock.id, rock);
+  const line = attachments.create({
+    defId: 'tether_standard',
+    ownerId: player.id,
+    targetId: rock.id,
+    sourceWorld: { x: 0, z: 0 },
+    targetWorld: { x: 120, z: 0 },
+  });
+  assert.equal(line.ok, true, line.reason || 'line must exist');
+  player.data = player.data || {};
+  player.data.derived = player.data.derived || {};
 
-    const raider = { id: 'raider', alive: true, pos: { x: 40, z: 0 }, data: { lootTableId: 'tether_control_raider' } };
-    const ghost = { id: 'ghost', alive: true, pos: { x: 40, z: 0 }, data: { lootTableId: 'quiet_ghost' } };
-    state.entities.set(raider.id, raider);
-    state.entities.set(ghost.id, ghost);
+  const raider = { id: 'raider', alive: true, pos: { x: 40, z: 0 }, data: { lootTableId: 'tether_control_raider' } };
+  const ghost = { id: 'ghost', alive: true, pos: { x: 40, z: 0 }, data: { lootTableId: 'quiet_ghost' } };
+  state.entities.set(raider.id, raider);
+  state.entities.set(ghost.id, ghost);
 
-    // 1. The cutter commits on its telegraph — the ghost's fire window defers while the pass
-    // is committed, even though the well is squarely in disrupt range.
-    assert.equal(callCut(state, raider, 'spool_cue', 10, attachments), null);
-    assert.ok(raider.data._cutterCommit, 'cutter pass committed');
-    const ghostDeferred = applySpecialistCounterplay({
-      state, specialist: ghost, enemyId: 'quiet_ghost',
-      doctrinePhase: 'fire_window', tick: 12, attachments, fields: fieldsSys,
-    });
-    assert.equal(ghostDeferred, null, 'the ghost holds while the cutter pass is committed');
-    assert.ok(fieldsSys._kernel.size >= 1, 'the well survives the deferral');
+  // 1. The cutter commits on its telegraph — the ghost's fire window defers while the pass
+  // is committed, even though the well is squarely in disrupt range.
+  assert.equal(callCut(state, raider, 'spool_cue', 10, attachments), null);
+  assert.ok(raider.data._cutterCommit, 'cutter pass committed');
+  const ghostDeferred = applySpecialistCounterplay({
+    state, specialist: ghost, enemyId: 'quiet_ghost',
+    doctrinePhase: 'fire_window', tick: 12, attachments, fields: fieldsSys,
+  });
+  assert.equal(ghostDeferred, null, 'the ghost holds while the cutter pass is committed');
+  assert.ok(fieldsSys._kernel.size >= 1, 'the well survives the deferral');
 
-    // 2. The cutter lands; its breather still holds the ghost out.
-    const landing = callCut(state, raider, 'attach_window', 12, attachments);
-    assert.equal(landing && landing.verb, 'cut_line', 'the committed pass lands');
-    assert.equal(lineState(line.attachment.id, attachments), 'broken');
-    const ghostHeld = applySpecialistCounterplay({
-      state, specialist: ghost, enemyId: 'quiet_ghost',
-      doctrinePhase: 'fire_window', tick: 14, attachments, fields: fieldsSys,
-    });
-    assert.equal(ghostHeld, null, 'the landed cut reserves its breather');
-    assert.ok(fieldsSys._kernel.size >= 1);
+  // 2. The cutter lands; its breather still holds the ghost out.
+  const landing = callCut(state, raider, 'attach_window', 12, attachments);
+  assert.equal(landing && landing.verb, 'cut_line', 'the committed pass lands');
+  assert.equal(lineState(line.attachment.id, attachments), 'broken');
+  const ghostHeld = applySpecialistCounterplay({
+    state, specialist: ghost, enemyId: 'quiet_ghost',
+    doctrinePhase: 'fire_window', tick: 14, attachments, fields: fieldsSys,
+  });
+  assert.equal(ghostHeld, null, 'the landed cut reserves its breather');
+  assert.ok(fieldsSys._kernel.size >= 1);
 
-    // 3. Once the breather expires the ghost commits its own pass (SF-047: acquire at the
-    // charge telegraph, land after the working interval) and reserves its own breather.
-    const ghostAcquires = applySpecialistCounterplay({
-      state, specialist: ghost, enemyId: 'quiet_ghost',
-      doctrinePhase: 'charge_cue', tick: 56, attachments, fields: fieldsSys,
-    });
-    assert.equal(ghostAcquires, null, 'the ghost acquires at its telegraph');
-    const ghostFires = applySpecialistCounterplay({
-      state, specialist: ghost, enemyId: 'quiet_ghost',
-      doctrinePhase: 'fire_window', tick: 92, attachments, fields: fieldsSys,
-    });
-    assert.equal(ghostFires && ghostFires.verb, 'disrupt_field');
-    assert.ok(ghostFires.count >= 1);
-    assert.equal(fieldsSys._kernel.size, 0, 'the parked well is gone');
+  // 3. Once the breather expires the ghost commits its own pass (SF-047: acquire at the
+  // charge telegraph, land after the working interval) and reserves its own breather.
+  const ghostAcquires = applySpecialistCounterplay({
+    state, specialist: ghost, enemyId: 'quiet_ghost',
+    doctrinePhase: 'charge_cue', tick: 56, attachments, fields: fieldsSys,
+  });
+  assert.equal(ghostAcquires, null, 'the ghost acquires at its telegraph');
+  const ghostFires = applySpecialistCounterplay({
+    state, specialist: ghost, enemyId: 'quiet_ghost',
+    doctrinePhase: 'fire_window', tick: 92, attachments, fields: fieldsSys,
+  });
+  assert.equal(ghostFires && ghostFires.verb, 'disrupt_field');
+  assert.ok(ghostFires.count >= 1);
+  assert.equal(fieldsSys._kernel.size, 0, 'the parked well is gone');
 
-    // 4. Inside the ghost's breather a fresh cutter cannot even commit a pass.
-    const secondRock = { id: 'rock2', type: 'asteroid', alive: true, pos: { x: -120, z: 0 }, vel: { x: 0, z: 0 } };
-    state.entities.set(secondRock.id, secondRock);
-    const line2 = attachments.create({
-      defId: 'tether_standard',
-      ownerId: player.id,
-      targetId: secondRock.id,
-      sourceWorld: { x: 0, z: 0 },
-      targetWorld: { x: -120, z: 0 },
-    });
-    assert.equal(line2.ok, true, line2.reason || 'second line must exist');
-    raider.data = { lootTableId: 'tether_control_raider' };
+  // 4. Inside the ghost's breather a fresh cutter cannot even commit a pass.
+  const secondRock = { id: 'rock2', type: 'asteroid', alive: true, pos: { x: -120, z: 0 }, vel: { x: 0, z: 0 } };
+  state.entities.set(secondRock.id, secondRock);
+  const line2 = attachments.create({
+    defId: 'tether_standard',
+    ownerId: player.id,
+    targetId: secondRock.id,
+    sourceWorld: { x: 0, z: 0 },
+    targetWorld: { x: -120, z: 0 },
+  });
+  assert.equal(line2.ok, true, line2.reason || 'second line must exist');
+  raider.data = { lootTableId: 'tether_control_raider' };
 
-    assert.equal(callCut(state, raider, 'attach_window', 58, attachments), null,
-      'the cutter defers inside the ghost breather');
-    assert.equal(raider.data._cutterCommit, undefined, 'deferral is not a commitment');
-    assert.equal(lineState(line2.attachment.id, attachments), 'active');
+  assert.equal(callCut(state, raider, 'attach_window', 58, attachments), null,
+    'the cutter defers inside the ghost breather');
+  assert.equal(raider.data._cutterCommit, undefined, 'deferral is not a commitment');
+  assert.equal(lineState(line2.attachment.id, attachments), 'active');
 
-    // 5. After the breather (the ghost landed at 92, its lock runs to 152) the cutter commits
-    // and lands again — the alternation holds.
-    assert.equal(callCut(state, raider, 'attach_window', 153, attachments), null);
-    assert.ok(raider.data._cutterCommit, 'committed once the ghost breather expired');
-    const relanding = callCut(state, raider, 'attach_window', 155, attachments);
-    assert.equal(relanding && relanding.verb, 'cut_line');
-    assert.equal(lineState(line2.attachment.id, attachments), 'broken');
-  } finally {
-    FIELD_FLAGS.enabled = previous;
-  }
+  // 5. After the breather (the ghost landed at 92, its lock runs to 152) the cutter commits
+  // and lands again — the alternation holds.
+  assert.equal(callCut(state, raider, 'attach_window', 153, attachments), null);
+  assert.ok(raider.data._cutterCommit, 'committed once the ghost breather expired');
+  const relanding = callCut(state, raider, 'attach_window', 155, attachments);
+  assert.equal(relanding && relanding.verb, 'cut_line');
+  assert.equal(lineState(line2.attachment.id, attachments), 'broken');
 });
 
 test('PB-TAC-A the composed pincer encounter guarantees both specialists on separated bearings', () => {
@@ -320,7 +313,6 @@ function liveLine() {
     player: {},
     entities,
     entityList: [...entities.values()],
-    runtime: { features: {} },
     world: { currentSectorId: 'test-sector' },
   };
   ensureCombatState(state);

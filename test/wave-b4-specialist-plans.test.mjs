@@ -11,7 +11,7 @@ import {
   wardScreenTarget,
 } from '../src/ai/specialistCounterplay.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS, FIELD_MAX_ACTIVE } from '../src/data/fields.js';
+import { FIELD_MAX_ACTIVE } from '../src/data/fields.js';
 
 function specialist(id, x, extras = {}) {
   return {
@@ -189,8 +189,6 @@ test('a shot at the pack hits the warden, and the other specialists do not steal
 });
 
 test('a full player well cap still lets an anchor snare register', () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     const bus = createBus();
     const anchor = {
@@ -221,7 +219,6 @@ test('a full player well cap still lets an anchor snare register', () => {
     assert.ok(id, 'the anchor snare is not one of the player wells');
     assert.equal(kernel.has(id), true);
   } finally {
-    FIELD_FLAGS.enabled = previous;
     if (typeof fields.destroy === 'function') fields.destroy();
   }
 });

@@ -2,7 +2,6 @@ import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { FIELD_KINDS } from '../src/data/fields.js';
 import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -332,8 +331,6 @@ test('missing or partially throwing spawn helpers never debit or leave an orphan
 });
 
 test('anchored field owner unregisters a run structure field immediately at lifecycle teardown', () => {
-  const previousEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const state = { entities: new Map(), entityList: [], tick: 0, simTime: 0, fields: null };
   const entity = {
     id: 42,
@@ -360,13 +357,10 @@ test('anchored field owner unregisters a run structure field immediately at life
     fieldOwner._kernel?.clear?.();
     fieldOwner.state = null;
     fieldOwner.bus = null;
-    FIELD_FLAGS.enabled = previousEnabled;
   }
 });
 
 test('Repulsor Pylon cadence protects its team-zero pilot and arms the field without writing entity velocity', () => {
-  const previousEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const state = { run: makeRun(), playerId: 1, tick: 0, simTime: 0, entities: new Map(), entityList: [], fields: null };
   const player = { id: 1, type: 'ship', alive: true, collides: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 8, team: 0 };
   state.entities.set(player.id, player);
@@ -432,13 +426,10 @@ test('Repulsor Pylon cadence protects its team-zero pilot and arms the field wit
     fieldOwner._kernel?.clear?.();
     fieldOwner.state = null;
     fieldOwner.bus = null;
-    FIELD_FLAGS.enabled = previousEnabled;
   }
 });
 
 test('purchased Fortify Gravity Beacon and live Pylon pulse move real Rapier bodies through fields', async () => {
-  const previousEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const runDevice = async ({ seed, deviceId, socketId, offsetX, expectedSign, steps }) => {
     const state = createGameState(seed);
     state.run = makeRun({ credits: 1000, phase: 'draft' });
@@ -479,16 +470,12 @@ test('purchased Fortify Gravity Beacon and live Pylon pulse move real Rapier bod
     }
   };
 
-  try {
-    // SWARM-GRIND-01: the beacon's pull is annular now — the authored inner hold dead-zones
-    // r<=72, so the probe sits at 150 WU where the well's full-strength band actually runs.
-    await runDevice({ seed: 81201, deviceId: 'gravity_beacon', socketId: 'front-near',
-      offsetX: 150, expectedSign: -1, steps: 45 });
-    await runDevice({ seed: 81202, deviceId: 'repulsor_pylon', socketId: 'port-near',
-      offsetX: 65, expectedSign: 1, steps: 110 });
-  } finally {
-    FIELD_FLAGS.enabled = previousEnabled;
-  }
+  // SWARM-GRIND-01: the beacon's pull is annular now — the authored inner hold dead-zones
+  // r<=72, so the probe sits at 150 WU where the well's full-strength band actually runs.
+  await runDevice({ seed: 81201, deviceId: 'gravity_beacon', socketId: 'front-near',
+    offsetX: 150, expectedSign: -1, steps: 45 });
+  await runDevice({ seed: 81202, deviceId: 'repulsor_pylon', socketId: 'port-near',
+    offsetX: 65, expectedSign: 1, steps: 110 });
 });
 
 test('field ownership protects real fragile cargo spills and allies while still pulling unowned ore', () => {
@@ -841,8 +828,6 @@ test('an empty full-hull turret reload is paid once and fires again in the next 
 });
 
 test('four physical Fortify devices coexist and consecutive waves use the latched three-corridor arena', async () => {
-  const previousFieldsEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const state = createGameState(1919);
   state.run = makeRun({ credits: 1000 });
   const sim = createSimulation({ seed: 1919, state,
@@ -941,7 +926,6 @@ test('four physical Fortify devices coexist and consecutive waves use the latche
     assert.equal(fortify.getReadModel().structures.length, 0);
   } finally {
     sim.dispose();
-    FIELD_FLAGS.enabled = previousFieldsEnabled;
   }
 });
 

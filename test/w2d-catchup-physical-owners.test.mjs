@@ -14,8 +14,7 @@ import { aiPorts } from '../src/systems/aiPorts.js';
 import { planetRuntime } from '../src/systems/planetRuntime.js';
 import { fields } from '../src/systems/fields.js';
 import { world } from '../src/systems/world.js';
-import { PLANET_FLAGS, PLANET_SITE } from '../src/data/planets.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
+import { PLANET_SITE } from '../src/data/planets.js';
 
 test('physical-integration owners are table clocks; the AI decision stays a near clock', () => {
   assert.equal(getSystemClock('aiPorts'), SYSTEM_CLOCK.TABLE);
@@ -125,7 +124,7 @@ test('a destroyed hull is not thrust after the frame that killed it', () => {
 
 // ── Planet effects ────────────────────────────────────────────────────────────────────────────
 function planetHeatAfter(steps) {
-  PLANET_FLAGS.enabled = true; FIELD_FLAGS.enabled = true;
+
   const helpers = {};
   const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; }, upsertWorldRecord: world.upsertWorldRecord };
   const sim = createSimulation({ seed: 424213, helpers, systems: [worldRecords, fields, planetRuntime] });

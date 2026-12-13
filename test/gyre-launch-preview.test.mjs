@@ -17,7 +17,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { gyreSnare } from '../src/systems/gyreSnare.js';
 import { physics } from '../src/core/physics.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { powerHeld, powerPreviewPlan } from '../src/data/powerPreview.js';
 import { predictTrajectory, createTrajectoryBuffer, TRAJECTORY_BUDGET } from '../src/matter/aggregateTrajectory.js';
 
@@ -133,8 +132,6 @@ test('a target on the line is named, and the strike lands when the forecast says
 });
 
 test('a Pull well beside the path bends the forecast the way it bends the ball', async () => {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const t = await boot(77);
   try {
     t.rock(200, 0, 30, 8); t.rock(215, 10, 20, 6);
@@ -160,7 +157,7 @@ test('a Pull well beside the path bends the forecast the way it bends the ball',
     const f = { x: pts[2 + k * 2], z: pts[3 + k * 2] };
     assert.ok(Math.hypot(actual.x - f.x, actual.z - f.z) < 8,
       `bent forecast ${f.x.toFixed(0)},${f.z.toFixed(0)} vs actual ${actual.x.toFixed(0)},${actual.z.toFixed(0)}`);
-  } finally { FIELD_FLAGS.enabled = prev; t.cleanup(); }
+  } finally { t.cleanup(); }
 });
 
 // ── the pure predictor ──────────────────────────────────────────────────────────────────────────

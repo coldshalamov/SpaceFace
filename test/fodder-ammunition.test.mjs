@@ -13,7 +13,7 @@ import {
 } from '../src/ai/fodderCohort.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import { FIELD_DEFS, FIELD_FLAGS } from '../src/data/fields.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { combat } from '../src/systems/combat.js';
@@ -190,10 +190,8 @@ function fodderBody(id, { x, z, vx, vz }) {
 
 async function runResolveArm({ seed, mode }) {
   const physicsPlay = mode === 'physics';
-  const previousFields = FIELD_FLAGS.enabled;
   let host = null;
   try {
-    FIELD_FLAGS.enabled = physicsPlay;
     host = await bootRealPath({
       seed,
       systems: SYSTEMS,
@@ -284,7 +282,6 @@ async function runResolveArm({ seed, mode }) {
     };
   } finally {
     if (host) host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 
@@ -388,7 +385,7 @@ function hitShip(host, victim, { damage, damageType, impulse, tumbleTorque, weap
     }),
     origin: { kind: 'weapon', id: weaponId, weaponId },
   });
-  return host.withFeatures(apply);
+  return apply();
 }
 
 function nearestLive(ships, player) {

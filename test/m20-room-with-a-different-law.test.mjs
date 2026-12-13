@@ -8,7 +8,7 @@ import { createRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
-import { FIELD_FLAGS, FIELD_MAX_ACCEL } from '../src/data/fields.js';
+import { FIELD_MAX_ACCEL } from '../src/data/fields.js';
 import { POWERED_CONVEYOR_RULESET, POWERED_CONVEYOR_DEMO_TICKS,
   SURVIVAL_TRIAL_BY_RULESET } from '../src/data/survivalMutators.js';
 import { fields } from '../src/systems/fields.js';
@@ -156,8 +156,6 @@ test('M20 demonstration stays in wave_intro even when the ordinary intro receipt
 });
 
 test('M20 powered pulse moves the real workpiece through fields and Rapier; no rig is required', async () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const h = bootRoom({ withPhysics: true });
   const physicsSys = h.sim.registry.get('physics');
   try {
@@ -179,7 +177,6 @@ test('M20 powered pulse moves the real workpiece through fields and Rapier; no r
     h.arena.destroy();
     h.sim.registry.get('fields').newGame();
     h.sim.dispose();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 

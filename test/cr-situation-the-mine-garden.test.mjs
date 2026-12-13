@@ -11,7 +11,6 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { combat } from '../src/systems/combat.js';
 import { mines } from '../src/systems/mines.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
 import { GARDEN, podsAboard } from '../src/data/encounters/1204-the-mine-garden.js';
 
@@ -56,12 +55,6 @@ const outcomes = (h) => h.events.filter((e) => e.name === 'encounter:resolved'
   && e.p.shape === SHAPE).map((e) => e.p.outcome);
 const record = (h) => h.state.story.depthProgramEncounters.completed[SHAPE];
 
-function withFields(fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;   // shipped ON by the runtime profile; node leaves the Tier-B gate off
-  return Promise.resolve().then(fn).finally(() => { FIELD_FLAGS.enabled = prev; });
-}
-
 test('registered: a non-Helios minor situation with four engagements', () => {
   const enc = ENCOUNTERS[SHAPE];
   assert.ok(enc, 'the_mine_garden is in the catalog');
@@ -105,7 +98,7 @@ test('premise: real armed mines owned by the layer, pods inside the field, nothi
   } finally { h.host.dispose(); }
 });
 
-test('gravity Well through the input packet sweeps the pods (and the near mines) out to the freighter', () => withFields(async () => {
+test('gravity Well through the input packet sweeps the pods (and the near mines) out to the freighter', async () => {
   const h = await boot();
   try {
     const target = h.at(-40, 0);
@@ -126,7 +119,7 @@ test('gravity Well through the input packet sweeps the pods (and the near mines)
     assert.ok(h.events.some((e) => e.name === 'economy:grantCredits' && e.p.amount === GARDEN.pay * record(h).facts.aboard));
     assert.ok(h.events.some((e) => e.name === 'news:publish' && /GRAVITY WELL/.test(e.p.text)));
   } finally { h.host.dispose(); }
-}));
+});
 
 test('a hull flown into the field by throttle input snaps a real mine; flying on abandons the cargo and the next garden remembers', async () => {
   const h = await boot();

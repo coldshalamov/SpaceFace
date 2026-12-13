@@ -2,15 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { applySpecialistCounterplay } from '../src/ai/specialistCounterplay.js';
 import { SWARM_SPECIALIST_TUNING } from '../src/data/swarmSpecialists.js';
 
 for (const cause of ['disabled', 'stunned', 'hull']) {
   test(`the Anchor force owner stops ${cause} sources without waiting for another AI decision`, (t) => {
-    const enabled = FIELD_FLAGS.enabled;
-    FIELD_FLAGS.enabled = true;
-    t.after(() => { FIELD_FLAGS.enabled = enabled; });
     const bus = createBus();
     const owner = Object.create(fields);
     const anchor = { id: 71, type: 'ship', alive: true, team: 1, hull: 100,

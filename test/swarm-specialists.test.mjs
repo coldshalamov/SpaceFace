@@ -6,7 +6,6 @@ import { applySpecialistCounterplay } from '../src/ai/specialistCounterplay.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { SWARM_SPECIALIST_TUNING } from '../src/data/swarmSpecialists.js';
 import { swarmRoundPreview } from '../src/data/swarmLadder.js';
 import { hintTextFor } from '../src/systems/survivalAnnounce.js';
@@ -120,8 +119,6 @@ test('Jackal freezes a three-mine wake at its telegraph and uses physical mine l
 });
 
 test('Swarm Anchor begins disarmed, interrupts on displacement, and releases at wave end', () => {
-  const prior = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const bus = createBus();
   const anchor = { id: 71, type: 'ship', alive: true, team: 1, pos: { x: 300, z: 0 },
     data: { runCohort: 'survival', runWave: 22, enemyTypeId: 'field_anchor_controller',
@@ -180,6 +177,5 @@ test('Swarm Anchor begins disarmed, interrupts on displacement, and releases at 
   } finally {
     for (const off of fields._lifecycleUnsubs || []) if (typeof off === 'function') off();
     fields._lifecycleUnsubs = [];
-    FIELD_FLAGS.enabled = prior;
   }
 });

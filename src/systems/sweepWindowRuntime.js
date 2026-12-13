@@ -2,7 +2,6 @@
 // Live references deliberately do not survive Continue: the director owns durable
 // started/seen/receipts and drops interrupted encounters without paying them.
 import { compileVignette } from './vignetteInterpreter.js';
-import { fieldsFlag } from '../data/fields.js';
 import {
   METRONOME_FIELD, METRONOME_GLOBAL_POS, METRONOME_PERIOD_S,
   pointInsideMetronomeBeam, metronomeBeamEtaAt,
@@ -23,7 +22,7 @@ const distance = (a, b) => finite(a) && finite(b) ? Math.hypot(a.x - b.x, a.z - 
 
 export function sweepWindowFieldReady(registry) {
   const fields = registry?.get?.('fields');
-  return fieldsFlag('enabled') && fields?.hasExternal?.(METRONOME_FIELD.id) === true;
+  return fields?.hasExternal?.(METRONOME_FIELD.id) === true;
 }
 export function sweepWindowAdmission(state, registry, player) {
   return state?.world?.currentSectorId === 'sector_eris_margin'

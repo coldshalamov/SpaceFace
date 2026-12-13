@@ -3,7 +3,6 @@ import test from 'node:test';
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
 import { VESTA_ORE_WINNOW as machine, vestaWinnowPhase } from '../src/data/environmentalMachinery.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { fields } from '../src/systems/fields.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
@@ -13,8 +12,6 @@ const point = (x, z = 0) => ({ x: machine.globalPos.x + x, z: machine.globalPos.
 const playerSpec = { hullId: 'ship_kestrel', pos: point(-260), isPlayer: true };
 
 test('winnow gathers then discharges real loose ore and hulls without draining hull', async () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const host = await bootRealPath({ seed: 4242,
     systems: ['actions', 'flightV3', environmentalMachinery, fields, 'physics', terrainAnchors],
     hulls: [playerSpec],
@@ -46,12 +43,10 @@ test('winnow gathers then discharges real loose ore and hulls without draining h
     assert.ok(ore.vel.x > 40, 'the gathered ore is thrown by the same discharge');
     assert.equal(host.proof().backend, 'rapier-dynamic');
     console.log(`Vesta winnow seed=4242 ore discharge=${ore.vel.x.toFixed(1)} WU/s hull=${rider.vel.x.toFixed(1)} WU/s`);
-  } finally { host.dispose(); FIELD_FLAGS.enabled = previous; }
+  } finally { host.dispose(); }
 });
 
 test('ordinary Vesta sector entry places the winnow at an existing seam, with safe windows and no duplicate banks', async () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const helios = SECTORS.find((row) => row.id === 'sector_helios_prime');
   const sector = SECTORS.find((row) => row.id === machine.sectorId);
   assert.ok(helios.neighbors.includes(sector.id), 'Vesta is directly reachable from the opening sector');
@@ -106,5 +101,5 @@ test('ordinary Vesta sector entry places the winnow at an existing seam, with sa
     host.state.mode = 'flight';
     machineOwner.update(1 / 60, host.state);
     assert.equal(host.state.world.activeSector.dressing.length, count, 'starter jaw also survives docking without duplication');
-  } finally { host.dispose(); FIELD_FLAGS.enabled = previous; }
+  } finally { host.dispose(); }
 });

@@ -20,7 +20,7 @@ import {
   killMachinesForSector,
   pointInsideKillMachine,
 } from '../src/data/environmentalMachinery.js';
-import { FIELD_ESCAPE_BOOST_ACCEL, FIELD_FLAGS } from '../src/data/fields.js';
+import { FIELD_ESCAPE_BOOST_ACCEL } from '../src/data/fields.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { SKER_GATEMOUTH_WICK_ORIGIN } from '../src/data/opticStructures.js';
 import { SECTOR_ZONES } from '../src/data/sectorZones.js';
@@ -264,8 +264,6 @@ test('a Sker visit places the baler shell once per visit, and never outside Sker
     sites: { worldOrder: [], worldById: {} },
   };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({
       state,
@@ -309,6 +307,5 @@ test('a Sker visit places the baler shell once per visit, and never outside Sker
     assert.equal(placed.length, 2, 'still once per visit on the return');
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { hazardLanguageFor } from '../src/data/hazardLanguage.js';
 import {
   PALLAS_REEF_CYCLE_S,
@@ -92,7 +91,6 @@ function formatRow(row) {
   return [
     `PQ-027.01 seed=${SEED}`,
     `phase=${row.phase}`,
-    `fields=${row.fieldsEnabled}`,
     `mines=${row.mineCount}`,
     `cascaded=${row.cascadedMines}`,
     `cascadePairs=${row.cascadePairs}`,
@@ -108,22 +106,16 @@ function formatRow(row) {
 async function runReef({
   simTime,
   ticks,
-  fieldsEnabled = true,
   freezeTime = true,
   playerInVolume = false,
 } = {}) {
   const pose = playerInVolume ? insidePose() : spectatorPose();
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = fieldsEnabled;
   const mineMinePairs = new Set();
   const cascadePairs = new Set();
   const cascadedIds = new Set();
   let hazardEnter = 0;
-  // Runtime steps reseed process flag maps from the frozen profile; holding the flag
-  // off for a before-run needs the process map left alone (see pq-027-00).
   const host = await bootRealPath({
     seed: SEED,
-    seedProcessMaps: fieldsEnabled,
     systems: [
       'actions',
       'flightV3',
@@ -206,7 +198,6 @@ async function runReef({
     const phaseAt = freezeTime ? simTime : host.state.simTime;
     return {
       phase: pallasReefPhase(freezeTime ? simTime : phaseAt).phase,
-      fieldsEnabled,
       mineCount: finalMines.length,
       speeds,
       carried,
@@ -220,22 +211,9 @@ async function runReef({
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 
-test('PQ-027.01 before: fields off, the reef string does not cascade', LONG, async () => {
-  const result = await runReef({
-    simTime: surgeSimTime(),
-    ticks: SURGE_TICKS,
-    fieldsEnabled: false,
-  });
-  console.log(formatRow(result));
-  assert.equal(result.proof.backend, 'rapier-dynamic', 'before stays on Rapier');
-  assert.equal(result.cascadedMines, 0, 'without the current the mines are furniture');
-  assert.equal(result.cascadePairs, 0, 'before: no pinball');
-  assert.equal(result.carried, 0, 'before: nothing rides');
-});
 
 test('PQ-027.01 a shoved reef mine pinballs the Pallas string', LONG, async () => {
   const language = hazardLanguageFor('debris_current');

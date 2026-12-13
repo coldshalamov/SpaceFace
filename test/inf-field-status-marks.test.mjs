@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { PINNED_STATUS_ID, UNMOORED_STATUS_ID } from '../src/data/combatDefs.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { actions } from '../src/systems/actions.js';
 import { fields } from '../src/systems/fields.js';
 import {
@@ -32,25 +31,19 @@ function ship(id, x, z, team) {
 }
 
 function deployField(action) {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  try {
-    const sim = createSimulation({ seed: 4242, bus: createBus(), systems: [actions, fields] });
-    const { state } = sim;
-    state.mode = 'flight';
-    state.input.actions = {};
-    const player = sim.spawn(ship(1, 0, 0, 0));
-    const target = sim.spawn(ship(2, action === 'deployWell' ? 300 : 60, action === 'deployWell' ? 80 : 0, 1));
-    state.playerId = player.id;
-    state.input.aimWorld = { x: target.pos.x, z: 0 };
-    state.input.actions[action] = true;
-    sim.step();
-    sim.step();
-    for (let i = 0; i < 40; i++) sim.step();
-    return { sim, state, player, target };
-  } finally {
-    FIELD_FLAGS.enabled = previous;
-  }
+  const sim = createSimulation({ seed: 4242, bus: createBus(), systems: [actions, fields] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.input.actions = {};
+  const player = sim.spawn(ship(1, 0, 0, 0));
+  const target = sim.spawn(ship(2, action === 'deployWell' ? 300 : 60, action === 'deployWell' ? 80 : 0, 1));
+  state.playerId = player.id;
+  state.input.aimWorld = { x: target.pos.x, z: 0 };
+  state.input.actions[action] = true;
+  sim.step();
+  sim.step();
+  for (let i = 0; i < 40; i++) sim.step();
+  return { sim, state, player, target };
 }
 
 test('a body resident in a Repulsor is unmoored and the collector hands the presentation an UNMOORED record', () => {

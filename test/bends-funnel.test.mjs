@@ -11,7 +11,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
-import { FIELD_FLAGS, FIELD_KINDS, FIELD_DEFS } from '../src/data/fields.js';
+import { FIELD_KINDS, FIELD_DEFS } from '../src/data/fields.js';
 import { fieldAffectsBody } from '../src/core/fields/fieldKernel.js';
 import { launchPlow, plowFieldExclusionIds } from '../src/systems/plow.js';
 import { createRockCoreSystem } from '../src/systems/rockCore.js';
@@ -26,8 +26,6 @@ function spawn(sim, type, x, z = 0, data = {}) {
 }
 
 test('live route: Pull funnels a rock into the Plow once, the scoop owns it while held, launch exits clean', async () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({ seed: 4242, bus: createBus(), systems: [fields, physics], updateOrder: [fields, physics] });
   const physicsSys = sim.registry.get('physics');
   const fieldsSys = sim.registry.get('fields');
@@ -105,7 +103,6 @@ test('live route: Pull funnels a rock into the Plow once, the scoop owns it whil
   } finally {
     physicsSys._disableSg02DynamicAuthority();
     sim.bus.clear();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 

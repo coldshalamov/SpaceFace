@@ -8,7 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { FIELD_DEFS, FIELD_KINDS, WELL_GRIND, fieldsFlag, FIELD_FLAGS } from '../src/data/fields.js';
+import { FIELD_DEFS, FIELD_KINDS, WELL_GRIND } from '../src/data/fields.js';
 import { createFieldKernel, normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { fields, FIELD_VELOCITY_TERM_TYPES } from '../src/systems/fields.js';
 
@@ -157,11 +157,6 @@ test('grind is CONSECUTIVE contact, and the ledger drops a pair the moment it se
   state.tick += 1;
   system._detectWellGrind(state);
   assert.equal(system._grindPairs.size, 0, 'a pair that separated is dropped');
-});
-
-test('the field system stays a strict no-op under node unless a bench opts in', () => {
-  assert.equal(fieldsFlag('enabled'), FIELD_FLAGS.enabled,
-    'the golden-safety gate is read at call time, never cached');
 });
 
 function body(id, x, z) {

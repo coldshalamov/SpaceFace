@@ -7,7 +7,6 @@ import { mining } from '../src/systems/mining.js';
 import { scanner, playerSensorBlock } from '../src/systems/scanner.js';
 import { bandRadio } from '../src/systems/bandRadio.js';
 import { TUNABLE_BAND_CHANNEL_IDS } from '../src/data/bandRadio.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { SEASONAL_WEATHER_VOLUMES, weatherPhase, weatherScanScale } from '../src/data/environmentalMachinery.js';
 import { weatherSeasonAt, weatherForecast } from '../src/data/seasonalWeather.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
@@ -47,21 +46,19 @@ test('sector seasons and thirty-second forecasts survive the saved clock without
 });
 
 test('solar wind uses the real field owner and delivers physical impulses to ship and towed cargo', () => {
-  const previous = FIELD_FLAGS.enabled; FIELD_FLAGS.enabled = true;
-  try {
-    const volume = SEASONAL_WEATHER_VOLUMES.find(v => v.role === 'solar_wind');
-    const { sim, state, p, owner } = boot(volume);
-    const cargo = sim.spawn({ type: 'payload', team: null, pos: at(volume, 110), vel: { x: 0, z: 0 }, radius: 8, mass: 140,
-      physicsBody: { dynamic: true, mass: 140, radius: 8, shape: 'ball' }, data: { masslineTetherable: true } });
-    state.player.tether = { active: true, targetId: cargo.id };
-    owner._updateWeather(state);
-    sim.registry.get('fields').update(1 / 60, state);
-    for (const entity of [p, cargo]) {
-      const command = consumePhysicsCommand(entity);
-      assert.ok(command?.impulses.some(i => Math.hypot(i.x, i.z) > 0), `${entity.type} must receive real force`);
-    }
-    assert.equal(state.player.tether.targetId, cargo.id);
-  } finally { FIELD_FLAGS.enabled = previous; }
+
+  const volume = SEASONAL_WEATHER_VOLUMES.find(v => v.role === 'solar_wind');
+  const { sim, state, p, owner } = boot(volume);
+  const cargo = sim.spawn({ type: 'payload', team: null, pos: at(volume, 110), vel: { x: 0, z: 0 }, radius: 8, mass: 140,
+    physicsBody: { dynamic: true, mass: 140, radius: 8, shape: 'ball' }, data: { masslineTetherable: true } });
+  state.player.tether = { active: true, targetId: cargo.id };
+  owner._updateWeather(state);
+  sim.registry.get('fields').update(1 / 60, state);
+  for (const entity of [p, cargo]) {
+    const command = consumePhysicsCommand(entity);
+    assert.ok(command?.impulses.some(i => Math.hypot(i.x, i.z) > 0), `${entity.type} must receive real force`);
+  }
+  assert.equal(state.player.tether.targetId, cargo.id);
 });
 
 test('ion surge blocks the production sensor gate and pulse; clear restores scanning', () => {
@@ -79,36 +76,34 @@ test('ion surge blocks the production sensor gate and pulse; clear restores scan
 });
 
 test('meteor shower bodies move, collide and mine through ordinary mining; partial ore and spent lots survive reload', () => {
-  const previous = FIELD_FLAGS.enabled; FIELD_FLAGS.enabled = true;
-  try {
-    const volume = SEASONAL_WEATHER_VOLUMES.find(v => v.role === 'meteor_shower');
-    const { sim, state, owner } = boot(volume, [environmentalMachinery, mining]);
-    owner._updateWeather(state);
-    const rocks = state.entityList.filter(e => e.data?.weatherMeteorKey);
-    assert.equal(rocks.length, 3);
-    assert.ok(rocks.every(e => e.collides && e.physicsBody.dynamic && Math.hypot(e.vel.x, e.vel.z) >= 70));
-    const miner = sim.registry.get('mining');
-    const rock = rocks[0];
-    const released = miner.applyMining(rock.id, 100, 0.6, state.playerId);
-    assert.ok(released > 0);
-    assert.ok(state.entityList.some(e => e.type === 'pickup') || Object.values(state.player.cargo?.items || {}).some(qty => qty > 0), 'ordinary mining releases valuable ore to the hold or physical pickups');
-    owner._updateWeather(state);
-    const remaining = rock.data.oreHP;
-    assert.ok(remaining > 0 && remaining < 180);
-    const savedDiscovery = JSON.parse(JSON.stringify(state.world.discovery));
-    for (const r of rocks) { state.entities.delete(r.id); state.entityList.splice(state.entityList.indexOf(r), 1); }
-    state.world.discovery = savedDiscovery;
-    owner._updateWeather(state);
-    const restored = state.entityList.find(e => e.data?.weatherMeteorKey === rock.data.weatherMeteorKey);
-    assert.equal(restored.data.oreHP, remaining);
-    miner.applyMining(restored.id, 1000, 1, state.playerId);
-    owner._updateWeather(state);
-    const savedAfterMining = JSON.parse(JSON.stringify(state.world.discovery));
-    state.entities.delete(restored.id); state.entityList.splice(state.entityList.indexOf(restored), 1);
-    state.world.discovery = savedAfterMining;
-    owner._updateWeather(state);
-    assert.equal(state.entityList.some(e => e.data?.weatherMeteorKey === restored.data.weatherMeteorKey), false, 'a spent lot never remints ore');
-  } finally { FIELD_FLAGS.enabled = previous; }
+
+  const volume = SEASONAL_WEATHER_VOLUMES.find(v => v.role === 'meteor_shower');
+  const { sim, state, owner } = boot(volume, [environmentalMachinery, mining]);
+  owner._updateWeather(state);
+  const rocks = state.entityList.filter(e => e.data?.weatherMeteorKey);
+  assert.equal(rocks.length, 3);
+  assert.ok(rocks.every(e => e.collides && e.physicsBody.dynamic && Math.hypot(e.vel.x, e.vel.z) >= 70));
+  const miner = sim.registry.get('mining');
+  const rock = rocks[0];
+  const released = miner.applyMining(rock.id, 100, 0.6, state.playerId);
+  assert.ok(released > 0);
+  assert.ok(state.entityList.some(e => e.type === 'pickup') || Object.values(state.player.cargo?.items || {}).some(qty => qty > 0), 'ordinary mining releases valuable ore to the hold or physical pickups');
+  owner._updateWeather(state);
+  const remaining = rock.data.oreHP;
+  assert.ok(remaining > 0 && remaining < 180);
+  const savedDiscovery = JSON.parse(JSON.stringify(state.world.discovery));
+  for (const r of rocks) { state.entities.delete(r.id); state.entityList.splice(state.entityList.indexOf(r), 1); }
+  state.world.discovery = savedDiscovery;
+  owner._updateWeather(state);
+  const restored = state.entityList.find(e => e.data?.weatherMeteorKey === rock.data.weatherMeteorKey);
+  assert.equal(restored.data.oreHP, remaining);
+  miner.applyMining(restored.id, 1000, 1, state.playerId);
+  owner._updateWeather(state);
+  const savedAfterMining = JSON.parse(JSON.stringify(state.world.discovery));
+  state.entities.delete(restored.id); state.entityList.splice(state.entityList.indexOf(restored), 1);
+  state.world.discovery = savedAfterMining;
+  owner._updateWeather(state);
+  assert.equal(state.entityList.some(e => e.data?.weatherMeteorKey === restored.data.weatherMeteorKey), false, 'a spent lot never remints ore');
 });
 
 test('a tuned Band speaks the seasonal forecast through its existing voice arbiter', () => {

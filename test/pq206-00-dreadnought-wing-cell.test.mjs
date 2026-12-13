@@ -42,11 +42,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { applyCombatLabSetup } from '../src/ui/sandbox/sandboxSetup.js';
 import { COMBAT_LAB_STARTER_PACKAGES, COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { validateCombatLabSetup } from '../src/contracts/combatLabSetupSchema.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import {
-  snapshotFeatureMaps, applyFeatureConfigToMaps, restoreFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { stationServices } from '../src/systems/stationServices.js';
 import { difficultyDirector } from '../src/systems/difficultyDirector.js';
@@ -111,8 +107,6 @@ function press(inputSys, codes) {
 
 /** Boot the audited dreadnought 2v2 cell on the real production runtime and step it to resolution. */
 async function runDreadnoughtWingCell(seed) {
-  const prevFieldsEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const events = [];
   const raw = createBus();
   let stateRef = null;
@@ -155,10 +149,8 @@ async function runDreadnoughtWingCell(seed) {
   const inputSys = runtime.getSystem('input');
   const physicsSys = runtime.getSystem('physics');
 
-  const previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime.config.features);
   let spawned; let arena;
-  try {
+  {
     unlockAllTech(state.player, shipsSys, economySys);
     const starter = COMBAT_LAB_STARTER_PACKAGES.find((s) => s.id === LOADOUT_ID);
     arena = COMBAT_LAB_ARENAS.find((a) => a.id === ARENA_ID);
@@ -180,8 +172,6 @@ async function runDreadnoughtWingCell(seed) {
       setup.value,
     );
     if (!fitReceipt || fitReceipt.notFitted.length !== 0) throw new Error('loadout did not fit');
-  } finally {
-    restoreFeatureMaps(previousFlags);
   }
 
   // The wing: one bench-pattern ally, two dreadnoughts, stamped exactly like the bench cells.
@@ -326,7 +316,6 @@ async function runDreadnoughtWingCell(seed) {
     finalVitals, allyState,
   };
   runtime.dispose();
-  FIELD_FLAGS.enabled = prevFieldsEnabled;
   return result;
 }
 

@@ -19,7 +19,6 @@ import {
   FIELD_DEFS,
   FIELD_ESCAPES,
   FIELD_ESCAPE_BOOST_ACCEL,
-  FIELD_FLAGS,
   FIELD_KINDS,
   POWER_ROSTER,
   fieldEscapeOf,
@@ -28,23 +27,6 @@ import {
 const SEED = 14702;
 const BOOST = FIELD_ESCAPE_BOOST_ACCEL;
 const DT = SIM_DT;
-
-function withFlag(on, fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = on;
-  let result;
-  try {
-    result = fn();
-  } catch (err) {
-    FIELD_FLAGS.enabled = prev;
-    throw err;
-  }
-  if (result && typeof result.then === 'function') {
-    return result.finally(() => { FIELD_FLAGS.enabled = prev; });
-  }
-  FIELD_FLAGS.enabled = prev;
-  return result;
-}
 
 function boot(seed = SEED, opts = {}) {
   const sim = createSimulation({
@@ -220,28 +202,26 @@ test('WELL escape is Boost out — player leaves the ring', () => {
 });
 
 test('REPULSOR escape is Cut the emitter — field gone the same tick', () => {
-  withFlag(true, () => {
-    const t = boot(SEED + 1);
-    t.player.pos.x = 20;
-    t.player.pos.z = 0;
-    const planted = t.fieldsSys.plantField(t.state, {
-      defKey: 'repulsor',
-      center: { x: 0, z: 0 },
-      tag: 'npc',
-    });
-    assert.ok(planted && planted.emitterId, 'hostile plow has a shootable emitter');
-    const emitter = t.state.entities.get(planted.emitterId);
-    assert.ok(emitter && emitter.alive);
-    assert.equal(t.fieldsSys._kernel.has(planted.fieldId), true);
-    assert.ok(fieldContainsPoint(t.fieldsSys._kernel.get(planted.fieldId), t.player.pos.x, t.player.pos.z),
-      'start overlapped with the plow');
-    emitter.alive = false;
-    t.sim.step();
-    const timeS = DT;
-    assert.equal(t.fieldsSys._kernel.has(planted.fieldId), false, 'cut emitter unregisters the same tick');
-    assert.equal(emitter.alive, false);
-    printEscape('repulsor', FIELD_ESCAPES.repulsor.verb, timeS);
+  const t = boot(SEED + 1);
+  t.player.pos.x = 20;
+  t.player.pos.z = 0;
+  const planted = t.fieldsSys.plantField(t.state, {
+    defKey: 'repulsor',
+    center: { x: 0, z: 0 },
+    tag: 'npc',
   });
+  assert.ok(planted && planted.emitterId, 'hostile plow has a shootable emitter');
+  const emitter = t.state.entities.get(planted.emitterId);
+  assert.ok(emitter && emitter.alive);
+  assert.equal(t.fieldsSys._kernel.has(planted.fieldId), true);
+  assert.ok(fieldContainsPoint(t.fieldsSys._kernel.get(planted.fieldId), t.player.pos.x, t.player.pos.z),
+    'start overlapped with the plow');
+  emitter.alive = false;
+  t.sim.step();
+  const timeS = DT;
+  assert.equal(t.fieldsSys._kernel.has(planted.fieldId), false, 'cut emitter unregisters the same tick');
+  assert.equal(emitter.alive, false);
+  printEscape('repulsor', FIELD_ESCAPES.repulsor.verb, timeS);
 });
 
 test('CONE escape is Sidestep — player leaves the wedge', () => {
@@ -284,45 +264,43 @@ test('SKIM escape is Out-mass — Hitch-mass body leaves the sheet', () => {
 });
 
 test('SEED escape is Cut the hitch — Hitch-mass body is free', () => {
-  withFlag(true, () => {
-    const t = boot(SEED + 4);
-    t.player.pos.x = 16;
-    t.player.pos.z = 0;
-    const planted = t.fieldsSys.plantField(t.state, {
-      defKey: 'seed',
-      center: { x: 0, z: 0 },
-      tag: 'npc',
-    });
-    assert.ok(planted && planted.emitterId);
-    t.fieldsSys.latchFieldHitch(t.state, t.player.id, planted.fieldId);
-    t.sim.step();
-    const field = t.fieldsSys._kernel.get(planted.fieldId);
-    assert.ok(fieldContainsPoint(field, t.player.pos.x, t.player.pos.z), 'start locked in the ring');
-    const lockedProfile = fieldBodyProfile(t.player, t.state);
-    assert.equal(String(lockedProfile.hitchedTo), String(planted.emitterId));
-    const stillHeld = integrateFieldEscape(
-      { x: t.player.pos.x, z: t.player.pos.z },
-      { x: 0, z: 0 },
-      [field],
-      lockedProfile,
-      { extraAccel: { x: BOOST, z: 0 }, maxTimeS: 3 },
-    );
-    assert.equal(stillHeld.free, false, 'boost cannot beat the hitch lock');
-    const cutAt = t.state.simTime;
-    assert.equal(t.fieldsSys.cutFieldHitch(t.state, t.player.id), true);
-    const freedProfile = fieldBodyProfile(t.player, t.state);
-    assert.equal(freedProfile.hitchedTo, null);
-    const freed = integrateFieldEscape(
-      { x: t.player.pos.x, z: t.player.pos.z },
-      { x: 0, z: 0 },
-      [field],
-      freedProfile,
-      { extraAccel: { x: BOOST, z: 0 }, maxTimeS: 4 },
-    );
-    assert.equal(freed.free, true, 'Cut the hitch lets the Hitch leave the lock-ring');
-    const timeS = (t.state.simTime - cutAt) + freed.timeS;
-    printEscape('seed', FIELD_ESCAPES.seed.verb, timeS);
+  const t = boot(SEED + 4);
+  t.player.pos.x = 16;
+  t.player.pos.z = 0;
+  const planted = t.fieldsSys.plantField(t.state, {
+    defKey: 'seed',
+    center: { x: 0, z: 0 },
+    tag: 'npc',
   });
+  assert.ok(planted && planted.emitterId);
+  t.fieldsSys.latchFieldHitch(t.state, t.player.id, planted.fieldId);
+  t.sim.step();
+  const field = t.fieldsSys._kernel.get(planted.fieldId);
+  assert.ok(fieldContainsPoint(field, t.player.pos.x, t.player.pos.z), 'start locked in the ring');
+  const lockedProfile = fieldBodyProfile(t.player, t.state);
+  assert.equal(String(lockedProfile.hitchedTo), String(planted.emitterId));
+  const stillHeld = integrateFieldEscape(
+    { x: t.player.pos.x, z: t.player.pos.z },
+    { x: 0, z: 0 },
+    [field],
+    lockedProfile,
+    { extraAccel: { x: BOOST, z: 0 }, maxTimeS: 3 },
+  );
+  assert.equal(stillHeld.free, false, 'boost cannot beat the hitch lock');
+  const cutAt = t.state.simTime;
+  assert.equal(t.fieldsSys.cutFieldHitch(t.state, t.player.id), true);
+  const freedProfile = fieldBodyProfile(t.player, t.state);
+  assert.equal(freedProfile.hitchedTo, null);
+  const freed = integrateFieldEscape(
+    { x: t.player.pos.x, z: t.player.pos.z },
+    { x: 0, z: 0 },
+    [field],
+    freedProfile,
+    { extraAccel: { x: BOOST, z: 0 }, maxTimeS: 4 },
+  );
+  assert.equal(freed.free, true, 'Cut the hitch lets the Hitch leave the lock-ring');
+  const timeS = (t.state.simTime - cutAt) + freed.timeS;
+  printEscape('seed', FIELD_ESCAPES.seed.verb, timeS);
 });
 
 test('out-mass hitchMass is visible on the live body profile', () => {
@@ -335,14 +313,12 @@ test('out-mass hitchMass is visible on the live body profile', () => {
 });
 
 test('planted hostile fields do not eat the player well cooldown', () => {
-  withFlag(true, () => {
-    const t = boot(SEED + 6);
-    const planted = t.fieldsSys.plantField(t.state, { defKey: 'well', center: { x: 80, z: 0 } });
-    const emitter = t.state.entities.get(planted.emitterId);
-    emitter.alive = false;
-    t.sim.step();
-    assert.equal(t.state.fields.cooldowns.well, 0);
-  });
+  const t = boot(SEED + 6);
+  const planted = t.fieldsSys.plantField(t.state, { defKey: 'well', center: { x: 80, z: 0 } });
+  const emitter = t.state.entities.get(planted.emitterId);
+  emitter.alive = false;
+  t.sim.step();
+  assert.equal(t.state.fields.cooldowns.well, 0);
 });
 
 test('kernel plant register preserves lockStrength for seed', () => {
@@ -354,7 +330,7 @@ test('kernel plant register preserves lockStrength for seed', () => {
 });
 
 test('WELL live body Boost out through a planted ring', async () => {
-  await withFlag(true, async () => {
+  await (async () => {
     const trapped = await bootPhysics(SEED + 10, { pos: { x: 50, z: 0 } });
     const plantedTrap = trapped.fieldsSys.plantField(trapped.state, {
       defKey: 'well',
@@ -381,11 +357,11 @@ test('WELL live body Boost out through a planted ring', async () => {
     assert.equal(freed.free, true, 'Boost out must leave the live ring');
     printEscape('well', FIELD_ESCAPES.well.verb, freed.timeS);
     t.cleanup();
-  });
+  })();
 });
 
 test('CONE live body Sidestep through a planted wedge', async () => {
-  await withFlag(true, async () => {
+  await (async () => {
     const trapped = await bootPhysics(SEED + 12, { pos: { x: 50, z: 22 } });
     const plantedTrap = trapped.fieldsSys.plantField(trapped.state, {
       defKey: 'cone',
@@ -412,11 +388,11 @@ test('CONE live body Sidestep through a planted wedge', async () => {
     assert.equal(freed.free, true, 'Sidestep must leave the live wedge');
     printEscape('cone', FIELD_ESCAPES.cone.verb, freed.timeS);
     t.cleanup();
-  });
+  })();
 });
 
 test('SKIM live body Out-mass through a planted sheet', async () => {
-  await withFlag(true, async () => {
+  await (async () => {
     const light = await bootPhysics(SEED + 14, {
       pos: { x: 90, z: 28 },
       vel: { x: 0, z: 12 },
@@ -455,11 +431,11 @@ test('SKIM live body Out-mass through a planted sheet', async () => {
     assert.equal(freed.free, true, 'Out-mass must shrug the live scoop and leave');
     printEscape('skim', FIELD_ESCAPES.skim.verb, freed.timeS);
     heavy.cleanup();
-  });
+  })();
 });
 
 test('SEED live body leaves the lock-ring after Cut the hitch', async () => {
-  await withFlag(true, async () => {
+  await (async () => {
     const t = await bootPhysics(SEED + 16, { pos: { x: 16, z: 0 } });
     const planted = t.fieldsSys.plantField(t.state, {
       defKey: 'seed',
@@ -491,5 +467,5 @@ test('SEED live body leaves the lock-ring after Cut the hitch', async () => {
     assert.equal(freed.free, true, 'Cut the hitch lets the live Hitch leave the lock-ring');
     printEscape('seed', FIELD_ESCAPES.seed.verb, (t.state.simTime - cutAt));
     t.cleanup();
-  });
+  })();
 });

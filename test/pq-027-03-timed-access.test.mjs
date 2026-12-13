@@ -6,7 +6,6 @@ import test from 'node:test';
 
 import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.mjs';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { hazardHints } from '../src/data/hazardLanguage.js';
 import {
   APERTURE_CYCLE,
@@ -140,8 +139,6 @@ test('PQ-027.03 closing telegraphs a zero-strength door before the bite', () => 
   };
   const bus = { on() { return () => {}; }, emit(name, payload) { events.push({ name, payload }); } };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({
       state, bus,
@@ -163,7 +160,6 @@ test('PQ-027.03 closing telegraphs a zero-strength door before the bite', () => 
     assert.ok(enter.payload.remainingS > 0);
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 
@@ -177,8 +173,6 @@ function burnOut(reinforcement) {
 }
 
 async function runBay({ playerShove, ticks }) {
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const origin = reinforcementPose();
   const host = await bootRealPath({
     seed: SEED,
@@ -332,7 +326,6 @@ async function runBay({ playerShove, ticks }) {
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 

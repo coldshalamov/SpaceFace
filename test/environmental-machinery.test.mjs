@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   CINDER_SLUICE_FIELD,
   CINDER_SLUICE_OPERATIONS,
@@ -186,8 +185,6 @@ test('runtime registers warning before force, exits during calm, and publishes h
     emit(name, payload) { events.push({ name, payload }); },
   };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({ state, bus, registry: { get(name) { return name === 'fields' ? fields : null; } } });
     system.update(1 / 60, state);
@@ -209,7 +206,6 @@ test('runtime registers warning before force, exits during calm, and publishes h
     assert.equal(events.filter((entry) => entry.name === 'hazard:exit').length, 1);
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 
@@ -378,8 +374,6 @@ test('kill machines register surge force and request anvils without a Cinder sit
     emit(name, payload) { events.push({ name, payload }); },
   };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({ state, bus, registry: { get(name) { return name === 'fields' ? fields : null; } } });
     system.update(1 / 60, state);
@@ -395,7 +389,6 @@ test('kill machines register surge force and request anvils without a Cinder sit
     assert.equal(fields.byId[CINDER_SLUICE_FIELD.id], undefined, 'missing sluice site does not invent a current');
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 
@@ -442,8 +435,6 @@ test('Pallas reef warning/surge/calm registers in Pallas without a Cinder site',
     emit(name, payload) { events.push({ name, payload }); },
   };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({ state, bus, registry: { get(name) { return name === 'fields' ? fields : null; } } });
     system.update(1 / 60, state);
@@ -466,6 +457,5 @@ test('Pallas reef warning/surge/calm registers in Pallas without a Cinder site',
     assert.equal(fields.byId[PALLAS_REEF_FIELD.id], undefined, 'calm unregisters the reef current');
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });

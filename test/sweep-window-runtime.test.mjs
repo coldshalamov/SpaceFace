@@ -2,11 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import scene, { runtime } from '../src/data/encounters/922-scene-sweep-window.js';
 import { SWEEP_WINDOW_LANE as L, SWEEP_WINDOW_ID, sweepWindowGapOpen } from '../src/systems/sweepWindowRuntime.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { fittingsFromDefaultModules } from '../src/systems/ships.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 function fixture() {
- FIELD_FLAGS.enabled=true;
  const entities=new Map(), effects=[]; let now=0,nextId=1,registered=true;
  const player={id:0,alive:true,pos:{x:L.start.x+100,z:L.start.z},vel:{x:0,z:0}};entities.set(0,player);
  const state={mode:'flight',timeScale:1,simTime:0,playerId:0,player,entities,encounterDirector:{stats:{}},world:{currentSectorId:'sector_eris_margin'}};
@@ -70,8 +68,8 @@ for(const kind of ['death','reuse','missing','leave','field'])test(kind+' cannot
  f.tick(t+1);assert.equal(f.paid().length,0);assert.ok(f.effects.some(e=>e[0]==='abort'));
 });
 test('elapsed time cannot substitute for travel; timeout pays nothing',()=>{const f=fixture(),t=f.release();f.tick(t+20);assert.equal(f.paid().length,0);f.tick(121);assert.deepEqual(f.effects.filter(e=>e[0]==='abort').at(-1),['abort','sweep_timeout']);});
-test('disabled or absent field cannot admit work',()=>{
- for(const disabled of [true,false]){const f=fixture();if(disabled)FIELD_FLAGS.enabled=false;else f.field(false);runtime.fire(f.d,f.live,f.state);assert.equal(f.entities.size,1);assert.equal(f.paid().length,0);}FIELD_FLAGS.enabled=true;
+test('an absent field cannot admit work',()=>{
+ const f=fixture();f.field(false);runtime.fire(f.d,f.live,f.state);assert.equal(f.entities.size,1);assert.equal(f.paid().length,0);
 });
 test('pause does not consume a call',()=>{const f=fixture();f.begin();f.state.timeScale=0;f.tick(14);f.choose('a');assert.equal(f.live.phase,'sweep_observe');assert.equal(f.paid().length,0);});
 test('tip and decline keep authored outcomes, no rescue payment',()=>{
@@ -119,7 +117,6 @@ async function nativeVisit(outcome) {
  const [{bootRealPath,writeRealPathInput},{default:npcJobsRuntime},{fields},{default:environmentalMachinery},{encounterDirector}]=await Promise.all([
  import('../scripts/lib/bench/realPath.mjs'),import('../src/systems/npcJobsRuntime.js'),import('../src/systems/fields.js'),
  import('../src/systems/environmentalMachinery.js'),import('../src/systems/encounterDirector.js')]);
-FIELD_FLAGS.enabled=true;
 const host=await bootRealPath({seed:113,systems:[environmentalMachinery,fields,'tacticalAI','flightV3','aiPorts',encounterDirector,npcJobsRuntime,'physics'],
  bounds:{center:L.start,radius:4000,hardRadius:4500},
  hulls:[{hullId:'ship_wasp',isPlayer:true,fittings:fittingsFromDefaultModules('ship_wasp',NEW_GAME_STARTERS.find(row=>row.shipId==='ship_wasp').fittedModules),pos:{x:L.start.x+100,z:L.start.z}}],
@@ -140,11 +137,11 @@ try {
   if(live){
    if(!runner)runner=host.state.entities.get(live.ids.find(id=>live.roles[id]==='runner'));
    if(live.phase!==lastPhase){phases.push({t:host.state.simTime,phase:live.phase,pos:runner?{...runner.pos}:null});lastPhase=live.phase;}
-   if(live.phase==='offer')host.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'a'}));
-   if(live.phase==='sweep_gap'&&outcome==='c'){host.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'c'}));continue;}
+   if(live.phase==='offer')d._onChoose({encounterId:live.id,choiceId:'a'});
+   if(live.phase==='sweep_gap'&&outcome==='c'){d._onChoose({encounterId:live.id,choiceId:'c'});continue;}
    if(live.phase==='sweep_gap'&&!pausedChecked){
     const deadline=live.vars.sweepWindow.deadline;const beforeOffers=effects.filter(e=>e.name==='encounter:choiceOffered').length;host.state.timeScale=0;
-    host.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'a'}));
+    d._onChoose({encounterId:live.id,choiceId:'a'});
     assert.equal(live.offerConsumed,false);assert.equal(live.vars.sweepWindow.deadline,deadline);
     const restoredOffers=effects.filter(e=>e.name==='encounter:choiceOffered');
     assert.equal(restoredOffers.length,beforeOffers+1);
@@ -153,7 +150,7 @@ try {
     assert.equal(effects.filter(e=>e.name==='economy:grantCredits').length,0);
     host.state.timeScale=1;pausedChecked=true;
    }
-   if(live.phase==='sweep_gap'&&sweepWindowGapOpen(host.state.simTime)){host.withFeatures(()=>d._onChoose({encounterId:live.id,choiceId:'a'}));if(live.phase==='sweep_cross')releaseAt=host.state.simTime;}
+   if(live.phase==='sweep_gap'&&sweepWindowGapOpen(host.state.simTime)){d._onChoose({encounterId:live.id,choiceId:'a'});if(live.phase==='sweep_cross')releaseAt=host.state.simTime;}
   }else if(runner){arrived=host.state.encounterDirector.stats.livedSeen?.[SWEEP_WINDOW_ID]??null;break;}
   // The actor now actually accompanies the crossing through the public input packet.
   // No pose/velocity writes or second navigation/physics owner are used.
@@ -183,10 +180,9 @@ try {
  assert.deepEqual(effects.filter(e=>e.name==='faction:repDelta').map(e=>[e.payload.factionId,e.payload.delta]),[['faction_quiet',2]]);
  assert.equal(arrived,'a','original ordinary runner must actually arrive before deadline');
  assert.ok(receipts[0].text.includes('far marker'));
- host.withFeatures(()=>d._onChoose({encounterId,choiceId:'a'}));host.step(2);
+ d._onChoose({encounterId,choiceId:'a'});host.step(2);
  assert.equal(effects.filter(e=>e.name==='economy:grantCredits').length,1);
 }finally{host.dispose();}
-
 
 }
 test('native ordinary Eris admission and paused-gap resume reach actual far marker once',async()=>nativeVisit('a'));

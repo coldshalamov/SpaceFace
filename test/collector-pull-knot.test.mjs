@@ -16,7 +16,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { gyreSnare } from '../src/systems/gyreSnare.js';
 import { physics } from '../src/core/physics.js';
-import { FIELD_FLAGS, FIELD_DEFS, FIELD_END_REASONS } from '../src/data/fields.js';
+import { FIELD_DEFS, FIELD_END_REASONS } from '../src/data/fields.js';
 import { COLLECTOR_KNOT as K, COLLECTOR_MODULE_ID } from '../src/data/collectorKnot.js';
 import { ONE_FEEL } from '../src/data/swarmFeelProfile.js';
 import { GYRE_SNARE as G } from '../src/data/gyreSnare.js';
@@ -26,8 +26,6 @@ import { setHeldPower } from '../src/systems/powerVerbs.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
 async function boot({ seed = 61, fitted = true, cap = 100 } = {}) {
-  const prevFlag = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({ seed, bus: createBus(), systems: [fields, gyreSnare, physics] });
   const { state } = sim;
   state.mode = 'flight';
@@ -64,7 +62,6 @@ async function boot({ seed = 61, fitted = true, cap = 100 } = {}) {
     deployed: () => Object.values(state.fields.deployed),
     cleanup: () => {
       if (typeof ps._disableSg02DynamicAuthority === 'function') ps._disableSg02DynamicAuthority();
-      FIELD_FLAGS.enabled = prevFlag;
     },
   };
   return t;

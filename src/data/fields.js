@@ -55,9 +55,6 @@ export function fieldVolumeOf(defOrKind) {
 
 import { PRODUCTION_FEATURES } from '../runtime/runtimeProfiles.js';
 export const FIELD_FLAGS = { ...PRODUCTION_FEATURES.fields };
-/** Read a field flag by name; unknown names read false. Pure. */
-export function fieldsFlag(name) { return !!FIELD_FLAGS[name]; }
-
 // What the strong powers do. Every number is a force number; none touches enemy behaviour.
 // V2 is the only powers physics (W-1 2026-12-06).
 export const POWERS_PHYSICS = Object.freeze({

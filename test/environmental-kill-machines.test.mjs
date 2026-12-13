@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { KILL_MACHINE_SECTOR_ID, KILL_MACHINES } from '../src/data/environmentalMachinery.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
@@ -65,8 +64,6 @@ function hullOf(entity) {
 
 async function runMachine(machine, { simTime, ticks }) {
   const pose = shovePose(machine);
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const host = await bootRealPath({
     seed: 2700,
     systems: [
@@ -136,7 +133,6 @@ async function runMachine(machine, { simTime, ticks }) {
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 

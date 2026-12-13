@@ -8,7 +8,6 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { FIELD_WINDUP_S, fields } from '../src/systems/fields.js';
 import {
   ACCESSIBILITY_AUDIO_CUE_TABLE,
@@ -29,20 +28,6 @@ const RECIPE_IDS = {
 };
 
 const recipeById = new Map(RECIPES.map((r) => [r.id, r]));
-
-function withFlag(on, fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = on;
-  let result;
-  try {
-    result = fn();
-  } catch (err) {
-    FIELD_FLAGS.enabled = prev;
-    throw err;
-  }
-  FIELD_FLAGS.enabled = prev;
-  return result;
-}
 
 function boot(seed = SEED) {
   const sim = createSimulation({ seed, bus: createBus(), systems: [fields] });
@@ -90,69 +75,65 @@ test('every deploy voice is a registered recipe on the combat one-shot bus — n
 });
 
 test('a player deploy publishes its field kind on fields:deployed — all five powers', () => {
-  withFlag(true, () => {
-    const t = boot();
-    const deployed = [];
-    t.sim.bus.on('fields:deployed', (p) => deployed.push(p));
-    const press = (name) => {
-      t.state.input.actions[name] = true;
-      t.sim.step();
-      t.state.input.actions[name] = false;
-    };
-    const windupTicks = Math.ceil(FIELD_WINDUP_S / DT) + 2;
-
-    press('deployWell');
-    for (let i = 0; i < windupTicks; i++) t.sim.step();
-    assert.ok(deployed.some((p) => p.kind === 'well'), 'the Well deploy emits kind=well');
-
-    t.state.fields.cooldowns.repulsor = 0;
-    press('deployRepulsor');
-    for (let i = 0; i < windupTicks; i++) t.sim.step();
-    assert.ok(deployed.some((p) => p.kind === 'repulsor'), 'the Repulsor deploy emits kind=repulsor');
-
-    press('toggleClearingCone');
+  const t = boot();
+  const deployed = [];
+  t.sim.bus.on('fields:deployed', (p) => deployed.push(p));
+  const press = (name) => {
+    t.state.input.actions[name] = true;
     t.sim.step();
-    assert.ok(deployed.some((p) => p.kind === 'cone' && p.isPlayer === true),
-      'the Cone wedge opening emits kind=cone for the player');
+    t.state.input.actions[name] = false;
+  };
+  const windupTicks = Math.ceil(FIELD_WINDUP_S / DT) + 2;
 
-    // The Skim sheet has no press — the collector latch opening it IS the deploy.
-    t.state.planet = { player: { collectorOn: true } };
-    t.sim.step();
-    assert.ok(deployed.some((p) => p.kind === 'skim' && p.isPlayer === true),
-      'the Skim sheet opening emits kind=skim');
+  press('deployWell');
+  for (let i = 0; i < windupTicks; i++) t.sim.step();
+  assert.ok(deployed.some((p) => p.kind === 'well'), 'the Well deploy emits kind=well');
 
-    // The Seed power's deploy is the lock-ring field registering on a live seed.
-    const seedEnt = t.sim.spawn({
-      type: 'debris', team: 0, pos: { x: 40, z: 0 }, radius: 2, alive: true,
-      vel: { x: 0, z: 0 }, rot: 0, angVel: 0, flags: {}, data: {},
-    });
-    t.state.massSeed = { phase: 'active', seedId: seedEnt.id, ownerId: t.player.id };
-    t.sim.step();
-    assert.ok(deployed.some((p) => p.kind === 'seed' && p.sourceId === seedEnt.id),
-      'the Seed lock-ring registering emits kind=seed');
+  t.state.fields.cooldowns.repulsor = 0;
+  press('deployRepulsor');
+  for (let i = 0; i < windupTicks; i++) t.sim.step();
+  assert.ok(deployed.some((p) => p.kind === 'repulsor'), 'the Repulsor deploy emits kind=repulsor');
+
+  press('toggleClearingCone');
+  t.sim.step();
+  assert.ok(deployed.some((p) => p.kind === 'cone' && p.isPlayer === true),
+    'the Cone wedge opening emits kind=cone for the player');
+
+  // The Skim sheet has no press — the collector latch opening it IS the deploy.
+  t.state.planet = { player: { collectorOn: true } };
+  t.sim.step();
+  assert.ok(deployed.some((p) => p.kind === 'skim' && p.isPlayer === true),
+    'the Skim sheet opening emits kind=skim');
+
+  // The Seed power's deploy is the lock-ring field registering on a live seed.
+  const seedEnt = t.sim.spawn({
+    type: 'debris', team: 0, pos: { x: 40, z: 0 }, radius: 2, alive: true,
+    vel: { x: 0, z: 0 }, rot: 0, angVel: 0, flags: {}, data: {},
   });
+  t.state.massSeed = { phase: 'active', seedId: seedEnt.id, ownerId: t.player.id };
+  t.sim.step();
+  assert.ok(deployed.some((p) => p.kind === 'seed' && p.sourceId === seedEnt.id),
+    'the Seed lock-ring registering emits kind=seed');
 });
 
 test('a player deploy no longer clicks the generic UI confirm', () => {
-  withFlag(true, () => {
-    const t = boot();
-    const audio = [];
-    t.sim.bus.on('audio:cue', (p) => audio.push(p));
-    const press = (name) => {
-      t.state.input.actions[name] = true;
-      t.sim.step();
-      t.state.input.actions[name] = false;
-    };
-    const windupTicks = Math.ceil(FIELD_WINDUP_S / DT) + 2;
-
-    press('deployWell');
-    for (let i = 0; i < windupTicks; i++) t.sim.step();
-    press('toggleClearingCone');
+  const t = boot();
+  const audio = [];
+  t.sim.bus.on('audio:cue', (p) => audio.push(p));
+  const press = (name) => {
+    t.state.input.actions[name] = true;
     t.sim.step();
+    t.state.input.actions[name] = false;
+  };
+  const windupTicks = Math.ceil(FIELD_WINDUP_S / DT) + 2;
 
-    assert.equal(
-      audio.filter((p) => p && p.id === 'confirm').length, 0,
-      `deploying a force power must not emit audio:cue 'confirm' (got ${JSON.stringify(audio)})`,
-    );
-  });
+  press('deployWell');
+  for (let i = 0; i < windupTicks; i++) t.sim.step();
+  press('toggleClearingCone');
+  t.sim.step();
+
+  assert.equal(
+    audio.filter((p) => p && p.id === 'confirm').length, 0,
+    `deploying a force power must not emit audio:cue 'confirm' (got ${JSON.stringify(audio)})`,
+  );
 });

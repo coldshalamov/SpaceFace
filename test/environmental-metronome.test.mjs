@@ -5,7 +5,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   METRONOME_BEAM_DPS,
   METRONOME_FIELD,
@@ -133,8 +132,6 @@ test('runtime registers the beam in Eris, rotates it with the clock, and burns o
   combat.state = state;
   const bus = { on() { return () => {}; }, emit(name, payload) { events.push({ name, payload }); } };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({ state, bus, registry: { get(name) {
       if (name === 'fields') return fields;
@@ -167,7 +164,6 @@ test('runtime registers the beam in Eris, rotates it with the clock, and burns o
     assert.equal(damaged.length, 2, 'the next sweep burns again');
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 
@@ -187,15 +183,12 @@ test('the beam stays silent outside Eris Margin', () => {
   };
   const bus = { on() { return () => {}; }, emit() {} };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({ state, bus, registry: { get(name) { return name === 'fields' ? fields : null; } } });
     system.update(1 / 60, state);
     assert.equal(fields.byId[METRONOME_FIELD.id], undefined, 'no beam outside Eris Margin');
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 

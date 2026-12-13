@@ -8,7 +8,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { fields, activeFieldSnapshot } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
-import { FIELD_FLAGS, FIELD_VOLUMES, fieldVolumeOf, fittingSentence, POWER_ROSTER } from '../src/data/fields.js';
+import { FIELD_VOLUMES, fieldVolumeOf, fittingSentence, POWER_ROSTER } from '../src/data/fields.js';
 import {
   NPC_FIELD_ROLES,
   npcFieldRole,
@@ -18,23 +18,6 @@ import {
 const SEED = 14701;
 const BEND_SPEED = 4;
 const BEND_TICKS = 40;
-
-function withFlag(on, fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = on;
-  let result;
-  try {
-    result = fn();
-  } catch (err) {
-    FIELD_FLAGS.enabled = prev;
-    throw err;
-  }
-  if (result && typeof result.then === 'function') {
-    return result.finally(() => { FIELD_FLAGS.enabled = prev; });
-  }
-  FIELD_FLAGS.enabled = prev;
-  return result;
-}
 
 function boot(seed = SEED, { withPhysics = false } = {}) {
   const sim = createSimulation({
@@ -164,7 +147,7 @@ test('ordinary-traffic sweeper and salvor plan a cone; anchors do not double-dep
 });
 
 test('a well on seed 14701 bends ≥ 5 bodies without cutting hull', async () => {
-  await withFlag(true, async () => {
+  await (async () => {
     const t = await bootPhysics(SEED);
     const well = { x: 200, z: 0 };
     const labeled = [
@@ -212,27 +195,25 @@ test('a well on seed 14701 bends ≥ 5 bodies without cutting hull', async () =>
       }
     }
     t.cleanup();
-  });
+  })();
 });
 
 test('a scrap sweeper in ordinary traffic deploys a cone, not a sphere', () => {
-  withFlag(true, () => {
-    const t = boot(14711);
-    const sweeper = trafficSweeper(t.sim, 80, 0);
-    debris(t.sim, 140, 0);
-    cargoPod(t.sim, 160, 8);
-    for (let i = 0; i < 8; i++) t.sim.step();
-    const snap = activeFieldSnapshot(t.state);
-    const cone = snap.find((f) => f.sourceId === sweeper.id && f.kind === 'cone');
-    assert.ok(cone, 'scrap sweeper near wrecks/cargo deploys a clearing cone');
-    assert.equal(cone.tag, 'npc');
-    assert.equal(fieldVolumeOf(cone), FIELD_VOLUMES.CONE);
-    assert.notEqual(cone.volume, 'sphere');
-    const deployed = t.events.find((e) => e.name === 'fields:deployed' && e.p.npc === true && e.p.kind === 'cone'
-      && e.p.sourceId === sweeper.id);
-    assert.ok(deployed, 'ordinary-traffic deploy is a real fields:deployed event');
-    assert.equal(deployed.p.role, 'sweeper');
-    assert.ok(t.state.fields.npcFields[sweeper.id], 'runtime tracks the NPC cone');
-    console.log(`PQ-147.01 NPC deploy role=${deployed.p.role} volume=${fieldVolumeOf(cone)} tag=${cone.tag}`);
-  });
+  const t = boot(14711);
+  const sweeper = trafficSweeper(t.sim, 80, 0);
+  debris(t.sim, 140, 0);
+  cargoPod(t.sim, 160, 8);
+  for (let i = 0; i < 8; i++) t.sim.step();
+  const snap = activeFieldSnapshot(t.state);
+  const cone = snap.find((f) => f.sourceId === sweeper.id && f.kind === 'cone');
+  assert.ok(cone, 'scrap sweeper near wrecks/cargo deploys a clearing cone');
+  assert.equal(cone.tag, 'npc');
+  assert.equal(fieldVolumeOf(cone), FIELD_VOLUMES.CONE);
+  assert.notEqual(cone.volume, 'sphere');
+  const deployed = t.events.find((e) => e.name === 'fields:deployed' && e.p.npc === true && e.p.kind === 'cone'
+    && e.p.sourceId === sweeper.id);
+  assert.ok(deployed, 'ordinary-traffic deploy is a real fields:deployed event');
+  assert.equal(deployed.p.role, 'sweeper');
+  assert.ok(t.state.fields.npcFields[sweeper.id], 'runtime tracks the NPC cone');
+  console.log(`PQ-147.01 NPC deploy role=${deployed.p.role} volume=${fieldVolumeOf(cone)} tag=${cone.tag}`);
 });

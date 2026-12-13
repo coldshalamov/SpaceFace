@@ -12,7 +12,7 @@
 // Read-only: nothing here writes state. Body queries run with promote:false, the fields it moves
 // are private copies, and the held power is read through powerVerbs.heldPower (a WeakMap, never
 // state), so holding a key cannot change the simulation.
-import { FIELD_DEFS, FIELD_COUPLING, fieldsFlag } from './fields.js';
+import { FIELD_DEFS, FIELD_COUPLING } from './fields.js';
 import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { BOMB_DRIFT, bombDef, resolvedBombDef } from './bombs.js';
 import { faunaSpeciesById } from './alienFauna.js';
@@ -354,7 +354,6 @@ function blastKicks(state, player, { x, z, radius, impulse, falloff, t = 0, excl
 // ── the five powers ─────────────────────────────────────────────────────────────────────────
 
 function planPull(state, player, rail, opts) {
-  if (!fieldsFlag('enabled')) return null; // a profile without fields: the press deploys nothing
   // A fitted Collector Maw with a knot: Pull is that knot's focus, so the line is its throw.
   const knotThrow = planCollectorRelease(state, player);
   if (knotThrow) return knotThrow;
@@ -370,7 +369,6 @@ function planPull(state, player, rail, opts) {
 
 function planShove(state, player, rail, opts) {
   // R17: Shove is the ship-centered repulsor pulse only; armed ordnance detonates on Bomb (4).
-  if (!fieldsFlag('enabled')) return null;
   const now = simNow(state);
   const repCooling = finite(state.fields && state.fields.cooldowns && state.fields.cooldowns.repulsor) > now;
   const center = { x: player.pos.x, z: player.pos.z };
@@ -617,7 +615,6 @@ function planDriftBomb(state, player, rail) {
 }
 
 function planRig(state, player, rail, opts) {
-  if (!fieldsFlag('enabled')) return null;
   const target = resolveRigTarget(state);
   const kind = target === 'skim' ? 'skim' : 'cone';
   const spec = playerFieldSpec(kind, player, state);

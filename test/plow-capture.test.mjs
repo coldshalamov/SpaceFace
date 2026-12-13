@@ -7,14 +7,12 @@ import assert from 'node:assert/strict';
 
 import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.mjs';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS, FIELD_DEFS } from '../src/data/fields.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
 
 const SEED = 4242;
 const SCREEN_DEPTH_WU = 126;
 
 test('the Plow gathers a wall of rock, holds it through a 90° turn and fires it forward', { timeout: 180_000 }, async () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const host = await bootRealPath({
     seed: SEED,
     systems: ['actions', 'flightV3', 'collisionConsequences', fields, 'physics'],
@@ -60,6 +58,5 @@ test('the Plow gathers a wall of rock, holds it through a 90° turn and fires it
     assert.equal(held(), 0, 'nothing is left aboard after the launch');
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previous;
   }
 });

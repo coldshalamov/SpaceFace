@@ -8,13 +8,11 @@ import { rookPadPosition, rookDeliveryCheck } from '../src/characters/rookRules.
 import { rookBoothSpec } from '../src/systems/rookBooth.js';
 import { rookReceivingBrakeReadout, rookReceivingBrakeImpulse, rookPadEntity, resetRookPadIndex, resolveRookPadEntity, noteRookPadSpawned } from '../src/systems/rookReceivingBrake.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { consumePhysicsCommand, writePhysicsBodyResponse } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { partitionUpdateSystems, updateQueueForThisStep } from '../src/core/catchupPolicy.js';
 import { PRODUCTION_UPDATE_ORDER, PRODUCTION_INIT_ORDER, getSystemClock, validateSystemClockDeclarations, validateSystemModeDeclarations } from '../src/runtime/authoritativeSystemManifest.js';
 // The brake is a library inside the field/brake owner — the real owner must be on.
-FIELD_FLAGS.enabled = true;
 const DT=1/60, PAD=rookPadPosition();
 function scene() {
  const s=createGameState(47),bus=createBus();s.tick=1;s.mode='flight';s.run={kind:'adventure'};s.world.currentSectorId='sector_charon_expanse';s.player.heat=0;s.input={brake:true};s.ui={};
@@ -102,7 +100,6 @@ test('malformed mass cannot claim engaged and synchronous feedback cannot queue 
   const f=scene();f.bus.on('toast',()=>change(f));assert.equal(impulse(f),null);
  }
 });
-
 
 // Minimal DOM host, with the real toast presenter/admission and actual bus emission.
 // This proves the card/live-region path, not browser pixels or layout geometry.

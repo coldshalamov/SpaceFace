@@ -11,7 +11,6 @@ import test from 'node:test';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { fields } from '../src/systems/fields.js';
 import { combat } from '../src/systems/combat.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   ROCK_STREAM_FIELD,
   ROCK_STREAM_FRONT,
@@ -68,8 +67,6 @@ function fakeHudRoot() {
 }
 
 test('warning draws the leading edge, surge flows in staggered, rocks coast out, save drops them and load remints', LONG, async () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   let host;
   try {
     const slots = rockStreamRockSlots(0);
@@ -238,13 +235,10 @@ test('warning draws the leading edge, surge flows in staggered, rocks coast out,
     host = null;
   } finally {
     host?.dispose();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 
 test('a baited pirate dies to a stream rock and credits the player; a neutral credits nobody; the player is knocked, not billed', LONG, async () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   let host;
   try {
     const slots = rockStreamRockSlots(0);
@@ -373,6 +367,5 @@ test('a baited pirate dies to a stream rock and credits the player; a neutral cr
     host = null;
   } finally {
     host?.dispose();
-    FIELD_FLAGS.enabled = previous;
   }
 });

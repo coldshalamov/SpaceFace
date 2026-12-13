@@ -32,14 +32,11 @@ export {
 // tick's solve.
 //
 // Determinism & golden safety: pure functions of positions / authored strengths / state.simTime.
-// No rng, no wall clock. The whole system is a strict no-op unless FIELD_FLAGS.enabled (Tier-B,
-// OFF under node), it is absent from sf-sim.mjs's curated list, and nothing auto-spawns a field —
-// deploy is player input only. The 47a golden therefore never executes a field.
 //
 // Save policy: PQ-146 preserves deployed force geometry, emitter identity, expiry and cooldown.
 // Old saves without field data still normalize away; sector changes and new games clear fields.
 
-import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, fieldsFlag, fieldVolumeOf } from '../data/fields.js';
+import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE, FIELD_END_REASONS, FIELD_PALETTE, FIELD_VOLUMES, FIELD_COUPLING, FIELD_FAMILY_READ, WELL_CLUSTER, WELL_GRIND, fieldVolumeOf } from '../data/fields.js';
 import { createFieldKernel, couplingScale, fieldAffectsBody, fieldContainsPoint, fieldRawAcceleration, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { createFieldStepAccelerator, queryFieldBodies } from '../core/fields/fieldStepAccelerator.js';
 import {
@@ -982,16 +979,6 @@ export const fields = {
     const affectedIds = this._affectedIds || (this._affectedIds = new Set());
     affectedIds.clear();
     fieldsRuntime.affectedIds = affectedIds;
-    // Golden-safety gate (layer b): strict no-op unless enabled (OFF under node).
-    if (!fieldsFlag('enabled')) {
-      if (this._comboQueue) this._comboQueue.length = 0;
-      if (this._familyPrevPins) this._familyPrevPins.clear();
-      if (this._familyPrevMines) this._familyPrevMines.clear();
-      resetFamilySlice(this._familySlice);
-      resetFamilyDiag(this._familyDiag);
-      rt.familyRead = EMPTY_FAMILY_READ;
-      return;
-    }
     if (state.mode !== 'flight') {
       // Not flying (docked / station): apply no forces, but still tick expiry + destruction so a
       // field never outlives its bounded lifetime while the player is away, and keep the cone off.
@@ -1099,7 +1086,6 @@ export const fields = {
   },
 
   _onEntitySpawned(payload) {
-    if (!fieldsFlag('enabled')) return;
     const entity = payload && payload.entity;
     if (!entity || entity.alive === false) return;
     if (entity.data?.rookBooth === true) noteRookPadSpawned(this.state, entity);
@@ -1198,7 +1184,7 @@ export const fields = {
   /** Register a newly-created anchored body before its synchronous purchase transaction commits. */
   registerAnchoredField(state, entity) {
     const s = state && state.entities ? state : this.state;
-    if (!s || s !== this.state || !fieldsFlag('enabled') || !entity || entity.alive === false
+    if (!s || s !== this.state || !entity || entity.alive === false
       || !entity.data?.fieldAnchor || !this._kernel) return null;
     return this._registerAnchoredField(entity);
   },
@@ -1284,7 +1270,7 @@ export const fields = {
 
   _rebuildAnchoredFieldsFromEntities() {
     const state = this.state;
-    if (!state || !fieldsFlag('enabled')) return;
+    if (!state) return;
     const source = state.entityList || [];
     for (const entity of source) {
       if (entity && entity.alive !== false) this._registerAnchoredField(entity);
@@ -1731,7 +1717,6 @@ export const fields = {
    * Same kernel, same wedge volume as the player cone. Not a damage aura.
    */
   applyNpcFieldPlan(state, entity) {
-    if (!fieldsFlag('enabled')) return null;
     if (!entity || entity.alive === false || entity.type !== 'ship') return null;
     if (state && entity.id === state.playerId) return null;
     const rt = ensureRuntime(state || this.state);
@@ -2151,7 +2136,7 @@ export const fields = {
   // predict the later field tick's membership or repeat its promotion/capacity admission.
   readAcceptedFieldAcceleration(entity, out = null) {
     const state = this.state;
-    if (!fieldsFlag('enabled') || state?.mode !== 'flight'
+    if (state?.mode !== 'flight'
       || !entity || entity.alive === false || state.entities?.get(entity.id) !== entity
       || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) return null;
     const sample = this._acceptedSampleIfCurrent(entity);
@@ -2168,7 +2153,7 @@ export const fields = {
   // what an owner's force MEANS — fields only vouches for whose force it was.
   readAcceptedFieldOwnerIds(entity) {
     const state = this.state;
-    if (!fieldsFlag('enabled') || state?.mode !== 'flight'
+    if (state?.mode !== 'flight'
       || !entity || entity.alive === false || state.entities?.get(entity.id) !== entity
       || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) return null;
     const sample = this._acceptedSampleIfCurrent(entity);

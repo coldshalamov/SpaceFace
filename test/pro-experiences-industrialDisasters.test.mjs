@@ -9,7 +9,6 @@ import { factions } from '../src/systems/factions.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { actions } from '../src/systems/actions.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { industrialDisasters, normalizeIndustrialDisasters, createIndustrialDisastersSystem } from '../src/features/industrialDisasters/runtime.js';
 import { SITE, SCENARIO_IDS, getScenario, sitePoint } from '../src/features/industrialDisasters/scenarios.js';
 import { createCrisisRecord, summarizeIndustrialCrisis, normalizeCrisisRecord } from '../src/features/industrialDisasters/causality.js';
@@ -285,8 +284,6 @@ test('Adventure Massline input acquires a site coupling, reels the native body, 
 });
 
 test('Adventure PULL input moves an industrial plate through the existing fields owner and opens the lane', async () => {
-  const previousFlag = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true; // Main/worker production enables this existing tool; Node golden keeps it off.
   const h = await boot({ scenarioId: 'corridor', preview: false, toolSystems: [fields],
     playerOffset: { x: -18, z: -90 } });
   try {
@@ -305,7 +302,7 @@ test('Adventure PULL input moves an industrial plate through the existing fields
     assert.ok(physicsBodyNativeReady(plate));
     assert.equal(h.record().losses.blockerA, undefined);
     assert.equal(h.record().status.crewA, 'at-risk', 'one moved plate does not forge a rescue');
-  } finally { h.close(); FIELD_FLAGS.enabled = previousFlag; }
+  } finally { h.close(); }
 });
 
 test('cold far-tow restoration waits for native and visual admission, then a deliberate cut permits suspension', async () => {

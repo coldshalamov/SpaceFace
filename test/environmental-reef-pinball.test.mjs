@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   PALLAS_REEF_FIELD,
   PALLAS_REEF_MINES,
@@ -69,8 +68,6 @@ function nearContact(a, b) {
 
 async function runReef({ simTime, ticks }) {
   const pose = playerPose();
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const cascadePairs = new Set();
   const host = await bootRealPath({
     seed: 2701,
@@ -148,7 +145,6 @@ async function runReef({ simTime, ticks }) {
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 

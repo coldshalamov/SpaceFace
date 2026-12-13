@@ -10,7 +10,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   CINDER_SLUICE_FIELD,
   CINDER_SLUICE_SECTOR_ID,
@@ -47,8 +46,6 @@ function rig({ sectorId, playerPos, simTime = 2.2, siteRecord = null, siteId = n
     emit(name, payload) { events.push({ name, payload }); },
   };
   const system = Object.create(environmentalMachinery);
-  const previousFlag = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   system.init({ state, bus, registry: { get(name) { return name === 'fields' ? fields : null; } } });
   return {
     state, events, system,
@@ -60,7 +57,6 @@ function rig({ sectorId, playerPos, simTime = 2.2, siteRecord = null, siteId = n
     },
     done() {
       system.destroy();
-      FIELD_FLAGS.enabled = previousFlag;
     },
   };
 }

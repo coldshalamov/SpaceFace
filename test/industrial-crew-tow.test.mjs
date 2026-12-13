@@ -9,7 +9,6 @@ import { factions } from '../src/systems/factions.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { actions } from '../src/systems/actions.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { industrialDisasters, normalizeIndustrialDisasters, createIndustrialDisastersSystem } from '../src/features/industrialDisasters/runtime.js';
 import { SITE, SCENARIO_IDS, getScenario, sitePoint } from '../src/features/industrialDisasters/scenarios.js';
 import { createCrisisRecord, summarizeIndustrialCrisis, normalizeCrisisRecord, stepIndustrialCrisis } from '../src/features/industrialDisasters/causality.js';
@@ -112,7 +111,6 @@ function recover(h, roles) {
   runUntil(h, () => roles.every((role) => ['safe', 'recovered'].includes(h.record().status[role])), 70,
     () => { for (const role of roles) { const body = h.bodies()[role]; if (body) towTick(body, berth); } });
 }
-
 
 test('native player line yields one healthy evacuation pod, survives cold restore and resumes on cut', async () => {
   const h = await boot({ scenarioId: 'corridor', preview: false, toolSystems: [actions, tetherGameplay], playerOffset: { x: -65, z: -65 } });

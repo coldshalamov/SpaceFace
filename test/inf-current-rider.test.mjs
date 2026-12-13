@@ -6,7 +6,6 @@ import { createRunState } from '../src/core/runState.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createDamageRouter, scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { SWARM_AFFIXES, swarmAffixFor } from '../src/data/swarmThreats.js';
 import { fields } from '../src/systems/fields.js';
 import { flightV3 } from '../src/systems/flightV3.js';
@@ -16,11 +15,9 @@ import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { MILL_ARENA_ID } from '../src/systems/asteroidMillArena.js';
 
 function fixture(t, fieldSpec = {}, native = false) {
-  const prior = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({ seed: 1, systems: native
     ? [flightV3, fields, physics, swarmElites] : [flightV3, fields, swarmElites] });
-  t.after(() => { sim.dispose(); FIELD_FLAGS.enabled = prior; });
+  t.after(() => { sim.dispose(); });
   const { state, bus } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';

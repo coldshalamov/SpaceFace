@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   VEIL_WEATHER_SECTOR_ID,
   WEATHER_SCAN_SCALE_INSIDE,
@@ -137,8 +136,6 @@ test('runtime registers Veil weather during surge without a Cinder site', () => 
   };
   const bus = { on() { return () => {}; }, emit(name, payload) { events.push({ name, payload }); } };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({ state, bus, registry: { get(name) { return name === 'fields' ? fields : null; } } });
     system.update(1 / 60, state);
@@ -150,6 +147,5 @@ test('runtime registers Veil weather during surge without a Cinder site', () => 
     assert.ok(events.some((entry) => entry.name === 'hazard:enter' && entry.payload.zoneId === STORM.id));
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });

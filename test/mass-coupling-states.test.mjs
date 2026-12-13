@@ -17,7 +17,6 @@ import {
   STATUS_DEFS,
   UNMOORED_STATUS_ID,
 } from '../src/data/combatDefs.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { actions } from '../src/systems/actions.js';
 import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
@@ -76,7 +75,7 @@ test('Pinned and Unmoored are mutually exclusive, bounded physics-response statu
 });
 
 test('player Well pins and Repulsor unmoors a non-owner through the production status/physics route', async () => {
-  await withFieldsEnabled(async () => {
+  await (async () => {
     const sim = createSimulation({
       seed: 26029,
       bus: createBus(),
@@ -150,7 +149,7 @@ test('player Well pins and Repulsor unmoors a non-owner through the production s
         physicsSystem._disableSg02DynamicAuthority();
       }
     }
-  });
+  })();
 });
 
 function bodyEntity(id, mass, inertiaY, vel = { x: 0, z: 0 }) {
@@ -206,14 +205,4 @@ function stateFor(player, target, tick) {
     combat: { beams: [], threatTables: new Map() },
     meta: { seed: 26029 },
   };
-}
-
-async function withFieldsEnabled(fn) {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  try {
-    return await fn();
-  } finally {
-    FIELD_FLAGS.enabled = previous;
-  }
 }

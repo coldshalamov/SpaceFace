@@ -23,29 +23,11 @@ import {
 } from '../src/combat/orbitNodes.js';
 import { resetLineageIds } from '../src/combat/attackLineage.js';
 import { STATUS_DEFS } from '../src/data/combatDefs.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { fields } from '../src/systems/fields.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { countLiveOrbitNodes } from '../src/systems/orbitNodeRuntime.js';
 
 const DT = SIM_DT;
-
-function withFieldsEnabled(fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  let result;
-  try {
-    result = fn();
-  } catch (err) {
-    FIELD_FLAGS.enabled = prev;
-    throw err;
-  }
-  if (result && typeof result.then === 'function') {
-    return result.finally(() => { FIELD_FLAGS.enabled = prev; });
-  }
-  FIELD_FLAGS.enabled = prev;
-  return result;
-}
 
 function bootFields() {
   resetLineageIds(1);
@@ -156,50 +138,46 @@ function stepHelm(flight, entity, rawInput, state) {
 }
 
 test('live fields path counts orbit nodes with type and index on the shared kernel', () => {
-  withFieldsEnabled(() => {
-    const t = bootFields();
-    t.sim.step();
-    const count = countLiveOrbitNodes(t.state);
-    assert.equal(count, 2, 'a Cryo Gyros fit must produce two live orbit nodes');
-    assert.equal(t.state.fields.orbit.count, 2);
-    assert.equal(t.state.fields.telemetry.orbitNodes, 2);
-    const nodes = t.state.fields.orbit.nodes;
-    assert.equal(nodes.length, 2);
-    assert.equal(nodes[0].type, ORBIT_NODE_TYPE);
-    assert.equal(nodes[1].type, ORBIT_NODE_TYPE);
-    assert.equal(nodes[0].index, 0);
-    assert.equal(nodes[1].index, 1);
-    assert.equal(nodes[0].hostId, t.player.id);
-    const world = t.fieldsSys._orbitWorld;
-    assert.equal(countOrbitNodes(world), 2);
-    assert.equal(countOrbitFields(t.fieldsSys._kernel), 2);
-    assert.equal(world.kernel, t.fieldsSys._kernel, 'orbit nodes consume the live field kernel');
-    const tagged = t.fieldsSys._kernel.list().filter((row) => row.tag === ORBIT_NODE_TYPE);
-    assert.equal(tagged.length, 2);
+  const t = bootFields();
+  t.sim.step();
+  const count = countLiveOrbitNodes(t.state);
+  assert.equal(count, 2, 'a Cryo Gyros fit must produce two live orbit nodes');
+  assert.equal(t.state.fields.orbit.count, 2);
+  assert.equal(t.state.fields.telemetry.orbitNodes, 2);
+  const nodes = t.state.fields.orbit.nodes;
+  assert.equal(nodes.length, 2);
+  assert.equal(nodes[0].type, ORBIT_NODE_TYPE);
+  assert.equal(nodes[1].type, ORBIT_NODE_TYPE);
+  assert.equal(nodes[0].index, 0);
+  assert.equal(nodes[1].index, 1);
+  assert.equal(nodes[0].hostId, t.player.id);
+  const world = t.fieldsSys._orbitWorld;
+  assert.equal(countOrbitNodes(world), 2);
+  assert.equal(countOrbitFields(t.fieldsSys._kernel), 2);
+  assert.equal(world.kernel, t.fieldsSys._kernel, 'orbit nodes consume the live field kernel');
+  const tagged = t.fieldsSys._kernel.list().filter((row) => row.tag === ORBIT_NODE_TYPE);
+  assert.equal(tagged.length, 2);
 
-    t.sim.step();
-    assert.equal(countLiveOrbitNodes(t.state), 2, 'a second tick must not spawn a second ring');
-  });
+  t.sim.step();
+  assert.equal(countLiveOrbitNodes(t.state), 2, 'a second tick must not spawn a second ring');
 });
 
 test('live orbit poses are deterministic in simTime and index', () => {
-  withFieldsEnabled(() => {
-    const t = bootFields();
-    t.sim.step();
-    const a = t.state.fields.orbit.nodes.slice();
-    const pose0 = orbitNodePose(
-      { id: t.player.id, x: t.player.pos.x, z: t.player.pos.z, vx: t.player.vel.x, vz: t.player.vel.z },
-      0, 2, 48, t.state.simTime, 90,
-    );
-    const again = orbitNodePose(
-      { id: t.player.id, x: t.player.pos.x, z: t.player.pos.z, vx: t.player.vel.x, vz: t.player.vel.z },
-      0, 2, 48, t.state.simTime, 90,
-    );
-    assert.equal(pose0.x, again.x);
-    assert.equal(pose0.z, again.z);
-    assert.equal(a[0].index, 0);
-    assert.notEqual(a[0].index, a[1].index);
-  });
+  const t = bootFields();
+  t.sim.step();
+  const a = t.state.fields.orbit.nodes.slice();
+  const pose0 = orbitNodePose(
+    { id: t.player.id, x: t.player.pos.x, z: t.player.pos.z, vx: t.player.vel.x, vz: t.player.vel.z },
+    0, 2, 48, t.state.simTime, 90,
+  );
+  const again = orbitNodePose(
+    { id: t.player.id, x: t.player.pos.x, z: t.player.pos.z, vx: t.player.vel.x, vz: t.player.vel.z },
+    0, 2, 48, t.state.simTime, 90,
+  );
+  assert.equal(pose0.x, again.x);
+  assert.equal(pose0.z, again.z);
+  assert.equal(a[0].index, 0);
+  assert.notEqual(a[0].index, a[1].index);
 });
 
 test('live helm: locked idle coast is bit-identical and writes zero force', () => {
@@ -313,35 +291,33 @@ test('catalog and applyCryoLock agree: velocity copied, scale 0.35', () => {
 });
 
 test('orbit contacts on the live kernel schedule Cryo Lock without writing velocity', () => {
-  withFieldsEnabled(() => {
-    const t = bootFields();
-    const raider = t.sim.spawn({
-      type: 'ship',
-      team: 1,
-      pos: { x: 48, z: 0 },
-      vel: { x: 18, z: -3 },
-      rot: 0,
-      radius: 10,
-      collides: true,
-      hull: 80,
-      hullMax: 80,
-      physicsBody: {
-        schemaVersion: 1, radius: 10, mass: 20, inertiaY: 50, dynamic: true, material: 'ship', revision: 0,
-      },
-      data: { combatProfileId: 'combat_profile_standard_ship' },
-    });
-    t.sim.step();
-    const pose = t.fieldsSys._orbitWorld.nodes[0];
-    raider.pos.x = pose.x;
-    raider.pos.z = pose.z;
-    t.state.spatialHash.rebuild(t.state.entityList);
-    const before = { vx: raider.vel.x, vz: raider.vel.z };
-    t.sim.step();
-    assert.equal(raider.vel.x, before.vx);
-    assert.equal(raider.vel.z, before.vz);
-    t.fieldsSys._combatKernel.prePhysics(DT);
-    const runtime = t.state.combat.entities[String(raider.id)];
-    assert.ok(runtime && runtime.statuses[CRYO_LOCK_STATUS_ID], 'orbit contact must schedule Cryo Lock');
-    assert.equal(helmControlScaleFromCombat(t.state, raider.id), CRYO_LOCK_CONTROL_SCALE);
+  const t = bootFields();
+  const raider = t.sim.spawn({
+    type: 'ship',
+    team: 1,
+    pos: { x: 48, z: 0 },
+    vel: { x: 18, z: -3 },
+    rot: 0,
+    radius: 10,
+    collides: true,
+    hull: 80,
+    hullMax: 80,
+    physicsBody: {
+      schemaVersion: 1, radius: 10, mass: 20, inertiaY: 50, dynamic: true, material: 'ship', revision: 0,
+    },
+    data: { combatProfileId: 'combat_profile_standard_ship' },
   });
+  t.sim.step();
+  const pose = t.fieldsSys._orbitWorld.nodes[0];
+  raider.pos.x = pose.x;
+  raider.pos.z = pose.z;
+  t.state.spatialHash.rebuild(t.state.entityList);
+  const before = { vx: raider.vel.x, vz: raider.vel.z };
+  t.sim.step();
+  assert.equal(raider.vel.x, before.vx);
+  assert.equal(raider.vel.z, before.vz);
+  t.fieldsSys._combatKernel.prePhysics(DT);
+  const runtime = t.state.combat.entities[String(raider.id)];
+  assert.ok(runtime && runtime.statuses[CRYO_LOCK_STATUS_ID], 'orbit contact must schedule Cryo Lock');
+  assert.equal(helmControlScaleFromCombat(t.state, raider.id), CRYO_LOCK_CONTROL_SCALE);
 });

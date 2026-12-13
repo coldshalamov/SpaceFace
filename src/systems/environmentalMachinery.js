@@ -17,7 +17,6 @@ import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 // force writer. Death is the slam-law payoff against anvils or pinballed mass — never a
 // hull-drain aura. The hangar jam holds reinforcements by moving mass, not by a spawn flag.
 
-import { fieldsFlag } from '../data/fields.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   ANVIL_ORCHARD_GUST_PROFILE,
@@ -501,7 +500,7 @@ export const environmentalMachinery = {
     const inKill = sectorMachines.length > 0;
     if (sectorId !== RIFT_FISSURE_CRACKER.sectorId) this._fissureVisit = null;
     const inMetronome = !!(inFlight && sectorId === METRONOME_SECTOR_ID);
-    if (!fieldsFlag('enabled') || !(inCeres || inPallas || inWeather || inKill || inMetronome || inOrchard)) {
+    if (!(inCeres || inPallas || inWeather || inKill || inMetronome || inOrchard)) {
       if (this._clearSettled !== true) {
         this._clear(!(inCeres || inPallas || inWeather || inKill || inMetronome || inOrchard) ? 'inactive_route' : 'fields_disabled');
       }
@@ -801,7 +800,7 @@ export const environmentalMachinery = {
   readFissureSurvey(player) {
     const state = this.state, machine = RIFT_FISSURE_CRACKER, visit = this._fissureVisit;
     const active = state?.world?.activeSector;
-    if (!fieldsFlag('enabled') || state?.mode !== 'flight' || !visit
+    if (state?.mode !== 'flight' || !visit
       || state.world?.currentSectorId !== machine.sectorId || visit.active !== active
       || visit.epoch !== state.world.enterSerial || !Number.isFinite(state.tick)
       || state.tick < visit.tick || state.tick - visit.tick > 1

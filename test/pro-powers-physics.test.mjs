@@ -15,7 +15,6 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { HITSTUN_IMPULSE_EVENT, resolveHitstunLaw } from '../src/combat/impulseKernel.js';
 
 const WASP_MASS = 11;        // ship_wasp authored mass (src/data/ships.js)
@@ -23,8 +22,6 @@ const WASP_RADIUS = 14;      // ship_wasp collisionRadius
 const WASP_COMBAT_SPEED = 210; // drive_reaction_s combatSpeed (src/core/flight/propulsionCatalog.js)
 
 async function boot({ seed = 4242 } = {}) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({ seed, bus: createBus(), systems: [fields, physics] });
   const { state } = sim;
   state.mode = 'flight';
@@ -46,7 +43,6 @@ async function boot({ seed = 4242 } = {}) {
     sim, state, player, hitstun,
     cleanup: () => {
       physicsSys._disableSg02DynamicAuthority?.();
-      FIELD_FLAGS.enabled = prev;
     },
   };
 }

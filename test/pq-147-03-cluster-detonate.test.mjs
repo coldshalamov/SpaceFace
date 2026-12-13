@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIELD_DEFS, FIELD_FLAGS, FIELD_KINDS, WELL_CLUSTER } from '../src/data/fields.js';
+import { FIELD_DEFS, FIELD_KINDS, WELL_CLUSTER } from '../src/data/fields.js';
 import { wellUsesVelocityTerm } from '../src/core/fields/fieldKernel.js';
 import {
   classifyClusterReceipt,
@@ -32,14 +32,6 @@ const EVENT_ORDER = Object.freeze({
   'combat:tumbled': 2,
   'combat:collisionConsequence': 3,
 });
-
-function withFieldsFlag(fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  return Promise.resolve()
-    .then(fn)
-    .finally(() => { FIELD_FLAGS.enabled = prev; });
-}
 
 function park(entity) {
   const data = entity.data || (entity.data = {});
@@ -85,10 +77,10 @@ function spawnCargo(host, pos) {
 function armPrimedLight(host, player, light) {
   const charges = host.runtime.getSystem('impulseCharges');
   assert.ok(charges, 'impulseCharges is the PQ-137.09 primed-state writer');
-  host.withFeatures(() => {
+  {
     const primed = charges._prime(light, host.state, { byId: player.id, reason: 'blast' });
     assert.equal(primed, true, 'setup may prime the light; the well is the one action');
-  });
+  }
   host.runtime.spawn({
     type: 'charge',
     pos: { x: light.pos.x, z: light.pos.z + (light.radius || 10) },
@@ -113,7 +105,7 @@ function armPrimedLight(host, player, light) {
 }
 
 async function runSeed(seed, jitterZ) {
-  return withFieldsFlag(async () => {
+  return (async () => {
     const host = await bootRealPath({
       seed,
       systems: [...CURVE_SYSTEMS, stuntGrammar],
@@ -213,7 +205,7 @@ async function runSeed(seed, jitterZ) {
         && fieldsRt.snapshot.some((f) => f && f.kind === FIELD_KINDS.WELL);
       assert.equal(deployed, true, 'the one action is planting the well');
       assert.ok(wellLive || rec.flings.length > 0 || rec.captures.length > 0 || rec.detonations.length > 0,
-        'the well had to exist on the route (FIELD_FLAGS.enabled)');
+        'the well had to exist on the route');
 
       const ctx = {
         primedId: light.id,
@@ -277,7 +269,7 @@ async function runSeed(seed, jitterZ) {
     } finally {
       host.dispose();
     }
-  });
+  })();
 }
 
 function eventOrder(name) {

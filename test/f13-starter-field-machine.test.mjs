@@ -15,7 +15,6 @@ import {
   killMachinesForSector,
   pointInsideKillMachine,
 } from '../src/data/environmentalMachinery.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { globalToSectorLocalForSector } from '../src/data/sectorCoordinates.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { combat } from '../src/systems/combat.js';
@@ -127,8 +126,6 @@ test('a Helios visit places the jaw and does not register it while the pilot is 
     sites: { worldOrder: [], worldById: {} },
   };
   const system = Object.create(environmentalMachinery);
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   try {
     system.init({
       state,
@@ -153,7 +150,6 @@ test('a Helios visit places the jaw and does not register it while the pilot is 
     assert.equal(placed.length, 1, 'Ceres does not place a second jaw');
   } finally {
     system.destroy();
-    FIELD_FLAGS.enabled = previous;
   }
 });
 
@@ -163,8 +159,6 @@ test(`a light hull shoved into the starter mouth leaves debris, and the pilot be
   const pose = shovePose(machine);
   const playerPos = spectatorPose(machine);
   const simTime = surgeSimTime(machine);
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const host = await bootRealPath({
     seed,
     systems: [
@@ -243,7 +237,6 @@ test(`a light hull shoved into the starter mouth leaves debris, and the pilot be
     assert.equal(pointInsideKillMachine(machine, host.player.pos), false);
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 });
 }

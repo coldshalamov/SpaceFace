@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { createFieldKernel, fieldContainsPoint } from '../src/core/fields/fieldKernel.js';
 import { KILNBACK as C, KILNBACK_ENEMY as R, KILNBACK_CASK_IDS, kilnbackPointPose, kilnbackCoolant } from '../src/data/kilnback.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
@@ -34,7 +33,7 @@ function kilnbackFixtureSpec(pos = { x: 0, z: 0 }) {
 }
 
 function fixture(native = null, bearing = 0) {
-  const oldFlag = FIELD_FLAGS.enabled; FIELD_FLAGS.enabled = true;
+
   const ph = { name: 'physics', init() { this._sg02 = native; } };
   const sim = createSimulation({ seed: 83, systems: [ph, fields, { name: 'scissorwake', serialize() { return { introduced: true }; } }, kilnback] });
   const s = sim.state, helpers = sim.registry.ctx.helpers;
@@ -60,7 +59,7 @@ function fixture(native = null, bearing = 0) {
   };
   const until = (condition, cap = 450) => { let n = 0; while (!condition() && n++ < cap) tick();
     assert.ok(condition(), `source phase ${row.phase} did not reach the bounded test target`); };
-  const close = () => { system.destroy(); field.destroy?.(); sim.dispose(); FIELD_FLAGS.enabled = oldFlag; };
+  const close = () => { system.destroy(); field.destroy?.(); sim.dispose(); };
   return { sim, s, player, caster, system, field, row, tick, until, damage, helpers, close };
 }
 
@@ -209,7 +208,6 @@ test('ordinary fields keep their prior shape and invalid/infinite thermal recipe
   } finally { h.close(); }
 });
 
-
 test('lethal hull damage removes original cask mass before core wreck capture', () => {
   const h = fixture();
   try {
@@ -262,7 +260,6 @@ test('thermal save capacity keeps finite lanes and presentation never becomes a 
   } finally { h.close(); }
 });
 
-
 test('a reused source life cannot inherit the finite attack or cask custody', () => {
   const h = fixture();
   try {
@@ -271,7 +268,6 @@ test('a reused source life cannot inherit the finite attack or cask custody', ()
     assert.equal(h.system._find(h.row.key), null); assert.equal(h.system.bind(h.caster), null);
   } finally { h.close(); }
 });
-
 
 test('a future restored burn enters a quiet vent before any new full warning', () => {
   const h = fixture();

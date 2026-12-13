@@ -14,7 +14,6 @@ import {
 } from '../src/ai/combatDoctrine.js';
 import { ContactKind, ObjectiveKind } from '../src/ai/contracts.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 
 // ── SF-047 ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -259,8 +258,6 @@ test('SF-048 the dart is leashed to the custody carrier', () => {
 // ── SF-049 ──────────────────────────────────────────────────────────────────────────────────────
 
 function anchorFixture() {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const bus = createBus();
   const anchor = {
     id: 21, type: 'ship', alive: true, team: 1, pos: { x: 400, z: 0 },
@@ -277,7 +274,6 @@ function anchorFixture() {
   };
   fields.init({ state, bus, helpers: {}, registry: null });
   const cleanup = () => {
-    FIELD_FLAGS.enabled = previous;
     if (typeof fields.destroy === 'function') fields.destroy();
   };
   return { anchor, state, cleanup };

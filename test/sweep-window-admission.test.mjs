@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tickLivedVignettes } from '../src/systems/livedWorldDirector.js';
 import { SWEEP_WINDOW_ID, SWEEP_WINDOW_LANE as L } from '../src/systems/sweepWindowRuntime.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 function fixture() {
- FIELD_FLAGS.enabled=true;
  const player={id:1,alive:true,pos:{x:L.start.x+100,z:L.start.z},vel:{x:0,z:0}};
  const state={mode:'flight',timeScale:1,simTime:20,meta:{seed:113},playerId:1,player,
   entities:new Map([[1,player]]),entityList:[player],world:{currentSectorId:'sector_eris_margin'},
@@ -18,10 +16,9 @@ test('ordinary first-hour nearby Eris visit requests the real sweep at its autho
  const f=fixture();f.tick();assert.equal(f.requests.length,1);assert.equal(f.requests[0].shapeId,SWEEP_WINDOW_ID);
  assert.deepEqual(f.requests[0].anchor,L.start);assert.equal(f.state.encounterDirector.stats.livedStarted[SWEEP_WINDOW_ID],20);
 });
-for(const reason of ['far','disabled','unregistered','paused','other_sector','docked','busy','started','seen'])test(reason+' cannot admit Sweep Window',()=>{
+for(const reason of ['far','unregistered','paused','other_sector','docked','busy','started','seen'])test(reason+' cannot admit Sweep Window',()=>{
  const f=fixture();
  if(reason==='far')f.player.pos.x+=2000;
- if(reason==='disabled')FIELD_FLAGS.enabled=false;
  if(reason==='unregistered')f.field(false);
  if(reason==='paused')f.state.timeScale=0;
  if(reason==='other_sector')f.state.world.currentSectorId='sector_helios';
@@ -40,4 +37,3 @@ test('interrupted or completed saved attempt cannot replay on ordinary return',(
   assert.equal(returning.requests.filter(p=>p.shapeId===SWEEP_WINDOW_ID).length,0);
  }
 });
-

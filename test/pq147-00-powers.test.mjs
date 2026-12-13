@@ -11,7 +11,6 @@ import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import {
   FIELD_DEFS,
-  FIELD_FLAGS,
   FIELD_KINDS,
   FIELD_VOLUME_GRAMMAR,
   FIELD_VOLUME_IDS,
@@ -32,23 +31,6 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 const DRILL_DIR = join(ROOT, '../src/data/scenarios');
 const DT = SIM_DT;
 const ALLOWED_VOLUMES = new Set(FIELD_VOLUME_IDS);
-
-function withFlag(on, fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = on;
-  let result;
-  try {
-    result = fn();
-  } catch (err) {
-    FIELD_FLAGS.enabled = prev;
-    throw err;
-  }
-  if (result && typeof result.then === 'function') {
-    return result.finally(() => { FIELD_FLAGS.enabled = prev; });
-  }
-  FIELD_FLAGS.enabled = prev;
-  return result;
-}
 
 function boot(seed = 14700, { withPhysics = false } = {}) {
   const sim = createSimulation({
@@ -168,7 +150,7 @@ test('a scoop sheet collects sideways and ignores bodies beside the slab', () =>
 });
 
 test('Well still pulls as a ring, not a damage volume', async () => {
-  await withFlag(true, async () => {
+  await (async () => {
     const t = await bootPhysics();
     const body = lightBody(t.sim, 300, 90);
     press(t, 'deployWell', { x: 300, z: 0 });
@@ -178,11 +160,11 @@ test('Well still pulls as a ring, not a damage volume', async () => {
     assert.equal(rec.volume, FIELD_VOLUMES.RING);
     assert.ok(body.vel.z < -0.5, `well must pull, got vel.z=${body.vel.z}`);
     t.cleanup();
-  });
+  })();
 });
 
 test('Clearing Cone publishes a cone volume and Skim publishes a sheet', async () => {
-  await withFlag(true, async () => {
+  await (async () => {
     const t = await bootPhysics();
     press(t, 'toggleClearingCone');
     t.state.planet = { schemaVersion: 1, player: { collectorOn: true } };
@@ -195,51 +177,47 @@ test('Clearing Cone publishes a cone volume and Skim publishes a sheet', async (
     assert.equal(skim.volume, FIELD_VOLUMES.SHEET);
     assert.equal(t.state.fields.skimActive, true);
     t.cleanup();
-  });
+  })();
 });
 
 test('Mass Seed publishes a lock-ring volume without adding gravity', () => {
-  withFlag(true, () => {
-    const t = boot();
-    t.state.massSeed = {
-      schemaVersion: 1,
-      phase: 'active',
-      seedId: null,
-      lockPos: { x: 40, z: -12 },
-    };
-    t.fieldsSys._publish(t.state, t.state.fields, 0, 0, 0);
-    const seed = (t.state.fields.active || []).find((row) => row.kind === 'seed');
-    assert.ok(seed, 'seed ring published');
-    assert.equal(seed.volume, FIELD_VOLUMES.RING);
-    assert.equal(seed.strength, 0);
-    const k = createFieldKernel();
-    k.register({ id: 'seed-force', kind: FIELD_KINDS.WELL, ...FIELD_DEFS.seed, center: { x: 40, z: -12 } });
-    const a = fieldRawAcceleration(k.list()[0], 50, -12, { ax: 0, az: 0 });
-    assert.equal(a.ax, 0);
-    assert.equal(a.az, 0);
-  });
+  const t = boot();
+  t.state.massSeed = {
+    schemaVersion: 1,
+    phase: 'active',
+    seedId: null,
+    lockPos: { x: 40, z: -12 },
+  };
+  t.fieldsSys._publish(t.state, t.state.fields, 0, 0, 0);
+  const seed = (t.state.fields.active || []).find((row) => row.kind === 'seed');
+  assert.ok(seed, 'seed ring published');
+  assert.equal(seed.volume, FIELD_VOLUMES.RING);
+  assert.equal(seed.strength, 0);
+  const k = createFieldKernel();
+  k.register({ id: 'seed-force', kind: FIELD_KINDS.WELL, ...FIELD_DEFS.seed, center: { x: 40, z: -12 } });
+  const a = fieldRawAcceleration(k.list()[0], 50, -12, { ax: 0, az: 0 });
+  assert.equal(a.ax, 0);
+  assert.equal(a.az, 0);
 });
 
 test('the power rail surfaces real field/seed/scoop state on PULL, SHOVE, PIN and RIG', () => {
-  withFlag(true, () => {
-    const t = boot();
-    t.state.player = { massSeed: { cooldownUntil: 12 } };
-    t.state.fields.cooldowns = { well: 8, repulsor: 0 };
-    t.state.fields.coneActive = true;
-    // An open scoop only exists on an active planet runtime (deactivation closes every scoop).
-    t.state.planet = { schemaVersion: 1, active: true, player: { collectorOn: true } };
-    t.fieldsSys._publish(t.state, t.state.fields, 0, 0, 0);
-    const rail = readRailModel(t.state, 1);
-    assert.equal(rail[POWER_SLOT.pin].state, 'cooling');
-    assert.equal(rail[POWER_SLOT.pull].state, 'cooling');
-    assert.equal(rail[POWER_SLOT.shove].state, 'ready');
-    assert.equal(rail[POWER_SLOT.rig].state, 'armed', 'the cone is on');
-    t.state.fields.coneActive = false;
-    const plow = readRailModel(t.state, 1)[POWER_SLOT.rig];
-    assert.equal(plow.state, 'ready', 'R17: slot 5 is the Plow only, so with the cone folded it is ready even beside an open planet scoop');
-    assert.equal(plow.name, 'Plow', 'R17: slot 5 is the Plow only');
-    assert.doesNotMatch(plow.why || '', /Scoop/, 'R17: the Plow slot does not read the planet scoop');
-  });
+  const t = boot();
+  t.state.player = { massSeed: { cooldownUntil: 12 } };
+  t.state.fields.cooldowns = { well: 8, repulsor: 0 };
+  t.state.fields.coneActive = true;
+  // An open scoop only exists on an active planet runtime (deactivation closes every scoop).
+  t.state.planet = { schemaVersion: 1, active: true, player: { collectorOn: true } };
+  t.fieldsSys._publish(t.state, t.state.fields, 0, 0, 0);
+  const rail = readRailModel(t.state, 1);
+  assert.equal(rail[POWER_SLOT.pin].state, 'cooling');
+  assert.equal(rail[POWER_SLOT.pull].state, 'cooling');
+  assert.equal(rail[POWER_SLOT.shove].state, 'ready');
+  assert.equal(rail[POWER_SLOT.rig].state, 'armed', 'the cone is on');
+  t.state.fields.coneActive = false;
+  const plow = readRailModel(t.state, 1)[POWER_SLOT.rig];
+  assert.equal(plow.state, 'ready', 'R17: slot 5 is the Plow only, so with the cone folded it is ready even beside an open planet scoop');
+  assert.equal(plow.name, 'Plow', 'R17: slot 5 is the Plow only');
+  assert.doesNotMatch(plow.why || '', /Scoop/, 'R17: the Plow slot does not read the planet scoop');
 });
 
 test('VFX grammar classifies the five power deploy cues as field, never a sphere', () => {

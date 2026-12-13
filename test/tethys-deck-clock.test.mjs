@@ -6,7 +6,6 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { partitionUpdateSystems, updateQueueForThisStep } from '../src/core/catchupPolicy.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { createKesslerScale } from '../src/systems/kesslerScale.js';
 import { kesslerPadPosition } from '../src/systems/kesslerScaleWorksite.js';
 import { PRODUCTION_UPDATE_ORDER, PRODUCTION_INIT_ORDER, getSystemClock,
@@ -15,7 +14,6 @@ import { PRODUCTION_UPDATE_ORDER, PRODUCTION_INIT_ORDER, getSystemClock,
 // The powered deck is a library inside the field/impulse owner — not a registered
 // per-tick system — and it acts only on pods the kesslerScale owner already recorded.
 // The deck drag rides fields.update, so the real owner must be on.
-FIELD_FLAGS.enabled = true;
 const DT = 1 / 60;
 function scene() {
   const s = createGameState(47), bus = createBus();

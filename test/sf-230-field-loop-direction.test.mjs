@@ -8,7 +8,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
-import { FIELD_DEFS, FIELD_FLAGS } from '../src/data/fields.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
 import { FIELD_DISSIPATE_S, fields } from '../src/systems/fields.js';
 import {
   collectFieldLoopSpecs,
@@ -21,16 +21,6 @@ import {
 
 const SEED = 23030;
 const recipeById = new Map(RECIPES.map((r) => [r.id, r]));
-
-function withFlag(on, fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = on;
-  try {
-    return fn();
-  } finally {
-    FIELD_FLAGS.enabled = prev;
-  }
-}
 
 function boot(seed = SEED) {
   const sim = createSimulation({ seed, bus: createBus(), systems: [fields] });
@@ -90,115 +80,105 @@ test('every sustained field kind resolves to a registered loop recipe, distinct 
 });
 
 test('a live well publishes a loop spec anchored to its emitter — the pull direction', () => {
-  withFlag(true, () => {
-    const t = boot();
-    press(t, 'deployWell');
-    const specs = collectFieldLoopSpecs(t.state);
-    const active = t.state.fields.active;
-    assert.ok(active.length > 0, 'kernel publishes a live field record');
-    const well = specs.find((s) => s.kind === 'well');
-    assert.ok(well, 'the well yields a loop spec');
-    assert.equal(well.recipeId, 'sfx_field_loop_well');
-    // The loop tracks the emitter entity — the point the well drags bodies toward.
-    const rec = active.find((r) => r.id === well.fieldId);
-    const emitter = t.state.entities.get(rec.sourceId);
-    assert.ok(emitter, 'deployed well has a live emitter entity');
-    assert.equal(well.trackId, emitter.id);
-    assert.equal(well.position, emitter.pos);
-    assert.ok(well.envelope > 0 && well.envelope <= 1);
-  });
+  const t = boot();
+  press(t, 'deployWell');
+  const specs = collectFieldLoopSpecs(t.state);
+  const active = t.state.fields.active;
+  assert.ok(active.length > 0, 'kernel publishes a live field record');
+  const well = specs.find((s) => s.kind === 'well');
+  assert.ok(well, 'the well yields a loop spec');
+  assert.equal(well.recipeId, 'sfx_field_loop_well');
+  // The loop tracks the emitter entity — the point the well drags bodies toward.
+  const rec = active.find((r) => r.id === well.fieldId);
+  const emitter = t.state.entities.get(rec.sourceId);
+  assert.ok(emitter, 'deployed well has a live emitter entity');
+  assert.equal(well.trackId, emitter.id);
+  assert.equal(well.position, emitter.pos);
+  assert.ok(well.envelope > 0 && well.envelope <= 1);
 });
 
 test('a Pull well is at authored strength from its first tick (the yank) and holds; strength is the envelope', () => {
-  withFlag(true, () => {
-    const t = boot();
-    press(t, 'deployWell');
-    const rec = t.state.fields.active.find((r) => r.kind === 'well');
-    assert.ok(rec, 'well record published');
-    const first = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
-    assert.ok(first.envelope > 0.99, `the Pull well starts at full envelope (the one-feel phase table yanks 3x, then holds): ${first.envelope}`);
-    const target = t.state.simTime + 2;
-    while (t.state.simTime < target) t.sim.step();
-    const mid = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
-    assert.ok(mid, 'the held well is still sounding');
-    assert.ok(mid.envelope > 0.99, `the Pull well holds its authored strength mid-life: ${mid.envelope}`);
-  });
+  const t = boot();
+  press(t, 'deployWell');
+  const rec = t.state.fields.active.find((r) => r.kind === 'well');
+  assert.ok(rec, 'well record published');
+  const first = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
+  assert.ok(first.envelope > 0.99, `the Pull well starts at full envelope (the one-feel phase table yanks 3x, then holds): ${first.envelope}`);
+  const target = t.state.simTime + 2;
+  while (t.state.simTime < target) t.sim.step();
+  const mid = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
+  assert.ok(mid, 'the held well is still sounding');
+  assert.ok(mid.envelope > 0.99, `the Pull well holds its authored strength mid-life: ${mid.envelope}`);
 });
 
 test('a Shove repulsor berm sags before expiry — it fades to nothing, and its loop pitch sags with it', () => {
-  withFlag(true, () => {
-    const t = boot();
-    press(t, 'deployRepulsor');
-    const rec = t.state.fields.active.find((r) => r.kind === 'repulsor');
-    assert.ok(rec, 'repulsor record published');
-    const deployed = t.state.fields.deployed[rec.id];
-    assert.ok(deployed, 'deployed record carries expireAt');
-    const early = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
-    assert.ok(early, 'the berm sounds while it pushes');
-    const mid = early;
-    // Dissipating: the last FIELD_DISSIPATE_S of life sags toward silence.
-    const end = deployed.expireAt - FIELD_DISSIPATE_S / 2;
-    while (t.state.simTime < end) t.sim.step();
-    const tail = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
-    assert.ok(tail, 'dissipating field still wanted — the sag is heard, not cut');
-    assert.ok(tail.envelope < 0.6, `dissipating envelope ${tail.envelope} should sag`);
-    assert.ok(tail.envelope < early.envelope, 'the berm is quieter at its tail than at its start');
-    assert.ok(fieldLoopPitch(tail.envelope) < fieldLoopPitch(mid.envelope), 'pitch sags with strength');
-  });
+  const t = boot();
+  press(t, 'deployRepulsor');
+  const rec = t.state.fields.active.find((r) => r.kind === 'repulsor');
+  assert.ok(rec, 'repulsor record published');
+  const deployed = t.state.fields.deployed[rec.id];
+  assert.ok(deployed, 'deployed record carries expireAt');
+  const early = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
+  assert.ok(early, 'the berm sounds while it pushes');
+  const mid = early;
+  // Dissipating: the last FIELD_DISSIPATE_S of life sags toward silence.
+  const end = deployed.expireAt - FIELD_DISSIPATE_S / 2;
+  while (t.state.simTime < end) t.sim.step();
+  const tail = collectFieldLoopSpecs(t.state).find((s) => s.fieldId === rec.id);
+  assert.ok(tail, 'dissipating field still wanted — the sag is heard, not cut');
+  assert.ok(tail.envelope < 0.6, `dissipating envelope ${tail.envelope} should sag`);
+  assert.ok(tail.envelope < early.envelope, 'the berm is quieter at its tail than at its start');
+  assert.ok(fieldLoopPitch(tail.envelope) < fieldLoopPitch(mid.envelope), 'pitch sags with strength');
 });
 
 test('reconcile starts a tracked loop per live field, retunes it, and releases it on expiry', () => {
-  withFlag(true, () => {
-    const t = boot();
-    const host = fakeHost(t.state);
-    press(t, 'deployWell');
-    syncFieldAudioLoops(host);
-    const rec = t.state.fields.active.find((r) => r.kind === 'well');
-    const key = fieldLoopKey(rec.id);
-    const voice = host.rt.loops[key];
-    assert.ok(voice, 'a live field owns a loop voice');
-    assert.equal(voice.recipeId, 'sfx_field_loop_well');
-    assert.equal(voice.trackId, rec.sourceId);
-    assert.equal(voice.busName, 'combat');
-    assert.ok(voice.loop, 'sustaining voice');
-    // Reconcile is idempotent: a second pass retunes rather than stacking a second voice.
-    const count = host.started.length;
-    syncFieldAudioLoops(host);
-    assert.equal(host.started.length, count, 'no stacked voice');
-    assert.equal(host.rt.loops[key], voice, 'same voice keeps the key');
-    // Expiry: the record leaves rt.active and the loop is released — no stale hum.
-    while (t.state.fields.active.length > 0) t.sim.step();
-    syncFieldAudioLoops(host);
-    assert.equal(host.rt.loops[key], undefined, 'dead field releases its loop');
-    assert.ok(voice._stopped, 'the released voice was ended, not orphaned');
-  });
+  const t = boot();
+  const host = fakeHost(t.state);
+  press(t, 'deployWell');
+  syncFieldAudioLoops(host);
+  const rec = t.state.fields.active.find((r) => r.kind === 'well');
+  const key = fieldLoopKey(rec.id);
+  const voice = host.rt.loops[key];
+  assert.ok(voice, 'a live field owns a loop voice');
+  assert.equal(voice.recipeId, 'sfx_field_loop_well');
+  assert.equal(voice.trackId, rec.sourceId);
+  assert.equal(voice.busName, 'combat');
+  assert.ok(voice.loop, 'sustaining voice');
+  // Reconcile is idempotent: a second pass retunes rather than stacking a second voice.
+  const count = host.started.length;
+  syncFieldAudioLoops(host);
+  assert.equal(host.started.length, count, 'no stacked voice');
+  assert.equal(host.rt.loops[key], voice, 'same voice keeps the key');
+  // Expiry: the record leaves rt.active and the loop is released — no stale hum.
+  while (t.state.fields.active.length > 0) t.sim.step();
+  syncFieldAudioLoops(host);
+  assert.equal(host.rt.loops[key], undefined, 'dead field releases its loop');
+  assert.ok(voice._stopped, 'the released voice was ended, not orphaned');
 });
 
 test('contrary cases: a force-less ring never voices, distant sources stay silent, stopAll clears the table', () => {
-  withFlag(true, () => {
-    const t = boot();
-    const host = fakeHost(t.state);
-    // Seed: registers a kind=well ring at strength 0 — a lock ring, not standing gravity.
-    press(t, 'deploySeed');
-    const seedSpecs = collectFieldLoopSpecs(t.state);
-    assert.equal(seedSpecs.length, 0, 'strength-0 lock ring collects no loop spec');
-    // Far source: drop a well beyond hearing — the spec culls before a voice is burned.
-    const player = t.state.entities.get(t.state.playerId);
-    player.pos.x = -40000;
-    press(t, 'deployWell');
-    const far = collectFieldLoopSpecs(t.state).filter((s) => s.kind === 'well' && s.envelope > 0);
-    for (const s of far) {
-      const d = Math.hypot(s.position.x - player.pos.x, s.position.z - player.pos.z);
-      assert.ok(d <= 4000, `wanted loop ${s.fieldId} sits inside hearing`);
-    }
-    player.pos.x = 0;
-    syncFieldAudioLoops(host);
-    const n = Object.keys(host.rt.loops).length;
-    if (n > 0) {
-      assert.ok(stopAllFieldLoops(host) === n, 'stopAll releases every field loop');
-      assert.equal(Object.keys(host.rt.loops).length, 0);
-    }
-  });
+  const t = boot();
+  const host = fakeHost(t.state);
+  // Seed: registers a kind=well ring at strength 0 — a lock ring, not standing gravity.
+  press(t, 'deploySeed');
+  const seedSpecs = collectFieldLoopSpecs(t.state);
+  assert.equal(seedSpecs.length, 0, 'strength-0 lock ring collects no loop spec');
+  // Far source: drop a well beyond hearing — the spec culls before a voice is burned.
+  const player = t.state.entities.get(t.state.playerId);
+  player.pos.x = -40000;
+  press(t, 'deployWell');
+  const far = collectFieldLoopSpecs(t.state).filter((s) => s.kind === 'well' && s.envelope > 0);
+  for (const s of far) {
+    const d = Math.hypot(s.position.x - player.pos.x, s.position.z - player.pos.z);
+    assert.ok(d <= 4000, `wanted loop ${s.fieldId} sits inside hearing`);
+  }
+  player.pos.x = 0;
+  syncFieldAudioLoops(host);
+  const n = Object.keys(host.rt.loops).length;
+  if (n > 0) {
+    assert.ok(stopAllFieldLoops(host) === n, 'stopAll releases every field loop');
+    assert.equal(Object.keys(host.rt.loops).length, 0);
+  }
 });
 
 test('an NPC-tagged field (hostile snare) is collected — the thing dragging you is heard', () => {

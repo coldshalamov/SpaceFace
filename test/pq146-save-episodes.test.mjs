@@ -6,7 +6,6 @@ import {fields} from '../src/systems/fields.js';
 import {stuntGrammar} from '../src/systems/stuntGrammar.js';
 import {save} from '../src/save/saveSystem.js';
 import {observeAppliedImpulse,journalFor} from '../src/combat/stuntEvidence.js';
-import {FIELD_FLAGS} from '../src/data/fields.js';
 
 function boot(){
   const sim=createSimulation({seed:146,systems:[fields,stuntGrammar],bus:createBus()});
@@ -17,7 +16,7 @@ function boot(){
   return {sim,state:sim.state,player,store,field:sim.registry.get('fields'),grammar:sim.registry.get('stuntGrammar')};
 }
 test('shipping save captures nonpersistent pending body and field emitter, restores identities and finite field lifetime',()=>{
-  const flag=FIELD_FLAGS.enabled;FIELD_FLAGS.enabled=true;const a=boot(),b=boot();
+  const a=boot(),b=boot();
   try{
     // Rebind the active physical observer to the runtime supplying this observation.
     a.grammar.init({state:a.state,bus:a.sim.bus});
@@ -36,7 +35,7 @@ test('shipping save captures nonpersistent pending body and field emitter, resto
     assert.equal(b.field._kernel.size,1);assert.equal(b.field._kernel.list()[0].expireAt,8);
     assert.equal(journalFor(b.state).roots.size,1);assert.equal(journalFor(b.state).roots.values().next().value.sourceId,remap.get(String(body.id)));
     b.state.simTime=8.1;b.sim.step();assert.equal(b.field._kernel.size,0);
-  }finally{a.grammar.destroy();b.grammar.destroy();FIELD_FLAGS.enabled=flag;}
+  }finally{a.grammar.destroy();b.grammar.destroy();}
 });
 test('missing pending body cannot restore provenance; old saves do not acquire a made-up setup',()=>{
   const a=boot();try{a.grammar.deserialize(null);assert.equal(journalFor(a.state).roots.size,0);

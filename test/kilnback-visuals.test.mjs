@@ -7,12 +7,11 @@ import { createSimulation } from '../src/core/sim.js';
 import { KILNBACK as C } from '../src/data/kilnback.js';
 import { kilnback } from '../src/systems/kilnback.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { validateMotionBank } from '../src/contracts/motionBank.js';
 import { createKilnbackVisualDriver, KILNBACK_ASSET_ID, KILNBACK_MOTION_NODES } from '../src/render/kilnbackVisuals.js';
 
 function fixture() {
-  const oldFlag = FIELD_FLAGS.enabled; FIELD_FLAGS.enabled = true;
+
   const native = { tick: 717, _simTick: 120, records: new Map() };
   const physics = { name: 'physics', init() { this._sg02 = native; this._diag = { backend: 'rapier-dynamic', sg02Ready: true }; } };
   const sim = createSimulation({ seed: 83, systems: [physics, fields, kilnback] }), state = sim.state;
@@ -39,7 +38,7 @@ function fixture() {
   const driver = createKilnbackVisualDriver(root, entity);
   return { sim, state, root, scene, entity, row, owner, native, record, nodes, driver, glow, material, ceramic, tank, phase, sync,
     step(a11y = {}) { driver.update(entity, state.simTime, a11y, state); },
-    close() { driver.dispose(); owner.destroy(); sim.dispose(); FIELD_FLAGS.enabled = oldFlag; glow.geometry.dispose(); material.dispose(); tank.geometry.dispose(); ceramic.dispose(); } };
+    close() { driver.dispose(); owner.destroy(); sim.dispose(); glow.geometry.dispose(); material.dispose(); tank.geometry.dispose(); ceramic.dispose(); } };
 }
 const pitch = node => new THREE.Euler().setFromQuaternion(node.quaternion).x;
 const near = (a, b) => assert(Math.abs(a - b) < 1e-8, `${a} != ${b}`);

@@ -1,19 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   fields,
 } from '../src/systems/fields.js';
-
-function withFlag(on, fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = on;
-  try {
-    return fn();
-  } finally {
-    FIELD_FLAGS.enabled = prev;
-  }
-}
 
 function makeState(opts = {}) {
   const ships = [];
@@ -79,105 +68,96 @@ function step(host, state) {
 }
 
 test('quiet latch engages on idle flight with no field interest', () => {
-  withFlag(true, () => {
-    const state = makeState();
-    const host = makeHost(state);
-    const rt = step(host, state);
-    assert.equal(rt.quietLatched, true);
-    assert.ok(host._fieldsIdleQuiet);
-    const rt2 = step(host, state);
-    assert.equal(rt2.quietLatched, true);
-  });
+  const state = makeState();
+  const host = makeHost(state);
+  const rt = step(host, state);
+  assert.equal(rt.quietLatched, true);
+  assert.ok(host._fieldsIdleQuiet);
+  const rt2 = step(host, state);
+  assert.equal(rt2.quietLatched, true);
 });
 
 test('membership bump wakes idle quiet latch', () => {
-  withFlag(true, () => {
-    const state = makeState();
-    const host = makeHost(state);
-    step(host, state);
-    assert.equal(state.fieldsRuntime.quietLatched, true);
-    state.entityIndex.version++;
-    const scavenger = {
-      id: 900,
-      type: 'ship',
-      alive: true,
-      pos: { x: 10, z: 10 },
-      rot: 0,
-      vel: { x: 0, z: 0 },
-      flags: {},
-      physicsSleeping: false,
-      data: {
-        ai: { doctrine: 'scavenger' },
-        trafficRole: 'scavenger',
-      },
-    };
-    state.entityIndex.ships.push(scavenger);
-    state.entityIndex.aiShips.push(scavenger);
-    state.entities.set(900, scavenger);
-    state.entityList.push(scavenger);
-    // Also drop loose mass so the scavenger plan can arm a cone and leave idle.
-    const wreck = {
-      id: 901,
-      type: 'wreck',
-      alive: true,
-      pos: { x: 12, z: 10 },
-      data: {},
-    };
-    state.entities.set(901, wreck);
-    state.entityList.push(wreck);
-    state.entityIndex.wrecks = [wreck];
-    state.entityIndex.pickups = [];
-    state.entityIndex.payloads = [];
-    // Force discover cadence this tick.
-    state.tick = 3; // next step → tick 4, % 4 === 0
-    const rt = step(host, state);
-    // Awake scavenger role refuses the idle latch so cadenced discover can arm a cone.
-    assert.equal(host._fieldsIdleQuiet, null, 'scavenger interest must refuse latch');
-    assert.equal(rt.quietLatched, false);
-  });
+  const state = makeState();
+  const host = makeHost(state);
+  step(host, state);
+  assert.equal(state.fieldsRuntime.quietLatched, true);
+  state.entityIndex.version++;
+  const scavenger = {
+    id: 900,
+    type: 'ship',
+    alive: true,
+    pos: { x: 10, z: 10 },
+    rot: 0,
+    vel: { x: 0, z: 0 },
+    flags: {},
+    physicsSleeping: false,
+    data: {
+      ai: { doctrine: 'scavenger' },
+      trafficRole: 'scavenger',
+    },
+  };
+  state.entityIndex.ships.push(scavenger);
+  state.entityIndex.aiShips.push(scavenger);
+  state.entities.set(900, scavenger);
+  state.entityList.push(scavenger);
+  // Also drop loose mass so the scavenger plan can arm a cone and leave idle.
+  const wreck = {
+    id: 901,
+    type: 'wreck',
+    alive: true,
+    pos: { x: 12, z: 10 },
+    data: {},
+  };
+  state.entities.set(901, wreck);
+  state.entityList.push(wreck);
+  state.entityIndex.wrecks = [wreck];
+  state.entityIndex.pickups = [];
+  state.entityIndex.payloads = [];
+  // Force discover cadence this tick.
+  state.tick = 3; // next step → tick 4, % 4 === 0
+  const rt = step(host, state);
+  // Awake scavenger role refuses the idle latch so cadenced discover can arm a cone.
+  assert.equal(host._fieldsIdleQuiet, null, 'scavenger interest must refuse latch');
+  assert.equal(rt.quietLatched, false);
 });
 
 test('player cone deploy leaves idle and clears latch', () => {
-  withFlag(true, () => {
-    const state = makeState();
-    const host = makeHost(state);
-    step(host, state);
-    assert.equal(state.fieldsRuntime.quietLatched, true);
-    // Toggle cone via runtime directly (input path is more involved).
-    state.fields.coneActive = true;
-    state.fields.coneFieldId = 'field_cone_test';
-    // Register a cone in the kernel so idle snapshot sees kernelCount > 0 after sync paths.
-    host._kernel.register({
-      id: 'field_cone_test',
-      kind: 'cone',
-      center: { x: 0, z: 0 },
-      dir: { x: 1, z: 0 },
-      radius: 100,
-      strength: 1,
-      falloff: 1,
-      halfAngleRad: 0.5,
-      durationS: Infinity,
-      sourceId: 1,
-      ownerId: 1,
-      createdAt: state.simTime,
-    });
-    const rt = step(host, state);
-    assert.equal(rt.quietLatched, false);
-    assert.equal(host._fieldsIdleQuiet, null);
+  const state = makeState();
+  const host = makeHost(state);
+  step(host, state);
+  assert.equal(state.fieldsRuntime.quietLatched, true);
+  // Toggle cone via runtime directly (input path is more involved).
+  state.fields.coneActive = true;
+  state.fields.coneFieldId = 'field_cone_test';
+  // Register a cone in the kernel so idle snapshot sees kernelCount > 0 after sync paths.
+  host._kernel.register({
+    id: 'field_cone_test',
+    kind: 'cone',
+    center: { x: 0, z: 0 },
+    dir: { x: 1, z: 0 },
+    radius: 100,
+    strength: 1,
+    falloff: 1,
+    halfAngleRad: 0.5,
+    durationS: Infinity,
+    sourceId: 1,
+    ownerId: 1,
+    createdAt: state.simTime,
   });
+  const rt = step(host, state);
+  assert.equal(rt.quietLatched, false);
+  assert.equal(host._fieldsIdleQuiet, null);
 });
 
-
 test('latched idle skips discover until rescan window', () => {
-  withFlag(true, () => {
-    const state = makeState();
-    const host = makeHost(state);
-    step(host, state);
-    assert.ok(host._fieldsIdleQuiet);
-    const armed = host._fieldsIdleQuiet.armedTick;
-    // Several quiet ticks keep the same armedTick.
-    for (let i = 0; i < 10; i++) step(host, state);
-    assert.equal(host._fieldsIdleQuiet.armedTick, armed);
-    assert.equal(state.fieldsRuntime.quietLatched, true);
-  });
+  const state = makeState();
+  const host = makeHost(state);
+  step(host, state);
+  assert.ok(host._fieldsIdleQuiet);
+  const armed = host._fieldsIdleQuiet.armedTick;
+  // Several quiet ticks keep the same armedTick.
+  for (let i = 0; i < 10; i++) step(host, state);
+  assert.equal(host._fieldsIdleQuiet.armedTick, armed);
+  assert.equal(state.fieldsRuntime.quietLatched, true);
 });

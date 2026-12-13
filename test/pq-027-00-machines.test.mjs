@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { hazardLanguageFor } from '../src/data/hazardLanguage.js';
 import {
   KILL_MACHINE_SECTOR_ID,
@@ -96,7 +95,6 @@ function formatRow(row) {
     `PQ-027.00 seed=${SEED}`,
     `machine=${row.id}`,
     `phase=${row.phase}`,
-    `fields=${row.fieldsEnabled}`,
     `died=${row.died}`,
     `deathTick=${row.deathTick}`,
     `hull0=${row.hull0.toFixed(1)}`,
@@ -114,20 +112,14 @@ function formatRow(row) {
 async function runMachine(machine, {
   simTime,
   ticks,
-  fieldsEnabled = true,
   freezeTime = true,
   playerInVolume = false,
   spawnVictim = true,
 } = {}) {
   const pose = shovePose(machine);
   const playerPos = playerInVolume ? telegraphPose(machine) : spectatorPose(machine);
-  const previousFields = FIELD_FLAGS.enabled;
-  // The runtime reseeds process flag maps from its frozen profile config inside every
-  // step; holding FIELD_FLAGS off needs seedProcessMaps off so the call-time read
-  // keeps seeing the scenario's own setting.
   const host = await bootRealPath({
     seed: SEED,
-    seedProcessMaps: fieldsEnabled,
     systems: [
       'actions',
       'flightV3',
@@ -147,7 +139,6 @@ async function runMachine(machine, {
     }],
   });
   try {
-    FIELD_FLAGS.enabled = fieldsEnabled;
     host.state.world = host.state.world || {};
     host.state.world.currentSectorId = KILL_MACHINE_SECTOR_ID;
     host.state.simTime = simTime;
@@ -208,7 +199,6 @@ async function runMachine(machine, {
     return {
       id: machine.id,
       phase: killMachinePhase(machine, freezeTime ? simTime : phaseAt).phase,
-      fieldsEnabled,
       died,
       alive: victim ? (victim.alive !== false && hullOf(victim) > 0) : (host.player.alive !== false),
       deathTick,
@@ -226,24 +216,9 @@ async function runMachine(machine, {
     };
   } finally {
     host.dispose();
-    FIELD_FLAGS.enabled = previousFields;
   }
 }
 
-test('PQ-027.00 before: fields off, a shoved light keeps its hull', LONG, async () => {
-  const machine = KILL_MACHINES[0];
-  const result = await runMachine(machine, {
-    simTime: surgeSimTime(machine),
-    ticks: SURGE_TICKS,
-    fieldsEnabled: false,
-  });
-  console.log(formatRow(result));
-  assert.equal(result.proof.backend, 'rapier-dynamic', 'before stays on Rapier');
-  assert.equal(result.died, false, 'without the field kernel the jaws are dressing');
-  assert.equal(result.slams, 0, 'no slam-law payoff when the current is off');
-  assert.ok(result.maxSpeed < 8, `before must not accelerate (max ${result.maxSpeed.toFixed(1)})`);
-  assert.equal(result.hull, result.hull0, 'before: hull is unchanged');
-});
 
 test('PQ-027.00 a shoved light dies in each scheduled machine', LONG, async () => {
   const results = [];

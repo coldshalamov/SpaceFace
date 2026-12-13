@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { fields } from '../src/systems/fields.js';
 import { gyreSnare } from '../src/systems/gyreSnare.js';
 import { readRailModel } from '../src/ui/powerRail.js';
@@ -54,8 +53,6 @@ function playerEntity() {
 }
 
 test('worker field and Gyre readouts reach the main power rail and clear on owner lifecycle', () => {
-  const priorFieldFlag = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
 
   const state = {
     mode: 'flight', tick: 1, simTime: 1, playerId: 1, nextEntityId: 2,
@@ -157,6 +154,5 @@ test('worker field and Gyre readouts reach the main power rail and clear on owne
     gyreSnare.destroy();
     for (const unsubscribe of fields._lifecycleUnsubs || []) unsubscribe();
     fields._lifecycleUnsubs = [];
-    FIELD_FLAGS.enabled = priorFieldFlag;
   }
 });

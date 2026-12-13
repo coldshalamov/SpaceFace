@@ -10,28 +10,11 @@ import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { save } from '../src/save/saveSystem.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { ENCOUNTERS } from '../src/data/encounters.js';
-import { FIELD_DEFS, FIELD_FLAGS } from '../src/data/fields.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
 
 const SHAPE_ID = 'field_anchor_controller';
 const SECTOR_ID = 'sector_ceres_belt';
 const DT = 1 / 60;
-
-function withFieldsEnabled(fn) {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  let result;
-  try {
-    result = fn();
-  } catch (err) {
-    FIELD_FLAGS.enabled = previous;
-    throw err;
-  }
-  if (result && typeof result.then === 'function') {
-    return result.finally(() => { FIELD_FLAGS.enabled = previous; });
-  }
-  FIELD_FLAGS.enabled = previous;
-  return result;
-}
 
 function shipSpec(pos, data = {}, team = 0) {
   return {
@@ -106,32 +89,30 @@ function runPastSpinup(sim, extraTicks = 10) {
 }
 
 test('seeded authored spawn produces one anchor controller plus escorts', () => {
-  withFieldsEnabled(() => {
-    const h = boot(7111, [fields, encounterDirector]);
-    const result = h.director.requestAuthoredEncounter({
-      shapeId: SHAPE_ID,
-      encounterId: 'test:field-anchor-controller',
-      sectorId: SECTOR_ID,
-      anchor: { x: 420, z: -80 },
-      zoneRadius: 520,
-      force: true,
-    });
-    assert.equal(result.ok, true);
-    const live = h.state.encounterDirector.live['test:field-anchor-controller'];
-    assert.ok(live, 'encounter is live');
-    const ships = live.ids.map((id) => h.state.entities.get(id)).filter(Boolean);
-    assert.ok(ships.length >= 4 && ships.length <= 5, `spawned ${ships.length} ships`);
-    const anchors = ships.filter((e) => e.data?.lootTableId === 'field_anchor_controller');
-    assert.equal(anchors.length, 1, 'exactly one field anchor hull');
-    assert.ok(anchors[0].data.fieldAnchor, 'anchor hull carries fieldAnchor record');
-    h.sim.step();
-    assert.ok(activeFieldSnapshot(h.state).some((f) => f.sourceId === anchors[0].id), 'field registered through shared owner');
-    assert.equal(ENCOUNTERS[SHAPE_ID].rare, true, 'shape is specialist rare');
+  const h = boot(7111, [fields, encounterDirector]);
+  const result = h.director.requestAuthoredEncounter({
+    shapeId: SHAPE_ID,
+    encounterId: 'test:field-anchor-controller',
+    sectorId: SECTOR_ID,
+    anchor: { x: 420, z: -80 },
+    zoneRadius: 520,
+    force: true,
   });
+  assert.equal(result.ok, true);
+  const live = h.state.encounterDirector.live['test:field-anchor-controller'];
+  assert.ok(live, 'encounter is live');
+  const ships = live.ids.map((id) => h.state.entities.get(id)).filter(Boolean);
+  assert.ok(ships.length >= 4 && ships.length <= 5, `spawned ${ships.length} ships`);
+  const anchors = ships.filter((e) => e.data?.lootTableId === 'field_anchor_controller');
+  assert.equal(anchors.length, 1, 'exactly one field anchor hull');
+  assert.ok(anchors[0].data.fieldAnchor, 'anchor hull carries fieldAnchor record');
+  h.sim.step();
+  assert.ok(activeFieldSnapshot(h.state).some((f) => f.sourceId === anchors[0].id), 'field registered through shared owner');
+  assert.equal(ENCOUNTERS[SHAPE_ID].rare, true, 'shape is specialist rare');
 });
 
 test('anchor snare alters a body trajectory through the shared field owner', async () => {
-  await withFieldsEnabled(async () => {
+  await (async () => {
     const h = await bootPhysics(7222);
     // The anchor must not be spawned on top of boot()'s player, who sits at the origin. Two
     // dynamic hulls at the identical XZ give the solver a degenerate contact normal, and under
@@ -150,37 +131,33 @@ test('anchor snare alters a body trajectory through the shared field owner', asy
     assert.ok(body.pos.x < anchorX + 145 + 30 * (100 / 60), 'trajectory changed from free outbound travel');
     assert.ok(h.state.fields.telemetry.queries >= 1, 'field used bounded spatial query telemetry');
     h.cleanup();
-  });
+  })();
 });
 
 test('anchor death removes its field in the same simulation tick', () => {
-  withFieldsEnabled(() => {
-    const h = boot(7333, [fields]);
-    const anchor = spawnAnchor(h.sim, { x: 0, z: 0 });
-    h.sim.step();
-    assert.equal(activeFieldSnapshot(h.state).length, 1);
-    anchor.alive = false;
-    h.sim.step();
-    assert.equal(activeFieldSnapshot(h.state).length, 0, 'field snapshot cleared immediately');
-    assert.equal(h.fieldsSys._kernel.size, 0, 'kernel unregistered the anchor field');
-  });
+  const h = boot(7333, [fields]);
+  const anchor = spawnAnchor(h.sim, { x: 0, z: 0 });
+  h.sim.step();
+  assert.equal(activeFieldSnapshot(h.state).length, 1);
+  anchor.alive = false;
+  h.sim.step();
+  assert.equal(activeFieldSnapshot(h.state).length, 0, 'field snapshot cleared immediately');
+  assert.equal(h.fieldsSys._kernel.size, 0, 'kernel unregistered the anchor field');
 });
 
 test('anchor displacement moves the field with the hull record', () => {
-  withFieldsEnabled(() => {
-    const h = boot(7444, [fields]);
-    const anchor = spawnAnchor(h.sim, { x: 10, z: -5 });
-    h.sim.step();
-    assert.deepEqual(activeFieldSnapshot(h.state)[0].center, { x: 10, z: -5 });
-    anchor.pos.x = 180;
-    anchor.pos.z = 70;
-    h.sim.step();
-    assert.deepEqual(activeFieldSnapshot(h.state)[0].center, { x: 180, z: 70 });
-  });
+  const h = boot(7444, [fields]);
+  const anchor = spawnAnchor(h.sim, { x: 10, z: -5 });
+  h.sim.step();
+  assert.deepEqual(activeFieldSnapshot(h.state)[0].center, { x: 10, z: -5 });
+  anchor.pos.x = 180;
+  anchor.pos.z = 70;
+  h.sim.step();
+  assert.deepEqual(activeFieldSnapshot(h.state)[0].center, { x: 180, z: 70 });
 });
 
 test('two seeds replay byte-identical field-anchor outcomes', async () => {
-  await withFieldsEnabled(async () => {
+  await (async () => {
     async function run(seed) {
       const h = await bootPhysics(seed);
       spawnAnchor(h.sim, { x: 0, z: 0 });
@@ -193,37 +170,35 @@ test('two seeds replay byte-identical field-anchor outcomes', async () => {
     for (const seed of [7555, 7666]) {
       assert.equal(await run(seed), await run(seed), `seed ${seed} is byte-identical`);
     }
-  });
+  })();
 });
 
 test('save-style round trip rebuilds an anchor field from the hull record, not state.fields', () => {
-  withFieldsEnabled(() => {
-    const h = boot(7777, [fields, encounterDirector, save]);
-    const result = h.director.requestAuthoredEncounter({
-      shapeId: SHAPE_ID,
-      encounterId: 'test:field-anchor-save',
-      sectorId: SECTOR_ID,
-      anchor: { x: 260, z: 40 },
-      force: true,
-    });
-    assert.equal(result.ok, true);
-    const live = h.state.encounterDirector.live['test:field-anchor-save'];
-    const anchor = live.ids.map((id) => h.state.entities.get(id)).find((e) => e?.data?.lootTableId === 'field_anchor_controller');
-    assert.ok(anchor, 'mid-encounter anchor exists');
-    anchor.flags.persistent = true;
-    const data = h.saveSys.serializeData();
-    // Live emitter runtime is not serialized — pending setups may travel in data.fields
-    // (b64a8e028), but an active anchor field still rebuilds from the hull record.
-    assert.deepEqual(Object.keys(data.fields?.deployed ?? {}), [], 'live field runtime is not serialized');
-    const savedAnchor = data.entities.persistent.find((e) => e.data?.lootTableId === 'field_anchor_controller');
-    assert.ok(savedAnchor?.data?.fieldAnchor, 'hull record carries fieldAnchor through save data');
-
-    const restored = boot(7888, [fields]);
-    restored.sim.spawn(savedAnchor);
-    restored.sim.step();
-    assert.equal(activeFieldSnapshot(restored.state).length, 1, 'spawned hull record registers field');
-    restored.sim.bus.emit('save:loaded', {});
-    restored.sim.step();
-    assert.equal(activeFieldSnapshot(restored.state).length, 1, 'save:loaded rebuild preserves surviving anchor field');
+  const h = boot(7777, [fields, encounterDirector, save]);
+  const result = h.director.requestAuthoredEncounter({
+    shapeId: SHAPE_ID,
+    encounterId: 'test:field-anchor-save',
+    sectorId: SECTOR_ID,
+    anchor: { x: 260, z: 40 },
+    force: true,
   });
+  assert.equal(result.ok, true);
+  const live = h.state.encounterDirector.live['test:field-anchor-save'];
+  const anchor = live.ids.map((id) => h.state.entities.get(id)).find((e) => e?.data?.lootTableId === 'field_anchor_controller');
+  assert.ok(anchor, 'mid-encounter anchor exists');
+  anchor.flags.persistent = true;
+  const data = h.saveSys.serializeData();
+  // Live emitter runtime is not serialized — pending setups may travel in data.fields
+  // (b64a8e028), but an active anchor field still rebuilds from the hull record.
+  assert.deepEqual(Object.keys(data.fields?.deployed ?? {}), [], 'live field runtime is not serialized');
+  const savedAnchor = data.entities.persistent.find((e) => e.data?.lootTableId === 'field_anchor_controller');
+  assert.ok(savedAnchor?.data?.fieldAnchor, 'hull record carries fieldAnchor through save data');
+
+  const restored = boot(7888, [fields]);
+  restored.sim.spawn(savedAnchor);
+  restored.sim.step();
+  assert.equal(activeFieldSnapshot(restored.state).length, 1, 'spawned hull record registers field');
+  restored.sim.bus.emit('save:loaded', {});
+  restored.sim.step();
+  assert.equal(activeFieldSnapshot(restored.state).length, 1, 'save:loaded rebuild preserves surviving anchor field');
 });

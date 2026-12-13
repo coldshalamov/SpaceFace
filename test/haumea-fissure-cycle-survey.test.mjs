@@ -12,7 +12,6 @@ import {missions} from '../src/systems/missions.js';
 import {economy} from '../src/systems/economy.js';
 import {save} from '../src/save/saveSystem.js';
 import {SECTORS} from '../src/data/sectors.js';
-import {FIELD_FLAGS} from '../src/data/fields.js';
 import {RIFT_FISSURE_CRACKER as MACHINE} from '../src/data/environmentalMachinery.js';
 import {sectorLocalToGlobalForSector} from '../src/data/sectorCoordinates.js';
 const SID='sector_haumea_rift', ZID='zone_haumea_fissure';
@@ -23,7 +22,7 @@ const global=p=>sectorLocalToGlobalForSector(p,SID);
 const fixtureWorld={name:'world',init(ctx){this.ctx=ctx;this.state=ctx.state;this.helpers=ctx.helpers},
  _spawnPlaceProp:world._spawnPlaceProp, _stampHomeSector:world._stampHomeSector, _poiCarrier:world._poiCarrier};
 function boot(){
- const old=FIELD_FLAGS.enabled;FIELD_FLAGS.enabled=true;
+
  const sim=createSimulation({seed:4242,systems:[economy,missions,fixtureWorld,terrainAnchors,fields,environmentalMachinery,livingPoiBehaviors,scanner,save]});
  const {state,bus}=sim;state.mode='flight';state.onboarding={active:false,finished:true};
  state.world.currentSectorId=SID;state.world.enterSerial=1;state.world.sectors[SID]=sector;
@@ -35,7 +34,7 @@ function boot(){
  const admit=t=>{state.simTime=t;state.tick=Math.round(t*60);machine.update(1/60,state)};
  const pulse=(t,pos)=>{if(pos)player.pos={...pos};admit(t);scan._pulse(state,player,t)};
  const row=()=>state.livingPoiBehaviors.activeByZone[ZID];
- const dispose=()=>{sim.dispose();FIELD_FLAGS.enabled=old};
+ const dispose=()=>{sim.dispose();};
  return {sim,state,bus,player,own,machine,field,scan,offers,spoken,admit,pulse,row,dispose};
 }
 function finish(h){h.pulse(8);h.pulse(16.5)}
@@ -87,9 +86,9 @@ test('missing or dead original anvil does not invent shutdown, and reused numeri
  assert.equal(h.state.world.discovery?.[SID]?.machineShutdowns?.[MACHINE.id],undefined);
  }finally{h.dispose()}
 });
-test('disabled fields, departed visit, changed epoch, dead or docked player fail closed',()=>{
+test('departed visit, changed epoch, dead or docked player fail closed',()=>{
  const h=boot();try{
- h.admit(8);FIELD_FLAGS.enabled=false;assert.equal(h.machine.readFissureSurvey(h.player),null);FIELD_FLAGS.enabled=true;
+ h.admit(8);
  h.state.world.enterSerial++;assert.equal(h.machine.readFissureSurvey(h.player),null);h.admit(8);
  h.player.alive=false;assert.equal(h.machine.readFissureSurvey(h.player),null);h.player.alive=true;
  h.player.flags={docked:true};assert.equal(h.machine.readFissureSurvey(h.player),null);h.player.flags={};

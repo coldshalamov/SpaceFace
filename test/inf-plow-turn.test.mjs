@@ -13,15 +13,12 @@ import assert from 'node:assert/strict';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { fields } from '../src/systems/fields.js';
 import { mines, MINE_THROW_GRACE_S } from '../src/systems/mines.js';
 
 function fixture(t) {
-  const prior = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({ seed: 1, systems: [fields, mines] });
-  t.after(() => { sim.dispose(); FIELD_FLAGS.enabled = prior; });
+  t.after(() => { sim.dispose(); });
   const { state, bus } = sim;
   state.mode = 'flight';
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },

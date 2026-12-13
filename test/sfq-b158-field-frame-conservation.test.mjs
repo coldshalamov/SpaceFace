@@ -4,7 +4,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
-import { FIELD_FLAGS, FIELD_KINDS } from '../src/data/fields.js';
+import { FIELD_KINDS } from '../src/data/fields.js';
 import { fields } from '../src/systems/fields.js';
 
 const coatedHull = { id: 1, type: 'ship', mass: 20, coated: true };
@@ -75,23 +75,17 @@ test('lane candidates include corridor corners and exclude ships beside the lane
 });
 
 test('fields update delivers the same lane push at the corner as in the middle', () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  try {
-    const { sim, corner, middle, outside } = laneFixture();
-    sim.step();
-    const cornerCommand = consumePhysicsCommand(corner);
-    const middleCommand = consumePhysicsCommand(middle);
-    assert.ok(cornerCommand?.impulses.length, 'the corner ship must receive a lane impulse');
-    assert.ok(middleCommand?.impulses.length);
-    const impulse = cornerCommand.impulses[0];
-    assert.ok(Math.abs(impulse.x / (20 * SIM_DT) - 18 * 0.6) < 1e-12);
-    assert.ok(Math.abs(impulse.z / (20 * SIM_DT) - 18 * 0.8) < 1e-12);
-    assert.equal(impulse.x, middleCommand.impulses[0].x);
-    assert.equal(impulse.z, middleCommand.impulses[0].z);
-    assert.equal(consumePhysicsCommand(outside), null, 'ships beside the lane receive no push');
-    assert.deepEqual([corner.vel.x, corner.vel.y, corner.vel.z], [0, 0, 0], 'the field leaves velocity writes to physics');
-  } finally {
-    FIELD_FLAGS.enabled = previous;
-  }
+  const { sim, corner, middle, outside } = laneFixture();
+  sim.step();
+  const cornerCommand = consumePhysicsCommand(corner);
+  const middleCommand = consumePhysicsCommand(middle);
+  assert.ok(cornerCommand?.impulses.length, 'the corner ship must receive a lane impulse');
+  assert.ok(middleCommand?.impulses.length);
+  const impulse = cornerCommand.impulses[0];
+  assert.ok(Math.abs(impulse.x / (20 * SIM_DT) - 18 * 0.6) < 1e-12);
+  assert.ok(Math.abs(impulse.z / (20 * SIM_DT) - 18 * 0.8) < 1e-12);
+  assert.equal(impulse.x, middleCommand.impulses[0].x);
+  assert.equal(impulse.z, middleCommand.impulses[0].z);
+  assert.equal(consumePhysicsCommand(outside), null, 'ships beside the lane receive no push');
+  assert.deepEqual([corner.vel.x, corner.vel.y, corner.vel.z], [0, 0, 0], 'the field leaves velocity writes to physics');
 });

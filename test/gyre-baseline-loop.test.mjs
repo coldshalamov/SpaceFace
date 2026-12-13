@@ -18,7 +18,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { gyreSnare } from '../src/systems/gyreSnare.js';
 import { physics } from '../src/core/physics.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { GYRE_SNARE as T } from '../src/data/gyreSnare.js';
 import { MATTER_REFUSAL } from '../src/matter/aggregateMass.js';
 
@@ -73,8 +72,6 @@ function hold(t) {
 // ── the loop ────────────────────────────────────────────────────────────────────────────────────
 
 test('Pull -> Gyre -> throw: nothing teleports, the ball leaves from where it is, mass is counted once', async () => {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const t = await bootPhysics(9001);
   try {
     const rocks = [matter(t.sim, 330, 60), matter(t.sim, 380, -50), matter(t.sim, 310, -80, 20, 8, 'wreck'),
@@ -140,7 +137,6 @@ test('Pull -> Gyre -> throw: nothing teleports, the ball leaves from where it is
     assert.equal(core.data.gyreLaunchMeta.weaponId, 'wpn_gyre_snare');
     void startedAt; void snagTick;
   } finally {
-    FIELD_FLAGS.enabled = prev;
     t.cleanup();
   }
 });

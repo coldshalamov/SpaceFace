@@ -16,7 +16,6 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { MILL_ARENA_ID } from '../src/systems/asteroidMillArena.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import {
   SWARM_AFFIXES,
   swarmAffixFor,
@@ -34,10 +33,8 @@ const WELL = { id: 'dive-test-well', kind: 'well', center: { x: 100, z: 200 },
   radius: 130, strength: 400, damping: 0, falloff: 1, expireAt: Infinity };
 
 function fixture(t) {
-  const prior = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({ seed: 1, systems: [flightV3, fields, swarmElites] });
-  t.after(() => { sim.dispose(); FIELD_FLAGS.enabled = prior; });
+  t.after(() => { sim.dispose(); });
   const { state, bus } = sim;
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';

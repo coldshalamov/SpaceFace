@@ -17,7 +17,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { KILL_MACHINE_SECTOR_ID, KILL_MACHINES } from '../src/data/environmentalMachinery.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
@@ -48,8 +47,6 @@ const speedOf = (e) => Math.hypot(Number(e && e.vel && e.vel.x) || 0, Number(e &
 const hullOf = (e) => Math.max(0, Number(e && e.hull) || 0);
 
 async function bootMachine({ simTime, cast }) {
-  const previousFields = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const host = await bootRealPath({
     seed: 2980,
     systems: [
@@ -90,7 +87,7 @@ async function bootMachine({ simTime, cast }) {
     if (spec.hostile) entity.data.hostile = true;
     spawned[key] = entity;
   }
-  return { host, spawned, restore: () => { host.dispose(); FIELD_FLAGS.enabled = previousFields; } };
+  return { host, spawned, restore: () => { host.dispose(); } };
 }
 
 function machineDiagnostics(host) {

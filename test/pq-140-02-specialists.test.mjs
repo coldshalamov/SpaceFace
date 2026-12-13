@@ -6,7 +6,6 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { SPECIALIST_PLANS, specialistPlanById } from '../src/ai/specialistPlans.js';
 import { applySpecialistCounterplay } from '../src/ai/specialistCounterplay.js';
 import {
@@ -77,131 +76,119 @@ test('PQ-140.02 tether-cutter waits for the spool telegraph, then breaks a live 
 });
 
 test('PQ-140.02 field-disruptor waits for the charge telegraph, then collapses a parked well', () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  try {
-    const sim = createSimulation({ seed: 14002, bus: createBus(), systems: [fields] });
-    const { state } = sim;
-    state.mode = 'flight';
-    state.input.actions = {};
-    const player = sim.spawn({
-      type: 'ship',
-      team: 0,
-      pos: { x: 0, z: 0 },
-      vel: { x: 0, z: 0 },
-      rot: 0,
-      radius: 12,
-      hull: 200,
-      hullMax: 200,
-      flags: {},
-      data: {},
-    });
-    state.playerId = player.id;
-    const fieldsSys = sim.registry.get('fields');
-    state.input.aimWorld = { x: 220, z: 0 };
-    state.input.actions.deployWell = true;
-    sim.step();
-    assert.ok(fieldsSys._kernel.size >= 1, 'player well is parked');
+  const sim = createSimulation({ seed: 14002, bus: createBus(), systems: [fields] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.input.actions = {};
+  const player = sim.spawn({
+    type: 'ship',
+    team: 0,
+    pos: { x: 0, z: 0 },
+    vel: { x: 0, z: 0 },
+    rot: 0,
+    radius: 12,
+    hull: 200,
+    hullMax: 200,
+    flags: {},
+    data: {},
+  });
+  state.playerId = player.id;
+  const fieldsSys = sim.registry.get('fields');
+  state.input.aimWorld = { x: 220, z: 0 };
+  state.input.actions.deployWell = true;
+  sim.step();
+  assert.ok(fieldsSys._kernel.size >= 1, 'player well is parked');
 
-    const ghost = {
-      id: 'ghost',
-      alive: true,
-      pos: { x: 40, z: 0 },
-      data: { lootTableId: 'quiet_ghost' },
-    };
-    state.entities.set(ghost.id, ghost);
+  const ghost = {
+    id: 'ghost',
+    alive: true,
+    pos: { x: 40, z: 0 },
+    data: { lootTableId: 'quiet_ghost' },
+  };
+  state.entities.set(ghost.id, ghost);
 
-    const duringCharge = applySpecialistCounterplay({
-      state,
-      specialist: ghost,
-      enemyId: 'quiet_ghost',
-      doctrinePhase: 'charge_cue',
-      tick: 12,
-      attachments: null,
-      fields: fieldsSys,
-    });
-    assert.equal(duringCharge, null, 'disrupt does not land on the charge cue');
-    assert.ok(fieldsSys._kernel.size >= 1);
+  const duringCharge = applySpecialistCounterplay({
+    state,
+    specialist: ghost,
+    enemyId: 'quiet_ghost',
+    doctrinePhase: 'charge_cue',
+    tick: 12,
+    attachments: null,
+    fields: fieldsSys,
+  });
+  assert.equal(duringCharge, null, 'disrupt does not land on the charge cue');
+  assert.ok(fieldsSys._kernel.size >= 1);
 
-    // SF-047: the collapse is a committed working interval — inside the fire window but before
-    // the wind-up elapses the ghost still touches nothing.
-    const earlyWindow = applySpecialistCounterplay({
-      state,
-      specialist: ghost,
-      enemyId: 'quiet_ghost',
-      doctrinePhase: 'fire_window',
-      tick: 20,
-      attachments: null,
-      fields: fieldsSys,
-    });
-    assert.equal(earlyWindow, null, 'the working interval must elapse before the collapse');
-    assert.ok(fieldsSys._kernel.size >= 1);
+  // SF-047: the collapse is a committed working interval — inside the fire window but before
+  // the wind-up elapses the ghost still touches nothing.
+  const earlyWindow = applySpecialistCounterplay({
+    state,
+    specialist: ghost,
+    enemyId: 'quiet_ghost',
+    doctrinePhase: 'fire_window',
+    tick: 20,
+    attachments: null,
+    fields: fieldsSys,
+  });
+  assert.equal(earlyWindow, null, 'the working interval must elapse before the collapse');
+  assert.ok(fieldsSys._kernel.size >= 1);
 
-    const afterFire = applySpecialistCounterplay({
-      state,
-      specialist: ghost,
-      enemyId: 'quiet_ghost',
-      doctrinePhase: 'fire_window',
-      tick: 48,
-      attachments: null,
-      fields: fieldsSys,
-    });
-    assert.equal(afterFire.verb, 'disrupt_field');
-    assert.ok(afterFire.count >= 1);
-    assert.equal(fieldsSys._kernel.size, 0, 'the parked well is gone');
+  const afterFire = applySpecialistCounterplay({
+    state,
+    specialist: ghost,
+    enemyId: 'quiet_ghost',
+    doctrinePhase: 'fire_window',
+    tick: 48,
+    attachments: null,
+    fields: fieldsSys,
+  });
+  assert.equal(afterFire.verb, 'disrupt_field');
+  assert.ok(afterFire.count >= 1);
+  assert.equal(fieldsSys._kernel.size, 0, 'the parked well is gone');
 
-    const lancer = {
-      id: 'lancer',
-      alive: true,
-      pos: { x: 40, z: 0 },
-      data: { lootTableId: 'lancer_sniper' },
-    };
-    const ordinary = applySpecialistCounterplay({
-      state,
-      specialist: lancer,
-      enemyId: 'lancer_sniper',
-      doctrinePhase: 'fire_window',
-      tick: 40,
-      attachments: null,
-      fields: fieldsSys,
-    });
-    assert.equal(ordinary, null, 'ordinary ranged_disengager hulls do not steal the ghost verb');
-  } finally {
-    FIELD_FLAGS.enabled = previous;
-  }
+  const lancer = {
+    id: 'lancer',
+    alive: true,
+    pos: { x: 40, z: 0 },
+    data: { lootTableId: 'lancer_sniper' },
+  };
+  const ordinary = applySpecialistCounterplay({
+    state,
+    specialist: lancer,
+    enemyId: 'lancer_sniper',
+    doctrinePhase: 'fire_window',
+    tick: 40,
+    attachments: null,
+    fields: fieldsSys,
+  });
+  assert.equal(ordinary, null, 'ordinary ranged_disengager hulls do not steal the ghost verb');
 });
 
 test('PQ-140.02 anchor carries a snare the player cannot kite through', () => {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  try {
-    const sim = createSimulation({ seed: 14003, bus: createBus(), systems: [fields] });
-    const { state } = sim;
-    state.mode = 'flight';
-    state.world.currentSectorId = 'sector_ceres_belt';
-    const player = sim.spawn({
-      type: 'ship',
-      team: 0,
-      pos: { x: 0, z: 0 },
-      vel: { x: 0, z: 0 },
-      rot: 0,
-      radius: 12,
-      hull: 160,
-      hullMax: 160,
-      data: { ai: {}, intent: {} },
-    });
-    state.playerId = player.id;
-    const spec = makeEnemySpawnSpec('field_anchor_controller', 6, { x: 400, z: 0 });
-    const anchor = sim.spawn(spec);
-    assert.ok(anchor.data.fieldAnchor);
-    assert.ok(anchor.data.fieldAnchor.radius >= 200);
-    for (let i = 0; i < 60; i++) sim.step(1 / 60);
-    const snares = activeFieldSnapshot(state).filter((row) => row.sourceId === anchor.id);
-    assert.ok(snares.length >= 1, 'snare registered through the shared field owner');
-    assert.ok(snares[0].radius >= 200);
-  } finally {
-    FIELD_FLAGS.enabled = previous;
-  }
+  const sim = createSimulation({ seed: 14003, bus: createBus(), systems: [fields] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_ceres_belt';
+  const player = sim.spawn({
+    type: 'ship',
+    team: 0,
+    pos: { x: 0, z: 0 },
+    vel: { x: 0, z: 0 },
+    rot: 0,
+    radius: 12,
+    hull: 160,
+    hullMax: 160,
+    data: { ai: {}, intent: {} },
+  });
+  state.playerId = player.id;
+  const spec = makeEnemySpawnSpec('field_anchor_controller', 6, { x: 400, z: 0 });
+  const anchor = sim.spawn(spec);
+  assert.ok(anchor.data.fieldAnchor);
+  assert.ok(anchor.data.fieldAnchor.radius >= 200);
+  for (let i = 0; i < 60; i++) sim.step(1 / 60);
+  const snares = activeFieldSnapshot(state).filter((row) => row.sourceId === anchor.id);
+  assert.ok(snares.length >= 1, 'snare registered through the shared field owner');
+  assert.ok(snares[0].radius >= 200);
 });
 
 test('PQ-140.02 cargo-protector screens a packmate, not a hunt', () => {
@@ -241,7 +228,6 @@ function liveLine() {
     player: {},
     entities,
     entityList: [...entities.values()],
-    runtime: { features: {} },
     world: { currentSectorId: 'test-sector' },
   };
   ensureCombatState(state);

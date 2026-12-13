@@ -10,7 +10,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { fields, radialFieldDeployCenter } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import { bombs } from '../src/systems/bombs.js';
-import { FIELD_DEFS, FIELD_FLAGS } from '../src/data/fields.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
 import { BOMB_DEFS } from '../src/data/bombs.js';
 import { massSeedLaunchPlan } from '../src/systems/massSeed.js';
 import {
@@ -29,21 +29,6 @@ import { POWER_VERBS, setHeldPower } from '../src/systems/powerVerbs.js';
 import {
   POWER_PREVIEW_RANGE, POWER_PREVIEW_TINT, powerHeld, powerPreviewPlan,
 } from '../src/data/powerPreview.js';
-
-function withFields(fn) {
-  const prev = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  const done = () => { FIELD_FLAGS.enabled = prev; };
-  try {
-    const out = fn();
-    if (out && typeof out.then === 'function') return out.finally(done);
-    done();
-    return out;
-  } catch (err) {
-    done();
-    throw err;
-  }
-}
 
 function boot({ withPhysics = false } = {}) {
   const sim = createSimulation({ seed: 4930, bus: createBus(), systems: withPhysics ? [fields, physics] : [fields] });
@@ -102,7 +87,7 @@ test('every power has its own tint and a reach; powerHeld reads the input grip, 
 });
 
 test('a Pull predicts where each body its well moves will be, and the release puts them there', async () => {
-  await withFields(async () => {
+  await (async () => {
     const t = boot({ withPhysics: true });
     t.state.settings.gameplay.physicsBackend = 'rapier-dynamic';
     const physicsSys = t.sim.registry.get('physics');
@@ -142,7 +127,7 @@ test('a Pull predicts where each body its well moves will be, and the release pu
     } finally {
       if (typeof physicsSys._disableSg02DynamicAuthority === 'function') physicsSys._disableSg02DynamicAuthority();
     }
-  });
+  })();
 });
 
 test('a dropped drift bomb previews the craft that sets it off, where it goes off, and every shove', () => {
@@ -201,7 +186,7 @@ test('a dropped drift bomb previews the craft that sets it off, where it goes of
   assert.ok(plan.moves.some((m) => m.id === player.id), 'your own blast shoves you too, and the preview says so');
 });
 
-test('the preview is read-only: holding a key changes nothing the simulation reads', () => withFields(() => {
+test('the preview is read-only: holding a key changes nothing the simulation reads', () => {
   const t = boot();
   const near = body(t.sim, 200, 30, { mass: 2 });
   body(t.sim, 60, 0, { type: 'ship', team: 1, radius: 8, mass: 30 });
@@ -226,7 +211,7 @@ test('the preview is read-only: holding a key changes nothing the simulation rea
   assert.equal(fingerprint(), before);
   assert.equal('physicsBody' in getAsteroidFieldRock(t.state, rec.id), false, 'the dormant rock is untouched');
   assert.ok(near.alive);
-}));
+});
 
 function previewQuads(view, hex) {
   const { attributes: { color, position }, drawRange } = view.group.children[0].geometry;
@@ -242,7 +227,7 @@ function previewQuads(view, hex) {
   return rows;
 }
 
-test('a crowded Pull submits paths, arrowheads and ticks in a single bounded draw', () => withFields(() => {
+test('a crowded Pull submits paths, arrowheads and ticks in a single bounded draw', () => {
   const { sim, state } = boot();
   const scene = new THREE.Scene();
   const view = createPowerPreview({ THREE, scene });
@@ -276,7 +261,7 @@ test('a crowded Pull submits paths, arrowheads and ticks in a single bounded dra
     sim.dispose();
   }
   assert.equal(scene.children.length, 0);
-}));
+});
 
 test('Furnace Frag previews mark a kinematic Casket in the blast and clear the mark at a safe edge', () => {
   const { sim, state } = boot();
@@ -381,7 +366,7 @@ test('Furnace Frag warns when the marked mite can move out before the fuze', () 
   }
 });
 
-test('R17: Shove previews the repulsor only; Bomb previews armed charge detonation', () => withFields(() => {
+test('R17: Shove previews the repulsor only; Bomb previews armed charge detonation', () => {
   const t = boot();
   const rock = body(t.sim, 300, 10, { mass: 3 });
   const charge = t.sim.spawn({
@@ -416,9 +401,9 @@ test('R17: Shove previews the repulsor only; Bomb previews armed charge detonati
   assert.equal(powerPreviewPlan(t.state, 'bomb').blocked, null);
   charge.alive = false;
   t.sim.step();
-}));
+});
 
-test('Pin draws its flight and lock ring and outlines nothing; a recharging seed is blocked', () => withFields(() => {
+test('Pin draws its flight and lock ring and outlines nothing; a recharging seed is blocked', () => {
   const t = boot();
   body(t.sim, 200, 0, { mass: 2 });
   t.sim.step();
@@ -431,9 +416,9 @@ test('Pin draws its flight and lock ring and outlines nothing; a recharging seed
   assert.equal(plan.moves.length, 0, 'the anchor moves nothing; the Line latches to it');
   t.state.player.massSeed = { cooldownUntil: t.state.simTime + 5 };
   assert.match(powerPreviewPlan(t.state, 'pin').blocked, /Recharging/);
-}));
+});
 
-test('Bomb with a charge aboard draws the throw to the hull it will stick to; pressing Bomb again detonates it', () => withFields(() => {
+test('Bomb with a charge aboard draws the throw to the hull it will stick to; pressing Bomb again detonates it', () => {
   const t = boot();
   const target = body(t.sim, 90, 0, { type: 'ship', team: 1, radius: 8, mass: 30 });
   t.sim.step();
@@ -450,9 +435,9 @@ test('Bomb with a charge aboard draws the throw to the hull it will stick to; pr
   t.state.player.cargo.items.cmdty_impulse_charge = 0;
   t.state.bombs = { selectedId: null, rack: { cells: [] } };
   assert.ok(powerPreviewPlan(t.state, 'bomb').blocked, 'an empty bay and no charge: nothing to release');
-}));
+});
 
-test('Rig outlines what the cone will push; a cone that is on folds and moves nothing', () => withFields(() => {
+test('Rig outlines what the cone will push; a cone that is on folds and moves nothing', () => {
   const t = boot();
   const ahead = body(t.sim, 120, 0, { mass: 2 });
   const behind = body(t.sim, -120, 0, { mass: 2 });
@@ -468,9 +453,9 @@ test('Rig outlines what the cone will push; a cone that is on folds and moves no
   assert.equal(fold.moves.length, 0);
   assert.equal(fold.areas[0].role, 'fold');
   assert.match(fold.note, /Plow active.*press again to release/i);
-}));
+});
 
-test('a Pull grips the locked target three times as hard, and a heavy hull reads as shrugging', () => withFields(() => {
+test('a Pull grips the locked target three times as hard, and a heavy hull reads as shrugging', () => {
   const t = boot();
   const marked = body(t.sim, 210, 120, { mass: 6 });
   const twin = body(t.sim, 210, -120, { mass: 6 });
@@ -491,9 +476,9 @@ test('a Pull grips the locked target three times as hard, and a heavy hull reads
   assert.ok(early(rowOf(marked)) > early(rowOf(twin)) * 1.2, 'the gravity mark grips harder (the V2 yank is already near the acceleration cap, so the mark reads as ~1.3x early)');
   assert.equal(rowOf(heavy).shrug, true);
   assert.equal(rowOf(twin).shrug, false);
-}));
+});
 
-test('a recharging Pull is drawn dim and outlines nothing; the plan is deterministic and capped', () => withFields(() => {
+test('a recharging Pull is drawn dim and outlines nothing; the plan is deterministic and capped', () => {
   const t = boot();
   for (let i = 0; i < 40; i++) body(t.sim, 120 + (i % 8) * 18, -70 + Math.floor(i / 8) * 35, { mass: 2 });
   t.sim.step();
@@ -509,8 +494,5 @@ test('a recharging Pull is drawn dim and outlines nothing; the plan is determini
   assert.equal(cooling.blocked, 'Recharging — 3s');
   assert.equal(cooling.moves.length, 0);
   assert.equal(cooling.areas.length, 1, 'the ring still shows where it would land');
-  FIELD_FLAGS.enabled = false;
-  assert.equal(powerPreviewPlan(t.state, 'pull'), null, 'a profile without fields draws no well');
-  FIELD_FLAGS.enabled = true;
   assert.ok(SIM_DT > 0);
-}));
+});

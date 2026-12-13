@@ -5,7 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { fields, activeFieldSnapshot, fieldBodyProfile } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
-import { FIELD_FLAGS, FIELD_DEFS } from '../src/data/fields.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
 import { fieldAffectsBody } from '../src/core/fields/fieldKernel.js';
 import { planNpcFieldDeploy, CIVILIAN_CLEARING_TUNING } from '../src/ai/npcFieldDeploy.js';
 
@@ -18,8 +18,6 @@ function spawn(sim, type, x, z = 0, vx = 0, data = {}) {
 }
 
 async function boot({ coast = 0, playerCone = false, combatCone = false, adoptedScavenger = false } = {}) {
-  const previous = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({ seed: 4242, bus: createBus(),
     systems: [...(adoptedScavenger ? [npcJobsRuntime] : []), fields, physics],
     updateOrder: [fields, physics] });
@@ -40,7 +38,6 @@ async function boot({ coast = 0, playerCone = false, combatCone = false, adopted
   return { sim, state, owner, fieldsSys,
     cleanup() {
       physicsSys._disableSg02DynamicAuthority(); sim.bus.clear();
-      FIELD_FLAGS.enabled = previous;
     } };
 }
 

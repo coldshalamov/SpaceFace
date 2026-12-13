@@ -8,7 +8,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { fields } from '../src/systems/fields.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
@@ -18,9 +17,7 @@ import { readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
 
 function fieldTest(name, body) {
   test(name, () => {
-    const previous = FIELD_FLAGS.enabled;
-    FIELD_FLAGS.enabled = true;
-    try { body(); } finally { FIELD_FLAGS.enabled = previous; }
+    body();
   });
 }
 

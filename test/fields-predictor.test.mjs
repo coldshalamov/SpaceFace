@@ -14,7 +14,6 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { createFieldKernel, sampleFieldAcceleration, projectFieldTrajectory, fieldsRelevantAlongCorridor, fieldCanApplyTo } from '../src/core/fields/fieldKernel.js';
 import { fieldBodyProfile, fieldEntityIsPrimed, fieldVelocityTermApplies } from '../src/systems/fields.js';
 import { solveThrowSolution } from '../src/combat/tetherFireControl.js';
@@ -24,71 +23,65 @@ const LIGHT = { mass: 2, type: 'wreck', team: 9, marked: false, id: 1 };
 
 // ── the pure projector matches a real fields+physics sim (predictor-vs-actual, PQ-006-style) ─────
 test('projectFieldTrajectory matches the actual simulated body path under a Well', async () => {
-  const prevFlag = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
-  try {
-    const sim = createSimulation({ seed: 8080, bus: createBus(), systems: [fields, physics] });
-    const { state } = sim;
-    state.mode = 'flight';
-    state.input.actions = {};
-    const player = sim.spawn({
-      type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 12, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, collides: true,
-      hull: 200, hullMax: 200, flightModel: { inertia: 88 }, flags: {},
-      physicsBody: { schemaVersion: 1, radius: 12, mass: 28, inertiaY: 88, dynamic: true, ccd: true, material: 'ship', revision: 0 },
-    });
-    state.playerId = player.id;
-    state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    const physicsSys = sim.registry.get('physics'); // createSimulation forks module singletons into instances
-    const ready = await physicsSys.prepareBackend(state);
-    assert.equal(ready, true);
+  const sim = createSimulation({ seed: 8080, bus: createBus(), systems: [fields, physics] });
+  const { state } = sim;
+  state.mode = 'flight';
+  state.input.actions = {};
+  const player = sim.spawn({
+    type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 12, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, collides: true,
+    hull: 200, hullMax: 200, flightModel: { inertia: 88 }, flags: {},
+    physicsBody: { schemaVersion: 1, radius: 12, mass: 28, inertiaY: 88, dynamic: true, ccd: true, material: 'ship', revision: 0 },
+  });
+  state.playerId = player.id;
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  const physicsSys = sim.registry.get('physics'); // createSimulation forks module singletons into instances
+  const ready = await physicsSys.prepareBackend(state);
+  assert.equal(ready, true);
 
-    // Deploy the Well at (200,0), then wait out the deploy ramp — the live field's strength
-    // eases in (~10/tick) and the frozen-field projector integrates the snapshot as constant,
-    // so sampling mid-ramp both weakens the pull under test and invalidates the frozen-field
-    // comparison. ~60 ticks covers the authored ramp for this strength.
-    state.input.aimWorld = { x: 200, z: 0 };
-    state.input.actions.deployWell = true;
+  // Deploy the Well at (200,0), then wait out the deploy ramp — the live field's strength
+  // eases in (~10/tick) and the frozen-field projector integrates the snapshot as constant,
+  // so sampling mid-ramp both weakens the pull under test and invalidates the frozen-field
+  // comparison. ~60 ticks covers the authored ramp for this strength.
+  state.input.aimWorld = { x: 200, z: 0 };
+  state.input.actions.deployWell = true;
+  sim.step();
+  state.input.actions.deployWell = false;
+  for (let i = 0; i < 80; i++) sim.step(); // past the 1.2 s yank: the projector compares against the steady hold law
+  const snapshot = state.fields.snapshot.map((f) => ({ ...f, center: { ...f.center }, dir: { ...f.dir } }));
+  assert.ok(snapshot.length >= 1, 'well registered');
+  assert.ok(snapshot[0].strength >= 200, `the well reached its authored strength (got ${snapshot[0].strength}) — the projector compares against the STEADY field, not the ramp`);
+
+  // A free light body inside the well footprint, given a gentle drift so its path is non-trivial.
+  // Spawned after the ramp so the fixture keeps its original (200,70) velocity-10 geometry.
+  const body = sim.spawn({
+    type: 'wreck', team: 9, pos: { x: 200, z: 70 }, vel: { x: 10, z: 0 }, rot: 0, angVel: 0, radius: 4, collides: true,
+    hull: 40, hullMax: 40, data: { majorDebris: true },
+    physicsBody: { schemaVersion: 1, radius: 4, mass: 2, inertiaY: 4, dynamic: true, ccd: false, material: 'debris', revision: 0 },
+  });
+
+  // Capture the projector's prediction from the body's post-deploy state, then let the sim run and
+  // compare at 12 sample points. The projector uses the SAME semi-implicit Euler shape the sim's
+  // impulse integration applies, so the two paths should track closely.
+  const start = { pos: { x: body.pos.x, z: body.pos.z }, vel: { x: body.vel.x, z: body.vel.z } };
+  const STEPS = 24;
+  // Profile mirrors the WRECK (id included): the well carries the player's excludeId filter, and a
+  // synthetic id that happens to equal the player's would silently predict a field-free path.
+  const proj = projectFieldTrajectory(start.pos, start.vel, snapshot, { ...LIGHT, id: body.id }, { dt: SIM_DT, steps: STEPS });
+
+  let maxErr = 0;
+  for (let i = 1; i <= STEPS; i++) {
     sim.step();
-    state.input.actions.deployWell = false;
-    for (let i = 0; i < 80; i++) sim.step(); // past the 1.2 s yank: the projector compares against the steady hold law
-    const snapshot = state.fields.snapshot.map((f) => ({ ...f, center: { ...f.center }, dir: { ...f.dir } }));
-    assert.ok(snapshot.length >= 1, 'well registered');
-    assert.ok(snapshot[0].strength >= 200, `the well reached its authored strength (got ${snapshot[0].strength}) — the projector compares against the STEADY field, not the ramp`);
-
-    // A free light body inside the well footprint, given a gentle drift so its path is non-trivial.
-    // Spawned after the ramp so the fixture keeps its original (200,70) velocity-10 geometry.
-    const body = sim.spawn({
-      type: 'wreck', team: 9, pos: { x: 200, z: 70 }, vel: { x: 10, z: 0 }, rot: 0, angVel: 0, radius: 4, collides: true,
-      hull: 40, hullMax: 40, data: { majorDebris: true },
-      physicsBody: { schemaVersion: 1, radius: 4, mass: 2, inertiaY: 4, dynamic: true, ccd: false, material: 'debris', revision: 0 },
-    });
-
-    // Capture the projector's prediction from the body's post-deploy state, then let the sim run and
-    // compare at 12 sample points. The projector uses the SAME semi-implicit Euler shape the sim's
-    // impulse integration applies, so the two paths should track closely.
-    const start = { pos: { x: body.pos.x, z: body.pos.z }, vel: { x: body.vel.x, z: body.vel.z } };
-    const STEPS = 24;
-    // Profile mirrors the WRECK (id included): the well carries the player's excludeId filter, and a
-    // synthetic id that happens to equal the player's would silently predict a field-free path.
-    const proj = projectFieldTrajectory(start.pos, start.vel, snapshot, { ...LIGHT, id: body.id }, { dt: SIM_DT, steps: STEPS });
-
-    let maxErr = 0;
-    for (let i = 1; i <= STEPS; i++) {
-      sim.step();
-      const p = proj.points[i];
-      const err = Math.hypot(body.pos.x - p.x, body.pos.z - p.z);
-      if (err > maxErr) maxErr = err;
-    }
-    // The body clearly moved (well pulled it); over ~0.4s the prediction tracks the sim within a
-    // small envelope (Rapier vs plain Euler + solver residual).
-    const travelled = Math.hypot(body.pos.x - start.pos.x, body.pos.z - start.pos.z);
-    assert.ok(travelled > 8, `body meaningfully moved under the field (${travelled} wu)`);
-    assert.ok(maxErr < 6, `predictor tracks actual within 6 wu over ${STEPS} ticks (max err ${maxErr.toFixed(3)})`);
-
-    if (typeof physicsSys._disableSg02DynamicAuthority === 'function') physicsSys._disableSg02DynamicAuthority();
-  } finally {
-    FIELD_FLAGS.enabled = prevFlag;
+    const p = proj.points[i];
+    const err = Math.hypot(body.pos.x - p.x, body.pos.z - p.z);
+    if (err > maxErr) maxErr = err;
   }
+  // The body clearly moved (well pulled it); over ~0.4s the prediction tracks the sim within a
+  // small envelope (Rapier vs plain Euler + solver residual).
+  const travelled = Math.hypot(body.pos.x - start.pos.x, body.pos.z - start.pos.z);
+  assert.ok(travelled > 8, `body meaningfully moved under the field (${travelled} wu)`);
+  assert.ok(maxErr < 6, `predictor tracks actual within 6 wu over ${STEPS} ticks (max err ${maxErr.toFixed(3)})`);
+
+  if (typeof physicsSys._disableSg02DynamicAuthority === 'function') physicsSys._disableSg02DynamicAuthority();
 });
 
 // ── the projector consumes the pure seam ─────────────────────────────────────────────────────────
