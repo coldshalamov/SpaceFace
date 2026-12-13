@@ -396,14 +396,22 @@ export function titleLoadAvailable(scannedLatest) {
   return !!scannedLatest;
 }
 
-/** Load is live (a save exists) or absent — never a greyed word. Hidden like Quit on the web, so the
- *  verb order and its hooks stay; the tab ladder skips a word that is not on screen. */
-function showTitleLoad(r, show) {
-  const b = r && r.bLoad;
+/** A title word is on screen and live, or absent — never a greyed word, never a hidden one that still
+ *  answers. Absent is hidden, disabled and out of the focus order, so no Tab, arrow, pad press or
+ *  stray click lands on a door that is not there; the button stays in the DOM, so the verb order and
+ *  its hooks are unchanged. Present clears all three (the roving focus sets its tab stop). */
+function setTitleVerbPresent(b, present) {
   if (!b) return;
   const li = typeof b.closest === 'function' ? b.closest('li') : null;
-  if (li) li.hidden = !show;
-  setDisabled(b, false, '');
+  if (li) li.hidden = !present;
+  b.disabled = !present;
+  setDisabled(b, !present, '');
+  if (!present) b.tabIndex = -1;
+}
+
+/** Load is live (a save exists) or absent. */
+function showTitleLoad(r, show) {
+  setTitleVerbPresent(r && r.bLoad, show);
 }
 
 /** Re-read the title's save door the moment a save lands in the store. A save written during the
@@ -752,9 +760,9 @@ export const mainMenuScreen = {
     if (bSandbox) bSandbox.setAttribute('aria-label', 'Free flight sandbox');
     if (bPhysics) bPhysics.setAttribute('aria-label', 'Fly the orbit challenges');
 
-    // Web build: no shell to quit, so no Quit verb (it stays in the DOM, hidden like an empty
-    // Continue, so the hooks and the verb order are unchanged).
-    if (!quitShown && bQuit && bQuit.closest('li')) bQuit.closest('li').hidden = true;
+    // Web build: no shell to quit, so no Quit verb (it stays in the DOM, absent like a Load with no
+    // save, so the hooks and the verb order are unchanged).
+    if (!quitShown) setTitleVerbPresent(bQuit, false);
 
     // The doors: each button IS a freight-bay door in the hangar wall — its lit threshold (the picture),
     // the door's name in the stencil, the kind of run, one line, and the verb it takes (shown on the

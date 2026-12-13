@@ -202,3 +202,42 @@ test('a still-loading door gives up after ten seconds of frames and says so', as
   pumpUiFrame(16000);
   assert.deepEqual(h.manager.pushed, [], 'the wait is over: a late registration does not open it uninvited');
 });
+
+test('Load is live or absent: with no save it is hidden, disabled and off every focus path; a save brings it back live', async (t) => {
+  const h = await mountTitle(new Set(ALL));
+  t.after(() => h.done());
+  // The title reads its saves through the save system's validated cards, the same source the game uses.
+  let cards = null;
+  h.ctx.registry = { get: (name) => (name === 'save' ? { validatedSlotCards: () => cards } : null) };
+  h.screen.onShow(h.ctx);
+  const doc = h.dom.document;
+  const load = h.door('load');
+  assert.ok(load, 'Load stays in the DOM, so the verb order and its hooks are unchanged');
+  assert.equal(load.parentNode.hasAttribute('hidden'), true, 'no save: Load is not on screen');
+  assert.equal(load.disabled, true, 'a hidden Load is disabled, never a live word nobody can see');
+  assert.equal(load.getAttribute('aria-disabled'), 'true');
+  assert.equal(load.tabIndex, -1, 'and out of the focus order');
+  const first = doc.activeElement;
+  for (let i = 0; i < 40; i += 1) {
+    key(h.root, 'Tab');
+    assert.notEqual(doc.activeElement, load, 'Tab never lands on the absent Load');
+    if (doc.activeElement === first) break;
+  }
+  for (let i = 0; i < 40; i += 1) {
+    key(h.root, 'ArrowDown');
+    assert.notEqual(doc.activeElement, load, 'the arrows never land on the absent Load');
+  }
+
+  // A save lands (Save, then Main Menu): Load is on screen and live again.
+  cards = { quick: { savedAt: '2026-12-13T10:00:00Z', playtimeS: 1 } };
+  h.screen.onShow(h.ctx);
+  assert.equal(load.parentNode.hasAttribute('hidden'), false, 'a save puts Load on screen');
+  assert.equal(load.disabled, false, 'a shown Load is live');
+  assert.equal(load.getAttribute('aria-disabled'), null);
+  let reached = false;
+  for (let i = 0; i < 40 && !reached; i += 1) {
+    key(h.root, 'Tab');
+    reached = doc.activeElement === load;
+  }
+  assert.ok(reached, 'Tab reaches the live Load');
+});
