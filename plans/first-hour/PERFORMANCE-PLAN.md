@@ -20,10 +20,10 @@ VM diagnose a cost; none of them is a target reading.
 
 | What the player gets | Target |
 |---|---|
-| A steady picture | 60 fps presented through the busy fight at authored quality, zero game-caused frame gaps of 50 ms or more. The route probe reads it as picture interval p50 at most 16.7 ms, p95 at most 18 ms, p99 at most 33.4 ms over 120 s (`flightCadenceEvidence.<door>.intervalMs`). |
+| A steady, sharp picture | 60 fps presented through the busy fight at authored quality and a sharp picture, zero game-caused frame gaps of 50 ms or more. The 12-02 director's cut ([CX-001](../../design/program/codex/CX-001-sixty-on-the-laptop.md)) reads it on the route probe as picture interval p50 at most 16.7 ms, p95 at most 18 ms, p99 at most 33.4 ms over 120 s (`flightCadenceEvidence.<door>.intervalMs`). |
 | A world at full speed | at least 0.99x of requested world pace over the worst rolling 10 s, in Swarm and in Adventure; one world clock, nothing moving at a different speed (S1) |
 | Immediate control | at most 50 ms p95 and 75 ms p99 from an input to its correct visible result; no lost or replayed press |
-| Headroom in the step | fixed 60 Hz step (16.67 ms of wall time); the complete authoritative step at most 8 ms p99 and 33 ms max at swarm12, at most 150 KiB allocated per step and 6 GC pauses a minute. On the laptop: `simStepP99Ms` at most 16 ms and worst-10 s `worldPace` at least 0.99 at swarm12 (`read-proof`) |
+| Headroom in the step | Fixed 60 Hz step (16.67 ms of wall time). **Goal:** the complete authoritative step at most 8 ms p99 and 33 ms max at swarm12 on the headless bench (`budget-check.mjs` header, 10 Engine), at most 150 KiB allocated per step and 6 GC pauses a minute. **Laptop pass line:** `simStepP99Ms` at most 16 ms and worst-10 s `worldPace` at least 0.99 at swarm12 (`read-proof`). Section 2's swarm6 bench budgets (mean about 7 ms, p99 at most 14 ms) are interim before-and-after budgets, not the goal. |
 | Headroom on the display thread | 10 ms a frame: prepare 1.5, draw submission 4, VFX 1, UI and feel 3, input and audio 0.5 |
 | Headroom on the GPU | Balanced at most 11 ms a frame at 1080 (native 1080 becomes the default only under this line) |
 | Everything on time | every visible body draws its authored silhouette and textures on its first picture; no shader compiles after the veil lifts; no stand-ins on screen |
@@ -33,7 +33,9 @@ VM diagnose a cost; none of them is a target reading.
 
 - **Presets** (`src/core/videoSettingsDefaults.js`). Balanced (`medium`) is the first-run preset on integrated and unknown
   GPUs and caps presentation at **60 fps** (`DEFAULT_VIDEO_FRAME_CAP`). High performance (`low`) and Phone cap at 30.
-  The preset is chosen once and never changes during play (S3): no governor, no dynamic resolution. The world raster
+  The preset is chosen once and never changes during play (S3). The runtime governors are deleted; the only automatic
+  reduction left is the software-renderer emergency profile, and Balanced has no dynamic resolution (the opt-in
+  Integrated GPU preset turns it on). The world raster
   defaults to 720 (1280x720 content in the display-size buffer); native 1080 is a player choice until the GPU line holds.
 - **Clock.** Since 12-13 the simulation worker free-runs its own 60 Hz clock (`fh2:x-free-run`, `9ea278ce0fd`,
   `1e6623b59a4`): the display draws committed poses and catch-up is bounded to four ticks, so a slow frame lowers the
@@ -50,8 +52,12 @@ VM diagnose a cost; none of them is a target reading.
 | `node scripts/engine/read-proof.mjs` on the reference laptop | `simStepP99Ms` and worst-10 s `worldPace` at swarm12 on the default launch | the laptop sim line in the target table |
 | `node scripts/engine/world-stills.mjs time` and `gpu` | CPU prepare and draw, GPU pass milliseconds on frozen stills | before and after for a render job, and the 11 ms GPU line (section 2) |
 | `node scripts/ui-bench.mjs --time=flight-hud-fight` | HUD milliseconds, DOM writes and forced layout reads per frame | the 3 ms UI-and-feel lane (section 2) |
-| `node scripts/probe-player-build.mjs` | the two-door route: veil time, thrust, world speed, pause, console | Retail: the default root `build/web` with `--electron`; real-GPU timing needs `SPACEFACE_EVIDENCE_HARDWARE_GPU=1`, otherwise evidence runs use SwiftShader (`electron/main.cjs`). Source: `--root=. --route-only --chromium-hardware`. |
+| `node scripts/probe-player-build.mjs` | the two-door route: veil time, thrust, world speed, pause, console | Retail: root `build/web` (the default without `--route-only`) with `--electron`; real-GPU timing needs `SPACEFACE_EVIDENCE_HARDWARE_GPU=1`, otherwise evidence runs use SwiftShader (`electron/main.cjs`). Source: `--route-only --chromium-hardware` (the root defaults to the checkout). |
 | `npm run check:backend` (`scripts/check-backend.mjs`, budgets in `design/overhaul/backend-budgets.json`) | a moving Swarm round 6 capture (`probe-owner-baseline --capture=swarm --start-round=6 --pin-reference`) | Pinned 11-30 from three quiet captures at `0db5461353` under the retired 30 fps Auto cap. Its exact lines (one world clock, no programs on glass, no page errors, no stand-ins, one frame cap per run, full render scale) still describe the target. Its fps and frame-time lines describe the 30 cap: a dated baseline, not the target, until they are re-pinned at 60. |
+
+Anything that boots the game or a browser (the route probe, `check:backend`, `world-stills` timing, `ui-bench --time`)
+runs inside `node scripts/fleet/game-lock.mjs run -- <command>`. Builders boot nothing unless their brief says so; the
+lead takes the route and `check:backend` readings once per landed batch.
 
 ## Latest readings
 
@@ -119,7 +125,7 @@ Swarm spent 45.75 s in live.cook. Of 3,859 rockPools subjects, issue already mer
 
 - **12-11 01:50 1080 flip check (R2):** Balanced foundry-r12-t300 at 1080 on the post graph, taken once with three builders running: total p50 15.6 ms (scene 8.95, bloom 0.90, composite 5.74), p95 27.5 ms. Above the 11 ms line, so the default stays 720; `fh2-perf-native-default-flip` stays open. The pass to cut is the composite (5.7 ms, the largest non-scene pass), then scene.
 
-| Budget | Today (source) | Target |
+| Budget | Last dated reading (build named in the row) | Target |
 |---|---|---|
 | Sim step, swarm6 (headless bench, VM) | 17.8 ms mean, p99 46 ms, max 128 ms; physics 4.5, tacticalAI 4.3, reply tail 3.1, fields 1.1, rest 4.8 plus 1.4 untimed; 1.63 MB per tick, 88-124 GC pauses a minute (plain Node; Electron pins a 128 MB semi-space) | mean about 7 ms (AI 1.5, physics 2.2 against Rapier's own 0.95, tail 0.5, fields 0.4, rest 2.5); p99 at most 14 ms (two times the mean: the tail is bursts and GC, owned by sim-45, sim-48/48b, sim-49 and sim-60) and max at most 33 ms at swarm12. **These are bench budgets for relative before and after only.** |
 | Sim step on the laptop (proof record) | No reading exists | The gate that counts: `simStepP99Ms` at most 16 ms and worst-10 s `worldPace` at least 0.99 at swarm12, from `read-proof` on the 155U at the default launch. The stage 1 laptop reading is taken before any stage 2 number becomes a gate; headless ms translate to the laptop only through that reading (Electron semi-space and the hybrid CPU change GC and scheduling). |

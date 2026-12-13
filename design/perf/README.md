@@ -15,7 +15,8 @@ Everything in this folder is a dated record, not a target. Where a page here quo
 names a 30 fps floor), the performance plan wins.
 
 - [`STRUCTURAL-HORIZON.md`](./STRUCTURAL-HORIZON.md) — the whole-sim worker horizon and the wire-hop
-  measurement behind `simLane=worker`.
+  measurement behind `simLane=worker` (owner ruling 8: flip it to default when a within-session A/B
+  on the owner's laptop shows the frame win and the parity/digest tests are green).
 - [`TABLE_AUTHORITY_PLAN.md`](./TABLE_AUTHORITY_PLAN.md) — the sim's table/near/glass partitioning.
 - [`DEMO_PERF_LEDGER.md`](./DEMO_PERF_LEDGER.md) — the 2026-11-07 performance scoreboard.
 - [`PERF_BUDGET.md`](./PERF_BUDGET.md), [`PERF_OPTION_SPACE.md`](./PERF_OPTION_SPACE.md),

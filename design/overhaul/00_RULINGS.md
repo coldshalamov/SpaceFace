@@ -382,7 +382,7 @@ Authority, highest first:
   and against what a stranger paying $40 would expect in that half hour. Lanes exist to move that
   capture; a lane that cannot show its change in the capture is not finished. Where the pieces need
   a missing part to pay off, the part gets built. The capture's recipe was `12_PIPELINE.md` § The
-  measure (retired to git history); the two title doors are now checked by `npm run check:play-route`.
+  measure (retired to git history).
 
 ## Rulings of 2026-11-21 (the owner's words that day, and what follows from them)
 
@@ -488,9 +488,9 @@ Where a direction became a ruling, the ruling is named.
 | 12-01 05:50 | Mobile and game controllers deserve planning. |
 | 12-01 09:30–10:10 | The HUD looks slightly unpolished and stale (plain circles, simplistic shapes, the italic speed figure looks off), but do not redesign it: polish the same idea, "more complex, less lopsided, more intentional... shades and effects, bevel, borders, outdent... microinteractions and tiny frontend polish techniques... totally sleek". |
 | 12-02 | Find the gap to a finished, professional game; what a player meets first and Swarm come first; do not regress what is good or mass-produce uninformed plans; look at the real screens and code. "I just want this game to feel professional throughout." |
-| 12-02 evening | Speed is a number with a gauge round it. Hull is the ship's silhouette or wireframe "with color that goes down it", red when low. The instrument panel may shrink "only a tiny tiny bit". "The flyby stunt camera thing can be kind of gotten rid of or relaxed". The slow motion "when there's a lot of things on the screen like combat… helps performance also… a better idea". (The adaptive heavy-fight pace has since left the code; slow time belongs to telekinesis, 12-07.) |
+| 12-02 evening | Speed is a number with a gauge round it. Hull is the ship's silhouette or wireframe "with color that goes down it", red when low. The instrument panel may shrink "only a tiny tiny bit". "The flyby stunt camera thing can be kind of gotten rid of or relaxed". The slow motion "when there's a lot of things on the screen like combat… helps performance also… a better idea". (Lead note, 12-13: the adaptive heavy-fight pace is no longer in the code; the lead removed it on 12-07 when telekinesis took slow time. That was a lead call, not the owner's.) |
 | 12-04 | Grow up and finish it: a smooth, professional first hour. The first hour, including Swarm rounds 1-3 in the Foundry, is pristine in every way; kill the performance problems and the bad backend with a harsh, professional plan. |
-| 12-04 | Do not get bogged down chasing a weird goal like a throw hit rate by booting script after script: "Cut the bullshit, prioritize iteration speed and actually progress." Then: "the measures need to get more drastic." (root `AGENTS.md`, Iterate fast) |
+| 12-04 | Do not get bogged down chasing a weird goal like "1 in 20 throws land" by booting script after script: "Cut the bullshit, prioritize iteration speed and actually progress." Then: "the measures need to get more drastic." (root `AGENTS.md`, Iterate fast) |
 
 ## Decisions the director made that the owner may want to overrule
 
@@ -515,6 +515,8 @@ to assess the situation and plan." And: "If you can get the F-tether, RMB teleki
 unit selection with power invocation, and get the UI/UX and performance of all the resulting gameplay
 mechanisms, the enemy and units are intentionally designed and configured, then this game will be really
 awesome."
+
+Words in quotation marks are his; the bullets are the lead's short form of the same messages.
 
 - The Rope is on F (named "Rope" everywhere since 12-08).
 - Right mouse is telekinesis: the world eases toward a near-freeze, a right-drag boxes the bodies to move,

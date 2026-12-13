@@ -1,7 +1,7 @@
 # The A-list overhaul: design truth
 
 This folder is the owner's rulings and the design pages (00-09, 10). It is not a work queue: the work list is
-`plans/first-hour/fh2-jobs.json` (front door `plans/first-hour/README.md`). Pages 11-32 are reference or history; "read first",
+`plans/first-hour/fh2-jobs.json` (front door `plans/first-hour/README.md`). Pages 11-28 are reference or history; "read first",
 "plan of record" and "work top to bottom" in their rows are void. The owner's words and rulings live in one ledger,
 [00](00_RULINGS.md). The current performance target, its gates and the dated readings live on one page,
 [`plans/first-hour/PERFORMANCE-PLAN.md`](../../plans/first-hour/PERFORMANCE-PLAN.md).
