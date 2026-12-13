@@ -4,6 +4,7 @@
 // promise-scale. Scoped to `.orr-statistics` so nothing reaches another screen. Selectors/IDs
 // unchanged for player-truth and pause wiring.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-statistics-layouts';
@@ -210,9 +211,5 @@ ${ST} > .k-foot .k-word.sf-back:focus-visible::after {
 export function injectStatisticsLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = STATISTICS_LAYOUT_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, STATISTICS_LAYOUT_CSS);
 }

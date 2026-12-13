@@ -2,6 +2,7 @@
 // Layout and type only: foot rail, secondary contrast, loadout size column, 1080p left-column lift.
 // Scoped to `.orr-newgame`. Selectors/IDs unchanged. Loadout item DATA untouched.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-newgame-layouts';
@@ -28,7 +29,7 @@ ${NG} .sf-ng-options > summary { list-style:none; cursor:pointer; display:inline
   border:1px solid rgb(${BONE} / .28); border-radius:6px; font-size:16px; color:rgb(${BONE} / .92); }
 ${NG} .sf-ng-options > summary::-webkit-details-marker { display:none; }
 ${NG} .sf-ng-options > summary::after { content:'+'; font-weight:700; }
-${NG} .sf-ng-options[open] > summary::after { content:'‘2'; }
+${NG} .sf-ng-options[open] > summary::after { content:'\u2212'; }
 ${NG} .sf-ng-options > summary:focus-visible { outline:2px solid rgb(${BONE} / .9); outline-offset:2px; }
 ${NG} .sf-ng-options[open] > summary { margin-bottom:12px; }
 
@@ -627,9 +628,5 @@ ${NG_PHONE} .orr-turntable > .orr-turntable__row > li .k-word-sub { letter-spaci
 export function injectNewGameLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = NEW_GAME_LAYOUT_CSS + NEW_GAME_PHONE_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, NEW_GAME_LAYOUT_CSS + NEW_GAME_PHONE_CSS);
 }

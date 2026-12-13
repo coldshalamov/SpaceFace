@@ -14,6 +14,7 @@
 // alpha literals every layout sheet uses; no `<table>`; nothing
 // below the 12 px floor; reduced motion reaches every state instantly.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
 
@@ -360,8 +361,5 @@ export const PHYSICS_RACE_LAYOUT_CSS = CSS;
 export function injectPhysicsRaceLayouts(doc = globalThis.document) {
   if (!doc?.head || doc.getElementById(STYLE_ID)) return;
   injectOrrery(doc);
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

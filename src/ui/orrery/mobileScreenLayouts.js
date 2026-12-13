@@ -1,5 +1,7 @@
 // Phone compositions of the existing ORRERY instruments. Desktop coordinates do not become
 // smaller coordinates: choices and readings flow in order, with one scroll owner per screen.
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'sf-orrery-mobile-screen-layouts';
 const P = 'html:root[data-sf-mobile="1"] body #screens#screens#screens > .screen';
 const N = `${P}.orr-newgame`;
@@ -1116,9 +1118,5 @@ ${P}.orr-pause--phone > .sf-pause-foot :is(.dp-kbd, .sf-pause-key, .sf-pause-key
 `;
 
 export function injectOrreryMobileScreens(doc = globalThis.document) {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = MOBILE_SCREEN_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, MOBILE_SCREEN_CSS);
 }

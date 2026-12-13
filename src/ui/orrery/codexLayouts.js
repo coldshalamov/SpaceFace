@@ -32,6 +32,8 @@
 //    bottom (1280×720, 960×540). The fade now runs on the inside only; a second mask layer keeps
 //    the 1px border ring opaque, so the card stays closed while the lore still fades under its foot.
 
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'sf-orrery-codex-layouts';
 const BONE = '236 230 216';
 const INK = 'rgb(248 244 234)';
@@ -209,10 +211,5 @@ ${CXF} .sf-back:focus-visible, ${CXF} .sf-tabbar .sf-tab:focus-visible { outline
 
 /** Inject the Codex's own composition layer once (after the archive sheet). */
 export function injectCodexLayouts(doc = globalThis.document) {
-  if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
-  if (typeof doc.getElementById === 'function' && doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

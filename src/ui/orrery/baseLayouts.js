@@ -1,4 +1,5 @@
 // Survey dossier. The game owns the claim, its investments and all command handlers.
+import { ensureStyle } from '../kit/style.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
 const screen = '#screens .screen.panel.sf-menu.orr-base';
@@ -234,9 +235,5 @@ ${screen}.orr-base .orr-base__lamp { letter-spacing: 0 !important; text-transfor
 ${screen}.orr-base > .orr-extent--foot { display: none !important; }
 `;
 export function injectBaseLayout() {
-  if (document.getElementById('sf-base-style')) return;
-  const style = document.createElement('style');
-  style.id = 'sf-base-style';
-  style.textContent = css;
-  document.head.appendChild(style);
+  ensureStyle(document, 'sf-base-style', css);
 }

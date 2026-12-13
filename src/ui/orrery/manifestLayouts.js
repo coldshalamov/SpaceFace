@@ -1,5 +1,6 @@
 // The berth game borrows the station's ink, lettering and action keys. The four printed
 // illustrations do double duty as a teaching deck and the actual cards dealt to the pilot.
+import { ensureStyle } from '../kit/style.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { injectOrrery } from './tokens.js';
 
@@ -8,10 +9,7 @@ const printRoot = runtimeAssetUrl('assets/ui/manifest/', import.meta.url);
 
 export function injectManifestLayouts(doc = globalThis.document) {
   injectOrrery(doc);
-  if (!doc?.head || doc.getElementById('sf-manifest-layout')) return;
-  const style = doc.createElement('style');
-  style.id = 'sf-manifest-layout';
-  style.textContent = `
+  ensureStyle(doc, 'sf-manifest-layout', `
     ${MF} {
       --paper:#f1eadb; --muted:#bec6bc; --rule:rgb(217 222 200 / .25);
       display:grid; grid-template-columns:minmax(0,1fr);
@@ -179,6 +177,5 @@ export function injectManifestLayouts(doc = globalThis.document) {
       ${MF} .manifest-card, ${MF} .manifest-table { border-color:CanvasText; }
       ${MF} .manifest-meter { forced-color-adjust:none; }
     }
-  `;
-  doc.head.appendChild(style);
+  `);
 }

@@ -1,6 +1,7 @@
 // ORRERY composition for the station's Bar tab (design/frontend/ORRERY.md §6 Station — Bar).
 // The tab's shared grammar (the contacts ladder, the portrait, the voice arc) lives in stationTabsLayouts.js;
 // this sheet owns only the talk reading's plate: who you are talking to reads as one card.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-station-bar';
@@ -109,9 +110,5 @@ ${T} .sx-bar__hang[data-overflow="0"] { -webkit-mask-image:none !important; mask
 export function injectOrreryStationBar(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

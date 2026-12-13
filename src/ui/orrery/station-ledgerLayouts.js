@@ -1,6 +1,7 @@
 // ORRERY composition for the station's Ledger tab (design/frontend/ORRERY.md §6 Station — Ledger).
 // The tab's shared grammar (the tape, the ladder, the reading's spine) lives in stationTabsLayouts.js;
 // this sheet owns only the reading's plate: the entry under the pointer or focus reads as one card.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-station-ledger';
@@ -62,9 +63,5 @@ ${READ}::before { content:none !important; display:none !important; }
 export function injectOrreryStationLedger(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

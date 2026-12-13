@@ -26,6 +26,7 @@
 //      line (market.js syncDemandKey, aria-hidden twin of the grid), so here the grid stands
 //      down above 880 px and the tape — pure motion, the register already carries the prices —
 //      stands down at and below 880 px: nothing readable straddles the fade at rest.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-station-market';
@@ -218,9 +219,5 @@ ${M} .sx-mkt__console {
 export function injectStationMarketLayouts(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (typeof doc.getElementById === 'function' && doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

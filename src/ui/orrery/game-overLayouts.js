@@ -6,6 +6,7 @@
 // rim stations. Scoped to `.orr-gameover` / `.orr-demo-end`; injected after the base sheets
 // so these rules read as the last word at equal specificity.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-endcard-layouts';
@@ -70,9 +71,5 @@ ${END} .sf-demo-end__stage.k-panel { align-content:start; }
 export function injectEndCardLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = END_CARD_LAYOUT_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, END_CARD_LAYOUT_CSS);
 }

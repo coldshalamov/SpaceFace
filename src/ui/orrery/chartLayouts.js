@@ -14,6 +14,7 @@
 // It styles the chart's existing nodes (checks and tests read their ids, classes and data-* hooks)
 // and pins nothing. Selectors carry one class more than the Deckplate CHART block
 // (src/ui/deckplate/screens.js) so this sheet wins without touching it.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 import { injectLampKey } from './lampKey.js';
@@ -819,9 +820,5 @@ export function injectChartLayouts(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
   injectLampKey(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

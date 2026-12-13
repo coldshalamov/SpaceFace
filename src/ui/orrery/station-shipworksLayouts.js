@@ -2,6 +2,8 @@
 // (`src/ui/orrery/shipworksLayouts.js`) does not carry. That sheet is read by THE SHIP screen
 // too (ship/shipScreen.js shares the stage), so dock-only refinements live here rather than
 // growing the shared file. Same scope key, one style block, injected once.
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'sf-orrery-station-shipworks';
 // The shared sheet's own scope: the station berth's shipworks panel only.
 const W = 'html body #screens > .sx-berth.orr-station .sx-sw';
@@ -70,9 +72,5 @@ ${W}.orr-sw--jig > .sx-sw__side > .sx-sw-circuit > .sx-rig-fit { display:block !
 `;
 
 export function injectOrreryStationShipworks(doc) {
-  if (!doc || !doc.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

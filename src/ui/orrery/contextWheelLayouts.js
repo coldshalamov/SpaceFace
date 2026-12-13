@@ -1,6 +1,7 @@
 // ORRERY composition for the context wheel (src/ui/contextWheel.js — G18-02 "one set of keys",
 // design/frontend/ORRERY.md §6 Radials). One sheet, injected with the component; the shared
 // flight-radials layer adds the owns-frame stand-down and the dial family's arrival/press verbs.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-context-wheel';
@@ -78,9 +79,5 @@ html.sf-reduce-motion ${W} .sf-cwheel__wedge { transition:none; }
 export function injectContextWheelLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

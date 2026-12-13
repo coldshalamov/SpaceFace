@@ -9,6 +9,8 @@
 // the kit's motion tokens so `sf-reduce-motion` reaches every state instantly. Scoped to the
 // Research root so nothing reaches another screen.
 
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'orr-techtree-screens';
 const BONE = '236 230 216';
 const WARM = '248 244 234';
@@ -173,10 +175,5 @@ ${T} .con-sky .con-label.is-curve-covered { opacity:0 !important; animation:none
 `;
 
 export function injectTechTreeScreens(doc = globalThis.document) {
-  if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = TECH_TREE;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, TECH_TREE);
 }

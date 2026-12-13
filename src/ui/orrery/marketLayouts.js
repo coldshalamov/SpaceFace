@@ -4,6 +4,7 @@
 // scale and a crosshair Lens, and the quantity as a rotary dial of light round the number you type.
 // It styles the Market's existing nodes (checks read their classes and roles) and draws the dial;
 // every rule is scoped to the station's `.orr-market`.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { arcD, polar } from './svg.js';
 
@@ -1185,9 +1186,5 @@ ${M} .so-trade-breakdown[open] .sx-trade__rows > li > .k-row__num { flex:1 1 aut
 export function injectOrreryMarket(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (typeof doc.getElementById === 'function' && doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS + compactBerth(M, '(max-width:1100px) and (max-height:800px)') + compactBerth(MD, NARROW_TALL) + CSS_TAIL;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS + compactBerth(M, '(max-width:1100px) and (max-height:800px)') + compactBerth(MD, NARROW_TALL) + CSS_TAIL);
 }

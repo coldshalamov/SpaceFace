@@ -13,6 +13,7 @@
 //
 // It restyles the dial's existing nodes (classes, roles and keys are untouched) and pins nothing.
 // Static alpha, masks and strokes only: no backdrop-filter, no filter.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-wingman';
@@ -140,9 +141,5 @@ ${W} .sf-wradial__hub-pips i.is-on { background:#f2b950; box-shadow:none; }
 export function injectWingmanLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

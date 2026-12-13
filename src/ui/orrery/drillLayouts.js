@@ -7,6 +7,8 @@
 // sentence case, and one amber verb. Values reuse the screen's literal families
 // (glass rgb(8 11 16 / x), bone rgb(236 230 216 / x)) and the shared --dp-* tokens; hot hover
 // names --orr-bone-hot with the literal as fallback (this sheet mounts outside .ast-screen).
+import { ensureStyle } from '../kit/style.js';
+
 export const DRILL_LAYOUTS_STYLE_ID = 'sf-drill-layouts-style';
 
 const DRILL_LAYOUTS_CSS = `
@@ -164,9 +166,5 @@ html.sf-reduce-motion .aw-plan-done { transition: none; }
 
 /** Idempotent: the planner may be created once per screen mount; the sheet lands once per doc. */
 export function injectDrillLayouts(doc) {
-  if (!doc || doc.getElementById(DRILL_LAYOUTS_STYLE_ID)) return;
-  const el = doc.createElement('style');
-  el.id = DRILL_LAYOUTS_STYLE_ID;
-  el.textContent = DRILL_LAYOUTS_CSS;
-  doc.head.appendChild(el);
+  ensureStyle(doc, DRILL_LAYOUTS_STYLE_ID, DRILL_LAYOUTS_CSS);
 }

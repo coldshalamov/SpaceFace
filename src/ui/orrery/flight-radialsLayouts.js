@@ -41,6 +41,7 @@
 //
 // Static alpha and transforms only: no backdrop-filter, no filter, no borders, no new token roots
 // (the component-scoped --wr-type / --fan-key-h pattern continues here).
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-flight-radials';
@@ -130,9 +131,5 @@ export function syncRadialOwnsFrame(doc = globalThis.document) {
 export function injectFlightRadialsLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

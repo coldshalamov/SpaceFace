@@ -1,3 +1,4 @@
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 // ui-polish-392: `.orr-logbook-recap` upgrades from an unbound Newgrounds plate
@@ -8,9 +9,7 @@ const BONE = '236 230 216';
 
 export function injectLogbookLayouts(doc = globalThis.document) {
   injectOrrery(doc);
-  if (!doc?.head || doc.getElementById('sf-logbook-layout')) return;
-  const style = doc.createElement('style'); style.id = 'sf-logbook-layout';
-  style.textContent = `
+  ensureStyle(doc, 'sf-logbook-layout', `
   .orr-logbook-recap { position:absolute; z-index:21; left:50%; top:12%; transform:translateX(-50%);
     width:min(680px,calc(100vw - 48px)); max-height:72vh; overflow:auto; padding:24px;
     box-sizing:border-box;
@@ -32,6 +31,5 @@ export function injectLogbookLayouts(doc = globalThis.document) {
   @media (max-height:400px) { .orr-logbook-recap { border-radius:6px; } }
   @media (max-width:760px) { .orr-logbook-recap { border-radius:8px; } }
   @media(max-width:600px) { .orr-logbook-recap { top:8%; padding:18px; } .orr-logbook-recap img { float:none; width:100%; max-height:160px; margin:0 0 12px; } }
-  `;
-  doc.head.appendChild(style);
+  `);
 }

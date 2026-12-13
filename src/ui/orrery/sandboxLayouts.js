@@ -7,6 +7,8 @@
 // library itself prints (src/ui/orrery/lampKey.js BONE) for alphas no token names, plus the
 // bone-hot reference var(--orr-bone-hot, #fffdf6) — the token styles/asteroid-ops.css names, the
 // literal as fallback because this screen does not sit under .ast-screen.
+import { ensureStyle } from '../kit/style.js';
+
 export const SANDBOX_LAYOUTS_STYLE_ID = 'sf-sandbox-layouts-style';
 
 const SANDBOX_LAYOUTS_CSS = `
@@ -558,10 +560,5 @@ html.sf-reduce-motion .sf-sandbox-dial__beadg, html.sf-reduce-motion .sf-sandbox
 
 /** Idempotent: the screen may mount repeatedly; the sheet lands once per document. */
 export function injectSandboxLayouts(doc = globalThis.document) {
-  if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
-  if (doc.getElementById(SANDBOX_LAYOUTS_STYLE_ID)) return;
-  const s = doc.createElement('style');
-  s.id = SANDBOX_LAYOUTS_STYLE_ID;
-  s.textContent = SANDBOX_LAYOUTS_CSS;
-  doc.head.appendChild(s);
+  ensureStyle(doc, SANDBOX_LAYOUTS_STYLE_ID, SANDBOX_LAYOUTS_CSS);
 }

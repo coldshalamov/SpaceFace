@@ -3,6 +3,7 @@
 // the amber Hand only on the chosen slot), the fleet on a rail with the Hand, the handling as scales
 // of light, the circuit as a column of readings. It styles the shared stage's existing nodes in the
 // dock host only (`.orr-station .sx-sw`; THE SHIP keeps its own sheet) and pins nothing.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
@@ -1944,9 +1945,5 @@ export function injectOrreryShipworks(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

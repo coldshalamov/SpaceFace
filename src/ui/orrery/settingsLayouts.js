@@ -13,6 +13,7 @@
 // ladder's Hand following the reel and a progress arc reading how far through it you are.
 //
 // It styles the screens' existing nodes (checks read their classes and data-actions) and pins nothing.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { syncScrollExtent, SCROLL_EXTENT_CSS } from './scrollExtent.js';
 import { svg, arcD, ticksD, polar } from './svg.js';
@@ -1050,11 +1051,7 @@ export function injectOrrerySettings(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }
 
 // The pane is a kit scrolling stack bounded by its stage track: no JS fold cuts its height

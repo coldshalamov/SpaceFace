@@ -17,6 +17,7 @@
 // the card is `flex:1 0 auto`, so the inset grows the card instead of clipping the route band. The
 // short/narrow inset rules are scoped to the desktop bands they were measured in (see below), so
 // the phone rule and the archive sheet's per-band route margins keep winning elsewhere.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const BONE = '236 230 216';
@@ -24,10 +25,7 @@ const ML = 'html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog';
 
 export function injectMissionLogLayouts(doc = globalThis.document) {
   injectOrrery(doc);
-  if (!doc?.head || doc.getElementById('sf-mlog-layout')) return;
-  const style = doc.createElement('style');
-  style.id = 'sf-mlog-layout';
-  style.textContent = `
+  ensureStyle(doc, 'sf-mlog-layout', `
   /* The title stays put when the pinned node scrolls away. Keep its shortcut
      outside the moving beam, and clear of the campaign line. */
   ${ML} > .k-title:has(.sf-mlog-jump:not([hidden])) {
@@ -171,6 +169,5 @@ export function injectMissionLogLayouts(doc = globalThis.document) {
      card's 44px verbs — and the card's authorization line sat on the fold (phone review
      step1-after/pause--05-mission-log.png). Phones end the stage one row early instead. */
   html:root[data-sf-mobile="1"] ${ML} > .k-stage.sf-mlog-stage { padding-bottom: 44px !important; }
-  `;
-  doc.head.appendChild(style);
+  `);
 }

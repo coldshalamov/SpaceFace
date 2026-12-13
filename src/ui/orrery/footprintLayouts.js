@@ -8,6 +8,7 @@
 // fill — was an unbound Newgrounds plate over the soft pool. The beam stays a band of light with a core;
 // the verbs stay words. Overrides the kit's footprint board (styles/ui.css fp-*) and the Deckplate
 // printed keys from here, scoped to the screen.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-footprint';
@@ -333,9 +334,5 @@ ${SF} .fp-answer .k-word:not(.orr-lampkey)[aria-disabled="true"] { background:#1
 export function injectFootprintLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

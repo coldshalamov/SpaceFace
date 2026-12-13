@@ -3,6 +3,7 @@
 // gives the secondary verbs a foot-rail affordance, shades the career-ring hub, keeps recovery actions inside their available
 // width and lifts the 1080p band. Scoped to `.orr-gameover`; selectors/IDs unchanged.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-gameover-layouts';
@@ -256,9 +257,5 @@ ${GO} .sf-go-grid .sf-entity-link:focus-visible, ${GO} .sf-go-recovery .sf-entit
 export function injectGameOverLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = GAME_OVER_LAYOUT_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, GAME_OVER_LAYOUT_CSS);
 }

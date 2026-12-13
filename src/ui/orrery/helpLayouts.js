@@ -6,6 +6,7 @@
 // share: a Ladder of choices (one spine, ticks, the Hand), a reading in a promise-scale hairline
 // card (its kicker, its name, a ledger of terms), and the search field as a lit rule. No table
 // rule. It styles the screen's own nodes (checks read .sf-tab, .sf-help-now, .sf-lc__search).
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
@@ -834,8 +835,5 @@ export function injectHelpLayouts(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || doc.getElementById(STYLE_ID)) return;
   injectOrrery(doc);
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

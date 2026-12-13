@@ -10,6 +10,7 @@
 // Like the other composition sheets it styles the screens' existing nodes (checks and probes read
 // their classes) and pins nothing. Scoped by the root classes the screens add (`orr-saveload`,
 // `orr-gameover`), doubled where an older deckplate/kit rule needs out-ranking.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 import { berthImage } from './saveBerth.js';
@@ -656,9 +657,5 @@ export function injectSaveLayouts(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = SAVE_LAYOUT_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, SAVE_LAYOUT_CSS);
 }

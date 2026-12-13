@@ -34,6 +34,7 @@
 // Scoped to the existing screen classes; no new DOM, no new token root. Injected from the door
 // and draft mounts AFTER cruciblePreparationLayouts so the doubled-class selectors below win
 // the ties that sheet's !important rules set (same bump that file documents).
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'orr-crucible-door-style';
@@ -632,8 +633,5 @@ ${SWARM_FRONT_CSS}`;
 export function injectCrucibleDoorLayouts(doc = globalThis.document) {
   if (!doc?.head || doc.getElementById(STYLE_ID)) return;
   injectOrrery(doc);
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CRUCIBLE_DOOR_LAYOUT_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CRUCIBLE_DOOR_LAYOUT_CSS);
 }

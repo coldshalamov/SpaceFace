@@ -10,6 +10,7 @@
 // nothing reaches another screen. Injected AFTER statisticsLayouts/constellationLayouts by the
 // screens themselves, so these rules win the cascade ties they need.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'orr-meta-ledger-layouts';
@@ -214,8 +215,5 @@ export function injectMetaLedgerLayouts(doc = globalThis.document) {
     if (doc.head.lastElementChild !== existing) doc.head.appendChild(existing);
     return;
   }
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

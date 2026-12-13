@@ -1,4 +1,5 @@
 // Flight contact actions and their contact header.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-comms';
@@ -143,9 +144,5 @@ ${D} :is(.sf-drawer__verb, .sf-drawer__x):focus-visible { outline:2px solid #f2b
 export function injectCommsLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

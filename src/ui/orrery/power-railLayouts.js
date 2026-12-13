@@ -28,6 +28,7 @@
 // refines and never leans on cascade order. Scoped to the rail's own classes; nothing here reaches
 // the ring stack, the Speed Dial, the Hand or any other instrument.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'orr-power-rail-layouts';
@@ -89,9 +90,5 @@ html.sf-reduce-motion .orr-cluster .orr-cluster__key svg { transition:none !impo
 export function injectPowerRailLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

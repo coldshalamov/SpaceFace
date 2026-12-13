@@ -7,6 +7,7 @@
 // block, and the flight glass — so the hooks stop being dead classes without touching the
 // shared sheet. Rest light is warm bone; the one cold note is the reading itself (--dp-phos);
 // no backdrop-filter (the flight host sits over a live world); corner ticks, never a border.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 export const CRUCIBLE_LAB_STYLE_ID = 'sf-orrery-crucible-lab-layouts';
@@ -65,8 +66,5 @@ export function injectCrucibleLabLayouts(doc = globalThis.document) {
   // The lab composes the ORRERY token layer (--dp-glass, --dp-phos); inject it first where the
   // host screen has not already (the injection itself is idempotent and head-guarded).
   injectOrrery(doc);
-  const style = doc.createElement('style');
-  style.id = CRUCIBLE_LAB_STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, CRUCIBLE_LAB_STYLE_ID, CSS);
 }

@@ -1,6 +1,7 @@
 // ORRERY composition for the station's Industry tab (design/frontend/ORRERY.md §6 Station — Industry).
 // The tab's shared grammar (the ladder, the chain, the fab foot) lives in stationTabsLayouts.js;
 // this sheet owns only the fabrication reading's plate: the selected blueprint reads as one card.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-station-industry';
@@ -178,9 +179,5 @@ ${D} .sx-ind .sx-fab-build.orr-lampkey:not(:disabled):is(:hover, :focus-visible)
 export function injectOrreryStationIndustry(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

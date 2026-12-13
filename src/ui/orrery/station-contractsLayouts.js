@@ -7,6 +7,7 @@
 // the stage shortened, which the ui-bench measured as buried rows). A static foot cannot overlap
 // its own reading at any frame of the arrival, and an offer too tall for the stage scrolls
 // honestly instead of hiding under the key.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-station-contracts';
@@ -125,9 +126,5 @@ ${TAB} .orr-ct-scale__blade.is-high rect { fill: var(--dp-danger, #ff5038); }
 export function injectOrreryStationContracts(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

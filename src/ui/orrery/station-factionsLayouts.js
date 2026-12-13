@@ -7,6 +7,7 @@
 // nothing. The rows now answer the way the Missions tab's rows already do: the tick leans in, the
 // name brightens, a press snaps the tick to the Hand's colour, and keyboard focus carries the same
 // light where the pointer never went. Selection itself stays the shared grammar's (the amber notch).
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-station-factions';
@@ -199,9 +200,5 @@ ${T} .sx-fac__stage[data-overflow="0"] { -webkit-mask-image:none; mask-image:non
 export function injectOrreryStationFactions(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

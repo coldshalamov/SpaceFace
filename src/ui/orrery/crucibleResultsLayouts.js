@@ -7,6 +7,7 @@
 // scrollers, rules each band title with a hairline, gives the share codes a field, lifts the
 // 1080p band and stacks the plate on a phone. Scoped to `.sf-crucible-results.has-deathdial`;
 // selectors and IDs unchanged, no new DOM.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'orr-crucible-results-style';
@@ -416,10 +417,7 @@ ${RESULTS_PLATE(R)}
 export function injectCrucibleResultsLayouts(doc = globalThis.document) {
   if (!doc?.head || doc.getElementById(STYLE_ID)) return;
   injectOrrery(doc);
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CRUCIBLE_RESULTS_LAYOUT_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CRUCIBLE_RESULTS_LAYOUT_CSS);
 }
 
 // RUN OVER (04_SWARM.md §8): the Swarm death plate. Six lines in one column at the left — Kiln's
@@ -692,8 +690,5 @@ ${RO}.is-replaying[data-k-stage="live"] .sf-runover__foot > .sf-runover__again {
 export function injectRunOverLayouts(doc = globalThis.document) {
   if (!doc?.head || doc.getElementById(RUN_OVER_STYLE_ID)) return;
   injectOrrery(doc);
-  const style = doc.createElement('style');
-  style.id = RUN_OVER_STYLE_ID;
-  style.textContent = RUN_OVER_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, RUN_OVER_STYLE_ID, RUN_OVER_CSS);
 }

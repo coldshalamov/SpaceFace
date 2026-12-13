@@ -4,6 +4,7 @@
 // one; the reading beside it has no panel (a pool of shade), its figure in warm white, its terms as
 // a ledger of caps and values; the one verb that commits rests in bone and lights amber where the
 // player reaches. It styles the tabs' existing nodes (checks read their classes) and pins nothing.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
 
@@ -2729,10 +2730,6 @@ ${T} .sx-ct .sx-ct__rows .sx-ct-row .sx-ct-row__type .sx-ct-row__badge {
 export function injectOrreryStationTabs(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }
 export { rail as orreryRailCss, commit as orreryCommitCss, word as orreryWordCss };

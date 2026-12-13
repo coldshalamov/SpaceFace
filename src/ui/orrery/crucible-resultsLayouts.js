@@ -8,6 +8,7 @@
 // ORRERY law held here: no borders, no boxes, no backdrop-filter, nothing below the 12 px floor,
 // colours only as `--dp-*` tokens (alpha via color-mix), rest light warm bone, no amber/red/ice —
 // the sheet is a quiet ledger; the plate's one Hand is the verb in the foot.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'orr-crucible-results-sheet-style';
@@ -54,8 +55,5 @@ const SHEET_CSS = `
 export function injectCrucibleResultsSheetLayout(doc = globalThis.document) {
   if (!doc?.head || typeof doc.getElementById !== 'function' || doc.getElementById(STYLE_ID)) return;
   injectOrrery(doc);
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = SHEET_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, SHEET_CSS);
 }

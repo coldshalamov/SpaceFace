@@ -2,6 +2,7 @@
 // name, the purse, the four ship vitals as small dials of light, the destination rail with the Hand,
 // and Undock as the one primary verb. It styles the shell's existing nodes (the station checks read
 // their classes, roles and widths) and pins nothing: every rule is scoped to `.orr-station`.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 import { arcD, polar, ticksD } from './svg.js';
@@ -973,9 +974,5 @@ export function injectOrreryStation(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc?.head || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (typeof doc.getElementById === 'function' && doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

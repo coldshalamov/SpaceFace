@@ -1,9 +1,9 @@
 // Shipworks' registry is a reading lens over the existing hull, not another screen.
 // Opening it replaces the fleet rail's handling text; the actual hull stays in view.
+import { ensureStyle } from '../kit/style.js';
+
 export function injectBlackFlagRegistryLayout(doc = globalThis.document) {
-  if (!doc?.head || doc.getElementById('orr-blackflag-registry-layout')) return;
-  const style = doc.createElement('style'); style.id = 'orr-blackflag-registry-layout';
-  style.textContent = `
+  ensureStyle(doc, 'orr-blackflag-registry-layout', `
 .orr-blackflag-registry { position:relative; min-width:0; pointer-events:auto; color:var(--dp-ink); }
 .orr-blackflag-registry[hidden] { display:none!important; }
 /* The fleet readings are separately positioned over this rail. Keep the closed
@@ -34,6 +34,5 @@ export function injectBlackFlagRegistryLayout(doc = globalThis.document) {
 @media (max-width:600px) {
   .orr-blackflag-registry[open] { position:fixed; left:14px; right:14px; top:clamp(100px,26dvh,220px); bottom:110px; width:auto; padding-right:20px; }
 }
-`;
-  doc.head.appendChild(style);
+`);
 }

@@ -5,6 +5,7 @@
 // This sheet gives the board its own document flow: a fit rail of labelled fields, three course
 // cards, then the paint / recognition panels side by side. Scoped to `#screens .k-screen.race-board`;
 // selectors/IDs unchanged, no data or launch logic touched.
+import { ensureStyle } from '../kit/style.js';
 import { SCROLL_EXTENT_CSS } from './scrollExtent.js';
 // ui-polish-379: short densify (max-height ≤500) seats the sticky Practice/START band fully above
 // the fold at scrollTop=0 on 651×461 / 700×461 — title + fit rail + blurb no longer clip the lamp.
@@ -274,9 +275,5 @@ ${RF} .orr-extent--foot, html body #screens > .k-screen.race-board ~ .orr-extent
 `;
 
 export function injectRaceBoardLayouts() {
-  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = RACE_BOARD_LAYOUT_CSS;
-  document.head.appendChild(style);
+  ensureStyle(globalThis.document, STYLE_ID, RACE_BOARD_LAYOUT_CSS);
 }

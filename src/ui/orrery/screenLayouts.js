@@ -1,6 +1,7 @@
 // ORRERY screen compositions (design/frontend/ORRERY.md §6). Layout only: where a screen's library
 // pieces sit relative to each other once the arc rail owns the leading edge. No chrome is drawn here;
 // every surface keeps the ORRERY rule of free type on an edge-less pool of shadow.
+import { ensureStyle } from '../kit/style.js';
 import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
 const STYLE_ID = 'sf-orrery-screen-layouts';
 
@@ -1069,9 +1070,5 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-results .orr-crres-hitle
 
 export function injectOrreryScreens(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = ORRERY_SCREEN_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, ORRERY_SCREEN_CSS);
 }

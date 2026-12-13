@@ -15,6 +15,8 @@
 // faint fill) so the slot reading matches statistics empty-state / Help terms / Records Wall
 // bands instead of a sharp Newgrounds plate. Scoped to `.orr-saveload` — Game Over keeps the
 // shared saveLayouts edge. Selectors/IDs unchanged.
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'sf-orrery-save-load-layouts';
 const BONE = '236 230 216';
 const SL = 'html body #screens > .k-screen.of-saveload.orr-saveload.orr-saveload';
@@ -131,10 +133,5 @@ ${SLF} .k-word--danger { color:#ff7b6e !important; }
 `;
 
 export function injectSaveLoadLayouts(doc = globalThis.document) {
-  if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

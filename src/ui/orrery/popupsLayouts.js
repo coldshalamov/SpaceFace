@@ -1,5 +1,7 @@
 // Layout of the global entity search and dossier. The popup material and role marks
 // come from styles/kit.css. The independent record and action scrollports live here.
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'sf-orrery-popups-layouts';
 
 const CHEVRON = 'url("data:image/svg+xml,'
@@ -250,10 +252,5 @@ html.sf-reduce-motion .sf-entity-link--row::after { transition: none; }
 /** Idempotent injection — called by the popup modules when they are created (uiRoot mount and
  *  the bench harness both go through createGlobalFind / createEntityLinks). */
 export function ensurePopupsLayout(doc = globalThis.document) {
-  if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

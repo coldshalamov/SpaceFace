@@ -11,6 +11,8 @@
 // height-bound column foot spills the tabs into a second column past the right edge. Compress
 // the title and ladder instead; the grid's minmax(0,1fr) stage takes whatever is left.
 
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'sf-orrery-range-layouts';
 
 const R = 'html:root:not([data-sf-mobile="1"])';
@@ -123,10 +125,5 @@ ${TX} .sf-range__run :is(.sf-range__run-best, .sf-range__run-clock) { color: #f2
 
 /** Idempotent: the Range mounts once per bench/session; the densify sheet lands once per doc. */
 export function injectRangeLayouts(doc = globalThis.document) {
-  if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }

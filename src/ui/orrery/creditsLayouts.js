@@ -11,6 +11,7 @@
 // ui-polish-387: reel sections and third-party notices wear hairline cards (1px bone ~18% /
 // radius 10 / faint fill) in the same family as the statistics empty-state promise-scale and
 // Help terms, so the reel stops reading as unbound Newgrounds text over the drift field.
+import { ensureStyle } from '../kit/style.js';
 import { svg, arcD, ticksD, polar } from './svg.js';
 import { createSpring } from './motion.js';
 
@@ -122,12 +123,7 @@ ${C} .of-credits-rows .k-row::before {
 
 /** Inject Credits hairline-card overrides after settingsLayouts so cascade wins. */
 export function injectCreditsLayouts(doc = globalThis.document) {
-  if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CREDITS_LAYOUT_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CREDITS_LAYOUT_CSS);
 }
 
 /**

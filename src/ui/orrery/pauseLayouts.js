@@ -4,6 +4,7 @@
 // the 1080p band on head/brief/foot only (never the dial — arcRail places from getBoundingClientRect),
 // and tightens the phone stack. Scoped to `.of-pause.orr-pause` / `.orr-pause--phone`; selectors/IDs unchanged.
 
+import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-pause-layouts';
@@ -528,9 +529,5 @@ ${PF} .orr-svg .orr-arcrail__head.is-lit text.orr-arcrail__legend { fill:rgb(242
 export function injectPauseLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = PAUSE_LAYOUT_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, PAUSE_LAYOUT_CSS);
 }
