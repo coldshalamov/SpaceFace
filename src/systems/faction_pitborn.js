@@ -400,6 +400,9 @@ export function ensurePitbornState(state) {
   if (!isObj(p.paid)) p.paid = {};
   if (p.quota === undefined) p.quota = null;
   if (p.debt === undefined) p.debt = null;
+  if (!p.claims.length && !p.market.length && !p.shares.length && !p.collectors.length
+      && !p.suspicionLog.length && !p.quotaLog.length && !p.debtLog.length
+      && p.quota === null && p.debt === null) return p;
   // Drop malformed rows outright — a corrupt row must not sink the tick.
   p.claims = p.claims.filter((c) => isObj(c) && typeof c.id === 'string').map(normalizeClaim);
   // Duplicate ids are the same filing twice on paper — the first row stands.
@@ -855,8 +858,8 @@ export const pitbornCull = {
     return pit.ballastMatch;
   },
 
-  _tickBallastMatch(state, dt) {
-    const match = ensurePitbornState(state).ballastMatch;
+  _tickBallastMatch(state, dt, p) {
+    const match = p.ballastMatch;
     if (!match || match.over) return;
     // Hostile clocks and masses heal: a NaN horn still sounds, a NaN ball still weighs.
     match.clatterMass = num(match.clatterMass, PITBORN_BALLAST_MATCH.clatterSeededBonus)
@@ -880,7 +883,7 @@ export const pitbornCull = {
       this.bus.emit('comms:log', { text: PITBORN_BALLAST_MATCH.hornLine, speaker: PITBORN_BARKS.announcer });
       if (match.winner === 'player') {
         const name = `Ball of ${state.player?.callsign || 'the Pilot'}`;
-        const named = ensurePitbornState(state).namedBalls;
+        const named = p.namedBalls;
         named.push({ name, mass: playerMass, namedAt: state.simTime });
         while (named.length > NAMED_BALLS_CAP) named.shift();
         this.bus.emit('comms:log', { text: PITBORN_BALLAST_MATCH.winLine, speaker: PITBORN_BARKS.announcer });
@@ -1210,8 +1213,7 @@ export const pitbornCull = {
    *  regen re-stamp occupant generations and re-issue ids — a same-tag body or a
    *  same-spot rock is re-bound, and a stake that vanished without a kill is
    *  re-filed. Only a burn buries a filing, and burns route through _onKilledBook. */
-  _tickClaims(state) {
-    const p = ensurePitbornState(state);
+  _tickClaims(state, p) {
     const sectorNow = sectorOf(state);
     // Snapshot the live rows — lapsing runs the ledger GC, which splices the array.
     for (const c of this._liveClaims(p)) {
@@ -1262,8 +1264,7 @@ export const pitbornCull = {
   },
 
   /** The yard files its own claims on real rocks, on a jittered clock. */
-  _tickClaimPosts(state) {
-    const p = ensurePitbornState(state);
+  _tickClaimPosts(state, p) {
     if (state.mode !== 'flight') return;
     if (!Number.isFinite(p.nextClaimPostAt) || p.nextClaimPostAt <= 0) {
       p.nextClaimPostAt = num(state.simTime) + PITBORN_CLAIM_STAKES.firstPostS;
@@ -1378,8 +1379,7 @@ export const pitbornCull = {
   },
 
   // ── The pit's order: extraction quotas ───────────────────────────────────────
-  _tickQuota(state) {
-    const p = ensurePitbornState(state);
+  _tickQuota(state, p) {
     const now = num(state.simTime);
     if (!Number.isFinite(p.nextQuotaAt) || p.nextQuotaAt <= 0) {
       p.nextQuotaAt = now + PITBORN_QUOTA.firstPostS;
@@ -1487,10 +1487,9 @@ export const pitbornCull = {
   },
 
   /** The debt clock: warn, then vig on every missed beat, then clamp, then write off. */
-  _tickDebt(state, dt) {
-    const p = ensurePitbornState(state);
+  _tickDebt(state, dt, p) {
     const debt = p.debt;
-    if (!debt || debt.state !== 'open') { this._tickCollectors(state, dt); return; }
+    if (!debt || debt.state !== 'open') { this._tickCollectors(state, dt, p); return; }
     const now = num(state.simTime);
     if (debt.stage === 0 && now >= num(debt.dueAt) - PITBORN_DEBT.warnBeforeS
         && this._paidOnce(p, `warn:${debt.id}`)) {
@@ -1537,7 +1536,7 @@ export const pitbornCull = {
     if (debt.state === 'open' && debt.stage >= 1 && state.mode === 'flight') {
       this._dispatchCollectors(state, debt);
     }
-    this._tickCollectors(state, dt);
+    this._tickCollectors(state, dt, p);
   },
 
   /** Field Tally Crew hulls up to the note's due pressure — bounded and tagged. */
@@ -1582,8 +1581,7 @@ export const pitbornCull = {
   },
 
   /** Collector hulls close on the player and levy on contact — repo men, not killers. */
-  _tickCollectors(state, dt) {
-    const p = ensurePitbornState(state);
+  _tickCollectors(state, dt, p) {
     // Reconcile the roster first: dead, despawned or recycled ids drop out. A hull
     // that vanished without a kill (despawn, sector wipe, save restore) hands its
     // field slot back — kills splice their row in _onKilledBook before this sweep
@@ -1786,8 +1784,7 @@ export const pitbornCull = {
   },
 
   // ── The claim market ───────────────────────────────────────────────────────────
-  _tickMarket(state) {
-    const p = ensurePitbornState(state);
+  _tickMarket(state, p) {
     const now = num(state.simTime);
     if (!Number.isFinite(p.nextMarketPostAt) || p.nextMarketPostAt <= 0) {
       p.nextMarketPostAt = now + PITBORN_CLAIM_MARKET.firstPostS;
@@ -2023,15 +2020,14 @@ export const pitbornCull = {
       recordId: rec.id, kind: rec.kind, amount: amt,
       suspicion: p.suspicion, detail: rec.detail, tick: state.tick,
     });
-    this._checkSuspicionStage(state);
+    this._checkSuspicionStage(state, p);
     return rec;
   },
 
   /** Stage crossings fire once each upward trip — a barked warning, then a fine
    *  paid from the hold, then the blacklist. The stage re-arms once the score
    *  sands back below its band; the yard forgives, slowly. */
-  _checkSuspicionStage(state) {
-    const p = ensurePitbornState(state);
+  _checkSuspicionStage(state, p) {
     const stage = pitbornSuspicionStageFor(p.suspicion);
     const bands = [0, PITBORN_SUSPICION.warnAt, PITBORN_SUSPICION.fineAt, PITBORN_SUSPICION.blacklistAt];
     if (stage > p.suspicionStage) {
@@ -2073,8 +2069,7 @@ export const pitbornCull = {
   },
 
   /** Suspicion decays with quiet time; the blacklist lifts on its own clock. */
-  _tickSuspicion(state, dt) {
-    const p = ensurePitbornState(state);
+  _tickSuspicion(state, dt, p) {
     if (p.suspicion > 0) {
       p.suspicion = Math.max(0, p.suspicion - PITBORN_SUSPICION.decayPerS * dt);
     }
@@ -2084,7 +2079,7 @@ export const pitbornCull = {
       this.bus.emit('pitborn:blacklistLifted', { tick: state.tick });
       this._log(state, PITBORN_PIT_BARKS.blacklistLifted);
     }
-    this._checkSuspicionStage(state);
+    this._checkSuspicionStage(state, p);
   },
 
   // ── The kill wire, read by the book ────────────────────────────────────────────
@@ -2162,15 +2157,15 @@ export const pitbornCull = {
       pit.crowd.tier = crowdTierFor(pit.crowd.score).id;
     }
     if ((scans?.balls ?? dt) > 0) this._accreteBalls(state);
-    this._tickBallastMatch(state, dt);
+    this._tickBallastMatch(state, dt, pit);
     if ((scans?.yard ?? dt) > 0) this._tickYardmasters(state);
     // ── The book ──
-    this._tickClaims(state);
-    this._tickClaimPosts(state);
-    this._tickQuota(state);
-    this._tickDebt(state, dt);
-    this._tickMarket(state);
-    this._tickSuspicion(state, dt);
+    this._tickClaims(state, pit);
+    this._tickClaimPosts(state, pit);
+    this._tickQuota(state, pit);
+    this._tickDebt(state, dt, pit);
+    this._tickMarket(state, pit);
+    this._tickSuspicion(state, dt, pit);
   },
 };
 
