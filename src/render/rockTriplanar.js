@@ -46,13 +46,19 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   // one rock a new pilot is told to swing reads apart from every ordinary rock around it. The set is
   // already pale (mean linear luminance ~0.38 against silicate's ~0.15), so the tint barely lifts it and
   // more of its cream-and-slate colour survives. Bound only by installRescueRockSurface, never by an asset id.
-  rescue: Object.freeze({ files: { baseColor: `${RESCUE_ROOT}rescue_basecolor-x3.webp`, normal: `${RESCUE_ROOT}rescue_normal-x3.webp` }, tile: 24, normal: 1.45, tint: [1.24, 1.23, 1.21], sat: 0.40, contrast: 1.30, rough: 0.86, ao: 1.15, ember: 0, metal: 0, frost: 0, floor: 0.12, rim: [0.30, 0.28, 0.25], flat: 0xb7ae9e }),
+  // onDemand: the set loads only where that rock exists (the Adventure opening), never in the boot preload,
+  // so a Swarm run never holds it. ktx2: each map ships a transcodable sibling (`<url>.ktx2`, baked mips),
+  // tried first; the WebP beside it is the fallback.
+  rescue: Object.freeze({ files: { baseColor: `${RESCUE_ROOT}rescue_basecolor-x3.webp`, normal: `${RESCUE_ROOT}rescue_normal-x3.webp` }, onDemand: true, ktx2: true, tile: 24, normal: 1.45, tint: [1.24, 1.23, 1.21], sat: 0.40, contrast: 1.30, rough: 0.86, ao: 1.15, ember: 0, metal: 0, frost: 0, floor: 0.12, rim: [0.30, 0.28, 0.25], flat: 0xb7ae9e }),
 });
 
-const baseFamilies = Object.entries(ROCK_TRIPLANAR_FAMILIES).filter(([, family]) => family.files);
+// On-demand families a live rock has asked for (requestRockTriplanarFamily). Once asked, a family is
+// owed like a boot family: a missing one is picked up by the renderer's retry.
+const wantedFamilies = new Set();
 
 function missingFamilies() {
-  return baseFamilies.filter(([name]) => !slots.get(name)?.ready);
+  return Object.entries(ROCK_TRIPLANAR_FAMILIES).filter(([name, family]) => family.files
+    && (!family.onDemand || wantedFamilies.has(name)) && !slots.get(name)?.ready);
 }
 
 /** The maps-off colour for a family: the substance's stone, never the placeholder white. */
@@ -107,8 +113,13 @@ function slotFor(base) {
   return slot;
 }
 
-let readyPromise = null;
 let ready = false;
+// The renderer's boot preload names the renderer and loaders every later load uses, so an on-demand
+// family loads on the live renderer without the asking material knowing it.
+let host = null;
+// One load per family at a time: a request while that family (or the boot set) is in flight joins it.
+const loading = new Map();
+let sharedKtx2 = null;
 
 /** Per-family readiness, for a probe or the renderer's late retry. */
 export function rockTriplanarFamilyState() {
@@ -123,20 +134,51 @@ function configure(texture, color) {
   texture.wrapT = THREE.RepeatWrapping;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = true;
+  // A transcoded KTX2 map carries its own mip chain; only a raster needs them built.
+  texture.generateMipmaps = !texture.isCompressedTexture;
   texture.anisotropy = ANISOTROPY_MAX;
   texture.needsUpdate = true;
   return texture;
 }
 
+// The shared Basis transcoder pool (assetLoader.js), held for the session like every world-texture
+// loader. Reached lazily: assetLoader.js imports this module.
+function sharedKtx2LoadFor(renderer) {
+  if (typeof document === 'undefined') return null;
+  sharedKtx2 ||= import('./assetLoader.js')
+    .then(({ acquireSharedKtx2Loader }) => acquireSharedKtx2Loader(renderer))
+    .catch(() => null);
+  return async (url) => {
+    const loader = await sharedKtx2;
+    return loader ? loader.loadAsync(url) : null;
+  };
+}
+
+function familyMapLoader(spec, renderer, options) {
+  const loadTexture = typeof options.loadTexture === 'function'
+    ? options.loadTexture : (url) => new THREE.TextureLoader().loadAsync(url);
+  const loadCompressed = !spec.ktx2 ? null : typeof options.loadCompressedTexture === 'function'
+    ? options.loadCompressedTexture : sharedKtx2LoadFor(renderer);
+  if (!loadCompressed) return loadTexture;
+  return async (url) => {
+    try {
+      const texture = await loadCompressed(`${url}.ktx2`);
+      if (texture) return texture;
+    } catch { /* the raster ships beside every compressed map */ }
+    return loadTexture(url);
+  };
+}
+
 // One family is two image decodes and two uploads. A transient failure (boot-time GPU pressure,
 // a dropped request) used to reject the whole set and leave every rock on its flat colour for the
 // rest of the session; each family is retried once and published on its own now.
-async function loadFamilySet(spec, loadTexture, renderer, isCurrent) {
+async function loadFamilySet(spec, renderer, options) {
+  const loadMap = familyMapLoader(spec, renderer, options);
+  const { isCurrent } = options;
   let lastError = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const [albedo, normal] = await Promise.all([loadTexture(spec.files.baseColor), loadTexture(spec.files.normal)]);
+      const [albedo, normal] = await Promise.all([loadMap(spec.files.baseColor), loadMap(spec.files.normal)]);
       configure(albedo, true); configure(normal, false);
       // The upload is a warm-up, not a gate: under boot-time GPU pressure it can throw for a
       // texture that is perfectly valid. The first draw uploads it lazily, so a failed warm-up
@@ -151,43 +193,56 @@ async function loadFamilySet(spec, loadTexture, renderer, isCurrent) {
   throw lastError;
 }
 
+/** Load one family and publish it on its slot; resolves true when it turned on. Never rejects. */
+function loadFamily(name, spec, renderer, options) {
+  const inFlight = loading.get(name);
+  if (inFlight) return inFlight;
+  slotFor(name);
+  const job = loadFamilySet(spec, renderer, options).then(([albedo, normal]) => {
+    const slot = slotFor(name);
+    slot.albedo.value = albedo; slot.normal.value = normal;
+    slot.ready = true;
+    refreshSlotOn(slot);
+    ready = true;
+    return true;
+  }, (error) => {
+    if (typeof console !== 'undefined') {
+      console.warn('[rocks] triplanar rock maps failed for one family; that family keeps its stone colour.', error);
+    }
+    return false;
+  }).finally(() => { loading.delete(name); });
+  loading.set(name, job);
+  return job;
+}
+
 /**
- * Decode every family set and warm it on the GPU. Never fatal: a family that fails keeps its own
- * rocks on the family's stone colour while the rest of the families turn on.
+ * Decode every boot family set (and any on-demand family a live rock has asked for) and warm it on
+ * the GPU. Never fatal: a family that fails keeps its own rocks on the family's stone colour while
+ * the rest turn on; a later call retries only what is still missing. Resolves true when any family
+ * of this pass turned on.
  */
 export function preloadRockTriplanarLibrary(renderer, options = {}) {
-  if (readyPromise) return readyPromise;
-  const loadTexture = typeof options.loadTexture === 'function'
-    ? options.loadTexture : (url) => new THREE.TextureLoader().loadAsync(url);
+  host = { renderer, options };
   const pending = missingFamilies();
   if (pending.length === 0) { ready = true; return Promise.resolve(true); }
-  for (const [name] of pending) slotFor(name);
-  readyPromise = Promise.allSettled(pending.map(([, family]) => loadFamilySet(family, loadTexture, renderer, options.isCurrent)))
-    .then((results) => {
-      let anyReady = false;
-      results.forEach((result, index) => {
-        if (result.status !== 'fulfilled') {
-          if (typeof console !== 'undefined') {
-            console.warn('[rocks] triplanar rock maps failed for one family; that family keeps its stone colour.',
-              result.reason);
-          }
-          return;
-        }
-        const name = pending[index][0];
-        const slot = slotFor(name);
-        const [albedo, normal] = result.value;
-        slot.albedo.value = albedo; slot.normal.value = normal;
-        slot.ready = true;
-        refreshSlotOn(slot);
-        anyReady = true;
-      });
-      ready ||= anyReady;
-      readyPromise = null;
-      // A later retry can still pick up any family that failed; a total failure leaves the
-      // library unready so the next caller re-attempts instead of caching the miss.
-      return anyReady;
-    });
-  return readyPromise;
+  return Promise.all(pending.map(([name, family]) => loadFamily(name, family, renderer, options)))
+    .then((results) => results.some(Boolean));
+}
+
+/**
+ * Load an on-demand family (the rescue set) because a rock that wears it now exists. Idempotent: a
+ * loaded family resolves at once and a load in flight is joined. Loads on the renderer and with the
+ * loaders of the renderer's boot preload; a host with no image decoder and no injected loader (a
+ * headless test) keeps the family on its flat stone colour.
+ */
+export function requestRockTriplanarFamily(name) {
+  const spec = ROCK_TRIPLANAR_FAMILIES[name];
+  if (!spec || !spec.files || !spec.onDemand) return Promise.resolve(false);
+  wantedFamilies.add(name);
+  if (slotFor(name).ready) return Promise.resolve(true);
+  const { renderer = null, options = {} } = host || {};
+  if (typeof document === 'undefined' && typeof options.loadTexture !== 'function') return Promise.resolve(false);
+  return loadFamily(name, spec, renderer, options);
 }
 
 export function rockTriplanarReady() { return ready; }
@@ -383,8 +438,8 @@ export function installSwarmPebbleHotSlag(material) {
 /**
  * The rescue rock: the same instanced triplanar program as every rock (uniform-only variant, so the
  * warmed program is reused), fed from the rescue family's own maps, colour response and pale flat
- * colour. Until the rescue maps decode its own on/off cell keeps it on that pale stone, never on the
- * dark field-rock look.
+ * colour. Installing it asks for the rescue set, which no boot preloads. Until the rescue maps decode
+ * its own on/off cell keeps it on that pale stone, never on the dark field-rock look.
  */
 export function installRescueRockSurface(material) {
   const assetId = material?.userData?.forgeShip || material?.userData?.spacefaceAssetId || material?.userData?.spacefacePartUrl || '';
@@ -393,6 +448,8 @@ export function installRescueRockSurface(material) {
   if (!material.userData?.spacefaceTriplanarRock && !installTriplanarRock(material, family)) return false;
   const spec = ROCK_TRIPLANAR_FAMILIES.rescue;
   const slot = slotFor('rescue');
+  // The rock exists, so its set is owed now (the Adventure opening only; Swarm never builds one).
+  requestRockTriplanarFamily('rescue');
   const previousHook = material.onBeforeCompile;
   function rescueRockShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);

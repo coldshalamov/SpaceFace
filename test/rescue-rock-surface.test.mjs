@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 
 import {
-  ROCK_TRIPLANAR_FAMILIES, installRescueRockSurface, preloadRockTriplanarLibrary, rockTriplanarFamilyState,
+  ROCK_TRIPLANAR_FAMILIES, installRescueRockSurface, preloadRockTriplanarLibrary, requestRockTriplanarFamily,
+  rockTriplanarFamilyState,
 } from '../src/render/rockTriplanar.js';
 import {
   placePropInstancePalette, resetSharedMaterialsForProbe, sharedMaterialForProbe,
@@ -52,6 +53,44 @@ test('the opening\'s rescue rock and its Adventure recipe take the rescue surfac
     .rescueRockSurface, undefined, 'Swarm hot slag is its own variant');
 });
 
+test('no boot loads the rescue set; the live rescue rock loads its compressed maps when it exists', async () => {
+  // The renderer's boot preload runs in every mode, Swarm included: it must never touch the rescue set.
+  const requested = [];
+  const record = (url) => { requested.push(url); return new THREE.Texture(); };
+  const bootOptions = {
+    loadTexture: async (url) => record(url),
+    loadCompressedTexture: async (url) => { const texture = record(url); texture.isCompressedTexture = true; return texture; },
+  };
+  assert.equal(await preloadRockTriplanarLibrary(null, bootOptions), true);
+  const rescueUrls = Object.values(ROCK_TRIPLANAR_FAMILIES.rescue.files);
+  assert.ok(requested.length > 0, 'the boot families load');
+  assert.ok(!requested.some((url) => /rescue_/.test(url)), `no boot request for the rescue set: ${requested.join(', ')}`);
+  assert.equal(rockTriplanarFamilyState().rescue, undefined, 'no rescue slot exists until a rescue rock does');
+
+  // A Swarm fight's rocks (hot-slag pebbles, field rock) never ask for it either.
+  resetSharedMaterialsForProbe();
+  const swarmPebble = { data: { swarmArenaDebris: true, placeId: 'place_rock_silicate_pebble' } };
+  sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, placePropInstancePalette(swarmPebble, PALETTE));
+  sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, PALETTE);
+  assert.ok(!requested.some((url) => /rescue_/.test(url)), 'Swarm rocks never load the rescue set');
+
+  // The Adventure opening's rescue rock, built the live way, owes its set at once: the KTX2 siblings.
+  requested.length = 0;
+  const { rock } = makeRescueCastSpecs({ x: 0, z: 0 }, () => 0.5);
+  const rescue = sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, placePropInstancePalette(rock, PALETTE));
+  assert.equal(rescue.userData.spacefaceRescueRock, true);
+  assert.equal(compileUniforms(rescue).sfTpOn.value, 0, 'pale flat stone while its maps decode');
+  assert.equal(await requestRockTriplanarFamily('rescue'), true, 'joins the load the rock started');
+  assert.deepEqual(requested.sort(), rescueUrls.map((url) => `${url}.ktx2`).sort(),
+    'exactly the two compressed rescue maps, no raster when the KTX2 decodes');
+  assert.equal(rockTriplanarFamilyState().rescue.on, 1);
+  assert.equal(compileUniforms(rescue).sfTpOn.value, 1, 'the installed rescue rock flips onto its maps');
+  requested.length = 0;
+  assert.equal(await requestRockTriplanarFamily('rescue'), true);
+  assert.equal(await preloadRockTriplanarLibrary(null, bootOptions), true);
+  assert.equal(requested.length, 0, 'loaded once for the session');
+});
+
 test('the rescue rock wears the pale fractured set on the shared rock program', () => {
   resetSharedMaterialsForProbe();
   const { rock } = makeRescueCastSpecs({ x: 0, z: 0 }, () => 0.5);
@@ -84,18 +123,22 @@ test('the rescue rock wears the pale fractured set on the shared rock program', 
   assert.equal(installRescueRockSurface(new THREE.MeshStandardMaterial()), false, 'a non-rock material is left alone');
 });
 
-test('the rescue set ships and turns on with the rock library', async () => {
+test('the rescue set ships compressed with its raster beside it, and a KTX2 miss falls back to the raster', async () => {
   for (const url of Object.values(ROCK_TRIPLANAR_FAMILIES.rescue.files)) {
     assert.ok(existsSync(fileURLToPath(new URL(`..${url}`, import.meta.url))), url);
+    assert.ok(existsSync(fileURLToPath(new URL(`..${url}.ktx2`, import.meta.url))), `${url}.ktx2`);
   }
+  // A fresh library (its own module instance) whose transcoder cannot start: the WebP carries the set.
+  const fresh = await import(`../src/render/rockTriplanar.js?ktx2-miss=${Date.now()}`);
   const requested = [];
-  await preloadRockTriplanarLibrary(null, {
+  await fresh.preloadRockTriplanarLibrary(null, {
     loadTexture: async (url) => { requested.push(url); return new THREE.Texture(); },
+    loadCompressedTexture: async (url) => { requested.push(url); throw new Error('transcoder unavailable'); },
   });
-  for (const url of Object.values(ROCK_TRIPLANAR_FAMILIES.rescue.files)) assert.ok(requested.includes(url), url);
-  assert.equal(rockTriplanarFamilyState().rescue.on, 1);
-  resetSharedMaterialsForProbe();
-  const { rock } = makeRescueCastSpecs({ x: 0, z: 0 }, () => 0.5);
-  const rescue = sharedMaterialForProbe(pebbleStone(), { tint: 'none' }, placePropInstancePalette(rock, PALETTE));
-  assert.equal(compileUniforms(rescue).sfTpOn.value, 1, 'the installed rescue rock flips onto its maps');
+  requested.length = 0;
+  assert.equal(await fresh.requestRockTriplanarFamily('rescue'), true);
+  for (const url of Object.values(ROCK_TRIPLANAR_FAMILIES.rescue.files)) {
+    assert.ok(requested.includes(`${url}.ktx2`) && requested.includes(url), `${url}: compressed first, then raster`);
+  }
+  assert.equal(fresh.rockTriplanarFamilyState().rescue.on, 1);
 });
