@@ -11,3 +11,5 @@
 **Check** focused tests through the live producer · tier 2 · seat Opus
 
 **Files:** src/core/presentationRunner.js, src/core/frameTruth.js, src/core/hitchRecorder.js (plus the live callers the design call names; list every file you touch in your report)
+
+**Also (director 12-13, from the player-build review):** the player build exposes `window.SF` and `__SF_HITCH_RECORDER__`: `src/core/hitchRecorder.js` installs them in every session with no dev check, so the probe's NO_DEV_HOOKS check fails. The one retail sample this job builds must not publish globals in a player build (dev/automation launches only, through the existing launch-config dev flag).
