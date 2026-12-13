@@ -65,3 +65,9 @@ Checks:
 
 Commit as you go, by path, with [fh2:x-render-frame-diet] in each message. At the budget, commit what is green and wired in, and write
 RECEIPT.md with the numbers.
+
+Also (from the tbn fix's review, ca404fc64e4): the declared table was hand-patched, not re-baked, and the census now waits for the rock
+textures. Re-run `node scripts/engine/world-stills.mjs programs --bake` once your changes are in, check the round 1 geology rock and optic
+stone cell programs land in the table, and keep the count at or under 48 (fold further if the bake exceeds it). The fallback in
+prepareOrFallBack treats a link timeout as a failure and never deletes the abandoned GL program: delete it when it is abandoned.
+Swarm after the tbn fix measured 44 fps mean (p95 67 ms) and Continue 25 fps (p95 83 ms) on the director's acceptance; profile both.
