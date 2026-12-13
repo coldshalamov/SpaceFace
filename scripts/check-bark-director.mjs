@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // BP-05.1/BARK-01 radio-cadence surfacing contract.
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -183,14 +184,7 @@ function testPackageRegistryAndSourceGuards() {
   assert.equal(pkg.scripts['check:bark-director'], 'node scripts/check-bark-director.mjs',
     'package exposes check:bark-director');
 
-  const registry = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registry, /import \{ barkDirector \} from '\.\.\/systems\/barkDirector\.js';/,
-    'registry imports barkDirector system');
-  // Commit 3f98e842 ("feat(lab): Phase 2 authoritative runtime profiles and system manifest") moved
-  // the sim update order out of a flat identifier list in registry.js and into the authoritative
-  // manifest; registry.js now materialises UPDATE_ORDER from PRODUCTION_UPDATE_ORDER. The order
-  // itself did not change (factionPresence was inserted before aiSlot, which is why the old text
-  // literal no longer matched). Assert the ordering the sentence actually claims, at its source.
+  assert.ok(isWorkerLaneSystemId('barkDirector'));
   const aiIndex = PRODUCTION_UPDATE_ORDER.indexOf('aiSlot');
   const barkIndex = PRODUCTION_UPDATE_ORDER.indexOf('barkDirector');
   const encounterIndex = PRODUCTION_UPDATE_ORDER.indexOf('aiEncounter');

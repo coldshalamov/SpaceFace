@@ -5,7 +5,7 @@ import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { createBus } from '../src/core/eventBus.js';
 import { crucibleSetupFor, crucibleLaunchConfig } from '../src/ui/crucibleLaunch.js';
 import { requestSandboxGame } from '../src/ui/sandbox/sandboxSetup.js';
@@ -22,7 +22,7 @@ test('native draft stock mirrors real purchase, refusal and held-card custody', 
     const mirror = createGameState(4242);
     const domains = new Map();
     Object.defineProperty(mirror, 'survivalDraftPublic', { get: () => domains.get('survivalDraftPublic'), configurable: true });
-    const facade = createRegistry({ state: mirror, bus: createBus(), helpers: {}, simLane: 'worker' }).get('survivalDraft');
+    const facade = createPresentationRegistry({ state: mirror, bus: createBus(), helpers: {}, simLane: 'worker' }).get('survivalDraft');
     assert.ok(facade, 'the real worker registry exposes its native-backed draft read surface');
     let tick = 0;
     const send = async (...descriptors) => {

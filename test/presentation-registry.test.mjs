@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { getSystemCapability, isNodeSafeSystemId } from '../src/runtime/authoritativeSystemManifest.js';
 
@@ -87,33 +87,20 @@ test('worker main initializes only manifest presentation owners and retains its 
   assert.equal(new Set(result.destroyed).size, result.destroyed.length);
 });
 
-test('full browser registry remains the ordered single-init path for main and fallback', async () => {
-  for (const lane of ['main', 'main']) {
-    const registry = createRegistry(context(lane));
-    const result = await captureLifecycle(registry);
-    assert.deepEqual(result.seen, registry.systems.map(s => s.name));
-    assert.equal(new Set(result.destroyed).size, result.destroyed.length);
-    for (const name of ['tacticalAI', 'flight', 'v2Flavor', 'securityReadoutSystem', 'priceForecastSystem', 'contractClauses', 'moralTrap']) {
-      assert.equal(result.seen.filter(value => value === name).length, 1, name);
-    }
-  }
-});
 import { installSimCommandSink } from '../src/core/simLaneCommands.js';
 
-test('direct worker registry uses the presentation factory and matches full manifest identities', () => {
-  for (const physicsBackend of ['rapier-dynamic', 'legacy']) {
-    const main = context('main'), worker = context('worker');
-    for (const ctx of [main, worker]) Object.assign(ctx.state.settings.gameplay, {
-      physicsBackend, aiBackend: 'sg06-tactical',
-    });
-    const full = createRegistry(main), presentation = createRegistry(worker);
-    assert.deepEqual(presentation.runtimeManifest.selectedSlots, full.runtimeManifest.selectedSlots);
-    assert.equal(presentation.runtimeManifest.profileHash, full.runtimeManifest.profileHash);
-    assert.equal(presentation.runtimeManifest.manifestHash, full.runtimeManifest.manifestHash);
-    assert.equal(presentation.runtimeManifest.selectedSlots.aiBackend, 'sg06-tactical');
-    assert.equal(presentation.get('input').gamepad, worker.gamepad);
-    assert.equal(presentation.systems.some(s => s.name === 'tacticalAI'), false);
-  }
+test('presentation advertises the slots and profile the production worker runs', () => {
+  const ctx = context('worker');
+  const presentation = createPresentationRegistry(ctx);
+  const { manifest } = createAuthoritativeRuntime({ nodeSafeOnly: true, createSimulation: false });
+  assert.deepEqual(presentation.runtimeManifest.selectedSlots, manifest.selectedSlots);
+  assert.equal(presentation.runtimeManifest.profileHash, manifest.profileHash);
+  assert.equal(presentation.get('input').gamepad, ctx.gamepad);
+  const names = new Set(presentation.systems.map(system => system.name));
+  assert.deepEqual(presentation.runtimeManifest.authoritativeSystemIds.filter(id => !names.has(id)),
+    manifest.authoritativeSystemIds);
+  assert.deepEqual(presentation.runtimeManifest.authoritativeUpdateOrderIds.filter(id => !names.has(id)),
+    manifest.authoritativeUpdateOrderIds);
 });
 
 test('worker presentation returns frame acknowledgement despite HUD errors and forwards keepalive', () => {

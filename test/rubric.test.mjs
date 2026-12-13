@@ -1,3 +1,4 @@
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -37,7 +38,7 @@ test('both production paths contain exactly one RUBRIC, simulation before physic
 });
 
 test('registry, node factory table, save, audio and chart agree on one marker in Tethys Junction', async () => {
-  for (const file of ['src/core/registry.js', 'src/runtime/nodeSystemFactoryTable.js']) assert.match(await read(file), /\['rubric', rubric\]/);
+  assert.ok(isWorkerLaneSystemId('rubric'));
   const save = await read('src/save/saveSystem.js');
   assert.match(save, /_callSerialize\('rubric'\)/); assert.match(save, /_callDeserialize\('rubric', data\.rubric\)/);
   assert.equal((save.match(/'rubric'/g) || []).length >= 3, true);

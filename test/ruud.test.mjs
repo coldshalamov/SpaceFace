@@ -1,3 +1,4 @@
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -306,10 +307,7 @@ test('lines, audio, manifest, and the non-streamed residency row', async () => {
   const saveSrc = await readFile(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
   assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('ruud', .*?save\._callSerialize\('ruud'\)/);
   assert.match(saveSrc, /_callDeserialize\('ruud', data\.ruud\)/);
-  for (const file of ['../src/core/registry.js', '../src/runtime/nodeSystemFactoryTable.js']) {
-    const source = await readFile(new URL(file, import.meta.url), 'utf8');
-    assert.match(source, /\['ruud', ruud\]/);
-  }
+  assert.ok(isWorkerLaneSystemId('ruud'));
 });
 
 test('the suit, fin, buoy, and bladder are authored and the cold face has no features', () => {

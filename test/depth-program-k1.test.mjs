@@ -1,3 +1,4 @@
+import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -223,7 +224,6 @@ test('K1 live system spawns from canonical seams and routes cargo/services throu
 
 test('K1 implementation has no direct credits, cargo, reputation, or nondeterministic writes', () => {
   const systemSource = readFileSync(new URL('../src/systems/factionPresence.js', import.meta.url), 'utf8');
-  const registrySource = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
   assert.match(systemSource, /removeCargo\s*\(/, 'Fulfillment must call the cargo owner');
   assert.match(systemSource, /lossesFor\s*\(/, 'Understory must read the loss-ledger public seam');
   assert.doesNotMatch(systemSource, /state\.player\.credits\s*(?:\+\+|--|[+\-*/]?=)/);
@@ -231,8 +231,9 @@ test('K1 implementation has no direct credits, cargo, reputation, or nondetermin
   assert.doesNotMatch(systemSource, /state\.factions(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])[^\n=]*\.rep\s*(?:\+\+|--|[+\-*/]?=)/);
   assert.doesNotMatch(systemSource, /Math\.random|Date\.now|performance\.now/);
   assert.doesNotMatch(systemSource, /entity:killed/, 'Understory must not bypass the loss ledger');
-  assert.match(registrySource, /import \{ factionPresence \} from '\.\.\/systems\/factionPresence\.js'/);
-  assert.match(registrySource, /\bfactionPresence\b[\s\S]*\bworld\b/, 'presence must initialize before world emits sector entry');
+  assert.ok(PRODUCTION_INIT_ORDER.includes('factionPresence'));
+  assert.ok(PRODUCTION_INIT_ORDER.indexOf('factionPresence') < PRODUCTION_INIT_ORDER.indexOf('world'),
+    'presence must initialize before world emits sector entry');
 });
 
 test('K1 encounter modules are discoverable through the generated F2 loader', async () => {

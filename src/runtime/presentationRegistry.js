@@ -1,7 +1,7 @@
 // Main-thread presentation owners for the whole-simulation worker lane.
 import { resolveRuntimeManifest } from './resolveRuntimeManifest.js';
 import { DEFAULT_RUNTIME_PROFILE_ID } from './runtimeProfiles.js';
-import { isNodeSafeSystemId, getSystemCapability } from './authoritativeSystemManifest.js';
+import { isWorkerLaneSystemId, isMainLanePresentationSystemId } from './authoritativeSystemManifest.js';
 import { bindRuntimeToState } from './bindRuntimeToState.js';
 import { applyFeatureConfigToMaps } from '../data/featureFlags.js';
 import { createSystemLifecycle, TEARDOWN_DEPENDENCIES } from './registryLifecycle.js';
@@ -10,41 +10,95 @@ import { createGamepad } from '../systems/gamepad.js';
 import { laneKeepalive } from '../core/simLaneCommands.js';
 import { ensurePerfRuntime, perfNow } from '../core/perfRuntime.js';
 import { runRenderUpdatePhase } from '../core/renderUpdatePhase.js';
+
+// <generated:system-bindings>
+// Generated from src/sim/schedule.js by scripts/generate-system-bindings.mjs.
 import { render } from '../render/renderer.js';
 import { vfx } from '../render/vfx.js';
 import { feel } from '../render/feel.js';
 import { audio } from '../audio/audioSystem.js';
 import { ui } from '../ui/uiRoot.js';
-import { survivalHud } from '../ui/survivalHud.js';
-import { swarmJuiceHud } from '../ui/swarmJuiceHud.js';
-import { crucibleFocus } from '../ui/crucibleFocus.js';
-import { impoundPayPrompt } from '../ui/impoundPayPrompt.js';
-import { warrantOfferPrompt } from '../ui/warrantOfferPrompt.js';
-import { moralTrapPrompt } from '../ui/moralTrapPrompt.js';
-import { wreckChoicePrompt } from '../ui/wreckChoicePrompt.js';
-import { stuckTowPrompt } from '../ui/stuckTowPrompt.js';
+import { createShipbreakingYardBrowser } from '../features/shipbreakingYard/browser.js';
 import { lastShiftPrompt } from '../ui/lastShiftPrompt.js';
 import { redKitePrompt } from '../ui/redKitePrompt.js';
 import { ilexArkPrompt } from '../ui/ilexArkPrompt.js';
 import { mothlightPrompt } from '../ui/mothlightPrompt.js';
 import { palletJackPrompt } from '../ui/palletJackPrompt.js';
 import { towlineTablePrompt } from '../ui/towlineTablePrompt.js';
-import { borrowedVoicePrompt } from '../ui/borrowedVoicePrompt.js';
+import { createSalvageTenderPromptSystem } from '../features/salvageTender/prompts.js';
+import { createCinderglassJobPromptSystem } from '../features/cinderglassJob/presentation.js';
+import { createCounterweightCircuitPromptSystem } from '../features/counterweightCircuit/prompts.js';
+import { createBreakwaterSpurPromptSystem } from '../features/breakwaterSpur/presentation.js';
 import { borrowedSunPrompt } from '../ui/borrowedSunPrompt.js';
+import { borrowedVoicePrompt } from '../ui/borrowedVoicePrompt.js';
+import { salvageOutfitsPrompt } from '../features/salvageOutfits/integration.js';
 import { masslineHud } from '../ui/masslineHud.js';
 import { massSeedHud } from '../ui/massSeedHud.js';
 import { fieldHud } from '../ui/fieldHud.js';
 import { pylonHud } from '../ui/pylonHud.js';
 import { planetHud } from '../ui/planetHud.js';
 import { miningHud } from '../ui/miningHud.js';
+import { survivalHud } from '../ui/survivalHud.js';
+import { swarmJuiceHud } from '../ui/swarmJuiceHud.js';
+import { crucibleFocus } from '../ui/crucibleFocus.js';
 import { sectorPostcard } from '../ui/sectorPostcard.js';
-import { dockDenyBanner } from '../ui/dockDenyBanner.js';
-import { cargoConscience } from '../ui/cargoConscience.js';
-import { priceForecastSystem } from '../ui/priceForecast.js';
-import { securityReadoutSystem } from '../ui/securityReadout.js';
-import { causeLedger } from '../ui/causeLedger.js';
 import { sectorArrivalPlate } from '../ui/sectorArrivalPlate.js';
-import { createProExperienceBrowserEntries } from '../features/proExperiencesBrowser.js';
+import { dockDenyBanner } from '../ui/dockDenyBanner.js';
+import { causeLedger } from '../ui/causeLedger.js';
+import { impoundPayPrompt } from '../ui/impoundPayPrompt.js';
+import { warrantOfferPrompt } from '../ui/warrantOfferPrompt.js';
+import { moralTrapPrompt } from '../ui/moralTrapPrompt.js';
+import { wreckChoicePrompt } from '../ui/wreckChoicePrompt.js';
+import { stuckTowPrompt } from '../ui/stuckTowPrompt.js';
+import { cargoConscience } from '../ui/cargoConscience.js';
+import { securityReadoutSystem } from '../ui/securityReadout.js';
+import { priceForecastSystem } from '../ui/priceForecast.js';
+
+function createEntries() {
+  return [
+    ['lastShiftPrompt', lastShiftPrompt],
+    ['redKitePrompt', redKitePrompt],
+    ['ilexArkPrompt', ilexArkPrompt],
+    ['mothlightPrompt', mothlightPrompt],
+    ['palletJackPrompt', palletJackPrompt],
+    ['towlineTablePrompt', towlineTablePrompt],
+    ['shipbreakingYardBrowser', createShipbreakingYardBrowser()],
+    ['salvageTenderPrompt', createSalvageTenderPromptSystem()],
+    ['cinderglassJobPrompt', createCinderglassJobPromptSystem()],
+    ['counterweightCircuitPrompt', createCounterweightCircuitPromptSystem()],
+    ['breakwaterSpurPrompt', createBreakwaterSpurPromptSystem()],
+    ['borrowedSunPrompt', borrowedSunPrompt],
+    ['borrowedVoicePrompt', borrowedVoicePrompt],
+    ['salvageOutfitsPrompt', Object.create(salvageOutfitsPrompt)],
+    ['masslineHud', masslineHud],
+    ['massSeedHud', massSeedHud],
+    ['fieldHud', fieldHud],
+    ['pylonHud', pylonHud],
+    ['planetHud', planetHud],
+    ['miningHud', miningHud],
+    ['survivalHud', survivalHud],
+    ['swarmJuiceHud', swarmJuiceHud],
+    ['crucibleFocus', crucibleFocus],
+    ['sectorPostcard', sectorPostcard],
+    ['sectorArrivalPlate', sectorArrivalPlate],
+    ['dockDenyBanner', dockDenyBanner],
+    ['causeLedger', causeLedger],
+    ['impoundPayPrompt', impoundPayPrompt],
+    ['warrantOfferPrompt', warrantOfferPrompt],
+    ['moralTrapPrompt', moralTrapPrompt],
+    ['wreckChoicePrompt', wreckChoicePrompt],
+    ['stuckTowPrompt', stuckTowPrompt],
+    ['cargoConscience', cargoConscience],
+    ['securityReadoutSystem', securityReadoutSystem],
+    ['priceForecastSystem', priceForecastSystem],
+    ['render', render],
+    ['vfx', vfx],
+    ['feel', feel],
+    ['audio', audio],
+    ['ui', ui],
+  ];
+}
+// </generated:system-bindings>
 
 export function createPresentationRegistry(ctx) {
   const gameplay = ctx.state?.settings?.gameplay || {};
@@ -57,30 +111,18 @@ export function createPresentationRegistry(ctx) {
   });
   if (ctx.applyRuntimeFeatures !== false) applyFeatureConfigToMaps(resolved.features);
   bindRuntimeToState(ctx.state, resolved, resolved);
-  const entries = [
-    ...createProExperienceBrowserEntries(),
-    ...[impoundPayPrompt, warrantOfferPrompt, moralTrapPrompt, wreckChoicePrompt, stuckTowPrompt,
-      lastShiftPrompt, redKitePrompt, ilexArkPrompt, mothlightPrompt, palletJackPrompt,
-      towlineTablePrompt, borrowedVoicePrompt, borrowedSunPrompt, masslineHud, massSeedHud,
-      fieldHud, pylonHud, planetHud, miningHud, survivalHud, swarmJuiceHud,
-      crucibleFocus, sectorArrivalPlate, sectorPostcard, dockDenyBanner, cargoConscience,
-      priceForecastSystem, securityReadoutSystem, causeLedger, render, vfx, feel, audio, ui].map(system => [system.name, system]),
-  ];
-  const lookup = new Map(entries);
-  const isPresentation = id => !isNodeSafeSystemId(id) || getSystemCapability(id).phase === 'platform'
-    || getSystemCapability(id).domGuarded === true;
-  const presentationIds = resolved.authoritativeSystemIds.filter(isPresentation);
+  const lookup = new Map(createEntries());
+  const presentationIds = resolved.authoritativeSystemIds.filter(isMainLanePresentationSystemId);
   const systems = presentationIds.map(id => {
     const system = lookup.get(id);
     if (!system) throw new Error(`Missing presentation registry owner: ${id}`);
     return system;
   });
   const byName = new Map(systems.map(system => [system.name, system]));
-  const simOwned = new Set(resolved.authoritativeSystemIds.filter(id => isNodeSafeSystemId(id)
-    && getSystemCapability(id).phase !== 'platform' && !getSystemCapability(id).domGuarded));
+  const simOwned = new Set(resolved.authoritativeSystemIds.filter(isWorkerLaneSystemId));
   const facade = createLaneSystemFacade(ctx);
-  const hud = systems.filter(system => getSystemCapability(system.name).domGuarded === true
-    && typeof system.update === 'function');
+  const hud = resolved.authoritativeUpdateOrderIds.filter(isMainLanePresentationSystemId)
+    .map(id => lookup.get(id)).filter(system => typeof system.update === 'function');
   const hudErrors = new Map();
   ctx.gamepad = createGamepad(ctx, { connectionEvents: false, laneHaptics: true });
   const lifecycle = createSystemLifecycle({ systems, context: ctx, dependencies: TEARDOWN_DEPENDENCIES });

@@ -31,7 +31,9 @@ export function createPq024AsteroidClaimManifest(overrides = {}) {
     productionSourcePaths: [
       'package.json',
       'src/core/gameState.js',
-      'src/core/registry.js',
+      'src/sim/schedule.js',
+      'src/runtime/presentationRegistry.js',
+      'src/runtime/nodeSystemFactoryTable.js',
       'src/data/commodities.js',
       'src/data/newGameDefaults.js',
       'src/data/sectors.js',

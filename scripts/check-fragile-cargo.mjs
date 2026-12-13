@@ -4,6 +4,7 @@
 // Proves the backend half of "ram it and lose it": live physics impacts feed
 // a deterministic fragile-cargo loss system, cargo mutation stays in cargo.js,
 // fragile stacks expose a glyph/readout, and ordinary cargo is untouched.
+import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -141,13 +142,10 @@ function testRuntimeScope() {
   assert.equal(pkg.scripts['check:fragile-cargo'], 'node scripts/check-fragile-cargo.mjs',
     'package exposes check:fragile-cargo');
 
-  const registrySrc = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
   const physicsSrc = readFileSync(new URL('../src/core/physics.js', import.meta.url), 'utf8');
   const fragileSrc = readFileSync(new URL('../src/systems/fragileCargo.js', import.meta.url), 'utf8');
-  assert.match(registrySrc, /import \{ fragileCargo \} from '\.\.\/systems\/fragileCargo\.js';/,
-    'registry imports fragileCargo');
-  assert.match(registrySrc, /\['fieldDepletion', fieldDepletion\],[\s\S]*?\['cargo', cargo\],[\s\S]*?\['fragileCargo', fragileCargo\],[\s\S]*?\['economy', economy\]/,
-    'fragileCargo is registered after cargo and before economy');
+  const order = ['fieldDepletion', 'cargo', 'fragileCargo', 'economy'];
+  assert.deepEqual(PRODUCTION_INIT_ORDER.filter(id => order.includes(id)), order);
   assert.match(physicsSrc, /bus\.emit\('physics:impact'/,
     'live physics emits the hard-impact seam');
   assert.match(fragileSrc, /import \{ removeCargo \} from '\.\/cargo\.js';/,

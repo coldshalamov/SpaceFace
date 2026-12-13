@@ -1,3 +1,4 @@
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -44,9 +45,7 @@ test('production browser and node factories are wired once before physics',async
  assert.equal(PRODUCTION_INIT_ORDER.filter(n=>n==='bracket').length,1);
  assert.equal(PRODUCTION_UPDATE_ORDER.filter(n=>n==='bracket').length,1);
  assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('bracket')<PRODUCTION_UPDATE_ORDER.indexOf('physics'));
- for(const file of ['src/core/registry.js','src/runtime/nodeSystemFactoryTable.js']){
-  const s=await readFile(new URL('../'+file,import.meta.url),'utf8');assert.match(s,/\['bracket', bracket\]/);
- }
+  assert.ok(isWorkerLaneSystemId('bracket'));
 });
 test('one keeper and four static court parts; real solid ball with authored mass',()=>{
  const f=fixture();f.advance(6);assert.equal(f.state.entityList.filter(e=>e.data?.bracketPart).length,5);

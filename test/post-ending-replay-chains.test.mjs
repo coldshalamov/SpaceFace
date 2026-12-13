@@ -1,3 +1,4 @@
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -325,10 +326,7 @@ test('Continue preserves replay progress while canonical New Game clears the pri
 });
 
 test('default registry wires replay after missions/career contracts with no UI, asset, or direct-authority writes', () => {
-  const registry = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registry, /import \{ postEndingReplay \} from '\.\.\/systems\/postEndingReplay\.js';/);
-  assert.match(registry, /\['postEndingReplay',\s*postEndingReplay\]/,
-    'registry materializes the canonical post-ending replay system');
+  assert.ok(isWorkerLaneSystemId('postEndingReplay'));
   const missionsIndex = PRODUCTION_INIT_ORDER.indexOf('missions');
   const careerContractsIndex = PRODUCTION_INIT_ORDER.indexOf('careerContracts');
   const economyContractsIndex = PRODUCTION_INIT_ORDER.indexOf('economyContracts');

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { createRegistry } from '../src/core/registry.js';
 import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { mountProExperiencesBrowser } from '../src/features/proExperiencesBrowser.js';
 
@@ -16,10 +15,10 @@ function trackedBus() {
   return { bus, count: name => counts.get(name) || 0 };
 }
 
-for (const lane of ['main', 'worker']) test(`${lane} registry and UI mount share each registered prompt owner`, () => {
+test(`worker registry and UI mount share each registered prompt owner`, () => {
   const tracked = trackedBus(), ctx = { state: createGameState(), bus: tracked.bus, helpers: {},
-    simLane: lane, applyRuntimeFeatures: false };
-  ctx.registry = lane === 'worker' ? createPresentationRegistry(ctx) : createRegistry(ctx);
+    simLane: 'worker', applyRuntimeFeatures: false };
+  ctx.registry = createPresentationRegistry(ctx);
   const circuit = ctx.registry.get('counterweightCircuitPrompt'), tender = ctx.registry.get('salvageTenderPrompt');
   assert.ok(circuit && tender);
   let circuitCalls = 0, tenderCalls = 0;

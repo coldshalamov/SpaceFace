@@ -17,7 +17,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
-import { isMainLanePresentationSystemId } from '../src/core/registry.js';
+import { isMainLanePresentationSystemId } from '../src/sim/schedule.js';
 import {
   getAuthoritativeInitOrder,
   getAuthoritativeUpdateOrder,

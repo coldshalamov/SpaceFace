@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // BP-02.1/C9 Kills-Less-Central Outcomes contract.
+import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -245,12 +246,9 @@ function testPackageAndRegistryWiring() {
   assert.equal(pkg.scripts['check:combat-outcome'], 'node scripts/check-combat-outcome.mjs',
     'package exposes check:combat-outcome');
 
-  const registry = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registry, /import \{ combatOutcome \} from '\.\.\/systems\/combatOutcome\.js';/,
-    'registry imports combatOutcome system');
-  const combatOrder = registry.indexOf("['combat', combat],");
-  const outcomeOrder = registry.indexOf("['combatOutcome', combatOutcome],");
-  const tetherOrder = registry.indexOf("['tetherGameplay', tetherGameplay],");
+  const combatOrder = PRODUCTION_INIT_ORDER.indexOf('combat');
+  const outcomeOrder = PRODUCTION_INIT_ORDER.indexOf('combatOutcome');
+  const tetherOrder = PRODUCTION_INIT_ORDER.indexOf('tetherGameplay');
   assert.ok(combatOrder >= 0 && outcomeOrder > combatOrder && tetherOrder > outcomeOrder,
     'combatOutcome manifest ID is ordered after combat and before later tether readers');
 

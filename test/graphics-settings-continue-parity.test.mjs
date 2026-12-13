@@ -28,7 +28,7 @@ function createBus() {
 test('profile bootstrap executes before registry construction', () => {
   const source = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
   const bootstrapAt = source.indexOf('bootstrapProfileSettingsBeforeRegistry(state)');
-  const registryAt = source.indexOf('createRegistry(ctx)');
+  const registryAt = source.indexOf('createPresentationRegistry(ctx)');
   assert.ok(bootstrapAt >= 0, 'main must consume profile before registry');
   assert.ok(registryAt > bootstrapAt, 'profile bootstrap must precede renderer/VFX registry initialization');
 });

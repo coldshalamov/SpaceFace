@@ -3,11 +3,8 @@ import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import {
-  createRegistry,
-  isMainLanePresentationSystemId,
-  laneSimOwnedSystemIds,
-} from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
+import { isMainLanePresentationSystemId, isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import { render as rendererSystem } from '../src/render/renderer.js';
 import { feel } from '../src/render/feel.js';
 import { ui } from '../src/ui/uiRoot.js';
@@ -19,7 +16,7 @@ import { redKitePrompt } from '../src/ui/redKitePrompt.js';
 test('worker lane keeps DOM HUDs and event-only prompts on the main registry', () => {
   const state = createGameState(4242);
   const bus = createBus();
-  const registry = createRegistry({ state, bus, helpers: {}, simLane: 'worker' });
+  const registry = createPresentationRegistry({ state, bus, helpers: {}, simLane: 'worker' });
 
   const previousWarn = console.warn;
   console.warn = () => {};
@@ -34,10 +31,10 @@ test('worker lane keeps DOM HUDs and event-only prompts on the main registry', (
     assert.equal(isMainLanePresentationSystemId('survivalHud'), true);
     assert.equal(isMainLanePresentationSystemId('redKitePrompt'), true);
     assert.equal(isMainLanePresentationSystemId('survivalArena'), false);
-    const simOwned = laneSimOwnedSystemIds([
+    const simOwned = [
       'survivalHud', 'redKitePrompt', 'survivalArena', 'swarmJuice',
-    ]);
-    assert.deepEqual([...simOwned], ['survivalArena', 'swarmJuice']);
+    ].filter(isWorkerLaneSystemId);
+    assert.deepEqual(simOwned, ['survivalArena', 'swarmJuice']);
   } finally {
     console.warn = previousWarn;
     registry.destroy();
@@ -46,7 +43,7 @@ test('worker lane keeps DOM HUDs and event-only prompts on the main registry', (
 
 test('worker-lane DOM observers update every presented frame and isolate one observer failure', () => {
   const state = createGameState(4242);
-  const registry = createRegistry({ state, bus: createBus(), helpers: {}, simLane: 'worker' });
+  const registry = createPresentationRegistry({ state, bus: createBus(), helpers: {}, simLane: 'worker' });
   const originals = [survivalHud.update, swarmJuiceHud.update, crucibleFocus.update];
   const originalPrepareFrame = rendererSystem.prepareFrame;
   const originalFeelFrame = feel.frame;

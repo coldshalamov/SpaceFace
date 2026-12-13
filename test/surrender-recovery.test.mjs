@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
-import { createBus } from '../src/core/eventBus.js';
-import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { ensureCombatState } from '../src/combat/runtime.js';
 
 let recoveryModule = null;
@@ -24,9 +22,8 @@ test('surrender recovery system exists as a deterministic simulation system', ()
 });
 
 test('normal play registers surrender recovery after tether gameplay', () => {
-  const state = createGameState(4800);
-  const registry = createRegistry({ state, bus: createBus(), helpers: {} });
-  const names = registry.systems.map((system) => system.name);
+  const { manifest } = createAuthoritativeRuntime({ nodeSafeOnly: true, createSimulation: false });
+  const names = manifest.authoritativeSystems.map((system) => system.name);
   assert.ok(names.includes('surrenderRecovery'));
   assert.ok(names.indexOf('surrenderRecovery') > names.indexOf('tetherGameplay'));
 });

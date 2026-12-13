@@ -9,6 +9,7 @@
 //   4. Order changes (ui:fleetOrder) update the live entity's AI archetype.
 //   5. The system is registered in UPDATE_ORDER.
 //   6. automation.serialize strips the transient _liveId so it doesn't leak into saves.
+import { isWorkerLaneSystemId, PRODUCTION_UPDATE_ORDER } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -52,10 +53,8 @@ assert.match(wmSrc, /combat:hitAsset/, 'wingman death must emit combat:hitAsset 
 assert.match(wmSrc, /bus\.on\('ui:fleetOrder'/, 'wingmen must listen for ui:fleetOrder (order changes from the AutomationPanel)');
 assert.match(wmSrc, /WINGMAN_ARCHETYPE_BY_ORDER/, 'wingmen must map orders → AI archetypes (escort/guard/attack)');
 
-// 5. Registered in the registry (SYSTEMS + UPDATE_ORDER).
-const regSrc = read('src/core/registry.js');
-assert.match(regSrc, /import \{ wingmen \}/, 'registry must import wingmen');
-assert.match(regSrc, /wingmen/, 'wingmen must appear in the SYSTEMS + UPDATE_ORDER lists');
+assert.ok(isWorkerLaneSystemId('wingmen') && PRODUCTION_UPDATE_ORDER.includes('wingmen'),
+  'the worker initializes and ticks wingmen');
 
 // 6. automation.serialize strips the transient _liveId (doesn't leak into saves).
 const autoSrc = read('src/systems/automation.js');

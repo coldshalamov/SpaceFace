@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { input } from '../src/systems/input.js';
 
@@ -12,7 +12,7 @@ import { input } from '../src/systems/input.js';
 // must route them to the real drill system.
 
 function drillFacade(state) {
-  const registry = createRegistry({
+  const registry = createPresentationRegistry({
     simLane: 'worker',
     state,
     bus: createBus(),

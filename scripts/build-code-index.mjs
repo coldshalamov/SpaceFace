@@ -7,7 +7,7 @@
 //
 // Zero dependencies (Node built-ins only), matches the repo's check-script convention.
 // Scans src/**/*.js for: bus.emit('event:name') / .on('event:name') / add('event:name', ...)
-// and registry.js for the system list + update order. Emits markdown tables.
+// and sim/schedule.js for the system list + update order. Emits markdown tables.
 
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
@@ -70,7 +70,7 @@ function shortRel(p) {
   return rel(p).replace(/^src\//, '');
 }
 
-// --- registry order (authoritative runtime manifest — not a literal array in registry.js) ---
+// --- registry order (shared schedule) ---
 function parseRegistry() {
   return {
     initOrder: [...PRODUCTION_INIT_ORDER],
@@ -149,19 +149,18 @@ sysLines.push('# System Registry — auto-generated');
 sysLines.push('');
 sysLines.push('> **Do not edit by hand.** Regenerate with `npm run build:indexes`. Derives the system list,');
 sysLines.push('> init/update order, and per-system event emissions/subscriptions by scanning `src/`. The');
-sysLines.push('> authoritative order is `src/runtime/authoritativeSystemManifest.js` (materialized by');
-sysLines.push('> `src/core/registry.js`); this is a navigable projection of it.');
+sysLines.push('> The init and update orders are projections of `src/sim/schedule.js`.');
 sysLines.push('>');
 sysLines.push(`> Generated: ${now}. The \`flight\` slot is always \`flightV3\` and the \`ai\` slot is always the tactical AI;`);
 sysLines.push("> defaults: `aiBackend:'sg06-tactical'`, `physicsBackend:'rapier-dynamic'`.");
 sysLines.push('');
-sysLines.push('## Init order (registration order — `registry.js` SYSTEMS array)');
+sysLines.push('## Init order (registration order)');
 sysLines.push('');
 sysLines.push('```');
 sysLines.push(initOrder.map(normalizeSlot).join(' → '));
 sysLines.push('```');
 sysLines.push('');
-sysLines.push('## Update order (per-tick sim step order — `registry.js` UPDATE_ORDER)');
+sysLines.push('## Update order (per-tick order)');
 sysLines.push('');
 sysLines.push('```');
 sysLines.push(updateOrder.map(normalizeSlot).join(' → '));
@@ -230,7 +229,7 @@ sysLines.push('## Render-phase order (every animation frame)');
 sysLines.push('');
 sysLines.push('`render.prepareFrame` → `render.drawPreparedFrame` (or `render.renderFrame`) → `vfx.update` → `feel.frame` → `ui.frame`');
 sysLines.push('');
-sysLines.push('See `src/core/registry.js` `renderUpdate()` and root `AGENTS.md` §8 for rationale.');
+sysLines.push('See `src/runtime/presentationRegistry.js` `renderUpdate()` and root `AGENTS.md` §8 for rationale.');
 
 writeFileSync(join(DOCS, 'SYSTEM_REGISTRY.md'), sysLines.join('\n') + '\n');
 

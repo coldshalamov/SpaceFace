@@ -37,7 +37,7 @@ test('retained prompt cannot act after Continue begins or invoke a choice never 
 test('production registry owns the prompt on main and the actual worker offer/action crosses both bridges', async () => {
   const {createSimHost}=await import('../scripts/lib/simWorkerHost.mjs');
   const {createSimLaneRuntime}=await import('../src/core/simLaneMain.js');
-  const {createRegistry}=await import('../src/core/registry.js');
+  const {createPresentationRegistry}=await import('../src/runtime/presentationRegistry.js');
   const {createGameState}=await import('../src/core/gameState.js');
   const {makeShipEntitySpec}=await import('../src/systems/ships.js');
   const {TOWLINE_TABLE:C}=await import('../src/data/towlineTable.js');
@@ -68,7 +68,7 @@ test('production registry owns the prompt on main and the actual worker offer/ac
   try {
     await lane.readyPromise;
     const ctx={state,bus,helpers:{},simLane:'worker'};
-    registry=createRegistry(ctx);ctx.registry=registry;
+    registry=createPresentationRegistry(ctx);ctx.registry=registry;
     assert.equal(registry.get('towlineTablePrompt'),towlineTablePrompt,'actual main registry must retain deck adapter');
     assert.equal(worker.host.registry.get('towlineTablePrompt'),null,'worker must not own realm-local deck');
     for(const s of registry.systems)if(s&&s.name!=='towlineTablePrompt'){

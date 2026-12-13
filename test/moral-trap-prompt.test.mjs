@@ -8,7 +8,7 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { moralTrapSystem } from '../src/systems/moralTrap.js';
 import { moralTrapPrompt } from '../src/ui/moralTrapPrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
@@ -149,9 +149,9 @@ test('a Helios-seeded trap still reaches its fork mid-run — the accept line is
 
 test('production wiring: the manifest materializes the adapter — a lookup-only row is dead', () => {
   const state = createGameState(7);
-  const registry = createRegistry({ state, bus: createBus(), helpers: {} });
+  const registry = createPresentationRegistry({ state, bus: createBus(), helpers: {} });
   assert.ok(registry.systems.includes(moralTrapPrompt),
     'adapter must be in the manifest init order, not just the registry lookup');
   assert.equal(registry.get('moralTrapPrompt'), moralTrapPrompt);
-  assert.ok(!registry.updateOrder.includes(moralTrapPrompt));
+  assert.ok(!registry.runtimeManifest.authoritativeUpdateOrderIds.includes(moralTrapPrompt.name));
 });

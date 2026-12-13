@@ -207,9 +207,9 @@ test('K2: signalCoveredEveryTick requires contiguous integer ticks', () => {
 
 // ── K3: candidate digest covers core game sources ────────────────────────────
 
-test('K3: transitive source list includes core registry/gameState/sim/save/loop', () => {
+test('K3: transitive source list includes schedule/gameState/sim/save/loop', () => {
   const required = [
-    'src/core/registry.js',
+    'src/sim/schedule.js',
     'src/core/gameState.js',
     'src/core/sim.js',
     'src/core/loop.js',

@@ -9,7 +9,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import {
   WARRANT_HUNTERS,
   WARRANT_OFFER_WINDOW_S,
@@ -258,10 +258,10 @@ test('accept after the offer lapsed asks the economy nothing and says so', () =>
 
 test('production wiring: the manifest materializes the adapter, event-only', () => {
   const state = createGameState(7);
-  const registry = createRegistry({ state, bus: createBus(), helpers: {} });
+  const registry = createPresentationRegistry({ state, bus: createBus(), helpers: {} });
   assert.ok(registry.systems.includes(warrantOfferPrompt), 'in the manifest init order, not just the lookup');
   assert.equal(registry.get('warrantOfferPrompt'), warrantOfferPrompt);
-  assert.ok(!registry.updateOrder.includes(warrantOfferPrompt));
+  assert.ok(!registry.runtimeManifest.authoritativeUpdateOrderIds.includes(warrantOfferPrompt.name));
   const order = registry.systems.map((s) => s.name);
   assert.equal(order.indexOf('warrantOfferPrompt'), order.indexOf('impoundPayPrompt') + 1, 'right after impoundPayPrompt');
 });

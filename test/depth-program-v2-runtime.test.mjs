@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { FLAVOR_PACKS } from '../src/data/flavor/index.generated.js';
 import { save } from '../src/save/saveSystem.js';
 import { missionDossierSummary } from '../src/ui/station/screens/contracts.js';
@@ -92,9 +92,7 @@ function spawnEntity(state, spec) {
 
 test('V2 flavor runtime is registered on the canonical production registry', () => {
   requireRuntime();
-  const state = createGameState(47);
-  const bus = createBus();
-  const registry = createRegistry({ state, bus, helpers: {}, registry: null });
+  const registry = getNodeSystemFactoryTable();
   assert.equal(registry.get('v2Flavor'), runtimeModule.v2FlavorRuntime);
 });
 

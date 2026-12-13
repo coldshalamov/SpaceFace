@@ -16,7 +16,7 @@ import {
 
 const loopSource = readFileSync(new URL('../src/core/loop.js', import.meta.url), 'utf8');
 const partsLibrarySource = readFileSync(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
-const registrySource = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
+const hostSource = readFileSync(new URL('../src/core/sim.js', import.meta.url), 'utf8');
 const simStepSource = readFileSync(new URL('../src/core/authoritativeSimStep.js', import.meta.url), 'utf8');
 
 test('detailed per-system clocks are opt-in and default gameplay does not fill timing rings', () => {
@@ -78,9 +78,7 @@ test('system timing uses a prime-period bounded sampler without aliasing common 
 });
 
 test('registry skips per-system perfNow calls unless the bounded sampler selects the tick', () => {
-  // 0ac86b41a78 moved the step body out of registry.js into the authoritative stepper (the
-  // worker, in-process and focused hosts share one implementation); registry.step delegates.
-  assert.match(registrySource, /step: stepper\.step/);
+  assert.match(hostSource, /return stepper\.step\(dt, tickBoundary\)/);
   assert.match(simStepSource, /const measure = perf\?\.shouldMeasureSystemsThisStep\(state\.tick\) \|\| profile;/);
   // The default path iterates the calendar partition queue (updateDt supplies per-owner
   // elapsed sim time) — the ordering contract is unchanged: input first, publish before

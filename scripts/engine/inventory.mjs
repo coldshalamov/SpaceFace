@@ -92,7 +92,7 @@ function closure(kinds) {
 const fromMain = closure(['main']);
 const fromWorker = closure(['worker']);
 const fromLab = closure(['lab']);
-const TOOLING = ['src/testing/', 'src/contracts/', 'src/balance/', 'src/observability/'];
+const TOOLING = ['src/testing/', 'src/contracts/', 'src/observability/'];
 
 function reachClass(f) {
   if (!isCode(f)) return 'asset';
@@ -130,21 +130,10 @@ function parseNamedImports(fromRel, t) {
   }
   return map;
 }
-const registryText = text.get('src/core/registry.js');
-const regImports = parseNamedImports('src/core/registry.js', registryText);
-const idToModule = new Map();
-for (const l of registryText.split('\n')) {
-  const m = l.match(/^\s*\['(\w+)',\s*(\w+)/);
-  if (m && !idToModule.has(m[1]) && regImports.has(m[2])) idToModule.set(m[1], regImports.get(m[2]));
-}
-{
-  const a = registryText.match(/const aiSlot = (\w+)\(/);
-  if (a && regImports.has(a[1])) idToModule.set('aiSlot', regImports.get(a[1]));
-  const fs = registryText.match(/const flightSlot = (\w+);/);
-  if (fs && regImports.has(fs[1])) idToModule.set('flightSlot', regImports.get(fs[1]));
-}
+const idToModule = new Map(schedule.SYSTEM_DECLARATIONS.map(({ id, binding }) =>
+  [id, resolveSpec('src/sim/schedule.js', binding.module, srcSet)]));
 function moduleForId(id) {
-  if (idToModule.has(id)) return { file: idToModule.get(id), how: 'registry' };
+  if (idToModule.get(id)) return { file: idToModule.get(id), how: 'schedule' };
   const cands = allSrc.filter(f => isCode(f) && basename(f, extname(f)) === id && /^src\/(systems|features|ui|core|sim|ai|combat)\//.test(f));
   if (cands.length === 1) return { file: cands[0], how: 'basename' };
   return { file: null, how: 'unresolved' };

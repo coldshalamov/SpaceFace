@@ -9,7 +9,7 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { FIELD_FLAGS } from '../src/data/fields.js';
 import { PLANET_FLAGS } from '../src/data/planets.js';
 import {
@@ -54,7 +54,7 @@ test('a real registry boot at production applies FIELD_FLAGS to the live kernel 
   const snapshot = snapshotFeatureMaps();
   try {
     const state = createGameState(38);
-    const registry = createRegistry({ state, bus: createBus(), helpers: {} });
+    const registry = createPresentationRegistry({ state, bus: createBus(), helpers: {} });
     assert.equal(FIELD_FLAGS.enabled, true,
       'after a production boot the field kernel flag map must read ON — FIELD_FLAGS is what fields.js actually gates on');
     assert.equal(PLANET_FLAGS.enabled, true);
@@ -122,7 +122,7 @@ test('featureConfigFromMaps round-trips what a boot actually set', () => {
   const snapshot = snapshotFeatureMaps();
   try {
     const state = createGameState(38);
-    createRegistry({ state, bus: createBus(), helpers: {} });
+    createPresentationRegistry({ state, bus: createBus(), helpers: {} });
     const live = featureConfigFromMaps();
     assert.equal(live.fields.enabled, true);
     assert.equal(live.planets.enabled, true);

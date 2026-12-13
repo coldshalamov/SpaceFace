@@ -145,16 +145,8 @@ test('a congested dock instant drains on the yard wall clock — the paid job st
 test('the frozen-dock delivery path is the real keepalive wiring, not a fixture shortcut', () => {
   assert.ok(HIDDEN_KEEPALIVE_SYSTEM_NAMES.includes('stationServices'),
     'the yard must be a named hidden keepalive system');
-  const registrySrc = readFileSync(join(ROOT, 'src/core/registry.js'), 'utf8');
-  // Production delivery runs through registry.keepalive's yard call fed by the runner's
-  // wall-frame dt — sim.js's own frozen loop is a parallel harness path, not this one.
-  // registry.keepalive is the authoritative stepper's keepalive (registry.js aliases it), and
-  // that stepper hands its wall dt to the one shared frozen-service contract
-  // (presentationFreeze.runHiddenKeepalive) — the yard is a row in that contract, not a call
-  // spelled out in registry.js.
-  assert.match(registrySrc, /keepalive:\s*stepper\.keepalive/,
-    'registry must expose the authoritative stepper keepalive');
-  // ...and that contract really drives the yard on the wall clock while the world clock is 0.
+  const simSource = readFileSync(join(ROOT, 'src/core/sim.js'), 'utf8');
+  assert.match(simSource, /keepalive:\s*stepper\.keepalive/, 'worker exposes the authoritative keepalive');
   const calls = [];
   const yardDouble = { update: (elapsed, st) => calls.push({ elapsed, st }) };
   const frozenState = { ui: { docked: true } };

@@ -1,6 +1,6 @@
 // Lane 3 fix-special500: the 500-entry special catalog was exported, tested, and never
 // registered in production — the whole catalog was inert. These proofs pin the manifest rows,
-// both lookup tables, a booted production runtime firing a satisfiable entry exactly once,
+// worker bindings, a booted production runtime firing a satisfiable entry exactly once,
 // and the catalog-data invariants (no template tokens on player surfaces, every live anchor
 // names a real station/POI, every chain names a live predecessor).
 import test from 'node:test';
@@ -15,9 +15,6 @@ import {
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { resolveRuntimeManifest } from '../src/runtime/resolveRuntimeManifest.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { createRegistry } from '../src/core/registry.js';
-import { createGameState } from '../src/core/gameState.js';
-import { createBus } from '../src/core/eventBus.js';
 import { SPECIAL500, SPECIAL500_ALL } from '../src/data/special500/index.js';
 import { SECTORS } from '../src/data/sectors.js';
 
@@ -36,14 +33,12 @@ test('manifest carries special500 once in both orders on the calendar clock', ()
   assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('special500') < PRODUCTION_UPDATE_ORDER.indexOf('voiceArbiter'));
 });
 
-test('both lookup tables resolve special500', () => {
+test('worker bindings resolve special500', () => {
   const nodeLookup = getNodeSystemFactoryTable();
   assert.equal(nodeLookup.get('special500')?.name, 'special500');
   const resolved = resolveRuntimeManifest({ profileId: 'production', systemLookup: nodeLookup, nodeSafeOnly: true });
   assert.ok(resolved.authoritativeSystems.some((s) => s && s.name === 'special500'));
   assert.ok(resolved.authoritativeUpdateOrder.some((s) => s && s.name === 'special500'));
-  const registry = createRegistry({ state: createGameState(11), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
-  assert.equal(registry.get('special500')?.name, 'special500');
 });
 
 test('a booted production runtime fires a satisfiable receipt entry exactly once', () => {

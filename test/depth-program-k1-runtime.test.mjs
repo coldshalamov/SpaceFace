@@ -6,7 +6,7 @@ import { createCombatKernel } from '../src/combat/kernel.js';
 import { isHostileForAI } from '../src/ai/engagementAuthority.js';
 import { makeEntity } from '../src/core/entity.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { automation } from '../src/systems/automation.js';
 import { factionPresence } from '../src/systems/factionPresence.js';
 import { lossLedger, lossesFor } from '../src/systems/lossLedger.js';
@@ -144,27 +144,24 @@ test('Understory never fires first but a real player hit activates its sampled d
 test('the production registry steps factionPresence before the tactical AI slot', () => {
   const state = createGameState(0x47a);
   const bus = createBus();
-  const ctx = { state, bus, helpers: {}, registry: null };
-  const registry = createRegistry(ctx);
-  ctx.registry = registry;
-  registry.get('core').init(ctx);
-  const names = registry.updateOrder.map((system) => system.name);
-  const tacticalName = registry.get('ai').name;
+  state.mode = 'flight';
+  const sim = createAuthoritativeRuntime({ state, bus, nodeSafeOnly: true, stepMode: 'worker' });
+  const names = sim.manifest.authoritativeUpdateOrder.map(system => system.name);
+  const tacticalName = sim.getSystem('ai').name;
   assert.ok(names.indexOf('factionPresence') >= 0, 'presence must be live in UPDATE_ORDER');
   assert.ok(names.indexOf('factionPresence') < names.indexOf(tacticalName),
     'route anchors and presence boarding settle before tactical AI samples the frame');
 
   const calls = [];
-  const restorers = registry.updateOrder.map((system) => {
-    const original = system.update;
-    system.update = () => calls.push(system.name);
-    return () => { system.update = original; };
-  });
   try {
-    registry.step(1 / 60);
+    for (const name of ['factionPresence', tacticalName]) {
+      const owner = sim.getSystem(name), update = owner.update;
+      owner.update = function (...args) { calls.push(name); return update.apply(this, args); };
+    }
+    sim.step(1 / 60);
   } finally {
-    for (const restore of restorers.reverse()) restore();
+    sim.dispose();
   }
-  assert.ok(calls.indexOf('factionPresence') < calls.indexOf(tacticalName),
+  assert.ok(calls.includes('factionPresence') && calls.indexOf('factionPresence') < calls.indexOf(tacticalName),
     'the actual registry step executes presence before tactical AI');
 });

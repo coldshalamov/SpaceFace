@@ -8,16 +8,19 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import {
   PRODUCTION_INIT_ORDER,
   PRODUCTION_UPDATE_ORDER,
   SYSTEM_CLOCK,
   getSystemClock,
+  systemCadenceTicks,
 } from '../src/runtime/authoritativeSystemManifest.js';
 
 // Owners that have an update() and are deliberately NOT stepped by the sim loop.
 const NOT_STEPPED = Object.freeze({
+  contractClausesSystem: 'missions owns deadlines and emits mission:expired to the clause observer',
   ships: 'update() is an empty stub: an event-only system (cargo owns the per-tick mass boundary)',
   swarmSupply: 'update() is an empty stub; supply drops are event-driven',
   provenanceLedger: 'update() is an empty stub; the ledger is written by events',
@@ -26,9 +29,7 @@ const NOT_STEPPED = Object.freeze({
     + '(see the comment in economyContracts.init)',
   vfx: 'presentation host: stepped once per rendered frame by core/renderUpdatePhase.js, not per sim tick',
   audio: 'presentation host: update() is a documented no-op, the audio layer drives itself from _frame()',
-  survivalAnnounce: 'KNOWN GAP: update() only emits the arena/wave intro-complete receipts. survivalRun keeps '
-    + 'its own tick floor of the same length, so phase timing does not depend on it. Wiring it in moves '
-    + 'Crucible phase timing and the pinned order length - a separate change.',
+  survivalAnnounce: 'init only in production. Intro completion and the target-lock poll are not scheduled',
 });
 
 const FACTION_STRANGE = Object.freeze([
@@ -37,8 +38,9 @@ const FACTION_STRANGE = Object.freeze([
 ]);
 
 function registryOwners() {
-  const registry = createRegistry({ state: createGameState(7), bus: createBus(), helpers: {} });
-  return (id) => registry.get(id);
+  const worker = getNodeSystemFactoryTable();
+  const presentation = createPresentationRegistry({ state: createGameState(7), bus: createBus(), helpers: {} });
+  return id => worker.get(id) || presentation.get(id);
 }
 
 test('every initialised owner with an update() is in the update order exactly once, or named as not stepped', () => {
@@ -52,7 +54,8 @@ test('every initialised owner with an update() is in the update order exactly on
   const unstepped = [];
   for (const id of PRODUCTION_INIT_ORDER) {
     const system = owner(id);
-    if (!system || typeof system.update !== 'function') continue;
+    assert.ok(system, id);
+    if (typeof system.update !== 'function') continue;
     if (counts.get(id) === 1 || Object.hasOwn(NOT_STEPPED, id)) continue;
     unstepped.push(id);
   }
@@ -69,7 +72,7 @@ test('the not-stepped list is honest: each entry still exists, still has update(
   }
 });
 
-test('the eight faction-strange systems each update once per tick, between factions and sectorSim', () => {
+test('the eight faction owners keep their table and near slots between factions and sectorSim', () => {
   const owner = registryOwners();
   const factions = PRODUCTION_UPDATE_ORDER.indexOf('factions');
   const sectorSim = PRODUCTION_UPDATE_ORDER.indexOf('sectorSim');
@@ -79,6 +82,8 @@ test('the eight faction-strange systems each update once per tick, between facti
     const at = PRODUCTION_UPDATE_ORDER.indexOf(id);
     assert.ok(at > factions && at < sectorSim, `${id} sits after factions and before sectorSim`);
     assert.equal(typeof owner(id)?.update, 'function', `${id} has an update()`);
-    assert.equal(getSystemClock(id), SYSTEM_CLOCK.TABLE, `${id} declares the per-step table clock`);
+    const everyTick = ['pitbornCull', 'vaelLiens', 'archiveRedaction'].includes(id);
+    assert.equal(getSystemClock(id), everyTick ? SYSTEM_CLOCK.TABLE : SYSTEM_CLOCK.NEAR, id);
+    assert.equal(systemCadenceTicks(id), everyTick ? 1 : 6, id);
   }
 });

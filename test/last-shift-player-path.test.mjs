@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRegistry} from '../src/core/registry.js';
+import {createPresentationRegistry} from '../src/runtime/presentationRegistry.js';
 import {createGameState} from '../src/core/gameState.js';
 import {createBus} from '../src/core/eventBus.js';
 import {lastShiftPrompt} from '../src/ui/lastShiftPrompt.js';
@@ -14,7 +14,7 @@ function fixture(){const bus=createBus(),prompt={...lastShiftPrompt},events=[];l
  prompt.offer(row);return{bus,prompt,events,get spec(){return spec;},close(){prompt.destroy();setPromptDeck(null);}};
 }
 test('actual main registry owns the Last Shift source register',()=>{
- assert.equal(createRegistry({state:createGameState(18),bus:createBus(),helpers:{},simLane:'worker'}).get('lastShiftPrompt'),lastShiftPrompt);
+ assert.equal(createPresentationRegistry({state:createGameState(18),bus:createBus(),helpers:{},simLane:'worker'}).get('lastShiftPrompt'),lastShiftPrompt);
 });
 test('exact production gate contains current Last Shift routes and preserves Ilex/Towline',()=>{
  assert.deepEqual([...gate].filter(x=>x.startsWith('lastShift:')).sort(),['archive','cancelRecovery','cueSurfaced','readRecovery','recover','returnRecorder'].map(x=>`lastShift:${x}`));
@@ -31,7 +31,6 @@ test('unrendered hardware return and retained callback after restore cannot emit
 test('production registry owns the prompt on main and the actual worker offer/action crosses both bridges', async () => {
   const {createSimHost}=await import('../scripts/lib/simWorkerHost.mjs');
   const {createSimLaneRuntime}=await import('../src/core/simLaneMain.js');
-  const {createRegistry}=await import('../src/core/registry.js');
   const {createGameState}=await import('../src/core/gameState.js');
   const {makeShipEntitySpec}=await import('../src/systems/ships.js');
   const {LAST_SHIFT:C,LAST_SHIFT_POS}=await import('../src/data/lastShift.js');
@@ -65,7 +64,7 @@ test('production registry owns the prompt on main and the actual worker offer/ac
     await lane.readyPromise;
   globalThis.document={body:{dataset:{sfHudJob:'mine'}},getElementById:id=>id==='toasts'?{querySelectorAll:()=>nodes}:null};
     const ctx={state,bus,helpers:{},simLane:'worker'};
-    registry=createRegistry(ctx);ctx.registry=registry;
+    registry=createPresentationRegistry(ctx);ctx.registry=registry;
     assert.equal(registry.get('lastShiftPrompt'),lastShiftPrompt,'actual main registry must retain deck adapter');
     assert.equal(worker.host.registry.get('lastShiftPrompt'),null,'worker must not own realm-local deck');
     for(const s of registry.systems)if(s&&s.name!=='lastShiftPrompt'){

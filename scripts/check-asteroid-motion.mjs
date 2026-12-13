@@ -194,7 +194,7 @@ function testSourceAndPackageContracts() {
   const worldSource = readFileSync(new URL('src/systems/world.js', ROOT), 'utf8');
   const miningSource = readFileSync(new URL('src/systems/mining.js', ROOT), 'utf8');
   const miningDataSource = readFileSync(new URL('src/data/mining.js', ROOT), 'utf8');
-  const registrySource = readFileSync(new URL('src/core/registry.js', ROOT), 'utf8');
+  const registrySource = readFileSync(new URL('src/sim/schedule.js', ROOT), 'utf8');
   const hudSource = readFileSync(new URL('src/ui/hud.js', ROOT), 'utf8');
   assert.doesNotMatch(worldSource, /asteroidMotion/, 'packet did not edit the world spawner owner');
   assert.doesNotMatch(miningSource, /asteroidMotion/, 'packet did not edit the mining owner');

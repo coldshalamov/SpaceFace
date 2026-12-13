@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // BP-01/C11 Battle-Aftermath Persistence contract.
+import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -247,11 +248,7 @@ function testPackageRegistryAndSchemaWiring() {
   assert.equal(pkg.scripts['check:battle-aftermath'], 'node scripts/check-battle-aftermath.mjs',
     'package exposes check:battle-aftermath');
 
-  const registry = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registry, /import \{ aftermathWrecks \} from '\.\.\/systems\/aftermathWrecks\.js';/,
-    'registry imports aftermathWrecks');
-  // The registry is a tabular ['name', system] list now (one entry per line), not a comma run.
-  const at = (name) => registry.indexOf("['" + name + "',");
+  const at = name => PRODUCTION_INIT_ORDER.indexOf(name);
   assert.ok(at('combatOutcome') > 0 && at('aftermathWrecks') > at('combatOutcome'),
     'aftermathWrecks registers after combat outcomes');
   assert.ok(at('mining') > at('aftermathWrecks') && at('missions') > at('aftermathWrecks'),

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // BP-02 mining fold: FIELD-MEMORY backend contract.
 
+import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -166,11 +167,9 @@ function testPackageRegistrySaveAndScope() {
   assert.equal(pkg.scripts['check:field-depletion'], 'node scripts/check-field-depletion.mjs',
     'package exposes check:field-depletion');
 
-  const registry = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registry, /import \{ fieldDepletion \} from '\.\.\/systems\/fieldDepletion\.js';/,
-    'registry imports fieldDepletion');
-  assert.match(registry, /\['mining', mining\],\s*\['fieldDepletion', fieldDepletion\],\s*\['cargo', cargo\]/,
-    'fieldDepletion registers immediately after mining and before later economy/cargo readers');
+  const at = PRODUCTION_INIT_ORDER.indexOf('mining');
+  assert.ok(at >= 0);
+  assert.deepEqual(PRODUCTION_INIT_ORDER.slice(at, at + 3), ['mining', 'fieldDepletion', 'cargo']);
 
   const save = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
   const table = readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8');

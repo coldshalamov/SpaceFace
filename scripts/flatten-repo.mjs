@@ -103,7 +103,9 @@ const PRESETS = {
       'src/main.js',
       'src/core/gameState.js',
       'src/core/eventBus.js',
-      'src/core/registry.js',
+      'src/sim/schedule.js',
+      'src/runtime/presentationRegistry.js',
+      'src/runtime/nodeSystemFactoryTable.js',
       'src/core/coreSystem.js',
       'src/core/simLaneMain.js',
       'src/core/flight',
@@ -121,7 +123,7 @@ const PRESETS = {
   bones: {
     roots: [
       'src/core', 'src/ai', 'src/combat', 'src/sim', 'src/world', 'src/save', 'src/economy',
-      'src/missions', 'src/contracts', 'src/balance', 'src/physicalCargo', 'src/law',
+      'src/missions', 'src/contracts', 'src/physicalCargo', 'src/law',
       'src/nemesis', 'src/systems',
     ],
     excludeRoots: [],

@@ -11,7 +11,6 @@ const ROOT = new URL('../', import.meta.url);
 const MAIN_URL = new URL('src/main.js', ROOT);
 const REGISTRY_URL = new URL('src/runtime/presentationRegistry.js', ROOT);
 const MAIN = readFileSync(MAIN_URL, 'utf8');
-const CORE_REGISTRY = readFileSync(new URL('src/core/registry.js', ROOT), 'utf8');
 
 const GAME_GRAPH = '../main.js';
 const REGISTRY_GRAPH = '../runtime/presentationRegistry.js';
@@ -56,7 +55,5 @@ test('the title chunk imports main.js by literal specifier, and the registry gra
   assert.ok(existsSync(REGISTRY_URL));
   assert.ok(MAIN.includes("await import('./runtime/presentationRegistry.js')"),
     'the worker lane still awaits the registry inside boot(), where a failed load reaches showBootError');
-  assert.match(CORE_REGISTRY,
-    /^import \{[^}]*\bcreatePresentationRegistry\b[^}]*\} from '\.\.\/runtime\/presentationRegistry\.js';/m,
-    'the in-process lane imports the same graph statically');
+  assert.match(MAIN, /const registry = createPresentationRegistry\(ctx\)/);
 });

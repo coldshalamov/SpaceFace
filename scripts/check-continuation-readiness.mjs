@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 
-export const DEFAULT_SOURCES = ['package.json', 'src/core/gameState.js', 'src/core/registry.js'];
+export const DEFAULT_SOURCES = ['package.json', 'src/core/gameState.js', 'src/sim/schedule.js'];
 export const DEFAULT_DEPENDENCIES = ['three', '@dimforge/rapier3d-compat'];
 const quote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
 const command = (root, args) => `git -C ${quote(root)} ${args}`;

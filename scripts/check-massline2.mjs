@@ -37,8 +37,8 @@ import {
 import { cloakHidesPlayerFrom } from '../src/systems/aiPorts.js';
 import { ENCOUNTER_SCRIPTS, patrolCanInitiateScan } from '../src/systems/encounterScripts.js';
 import { consumePhysicsCommand, queuePhysicsImpulse, writePhysicsControl, measureThrusterAuthority } from '../src/core/physicsAuthority.js';
-import { createRegistry } from '../src/core/registry.js';
-import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { PRODUCTION_UPDATE_ORDER, isWorkerLaneSystemId } from '../src/runtime/authoritativeSystemManifest.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import {
   MASSLINE_TUMBLE_KIND,
@@ -166,20 +166,19 @@ section('flags-off updates leave a live-looking fixture untouched', () => {
 
 // ── 3. Registry wiring + ordering ─────────────────────────────────────────────────────────────
 section('registry order: cloak<aiSlot, aiPorts<tumbleStates<weapons, masslineImpacts<masslineThrow', () => {
-  const ctx = { state: makeState({ settings: { gameplay: {} } }), bus: makeBus(), helpers: {} };
-  const registry = createRegistry(ctx);
-  const names = registry.updateOrder.map((s) => s.name);
-  // Live registry order must match the authoritative production update-order IDs.
-  assert.deepEqual(
-    names.map((n) => (n === 'tacticalAI' || n === 'ai' ? 'aiSlot' : n === 'flight' ? 'flightSlot' : n === 'moralTrap' ? 'moralTrapSystem' : n)),
-    [...PRODUCTION_UPDATE_ORDER],
-    'createRegistry updateOrder must match PRODUCTION_UPDATE_ORDER (slot names normalized)',
-  );
-  for (const required of ['masslineThrow', 'telekinesis', 'tumbleStates', 'masslineImpactDamage', 'cloak', 'lootShards', 'terrainAnchors', 'jettisonImpulse', 'masslineHud']) {
+  const { manifest } = createAuthoritativeRuntime({ nodeSafeOnly: true, createSimulation: false });
+  const names = manifest.authoritativeUpdateOrderIds;
+  assert.deepEqual(names, PRODUCTION_UPDATE_ORDER.filter(isWorkerLaneSystemId));
+  const initialized = new Map(manifest.authoritativeSystemIds.map((id, i) => [id, manifest.authoritativeSystems[i]]));
+  assert.equal(manifest.authoritativeUpdateOrder.length, names.length);
+  names.forEach((id, i) => assert.equal(manifest.authoritativeUpdateOrder[i], initialized.get(id), id));
+  assert.ok(PRODUCTION_UPDATE_ORDER.includes('masslineHud') && !names.includes('masslineHud'),
+    'the main thread owns the Massline HUD');
+  for (const required of ['masslineThrow', 'telekinesis', 'tumbleStates', 'masslineImpactDamage', 'cloak', 'lootShards', 'terrainAnchors', 'jettisonImpulse']) {
     assert.ok(names.includes(required), `${required} missing from UPDATE_ORDER`);
   }
   const at = (n) => names.indexOf(n);
-  assert.ok(at('cloak') < at('ai'), 'cloak must settle before the AI slot builds sensor frames');
+  assert.ok(at('cloak') < at('aiSlot'), 'cloak must settle before the AI slot builds sensor frames');
   assert.ok(at('aiPorts') < at('tumbleStates'), 'tumbleStates must overwrite aiPorts control');
   assert.ok(at('tumbleStates') < at('weapons'), 'tumbleStates must clear fire before weapons');
   assert.ok(at('masslineImpacts') < at('masslineThrow'), 'throw reads settled massline mirrors');

@@ -57,9 +57,6 @@ import {
   validateSystemClockDeclarations,
 } from '../src/runtime/authoritativeSystemManifest.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
-import { createRegistry } from '../src/core/registry.js';
-import { createGameState } from '../src/core/gameState.js';
-import { createBus } from '../src/core/eventBus.js';
 import { SPECIAL500_ALL } from '../src/data/special500/index.js';
 import { SPECTACLE_LEGS, SPECTACLE_TEMPLATE_IDS, validateSpectacleLegs } from '../src/data/special500/spectacleLegs.js';
 import { special500Director } from '../src/systems/special500Director.js';
@@ -174,10 +171,7 @@ test('the manifest registers the spectacle system once on the calendar clock bes
   assert.ok(PRODUCTION_INIT_ORDER.indexOf('special500Spectacle') > PRODUCTION_INIT_ORDER.indexOf('special500'));
   assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('special500Spectacle') > PRODUCTION_UPDATE_ORDER.indexOf('special500'));
   assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('special500Spectacle') < PRODUCTION_UPDATE_ORDER.indexOf('voiceArbiter'));
-  // Both lookup tables resolve it.
   assert.equal(getNodeSystemFactoryTable().get('special500Spectacle')?.name, 'special500Spectacle');
-  const registry = createRegistry({ state: createGameState(11), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
-  assert.equal(registry.get('special500Spectacle')?.name, 'special500Spectacle');
 });
 
 test('the director emits special500:spectacle exactly once for a spectacle firing, and not for other channels', () => {

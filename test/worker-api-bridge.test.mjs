@@ -103,9 +103,9 @@ test('worker career/site hydration preserves records and exposes the current rea
 
 test('worker save facade treats unknown shared-store status as pending and unhealthy', async () => {
   const { createGameState } = await import('../src/core/gameState.js');
-  const { createRegistry } = await import('../src/core/registry.js');
+  const { createPresentationRegistry } = await import('../src/runtime/presentationRegistry.js');
   const state = createGameState(8182);
-  const registry = createRegistry({
+  const registry = createPresentationRegistry({
     state,
     bus: createBus(),
     helpers: { workerReadGeneration: () => 0 },
@@ -542,14 +542,14 @@ test('native result receipts and asteroid commits cross the bridge without expos
 
 test('presentation registry facades guard generations and unwrap native asteroid reads and actions', async () => {
   const { createGameState } = await import('../src/core/gameState.js');
-  const { createRegistry } = await import('../src/core/registry.js');
+  const { createPresentationRegistry } = await import('../src/runtime/presentationRegistry.js');
   const { makeSiteRecord } = await import('../src/systems/asteroidSites.js');
   const { installSimCommandSink } = await import('../src/core/simLaneCommands.js');
 
   const state = createGameState(8181);
   state.sites = { schemaVersion: 1, nextSiteNum: 2, order: [], byId: {}, worldOrder: [], worldById: {}, meta: { rngSeed: 0 } };
   let generation = 3;
-  const registry = createRegistry({
+  const registry = createPresentationRegistry({
     state,
     bus: createBus(),
     helpers: { workerReadGeneration: () => generation },

@@ -19,7 +19,7 @@ fight, smuggle, upgrade in one persistent, deterministic pocket universe. Six se
 war, a physical tether called the Massline as the signature mechanic.
 
 ## Architecture laws (non-negotiable in anything you ship)
-- Flat GameState object; systems registered in src/core/registry.js run in a fixed order.
+- Flat GameState object; systems registered in src/sim/schedule.js run in a fixed order.
 - Event bus at src/core/eventBus.js: systems publish facts, other systems subscribe. No direct
   cross-writes to other systems' state.
 - 60 Hz fixed-timestep simulation, fully decoupled from rendering. Gameplay is 2D on the XZ plane
@@ -88,7 +88,7 @@ and build the memory a living universe deserves, as a working module we can wire
     files: [
       ['docs/program-compass/2026-09-ACTUAL-GAME.md', 'Measurement report: flat session shape, hour-1 = hour-8'],
       ['src/core/eventBus.js', 'The event bus'],
-      ['src/core/registry.js', 'How systems register and run'],
+      ['src/sim/schedule.js', 'How systems register and run'],
       ['src/core/activityScheduler.js', 'Existing activity scheduling'],
       ['src/ai/director.js', 'The current encounter director'],
       ['src/systems/encounterDirector.js', 'The encounter spawn pipeline'],

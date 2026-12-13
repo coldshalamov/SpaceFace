@@ -61,7 +61,9 @@ const PRODUCTION_PATHS = Object.freeze([
   'scripts/lib/gameServer.cjs',
   'src/main.js',
   'src/core/loop.js',
-  'src/core/registry.js',
+  'src/sim/schedule.js',
+  'src/runtime/presentationRegistry.js',
+  'src/runtime/nodeSystemFactoryTable.js',
   'src/render/renderer.js',
 ]);
 

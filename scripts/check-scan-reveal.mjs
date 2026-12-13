@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // BP-02.1/C3 Scan-Reveals-Loadout contract.
+import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -186,11 +187,8 @@ function testPackageAndRegistryWiring() {
   assert.equal(pkg.scripts['check:scan-reveal'], 'node scripts/check-scan-reveal.mjs',
     'package exposes check:scan-reveal');
 
-  const registry = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registry, /import \{ scanReveal \} from '\.\.\/systems\/scanReveal\.js';/,
-    'registry imports scanReveal system');
-  assert.match(registry, /\['scanner', scanner\],\s*\['scanReveal', scanReveal\],[\s\S]*?\['buildIdentity', buildIdentity\],[\s\S]*?\['pirateDisguise', pirateDisguise\]/,
-    'scanReveal is registered immediately after scanner, with buildIdentity before pirateDisguise');
+  const order = ['scanner', 'spectrum', 'scanReveal', 'buildIdentity', 'pirateDisguise'];
+  assert.deepEqual(PRODUCTION_INIT_ORDER.filter(id => order.includes(id)), order);
 
   const source = readFileSync(new URL('../src/systems/scanReveal.js', import.meta.url), 'utf8')
     + readFileSync(new URL('../src/data/scanReveal.js', import.meta.url), 'utf8');

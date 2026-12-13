@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { AUDIO_DEFAULT_MUTE_VERSION } from '../src/core/graphicsProfileBootstrap.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { BINDINGS } from '../src/ui/bindings.js';
 import { bandRadio, deriveBandEventKeys, numbersBearingDue } from '../src/systems/bandRadio.js';
 import { uniqueWrecks } from '../src/systems/uniqueWrecks.js';
@@ -17,10 +17,9 @@ test('new games start unmuted now that the designed sample library is the defaul
 });
 
 test('production registry places Band after settled world readers and before onboarding/voice', () => {
-  const state = createGameState(0xa1);
-  const registry = createRegistry({ state, bus: createBus(), helpers: {} });
-  const systems = registry.systems.map((system) => system.name);
-  const order = registry.updateOrder.map((system) => system.name);
+  const { manifest } = createAuthoritativeRuntime({ nodeSafeOnly: true, createSimulation: false });
+  const systems = manifest.authoritativeSystems.map((system) => system.name);
+  const order = manifest.authoritativeUpdateOrder.map((system) => system.name);
   assert.ok(systems.includes('bandRadio'));
   assert.ok(order.indexOf('bandRadio') > order.indexOf('world'));
   assert.ok(order.indexOf('bandRadio') < order.indexOf('onboarding'));

@@ -4,27 +4,16 @@ import { createCeresNinthMouthVisuals } from '../render/ceresNinthMouthVisuals.j
 import { createRigWorkshopView } from './rigWorkshop/view.js';
 // The production browser's existing UI and prepared-frame owners drive these adapters.
 // There is no gameplay owner here: decisions are intents and all views read sim facts.
-import { createShipbreakingYardBrowserEntries, presentShipbreakingYardFrame, releaseShipbreakingYardPresentation } from './shipbreakingYard/browser.js';
+import { presentShipbreakingYardFrame, releaseShipbreakingYardPresentation } from './shipbreakingYard/browser.js';
 import { createSalvageTenderPromptSystem } from './salvageTender/prompts.js';
 import { updateSalvageTenderPresentation, releaseSalvageTenderPresentation } from './salvageTender/presentation.js';
 import { createCounterweightCircuitPromptSystem } from './counterweightCircuit/prompts.js';
 import { updateCounterweightCircuitPresentation, releaseCounterweightCircuitPresentation } from './counterweightCircuit/presentation.js';
-import { salvageOutfitsPrompt, mountSalvageOutfitsPresentation } from './salvageOutfits/integration.js';
+import { mountSalvageOutfitsPresentation } from './salvageOutfits/integration.js';
 import { createIndustrialDisastersPresentation } from './industrialDisasters/presentationAdapter.js';
 import { createCinderglassJobPromptSystem } from './cinderglassJob/presentation.js';
 import { createBreakwaterSpurPromptSystem, mountBreakwaterSpurPresentation } from './breakwaterSpur/presentation.js';
 import * as THREE from 'three';
-
-export function createProExperienceBrowserEntries() {
-  return [
-    ...createShipbreakingYardBrowserEntries(),
-    ['salvageTenderPrompt', createSalvageTenderPromptSystem()],
-    ['counterweightCircuitPrompt', createCounterweightCircuitPromptSystem()],
-    ['cinderglassJobPrompt', createCinderglassJobPromptSystem()],
-    ['breakwaterSpurPrompt', createBreakwaterSpurPromptSystem()],
-    ['salvageOutfitsPrompt', Object.create(salvageOutfitsPrompt)],
-  ];
-}
 
 const OWNERS = new WeakMap();
 const signature = offer => offer ? JSON.stringify(offer) : '';
@@ -35,8 +24,7 @@ export function mountProExperiencesBrowser(ctx = {}) {
   const { state, bus } = ctx;
   if (!state || !bus) return null;
   OWNERS.get(state)?.destroy();
-  // The full and worker presentation registries already own these adapters. UI initializes
-  // before them, so borrow the registered instance and let its lifecycle initialize it once.
+  // The presentation registry already owns these adapters. Borrow the registered instance and let its lifecycle initialize it once.
   // Standalone mounts without a registry retain their own prompt lifecycle.
   const registeredTender = ctx.registry?.get?.('salvageTenderPrompt');
   const registeredCircuit = ctx.registry?.get?.('counterweightCircuitPrompt');

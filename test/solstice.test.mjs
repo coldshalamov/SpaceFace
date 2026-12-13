@@ -1,6 +1,6 @@
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createSolstice, solsticeEntitySpec, SOLSTICE_GLOBAL_ANCHOR } from '../src/systems/solstice.js';
 import { SOLSTICE as C, SOLSTICE_LINES, SOLSTICE_AUDIO_RECIPES, freshSolsticeMemory, normalizeSolsticeMemory } from '../src/data/solstice.js';
 import { prismFocalGoal, isPrismInFocalZone, isPlayerInBeam, wispFollowServo } from '../src/characters/solsticeRules.js';
@@ -120,11 +120,7 @@ test('solstice system is wired into production manifests and factory tables', as
   assert.equal(PRODUCTION_UPDATE_ORDER.filter(x => x === 'solstice').length, 1);
   assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('solstice') < PRODUCTION_UPDATE_ORDER.indexOf('physics'));
 
-  const registrySrc = await readFile(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registrySrc, /\['solstice', solstice\]/);
-
-  const nodeFactorySrc = await readFile(new URL('../src/runtime/nodeSystemFactoryTable.js', import.meta.url), 'utf8');
-  assert.match(nodeFactorySrc, /\['solstice', solstice\]/);
+  assert.ok(isWorkerLaneSystemId('solstice'));
 });
 
 test('global entity, sector POI and entity specifications agree in Ceres Belt', () => {

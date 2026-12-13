@@ -1234,14 +1234,10 @@ test('collision consequence runtime keeps weapon-attributed terrain SCRAPES helm
 });
 
 test('collision consequences are live on the default route at the last control-writer slot', async () => {
-  const { createRegistry } = await import('../src/core/registry.js');
-  const registry = createRegistry({
-    state: {
-      settings: { gameplay: { aiBackend: 'sg06-tactical', physicsBackend: 'rapier-dynamic' } },
-    },
-  });
-  const systems = registry.systems.map((system) => system.name);
-  const updates = registry.updateOrder.map((system) => system.name);
+  const { createAuthoritativeRuntime } = await import('../src/runtime/createAuthoritativeRuntime.js');
+  const { manifest } = createAuthoritativeRuntime({ nodeSafeOnly: true, createSimulation: false });
+  const systems = manifest.authoritativeSystems.map((system) => system.name);
+  const updates = manifest.authoritativeUpdateOrder.map((system) => system.name);
   assert.ok(systems.includes('collisionConsequences'),
     'the consequence owner must initialize on the shipped route');
   const consequenceIndex = updates.indexOf('collisionConsequences');

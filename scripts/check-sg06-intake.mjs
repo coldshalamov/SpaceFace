@@ -177,13 +177,15 @@ function assertAcceptanceRecord() {
 }
 
 async function assertGatedProductionRegistration() {
-  const registry = read('src/core/registry.js');
-  assert(registry.includes('createTacticalAISystem'), 'SG-06 registry gate must construct tacticalAI through the production registry');
-  assert(registry.includes('aiEncounter'), 'SG-06 registry gate must register the active encounter owner');
-  assert(registry.includes('const aiSlot = createTacticalAISystem('), 'the production registry must always materialize the live tactical AI slot');
-  assert(!registry.includes("systems/ai.js"), 'the deleted legacy AI must not be re-imported');
-  assert(registry.includes("physicsBackend === 'rapier-dynamic'"), 'flight V3 must still require SG-02 dynamic authority in the production registry');
-  assert(registry.includes("byName.set('ai', aiSlot)"), 'production registry must preserve the ai slot alias for the selected backend');
+  const { createAuthoritativeRuntime } = await import('../src/runtime/createAuthoritativeRuntime.js');
+  const { manifest } = createAuthoritativeRuntime({ nodeSafeOnly: true, createSimulation: false });
+  assert.equal(manifest.selectedSlots.aiSlot, 'tacticalAI');
+  assert.equal(manifest.selectedSlots.aiBackend, 'sg06-tactical');
+  assert.equal(manifest.selectedSlots.flightSlot, 'flight');
+  assert(manifest.authoritativeUpdateOrderIds.includes('aiEncounter'), 'production registers the active encounter owner');
+  const { getNodeSystemFactoryTable } = await import('../src/runtime/nodeSystemFactoryTable.js');
+  const bindings = getNodeSystemFactoryTable();
+  assert.equal(bindings.get('ai'), bindings.get('tacticalAI'));
   const gameState = read('src/core/gameState.js');
   assert(gameState.includes("physicsBackend: 'rapier-dynamic'"), 'default game settings must use SG-02 dynamic authority');
   assert(gameState.includes("aiBackend: 'sg06-tactical'"), 'default game settings must use SG-06 tactical AI');

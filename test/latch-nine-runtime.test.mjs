@@ -1,3 +1,4 @@
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -232,12 +233,9 @@ test('production order, reset, browser and Node lookup and docked keepalive seam
   assert.equal(latchAt, matterAt + 1);
   assert.ok(TABLE_CLOCK_IDS.includes('latchNine'));
   assert.deepEqual(validateSystemClockDeclarations(), []);
-  for (const path of ['core/registry.js', 'runtime/nodeSystemFactoryTable.js']) {
-    const code = readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
-    assert.match(code, /\['latchNine', latchNine\]/);
-  }
-  const registry = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registry, /runHiddenKeepalive\(\{[^}]*wallDt/);
+  assert.ok(isWorkerLaneSystemId('latchNine'));
+  const stepper = readFileSync(new URL('../src/core/authoritativeSimStep.js', import.meta.url), 'utf8');
+  assert.match(stepper, /keepaliveRequest\.wallDt = wallDt;\s*runHiddenKeepalive\(keepaliveRequest\)/);
   // The hidden-keepalive service table hands latchNine the wall delta while the sim is frozen.
   const freeze = readFileSync(new URL('../src/core/presentationFreeze.js', import.meta.url), 'utf8');
   assert.match(freeze, /name: 'latchNine', method: 'keepalive', clock: 'wall'/);

@@ -1,7 +1,7 @@
 // R-3a9d5dc registration fix: moralMemorySystem was exported but never registered, so the
 // whole consequence layer (30s-bucketed tick escalation, offer expiry, witness souring,
 // moralMemory:* action verbs) was inert in production. These proofs pin the manifest rows,
-// both lookup tables, and — the load-bearing one — a vengeful debt hardening inside a
+// worker bindings, and — the load-bearing one — a vengeful debt hardening inside a
 // booted production runtime stepped past MORAL_PRESSURE_PERIOD_S without touching the
 // module's functions directly.
 import test from 'node:test';
@@ -16,9 +16,6 @@ import {
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { resolveRuntimeManifest } from '../src/runtime/resolveRuntimeManifest.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { createRegistry } from '../src/core/registry.js';
-import { createGameState } from '../src/core/gameState.js';
-import { createBus } from '../src/core/eventBus.js';
 import { MORAL_PRESSURE_PERIOD_S } from '../src/systems/moralMemory.js';
 
 const count = (list, id) => list.filter((x) => x === id).length;
@@ -33,7 +30,7 @@ test('manifest carries moralMemory once in both orders on the calendar clock', (
     'the new clock declaration leaves the coverage assertion clean');
 });
 
-test('both lookup tables resolve the id — materialization cannot throw a missing-system', () => {
+test('worker bindings resolve the id — materialization cannot throw a missing-system', () => {
   const nodeLookup = getNodeSystemFactoryTable();
   assert.equal(nodeLookup.get('moralMemory')?.name, 'moralMemory', 'Node factory table resolves it');
   const resolved = resolveRuntimeManifest({ profileId: 'production', systemLookup: nodeLookup, nodeSafeOnly: true });
@@ -41,8 +38,6 @@ test('both lookup tables resolve the id — materialization cannot throw a missi
     'the materialized init cohort carries the ledger runtime');
   assert.ok(resolved.authoritativeUpdateOrder.some((s) => s && s.name === 'moralMemory'),
     'the materialized update order ticks it');
-  const registry = createRegistry({ state: createGameState(11), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
-  assert.equal(registry.get('moralMemory')?.name, 'moralMemory', 'browser registry lookup resolves it');
 });
 
 test('a booted production runtime ticks the ledger: a vengeful debt hardens past the pressure period', () => {

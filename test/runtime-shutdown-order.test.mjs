@@ -7,7 +7,7 @@ import {
   createSystemLifecycle,
   destroySystems,
   orderSystemsForTeardown,
-} from '../src/core/registry.js';
+} from '../src/runtime/registryLifecycle.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 import { vfx } from '../src/render/vfx.js';
 

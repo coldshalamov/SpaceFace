@@ -1,3 +1,4 @@
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -35,9 +36,7 @@ const alive=f=>f.state.entityList.filter(e=>e.alive&&e.data?.vesper);
 test('all production tables include Vesper once and simulation precedes physics',async()=>{
  for(const order of [PRODUCTION_INIT_ORDER,PRODUCTION_UPDATE_ORDER])assert.equal(order.filter(x=>x==='vesper').length,1);
  assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('vesper')<PRODUCTION_UPDATE_ORDER.indexOf('physics'));
- for(const file of ['../src/core/registry.js','../src/runtime/nodeSystemFactoryTable.js']){
-  const s=await readFile(new URL(file,import.meta.url),'utf8');assert.match(s,/\['vesper', vesper\]/);
- }
+  assert.ok(isWorkerLaneSystemId('vesper'));
 });
 test('exactly four neutral, passive, Massline-legal physical bodies; no POI duplicate',async()=>{
  const f=fixture();f.wait(4);assert.equal(alive(f).length,4);

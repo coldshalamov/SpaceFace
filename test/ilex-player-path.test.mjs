@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRegistry} from '../src/core/registry.js';
+import {createPresentationRegistry} from '../src/runtime/presentationRegistry.js';
 import {createGameState} from '../src/core/gameState.js';
 import {createBus} from '../src/core/eventBus.js';
 import {ilexArkPrompt} from '../src/ui/ilexArkPrompt.js';
@@ -13,7 +13,7 @@ function fixture(row=waiting){const bus=createBus(),prompt={...ilexArkPrompt},ev
   prompt.offer(row);return{bus,prompt,get spec(){return spec;},events,close(){prompt.destroy();setPromptDeck(null);}};
 }
 test('actual worker-main registry retains Ilex deck adapter',()=>{
-  const r=createRegistry({state:createGameState(804),bus:createBus(),helpers:{},simLane:'worker'});
+  const r=createPresentationRegistry({state:createGameState(804),bus:createBus(),helpers:{},simLane:'worker'});
   assert.equal(r.get('ilexArkPrompt'),ilexArkPrompt);
 });
 test('only four Ilex player actions cross the exact production event gate',()=>{
@@ -30,7 +30,6 @@ test('production registry owns the prompt on main and the actual worker offer/ac
   const {createSimHost}=await import('../scripts/lib/simWorkerHost.mjs');
   const {createLeanWorkerHarness,pumpLane}=await import('../scripts/test-kit/leanWorkerHarness.mjs');
   const {createSimLaneRuntime}=await import('../src/core/simLaneMain.js');
-  const {createRegistry}=await import('../src/core/registry.js');
   const {createGameState}=await import('../src/core/gameState.js');
   const {makeShipEntitySpec}=await import('../src/systems/ships.js');
   const {ILEX_ARK:C,ILEX_START,ILEX_RECEIVER}=await import('../src/data/ilexArk.js');
@@ -56,7 +55,7 @@ test('production registry owns the prompt on main and the actual worker offer/ac
   try {
     await lane.readyPromise;
     const ctx={state,bus,helpers:{},simLane:'worker'};
-    registry=createRegistry(ctx);ctx.registry=registry;
+    registry=createPresentationRegistry(ctx);ctx.registry=registry;
     assert.equal(registry.get('ilexArkPrompt'),ilexArkPrompt,'actual main registry must retain deck adapter');
     assert.equal(worker.host.registry.get('ilexArkPrompt'),null,'worker must not own realm-local deck');
     for(const s of registry.systems)if(s&&s.name!=='ilexArkPrompt'){

@@ -26,9 +26,6 @@ import {
 import { resolveRuntimeManifest } from '../src/runtime/resolveRuntimeManifest.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { fingerprintPayload } from '../src/runtime/runtimeFingerprint.js';
-import { createBus } from '../src/core/eventBus.js';
-import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
 import { createSimulation } from '../src/core/sim.js';
 
 test('production resolves identical feature values regardless of simulated host context', () => {

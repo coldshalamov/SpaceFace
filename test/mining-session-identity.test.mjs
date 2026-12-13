@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { drill } from '../src/systems/drill.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
@@ -20,7 +20,7 @@ function fixture(generation = 8) {
   owner.init({ state, bus, helpers: {}, registry: { get: () => null } });
   const commands = [];
   const main = { ...state, entities: new Map([[rock.id, structuredClone(rock)]]) };
-  const facade = createRegistry({ simLane: 'worker', state: main, bus, helpers: {} }).get('drill');
+  const facade = createPresentationRegistry({ simLane: 'worker', state: main, bus, helpers: {} }).get('drill');
   const dispatcher = Object.create(input);
   dispatcher._inputContext = { bus, registry: { get: name => name === 'drill' ? owner : null } };
   installSimCommandSink(command => commands.push(command));

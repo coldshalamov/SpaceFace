@@ -172,26 +172,17 @@ test('plantsRuntime lifecycle: init/update/destroy run clean across all real pla
   assert.equal(errors.length, 0, `no plant lifecycle errors: ${errors.slice(0, 3).join(' | ')}`);
 });
 
-test('registry and node factory table both carry the plants entry', () => {
-  const registrySrc = readFileSync(join(HERE, '..', 'src', 'core', 'registry.js'), 'utf8');
-  assert.ok(registrySrc.includes("import { plantsRuntime } from '../systems/plants/plantsRuntime.js';"), 'registry imports plantsRuntime');
-  assert.ok(registrySrc.includes("['plants', plantsRuntime]"), 'registry registers plants');
-  const nodeSrc = readFileSync(join(HERE, '..', 'src', 'runtime', 'nodeSystemFactoryTable.js'), 'utf8');
-  assert.ok(nodeSrc.includes("['plants', plantsRuntime]"), 'node factory table registers plants');
-});
-
-test('manifest: plants declared, scoped to both doors, on the table clock', () => {
-  const manifestSrc = readFileSync(join(HERE, '..', 'src', 'runtime', 'authoritativeSystemManifest.js'), 'utf8');
-  assert.ok(manifestSrc.includes('plants: MODE_SCOPE_COMBAT_FLIGHT'), 'mode declaration present');
-  assert.ok(/CALENDAR_CLOCK|TABLE_CLOCK/.test(manifestSrc), 'clock lists exist');
-  // The declaration validator is the authority — run it.
-  import('../src/runtime/authoritativeSystemManifest.js').then((m) => {
-    assert.deepEqual(m.validateSystemModeDeclarations(), []);
-    assert.equal(m.systemRunsInMode('plants', 'flight'), true);
-    assert.equal(m.systemRunsInMode('plants', 'swarm'), true);
-    assert.equal(m.systemRunsInMode('plants', 'shipbreakingYard'), true);
-    assert.equal(m.systemRunsInMode('plants', 'docked'), false);
-  });
+test('the worker binds the plant bank and ticks it on both doors', async () => {
+  const { getNodeSystemFactoryTable } = await import('../src/runtime/nodeSystemFactoryTable.js');
+  assert.equal(getNodeSystemFactoryTable().get('plants'), plantsRuntime);
+  const m = await import('../src/sim/schedule.js');
+  assert.equal(m.getSystemClock('plants'), 'table');
+  assert.ok(m.PRODUCTION_UPDATE_ORDER.includes('plants'));
+  assert.deepEqual(m.validateSystemModeDeclarations(), []);
+  assert.equal(m.systemRunsInMode('plants', 'flight'), true);
+  assert.equal(m.systemRunsInMode('plants', 'swarm'), true);
+  assert.equal(m.systemRunsInMode('plants', 'shipbreakingYard'), true);
+  assert.equal(m.systemRunsInMode('plants', 'docked'), false);
 });
 
 

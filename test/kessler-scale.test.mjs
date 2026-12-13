@@ -10,8 +10,6 @@ import { makeEntity } from '../src/core/entity.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, getDeclaredSystemClock } from '../src/runtime/authoritativeSystemManifest.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { resolveRuntimeManifest } from '../src/runtime/resolveRuntimeManifest.js';
-import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
 
 const PAD = sectorLocalToGlobalForSector(KESSLER_SCALE.pad, KESSLER_SCALE.sectorId);
 
@@ -46,7 +44,7 @@ test('registered in both orders on the calendar clock — a seconds-scale plate 
   assert.equal(getDeclaredSystemClock('kesslerScale'), 'calendar');
 });
 
-test('both lookup tables resolve the id — a manifest id without a map entry throws at materialization', () => {
+test('worker bindings resolve the id — a manifest id without a map entry throws at materialization', () => {
   // Regression pin for the e4d6921 index-staging drop: the commit landed the manifest
   // rows but no ['kesslerScale', kesslerScale] line in either lookup, so resolveRuntimeManifest
   // threw 'missing system "kesslerScale"' on every production boot path.
@@ -55,8 +53,6 @@ test('both lookup tables resolve the id — a manifest id without a map entry th
   const resolved = resolveRuntimeManifest({ profileId: 'production', systemLookup: nodeLookup, nodeSafeOnly: true });
   assert.ok(resolved.authoritativeSystems.some((s) => s && s.name === 'kesslerScale'),
     'the materialized init cohort carries the plate');
-  const registry = createRegistry({ state: createGameState(11), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
-  assert.equal(registry.get('kesslerScale')?.name, 'kesslerScale', 'browser registry lookup resolves it');
 });
 
 test('the weigh-slip deck waits at Tethys adventure and announces itself once ever', () => {

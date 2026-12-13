@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
@@ -69,7 +69,7 @@ test('paused worker drains a zero-step public drill-down input into the live dri
     drill.field[col][row + 1] = { type: 'empty', hp: 0, maxHp: 0, ore: null, tierReq: 1 };
     const held = { left: false, right: false, up: false, down: true };
     const opts = { impulse: true };
-    const facadeRegistry = createRegistry({
+    const facadeRegistry = createPresentationRegistry({
       simLane: 'worker', state, bus: createBus(), helpers: {},
     });
     const facade = facadeRegistry.get('drill');
@@ -159,7 +159,7 @@ test('drill input keeps a held eligible bore intent until the deferred worker mi
     assert.equal(target?.type, 'dirt');
     assert.equal(target?.tierReq, 1, 'the generated first bore face is eligible for the fitted head');
 
-    const facadeRegistry = createRegistry({
+    const facadeRegistry = createPresentationRegistry({
       simLane: 'worker', state: main, bus: createBus(), helpers: {},
     });
     const facade = facadeRegistry.get('drill');

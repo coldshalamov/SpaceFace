@@ -176,7 +176,7 @@ assert.match(main, /const SF_DEBUG\s*=\s*\(typeof __SPACEFACE_DEV__ === 'undefin
 assert.match(main, /SF_DEBUG_ONLY:\s*if \(SF_DEBUG\)/,
   'Public debug handles and query tools must be explicitly removable from the production bundle');
 assert.ok(
-  main.indexOf('createTimeEffects(state)') < main.indexOf('createRegistry(ctx)'),
+  main.indexOf('createTimeEffects(state)') < main.indexOf('createPresentationRegistry(ctx)'),
   'Boot must create the sole time-effects owner before registry initialization'
 );
 assert.match(main, /runtime:boot-menu/, 'Boot menu must use a named time-effects request');

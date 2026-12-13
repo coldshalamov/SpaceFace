@@ -1,3 +1,4 @@
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -270,10 +271,7 @@ test('career-chain state survives JSON save and missions owns the real external 
 });
 
 test('default registry wires the event-driven career contract system after missions without UI hooks', () => {
-  const source = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(source, /import \{ careerContracts \} from '\.\.\/systems\/careerContracts\.js';/);
-  assert.match(source, /\['careerContracts',\s*careerContracts\]/,
-    'registry materializes the canonical career-contract system');
+  assert.ok(isWorkerLaneSystemId('careerContracts'));
   const careerLaddersIndex = PRODUCTION_INIT_ORDER.indexOf('careerLadders');
   const liveBranchesIndex = PRODUCTION_INIT_ORDER.indexOf('liveCareerLadderBranches');
   const missionsIndex = PRODUCTION_INIT_ORDER.indexOf('missions');

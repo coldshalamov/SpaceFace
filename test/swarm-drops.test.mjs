@@ -9,7 +9,6 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
 import { createRunState, validateRunState } from '../src/core/runState.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
@@ -24,7 +23,7 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import {
   PRODUCTION_INIT_ORDER,
   PRODUCTION_UPDATE_ORDER,
-  getSystemClock,
+  getSystemClock, getSystemModeScope,
 } from '../src/runtime/authoritativeSystemManifest.js';
 import {
   SWARM_DROP_KIND,
@@ -154,17 +153,12 @@ test('swarmDrops is in the production manifest, clocked, and initialised through
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: SEED });
   try {
     const owner = runtime.getSystem('swarmDrops');
-    assert.ok(owner, 'the node runtime materialises it');
+    assert.ok(owner, 'the worker runtime materialises it');
+    assert.deepEqual(getSystemModeScope('swarmDrops'), ['swarm']);
     assert.ok(owner._unsubs.length > 0, 'and init() ran against the bus');
   } finally {
     if (typeof runtime.dispose === 'function') runtime.dispose();
   }
-});
-
-test('the browser registry materialises swarmDrops from the manifest, in swarm-only mode scope', () => {
-  const registry = createRegistry({ state: createGameState(7), bus: createBus(), helpers: {} });
-  assert.ok(registry.get('swarmDrops'), 'registry lookup');
-  assert.ok(registry.systems ? registry.systems.includes?.(registry.get('swarmDrops')) !== false : true);
 });
 
 // ---- cadence, caps, TTL, determinism ---------------------------------------------------------

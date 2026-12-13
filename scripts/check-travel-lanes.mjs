@@ -48,7 +48,7 @@ globalThis.document = globalThis.document || {
 
 import assert from 'node:assert/strict';
 
-import { createRegistry } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { input } from '../src/systems/input.js';
 import { travelLanes } from '../src/systems/travelLanes.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
@@ -192,10 +192,8 @@ console.log('check:travel-lanes — Helios -> Tethys lane corridor (ADR D8)');
 // ── 1. Registry wiring and the forced ordering window ─────────────────────────────────────────────
 
 section('travelLanes is registered and sits in its only valid slot: after input, before flight', () => {
-  const registry = createRegistry({
-    state: createGameState(1), bus: { on() {}, emit() {} }, helpers: {},
-  });
-  const names = registry.updateOrder.map((s) => s.name);
+  const { manifest } = createAuthoritativeRuntime({ nodeSafeOnly: true, createSimulation: false });
+  const names = manifest.authoritativeUpdateOrder.map((s) => s.name);
   assert.ok(names.includes('travelLanes'), 'travelLanes missing from UPDATE_ORDER');
   const at = (n) => names.indexOf(n);
   assert.equal(at('input'), 0, 'input must remain first (check-input-modalities pins this)');

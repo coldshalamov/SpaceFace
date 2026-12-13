@@ -9,7 +9,7 @@ import { isHostileForAI } from '../src/ai/engagementAuthority.js';
 import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 import { SECTORS } from '../src/data/sectors.js';
@@ -24,7 +24,6 @@ const POST_DISABLE_TICKS = 120;
 const SEED = 0x4b310047;
 const CHILD_FLAG = '--capture-one';
 const REPORT_PREFIX = 'K1_REPORT:';
-const HEADLESS_SKIP = new Set(['render', 'vfx', 'feel', 'audio', 'ui', 'save']);
 const SCENARIOS = Object.freeze([
   Object.freeze({ factionId: 'faction_understory', sectorId: 'sector_charon_expanse' }),
   Object.freeze({ factionId: 'faction_fulfillment', sectorId: 'sector_tethys_junction' }),
@@ -42,13 +41,9 @@ await main();
 
 async function main() {
   if (process.argv.includes(CHILD_FLAG)) {
-    const restoreGlobals = installHeadlessBrowserStubs();
-    try {
-      const report = await captureAll();
-      process.stdout.write(`\n${REPORT_PREFIX}${JSON.stringify(report)}\n`);
-    } finally {
-      restoreGlobals();
-    }
+    globalThis.__SF_PUBLISH_SG02_TELEMETRY__ = true;
+    const report = await captureAll();
+    process.stdout.write(`\n${REPORT_PREFIX}${JSON.stringify(report)}\n`);
     return;
   }
 
@@ -106,7 +101,7 @@ async function captureScenario({ factionId, sectorId }) {
     assert(actors.length > 0, `${factionId} must materialize through the live sector-entry seam`);
 
     const setup = prepareScenarioGeometry({ factionId, state, helpers, registry, player, actors });
-    const input = registry.get('input');
+    const input = registry.getSystem('input');
     if (setup.provokeTarget) {
       helpers.raycastToPlane = () => point(setup.provokeTarget.pos);
       input._m0 = true;
@@ -156,7 +151,7 @@ async function captureScenario({ factionId, sectorId }) {
 
     for (let step = 0; step < TICKS; step++) {
       registry.step(DT);
-      const tacticalResult = registry.get('tacticalAI').inspect().lastResult;
+      const tacticalResult = registry.getSystem('tacticalAI').inspect().lastResult;
       if (tacticalResult && tacticalResult.tick === state.tick) {
         observeTacticalResult(tacticalResult, actorIds, setup.concords, observed);
       }
@@ -175,7 +170,7 @@ async function captureScenario({ factionId, sectorId }) {
         const firstHit = trace.rows.find((row) => row.event === 'projectile:hit'
           && actorIds.has(row.ownerId) && row.targetId === first.id);
         if (firstHit) {
-          registry.get('combat').kill(first, actors[0].id, { origin: 'k1_behavior_target_promotion' });
+          registry.getSystem('combat').kill(first, actors[0].id, { origin: 'k1_behavior_target_promotion' });
           promotedAtTick = state.tick;
         }
       }
@@ -240,9 +235,9 @@ async function captureScenario({ factionId, sectorId }) {
     }
     input._m0 = false;
 
-    const portDiagnostics = registry.get('aiPorts').inspect();
+    const portDiagnostics = registry.getSystem('aiPorts').inspect();
     const physicsDiagnostics = state.physicsRuntime && state.physicsRuntime.diagnostics;
-    const finalTacticalResult = registry.get('tacticalAI').inspect().lastResult;
+    const finalTacticalResult = registry.getSystem('tacticalAI').inspect().lastResult;
     const actorRows = actors.map((actor, actorIndex) => {
       const telemetry = readPhysicsTelemetry(actor);
       const finalDecision = finalTacticalResult && finalTacticalResult.decisions
@@ -262,8 +257,8 @@ async function captureScenario({ factionId, sectorId }) {
         aggressionTrace: actor.data && actor.data.ai && actor.data.ai.lastAggressionTrace || null,
       };
     });
-    const aiName = registry.get('ai').name;
-    const order = registry.updateOrder.map((system) => system.name);
+    const aiName = registry.getSystem('ai').name;
+    const order = registry.manifest.authoritativeUpdateOrder.map((system) => system.name);
     const flightDiagnostics = state.flightRuntime && state.flightRuntime.diagnostics;
     const factionFires = trace.rows.filter((row) => row.event === 'combat:fire' && actorIds.has(row.ownerId));
     const factionHits = trace.rows.filter((row) => row.event === 'projectile:hit' && actorIds.has(row.ownerId));
@@ -297,7 +292,7 @@ async function captureScenario({ factionId, sectorId }) {
       backend: physicsDiagnostics && physicsDiagnostics.backend,
       sg02Ready: physicsDiagnostics && physicsDiagnostics.sg02Ready === true,
       aiName,
-      selectedFlightIsV3: registry.get('flight') === flightV3,
+      selectedFlightIsV3: registry.getSystem('flight').definition === flightV3,
       flightDiagnostics: flightDiagnostics ? {
         shipId: flightDiagnostics.shipId,
         driveId: flightDiagnostics.driveId,
@@ -505,7 +500,7 @@ function applyDriveDisableFixture(registry, attacker, target, factionId) {
   target.armorHp = target.armorMax = 0;
   let result = null;
   for (let attempt = 0; attempt < 3; attempt++) {
-    result = registry.get('combat').ensureKernel().routeDamage({
+    result = registry.getSystem('combat').ensureKernel().routeDamage({
       attackerId: attacker.id,
       targetId: target.id,
       packet: {
@@ -611,7 +606,7 @@ async function captureVergeNeutralControl() {
     let targetedPlayer = false;
     for (let tick = 0; tick < 180; tick++) {
       registry.step(DT);
-      const result = registry.get('tacticalAI').inspect().lastResult;
+      const result = registry.getSystem('tacticalAI').inspect().lastResult;
       for (const decision of result && result.decisions || []) {
         if (!actors.some((actor) => actor.id === decision.entityId)) continue;
         const objectiveTarget = decision.directive && decision.directive.objective
@@ -631,7 +626,7 @@ async function captureVergeNeutralControl() {
         const telemetry = readPhysicsTelemetry(actor);
         return !!telemetry && telemetry.dynamic === true && telemetry.mode === 'rapier-dynamic';
       }),
-      selectedFlightIsV3: registry.get('flight') === flightV3,
+      selectedFlightIsV3: registry.getSystem('flight').definition === flightV3,
     };
   } finally {
     trace.dispose();
@@ -657,15 +652,9 @@ async function makeHarness(sectorId) {
   };
   const bus = createBus();
   const helpers = {};
-  const ctx = { state, bus, helpers, registry: null };
-  const registry = createRegistry(ctx);
-  ctx.registry = registry;
-  for (const system of registry.systems) {
-    if (HEADLESS_SKIP.has(system.name)) continue;
-    if (typeof system.init === 'function') system.init(ctx);
-  }
-  assert.equal(registry.get('ai'), registry.get('tacticalAI'), 'live registry must select SG-06');
-  const physics = registry.get('physics');
+  const registry = createAuthoritativeRuntime({ state, bus, helpers, nodeSafeOnly: true, stepMode: 'worker' });
+  assert.equal(registry.getSystem('ai'), registry.getSystem('tacticalAI'), 'live registry must select SG-06');
+  const physics = registry.getSystem('physics');
   const ready = await physics.prepareBackend(state, { reset: true });
   assert.equal(ready, true, 'live K1 capture requires Rapier authority before the first tick');
 
@@ -683,9 +672,7 @@ async function makeHarness(sectorId) {
     helpers,
     registry,
     player,
-    dispose() {
-      registry.destroy();
-    },
+    dispose: registry.dispose,
   };
 }
 
@@ -931,66 +918,4 @@ function wrapAngle(value) {
 
 function clonePlain(value) {
   return JSON.parse(JSON.stringify(value));
-}
-
-function installHeadlessBrowserStubs() {
-  const previous = {
-    addEventListener: globalThis.addEventListener,
-    removeEventListener: globalThis.removeEventListener,
-    innerWidth: globalThis.innerWidth,
-    innerHeight: globalThis.innerHeight,
-    document: globalThis.document,
-    window: globalThis.window,
-    localStorage: globalThis.localStorage,
-    __SF_PUBLISH_SG02_TELEMETRY__: globalThis.__SF_PUBLISH_SG02_TELEMETRY__,
-  };
-  const listeners = new Map();
-  globalThis.addEventListener = (type, fn) => {
-    let set = listeners.get(type);
-    if (!set) listeners.set(type, set = new Set());
-    set.add(fn);
-  };
-  globalThis.removeEventListener = (type, fn) => {
-    const set = listeners.get(type);
-    if (set) set.delete(fn);
-  };
-  globalThis.innerWidth = 1280;
-  globalThis.innerHeight = 720;
-  globalThis.document = {
-    addEventListener: globalThis.addEventListener,
-    removeEventListener: globalThis.removeEventListener,
-    getElementById() { return null; },
-    querySelector() { return null; },
-    createElement() {
-      return {
-        style: {},
-        classList: { add() {}, remove() {}, toggle() {} },
-        appendChild() {},
-        remove() {},
-        setAttribute() {},
-        addEventListener() {},
-        querySelector() { return null; },
-        innerHTML: '',
-        textContent: '',
-      };
-    },
-    head: { appendChild() {} },
-    body: { appendChild() {}, classList: { add() {}, remove() {}, toggle() {} }, style: {} },
-  };
-  globalThis.window = globalThis;
-  globalThis.__SF_PUBLISH_SG02_TELEMETRY__ = true;
-  globalThis.localStorage = {
-    getItem() { return null; },
-    setItem() {},
-    removeItem() {},
-    key() { return null; },
-    clear() {},
-    get length() { return 0; },
-  };
-  return () => {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete globalThis[key];
-      else globalThis[key] = value;
-    }
-  };
 }

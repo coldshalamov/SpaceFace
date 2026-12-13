@@ -195,7 +195,7 @@ test('J2: candidate transitive sources include runtime/lab/gameplay deps', () =>
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/testing/lab/runScenario.js'));
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/contracts/simScenarioSchema.js'));
   // K3 core closure
-  assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/core/registry.js'));
+  assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/sim/schedule.js'));
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/core/gameState.js'));
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/core/sim.js'));
   assert.ok(CANDIDATE_TRANSITIVE_SOURCE_PATHS.includes('src/save/saveSystem.js'));

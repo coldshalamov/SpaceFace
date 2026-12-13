@@ -5,13 +5,12 @@ import { fileURLToPath } from 'node:url';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { tab } from '../test/helpers/tabSelect.mjs';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const DT = 1 / 60;
-const HEADLESS_SKIP = new Set(['render', 'vfx', 'feel', 'audio', 'ui', 'save']);
 const restoreGlobals = installHeadlessBrowserStubs();
 
 try {
@@ -29,7 +28,7 @@ try {
   state.settings.controls = { ...(state.settings.controls || {}), bindings: { ...((state.settings.controls || {}).bindings || {}), autoFire: ['KeyG'] } };
   tab(state); // the one selection: Tab locks the hostile
   assert.equal(state.player.targetId, target.id, 'Tab must lock the hostile');
-  const assist = registry.get('autoTargetAssist');
+  const assist = registry.getSystem('autoTargetAssist');
   assert(assist, 'registry must expose the shipped G auto-target system');
 
   assist._onKeyDown(keyEvent('KeyG'));
@@ -50,10 +49,10 @@ try {
 
   assert(assist._onKeyDown && assist._onKeyUp, 'registry init must attach G handlers');
   const keydownBeforeDestroy = listeners.get('keydown')?.size || 0;
-  registry.destroy();
-  assert.equal(assist._onKeyDown, null, 'registry.destroy must clear the G keydown handler');
+  registry.dispose();
+  assert.equal(assist._onKeyDown, null, 'runtime.dispose must clear the G keydown handler');
   assert((listeners.get('keydown')?.size || 0) < keydownBeforeDestroy,
-    'registry.destroy must remove the capture-phase listener');
+    'runtime.dispose must remove the capture-phase listener');
   autoTargetAssist.init.call(assist, ctx);
   const keydownAfterReinit = listeners.get('keydown')?.size || 0;
   autoTargetAssist.destroy.call(assist);
@@ -121,12 +120,7 @@ function makeRegistryHarness() {
   const bus = createBus();
   const helpers = {};
   const ctx = { state, bus, helpers, registry: null };
-  const registry = createRegistry(ctx);
-  ctx.registry = registry;
-  for (const system of registry.systems) {
-    if (HEADLESS_SKIP.has(system.name)) continue;
-    if (typeof system.init === 'function') system.init(ctx);
-  }
+  const registry = createAuthoritativeRuntime({ state, bus, helpers, nodeSafeOnly: true, stepMode: 'worker' });
   return { state, registry, ctx, listeners: globalThis.__sfListenerMap };
 }
 

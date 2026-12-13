@@ -11,6 +11,7 @@
 // and src/core/* + src/render/assetLoader.js conditionally import
 // rapier/three-addons. esbuild code-splits these into separate chunks automatically (each dynamic
 // import becomes its own file loaded on demand).
+import { generateSystemBindings } from './generate-system-bindings.mjs';
 import * as esbuild from 'esbuild';
 import { spawn } from 'node:child_process';
 import { readFile, writeFile, mkdir, readdir, stat, rm } from 'node:fs/promises';
@@ -134,6 +135,7 @@ async function build() {
 
 // A focused build uses the production graph and gates without copying the asset tree.
 async function bundleScripts(write) {
+  generateSystemBindings();
   const releaseBase = vercelReleaseBase(process.env.VERCEL_URL);
   const screens = await screenEntries();
   // bootEntry is the bundled entry: it paints the boot instrument, then imports the game graph.

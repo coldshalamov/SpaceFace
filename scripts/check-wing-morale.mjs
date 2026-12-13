@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // BP-02.1/C12 Wing Morale contract.
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -280,9 +281,7 @@ function testPackageAndRegistryWiring() {
   assert.equal(pkg.scripts['check:wing-morale'], 'node scripts/check-wing-morale.mjs',
     'package exposes check:wing-morale');
 
-  const registry = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registry, /import \{ wingMorale \} from '\.\.\/systems\/wingMorale\.js';/,
-    'registry imports wingMorale');
+  assert.ok(isWorkerLaneSystemId('wingMorale'));
   const initIndex = PRODUCTION_INIT_ORDER.indexOf('wingMorale');
   const updateIndex = PRODUCTION_UPDATE_ORDER.indexOf('wingMorale');
   assert.equal(PRODUCTION_INIT_ORDER[initIndex - 1], 'titles',

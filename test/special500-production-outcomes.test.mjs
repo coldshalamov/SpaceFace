@@ -6,7 +6,6 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { createRegistry } from '../src/core/registry.js';
 import { rememberMoralDebt } from '../src/systems/moralMemory.js';
 import { createSpecial500ConfessionalPrompt } from '../src/ui/special500ConfessionalPrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
@@ -126,10 +125,10 @@ async function fixture() {
 test('incoming systems settle and resume through the real production main/worker boundary', async t => {
   const f = await fixture();
   try {
-    await t.test('production browser and worker registrations resolve, with no polling clocks', () => {
-      const browser = createRegistry({ state: createGameState(22), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
+    await t.test('production worker registrations resolve, with no polling clocks', () => {
       for (const name of ['special500Confessional', 'special500DeathBell', 'special500ForgeKaraoke']) {
-        assert.equal(f.registry.get(name)?.name, name); assert.equal(browser.get(name)?.name, name);
+        assert.equal(f.registry.get(name)?.name, name);
+        assert.ok(!f.runtime.manifest.authoritativeUpdateOrderIds.includes(name));
       }
       assert.deepEqual(validateSystemClockDeclarations(), []);
     });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { COUNTER_TETHER_RESPONSE_TICKS } from '../src/ai/sg03ActionPort.js';
 
@@ -11,12 +11,10 @@ const DT = 1 / 60;
 // COUNTER_TETHER_RESPONSE_TICKS after first selection; the wait budget must exceed it or the
 // canonical escape can never legally start.
 const DASH_WAIT_TICKS = COUNTER_TETHER_RESPONSE_TICKS + 90;
-const HEADLESS_SKIP = new Set(['render', 'vfx', 'feel', 'audio', 'ui', 'save']);
 const STANDARD_MASSLINE_DEF = ATTACHMENT_DEFS.find((def) => def.id === 'tether_standard');
 const PREVIOUS_STANDARD_BREAK = Object.freeze({ maxTension: 1_050_000, maxImpulse: 19_000, maxYank: 15_000 });
 assert(STANDARD_MASSLINE_DEF, 'tether_standard attachment definition must exist');
 
-const restoreGlobals = installHeadlessBrowserStubs();
 let harness = null;
 
 try {
@@ -56,7 +54,7 @@ try {
 
   for (let i = 0; i < 2; i++) registry.step(DT);
 
-  const attachRequest = registry.get('actions').kernel.attachments.create({
+  const attachRequest = registry.getSystem('actions').kernel.attachments.create({
     defId: STANDARD_MASSLINE_DEF.id,
     ownerId: player.id,
     targetId: actor.id,
@@ -138,7 +136,7 @@ try {
     event.attachmentId === attachmentId &&
     event.reason === 'threshold');
   const portDiagnostics = helpers.inspectAIPorts();
-  const trace = registry.get('tacticalAI').inspect({ entityId: actor.id, trace: { layer: 'behavior', limit: 64 } }).trace;
+  const trace = registry.getSystem('tacticalAI').inspect({ entityId: actor.id, trace: { layer: 'behavior', limit: 64 } }).trace;
 
   const finalAttachment = state.combat.attachments.byId[attachmentId];
   const finalTelemetry = attachmentTelemetry(harness, attachmentId);
@@ -156,7 +154,7 @@ try {
   assert(peakImpulse > 0, `forced slack catch should produce positive line impulse; got ${peakImpulse}`);
   assert.equal(thresholdBreakTrace.length, 0, 'standard Massline must emit zero threshold-break trace entries');
   assert.equal(thresholdBreakEvents.length, 0, 'standard Massline must emit zero threshold-break bus events');
-  assert.equal(harness.registry.get('physics')._sg02.diagnostics().attachments, 1,
+  assert.equal(harness.registry.getSystem('physics')._sg02.diagnostics().attachments, 1,
     'surviving standard Massline should preserve its physical SG-02 rope');
   assert.notEqual(actor.data.intent, legacyIntent, 'fire adapter should replace frozen legacy intent snapshots safely');
   assert.equal(legacyIntent.fire, false, 'frozen legacy intent fixture must remain untouched');
@@ -219,11 +217,10 @@ try {
   assert.equal(extremeBreak.breakReason, 'threshold');
   assert.equal(breakEvents.filter((event) => event?.attachmentId === attachmentId && event?.reason === 'threshold').length, 1,
     'the explicit extreme-load transition emits one canonical threshold-break receipt');
-  assert.equal(harness.registry.get('physics')._sg02.diagnostics().attachments, 0,
+  assert.equal(harness.registry.getSystem('physics')._sg02.diagnostics().attachments, 0,
     'the explicit extreme-load break removes the physical SG-02 attachment');
 } finally {
   if (harness) harness.dispose();
-  restoreGlobals();
 }
 
 console.log('SG-06 live standard-Massline resilience checks OK');
@@ -236,15 +233,8 @@ async function makeLiveRegistryHarness() {
   state.settings.gameplay.tutorialHints = false;
   const bus = createBus();
   const helpers = {};
-  const ctx = { state, bus, helpers, registry: null };
-  const registry = createRegistry(ctx);
-  ctx.registry = registry;
-
-  for (const system of registry.systems) {
-    if (HEADLESS_SKIP.has(system.name)) continue;
-    if (typeof system.init === 'function') system.init(ctx);
-  }
-  assert.equal(registry.get('ai'), registry.get('tacticalAI'), 'opted-in registry should alias ai to tacticalAI');
+  const registry = createAuthoritativeRuntime({ state, bus, helpers, nodeSafeOnly: true, stepMode: 'worker' });
+  assert.equal(registry.getSystem('ai'), registry.getSystem('tacticalAI'), 'opted-in registry should alias ai to tacticalAI');
   await ensureSg02Ready(registry, state);
 
   return {
@@ -252,22 +242,14 @@ async function makeLiveRegistryHarness() {
     bus,
     helpers,
     registry,
-    dispose() {
-      if (typeof registry.destroy === 'function') registry.destroy();
-      else {
-        const physics = registry.get('physics');
-        if (physics && typeof physics._disableSg02DynamicAuthority === 'function') {
-          physics._disableSg02DynamicAuthority();
-        }
-      }
-    },
+    dispose: registry.dispose,
   };
 }
 
 async function ensureSg02Ready(registry, state) {
   for (let i = 0; i < 8; i++) {
     registry.step(DT);
-    const physics = registry.get('physics');
+    const physics = registry.getSystem('physics');
     if (physics && physics._sg02Init) await physics._sg02Init;
     const diag = state.physicsRuntime && state.physicsRuntime.diagnostics;
     if (diag && diag.backend === 'rapier-dynamic' && diag.sg02Ready === true) return;
@@ -281,7 +263,7 @@ function armDashSlackFixture(harness, attachmentId) {
   const telemetry = attachmentTelemetry(harness, attachmentId);
   assert(telemetry, 'Massline slack-load fixture should have SG-02 telemetry');
   const restLength = Math.min(STANDARD_MASSLINE_DEF.maxLength, telemetry.distance + 60);
-  const result = registry.get('actions').kernel.attachments.reel(
+  const result = registry.getSystem('actions').kernel.attachments.reel(
     attachmentId,
     restLength - attachment.restLength,
     STANDARD_MASSLINE_DEF.minLength,
@@ -363,65 +345,5 @@ function makeShipSpec({ team, x, rot = 0, factionId, role = 'ship' }) {
       role,
       combatProfileId: 'combat_profile_standard_ship',
     },
-  };
-}
-
-function installHeadlessBrowserStubs() {
-  const previous = {
-    addEventListener: globalThis.addEventListener,
-    removeEventListener: globalThis.removeEventListener,
-    innerWidth: globalThis.innerWidth,
-    innerHeight: globalThis.innerHeight,
-    document: globalThis.document,
-    window: globalThis.window,
-    localStorage: globalThis.localStorage,
-  };
-  const listeners = new Map();
-  globalThis.addEventListener = (type, fn) => {
-    let set = listeners.get(type);
-    if (!set) listeners.set(type, set = new Set());
-    set.add(fn);
-  };
-  globalThis.removeEventListener = (type, fn) => {
-    const set = listeners.get(type);
-    if (set) set.delete(fn);
-  };
-  globalThis.innerWidth = 1280;
-  globalThis.innerHeight = 720;
-  globalThis.document = {
-    addEventListener: globalThis.addEventListener,
-    removeEventListener: globalThis.removeEventListener,
-    getElementById() { return null; },
-    querySelector() { return null; },
-    createElement() {
-      return {
-        style: {},
-        classList: { add() {}, remove() {}, toggle() {} },
-        appendChild() {},
-        remove() {},
-        setAttribute() {},
-        addEventListener() {},
-        querySelector() { return null; },
-        innerHTML: '',
-        textContent: '',
-      };
-    },
-    head: { appendChild() {} },
-    body: { appendChild() {} },
-  };
-  globalThis.window = globalThis;
-  globalThis.localStorage = {
-    getItem() { return null; },
-    setItem() {},
-    removeItem() {},
-    key() { return null; },
-    clear() {},
-    get length() { return 0; },
-  };
-  return () => {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete globalThis[key];
-      else globalThis[key] = value;
-    }
   };
 }

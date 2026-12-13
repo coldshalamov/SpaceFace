@@ -1,7 +1,6 @@
-// The production fixed-step schedule. Add a system in its execution position;
-// the other exports are projections for the queue builder and existing tools.
-// Init and slot resolution live in runtime/authoritativeSystemManifest.js.
-// Keep this module independent of system factories and rendering.
+// Both runtime lanes are built from these declarations. Keep this file free of imports.
+// After changing a binding run node scripts/generate-system-bindings.mjs for raw ESM hosts.
+// The release build generates the same static imports before walking the player graph.
 
 /** Combat-island clocks. Table stays 60 Hz; calendar is 1–2 Hz; glass never catch-up. */
 export const SYSTEM_CLOCK = Object.freeze({
@@ -70,16 +69,16 @@ const ALL = ALL_SIM_MODES;
 const ADVENTURE = Object.freeze([SIM_MODE.FLIGHT, SIM_MODE.YARD]);
 const SWARM = Object.freeze([SIM_MODE.SWARM]);
 
-// A near owner publishes held intent. Controls and one-shot impulses belong
-// on the table. The last two arguments (period, phase) are fixed simulation
-// ticks. Calendar ranks pin the stagger separately from execution order.
-function row(id, modes, clock, period, phase, rank = -1) {
-  return { id, modes, clock, period, phase, rank, reads: [], writes: [] };
+// A row's position is its update slot. Its independent init rank orders subscriptions,
+// including event-only owners. Leave gaps for insertion. Calendar rank pins the stagger
+// separately from either order. Period and phase are in fixed 60 Hz simulation ticks.
+function tick(modes, clock, period, phase, rank = -1) {
+  return { modes, clock, period, phase, rank, reads: [], writes: [] };
 }
-function table(id, modes, period = 1, phase = 0) { return row(id, modes, SYSTEM_CLOCK.TABLE, period, phase); }
-function near(id, modes, period = 1, phase = 0) { return row(id, modes, SYSTEM_CLOCK.NEAR, period, phase); }
-function glass(id, modes) { return row(id, modes, SYSTEM_CLOCK.GLASS, 1, 0); }
-function calendar(id, modes, rank) { return row(id, modes, SYSTEM_CLOCK.CALENDAR, CALENDAR_CLOCK_PERIOD_TICKS, 0, rank); }
+function table(modes, period = 1, phase = 0) { return tick(modes, SYSTEM_CLOCK.TABLE, period, phase); }
+function near(modes, period = 1, phase = 0) { return tick(modes, SYSTEM_CLOCK.NEAR, period, phase); }
+function glass(modes) { return tick(modes, SYSTEM_CLOCK.GLASS, 1, 0); }
+function calendar(modes, rank) { return tick(modes, SYSTEM_CLOCK.CALENDAR, CALENDAR_CLOCK_PERIOD_TICKS, 0, rank); }
 
 // Keep collision and status work on the owning tick. Only the named scans
 // receive a slower elapsed step. Period and phase use the same 60 Hz clock.
@@ -88,240 +87,366 @@ function scans(owner, ...parts) {
   return owner;
 }
 
-const rows = [
-  table('input', ALL),
-  table('autoTargetAssist', ALL),
-  near('flybyFocus', ADVENTURE),
-  table('telekinesis', ALL),
-  table('cloak', ALL),
-  near('lawSecurity', ADVENTURE, 6, 4),
-  near('scanner', ADVENTURE),
-  near('spectrum', ADVENTURE),
-  near('scanReveal', ADVENTURE),
-  calendar('buildIdentity', ALL, 0),
-  near('pirateDisguise', ADVENTURE),
-  near('pirateParley', ADVENTURE, 6, 4),
-  near('pirateDisengage', ADVENTURE),
-  calendar('aceMemory', ADVENTURE, 1),
-  calendar('factionPresence', ADVENTURE, 2),
-  table('nemesis', ADVENTURE),
-  table('nemesisEncounter', ADVENTURE),
-  table('capitalBossEncounters', ALL),
-  table('kilnback', ADVENTURE),
-  table('mothlight', ADVENTURE),
-  table('palletJack', ADVENTURE),
-  near('secondRinse', ADVENTURE, 6, 3),
-  table('aiSlot', ALL),
-  calendar('barkDirector', ALL, 3),
-  table('aiEncounter', ALL, 6, 1),
-  table('actions', ALL),
-  calendar('beacons', ADVENTURE, 4),
-  calendar('travelLanes', ADVENTURE, 5),
-  table('orbitalGallery', ADVENTURE),
-  table('kineticLeague', ADVENTURE),
-  table('heroManeuvers', ALL),
-  table('flightSlot', ALL),
-  table('cruise', ADVENTURE),
-  table('redKite', ADVENTURE),
-  table('ilexArk', ADVENTURE),
-  table('aiPorts', ALL),
-  table('tumbleStates', ALL),
-  table('collisionConsequences', ALL),
-  table('stuntGrammar', ALL),
-  table('weapons', ALL),
-  table('countermeasures', ALL),
-  table('bombs', ALL),
-  table('emergentPrimitives', ALL),
-  table('environmentMaterials', ALL),
-  table('impulseCharges', ALL),
-  table('hullBurst', ALL),
-  table('mines', ALL),
-  table('massSeed', ALL),
-  table('uniqueLootAbilities', ALL),
-  table('dockingCorridor', ADVENTURE),
-  table('environmentalMachinery', ADVENTURE),
-  table('survivalArena', SWARM),
-  table('swarmFortify', SWARM),
-  table('fields', ALL),
-  table('stormChase', ADVENTURE),
-  table('gyreSnare', ALL),
-  table('shieldPylons', ALL),
-  table('planetRuntime', ADVENTURE),
-  table('morrow', ADVENTURE),
-  table('vesper', ADVENTURE),
-  table('bracket', ADVENTURE),
-  table('ravel', ADVENTURE),
-  table('solstice', ADVENTURE),
-  table('rubric', ADVENTURE),
-  table('ruckus', ADVENTURE),
-  table('ruud', ADVENTURE),
-  table('docket', ADVENTURE),
-  table('industrialDisasters', ADVENTURE),
-  table('salvageTender', ADVENTURE),
-  table('convoyRaid', ADVENTURE),
-  table('towjaw', ADVENTURE),
-  table('derelictExpedition', ADVENTURE),
-  table('kineticCatalysts', ADVENTURE),
-  table('physics', ALL),
-  table('reactiveMatter', ADVENTURE),
-  table('latchNine', ADVENTURE),
-  table('combat', ALL),
-  near('combatOutcome', ALL, 6, 3),
-  calendar('aftermathWrecks', ADVENTURE, 46),
-  table('dyingHull', ALL),
-  near('titles', ALL, 15, 5),
-  calendar('wingMorale', ALL, 47),
-  table('tetherGameplay', ALL),
-  table('surrenderRecovery', ADVENTURE),
-  table('shipjack', ADVENTURE),
-  table('custodyConsequences', ADVENTURE),
-  table('mercyService', ADVENTURE),
-  table('wreckCourt', ADVENTURE),
-  near('masslineTelemetry', ALL),
-  table('masslineThreats', ALL),
-  table('masslineImpacts', ALL),
-  table('masslineSnares', ALL),
-  table('masslineThrow', ALL),
-  calendar('masslineImpactDamage', ALL, 50),
-  table('lootShards', ADVENTURE),
-  calendar('terrainAnchors', ADVENTURE, 48),
-  calendar('jettisonImpulse', ADVENTURE, 49),
-  table('lineHeads', ALL),
-  table('volatileExposure', ADVENTURE),
-  table('mining', ALL),
-  table('fieldDepletion', ADVENTURE),
-  near('cargo', ADVENTURE),
-  table('fragileCargo', ADVENTURE),
-  calendar('moistureLoss', ADVENTURE, 57),
-  calendar('automation', ADVENTURE, 6),
-  calendar('asteroidSites', ADVENTURE, 7),
-  calendar('asteroidFormations', ADVENTURE, 8),
-  near('wingmen', ADVENTURE, 6, 0),
-  calendar('crafting', ADVENTURE, 9),
-  calendar('economy', ADVENTURE, 10),
-  calendar('intervention', ADVENTURE, 11),
-  table('world', ALL),
-  calendar('heistFacilities', ADVENTURE, 12),
-  calendar('regionalEcology', ADVENTURE, 13),
-  calendar('tensionDirector', ADVENTURE, 14),
-  calendar('encounterDirector', ADVENTURE, 15),
-  table('rockCore', ADVENTURE),
-  table('scissorwake', ADVENTURE),
-  calendar('routeFollower', ADVENTURE, 16),
-  calendar('livingPoiBehaviors', ADVENTURE, 17),
-  calendar('pirateRumor', ADVENTURE, 18),
-  calendar('ambushSignatures', ADVENTURE, 19),
-  calendar('bountyHunt', ADVENTURE, 20),
-  calendar('stationSideEventDirector', ADVENTURE, 21),
-  near('stationServices', ADVENTURE, 6, 1),
-  calendar('stationParts', ADVENTURE, 82),
-  calendar('difficultyDirector', ADVENTURE, 51),
-  calendar('gateControlDirector', ADVENTURE, 22),
-  calendar('salvage', ADVENTURE, 23),
-  calendar('tallyThree', ADVENTURE, 24),
-  calendar('lastShift', ADVENTURE, 25),
-  calendar('sableVenn', ADVENTURE, 26),
-  calendar('lossInvestigation', ADVENTURE, 27),
-  calendar('salvageActions', ADVENTURE, 28),
-  calendar('survivorPod', ADVENTURE, 29),
-  calendar('rookBooth', ADVENTURE, 58),
-  calendar('kesslerScale', ADVENTURE, 59),
-  calendar('furnaceIntake', ADVENTURE, 73),
-  calendar('gateThreeWeir', ADVENTURE, 60),
-  calendar('slateColumn', ADVENTURE, 61),
-  calendar('bouncer', ADVENTURE, 62),
-  calendar('receipt', ADVENTURE, 63),
-  calendar('mop', ADVENTURE, 64),
-  calendar('tallyho', ADVENTURE, 65),
-  calendar('tare', ADVENTURE, 66),
-  calendar('lamplighter', ADVENTURE, 67),
-  calendar('shepherd12', ADVENTURE, 68),
-  calendar('quill', ADVENTURE, 69),
-  calendar('holdfast', ADVENTURE, 70),
-  calendar('bellhop', ADVENTURE, 71),
-  table('practiceYard', ADVENTURE),
-  calendar('gravedigger', ADVENTURE, 72),
-  calendar('recoveryEncounter', ADVENTURE, 30),
-  calendar('factions', ADVENTURE, 31),
-  near('massSignature', ADVENTURE, 6, 5),
-  near('faction_concord', ADVENTURE, 6, 2),
-  scans(table('faction_meridian', ADVENTURE), ['ledger', 4, 0]),
-  scans(table('faction_helix', ADVENTURE), ['packs', 3, 2], ['desks', 3, 0]),
-  near('faction_drift', ADVENTURE, 6, 5),
-  near('understoryGardens', ALL, 6, 2),
-  near('fulfillmentRoutes', ADVENTURE, 6, 0),
-  scans(table('pitbornCull', ADVENTURE), ['balls', 3, 0], ['yard', 3, 1]),
-  scans(table('vaelLiens', ALL), ['telegraph', 3, 1], ['scan', 3, 2]),
-  scans(table('archiveRedaction', ALL), ['censors', 3, 2], ['desks', 3, 1]),
-  near('choirResonance', ADVENTURE, 6, 0),
-  scans(near('vergeCourt', ALL, 6, 1), ['measure', 12, 1]),
-  near('frontierHomesteads', ALL, 6, 1),
-  calendar('sectorSim', ADVENTURE, 32),
-  near('towlineTable', ADVENTURE),
-  table('shipbreakingYard', ADVENTURE),
-  table('rigWorkshop', ADVENTURE),
-  table('counterweightCircuit', ADVENTURE),
-  table('breakwaterSpur', ADVENTURE),
-  near('borrowedVoice', ADVENTURE),
-  near('borrowedSun', ADVENTURE, 6, 4),
-  near('salvageOutfits', ADVENTURE, 6, 3),
-  near('npcJobsRuntime', ADVENTURE, 6, 0),
-  table('cinderglassJob', ADVENTURE),
-  calendar('missions', ADVENTURE, 33),
-  calendar('careerOrigins', ADVENTURE, 34),
-  calendar('careerLadders', ADVENTURE, 35),
-  calendar('liveCareerLadderBranches', ADVENTURE, 36),
-  calendar('story', ADVENTURE, 37),
-  calendar('scenarioRuntime', ADVENTURE, 38),
-  table('swarmArena', SWARM),
-  table('survivalWave', SWARM),
-  table('swarmCourseTwists', SWARM),
-  table('survivalRun', SWARM),
-  table('swarmBossTricks', SWARM),
-  table('swarmChain', SWARM),
-  table('killReplay', ALL),
-  table('killcamRecorder', ALL),
-  table('survivalResults', SWARM),
-  table('swarmJuice', ALL),
-  table('heroBeat', ALL),
-  table('swarmElites', SWARM),
-  table('swarmDrops', SWARM),
-  table('heat', ADVENTURE),
-  near('traffic', ADVENTURE, 6, 2),
-  calendar('drill', ADVENTURE, 39),
-  calendar('claims', ADVENTURE, 40),
-  table('chronicler', ALL),
-  calendar('longBerth', ADVENTURE, 44),
-  calendar('crew', ADVENTURE, 45),
-  calendar('bandRadio', ADVENTURE, 41),
-  table('plants', ALL),
-  calendar('onboarding', ADVENTURE, 42),
-  glass('masslineHud', ALL),
-  glass('massSeedHud', ALL),
-  glass('fieldHud', ALL),
-  glass('pylonHud', ALL),
-  glass('planetHud', ALL),
-  glass('miningHud', ALL),
-  glass('survivalHud', ALL),
-  glass('swarmJuiceHud', ALL),
-  glass('crucibleFocus', ALL),
-  calendar('noFireAdvisory', ADVENTURE, 52),
-  calendar('moralTrapSystem', ADVENTURE, 53),
-  calendar('moralMemory', ADVENTURE, 74),
-  calendar('special500', ADVENTURE, 75),
-  calendar('special500Spectacle', ADVENTURE, 76),
-  calendar('special500Question', ADVENTURE, 77),
-  calendar('special500Invoice', ADVENTURE, 78),
-  calendar('special500PortraitBuoys', ADVENTURE, 79),
-  calendar('special500Sommelier', ADVENTURE, 80),
-  calendar('special500CollectiveHours', ADVENTURE, 81),
-  glass('voiceArbiter', ALL),
-  calendar('mail', ADVENTURE, 54),
-  calendar('worldClock', ADVENTURE, 55),
-  calendar('worldPressure', ADVENTURE, 56),
-  near('lineProgression', ADVENTURE, 15, 13),
-  calendar('save', ALL, 43),
+const BROWSER_PROMPT = Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' });
+const DECK_PROMPT = Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' });
+const CORE = Object.freeze({ nodeSafe: true, phase: 'core', capability: 'core' });
+const AI = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'ai', slot: true });
+const FLIGHT = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'flight', slot: true });
+const RENDER = Object.freeze({ nodeSafe: false, phase: 'render', capability: 'presentation' });
+const PLATFORM = Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'presentation' });
+const OCCUPATION = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'occupation' });
+const HUD = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true });
+const RUN = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' });
+const VOICE = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'voice' });
+const PERSISTENCE = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'persistence' });
+const GAMEPLAY = Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'gameplay' });
+
+// Event scope is independent of update scope. For example an Adventure ticker may
+// still listen for Swarm kills to settle a shared ledger. Unscoped listeners use null.
+const eventScopes = new Map([ALL, ADVENTURE, SWARM].map(modes => [modes, Object.freeze(new Set(modes))]));
+
+function system(initRank, id, update, {
+  cap = GAMEPLAY, events = null, idle = null, platformRank = null,
+  module = '../systems/' + id + '.js', exportName = id, factory, clone = false, args = null,
+} = {}) {
+  // Node-safe deck adapters and DOM-guarded HUDs still belong exclusively to main.
+  const lane = !cap.nodeSafe || cap.phase === 'platform' || cap.domGuarded ? 'presentation' : 'worker';
+  const binding = Object.freeze({
+    module, exportName: factory || exportName, kind: factory ? 'factory' : clone ? 'clone' : 'singleton', args,
+  });
+  if (events && !eventScopes.has(events)) throw new Error('Unknown event scope for ' + id);
+  return Object.freeze({
+    id, initRank, lane, cap, platformRank, binding, idle, events: eventScopes.get(events) || null,
+    update: update && { id, ...update },
+  });
+}
+
+const declarations = [
+  system(210, 'input', table(ALL)),
+  system(220, 'autoTargetAssist', table(ALL)),
+  system(230, 'flybyFocus', near(ADVENTURE)),
+  system(240, 'telekinesis', table(ALL)),
+  system(250, 'cloak', table(ALL)),
+  system(300, 'lawSecurity', near(ADVENTURE, 6, 4)),
+  system(260, 'scanner', near(ADVENTURE)),
+  system(270, 'spectrum', near(ADVENTURE), { module: '../systems/spectrum/index.js' }),
+  system(280, 'scanReveal', near(ADVENTURE)),
+  system(290, 'buildIdentity', calendar(ALL, 0)),
+  system(310, 'pirateDisguise', near(ADVENTURE), { events: ADVENTURE }),
+  system(320, 'pirateParley', near(ADVENTURE, 6, 4), { events: ADVENTURE }),
+  system(330, 'pirateDisengage', near(ADVENTURE), { events: ADVENTURE }),
+  system(340, 'aceMemory', calendar(ADVENTURE, 1)),
+  system(1170, 'factionPresence', calendar(ADVENTURE, 2)),
+  system(1300, 'nemesis', table(ADVENTURE), { events: ADVENTURE }),
+  system(1310, 'nemesisEncounter', table(ADVENTURE), { events: ADVENTURE }),
+  system(720, 'capitalBossEncounters', table(ALL), { module: '../systems/capitalBossRuntime.js' }),
+  system(1650, 'kilnback', table(ADVENTURE), { events: ADVENTURE }),
+  system(1660, 'mothlight', table(ADVENTURE), { events: ADVENTURE }),
+  system(1680, 'palletJack', table(ADVENTURE), { events: ADVENTURE }),
+  system(1700, 'secondRinse', near(ADVENTURE, 6, 3), { events: ADVENTURE }),
+  system(360, 'aiSlot', table(ALL), { cap: AI, module: '../systems/tacticalAI.js', factory: 'createTacticalAISystem', args: 'tacticalOptions' }),
+  system(350, 'barkDirector', calendar(ALL, 3)),
+  system(470, 'aiEncounter', table(ALL, 6, 1)),
+  system(480, 'actions', table(ALL)),
+  system(2380, 'beacons', calendar(ADVENTURE, 4)),
+  system(1340, 'travelLanes', calendar(ADVENTURE, 5), { events: ADVENTURE }),
+  system(420, 'orbitalGallery', table(ADVENTURE), { events: ADVENTURE, module: '../gallery/orbital/system.js' }),
+  system(430, 'kineticLeague', table(ADVENTURE), { events: ADVENTURE, module: '../sports/kineticLeague/system.js', factory: 'createKineticLeague' }),
+  system(490, 'heroManeuvers', table(ALL)),
+  system(500, 'flightSlot', table(ALL), { cap: FLIGHT, module: '../systems/flightV3.js', exportName: 'flightV3' }),
+  system(510, 'cruise', table(ADVENTURE), { events: ADVENTURE }),
+  system(1600, 'redKite', table(ADVENTURE), { events: ADVENTURE }),
+  system(1630, 'ilexArk', table(ADVENTURE), { events: ADVENTURE }),
+  system(400, 'aiPorts', table(ALL)),
+  system(440, 'tumbleStates', table(ALL)),
+  system(450, 'collisionConsequences', table(ALL)),
+  system(460, 'stuntGrammar', table(ALL)),
+  system(520, 'weapons', table(ALL)),
+  system(530, 'countermeasures', table(ALL)),
+  system(570, 'bombs', table(ALL)),
+  system(580, 'emergentPrimitives', table(ALL)),
+  system(590, 'environmentMaterials', table(ALL)),
+  system(540, 'impulseCharges', table(ALL)),
+  system(550, 'hullBurst', table(ALL)),
+  system(560, 'mines', table(ALL)),
+  system(600, 'massSeed', table(ALL)),
+  system(610, 'uniqueLootAbilities', table(ALL)),
+  system(370, 'dockingCorridor', table(ADVENTURE), { events: ADVENTURE }),
+  system(660, 'environmentalMachinery', table(ADVENTURE), { events: ADVENTURE }),
+  system(100, 'survivalArena', table(SWARM), { events: SWARM }),
+  system(120, 'swarmFortify', table(SWARM), { events: SWARM }),
+  system(620, 'fields', table(ALL)),
+  system(630, 'stormChase', table(ADVENTURE), { events: ADVENTURE, module: '../features/stormChase/index.js', factory: 'createStormChaseSystem' }),
+  system(640, 'gyreSnare', table(ALL)),
+  system(650, 'shieldPylons', table(ALL)),
+  system(670, 'planetRuntime', table(ADVENTURE), { events: ADVENTURE }),
+  system(1460, 'morrow', table(ADVENTURE), { events: ADVENTURE }),
+  system(1470, 'vesper', table(ADVENTURE), { events: ADVENTURE }),
+  system(1480, 'bracket', table(ADVENTURE), { events: ADVENTURE }),
+  system(1490, 'ravel', table(ADVENTURE), { events: ADVENTURE }),
+  system(1500, 'solstice', table(ADVENTURE), { events: ADVENTURE }),
+  system(1510, 'rubric', table(ADVENTURE), { events: ADVENTURE }),
+  system(1520, 'ruckus', table(ADVENTURE), { events: ADVENTURE }),
+  system(1530, 'ruud', table(ADVENTURE), { events: ADVENTURE }),
+  system(1540, 'docket', table(ADVENTURE), { events: ADVENTURE }),
+  system(1100, 'industrialDisasters', table(ADVENTURE), { events: ADVENTURE, module: '../features/industrialDisasters/runtime.js', factory: 'createIndustrialDisastersSystem' }),
+  system(2050, 'salvageTender', table(ADVENTURE), { events: ADVENTURE, module: '../features/salvageTender/runtime.js', factory: 'createSalvageTenderSystem' }),
+  system(1250, 'convoyRaid', table(ADVENTURE), { events: ADVENTURE, module: '../features/convoyRaid/production.js', factory: 'createConvoyRaidProductionSystem' }),
+  system(1260, 'towjaw', table(ADVENTURE), { events: ADVENTURE, module: '../features/towjaw/index.js', factory: 'createTowjawSystem' }),
+  system(1230, 'derelictExpedition', table(ADVENTURE), { events: ADVENTURE, module: '../features/derelictExpedition/runtime.js', factory: 'createDerelictExpeditionSystem' }),
+  system(1270, 'kineticCatalysts', table(ADVENTURE), { events: ADVENTURE, module: '../features/kineticCatalysts/runtime.js', factory: 'createKineticCatalystsRuntime' }),
+  system(380, 'physics', table(ALL), { module: '../core/physics.js' }),
+  system(410, 'reactiveMatter', table(ADVENTURE), { events: ADVENTURE }),
+  system(390, 'latchNine', table(ADVENTURE), { events: ADVENTURE }),
+  system(680, 'combat', table(ALL)),
+  system(690, 'combatOutcome', near(ALL, 6, 3)),
+  system(700, 'aftermathWrecks', calendar(ADVENTURE, 46)),
+  system(710, 'dyingHull', table(ALL)),
+  system(750, 'titles', near(ALL, 15, 5), { exportName: 'titlesSystem' }),
+  system(760, 'wingMorale', calendar(ALL, 47)),
+  system(770, 'tetherGameplay', table(ALL)),
+  system(790, 'surrenderRecovery', table(ADVENTURE), { events: ADVENTURE }),
+  system(800, 'shipjack', table(ADVENTURE), { events: ADVENTURE }),
+  system(810, 'custodyConsequences', table(ADVENTURE), { events: ADVENTURE }),
+  system(820, 'mercyService', table(ADVENTURE), { events: ADVENTURE, module: '../response/mercyService/live.js', factory: 'createLiveMercyServiceSystem' }),
+  system(830, 'wreckCourt', table(ADVENTURE), { events: ADVENTURE, factory: 'createWreckCourtSystem' }),
+  system(840, 'masslineTelemetry', near(ALL)),
+  system(850, 'masslineThreats', table(ALL)),
+  system(860, 'masslineImpacts', table(ALL)),
+  system(870, 'masslineSnares', table(ALL)),
+  system(880, 'masslineThrow', table(ALL)),
+  system(890, 'masslineImpactDamage', calendar(ALL, 50)),
+  system(900, 'lootShards', table(ADVENTURE)),
+  system(990, 'terrainAnchors', calendar(ADVENTURE, 48)),
+  system(1000, 'jettisonImpulse', calendar(ADVENTURE, 49)),
+  system(1980, 'lineHeads', table(ALL)),
+  system(1010, 'volatileExposure', table(ADVENTURE), { events: ADVENTURE }),
+  system(1020, 'mining', table(ALL)),
+  system(1030, 'fieldDepletion', table(ADVENTURE), { events: ADVENTURE }),
+  system(1040, 'cargo', near(ADVENTURE), { events: ADVENTURE }),
+  system(1050, 'fragileCargo', table(ADVENTURE), { events: ADVENTURE }),
+  system(1060, 'moistureLoss', calendar(ADVENTURE, 57), { events: ADVENTURE }),
+  system(1080, 'automation', calendar(ADVENTURE, 6), { events: ADVENTURE }),
+  system(1090, 'asteroidSites', calendar(ADVENTURE, 7), { events: ADVENTURE }),
+  system(1110, 'asteroidFormations', calendar(ADVENTURE, 8), { events: ADVENTURE }),
+  system(1120, 'wingmen', near(ADVENTURE, 6, 0), { events: ADVENTURE }),
+  system(2320, 'crafting', calendar(ADVENTURE, 9), { events: ADVENTURE }),
+  system(1070, 'economy', calendar(ADVENTURE, 10), { events: ADVENTURE }),
+  system(1130, 'intervention', calendar(ADVENTURE, 11), { events: ADVENTURE }),
+  system(1190, 'world', table(ALL)),
+  system(1200, 'heistFacilities', calendar(ADVENTURE, 12), { events: ADVENTURE }),
+  system(1210, 'regionalEcology', calendar(ADVENTURE, 13), { events: ADVENTURE }),
+  system(1220, 'tensionDirector', calendar(ADVENTURE, 14), { events: ADVENTURE }),
+  system(1240, 'encounterDirector', calendar(ADVENTURE, 15), { events: ADVENTURE }),
+  system(1280, 'rockCore', table(ADVENTURE), { events: ADVENTURE }),
+  system(1290, 'scissorwake', table(ADVENTURE), { events: ADVENTURE }),
+  system(1330, 'routeFollower', calendar(ADVENTURE, 16), { events: ADVENTURE }),
+  system(1350, 'livingPoiBehaviors', calendar(ADVENTURE, 17), { events: ADVENTURE }),
+  system(1360, 'pirateRumor', calendar(ADVENTURE, 18), { events: ADVENTURE }),
+  system(1370, 'ambushSignatures', calendar(ADVENTURE, 19), { events: ADVENTURE }),
+  system(1380, 'bountyHunt', calendar(ADVENTURE, 20), { events: ADVENTURE }),
+  system(1390, 'stationSideEventDirector', calendar(ADVENTURE, 21)),
+  system(1420, 'stationServices', near(ADVENTURE, 6, 1)),
+  system(1430, 'stationParts', calendar(ADVENTURE, 82)),
+  system(1440, 'difficultyDirector', calendar(ADVENTURE, 51)),
+  system(1450, 'gateControlDirector', calendar(ADVENTURE, 22)),
+  system(1560, 'salvage', calendar(ADVENTURE, 23), { events: ADVENTURE }),
+  system(1570, 'tallyThree', calendar(ADVENTURE, 24), { events: ADVENTURE }),
+  system(1580, 'lastShift', calendar(ADVENTURE, 25), { events: ADVENTURE }),
+  system(1620, 'sableVenn', calendar(ADVENTURE, 26), { events: ADVENTURE }),
+  system(1710, 'lossInvestigation', calendar(ADVENTURE, 27), { events: ADVENTURE }),
+  system(1720, 'salvageActions', calendar(ADVENTURE, 28), { events: ADVENTURE }),
+  system(1730, 'survivorPod', calendar(ADVENTURE, 29), { events: ADVENTURE }),
+  system(1740, 'rookBooth', calendar(ADVENTURE, 58), { events: ADVENTURE }),
+  system(1750, 'kesslerScale', calendar(ADVENTURE, 59), { events: ADVENTURE }),
+  system(1760, 'furnaceIntake', calendar(ADVENTURE, 73), { events: ADVENTURE }),
+  system(1770, 'gateThreeWeir', calendar(ADVENTURE, 60), { events: ADVENTURE }),
+  system(1780, 'slateColumn', calendar(ADVENTURE, 61), { events: ADVENTURE }),
+  system(1790, 'bouncer', calendar(ADVENTURE, 62), { events: ADVENTURE }),
+  system(1800, 'receipt', calendar(ADVENTURE, 63), { events: ADVENTURE }),
+  system(1810, 'mop', calendar(ADVENTURE, 64), { events: ADVENTURE }),
+  system(1820, 'tallyho', calendar(ADVENTURE, 65), { events: ADVENTURE }),
+  system(1830, 'tare', calendar(ADVENTURE, 66), { events: ADVENTURE }),
+  system(1840, 'lamplighter', calendar(ADVENTURE, 67), { events: ADVENTURE }),
+  system(1850, 'shepherd12', calendar(ADVENTURE, 68), { events: ADVENTURE }),
+  system(1860, 'quill', calendar(ADVENTURE, 69), { events: ADVENTURE }),
+  system(1870, 'holdfast', calendar(ADVENTURE, 70), { events: ADVENTURE }),
+  system(1880, 'bellhop', calendar(ADVENTURE, 71), { events: ADVENTURE }),
+  system(1890, 'practiceYard', table(ADVENTURE), { events: ADVENTURE }),
+  system(1900, 'gravedigger', calendar(ADVENTURE, 72), { events: ADVENTURE }),
+  system(1910, 'recoveryEncounter', calendar(ADVENTURE, 30), { events: ADVENTURE }),
+  system(1920, 'factions', calendar(ADVENTURE, 31)),
+  system(1930, 'massSignature', near(ADVENTURE, 6, 5)),
+  system(1940, 'faction_concord', near(ADVENTURE, 6, 2), { events: ADVENTURE, exportName: 'factionConcord' }),
+  system(1950, 'faction_meridian', scans(table(ADVENTURE), ['ledger', 4, 0]), { events: ADVENTURE, exportName: 'factionMeridian' }),
+  system(1960, 'faction_helix', scans(table(ADVENTURE), ['packs', 3, 2], ['desks', 3, 0]), { events: ADVENTURE, exportName: 'factionHelix' }),
+  system(1970, 'faction_drift', near(ADVENTURE, 6, 5), { events: ADVENTURE, exportName: 'factionDrift' }),
+  system(910, 'understoryGardens', near(ALL, 6, 2), { idle: 'hasWork', module: '../systems/faction_understory.js' }),
+  system(920, 'fulfillmentRoutes', near(ADVENTURE, 6, 0), { events: ADVENTURE, module: '../systems/faction_fulfillment.js' }),
+  system(930, 'pitbornCull', scans(table(ADVENTURE), ['balls', 3, 0], ['yard', 3, 1]), { events: ADVENTURE, module: '../systems/faction_pitborn.js' }),
+  system(940, 'vaelLiens', scans(table(ALL), ['telegraph', 3, 1], ['scan', 3, 2]), { idle: 'hasWork', module: '../systems/faction_vael.js' }),
+  system(950, 'archiveRedaction', scans(table(ALL), ['censors', 3, 2], ['desks', 3, 1]), { idle: 'hasWork', module: '../systems/faction_archive.js' }),
+  system(960, 'choirResonance', near(ADVENTURE, 6, 0), { events: ADVENTURE, module: '../systems/faction_choir.js' }),
+  system(970, 'vergeCourt', scans(near(ALL, 6, 1), ['measure', 12, 1]), { idle: 'hasWork', module: '../systems/faction_verge.js' }),
+  system(980, 'frontierHomesteads', near(ALL, 6, 1), { idle: 'hasWork', module: '../systems/faction_frontier.js' }),
+  system(1990, 'sectorSim', calendar(ADVENTURE, 32), { events: ADVENTURE }),
+  system(2000, 'towlineTable', near(ADVENTURE), { events: ADVENTURE }),
+  system(2020, 'shipbreakingYard', table(ADVENTURE), { events: ADVENTURE, cap: OCCUPATION, module: '../features/shipbreakingYard/integration.js', factory: 'createShipbreakingYard' }),
+  system(2040, 'rigWorkshop', table(ADVENTURE), { events: ADVENTURE, module: '../features/rigWorkshop/integration.js', factory: 'createRigWorkshopSystem' }),
+  system(2090, 'counterweightCircuit', table(ADVENTURE), { events: ADVENTURE, cap: OCCUPATION, module: '../features/counterweightCircuit/runtime.js', factory: 'createCounterweightCircuitSystem' }),
+  system(2110, 'breakwaterSpur', table(ADVENTURE), { events: ADVENTURE, cap: OCCUPATION, module: '../features/breakwaterSpur/runtime.js', factory: 'createBreakwaterSpurSystem' }),
+  system(2150, 'borrowedVoice', near(ADVENTURE), { events: ADVENTURE }),
+  system(2130, 'borrowedSun', near(ADVENTURE, 6, 4), { events: ADVENTURE }),
+  system(2170, 'salvageOutfits', near(ADVENTURE, 6, 3), { events: ADVENTURE, module: '../features/salvageOutfits/index.js', clone: true }),
+  system(2190, 'npcJobsRuntime', near(ADVENTURE, 6, 0), { events: ADVENTURE }),
+  system(2070, 'cinderglassJob', table(ADVENTURE), { events: ADVENTURE, module: '../features/cinderglassJob/runtime.js', factory: 'createCinderglassJobSystem' }),
+  system(2230, 'missions', calendar(ADVENTURE, 33), { events: ADVENTURE }),
+  system(2200, 'careerOrigins', calendar(ADVENTURE, 34), { events: ADVENTURE, module: '../careers/origins/careerOrigins.js' }),
+  system(2210, 'careerLadders', calendar(ADVENTURE, 35), { events: ADVENTURE, module: '../careers/ladders/careerLadders.js' }),
+  system(2220, 'liveCareerLadderBranches', calendar(ADVENTURE, 36), { events: ADVENTURE, module: '../careers/ladders/liveCareerLadderBranches.js' }),
+  system(2270, 'story', calendar(ADVENTURE, 37)),
+  system(2280, 'scenarioRuntime', calendar(ADVENTURE, 38)),
+  system(110, 'swarmArena', table(SWARM), { events: SWARM }),
+  system(20, 'survivalWave', table(SWARM), { events: SWARM }),
+  system(180, 'swarmCourseTwists', table(SWARM), { events: SWARM }),
+  system(190, 'survivalRun', table(SWARM), { events: SWARM }),
+  system(730, 'swarmBossTricks', table(SWARM), { events: SWARM, cap: RUN }),
+  system(150, 'swarmChain', table(SWARM), { events: SWARM, cap: RUN }),
+  system(60, 'killReplay', table(ALL)),
+  system(80, 'killcamRecorder', table(ALL), { cap: RUN, module: '../sim/killcamTape.js' }),
+  system(50, 'survivalResults', table(SWARM), { events: SWARM }),
+  system(160, 'swarmJuice', table(ALL), { events: ALL, cap: RUN }),
+  system(780, 'heroBeat', table(ALL)),
+  system(170, 'swarmElites', table(SWARM), { events: SWARM, cap: RUN }),
+  system(140, 'swarmDrops', table(SWARM), { events: SWARM }),
+  system(2330, 'heat', table(ADVENTURE)),
+  system(2340, 'traffic', near(ADVENTURE, 6, 2), { events: ADVENTURE }),
+  system(2360, 'drill', calendar(ADVENTURE, 39)),
+  system(2370, 'claims', calendar(ADVENTURE, 40)),
+  system(1160, 'chronicler', table(ALL), { factory: 'createChronicler', args: 'campaignOptions' }),
+  system(2420, 'longBerth', calendar(ADVENTURE, 44)),
+  system(2430, 'crew', calendar(ADVENTURE, 45), { events: ADVENTURE }),
+  system(2390, 'bandRadio', calendar(ADVENTURE, 41), { events: ADVENTURE }),
+  system(2400, 'plants', table(ALL), { module: '../systems/plants/plantsRuntime.js', exportName: 'plantsRuntime' }),
+  system(2440, 'onboarding', calendar(ADVENTURE, 42)),
+  system(2450, 'masslineHud', glass(ALL), { cap: HUD, module: '../ui/masslineHud.js' }),
+  system(2460, 'massSeedHud', glass(ALL), { cap: HUD, module: '../ui/massSeedHud.js' }),
+  system(2470, 'fieldHud', glass(ALL), { cap: HUD, module: '../ui/fieldHud.js' }),
+  system(2480, 'pylonHud', glass(ALL), { cap: HUD, module: '../ui/pylonHud.js' }),
+  system(2490, 'planetHud', glass(ALL), { cap: HUD, module: '../ui/planetHud.js' }),
+  system(2500, 'miningHud', glass(ALL), { cap: HUD, module: '../ui/miningHud.js' }),
+  system(2510, 'survivalHud', glass(ALL), { cap: HUD, module: '../ui/survivalHud.js' }),
+  system(2520, 'swarmJuiceHud', glass(ALL), { cap: HUD, module: '../ui/swarmJuiceHud.js' }),
+  system(2530, 'crucibleFocus', glass(ALL), { cap: HUD, module: '../ui/crucibleFocus.js' }),
+  system(2590, 'noFireAdvisory', calendar(ADVENTURE, 52), { module: '../data/stationBubbles.js' }),
+  system(2740, 'moralTrapSystem', calendar(ADVENTURE, 53), { module: '../systems/moralTrap.js' }),
+  system(2750, 'moralMemory', calendar(ADVENTURE, 74), { exportName: 'moralMemorySystem' }),
+  system(2760, 'special500', calendar(ADVENTURE, 75), { module: '../systems/special500Director.js', exportName: 'special500Director' }),
+  system(2770, 'special500Spectacle', calendar(ADVENTURE, 76)),
+  system(2780, 'special500Question', calendar(ADVENTURE, 77)),
+  system(2790, 'special500Invoice', calendar(ADVENTURE, 78)),
+  system(2800, 'special500PortraitBuoys', calendar(ADVENTURE, 79)),
+  system(2810, 'special500Sommelier', calendar(ADVENTURE, 80)),
+  system(2850, 'special500CollectiveHours', calendar(ADVENTURE, 81)),
+  system(200, 'voiceArbiter', glass(ALL), { cap: VOICE, module: '../ui/voiceArbiter.js' }),
+  system(2890, 'mail', calendar(ADVENTURE, 54)),
+  system(2900, 'worldClock', calendar(ADVENTURE, 55)),
+  system(2910, 'worldPressure', calendar(ADVENTURE, 56), { events: ADVENTURE }),
+  system(2920, 'lineProgression', near(ADVENTURE, 15, 13)),
+  system(2980, 'save', calendar(ALL, 43), { cap: PERSISTENCE, module: '../save/saveSystem.js' }),
+
+  // Init only. These owners participate in subscription order without acquiring a clock.
+  system(0, 'core', null, { cap: CORE, module: '../core/coreSystem.js' }),
+  system(10, 'runSession', null),
+  system(30, 'survivalRewards', null, { events: SWARM }),
+  system(40, 'survivalDraft', null),
+  system(70, 'chainKills', null, { module: '../combat/chainKills.js' }),
+  system(90, 'survivalAnnounce', null),
+  system(130, 'swarmSupply', null, { events: SWARM }),
+  system(740, 'uniqueWrecks', null, { events: ADVENTURE }),
+  system(1140, 'lossLedger', null),
+  system(1150, 'provenanceLedger', null),
+  system(1180, 'spawnBudget', null),
+  system(1320, 'nemesisSignals', null),
+  system(1400, 'stationContacts', null),
+  system(1410, 'stationContactLoadBoundary', null),
+  system(1550, 'wexTicket', null),
+  system(1590, 'lastShiftPrompt', null, { cap: BROWSER_PROMPT, module: '../ui/lastShiftPrompt.js' }),
+  system(1610, 'redKitePrompt', null, { cap: DECK_PROMPT, module: '../ui/redKitePrompt.js' }),
+  system(1640, 'ilexArkPrompt', null, { cap: BROWSER_PROMPT, module: '../ui/ilexArkPrompt.js' }),
+  system(1670, 'mothlightPrompt', null, { cap: DECK_PROMPT, module: '../ui/mothlightPrompt.js' }),
+  system(1690, 'palletJackPrompt', null, { cap: DECK_PROMPT, module: '../ui/palletJackPrompt.js' }),
+  system(2010, 'towlineTablePrompt', null, { cap: BROWSER_PROMPT, module: '../ui/towlineTablePrompt.js' }),
+  system(2030, 'shipbreakingYardBrowser', null, { cap: PLATFORM, platformRank: 5, module: '../features/shipbreakingYard/browser.js', factory: 'createShipbreakingYardBrowser' }),
+  system(2060, 'salvageTenderPrompt', null, { cap: DECK_PROMPT, module: '../features/salvageTender/prompts.js', factory: 'createSalvageTenderPromptSystem' }),
+  system(2080, 'cinderglassJobPrompt', null, { cap: DECK_PROMPT, module: '../features/cinderglassJob/presentation.js', factory: 'createCinderglassJobPromptSystem' }),
+  system(2100, 'counterweightCircuitPrompt', null, { cap: DECK_PROMPT, module: '../features/counterweightCircuit/prompts.js', factory: 'createCounterweightCircuitPromptSystem' }),
+  system(2120, 'breakwaterSpurPrompt', null, { cap: DECK_PROMPT, module: '../features/breakwaterSpur/presentation.js', factory: 'createBreakwaterSpurPromptSystem' }),
+  system(2140, 'borrowedSunPrompt', null, { cap: BROWSER_PROMPT, module: '../ui/borrowedSunPrompt.js' }),
+  system(2160, 'borrowedVoicePrompt', null, { cap: BROWSER_PROMPT, module: '../ui/borrowedVoicePrompt.js' }),
+  system(2180, 'salvageOutfitsPrompt', null, { cap: DECK_PROMPT, module: '../features/salvageOutfits/integration.js', clone: true }),
+  system(2240, 'careerContracts', null),
+  system(2250, 'economyContracts', null),
+  system(2260, 'postEndingReplay', null),
+  system(2290, 'presentationOrchestrator', null),
+  system(2300, 'presentationAdapters', null),
+  system(2310, 'ships', null),
+  system(2350, 'varianceAdjustmentBerth', null, { events: ADVENTURE }),
+  system(2410, 'v2FlavorRuntime', null),
+  system(2540, 'sectorPostcard', null, { cap: DECK_PROMPT, module: '../ui/sectorPostcard.js' }),
+  system(2550, 'sectorArrivalPlate', null, { cap: HUD, module: '../ui/sectorArrivalPlate.js' }),
+  system(2560, 'dockDenyBanner', null, { cap: DECK_PROMPT, module: '../ui/dockDenyBanner.js' }),
+  system(2570, 'stationBroadcast', null),
+  system(2580, 'hazardHints', null, { module: '../data/hazardLanguage.js' }),
+  system(2600, 'bulkHaulTag', null, { module: '../ui/prompts/bulkHaulTag.js' }),
+  system(2610, 'causeLedger', null, { cap: DECK_PROMPT, module: '../ui/causeLedger.js' }),
+  system(2620, 'customsPrompt', null, { module: '../ui/customsPrompt.js' }),
+  system(2630, 'impoundPayPrompt', null, { cap: DECK_PROMPT, module: '../ui/impoundPayPrompt.js' }),
+  system(2640, 'warrantOfferPrompt', null, { cap: DECK_PROMPT, module: '../ui/warrantOfferPrompt.js' }),
+  system(2650, 'moralTrapPrompt', null, { cap: DECK_PROMPT, module: '../ui/moralTrapPrompt.js' }),
+  system(2660, 'wreckChoicePrompt', null, { cap: DECK_PROMPT, module: '../ui/wreckChoicePrompt.js' }),
+  system(2670, 'stuckTowPrompt', null, { cap: DECK_PROMPT, module: '../ui/stuckTowPrompt.js' }),
+  system(2680, 'deedRecord', null),
+  system(2690, 'historyWear', null),
+  system(2700, 'cargoConscience', null, { cap: DECK_PROMPT, module: '../ui/cargoConscience.js' }),
+  system(2710, 'securityReadoutSystem', null, { cap: DECK_PROMPT, module: '../ui/securityReadout.js' }),
+  system(2720, 'priceForecastSystem', null, { cap: DECK_PROMPT, module: '../ui/priceForecast.js' }),
+  system(2730, 'contractClausesSystem', null, { module: '../systems/contractClauses.js' }),
+  system(2820, 'special500DockLedger', null),
+  system(2830, 'special500HullLog', null),
+  system(2840, 'special500ReadEverything', null),
+  system(2860, 'special500Confessional', null, { factory: 'createSpecial500Confessional' }),
+  system(2870, 'special500DeathBell', null, { factory: 'createSpecial500DeathBell' }),
+  system(2880, 'special500ForgeKaraoke', null, { factory: 'createSpecial500ForgeKaraoke' }),
+  system(2930, 'render', null, { cap: RENDER, platformRank: 0, module: '../render/renderer.js' }),
+  system(2940, 'vfx', null, { cap: RENDER, platformRank: 1, module: '../render/vfx.js' }),
+  system(2950, 'feel', null, { cap: RENDER, platformRank: 2, module: '../render/feel.js' }),
+  system(2960, 'audio', null, { cap: PLATFORM, platformRank: 3, module: '../audio/audioSystem.js' }),
+  system(2970, 'ui', null, { cap: PLATFORM, platformRank: 4, module: '../ui/uiRoot.js' }),
 ];
+
+const systems = new Map(declarations.map(d => [d.id, d]));
+if (systems.size !== declarations.length) throw new Error('Duplicate system id');
+if (new Set(declarations.map(d => d.initRank)).size !== declarations.length) throw new Error('Duplicate init rank');
+
+export const SYSTEM_DECLARATIONS = Object.freeze([...declarations].sort((a, b) => a.initRank - b.initRank));
+export const PRODUCTION_INIT_ORDER = Object.freeze(SYSTEM_DECLARATIONS.map(d => d.id));
+export const SLOT_SYSTEM_IDS = Object.freeze(SYSTEM_DECLARATIONS.filter(d => d.cap.slot).map(d => d.id));
+// Platform exclusions are part of the v1 manifest fingerprint, in their original order.
+export const PRESENTATION_PLATFORM_IDS = Object.freeze(SYSTEM_DECLARATIONS.filter(d => d.platformRank != null)
+  .sort((a, b) => a.platformRank - b.platformRank).map(d => d.id));
+export const SYSTEM_CAPABILITIES = Object.freeze(Object.fromEntries(
+  declarations.filter(d => d.cap !== GAMEPLAY).map(d => [d.id, d.cap])));
+export const SYSTEM_IDLE = Object.freeze(Object.fromEntries(
+  declarations.filter(d => d.idle).map(d => [d.id, d.idle])));
+
+export function isWorkerLaneSystemId(id) { return systems.get(id)?.lane === 'worker'; }
+export function isMainLanePresentationSystemId(id) { return systems.get(id)?.lane === 'presentation'; }
+export function isNodeSafeSystemId(id) { return getSystemCapability(id).nodeSafe; }
+export function getSystemCapability(id) { return systems.get(id)?.cap || GAMEPLAY; }
+export function getSystemEventModeScope(id) { return systems.get(clockLookupId(id))?.events || null; }
+
+const rows = declarations.filter(d => d.update).map(d => d.update);
 
 // The dependencies that constrain step order. These are same-tick handoffs,
 // not an attempt to list every field a system can read. The route follower
@@ -493,84 +618,6 @@ export function systemCadencePhase(id) {
   return ((row[1] | 0) % p + p) % p;
 }
 
-const DECK_PROMPT = Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' });
-
-/**
- * Capability metadata for systems that need explicit classification.
- * Unlisted systems default to { nodeSafe: true, phase: 'sim' }.
- */
-export const SYSTEM_CAPABILITIES = Object.freeze({
-  // Event-only deck adapters. Capability stays hud: they are not a sim tick.
-  // Last Shift, Ilex and Towline require the main realm's decision deck.
-  // Other node-safe adapters can still clear cards during fresh-run setup.
-  lastShiftPrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
-  impoundPayPrompt: DECK_PROMPT,
-  warrantOfferPrompt: DECK_PROMPT,
-  moralTrapPrompt: DECK_PROMPT,
-  wreckChoicePrompt: DECK_PROMPT,
-  sectorPostcard: DECK_PROMPT,
-  dockDenyBanner: DECK_PROMPT,
-  cargoConscience: DECK_PROMPT,
-  priceForecastSystem: DECK_PROMPT,
-  securityReadoutSystem: DECK_PROMPT,
-  causeLedger: DECK_PROMPT,
-  stuckTowPrompt: DECK_PROMPT,
-  redKitePrompt: DECK_PROMPT,
-  ilexArkPrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
-  towlineTablePrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
-  mothlightPrompt: DECK_PROMPT,
-  palletJackPrompt: DECK_PROMPT,
-  // The prompt deck lives on main; the authoritative offer already crosses the event bridge.
-  borrowedSunPrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
-  borrowedVoicePrompt: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'hud' }),
-  core: Object.freeze({ nodeSafe: true, phase: 'core', capability: 'core' }),
-  aiSlot: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'ai', slot: true }),
-  flightSlot: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'flight', slot: true }),
-  render: Object.freeze({ nodeSafe: false, phase: 'render', capability: 'presentation' }),
-  vfx: Object.freeze({ nodeSafe: false, phase: 'render', capability: 'presentation' }),
-  feel: Object.freeze({ nodeSafe: false, phase: 'render', capability: 'presentation' }),
-  audio: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'presentation' }),
-  ui: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'presentation' }),
-  shipbreakingYard: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'occupation' }),
-  // nodeSafe:false is intentional (feature manifest.js): the browser driver owns the deck,
-  // renderer and mixer on the main thread and must not boot in a Node production runtime.
-  shipbreakingYardBrowser: Object.freeze({ nodeSafe: false, phase: 'platform', capability: 'presentation' }),
-  // Event-only prompt owners — glass, no update slot, no clock declaration.
-  salvageTenderPrompt: DECK_PROMPT,
-  cinderglassJobPrompt: DECK_PROMPT,
-  counterweightCircuit: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'occupation' }),
-  counterweightCircuitPrompt: DECK_PROMPT,
-  breakwaterSpur: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'occupation' }),
-  breakwaterSpurPrompt: DECK_PROMPT,
-  salvageOutfitsPrompt: DECK_PROMPT,
-  masslineHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  survivalHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  crucibleFocus: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  swarmChain: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
-  swarmJuice: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
-  swarmElites: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
-  swarmBossTricks: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
-  swarmJuiceHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  killcamRecorder: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'run' }),
-  massSeedHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  fieldHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  pylonHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  planetHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  miningHud: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  // PLACES-1 (INV-25 item 7): the arrival plate is a main-lane DOM system, not a sim system —
-  // the worker lane is the production default and a DOM card that inits inside the worker never
-  // mounts (workers have no document). Same posture as the HUD bank: main-lane, event-only,
-  // no update slot, no clock; the worker-lane list (nodeSafeOnly) excludes it.
-  sectorArrivalPlate: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'hud', domGuarded: true }),
-  voiceArbiter: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'voice' }),
-  save: Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'persistence' }),
-});
-
-export function getSystemCapability(id) {
-  return SYSTEM_CAPABILITIES[id] || Object.freeze({ nodeSafe: true, phase: 'sim', capability: 'gameplay' });
-}
-
-
 /**
  * The declared clock for a registered system id, or null when the id carries no clock
  * declaration (not in any clock list and no glass capability). Null is the signal the
@@ -644,24 +691,6 @@ export function validateSystemClockDeclarations(updateIds = PRODUCTION_UPDATE_OR
   return violations;
 }
 
-/**
- * Owners that sleep while they hold no owed work. The value names the O(1) probe the owner
- * exports on its system object; the fixed-step stepper (both its measured and unmeasured paths)
- * skips the owner's update on a tick whose probe answers false. The owner still gets its clock
- * stamp for the tick, so the dt it receives on waking is unchanged. The probe must answer true
- * whenever update() would do anything: a false answer is a promise that update() is a no-op.
- * Owners keep their mode scope in SYSTEM_MODE_DECLARATIONS (a Swarm owner that sleeps here still
- * runs in Swarm the moment it owes work). Their kill/spawn listeners are bus-synchronous, so no
- * event waits on an owner's update.
- */
-export const SYSTEM_IDLE = Object.freeze({
-  vaelLiens: 'hasWork',
-  understoryGardens: 'hasWork',
-  archiveRedaction: 'hasWork',
-  vergeCourt: 'hasWork',
-  frontierHomesteads: 'hasWork',
-});
-
 export function getDeclaredSystemModeScope(id) {
   const lookupId = clockLookupId(id);
   const scope = SYSTEM_MODE_DECLARATIONS[lookupId];
@@ -685,170 +714,6 @@ export function systemRunsInMode(id, mode) {
   if (!mode || mode === SIM_MODE.UNSCOPED) return true;
   const scope = getSystemModeScope(id);
   return scope.includes(mode);
-}
-
-/**
- * Strictly single-door event scopes for hot gameplay bus events (physics:impact, combat:damage,
- * entity:killed, entity:destroyed, entity:spawned, projectile:hit, combat:fire).
- *
- * Systems that may still maintain shared cross-mode ledgers, arena wrecks, faction/law causality,
- * career records, or player rewards (aftermathWrecks, factions, lawSecurity, world, mining,
- * combatOutcome, lootShards, aceMemory, deedRecord, lossLedger, provenanceLedger, onboarding,
- * titles, chronicler, dyingHull, wingMorale, barkDirector, killReplay, chainKills, etc.) are
- * deliberately ABSENT so their listeners stay unscoped in every mode.
- */
-const EVENT_SCOPE_SWARM_SET = Object.freeze(new Set(SWARM));
-const EVENT_SCOPE_COMBAT_FLIGHT_SET = Object.freeze(new Set(ALL));
-const EVENT_SCOPE_ADVENTURE_SET = Object.freeze(new Set(ADVENTURE));
-
-const STRICT_EVENT_MODE_SCOPES = Object.freeze({
-  // Impact receipts belong to both flight routes.
-  swarmJuice: EVENT_SCOPE_COMBAT_FLIGHT_SET,
-  // Strictly Swarm-only systems (never active in Adventure flight/yard)
-  survivalWave: EVENT_SCOPE_SWARM_SET,
-  survivalRewards: EVENT_SCOPE_SWARM_SET,
-  survivalResults: EVENT_SCOPE_SWARM_SET,
-  survivalArena: EVENT_SCOPE_SWARM_SET,
-  swarmArena: EVENT_SCOPE_SWARM_SET,
-  swarmFortify: EVENT_SCOPE_SWARM_SET,
-  swarmSupply: EVENT_SCOPE_SWARM_SET,
-  swarmDrops: EVENT_SCOPE_SWARM_SET,
-  swarmChain: EVENT_SCOPE_SWARM_SET,
-  swarmElites: EVENT_SCOPE_SWARM_SET,
-  swarmCourseTwists: EVENT_SCOPE_SWARM_SET,
-  swarmBossTricks: EVENT_SCOPE_SWARM_SET,
-  survivalRun: EVENT_SCOPE_SWARM_SET,
-
-  // Strictly Adventure-sector characters, berths, occupations, expeditions and POIs
-  morrow: EVENT_SCOPE_ADVENTURE_SET,
-  vesper: EVENT_SCOPE_ADVENTURE_SET,
-  bracket: EVENT_SCOPE_ADVENTURE_SET,
-  ravel: EVENT_SCOPE_ADVENTURE_SET,
-  solstice: EVENT_SCOPE_ADVENTURE_SET,
-  rubric: EVENT_SCOPE_ADVENTURE_SET,
-  ruckus: EVENT_SCOPE_ADVENTURE_SET,
-  ruud: EVENT_SCOPE_ADVENTURE_SET,
-  docket: EVENT_SCOPE_ADVENTURE_SET,
-  tallyThree: EVENT_SCOPE_ADVENTURE_SET,
-  lastShift: EVENT_SCOPE_ADVENTURE_SET,
-  redKite: EVENT_SCOPE_ADVENTURE_SET,
-  sableVenn: EVENT_SCOPE_ADVENTURE_SET,
-  ilexArk: EVENT_SCOPE_ADVENTURE_SET,
-  kilnback: EVENT_SCOPE_ADVENTURE_SET,
-  mothlight: EVENT_SCOPE_ADVENTURE_SET,
-  palletJack: EVENT_SCOPE_ADVENTURE_SET,
-  secondRinse: EVENT_SCOPE_ADVENTURE_SET,
-  survivorPod: EVENT_SCOPE_ADVENTURE_SET,
-  rookBooth: EVENT_SCOPE_ADVENTURE_SET,
-  kesslerScale: EVENT_SCOPE_ADVENTURE_SET,
-  furnaceIntake: EVENT_SCOPE_ADVENTURE_SET,
-  gateThreeWeir: EVENT_SCOPE_ADVENTURE_SET,
-  slateColumn: EVENT_SCOPE_ADVENTURE_SET,
-  bouncer: EVENT_SCOPE_ADVENTURE_SET,
-  receipt: EVENT_SCOPE_ADVENTURE_SET,
-  mop: EVENT_SCOPE_ADVENTURE_SET,
-  tallyho: EVENT_SCOPE_ADVENTURE_SET,
-  tare: EVENT_SCOPE_ADVENTURE_SET,
-  lamplighter: EVENT_SCOPE_ADVENTURE_SET,
-  shepherd12: EVENT_SCOPE_ADVENTURE_SET,
-  quill: EVENT_SCOPE_ADVENTURE_SET,
-  holdfast: EVENT_SCOPE_ADVENTURE_SET,
-  bellhop: EVENT_SCOPE_ADVENTURE_SET,
-  practiceYard: EVENT_SCOPE_ADVENTURE_SET,
-  gravedigger: EVENT_SCOPE_ADVENTURE_SET,
-  recoveryEncounter: EVENT_SCOPE_ADVENTURE_SET,
-  borrowedSun: EVENT_SCOPE_ADVENTURE_SET,
-  borrowedVoice: EVENT_SCOPE_ADVENTURE_SET,
-  breakwaterSpur: EVENT_SCOPE_ADVENTURE_SET,
-  cinderglassJob: EVENT_SCOPE_ADVENTURE_SET,
-  counterweightCircuit: EVENT_SCOPE_ADVENTURE_SET,
-  salvageTender: EVENT_SCOPE_ADVENTURE_SET,
-  salvageOutfits: EVENT_SCOPE_ADVENTURE_SET,
-  rigWorkshop: EVENT_SCOPE_ADVENTURE_SET,
-  towlineTable: EVENT_SCOPE_ADVENTURE_SET,
-  shipbreakingYard: EVENT_SCOPE_ADVENTURE_SET,
-  varianceAdjustmentBerth: EVENT_SCOPE_ADVENTURE_SET,
-  convoyRaid: EVENT_SCOPE_ADVENTURE_SET,
-  towjaw: EVENT_SCOPE_ADVENTURE_SET,
-  derelictExpedition: EVENT_SCOPE_ADVENTURE_SET,
-  industrialDisasters: EVENT_SCOPE_ADVENTURE_SET,
-  kineticCatalysts: EVENT_SCOPE_ADVENTURE_SET,
-  reactiveMatter: EVENT_SCOPE_ADVENTURE_SET,
-  orbitalGallery: EVENT_SCOPE_ADVENTURE_SET,
-  kineticLeague: EVENT_SCOPE_ADVENTURE_SET,
-  heistFacilities: EVENT_SCOPE_ADVENTURE_SET,
-  asteroidSites: EVENT_SCOPE_ADVENTURE_SET,
-  asteroidFormations: EVENT_SCOPE_ADVENTURE_SET,
-
-  // Strictly Adventure faction-strange, ecology, traffic, missions, economy and piracy systems
-  faction_concord: EVENT_SCOPE_ADVENTURE_SET,
-  faction_meridian: EVENT_SCOPE_ADVENTURE_SET,
-  faction_helix: EVENT_SCOPE_ADVENTURE_SET,
-  faction_drift: EVENT_SCOPE_ADVENTURE_SET,
-  // understoryGardens, vaelLiens, archiveRedaction, vergeCourt and frontierHomesteads
-  // are deliberately absent here: their kill/spawn listeners own cross-mode causality for
-  // work that survives into Swarm, so scoping them to Adventure would drop in-step arena
-  // receipts even though their updates now run there.
-  fulfillmentRoutes: EVENT_SCOPE_ADVENTURE_SET,
-  pitbornCull: EVENT_SCOPE_ADVENTURE_SET,
-  choirResonance: EVENT_SCOPE_ADVENTURE_SET,
-  sectorSim: EVENT_SCOPE_ADVENTURE_SET,
-  regionalEcology: EVENT_SCOPE_ADVENTURE_SET,
-  tensionDirector: EVENT_SCOPE_ADVENTURE_SET,
-  encounterDirector: EVENT_SCOPE_ADVENTURE_SET,
-  livingPoiBehaviors: EVENT_SCOPE_ADVENTURE_SET,
-  rockCore: EVENT_SCOPE_ADVENTURE_SET,
-  scissorwake: EVENT_SCOPE_ADVENTURE_SET,
-  routeFollower: EVENT_SCOPE_ADVENTURE_SET,
-  uniqueWrecks: EVENT_SCOPE_ADVENTURE_SET,
-  traffic: EVENT_SCOPE_ADVENTURE_SET,
-  npcJobsRuntime: EVENT_SCOPE_ADVENTURE_SET,
-  economy: EVENT_SCOPE_ADVENTURE_SET,
-  missions: EVENT_SCOPE_ADVENTURE_SET,
-  careerOrigins: EVENT_SCOPE_ADVENTURE_SET,
-  careerLadders: EVENT_SCOPE_ADVENTURE_SET,
-  liveCareerLadderBranches: EVENT_SCOPE_ADVENTURE_SET,
-  bountyHunt: EVENT_SCOPE_ADVENTURE_SET,
-  pirateDisguise: EVENT_SCOPE_ADVENTURE_SET,
-  pirateParley: EVENT_SCOPE_ADVENTURE_SET,
-  pirateDisengage: EVENT_SCOPE_ADVENTURE_SET,
-  pirateRumor: EVENT_SCOPE_ADVENTURE_SET,
-  ambushSignatures: EVENT_SCOPE_ADVENTURE_SET,
-  nemesis: EVENT_SCOPE_ADVENTURE_SET,
-  nemesisEncounter: EVENT_SCOPE_ADVENTURE_SET,
-  surrenderRecovery: EVENT_SCOPE_ADVENTURE_SET,
-  shipjack: EVENT_SCOPE_ADVENTURE_SET,
-  custodyConsequences: EVENT_SCOPE_ADVENTURE_SET,
-  mercyService: EVENT_SCOPE_ADVENTURE_SET,
-  wreckCourt: EVENT_SCOPE_ADVENTURE_SET,
-  wingmen: EVENT_SCOPE_ADVENTURE_SET,
-  crew: EVENT_SCOPE_ADVENTURE_SET,
-  worldPressure: EVENT_SCOPE_ADVENTURE_SET,
-  bandRadio: EVENT_SCOPE_ADVENTURE_SET,
-  fragileCargo: EVENT_SCOPE_ADVENTURE_SET,
-  volatileExposure: EVENT_SCOPE_ADVENTURE_SET,
-  latchNine: EVENT_SCOPE_ADVENTURE_SET,
-  travelLanes: EVENT_SCOPE_ADVENTURE_SET,
-  cruise: EVENT_SCOPE_ADVENTURE_SET,
-  dockingCorridor: EVENT_SCOPE_ADVENTURE_SET,
-  environmentalMachinery: EVENT_SCOPE_ADVENTURE_SET,
-  planetRuntime: EVENT_SCOPE_ADVENTURE_SET,
-  stormChase: EVENT_SCOPE_ADVENTURE_SET,
-  salvage: EVENT_SCOPE_ADVENTURE_SET,
-  salvageActions: EVENT_SCOPE_ADVENTURE_SET,
-  lossInvestigation: EVENT_SCOPE_ADVENTURE_SET,
-  cargo: EVENT_SCOPE_ADVENTURE_SET,
-  crafting: EVENT_SCOPE_ADVENTURE_SET,
-  automation: EVENT_SCOPE_ADVENTURE_SET,
-  fieldDepletion: EVENT_SCOPE_ADVENTURE_SET,
-  moistureLoss: EVENT_SCOPE_ADVENTURE_SET,
-  intervention: EVENT_SCOPE_ADVENTURE_SET,
-});
-
-export function getSystemEventModeScope(id) {
-  if (!id) return null;
-  const lookupId = clockLookupId(id);
-  return STRICT_EVENT_MODE_SCOPES[lookupId] || null;
 }
 
 export function validateSystemModeDeclarations(updateIds = PRODUCTION_UPDATE_ORDER) {

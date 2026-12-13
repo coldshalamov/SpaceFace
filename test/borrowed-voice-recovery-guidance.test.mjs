@@ -145,14 +145,14 @@ test('native production save mid-investigation and after archive/receiver loss r
 import {readFileSync} from 'node:fs';
 import {createBus} from '../src/core/eventBus.js';
 import {createGameState} from '../src/core/gameState.js';
-import {createRegistry} from '../src/core/registry.js';
+import {createPresentationRegistry} from '../src/runtime/presentationRegistry.js';
 import {createSimHost} from '../scripts/lib/simWorkerHost.mjs';
 import {createSimLaneRuntime} from '../src/core/simLaneMain.js';
 
 test('production host offer reaches the main registry adapter and its revision-bound action returns to authority',async()=>{
  const host=createSimHost(),mainState=createGameState(816),mainBus=createBus(),posts=[];let receive,card,lane,adapter;
  const ctx={state:mainState,bus:mainBus,helpers:{},simLane:'worker'};
- const registry=createRegistry(ctx);ctx.registry=registry;
+ const registry=createPresentationRegistry(ctx);ctx.registry=registry;
  try{adapter=registry.get('borrowedVoicePrompt');assert.equal(adapter?.name,'borrowedVoicePrompt','main registry must retain the actual deck adapter');
  setPromptDeck({offerDecision(r){card=r;return true;},resolveDecision(){card=null;}});adapter.init(ctx);
  const scenarioContract=JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json',import.meta.url),'utf8'));

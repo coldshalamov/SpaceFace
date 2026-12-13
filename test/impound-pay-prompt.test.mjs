@@ -7,7 +7,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { custodyConsequences } from '../src/systems/custodyConsequences.js';
 import { economy } from '../src/systems/economy.js';
 import { heat } from '../src/systems/heat.js';
@@ -158,13 +158,13 @@ test('the deck verb emits law:impoundPay — the intent the engine always listen
 
 test('production wiring: the manifest materializes the adapter — a lookup-only row is dead', () => {
   const state = createGameState(7);
-  const registry = createRegistry({ state, bus: createBus(), helpers: {} });
+  const registry = createPresentationRegistry({ state, bus: createBus(), helpers: {} });
   // The entries table only feeds the lookup; PRODUCTION_INIT_ORDER decides what init() reaches.
   assert.ok(registry.systems.includes(impoundPayPrompt),
     'adapter must be in the manifest init order, not just the registry lookup');
   assert.equal(registry.get('impoundPayPrompt'), impoundPayPrompt);
   // Event-only like customsPrompt: subscribes at init, never ticks.
-  assert.ok(!registry.updateOrder.includes(impoundPayPrompt));
+  assert.ok(!registry.runtimeManifest.authoritativeUpdateOrderIds.includes(impoundPayPrompt.name));
 });
 
 test('end to end: arrive, choose pay, the engine charges the bill and releases the hull', () => {

@@ -71,6 +71,6 @@ test('sweepWindowRuntime stays executable behind the lazy full-registry boot bou
   const links = [...html.matchAll(/<link\s+[^>]*rel="modulepreload"[^>]*>/g)].map(match => match[0]);
   assert.equal(links.filter(link => link.includes('href="./src/systems/sweepWindowRuntime.js"')).length, 0,
     'lazy world runtime is not manually promoted into the eager preload block');
-  assert.equal(links.some(link => link.includes('href="./src/core/registry.js"')), false,
+  assert.equal(links.some(link => link.includes('href="./src/runtime/nodeSystemFactoryTable.js"')), false,
     'the full simulation registry remains outside the eager presentation boot wave');
 });

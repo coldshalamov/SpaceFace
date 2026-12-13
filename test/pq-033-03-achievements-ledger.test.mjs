@@ -2,6 +2,7 @@
 // the bag survives reload with unknown keys intact, two shells merge instead of clobbering, the
 // notice respects one voice, Crucible achievements come from the settled survivalRecords profile, and
 // the Steam mirror is idempotent. Headless; payload shapes are copied from the live emit sites.
+import { SYSTEM_DECLARATIONS } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -346,11 +347,8 @@ test('the ledger is meta state: read-only on GameState and outside the sim regis
   for (const [event, payload] of STREAM) h.bus.emit(event, payload);
   assert.equal(h.unlocks.length, STREAM_UNLOCKS.length, 'a frozen GameState is enough: the ledger never writes it');
 
-  const systemEntry = /systems\/achievements\.js|\[\s*'achievements'\s*,|'achievements'\s*[,\]]/;
-  const registry = readFileSync(path.join(ROOT, 'src', 'core', 'registry.js'), 'utf8');
-  assert.doesNotMatch(registry, systemEntry, 'no registry system, so no UPDATE_ORDER entry and no golden movement');
-  const manifest = readFileSync(path.join(ROOT, 'src', 'runtime', 'authoritativeSystemManifest.js'), 'utf8');
-  assert.doesNotMatch(manifest, systemEntry, 'not in the authoritative sim manifest');
+  assert.ok(!SYSTEM_DECLARATIONS.some(({ id, binding }) =>
+    id === 'achievements' || binding.module.endsWith('/achievements.js')));
   const ledgerSrc = readFileSync(path.join(ROOT, 'src', 'systems', 'achievements.js'), 'utf8');
   assert.doesNotMatch(ledgerSrc, /Math\.random/);
 

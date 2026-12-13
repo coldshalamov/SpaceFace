@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneRpc, laneSetMode, laneWriteSetting } from '../src/core/simLaneCommands.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
@@ -33,7 +33,7 @@ async function fixture(t) {
   const connections = [];
   bus.on('gamepad:connected', event => connections.push(event));
   const ctx = { state: mainState, bus, helpers: {}, simLane: 'worker' };
-  const registry = createRegistry(ctx);
+  const registry = createPresentationRegistry(ctx);
   ctx.registry = registry;
   const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
   let deliver, finish;

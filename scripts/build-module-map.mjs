@@ -11,7 +11,7 @@ const SOURCE_EXT = new Set(['.js', '.mjs', '.cjs']);
 // Folders without their own agent note still have one principal implementation file. This table
 // chooses that file only; the purpose sentence is still read out of the file itself.
 const PRINCIPAL_FILE = new Map(Object.entries({
-  features: 'proExperienceSystems.js',
+  features: 'proExperiencesBrowser.js',
   gallery: 'orbital/live.js',
   law: 'authorityResponse.js',
   matter: 'aggregateCapture.js',

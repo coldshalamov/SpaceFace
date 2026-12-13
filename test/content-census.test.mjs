@@ -190,7 +190,7 @@ test('census evidence separates declaration, import, and runtime reachability fr
     census.categories.localizedEnUsEntries.evidence.runtimeReachable.sources,
     [
       'src/main.js',
-      'src/core/registry.js',
+      'src/core/wholeSimBrowserWorker.js',
       'src/ui/uiRoot.js',
       'src/ui/hud.js',
       'src/ui/localizedCoreCopy.js',
@@ -199,7 +199,7 @@ test('census evidence separates declaration, import, and runtime reachability fr
   );
   assert.deepEqual(
     census.categories.zones.evidence.runtimeReachable.sources,
-    ['src/main.js', 'src/core/registry.js', 'src/systems/world.js'],
+    ['src/main.js', 'src/core/wholeSimBrowserWorker.js', 'src/systems/world.js'],
   );
 });
 

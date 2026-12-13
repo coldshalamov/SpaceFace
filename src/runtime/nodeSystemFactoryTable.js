@@ -1,11 +1,14 @@
-// Node-safe production system factory table (H4).
-// Materializes the authoritative production manifest without presentation platform systems
-// (render/vfx/feel/audio/ui). Avoids the browser registry path (Three.js).
+// Static worker/Node bindings. The defaults construct a fresh tactical brain and
+// a campaign-only chronicler for each runtime. Slots can be supplied by the host.
+import { isRunSealed } from '../core/runSeal.js';
+import { PRODUCTION_ENEMY_MIND_CONFIG } from '../systems/tacticalAI.js';
 
-import { isWorkerLaneSystemId } from './authoritativeSystemManifest.js';
-import { createProExperienceSystemEntries } from '../features/proExperienceSystems.js';
+// <generated:system-bindings>
+// Generated from src/sim/schedule.js by scripts/generate-system-bindings.mjs.
 import { core } from '../core/coreSystem.js';
 import { runSession } from '../systems/runSession.js';
+import { survivalWave } from '../systems/survivalWave.js';
+import { survivalRewards } from '../systems/survivalRewards.js';
 import { survivalDraft } from '../systems/survivalDraft.js';
 import { survivalResults } from '../systems/survivalResults.js';
 import { killReplay } from '../systems/killReplay.js';
@@ -15,114 +18,84 @@ import { survivalAnnounce } from '../systems/survivalAnnounce.js';
 import { survivalArena } from '../systems/survivalArena.js';
 import { swarmArena } from '../systems/swarmArena.js';
 import { swarmFortify } from '../systems/swarmFortify.js';
-import { heroManeuvers } from '../systems/heroManeuvers.js';
 import { swarmSupply } from '../systems/swarmSupply.js';
 import { swarmDrops } from '../systems/swarmDrops.js';
 import { swarmChain } from '../systems/swarmChain.js';
 import { swarmJuice } from '../systems/swarmJuice.js';
-import { heroBeat } from '../systems/heroBeat.js';
 import { swarmElites } from '../systems/swarmElites.js';
 import { swarmCourseTwists } from '../systems/swarmCourseTwists.js';
-import { swarmBossTricks } from '../systems/swarmBossTricks.js';
-import { survivalRewards } from '../systems/survivalRewards.js';
-import { survivalWave } from '../systems/survivalWave.js';
 import { survivalRun } from '../systems/survivalRun.js';
-import { physics } from '../core/physics.js';
-import { orbitalGallery } from '../gallery/orbital/system.js';
-import { createKineticLeague } from '../sports/kineticLeague/system.js';
-import { reactiveMatter } from '../systems/reactiveMatter.js';
-import { spectrum } from '../systems/spectrum/index.js';
-import { createLiveMercyServiceSystem } from '../response/mercyService/live.js';
-import { createWreckCourtSystem } from '../systems/wreckCourt.js';
+import { voiceArbiter } from '../ui/voiceArbiter.js';
 import { input } from '../systems/input.js';
 import { autoTargetAssist } from '../systems/autoTargetAssist.js';
 import { flybyFocus } from '../systems/flybyFocus.js';
+import { telekinesis } from '../systems/telekinesis.js';
+import { cloak } from '../systems/cloak.js';
 import { scanner } from '../systems/scanner.js';
-import { mines } from '../systems/mines.js';
-import { bombs } from '../systems/bombs.js';
-import { dockingCorridor } from '../systems/dockingCorridor.js';
-import { latchNine } from '../systems/latchNine.js';
-import { scissorwake } from '../systems/scissorwake.js';
-import { tallyThree } from '../systems/tallyThree.js';
-import { lastShift } from '../systems/lastShift.js';
-import { redKite } from '../systems/redKite.js';
-import { sableVenn } from '../systems/sableVenn.js';
-import { ilexArk } from '../systems/ilexArk.js';
-import { kilnback } from '../systems/kilnback.js';
-import { mothlight } from '../systems/mothlight.js';
-import { palletJack } from '../systems/palletJack.js';
-import { secondRinse } from '../systems/secondRinse.js';
-import { towlineTable } from '../systems/towlineTable.js';
-import { borrowedVoice } from '../systems/borrowedVoice.js';
-import { borrowedSun } from '../systems/borrowedSun.js';
+import { spectrum } from '../systems/spectrum/index.js';
 import { scanReveal } from '../systems/scanReveal.js';
 import { buildIdentity } from '../systems/buildIdentity.js';
 import { lawSecurity } from '../systems/lawSecurity.js';
 import { pirateDisguise } from '../systems/pirateDisguise.js';
 import { pirateParley } from '../systems/pirateParley.js';
 import { pirateDisengage } from '../systems/pirateDisengage.js';
-import { surrenderRecovery } from '../systems/surrenderRecovery.js';
-import { shipjack } from '../systems/shipjack.js';
-import { custodyConsequences } from '../systems/custodyConsequences.js';
 import { aceMemory } from '../systems/aceMemory.js';
 import { barkDirector } from '../systems/barkDirector.js';
+import { createTacticalAISystem } from '../systems/tacticalAI.js';
+import { dockingCorridor } from '../systems/dockingCorridor.js';
+import { physics } from '../core/physics.js';
+import { latchNine } from '../systems/latchNine.js';
 import { aiPorts } from '../systems/aiPorts.js';
-import { createTacticalAISystem, PRODUCTION_ENEMY_MIND_CONFIG } from '../systems/tacticalAI.js';
+import { reactiveMatter } from '../systems/reactiveMatter.js';
+import { orbitalGallery } from '../gallery/orbital/system.js';
+import { createKineticLeague } from '../sports/kineticLeague/system.js';
+import { tumbleStates } from '../systems/tumbleStates.js';
+import { collisionConsequences } from '../systems/collisionConsequences.js';
+import { stuntGrammar } from '../systems/stuntGrammar.js';
 import { aiEncounter } from '../systems/aiEncounter.js';
 import { actions } from '../systems/actions.js';
+import { heroManeuvers } from '../systems/heroManeuvers.js';
 import { flightV3 } from '../systems/flightV3.js';
 import { cruise } from '../systems/cruise.js';
 import { weapons } from '../systems/weapons.js';
 import { countermeasures } from '../systems/countermeasures.js';
+import { impulseCharges } from '../systems/impulseCharges.js';
+import { hullBurst } from '../systems/hullBurst.js';
+import { mines } from '../systems/mines.js';
+import { bombs } from '../systems/bombs.js';
+import { emergentPrimitives } from '../systems/emergentPrimitives.js';
+import { environmentMaterials } from '../systems/environmentMaterials.js';
+import { massSeed } from '../systems/massSeed.js';
+import { uniqueLootAbilities } from '../systems/uniqueLootAbilities.js';
+import { fields } from '../systems/fields.js';
+import { createStormChaseSystem } from '../features/stormChase/index.js';
+import { gyreSnare } from '../systems/gyreSnare.js';
+import { shieldPylons } from '../systems/shieldPylons.js';
+import { environmentalMachinery } from '../systems/environmentalMachinery.js';
+import { planetRuntime } from '../systems/planetRuntime.js';
 import { combat } from '../systems/combat.js';
 import { combatOutcome } from '../systems/combatOutcome.js';
 import { aftermathWrecks } from '../systems/aftermathWrecks.js';
 import { dyingHull } from '../systems/dyingHull.js';
+import { capitalBossEncounters } from '../systems/capitalBossRuntime.js';
+import { swarmBossTricks } from '../systems/swarmBossTricks.js';
 import { uniqueWrecks } from '../systems/uniqueWrecks.js';
-import { uniqueLootAbilities } from '../systems/uniqueLootAbilities.js';
 import { titlesSystem } from '../systems/titles.js';
 import { wingMorale } from '../systems/wingMorale.js';
 import { tetherGameplay } from '../systems/tetherGameplay.js';
+import { heroBeat } from '../systems/heroBeat.js';
+import { surrenderRecovery } from '../systems/surrenderRecovery.js';
+import { shipjack } from '../systems/shipjack.js';
+import { custodyConsequences } from '../systems/custodyConsequences.js';
+import { createLiveMercyServiceSystem } from '../response/mercyService/live.js';
+import { createWreckCourtSystem } from '../systems/wreckCourt.js';
 import { masslineTelemetry } from '../systems/masslineTelemetry.js';
 import { masslineThreats } from '../systems/masslineThreats.js';
 import { masslineImpacts } from '../systems/masslineImpacts.js';
 import { masslineSnares } from '../systems/masslineSnares.js';
-import { impulseCharges } from '../systems/impulseCharges.js';
-import { hullBurst } from '../systems/hullBurst.js';
-import { massSeed } from '../systems/massSeed.js';
-import { fields } from '../systems/fields.js';
-import { gyreSnare } from '../systems/gyreSnare.js';
-import { shieldPylons } from '../systems/shieldPylons.js';
-import { emergentPrimitives } from '../systems/emergentPrimitives.js';
-import { environmentMaterials } from '../systems/environmentMaterials.js';
-import { environmentalMachinery } from '../systems/environmentalMachinery.js';
-import { planetRuntime } from '../systems/planetRuntime.js';
 import { masslineThrow } from '../systems/masslineThrow.js';
-import { telekinesis } from '../systems/telekinesis.js';
-import { tumbleStates } from '../systems/tumbleStates.js';
-import { collisionConsequences } from '../systems/collisionConsequences.js';
-import { stuntGrammar } from '../systems/stuntGrammar.js';
 import { masslineImpactDamage } from '../systems/masslineImpactDamage.js';
-import { cloak } from '../systems/cloak.js';
 import { lootShards } from '../systems/lootShards.js';
-import { terrainAnchors } from '../systems/terrainAnchors.js';
-import { jettisonImpulse } from '../systems/jettisonImpulse.js';
-import { volatileExposure } from '../systems/volatileExposure.js';
-import { mining } from '../systems/mining.js';
-import { fieldDepletion } from '../systems/fieldDepletion.js';
-import { cargo } from '../systems/cargo.js';
-import { fragileCargo } from '../systems/fragileCargo.js';
-import { economy } from '../systems/economy.js';
-import { automation } from '../systems/automation.js';
-import { asteroidSites } from '../systems/asteroidSites.js';
-import { asteroidFormations } from '../systems/asteroidFormations.js';
-import { wingmen } from '../systems/wingmen.js';
-import { world } from '../systems/world.js';
-import { heistFacilities } from '../systems/heistFacilities.js';
-import { routeFollower } from '../systems/routeFollower.js';
-import { travelLanes } from '../systems/travelLanes.js';
-import { factions } from '../systems/factions.js';
-import { sectorSim } from '../systems/sectorSim.js';
 import { understoryGardens } from '../systems/faction_understory.js';
 import { fulfillmentRoutes } from '../systems/faction_fulfillment.js';
 import { pitbornCull } from '../systems/faction_pitborn.js';
@@ -131,55 +104,53 @@ import { archiveRedaction } from '../systems/faction_archive.js';
 import { choirResonance } from '../systems/faction_choir.js';
 import { vergeCourt } from '../systems/faction_verge.js';
 import { frontierHomesteads } from '../systems/faction_frontier.js';
-import { massSignature } from '../systems/massSignature.js';
-import { factionConcord } from '../systems/faction_concord.js';
-import { factionMeridian } from '../systems/faction_meridian.js';
-import { factionHelix } from '../systems/faction_helix.js';
-import { factionDrift } from '../systems/faction_drift.js';
-import { lineHeads } from '../systems/lineHeads.js';
-import { npcJobsRuntime } from '../systems/npcJobsRuntime.js';
-import { missions } from '../systems/missions.js';
-import { careerContracts } from '../systems/careerContracts.js';
-import { postEndingReplay } from '../systems/postEndingReplay.js';
-import { economyContracts } from '../systems/economyContracts.js';
-import { careerOrigins } from '../careers/origins/careerOrigins.js';
-import { careerLadders } from '../careers/ladders/careerLadders.js';
-import { liveCareerLadderBranches } from '../careers/ladders/liveCareerLadderBranches.js';
-import { story } from '../systems/story.js';
-import { scenarioRuntime } from '../systems/scenarioRuntime.js';
-import { presentationOrchestrator } from '../systems/presentationOrchestrator.js';
-import { presentationAdapters } from '../systems/presentationAdapters.js';
-import { ships } from '../systems/ships.js';
-import { crafting } from '../systems/crafting.js';
-import { heat } from '../systems/heat.js';
-import { traffic } from '../systems/traffic.js';
-import { drill } from '../systems/drill.js';
+import { terrainAnchors } from '../systems/terrainAnchors.js';
+import { jettisonImpulse } from '../systems/jettisonImpulse.js';
+import { volatileExposure } from '../systems/volatileExposure.js';
+import { mining } from '../systems/mining.js';
+import { fieldDepletion } from '../systems/fieldDepletion.js';
+import { cargo } from '../systems/cargo.js';
+import { fragileCargo } from '../systems/fragileCargo.js';
+import { moistureLoss } from '../systems/moistureLoss.js';
+import { economy } from '../systems/economy.js';
+import { automation } from '../systems/automation.js';
+import { asteroidSites } from '../systems/asteroidSites.js';
+import { createIndustrialDisastersSystem } from '../features/industrialDisasters/runtime.js';
+import { asteroidFormations } from '../systems/asteroidFormations.js';
+import { wingmen } from '../systems/wingmen.js';
 import { intervention } from '../systems/intervention.js';
-import { claims } from '../systems/claims.js';
-import { longBerth } from '../systems/longBerth.js';
-import { crew } from '../systems/crew.js';
-import { beacons } from '../systems/beacons.js';
-import { onboarding } from '../systems/onboarding.js';
+import { lossLedger } from '../systems/lossLedger.js';
+import { provenanceLedger } from '../systems/provenanceLedger.js';
+import { createChronicler } from '../systems/chronicler.js';
+import { factionPresence } from '../systems/factionPresence.js';
 import { spawnBudget } from '../systems/spawnBudget.js';
+import { world } from '../systems/world.js';
+import { heistFacilities } from '../systems/heistFacilities.js';
 import { regionalEcology } from '../systems/regionalEcology.js';
 import { tensionDirector } from '../systems/tensionDirector.js';
+import { createDerelictExpeditionSystem } from '../features/derelictExpedition/runtime.js';
 import { encounterDirector } from '../systems/encounterDirector.js';
+import { createConvoyRaidProductionSystem } from '../features/convoyRaid/production.js';
+import { createTowjawSystem } from '../features/towjaw/index.js';
+import { createKineticCatalystsRuntime } from '../features/kineticCatalysts/runtime.js';
 import { rockCore } from '../systems/rockCore.js';
+import { scissorwake } from '../systems/scissorwake.js';
 import { nemesis } from '../systems/nemesis.js';
 import { nemesisEncounter } from '../systems/nemesisEncounter.js';
 import { nemesisSignals } from '../systems/nemesisSignals.js';
-import { capitalBossEncounters } from '../systems/capitalBossRuntime.js';
-import { createConvoyRaidProductionSystem } from '../features/convoyRaid/production.js';
-import { createTowjawSystem } from '../features/towjaw/index.js'; // PORT-PRO-FIVE TOWJAW
-import { createDerelictExpeditionSystem } from '../features/derelictExpedition/runtime.js'; // PORT-PRO-FIVE BLACKBOX RUNS
-import { createStormChaseSystem } from '../features/stormChase/index.js'; // PORT-PRO-FIVE GLASSWAKE
-import { createKineticCatalystsRuntime } from '../features/kineticCatalysts/runtime.js'; // PORT-PRO-FIVE KINETIC CATALYSTS
-import { createChronicler } from '../systems/chronicler.js';
-import { isRunSealed } from '../core/runSeal.js';
+import { routeFollower } from '../systems/routeFollower.js';
+import { travelLanes } from '../systems/travelLanes.js';
 import { livingPoiBehaviors } from '../systems/livingPoiBehaviors.js';
 import { pirateRumor } from '../systems/pirateRumor.js';
 import { ambushSignatures } from '../systems/ambushSignatures.js';
 import { bountyHunt } from '../systems/bountyHunt.js';
+import { stationSideEventDirector } from '../systems/stationSideEventDirector.js';
+import { stationContacts } from '../systems/stationContacts.js';
+import { stationContactLoadBoundary } from '../systems/stationContactLoadBoundary.js';
+import { stationServices } from '../systems/stationServices.js';
+import { stationParts } from '../systems/stationParts.js';
+import { difficultyDirector } from '../systems/difficultyDirector.js';
+import { gateControlDirector } from '../systems/gateControlDirector.js';
 import { morrow } from '../systems/morrow.js';
 import { vesper } from '../systems/vesper.js';
 import { bracket } from '../systems/bracket.js';
@@ -190,13 +161,24 @@ import { ruckus } from '../systems/ruckus.js';
 import { ruud } from '../systems/ruud.js';
 import { docket } from '../systems/docket.js';
 import { wexTicket } from '../systems/wexTicket.js';
-import { moistureLoss } from '../systems/moistureLoss.js';
+import { salvage } from '../systems/salvage.js';
+import { tallyThree } from '../systems/tallyThree.js';
+import { lastShift } from '../systems/lastShift.js';
+import { redKite } from '../systems/redKite.js';
+import { sableVenn } from '../systems/sableVenn.js';
+import { ilexArk } from '../systems/ilexArk.js';
+import { kilnback } from '../systems/kilnback.js';
+import { mothlight } from '../systems/mothlight.js';
+import { palletJack } from '../systems/palletJack.js';
+import { secondRinse } from '../systems/secondRinse.js';
+import { lossInvestigation } from '../systems/lossInvestigation.js';
+import { salvageActions } from '../systems/salvageActions.js';
+import { survivorPod } from '../systems/survivorPod.js';
 import { rookBooth } from '../systems/rookBooth.js';
 import { kesslerScale } from '../systems/kesslerScale.js';
 import { furnaceIntake } from '../systems/furnaceIntake.js';
 import { gateThreeWeir } from '../systems/gateThreeWeir.js';
 import { slateColumn } from '../systems/slateColumn.js';
-import { varianceAdjustmentBerth } from '../systems/varianceAdjustmentBerth.js';
 import { bouncer } from '../systems/bouncer.js';
 import { receipt } from '../systems/receipt.js';
 import { mop } from '../systems/mop.js';
@@ -209,13 +191,58 @@ import { holdfast } from '../systems/holdfast.js';
 import { bellhop } from '../systems/bellhop.js';
 import { practiceYard } from '../systems/practiceYard.js';
 import { gravedigger } from '../systems/gravedigger.js';
-import { salvage } from '../systems/salvage.js';
-import { voiceArbiter } from '../ui/voiceArbiter.js';
+import { recoveryEncounter } from '../systems/recoveryEncounter.js';
+import { factions } from '../systems/factions.js';
+import { massSignature } from '../systems/massSignature.js';
+import { factionConcord } from '../systems/faction_concord.js';
+import { factionMeridian } from '../systems/faction_meridian.js';
+import { factionHelix } from '../systems/faction_helix.js';
+import { factionDrift } from '../systems/faction_drift.js';
+import { lineHeads } from '../systems/lineHeads.js';
+import { sectorSim } from '../systems/sectorSim.js';
+import { towlineTable } from '../systems/towlineTable.js';
+import { createShipbreakingYard } from '../features/shipbreakingYard/integration.js';
+import { createRigWorkshopSystem } from '../features/rigWorkshop/integration.js';
+import { createSalvageTenderSystem } from '../features/salvageTender/runtime.js';
+import { createCinderglassJobSystem } from '../features/cinderglassJob/runtime.js';
+import { createCounterweightCircuitSystem } from '../features/counterweightCircuit/runtime.js';
+import { createBreakwaterSpurSystem } from '../features/breakwaterSpur/runtime.js';
+import { borrowedSun } from '../systems/borrowedSun.js';
+import { borrowedVoice } from '../systems/borrowedVoice.js';
+import { salvageOutfits } from '../features/salvageOutfits/index.js';
+import { npcJobsRuntime } from '../systems/npcJobsRuntime.js';
+import { careerOrigins } from '../careers/origins/careerOrigins.js';
+import { careerLadders } from '../careers/ladders/careerLadders.js';
+import { liveCareerLadderBranches } from '../careers/ladders/liveCareerLadderBranches.js';
+import { missions } from '../systems/missions.js';
+import { careerContracts } from '../systems/careerContracts.js';
+import { economyContracts } from '../systems/economyContracts.js';
+import { postEndingReplay } from '../systems/postEndingReplay.js';
+import { story } from '../systems/story.js';
+import { scenarioRuntime } from '../systems/scenarioRuntime.js';
+import { presentationOrchestrator } from '../systems/presentationOrchestrator.js';
+import { presentationAdapters } from '../systems/presentationAdapters.js';
+import { ships } from '../systems/ships.js';
+import { crafting } from '../systems/crafting.js';
+import { heat } from '../systems/heat.js';
+import { traffic } from '../systems/traffic.js';
+import { varianceAdjustmentBerth } from '../systems/varianceAdjustmentBerth.js';
+import { drill } from '../systems/drill.js';
+import { claims } from '../systems/claims.js';
+import { beacons } from '../systems/beacons.js';
+import { bandRadio } from '../systems/bandRadio.js';
+import { plantsRuntime } from '../systems/plants/plantsRuntime.js';
+import { v2FlavorRuntime } from '../systems/v2FlavorRuntime.js';
+import { longBerth } from '../systems/longBerth.js';
+import { crew } from '../systems/crew.js';
+import { onboarding } from '../systems/onboarding.js';
 import { stationBroadcast } from '../systems/stationBroadcast.js';
 import { hazardHints } from '../data/hazardLanguage.js';
 import { noFireAdvisory } from '../data/stationBubbles.js';
 import { bulkHaulTag } from '../ui/prompts/bulkHaulTag.js';
 import { customsPrompt } from '../ui/customsPrompt.js';
+import { deedRecord } from '../systems/deedRecord.js';
+import { historyWear } from '../systems/historyWear.js';
 import { contractClausesSystem } from '../systems/contractClauses.js';
 import { moralTrapSystem } from '../systems/moralTrap.js';
 import { moralMemorySystem } from '../systems/moralMemory.js';
@@ -225,10 +252,10 @@ import { special500Question } from '../systems/special500Question.js';
 import { special500Invoice } from '../systems/special500Invoice.js';
 import { special500PortraitBuoys } from '../systems/special500PortraitBuoys.js';
 import { special500Sommelier } from '../systems/special500Sommelier.js';
-import { special500DockLedger } from '../systems/special500DockLedger.js';   // batch 18 counter legs: the per-station dock counter
-import { special500HullLog } from '../systems/special500HullLog.js';         // batch 18 counter legs: the player-hull log
-import { special500ReadEverything } from '../systems/special500ReadEverything.js'; // batch 18 counter leg: SP2-188's run-end chain
-import { special500CollectiveHours } from '../systems/special500CollectiveHours.js'; // batch 18 counter leg: SP1-173's tally
+import { special500DockLedger } from '../systems/special500DockLedger.js';
+import { special500HullLog } from '../systems/special500HullLog.js';
+import { special500ReadEverything } from '../systems/special500ReadEverything.js';
+import { special500CollectiveHours } from '../systems/special500CollectiveHours.js';
 import { createSpecial500Confessional } from '../systems/special500Confessional.js';
 import { createSpecial500DeathBell } from '../systems/special500DeathBell.js';
 import { createSpecial500ForgeKaraoke } from '../systems/special500ForgeKaraoke.js';
@@ -236,43 +263,12 @@ import { mail } from '../systems/mail.js';
 import { worldClock } from '../systems/worldClock.js';
 import { worldPressure } from '../systems/worldPressure.js';
 import { lineProgression } from '../systems/lineProgression.js';
-import { lossLedger } from '../systems/lossLedger.js';
-import { deedRecord } from '../systems/deedRecord.js';
-import { historyWear } from '../systems/historyWear.js';
-import { provenanceLedger } from '../systems/provenanceLedger.js';
-import { factionPresence } from '../systems/factionPresence.js';
-import { bandRadio } from '../systems/bandRadio.js';
-import { plantsRuntime } from '../systems/plants/plantsRuntime.js';
-import { v2FlavorRuntime } from '../systems/v2FlavorRuntime.js';
-import { lossInvestigation } from '../systems/lossInvestigation.js';
-import { salvageActions } from '../systems/salvageActions.js';
-import { survivorPod } from '../systems/survivorPod.js';
-import { recoveryEncounter } from '../systems/recoveryEncounter.js';
-import { stationSideEventDirector } from '../systems/stationSideEventDirector.js';
-import { stationServices } from '../systems/stationServices.js';
-import { stationParts } from '../systems/stationParts.js';
-import { difficultyDirector } from '../systems/difficultyDirector.js';
-import { stationContacts } from '../systems/stationContacts.js';
-import { stationContactLoadBoundary } from '../systems/stationContactLoadBoundary.js';
-import { gateControlDirector } from '../systems/gateControlDirector.js';
 import { save } from '../save/saveSystem.js';
 
-/**
- * Build a Map of system id → factory object for Node production-fidelity runs.
- * @param {{ aiSlot?: object, flightSlot?: object }} [options]
- */
-export function getNodeSystemFactoryTable(options = {}) {
-  const aiSlot = options.aiSlot
-    || createTacticalAISystem({ config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } });
-  const flightSlot = options.flightSlot || flightV3;
-
-  // Genie 01: campaign-gated world memory, one instance per Node registry (mirrors registry.js).
-  const chronicler = createChronicler({
-    shouldObserve: (state) => !isRunSealed(state),
-  });
-
-  /** @type {Array<[string, object]>} */
-  const entries = [
+function createEntries(options) {
+  const tacticalOptions = { config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } };
+  const campaignOptions = { shouldObserve: state => !isRunSealed(state) };
+  return [
     ['core', core],
     ['runSession', runSession],
     ['survivalWave', survivalWave],
@@ -286,18 +282,12 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['survivalArena', survivalArena],
     ['swarmArena', swarmArena],
     ['swarmFortify', swarmFortify],
-    ['heroManeuvers', heroManeuvers],
     ['swarmSupply', swarmSupply],
     ['swarmDrops', swarmDrops],
     ['swarmChain', swarmChain],
-    // HUD listeners live in presentationRegistry. The worker owns only the detector.
     ['swarmJuice', swarmJuice],
-    ['heroBeat', heroBeat],
-    // swarmElites is nodeSafe (sim-phase Threat/affix/perk runtime, SWARM-06) — without a row
-    // every Node production-fidelity boot throws "missing system swarmElites for init order".
     ['swarmElites', swarmElites],
     ['swarmCourseTwists', swarmCourseTwists],
-    ['swarmBossTricks', swarmBossTricks],
     ['survivalRun', survivalRun],
     ['voiceArbiter', voiceArbiter],
     ['input', input],
@@ -315,19 +305,21 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['pirateDisengage', pirateDisengage],
     ['aceMemory', aceMemory],
     ['barkDirector', barkDirector],
+    ['aiSlot', options.aiSlot || createTacticalAISystem(tacticalOptions)],
     ['dockingCorridor', dockingCorridor],
     ['physics', physics],
+    ['latchNine', latchNine],
+    ['aiPorts', aiPorts],
     ['reactiveMatter', reactiveMatter],
     ['orbitalGallery', orbitalGallery],
     ['kineticLeague', createKineticLeague()],
-    ['mercyService', createLiveMercyServiceSystem()],
-    ['wreckCourt', createWreckCourtSystem()],
-    ['aiPorts', aiPorts],
     ['tumbleStates', tumbleStates],
     ['collisionConsequences', collisionConsequences],
     ['stuntGrammar', stuntGrammar],
     ['aiEncounter', aiEncounter],
     ['actions', actions],
+    ['heroManeuvers', heroManeuvers],
+    ['flightSlot', options.flightSlot || flightV3],
     ['cruise', cruise],
     ['weapons', weapons],
     ['countermeasures', countermeasures],
@@ -335,52 +327,32 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['hullBurst', hullBurst],
     ['mines', mines],
     ['bombs', bombs],
+    ['emergentPrimitives', emergentPrimitives],
+    ['environmentMaterials', environmentMaterials],
     ['massSeed', massSeed],
     ['uniqueLootAbilities', uniqueLootAbilities],
     ['fields', fields],
+    ['stormChase', createStormChaseSystem()],
     ['gyreSnare', gyreSnare],
     ['shieldPylons', shieldPylons],
-    ['latchNine', latchNine],
-    ['scissorwake', scissorwake],
-    ['tallyThree', tallyThree],
-    ['lastShift', lastShift],
-    ['redKite', redKite],
-    ['sableVenn', sableVenn],
-    ['ilexArk', ilexArk],
-    ['kilnback', kilnback],
-    ['mothlight', mothlight],
-    ['palletJack', palletJack],
-    ['secondRinse', secondRinse],
-    ['towlineTable', towlineTable],
-    ['borrowedVoice', borrowedVoice],
-    ['borrowedSun', borrowedSun],
-    // Pro-experience owners (shipbreakingYard, rigWorkshop, salvageTender(+Prompt),
-    // salvageOutfits(+Prompt), industrialDisasters) — node-safe sim entries shared with
-    // the browser registry; shipbreakingYardBrowser stays browser-only by capability.
-    ...createProExperienceSystemEntries(),
-    ['emergentPrimitives', emergentPrimitives],
-    ['environmentMaterials', environmentMaterials],
     ['environmentalMachinery', environmentalMachinery],
     ['planetRuntime', planetRuntime],
     ['combat', combat],
     ['combatOutcome', combatOutcome],
     ['aftermathWrecks', aftermathWrecks],
     ['dyingHull', dyingHull],
-    // Packet 09: production construction lives in capitalBossRuntime (shared with the browser
-    // registry) so Node runs the identical observe/spawnWing ports.
     ['capitalBossEncounters', capitalBossEncounters],
-    ['convoyRaid', createConvoyRaidProductionSystem()],
-    ['towjaw', createTowjawSystem()],
-    ['derelictExpedition', createDerelictExpeditionSystem()],
-    ['stormChase', createStormChaseSystem()],
-    ['kineticCatalysts', createKineticCatalystsRuntime()],
+    ['swarmBossTricks', swarmBossTricks],
     ['uniqueWrecks', uniqueWrecks],
     ['titles', titlesSystem],
     ['wingMorale', wingMorale],
     ['tetherGameplay', tetherGameplay],
+    ['heroBeat', heroBeat],
     ['surrenderRecovery', surrenderRecovery],
     ['shipjack', shipjack],
     ['custodyConsequences', custodyConsequences],
+    ['mercyService', createLiveMercyServiceSystem()],
+    ['wreckCourt', createWreckCourtSystem()],
     ['masslineTelemetry', masslineTelemetry],
     ['masslineThreats', masslineThreats],
     ['masslineImpacts', masslineImpacts],
@@ -388,25 +360,6 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['masslineThrow', masslineThrow],
     ['masslineImpactDamage', masslineImpactDamage],
     ['lootShards', lootShards],
-    ['terrainAnchors', terrainAnchors],
-    ['jettisonImpulse', jettisonImpulse],
-    ['volatileExposure', volatileExposure],
-    ['mining', mining],
-    ['fieldDepletion', fieldDepletion],
-    ['cargo', cargo],
-    ['fragileCargo', fragileCargo],
-    ['economy', economy],
-    ['automation', automation],
-    ['asteroidSites', asteroidSites],
-    ['asteroidFormations', asteroidFormations],
-    ['wingmen', wingmen],
-    ['intervention', intervention],
-    ['lossLedger', lossLedger],
-    ['deedRecord', deedRecord],
-    ['historyWear', historyWear],
-    ['provenanceLedger', provenanceLedger],
-    ['chronicler', chronicler],
-    ['factionPresence', factionPresence],
     ['understoryGardens', understoryGardens],
     ['fulfillmentRoutes', fulfillmentRoutes],
     ['pitbornCull', pitbornCull],
@@ -415,19 +368,37 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['choirResonance', choirResonance],
     ['vergeCourt', vergeCourt],
     ['frontierHomesteads', frontierHomesteads],
-    ['massSignature', massSignature],
-    ['faction_concord', factionConcord],
-    ['faction_meridian', factionMeridian],
-    ['faction_helix', factionHelix],
-    ['faction_drift', factionDrift],
-    ['lineHeads', lineHeads],
+    ['terrainAnchors', terrainAnchors],
+    ['jettisonImpulse', jettisonImpulse],
+    ['volatileExposure', volatileExposure],
+    ['mining', mining],
+    ['fieldDepletion', fieldDepletion],
+    ['cargo', cargo],
+    ['fragileCargo', fragileCargo],
+    ['moistureLoss', moistureLoss],
+    ['economy', economy],
+    ['automation', automation],
+    ['asteroidSites', asteroidSites],
+    ['industrialDisasters', createIndustrialDisastersSystem()],
+    ['asteroidFormations', asteroidFormations],
+    ['wingmen', wingmen],
+    ['intervention', intervention],
+    ['lossLedger', lossLedger],
+    ['provenanceLedger', provenanceLedger],
+    ['chronicler', createChronicler(campaignOptions)],
+    ['factionPresence', factionPresence],
     ['spawnBudget', spawnBudget],
     ['world', world],
     ['heistFacilities', heistFacilities],
     ['regionalEcology', regionalEcology],
     ['tensionDirector', tensionDirector],
+    ['derelictExpedition', createDerelictExpeditionSystem()],
     ['encounterDirector', encounterDirector],
+    ['convoyRaid', createConvoyRaidProductionSystem()],
+    ['towjaw', createTowjawSystem()],
+    ['kineticCatalysts', createKineticCatalystsRuntime()],
     ['rockCore', rockCore],
+    ['scissorwake', scissorwake],
     ['nemesis', nemesis],
     ['nemesisEncounter', nemesisEncounter],
     ['nemesisSignals', nemesisSignals],
@@ -438,11 +409,11 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['ambushSignatures', ambushSignatures],
     ['bountyHunt', bountyHunt],
     ['stationSideEventDirector', stationSideEventDirector],
+    ['stationContacts', stationContacts],
+    ['stationContactLoadBoundary', stationContactLoadBoundary],
     ['stationServices', stationServices],
     ['stationParts', stationParts],
     ['difficultyDirector', difficultyDirector],
-    ['stationContacts', stationContacts],
-    ['stationContactLoadBoundary', stationContactLoadBoundary],
     ['gateControlDirector', gateControlDirector],
     ['morrow', morrow],
     ['vesper', vesper],
@@ -454,7 +425,19 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['ruud', ruud],
     ['docket', docket],
     ['wexTicket', wexTicket],
-    ['moistureLoss', moistureLoss],
+    ['salvage', salvage],
+    ['tallyThree', tallyThree],
+    ['lastShift', lastShift],
+    ['redKite', redKite],
+    ['sableVenn', sableVenn],
+    ['ilexArk', ilexArk],
+    ['kilnback', kilnback],
+    ['mothlight', mothlight],
+    ['palletJack', palletJack],
+    ['secondRinse', secondRinse],
+    ['lossInvestigation', lossInvestigation],
+    ['salvageActions', salvageActions],
+    ['survivorPod', survivorPod],
     ['rookBooth', rookBooth],
     ['kesslerScale', kesslerScale],
     ['furnaceIntake', furnaceIntake],
@@ -472,13 +455,25 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['bellhop', bellhop],
     ['practiceYard', practiceYard],
     ['gravedigger', gravedigger],
-    ['salvage', salvage],
-    ['lossInvestigation', lossInvestigation],
-    ['salvageActions', salvageActions],
-    ['survivorPod', survivorPod],
     ['recoveryEncounter', recoveryEncounter],
     ['factions', factions],
+    ['massSignature', massSignature],
+    ['faction_concord', factionConcord],
+    ['faction_meridian', factionMeridian],
+    ['faction_helix', factionHelix],
+    ['faction_drift', factionDrift],
+    ['lineHeads', lineHeads],
     ['sectorSim', sectorSim],
+    ['towlineTable', towlineTable],
+    ['shipbreakingYard', createShipbreakingYard()],
+    ['rigWorkshop', createRigWorkshopSystem()],
+    ['salvageTender', createSalvageTenderSystem()],
+    ['cinderglassJob', createCinderglassJobSystem()],
+    ['counterweightCircuit', createCounterweightCircuitSystem()],
+    ['breakwaterSpur', createBreakwaterSpurSystem()],
+    ['borrowedSun', borrowedSun],
+    ['borrowedVoice', borrowedVoice],
+    ['salvageOutfits', Object.create(salvageOutfits)],
     ['npcJobsRuntime', npcJobsRuntime],
     ['careerOrigins', careerOrigins],
     ['careerLadders', careerLadders],
@@ -498,18 +493,20 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['varianceAdjustmentBerth', varianceAdjustmentBerth],
     ['drill', drill],
     ['claims', claims],
-    ['longBerth', longBerth],
-    ['crew', crew],
     ['beacons', beacons],
     ['bandRadio', bandRadio],
     ['plants', plantsRuntime],
     ['v2FlavorRuntime', v2FlavorRuntime],
+    ['longBerth', longBerth],
+    ['crew', crew],
     ['onboarding', onboarding],
     ['stationBroadcast', stationBroadcast],
     ['hazardHints', hazardHints],
     ['noFireAdvisory', noFireAdvisory],
     ['bulkHaulTag', bulkHaulTag],
     ['customsPrompt', customsPrompt],
+    ['deedRecord', deedRecord],
+    ['historyWear', historyWear],
     ['contractClausesSystem', contractClausesSystem],
     ['moralTrapSystem', moralTrapSystem],
     ['moralMemory', moralMemorySystem],
@@ -532,23 +529,19 @@ export function getNodeSystemFactoryTable(options = {}) {
     ['lineProgression', lineProgression],
     ['save', save],
   ];
+}
+// </generated:system-bindings>
 
+/** @param {{ aiSlot?: object, flightSlot?: object }} [options] */
+export function getNodeSystemFactoryTable(options = {}) {
   const lookup = new Map();
-  for (const [id, system] of entries) {
-    if (!system) continue;
-    if (!isWorkerLaneSystemId(id) && id !== 'core') continue;
+  for (const [id, system] of createEntries(options)) {
     lookup.set(id, system);
-    if (typeof system.name === 'string' && system.name) lookup.set(system.name, system);
+    if (system.name) lookup.set(system.name, system);
   }
-  lookup.set('aiSlot', aiSlot);
-  lookup.set('flightSlot', flightSlot);
-  lookup.set('ai', aiSlot);
-  lookup.set('flight', flightSlot);
-  if (aiSlot && aiSlot.name) lookup.set(aiSlot.name, aiSlot);
-  if (flightSlot && flightSlot.name) lookup.set(flightSlot.name, flightSlot);
+  lookup.set('ai', lookup.get('aiSlot'));
+  lookup.set('flight', lookup.get('flightSlot'));
   return lookup;
 }
 
-export function createNodeProductionSystemLookup(options = {}) {
-  return getNodeSystemFactoryTable(options);
-}
+export { getNodeSystemFactoryTable as createNodeProductionSystemLookup };

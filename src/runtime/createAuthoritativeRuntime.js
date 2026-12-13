@@ -62,7 +62,7 @@ export function createAuthoritativeRuntime(options = {}) {
   let systemLookup = options.systemLookup;
   let slots = options.slots || null;
   if (!explicit && !systemLookup && options.nodeSafeOnly === true) {
-    // Production Node defaults: tactical AI + flight V3 (same as browser createRegistry).
+    // The worker and Node use the same tactical AI and flight V3 defaults.
     systemLookup = getNodeSystemFactoryTable({
       aiSlot: slots && slots.aiSlot,
       flightSlot: slots && slots.flightSlot,
@@ -191,7 +191,10 @@ export function createAuthoritativeRuntime(options = {}) {
     },
     getSystem(name) {
       if (!sim) return null;
-      return sim.registry.get(name);
+      // The table maps slot, manifest and exported names to the same definition.
+      // Callers must always get the initialized instance forked by createSimulation.
+      const definition = systemLookup?.get?.(name);
+      return sim.registry.get(definition?.name || name);
     },
     getHelpers() {
       if (!sim) return null;

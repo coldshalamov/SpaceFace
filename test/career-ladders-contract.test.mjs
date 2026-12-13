@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { save } from '../src/save/saveSystem.js';
 import { MIGRATIONS, CURRENT_VERSION } from '../src/save/migrations.js';
 import {
@@ -584,25 +584,17 @@ test('full five-step ladder completion grants completion bonus intent once', () 
   assert.equal(completeGrants[0].payload.amount, 1000);
 });
 
-test('DEF-01: createRegistry systems + updateOrder place careerLadders after careerOrigins', () => {
-  const state = createGameState(1);
-  const bus = createBus();
-  const ctx = { state, bus, helpers: {}, registry: null };
-  const registry = createRegistry(ctx);
-  ctx.registry = registry;
+test('DEF-01: worker init and update order place careerLadders after careerOrigins', () => {
+  const { manifest } = createAuthoritativeRuntime({ nodeSafeOnly: true, createSimulation: false });
 
-  const systemNames = registry.systems.map((s) => s.name);
+  const systemNames = manifest.authoritativeSystems.map((s) => s.name);
   const oSys = systemNames.indexOf('careerOrigins');
   const lSys = systemNames.indexOf('careerLadders');
   assert.ok(oSys >= 0, 'careerOrigins in SYSTEMS');
   assert.ok(lSys >= 0, 'careerLadders in SYSTEMS');
   assert.ok(oSys < lSys, 'careerOrigins before careerLadders in SYSTEMS');
 
-  assert.equal(registry.get('careerOrigins').name, 'careerOrigins');
-  assert.equal(registry.get('careerLadders').name, 'careerLadders');
-
-  assert.ok(Array.isArray(registry.updateOrder), 'updateOrder exposed for behavioral order check');
-  const updateNames = registry.updateOrder.map((s) => s.name);
+  const updateNames = manifest.authoritativeUpdateOrder.map((s) => s.name);
   const oUp = updateNames.indexOf('careerOrigins');
   const lUp = updateNames.indexOf('careerLadders');
   assert.ok(oUp >= 0 && lUp >= 0, 'both in UPDATE_ORDER');

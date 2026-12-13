@@ -98,7 +98,7 @@ const validId = (value) => (typeof value === 'string' && value.length > 0 ? valu
 
 const DEFAULT_ROUTE_PREFIX = Object.freeze([
   'src/main.js',
-  'src/core/registry.js',
+  'src/core/wholeSimBrowserWorker.js',
 ]);
 
 function notAssessedEvidence(reason) {

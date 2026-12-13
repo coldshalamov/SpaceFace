@@ -7,7 +7,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve,dirname} from 'node:path';
 import assert from 'node:assert/strict';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const paths=['src/main.js','src/core/registry.js','src/core/newGameStartTransition.js',
+const paths=['src/main.js','src/runtime/presentationRegistry.js','src/core/newGameStartTransition.js',
 'src/core/bootScheduler.js','src/core/bootSystemInit.js','src/core/bootWork.js',
 'src/ui/loadingPresenter.js','src/ui/bootEntry.js','src/ui/loadingProgressModel.js',
 'src/ui/loadingProgressDriver.js',

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -189,16 +190,12 @@ function assertNoDomRequiredAndFallbackRoute() {
 }
 
 function assertSourceContracts() {
-  const registrySource = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
   const promptSource = readFileSync(new URL('../src/ui/prompts/bulkHaulTag.js', import.meta.url), 'utf8');
   const packageSource = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
   // Init/update membership is owned by the authoritative runtime manifest (not literal arrays).
   assert.match(packageSource, /"check:mining:bulk-guidance": "node scripts\/check-mining-bulk-guidance\.mjs"/,
     'package.json must expose the named T3-17 gate');
-  assert.match(registrySource, /import \{ bulkHaulTag \} from '\.\.\/ui\/prompts\/bulkHaulTag\.js';/,
-    'bulkHaulTag must be imported by the live registry');
-  assert.match(registrySource, /\['bulkHaulTag',\s*bulkHaulTag\]/,
-    'bulkHaulTag must be registered in the registry system lookup for init materialization');
+  assert.ok(isWorkerLaneSystemId('bulkHaulTag'));
   const bulkIdx = PRODUCTION_INIT_ORDER.indexOf('bulkHaulTag');
   assert.ok(bulkIdx >= 0, 'bulkHaulTag must be in production init order');
   const hazardIdx = PRODUCTION_INIT_ORDER.indexOf('hazardHints');

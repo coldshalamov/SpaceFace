@@ -45,7 +45,7 @@ test('L1: listSrcJsSourcePaths includes weapons.js and lab modules omitted from 
     'src/testing/lab/systemBundles.js',
     'src/testing/lab/entityProfiles.js',
     'src/runtime/nodeSystemFactoryTable.js',
-    'src/core/registry.js',
+    'src/sim/schedule.js',
   ];
   for (const p of required) {
     assert.ok(paths.includes(p), `missing from full src enumeration: ${p}`);

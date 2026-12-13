@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // BP-09.1 BUILD-ID backend contract.
+import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -152,11 +153,8 @@ function testPackageAndRegistryWiring() {
   assert.equal(pkg.scripts['check:build-identity'], 'node scripts/check-build-identity.mjs',
     'package exposes check:build-identity');
 
-  const registry = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
-  assert.match(registry, /import \{ buildIdentity \} from '\.\.\/systems\/buildIdentity\.js';/,
-    'registry imports buildIdentity system');
   const registryOrder = ['scanner', 'scanReveal', 'buildIdentity', 'pirateDisguise']
-    .map((name) => registry.indexOf(`['${name}',`));
+    .map(name => PRODUCTION_INIT_ORDER.indexOf(name));
   assert.ok(registryOrder.every((index) => index >= 0),
     'scanner, scanReveal, buildIdentity and pirateDisguise are all registered');
   assert.ok(

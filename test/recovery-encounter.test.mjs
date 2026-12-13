@@ -1,3 +1,4 @@
+import { PRODUCTION_INIT_ORDER } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -338,13 +339,12 @@ test('save sidecar preserves an in-progress decision and rebinds a new entity id
 test('save and registry wiring preserve semantic sidecars before world rebuild', () => {
   const saveSource = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
   const salvageSource = readFileSync(new URL('../src/systems/salvage.js', import.meta.url), 'utf8');
-  const registrySource = readFileSync(new URL('../src/core/registry.js', import.meta.url), 'utf8');
   assert.match(process.getBuiltinModule('fs').readFileSync(new URL('../src/save/sectionTable.js', import.meta.url), 'utf8'), /def\('recoveryEncounters', .*?save\._callSerialize\('recoveryEncounter'\)/);
   assert.match(saveSource, /this\._callDeserializeChunked\('recoveryEncounter',\s*data\.recoveryEncounters\)/);
   assert.match(salvageSource, /bus\.on\('save:restoring'/);
   assert.doesNotMatch(salvageSource, /bus\.on\('save:loaded'[\s\S]{0,180}salvage\.points\s*=\s*\[\]/);
   const registryOrder = ['salvageActions', 'survivorPod', 'recoveryEncounter', 'factions']
-    .map((name) => registrySource.indexOf(`['${name}', ${name}]`));
+    .map(name => PRODUCTION_INIT_ORDER.indexOf(name));
   assert.equal(registryOrder.every((index) => index >= 0), true, 'all recovery authorities are registered');
   assert.deepEqual([...registryOrder].sort((a, b) => a - b), registryOrder,
     'recovery authorities retain salvage -> survivor -> encounter -> faction settlement order');

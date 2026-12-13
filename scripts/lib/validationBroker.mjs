@@ -321,7 +321,8 @@ const REQUIRED_IDENTITY_DIGEST_KEYS = Object.freeze([
  * covered by the full-tree enumeration — not as the digest authority).
  */
 export const CANDIDATE_TRANSITIVE_SOURCE_PATHS = Object.freeze([
-  'src/core/registry.js',
+  'src/sim/schedule.js',
+  'src/runtime/presentationRegistry.js',
   'src/core/gameState.js',
   'src/core/sim.js',
   'src/core/loop.js',

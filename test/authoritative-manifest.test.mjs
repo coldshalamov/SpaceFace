@@ -1,16 +1,19 @@
-// Phase 2: one authoritative system manifest shared by createRegistry and createSimulation paths.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry, isMainLanePresentationSystemId } from '../src/core/registry.js';
+import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
+import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
+import { generateSystemBindings } from '../scripts/generate-system-bindings.mjs';
 import { createSimulation } from '../src/core/sim.js';
 import {
   PRESENTATION_PLATFORM_IDS,
   PRODUCTION_INIT_ORDER,
   PRODUCTION_UPDATE_ORDER,
-  getAuthoritativeInitOrder,
+  isMainLanePresentationSystemId,
+  isWorkerLaneSystemId,
   getSystemClock,
   getSystemCapability,
   isNodeSafeSystemId,
@@ -107,29 +110,42 @@ test('J6: production update order is a subset of init order', () => {
   assert.deepEqual(missing, [], `update systems missing from init: ${missing.join(', ')}`);
 });
 
-test('createRegistry materializes the production manifest system IDs and order', () => {
-  const state = createGameState(7);
-  const registry = createRegistry({ state, bus: createBus(), helpers: {} });
+test('static lane bindings are current and the schedule satisfies the live handoffs', () => {
+  generateSystemBindings({ check: true });
+});
 
-  assert.equal(registry.runtimeManifest.profileId, 'production');
-  assert.equal(registry.runtimeManifest.evidenceClass, 'production-manifest');
-  assert.deepEqual(
-    [...registry.runtimeManifest.authoritativeSystemIds],
-    [...PRODUCTION_INIT_ORDER],
-  );
-  assert.deepEqual(
-    [...registry.runtimeManifest.authoritativeUpdateOrderIds],
-    [...PRODUCTION_UPDATE_ORDER],
-  );
-  assert.equal(registry.systems.length, PRODUCTION_INIT_ORDER.length);
-  assert.equal(registry.updateOrder.length, PRODUCTION_UPDATE_ORDER.length);
+test('the worker initializes the filtered production order and steps the same instances', () => {
+  const runtime = createAuthoritativeRuntime({ seed: 7, nodeSafeOnly: true, stepMode: 'worker' });
+  try {
+    const { manifest } = runtime;
+    assert.equal(manifest.profileId, 'production');
+    assert.equal(manifest.evidenceClass, 'production-manifest');
+    assert.deepEqual(manifest.authoritativeSystemIds, PRODUCTION_INIT_ORDER.filter(isWorkerLaneSystemId));
+    assert.deepEqual(manifest.authoritativeUpdateOrderIds, PRODUCTION_UPDATE_ORDER.filter(isWorkerLaneSystemId));
+    for (const [i, id] of manifest.authoritativeSystemIds.entries()) {
+      assert.equal(runtime.getSystem(id)?.definition, manifest.authoritativeSystems[i], id);
+    }
+    for (const [i, id] of manifest.authoritativeUpdateOrderIds.entries()) {
+      assert.equal(runtime.getSystem(id)?.definition, manifest.authoritativeUpdateOrder[i], id);
+    }
+    assert.equal(runtime.getSystem('ai'), runtime.getSystem('tacticalAI'));
+    assert.equal(runtime.getSystem('flight'), runtime.getSystem('flightSlot'));
+    assert.equal(runtime.getSystem('moralTrap'), runtime.getSystem('moralTrapSystem'));
+    assert.equal(runtime.getSystem('masslineHud'), null);
+  } finally {
+    runtime.dispose();
+  }
+});
 
-  // Slot aliases still resolve.
-  assert.ok(registry.get('ai'));
-  assert.ok(registry.get('flight'));
-  assert.equal(registry.get('ai'), registry.get('aiSlot'));
-  assert.equal(registry.get('flight'), registry.get('flightSlot'));
-  assert.equal(registry.get('heistFacilities')?.name, 'heistFacilities');
+test('injected slots, aliases and per-runtime factories survive materialization', () => {
+  const aiSlot = { name: 'testBrain' }, flightSlot = { name: 'testFlight' };
+  const a = getNodeSystemFactoryTable({ aiSlot, flightSlot }), b = getNodeSystemFactoryTable();
+  for (const name of ['ai', 'aiSlot', 'testBrain']) assert.equal(a.get(name), aiSlot);
+  for (const name of ['flight', 'flightSlot', 'testFlight']) assert.equal(a.get(name), flightSlot);
+  for (const id of ['chronicler', 'shipbreakingYard', 'salvageOutfits', 'special500DeathBell']) {
+    assert.ok(a.has(id) && b.has(id));
+    assert.notEqual(a.get(id), b.get(id), id);
+  }
 });
 
 test('Node production resolve (nodeSafeOnly) shares feature values and authoritative ID order with browser path', () => {
@@ -162,30 +178,6 @@ test('Node production resolve (nodeSafeOnly) shares feature values and authorita
   assert.deepEqual([...nodePath.authoritativeUpdateOrderIds], [...browserUpdateGameplay]);
 });
 
-test('createRegistry (browser path) and resolveRuntimeManifest (Node path) agree on production identity', () => {
-  const state = createGameState(11);
-  const registry = createRegistry({
-    state,
-    bus: createBus(),
-    helpers: {},
-    // Do not re-seed MAPS for unrelated parallel tests in this file beyond this call.
-    applyRuntimeFeatures: true,
-  });
-  const nodeResolved = resolveRuntimeManifest({ profileId: 'production', nodeSafeOnly: true });
-
-  assert.equal(registry.runtimeManifest.profileId, nodeResolved.profileId);
-  assert.deepEqual(registry.runtimeManifest.features, nodeResolved.features);
-
-  // Authoritative worker-lane IDs (Node-safe minus main-lane presentation) match Node resolve.
-  const registryGameplayIds = registry.runtimeManifest.authoritativeSystemIds
-    .filter((id) => isNodeSafeSystemId(id) && !isMainLanePresentationSystemId(id));
-  assert.deepEqual([...registryGameplayIds], [...nodeResolved.authoritativeSystemIds]);
-
-  const registryUpdateGameplay = registry.runtimeManifest.authoritativeUpdateOrderIds
-    .filter((id) => isNodeSafeSystemId(id) && !isMainLanePresentationSystemId(id));
-  assert.deepEqual([...registryUpdateGameplay], [...nodeResolved.authoritativeUpdateOrderIds]);
-});
-
 test('manifest and profile fingerprints are stable', () => {
   const a = resolveRuntimeManifest({ profileId: 'production' });
   const b = resolveRuntimeManifest({ profileId: 'production' });
@@ -197,50 +189,9 @@ test('manifest and profile fingerprints are stable', () => {
   assert.equal(legacy.manifestHash, a.manifestHash, 'legacy47a id resolves to production for compatibility');
 });
 
-test('browser production system set is unchanged vs production manifest constants', () => {
-  const state = createGameState(13);
-  const registry = createRegistry({ state, bus: createBus(), helpers: {} });
-
-  // Full init list length and terminal platform systems preserved. 147 since PQ-146.02 registered
-  // the existing stuntGrammar observer so trick receipts reach titles and barks; 148 with the
-  // drift-bomb bay (one system, both orders); 150 with the station yard and the pacing director;
-  // 152 with the Chronicler and the tension director (genie packet returns); 155 with the
-  // nemesis packet (nemesis + nemesisEncounter + event-only nemesisSignals); 156 with packet 09's
-  // capitalBossEncounters (one system in both orders; score orders precede AI action consumption).
-  // 157 with emergentPrimitives (one system in both orders; reads chargeDetonate before it is consumed).
-  // 158 with the kill-replay ring (one system in both orders; records after the swarm chain).
-  // 159 with impoundPayPrompt (event-only prompt-deck adapter; init order only).
-  // 160 with moralTrapPrompt (same adapter posture; init order only).
-  // 161 with the kill-cam recorder (one system in both orders; reads poses after the
-  // kill-replay ring, writes only its own ring buffers).
-  // 162 with noFireAdvisory (one system in both orders; the no-fire ring watch — observer).
-  // 163 with wreckChoicePrompt (BP-01.1/PQ-138.04; event-only prompt-deck adapter).
-  // 164 with miningHud (INF lane): the mining instrument joins both orders beside the
-  // other DOM-guarded HUDs (massSeedHud/fieldHud/planetHud posture).
-  // 165 with hullBurst (hull-burst overhaul slice C; one system in both orders).
-  // 166 with morrow (fixed-step character owner before physics); 167 with vesper (same
-  // posture — one system in both orders, between morrow and physics). 168 with
-  // volatileExposure (NXB-008, beside jettisonImpulse in both orders).
-  // 169 with bracket (PR #210 — a third fixed-step character owner before physics).
-  // 171 with SWARM-02 juice pack — swarmJuice (arcade detector, after swarmChain) and
-  // swarmJuiceHud (DOM-guarded presenter, after survivalHud), one system in both orders each.
-  // 172 with ravel (PR #217 — fixed-step character owner after bracket, before physics).
-  // 173 with SWARM-06 swarmElites (the Threat/affix/perk runtime; one system in both orders,
-  // after swarmJuice so cohort stamps precede the HUDs' readout).
-  // 174 with solstice (SL-9 system owner, after ravel and before physics).
-  // 175 with rubric (HM-11 system owner, after solstice and before physics).
-  // 177 with the Gyre Snare pair — gyreSnare (the held-verb lash itself, between
-  // fields and physics), one system in both orders.
-  // 200 with secondRinse and ruud, each registered once in both orders.
-  assert.equal(registry.systems.length, PRODUCTION_INIT_ORDER.length);
-  const names = registry.systems.map((s) => s.name);
-  assert.ok(names.includes('render') || registry.runtimeManifest.authoritativeSystemIds.includes('render'));
-  assert.ok(registry.runtimeManifest.authoritativeSystemIds.includes('ui'));
-  assert.ok(registry.runtimeManifest.authoritativeSystemIds.includes('save'));
-
-  // Update order still has collisionConsequences between aiPorts and weapons (PQ-009 contract),
-  // and the crossing-line owner runs after impacts but before throw resolution.
-  const updates = registry.updateOrder.map((s) => s.name);
+test('the worker resolves control and line consequences in the same tick', () => {
+  const { manifest } = createAuthoritativeRuntime({ nodeSafeOnly: true, createSimulation: false });
+  const updates = manifest.authoritativeUpdateOrder.map(s => s.name);
   const consequenceIndex = updates.indexOf('collisionConsequences');
   assert.ok(consequenceIndex > updates.indexOf('aiPorts'));
   assert.ok(consequenceIndex < updates.indexOf('weapons'));
@@ -296,18 +247,14 @@ test('every production update-order system has exactly one declared clock', () =
   assert.deepEqual(violations, [], `clock declaration violations: ${violations.join('; ')}`);
 });
 
-test('every manifest id resolves to a real browser factory and only worker-lane ids to Node factories', async () => {
-  // Regression: 0a59973d4e referenced ids/constants with no module on master and crashed boot.
-  // The browser lookup must materialize ALL IDs. The Node table intentionally excludes
-  // main-realm HUD adapters as well as the five presentation platform systems.
-  const registry = createRegistry({ state: createGameState(17), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
-  const browserTable = new Map(registry.runtimeManifest.authoritativeSystemIds.map((id, index) => [id, registry.systems[index]]));
-  const { getNodeSystemFactoryTable } = await import('../src/runtime/nodeSystemFactoryTable.js');
-  const nodeTable = getNodeSystemFactoryTable();
-  const ids = [...new Set([...PRODUCTION_INIT_ORDER, ...PRODUCTION_UPDATE_ORDER])];
-  assert.deepEqual(ids.filter((id) => !browserTable.get(id)), [], 'missing browser factories');
-  const workerIds = new Set(getAuthoritativeInitOrder('production', { nodeSafeOnly: true }));
-  for (const id of ids) assert.equal(nodeTable.has(id), workerIds.has(id), id);
+test('every init owner has exactly one real binding across the two lanes', () => {
+  const presentation = createPresentationRegistry({ state: createGameState(17), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
+  const main = new Set(presentation.systems.map(system => system.name));
+  const worker = getNodeSystemFactoryTable();
+  for (const id of PRODUCTION_INIT_ORDER) {
+    assert.equal(main.has(id), isMainLanePresentationSystemId(id), id);
+    assert.equal(worker.has(id), !main.has(id), id);
+  }
 });
 
 for (const [id, adapter] of [
@@ -315,8 +262,7 @@ for (const [id, adapter] of [
   ['ilexArkPrompt', ilexArkPrompt],
   ['towlineTablePrompt', towlineTablePrompt],
 ]) test(`${id} remains an imported, main-realm, init-only HUD adapter`, async () => {
-  const registry = createRegistry({ state: createGameState(19), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
-  const { getNodeSystemFactoryTable } = await import('../src/runtime/nodeSystemFactoryTable.js');
+  const registry = createPresentationRegistry({ state: createGameState(19), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
   const nodePath = resolveRuntimeManifest({ profileId: 'production', nodeSafeOnly: true });
   assert.equal(registry.get(id), adapter, 'browser must materialize the real imported adapter');
   assert.equal(PRODUCTION_INIT_ORDER.filter((entry) => entry === id).length, 1);
@@ -330,16 +276,16 @@ for (const [id, adapter] of [
 });
 
 test('missing required Node and main-realm factories still fail manifest materialization', async () => {
-  const { getNodeSystemFactoryTable } = await import('../src/runtime/nodeSystemFactoryTable.js');
   const nodeTable = getNodeSystemFactoryTable();
   nodeTable.delete('actions');
   assert.throws(
     () => resolveRuntimeManifest({ profileId: 'production', nodeSafeOnly: true, systemLookup: nodeTable }),
     /missing system "actions" for init order/,
   );
-  const registry = createRegistry({ state: createGameState(23), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
+  const presentation = createPresentationRegistry({ state: createGameState(23), bus: createBus(), helpers: {}, applyRuntimeFeatures: false });
   for (const id of ['lastShiftPrompt', 'ilexArkPrompt', 'towlineTablePrompt']) {
-    const browserTable = new Map(registry.runtimeManifest.authoritativeSystemIds.map((entry, index) => [entry, registry.systems[index]]));
+    const browserTable = getNodeSystemFactoryTable();
+    for (const system of presentation.systems) browserTable.set(system.name, system);
     browserTable.delete(id);
     assert.throws(
       () => resolveRuntimeManifest({ profileId: 'production', nodeSafeOnly: false, systemLookup: browserTable }),

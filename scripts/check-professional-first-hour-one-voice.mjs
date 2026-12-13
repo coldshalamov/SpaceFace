@@ -75,7 +75,7 @@ const hudAttentionSrc = read('src/ui/hudAttention.js');
 const tacticalMapGrammarSrc = read('src/ui/map/tacticalMapGrammar.js');
 const commsSrc = read('src/ui/comms.js');
 const uiRootSrc = read('src/ui/uiRoot.js');
-const registrySrc = read('src/core/registry.js');
+const registrySrc = read('src/runtime/createAuthoritativeRuntime.js');
 const mainSrc = read('src/main.js');
 const electronMainSrc = read('electron/main.cjs');
 const serverSrc = read('server.js');
@@ -523,7 +523,7 @@ check('SYNTH: repeated same-id announce coalesces to one floor holder', 'SYNTH',
 check('ROUTE: Browser + Electron share one game entry (main.js) without query forks', 'ROUTE', () => {
   assert.match(indexHtmlSrc, /src\/main\.js|type="module"/,
     'browser index must boot the module game entry');
-  assert.match(mainSrc, /createGameState|createRegistry/,
+  assert.match(mainSrc, /createGameState|createPresentationRegistry/,
     'main.js remains the shared player-facing boot');
   assert.doesNotMatch(mainSrc, /prod=1|get\('prod'\)|\?prod/,
     'boot must not fork on prod query flags');

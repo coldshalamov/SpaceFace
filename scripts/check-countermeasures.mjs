@@ -9,6 +9,7 @@
 //   4. input.js exposes the deploy keybind + sets state.input.deployCountermeasure.
 //   5. weapons.js homing-steering reads data.turnRate (so ECM jamming actually takes effect) and
 //      data.targetId (so chaff diversion actually retargets missiles).
+import { isWorkerLaneSystemId } from '../src/sim/schedule.js';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -49,11 +50,7 @@ assert.match(cmSrc, /d\.targetId/, 'countermeasures must divert missiles (rewrit
 assert.match(cmSrc, /d\.turnRate/, 'countermeasures must jam guidance (write data.turnRate for ECM)');
 
 // 3. Registered in UPDATE_ORDER (after weapons, before combat — so diversion happens pre-resolve).
-// Order is owned by the authoritative runtime manifest (not a literal array in registry.js).
-const regSrc = read('src/core/registry.js');
-assert.match(regSrc, /import \{ countermeasures \}/, 'registry must import countermeasures');
-assert.match(regSrc, /\['countermeasures',\s*countermeasures\]/,
-  'registry system lookup must register countermeasures for materialization');
+assert.ok(isWorkerLaneSystemId('countermeasures'));
 const weaponsIdx = PRODUCTION_UPDATE_ORDER.indexOf('weapons');
 const countermeasuresIdx = PRODUCTION_UPDATE_ORDER.indexOf('countermeasures');
 const combatIdx = PRODUCTION_UPDATE_ORDER.indexOf('combat');
