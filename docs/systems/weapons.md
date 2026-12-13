@@ -115,7 +115,7 @@ Dropped: the old CX-115 and CX-092 family table (Concussion shotgun, charged Tum
 
 - NPC guns read `npcProfile` and `dmgOverride`; retuning the player's row does not change what enemies fire. `src/data/wasteHeat.js` is ecology, not gun heat.
 - Weapon rows are copied into local `Map`s in several files (for example `src/ai/tumbleRake.js`); a new row field must reach every copy.
-- Any change to fire rate, heat, spread or projectile flight moves the `check:sim` hash; re-record it in the same change.
+- Any change to fire rate, heat, spread or projectile flight moves the `check:sim` hash; say so and name the moved replay; the lead re-records.
 - Two mine implementations exist (`mines.js` `mine`, `weapons.js` `vectormine` and gravity well); a fix to one does not reach the other.
 - A bomb never writes a victim's velocity. Impulses go through the physics port, and only accepted impulses publish hitstun.
 - Retired `bomb_concussion` is still in `BOMB_DEFS` and `BOMB_IDS`. Shop code must filter on `retiredInto`.

@@ -11,7 +11,8 @@ standard for the affected behavior.
 
 `assetLoader.js` returns `null` on authored-load failure and records a diagnostic;
 `partsLibrary.js` keeps procedural fallback geometry. The entity stays visible. Inspect
-`getAuthoredAssetDiagnostic` and run `npm run check:assets:live`. Runtime loads **RELEASE**
+`getAuthoredAssetDiagnostic`; `npm run check:assets:live` launches Chrome, so run it only when the brief
+allows a browser, inside game-lock. Runtime loads **RELEASE**
 (`assets/ships/release/parts/`), not source. A model must be in the source manifest, generated
 release manifest, and the appropriate `partsLibrary.js` map. Failure modes:
 `assets/ships/AGENTS.md` and `docs/COMMON_BUGS.md` §3.
@@ -27,7 +28,7 @@ release manifest, and the appropriate `partsLibrary.js` map. Failure modes:
 - `camera.js` — position-follow only, never yaw. `feel.js` — shake/trauma.
 - `cameraGlide.js` — predictive obstacle clearance: the camera dollies up-and-back along its own view
   ray ahead of solids (renderer `cameraRoofAt` answers any column). Never inside a solid is the
-  invariant; tune `GLIDE_TUNING`, witness with `scripts/probe-camera-clearance.mjs`.
+  invariant; tune `GLIDE_TUNING`, witness with `scripts/probe-camera-clearance.mjs` (a browser probe: inside game-lock, when the brief allows).
 - `post/postPresentation.js` — selective bloom; tune from representative captures, not a universal cap.
 - `floorMarks.js` — the one owner of what lies on an arena deck: laid outline shadows (one instanced
   draw per body kind, each kind's footprint baked between frames; a kind's shadows fade in over

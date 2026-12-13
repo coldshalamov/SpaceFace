@@ -66,7 +66,7 @@ node scripts/ui-bench.mjs --list
 
 The bench mounts the real screen module with a real `GameState` over a frozen still. It does not boot the game. Synthetic state is evidence of composition, type, spacing, hover, and what a control asks for. Behaviour on the live route, for a screen the bench cannot mount, is `node scripts/ui-look.mjs --only=<id>`; it boots the game, so run it only when your brief allows a boot, inside game-lock.
 
-A control that does nothing visible is a defect. Layout measurement for a check is `npm run check:ui:layout`.
+A control that does nothing visible is a defect. Layout measurement for a check is `npm run check:ui:layout` (it launches a browser: inside game-lock, when the brief allows).
 
 ## Verification
 

@@ -10,7 +10,7 @@ The player flies a top-down ship with momentum. By default the nose follows the 
 by hand, X is a full stop. The left mouse button fires. Shift boosts: a tap is a dash, a hold is a
 sustained boost that drains a boost pool. F throws or releases the Rope. Right mouse is telekinesis once the pilot owns it (Swarm from round 1,
 Adventure from the Powers node of the Pilot Tree): right-drag a box, left-drag to aim, let go to throw;
-before that it does nothing. 1 to 5 are the powers. Q opens the context wheel for everything else. E interacts.
+until then it is locked. 1 to 5 are the powers. Q opens the context wheel for everything else. E interacts.
 
 The ship carries speed it has earned. A sling, a shove, a well fling or a bounce is not braked away
 by the assists; the player spends it with the brake. Heavy hulls turn and stop slower than light

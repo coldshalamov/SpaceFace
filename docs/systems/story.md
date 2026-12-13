@@ -82,7 +82,7 @@ Swarm has no campaign. All of this is Adventure.
 - `story.js` listens to `story:beatAdvanced`. The registry runs story after missions so the listener is ready the same tick. Moving it earlier loses the beat's devices.
 - `beatStandard.js` and `factionRegisters.js` read the worldbuilding docs. Do not import them from the sim loop.
 - Deed and fact caps (64 each) drop the oldest row. Anything that needs a permanent record must use its own saved key, not these lists.
-- A passing `check:sim` golden is the guard for story timing. If a story change moves it on purpose, re-record in the same change.
+- A passing `check:sim` golden is the guard for story timing. If a story change moves it on purpose, say so and name the moved replay; the lead re-records.
 
 ## 6. Where to change X
 

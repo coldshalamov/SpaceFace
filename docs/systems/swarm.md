@@ -106,7 +106,7 @@ Void by the rulings: difficulty levers other than pressure (decision 3), a purse
 - **New kill sources.** A kill that is not player-owned pays no Scrap, XP or chain, so a new source must carry impulse provenance.
 - **Wallet writes.** Only `runSession` writes credits; emit `run:spendRequested` or `run:awardRequested`.
 - **The Circuit fails closed.** Malformed `run.telemetry.circuit` (`normalizeCircuitState`) stops the draft (`circuitStateError`).
-- **Replays.** Waves are deterministic from seed. A change to the curve, roster, cast or reinforcement moves the `check:sim` hash; re-record the golden in the same change.
+- **Replays.** Waves are deterministic from seed. A change to the curve, roster, cast or reinforcement moves the `check:sim` hash; say so and name the moved replay; the lead re-records.
 
 ## 6. Where to change X
 

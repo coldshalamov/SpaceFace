@@ -34,7 +34,7 @@ into policy.
 | Accepted or blocked? | Exact entry in `assets/ships/parts/parts_manifest.json` |
 | Promoted to release? | Generated release manifest and release build report |
 | Can runtime select it? | Exact maps in `src/render/partsLibrary.js` |
-| Load / bundle / look right? | `check:assets:live`, `check:asset-status`, `check:asset-reachability`, current normal-route captures |
+| Load / bundle / look right? | `check:assets:live` (launches Chrome: inside game-lock), `check:asset-status`, `check:asset-reachability`, current normal-route captures |
 | Third-party usable? | Provenance, license, hashes, adaptation notes |
 
 Never infer validity from filename, family, age, size, triangle count, or an old queue sentence.

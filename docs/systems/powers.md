@@ -166,8 +166,8 @@ POWERS-PHYSICS-1 no longer exists: its Pull, Shove and Pin tuning is the only la
   compiles mid-fight.
 - `pilotPowerCooldownScale` is called without a power name by every owner, so Shockwave's faster
   Shove recharge is not applied; pass `'shove'` at the Shove deploy to honour it.
-- A moved `npm run check:sim` after a force change means the golden needs re-recording in the same
-  change.
+- A moved `npm run check:sim` after a force change means the golden needs re-recording: say so and name
+  the moved replay; the lead re-records.
 
 ## 6. Where to change X
 

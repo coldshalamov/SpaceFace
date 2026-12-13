@@ -4,7 +4,7 @@ Keyboard, mouse, gamepad and touch all feed one set of flight verbs. This page i
 
 ## 1. What the player meets
 
-On a desktop the keyboard flies and the mouse fights. The default scheme is `helm-assist`: the nose follows the cursor, W/S thrust, A/D strafe, and Left/Right turn the nose by hand. `pilot` (keys yaw, mouse fights) and `classic` stay selectable in Settings. Left mouse fires. Q opens the context wheel and E interacts (dock, pads, depot). The five powers (Pull, Shove, Pin, Bomb, Plow) sit on the number row. The Rope is on F. Right mouse is telekinesis once the pilot owns it (`telekinesisOwned`, `src/data/pilotRecord.js`): right-drag a box, left-drag to aim, let go to throw; before that it does nothing.
+On a desktop the keyboard flies and the mouse fights. The default scheme is `helm-assist`: the nose follows the cursor, W/S thrust, A/D strafe, and Left/Right turn the nose by hand. `pilot` (keys yaw, mouse fights) and `classic` stay selectable in Settings. Left mouse fires. Q opens the context wheel and E interacts (dock, pads, depot). The five powers (Pull, Shove, Pin, Bomb, Plow) sit on the number row. The Rope is on F. Right mouse is telekinesis once the pilot owns it (`telekinesisOwned`, `src/data/pilotRecord.js`): right-drag a box, left-drag to aim, let go to throw; until then it is locked.
 
 A plugged-in pad works with no setup. It is twin-stick: the left stick drives in screen space and the right stick aims. RT fires, LT is the Rope, RB boosts, the face buttons are the powers, and D-pad down held opens the context wheel. Prompts print the pad glyph while the pad was the last device used and flip back on the next key or mouse move. The pad rumbles on hits, line tension, boosts and throws.
 
