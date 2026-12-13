@@ -629,11 +629,12 @@ function openingPlanIncompleteError(render, plan, label, owned = true) {
     .filter(([, diff]) => diff && (diff.producerOnlyCount > 0 || diff.capturedOnlyCount > 0))
     .map(([key, diff]) => `${key}:producerOnly=${diff.producerOnlyCount}${names(diff.producerOnly, String)}`
       + `,capturedOnly=${diff.capturedOnlyCount}${names(diff.capturedOnly, String)}`);
-  // An empty root names its entity and why each drawable it holds was left out of the picture.
+  // An empty root names its entity and why each drawable it holds was left out of the picture
+  // (a group node is never drawable, so that exclusion says nothing).
   const emptyRoot = (row) => {
     const excluded = new Set();
     for (const leafRow of Array.isArray(row?.descendants) ? row.descendants : []) {
-      for (const why of leafRow?.exclusions || []) excluded.add(why);
+      for (const why of leafRow?.exclusions || []) if (why !== 'not-drawable') excluded.add(why);
     }
     const who = [row?.entityType, row?.defId].filter(Boolean).join('/');
     return `${row?.name || row?.rootId || '?'}${who ? `{${who}}` : ''}${excluded.size ? `:${[...excluded].join('+')}` : ''}`;
