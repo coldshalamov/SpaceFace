@@ -5,9 +5,8 @@ import { Vector3 } from 'three';
 import { createGameState } from '../src/core/gameState.js';
 import { planFoundryHall, FOUNDRY_START_PRESS_ID } from '../src/data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
-import { createChaseCamera } from '../src/render/camera.js';
+import { createChaseCamera, SWARM_CHASE_ZOOM } from '../src/render/camera.js';
 import { createFoundryOpeningCamera, FOUNDRY_OPENING_VIEW } from '../src/render/foundryOpeningCamera.js';
-import { crucibleFocus, SWARM_CAMERA_ZOOM } from '../src/ui/crucibleFocus.js';
 
 const viewport = { innerWidth: 1280, innerHeight: 720 };
 const center = { x: -1900, z: -2460 };
@@ -81,13 +80,8 @@ test('real movement hands the frame back to normal chase immediately and keeps i
 
 test('ordinary Swarm zoom admits the opening while a pilot zoom ends it', () => {
   const { state, camera, follow } = makeOpening();
-  const bus = { emit(type, payload) {
-    assert.equal(type, 'camera:zoom');
-    camera.applyZoomCommand(payload);
-  } };
-  crucibleFocus._applyCamera.call({ bus, _priorZoom: null }, state, true);
-  assert.equal(state.camera.zoom, SWARM_CAMERA_ZOOM, 'the sealed Swarm baseline still applies');
   follow(0);
+  assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM, 'the camera installs the Swarm door distance itself');
   assert.equal(state.camera.displayedZoom, FOUNDRY_OPENING_VIEW.distance, 'the normal Swarm camera command preserves the opening');
   state.mode = 'flight';
   camera.applyZoomCommand({ delta: 8 });

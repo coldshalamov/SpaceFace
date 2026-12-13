@@ -14,7 +14,7 @@ import {
   tallyBoardPulseAt,
 } from '../src/render/arenaSets/foundryTallyBoard.js';
 import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
-import { SWARM_CAMERA_ZOOM } from '../src/ui/crucibleFocus.js';
+import { SWARM_CHASE_ZOOM } from '../src/render/camera.js';
 
 function createFakeDocument({ allowContext = true } = {}) {
   const canvases = [];
@@ -162,7 +162,7 @@ test('the board stays legible at first control and never overhangs the roof in o
   const hall = planFoundryHall({ at: center });
   const viewport = { innerWidth: 1280, innerHeight: 720 };
 
-  function projectWithCamera({ mode, playerLocal, zoom = SWARM_CAMERA_ZOOM }) {
+  function projectWithCamera({ mode, playerLocal, zoom = SWARM_CHASE_ZOOM }) {
     const state = createGameState(4242);
     const pPos = { x: center.x + playerLocal.x, z: center.z + playerLocal.z };
     const player = { id: 1, type: 'ship', alive: true, pos: pPos, prevPos: { ...pPos },
@@ -206,7 +206,7 @@ test('the board stays legible at first control and never overhangs the roof in o
   assert.ok(conservativeDigitCapPx >= 18, `opening digit cap height ${conservativeDigitCapPx.toFixed(1)} px must be >= 18 px`);
 
   // Gate-fight view: fighting near the gatehouse at ordinary Swarm zoom keeps the board off the door mouth.
-  const projectFight = projectWithCamera({ mode: 'chase', playerLocal: { x: -200, z: 260 }, zoom: SWARM_CAMERA_ZOOM });
+  const projectFight = projectWithCamera({ mode: 'chase', playerLocal: { x: -200, z: 260 }, zoom: SWARM_CHASE_ZOOM });
   const fightFrontTop = projectFight(corners.frontTop.x, corners.frontTop.y, corners.frontTop.z);
   const fightFrontBot = projectFight(corners.frontBot.x, corners.frontBot.y, corners.frontBot.z);
   const fightRoofTop = projectFight(FOUNDRY_GATE_FACE_X, FOUNDRY_GATEHOUSE.top + 3.5, corners.frontTop.z);

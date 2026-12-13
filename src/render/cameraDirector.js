@@ -5,7 +5,7 @@ import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from '../ui/navigationWaypoint.js';
 import { pilotInterruptsHeliosArrival } from '../runtime/adventureArrival.js';
 import { readFrameOrigin } from './frameCoordinates.js';
-import { CAMERA_DIRECTOR_COMBAT_MAX_ZOOM } from './tabletopPolicy.js';
+import { CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CAMERA_ZOOM_MIN, DEFAULT_ZOOM } from './tabletopPolicy.js';
 import { CAMERA_FRAMING_CONFIG } from '../data/cameraFraming.js';
 import { ORCHARD_GEOMETRY } from '../data/anvilOrchardBody.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
@@ -147,9 +147,9 @@ export const TWO_BODY_SAFE_NDC = CAMERA_DIRECTOR_SAFE_NDC;
 const DEFAULT_FOV = 50;
 const DEFAULT_ASPECT = 16 / 9;
 const DEFAULT_TILT_DEG = 60;
-const DEFAULT_ZOOM = 72;
+// The chase default (144) and floor (45) are tabletopPolicy's; the director never carries its own.
 const DEFAULT_RADIUS = 4;
-const FOLLOW_MIN_ZOOM = 45;
+const FOLLOW_MIN_ZOOM = CAMERA_ZOOM_MIN;
 const FIT_SEARCH_STEPS = 24;
 const CONTEXT_ZOOM_OUT_STEP_MAX_WU = 5.5;
 
@@ -689,11 +689,11 @@ export function createCameraDirector() {
     mode: CameraDirectorMode.FOLLOW,
     focusX: 0,
     focusZ: 0,
-    zoom: 72,
+    zoom: DEFAULT_ZOOM,
     targetId: null,
     overflow: false,
     preferredBandExceeded: false,
-    requiredZoom: 72,
+    requiredZoom: DEFAULT_ZOOM,
     nearPlane: 1,
     gateBoundsRadius: 0,
     gateApertureRadius: 0,

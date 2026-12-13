@@ -37,7 +37,7 @@ import {
   resolveWeaponRecipe, weaponDrawRecipe,
 } from './recipes.js';
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js';
-import { boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
+import { BOLT_MAX_LENGTH_WU, boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
 
@@ -850,7 +850,7 @@ export class WeaponVfxPresenter {
         tail.x = currX; tail.z = currZ;
         tail.vx = vx; tail.vz = vz;
         tail.width = bolt.width;
-        tail.length = Math.max(recipe.flight.dashLength, speed * .018);
+        tail.length = Math.min(BOLT_MAX_LENGTH_WU, Math.max(recipe.flight.dashLength, speed * .018));
         tail.color = this._flightColors.core;
       }
     }

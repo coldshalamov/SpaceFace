@@ -6,7 +6,9 @@ import {
   unregisterDynamicBufferOwner,
 } from '../dynamicBufferRanges.js';
 import { BOLT_VARIANT } from './recipes.js';
-import { DEFAULT_BOLT_MIN_LENGTH_PIXELS, DEFAULT_BOLT_MIN_PIXELS, tanHalfFov } from './pixelFloor.js';
+import {
+  BOLT_MAX_LENGTH_WU, BOLT_MAX_WIDTH_WU, DEFAULT_BOLT_MIN_LENGTH_PIXELS, DEFAULT_BOLT_MIN_PIXELS, tanHalfFov,
+} from './pixelFloor.js';
 import { createSpindleGeometry } from './projectileGeometries.js';
 import { registerProjectileBodyOwner } from '../projectileBodyProvenance.js';
 
@@ -58,6 +60,8 @@ const VERTEX_SHADER = /* glsl */`
   uniform float uViewportHeight;
   uniform float uMinPixels;
   uniform float uMinLengthPixels;
+  uniform float uMaxLengthWorld;
+  uniform float uMaxWidthWorld;
   uniform float uBoltTime;
   uniform float uRankWidthScale;
 
@@ -110,13 +114,15 @@ const VERTEX_SHADER = /* glsl */`
     // total held ranks; hostile fire keeps its authored width, so the cool/warm read never blurs.
     // Player ownership rides in aBoltVariation.y's integer part (2+ = player, fraction = the
     // authored seed): the ANGLE attribute budget is already full, so no new attribute is spent.
-    float width = max(aBoltSize.y * ballisticWidth, worldPerPx * minPixels)
+    // The world cap lands after the floor: a bolt never draws wider or longer than a fighter's
+    // share, whatever the camera distance (BOLT_MAX_*_WU, pixelFloor.js).
+    float width = min(max(aBoltSize.y * ballisticWidth, worldPerPx * minPixels), uMaxWidthWorld)
       * (aBoltVariation.y > 1.5 ? uRankWidthScale : 1.0);
     // Drawn extent is a readability envelope around a moving object, never a hazard boundary:
     // the dash is a one-sided smear along the velocity axis whose length is dominated by the
     // distance travelled this frame, and the authoritative collision radius stays with the
     // simulation. Nothing here is a ring, a shell or a symmetric footprint at a damage radius.
-    float dash = max(max(aBoltSize.x, smear), worldPerPx * uMinLengthPixels);
+    float dash = min(max(max(aBoltSize.x, smear), worldPerPx * uMinLengthPixels), uMaxLengthWorld);
 
     // Stable 3D orthonormal frame around velocity axis (no camera-facing billboarding)
     vec3 up = abs(axis.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -471,6 +477,8 @@ export class EnergyBoltPool {
         uViewportHeight: { value: 1000 },
         uMinPixels: { value: DEFAULT_BOLT_MIN_PIXELS },
         uMinLengthPixels: { value: DEFAULT_BOLT_MIN_LENGTH_PIXELS },
+        uMaxLengthWorld: { value: BOLT_MAX_LENGTH_WU },
+        uMaxWidthWorld: { value: BOLT_MAX_WIDTH_WU },
         uSceneDepth: { value: null },
         uDepthEnabled: { value: 0 },
         uResolution: { value: new THREE.Vector2(1, 1) },

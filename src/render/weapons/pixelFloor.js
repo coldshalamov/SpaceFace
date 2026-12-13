@@ -6,6 +6,14 @@ export const CHASE_CAMERA_VIEWPORT_HEIGHT = 1000;
 export const DEFAULT_BOLT_MIN_PIXELS = 12;
 export const DEFAULT_BOLT_MIN_LENGTH_PIXELS = 56;
 
+// A bolt is smaller than the smallest hull that fires it (fh2-x-read-the-enemy): a short hot streak
+// no longer than 60% of a fighter. The smallest firing fighter is the Wasp Swarmer (collisionRadius
+// 12, 24 WU nose to tail). The caps are world units applied AFTER the pixel floors, so a bolt shrinks
+// with the hulls when the camera stands back instead of holding a fixed screen size over them.
+export const SMALLEST_FIGHTER_LENGTH_WU = 24;
+export const BOLT_MAX_LENGTH_WU = SMALLEST_FIGHTER_LENGTH_WU * 0.6;
+export const BOLT_MAX_WIDTH_WU = BOLT_MAX_LENGTH_WU * 0.3;
+
 export function worldSizeForPixels(
   distance,
   pixelCount,

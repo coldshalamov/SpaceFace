@@ -427,7 +427,8 @@ test('shared accessibility freezes bolt decoration and removes crackle without s
 test('ballistic narrowing precedes the pixel floor and concussion deformation excludes kinetic and rail', () => {
   const pool = new EnergyBoltPool(null);
   const shader = pool.material.vertexShader;
-  assert.match(shader, /float width = max\(aBoltSize\.y \* ballisticWidth, worldPerPx \* minPixels\)/);
+  // Narrowing, then the pixel floor, then the world cap (fh2-x-read-the-enemy: a bolt never outgrows a fighter).
+  assert.match(shader, /float width = min\(max\(aBoltSize\.y \* ballisticWidth, worldPerPx \* minPixels\), uMaxWidthWorld\)/);
   assert.match(shader, /else if \(aBoltSize\.w >= 4\.5 && aBoltSize\.w < 5\.5\)/);
   assert.doesNotMatch(shader, /else if \(aBoltSize\.w < 5\.5\)/);
   pool.dispose();

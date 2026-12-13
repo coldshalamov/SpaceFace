@@ -21,7 +21,10 @@ import { getFrameInsets } from '../core/frameInsets.js';
 // (TRAFFIC_ROLES TDZ) on the camera.js entry. Framing already reached tabletopPolicy
 // transitively via selectionSigil -> presentationSources; this direct edge only completes
 // it earlier. The live group fit runs in stepCameraFraming below, re-exported here.
-import { resolveGroupFit, GROUP_FIT_RANGE_WU, GROUP_MEMBER_STICK_S, GYRE_COMPOSITION_ZOOM_MAX, GYRE_COMPOSITION_RELEASE_S, GYRE_BOWL_COMPOSITION_ZOOM_MAX } from './tabletopPolicy.js';
+import {
+  resolveGroupFit, GROUP_FIT_RANGE_WU, GROUP_MEMBER_STICK_S, GYRE_COMPOSITION_ZOOM_MAX, GYRE_COMPOSITION_RELEASE_S,
+  GYRE_BOWL_COMPOSITION_ZOOM_MAX, DEFAULT_ZOOM, CAMERA_ZOOM_MIN as CAMERA_ZOOM_FLOOR, CAMERA_ZOOM_MAX as CAMERA_ZOOM_CEILING,
+} from './tabletopPolicy.js';
 export { resolveGroupFit, GROUP_FIT_RANGE_WU };
 
 // Analytic critically damped spring: x'' + 2*w*x' + w^2*(x - target) = 0.
@@ -31,12 +34,19 @@ export const CRITICAL_SETTLE_90 = 3.88972016986743;
 const DEFAULT_FOV = 50;
 const DEFAULT_ASPECT = 16 / 9;
 const DEFAULT_TILT_DEG = 60;
-const DEFAULT_ZOOM = 144;
-const CAMERA_ZOOM_FLOOR = 45;
-const CAMERA_ZOOM_CEILING = 330;
+// The chase distances (default 144, floor 45, ceiling 330) are tabletopPolicy's: one table, not a copy.
 
 function finiteOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
+}
+
+function ascending(a, b) {
+  return a - b;
+}
+
+function medianOf(sorted) {
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) * 0.5;
 }
 
 function clamp(value, min, max) {
@@ -477,6 +487,8 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     groupHolds: new Map(),
     _groupAttackers: [],
     _groupWork: [],
+    // Radii of the hostiles the threat pass saw this frame; their median sizes the readable-hull floor.
+    _hostileRadii: [],
     _groupFit: { focusX: 0, focusZ: 0, minZoom: 0, active: false, memberCount: 0 },
     // Reusable scratch records (zero per-frame heap allocations).
     _options: { leadAhead: true, zoomBand: CAMERA_FRAMING_CONFIG.defaultOptions.zoomBand },
@@ -517,6 +529,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       gyreBowl: false,
       groupFit: false,
       groupFitZoom: 0,
+      medianHostileRadius: 0,
       groupFitMemberCount: 0,
       groupFocusX: 0,
       groupFocusZ: 0,
@@ -582,6 +595,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.gyreBowl = false;
   framingState.output.groupFit = false;
   framingState.output.groupFitZoom = 0;
+  framingState.output.medianHostileRadius = 0;
   framingState.output.groupFitMemberCount = 0;
   framingState.output.groupFocusX = 0;
   framingState.output.groupFocusZ = 0;
@@ -1228,6 +1242,8 @@ export function stepCameraFraming(
   let nearestAttackerX = px;
   let nearestAttackerZ = pz;
   let nearestRadius = playerRadius;
+  const hostileRadii = framingState._hostileRadii;
+  let hostileRadiusCount = 0;
 
   if (state && player && player.pos) {
     for (const ent of threatCandidates(state)) {
@@ -1248,6 +1264,7 @@ export function stepCameraFraming(
       const inNearbyRange = dist2Wu < 600 * 600;
       if (!inThreatRange && !inNearbyRange) continue;
       if (!isHostileToPlayer(ent, player.team, state)) continue;
+      hostileRadii[hostileRadiusCount++] = Math.max(0, finiteOr(ent.radius, 6));
 
       const combat = ent.data && ent.data.combat;
       const locked = !!(combat && (combat.targetId === player.id || combat.lockTarget === player.id))
@@ -1739,6 +1756,8 @@ export function stepCameraFraming(
   out.gyreBowl = gyreBowl;
   out.groupFit = groupGatePass;
   out.groupFitZoom = groupGatePass ? groupFitOut.minZoom : 0;
+  hostileRadii.length = hostileRadiusCount;
+  out.medianHostileRadius = hostileRadiusCount > 0 ? medianOf(hostileRadii.sort(ascending)) : 0;
   out.groupFitMemberCount = groupGatePass ? groupFitOut.memberCount : 0;
   out.groupFocusX = groupFitOut.focusX;
   out.groupFocusZ = groupFitOut.focusZ;
