@@ -155,7 +155,6 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
   const SPRITE_MAX = 160;
   const sprites = new Map();
   let spareSprite = null;
-  let measureG = null;
   function detachedContext() {
     const el = typeof document !== 'undefined' && typeof document.createElement === 'function' ? document.createElement('canvas') : null;
     if (!el || el === canvas) return null;
@@ -200,10 +199,15 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
   }
 
   function rasteriseWord(text, spec, shadow) {
-    if (measureG === null) measureG = detachedContext() || false;
-    if (!measureG) return null;
-    applyWordStyle(measureG, spec);
-    const m = measureG.measureText(text);
+    let g = null;
+    if (spareSprite) { g = spareSprite; spareSprite = null; } else g = detachedContext();
+    if (!g || !g.canvas) return null;
+    // Measured on the word's own canvas with its state fresh (a size write resets it), so the
+    // advance carries exactly the letter spacing and stretch the word is painted with; a shared
+    // measuring canvas would carry one word's stretch (the condensed mine count) into the next.
+    g.canvas.width = 1;
+    applyWordStyle(g, spec);
+    const m = g.measureText(text);
     const advance = Number(m && m.width) || 0;
     const size = spec.size;
     const finiteOr = (v, fallback) => (Number.isFinite(v) ? v : fallback);
@@ -217,9 +221,6 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     const T = Math.floor(inkT) - pad;
     const R = Math.ceil(Math.max(inkR, advance)) + pad;
     const B = Math.ceil(inkB) + pad;
-    let g = null;
-    if (spareSprite) { g = spareSprite; spareSprite = null; } else g = detachedContext();
-    if (!g || !g.canvas) return null;
     const pw = Math.max(1, Math.ceil((R - L) * dpr));
     const ph = Math.max(1, Math.ceil((B - T) * dpr));
     g.canvas.width = pw;
