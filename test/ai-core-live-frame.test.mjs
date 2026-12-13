@@ -3,6 +3,8 @@ import test from 'node:test';
 import { ManeuverKind } from '../src/ai/contracts.js';
 import { ManeuverPlanner } from '../src/ai/maneuver.js';
 import { createSimulation } from '../src/core/sim.js';
+import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 
 test('a route pilot steers off a rock and rejoins a clear course without overwriting the squad view', t => {
@@ -29,4 +31,41 @@ test('a route pilot steers off a rock and rejoins a clear course without overwri
   plan();
   assert.deepEqual(reads, [true, false]);
   assert.equal(atEntry.get(pilot.id).contacts.find(c => c.id === rock.id).pos.z, 3);
+});
+
+test('one sensor batch serves the fighter, squad and delayed pilot without sharing their knowledge', t => {
+  const ai = createTacticalAISystem();
+  const sim = createSimulation({ seed: 87, systems: [ai, aiPorts] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  state.mode = 'flight';
+  state.run = { kind: 'adventure' };
+  state.tick = 119;
+  state.simTime = state.tick / 60;
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 0, z: 0 },
+    hull: 100, hullMax: 100, radius: 12, mass: 38 });
+  state.playerId = pilot.id;
+  const spawn = z => sim.spawn(makeEnemySpawnSpec('reaver_pirate', 2, { x: 240, z }, { startedTick: 0 }));
+  const fighter = spawn(0), squad = spawn(90), named = spawn(-90);
+  squad.data.missionTag = 'patrol';
+  named.data.ai.counterplayDoctrineId = 'cp_collateral_hold';
+  const batches = [];
+  const sensors = helpers.aiSensors;
+  helpers.aiSensors = { ...sensors, liveFramesFor(ids, tick, options) {
+    batches.push([...ids]);
+    return sensors.liveFramesFor(ids, tick, options);
+  } };
+  sim.runTicks(1);
+  assert.equal(helpers.aiCore, ai.brain);
+  assert.equal(helpers.aiFighterCast.rows.get(fighter), ai.brain.records.get(fighter.id));
+  assert.ok(ai.brain.has(fighter.id));
+  assert.deepEqual(batches.map(ids => ids.sort()), [[fighter.id, squad.id, named.id].sort()]);
+  assert.ok(ai.brain.perceptionCache.has(squad.id));
+  assert.ok(!ai.brain.perceptionCache.has(named.id));
+  const first = named.data.ai.counterplayMemory.delay[0].contacts.find(c => c.id === pilot.id);
+  pilot.pos.x = 30;
+  sim.runTicks(1);
+  assert.equal(first.pos.x, 0);
+  assert.equal(named.data.ai.counterplayMemory.delay.at(-1).contacts.find(c => c.id === pilot.id).pos.x, 30);
+  assert.ok(!named.data.intent.fire);
 });

@@ -1,3 +1,4 @@
+import { writeRouteIntent } from '../ai/core/motor.js';
 import { cinderglassJobTrafficTarget, cinderglassJobTrafficDt } from '../features/cinderglassJob/physical.js';
 import { pallasShiftOwnsMovement } from '../data/pallasWorkShift.js';
 import { pallasSeamTarget, pallasSeamMeasurement, stepPallasSeamCut, forgetPallasSeamLife } from './pallasSeamWork.js';
@@ -4935,20 +4936,8 @@ export const npcJobsRuntime = {
     }
   },
 
-  // ── movement: replicate traffic's civilian intent write (single writer for job hulls) ─────────
   _writeIntent(entity, moveX, moveZ, boost, aimAngle, brake = false) {
-    const data = entity.data || (entity.data = {});
-    const intent = data.intent
-      || (data.intent = { moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, aimAngle: 0 });
-    intent.moveX = moveX;
-    intent.moveZ = moveZ;
-    intent.boost = boost;
-    intent.brake = brake === true;
-    intent.fire = false;       // civilian job hulls NEVER open fire (hold_fire)
-    intent.fireGroup = null;
-    intent.aimAngle = aimAngle;
-    // A newly assigned job owns movement; an ambient berth target cannot override its axes.
-    intent.rendezvous = undefined;
+    writeRouteIntent(entity, moveX, moveZ, boost, false, null, aimAngle, brake === true);
   },
 
   _ceresRealTargetWaypoint(job) {

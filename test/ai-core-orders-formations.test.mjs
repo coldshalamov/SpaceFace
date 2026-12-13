@@ -129,7 +129,7 @@ test('one ordered wing spreads solid reads, keeps all motors and breaks away aft
   for (let i = 0; i < 188; i++) {
     step();
     if (i === 0) {
-      assert.deepEqual(brain.stackShips, [pilot]);
+      assert.deepEqual(brain.squadShips, [pilot]);
       assert.deepEqual(brain.units.map(r => r.id), [15, 16, 17, 18, 19, 20]);
       assert.equal(brain.flightSum[4], wing.length);
     } else if (i <= 3) assert.equal(brain.lastStats.hazardQueries, 2);
@@ -145,7 +145,7 @@ test('one ordered wing spreads solid reads, keeps all motors and breaks away aft
   const hull = wing[0];
   setEntityDoctrine(hull, { activity: { kind: 'attack_run', reason: 'swarm_fortify:siege', targetId: 41 } });
   step();
-  assert.deepEqual(brain.stackShips, [hull, pilot], 'the objective-aware stack takes the named siege order');
+  assert.deepEqual(brain.squadShips, [hull, pilot], 'the squad planner takes the named siege order');
   assert.equal(brain.has(hull.id), false);
   assert.ok(!hull.data.ai.coreOwned && !hull.data.intent?.fire);
 });

@@ -72,3 +72,22 @@ export function writeCoreMotor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast
     face, boost ? 'pack_hunt' : 'pack_context_steering', raw.forward, raw.right, raw.torqueYaw, boost,
     speed > cruise * 1.45 || rec.brakeForSurface === true);
 }
+
+// Traffic and job directors retain their own route, interruption and resume
+// clocks. Flight V3 reads one local-axis command regardless of who has the leg.
+export function writeRouteIntent(entity, moveX, moveZ, boost, fire, fireGroup, aimAngle, brake) {
+  const data = entity.data ??= {};
+  let intent = data.intent ??= {};
+  if (Object.isFrozen(intent)) intent = data.intent = { ...intent };
+  intent.moveX = moveX;
+  intent.moveZ = moveZ;
+  intent.boost = boost;
+  intent.fire = fire;
+  intent.fireGroup = fireGroup;
+  intent.aimAngle = aimAngle;
+  if (brake !== undefined) {
+    intent.brake = brake;
+    intent.rendezvous = undefined;
+  }
+  return intent;
+}

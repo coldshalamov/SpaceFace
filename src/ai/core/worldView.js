@@ -2,7 +2,7 @@ import { RANGED_PRESS_FLOOR_WU } from '../combatDoctrine.js';
 
 // Borrow the sensor owner's ephemeral batch. It carries ship, tether,
 // objective and hazard contacts together. No contact object may escape this
-// pack step: the next squad batch overwrites those records in place.
+// turn. Each observer copies only the knowledge that must survive it.
 const EPHEMERAL = Object.freeze({ ephemeral: true });
 export const SENSOR_PERIOD = 6;
 const THINKS_PER_TICK = 12;
@@ -97,7 +97,11 @@ export class SensorRows {
   }
 }
 
-export function sampleDoctrineRows(rows, ids, records, ctx, tick) {
+// One geometric batch for the whole turn. Named contacts keep their stable
+// ordering. Only the doctrine queue is capped, never a cancellation or a
+// counterplay observer recording a frame for its reaction delay.
+export function samplePilotFrames(brain, sensors, tick, squadIds, namedIds) {
+  const { doctrineRows: rows, sensorIds: ids, records } = brain;
   ids.length = 0;
   // Admission slots never depend on recycled entity IDs. Service carried
   // work before new requests in the same stable row order.
@@ -116,16 +120,20 @@ export function sampleDoctrineRows(rows, ids, records, ctx, tick) {
     r.pendingThink = true;
     if (ids.length < THINKS_PER_TICK) ids.push(r.id);
   }
-  if (!ids.length) return;
-  const frames = ctx.sensors.liveFramesFor(ids, tick, EPHEMERAL);
-  for (const id of ids) {
-    const r = records.get(id);
-    r.pendingThink = false;
-    r.frame = frames.get(id);
+  const count = brain.lastStats.sensorRows = ids.length;
+  if (namedIds) for (const id of namedIds) ids.push(id);
+  if (squadIds) for (const id of squadIds) ids.push(id);
+  if (!ids.length || !sensors?.liveFramesFor) return null;
+  const frames = sensors.liveFramesFor(ids, tick, namedIds?.size ? { ephemeral: true, namedIds } : EPHEMERAL);
+  for (let i = 0; i < count; i++) {
+    const r = records.get(ids[i]);
+    r.frame = frames.get(r.id);
+    r.pendingThink = !r.frame;
   }
+  return frames;
 }
 
-function pressedOnPost(row) {
+export function pressedOnPost(row) {
   if (row.arch.attack !== 'gun_hold' || !row.fire.combatDoctrine?.aimCommit || !row.target?.pos) return false;
   const dx = row.target.pos.x - row.entity.pos.x;
   const dz = row.target.pos.z - row.entity.pos.z;

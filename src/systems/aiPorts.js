@@ -438,7 +438,7 @@ export const aiPorts = {
       freeze, contacts, row?.dressingBatch);
     appendWellObstacles(state, entity, hazardRange, contacts, freeze);
     appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze, row);
-    if (row === this._namedSensor) {
+    if (row === this._namedSensor || row?.named) {
       // Match the public frame's stable observation order without constructing
       // a second frozen copy, pilot loadout, capabilities or recent events.
       row.frame.tick = tick;
@@ -509,6 +509,7 @@ export const aiPorts = {
       }
       for (let i = 0; i < ids.length; i++) {
         const entry = entries[i];
+        entry.named = options?.namedIds?.has(ids[i]) === true;
         if (entry.requestActive) entry.dressingBatch = dressing;
         frames.set(ids[i], this._sensorFrameFor(ids[i], tick, entry));
         this._diag.sensorFrames++;
@@ -528,8 +529,8 @@ export const aiPorts = {
     // core, the previous empty roster is still valid. A transition into
     // emptiness must go through reconciliation once to retire old members.
     if (prior?.size === 0 && cast?.tick === tick && tick === state.tick
-      && cast.pack.length && (cast.stackShips.length === 0
-        || (cast.stackShips.length === 1 && cast.stackShips[0].id === state.playerId))) {
+      && cast.pack.length && (cast.squadShips.length === 0
+        || (cast.squadShips.length === 1 && cast.squadShips[0].id === state.playerId))) {
       return this._liveRosterScratch;
     }
     const freeze = live ? identity : Object.freeze;
@@ -549,14 +550,16 @@ export const aiPorts = {
     for (const entity of source) {
       if (!isLiveCraft(entity) || entity.id === state.playerId) continue;
       const ai = (entity.data && entity.data.ai) || entity.ai;
+      const row = cast?.tick === state.tick ? cast.rows.get(entity) : null;
+      if (row && row.owner !== 'squad') continue;
       // Explicit passive navigation is also used by civilian vignette choreography.
       // It needs collision-aware movement, not a faction combat doctrine or fire authority.
       if (!ai || (ai.passive && ai.allowPassiveManeuver !== true)) continue;
-      // Core-row hulls think in one shared pass (src/ai/core/brain.js), not in the stack.
+      // Public roster queries can run before the cast has sampled this step.
       if (ai.coreOwned === true || excluded?.has(entity)) continue;
       // The activity owner view already excludes far S2/S3/S4 actors until their wake. Keep all
       // S0/S1 members in the roster so a near cadence skip does not make a squad disappear; the
-      // tactical stack applies the deterministic near cadence (`entityNeedsAiThink`) at its
+      // brain applies the deterministic near cadence (`entityNeedsAiThink`) at its
       // decision boundary.
       candidates.push(entity);
       // Check identity and refresh this row during admission. Source order

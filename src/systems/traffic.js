@@ -1,3 +1,4 @@
+import { writeRouteIntent as setIntent } from '../ai/core/motor.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { CERES_CAUSAL_CHAIN_EVENT } from '../contracts/trafficEvents.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -5126,16 +5127,7 @@ function heatChallengeBrakeToken(stamp) {
   return `${typeof stamp?.patrolId}:${stamp?.patrolId}:${stamp?.patrolGeneration ?? 'unknown'}:${stamp?.episodeId}:${stamp?.since}`;
 }
 
-export function setIntent(e, moveX, moveZ, boost, fire, fireGroup, aimAngle) {
-  const data = e.data || (e.data = {});
-  const intent = data.intent || (data.intent = { moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, aimAngle: 0 });
-  intent.moveX = moveX;
-  intent.moveZ = moveZ;
-  intent.boost = boost;
-  intent.fire = fire;
-  intent.fireGroup = fireGroup;
-  intent.aimAngle = aimAngle;
-}
+export { setIntent };
 
 const INDUSTRY_HAUL_TARGET_REF = /^[a-z][a-z0-9-]*(?::[a-z_][a-z0-9_.-]*)+$/;
 

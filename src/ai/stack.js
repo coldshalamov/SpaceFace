@@ -157,7 +157,7 @@ export class TacticalAIStack extends AICoreBrain {
     this.friendlySeparationCell.value = friendlySeparationRadiusForTier(self && self.bodyDodgeTier);
   }
 
-  update(tick, authoredEncounter = {}) {
+  update(tick, authoredEncounter = {}, turn = null) {
     if (!Number.isInteger(tick) || tick < 0) throw new RangeError('AI tick must be a non-negative integer');
     if (tick <= this.lastTick) throw new RangeError(`AI tick must advance monotonically (last=${this.lastTick}, next=${tick})`);
     // The refresh window is every tick since the previous think (just this tick on the first
@@ -219,7 +219,8 @@ export class TacticalAIStack extends AICoreBrain {
         dueMembers.add(member.id);
       }
     }
-    const liveFrames = refreshIds.length && !this.freezeResults && typeof this.ports.sensors.liveFramesFor === 'function'
+    const liveFrames = turn ? this.observePilots(turn, tick, refreshIds)
+      : refreshIds.length && !this.freezeResults && typeof this.ports.sensors.liveFramesFor === 'function'
       ? this.ports.sensors.liveFramesFor(refreshIds, tick, this.liveSensorBatchOptions) : null;
     if (profiling) {
       profiler.record('tacticalAI.stack.sensorBatch', nowNs() - phaseStart);

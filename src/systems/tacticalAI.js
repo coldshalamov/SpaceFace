@@ -74,7 +74,7 @@ import { setThrusterHealth, isDynamicPhysicsBodyEntity, queuePhysicsImpulse } fr
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
-import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
+import { isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
 import { FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses, bindAdventureSensesHostility } from '../ai/adventureSenses.js';
@@ -541,7 +541,9 @@ export function createTacticalAISystem({
         const state = typeof stateProvider === 'function' ? stateProvider() : null;
         const actor = entityForManeuver(state, request && request.entityId);
         const sensorPort = sensors || ctxRef?.helpers?.aiSensors;
-        const informed = adventureManeuverFor(request, state, actor, sensorPort, frame);
+        const view = frame ?? (actor?.data?.nemesis && brain?.lastTick === state.tick
+          ? brain.turnFrames?.get(actor.id) : null);
+        const informed = adventureManeuverFor(request, state, actor, sensorPort, view);
         return basePort.request(shapeCapitalMotion(informed, state, actor));
       },
     };
@@ -839,16 +841,13 @@ export function createTacticalAISystem({
       // entity) four to six times per fixed step.
       const allShipLike = indexedShipLikeScan(state);
       const shipLikeList = cast.partition(state, allShipLike, productionPortDefaults,
-        !!ctxRef.helpers.aiSensors?.liveFramesFor, transferFighter);
+        !!ctxRef.helpers.aiSensors?.liveFramesFor, transferFighter, ctxRef.helpers.npcJobs);
       const hasCounterplay = cast.counterplay.length > 0;
-      if (hasCounterplay) driveCounterplay({ ctx: ctxRef, entities: cast.counterplay,
-        sensorPort: sensors || ctxRef.helpers.aiSensors,
-        maneuverPort: heavyAwareManeuverPort(maneuver || ctxRef.helpers.aiManeuver, () => state) });
       // Egress exit bound runs ahead of the quiet latch: a latched-quiet world still owes its
       // fleeing hulls the 960 WU exit, and the pass is cadence-gated and cheap.
       stepEgressExits(state, shipLikeList, ctxRef && ctxRef.bus);
       if (productionPortDefaults) {
-        if (!anyNonPlayerNeedsAiThink(state, shipLikeList)) {
+        if (!hasCounterplay && !anyNonPlayerNeedsAiThink(state, shipLikeList)) {
           brain?.releaseAll(state);
           if (!quietLatch) resetFlights(flights);
           bodyLaunchRt.clear();
@@ -870,16 +869,16 @@ export function createTacticalAISystem({
         ensureBrain(state);
         packCtx.bus = ctxRef && ctxRef.bus;
         packCtx.sensors = ctxRef.helpers.aiSensors;
-        brain.step(state, packCtx, shipLikeList, Number.isInteger(state.tick) ? state.tick : 0, cast);
+        brain.admitFighters(state, packCtx, shipLikeList, Number.isInteger(state.tick) ? state.tick : 0, cast);
         packCtx.restoredFighters = null;
       }
       if (phOn) { ph.record('tacticalAI.pack', nowNs() - phT); phT = nowNs(); }
       // The pack owner has already partitioned the cast. Its actors never take
       // squad sockets, token gates or passive cohort orders. Keep the full cast
       // for world visibility and effects (panic, vent pressure, capital gates).
-      const stackShips = cast.stackShips;
+      const squadShips = cast.squadShips;
       if (cast.hasCohorts) markCheapCohortMembers(state, cast.formationShips);
-      stampManeuverIdentities(state, stackShips);
+      stampManeuverIdentities(state, squadShips);
       restoreShovePanics(state, shipLikeList);
       stepVentPressRestores(state, shipLikeList);
       const brainOwner = ensureBrain(state);
@@ -905,7 +904,8 @@ export function createTacticalAISystem({
       const authoredForStack = pendingReinforcements > 0
         ? { ...authored, pendingReinforcements }
         : authored;
-      const result = brainOwner.update(tick, authoredForStack);
+      const result = brainOwner.update(tick, authoredForStack,
+        productionPortDefaults || hasCounterplay ? { ctx: ctxRef, cast, pilot: packCtx } : null);
       if (phOn) { ph.record('tacticalAI.think', nowNs() - phT); phT = nowNs(); }
       lastDecisionEntityRefs.clear();
       // Under the phased schedule only the members in the brain's due set actually thought this

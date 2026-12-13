@@ -47,7 +47,7 @@ test('a Choir guard moves to singer, back to its wing and into a fresh life with
   assert.equal(cast.rows.get(guard), oldRow, 'stable pilot reuses admission');
   guard.data.swarmChoirSinger = true;
   step();
-  assert.deepEqual(brain.stackShips.map(e => e.id), [pilot.id, guard.id]);
+  assert.deepEqual(brain.squadShips.map(e => e.id), [pilot.id, guard.id]);
   assert.deepEqual(brain.units.map(r => r.id), [wing.id]);
   assert.ok(!guard.data.ai.coreOwned);
   assert.ok(helpers.aiRoster.listSquads(state.tick).some(s => s.members.some(m => m.id === guard.id)));
@@ -59,7 +59,7 @@ test('a Choir guard moves to singer, back to its wing and into a fresh life with
   step();
   assert.notEqual(brain.records.get(guard.id), rejoined);
   assert.notEqual(brain.records.get(guard.id).req, rejoined.req);
-  assert.deepEqual(brain.stackShips, [pilot]);
+  assert.deepEqual(brain.squadShips, [pilot]);
 });
 
 test('an escort leaves both planners while its counterplay controller is live', t => {
@@ -69,7 +69,7 @@ test('an escort leaves both planners while its counterplay controller is live', 
   guard.data.counterplayControllerId = wing.id;
   step();
   assert.deepEqual(cast.counterplay.map(e => e.id), [guard.id, wing.id]);
-  assert.deepEqual(cast.stackShips, [pilot]);
+  assert.deepEqual(cast.squadShips, [pilot]);
   assert.equal(brain.has(guard.id), false);
   delete wing.data.ai.counterplayDoctrineId;
   assert.ok(step()?.control);

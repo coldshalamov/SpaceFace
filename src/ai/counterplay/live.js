@@ -103,7 +103,7 @@ export function counterplaySensorInput(state, entity, frame) {
   return { self: body(entity, 'opponent'), contacts, obstacles, tethers };
 }
 
-export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort } = {}) {
+export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort, frames } = {}) {
   const state = ctx?.state;
   if (!state || state.mode !== 'flight' || !(state.timeScale > 0)
     || !(sensorPort?.liveNamedFrameFor || sensorPort?.frameFor)) return;
@@ -116,7 +116,7 @@ export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort } = {
       }
       continue;
     }
-    const ai = entity.data.ai, frame = namedFrameFor(sensorPort, entity.id, state.tick);
+    const ai = entity.data.ai, frame = frames?.get(entity.id) ?? namedFrameFor(sensorPort, entity.id, state.tick);
     const generation = occupantGenerationOf(entity);
     const memory = liveMemoryFor(ai, generation);
     if (!ai.counterplayMemory) { memory.phaseSince = state.tick; memory.stallSince = state.tick; }
