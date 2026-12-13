@@ -1070,7 +1070,7 @@ function checkWeaponHeatHudSummary() {
 
   const adapterSrc = readFileSync(new URL('../src/ui/orrery/hudAdapter.js', import.meta.url), 'utf8');
   const mountSrc = adapterSrc.slice(adapterSrc.indexOf('export function mountOrreryCluster('));
-  assert.match(mountSrc, /const weaponHeatScratch = \{\};[\s\S]*readClusterModel\(liveState, p, \{ ordnance, speedMax: ceiling, weaponHeatScratch \}\)/,
+  assert.match(mountSrc, /const weaponHeatScratch = \{\};[\s\S]*readClusterModel\(liveState, p, \{ ordnance, weaponHeatScratch, weaponHeatSlotsScratch \}\)/,
     'mounted flight HUD must retain and pass its own weapon heat summary between frames');
   console.log(`[PASS] weapon-heat-hud warm=${warm.pct}% pegged=${pegged.pct}% overheated=${pegged.overheated}`);
 }
