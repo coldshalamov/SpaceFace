@@ -173,20 +173,17 @@ ${NG} .orr-yard--models > .orr-turntable__row > li { z-index:120 !important; dis
 ${NG} .orr-yard--models > .orr-turntable__row > li > .k-word { justify-content:center !important; text-align:center !important; }
 ${NG} .orr-yard--models > .orr-turntable__row > li .k-word {
   text-shadow:0 0 2px rgb(4 6 9), 0 0 10px rgb(4 6 9 / .9), 0 1px 14px rgb(0 0 0 / .6) !important; }
-${NG} .orr-yard > .orr-turntable__row > li.is-front { position:absolute; padding-top:8px !important; }
+${NG} .orr-yard > .orr-turntable__row > li.is-front { padding-top:8px !important; }
 ${NG} .orr-yard > .orr-turntable__row > li.is-front::before {
   content:""; position:absolute; left:50%; top:0; width:36px; height:2px; margin-left:-18px;
   background:var(--dp-hand, #f2b950); box-shadow:0 0 8px rgb(242 185 80 / .45); border-radius:1px; }
 
-/* yard rear hulls a touch clearer as choices */
-/* The three names share one row under the ship (the carousel sets it), so the two off the front carry the same
-   8px of air above the name as the front one keeps for its gold dash, and their name key is the front name's
-   19px tall (2px above, 1px and the underline below): name and class line sit on one line across all three. */
+/* The three names are one row of choices under the ship (the yard seats it whole), so the two off the front
+   carry the same 8px of air above the name as the front one keeps for its gold dash, and the same key: name
+   and class line sit on one line across all three, and only the light says which is chosen. */
 ${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) { padding-top:8px !important; }
-${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word { color:rgb(${BONE} / .84) !important;
-  padding:2px 2px 1px !important; border-bottom:1px solid rgb(${BONE} / .28) !important; }
-${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word:is(:hover, :focus-visible) {
-  color:rgb(${WARM}) !important; border-bottom-color:var(--dp-hand, #f2b950) !important; }
+${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word { color:rgb(${BONE} / .84) !important; }
+${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word:is(:hover, :focus-visible) { color:rgb(${WARM}) !important; }
 ${NG} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word-sub { color:rgb(${BONE} / .68) !important; }
 /* the two hulls behind the hero are dimmed for depth (yardCarousel writes ~.5 opacity on the whole row
    item), and that dimmed their NAMES with them: "Wasp" and "Mule" read as disabled keys at ~3:1. The
@@ -304,25 +301,6 @@ html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .o
   ${NGD} > .k-stage::before { left:24%; width:52%; top:61%; }
 }
 
-/* At compact desktop sizes keep the rear names below the ring and away from the LINE dial. */
-@media (min-width:801px) and (max-width:1366px) and (max-height:800px) {
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) { translate:0 64px !important; }
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word-sub { opacity:0 !important; }
-}
-@media (min-width:801px) and (max-width:1080px) and (max-height:800px) {
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) { translate:0 39px !important; }
-  /* the ring is ~210px across here, so the rear pair stands on the front name's line just outside its key:
-     the hull after the front one (cyclically) sits on the right, the one before it on the left */
-  ${NGD} .orr-yard > .orr-turntable__row > li.is-front + li,
-  ${NGD} .orr-yard > .orr-turntable__row > li:first-child:has(~ li.is-front:last-child) { translate:52px 39px !important; }
-  ${NGD} .orr-yard > .orr-turntable__row > li:has(+ li.is-front),
-  ${NGD} .orr-yard > .orr-turntable__row > li.is-front:first-child ~ li:last-child { translate:-52px 39px !important; }
-}
-@media (min-width:1081px) and (max-width:1180px) and (max-height:800px) {
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front):has(~ .is-front) { translate:18px 64px !important; }
-  ${NGD} .orr-yard > .orr-turntable__row > li.is-front ~ li { translate:-18px 64px !important; }
-}
-
 /* the same band at ≤480 tall (844×390, 900×420, 1024×440, 801×461): the stage had ~305px for the name, the fittings,
    the ring and the run, so the yard was forced up over the hull's name and the fittings, and the form column
    showed only CASUAL. The frame's margin closes to 20px, the run's scale stands down to the accessibility
@@ -427,11 +405,6 @@ html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .o
   /* the ring's side names at normal width and the LINE gloss condensed (as in the one-column layout) */
   ${NGD} .orr-hullring text.orr-hullring__label { font-variation-settings:"wght" 600, "wdth" 100 !important; letter-spacing:.16em !important; }
   ${NGD} .orr-hullring text.orr-hullring__gloss { font-stretch:75% !important; font-variation-settings:"wght" 500, "wdth" 75 !important; letter-spacing:.02em !important; }
-  /* the yard's rear ends sit ~150px apart here, so the rear names (WASP, PELICAN) set tighter */
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word { font-size:12px !important; letter-spacing:.04em !important; }
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word-sub { letter-spacing:.08em !important; }
-  /* the narrower ring brings the rear ends beside the front name: the rear hulls go by name only (as at ≤480) */
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word-sub { opacity:0 !important; }
 }
 
 /* a narrow desktop window (≤700 wide, no data-sf-mobile; 390×844, 600×844): the two columns kept the
@@ -487,10 +460,6 @@ html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .o
   ${NGD} > .sf-ng-footer { position:sticky !important; bottom:0 !important; z-index:40 !important;
     margin:0 !important; padding:16px 0 16px !important;
     border-image:linear-gradient(180deg, rgb(${BONE} / .16) 0 1px, rgb(6 8 11) 1px) fill 0 / / 0 100vw !important; }
-  /* the yard's rear names hang on the ring's floor ellipse, which is drawn over them: they drop just below it */
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) { translate:0 20px !important; }
-  /* and the front name drops a line further, below the rear names, with the stage band grown to match */
-  ${NGD} .orr-yard > .orr-turntable__row > li.is-front { translate:0 22px !important; }
   ${NGD} .orr-hullring text.orr-hullring__num { font-size:24px !important; }
   ${NGD} .orr-hullring text.orr-hullring__num tspan { font-size:12px !important; }
   /* the side names set at normal width, and the LINE gloss ("winch speed") condensed, so both
@@ -537,12 +506,6 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
   ${NGD} > .k-stage > .orr-ng-hero-box { top:60% !important; height:19% !important; }
   ${NGD} > .k-stage::before { top:76%; }
 }
-/* 801–900 wide, ≤600 tall (801×461, 844×390): the ring is ~150px across, so the rear names stood on the
-   front name's line (WASP ran into HITCH, PELICAN touched it). The yard picks each name's side from the
-   ring angle, which CSS can't read, so the front name steps down a line instead, under the rear pair. */
-@media (min-width:801px) and (max-width:900px) and (max-height:600px) {
-  ${NGD} .orr-yard > .orr-turntable__row > li.is-front { translate:0 20px !important; }
-}
 /* Short narrow desktop: keep the existing page scroll and every form section, including the
    hull picker, loadout and first-flight preview. These are decisions, not decorative overflow.
    Put Back/Launch in normal flow after the complete form so the rail cannot cover an input.
@@ -558,13 +521,6 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
   ${NGD} > .sf-ng-header > p { margin-top:2px !important; }
 }
 
-/* at phone width the yard's rear ends sit ~130px apart, so the rear names (WASP, PELICAN) set tighter */
-@media (max-width:480px) {
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word { font-size:12px !important; letter-spacing:.04em !important; }
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word-sub { letter-spacing:.08em !important; }
-  /* the narrower ring there brings the rear ends close to the front name: the rear hulls go by name only */
-  ${NGD} .orr-yard > .orr-turntable__row > li:not(.is-front) .k-word-sub { opacity:0 !important; }
-}
 /* ≤380px: BACK ESC and LAUNCH are 331px side by side in a 288–324px foot, so LAUNCH ran past the right edge
    (cut off at 320): a tighter gap, ESC margin and key padding/tracking bring them to ~280px */
 @media (max-width:380px) {

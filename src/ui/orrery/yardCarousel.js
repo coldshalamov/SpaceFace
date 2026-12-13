@@ -48,6 +48,8 @@ export function yardRingPose(thetaRad) {
 
 const wrapDeg = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+// a name row carries its own frame, so it hangs just under the hull's floor (a lone name kept 14px off the rim)
+const NAME_ROW_DROP = 0;
 
 /**
  * @param {object} o
@@ -61,8 +63,11 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
  * @param {(i0:number, i1:number, f:number) => void} [o.onTurn]
  * @param {(geometry:object) => void} [o.onLayout]  called after a build that really moved the yard, so
  *   whatever is seated against it (the screen's hull ring) can re-measure; a skipped build never calls it
+ * @param {boolean} [o.nameRow]  the names are one row of choices, not stations on the ring: the yard seats the
+ *   row as a whole, centred under the hull at the name line, and never moves a name on its own (the screen's
+ *   sheet lays the three out side by side). The yard still spins, picks and lights the front name.
  */
-export function createYardCarousel({ row, host, anchor, hero, art = null, artWidth = 132, mass = null, onTurn = null, modelRing = false, onModelsReady = null, onLayout = null } = {}) {
+export function createYardCarousel({ row, host, anchor, hero, art = null, artWidth = 132, mass = null, onTurn = null, modelRing = false, onModelsReady = null, onLayout = null, nameRow = false } = {}) {
   const doc = (row && row.ownerDocument) || globalThis.document;
   if (!row || !host || !anchor || !doc || typeof doc.createElementNS !== 'function' || typeof anchor.getBoundingClientRect !== 'function') {
     return { el: null, update() {}, layout() {}, setActive() {}, dispose() {} };
@@ -136,6 +141,16 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
   const arts = [];
   let lastFront = -1;
 
+  function placeArt(i, x, y, at, fade) {
+    const img = arts[i];
+    if (!img) return;
+    const h = artWidth * 0.56;
+    Object.assign(img.style, { left: `${x.toFixed(1)}px`, top: `${(y - 8 - h).toFixed(1)}px`, width: `${artWidth}px`, height: `${h.toFixed(0)}px`,
+      // the far side of the ring is far away: a hull behind the hero reads dim, so the hero stands in front of it
+      opacity: (at < 24 ? 0 : (at > 90 ? 0.3 : 0.58) * fade).toFixed(2) });
+    img.classList.toggle('is-on', at < 12);
+  }
+
   function place(r) {
     if (disposed || !g) return;
     wrap._rot = r;
@@ -160,6 +175,8 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
           m.wrap.style.opacity = modelsReady ? dim.toFixed(3) : '0';
           m.wrap.style.zIndex = z;
         }
+        li.classList.toggle('is-front', at < 12);
+        if (nameRow) return;
         li.style.left = '0px';
         li.style.top = '0px';
         // A hull off the front is tucked away behind the hero (its picture is hidden there), so its name sits on
@@ -170,10 +187,13 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
         li.style.opacity = dim.toFixed(2);
         li.style.pointerEvents = dim < 0.4 ? 'none' : '';
         li.style.zIndex = z;
-        li.classList.toggle('is-front', at < 12);
         return;
       }
       const [x, y] = pt(t);
+      const fade = at > 128 ? clamp(1 - (at - 128) / 36, 0, 1) : 1;
+      li.classList.toggle('is-front', at < 12);
+      placeArt(i, x, y, at, fade);
+      if (nameRow) return;
       if (at < 30) { li.style.left = `${x.toFixed(1)}px`; li.style.top = `${(y + 20).toFixed(1)}px`; li.style.transform = ''; li.style.textAlign = ''; }
       else {
         // a hull off the front names itself beside the ring's widest point, outside the rim and clear of the hero
@@ -184,18 +204,8 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
         li.style.left = `${lx.toFixed(1)}px`; li.style.top = `${ly.toFixed(1)}px`;
         li.style.transform = side < 0 ? 'translateX(-100%)' : 'none'; li.style.textAlign = side < 0 ? 'right' : 'left';
       }
-      const fade = at > 128 ? clamp(1 - (at - 128) / 36, 0, 1) : 1;
       li.style.opacity = fade.toFixed(2);
       li.style.pointerEvents = fade < 0.35 ? 'none' : '';
-      li.classList.toggle('is-front', at < 12);
-      const img = arts[i];
-      if (img) {
-        const h = artWidth * 0.56;
-        Object.assign(img.style, { left: `${x.toFixed(1)}px`, top: `${(y - 8 - h).toFixed(1)}px`, width: `${artWidth}px`, height: `${h.toFixed(0)}px`,
-          // the far side of the ring is far away: a hull behind the hero reads dim, so the hero stands in front of it
-          opacity: (at < 24 ? 0 : (at > 90 ? 0.3 : 0.58) * fade).toFixed(2) });
-        img.classList.toggle('is-on', at < 12);
-      }
     });
     const nearest = lis.reduce((best, _, i) => (Math.abs(wrapDeg(i * step - r)) < Math.abs(wrapDeg(best * step - r)) ? i : best), 0);
     if (lastFront !== -1 && nearest !== lastFront && !reducedMotion()) {
@@ -245,8 +255,12 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
         const rt = routeEl.getBoundingClientRect();
         if (rt && rt.top) {
           let liH = 40;
-          for (const li of items()) { const r = li.getBoundingClientRect(); if (r && r.height > liH) liH = r.height; }
-          next.cy = Math.min(next.cy, rt.top - hb.top - ry - 14 - liH - 16);
+          if (nameRow) liH = Math.max(liH, row.getBoundingClientRect().height || 0);
+          else for (const li of items()) { const r = li.getBoundingClientRect(); if (r && r.height > liH) liH = r.height; }
+          // a row of choices keeps a clear band of air above the run's rail, so it never reads as the rail's labels
+          next.cy = Math.min(next.cy, nameRow
+            ? rt.top - hb.top - ry - NAME_ROW_DROP - liH - (rt.height > 2 ? 20 : 12)
+            : rt.top - hb.top - ry - 14 - liH - 16);
         }
       }
     }
@@ -262,6 +276,8 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     lastSig = sig;
     g = next;
     face.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    // the name row stands as one piece under the hull, centred on it, just under the hull's floor
+    if (nameRow && modelRing) Object.assign(row.style, { left: `${g.cx.toFixed(1)}px`, top: `${(g.cy + ry + NAME_ROW_DROP).toFixed(1)}px` });
     // the back layer lives in the anchor (the stage), under its picture, measured in the host's box
     if (!back.isConnected && anchor.firstChild) anchor.insertBefore(back, anchor.firstChild);
     back.setAttribute('viewBox', `${(sb.left - hb.left).toFixed(1)} ${(sb.top - hb.top).toFixed(1)} ${sb.width.toFixed(1)} ${sb.height.toFixed(1)}`);

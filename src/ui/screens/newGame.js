@@ -773,7 +773,10 @@ export const newGameScreen = {
     for (const s of NEW_GAME_STARTERS) mass['starter:' + s.id] = starterAirCard(s).massT;
     // Phones show the produced hull portrait and full-width measured dials. Do not mount a
     // second hidden WebGL model carousel behind the phone's ordinary hull-choice row.
-    this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: !isPhoneLayout(),
+    // The three hulls are alternatives, so their names stand as ONE row of choices under the hull
+    // (nameRow), apart from the run's rail below: seated round the ring, the two off the front landed on
+    // the rail's stops and read as its milestones.
+    this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: !isPhoneLayout(), nameRow: true,
       onModelsReady: (ok) => { stage.classList.toggle('orr-ng--models', !!ok); },
       onTurn: (i0, i1, f) => {
         // the poster crossfade between two hulls; the six-stat sheet is repainted on settle
