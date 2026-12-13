@@ -1,6 +1,5 @@
-// G08-02 — the Pit's authored course: thirty rounds, each with a name and a twist, copied
-// verbatim from design/program/experience-commissions/12_SWARM_THE_PIT.md's table
-// "The Course — thirty rounds with names". A round's name is a promise about what the
+// G08-02 — the Pit's authored course: thirty rounds, each with a name and a twist.
+// A round's name is a promise about what the
 // round IS; the twist is the round's own "What it is" text, unaltered.
 //
 // twistId names an EXISTING mechanic that already does the twist's work — either a card id in
