@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { formatVmLaneReport } from '../scripts/lib/vmLaneReport.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const REPORT = 'design/program/vm-results/synthetic-vm-run.md';
+const REPORT = '.devshots/vm-results/synthetic-vm-run.md';
 const LABEL = 'synthetic-vm-run';
 const BRANCH = `vm/cx-002-foundry-launch-pair-${LABEL}`;
 
@@ -42,14 +42,15 @@ async function fixture(t) {
     steps: { 'dwell-1-baseline': { status: 'running', report: reportPath } },
   };
   await writeFile(join(checkout, '.devshots', 'vm-lanes', LABEL, 'run.json'), `${JSON.stringify(run, null, 2)}\n`);
+  // The real checkout ignores .devshots/: the run checkpoint stays untracked and the report must still publish.
+  await writeFile(join(checkout, '.gitignore'), '.devshots/\n');
 
   git(base, ['init', '--bare', remote]);
   git(checkout, ['init', '--initial-branch=master']);
   git(checkout, ['config', 'user.name', 'VM Lane Test']);
   git(checkout, ['config', 'user.email', 'vm-lane-test@example.invalid']);
   git(checkout, ['remote', 'add', 'origin', remote.replaceAll('\\', '/')]);
-  git(checkout, ['add', '--', 'scripts/publish-vm-lane.mjs', 'scripts/lib/vmLaneReport.mjs', reportPath,
-    `.devshots/vm-lanes/${LABEL}/run.json`]);
+  git(checkout, ['add', '--', '.gitignore', 'scripts/publish-vm-lane.mjs', 'scripts/lib/vmLaneReport.mjs', reportPath]);
   git(checkout, ['commit', '-m', 'synthetic checkpoint']);
   git(checkout, ['push', '--set-upstream', 'origin', 'master']);
 
@@ -129,7 +130,7 @@ test('publishing resumes an interrupted branch with only the same report staged'
   git(checkout, ['switch', '-c', BRANCH]);
   await mkdir(dirname(join(checkout, REPORT)), { recursive: true });
   await writeFile(join(checkout, REPORT), `${draft.stdout.trimEnd()}\n`);
-  git(checkout, ['add', '--', REPORT]);
+  git(checkout, ['add', '-f', '--', REPORT]);
 
   const resumed = invoke(checkout, publisher, ['--publish']);
   assert.equal(resumed.status, 0, resumed.stderr);

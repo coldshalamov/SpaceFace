@@ -1,15 +1,35 @@
-# 00 — Rulings: where the owner's latest words change the written design
+# 00 — Rulings: the owner's words and what follows from them
 
-**Director, 2026-11-18.** The owner described the whole game in one sitting on 2026-11-18 (the
-"two maxima" message, preserved in `01_THE_GAME.md` §0). Several of those sentences contradict
-documents that agents are told outrank everything (`design/game/09–20`, `design/FEEL_CONTRACT.md`,
-build-map rows). An executing agent that finds the conflict will follow the older page and undo the
-work. This page settles every conflict once. **Where this page and an older page disagree, this page
-wins. Where this page is silent, the older page stands.**
+**The one rulings ledger.** The director started it on 2026-11-18, when the owner described the whole
+game in one sitting (the "two maxima" message, preserved in `01_THE_GAME.md` §0). On 2026-12-13 the owner
+directions ledger (doc 26) was folded in and retired to git history. Each ruling quotes the owner's own
+words with their date, then says what follows. A later ruling that changes an earlier one is written
+under its own date and named at the ruling it changes as an amendment. Ruling numbers (R1–R27, S1–S10)
+and headings stay as they are, because code, tests and pages cite them. Proposals from reviewers, the
+advisor or the lead are not rulings; the lead's own calls are marked as such.
+
+Several of the owner's sentences contradict documents that agents were once told outrank everything
+(`design/game/09–20`, `design/FEEL_CONTRACT.md`, build-map rows). An executing agent that finds the
+conflict will follow the older page and undo the work. This page settles every conflict once. **Where
+this page and an older page disagree, this page wins. Where this page is silent, the older page
+stands.** How agents work (the one rule, machine safety, the shared checkout, checks) is also the
+owner's and lives in the root `AGENTS.md` (R13). Performance targets that follow from these rulings
+are on [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
+
+| Date | Owner's words and rulings on this page | Amended by |
+|---|---|---|
+| 2026-11-18 | R1–R12 | R10 by 12-08 |
+| 2026-11-20 | R13–R24 | R15 by R19 the same day; R17 by 12-07 and 12-08 |
+| 2026-11-21 | R25 | — |
+| 2026-11-29 and 11-30 | R26, R27 and the standing rules S1–S10 | — |
+| 2026-11-30 to 12-04 | Owner directions folded in from doc 26 | — |
+| 2026-12-07 | F is the Rope, right mouse is telekinesis, Tab selects (amends R17); the selection circle | the circle by 12-08 (neon clockwork, the particle pointer) |
+| 2026-12-08 | Swarm power is earned in the run (amends R10 and R17); neon clockwork; the particle pointer | — |
+| 2026-12-10 | One continuous chart; lead calls under the owner's delegation | — |
 
 Authority, highest first:
 
-1. The owner's own words, newest first (2026-11-18 is the newest).
+1. The owner's own words, newest first (the newest recorded here is 2026-12-10).
 2. `design/VISION.md` (Parts I and II).
 3. **This folder, `design/overhaul/`.**
 4. `design/game/09–20` and the rulings in `design/game/README.md`.
@@ -138,6 +158,9 @@ Authority, highest first:
   time, through `src/render/shakeAdmission.js`. Every other impact is felt **on the body that was hit**:
   a flash, a directional spark spray, a dent that stays, a tumble, a sound. Hitstop is presentation-only,
   ≤ 60 ms, at most once per 0.8 s, and only on hero beats. B9 is rewritten to this. (`03_COMBAT.md` §6)
+- **Amended 2026-12-08:** a hero beat may stop the whole world for at most 60 ms through timeEffects, with
+  a 0.8 s cooldown, because the fixed ticks stay exact (see "Owner ruling 12-08: Swarm power is earned in
+  the run").
 
 ### R11 — Physics stays honest; the world stays calm because its actors are competent
 
@@ -210,6 +233,8 @@ Authority, highest first:
     crowd comes from; it never restrains the crowd.
   - Fairness comes from numbers: fodder hits lightly and dies quickly; the dangerous attacks keep a
     readable wind-up.
+- **Amended the same day by R19:** the owner withdrew the 200–300 attacker sizing; a fight is a composed
+  episode.
 
 ### R16 — Life near the player, calm at the start, no silent respawn
 
@@ -239,6 +264,9 @@ Authority, highest first:
   - Nothing steals keys 1–5 in flight. Esc never starts a round. No prompt prints a blank or the
     word "unbound".
   - State lives on the power's tile and in the effect itself, never in a floating status chip.
+- **Amended 2026-12-07 and 2026-12-08:** F is the Rope, as noun and verb, everywhere; right mouse is
+  telekinesis (locked until the pilot owns it), not the Line; Tab and Shift-Tab select. See "Owner ruling 12-07: F is the Rope, right
+  mouse is telekinesis, Tab selects" and the 12-08 sanctioned changes.
 
 ### R18 — Plain words and human units
 
@@ -353,8 +381,8 @@ Authority, highest first:
   (frames, a smoothness trace, the words on screen), scored against the owner's ranked complaints
   and against what a stranger paying $40 would expect in that half hour. Lanes exist to move that
   capture; a lane that cannot show its change in the capture is not finished. Where the pieces need
-  a missing part to pay off, the part gets built. The capture's recipe is
-  [`12_PIPELINE.md`](12_PIPELINE.md) § The measure.
+  a missing part to pay off, the part gets built. The capture's recipe was `12_PIPELINE.md` § The
+  measure (retired to git history); the two title doors are now checked by `npm run check:play-route`.
 
 ## Rulings of 2026-11-21 (the owner's words that day, and what follows from them)
 
@@ -371,6 +399,8 @@ Authority, highest first:
   The wire is only the failure fallback when the fetch itself fails. Boot may pay slightly for it;
   the movie may not hitch for it. Pinned by `test/boot-media-playback.test.mjs`
   ("the entry markup never wire-streams the boot movie").
+
+## Rulings of 2026-11-30 (the owner's words that day, and what follows from them)
 
 ### R26 — Every place commits to what it is: bounded places have gravity, open space is space
 
@@ -402,6 +432,66 @@ Authority, highest first:
   smaller/denser assets, better ordering. A change that shortens the load and adds a single gameplay hitch is
   reverted. With R25 (the loading movie itself never hitches) this is the whole loading contract.
 
+## Standing rules (the owner, 2026-11-29 and 11-30)
+
+The owner, 2026-11-30, on why his directions are written down: "I don't want you to get focused on one
+thing I've told you and not pay attention to the others, they should be recorded ... don't make it so the
+thing I told you 5 messages ago gets lost and not done so then I might as well have not said it at all."
+These always apply. Words in quotation marks are his; the rest is the lead's short form, recorded the same
+night in the directions ledger (doc 26). The ledger's eleventh row, the seat roster, was tooling, not a
+ruling, and is dropped.
+
+| # | The owner's direction | Where it is carried |
+|---|---|---|
+| S1 | Performance and stability first: no hitches, nothing moving at different speeds (first given 11-29) | the [performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md): one world clock, world pace 0.99 |
+| S2 | "We just can't have invisible objects": widen the loading radius if nothing smarter works | the performance plan: every visible body draws on its first picture |
+| S3 | No runtime adaptive quality: one preset, made to run correctly (first given 11-29) | the performance plan: the preset is chosen once and never changes in play |
+| S4 | Never write the word "demo" on anything | every player-facing string |
+| S5 | Smooth play is never traded for load time ("I'd rather wait 2 full minutes for it to load and play smooth after that"), and do better on both | R27 |
+| S6 | Bounded places have gravity; open space is space; every place commits to what it is | R26 |
+| S7 | Physics must never look janky: real rigid-body physics only | R26 (2) |
+| S8 | Hill-climb every place and moment to the experience it is reaching for; notice half-ideas yourself | R26 (3) |
+| S9 | Prefer one good system to five; steady repo cleanup so agents stop getting confused | root `AGENTS.md` |
+| S10 | Act as an equal creative partner; never ask him to judge technical risk; finish the task | root `AGENTS.md` and the owner's agent instructions |
+
+## Owner directions, 2026-11-30 to 2026-12-04 (folded in from the directions ledger, doc 26)
+
+Each row is something the owner asked for. Words in quotation marks are his; the rest is the lead's short
+form from the ledger. Dropped from the ledger: status, seat and home columns, rows the lead raised himself,
+defect reports (all fixed or carried by jobs), and instructions about agents, seats, usage and pull requests.
+The full ledger is in git history (`git log --diff-filter=D -- design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md`).
+Where a direction became a ruling, the ruling is named.
+
+| Date | The owner's direction |
+|---|---|
+| 11-30 | The first hour is professional; the show is 12-01 evening. |
+| 11-30 | Swarm's first 15 minutes are the hook; a newcomer must survive Easy. |
+| 11-30 | The Adventure opening, UX, controls and global polish; the developer pill and hitch toast are off for players. |
+| 11-30 | Repo cleanup ("5 systems where 1 would do"); refresh ORIENTATION and MODULE_MAP. |
+| 11-30 | The Foundry is an enclosed hall, not a deck that falls off into space, and five times the size of the first bounded hall: a real level (R26). |
+| 11-30 | Bounded levels have downward gravity: blasted things fall to the floor, ships hover; planet surfaces later reuse the law; gravity must not be janky (R26). |
+| 11-30 | Every other Swarm arena commits to inside-with-gravity or open-space-with-an-edge (R26). |
+| 11-30 | Loading shorter without ever costing gameplay smoothness (R27). |
+| 11-30 | Find the "dumb things" computed for nothing; things off screen stay deterministic until touched. |
+| 11-30 | A lean player build and launcher and a dev build and launcher; pick the fastest runtime (Electron, Chrome, …). |
+| 11-30 | The world must not slow down under load, and flight stays responsive (S1). |
+| 11-30 | Shots landing must feel visceral, calibrated, satisfying. |
+| 11-30 | Knocked-off-line enemies tumble end over end, bowling balls until they recover. |
+| 11-30 | A satisfying vanquish (flames, pieces) when enemies die. |
+| 11-30 | Debuffs like burning; a flamethrower or fire-area gun; weapon variety as a rich vein. |
+| 11-30 | Towable hazards ("totems"): objects with a power around them (swirling electricity, a neutron-star chunk that sucks things in, fire, radiation, a shield bubble) that you latch and tow, so "wherever it goes behind me is mayhem". Swarm first, special places in Adventure later. Combine hazards for a different effect; a shield generator you tow close for a bubble; a gravity core. |
+| 11-30 | Seen in a test: a small towed object just "comes along for the ride". Towing must matter: what you tow has weight, a job or a power. |
+| 11-30 | Swarm ships make sense as a set: a balanced (janky, low-level) starter, a quick light nimble ship, a heavy juggernaut tank, not "3 random ships"; one turns way too fast to control. |
+| 11-30 | A recognisable traits and stats system: a player understands which ships are good and roughly what gear does; "most games have an organisational system for customisation". |
+| 11-30 | Review and tune ship handling and weapons, which were set long ago and are likely immature; find which parts of the game are weak against the rest and the higher-return improvements. |
+| 12-01 05:50 | People will want to play after the show: put the lean show build, without developer tooling and made to run its best, live on the web. |
+| 12-01 05:50 | Mobile and game controllers deserve planning. |
+| 12-01 09:30–10:10 | The HUD looks slightly unpolished and stale (plain circles, simplistic shapes, the italic speed figure looks off), but do not redesign it: polish the same idea, "more complex, less lopsided, more intentional... shades and effects, bevel, borders, outdent... microinteractions and tiny frontend polish techniques... totally sleek". |
+| 12-02 | Find the gap to a finished, professional game; what a player meets first and Swarm come first; do not regress what is good or mass-produce uninformed plans; look at the real screens and code. "I just want this game to feel professional throughout." |
+| 12-02 evening | Speed is a number with a gauge round it. Hull is the ship's silhouette or wireframe "with color that goes down it", red when low. The instrument panel may shrink "only a tiny tiny bit". "The flyby stunt camera thing can be kind of gotten rid of or relaxed". The slow motion "when there's a lot of things on the screen like combat… helps performance also… a better idea". (The adaptive heavy-fight pace has since left the code; slow time belongs to telekinesis, 12-07.) |
+| 12-04 | Grow up and finish it: a smooth, professional first hour. The first hour, including Swarm rounds 1-3 in the Foundry, is pristine in every way; kill the performance problems and the bad backend with a harsh, professional plan. |
+| 12-04 | Do not get bogged down chasing a weird goal like a throw hit rate by booting script after script: "Cut the bullshit, prioritize iteration speed and actually progress." Then: "the measures need to get more drastic." (root `AGENTS.md`, Iterate fast) |
+
 ## Decisions the director made that the owner may want to overrule
 
 These are judgment calls inside the owner's vision, made so work can proceed. Each is easy to flip.
@@ -412,6 +502,29 @@ These are judgment calls inside the owner's vision, made so work can proceed. Ea
    SpaceFace-specific progression there is. The alternative is folding it into the Rigging branch.
 3. **The Swarm run's money starts at zero** and is earned on the floor; difficulty changes pressure only.
    Today's 2,400 / 750 / 250 / 0 starting purses go.
+
+## Owner ruling 12-07: F is the Rope, right mouse is telekinesis, Tab selects (amends R17)
+
+The owner, 2026-12-07 (about 07:00 and 08:20; the lead recorded his words the same morning): "the draw to
+fly system never really worked ... the most important thing would be to wipe it, and tab selects enemies,
+and shift-tab selects object". The selection "targets where I shoot ... the gun tracks where the enemy will
+be and not where they are ... a usable auto-target [that] offloads that task of aiming." The right mouse
+button had no good use and the tether on it was "wonky", so right mouse becomes telekinesis, a main feature;
+on the slow time it brings: "Slow to almost frozen and speed up really fast again when disabled; a moment
+to assess the situation and plan." And: "If you can get the F-tether, RMB telekinetic tractor throw UX, and
+unit selection with power invocation, and get the UI/UX and performance of all the resulting gameplay
+mechanisms, the enemy and units are intentionally designed and configured, then this game will be really
+awesome."
+
+- The Rope is on F (named "Rope" everywhere since 12-08).
+- Right mouse is telekinesis: the world eases toward a near-freeze, a right-drag boxes the bodies to move,
+  a left-drag aims, release throws. One budget per use is split across the boxes' area and divided by
+  mass, so a small box hits hard and a heavy body moves less. It grows by level and gains freeze, shatter
+  and fire. A weak form unlocks a few levels into Adventure; Swarm can reach it fast. Until the pilot owns
+  it, right mouse is locked.
+- Tab selects enemies and Shift-Tab objects; the selection aims the guns with lead and focuses the powers.
+- Draw-to-fly is wiped.
+- Every system is built, wired in and finished, or deleted.
 
 ## Owner ruling 12-07: selection is a circle under the unit (exception to "no rings")
 

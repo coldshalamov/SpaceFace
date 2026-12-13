@@ -10,7 +10,7 @@ Owners: `src/render/bloom.js` (the present path named `bloom`), `src/render/rend
 wins" to try. The default is now fixed 1280×720, Balanced, 60 cap (`cadd9d9d30`), the game does not reach it, and a
 day of small trials has shown the present frame cannot be tuned there. This plan changes how the frame is built.
 
-## The frame target of record (one target; it settles `28_PERFORMANCE_TARGETS.md` vs `10_ENGINE.md` vs the old CX-001)
+## The frame target as of 12-02 (the current target is [`plans/first-hour/PERFORMANCE-PLAN.md`](../../../plans/first-hour/PERFORMANCE-PLAN.md))
 
 | What | Number | Where it is read |
 |---|---|---|
@@ -20,7 +20,7 @@ day of small trials has shown the present frame cannot be tuned there. This plan
 | **Picture interval** | p50 ≤ 16.7 ms, p95 ≤ 18 ms, p99 ≤ 33.4 ms, over 120 s | `flightCadenceEvidence.SWARM.intervalMs` |
 | Main-thread work per picture | p50 ≤ 9 ms, p95 ≤ 12 ms | `callbackWork` |
 | Worker step | p95 ≤ 8 ms (CX-003) | `authoritativeWorker.completeStepMsP95` |
-| Floor that may never be crossed again | 30 pictures a second, evenly spaced (doc 28's number) | same |
+| Floor that may never be crossed again | 30 pictures a second, evenly spaced (the retired 30 fps preset's number) | same |
 
 Adventure's opening gets the same treatment **after** Swarm holds (stage 9).
 

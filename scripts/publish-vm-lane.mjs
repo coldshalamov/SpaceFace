@@ -36,7 +36,9 @@ const result = !complete ? 'partial evidence'
   : plan.backend === 'software' ? 'software smoke' : plan.againCycles ? 'restart soak' : 'comparison';
 const title = `VM ${plan.lane} · ${plan.job} · ${result}`;
 const branch = `vm/${plan.job}-${label}`;
-const reportFile = `design/program/vm-results/${label}.md`;
+// Reports are local evidence beside the run (.devshots is ignored); they never land in the tree. --publish
+// force-adds only this file on a report-only branch so the lead can read it in a PR that is closed, not merged.
+const reportFile = `.devshots/vm-results/${label}.md`;
 const notes = [];
 if (values.decision?.trim()) notes.push(values.decision.trim());
 if (artifact) notes.push(`[Raw captures](${artifact.href})`);
@@ -82,7 +84,7 @@ if (git(['rev-parse', 'HEAD']) !== git(['rev-parse', 'refs/heads/master'])) {
     if (error.code !== 'EEXIST') throw error;
     if (await readReport() !== summary) throw new Error('The existing report differs from this publication');
   }
-  git(['add', '--', reportFile]);
+  git(['add', '-f', '--', reportFile]);
   git(['commit', '--only', '-m', title, '--', reportFile]);
 }
 git(['push', 'origin', `HEAD:refs/heads/${branch}`]);
@@ -107,7 +109,8 @@ if (existing) {
 }
 const sha = git(['rev-parse', 'HEAD']);
 const body = `[VM report](https://github.com/${repository}/blob/${sha}/${reportFile})\n\n`
-  + `Checkout \`${run.checkout}\`. Baseline \`${plan.baseline}\`. Candidate \`${plan.candidate}\`.`;
+  + `Checkout \`${run.checkout}\`. Baseline \`${plan.baseline}\`. Candidate \`${plan.candidate}\`.\n\n`
+  + 'Report only: read it here and close the PR. VM reports stay out of the tree.';
 const created = await fetch(endpoint, { method: 'POST', headers, signal: AbortSignal.timeout(20_000),
   body: JSON.stringify({ title, body, base: 'master', head: branch }) });
 if (!created.ok) throw new Error(`PR creation returned ${created.status}. Open ${compare}`);

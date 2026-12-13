@@ -53,9 +53,9 @@ and D alone give a faster frame rate of a world that still slows down when busy.
 ### 3.1 Simulation step on the quiet reference machine
 
 `design/program/vm-results/lane1-prod-bench.md` at commit `b4fde745950`, Windows/T4 VM, Intel Xeon
-8259CL, production build, nothing else running. **The file is staged for deletion in this checkout.**
-Read it with `git show HEAD:design/program/vm-results/lane1-prod-bench.md`. Two tracked documents
-still cite it (`design/program/waste/24-hitch-gc.md`, `design/program/fleet/packets/D-BENCH-HITCH-0.md`).
+8259CL, production build, nothing else running. The folder was deleted as history on 2026-12-13
+(`0669158b3d0`). Read the table with
+`git show 0669158b3d0^:design/program/vm-results/lane1-prod-bench.md`.
 
 | Scene | Step mean | Step p99 | Max | Steps over 16.7 ms |
 |---|---:|---:|---:|---:|
@@ -514,8 +514,9 @@ requires one reading before and after.
   simulation step is one row, and it predates the row-based brain, the bolt table and the one render
   table. `plans/first-hour/README.md` says it replaces every older queue. **Change:** re-point
   `build_map.md` at `plans/first-hour/README.md`, or retire the performance pointer.
-- `design/program/vm-results/lane1-prod-bench.md`, the only quiet reference table, is staged for
-  deletion while two tracked documents cite it. **Change:** restore it or re-point the citations.
+- `design/program/vm-results/lane1-prod-bench.md`, the only quiet reference table, was deleted with
+  its folder on 2026-12-13 (`0669158b3d0`). **Done:** cite it by commit,
+  `git show 0669158b3d0^:design/program/vm-results/lane1-prod-bench.md`.
 - `fh2.engine-render.instance-flip-delete-batchers.md` lists `src/render/opaqueMaterialBatch.js`,
   which was deleted on 2026-12-08 (`66355916a5d`). **Change:** remove it from the job's files.
 
@@ -559,7 +560,7 @@ the repo root. Record behaviour-lock goldens in a private folder (`--dir=.devsho
 
 | Purpose | Command |
 |---|---|
-| Quiet reference step table | `git show HEAD:design/program/vm-results/lane1-prod-bench.md` |
+| Quiet reference step table | `git show 0669158b3d0^:design/program/vm-results/lane1-prod-bench.md` |
 | Step profile, one scene | `node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=swarm6 --profile` |
 | Replay exactness | `npm run -s check:sim` |
 | Replay behaviour, private goldens | `node scripts/engine/behaviour-lock.mjs check --dir=.devshots/lock/<job>` |

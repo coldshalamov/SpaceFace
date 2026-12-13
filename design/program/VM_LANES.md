@@ -1,6 +1,8 @@
 <!-- LIFETIME: VOLATILE -->
 # VM lanes
 
+The `vm-results/` reports this page links were deleted as history on 2026-12-13 (`0669158b3d0`). Read one with `git show 0669158b3d0^:design/program/vm-results/<name>`. New reports go to `.devshots/vm-results/` (below).
+
 ## Active commissions · December 3
 
 The measurement VM runs Windows Server 2022 with eight Xeon cores, 32 GiB RAM, persistent disk, and an NVIDIA T4. Lane 1 measured on NVIDIA GRID 596.86 with Chrome reporting native D3D11. Use software route smoke checks on any VM whose current renderer still reports Basic Display. Software timing stays out of GPU comparisons. A commission can name a narrow candidate patch to measure.
@@ -31,7 +33,7 @@ For a report without code changes, run the publisher from a clean `master` check
 node scripts/publish-vm-lane.mjs --label=t4-launch-a --decision="Summarize the limiting stage and the next decision." --publish
 ```
 
-The publisher commits only `design/program/vm-results/<label>.md` on `vm/<job-id>-<label>` and pushes that branch. An authenticated `GH_TOKEN` or `GITHUB_TOKEN` with repository pull-request permission opens or finds the PR. Without a token, it prints the GitHub compare URL. Use `--artifact=<https-url>` to link externally stored captures and retain the raw files on the persistent disk until review. For a job that includes code, use the same branch and report naming, commit the patch and focused tests separately, and open the PR against `master`. The release lead reviews, fixes and merges, or closes the result. Reviewers need the source SHAs, backend, driver, settings, results for both arms, and the next decision.
+The publisher writes the report to `.devshots/vm-results/<label>.md`, local evidence that git ignores, and with `--publish` force-adds only that file on `vm/<job-id>-<label>` and pushes that branch. A report-only PR is read and closed, never merged: VM reports stay out of the tree. An authenticated `GH_TOKEN` or `GITHUB_TOKEN` with repository pull-request permission opens or finds the PR. Without a token, it prints the GitHub compare URL. Use `--artifact=<https-url>` to link externally stored captures and retain the raw files on the persistent disk until review. For a job that includes code, use the same branch and report naming, commit the patch and focused tests separately, and open the PR against `master`. The release lead reviews, fixes and merges, or closes the result. Reviewers need the source SHAs, backend, driver, settings, results for both arms, and the next decision.
 
 If a probe fails, record the last stage and the concrete error. Retry once after fixing setup. If it still fails, hand back the partial evidence and take the next job. Keep unrelated defects in a short note so they don't absorb the experiment. VM results apply to the observed GPU and backend, and the Intel demo machine keeps its own release check. Existing GitHub Actions `agent-fast-loop` and `check` can cover source-only checks while the VM runs graphics routes.
 

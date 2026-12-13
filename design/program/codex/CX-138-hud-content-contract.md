@@ -42,7 +42,7 @@ this table. The bench shots `flight` and `crucibleHud` match the table.
 
 **Verdict: the HUD's design stays. It has four real faults. Each has one exact fix below.**
 
-The owner, 2026-12-01 (ledger row 50): the HUD "looks slightly unpolished and stale" but **"do NOT redesign: polish the
+The owner, 2026-12-01 (00_RULINGS owner directions): the HUD "looks slightly unpolished and stale" but **"do NOT redesign: polish the
 same idea"**. HUD-POLISH-1 then landed (the oblique speed figure, the dial, recessed bars with a damage ghost, lit
 power sockets on one even pitch, key caps, motion). That work is good and nothing here undoes it.
 

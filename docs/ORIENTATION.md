@@ -7,7 +7,7 @@ document below is section-addressable, so read the section the task names, not w
 
 ## One production plan
 
-Read [AGENTS.md](../AGENTS.md) for the shared checkout. The [build map](../build_map.md) explains the direction of [both modes](../plans/first-hour/README.md). The [manifest](../plans/first-hour/fh2-jobs.json) owns the assignments. [INFERENCE](../design/program/INFERENCE_IDEAS.md) is a shelf of small finishing ideas. The owner's latest instructions and [rulings](../design/overhaul/00_RULINGS.md) settle conflicts. Historical programs carry no assignments.
+Read [AGENTS.md](../AGENTS.md) for the shared checkout. The [build map](../build_map.md) explains the direction of [both modes](../plans/first-hour/README.md). The [manifest](../plans/first-hour/fh2-jobs.json) owns the assignments. [INFERENCE](../design/program/INFERENCE_IDEAS.md) is a shelf of small finishing ideas. The owner's latest instructions and the [rulings](../design/overhaul/00_RULINGS.md) settle conflicts; that one ledger keeps his own words with their dates. The [performance plan](../plans/first-hour/PERFORMANCE-PLAN.md) is the one performance page: the target, the gates that read it and the dated readings. Historical programs carry no assignments.
 
 ## Find one job without loading the game
 

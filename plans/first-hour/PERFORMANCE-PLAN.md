@@ -1,12 +1,71 @@
-# SpaceFace performance plan (production direction, 2026-12-12)
+# SpaceFace performance plan (the one performance page, 2026-12-13)
 
-This page is the design behind the `fh2-perf-*` jobs, not a queue or a schedule. The work list is `fh2-jobs.json` and its dependencies describe the actual build order.
+This is the only current performance page: the target, the gates that read it, the dated readings and the design
+behind the `fh2-perf-*` jobs. It is not a queue or a schedule. The work list is `plans/first-hour/fh2-jobs.json` and its
+dependencies set the build order; every performance job carries `perfStage` (1..7) matching section 3, and stage 5 and
+6 jobs also carry `perfSlot` (5a, 5a-prereq, 5b, 6a..6g). No job exceeds 90 minutes. [Engine target](../../design/program/engine/TARGET.md)
+owns the architecture and [10 Engine](../../design/overhaul/10_ENGINE.md) the playable-flight acceptance this target
+repeats. The owner's performance rulings (S1–S3, R14, R25, R27) and his words are in [the rulings](../../design/overhaul/00_RULINGS.md).
+The old targets page (`design/overhaul/28_PERFORMANCE_TARGETS.md`, a fixed 30 fps preset) is retired; it lives in git
+history. Every other performance page in `design/overhaul/`, `design/perf/` and `design/program/` is a dated record: where
+one disagrees with this page, this page wins.
 
-Goal: 60 fps, full world speed (at least 0.99x worst 10 s), no hitches, a sharp picture, on the reference laptop
-(Core Ultra 7 155U, Intel integrated graphics, 1920x1080 60 Hz, default Balanced preset). The job list is
-`plans/first-hour/fh2-jobs.json`; every performance job carries `perfStage` (1..7) matching this page, and stage 5 and 6 jobs also carry `perfSlot` (5a, 5a-prereq, 5b, 6a..6g). No job exceeds 90 minutes.
+## Target
 
-## First cuts on the reference laptop
+The target is what a player gets from the **retail build** (the packaged player bundle, `build/web` in the desktop shell
+on the hardware GPU) on the **reference laptop**: Core Ultra 7 155U, Intel integrated graphics (`0x7D45`, ANGLE D3D11),
+1920x1080 at 60 Hz, on AC power, the default **Balanced** preset at the default 720 world raster. **Source** runs (the
+unbundled checkout in Chromium: about 3,950 module fetches and the dev recorders on), headless Node benches and the T4
+VM diagnose a cost; none of them is a target reading.
+
+| What the player gets | Target |
+|---|---|
+| A steady picture | 60 fps presented through the busy fight at authored quality, zero game-caused frame gaps of 50 ms or more. The route probe reads it as picture interval p50 at most 16.7 ms, p95 at most 18 ms, p99 at most 33.4 ms over 120 s (`flightCadenceEvidence.<door>.intervalMs`). |
+| A world at full speed | at least 0.99x of requested world pace over the worst rolling 10 s, in Swarm and in Adventure; one world clock, nothing moving at a different speed (S1) |
+| Immediate control | at most 50 ms p95 and 75 ms p99 from an input to its correct visible result; no lost or replayed press |
+| Headroom in the step | fixed 60 Hz step (16.67 ms of wall time); the complete authoritative step at most 8 ms p99 and 33 ms max at swarm12, at most 150 KiB allocated per step and 6 GC pauses a minute. On the laptop: `simStepP99Ms` at most 16 ms and worst-10 s `worldPace` at least 0.99 at swarm12 (`read-proof`) |
+| Headroom on the display thread | 10 ms a frame: prepare 1.5, draw submission 4, VFX 1, UI and feel 3, input and audio 0.5 |
+| Headroom on the GPU | Balanced at most 11 ms a frame at 1080 (native 1080 becomes the default only under this line) |
+| Everything on time | every visible body draws its authored silhouette and textures on its first picture; no shader compiles after the veil lifts; no stand-ins on screen |
+| Loading | everything a run can show is prepared before the veil lifts, the loading movie never hitches, and a load gets faster only by doing the same work better (R25, R27). The vision's bar is ten seconds or less to the title and five or less into a new run ([01 The game](../../design/overhaul/01_THE_GAME.md), the bar); no load-time change may cost a gameplay hitch |
+
+## Settings and clock today
+
+- **Presets** (`src/core/videoSettingsDefaults.js`). Balanced (`medium`) is the first-run preset on integrated and unknown
+  GPUs and caps presentation at **60 fps** (`DEFAULT_VIDEO_FRAME_CAP`). High performance (`low`) and Phone cap at 30.
+  The preset is chosen once and never changes during play (S3): no governor, no dynamic resolution. The world raster
+  defaults to 720 (1280x720 content in the display-size buffer); native 1080 is a player choice until the GPU line holds.
+- **Clock.** Since 12-13 the simulation worker free-runs its own 60 Hz clock (`fh2:x-free-run`, `9ea278ce0fd`,
+  `1e6623b59a4`): the display draws committed poses and catch-up is bounded to four ticks, so a slow frame lowers the
+  frame rate instead of slowing the world. Readings below dated before that ran on older clocks; on 12-12 the worker
+  stepped only when a display frame asked, so each slow frame also slowed the world.
+- The 30 fps Auto cap that old page 28 called "today" is gone from the code. A page that quotes 30 fps as the current
+  target is stale.
+
+## Gates that read it
+
+| Gate | What it reads | What it means today |
+|---|---|---|
+| `npm run -s check:sim-budget` (`scripts/engine/budget-check.mjs`, rows in `design/program/engine/budget.json`) | exact per-tick counters per scene: allocation, entity walks, systems, AI thinks, projectile hits; step p99/max and burst ms rows | The machine-readable sim budget. A counter over its row x1.10 fails the change. The ms rows are recorded and reported but never set the exit code; the lead tightens them by hand per landed batch. |
+| `node scripts/engine/read-proof.mjs` on the reference laptop | `simStepP99Ms` and worst-10 s `worldPace` at swarm12 on the default launch | the laptop sim line in the target table |
+| `node scripts/engine/world-stills.mjs time` and `gpu` | CPU prepare and draw, GPU pass milliseconds on frozen stills | before and after for a render job, and the 11 ms GPU line (section 2) |
+| `node scripts/ui-bench.mjs --time=flight-hud-fight` | HUD milliseconds, DOM writes and forced layout reads per frame | the 3 ms UI-and-feel lane (section 2) |
+| `node scripts/probe-player-build.mjs` | the two-door route: veil time, thrust, world speed, pause, console | Retail: the default root `build/web` with `--electron`; real-GPU timing needs `SPACEFACE_EVIDENCE_HARDWARE_GPU=1`, otherwise evidence runs use SwiftShader (`electron/main.cjs`). Source: `--root=. --route-only --chromium-hardware`. |
+| `npm run check:backend` (`scripts/check-backend.mjs`, budgets in `design/overhaul/backend-budgets.json`) | a moving Swarm round 6 capture (`probe-owner-baseline --capture=swarm --start-round=6 --pin-reference`) | Pinned 11-30 from three quiet captures at `0db5461353` under the retired 30 fps Auto cap. Its exact lines (one world clock, no programs on glass, no page errors, no stand-ins, one frame cap per run, full render scale) still describe the target. Its fps and frame-time lines describe the 30 cap: a dated baseline, not the target, until they are re-pinned at 60. |
+
+## Latest readings
+
+Each reading names its build. Numbers from different builds, machines or clocks are not compared with each other.
+
+| When | Build, machine and clock | Reading | Notes |
+|---|---|---|---|
+| 12-13 04:11 | **Retail** player bundle (`build/web`), desktop shell, real GPU (ANGLE D3D11), reference laptop, display-driven clock | Swarm veil lifted after **63.7 s**; the ship then did not thrust; the GPU process crashed; boot error `document is not defined` from a bundle chunk | Before the 12-13 fixes: the player build's worker no longer runs the page boot (`d30d11f8658`), `fh2:x-load-programs`, `fh2:x-load-memory`, `fh2:x-free-run`. Capture `.devshots/play-route/director-1213-bundle-electron-hw/`. |
+| night of 12-12 (12-13 02:20) | **Source**, headless Chromium, native D3D11, reference laptop, display-driven clock | Swarm veil 58.1 s, 51.6 s of it inside the render-pipelines gate (258 programs); Swarm world 0.877x. Adventure after Swarm: veil 21.6 s, world **0.710x, 42.6 Hz of 60** (fails 0.99) | Before `fh2:x-free-run`. Capture `.devshots/play-route/director-batch-s-aapgz/`. |
+
+The owner sees 180–300 s on successful loads of his own build. No reading above has reproduced that with the same
+executable, save and storage path.
+
+## Dated readings: the source route, through 12-12
 
 Adventure, source Chromium on Intel D3D11 in the shared checkout. After fixing the pre-flight link queue and retired batch handling, Launch to veil lift took 66.17 s then 72.13 s. The latter also spent 8.78 s reaching title and 6.27 s from the Adventure chooser to setup. Both accepted thrust. World time advanced 10.37 s in 20.04 s and 14.02 s in 20.10 s. After overlapping desktop actor requests within the existing decode limit, another launch took 62.83 s and advanced 15.38 s in 20.09 s (0.766×). It passed the route smoke check. All three miss the world-speed target and none establishes a repeatable timing improvement. The owner sees 180–300 s on successful loads. A watchdog timeout and a null indirect texture were separate failures. Do not subtract these local timings from that report to claim a speedup.
 

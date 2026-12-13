@@ -43,7 +43,7 @@ question into the plan's `## Open questions` section for the lead. Never fill th
 1. `AGENTS.md`: the one rule ("make a good game") and the shared-checkout rules.
 2. `design/overhaul/01_THE_GAME.md`: what the game is. §9 holds the owner's own words. Read them twice.
 3. `design/overhaul/00_RULINGS.md`: the owner's rulings. They override every other document.
-4. `design/overhaul/26_OWNER_DIRECTIONS_LEDGER.md`: what the owner asked for most recently, and what landed.
+4. `design/overhaul/00_RULINGS.md` § Owner directions: what the owner asked for from 11-30 to 12-04 (the directions ledger, doc 26, is folded in there).
 5. `build_map.md` → `# The Codex library`: this library's index, mapped to the build map's chunks.
 
 ## How to run this library

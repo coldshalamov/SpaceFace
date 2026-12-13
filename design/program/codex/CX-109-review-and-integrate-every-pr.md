@@ -3,7 +3,7 @@
 Chunk: M · Wave 1 (alongside the triage in CX-000) · Owners: GitHub PRs on `coldshalamov/SpaceFace`
 (`gh pr list --state open`), the `pro/*` branches, and master
 
-## The owner's policy (ledger row 47, verbatim intent)
+## The owner's policy (2026-12-01, row 47 of the retired directions ledger, verbatim intent)
 "PRs from cloud agents are only a transfer mechanism; nobody reviews them but the lead." Review, optimise, merge into
 master promptly, keep master in sync and pushed, and keep every PR maintained to a high bar. On 2026-12-01: "all PRs will
 probably have to be reviewed and integrated." While the lead is away, **you are the reviewer.**
