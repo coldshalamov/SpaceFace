@@ -279,6 +279,14 @@ test('the chase camera lags on boost and springs toward a heavy asteroid latch',
     `boost should sit behind the coast frame (${boost.state.camera.focus.x} vs ${coast.state.camera.focus.x})`,
   );
 
+  const reduced = chaseHarness({ player: { flags: { boosting: true } } });
+  reduced.state.settings.video.motionReduce = true;
+  for (let i = 0; i < 24; i++) reduced.cam.follow(0.05, 1);
+  assert.equal(reduced.cam.zoomDiagnostics().boostLag, 0);
+  boost.player.flags.boosting = false;
+  for (let i = 0; i < 40; i++) boost.cam.follow(0.05, 1);
+  assert.ok(boost.cam.zoomDiagnostics().boostLag < 0.05);
+
   const latched = chaseHarness({
     tether: { active: true, targetId: 9, load: 0.8, phase: 'loaded' },
   });

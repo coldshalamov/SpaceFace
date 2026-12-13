@@ -417,6 +417,7 @@ export const feel = {
     this._pendingSwarmBossLook = null;
     this._pendingSwarmBossSubject = null;
     this._pendingSwarmBossEntrance = null;
+    this._lastBossBreakWave = null;
     this._unsubs = [];              // _subscribe listener offs — drained by destroy()
     this._velocityDriveScratch = {};
     this._regionCrossfadeScratch = {};
@@ -988,21 +989,23 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     bus.on('save:loaded', clearBeats);
     bus.on('game:over:dismissed', () => { this._deathBellFrameHoldS = 0; });
     bus.on('mode:changed', () => { this.isDeathBellFrameHeld(state); });
-    bus.on('run:started', () => {
+    const clearBossLooks = () => {
+      this._lastBossBreakWave = null;
       this._pendingSwarmBossLook = null;
       this._pendingSwarmBossSubject = null;
       this._pendingSwarmBossEntrance = null;
       if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
-    });
-    bus.on('run:ended', () => {
-      this._pendingSwarmBossLook = null;
-      this._pendingSwarmBossSubject = null;
-      this._pendingSwarmBossEntrance = null;
-      if (this._bodyImpactCompression) this._bodyImpactCompression.clear();
-    });
+    };
+    bus.on('run:started', clearBossLooks);
+    bus.on('run:ended', clearBossLooks);
     bus.on('swarm:bossDown', (payload) => {
       const run = state.run;
       if (run?.kind !== 'survival' || !isSwarmRuleset(run.ruleset) || payload?.wave !== run.wave) return;
+      // Once the last body falls, a replayed receipt cannot reopen this shot
+      // or resurrect the intro if the champion died before its first frame.
+      if (this._lastBossBreakWave === run.wave) return;
+      this._lastBossBreakWave = run.wave;
+      this._pendingSwarmBossEntrance = null;
       this._pendingSwarmBossLook = run.wave;
       // bossDown fires only once every boss body is dead, and the body may be reaped before the
       // next presented frame: capture the (dead) subject now, while it is still in the graph.
@@ -1015,7 +1018,7 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
       const run = state.run;
       if (run?.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return;
       const wave = Number.isInteger(payload?.wave) ? payload.wave : run.wave;
-      if (wave !== run.wave) return;
+      if (wave !== run.wave || this._lastBossBreakWave === wave) return;
       this._pendingSwarmBossEntrance = wave;
     });
     // A TK shatter kill (combat:shattered, emitted by the shatter owner with the kill

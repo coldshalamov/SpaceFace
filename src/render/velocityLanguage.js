@@ -26,6 +26,9 @@
 // ramps DESCEND with speed, so clamping a NaN progress to 0 would fail BRIGHT on those. Screening at
 // the entry point rather than clamping per-segment is what makes the failure direction uniform.
 
+import { resolveExceptionalSpeed } from '../presentation/flightOverheadMath.js';
+export { resolveExceptionalSpeed, readVelocityLanguage, readOwnedExceptionalSpeed,
+  VL_EXCEPTIONAL_SPEED_RATIO_MAX } from '../presentation/flightOverheadMath.js';
 import {
   CORRIDOR_SECTOR_IDS,
   sectorGlobalOrigin,
@@ -87,9 +90,6 @@ export const VL_BAND3_COUNT_FLOOR = 40;
  */
 export const VL_BOOST_BIAS = 0;
 
-/** Speed ratio where the bounded physics-earned presentation scalar reaches one. */
-export const VL_EXCEPTIONAL_SPEED_RATIO_MAX = 3;
-
 // motionReduce factors, one per channel. Separate factors rather than one folded scale so a future
 // channel cannot inherit a wrong reduction by accident, and so the intent of each is readable.
 const MR_COUNT = 0.35;
@@ -137,18 +137,6 @@ function seg(x, x0, x1, y0, y1) {
 function smooth(t) {
   const c = clamp01(t);
   return c * c * (3 - 2 * c);
-}
-
-/**
- * Presentation-only intensity for speed earned from the live flight governor.
- * Boost is deliberately absent: only exact physics provenance may open this channel.
- */
-export function resolveExceptionalSpeed(speed, maxSpeed, physicsEarned = false) {
-  if (physicsEarned !== true) return 0;
-  if (!Number.isFinite(speed) || !Number.isFinite(maxSpeed) || !(maxSpeed > 0)) return 0;
-  const ratio = Math.max(0, speed) / maxSpeed;
-  if (!(ratio > 1)) return 0;
-  return smooth((ratio - 1) / (VL_EXCEPTIONAL_SPEED_RATIO_MAX - 1));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -561,18 +549,4 @@ export function publishVelocityLanguage(state, drive, region) {
   node.region = region || null;
   node.frame = (node.frame || 0) + 1;
   return node;
-}
-
-/** Read the published record, or null. Never derives — a reader that derives is a second producer. */
-export function readVelocityLanguage(state) {
-  return (state && state.render && state.render.velocityLanguage) || null;
-}
-
-/** Read the prior-frame exceptional scalar only when it belongs to the current player. */
-export function readOwnedExceptionalSpeed(state) {
-  const node = readVelocityLanguage(state);
-  const playerId = state && state.playerId;
-  if (playerId == null || !node || node.schema !== 'velocity_language_v1' || node.ownerId !== playerId) return 0;
-  const value = node.drive && node.drive.exceptionalSpeed;
-  return clamp01(value);
 }

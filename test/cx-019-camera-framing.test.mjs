@@ -1182,7 +1182,9 @@ test('boss framing: a boss break issues one look that returns, never mid-throw',
     bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
     state.entities.delete(boss.id);
     feelHost.frame(DT, state, DT);
-    assert.equal(looks.length, 1, 'the break takes the requestLook seam exactly once');
+    bus.emit('swarm:bossDown', { wave: 3, name: 'Champion' });
+    feelHost.frame(DT, state, DT);
+    assert.equal(looks.length, 1, 'a duplicate defeat cannot queue another shot');
     assert.equal(looks[0].kind, 'bossBreak');
     assert.equal(looks[0].subject, boss, 'the look is aimed at the boss hull');
     assert.equal(looks[0].priority, 3);

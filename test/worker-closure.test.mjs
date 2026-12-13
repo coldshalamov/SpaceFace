@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 const shared = new Set([
   'audio/audioActiveSet', 'audio/commissionCues',
   // Both sides need the same projection, permitted effects and chase speeds.
-  'render/entityViewSyncBand', 'render/tabletopPolicy', 'render/velocityLanguage', 'render/vfxAccessibility',
+  'render/entityViewSyncBand', 'render/tabletopPolicy', 'render/vfxAccessibility',
   // Launch configuration and event owners that run in the authoritative host.
   'ui/crucibleLaunch', 'ui/sandbox/sandboxSetup', 'ui/voiceArbiter', 'ui/customsPrompt', 'ui/prompts/bulkHaulTag',
   // Save fields, selection rules and plain text used by prompts and missions.

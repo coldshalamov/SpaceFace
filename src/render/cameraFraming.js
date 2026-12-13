@@ -7,6 +7,7 @@ import {
   CAMERA_FRAMING_CONFIG,
   resolveCameraFramingOptions,
 } from '../data/cameraFraming.js';
+import { createLatchSpring, stepLatchSpring, stepBoostLag } from '../presentation/flightOverheadMath.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
@@ -443,6 +444,8 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     threatSpring: createCriticalSpring2D(0, 0),
     groupSpring: createCriticalSpring2D(0, 0),
     lineSpring: createCriticalSpring2D(0, 0),
+    boostLag: 0, latchSpring: createLatchSpring(),
+    latch: { latched: false, heavy: false, anchorX: 0, anchorZ: 0, playerX: 0, playerZ: 0, motionReduced: false },
     zoomSpring: createCriticalSpring(initialZoom),
     // Smooth release tail for "the Line frames the swing" on wrecking-ball throws.
     lineTailRemainS: 0,
@@ -533,6 +536,8 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   if (framingState.groupSpring) resetCriticalSpring2D(framingState.groupSpring, 0, 0);
   if (framingState.groupHolds) framingState.groupHolds.clear();
   resetCriticalSpring2D(framingState.lineSpring, 0, 0);
+  framingState.boostLag = 0;
+  framingState.latchSpring = createLatchSpring();
   resetCriticalSpring(framingState.zoomSpring, z);
   framingState.lineTailRemainS = 0;
   framingState.lineLastRelX = 0;
@@ -737,6 +742,7 @@ export function noteThrowImpact(framingState, payload) {
  */
 function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frameOriginX, frameOriginZ, framingState, dt, config, out) {
   const lineCfg = config.lineFraming;
+  framingState.latch.latched = false;
   out.active = false;
   out.latched = false;
   out.x = playerLocalX;
@@ -810,6 +816,11 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
       out.targetId = targetEntity.id;
       return out;
     }
+    const latch = framingState.latch;
+    latch.latched = tether?.active === true && tether.targetId === targetEntity.id;
+    latch.heavy = targetEntity.mass >= Math.max(1, player.mass * 2);
+    latch.anchorX = _presented.x - frameOriginX;
+    latch.anchorZ = _presented.z - frameOriginZ;
   }
 
   // 1a. Telekinesis aim: the pointer is the Line's far end, so the boxes you can draw and the bodies
@@ -1531,14 +1542,29 @@ export function stepCameraFraming(
     step,
     cfg.springs.maxFocusSpeedWu,
   );
+  // A utility latch tugs once, unlike a swinging payload that needs both ends
+  // continuously framed. Never spend either offset inside a pair or pack fit.
+  const solo = !motionReduced && !line.active && !groupGatePass;
+  const latch = framingState.latch;
+  latch.playerX = px;
+  latch.playerZ = pz;
+  latch.motionReduced = !solo;
+  const tug = stepLatchSpring(framingState.latchSpring, latch, finiteOr(view.worldDt, step));
+  const pull = solo ? Math.min(1, 0.05 * screenH / Math.max(1, Math.hypot(tug.x, tug.z))) : 0;
+  framingState.boostLag = stepBoostLag(framingState.boostLag, solo && player?.flags?.boosting,
+    baseZoom, step, motionReduced);
+  // Fade direction through zero speed. A stopped or reversing boost must not flip the camera.
+  const lag = solo ? framingState.boostLag / Math.max(playerSpeed, 25) : 0;
   // A passing group fit owns the focus outright (the legacy override replaced the biased
   // focus with player + pack bias): player anchor + group spring only, no lead/threat pull.
   const rawFocusX = groupGatePass
     ? framingState.playerSpring.x + framingState.groupSpring.x
-    : framingState.playerSpring.x + framingState.leadSpring.x + framingState.threatSpring.x + framingState.lineSpring.x;
+    : framingState.playerSpring.x + framingState.leadSpring.x + framingState.threatSpring.x + framingState.lineSpring.x
+      + tug.x * pull - pvx * lag;
   const rawFocusZ = groupGatePass
     ? framingState.playerSpring.z + framingState.groupSpring.z
-    : framingState.playerSpring.z + framingState.leadSpring.z + framingState.threatSpring.z + framingState.lineSpring.z;
+    : framingState.playerSpring.z + framingState.leadSpring.z + framingState.threatSpring.z + framingState.lineSpring.z
+      + tug.z * pull - pvz * lag;
   const clampedTarget = clampFocusToCentralView(
     rawFocusX, rawFocusZ, px, pz, framingState.zoomSpring.value, fov, aspect, tiltDeg, cfg, framingState._clamp,
   );

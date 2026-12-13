@@ -17,12 +17,7 @@ import { interpolateGlobalToFrame, readFrameOrigin } from './frameCoordinates.js
 import { bindFlybyFocusHandoff, CAMERA_DIRECTOR_COMBAT_MAX_ZOOM, CameraDirectorMode, createCameraDirector } from './cameraDirector.js';
 import { createCameraGlide, resetCameraGlide, stepCameraGlide } from './cameraGlide.js';
 import { createFoundryOpeningCamera, FOUNDRY_OPENING_VIEW } from './foundryOpeningCamera.js';
-import {
-  readOwnedExceptionalSpeed,
-  readVelocityLanguage,
-  resolveExceptionalSpeed,
-  VL_EXCEPTIONAL_SPEED_RATIO_MAX,
-} from './velocityLanguage.js';
+import { readOwnedExceptionalSpeed, readVelocityLanguage } from '../presentation/flightOverheadMath.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import {
   CAMERA_FRAMING_CONFIG,
@@ -31,11 +26,6 @@ import {
 } from '../data/cameraFraming.js';
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
-import {
-  createLatchSpring,
-  stepBoostLag,
-  stepLatchSpring,
-} from '../presentation/flightOverheadMath.js';
 import { resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
 import { createRacingCameraBlend, stepRacingCameraBlend } from './racingCameraBlend.js';
 import {
@@ -508,8 +498,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _boostZoomFactor = 1;
   let _velocityLeadX = 0;
   let _velocityLeadZ = 0;
-  let _boostLag = 0;
-  const _latchSpring = createLatchSpring();
 
   // Push-zoom: a transient multiplicative nudge to the camera distance for scripted moments (docking
   // fly-in, jump, cutscenes). set with pushZoom(factor, duration): the factor eases in then back out
@@ -611,6 +599,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     _speedZoomFactor = 1;
     _speedZoomSpeedEma = 0;
     _speedZoomDisplayed = 1;
+    _boostZoomFactor = 1;
     _velocityLeadX = 0;
     _velocityLeadZ = 0;
     resetCameraFramingState(_framing, px, pz, _dynamicZoom);
@@ -798,9 +787,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         velocityLeadZ: _velocityLeadZ,
         compositionBiasX: _compositionBiasX,
         compositionBiasZ: _compositionBiasZ,
-        boostLag: _boostLag,
-        latchSpringX: _latchSpring.x,
-        latchSpringZ: _latchSpring.z,
+        boostLag: _framing.boostLag,
+        latchSpringX: _framing.latchSpring.x,
+        latchSpringZ: _framing.latchSpring.z,
         focusX: c.focus ? c.focus.x : 0,
         focusZ: c.focus ? c.focus.z : 0,
         framing: { ..._framing.output },
@@ -1076,6 +1065,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _lastBaseZoom = currentBaseZoom;
 
         // CX-019: critically damped B + C + E framing + "the Line frames the swing".
+        _framingView.worldDt = worldDt;
         _framingView.frameOriginX = frameOrigin.x;
         _framingView.frameOriginZ = frameOrigin.z;
         _framingView.baseZoom = currentBaseZoom;
@@ -1153,7 +1143,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           1 / SPEED_ZOOM_SPEED_SMOOTHING_S,
           frameDt,
         );
-        const rawExceptional = motionReducedFromSettings(state?.settings) ? 0 : readOwnedExceptionalSpeed(state);
+        const rawExceptional = _framingView.motionReduced ? 0 : readOwnedExceptionalSpeed(state);
         if (rawExceptional > 0) {
           _exceptionalHold = Math.min(0.40, _exceptionalHold + frameDt);
         } else {
@@ -1163,9 +1153,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _speedZoomFactor = Math.max(1, resolveExceptionalSpeedZoomFactor(exceptionalSpeed, 1));
         _boostZoomFactor = stepBoostZoomFactor(
           _boostZoomFactor,
-          !!(p.flags && p.flags.boosting),
+          !!p.flags?.boosting,
           frameDt,
-          motionReducedFromSettings(state?.settings),
+          _framingView.motionReduced,
         );
 
         _directorView.followX = framingOut.focusX;

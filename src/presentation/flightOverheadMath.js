@@ -6,6 +6,29 @@
  * read these answers so the hiss and the ribbon describe the same maneuver.
  */
 
+// The worker projects the same chase view without loading wake, region or particle code.
+export const VL_EXCEPTIONAL_SPEED_RATIO_MAX = 3;
+
+export function resolveExceptionalSpeed(speed, maxSpeed, physicsEarned = false) {
+  if (physicsEarned !== true || !Number.isFinite(speed) || !Number.isFinite(maxSpeed) || !(maxSpeed > 0)) return 0;
+  const t = clamp01(finite((speed / maxSpeed - 1) / (VL_EXCEPTIONAL_SPEED_RATIO_MAX - 1)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Read the published record, or null. Never derives — a reader that derives is a second producer. */
+export function readVelocityLanguage(state) {
+  return (state && state.render && state.render.velocityLanguage) || null;
+}
+
+/** Read the prior-frame exceptional scalar only when it belongs to the current player. */
+export function readOwnedExceptionalSpeed(state) {
+  const node = readVelocityLanguage(state);
+  const playerId = state && state.playerId;
+  if (playerId == null || !node || node.schema !== 'velocity_language_v1' || node.ownerId !== playerId) return 0;
+  const value = node.drive && node.drive.exceptionalSpeed;
+  return clamp01(finite(value));
+}
+
 export const BOOST_LAG_FRACTION = 0.02;
 export const BOOST_LAG_RISE = 7.5;
 export const BOOST_LAG_FALL = 3.2;

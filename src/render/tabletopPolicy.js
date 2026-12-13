@@ -17,12 +17,9 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import {
-  readOwnedExceptionalSpeed,
-  readVelocityLanguage,
-  resolveExceptionalSpeed,
-  VL_EXCEPTIONAL_SPEED_RATIO_MAX,
-} from './velocityLanguage.js';
-import { BOOST_LAG_FRACTION } from '../presentation/flightOverheadMath.js';
+  BOOST_LAG_FRACTION, readOwnedExceptionalSpeed, readVelocityLanguage,
+  resolveExceptionalSpeed, VL_EXCEPTIONAL_SPEED_RATIO_MAX,
+} from '../presentation/flightOverheadMath.js';
 import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 
