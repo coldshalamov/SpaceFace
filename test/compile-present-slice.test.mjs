@@ -106,28 +106,10 @@ test('flight admission slicing yields only to an urgent single-root whole-batch 
     'flight before first paint never slices — unchanged');
 });
 
-test('live flight compile uses the present-sliced helper', async () => {
+test('flight submits the table at setup and never schedules per-root compiles on presents', async () => {
   const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.match(source, /compileSubjectsAcrossPresents/);
-  assert.match(source, /collectUniqueCompileSubjects\(root, openingCompileIssueKey\)/,
-    'the live sliced list dedupes identical full program signatures per root');
-  assert.match(source, /shouldSliceFlightAdmission\(\{\s*mode: state\.mode,[\s\S]*urgent: compileOptions && compileOptions\.urgent === true,\s*rootCount: batch\.length,/,
-    'the live branch forwards compile urgency and the real root count');
-});
-
-test('admission compile selection ranks urgent ahead of explicit ahead of ambient', async () => {
-  const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const helperStart = source.indexOf('export function compilePipelineSubject');
-  assert.ok(helperStart > 0, 'the selection helper is exported for coverage');
-  const helper = source.slice(helperStart, helperStart + 800);
-  const urgentAt = helper.indexOf('urgent === true');
-  const explicitAt = helper.indexOf('explicit === true');
-  assert.ok(urgentAt > 0 && explicitAt > urgentAt,
-    'an on-glass explicit admission must ride the urgent lane, not the ambient-fold batch');
-  assert.match(helper, /compile\(subject, \{ \.\.\.options, urgent: true \}\)/,
-    'the urgent lane forwards the caller option surface with the flag set');
-  assert.match(source, /compilePipelineSubject\(\s*pipelineAdmissions, subject, admissionOptions, urgent,/,
-    'admitSubjectPipelines routes the live chain through the shared selection');
+  assert.match(source, /precompileFlightTable\(renderer, state.render\)/);
+  assert.doesNotMatch(source, /compileSubjectsAcrossPresents|compileForCurrentTarget/);
 });
 
 test('unique compile subjects collapse identical signatures inside one root only', async () => {

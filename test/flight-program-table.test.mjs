@@ -5,6 +5,8 @@ import { flightProgramFactory, flightBindings, FLIGHT_PROGRAM_BUDGET } from '../
 import { precompileFlightTable, prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
 import { makeGpuQueuePacer } from '../src/render/gpuQueuePace.js';
 import { createFlightCook } from '../src/render/flightCook.js';
+import { mountWarmIslandShimmer } from '../src/render/arenaSets/spaceArenaKit.js';
+import { spacefaceProgramSourceKey } from '../vendor/three.module.js';
 import { getLoadSession } from '../src/core/loadSession.js';
 
 test('paint and material texture switches use one surface shader and independent uniforms', () => {
@@ -38,6 +40,26 @@ test('paint and material texture switches use one surface shader and independent
   assert.equal(oldBinding.value[0], 1, 'an arriving map reaches an existing binding');
   flightProgramFactory.bind(plain, plain.uniforms);
   assert.equal(oldBinding.value[0], 0);
+});
+
+test('Cryo shimmer returns from screen to HDR without a second effect program or a stale colour transform', () => {
+  const root = new THREE.Group();
+  let update;
+  mountWarmIslandShimmer({ own: value => value, root, addFrame: fn => { update = fn; } },
+    [{ x: 0, z: 0, warmRadius: 42 }]);
+  const material = root.children[0].material;
+  const p = { vertexShader: material.vertexShader, fragmentShader: material.fragmentShader,
+    uniforms: material.uniforms, defines: material.defines, outputColorSpace: THREE.SRGBColorSpace };
+  flightProgramFactory.select(p);
+  material.onBeforeCompile(p);
+  flightProgramFactory.bind(p, null, spacefaceProgramSourceKey);
+  assert.equal(p.flightEffect.name, 'radiance');
+  const output = p.uniforms.sfEffectOutput;
+  assert.deepEqual(output.value, [1, 0]);
+  update(0.25);
+  assert.equal(p.uniforms.uClock.value, 0.25);
+  flightProgramFactory.bind({ outputColorSpace: THREE.LinearSRGBColorSpace }, p.uniforms);
+  assert.deepEqual(output.value, [0, 0]);
 });
 
 function precacheFixture() {
@@ -83,7 +105,21 @@ test('a lost driver cannot release the flight program gate as a success', async 
   const { renderer } = precacheFixture();
   const pending = precompileFlightTable(renderer, render);
   renderer.getContext().isContextLost = () => true;
-  await assert.rejects(pending, { name: 'AbortError' });
+  await assert.rejects(pending, { code: 'GPU_CONTEXT_LOST' });
+  assert.equal(getLoadSession(render).veil.hardGates.size, 1);
+  renderer.info = { programs: [] };
+  renderer.getContext().isContextLost = () => false;
+  await precompileFlightTable(renderer, render);
+  assert.equal(getLoadSession(render).veil.hardGates.size, 0);
+  assert.ok(!getLoadSession(render).veil.hardGateFailure);
+});
+
+test('a real link failure remains fatal for the owning context', async () => {
+  const render = {};
+  const { renderer } = precacheFixture();
+  const pending = precompileFlightTable(renderer, render);
+  renderer.info.programs[0].program = null;
+  await assert.rejects(pending, /unavailable/);
   assert.equal(getLoadSession(render).veil.hardGateFailure.name, 'flight-programs');
 });
 
@@ -194,10 +230,6 @@ test('the post-opening gate joins late publishers without compiling the scene ag
   const load = getLoadSession(state);
   const calls = [];
   const cook = createFlightCook({}, { state, captureLiveSectorCookStale: () => () => false,
-    pipelineAdmissions: {
-      beginOpeningDrain() { return () => calls.push('end'); },
-      capturePending() { assert.fail('the ambient sector queue cannot block the opening'); },
-    },
   });
   let release;
   const publication = new Promise(resolve => { release = resolve; });
@@ -208,7 +240,7 @@ test('the post-opening gate joins late publishers without compiling the scene ag
   release();
   await done;
   assert.equal(load.promises.postOpeningPipelines, done);
-  assert.deepEqual(calls, ['attached', 'end']);
+  assert.deepEqual(calls, ['attached']);
 });
 
 test('serial loading flushes asynchronously and disables pacing at reveal', async () => {

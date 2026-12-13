@@ -93,18 +93,13 @@ test('admission compile path includes shadow depth and post-opening drain', asyn
   const readiness = await readFile(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
   assert.match(renderer, /compileShadowDepthPipelines/);
   assert.match(renderer, /armAdmissionShadows/);
-  assert.match(renderer, /collectLateAdmittedCompileRoots/);
+  assert.match(renderer, /scheduleFlightShadowDepth/);
   assert.match(renderer, /collectInstancePoolCompileRoots/);
   assert.match(renderer, /preparePostOpeningPipelines/);
-  assert.match(renderer, /compilePipelineSubject\(\s*pipelineAdmissions,\s*subject,/);
-  assert.match(renderer, /tracker\.compile\(subject/);
+  assert.match(renderer, /precompileFlightTable\(renderer, state.render\)/);
   assert.match(renderer, /admitOpeningUnitsAcrossSlices/);
   assert.match(renderer, /collectUncompiledSceneDrawables/);
   assert.match(readiness, /preparePostOpeningPipelines/);
-  assert.match(
-    renderer,
-    /state\.mode === 'loading'[\s\S]{0,700}?opening-submission-plan-owns-first-picture/,
-    'loading still bypasses the broad authored-root watermark',
-  );
+  assert.match(renderer, /flightPrograms\(\)\.then/);
   assert.doesNotMatch(renderer, /scheduleUpgradeFrame/, 'must not relitigate upgrade-frame scheduling');
 });

@@ -16,7 +16,7 @@ import {
   noteLeanPass,
   proveAfterCleanDraw,
 } from './leanDrawProof.js';
-import { createBackgroundDrainDispatcher, postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
+import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import { programKeyTable } from './programCanon.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import {
@@ -1040,614 +1040,6 @@ function startOpeningCookLaneSampler(render) {
   return () => clearInterval(timer);
 }
 
-export function installAfterPresentCompileDrain(renderState, tracker, isActive = () => true) {
-  const drain = createBackgroundDrainDispatcher(() => {
-    if (isActive() && renderState.drainAfterPresentCompile === drain) {
-      tracker.flushOneAfterPresent();
-    }
-  }, { label: 'after-present-pipeline-admission' });
-  renderState.drainAfterPresentCompile = drain;
-  return drain;
-}
-
-/**
- * Coalesce authored-material subjects into one driver admission pass and expose one aggregate gate.
- * compileAsync() polls driver program status; invoking it once per ship multiplied those synchronous
- * status checks even when ships shared the same shader variants. A short bounded collection window
- * lets Three.js deduplicate programs across the complete subject set without delaying visible swaps.
- */
-export function createPipelineAdmissionTracker(compileBatch, options = {}) {
-  if (typeof compileBatch !== 'function') throw new TypeError('pipeline tracker requires compileBatch()');
-  const quietMs = Math.max(0, Number(options.quietMs) || 40);
-  const maxWaitMs = Math.max(quietMs, Number(options.maxWaitMs) || 200);
-  const resumeBatchSize = Math.max(1, Math.floor(Number(options.resumeBatchSize) || 1));
-  const scheduleResume = typeof options.scheduleResume === 'function'
-    ? options.scheduleResume
-    : (callback) => {
-        // The bounded resume lane is ambient admission work — firing it inside the next rAF
-        // callback stacked the compile batch on that frame's pre-present budget. Arm it after
-        // the present at background priority with an idle bound: a saturated main thread
-        // starves best-effort tasks for whole seconds, and an unbounded wait showed up as
-        // held roots piling ~48 deep and contacts never admitting. armCallbackAfterPresent
-        // also carries the 48 ms unstick so a starved rAF (occluded or minimized headed
-        // window) cannot park the lane while the authored-readiness gate waits on it.
-        armCallbackAfterPresent(callback, { idleBoundMs: 48 });
-      };
-  const deferAutoFlush = typeof options.deferAutoFlush === 'function'
-    ? options.deferAutoFlush
-    : () => false;
-  const onBlockingSlice = typeof options.onBlockingSlice === 'function'
-    ? options.onBlockingSlice
-    : null;
-  const onRejected = typeof options.onRejected === 'function'
-    ? options.onRejected
-    : (error) => dedupWarn('pipeline.admission-rejected', '[render] pipeline admission failed', error);
-  const now = typeof options.now === 'function'
-    ? options.now
-    : () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now());
-  const pending = new Set();
-  const capturedPlans = new WeakMap();
-  let queued = [];
-  // Urgent (deadline-glass) compiles already serialized on the tail, keyed by
-  // subject so a re-request joins the outstanding link instead of compiling twice.
-  const urgentRuns = new Map();
-  let quietTimer = null;
-  let maxTimer = null;
-  // GL issue is serialized because target selection and temporary scene ownership are global.
-  // Opted-in owners release the issue slot after restoring both, while their bounded link waits
-  // remain independently outstanding. Urgent specs keep FIFO ahead of queued ambient work.
-  const linkSpecs = [];
-  let linkActive = false;
-  let settlingLinks = 0;
-  const maxSettlingLinks = Math.max(1, Math.min(4, Math.floor(Number(options.maxSettlingLinks) || 1)));
-  const issuePacing = maxSettlingLinks > 1 ? options.issuePacing : null;
-  let issueFrame = null;
-  let issueSpentMs = 0;
-  let issueHandoffPending = false;
-  let tailSettle = Promise.resolve();
-  // A caller waits for its link's own settlement: there is no tail timeout. Only actual settlement or
-  // an explicit issue acknowledgement releases renderer state for the next spec; a link that never
-  // settles is the load stall watch's business.
-  let nextAdmissionId = 0;
-  let settledAdmissions = 0;
-  let boundedResume = false;
-  let resumeScheduled = false;
-  let skippedResumeForLatePresent = false;
-
-  function clearTimers() {
-    if (quietTimer != null) clearTimeout(quietTimer);
-    if (maxTimer != null) clearTimeout(maxTimer);
-    quietTimer = null;
-    maxTimer = null;
-  }
-
-  // Waiting for the first picture can join a link queued *before* the
-  // roster was known, or one enqueued by a decode during the wait. Neither
-  // can depend on the first playable present. Use the existing paced turn
-  // scheduler and the same serialized GL lane. No polling when idle.
-  let openingDrain = null;
-  let openingScheduled = false;
-  function scheduleOpeningBatch() {
-    if (openingScheduled || !queued.length || !openingDrain?.()) return;
-    openingScheduled = true;
-    scheduleResume(() => {
-      if (!openingDrain?.() || !queued.length) {
-        openingScheduled = false;
-        if (queued.length) scheduleFlush();
-        return;
-      }
-      const done = () => { openingScheduled = false; scheduleOpeningBatch(); };
-      flushQueuedThrough(nextAdmissionId, 'captured', 3, false).then(done, done);
-    });
-  }
-
-  function scheduleFlush() {
-    if (openingDrain?.()) return scheduleOpeningBatch();
-    if (deferAutoFlush()) return;
-    if (boundedResume) {
-      scheduleResumedBatch();
-      return;
-    }
-    if (quietTimer != null) clearTimeout(quietTimer);
-    // The debounce timers keep their contract, but the flush itself dispatches
-    // post-present at background priority — the whole queued compile cohort used
-    // to fold into compileBatch inside a timer task, racing the compositor beat.
-    quietTimer = setTimeout(() => {
-      quietTimer = null;
-      armCallbackAfterPresent(() => { observePipelineAdmission(flushQueued()); }, { idleBoundMs: 48 });
-    }, quietMs);
-    if (maxTimer == null) maxTimer = setTimeout(() => {
-      maxTimer = null;
-      armCallbackAfterPresent(() => { observePipelineAdmission(flushQueued()); }, { idleBoundMs: 48 });
-    }, maxWaitMs);
-  }
-
-  /** Time only the synchronous compileBatch call (until it returns a value/promise). */
-  function invokeCompileBatch(subjects, path, compileOptions) {
-    // Optional observer is inert: no clock reads or metadata when nothing is listening.
-    if (!onBlockingSlice) return compileBatch(subjects, compileOptions);
-    const started = now();
-    try {
-      const result = compileBatch(subjects, compileOptions);
-      reportSlice(path, subjects.length, now() - started);
-      return result;
-    } catch (error) {
-      reportSlice(path, subjects.length, now() - started);
-      throw error;
-    }
-  }
-
-  function reportSlice(path, subjectCount, durationMs) {
-    if (!onBlockingSlice) return;
-    try {
-      onBlockingSlice({
-        kind: 'pipelineAdmissionSync',
-        durationMs,
-        path,
-        subjectCount,
-      });
-    } catch {
-      // Observer errors must not change admission semantics.
-    }
-  }
-
-  function inactiveOwnerError() {
-    const error = new Error('authored pipeline admission owner became inactive');
-    error.name = 'AbortError';
-    return error;
-  }
-
-  function entryInactive(entry) {
-    const guard = entry && entry.compileOptions && entry.compileOptions.isActive;
-    try {
-      return typeof guard === 'function' && guard(entry.subject) !== true;
-    } catch {
-      return true;
-    }
-  }
-
-  function batchCompileOptions(batch) {
-    const guardsBySubject = new Map();
-    for (const entry of batch) {
-      let guards = guardsBySubject.get(entry.subject);
-      if (!guards) {
-        guards = [];
-        guardsBySubject.set(entry.subject, guards);
-      }
-      const guard = entry && entry.compileOptions && entry.compileOptions.isActive;
-      guards.push(typeof guard === 'function' ? guard : null);
-    }
-    return {
-      isActive: (subject) => {
-        const guards = guardsBySubject.get(subject);
-        if (!guards || guards.length === 0) return true;
-        for (const guard of guards) {
-          if (guard === null || guard(subject) === true) return true;
-        }
-        return false;
-      },
-    };
-  }
-
-  /** The old compileTail role: resolves once every link started so far has settled. */
-  function laneSettled() {
-    return tailSettle;
-  }
-
-  function enqueueLink(subjects, path, compileOptions, { urgent = false } = {}) {
-    let resolveRun;
-    const run = new Promise((resolve) => { resolveRun = resolve; });
-    const spec = { subjects, path, compileOptions, urgent, resolveRun };
-    if (urgent) {
-      // Keep deadline arrivals FIFO ahead of every not-yet-started ambient link.
-      // The active link has already left linkSpecs and is never preempted.
-      let pos = 0;
-      while (pos < linkSpecs.length && linkSpecs[pos].urgent === true) pos += 1;
-      linkSpecs.splice(pos, 0, spec);
-    } else {
-      linkSpecs.push(spec);
-    }
-    pumpLinks();
-    return run;
-  }
-
-  function pumpLinks(afterHandoff = false) {
-    if (linkActive || issueHandoffPending || settlingLinks >= maxSettlingLinks || linkSpecs.length === 0) return;
-    const frame = issuePacing?.getFrame() ?? null;
-    if (frame !== issueFrame || afterHandoff) {
-      issueFrame = frame;
-      issueSpentMs = 0;
-    }
-    // Ready KHR programs can settle in microtasks and immediately unblock many owners.
-    // Yield between root issues after a spent frame, retaining already-issued GPU links.
-    // Keep the queue unreserved during the handoff so a new deadline still beats ambient work.
-    if (!afterHandoff && frame !== null && issueSpentMs >= issuePacing.budgetMs) {
-      issueHandoffPending = true;
-      const resume = () => {
-        issueHandoffPending = false;
-        // The bounded wait can unstick when a tab cannot deliver rAF. Allow one issue then too.
-        pumpLinks(true);
-      };
-      Promise.resolve().then(issuePacing.waitForPresent).then(resume, resume);
-      return;
-    }
-    const spec = linkSpecs.shift();
-    linkActive = true;
-    settlingLinks += 1;
-    const issueStarted = frame === null ? null : now();
-    let issued = false;
-    const releaseIssue = () => {
-      if (issued) return;
-      issued = true;
-      // The issue acknowledgment precedes readiness polling. A sliced root may already have
-      // crossed a presentation boundary; its earlier slices do not spend this frame's budget.
-      if (issueStarted !== null && frame === issuePacing.getFrame()) {
-        issueSpentMs += Math.max(0, now() - issueStarted);
-      }
-      linkActive = false;
-      pumpLinks();
-    };
-    const compileOptions = maxSettlingLinks > 1
-      ? { ...(spec.compileOptions || {}), onIssueComplete: releaseIssue }
-      : spec.compileOptions;
-    const run = Promise.resolve().then(() => invokeCompileBatch(
-      spec.subjects, spec.path, compileOptions,
-    ));
-    observePipelineAdmission(run, onRejected);
-    spec.resolveRun(run);
-    tailSettle = tailSettle.then(() => run.catch(() => null));
-    const next = () => { settlingLinks -= 1; releaseIssue(); pumpLinks(); };
-    // Actual work alone releases its outstanding-settlement cap; the issue slot
-    // is also released by its explicit post-restoration acknowledgement.
-    run.then(next, next);
-  }
-
-  function flushQueuedThrough(
-    watermark = Number.POSITIVE_INFINITY,
-    path = 'queued',
-    batchLimit = Number.POSITIVE_INFINITY,
-    scheduleRemaining = true,
-  ) {
-    const batch = [];
-    const remaining = [];
-    for (const entry of queued) {
-      if (entry.id <= watermark && batch.length < batchLimit) {
-        if (entryInactive(entry)) {
-          entry.reject(inactiveOwnerError());
-          continue;
-        }
-        batch.push(entry);
-      } else remaining.push(entry);
-    }
-    if (batch.length === 0) {
-      queued = remaining;
-      if (scheduleRemaining && queued.length > 0) scheduleFlush();
-      return laneSettled();
-    }
-    clearTimers();
-    queued = remaining;
-    const subjects = batch.map((entry) => entry.subject);
-    const run = enqueueLink(subjects, path, batchCompileOptions(batch));
-    run.then(
-      (result) => {
-        for (const entry of batch) {
-          if (entryInactive(entry)) entry.reject(inactiveOwnerError());
-          else entry.resolve(result);
-        }
-      },
-      (error) => { for (const entry of batch) entry.reject(error); },
-    );
-    if (scheduleRemaining && queued.length > 0) scheduleFlush();
-    return run;
-  }
-
-  function flushQueued() {
-    return flushQueuedThrough(Number.POSITIVE_INFINITY, 'queued');
-  }
-
-  function scheduleResumedBatch() {
-    if (!boundedResume || resumeScheduled || queued.length === 0) return;
-    resumeScheduled = true;
-    // A scheduler that runs its callback synchronously (test fakes) must not recurse through the
-    // hold poll below; it keeps the pre-poll behaviour of stopping once while deferred.
-    let ranSynchronously = true;
-    scheduleResume(() => {
-      resumeScheduled = false;
-      if (deferAutoFlush()) {
-        // The auto-flush hold is a DELAY, not a cancellation. Bounded resume used to give up here
-        // (and in resumeAutoFlush) whenever it was armed inside the hold: timers were already
-        // cleared, nothing was scheduled, and the only thing that could ever wake the lane again
-        // was a NEW compile() call. On a sector arrival the queued compiles ARE what the next
-        // authored job waits for, so the lane deadlocked and every body in the arriving sector
-        // stayed at `presentationAdmission: 'pending'` for the rest of the session.
-        if (!ranSynchronously) scheduleResumedBatch();
-        return;
-      }
-      const lastPresentDtMs = typeof options.getLastPresentDtMs === 'function'
-        ? options.getLastPresentDtMs()
-        : NaN;
-      if (!shouldStartHeavyAdmission(lastPresentDtMs) && skippedResumeForLatePresent !== true) {
-        skippedResumeForLatePresent = true;
-        scheduleResumedBatch();
-        return;
-      }
-      // The skip-then-force resume is a forced start — consult the shared
-      // forced wallet like the sibling skip-cap lanes. Forced-but-broke parks
-      // again with the streak flag uncommitted, so the next schedule still
-      // counts as the earned resume instead of re-skipping.
-      if (forcedFrameSpend() >= FORCED_FRAME_BUDGET_MS && !ranSynchronously) {
-        // Async hosts park until a later frame. An inline scheduler has no
-        // later frame; falling through is the only way the queued compile runs.
-        scheduleResumedBatch();
-        return;
-      }
-      skippedResumeForLatePresent = false;
-      // The consult above makes this a forced lane — debit the dispatch head's
-      // measured spend on the shared forced wallet it just checked (the link
-      // work itself is serialized through pumpLinks and debits its own legs).
-      const resumeStartedAt = ledgerNow();
-      observePipelineAdmission(flushResumedBatch());
-      noteForcedFrameSpend(Math.min(ledgerNow() - resumeStartedAt, FORCED_FRAME_BUDGET_MS));
-    });
-    ranSynchronously = false;
-  }
-
-  function flushResumedBatch() {
-    if (deferAutoFlush() || queued.length === 0) return laneSettled();
-    const run = flushQueuedThrough(
-      Number.POSITIVE_INFINITY,
-      'resumed',
-      resumeBatchSize,
-      false,
-    );
-    Promise.resolve(run).then(scheduleResumedBatch, scheduleResumedBatch);
-    return run;
-  }
-
-  function capturePending() {
-    const watermark = nextAdmissionId;
-    const entries = [...pending].filter((entry) => entry.id <= watermark);
-    const plan = Object.freeze({
-      watermark,
-      pendingCount: entries.length,
-    });
-    capturedPlans.set(plan, entries);
-    return plan;
-  }
-
-  function subjectsForCaptured(plan) {
-    const entries = capturedPlans.get(plan);
-    if (!entries) throw new TypeError('pipeline tracker requires a captured admission plan');
-    return Object.freeze([...new Set(entries.map((entry) => entry.subject))]);
-  }
-
-  async function waitForCaptured(plan, options = {}) {
-    const entries = capturedPlans.get(plan);
-    if (!entries) throw new TypeError('pipeline tracker requires a captured admission plan');
-    const stale = typeof options.stale === 'function' ? options.stale : null;
-    const timeoutMs = Number.isFinite(options.timeoutMs) ? Math.max(0, options.timeoutMs) : null;
-    const result = () => ({
-      watermark: plan.watermark,
-      capturedCount: entries.length,
-      remainingCount: pending.size,
-    });
-    if (stale && stale()) return { ...result(), superseded: true };
-    flushQueuedThrough(plan.watermark, 'captured');
-    const completions = Promise.all(entries.map(({ completion }) => (
-      options.ignoreInactive === true
-        ? completion.catch((error) => {
-          if (error?.name !== 'AbortError') throw error;
-        })
-        : completion
-    )));
-    if (timeoutMs == null) {
-      await completions;
-    } else {
-      const outcome = await raceDeadline(
-        completions.then(() => 'resolved', () => 'rejected'), timeoutMs, 'timeout',
-      );
-      if (outcome === 'timeout') return { ...result(), timedOut: true };
-      await completions;
-    }
-    if (stale && stale()) return { ...result(), superseded: true };
-    // Exact-root callers advance to residency/publication in their await continuations. Give those
-    // already-registered consumers deterministic turns without joining any admission after watermark.
-    await Promise.resolve();
-    await Promise.resolve();
-    return result();
-  }
-
-  // Test-only wait: each iteration pays a whole-queue flushQueued() — production
-  // waits go through waitForCaptured (watermark-scoped, batch-capped).
-  async function waitForPending(options = {}) {
-    const stale = typeof options.stale === 'function' ? options.stale : null;
-    const timeoutMs = Number.isFinite(options.timeoutMs) ? Math.max(0, options.timeoutMs) : null;
-    const deadline = timeoutMs == null ? null : Date.now() + timeoutMs;
-    while (pending.size > 0) {
-      if (stale && stale()) return { skipped: false, pendingCount: pending.size, superseded: true };
-      if (deadline != null && Date.now() >= deadline) {
-        return { skipped: false, pendingCount: pending.size, timedOut: true };
-      }
-      flushQueued();
-      const completions = Promise.all([...pending].map((entry) => entry.completion));
-      if (deadline == null) {
-        await completions;
-      } else {
-        const outcome = await raceDeadline(
-          completions.then(() => 'resolved', () => 'rejected'),
-          Math.max(0, deadline - Date.now()), 'timeout',
-        );
-        if (outcome === 'timeout') return { skipped: false, pendingCount: pending.size, timedOut: true };
-        await completions;
-      }
-    }
-    // Admission consumers commit their already-built roots in promise continuations. Yield through
-    // those continuations before the startup guard is allowed to publish the first flight frame.
-    await Promise.resolve();
-    await Promise.resolve();
-    return { skipped: false, pendingCount: 0 };
-  }
-
-  return {
-    compile(subject, compileOptions = null) {
-      // Urgent entries are on-glass deadline work: the subject serializes on the
-      // shared compile tail as its own link — behind whatever is in flight,
-      // ahead of everything still queued in the ambient lane — instead of
-      // joining the FIFO behind runway/prefetch compiles. skipSharedBatch is
-      // forced so the program-readiness wait polls this subject's programs
-      // alone instead of pooling into a foreign batch's drain. A queued ambient
-      // admission for the same subject folds into this run so its latch settles
-      // with it; one already flushed or already urgent is joined, never
-      // duplicated. Urgent work does not honour deferAutoFlush or the bounded
-      // resume budget — the hold exists to coalesce background compiles, and a
-      // root the player can already see cannot pay that wait as a blank frame.
-      if (compileOptions && compileOptions.urgent === true) {
-        const existingUrgent = urgentRuns.get(subject);
-        if (existingUrgent && !entryInactive(existingUrgent)) return existingUrgent.completion;
-        let folded = null;
-        for (const entry of pending) {
-          // Folded entries settle with the urgent owner that took them.
-          if (entry.subject !== subject || entry.foldedIntoUrgent) continue;
-          // A retired owner's admission (boundary withdrawn or GL epoch gone) must
-          // not be joined by a live deadline caller: it settles as AbortError, so
-          // joining it would block the reappearing subject. Live entries still
-          // coalesce exactly as before.
-          if (entryInactive(entry)) continue;
-          if (!queued.includes(entry)) return entry.completion;
-          folded = entry;
-          break;
-        }
-        if (folded) {
-          queued.splice(queued.indexOf(folded), 1);
-          folded.foldedIntoUrgent = true;
-        }
-        const urgentOptions = { ...compileOptions, skipSharedBatch: true };
-        const run = enqueueLink(
-          [subject],
-          'urgent',
-          urgentOptions,
-          { urgent: true },
-        );
-        const owner = { subject, compileOptions: urgentOptions, completion: run };
-        urgentRuns.set(subject, owner);
-        const clearOwner = () => {
-          if (urgentRuns.get(subject) === owner) urgentRuns.delete(subject);
-        };
-        run.then(
-          (result) => {
-            clearOwner();
-            if (!folded) return;
-            if (entryInactive(folded)) folded.reject(inactiveOwnerError());
-            else folded.resolve(result);
-          },
-          (error) => {
-            clearOwner();
-            if (folded) folded.reject(error);
-          },
-        );
-        return run;
-      }
-      let resolve;
-      let reject;
-      const compilation = new Promise((res, rej) => { resolve = res; reject = rej; });
-      const entry = {
-        id: ++nextAdmissionId,
-        subject,
-        compileOptions: compileOptions || null,
-        foldedIntoUrgent: false,
-        resolve,
-        reject,
-        completion: null,
-      };
-      entry.completion = compilation.finally(() => {
-        pending.delete(entry);
-        settledAdmissions += 1;
-      });
-      // A queued consumer may retire before its scheduled batch runs. Observe the cleanup child
-      // now without replacing it: an awaited owner must still receive the original rejection.
-      observePipelineAdmission(entry.completion);
-      pending.add(entry);
-      queued.push(entry);
-      scheduleFlush();
-      return entry.completion;
-    },
-    beginOpeningDrain(isActive) {
-      const current = () => isActive();
-      openingDrain = current;
-      clearTimers();
-      scheduleOpeningBatch();
-      return () => {
-        if (openingDrain !== current) return;
-        openingDrain = null;
-        if (queued.length) scheduleFlush();
-      };
-    },
-    isDedicatedUrgentRun(subject, completion) {
-      return completion != null && urgentRuns.get(subject)?.completion === completion;
-    },
-    capturePending,
-    subjectsForCaptured,
-    waitForCaptured,
-    compileExplicit(subject, compileOptions = null) {
-      // Diagnostics may deliberately compile a complete installed scene after a render-target
-      // switch. Keep that opt-in pass serialized, but never attach the startup moving-fixpoint wait.
-      // The explicit caller is deadline work: fold the still-queued ambient set into this run
-      // instead of flushing it as a separate tail link the deadline then has to sit behind.
-      const ambient = [];
-      for (const entry of queued) {
-        if (entryInactive(entry)) entry.reject(inactiveOwnerError());
-        else ambient.push(entry);
-      }
-      queued = [];
-      clearTimers();
-      const explicitEntry = { subject, compileOptions: compileOptions || null };
-      const merged = [...new Set([subject, ...ambient.map((entry) => entry.subject)])];
-      const mergedOptions = {
-        ...(compileOptions || {}),
-        ...batchCompileOptions([explicitEntry, ...ambient]),
-      };
-      const run = enqueueLink(merged, 'explicit', mergedOptions, { urgent: true });
-      run.then(
-        (result) => {
-          for (const entry of ambient) {
-            if (entryInactive(entry)) entry.reject(inactiveOwnerError());
-            else entry.resolve(result);
-          }
-        },
-        (error) => { for (const entry of ambient) entry.reject(error); },
-      );
-      return observePipelineAdmission(run.then((result) => {
-        if (entryInactive(explicitEntry)) throw inactiveOwnerError();
-        return result;
-      }));
-    },
-
-    resumeAutoFlush() {
-      boundedResume = true;
-      clearTimers();
-      if (deferAutoFlush()) {
-        // Resuming inside the hold must leave the lane alive: clearTimers() just removed the only
-        // thing that would have re-entered it. Poll the hold instead of returning a dead queue.
-        scheduleResumedBatch();
-        return laneSettled();
-      }
-      return observePipelineAdmission(flushResumedBatch());
-    },
-    waitForPending,
-    flushOneAfterPresent() {
-      // The empty lane reuses its already-observed tail without allocating on every present.
-      if (queued.length === 0 || deferAutoFlush()) return laneSettled();
-      return observePipelineAdmission(flushQueuedThrough(Number.POSITIVE_INFINITY, 'after-present', 1, true));
-    },
-    get pendingCount() { return pending.size; },
-    /** Admissions not yet handed to compileBatch (the rest of pendingCount is linking). */
-    get queuedCount() { return queued.length; },
-    get settledCount() { return settledAdmissions; },
-  };
-}
-
 // Program reflection belongs to prepareFlightPrograms while the load is
 // active. The presenter reads this term inside requestAnimationFrame. Keep
 // the idle allowance for GC, with a frame bound on busy devices.
@@ -1755,6 +1147,9 @@ export function registerHardAdmissionGate(render, name, promise, options = {}) {
     },
     (error) => {
       const live = veil();
+      // Context recreation takes ownership of this gate. Keep the veil
+      // closed until the new cache has issued its replacement table.
+      if (options.retryOnRestore && error?.code === 'GPU_CONTEXT_LOST') return;
       if (!live.hardGates.delete(gate)) return;
       const failure = { name: gate.name, error, fatal: gate.fatal, generation: gate.generation };
       if (gate.fatal) live.hardGateFailure = live.hardGateFailure || failure;
@@ -2468,6 +1863,11 @@ const TEXTURE_REFUSAL_DEADLINE_MS = 600;
 // Keep a single promise for that lifetime, including errors, so concurrent load
 // sessions cannot resubmit a partial table or admit an unsuccessful link.
 const flightTables = new WeakMap();
+const preparingFlightTables = new WeakSet();
+
+export function flightTablePending(renderer) {
+  return preparingFlightTables.has(renderer.info);
+}
 
 export function precompileFlightTable(renderer, render) {
   const info = renderer.info;
@@ -2485,9 +1885,20 @@ export function precompileFlightTable(renderer, render) {
       await prepareExactShaderProgram(renderer, program, { isActive, timeoutMs: 60_000 });
     }
     return new Set(programs);
-  })();
+  })().catch(error => {
+    if (isActive()) throw error;
+    throw Object.assign(new Error('WebGL context lost during flight precache', { cause: error }),
+      { code: 'GPU_CONTEXT_LOST' });
+  });
   flightTables.set(info, table);
-  registerHardAdmissionGate(render, 'flight-programs', table, { fatal: true });
+  preparingFlightTables.add(info);
+  const settled = () => preparingFlightTables.delete(info);
+  table.then(settled, settled);
+  const gates = getLoadSession(render).veil.hardGates;
+  for (const gate of gates.keys()) {
+    if (gate.name === 'flight-programs') gates.delete(gate);
+  }
+  registerHardAdmissionGate(render, 'flight-programs', table, { fatal: true, retryOnRestore: true });
   return table;
 }
 
@@ -2501,11 +1912,27 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   const view = flightBindings(roots, leavesOnly);
   const selectedPrograms = new Set();
   const before = renderer.info?.programs?.length || 0;
-  const links = view.draws.length
-    ? compileScenePipelinesForRenderTarget(renderer, target, view, camera, scene, {
-      isActive, skipSharedBatch: true, selectedPrograms,
-    })
-    : Promise.resolve({ skipped: false });
+  // On the flight renderer the driver work is already in flight. Three
+  // still needs to bind the actual materials to their programs on the right
+  // target. Do that synchronously, without creating a second link watcher.
+  const bind = () => {
+    if (!view.draws.length) return { skipped: false };
+    if (!declared) {
+      return compileScenePipelinesForRenderTarget(renderer, target, view, camera, scene, {
+        isActive, skipSharedBatch: true, selectedPrograms,
+      });
+    }
+    if (isActive?.() === false) return { skipped: true };
+    const previous = renderer.getRenderTarget();
+    try {
+      renderer.setRenderTarget(target || null);
+      renderer.compile(view, camera, scene, selectedPrograms);
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+    return declared;
+  };
+  const links = bind();
   // compile() issues synchronously. Upload while the driver is linking. Settle
   // both owners before a stale load can release their geometry or materials.
   const [linked, uploaded] = await Promise.allSettled([links, Promise.resolve().then(upload)]);
@@ -3938,6 +3365,28 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
   }
 
   function hideUnreadySceneDrawables(scene, target = renderer?.getRenderTarget?.() ?? null) {
+    // The flight table has already settled behind the veil. A newly mounted
+    // mesh may still need a material binding, which Three can make against the
+    // retained program on this draw. Never veil it for a missing local binding.
+    // Keep the separate CPU payload safety check for orientation/context loss.
+    if (options.isRevealed?.()) {
+      unreadyMountedRoots.clear();
+      pendingNestedMountedRoots.length = 0;
+      unreadySceneCount = 0;
+      const serial = packageDetachSerialNow();
+      const orientation = orientationDetachedHoldActive(renderer);
+      if (orientation || serial !== renderer.__sfDrawGuardDetachSerial || renderer.__sfDrawGuardDetachPending) {
+        renderer.__sfDrawGuardDetachSerial = serial;
+        renderer.__sfDrawGuardDetachPending = presentedDetachDrawsArmed(renderer);
+      }
+      if (orientation || renderer.__sfDrawGuardDetachPending) {
+        rearmPresentedDrawGuard(renderer);
+        if (orientation) scene.traverseVisible(hideDetachedGeometry);
+      } else {
+        disarmPresentedDrawGuard(renderer);
+      }
+      return;
+    }
     const deviceChanged = renderer?.__sfPipelineAdmissions !== lastAdmissions;
     lastAdmissions = renderer?.__sfPipelineAdmissions;
     const admissionTargetChanged = target !== lastAdmissionTarget || deviceChanged || scene !== mountWatchScene;
@@ -4123,6 +3572,16 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     admissionGl = null;
   }
 
+  function hideDetachedGeometry(object) {
+    const pending = detachedGeometryUploadPending(object.geometry, renderer);
+    if (orientationHoldHidesDrawable(renderer, object) || pending) {
+      if (pending) queuePresentedDetachRehydrate(renderer, { geometry: object.geometry, material: object.material });
+      hideDrawableForPass(object);
+      return true;
+    }
+    return false;
+  }
+
   function hideOneUnreadySceneDrawable(object) {
     if (!object || object.visible !== true) return;
     if (object.layers && object.layers.mask === 0) return;
@@ -4131,12 +3590,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       return;
     }
     if (object.isInstancedMesh && !(Number(object.count) > 0)) return;
-    const pendingGeometry = detachedGeometryUploadPending(object.geometry, renderer);
-    if (orientationHoldHidesDrawable(renderer, object) || pendingGeometry) {
-      if (pendingGeometry) queuePresentedDetachRehydrate(renderer, { geometry: object.geometry, material: object.material });
-      hideDrawableForPass(object);
-      return;
-    }
+    if (hideDetachedGeometry(object)) return;
     // Keep the ordinary readiness walk bounded. Orientation holds must journal every released
     // drawable first, though, so a large detached package cannot leave the tail visible long
     // enough for Three to upload its empty attributes before the draw guard runs.

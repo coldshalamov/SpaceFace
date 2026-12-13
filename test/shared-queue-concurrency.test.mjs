@@ -1,43 +1,17 @@
-import { getLoadSession, stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { POST_PROCESS_ROUTE, preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
-import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
-import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget, scenePipelineReadinessBatchOpen } from '../src/render/pipelineReadiness.js';
-import { makeGpuQueuePacer, makeGpuQueueSubmitter } from '../src/render/gpuQueuePace.js';
-import { collectUniqueCompileSubjects, compileSubjectsAcrossPresents,
-  shouldSliceFlightAdmission, postTaskAtBackgroundPriorityBounded } from '../src/render/compilePresentSlice.js';
-import { createPipelineAdmissionTracker, createGpuResidencyAdmissionTracker, observePipelineAdmission } from '../src/render/pipelineReadiness.js';
-
-// Execute the live renderer admission owner without initializing a GPU. The real selector,
-// unique-subject collector, tracker, readiness batch and serial queue pacer retain their order.
-// Only GPU submission/drain are modeled; this proves queue size, not hardware milliseconds.
+import { preparePipelineSubjectResidency } from '../src/render/renderer.js';
+import { beginScenePipelineReadinessBatch, scenePipelineReadinessBatchOpen, createGpuResidencyAdmissionTracker } from '../src/render/pipelineReadiness.js';
+import { makeGpuQueueSubmitter } from '../src/render/gpuQueuePace.js';
 import { prepareStartupGpuResidency, prepareStartupGeometryResidency } from '../src/render/residencyManager.js';
 
-const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-const begin = source.indexOf('const compileForCurrentTarget = ');
-const end = source.indexOf('\n    const recordAuthoredAdmissionBlockingSlice', begin);
-assert.ok(begin > 0 && end > begin);
-const body = source.slice(begin + 'const compileForCurrentTarget = '.length, end).trim().replace(/;$/, '');
-
-function fixture({ parallel = false, active = () => true, rejectIndex = -1, mode = 'flight', stampDelayMs = 0, urgent = true, stampWait = null, forbidBatchJoin = false } = {}) {
-  const state = { mode, render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1 }) };
-  const root = new THREE.Group();
-  root.visible = false;
-  root.userData.pipelinesPending = true;
-  for (let index = 0; index < 8; index++) {
-    const material = new THREE.MeshStandardMaterial();
-    material.defines = { FIXTURE_VARIANT: index };
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
-    mesh.name = `variant-${index}`;
-    root.add(mesh);
-  }
+function fixture({ parallel = false, rejectIndex = -1 } = {}) {
   let queued = 0, peak = 0, target = null;
   const submissions = [], uploads = [], geometrySubmissions = [], geometryCompiles = [], drains = [], events = [];
   const gl = { getExtension: () => parallel ? {} : null, isContextLost: () => false,
-    finish() { events.push('drain'); drains.push(queued); queued = 0; } };
+    finish() { assert.fail('serial submission must not block on the driver'); },
+    flush() { events.push('drain'); drains.push(queued); queued = 0; } };
   const renderer = { getContext: () => gl, extensions: { get: () => parallel ? {} : null },
     getRenderTarget: () => target, setRenderTarget: (next) => { target = next; } };
   renderer.initTexture = (texture) => { uploads.push(texture.name); queued++; peak = Math.max(peak, queued); };
@@ -67,29 +41,7 @@ function fixture({ parallel = false, active = () => true, rejectIndex = -1, mode
     });
     return materials;
   };
-  const compileSubjectColorAndDepth = async (subject, route, compileOptions) => {
-    // Production stamps environment asynchronously before calling WebGLRenderer.compile.
-    if (stampWait) await stampWait();
-    if (stampDelayMs) await new Promise((resolve) => setTimeout(resolve, stampDelayMs));
-    else await Promise.resolve();
-    return renderSystem._compilePostRoute.call({ renderer, state, _renderGraph: { sceneTarget: null } }, route, subject, null, root, compileOptions);
-  };
-  const openBatch = (owner) => {
-    const batch = beginScenePipelineReadinessBatch(owner);
-    // Fail at the real bloom join edge rather than leave its enclosing serial owner hung.
-    if (forbidBatchJoin) batch.join = () => { throw new Error('serial reservation must not await its enclosing batch'); };
-    return batch;
-  };
-  const deps = { POST_PROCESS_ROUTE, state, renderer, compileSubjectColorAndDepth, collectUniqueCompileSubjects,
-    openingCompileIssueKey, shouldSliceFlightAdmission, beginScenePipelineReadinessBatch: openBatch,
-    compileSubjectsAcrossPresents, makeGpuQueuePacer, makeGpuQueueSubmitter, postTaskAtBackgroundPriorityBounded, observePipelineAdmission,
-    admissionPaceYield: async () => {}, pacedFrameSpend: () => 0,
-    PACED_FRAME_BUDGET_MS: 4, notePacedFrameSpend: () => {}, getLoadSession };
-  const compile = new Function(...Object.keys(deps), `return (${body});`).call(
-    { _shadowSettingOn: false, _shadowDepthEnabled: () => false }, ...Object.values(deps));
-  const tracker = createPipelineAdmissionTracker(compile);
-  return { root, renderer, submissions, uploads, geometrySubmissions, geometryCompiles, events, drains, fault, peak: () => peak,
-    run: () => tracker.compile(root, { urgent, isActive: active }) };
+  return { renderer, submissions, uploads, geometrySubmissions, geometryCompiles, events, drains, fault, peak: () => peak };
 }
 
 
@@ -119,36 +71,19 @@ for (const count of [1, 8, 32]) {
   });
 }
 
-test('per-unit compiled admission overlaps eight real texture residency producers', async () => {
-  const h = fixture();
-  const tracker = residencyFixture(h);
-  const compile = h.run();
-  const uploads = Array.from({ length: 8 }, (_, index) => tracker.prepare(textureRoot(index)));
-  await Promise.all([compile, ...uploads]);
-  assert.equal(h.submissions.length, 8);
-  assert.equal(h.uploads.length, 8);
-  assert.deepEqual(h.drains, Array(16).fill(1));
-  assert.equal(h.peak(), 1, 'compile and upload producers share one serial submission owner');
-  assert.equal(h.root.visible, false);
-  assert.equal(h.root.userData.pipelinesPending, true);
-  console.log(JSON.stringify({ owner: 'compile+residency', peak: h.peak(), drains: h.drains }));
-});
-
-
 test('geometry residency shares the same submit/drain reservation and restores state', async () => {
   const h = fixture();
   const entryTarget = { name: 'entry-target' };
   h.renderer.setRenderTarget(entryTarget);
   const tracker = residencyFixture(h);
-  const compile = h.run();
   const uploads = Array.from({ length: 8 }, (_, index) => tracker.prepare(textureRoot(index)));
   const geometryRoot = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
   const geometry = prepareStartupGeometryResidency(h.renderer, geometryRoot, { yieldToMain: async () => {} });
-  const results = await Promise.all([compile, geometry, ...uploads]);
-  assert.equal(results[1].skipped, false);
+  const [result] = await Promise.all([geometry, ...uploads]);
+  assert.equal(result.skipped, false);
   assert.equal(h.geometrySubmissions.length, 1);
   assert.equal(h.peak(), 1);
-  assert.deepEqual(h.drains, Array(18).fill(1), 'the private program and proxy draw each drain separately');
+  assert.deepEqual(h.drains, Array(10).fill(1), 'only texture, private geometry program and proxy uploads drain');
   assert.equal(h.geometryCompiles.length, 1);
   const compileAt = h.events.indexOf('geometry:compile'), drawAt = h.events.indexOf('geometry:draw');
   assert.ok(drawAt > compileAt);
@@ -237,20 +172,6 @@ test('failed native texture upload preserves error and allows the next real resi
 });
 
 
-test('sliced root retirement during environment stamping reaches the actual post-route guard', async () => {
-  let active = true, release, started;
-  const gate = new Promise(resolve => { release = resolve; });
-  const entered = new Promise(resolve => { started = resolve; });
-  const h = fixture({ active: () => active, stampWait: () => { started(); return gate; } });
-  const run = h.run();
-  const rejected = assert.rejects(run, error => error.name === 'AbortError');
-  await entered;
-  active = false; release(); await rejected;
-  assert.deepEqual(h.submissions, []);
-  assert.equal(h.root.visible, false);
-  assert.equal(h.root.userData.pipelinesPending, true);
-});
-
 test('failed geometry prefix restores target and releases the next real upload', async () => {
   const h = fixture(), error = new Error('geometry driver failure');
   const entryTarget = { name: 'entry-target' };
@@ -286,18 +207,6 @@ test('texture and geometry residency report a lost context without stamping uplo
 });
 
 
-test('an ordinary serial admission cannot join its enclosing batch if KHR appears during stamping', async () => {
-  const h = fixture({ urgent: false, forbidBatchJoin: true, stampWait: async () => {
-    h.renderer.extensions.get = () => ({});
-    h.renderer.getContext().getExtension = () => ({});
-  } });
-  await h.run();
-  assert.equal(h.submissions.length, 8);
-  assert.deepEqual(h.drains, Array(8).fill(1));
-  assert.equal(scenePipelineReadinessBatchOpen(), false);
-});
-
-
 test('geometry private-program failure drains its prefix and releases the next texture producer', async () => {
   const h = fixture(), error = new Error('private program driver failure');
   const target = { name: 'presented' }; h.renderer.setRenderTarget(target);
@@ -320,7 +229,7 @@ test('geometry retirement during the private-program drain refuses its later dra
   const root = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
   const run = prepareStartupGeometryResidency(h.renderer, root, {
     yieldToMain: async () => {}, isActive: () => active,
-    paceQueue: async () => { h.renderer.getContext().finish(); entered(); await gate; },
+    paceQueue: async () => { h.renderer.getContext().flush(); entered(); await gate; },
   });
   const rejected = assert.rejects(run, /Residency program was not ready/);
   await started;
@@ -364,17 +273,3 @@ test('concurrent residency producers recheck a shared texture stamp after waitin
   assert.equal(h.drains.reduce((sum, queued) => sum + queued, 0), 1);
   assert.equal(h.peak(), 1);
 });
-
-for (const parallel of [false, true]) {
-  test(`serial admission drains its own renderer under a foreign ${parallel ? 'KHR' : 'serial'} readiness batch`, async () => {
-    const foreign = fixture({ parallel }), h = fixture();
-    const batch = beginScenePipelineReadinessBatch(foreign.renderer);
-    try {
-      await h.run();
-      assert.deepEqual(h.drains, Array(8).fill(1), 'drains follow the current renderer, not the global batch creator');
-      assert.equal(h.peak(), 1);
-      assert.deepEqual(foreign.drains, []);
-    } finally { batch.close(); }
-    assert.equal(scenePipelineReadinessBatchOpen(), false);
-  });
-}

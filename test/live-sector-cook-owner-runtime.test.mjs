@@ -212,7 +212,7 @@ test('cook stretch charges only the current frame across real and microtask yiel
   }
 });
 
-test('actual best-effort admission neither touches nor stamps a timed-out compile and retries when ready', async () => {
+test('a failed table cannot publish a subject before a successful context restore', async () => {
   const subject = { userData: {} }, calls = [];
   let ready = false;
   const owner = { scene: {} };
@@ -222,8 +222,9 @@ test('actual best-effort admission neither touches nor stamps a timed-out compil
     openingStillBlocking: () => false,
     currentResidencyContextGeneration, rendererGenerationIsActive: () => true,
     laneWarn: (...args) => { throw args[3] || new Error('unexpected admission warning'); },
-    inFlightSubjectAdmissions: new Map(), pipelineAdmissions: {}, gpuResidencyAdmissions: {},
-    compilePipelineSubject: () => Promise.resolve(ready ? { skipped: false } : { incomplete: true, readinessTimedOut: true }),
+    inFlightSubjectAdmissions: new Map(), gpuResidencyAdmissions: {},
+    scheduleFlightShadowDepth() {},
+    flightPrograms: async () => { if (!ready) throw Error('lost context'); },
     preparePipelineSubjectResidency: async () => { calls.push('residency'); return { skipped: false }; },
     markSubjectPipelinesPending: (_subject, pending) => { subject.userData.pipelinesPending = pending; },
     reattachDetachedSubjectTextures: async () => {}, reattachDetachedSubjectGeometries: async () => {},
@@ -240,8 +241,7 @@ test('actual best-effort admission neither touches nor stamps a timed-out compil
   values.appearanceAdmissionHasUnreadyPipeline = evaluate(source.slice(unreadyPipelineNode.start, unreadyPipelineNode.end), owner, values);
   const admit = evaluate(source.slice(admitSubjectNode.start, admitSubjectNode.end), owner, values);
   const options = { openingRequired: true };
-  const pending = await admit(subject, options);
-  assert.equal(pending.incomplete, true);
+  await assert.rejects(admit(subject, options), /lost context/);
   assert.equal(subject.userData.sfAdmittedOnce, undefined);
   assert.equal(subject.userData.pipelinesPending, false);
   assert.deepEqual(calls, []);

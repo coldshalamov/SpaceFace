@@ -883,13 +883,7 @@ test('latched geometry roots preserve urgent versus ambient compile lanes', () =
   const admitEnd = RENDERER_SOURCE.indexOf('state.render.compileObjectPipelines =', admitStart);
   assert.ok(admitEnd > admitStart, 'the compile port follows the subject admission');
   const admitBlock = RENDERER_SOURCE.slice(admitStart, admitEnd);
-  assert.match(admitBlock, /compilePipelineSubject\(\s*pipelineAdmissions,\s*subject,\s*admissionOptions,\s*urgent,?\s*\)/,
-    'the admission must route compiles through the explicit/urgent helper');
-  const routeStart = RENDERER_SOURCE.indexOf('export function compilePipelineSubject(tracker, subject');
-  assert.ok(routeStart >= 0, 'the compile routing helper must exist');
-  const routeBlock = RENDERER_SOURCE.slice(routeStart, routeStart + 700);
-  assert.match(routeBlock, /explicit === true\)\s*return tracker\.compileExplicit\(subject,\s*options\)/,
-    'the explicit flag must route to compileExplicit, not the quiet-window queue');
+  assert.match(admitBlock, /flightPrograms\(\)\.then/, 'urgent and explicit geometry join the same context program table');
 });
 
 // One root per present is the GPU-pacing contract; WHICH root drains next is a deadline choice.

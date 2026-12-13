@@ -175,6 +175,10 @@ function sourceParameters(p) {
 // shares the same source entry even when a hook used a different local name.
 // Uniform objects (including getters for live heat/damage) stay on the material.
 export function bindFlightProgram(p, existing, sourceKey) {
+  if (!p.shaderID && existing?.sfEffectOutput) {
+    existing.sfEffectOutput.value = [+(p.outputColorSpace === SRGBColorSpace), +!!p.toneMapping];
+    return;
+  }
   if (!p.shaderID && !existing && sourceKey) {
     const key = sourceKey(p.vertexShader, p.fragmentShader, false) + JSON.stringify(Object.entries(p.defines || {}).sort());
     const entry = effectBySource.get(key);

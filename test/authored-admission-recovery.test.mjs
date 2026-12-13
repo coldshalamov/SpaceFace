@@ -17,8 +17,8 @@ import {
   retryFailedAuthoredAdmission,
   residencyOptionsForBoundary,
 } from '../src/render/partsLibrary.js';
-import { createOpeningLoadingAdmission, createPipelineAdmissionTracker } from '../src/render/pipelineReadiness.js';
-import { assertCompleteAppearanceAdmission, compilePipelineSubject } from '../src/render/renderer.js';
+import { createOpeningLoadingAdmission } from '../src/render/pipelineReadiness.js';
+import { assertCompleteAppearanceAdmission } from '../src/render/renderer.js';
 import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 
 import { vfx } from '../src/render/vfx.js';
@@ -27,27 +27,22 @@ function freshRuntime() {
   return { assets: new Map(), failures: new Map(), retiring: false };
 }
 
-test('title stock admits just its own body while ambient compilation waits for flight', async () => {
+test('title stock joins the shared table and uploads only its own body', async () => {
   const previousWindow = globalThis.window;
   const entity = { id: 1, type: 'ship', alive: true };
   const stock = createFoundryFlightPreparationEntity(entity);
   const authored = new THREE.Group();
-  const ambient = new THREE.Group();
   const submissions = [];
   const calls = [];
   const state = { mode: 'menu', render: { renderer: {} } };
-  const tracker = createPipelineAdmissionTracker(async (subjects, options) => {
-    submissions.push({ subjects, options });
-    return { skipped: false };
-  }, { deferAutoFlush: () => state.mode === 'menu' });
-  const deferred = tracker.compile(ambient);
   Object.assign(state.render, {
     isRequiredOpeningEntity: () => state.mode === 'loading',
     compileObjectPipelines: (subject, options) => {
       calls.push({ leg: 'compile', ...options });
       if (subject !== authored) return { skipped: false };
       assert.equal(options.urgent, true);
-      return compilePipelineSubject(tracker, subject, options, options.urgent);
+      submissions.push({ subjects: [subject], options });
+      return { skipped: false };
     },
     prepareAuthoredGpuResidency: (_subject, options) => {
       calls.push({ leg: 'upload', ...options });
@@ -67,7 +62,6 @@ test('title stock admits just its own body while ambient compilation waits for f
     assert.equal(submissions.length, 1);
     assert.deepEqual(submissions[0].subjects, [authored]);
     assert.equal(submissions[0].options.menuSliced, true);
-    assert.equal(tracker.queuedCount, 1);
     assert.deepEqual(calls.map(({ leg, menuSliced }) => [leg, menuSliced]), [
       ['compile', true], ['upload', true], ['touch', true],
     ]);
@@ -87,8 +81,6 @@ test('title stock admits just its own body while ambient compilation waits for f
     assert.equal(calls[5].menuSliced, undefined);
   } finally {
     state.mode = 'loading';
-    await tracker.flushOneAfterPresent();
-    await deferred;
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   }

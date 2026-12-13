@@ -312,9 +312,9 @@ test('one live cook owns the load table and late attachments join their publishe
   assert.match(renderer, /warmupLiveFlightEffects/);
   assert.doesNotMatch(renderer, /openingSubmissionValidation\?\.ok !== false/);
   assert.doesNotMatch(renderer, /FIRST_FLIGHT_DEFERRED_HOLD_SECONDS|FIRST_FLIGHT_PIPELINE_HOLD_S/);
-  assert.match(renderer, /deferAutoFlush: \(\) => shouldDeferPipelineAutoFlush\(/,
-    'the opening controls automatic flush until its own drain');
-  assert.doesNotMatch(renderer, /admissions flush now, so their per-object admission draws land under the veil/);
+  assert.match(renderer, /precompileFlightTable\(renderer, state\.render\)/,
+    'the opening starts a single flight table before its asset cook');
+  assert.doesNotMatch(renderer, /createPipelineAdmissionTracker|installRendererCompileDrain/);
   assert.match(renderer, /holdFirstFlightStreaming/);
   assert.match(renderer, /holdAuthoredUpgradeQueueForFirstFlight/);
   assert.match(renderer, /resumeAuthoredUpgradeQueueForLoadingHulls/);
@@ -373,7 +373,8 @@ test('one live cook owns the load table and late attachments join their publishe
   assert.match(renderer, /restored hulls showed status missing/);
   assert.doesNotMatch(renderer, /session-recook-opening-buffers/);
   assert.match(renderer, /session-recook-visuals-already-ready/);
-  assert.match(renderer, /hulls-only-hold-leftover-fx/);
+  assert.match(renderer, /if \(options\.hullsOnly === true\) \{\s*resumeAuthoredUpgradeQueueForLoadingHulls\(scene\)/,
+    'the hulls-only resume still selects authored hulls while sharing the flight programs');
   assert.doesNotMatch(renderer, /deferredStartupPrecompile|backgroundPipelinePrecompileReady/);
   assert.doesNotMatch(renderer, /scheduleUpgradeFrame/,
     'must not relitigate upgrade-frame scheduling');

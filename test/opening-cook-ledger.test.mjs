@@ -11,7 +11,6 @@ import { render as renderSystem } from '../src/render/renderer.js';
 import { holdStaticBatchGeometry } from '../src/render/staticBatchGeometryCache.js';
 import {
   beginOpeningCookLedger,
-  createPipelineAdmissionTracker,
   createSlicedYield,
   formatOpeningCookLedger,
   observePipelineAdmission,
@@ -87,51 +86,6 @@ test('an opening specimen borrows merged geometry until its pending compile sett
   material.dispose();
 });
 
-test('a loading-deferred admission lane never flushes itself; only an explicit drain moves it', async () => {
-  // The mechanism behind the 12 s + 6 s opening-cook timeouts: while loading defers auto-flush,
-  // resumeAutoFlush() only re-polls the hold, so a compile an upgrade job awaits cannot settle
-  // until someone captures and drains the lane.
-  const batches = [];
-  const tracker = createPipelineAdmissionTracker((subjects) => {
-    batches.push(subjects.length);
-    return Promise.resolve({ ok: true });
-  }, {
-    deferAutoFlush: () => true,
-    scheduleResume: (callback) => setTimeout(callback, 1),
-  });
-  let settled = false;
-  const compiled = tracker.compile({ id: 'ship_mule' }).then(() => { settled = true; });
-  tracker.resumeAutoFlush();
-  await wait(30);
-  assert.equal(settled, false);
-  assert.deepEqual(batches, []);
-  assert.equal(tracker.queuedCount, 1);
-  assert.equal(tracker.pendingCount, 1);
-  assert.equal(tracker.settledCount, 0);
-
-  const plan = tracker.capturePending();
-  await tracker.waitForCaptured(plan);
-  await compiled;
-  assert.equal(settled, true);
-  assert.deepEqual(batches, [1]);
-  assert.equal(tracker.queuedCount, 0);
-  assert.equal(tracker.pendingCount, 0);
-  assert.equal(tracker.settledCount, 1);
-});
-
-test('one drain issues every queued admission as a single cohort', async () => {
-  const batches = [];
-  const tracker = createPipelineAdmissionTracker((subjects) => {
-    batches.push(subjects.map((subject) => subject.id));
-    return Promise.resolve();
-  }, { deferAutoFlush: () => true });
-  const compiles = ['a', 'b', 'c'].map((id) => tracker.compile({ id }));
-  await tracker.waitForCaptured(tracker.capturePending());
-  await Promise.all(compiles);
-  assert.deepEqual(batches, [['a', 'b', 'c']]);
-  assert.equal(tracker.settledCount, 3);
-});
-
 test('cook ledger rows carry wall ms, outcome, detail, and time since the cook began', async () => {
   const render = {};
   const ledger = beginOpeningCookLedger(render, 'opening');
@@ -174,14 +128,14 @@ test('a sliced yield lets small items share a frame and always yields when force
   assert.equal(sliced.yields, 2);
 });
 
-test('the live-sector cook flushes the admission lane while it waits', async () => {
+test('the live-sector cook yields to the browser while the context table links once', async () => {
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const start = renderer.indexOf('state.render.prepareLiveSectorBeforeFlight = async');
-  const end = renderer.indexOf('state.render.cookLiveSceneGpu = async', start);
+  const end = renderer.indexOf('state.render.prepareOpeningGpuResources =', start);
   assert.ok(start >= 0 && end > start);
   const cook = renderer.slice(start, end);
-  assert.match(cook, /const flushPipelinesBehindShell = \(\) =>/);
-  assert.match(cook, /if \(cookStale\(\) \|\| recook \|\| liveSectorPipelineFlush/);
+  assert.doesNotMatch(cook, /flushPipelinesBehindShell|drainPendingPipelineAdmissions/);
+  assert.match(cook, /yieldToMain: yieldLiveSectorGpu/);
   const openingWait = cook.indexOf('waitForOpeningCompositionSettled(state, {');
   assert.ok(openingWait >= 0);
   // There is no flight-stock reserve: the run's cast is the Plan the veil already waited on. The
@@ -206,16 +160,7 @@ test('the live-sector cook flushes the admission lane while it waits', async () 
     'the proof is joined once before the exact census so producer program keys cannot drift');
   assert.ok(keepGpu.lastIndexOf('await recookManifestProof;') > rehearsalAt,
     'the proof is awaited again after the rehearsal, before the admission mode is restored');
-  // Both waits share the openingLoadPolicy ceiling (COMPOSITION_SETTLE_MS=12000 — PR #444's
-  // A/B kept the 12 s settle), each wait keeps its own policy slice.
-  const settleWaits = cook.match(/timeoutMs: loadPolicy\.compositionSettleMs,\s*yieldToMain: yieldAndFlushLiveSectorGpu/g);
-  assert.equal(settleWaits && settleWaits.length, 3,
-    'opening settle, upgrade-idle and the final two-poll opening handoff all share the policy ceiling');
-  // PR #218 moved the stale-material settle onto the sliced lane: its cap is a
-  // deadlineMs argument and, in the loading shell, the yield is the createSlicedYield twin (it takes a frame
-  // budget so stragglers share frames; the jump shell keeps the plain flush-per-item yield).
-  assert.match(cook, /deadlineMs: 6000/);
-  assert.match(cook, /\(state\.mode === 'loading' \|\| getLoadSession\(state\)\?\.veil\.holdsSim === true\)\s*\?\s*createSlicedYield\(yieldAndFlushLiveSectorGpu, \{[\s\S]*?\}\)\s*:\s*yieldAndFlushLiveSectorGpu/);
+  assert.match(cook, /timeoutMs: loadPolicy\.compositionSettleMs/);
 });
 
 test('settled Swarm composition advances the cook while the general upgrade queue drains', async () => {
@@ -229,7 +174,7 @@ test('settled Swarm composition advances the cook while the general upgrade queu
       survivalRunHoldsArena } = fixture;
     const recook = false, scene = {}, renderer = {}, liveStepStarted = 0;
     const cookStale = () => false, remainingMs = () => 12000;
-    const yieldAndFlushLiveSectorGpu = async () => {};
+    const yieldLiveSectorGpu = async () => {};
     const loadPolicy = { compositionSettleMs: 12000 };
     return (async () => { ${renderer.slice(start, end)} return upgrades; })();
   `);
@@ -265,63 +210,9 @@ test('settled Swarm composition advances the cook while the general upgrade queu
     { settledSwarm: true, pendingSwarm: false, settledAdventure: false });
 });
 
-test('settled Swarm overlaps the ambient pipeline drain and records its real outcome', async () => {
+test('Swarm records the actual program table size before its binding snapshot', async () => {
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const start = renderer.indexOf('const pendingPipelinesStarted = prepareNow();');
-  const end = renderer.indexOf('liveStepStarted = prepareNow();', start);
-  assert.ok(start >= 0 && end > start);
-  const driveDrain = new Function('fixture', `
-    const { state, recook, deferUpgradeIdle, cookStale, observePipelineAdmission,
-      recordOpeningCookStep } = fixture;
-    const cookSuperseded = Symbol();
-    const prepareNow = () => 10, remainingMs = () => 7000;
-    return (async () => { ${renderer.slice(start, end)} })();
-  `);
-
-  async function run({ overlap, failure = false, superseded = false }) {
-    const { promise, resolve, reject } = Promise.withResolvers();
-    const receipts = [];
-    const observed = [];
-    let stale = false;
-    let timeoutMs;
-    let advanced = false;
-    const state = { render: { drainPendingPipelineAdmissions(options) {
-      assert.equal(options.stale(), false);
-      timeoutMs = options.timeoutMs;
-      return promise;
-    } } };
-    const work = driveDrain({
-      state,
-      recook: false,
-      deferUpgradeIdle: overlap,
-      cookStale: () => stale,
-      observePipelineAdmission(work) { observed.push(observePipelineAdmission(work)); },
-      recordOpeningCookStep: (_render, step, started, outcome, detail) => receipts.push({ step, started, outcome, ...detail }),
-    }).then(() => { advanced = true; });
-    await new Promise(setImmediate);
-    assert.equal(timeoutMs, 4000);
-    assert.equal(advanced, overlap);
-    assert.equal(observed.length, Number(overlap));
-    assert.deepEqual(receipts, []);
-    stale = superseded;
-    if (failure) reject(new Error('ambient compile failed'));
-    else resolve({ timedOut: true, capturedCount: 33, remainingCount: 32 });
-    await work;
-    await Promise.all(observed);
-    return receipts;
-  }
-
-  for (const overlap of [true, false]) {
-    assert.deepEqual(await run({ overlap }), [{
-      step: 'live.pendingPipelines', started: 10, outcome: 'timeout',
-      captured: 33, remaining: 32, overlapped: overlap || undefined, error: undefined,
-    }]);
-  }
-  assert.deepEqual(await run({ overlap: true, failure: true }), [{
-    step: 'live.pendingPipelines', started: 10, outcome: 'error',
-    captured: undefined, remaining: undefined, overlapped: true, error: 'ambient compile failed',
-  }]);
-  assert.deepEqual(await run({ overlap: true, superseded: true }), []);
+  assert.match(renderer, /const programs = await flightPrograms\(\);\s*recordOpeningCookStep\(state.render, 'opening.programTable'[\s\S]*?programs: programs.size/);
 });
 
 test('cookLiveSceneGpu records cook.rockPools across populated, empty, and failing pool passes', async () => {

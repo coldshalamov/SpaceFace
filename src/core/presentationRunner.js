@@ -40,7 +40,6 @@ const _stepCapArgs = { frameDt: 0, fixedDt: LOOP_FIXED_DT, maxSteps: 0 };
 const _frameCapArgs = { cap: 0, vsync: true, displayHz: 60 };
 const _capStepArgs = { cap: 0, displayHz: 60, debt: 0, frameDt: 0 };
 const _capStepScratch = { present: true, debt: 0 };
-const _drainCompileArg = { leftoverMs: 0, late: false };
 export const LOOP_LIFECYCLE_STATES = Object.freeze({
   FOREGROUND_VISIBLE: 'foreground-visible',
   FOREGROUND_OCCLUDED: 'foreground-occluded',
@@ -1735,26 +1734,12 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
       // A restore frame's picture is out; settle its accumulator without advancing the clock.
       if (restoring && !destroyed && !suspended) advanceSimulation(frameDt, true, undefined, perf);
-      // Sim and picture are both done. The compile drain still receives the honest remainder
-      // for diagnostics, but it no longer spends that remainder inside this callback: renderer
-      // admission resumes on a bounded background turn. A spent frame may therefore still arm
-      // the drain — the work itself is what had to leave the presented frame.
+      // Shader submission belongs to renderer setup, outside presentation.
       const remainMs = Math.max(0, frameBudgetMs - (measureNow() - callbackStart));
       diagnostics.lastLeftoverMs = remainMs;
-      if (!skipPresentation && !capSkip
-          && presentationMs < frameBudgetMs && presentationMs <= fixedDt * 2000) {
-        const drain = state.render && state.render.drainAfterPresentCompile;
-        if (typeof drain === 'function') {
-          _drainCompileArg.leftoverMs = remainMs;
-          _drainCompileArg.late = false;
-          drain(_drainCompileArg);
-        }
-      }
       const sliceBus = registry?.ctx?.bus;
       if (sliceBus && typeof sliceBus.drainEmitSlice === 'function') {
-        // The compile drain already spent from the same window — re-measure so the slice
-        // budget is the honest remainder, floored so a burst frame still makes progress.
-        const sliceMs = Math.max(0, frameBudgetMs - (measureNow() - callbackStart));
+        const sliceMs = remainMs;
         sliceBus.drainEmitSlice(SECTOR_ENTER_DRAIN_BUDGET, Math.min(4, Math.max(0.5, sliceMs)));
       }
       if (sliceBus && typeof sliceBus.drainPresentationTail === 'function') {

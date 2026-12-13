@@ -18,7 +18,6 @@ import { mayRapierIslandSleep, shouldSkipSleepingKinematics } from '../src/core/
 import { npcFlightNeedsCommand } from '../src/systems/flightV3.js';
 import { core } from '../src/core/coreSystem.js';
 import { beacons } from '../src/systems/beacons.js';
-import { createPipelineAdmissionTracker, installAfterPresentCompileDrain } from '../src/render/pipelineReadiness.js';
 import { applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
 import { displayFixture } from './helpers/displaySample.mjs';
 import { canonicalizeSurfaceProgramFamilyKey } from '../src/render/illustratedSurface.js';
@@ -220,22 +219,6 @@ test('Rapier island sleep is save-safe and skips player, projectiles, and taut l
   }, { dynamic: true }, { sleeping: true }), false);
 });
 
-test('after-present compile admits one queued subject', async () => {
-  const compiled = [];
-  const tracker = createPipelineAdmissionTracker((subjects) => {
-    compiled.push(...subjects);
-    return { n: subjects.length };
-  }, { quietMs: 10_000, maxWaitMs: 10_000 });
-  const first = tracker.compile('hull-a');
-  const second = tracker.compile('hull-b');
-  await tracker.flushOneAfterPresent();
-  assert.deepEqual(compiled, ['hull-a']);
-  await tracker.flushOneAfterPresent();
-  assert.deepEqual(compiled, ['hull-a', 'hull-b']);
-  await first;
-  await second;
-});
-
 test('the committed pair interpolates bank/pitch without entity refs', () => {
   const { display: fence, publish } = displayFixture();
   const ship = { id: 7, type: 'ship', alive: true, pos: { x: 10, y: 0, z: 4 }, bank: 0.2, pitch: -0.1 };
@@ -269,8 +252,7 @@ test('packed-ORM family keys drop compile-source concatenation', () => {
   assert.match(packedOrmShader, /canonicalizeSurfaceProgramFamilyKey/);
   const renderer = fs.readFileSync(path.join(ROOT, 'src/render/renderer.js'), 'utf8');
   assert.doesNotMatch(renderer, /_opaqueBatchEnabled|opaqueMaterialBatch/);
-  assert.match(renderer, /installRendererCompileDrain\(state, pipelineAdmissions, rendererGenerationIsActive\);/,
-    'renderer startup installs the after-present compile drain');
+  assert.match(renderer, /precompileFlightTable\(renderer, state.render\)/);
   assert.doesNotMatch(renderer, /installProgramBinaryCache/, 'the dead shader binary cache stays deleted; Chromium owns program persistence');
   // cf9d2fe9b re-admitted the decode-runway promote under a !recook guard for approach
   // admissions — pin the guarded form so the recook path still cannot reach it.
@@ -339,19 +321,16 @@ test('still NPCs do not need a flight command; live intent or residual motion do
   }), true, 'aiming a parked hull still needs a command');
 });
 
-test('hitch compile waits for the picture and sleeping islands skip extra WASM', async () => {
+test('presentation does no compile work and sleeping islands skip extra WASM', async () => {
   // Simulation and picture precede the background pipeline admission.
   const frames = [];
   const order = [];
-  const tracker = createPipelineAdmissionTracker((subjects) => { order.push(...subjects); }, { quietMs: 10_000, maxWaitMs: 10_000 });
-  const pending = tracker.compile('compile');
   let now = 0;
   const state = {
     mode: 'flight', timeScale: 1, accumulator: 0, simTime: 0, tick: 0, ui: {},
     render: { displayHz: 60 },
     settings: { video: { frameCap: 30, vsync: true } },
   };
-  installAfterPresentCompileDrain(state.render, tracker);
   const simulation = {
     advance() {
       order.push('sim');
@@ -375,10 +354,8 @@ test('hitch compile waits for the picture and sleeping islands skip extra WASM',
   try {
     frames.shift()(now += 1000 / 60);
     assert.deepEqual(order.slice(0, 2), ['sim', 'draw'], 'one order: the sim advances before the picture');
-    await pending;
-    assert.deepEqual(order.slice(0, 3), ['sim', 'draw', 'compile'], 'compile runs after the picture');
     frames.shift()(now += 1000 / 60);
-    assert.equal(order.filter((item) => item === 'compile').length, 1);
+    assert.equal(state.render.drainAfterPresentCompile, undefined);
   } finally { loop.close(); }
   const owner = fs.readFileSync(path.join(ROOT, 'src/core/sg02DynamicBodyOwner.js'), 'utf8');
   // Sleep can skip ordinary step work only after honoring commanded motion,

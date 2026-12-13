@@ -60,7 +60,7 @@ import {
 // GPU preparation belongs to the active LoadSession. Actor construction and
 // camera choice stay with the renderer. A cook retains no copies of the world.
 export function createFlightCook(owner, {
-  state, renderer, scene, cam, pipelineAdmissions, captureLiveSectorCookStale,
+  state, renderer, scene, cam, captureLiveSectorCookStale,
   rendererGenerationIsActive, resolveWorldPresentationEntity, openingResourceContext,
   touchExactTargetSubjects, mintTouchDrawableSession, warmOpeningShadowPipelines,
   createOpeningSpecimenCohort,
@@ -198,14 +198,9 @@ export function createFlightCook(owner, {
             owner._noteShadowMeshAdded?.(roster.root);
           }
           if (!owner._rosterPrewarmRoots.includes(roster.root)) owner._rosterPrewarmRoots.push(roster.root);
-          const endDrain = survival ? pipelineAdmissions.beginOpeningDrain(active) : null;
-          try {
-            await (roster.menuCensusPromise || owner._finishCrucibleBoundedRosterWarm(roster, {
-              yieldToMain: pace, budgetRemainingMs: () => (options.deadlineMs ?? 120000) - (performance.now() - started),
-            }));
-          } finally {
-            endDrain?.();
-          }
+          await (roster.menuCensusPromise || owner._finishCrucibleBoundedRosterWarm(roster, {
+            yieldToMain: pace, budgetRemainingMs: () => (options.deadlineMs ?? 120000) - (performance.now() - started),
+          }));
           if (!active()) return superseded;
           resources.add(roster.root);
         }
@@ -324,22 +319,17 @@ export function createFlightCook(owner, {
     const pending = registerPostOpeningPipelineGate(state.render, async () => {
       check();
       if (owner._postOpeningPipelineAdmissionReleased) return { skipped: true, reason: 'already-released' };
-      const release = pipelineAdmissions.beginOpeningDrain(() => !cancelled());
-      try {
-        const results = await Promise.allSettled(openingWarm);
-        check();
-        const failed = results.find(row => row.status === 'rejected' && row.reason?.name !== 'AbortError');
-        if (failed) throw failed.reason;
-        await owner._floorMarks?.warmFootprints();
-        check();
-        owner._drainFoundryEnvPending?.();
-        check();
-        session.opening.pendingPostOpeningSector = null;
-        owner._postOpeningPipelineAdmissionReleased = true;
-        return { skipped: false, publishers: results.length };
-      } finally {
-        release?.();
-      }
+      const results = await Promise.allSettled(openingWarm);
+      check();
+      const failed = results.find(row => row.status === 'rejected' && row.reason?.name !== 'AbortError');
+      if (failed) throw failed.reason;
+      await owner._floorMarks?.warmFootprints();
+      check();
+      owner._drainFoundryEnvPending?.();
+      check();
+      session.opening.pendingPostOpeningSector = null;
+      owner._postOpeningPipelineAdmissionReleased = true;
+      return { skipped: false, publishers: openingWarm.length };
     });
     owner._postOpeningPipelinesInFlight = pending;
     const clear = () => {

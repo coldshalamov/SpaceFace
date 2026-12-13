@@ -557,15 +557,10 @@ import {
 } from './shadowPresentCadence.js';
 import {
   armCallbackAfterPresent,
-  collectUniqueCompileSubjects,
-  compileSubjectsAcrossPresents,
-  LEAN_LINKED_COMPILE_RESULT,
-  leanSubjectProgramsLinked,
   createBackgroundDrainDispatcher,
   postTaskAtBackgroundPriorityBounded,
   revealSubjectForCompile,
   revealSubjectWithAncestors,
-  shouldSliceFlightAdmission,
   yieldAfterPresent,
 } from './compilePresentSlice.js';
 import { canonicalizeObjectSurfaceProgramKeys, installIllustratedSurface, updateCryoFrost } from './illustratedSurface.js';
@@ -621,8 +616,7 @@ import {
   admitRequiredOpeningShipMeshes,
   openingFirstPictureIsReady,
   openingLoadingModeResetAction,
-  createPipelineAdmissionTracker,
-  installAfterPresentCompileDrain,
+  flightTablePending,
   prepareMobileOpeningFirstPicture,
   assertMobileOpeningGraphicsHealthy,
   createSlicedYield,
@@ -665,7 +659,6 @@ import {
   presentPublicationsForFrameDebt,
   publishGeometryPending,
   redundantDirectSpecimen,
-  shouldDeferPipelineAutoFlush,
 } from './pipelineAutoFlushPolicy.js';
 import {
   forcedFrameSpend,
@@ -7690,12 +7683,6 @@ function appearanceAdmissionHasUnreadyPipeline(value) {
   return ['pipelines', 'results'].some((key) => appearanceAdmissionHasUnreadyPipeline(value[key]));
 }
 
-export function compilePipelineSubject(tracker, subject, options = {}, urgent = false) {
-  if (urgent === true) return tracker.compile(subject, { ...options, urgent: true });
-  if (options && options.explicit === true) return tracker.compileExplicit(subject, options);
-  return tracker.compile(subject, options);
-}
-
 /** Only a typed, empty retired pool with a still-live caller proves an expected cancellation. */
 export function isRetiredPackagePoolResidencyOwner(snapshot) {
   if (snapshot?.ownerType !== 'authored-boundary' || snapshot.entityStillRequired !== false
@@ -8090,7 +8077,7 @@ const RENDER_STATE_REFERENCE_KEYS = Object.freeze([
   'yieldToNextPresent', 'prepareOpeningFirstPicture',
   'captureOpeningSubmissionPlan', 'drainOpeningSubmissionPlan', 'captureOpeningPipelinePlan',
   'drainOpeningPipelinePlan', 'captureOpeningGpuResidencyPlan', 'drainOpeningGpuResidencyPlan',
-  'resumeDeferredPipelineAdmissions', 'compileCurrentPipelines', 'pendingPipelineAdmissions', 'drainAfterPresentCompile',
+  'resumeDeferredPipelineAdmissions', 'compileCurrentPipelines', 'pendingPipelineAdmissions',
   'authoredVisualReadiness', 'openingAuthoredQueueDiagnostics',
   'preparePostOpeningPipelines', 'prepareOpeningGpuResources', 'retryAuthoredPartLibrary',
   'startupGpuResidency', 'rockSurfaceLibraryReady', 'rockFamilyLibraryReady', 'creatureSkinLibraryReady', 'planetDetailLibraryReady', 'authoredPartLibraryReady',
@@ -9364,12 +9351,6 @@ export function applyWarmFreighterDressingPose(mesh, row, frameMembrane) {
     if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
   }
   return changed;
-}
-
-export function installRendererCompileDrain(state, pipelineAdmissions, rendererGenerationIsActive) {
-  const renderState = state.render;
-  return installAfterPresentCompileDrain(renderState, pipelineAdmissions,
-    () => rendererGenerationIsActive() && state.render === renderState);
 }
 
 // A loading cook owns detached material examples until its existing color
@@ -11431,25 +11412,6 @@ export const render = {
         bindEnvironmentToStandardMaterials(subject, envMap);
       }
     };
-    const compileSubjectColorAndDepth = async (subject, route, compileOptions = null) => {
-      // Color only. Per-root shadowMap.render during sliced flight compiles threw
-      // (WebGLProgram.setProgram on a null material state) and split ~460 ms depth
-      // links across presents, which raised hitch count. Opening and post-opening
-      // each run one batched compileShadowDepthPipelines behind the loading shell.
-      await stampSubjectEnvAsync(subject);
-      // LEAN PASSES C2 (lean presented flight only; the caller sets leanSkipLinkedKind): decided
-      // after the stamp, which can add an envMap and re-version a material. When every material
-      // of the subject already holds a live, ready program for this variant, the compile would
-      // only re-derive what three holds: skip it. Anything unlinked compiles exactly as today.
-      const leanKind = compileOptions && compileOptions.leanSkipLinkedKind;
-      if (leanKind != null && (typeof compileOptions.isActive !== 'function' || compileOptions.isActive())
-          && leanSubjectProgramsLinked(subject, renderer, leanKind)) {
-        this._leanLinkedCompileSkips = (this._leanLinkedCompileSkips | 0) + 1;
-        compileOptions.onIssueComplete?.();
-        return LEAN_LINKED_COMPILE_RESULT;
-      }
-      return this._compilePostRoute(route, subject, cam.obj, scene, compileOptions);
-    };
     const touchExactTargetSubject = (subject, programOptions) => {
       retireDisposedRigidOpaqueBatchBeforeSceneDraw(this._rigidOpaqueBatchController, state.render);
       stampSubjectEnv(subject);
@@ -11661,261 +11623,75 @@ export const render = {
         throw error;
       }
     };
-    const compileForCurrentTarget = (subjects, compileOptions) => {
-      const optionActive = compileOptions && compileOptions.isActive;
-      const isRootActive = typeof optionActive === 'function'
-        ? (root) => optionActive(root) === true
-        : () => true;
-      const batch = (Array.isArray(subjects) ? subjects.filter(Boolean) : [subjects].filter(Boolean))
-        .filter(isRootActive);
-      if (batch.length === 0) return Promise.resolve({ skipped: true, reason: 'owner-inactive' });
-      const counters = (state && state.perfRuntime && state.perfRuntime.tier1) || null;
-      const priorSubject = counters ? counters.admissionSubject : null;
-      if (counters) {
-        counters.admissionSubject = batch.map(admissionSubjectLabel).join(',');
-      }
-      let issueLabelReleased = false;
-      const releaseIssueLabel = () => {
-        if (issueLabelReleased) return;
-        issueLabelReleased = true;
-        if (counters) counters.admissionSubject = priorSubject;
-      };
-      const acknowledgeIssue = () => {
-        releaseIssueLabel();
-        compileOptions?.onIssueComplete?.();
-      };
-      const route = POST_PROCESS_ROUTE.GRAPH;
-      const admitFlightShadowDepth = () => {
-        // Color-only compile leaves each new caster's shadow-depth variant unlinked; the next
-        // scheduled shadow refresh would link it inside a measured frame. The synchronous
-        // staging ceremony used to run inline here — census walk + light captures + two
-        // private renders, twice per admission inside the armed compile task. Route the
-        // same no-cold-link contract through the deadline-bounded depth arm instead: withhold
-        // the batch's genuinely-unstaged casters (a withheld caster never draws, so no
-        // presented frame can outrun its link) and queue each root on the arm, which
-        // re-derives, links, marks and restores across presents. It also runs at admission
-        // START: a sliced color compile spans presents, and a frame landing between slices
-        // draws the mounted mesh's depth variant cold (the +22s GLTFKit_StaticGroup links).
-        if (state.mode !== 'flight' || !this._shadowDepthEnabled()) return;
-        const liveSubjects = batch.filter(isRootActive);
-        if (liveSubjects.length === 0) return;
-        const census = this._shadowCensusForFrame();
-        // A pending re-mint serves the dead epoch's sig — marks minted under
-        // the live census read unmarked (false withhold → pop-out) and marks
-        // minted under the dead one read staged (false keep → cold link).
-        // Skip the consult while the serve is stale; the arm's re-derivation
-        // under the live sig owns the withhold set instead.
-        const censusMemo = this._shadowCensusMemo;
-        const serveLive = !!(censusMemo
-          && censusMemo.epoch === shadowCensusEpoch() && !censusMemo.pendingIter);
-        const flagBudget = { remaining: SHADOW_DEPTH_PASS_NODE_CAP };
-        for (const root of liveSubjects) {
-          try {
-            const collected = serveLive
-              ? collectUnstagedShadowCastersFlag([root], census, flagBudget, this.cam && this.cam.obj)
-              : null;
-            const lodLevel = (root.userData && root.userData.lod && root.userData.lod.level) || 'lod0';
-            if (collected === null || isUnstagedCollectOverCover(collected)) {
-              // collected === null: the pending-mint window can't classify
-              // marks — but every mark in the scene is provably dead while the
-              // mint is in flight, so whole-subtree withhold is EXACT here, not
-              // over-cover (a mesh admitted then drawn before its next sync
-              // eval would otherwise pay a cold depth-variant link).
-              // Over-cover sentinel: the flag walk outran its shared node
-              // budget mid-root — a partial set can't be trusted for per-mesh
-              // withhold. Withhold the whole subtree instead of leaving
-              // castShadow live while the arm's re-derivation waits queued: an
-              // unstaged caster that draws pre-stage links its depth variant
-              // inside a presented refresh. The band-0 stamp keeps later syncs
-              // on the cheap queued early-out.
-              const overOut = { receiverDelta: 0 };
-              syncShadowCasterPolicy(root, lodLevel, { allowCast: false, out: overOut });
-              noteShadowPolicyChanged(this._shadowReceiverTally, overOut);
+    // Shader readiness belongs to the context. Only shadow policy and
+    // resources depend on a particular subject, including streamed actors.
+    const scheduleFlightShadowDepth = (root) => {
+      if (!root || state.mode !== 'flight' || !this._shadowDepthEnabled()) return;
+      const census = this._shadowCensusForFrame();
+      // A pending re-mint serves the dead epoch's sig — marks minted under
+      // the live census read unmarked (false withhold → pop-out) and marks
+      // minted under the dead one read staged (false keep → cold link).
+      // Skip the consult while the serve is stale; the arm's re-derivation
+      // under the live sig owns the withhold set instead.
+      const censusMemo = this._shadowCensusMemo;
+      const serveLive = !!(censusMemo
+        && censusMemo.epoch === shadowCensusEpoch() && !censusMemo.pendingIter);
+      const flagBudget = { remaining: SHADOW_DEPTH_PASS_NODE_CAP };
+      try {
+        const collected = serveLive
+          ? collectUnstagedShadowCastersFlag([root], census, flagBudget, this.cam && this.cam.obj)
+          : null;
+        const lodLevel = (root.userData && root.userData.lod && root.userData.lod.level) || 'lod0';
+        if (collected === null || isUnstagedCollectOverCover(collected)) {
+          // collected === null: the pending-mint window can't classify
+          // marks — but every mark in the scene is provably dead while the
+          // mint is in flight, so whole-subtree withhold is EXACT here, not
+          // over-cover (a mesh admitted then drawn before its next sync
+          // eval would otherwise pay a cold depth-variant link).
+          // Over-cover sentinel: the flag walk outran its shared node
+          // budget mid-root — a partial set can't be trusted for per-mesh
+          // withhold. Withhold the whole subtree instead of leaving
+          // castShadow live while the arm's re-derivation waits queued: an
+          // unstaged caster that draws pre-stage links its depth variant
+          // inside a presented refresh. The band-0 stamp keeps later syncs
+          // on the cheap queued early-out.
+          const overOut = { receiverDelta: 0 };
+          syncShadowCasterPolicy(root, lodLevel, { allowCast: false, out: overOut });
+          noteShadowPolicyChanged(this._shadowReceiverTally, overOut);
+        } else {
+          for (const mesh of collected) mesh.castShadow = false;
+          if (collected.length > 0) {
+            const cache = this._withheldDepthCasters
+              || (this._withheldDepthCasters = new Map());
+            const existing = cache.get(root);
+            if (existing) {
+              for (const mesh of collected) existing.add(mesh);
             } else {
-              for (const mesh of collected) mesh.castShadow = false;
-              if (collected.length > 0) {
-                const cache = this._withheldDepthCasters
-                  || (this._withheldDepthCasters = new Map());
-                const existing = cache.get(root);
-                if (existing) {
-                  for (const mesh of collected) existing.add(mesh);
-                } else {
-                  cache.set(root, new Set(collected));
-                }
-              }
+              cache.set(root, new Set(collected));
             }
-            // The arm's per-root signature collect re-derives the real unstaged set under
-            // the live census — an over-cover abort queues whole-subtree for that
-            // re-derivation, the same contract the settings toggle runs.
-            this._invalidateShadowPolicy(root);
-            if (root.userData) {
-              root.userData[STAGE_SELF_DIRTY_KEY] = shadowCasterPolicyDirtySeq(root);
-              root.userData[STAGE_COLLECT_EPOCH_KEY] = shadowCensusEpoch();
-            }
-            // Same parked-record carry the checked-sync feeders run — an
-            // over-cover queue of a previously parked root otherwise re-pays
-            // the undersized collect+abort arm the park already earned.
-            const parkedEntry = this._parkedDepthStageRoots
-              && this._parkedDepthStageRoots.get(root);
-            if (parkedEntry) this._parkedDepthStageRoots.delete(root);
-            this._queueShadowDepthStage(root, lodLevel, shadowPolicyEntityOf(root, this.state),
-              parkedEntry && parkedEntry.depthNodeScale
-                ? { depthNodeScale: parkedEntry.depthNodeScale } : null);
-          } catch (error) {
-            noteLaneFault(this.state, 'flightDepthAdmission');
-            laneWarn(this, 'flightDepthAdmission', '[render] flight shadow-depth admission failed', error);
           }
         }
-      };
-      admitFlightShadowDepth();
-      const finish = (promise) => Promise.resolve(promise)
-        .then((result) => {
-          // A second pass catches anything the sliced color compile mounted mid-flight
-          // (async primitive instantiation inside a batch root); program-key dedupe makes it
-          // near-free when the start pass already covered the batch.
-          if (batch.some(isRootActive)) admitFlightShadowDepth();
-          return result;
-        })
-        .finally(() => {
-          releaseIssueLabel();
-        });
-      // A loading admission can outlive the flight handoff. Keep the live player in
-      // its scene while linking; the staging batch below reparents roots until ready.
-      const includesPlayer = batch.includes(this._meshes?.get(state.playerId));
-      const menuSliced = compileOptions?.menuSliced === true;
-      const requiredDuringLoad = state.mode === 'loading' && compileOptions?.openingRequired === true;
-      if (includesPlayer || menuSliced || requiredDuringLoad || shouldSliceFlightAdmission({
-        mode: state.mode,
-        firstPlayable: Number.isFinite(state.render && getLoadSession(state).paint.firstPlayableFrameAt),
-        urgent: compileOptions && compileOptions.urgent === true,
-        rootCount: batch.length,
-        serialDriver: makeGpuQueuePacer(renderer) !== null,
-      })) {
-        const shared = requiredDuringLoad && compileOptions.actorPrograms;
-        const context = shared?.size ? openingResourceContext() : null;
-        const sliced = batch.flatMap(root => {
-          const leaves = collectUniqueCompileSubjects(root, openingCompileIssueKey);
-          return (context ? unlinkedActorSubjects(leaves, shared, context) : leaves)
-            .map(subject => ({ subject, root }));
-        });
-        if (context && !sliced.length) return finish({ ok: true, linked: true });
-        return finish((async () => {
-          if (menuSliced) await admissionPaceYield();
-          // Issue each drawable's compile paced across presents without awaiting its
-          // readiness: renderer.compile() only STARTS the driver link, and pooling the
-          // program wait into one per-link readiness batch collapses the link wall to
-          // the slowest drawable instead of the sum (the opening cook's
-          // issue-all / drain-once pattern, compilePresentSlice comment).
-          const splitIssue = typeof compileOptions?.onIssueComplete === 'function';
-          const linkBatch = beginScenePipelineReadinessBatch(renderer, { independent: splitIssue });
-          // Readiness batches can nest across renderer lifetimes. Submission ownership and
-          // its drain must belong to this native renderer, never a global batch's creator.
-          const paceQueue = makeGpuQueuePacer(renderer, { scheduleTask: postTaskAtBackgroundPriorityBounded });
-          const submitSerial = paceQueue && typeof paceQueue.submit === 'function'
-            ? paceQueue.submit : null;
-          const issued = [];
-          const issueReceipts = [];
-          // LEAN PASSES C2: the pass variant a linked-program skip is checked against, or null
-          // (legacy, loading, menus, opening-required and menu-sliced admissions compile as today).
-          const leanLinkedKind = !menuSliced && !requiredDuringLoad && this._leanPresentedFlight?.() === true
-            ? (this._leanProofPass(route) === MANIFEST_PASS_SCREEN ? LEAN_PASS_SCREEN : LEAN_PASS_OFFSCREEN)
-            : null;
-          try {
-            await compileSubjectsAcrossPresents(
-              sliced,
-              (entry) => {
-                if (!isRootActive(entry.root)) {
-                  issued.push(Promise.resolve({ skipped: true, reason: 'owner-inactive' }));
-                  return Promise.resolve({ skipped: true });
-                }
-                let acknowledgeIssue;
-                if (splitIssue) issueReceipts.push(new Promise((resolve) => { acknowledgeIssue = resolve; }));
-                const submit = () => compileSubjectColorAndDepth(entry.subject, route, {
-                  ...compileOptions,
-                  ...(splitIssue ? { onIssueComplete: acknowledgeIssue, readinessBatch: linkBatch } : {}),
-                  // A serial reservation cannot wait on the enclosing batch it prevents
-                  // from draining, even if capabilities change while environment stamping yields.
-                  ...(submitSerial ? { skipSharedBatch: true } : {}),
-                  // The sliced subject is a child, but cancellation belongs to its root.
-                  // _compilePostRoute checks this again after asynchronous environment stamping.
-                  isActive: () => isRootActive(entry.root),
-                  // LEAN PASSES C2: in lean presented flight, a subject whose every material
-                  // already holds a live program for this route's variant skips only its colour
-                  // compile (after the environment stamp; see compileSubjectColorAndDepth).
-                  ...(leanLinkedKind !== null ? { leanSkipLinkedKind: leanLinkedKind } : {}),
-                });
-                let admission;
-                try {
-                  admission = observePipelineAdmission(Promise.resolve(submitSerial
-                    ? submitSerial(submit, {
-                      urgent: compileOptions && compileOptions.urgent === true,
-                      isActive: () => isRootActive(entry.root),
-                    }) : submit()));
-                } catch (error) {
-                  admission = observePipelineAdmission(Promise.reject(error));
-                }
-                issued.push(admission);
-                // An unsupported asynchronous compiler never signals the synchronous issue
-                // boundary; keep the reservation until that work actually settles instead.
-                if (acknowledgeIssue) admission.then(acknowledgeIssue, acknowledgeIssue);
-                // Serial units reserve submission through drain across all enrolled producers.
-                // KHR still issues without awaiting its per-unit pooled readiness.
-                return submitSerial ? admission : Promise.resolve({ issued: true });
-              },
-              admissionPaceYield,
-              {
-                ...(menuSliced ? { budgetMs: 2 } : {}),
-                // The last private-clock flight slicer: consult the shared wallet
-                // between compiles and debit the spend so the frame's other
-                // drains see it (serial-route paceQueue drains are real GL work).
-                shouldYield: () => state.mode === 'flight'
-                  && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-                debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-              },
-            );
-            if (splitIssue) await Promise.all(issueReceipts);
-            if (linkBatch) {
-              const drain = linkBatch.drain({});
-              if (splitIssue && !submitSerial) acknowledgeIssue();
-              await drain;
-            }
-            // Observe a rejected link before cleanup awaits any other links in the cohort.
-            return await Promise.all(issued);
-          } finally {
-            if (linkBatch) {
-              linkBatch.close();
-              await Promise.allSettled(issued);
-              if (!splitIssue || submitSerial) linkBatch.restoreEntryTarget();
-            } else {
-              await Promise.allSettled(issued);
-            }
-          }
-        })());
+        // The arm's per-root signature collect re-derives the real unstaged set under
+        // the live census — an over-cover abort queues whole-subtree for that
+        // re-derivation, the same contract the settings toggle runs.
+        this._invalidateShadowPolicy(root);
+        if (root.userData) {
+          root.userData[STAGE_SELF_DIRTY_KEY] = shadowCasterPolicyDirtySeq(root);
+          root.userData[STAGE_COLLECT_EPOCH_KEY] = shadowCensusEpoch();
+        }
+        // Same parked-record carry the checked-sync feeders run — an
+        // over-cover queue of a previously parked root otherwise re-pays
+        // the undersized collect+abort arm the park already earned.
+        const parkedEntry = this._parkedDepthStageRoots
+          && this._parkedDepthStageRoots.get(root);
+        if (parkedEntry) this._parkedDepthStageRoots.delete(root);
+        this._queueShadowDepthStage(root, lodLevel, shadowPolicyEntityOf(root, this.state),
+          parkedEntry && parkedEntry.depthNodeScale
+            ? { depthNodeScale: parkedEntry.depthNodeScale } : null);
+      } catch (error) {
+        noteLaneFault(this.state, 'flightDepthAdmission');
+        laneWarn(this, 'flightDepthAdmission', '[render] flight shadow-depth admission failed', error);
       }
-      if (batch.length === 1) {
-        const singleOptions = typeof compileOptions?.onIssueComplete === 'function'
-          ? { ...compileOptions, skipSharedBatch: true, onIssueComplete: acknowledgeIssue } : compileOptions;
-        return finish(compileSubjectColorAndDepth(batch[0], route, singleOptions));
-      }
-      // Compile together so Three can dedupe programs, but put every live root back on its
-      // original parent. Group.add() steals children; a later clear() used to leave ships
-      // parentless, so the 3D world went empty while the HUD kept running.
-      const staging = new THREE.Group();
-      staging.name = 'SF_AuthoredPipelineAdmissionBatch';
-      const homes = batch.map((root) => captureObjectHome(root));
-      for (const root of batch) staging.add(root);
-      let restored = false;
-      const restoreHomes = () => {
-        if (restored) return;
-        restored = true;
-        for (const home of homes) restoreObjectHome(home);
-        staging.clear();
-      };
-      const stagedOptions = typeof compileOptions?.onIssueComplete === 'function'
-        ? { ...compileOptions, skipSharedBatch: true,
-          onIssueComplete: () => { restoreHomes(); acknowledgeIssue(); } }
-        : compileOptions;
-      return finish(compileSubjectColorAndDepth(staging, route, stagedOptions).finally(restoreHomes));
     };
     const recordAuthoredAdmissionBlockingSlice = (slice) => {
       const durationMs = Number(slice && slice.durationMs);
@@ -11929,33 +11705,7 @@ export const render = {
         perf.recordRenderWork(slice.kind, durationMs);
       }
     };
-    const pipelineAdmissions = createPipelineAdmissionTracker(compileForCurrentTarget, {
-      // Only KHR exposes nonblocking per-program completion. Other drivers retain the
-      // original fully serialized submit/drain route.
-      maxSettlingLinks: renderer.extensions?.get?.('KHR_parallel_shader_compile')
-        && typeof renderer.compile === 'function' && typeof renderer.properties?.get === 'function'
-        && typeof renderer.getContext === 'function' && typeof renderer.domElement?.addEventListener === 'function'
-        && typeof renderer.domElement?.removeEventListener === 'function' ? 4 : 1,
-      issuePacing: {
-        getFrame: () => state.mode === 'flight' && Number.isFinite(getLoadSession(state)?.paint.firstPlayableFrameAt)
-          && getLoadSession(state)?.veil.holdsSim !== true ? paceEpochNow() : null,
-        budgetMs: PACED_FRAME_BUDGET_MS,
-        waitForPresent: admissionPaceYield,
-      },
-      deferAutoFlush: () => shouldDeferPipelineAutoFlush({
-        postOpeningReleased: this._postOpeningPipelineAdmissionReleased === true,
-        firstPlayableFrameAt: state.render && getLoadSession(state).paint.firstPlayableFrameAt,
-        mode: state.mode,
-        // Phones keep the restore tail behind the veil: linking it into the software/mobile
-        // loading thread starves the worker handshake that advances the restored sim.
-        continueRestore: !isMobileRenderContext()
-          && Number.isSafeInteger(state.render?.continueRestoreLoadingGeneration)
-          && state.render.continueRestoreLoadingGeneration === state.render.admissionRunGeneration,
-      }),
-      onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
-      getLastPresentDtMs: () => state.render && state.render.lastPresentDtMs,
-    });
-    installRendererCompileDrain(state, pipelineAdmissions, rendererGenerationIsActive);
+    const flightPrograms = () => precompileFlightTable(renderer, state.render);
     const assertResidencyOwnerActive = (subject, admissionOptions) => {
       if (typeof admissionOptions.isActive === 'function' && admissionOptions.isActive(subject) !== true) {
         // Owner-inactive is the admission design's expected-supersede class: AbortError is how
@@ -12167,9 +11917,6 @@ export const render = {
     state.render.prepareRequiredOpeningShipMeshes = ({ isActive }) => {
       const cohort = getLoadSession(this).opening.loadingAdmission;
       if (!cohort) throw new Error('opening ship roster is unavailable');
-      // A required hull may be waiting on a child queued before the actor census.
-      // Advance that queue under the veil, even before current-sector begins.
-      const endDrain = pipelineAdmissions.beginOpeningDrain?.(isActive);
       return admitRequiredOpeningShipMeshes(cohort, {
         isActive, renderer,
         rootFor: (entity) => this._meshes.get(entity.id),
@@ -12186,7 +11933,7 @@ export const render = {
             publishPreparedAuthoredBoundary(root);
           }
         },
-      }).finally(() => endDrain?.());
+      });
     };
     let openingCohort = createOpeningAdmissionCohort();
     this._resetOpeningAdmissionCohort = () => {
@@ -12229,7 +11976,7 @@ export const render = {
     }
     const pendingSubjectHolds = new Map();
     const markSubjectPipelinesPending = (subject, pending, debugBy = null) => {
-      if (!subject) return;
+      if (!subject || (pending && state.mode === 'flight' && !getLoadSession(state).veil.holdsSim)) return;
       const data = subject.userData || (subject.userData = {});
       const wasPending = data.pipelinesPending === true;
       if (pending === true) {
@@ -12391,27 +12138,13 @@ export const render = {
         }
         admissionOptions.onPreparationLeg?.(leg, dedicatedUrgent);
       };
-      // Latched roots (geometryPending, still invisible) are deadline work, not
-      // ambient work: the tracker's quiet window and first-flight auto-flush
-      // hold exist to coalesce background compiles, but a root that cannot
-      // become visible until this compile lands just pays the wait as late
-      // appearance. compileExplicit flushes the ambient queue and serializes
-      // the subject on the shared compile tail — still present-sliced in
-      // flight, so the link lands on its own beats rather than inside a draw.
-      // The urgent lane is the same idea one rung down: a subject whose owner is
-      // on the readable glass rides its own tail link ahead of everything still
-      // queued, instead of joining the ambient FIFO behind runway/prefetch
-      // compiles (D38). The classification is evaluated here, at compile time,
-      // so a subject that drifted off the glass while waiting stays ambient.
+      // A streamed actor joins the same context-level fence. It never
+      // submits a new per-root compile or waits for a presented-frame drain.
       let compilation;
       try {
         beginLeg('pipeline');
-        compilation = compilePipelineSubject(
-          pipelineAdmissions, subject, admissionOptions, urgent,
-        );
-        if (admissionOptions.onPreparationLeg && pipelineAdmissions.isDedicatedUrgentRun(subject, compilation)) {
-          beginLeg('pipeline', true);
-        }
+        scheduleFlightShadowDepth(subject);
+        compilation = flightPrograms().then(() => ({ skipped: false, contextLost: false }));
       } catch (error) {
         // A synchronous throw before the promise chain exists bypasses the finally below:
         // the hold would stick at +1 and the subject would stay latch-hidden forever.
@@ -13542,55 +13275,33 @@ export const render = {
       while (!step.done) step = iterator.next();
       return step.value;
     };
+    // A context has just one program fence. The CPU/GPU resource tracker
+    // still captures its own owners for publication and cancellation.
+    const captureFlightTable = () => ({
+      pendingCount: flightTablePending(renderer) ? 1 : 0,
+      ready: flightPrograms(),
+    });
     state.render.captureOpeningPipelinePlan = () => {
-      if (state.mode === 'loading') {
-        // Broad authored-root admissions are intentionally not part of the loading receipt.  The
-        // exact submission capture below is the only startup compile boundary.
-        const skipped = Object.freeze({
-          skipped: true,
-          reason: 'opening-submission-plan-owns-first-picture',
-          pendingCount: 0,
-        });
-        getLoadSession(state).picture.admissionCohort = openingCohort.snapshot();
-        return skipped;
-      }
-      const plan = pipelineAdmissions.capturePending();
-      let subjects = [];
-      try { subjects = pipelineAdmissions.subjectsForCaptured(plan) || []; } catch { subjects = []; }
-      const identities = subjects.map((subject) => openingSubjectIdentity(subject)).filter(Boolean);
-      if (state.playerId != null) identities.push(`entity:${state.playerId}`);
-      openingCohort.capture(identities);
       getLoadSession(state).picture.admissionCohort = openingCohort.snapshot();
-      return plan;
+      return captureFlightTable();
     };
-    state.render.drainOpeningPipelinePlan = (plan) => (
-      plan && plan.skipped === true
-        ? Promise.resolve(plan)
-        : pipelineAdmissions.waitForCaptured(plan)
-    );
-    state.render.captureOpeningGpuResidencyPlan = (pipelinePlan) => gpuResidencyAdmissions.captureSubjects(
-      pipelinePlan && pipelinePlan.skipped === true
-        ? []
-        : pipelineAdmissions.subjectsForCaptured(pipelinePlan)
-    );
+    state.render.drainOpeningPipelinePlan = plan => plan?.ready || flightPrograms();
+    state.render.captureOpeningGpuResidencyPlan = () => gpuResidencyAdmissions.capturePending();
     state.render.drainOpeningGpuResidencyPlan = (plan) => (
       plan && plan.skipped === true
         ? Promise.resolve(plan)
         : gpuResidencyAdmissions.waitForCaptured(plan)
     );
     state.render.resumeDeferredPipelineAdmissions = (options = {}) => {
-      const pipelines = options.hullsOnly === true
-        ? { skipped: true, reason: 'hulls-only-hold-leftover-fx' }
-        : pipelineAdmissions.resumeAutoFlush();
       if (options.hullsOnly === true) {
         resumeAuthoredUpgradeQueueForLoadingHulls(scene);
       } else {
         resumeAuthoredUpgradeQueueAfterOpening(scene);
       }
       releaseOpeningGraphPublication(this);
-      return pipelines;
+      return flightPrograms();
     };
-    state.render.compileCurrentPipelines = () => pipelineAdmissions.compileExplicit(scene);
+    state.render.compileCurrentPipelines = flightPrograms;
     // The veil-readiness term is non-zero only after the first picture while the veil holds the sim.
     const veilReadinessPending = createVeilReadiness(state.render);
     // Hidden-link window for packaged-body admissions (linkObjectProgramsWhileHidden).
@@ -13606,7 +13317,7 @@ export const render = {
     state.render.pendingHardAdmissions = () => pendingHardAdmissionGates(state.render, state.render.admissionRunGeneration);
     state.render.pendingPipelineAdmissions = () => {
       installHiddenLinkWindow();
-      return pipelineAdmissions.pendingCount + veilReadinessPending();
+      return Number(flightTablePending(renderer)) + veilReadinessPending();
     };
     // Read only on explicit startup-report requests; the loading tick does no extra census.
     // A committed actor may own the root before flight while its structural facade is meshless.
@@ -13617,9 +13328,9 @@ export const render = {
     state.render.sampleOpeningCookLane = () => {
       const upgrades = describeAuthoredUpgradeQueue(scene);
       return {
-        queued: pipelineAdmissions.queuedCount,
-        flushed: pipelineAdmissions.pendingCount - pipelineAdmissions.queuedCount,
-        settled: pipelineAdmissions.settledCount,
+        queued: 0,
+        flushed: Number(flightTablePending(renderer)),
+        settled: Number(!flightTablePending(renderer)),
         upgradeJobs: upgrades.pending,
         upgradeInFlight: upgrades.inFlight,
         upgradeCompiling: upgrades.compiling || 0,
@@ -13630,15 +13341,11 @@ export const render = {
         meshBuilds: this._meshBuildQueue.length - this._meshBuildQueueHead,
       };
     };
-    state.render.drainPendingPipelineAdmissions = (options) => {
-      const plan = pipelineAdmissions.capturePending();
-      if (!plan || plan.pendingCount === 0) {
-        return Promise.resolve({ skipped: true, pendingCount: 0 });
-      }
-      return pipelineAdmissions.waitForCaptured(plan, options);
+    state.render.drainPendingPipelineAdmissions = async () => {
+      const plan = captureFlightTable();
+      await plan.ready;
+      return { skipped: !plan.pendingCount, pendingCount: plan.pendingCount };
     };
-    // Capture entry identity before work can synchronously enter another world. Pipeline
-    // callers may supply the generation minted by that work without recapturing its owner.
     const captureLiveSectorCookStale = () => {
       const cookWorld = state.world;
       const cookRender = state.render;
@@ -13654,7 +13361,7 @@ export const render = {
         || this._liveSectorCookGeneration !== expectedGeneration;
     };
     const flightCook = createFlightCook(this, {
-      state, renderer, scene, cam, pipelineAdmissions, captureLiveSectorCookStale,
+      state, renderer, scene, cam, captureLiveSectorCookStale,
       rendererGenerationIsActive, resolveWorldPresentationEntity, openingResourceContext,
       touchExactTargetSubjects, mintTouchDrawableSession, warmOpeningShadowPipelines,
       createOpeningSpecimenCohort,
@@ -13705,7 +13412,6 @@ export const render = {
         state.render.liveSectorGpuAdmission = true;
         releaseOpeningGraphPublication(this);
         resumeAuthoredUpgradeQueueAfterOpening(scene);
-        pipelineAdmissions.resumeAutoFlush();
         const recookTrace = {
           at: Math.round(recookNow()), meshDrainMs: null,
           meshQueueBefore: null, meshPendingAfter: null, exactMs: null, rehearsalMs: null,
@@ -13884,8 +13590,6 @@ export const render = {
         const mobileFirstPicture = isMobileRenderContext();
         const exactStarted = performance.now();
         let exactActive = true;
-        const endOpeningDrain = pipelineAdmissions.beginOpeningDrain?.(
-          () => exactActive && state.mode === 'loading' && !recookStale());
         releaseOpeningGraphPublication(this);
         state.render.liveSectorGpuAdmission = true;
         resumeAuthoredUpgradeQueueAfterOpening(scene);
@@ -13995,7 +13699,6 @@ export const render = {
             isActive: () => exactActive && !recookStale(),
           });
           if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
-          endOpeningDrain?.();
           // Register the promise observers while loading owns the canvas. Registering already
           // awaited handles on the first flight draw temporarily counts them as pending until
           // their microtasks run, refusing that picture for a whole frame on slow WebKit.
@@ -14448,7 +14151,6 @@ export const render = {
           throw error;
         } finally {
           exactActive = false;
-          endOpeningDrain?.();
           if (!recookStale()) {
             state.render.liveSectorGpuAdmission = false;
             holdAuthoredUpgradeQueueForFirstFlight(scene, { loading: state.mode === 'loading' });
@@ -14662,29 +14364,6 @@ export const render = {
       const resumed = recook
         ? resumeAuthoredUpgradeQueueForLoadingHulls(scene)
         : resumeAuthoredUpgradeQueueAfterOpening(scene);
-      if (!recook) pipelineAdmissions.resumeAutoFlush();
-      // Explicitly drain captured cohorts while composition waits for their admissions.
-      // Auto-flush is held during loading until the post-opening gate releases it.
-      let liveSectorPipelineFlush = null;
-      const flushPipelinesBehindShell = () => {
-        if (cookStale() || recook || liveSectorPipelineFlush || pipelineAdmissions.pendingCount === 0) {
-          return liveSectorPipelineFlush;
-        }
-        let drained;
-        try {
-          drained = state.render.drainPendingPipelineAdmissions({ timeoutMs: 8000 });
-        } catch (error) {
-          drained = Promise.reject(error);
-        }
-        liveSectorPipelineFlush = Promise.resolve(drained)
-          .catch(() => null)
-          .finally(() => { liveSectorPipelineFlush = null; });
-        return liveSectorPipelineFlush;
-      };
-      const yieldAndFlushLiveSectorGpu = async () => {
-        flushPipelinesBehindShell();
-        await yieldLiveSectorGpu();
-      };
       // A Swarm run names its content manifest on the load-proof ledger once (lean passes hold the shell
       // for the proofs); the run's files are already decoded by the run's Plan.
       let leanManifestProof = null;
@@ -14693,7 +14372,6 @@ export const render = {
         leanManifestProof = observePipelineAdmission(this._settleLeanManifestProof(cookStale));
         return leanManifestProof;
       };
-      flushPipelinesBehindShell();
       if (!recook && this._simHelpers) requestDecodeRunwayPromote(state, this._simHelpers);
       // Pin the active sector immediately so none of its resident models/textures soft-evict
       // mid-flight. Stream the non-opening remainder of the sector cast AFTER the visible
@@ -14787,7 +14465,7 @@ export const render = {
         : waitForOpeningCompositionSettled(state, {
           stale: cookStale,
           timeoutMs: loadPolicy.compositionSettleMs,
-          yieldToMain: yieldAndFlushLiveSectorGpu,
+          yieldToMain: yieldLiveSectorGpu,
           renderer,
           scene,
           meshes: this._meshes,
@@ -14797,7 +14475,7 @@ export const render = {
         : waitForAuthoredUpgradeQueueIdle(scene, {
           stale: cookStale,
           timeoutMs: loadPolicy.compositionSettleMs,
-          yieldToMain: yieldAndFlushLiveSectorGpu,
+          yieldToMain: yieldLiveSectorGpu,
         });
       // Both siblings can reject before their turn to be awaited, or after this
       // owner is superseded. Observe them now without changing their rejection.
@@ -15327,7 +15005,7 @@ export const render = {
         : await waitForAuthoredUpgradeQueueIdle(scene, {
           stale: cookStale,
           timeoutMs: 8000,
-          yieldToMain: yieldAndFlushLiveSectorGpu,
+          yieldToMain: yieldLiveSectorGpu,
         });
       if (cookStale()) return cookSuperseded;
       recordOpeningCookStep(state.render, 'live.leftoverUpgradeIdle', liveStepStarted,
@@ -15385,11 +15063,6 @@ export const render = {
           const settleCapMs = survivalRunHoldsArena(state) ? 45000 : 8000;
           const deadline = prewarmStarted + settleCapMs;
           let timedOut = false;
-          // An empty pending set is not a settled cohort: the catalog's per-holder compiles
-          // join the ambient admission queue during loading (compileObjectPipelines
-          // fire-and-forgets outside liveSectorGpuAdmission), so their links can still be
-          // queued when the last load resolves. Flush + drain that queue inside the same
-          // hold or the leftovers land as off-frame links inside the fight.
           // Only work that can still ATTACH something is worth holding the shell for. A bare
           // bounded-warm decode ('decode:' label) resolves to a cached record and nothing else:
           // finish() has already snapshotted the decoded records into the warm root, so a decode
@@ -15400,30 +15073,12 @@ export const render = {
               && this._rosterPrewarmPendingLabels.get(promise);
             return !(typeof label === 'string' && label.startsWith('decode:'));
           });
-          for (;;) {
-            // A superseded cook must not keep pumping flushes under dead authority.
-            if (cookStale()) return cookSuperseded;
-            for (let pending = attachPending(); pending.length > 0; pending = attachPending()) {
-              const waitSliceMs = deadline - prepareNow();
-              if (waitSliceMs <= 0) { timedOut = true; break; }
-              flushPipelinesBehindShell();
-              await Promise.race([
-                Promise.allSettled(pending),
-                new Promise((resolve) => setTimeout(resolve, Math.min(waitSliceMs, 250))),
-              ]);
-              if (cookStale()) return cookSuperseded;
-            }
-            if (timedOut || (pipelineAdmissions.pendingCount | 0) === 0) break;
-            flushPipelinesBehindShell();
-            const drain = Promise.resolve(state.render.drainPendingPipelineAdmissions({
-              timeoutMs: Math.min(Math.max(0, deadline - prepareNow()), 250),
-              stale: cookStale,
-            }))
-              .catch(() => null);
+          if (cookStale()) return cookSuperseded;
+          for (let pending = attachPending(); pending.length > 0; pending = attachPending()) {
             const waitSliceMs = deadline - prepareNow();
             if (waitSliceMs <= 0) { timedOut = true; break; }
             await Promise.race([
-              drain,
+              Promise.allSettled(pending),
               new Promise((resolve) => setTimeout(resolve, Math.min(waitSliceMs, 250))),
             ]);
             if (cookStale()) return cookSuperseded;
@@ -15436,7 +15091,7 @@ export const render = {
                 ? stillPending.slice(0, 12).map((promise) => (this._rosterPrewarmPendingLabels
                   && this._rosterPrewarmPendingLabels.get(promise)) || 'other').join('|')
                 : undefined,
-              queuedPipelines: pipelineAdmissions.pendingCount | 0,
+              queuedPipelines: Number(flightTablePending(renderer)),
             });
         }
         // Survival's widened cook enqueues the arena's authored jobs long after the early
@@ -15459,7 +15114,7 @@ export const render = {
             const sectorId = (state.world && state.world.currentSectorId) || null;
             let kickSweepVisited = 0;
             for (const [, mesh] of this._meshes || []) {
-              if ((++kickSweepVisited % 512) === 0) await yieldAndFlushLiveSectorGpu();
+              if ((++kickSweepVisited % 512) === 0) await yieldLiveSectorGpu();
               const data = mesh && mesh.userData;
               if (!data || typeof data.requestAuthoredUpgrade !== 'function') continue;
               if (data.authoredAssetState !== 'awaiting-authored-admission') continue;
@@ -15495,7 +15150,7 @@ export const render = {
               drainResult = await waitForAuthoredUpgradeQueueIdle(scene, {
                 stale: cookStale,
                 timeoutMs: Math.min(sliceMs, 4000),
-                yieldToMain: yieldAndFlushLiveSectorGpu,
+                yieldToMain: yieldLiveSectorGpu,
               });
               if (cookStale()) return cookSuperseded;
             } catch (error) {
@@ -15510,15 +15165,6 @@ export const render = {
             if (drainResult && (drainResult.idle === true
                 || (drainResult.pending === 0 && drainResult.inFlight === 0
                   && drainResult.compiling !== true))) break;
-            flushPipelinesBehindShell();
-            try {
-              if (cookStale()) return cookSuperseded;
-
-              await state.render.drainPendingPipelineAdmissions({
-                timeoutMs: Math.min(sliceMs, 4000),
-                stale: cookStale,
-              });
-            } catch (_) { /* drain errors surface in the ledger above */ }
           }
           recordOpeningCookStep(state.render, 'live.survivalUpgradeDrain', drainStarted, drainOutcome, {
             pending: drainResult ? drainResult.pending : undefined,
@@ -15700,7 +15346,7 @@ export const render = {
               }
               if (prepareNow() - sweepSegStart >= 4) {
                 sweepSegStart = prepareNow();
-                await yieldAndFlushLiveSectorGpu();
+                await yieldLiveSectorGpu();
               }
             }
           }
@@ -15708,7 +15354,7 @@ export const render = {
             settleResult = await waitForAuthoredUpgradeQueueIdle(scene, {
               stale: cookStale,
               timeoutMs: Math.min(sliceMs, 4000),
-              yieldToMain: yieldAndFlushLiveSectorGpu,
+              yieldToMain: yieldLiveSectorGpu,
             });
             if (cookStale()) return cookSuperseded;
           } catch (error) {
@@ -15720,20 +15366,10 @@ export const render = {
           const queueIdle = settleResult && (settleResult.idle === true
               || (settleResult.pending === 0 && settleResult.inFlight === 0
                 && settleResult.compiling !== true));
-          if (queueIdle && pendingBoundaryCount === 0
-              && (pipelineAdmissions.pendingCount | 0) === 0) break;
-          flushPipelinesBehindShell();
-          try {
-            if (cookStale()) return cookSuperseded;
-
-            await state.render.drainPendingPipelineAdmissions({
-              timeoutMs: Math.min(sliceMs, 4000),
-              stale: cookStale,
-            });
-          } catch (_) { /* drain errors surface in the ledger above */ }
+            if (queueIdle && pendingBoundaryCount === 0) break;
         }
         recordOpeningCookStep(state.render, 'live.survivalBoundarySettle', settleStarted, settleOutcome, {
-          queuedPipelines: pipelineAdmissions.pendingCount | 0,
+          queuedPipelines: Number(flightTablePending(renderer)),
           loadingMeshes: pendingLoadNames ? pendingLoadNames.join('|') : undefined,
           pending: settleResult ? settleResult.pending : undefined,
           inFlight: settleResult ? settleResult.inFlight : undefined,
@@ -15829,7 +15465,7 @@ export const render = {
           // rejected fully authored pictures when that frame alone took longer. Keep the
           // bounded composition window, under the unchanged outer current-sector deadline.
           timeoutMs: loadPolicy.compositionSettleMs,
-          yieldToMain: yieldAndFlushLiveSectorGpu,
+          yieldToMain: yieldLiveSectorGpu,
           renderer,
           scene,
           meshes: this._meshes,
@@ -15927,7 +15563,7 @@ export const render = {
           }
           if (prepareNow() - settledPlanSegStart >= 4) {
             settledPlanSegStart = prepareNow();
-            await yieldAndFlushLiveSectorGpu();
+            await yieldLiveSectorGpu();
           }
         }
         if (settledPlan && settledPlan.complete === true) {
@@ -15966,7 +15602,7 @@ export const render = {
             }
             if (prepareNow() - settledReceiptSegStart >= 4) {
               settledReceiptSegStart = prepareNow();
-              await yieldAndFlushLiveSectorGpu();
+              await yieldLiveSectorGpu();
             }
           }
         }
@@ -16317,28 +15953,11 @@ export const render = {
         recordOpeningCookStep(state.render, 'opening.postResources', openingStepStarted, 'resolved', {
           route: postRoute,
         });
-        // Ship pipeline compiles queued during authored-visuals keep landing through this stage.
-        // Flush the captured queue before the binding snapshot so the receipt measures resident
-        // programs rather than freezing an in-flight compile as a permanent first-draw refusal.
-        openingStepStarted = openingNow();
-        const pendingPipelinePlan = options.required === true ? null : pipelineAdmissions.capturePending();
-        let pipelineDrainOutcome = 'skipped';
-        if (pendingPipelinePlan && pendingPipelinePlan.pendingCount > 0) {
-          let pipelineDrainTimeout = null;
-          try {
-            pipelineDrainOutcome = await Promise.race([
-              pipelineAdmissions.waitForCaptured(pendingPipelinePlan).then(() => 'resolved', () => 'error'),
-              new Promise((resolve) => {
-                pipelineDrainTimeout = setTimeout(() => resolve('timeout'), 3000);
-              }),
-            ]);
-          } finally {
-            if (pipelineDrainTimeout !== null) clearTimeout(pipelineDrainTimeout);
-          }
-        }
-        recordOpeningCookStep(state.render, 'opening.capturedPipelineDrain', openingStepStarted, pipelineDrainOutcome, {
-          captured: pendingPipelinePlan ? pendingPipelinePlan.pendingCount : 0,
-          stillPending: pipelineAdmissions.pendingCount,
+        // Finish the one context table before recording the live binding snapshot.
+        const tableStart = openingNow();
+        const programs = await flightPrograms();
+        recordOpeningCookStep(state.render, 'opening.programTable', tableStart, 'resolved', {
+          programs: programs.size,
         });
         // The exact-plan drain links the pooled drawables' shadowed variants and uploads their
         // buffers concurrently with this stage. Freezing the receipt mid-drain omits those keys
@@ -27937,18 +27556,10 @@ export const render = {
         enterSerial: ownerState.world?.enterSerial,
         sectorId: ownerState.world?.currentSectorId,
       });
-      let flightStockLink = null;
       await this._admitAdventureFlightStock(
         () => ownerIsCurrent() && (ownerState.mode === 'loading' || getLoadSession(renderState).veil.holdsSim === true),
         flightStockDeadline,
-        async () => {
-          if (!flightStockLink && renderState.pendingPipelineAdmissions?.() > 0) {
-            flightStockLink = Promise.resolve(renderState.drainPendingPipelineAdmissions?.({
-              timeoutMs: Math.max(1, flightStockDeadline - performance.now()),
-            })).catch(() => null).finally(() => { flightStockLink = null; });
-          }
-          await yieldToBrowser();
-        },
+                yieldToBrowser,
         'exact',
         () => ownerEntryIsCurrent(),
         () => adventureOpeningDeferredStockReady(ownerState, performance.now(), 2000, openingEntry),
@@ -30958,7 +30569,10 @@ export const render = {
     // Pending mounts and detached uploads keep the transition gate. Settled
     // packages submit through Three directly during the whole world pass.
     const guard = this._unreadyDrawableGuard
-      || (this._unreadyDrawableGuard = createUnreadyDrawableGuard(this.renderer, { disarmOnSettle: true }));
+      || (this._unreadyDrawableGuard = createUnreadyDrawableGuard(this.renderer, {
+        disarmOnSettle: true,
+        isRevealed: () => this.state.mode === 'flight' && !getLoadSession(this.state).veil.holdsSim,
+      }));
     const combatVignette = scene === this.scene && !photo?.active ? this.state?.render?.combatPaceVignette || 0 : 0;
     if (!this._renderGraph || isWebGlContextUnavailable(this._contextLost, this.renderer)) return false;
     const frame = this._postFrameOptions || (this._postFrameOptions = { time: 0 });

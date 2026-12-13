@@ -21,7 +21,6 @@ import {
 import {
   classifyRequiredPackageAdmission,
   commitRequiredPackageAdmission,
-  createPipelineAdmissionTracker,
 } from '../src/render/pipelineReadiness.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
@@ -350,18 +349,6 @@ test('SF-263 a mismatched or canceled admission generation does not publish a re
   }), false);
   assert.equal(getLoadSession(render).census.requiredPackageAdmission.status, 'rejected');
   assert.equal(getLoadSession(render).census.requiredPackageAdmission.ready, false);
-
-  const compiled = [];
-  const tracker = createPipelineAdmissionTracker((subjects) => {
-    compiled.push(subjects.length);
-    return { linked: subjects.length };
-  }, { quietMs: 5, maxWaitMs: 5 });
-  const subject = { name: 'complex-body' };
-  let live = true;
-  const admission = tracker.compile(subject, { isActive: () => live });
-  live = false;
-  await assert.rejects(admission, { name: 'AbortError' });
-  assert.deepEqual(compiled, [], 'a canceled owner never enters the compile batch');
 });
 
 test('SF-263 presentation publication keeps a complete body; a stale generation cannot split it', () => {

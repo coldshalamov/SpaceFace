@@ -25,7 +25,6 @@ test('explicit opening publishers keep the veil up until all are ready without a
   const renderState = owner.state.render;
   const cook = createFlightCook(owner, {
     state: owner.state, renderer: owner.renderer, captureLiveSectorCookStale: () => () => false,
-    pipelineAdmissions: { beginOpeningDrain() { return () => {}; } },
   });
   const reveal = createRevealAdmission({
     now: () => time,

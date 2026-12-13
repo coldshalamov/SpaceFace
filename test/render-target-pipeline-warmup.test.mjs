@@ -11,7 +11,6 @@ import {
 } from '../src/render/pipelineReadiness.js';
 import {
   createGpuResidencyAdmissionTracker,
-  createPipelineAdmissionTracker,
 } from '../src/render/pipelineReadiness.js';
 import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import {
@@ -553,138 +552,16 @@ test('opening admission waits for visible LOD transitions without reading bounds
   scene.remove(root, settledRoot);
 });
 
-test('pipeline admission tracker batches subjects into one driver compile and exposes one readiness gate', async () => {
-  const gate = deferred();
-  const started = [];
-  const tracker = createPipelineAdmissionTracker((subjects) => {
-    started.push(subjects);
-    return gate.promise;
-  });
-
-  const first = tracker.compile('ship-a');
-  const second = tracker.compile('ship-b');
-  assert.deepEqual(started, []);
-  assert.equal(tracker.pendingCount, 2);
-
-  let settled = false;
-  const all = tracker.waitForPending().then(() => { settled = true; });
-  await Promise.resolve();
-  assert.deepEqual(started, [['ship-a', 'ship-b']]);
-  await Promise.resolve();
-  assert.equal(settled, false);
-  gate.resolve({ ok: true });
-  await all;
-  assert.equal(tracker.pendingCount, 0);
-  assert.deepEqual(await Promise.all([first, second]), [{ ok: true }, { ok: true }]);
-});
-
-test('loading admission can defer all automatic compiles until the explicit startup gate', async () => {
-  const started = [];
-  const tracker = createPipelineAdmissionTracker(async (subjects) => {
-    started.push(subjects);
-    return { ok: true };
-  }, {
-    deferAutoFlush: () => true,
-    quietMs: 1,
-    maxWaitMs: 2,
-  });
-
-  const first = tracker.compile('player');
-  const second = tracker.compile('station');
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.deepEqual(started, [], 'the loading route must not pay one GPU admission per decoded object');
-
-  await tracker.waitForPending();
-  assert.deepEqual(started, [['player', 'station']]);
-  assert.deepEqual(await Promise.all([first, second]), [{ ok: true }, { ok: true }]);
-});
-
-test('nonopening admissions stay outside startup and resume after paint in bounded batches', async () => {
-  const started = [];
-  const scheduledCadence = [];
-  const gpuGates = new Map();
-  const published = [];
-  let loading = true;
-  const tracker = createPipelineAdmissionTracker(async (subjects) => {
-    started.push(subjects.slice());
-    return { subjects };
-  }, {
-    deferAutoFlush: () => loading,
-    resumeBatchSize: 2,
-    scheduleResume: (callback) => { scheduledCadence.push(callback); },
-  });
-  const residency = createGpuResidencyAdmissionTracker(async (subject) => {
-    const gate = deferred();
-    gpuGates.set(subject, gate);
-    await gate.promise;
-    return { subject };
-  });
-
-  const opening = tracker.compile('opening-ship');
-  const plan = tracker.capturePending();
-  const startup = tracker.waitForCaptured(plan);
-  const nonopeningRoots = Array.from({ length: 7 }, (_, index) => `nonopening-${index}`);
-  const publications = nonopeningRoots.map((root) => (
-    tracker.compile(root)
-      .then(() => residency.prepare(root))
-      .then(() => { published.push(root); })
-  ));
-  await startup;
-
-  assert.equal(plan.pendingCount, 1);
-  assert.equal(plan.watermark, 1);
-  assert.deepEqual(started, [['opening-ship']],
-    'startup compiles only the authored root captured at the opening watermark');
-  assert.deepEqual(published, [], 'nonopening roots cannot publish before their own GPU residency');
-  assert.deepEqual(await opening, { subjects: ['opening-ship'] });
-
-  loading = false;
-  tracker.resumeAutoFlush();
-  for (let turn = 0; turn < 10 && started.length < 2; turn++) await Promise.resolve();
-  assert.deepEqual(started[1], ['nonopening-0', 'nonopening-1']);
-  assert.deepEqual(published, [], 'pipeline completion alone never publishes a nonopening root');
-
-  while (started.length < 5) {
-    for (let turn = 0; turn < 10 && scheduledCadence.length === 0; turn++) await Promise.resolve();
-    const resume = scheduledCadence.shift();
-    assert.equal(typeof resume, 'function', 'each remaining batch waits for an explicit cadence turn');
-    resume();
-    await Promise.resolve();
-    await Promise.resolve();
-  }
-  assert.ok(started.slice(1).every((batch) => batch.length <= 2),
-    `resumed compile batches exceeded the limit: ${JSON.stringify(started.slice(1))}`);
-  assert.deepEqual(started.slice(1).flat(), nonopeningRoots);
-  assert.deepEqual(published, []);
-  for (let turn = 0; turn < 20 && gpuGates.size < nonopeningRoots.length; turn++) {
-    await Promise.resolve();
-  }
-
-  for (const root of nonopeningRoots) {
-    assert.ok(gpuGates.has(root), `${root} must own an independent residency promise`);
-    gpuGates.get(root).resolve();
-  }
-  await Promise.all(publications);
-  assert.deepEqual(published.sort(), nonopeningRoots.slice().sort());
-  assert.equal(tracker.pendingCount, 0);
-});
-
 test('renderer wires startup to captured authored admissions, never the installed scene or moving fixpoint', async () => {
   const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const readiness = await readFile(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
-  assert.match(source,
-    /captureOpeningPipelinePlan\s*=\s*\(\)\s*=>\s*\{[\s\S]*pipelineAdmissions\.capturePending\(\)/);
-  assert.match(source,
-    /drainOpeningPipelinePlan\s*=\s*\(plan\)\s*=>\s*\(\s*plan\s*&&\s*plan\.skipped\s*===\s*true/);
-  assert.match(source,
-    /captureOpeningGpuResidencyPlan\s*=\s*\(pipelinePlan\)\s*=>\s*gpuResidencyAdmissions\.captureSubjects\(/);
+  assert.match(source, /captureOpeningPipelinePlan[\s\S]*?captureFlightTable\(\)/);
+  assert.match(source, /captureOpeningGpuResidencyPlan.*gpuResidencyAdmissions\.capturePending/);
   assert.match(source,
     /drainOpeningGpuResidencyPlan\s*=\s*\(plan\)\s*=>\s*\(\s*plan\s*&&\s*plan\.skipped\s*===\s*true/);
   assert.doesNotMatch(readiness, /compileCurrentPipelines|waitForAuthoredGpuResidency/,
     'startup readiness no longer invokes the diagnostic full-scene compiler or moving residency wait');
-  assert.match(source,
-    /compileCurrentPipelines\s*=\s*\(\)\s*=>\s*pipelineAdmissions\.compileExplicit\(scene\)/,
-    'the retained full-scene compiler is explicit diagnostic compatibility only');
+  assert.match(source, /compileCurrentPipelines = flightPrograms/);
   assert.match(source, /createOpeningSubmissionPlan/, 'startup must build an exact first-picture leaf plan');
   assert.match(source, /state\.render\.captureOpeningSubmissionPlan/, 'startup must capture the exact plan');
   // The extracted first-paint release and admission resumption are exercised directly in
@@ -694,7 +571,7 @@ test('renderer wires startup to captured authored admissions, never the installe
 test('renderer entry points delegate route selection instead of branching on bloom controls', async () => {
   const source = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const warmStart = source.indexOf('state.render.warmPostProcess =');
-  const compileStart = source.indexOf('const compileSubjectColorAndDepth =', warmStart);
+  const compileStart = source.indexOf('const flightPrograms =', warmStart);
   const openingStart = source.indexOf('state.render.prepareOpeningGpuResources =', compileStart);
   const openingEnd = source.indexOf('// Collision/socket/landing debug toggle', openingStart);
   const drawStart = source.indexOf('drawPreparedFrame()');
@@ -708,13 +585,8 @@ test('renderer entry points delegate route selection instead of branching on blo
   const openingWire = source.slice(openingStart, openingEnd);
   const drawWire = source.slice(drawStart, renderFrameStart);
   assert.match(warmWire, /this\._warmPostProcess\(scene, cam\.obj\)/);
-  assert.match(compileWire,
-    /this\._compilePostRoute\(\s*route, subject, cam\.obj, scene/);
-  assert.match(compileWire,
-    /compileSubjectColorAndDepth\(batch\[0\], route,/);
-  assert.match(compileWire,
-    /compileSubjectColorAndDepth\(staging, route,/);
-  assert.match(compileWire, /restoreObjectHome\(home\)/);
+  assert.match(compileWire, /precompileFlightTable\(renderer, state.render\)/);
+  assert.doesNotMatch(compileWire, /SF_AuthoredPipelineAdmissionBatch/);
   assert.match(openingWire, /openingSubmissionPlan/);
   assert.doesNotMatch(openingWire, /_renderOpeningPostFrame\(/,
     'the loading path must not render a hidden discovery frame');
@@ -723,103 +595,6 @@ test('renderer entry points delegate route selection instead of branching on blo
   assert.doesNotMatch(`${warmWire}\n${compileWire}\n${openingWire}\n${drawWire}`,
     /video\.bloom|bloomStrength\s*[<=>]/,
     'bloom controls stay inside the selected post processor and never choose the route');
-});
-
-test('pipeline admission tracker reports only synchronous compileBatch duration for queued and captured paths', async () => {
-  const slices = [];
-  let clock = 1000;
-  const tracker = createPipelineAdmissionTracker((subjects) => {
-    clock += 7;
-    return new Promise((resolve) => {
-      queueMicrotask(() => {
-        clock += 1000; // async settle must not be attributed as blocking CPU
-        resolve({ subjects: subjects.slice() });
-      });
-    });
-  }, {
-    deferAutoFlush: () => true,
-    now: () => clock,
-    onBlockingSlice: (slice) => { slices.push({ ...slice }); },
-  });
-
-  const first = tracker.compile('ship-a');
-  const second = tracker.compile('ship-b');
-  await tracker.waitForPending();
-  assert.deepEqual(await Promise.all([first, second]), [
-    { subjects: ['ship-a', 'ship-b'] },
-    { subjects: ['ship-a', 'ship-b'] },
-  ]);
-  assert.equal(slices.length, 1, 'queued batch notifies once for the shared compileBatch invocation');
-  assert.equal(slices[0].kind, 'pipelineAdmissionSync');
-  assert.equal(slices[0].durationMs, 7);
-  assert.equal(slices[0].path, 'queued');
-  assert.equal(slices[0].subjectCount, 2);
-
-  clock = 5000;
-  const opening = tracker.compile('opening-root');
-  const plan = tracker.capturePending();
-  await tracker.waitForCaptured(plan);
-  assert.deepEqual(await opening, { subjects: ['opening-root'] });
-  assert.equal(slices.length, 2, 'captured plan notifies once for its serial compileBatch invocation');
-  assert.equal(slices[1].kind, 'pipelineAdmissionSync');
-  assert.equal(slices[1].durationMs, 7);
-  assert.equal(slices[1].path, 'captured');
-  assert.equal(slices[1].subjectCount, 1);
-});
-
-test('pipeline admission tracker observes a synchronous compileBatch throw once and still rejects', async () => {
-  const slices = [];
-  let clock = 10;
-  const tracker = createPipelineAdmissionTracker(() => {
-    clock += 5;
-    throw new Error('sync compile boom');
-  }, {
-    deferAutoFlush: () => true,
-    now: () => clock,
-    onBlockingSlice: (slice) => { slices.push({ ...slice }); },
-  });
-
-  const pending = tracker.compile('broken-root');
-  const readiness = tracker.waitForPending();
-  await assert.rejects(pending, /sync compile boom/);
-  await assert.rejects(readiness, /sync compile boom/);
-  assert.equal(slices.length, 1, 'a sync throw still notifies exactly once');
-  assert.equal(slices[0].kind, 'pipelineAdmissionSync');
-  assert.equal(slices[0].durationMs, 5);
-  assert.equal(slices[0].path, 'queued');
-  assert.equal(slices[0].subjectCount, 1);
-});
-
-test('pipeline admission tracker ignores invalid observer/clock options without changing results', async () => {
-  const tracker = createPipelineAdmissionTracker(async (subjects) => ({ subjects }), {
-    deferAutoFlush: () => true,
-    onBlockingSlice: 'not-a-function',
-    now: () => { throw new Error('clock must stay inert without a valid observer'); },
-  });
-  const pending = tracker.compile('safe');
-  await tracker.waitForPending();
-  assert.deepEqual(await pending, { subjects: ['safe'] });
-});
-
-test('pipeline admission tracker observer throw does not change compile success or failure', async () => {
-  const okTracker = createPipelineAdmissionTracker(async (subjects) => ({ subjects }), {
-    deferAutoFlush: () => true,
-    onBlockingSlice: () => { throw new Error('observer boom'); },
-  });
-  const okPending = okTracker.compile('ok-root');
-  await okTracker.waitForPending();
-  assert.deepEqual(await okPending, { subjects: ['ok-root'] });
-
-  const failTracker = createPipelineAdmissionTracker(() => {
-    throw new Error('sync compile boom');
-  }, {
-    deferAutoFlush: () => true,
-    onBlockingSlice: () => { throw new Error('observer boom'); },
-  });
-  const failPending = failTracker.compile('broken-root');
-  const failReadiness = failTracker.waitForPending();
-  await assert.rejects(failPending, /sync compile boom/);
-  await assert.rejects(failReadiness, /sync compile boom/);
 });
 
 test('renderer routes authored pipeline/GPU residency blocking slices into perf admission work', async () => {
@@ -836,9 +611,6 @@ test('renderer routes authored pipeline/GPU residency blocking slices into perf 
   assert.match(source,
     /reason:\s*'exact opening admission and first-flight cook own residency'/,
     'an empty opening plan may skip this pass only because exact opening admission and first-flight cook own the remaining residency');
-  assert.match(source,
-    /createPipelineAdmissionTracker\([\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
-    'pipeline admission must publish synchronous compileBatch slices');
   assert.match(source,
     /createGpuResidencyAdmissionTracker\([\s\S]*?onBlockingSlice:\s*recordAuthoredAdmissionBlockingSlice/,
     'authored GPU residency tracker must publish initTexture slices');
