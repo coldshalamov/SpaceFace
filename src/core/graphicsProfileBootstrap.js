@@ -139,9 +139,7 @@ export function migrateGameMotionDefault(settings) {
 }
 
 /**
- * Sun shadow-maps default OFF. The live shadow pass renders a single low-res directional map
- * over the local table neighbourhood; at that texel density it read as crawling miscolored
- * clumps on hulls rather than depth (owner report, 2026-09-21). Grounding is carried by the
+ * A low-resolution directional map crawled across the hulls. We use the
  * pooled contact shadow and the four-light rig, so the default picture drops the depth pass.
  * Profiles written before this policy cannot distinguish a deliberate shadows:true from the old
  * default, so they all receive one migration to off — the Settings toggle (and the Quality

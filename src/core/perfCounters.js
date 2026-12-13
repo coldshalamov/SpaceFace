@@ -211,7 +211,7 @@ export function perfCountersRequested() {
 }
 
 /**
- * Create a Tier-1 counter set. Default OFF.
+ * Create a disabled Tier-1 counter set.
  *
  * The returned object is the single sink every instrumentation source writes into: the GL context
  * wrappers, the DOM observer and the frame loop all call methods here rather than keeping private

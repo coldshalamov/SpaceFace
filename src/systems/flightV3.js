@@ -44,8 +44,6 @@ import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsi
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { ORBIT_ASSIST_TUNING_V1, orbitHeadingThrustGate, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
-// FB-001: the authored pursuit-slot chase assist. Pure module; flightV3 is its only caller and
-// gates it behind the opt-in gameplay.pursuitSlotAssist setting (default off).
 import { createPursuitSlot, stepPursuitSlotAssist } from '../core/flight/pursuitSlotAssist.js';
 import { massline2Flag, travelFlag } from '../data/featureFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -631,10 +629,7 @@ export const flightV3 = {
           }
         }
       }
-      // FB-001: the pursuit-slot assist, reachable as an opt-in assisted-flight option beside
-      // the orbit assist. Strict gate (setting must be exactly true; default off keeps every
-      // golden and the default feel untouched), a held lock on a moving target, and manual
-      // flight owns the tick (no rope, no autopilot, no blocked controls, no held brake).
+      // Only a held moving lock in manual flight qualifies for the opt-in chase assist.
       // The module returns ONE bounded additive impulse from thrust the hull already has —
       // it never writes velocity and never clamps earned speed.
       const pursuitSlotStep = this._stepPursuitSlot(entity, body, input, profile, dt, state, {

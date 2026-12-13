@@ -38,9 +38,7 @@ export function defaultSettings() {
     // p95 16.80ms max 17.20ms vs full-res p95 16.80ms max 17.00ms. Identical — the frame is
     // vsync-locked with headroom at 44-108 draw calls, so 85% resolution was quality given away for
     // perf that was never needed. Evidence: .devshots/gfx/ab2-a-base.json vs ab2-b-quality.json.
-    // shadows default OFF (2026-09-21 owner report): at the ~1 WU/texel the neighbourhood ortho
-    // affords, sun shadow-maps read as crawling miscolored clumps, not depth. The pooled contact
-    // shadow carries grounding; the toggle/Quality preset still live-applies the opt-in pass.
+    // Pooled contact shadows keep the hull grounded. Quality adds directional shadows.
     // shadowsDefaultVersion stamps the migration policy (graphicsProfileBootstrap owns it).
     video: { resolution: DEFAULT_WORLD_RESOLUTION, renderScale: 1.0, bloom: true, bloomStrength: 0.40, bloomThreshold: 1.0, vsync: true, fov: 50, particleQuality: 'medium', engineTrails: true, pixelRatioCap: 2, motionReduce: false, shadows: false, shadowsDefaultVersion: SHADOWS_DEFAULT_VERSION, autoFrameCapVersion: AUTO_FRAME_CAP_VERSION, nocturne: true, nocturneShadows: false, nocturneAtmosphere: true, nocturneQuality: 'auto', energyMaterials: true, renderGraph: false, dynamicResolution: false, qualityMode: 'manual', chaseClose: false, qualityPreset: 'medium', frameCap: DEFAULT_VIDEO_FRAME_CAP, bloomLevels: 2, postFx: true, sharpen: false, screenShake: 100, brightness: 1, hudScale: 1, hudOpacity: 1, arcadeEffects: 'full' },
     // Capture is strictly opt-in: while this is off the flight-clip recorder never installs —
@@ -66,9 +64,7 @@ export function defaultSettings() {
       controlSchemeV2: true,
       controlSchemeV3: true,
       orbitAssistStrength: 'standard',
-      // FB-001: the pursuit-slot chase assist, re-surfaced as an opt-in assisted-flight option.
-      // Default off so the default route, its feel, and every golden stay exactly as shipped;
-      // flightV3 gates on strict `=== true` for the same reason.
+      // Flight reads a strict opt-in, including on saves made before this setting.
       pursuitSlotAssist: false,
       // VERB-17: auto-target aim correction. Full is the authored solution (the behaviour
       // everything shipped with); off is zero correction. Persisted like the orbit assist.

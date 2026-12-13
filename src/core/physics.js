@@ -165,7 +165,7 @@ function projectileProxyRadius(entity, manifest) {
 const ORCHARD_COLD_RESTORE_BOUNDARIES=new WeakMap();
 const ORCHARD_RESTORE_CAPABILITIES=new WeakMap();
 
-// B0 CHAOS CONTROL (SF_PHYS_CHAOS=1, default off). Ports that move bodies out of Rapier are judged
+// B0 CHAOS CONTROL (SF_PHYS_CHAOS=1). Ports that move bodies out of Rapier are judged
 // "plays the same": their digest drift must be no bigger than Rapier's own contact chaos. This
 // switch makes that yardstick. It adds one fixed 0.5 ball far outside every arena straight to the
 // owner's world. It never touches anything, but it takes a body and collider handle and an entry in
@@ -1078,8 +1078,7 @@ export const physics = {
     // the sync so a law change re-mints its loose bodies in this same tick.
     if (typeof owner.setFloorLaw === 'function') owner.setFloorLaw(resolveArenaFloorLaw(state));
     this._queueSectorFenceImpulses(dt, state);
-    // B0 chaos control: before the first sync of every world the owner installs (fresh, restored,
-    // rebuilt or canonicalized), never otherwise. Default off.
+    // Install once per world before its first sync, including after a restore.
     if (physicsChaosControlEnabled()) ensurePhysicsChaosControlBody(owner);
     if (this._syncSg02DynamicAuthorityEntities(state, nativeSyncOptions) === false) {
       this._diag.rapierReady = false;
