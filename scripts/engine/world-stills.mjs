@@ -287,6 +287,9 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
         const { state } = window.__S.rt;
         window.__vclock.on = false;
         state.mode = 'loading';
+        // The player's cook runs after the common-rock maps decode, so rocks and optic stone
+        // cells wear their geology surface there, not the plain stand-in an early still sees.
+        await state.render.rockSurfaceLibraryReady;
         const receipt = await state.render.cookLiveSceneGpu({ warmFirstFlightFx: true });
         if (receipt.skipped || !receipt.programs?.bindings) throw new Error('opening materials missing');
         return window.__programSources;

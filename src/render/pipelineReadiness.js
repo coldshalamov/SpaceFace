@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { flightBindings } from './programTable.js';
+import { flightBindings, useStockProgram } from './programTable.js';
 import { prepareExactShaderProgram } from './shaderLinkReporter.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
@@ -1881,10 +1881,13 @@ export function precompileFlightTable(renderer, render) {
     // No status queries during issue. Give asset requests a chance to start,
     // even on drivers without KHR_parallel_shader_compile.
     await new Promise(resolve => setTimeout(resolve, 0));
+    const ready = new Set();
     for (const program of programs) {
-      await prepareExactShaderProgram(renderer, program, { isActive, timeoutMs: 60_000 });
+      // A declared program that cannot link leaves the table. Only a lost
+      // owner fails the gate; live materials then build their own programs.
+      if (!await prepareOrFallBack(renderer, program, { isActive, timeoutMs: 60_000 })) ready.add(program);
     }
-    return new Set(programs);
+    return ready;
   })().catch(error => {
     if (isActive()) throw error;
     throw Object.assign(new Error('WebGL context lost during flight precache', { cause: error }),
@@ -1915,24 +1918,24 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   // On the flight renderer the driver work is already in flight. Three
   // still needs to bind the actual materials to their programs on the right
   // target. Do that synchronously, without creating a second link watcher.
-  const bind = () => {
-    if (!view.draws.length) return { skipped: false };
+  const bind = (bindings, selected) => {
+    if (!bindings.draws.length) return { skipped: false };
     if (!declared) {
-      return compileScenePipelinesForRenderTarget(renderer, target, view, camera, scene, {
-        isActive, skipSharedBatch: true, selectedPrograms,
+      return compileScenePipelinesForRenderTarget(renderer, target, bindings, camera, scene, {
+        isActive, skipSharedBatch: true, selectedPrograms: selected,
       });
     }
     if (isActive?.() === false) return { skipped: true };
     const previous = renderer.getRenderTarget();
     try {
       renderer.setRenderTarget(target || null);
-      renderer.compile(view, camera, scene, selectedPrograms);
+      renderer.compile(bindings, camera, scene, selected);
     } finally {
       renderer.setRenderTarget(previous);
     }
     return declared;
   };
-  const links = bind();
+  const links = bind(view, selectedPrograms);
   // compile() issues synchronously. Upload while the driver is linking. Settle
   // both owners before a stale load can release their geometry or materials.
   const [linked, uploaded] = await Promise.allSettled([links, Promise.resolve().then(upload)]);
@@ -1950,14 +1953,92 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   // link failure and reflection, after completion, once per selected handle.
   const ready = await declared;
   let count = 0;
-  for (const program of selectedPrograms) {
-    if (ready?.has(program)) continue;
-    await prepareExactShaderProgram(renderer, program, { isActive });
-    if (++count % 8 === 0) await yieldToMain?.();
+  const fallbacks = new Set();
+  const prepare = async (programs) => {
+    for (const program of programs) {
+      if (ready?.has(program)) continue;
+      const moved = await prepareOrFallBack(renderer, program, { isActive }, view.draws);
+      if (moved) for (const draw of moved) fallbacks.add(draw);
+      if (++count % 8 === 0) await yieldToMain?.();
+    }
+  };
+  await prepare(selectedPrograms);
+  // A shared program that cannot link never stops the load: its materials
+  // now use Three's own programs, bound and linked here behind the veil.
+  const switched = fallbacks.size;
+  if (switched) {
+    const replacements = new Set();
+    await bind(flightBindings([...fallbacks], true), replacements);
+    // A material whose own program fails too is broken without the table.
+    // It is reported once and draws nothing; the load still finishes.
+    await prepare(replacements);
   }
   return { skipped: false, table: selectedPrograms.size, bindings: view.draws.length,
     materials: view.materials, issued: Math.max(0, (renderer.info?.programs?.length || 0) - before),
-    incomplete: 0, buffers: uploaded.value };
+    incomplete: 0, buffers: uploaded.value, fallbacks: switched };
+}
+
+// The one place a link failure is handled. A lost or superseded owner still
+// throws. A program that failed, or never finished, linking returns the draws
+// under `roots` that now use Three's own program instead (see
+// fallBackFromFailedProgram); a linked program returns null.
+async function prepareOrFallBack(renderer, program, options, roots = []) {
+  try {
+    await prepareExactShaderProgram(renderer, program, options);
+    return null;
+  } catch (error) {
+    if (options.isActive?.() === false || error?.name === 'AbortError') throw error;
+    return fallBackFromFailedProgram(renderer, program, roots, error);
+  }
+}
+
+const reportedFallbacks = new WeakSet();
+
+export function fallBackFromFailedProgram(renderer, program, roots = [], reason = null) {
+  const draws = drawsBoundTo(renderer, program, roots);
+  let switched = 0;
+  for (const draw of draws) {
+    for (const material of Array.isArray(draw.material) ? draw.material : [draw.material]) {
+      if (programsOf(renderer, material)?.includes(program) && useStockProgram(material)) switched++;
+    }
+  }
+  // A declared program (no roots yet) or one whose draws just switched leaves
+  // Three's caches, so no later material is handed it again. One that failed
+  // under draws outside `roots` stays put: dropping it would make those draws
+  // rebuild the same failing source every frame.
+  if (!roots.length || switched) renderer.sfAbandonDeadProgram?.(program);
+  if (switched || !reportedFallbacks.has(program)) {
+    reportedFallbacks.add(program);
+    console.warn('[render] a shared flight program could not link (' + String(reason?.message || 'link failed')
+      + '); ' + switched + ' material(s) now use their own program: ' + String(program?.name || '')
+      + ' ' + String(program?.cacheKey || '').slice(0, 160));
+  }
+  return draws;
+}
+
+function programsOf(renderer, material) {
+  if (!material || !renderer.properties?.has?.(material)) return null;
+  const record = renderer.properties.get(material);
+  const programs = record.programs ? [...record.programs.values()] : [];
+  if (record.currentProgram) programs.push(record.currentProgram);
+  return programs;
+}
+
+// Objects under `roots` (children included) with a material bound to `program`.
+function drawsBoundTo(renderer, program, roots) {
+  const found = [];
+  const seen = new Set();
+  const stack = [...roots];
+  while (stack.length) {
+    const node = stack.pop();
+    if (!node || seen.has(node)) continue;
+    seen.add(node);
+    if (node.children) for (const child of node.children) stack.push(child);
+    if (!node.material) continue;
+    const materials = Array.isArray(node.material) ? node.material : [node.material];
+    if (materials.some(material => programsOf(renderer, material)?.includes(program))) found.push(node);
+  }
+  return found;
 }
 /**
  * Compile one Object3D subtree against the exact output target used by the live renderer.

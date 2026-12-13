@@ -35,10 +35,28 @@ const white = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 const flatNormal = new DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
 white.needsUpdate = flatNormal.needsUpdate = true;
 
+// A material whose shared program failed to link draws with Three's ordinary
+// program from then on. The mark is a define, so it lives in Three's own
+// program key: the material's next getProgram builds its own per-material
+// program, and no fold, family or effect substitution touches it again.
+export const STOCK_PROGRAM_DEFINE = 'SF_STOCK_PROGRAM';
+
+export function useStockProgram(material) {
+  if (!material || material.defines?.[STOCK_PROGRAM_DEFINE] !== undefined) return false;
+  // A fresh object: ShaderMaterials may share one defines object by reference.
+  material.defines = { ...material.defines, [STOCK_PROGRAM_DEFINE]: '' };
+  material.needsUpdate = true;
+  return true;
+}
+
 // Keep the material/layout key Three uses to refresh uniforms. Only the driver
 // recipe is shared. In particular, changing targets must still rebind the output
 // conversion and changing geometry must still select the correct tangent basis.
 export function selectFlightProgram(p) {
+  if (p.defines?.[STOCK_PROGRAM_DEFINE] !== undefined) {
+    p.flightStock = true;
+    return;
+  }
   if (!p.shaderID) {
     const code = p.vertexShader + '\n' + p.fragmentShader;
     if (!code.includes('#include')) {
@@ -108,13 +126,21 @@ function instanceBranches(vertex) {
       + body + '}' + (other ? ' else {\n' + other + '}' : '') + '\n');
 }
 
+// The folded begin chunk declares everything Three's own chunk declares under
+// the same defines, at the same (function) scope, so authored code after it can
+// use them. The fold forces USE_NORMALMAP_TANGENTSPACE on, and a hook may carry
+// its own copy of <normal_fragment_maps> (the common rock's geology gain does),
+// which reads tbn. Without a normal map tbn is the neutral frame: its tangent
+// columns are zero, so tbn * mapN returns the unperturbed normal for the flat
+// 1x1 map and the lookup is a no-op. <normal_fragment_maps> stays wherever the
+// material put it.
 const normalBegin = `
   float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
   vec3 normal = normalize(vNormal) * faceDirection;
   if (sfFlightDetail.z > 0.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
   vec3 nonPerturbedNormal = normal;
+  mat3 tbn = mat3(vec3(0.0), vec3(0.0), normal);
   if (sfFlightDetail.y > 0.5) {
-    mat3 tbn;
     if (sfFlightPass.z > 0.5 && sfFlightDetail.z < 0.5) {
       tbn = mat3(normalize(vTangent), normalize(vBitangent), normal);
     } else {
@@ -124,7 +150,6 @@ const normalBegin = `
       tbn[0] *= faceDirection;
       tbn[1] *= faceDirection;
     }
-    #include <normal_fragment_maps>
   }
 `;
 
@@ -134,7 +159,7 @@ const normalBegin = `
 function sourceParameters(p) {
   // Already normalized at bake time. Three still generates its device-specific
   // prefix, resolves chunks and looks up the final pair in its one source cache.
-  if (p.flightDeclared) return p;
+  if (p.flightDeclared || p.flightStock) return p;
   const recipe = { ...p, shaderName: 'flight' };
   if (p.flightEffect) {
     const { vertexShader, fragmentShader } = p.flightEffect;
@@ -175,6 +200,7 @@ function sourceParameters(p) {
 // shares the same source entry even when a hook used a different local name.
 // Uniform objects (including getters for live heat/damage) stay on the material.
 export function bindFlightProgram(p, existing, sourceKey) {
+  if (p.flightStock) return;
   if (!p.shaderID && existing?.sfEffectOutput) {
     existing.sfEffectOutput.value = [+(p.outputColorSpace === SRGBColorSpace), +!!p.toneMapping];
     return;
@@ -260,11 +286,11 @@ function expandSurface(p) {
     p.fragmentShader = p.fragmentShader
       .replace('#include <normalmap_pars_fragment>',
         ShaderChunk.normalmap_pars_fragment.replace('! defined ( USE_TANGENT ) && ', ''))
-      .replace('#include <normal_fragment_maps>', '')
-      .replace('#include <normal_fragment_begin>', p.flightSurface && p.vertexShader.includes('vSfGeologyPbr')
-        ? normalBegin.replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps
-          .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (sfMaterialFeatures.y > 0.5 ? vSfGeologyPbr.a : 1.0);'))
-        : normalBegin);
+      .replace('#include <normal_fragment_begin>', normalBegin);
+    if (p.flightSurface && p.vertexShader.includes('vSfGeologyPbr')) {
+      p.fragmentShader = p.fragmentShader.replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps
+        .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (sfMaterialFeatures.y > 0.5 ? vSfGeologyPbr.a : 1.0);'));
+    }
   }
   if (p.flightSurface && p.shaderID === 'physical') {
     p.fragmentShader = 'uniform vec2 sfMaterialFeatures;\n' + p.fragmentShader

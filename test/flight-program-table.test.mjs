@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { flightProgramFactory, flightBindings, FLIGHT_PROGRAM_BUDGET } from '../src/render/programTable.js';
-import { precompileFlightTable, prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
+import { flightProgramFactory, flightBindings, FLIGHT_PROGRAM_BUDGET, STOCK_PROGRAM_DEFINE } from '../src/render/programTable.js';
+import { fallBackFromFailedProgram, precompileFlightTable, prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
+import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
+import { createVisualFactory } from '../src/render/visualFactory.js';
+import { opticCellBodyMaterial } from '../src/render/opticCellPresentation.js';
 import { makeGpuQueuePacer } from '../src/render/gpuQueuePace.js';
 import { createFlightCook } from '../src/render/flightCook.js';
 import { mountWarmIslandShimmer } from '../src/render/arenaSets/spaceArenaKit.js';
@@ -114,13 +117,151 @@ test('a lost driver cannot release the flight program gate as a success', async 
   assert.ok(!getLoadSession(render).veil.hardGateFailure);
 });
 
-test('a real link failure remains fatal for the owning context', async () => {
+// Rule (fix:folded-program-tbn): a shared program that cannot link never ends
+// the load. It leaves the table and the gate still releases; only a lost
+// context is fatal.
+test('a declared program that cannot link leaves the table and the gate releases', async () => {
   const render = {};
   const { renderer } = precacheFixture();
+  const abandoned = [];
+  renderer.sfAbandonDeadProgram = program => abandoned.push(program);
   const pending = precompileFlightTable(renderer, render);
-  renderer.info.programs[0].program = null;
-  await assert.rejects(pending, /unavailable/);
-  assert.equal(getLoadSession(render).veil.hardGateFailure.name, 'flight-programs');
+  const dead = renderer.info.programs[0];
+  dead.program = null;
+  const warn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args.join(' '));
+  let ready;
+  try { ready = await pending; } finally { console.warn = warn; }
+  assert.equal(ready.has(dead), false);
+  assert.equal(ready.size, renderer.info.programs.length - 1);
+  assert.deepEqual(abandoned, [dead], 'no later material is handed the dead program');
+  assert.equal(warnings.length, 1);
+  assert.equal(getLoadSession(render).veil.hardGates.size, 0);
+  assert.ok(!getLoadSession(render).veil.hardGateFailure);
+});
+
+function foldedFragment(material) {
+  // Three gives Standard and Physical materials the one 'physical' program.
+  const shader = THREE.ShaderLib.physical;
+  const p = { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms),
+    shaderID: 'physical', defines: { ...material.defines },
+    map: !!material.map, mapUv: material.map && 'uv', normalMap: !!material.normalMap,
+    normalMapTangentSpace: !!material.normalMap, normalMapUv: material.normalMap && 'uv',
+    aoMap: !!material.aoMap, aoMapUv: material.aoMap && 'uv', roughnessMap: !!material.roughnessMap,
+    roughnessMapUv: material.roughnessMap && 'uv', metalnessMap: !!material.metalnessMap,
+    metalnessMapUv: material.metalnessMap && 'uv', vertexColors: material.vertexColors,
+    opaque: !material.transparent, fog: true, useFog: material.fog,
+    customProgramCacheKey: material.customProgramCacheKey() };
+  flightProgramFactory.select(p);
+  material.onBeforeCompile(p);
+  flightProgramFactory.bind(p);
+  assert.ok(p.flightNormals, 'the fold owns the normal begin chunk');
+  const resolve = text => text.replace(/^[ \t]*#include +<([\w./]+)>/gm, (_, name) => resolve(THREE.ShaderChunk[name] ?? ''));
+  return resolve(p.fragmentShader);
+}
+
+// Every use of `tbn` inside main() sits in the block that declares it, or a
+// block nested in that one. Three's own chunk declares it at function scope.
+function tbnScopeErrors(fragment) {
+  const body = fragment.slice(fragment.indexOf('void main()'));
+  const errors = [];
+  const open = [];
+  let declared = null;
+  for (const token of body.matchAll(/[{}]|\bmat3\s+tbn\b|\btbn\b/g)) {
+    if (token[0] === '{') open.push(token.index);
+    else if (token[0] === '}') {
+      if (open.pop() === declared) declared = null;
+    } else if (token[0].startsWith('mat3')) declared = open.at(-1);
+    else if (declared === null || !open.includes(declared)) errors.push(body.slice(token.index - 80, token.index + 20));
+  }
+  return errors;
+}
+
+test('rock materials that carry their own normal map chunk fold into programs that declare tbn where they read it', async () => {
+  // The live producers: the common rock body and the optic stone cell, both on
+  // configureCommonRockPbr, which inlines a geology-gain <normal_fragment_maps>.
+  // Unmatched by a baked family, the fold once declared tbn one block deeper
+  // (ERROR: 'tbn' : undeclared identifier on the player's GPU, round 1 Swarm).
+  await preloadRockSurfaceLibrary({ initTexture() {} }, { loadTexture: async () => new THREE.Texture() });
+  const rock = createVisualFactory().build({ id: 7, type: 'asteroid', radius: 12, data: { typeId: 'ast_common_rock' } });
+  const materials = [rock.userData.asteroidInstanceBody.material, opticCellBodyMaterial('stone', 2)];
+  for (const material of materials) {
+    assert.equal(material.userData.spacefacePbrAttribute, 'sfGeologyPbr', 'the geology rock program');
+    const fragment = foldedFragment(material);
+    assert.match(fragment, /mapN\.xy \*= normalScale \* vSfGeologyPbr\.a;\s*normal = normalize\( tbn \* mapN \)/);
+    assert.deepEqual(tbnScopeErrors(fragment), [], material.name);
+  }
+  assert.deepEqual(tbnScopeErrors(foldedFragment(new THREE.MeshStandardMaterial({ normalMap: new THREE.Texture() }))), []);
+});
+
+test('a shared program that fails under live draws switches their materials to Three\'s own program', () => {
+  const dead = { name: 'flight', cacheKey: 'dead' };
+  const properties = new WeakMap();
+  const abandoned = [];
+  const renderer = { properties, sfAbandonDeadProgram: program => abandoned.push(program) };
+  const shared = new THREE.MeshStandardMaterial();
+  const other = new THREE.MeshStandardMaterial();
+  properties.set(shared, { programs: new Map([['k', dead]]) });
+  properties.set(other, { currentProgram: {} });
+  const scene = new THREE.Scene();
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(new THREE.BoxGeometry(), shared), new THREE.Mesh(new THREE.BoxGeometry(), shared));
+  scene.add(group, new THREE.Mesh(new THREE.BoxGeometry(), other));
+  const version = shared.version;
+  const warn = console.warn;
+  const warnings = [];
+  console.warn = (...args) => warnings.push(args.join(' '));
+  let draws;
+  try {
+    draws = fallBackFromFailedProgram(renderer, dead, [scene]);
+    fallBackFromFailedProgram(renderer, dead, [scene]);
+  } finally { console.warn = warn; }
+  assert.equal(draws.length, 2);
+  assert.equal(shared.defines[STOCK_PROGRAM_DEFINE], '');
+  assert.ok(shared.version > version, 'the next draw builds a new program');
+  assert.equal(other.defines?.[STOCK_PROGRAM_DEFINE], undefined);
+  assert.deepEqual(abandoned, [dead]);
+  assert.equal(warnings.length, 1, 'reported once');
+
+  // The marked material is Three's ordinary program from here on.
+  const shader = THREE.ShaderLib.standard;
+  const p = { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms), shaderID: 'standard',
+    defines: shared.defines, customProgramCacheKey: shared.customProgramCacheKey() };
+  flightProgramFactory.select(p);
+  flightProgramFactory.bind(p);
+  assert.equal(p.flightStock, true);
+  assert.equal(p.fragmentShader, shader.fragmentShader);
+  assert.equal(p.uniforms.sfFlightMaps, undefined);
+  assert.equal(flightProgramFactory.sourceParameters(p), p);
+});
+
+test('a shared program that fails during the load falls back behind the veil and the load completes', async () => {
+  const fixture = loadFixture();
+  const scene = new THREE.Scene();
+  const material = new THREE.MeshStandardMaterial();
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+  const compile = fixture.renderer.compile;
+  fixture.renderer.compile = function (view, ...rest) {
+    view.traverse(draw => this.properties.set(draw.material, { programs: new Map([['k', fixture.program]]) }));
+    return compile.call(this, view, ...rest);
+  };
+  fixture.renderer.compile.collectsPrograms = true;
+  // The flight renderer always holds its declared table; live draws bind against it.
+  Object.assign(fixture.renderer, { spacefaceProgramFactory: { declaredPrograms: () => [] },
+    compileFlightPrograms: () => [] });
+  await precompileFlightTable(fixture.renderer, {});
+  fixture.program.program = null;
+  const warn = console.warn;
+  console.warn = () => {};
+  let receipt;
+  try {
+    receipt = await prepareFlightPrograms(fixture.renderer, 'flight', {}, scene, [scene], {
+      upload() { fixture.release(); return {}; },
+    });
+  } finally { console.warn = warn; }
+  assert.equal(receipt.fallbacks, 1);
+  assert.equal(material.defines[STOCK_PROGRAM_DEFINE], '');
 });
 
 test('shared rocks bind once per layout and retain instance colour and deformation variants', () => {
@@ -165,7 +306,7 @@ function loadFixture() {
     calls.push(['reflect']);
   } };
   renderer.compile.collectsPrograms = true;
-  return { renderer, calls, release() { ready = true; } };
+  return { renderer, calls, program, release() { ready = true; } };
 }
 
 test('one real-target issue overlaps uploads, then reflects a shared program after completion', async () => {

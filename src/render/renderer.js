@@ -100,7 +100,7 @@ export {
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { createFlightCook } from './flightCook.js';
 import { flightProgramFactory, FLIGHT_PROGRAM_BUDGET } from './programTable.js';
-import { installShaderLinkReporter, rebindShaderLinkReporter } from './shaderLinkReporter.js';
+import { installShaderLinkReporter, rebindShaderLinkReporter, reportLinkFailure } from './shaderLinkReporter.js';
 import { surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
 import { createBufferResizeDiagnostic, installBatchedMeshFailureDiagnostic, captureBatchedMeshFailure, installTextureUploadFailureDiagnostic } from './bufferResizeDiagnostic.js';
 import { createRacingCourseView } from './racingCourseView.js';
@@ -174,6 +174,7 @@ import {
   beginScenePipelineReadinessBatch,
   compileScenePipelinesForRenderTarget,
   createUnreadyDrawableGuard,
+  fallBackFromFailedProgram,
   installFlightGpuCounters,
   precompileFlightTable,
   rebindUnreadyDrawableGuardContext,
@@ -9530,7 +9531,14 @@ export const render = {
     // three's first use of every program reads three shader logs, each a blocking round trip to the GPU
     // process. Link failures are still reported, from the program info that first use fetches anyway
     // (shaderLinkReporter.js); ?shaderChecks=1 keeps three's full check with the failing source lines.
-    if (!(query && query.get('shaderChecks') === '1')) installShaderLinkReporter(renderer);
+    if (!(query && query.get('shaderChecks') === '1')) installShaderLinkReporter(renderer, {
+      // A program that fails at its first draw: once that draw returns, every
+      // material in the flight scene bound to it takes Three's own program.
+      report: (program, gl) => {
+        reportLinkFailure(program, gl);
+        queueMicrotask(() => fallBackFromFailedProgram(renderer, program, this.scene ? [this.scene] : []));
+      },
+    });
     precompileFlightTable(renderer, state.render);
     // Opaque order is depth-tested. Skipping the default painter sort saves a
     // full scene comparison on the iGPU thread; transparent objects still sort.
