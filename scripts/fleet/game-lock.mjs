@@ -294,6 +294,14 @@ if (headless) {
     process.exit(3);
   }
   process.on('exit', () => headlessSlot.release());
+  // Director 2026-12-13: the laptop's crashes are page-file/NVMe bugchecks under bursts of heavy
+  // processes. Headless runs also take one of the machine-wide heavy slots (host-slots.mjs), which
+  // own-tree already uses, so sim checks, replays and test runs share one small budget with a
+  // stagger and a free-memory floor instead of sixteen starting at once.
+  if (!process.env.SPACEFACE_HEAVY_SLOT) {
+    const { acquireHeavySlot } = await import(new URL('./host-slots.mjs', import.meta.url).href);
+    await acquireHeavySlot('game-lock:' + label);
+  }
   await yieldToPlayer();
 } else if (!serverOnlyBench) {
   if (inheritedOwnerHoldsLock()) {
@@ -322,6 +330,12 @@ if (headless) {
   await yieldToPlayer();
 }
 const childEnv = { ...process.env };
+if (headless) {
+  // The slot taken above covers the whole child tree; a nested own-tree must not wait on a second one.
+  childEnv.SPACEFACE_HEAVY_SLOT = childEnv.SPACEFACE_HEAVY_SLOT || '1';
+  const { withHeapCap } = await import(new URL('./host-slots.mjs', import.meta.url).href);
+  childEnv.NODE_OPTIONS = withHeapCap(childEnv.NODE_OPTIONS);
+}
 delete childEnv[SCRATCH_ENV];
 let executionCmd = cmd;
 let stopPath;

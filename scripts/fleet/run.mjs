@@ -58,6 +58,19 @@ const AGY = join(HOME, 'AppData', 'Local', 'agy', 'bin', 'agy.exe');
 const CURSOR = join(HOME, 'AppData', 'Local', 'cursor-agent', 'cursor-agent.cmd');
 const MUSE = join(HOME, 'AppData', 'Local', 'Programs', 'muse', 'muse.cmd');
 const CODEX_JS = join(HOME, 'AppData', 'Roaming', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+// Director 12-13: every fleet run makes sure the memory watchdog is up. host-guard.ps1 holds a
+// machine-wide mutex, so a second start exits at once; this costs one hidden process start per run.
+function ensureHostGuard() {
+  if (process.platform !== 'win32' || process.env.SPACEFACE_NO_HOST_GUARD) return;
+  try {
+    const guard = join(REPO, 'scripts', 'fleet', 'host-guard.ps1');
+    if (!existsSync(guard)) return;
+    spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', guard],
+      { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch { /* the guard is a safety net; a failed start never blocks a run */ }
+}
+ensureHostGuard();
+
 // Owner 12-13: GPT-6.3 Astra needs the newer Codex the desktop app ships (0.177+); the npm shim (0.167) rejects it.
 // Use the newest installed desktop codex.exe for every Codex backend, falling back to the npm shim.
 // WindowsApps cannot be listed by a normal user, but a known path inside it opens; ask the app package for it.
