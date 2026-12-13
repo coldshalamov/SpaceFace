@@ -77,9 +77,16 @@ const assetUrl = (rel) => {
 };
 export const LOADING_SCENE_ART = Object.freeze({
   swarm: SWARM_ARENA_ART.helios_core,
+  // Continue (and any Adventure launch that is not a fresh embark) opens on the harbor it returns to.
   adventure: 'assets/ui/generated/stations/station_helios.webp',
+  // A new Adventure opens on 47-A's release: the cuff left on the bench, the gate open, the issued
+  // tug waiting on the apron. Its caption is the release docket (the ship you were issued).
+  release: 'assets/ui/generated/codex/entries/47a-release-x3.webp',
   space: 'assets/ui/backdrops/backdrop-space.jpg',
 });
+// Where a picture holds its subject when the frame crops it (object-position; centre otherwise). The
+// 3:2 release loses its sky first, so the walking prisoner stays under the wordmark, never behind it.
+const LOADING_SCENE_FOCUS = Object.freeze({ [LOADING_SCENE_ART.release]: '50% 0%' });
 export const LOADING_SCENE_LINE = Object.freeze({
   // The launch's own words (setScene) win over these kind defaults; the swarm entry is the
   // fallback for a launch that names no room (the picture falls back to the Foundry with it).
@@ -400,6 +407,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // authored film plays).
   let scene = null;
   let sceneArt = '';
+  let sceneFocus = '';
   let sceneLine = '';
   let sceneNodes = null;
   const visible = () => overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
@@ -535,7 +543,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
    *  `line` is this launch's own caption and overrides the kind's default words. */
   function setScene(kind, artRel, line) {
     scene = kind || null;
-    sceneArt = scene ? assetUrl(artRel || LOADING_SCENE_ART[scene === 'restore' ? 'adventure' : scene] || LOADING_SCENE_ART.space) : '';
+    const rel = scene ? artRel || LOADING_SCENE_ART[scene === 'restore' ? 'adventure' : scene] || LOADING_SCENE_ART.space : '';
+    sceneArt = rel ? assetUrl(rel) : '';
+    sceneFocus = LOADING_SCENE_FOCUS[rel] || '';
     sceneLine = scene && typeof line === 'string' && line ? line : '';
     if (scene) paintScene();
   }
@@ -545,6 +555,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (sceneArt && nodes.art.getAttribute?.('src') !== sceneArt) {
       nodes.art.classList?.remove('is-ready');
       nodes.art.src = sceneArt;
+      if (nodes.art.style) nodes.art.style.objectPosition = sceneFocus;
       const ready = () => nodes.art.classList?.add('is-ready');
       if (typeof nodes.art.decode === 'function') nodes.art.decode().then(ready, ready);
       else ready();
@@ -571,10 +582,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       delete overlay.dataset.loadingScene;
     }
   }
-  // Both pictures are warm in the cache well before a door is pressed.
+  // Every door's picture is warm in the cache well before it is pressed: Swarm, a new Adventure, Continue.
   host.setTimeout?.(() => {
     if (disposed || typeof host.Image !== 'function') return;
-    for (const rel of [LOADING_SCENE_ART.swarm, LOADING_SCENE_ART.adventure]) {
+    for (const rel of [LOADING_SCENE_ART.swarm, LOADING_SCENE_ART.release, LOADING_SCENE_ART.adventure]) {
       try { const warm = new host.Image(); warm.decoding = 'async'; warm.src = assetUrl(rel); } catch (_) { /* decoration */ }
     }
   }, 3000);
@@ -650,7 +661,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     restoredNamed = false;
     loadingSlot = null;
     paintDestination();
-    scene = null; sceneArt = ''; sceneLine = '';
+    scene = null; sceneArt = ''; sceneFocus = ''; sceneLine = '';
     applyScene(false);
   }
   /** An Adventure embark names the pilot's picks; a bare payload is a toy/sandbox launch. */
@@ -695,7 +706,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     ordinaryAdventureLaunch = true;
     if (launchRender) launchRender.adventureOpeningControlWindow = true;
     refreshOrdinaryDestination();
-    setScene('adventure', null, releaseDocket(opts));
+    setScene('adventure', LOADING_SCENE_ART.release, releaseDocket(opts));
   }
   function beginRestore(payload = {}) {
     const restoreRender = renderOwner();
@@ -973,7 +984,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ordinarySectorName = '';
       ordinarySectorUnnamed = false;
       setDestination(null, openingScreenStage ? (stage.destination || '') : BOOT_DESTINATION);
-      scene = null; sceneArt = ''; sceneLine = '';
+      scene = null; sceneArt = ''; sceneFocus = ''; sceneLine = '';
     }
     // LOADING-02 / UI-VEIL-1 (08_INTERFACE section 2): a launch with a known place shows its lit
     // picture; the boot film belongs to the cold boot (and the opening-screen wait) only.
