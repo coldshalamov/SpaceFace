@@ -1729,6 +1729,8 @@ export const input = {
     // Only a real neutral touch descriptor re-arms the worker deck after interruption.
     const touchQuarantine = this._touchPressQuarantine || (this._touchPressQuarantine = Object.create(null));
     for (const action of SAMPLED_TOUCH_PRESS_ACTIONS) touchQuarantine[action] ||= !!this.touch?.actions?.[action]?.held;
+    // Every touch device (the phone deck, its worker-lane reducer) owns its own clear: axes, held and
+    // pulsed buttons, pending activity, and the deck's contacts and wheel.
     this.touch?._clearTouchState?.();
     // A power grip is a flight context: focus loss or a hidden page cancels it without firing.
     this._cancelPowerHolds(this.state);
@@ -1785,28 +1787,6 @@ export const input = {
     if (grammar && typeof grammar.reset === 'function') grammar.reset();
     if (this.gamepad && typeof this.gamepad._resetState === 'function') {
       this.gamepad._resetState();
-    }
-    const touch = this.touch;
-    if (touch) {
-      touch.axes.leftX = 0;
-      touch.axes.leftY = 0;
-      touch.axes.rightX = 0;
-      touch.axes.rightY = 0;
-      touch._sticks = {};
-      touch._btnHeld = {};
-      touch._btnPulse = {};
-      touch._activityPending = false;
-      for (const action in touch.actions) {
-        touch.actions[action] = { held: false, pressed: false, released: false, value: 0 };
-      }
-      if (touch._overlay && typeof touch._overlay.querySelectorAll === 'function') {
-        for (const button of touch._overlay.querySelectorAll('.sf-touch-btn.held')) {
-          button.classList.remove('held');
-        }
-        for (const knob of touch._overlay.querySelectorAll('.sf-touch-knob')) {
-          knob.style.transform = '';
-        }
-      }
     }
   },
 

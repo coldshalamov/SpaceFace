@@ -625,7 +625,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // the resting cursor ("Hitch / Ship · You · 0 m" over your own tug, FRAME-QA-4 row 6).
     if (player && entity.id === player.id) { tag.el.hidden = true; return; }
     const ob = state.onboarding;
-    const workpoint = ob?.active && !ob.finished && ob.beatDoneAt?.seam == null
+    const workpoint = ob?.active && !ob.finished
       ? resolvePlottedSeamWorkpoint(state) || state.nav?.waypoint : null;
     const seam = workpoint?.markerId === 'onboarding:seam' && workpoint.presentationEntityGeneration != null
       && resolveWaypointPresentationEntity(state, workpoint) === entity;

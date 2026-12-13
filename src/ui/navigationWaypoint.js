@@ -22,7 +22,7 @@ export function resolveWaypointPresentationEntity(state, waypoint) {
 export function resolvePlottedSeamWorkpoint(state, waypoint = state?.nav?.waypoint) {
   const onboarding = state?.onboarding;
   const workpoint = onboarding?.plottedSeam;
-  if (!onboarding?.active || onboarding.finished || onboarding.beatDoneAt?.seam != null
+  if (!onboarding?.active || onboarding.finished
       || !workpoint?.coursePos || workpoint.presentationEntityGeneration == null || !waypoint?.pos
       || (waypoint.kind !== 'nav' && waypoint.kind !== 'local') || waypoint.label !== workpoint.label
       || waypoint.pos.x !== workpoint.coursePos.x || waypoint.pos.z !== workpoint.coursePos.z) return null;

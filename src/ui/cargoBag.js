@@ -407,7 +407,7 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
     const thumbInput = s.kind === 'module'
       ? { id: s.defId, kind: 'module' }
       : { id: s.commodityId, kind: 'commodity', category: def && def.category, legality: def && def.legality };
-    try { b.insertAdjacentHTML('beforeend', itemThumbHtml(thumbInput, { size: 'md', showCrest: false, showPips: false })); }
+    try { b.insertAdjacentHTML('beforeend', itemThumbHtml(thumbInput, { size: 'md', showPips: false })); }
     catch { b.appendChild(el(doc, 'span', null, s.name.slice(0, 3))); }
     if (s.cap > 1) {
       const count = el(doc, 'span', 'sf-bag__count', String(s.qty));
@@ -612,7 +612,7 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
       picked = drag.i;
       syncPicked();
       const s = model.slots[drag.i];
-      ghostThumb.innerHTML = itemThumbHtml({ id: s.commodityId, kind: 'commodity' }, { size: 'sm', showCrest: false, showPips: false });
+      ghostThumb.innerHTML = itemThumbHtml({ id: s.commodityId, kind: 'commodity' }, { size: 'sm', showPips: false });
       ghost.hidden = false;
       ghost.classList.remove('is-dropping');
     }

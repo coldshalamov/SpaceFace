@@ -6,6 +6,7 @@ import { applyFlightKeyEvent, input } from '../src/systems/input.js';
 import { flightMouseDownDescriptor } from '../src/core/inputCapture.js';
 import { shouldNeutralizeFlightInput } from '../src/data/inputCapturePredicates.js';
 import { createMasslineInputGrammar } from '../src/systems/masslineInputGrammar.js';
+import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
 
 class FakeEventTarget {
   constructor() {
@@ -250,11 +251,6 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
   const host = Object.create(input);
   const grammarResetBlocks = [];
   let gamepadResets = 0;
-  const heldClass = {
-    removed: [],
-    remove(value) { this.removed.push(value); },
-  };
-  const knob = { style: { transform: 'translate(10px, 4px)' } };
   host._keys = { KeyW: true, ShiftLeft: true };
   host._m0 = true;
   host._m1 = true;
@@ -270,21 +266,16 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
     _prev: { massline: true, countermeasure: true },
     _resetState() { gamepadResets++; },
   };
-  host.touch = {
+  // The touch device input builds in play: the phone deck's worker-lane reducer, holding a thumb on
+  // the stick, the gun and Boost as the deck's own frame left it.
+  host.touch = createLaneTouchReducer();
+  host.touch.applyLaneFrame({
+    active: true,
     axes: { leftX: 1, leftY: -1, rightX: 0.5, rightY: -0.5 },
-    actions: { fire: { held: true }, boost: { held: true } },
-    _sticks: { 7: { side: 'left' } },
-    _btnHeld: { fire: true },
-    _btnPulse: { fire: true },
-    _activityPending: true,
-    _overlay: {
-      querySelectorAll(selector) {
-        if (selector === '.sf-touch-btn.held') return [{ classList: heldClass }];
-        if (selector === '.sf-touch-knob') return [knob];
-        return [];
-      },
-    },
-  };
+    actions: { fire: true, boost: true },
+    activityPending: true,
+  });
+  assert.equal(host.touch.actions.fire.held, true, 'the deck frame holds fire before the release');
 
   host.releaseHeldControls('hidden');
 
@@ -331,16 +322,13 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
   assert.equal(gamepadResets, 1);
   assert.deepEqual(host.gamepad._prev, { massline: true, countermeasure: true });
   assert.deepEqual(host.touch.axes, { leftX: 0, leftY: 0, rightX: 0, rightY: 0 });
-  assert.deepEqual(host.touch._sticks, {});
   assert.deepEqual(host.touch._btnHeld, {});
   assert.deepEqual(host.touch._btnPulse, {});
   assert.equal(host.touch._activityPending, false);
-  assert.deepEqual(host.touch.actions, {
+  assert.deepEqual({ ...host.touch.actions }, {
     fire: { held: false, pressed: false, released: false, value: 0 },
     boost: { held: false, pressed: false, released: false, value: 0 },
   });
-  assert.deepEqual(heldClass.removed, ['held']);
-  assert.equal(knob.style.transform, '');
 });
 
 test('gamepad lifecycle quarantine waits for a connected neutral sample without blocking keyboard', () => {

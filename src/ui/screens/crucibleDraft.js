@@ -2617,7 +2617,7 @@ export const crucibleDraftScreen = {
     root.classList.add('sf-cru-card');
     root.type = 'button';
     root.dataset.offerId = offer.id;
-    const thumb = itemThumbElement(offer, { size: 'hero', className: 'orr-rearm-card-thumb', showCrest: true }, doc) || equipmentSvg(offer);
+    const thumb = itemThumbElement(offer, { size: 'hero', className: 'orr-rearm-card-thumb' }, doc) || equipmentSvg(offer);
     const head = [];
     const key = el('p', 'sf-cru-key', keyNumber <= 3 ? String(keyNumber) : '');
     key.setAttribute('aria-hidden', 'true');
@@ -2665,7 +2665,6 @@ export const crucibleDraftScreen = {
     const thumb = itemThumbElement(offer, {
       size: visualShop ? 'lg' : 'hero',
       className: visualShop ? 'orr-armory-card-thumb' : 'orr-rearm-card-thumb',
-      showCrest: true,
     }, doc);
     if (thumb) card.appendChild(thumb);
     else {
@@ -3418,7 +3417,7 @@ export const crucibleRefitScreen = {
             if (rowThumbHost && activeSpare && activeSpare.defId) {
               rowThumbHost.innerHTML = '';
               const nextThumb = itemThumbElement({ defId: activeSpare.defId, slotSize: lines.slotSize },
-                { size: 'xs', showCrest: false, className: 'sf-bench__thumb' },
+                { size: 'xs', className: 'sf-bench__thumb' },
                 rowThumbHost.ownerDocument || globalThis.document);
               if (nextThumb) rowThumbHost.appendChild(nextThumb);
             }
@@ -3436,7 +3435,7 @@ export const crucibleRefitScreen = {
         rowThumbHost = el('span', 'sf-bench__thumb-box');
         if (thumbDef) {
           const t = itemThumbElement({ defId: thumbDef, slotSize: lines.slotSize },
-            { size: 'xs', showCrest: false, className: 'sf-bench__thumb' },
+            { size: 'xs', className: 'sf-bench__thumb' },
             item.ownerDocument || globalThis.document);
           if (t) rowThumbHost.appendChild(t);
         } else {
@@ -3580,7 +3579,7 @@ export const crucibleRefitScreen = {
           b.setAttribute('role', 'radio');
           b.setAttribute('aria-label', option.label);
           if (option.defId) {
-            const spThumb = itemThumbElement({ defId: option.defId, slotSize: lines.slotSize }, { size: 'xs', showCrest: false, className: 'orr-hp__spare-thumb' }, b.ownerDocument || globalThis.document);
+            const spThumb = itemThumbElement({ defId: option.defId, slotSize: lines.slotSize }, { size: 'xs', className: 'orr-hp__spare-thumb' }, b.ownerDocument || globalThis.document);
             if (spThumb) b.appendChild(spThumb);
           }
           b.appendChild(el('span', 'orr-hp__spare-name', spareName));
@@ -3603,7 +3602,7 @@ export const crucibleRefitScreen = {
         const said = state === 'bare' ? String(lines.value).replace(/^Empty — /, '') : lines.value;
         const eqDef = lines.defId || lines.intrinsicDefId;
         if (eqDef) {
-          const itemThumb = itemThumbElement({ defId: eqDef, slotSize: lines.slotSize }, { size: 'sm', showCrest: true, className: 'orr-hp__item-thumb' }, left.ownerDocument || globalThis.document);
+          const itemThumb = itemThumbElement({ defId: eqDef, slotSize: lines.slotSize }, { size: 'sm', className: 'orr-hp__item-thumb' }, left.ownerDocument || globalThis.document);
           if (itemThumb) line.appendChild(itemThumb);
         }
         const valueEl = el('div', 'k-row__sub orr-hp__value', said.charAt(0).toUpperCase() + said.slice(1));
@@ -3850,7 +3849,7 @@ export const crucibleRefitScreen = {
       const partRow = el('div', 'sf-bench__insp-part');
       if (eqDef) {
         const th = itemThumbElement({ defId: eqDef, slotSize: lines.slotSize },
-          { size: 'sm', showCrest: true, className: 'sf-bench__insp-thumb' }, doc);
+          { size: 'sm', className: 'sf-bench__insp-thumb' }, doc);
         if (th) partRow.appendChild(th);
       }
       const partText = el('div', 'sf-bench__insp-part-text');
@@ -3878,7 +3877,7 @@ export const crucibleRefitScreen = {
           b.setAttribute('aria-label', option.label);
           if (option.defId) {
             const spThumb = itemThumbElement({ defId: option.defId, slotSize: lines.slotSize },
-              { size: 'xs', showCrest: false, className: 'sf-bench__spare-thumb' }, doc);
+              { size: 'xs', className: 'sf-bench__spare-thumb' }, doc);
             if (spThumb) b.appendChild(spThumb);
           }
           b.appendChild(el('span', 'sf-bench__spare-opt-name', spareName));
@@ -3894,7 +3893,7 @@ export const crucibleRefitScreen = {
         const partRow = el('div', 'sf-bench__insp-part');
         if (chosenDef) {
           const th = itemThumbElement({ defId: chosenDef, slotSize: lines.slotSize },
-            { size: 'sm', showCrest: true, className: 'sf-bench__insp-thumb' }, doc);
+            { size: 'sm', className: 'sf-bench__insp-thumb' }, doc);
           if (th) partRow.appendChild(th);
         }
         const partText = el('div', 'sf-bench__insp-part-text');

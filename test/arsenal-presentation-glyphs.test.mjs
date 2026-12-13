@@ -17,6 +17,7 @@ import { FIELD_DEFS } from '../src/data/fields.js';
 import { SWARM_CALLIN_CATALOG } from '../src/data/swarmDraft.js';
 import { RAIL_SLOTS } from '../src/ui/powerRail.js';
 import { ARSENAL_VERB_ORDER, resolveArsenalPresentation } from '../src/data/arsenalPresentation.js';
+import { itemThumbHtml, resolveItemThumbSpec } from '../src/ui/icons/itemThumbnails.js';
 
 const ALL_IDS = [...Object.keys(ARSENAL_IDENTITIES), ...ARSENAL_TOOL_IDS];
 
@@ -143,6 +144,36 @@ test('the shipworks rows draw every module as its own authored mark; an unknown 
   assert.match(unknown, new RegExp(`stroke-width="${String(LINE.hairline).replace('.', '\\.')}"`), "the resting light, cut in the hand's hairline");
   assert.doesNotMatch(unknown.replace(/^<svg[^>]*>/, ''), /\sfill="/, 'open, nothing solid, never as an authored face');
   assert.doesNotMatch(unknown, /data-arsenal=/, "a generic mark never claims an item's identity");
+});
+
+// The thumbnail is what the fitter rows, market, base and armory cards draw (itemThumbHtml is their one
+// producer): the item's own mark fills the box, never a shared plate with a corner badge, and the mark
+// keeps one class list. A second class attribute is dropped by the HTML parser.
+test('every thumbnail draws the item\'s own mark: one picture, one class list, no plate underneath', () => {
+  for (const def of [...WEAPONS, ...MODULES, ...Object.values(BOMB_DEFS)]) {
+    const key = arsenalGlyphKey(def.id);
+    assert.ok(key, `${def.id} has a mark`);
+    const spec = resolveItemThumbSpec({ defId: def.id });
+    assert.equal(spec.mark, key, `${def.id}: the spec names the mark it draws`);
+    assert.equal(Object.hasOwn(spec, 'crestId'), false, `${def.id}: no corner badge is resolved any more`);
+    for (const size of ['xs', 'sm', 'md', 'lg', 'hero']) {
+      const html = itemThumbHtml({ defId: def.id }, { size });
+      assert.ok(html.includes(`data-arsenal="${def.id}"`), `${def.id} at ${size}: the picture is its own mark`);
+      assert.doesNotMatch(html, /<img/, `${def.id} at ${size}: no family plate underneath`);
+      const svg = /<svg\b[^>]*>/.exec(html)[0];
+      assert.equal(svg.match(/\sclass=/g).length, 1, `${def.id} at ${size}: the mark carries one class attribute`);
+      assert.match(svg, /class="arsenal-icon sf-thumb__svg sf-thumb__mark"/, `${def.id} at ${size}: the mark fills the box`);
+    }
+  }
+  // Equipment nobody drew a mark for (a fortify device) keeps its studio plate, and claims no mark.
+  assert.equal(resolveItemThumbSpec({ defId: 'gravity_beacon' }).mark, '');
+  const fortify = itemThumbHtml({ defId: 'gravity_beacon' }, { size: 'md' });
+  assert.match(fortify, /<img/, 'a fortify device still shows its plate');
+  assert.doesNotMatch(fortify, /data-arsenal=/, 'and never claims an item mark');
+  // An id with neither a mark nor a plate wears its family mark, with that one class list too.
+  const family = /<svg\b[^>]*>/.exec(itemThumbHtml({ defId: 'mod_custom_thing' }, { size: 'md' }))[0];
+  assert.match(family, /class="arsenal-icon is-family sf-thumb__svg"/);
+  assert.equal(family.match(/\sclass=/g).length, 1);
 });
 
 test('the rail speaks only in authored marks, and the primary-weapon entry shows the fitted weapon itself', () => {

@@ -129,13 +129,11 @@ test('disabling touch releases sticks and buttons instead of latching fire on re
   touch.axes.leftY = -1;
   touch._btnHeld = { fire: true, boost: true };
   touch._btnPulse = { fire: true };
-  touch._sticks = { 3: { side: 'left' } };
   touch.actions.fire = { held: true, pressed: true, released: false, value: 1 };
   touch.setEnabled(false);
   assert.equal(touch.active, false);
   assert.deepEqual(touch.axes, { leftX: 0, leftY: 0, rightX: 0, rightY: 0 });
   assert.deepEqual(touch._btnHeld, {});
-  assert.deepEqual(touch._sticks, {});
   assert.equal(touch.actions.fire.held, false);
   assert.equal(touch.actions.fire.pressed, false);
 });

@@ -614,7 +614,7 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-visual-armory 
    could not be read at this size */
 html body #screens > .k-screen.orr-crucible.orr-visual-armory .orr-rearm-card-thumb { border:1px solid rgb(255 255 255 / .14) !important; border-radius:8px !important;
   background:#1a1a1d !important; background-image:none !important; }
-html body #screens > .k-screen.orr-crucible.orr-visual-armory .orr-rearm-card-thumb :is(.sf-thumb__pips, .sf-thumb__crest) { display:none !important; }
+html body #screens > .k-screen.orr-crucible.orr-visual-armory .orr-rearm-card-thumb .sf-thumb__pips { display:none !important; }
 /* the catalog's words start where the header's and the footer's do (the plates inset their text 18px), and
    its tabs get the same room between neighbours. The equipment screen carries the same classes as Rearm, so
    it is told apart by the one thing only it has (the search field); its stage and tab row are styled by the

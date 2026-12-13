@@ -508,6 +508,18 @@ function sizePipsHtml(size, unique) {
   return `<span class="sf-thumb__pips" aria-hidden="true">${pips}</span>`;
 }
 
+// A mark's svg already carries one class list (`dp-icon arsenal-icon`, plus `is-family` on a family
+// mark): the thumbnail's classes join that list, never a second `class` attribute the parser drops.
+// `dp-icon` stays off: it is the deckplate key's colour hook (`.dp-row .dp-icon` paints ink-dim),
+// and a thumbnail tints its own mark with the item's domain colour.
+function thumbSvg(svg, thumbClasses) {
+  if (!svg) return '';
+  const own = /^<svg\b[^>]*?\sclass="([^"]*)"/.exec(svg);
+  if (!own) return svg.replace('<svg ', `<svg class="${thumbClasses}" `);
+  const kept = own[1].split(/\s+/).filter((c) => c && c !== 'dp-icon');
+  return svg.replace(`class="${own[1]}"`, `class="${[...kept, thumbClasses].join(' ')}"`);
+}
+
 /**
  * Return HTML string for a decorative item thumbnail (`aria-hidden="true"`).
  * Sizes: 'xs' (24px), 'sm' (30px), 'md' (40px), 'lg' (52px), 'hero' (74px).
@@ -522,12 +534,11 @@ export function itemThumbHtml(input, { size = 'md', className = '', showPips = t
   let inner = '';
   if (spec.mark) {
     // The item's own mark, the same drawing the flight sockets and the armory wear.
-    inner += arsenalIcon(spec.id, 24).replace('<svg ', '<svg class="sf-thumb__svg sf-thumb__mark" ');
+    inner += thumbSvg(arsenalIcon(spec.id, 24), 'sf-thumb__svg sf-thumb__mark');
   } else if (spec.url) {
     inner += `<img class="sf-thumb__img" src="${escapeHtml(spec.url)}" alt="" draggable="false" decoding="async" loading="lazy">`;
   } else {
-    const svg = equipmentIcon(spec.fallbackSpec || spec.id, 24);
-    inner += svg ? svg.replace('<svg ', '<svg class="sf-thumb__svg" ') : '';
+    inner += thumbSvg(equipmentIcon(spec.fallbackSpec || spec.id, 24), 'sf-thumb__svg');
   }
 
   if (showPips && spec.kind !== 'hull') {

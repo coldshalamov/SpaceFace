@@ -16,7 +16,7 @@ function harness() {
   const input = Object.create(inputDefinition);
   Object.assign(input, { state: s, _keys: Object.create(null), _ndc: { x: 0, y: 0 }, _screen: { x: 0, y: 0, active: false }, _m0: false, _m1: false, helpers: {}, bus: { emit() {} } });
   const commands = [];
-  const touch = createTouch({ state: s, mobileSeams: { win, doc, legacy: true }, helpers: { raycastToPlane: ndc => ({ x: (ndc.x + 1) * 500, z: (1 - ndc.y) * 500 }) }, sendTouchThrow: d => { commands.push(d); input.ingestLaneDomEvent(d); } });
+  const touch = createTouch({ state: s, mobileSeams: { win, doc }, helpers: { raycastToPlane: ndc => ({ x: (ndc.x + 1) * 500, z: (1 - ndc.y) * 500 }) }, sendTouchThrow: d => { commands.push(d); input.ingestLaneDomEvent(d); } });
   touch.active = true;
   const event = (type, x, y, time, target = { closest: () => null }) => listeners.get(type)({ type, pointerType: 'touch', pointerId: 1, clientX: x, clientY: y, timeStamp: time, target });
   function tap(x, y) { event('pointerdown', x, y, 100); event('pointerup', x, y, 200); input.update(1 / 60, s); tickSelection(s); }
