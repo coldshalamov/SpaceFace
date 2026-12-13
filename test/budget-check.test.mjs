@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  compareBudget, recordBudget, lowerBudget, allowedFor, parseBenchRows, parseP99Rows,
+  compareSoak, compareBudget, recordBudget, lowerBudget, allowedFor, parseBenchRows, parseP99Rows,
   ROW_IDS, ADVISORY_ROW_IDS, MARGIN,
 } from '../scripts/engine/budget-check.mjs';
 import { stepStats, burstWindows, P99_ROW_IDS } from '../scripts/lib/bench-rows/p99.mjs';
@@ -135,4 +135,26 @@ test('combat rescan scales with the observed roster, and recording never overwri
   delete observed.swarm6.maxPerTick.combatRoster;
   assert.equal(compareBudget(previous, observed).ok, false);
   assert.deepEqual(recordBudget(observed, previous).scenes.swarm6, previous.scenes.swarm6);
+});
+
+test('the soak compares retained memory and live work at matched fight checkpoints', () => {
+  const policy = { maxGrowthPercent: 15 };
+  const samples = [3600, 36000, 72000].map(tick => ({ tick, writes: tick, rows: 64,
+    retained: { heap: 1000, listeners: 100, entities: 80, pendingSpawns: 0, tableBytes: 256, replyTail: 0, hitchSlots: 32 } }));
+  const last = samples[2].retained;
+  last.heap = 1150;
+  assert.ok(compareSoak(policy, samples).ok);
+  assert.equal(compareSoak(policy, samples.slice(1)).ok, false);
+  last.heap++;
+  last.pendingSpawns = 1;
+  delete samples[1].retained.listeners;
+  assert.deepEqual(compareSoak(policy, samples).rows.filter(r => r.status !== 'ok').map(r => [r.row, r.status]),
+    [['heap', 'over'], ['pendingSpawns', 'over'], ['listeners', 'missing']]);
+});
+
+test('recording cannot raise the allocation ceiling or drop the soak policy', () => {
+  const previous = { ...budget, soak: { maxGrowthPercent: 15 } };
+  assert.throws(() => recordBudget({ swarm6: { ...fine, allocBytesPerTick: 1001 } }, previous), /allocBytesPerTick/);
+  assert.throws(() => recordBudget({ swarm6: {} }, previous), /allocBytesPerTick/);
+  assert.deepEqual(recordBudget({ swarm6: fine }, previous).soak, previous.soak);
 });

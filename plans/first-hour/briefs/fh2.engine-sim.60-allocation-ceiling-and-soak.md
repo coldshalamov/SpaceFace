@@ -1,43 +1,20 @@
-# fh2-engine-sim-60: The allocation rate and a twenty-minute soak have ceilings that tighten, so the long session stays smooth
+# fh2-engine-sim-60 · Keep long fights within memory and allocation limits
 
-- **Player gets:** The thirtieth minute plays like the third: no growing stalls from garbage collection or a swelling entity list.
-- **Feel / skill / environment:** Feel: no hitching in minute 3 of a Swarm run or minute 45 of an Adventure session. Skill: none. Environment: long Adventure sessions and Swarm runs of many rounds.
-- **Design call:**
-  - Advisor call 4 keeps an allocation owner second after the burst jobs; the evidence is about 88 GC pauses a minute, worst 13 to 55 ms, and 1.6 to 2.0 MB allocated per tick. Jobs 01, 02, 03, 04, 07, 33, 34 and 46 each remove one allocator; job 10 gates `allocBytesPerTick` once. What no job owns is the ratchet over time and the long-session counters. Rejected, as job 10 rejected it: a standalone 'pool the top allocators' investigation job; this job adds counters and a ceiling that tightens, and the pooling lands in the jobs above where each allocator is owned.
-  - Add to `design/program/engine/budget.json`: (1) `allocBytesPerTick` ceiling per scene set to the measured value after jobs 01-04, 07, 33, 34 and 46 plus 10%, rewritten downward by each later job that lowers it (the comparator refuses a raise); (2) a soak row from a new headless mode `bench-sim-fight --soak=20min` (counters only, no boot, deterministic seed): at ticks 3,600, 36,000 and 72,000 record entity count by type, pending spawn ledger length, event-bus listener count, heap delta over a 60-tick window and cached-table sizes (render table, reply tail, hitch ring). The check fails if any of these at tick 72,000 exceeds its tick 3,600 value by more than 15% (growth over time, not machine speed).
-  - The soak reports the longest single step across the run so far as an advisory row; the hard gate is growth.
-  - Replay-exact: counters only.
-- **Build:**
-1. `--soak=20min` mode in the bench: fixed seed, scripted waves, the three sampling ticks and the counters above.
-2. budget.json soak and ceiling rows; comparator rules (ceiling may only lower; growth over 15% fails).
-3. Test lines in test/budget-check.test.mjs with synthetic outputs (within, over, missing row, growth).
-- **Files:** scripts/bench-sim-fight.mjs, scripts/engine/budget-check.mjs, design/program/engine/budget.json, test/budget-check.test.mjs. **Lane:** sim
-- **Deletes:** nothing; it closes the loop on allocation and long-session growth.
-- **Done means on:** Part of the always-on budget check; no flag.
-- **Check:** node --test test/budget-check.test.mjs; node scripts/engine/budget-check.mjs against a saved bench JSON; one run of `--soak=20min` through game-lock on any machine.
-- **Budget:** 60 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-sim-10, fh2-engine-sim-46, fh2-engine-sim-34
-- **Wave:** 3
+A long Swarm run should still feel like the opening fight. A leak can exhaust the worker even if individual frames are fast. A stable heap can still hitch when temporary allocation is high. Check those separately.
 
-## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)
+## Ordinary development
 
-- **Design call:** Name the numbers: swarm12 at most 150 KB per tick, at most 6 GC pauses a minute, 20-minute soak with a flat heap (tick 72,000 within 15 percent of tick 3,600). Run bench-sim-fight under the shell semi-space flags (electron/main.cjs:514-526). Every sim job also runs check:sim-budget and commits --lower for any row it cut.
-- **Depends on (current):** fh2-engine-sim-10, fh2-perf-binary-vitals
+Use `node --test test/budget-check.test.mjs` for the comparator. Use `node scripts/engine/budget-check.mjs` for a combined simulation batch. The scene baselines in `design/program/engine/budget.json` allow 10% variation on means. Burst caps are exact. `--lower` tightens counters, and `--record` refuses to raise or drop an existing allocation baseline. Use matched workloads to tighten. Time on a busy host is advisory. The engineering target remains 150 KB per tick and six collections a minute in swarm12.
 
-## Risk tier and checks
+## Long-session check
 
-Tier 3. Simulation, boot, save or input reach: focused node --test through the live route, npm run -s check:sim, behaviour-lock for replays it can move, and an old-save fixture for any saved shape. Check through node scripts/test-kit/own-tree.mjs --own=<your files>. One strongest reviewer, one fix round. No game boots.
+Run once for a batch that changes retention or publication. No browser or GPU capture is required.
 
-## Done when
+```sh
+node scripts/fleet/game-lock.mjs run -- node --expose-gc --min-semi-space-size=128 --max-semi-space-size=128 --max-old-space-size=2304 scripts/bench-sim-fight.mjs --soak=20min --out=.devshots/sim-bench/swarm12-soak.json
+node scripts/engine/budget-check.mjs --bench-json=.devshots/sim-bench/swarm12-soak.json
+```
 
-- Bench: `npm run -s check:sim-budget; node scripts/bench-sim-fight.mjs --scene=swarm12 --profile (through game-lock)`
-- Before number (source): allocBytesPerTick 1,816,709 (swarm12) in budget.json.
-- Target: At most 150 KB per tick; at most 6 GC pauses a minute.
-- Run once before and once after; if the number does not move past noise, revert with two lines on why. The old path is deleted in the same job.
+The existing seeded fight keeps the pilot alive, runs 72,000 steps and exercises flight publication. At one, ten and twenty simulated minutes, retain the live entity mix, collected heap, spawn backlog, listeners, table capacity, reply tail and hitch ring. An inactive run or incomplete table fails. Each retained total at minute twenty must be within 15% of minute one. Compare entity totals across changing battle phases. Inspect counts by type for an expanding pool even if another type shrank. A 60-step heap difference can be negative, so it and the longest frame are diagnostics.
 
-## Stop rules
-
-- Hard budget: 60 minutes; at the budget commit what is green and wired in, or revert.
-- A moved golden is noted (hash and replay), not chased; at most 10 minutes of hash forensics.
-- Off-route edge cases get a note unless they crash, lose input or corrupt a save.
-- One review fix round. Delete the old path in the same job. Never a capture campaign.
+This checks the headless worker and table writer. It cannot establish browser memory, GPU cadence, or sustained real-time play. Use one integrated two-door review after the larger batch.

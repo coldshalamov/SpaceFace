@@ -1,6 +1,7 @@
 {
   "schema": "spaceface.simBudget.v1",
   "margin": 1.1,
+  "soak": { "maxGrowthPercent": 15 },
   "scenes": {
     "swarm6": {
       "allocBytesPerTick": 1651159,

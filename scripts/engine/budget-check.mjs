@@ -119,15 +119,36 @@ export function compareBudget(budget, bench) {
   return { ok, rows };
 }
 
+// A busy scene may have a different projectile mix at each checkpoint.
+// Compare retained totals. Type counts, transient 60-tick heap delta and
+// the longest step stay in the report to explain any growth.
+export function compareSoak(policy, samples) {
+  const rows = [];
+  const valid = Array.isArray(samples) && samples.length === 3
+    && [3600, 36000, 72000].every((tick, i) => samples[i]?.tick === tick
+      && samples[i]?.writes >= tick && samples[i]?.rows > 0);
+  for (const row of ['heap', 'entities', 'pendingSpawns', 'listeners', 'tableBytes', 'replyTail', 'hitchSlots']) {
+    const recorded = samples?.[0]?.retained?.[row];
+    const actual = samples?.[2]?.retained?.[row];
+    const allowed = Math.floor(recorded * (100 + policy.maxGrowthPercent) / 100);
+    const missing = !valid || !samples.every(sample => isCount(sample.retained?.[row])) || !isCount(allowed);
+    rows.push({ scene: 'swarm12', row, recorded, actual, allowed,
+      status: missing ? 'missing' : actual > allowed ? 'over' : 'ok' });
+  }
+  return { rows, maxGrowthPercent: policy.maxGrowthPercent, ok: rows.every(r => r.status === 'ok') };
+}
+
 /** A budget built from a bench output (the first run records everything it measured, counters and p99/max alike). */
 export function recordBudget(bench, previous = null) {
   const scenes = { ...((previous && previous.scenes) || {}) };
   for (const scene of Object.keys(bench)) {
-    const caps = scenes[scene]?.maxPerTick;
+    const { maxPerTick: caps, allocBytesPerTick: prior } = scenes[scene] || {};
+    if (prior != null && !(Number.isFinite(bench[scene].allocBytesPerTick) && bench[scene].allocBytesPerTick <= prior))
+      throw new Error('Cannot raise or omit ' + scene + '.allocBytesPerTick');
     scenes[scene] = caps ? { maxPerTick: caps } : {};
     for (const id of ALL_ROW_IDS) if (bench[scene][id] != null) scenes[scene][id] = round3(bench[scene][id]);
   }
-  return { schema: BUDGET_SCHEMA, margin: MARGIN, scenes };
+  return { ...previous, schema: BUDGET_SCHEMA, margin: MARGIN, scenes };
 }
 
 /**
@@ -165,7 +186,9 @@ export function parseP99Rows(stdout) {
 }
 
 export function formatReport(result) {
-  const out = ['sim budget gate (mean allowance = recorded x ' + MARGIN + ', maxPerTick exact, timings advisory)'];
+  const out = [result.maxGrowthPercent != null
+    ? 'long fight retention (growth allowance ' + result.maxGrowthPercent + '%)'
+    : 'sim budget gate (mean allowance = recorded x ' + MARGIN + ', maxPerTick exact, timings advisory)'];
   for (const r of result.rows) {
     const tag = r.status.toUpperCase().padEnd(10);
     const adv = r.advisory ? '  advisory (ms: lead reads, never gates)' : '';
@@ -217,7 +240,13 @@ async function main() {
   const bench = {};
   const advisory = {};
   if (typeof argv['bench-json'] === 'string') {
-    Object.assign(bench, JSON.parse(readFileSync(resolve(ROOT, argv['bench-json']), 'utf8')));
+    const saved = JSON.parse(readFileSync(resolve(ROOT, argv['bench-json']), 'utf8'));
+    if (Array.isArray(saved) && saved[0]?.soak) {
+      const result = compareSoak(previous.soak, saved[0].soak);
+      console.log(formatReport(result));
+      return result.ok ? 0 : 1;
+    }
+    Object.assign(bench, saved);
   } else {
     const wanted = typeof argv.scenes === 'string' ? argv.scenes.split(',').filter(Boolean)
       : (argv.record === true || !previous ? Object.keys(SCENES) : Object.keys(previous.scenes));

@@ -58,6 +58,7 @@ if (argv.help === true) {
   --scene=swarm6|swarm12|adventure  Scene (default swarm6)
   --crowd=N                     Top the Swarm room to N AI ships (effective maximum 40)
   --steps=3600 --warm=900          Measured and warm-up steps
+  --soak=20min                   Swarm 12 retention check (node --expose-gc, no profiler)
   --weapon=<id>                   Fit one weapon using the existing ships owner
   --status-stats                  Burning stack/spread bounds and kills by cause
   --pay --floor-stats             Existing reward and floor reports
@@ -74,8 +75,13 @@ if (argv.help === true) {
   --emit-result                  Print machine-readable result`);
   process.exit(0);
 }
+const SOAK = argv.soak != null;
+if (SOAK && (argv.soak !== '20min' || typeof global.gc !== 'function'
+    || Object.keys(argv).some(k => !['soak', 'out', 'label'].includes(k)))) {
+  throw new Error('Use node --expose-gc scripts/bench-sim-fight.mjs --soak=20min [--out=file]');
+}
 const LOAD = parseLoadArgs(argv);
-const SCENE = String(argv.scene || (LOAD.god ? 'swarm12' : 'swarm6'));
+const SCENE = SOAK ? 'swarm12' : String(argv.scene || (LOAD.god ? 'swarm12' : 'swarm6'));
 const TAPE_PATH = typeof argv['reference-tape'] === 'string' ? resolve(ROOT, argv['reference-tape']) : null;
 if (TAPE_PATH && statSync(TAPE_PATH).size > 256 * 1024) throw new RangeError('Reference input tape is too large');
 const TAPE = TAPE_PATH ? JSON.parse(readFileSync(TAPE_PATH, 'utf8')) : null;
@@ -83,8 +89,8 @@ if (TAPE_PATH && (TAPE?.schema !== 'spaceface.reference-input-tape.v1'
     || SCENE !== `swarm${TAPE.wave}` || !TAPE.commands?.length)) {
   throw new Error('Reference tape must match the requested Swarm round');
 }
-const STEPS = TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
-const WARM = TAPE ? 0 : Number(argv.warm || 900);
+const STEPS = SOAK ? 72000 : TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
+const WARM = SOAK ? 0 : TAPE ? 0 : Number(argv.warm || 900);
 const TAIL = argv.tail === true;
 const PROFILE = argv.profile === true || TAIL || LOAD.god || argv.budget === true;
 const GC = argv.gc === true;
@@ -99,13 +105,13 @@ const SOURCE_AB = argv['source-baseline'] != null || argv['source-modules'] != n
 const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
-const CROWD = Number(argv.crowd ?? (SCENE === 'swarm12' && argv.profile === true ? 30 : 0));
+const CROWD = SOAK ? 12 : Number(argv.crowd ?? (SCENE === 'swarm12' && argv.profile === true ? 30 : 0));
 const FLOOR_STATS = argv['floor-stats'] === true;
 const PAY = argv.pay === true;
 const WEAPON_ID = typeof argv.weapon === 'string' ? argv.weapon : null;
 const STATUS_STATS = argv['status-stats'] === true;
 const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
-  : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOURCE_AB ? '-source-ab' : ''}${ORDINARY_REPLIES ? '' : '-full-replies'}.json`);
+  : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOAK ? "-soak" : ""}${SOURCE_AB ? '-source-ab' : ''}${ORDINARY_REPLIES ? '' : '-full-replies'}.json`);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
 if (SOURCE_AB && (EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || !argv['source-baseline']
@@ -121,7 +127,7 @@ const sourceOverlay = SOURCE_AB || SOURCE_ARM ? await import('./lib/simBenchSour
 const installedSources = SOURCE_ARM
   ? sourceOverlay.installBenchSourceSnapshot(ROOT, JSON.parse(readFileSync(0, 'utf8')))
   : null;
-const benchRows = await loadBenchRows();
+const benchRows = SOAK ? [] : await loadBenchRows();
 
 // Only an arm imports the simulation graph, after installing its exact source snapshot.
 const loadArmModule = (specifier) => SOURCE_AB ? {} : import(specifier);
@@ -636,7 +642,53 @@ function topUpCrowd(h, target) {
   return { requested: target, effective, admitted, aiShips };
 }
 
+// Keep no timing history during the long run. Otherwise the harness itself
+// grows with the number of steps and masks retention by the simulation.
+async function soakSampler(h) {
+  const { createRenderTable, createRenderTableWriter } = await import('../src/core/renderTable.js');
+  const { needsRoomPose } = await import('../src/core/entityQuery.js');
+  const { createHitchRing, noteHitchRing } = await import('../src/render/pipelineAutoFlushPolicy.js');
+  const { state, host } = h;
+  const table = createRenderTable({ shared: false });
+  const writer = createRenderTableWriter(table, { vitals: host.tableVitals, include: needsRoomPose });
+  const ring = createHitchRing();
+  const samples = [];
+  let startHeap, longestMs = 0;
+  const ticks = [3600, 36000, 72000];
+  return {
+    samples,
+    publish() { writer.writeTick(state, state.tick, state.simTime, now(), host.journal); },
+    step(tick, ms) {
+      longestMs = Math.max(longestMs, ms);
+      noteHitchRing(ring, tick, ms);
+      const at = ticks[samples.length];
+      if (tick === at - 60) {
+        global.gc();
+        startHeap = process.memoryUsage().heapUsed;
+      }
+      if (tick !== at) return;
+      global.gc();
+      const heap = process.memoryUsage().heapUsed;
+      const stats = writer.getStats();
+      if (!stats.rows || stats.writeErrors || stats.overflowTicks || state.run?.phase !== 'active')
+        throw new Error('Inactive or incomplete soak at ' + tick + ' ' + JSON.stringify(stats));
+      let listeners = 0;
+      for (const set of h.bus._listeners.values()) listeners += set.size;
+      const types = {};
+      for (const e of state.entityList) if (e?.alive !== false && e) types[e.type] = (types[e.type] || 0) + 1;
+      const sample = { tick, types, longestMs: r2(longestMs), heapDelta60: heap - startHeap,
+        rows: stats.rows, writes: stats.writes,
+        retained: { heap, listeners, entities: state.entityList.length,
+          pendingSpawns: h.runtime.getHelpers().pendingEntitySpawnJobs(),
+          replyTail: host.pendingEvents.length, tableBytes: table.buffer.byteLength, hitchSlots: ring.slots.length } };
+      samples.push(sample);
+      console.log('SOAK_SAMPLE ' + JSON.stringify(sample));
+    },
+  };
+}
+
 async function runArm(label) {
+  let soak;
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
   const out = { label, scene: SCENE };
   let ordinaryReplyPolicy = null;
@@ -653,8 +705,9 @@ async function runArm(label) {
       // The browser worker always sends combatDrawTransport and hosts the flight step with a commit
       // callback; without both the bench runs a different reply path (and collects weapon VFX rows).
       initExtra: { combatDrawTransport: 'transfer', ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}) },
-      hostOptions: { onFlightCommit() {} },
+      hostOptions: { onFlightCommit() { soak?.publish(); } },
     });
+    if (SOAK) soak = await soakSampler(h);
     const lane = h.lane;
     const state = h.state;
     const send = h.send;
@@ -842,9 +895,14 @@ async function runArm(label) {
       if (god) await holdGodLoad();
       if (i >= WARM) for (const row of stepCollectors) row.beforeStep?.(i - WARM);
       const t0 = now();
-      const c0 = process.cpuUsage();
+      const c0 = SOAK ? null : process.cpuUsage();
       const reply = await send(1, ...commands);
       const dt = now() - t0;
+      if (soak) {
+        soak.step(i + 1, dt);
+        if (i % 60 === 59) await new Promise(ok => setImmediate(ok));
+        continue;
+      }
       const c1 = process.cpuUsage(c0);
       if (i >= WARM) for (const row of stepCollectors) row.afterStep?.(i - WARM, t0, dt);
       if (statusTally) statusTally.tick();
@@ -914,6 +972,7 @@ async function runArm(label) {
       // Yield a macrotask now and then so timers and async owners run as they do in the worker.
       if (i % 60 === 59) await new Promise((ok) => setImmediate(ok));
     }
+    if (soak) return { ...out, soak: soak.samples, ticks: total, deaths, spawned };
     if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
     for (const row of rowCollectors) row.afterRun?.(out, times);
     const sorted = times.slice().sort((a, b) => a - b);
@@ -1189,6 +1248,13 @@ if (SOURCE_AB) {
     }
     for (const res of results) printRows('comparison', res);
   }
+} else if (SOAK) {
+  const res = await runArm(LABEL);
+  results.push(res);
+  const { compareSoak, BUDGET_PATH, formatReport } = await import('./engine/budget-check.mjs');
+  const check = compareSoak(JSON.parse(readFileSync(BUDGET_PATH, 'utf8')).soak, res.soak);
+  console.log(formatReport(check));
+  if (!check.ok) exitCode = 1;
 } else {
   const res = await runArm(LABEL);
   if (SOURCE_ARM) res.sourceOverlay = installedSources.finish();
