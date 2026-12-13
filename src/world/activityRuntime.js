@@ -559,47 +559,65 @@ function playerIntentPins(state, player, out = null) {
 
 const EMPTY_FACT_BAG = Object.freeze({});
 
+// Consume the trace by event identity. Its array stays at capacity while new
+// hits replace old rows. A noisy fight must neither erase nor renew an old hit.
+function advanceDamagePins(state, facts, playerId, simTime) {
+  const events = state.combat?.trace?.events;
+  const tail = events?.[events.length - 1];
+  const byPlayer = facts.damagedByPlayerUntil;
+  const onPlayer = facts.damagedPlayerUntil;
+  const tick = state.tick | 0;
+  const reset = facts.damagePlayer !== playerId || tick < facts.damageTick || !tail;
+  if (reset) {
+    byPlayer.clear();
+    onPlayer.clear();
+    facts.damageTail = null;
+    facts.damagePlayer = playerId;
+  }
+  facts.damageTick = tick;
+  if (playerId == null || !tail) return;
+  for (const [id, until] of byPlayer) if (until < simTime) byPlayer.delete(id);
+  for (const [id, until] of onPlayer) if (until < simTime) onPlayer.delete(id);
+  if (tail === facts.damageTail) return;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const hit = events[i];
+    if (hit === facts.damageTail) break;
+    if (!hit) continue;
+    const age = Number.isInteger(hit.tick) ? tick - hit.tick : 0;
+    if (age > RECENT_DAMAGE_TICKS) break;
+    if (hit.kind && hit.kind !== 'damage.routed' && hit.kind !== 'damage') continue;
+    const actor = hit.actorId ?? hit.attackerId;
+    const until = simTime + (RECENT_DAMAGE_TICKS - Math.max(0, age)) * (DAMAGE_PIN_S / RECENT_DAMAGE_TICKS);
+    if (actor === playerId && hit.targetId != null && until > (byPlayer.get(hit.targetId) ?? -1)) {
+      byPlayer.set(hit.targetId, until);
+    }
+    if (hit.targetId === playerId && actor != null && until > (onPlayer.get(actor) ?? -1)) {
+      onPlayer.set(actor, until);
+    }
+  }
+  facts.damageTail = tail;
+}
+
+function syncPinSet(set, ids, scratch) {
+  if (setMatchesList(set, ids, scratch)) return false;
+  set.clear();
+  for (const id of ids) set.add(id);
+  return true;
+}
+
 function rebuildPinFacts(state, player, facts, simTime) {
   const playerId = player && player.id;
-  const cache = facts._cache || (facts._cache = {
-    playerId: null,
-    targetId: null,
-    miningId: null,
-    dockId: null,
-    hailId: null,
-    trackedSignal: null,
-    attachments: null,
-    events: null,
-    eventsLen: -1,
-    damageExpiry: Infinity,
-  });
-
-  // Cheap scalar pins first — needed both for the cache key and for callers this tick.
-  let nextTargetId = null;
-  let nextMiningId = null;
-  let nextDockId = null;
-  let nextHailId = null;
-  // The mining beam's lock lives on the player RECORD (state.player.miningTargetId —
-  // written by mining.js _setLockTargetId), not on the player entity's .data.
-  if (state.player && state.player.miningTargetId != null) {
-    nextMiningId = state.player.miningTargetId;
-  }
-  const intentPins = playerIntentPins(state, player, facts._intentPinsScratch);
-  nextTargetId = intentPins.targetId;
-  nextDockId = intentPins.dockId;
-  nextHailId = intentPins.hailId;
-  const signalState = state && state.signalInvestigation;
-  const trackedSignal = signalState && signalState.trackedId;
-  const attachments = state && state.combat && state.combat.attachments && state.combat.attachments.byId;
-  const events = state && state.combat && state.combat.trace && Array.isArray(state.combat.trace.events)
-    ? state.combat.trace.events
-    : null;
-  const eventsLen = events ? events.length : 0;
-
-  facts.targetId = nextTargetId;
-  facts.miningId = nextMiningId;
-  facts.dockId = nextDockId;
-  facts.hailId = nextHailId;
+  const { targetId, dockId, hailId } = playerIntentPins(state, player, facts._intentPinsScratch);
+  const miningId = state.player?.miningTargetId ?? null;
+  const signalState = state.signalInvestigation;
+  const trackedSignal = signalState?.trackedId;
+  const attachments = state.combat?.attachments?.byId;
+  let changed = facts.targetId !== targetId || facts.miningId !== miningId
+    || facts.dockId !== dockId || facts.hailId !== hailId;
+  facts.targetId = targetId;
+  facts.miningId = miningId;
+  facts.dockId = dockId;
+  facts.hailId = hailId;
 
   const aggroScratch = facts._aggroScratch || (facts._aggroScratch = []);
   aggroScratch.length = 0;
@@ -717,84 +735,16 @@ function rebuildPinFacts(state, player, facts, simTime) {
     }
   }
 
-  const damageStillValid = !(Number.isFinite(cache.damageExpiry) && simTime >= cache.damageExpiry);
-  const damageChanged = !damageStillValid || cache.events !== events || cache.eventsLen !== eventsLen;
-
-  const changed = (
-    cache.playerId !== playerId
-    || cache.targetId !== nextTargetId
-    || cache.miningId !== nextMiningId
-    || cache.dockId !== nextDockId
-    || cache.hailId !== nextHailId
-    || cache.trackedSignal !== trackedSignal
-    || cache.attachments !== attachments
-    || damageChanged
-    || !setMatchesList(facts.aggro, aggroScratch, facts._setMatchScratch)
-    || !setMatchesList(facts.tracked, trackedScratch, facts._setMatchScratch)
-    || !setMatchesList(facts.tether, tetherScratch, facts._setMatchScratch)
-    || !setMatchesList(facts.projectileThreat, threatScratch, facts._setMatchScratch)
-    || !setMatchesList(facts.fieldDriven, fieldScratch, facts._setMatchScratch)
-  );
-
-  if (changed) {
-    facts.tether.clear();
-    for (let i = 0; i < tetherScratch.length; i++) facts.tether.add(tetherScratch[i]);
-    facts.aggro.clear();
-    for (let i = 0; i < aggroScratch.length; i++) facts.aggro.add(aggroScratch[i]);
-    facts.projectileThreat.clear();
-    for (let i = 0; i < threatScratch.length; i++) facts.projectileThreat.add(threatScratch[i]);
-    facts.tracked.clear();
-    for (let i = 0; i < trackedScratch.length; i++) facts.tracked.add(trackedScratch[i]);
-    facts.fieldDriven.clear();
-    for (let i = 0; i < fieldScratch.length; i++) facts.fieldDriven.add(fieldScratch[i]);
-
-    if (damageChanged) {
-      facts.damagedByPlayerUntil.clear();
-      facts.damagedPlayerUntil.clear();
-      if (events && playerId != null) {
-        const tick = state.tick | 0;
-        const untilT = simTime + DAMAGE_PIN_S;
-        const start = Math.max(0, events.length - 48);
-        for (let i = events.length - 1; i >= start; i--) {
-          const event = events[i];
-          if (!event) continue;
-          const eventTick = Number.isInteger(event.tick) ? event.tick : tick;
-          if (tick - eventTick > RECENT_DAMAGE_TICKS) break;
-          if (event.kind && event.kind !== 'damage.routed' && event.kind !== 'damage') continue;
-          if (event.attackerId === playerId && event.targetId != null) {
-            facts.damagedByPlayerUntil.set(event.targetId, untilT);
-            facts.aggro.add(event.targetId);
-          }
-          if (event.targetId === playerId && event.attackerId != null) {
-            facts.damagedPlayerUntil.set(event.attackerId, untilT);
-            facts.aggro.add(event.attackerId);
-          }
-        }
-      }
-      let damageExpiry = Infinity;
-      if (facts.damagedByPlayerUntil.size || facts.damagedPlayerUntil.size) {
-        damageExpiry = simTime + DAMAGE_PIN_S;
-        for (const until of facts.damagedByPlayerUntil.values()) {
-          if (Number.isFinite(until) && until < damageExpiry) damageExpiry = until;
-        }
-        for (const until of facts.damagedPlayerUntil.values()) {
-          if (Number.isFinite(until) && until < damageExpiry) damageExpiry = until;
-        }
-      }
-      cache.damageExpiry = damageExpiry;
-    }
-
-    facts._revision = (facts._revision | 0) + 1;
-    cache.playerId = playerId;
-    cache.targetId = nextTargetId;
-    cache.miningId = nextMiningId;
-    cache.dockId = nextDockId;
-    cache.hailId = nextHailId;
-    cache.trackedSignal = trackedSignal;
-    cache.attachments = attachments;
-    cache.events = events;
-    cache.eventsLen = eventsLen;
-  }
+  advanceDamagePins(state, facts, playerId, simTime);
+  for (const id of facts.damagedByPlayerUntil.keys()) aggroScratch.push(id);
+  for (const id of facts.damagedPlayerUntil.keys()) aggroScratch.push(id);
+  const scratch = facts._setMatchScratch;
+  if (syncPinSet(facts.tether, tetherScratch, scratch)) changed = true;
+  if (syncPinSet(facts.aggro, aggroScratch, scratch)) changed = true;
+  if (syncPinSet(facts.projectileThreat, threatScratch, scratch)) changed = true;
+  if (syncPinSet(facts.tracked, trackedScratch, scratch)) changed = true;
+  if (syncPinSet(facts.fieldDriven, fieldScratch, scratch)) changed = true;
+  if (changed) facts._revision = (facts._revision | 0) + 1;
 }
 
 function countTier(counts, tier, d = 1) {
@@ -1616,8 +1566,6 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
   if (!stamp || !stamp.pins || entity.isPlayer === true || entity.id === pass.playerId) return;
   if (imminent === true || scheduledWakeDue === true) return;
   if (!(stamp.graceUntilT < 0)) return;
-  const data = entity.data || EMPTY_FACT_BAG;
-  if (data.trafficRole || pass.worldRec) return;
   const { dx, dz, visual } = pass;
   if (finite(entity.pos?.x) - pass.origin.x !== dx || finite(entity.pos?.z) - pass.origin.z !== dz) return;
   const facts = pass.facts;
@@ -1631,7 +1579,7 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
   rec.bands = pass.bands;
   rec.t = pass.simTime;
   rec.untilT = untilT;
-  rec.wakeAtT = Number.isFinite(stamp.nextEventAtT) && stamp.nextEventAtT >= 0 ? stamp.nextEventAtT : Infinity;
+  rec.wakeAtT = stamp.nextEventAtT;
   rec.visual = visual;
   rec.radius = entity.radius;
   rec.localBits = pass.localBits;
@@ -1655,11 +1603,13 @@ function bodySettled(runtime, pass, rec, entity, simTime, mirror) {
     const aiActivity = ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
     if (aiActivity && dueAt(aiActivity.nextEventAtT, simTime) != null) return false;
   }
-  if (simTime >= rec.wakeAtT) return false;
+  if (stamp.nextEventAtT !== rec.wakeAtT || dueAt(rec.wakeAtT, simTime) != null) return false;
   if (simTime > rec.untilT || simTime < rec.t) return false;
-  if (data.trafficRole) return false;
-  const bag = pass.recordBag;
-  if (bag && data.worldRecordId && bag[data.worldRecordId]) return false;
+  // The simulation rebuilds active traffic membership even for retained
+  // stamps. Mirrored traffic still needs leanEvaluate to publish its row.
+  if (mirror && data.trafficRole) return false;
+  const wake = data.worldRecordId && pass.recordBag?.[data.worldRecordId]?.nextEventAtT;
+  if (Number.isFinite(wake) && wake !== rec.wakeAtT) return false;
   if (entityPresenceRadius(entity) !== rec.visual) return false;
   if (entity.radius !== rec.radius) return false;
   if (!mirror && entity.physicsBody !== rec.bodyRef) return false;
@@ -2326,7 +2276,7 @@ function leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorl
   rec.data = entity.data;
   rec.flags = entity.flags;
   rec.type = entityType;
-  if (isCraft || entityType === 'projectile' || ownerAiRecord(entity)) rec.settled = false;
+  if (isCraft || data.trafficRole || entityType === 'projectile' || ownerAiRecord(entity)) rec.settled = false;
   else armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
 }
 

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createImpactHit } from '../src/combat/damage.js';
+import { appendCombatTrace } from '../src/combat/trace.js';
+import { combat } from '../src/systems/combat.js';
 import { core } from '../src/core/coreSystem.js';
 import { setEntityType } from '../src/core/entityQuery.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -27,6 +30,57 @@ function setup() {
   state.simTime = 7 / 60;
   return { state, ctx, spawn };
 }
+
+test('couriers retain stable tiers while a rescheduled world wake still enters the traffic view', () => {
+  const { state, spawn } = setup();
+  const step = () => { state.simTime = ++state.tick / 60; return ensureActivityClassified(state); };
+  const route = { nextEventAtT: 9 };
+  state.world.records = { byId: { haul: route } };
+  const near = spawn('ship', 180, { data: { trafficRole: 'courier', ai: { passive: true } } });
+  const far = spawn('ship', 9800, { data: { trafficRole: 'courier', worldRecordId: 'haul', ai: { passive: true } } });
+  ensureActivityClassified(state);
+  step();
+  const runtime = step();
+  assert.equal(runtime.classifyVisits, 1, 'only the moving frame of reference needs a fresh stamp');
+  assert.ok(runtime.activeTrafficEntities.includes(near));
+  assert.ok(!runtime.activeTrafficEntities.includes(far));
+  route.nextEventAtT = (state.tick + 2) / 60;
+  step();
+  assert.equal(far.activity.nextEventAtT, route.nextEventAtT);
+  assert.ok(!runtime.activeTrafficEntities.includes(far));
+  step();
+  assert.ok(runtime.activeTrafficEntities.includes(far));
+});
+
+test('real damage keeps both directions active across a full trace, without unrelated events renewing the pin', () => {
+  const { state, ctx, spawn } = setup();
+  const other = spawn('ship', 9700, { team: 2, data: { ai: { passive: true } } });
+  const system = Object.create(combat);
+  system.init({ ...ctx, registry: { get() { return null; } } });
+  state.combat.trace.capacity = 12;
+  const chatter = () => {
+    for (let i = 0; i < 14; i++) appendCombatTrace(state.combat, state.tick, 'ready');
+  };
+  const step = () => { state.simTime = ++state.tick / 60; return ensureActivityClassified(state); };
+  const hit = (ownerId, targetId) => system.onHit(createImpactHit({
+    ownerId, targetId, damage: 4, damageType: 'kinetic', weaponId: 'wpn_autocannon_s',
+    pos: state.entities.get(targetId).pos,
+  }));
+  chatter();
+  ensureActivityClassified(state);
+  hit(state.playerId, other.id);
+  hit(other.id, state.playerId);
+  step();
+  assert.ok(other.activity.pins.includes('RECENTLY_DAMAGED_BY_PLAYER'));
+  assert.ok(other.activity.pins.includes('RECENTLY_DAMAGED_PLAYER'));
+  chatter();
+  step();
+  assert.ok(other.activity.pins.includes('RECENTLY_DAMAGED_PLAYER'));
+  assert.ok(other.activity.pins.includes('RECENTLY_DAMAGED_BY_PLAYER'));
+  state.tick += 119;
+  step();
+  assert.ok(!other.activity.pins.some(pin => pin.startsWith('RECENTLY_DAMAGED')));
+});
 
 function bucketOf(runtime, id) {
   if (runtime.exactIds.includes(id)) return 'exact';
