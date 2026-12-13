@@ -683,10 +683,19 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   const swarm = door.startsWith('SWARM');
   const deadline = performance.now() + T(15000);
   const timeout = () => Math.max(1, deadline - performance.now());
+  // A press can land on a surface that is still opening (a hand dealt by a kill takes Esc as
+  // "later"). Press again if nothing answered in 3 s, and report how many presses it took.
+  let escPresses = 0;
   for (let pick = 0; pick <= 8; pick++) {
     if (!swarm || !await offer.isVisible()) {
-      await page.keyboard.press('Escape');
-      await (swarm ? pause.or(offer).first() : pause).waitFor({ timeout: timeout() });
+      const answer = swarm ? pause.or(offer).first() : pause;
+      escPresses = 0;
+      for (;;) {
+        await page.keyboard.press('Escape');
+        escPresses++;
+        try { await answer.waitFor({ timeout: Math.min(3000, timeout()) }); break; }
+        catch (error) { if (timeout() <= 1) throw error; }
+      }
       if (await pause.isVisible()) break;
     }
     if (pick === 8) throw new Error('Swarm hand still open after eight picks');
@@ -695,7 +704,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     await card.click({ timeout: timeout() });
     await card.waitForElementState('hidden', { timeout: timeout() });
   }
-  record(`${door}_CONTROL`, true, 'Esc pause opened in flight');
+  record(`${door}_CONTROL`, escPresses === 1, `Esc pause opened in flight after ${escPresses} press${escPresses === 1 ? '' : 'es'}`);
 }
 
 async function retireSwarm(fromConfirmation = false) {
