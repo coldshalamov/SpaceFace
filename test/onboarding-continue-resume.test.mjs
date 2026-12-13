@@ -184,74 +184,17 @@ test('Continue restores the original version-1 first tether and restages its der
   });
   h.bus.emit('save:loaded', {});
   const ob = h.state.onboarding;
-  assert.equal(BEATS[ob.currentBeat].key, 'tether');
+  assert.equal(BEATS[ob.currentBeat].key, 'rope');
   assert.ok(alive(h, h.sys._derelictId));
   assert.equal(ob.beatAction, 'Target the marked derelict.');
 });
 
-test('Continue restores the original version-1 seam, then docks without replaying finished drills', () => {
-  const done = {
-    tether: 10, raid: 20, claimed: 30, thrust: 40, brake: 50,
-    marker: 60, focus: 70, burst: 80, disengage: 90,
-  };
-  const h = continueFrom({
-    version: 1, mainRailActive: true, active: true, currentBeat: 9,
-    beatAction: 'Scan the bright spots.', beatDoneAt: done,
-    firedFollowups: { 'seam:scan:hit': true },
-  });
-  const ob = h.state.onboarding;
-  assert.equal(BEATS[ob.currentBeat].key, 'seam');
-  assert.deepEqual(ob.beatDoneAt, done);
-  assert.equal(ob.firedFollowups['seam:scan:hit'], true);
-  const rock = entityOf(h, h.sys._miningRockId);
-  assert.ok(rock?.alive);
-  const station = h.helpers.spawnEntity({
-    type: 'station', pos: { x: 1280, z: -420 }, radius: 84,
-    data: { stationId: 'station_helios', name: 'Helios Station', collisionProxy: 'helios_trade_hub' },
-  });
-
-  h.bus.emit('mining:yield', { minerId: h.state.playerId, qty: 3, pos: rock.pos });
-  advanceTime(h, 5);
-  tick(h);
-  assert.equal(BEATS[ob.currentBeat].key, 'dock');
-  assert.equal(h.state.nav.waypoint.label, 'Helios Station');
-  assert.notDeepEqual(h.state.nav.waypoint.pos, { x: station.pos.x, z: station.pos.z },
-    'the objective marks the berth approach');
-  Object.assign(entityOf(h, h.state.playerId).pos, h.state.nav.waypoint.pos);
-  const range = resolveDockRange(h.state);
-  assert.equal(range.stationId, 'station_helios', 'following the objective brings the ship into dock range');
-  h.bus.emit('dock:docked', { stationId: range.stationId });
-  assert.equal(BEATS[ob.currentBeat].key, 'choice');
-  assert.deepEqual(ob.beatDoneAt, { ...done, seam: 100, dock: 105 });
-  assert.equal(h.sys._trainerId, null);
-});
-
-test('Continue with the assay already secured skips seam restaging and leads to Helios', () => {
-  const h = boot();
-  h.state.missions = { active: [{ status: 'active', storyTag: 'campaign47a:b0:recovery',
-    params: { contractId: '47-A', sampleRecovered: true } }] };
-  h.helpers.spawnEntity({ type: 'station', pos: { x: 1280, z: -420 }, radius: 84,
-    data: { stationId: 'station_helios', name: 'Helios Station', collisionProxy: 'helios_trade_hub' } });
-  h.sys.deserialize({ version: 2, mainRailActive: true, active: true, currentBeatKey: 'seam',
-    beatAction: 'Scan the bright spots.', beatDoneAt: { tether: 10, raid: 20, claimed: 30 },
-    firedFollowups: { 'seam:scan:hit': true } });
-  h.bus.emit('save:loaded', {});
-
-  assert.equal(h.state.onboarding.beatDoneAt.seam, 100);
-  assert.equal(h.spawned.some(entity => entity.data?.trainingMining), false);
-  assert.equal(tutorialLines(h).includes('Scan the bright spots.'), false);
-  advanceTime(h, 5);
-  tick(h);
-  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'dock');
-  assert.equal(h.state.nav.waypoint.label, 'Helios Station');
-});
-
 test('Continue resolves keyed beats and keeps the before-first-lesson sentinel', () => {
-  const thrust = saveMidRail((ob) => { ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'thrust'); });
-  assert.equal(thrust.version, 2);
-  assert.equal(thrust.currentBeatKey, 'thrust');
-  const h = continueFrom(thrust);
-  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'thrust');
+  const saved = saveMidRail((ob) => { ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'raider'); });
+  assert.equal(saved.version, 2);
+  assert.equal(saved.currentBeatKey, 'raider');
+  const h = continueFrom(saved);
+  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'raider');
   const beforeFirst = saveMidRail((ob) => { ob.currentBeat = -1; });
   assert.equal(beforeFirst.currentBeatKey, null);
   for (const record of [beforeFirst, { version: 1, mainRailActive: true, active: true, currentBeat: -1 }]) {
@@ -261,7 +204,7 @@ test('Continue resolves keyed beats and keeps the before-first-lesson sentinel',
 
 test('Continue away from first-pull home preserves the lesson until the player returns', () => {
   const record = saveMidRail((ob) => {
-    ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'tether');
+    ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'rope');
     ob.tetherSectorId = 'sector_helios_prime';
     ob.tetherReeled = true;
   });
@@ -280,10 +223,10 @@ test('Continue away from first-pull home preserves the lesson until the player r
 });
 
 test('Continue mid-raid restages the raid cast AND the still-open rescue cast, then finishes the beat', () => {
-  const raidBeat = BEATS.findIndex((b) => b.key === 'raid');
+  const raidBeat = BEATS.findIndex((b) => b.key === 'raider');
   const record = saveMidRail((ob) => {
     ob.currentBeat = raidBeat;
-    ob.beatDoneAt = { tether: 50 };
+    ob.beatDoneAt = { rope: 50 };
     ob.beatAction = 'Rope the raider. Swing him into the rock.';
     ob.rescue = rescueWithSwingDone();
     ob.raid = {
@@ -334,50 +277,13 @@ test('Continue mid-raid restages the raid cast AND the still-open rescue cast, t
   h.bus.emit('tether:released', { targetId: raider.id });
   assert.ok(ob.raid.lastWhipAt != null, 'the whip arm lands on the restaged raider');
   h.bus.emit('entity:killed', { id: raider.id, killerId: h.state.playerId });
-  assert.ok(ob.beatDoneAt.raid != null, 'the resumed raid lesson can still complete');
-});
-
-test('Continue mid-claimed restages the spill and the witness — the decline timer still resolves it', () => {
-  const claimedBeat = BEATS.findIndex((b) => b.key === 'claimed');
-  const record = saveMidRail((ob) => {
-    ob.currentBeat = claimedBeat;
-    ob.beatDoneAt = { tether: 50, raid: 55 };
-    ob.beatAction = 'That cargo has an owner. Walk away.';
-    ob.rescue = rescueWithSwingDone();
-    ob.claimed = {
-      active: true,
-      enteredAt: 60,
-      ids: { patrol: 41, pickups: [42, 43, 44] },
-      taken: false,
-      wantedFired: false,
-      clearSince: null,
-      resolved: false,
-    };
-  });
-  assert.equal(record.claimed.ids.patrol, null);
-  assert.deepEqual(record.claimed.ids.pickups, []);
-
-  const h = continueFrom(record);
-  const ob = h.state.onboarding;
-  assert.equal(ob.claimed.active, true, 'teardown-cleared claimed flag is re-armed');
-  assert.equal(ob.claimed.enteredAt, 60, 'the saved claim clock is preserved');
-  assert.equal(ob.claimed.ids.pickups.length, 3, 'the spill restages all three pickups');
-  for (const id of ob.claimed.ids.pickups) assert.ok(alive(h, id), `claimed pickup ${id} is live`);
-  assert.ok(alive(h, ob.claimed.ids.patrol), 'the witness patrol is restaged');
-  assert.ok(alive(h, ob.rescue.ids.derelict), 'the overlapping rescue rail keeps its cast');
-  assert.ok(h.sys._panel, 'the panel mounts on a claimed-beat resume');
-
-  // The honest completion path that needs no events: the 120 s decline window.
-  advanceTime(h, 130);
-  tick(h);
-  assert.equal(ob.claimed.resolved, true, 'the restored decline timer resolves the claim');
-  assert.ok(ob.beatDoneAt.claimed != null, 'the claimed beat finishes on the resumed clock');
+  assert.ok(ob.beatDoneAt.raider != null, 'the resumed raid lesson can still complete');
 });
 
 test('Continue mid-swing rewinds latch state, restages the cast, re-speaks the verb — and it still completes', () => {
   const record = saveMidRail((ob) => {
     ob.currentBeat = 0;
-    ob.beatDoneAt = { tether: 50 };
+    ob.beatDoneAt = { rope: 50 };
     ob.rescue = rescueWithSwingDone();
     // A save taken mid-attempt: latched and reeled, about to release.
     ob.rescue.current = 'swing';
@@ -422,7 +328,7 @@ test('Continue mid-swing rewinds latch state, restages the cast, re-speaks the v
 test('Continue mid-tether rewinds a saved reel flag — the restaged derelict is a fresh body', () => {
   // OPENING-1: tether sits at index 2 in the Director's order (was 0 — the drill rail led).
   const record = saveMidRail((ob) => {
-    ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'tether');
+    ob.currentBeat = BEATS.findIndex((beat) => beat.key === 'rope');
     ob.beatDoneAt = { thrust: 10, brake: 20 };
     ob.tetherReeled = true; // saved progress on a wreck the restore cannot keep
     ob.rescue = freshRescueState();
@@ -476,7 +382,7 @@ test('a lost standing piece restages the authored tableau instead of fail-loopin
     active: true,
     finished: false,
     currentBeat: 0,
-    beatDoneAt: { tether: 50 },
+    beatDoneAt: { rope: 50 },
     firedFollowups: {},
     tetherReeled: false,
     tetherBreaks: 0,

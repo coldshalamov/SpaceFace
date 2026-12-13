@@ -33,19 +33,3 @@ test('row 8: every starter work site carries a short one-line HUD reason beside 
     }
   }
 });
-
-test('row 9: the claimed-salvage beat resolves as declined after 12 s of not taking it, not 120 s', async () => {
-  const { BEATS, onboarding } = await import('../src/systems/onboarding.js');
-  const beatIndex = BEATS.findIndex((b) => b.key === 'claimed');
-  const state = { simTime: 100, playerId: 1, entities: new Map(),
-    onboarding: { active: true, finished: false, currentBeat: beatIndex,
-      claimed: { active: true, resolved: false, taken: false, wantedFired: false, enteredAt: 100, ids: { pickups: [] } } } };
-  const owner = Object.create(onboarding);
-  owner.state = state;
-  const outcomes = [];
-  owner._finishClaimed = (how) => { outcomes.push(how); state.onboarding.claimed.resolved = true; };
-  state.simTime = 111; owner._tickClaimed();
-  assert.deepEqual(outcomes, [], 'still inside the 12 s window');
-  state.simTime = 112.1; owner._tickClaimed();
-  assert.deepEqual(outcomes, ['declined'], 'the rail moves on after 12 s');
-});

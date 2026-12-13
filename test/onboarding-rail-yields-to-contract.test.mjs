@@ -19,7 +19,7 @@ import { BEATS, onboarding as onboardingProto } from '../src/systems/onboarding.
 // the "n/12" status plus the stale derelict objective stayed up for the rest of the session.
 // The rail's own recommended contract is the one accept that keeps it alive; any other job ends
 // it through the same _finish() the choice beat uses.
-const TETHER_BEAT = BEATS.findIndex((beat) => beat.key === 'tether');
+const TETHER_BEAT = BEATS.findIndex((beat) => beat.key === 'rope');
 const DOCK_BEAT = BEATS.findIndex((beat) => beat.key === 'dock');
 const HELIOS = 'station_helios';
 

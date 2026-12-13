@@ -15,7 +15,7 @@ function harness(beatKey) {
   state.entities.set(1, player);
   state.entityList.push(player);
   state.onboarding = { active: true, finished: false, currentBeat: BEATS.findIndex(b => b.key === beatKey),
-    beatDoneAt: {}, firedFollowups: { 'tether:tether:latched': true }, tetherReeled: true };
+    beatDoneAt: {}, firedFollowups: { 'rope:tether:latched': true }, tetherReeled: true };
   const owner = Object.create(onboarding);
   owner.state = state;
   owner._derelictId = 2;
@@ -30,104 +30,19 @@ function harness(beatKey) {
   return { state, owner };
 }
 
-test('a removed tutorial seam rock is restaged without losing already mined progress', () => {
-  const { state, owner } = harness('seam');
-  state.onboarding.seamOreCollected = 3;
-  owner._resolveProximityDone();
-  assert.notEqual(owner._miningRockId, 2);
-  assert.equal(state.entities.get(owner._miningRockId).data.trainingMining, true);
-  assert.equal(state.onboarding.seamOreCollected, 3);
-  assert.equal(state.onboarding.beatDoneAt.seam, undefined);
-});
-
 test('the tether lesson restages a missing derelict and requires a fresh latch/winch/cut', () => {
-  const { state, owner } = harness('tether');
+  const { state, owner } = harness('rope');
   state.player.targetId = 2;
   owner._resolveProximityDone();
   assert.notEqual(owner._derelictId, 2);
   assert.equal(state.entities.get(owner._derelictId).data.kind, 'derelict');
   assert.equal(state.player.targetId, owner._derelictId);
   assert.equal(state.onboarding.tetherReeled, false);
-  assert.equal(state.onboarding.firedFollowups['tether:tether:latched'], undefined);
-});
-
-test('a recycled entity id cannot become the tutorial mining target', () => {
-  const { state, owner } = harness('seam');
-  state.entities.set(2, { id: 2, alive: true, type: 'ship', data: {} });
-  owner._resolveProximityDone();
-  assert.notEqual(owner._miningRockId, 2);
-  assert.equal(state.entities.get(2).type, 'ship');
-});
-
-test('the seam marker retains the bound recovery site when the source id is recycled', () => {
-  const { state, owner } = harness('seam');
-  const sectorId = state.world.currentSectorId = 'sector_helios_prime';
-  const samplePos = { x: 389, z: -158 };
-  const sampleSource = { sectorId, fieldId: 'f_helios_starter', slotId: 'boulder:helios_boulder_rim' };
-  state.missions.active = [{ id: '47a', status: 'active', storyTag: 'campaign47a:b0:recovery',
-    destSectorId: sectorId, params: { sampleSource, samplePos, sampleRecovered: false } }];
-  const missionOwner = Object.assign(Object.create(missions), { state });
-  owner.registry = { get: (name) => name === 'missions' ? missionOwner : null };
-  owner._setObjectiveWaypoint = onboarding._setObjectiveWaypoint;
-  owner._setRescueWaypoint = () => false;
-  owner._refreshBeatPanel = () => {};
-  const reused = { id: 2, occupantGeneration: 11, type: 'asteroid', alive: true,
-    pos: { x: 15002, z: 9435 }, data: { fieldId: 'f_tethys', scanHighlightUntil: 1 } };
-  state.entities.set(reused.id, reused);
-  state.entityList.push(reused);
-  owner._onTrainingScanComplete({ found: { asteroids: 1 } });
-  owner._recordTrainingOreYield({ minerId: 1, qty: 1, pos: reused.pos });
-  owner._setObjectiveWaypoint(true);
-  assert.deepEqual(state.nav.waypoint?.pos, samplePos);
-  assert.equal(state.onboarding.firedFollowups['seam:scan:hit'], undefined);
-  assert.equal(state.onboarding.trainingOre, undefined);
-
-  const restored = { ...reused, occupantGeneration: 12, pos: { x: 391, z: -156 },
-    data: { fieldId: sampleSource.fieldId, asteroidSlotId: sampleSource.slotId } };
-  state.entities.set(restored.id, restored);
-  state.entityList.splice(state.entityList.indexOf(reused), 1, restored);
-  owner._setObjectiveWaypoint(true);
-  assert.deepEqual(state.nav.waypoint?.pos, restored.pos);
-});
-
-test('Missions awarding the assay before the tutorial yield listener completes the seam', () => {
-  const { state, owner } = harness('seam');
-  const rail = state.onboarding;
-  const sectorId = state.world.currentSectorId = 'sector_helios_prime';
-  state.mode = 'flight';
-  state.simTime = 850.8;
-  state.player.cargo = { items: {}, usedVolume: 0, usedMass: 0, capVolume: 40, capMass: 200 };
-  const source = { id: 2, type: 'asteroid', alive: true, homeSectorId: sectorId, radius: 14,
-    pos: { x: 658, z: -236 }, data: { fieldId: 'f_helios_starter', asteroidSlotId: '2' } };
-  state.entities.set(source.id, source);
-  state.entityList.push(source);
-  const contract = { id: 'm_1', type: 'salvage_retrieval', status: 'active', storyTag: 'campaign47a:b0:recovery',
-    destSectorId: sectorId, params: { contractId: '47-A', sampleRecovered: false, samplePos: source.pos,
-      sampleSource: { sectorId, fieldId: source.data.fieldId, slotId: source.data.asteroidSlotId } } };
-  const bus = createBus();
-  const missionOwner = Object.create(missions);
-  const registry = { get: (name) => name === 'missions' ? missionOwner : null };
-  const helpers = owner.helpers;
-  missionOwner.init({ state, bus, helpers, registry });
-  let beforeOnboarding;
-  bus.on('mining:yield', () => { beforeOnboarding = [contract.params.sampleRecovered, missionOwner.contract47aSampleEntity()]; });
-  owner.init({ state, bus, helpers, registry });
-  state.missions.active.push(contract);
-  state.ui.trackedMissionId = contract.id;
-  state.onboarding = rail;
-  owner._miningRockId = source.id;
-  owner._refreshBeatPanel = () => {};
-
-  bus.emit('mining:yield', { minerId: state.playerId, commodityId: 'cmdty_ore_iron', qty: 1, pos: source.pos });
-  assert.deepEqual(beforeOnboarding, [true, null], 'the real Missions listener commits the assay and retires the live target first');
-  assert.equal(state.player.cargo.items.cmdty_47a_assay_sample, 1);
-  owner._resolveProximityDone();
-  assert.equal(rail.beatDoneAt.seam, 850.8);
-  assert.equal(state.entityList.some(entity => entity.data?.trainingMining), false);
+  assert.equal(state.onboarding.firedFollowups['rope:tether:latched'], undefined);
 });
 
 test('a derelict respawn that reuses the old id still resets its physical lesson progress', () => {
-  const { state, owner } = harness('tether');
+  const { state, owner } = harness('rope');
   state.player.targetId = 2;
   owner.helpers.spawnEntity = spec => {
     const replacement = makeEntity(spec); replacement.id = 2;
@@ -136,12 +51,12 @@ test('a derelict respawn that reuses the old id still resets its physical lesson
   owner._resolveProximityDone();
   assert.equal(owner._derelictId, 2);
   assert.equal(state.onboarding.tetherReeled, false);
-  assert.equal(state.onboarding.firedFollowups['tether:tether:latched'], undefined);
+  assert.equal(state.onboarding.firedFollowups['rope:tether:latched'], undefined);
   assert.equal(state.player.targetId, 2);
 });
 
 test('first-pull cue yields to tracked work and stays at its home sector across return', () => {
-  const { state, owner } = harness('tether');
+  const { state, owner } = harness('rope');
   owner._setObjectiveWaypoint = onboarding._setObjectiveWaypoint;
   owner._setRescueWaypoint = () => false;
   owner._refreshBeatPanel = () => {};
@@ -176,7 +91,7 @@ test('first-pull cue yields to tracked work and stays at its home sector across 
 });
 
 test('first-pull home survives a save and legacy ordinary saves return to Helios', () => {
-  const { state, owner } = harness('tether');
+  const { state, owner } = harness('rope');
   state.world.currentSectorId = 'sector_helios_prime';
   owner._spawnDerelict();
   const record = owner.serialize();
@@ -193,7 +108,7 @@ test('first-pull home survives a save and legacy ordinary saves return to Helios
 });
 
 test('the same live first-pull body can be worked after crossing a corridor boundary', () => {
-  const { state, owner } = harness('tether');
+  const { state, owner } = harness('rope');
   owner._setObjectiveWaypoint = onboarding._setObjectiveWaypoint;
   owner._setRescueWaypoint = () => false;
   owner._refreshBeatPanel = () => {};
@@ -223,7 +138,7 @@ test('the same live first-pull body can be worked after crossing a corridor boun
 // stranger reads, and the beat still recognizes the tracker line as its own (2026-11-28).
 test('the first flight objective reads as the verb, never "Optional:", and owns its own line', () => {
   const panelTitle = () => {
-    const { state, owner } = harness('tether');
+    const { state, owner } = harness('rope');
     const attributes = new Map();
     owner.bus = { emit() {} };
     owner._panel = {};
@@ -249,7 +164,7 @@ test('the first flight objective reads as the verb, never "Optional:", and owns 
   // tracker already paints the authored line (the seat's first-frame waypoint carries beat.line,
   // while the spoken beat line also names the taught key).
   const enterWith = (reason) => {
-    const { state, owner } = harness('tether');
+    const { state, owner } = harness('rope');
     state.onboarding.currentBeat = -1;
     state.world.currentSectorId = 'sector_helios_prime';
     state.nav.waypoint = { onboarding: true, reason, pos: { x: 1, z: 1 } };

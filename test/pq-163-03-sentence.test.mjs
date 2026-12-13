@@ -8,7 +8,6 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { makeEntity } from '../src/core/entity.js';
-import { FLIGHT_DRILL_BEATS } from '../src/onboarding/flightDrill.js';
 import {
   RESCUE_PROOF_SEED,
   rescuePodAtBeacon,
@@ -222,124 +221,6 @@ function rescueActor(h, slot) {
 // Production route order (onboarding.js BEATS): tether, then the first Helios berth, then
 // raid/claimed/seam/dock; the movement drills wait behind that dock (OPENING-1b —
 // firstHalfHourPace.js: "the flight and gun drills wait behind the first dock").
-const DRILL_KEYS = ['tether', 'berth', 'raid', 'claimed', 'seam', 'dock', 'thrust', 'brake', 'marker', 'focus', 'burst', 'disengage'];
-function driveDrillTo(h, beatKey) {
-  const st = h.state;
-  const player = st.entities.get(st.playerId);
-  const sys = h.sys;
-  const derelictOf = () => st.entities.get(sys._derelictId);
-  const trainerOf = () => (sys._trainerId != null ? st.entities.get(sys._trainerId) : null);
-
-  const step = (key) => {
-    if (key === 'seam') {
-      tick(h); // entering the beat stages the synthetic training rock (no missions registry here)
-      const rock = st.entities.get(sys._miningRockId);
-      assert.ok(rock && rock.data && rock.data.trainingMining === true, 'seam lesson stages its training rock');
-      // The real mining.js yield payload, landed on the rock itself: three units reach
-      // SEAM_ORE_TARGET and the beat resolves from the deterministic ore read.
-      for (let i = 0; i < 3; i++) {
-        h.bus.emit('mining:yield', {
-          commodityId: 'cmdty_ore_iron', qty: 1, acceptedAmount: 1,
-          pos: { x: rock.pos.x, z: rock.pos.z }, minerId: st.playerId,
-        });
-      }
-      tick(h);
-    } else if (key === 'dock') {
-      h.bus.emit('dock:docked', { stationId: 'station_helios' });
-      tick(h);
-    } else if (key === 'thrust') {
-      player.vel.x = 41;
-      tick(h);
-    } else if (key === 'brake') {
-      player.vel.x = 0;
-      player.vel.z = 0;
-      tick(h);
-    } else if (key === 'marker') {
-      tick(h);
-      const trainer = trainerOf();
-      assert.ok(trainer, 'marker lesson must stage its trainer');
-      trainer.pos.x = player.pos.x + 100;
-      trainer.pos.z = player.pos.z;
-      tick(h);
-    } else if (key === 'focus') {
-      const trainer = trainerOf();
-      assert.ok(trainer, 'focus lesson needs its trainer');
-      h.bus.emit('flybyFocus:start', { targetId: trainer.id });
-      tick(h);
-    } else if (key === 'tether') {
-      tick(h); // the route opens on the tether beat: one tick stages its derelict
-      const derelict = derelictOf();
-      assert.ok(derelict, 'tether lesson must stage its derelict');
-      st.player.targetId = derelict.id;
-      h.bus.emit('tether:latched', { targetId: derelict.id });
-      h.bus.emit('tether:reel', { targetId: derelict.id, before: 80, after: 58 });
-      h.bus.emit('tether:released', { targetId: derelict.id });
-      tick(h);
-    } else if (key === 'burst') {
-      player.data.weapons[0]._heat = 36;
-      for (let i = 0; i < 3; i++) {
-        h.bus.emit('combat:fire', { ownerId: player.id, weaponId: 'pulse_laser_s' });
-      }
-      player.data.weapons[0]._heat = 2;
-      tick(h);
-    } else if (key === 'berth') {
-      // The first dock at Helios completes the berth; the raid waits behind it.
-      advanceTime(h);
-      tick(h);
-      h.bus.emit('dock:docked', { stationId: 'station_helios' });
-      assert.ok(h.state.onboarding.beatDoneAt.berth != null, 'docking at Helios completes the berth');
-      tick(h);
-    } else if (key === 'raid') {
-      // The raid beat: latch the staged raider, fling him, and the throw-kill resolves it.
-      advanceTime(h);
-      tick(h);
-      const raid = h.state.onboarding.raid;
-      assert.ok(raid && raid.ids.raider != null, 'raid lesson stages its raider');
-      const raider = h.state.entities.get(raid.ids.raider);
-      raider.vel.x = 200;
-      h.bus.emit('tether:latched', { targetId: raider.id });
-      h.bus.emit('tether:released', { targetId: raider.id });
-      h.bus.emit('entity:killed', { id: raider.id, killerId: st.entities.get(st.playerId).id, type: 'ship' });
-      tick(h);
-    } else if (key === 'disengage') {
-      const trainer = trainerOf();
-      assert.ok(trainer, 'disengage lesson needs its trainer');
-      trainer.pos.x = player.pos.x + 901;
-      trainer.pos.z = player.pos.z;
-      tick(h);
-    } else if (key === 'claimed') {
-      advanceTime(h);
-      tick(h);
-      const claimed = h.state.onboarding.claimed;
-      assert.ok(claimed == null || claimed.resolved || (claimed.ids && claimed.ids.pickups.length >= 1), 'claimed lesson stages its spill');
-  if (claimed && claimed.active) {
-    assert.ok(claimed.ids.pickups.length >= 1, 'claimed spill present');
-  }
-      h.bus.emit('pickup:collected', {
-        pickupId: claimed.ids.pickups[0],
-        collectorId: h.state.playerId,
-        kind: 'cargo',
-        amount: 4,
-        commodityId: 'cmdty_salvage_electronics',
-        pos: { x: h.state.entities.get(h.state.playerId).pos.x, z: h.state.entities.get(h.state.playerId).pos.z },
-      });
-      tick(h);
-    }
-  };
-
-  const start = h._drivenIdx || 0;
-  const target = DRILL_KEYS.indexOf(beatKey);
-  assert.ok(target >= start, `drill driver cannot rewind to ${beatKey}`);
-  for (let i = start; i <= target; i++) {
-    const key = DRILL_KEYS[i];
-    step(key);
-    advanceTime(h);
-    tick(h);
-    assert.ok(st.onboarding.beatDoneAt[key] != null, `drill beat must DONE: ${key}`);
-  }
-  h._drivenIdx = target + 1;
-}
-
 function completeSwing(h) {
   const rock = rescueActor(h, 'rock');
   const derelict = rescueActor(h, 'derelict');
@@ -352,50 +233,6 @@ function completeSwing(h) {
   rock.vel.z = 0;
   assert.ok(rescueRockHitDerelict(rock, derelict), 'swing setup is a genuine hit');
   tick(h);
-}
-
-function completeShove(h) {
-  const scout = rescueActor(h, 'scout');
-  const asteroid = rescueActor(h, 'asteroid');
-  scout.pos.x = asteroid.pos.x + 40;
-  scout.pos.z = asteroid.pos.z;
-  scout.vel.x = 20;
-  scout.vel.z = 0;
-  assert.ok(rescueScoutAtAsteroid(scout, asteroid), 'shove setup is a genuine scout-into-asteroid');
-  tick(h);
-}
-
-function completeGrab(h) {
-  const st = h.state;
-  const player = st.entities.get(st.playerId);
-  const pod = rescueActor(h, 'pod');
-  const beacon = rescueActor(h, 'beacon');
-  h.bus.emit('tether:latched', { targetId: pod.id });
-  player.vel.x = 30;
-  player.vel.z = 0;
-  pod.pos.x = beacon.pos.x;
-  pod.pos.z = beacon.pos.z;
-  assert.ok(rescuePodAtBeacon(pod, beacon), 'grab setup is a genuine delivery');
-  tick(h);
-}
-
-function completeLeftoverBoost(h) {
-  h.state.input.boost = true;
-  tick(h);
-}
-
-function driveLeftoverRescueAndBoost(h) {
-  driveDrillTo(h, 'tether');
-  completeSwing(h);
-  advanceTime(h);
-  tick(h);
-  driveDrillTo(h, 'burst');
-  completeShove(h);
-  advanceTime(h);
-  tick(h);
-  driveDrillTo(h, 'disengage');
-  completeGrab(h);
-  completeLeftoverBoost(h);
 }
 
 test('store sentence is one exact line and does not import hudAttention', () => {
@@ -422,13 +259,6 @@ test('store sentence is one exact line and does not import hudAttention', () => 
   assert.equal(allStoreClausesPerformedBefore(rec, 600), true);
   const src = readFileSync(fileURLToPath(new URL('../src/onboarding/storeSentence.js', import.meta.url)), 'utf8');
   assert.doesNotMatch(src, /hudAttention/, 'sentence copy must not live in or import hudAttention');
-});
-
-test('drill table is untouched: B0 is still thrust in leftover order', () => {
-  assert.deepEqual(
-    FLIGHT_DRILL_BEATS.map((beat) => beat.key),
-    ['thrust', 'brake', 'marker', 'focus', 'tether', 'burst', 'disengage'],
-  );
 });
 
 test('default New Game glass-gates the sentence in flight and shows it once at the dock', () => {
@@ -477,49 +307,6 @@ test('default New Game glass-gates the sentence in flight and shows it once at t
   assert.equal(h.seen.presented.length, 1);
   assert.equal(h.seen.offers.length, offersAfterPresent, 'once stamped, no offer is emitted again');
   assert.equal(tutorialLines(h).filter((t) => t === STORE_FLIGHT_SENTENCE).length, 1);
-});
-
-test('leftover rescue + boost perform each clause before 600s; sentence stays once', () => {
-  const h = boot();
-  launchDefaultRoute(h);
-  driveLeftoverRescueAndBoost(h);
-  const st = h.state;
-  assert.ok(st.simTime < STORE_SENTENCE_WINDOW_S, 'proof stays inside minute ten');
-  assert.equal(st.onboarding.rescue.beats.swing.state, 'done');
-  assert.equal(st.onboarding.rescue.beats.shove.state, 'done');
-  assert.equal(st.onboarding.rescue.completed, true);
-  const rec = st.onboarding.storeSentence;
-  // The whole drive ran on the flight glass, so the sentence is still deferred — the
-  // clauses were learned by doing, and the hook still waits for the dock.
-  assert.equal(rec.shown, false, 'no sentence over the action, even after the whole drill');
-  assert.equal(tutorialLines(h).filter((t) => t === STORE_FLIGHT_SENTENCE).length, 0);
-  st.ui = { docked: true };
-  h.bus.emit('ui:screenTop', { id: 'station' });
-  tick(h);
-  assert.equal(h.seen.presented.length, 1, 'the dock surface presented the deferred line');
-  assert.equal(rec.shown, true);
-  assert.equal(rec.clauses.swing.performed, true);
-  assert.equal(rec.clauses.ammunition.performed, true);
-  assert.equal(rec.clauses.speed.performed, true);
-  assert.ok(rec.clauses.swing.atS < 600);
-  assert.ok(rec.clauses.ammunition.atS < 600);
-  assert.ok(rec.clauses.speed.atS < 600);
-  assert.equal(allStoreClausesPerformedBefore(rec, 600), true);
-  assert.equal(tutorialLines(h).filter((t) => t === STORE_FLIGHT_SENTENCE).length, 1);
-  assert.equal(h.seen.sentence.length, 1);
-  assert.equal(h.seen.sentence.some((e) => e.percent != null || e.rate != null), false,
-    'funnel never invents a stranger-playtest percentage');
-
-  const readback = strangerReadback(rec);
-  console.log(readback.line);
-  assert.equal(readback.seed, 16303);
-  assert.equal(readback.complete, true);
-  assert.equal(readback.textOnly, false);
-  assert.equal(readback.line.startsWith('STRANGER_READBACK '), true);
-  for (const clause of STORE_CLAUSES) {
-    assert.equal(readback.clauses.includes(clause), true, `readback includes ${clause}`);
-    assert.match(readback.line, new RegExp(STORE_CLAUSE_READBACK[clause].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  }
 });
 
 test('stranger readback fails closed when the sentence was only text', () => {

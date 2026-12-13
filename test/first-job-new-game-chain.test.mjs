@@ -31,11 +31,11 @@ test('first job on a real New Game: ticket, cutter, hail, marked iron, then the 
     const rail = () => state.onboarding.active && !state.onboarding.finished;
     assert.ok(state.world.currentSectorId === 'sector_helios_prime' && rail(),
       'a New Game starts in Helios Prime with the tutorial rail live');
-    // The ticket is taken at the first dock, when the rail is at the berth lesson.
-    state.onboarding.currentBeat = beatIndex('berth');
-    tutorial._enterBeat(BEATS[beatIndex('berth')]);
+    // The ticket is taken at the first dock, when the rail is at the dock lesson.
+    state.onboarding.currentBeat = beatIndex('dock');
+    tutorial._enterBeat(BEATS[beatIndex('dock')]);
     await send(30);
-    assert.ok(state.onboarding.currentBeat < beatIndex('choice'), 'the rail is before the choice beat');
+    assert.ok(state.onboarding.currentBeat < beatIndex('ticket'), 'the rail is before the ticket beat');
 
     // 1. take the Hitch ticket from the Helios board, the way the dock does
     const ticket = owner.ensureBoard('station_helios').slots.find(m => m.params?.starterJobId === 'starter_hitch');
@@ -85,7 +85,7 @@ test('first job on a real New Game: ticket, cutter, hail, marked iron, then the 
     const marked = structuredClone(state.nav.waypoint);
     assert.notEqual(marked.onboarding, true);
     await send(60);
-    for (const key of ['raid', 'claimed', 'seam', 'dock', 'thrust']) {
+    for (const key of ['rope', 'raider', 'dock', 'ticket']) {
       state.onboarding.currentBeat = beatIndex(key);
       tutorial._setObjectiveWaypoint(true);
       await send(10);

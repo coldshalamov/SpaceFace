@@ -12,7 +12,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
 import { BEATS, onboarding as onboardingProto } from '../src/systems/onboarding.js';
 
-const CHOICE_BEAT = BEATS.findIndex((beat) => beat.key === 'choice');
+const CHOICE_BEAT = BEATS.findIndex((beat) => beat.key === 'ticket');
 const STARTER_FIT = ['wpn_pulse_laser_s', 'mod_shield_booster_s', 'mod_engine_ion_m', null, 'mod_mining_laser_s', 'mod_drill_amp', null];
 const SWING_LINE = "Your credits cover the yard's Swing Drive S.";
 const VEIL_LINE = "Your credits cover the yard's Veil Step.";
@@ -107,7 +107,7 @@ test('B5: the earned pointer replaces the generic board followup for the same sa
   const h = makeHarness({ credits: 5200, rail: 'choice' });
   h.sell();
   assert.deepEqual(h.said, [SWING_LINE]);
-  assert.equal(h.state.onboarding.firedFollowups['choice:sold'], true,
+  assert.equal(h.state.onboarding.firedFollowups['ticket:sold'], true,
     'the static followup is spent so one sale never plays two guidance lines');
   assert.equal(h.state.onboarding.beatAction, SWING_LINE,
     'the persistent objective carries the same earned line');
@@ -134,14 +134,14 @@ test('B5: a sale whose contract payout speaks the pointer first still plays one 
   h.sell();
   assert.deepEqual(h.said, [SWING_LINE], 'the payout-earned pointer replaces the board followup');
   assert.equal(h.state.onboarding.beatAction, SWING_LINE);
-  assert.equal(h.state.onboarding.firedFollowups['choice:sold'], true);
+  assert.equal(h.state.onboarding.firedFollowups['ticket:sold'], true);
 });
 
 test('B5 with nothing in reach keeps the truthful board pointer', () => {
   const h = makeHarness({ credits: 4000, rail: 'choice' });
   h.sell();
   assert.deepEqual(h.said, [BOARD_LINE]);
-  assert.equal(h.state.onboarding.firedFollowups['choice:sold'], true);
+  assert.equal(h.state.onboarding.firedFollowups['ticket:sold'], true);
   assert.equal(h.state.player.hints.fitOffer, undefined, 'the rack pointer stays unspent');
 });
 

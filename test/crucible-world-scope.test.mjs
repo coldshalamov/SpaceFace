@@ -68,7 +68,7 @@ test('run onboarding clears the old panel without deleting reused actor IDs or t
   let panelRemoved = false;
   const context = Object.assign(Object.create(onboarding), {
     state: { run: { kind: 'survival', phase: 'wave_active' }, player: {} },
-    _trainerId: 2, _derelictId: 3, _miningRockId: 4,
+    _derelictId: 3,
     _panel: { remove() { panelRemoved = true; } },
     _removeTrainingActors() { assert.fail('old IDs must not touch the new world'); },
     _clearObjectiveWaypoint() {}, bus: { emit() { assert.fail('Adventure hint in run'); } },
@@ -76,6 +76,5 @@ test('run onboarding clears the old panel without deleting reused actor IDs or t
   context._begin();
   context._showHint('firstWeapon', 'Hint');
   assert.equal(panelRemoved, true);
-  assert.equal(context._trainerId, null);
   assert.equal(context.state.onboarding.active, false);
 });

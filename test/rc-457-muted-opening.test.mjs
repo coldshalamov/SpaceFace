@@ -81,15 +81,11 @@ function bootTutorial(overrides = {}) {
 function startAndReachTether(t) {
   t.bus.emit('game:started', {});
   const step = 1 / 60;
-  const player = t.state.entities.get(t.state.playerId);
   for (let i = 0; i < 60 * 90; i++) {
     const ob = t.state.onboarding;
     const beat = ob && BEATS[ob.currentBeat];
-    if (ob && ob.active === true && beat && beat.key === 'tether') return;
-    // OPENING-1: the rail now opens on the twenty-second thrust/brake pair; fly it to reach
-    // the tether lesson instead of waiting on the old beat-0 tether.
-    if (beat && beat.key === 'thrust') { player.vel.x = 50; player.vel.z = 0; }
-    else if (beat && beat.key === 'brake') { player.vel.x = 0; player.vel.z = 0; }
+    // The five-beat rail opens on the rope lesson (rope, raider, dock, ticket, free).
+    if (ob && ob.active === true && beat && beat.key === 'rope') return;
     t.state.simTime += step;
     t.sys.update(step, t.state);
   }
@@ -127,7 +123,7 @@ function fakeElement(tagName = 'div') {
   return el;
 }
 
-test('muted opening hook: the first lesson captions 47-A while the waypoint keeps its verb', () => {
+test('muted opening hook: the rope lesson captions 47-A while the waypoint keeps its verb', () => {
   const t = bootTutorial();
   const said = [];
   t.bus.on('tutorial:say', (payload) => said.push(payload));
@@ -135,8 +131,7 @@ test('muted opening hook: the first lesson captions 47-A while the waypoint keep
   startAndReachTether(t);
 
   assert.equal(t.state.onboarding.active, true);
-  assert.equal(BEATS[t.state.onboarding.currentBeat].key, 'tether',
-    'the tether lesson follows the cold-open thrust/brake pair');
+  assert.equal(BEATS[t.state.onboarding.currentBeat].key, 'rope', 'the rail opens on the rope lesson');
   assert.equal(tutorialTrackerCaptionText(t.state), PREMISE,
     'a muted pilot reads the 47-A premise in the tracker');
   assert.equal(t.state.nav.waypoint.reason, TETHER_LINE,
@@ -144,7 +139,7 @@ test('muted opening hook: the first lesson captions 47-A while the waypoint keep
   assert.ok(said.some((line) => line.text === PREMISE), 'tutorial audio still receives the premise');
 });
 
-test('caption timing is a 12s window, queued once, and never replayed by adjacent lessons', () => {
+test('caption timing is a 12s window, queued once, and never restarted by re-entering the lesson', () => {
   const t = bootTutorial();
   startAndReachTether(t);
   const premise = captionById(t.state, 'premise');
@@ -158,53 +153,16 @@ test('caption timing is a 12s window, queued once, and never replayed by adjacen
   assert.equal(tutorialTrackerCaptionText(t.state), '', 'absent exactly at the end');
 
   // Re-entering the same lesson must not append another premise record or restart its window.
-  const tether = BEATS.find((beat) => beat.key === 'tether');
-  t.state.onboarding.beatAction = tether.line;
-  t.sys._enterBeat(tether);
+  const rope = BEATS.find((beat) => beat.key === 'rope');
+  t.state.onboarding.beatAction = rope.line;
+  t.sys._enterBeat(rope);
   assert.equal(
     t.state.onboarding.trackerCaptions.filter((rec) => rec.id === 'premise').length,
     1,
-    'resuming tether reuses its one premise caption',
+    'resuming the rope lesson reuses its one premise caption',
   );
   assert.equal(captionById(t.state, 'premise').endAtS, premise.endAtS,
     're-entry does not restart the absolute caption window');
-
-  // The old thrust-branch premise call is gone: entering thrust emits no premise line.
-  const premiseSaidBefore = t.state.onboarding.tutorialLog
-    .filter((line) => line.text === PREMISE).length;
-  const thrust = BEATS.find((beat) => beat.key === 'thrust');
-  t.state.onboarding.currentBeat = BEATS.indexOf(thrust);
-  t.state.onboarding.beatAction = thrust.line;
-  t.sys._enterBeat(thrust);
-  const premiseSaidAfter = t.state.onboarding.tutorialLog
-    .filter((line) => line.text === PREMISE).length;
-  assert.equal(premiseSaidAfter, premiseSaidBefore, 'thrust no longer speaks the cold open');
-});
-
-test('weapon caption names Hitch and Pulse Laser S, queues behind the premise, and keeps the burst verb', () => {
-  const t = bootTutorial();
-  startAndReachTether(t);
-  const premise = captionById(t.state, 'premise');
-  t.state.simTime = premise.startAtS + 5;
-
-  const burst = BEATS.find((beat) => beat.key === 'burst');
-  t.state.onboarding.currentBeat = BEATS.indexOf(burst);
-  t.state.onboarding.beatAction = burst.line;
-  t.sys._enterBeat(burst);
-
-  const weapon = captionById(t.state, 'weapon');
-  assert.ok(weapon, 'the burst lesson captions the starter weapon');
-  assert.match(weapon.text, /Hitch/);
-  assert.match(weapon.text, /Pulse Laser S/);
-  assert.doesNotMatch(weapon.text, /Kestrel/);
-  assert.equal(weapon.text, WEAPON);
-  assert.equal(weapon.startAtS, premise.endAtS,
-    'overlapping crafted lines queue instead of overwriting the premise');
-  assert.equal(t.state.nav.waypoint.reason, burst.line,
-    'the burst objective is unchanged by the caption');
-
-  t.state.simTime = premise.endAtS;
-  assert.equal(tutorialTrackerCaptionText(t.state), WEAPON, 'the queued weapon line owns the next window');
 });
 
 test('the production tracker painter writes, shows, and expires the caption on a minimal DOM', () => {

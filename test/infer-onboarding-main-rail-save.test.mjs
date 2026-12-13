@@ -23,104 +23,8 @@ function host(beatKey, done = false) {
   return { state, owner };
 }
 
-test('Continue retains an unfinished main mining lesson after the side rails finish', () => {
-  const { owner } = host('seam');
-  const record = owner.serialize();
-  assert.ok(record, 'the active main lesson must have a save record');
-  const restored = host('thrust');
-  restored.owner.deserialize(JSON.parse(JSON.stringify(record)));
-  restored.state.onboarding.active = false; // save:loaded teardown
-  assert.equal(restored.owner._resumeSavedRail(), true);
-  assert.equal(restored.state.onboarding.active, true);
-  assert.equal(restored.state.onboarding.trainingOre, 2);
-  assert.deepEqual(restored.owner.entered, ['seam']);
-  assert.equal(restored.owner.spoken.at(-1),
-    taughtVerbLine(restored.state, 'seam', BEATS.find(beat => beat.key === 'seam').line));
-});
-
-test('the distant 47-A marker teaches the chart until the sample is in scanner range', () => {
-  const { state, owner } = host('seam');
-  const pos = { x: 1300, z: 0 };
-  owner.registry = { get: () => ({ contract47aSampleSite: () => ({ pos }) }) };
-  state.playerId = 1;
-  const pilot = { id: 1, pos: { x: 0, z: 0 } };
-  state.entities.set(1, pilot);
-  state.input.promptDevice = 'kbm';
-
-  owner._setObjectiveWaypoint(false);
-  assert.match(state.nav.waypoint.reason, /Open the Chart \(M\) and track 47-A/);
-  assert.deepEqual(state.nav.waypoint.pos, pos);
-
-  pilot.pos.x = 1190;
-  owner._setObjectiveWaypoint(false);
-  assert.match(state.nav.waypoint.reason, /Scan the rock/);
-  assert.deepEqual(state.nav.waypoint.pos, pos);
-});
-
-test('the plotted 47-A course keeps Scan and Mine guidance on the same live rock', () => {
-  const { state, owner } = host('seam');
-  const rock = { id: 2, type: 'asteroid', alive: true, occupantGeneration: 3, pos: { x: 105, z: 0 } };
-  owner.registry = { get: () => ({ contract47aSampleSite: () => ({ pos: rock.pos }),
-    contract47aSampleEntity: () => rock }) };
-  owner._miningRockId = rock.id;
-  state.playerId = 1;
-  state.entities.set(1, { id: 1, pos: { x: 0, z: 0 } });
-  state.entities.set(rock.id, rock);
-  const course = { kind: 'nav', label: '47-A sample', pos: { ...rock.pos } };
-  state.nav.waypoint = course;
-  const displayed = () => flightDestinationSurface(state, resolveFlightObjectiveCommand(state)).line;
-  owner._setObjectiveWaypoint(false);
-  assert.equal(state.nav.waypoint, course);
-  assert.match(displayed(), /Scan the rock/);
-  state.onboarding.firedFollowups['seam:scan:hit'] = true;
-  rock.pos.x += 20;
-  owner._setObjectiveWaypoint(false);
-  assert.match(displayed(), /Scan the bright spots/);
-  assert.deepEqual(resolveWaypointPresentationPosition(state, course), rock.pos);
-  assert.equal(course.pos.x, 105, 'work framing follows the body while the selected course stays fixed');
-
-  state.entities.set(rock.id, { ...rock, occupantGeneration: 4 });
-  assert.doesNotMatch(displayed(), /Scan the bright spots/, 'a reused entity slot cannot inherit the lesson');
-  assert.deepEqual(resolveWaypointPresentationPosition(state, course), course.pos);
-  state.nav.waypoint = { kind: 'nav', label: 'Helios', pos: { x: 200, z: 0 } };
-  owner._setObjectiveWaypoint(false);
-  assert.equal(state.onboarding.plottedSeam, null);
-  assert.match(displayed(), /Helios/);
-});
-
-test('Continue restages every overlapping unfinished lesson and rewinds the lost tether', () => {
-  const { state, owner } = host('raid');
-  const ob = state.onboarding;
-  ob.rescue = {
-    active: true, completed: false, current: 'shove',
-    beats: { shove: { state: 'current' } },
-    rockLatched: true, rockReeled: true, rockReleasedAfterReel: true,
-    podLatched: true, shoveShots: 3,
-  };
-  ob.raid = { active: true, ids: { raider: 20 }, gunKills: 1 };
-  ob.claimed = { active: true, resolved: false, ids: { pickups: [21] }, taken: false };
-  owner._resumeMainTutorial = true;
-  const restaged = [];
-  owner._spawnRescueCast = () => restaged.push('rescue');
-  owner._spawnRaidCast = () => restaged.push('raid');
-  owner._spawnClaimedCast = () => restaged.push('claimed');
-
-  assert.equal(owner._resumeSavedRail(), true);
-  assert.deepEqual(restaged, ['rescue', 'raid', 'claimed']);
-  assert.equal(ob.active, true);
-  assert.equal(ob.rescue.rockLatched, false);
-  assert.equal(ob.rescue.rockReeled, false);
-  assert.equal(ob.rescue.rockReleasedAfterReel, false);
-  assert.equal(ob.rescue.podLatched, false);
-  assert.equal(ob.rescue.shoveShots, 0);
-  assert.equal(ob.raid.active, true);
-  assert.equal(ob.claimed.active, true);
-  assert.equal(owner.entered.includes('raid'), false,
-    'the current beat must not rebuild over its already-restaged side-rail record');
-});
-
 test('Continue reuses the remapped Raid bodies and the exact saved Line', () => {
-  const { state, owner } = host('raid');
+  const { state, owner } = host('raider');
   const raidRecord = owner.serialize();
   raidRecord.raid = { active: true, ids: { raider: null, wing: null, throwRock: null },
     lastWhipAt: 123, gunKills: 0, throwRockGeneration: 178 };
@@ -146,7 +50,7 @@ test('Continue reuses the remapped Raid bodies and the exact saved Line', () => 
   state.player.tether = line;
   state.combat.attachments = { byId: { [attachment.id]: attachment } };
   const staged = [];
-  owner._spawnRaidCast = () => staged.push('raid');
+  owner._spawnRaidCast = () => staged.push('raider');
   owner._restoreRaidThrowRock = (_raid, player, raider) => staged.push([player.id, raider.id]);
   assert.equal(owner._resumeSavedRail(), true);
   assert.equal(owner._raidActor('raider'), heldRaider);
@@ -158,11 +62,11 @@ test('Continue reuses the remapped Raid bodies and the exact saved Line', () => 
   line.targetId = heldRaider.id;
   owner._resolveRaidDone();
   assert.deepEqual(staged, [[playerShip.id, heldRaider.id]], 'only the missing rock is restored');
-  assert.equal(state.onboarding.beatDoneAt.raid, undefined);
+  assert.equal(state.onboarding.beatDoneAt.raider, undefined);
 });
 
 test('Continue never claims a captured or remote Raider and keeps the surviving local wing', () => {
-  const { state, owner } = host('raid');
+  const { state, owner } = host('raider');
   const saved = owner.serialize();
   saved.raid = { active: true, ids: { raider: 54, wing: 55, throwRock: 56 } };
   owner.deserialize(saved);
@@ -222,7 +126,7 @@ test('Continue mounts the panel even when only a side rail resumes', () => {
 });
 
 test('a raid beat with no live raider restages the lesson instead of waiting forever', () => {
-  const { state, owner } = host('raid');
+  const { state, owner } = host('raider');
   const ob = state.onboarding;
   ob.raid = { active: true, ids: { raider: null, hauler: null, throwRock: null }, gunKills: 0 };
   let restaged = 0;
@@ -235,64 +139,10 @@ test('a raid beat with no live raider restages the lesson instead of waiting for
   owner._resolveRaidDone();
   assert.equal(restaged, 2, 'a dead occupant at the raider slot restages');
   // A resolved beat never restages, no matter the slot state.
-  ob.beatDoneAt.raid = 50;
+  ob.beatDoneAt.raider = 50;
   ob.raid.ids.raider = null;
   owner._resolveRaidDone();
   assert.equal(restaged, 2);
-});
-
-test('claimed resolves a taken cargo whose heat never escalated', () => {
-  const { state, owner } = host('claimed');
-  const ob = state.onboarding;
-  ob.claimed = {
-    active: true, resolved: false, enteredAt: 0, taken: true, takenAt: 0,
-    wantedFired: false, clearSince: null, ids: { patrol: null, pickups: [] },
-  };
-  owner._beatDone = beat => { ob.beatDoneAt[beat.key] = state.simTime; };
-  owner._emitMilestone = () => {};
-  state.simTime = 24;
-  owner._tickClaimed();
-  assert.equal(ob.claimed.resolved, false, 'the stand-down clock honors the full window');
-  state.simTime = 26;
-  owner._tickClaimed();
-  assert.equal(ob.claimed.resolved, true, 'taken cargo with no escalation resolves on the take clock');
-  assert.equal(ob.beatDoneAt.claimed, 26);
-});
-
-test('claimed re-arms the clear clock from live wanted state after a restore', () => {
-  const { state, owner } = host('claimed');
-  const ob = state.onboarding;
-  ob.claimed = {
-    active: true, resolved: false, enteredAt: 0, taken: true, takenAt: 0,
-    wantedFired: true, clearSince: null, ids: { patrol: null, pickups: [] },
-  };
-  owner._beatDone = beat => { ob.beatDoneAt[beat.key] = state.simTime; };
-  owner._emitMilestone = () => {};
-  state.simTime = 10;
-  owner._tickClaimed();
-  assert.equal(ob.claimed.clearSince, 10, 'level-0 read re-arms the grace without a heat:changed emit');
-  state.simTime = 13;
-  owner._tickClaimed();
-  assert.equal(ob.claimed.resolved, true);
-  assert.equal(ob.beatDoneAt.claimed, 13);
-});
-
-test('tether-lesson salvage pods never pre-fill the SAMPLE ore readout', () => {
-  const { state, owner } = host('seam');
-  const ob = state.onboarding;
-  const done = [];
-  owner._beatDone = beat => done.push(beat.key);
-  owner._recordOreCollected({
-    pickupId: 7, collectorId: state.playerId,
-    kind: 'cargo', commodityId: 'cmdty_salvage_electronics', amount: 2,
-  });
-  assert.equal(ob.oreCollected, 2, 'cargo-kind tableau drops are not seam ore');
-  owner._recordOreCollected({
-    pickupId: 8, collectorId: state.playerId,
-    kind: 'ore', commodityId: 'cmdty_ore_ferrite', amount: 1,
-  });
-  assert.equal(ob.oreCollected, 3, 'real ore still counts toward the seam target');
-  assert.deepEqual(done, ['seam']);
 });
 
 test('contextual hints deferred under the rail voice replay after it releases', () => {
