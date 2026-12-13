@@ -1695,12 +1695,13 @@ export const weapons = {
     let capLeft = cap;
     if (aimAngle == null) aimAngle = e.rot;
     const combatRuntime = combatRuntimeOf(state, e);
+    const misfireChance = weaponMisfireChance(combatRuntime, state.tick);
     let disabledMounts = 0;
     let liveMounts = 0;
     for (const w of ws) {
-      const def = this._byId.get(w.defId) || {};
-      const bank = weaponBankReadiness(w, combatRuntime, state.tick);
-      if (bank.disabled) {
+      const def = w && this._byId.get(w.defId);
+      if (!def) continue;
+      if (weaponBankDisabled(w.subsystemId || 'subsystem_weapon', combatRuntime)) {
         disabledMounts += 1;
         if (def.emergentPrimitive) clearEmergentRay(state, e.id);
         continue;
@@ -1714,7 +1715,7 @@ export const weapons = {
         continue;
       }
       if (def.emergentPrimitive) {
-        capLeft = this._serviceEmergent(e, w, def, firing, capLeft, state, aimAngle, bank.misfireChance);
+        capLeft = this._serviceEmergent(e, w, def, firing, capLeft, state, aimAngle, misfireChance);
         continue;
       }
       // One law: a mount whose `_lockUntil` is in the future does not fire. Player R5 locks
@@ -1725,11 +1726,11 @@ export const weapons = {
       // deployable that later detonates into a radial impulse; the weapon spends cap/heat here.
       const deploy = (w.tracking || def.tracking) === 'deploy';
       if (continuous) {
-        capLeft = this._serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, forceTarget, fireGate, bank.misfireChance);
+        capLeft = this._serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, forceTarget, fireGate, misfireChance);
       } else if (deploy) {
-        if (firing) capLeft = this._serviceDeployWeapon(e, w, def, isPlayer, capLeft, state, aimAngle, bank.misfireChance);
+        if (firing) capLeft = this._serviceDeployWeapon(e, w, def, isPlayer, capLeft, state, aimAngle, misfireChance);
       } else if (firing) {
-        capLeft = this._serviceProjectileWeapon(e, w, def, isPlayer, capLeft, dt, state, aimAngle, forceTarget, fireGate, bank.misfireChance);
+        capLeft = this._serviceProjectileWeapon(e, w, def, isPlayer, capLeft, dt, state, aimAngle, forceTarget, fireGate, misfireChance);
       }
     }
     // write the drained capacitor back (cap pool is ours to spend; regen is combat's, §0.6 note)
@@ -3502,25 +3503,28 @@ export function guidanceAcceptsTarget(data, target) {
   return targetIdentityGeneration(target) === data.targetGeneration;
 }
 
-export function weaponBankReadiness(mount, runtime, tick = null) {
-  const subsystemId = (mount && mount.subsystemId) || 'subsystem_weapon';
-  const subsystems = runtime && runtime.subsystems;
-  const sub = subsystems && subsystems[subsystemId];
-  const disabled = runtime?.capabilities?.weapon === false
-    || !!(sub && (sub.effectiveDisabled === true || sub.destroyed === true));
-  const cooling = !!mount && (mount._cooldown || 0) > 0;
-  const heatMax = mount && Number.isFinite(mount.heatMax) && mount.heatMax > 0 ? mount.heatMax : null;
-  const hot = heatMax != null && (mount._heat || 0) >= heatMax;
-  const ready = !disabled && !cooling && !hot;
+function weaponBankDisabled(subsystemId, runtime) {
+  const sub = runtime?.subsystems?.[subsystemId];
+  return runtime?.capabilities?.weapon === false || sub?.effectiveDisabled === true || sub?.destroyed === true;
+}
+
+function weaponMisfireChance(runtime, tick) {
   const ionized = runtime?.statuses?.[IONIZED_STATUS_ID];
-  const shocked = ionized && !ionized.pending
-    && !(Number.isInteger(tick) && Number.isInteger(ionized.expiresTick) && ionized.expiresTick <= tick);
+  return ionized && !ionized.pending && !(Number.isInteger(tick)
+    && Number.isInteger(ionized.expiresTick) && ionized.expiresTick <= tick)
+    ? IONIZED_CONTROL_EFFECTS.weaponMisfireChance : undefined;
+}
+
+export function weaponBankReadiness(mount, runtime, tick = null) {
+  const subsystemId = mount?.subsystemId || 'subsystem_weapon';
+  const disabled = weaponBankDisabled(subsystemId, runtime);
+  const ready = !disabled && !(mount?._cooldown > 0)
+    && !(Number.isFinite(mount?.heatMax) && mount.heatMax > 0 && (mount._heat || 0) >= mount.heatMax);
+  const misfireChance = weaponMisfireChance(runtime, tick);
   return {
-    subsystemId,
-    disabled,
-    ready,
+    subsystemId, disabled, ready,
     advertised: disabled ? 'disabled' : (ready ? 'ready' : 'not_ready'),
-    ...(shocked ? { misfireChance: IONIZED_CONTROL_EFFECTS.weaponMisfireChance } : null),
+    ...(misfireChance === undefined ? null : { misfireChance }),
   };
 }
 

@@ -266,3 +266,20 @@ test('flag-less legacy mounts ignore the role gate', () => {
     assert.ok(events.some((v) => v.id === 'combat:fire'), `legacy mount must fire at t=${t}`);
   }
 });
+
+test('a missing, locked or disabled middle mount spends nothing and returns in fitting order', () => {
+  const { state, system } = harness();
+  const mount = slotIndex => ({ defId: 'wpn_plasma_cannon_m', slotIndex,
+    facing: 'front', gimbalArc: 0.4, muzzleOffset: [0.8, 0], _cooldown: 0, _heat: 0 });
+  for (const middle of [null, { defId: null }, { _lockUntil: 30 }, { subsystemId: 'dead' }, {}]) {
+    const w = middle && { ...mount(1), ...middle };
+    const e = enemyShip('rack', [mount(0), w, mount(2)]);
+    state.combat.entities = { rack: { subsystems: { dead: { destroyed: true } } } };
+    const fired = [];
+    system.bus.emit = (id, shot) => { if (id === 'combat:fire') fired.push(shot.hardpointIdx); };
+    system._serviceShip(e, true, false, 1 / 60, state, 0, null);
+    const full = middle && !Object.keys(middle).length;
+    assert.deepEqual(fired, full ? [0, 1, 2] : [0, 2]);
+    if (w && !full) assert.deepEqual([w._heat, w._cooldown], [0, 0]);
+  }
+});
