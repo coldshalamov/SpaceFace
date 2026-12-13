@@ -1371,7 +1371,8 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 28px;
+  /* 12px between Play Again and the plain words: a lit word's lamp ring never runs into the gold key */
+  gap: 12px 28px;
   margin-top: 24px;
   padding: 14px 0 22px;
   background: rgb(11 12 14);
@@ -1700,7 +1701,7 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__foot {
     margin-top: 14px;
-    gap: 4px 20px;
+    gap: 12px 20px;
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__again {
     height: 52px;
