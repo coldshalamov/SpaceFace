@@ -191,17 +191,8 @@ export async function bootSimHost({ seed = 47, boot = { kind: 'adventure' }, sce
     spindle.flags = { ...(spindle.flags || {}), noInterp: true };
     spindle.physicsSleeping = false;
     if (!h.state.entityList.some((e) => e && e.data && e.data.ai && e.data.ai.role === 'target_dummy')) {
-      const { makeShipEntitySpec } = await import('../../src/systems/ships.js');
-      if (!h.host.sim || typeof h.host.sim.spawn !== 'function') throw new Error('fixture47a requires host sim spawn');
-      const target = h.host.sim.spawn(makeShipEntitySpec('ship_wasp', {
-        team: 1,
-        factionId: 'faction_reavers',
-        pos: { x: 620, z: -18 },
-        rot: Math.PI,
-        ai: { role: 'target_dummy' },
-      }));
-      target.radius = Math.max(target.radius || 0, 44);
-      target.flags = Object.assign({}, target.flags || {}, { persistent: true });
+      const { spawn47aTargetDummy } = await import('../../src/data/scenarios/47aLiveScene.js');
+      spawn47aTargetDummy(spec => h.host.sim.spawn(spec));
     }
     return true;
   };

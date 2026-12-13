@@ -43,18 +43,18 @@
     "audio:cue"
   ],
   "phase0ObservedTraceCounts": {
-    "audio:cue": 14,
+    "audio:cue": 24,
     "camera:shake": 0,
-    "combat:damage": 5,
+    "combat:damage": 14,
     "combat:fire": 17,
     "economy:tick": 2,
-    "presentation:audioCue": 4,
+    "presentation:audioCue": 9,
     "presentation:cameraCue": 1,
     "presentation:caption": 1,
-    "presentation:cue": 11,
-    "presentation:cueApplied": 11,
+    "presentation:cue": 25,
+    "presentation:cueApplied": 25,
     "presentation:uiCue": 1,
-    "presentation:vfxCue": 29,
+    "presentation:vfxCue": 37,
     "projectile:hit": 6,
     "scenario:actorBindings": 1,
     "scenario:beatEntered": 1,
@@ -64,10 +64,10 @@
     "ship:boostStart": 1,
     "ship:boostStop": 1,
     "ship:thrust": 218,
-    "tether:attached": 1
+    "tether:attached": 3
   },
   "acceptanceCriteria": {
-    "authoritativeHash": "34e6cd70af29a66c81ec39f51e4e04b8544aab5be09251a813614dd33483630c",
+    "authoritativeHash": "afc44773774b27b21d79b437eedf8cec8aeba30bada893f215c5da9d04e63f33",
     "firstMeaningfulSteeringTickMax": 300,
     "firstTetherAttachTickMax": 3600,
     "firstHostileShotTickMax": 5400,
@@ -79,6 +79,7 @@
     "canonicalLongBranchFactChanges": 3
   },
   "notes": [
+    "Helios tow turn. The replay dummy now sits on the first burst before the asteroid belt. All six projectile hits reach that ship. Input, save and reload ticks are unchanged.",
     "This is the Phase 0 envelope for the current headless 47-A smoke run.",
     "sourceScenarioContract ties replay evidence to the SG-05 scenario graph consumed by sf-sim.",
     "phase0ExpectedTraceTypes includes future subscribed slice events; phase0ObservedTraceCounts asserts events emitted by this rapier-dynamic 720-tick run, including SG-05 authored dialogue plus SG-08 semantic cue and adapter-output evidence.",

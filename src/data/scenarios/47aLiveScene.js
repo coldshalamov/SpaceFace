@@ -148,6 +148,19 @@ export function makeEvidenceSpindleSpec({ pos, rot = 0 } = {}) {
   };
 }
 
+// The replay's first burst crosses this point before the starter belt.
+// A distant target can be occluded by the seeded field. Only fixtures
+// request a dummy. The ordinary Cold Start uses the scenario cast below.
+export function spawn47aTargetDummy(spawn) {
+  const target = spawn(makeShipEntitySpec('ship_wasp', {
+    team: 1, factionId: 'faction_reavers', pos: { x: 270, z: -58 },
+    rot: Math.PI, ai: { role: 'target_dummy' },
+  }));
+  target.radius = Math.max(target.radius || 0, 44);
+  target.flags = { ...target.flags, persistent: true };
+  return target;
+}
+
 export function spawn47aOpeningScene({ state, helpers, spawn = null, includeTargetDummy = false, liveColdStartSafe = false } = {}) {
   const spawnEntity = spawn || (helpers && helpers.spawnEntity);
   if (typeof spawnEntity !== 'function') {
@@ -160,17 +173,7 @@ export function spawn47aOpeningScene({ state, helpers, spawn = null, includeTarg
   // can sits at the marked rock it is recovered from, on the near side, clear of the rock's body.
   const spindlePos = liveColdStartSafe ? (liveSpindleSeat(state) || { x: 92, z: 0 }) : { x: 92, z: 0 };
   spawned.spindle = spawnEntity(makeEvidenceSpindleSpec({ pos: spindlePos, rot: 0 }));
-  if (includeTargetDummy) {
-    spawned.targetDummy = spawnEntity(makeShipEntitySpec('ship_wasp', {
-      team: 1,
-      factionId: 'faction_reavers',
-      pos: { x: 620, z: -18 },
-      rot: Math.PI,
-      ai: { role: 'target_dummy' },
-    }));
-    spawned.targetDummy.radius = Math.max(spawned.targetDummy.radius || 0, 44);
-    spawned.targetDummy.flags = Object.assign({}, spawned.targetDummy.flags, { persistent: true });
-  }
+  if (includeTargetDummy) spawned.targetDummy = spawn47aTargetDummy(spawnEntity);
   Object.assign(spawned, spawn47aScenarioCast({ state, spawn: spawnEntity, liveColdStartSafe }));
   return spawned;
 }
