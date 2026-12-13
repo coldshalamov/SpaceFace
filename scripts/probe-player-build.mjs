@@ -449,6 +449,16 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
     flightVeilWaitMs = Math.round(performance.now() - waitingSince);
     doorTimes[door + 'LaunchMs'] = flightVeilWaitMs;
     trace(`${door} flight veil lifted after ${flightVeilWaitMs} ms`);
+    // Where the wait went: the retail startup journal's stage rows (sessionStorage, no dev hook).
+    try {
+      const raw = await page.evaluate(() => sessionStorage.getItem('sf:startup-journal:v1'));
+      const events = JSON.parse(raw || '{}')?.current?.events || [];
+      const t0 = events.find(e => e.event === 'game:new' || e.event === 'game:load')?.at ?? events[0]?.at;
+      if (Number.isFinite(t0)) {
+        doorTimes[door + 'Stages'] = events.map(e => ({ atS: Math.round((e.at - t0) / 100) / 10, event: e.event, id: e.id }));
+        trace(`${door} loading stages: ` + events.map(e => `${e.id || e.event}@${((e.at - t0) / 1000).toFixed(1)}s`).join(' '));
+      }
+    } catch { /* the journal is diagnostic only */ }
     if (captureReveal) await captureReveal();
   } finally {
     if (openingEvidence) {
