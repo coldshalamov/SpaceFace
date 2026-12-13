@@ -101,7 +101,7 @@ const SCREENS = Object.freeze({
   raceBoard: () => import('../src/ui/screens/raceBoard.js').then((m) => m.raceBoardScreen),
   station: () => import('../src/ui/station/stationScreen.js').then((m) => m.stationScreen),
   ship: () => import('../src/ui/ship/shipScreen.js').then((m) => m.shipScreen),
-  galaxyMap: () => import('../src/ui/galaxyMap.js').then((m) => m.galaxyMapScreen),
+  galaxyMap: () => import('../src/ui/chart/chartScreen.js').then((m) => m.chartScreen),
   drill: () => import('../src/ui/asteroid/asteroidScreen.js').then((m) => m.asteroidScreen),
   // The loading shot's screen name; dispatch special-cases it (mountLoadingShot) and never calls this loader.
   bootOverlay: () => Promise.resolve(null),
