@@ -34,7 +34,7 @@ import {
   previewModifier,
   simulateAuthoredRecipe,
   simulateWave,
-} from '../src/data/waveRecipeSimulator.js';
+} from './lib/waveRecipeSimulator.mjs';
 
 let ok = 0;
 let fail = 0;

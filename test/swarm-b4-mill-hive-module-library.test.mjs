@@ -18,7 +18,7 @@ import {
   validateArenaModuleLibrary,
 } from '../src/data/arenaModuleLibrary.js';
 import { FACTORY_WAVE_RECIPE } from '../src/data/contentFactoryExamples.js';
-import { simulateAuthoredRecipe } from '../src/data/waveRecipeSimulator.js';
+import { simulateAuthoredRecipe } from '../scripts/lib/waveRecipeSimulator.mjs';
 import { MILL_ARENA_ID, planMillInstall } from '../src/systems/asteroidMillArena.js';
 import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
 import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';

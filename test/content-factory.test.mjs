@@ -32,7 +32,7 @@ import {
   previewModifier,
   simulateAuthoredRecipe,
   simulateWave,
-} from '../src/data/waveRecipeSimulator.js';
+} from '../scripts/lib/waveRecipeSimulator.mjs';
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));

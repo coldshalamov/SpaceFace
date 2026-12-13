@@ -5,7 +5,7 @@ import { ATTACK_TRAITS } from '../src/data/attackTraits.js';
 import { SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
 import { catalogFactoryHealth, CONTENT_FACTORY_BOUNDARY, FACTORY_SPAWN_DEFAULT_MAX, FACTORY_SPAWN_HARD_MAX } from '../src/contracts/contentFactory.js';
 import { ARENA_MODULE_LIBRARY, validateArenaModuleLibrary } from '../src/data/arenaModuleLibrary.js';
-import { previewModifier, plannerAgreement, simulateAuthoredRecipe } from '../src/data/waveRecipeSimulator.js';
+import { previewModifier, plannerAgreement, simulateAuthoredRecipe } from './lib/waveRecipeSimulator.mjs';
 import { FACTORY_MODIFIER, FACTORY_WAVE_RECIPE } from '../src/data/contentFactoryExamples.js';
 import { peakConcurrentDemand } from '../src/data/survivalWaves.js';
 

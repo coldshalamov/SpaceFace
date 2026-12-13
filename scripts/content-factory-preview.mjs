@@ -3,7 +3,7 @@
 
 import {
   previewModifier,
-} from '../src/data/waveRecipeSimulator.js';
+} from './lib/waveRecipeSimulator.mjs';
 import { previewArenaModule, ARENA_MODULE_LIBRARY } from '../src/data/arenaModuleLibrary.js';
 import { FACTORY_MODIFIER, FACTORY_WAVE_RECIPE } from '../src/data/contentFactoryExamples.js';
 import { resolveFactoryText } from '../src/contracts/contentFactory.js';

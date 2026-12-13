@@ -1,16 +1,16 @@
-// PQ-133.12 — wave-recipe simulator.
-// Calls planWave. Does not reimplement the planner.
+// PQ-133.12 — wave-recipe simulator. Authoring tooling for the content-factory scripts and the
+// Crucible content gate; the game never loads it. Calls planWave. Does not reimplement the planner.
 
-import { compileAttackSpec, describeAttackMetrics } from '../combat/attackSpec.js';
-import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
-import { hashSemanticWavePlan, planWave } from '../systems/survivalWavePlanner.js';
+import { compileAttackSpec, describeAttackMetrics } from '../../src/combat/attackSpec.js';
+import { ATTACK_TRAIT_BY_ID } from '../../src/data/attackTraits.js';
+import { hashSemanticWavePlan, planWave } from '../../src/systems/survivalWavePlanner.js';
 import {
   estimateWaveRecipe,
   resolveFactoryText,
   validateFactoryModifier,
   validateFactoryRecipe,
-} from '../contracts/contentFactory.js';
-import { previewArenaModule } from './arenaModuleLibrary.js';
+} from '../../src/contracts/contentFactory.js';
+import { previewArenaModule } from '../../src/data/arenaModuleLibrary.js';
 
 export function simulateWave(input) {
   const plan = planWave(input);

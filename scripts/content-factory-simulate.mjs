@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PQ-133.12 — simulate a wave recipe through planWave. Local only.
 
-import { plannerAgreement, simulateAuthoredRecipe, simulateWave } from '../src/data/waveRecipeSimulator.js';
+import { plannerAgreement, simulateAuthoredRecipe, simulateWave } from './lib/waveRecipeSimulator.mjs';
 import { FACTORY_WAVE_RECIPE } from '../src/data/contentFactoryExamples.js';
 
 const seed = Number(process.argv.includes('--seed') ? process.argv[process.argv.indexOf('--seed') + 1] : 47);

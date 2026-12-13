@@ -3,7 +3,7 @@
 
 import { estimateWaveRecipe } from '../src/contracts/contentFactory.js';
 import { previewArenaModule } from '../src/data/arenaModuleLibrary.js';
-import { simulateAuthoredRecipe, simulateWave } from '../src/data/waveRecipeSimulator.js';
+import { simulateAuthoredRecipe, simulateWave } from './lib/waveRecipeSimulator.mjs';
 import { FACTORY_WAVE_RECIPE } from '../src/data/contentFactoryExamples.js';
 
 const authored = simulateAuthoredRecipe(FACTORY_WAVE_RECIPE, { seed: 47 });
