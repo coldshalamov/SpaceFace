@@ -50,6 +50,8 @@ const wrapDeg = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 // a name row carries its own frame, so it hangs just under the hull's floor (a lone name kept 14px off the rim)
 const NAME_ROW_DROP = 0;
+// on the yard while it seats the name row: the screen's tray look hangs on this, never on a device flag
+const NAME_ROW_CLASS = 'orr-yard--name-row';
 
 /**
  * @param {object} o
@@ -65,7 +67,9 @@ const NAME_ROW_DROP = 0;
  *   whatever is seated against it (the screen's hull ring) can re-measure; a skipped build never calls it
  * @param {boolean} [o.nameRow]  the names are one row of choices, not stations on the ring: the yard seats the
  *   row as a whole, centred under the hull at the name line, and never moves a name on its own (the screen's
- *   sheet lays the three out side by side). The yard still spins, picks and lights the front name.
+ *   sheet lays the three out side by side under the yard's `orr-yard--name-row` class, which is on exactly
+ *   while the yard seats the row). A sheet that puts the row back in flow (a phone's static row) lays it out
+ *   itself: the class comes off and the row is left alone. The yard still spins, picks and lights the front name.
  */
 export function createYardCarousel({ row, host, anchor, hero, art = null, artWidth = 132, mass = null, onTurn = null, modelRing = false, onModelsReady = null, onLayout = null, nameRow = false } = {}) {
   const doc = (row && row.ownerDocument) || globalThis.document;
@@ -234,6 +238,15 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
   function build(force = false) {
     buildDirty = false;
     if (disposed || !active) return false;
+    // One style read answers two questions before any box is read: does a sheet pin the names along the floor
+    // (--yard-fixed-names), and is the name row the yard's to seat? It is while it stands out of flow; a sheet
+    // that sets it static (the phone's "Start as" row) lays it out itself, and the tray look must not land there.
+    const view = row.ownerDocument && row.ownerDocument.defaultView;
+    const rowStyle = (modelRing || nameRow) && view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(row) : null;
+    const fixedNames = modelRing && !!rowStyle && rowStyle.getPropertyValue('--yard-fixed-names').trim() === '1';
+    const seatRow = nameRow && (!rowStyle || rowStyle.position === 'absolute');
+    // the class goes on before the boxes below are read, so the row is measured in the shape it is seated in
+    if (wrap.classList.contains(NAME_ROW_CLASS) !== seatRow) wrap.classList.toggle(NAME_ROW_CLASS, seatRow);
     const hb = host.getBoundingClientRect();
     const heroEl = hero && typeof anchor.querySelector === 'function' ? anchor.querySelector(hero) : null;
     const hr = heroEl ? heroEl.getBoundingClientRect() : null;
@@ -244,8 +257,6 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     const ry = rx * 0.2;
     // Compact yards pin the three names along the floor. Fit the selected
     // hull between the header and those names, even on a 360px-high screen.
-    const fixedNames = modelRing && row?.ownerDocument?.defaultView?.getComputedStyle?.(row)
-      ?.getPropertyValue('--yard-fixed-names').trim() === '1';
     const modelBottom = fixedNames ? H - row.getBoundingClientRect().height - 4 : H - 96;
     const cy = fixedNames ? modelBottom - ry : Math.min(ab.top - hb.top + ab.height + 4, modelBottom - ry);
     const next = { cx: ab.left - hb.left + ab.width / 2, cy, rx, ry };
@@ -254,12 +265,15 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
       if (routeEl && typeof routeEl.getBoundingClientRect === 'function') {
         const rt = routeEl.getBoundingClientRect();
         if (rt && rt.top) {
+          // Measured by its keys, never by the row's own box: a row no sheet has shaped yet spans the whole yard
+          // (the turntable's inset:0), and taking that as its height lifted the ring a yard's height off the stage.
           let liH = 40;
-          if (nameRow) liH = Math.max(liH, row.getBoundingClientRect().height || 0);
-          else for (const li of items()) { const r = li.getBoundingClientRect(); if (r && r.height > liH) liH = r.height; }
+          for (const li of items()) { const r = li.getBoundingClientRect(); if (r && r.height > liH) liH = r.height; }
+          // a seated row stands its keys in one frame, so its height is the tallest key plus that frame's edges
+          const frame = seatRow ? Math.max(0, (row.offsetHeight - row.clientHeight) || 0) : 0;
           // a row of choices keeps a clear band of air above the run's rail, so it never reads as the rail's labels
-          next.cy = Math.min(next.cy, nameRow
-            ? rt.top - hb.top - ry - NAME_ROW_DROP - liH - (rt.height > 2 ? 20 : 12)
+          next.cy = Math.min(next.cy, seatRow
+            ? rt.top - hb.top - ry - NAME_ROW_DROP - liH - frame - (rt.height > 2 ? 20 : 12)
             : rt.top - hb.top - ry - 14 - liH - 16);
         }
       }
@@ -271,13 +285,15 @@ export function createYardCarousel({ row, host, anchor, hero, art = null, artWid
     const posterEl = modelRing && typeof anchor.querySelector === 'function' ? anchor.querySelector('.k-stage__poster') : null;
     const pr = posterEl ? posterEl.getBoundingClientRect() : null;
     const sig = [W, H, next.cx, next.cy, next.rx, ab.top - hb.top, ab.width, ab.height, hr ? hr.width : -1, hr ? hr.height : -1,
-      sb.left - hb.left, sb.top - hb.top, sb.width, sb.height, pr ? pr.width : -1, pr ? pr.height : -1, items().length].map(q1).join('|');
+      sb.left - hb.left, sb.top - hb.top, sb.width, sb.height, pr ? pr.width : -1, pr ? pr.height : -1, items().length, seatRow ? 1 : 0].map(q1).join('|');
     if (!force && g && sig === lastSig) return false;
     lastSig = sig;
     g = next;
     face.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    // the name row stands as one piece under the hull, centred on it, just under the hull's floor
-    if (nameRow && modelRing) Object.assign(row.style, { left: `${g.cx.toFixed(1)}px`, top: `${(g.cy + ry + NAME_ROW_DROP).toFixed(1)}px` });
+    // the name row stands as one piece under the hull, centred on it, just under the hull's floor; a row its
+    // sheet has put back in flow keeps no seat of ours
+    if (seatRow) Object.assign(row.style, { left: `${g.cx.toFixed(1)}px`, top: `${(g.cy + ry + NAME_ROW_DROP).toFixed(1)}px` });
+    else if (nameRow) Object.assign(row.style, { left: '', top: '' });
     // the back layer lives in the anchor (the stage), under its picture, measured in the host's box
     if (!back.isConnected && anchor.firstChild) anchor.insertBefore(back, anchor.firstChild);
     back.setAttribute('viewBox', `${(sb.left - hb.left).toFixed(1)} ${(sb.top - hb.top).toFixed(1)} ${sb.width.toFixed(1)} ${sb.height.toFixed(1)}`);

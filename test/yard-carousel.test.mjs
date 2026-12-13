@@ -713,6 +713,75 @@ test('the front label stays clear of the route strip; generic yards keep their c
   car2.dispose();
 });
 
+// New Game passes nameRow: true on every screen. Until a sheet shapes it, the turntable's row is inset:0 and spans
+// the whole yard (a touch tablet held landscape, or a touch laptop, has no desk tray rule keyed to it): measured
+// as a box it lifted the ring and the names a yard's height off the stage, out of sight and out of reach.
+function nameRowEnv({ position = 'absolute' } = {}) {
+  const env = makeEnv();
+  const route = env.doc.createElement('div');
+  route.classList.add('sf-ng-route');
+  route._rect = { left: 500, top: 780, width: 640, height: 90 };
+  env.host.appendChild(route);
+  env.row._rect = { ...HOST_RECT };
+  for (const li of env.row.children) li._rect = { left: 0, top: 0, width: 112, height: 62 };
+  env.computed = { position };
+  env.win.getComputedStyle = (el) => ({ position: el === env.row ? env.computed.position : 'static', getPropertyValue: () => '' });
+  env.route = route;
+  return env;
+}
+
+test('a seated name row is measured by its keys, never by its yard-sized box, and stands on the stage', () => {
+  const env = nameRowEnv();
+  const car = makeCarousel(env, { nameRow: true });
+  const g = car.geometry;
+  assert.ok(car.el.classList.contains('orr-yard--name-row'), 'the yard marks the row it seats, so the tray look keys off the seat');
+  assert.ok(g.cy > HERO_RECT.top && g.cy < env.route._rect.top, `the ring stays on the stage under the hull (cy ${g.cy.toFixed(1)})`);
+  const top = parseFloat(env.row.style.top);
+  assert.equal(env.row.style.left, `${g.cx.toFixed(1)}px`, 'the row is centred under the hull');
+  assert.ok(top > HERO_RECT.top, `the row hangs on the stage, under the hull (top ${top})`);
+  assert.ok(top + 62 + 20 <= env.route._rect.top + 0.5, 'a key-tall row keeps its band of air above the run\'s rail');
+  car.dispose();
+});
+
+test('a name row its sheet puts back in flow is the sheet\'s: no tray mark, no seat, and a flip back re-seats it', () => {
+  const env = nameRowEnv({ position: 'static' });
+  env.row.style.left = '9px';
+  env.row.style.top = '9px';
+  const car = makeCarousel(env, { nameRow: true });
+  assert.equal(car.el.classList.contains('orr-yard--name-row'), false, 'the phone\'s static row never gets the tray');
+  assert.equal(env.row.style.left, '', 'and keeps no left of ours');
+  assert.equal(env.row.style.top, '', 'or top');
+  env.computed.position = 'absolute';
+  car.layout();
+  assert.ok(car.el.classList.contains('orr-yard--name-row'), 'turned to where the row stands out of flow, the yard seats it');
+  assert.equal(env.row.style.left, `${car.geometry.cx.toFixed(1)}px`);
+  env.computed.position = 'static';
+  car.layout();
+  assert.equal(car.el.classList.contains('orr-yard--name-row'), false, 'and turned back, lets it go');
+  assert.equal(env.row.style.top, '');
+  car.dispose();
+});
+
+test('a yard with no model ring still seats its name row under the front hull', () => {
+  const env = nameRowEnv();
+  const car = makeCarousel(env, { nameRow: true, modelRing: false });
+  const g = car.geometry;
+  assert.ok(car.el.classList.contains('orr-yard--name-row'));
+  assert.equal(env.row.style.left, `${g.cx.toFixed(1)}px`, 'the row is centred under the front hull');
+  assert.equal(env.row.style.top, `${(g.cy + g.ry).toFixed(1)}px`, 'just under the front of the ring');
+  car.dispose();
+});
+
+test('the New Game tray is keyed to the class the yard sets, and the phone row rules stand down there', async () => {
+  const { NEW_GAME_SCREEN_CSS } = await import('../src/ui/orrery/new-gameLayouts.js');
+  const { NEW_GAME_PHONE_CSS } = await import('../src/ui/orrery/newGameLayouts.js');
+  assert.match(NEW_GAME_SCREEN_CSS, /\.orr-yard\.orr-yard--name-row > \.orr-turntable__row \{/, 'the tray hangs on the yard\'s seat');
+  assert.doesNotMatch(NEW_GAME_SCREEN_CSS, /data-sf-mobile[^{}]*orr-turntable__row/, 'not on the touch flag');
+  for (const rule of NEW_GAME_PHONE_CSS.match(/[^{}]*orr-turntable__row[^{]*\{/g) || []) {
+    assert.match(rule, /\.orr-turntable:not\(\.orr-yard--name-row\) > \.orr-turntable__row/, `phone row rule stands down under a seated tray: ${rule.trim()}`);
+  }
+});
+
 test('an empty row emits no nonfinite turn indices', () => {
   const env = makeEnv(0);
   const turns = [];

@@ -23,8 +23,10 @@ const STYLE_ID = 'sf-orrery-new-game-screen';
 // Same selector shape the shared overlays use (html body, the doubled screen class): the shared
 // polish sheet pins colour at (1,4,2) !important, and a quieter base would lose to it.
 const NG = 'html body #screens > .k-screen.orr-newgame.orr-newgame';
-// desktop only: the phone lays the hull names out in its own sheet
-const NGD = 'html:not([data-sf-mobile="1"]) body #screens > .k-screen.orr-newgame.orr-newgame';
+// The hull-name row while the yard seats it (yardCarousel sets orr-yard--name-row exactly then): on every screen
+// that shows the hull on its stage, desktop or touch. A phone sheet that sets the row static drops the class
+// and lays its own "Start as" row. Same weight (1,6,2) the desktop-only key had.
+const NG_ROW = `${NG} .orr-yard.orr-yard--name-row > .orr-turntable__row`;
 const BONE = 'var(--dp-ink, #e8e2d4)';
 
 // Colour-bearing rules sit under (forced-colors: none): there the system palette owns every
@@ -55,21 +57,22 @@ ${NG} .orr-ng-seed::placeholder { letter-spacing:.03em; }
 
 /* the three starter hulls are alternatives, so they stand as ONE row of choices under the hull, in a tray
    of their own above the run's rail (the yard seats the row whole: yardCarousel nameRow). Seated round the
-   ring, the two off the front landed on the rail's stops and read as its milestones. */
-${NGD} .orr-yard > .orr-turntable__row {
+   ring, the two off the front landed on the rail's stops and read as its milestones. Keyed to the yard's seat,
+   not to the touch flag: a tablet held landscape or a touch laptop shows the same stage and the same tray. */
+${NG_ROW} {
   right:auto; bottom:auto; width:max-content !important; display:flex !important; flex-wrap:nowrap; align-items:stretch;
   transform:translateX(-50%);
   border:1px solid rgb(236 230 216 / .22); border-radius:2px;
   background:linear-gradient(180deg, rgb(16 19 24 / .9), rgb(7 9 12 / .9));
   box-shadow:inset 0 1px 0 rgb(236 230 216 / .06), 0 10px 26px rgb(0 0 0 / .5); }
-${NGD} .orr-yard > .orr-turntable__row > li {
+${NG_ROW} > li {
   position:relative; transform:none; min-width:112px; padding:12px 16px !important; }
-${NGD} .orr-yard > .orr-turntable__row > li + li { box-shadow:inset 1px 0 0 rgb(236 230 216 / .12); }
-${NGD} .orr-yard > .orr-turntable__row > li.is-front { background:rgb(242 185 80 / .07); }
+${NG_ROW} > li + li { box-shadow:inset 1px 0 0 rgb(236 230 216 / .12); }
+${NG_ROW} > li.is-front { background:rgb(242 185 80 / .07); }
 /* a short window keeps the hull its room: the row goes by name only (the stage's sheet names the role) */
 @media (max-height:600px) {
-  ${NGD} .orr-yard > .orr-turntable__row > li { padding:12px 14px !important; min-width:96px; }
-  ${NGD} .orr-yard > .orr-turntable__row > li .k-word-sub { display:none !important; }
+  ${NG_ROW} > li { padding:12px 14px !important; min-width:96px; }
+  ${NG_ROW} > li .k-word-sub { display:none !important; }
 }
 
 /* difficulty stops: a choice is a hit target, not a caption (the row scale re-measures) */

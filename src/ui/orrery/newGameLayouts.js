@@ -561,17 +561,20 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
 
 // phone: the three hull names share one row in thirds; keep the wide ones (PELICAN) inside theirs
 const NG_PHONE = 'html:root[data-sf-mobile="1"] body #screens > .k-screen.orr-newgame.orr-newgame';
+// the phone's own static row only: where the yard seats the row (orr-yard--name-row, a tablet held landscape,
+// a touch laptop) the names stand in the same tray as on a desk, not in thirds with phone gaps
+const NG_PHONE_ROW = `${NG_PHONE} .orr-turntable:not(.orr-yard--name-row) > .orr-turntable__row`;
 export const NEW_GAME_PHONE_CSS = `
-${NG_PHONE} .orr-turntable > .orr-turntable__row { gap:12px !important; justify-content:space-between !important; }
+${NG_PHONE_ROW} { gap:12px !important; justify-content:space-between !important; }
 /* the chosen hull's gold dash hangs on its own key, not on the yard's top edge (the phone sheet sets the keys static) */
-${NG_PHONE} .orr-turntable > .orr-turntable__row > li { flex:1 1 auto !important; min-width:max-content !important; position:relative !important; }
-${NG_PHONE} .orr-turntable > .orr-turntable__row > li .k-word {
+${NG_PHONE_ROW} > li { flex:1 1 auto !important; min-width:max-content !important; position:relative !important; }
+${NG_PHONE_ROW} > li .k-word {
   font-size:clamp(14px, 4.2vw, 17px) !important; letter-spacing:.08em !important; white-space:nowrap !important; }
-${NG_PHONE} .orr-turntable > .orr-turntable__row > li .k-word-sub { letter-spacing:.14em !important; }
+${NG_PHONE_ROW} > li .k-word-sub { letter-spacing:.14em !important; }
 @media (orientation:landscape) and (max-height:520px) {
   ${NG_PHONE} .orr-turntable.orr-yard { grid-column:3 !important; }
-  ${NG_PHONE} .orr-turntable > .orr-turntable__row > li { flex:0 0 auto !important; min-width:0 !important; width:100% !important; }
-  ${NG_PHONE} .orr-turntable > .orr-turntable__row > li .k-word { font-size:14px !important; letter-spacing:.08em !important; }
+  ${NG_PHONE_ROW} > li { flex:0 0 auto !important; min-width:0 !important; width:100% !important; }
+  ${NG_PHONE_ROW} > li .k-word { font-size:14px !important; letter-spacing:.08em !important; }
 }
 /* short phone (≤380 × ≤600, e.g. 320×568): FIRST FLIGHT (Teach me / I've flown) sat on the
    sticky BACK/LAUNCH band. Add body foot-pad so the last verbs clear the foot, and tighten the
