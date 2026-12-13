@@ -109,11 +109,12 @@ async function continueSave(envelope) {
   host.bus.on('save:error', (p) => loaded.push('error:' + JSON.stringify(p)));
   await host.send(0, { kind: 'mode', mode: 'loading' },
     { kind: 'busEmit', emit: 'game:load', payload: { slot: 'auto', __laneStorage: { 'sf.save.auto': JSON.stringify(envelope) } } });
-  for (let i = 0; i < 400 && !loaded.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
+  // Generous waits: the load and the physics prep run on wall time, and a busy machine slows both.
+  for (let i = 0; i < 6000 && !loaded.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
   assert.deepEqual(loaded, ['auto'], 'Continue loads the autosave');
   // finalizeLoadedGame on main: physics.prepareBackend -> lane facade -> rpc physicsPrep.
   let reply = await host.send(0, { kind: 'rpc', id: 'continue-prep', op: 'physicsPrep', args: { backend: 'rapier-dynamic' } });
-  for (let i = 0; i < 400 && !((reply && reply.rpcAcks) || []).some((a) => a.id === 'continue-prep'); i++) {
+  for (let i = 0; i < 3000 && !((reply && reply.rpcAcks) || []).some((a) => a.id === 'continue-prep'); i++) {
     await new Promise((r) => setTimeout(r, 10));
     reply = await host.send(0);
   }

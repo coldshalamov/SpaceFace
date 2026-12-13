@@ -90,7 +90,7 @@ import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } fr
 import { resetEntityTransforms } from '../core/transformTable.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { dropAsteroidFieldStableKeys } from '../world/asteroidField.js';
-import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
+import { stableEntityKeyOf, legacyStableEntityKeyOf } from '../core/stableEntityIdentity.js';
 import {
   createCatalogStationRestore, restoredCatalogStation,
   isRestoredCatalogStation, bindRestoredCatalogStation,
@@ -9552,6 +9552,11 @@ export const save = {
           // carry one shared boulder key for every shard of a fractured boulder.
           const stableKey = stableEntityKeyOf(saved) || saved.stableEntityKey;
           if (stableKey) incomingStableKeys.add(stableKey);
+          // A broken boulder's shards stand for it: the saved world has no whole boulder, so its
+          // regenerated twin and dormant field row are consumed here, never respawned beside them.
+          // This only sweeps; it never names a carrier for the collapse below.
+          const parentKey = legacyStableEntityKeyOf(saved);
+          if (parentKey) incomingStableKeys.add(parentKey);
         }
         const staleIds = [];
         if (!this._restoreStableEntityCarriers) this._restoreStableEntityCarriers = new Map();
