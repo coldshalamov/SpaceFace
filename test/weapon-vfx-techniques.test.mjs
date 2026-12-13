@@ -301,7 +301,9 @@ function sortableBolt(entityId, currentX, previousX, lateralZ = 10) {
   };
 }
 
-test('normal-blended bolts sort swept midpoints in camera depth with every slot attribute and mapping', () => {
+// Bolts sort on the centre of the streak the shader draws, curr - axis * dash / 2 (dash = the capped
+// head glow or the swept segment, whichever is longer), not on (curr + prev) / 2.
+test('normal-blended bolts sort drawn streak centres in camera depth with every slot attribute and mapping', () => {
   const scene = new THREE.Scene();
   const pool = new EnergyBoltPool(scene, { capacity: 8 });
   const camera = new THREE.PerspectiveCamera();
@@ -311,10 +313,10 @@ test('normal-blended bolts sort swept midpoints in camera depth with every slot 
   pool.setCamera(camera, 1000);
   pool.beginFrame();
   const bolts = [
-    sortableBolt(11, 8, 2),             // midpoint depth 5, nearest
-    sortableBolt(22, 2, 58),            // midpoint depth 30, farthest despite near endpoint
-    sortableBolt(33, 34, 6),            // midpoint depth 20
-    sortableBolt('lateral', 13, 7, 210), // radial distance is farthest, camera depth is only 10
+    sortableBolt(11, 8, 2),             // 11 WU head over a 6 WU sweep: centre depth 2.5, nearest
+    sortableBolt(22, 2, 58),            // sweep outreaches the head: centre depth 30, farthest despite near endpoint
+    sortableBolt(33, 34, 6),            // centre depth 20
+    sortableBolt('lateral', 13, 7, 210), // radial distance is farthest, camera depth (head-capped) is only 7
   ];
   for (const bolt of bolts) pool.writeBolt(bolt);
   const attributes = Object.entries(pool.geometry.attributes).filter(([, attr]) => attr.isInstancedBufferAttribute);
@@ -367,7 +369,9 @@ test('equal-depth bolts retain write order and a reused pool handles partial and
     const expected = [];
     for (let id = 1; id <= count; id++) {
       const z = -((id * 7) % 5 + 1);
-      pool.writeBolt(sortableBolt(id, id, id, z));
+      // Unswept bolts reach back along their axis; an axis across the view keeps each streak
+      // centre at its round's camera depth, so equal z really is equal depth.
+      pool.writeBolt({ ...sortableBolt(id, id, id, z), ax: 1, ay: 0, az: 0 });
       expected.push({ id, z });
     }
     expected.sort((a, b) => a.z - b.z);

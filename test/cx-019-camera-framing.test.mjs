@@ -474,6 +474,8 @@ function runThousandFrameScenario({ withImpacts }) {
   let maxZoomSeen = 0;
   let minFightZoomSeen = Infinity;
   let maxFightZoomSeen = 0;
+  let minOpeningSeen = Infinity;
+  let maxOpeningSeen = 0;
   const poseSamples = [];
 
   for (let frame = 0; frame < 1000; frame++) {
@@ -691,10 +693,14 @@ function runThousandFrameScenario({ withImpacts }) {
     maxZoomSeen = Math.max(maxZoomSeen, state.camera.displayedZoom);
     // Fight-extent zoom is the ±15% band. Speed and boost are a separate owner-approved opening
     // (1.4x at 2x cruise, 1.8x at 3x; cap 2.5), so normalize them out before measuring the band.
-    const diag = typeof cam.zoomDiagnostics === 'function' ? cam.zoomDiagnostics() : null;
-    const speedZoom = diag && Number.isFinite(diag.speedZoomDisplayed) ? diag.speedZoomDisplayed : 1;
-    const boostZoom = diag && Number.isFinite(diag.boostZoomFactor) ? diag.boostZoomFactor : 1;
-    const fightZoom = state.camera.displayedZoom / Math.max(1e-6, speedZoom * boostZoom);
+    // zoomOpening is the one speed x boost opening the composed zoom reads; a missing field fails
+    // here instead of silently normalizing by 1.
+    const zoomOpening = cam.zoomDiagnostics().zoomOpening;
+    assert.ok(Number.isFinite(zoomOpening) && zoomOpening >= 1,
+      `frame ${frame}: the camera reports its speed/boost opening (got ${zoomOpening})`);
+    minOpeningSeen = Math.min(minOpeningSeen, zoomOpening);
+    maxOpeningSeen = Math.max(maxOpeningSeen, zoomOpening);
+    const fightZoom = state.camera.displayedZoom / zoomOpening;
     minFightZoomSeen = Math.min(minFightZoomSeen, fightZoom);
     maxFightZoomSeen = Math.max(maxFightZoomSeen, fightZoom);
 
@@ -728,6 +734,8 @@ function runThousandFrameScenario({ withImpacts }) {
     maxZoomSeen,
     minFightZoomSeen,
     maxFightZoomSeen,
+    minOpeningSeen,
+    maxOpeningSeen,
     poseSamples,
   };
 }
@@ -773,7 +781,7 @@ test('CX-019 1,000-frame bot/combat harness: central 70% player (100%), >=90% im
   // out above; they are a separate owner-approved envelope and must not be flattened here.
   assert.ok(
     underFire.minFightZoomSeen >= 175 * 0.85 - 1e-3 && underFire.maxFightZoomSeen <= 175 * CAMERA_FRAMING_CONFIG.lineFraming.maxZoomMultiplier + 1e-3,
-    `fight zoom must stay within ±15% band [${(175 * 0.85).toFixed(1)}, ${(175 * 1.15).toFixed(1)}], saw [${underFire.minFightZoomSeen.toFixed(1)}, ${underFire.maxFightZoomSeen.toFixed(1)}]`,
+    `fight zoom must stay within ±15% band [${(175 * 0.85).toFixed(1)}, ${(175 * 1.15).toFixed(1)}], saw [${underFire.minFightZoomSeen.toFixed(1)}, ${underFire.maxFightZoomSeen.toFixed(1)}] with the speed/boost opening in [${underFire.minOpeningSeen.toFixed(3)}, ${underFire.maxOpeningSeen.toFixed(3)}]`,
   );
 
   // Verify analytic projection helper matches Three.js projection closely.

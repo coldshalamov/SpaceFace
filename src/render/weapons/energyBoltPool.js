@@ -696,19 +696,41 @@ export class EnergyBoltPool {
     // Presentation can run before renderer.render refreshes a moved camera's inverse.
     if (typeof camera.updateWorldMatrix === 'function') camera.updateWorldMatrix(true, false);
     const view = camera.matrixWorldInverse.elements;
+    const eye = camera.matrixWorld.elements;
+    const eyeX = eye[12], eyeY = eye[13], eyeZ = eye[14];
+    const u = this.material.uniforms;
+    const worldPerPxPerDist = u.uTanHalfFov.value * 2 / Math.max(u.uViewportHeight.value, 1);
+    const minLengthPixels = u.uMinLengthPixels.value;
     const pos = this.pos.array;
     const prev = this.prev.array;
+    const boltAxis = this.axis.array;
+    const size = this.size.array;
+    const limits = this.limits.array;
     const depth = this._sortDepth;
     let order = this._sortOrder;
     let scratch = this._sortOrderScratch;
     let sorted = true;
     for (let i = 0; i < count; i++) {
       const offset = i * 3;
-      // Camera-space Z increases towards the camera: most negative draws first.
-      // Use the shader's swept midpoint, not distance or only the current endpoint.
-      depth[i] = 0.5 * ((pos[offset] + prev[offset]) * view[2]
-        + (pos[offset + 1] + prev[offset + 1]) * view[6]
-        + (pos[offset + 2] + prev[offset + 2]) * view[10]) + view[14];
+      // Camera-space Z increases towards the camera: most negative draws first. Sort on the
+      // centre of the streak the vertex shader actually draws — curr - axis * dash / 2, the
+      // dash being the capped head glow or the swept segment, whichever is longer — not on
+      // (curr + prev) / 2, which sits elsewhere whenever the head outreaches the sweep.
+      const cx = pos[offset], cy = pos[offset + 1], cz = pos[offset + 2];
+      let dx = cx - prev[offset], dy = cy - prev[offset + 1], dz = cz - prev[offset + 2];
+      let swept = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (swept < 0.08) {
+        dx = boltAxis[offset]; dy = boltAxis[offset + 1]; dz = boltAxis[offset + 2];
+        swept = 0;
+      }
+      const axisLen = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (axisLen > 1e-5) { dx /= axisLen; dy /= axisLen; dz /= axisLen; } else { dx = 1; dy = 0; dz = 0; }
+      const ex = eyeX - cx, ey = eyeY - cy, ez = eyeZ - cz;
+      const worldPerPx = Math.sqrt(ex * ex + ey * ey + ez * ez) * worldPerPxPerDist;
+      const head = Math.min(Math.max(size[i * 4], worldPerPx * minLengthPixels), limits[offset + 1]);
+      const halfDash = Math.max(head, swept) * 0.5;
+      depth[i] = (cx - dx * halfDash) * view[2] + (cy - dy * halfDash) * view[6]
+        + (cz - dz * halfDash) * view[10] + view[14];
       order[i] = i;
       if (i > 0 && depth[i - 1] > depth[i]) sorted = false;
     }

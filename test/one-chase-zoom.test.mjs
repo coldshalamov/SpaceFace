@@ -23,6 +23,9 @@ import {
   SMALLEST_FIGHTER_LENGTH_WU,
 } from '../src/render/weapons/pixelFloor.js';
 import { WeaponVfxPresenter, resolveWeaponRecipe } from '../src/render/weapons/index.js';
+import { EnergyBoltPool } from '../src/render/weapons/energyBoltPool.js';
+import { createReplayWeaponStage } from '../src/render/replayWeaponStage.js';
+import { stampOccupantGeneration } from '../src/core/entity.js';
 
 const viewport = { innerWidth: 1280, innerHeight: 720 };
 
@@ -322,4 +325,75 @@ test('the live presenter hands heavy rounds their authored caps and fighters the
 test('the old global bolt cap is gone from the shader', () => {
   const shader = readFileSync(new URL('../src/render/weapons/energyBoltPool.js', import.meta.url), 'utf8');
   assert.doesNotMatch(shader, /uMaxLengthWorld|uMaxWidthWorld|BOLT_MAX_LENGTH_WU|BOLT_MAX_WIDTH_WU/);
+});
+
+test('a reused projectile id never inherits the old round\'s firer', () => {
+  // Ids recycle through freeIds the tick a round retires; the occupant generation is what tells
+  // the new round from the old one (core/entity.js stampOccupantGeneration).
+  const store = { nextOccupantGeneration: 1 };
+  const { presenter, round, draw } = boltScene('wpn_pulse_laser_s', 36);
+  stampOccupantGeneration(store, round);
+  draw(1 / 60);
+  const gunshipCap = presenter.bolts.limits.getY(0);
+  assert.ok(gunshipCap > 12 * 2.5, 'the gunship fires a gunship-sized bolt');
+  // Next frame: the gunship's round is gone and a Wasp's round holds id 9.
+  const wasp = { id: 'wasp', type: 'ship', alive: true, team: 1, radius: 12, pos: { x: -30, z: 0 } };
+  const reused = { id: 9, type: 'projectile', alive: true, team: 1, ownerId: 'wasp',
+    pos: { x: 0, z: 0 }, prevPos: { x: -700 / 60, z: 0 }, vel: { x: 700, z: 0 },
+    data: { weaponId: 'wpn_pulse_laser_s', damageType: 'energy' } };
+  stampOccupantGeneration(store, reused);
+  presenter.state.entities.set('wasp', wasp);
+  presenter.state.entities.set(9, reused);
+  presenter.state.entityList[0] = reused;
+  draw(1 / 60);
+  assert.equal(presenter.bolts.limits.getY(0), SMALLEST_FIGHTER_LENGTH_WU * FIGHTER_BOLT_LENGTH_SHARE,
+    'the Wasp\'s round on the reused id draws the Wasp share, not the gunship\'s head');
+  // And the new round keeps its own latch when its firer dies.
+  presenter.state.entities.delete('wasp');
+  draw(1 / 60);
+  assert.equal(presenter.bolts.limits.getY(0), SMALLEST_FIGHTER_LENGTH_WU * FIGHTER_BOLT_LENGTH_SHARE);
+  presenter.dispose();
+});
+
+test('bolts sort on the streak centre the shader draws, not the (curr + prev) midpoint', () => {
+  const pool = new EnergyBoltPool(new THREE.Scene(), { capacity: 4 });
+  const camera = chaseCamera();
+  pool.setCamera(camera, 720);
+  pool.beginFrame();
+  const bolt = (entityId, z, prevZ, az, length, headCapLength) => ({
+    entityId, x: 0, y: 0.32, z, prevX: 0, prevY: 0.32, prevZ: prevZ, ax: 0, ay: 0, az,
+    length, width: 1, intensity: 1, variant: 0, coreR: 1, coreG: 1, coreB: 1,
+    sheathR: 1, sheathG: 1, sheathB: 1, minPixels: 0, headCapLength, headCapWidth: 3,
+  });
+  // A short swept round 6 WU beyond the origin: its 12 WU capped head reaches back to z = 0.
+  pool.writeBolt(bolt('swept', 6, 5, 1, 1, 12));
+  // An unswept 24 WU head at the origin flying at the camera (a rail spear, a motor flame) reaches
+  // 24 WU away from it: its drawn centre is at z = 12, behind the swept round's, though its
+  // (curr + prev) midpoint sits in front.
+  pool.writeBolt(bolt('spear', 0, 0, -1, 24, 24));
+  pool.commit();
+  assert.deepEqual(['spear', 'swept'].map((id) => pool.byEntity.get(id)), [0, 1],
+    'the spear, whose drawn body is farther from the camera, draws first');
+  pool.dispose();
+});
+
+test('a death replay draws heavy rounds with their authored caps and fighters with the Wasp share', () => {
+  const stage = createReplayWeaponStage(new THREE.Scene());
+  stage.begin(chaseCamera(), 1 / 60, undefined, 720);
+  // killcamStage.js writes each taped round as (index, weaponId, team, x, z, vx, vz, dt).
+  stage.write(0, 'wpn_pulse_laser_s', 1, 0, 0, 700, 0, 1 / 60);
+  stage.write(1, 'wpn_railgun_m', 1, 0, 30, 900, 0, 1 / 60);
+  stage.write(2, 'wpn_siege_lance_l', 1, 0, 60, 400, 0, 1 / 60);
+  stage.end();
+  const caps = (id) => {
+    const slot = stage.pool.byEntity.get(id);
+    return { length: stage.pool.limits.getY(slot), width: stage.pool.limits.getZ(slot) };
+  };
+  assert.deepEqual(caps(0), { length: 12, width: 3 });
+  const rail = resolveWeaponRecipe('wpn_railgun_m').flight;
+  assert.equal(caps(1).length, Math.fround(rail.dashLength), 'the rail keeps its spear in the replay');
+  const siege = resolveWeaponRecipe('wpn_siege_lance_l').flight;
+  assert.deepEqual(caps(2), { length: Math.fround(siege.dashLength), width: Math.fround(siege.width) },
+    'and the siege lance its lance');
+  stage.dispose();
 });

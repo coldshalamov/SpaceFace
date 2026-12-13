@@ -195,9 +195,13 @@ export class WeaponVfxPresenter {
     this._motorMeshes = new WeakSet();
     // The firing hull's radius per live bolt, latched at first sight: a round keeps the size it
     // was fired at when its firer dies mid-flight. Two maps swap each sync, so a retired round's
-    // entry drops out with no per-bolt bookkeeping.
+    // entry drops out with no per-bolt bookkeeping. Projectile ids recycle, so the latch also
+    // holds the occupant generation it was taken for: a new round on a reused id never inherits
+    // the old round's firer.
     this._boltFirerRadius = new Map();
     this._boltFirerRadiusNext = new Map();
+    this._boltFirerGeneration = new Map();
+    this._boltFirerGenerationNext = new Map();
     // One resolver for the whole weapon-surface pool: source slots follow the firing socket,
     // impact slots re-lift their retained target-local contact each frame.
     this._dischargePoseResolver = (slot) => this._resolveSurfacePose(slot);
@@ -732,7 +736,10 @@ export class WeaponVfxPresenter {
     const sweepStep = Number.isFinite(dt) && dt > 0 ? Math.min(dt, BOLT_SWEEP_MAX_STEP_S) : 0;
     const firerRadius = this._boltFirerRadius;
     const firerRadiusNext = this._boltFirerRadiusNext;
+    const firerGeneration = this._boltFirerGeneration;
+    const firerGenerationNext = this._boltFirerGenerationNext;
     firerRadiusNext.clear();
+    firerGenerationNext.clear();
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
@@ -795,8 +802,13 @@ export class WeaponVfxPresenter {
         ? state.entities.get(entity.ownerId)
         : null;
       const liveFirerRadius = firer && firer.alive !== false ? Number(firer.radius) : NaN;
-      const boltFirerRadius = firerRadius.get(entity.id) ?? (liveFirerRadius > 0 ? liveFirerRadius : undefined);
-      if (boltFirerRadius !== undefined) firerRadiusNext.set(entity.id, boltFirerRadius);
+      const generation = entity.occupantGeneration ?? 0;
+      const latched = firerGeneration.get(entity.id) === generation ? firerRadius.get(entity.id) : undefined;
+      const boltFirerRadius = latched ?? (liveFirerRadius > 0 ? liveFirerRadius : undefined);
+      if (boltFirerRadius !== undefined) {
+        firerRadiusNext.set(entity.id, boltFirerRadius);
+        firerGenerationNext.set(entity.id, generation);
+      }
       if (!onFrame) continue;
       if (motor) {
         const root = this._mesh(entity.id);
@@ -897,6 +909,8 @@ export class WeaponVfxPresenter {
     this._tailCount = tailCount;
     this._boltFirerRadius = firerRadiusNext;
     this._boltFirerRadiusNext = firerRadius;
+    this._boltFirerGeneration = firerGenerationNext;
+    this._boltFirerGenerationNext = firerGeneration;
     for (const [entityId] of this.ribbons.byEntity) {
       if (!_seen.has(entityId)) this.ribbons.release(entityId);
     }
