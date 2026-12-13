@@ -208,7 +208,7 @@ function hash32(str) {
 }
 
 // ----------------------------------------------------------------------------
-// Palettes (locked art direction — see design/spec3/SPEC3-F8b)
+// Palettes (locked art direction)
 // ----------------------------------------------------------------------------
 const PALETTES = {
   EMBER: {
