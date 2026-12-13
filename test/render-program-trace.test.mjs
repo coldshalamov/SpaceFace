@@ -37,7 +37,7 @@ function liveProducerPlan(t) {
   return { plan: { compileSubjects }, census };
 }
 
-test('the veil compiles one subject per census program through the live post route, all awaited', async (t) => {
+test('a standalone opening plan issues all bindings in a single render graph pass', async (t) => {
   const { plan, census } = liveProducerPlan(t);
   const table = programKeyTable({ subjects: plan.compileSubjects });
   assert.ok(census.programKeys.length > 0);
@@ -54,9 +54,9 @@ test('the veil compiles one subject per census program through the live post rou
   const receipt = await compileOpeningProgramTable(render, plan, { isActive });
   assert.equal(receipt.table, table.length);
   assert.equal(receipt.issued, calls.length);
-  assert.ok(calls.length > 0 && calls.length <= table.length, 'no more compiles than programs');
+  assert.equal(calls.length, 1);
   assert.ok(calls.every((call) => call.route === 'renderGraph' && call.options.isActive === isActive));
-  const covered = new Set(calls.flatMap((call) => programKeyTable({ subjects: [call.subject] })));
+  const covered = new Set(calls.flatMap((call) => programKeyTable({ subjects: call.subject.draws })));
   assert.deepEqual([...covered].sort(), table, 'the compiled subjects together link every table program');
 });
 

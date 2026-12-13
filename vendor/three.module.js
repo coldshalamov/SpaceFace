@@ -9,6 +9,7 @@
  * The list is an index, not the truth: before any upgrade, diff this file against pristine r184
  * three.module.js and carry every hunk forward (or retire its caller). Hunks are findable by
  * "SpaceFace", "spaceface", "_sf" and "__sf". addons/utils/WorkerPool.js is patched too (end).
+ * Flight programs: the renderer-installed factory selects the same recipe at compile and draw.
  *
  * Scene graph and matrices
  *  - Object3D.castShadow accessor, _shadowCasterRegistry, eachShadowCaster, exported
@@ -19756,6 +19757,7 @@ class WebGLRenderer {
 			const lightsStateVersion = lights.state.version;
 
 			const parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object, currentRenderState.state.lightProbeGridArray );
+			_this.spacefaceProgramFactory?.select( parameters );
 			const programCacheKey = programCache.getProgramCacheKey( parameters );
 
 			let programs = materialProperties.programs;
@@ -19805,6 +19807,8 @@ class WebGLRenderer {
 
 			if ( program !== undefined ) {
 
+				_this.spacefaceProgramFactory?.bind( parameters, materialProperties.uniforms );
+
 				// early out if program and light state is identical
 
 				if ( materialProperties.currentProgram === program && materialProperties.lightsStateVersion === lightsStateVersion ) {
@@ -19828,6 +19832,7 @@ class WebGLRenderer {
 				}
 
 				material.onBeforeCompile( parameters, _this );
+				_this.spacefaceProgramFactory?.bind( parameters );
 
 				program = programCache.acquireProgram( parameters, programCacheKey );
 				programs.set( programCacheKey, program );

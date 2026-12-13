@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { flightBindings } from './programTable.js';
+import { prepareExactShaderProgram } from './shaderLinkReporter.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { materialTextureFault } from './residencyManager.js';
@@ -15,7 +17,7 @@ import {
   proveAfterCleanDraw,
 } from './leanDrawProof.js';
 import { createBackgroundDrainDispatcher, postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
-import { programTableRepresentatives } from './programCanon.js';
+import { programKeyTable } from './programCanon.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import {
   orientationDetachedHoldActive,
@@ -621,34 +623,26 @@ async function waitForOpeningContextRebuild(loss, state, options, isTransitionCu
 
 const OPENING_PLAN_INCOMPLETE = 'OPENING_PLAN_INCOMPLETE';
 
-/**
- * The veil's program step. The closed program table (programKeyTable) is read from the opening
- * plan's live producer subjects, the same draw leaves the opening census keys; one representative
- * per table key is issued through the live render-graph post route and all are awaited together,
- * so every program the first picture's producers draw is linked before the veil lifts. Programs
- * the submission drain already linked are cache hits. Records the receipt on the load census.
- */
+// Strict submissions return the driver's table. A standalone plan (before
+// a captured picture exists) can use the same non-owning view in one issue.
 export async function compileOpeningProgramTable(render, plan, { isActive, submission } = {}) {
   // Strict submission already linked this plan through the real scene
   // target and settled the entire driver cohort. Never census it twice.
-  if (submission?.programTable && getLoadSession(render).picture.plan === plan) {
+  if (submission?.programTable) {
     getLoadSession(render).census.programTable = submission.programTable;
     return submission.programTable;
   }
   const subjects = plan && Array.isArray(plan.compileSubjects) ? plan.compileSubjects : [];
-  const { table, representatives } = programTableRepresentatives(subjects);
-  const receipt = { table: table.length, issued: 0, incomplete: 0, skipped: false };
+  const view = flightBindings(subjects, true);
+  const receipt = { table: programKeyTable({ subjects }).length, issued: 0, incomplete: 0, skipped: false };
   const camera = render && render.camera;
   const scene = render && render.scene;
-  if (!render || typeof render._compilePostRoute !== 'function' || !camera || !scene) {
+  if (!view.draws.length || !render || typeof render._compilePostRoute !== 'function' || !camera || !scene) {
     receipt.skipped = true;
   } else {
-    const issued = representatives.map((subject) => Promise.resolve(
-      render._compilePostRoute('renderGraph', subject, camera, scene, { isActive }),
-    ));
-    receipt.issued = issued.length;
-    const results = await Promise.all(issued);
-    receipt.incomplete = results.filter((result) => result && result.incomplete === true).length;
+    const result = await render._compilePostRoute('renderGraph', view, camera, scene, { isActive });
+    receipt.issued = 1;
+    receipt.incomplete = result?.incomplete ? 1 : 0;
   }
   try { getLoadSession(render).census.programTable = receipt; } catch (_) { /* receipt only */ }
   return receipt;
@@ -2478,6 +2472,44 @@ export async function waitForOpeningGpuResources(state, options = {}) {
 // the rest of the unready class.
 const TEXTURE_REFUSAL_DEADLINE_MS = 600;
 
+// One target and light census for the whole set. The patched renderer binds each
+// unique material/layout and returns every actual program, including back faces.
+// No parent edges change and no warm material clones outlive the loading session.
+export async function prepareFlightPrograms(renderer, target, camera, scene, roots, {
+  isActive, upload, yieldToMain, leavesOnly = false,
+} = {}) {
+  const view = flightBindings(roots, leavesOnly);
+  const selectedPrograms = new Set();
+  const before = renderer.info?.programs?.length || 0;
+  const links = view.draws.length
+    ? compileScenePipelinesForRenderTarget(renderer, target, view, camera, scene, {
+      isActive, skipSharedBatch: true, selectedPrograms,
+    })
+    : Promise.resolve({ skipped: false });
+  // compile() issues synchronously. Upload while the driver is linking. Settle
+  // both owners before a stale load can release their geometry or materials.
+  const [linked, uploaded] = await Promise.allSettled([links, Promise.resolve().then(upload)]);
+  if (isActive?.() === false) return { skipped: true, reason: 'superseded' };
+  if (linked.status === 'rejected') throw linked.reason;
+  if (uploaded.status === 'rejected') throw uploaded.reason;
+  const result = linked.value;
+  if (result?.skipped || result?.incomplete || result?.contextLost) {
+    const error = new Error('Flight program table could not finish: ' + (result.reason || 'links pending'));
+    if (result.contextLost) error.code = 'GPU_CONTEXT_LOST';
+    if (result.readinessTimedOut) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
+    throw error;
+  }
+  // KHR completion is distinct from LINK_STATUS. Use the reporter that owns
+  // link failure and reflection, after completion, once per selected handle.
+  let count = 0;
+  for (const program of selectedPrograms) {
+    await prepareExactShaderProgram(renderer, program, { isActive });
+    if (++count % 8 === 0) await yieldToMain?.();
+  }
+  return { skipped: false, table: selectedPrograms.size, bindings: view.draws.length,
+    materials: view.materials, issued: Math.max(0, (renderer.info?.programs?.length || 0) - before),
+    incomplete: 0, buffers: uploaded.value };
+}
 /**
  * Compile one Object3D subtree against the exact output target used by the live renderer.
  *
@@ -3033,6 +3065,10 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
       materials = renderer.compile.collectsPrograms
         ? renderer.compile(subject, camera, lightingScene, programs)
         : compileWithProgramCapture(renderer, subject, camera, lightingScene, programs);
+      if (options.selectedPrograms && renderer.compile.collectsPrograms) {
+        options.selectedPrograms.clear();
+        for (const program of programs) options.selectedPrograms.add(program);
+      }
     } catch (error) {
       fail(error);
       return;

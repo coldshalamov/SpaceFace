@@ -775,25 +775,6 @@ test('the jump cook seals unstamped instance pools inside its admission window',
     'the seal must run while liveSectorGpuAdmission is still true');
 });
 
-// Compile and touch consume programSubjects front-to-back under one shared budget, and a
-// timed-out pass used to leave first-picture leaves unwarmed in census order — their first
-// draws then created D3D11 pipeline state inside early presented frames (~78–155 ms bloomScene
-// residuals after the 772 ms link brick closed). Order the list by the opening submission plan
-// so a capped pass warms exactly the leaves the first frames will draw.
-test('the cook warms first-picture subjects before beyond-runway subjects', () => {
-  const cookStart = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async');
-  assert.ok(cookStart >= 0, 'the live cook must exist');
-  const unitsIndex = RENDERER_SOURCE.indexOf('const units = await collectAdmissionUnitsPaced(cohortSubjects,', cookStart);
-  assert.ok(unitsIndex >= 0, 'the cook admission units must exist');
-  const submit = RENDERER_SOURCE.indexOf('await admitOpeningUnitsAcrossSlices({', unitsIndex);
-  assert.ok(submit > unitsIndex);
-  const order = RENDERER_SOURCE.slice(unitsIndex, submit);
-  assert.match(order, /openingSubjects\.map\(\(subject, index\) => \[subject, index\]\)/);
-  assert.match(order, /units\.programSubjects\.sort\(/);
-  assert.match(RENDERER_SOURCE.slice(submit, submit + 220), /programSubjects: units\.programSubjects/,
-    'the shared compile and draw scheduler receives the sorted cohort');
-});
-
 // compile() never uploads vertex buffers: a live-built mesh with unuploaded geometry used to
 // attach drawable-immediately and pay its upload inside the presented bloomScene (the 129 ms
 // multi-primitive structure brick). Shared cached geometries carry the stamp from their first
@@ -846,22 +827,6 @@ test('live mesh builds hold unready geometry behind the residency latch', () => 
     'the latch must test the build for unuploaded geometry, not just its entity type');
   assert.match(before, /mode === 'flight'/,
     'the live-build latch must be scoped to flight — loading builds are sealed by the census');
-});
-
-// getLoadSession(state).picture.plan is null at cook time on KHR runners (the warmup never
-// publishes there; prepareOpeningGpuResources self-builds into a local) and stale on jump
-// cooks (it is the opening picture, not the arrival picture). The cook must census the
-// picture itself rather than read the stored manifest.
-test('the cook censuses the presented picture instead of reading the stored opening plan', () => {
-  const cookStart = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async');
-  assert.ok(cookStart >= 0, 'the live cook must exist');
-  const unitsIndex = RENDERER_SOURCE.indexOf('const units = await collectAdmissionUnitsPaced(cohortSubjects,', cookStart);
-  assert.ok(unitsIndex > cookStart, 'the cook admission units must exist');
-  const between = RENDERER_SOURCE.slice(cookStart, unitsIndex);
-  assert.match(between, /buildOpeningSubmissionPlanSteps\.call\(this\)/,
-    'the cook must census the picture it is about to present');
-  assert.doesNotMatch(between, /state\.render\.openingSubmissionPlan/,
-    'the cook must not depend on the stored opening manifest');
 });
 
 // A per-item yield to the next present cost one frame per texture and per geometry batch —

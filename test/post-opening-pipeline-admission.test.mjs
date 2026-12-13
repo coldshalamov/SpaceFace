@@ -291,7 +291,8 @@ test('same-sector F9 recook skips the opening GPU 1x1 and still cooks the live s
   assert.deepEqual(timeline, ['live-sector']);
 });
 
-test('admission queues compiles during loading and retries the starting sector after the exact plan', async () => {
+test('one live cook owns the load table and late attachments join their published work', async () => {
+  const cook = await readFile(new URL('../src/render/flightCook.js', import.meta.url), 'utf8');
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const readiness = await readFile(new URL('../src/render/pipelineReadiness.js', import.meta.url), 'utf8');
   const parts = await readFile(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
@@ -303,7 +304,9 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /live-scene-cook-owns-next-sector/);
   assert.match(renderer, /cookLiveSceneGpu/);
   assert.match(renderer, /revealSubjectForCompile/);
-  assert.match(renderer, /per-subject-touch/);
+  assert.match(renderer, /state\.render\.cookLiveSceneGpu = flightCook\.cook/);
+  assert.match(cook, /prepareFlightPrograms/);
+  assert.doesNotMatch(renderer, /live\.pendingPipelines|cook\.touchCompile|live\.postOpeningPipelines|cook\.rockPools/);
   assert.match(renderer, /prepareLiveSectorBeforeFlight/);
   assert.match(renderer, /waitForOpeningCompositionSettled/);
   assert.match(renderer, /warmupLiveFlightEffects/);
@@ -322,13 +325,10 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /firstFlightResidencyUntil = sim \+ SECTOR_ARRIVAL_PUBLISH_HOLD_SECONDS/);
   assert.match(renderer, /collectFirstFlightEffectRoots/);
   assert.match(renderer, /collectVfxGpuResidencyRoots/);
-  assert.match(renderer, /Count-0 combat pools|first and leave count-0 combat pools/);
   assert.match(renderer, /bindEnvironmentToStandardMaterials/);
   assert.match(renderer, /enqueueMissingMeshBuilds/);
   assert.match(renderer, /releaseOpeningGraphPublication/);
   assert.match(renderer, /collectPreparedAuthoredCompileRoots/);
-  assert.match(renderer, /Do not touchSubjectOnExactTarget\(scene\)/);
-  assert.match(renderer, /framebuffer\/texture feedback loop/);
   assert.match(parts, /requestOpeningCompositionUpgrades/);
   assert.match(parts, /waitForOpeningCompositionSettled/);
   assert.match(parts, /compiling !== true/);
@@ -341,17 +341,13 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /isFirstFlightCookEntity/);
   assert.match(renderer, /collectFirstFlightCookEntities/);
   assert.match(renderer, /first-flight-cook/);
-  assert.match(renderer, /firstFlightBufferRoots/);
-  assert.match(renderer, /for \(const root of firstFlightRoots\) addFirstFlightBufferRoot/);
-  assert.match(renderer, /1x1 of firstFlightRoots on F9 TDR'd Intel/);
-  assert.match(renderer, /session-recook-skip-bloom-touch/);
+  assert.match(cook, /prepareStartupGpuResidency/);
   assert.match(renderer, /SF_OpeningShadowPipelineAdmission/);
   assert.match(renderer, /collectFirstFlightLayerDrawables/);
-  assert.match(renderer, /Nearby opening ships first-drew mule\/wasp LOD0/);
-  assert.match(renderer, /collectVfxGpuResidencyRoots\(\)/);
-  assert.match(renderer, /Include count-0 and drawRange-0 effect layers/,
-    'the opening cook still walks the count-0 and drawRange-0 effect layers (comment reworded from "effect drawables")');
-  assert.match(renderer, /restLiveFlightEffectsAfterCook/);
+  assert.match(cook, /collectVfxGpuResidencyRoots/);
+  assert.match(cook, /collectFirstFlightLayerDrawables/);
+  assert.match(cook, /includeEmpty: true/);
+  assert.match(cook, /restLiveFlightEffectsAfterCook/);
   // The GPU-residency stamp lives on the residency owner now, not the deleted bloom route.
   const residency = await readFile(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
   assert.match(residency, /spacefaceGpuResident/);
@@ -392,7 +388,7 @@ test('individual exact-target touches reuse only the current cook drawable censu
   assert.equal(resolveTouchDrawableSession(null, scene, 7), null);
   assert.match(renderer, /_touchPostRoute\(POST_PROCESS_ROUTE\.GRAPH, subject, cam\.obj, scene, \{ drawableSession, \.\.\.programOptions \}\)/,
     'the exact touch passes the current cook drawable census plus the caller program options');
-  assert.match(renderer, /const restore = revealSubjectWithAncestors\(subject\);[\s\S]{0,140}touchExactTargetSubject\(subject\)/,
+  assert.match(renderer, /const restore = revealSubjectWithAncestors\(subject\);[\s\S]{0,140}touchExactTargetSubject\(subject, programOptions\)/,
     'the owner reveal/submit cancellation envelope remains in place');
   assert.match(renderer, /typeof isActive === 'function' && !isActive\(subject\)\)\) throw ownerInactiveTouchError\(\)/,
     'the exact touch still checks the source owner before drawing');

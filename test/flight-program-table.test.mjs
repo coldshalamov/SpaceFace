@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { flightProgramFactory, flightBindings } from '../src/render/programTable.js';
+import { prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
+import { makeGpuQueuePacer } from '../src/render/gpuQueuePace.js';
+import { createFlightCook } from '../src/render/flightCook.js';
+import { getLoadSession } from '../src/core/loadSession.js';
+
+test('paint and material texture switches use one surface shader and independent uniforms', () => {
+  const resolve = material => {
+    const shader = THREE.ShaderLib.physical;
+    const p = { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms),
+      shaderID: 'physical', map: !!material.map, mapUv: material.map && 'uv',
+      emissiveMap: !!material.emissiveMap, roughnessMap: false, metalnessMap: false,
+      opaque: !material.transparent, useFog: material.fog, fog: true, dithering: material.dithering,
+      premultipliedAlpha: material.premultipliedAlpha, customProgramCacheKey: material.customProgramCacheKey(),
+    };
+    flightProgramFactory.select(p);
+    material.onBeforeCompile(p);
+    flightProgramFactory.bind(p);
+    return p;
+  };
+  const plain = resolve(new THREE.MeshStandardMaterial());
+  const paint = resolve(new THREE.MeshStandardMaterial({
+    map: new THREE.Texture(), transparent: true, fog: false, dithering: true,
+  }));
+  assert.equal(plain.fragmentShader, paint.fragmentShader);
+  assert.equal(plain.vertexShader, paint.vertexShader);
+  assert.equal(plain.mapUv, paint.mapUv);
+  assert.deepEqual(plain.uniforms.sfFlightMaps.value, [0, 0, 0, 0]);
+  assert.deepEqual(paint.uniforms.sfFlightMaps.value, [1, 0, 0, 0]);
+  assert.deepEqual(plain.uniforms.sfFlightOutput.value, [1, 0, 1, 0]);
+  assert.deepEqual(paint.uniforms.sfFlightOutput.value, [0, 1, 0, 0]);
+  const oldBinding = plain.uniforms.sfFlightMaps;
+  flightProgramFactory.bind(paint, plain.uniforms);
+  assert.equal(plain.uniforms.sfFlightMaps, oldBinding);
+  assert.equal(oldBinding.value[0], 1, 'an arriving map reaches an existing binding');
+  flightProgramFactory.bind(plain, plain.uniforms);
+  assert.equal(oldBinding.value[0], 0);
+});
+
+test('shared rocks bind once per layout and retain instance colour and deformation variants', () => {
+  const scene = new THREE.Scene();
+  scene.visible = false;
+  const rock = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const pool = new THREE.InstancedMesh(rock.geometry, rock.material, 100);
+  const colored = new THREE.InstancedMesh(rock.geometry, rock.material, 1);
+  colored.setColorAt(0, new THREE.Color(0x503322));
+  const skinned = new THREE.SkinnedMesh(rock.geometry, rock.material);
+  scene.add(rock, pool, colored, skinned);
+  for (let i = 0; i < 100; i++) scene.add(rock.clone());
+  const bindings = flightBindings([scene, rock, pool]);
+  assert.equal(bindings.draws.length, 4);
+  assert.equal(bindings.materials, 1);
+  assert.equal(pool.parent, scene);
+  assert.equal(scene.visible, false);
+});
+
+function loadFixture() {
+  const renderer = {
+    domElement: new EventTarget(), info: { programs: [] },
+    properties: new WeakMap(), extensions: { get: () => ({}) },
+    getContext: () => gl, getRenderTarget: () => target, setRenderTarget: value => { target = value; },
+    compileAsync() { throw new Error('expected the KHR route'); },
+    compile(view, camera, lights, selected) {
+      calls.push(['issue', target, lights]);
+      const materials = new Set();
+      view.traverse(draw => {
+        materials.add(draw.material);
+        selected.add(program);
+      });
+      renderer.info.programs.push(program);
+      return materials;
+    },
+  };
+  const gl = { isContextLost: () => false };
+  const calls = [];
+  let target = 'screen', ready = false;
+  const program = { program: {}, isReady: () => ready, getUniforms() {
+    assert.equal(ready, true);
+    calls.push(['reflect']);
+  } };
+  renderer.compile.collectsPrograms = true;
+  return { renderer, calls, release() { ready = true; } };
+}
+
+test('one real-target issue overlaps uploads, then reflects a shared program after completion', async () => {
+  const fixture = loadFixture();
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(), new THREE.Mesh());
+  const receipt = await prepareFlightPrograms(fixture.renderer, 'flight', {}, scene, [scene], {
+    upload() {
+      assert.equal(fixture.renderer.getRenderTarget(), 'screen');
+      fixture.calls.push(['upload']);
+      fixture.release();
+      return { textures: 3 };
+    },
+  });
+  assert.deepEqual(fixture.calls, [['issue', 'flight', scene], ['upload'], ['reflect']]);
+  assert.equal(receipt.table, 1);
+  assert.equal(receipt.bindings, 2);
+  assert.equal(receipt.buffers.textures, 3);
+});
+
+test('a lost context cannot certify a pending load', async () => {
+  const { renderer } = loadFixture();
+  await assert.rejects(prepareFlightPrograms(renderer, 'flight', {}, new THREE.Scene(), [new THREE.Mesh()], {
+    upload() { renderer.domElement.dispatchEvent(new Event('webglcontextlost')); },
+  }), error => error.code === 'GPU_CONTEXT_LOST');
+});
+
+test('the current picture is touched before pool leaves and never reads the previous sector plan', async () => {
+  const fixture = loadFixture();
+  fixture.release();
+  const state = { mode: 'loading', render: {} };
+  const scene = new THREE.Scene();
+  const picture = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  const reserve = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  scene.add(reserve, picture);
+  const owner = { state, _shadowDepthEnabled: () => false, _shadowDepthLight: () => null,
+    _renderGraph: { sceneTarget: 'flight' } };
+  const seen = [];
+  const cook = createFlightCook(owner, { state, scene, cam: { obj: {} }, renderer: fixture.renderer,
+    captureLiveSectorCookStale: () => () => false, rendererGenerationIsActive: () => true,
+    mintTouchDrawableSession: () => ({}), warmOpeningShadowPipelines: () => ({}),
+    touchExactTargetSubjects(group) {
+      seen.push(...group);
+      return { drawnLeafIds: group.map(mesh => mesh.id) };
+    },
+  });
+  getLoadSession(state).picture.plan = { compileSubjects: [reserve] };
+  const receipt = await cook.submit({
+    complete: true, firstPlayablePipelineSet: { complete: true, openingProgramKeys: [{ key: 'basic' }] },
+    drawLeaves: [{ id: picture.id }], compileSubjects: [picture],
+    programCompileSubjects: [{ programKey: 'basic', leafId: picture.id }],
+    pooledResourceSubjects: [picture, reserve],
+  });
+  assert.deepEqual(seen.map(mesh => mesh.id), [picture.id, reserve.id]);
+  assert.equal(receipt.result.touched, 2);
+  assert.equal(receipt.programTable.table, 1);
+});
+
+test('the post-opening gate joins late publishers without compiling the scene again', async () => {
+  const render = {};
+  const state = { mode: 'loading', render };
+  const load = getLoadSession(state);
+  const calls = [];
+  const cook = createFlightCook({}, { state, captureLiveSectorCookStale: () => () => false,
+    pipelineAdmissions: {
+      beginOpeningDrain() { return () => calls.push('end'); },
+      capturePending() { assert.fail('the ambient sector queue cannot block the opening'); },
+    },
+  });
+  let release;
+  const publication = new Promise(resolve => { release = resolve; });
+  const done = cook.finish([publication.then(() => calls.push('attached'))]);
+  assert.equal(cook.finish(), done);
+  await Promise.resolve();
+  assert.deepEqual(calls, []);
+  release();
+  await done;
+  assert.equal(load.promises.postOpeningPipelines, done);
+  assert.deepEqual(calls, ['attached', 'end']);
+});
+
+test('serial loading flushes asynchronously and disables pacing at reveal', async () => {
+  let hidden = true, flushes = 0;
+  const gl = { flush() { flushes++; }, finish() { assert.fail('synchronous GPU wait'); } };
+  const renderer = { getContext: () => gl, userData: { spacefaceHiddenLinkWindow: () => hidden } };
+  const pace = makeGpuQueuePacer(renderer);
+  await pace();
+  hidden = false;
+  assert.equal(makeGpuQueuePacer(renderer), null);
+  await pace();
+  assert.equal(flushes, 1);
+});
