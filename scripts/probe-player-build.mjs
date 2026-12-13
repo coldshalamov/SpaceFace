@@ -426,6 +426,16 @@ async function observeBeforeLaunch() {
 
 async function observeFlightOpening(door, beforeLaunch, captureReveal) {
   const waitingSince = performance.now();
+  // Where the wait goes: watch the loading screen's own stage label (a player-build DOM fact, no dev hook).
+  await withPlaywrightDeadline(T(5000), () => new Error('stage watcher did not install'), () => page.evaluate(() => {
+    const overlay = document.getElementById('boot-overlay');
+    const rows = window.__sfProbeStages = [{ atMs: performance.now(), stage: overlay?.dataset.loadingStage || 'launch' }];
+    if (!overlay) return;
+    new MutationObserver(() => {
+      const stage = overlay.classList.contains('hidden') ? 'revealed' : (overlay.dataset.loadingStage || 'loading');
+      if (rows[rows.length - 1].stage !== stage) rows.push({ atMs: performance.now(), stage });
+    }).observe(overlay, { attributes: true, attributeFilter: ['data-loading-stage', 'class'] });
+  })).catch(() => {});
   const domReadyMark = openingEvidence ? `spaceface:player-build:${door}:dom-ready` : null;
   let flightVeilWaitMs = null;
   try {
@@ -449,16 +459,15 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
     flightVeilWaitMs = Math.round(performance.now() - waitingSince);
     doorTimes[door + 'LaunchMs'] = flightVeilWaitMs;
     trace(`${door} flight veil lifted after ${flightVeilWaitMs} ms`);
-    // Where the wait went: the retail startup journal's stage rows (sessionStorage, no dev hook).
     try {
-      const raw = await page.evaluate(() => sessionStorage.getItem('sf:startup-journal:v1'));
-      const events = JSON.parse(raw || '{}')?.current?.events || [];
-      const t0 = events.find(e => e.event === 'game:new' || e.event === 'game:load')?.at ?? events[0]?.at;
-      if (Number.isFinite(t0)) {
-        doorTimes[door + 'Stages'] = events.map(e => ({ atS: Math.round((e.at - t0) / 100) / 10, event: e.event, id: e.id }));
-        trace(`${door} loading stages: ` + events.map(e => `${e.id || e.event}@${((e.at - t0) / 1000).toFixed(1)}s`).join(' '));
+      const rows = await page.evaluate(() => window.__sfProbeStages || []);
+      if (rows.length) {
+        const t0 = rows[0].atMs;
+        doorTimes[door + 'Stages'] = rows.map((r, k) => ({ stage: r.stage, atS: Math.round((r.atMs - t0) / 100) / 10,
+          forS: Math.round(((rows[k + 1]?.atMs ?? r.atMs) - r.atMs) / 100) / 10 }));
+        trace(`${door} loading stages: ` + doorTimes[door + 'Stages'].map(r => `${r.stage} ${r.forS}s`).join(' | '));
       }
-    } catch { /* the journal is diagnostic only */ }
+    } catch { /* stage timing is diagnostic only */ }
     if (captureReveal) await captureReveal();
   } finally {
     if (openingEvidence) {
@@ -708,7 +717,9 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
 }
 
 async function retireSwarm(fromConfirmation = false) {
-  if (!fromConfirmation) await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
+  // Keyboard activation, as a pad or keyboard pilot does it: the pause rail can still be easing in,
+  // which a pointer click reads as an unstable target for the whole timeout.
+  if (!fromConfirmation) await page.getByRole('button', { name: 'End run', exact: true }).press('Enter', { timeout: T(15000) });
   // Use the real focused hold. Release is part of the gesture: on a slow
   // frame the key-up edge can be the first chance to settle elapsed time.
   const retire = page.getByRole('button', { name: /\bRetire run$/ });
@@ -1060,7 +1071,17 @@ async function runSwarmAgainCycles() {
         await page.waitForTimeout(againFlySeconds * 1000);
         await page.keyboard.up('w');
       }
-      if (route === 'flight') await page.keyboard.press('Escape');
+      if (route === 'flight') {
+        // Same rule as the flight check: a press can land while a tip or the round card is still
+        // taking input, so press again when the pause has not answered in 3 s.
+        const endRun = page.getByRole('button', { name: 'End run', exact: true });
+        const deadline = performance.now() + T(15000);
+        for (;;) {
+          await page.keyboard.press('Escape');
+          try { await endRun.waitFor({ timeout: Math.max(1, Math.min(3000, deadline - performance.now())) }); break; }
+          catch (error) { if (performance.now() >= deadline) throw error; }
+        }
+      }
       if (route !== 'run-over') await retireSwarm(route === 'confirmation');
       record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
       stage = 'Swarm Again to control';
