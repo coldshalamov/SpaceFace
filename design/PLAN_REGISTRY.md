@@ -32,7 +32,7 @@ folder indexes.
 |---|---|---|---|
 | [`program/`](./program/README.md) | Unified Alpha + Depth pickup, verified done, remaining work, acceptance, integration | **ACTIVE — sole global status** | The finishing agent updates only its exact unit and affected roll-up rows |
 | [`program/PROGRAM_MAP.md`](./program/PROGRAM_MAP.md) and [`program/roadmap/program-queue.json`](./program/roadmap/program-queue.json) | Cross-plan routing, explicit priority, dependencies, and safe dispatch grouping | **ACTIVE DISPATCH FRONT DOOR — no completion authority** | Any finishing agent may maintain its exact row with a documented rationale; proof still projects into `program/01–05` |
-| [`program/roadmap/`](./program/roadmap/README.md) | Stable execution packet identities, dependencies, agent workflow, and collision-safe work order | **ACTIVE WORK ORDER — no completion authority** | A mutating thread records and releases its own short `NOW.md` row; proof projects into `program/01–05` |
+| [`program/roadmap/`](./program/roadmap/README.md) | Stable execution packet identities, dependencies, agent workflow, and collision-safe work order | **HISTORY** | History: its NOW.md claim rows and program/01–05 projections are retired |
 | [`program/FLEET_VISUAL_INTEGRITY.md`](./program/FLEET_VISUAL_INTEGRITY.md) | Cross-cutting proof that every live ship publishes atomically as a complete body and that sky/debris presentation remains continuous through floating-origin rebases | **ACTIVE EXECUTION PLAN — runtime continuity fix plus fleet-wide census/remediation contract** | Runtime owners close coordinate/publication defects; the ordered 3D board is `PQ-193` (`build_map.md` §13D); flyable remaster remains `PQ-050`; unused-pack fielding remains `PQ-136` |
 | `design/arcade-core/` (62 docs, unmerged — lives on `origin/arcade-core-plans`, PR #95) | Physics-first arcade loop plan program: kill economy / loot burst / vacuum pickup, style-kill taxonomy, market coherence, factory loop (claim→extractor→depot→refinery→fab) | **FUTURE — NOT RATIFIED, NOT ON MASTER** | Its `00_INVARIANTS.md` I-1 ("no far away", automatic FAIL for LOD swapping) contradicts §8.2/§8.3 shipped perf work and the PQ-130 camera ruling, so wholesale admission needs an owner decision. The four clusters named here are genuinely uncovered by PQ-133/PQ-134 (measured 2026-08-24) and are the porting candidates; VFX docs 31–39 partially overlap PQ-134 and need per-doc triage |
 | [`perf/TABLE_AUTHORITY_PLAN.md`](./perf/TABLE_AUTHORITY_PLAN.md) | 2026-09-09 independent diagnosis and implementation: glass+runway 60 Hz, ledger catch-up, Ceres measurements, four collision-safe lanes. Operator prompt [`program/TABLE_AUTHORITY_GOAL.txt`](./program/TABLE_AUTHORITY_GOAL.txt) | **ACTIVE IMPLEMENTATION PLAN — parent spawns lane subagents** | Live code and a Ceres census decide done; do not restart from “sleep 317 Rapier bodies.” Scaffolding (clocks, asteroidField, dressing, farActors) is already in-tree |
@@ -91,21 +91,11 @@ folder indexes.
 | `SUBORDINATE EVIDENCE` | Detailed receipts/check history; cannot promote global completion. |
 | `HISTORY` | Useful provenance or superseded reasoning; not an implementation instruction. |
 
-## Updating status without drift
+## Updating status
 
-1. Deduplicate an outcome against live code, Alpha/Depth scope, and `program/roadmap/**`. If mapped,
-   update that packet. If unmapped, retain it in `program/06_RETAINED_FUTURE_BACKLOG.md` until a
-   bounded task is shaped with a stable roadmap ID and projected into `program/02_REMAINING_WORK.md`.
-2. Select one bounded READY packet. Add a short `program/NOW.md` row only when mutation starts, with
-   exact paths, focused commands, and terminal proof; remove it when mutation stops.
-3. Update the owning feature/packet/chunk ledger with exact code, check, public-route, evidence, and
-   git identity.
-4. Write the exact packet receipt and a plain `DONE` or `NOT DONE` result.
-5. The finishing agent updates `program/01_VERIFIED_DONE.md`, `program/02_REMAINING_WORK.md`, and
-   `program/03_LIVE_ACCEPTANCE_MATRIX.md` together.
-6. Update `program/04_WORKTREE_AND_INTEGRATION.md` if recoverability changed.
-7. Treat clean-wave counts as conditional unless a controller record explicitly adopts
-   `production/01_BUILD_PROGRAM.md` for the named release run.
+Work is assigned and tracked in `plans/first-hour/fh2-jobs.json`, and a job is landed by its commit tag
+(`node plans/first-hour/fh2-status.mjs`). The older process this section described (NOW.md claim rows, packet
+ledgers, projections into `program/01–05`) is retired.
 
 This registry describes document roles, not implementation truth. When it disagrees with current
 checks, runtime routes, or git, fix the registry in the same pass.
