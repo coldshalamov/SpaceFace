@@ -1,3 +1,4 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { CERES_CAUSAL_CHAIN_EVENT } from '../contracts/trafficEvents.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { MAX_PER_SECTOR, CORE_MIN_TRAFFIC, priorityCourierServiceForSector,
@@ -3711,7 +3712,7 @@ export const traffic = {
 
   _sectorStations() {
     const index = this.state.entityIndex;
-    if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.dockStations)) {
+    if (entityIndexMarked(index) && Array.isArray(index.dockStations)) {
       return index.dockStations;
     }
     const out = this._stationScratch || (this._stationScratch = []);
@@ -4644,7 +4645,7 @@ export const traffic = {
     // through to the same reseeding entity walk either way — so copying the whole map into a
     // scratch Map every tick buys nothing once byWorldRecordId is the source.
     const liveWorldRecordMap = anyWorldSiteRoute
-      && state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1 === true
+      && entityIndexMarked(state.entityIndex)
       && state.entityIndex.ready === true
       && state.entityIndex.byWorldRecordId instanceof Map
       ? state.entityIndex.byWorldRecordId : null;
@@ -5214,7 +5215,7 @@ export function entityWithWorldRecord(state, worldRecordId) {
 function buildWorldRecordIndex(state, into) {
   into.clear();
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true
+  if (entityIndexMarked(index) && index.ready === true
     && index.byWorldRecordId instanceof Map) {
     for (const [worldRecordId, entity] of index.byWorldRecordId) {
       if (entity && entity.alive !== false) into.set(worldRecordId, entity);
