@@ -241,6 +241,12 @@ export function bindFlightProgram(p, existing, sourceKey) {
   // Changing a decal or a material's blend policy can now hit its old key.
   // Keep the uniform objects (and Three's upload list) valid on that hit.
   if (existing) {
+    // Three reselects the program on light changes and alternate draws.
+    // Preserve the binding stamp when none of the four switch rows moved.
+    if (sameRow(existing.sfFlightPass.value, p.flightPass)
+        && sameRow(existing.sfFlightMaps.value, p.flightMaps)
+        && sameRow(existing.sfFlightOutput.value, p.flightOutput)
+        && sameRow(existing.sfFlightDetail.value, p.flightDetail)) return;
     existing.sfFlightMaps.value = p.flightMaps;
     existing.sfFlightOutput.value = p.flightOutput;
     existing.sfFlightPass.value = p.flightPass;
@@ -255,6 +261,105 @@ export function bindFlightProgram(p, existing, sourceKey) {
     if (p.uniforms[key] && !p.uniforms[key].value) p.uniforms[key].value = key === 'normalMap' ? flatNormal : white;
   }
   expandSurface(p);
+}
+
+// Both stages see the same std140 layout. Authored layout, pigment and
+// feature switches change on binding, unlike heat, frost, lighting and maps.
+// Keep those live uniforms on Three's normal path. Each row is 16 bytes.
+const materialBlock = `layout(std140) uniform SfFlightMaterial {
+  vec4 sfFlightOutput;
+  vec4 sfFlightMaps;
+  vec4 sfFlightDetail;
+  vec4 sfFlightPass;
+  vec2 sfMaterialFeatures; int sfSurfaceMode; float sfWreckGain;
+  vec3 sfPaintPigment; float sfPaintStrength;
+  vec3 sfLayoutAccent; float sfLayoutKind;
+  vec3 sfHullCenter; float sfLayoutStrength;
+  vec3 sfHullSize; float sfRockSurface;
+  vec3 sfStencilCenter; float sfStencilStrength;
+  vec3 sfStencilSize; bool sfDeckShadow;
+  vec3 sfWearCenter; float sfWearStrength;
+  vec3 sfWearSize;
+  vec3 diffuse; float opacity;
+  vec3 emissive; float roughness;
+  float metalness; float clearcoat; float clearcoatRoughness; float ior;
+};
+`;
+const blockFields = new Set([...materialBlock.matchAll(/(\w+);/g)].map(m => m[1]));
+function useMaterialBlock(shader) {
+  return materialBlock + shader.replace(/uniform\s+\w+\s+(\w+)\s*;/g,
+    (declaration, name) => blockFields.has(name) ? '' : declaration);
+}
+
+function sameRow(a, b) {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
+}
+
+function writeVector(data, index, uniform) {
+  const v = uniform?.value;
+  if (v) v.toArray(data, index);
+  else data[index] = data[index + 1] = data[index + 2] = 0;
+}
+
+// The binding token belongs to one material, including its output target
+// and layout. Three's material.version alone does not cover a target change.
+function writeMaterialBlock(block, material, u) {
+  const data = block.data;
+  const token = u.sfFlightPass.value;
+  const changed = block.token !== token || block.version !== material.version;
+  if (changed) {
+    block.token = token;
+    block.version = material.version;
+    data.set(u.sfFlightOutput.value, 0);
+    data.set(u.sfFlightMaps.value, 4);
+    data.set(u.sfFlightDetail.value, 8);
+    data.set(token, 12);
+    data[16] = u.sfMaterialFeatures?.value[0] || 0;
+    data[17] = u.sfMaterialFeatures?.value[1] || 0;
+    block.ints[18] = u.sfSurfaceMode?.value || 0;
+    data[19] = u.sfWreckGain?.value || 0;
+    writeVector(data, 20, u.sfPaintPigment);
+    data[23] = u.sfPaintStrength?.value || 0;
+    writeVector(data, 24, u.sfLayoutAccent);
+    data[27] = u.sfLayoutKind?.value || 0;
+    writeVector(data, 28, u.sfHullCenter);
+    data[31] = u.sfLayoutStrength?.value || 0;
+    writeVector(data, 32, u.sfHullSize);
+    data[35] = u.sfRockSurface?.value || 0;
+    writeVector(data, 36, u.sfStencilCenter);
+    data[39] = u.sfStencilStrength?.value || 0;
+    writeVector(data, 40, u.sfStencilSize);
+    block.ints[43] = +!!u.sfDeckShadow?.value;
+    writeVector(data, 44, u.sfWearCenter);
+    data[47] = u.sfWearStrength?.value || 0;
+    writeVector(data, 48, u.sfWearSize);
+  }
+
+  // These author-facing values animate without material.needsUpdate.
+  // Compare their scalar inputs at native JS precision, before packing.
+  const c = material.color, e = material.emissive;
+  if (!changed && block.r === c.r && block.g === c.g && block.b === c.b
+      && block.opacity === material.opacity && block.er === e?.r && block.eg === e?.g
+      && block.eb === e?.b && block.intensity === material.emissiveIntensity
+      && block.roughness === material.roughness && block.metalness === material.metalness
+      && block.coat === material.clearcoat && block.coatRoughness === material.clearcoatRoughness
+      && block.ior === material.ior) return false;
+  data[52] = block.r = c.r;
+  data[53] = block.g = c.g;
+  data[54] = block.b = c.b;
+  data[55] = block.opacity = material.opacity;
+  if (e) {
+    const intensity = block.intensity = material.emissiveIntensity;
+    data[56] = (block.er = e.r) * intensity;
+    data[57] = (block.eg = e.g) * intensity;
+    data[58] = (block.eb = e.b) * intensity;
+  }
+  data[59] = (block.roughness = material.roughness) ?? 1;
+  data[60] = (block.metalness = material.metalness) ?? 0;
+  data[61] = (block.coat = material.clearcoat) ?? 0;
+  data[62] = (block.coatRoughness = material.clearcoatRoughness) ?? 0;
+  data[63] = (block.ior = material.ior) ?? 1.5;
+  return true;
 }
 
 function expandSurface(p) {
@@ -328,6 +433,11 @@ uniform vec4 sfFlightPass;
     .replace('#include <metalnessmap_fragment>',
       'float metalnessFactor = metalness;\n#ifdef USE_METALNESSMAP\n' +
       'if (sfFlightMaps.w > 0.5) metalnessFactor *= texture2D(metalnessMap, vMetalnessMapUv).b;\n#endif\n');
+  if (p.flightSurface || p.surface) {
+    p.flightMaterialBlock = true;
+    p.vertexShader = useMaterialBlock(p.vertexShader);
+    p.fragmentShader = useMaterialBlock(p.fragmentShader);
+  }
 }
 
 function gated(chunk, flag) {
@@ -404,5 +514,7 @@ export const flightProgramFactory = Object.freeze({
   declaredPrograms,
   select: selectFlightProgram,
   bind: bindFlightProgram,
+  materialFloats: 64,
+  writeMaterialBlock,
   sourceParameters,
 });

@@ -174,6 +174,41 @@ test('after the first observation, only the unlinked variant misses the draw, in
   renderer.dispose();
 });
 
+test('folded hulls switch buffers without uploading static state again and keep live paint', () => {
+  const { canvas, context } = createContext();
+  const writes = [], binds = [], releases = [];
+  context.getUniformBlockIndex = () => 0;
+  context.bindBufferBase = (target, point, buffer) => binds.push(buffer);
+  context.bufferData = (target, data) => { if (target === context.UNIFORM_BUFFER) writes.push(data.slice()); };
+  context.bufferSubData = (target, offset, data) => { if (target === context.UNIFORM_BUFFER) writes.push(data.slice()); };
+  context.deleteBuffer = buffer => releases.push(buffer);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const scene = new THREE.Scene();
+  const geometry = new THREE.PlaneGeometry();
+  const a = new THREE.MeshStandardMaterial({ color: 0xff0000 });
+  const b = new THREE.MeshStandardMaterial({ color: 0x0000ff });
+  scene.add(new THREE.Mesh(geometry, a), new THREE.Mesh(geometry, b));
+  renderer.render(scene, camera);
+  renderer.render(scene, camera);
+  assert.equal(writes.length, 2);
+  assert.deepEqual([...writes[0].slice(52, 56)], [1, 0, 0, 1]);
+  assert.deepEqual([...writes[1].slice(52, 56)], [0, 0, 1, 1]);
+  assert.equal(binds.length, 4);
+  assert.deepEqual(binds.slice(2), binds.slice(0, 2));
+  b.color.setHex(0x00ff00);
+  b.opacity = 0.5;
+  renderer.render(scene, camera);
+  assert.equal(writes.length, 3);
+  assert.deepEqual([...writes[2].slice(52, 56)], [0, 1, 0, 0.5]);
+  a.dispose();
+  assert.ok(releases.includes(binds[0]));
+  renderer.dispose();
+  assert.ok(releases.includes(binds[1]));
+});
+
 test('opening variants compile each shared stage once per context and still link each distinct pair', () => {
   const { canvas, context } = createContext();
   const compiled = [], deleted = [];
@@ -285,6 +320,49 @@ test('dead shared wrapper converges on one offscreen program', () => {
     parked.material.dispose(); parkedAlias.material.dispose();
     geometry.dispose();
   }
+});
+
+test('a rigid assembly uses one bound and one draw, retaining live visibility and a moved root', () => {
+  const { canvas, context, draws } = createContext();
+  const counts = [];
+  context.drawElementsInstanced = (...args) => counts.push(args.at(-1));
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const assembly = new THREE.Group();
+  const geometry = new THREE.PlaneGeometry(0.2, 0.2);
+  const material = new THREE.MeshBasicMaterial();
+  for (let i = 0; i < 4; i++) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.x = i / 4;
+    assembly.add(mesh);
+  }
+  scene.add(assembly);
+  freezeStaticChildMatrices(assembly);
+  const guard = createUnreadyDrawableGuard(renderer, { isRevealed: () => true, disarmOnSettle: true });
+  const draw = () => {
+    guard.hide(scene);
+    try { renderer.render(scene, camera); } finally { guard.restore(); }
+  };
+  const leaf = assembly.children[2];
+  assert.equal(leaf.matrixWorldAutoUpdate, false);
+  draw();
+  assert.deepEqual(counts, [4]);
+  assert.equal(draws.length, 0);
+  assembly.position.x = 90;
+  draw();
+  assert.deepEqual(counts, [4], 'the whole assembly is outside the frustum');
+  assert.equal(leaf.getWorldPosition(new THREE.Vector3()).x, 90.5);
+  assembly.position.x = 0;
+  leaf.visible = false;
+  draw();
+  assert.equal(draws.length, 3);
+  leaf.visible = true;
+  leaf.position.x = 100;
+  leaf.updateMatrix();
+  draw();
+  assert.equal(draws.length, 6, 'editing a plate retires the stale aggregate and copy matrices');
+  renderer.dispose();
 });
 
 test('ordinary projection retains fifty rows across append and repairs a swapped resource in place', async () => {

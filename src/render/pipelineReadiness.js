@@ -3489,6 +3489,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
         if (orientation) scene.traverseVisible(hideDetachedGeometry);
       } else {
         disarmPresentedDrawGuard(renderer);
+        renderer.__sfRawFlightScene = scene;
       }
       return;
     }
@@ -3768,6 +3769,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
   function restoreUnreadySceneDrawables() {
     admissionTarget = null;
     if (renderer) {
+      renderer.__sfRawFlightScene = null;
       renderer.__sfUnreadyDrawGuardDepth = Math.max(0, (renderer.__sfUnreadyDrawGuardDepth || 0) - 1);
       if (renderer.__sfUnreadyDrawGuardDepth === 0) renderer.__sfPresentedPass = false;
       if (leanPassesOn && leanSceneStack.length) renderer.__sfLeanPresentedScene = leanSceneStack.pop();

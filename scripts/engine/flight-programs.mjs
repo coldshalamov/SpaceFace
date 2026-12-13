@@ -6,12 +6,17 @@ import { spacefaceProgramSourceKey } from '../../vendor/three.module.js';
 function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   const has = key => u.includes(key);
   if (v.includes('aStructuralPhase')) return 'radiance';
+  // Bolt strips and cables both use position/UV plus independent custom
+  // attributes. Their union needs 14 locations (WebGL2 guarantees 16).
+  if (v.includes('aBoltTopology')) return 'cable';
   if (has('uTanHalfFov')) return null;
   if (has('uPathTex') || has('uStationCount')) return 'ribbon';
   if (has('uGpTime')) return 'ballistic';
   if (has('uShellTime')) return 'shield';
   if (has('uShellArc')) return 'plume';
-  if (has('uTrailScroll')) return 'trail';
+  // Contact skids and force sheets use the same unlit projection and
+  // output paths as trails and targets, with room in each vertex layout.
+  if (has('uTrailScroll') || v.includes('attribute vec4 aSkid;')) return 'trail';
   if (has('uWeights') || has('uPaintedSky') || has('uRidge')) return 'stars';
   if (has('uCellSize')) return 'dust';
   if (has('uHaze') || has('uLightDir') || has('uAtmColor')) return 'sky';
@@ -19,7 +24,7 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   if (has('uCoreColor') || has('uColorA')) return 'jet';
   if (has('uFootprints') || has('uFloorY')) return 'deck';
   if (has('uUvScale') || has('tBloom0')) return 'composite';
-  if (has('uKlass') || has('uDpr')) return 'target';
+  if (has('uKlass') || has('uDpr') || v.includes('attribute vec4 fA;')) return 'target';
   if (has('uGrazeGain') || has('uResolution')) return 'refraction';
   if (has('uTension') || has('uKind')) return 'cable';
   if (v.includes('iPivot')) return 'action';
@@ -65,8 +70,15 @@ function compose(modes, stage) {
           declarations.set(name, decl);
           return '';
         });
-      for (const m of body.matchAll(/(?:^|\n)(?:const\s+)?(?:void|float|int|bool|[ib]?vec[234]|mat[234]|struct)\s+(\w+)\s*(?:\(|[={;])/g)) {
-        names.set(m[1], tag + m[1]);
+      // Namespace only globals. Renaming the bolt shader's block-local
+      // float "cross" throughout the file also renames earlier cross() calls.
+      let depth = 0;
+      for (const line of body.split('\n')) {
+        if (!depth) {
+          const m = /^(?:const\s+)?(?:void|float|int|bool|[ib]?vec[234]|mat[234]|struct)\s+(\w+)\s*(?:\(|[={;])/.exec(line);
+          if (m) names.set(m[1], tag + m[1]);
+        }
+        for (const brace of line.match(/[{}]/g) || []) depth += brace === '{' ? 1 : -1;
       }
       names.set('main', tag + 'main');
       const macros = Object.keys(mode.defines || {});

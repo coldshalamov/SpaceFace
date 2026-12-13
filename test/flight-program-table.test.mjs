@@ -1,16 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as THREE from 'three';
-import { flightProgramFactory, flightBindings, FLIGHT_PROGRAM_BUDGET, STOCK_PROGRAM_DEFINE } from '../src/render/programTable.js';
-import { fallBackFromFailedProgram, precompileFlightTable, prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
-import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
-import { createVisualFactory } from '../src/render/visualFactory.js';
-import { opticCellBodyMaterial } from '../src/render/opticCellPresentation.js';
-import { makeGpuQueuePacer } from '../src/render/gpuQueuePace.js';
-import { createFlightCook } from '../src/render/flightCook.js';
-import { mountWarmIslandShimmer } from '../src/render/arenaSets/spaceArenaKit.js';
-import { spacefaceProgramSourceKey } from '../vendor/three.module.js';
-import { getLoadSession } from '../src/core/loadSession.js';
+// Source identities include the expanded Three shader chunks. Use the
+// player's build even when running this file directly with node --test.
+import '../scripts/test-kit/register.mjs';
+const THREE = await import('three');
+const { flightProgramFactory, flightBindings, FLIGHT_PROGRAM_BUDGET, STOCK_PROGRAM_DEFINE } = await import('../src/render/programTable.js');
+const { fallBackFromFailedProgram, precompileFlightTable, prepareFlightPrograms } = await import('../src/render/pipelineReadiness.js');
+const { preloadRockSurfaceLibrary } = await import('../src/render/rockSurfaceLibrary.js');
+const { createVisualFactory } = await import('../src/render/visualFactory.js');
+const { opticCellBodyMaterial } = await import('../src/render/opticCellPresentation.js');
+const { makeGpuQueuePacer } = await import('../src/render/gpuQueuePace.js');
+const { createFlightCook } = await import('../src/render/flightCook.js');
+const { mountWarmIslandShimmer } = await import('../src/render/arenaSets/spaceArenaKit.js');
+const { spacefaceProgramSourceKey } = await import('../vendor/three.module.js');
+const { getLoadSession } = await import('../src/core/loadSession.js');
 
 test('paint and material texture switches use one surface shader and independent uniforms', () => {
   const resolve = material => {
@@ -141,7 +144,7 @@ test('a declared program that cannot link leaves the table and the gate releases
   assert.ok(!getLoadSession(render).veil.hardGateFailure);
 });
 
-function foldedFragment(material) {
+function foldedFragment(material, table = false) {
   // Three gives Standard and Physical materials the one 'physical' program.
   const shader = THREE.ShaderLib.physical;
   const p = { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms),
@@ -155,7 +158,13 @@ function foldedFragment(material) {
     customProgramCacheKey: material.customProgramCacheKey() };
   flightProgramFactory.select(p);
   material.onBeforeCompile(p);
-  flightProgramFactory.bind(p);
+  flightProgramFactory.bind(p, null, table ? spacefaceProgramSourceKey : undefined);
+  if (table) {
+    assert.ok(p.flightSurface, 'the decoded geology hook is part of a baked family');
+    assert.ok(flightProgramFactory.declaredPrograms().some(entry =>
+      entry.surface === p.flightSurface && entry.vertexShader === p.vertexShader
+        && entry.fragmentShader === p.fragmentShader), 'the declaration expands to the live source pair');
+  }
   assert.ok(p.flightNormals, 'the fold owns the normal begin chunk');
   const resolve = text => text.replace(/^[ \t]*#include +<([\w./]+)>/gm, (_, name) => resolve(THREE.ShaderChunk[name] ?? ''));
   return resolve(p.fragmentShader);
@@ -191,6 +200,7 @@ test('rock materials that carry their own normal map chunk fold into programs th
     const fragment = foldedFragment(material);
     assert.match(fragment, /mapN\.xy \*= normalScale \* vSfGeologyPbr\.a;\s*normal = normalize\( tbn \* mapN \)/);
     assert.deepEqual(tbnScopeErrors(fragment), [], material.name);
+    assert.deepEqual(tbnScopeErrors(foldedFragment(material, true)), [], material.name);
   }
   assert.deepEqual(tbnScopeErrors(foldedFragment(new THREE.MeshStandardMaterial({ normalMap: new THREE.Texture() }))), []);
 });

@@ -56,6 +56,8 @@ export function updatePresentedObjectMatrices(roots, force) {
         root.matrixWorldNeedsUpdate = true;
         continue;
       }
+      if (!force && root.userData?.sfMatrixFrozen && !root.matrixWorldNeedsUpdate
+          && !root.matrixAutoUpdate && root.sfOwnStaticWorld) continue;
       root.updateMatrixWorld(force);
     }
   } finally {
@@ -90,6 +92,85 @@ export function shouldFreezeStaticChild(object, root) {
   return true;
 }
 
+// The patched renderer updates fixed worlds only when a parent or the local
+// transform actually changed. Leave unpatched Three and externally managed
+// matrices (instance carriers, cameras, bones) with their existing owners.
+function freezeLocal(object) {
+  object.matrixAutoUpdate = false;
+  object.updateMatrix?.();
+  if (object.matrixWorldAutoUpdate && object.sfOwnStaticWorld
+      && !object.isSkinnedMesh && !object.isBone && !object.isInstancedMesh
+      && !object.isBatchedMesh && !object.isLOD) object.sfOwnStaticWorld();
+}
+
+const localSphere = new THREE.Sphere();
+
+// Build conservative local bounds bottom-up, once at asset admission. Only
+// collapse branches entirely composed of rigid meshes. A light, socket,
+// unbounded effect or instance pool keeps the ordinary traversal.
+function admitRigidGroup(group) {
+  if (!group.isGroup || !group.sfOwnStaticWorld) return;
+  group.sfRigidGroup?.dispose();
+  const children = group.children;
+  if (children.length < 2) return;
+  const sphere = new THREE.Sphere();
+  let copies = children.length >= 4;
+  const first = children[0];
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    if (!child.userData.sfMatrixFrozen || !child.userData.sfStaticWorld) return;
+    let bounds;
+    if (child.sfRigidGroup) {
+      bounds = child.sfRigidGroup.sphere;
+      copies = false;
+    } else {
+      const geometry = child.geometry;
+      if (!child.isMesh || child.children.length || !child.frustumCulled || child.boundingSphere !== undefined
+          || child.morphTargetInfluences || !geometry?.attributes?.position
+          || geometry.isInstancedBufferGeometry || geometry.attributes.position.usage !== THREE.StaticDrawUsage) return;
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      bounds = geometry.boundingSphere;
+      if (copies && (geometry !== first.geometry || child.material !== first.material
+          || child.renderOrder !== first.renderOrder || child.receiveShadow !== first.receiveShadow
+          || child.castShadow !== first.castShadow || child.matrix.determinant() <= 0
+          || Object.hasOwn(child, 'onBeforeRender') || Object.hasOwn(child, 'onAfterRender'))) copies = false;
+    }
+    if (!bounds || bounds.isEmpty() || !Number.isFinite(bounds.radius)) return;
+    sphere.union(localSphere.copy(bounds).applyMatrix4(child.matrix));
+  }
+  const material = first.material;
+  // No replacement of scene children. Picking, attachments, shadows, opening
+  // receipts and partial visibility continue to own the original objects.
+  let batch = null;
+  if (copies && (material?.isMeshStandardMaterial || material?.isMeshBasicMaterial)
+      && !material.transparent && !material.transmission && material.depthWrite && material.depthTest
+      && !Object.hasOwn(material, 'onBeforeRender')) {
+    batch = new THREE.InstancedMesh(first.geometry, material, children.length);
+    batch.receiveShadow = first.receiveShadow;
+    batch.renderOrder = first.renderOrder;
+    batch.boundingSphere = sphere;
+    batch.matrixWorld = group.matrixWorld;
+    batch.matrixAutoUpdate = batch.matrixWorldAutoUpdate = false;
+    for (let i = 0; i < children.length; i++) batch.setMatrixAt(i, children[i].matrix);
+  }
+  function dispose() {
+    if (group.sfRigidGroup?.dispose !== dispose) return;
+    group.sfRigidGroup = null;
+    if (batch) {
+      batch.geometry.removeEventListener('dispose', dispose);
+      group.removeEventListener('childremoved', dispose);
+      group.removeEventListener('removed', dispose);
+      batch.dispose();
+    }
+  }
+  group.sfRigidGroup = { sphere, world: new THREE.Sphere(), batch, dispose };
+  if (batch) {
+    batch.geometry.addEventListener('dispose', dispose);
+    group.addEventListener('childremoved', dispose);
+    group.addEventListener('removed', dispose);
+  }
+}
+
 // Post-order: a node is markable only when it cannot recompose (matrixAutoUpdate === false) and
 // every child is itself a fully frozen subtree. Clearing on unmarkable nodes keeps re-freezes
 // self-healing after a graft changed the shape.
@@ -100,6 +181,7 @@ function markStaticMatrixSubtrees(node) {
     if (!markStaticMatrixSubtrees(children[i])) frozen = false;
   }
   if (node.isGroup && children.length >= 4) admitCompiledProjectionGroup(node);
+  admitRigidGroup(node);
   if (node.userData) {
     if (frozen) node.userData.sfMatrixFrozen = true;
     else if (node.userData.sfMatrixFrozen) node.userData.sfMatrixFrozen = false;
@@ -129,8 +211,7 @@ export function freezeStaticChildMatrices(root) {
   let frozen = 0;
   root.traverse((object) => {
     if (!shouldFreezeStaticChild(object, root)) return;
-    object.matrixAutoUpdate = false;
-    if (typeof object.updateMatrix === 'function') object.updateMatrix();
+    freezeLocal(object);
     frozen += 1;
   });
   markStaticMatrixSubtrees(root);
@@ -151,8 +232,7 @@ export function* freezeStaticChildMatricesSteps(root) {
     const object = stack.pop();
     order.push(object);
     if (shouldFreezeStaticChild(object, root)) {
-      object.matrixAutoUpdate = false;
-      if (typeof object.updateMatrix === 'function') object.updateMatrix();
+      freezeLocal(object);
       frozen += 1;
     }
     const children = object.children || [];
@@ -166,6 +246,7 @@ export function* freezeStaticChildMatricesSteps(root) {
     let frozenSubtree = node.matrixAutoUpdate === false;
     const children = node.children || [];
     if (node.isGroup && children.length >= 4) admitCompiledProjectionGroup(node);
+    admitRigidGroup(node);
     for (let j = 0; j < children.length; j++) {
       const ud = children[j].userData;
       if (!(ud && ud.sfMatrixFrozen === true)) { frozenSubtree = false; break; }
@@ -186,8 +267,7 @@ export function* freezeStaticChildMatricesSteps(root) {
 // updateMatrix() after writing (the pose paths gate this on matrixAutoUpdate === false).
 export function freezeStaticTransformRoot(root) {
   if (!root) return;
-  root.matrixAutoUpdate = false;
-  if (typeof root.updateMatrix === 'function') root.updateMatrix();
+  freezeLocal(root);
   markStaticMatrixSubtrees(root);
   remarkStaticMatrixAncestors(root);
 }
@@ -198,8 +278,7 @@ export function freezeStaticTransformRoot(root) {
 // flags — O(degree) instead of a second whole-subtree post-order walk.
 export function freezeStaticTransformRootMarked(root) {
   if (!root) return;
-  root.matrixAutoUpdate = false;
-  if (typeof root.updateMatrix === 'function') root.updateMatrix();
+  freezeLocal(root);
   const children = root.children || [];
   let frozen = root.matrixAutoUpdate === false;
   for (let i = 0; i < children.length; i++) {
@@ -428,7 +507,7 @@ export function* updateMatrixWorldSteps(root, force) {
     if (object.matrixAutoUpdate) object.updateMatrix();
     let childForce = entryForce;
     if (object.matrixWorldNeedsUpdate || entryForce) {
-      if (object.matrixWorldAutoUpdate === true) {
+      if (object.matrixWorldAutoUpdate === true || object.userData?.sfStaticWorld === true) {
         if (!object.parent) object.matrixWorld.copy(object.matrix);
         else object.matrixWorld.multiplyMatrices(object.parent.matrixWorld, object.matrix);
       }

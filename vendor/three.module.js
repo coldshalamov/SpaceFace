@@ -244,6 +244,57 @@ function sfTransformSignatureStore( object ) {
 
 }
 
+// The asset freezer owns these local matrices. Respect explicit Three
+// world-space queries, including parent walks from sockets, between frames.
+const _sfBaseUpdateMatrix = Object3D.prototype.updateMatrix;
+const _sfBaseWorldQuery = Object3D.prototype.updateWorldMatrix;
+
+Object3D.prototype.sfOwnStaticWorld = function () {
+
+	this.matrixWorldAutoUpdate = false;
+	this.userData.sfStaticWorld = true;
+	sfTransformSignatureStore( this );
+
+};
+
+Object3D.prototype.updateMatrix = function () {
+
+	if ( this.userData.sfStaticWorld === true ) {
+
+		if ( ! this.matrixAutoUpdate && sfTransformSignatureClean( this ) ) return;
+		if ( this.matrixAutoUpdate ) {
+
+			this.userData.sfStaticWorld = false;
+			this.matrixWorldAutoUpdate = true;
+
+		} else {
+
+			sfTransformSignatureStore( this );
+
+		}
+		spacefaceUnfreezeStaticAncestors( this.parent );
+
+	}
+	_sfBaseUpdateMatrix.call( this );
+
+};
+
+Object3D.prototype.updateWorldMatrix = function ( parents, children ) {
+
+	if ( this.userData.sfStaticWorld !== true ) return _sfBaseWorldQuery.call( this, parents, children );
+	this.matrixWorldAutoUpdate = true;
+	try {
+
+		_sfBaseWorldQuery.call( this, parents, children );
+
+	} finally {
+
+		if ( this.userData.sfStaticWorld ) this.matrixWorldAutoUpdate = false;
+
+	}
+
+};
+
 Object3D.prototype.updateMatrixWorld = function ( force ) {
 
 	if ( this.matrixAutoUpdate && ( this.matrixWorldNeedsUpdate || !sfTransformSignatureClean( this ) ) ) {
@@ -255,7 +306,7 @@ Object3D.prototype.updateMatrixWorld = function ( force ) {
 
 	if ( this.matrixWorldNeedsUpdate || force ) {
 
-		if ( this.matrixWorldAutoUpdate === true ) {
+		if ( this.matrixWorldAutoUpdate === true || this.userData.sfStaticWorld === true ) {
 
 			if ( this.parent === null ) {
 
@@ -291,8 +342,12 @@ Object3D.prototype.updateMatrixWorld = function ( force ) {
 		if ( Object3D._sfPresentedMatrixPass === true && child.visible === false
 			&& !child.isCamera && !child.isLight && !child.isBone ) {
 
-			child.matrixWorldNeedsUpdate = true;
-			spacefaceUnfreezeStaticAncestors( child );
+			if ( ! child.matrixWorldNeedsUpdate || force ) {
+
+				child.matrixWorldNeedsUpdate = true;
+				spacefaceUnfreezeStaticAncestors( child, true );
+
+			}
 			continue;
 
 		}
@@ -306,11 +361,12 @@ Object3D.prototype.updateMatrixWorld = function ( force ) {
 const _sfBaseAdd = Object3D.prototype.add;
 const _sfBaseAttach = Object3D.prototype.attach;
 
-function spacefaceUnfreezeStaticAncestors( node ) {
+function spacefaceUnfreezeStaticAncestors( node, visibilityOnly = false ) {
 
 	for ( let p = node; p !== null; p = p.parent ) {
 
 		if ( p.userData.sfMatrixFrozen === true ) p.userData.sfMatrixFrozen = false;
+		if ( ! visibilityOnly && p.sfRigidGroup ) p.sfRigidGroup.dispose();
 
 	}
 
@@ -319,6 +375,8 @@ function spacefaceUnfreezeStaticAncestors( node ) {
 Object3D.prototype.add = function ( /* ...objects */ ) {
 
 	const result = _sfBaseAdd.apply( this, arguments );
+	const child = arguments[ 0 ];
+	if ( child?.parent === this && child.userData.sfStaticWorld ) child.matrixWorldNeedsUpdate = true;
 	spacefaceUnfreezeStaticAncestors( this );
 	return result;
 
@@ -6529,7 +6587,8 @@ class WebGLUniforms {
 			const info = gl.getActiveUniform( program, i ),
 				addr = gl.getUniformLocation( program, info.name );
 
-			parseUniform( info, addr, this );
+			// Block members are active uniforms without individual locations.
+			if ( addr !== null ) parseUniform( info, addr, this );
 
 		}
 
@@ -7727,6 +7786,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 		}
 
+		if ( parameters.flightMaterialBlock ) self.sfMaterialIndex = gl.getUniformBlockIndex( program, 'SfFlightMaterial' );
 		cachedUniforms = new WebGLUniforms( gl, program );
 		cachedAttributes = fetchAttributeLocations( gl, program );
 		self.sfAwaitingLink = false;
@@ -16365,6 +16425,59 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 	const maxBindingPoints = gl.getParameter( gl.MAX_UNIFORM_BUFFER_BINDINGS ); // binding points are global whereas block indices are per shader program
 
+	// Flight materials share one binding point, never one per hull. Each
+	// buffer belongs to the material properties of this WebGL context.
+	let flightPoint, boundFlightBuffer;
+	const flightBuffers = new Set();
+
+	function bindFlightMaterial( factory, program, material, properties ) {
+
+		if ( flightPoint === undefined ) flightPoint = allocateBindingPointIndex();
+		if ( ! program.sfMaterialBound ) {
+
+			gl.uniformBlockBinding( program.program, program.sfMaterialIndex, flightPoint );
+			program.sfMaterialBound = true;
+
+		}
+
+		let block = properties.sfMaterialBlock;
+		if ( ! block ) {
+
+			const data = new Float32Array( factory.materialFloats );
+			block = properties.sfMaterialBlock = { data, ints: new Int32Array( data.buffer ), buffer: gl.createBuffer() };
+			flightBuffers.add( block.buffer );
+			factory.writeMaterialBlock( block, material, properties.uniforms );
+			gl.bindBuffer( gl.UNIFORM_BUFFER, block.buffer );
+			gl.bufferData( gl.UNIFORM_BUFFER, data, gl.DYNAMIC_DRAW );
+			info.spacefaceSubmission?.( 'bufferUploads' );
+
+		} else if ( factory.writeMaterialBlock( block, material, properties.uniforms ) ) {
+
+			gl.bindBuffer( gl.UNIFORM_BUFFER, block.buffer );
+			gl.bufferSubData( gl.UNIFORM_BUFFER, 0, block.data );
+
+		}
+
+		if ( boundFlightBuffer !== block.buffer ) {
+
+			gl.bindBufferBase( gl.UNIFORM_BUFFER, flightPoint, block.buffer );
+			boundFlightBuffer = block.buffer;
+
+		}
+
+	}
+
+	function releaseFlightMaterial( block ) {
+
+		if ( block && flightBuffers.delete( block.buffer ) ) {
+
+			gl.deleteBuffer( block.buffer );
+			if ( boundFlightBuffer === block.buffer ) boundFlightBuffer = null;
+
+		}
+
+	}
+
 	function bind( uniformsGroup, program ) {
 
 		const webglProgram = program.program;
@@ -16749,6 +16862,9 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 		}
 
+		for ( const buffer of flightBuffers ) gl.deleteBuffer( buffer );
+		flightBuffers.clear();
+		boundFlightBuffer = flightPoint = undefined;
 		allocatedBindingPoints = [];
 		buffers = {};
 		updateList = {};
@@ -16758,6 +16874,7 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 	return {
 
 		bind: bind,
+		bindFlightMaterial, releaseFlightMaterial,
 		update: update,
 
 		dispose: dispose
@@ -18034,6 +18151,7 @@ class WebGLRenderer {
 
 		function deallocateMaterial( material ) {
 
+			uniformsGroups.releaseFlightMaterial( properties.get( material ).sfMaterialBlock );
 			releaseMaterialProgramReferences( material );
 
 			properties.remove( material );
@@ -19404,11 +19522,11 @@ class WebGLRenderer {
 
 		}
 
-		function projectMesh( object, groupOrder, sortObjects, admittedMaterial ) {
+		function projectMesh( object, groupOrder, sortObjects, admittedMaterial, covered ) {
 
 			// Empty instance pools can still own children. Only skip their draw.
 			if ( object.isInstancedMesh === true && ! ( object.count > 0 ) ) return;
-			if ( object.frustumCulled && ! _frustum.intersectsObject( object ) ) return;
+			if ( ! covered && object.frustumCulled && ! _frustum.intersectsObject( object ) ) return;
 			const geometry = objects.update( object );
 			const material = object.material;
 			if ( sortObjects ) {
@@ -19437,9 +19555,38 @@ class WebGLRenderer {
 
 		}
 
-		function projectObject( object, camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, projectionCommands = null ) {
+		function projectCopies( batch, group, camera, groupOrder, sortObjects ) {
+
+			// The source objects retain visibility, LOD, material and layer
+			// ownership. A partial or changed set takes the normal row path.
+			const children = group.children;
+			const material = batch.material;
+			if ( children.length !== batch.count || material.transparent || material.transmission ||
+				! material.depthTest || ! material.depthWrite || Object.hasOwn( material, 'onBeforeRender' ) ) return false;
+			for ( let i = 0; i < children.length; i ++ ) {
+
+				const child = children[ i ];
+				if ( ! child.visible || ! child.layers.test( camera.layers ) || child.material !== material ||
+					child.geometry !== batch.geometry || child.renderOrder !== batch.renderOrder ||
+					child.receiveShadow !== batch.receiveShadow || child.matrixAutoUpdate ||
+					Object.hasOwn( child, 'onBeforeRender' ) || Object.hasOwn( child, 'onAfterRender' ) ) return false;
+
+			}
+			projectMesh( batch, groupOrder, sortObjects, material, true );
+			return true;
+
+		}
+
+		function projectObject( object, camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, projectionCommands = null, covered = false ) {
 
 			if ( object.visible === false ) return;
+			const rigid = exactTargetDrawables === null && object.sfRigidGroup;
+			if ( rigid && ! covered ) {
+
+				if ( ! _frustum.intersectsSphere( rigid.world.copy( rigid.sphere ).applyMatrix4( object.matrixWorld ) ) ) return;
+				covered = true;
+
+			}
 			if ( exactTargetDrawables !== null && ! exactTargetDrawables.has( object ) ) {
 
 				// Excluded drawables hide their whole branch, as in the visibility fallback.
@@ -19498,13 +19645,16 @@ class WebGLRenderer {
 
 				} else if ( object.isMesh || object.isLine || object.isPoints ) {
 
-					projectMesh( object, groupOrder, sortObjects, null );
+					projectMesh( object, groupOrder, sortObjects, null, covered );
 
 				}
 
 			}
 
 			const children = object.children;
+			if ( rigid && rigid.batch && _this.renderBufferDirect === _this.__sfUnreadyDrawGuardInner &&
+				! _this.__sfUnreadyDrawGuardDepth && _this.__sfRawFlightScene && ! _this.__sfRawFlightScene.overrideMaterial &&
+				projectCopies( rigid.batch, object, camera, groupOrder, sortObjects ) ) return;
 			const rows = exactTargetDrawables === null && object.isGroup === true
 				? object[ _sfProjectionGroupKey ] : undefined;
 			if ( rows ) {
@@ -19516,11 +19666,11 @@ class WebGLRenderer {
 						child.geometry === row.geometry && child.material === row.material ) {
 						if ( projectionCommands ) projectionCommands.metrics.projectionMeshes ++;
 						if ( child.visible !== false && child.layers.test( camera.layers ) ) {
-							projectMesh( child, groupOrder, sortObjects, row.material );
+							projectMesh( child, groupOrder, sortObjects, row.material, covered );
 						}
 					} else {
 						if ( row?.object === child && child.parent === object ) rows.rebind( object, i, child );
-						projectObject( child, camera, groupOrder, sortObjects, null, false, projectionCommands );
+						projectObject( child, camera, groupOrder, sortObjects, null, false, projectionCommands, covered );
 					}
 				}
 				return;
@@ -19528,7 +19678,7 @@ class WebGLRenderer {
 
 			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
-				projectObject( children[ i ], camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, projectionCommands );
+				projectObject( children[ i ], camera, groupOrder, sortObjects, exactTargetDrawables, pruneBranches, projectionCommands, covered );
 
 			}
 
@@ -20447,6 +20597,12 @@ class WebGLRenderer {
 			if ( m_uniforms.dfgLUT !== undefined ) {
 
 				m_uniforms.dfgLUT.value = getDFGLUT();
+
+			}
+
+			if ( program.sfMaterialIndex !== undefined && ( refreshMaterial || needsProgramChange ) ) {
+
+				uniformsGroups.bindFlightMaterial( _this.spacefaceProgramFactory, program, material, materialProperties );
 
 			}
 

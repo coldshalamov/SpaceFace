@@ -233,8 +233,10 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
     page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
     const gpuErrors = new Set();
     if (flags.familySource) {
+      // The route runs after the page flags have been stripped for transfer.
+      const body = flags.familySource;
       await page.route('**/src/render/flightPrograms.generated.js*', route =>
-        route.fulfill({ contentType: 'text/javascript', body: flags.familySource }));
+        route.fulfill({ contentType: 'text/javascript', body }));
       flags = { ...flags };
       delete flags.familySource;
     }
