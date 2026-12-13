@@ -58,6 +58,21 @@ const AGY = join(HOME, 'AppData', 'Local', 'agy', 'bin', 'agy.exe');
 const CURSOR = join(HOME, 'AppData', 'Local', 'cursor-agent', 'cursor-agent.cmd');
 const MUSE = join(HOME, 'AppData', 'Local', 'Programs', 'muse', 'muse.cmd');
 const CODEX_JS = join(HOME, 'AppData', 'Roaming', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+// Owner 12-13: GPT-6.3 Astra needs the newer Codex the desktop app ships (0.177+); the npm shim (0.167) rejects it.
+// Use the newest installed desktop codex.exe for every Codex backend, falling back to the npm shim.
+function desktopCodexExe() {
+  try {
+    const root = 'C:\\Program Files\\WindowsApps';
+    const dirs = readdirSync(root).filter((d) => /^OpenAI\.Codex_[0-9.]+_x64__/.test(d)).sort((a, b) => {
+      const v = (s) => s.split('_')[1].split('.').map(Number);
+      const [x, y] = [v(a), v(b)];
+      for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+      return 0;
+    });
+    for (const d of dirs) { const exe = join(root, d, 'app', 'resources', 'codex.exe'); if (existsSync(exe)) return exe; }
+  } catch { /* WindowsApps not listable: use the npm shim */ }
+  return null;
+}
 function astraModel() { try { const m = readFileSync(join(REPO, '.devshots', 'fleet', 'astra-model.txt'), 'utf8').trim(); if (m) return m; } catch { /* not found yet */ } return 'gpt-6.3-astra'; }
 
 const args = process.argv.slice(2);
@@ -282,7 +297,12 @@ if (devin) {
   // the shared checkout rather than creating worktrees, with exact file ownership doing collision control.
   cmd = process.execPath;
   const sandbox = 'danger-full-access'; // 12-10: Windows workspace-write falls back to read-only and the worker cannot read or write the checkout
-  cmdArgs = [CODEX_JS, 'exec', '--ignore-user-config', '-m', backend === 'astra' ? astraModel() : backend === 'terra' ? 'gpt-6.1-terra' : 'gpt-6.2-sol', '-c', 'model_reasoning_effort="high"', '-s', sandbox, '-C', REPO, '-'];
+  // Owner 12-13: Astra runs at xhigh (the highest real tier). `--effort=<level>` overrides for any Codex backend.
+  const effortArg = (args.find((a) => a.startsWith('--effort=')) || '').split('=')[1];
+  const effort = effortArg || (backend === 'astra' ? 'xhigh' : 'high');
+  const codexExe = desktopCodexExe();
+  const codexArgs = ['exec', '--ignore-user-config', '-m', backend === 'astra' ? astraModel() : backend === 'terra' ? 'gpt-6.1-terra' : 'gpt-6.2-sol', '-c', `model_reasoning_effort="${effort}"`, '-s', sandbox, '-C', REPO, '-'];
+  if (codexExe) { cmd = codexExe; cmdArgs = codexArgs; } else { cmdArgs = [CODEX_JS, ...codexArgs]; }
 } else if (backend === 'flash') {
   cmd = AGY;
   // 2026-12-06: agy retired Gemini 3.8 Flash; Gemini 4 Carbon High is its fast tier now.
