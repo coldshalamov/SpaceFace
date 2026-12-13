@@ -157,7 +157,6 @@ function admitRigidGroup(group) {
     if (group.sfRigidGroup?.dispose !== dispose) return;
     group.sfRigidGroup = null;
     if (batch) {
-      batch.geometry.removeEventListener('dispose', dispose);
       group.removeEventListener('childremoved', dispose);
       group.removeEventListener('removed', dispose);
       batch.dispose();
@@ -165,7 +164,6 @@ function admitRigidGroup(group) {
   }
   group.sfRigidGroup = { sphere, world: new THREE.Sphere(), batch, dispose };
   if (batch) {
-    batch.geometry.addEventListener('dispose', dispose);
     group.addEventListener('childremoved', dispose);
     group.addEventListener('removed', dispose);
   }

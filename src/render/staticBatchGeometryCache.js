@@ -134,6 +134,10 @@ export function retainStaticBatchGeometryForObject(object) {
   return true;
 }
 export function releaseStaticBatchGeometryForObject(object) {
+  // Both the live renderer and the detached asset teardown walk hit this
+  // boundary. The per-owner instance buffer dies with the assembly, even
+  // when its geometry is shared and only the outer hull gets 'removed'.
+  object?.sfRigidGroup?.dispose();
   const release = object && objectLeases.get(object);
   if (!release) return false;
   objectLeases.delete(object);

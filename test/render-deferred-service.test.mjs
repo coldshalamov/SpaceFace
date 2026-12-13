@@ -78,6 +78,10 @@ test('a repeated settled pose keeps its camera until the zoom or the worker pict
     sequence: 3, packCount: 2, presentedTimeS: 6, leadTimeS: 6, sample() { return 1; },
   };
   owner.syncEntityViews = () => {};
+  owner._presentationWorld.allocateEntity({
+    id: 2, alive: true, type: 'asteroid', radius: 7, pos: { x: 18000, z: 0 },
+  }, 1);
+  assert.ok(owner._presentationWorld.dirtyCount > 0, 'an unbound rock still awaits its mesh');
   const pose = () => owner._posePresentedCamera(1, 1 / 60, 1 / 60, 1, false);
   pose();
   pose(); // let the lens settle

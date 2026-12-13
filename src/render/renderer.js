@@ -28205,7 +28205,9 @@ export const render = {
     pose.entry = record?.enterSerial;
     pose.mounts = this._meshesVersion;
     pose.world = this._presentationWorld;
-    pose.dirty = changed || this._presentationWorld?.dirtyCount > 0;
+    // Unbound slots can stay dirty for an entire sector. Visible changes
+    // are reported by the row sync, and new mounts advance _meshesVersion.
+    pose.dirty = changed;
     if (changed) tryPresentedCall(this, 'ship-pitch', tailShipPitch, undefined, worldFrame.dt, worldFrame.t);
     this.syncEntityViews(alpha);
     if (this.cam && typeof this.cam.follow === 'function') {

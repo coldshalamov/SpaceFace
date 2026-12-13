@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
 import { createUnreadyDrawableGuard, installFlightGpuCounters, fallBackFromFailedProgram } from '../src/render/pipelineReadiness.js';
 import { flightProgramFactory } from '../src/render/programTable.js';
+import { releaseStaticBatchGeometryForObject } from '../src/render/staticBatchGeometryCache.js';
 import { beginOpeningFirstDrawObservation } from '../src/render/residencyManager.js';
 import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 import {
@@ -362,6 +363,16 @@ test('a rigid assembly uses one bound and one draw, retaining live visibility an
   leaf.updateMatrix();
   draw();
   assert.equal(draws.length, 6, 'editing a plate retires the stale aggregate and copy matrices');
+  const hull = new THREE.Group();
+  hull.add(assembly);
+  scene.add(hull);
+  freezeStaticChildMatrices(hull);
+  let disposed = 0;
+  assembly.sfRigidGroup.batch.addEventListener('dispose', () => disposed++);
+  scene.remove(hull);
+  hull.traverse(releaseStaticBatchGeometryForObject);
+  assert.equal(disposed, 1, 'a nested batch retires with the hull, before its shared geometry');
+  assert.equal(assembly.sfRigidGroup, null);
   renderer.dispose();
 });
 
