@@ -350,19 +350,18 @@ function authoritativeCollisionIds(state) {
     || null;
 }
 
-function imminentCollisionFor(player, entity, ids) {
-  if (!player || !entity || entity.id === player.id || !player.pos || !entity.pos) return false;
+function imminentCollisionFor(pass, entity, rpx, rpz, d2) {
+  if (!pass.player?.pos || entity.id === pass.playerId || !entity.pos) return false;
+  const ids = pass.collisionIds;
   if (ids && (typeof ids.has === 'function' ? ids.has(entity.id) : Array.isArray(ids) && ids.includes(entity.id))) {
     return true;
   }
-  const rpx = finite(entity.pos.x) - finite(player.pos.x);
-  const rpz = finite(entity.pos.z) - finite(player.pos.z);
-  const radius = Math.max(0, finite(entity.radius)) + Math.max(0, finite(player.radius));
-  const d2 = rpx * rpx + rpz * rpz;
+  const radius = Math.max(0, finite(entity.radius)) + pass.playerRadius;
   const c = d2 - radius * radius;
   if (c <= 0) return true;
-  const rvx = finite(entity.vel && entity.vel.x) - finite(player.vel && player.vel.x);
-  const rvz = finite(entity.vel && entity.vel.z) - finite(player.vel && player.vel.z);
+  const vel = entity.vel;
+  const rvx = finite(vel?.x) - pass.playerVx;
+  const rvz = finite(vel?.z) - pass.playerVz;
   const a = rvx * rvx + rvz * rvz;
   if (!(a > 1e-8)) return false;
   // Reject receding/orthogonal relative motion BEFORE paying Math.sqrt(a).
@@ -1003,9 +1002,8 @@ function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
 // box separate from the prefetch disc (an off-screen ship can be in just the disc),
 // and test both hysteresis edges so an S1 exit and an S2 entry stay distinct.
 const GLASS = 1, SUBMIT = 2, PREFETCH = 4, ENTER_NEAR = 8, EXIT_NEAR = 16;
-function activityBands(pass, dx, dz, visual) {
+function activityBands(pass, dx, dz, d2, visual) {
   const x = Math.abs(dx), z = Math.abs(dz);
-  const d2 = dx * dx + dz * dz;
   const radius = pass.prefetchR + visual;
   return (x <= pass.glass.halfX + visual && z <= pass.glass.halfZ + visual ? GLASS : 0)
     | (x <= pass.submit.halfX + visual && z <= pass.submit.halfZ + visual ? SUBMIT : 0)
@@ -1029,12 +1027,13 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
   const origin = pass.origin;
   const facts = pass.facts;
   const simTime = pass.simTime;
-  const px = finite(entity.pos && entity.pos.x);
-  const pz = finite(entity.pos && entity.pos.z);
-  const dx = px - origin.x;
-  const dz = pz - origin.z;
+  const pos = entity.pos;
+  const dx = finite(pos?.x) - origin.x;
+  const dz = finite(pos?.z) - origin.z;
+  const d2 = dx * dx + dz * dz;
+  ctx.distanceSquared = pos ? d2 : Infinity;
   const visual = entityPresenceRadius(entity);
-  const bands = activityBands(pass, dx, dz, visual);
+  const bands = activityBands(pass, dx, dz, d2, visual);
   pass.dx = dx;
   pass.dz = dz;
   pass.visual = visual;
@@ -1075,7 +1074,7 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
   ctx.missionCriticalResolved = true;
   // With no collision authority the lookahead is computed from the two bodies, so this is
   // never skipped on an empty id set.
-  ctx.imminentCollision = imminentCollisionFor(pass.player, entity, pass.collisionIds);
+  ctx.imminentCollision = imminentCollisionFor(pass, entity, dx, dz, d2);
   ctx.aggregateOnly = entityType === 'ship'
     && !onGlass
     && !(bands & SUBMIT)
@@ -1125,7 +1124,8 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
   const { glass, submit, prefetchR, reach, facts } = inputs;
   const passWorldRecordBag = state.world && state.world.records && state.world.records.byId;
   const pass = runtime._classifyPass || (runtime._classifyPass = {
-    origin: null, glass: null, submit: null, prefetchR: 0, reach: 0, enter2: 0, exit2: 0,
+    origin: { x: 0, z: 0 }, playerVx: 0, playerVz: 0, playerRadius: 0,
+    glass: null, submit: null, prefetchR: 0, reach: 0, enter2: 0, exit2: 0,
     simTime: 0, facts: null, player: null, playerId: null, collisionIds: null,
     recordBag: null, currentSectorId: undefined,
     hasAggro: false, hasProjThreat: false, hasFieldDriven: false, hasPhysInterest: false,
@@ -1135,7 +1135,13 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
     dx: 0, dz: 0, visual: 0, bands: 0,
     worldRec: null, scheduledWakeDue: false,
   });
-  pass.origin = origin;
+  // One coherent pilot sample for the pass. Reading a live ColumnVec3
+  // dispatches a column lookup on every component access.
+  pass.origin.x = finite(origin.x);
+  pass.origin.z = finite(origin.z);
+  pass.playerVx = finite(player?.vel?.x);
+  pass.playerVz = finite(player?.vel?.z);
+  pass.playerRadius = Math.max(0, finite(player?.radius));
   pass.glass = glass;
   pass.submit = submit;
   pass.prefetchR = prefetchR;
@@ -1618,9 +1624,9 @@ function bodySettled(runtime, pass, rec, entity, simTime, mirror) {
   const origin = pass.origin;
   const dx = finite(pos && pos.x) - origin.x;
   const dz = finite(pos && pos.z) - origin.z;
-  if (activityBands(pass, dx, dz, rec.visual) !== rec.bands) return false;
-  if (imminentCollisionFor(pass.player, entity, pass.collisionIds)) return false;
-  return true;
+  const d2 = dx * dx + dz * dz;
+  return activityBands(pass, dx, dz, d2, rec.visual) === rec.bands
+    && !imminentCollisionFor(pass, entity, dx, dz, d2);
 }
 
 /** SF_CLASSIFY_VERIFY: re-run the full evaluation (no writes) for a settled body and compare. */
@@ -1780,11 +1786,10 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
 
   // Spawn / type-change queue: create records now so the sweep below evaluates and
   // publishes them (AI, traffic, wake and physics lanes included) on this same tick.
-  const mapGet = state.entities && typeof state.entities.get === 'function'
-    ? (id) => state.entities.get(id) : null;
+  const entities = typeof state.entities?.get === 'function' ? state.entities : null;
   for (const entity of owner.pending) {
     if (!entity || entity.alive === false || entity.id == null) continue;
-    if (mapGet && mapGet(entity.id) !== entity) continue;
+    if (entities && entities.get(entity.id) !== entity) continue;
     ownerEnsureRec(runtime, owner, entity);
     dirtyEntities.add(entity);
   }
@@ -1808,7 +1813,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
       const entity = candidates[i];
       if (!entity || entity.alive === false || entity.id == null) continue;
       if (owner.records.has(entity)) continue;
-      if (mapGet && mapGet(entity.id) !== entity) continue;
+      if (entities && entities.get(entity.id) !== entity) continue;
       ownerEnsureRec(runtime, owner, entity);
       dirtyEntities.add(entity);
     }
@@ -1826,7 +1831,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   for (const rec of owner.records.values()) {
     const entity = rec.entity;
     if (!entity || entity.alive === false || entity.id !== rec.id
-      || (mapGet && mapGet(rec.id) !== entity)) {
+      || (entities && entities.get(rec.id) !== entity)) {
       ownerRetire(runtime, owner, rec, false);
       continue;
     }

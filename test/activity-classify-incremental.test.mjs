@@ -196,6 +196,21 @@ test('retirement, a direct alive=false write and a type flip each move only thei
   assert.equal(runtime.physicsDynamics.includes(doomed), false);
 });
 
+test('the next classification sees a pilot turn into a previously quiet collision course', () => {
+  const { state, spawn } = setup();
+  const player = state.entities.get(state.playerId);
+  const ahead = spawn('asteroid', 510);
+  const abeam = spawn('asteroid', 510, { pos: { x: 510, z: 110 } });
+  const runtime = ensureActivityClassified(state);
+  assert.notEqual(bucketOf(runtime, ahead.id), 'exact');
+  player.vel.x = 1000;
+  state.tick++;
+  state.simTime += 1 / 60;
+  ensureActivityClassified(state);
+  assert.equal(bucketOf(runtime, ahead.id), 'exact');
+  assert.notEqual(bucketOf(runtime, abeam.id), 'exact');
+});
+
 test('pin, wake and movement events reclassify only the body they name', () => {
   const { state, spawn } = setup();
   const runtime = ensureActivityClassified(state);

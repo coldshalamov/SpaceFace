@@ -226,7 +226,7 @@ export function resolveSimTier(entity, pins, context = {}) {
 
   const origin = context.origin;
   const pos = entity && entity.pos;
-  const dist2 = origin && pos ? hypot2(pos.x, pos.z, origin.x, origin.z) : Infinity;
+  const dist2 = context.distanceSquared ?? (origin && pos ? hypot2(pos.x, pos.z, origin.x, origin.z) : Infinity);
   const reach = Math.max(0, finite(context.physicsReachWu));
   const enter = reach + NEAR_ENTER_PAD_WU;
   const exit = reach + NEAR_EXIT_PAD_WU;
