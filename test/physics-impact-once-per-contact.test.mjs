@@ -42,12 +42,26 @@ test('live contacts and hard re-hits reach collision consequences', async () => 
       chipReceipts += receipts.filter(r => r.aId === 3 || r.bId === 3).length;
       return receipts;
     };
-    const step = () => { state.tick++; owner.step(1 / 60); system._emitSg02ContactImpacts(state); };
+    let reused = 0;
+    const pair = owner.world.contactPair.bind(owner.world);
+    const step = () => {
+      state.tick++;
+      owner.step(1 / 60);
+      const solved = owner._impactMergeRows.get(a.id)?.get(b.id)?.solved;
+      if (solved) {
+        const ar = owner.records.get(a.id), br = owner.records.get(b.id);
+        owner.world.contactPair = () => assert.fail('a second query for an already solved contact');
+        try { assert.ok(owner.hasSolverContact(ar, br)); reused++; }
+        finally { owner.world.contactPair = pair; }
+      }
+      system._emitSg02ContactImpacts(state);
+    };
     for (let i = 0; i < 60; i++) {
       writePhysicsControl(a, { source: 'test', mode: 'assisted', force: { x: 3000, y: 0, z: 0 }, maxSpeed: 100 });
       writePhysicsControl(chip, { source: 'test', mode: 'assisted', force: { x: 3000, y: 0, z: 0 }, maxSpeed: 100 });
       step();
     }
+    assert.ok(reused > 1, 'the sustained contact used the native force pass');
     assert.ok(chipReceipts > 0, 'the real chip contact produced force receipts');
     assert.equal(impacts.filter(p => p[0] === 1 && p[1] === 2).length, 1, 'quiet sustained contact emits once');
     assert.ok(impacts.some(p => p[0] === 3 || p[1] === 3), 'chip contact is admitted');

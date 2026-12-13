@@ -549,6 +549,7 @@ export class Sg02DynamicBodyOwner {
       if (manifold.numSolverContacts() < 1) return;
       const point = manifold.solverContactPoint(0);
       const s = this._contactPointScratch;
+      s.solved = true;
       s.x = finite(point && point.x, s.x);
       s.z = finite(point && point.z, s.z);
     };
@@ -1798,6 +1799,35 @@ export class Sg02DynamicBodyOwner {
     const applied = applyYawTorqueImpulse(rec, input.impulse, input);
     if (rec && rec.floorBody === true && this._floorLaw) boundFloorBodyMotion(rec);
     return applied;
+  }
+
+  // Force and solver contacts are different. A successful manifold read while
+  // locating this step's impact proves contact. Zero-force resting pairs and
+  // fallback points still need the native narrow phase to distinguish separation.
+  hasSolverContact(a, b) {
+    const row = this._impactMergeRows.get(a.entity.id)?.get(b.entity.id);
+    if (row?.solved && row.receipt.tick === this.tick &&
+        ((row.ownedA.rec === a && row.ownedB.rec === b) ||
+         (row.ownedA.rec === b && row.ownedB.rec === a))) return true;
+    let touching = false;
+    const check = manifold => { if (manifold.numSolverContacts() > 0) touching = true; };
+    // A direct lookup beats a neighborhood query for simple hulls. For a ship
+    // against a compound station, visit only neighbors of the smaller shape.
+    if (a.colliders.length === 1 && b.colliders.length === 1) {
+      this.world.contactPair(a.colliders[0], b.colliders[0], check);
+      return touching;
+    }
+    const source = a.colliders.length <= b.colliders.length ? a : b;
+    const target = source === a ? b : a;
+    for (const collider of source.colliders) {
+      this.world.contactPairsWith(collider, other => {
+        if (!touching && this._colliderOwners.get(other.handle)?.rec === target) {
+          this.world.contactPair(collider, other, check);
+        }
+      });
+      if (touching) break;
+    }
+    return touching;
   }
 
   drainContactImpacts() {
@@ -4665,9 +4695,10 @@ export class Sg02DynamicBodyOwner {
       }
     });
     for (const byB of merged.values()) {
-      for (const { receipt, ownedA, ownedB } of byB.values()) {
-        receipt.pos = this._contactImpactPoint(ownedA, ownedB);
-        receipts.push(receipt);
+      for (const row of byB.values()) {
+        row.receipt.pos = this._contactImpactPoint(row.ownedA, row.ownedB);
+        row.solved = this._contactPointScratch.solved;
+        receipts.push(row.receipt);
       }
     }
     receipts.sort((a, b) => compareIds(a.aId, b.aId) || compareIds(a.bId, b.bId));
@@ -4676,6 +4707,7 @@ export class Sg02DynamicBodyOwner {
 
   _contactImpactPoint(ownedA, ownedB) {
     const point = this._contactPointScratch;
+    point.solved = false;
     point.x = NaN;
     point.z = NaN;
     if (typeof this.world.contactPair === 'function') {

@@ -1195,19 +1195,7 @@ export const physics = {
     const contacts = this._impactContacts || (this._impactContacts = new Map());
     for (const [key, pair] of contacts) {
       const a = owner.records?.get(pair.aId), b = owner.records?.get(pair.bId);
-      let touching = false;
-      if (a === pair.a && b === pair.b) {
-        for (const ca of a.colliders) {
-          for (const cb of b.colliders) {
-            owner.world.contactPair(ca, cb, manifold => {
-              if (manifold.numSolverContacts() > 0) touching = true;
-            });
-            if (touching) break;
-          }
-          if (touching) break;
-        }
-      }
-      if (!touching) contacts.delete(key);
+      if (a !== pair.a || b !== pair.b || !owner.hasSolverContact(a, b)) contacts.delete(key);
     }
     const endpoints = this._sg02FreshImpactEndpoints || (this._sg02FreshImpactEndpoints = []);
     // Capture generations before any listener can recycle a body.
@@ -1234,7 +1222,7 @@ export const physics = {
           prior.tick = state.tick;
           if (closingSpeed < 8 || closingSpeed < previousSpeed * 1.5) continue;
         }
-        if (this._emitOneSg02Impact(state, receipt, consequences, impactProfile, a, b)) {
+        if (this._emitOneSg02Impact(state, receipt, consequences, impactProfile, a, b, key)) {
           emitted++;
           const ra = owner.records?.get(receipt.aId), rb = owner.records?.get(receipt.bId);
           if (ra && rb) contacts.set(key, { aId: receipt.aId, bId: receipt.bId, a: ra, b: rb, closingSpeed, tick: state.tick });
@@ -1246,7 +1234,7 @@ export const physics = {
   },
 
   _emitOneSg02Impact(state, receipt, consequences, impactProfile = null,
-    capturedA = null, capturedB = null) {
+    capturedA = null, capturedB = null, pairKey = null) {
     {
       let a = impactBodyForReceipt(state, receipt.aId);
       let b = impactBodyForReceipt(state, receipt.bId);
@@ -1266,6 +1254,7 @@ export const physics = {
       // receipts come through as undefined, matching the old literal's Number.isFinite checks.
       options.backend = 'rapier-dynamic';
       options.contactAdmitted = true;
+      options.pairKey = pairKey;
       options.presentationOnly = presentationOnly;
       options.impactProfile = impactProfile;
       options.aGeneration = receipt.aGeneration;
@@ -2788,8 +2777,6 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
   const trauma = traumaFromContact(dp, ctx);
   // audio/vfx/hud each used to re-derive the same `min\0max` pair string per emit to dedupe;
   // the interned key is allocated once per unordered pair and reused by every consumer.
-  const aKey = idKey(a.id);
-  const bKey = idKey(b.id);
   const payload = _impactPayload;
   payload.backend = String(options.backend || 'custom');
   if (options.contactAdmitted === true) payload.contactAdmitted = true;
@@ -2797,7 +2784,7 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
   payload.tick = Number.isFinite(options.tick) ? Math.max(0, Math.trunc(options.tick)) : Math.max(0, Math.trunc(state && state.tick || 0));
   payload.aId = a.id;
   payload.bId = b.id;
-  payload.pairKey = impactPairKeyFor(aKey, bKey);
+  payload.pairKey = options.pairKey ?? impactPairKeyFor(idKey(a.id), idKey(b.id));
   payload.dp = dp;
   payload.trauma = trauma;
   payload.impulse = finiteOrZero(impulseMag);

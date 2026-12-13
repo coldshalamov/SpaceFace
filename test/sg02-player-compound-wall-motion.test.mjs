@@ -39,6 +39,7 @@ test('a player thrusting against an authored fixed compound hull publishes actua
     player.rot = bearing;
     player.angVel = 0;
     owner.syncFromEntities([player, tanker.entity]);
+    const fixed = owner.records.get(tanker.entity.id);
     const rec = owner.records.get(player.id);
     const heading = player.rot;
     const mass = rec.spec.mass;
@@ -50,6 +51,13 @@ test('a player thrusting against an authored fixed compound hull publishes actua
       } });
       owner.step(1 / 60, 1800 + n);
       if (owner.drainContactImpacts().some(row => row.aId === player.id || row.bId === player.id)) contacts++;
+      // Compare with exhaustive narrow-phase queries including zero-force resting steps.
+      let touching = false;
+      for (const ca of rec.colliders) for (const cb of fixed.colliders) {
+        owner.world.contactPair(ca, cb, manifold => { if (manifold.numSolverContacts() > 0) touching = true; });
+      }
+      assert.equal(owner.hasSolverContact(rec, fixed), touching);
+      assert.equal(owner.hasSolverContact(fixed, rec), touching);
       const nativePos = rec.body.translation(), nativeVel = rec.body.linvel();
       assert.equal(player.pos.x, nativePos.x);
       assert.equal(player.pos.z, nativePos.z);
