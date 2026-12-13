@@ -227,7 +227,12 @@ const PAINT_FRAGMENT = /* glsl */`
     vec3 cold = pow(vec3(0.19, 0.34, 0.56), vec3(2.2));
     vec3 warm = pow(vec3(0.87, 0.62, 0.34), vec3(2.2));
     if (abs(vFamily - 1.0) < 0.5) cold = pow(vec3(0.38, 0.24, 0.16), vec3(2.2));
-    if (abs(vFamily - 3.0) < 0.5) cold = pow(vec3(0.32, 0.24, 0.53), vec3(2.2));
+    // The divided stream (Cryo's sky, the anomaly sectors) is cold through its knot: an ice-white
+    // core, never the shared amber nucleus, which read as a warm blob over the ice shelf.
+    if (abs(vFamily - 3.0) < 0.5) {
+      cold = pow(vec3(0.32, 0.24, 0.53), vec3(2.2));
+      warm = pow(vec3(0.64, 0.74, 0.92), vec3(2.2));
+    }
     vec3 colour = mix(cold, warm, smoothstep(0.15, 0.80, nucleus));
     float opacity = min(0.92, painted * vWeight * 2.2);
     if (opacity < 0.001) discard;
