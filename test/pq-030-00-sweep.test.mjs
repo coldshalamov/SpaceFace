@@ -19,7 +19,7 @@ import { mulberry32 } from '../src/core/rng.js';
 import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
-  MONOFILAMENT_CUT_INTEGRITY_COST,
+  MONOFILAMENT_CUT_LOAD,
   tetherGameplay,
 } from '../src/systems/tetherGameplay.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
@@ -206,7 +206,9 @@ test('PQ-030.00 seed 30000: taut sweep cuts the NPC tow in one pass and kicks bo
     'the crossing NPC tow must be severed in the same taut pass');
   assert.equal(h.state.combat.attachments.byId[h.npcLine.attachment.id].breakReason, 'monofilament_sweep');
   assert.equal(h.cuts.length, 1);
-  assert.equal(h.cuts[0].integrity, 1 - MONOFILAMENT_CUT_INTEGRITY_COST);
+  // The cut is paid by the blade's own line on its one load envelope, never by a hidden meter.
+  assert.equal(h.cuts[0].bladeLoad, MONOFILAMENT_CUT_LOAD, 'one taut cut loads the blade line by the authored cut load');
+  assert.equal(h.cuts[0].integrity, undefined, 'the rope carries no integrity');
 
   assert.deepEqual(motionOf(h.tug).vel, beforeTug.vel, 'the cut never writes or clamps the tug velocity');
   assert.deepEqual(motionOf(h.load).vel, beforeLoad.vel, 'the cut never writes or clamps the load velocity');
@@ -244,7 +246,7 @@ test('PQ-030.00 seed 30000: taut sweep cuts the NPC tow in one pass and kicks bo
 
   console.log(
     `PQ-030.00 SEED=${SEED} TAUT_CUT=1 TUG_DV=${tugDeltaV.toFixed(3)} LOAD_KICK=${loadKick.toFixed(3)} `
-    + `HULL=${h.tug.hull} INTEGRITY=${h.cuts[0].integrity} K=${law.k.toFixed(3)} CRUISE=${cruise} TOW_VX=${beforeTug.vel.x}`,
+    + `HULL=${h.tug.hull} BLADE_LOAD=${h.cuts[0].bladeLoad} K=${law.k.toFixed(3)} CRUISE=${cruise} TOW_VX=${beforeTug.vel.x}`,
   );
 });
 

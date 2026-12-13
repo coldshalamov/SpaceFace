@@ -12,7 +12,7 @@ import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { masslineThreats, HOSTILE_SWEEP_THREAT_KIND } from '../src/systems/masslineThreats.js';
 import {
   HOSTILE_SWEEP_BEHAVIOUR,
-  MONOFILAMENT_CUT_INTEGRITY_COST,
+  MONOFILAMENT_CUT_LOAD,
   readTautHostileSweepCrossing,
   tetherGameplay,
 } from '../src/systems/tetherGameplay.js';
@@ -222,7 +222,8 @@ test(`seed ${SEED}: leftover taut sweep cuts the player line and the observer na
   assert.equal(cuts.length, 1);
   assert.equal(cuts[0].cutterId, raider.id);
   assert.equal(cuts[0].headId, 'monofilament_sweep');
-  assert.equal(cuts[0].integrity, 1 - MONOFILAMENT_CUT_INTEGRITY_COST);
+  assert.equal(cuts[0].bladeLoad, MONOFILAMENT_CUT_LOAD, 'the cut loads the raider blade line on its one envelope');
+  assert.equal(cuts[0].integrity, undefined, 'the rope carries no integrity');
 
   const crossing = readTautHostileSweepCrossing(state, player);
   assert.ok(crossing);

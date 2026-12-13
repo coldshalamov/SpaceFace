@@ -174,7 +174,9 @@ export class NpcCableFx {
     frame.time = accessibility.animatePulse ? time : 0;
     frame.tension = load;
     frame.strain = Math.max(0, (load - 0.35) / 0.65) * accessibility.pulseScale;
-    frame.overload = (telemetry?.overloadRatio > 1 || load > 0.88) && accessibility.pulseScale > 0;
+    // Overload is the line's one load envelope (attachments.js publishes loadRatio: tension and
+    // stored blade/brace load against the rating the break uses), as the player ribbon reads it.
+    frame.overload = (Number(link.loadRatio) > 1 || load > 0.88) && accessibility.pulseScale > 0;
     frame.pulseSpeed = accessibility.animatePulse ? 2.8 + load * 1.4 : 0;
     const radiance = 1.4 * accessibility.radianceScale;
     frame.intensity = (2.2 + load * 1.7) * radiance;

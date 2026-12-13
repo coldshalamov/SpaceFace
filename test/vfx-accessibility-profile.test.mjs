@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
+import { NpcCableFx } from '../src/render/combat/npcCableFx.js';
 import {
   applyFlashAccessibility,
   flashScreenCapSize,
@@ -517,7 +520,9 @@ test('the alternate Massline ribbon applies reduced-flash HDR and reduced-motion
             state: 'active',
             ownerId: other.id,
             targetId: player.id,
-            masslineTelemetry: { tensionFraction: 0.8, overloadRatio: 1.2 },
+            masslineTelemetry: { tensionFraction: 0.8 },
+            // The line's one load envelope, as attachments.updateTelemetryAndBreak publishes it.
+            loadRatio: 1.2,
           },
         },
       },
@@ -553,6 +558,54 @@ test('the alternate Massline ribbon applies reduced-flash HDR and reduced-motion
   assert.ok(coreMaterial.uniforms.uOpacity.value < full.opacity);
   assert.equal(full.time, 12);
   assert.ok(full.pulse > 1);
+
+  // The overload lift reads the line's published envelope, not a second controller ratio.
+  state.settings.video.motionReduce = false;
+  state.settings.accessibility.flashReduce = false;
+  state.combat.attachments.byId.incoming.loadRatio = 0.5;
+  system._updateEnergyMassline(1 / 60);
+  assert.ok(coreMaterial.uniforms.uIntensity.value < full.intensity,
+    'a line back inside its rating drops the overload lift');
+});
+
+test('NPC cables pulse overload from the break authority\'s one load envelope', () => {
+  const ship = (id, x) => ({ id, type: 'ship', team: 2, alive: true, pos: { x, z: 0 }, vel: { x: 0, z: 0 },
+    rot: 0, radius: 8, mass: 20, hull: 100, hullMax: 100, flags: {}, data: {} });
+  const entityList = [ship(1, 0), ship(2, -50), ship(3, 50)];
+  const state = { mode: 'flight', tick: 60, simTime: 1, playerId: 1, entityList,
+    entities: new Map(entityList.map((e) => [e.id, e])), settings: { video: {}, accessibility: {} }, combat: null };
+  ensureCombatState(state);
+  // Measured tension stays far inside the rating, so only the envelope's stored load can overload.
+  const physics = {
+    createAttachment: (input) => ({ id: input.attachmentId, attachmentId: input.attachmentId }),
+    cutAttachment: () => true,
+    setAttachmentReel: () => true,
+    getAttachmentTelemetry: () => ({ tension: 40, impulse: 0, yank: 0, restLength: 100, distance: 100 }),
+  };
+  const attachments = createAttachmentService({ state, catalog: createCombatCatalog(),
+    helpers: { combatPhysics: physics }, bus: createBus() });
+  const made = attachments.create({ defId: 'tether_standard', ownerId: 2, targetId: 3, controlMode: 'npc_tow',
+    sourceWorld: { x: -50, y: 0, z: 0 }, targetWorld: { x: 50, y: 0, z: 0 } });
+  assert.equal(made.ok, true, made.reason);
+  const link = made.attachment;
+  const cables = new NpcCableFx(null, (x, z, out) => Object.assign(out, { x, z }), resolveMasslineAccessibilityPolicy);
+  const core = () => cables.cables[0].group.children[0].material.uniforms;
+  try {
+    attachments.addStoredLoad(link, 0.5);
+    state.tick += 1; attachments.updateTelemetryAndBreak();
+    cables.update(state);
+    assert.equal(cables.cables[0].group.visible, true);
+    assert.ok(link.loadRatio > 0.45 && link.loadRatio < 1);
+    assert.equal(core().uOverload.value, 0, 'a line inside its rating does not pulse');
+    attachments.addStoredLoad(link, 0.7);
+    state.tick += 1; attachments.updateTelemetryAndBreak();
+    cables.update(state);
+    assert.ok(link.loadRatio > 1, 'the break authority publishes the over-rating envelope');
+    assert.ok(core().uTension.value < 0.88, 'tension alone would not pulse');
+    assert.equal(core().uOverload.value, 1, 'an NPC cable over its envelope pulses the overload read');
+  } finally {
+    cables.dispose();
+  }
 });
 
 // The GPU-aged effects pool keeps the accessibility profile and the
