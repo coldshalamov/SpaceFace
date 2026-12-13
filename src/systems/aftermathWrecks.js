@@ -2402,6 +2402,9 @@ export const aftermathWrecks = {
     const existing = this._resolveBoundWreck(markerId);
     if (existing && existing.alive !== false && existing.id !== entity.id) return existing;
 
+    // Restore motion only on first adoption. An already bound body may have
+    // stopped or shed plates since its kill, even if it has no fracture mesh.
+    const bound = this._boundWreckMarkers?.get(entity) === markerId;
     const identity = this._specForMarker(marker, { atKill: true });
     entity.data = Object.assign(entity.data || {}, identity.data);
     entity.data.salvagePool = poolForMarker(marker);
@@ -2424,7 +2427,7 @@ export const aftermathWrecks = {
     // from this same spec already carries the inherited momentum and must never be overwritten.
     const vx = Number(entity.vel && entity.vel.x) || 0;
     const vz = Number(entity.vel && entity.vel.z) || 0;
-    if (!entity.data.fracturePiece && !(Math.hypot(vx, vz) > 1e-6)) {
+    if (!bound && !entity.data.fracturePiece && !entity.data.physicalBreakup && !(Math.hypot(vx, vz) > 1e-6)) {
       entity.vel.x = identity.vel.x; entity.vel.z = identity.vel.z;
       entity.angVel = identity.angVel;
       entity.mass = identity.mass;
@@ -3111,9 +3114,14 @@ export const aftermathWrecks = {
       marker.salvagePool = normalizeSalvagePool(livePool) || {};
     }
     if (entity.data?.salvageLots) marker.salvageLots = entity.data.salvageLots.filter(row => row.qty > 0);
-    if (entity.data?.fracturePiece || entity.data?.physicalBreakup) {
-      marker.physicalBreakup = true;
+    // Ordinary plates and arena shards debit the same body as a full split.
+    // Persist that debit without marking an intact hull as fully fractured.
+    const fractured = entity.data?.fracturePiece || entity.data?.physicalBreakup;
+    if (fractured || (entity.mass > 0 && entity.mass < marker.victimMass && entity.physicsBody?.mass === entity.mass)) {
       marker.victimMass = boundedVictimMass(entity.mass);
+    }
+    if (fractured) {
+      marker.physicalBreakup = true;
       marker.victimRadius = boundedVictimRadius(entity.radius);
     }
     marker.victimVel = boundedDriftVel(entity.vel);

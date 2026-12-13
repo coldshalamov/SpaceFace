@@ -11,7 +11,7 @@
 // Run: node --test test/fb-spine-back-half.test.mjs
 
 import assert from 'node:assert/strict';
-import { admitMarkedSampleYield } from './helpers/pr825-sample-admission.mjs';
+import { latchMarkedSample, feedReceivingGarden, deliverAtReceiver } from './helpers/pr825-sample-admission.mjs';
 import { installBook4Owners, completeBook4Spine, completeBook4Barn } from './helpers/pr825-book4-physical.mjs';
 import test from 'node:test';
 
@@ -31,11 +31,8 @@ import { aftermathWrecks as aftermathProto } from '../src/systems/aftermathWreck
 import { createRookBooth } from '../src/systems/rookBooth.js';
 import { rookPadPosition } from '../src/characters/rookRules.js';
 import { understoryGardens as understoryProto } from '../src/systems/faction_understory.js';
-import { UNDERSTORY_RECEIVER } from '../src/data/understoryReceiver.js';
 import { createFurnaceIntake } from '../src/systems/furnaceIntake.js';
 import { furnaceMouthGlobal } from '../src/missions/furnaceWorksite.js';
-import { isSlateCore, slateCoreLayout } from '../src/missions/slateCoreWorksite.js';
-import { hasMawReceiving, mawReceivingLayout } from '../src/missions/mawWorksite.js';
 import { materializeAlienEcology, handleAlienEcologyEvent } from '../src/systems/alienEcology.js';
 import { ALIEN_SITES } from '../src/data/alienEcology.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
@@ -215,42 +212,7 @@ function completeSpineSetPiece(h, mission) {
     const stuns = mission.params && mission.params.mawStunsNeeded;
     for (let i = 0; i < (stuns || 0); i++) hitSuppliedMawPod(h, mission, target);
 
-    const slate = isSlateCore(mission);
-    const layout = slate ? slateCoreLayout() : hasMawReceiving(mission) ? mawReceivingLayout() : null;
-    if (layout) {
-      const { state, bus, missions } = h;
-      if (slate) {
-        assert.deepEqual(state.nav.waypoint.pos, { x: target.pos.x, z: target.pos.z });
-        bus.emit('tether:latched', { sourceId: 999, targetId: target.id });
-        assert.equal(mission.params.slateCore.handled, false, 'another pilot cannot claim delivery custody');
-        assert.deepEqual(state.nav.waypoint.pos, { x: target.pos.x, z: target.pos.z });
-      }
-      const plotted = { kind: 'nav', label: 'Pilot’s chart course', pos: { x: -900, z: 1120 } };
-      if (slate) state.nav.waypoint = plotted;
-      bus.emit('tether:latched', { sourceId: state.playerId, targetId: target.id });
-      state.player.tether = { active: true, targetId: target.id };
-      if (slate) {
-        missions._ensureMissionTargets(mission);
-        assert.equal(state.nav.waypoint, plotted, 'the explicit course remains in control');
-        assert.equal(missions.trackMission(mission.id), true);
-        assert.deepEqual(state.nav.waypoint.pos, layout.receiver, 'the mission marks the real receiver when carrying the core');
-        assert.equal(state.nav.waypoint.stationId, null, 'the refinery cannot override the receiving beacon position');
-        state.player.tether = { active: false, targetId: null };
-        bus.emit('tether:detached', { ownerId: state.playerId, targetId: target.id });
-        missions._ensureMissionTargets(mission);
-        assert.deepEqual(state.nav.waypoint.pos, { x: target.pos.x, z: target.pos.z }, 'the mission marks the released core');
-      }
-      target.pos = { ...layout.receiver };
-      target.vel = { x: 0, z: 0 };
-      missions._ensureMissionTargets(mission);
-      state.player.tether = { active: false, targetId: null };
-      assert.equal(mission.status, 'completed', `${mission.storyTag} settles at its authored receiver`);
-      const receipt = slate ? mission.params.slateReceipt : mission.params.mawReceipt;
-      assert.equal(receipt?.missionId, mission.id);
-      assert.deepEqual(receipt.receiver, layout.receiver);
-      return;
-    }
-
+    if (deliverAtReceiver(h, mission, target)) return;
     let berth = [...h.state.entities.values()].find((e) => (
       e && e.type === 'station' && e.data && e.data.stationId === mission.destStationId
     ));
@@ -331,25 +293,6 @@ function deliverCinderHull(h, m) {
   assert.equal(m.status, 'completed', 'the marked hull delivered settles the Cinder board');
 }
 
-/** Book 2's Compost Run: a surviving marked hull is fed to the real authored receiver
- *  while player-tethered, so the garden owner's persisted first-growth receipt exists. */
-function feedReceivingGarden(h, m) {
-  h.understory.update(1 / 60, h.state);
-  const garden = h.state.entityList.find((e) => e.alive !== false
-    && e.data?.gardenId === UNDERSTORY_RECEIVER.gardenId);
-  assert.ok(garden, 'the real authored receiving garden is present');
-  const wreck = m.params.cinderMarkedWrecks
-    .map((ref) => h.aftermath._resolveBoundWreck(ref.markerId))
-    .find((e) => e && e.alive !== false);
-  assert.ok(wreck, 'feed one surviving actual Cinder hull, not a synthetic garden event');
-  wreck.pos = { ...garden.pos };
-  wreck.vel = { x: 0, z: 0 };
-  h.state.player.tether = { active: true, targetId: wreck.id };
-  h.understory.update(1 / 60, h.state);
-  h.state.player.tether = null;
-  assert.equal(wreck.alive, false, 'the garden actually consumed the bound hull');
-  assert.ok(garden.data.gardenFirstPlayerGrowth, 'the owner persisted the player growth receipt');
-}
 
 /** Book 2's Nest: the authored arrival admits through the encounter owner; withdrawing
  *  alive is a real outcome the owner's terminal receipt records — not a claimed event. */
@@ -431,7 +374,7 @@ function completePhysicalMission(h, mission) {
 function completeB0(h) {
   const { state, bus } = h;
   assert.equal(state.story.beatIndex, 0);
-  admitMarkedSampleYield(h);
+  latchMarkedSample(h);
   bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(state.story.beatIndex, 1, 'B0 completes on ordered mine then dock');
 }
@@ -530,7 +473,7 @@ test('FB-063: the eight-beat walk on seed 4242 advances only through authored st
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 0, 'dock before mine must not advance B0');
   assert.equal(isBeatStepsComplete(h.state, 0), false);
-  admitMarkedSampleYield(h);
+  latchMarkedSample(h);
   assert.equal(h.state.story.beatIndex, 0, 'mine without the dock step must not advance B0');
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 1);

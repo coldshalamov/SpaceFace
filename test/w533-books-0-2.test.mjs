@@ -11,7 +11,7 @@
 
 import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
-import { admitMarkedSampleYield } from './helpers/pr825-sample-admission.mjs';
+import { latchMarkedSample, feedReceivingGarden, transferElroy } from './helpers/pr825-sample-admission.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { missions as missionsProto } from '../src/systems/missions.js';
@@ -22,6 +22,7 @@ import { aftermathWrecks as aftermathProto } from '../src/systems/aftermathWreck
 import { createRookBooth } from '../src/systems/rookBooth.js';
 import { understoryGardens as understoryProto } from '../src/systems/faction_understory.js';
 import { contractClausesSystem } from '../src/systems/contractClauses.js';
+import { contest } from './helpers/black-line-contest.mjs';
 import { UNDERSTORY_RECEIVER } from '../src/data/understoryReceiver.js';
 import { encounterDirector as encounterDirectorProto } from '../src/systems/encounterDirector.js';
 import { runtime as nestRuntime } from '../src/data/encounters/705-the-nest.js';
@@ -63,7 +64,7 @@ function makeHarness(seed = 47) {
     state.factions[id] = state.factions[id] || { rep: 0 };
   }
   state.entities = state.entities || new Map();
-  state.entities.set(1, { id: 1, type: 'ship', isPlayer: true, alive: true, team: 'player', pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {}, flags: {}, hull: 100 });
+  state.entities.set(1, { id: 1, occupantGeneration: 1, type: 'ship', isPlayer: true, alive: true, team: 'player', pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {}, flags: {}, hull: 100 });
   state.entityList = [state.entities.get(1)];
   state.onboarding = { active: false, finished: true };
   if (state.settings && state.settings.gameplay) state.settings.gameplay.tutorialHints = false;
@@ -87,7 +88,7 @@ function makeHarness(seed = 47) {
     voice: { say: () => true },
     spawnEntity: (spec) => {
       const id = nextEntityId++;
-      const entity = { id, alive: true, ...spec, data: structuredClone(spec.data || {}) };
+      const entity = { id, alive: true, occupantGeneration: id, ...spec, data: structuredClone(spec.data || {}) };
       state.entities.set(id, entity);
       state.entityList.push(entity);
       return entity;
@@ -192,74 +193,31 @@ function deliverCinderHull(h, m) {
 }
 
 
-function feedReceivingGarden(h, m) {
-  // The same authored receiver exists on the ordinary Charon route without an Understory kill.
-  h.understory.update(1 / 60, h.state);
-  const garden = h.state.entityList.find(e => e.alive !== false
-    && e.data?.gardenId === UNDERSTORY_RECEIVER.gardenId);
-  assert.ok(garden, 'the real authored receiving garden is present');
-  const wreck = m.params.cinderMarkedWrecks.map(ref => h.aftermath._resolveBoundWreck(ref.markerId))
-    .find(e => e && e.alive !== false);
-  assert.ok(wreck, 'feed one surviving actual Cinder hull, not a synthetic garden event');
-  const markerId = wreck.data.markerId;
-  const credits = h.state.player.credits;
-  wreck.pos = { ...garden.pos };
-  wreck.vel = { x: 0, z: 0 };
-  h.state.player.tether = { active: true, targetId: wreck.id };
-  h.understory.update(1 / 60, h.state);
-  h.state.player.tether = null;
-  assert.equal(wreck.alive, false, 'the garden actually consumed the bound hull');
-  assert.equal(h.aftermath._markerById(markerId), null, 'the eaten canonical mass cannot reappear or sell');
-  assert.equal(garden.data.gardenStage, 2, 'the first real 16t feed visibly grows initial52 to61.6');
-  assert.equal(garden.data.gardenFirstPlayerGrowth.fedMass, 16);
-  assert.equal(h.state.player.credits, credits, 'first growth is not the separate240t payout');
-}
 
 
 console.log('w533-books-0-2');
 
 // ── BOOK ZERO: Cold Start — mine, the Skim, the Pit. ───────────────────────────
-check('B0: mine → skim scene → dock plays Cold Start in order', () => {
-  const h = makeHarness(47);
-  const { state, bus, missions } = h;
-  assert.equal(state.story.beatIndex, 0);
-  const b0 = state.missions.active.find((m) => m.storyTag === 'campaign47a:b0:recovery');
-  assert.ok(b0, 'cold-start contract installed');
-
-  admitMarkedSampleYield(h);
-  assert.equal(b0.params.sampleRecovered, true, 'sample aboard');
-  assert.equal(state.story.beatIndex, 0);
-  assert.equal(h.skimResolved.length, 0, 'skim has not fired on the spot');
-
-  // The lane beat: 8 s later the unknown vessel takes exactly the 12.4 t.
-  state.simTime = b0.params.sampleRecoveredAt + 8.1;
-  missions.update(0.016, state);
-  assert.equal(h.skimResolved.length, 1, 'story:skimResolved emitted on the lane');
-  assert.equal(h.skimResolved[0].massT, 12.4);
-  const feed = h.popups.map((p) => p.text || '').join(' ');
-  assert.ok(feed.includes('ESCORT-02 ELIMINATED'), 'kill feed runs');
-  assert.ok(feed.includes('UNKNOWN VESSEL DEPARTED'), 'unknown vessel departs');
-  assert.ok(feed.includes('12.4'), 'strain gauge reads the true mass');
-  // The ambush site keeps its escort wrecks.
-  const wrecks = state.entityList.filter((e) => e.data && e.data.contract47aSkim === true);
-  assert.equal(wrecks.length, 3, 'escort wrecks persist as salvage');
-  assert.equal(b0.params.skimResolved, true);
-  assert.equal(state.story.beatIndex, 0, 'skim alone cannot close the book');
-
-  // The Pit: manifest reads zero; payment withheld; the airlock speaks.
-  bus.emit('dock:docked', { stationId: 'station_helios' });
-  const pit = h.popups.map((p) => p.text || '').join(' ');
-  assert.ok(pit.includes('SLOT01 TITANIUM ALLOY 00000KG'), 'manifest reads zero');
-  assert.ok(pit.includes('PAYMENT WITHHELD'), 'the Pit withholds payment');
-  assert.ok(pit.includes('THEY KNEW THE MASS.'), 'the airlock line lands');
-  assert.equal(state.story.beatIndex, 1, 'mine → skim → dock advances to Honest Work');
-  assert.equal(state.story.flags.contract_47a_skimmed, true);
+check('B0: win the actual tug before docking with the sample', () => {
+  const h = contest();
+  const facts = [];
+  h.bus.on('story:skimResolved', p => facts.push(p));
+  h.player.rot = h.escort.rot = Math.PI;
+  h.state.simTime = 24;
+  h.owner.update(1 / 60, h.state);
+  assert.equal(h.mission.params.blackLineTug.phase, 'won');
+  assert.deepEqual(facts.map(p => [p.massT, p.where]), [[12.4, 'lane']]);
+  assert.equal(h.state.story.beatIndex, 0, 'the contest alone cannot close the book');
+  assert.equal(h.state.entities.get(h.sample.id), h.sample);
+  h.bus.emit('dock:docked', { stationId: 'station_helios' });
+  assert.equal(h.state.story.beatIndex, 1);
+  assert.equal(facts.length, 1, 'no second settlement at the berth');
 });
 
 check('B0: jumping the lane still resolves the Skim at the Pit (dock fallback)', () => {
   const h = makeHarness(48);
   const { state, bus } = h;
-  admitMarkedSampleYield(h);
+  latchMarkedSample(h);
   bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.skimResolved.length, 1, 'skim resolved inline at dock');
   assert.equal(h.skimResolved[0].where, 'dock');
@@ -269,7 +227,7 @@ check('B0: jumping the lane still resolves the Skim at the Pit (dock fallback)',
 // ── BOOK ONE: Honest Work — alloy run, Scale 4, the infested hauler. ───────────
 function reachB1(h) {
   const { state, bus } = h;
-  admitMarkedSampleYield(h);
+  latchMarkedSample(h);
   bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(state.story.beatIndex, 1);
 }
@@ -475,7 +433,7 @@ check('B2: the custody reel resolves Elroy without the kill', () => {
   state.entities.get(targetId).pos = { x: 5, z: 0 };
   state.entities.get(state.playerId).pos = { x: 0, z: 0 };
   bus.emit('scan:completed', { targetId });
-  bus.emit('tether:reel', { actorId: state.playerId, targetId, after: 50 });
+  transferElroy(h, elroy);
   assert.equal(h.elroyResolved[0].outcome, 'custody');
   assert.equal(state.story.flags.elroy_outcome, 'custody');
   assert.equal(state.story.beatIndex, 3);

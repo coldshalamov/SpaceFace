@@ -13,8 +13,10 @@
 // Run: node --test test/w534-books-3-4.test.mjs
 
 import assert from 'node:assert/strict';
-import { admitMarkedSampleYield } from './helpers/pr825-sample-admission.mjs';
+import { latchMarkedSample, feedReceivingGarden, deliverAtReceiver, transferElroy } from './helpers/pr825-sample-admission.mjs';
 import { installBook4Owners, completeBook4Spine, completeBook4Barn } from './helpers/pr825-book4-physical.mjs';
+import { runSession } from '../src/systems/runSession.js';
+import { telekinesisDeltaV, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../src/data/telekinesis.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
@@ -36,7 +38,6 @@ import { aftermathWrecks as aftermathProto } from '../src/systems/aftermathWreck
 import { createRookBooth } from '../src/systems/rookBooth.js';
 import { rookPadPosition } from '../src/characters/rookRules.js';
 import { understoryGardens as understoryProto } from '../src/systems/faction_understory.js';
-import { UNDERSTORY_RECEIVER } from '../src/data/understoryReceiver.js';
 import { createFurnaceIntake } from '../src/systems/furnaceIntake.js';
 import { furnaceMouthGlobal } from '../src/missions/furnaceWorksite.js';
 import { materializeAlienEcology, handleAlienEcologyEvent } from '../src/systems/alienEcology.js';
@@ -81,7 +82,7 @@ function makeHarness(seed = 47) {
     state.factions[id] = state.factions[id] || { rep: 0 };
   }
   state.entities = state.entities || new Map();
-  state.entities.set(1, { id: 1, team: 'player', pos: { x: 0, y: 0, z: 0 }, flags: {}, hull: 100 });
+  state.entities.set(1, { id: 1, occupantGeneration: 1, type: 'ship', alive: true, vel: { x: 0, z: 0 }, team: 'player', pos: { x: 0, y: 0, z: 0 }, flags: {}, hull: 100 });
   state.entityList = [state.entities.get(1)];
   state.onboarding = { active: false, finished: true };
   if (state.settings && state.settings.gameplay) state.settings.gameplay.tutorialHints = false;
@@ -126,12 +127,13 @@ function makeHarness(seed = 47) {
   const rook = createRookBooth();
   const furnace = createFurnaceIntake();
   const systems = {
-    missions, story,
+    runSession: Object.create(runSession), missions, story,
     aftermathWrecks: aftermath, rookBooth: rook, furnaceIntake: furnace,
     understoryGardens: understory,
   };
   const registry = { get: (n) => systems[n] || null };
   const ctx = { state, bus, helpers, registry };
+  systems.runSession.init(ctx);
   missions.init(ctx);
   installBook4Owners({ state, bus, helpers, registry, systems });
   story.init(ctx);
@@ -223,25 +225,6 @@ function deliverCinderHull(h, m) {
   assert.equal(m.status, 'completed', 'the marked hull delivered settles the Cinder board');
 }
 
-/** Book 2's Compost Run: a surviving marked hull is fed to the real authored receiver
- *  while player-tethered, so the garden owner's persisted first-growth receipt exists. */
-function feedReceivingGarden(h, m) {
-  h.understory.update(1 / 60, h.state);
-  const garden = h.state.entityList.find((e) => e.alive !== false
-    && e.data?.gardenId === UNDERSTORY_RECEIVER.gardenId);
-  assert.ok(garden, 'the real authored receiving garden is present');
-  const wreck = m.params.cinderMarkedWrecks
-    .map((ref) => h.aftermath._resolveBoundWreck(ref.markerId))
-    .find((e) => e && e.alive !== false);
-  assert.ok(wreck, 'feed one surviving actual Cinder hull, not a synthetic garden event');
-  wreck.pos = { ...garden.pos };
-  wreck.vel = { x: 0, z: 0 };
-  h.state.player.tether = { active: true, targetId: wreck.id };
-  h.understory.update(1 / 60, h.state);
-  h.state.player.tether = null;
-  assert.equal(wreck.alive, false, 'the garden actually consumed the bound hull');
-  assert.ok(garden.data.gardenFirstPlayerGrowth, 'the owner persisted the player growth receipt');
-}
 
 /** Book 2's Nest: the authored arrival admits through the encounter owner; withdrawing
  *  alive is a real outcome the owner's terminal receipt records — not a claimed event. */
@@ -305,19 +288,8 @@ function slagCoreOf(h, m) {
   return h.state.entities.get(id);
 }
 
-/** Tow the spawned core to the yard and dock — sling_in through the berth read.
- *  Story dest-dock uses the tightened station-hull + slack gate, so the dest
- *  station must exist as a live entity and the core must park inside it. */
-function dockTow(h, m, stationId = m.destStationId) {
-  const core = slagCoreOf(h, m);
-  const berth = [...h.state.entities.values()].find((e) => (
-    e && e.type === 'station' && e.data && e.data.stationId === stationId
-  )) || h.helpers.spawnEntity({
-    type: 'station', pos: { x: 0, z: 0 }, radius: 34,
-    data: { stationId, dockRadius: 72 },
-  });
-  core.pos = { x: berth.pos.x + 10, z: berth.pos.z };
-  h.bus.emit('dock:docked', { stationId });
+function dockTow(h, m) {
+  assert.ok(deliverAtReceiver(h, m, slagCoreOf(h, m)));
 }
 
 function completeBounty(h, m) {
@@ -331,7 +303,7 @@ function completeBounty(h, m) {
 // ── Route helpers: replay Books 0–2 (the w533 route) to stand Book 3 up. ─────
 function reachB1(h) {
   const { state, bus } = h;
-  admitMarkedSampleYield(h);
+  latchMarkedSample(h);
   bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(state.story.beatIndex, 1);
 }
@@ -370,7 +342,7 @@ function reachB3(h, elroyOutcome = 'force') {
   state.entities.get(targetId).pos = { x: 5, z: 0 };
   bus.emit('scan:completed', { targetId });
   if (elroyOutcome === 'custody') {
-    bus.emit('tether:reel', { actorId: state.playerId, targetId, after: 50 });
+    transferElroy(h, elroy);
     assert.equal(state.story.flags.elroy_outcome, 'custody');
   } else {
     killEntity(h, state.entities.get(targetId));
@@ -463,8 +435,8 @@ await check('B3: board posts the Ceres slag-core tow first', () => {
   assert.ok(campaignBeat.steps.find((row) => row.id === 'delivery').label.includes('Tow the slag core to Ceres'));
   const embodiedBeat = EMBODIED_MISSIONS.find((row) => row.id === 'bigger_boat');
   const deliverySpec = embodiedBeat.bookContracts[0];
-  assert.ok(deliverySpec.brief.includes('Tow one slag core from Tethys to Ceres'));
-  assert.ok(deliverySpec.brief.includes('after delivery') && deliverySpec.brief.includes('tally of strain spikes'));
+  assert.match(deliverySpec.brief, /36t slag core already staged southeast of Ceres Refinery/);
+  assert.match(deliverySpec.brief, /110 m west.*within 70 m below 18 m\/s/);
   // Wrong-shape world signals must not satisfy the ordered list.
   h.bus.emit('worldPressure:auditAnnounced', { key: 'x|y', book: 6 });
   h.bus.emit('furnace:fed', { entityId: 7777 });
@@ -476,9 +448,8 @@ await check('B3: board posts the Ceres slag-core tow first', () => {
   assert.equal(berth.params.bookScene, 'variance_delivery');
   assert.equal(berth.params.authoredSetPieceId, 'long_tow');
   const handover = h.popups.find((p) => p.id === `b34_accept_variance_delivery_${berth.id}`)?.text || '';
-  assert.ok(handover.includes('Ceres yard needs that slag core'), 'Slate states the actual delivery');
-  assert.ok(handover.includes('After the drop'), 'Slate says when she will log the strain');
-  assert.ok(handover.includes('tally each strain spike'), 'Slate explains the live-line tally');
+  assert.match(handover, /southeast of Ceres Refinery/);
+  assert.match(handover, /110 m west.*receiving beacon.*below 18 m\/s/);
   assert.ok(!/VARIANCE ADJUSTMENT|Hawser/.test(handover), 'the mission makes no named-hull handoff');
 });
 
@@ -690,8 +661,13 @@ await check('B3: the Foreman yard feud closes the book; the audit never gates it
     .map((id) => state.entities.get(id))
     .find((e) => physicalRoleOf(e) === PHYSICAL_ROLE.CAPITAL);
   assert.ok(capital, 'the Foreman materializes as a capital hull');
+  const shove = () => telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES,
+    { type: 'wreck', mass: 180 });
+  const before = shove();
   killEntity(h, capital);
   assert.equal(foreman.status, 'completed');
+  assert.ok(shove() > before, 'same yard ballast moves faster after settling the Foreman');
+  assert.equal(state.player.pilot.fitted.conjurer_strong_mind, 1);
   assert.equal(state.story.flags.foreman_settled, true);
   assert.ok(isBeatStepsComplete(state, 3));
   assert.equal(state.story.beatIndex, 4, 'the yard list closes Bigger Boat');

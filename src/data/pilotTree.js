@@ -27,7 +27,7 @@ import { ADVENTURE_FITTED_LEGACY_NODES, effectivePilotRank, adventureRespecFee, 
 import {
   SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_WIDE_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID,
-  SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_RAPID_ID,
+  SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_RAPID_ID,
   SWARM_CHAIN_REACTOR_ID, SWARM_OVERCLOCK_ID, pilotRankIn, swarmShotRank,
 } from './swarmRanks.js';
 
@@ -359,7 +359,9 @@ export function lockedPilotNodeIds(pilot) {
 const FITTED_SATISFIED_NODE_IDS = new Set(['rigger_long_reel', 'conjurer_wide_mind']);
 
 function fittedRankSatisfiesNode(card, pilot, door) {
-  if (!card || door !== 'adventure' || !FITTED_SATISFIED_NODE_IDS.has(card.id)) return false;
+  if (!card || door !== 'adventure') return false;
+  if (card.id === SWARM_RANK_MIND_ID) return effectivePilotRank(pilot, card.id) >= SWARM_RANK_MIND_MAX;
+  if (!FITTED_SATISFIED_NODE_IDS.has(card.id)) return false;
   const legacy = ADVENTURE_FITTED_LEGACY_NODES[card.id];
   return !!legacy && effectivePilotRank(pilot, legacy[0]) >= legacy[1];
 }

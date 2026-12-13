@@ -12,7 +12,7 @@
 
 import { couplingScale } from '../core/fields/fieldKernel.js';
 import { pilotHas, activePilotRecord } from './pilotRecord.js';
-import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, SWARM_RANK_WIDE_ID, pilotRankIn } from './swarmRanks.js';
+import { SWARM_RANK_MAX, SWARM_RANK_FLAME_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_MIND_ID, pilotRankIn } from './swarmRanks.js';
 export { TELEKINESIS_NODE_ID, telekinesisOwned } from './pilotRecord.js';
 import { effectivePilotRank } from './pilotAdventure.js';
 
@@ -38,7 +38,7 @@ export const TELEKINESIS_RECHARGE_S = Object.freeze([8, 7, 6, 5, 4]);
 /** Boxes in one cast with no node, and the most any pilot can hold (Wide Mind adds two). */
 export const TELEKINESIS_BASE_BOXES = 4;
 export const TELEKINESIS_MAX_BOXES = 6;
-export const STRONG_MIND_NODE_ID = 'conjurer_strong_mind';
+export const STRONG_MIND_NODE_ID = SWARM_RANK_MIND_ID;
 export const WIDE_MIND_NODE_ID = 'conjurer_wide_mind';
 export const COLD_GRIP_NODE_ID = 'conjurer_cold_grip';
 /** Cold Grip: seconds a boxed body is held (stopped, no control) before the throw. */
@@ -139,8 +139,7 @@ export function telekinesisRechargeS(level) {
 }
 
 /**
- * Telekinesis level: 1, plus one table row per Strong Mind rank (Swarm's hand deals it up to
- * rank 3, so level 4; Adventure takes it once), never past the table.
+ * Each learned or fitted Strong Mind rank moves the throw up one row, to level five.
  */
 export function telekinesisLevelFor(state) {
   return Math.min(TELEKINESIS_LEVELS.length, 1 + telekinesisStrongMindRank(state));
@@ -148,7 +147,7 @@ export function telekinesisLevelFor(state) {
 
 /** Strong Mind rank in the record in force now (Swarm run pilot, else the Adventure pilot), capped. */
 export function telekinesisStrongMindRank(state) {
-  return Math.min(SWARM_RANK_MAX, pilotRankIn(activePilotRecord(state), STRONG_MIND_NODE_ID));
+  return effectivePilotRank(activePilotRecord(state), STRONG_MIND_NODE_ID);
 }
 
 /** Flame rank in the record in force now, capped: the same count the Flame gun spread reads. */

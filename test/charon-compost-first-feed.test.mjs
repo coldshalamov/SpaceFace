@@ -47,9 +47,15 @@ function fixture(outcome = 'delivered') {
       const e = makeEntity({ ...spec, id: next++ }); stampOccupantGeneration(state, e);
       state.entities.set(e.id, e); state.entityList.push(e); return e;
     },
-    removeEntity(id) {
-      const e = state.entities.get(id); if (e) e.alive = false;
-      state.entities.delete(id); state.entityList = state.entityList.filter(e => e.id !== id);
+    removeEntity(id, opts) {
+      // Core defers the sweep until after kill listeners retire bound wrecks.
+      const e = state.entities.get(id); if (!e) return false;
+      e.alive = false;
+      if (opts?.immediate) {
+        state.entities.delete(id);
+        state.entityList = state.entityList.filter(row => row !== e);
+      }
+      return true;
     },
     combatPhysics: { createAttachment: () => ({ id: next++ }), cutAttachment: () => true },
   };
@@ -94,7 +100,7 @@ function fixture(outcome = 'delivered') {
   state.ui.trackedMissionId = null;
   gardenOwner.update(1 / 60, state);
   const garden = state.entityList.find(e => e.data?.gardenId === UNDERSTORY_RECEIVER.gardenId);
-  assert.ok(garden); assert.equal(garden.data.gardenBiomass, 52);
+  assert.ok(garden); assert.equal(garden.data.gardenBiomass, UNDERSTORY_RECEIVER.initialBiomass);
   ensureCombatState(state);
   const service = createAttachmentService({ state, bus, helpers, catalog: createCombatCatalog() });
   function attach(body) {
@@ -151,11 +157,16 @@ test('all-lost Cinder routes to actual iron, free cargo returns home, real jetti
   }
   assert.ok(sellableCargoQuantity(h.state, IRON) >= 17, 'actual seeded extraction supplied free iron');
   atGarden(h.read());
-  const pod = h.jettison(17);
-  assert.equal(h.loot.gardenFeedMass(pod), 13.600000000000001);
-  assert.equal(pod.mass, 20, 'collider floor is not edible mass');
-  h.feed(pod);
-  assert.ok(Math.abs(h.garden.data.gardenBiomass - 60.16) < 1e-9);
+  // Rich lots keep their provenance in separate pods. Feed every released lot.
+  h.jettison(17);
+  const pods = h.state.entityList.filter(e => e.alive && e.data?.jettisonedCargo);
+  const feedMass = pods.reduce((sum, pod) => sum + h.loot.gardenFeedMass(pod), 0);
+  assert.ok(Math.abs(feedMass - 13.6) < 1e-9);
+  for (const pod of pods) {
+    assert.equal(pod.mass, 20, 'collider floor is not edible mass');
+    h.feed(pod);
+  }
+  assert.ok(Math.abs(h.garden.data.gardenBiomass - UNDERSTORY_RECEIVER.initialBiomass - 8.16) < 1e-9);
   assert.equal(h.garden.data.gardenStage, 2);
   assert.deepEqual(h.read().pos, nestApproach());
 });
@@ -193,28 +204,35 @@ test('actual partial paid-run credit survives destruction, regrowth and owner re
   assert.equal(h.garden.data.compostFedMass, 4);
   const killer = Object.assign(Object.create(combat), { state: h.state, bus: h.bus, helpers: h.helpers });
   h.garden.hull = 0; killer.kill(h.garden, h.player.id);
+  const [first, second] = hulls.map(e => e.mass);
   h.feed(hulls[0]);
   const regrown = h.state.entityList.find(e => e.alive && e.data?.gardenId === UNDERSTORY_RECEIVER.gardenId);
   assert.ok(regrown);
-  assert.ok(Math.abs(regrown.data.gardenBiomass - 9.6) < 1e-9, 'regrowth has no initial52 subsidy');
-  assert.equal(regrown.data.compostFedMass, 20, 'the earlier4t remains paid-run work after the16t reseed');
+  assert.ok(Math.abs(regrown.data.gardenBiomass - first * 0.6) < 1e-9, 'regrowth has no initial biomass subsidy');
+  assert.equal(regrown.data.compostFedMass, 4 + first, 'the earlier 4t survives reseeding');
   const roundtrip = () => {
     const bodyData = structuredClone(regrown.data), saved = JSON.parse(JSON.stringify(h.gardenOwner.serialize()));
     h.gardenOwner.deserialize(saved); regrown.data = bodyData; h.bus.emit('save:loaded', {});
   };
-  roundtrip(); h.feed(hulls[1]);
-  assert.equal(regrown.data.compostFedMass, 36, 'owner restoration resumes partial credit, not a zero ledger');
+  roundtrip();
+  assert.equal(hulls[1].mass, second, 'rebinding cannot restore the mass shed in a breakup');
+  const saved = h.aftermath.serialize().bySector[SECTOR].find(m => m.markerId === hulls[1].data.markerId);
+  assert.equal(saved.victimMass, second, 'the next residency starts at the reduced mass');
+  h.feed(hulls[1]);
+  const prior = 4 + first + second;
+  assert.equal(regrown.data.compostFedMass, prior, 'owner restoration resumes partial credit, not a zero ledger');
   const payments = () => h.creditIntents.filter(event => event.reason === 'understory_compost_run');
   assert.equal(payments().length, 0);
   h.player.data.derived.propulsion.mainAccel = 500;
-  // Slot law: capVolume is a readout; the bag size is slotCount — 20 slots holds the 255-unit load.
   h.state.player.cargo.capVolume = 400; h.state.player.cargo.capMass = 400; h.state.player.cargo.slotCount = 20;
-  assert.equal(addCargo(h.state, IRON, 255), 255);
-  h.feed(h.jettison(255)); // 204t actual contents brings prior36 to exactly240.
-  assert.ok(Math.abs(regrown.data.compostFedMass - 240) < 1e-9);
+  const units = Math.ceil((240 - prior) / 0.8);
+  const total = prior + units * 0.8;
+  assert.equal(addCargo(h.state, IRON, units), units);
+  h.feed(h.jettison(units));
+  assert.ok(Math.abs(regrown.data.compostFedMass - total) < 1e-9);
   assert.equal(regrown.data.compostRunComplete, true);
   assert.equal(payments().length, 1);
-  assert.ok(Math.abs(payments()[0].amount - 2880) < 1e-9);
+  assert.ok(Math.abs(payments()[0].amount - total * 12) < 1e-9);
   roundtrip(); addCargo(h.state, IRON, 1); h.feed(h.jettison(1));
   assert.equal(payments().length, 1, 'further real feeding after restore never remints the completed run');
 });
@@ -240,7 +258,7 @@ test('real mission-owned CR-FEED lots are never garden feed or silent mission ma
   h.gardenOwner.update(1 / 60, h.state);
   assert.equal(body.alive, true);
   assert.deepEqual(lot, lotBefore);
-  assert.equal(h.garden.data.gardenBiomass, 52);
+  assert.equal(h.garden.data.gardenBiomass, UNDERSTORY_RECEIVER.initialBiomass);
   assert.deepEqual(getBeatStepStatus(h.state, 2).completed, ['cinder_board']);
 });
 
@@ -262,7 +280,7 @@ test('native field promotion with an active resource ledger cannot be eaten behi
   h.gardenOwner.update(1 / 60, h.state);
   assert.equal(body.alive, true);
   assert.deepEqual(stored, before);
-  assert.equal(h.garden.data.gardenBiomass, 52);
+  assert.equal(h.garden.data.gardenBiomass, UNDERSTORY_RECEIVER.initialBiomass);
 });
 
 test('real quiet-cache producer remains edible with its open owner record and after legacy restore forgets the return', () => {
@@ -356,7 +374,7 @@ test('quiet-cache exceptions reject bare tags, copied active rows, stale generat
     const grantCount = h.creditIntents.length;
     h.gardenOwner.update(1 / 60, h.state); h.gardenOwner.update(1 / 60, h.state);
     assert.equal(body.alive, true, `${variant}: refusal does not remove the load`);
-    assert.equal(h.garden.data.gardenBiomass, 52, variant);
+    assert.equal(h.garden.data.gardenBiomass, UNDERSTORY_RECEIVER.initialBiomass, variant);
     assert.equal(h.creditIntents.length, grantCount, `${variant}: no cache or compost grant`);
     assert.deepEqual(getBeatStepStatus(h.state, 2).completed, ['cinder_board']);
   }
@@ -373,7 +391,7 @@ test('generic meals refuse canonical custody markers without authorized retireme
     h.gardenOwner.update(1 / 60, h.state);
     assert.equal(body.alive, true, key);
     assert.deepEqual(body.data, before, key);
-    assert.equal(h.garden.data.gardenBiomass, 52, key);
+    assert.equal(h.garden.data.gardenBiomass, UNDERSTORY_RECEIVER.initialBiomass, key);
     assert.equal(h.creditIntents.length, credits, key);
   }
 });
@@ -391,7 +409,7 @@ test('absent player identity cannot credit ambient feed; numeric zero and delaye
       assert.equal(h.gardenOwner._playerHandled(h.state, body), false);
       h.gardenOwner.update(1 / 60, h.state);
       assert.equal(body.alive, true);
-      assert.equal(h.garden.data.gardenBiomass, 52);
+      assert.equal(h.garden.data.gardenBiomass, UNDERSTORY_RECEIVER.initialBiomass);
       assert.equal(h.garden.data.compostFedMass, 0);
       assert.equal(h.creditIntents.length, credits);
       assert.deepEqual(getBeatStepStatus(h.state, 2).completed, ['cinder_board']);
@@ -406,7 +424,7 @@ test('absent player identity cannot credit ambient feed; numeric zero and delaye
     h.gardenOwner.update(1 / 60, h.state);
     assert.equal(body.alive, false);
     assert.equal(h.garden.data.compostFedMass, 16);
-    assert.equal(h.garden.data.gardenBiomass, 61.6);
+    assert.equal(h.garden.data.gardenBiomass, UNDERSTORY_RECEIVER.initialBiomass + 9.6);
   }
 });
 
@@ -416,7 +434,7 @@ test('absent player identity cannot credit ambient feed; numeric zero and delaye
 test('Rookside distinguishes the small first growth from optional paid hauling, then keeps the handoff', () => {
   const h = fixture('all-lost');
   const logs = []; h.bus.on('comms:log', row => logs.push(row.text));
-  assert.match(h.garden.data.scanLabel, /13\.4t feed to visible growth/);
+  assert.match(h.garden.data.scanLabel, /10t feed to visible growth/);
   assert.match(h.garden.data.scanLabel, /optional paid run 0\/240t/);
   assert.match(h.read().reason, /finishing the paid run is optional/);
   addCargo(h.state, IRON, 17);

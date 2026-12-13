@@ -1015,7 +1015,7 @@ export const understoryGardens = {
     own.authoredReceiver = { status: 'live' };
     e.data.name = UNDERSTORY_RECEIVER.name;
     this.bus.emit('comms:log', { speaker: 'The Understory',
-      text: 'Rookside Receiving Garden is open. The old hull already holds 52 biomass. Bring real dead mass; your 240t run begins at zero. Keep it fed — the run moves with the hull.' });
+      text: 'Rookside is open. Tow a marked Wasp hull to the mouth for the first bloom. The optional 240t run starts at zero.' });
     return e;
   },
 
@@ -1047,7 +1047,7 @@ export const understoryGardens = {
       const reach = mouth + (Number(prey.radius) || 0);
       if (dist2(prey.pos, pos) > reach * reach) continue;
       if (!this._receiverSiteClear(pos, prey)) return null;
-      // A real admissible load, not time/re-entry, regrows the old rooted site. No 52-biomass subsidy.
+      // A real admissible load, not time/re-entry, regrows the old rooted site. No starting biomass subsidy.
       const garden = spawnGarden(this.state, this.helpers, { ...pos, sectorId: UNDERSTORY_RECEIVER.sectorId,
         biomass: 0, gardenId: UNDERSTORY_RECEIVER.gardenId, authoredReceiver: true });
       Object.assign(garden.data, saved, { gardenBiomass: 0, gardenRegrowth: true });

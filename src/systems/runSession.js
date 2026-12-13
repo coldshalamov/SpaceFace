@@ -40,11 +40,13 @@ import {
   getPilotBranch,
 } from '../data/pilotTree.js';
 import {
-  ADVENTURE_XP_AWARD_CAP,
+  ADVENTURE_XP_AWARD_CAP, ADVENTURE_HOUR_ONE_OFFERS, effectivePilotRank,
   adventureLevelForXp,
   createAdventurePilot,
   normalizeAdventurePilot,
 } from '../data/pilotAdventure.js';
+import { TELEKINESIS_NODE_ID } from '../data/pilotRecord.js';
+import { telekinesisLevelFor, telekinesisMaxBoxes, telekinesisRechargeS } from '../data/telekinesis.js';
 import { builderSkillsCovering } from '../data/pilotWork.js';
 import { migrateHangar } from '../data/swarmHangar.js';
 import { CRUCIBLE_WEEKLY_ROTATION } from '../data/survivalMutators.js';
@@ -1078,13 +1080,45 @@ export const runSession = {
         return false;
       }
     }
-    const pilot = normalizeAdventurePilot(this.state.player.pilot);
-    const id = Object.keys(SWARM_RANK_TRAITS).find((key) => SWARM_RANK_TRAITS[key] === row.rewardItemId);
+    const id = Object.keys(SWARM_RANK_TRAITS).find(key => SWARM_RANK_TRAITS[key] === row.rewardItemId);
     if (!id) return false;
-    pilot.fitted[id] = Math.min(swarmRankCapFor(id), (pilot.fitted[id] || 0) + 1);
-    this.state.player.pilot = normalizeAdventurePilot(pilot);
     receipt.rankRewarded = true;
+    this._fitAdventureRank(id);
     return true;
+  },
+
+  // A fitted copy and a trained copy share one limit. The mission or episode
+  // owner has already accepted the one-time receipt before it calls here.
+  _fitAdventureRank(id) {
+    const pilot = normalizeAdventurePilot(this.state.player.pilot);
+    const learned = effectivePilotRank(pilot, id) < swarmRankCapFor(id);
+    if (learned) pilot.fitted[id] = (pilot.fitted[id] || 0) + 1;
+    const mind = id === SWARM_RANK_WIDE_ID || id === SWARM_RANK_MIND_ID;
+    if (mind && !pilot.granted.includes(TELEKINESIS_NODE_ID)) {
+      // A pilot who bought the root early gets that point back. Keeping
+      // the root through respec makes the story gift usable on every hull.
+      if (!pilot.nodes.includes(TELEKINESIS_NODE_ID)) {
+        pilot.nodes.push(TELEKINESIS_NODE_ID);
+        pilot.points.conjurer = (pilot.points.conjurer || 0) + 1;
+      }
+      pilot.granted.push(TELEKINESIS_NODE_ID);
+    }
+    this.state.player.pilot = normalizeAdventurePilot(pilot);
+    return learned;
+  },
+
+  fitStoryGrip(stepId) {
+    if (!this._adventureDoorOpen() || (stepId !== 'nest' && stepId !== 'foreman')) return '';
+    const wide = stepId === 'nest';
+    const gained = this._fitAdventureRank(wide ? SWARM_RANK_WIDE_ID : SWARM_RANK_MIND_ID);
+    if (!gained) {
+      const amount = ADVENTURE_HOUR_ONE_OFFERS.twinMount.station_helios.price;
+      this._emit('economy:grantCredits', { amount, reason: 'story:grip:' + stepId });
+      return ' Grip at capacity. Sold the spare filament for ' + amount + ' CR.';
+    }
+    if (wide) return ' The knot grew through your stick. Wide Mind holds ' + telekinesisMaxBoxes(this.state) + ' boxes per throw.';
+    const seconds = telekinesisRechargeS(telekinesisLevelFor(this.state));
+    return ' Strong Mind fitted. Try throwing the 180t yard ballast again. Recharge ' + seconds + 's.';
   },
 
   /** Spend a banked point on any open node of the full tree (Adventure chooses by id). */

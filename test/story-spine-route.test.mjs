@@ -4,7 +4,7 @@
 // Run: node --test --test-timeout=120000 test/story-spine-route.test.mjs
 
 import assert from 'node:assert/strict';
-import { admitMarkedSampleYield } from './helpers/pr825-sample-admission.mjs';
+import { latchMarkedSample, feedReceivingGarden, deliverAtReceiver } from './helpers/pr825-sample-admission.mjs';
 import { installBook4Owners, completeBook4Spine, completeBook4Barn } from './helpers/pr825-book4-physical.mjs';
 import test from 'node:test';
 
@@ -25,7 +25,6 @@ import { aftermathWrecks as aftermathProto } from '../src/systems/aftermathWreck
 import { createRookBooth } from '../src/systems/rookBooth.js';
 import { rookPadPosition } from '../src/characters/rookRules.js';
 import { understoryGardens as understoryProto } from '../src/systems/faction_understory.js';
-import { UNDERSTORY_RECEIVER } from '../src/data/understoryReceiver.js';
 import { createFurnaceIntake } from '../src/systems/furnaceIntake.js';
 import { furnaceMouthGlobal } from '../src/missions/furnaceWorksite.js';
 import { materializeAlienEcology, handleAlienEcologyEvent } from '../src/systems/alienEcology.js';
@@ -193,6 +192,7 @@ function completeSpineSetPiece(h, mission) {
       .map((id) => h.state.entities.get(id))
       .find((entity) => entity && entity.data && entity.data.physicalRole === role);
     assert.ok(target, `${mission.type} needs ${role}`);
+    if (deliverAtReceiver(h, mission, target)) return;
     let berth = [...h.state.entities.values()].find((entity) => (
       entity && entity.type === 'station' && entity.data && entity.data.stationId === mission.destStationId
     ));
@@ -271,25 +271,6 @@ function deliverCinderHull(h, m) {
   assert.equal(m.status, 'completed', 'the marked hull delivered settles the Cinder board');
 }
 
-/** Book 2's Compost Run: a surviving marked hull is fed to the real authored receiver
- *  while player-tethered, so the garden owner's persisted first-growth receipt exists. */
-function feedReceivingGarden(h, m) {
-  h.understory.update(1 / 60, h.state);
-  const garden = h.state.entityList.find((e) => e.alive !== false
-    && e.data?.gardenId === UNDERSTORY_RECEIVER.gardenId);
-  assert.ok(garden, 'the real authored receiving garden is present');
-  const wreck = m.params.cinderMarkedWrecks
-    .map((ref) => h.aftermath._resolveBoundWreck(ref.markerId))
-    .find((e) => e && e.alive !== false);
-  assert.ok(wreck, 'feed one surviving actual Cinder hull, not a synthetic garden event');
-  wreck.pos = { ...garden.pos };
-  wreck.vel = { x: 0, z: 0 };
-  h.state.player.tether = { active: true, targetId: wreck.id };
-  h.understory.update(1 / 60, h.state);
-  h.state.player.tether = null;
-  assert.equal(wreck.alive, false, 'the garden actually consumed the bound hull');
-  assert.ok(garden.data.gardenFirstPlayerGrowth, 'the owner persisted the player growth receipt');
-}
 
 /** Book 2's Nest: the authored arrival admits through the encounter owner; withdrawing
  *  alive is a real outcome the owner's terminal receipt records — not a claimed event. */
@@ -458,7 +439,7 @@ test('Cold Start ignores freight and a kill, then remembers the sample and R-07'
   assert.equal(h.state.story.beatIndex, 0, 'a sale or a kill is not the Cold Start sample');
   assert.equal(barLine(h.state, 'contact_maera_vols'), 'R-07 has your hull. The engines stayed warm.');
 
-  admitMarkedSampleYield(h);
+  latchMarkedSample(h);
   assert.equal(h.state.story.beatIndex, 0);
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 1);
@@ -470,7 +451,7 @@ test('Cold Start ignores freight and a kill, then remembers the sample and R-07'
 
 test('a missed job stays beat 1, the book re-posts, and both contacts remember the furnace', () => {
   const h = makeHarness();
-  admitMarkedSampleYield(h);
+  latchMarkedSample(h);
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.equal(h.state.story.beatIndex, 1);
 
@@ -514,7 +495,7 @@ test('a missed job stays beat 1, the book re-posts, and both contacts remember t
 
 test('the played road survives save and Continue and is cited at the ending', async () => {
   const h = makeHarness();
-  admitMarkedSampleYield(h);
+  latchMarkedSample(h);
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   playBookBeat1(h);
   assert.equal(h.state.story.beatIndex, 2, 'the book list closes Honest Work');

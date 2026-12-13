@@ -147,6 +147,10 @@ test('velocity, spin and mass survive a serialize round trip through marker norm
   const first = integratedHarness();
   const victim = addMovingVictim(first.state, { vel: { x: 120, z: 90 }, angVel: 1.4, mass: 40 });
   first.bus.emit('entity:killed', killPayload(victim));
+  const shard = first.state.entityList.find(e => e.data?.arenaShardOf);
+  const body = first.state.entityList.find(e => e.data?.markerId === shard?.data.arenaShardOf);
+  assert.ok(shard && body);
+  assert.equal(body.mass + shard.mass, victim.mass);
   const saved = JSON.parse(JSON.stringify(aftermathWrecks.serialize()));
   aftermathWrecks.destroy();
 
@@ -156,11 +160,11 @@ test('velocity, spin and mass survive a serialize round trip through marker norm
   assert.deepEqual(marker.victimVel, { x: 120, z: 90 },
     'Continue must not flatten a drifting wreck back into a decoration');
   assert.equal(marker.victimAngVel, 1.4);
-  assert.equal(marker.victimMass, 40);
+  assert.equal(marker.victimMass, body.mass, 'Continue cannot refund the loose shard');
   const spec = aftermathWrecks._specForMarker(marker);
   assert.deepEqual(spec.vel, { x: 120, z: 90 });
   assert.equal(spec.angVel, 1.4);
-  assert.equal(spec.mass, 40);
+  assert.equal(spec.mass, body.mass);
   aftermathWrecks.destroy();
 });
 

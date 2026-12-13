@@ -12,7 +12,9 @@ export const UNDERSTORY_RECEIVER = Object.freeze({
   localPos: Object.freeze({ x: 2900, z: -750 }),
   // 600 WU toward Rook: outside the mature 437-WU mouth, with room for pilot and tow.
   approachOffset: Object.freeze({ x: -596.212, z: 67.314 }),
-  initialBiomass: 52,
+  // One 10.4 t Cinder remnant still brings the first bloom after its
+  // loose plates break away. Only material delivered counts toward pay.
+  initialBiomass: 54,
   hullDrawRadius: 72,
   // Released dead-hulk length55.200022; its adopted24-capsule skin is normalized to42.
   // This is the skin's reference scale, NOT a109.6-WU solid circle around the hull.

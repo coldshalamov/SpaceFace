@@ -34,6 +34,7 @@ import { normalizeLanternWardConversation } from '../missions/lanternWardConvers
 import { normalizeStandingOrders } from './captainStandingOrders.js';
 import { ADVENTURE_SPEED_CONTRACTS } from '../data/adventureSpeedContracts.js';
 import { RED_KITE } from '../data/redKite.js';
+import { shedNestScrap } from './nestVisit.js';
 import { nestOutcomeReceipt } from '../data/nestVisit.js';
 import { BEAT_HINT, BEAT_TRIGGER, BRANCH_CHAIN_COUNT, BRANCH_CHAIN_TYPE, BRANCH_FACTION, BRANCH_INTRO_BY_BRANCH, CONTRACT_47A_B0_TAG, CONTRACT_47A_B1_TAG, CONTRACT_47A_B2_TAG, CONTRACT_47A_B3_TAG, CONTRACT_47A_SAMPLE_ID, CONTRACT_CLAIM_CUT_PERIOD_S, CONTRACT_CLAIM_FLEE_RANGE_WU, CONTRACT_CLAIM_ORBIT_RAD_PER_S, CONTRACT_CLAIM_PLAYER_RANGE_WU, CONTRACT_CLAIM_SCAN_LABEL, CONTRACT_CLAIM_WORK_RANGE_WU, HOME_FACTION, MISSION_WRECK_COLLISION_MASK, SECTOR_BY_ID, STATION_INFO, STORY_SIGNAL_BY_KIND, TYPE_BY_ID, campaign47aOutcomeKey, campaign47aRouteKind, contractClaimSiteMission, isCapitalBossMission, isStoryBranchIntroOffer, missionHostileSpawnPos, mulberryLocal, normalizeMissionReceipts, normalizeSetPieceSettlements, salvagePoolUnits, setPieceCauseOf, setPieceEventFields } from './missionShared.js';
 import { crucibleScreenIsLive } from '../missions/corridorOpeningReadModel.js';
@@ -1913,9 +1914,10 @@ export const missionStoryOps = {
       });
     } else if (bookScene === 'foreman_feud') {
       story.flags.foreman_settled = true;
+      const gift = this.registry?.get?.('runSession')?.fitStoryGrip?.(observed.stepId) || '';
       this.bus.emit('comms:popup', {
         id: `b3_foreman_${m.id}`, sender: 'YARD FEED', category: 'story', ttl: 7, persist: true,
-        text: 'FOREMAN DOWN. The yard ledger closes the feud. The next introductions wait at Helios. Forge can repair your hull; Vesta’s Refuel Depot can fill the tank.',
+        text: 'FOREMAN DOWN.' + gift + ' Next stop is Helios. Forge can repair your hull. Vesta’s Refuel Depot can fill the tank.',
       });
     } else if (bookScene === 'spine_break') {
       story.flags.spine_break_done = true;
@@ -2014,9 +2016,12 @@ export const missionStoryOps = {
           nest_emptied: 'The Nest launched its last Wasp; both blast baffles were torn away.',
           carrier_escapes: 'Contact broke. The surviving carrier remains a Reach threat.',
         }[receipt?.outcome];
-        if (outcome) this.bus.emit('comms:popup', {
+        if (!outcome) return true;
+        const gift = this.registry?.get?.('runSession')?.fitStoryGrip?.(res.stepId) || '';
+        const practice = gift && shedNestScrap(this.state, this.helpers) ? ' Try the loose plates east of the Nest.' : '';
+        this.bus.emit('comms:popup', {
           id: 'b2_nest_registry_handoff', sender: 'ROOK', category: 'story', ttl: 10, persist: true,
-          text: `${outcome} Tethys has the Registry Writ. Dock and read it; scan the named ship before choosing force or custody.`,
+          text: `${outcome}${gift}${practice} Tethys has the Registry Writ. Dock and read it; scan the named ship before choosing force or custody.`,
         });
       }
     }

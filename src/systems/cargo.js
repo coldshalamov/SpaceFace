@@ -292,9 +292,12 @@ export function slotFitFor(state, commodityId) {
   const cargo = state && state.player && state.player.cargo;
   const def = defOf(state, commodityId);
   if (!cargo || !def) return 0;
-  ensureSlots(state, cargo);
   if (def.persistent) return Infinity;
-  return slotUnitsFit(cargo.slots, cargo.slotCount, commodityId, unitsPerSlotForDef(def));
+  // A route preview may inspect a legacy hold before the first transaction.
+  // Pack only that case on a copy. Ordinary slot reads stay allocation-free.
+  const slots = Array.isArray(cargo.slots) && Number.isFinite(cargo.slotCount) && cargo.slotCount > 0
+    ? cargo : ensureSlots(state, { ...cargo });
+  return slotUnitsFit(slots.slots, slots.slotCount, commodityId, unitsPerSlotForDef(def));
 }
 
 /** Minimum slots the current contents need once consolidated — the refit/berth "does the

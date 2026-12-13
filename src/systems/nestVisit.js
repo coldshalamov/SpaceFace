@@ -29,6 +29,28 @@ export function nestSiteClear(state, anchor, radius = NEST_VISIT.coreClearance, 
   return true;
 }
 
+// A scrap fan just off the east return lane. Keep the centre of the
+// approach clear, including when a late receipt settles on Continue.
+export function shedNestScrap(state, helpers) {
+  if (!activeRun(state) || state.world?.currentSectorId !== NEST_VISIT.sectorId || !helpers?.spawnEntity) return 0;
+  const exit = nestApproach();
+  const centre = { x: exit.x - 120, z: exit.z + 120 };
+  if (!nestSiteClear(state, centre, 80)) return 0;
+  let count = 0;
+  for (let i = -1; i <= 1; i++) {
+    const mass = 24 * (i + 2);
+    const part = helpers.spawnEntity({
+      type: 'wreck', pos: { x: centre.x + i * 48, z: centre.z + i * i * 18 },
+      angVel: i * 0.28, mass, radius: 9, hull: 15, hullMax: 15, ttl: 90, collides: true,
+      physicsBody: { dynamic: true, material: 'debris', mass, radius: 9 },
+      data: { kind: 'wreck', label: 'Nest moult', wreckClass: 'battlefield',
+        homeSectorId: NEST_VISIT.sectorId, loot: [], salvagePool: {} },
+    });
+    if (part) count++;
+  }
+  return count;
+}
+
 export function captureNestVisit(d, { settle = true, persist = true } = {}) {
   const dir = d.state.encounterDirector;
   if (!dir) return undefined;

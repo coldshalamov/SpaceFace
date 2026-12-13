@@ -69,9 +69,9 @@ function throwCast(h) {
   h.step(L(true, 0, 0)); h.step(L(false, 100, 0));
 }
 
-test('rank to duration: Flame 1/2/3 burns a boxed body for 3/5/7 seconds, no Flame no burn', () => {
-  assert.deepEqual([0, 1, 2, 3, 9].map(telekinesisFlameBurnTicksForRank), [0, 180, 300, 420, 420]);
-  for (const [rank, ticks] of [[0, 0], [1, 180], [2, 300], [3, 420]]) {
+test('rank to duration: Flame burns a boxed body for 3 to 11 seconds across five ranks, no Flame no burn', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(telekinesisFlameBurnTicksForRank), [0, 180, 300, 420, 540, 660, 660]);
+  for (const [rank, ticks] of [[0, 0], [1, 180], [2, 300], [3, 420], [4, 540], [5, 660]]) {
     const h = boot(repeat(SWARM_RANK_FLAME_ID, rank));
     assert.equal(telekinesisFlameBurnTicks(h.state), ticks, `rank ${rank} pure read`);
     boxCast(h);
