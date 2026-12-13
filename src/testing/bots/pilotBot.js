@@ -11,6 +11,10 @@ const TAU = Math.PI * 2;
 const HOSTILE_TYPES = new Set(['ship', 'drone']);
 const ROCK_TYPES = new Set(['asteroid', 'debris', 'wreck', 'rock', 'payload']);
 const PROJECTILE_TYPES = new Set(['bullet', 'projectile', 'missile']);
+// The Line's latch reach for a throw mass, and how far a swung throw carries to a hull.
+const LATCH_REACH_WU = 380;
+const HAMMER_THROW_REACH_WU = 400;
+const HAMMER_AIM_TICKS = 60;
 
 function wrapAngle(a) {
   while (a > Math.PI) a -= TAU;
@@ -50,6 +54,8 @@ function publicBody(e) {
     hull: Number.isFinite(e.hull) ? e.hull : null,
     hullMax: Number.isFinite(e.hullMax) ? e.hullMax : null,
     detonator: e.data?.detonator ? true : undefined,
+    // The Foundry crane's hot steel billet: drawn as a glowing ingot, read on sight.
+    billet: e.data?.propRole === 'billet' ? true : undefined,
     team: e.team,
     factionId: e.factionId || null,
     ownerId: e.ownerId ?? e.data?.ownerId ?? null,
@@ -82,6 +88,7 @@ export function createBotWorldSnapshot(state) {
   const hostiles = [];
   const projectiles = [];
   const rocks = [];
+  const billets = [];
   const playerTeam = playerEntity?.team ?? 0;
   const survivalRoom = state?.run?.kind === 'survival' || state?.run?.ruleset === 'swarm';
   for (const e of state?.entities?.values?.() || []) {
@@ -92,6 +99,7 @@ export function createBotWorldSnapshot(state) {
         && (survivalRoom || isHostileToPlayer(e, playerTeam, state))) hostiles.push(body);
     if (PROJECTILE_TYPES.has(body.type)) projectiles.push(body);
     if (ROCK_TYPES.has(body.type) || body.type === 'asteroid') rocks.push(body);
+    if (body.billet) billets.push(body);
   }
   const mawMouth = readIronMawMouth(state, {});
   const lineMark = state?.masslineAcquisition?.selected;
@@ -114,6 +122,7 @@ export function createBotWorldSnapshot(state) {
     hostiles,
     projectiles,
     rocks,
+    billets,
     run: state?.run ? {
       kind: state.run.kind,
       ruleset: state.run.ruleset,
@@ -220,13 +229,24 @@ function throwableRock(snapshot, player) {
   for (const rock of snapshot.rocks || []) {
     if (!rock?.pos) continue;
     const d = dist(rock.pos, player.pos);
-    if (d > 380) continue;
+    if (d > LATCH_REACH_WU) continue;
     const typeBias = rock.type === 'wreck' ? 180 : rock.type === 'payload' ? 150 : rock.type === 'asteroid' ? 80 : -60;
     const sizeBias = (Number.isFinite(rock.radius) ? rock.radius : 8) * 5;
     const score = typeBias + sizeBias - d;
     if (score > bestScore) { bestScore = score; best = rock; }
   }
   return best;
+}
+
+/**
+ * The crane's billet is the best thing in the hall to hit a big target with, and it is only worth
+ * the Line when there is something to hit: the nearest billet within latch reach, and only while
+ * `target` is inside throw reach of the pilot. Otherwise the pilot fights.
+ */
+function hammerBillet(snapshot, player, target) {
+  if (!target?.pos || dist(target.pos, player.pos) - (target.radius || 0) > HAMMER_THROW_REACH_WU) return null;
+  const near = nearest(snapshot.billets, player.pos);
+  return near && near.distance <= LATCH_REACH_WU ? near.entity : null;
 }
 
 function navRock(snapshot, player) {
@@ -268,6 +288,9 @@ export class PilotBot {
     this.ropeWindUntilTick = -1;
     this.ropeManualThrowTick = -1;
     this.ropeThrowAim = null;
+    this.ropeHammerTargetId = null;
+    this.hammerAimId = null;
+    this.hammerAimSinceTick = -1;
     this.trainingRopePhase = 'idle';
     this.trainingRopeTick = -1;
     this.trainingRopeReadyTick = 0;
@@ -472,7 +495,11 @@ export class PilotBot {
     if (attached) {
       const payload = visibleBody(snapshot, snapshot.hud.tetherTargetId);
       const mouth = snapshot.hud.mawMouth;
-      const feedingMaw = ironMaw || (capitalTarget && payload?.detonator === true);
+      // A billet on the Line is a hammer for the hostile that was in reach when it was roped: swing
+      // it and throw it at that hull (a boss's included), never hold it for a mouth.
+      const hammer = payload?.billet === true;
+      const struck = hammer ? snapshot.hostiles.find((e) => e.id === this.ropeHammerTargetId) || target : target;
+      const feedingMaw = !hammer && (ironMaw || (capitalTarget && payload?.detonator === true));
       if (this.ropePhase === 'throwing') {
         if (snapshot.tick - this.ropePhaseTick < 24) {
           // A short Line throw commits on F-up. Keep the chosen aim through the
@@ -488,6 +515,7 @@ export class PilotBot {
         this.ropePhase = 'idle';
         this.ropePayloadId = null;
         this.ropeThrowAim = null;
+        this.ropeHammerTargetId = null;
         this.nextRopeTick = snapshot.tick + 45;
       }
       if (this.ropePhase !== 'winding' && this.ropePhase !== 'ready') {
@@ -502,7 +530,7 @@ export class PilotBot {
       const holdForSwing = !feedingMaw || payloadDistance > 100;
       const aim = feedingMaw && mouth
         ? { x: mouth.x, z: mouth.z }
-        : { x: target.pos.x, z: target.pos.z };
+        : { x: struck.pos.x, z: struck.pos.z };
       if (feedingMaw && !mouth) {
         return {
           hold: holdForSwing,
@@ -516,15 +544,15 @@ export class PilotBot {
           hold: true,
           aim,
           verb: 'swing',
-          line: `swinging ${payloadName} toward ${entityName(target)}`,
+          line: `swinging ${payloadName} toward ${entityName(struck)}`,
         };
       }
       this.ropePhase = 'ready';
       const { throwAimPoint, throwImpactTime } = snapshot.hud;
       const mouthReady = mouth?.bossId === target.id && throwAimPoint && dist(throwAimPoint, mouth) <= mouth.radius
         && (mouth.remainingS == null || (Number.isFinite(throwImpactTime) && throwImpactTime < mouth.remainingS));
-      const windowOpen = snapshot.hud.throwWindowOpen === true && (ironMaw ? mouthReady
-        : snapshot.hud.throwAimTargetId == null || snapshot.hud.throwAimTargetId === target.id);
+      const windowOpen = snapshot.hud.throwWindowOpen === true && (ironMaw && !hammer ? mouthReady
+        : snapshot.hud.throwAimTargetId == null || snapshot.hud.throwAimTargetId === struck.id);
       // Use the visible cue and allow time for the payload to reach the mouth.
       const manualFallback = !feedingMaw && snapshot.tick >= this.ropeManualThrowTick;
       if (windowOpen || manualFallback) {
@@ -538,8 +566,8 @@ export class PilotBot {
           line: feedingMaw && mouth
             ? `feeding ${payloadName} to the Maw`
             : windowOpen
-              ? `throwing ${payloadName} into ${entityName(target)}`
-              : `releasing ${payloadName} toward ${entityName(target)}`,
+              ? `throwing ${payloadName} into ${entityName(struck)}`
+              : `releasing ${payloadName} toward ${entityName(struck)}`,
         };
       }
       return {
@@ -548,7 +576,7 @@ export class PilotBot {
         verb: 'wait-throw',
         line: feedingMaw && mouth
           ? 'waiting for the mouth throw window'
-          : `waiting for the throw window on ${entityName(target)}`,
+          : `waiting for the throw window on ${entityName(struck)}`,
       };
     }
 
@@ -556,6 +584,7 @@ export class PilotBot {
       this.ropePhase = 'idle';
       this.ropePayloadId = null;
       this.ropeThrowAim = null;
+      this.ropeHammerTargetId = null;
       this.nextRopeTick = snapshot.tick + 45;
       return null;
     }
@@ -576,14 +605,26 @@ export class PilotBot {
       && (ROCK_TYPES.has(marked.type) || HOSTILE_TYPES.has(marked.type));
     const capitalAmmo = capitalTarget
       ? (markedFood || marked?.detonator ? marked : liveDetonator(snapshot, player)) : null;
-    const ammo = capitalAmmo || (!capitalTarget || ironMaw ? throwableRock(snapshot, player) : null);
+    const hammer = hammerBillet(snapshot, player, target);
+    const ammo = hammer || capitalAmmo || (!capitalTarget || ironMaw ? throwableRock(snapshot, player) : null);
     if (!ammo) return null;
     const aim = { x: ammo.pos.x, z: ammo.pos.z };
     if (capitalTarget && marked?.id !== ammo.id) {
+      // A billet the Line will not mark in a second is not worth more of the fight: back to the guns.
+      if (hammer) {
+        if (this.hammerAimId !== ammo.id) { this.hammerAimId = ammo.id; this.hammerAimSinceTick = snapshot.tick; }
+        if (snapshot.tick - this.hammerAimSinceTick >= HAMMER_AIM_TICKS) {
+          this.hammerAimId = null;
+          this.nextRopeTick = snapshot.tick + 120;
+          return null;
+        }
+      }
       return { aim, verb: 'aim-latch', line: `aiming the Line at ${entityName(ammo)}` };
     }
+    this.hammerAimId = null;
     this.ropePhase = 'latching';
     this.ropePayloadId = ammo.id;
+    this.ropeHammerTargetId = hammer ? target.id : null;
     this.ropePhaseTick = snapshot.tick;
     this.nextRopeTick = snapshot.tick + 100;
     return {

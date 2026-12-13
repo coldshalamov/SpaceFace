@@ -13,6 +13,7 @@ import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { KILN_CRANE_LINE } from '../src/data/barks.js';
 import { FOUNDRY_ESCAPEMENT } from '../src/data/environmentalMachinery.js';
 import { FOUNDRY_BILLET, FOUNDRY_CRANE, foundryEscapementToy } from '../src/data/foundryArenaPlan.js';
+import { entityOverLineClass, lineClassForIndex } from '../src/data/lineProgression.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
@@ -107,7 +108,10 @@ test('round one: the trolley carries a steel billet down the rail, the stencil l
       departAt: 18, arriveAt: 18 + FOUNDRY_CRANE.travelS, wave: 1 }]);
     assert.equal(load.data.masslineTetherable, true, 'a body the rope can grab');
     assert.equal(load.mass, FOUNDRY_BILLET.mass);
-    assert.ok(load.mass > 40 && load.mass < 60, 'heavier than a crate, lighter than a hull');
+    // fh2-x-foundry-billet-hammer: a hammer, never a trap. It weighs what the starting line holds.
+    assert.equal(load.physicsBody.mass, lineClassForIndex(1).fullControlMassT,
+      'as heavy as the class-I line carries in full control');
+    assert.equal(entityOverLineClass(state, load), false, 'the round-one aim tag never reads TOO HEAVY on it');
     assert.equal(load.data.packagedPropFile, undefined, 'a steel billet, not the cargo pod');
     // Down the rail: halfway at half the run, on the drop when the run ends.
     at(18 + FOUNDRY_CRANE.travelS / 2);
@@ -137,13 +141,11 @@ test('round one: the trolley carries a steel billet down the rail, the stencil l
       sourceWorld: pilot.pos, targetWorld: load.pos,
     });
     assert.equal(result.ok, true, result.reason);
-    assert.equal(lines.reel(result.attachment.id, -110).ok, true);
-    for (let i = 0; i < 15 && !seen.releases.length; i++) {
-      sim.step(dt);
-      lines.updateTelemetryAndBreak();
-    }
+    // No winch, no tug-of-war: the line on the clamped load opens the jaws on the next tick.
+    sim.step(dt);
     assert.equal(seen.releases.length, 1);
     assert.equal(seen.releases[0].stolen, true, 'the pilot took the billet off the trolley');
+    assert.equal(load.data.craneHeld, false, 'the jaws are open');
     assert.ok(state.simTime < seen.warnings[0].releaseAt);
 
     // The next load leaves the house 14.5 s after the clamp let go: a second stencil, and Kiln stays quiet.
@@ -331,4 +333,145 @@ test('the player sees them: the live billet builds as a glowing steel ingot, and
   assert.ok(Math.abs(wheel.rotation.y - rest) < 1e-9, 'the next round starts from the resting angle');
   frameAt(live + 40.5);
   assert.ok(Math.abs(wheel.rotation.y - (rest - tooth)) < 1e-6, 'and clicks on from there');
+});
+
+// fh2-x-foundry-billet-hammer — the billet through the live producer: the production sim host boots
+// a Swarm run, the pilot's F press goes through the input bridge, and the Line, the crane, the
+// floor law and the landing verdict answer exactly as they do in play.
+async function swarmHall(wave) {
+  const [{ bootSimHost }, { swarmLaunchConfig, BotInputBridge }, { placeEntity }] = await Promise.all([
+    import('../scripts/test-kit/simHost.mjs'),
+    import('../src/testing/bots/harness.js'),
+    import('../src/sim/runtime/simScenarioDriver.js'),
+  ]);
+  const seed = 73311;
+  const host = await bootSimHost({ seed, boot: { kind: 'swarm',
+    opts: { seed, crucibleLaunch: true, crucibleSetup: swarmLaunchConfig({ seed, wave }) } } });
+  await host.enterFlight({ steps: 0 });
+  const { state, bus } = host;
+  const bridge = new BotInputBridge({ state, getSystem: (name) => host.registry.get(name) });
+  const step = async (n, intent) => {
+    for (let i = 0; i < n; i++) {
+      bridge.apply(typeof intent === 'function' ? intent() : intent);
+      bridge.frame++;
+      await host.step(1);
+    }
+  };
+  let billet = null;
+  while (!billet && state.tick < 1200) {
+    await host.step(1);
+    billet = state.entityList.find((e) => e.alive && e.data?.propRole === 'billet');
+  }
+  assert.ok(billet, 'the crane brings its first billet');
+  const player = state.entities.get(state.playerId);
+  const aimAt = (body) => () => ({ keys: new Set(), fire: false, aim: { x: body.pos.x, z: body.pos.z } });
+  // The pilot sits on the deck 150 wu off the clamped load, aims, and presses F once the Line marks it.
+  const latchBillet = async () => {
+    placeEntity(player, billet.pos.x - 150, billet.pos.z, 0);
+    for (let i = 0; i < 60; i++) {
+      await step(1, aimAt(billet));
+      const mark = state.masslineAcquisition?.selected;
+      if (mark?.targetId === billet.id && mark.status === 'ready') break;
+    }
+    bridge.pressOneShot('KeyF', 2);
+  };
+  const boss = () => state.entityList.find((e) => e.alive && e.data?.boss != null);
+  return { host, state, bus, bridge, step, billet, player, aimAt, latchBillet, boss, placeEntity };
+}
+
+test('a round-one pilot ropes the clamped billet: the jaws open at once, it never reads TOO HEAVY, and the class-I line holds it', async () => {
+  const hall = await swarmHall(1);
+  const { host, state, bus, step, billet, player, aimAt, latchBillet } = hall;
+  try {
+    const latched = [], releases = [], broken = [];
+    bus.on('tether:latched', (p) => latched.push({ ...p }));
+    bus.on('foundry:craneRelease', (p) => releases.push({ ...p }));
+    bus.on('tether:broken', (p) => broken.push({ ...p }));
+    assert.equal(billet.data.craneHeld, true, 'on the trolley\'s clamp');
+    assert.equal(state.lineProgression.classIndex, 1, 'the starting line');
+    assert.equal(entityOverLineClass(state, billet), false, 'never TOO HEAVY on the class-I line');
+    await latchBillet();
+    await step(4, aimAt(billet));
+    assert.equal(latched.length, 1);
+    assert.equal(latched[0].targetId, billet.id);
+    assert.equal(releases.length, 1, 'the pull opens the jaws; there is no tug-of-war');
+    assert.equal(releases[0].stolen, true);
+    assert.equal(billet.data.craneHeld, false);
+    // Two seconds flying away from the rail with the billet in tow: the line holds it.
+    await step(120, () => ({ keys: new Set(['KeyS']), fire: false, aim: { x: billet.pos.x, z: billet.pos.z } }));
+    assert.equal(broken.filter((p) => p.targetId === billet.id).length, 0, 'the line never parts for the billet\'s weight');
+    assert.equal(state.player.tether?.active, true);
+    assert.equal(state.player.tether?.targetId, billet.id);
+    assert.ok(billet.pos.x < releases[0].x - 20, 'the billet came off the rail after the pilot');
+    assert.ok(player.alive !== false);
+  } finally { host.dispose(); }
+});
+
+test('a billet the pilot lets go over a boss lands on it: a heavy share of its hull, and the boss fights on', async () => {
+  const hall = await swarmHall(5);
+  const { host, bus, bridge, step, billet, aimAt, latchBillet, boss, placeEntity } = hall;
+  try {
+    const maw = boss();
+    assert.ok(maw, 'round five is a boss round');
+    const hits = [];
+    // The damage payload is pooled: keep the fields, not the object.
+    bus.on('combat:damage', (p) => {
+      if (p.targetId === maw.id) hits.push({ origin: { ...p.origin }, amount: p.amount, applied: p.applied });
+    });
+    await latchBillet();
+    await step(20, aimAt(billet));
+    assert.equal(billet.data.craneHeld, false, 'snatched off the clamp');
+    placeEntity(maw, billet.pos.x, billet.pos.z, 0);
+    bridge.pressOneShot('KeyF', 2);
+    await step(90, aimAt(billet));
+    const blow = hits.filter((p) => p.origin?.kind === 'foundry_machine' && p.origin.id === String(billet.id));
+    assert.equal(blow.length, 1, 'the falling billet lands on the boss once');
+    assert.ok(Math.abs(blow[0].amount - maw.hullMax * FOUNDRY_BILLET.bossHullShare) < 1e-6, JSON.stringify(blow[0].amount));
+    assert.ok(blow[0].applied > 0, 'it hurts');
+    assert.equal(maw.alive, true, 'one drop never ends the boss fight');
+  } finally { host.dispose(); }
+});
+
+test('the pilot bot ropes the billet only with a hostile in throw reach, then throws it at that hostile', async () => {
+  const [{ createPilotBot, createBotWorldSnapshot }] = await Promise.all([import('../src/testing/bots/pilotBot.js')]);
+  const hall = await swarmHall(5);
+  const { host, state, bus, bridge, billet, player, boss, placeEntity } = hall;
+  try {
+    const maw = boss();
+    const latched = [], released = [];
+    bus.on('tether:latched', (p) => latched.push({ ...p }));
+    bus.on('tether:releaseRated', (p) => released.push({ ...p }));
+    const bot = createPilotBot({ persona: 'bruiser:ordinary', seed: 73311 });
+    const drive = async (n) => {
+      const verbs = [];
+      for (let i = 0; i < n; i++) {
+        // The behaviour-lock driver's own loop: decide, press the verb, apply the held keys and aim.
+        const intent = bot.decide(createBotWorldSnapshot(state));
+        if (intent.verbPress) bridge.pressOneShot(intent.verbPress, 2);
+        if (intent.verb) verbs.push({ tick: state.tick, verb: intent.verb, aim: intent.aim });
+        bridge.apply(intent);
+        bridge.frame++;
+        await host.step(1);
+      }
+      return verbs;
+    };
+    // Out of reach of every hostile, the billet is not a reason to stop fighting.
+    placeEntity(player, billet.pos.x - 150, billet.pos.z, 0);
+    placeEntity(maw, billet.pos.x - 1400, billet.pos.z - 900, 0);
+    for (const e of state.entityList) {
+      if (e.alive && e !== maw && e.type === 'ship' && e.id !== state.playerId) placeEntity(e, e.pos.x - 2000, e.pos.z - 2000, 0);
+    }
+    await drive(40);
+    assert.equal(latched.filter((p) => p.targetId === billet.id).length, 0, 'no hostile in reach: the bot leaves the billet');
+    // The boss comes inside throw reach: the bot ropes the billet and throws it at the boss.
+    placeEntity(player, billet.pos.x - 150, billet.pos.z, 0);
+    placeEntity(maw, billet.pos.x, billet.pos.z - 260, 0);
+    const verbs = await drive(320);
+    const story = JSON.stringify(verbs.filter((v, i, a) => v.verb !== a[i - 1]?.verb).map((v) => `${v.tick} ${v.verb}`));
+    assert.equal(latched.filter((p) => p.targetId === billet.id).length, 1, 'the bot ropes the billet ' + story);
+    const thrown = verbs.find((v) => v.verb === 'throw');
+    assert.ok(thrown, story);
+    assert.ok(Math.hypot(thrown.aim.x - maw.pos.x, thrown.aim.z - maw.pos.z) < 80, 'aimed at the boss');
+    assert.equal(released.filter((p) => p.targetId === billet.id).length, 1, 'and lets it fly');
+  } finally { host.dispose(); }
 });

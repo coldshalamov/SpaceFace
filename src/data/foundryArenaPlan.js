@@ -6,14 +6,20 @@ import { FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_
 import { gateBearing } from './swarmArenaLayout.js';
 import { FOUNDRY_PRESS_TIMING, FOUNDRY_PRESS_TRAP } from './foundryMachineCycle.js';
 import { FOUNDRY_ESCAPEMENT } from './environmentalMachinery.js';
+import { lineClassForIndex } from './lineProgression.js';
 
 // The crane's load: a steel billet, a hot square-section ingot drawn as Foundry steel with glowing
-// edges (src/render/visualFactory.js buildFoundryBillet), sized to its floor collider.
-// Heavier than any crate (16-40), lighter than a fighting hull. Its footprint is also the landing
-// verdict radius.
+// edges (src/render/visualFactory.js buildFoundryBillet), sized to its floor collider. Its footprint
+// is also the landing verdict radius.
+// fh2-x-foundry-billet-hammer: the billet is a hammer, never a trap. It weighs exactly what the
+// starting (class I) line holds in full control: the heaviest thing the round-one pilot can swing,
+// so it slows the turn and the line strains, but the aim tag never reads TOO HEAVY on it and the
+// line never parts for its weight. Dropped on a hull it flattens it, except a boss: a boss takes
+// `bossHullShare` of its hull, one of the best blows of its fight, never the whole fight in one drop.
 export const FOUNDRY_BILLET = Object.freeze({
   id: 'foundry_billet', kind: 'billet', propRole: 'billet', entityType: 'prop',
-  material: 'crate', solid: true, dynamic: true, mass: 55, radius: 40,
+  material: 'crate', solid: true, dynamic: true, mass: lineClassForIndex(1).fullControlMassT, radius: 40,
+  bossHullShare: 0.25,
 });
 
 // fh2-x-foundry-works: the bridge crane is hall furniture and works from the first second of every
@@ -23,14 +29,15 @@ export const FOUNDRY_BILLET = Object.freeze({
 // leaves the hoist house at the rail's far end (`stockZ` along the rail) with a billet clamped under
 // it and runs it down to the drop in `travelS` (foundryCraneTrolleyZ); it hangs it `holdS`, the floor
 // stencil lit for the last `warnS`, then the latch trips. The pilot can rope the load off the clamp at
-// any point from the house to the drop. The next load leaves `restS` after the last one let go: one
+// any point from the house to the drop: the pilot's line on a clamped load opens the jaws, a snatch,
+// never a tug-of-war with the trolley. The next load leaves `restS` after the last one let go: one
 // drop every 20 s. The crane keeps at most `maxLoads` of its billets on the deck: the next load out
 // melts the oldest one nobody holds.
 export const FOUNDRY_CRANE = Object.freeze({
   id: 'foundry_bridge_crane', kind: 'crane', verb: 'drop', hazardType: 'debris',
   x: 150, z: 280, railLength: 460, stockZ: 220,
   radius: FOUNDRY_BILLET.radius, clearance: 60,
-  firstS: 6, travelS: 2.5, holdS: 3, warnS: 2, restS: 14.5, holdPerMass: 6, maxLoads: 3,
+  firstS: 6, travelS: 2.5, holdS: 3, warnS: 2, restS: 14.5, maxLoads: 3,
 });
 
 /**

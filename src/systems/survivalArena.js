@@ -1169,13 +1169,7 @@ export const survivalArena = {
     // Mines report themselves as they land; this is the only way to know WHICH entities are ours.
     // `mines.releaseAll` would also take the player's own mines, so it is never called from here.
     this._unsubs.push(this.bus.on('mines:placed', (p) => this._onMinePlaced(p)));
-    this._unsubs.push(this.bus.on('tether:attached', (p) => {
-      this._observeStormLine(p);
-      const crane = this._crane;
-      if (crane?.body && p?.targetId === crane.body.id && (p.controllerId ?? p.actorId) === this.state.playerId) {
-        crane.lineId = p.attachmentId;
-      }
-    }));
+    this._unsubs.push(this.bus.on('tether:attached', (p) => this._observeStormLine(p)));
     this._unsubs.push(this.bus.on('tether:broken', (p) => this._observeStormLine(p)));
     this._unsubs.push(this.bus.on('tether:rebound', (p) => this._observeStormLine(p)));
     this._unsubs.push(this.bus.on('survivalArena:stormPresented', (p) => this._onStormPresented(p)));
@@ -2347,18 +2341,18 @@ export const survivalArena = {
   // far end with a billet clamped under it, carries it down the rail to the drop (the room moves the
   // clamped body; the physics owner carries a gameplay move of a floor body across the floor and the
   // clamp keeps its height), hangs it, and lets go. The whistle, clamp and floor stencil follow this
-  // body, including when the pilot ropes it off the trolley anywhere along the run.
+  // body, including when the pilot ropes it off the trolley anywhere along the run: the pilot's line
+  // on the clamped load opens the jaws on the next tick, so the rope snatches the billet and never
+  // pulls against the trolley.
   _tickCrane(toy, state, foundry) {
     const now = simTimeOf(state);
-    const crane = this._crane ??= { body: null, loads: [], serial: 0, lineId: null,
+    const crane = this._crane ??= { body: null, loads: [], serial: 0,
       nextAt: foundry.machineStartedAt + toy.firstS, departedAt: now, releaseAt: now, warned: false };
     const load = crane.body;
     if (load?.data.craneHeld) {
-      const line = state.combat?.attachments?.byId?.[crane.lineId];
-      const stolen = line?.state === 'active' && line.targetId === load.id
-        && line.targetGeneration === load.occupantGeneration
-        && (line.controllerId ?? line.ownerId) === state.playerId
-        && line.lastTension > toy.holdPerMass * state.entities.get(state.playerId)?.mass;
+      const lines = load.alive !== false ? getCombatKernel(this.ctx)?.attachments?.listForEntity(load.id, true) : null;
+      const stolen = !!lines?.some(line => line.targetId === load.id && line.targetGeneration === load.occupantGeneration
+        && (line.controllerId ?? line.ownerId) === state.playerId);
       if (!stolen && load.alive !== false && now < crane.releaseAt) {
         const seatZ = toy.pos.z + foundryCraneTrolleyZ(now - crane.departedAt, toy.stockZ, 0);
         if (Math.abs(load.pos.z - seatZ) > 1e-3) load.pos.z = seatZ;
@@ -2382,7 +2376,6 @@ export const survivalArena = {
     this._roomSolids.set(FOUNDRY_BILLET.id, body);
     crane.loads.push(body);
     crane.body = body;
-    crane.lineId = null;
     crane.departedAt = now;
     crane.releaseAt = now + toy.travelS + toy.holdS;
     crane.warned = false;
@@ -2451,8 +2444,11 @@ export const survivalArena = {
         || !(entity.data?.runCohort === 'survival' || isHostileToPlayer(entity, player.team ?? 0, state)) || !entity.pos) continue;
       const dx = entity.pos.x - landing.x, dz = entity.pos.z - landing.z;
       if (dx * dx + dz * dz > FOUNDRY_BILLET.radius ** 2) continue;
+      // A hull under the billet is flattened; a boss takes a heavy share of its hull and fights on.
       const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
-      const packet = scalarHitToDamagePacket({ damage: life * 2 + 25, damageType: 'kinetic',
+      const damage = entity.data?.boss != null
+        ? finiteOf(entity.hullMax, 0) * FOUNDRY_BILLET.bossHullShare : life * 2 + 25;
+      const packet = scalarHitToDamagePacket({ damage, damageType: 'kinetic',
         pos: { x: entity.pos.x, z: entity.pos.z }, approach: { x: 1, z: 0 },
         source: { kind: 'foundry_machine', hullId: String(billet.id) } });
       kernel.routeDamage({ attackerId: state.playerId, targetId: entity.id, packet,

@@ -7,6 +7,7 @@ import { physics } from '../src/core/physics.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { FOUNDRY_BILLET, FOUNDRY_CRANE, foundryCraneTrolleyZ } from '../src/data/foundryArenaPlan.js';
+import { lineClassForIndex } from '../src/data/lineProgression.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
@@ -123,7 +124,7 @@ async function room(wave, set = null) {
   at(21.5);
   assert.equal(warnings.length, 1);
   assert.equal(load.id, warnings[0].entityId);
-  assert.equal(load.mass, 55);
+  assert.equal(load.mass, lineClassForIndex(1).fullControlMassT, 'the class-I line\'s full-control mass');
   assert.equal(load.data.masslineTetherable, true);
   assert.ok(Math.hypot(load.pos.x - pilot.pos.x, load.pos.z - pilot.pos.z) > load.radius * 2);
   assert.equal(load.pos.x, dropX);
@@ -243,7 +244,7 @@ test('the trolley, the stencil, the two-second warning and the Rapier landing sh
   } finally { set.dispose(); }
 });
 
-test('a Hitch can hang on a slack line, steal the load by reeling, and keep it while the crane brings the next one', async () => {
+test('a Hitch\'s line on the clamped load opens the jaws at once, slack or reeling, and the Hitch keeps it while the crane brings the next one', async () => {
   const { sim, state, at, live, load, pilot, warnings, releases, reclaimed } = await room(24);
   try {
     pilot.pos.x = load.pos.x - 170;
@@ -257,20 +258,22 @@ test('a Hitch can hang on a slack line, steal the load by reeling, and keep it w
     });
     assert.equal(result.ok, true, result.reason);
     const line = result.attachment;
+    // fh2-x-foundry-billet-hammer: a snatch, never a tug-of-war. Even a slack line paying out opens
+    // the jaws on the next tick; the pilot never has to out-pull the trolley.
     assert.equal(lines.reel(line.id, 20).ok, true);
     sim.step(dt);
-    assert.equal(releases.length, 0);
+    assert.equal(releases.length, 1);
+    assert.equal(releases[0].stolen, true);
+    assert.equal(load.data.craneHeld, false);
+    assert.ok(state.simTime < warnings[0].releaseAt);
+    assert.equal(line.state, 'active');
     assert.equal(lines.reel(line.id, -110).ok, true);
-    for (let i = 0; i < 15 && !releases.length; i++) {
+    for (let i = 0; i < 30; i++) {
       sim.step(dt);
       lines.updateTelemetryAndBreak();
     }
-    assert.equal(releases.length, 1);
-    assert.equal(releases[0].stolen, true);
-    assert.ok(state.simTime < warnings[0].releaseAt);
-    assert.equal(line.state, 'active');
-    for (let i = 0; i < 10; i++) sim.step(dt);
-    assert.ok(load.pos.x < warnings[0].x);
+    assert.equal(line.state, 'active', 'the line holds the billet it reels in');
+    assert.ok(load.pos.x < warnings[0].x, 'the billet comes off the rail toward the Hitch');
     // The stolen load is the pilot's: the crane never melts a billet on a line, and keeps delivering.
     at(45);
     assert.equal(load.alive, true, 'a load on the line is never taken back');
