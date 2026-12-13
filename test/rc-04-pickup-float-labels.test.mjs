@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 
 import { pickupFloatingTextSpec, salvageRightsGainText } from '../src/ui/floatingText.js';
 import { SWARM_EVENT_POD_KIND } from '../src/systems/swarmEvents.js';
-import { MILL_ORE_KIND, MILL_ORE_CREDITS } from '../src/systems/asteroidMillArena.js';
 import { SWARM_REPAIR_KIND } from '../src/systems/swarmSupply.js';
 
 // The exact payload shape physics.emitPickupCollected publishes: kind/amount/commodityId
@@ -19,13 +18,6 @@ test('the swarm supply pod floats its run-credit worth — the "+10 Item" from t
   const spec = pickupFloatingTextSpec(pod(SWARM_EVENT_POD_KIND, 10));
   assert.ok(spec);
   assert.equal(spec.text, '+10 cr', 'the pod pays run credits, so it reads like a credit chip');
-  assert.equal(spec.cls, 'sf-ft--credits');
-});
-
-test('the mill arena\u2019s ore reads as the credits it awards', () => {
-  const spec = pickupFloatingTextSpec(pod(MILL_ORE_KIND, MILL_ORE_CREDITS));
-  assert.ok(spec);
-  assert.equal(spec.text, `+${MILL_ORE_CREDITS} cr`);
   assert.equal(spec.cls, 'sf-ft--credits');
 });
 
@@ -75,7 +67,6 @@ test('SHIFT-14: a large salvage-rights gain keeps its sign and its grouping', ()
 test('nothing in the spec can produce the word Item', () => {
   for (const payload of [
     pod(SWARM_EVENT_POD_KIND, 10),
-    pod(MILL_ORE_KIND, 9),
     pod(SWARM_REPAIR_KIND, 1),
     pod('cargo', 5),
     pod('module', 1, { commodityId: 'wpn_siege_lance_l' }),

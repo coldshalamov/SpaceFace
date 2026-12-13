@@ -5,10 +5,10 @@
 // arena-blind: the planner never reads arenaId, so every arena is dealt the same token on the
 // same wave. Ownership of WHAT the token builds lives one seam later — survivalArena's
 // planArenaInstallBody dispatches on `run.arenaId`, and each law arena's own module
-// (lagrangeCrucible, cinderSluiceArena, cryoDriftArena, stormLatticeArena, asteroidMillArena,
-// theHiveArena) translates the token into its own machinery. Helios Core reads the generic
-// phase table — the documented fallback, not an override. Ceres Belt and Tethys Hub are
-// authored side rooms (AUDIT-R3): their own notes and furniture at every token, idle included.
+// (lagrangeCrucible, cryoDriftArena) translates the token into its own machinery. The four
+// retired law rooms (Cinder, Storm, Mill, Hive) left Swarm and the code with fh2-x-swarm-rooms-cut
+// and fh2-x-billet-one-blow, so they are not in the room list here. Helios Core reads the generic
+// phase table — the documented fallback, not an override.
 //
 // This file pins that contract end to end:
 //   (a) every law arena resolves every vocabulary token into its own non-inert machinery;
@@ -39,14 +39,12 @@ import {
 } from '../src/systems/survivalArena.js';
 import { FOUNDRY_ARENA_ID, swarmArena } from '../src/systems/swarmArena.js';
 import { LAGRANGE_ARENA_ID, LAGRANGE_PYLON_SEP } from '../src/systems/lagrangeCrucible.js';
-import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
 import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
-import { STORM_ARENA_ID } from '../src/systems/stormLatticeArena.js';
-import { MILL_ARENA_ID } from '../src/systems/asteroidMillArena.js';
-import { HIVE_ARENA_ID } from '../src/systems/theHiveArena.js';
+import { isRetiredSwarmRoom } from '../src/data/swarmLadder.js';
 
 const SEED = 4242;
-const LAW_LESS_ARENAS = COMBAT_LAB_ARENAS
+const LIVE_ARENAS = COMBAT_LAB_ARENAS.filter((arena) => !isRetiredSwarmRoom(arena.id));
+const LAW_LESS_ARENAS = LIVE_ARENAS
   .map((arena) => arena.id)
   .filter((id) => !LAW_ARENA_IDS.includes(id));
 
@@ -106,10 +104,8 @@ test('every law arena resolves every vocabulary token into its own machinery —
 });
 
 test('the documented fallback: law-less arenas read the generic table — and idle stays honest', () => {
-  // AUDIT-R3 dressed the two catalog side rooms: they keep their own notes and furniture at
-  // every token, idle included. Only Helios Core still reads the generic phase table.
-  const SIDE_ROOM_ARENAS = LAW_LESS_ARENAS.filter((id) => id === 'ceres_belt' || id === 'tethys_hub');
-  const GENERIC_ARENAS = LAW_LESS_ARENAS.filter((id) => !SIDE_ROOM_ARENAS.includes(id));
+  // Only Helios Core reads the generic phase table.
+  const GENERIC_ARENAS = LAW_LESS_ARENAS;
   for (const arenaId of GENERIC_ARENAS) {
     for (const token of SURVIVAL_ARENA_PHASES.filter((phase) => phase !== 'idle')) {
       const install = installFor(arenaId, token);
@@ -117,16 +113,8 @@ test('the documented fallback: law-less arenas read the generic table — and id
       assert.ok(machineryCount(install) > 0);
     }
   }
-  for (const arenaId of SIDE_ROOM_ARENAS) {
-    for (const token of SURVIVAL_ARENA_PHASES.filter((phase) => phase !== 'idle')) {
-      const install = installFor(arenaId, token);
-      assert.notEqual(install.note, 'inert room', `${arenaId} keeps its authored side room`);
-      assert.ok(listArenaToys(install).length > 0, `${arenaId} ships its own furniture`);
-    }
-  }
   // No law module means no idle law to keep: a generic law-less room's idle is the honest
-  // nothing. The Foundry is the one authored exception — its idle is the bank room itself —
-  // and the side rooms keep their furniture at idle too.
+  // nothing. The Foundry is the one authored exception — its idle is the bank room itself.
   for (const arenaId of GENERIC_ARENAS.filter((id) => id !== FOUNDRY_ARENA_ID)) {
     assert.equal(installFor(arenaId, 'idle').note, 'inert room', `${arenaId} idle is honestly empty`);
   }
@@ -149,11 +137,11 @@ test('a token outside the vocabulary fails closed on a law arena — never guess
 
 // ── (b) same wave, different room ───────────────────────────────────────────
 
-test('wave 21 deals furnace_active everywhere — and installs seven different rooms', () => {
+test('wave 21 deals furnace_active everywhere — and installs different rooms', () => {
   const wave = 21;
   assert.equal(swarmArenaPhase(wave), 'furnace_active', 'the room column premise: the shared token');
   const installs = {};
-  for (const arena of COMBAT_LAB_ARENAS) {
+  for (const arena of LIVE_ARENAS) {
     const plan = planFor(arena.id, wave);
     assert.equal(plan.arenaPhase, 'furnace_active', `${arena.id} is dealt the same token`);
     installs[arena.id] = installFor(arena.id, plan.arenaPhase, wave);
@@ -164,17 +152,14 @@ test('wave 21 deals furnace_active everywhere — and installs seven different r
   const owners = [...LAW_ARENA_IDS, FOUNDRY_ARENA_ID];
   const notes = new Set(owners.map((id) => installs[id].note));
   assert.equal(notes.size, owners.length, 'every owner renders the beat in its own words');
-  // The generic law-less arenas share Helios' grammar — same reading, minus the authored
-  // furniture. The side rooms (AUDIT-R3) read the beat in their own words, with their own furniture.
-  const SIDE_ROOM_IDS = LAW_LESS_ARENAS.filter((id) => id === 'ceres_belt' || id === 'tethys_hub');
-  for (const arenaId of LAW_LESS_ARENAS.filter((id) => !SIDE_ROOM_IDS.includes(id) && id !== FOUNDRY_ARENA_ID)) {
+  // Any other law-less arena shares Helios' grammar — same reading, minus the authored furniture.
+  // (The Ceres and Tethys side rooms left Swarm with their rows; the live list is the three rooms.)
+  for (const arenaId of LAW_LESS_ARENAS.filter((id) => id !== FOUNDRY_ARENA_ID)) {
     assert.equal(installs[arenaId].note, installs[FOUNDRY_ARENA_ID].note);
     assert.equal(listArenaToys(installs[arenaId]).length, 0, 'no Foundry furniture off Foundry');
   }
-  assert.equal(installs.ceres_belt.note, 'worked claim', 'the Ceres claim works the beat its own way');
-  assert.ok(listArenaToys(installs.ceres_belt).length > 0, 'the claim ships its racks and beacon');
-  assert.equal(installs.tethys_hub.note, 'exchange toll lane', 'the Tethys hub tolls the beat its own way');
-  assert.ok(listArenaToys(installs.tethys_hub).length > 0, 'the toll lane ships its gates');
+  assert.deepEqual(LIVE_ARENAS.map((arena) => arena.id).sort(),
+    [CRYO_ARENA_ID, FOUNDRY_ARENA_ID, LAGRANGE_ARENA_ID].sort(), 'the live rooms are the three');
 
   // Foundry: the centre shove plus the furnace and the bank plates.
   const foundry = installs[FOUNDRY_ARENA_ID];
@@ -193,34 +178,12 @@ test('wave 21 deals furnace_active everywhere — and installs seven different r
   );
   assert.ok(Math.abs(spread - LAGRANGE_PYLON_SEP * 2) < 1e-6, 'the two pylons stand opposed');
 
-  // Sluice: one cone current at full push — the room's law is a direction, not a shove.
-  const cinder = installs[CINDER_ARENA_ID];
-  assert.equal(cinder.fields.length, 1);
-  assert.equal(cinder.fields[0].kind, 'cone');
-  assert.ok(cinder.fields[0].strength > 0);
-
   // Drift: occupancy fields only (strength 0) — the law is the thermal map, three hot quadrants.
   const cryo = installs[CRYO_ARENA_ID];
   assert.ok(cryo.fields.length > 0 && cryo.fields.every((f) => f.strength === 0));
   assert.ok(cryo.thermal && typeof cryo.thermal === 'object', 'the drift owns a thermal reading');
   assert.ok(Array.isArray(cryo.thermal.channels) && cryo.thermal.channels.length > 0,
     "the live furnace token keeps the drift hot channels readable");
-
-  // Lattice: relays carry the room; fields are occupancy marks too.
-  const storm = installs[STORM_ARENA_ID];
-  assert.equal(storm.relays.length, 2, 'the lattice\'s relays are the movable machinery');
-  assert.ok(storm.fields.every((f) => f.strength === 0));
-
-  // Mill: the seam stays up — a grind flank plus the lit crusher plate in the middle.
-  const mill = installs[MILL_ARENA_ID];
-  assert.equal(mill.cover, true);
-  assert.ok(mill.fields.some((f) => f.kind === 'cone'), 'the grind keeps turning');
-  assert.ok(mill.fields.some((f) => f.kind === 'repulsor'), 'the crusher plate is lit');
-
-  // Hive: the heart chamber seethes — a repulsor where the breath would be, no pull.
-  const hive = installs[HIVE_ARENA_ID];
-  assert.ok(hive.fields.some((f) => f.kind === 'repulsor'));
-  assert.ok(!hive.fields.some((f) => f.kind === 'well'), 'no breath while the heart seethes');
 });
 
 test('boss waves deal the boss token — each law arena authors its own champion room', () => {
@@ -234,13 +197,13 @@ test('boss waves deal the boss token — each law arena authors its own champion
     assert.notEqual(install.note, 'inert room');
     notes.add(install.note);
   }
-  assert.equal(notes.size, LAW_ARENA_IDS.length, 'six arenas, six boss rooms');
+  assert.equal(notes.size, LAW_ARENA_IDS.length, 'one boss room per law arena');
 });
 
 // ── (c) the mutator seam is intact ──────────────────────────────────────────
 
 test('shutter_alternating still overrides the dealt token — course, act and arena alike', () => {
-  for (const arenaId of [FOUNDRY_ARENA_ID, CINDER_ARENA_ID, HIVE_ARENA_ID]) {
+  for (const arenaId of [FOUNDRY_ARENA_ID, LAGRANGE_ARENA_ID, CRYO_ARENA_ID]) {
     for (const wave of [1, 2, 6, 10]) {
       const plan = planFor(arenaId, wave, ['shutter_alternating']);
       assert.notEqual(plan.ok, false, `${arenaId} wave ${wave} plans under the pact`);

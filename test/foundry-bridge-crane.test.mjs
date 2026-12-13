@@ -175,8 +175,11 @@ async function naturalDrop(set) {
     assert.equal(landings.length, 1);
     const drop = landings[0];
     assert.ok(drop.speed >= FOUNDRY_FLOOR_LAW.landingMinSpeed);
-    // The round's own sag may lean on the falling load; it still lands on its stencil.
-    assert.ok(Math.hypot(drop.x - warnings[0].x, drop.z - warnings[0].z) < 2, JSON.stringify([drop, warnings[0]]));
+    // The round's own sag may lean on the falling load; it still lands on its stencil, within a
+    // tenth of its own radius. (The old 2 WU pin held only while the start Arc Coil stood under the
+    // drop and caught the billet short of the floor; fh2-x-billet-one-blow moved the coil off it.)
+    assert.ok(Math.hypot(drop.x - warnings[0].x, drop.z - warnings[0].z) < FOUNDRY_BILLET.radius / 10,
+      JSON.stringify([drop, warnings[0]]));
     // The trolley runs home empty and the next load leaves the house 14.5 s after the drop: one
     // drop every 20 s. As it sets off, the crane melts the billet still lying on its drop.
     at(37.99);

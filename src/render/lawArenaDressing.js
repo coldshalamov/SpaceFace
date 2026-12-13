@@ -11,7 +11,7 @@
 //   anchors get pylon machines at their centres; toy specs get shutter bars
 //   across a→b, a crusher press working pos→anvil on the authored warning/surge/calm clock, and
 //   a current mouth aimed down the cone. All clocks run off elapsed sim time through the same
-//   pure helpers the sim uses (shutterPhase / crusherPhase / stepCinderMachinery), so the metal
+//   pure helpers the sim uses (shutterPhase / crusherPhase / stepPoweredConveyor), so the metal
 //   is exactly in phase with the force it owns.
 //
 //   BOSS — the wave-10 boss of a law arena is a ROLE over the shared dreadnought hull
@@ -39,7 +39,7 @@ import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 import { CRUSHER_CYCLE, crusherPhase, SHUTTER_CYCLE, shutterPhase } from '../data/arenaModuleLibrary.js';
 // The powered conveyor trial's mouth runs on the sluice machinery clock.
-import { stepCinderMachinery } from '../systems/cinderSluiceArena.js';
+import { stepPoweredConveyor } from '../data/foundryArenaPlan.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { HOSTILE_TRIM } from '../data/palettes.js';
 import { LAGRANGE_ARENA_ID } from '../systems/lagrangeCrucible.js';
@@ -438,8 +438,8 @@ function buildCurrentMouth(toy, powered, sink) {
   return {
     root,
     mover(elapsed, dt, reduced, calmFlash) {
-      // A powered mouth (the conveyor trial) runs the sluice machinery clock; a plain toy runs steady.
-      const clock = powered ? stepCinderMachinery(elapsed) : { phase: 'surge', strength: 1 };
+      // A powered mouth (the conveyor trial) runs the conveyor's clock; a plain toy runs steady.
+      const clock = powered ? stepPoweredConveyor(elapsed) : { phase: 'surge', strength: 1 };
       const driving = clock.strength > 0;
       roller.rotation.y += (reduced ? MOUTH_ROLLER_RATE_REDUCED : MOUTH_ROLLER_RATE)
         * (driving ? 1 : 0.15) * dt;

@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { MILL_ARENA_ID } from '../src/systems/asteroidMillArena.js';
+import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
 import {
   SWARM_AFFIXES,
   swarmAffixFor,
@@ -39,7 +39,7 @@ function fixture(t) {
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 1 }),
-    phase: 'active', wave: 30, arenaId: MILL_ARENA_ID };
+    phase: 'active', wave: 30, arenaId: LAGRANGE_ARENA_ID };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
     hull: 100, hullMax: 100, radius: 10, mass: 20, collides: true, data: {} });
   state.playerId = player.id;
@@ -266,7 +266,7 @@ test('a stale life cannot commit or bend, and non-law rooms never stamp the law 
     h.elites._stampAffix(h.state, { ...h.state.run, arenaId }, body, 21);
     return body.data.swarmAffix;
   };
-  assert.equal(make(MILL_ARENA_ID), 'diver', 'a law room can stamp the dive');
+  assert.equal(make(LAGRANGE_ARENA_ID), 'diver', 'a law room can stamp the dive');
   for (let i = 0; i < 48; i++) {
     const picked = make('helios_core');
     assert.notEqual(picked, 'diver', 'a room without a law never stamps the dive');

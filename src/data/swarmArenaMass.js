@@ -2,25 +2,18 @@
 //
 // Every Swarm room used to roll the same purple/brown rock families wherever it was. A place
 // should throw what belongs there: the Foundry's floor is littered with slag and ore, the Cryo
-// Drift with ice, the Cinder Sluice with slag and cooked rock, the Mill with ore, the Storm
-// Lattice with reef metal and conductive wreckage, the Hive with cooked (organic-burnt) rock and
-// wreckage. Data only: material families (the rotation the debris planner cycles through) and,
-// per material, the authored rock substance that material is cast in for this arena. Every
-// substance named here has an authored place body and a representative recipe, so its program
-// and geometry are warmed with the run's stock before the veil (ruling R27).
+// Drift with ice, the Lagrange rift with rock, ore and cooked rock. Data only: material families
+// (the rotation the debris planner cycles through) and, per material, the authored rock substance
+// that material is cast in for this arena. Every substance named here has an authored place body
+// and a representative recipe, so its program and geometry are warmed with the run's stock before
+// the veil (ruling R27).
 //
 // A family list is a deterministic rotation (the planner fills missing families first, then
 // cycles), and the substance choice per material is a fixed table, so the roll stays seeded.
 
 export const SWARM_ARENA_MASS = Object.freeze({
   helios_core: Object.freeze({ families: Object.freeze(['rock', 'metal', 'rock']), substances: Object.freeze({ rock: 'slag', metal: 'metallic_ore' }) }),
-  cinder_sluice: Object.freeze({ families: Object.freeze(['rock', 'volatile']), substances: Object.freeze({ rock: 'slag', volatile: 'cooked_rock' }) }),
   cryo_drift: Object.freeze({ families: Object.freeze(['cryo', 'cryo', 'rock']), substances: Object.freeze({ cryo: 'ice', rock: 'silicate' }) }),
-  asteroid_mill: Object.freeze({ families: Object.freeze(['metal', 'rock', 'metal']), substances: Object.freeze({ metal: 'metallic_ore', rock: 'silicate' }) }),
-  storm_lattice: Object.freeze({ families: Object.freeze(['metal', 'debris', 'metal']), substances: Object.freeze({ metal: 'reef_metal' }) }),
-  the_hive: Object.freeze({ families: Object.freeze(['volatile', 'debris', 'rock']), substances: Object.freeze({ volatile: 'cooked_rock', rock: 'silicate' }) }),
-  ceres_belt: Object.freeze({ families: Object.freeze(['rock', 'metal']), substances: Object.freeze({ rock: 'silicate', metal: 'metallic_ore' }) }),
-  tethys_hub: Object.freeze({ families: Object.freeze(['rock', 'metal']), substances: Object.freeze({ rock: 'silicate', metal: 'metallic_ore' }) }),
   lagrange_crucible: Object.freeze({ families: Object.freeze(['rock', 'metal', 'volatile']), substances: Object.freeze({ rock: 'silicate', metal: 'metallic_ore', volatile: 'cooked_rock' }) }),
 });
 

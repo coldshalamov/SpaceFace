@@ -16,7 +16,6 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
 import { POWERED_CONVEYOR_RULESET } from '../src/data/survivalMutators.js';
 import {
   LAGRANGE_ARENA_ID,
@@ -248,7 +247,7 @@ test('the powered conveyor dedupes the cone anchor onto its mouth; the Foundry s
   assert.equal(room.parts.filter((p) => p.root.name === 'law_current_mouth').length, 1);
   assert.equal(room.parts.length, 1, 'the bank plate renders from its live body, not the dressing');
   dressing.handleReleased();
-  dressing.handleInstall({ ...conveyorPayload(), arenaId: CINDER_ARENA_ID, lawId: null }, scene);
+  dressing.handleInstall({ ...conveyorPayload(), arenaId: 'cinder_sluice', lawId: null }, scene);
   assert.equal(dressing.peekRoom(), null, 'Cinder Sluice left Swarm; its room grows no dressing');
 });
 
@@ -310,7 +309,7 @@ test('a non-law arena installs no room dressing; duplicate installs replace clea
 test('lawArenaBossDressing resolves only on hull+role+law arena', () => {
   assert.equal(
     lawArenaBossDressing(LAGRANGE_ARENA_ID, 'dreadnought_boss', 'elite').kind, 'tidal_engine');
-  assert.equal(lawArenaBossDressing(CINDER_ARENA_ID, 'dreadnought_boss', 'elite'), null,
+  assert.equal(lawArenaBossDressing('cinder_sluice', 'dreadnought_boss', 'elite'), null,
     'Cinder Sluice left Swarm with its Chain Tug');
   assert.equal(lawArenaBossDressing('helios_core', 'dreadnought_boss', 'elite'), null);
   assert.equal(lawArenaBossDressing(LAGRANGE_ARENA_ID, 'wasp_swarmer', 'elite'), null);

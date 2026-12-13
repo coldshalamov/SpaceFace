@@ -27,7 +27,6 @@ export const ARCHETYPE_INDEX_UNNAMED = 0;
 /** Reverse name table: ARCHETYPE_NAMES[index] is the cooked record key for that index. */
 export const ARCHETYPE_NAMES = Object.freeze([
   null,
-  
   "arena-prop|place_aftermath_wreck_corvette_forward",
   "arena-prop|place_aftermath_wreck_liner_drum__derelict",
   "arena-prop|place_aftermath_wreck_ore_freighter_bow__derelict",
@@ -39,13 +38,11 @@ export const ARCHETYPE_NAMES = Object.freeze([
   "arena-prop|place_ceres_grave_shard",
   "arena-prop|place_dead_hulk",
   "arena-set|asteroid_mill",
-  "arena-set|ceres_belt",
   "arena-set|cinder_sluice",
   "arena-set|cryo_drift",
   "arena-set|helios_core",
   "arena-set|lagrange_crucible",
   "arena-set|storm_lattice",
-  "arena-set|tethys_hub",
   "arena-set|the_hive",
   "brood-body|ashwisp",
   "brood-body|assembler",
@@ -321,6 +318,7 @@ export const ARCHETYPE_NAMES = Object.freeze([
   "sector-place|dressing:place_aftermath_wreck_liner_drum__derelict",
   "sector-place|dressing:place_aftermath_wreck_liner_drum__fresh",
   "sector-place|dressing:place_aftermath_wreck_ore_freighter_hopper_authored_down",
+  "sector-place|dressing:place_asteroid_rock_a",
   "sector-place|dressing:place_cargo_pod_hazmat",
   "sector-place|dressing:place_cargo_pod_standard",
   "sector-place|dressing:place_cargo_pod_standard_breached",

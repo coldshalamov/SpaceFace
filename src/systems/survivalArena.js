@@ -29,8 +29,8 @@
 //     (src/core/fields/fieldKernel.js:294) — the room can never occupy 3 kernel entries even if a
 //     teardown were missed.
 //
-//   * It is calibrated to the AUTHORED ENVIRONMENTAL precedent, not to the player tools. The Cinder
-//     Sluice current is radius 620 / strength 150 (src/data/environmentalMachinery.js:40-41).
+//   * It is calibrated to the AUTHORED ENVIRONMENTAL precedent, not to the player tools. The world
+//     Cinder Sluice current is radius 620 / strength 150 (src/data/environmentalMachinery.js:40-41).
 //     Player deploys are radius ~170-190 / strength 240-300 — punchy and 9 seconds long. A room is
 //     wide and permanent, so it is wide and gentle: nothing here would dominate the summed
 //     FIELD_MAX_ACCEL when a player field overlaps it.
@@ -57,8 +57,8 @@
 //
 // Event-driven for Helios: no work on a tick where no wave was planned. Authored toys (shutters,
 // plates, crushers, currents, relays) are extra furniture, not a third field slot: the live room
-// registers them on install and applies crusher/current force in update. Cinder machinery is a
-// cheap no-op unless that law is live.
+// registers them on install and applies crusher/current force in update. The Powered Conveyor's
+// cycle is a cheap no-op unless that trial is live.
 
 import { liveSurvivalRun } from '../core/runState.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
@@ -97,6 +97,7 @@ import { FOUNDRY_ARENA_ID, gateBearing } from '../data/swarmArenaLayout.js';
 import {
   ARENA_ROOM_OWNER, FOUNDRY_BILLET, isBilletStrike,
   alongBearing, foundryCraneTrolleyZ, planArenaFurnitureFrame, planFoundryFurniture, planFoundryToys, point,
+  planPoweredConveyor, stepPoweredConveyor,
 } from '../data/foundryArenaPlan.js';
 import {
   foundryPlateShape, foundryPlateProxy, predictFoundryPlateContact,
@@ -111,7 +112,6 @@ import { foundryBreachId, foundryHallEnclosed } from '../data/foundryHall.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { createPlateTheft, preparePlateTheftRoom } from './foundryPlateTheft.js';
 import { foundryFurnitureProxy } from '../data/foundryFurniture.js';
-import { CINDER_ARENA_ID, planCinderInstall, stepCinderMachinery } from './cinderSluiceArena.js';
 import {
   CRYO_ARENA_ID,
   CRYO_PROP_HOME_EPS,
@@ -123,32 +123,6 @@ import {
 } from './cryoDriftArena.js';
 import { readCryoWeatherCue } from './cryoWeatherRead.js';
 import { LAGRANGE_ARENA_ID, planLagrangeInstall, planLagrangeSpaceInstall } from './lagrangeCrucible.js';
-import {
-  STORM_ARENA_ID,
-  STORM_DISCHARGE_DAMAGE,
-  STORM_DISCHARGE_FIRST_S,
-  STORM_DISCHARGE_MAX_EXTRAS,
-  STORM_DISCHARGE_PERIOD_S,
-  STORM_DISCHARGE_PLAYER_WIRE_S,
-  STORM_DISCHARGE_RADIUS,
-  STORM_DISCHARGE_WARNING_S,
-  STORM_ISLAND_RADIUS,
-  STORM_RELAY_COUNT,
-  STORM_RELAY_ORBIT,
-  STORM_RELAY_PERIOD,
-  conductAlongGraph,
-  buildConductivityGraph,
-  createStormLineage,
-  dischargeBiteTargets,
-  placeStormRelays,
-  planStormInstall,
-  selectDischargeOrigin,
-  stormGraphNodes,
-  stormRelayGuide,
-} from './stormLatticeArena.js';
-import { MILL_ARENA_ID, planMillInstall } from './asteroidMillArena.js';
-import { HIVE_ARENA_ID, planHiveInstall } from './theHiveArena.js';
-import { orbitNodePose } from '../combat/orbitNodes.js';
 import { createSwarmEventDirector, swarmEventFrame, bearingPoint } from './swarmEvents.js';
 import { createSwarmLegendaryDirector } from './swarmLegendaries.js';
 import { createSwarmCallinsDirector } from './swarmCallins.js';
@@ -182,25 +156,15 @@ function finiteOf(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
 }
 
-export { CINDER_ARENA_ID, CRYO_ARENA_ID, LAGRANGE_ARENA_ID, STORM_ARENA_ID, MILL_ARENA_ID, HIVE_ARENA_ID };
+export { CRYO_ARENA_ID, LAGRANGE_ARENA_ID };
 export {
   ARENA_ROOM_OWNER, FOUNDRY_CRUSHER_WAVE_PERIOD, arenaStreamSeed,
 } from '../data/foundryArenaPlan.js';
 
+/** The rooms whose law is the room: Swarm's two zero-g space levels beside the Foundry. */
 export const LAW_ARENA_IDS = Object.freeze([
   LAGRANGE_ARENA_ID,
-  CINDER_ARENA_ID,
   CRYO_ARENA_ID,
-  STORM_ARENA_ID,
-  MILL_ARENA_ID,
-  HIVE_ARENA_ID,
-]);
-
-const CINDER_CYCLE_PHASES = new Set([
-  'idle',
-  'shutter_slow',
-  'furnace_active',
-  'shutter_alternating',
 ]);
 
 /** The eight authored values in src/data/survivalWaves.js. Helios idle installs nothing; law arenas keep their law on idle. */
@@ -232,7 +196,6 @@ const THROAT_PILOT_HULL_PER_S = 0.2;
 const THROAT_DRAIN_PULSE_S = 0.25;
 const THROAT_TOTEM_PUSH = 300;
 const _arenaProjectileScratch = [];
-const _heldBodyScratch = new Set();
 
 const ARENA_MINE_ARM_DELAY_S = 3;
 const TAU = Math.PI * 2;
@@ -303,12 +266,7 @@ function coneFieldBacksCurrent(fields, toy) {
 }
 
 function isLawArena(arenaId) {
-  return arenaId === LAGRANGE_ARENA_ID
-    || arenaId === CINDER_ARENA_ID
-    || arenaId === CRYO_ARENA_ID
-    || arenaId === STORM_ARENA_ID
-    || arenaId === MILL_ARENA_ID
-    || arenaId === HIVE_ARENA_ID;
+  return LAW_ARENA_IDS.includes(arenaId);
 }
 
 const FOUNDRY_APPROACH_KEY = 'foundry-plate-approach';
@@ -357,12 +315,12 @@ export function planArenaInstall(args) {
     const across = { x: -lane.z, z: lane.x };
     const center = point(at, across.x * ROOM_SOLID_PILOT_CLEARANCE * 2,
       across.z * ROOM_SOLID_PILOT_CLEARANCE * 2);
-    const sluice = planCinderInstall({ arenaPhase: 'idle', at: center, lane, across });
-    const current = sluice.fields[0];
+    const conveyor = planPoweredConveyor({ at: center, lane });
+    const current = conveyor.field;
     install.phase = args.arenaPhase;
     install.note = 'Powered conveyor: warning, downstream surge, then calm. Carry foes into the plates or hold the quiet sides. No rig required.';
     install.fields = [{ ...current, poweredStrength: current.strength, strength: 0 }];
-    install.toys.push({ ...sluice.toys[0], id: 'powered_conveyor', poweredCycle: true });
+    install.toys.push(conveyor.toy);
     return finalizeInstall(install);
   }
   const install = planArenaInstallBody(args);
@@ -459,29 +417,9 @@ function planArenaInstallBody({
       arenaPhase: phase, at, lane, across, lean, spin,
     })), bossRoom);
   }
-  if (arenaId === CINDER_ARENA_ID) {
-    return decorateBossRoom(finalizeInstall(planCinderInstall({
-      arenaPhase: phase, at, lane, across, spin,
-    })), bossRoom);
-  }
   if (arenaId === CRYO_ARENA_ID) {
     return decorateBossRoom(finalizeInstall(planCryoInstall({
       arenaPhase: phase, at, lane, across, spin,
-    })), bossRoom);
-  }
-  if (arenaId === STORM_ARENA_ID) {
-    return decorateBossRoom(finalizeInstall(planStormInstall({
-      arenaPhase: phase, at, lane, across, spin, simTime: 0,
-    })), bossRoom);
-  }
-  if (arenaId === MILL_ARENA_ID) {
-    return decorateBossRoom(finalizeInstall(planMillInstall({
-      arenaPhase: phase, at, lane, across, lean, spin,
-    })), bossRoom);
-  }
-  if (arenaId === HIVE_ARENA_ID) {
-    return decorateBossRoom(finalizeInstall(planHiveInstall({
-      arenaPhase: phase, at, lane, across, lean, spin,
     })), bossRoom);
   }
 
@@ -961,11 +899,10 @@ function playerTeam(state) {
 // Decorate-once id sorts (fh2-engine-sim-34): the String(id) key is computed
 // once per element into reused scratch, never per comparison. The order is the
 // identical lexicographic String(id) order (stable for equal keys), so every
-// toy pass and discharge sees the same sequence the old comparator produced.
+// toy pass sees the same sequence the old comparator produced.
 const _arenaIdSortKeys = [];
 const _arenaIdSortOrder = [];
 const _arenaIdSortValues = [];
-const _arenaSortDists = [];
 
 function sortArenaBodiesById(list) {
   const n = list.length;
@@ -1170,10 +1107,6 @@ export const survivalArena = {
     // Mines report themselves as they land; this is the only way to know WHICH entities are ours.
     // `mines.releaseAll` would also take the player's own mines, so it is never called from here.
     this._unsubs.push(this.bus.on('mines:placed', (p) => this._onMinePlaced(p)));
-    this._unsubs.push(this.bus.on('tether:attached', (p) => this._observeStormLine(p)));
-    this._unsubs.push(this.bus.on('tether:broken', (p) => this._observeStormLine(p)));
-    this._unsubs.push(this.bus.on('tether:rebound', (p) => this._observeStormLine(p)));
-    this._unsubs.push(this.bus.on('survivalArena:stormPresented', (p) => this._onStormPresented(p)));
     // fields._clearAll (sector change / new game / save load) empties the kernel under us. Drop the
     // bookkeeping so teardown never reports releasing something the kernel no longer holds.
     const forget = () => {
@@ -1183,8 +1116,6 @@ export const survivalArena = {
     this._unsubs.push(this.bus.on('sector:enter', forget));
     this._unsubs.push(this.bus.on('sector:exit', forget));
     this._unsubs.push(this.bus.on('save:loaded', forget));
-    this._unsubs.push(this.bus.on('save:restoring', () => this._resetStormDischarge()));
-    this._unsubs.push(this.bus.on('save:loaded', () => this._resetStormDischarge()));
   },
 
   destroy() {
@@ -1226,9 +1157,6 @@ export const survivalArena = {
         hazardType: toy.hazardType,
       })),
       // FB-022: live prop positions — the law follows the bodies, and so must anyone asking.
-      relayPositions: this._relayLive && this._relayLive.size
-        ? Object.fromEntries([...this._relayLive].map(([k, v]) => [k, { ...v }]))
-        : null,
       propBodies: (this._roomSolids ? [...this._roomSolids] : [])
         .filter(([, e]) => e && e.data && e.data.propRole)
         .map(([toyId, e]) => ({
@@ -1251,15 +1179,12 @@ export const survivalArena = {
     if (this._callins) this._callins.update(_dt, st);
     if (this._hazards) this._hazards.update(_dt, st);
     this._meltSpentBillets();
-    if (!liveSurvivalRun(st)) {
-      if (this._dischargePending) this._resetStormDischarge();
-      return;
-    }
+    if (!liveSurvivalRun(st)) return;
     if (this._cycleMachinery) {
       const system = this._fieldsSystem();
       if (system && typeof system.updateExternal === 'function') {
         const elapsed = simTimeOf(st) - (this._installedAt || 0);
-        const cycle = stepCinderMachinery(elapsed);
+        const cycle = stepPoweredConveyor(elapsed);
         // The surge factor rides INSIDE the per-tick write — a one-shot patch would die on the
         // next machinery update, and the authored strength coming back is the window's calm.
         const strength = cycle.strength === 0 ? 0
@@ -1275,8 +1200,6 @@ export const survivalArena = {
       }
     } else if (this._lawId === CRYO_ARENA_ID) {
       this._tickCryo(st);
-    } else if (this._lawId === STORM_ARENA_ID) {
-      this._tickStorm(st);
     }
     this._releaseRoundFields(st);
     if (this._swarmEvents) this._swarmEvents.update(_dt, st);
@@ -1554,7 +1477,7 @@ export const survivalArena = {
     const conveyor = run.ruleset === POWERED_CONVEYOR_RULESET && run.arenaId === FOUNDRY_ARENA_ID;
     this._lawId = conveyor ? POWERED_CONVEYOR_RULESET : (isLawArena(run.arenaId) ? run.arenaId : null);
     this._installedAt = simTimeOf(state);
-    this._cycleMachinery = conveyor || (run.arenaId === CINDER_ARENA_ID && CINDER_CYCLE_PHASES.has(phase));
+    this._cycleMachinery = conveyor;
     this._authoredStrength = 0;
     this._cryoRoom = run.arenaId === CRYO_ARENA_ID ? install : null;
     // FB-022: each prop pocket remembers its docked spot and its vented charge. The pocket
@@ -1574,12 +1497,6 @@ export const survivalArena = {
         }
       }
     }
-    this._stormAt = run.arenaId === STORM_ARENA_ID
-      ? { x: install.at ? install.at.x : playerAnchor(state).x, z: install.at ? install.at.z : playerAnchor(state).z }
-      : null;
-    if (this._stormAt) this._stormRoomGeneration = (this._stormRoomGeneration || 0) + 1;
-    this._relayLive = new Map();
-    this._resetStormDischarge();
     this._cryoShocked = new Set();
     if (this._cycleMachinery) {
       const cone = install.fields.find((f) => f.kind === 'cone') || install.fields[0];
@@ -1655,7 +1572,6 @@ export const survivalArena = {
     this._emit('survivalArena:installed', {
       wave,
       arenaId: run.arenaId,
-      stormRoomGeneration: this._stormAt ? this._stormRoomGeneration : null,
       lawId: this._lawId,
       arenaPhase: install.phase,
       note: install.note,
@@ -3193,358 +3109,6 @@ export const survivalArena = {
     return n;
   },
 
-  /**
-   * FB-022: the relays are live bodies. While a body lives, the law follows IT — the occupancy
-   * field and the graph node sit where the Massline dragged the relay, not where the orbit
-   * would have put it. A free relay that has left its band gets a bounded servo pull back
-   * through the SG-02 membrane; a tethered relay is the player's, untouched. A dead relay's
-   * marker stays at its last live position — the wreck is the truth.
-   */
-  _tickStorm(state) {
-    const at = this._stormAt;
-    if (!at) return;
-    const system = this._fieldsSystem();
-    const host = { x: at.x, z: at.z };
-    const simTime = simTimeOf(state);
-    const poses = placeStormRelays(at, simTime);
-    const held = this._heldBodyIds(state);
-    for (let i = 0; i < STORM_RELAY_COUNT; i++) {
-      const pose = poses[i] || orbitNodePose(host, i, STORM_RELAY_COUNT, STORM_RELAY_ORBIT, simTime, STORM_RELAY_PERIOD);
-      const posePos = pose.pos || pose;
-      const body = this._roomSolids.get(`relay_${i}`);
-      const alive = body && body.alive !== false && body.pos
-        && Number.isFinite(body.pos.x) && Number.isFinite(body.pos.z);
-      // The marker sits at the body whenever a body exists — live relay at its dragged spot,
-      // dead relay at its wreck. Only a never-materialized relay rides the pure pose.
-      const pos = body && body.pos && Number.isFinite(body.pos.x) ? body.pos : posePos;
-      if (alive) {
-        if (this._relayLive) this._relayLive.set(`relay_${i}`, { x: pos.x, z: pos.z });
-        const guide = stormRelayGuide(pos, body.vel, posePos, body.mass);
-        if (held.has(body.id)) {
-          writePhysicsControl(body, { mode: 'relay_held', force: { x: 0, y: 0, z: 0 }, source: 'survival-arena' });
-        } else {
-          writePhysicsControl(body, {
-            mode: guide.mode,
-            force: guide.force,
-            source: 'survival-arena',
-            maxSpeed: guide.maxSpeed,
-          });
-        }
-      }
-      if (system && typeof system.updateExternal === 'function') {
-        system.updateExternal(ARENA_FIELD_SLOT_IDS[i], {
-          center: { x: pos.x, z: pos.z },
-          strength: 0,
-        });
-      }
-    }
-    this._tickStormDischarge(state, at);
-  },
-
-  /** Reset transient discharge state on a new room, restore, or teardown. */
-  _resetStormDischarge() {
-    if (this._dischargePending) this._emit('survivalArena:stormCancel', {
-      wave: this._wave, roomGeneration: this._stormRoomGeneration, serial: this._dischargePending.serial,
-    });
-    this._relayWiredAt = new Map();
-    this._dischargeElapsed = 0;
-    this._dischargeLastAt = null;
-    this._dischargeNextAt = STORM_DISCHARGE_FIRST_S;
-    this._dischargePending = null;
-    if (!Number.isSafeInteger(this._dischargeSerial)) this._dischargeSerial = 0;
-  },
-
-  _onStormPresented(payload) {
-    const pending = this._dischargePending;
-    const now = simTimeOf(this.state);
-    if (!pending || payload?.wave !== this._wave
-      || payload.roomGeneration !== this._stormRoomGeneration || payload.serial !== pending.serial) return;
-    if (payload.available === false) {
-      this._dischargePending = null;
-      this._dischargeNextAt = this._dischargeElapsed + STORM_DISCHARGE_PERIOD_S;
-      this._emit('survivalArena:stormCancel', { wave: this._wave,
-        roomGeneration: this._stormRoomGeneration, serial: pending.serial });
-      return;
-    }
-    if (pending.presentedAt != null
-      || this.state?.mode !== 'flight' || !['active', 'cleanup'].includes(this.state.run?.phase)
-      || now + STORM_DISCHARGE_WARNING_S > pending.expiresAtSim) return;
-    pending.presentedAt = now;
-    if (this._dischargeLastAt === now) pending.fireAt = this._dischargeElapsed + STORM_DISCHARGE_WARNING_S;
-  },
-
-  // The accepted attachment owner, endpoint lives and controller are the only source of
-  // player wiring credit. A HUD held-id and another actor's cable are not possession.
-  _rememberStormLine(state, attachment, broken = false) {
-    if (!attachment || !['tether_standard', 'attachment_massline'].includes(attachment.defId)) return;
-    if (broken ? attachment.state !== 'broken' : attachment.state !== 'active') return;
-    const player = state.entities?.get(state.playerId);
-    const target = state.entities?.get(attachment.targetId);
-    if (!player || player.alive === false || !target || target.alive === false
-      || !Number.isSafeInteger(player.occupantGeneration) || !Number.isSafeInteger(target.occupantGeneration)) return;
-    const playerOwns = attachment.ownerId === player.id && attachment.ownerGeneration === player.occupantGeneration
-      && (attachment.controllerId == null || (attachment.controllerId === player.id
-        && attachment.controllerGeneration === player.occupantGeneration));
-    const playerControls = attachment.controllerId === player.id
-      && attachment.controllerGeneration === player.occupantGeneration;
-    if (attachment.targetGeneration !== target.occupantGeneration) return;
-    for (const [id, relay] of this._roomSolids || []) {
-      if (!String(id).startsWith('relay_') || relay !== target) continue;
-      if (!playerOwns && !playerControls) {
-        // A new accepted hand on the same relay supersedes an earlier player's release.
-        this._relayWiredAt.delete(id);
-        break;
-      }
-      this._relayWiredAt.set(id, { at: simTimeOf(state), playerId: player.id,
-        playerLife: player.occupantGeneration, relayId: relay.id, relayLife: relay.occupantGeneration });
-      break;
-    }
-  },
-
-  _observeStormLine(payload) {
-    const state = this.state;
-    if (!this._stormAt || this._phase !== 'furnace_active' || state?.mode !== 'flight'
-      || !['active', 'cleanup'].includes(state.run?.phase) || !payload?.attachmentId) return;
-    const attachments = this.ctx && getCombatKernel(this.ctx)?.attachments;
-    const attachment = attachments?.get(payload.attachmentId);
-    if (!attachment) return;
-    if (attachment.state === 'active' && !attachments.physicsContract(attachment.id)) return;
-    this._rememberStormLine(state, attachment, attachment.state === 'broken');
-  },
-
-  _stormPlayerWiring(state) {
-    const attachments = this.ctx && getCombatKernel(this.ctx)?.attachments;
-    if (!attachments || state.playerId == null) return;
-    const owned = attachments.listForEntity(state.playerId, true);
-    const controlled = attachments.listControlledBy(state.playerId, true);
-    for (const attachment of owned.concat(controlled)) {
-      if (attachments.physicsContract(attachment.id)) this._rememberStormLine(state, attachment);
-    }
-    for (const [id, relay] of this._roomSolids || []) {
-      if (!String(id).startsWith('relay_') || !relay || state.entities?.get(relay.id) !== relay) continue;
-      for (const attachment of attachments.listForEntity(relay.id, true)) {
-        if (attachment.targetId !== relay.id || !attachments.physicsContract(attachment.id)) continue;
-        const player = state.entities?.get(state.playerId);
-        const controls = attachment.controllerId != null ? attachment.controllerId === player?.id
-          && attachment.controllerGeneration === player?.occupantGeneration
-          : attachment.ownerId === player?.id && attachment.ownerGeneration === player?.occupantGeneration;
-        if (!controls) this._relayWiredAt.delete(id);
-      }
-    }
-  },
-
-  _stormRelayCredited(state, id, now) {
-    const record = this._relayWiredAt.get(id);
-    const player = state.entities?.get(state.playerId);
-    const relay = this._roomSolids?.get(id);
-    return !!(record && player && player.alive !== false && relay && relay.alive !== false
-      && state.entities?.get(relay.id) === relay && record.playerId === player.id
-      && record.playerLife === player.occupantGeneration && record.relayId === relay.id
-      && record.relayLife === relay.occupantGeneration && now >= record.at
-      && now - record.at <= STORM_DISCHARGE_PLAYER_WIRE_S);
-  },
-
-  // Only actual current relay bodies and current hull lives enter the graph. A dead,
-  // removed or replaced relay is insulating; never substitute its old orbital pose.
-  _stormDischargeGraph(state, at, extras) {
-    const relays = new Map();
-    let live = 0;
-    for (let i = 0; i < STORM_RELAY_COUNT; i++) {
-      const id = `relay_${i}`;
-      const body = this._roomSolids?.get(id);
-      const valid = body && body.alive !== false && state.entities?.get(body.id) === body
-        && Number.isSafeInteger(body.occupantGeneration) && body.occupantGeneration > 0
-        && Number.isFinite(body.pos?.x) && Number.isFinite(body.pos?.z);
-      if (valid) live++;
-      relays.set(id, valid ? { pos: body.pos, conductive: true }
-        : { pos: at, conductive: false });
-    }
-    if (!live) return null;
-    const hulls = [];
-    for (const entry of extras) {
-      const e = entry.entity;
-      if (!e || e.alive === false || state.entities?.get(e.id) !== e
-        || e.occupantGeneration !== entry.life || !Number.isFinite(e.pos?.x) || !Number.isFinite(e.pos?.z)) continue;
-      hulls.push({ id: e.id, kind: 'hull', conductive: true, score: 4,
-        pos: { x: e.pos.x, z: e.pos.z } });
-    }
-    return buildConductivityGraph(stormGraphNodes(at, simTimeOf(state), hulls, relays), { at, discharge: true });
-  },
-
-  /** Warn a bounded, committed graph before damage; no elapsed fight time while paused. */
-  _tickStormDischarge(state, at) {
-    const run = state.run;
-    if (this._phase !== 'furnace_active' || run?.arenaId !== STORM_ARENA_ID || run.wave !== this._wave
-      || !['active', 'cleanup'].includes(run.phase)) {
-      if (this._dischargePending || this._dischargeElapsed) this._resetStormDischarge();
-      return;
-    }
-    if (state.mode !== 'flight') { this._dischargeLastAt = null; return; }
-    const now = simTimeOf(state);
-    if (this._dischargeLastAt != null && now >= this._dischargeLastAt) {
-      this._dischargeElapsed += now - this._dischargeLastAt;
-    }
-    this._dischargeLastAt = now;
-    const elapsed = this._dischargeElapsed;
-    if (this._dischargePending) {
-      if (now >= this._dischargePending.expiresAtSim) {
-        const pending = this._dischargePending;
-        this._dischargePending = null;
-        this._dischargeNextAt = elapsed + STORM_DISCHARGE_PERIOD_S;
-        this._emit('survivalArena:stormCancel', { wave: this._wave,
-          roomGeneration: this._stormRoomGeneration, serial: pending.serial });
-        return;
-      }
-      if (this._dischargePending.fireAt == null) {
-        if (this._dischargePending.presentedAt == null) return;
-        this._dischargePending.fireAt = elapsed + STORM_DISCHARGE_WARNING_S;
-      }
-      if (elapsed < this._dischargePending.fireAt) return;
-      const pending = this._dischargePending;
-      this._dischargePending = null;
-      this._dischargeNextAt = elapsed + STORM_DISCHARGE_PERIOD_S;
-      this._resolveStormDischarge(state, at, pending);
-      return;
-    }
-    if (elapsed < this._dischargeNextAt - STORM_DISCHARGE_WARNING_S) return;
-    this._stormPlayerWiring(state);
-    const candidates = (state.entityList || []).filter(e => e && e.alive !== false
-      && (e.type === 'ship' || e.type === 'drone') && state.entities?.get(e.id) === e
-      && Number.isSafeInteger(e.occupantGeneration) && Number.isFinite(e.pos?.x) && Number.isFinite(e.pos?.z)
-      && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) >= STORM_ISLAND_RADIUS);
-    const stormCount = candidates.length;
-    if (stormCount > 1) {
-      const dists = _arenaSortDists;
-      const keys = _arenaIdSortKeys;
-      const order = _arenaIdSortOrder;
-      const values = _arenaIdSortValues;
-      dists.length = stormCount;
-      keys.length = stormCount;
-      order.length = stormCount;
-      values.length = stormCount;
-      for (let i = 0; i < stormCount; i++) {
-        const e = candidates[i];
-        values[i] = e;
-        order[i] = i;
-        dists[i] = (e.pos.x - at.x) ** 2 + (e.pos.z - at.z) ** 2;
-        keys[i] = String(e.id);
-      }
-      order.sort((a, b) => {
-        const d = dists[a] - dists[b];
-        if (d) return d;
-        const ka = keys[a];
-        const kb = keys[b];
-        return ka < kb ? -1 : ka > kb ? 1 : 0;
-      });
-      for (let i = 0; i < stormCount; i++) candidates[i] = values[order[i]];
-    }
-    const extras = candidates.slice(0, STORM_DISCHARGE_MAX_EXTRAS)
-      .map(entity => ({ entity, life: entity.occupantGeneration }));
-    const graph = this._stormDischargeGraph(state, at, extras);
-    const origin = selectDischargeOrigin(graph);
-    if (!origin) { this._dischargeNextAt = elapsed + STORM_DISCHARGE_PERIOD_S; return; }
-    const tick = state.tick | 0;
-    const walk = conductAlongGraph(graph, origin.id, createStormLineage({ lineageProcBudget: 16, tick }), { tick });
-    if (!walk.hops.length) { this._dischargeNextAt = elapsed + STORM_DISCHARGE_PERIOD_S; return; }
-    const points = new Map();
-    for (const hop of walk.hops) for (const id of [hop.fromId, hop.toId]) {
-      const node = graph.nodesById.get(id);
-      if (node?.pos) points.set(id, { x: node.pos.x, z: node.pos.z });
-    }
-    const serial = ++this._dischargeSerial;
-    const relayLives = new Map();
-    for (const [id, entity] of this._roomSolids) if (String(id).startsWith('relay_') && entity) {
-      relayLives.set(id, { entity, life: entity.occupantGeneration });
-    }
-    this._dischargePending = { serial, fireAt: null, expiresAtSim: now + 4, extras,
-      originId: origin.id, hops: walk.hops, points, relayLives };
-    this._emit('survivalArena:stormWarning', {
-      wave: this._wave, roomGeneration: this._stormRoomGeneration, serial,
-      atSim: now, expiresAtSim: now + 4, warningS: STORM_DISCHARGE_WARNING_S,
-      segments: walk.hops.map(hop => {
-        const a = points.get(hop.fromId), b = points.get(hop.toId);
-        return { ax: a.x, az: a.z, bx: b.x, bz: b.z };
-      }),
-      nodes: [origin.id, ...walk.hops.map(hop => hop.toId)]
-        .map(id => ({ ...points.get(id), radius: STORM_DISCHARGE_RADIUS })),
-    });
-    this._emit('audio:cue', { id: 'sfx_doctrine_ranged_charge', position: { x: at.x, z: at.z }, gain: 0.5 });
-  },
-
-  _resolveStormDischarge(state, at, pending) {
-    this._stormPlayerWiring(state);
-    const graph = this._stormDischargeGraph(state, at, pending.extras);
-    const now = simTimeOf(state);
-    const wave = this._wave, roomGeneration = this._stormRoomGeneration, run = state.run;
-    const kernel = this.ctx && getCombatKernel(this.ctx);
-    if (!graph || !kernel?.routeDamage) {
-      this._emit('survivalArena:stormCancel', { wave: this._wave, roomGeneration: this._stormRoomGeneration, serial: pending.serial });
-      return;
-    }
-    const candidates = (state.entityList || []).filter(e => e && e.alive !== false
-      && (e.type === 'ship' || e.type === 'drone') && state.entities?.get(e.id) === e
-      && Number.isFinite(e.pos?.x) && Number.isFinite(e.pos?.z)
-      && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) >= STORM_ISLAND_RADIUS);
-    const bitten = new Set();
-    let bites = 0, playerBites = 0, hops = 0, playerWire = false;
-    const segments = [], nodes = [];
-    for (const hop of [{ fromId: pending.originId, toId: pending.originId }, ...pending.hops]) {
-      if (state.run !== run || this._wave !== wave || this._stormRoomGeneration !== roomGeneration
-        || this._phase !== 'furnace_active' || !['active', 'cleanup'].includes(run.phase)) break;
-      let staleRelay = false;
-      for (const id of [hop.fromId, hop.toId]) {
-        if (!String(id).startsWith('relay_')) continue;
-        const saved = pending.relayLives.get(id), current = this._roomSolids.get(id);
-        if (!saved || saved.entity !== current || saved.life !== current?.occupantGeneration) staleRelay = true;
-      }
-      if (staleRelay) break;
-      const from = graph.nodesById.get(hop.fromId), node = graph.nodesById.get(hop.toId);
-      const warnedFrom = pending.points.get(hop.fromId), warned = pending.points.get(hop.toId);
-      if (!from || !node || !warnedFrom || !warned || from.conductive === false || node.conductive === false
-        || (hop.fromId !== hop.toId && !graph.neighbors.get(hop.fromId)?.includes(hop.toId))
-        || Math.hypot(from.pos.x - warnedFrom.x, from.pos.z - warnedFrom.z) > STORM_DISCHARGE_RADIUS
-        || Math.hypot(node.pos.x - warned.x, node.pos.z - warned.z) > STORM_DISCHARGE_RADIUS) break;
-      if (this._stormRelayCredited(state, hop.fromId, now) || this._stormRelayCredited(state, hop.toId, now)) playerWire = true;
-      nodes.push({ x: node.pos.x, z: node.pos.z, radius: STORM_DISCHARGE_RADIUS });
-      if (hop.fromId !== hop.toId) {
-        hops++;
-        segments.push({ ax: from.pos.x, az: from.pos.z, bx: node.pos.x, bz: node.pos.z });
-      }
-      const targets = dischargeBiteTargets(warned, candidates, { excludeIds: bitten });
-      for (const body of targets) {
-        if (state.run !== run || this._wave !== wave || this._phase !== 'furnace_active') break;
-        if (Math.hypot(body.pos.x - node.pos.x, body.pos.z - node.pos.z) > STORM_DISCHARGE_RADIUS) continue;
-        bitten.add(body.id);
-        const attackerId = playerWire && body.id !== state.playerId ? state.playerId : STORM_ARENA_ID;
-        const packet = scalarHitToDamagePacket({ damage: STORM_DISCHARGE_DAMAGE, damageType: 'kinetic',
-          pos: { x: node.pos.x, z: node.pos.z }, source: { kind: 'storm_discharge', nodeId: hop.toId } });
-        const result = kernel.routeDamage({ attackerId, targetId: body.id, packet,
-          origin: { kind: 'storm_discharge', id: hop.toId } });
-        if (result?.totalApplied > 0) { bites++; if (attackerId === state.playerId) playerBites++; }
-      }
-    }
-    this._emit('survivalArena:stormResolve', { wave, roomGeneration,
-      serial: pending.serial, hops, atSim: now, segments, nodes });
-    this._emit('swarm:stormDischarge', { hops, bites, playerBites, at: { x: at.x, z: at.z }, t: now, tick: state.tick | 0 });
-  },
-  /** Entity ids currently held by an active Massline attachment (attachment targetIds). */
-  _heldBodyIds(state) {
-    const byId = state && state.combat && state.combat.attachments
-      ? state.combat.attachments.byId
-      : null;
-    const held = _heldBodyScratch;
-    held.clear();
-    if (!byId || typeof byId !== 'object') return held;
-    for (const id in byId) {
-      if (!Object.prototype.hasOwnProperty.call(byId, id)) continue;
-      const attachment = byId[id];
-      if (attachment && attachment.state === 'active' && attachment.targetId != null) {
-        held.add(attachment.targetId);
-      }
-    }
-    return held;
-  },
-
   /** The director's overdrive factor for an installed field — 1 while nothing runs hot. */
   _surgeScale(fieldId) {
     const dir = this._swarmEvents;
@@ -3553,7 +3117,6 @@ export const survivalArena = {
   },
 
   _reset() {
-    this._resetStormDischarge();
     this._fieldIds = [];
     this._deferredFields = null;
     this._deferredUntil = null;
@@ -3570,8 +3133,6 @@ export const survivalArena = {
     this._authoredStrength = 0;
     this._cryoRoom = null;
     this._cryoVents = new Map();
-    this._stormAt = null;
-    this._relayLive = new Map();
     this._cryoShocked = new Set();
     this._spaceBoundaryAlert = false;
     this._crane = null;

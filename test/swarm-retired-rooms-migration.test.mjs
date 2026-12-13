@@ -36,6 +36,20 @@ import {
 import { SURVIVAL_BOSS_CIRCUIT, SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
 import { ARENA_LAWS } from '../src/data/survivalArenas.js';
 import { ARENA_MODULE_LIBRARY } from '../src/data/arenaModuleLibrary.js';
+import { crucibleSetupFor } from '../src/ui/crucibleLaunch.js';
+import {
+  ARENA_FIELD_SLOT_IDS,
+  LAW_ARENA_IDS,
+  SURVIVAL_ARENA_PHASES,
+  planArenaInstall,
+} from '../src/systems/survivalArena.js';
+import {
+  challengeFromRun,
+  clearQueuedChallenge,
+  compileChallenge,
+  queueSurvivalChallenge,
+  takeQueuedChallenge,
+} from '../src/systems/survivalMutators.js';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/swarm-retired-rooms-old-saves.json', import.meta.url), 'utf8'));
 const LIVE_ROOMS = ['helios_core', 'lagrange_crucible', 'cryo_drift'];
@@ -167,5 +181,38 @@ test('every Circuit stage after the first offers the two space levels and no ret
     const rooms = new Set(circuitChoicesFor(run).filter((choice) => choice.kind === 'route' && choice.node !== 'mystery')
       .map((choice) => choice.arenaId));
     assert.deepEqual([...rooms].sort(), ['cryo_drift', 'lagrange_crucible'], `stage ${cleared + 1}`);
+  }
+});
+
+// fh2-x-billet-one-blow deleted the four retired rooms' law code. An old record that still names
+// one goes through the live launch builder onto the Foundry, and the room owner, if a hand-made
+// run ever reached it, knows no law for that id and still builds a bounded room.
+test('an old record naming a retired room launches the Foundry, and no retired law is left to install', () => {
+  const stored = JSON.parse(FIXTURE.resumes.retiredRoom).data;
+  assert.ok(SWARM_RETIRED_ROOMS.includes(stored.arenaId), 'the fixture names a retired room');
+  assert.deepEqual([...LAW_ARENA_IDS].sort(), ['cryo_drift', 'lagrange_crucible']);
+  for (const arenaId of new Set([stored.arenaId, ...SWARM_RETIRED_ROOMS])) {
+    const setup = crucibleSetupFor({ starterId: 'ricochet_runner', seed: stored.seed, arenaId });
+    assert.equal(setup.ok, true, `${arenaId} still builds a launch`);
+    assert.equal(setup.value.arenaId, 'helios_core', `${arenaId} launches the Foundry`);
+    for (const arenaPhase of SURVIVAL_ARENA_PHASES) {
+      const install = planArenaInstall({ arenaPhase, arenaId, seed: stored.seed, wave: stored.wave, anchor: { x: 0, z: 0 } });
+      assert.ok(install.fields.length <= ARENA_FIELD_SLOT_IDS.length, `${arenaId} ${arenaPhase} stays inside the slots`);
+      assert.equal(install.relays, undefined, `${arenaId} ${arenaPhase} grows no Storm relays`);
+    }
+  }
+});
+
+test('an old challenge or retry record with no ruleset, or the Gauntlet\'s, compiles as Swarm', () => {
+  assert.equal(compileChallenge(4242, []).ruleset, 'swarm');
+  assert.equal(compileChallenge(4242, [], 'scored').ruleset, 'swarm');
+  assert.equal(compileChallenge(4242, [], 'scored').fingerprint, compileChallenge(4242, [], 'swarm').fingerprint);
+  assert.equal(challengeFromRun({ seed: 4242 }).ruleset, 'swarm');
+  assert.equal(challengeFromRun({ seed: 4242, ruleset: 'scored' }).ruleset, 'swarm');
+  try {
+    queueSurvivalChallenge({ seed: 4242 });
+    assert.equal(takeQueuedChallenge().ruleset, 'swarm', 'a queued ruleset-less retry never starts a Gauntlet');
+  } finally {
+    clearQueuedChallenge();
   }
 });

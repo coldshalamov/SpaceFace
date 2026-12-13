@@ -24,7 +24,6 @@
 //     hull colour recipe consumed by the instanced renderer.
 
 import { isSwarmBossWave, swarmBossFor } from './swarmMode.js';
-import { HIVE_ARENA_ID } from '../systems/theHiveArena.js';
 // The late table continues this file's roster clock (foldBroodLatePlan spends mites into it).
 // Read inside functions only — the sibling module already imports this one, so a top-level
 // dereference here would race the cycle. The Machine's table keeps the same contract.
@@ -580,6 +579,8 @@ export const SWARM_BROOD_KILL_CAUSES = Object.freeze(['terrain', 'collision', 'e
 // reserve can never exceed swarmBroodPopulation(wave), and a sac killed early simply
 // strands its share of the budget — the tide the player cut, not bodies refunded.
 
+/** The Hive's room id: the only room whose sacs hold a reserve. */
+const HIVE_ARENA_ID = 'the_hive';
 /** Fraction of a Hive wave's cohort the sacs hold back to birth on their own clock. */
 export const SWARM_HIVE_SAC_FRACTION = 0.3;
 /** Sacs birth the base fodder — the hive's tide is mites, specialists ride the gates. */

@@ -1,10 +1,9 @@
-// PQ-133.09 — Cryo Drift and Storm Lattice.
+// PQ-133.09 — Cryo Drift.
 //
-// The two new arena laws are not ricochet, pull, or current. Cryo consumes Cryo Lock / Thermal
-// Shock. Storm reuses the orbit-node kernel for relays and pays the shared chain proc budget.
-// Both stay arena-scoped, stay deterministic, and the five rooms produce five distinguishable
-// outcomes from one build. fh2-x-swarm-rooms-cut: Storm Lattice left Swarm's course (no wave
-// block, no live run); its law module and install stay pinned here for the readers that keep it.
+// The Cryo law is not ricochet, pull, or current: it consumes Cryo Lock / Thermal Shock, stays
+// arena-scoped, stays deterministic, and one build reads four distinguishable laws across
+// Helios, Lagrange, the sluice current and Cryo. Storm Lattice left Swarm
+// (fh2-x-swarm-rooms-cut) and its law left the code with it.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -16,18 +15,6 @@ import {
   CRYO_LOCK_STATUS_ID,
   applyCryoLock,
 } from '../src/combat/cryoLock.js';
-import {
-  createOrbitWorld,
-  orbitNodePose,
-  trySpawnOrbitNodes,
-} from '../src/combat/orbitNodes.js';
-import {
-  PROC_COSTS,
-  createLineage,
-  lineageMetrics,
-  resetLineageIds,
-} from '../src/combat/attackLineage.js';
-import { compileAttackSpec } from '../src/combat/attackSpec.js';
 import { BURNING_STATUS_ID } from '../src/combat/thermalShock.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
@@ -48,7 +35,6 @@ import {
 } from '../src/data/combatLabSetups.js';
 import { CRYO_START } from '../src/data/cryoLevel.js';
 import { peakConcurrentDemand, SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
-import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
 import {
   CRYO_ARENA_ID,
   CRYO_BOSS_ROLE,
@@ -57,20 +43,7 @@ import {
   planCryoInstall,
 } from '../src/systems/cryoDriftArena.js';
 import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
-import {
-  STORM_ARENA_ID,
-  STORM_BOSS_ROLE,
-  STORM_CONDUCT_RANGE,
-  STORM_PYLON_COUNT,
-  STORM_RELAY_COUNT,
-  buildConductivityGraph,
-  conductAlongGraph,
-  createStormLineage,
-  placeStormRelays,
-  planStormInstall,
-  stormGraphNodes,
-  stormPylons,
-} from '../src/systems/stormLatticeArena.js';
+import { planPoweredConveyor } from '../src/data/foundryArenaPlan.js';
 import { mines } from '../src/systems/mines.js';
 import {
   ARENA_FIELD_SLOT_IDS,
@@ -91,7 +64,7 @@ const energyStarter = COMBAT_LAB_STARTER_PACKAGES.find((p) => p.id === 'energy_b
 const physicsSwarm = COMBAT_LAB_ENEMY_PACKAGES.find((p) => p.id === 'physics_swarm');
 const heliosArena = COMBAT_LAB_ARENAS.find((a) => a.id === 'helios_core');
 const cryoArena = COMBAT_LAB_ARENAS.find((a) => a.id === CRYO_ARENA_ID);
-const stormArena = COMBAT_LAB_ARENAS.find((a) => a.id === STORM_ARENA_ID);
+const STORM_ARENA_ID = 'storm_lattice';
 
 function makeFakeFields() {
   const live = new Map();
@@ -239,15 +212,11 @@ function hull(mass = 24) {
   return { mass, type: 'ship', fieldResponseMult: 1 };
 }
 
-test('both law arenas are catalogued on live sectors', () => {
+test('the Cryo law arena is catalogued on a live sector', () => {
   assert.ok(cryoArena);
-  assert.ok(stormArena);
   assert.match(cryoArena.id, /^[a-z0-9_]+$/);
-  assert.match(stormArena.id, /^[a-z0-9_]+$/);
   assert.equal(cryoArena.sectorId, 'sector_vesta_forge');
-  assert.equal(stormArena.sectorId, 'sector_tethys_junction');
   assert.deepEqual(cryoArena.spawnPos, { x: 680, z: 320 });
-  assert.deepEqual(stormArena.spawnPos, { x: -640, z: -1180 });
 });
 
 test('law ten-wave blocks match Helios content; only gates differ', () => {
@@ -277,18 +246,14 @@ test('law ten-wave blocks match Helios content; only gates differ', () => {
 
 test('bosses are roles over the existing dreadnought, not new hulls', () => {
   assert.equal(CRYO_BOSS_ROLE.hullId, 'dreadnought_boss');
-  assert.equal(STORM_BOSS_ROLE.hullId, 'dreadnought_boss');
   assert.equal(CRYO_BOSS_ROLE.role, 'elite');
-  assert.equal(STORM_BOSS_ROLE.role, 'elite');
   assert.equal(CRYO_BOSS_ROLE.law, CRYO_ARENA_ID);
-  assert.equal(STORM_BOSS_ROLE.law, STORM_ARENA_ID);
   assert.equal(CRYO_BOSS_ROLE.id, 'manifold_warden');
-  assert.equal(STORM_BOSS_ROLE.id, 'grid_tyrant');
 });
 
 test('law arenas keep their law on every authored phase and never ask for a third slot', () => {
   for (const phase of SURVIVAL_ARENA_PHASES) {
-    for (const arenaId of [CRYO_ARENA_ID, STORM_ARENA_ID]) {
+    for (const arenaId of [CRYO_ARENA_ID]) {
       const install = planArenaInstall({
         arenaPhase: phase, arenaId, seed: SEED, wave: 3, anchor: ANCHOR, laneGate: 'front',
       });
@@ -304,7 +269,7 @@ test('law arenas keep their law on every authored phase and never ask for a thir
 });
 
 test('an unknown phase is inert on every arena', () => {
-  for (const arenaId of [null, 'helios_core', LAGRANGE_ARENA_ID, CINDER_ARENA_ID, CRYO_ARENA_ID, STORM_ARENA_ID]) {
+  for (const arenaId of [null, 'helios_core', LAGRANGE_ARENA_ID, CRYO_ARENA_ID]) {
     const install = planArenaInstall({
       arenaPhase: 'trapdoor_of_unknowing', arenaId, seed: SEED, wave: 1, anchor: ANCHOR,
     });
@@ -314,7 +279,7 @@ test('an unknown phase is inert on every arena', () => {
 });
 
 test('same seed rebuilds the same law room', () => {
-  for (const arenaId of [CRYO_ARENA_ID, STORM_ARENA_ID]) {
+  for (const arenaId of [CRYO_ARENA_ID]) {
     const a = planArenaInstall({
       arenaPhase: 'boss', arenaId, seed: 11, wave: 10, anchor: ANCHOR, laneGate: 'front',
     });
@@ -328,7 +293,6 @@ test('same seed rebuilds the same law room', () => {
 test('law modules do not call Math.random or Date.now', () => {
   for (const rel of [
     'src/systems/cryoDriftArena.js',
-    'src/systems/stormLatticeArena.js',
     'src/systems/survivalArena.js',
   ]) {
     const src = sourceOf(rel);
@@ -377,103 +341,6 @@ test('the authored exhaust plume meeting Cryo Lock resolves Thermal Shock withou
   assert.equal(hit.controlScale, 1);
   const again = applyCryoDrift(before, room);
   assert.deepEqual(hit, again);
-});
-
-test('Storm relays reuse orbitNodePose and the orbit spawn kernel', () => {
-  const host = { x: 0, z: 0 };
-  const relays = placeStormRelays(ORIGIN, 45);
-  const a = orbitNodePose(host, 0, STORM_RELAY_COUNT, 70, 45, 90);
-  const b = orbitNodePose(host, 1, STORM_RELAY_COUNT, 70, 45, 90);
-  assert.equal(relays[0].pos.x, a.x);
-  assert.equal(relays[0].pos.z, a.z);
-  assert.equal(relays[1].pos.x, b.x);
-  assert.equal(relays[1].pos.z, b.z);
-  assert.notDeepEqual(relays[0].pos, placeStormRelays(ORIGIN, 0)[0].pos);
-
-  resetLineageIds(1);
-  const compiled = compileAttackSpec({ weaponId: 'wpn_pulse_laser_s', modifiers: [['mod_cryo_gyros', 1]] });
-  assert.equal(compiled.ok, true);
-  const parent = createLineage({ spec: compiled.spec, createdTick: 10, sourceEntityId: 'player' });
-  const world = createOrbitWorld();
-  const spawned = trySpawnOrbitNodes(world, parent, compiled.spec, { id: 'player', x: 0, z: 0, vx: 40, vz: 0 }, {
-    tick: 10, simTime: 10,
-  });
-  assert.equal(spawned.spawned.length, 2);
-  assert.ok(world.nodes.length <= 8);
-});
-
-test('conduction terminates, does not revisit, and cannot exceed the shared budget', () => {
-  const nodes = [];
-  for (let i = 0; i < 8; i++) {
-    nodes.push({
-      id: `n${i}`,
-      conductive: true,
-      score: 0,
-      pos: { x: i * 20, z: 0 },
-    });
-  }
-  const graph = buildConductivityGraph(nodes, {
-    at: ORIGIN, islandRadius: 0, range: 25, neighborMax: 2,
-  });
-  const poor = createStormLineage({ lineageProcBudget: PROC_COSTS.chain * 2, tick: 0 });
-  const walk = conductAlongGraph(graph, 'n0', poor);
-  assert.equal(walk.hops.length, 2);
-  assert.ok(walk.suppressed.some((row) => row.reason === 'proc_budget' || row.suppressed === true));
-  const metrics = lineageMetrics(poor);
-  assert.equal(metrics.consumed, PROC_COSTS.chain * 2);
-  assert.equal(metrics.remaining, 0);
-
-  const triangle = [
-    { id: 'a', conductive: true, score: 0, pos: { x: 0, z: 0 } },
-    { id: 'b', conductive: true, score: 0, pos: { x: 40, z: 0 } },
-    { id: 'c', conductive: true, score: 0, pos: { x: 20, z: 30 } },
-  ];
-  const cycle = buildConductivityGraph(triangle, {
-    at: ORIGIN, islandRadius: 0, range: 80, neighborMax: 3,
-  });
-  const rich = createStormLineage({ lineageProcBudget: 40, tick: 0 });
-  const looped = conductAlongGraph(cycle, 'a', rich, { hopMax: 20 });
-  assert.equal(looped.hops.length, 2);
-  const seen = new Set(['a']);
-  for (const hop of looped.hops) {
-    assert.equal(seen.has(hop.toId), false, 'revisited a node');
-    seen.add(hop.toId);
-  }
-
-  const far = [
-    { id: 'left', conductive: true, score: 0, pos: { x: 0, z: 0 } },
-    { id: 'right', conductive: true, score: 0, pos: { x: 400, z: 0 } },
-  ];
-  const unlinked = buildConductivityGraph(far, {
-    at: ORIGIN, islandRadius: 0, range: STORM_CONDUCT_RANGE, neighborMax: 3,
-  });
-  assert.equal(unlinked.edges.length, 0);
-  const cabled = buildConductivityGraph(far, {
-    at: ORIGIN,
-    islandRadius: 0,
-    range: STORM_CONDUCT_RANGE,
-    neighborMax: 3,
-    tethers: [{ a: 'left', b: 'right' }],
-  });
-  assert.equal(cabled.edges.length, 1);
-  const cableWalk = conductAlongGraph(cabled, 'left', createStormLineage({ lineageProcBudget: 12 }));
-  assert.equal(cableWalk.hops.length, 1);
-  assert.equal(cableWalk.hops[0].toId, 'right');
-});
-
-test('idle Storm lattice is a hexagon of pylons plus two relays', () => {
-  const room = planStormInstall({ arenaPhase: 'idle', at: ORIGIN, lane: { x: 1, z: 0 } });
-  assert.equal(room.pylons.length, STORM_PYLON_COUNT);
-  assert.equal(room.relays.length, STORM_RELAY_COUNT);
-  const graph = buildConductivityGraph(stormGraphNodes(ORIGIN, 0), { at: ORIGIN });
-  const walk = conductAlongGraph(graph, 'pylon_3', createStormLineage({ lineageProcBudget: 12 }));
-  assert.ok(walk.hops.length >= 1);
-  const again = conductAlongGraph(
-    buildConductivityGraph(stormGraphNodes(ORIGIN, 0), { at: ORIGIN }),
-    'pylon_3',
-    createStormLineage({ lineageProcBudget: 12 }),
-  );
-  assert.deepEqual(walk.hops, again.hops);
 });
 
 test('no live Survival run means no law install', () => {
@@ -560,7 +427,7 @@ test('an adventure run never receives the law, even after update', () => {
   assert.equal(h.player.controlScale, undefined);
 });
 
-test('exit gate: one build, five distinguishable arena laws', () => {
+test('exit gate: one build, four distinguishable arena laws', () => {
   const profile = hull(24);
   const probe = { x: -80, z: 0 };
   const heliosFields = kernelFields(planArenaInstall({
@@ -569,26 +436,15 @@ test('exit gate: one build, five distinguishable arena laws', () => {
   const lagrangeFields = kernelFields(planArenaInstall({
     arenaPhase: 'idle', arenaId: LAGRANGE_ARENA_ID, seed: 1, wave: 1, anchor: ORIGIN, laneGate: 'diagonal_b',
   }));
-  const cinderFields = kernelFields(planArenaInstall({
-    arenaPhase: 'idle', arenaId: CINDER_ARENA_ID, seed: 1, wave: 1, anchor: ORIGIN, laneGate: 'diagonal_b',
-  }));
+  const cinderFields = kernelFields({ fields: [planPoweredConveyor({ at: ORIGIN, lane: { x: 1, z: 0 } }).field] });
   const cryoInstall = planArenaInstall({
     arenaPhase: 'idle', arenaId: CRYO_ARENA_ID, seed: 1, wave: 1, anchor: ORIGIN, laneGate: 'diagonal_b',
   });
   const cryoFields = kernelFields(cryoInstall);
-  const stormInstall = planArenaInstall({
-    arenaPhase: 'idle', arenaId: STORM_ARENA_ID, seed: 1, wave: 1, anchor: ORIGIN, laneGate: 'diagonal_b',
-  });
-  const stormFields = kernelFields(stormInstall);
 
   const cryoHit = applyCryoDrift({
     id: 'probe', pos: probe, vx: 40, vz: 0, statuses: [],
   }, cryoInstall);
-  const stormWalk = conductAlongGraph(
-    buildConductivityGraph(stormGraphNodes(ORIGIN, 0), { at: ORIGIN }),
-    'pylon_3',
-    createStormLineage({ lineageProcBudget: 12 }),
-  );
 
   function measure(name, fields, extra) {
     const a = accelAt(fields, probe, profile);
@@ -602,19 +458,18 @@ test('exit gate: one build, five distinguishable arena laws', () => {
       cryo: extra.cryo,
       burning: extra.burning,
       shock: extra.shock,
-      hops: extra.hops,
     };
   }
 
   const rows = [
     measure('helios', heliosFields, {
-      controlScale: 1, vx: 40, cryo: false, burning: false, shock: false, hops: 0,
+      controlScale: 1, vx: 40, cryo: false, burning: false, shock: false,
     }),
     measure('lagrange', lagrangeFields, {
-      controlScale: 1, vx: 40, cryo: false, burning: false, shock: false, hops: 0,
+      controlScale: 1, vx: 40, cryo: false, burning: false, shock: false,
     }),
     measure('cinder', cinderFields, {
-      controlScale: 1, vx: 40, cryo: false, burning: false, shock: false, hops: 0,
+      controlScale: 1, vx: 40, cryo: false, burning: false, shock: false,
     }),
     measure('cryo', cryoFields, {
       controlScale: cryoHit.controlScale,
@@ -622,10 +477,6 @@ test('exit gate: one build, five distinguishable arena laws', () => {
       cryo: cryoHit.statuses.includes(CRYO_LOCK_STATUS_ID),
       burning: cryoHit.statuses.includes(BURNING_STATUS_ID),
       shock: !!(cryoHit.shock && cryoHit.shock.ok),
-      hops: 0,
-    }),
-    measure('storm', stormFields, {
-      controlScale: 1, vx: 40, cryo: false, burning: false, shock: false, hops: stormWalk.hops.length,
     }),
   ];
 
@@ -635,16 +486,13 @@ test('exit gate: one build, five distinguishable arena laws', () => {
 
   assert.ok(figures.helios.accelMag < 1e-6);
   assert.ok(figures.cryo.accelMag < 1e-6);
-  assert.ok(figures.storm.accelMag < 1e-6);
   assert.ok(figures.lagrange.accelMag > 1);
   assert.ok(figures.cinder.accelMag > 1);
   assert.ok(figures.lagrange.ax < 0, 'Lagrange at x=-80 should throw toward the west well');
-  assert.ok(figures.cinder.ax > 0, 'Cinder at x=-80 should carry downstream');
+  assert.ok(figures.cinder.ax > 0, 'the sluice current at x=-80 should carry downstream');
   assert.equal(figures.cryo.controlScale, CRYO_LOCK_CONTROL_SCALE);
   assert.equal(figures.cryo.vx, 40);
   assert.equal(figures.cryo.cryo, true);
-  assert.ok(figures.storm.hops >= 1);
-  assert.equal(figures.helios.hops, 0);
   assert.equal(figures.helios.controlScale, 1);
 
   const keys = rows.map((row) => [
@@ -654,12 +502,11 @@ test('exit gate: one build, five distinguishable arena laws', () => {
     Math.round(row.controlScale * 100) / 100,
     row.vx,
     row.cryo ? 1 : 0,
-    row.hops > 0 ? 1 : 0,
   ].join('|'));
-  assert.equal(new Set(keys).size, 5, `laws collapsed: ${keys.join(' / ')}`);
+  assert.equal(new Set(keys).size, 4, `laws collapsed: ${keys.join(' / ')}`);
 });
 
-test('adding the two arenas changes the content digest and rejects the old worked example', () => {
+test('adding the law arenas changes the content digest and rejects the old worked example', () => {
   const code = encodeCombatLabBuildCode(labSetup(energyStarter, heliosArena));
   const digest = digestOf(code);
   assert.equal(digest.length, 7);
@@ -683,5 +530,4 @@ test('adding the two arenas changes the content digest and rejects the old worke
   assert.equal(roundTrip.ok, true);
   assert.equal(roundTrip.value.arenaId, 'helios_core');
   assert.equal(decodeCombatLabBuildCode(encodeCombatLabBuildCode(labSetup(energyStarter, cryoArena))).ok, true);
-  assert.equal(decodeCombatLabBuildCode(encodeCombatLabBuildCode(labSetup(energyStarter, stormArena))).ok, true);
 });

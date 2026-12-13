@@ -1,10 +1,10 @@
 // PQ-133.12 / PQ-175.01 — named library over the live arena-law installers: the two space
 // levels Swarm keeps beside the Foundry (ruling 12-08 retired the four law-only rooms).
 // Does not fork them. Each module is the same { phase, note, fields, mines, cover, toys } shape.
-// Toys are usable: shutters cut lines, plates bank shots, crushers kill, relays conduct, currents carry.
+// Toys are usable: shutters cut lines, plates bank shots, crushers kill, currents carry.
 //
-// Non-law arenas (helios_core, ceres_belt, tethys_hub) intentionally have no entry — they run the
-// generic Helios phase table inside planArenaInstallBody, not a named installer. That is the
+// The Foundry (helios_core) intentionally has no entry — it runs the generic Helios phase table
+// and its authored furniture inside planArenaInstallBody, not a named installer. That is the
 // documented fallback: previewArenaModule returns { ok:false } for them and
 // simulateAuthoredRecipe still plans the wave, estimating against a null install.
 
@@ -25,16 +25,10 @@ import {
   LAGRANGE_BOSS_ROLE,
   planLagrangeInstall,
 } from '../systems/lagrangeCrucible.js';
-import {
-  buildConductivityGraph,
-  conductAlongGraph,
-  createStormLineage,
-  stormGraphNodes,
-} from '../systems/stormLatticeArena.js';
 import { validateArenaModule } from '../contracts/contentFactory.js';
 
 export const ARENA_TOY_KINDS = Object.freeze([
-  'shutter', 'plate', 'crusher', 'relay', 'current', 'furnace', 'gate', 'crane',
+  'shutter', 'plate', 'crusher', 'current', 'furnace', 'gate', 'crane',
   // FB-022: a movable fixture (cryo coolant tank / heat manifold) — verb-less like a gate;
   // the pocket it anchors does the work, not the body.
   'prop',
@@ -43,7 +37,6 @@ export const ARENA_TOY_VERBS = Object.freeze({
   shutter: 'cut',
   plate: 'bank',
   crusher: 'kill',
-  relay: 'conduct',
   current: 'carry',
   furnace: 'consume',
   crane: 'drop',
@@ -245,9 +238,8 @@ export function validateArenaModuleLibrary(library = ARENA_MODULE_LIBRARY) {
         });
         const toys = listArenaToys(install);
         // The three-toy law binds rooms that AUTHOR install furniture — they declare a toys array
-        // and populate it (the four toy arenas). Rooms whose machinery arrives through other
-        // owners install no toys array at all: the Mill's seam is the debris layout and the
-        // Hive's walls/sacs spawn swarm-side, so a zero count there is honest, not a shortfall.
+        // and populate it. A room whose machinery arrives through other owners installs no toys
+        // array at all, so a zero count there is honest, not a shortfall.
         if (Array.isArray(install && install.toys) && toys.length < ARENA_TOY_MIN) {
           issues.push({
             path: `[${i}].toys`,
@@ -702,27 +694,6 @@ function proveCurrent(toy, toys) {
   return { carried, along, fed, killed: fed && along > 1 };
 }
 
-function proveRelay(install, toy) {
-  const at = vec(install && install.at);
-  const extras = [{
-    id: 'wasp',
-    kind: 'hostile',
-    conductive: true,
-    score: 4,
-    pos: add(vec(toy.pos), { x: 42, z: 0 }),
-  }];
-  const nodes = stormGraphNodes(at, 0, extras);
-  const graph = buildConductivityGraph(nodes, { at });
-  const walk = conductAlongGraph(graph, toy.id, createStormLineage({ lineageProcBudget: 16, tick: 0 }));
-  const reached = walk.hops.some((hop) => hop.toId === 'wasp' || hop.fromId === toy.id);
-  const usedRelay = walk.hops.some((hop) => String(hop.fromId).startsWith('relay') || String(hop.toId).startsWith('relay'));
-  return {
-    hops: walk.hops.length,
-    reached: reached || usedRelay,
-    killed: walk.hops.length >= 1 && (reached || usedRelay),
-  };
-}
-
 export function playArenaToyScenario(arenaId, seed = 17510) {
   const preview = previewArenaModule(arenaId, 'idle');
   const install = preview.install || {};
@@ -745,9 +716,6 @@ export function playArenaToyScenario(arenaId, seed = 17510) {
       if (proof.killed) killed += 1;
     } else if (toy.kind === 'current') {
       proof = proveCurrent(toy, toys);
-      if (proof.killed) killed += 1;
-    } else if (toy.kind === 'relay') {
-      proof = proveRelay(install, toy);
       if (proof.killed) killed += 1;
     } else {
       proof = { skipped: true };

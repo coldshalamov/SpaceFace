@@ -1,8 +1,9 @@
-// PQ-133.08 — Lagrange Crucible and Cinder Sluice.
+// PQ-133.08 — Lagrange Crucible and the sluice current.
 //
-// The two new arena laws are not Helios ricochet. They consume the existing well/repulsor/cone
-// kernel, stay arena-scoped, stay deterministic, and the strongest Foundry (Helios) build is
-// not automatically strongest in both new rooms.
+// The law rooms are not Helios ricochet. They consume the existing well/repulsor/cone kernel,
+// stay arena-scoped, stay deterministic, and the strongest Foundry (Helios) build is not
+// automatically strongest in the Lagrange room or on the sluice current. Cinder Sluice left
+// Swarm (fh2-x-swarm-rooms-cut); its current lives on as the Foundry's Powered Conveyor trial.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -29,24 +30,12 @@ import {
   COMBAT_LAB_ENEMY_PACKAGES,
   COMBAT_LAB_STARTER_PACKAGES,
 } from '../src/data/combatLabSetups.js';
-import {
-  CINDER_SLUICE_FIELD,
-  CINDER_SLUICE_LOCAL_POS,
-} from '../src/data/environmentalMachinery.js';
+import { CINDER_SLUICE_FIELD } from '../src/data/environmentalMachinery.js';
 import { FIELD_COUPLING, FIELD_MAX_ACCEL } from '../src/data/fields.js';
 import { GRAVITY_MARK_FIELD_COUPLING } from '../src/data/combatDefs.js';
 import { SHIPS } from '../src/data/ships.js';
 import { SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
-import {
-  CINDER_ARENA_ID,
-  CINDER_BOSS_ROLE,
-  CINDER_CURRENT_EDGE_SOFT,
-  CINDER_CURRENT_HALF_ANGLE,
-  CINDER_CURRENT_RADIUS,
-  CINDER_CURRENT_STRENGTH,
-  planCinderInstall,
-  stepCinderMachinery,
-} from '../src/systems/cinderSluiceArena.js';
+import { planPoweredConveyor, stepPoweredConveyor } from '../src/data/foundryArenaPlan.js';
 import {
   LAGRANGE_ARENA_ID,
   LAGRANGE_BOSS_ROLE,
@@ -77,7 +66,7 @@ const physicsStarter = COMBAT_LAB_STARTER_PACKAGES.find((p) => p.id === 'physics
 const physicsSwarm = COMBAT_LAB_ENEMY_PACKAGES.find((p) => p.id === 'physics_swarm');
 const heliosArena = COMBAT_LAB_ARENAS.find((a) => a.id === 'helios_core');
 const lagrangeArena = COMBAT_LAB_ARENAS.find((a) => a.id === LAGRANGE_ARENA_ID);
-const cinderArena = COMBAT_LAB_ARENAS.find((a) => a.id === CINDER_ARENA_ID);
+const CINDER_ARENA_ID = 'cinder_sluice';
 const kestrel = SHIPS.find((s) => s.id === 'ship_kestrel');
 const hornet = SHIPS.find((s) => s.id === 'ship_hornet');
 
@@ -252,16 +241,10 @@ function sourceOf(rel) {
   return readFileSync(join(HERE, '..', rel), 'utf8');
 }
 
-test('both law arenas are catalogued away from the world sluice', () => {
+test('the Lagrange law arena is catalogued in Helios', () => {
   assert.ok(lagrangeArena);
-  assert.ok(cinderArena);
   assert.match(lagrangeArena.id, /^[a-z0-9_]+$/);
-  assert.match(cinderArena.id, /^[a-z0-9_]+$/);
   assert.equal(lagrangeArena.sectorId, 'sector_helios_prime');
-  assert.equal(cinderArena.sectorId, 'sector_ceres_belt');
-  const dx = cinderArena.spawnPos.x - CINDER_SLUICE_LOCAL_POS.x;
-  const dz = cinderArena.spawnPos.z - CINDER_SLUICE_LOCAL_POS.z;
-  assert.ok(Math.hypot(dx, dz) > CINDER_SLUICE_FIELD.radius + 200);
 });
 
 test('law ten-wave blocks match Helios content; only gates differ', () => {
@@ -288,23 +271,21 @@ test('law ten-wave blocks match Helios content; only gates differ', () => {
 
 test('bosses are roles over the existing dreadnought, not new hulls', () => {
   assert.equal(LAGRANGE_BOSS_ROLE.hullId, 'dreadnought_boss');
-  assert.equal(CINDER_BOSS_ROLE.hullId, 'dreadnought_boss');
   assert.equal(LAGRANGE_BOSS_ROLE.role, 'elite');
-  assert.equal(CINDER_BOSS_ROLE.role, 'elite');
   assert.equal(LAGRANGE_BOSS_ROLE.law, LAGRANGE_ARENA_ID);
-  assert.equal(CINDER_BOSS_ROLE.law, CINDER_ARENA_ID);
 });
 
-test('Cinder current matches the world sluice numbers and never reuses its id or centre', () => {
-  assert.equal(CINDER_CURRENT_RADIUS, CINDER_SLUICE_FIELD.radius);
-  assert.equal(CINDER_CURRENT_STRENGTH, CINDER_SLUICE_FIELD.strength);
-  assert.equal(CINDER_CURRENT_HALF_ANGLE, CINDER_SLUICE_FIELD.halfAngleRad);
-  assert.equal(CINDER_CURRENT_EDGE_SOFT, CINDER_SLUICE_FIELD.edgeSoftRad);
-  const idle = planCinderInstall({ arenaPhase: 'idle', at: ANCHOR, lane: { x: 1, z: 0 } });
-  assert.equal(idle.fields.length, 1);
-  assert.equal(idle.fields[0].kind, 'cone');
-  assert.notEqual(idle.fields[0].id, CINDER_SLUICE_FIELD.id);
-  assert.notEqual(idle.fields[0].center.x, CINDER_SLUICE_FIELD.center.x);
+test('the powered conveyor current matches the world sluice numbers and never reuses its id or centre', () => {
+  const { field, toy } = planPoweredConveyor({ at: ANCHOR, lane: { x: 1, z: 0 } });
+  assert.equal(field.kind, 'cone');
+  assert.equal(field.radius, CINDER_SLUICE_FIELD.radius);
+  assert.equal(field.strength, CINDER_SLUICE_FIELD.strength);
+  assert.equal(field.halfAngleRad, CINDER_SLUICE_FIELD.halfAngleRad);
+  assert.equal(field.edgeSoftRad, CINDER_SLUICE_FIELD.edgeSoftRad);
+  assert.equal(field.id, undefined, 'the room names its own field slot');
+  assert.notEqual(field.center.x, CINDER_SLUICE_FIELD.center.x);
+  assert.equal(toy.id, 'powered_conveyor');
+  assert.equal(toy.poweredCycle, true);
 });
 
 test('Helios idle installs the authored Foundry room; an idle plan with no arena id stays inert', () => {
@@ -331,7 +312,7 @@ test('Helios idle installs the authored Foundry room; an idle plan with no arena
 
 test('law arenas keep their law on every authored phase and never ask for a third slot', () => {
   for (const phase of SURVIVAL_ARENA_PHASES) {
-    for (const arenaId of [LAGRANGE_ARENA_ID, CINDER_ARENA_ID]) {
+    for (const arenaId of [LAGRANGE_ARENA_ID]) {
       const install = planArenaInstall({
         arenaPhase: phase, arenaId, seed: SEED, wave: 3, anchor: ANCHOR, laneGate: 'front',
       });
@@ -346,7 +327,7 @@ test('law arenas keep their law on every authored phase and never ask for a thir
 });
 
 test('an unknown phase is inert on every arena', () => {
-  for (const arenaId of [null, 'helios_core', LAGRANGE_ARENA_ID, CINDER_ARENA_ID]) {
+  for (const arenaId of [null, 'helios_core', LAGRANGE_ARENA_ID]) {
     const install = planArenaInstall({
       arenaPhase: 'trapdoor_of_unknowing', arenaId, seed: SEED, wave: 1, anchor: ANCHOR,
     });
@@ -356,7 +337,7 @@ test('an unknown phase is inert on every arena', () => {
 });
 
 test('same seed rebuilds the same law room', () => {
-  for (const arenaId of [LAGRANGE_ARENA_ID, CINDER_ARENA_ID]) {
+  for (const arenaId of [LAGRANGE_ARENA_ID]) {
     const a = planArenaInstall({
       arenaPhase: 'boss', arenaId, seed: 11, wave: 10, anchor: ANCHOR, laneGate: 'front',
     });
@@ -370,7 +351,7 @@ test('same seed rebuilds the same law room', () => {
 test('law modules do not call Math.random or Date.now', () => {
   for (const rel of [
     'src/systems/lagrangeCrucible.js',
-    'src/systems/cinderSluiceArena.js',
+    'src/data/foundryArenaPlan.js',
     'src/systems/survivalArena.js',
   ]) {
     const src = sourceOf(rel);
@@ -403,10 +384,10 @@ test('Lagrange midpoint is a saddle: hold off-axis, throw along the pylons', () 
   assert.ok(LAGRANGE_WELL_RADIUS < 20000);
 });
 
-test('Cinder drives downstream on-axis and is silent outside the wedge', () => {
+test('the sluice current drives downstream on-axis and is silent outside the wedge', () => {
   const at = { x: 0, z: 0 };
   const lane = { x: 1, z: 0 };
-  const fields = kernelFields(planCinderInstall({ arenaPhase: 'idle', at, lane }));
+  const fields = kernelFields({ fields: [planPoweredConveyor({ at, lane }).field] });
   const hull = { mass: 18, type: 'ship', fieldResponseMult: 1 };
 
   const onAxis = accelAt(fields, at, hull);
@@ -419,13 +400,13 @@ test('Cinder drives downstream on-axis and is silent outside the wedge', () => {
   const far = accelAt(fields, { x: 20000, z: 20000 }, hull);
   assert.equal(mag(far), 0);
 
-  assert.equal(stepCinderMachinery(0).phase, 'warning');
-  assert.equal(stepCinderMachinery(0).strength, 0);
-  assert.equal(stepCinderMachinery(3).phase, 'surge');
-  assert.equal(stepCinderMachinery(3).strength, CINDER_CURRENT_STRENGTH);
-  assert.equal(stepCinderMachinery(10).phase, 'calm');
-  assert.equal(stepCinderMachinery(10).strength, 0);
-  assert.deepEqual(stepCinderMachinery(0), stepCinderMachinery(12));
+  assert.equal(stepPoweredConveyor(0).phase, 'warning');
+  assert.equal(stepPoweredConveyor(0).strength, 0);
+  assert.equal(stepPoweredConveyor(3).phase, 'surge');
+  assert.equal(stepPoweredConveyor(3).strength, CINDER_SLUICE_FIELD.strength);
+  assert.equal(stepPoweredConveyor(10).phase, 'calm');
+  assert.equal(stepPoweredConveyor(10).strength, 0);
+  assert.deepEqual(stepPoweredConveyor(0), stepPoweredConveyor(12));
 });
 
 test('Helios shutter_slow is still a single well, not a Lagrange pair', () => {
@@ -472,8 +453,8 @@ test('live Helios wave 1 is still empty; live Lagrange wave 1 is not', () => {
 
 test('an adventure run never receives the law', () => {
   const h = boot();
-  installRun(h, { arenaId: CINDER_ARENA_ID, kind: 'adventure', phase: 'wave_intro' });
-  const plan = planWave({ seed: SEED, arenaId: CINDER_ARENA_ID, wave: 5 });
+  installRun(h, { arenaId: LAGRANGE_ARENA_ID, kind: 'adventure', phase: 'wave_intro' });
+  const plan = planWave({ seed: SEED, arenaId: LAGRANGE_ARENA_ID, wave: 5 });
   h.bus.emit('run:wavePlanned', { wave: 5, plan, tick: 0 });
   assert.equal(h.fakeFields.live.size, 0);
   h.state.simTime = 3;
@@ -481,7 +462,7 @@ test('an adventure run never receives the law', () => {
   assert.equal(h.fakeFields.live.size, 0);
 });
 
-test('exit gate: physics_toolkit standing changes across the three arenas', () => {
+test('exit gate: physics_toolkit standing changes across Helios, Lagrange and the sluice current', () => {
   assert.ok(energyStarter && kineticStarter && physicsStarter && kestrel && hornet);
   assert.equal(energyStarter.hullId, 'ship_kestrel');
   assert.equal(kineticStarter.hullId, 'ship_hornet');
@@ -504,9 +485,7 @@ test('exit gate: physics_toolkit standing changes across the three arenas', () =
   const lagrangeFields = kernelFields(planArenaInstall({
     arenaPhase: 'idle', arenaId: LAGRANGE_ARENA_ID, seed: 1, wave: 1, anchor: origin, laneGate: 'diagonal_b',
   }));
-  const cinderFields = kernelFields(planArenaInstall({
-    arenaPhase: 'idle', arenaId: CINDER_ARENA_ID, seed: 1, wave: 1, anchor: origin, laneGate: 'diagonal_b',
-  }));
+  const cinderFields = kernelFields({ fields: [planPoweredConveyor({ at: origin, lane: { x: 1, z: 0 } }).field] });
 
   const helios = {};
   const lagrangeControl = {};
@@ -565,19 +544,19 @@ test('exit gate: physics_toolkit standing changes across the three arenas', () =
     'physics must be the better well-ride in Lagrange');
 
   assert.ok(cinderControl.kinetic.rms < cinderControl.physics.rms,
-    'physics must not be the best station-keeper in Cinder');
+    'physics must not be the best station-keeper on the sluice current');
   assert.ok(cinderRide.physics.ride > cinderRide.kinetic.ride,
-    'physics must be the better downstream ride in Cinder');
+    'physics must be the better downstream ride on the sluice current');
 
   assert.ok(lagrangeRide.physics.peak <= FIELD_MAX_ACCEL);
   assert.ok(cinderRide.physics.peak <= FIELD_MAX_ACCEL);
   assert.ok(lagrangeRide.physics.endDist < LAGRANGE_WELL_RADIUS);
-  assert.ok(cinderRide.physics.endDist < CINDER_CURRENT_RADIUS);
+  assert.ok(cinderRide.physics.endDist < CINDER_SLUICE_FIELD.radius);
   assert.ok(figures.couple.physics > figures.couple.kinetic);
   assert.ok(figures.couple.physics <= FIELD_COUPLING.markedCap + 1e-9);
 });
 
-test('adding the two arenas changes the content digest and rejects the old worked example', () => {
+test('adding the law arenas changes the content digest and rejects the old worked example', () => {
   const code = encodeCombatLabBuildCode(labSetup(energyStarter, heliosArena));
   const digest = digestOf(code);
   assert.equal(digest.length, 7);
@@ -603,5 +582,4 @@ test('adding the two arenas changes the content digest and rejects the old worke
   assert.equal(COMBAT_LAB_BUILD_CODE_VERSION, 1);
 
   assert.equal(decodeCombatLabBuildCode(encodeCombatLabBuildCode(labSetup(physicsStarter, lagrangeArena))).ok, true);
-  assert.equal(decodeCombatLabBuildCode(encodeCombatLabBuildCode(labSetup(kineticStarter, cinderArena))).ok, true);
 });

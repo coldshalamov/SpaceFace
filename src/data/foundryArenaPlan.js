@@ -5,7 +5,7 @@ import { FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_
   FOUNDRY_OBSTACLE_KINDS } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
 import { FOUNDRY_PRESS_TIMING, FOUNDRY_PRESS_TRAP } from './foundryMachineCycle.js';
-import { FOUNDRY_ESCAPEMENT } from './environmentalMachinery.js';
+import { CINDER_SLUICE_CYCLES, CINDER_SLUICE_FIELD, FOUNDRY_ESCAPEMENT } from './environmentalMachinery.js';
 import { lineClassForIndex } from './lineProgression.js';
 
 // The crane's load: a steel billet, a hot square-section ingot drawn as Foundry steel with glowing
@@ -61,6 +61,46 @@ export const FOUNDRY_CRANE = Object.freeze({
   radius: FOUNDRY_BILLET.radius, clearance: 60,
   firstS: 6, travelS: 2.5, holdS: 3, warnS: 2, restS: 14.5, maxLoads: 3,
 });
+
+/**
+ * The Powered Conveyor trial's current, laid over the Foundry's bank room: the world sluice's cone
+ * (CINDER_SLUICE_FIELD, radius 620 / strength 150) with its mouth 200 WU upstream of `at` on `lane`,
+ * so the combat lane is inside the wedge. Returns the cone field and the current toy the room and the
+ * law dressing draw. Pure.
+ */
+export function planPoweredConveyor({ at = { x: 0, z: 0 }, lane = { x: 1, z: 0 } } = {}) {
+  const apex = { x: at.x + lane.x * -200, z: at.z + lane.z * -200 };
+  const dir = { x: lane.x, z: lane.z };
+  const field = {
+    kind: 'cone', center: apex, dir: { x: dir.x, z: dir.z }, radius: CINDER_SLUICE_FIELD.radius,
+    strength: CINDER_SLUICE_FIELD.strength, falloff: CINDER_SLUICE_FIELD.falloff,
+    halfAngleRad: CINDER_SLUICE_FIELD.halfAngleRad, edgeSoftRad: CINDER_SLUICE_FIELD.edgeSoftRad,
+  };
+  const toy = {
+    id: 'powered_conveyor', kind: 'current', verb: 'carry', hazardType: 'debris_current', usable: true,
+    center: { x: apex.x, z: apex.z }, dir: { x: dir.x, z: dir.z }, radius: CINDER_SLUICE_FIELD.radius,
+    strength: CINDER_SLUICE_FIELD.strength, falloff: CINDER_SLUICE_FIELD.falloff,
+    halfAngleRad: CINDER_SLUICE_FIELD.halfAngleRad, edgeSoftRad: CINDER_SLUICE_FIELD.edgeSoftRad,
+    poweredCycle: true,
+  };
+  return { field, toy };
+}
+
+/**
+ * The conveyor's warning / surge / calm clock, the world sluice's unregulated cycle keyed off elapsed
+ * sim seconds (no rng, no wall clock). Strength is the sluice's in surge and 0 in warning and calm.
+ */
+export function stepPoweredConveyor(elapsedS) {
+  const { warningS, surgeS, calmS } = CINDER_SLUICE_CYCLES.unregulated;
+  const period = warningS + surgeS + calmS;
+  const raw = (Number.isFinite(elapsedS) ? elapsedS : 0) % period;
+  const t = raw < 0 ? raw + period : raw;
+  if (t < warningS) return { phase: 'warning', strength: 0, remainingS: warningS - t, periodS: period };
+  if (t < warningS + surgeS) {
+    return { phase: 'surge', strength: CINDER_SLUICE_FIELD.strength, remainingS: warningS + surgeS - t, periodS: period };
+  }
+  return { phase: 'calm', strength: 0, remainingS: period - t, periodS: period };
+}
 
 /**
  * The trolley's seat along the rail (z from the drop) `t` s into a run from `fromZ` to `toZ`: eased

@@ -25,7 +25,6 @@ import {
 } from '../src/data/swarmBroodLate.js';
 import { isSwarmBossWave } from '../src/data/swarmMode.js';
 import { createBroodEngine } from '../src/systems/swarmBrood.js';
-import { HIVE_ARENA_ID } from '../src/systems/theHiveArena.js';
 
 const DT = 1 / 60;
 const SEED = 4242;
@@ -193,24 +192,6 @@ test('a wave-29 room drops one bounded late group mid-wave, inside the plan', ()
   assert.equal(tell.payload.cue, fam.telegraph.cue);
 });
 
-// (d) The Hive is untouched: its sac reserve still owns the hold-back lane.
-test('the Hive keeps its sac reserve and fields no late drop', () => {
-  const h = boot(29, HIVE_ARENA_ID);
-  h.engine.prepareWave(h.state.run, 29);
-  assert.ok(h.engine.census().hive.sacBudget > 0, 'the Hive lost its sac reserve');
-  assert.equal(h.engine.census().reserve.left, 0, 'the Hive grew a second reserve lane');
-  assert.equal(h.engine.census().reserve.family, null);
-  const spawned = h.engine.spawnWave(h.state);
-  assert.equal(budget(h.engine), swarmBroodPopulation(29));
-  step(h, Math.ceil((SWARM_BROOD_RESERVE_DELAY_S + 5) * 60));
-  assert.equal(h.emitted.filter((e) => e.event === 'swarm:broodReserve').length, 0,
-    'a Hive wave dropped a late reserve');
-  // The sac budget is only spent by the arena's sac pulses — the engine never bleeds it.
-  assert.ok(h.engine.census().hive.sacBudget > 0);
-  void spawned;
-});
-
-// (b cont.) The drop reads as one gate-ring group: bounded, family-true, cap-safe.
 test('the dropped group lands on the gate ring inside the population cap', () => {
   const h = boot(29);
   h.engine.prepareWave(h.state.run, 29);

@@ -150,7 +150,6 @@ import {
   swarmBroodSacReserve,
 } from '../data/swarmBrood.js';
 import { swarmChain, swarmKillPayMultiplier } from './swarmChain.js';
-import { HIVE_SAC_PERIOD_S } from './theHiveArena.js';
 import { circleHitRadius, corridorHalfWidth } from '../combat/telegraphFootprint.js';
 import {
   SWARM_BROOD_LATE_FAMILIES,
@@ -510,7 +509,7 @@ export function createBroodEngine(deps = {}) {
   let debutPlan = null;
   let debut = null;
 
-  // --- B4: the Hive's reserve (see src/systems/theHiveArena.js) ------------------------
+  // --- B4: the Hive's reserve ------------------------------------------------------------
   //
   // Inside the Hive, part of the wave's own planned cohort is held back: the wave opens
   // with (total - reserve) bodies and the room's spawn sacs release the rest on their
@@ -520,12 +519,12 @@ export function createBroodEngine(deps = {}) {
   let hiveMode = false;
   let sacBudget = 0;
   // The tide's heartbeat: simTime of the last successful sacRelease. A live unspent sac
-  // births every HIVE_SAC_PERIOD_S, so a budget that has been silent for over two full
+  // births every sac period, so a budget that has been silent for over two full
   // cadences has no sac left to deliver it — the authored strand, not a pending tide.
   let sacLastBirthAt = -Infinity;
   // Two cadences plus a cadence of honest tick jitter: the widest silence a live sac can
-  // produce is one period; anything past this is absence.
-  const SAC_TIDE_SILENCE_S = HIVE_SAC_PERIOD_S * 2 + 2;
+  // produce is one period (a sac births every 5 s); anything past this is absence.
+  const SAC_TIDE_SILENCE_S = 5 * 2 + 2;
   let splitterReserve = 0;
   let motherReserve = 0;
   const birthLeft = new Uint8Array(CAP);

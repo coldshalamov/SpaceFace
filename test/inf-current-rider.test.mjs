@@ -12,7 +12,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { physics } from '../src/core/physics.js';
 import { swarmElites, affixHash } from '../src/systems/swarmElites.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
-import { MILL_ARENA_ID } from '../src/systems/asteroidMillArena.js';
+import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
 
 function fixture(t, fieldSpec = {}, native = false) {
   const sim = createSimulation({ seed: 1, systems: native
@@ -22,7 +22,7 @@ function fixture(t, fieldSpec = {}, native = false) {
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 1 }),
-    phase: 'active', wave: 30, arenaId: MILL_ARENA_ID };
+    phase: 'active', wave: 30, arenaId: LAGRANGE_ARENA_ID };
   const body = sim.spawn({ type: 'ship', team: 1, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 },
     hull: 100, hullMax: 100, armorHp: 0, armorMax: 0, shield: 0, shieldMax: 0,
     radius: 10, mass: 20, thrust: 42, collides: true,
@@ -162,7 +162,7 @@ test('stamping keeps Rider restricted to law rooms, deterministically', t => {
     h.elites._stampAffix(h.state, { ...h.state.run, arenaId }, body, 21);
     return body.data.swarmAffix;
   };
-  assert.equal(make(MILL_ARENA_ID), 'rider');
+  assert.equal(make(LAGRANGE_ARENA_ID), 'rider');
   assert.notEqual(make('helios_core'), 'rider');
   assert.ok(SWARM_AFFIXES.some(row => row.id === 'rider'));
 });

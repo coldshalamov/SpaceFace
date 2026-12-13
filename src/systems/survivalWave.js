@@ -29,7 +29,7 @@ import { catalogQuestionIssues } from '../data/survivalWaves.js';
 import { WAVE_30_FINALE_ENEMY_ID, WAVE_30_SYSTEM_EVENT } from '../data/survivalActs.js';
 import { arenaBossIdentityFor } from '../data/arenaBossIdentities.js';
 import { bossFightId, stampBoss } from './capitalBossRecord.js';
-import { CAPITAL_BOSS_ENCOUNTER_ID, CAPITAL_BOSS_REGENT_ENCOUNTER_ID } from '../data/encounters/capital-boss.js';
+import { CAPITAL_BOSS_ENCOUNTER_ID } from '../data/encounters/capital-boss.js';
 import {
   SWARM_BOSS_ENEMY_ID,
   SWARM_GATE_FLARE_S,
@@ -77,6 +77,8 @@ import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
 import { requestActivityReclassify } from '../world/activityRuntime.js';
 
 export const SURVIVAL_WAVE_OWNER_PREFIX = 'survival-wave:';
+// The retired Gauntlet's wave-30 Regent fight id. Nothing in the Swarm mints it any more; the
+// boss record still names it so an old fight record keeps its stamp.
 export const GAUNTLET_REGENT_FIGHT_ID = bossFightId('gauntlet', WAVE_30_SYSTEM_EVENT.wave);
 
 // Three rooted sacs, ahead of the ship, with the far edge inside the swarm picture.
@@ -593,7 +595,6 @@ export const survivalWave = {
     if (joined > 0) {
       // A late wing is real round work the moment it lands. Count it in the visible bodies left;
       // otherwise a champion screen can hold the round open while the HUD already reads zero.
-      if (this._capitalFightId === GAUNTLET_REGENT_FIGHT_ID) this._blockingRoles.add('wing');
       this._plannedBodies += joined;
       this._requestedTotal += joined;
       this._admittedTotal += joined;
@@ -1205,8 +1206,6 @@ export const survivalWave = {
     const seed = run && Number.isInteger(run.seed) ? run.seed : 1;
     const pressCast = (this._wave === 1 || this._wave === 4) && this._swarm && !this._swarm.circuit
       ? swarmCastFor(this._wave, run?.arenaId) : null;
-    const gauntletFinale = !this._swarm && run?.ruleset === 'scored'
-      && this._wave === WAVE_30_SYSTEM_EVENT.wave && plan.systemEvent?.id === WAVE_30_SYSTEM_EVENT.id;
     // The swarm always materializes at swarmLevel 1 so scaleCombatant cannot inflate hull.
     const level = this._swarm ? swarmLevel(this._wave) : levelForWave(this._wave);
     const ownerId = waveOwnerId(this._wave);
@@ -1308,8 +1307,7 @@ export const survivalWave = {
       const bossName = this._swarm && entry.champion === true && !this._swarm.circuit
         ? (arenaBossIdentityFor(run?.arenaId, this._wave)?.label || this._swarm.bossLabel || '')
         : '';
-      const gauntletRegent = gauntletFinale && entry.role === 'elite' && entry.enemyId === WAVE_30_FINALE_ENEMY_ID;
-      const capitalScore = gauntletRegent ? CAPITAL_BOSS_REGENT_ENCOUNTER_ID : swarmCapitalScore;
+      const capitalScore = swarmCapitalScore;
       const characterScore = this._swarm && typeof entry.characterScoreId === 'string'
         && entry.characterScoreId;
       // The Umbrella, Again owes a paired screen only on its staged course package.
@@ -1358,9 +1356,8 @@ export const survivalWave = {
         // PQ-133.08: law arenas stamp their wave-10 boss's dressing kind off this id.
         arenaId: run && run.arenaId,
         bossName,
-        bossMode: gauntletRegent ? 'gauntlet' : (this._swarm ? 'swarm' : 'adventure'),
-        bossFightId: gauntletRegent ? GAUNTLET_REGENT_FIGHT_ID
-          : (characterScore && !swarmCapitalScore ? bossFightId('swarm', this._wave, 'kraken') : bossFightId('swarm', this._wave)),
+        bossMode: this._swarm ? 'swarm' : 'adventure',
+        bossFightId: characterScore && !swarmCapitalScore ? bossFightId('swarm', this._wave, 'kraken') : bossFightId('swarm', this._wave),
         // FB-024: the capital champion's single hull runs the authored score. FB-027: a
         // compositional champion's bodies carry the row's hunter trick.
         capitalBoss: !!(capitalScore || characterScore),
@@ -1405,18 +1402,18 @@ export const survivalWave = {
         // they are means a kill quota met on chaff cannot end a boss wave with the boss still
         // flying — and because the marker is a FLAG rather than an enemy id, a wave can owe a wing
         // of five raiders exactly as easily as it owes one Dreadnought.
-        if (entry.champion === true || entry.enemyId === SWARM_BOSS_ENEMY_ID || characterScore || gauntletRegent) this._bossIds.add(id);
+        if (entry.champion === true || entry.enemyId === SWARM_BOSS_ENEMY_ID || characterScore) this._bossIds.add(id);
       }
       // FB-024 — the capital champion lands as an ordinary cohort body first (budget, gate,
       // cohort stamp, `requireBoss` debt all unchanged); only then is its hull handed to the
       // score system. Emitted once per wave — a refused/re-materialized boss rebinds the same
       // fight id instead of minting a second fight.
       if (capitalScore && receipt.spawnedIds.length > 0 && !this._capitalFightId) {
-        this._capitalFightId = gauntletRegent ? GAUNTLET_REGENT_FIGHT_ID : bossFightId('swarm', this._wave);
+        this._capitalFightId = bossFightId('swarm', this._wave);
         this._emit('capitalBoss:start', {
           encounterId: capitalScore,
           fightId: this._capitalFightId,
-          mode: gauntletRegent ? 'gauntlet' : 'swarm',
+          mode: 'swarm',
           wave: this._wave,
           bossId: receipt.spawnedIds[0],
           targetId: this.state && this.state.playerId != null ? this.state.playerId : null,

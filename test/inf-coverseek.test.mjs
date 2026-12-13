@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { MILL_ARENA_ID } from '../src/systems/asteroidMillArena.js';
+import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
 import {
   rockCoversLine,
   findCoverRock,
@@ -77,7 +77,7 @@ test('a covered elite holds, a flank or a hit flushes it, and the drive follows 
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 1 }),
-    phase: 'active', wave: 5, arenaId: MILL_ARENA_ID };
+    phase: 'active', wave: 5, arenaId: LAGRANGE_ARENA_ID };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
     hull: 100, hullMax: 100, radius: 10, mass: 20, collides: true,
     data: { intent: { throttle: 0, strafe: 0, turn: 0, assistMode: 'newtonian' } } });
@@ -154,7 +154,7 @@ test('the range band gates the seek: brawlers and far closers never hold', t => 
   state.mode = 'flight';
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 1 }),
-    phase: 'active', wave: 5, arenaId: MILL_ARENA_ID };
+    phase: 'active', wave: 5, arenaId: LAGRANGE_ARENA_ID };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
     hull: 100, hullMax: 100, radius: 10, mass: 20, collides: true, data: {} });
   state.playerId = player.id;

@@ -18,6 +18,8 @@ import {
   SURVIVAL_TRIAL_BY_RULESET,
 } from '../data/survivalMutators.js';
 import { offerDraft } from '../data/survivalDraft.js';
+import { SWARM_RULESET } from '../data/swarmRuleset.js';
+import { swarmRulesetFor } from '../data/swarmLadder.js';
 import { planWave } from './survivalWavePlanner.js';
 
 const PLANNER_SET = new Set(SURVIVAL_PLANNER_MUTATORS);
@@ -89,9 +91,12 @@ function trialFromRuleset(ruleset) {
 
 /**
  * Compile a launch challenge. Pure. The fingerprint is the only identity a record needs
- * besides the run seed; it does not become a new seed for the wave planner.
+ * besides the run seed; it does not become a new seed for the wave planner. A challenge that
+ * names no ruleset is a Swarm challenge, and an old record naming the folded Gauntlet
+ * ('scored') reads as Swarm through the ladder's one fold.
  */
-export function compileChallenge(seed, mutators, ruleset = 'scored') {
+export function compileChallenge(seed, mutators, ruleset = SWARM_RULESET) {
+  ruleset = swarmRulesetFor(isNonEmptyString(ruleset) ? ruleset : SWARM_RULESET);
   const trial = trialFromRuleset(ruleset);
   const implied = trial && Array.isArray(trial.impliedMutators) ? trial.impliedMutators : [];
   const all = normalizeMutators([...(Array.isArray(mutators) ? mutators : []), ...implied]);
@@ -134,7 +139,7 @@ export function compileChallenge(seed, mutators, ruleset = 'scored') {
   }
   if (all.includes('reef') && !reefLayoutId) reefLayoutId = CRUCIBLE_REEF_LAYOUT_ID;
   const plannerMutators = all.filter((id) => PLANNER_SET.has(id));
-  const resolvedRuleset = isNonEmptyString(ruleset) ? ruleset : 'scored';
+  const resolvedRuleset = ruleset;
   const trialId = trial ? trial.id : null;
   const folded = foldMutatorsIntoSeed(seed, all);
   const compiled = {
@@ -161,11 +166,11 @@ export function compileChallenge(seed, mutators, ruleset = 'scored') {
 }
 
 export function challengeFromRun(run) {
-  if (!run || typeof run !== 'object') return compileChallenge(0, [], 'scored');
+  if (!run || typeof run !== 'object') return compileChallenge(0, []);
   return compileChallenge(
     Number.isInteger(run.seed) ? run.seed : 0,
     run.arenaMutators,
-    run.ruleset || 'scored',
+    run.ruleset,
   );
 }
 
@@ -174,7 +179,7 @@ export function queueSurvivalChallenge(spec) {
   queuedWeeklyMutatorId = readWeeklyMutatorId(src.weeklyMutatorId);
   const incoming = Array.isArray(src.mutators) ? src.mutators.slice() : [];
   if (queuedWeeklyMutatorId) incoming.push(queuedWeeklyMutatorId);
-  const compiled = compileChallenge(src.seed, incoming, src.ruleset || src.trialId || 'scored');
+  const compiled = compileChallenge(src.seed, incoming, src.ruleset || src.trialId);
   queuedDailyDateKey = readDailyDateKey(src.dailyDateKey);
   queuedGhostHash = readGhostHash(src.ghostHash);
   queuedPractice = src.practice === true;

@@ -16,7 +16,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { CRYO_START } from '../src/data/cryoLevel.js';
 import { CRYO_ARENA_ID, CRYO_BOSS_ROLE } from '../src/systems/cryoDriftArena.js';
-import { STORM_ARENA_ID } from '../src/systems/stormLatticeArena.js';
 import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
 import { authoredPreloadPlanForEntity } from '../src/render/partsLibrary.js';
@@ -219,7 +218,7 @@ test('lawArenaBossDressing resolves the .09 roles on hull+role+law', () => {
   assert.equal(
     lawArenaBossDressing(CRYO_ARENA_ID, CRYO_BOSS_ROLE.hullId, CRYO_BOSS_ROLE.role).kind,
     'manifold_warden');
-  assert.equal(lawArenaBossDressing(STORM_ARENA_ID, 'dreadnought_boss', 'elite'), null,
+  assert.equal(lawArenaBossDressing('storm_lattice', 'dreadnought_boss', 'elite'), null,
     'Storm Lattice left Swarm with its Grid Tyrant');
   assert.equal(lawArenaBossDressing(CRYO_ARENA_ID, 'wasp_swarmer', 'elite'), null);
 });

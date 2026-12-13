@@ -15,18 +15,14 @@ import {
 } from '../scripts/lib/arenaHarness.mjs';
 import { swarmBossFor } from '../src/data/swarmMode.js';
 import { SURVIVAL_WAVES, waveHealthOverrideIssues } from '../src/data/survivalWaves.js';
-import {
-  CINDER_BOSS_ROLE,
-} from '../src/systems/cinderSluiceArena.js';
 import { CRYO_BOSS_ROLE } from '../src/systems/cryoDriftArena.js';
 import { LAGRANGE_BOSS_ROLE } from '../src/systems/lagrangeCrucible.js';
-import { STORM_BOSS_ROLE } from '../src/systems/stormLatticeArena.js';
 
 const DREAD = ENEMY_TYPES.find((row) => row.id === 'dreadnought_boss');
 
 test('boss roles reuse the catalog dreadnought hull: no extra HP, no immunity theatre', () => {
   assert.ok(DREAD);
-  for (const role of [LAGRANGE_BOSS_ROLE, CINDER_BOSS_ROLE, CRYO_BOSS_ROLE, STORM_BOSS_ROLE]) {
+  for (const role of [LAGRANGE_BOSS_ROLE, CRYO_BOSS_ROLE]) {
     assert.equal(role.hullId, 'dreadnought_boss');
     assert.equal(role.invulnerable, false);
     assert.equal(role.hp, undefined);

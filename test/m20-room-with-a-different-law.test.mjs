@@ -22,7 +22,7 @@ import { ARENA_FIELD_SLOT_IDS, ARENA_ROOM_OWNER, planArenaInstall,
   survivalArena } from '../src/systems/survivalArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { compileChallenge, clearQueuedChallenge } from '../src/systems/survivalMutators.js';
-import { stepCinderMachinery } from '../src/systems/cinderSluiceArena.js';
+import { stepPoweredConveyor } from '../src/data/foundryArenaPlan.js';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
 import { CRUCIBLE_DEFAULT_RULESET, CRUCIBLE_RULESETS, crucibleLaunchConfig, crucibleSetupFor,
   normalizeCrucibleRuleset, requestCrucibleRun, buildCrucibleRetryRequest,
@@ -264,5 +264,5 @@ test('M20 off leaves the standard ruleset and room unchanged, including after a 
   assert.ok(!h.state.entityList.some(e => e.data?.conveyorWorkpiece));
   h.arena.destroy();
   h.sim.dispose();
-  assert.equal(stepCinderMachinery(3).phase, 'surge', 'the reused Cinder owner is unchanged');
+  assert.equal(stepPoweredConveyor(3).phase, 'surge', 'the conveyor clock is unchanged');
 });

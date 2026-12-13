@@ -1,4 +1,4 @@
-// The Foundry and Tethys Exchange freight lane.
+// The Foundry and Cryo freight lane.
 //
 // A freight string crosses the Foundry on a deterministic timetable: five 400 t
 // containers, 30 WU apart, west to east through the room's centre at 140 WU/s.
@@ -42,8 +42,8 @@ import { CRYO_ARENA_ID, cryoDeliveryLane } from './cryoDriftArena.js';
 /** The lane spans the playable diameter: the same radius the debris ring marks as the fight. */
 export const FREIGHT_LANE_HALF_LENGTH = SWARM_DEBRIS_FIGHT_RADIUS;
 export const FREIGHT_FIRST_DEPART_S = 20;
-// Exchange traffic is already underway when the first fight opens.
-export const TETHYS_FIRST_DEPART_S = 8;
+// The Cryo delivery is already underway when its fight opens.
+export const CRYO_DELIVERY_FIRST_DEPART_S = 8;
 export const FREIGHT_PERIOD_S = 40;
 /** Rush Hour — twice the cadence, and strings run back the other way between departures. */
 export const FREIGHT_RUSH_PERIOD_S = 20;
@@ -150,12 +150,12 @@ export function createFreightLaneDirector(ctx) {
 
   function arm({ arenaId = null, at = null, halfLength = null, installedAt = null, wave = 0, seed = 1 } = {}) {
     teardown('rearm');
-    // Foundry traffic debuts in round four; Tethys runs from round one.
+    // Foundry traffic debuts in round four; the Cryo delivery runs in its own round.
     const cryoDelivery = arenaId === CRYO_ARENA_ID && wave === 12 && ctx.state?.run?.ruleset === SWARM_RULESET;
-    if (!cryoDelivery && arenaId !== 'tethys_hub' && (arenaId !== FOUNDRY_ARENA_ID || wave < FREIGHT_DEBUT_WAVE)) return;
+    if (!cryoDelivery && (arenaId !== FOUNDRY_ARENA_ID || wave < FREIGHT_DEBUT_WAVE)) return;
     const lane = planFreightLane(cryoDelivery ? cryoDeliveryLane(at) : { at, halfLength });
     const t0 = Number.isFinite(installedAt) ? installedAt : simTimeOf(ctx.state);
-    const firstDeparture = arenaId === 'tethys_hub' || cryoDelivery ? TETHYS_FIRST_DEPART_S : FREIGHT_FIRST_DEPART_S;
+    const firstDeparture = cryoDelivery ? CRYO_DELIVERY_FIRST_DEPART_S : FREIGHT_FIRST_DEPART_S;
     armed = {
       lane,
       arenaId,
@@ -211,8 +211,7 @@ export function createFreightLaneDirector(ctx) {
           packagedPropFile: 'places/place_cargo_pod_standard.glb',
           packagedPropSlot: 'place',
           packagedPropRadius: FREIGHT_CONTAINER_RADIUS,
-          name: armed.arenaId === CRYO_ARENA_ID ? 'CRYO FREIGHT'
-            : armed.arenaId === 'tethys_hub' ? 'EXCHANGE FREIGHT' : 'FOUNDRY FREIGHT',
+          name: armed.arenaId === CRYO_ARENA_ID ? 'CRYO FREIGHT' : 'FOUNDRY FREIGHT',
         },
       });
       if (e) members.push(e);

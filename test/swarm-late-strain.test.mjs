@@ -39,7 +39,6 @@ import {
 } from '../src/data/swarmBroodLate.js';
 import { isSwarmBossWave } from '../src/data/swarmMode.js';
 import { createBroodEngine } from '../src/systems/swarmBrood.js';
-import { HIVE_ARENA_ID } from '../src/systems/theHiveArena.js';
 
 const DT = 1 / 60;
 const SEED = 4242;
@@ -157,20 +156,6 @@ test('a champion wave inside the band hatches clean', () => {
   assert.equal(h.engine.census().strain.left, 0);
   h.engine.spawnWave(h.state);
   assert.equal(markedSlots(h.engine).length, 0, 'the champion wave fielded a mark');
-});
-
-// (g) The Hive is untouched: its sac tide still owns the hold-back lane — and with the
-// strains unreachable its mites field clean like every other in-course room.
-test('the Hive keeps its sac reserve and its mites carry no mark', () => {
-  const h = boot(29, HIVE_ARENA_ID);
-  h.engine.prepareWave(h.state.run, 29);
-  assert.ok(h.engine.census().hive.sacBudget > 0, 'the Hive lost its sac reserve');
-  assert.equal(h.engine.census().reserve.left, 0, 'the Hive grew a late reserve');
-  // The strain lane is silent inside the course — Hive mites carry no mark either.
-  assert.equal(h.engine.census().strain.id, null);
-  h.engine.spawnWave(h.state);
-  assert.equal(markedSlots(h.engine).length, 0, 'the Hive fielded a mark');
-  assert.equal(budget(h.engine), swarmBroodPopulation(29));
 });
 
 // Retired with C01-01 — the strain marks debut at waves 83/97/111, all past the finish

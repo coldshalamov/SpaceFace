@@ -1,4 +1,4 @@
-// Workstream D: lit 3D arena stages for all 8 non-Foundry arenas + distinct arena boss identities.
+// Workstream D: lit 3D arena stages for the non-Foundry Swarm rooms + distinct arena boss identities.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -18,6 +18,9 @@ import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { BOSS_HULL_BY_DRESSING_KIND } from '../src/data/wholeShipVisualIdentity.js';
 
 const NON_FOUNDRY_ARENAS = COMBAT_LAB_ARENAS.map((a) => a.id).filter((id) => id !== 'helios_core');
+// The rooms Swarm still flies beside the Foundry: the four retired law rooms left with their stages
+// (fh2-x-billet-one-blow), and the Ceres and Tethys side rooms left the course before them.
+const STAGE_ROOMS = NON_FOUNDRY_ARENAS.filter((id) => !isRetiredSwarmRoom(id));
 
 function mockScene() {
   const children = new Set();
@@ -30,38 +33,42 @@ function mockScene() {
 
 // ── Coverage: every non-Foundry arena has a spec; the Foundry never does ────
 
-test('all eight non-Foundry arenas have stage specs; helios_core does not', () => {
-  assert.equal(NON_FOUNDRY_ARENAS.length, 8, 'combat lab authors exactly eight non-Foundry arenas');
-  for (const id of NON_FOUNDRY_ARENAS) {
+test('both non-Foundry Swarm rooms have stage specs; the Foundry and the retired rooms do not', () => {
+  assert.deepEqual([...STAGE_ROOMS].sort(), ['cryo_drift', 'lagrange_crucible']);
+  for (const id of STAGE_ROOMS) {
     assert.ok(ARENA_STAGE_SPECS[id], `missing stage spec for ${id}`);
     assert.ok(typeof ARENA_STAGE_SPECS[id].architecture === 'string');
   }
   assert.equal(ARENA_STAGE_SPECS.helios_core, undefined);
-  assert.deepEqual([...STAGE_ARENA_IDS].sort(), [...NON_FOUNDRY_ARENAS].sort());
+  for (const id of ['cinder_sluice', 'storm_lattice', 'asteroid_mill', 'the_hive', 'ceres_belt', 'tethys_hub']) {
+    assert.equal(ARENA_STAGE_SPECS[id], undefined, `${id} left with its room`);
+  }
+  assert.deepEqual([...STAGE_ARENA_IDS].sort(), [...STAGE_ROOMS].sort());
 });
 
 test('stage specs are visually distinct — no two arenas share a palette', () => {
-  const palettes = NON_FOUNDRY_ARENAS.map((id) => {
+  const palettes = STAGE_ROOMS.map((id) => {
     const s = ARENA_STAGE_SPECS[id];
     return `${s.deck}/${s.trim}/${s.accent}`;
   });
-  assert.equal(new Set(palettes).size, NON_FOUNDRY_ARENAS.length, 'every arena palette is unique');
+  assert.equal(new Set(palettes).size, STAGE_ROOMS.length, 'every arena palette is unique');
 });
 
 test('isArenaStageEntry gates on event, arena and run kind', () => {
-  assert.equal(isArenaStageEntry('swarm:arenaEntered', 'ceres_belt'), true);
-  assert.equal(isArenaStageEntry('sector:enter', 'the_hive', 'survival'), true);
-  assert.equal(isArenaStageEntry('sector:enter', 'the_hive', null), false, 'sector enter without a survival run is not an arena entry');
+  assert.equal(isArenaStageEntry('swarm:arenaEntered', 'lagrange_crucible'), true);
+  assert.equal(isArenaStageEntry('sector:enter', 'cryo_drift', 'survival'), true);
+  assert.equal(isArenaStageEntry('sector:enter', 'cryo_drift', null), false, 'sector enter without a survival run is not an arena entry');
+  assert.equal(isArenaStageEntry('swarm:arenaEntered', 'the_hive'), false, 'a retired room has no stage');
   assert.equal(isArenaStageEntry('swarm:arenaEntered', 'helios_core'), false, 'the Foundry is never a stage arena');
   assert.equal(isArenaStageEntry('sector:enter', 'helios_core', 'survival'), false);
   assert.equal(isArenaStageEntry('swarm:arenaEntered', 'unknown_arena'), false);
-  assert.equal(isArenaStageEntry('unrelated:event', 'ceres_belt'), false);
+  assert.equal(isArenaStageEntry('unrelated:event', 'lagrange_crucible'), false);
 });
 
 // ── Stage construction, frame, dispose ───────────────────────────────────────
 
-test('createArenaStageSet builds a valid scene graph below the flight plane for all 8 arenas', () => {
-  for (const id of NON_FOUNDRY_ARENAS) {
+test('createArenaStageSet builds a valid scene graph below the flight plane for both rooms', () => {
+  for (const id of STAGE_ROOMS) {
     const scene = mockScene();
     const set = createArenaStageSet(scene, id);
     assert.ok(set.root, `${id}: root exists`);
@@ -88,7 +95,8 @@ test('createArenaStageSet builds a valid scene graph below the flight plane for 
 
 test('frame(dt) advances movers without allocation and respects motionReduce/flashReduce', () => {
   const scene = mockScene();
-  const set = createArenaStageSet(scene, 'asteroid_mill'); // counter-turning mill wheels
+  // The Lagrange deck stage (the non-space route) turns its counterweight calibrator arms.
+  const set = createArenaStageSet(scene, 'lagrange_crucible', { spaceRun: false });
   const mover = [];
   set.root.traverse((obj) => { if (obj.rotation) mover.push(obj); });
   const before = mover.map((o) => o.rotation.y);
@@ -132,17 +140,19 @@ test('center follows root.position and frame(0) is safe', () => {
 
 test('dispose is idempotent and survives a headless/mock scene', () => {
   const scene = mockScene();
-  const set = createArenaStageSet(scene, 'storm_lattice');
+  const set = createArenaStageSet(scene, 'cryo_drift');
   set.dispose();
   assert.doesNotThrow(() => set.dispose());
 });
 
 test('unknown arena produces an empty inert group rather than throwing', () => {
-  const scene = mockScene();
-  const set = createArenaStageSet(scene, 'helios_core');
-  assert.ok(set.root);
-  assert.equal(set.spec, null);
-  set.dispose();
+  for (const id of ['helios_core', 'the_hive', 'ceres_belt']) {
+    const scene = mockScene();
+    const set = createArenaStageSet(scene, id);
+    assert.ok(set.root, `${id}: a root still mounts`);
+    assert.equal(set.spec, null, `${id}: no stage spec`);
+    set.dispose();
+  }
 });
 
 // ── Boss identities ─────────────────────────────────────────────────────────
@@ -206,7 +216,7 @@ test('arena boss identities resolve to procedural dressing or an authored hull',
 // ── ARENA-LOOK-1 invariants: light signature, membrane origin, zero rings, precompile, all 8 bosses ──
 
 test('arena stages never add raw THREE.Light objects to the scene and route practicals through Nocturne', () => {
-  for (const id of NON_FOUNDRY_ARENAS) {
+  for (const id of STAGE_ROOMS) {
     const registered = [];
     const disposed = [];
     const fakeNocturne = {
