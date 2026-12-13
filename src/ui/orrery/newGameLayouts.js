@@ -563,7 +563,8 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
 const NG_PHONE = 'html:root[data-sf-mobile="1"] body #screens > .k-screen.orr-newgame.orr-newgame';
 export const NEW_GAME_PHONE_CSS = `
 ${NG_PHONE} .orr-turntable > .orr-turntable__row { gap:12px !important; justify-content:space-between !important; }
-${NG_PHONE} .orr-turntable > .orr-turntable__row > li { flex:1 1 auto !important; min-width:max-content !important; }
+/* the chosen hull's gold dash hangs on its own key, not on the yard's top edge (the phone sheet sets the keys static) */
+${NG_PHONE} .orr-turntable > .orr-turntable__row > li { flex:1 1 auto !important; min-width:max-content !important; position:relative !important; }
 ${NG_PHONE} .orr-turntable > .orr-turntable__row > li .k-word {
   font-size:clamp(14px, 4.2vw, 17px) !important; letter-spacing:.08em !important; white-space:nowrap !important; }
 ${NG_PHONE} .orr-turntable > .orr-turntable__row > li .k-word-sub { letter-spacing:.14em !important; }
