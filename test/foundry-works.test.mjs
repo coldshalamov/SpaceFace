@@ -11,7 +11,7 @@ import { physics } from '../src/core/physics.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { KILN_CRANE_LINE } from '../src/data/barks.js';
 import { FOUNDRY_ESCAPEMENT } from '../src/data/environmentalMachinery.js';
-import { FOUNDRY_BILLET, FOUNDRY_CRANE } from '../src/data/foundryArenaPlan.js';
+import { FOUNDRY_BILLET, FOUNDRY_CRANE, foundryEscapementToy } from '../src/data/foundryArenaPlan.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { planOrdinarySwarmRound } from '../src/runtime/survivalRoundPlan.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
@@ -41,13 +41,15 @@ function roundOne() {
   }));
   state.playerId = pilot.id;
   const arena = registry.get('survivalArena');
-  const seen = { installed: null, warnings: [], releases: [], voice: [], crushed: [] };
+  const seen = { installed: null, released: [], clocks: [], warnings: [], releases: [], voice: [], crushed: [] };
   const bridge = (name, fn) => bus.on(name, raw => {
     const event = projectBridgeEvent(name, raw);
     assert.equal(event.dropped, false, name);
     fn(structuredClone(event.flat));
   });
   bridge('survivalArena:installed', p => { seen.installed = p; });
+  bridge('survivalArena:released', p => seen.released.push(p));
+  bridge('foundry:machineClock', p => seen.clocks.push(p));
   bridge('foundry:craneWarning', p => seen.warnings.push(p));
   bridge('foundry:craneRelease', p => seen.releases.push(p));
   bridge('voice:say', p => seen.voice.push(p));
@@ -152,22 +154,31 @@ test('round one: the trolley hangs a steel billet, the stencil lights 2 s before
   } finally { sim.dispose(); }
 });
 
+const ESCAPEMENT_PERIOD = FOUNDRY_ESCAPEMENT.cycle.warningS + FOUNDRY_ESCAPEMENT.cycle.surgeS
+  + FOUNDRY_ESCAPEMENT.cycle.calmS;
+// The n-th CLACK of a round whose machine clock started at `live` (just inside the bite).
+const clackAt = (live, n) => live + FOUNDRY_ESCAPEMENT.firstWarningDelayS + n * ESCAPEMENT_PERIOD
+  + FOUNDRY_ESCAPEMENT.cycle.warningS + 0.05;
+
 test('the Escapement crushes the hull the pilot threw onto its teeth on the CLACK, and bites the pilot on it', () => {
   const { sim, state, bus, arena, pilot, seen, at } = roundOne();
   try {
-    state.run.phase = 'active';
     const wheel = arena._toys.find(toy => toy.id === FOUNDRY_ESCAPEMENT.id);
     assert.ok(wheel, 'the Escapement is installed in round one');
-    const installedAt = seen.installed.installedAtSim;
-    const period = FOUNDRY_ESCAPEMENT.cycle.warningS + FOUNDRY_ESCAPEMENT.cycle.surgeS + FOUNDRY_ESCAPEMENT.cycle.calmS;
-    const clack = n => installedAt + n * period + FOUNDRY_ESCAPEMENT.cycle.warningS + 0.05;
+    // The wheel runs on the hall's machine clock: from the moment the round is live, not the install.
+    at(seen.installed.installedAtSim + 7);
+    state.run.phase = 'active';
+    const live = seen.installed.installedAtSim + 9;
+    at(live);
+    assert.deepEqual(seen.clocks.map(row => row.startedAt), [live]);
+    const clack = n => clackAt(live, n);
 
     const wasp = sim.spawn({ ...makeEnemySpawnSpec('wasp_swarmer', 1, { x: wheel.pos.x + 20, z: wheel.pos.z - 10 }) });
     Object.assign(wasp.data, { runCohort: 'survival', runWave: 1 });
     pilot.pos.x = wheel.pos.x - 400;
     pilot.pos.z = wheel.pos.z;
     // Between bites the wheel only clicks: a hull resting on it is not taken.
-    at(installedAt + 4 * period + 0.5);
+    at(live + FOUNDRY_ESCAPEMENT.firstWarningDelayS + 4 * ESCAPEMENT_PERIOD + 0.5);
     assert.equal(wasp.alive, true);
     // A Wasp that drifted onto the wheel on its own is not the pilot's kill, so the wheel spares it (R11).
     at(clack(4));
@@ -196,9 +207,45 @@ test('the Escapement crushes the hull the pilot threw onto its teeth on the CLAC
   } finally { sim.dispose(); }
 });
 
+test('a pilot parked on the Escapement through a round clear gets three clicks and the glowing tell before the next round\'s first bite', () => {
+  const { sim, state, bus, arena, pilot, seen, at } = roundOne();
+  try {
+    state.run.phase = 'active';
+    at(20);
+    const wheel = arena._toys.find(toy => toy.id === FOUNDRY_ESCAPEMENT.id);
+    at(clackAt(20, 2) + 0.5);
+    // The round clears with the pilot sitting on the teeth.
+    pilot.pos.x = wheel.pos.x;
+    pilot.pos.z = wheel.pos.z + 10;
+    bus.emit('run:waveCleared', { wave: 1 });
+    assert.ok(seen.released.length >= 1, 'the room released its round');
+    const bitten = () => seen.crushed.filter(row => row.entityId === pilot.id);
+    for (let t = 31; t <= 45; t += 0.25) at(t);
+    assert.equal(bitten().length, 0, 'between rounds the wheel rests');
+    Object.assign(state.run, { wave: 2, phase: 'wave_intro' });
+    bus.emit('run:wavePlanned', { wave: 2, plan: planOrdinarySwarmRound(state.run, 2) });
+    for (let t = 46; t <= 50; t += 0.25) at(t);
+    assert.equal(bitten().length, 0, 'the next round\'s intro cannot start the wheel');
+    state.run.phase = 'active';
+    at(51);
+    assert.equal(seen.clocks.at(-1).startedAt, 51);
+    const first = clackAt(51, 0);
+    const clock = foundryEscapementToy({ x: 0, z: 0 });
+    assert.equal(crusherPhase(clock, FOUNDRY_ESCAPEMENT.firstWarningDelayS - 0.1).phase, 'calm',
+      'three silent clicks open the round');
+    assert.equal(crusherPhase(clock, FOUNDRY_ESCAPEMENT.firstWarningDelayS + 0.1).phase, 'warning');
+    for (let t = 51.05; t < first - 0.06; t += 1 / 60) at(t);
+    assert.equal(bitten().length, 0, 'no bite before the tell has run');
+    at(first);
+    assert.equal(bitten().length, 1, 'the CLACK lands five seconds into the live round');
+    assert.equal(bitten()[0].toyId, FOUNDRY_ESCAPEMENT.id);
+  } finally { sim.dispose(); }
+});
+
 test('the player sees them: the live billet builds as a glowing steel ingot, and the set turns the Escapement a tooth a beat with its pit flaring on the bite', async t => {
   const { sim, state, at, billets, seen } = roundOne();
-  let toys;
+  let installed;
+  let clock;
   try {
     state.run.phase = 'active';
     at(12);
@@ -210,7 +257,8 @@ test('the player sees them: the live billet builds as a glowing steel ingot, and
     visual.traverse(node => { if (node.isMesh) meshes.push(node); });
     assert.equal(meshes.length, 5, 'the ingot and its four hot top edges');
     assert.ok(Math.abs(meshes[0].scale.x - 2 * 0.78 * load.radius) < 1e-6, 'the ingot is its collider');
-    toys = structuredClone(seen.installed.toySpecs);
+    installed = structuredClone(seen.installed);
+    [clock] = seen.clocks;
   } finally { sim.dispose(); }
 
   const set = createFoundrySet(new Scene());
@@ -218,24 +266,55 @@ test('the player sees them: the live billet builds as a glowing steel ingot, and
   await set.ready;
   const wheel = set.root.getObjectByName('Foundry escapement wheel');
   const pit = set.root.getObjectByName('Foundry escapement pit');
-  assert.equal(wheel.visible, false, 'no wheel before a room installs one');
-  set.installArenaToys(toys, 20, 20);
-  const toy = toys.find(row => row.kind === 'escapement');
-  assert.equal(wheel.visible, true);
+  const rail = set.root.getObjectByName('Foundry bridge crane');
+  // Hall furniture: drawn on its seat before any round installs, through every round and between them.
+  assert.equal(wheel.visible, true, 'the hall\'s wheel is drawn before a round installs');
+  assert.equal(rail.visible, true, 'the crane rail is drawn before a round installs');
+  const toy = installed.toySpecs.find(row => row.kind === 'escapement');
   assert.deepEqual([wheel.position.x, wheel.position.z], [FOUNDRY_ESCAPEMENT.x, FOUNDRY_ESCAPEMENT.z]);
   assert.deepEqual([pit.position.x, pit.position.z], [toy.x, toy.z], 'the pit sits under the wheel the sim bites with');
   const frameAt = simTime => set.frame(1 / 60, null, { simTime });
   const pitHex = () => { const c = new Color(); pit.getColorAt(0, c); return c.getHex(); };
-  frameAt(20 + 0.5);
+  const calmHex = pitHex();
+  // The round installs as the live sim sends it (no machine clock yet): the wheel waits, still and calm.
+  set.installArenaToys(installed.toySpecs, installed.installedAtSim, installed.foundryMachineStartedAt, installed.fieldSpecs);
+  frameAt(installed.installedAtSim + 1);
+  frameAt(installed.installedAtSim + 3.2);
+  assert.equal(wheel.rotation.y, 0, 'the wheel does not turn before the round is live');
+  assert.equal(pitHex(), calmHex);
+  // The bridged machine clock starts it, as the renderer's _onFoundryMachineClock does.
+  const live = clock.startedAt;
+  set.startMachines(live);
+  const tooth = Math.PI * 2 / FOUNDRY_ESCAPEMENT.teeth;
+  frameAt(live + 0.5);
   const settled = wheel.rotation.y;
-  frameAt(20 + 1.5);
-  assert.ok(Math.abs(Math.abs(wheel.rotation.y - settled) - Math.PI * 2 / FOUNDRY_ESCAPEMENT.teeth) < 1e-6, 'one tooth a beat');
-  const period = FOUNDRY_ESCAPEMENT.cycle.warningS + FOUNDRY_ESCAPEMENT.cycle.surgeS + FOUNDRY_ESCAPEMENT.cycle.calmS;
-  const biteAt = 20 + period + FOUNDRY_ESCAPEMENT.cycle.warningS + 0.1;
-  assert.equal(crusherPhase(toy, biteAt - 20).phase, 'surge');
+  frameAt(live + 1.5);
+  assert.ok(Math.abs(Math.abs(wheel.rotation.y - settled) - tooth) < 1e-6, 'one tooth a beat');
+  const biteAt = live + FOUNDRY_ESCAPEMENT.firstWarningDelayS + FOUNDRY_ESCAPEMENT.cycle.warningS + 0.1;
+  assert.equal(crusherPhase(toy, biteAt - live).phase, 'surge');
+  frameAt(biteAt - 0.2);
+  assert.notEqual(pitHex(), calmHex, 'the pit glows through the tell');
   frameAt(biteAt);
   const bite = pitHex();
   frameAt(biteAt + FOUNDRY_ESCAPEMENT.cycle.surgeS + 0.1);
   assert.notEqual(pitHex(), bite, 'the pit flares only on the CLACK');
   assert.ok(new Color(bite).getHSL({}).l > new Color(pitHex()).getHSL({}).l, 'white-hot on the bite');
+  // The round clears (survivalArena:released clears the room's toys): the wheel and rail stay drawn
+  // and the wheel rests where it stopped.
+  frameAt(live + 20.3);
+  set.installArenaToys([], null);
+  const rest = wheel.rotation.y;
+  frameAt(live + 24);
+  frameAt(live + 29.5);
+  assert.equal(wheel.visible, true, 'no blink between rounds');
+  assert.equal(rail.visible, true, 'no blink between rounds');
+  assert.equal(wheel.rotation.y, rest, 'the wheel rests between rounds');
+  assert.equal(pitHex(), calmHex);
+  // The next round's clock turns it on from where it rested: no snap.
+  set.installArenaToys(installed.toySpecs, live + 30, null, installed.fieldSpecs);
+  set.startMachines(live + 40);
+  frameAt(live + 40);
+  assert.ok(Math.abs(wheel.rotation.y - rest) < 1e-9, 'the next round starts from the resting angle');
+  frameAt(live + 40.5);
+  assert.ok(Math.abs(wheel.rotation.y - (rest - tooth)) < 1e-6, 'and clicks on from there');
 });

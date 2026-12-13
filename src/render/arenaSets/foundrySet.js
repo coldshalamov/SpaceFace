@@ -42,6 +42,7 @@ import { circuitSignageRows } from './spaceArenaKit.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { crusherPhase } from '../../data/arenaModuleLibrary.js';
 import { FOUNDRY_ESCAPEMENT, foundryEscapementTurn } from '../../data/environmentalMachinery.js';
+import { FOUNDRY_CRANE, foundryEscapementToy } from '../../data/foundryArenaPlan.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { createFoundryBossLook } from './foundryBossLook.js';
 import { bossOf } from '../../systems/capitalBossRecord.js';
@@ -174,7 +175,8 @@ const LIVE_PRESS_LAYOUT = ['foundry_start_press', FOUNDRY_CRUSHER_PRESS.id].map(
 });
 const LIVE_PRESS_LAMP_ROWS = LIVE_PRESS_LAYOUT.flatMap(layout => layout.lamps);
 // fh2-x-foundry-works: the Escapement, a toothed wheel let into the deck (wheel-local rows; the
-// set turns the whole wheel one tooth a beat on the sim's own clock). Steel teeth with an amber
+// set turns the whole wheel one tooth a beat on the hall's machine clock, the clock the room bites
+// on, and rests it where it stopped between rounds). Steel teeth with an amber
 // tooth every third step (the CLACK), a dark rim, three spokes and an amber hub; under it a pit of
 // molten light that flares white on the bite.
 const ESCAPEMENT_ROWS = (() => {
@@ -197,6 +199,9 @@ const ESCAPEMENT_PIT_ROWS = Array.from({ length: 6 }, (_, i) => {
   const R = FOUNDRY_ESCAPEMENT.radius;
   return [Math.sin(a) * 0.38 * R, 0.6, Math.cos(a) * 0.38 * R, 0.34 * R, 1.2, 0.5 * R, 0xb8401a, a];
 });
+// The wheel's bite clock, hall-local: the same toy the room installs, so the pit flares on the CLACK.
+const ESCAPEMENT_CLOCK = foundryEscapementToy({ x: 0, z: 0 });
+const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0xb8401a, warning: 0xff5a1e, surge: 0xffefd2 });
 // How long a door stays open after its last arrival.
 const DOOR_HOLD_S = 2.6;
 // A door's warning lamps spin up for this long before its leaves move (the gatehouse's round-one
@@ -1380,14 +1385,26 @@ function* createFoundrySetSteps(scene, {
     strips.push([sign * .6, 155, 0, .034, 45, .034, 0xffb23d]);
   }
   const dropLight = blocks(root, 'Foundry billet drop zone', simpleBox, fixtures.lamp, strips, false, false);
-  crane.visible = dropLight.visible = false;
+  dropLight.visible = false;
   let litBillet = null;
+  // The crane and the Escapement are hall furniture: drawn on their hall-local seats in every round
+  // and between rounds, at rest until the hall's machine clock runs (the presses do the same).
+  crane.position.set(FOUNDRY_CRANE.x, 0, FOUNDRY_CRANE.z);
+  crane.scale.z = FOUNDRY_CRANE.railLength;
+  crane.updateMatrix();
   const escapement = blocks(root, 'Foundry escapement wheel', simpleBox, steel, ESCAPEMENT_ROWS, false, true);
   const escapementPit = blocks(root, 'Foundry escapement pit', simpleBox, heatMaterial, ESCAPEMENT_PIT_ROWS, false, false);
   escapementPit.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  escapement.visible = escapementPit.visible = false;
-  let escapementToy = null;
-  let escapementHex = -1;
+  for (const mesh of [escapement, escapementPit]) {
+    mesh.position.set(FOUNDRY_ESCAPEMENT.x, FOUNDRY_DECK_Y, FOUNDRY_ESCAPEMENT.z);
+    mesh.updateMatrix();
+  }
+  // The wheel's angle: it turns from `escapementBase` while the clock runs and rests where it
+  // stopped when the clock stops, so no round start or round clear ever snaps it.
+  let escapementAngle = 0;
+  let escapementBase = 0;
+  let escapementEpoch = null;
+  let escapementHex = ESCAPEMENT_PIT_HEX.calm;
   root.add(foundation);
   for (const object of root.children) if (object.isInstancedMesh) own(object);
   yield 'level-rows';
@@ -1679,25 +1696,10 @@ function* createFoundrySetSteps(scene, {
       pressInstalledAtSim = installed ? installedAtSim : null;
       machineStartedAt = installed && Number.isFinite(foundryMachineStartedAt) ? foundryMachineStartedAt : null;
       pressTrapClock = null;
-      const bridge = installed && toySpecs.find(toy => toy?.kind === 'crane');
-      crane.visible = !!bridge;
+      // The hall's crane and Escapement stay drawn through a round's install and release; only
+      // the round's drop stencil goes out with the round.
       dropLight.visible = false;
       litBillet = null;
-      if (bridge) {
-        crane.position.set(bridge.x, 0, bridge.z);
-        crane.scale.z = bridge.railLength;
-        crane.updateMatrix();
-      }
-      escapementToy = installed ? toySpecs.find(toy => toy?.kind === 'escapement') ?? null : null;
-      escapement.visible = escapementPit.visible = !!escapementToy;
-      escapementHex = -1;
-      if (escapementToy) {
-        escapement.position.set(escapementToy.x, FOUNDRY_DECK_Y, escapementToy.z);
-        escapement.rotation.y = 0;
-        escapement.updateMatrix();
-        escapementPit.position.set(escapementToy.x, FOUNDRY_DECK_Y, escapementToy.z);
-        escapementPit.updateMatrix();
-      }
       const furnace = installed && toySpecs.some(toy => toy?.id === 'foundry_furnace');
       const field = furnace && fieldSpecs.find(spec => spec.kind === 'repulsor');
       roundFurnace = furnace ? (field?.strength ?? 105) / 231 : 0;
@@ -1946,18 +1948,28 @@ function* createFoundrySetSteps(scene, {
           press.id === 'foundry_start_press' ? pressTrapClock : null);
         press.paint(press.frame);
       }
-      if (escapementToy) {
-        // The wheel and the bite read the room's one install clock (survivalArena runs the same).
-        escapement.rotation.y = -foundryEscapementTurn(pressElapsed);
-        escapement.updateMatrix();
-        const bite = crusherPhase(escapementToy, pressElapsed).phase;
-        const hex = bite === 'surge' ? 0xffefd2 : bite === 'warning' ? 0xff5a1e : 0xb8401a;
-        if (hex !== escapementHex) {
-          escapementHex = hex;
-          color.setHex(hex);
-          for (let i = 0; i < ESCAPEMENT_PIT_ROWS.length; i++) escapementPit.setColorAt(i, color);
-          escapementPit.instanceColor.needsUpdate = true;
+      // The Escapement reads the hall's machine clock, as survivalArena bites on it: still and
+      // calm until the round is live, then a tooth a beat with the pit flaring on the CLACK.
+      const wheelRunning = machineStartedAt != null && machineElapsed >= 0;
+      if (wheelRunning) {
+        if (escapementEpoch !== machineStartedAt) {
+          escapementEpoch = machineStartedAt;
+          escapementBase = escapementAngle;
         }
+        const angle = escapementBase + foundryEscapementTurn(machineElapsed);
+        if (angle !== escapementAngle) {
+          escapementAngle = angle;
+          escapement.rotation.y = -angle;
+          escapement.updateMatrix();
+        }
+      } else escapementEpoch = null;
+      const bite = wheelRunning ? crusherPhase(ESCAPEMENT_CLOCK, machineElapsed).phase : 'calm';
+      const pitHex = ESCAPEMENT_PIT_HEX[bite] ?? ESCAPEMENT_PIT_HEX.calm;
+      if (pitHex !== escapementHex) {
+        escapementHex = pitHex;
+        color.setHex(pitHex);
+        for (let i = 0; i < ESCAPEMENT_PIT_ROWS.length; i++) escapementPit.setColorAt(i, color);
+        escapementPit.instanceColor.needsUpdate = true;
       }
       let hearthSwell = Math.min(1, furnaceFlare ? Math.max(150 / 231, roundFurnace * 2.2) : roundFurnace);
       for (const fixture of heatFixtures) {

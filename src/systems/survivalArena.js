@@ -2136,8 +2136,11 @@ export const survivalArena = {
         const nativePull = radial || ram;
         const index = state.entityIndex;
         const foundryPress = toy.id === 'foundry_start_press_ram' && foundry;
-        if (foundryPress && foundry.machineStartedAt == null) continue;
-        const crusherElapsed = foundryPress ? simTimeOf(state) - foundry.machineStartedAt : elapsed;
+        // The start press and the Escapement are hall machines: they rest until the round is live
+        // and then run on the hall's machine clock, the one the Foundry set draws them on.
+        const hallMachine = foundryPress || (toy.kind === 'escapement' && foundry);
+        if (hallMachine && foundry.machineStartedAt == null) continue;
+        const crusherElapsed = hallMachine ? simTimeOf(state) - foundry.machineStartedAt : elapsed;
         // R13-6: the start press also bites what enters its bed (the trap keeps its own clock).
         const pressClock = foundryPress && toy.trap
           ? this._tickPressTrap(toy, foundry, state, crusherElapsed) : undefined;

@@ -358,18 +358,26 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
   if (hall) {
     // The hall's own machines run in every round of the run: the bridge crane and the Escapement.
     toys.push({ ...FOUNDRY_CRANE, pos: point(at, FOUNDRY_CRANE.x, FOUNDRY_CRANE.z) });
-    const wheel = FOUNDRY_ESCAPEMENT;
-    const center = point(at, wheel.x, wheel.z);
-    // A ram with no shove: on the CLACK every body whose centre is on the wheel's face is bitten at
-    // the wheel's closing speed (survivalArena._crushBody). Non-solid; the Foundry set draws the wheel.
-    toys.push({
-      id: wheel.id, kind: 'escapement', ram: true, verb: 'kill', hazardType: 'debris', usable: true,
-      x: wheel.x, z: wheel.z, pos: center, anvil: { ...center }, dir: { x: 1, z: 0 },
-      radius: wheel.radius, anvilRadius: wheel.radius, strength: 0, teeth: wheel.teeth,
-      cycle: { ...wheel.cycle }, ramSpeedWuS: wheel.biteSpeedWuS,
-    });
+    toys.push(foundryEscapementToy(at));
   }
   return toys;
+}
+
+/**
+ * The Escapement as the room runs it, seated on the hall anchor `at` (the Foundry set passes the
+ * hall origin for its hall-local wheel). A ram with no shove: on the CLACK every body whose centre is
+ * on the wheel's face is bitten at the wheel's closing speed (survivalArena._crushBody). Its clock is
+ * the hall's machine clock, `firstWarningDelayS` included. Non-solid; the Foundry set draws the wheel.
+ */
+export function foundryEscapementToy(at) {
+  const wheel = FOUNDRY_ESCAPEMENT;
+  const center = point(at, wheel.x, wheel.z);
+  return {
+    id: wheel.id, kind: 'escapement', ram: true, verb: 'kill', hazardType: 'debris', usable: true,
+    x: wheel.x, z: wheel.z, pos: center, anvil: { ...center }, dir: { x: 1, z: 0 },
+    radius: wheel.radius, anvilRadius: wheel.radius, strength: 0, teeth: wheel.teeth,
+    cycle: { ...wheel.cycle }, firstWarningDelayS: wheel.firstWarningDelayS, ramSpeedWuS: wheel.biteSpeedWuS,
+  };
 }
 
 // The authority's non-idle room frame. Preserve both draws and their order.
