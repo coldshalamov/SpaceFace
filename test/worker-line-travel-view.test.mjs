@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { MASSLINE2_FLAGS, TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { cloak } from '../src/systems/cloak.js';
 import { travelLanes } from '../src/systems/travelLanes.js';
@@ -28,7 +27,6 @@ function harness() {
   state.settings.gameplay.masslineReleaseAssist = 'arm';
   state.input.aimIntentActive = false; state.input.aimWorld = { x: 0, z: 0 };
   state.input.actions = { throwArm: true };
-  state.runtime = { features: { massline2: { enabled: true, throw: true, cloak: true, bulletTime: true } } };
   const systems = [];
   function start(producer, registry = { get: () => null }) {
     const system = Object.create(producer);
@@ -57,14 +55,7 @@ function channel(state) {
   } };
 }
 
-function withFeatures(run) {
-  const line = { ...MASSLINE2_FLAGS }, travel = { ...TRAVEL_FLAGS };
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true, cloak: true, bulletTime: true });
-  Object.assign(TRAVEL_FLAGS, { laneBoost: true, travelBurn: true });
-  try { return run(); } finally { Object.assign(MASSLINE2_FLAGS, line); Object.assign(TRAVEL_FLAGS, travel); }
-}
-
-test('worker throw producer reaches the mounted release mark and cadence, refreshes, then clears on loss/reset', () => withFeatures(() => {
+test('worker throw producer reaches the mounted release mark and cadence, refreshes, then clears on loss/reset', () => {
   const h = harness(), view = channel(h.state), dom = installDom();
   const hud = Object.create(masslineHud);
   try {
@@ -110,9 +101,9 @@ test('worker throw producer reaches the mounted release mark and cadence, refres
     assert.equal(view.main.massline2, null, 'a new owner without the root removes the old view');
     assert.equal(mark.style.display, 'none');
   } finally { hud.destroy(); dom.restore(); h.destroy(); }
-}));
+});
 
-test('worker self-sling and ability producers reach their existing main HUD surfaces', () => withFeatures(() => {
+test('worker self-sling and ability producers reach their existing main HUD surfaces', () => {
   const h = harness(), view = channel(h.state), dom = installDom(), hud = Object.create(masslineHud);
   try {
     h.payload.mass = 5000;
@@ -134,9 +125,9 @@ test('worker self-sling and ability producers reach their existing main HUD surf
     assert.equal(view.main.massline2.cloak.active, false);
     assert.equal(hud._dom.ckPill.classList.contains('ml2-on'), false);
   } finally { hud.destroy(); dom.restore(); h.destroy(); }
-}));
+});
 
-test('worker travel-lane producer transports manufactured corridor state through alignment, operation, outage and exit', () => withFeatures(() => {
+test('worker travel-lane producer transports manufactured corridor state through alignment, operation, outage and exit', () => {
   const h = harness(), view = channel(h.state);
   const infrastructure = { id: 'throughline-test', name: 'Test Throughline', stage: 'aligning', operational: false,
     from: { x: 10000, z: 0 }, to: { x: 10800, z: 0 }, support: { x: 10400, z: 80 },
@@ -175,7 +166,7 @@ test('worker travel-lane producer transports manufactured corridor state through
     delete h.state.travelLanes; h.state.tick++; view.sync();
     assert.equal(view.main.travelLanes, null);
   } finally { h.destroy(); }
-}));
+});
 
 function worldToScreen({ x, z }) { return { x: 400 + x / 4, y: 300 + z / 4, onScreen: true }; }
 

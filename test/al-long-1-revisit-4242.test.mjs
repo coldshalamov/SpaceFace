@@ -6,10 +6,10 @@
 // the scan and its SF-174 lesson reads "not yet" until the live fit's real verbs open it,
 // then "ready" — and the verdict rides the lesson row the prompt paints as primary, not just
 // the body row the signals list carries. The head-qualified line door on the Disputed Keg
-// names a tool — an Elastic Whip under its own runtime flag — not a rating the ordinary
+// names a tool — an Elastic Whip — not a rating the ordinary
 // line's "holds any swing" verdict could fake.
 //
-// Deterministic on seed 4242, DT = 1/60, production runtime features. Fits are resolved
+// Deterministic on seed 4242, DT = 1/60, production runtime. Fits are resolved
 // through fittingsFromDefaultModules so every module is slot-legal; no time locks, no
 // unlock flags — readiness is recomputed from the live fit on every scan.
 
@@ -34,7 +34,6 @@ import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ship
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { WORLD_ONE_OFFS } from '../src/data/worldOneOffs.js';
 import { SECTORS } from '../src/data/sectors.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { SCAN_REVEAL_CLASS_RADIUS } from '../src/data/scanReveal.js';
 import { effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
@@ -96,7 +95,7 @@ function bootScan(sectorId, { withSpectrum = false } = {}) {
     // Production update order is [scanner, spectrum, scanReveal]: spectrum's pending result
     // publishes a second signal:scanResults after the scanner batch on every live pulse.
     systems: withSpectrum ? [scanner, spectrum, scanReveal] : [scanner, scanReveal],
-    runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtimeConfig: { profileId: 'production' },
   });
   const { state, bus } = sim;
   state.mode = 'flight';
@@ -190,7 +189,7 @@ test('eight authored opportunities carry exact requirements across the supported
     assert.equal(body.pos.x, expected.x, `${door.id}: authored position, not drifted`);
     assert.equal(body.pos.z, expected.z);
     const door2 = revisitDoorState(
-      { derived: t.player.derived, fittings: t.player.fittings, features: PRODUCTION_FEATURES },
+      { derived: t.player.derived, fittings: t.player.fittings },
       spec.revisitNeed,
     );
     assert.equal(door2.kind, door.need.kind, `${door.id}: the door kind resolves`);
@@ -238,7 +237,7 @@ test('legal upgraded fits open every door on the same public scan route', () => 
       assert.ok(fit.fittings.includes(mod), `${door.id}: ${mod} survives slot resolution on ${fit.shipId}`);
     }
     const doorState = revisitDoorState(
-      { derived: fit.derived, fittings: fit.fittings, features: PRODUCTION_FEATURES },
+      { derived: fit.derived, fittings: fit.fittings },
       spec.revisitNeed,
     );
     assert.equal(doorState.ready, true, `${door.id}: the capability law itself admits the fit`);
@@ -440,30 +439,19 @@ test('the head-qualified line door cannot be satisfied by rating alone', () => {
   // The starter's ordinary line is rated past anything it can fly — and still fails: the
   // door names a head, not a load number.
   const starterDoor = revisitDoorState(
-    { derived: starter.derived, fittings: starter.fittings, features: PRODUCTION_FEATURES },
+    { derived: starter.derived, fittings: starter.fittings },
     kegNeed,
   );
   assert.equal(starterDoor.ready, false);
   assert.equal(starterDoor.headReady, false);
   assert.equal(starterDoor.haveHeadId, null, 'the starter has no specialist head');
 
-  // The correct head fitted but its production feature flag off: denied.
   const whip = readyFitFor(DOORS.find((d) => d.id === 'oneoff_tethys_tally_keg'));
   assert.equal(whip.derived.masslineHeadId, 'elastic_whip', 'the Hawser fit really carries the head');
-  const flagOff = {
-    ...PRODUCTION_FEATURES,
-    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadElasticWhip: false },
-  };
-  const disabled = revisitDoorState(
-    { derived: whip.derived, fittings: whip.fittings, features: flagOff },
-    kegNeed,
-  );
-  assert.equal(disabled.headReady, false, 'the runtime flag is part of the admission');
-  assert.equal(disabled.ready, false);
 
   // The correct head fitted and admitted: accepted.
   const enabled = revisitDoorState(
-    { derived: whip.derived, fittings: whip.fittings, features: PRODUCTION_FEATURES },
+    { derived: whip.derived, fittings: whip.fittings },
     kegNeed,
   );
   assert.equal(enabled.headReady, true);
@@ -471,7 +459,7 @@ test('the head-qualified line door cannot be satisfied by rating alone', () => {
 
   // An unknown head qualifier fails closed — never a phantom ready.
   const unknown = revisitDoorState(
-    { derived: whip.derived, fittings: whip.fittings, features: PRODUCTION_FEATURES },
+    { derived: whip.derived, fittings: whip.fittings },
     { kind: 'line', speedWuPerS: 1, headId: 'flux_coupler_mk7' },
   );
   assert.equal(unknown.headReady, false);
@@ -590,7 +578,7 @@ test('tow: door readiness follows the same tow-class rating the door reads', () 
     assert.ok(starterClass + 1e-9 < load,
       `${door.id}: starter tow class ${starterClass.toFixed(1)} t < ${load} t`);
     const before = revisitDoorState(
-      { derived: starter.derived, fittings: starter.fittings, features: PRODUCTION_FEATURES },
+      { derived: starter.derived, fittings: starter.fittings },
       door.need,
     );
     assert.equal(before.ready, false, `${door.id}: the starter's rating refuses the door`);
@@ -599,7 +587,7 @@ test('tow: door readiness follows the same tow-class rating the door reads', () 
     assert.ok(readyClass + 1e-9 >= load,
       `${door.id}: ${readyFit.shipId} tow class ${readyClass.toFixed(1)} t >= ${load} t`);
     const after = revisitDoorState(
-      { derived: readyFit.derived, fittings: readyFit.fittings, features: PRODUCTION_FEATURES },
+      { derived: readyFit.derived, fittings: readyFit.fittings },
       door.need,
     );
     assert.equal(after.ready, true, `${door.id}: the legal fit's rating clears the door`);
@@ -609,7 +597,7 @@ test('tow: door readiness follows the same tow-class rating the door reads', () 
 test('line: a stretched Elastic Whip on the disputed keg stores and releases real energy', async () => {
   const STANDARD = ATTACHMENT_DEFS.find((d) => d.id === 'tether_standard');
   const whip = readyFitFor(DOORS.find((d) => d.id === 'oneoff_tethys_tally_keg'));
-  const policy = effectiveTetherPolicy(STANDARD, { data: { derived: whip.derived } }, PRODUCTION_FEATURES);
+  const policy = effectiveTetherPolicy(STANDARD, { data: { derived: whip.derived } });
   assert.equal(policy.headId, 'elastic_whip', 'the fit presents the real head');
   const kegMass = ONE_OFF_BY_ID.get('oneoff_tethys_tally_keg').physicalBody.mass;
   const makeBody = (id, x, mass) => ({
@@ -734,14 +722,14 @@ test('field: a chaff dispenser seated ahead of the buoy keeps the door honestly 
 
   // The capability law itself now reads the same first-fitted selection the key obeys.
   const blocked = revisitDoorState(
-    { derived: chaffFirst.derived, fittings: chaffFirst.fittings, features: PRODUCTION_FEATURES },
+    { derived: chaffFirst.derived, fittings: chaffFirst.fittings },
     spec.revisitNeed,
   );
   assert.equal(blocked.ready, false,
     'chaff ahead of the buoy cannot throw the named decoy — the door stays shut');
   assert.equal(blocked.have.kind, 'chaff', 'the capability row names what the key would throw');
   const open = revisitDoorState(
-    { derived: decoyFirst.derived, fittings: decoyFirst.fittings, features: PRODUCTION_FEATURES },
+    { derived: decoyFirst.derived, fittings: decoyFirst.fittings },
     spec.revisitNeed,
   );
   assert.equal(open.ready, true, 'the same two modules in deploy order open the door');
@@ -791,9 +779,7 @@ function bootWorld(seed = SEED) {
   const state = createGameState(seed);
   state.mode = 'flight';
   state.meta.seed = seed;
-  // The production runtime always carries its feature config; the harness must too, or the
-  // headless flag fallback silently reads a different world than the game does.
-  state.runtime = Object.freeze({ profileId: 'production', features: PRODUCTION_FEATURES });
+  state.runtime = Object.freeze({ profileId: 'production' });
   const bus = createBus();
   const helpers = {};
   const ctx = { state, bus, helpers, registry: null };

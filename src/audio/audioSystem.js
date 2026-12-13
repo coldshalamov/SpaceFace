@@ -194,7 +194,6 @@ import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { CombatDoctrineId } from '../ai/combatDoctrine.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { createBandBedRuntime } from './bandBeds.js';
 import {
   createCuePriorityBus,

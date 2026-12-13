@@ -10,7 +10,6 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
-import { COMBAT_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { heat, INCIDENT_HEAT, heatLevelFor, THRESHOLD as WANTED_THRESHOLD } from '../src/systems/heat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
@@ -104,14 +103,7 @@ function lawfulWitness(run, pos) {
 }
 
 function withLootShardsEnabled(fn) {
-  const prior = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  try { return fn(); }
-  finally {
-    MASSLINE2_FLAGS.enabled = prior.enabled;
-    MASSLINE2_FLAGS.lootShards = prior.lootShards;
-  }
+  return fn();
 }
 
 function isKillBurstItem(item) {
@@ -448,13 +440,6 @@ test('production-order clean authored trader kill becomes WANTED and earns no ho
 }));
 
 test('player-initiated Rapier craft contact routes through combat into a clean-civilian reckless_kill conviction', async (t) => {
-  const priorLoot = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  t.after(() => Object.assign(MASSLINE2_FLAGS, priorLoot));
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
   const run = bootCombat([lawSecurity, physics, combat, lootShards, heat, collisionConsequences]);
   run.state.factions.faction_free = { rep: 40, aggro: false };
   Object.assign(run.player, {
@@ -492,13 +477,6 @@ test('player-initiated Rapier craft contact routes through combat into a clean-c
 });
 
 test('an NPC striking a stationary player never assigns player legal causality through Rapier', async (t) => {
-  const priorLoot = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  t.after(() => Object.assign(MASSLINE2_FLAGS, priorLoot));
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
   const run = bootCombat([lawSecurity, physics, combat, lootShards, heat, collisionConsequences]);
   run.state.factions.faction_free = { rep: 40, aggro: false };
   Object.assign(run.player, {

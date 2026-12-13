@@ -13,7 +13,7 @@ import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js
 import { Masks } from '../core/entity.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { combatFlag, massline2Flag } from '../data/featureFlags.js';
+import { combatFlag } from '../data/featureFlags.js';
 import { lineSweepContact } from './masslineImpacts.js';
 import { isHostileToPlayer } from './scanner.js';
 import { createTetherWebs } from '../combat/tetherWebs.js';
@@ -161,7 +161,7 @@ export const masslineSnares = {
       }
       return true;
     }
-    if (!transverseSnareFitted(player, state)) {
+    if (!transverseSnareFitted(player)) {
       this._clearPreview(state);
       return false;
     }
@@ -796,9 +796,8 @@ function snareContact(state, player, source, target, candidate, dt) {
   return lineSweepContact(source, target, candidate, dt);
 }
 
-function transverseSnareFitted(player, state) {
-  return player?.data?.derived?.masslineHeadId === TRANSVERSE_SNARE_HEAD_ID
-    && massline2Flag('masslineHeadTransverseSnare', state.runtime && state.runtime.features);
+function transverseSnareFitted(player) {
+  return player?.data?.derived?.masslineHeadId === TRANSVERSE_SNARE_HEAD_ID;
 }
 
 function ensurePlayerState(state) {

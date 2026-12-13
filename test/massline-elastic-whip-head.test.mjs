@@ -8,7 +8,6 @@ import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   buildSlotList,
   fittingsFromDefaultModules,
@@ -23,26 +22,23 @@ const TRACTOR = MODULES.find((def) => def.id === 'mod_tractor_beam_m');
 const WHIP = MODULES.find((def) => def.id === 'mod_elastic_whip_m');
 const DRIFTER = SHIPS.find((def) => def.id === 'ship_drifter');
 
-test('Elastic Whip is a reachable, exclusive, independently flagged Massline head', () => {
+test('Elastic Whip is a reachable, exclusive, Massline head', () => {
   const fittings = fittingsFromDefaultModules(DRIFTER.id, [WHIP.id]);
   const derived = getDerivedStats(DRIFTER.id, fittings, null);
-  const production = effectiveTetherPolicy(STANDARD, { data: { derived } }, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, {
-    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadElasticWhip: false },
-  });
+  const production = effectiveTetherPolicy(STANDARD, { data: { derived } });
+  const bare = effectiveTetherPolicy(STANDARD, { data: { derived: getDerivedStats('ship_drifter', [], null) } });
   const tractorTech = TECH_NODES.find((node) => node.id === WHIP.requiresTech);
 
   assert.ok(fittings.includes(WHIP.id), 'the M utility head fits a production hull');
   assert.ok(tractorTech.unlocks.modules.includes(WHIP.id), 'research exposes the head to station stock');
   assert.equal(derived.masslineHeadId, 'elastic_whip');
-  assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadElasticWhip, true);
   assert.equal(production.headId, 'elastic_whip');
   assert.deepEqual(
     [production.spring.K, production.spring.zeta, production.spring.captureS],
     [260, 0.28, 0.20],
   );
-  assert.equal(legacy.headId, undefined, 'the head flag removes only Elastic Whip admission');
-  assert.equal(legacy.spring, undefined, 'flag-off preserves the ordinary standard line');
+  assert.equal(bare.headId, undefined, 'a bare ship has no specialist head');
+  assert.equal(bare.spring, undefined, 'the standard spring stays unchanged without a head');
   assert.match(statSnippet(WHIP), /spring-energy head/i);
 
   const forward = fittingsFromDefaultModules(DRIFTER.id, [TRACTOR.id, WHIP.id]);
@@ -80,7 +76,7 @@ test('Elastic Whip returns more earned spring energy without steering, and a pla
   const standard = await sampleSpring(STANDARD.spring, 'standard');
   const whipPolicy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'elastic_whip' } },
-  }, PRODUCTION_FEATURES);
+  });
   const whip = await sampleSpring(whipPolicy.spring, 'elastic-whip');
 
   assert.ok(whip.maxClosingSpeed > standard.maxClosingSpeed * 1.2,
@@ -110,7 +106,7 @@ test('Elastic Whip returns more earned spring energy without steering, and a pla
 test('an active Elastic Whip snapshots through combat save and Continue', () => {
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'elastic_whip' } },
-  }, PRODUCTION_FEATURES);
+  });
   const player = { id: 1, alive: true, flags: {} };
   const payload = { id: 2, alive: true, flags: { persistent: true } };
   const state = {

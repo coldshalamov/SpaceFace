@@ -4,13 +4,9 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
-import { MASSLINE2_FLAGS, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
 
 function boot({ flagOn = true } = {}) {
-  const snap = snapshotFeatureMaps();
-  MASSLINE2_FLAGS.enabled = flagOn;
-  MASSLINE2_FLAGS.terrainAnchors = flagOn;
   const state = createGameState(47);
   state.simTime = 30;
   state.entityList = [];
@@ -30,11 +26,11 @@ function boot({ flagOn = true } = {}) {
   };
   const system = Object.create(terrainAnchors);
   system.init({ state, bus, helpers });
-  return { state, bus, system, spawned, snap };
+  return { state, bus, system, spawned };
 }
 
 test('a bare encounter bubble grows two or three large rocks', () => {
-  const { state, bus, system, spawned, snap } = boot({ flagOn: true });
+  const { state, bus, system, spawned } = boot({ flagOn: true });
   try {
     bus.emit('encounter:telegraph', { encounterId: 'enc_1', pos: { x: 400, z: -200 } });
     assert.ok(spawned.length >= 2 && spawned.length <= 3, `expected 2-3 anchors, got ${spawned.length}`);
@@ -50,18 +46,16 @@ test('a bare encounter bubble grows two or three large rocks', () => {
   } finally {
     system.destroy?.();
     bus.clear();
-    restoreFeatureMaps(snap);
   }
 });
 
 test('terrain anchors stay quiet when the flag is off', () => {
-  const { bus, system, spawned, snap } = boot({ flagOn: false });
+  const { bus, system, spawned } = boot({ flagOn: false });
   try {
     bus.emit('encounter:telegraph', { encounterId: 'enc_off', pos: { x: 0, z: 0 } });
     assert.equal(spawned.length, 0);
   } finally {
     system.destroy?.();
     bus.clear();
-    restoreFeatureMaps(snap);
   }
 });

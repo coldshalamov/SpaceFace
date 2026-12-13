@@ -60,7 +60,6 @@ import { UNDERSTORY_GARDENS } from '../data/factions/understory.js';
 import { gardenGrowthRadius } from '../data/understoryReceiver.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { volatileClassOf } from '../data/commodityVolatileClasses.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { rollKillRewardItems } from '../data/killRewards.js';
 import { forEachJobInteractable, indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexFresh, queryTagged, registerEntityTag } from '../core/entityQuery.js';
@@ -1229,7 +1228,6 @@ export const lootShards = {
   },
 
   _onKilled(payload) {
-    if (!massline2Flag('lootShards')) return;
     const state = this.state;
     const victim = payload.id != null && state.entities && state.entities.get
       ? state.entities.get(payload.id) : null;

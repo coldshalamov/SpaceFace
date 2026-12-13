@@ -4,7 +4,6 @@ import test from 'node:test';
 import { effectiveTetherBreak, effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { getDerivedStats } from '../src/systems/ships.js';
 import { ACE_TROPHY_HEADS, aceTrophyHeadByTier, trophyFromFittings } from '../src/data/sectors.js';
 import { ACE_TROPHY_BARKS, aceTrophyBarkFor, aceTrophyNewsLine } from '../src/data/conflictReactions.js';
@@ -139,8 +138,8 @@ test('PQ-170.03 trophy heads keep the stock law and raise only the load ceiling 
       assert.deepEqual(base, def.break, `${def.id}: a stock head leaves the catalog break untouched`);
     }
     // Release impulse and spring are not capacity: the policy keeps them byte-equal.
-    const highPolicy = effectiveTetherPolicy(STANDARD, { data: { derived: trophyDerived } }, PRODUCTION_FEATURES);
-    const basePolicy = effectiveTetherPolicy(STANDARD, { data: { derived: stockDerived } }, PRODUCTION_FEATURES);
+    const highPolicy = effectiveTetherPolicy(STANDARD, { data: { derived: trophyDerived } });
+    const basePolicy = effectiveTetherPolicy(STANDARD, { data: { derived: stockDerived } });
     assert.equal(highPolicy.headId, basePolicy.headId);
     assert.deepEqual(highPolicy.spring, basePolicy.spring);
     assert.equal(highPolicy.reelRate, basePolicy.reelRate);

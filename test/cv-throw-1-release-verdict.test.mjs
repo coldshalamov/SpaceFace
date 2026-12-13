@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { rateRelease } from '../src/systems/tetherGameplay.js';
 import { masslineHud, releaseVerdictCopy } from '../src/ui/masslineHud.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 // CV-THROW-1 — the cut-grade teaching slice. A deliberate cut gets a world-anchored verdict
 // pill naming the grade and the measured cause; a snapped line is a consequence, not a
@@ -102,13 +101,11 @@ test('CV-THROW-1 only deliberate release ratings write a verdict, anchored at th
 test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and expires', t => {
   let now = 0;
   t.mock.method(performance, 'now', () => { now += 100; return now; });
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   const document = fakeDocument();
   globalThis.document = document;
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
   try {
     const p = player();
     const rock = payload(7, 120, 60);
@@ -191,7 +188,6 @@ test('CV-THROW-1 the verdict pill renders the grade, anchors on the body, and ex
     hud.destroy();
     assert.equal(state.masslineReleaseVerdict, null, 'destroy clears the verdict field');
   } finally {
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window;

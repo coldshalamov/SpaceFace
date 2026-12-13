@@ -52,7 +52,6 @@ function boot() {
   };
   const state = {
     mode: 'flight', meta: { seed: 4815 }, tick: 200, simTime: 0,
-    runtime: { features: { massline2: { enabled: true, hitchhiking: true } } },
     world: { currentSectorId: PASSENGER_LINER_SERVICE.sectorId },
     entities: new Map([[player.id, player], [helios.id, helios], [coalition.id, coalition], [express.id, express]]),
     entityList: [player, helios, coalition, express], playerId: player.id,

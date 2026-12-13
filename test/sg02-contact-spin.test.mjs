@@ -4,7 +4,6 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { writePhysicsControl, queuePhysicsTorqueImpulse } from '../src/core/physicsAuthority.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { makeEntity } from '../src/core/entity.js';
-import { COMBAT_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -19,11 +18,6 @@ const energy = rec => {
 };
 
 async function contact({ loose = true, externalSpin = 0, includeWhip = false } = {}) {
-  const previousCombat = { tumbleFling: COMBAT_FLAGS.tumbleFling,
-    weaponImpulseConsequences: COMBAT_FLAGS.weaponImpulseConsequences };
-  const previousMassline = { enabled: MASSLINE2_FLAGS.enabled, tumble: MASSLINE2_FLAGS.tumble };
-  Object.assign(COMBAT_FLAGS, { tumbleFling: true, weaponImpulseConsequences: true });
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, tumble: true });
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   const player = makeEntity({ ...makeShipEntitySpec('ship_kestrel', {
     isPlayer: true, pos: { x: 1000, z: 1000 }, team: 0 }), id: 1 });
@@ -103,8 +97,6 @@ async function contact({ loose = true, externalSpin = 0, includeWhip = false } =
     collisions.destroy();
     tumble.destroy();
     owner.dispose();
-    Object.assign(COMBAT_FLAGS, previousCombat);
-    Object.assign(MASSLINE2_FLAGS, previousMassline);
   }
 }
 
@@ -148,4 +140,3 @@ test('a solid Massline whip notification does not reapply native contact spin', 
     'the real solid-whip emitter reaches the legacy torque consumer');
   assert.ok(Math.abs(result.beforeNextSolve.spin - result.native.spin) < 1e-6);
 });
-

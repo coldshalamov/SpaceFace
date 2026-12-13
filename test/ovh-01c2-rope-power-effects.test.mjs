@@ -14,7 +14,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { pilotHas } from '../src/data/pilotTree.js';
 import { FIELD_DEFS } from '../src/data/fields.js';
 import { createFieldKernel } from '../src/core/fields/fieldKernel.js';
@@ -40,21 +39,11 @@ import {
   createInputCommandSnapshotQueue,
   createInputCommandSnapshotRecord,
 } from '../src/core/inputCommandSnapshot.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 const DT = 1 / 60;
 
 // The throw lane is profile-gated (legacy47a defaults OFF in Node); the house pattern from
 // test/throw-01-grip-grace.test.mjs: seed the module map for the test, restore after.
-function withThrowFlags(fn) {
-  const saved = { ...MASSLINE2_FLAGS };
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
-  try {
-    return fn();
-  } finally {
-    Object.assign(MASSLINE2_FLAGS, saved);
-  }
-}
 
 // The pilot record, shaped the way OVH-01a's tests shape it (runSession owns the real writes).
 function pilotOf(nodeIds) {
@@ -98,7 +87,6 @@ function ropeHarness({ pilotNodes = null, headFitted = false } = {}) {
       aimWorld: { x: 0, z: 0 }, aimAngle: 0, aimIntentActive: false,
       turnIntent: 0, moveX: 0, moveZ: 0, actions: {}, tetherMode: null,
     },
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: 'sector_test' },
     entities: new Map([[player.id, player]]),
     entityList: [player],
@@ -159,7 +147,6 @@ function fieldsHarness({ pilotNodes = null, aim = { x: 300, z: 0 } } = {}) {
     mode: 'flight', tick: 10, simTime: 0.2, playerId: 1, player: {},
     input: { actions: {}, aimWorld: { x: aim.x, z: aim.z }, aimAngle: 0, aimIntentActive: true },
     ui: { screenStack: [] },
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: 'sector_test' },
     entities: new Map([[player.id, player]]),
     entityList: [player],
@@ -392,7 +379,7 @@ test('rigger_sweet_spot: the release window doubles and an in-window release add
   assert.equal(releaseWindowHoldMinS(node), 0.40, 'the node doubles the window');
 
   // The burst: the real _executeThrow, through the real attachment service's cut.
-  const throwHarness = (pilotNodes, mode) => withThrowFlags(() => {
+  const throwHarness = (pilotNodes, mode) => (() => {
     const h = ropeHarness({ pilotNodes });
     const payload = h.spawn(2, 'asteroid', 100, 0, {
       mass: 40, vel: { x: 60, z: 0 }, physicsBody: { dynamic: true, mass: 40 },
@@ -417,7 +404,7 @@ test('rigger_sweet_spot: the release window doubles and an in-window release add
     const dv = command && command.impulses.length === 1
       ? Math.hypot(command.impulses[0].x, command.impulses[0].z) / 40 : 0;
     return { dv, receipt: h.state.massline2.throw.lastThrow };
-  });
+  })();
 
   const plain = throwHarness(null, 'snap');
   assert.equal(plain.dv, 0, 'without the node a perfect release adds no free speed');
@@ -436,7 +423,7 @@ test('rigger_sweet_spot: the release window doubles and an in-window release add
 // round fast (twice the throw floor) leaves half again as fast. Hurricane (the Line capstone)
 // doubles every Line throw.
 test('rigger_whip_snap / rigger_hurricane: a fast throw leaves ×1.5; the capstone doubles every throw', () => {
-  const throwAt = (pilotNodes, speed) => withThrowFlags(() => {
+  const throwAt = (pilotNodes, speed) => (() => {
     const h = ropeHarness({ pilotNodes });
     const payload = h.spawn(2, 'asteroid', 100, 0, {
       mass: 40, vel: { x: speed, z: 0 }, physicsBody: { dynamic: true, mass: 40 },
@@ -459,7 +446,7 @@ test('rigger_whip_snap / rigger_hurricane: a fast throw leaves ×1.5; the capsto
     assert.equal(ok, true);
     const command = consumePhysicsCommand(payload);
     return command ? command.impulses.reduce((sum, imp) => sum + Math.hypot(imp.x, imp.z) / 40, 0) : 0;
-  });
+  })();
   assert.equal(throwAt(null, 60), 0, 'without a node the throw is the swing it earned');
   assert.ok(Math.abs(throwAt(['rigger_whip_snap'], 60) - 30) < 1e-6, 'a fast body leaves ×1.5');
   assert.equal(throwAt(['rigger_whip_snap'], 40), 0, 'a slow body is not whipping: no snap');
@@ -897,7 +884,6 @@ test('conjurer_echo: the Bomb charge echo is free — one charge aboard still ec
     mode: 'flight', tick: 10, simTime: 0.2, playerId: 1,
     input: { actions: { chargeThrow: true }, aimWorld: { x: 100, z: 0 }, aimAngle: 0 },
     ui: { screenStack: [] },
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: 'sector_test' },
     player: { cargo: { items: { cmdty_impulse_charge: 1 }, capVolume: 100, usedVolume: 0, usedMass: 0 } },
     entities: new Map([[1, player]]),
@@ -992,7 +978,7 @@ test('the player\'s ship only: an NPC never reads the pilot record', () => {
 });
 
 test('line launch (owner 2026-12-07): the released body leaves at 140 wu/s toward the lock whatever the rope was doing', () => {
-  const launch = (vel, pilotNodes = null) => withThrowFlags(() => {
+  const launch = (vel, pilotNodes = null) => (() => {
     const h = ropeHarness({ pilotNodes });
     const payload = h.spawn(2, 'asteroid', 100, 0, {
       mass: 40, vel, physicsBody: { dynamic: true, mass: 40 },
@@ -1020,7 +1006,7 @@ test('line launch (owner 2026-12-07): the released body leaves at 140 wu/s towar
     const want = Math.atan2(200 - payload.pos.z, -300 - payload.pos.x);
     return { speed: Math.hypot(out.x, out.z), off: Math.abs(Math.atan2(Math.sin(Math.atan2(out.z, out.x) - want),
       Math.cos(Math.atan2(out.z, out.x) - want))) };
-  });
+  })();
   const cases = [[null, 140], [['rigger_whip_snap'], 210], [['rigger_hurricane'], 280], [['rigger_whip_snap', 'rigger_hurricane'], 350]];
   for (const [nodes, want] of cases) {
     for (const vel of [{ x: 0, z: 0 }, { x: -150, z: 0 }, { x: 0, z: 140 }, { x: 90, z: -90 }]) {

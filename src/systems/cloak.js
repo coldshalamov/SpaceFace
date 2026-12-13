@@ -21,7 +21,6 @@
 // No AI reads around the gate; nothing here rewrites hostility. Runtime is unsaved (reload =
 // decloaked with a full charge — noted in the ledger). Fitted-module detection reads the
 // owned-ship fittings directly so ships.js's derived shape stays untouched.
-import { massline2Flag } from '../data/featureFlags.js';
 import { MODULES } from '../data/modules.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -169,7 +168,7 @@ export const cloak = {
 
   update(dt, state) {
     const runtime = ensureCloak(state);
-    if (!cloakEnabledForState(state) || state.mode !== 'flight') {
+    if (state.mode !== 'flight') {
       if (runtime.active) this._drop(null);
       return;
     }
@@ -241,7 +240,7 @@ export const cloak = {
     const runtime = ensureCloak(state);
     if (runtime.active || !(Number.isFinite(runtime.ambushUntil) && cloakTimeS(state) <= runtime.ambushUntil)) return;
     const mod = fittedCloakModule(state);
-    if (!mod || runtime.energy < CLOAK_MIN_ENGAGE || !cloakEnabledForState(state)) return;
+    if (!mod || runtime.energy < CLOAK_MIN_ENGAGE) return;
     this._engage(state, positive(mod.mods.cloakBaseRadius, 320));
     if (this.bus) this.bus.emit('cloak:vanished', { killedId: payload.id });
   },
@@ -328,7 +327,7 @@ export const cloak = {
   // that predate the field.
   _onScanPulse(payload) {
     const state = this.state;
-    if (!state || !cloakEnabledForState(state)) return;
+    if (!state) return;
     const origin = payload && payload.pos;
     if (!origin || !Number.isFinite(origin.x) || !Number.isFinite(origin.z)) return;
     const radius = Number.isFinite(payload && payload.radius) && payload.radius > 0
@@ -459,11 +458,9 @@ export function cloakTimeS(state) {
  * The ONE cloak perception gate (Wave M2 §4.2). True when `target`'s cloak runtime is active and
  * `observer` sits OUTSIDE the live detection radius. A scan-pulse burn (revealUntil) punches the
  * window open — while it lasts the cloak hides nothing from anyone. Symmetric for the player
- * (state.massline2.cloak) and NPCs (entity.data.cloak); flag-gated so headless contract runs
- * never take the branch.
+ * (state.massline2.cloak) and NPCs (entity.data.cloak).
  */
 export function cloakHidesEntityFrom(state, observer, target) {
-  if (!cloakEnabledForState(state)) return false;
   const runtime = cloakRuntimeFor(state, target);
   if (!runtime || runtime.active !== true || !(runtime.radius > 0)) return false;
   if (Number.isFinite(runtime.revealUntil) && cloakTimeS(state) < runtime.revealUntil) return false;
@@ -477,7 +474,7 @@ export function cloakHidesEntityFrom(state, observer, target) {
  *  and the signature ring still at its quiet floor (coasting dark — thrust, boost or a reel would
  *  have bloomed it past the slack). Band radio's overhear scan reads only this cold state. */
 export function isPlayerColdDark(state) {
-  if (!state || !cloakEnabledForState(state)) return false;
+  if (!state) return false;
   const runtime = state.massline2 && state.massline2.cloak;
   if (!runtime || runtime.active !== true || !(runtime.radius > 0)) return false;
   if (Number.isFinite(runtime.revealUntil) && cloakTimeS(state) < runtime.revealUntil) return false;
@@ -510,12 +507,6 @@ export function coldBesideEntities(state, rangeWU = GHOST_LISTEN_RANGE_WU) {
   return beside;
 }
 
-/** Instance-aware flag read — honors state.runtime.features profiles (headless contract runs,
- *  per-session flag tables) and falls back to the global map when no profile is installed. */
-function cloakEnabledForState(state) {
-  const features = state && state.runtime && state.runtime.features;
-  return massline2Flag('cloak', features);
-}
 
 function positive(v, fb) { return Number.isFinite(v) && v > 0 ? v : fb; }
 function finite(v, fb = 0) { return Number.isFinite(v) ? v : fb; }

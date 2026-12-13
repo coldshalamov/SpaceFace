@@ -7,7 +7,6 @@ import {
   LINE_ENVELOPE, createMasslineRuntime, stepLineEnvelope, stepMassline, scaleMasslineDefForClass,
 } from '../core/constraints/masslineController.js';
 import { SIM_DT } from '../core/sim.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { activePilotRecord } from '../data/pilotTree.js';
 import { effectivePilotRank } from '../data/pilotAdventure.js';
 import {
@@ -52,18 +51,18 @@ const FRAME_COUPLER_TETHER_SPRING = Object.freeze({
   maxForce: 24_000,
 });
 const SPECIALIZED_TETHER_HEADS = Object.freeze({
-  tractor: Object.freeze({ flag: 'masslineHeadTractor', spring: TRACTOR_TETHER_SPRING }),
-  elastic_whip: Object.freeze({ flag: 'masslineHeadElasticWhip', spring: ELASTIC_WHIP_TETHER_SPRING }),
-  frame_coupler: Object.freeze({ flag: 'masslineHeadFrameCoupler', spring: FRAME_COUPLER_TETHER_SPRING }),
+  tractor: Object.freeze({ spring: TRACTOR_TETHER_SPRING }),
+  elastic_whip: Object.freeze({ spring: ELASTIC_WHIP_TETHER_SPRING }),
+  frame_coupler: Object.freeze({ spring: FRAME_COUPLER_TETHER_SPRING }),
   // PQ-030 Monofilament Sweep changes only the consequence of a taut line crossing a hostile.
   // Its empty override deliberately snapshots the ordinary rope spring unchanged.
-  monofilament_sweep: Object.freeze({ flag: 'masslineHeadMonofilamentSweep', spring: Object.freeze({}) }),
+  monofilament_sweep: Object.freeze({ spring: Object.freeze({}) }),
   // PQ-030 Transverse Snare diverts the press into a remote line transaction. The empty override
   // keeps a defensive/legacy ordinary latch physically ordinary if it reaches this policy path.
-  transverse_snare: Object.freeze({ flag: 'masslineHeadTransverseSnare', spring: Object.freeze({}) }),
+  transverse_snare: Object.freeze({ spring: Object.freeze({}) }),
   // PQ-031 Twin Bridle is created from a dedicated world-to-world definition. A defensive ordinary
   // latch remains the ordinary player rope and cannot smuggle the ship in as a third endpoint.
-  twin_bridle: Object.freeze({ flag: 'masslineHeadTwinBridle', spring: Object.freeze({}) }),
+  twin_bridle: Object.freeze({ spring: Object.freeze({}) }),
 });
 
 // One fail-closed bound for every tether rating lane — live spool/reel multipliers and the
@@ -239,7 +238,7 @@ function scaleBreakEnvelope(base, mult) {
 /** Resolve every player-facing tether capability from immutable catalog data. Strength, payout,
  * and reel rate are independent max-folded ratings; active attachments snapshot this policy at
  * creation so a refit cannot silently rewrite an already-deployed line. */
-export function effectiveTetherPolicy(def, owner, features = null, state = null) {
+export function effectiveTetherPolicy(def, owner, state = null) {
   const baseReelRate = Number.isFinite(def && def.reelRate) ? def.reelRate : 0;
   if (!def || def.id !== 'tether_standard') {
     const maxLength = effectiveTetherMaxLength(def, owner, state);
@@ -262,8 +261,8 @@ export function effectiveTetherPolicy(def, owner, features = null, state = null)
     payoutRevision: STANDARD_TETHER_PAYOUT_REVISION,
   };
   const headId = owner && owner.data && owner.data.derived && owner.data.derived.masslineHeadId;
+  if (!Object.hasOwn(SPECIALIZED_TETHER_HEADS, headId)) return policy;
   const head = SPECIALIZED_TETHER_HEADS[headId];
-  if (!head || !massline2Flag(head.flag, features)) return policy;
   return {
     ...policy,
     headId,
@@ -557,7 +556,7 @@ export function createAttachmentService(context) {
       braceLoadN: 0,
       nearBreakWarned: false,
       actionInstanceId: spec.actionInstanceId || null,
-      tetherPolicy: effectiveTetherPolicy(def, controller || owner, state.runtime && state.runtime.features, state),
+      tetherPolicy: effectiveTetherPolicy(def, controller || owner, state),
     };
     const physicsResult = createPhysicsAttachment(attachment, def);
     if (!physicsResult.ok) return fail(physicsResult.reason, physicsResult.error);
@@ -1006,7 +1005,6 @@ export function createAttachmentService(context) {
       attachment.tetherPolicy = effectiveTetherPolicy(
         nextDef,
         nextController || nextOwner,
-        state.runtime && state.runtime.features,
         state,
       );
     }
@@ -1349,7 +1347,7 @@ export function createAttachmentService(context) {
       if (rebased !== attachment.tetherPolicy) attachment.tetherPolicy = rebased;
       return rebased;
     }
-    const policy = effectiveTetherPolicy(def, owner, state.runtime && state.runtime.features, state);
+    const policy = effectiveTetherPolicy(def, owner, state);
     if (attachment) attachment.tetherPolicy = policy;
     return policy;
   }

@@ -17,7 +17,6 @@
 import { applyAimAssist, playerAimLeadSpeed } from './aimAssist.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { wrapAngle } from '../core/rng.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { solveTetherLeadSolution, orbitalConstraintState, masslineOwnsGuns } from './tetherFireControl.js';
 import { observeSelection } from './targetIdentity.js';
 import { lockedHostileBody, resolveAimPoint } from './aimPoint.js';
@@ -75,7 +74,6 @@ export function toggleAutoTarget(state, bus, runtime = createAutoTargetRuntime()
  * whatever you are swinging it at.
  */
 export function tetheredGunTarget(state) {
-  if (!massline2Flag('fireControl')) return null;
   const tether = state && state.player && state.player.tether;
   if (!tether || tether.targetId == null) return null;
   if (!state.entities || !state.entities.get) return null;

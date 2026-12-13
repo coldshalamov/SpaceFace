@@ -45,7 +45,7 @@ import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS }
 import { ORBIT_ASSIST_TUNING_V1, orbitHeadingThrustGate, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { createPursuitSlot, stepPursuitSlotAssist } from '../core/flight/pursuitSlotAssist.js';
-import { massline2Flag, travelFlag } from '../data/featureFlags.js';
+import { travelFlag } from '../data/featureFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
@@ -295,7 +295,6 @@ export const flightV3 = {
       this.bus.on('ship:controlChanging', () => { this._clearAngularIntent(); this._clearSwingCommit(); });
       this.bus.on('tether:latched', () => this._setFlightMode('manual', 'tether'));
       this.bus.on('massline:selfSling', () => {
-        if (!massline2Flag('throw')) return;
         const now = finite(this.state && this.state.simTime, 0);
         this._masslineSlingUntil = Math.max(this._masslineSlingUntil, now + MASSLINE_SLING_TAG_S);
       });
@@ -1269,8 +1268,7 @@ export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0, 
   // Well fling, concussion, aft-drop, hard bounce. The window is 0 unless one just happened,
   // so this term does not need the dash/throw flags that keep those goldens parked.
   const launchEarned = finite(launchEarnedUntil, 0) > now;
-  input.physicsEarnedMomentum = (massline2Flag('throw')
-    && (tetherTagged || finite(eventSlingUntil, 0) > now))
+  input.physicsEarnedMomentum = tetherTagged || finite(eventSlingUntil, 0) > now
     || dashEarned
     || launchEarned;
   input.earnedMomentumDecayTauS = MASSLINE_SLING_DECAY_TAU_S;
@@ -1281,7 +1279,7 @@ export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0, 
     && Math.abs(finite(input.strafe, 0)) <= 0.025
     && !input.boost
     && !input.brake;
-  input.coastAssistScale = massline2Flag('cloak') && cloak && cloak.active && coasting
+  input.coastAssistScale = cloak && cloak.active && coasting
     ? CLOAK_COAST_ASSIST_SCALE
     : 1;
 

@@ -20,7 +20,6 @@
 import { binding, DEFAULT_BINDINGS } from '../data/inputBindingLabels.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
-import { massline2Flag } from '../data/featureFlags.js';
 
 const KEY_CODE_FALLBACKS = {
   w: 'KeyW',
@@ -194,7 +193,7 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
         });
       // Use the pictured life while the pointer is still in the same place. A move followed by
       // F before the next draw carries the press point for the sim's next pick instead.
-      const mark = massline2Flag('enabled') && state?.render?.getSubmittedLineMark?.();
+      const mark = state?.render?.getSubmittedLineMark?.();
       if (mark && sameLineAim(mark.aim, aim)) {
         d.tetherPreview = mark;
         return d;

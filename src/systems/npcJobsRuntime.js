@@ -3826,7 +3826,7 @@ export const npcJobsRuntime = {
     }
     if (assist.phase === 'approach' && entry.orchardAssist) {
       const def=this.registry?.get('combat')?.kernel?.catalog?.attachments?.get(NPC_TOW_ATTACHMENT_DEF_ID);
-      const reach=def && effectiveTetherPolicy(def,hull,state.runtime?.features)?.maxLength;
+      const reach=def && effectiveTetherPolicy(def,hull)?.maxLength;
       const command=orchardTowIntercept(hull,target,assist.destPos,resolvePropulsionProfile(hull,state),reach);
       this._writeIntent(hull,command.moveX,command.moveZ,command.boost,command.aimAngle,command.brake);
       if(command.ready && this._attachTowAssist(entry,hull,target))assist.phase='tow';

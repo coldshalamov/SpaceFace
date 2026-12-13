@@ -8,7 +8,6 @@
 // predicate, miningBeamTargetingRead's beam eligibility) rather than restating them here, so
 // the verb the chip names is the verb the sim will actually run.
 
-import { massline2Flag } from '../data/featureFlags.js';
 import { isThrowArmPayload } from '../systems/masslineThrow.js';
 import { isBeamTargetEligible } from '../systems/miningBeamTargetingRead.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
@@ -23,7 +22,7 @@ function pointerBeamLane(state, entity) {
 }
 
 function canAimAttachedThrow(state) {
-  return massline2Flag('throw') && isThrowArmPayload(state);
+  return isThrowArmPayload(state);
 }
 
 export function initialMouseToolLane(state, id) {

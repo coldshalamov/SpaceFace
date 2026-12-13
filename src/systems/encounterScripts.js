@@ -23,7 +23,6 @@
 import { ENCOUNTERS, NAMED_CAPTAINS, CONVOY_CARGO, WHISPER_LINES, WHISPER_SOURCE_NAMES, FACTION_LABELS, tollAmountFor, barkText } from '../data/encounters.js';
 import { aceById, escalatedStyleFromMemory, styleEscalationBark, styleLoadoutForAce } from '../data/namedAces.js';
 import { reachCultureDoctrineById } from '../data/pirateDoctrines.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import {
   uniqueWreckCeresRefineryTender,
   uniqueWreckChoirTenderInvestigator,
@@ -206,7 +205,6 @@ function clamp1(v) { return v < -1 ? -1 : v > 1 ? 1 : v; }
 // economy.runScan retains full authority over scannerCloak/hidden-hold dice. Fixed jump-gate
 // sensors do not use this encounter seam and therefore remain unavoidable.
 export function patrolCanInitiateScan(state, observer, player) {
-  if (!massline2Flag('cloak')) return true;
   const runtime = state && state.massline2 && state.massline2.cloak;
   if (!runtime || !runtime.active || !(runtime.radius > 0)) return true;
   if (!observer || !observer.pos || !player || !player.pos) return true;

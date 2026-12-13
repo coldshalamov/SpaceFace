@@ -8,8 +8,7 @@ export function previewOrdnanceState() {
   return {
     mode: 'flight', playerId: 1, simTime: 100, tick: 6000,
     entities: new Map([[1, hull]]), entityList: [hull, ...armedCharges],
-    settings: {}, runtime: { features: { massline2: { enabled: true, cloak: true } } },
-    player: {
+    settings: {}, player: {
       cargo: { items: { cmdty_impulse_charge: 3 } }, massSeed: { cooldownUntil: 0 }, tether: { active: true },
       activeShipIndex: 0, ownedShips: [{ fittings: ['wpn_pulse_laser_s', 'mod_cloak_mk1'] }],
     },

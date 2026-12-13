@@ -34,7 +34,6 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { applyRockSubstance, authoredRockPlaceId } from '../src/data/rockSubstances.js';
 import { hasExplicitAuthoredGeologyPresentation } from '../src/core/presentationAdmission.js';
-import { MASSLINE2_FLAGS, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 import { withBankStone } from '../src/core/surfaceContact.js';
 
 const census = JSON.parse(readFileSync(
@@ -168,43 +167,33 @@ function fieldedRocks(h) {
 }
 
 test('the arcade cover anchors mint a resolving place id at their own radius', () => {
-  const snap = snapshotFeatureMaps();
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.terrainAnchors = true;
-  try {
-    const h = arenaBoot();
-    emitArenaCoverTelegraph(h, 1);
-    const anchors = h.state.entityList.filter((e) => e && e.alive !== false && e.type === 'asteroid'
-      && e.data && e.data.terrainAnchor === true && !e.data[SWARM_DEBRIS_TAG]);
-    assert.ok(anchors.length >= 3, `arcade cover arrived (${anchors.length})`);
-    for (const rock of anchors) assertAuthoredGeology(rock, `cover anchor ${rock.id}`);
-  } finally { restoreFeatureMaps(snap); }
+  const h = arenaBoot();
+  emitArenaCoverTelegraph(h, 1);
+  const anchors = h.state.entityList.filter((e) => e && e.alive !== false && e.type === 'asteroid'
+    && e.data && e.data.terrainAnchor === true && !e.data[SWARM_DEBRIS_TAG]);
+  assert.ok(anchors.length >= 3, `arcade cover arrived (${anchors.length})`);
+  for (const rock of anchors) assertAuthoredGeology(rock, `cover anchor ${rock.id}`);
 });
 
 test('every asteroid the swarm arena fields in rounds 1-5 carries a resolving place id', () => {
-  const snap = snapshotFeatureMaps();
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.terrainAnchors = true;
-  try {
-    const h = arenaBoot();
-    for (let wave = 1; wave <= 5; wave++) {
-      // The cover telegraph lands first (survivalArena's install), then the wave's own terrain.
-      emitArenaCoverTelegraph(h, wave);
-      const plan = planWave({
-        seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET,
-        teachOpening: wave === 1,
-      });
-      h.bus.emit('run:wavePlanned', { wave, plan });
-    }
-    const rocks = fieldedRocks(h);
-    assert.ok(rocks.length >= 10, `the arena fielded a real room (${rocks.length} rocks)`);
-    for (const rock of rocks) assertAuthoredGeology(rock, `arena rock ${rock.id} r=${rock.radius}`);
-    // Every lane actually ran: debris banks, arcade cover anchors, the taught rock.
-    assert.ok(rocks.some((r) => r.data[SWARM_DEBRIS_TAG]), 'debris field spawned');
-    assert.ok(rocks.some((r) => r.data.terrainAnchor && !r.data[SWARM_DEBRIS_TAG]),
-      'arcade cover anchors spawned');
-    assert.ok(rocks.some((r) => r.data.openingLesson === true), 'the opening lesson rock spawned');
-  } finally { restoreFeatureMaps(snap); }
+  const h = arenaBoot();
+  for (let wave = 1; wave <= 5; wave++) {
+    // The cover telegraph lands first (survivalArena's install), then the wave's own terrain.
+    emitArenaCoverTelegraph(h, wave);
+    const plan = planWave({
+      seed: SEED, arenaId: ARENA, wave, ruleset: SWARM_RULESET,
+      teachOpening: wave === 1,
+    });
+    h.bus.emit('run:wavePlanned', { wave, plan });
+  }
+  const rocks = fieldedRocks(h);
+  assert.ok(rocks.length >= 10, `the arena fielded a real room (${rocks.length} rocks)`);
+  for (const rock of rocks) assertAuthoredGeology(rock, `arena rock ${rock.id} r=${rock.radius}`);
+  // Every lane actually ran: debris banks, arcade cover anchors, the taught rock.
+  assert.ok(rocks.some((r) => r.data[SWARM_DEBRIS_TAG]), 'debris field spawned');
+  assert.ok(rocks.some((r) => r.data.terrainAnchor && !r.data[SWARM_DEBRIS_TAG]),
+    'arcade cover anchors spawned');
+  assert.ok(rocks.some((r) => r.data.openingLesson === true), 'the opening lesson rock spawned');
 });
 
 test('a worn debris rock leaves remnant rocks stamped at their own radii', () => {

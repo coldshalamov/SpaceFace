@@ -3,7 +3,6 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { MASSLINE2_FLAGS, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { cloak, fittedCloakModule } from '../src/systems/cloak.js';
 
 function bootCloak() {
@@ -27,9 +26,6 @@ function bootCloak() {
 }
 
 test('fitted cloak module is required to engage, and fire drops an active cloak', () => {
-  const snap = snapshotFeatureMaps();
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.cloak = true;
   const { state, bus, system } = bootCloak();
   try {
     assert.equal(fittedCloakModule(state)?.id, 'mod_cloak_mk1');
@@ -44,14 +40,10 @@ test('fitted cloak module is required to engage, and fire drops an active cloak'
   } finally {
     system.destroy?.();
     bus.clear();
-    restoreFeatureMaps(snap);
   }
 });
 
 test('cloak stays dark when the shroud is not fitted', () => {
-  const snap = snapshotFeatureMaps();
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.cloak = true;
   const { state, bus, system } = bootCloak();
   try {
     state.player.ownedShips[0].fittings = [];
@@ -62,6 +54,5 @@ test('cloak stays dark when the shroud is not fitted', () => {
   } finally {
     system.destroy?.();
     bus.clear();
-    restoreFeatureMaps(snap);
   }
 });

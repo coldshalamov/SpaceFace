@@ -11,7 +11,6 @@ import test from 'node:test';
 
 import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
 import { audio, AUDIO_CUE_TO_RECIPE } from '../src/audio/audioSystem.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 function hostWith(played = []) {
   const host = Object.create(audio);
@@ -43,26 +42,14 @@ test('a real jettison receipt plays the voice; empty and malformed receipts stay
   assert.deepEqual(played, [], 'no voice for a zero-amount or missing receipt');
 });
 
-test('the handler speaks on both flag routes — the double-guard is gone, not moved', () => {
-  for (const flagOn of [false, true]) {
-    const played = [];
-    const host = hostWith(played);
-    const prevEnabled = MASSLINE2_FLAGS.enabled;
-    const prevJettison = MASSLINE2_FLAGS.jettisonImpulse;
-    MASSLINE2_FLAGS.enabled = flagOn;
-    MASSLINE2_FLAGS.jettisonImpulse = flagOn;
-    try {
-      host._onCargoJettisoned({ commodityId: 'ore_generic', amount: 12 });
-      assert.deepEqual(played.map((entry) => entry.recipeId), ['sfx_cargo_jettison'],
-        `flag ${flagOn ? 'on' : 'off'}: the cargo voice plays once`);
-    } finally {
-      MASSLINE2_FLAGS.enabled = prevEnabled;
-      MASSLINE2_FLAGS.jettisonImpulse = prevJettison;
-    }
-  }
+test('the cargo voice plays exactly once per jettison', () => {
+  const played = [];
+  const host = hostWith(played);
+  host._onCargoJettisoned({ commodityId: 'ore_generic', amount: 12 });
+  assert.deepEqual(played.map((entry) => entry.recipeId), ['sfx_cargo_jettison']);
 });
 
-test("the impulse's physics-adjacent cue is unmapped so flag-on routes cannot double the voice", () => {
+test("the impulse's physics-adjacent cue is unmapped so jettisons cannot double the voice", () => {
   assert.ok(!('massline.jettisonKick' in AUDIO_CUE_TO_RECIPE),
     'no cue row may re-voice the jettison kick beside the handler');
 });

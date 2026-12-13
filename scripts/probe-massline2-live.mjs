@@ -102,13 +102,6 @@ try {
   // exists at all — the wait is for boot completion, not a responsiveness assertion.
   await page.waitForFunction(() => !!(window.SF && window.SF.state && window.SF.bus && window.SF.registry && window.SF.helpers), null, { timeout: 90_000 });
 
-  const flagState = await page.evaluate(async () => {
-    const mod = await import('/src/data/featureFlags.js');
-    for (const key of Object.keys(mod.MASSLINE2_FLAGS)) mod.MASSLINE2_FLAGS[key] = true;
-    return Object.fromEntries(Object.keys(mod.MASSLINE2_FLAGS).map((key) => [key, mod.massline2Flag(key)]));
-  });
-  assert.ok(Object.values(flagState).every(Boolean), 'every MASSLINE2 flag must be enabled in the browser page');
-
   await page.waitForSelector('[data-screen="mainMenu"]', { state: 'visible', timeout: 30_000 });
   await page.waitForFunction(() => Array.from(document.querySelectorAll('button')).some((button) =>
     /new game/i.test((button.textContent || '').trim()) && !button.disabled), null, { timeout: 30_000 });
@@ -155,7 +148,6 @@ try {
     const issues = envIssues();
     const checks = {
       normalRootRoute: new URL(page.url()).search === '',
-      allMasslineFlagsOn: Object.values(flagState).every(Boolean),
       rapierDynamicV3: physicsAfter.backend === 'rapier-dynamic' && physicsAfter.rapierReady
         && physicsAfter.sg02Ready && physicsAfter.flightIsV3,
       accessibleReleaseWindow: release.cue.visible && /^(ALIGN|RELEASE)$/.test(release.cue.label)
@@ -178,7 +170,6 @@ try {
       fixedSeed: FIXED_SEED,
       recordedSeed,
       checks,
-      flags: flagState,
       physics: { before: physicsBefore, after: physicsAfter },
       release,
       pageIssues: summarizeIssues(issues),
@@ -214,7 +205,6 @@ try {
     const issues = envIssues();
     const checks = {
       normalRootRoute: new URL(page.url()).search === '',
-      allMasslineFlagsOn: Object.values(flagState).every(Boolean),
       rapierDynamicV3: physicsAfter.backend === 'rapier-dynamic' && physicsAfter.rapierReady
         && physicsAfter.sg02Ready && physicsAfter.flightIsV3,
       anyTargetDirectOrbitInput: orbitAssist.pending.reason === 'engage-pending'
@@ -239,7 +229,6 @@ try {
       fixedSeed: FIXED_SEED,
       recordedSeed,
       checks,
-      flags: flagState,
       physics: { before: physicsBefore, after: physicsAfter },
       orbitAssist,
       pageIssues: summarizeIssues(issues),
@@ -500,7 +489,6 @@ try {
   const issues = envIssues();
   const checks = {
     normalRootRoute: new URL(page.url()).search === '',
-    allMasslineFlagsOn: Object.values(flagState).every(Boolean),
     rapierDynamicV3: physicsAfter.backend === 'rapier-dynamic' && physicsAfter.rapierReady && physicsAfter.sg02Ready && physicsAfter.flightIsV3,
     latchViaKeyF: latch.active && latch.targetId === fixture.hostileId,
     physicalAttachment: !!(latch.attachment && latch.attachment.physicsHandle),
@@ -523,7 +511,6 @@ try {
     fixedSeed: FIXED_SEED,
     recordedSeed,
     checks,
-    flags: flagState,
     physics: { before: physicsBefore, after: physicsAfter },
     latch: { ...latch, restBefore, restDuringHold: reelDuringHold.attachment.restLength, restAfter: reel.attachment.restLength, phaseAfter: reel.mirror && reel.mirror.phase },
     fire,

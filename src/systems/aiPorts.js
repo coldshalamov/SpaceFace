@@ -31,7 +31,6 @@ import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
 import { queryStepRadius } from '../core/spatialQuery.js';
 import { projectileStore } from '../core/projectileFlight.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { steerManeuverRequest } from '../ai/steeringMotor.js';
 import { cloakHidesEntityFrom, cloakRuntimeFor, cloakTimeS } from './cloak.js';
 import { modelTruthPlanarRadius } from '../data/modelTruth.js';
@@ -478,7 +477,7 @@ export const aiPorts = {
     const index = state.entityIndex;
     try {
       if (ids.length > 1) {
-        const hasTracks = state.massline2?.cloakTracks?.size && massline2Flag('cloak', state.runtime?.features);
+        const hasTracks = state.massline2?.cloakTracks?.size;
         if (hasTracks) {
           // The observer ledger normally contains every seen ship. Only an
           // engaged cloak can need the padded footprint or a ghost sweep.
@@ -1411,7 +1410,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   let wing = dressingBatch && !dressingBatch.dirty ? row.request.wing : null;
   const candidates = wing ? row.request.out : nearbyEntities(state, self, range, cacheOwner._sensorCandidateScratch);
   const rangeSq = range * range;
-  // Massline cloak (Wave M2 §4.2, flag massline2.cloak — OFF headless): a cloaked ship OUTSIDE
+  // Massline cloak: a cloaked ship OUTSIDE
   // its live detection radius is never made a fresh contact, so the tactical stack genuinely
   // cannot select or fire on it — honest gating at the single perception seam, no downstream
   // special cases; inside the ring it is an ordinary contact again. And going dark is a verb,
@@ -1419,8 +1418,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // couple of seconds (visible:false, confidence bleeding to the floor) before losing it — the
   // ship exits the picture the way a sensor actually loses a hull. Symmetric for the player
   // (state.massline2.cloak) and any cloaked NPC (entity.data.cloak) via the shared gate.
-  const cloakLive = massline2Flag('cloak', state.runtime && state.runtime.features);
-  const cloakNow = cloakLive ? cloakTimeS(state) : 0;
+  const cloakNow = cloakTimeS(state);
   const selfX = finite(self.pos && self.pos.x);
   const selfZ = finite(self.pos && self.pos.z);
   // A wing shares contact classification. Range, cloak, allegiance and memory
@@ -1443,7 +1441,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     const outOfRange = distanceSq > rangeSq;
     // Shared spatial supersets include distant bodies. Only an active cloak can
     // still emit an established ghost outside sensor range; preserve that path.
-    if (cloakLive && (wing ? wing.cloaked[ci] : hasActiveCloakRuntime(state, other)) && distanceSq <= fadeSq
+    if ((wing ? wing.cloaked[ci] : hasActiveCloakRuntime(state, other)) && distanceSq <= fadeSq
       && cloakHidesEntityFrom(state, self, other)) {
       const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
       if (dispatched && dressingBatch) {
@@ -1490,11 +1488,11 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     // tick (an NPC's data.cloak only exists from the moment its producer engages it), and the
     // fade ledger needs the fix that was current at that moment. A never-seen target has no
     // ghost; hazards, pickups and rounds can never cloak, so they never eat a ledger row.
-    if (cloakLive && kind === ContactKind.SHIP) noteCloakTrackSeen(state, self, other, confidence, cloakNow);
+    if (kind === ContactKind.SHIP) noteCloakTrackSeen(state, self, other, confidence, cloakNow);
   }
   // The spatial footprint can no longer contain a ship that has moved away. Its
   // established fix still fades even after the live hull leaves the broad phase.
-  const tracks = cloakLive && state.massline2?.cloakTracks?.get(self.id);
+  const tracks = state.massline2?.cloakTracks?.get(self.id);
   if (tracks && (!dressingBatch || dressingBatch.dirty || dressingBatch.activeCloaks.length)) {
     for (const [targetId, track] of tracks) {
       if (track.lost) continue;
@@ -2042,7 +2040,7 @@ function nearbyEntities(state, self, range, scratch) {
   // The center query already tests the exact range. Only established tracks
   // can emit a ghost from the old cell corners before another visible contact.
   const tracks = state.massline2?.cloakTracks?.get(self.id);
-  const radius = tracks?.size && massline2Flag('cloak', state.runtime?.features)
+  const radius = tracks?.size
     ? paddedSensorRadius(state, range) : range;
   return queryStepRadius(state, self.pos, radius, scratch || []);
 }
@@ -2087,7 +2085,6 @@ function gatherWing(state, batch, wing, union, center, requests, start, end) {
     requests[i].out = bodies;
     requests[i].wing = wing;
   }
-  const cloak = massline2Flag('cloak', state.runtime?.features);
   // Classify and read each body once, in the same order as the query. Skip
   // rocks outside every pilot's steering horizon before the observer loop.
   for (let i = 0; i < bodies.length; i++) {
@@ -2095,7 +2092,7 @@ function gatherWing(state, batch, wing, union, center, requests, start, end) {
     const kind = body.alive && contactKindFor(body);
     if (!kind) continue;
     const x = finite(body.pos?.x), z = finite(body.pos?.z);
-    const cloaked = cloak && hasActiveCloakRuntime(state, body);
+    const cloaked = hasActiveCloakRuntime(state, body);
     if (kind === ContactKind.HAZARD) {
       const radius = positive(body.radius, 0);
       const dx = x - center.x, dz = z - center.z;

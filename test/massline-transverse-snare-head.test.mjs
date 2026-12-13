@@ -8,11 +8,9 @@ import { readTumbleStatus } from '../src/combat/tumbleStatus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { resolveGovernedCombatSpeed } from '../src/core/flight/propulsionCatalog.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import {
   masslineSnares,
@@ -34,20 +32,17 @@ const HITCH = SHIPS.find((def) => def.id === 'ship_kestrel');
 test('Transverse Snare is reachable, exclusive, default-on, and ordered after settled line observers', () => {
   const fittings = fittingsFromDefaultModules('ship_drifter', [SNARE_MODULE.id]);
   const derived = getDerivedStats('ship_drifter', fittings, null);
-  const production = effectiveTetherPolicy(STANDARD, { data: { derived } }, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, {
-    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadTransverseSnare: false },
-  });
+  const production = effectiveTetherPolicy(STANDARD, { data: { derived } });
+  const bare = effectiveTetherPolicy(STANDARD, { data: { derived: getDerivedStats('ship_drifter', [], null) } });
   const tech = TECH_NODES.find((node) => node.id === SNARE_MODULE.requiresTech);
 
   assert.ok(SNARE_DEF, 'the remote line has a production attachment definition');
   assert.ok(fittings.includes(SNARE_MODULE.id), 'a normal production hull can fit the head');
   assert.ok(tech.unlocks.modules.includes(SNARE_MODULE.id), 'Fire Control exposes the head');
   assert.equal(derived.masslineHeadId, 'transverse_snare');
-  assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadTransverseSnare, true);
   assert.equal(production.headId, 'transverse_snare');
   assert.deepEqual(production.spring, STANDARD.spring, 'defensive ordinary-latch fallback stays an ordinary rope');
-  assert.equal(legacy.headId, undefined);
+  assert.equal(bare.headId, undefined, 'a bare ship has no specialist head');
   assert.match(statSnippet(SNARE_MODULE), /free-target crossing snare/i);
   assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('masslineSnares') > PRODUCTION_UPDATE_ORDER.indexOf('masslineImpacts'));
   assert.ok(PRODUCTION_UPDATE_ORDER.indexOf('masslineSnares') < PRODUCTION_UPDATE_ORDER.indexOf('masslineThrow'));
@@ -113,9 +108,6 @@ test('one press deploys one physical remote line and only a real hostile crossin
 });
 
 test('a full-burn pursuer caught by the clothesline loses the helm for the B11 second', (t) => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
 
   const h = createHarness({
     victim: {
@@ -239,7 +231,6 @@ test('snare endpoints accept loose environmental bodies and anchored moorings', 
   const all = [player, anchor, ...endpoints];
   const state = {
     mode: 'flight', tick: 10, simTime: 2, playerId: player.id, player: {},
-    runtime: { features: PRODUCTION_FEATURES },
     entities: new Map(all.map((e) => [e.id, e])),
     entityList: all,
   };
@@ -340,7 +331,6 @@ function createHarness(options = {}) {
     playerId: player.id,
     player: {},
     input: { aimWorld: { x: 100, z: 0 }, actions: {} },
-    runtime: { features: PRODUCTION_FEATURES },
     entities: new Map([[player.id, player], [victim.id, victim]]),
     entityList: [player, victim],
     entityIndex: {

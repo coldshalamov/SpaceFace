@@ -30,7 +30,6 @@ import {
 } from '../src/systems/foldAberrant.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { lootShards } from '../src/systems/lootShards.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 function makeState(simTime = 0) {
   return {
@@ -408,22 +407,13 @@ test('a fold kill is not scrap and not a loot burst', () => {
   assert.equal(!markers || markers.length === 0, true);
 
   const drops = [];
-  const prevEnabled = MASSLINE2_FLAGS.enabled;
-  const prevLoot = MASSLINE2_FLAGS.lootShards;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  try {
-    lootShards.init({
-      state,
-      bus: { on() { return () => {}; }, emit(type) { drops.push(type); } },
-      helpers: {},
-    });
-    lootShards._onKilled({ id: body.id, type: 'drone', killerId: 1, targetHostileToPlayer: true, pos: body.pos });
-    assert.equal(drops.includes('loot:drop'), false);
-  } finally {
-    MASSLINE2_FLAGS.enabled = prevEnabled;
-    MASSLINE2_FLAGS.lootShards = prevLoot;
-  }
+  lootShards.init({
+    state,
+    bus: { on() { return () => {}; }, emit(type) { drops.push(type); } },
+    helpers: {},
+  });
+  lootShards._onKilled({ id: body.id, type: 'drone', killerId: 1, targetHostileToPlayer: true, pos: body.pos });
+  assert.equal(drops.includes('loot:drop'), false);
 });
 
 test('catalog pins are untouched', () => {
@@ -434,7 +424,6 @@ test('catalog pins are untouched', () => {
   assert.equal(COMMODITIES.some((c) => c.id === 'cmdty_inertial_datum'), true);
   assert.equal(foldPhase(0), 0);
 });
-
 
 test('an uncollected splinter survives eviction and an accepted splinter never returns', () => {
   const state = makeState(1), world = makeWorld(state);

@@ -14,7 +14,6 @@
 import { createTimeEffects, LAB_SPEED_MAX } from '../../core/timeEffects.js';
 import { getCombatKernel } from '../../combat/kernel.js';
 import { isAttachable } from '../../systems/tetherGameplay.js';
-import { massline2Flag } from '../../data/featureFlags.js';
 import { releaseAssistMode } from '../../systems/masslineThrow.js';
 import { hasPendingPhysicsToyLaunch, installSandboxGameStartedHook, spawnTargetsNow } from '../sandbox/sandboxSetup.js';
 import { el } from '../kit/index.js';
@@ -386,7 +385,6 @@ function applyThrow(ctx) {
   const state = ctx.state;
   const tether = state && state.player && state.player.tether;
   if (!tether || !tether.active || tether.targetId == null) return false;
-  if (!massline2Flag('throw')) return { kind: 'throw', released: false, reason: 'unavailable' };
   const registry = ctx && ctx.registry;
   const system = registry && typeof registry.get === 'function' ? registry.get('masslineThrow') : null;
   if (!system || typeof system.update !== 'function' || state.mode !== 'flight') return false;

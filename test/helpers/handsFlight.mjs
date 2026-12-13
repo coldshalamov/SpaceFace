@@ -2,14 +2,9 @@ import { createGameState } from '../../src/core/gameState.js';
 import { createBus } from '../../src/core/eventBus.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../../src/core/inputCapture.js';
 import { input } from '../../src/systems/input.js';
-import { PRODUCTION_FEATURES } from '../../src/runtime/runtimeProfiles.js';
-import { MASSLINE2_FLAGS } from '../../src/data/featureFlags.js';
 import { SWARM_RULESET } from '../../src/data/swarmRuleset.js';
 
 export function handsFlight(t, options = {}) {
-  const previous = { ...MASSLINE2_FLAGS };
-  t.after(() => Object.assign(MASSLINE2_FLAGS, previous));
-  Object.assign(MASSLINE2_FLAGS, PRODUCTION_FEATURES.massline2);
   const state = createGameState(47);
   Object.assign(state, { mode: 'flight', timeScale: 0.12, playerId: 1 });
   state.run = { kind: 'survival', phase: 'active', ruleset: SWARM_RULESET, wave: 1 };

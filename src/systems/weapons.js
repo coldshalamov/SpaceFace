@@ -56,7 +56,7 @@ import { towedLureSignature } from '../ai/towedLure.js';
 import { temperamentFor } from '../ai/temperament.js';
 import { lockLineageSuppressed } from './countermeasures.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
-import { combatFlag, massline2Flag } from '../data/featureFlags.js';
+import { combatFlag } from '../data/featureFlags.js';
 import {
   aimTrueProjectileVelocity, solveTetherLeadSolution, solutionToleranceRad, orbitalConstraintState,
   masslineOwnsGuns,
@@ -976,17 +976,13 @@ export const weapons = {
         firing = !!state.input.fire;
         if (state.input.actions?.tetherFire) firing = false;
       }
-      // Massline tether-lock fire control (§3.1, flag massline2.fireControl — OFF in the node
-      // golden): a line on a hostile IS the firing solution. The constrained-motion solver owns
+      // Massline tether-lock fire control (§3.1, player only): a line on a hostile IS the firing solution. The constrained-motion solver owns
       // the aim (no G toggle needed, selection stays free for throw aims), and held fire only
       // releases rounds on solution frames (gate applied per-mount in _serviceProjectileWeapon),
       // so sustained LMB reads as the guns tracking rather than spraying.
-      let tetherGate = null;
-      if (massline2Flag('fireControl')) {
-        tetherGate = this._tetherFireSolution(player, state);
-        if (tetherGate) {
-          forcedTarget = tetherGate.target;
-        }
+      const tetherGate = this._tetherFireSolution(player, state);
+      if (tetherGate) {
+        forcedTarget = tetherGate.target;
       }
       // MIXED BATTERY (auto-aim path). state.input.aimAngle can carry exactly one lead solution and
       // it is the PRIMARY mount's — so pulse/autocannon/railgun all gimbaled to the pulse's 320
@@ -1009,13 +1005,10 @@ export const weapons = {
       // Transient mirror of WHAT THE GUNS ARE ACTUALLY SHOOTING AT, written by the system that owns
       // firing (single-owner rule: HUD reads, we write). It differs from state.player.targetId
       // exactly when the Massline has claimed the guns, which is precisely the case a target panel
-      // must not describe wrongly. Never serialized — recomputed every tick, and written only under
-      // the same flag as the rule it reports, so the key never appears in the 47-A snapshot hash.
-      if (massline2Flag('fireControl')) {
-        state.player.gunTargetId = forcedTarget && forcedTarget.id != null
-          ? forcedTarget.id
-          : (state.player.targetId != null ? state.player.targetId : null);
-      }
+      // must not describe wrongly. Recomputed every tick.
+      state.player.gunTargetId = forcedTarget && forcedTarget.id != null
+        ? forcedTarget.id
+        : (state.player.targetId != null ? state.player.targetId : null);
       this._serviceShip(player, firing, /*isPlayer*/ true, dt, state, aimAngle, forcedTarget, tetherGate);
     } else {
       if (player && !(state.input && state.input.fire)) this._releasePlayerOrdnanceNotices(player);
@@ -1088,12 +1081,8 @@ export const weapons = {
         if (state.input.actions?.tetherFire) firing = false;
       }
       if (!(state.input && state.input.fire)) this._releasePlayerOrdnanceNotices(player);
-      let tetherGate = null;
-      const fireControl = massline2Flag('fireControl');
-      if (fireControl) {
-        tetherGate = this._tetherFireSolution(player, state);
-        if (tetherGate) forcedTarget = tetherGate.target;
-      }
+      const tetherGate = this._tetherFireSolution(player, state);
+      if (tetherGate) forcedTarget = tetherGate.target;
       if (!forcedTarget) {
         const autoAim = state.input && state.input.autoAim;
         if (autoAim && autoAim.targetId != null) {
@@ -1107,13 +1096,11 @@ export const weapons = {
         const aimAngle = tetherGate
           ? tetherGate.angle
           : (Number.isFinite(state.input.aimAngle) ? state.input.aimAngle : player.rot);
-        if (fireControl) {
-          state.player.gunTargetId = forcedTarget && forcedTarget.id != null
-            ? forcedTarget.id
-            : (state.player.targetId != null ? state.player.targetId : null);
-        }
+        state.player.gunTargetId = forcedTarget && forcedTarget.id != null
+          ? forcedTarget.id
+          : (state.player.targetId != null ? state.player.targetId : null);
         this._serviceShip(player, firing, /*isPlayer*/ true, dt, state, aimAngle, forcedTarget, tetherGate);
-      } else if (fireControl && state.player) {
+      } else if (state.player) {
         // Review fix: mirror the normal path's per-tick mirror — a non-firing
         // player holding a selected target must keep gunTargetId == targetId;
         // nulling it blanks the target panel while latched.
@@ -3314,7 +3301,7 @@ export const weapons = {
     const combat = e.data && e.data.combat;
     let id = combat && combat.targetId != null ? combat.targetId : null;
     if (id == null && e.id === this.state.playerId) {
-      const tethered = massline2Flag('fireControl') ? masslineGunTarget(this.helpers, e, this.state) : null;
+      const tethered = masslineGunTarget(this.helpers, e, this.state);
       id = tethered ? tethered.id : this.state.player.targetId;
     }
     if (id == null) return null;

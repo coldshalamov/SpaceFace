@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { interactionProfileForEntity } from '../src/data/entityInteractionProfiles.js';
 import { save as saveSystem } from '../src/save/saveSystem.js';
 import {
@@ -32,12 +31,6 @@ function manifest(overrides = {}) {
 }
 
 function bootLoot({ withSave = false } = {}) {
-  const prior = {
-    enabled: MASSLINE2_FLAGS.enabled,
-    lootShards: MASSLINE2_FLAGS.lootShards,
-  };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
 
   const bus = createBus();
   let nextId = 100;
@@ -125,8 +118,6 @@ function bootLoot({ withSave = false } = {}) {
   }
 
   function restore() {
-    MASSLINE2_FLAGS.enabled = prior.enabled;
-    MASSLINE2_FLAGS.lootShards = prior.lootShards;
     if (typeof lootShards.destroy === 'function') lootShards.destroy();
   }
 

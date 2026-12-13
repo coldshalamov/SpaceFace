@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { massline2Flag } from '../../data/featureFlags.js';
 
 // The blade is the line that cuts. Keep this ratio aligned with tetherGameplay's NPC line cut gate.
 export const MONOFILAMENT_BLADE_HEAD = 'monofilament_sweep';
@@ -78,7 +77,7 @@ export function updateMonofilamentBlade(
   if (!tether || tether.active !== true || !player || player.alive === false || !player.pos) {
     return hideMonofilamentBlade(blade);
   }
-  if (!monofilamentHeadFitted(state, tether, player)) return hideMonofilamentBlade(blade);
+  if (!monofilamentHeadFitted(tether, player)) return hideMonofilamentBlade(blade);
   const target = typeof resolveEntity === 'function' ? resolveEntity.call(owner, tether.targetId) : null;
   if (!target || target.alive === false || !target.pos) return hideMonofilamentBlade(blade);
   const span = Math.hypot(target.pos.x - player.pos.x, target.pos.z - player.pos.z);
@@ -115,10 +114,7 @@ export function updateMonofilamentBlade(
   return true;
 }
 
-function monofilamentHeadFitted(state, tether, player) {
-  if (!massline2Flag('masslineHeadMonofilamentSweep', state && state.runtime && state.runtime.features)) {
-    return false;
-  }
+function monofilamentHeadFitted(tether, player) {
   const snapped = tether && tether.headId;
   if (snapped === MONOFILAMENT_BLADE_HEAD) return true;
   if (typeof snapped === 'string' && snapped.length > 0) return false;

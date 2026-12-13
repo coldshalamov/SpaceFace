@@ -27,7 +27,6 @@ import { setAttr, setClass, setCssVar, setStyle, setText } from './kit/bind.js';
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { filamentCurrent } from '../core/fields/fieldReadModel.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import {
   clearHudSignature,
@@ -165,7 +164,7 @@ export function tetherCueRead(state) {
   const managed = state.render?.combatLine?.managed === true;
   const remoteActive = managed ? line?.remote === true : state.player?.remoteMassline?.active === true;
   const targetId = !remoteActive && line && line.targetId != null ? line.targetId : null;
-  if (targetId != null && massline2Flag('throw') && isThrowArmPayload(state)) {
+  if (targetId != null && isThrowArmPayload(state)) {
     const verb = throwActionCue(state);
     const ready = releaseWindowOpen(state);
     const text = ready ? `ON TARGET · ${verb} ANYTIME` : `LATCHED · ${verb} ANYTIME`;
@@ -809,7 +808,6 @@ function writeMasslineHudFields(fields, state, player) {
     fields[index++] = !!video.motionReduce;
     fields[index++] = access.motionPreference;
     fields[index++] = !!access.flashReduce;
-    fields[index++] = !!massline2Flag('cloak');
     fields[index++] = typeof window !== 'undefined' ? window.innerWidth : '';
     fields[index++] = typeof window !== 'undefined' ? window.innerHeight : '';
     fields[index++] = Math.round(finite(player && player.physicsBody && player.physicsBody.mass)
@@ -985,7 +983,6 @@ function writeMasslineHudFields(fields, state, player) {
     : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerWidth : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerHeight : '';
-  fields[index++] = !!massline2Flag('cloak');
   index = appendEntityFields(fields, index, state, throwState.payloadId);
   index = appendEntityFields(fields, index, state, throwState.aimTargetId);
   index = appendEntityFields(
@@ -1276,7 +1273,6 @@ export const masslineHud = {
 
   update(dt, state) {
     if (typeof document === 'undefined') return;
-    if (!massline2Flag('enabled')) { this._hideAll(); return; }
     const dom = this._ensureDom();
     if (!dom) return;
     if (state.mode !== 'flight' || (state.ui && state.ui.docked)) { this._hideAll(); return; }
@@ -1343,7 +1339,7 @@ export const masslineHud = {
     const dom = this._dom;
     const source = drawnPlayer(state) || state.entities?.get?.(state.playerId);
     const w2s = this.helpers?.worldToScreen;
-    if (!dom || !massline2Flag('enabled') || state.mode !== 'flight' || state.ui?.docked
+    if (!dom || state.mode !== 'flight' || state.ui?.docked
       || !source?.alive || typeof w2s !== 'function') {
       this._clearLinePress();
       return null;
@@ -1473,7 +1469,7 @@ export const masslineHud = {
     }
     // OPENING-1b (doc 20 rule 2): holding a throwable, the one world tag says the throw verb (live binding)
     // on the held body, and lights while the rope's release window is open - Adventure, like Swarm.
-    if (tethered && isAdventureFlight(state) && massline2Flag('throw') && isThrowArmPayload(state)) {
+    if (tethered && isAdventureFlight(state) && isThrowArmPayload(state)) {
       return this._renderHeldThrowCue(dom, state, player, w2s);
     }
     if (!selected || tethered || higherWorldPromptActive() || lineMarkSuppressed(state)) return this._hideAcquisitionPreview(dom);
@@ -2282,7 +2278,7 @@ export const masslineHud = {
 
   _updateMeters(dom, ml2, state) {
     const ck = ml2.cloak;
-    const showCk = massline2Flag('cloak') && ck && ck.available;
+    const showCk = ck && ck.available;
     setStyle(dom.ckPill, 'display', showCk ? 'flex' : 'none');
     if (showCk) {
       setStyle(dom.ckFill, 'transform', `scaleX(${clamp01(ck.energy)})`);

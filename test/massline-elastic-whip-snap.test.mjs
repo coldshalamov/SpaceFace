@@ -15,7 +15,6 @@ import { effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
 
@@ -58,7 +57,7 @@ test('a stored stretch snaps a light hostile to >= 40% of Wasp cruise', async ()
   const STANDARD = ATTACHMENT_DEFS.find((d) => d.id === 'tether_standard');
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'elastic_whip' } },
-  }, PRODUCTION_FEATURES);
+  });
   assert.equal(policy.headId, 'elastic_whip');
 
   const owner = makeBody('whip-owner', 0, 0, -105, 0, DRIFTER.mass, 'ship');

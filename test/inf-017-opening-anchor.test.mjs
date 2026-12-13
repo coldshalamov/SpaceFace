@@ -10,7 +10,6 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
-import { MASSLINE2_FLAGS, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import {
   OPENING_ANCHOR_DIST,
   OPENING_ANCHOR_SIZE,
@@ -20,9 +19,6 @@ import {
 } from '../src/systems/terrainAnchors.js';
 
 function boot({ flagOn = true } = {}) {
-  const snap = snapshotFeatureMaps();
-  MASSLINE2_FLAGS.enabled = flagOn;
-  MASSLINE2_FLAGS.terrainAnchors = flagOn;
   const state = createGameState(47);
   state.simTime = 30;
   state.entityList = [];
@@ -43,7 +39,7 @@ function boot({ flagOn = true } = {}) {
   };
   const system = Object.create(terrainAnchors);
   system.init({ state, bus, helpers });
-  return { state, bus, system, spawned, snap };
+  return { state, bus, system, spawned };
 }
 
 function openingTelegraph(bus, encounterId, seed = 4242) {
@@ -56,7 +52,7 @@ function openingTelegraph(bus, encounterId, seed = 4242) {
 }
 
 test('INF-017: wave 1 leads with a substantial anchor on a clear corridor', () => {
-  const { bus, system, spawned, snap } = boot({ flagOn: true });
+  const { bus, system, spawned } = boot({ flagOn: true });
   try {
     openingTelegraph(bus, 'survival-arena-w1');
     assert.equal(spawned.length, 6, `the arcade field keeps six anchors, got ${spawned.length}`);
@@ -83,12 +79,11 @@ test('INF-017: wave 1 leads with a substantial anchor on a clear corridor', () =
   } finally {
     system.destroy?.();
     bus.clear();
-    restoreFeatureMaps(snap);
   }
 });
 
 test('INF-017: later waves and non-swarm bubbles keep the shipped lanes', () => {
-  const { bus, system, spawned, snap } = boot({ flagOn: true });
+  const { bus, system, spawned } = boot({ flagOn: true });
   try {
     openingTelegraph(bus, 'survival-arena-w2');
     assert.equal(spawned.length, 6);
@@ -102,6 +97,5 @@ test('INF-017: later waves and non-swarm bubbles keep the shipped lanes', () => 
   } finally {
     system.destroy?.();
     bus.clear();
-    restoreFeatureMaps(snap);
   }
 });

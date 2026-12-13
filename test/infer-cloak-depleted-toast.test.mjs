@@ -37,7 +37,6 @@ test('the player\'s own scan burns the cloak and says so', () => {
     state: {
       playerId: 1,
       simTime: 4,
-      runtime: { features: { massline2: { enabled: true, cloak: true } } },
       entities: new Map([[1, player]]),
       massline2: { cloak: { active: true, energy: 0.8, radius: 80 } },
     },
@@ -56,7 +55,6 @@ test('a ship caught in the same pulse does not get the player line', () => {
     state: {
       playerId: 1,
       simTime: 4,
-      runtime: { features: { massline2: { enabled: true, cloak: true } } },
       entities: new Map([[1, player], [9, other]]),
       massline2: { cloak: { active: false, energy: 1, radius: 0 } },
     },
@@ -75,7 +73,6 @@ test('a pulse that misses the player does not burn the cloak', () => {
     state: {
       playerId: 1,
       simTime: 4,
-      runtime: { features: { massline2: { enabled: true, cloak: true } } },
       entities: new Map([[1, player]]),
       massline2: { cloak: { active: true, energy: 0.8, radius: 80 } },
     },

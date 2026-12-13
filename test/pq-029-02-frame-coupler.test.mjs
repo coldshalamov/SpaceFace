@@ -9,7 +9,6 @@ import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { mulberry32 } from '../src/core/rng.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { SHIPS } from '../src/data/ships.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const SEED = 29020;
 const DT = 1 / 60;
@@ -32,10 +31,9 @@ function makeBody(id, x, z, mass, vx, vz) {
 test('PQ-029.02 seed 29020: 200-mass coupler tow holds a 180° at 60% cruise', async () => {
   const rng = mulberry32(SEED);
   rng();
-  assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadFrameCoupler, true);
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'frame_coupler' } },
-  }, PRODUCTION_FEATURES);
+  });
   assert.equal(policy.headId, 'frame_coupler');
 
   const tug = makeBody('tow-tug', 0, 0, DRIFTER.mass, TURN_SPEED, 0);

@@ -38,7 +38,6 @@ import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { activeFieldSnapshot } from './fields.js';
 import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
 import { CONTRACT_47A_B0_TAG } from './missionShared.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { isThrowableRock, releaseAssistMode } from './masslineThrow.js';
 import { WHIP_IMPACT_SOLID } from './masslineImpacts.js';
 import { MODULES } from '../data/modules.js';
@@ -200,7 +199,6 @@ import {
   shelfHintKey,
   shelfHostileChargeReady,
   shelfLongStraightActive,
-  shelfVerbEnabled,
   taughtLatchKey,
   verbBindingLabel,
 } from '../onboarding/verbSpeech.js';
@@ -746,7 +744,6 @@ export const onboarding = {
     // lesson belongs at the fit, not before it and not at the first catch.
     this._unsubs.push(bus.on('module:equipped', (p) => {
       if (!p || p.defId !== 'mod_transverse_snare_m') return;
-      if (!massline2Flag('masslineHeadTransverseSnare')) return;
       const key = resolveActionLabel(this.state, 'tether', { empty: 'LATCH' });
       this._showHint('masslineSnareHead',
         `Snare head fitted — ${key} lays the line across their path.`,
@@ -979,16 +976,12 @@ export const onboarding = {
       this._showHint('firstBombDrop', firstUseLine('firstBombDrop'), p);
     }));
 
-    // Massline Physics Identity (Wave M2, massline2Flag-gated so headless contract runs and
-    // flag-off sessions never see them). One-shot contextual hints for the three new verbs; the
-    // authored first-hour BEATS rail is untouched.
     // INF-062 — the latch lesson is taught by failure, not by interrupting success. The
     // old first-latch 'masslineThrow' bark lectured competent pilots mid-lesson (and doubled
     // the staged tether beat's own cut line), so it is gone. Instead, consecutive genuine
     // latch denials earn ONE contextual hint naming the block; any clean latch resets the
     // streak — success suppresses the pending lesson — and player.hints keeps it once-only.
     this._unsubs.push(bus.on('tether:latchDenied', (payload) => {
-      if (!massline2Flag('throw')) return;
       this._latchDenialStreak = (this._latchDenialStreak || 0) + 1;
       if (this._latchDenialStreak < LATCH_DENIAL_HINT_AFTER) return;
       const line = latchDenialHintLine(payload && payload.reason);
@@ -998,7 +991,7 @@ export const onboarding = {
       this._latchDenialStreak = 0;
     }));
     this._unsubs.push(bus.on('tether:latched', (payload) => {
-      if (!massline2Flag('hitchhiking') || !payload || payload.targetId == null) return;
+      if (!payload || payload.targetId == null) return;
       const target = this.state.entities && this.state.entities.get(payload.targetId);
       if (!isHitchHintTarget(target)) return;
       this._showHint('masslineHitchhiking', firstUseLine('masslineHitchhiking'), { ...payload, entityId: payload.targetId });
@@ -1036,7 +1029,6 @@ export const onboarding = {
     this._unsubs.push(bus.on('tether:nearBreak', (payload) => this._teachReleaseWindow(payload || {})));
     this._unsubs.push(bus.on('tether:strain', (payload) => this._teachReleaseWindow({ ...payload, actorId: this.state.playerId })));
     this._unsubs.push(bus.on('tether:whipImpact', (payload) => {
-      if (!massline2Flag('throw')) return;
       const player = this.state.entities && this.state.entities.get(this.state.playerId);
       const towClass = towClassMassFor(player && player.data && player.data.derived);
       // Same stick as the tow gate: the thrown body's physics mass, resolved off the record's
@@ -1052,11 +1044,9 @@ export const onboarding = {
         payload);
     }));
     this._unsubs.push(bus.on('massline:selfSling', (p) => {
-      if (!massline2Flag('throw')) return;
       this._showHint('masslineSelfSling', firstUseLine('masslineSelfSling'), p);
     }));
     this._unsubs.push(bus.on('cargo:jettisoned', (p) => {
-      if (!massline2Flag('jettisonImpulse')) return;
       // TEACH-01 — 'Dump aft to push' is the drop-kick lesson; it must be earned at cruise
       // speed. A parked dump teaches nothing about reaction mass, so it cannot spend the
       // one-per-profile line.
@@ -1074,11 +1064,9 @@ export const onboarding = {
         && !!(this.state.player.hints && this.state.player.hints.masslineJettisonImpulse);
     }));
     this._unsubs.push(bus.on('cloak:engaged', (p) => {
-      if (!massline2Flag('cloak')) return;
       this._showHint('masslineCloak', firstUseLine('masslineCloak'), p);
     }));
     this._unsubs.push(bus.on('charge:aftDropped', (p) => {
-      if (!massline2Flag('bombPropulsion')) return;
       this._showHint('bombPropulsion', firstUseLine('bombPropulsion'), p);
     }));
     // TEACH-05 — the first mass seed deploy is spoken with the warning-then-collapse rule
@@ -1144,7 +1132,6 @@ export const onboarding = {
     if (!verb || !st) return false;
     const hints = st.player && st.player.hints;
     if (hints && hints[shelfHintKey(verbId)]) return false;
-    if (!shelfVerbEnabled(verb, st)) return false;
     if (this._tutorialRailOwnsVoice()) {
       if (!this._shelfPending) this._shelfPending = new Map();
       this._shelfPending.set(verbId, payload || null);
@@ -3318,7 +3305,7 @@ export const onboarding = {
       const latch = device === 'touch' ? 'TETHER' : taughtLatchKey(st, device);
       return latch ? `Rope the loose rock with ${latch}.` : 'Rope the loose rock.';
     }
-    if (device === 'gamepad' || !massline2Flag('throw')) return rescueBeatLine(key);
+    if (device === 'gamepad') return rescueBeatLine(key);
     if (device === 'touch') return 'Flick the rock toward the wreck.';
     const lineKey = taughtLatchKey(st, device);
     if (!lineKey) return rescueBeatLine(key);
@@ -4500,7 +4487,6 @@ export const onboarding = {
    *  tow, a slack line, or a dead payload never qualifies — and player.hints keeps the
    *  lesson once-per-profile so later swings stay silent. */
   _teachCadencePump() {
-    if (!massline2Flag('throw')) return;
     const st = this.state;
     if (!st || !st.player) return;
     if (st.player.hints && st.player.hints.masslineCadenceWinch) return;
@@ -4520,7 +4506,6 @@ export const onboarding = {
    *  strain-glow crosses the danger band (STRAIN_GLOW_DANGER_THRESHOLD). Once per profile
    *  via player.hints.masslineReleaseWindow so later swings stay silent. */
   _teachReleaseWindow(payload = null) {
-    if (!massline2Flag('throw')) return;
     const st = this.state;
     if (!st || !st.player) return;
     if (st.player.hints && st.player.hints.masslineReleaseWindow) return;

@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { onboarding } from '../src/systems/onboarding.js';
 
 // TEACH-03 — the cadence winch lesson is taught by the first swing whose readCadencePair
 // shows a real pump window: live line + technique 'swing' (taut grip, tangential speed
 // ≥ the working bar, motion mostly tangential). Once per profile via player.hints.
-// A straight tow, slack line, dead payload, or flag-off session never speaks.
+// A straight tow, slack line, or dead payload never speaks.
 
 class FakeClassList {
   constructor() { this.values = new Set(); }
@@ -96,91 +95,65 @@ function drive(payload) {
   };
 }
 
-function withThrowFlag(fn) {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previous = MASSLINE2_FLAGS.throw;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
-  try {
-    return fn();
-  } finally {
-    MASSLINE2_FLAGS.throw = previous;
-    MASSLINE2_FLAGS.enabled = previousEnabled;
-  }
-}
-
 const TETHER = { active: true, targetId: 7, strain: 0.4, load: 0.2, attachmentId: 'a1', restLength: 100, phase: 'taut' };
 
 test('TEACH-03: the first pump-window swing speaks the winch line once per profile', () => {
-  withThrowFlag(() => {
-    const h = drive(swingingPayload());
-    try {
-      h.setTether({ ...TETHER });
-      h.tickOnce();
-      const shown = h.hints();
-      assert.equal(shown.length, 1, 'the first real swing earns exactly one hint');
-      assert.equal(shown[0].payload.verbId, 'masslineCadenceWinch');
-      assert.match(shown[0].payload.text, /pump/i, 'the line names the pump verb');
-      assert.match(shown[0].payload.text, /BOOST/i, 'the line names the boost key');
-      assert.equal(shown[0].payload.entityId, 7);
-      // Later swings stay silent — once per profile.
-      h.tickOnce();
-      h.tickOnce();
-      assert.equal(h.hints().length, 1, 'the lesson never repeats');
-      assert.equal(h.state.player.hints.masslineCadenceWinch, true);
-    } finally { h.restore(); }
-  });
-});
-
-test('TEACH-03: a straight tow, slack line, and dead payload never teach', () => {
-  withThrowFlag(() => {
-    // Pure radial approach at speed — technique 'radial', not 'swing'.
-    const h = drive(towingPayload());
-    try {
-      h.setTether({ ...TETHER });
-      h.tickOnce();
-      assert.equal(h.hints().length, 0, 'a radial haul is not a pump window');
-    } finally { h.restore(); }
-
-    const slack = drive(swingingPayload());
-    try {
-      slack.setTether({ ...TETHER, restLength: 140, phase: 'slack' }); // 40 wu of slack
-      slack.tickOnce();
-      assert.equal(slack.hints().length, 0, 'a slack line cannot pump');
-      assert.equal(slack.state.player.hints.masslineCadenceWinch, undefined);
-    } finally { slack.restore(); }
-
-    const dead = drive({ ...swingingPayload(), alive: false });
-    try {
-      dead.setTether({ ...TETHER });
-      dead.tickOnce();
-      assert.equal(dead.hints().length, 0, 'a lost payload teaches nothing');
-    } finally { dead.restore(); }
-
-    const idle = drive(swingingPayload());
-    try {
-      idle.setTether({ ...TETHER, active: false }); // no live line at all
-      idle.tickOnce();
-      assert.equal(idle.hints().length, 0, 'no live line, no lesson');
-    } finally { idle.restore(); }
-  });
-});
-
-test('TEACH-03: flag-off sessions and an already-taught profile stay silent', () => {
   const h = drive(swingingPayload());
   try {
     h.setTether({ ...TETHER });
     h.tickOnce();
-    assert.equal(h.hints().length, 0, 'flag off — nothing spoken');
+    const shown = h.hints();
+    assert.equal(shown.length, 1, 'the first real swing earns exactly one hint');
+    assert.equal(shown[0].payload.verbId, 'masslineCadenceWinch');
+    assert.match(shown[0].payload.text, /pump/i, 'the line names the pump verb');
+    assert.match(shown[0].payload.text, /BOOST/i, 'the line names the boost key');
+    assert.equal(shown[0].payload.entityId, 7);
+    // Later swings stay silent — once per profile.
+    h.tickOnce();
+    h.tickOnce();
+    assert.equal(h.hints().length, 1, 'the lesson never repeats');
+    assert.equal(h.state.player.hints.masslineCadenceWinch, true);
+  } finally { h.restore(); }
+});
+
+test('TEACH-03: a straight tow, slack line, and dead payload never teach', () => {
+  // Pure radial approach at speed — technique 'radial', not 'swing'.
+  const h = drive(towingPayload());
+  try {
+    h.setTether({ ...TETHER });
+    h.tickOnce();
+    assert.equal(h.hints().length, 0, 'a radial haul is not a pump window');
   } finally { h.restore(); }
 
-  withThrowFlag(() => {
-    const taught = drive(swingingPayload());
-    try {
-      taught.state.player.hints.masslineCadenceWinch = true; // learned on a previous save
-      taught.setTether({ ...TETHER });
-      taught.tickOnce();
-      assert.equal(taught.hints().length, 0, 'a profile that already learned never relearns');
-    } finally { taught.restore(); }
-  });
+  const slack = drive(swingingPayload());
+  try {
+    slack.setTether({ ...TETHER, restLength: 140, phase: 'slack' }); // 40 wu of slack
+    slack.tickOnce();
+    assert.equal(slack.hints().length, 0, 'a slack line cannot pump');
+    assert.equal(slack.state.player.hints.masslineCadenceWinch, undefined);
+  } finally { slack.restore(); }
+
+  const dead = drive({ ...swingingPayload(), alive: false });
+  try {
+    dead.setTether({ ...TETHER });
+    dead.tickOnce();
+    assert.equal(dead.hints().length, 0, 'a lost payload teaches nothing');
+  } finally { dead.restore(); }
+
+  const idle = drive(swingingPayload());
+  try {
+    idle.setTether({ ...TETHER, active: false }); // no live line at all
+    idle.tickOnce();
+    assert.equal(idle.hints().length, 0, 'no live line, no lesson');
+  } finally { idle.restore(); }
+});
+
+test('TEACH-03: an already-taught profile stays silent', () => {
+  const taught = drive(swingingPayload());
+  try {
+    taught.state.player.hints.masslineCadenceWinch = true; // learned on a previous save
+    taught.setTether({ ...TETHER });
+    taught.tickOnce();
+    assert.equal(taught.hints().length, 0, 'a profile that already learned never relearns');
+  } finally { taught.restore(); }
 });

@@ -6,7 +6,6 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { CREDIT_CHIP_KIND } from '../src/data/killRewards.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { mining } from '../src/systems/mining.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
@@ -92,7 +91,6 @@ test('a killed light hostile drops one credit chip that the Massline can throw b
     const policy = effectiveTetherPolicy(
       ATTACHMENT_DEFS.find((d) => d.id === 'tether_standard'),
       { data: { derived: { masslineHeadId: 'tractor' } } },
-      PRODUCTION_FEATURES,
     );
     runtime.syncFromEntities([player, chip]);
     const handle = runtime.createAttachment({

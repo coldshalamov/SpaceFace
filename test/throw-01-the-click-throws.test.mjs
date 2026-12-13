@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { input, domPointerMoveEvent } from '../src/systems/input.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
@@ -82,19 +81,13 @@ function world({ payloadType = 'hostile' } = {}) {
   return w;
 }
 
-function withFlags(fn) {
-  const saved = { ...MASSLINE2_FLAGS };
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
-  try { return fn(); } finally { Object.assign(MASSLINE2_FLAGS, saved); }
-}
-
 function clickAfter(w, swingTicks, heldTicks = 5) {
   w.tick(swingTicks);
   lineDown(w.host); w.tick(heldTicks); // a normal click: well under the 0.16 s hold
   lineUp(w.host); w.tick(30);
 }
 
-test('(a) a click at any phase of the swing throws the enemy: one throw, no self-sling, no cut', () => withFlags(() => {
+test('(a) a click at any phase of the swing throws the enemy: one throw, no self-sling, no cut', () => {
   const modes = new Set();
   for (let swing = 4; swing < 130; swing += 3) {
     for (const held of [3, 7]) {
@@ -110,9 +103,9 @@ test('(a) a click at any phase of the swing throws the enemy: one throw, no self
     }
   }
   assert.ok(modes.size >= 1);
-}));
+});
 
-test('(b) a click inside the release window still throws at the window (the assist is unchanged)', () => withFlags(() => {
+test('(b) a click inside the release window still throws at the window (the assist is unchanged)', () => {
   const modes = new Map();
   for (let swing = 4; swing < 130; swing += 1) {
     const w = world();
@@ -126,14 +119,14 @@ test('(b) a click inside the release window still throws at the window (the assi
   }
   assert.ok((modes.get('snap') || 0) > 0, `some clicks land the assist window; modes seen: ${JSON.stringify([...modes])}`);
   assert.ok((modes.get('snap-manual') || 0) > 0, 'a click off the window still throws, now');
-}));
+});
 
 function clickBetweenWorkerSteps(w) {
   lineDown(w.host, 1000);
   lineUp(w.host, 1050);
 }
 
-test('a complete F tap delivered before the next worker step throws once', () => withFlags(() => {
+test('a complete F tap delivered before the next worker step throws once', () => {
   const w = world();
   w.latch();
   w.tick(20);
@@ -143,9 +136,9 @@ test('a complete F tap delivered before the next worker step throws once', () =>
   assert.equal(w.events.throw[0].payloadId, w.payload.id);
   assert.equal(w.events.cut.length, 0);
   assert.equal(w.events.selfSling.length, 0);
-}));
+});
 
-test('a sampled F tap does not follow a replacement attachment or count as hold-to-arm', () => withFlags(() => {
+test('a sampled F tap does not follow a replacement attachment or count as hold-to-arm', () => {
   const replacement = world();
   replacement.latch();
   clickBetweenWorkerSteps(replacement);
@@ -161,9 +154,9 @@ test('a sampled F tap does not follow a replacement attachment or count as hold-
   armed.tick(30);
   assert.equal(armed.events.throw.length, 0);
   assert.equal(armed.events.cut.length, 0);
-}));
+});
 
-test('a complete F tap can latch when both edges reach the same worker step', () => withFlags(() => {
+test('a complete F tap can latch when both edges reach the same worker step', () => {
   const w = world();
   clickBetweenWorkerSteps(w);
   w.tick();
@@ -173,9 +166,9 @@ test('a complete F tap can latch when both edges reach the same worker step', ()
   assert.equal(w.state.input.actions.tetherFire, false);
   assert.equal(w.events.cut.length, 0);
   assert.equal(w.events.throw.length, 0);
-}));
+});
 
-test('a complete F tap on a held rock still cuts exactly once', () => withFlags(() => {
+test('a complete F tap on a held rock still cuts exactly once', () => {
   const w = world({ payloadType: 'asteroid' });
   w.latch();
   clickBetweenWorkerSteps(w);
@@ -190,18 +183,18 @@ test('a complete F tap on a held rock still cuts exactly once', () => withFlags(
   changed.state.player.tether.attachmentId += 1;
   changed.tick(5);
   assert.equal(changed.events.cut.length, 0, 'the synthesized release cannot cut a replacement line');
-}));
+});
 
-test('(c) a tap on an asteroid still cuts the line (non-throwable payloads are unchanged)', () => withFlags(() => {
+test('(c) a tap on an asteroid still cuts the line (non-throwable payloads are unchanged)', () => {
   const w = world({ payloadType: 'asteroid' });
   w.latch();
   clickAfter(w, 20, 5);
   assert.equal(w.events.throw.length, 0);
   assert.equal(w.events.cut.length, 1, 'the tap cut the rock loose');
   assert.equal(w.state.player.tether.active, false);
-}));
+});
 
-test('(d) holding F on a hostile reels in and leaves it attached on release', () => withFlags(() => {
+test('(d) holding F on a hostile reels in and leaves it attached on release', () => {
   const w = world();
   w.latch();
   w.tick(20);
@@ -212,10 +205,10 @@ test('(d) holding F on a hostile reels in and leaves it attached on release', ()
   assert.equal(w.events.throw.length, 0);
   assert.equal(w.events.cut.length, 0);
   assert.equal(w.events.selfSling.length, 0);
-}));
+});
 
 // Pilots hold W while swinging. A held reel must never turn a release click into nothing.
-test('(e) W held: a click on a held ship throws; a click on an anchor cuts', () => withFlags(() => {
+test('(e) W held: a click on a held ship throws; a click on an anchor cuts', () => {
   for (const kind of ['hostile', 'asteroid']) {
     for (const held of [3, 5, 8]) {
       const w = world({ payloadType: kind });
@@ -234,10 +227,10 @@ test('(e) W held: a click on a held ship throws; a click on an anchor cuts', () 
       }
     }
   }
-}));
+});
 
 // A hitch must never turn a quick tap into a hold: the press comes from the key event timestamps.
-test('(f) a 120 ms press delivered across a 200 ms frame hitch still throws (ship) or cuts (anchor)', () => withFlags(() => {
+test('(f) a 120 ms press delivered across a 200 ms frame hitch still throws (ship) or cuts (anchor)', () => {
   for (const kind of ['hostile', 'asteroid']) {
     const w = world({ payloadType: kind });
     w.latch();
@@ -252,4 +245,4 @@ test('(f) a 120 ms press delivered across a 200 ms frame hitch still throws (shi
       assert.equal(w.events.cut.length, 1, 'the click on the anchor cut it');
     }
   }
-}));
+});

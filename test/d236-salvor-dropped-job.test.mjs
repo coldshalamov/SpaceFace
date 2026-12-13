@@ -10,7 +10,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../src/data/sectorActivityPockets.js';
 import {
   CIVILIAN_MANIFEST_PAYLOAD_TYPE,
@@ -23,14 +22,7 @@ import { traffic } from '../src/systems/traffic.js';
 const SECTOR_ID = 'sector_test_salvor_dropped_job';
 const YARD_ID = 'station_test_scrap_yard_d236';
 
-const FLAG_PRIOR = {
-  enabled: MASSLINE2_FLAGS.enabled,
-  lootShards: MASSLINE2_FLAGS.lootShards,
-};
-
 function boot(seed = 47047) {
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
   const sim = createSimulation({
     seed,
     systems: [npcJobsRuntime, traffic, lootShards, saveSystem],
@@ -56,8 +48,6 @@ function boot(seed = 47047) {
   const trafficSys = sim.registry.get('traffic');
   const dispose = () => {
     sim.dispose();
-    MASSLINE2_FLAGS.enabled = FLAG_PRIOR.enabled;
-    MASSLINE2_FLAGS.lootShards = FLAG_PRIOR.lootShards;
   };
   return { sim, trafficSys, dispose };
 }

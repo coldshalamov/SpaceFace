@@ -4,7 +4,7 @@
 // actual yaw/thruster authority through the physics command membrane, never a hidden gyro.
 // The player ship never tumbles. RCS disruption is a named non-impulse exception with its
 // authored ~1.6 s drift semantics, still written here so there is one control owner.
-import { massline2Flag, combatFlag } from '../data/featureFlags.js';
+import { combatFlag } from '../data/featureFlags.js';
 import { WEAPONS } from '../data/weapons.js';
 import {
   ensurePhysicsBodySpec,
@@ -370,7 +370,7 @@ export const tumbleStates = {
 
   _onThrow(payload) {
     const state = this.state;
-    if (!massline2Flag('tumble') || !state) return;
+    if (!state) return;
     const victim = entityById(state, payload.payloadId);
     const deltaV = finite(payload.payloadSpeed);
     // Hull-burst overhaul slice A (`combat.tumbleFling`): the hull the player throws leaves the line
@@ -406,7 +406,6 @@ export const tumbleStates = {
       hitSide: numericParity(payload.payloadId) ? 1 : -1,
       dirX: Number.isFinite(payload.exitAngle) ? Math.cos(payload.exitAngle) : undefined,
       dirZ: Number.isFinite(payload.exitAngle) ? Math.sin(payload.exitAngle) : undefined,
-      requireMassline: true,
       provenance: Object.freeze({
         schemaVersion: 1,
         kind: 'massline',
@@ -421,7 +420,7 @@ export const tumbleStates = {
 
   _onWhipImpact(payload) {
     const state = this.state;
-    if (!massline2Flag('tumble') || !state) return;
+    if (!state) return;
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return;
     const victim = entityById(state, payload.victimId);
     const vel = payload && payload.vel;
@@ -445,7 +444,6 @@ export const tumbleStates = {
       leverArm,
       dirX: vel && Number.isFinite(vel.x) ? vel.x : undefined,
       dirZ: vel && Number.isFinite(vel.z) ? vel.z : undefined,
-      requireMassline: true,
       provenance: Object.freeze({
         schemaVersion: 1,
         kind: 'massline',
@@ -480,7 +478,6 @@ export const tumbleStates = {
       dirX: finite(payload.dirX),
       dirZ: finite(payload.dirZ),
       worldBody: payload.worldBody === true,
-      requireMassline: false,
       provenance: payload.provenance && typeof payload.provenance === 'object' ? payload.provenance : null,
     });
   },
@@ -545,7 +542,6 @@ export const tumbleStates = {
     this._clearQuietLatch();
     if (victim.id === state.playerId) return;
     if (victim.type !== 'ship' && victim.type !== 'drone') return;
-    if (input.requireMassline && !massline2Flag('tumble')) return;
     if (!input.requireMassline && !combatFlag('weaponImpulseConsequences')) return;
 
     const cruise = resolveGovernedCombatSpeed(victim, state, 0);

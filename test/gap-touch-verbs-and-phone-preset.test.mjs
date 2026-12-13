@@ -4,7 +4,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { applyFirstRunGraphicsPreset } from '../src/core/graphicsProfileBootstrap.js';
-import { MASSLINE2_FLAGS, PRODUCTION_FEATURES } from '../src/data/featureFlags.js';
 import { createTouch } from '../src/systems/touch.js';
 import { input } from '../src/systems/input.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
@@ -65,9 +64,6 @@ function flight(t) {
 }
 
 test('a faster flick on the held body queues a stronger impulse along the flick, capped at full launch', t => {
-  const saved = { ...MASSLINE2_FLAGS };
-  Object.assign(MASSLINE2_FLAGS, PRODUCTION_FEATURES.massline2);
-  t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
   const launch = elapsed => {
     const h = flight(t);
     h.state.player.tether = { active: true, targetId: h.rock.id, attachmentId: 4, phase: 'slack' };
@@ -113,9 +109,6 @@ test('two gun-side fingers place one real telekinesis box, cancellation leaves n
 });
 
 test('reset and relatch both reject an old finger release', t => {
-  const saved = { ...MASSLINE2_FLAGS };
-  Object.assign(MASSLINE2_FLAGS, PRODUCTION_FEATURES.massline2);
-  t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
   const h = flight(t);
   h.state.player.tether = { active: true, targetId: h.rock.id, attachmentId: 4, phase: 'slack' };
   for (const reset of [() => h.touch.mobile.model.reset(), () => { h.state.player.tether.attachmentId++; }]) {

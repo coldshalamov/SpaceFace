@@ -18,11 +18,9 @@ import { ATTACHMENT_DEFS, DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../src/data/com
 import { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } from '../src/core/sg02DynamicBodyOwner.js';
 import { kilnbackPhysicalBody } from '../src/data/kilnbackBody.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
-import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { buildSlotList, fittingsFromDefaultModules, fits, getDerivedStats } from '../src/systems/ships.js';
 import {
   tetherGameplay,
@@ -45,10 +43,8 @@ const HITCH = SHIPS.find((def) => def.id === 'ship_kestrel');
 test('Twin Bridle is a normal default-route fitting with a dedicated non-winch rope', () => {
   const fittings = fittingsFromDefaultModules('ship_drifter', [BRIDLE_MODULE.id]);
   const derived = getDerivedStats('ship_drifter', fittings, null);
-  const production = effectiveTetherPolicy(STANDARD, { data: { derived } }, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, {
-    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadTwinBridle: false },
-  });
+  const production = effectiveTetherPolicy(STANDARD, { data: { derived } });
+  const bare = effectiveTetherPolicy(STANDARD, { data: { derived: getDerivedStats('ship_drifter', [], null) } });
   const tech = TECH_NODES.find((node) => node.id === BRIDLE_MODULE.requiresTech);
 
   assert.ok(BRIDLE_DEF);
@@ -57,11 +53,10 @@ test('Twin Bridle is a normal default-route fitting with a dedicated non-winch r
   assert.ok(fittings.includes(BRIDLE_MODULE.id));
   assert.ok(tech.unlocks.modules.includes(BRIDLE_MODULE.id));
   assert.equal(derived.masslineHeadId, TWIN_BRIDLE_HEAD_ID);
-  assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadTwinBridle, true);
   assert.equal(production.headId, TWIN_BRIDLE_HEAD_ID);
   assert.deepEqual(production.spring, STANDARD.spring,
     'a defensive ordinary latch cannot turn the player ship into a bridle endpoint');
-  assert.equal(legacy.headId, undefined);
+  assert.equal(bare.headId, undefined, 'a bare ship has no specialist head');
   assert.match(statSnippet(BRIDLE_MODULE), /two-endpoint world tether/i);
 });
 
@@ -133,9 +128,6 @@ test('two public Massline presses create exactly one A-to-B rope and never write
 });
 
 test('two lights bridled within 3s of the first latch both lose the helm for a B11 second', (t) => {
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previous; });
 
   assert.ok(TWIN_BRIDLE_SETUP_S <= 2, `the bolas is a throw, setup is ${TWIN_BRIDLE_SETUP_S}s`);
 
@@ -270,8 +262,6 @@ test('a specialist cuts a player bridle and a heavy NPC takes the throw', () => 
   for (const id of ['brood_tendril', 'casket_worm', 'enemy_iron_kraken', 'enemy_iron_kraken_colossus']) {
     const heavyDef = ENEMY_TYPES.find((row) => row.id === id);
     const QUEEN = ENEMY_TYPES.find((row) => row.id === 'brood_queen');
-    const previousImpulse = COMBAT_FLAGS.weaponImpulseConsequences;
-    COMBAT_FLAGS.weaponImpulseConsequences = true;
     assert.equal(QUEEN.mass, 520, 'the Queen stays heavier than the Anchor she inherits the proof from');
     // Each hull sits below the Anchor mass, so it is proven at its own live mass through the
     // same live owners: a hull bridled against a 16 kg light keeps the helm (its catch
@@ -357,7 +347,6 @@ test('a specialist cuts a player bridle and a heavy NPC takes the throw', () => 
         `the ${heavyDef.name} share must sit under the hitstun floor at its own mass, got ${heavyLaw.durationS}s`);
     } finally {
       heavyTumble.destroy();
-      COMBAT_FLAGS.weaponImpulseConsequences = previousImpulse;
     }
   }
 
@@ -458,7 +447,7 @@ test('a specialist cuts a player bridle and a heavy NPC takes the throw', () => 
 test('the live 180-mass Kilnback accepts a real native bridle and its own inverse-mass catch law', async () => {
   const def = ENEMY_TYPES.find(row => row.id === 'kilnback'); assert.ok(def);
   const h = harness(), native = await createSg02DynamicBodyOwner({ publishTelemetry: false });
-  const previous = COMBAT_FLAGS.weaponImpulseConsequences; COMBAT_FLAGS.weaponImpulseConsequences = true;
+
   let tumble;
   try {
     h.source.mass = 16; h.source.physicsBody = { dynamic: true, shape: 'ball', radius: 8, mass: 16 };
@@ -493,7 +482,7 @@ test('the live 180-mass Kilnback accepts a real native bridle and its own invers
     for (let i = 0; i < 12; i++) native.step(DT, h.state.tick + i);
     assert.ok(Number.isFinite(tug.vel.x));
     assert.notEqual(tug.vel.x, 0, 'native momentum moves the admitted furnace and supplies burnback counterplay');
-  } finally { tumble?.destroy(); native.dispose(); COMBAT_FLAGS.weaponImpulseConsequences = previous; }
+  } finally { tumble?.destroy(); native.dispose(); }
 });
 
 test('unused system is hash-inert and the HUD names a non-reel A/B linked state', () => {
@@ -571,7 +560,6 @@ function harness(options = {}) {
       actions: {},
       tetherMode: null,
     },
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: 'sector_test' },
     entities,
     entityList: [...entities.values()],

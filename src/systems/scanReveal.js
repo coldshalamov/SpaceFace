@@ -778,7 +778,6 @@ function capabilityLesson(state, entity) {
     {
       derived: playerDerived(state),
       fittings: playerFittings(state),
-      features: state.runtime && state.runtime.features,
     },
     needSpec,
   );

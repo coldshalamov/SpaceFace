@@ -114,10 +114,6 @@ test('split wings preserve a distant fading cloak track in the original order', 
   const sim = makeSim();
   t.after(() => sim.dispose());
   const state = sim.state;
-  state.runtime = {
-    ...state.runtime,
-    features: { ...state.runtime?.features, massline2: { enabled: true, cloak: true } },
-  };
   const a1 = observer(sim, 0, 0);
   const a2 = observer(sim, 0, 10);
   const b1 = observer(sim, 20000, 0);

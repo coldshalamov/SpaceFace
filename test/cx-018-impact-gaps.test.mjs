@@ -8,7 +8,6 @@ import { readFileSync } from 'node:fs';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createRunState } from '../src/core/runState.js';
-import { COMBAT_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { combat } from '../src/systems/combat.js';
@@ -42,19 +41,6 @@ import { syncHullHitFlash } from '../src/render/hullHitFlash.js';
 import { createHitFlashBook, HIT_FLASH_S } from '../src/render/vfx/bodyHitRead.js';
 
 const DT = 1 / 60;
-
-function withMasslineFlags(fn) {
-  const savedM = { ...MASSLINE2_FLAGS };
-  const savedC = { ...COMBAT_FLAGS };
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true, impactDamage: true });
-  Object.assign(COMBAT_FLAGS, { whipDamage: true });
-  try {
-    return fn();
-  } finally {
-    Object.assign(MASSLINE2_FLAGS, savedM);
-    Object.assign(COMBAT_FLAGS, savedC);
-  }
-}
 
 function makeSwarmRig() {
   const state = createGameState(1818);
@@ -195,7 +181,7 @@ function makeSwarmRig() {
   };
 }
 
-test('CX-018 Gap 2: gun-killed Wasp leaves a latchable, throwable hulk within 1 step that delivers crushing damage', () => withMasslineFlags(() => {
+test('CX-018 Gap 2: gun-killed Wasp leaves a latchable, throwable hulk within 1 step that delivers crushing damage', () => {
   const rig = makeSwarmRig();
   try {
     const wasp1 = rig.spawnEntity({
@@ -315,12 +301,11 @@ test('CX-018 Gap 2: gun-killed Wasp leaves a latchable, throwable hulk within 1 
   } finally {
     rig.destroy();
   }
-}));
+});
 
-test('CX-018 Gap 3: one thrown body killing two Wasps inside 0.6 s announces Pile-up 2 and chains as Thrown', () => withMasslineFlags(() => {
+test('CX-018 Gap 3: one thrown body killing two Wasps inside 0.6 s announces Pile-up 2 and chains as Thrown', () => {
   // R13-1: hull-on-hull whip kills are the collision owner's crumple verdict, so this rig runs
-  // the consequence path for real (withMasslineFlags already restores every flag afterwards).
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
+  // the consequence path for real.
   const rig = makeSwarmRig();
   try {
     const ammo = rig.spawnEntity({
@@ -414,7 +399,7 @@ test('CX-018 Gap 3: one thrown body killing two Wasps inside 0.6 s announces Pil
   } finally {
     rig.destroy();
   }
-}));
+});
 
 test('CX-018 Gap 3: ui-bench-overlays reads multi-kill word from swarmJuice.js (no hardcoded DOUBLE KILL)', () => {
   const src = readFileSync(new URL('../tools/ui-bench-overlays.js', import.meta.url), 'utf8');

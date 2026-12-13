@@ -4,7 +4,6 @@
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { traffic } from '../src/systems/traffic.js';
 import { onboarding } from '../src/systems/onboarding.js';
@@ -15,17 +14,7 @@ const HELIOS_ID = 'sector_helios_prime';
 const HELIOS = SECTORS.find((sector) => sector.id === HELIOS_ID);
 assert(HELIOS, 'Helios sector fixture exists');
 
-const savedFlags = {
-  enabled: MASSLINE2_FLAGS.enabled,
-  hitchhiking: MASSLINE2_FLAGS.hitchhiking,
-  throw: MASSLINE2_FLAGS.throw,
-  jettisonImpulse: MASSLINE2_FLAGS.jettisonImpulse,
-};
-
-function boot({ seed = 47, hitchhiking = true, withTraffic = true } = {}) {
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.hitchhiking = hitchhiking;
-  MASSLINE2_FLAGS.throw = false;
+function boot({ seed = 47, withTraffic = true } = {}) {
   const sim = createSimulation({ seed, systems: withTraffic ? [traffic, onboarding] : [onboarding] });
   const { state, bus } = sim;
   state.mode = 'flight';
@@ -63,9 +52,9 @@ function expressOf(state) {
   return rec ? { rec, entity: state.entities.get(rec.id) } : null;
 }
 
-try {
-  // Flag-on default play: a core route always exposes one rare, readable express hitch target.
-  const live = boot({ hitchhiking: true });
+{
+  // Default play: a core route always exposes one rare, readable express hitch target.
+  const live = boot();
   const express = expressOf(live.state);
   assert(express && express.entity && express.entity.alive, 'Helios exposes an express traffic role');
   assert.equal(express.entity.team, 2, 'express remains neutral team 2');
@@ -126,8 +115,7 @@ try {
   // must stay dead, and an ordinary follow-up latch emits no hitch repeat. Other once-per-profile
   // lessons (e.g. masslineBrace on a heavy hull) may share the event — each is its own lesson.
   {
-    const h = boot({ hitchhiking: true });
-    MASSLINE2_FLAGS.throw = true;
+    const h = boot();
     const ex = expressOf(h.state);
     const normal = h.state.traffic.freighters.find((item) => item.role !== 'express');
     h.bus.emit('tether:latched', { targetId: ex.entity.id });
@@ -140,44 +128,18 @@ try {
   }
 
   // Same seed => same reachable service and route metadata.
-  const repeat = boot({ hitchhiking: true });
+  const repeat = boot();
   const repeatExpress = expressOf(repeat.state);
   assert(repeatExpress, 'repeat boot exposes express traffic');
   assert.equal(repeatExpress.entity.data.worldRecordId, express.entity.data.worldRecordId,
     'express durable identity is deterministic');
   assert.deepEqual(repeatExpress.entity.data.itinerary, itinerary, 'express route is deterministic');
 
-  // Flag-off is inert at call time: ambient picks mint no express, the authored courier still
-  // sails as an ordinary named courier (her presence is fiction, not the mechanic), and no hull
-  // carries the hitch affordance, boosted transit, or hint.
-  const dark = boot({ hitchhiking: false });
-  const ambientExpress = (dark.state.traffic.freighters || [])
-    .filter((item) => item.role === 'express')
-    .map((item) => ({ rec: item, entity: dark.state.entities.get(item.id) }));
-  assert.ok(ambientExpress.length <= 1, 'flag-off traffic mix has at most the authored courier');
-  for (const { entity } of ambientExpress) {
-    assert.notEqual(entity.data.hitchable, true, 'flag-off express carries no hitchable mark');
-    assert.notEqual(entity.data.itinerary && entity.data.itinerary.kind, 'express_hitch_route',
-      'flag-off express carries no hitch route itinerary');
-    assert.doesNotMatch(String(entity.data.scanLabel || ''), /HITCH/i,
-      'flag-off express label does not advertise hitching');
-  }
-  const fallback = dark.state.traffic.freighters[0];
-  const fallbackEntity = dark.state.entities.get(fallback.id);
-  fallback.role = 'express';
-  fallbackEntity.data.trafficRole = 'express';
-  fallbackEntity.data.itinerary = itinerary;
-  dark.sim.runTicks(3);
-  assert.equal(fallbackEntity.data.intent.boost, false, 'flag-off saved express uses ordinary non-boost transit');
-  dark.bus.emit('tether:latched', { targetId: fallbackEntity.id });
-  assert.equal(dark.state.player.hints.masslineHitchhiking, undefined, 'flag-off express latch has no hint');
-
   // INF-062 — the latch lesson is taught by failure, not by the retired first-latch bark:
   // three consecutive genuine latch denials earn ONE contextual hint naming the block, a
-  // clean latch resets the streak, player.hints keeps it once-only, and the flag gates it.
+  // clean latch resets the streak, player.hints keeps it once-only,.
   {
     const h = boot({ withTraffic: false });
-    MASSLINE2_FLAGS.throw = true;
     h.bus.emit('tether:latchDenied', { reason: 'protected' });
     h.bus.emit('tether:latchDenied', { reason: 'protected' });
     assert.equal(h.firstUse.filter((hint) => hint.verbId === 'masslineLatchDenied').length, 0,
@@ -194,7 +156,6 @@ try {
   }
   {
     const h = boot({ withTraffic: false });
-    MASSLINE2_FLAGS.throw = true;
     h.bus.emit('tether:latchDenied', { reason: 'cooldown' });
     h.bus.emit('tether:latchDenied', { reason: 'cooldown' });
     h.bus.emit('tether:latched', { targetId: h.stationA.id });
@@ -202,18 +163,10 @@ try {
     assert.equal(h.firstUse.filter((hint) => hint.verbId === 'masslineLatchDenied').length, 0,
       'a clean latch resets the denial streak');
   }
-  {
-    const h = boot({ withTraffic: false });
-    for (let i = 0; i < 4; i++) h.bus.emit('tether:latchDenied', { reason: 'blocked' });
-    assert.equal(h.firstUse.filter((hint) => hint.verbId === 'masslineLatchDenied').length, 0,
-      'flag-off latch denials earn no lesson');
-  }
 
-  // Advanced physics verbs each get one terse, flag-gated, persistent lesson.
+  // Advanced physics verbs each get one terse, persistent lesson.
   {
     const h = boot({ withTraffic: false });
-    MASSLINE2_FLAGS.throw = true;
-    MASSLINE2_FLAGS.jettisonImpulse = true;
     h.bus.emit('massline:selfSling', { anchorId: 77, bonusDv: 32 });
     h.bus.emit('massline:selfSling', { anchorId: 77, bonusDv: 32 });
     // TEACH-01 — the drop-kick lesson must be earned at cruise speed: a parked dump teaches
@@ -232,20 +185,6 @@ try {
     assert.equal(h.firstUse.filter((hint) => hint.verbId === 'masslineJettisonImpulse').length, 1,
       'jettison event emits one lesson');
   }
-  {
-    const h = boot({ withTraffic: false });
-    MASSLINE2_FLAGS.throw = false;
-    MASSLINE2_FLAGS.jettisonImpulse = false;
-    h.bus.emit('massline:selfSling', {});
-    h.bus.emit('cargo:jettisoned', {});
-    assert.equal(h.state.player.hints.masslineSelfSling, undefined, 'flag-off self-sling stays silent');
-    assert.equal(h.state.player.hints.masslineJettisonImpulse, undefined, 'flag-off jettison stays silent');
-  }
 
-  console.log('[check-massline-hitchhiking] PASS — express route is fast, neutral, durable, deterministic, flag-safe, and taught once');
-} finally {
-  MASSLINE2_FLAGS.enabled = savedFlags.enabled;
-  MASSLINE2_FLAGS.hitchhiking = savedFlags.hitchhiking;
-  MASSLINE2_FLAGS.throw = savedFlags.throw;
-  MASSLINE2_FLAGS.jettisonImpulse = savedFlags.jettisonImpulse;
+  console.log('[check-massline-hitchhiking] PASS — express route is fast, neutral, durable, deterministic, and taught once');
 }

@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { masslineHud, tetherCueRead } from '../src/ui/masslineHud.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { setPromptDevice } from '../src/ui/bindings.js';
 
 function fakeDocument() {
@@ -71,18 +70,13 @@ test('tetherCueRead: only a live sever is cut-free; grades, breaks and expiry re
 });
 
 test('held cue progresses latched → throw-ready → cut-free on the live binding per device', (t) => {
-  const prevFlags = { enabled: MASSLINE2_FLAGS.enabled, throw: MASSLINE2_FLAGS.throw };
   const prevDoc = globalThis.document, prevWin = globalThis.window;
   const document = fakeDocument();
   globalThis.document = document;
   globalThis.window = { innerWidth: 1280, innerHeight: 720 };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
   setPromptDevice('kbm');
   t.after(() => {
     setPromptDevice('kbm');
-    MASSLINE2_FLAGS.enabled = prevFlags.enabled;
-    MASSLINE2_FLAGS.throw = prevFlags.throw;
     if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
   });

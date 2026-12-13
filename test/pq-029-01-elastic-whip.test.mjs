@@ -12,7 +12,6 @@ import { mulberry32 } from '../src/core/rng.js';
 import { getPropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { SHIPS } from '../src/data/ships.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   ELASTIC_WHIP_HEAD_ID,
   ELASTIC_WHIP_SPRING_K,
@@ -114,7 +113,7 @@ test('a stored whip snap on seed 29010 moves a light hostile >= 40% of Wasp crui
   const STANDARD = ATTACHMENT_DEFS.find((d) => d.id === 'tether_standard');
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: ELASTIC_WHIP_HEAD_ID } },
-  }, PRODUCTION_FEATURES);
+  });
   assert.equal(policy.headId, ELASTIC_WHIP_HEAD_ID);
 
   const owner = makeBody('whip-owner', 0, 0, -105, 0, DRIFTER.mass, 'ship');
@@ -181,7 +180,7 @@ test('a slack whip cut spends nothing and is not a gun', async () => {
   const STANDARD = ATTACHMENT_DEFS.find((d) => d.id === 'tether_standard');
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: ELASTIC_WHIP_HEAD_ID } },
-  }, PRODUCTION_FEATURES);
+  });
   const owner = makeBody('slack-owner', 0, 0, 0, 0, DRIFTER.mass, 'ship');
   const wasp = makeBody('slack-wasp', 80, 0, 0, 0, 16, 'ship');
   const runtime = await createSg02DynamicBodyOwner({ fixedDt: DT, quantum: 1e-5, mode: 'rapier-dynamic' });

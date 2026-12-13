@@ -37,7 +37,6 @@ import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { SURVIVAL_LIVE_CIRCUIT_ARENAS } from '../src/data/survivalWaves.js';
 import { ARENA_LAWS } from '../src/data/survivalArenas.js';
 import { adventureMaterialFor, environmentMaterialOf } from '../src/data/environmentMaterials.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { RESCUE_PROOF_SEED } from '../src/onboarding/rescueOpening.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { heat } from '../src/systems/heat.js';
@@ -299,9 +298,6 @@ test('FIX-03: Adventure keeps its crystal — the hold-out is Swarm-only', () =>
 // ══ Part 2 — beat 4 cannot stick ═════════════════════════════════════════════════════
 
 test('the swing objective follows a live latch and returns to the rock after a break', (t) => {
-  const { enabled, throw: throwEnabled } = MASSLINE2_FLAGS;
-  t.after(() => Object.assign(MASSLINE2_FLAGS, { enabled, throw: throwEnabled }));
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
   const h = bootRail();
   h.state.input.promptDevice = 'keyboard';
   h.state.settings.controls.bindings = { tether: ['KeyQ'] };

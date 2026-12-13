@@ -78,7 +78,6 @@ function createHarness({
     },
     render: { scene },
     massline2: throwState ? { throw: throwState } : {},
-    runtime: { features: { massline2: { enabled: true } } },
     input: {
       aimWorld: { x: target.pos.x, z: target.pos.z },
       aimIntentActive: false,

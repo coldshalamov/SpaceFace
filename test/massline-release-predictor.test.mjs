@@ -5,7 +5,6 @@ import test from 'node:test';
 import * as fireControl from '../src/combat/tetherFireControl.js';
 import { createGameState } from '../src/core/gameState.js';
 import { PROFILE_SETTINGS_KEY } from '../src/core/graphicsProfileBootstrap.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { save } from '../src/save/saveSystem.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
 import * as cameraModule from '../src/render/camera.js';
@@ -99,7 +98,7 @@ test('PQ-006 predictor resamples immediately when the armed release identity cha
 });
 
 test('PQ-006 Arm, HUD mirror, and release validation consume the same current-contact decision', () => {
-  withMasslineFlags(() => {
+  withThrowSystem(() => {
     const harness = makeThrowHarness({ assist: 'arm', aimAngle: 0.03, omega: 0.9 });
     masslineThrow.init(harness.ctx);
 
@@ -145,7 +144,7 @@ test('PQ-006 Arm, HUD mirror, and release validation consume the same current-co
 });
 
 test('PQ-029 Snap may time the cut but never steers the payload exit', () => {
-  withMasslineFlags(() => {
+  withThrowSystem(() => {
     const harness = makeThrowHarness({ assist: 'snap', aimAngle: -0.05, omega: 0.9 });
     const earnedExit = { ...harness.payload.vel };
     masslineThrow.init(harness.ctx);
@@ -182,7 +181,7 @@ test('PQ-029 Snap may time the cut but never steers the payload exit', () => {
 });
 
 test('PQ-006 coordinate waypoints retain a world target for the self-sling HUD', () => {
-  withMasslineFlags(() => {
+  withThrowSystem(() => {
     const player = {
       id: 1, type: 'ship', alive: true, mass: 20, radius: 8,
       pos: { x: 0, z: 0 }, vel: { x: 0, z: 100 },
@@ -335,7 +334,7 @@ test('PQ-006 corrupt release-assist profile values fail closed to Snap', () => {
 });
 
 test('PQ-006/CADENCE self-sling keeps earned-speed provenance with an EMPTY impulse ledger', () => {
-  withMasslineFlags(() => {
+  withThrowSystem(() => {
     const player = {
       id: 1, type: 'ship', alive: true, mass: 20, radius: 8,
       pos: { x: 0, z: 0 }, vel: { x: 100, z: 0 },
@@ -626,13 +625,10 @@ function withLocalStorage(fn) {
   }
 }
 
-function withMasslineFlags(fn) {
-  const saved = { ...MASSLINE2_FLAGS };
-  for (const key of Object.keys(MASSLINE2_FLAGS)) MASSLINE2_FLAGS[key] = true;
+function withThrowSystem(fn) {
   try {
     fn();
   } finally {
-    Object.assign(MASSLINE2_FLAGS, saved);
     masslineThrow.destroy();
   }
 }
@@ -644,7 +640,7 @@ function withMasslineFlags(fn) {
 // reports valid:true + onSolution:false (the aimed miss the missed-window cue may speak).
 
 test('RELEASE-TRUTH: an untargeted RMB throw reports a neutral receipt (valid:false)', () => {
-  withMasslineFlags(() => {
+  withThrowSystem(() => {
     const h = makeThrowHarness({ assist: 'snap', aimAngle: Math.PI / 2, omega: 0.4 });
     h.state.player.targetId = null; // no selection, no waypoint, no pointer aim -> untargeted
     masslineThrow.init(h.ctx);
@@ -668,7 +664,7 @@ test('RELEASE-TRUTH: an untargeted RMB throw reports a neutral receipt (valid:fa
 });
 
 test('RELEASE-TRUTH: a taut untargeted F-cut reports a neutral self-sling receipt', () => {
-  withMasslineFlags(() => {
+  withThrowSystem(() => {
     const player = {
       id: 1, type: 'ship', alive: true, mass: 20, radius: 8,
       pos: { x: 0, z: 0 }, vel: { x: 100, z: 0 },
@@ -712,7 +708,7 @@ test('RELEASE-TRUTH: a taut untargeted F-cut reports a neutral self-sling receip
 });
 
 test('RELEASE-TRUTH: an aimed off-window throw keeps the valid aimed-miss receipt', () => {
-  withMasslineFlags(() => {
+  withThrowSystem(() => {
     // Aim 90° off the throw heading: a real, valid solution exists but the release is not on
     // it — the aimed miss the missed-window cue is FOR.
     const h = makeThrowHarness({ assist: 'snap', aimAngle: Math.PI / 2, omega: 0.4 });

@@ -14,7 +14,6 @@ import { resolveCollisionConsequence } from '../src/combat/impulseKernel.js';
 import { stepAnchorRelativeOrbitAssist } from '../src/core/flight/orbitAssist.js';
 import { createSimulation } from '../src/core/sim.js';
 import { COMMODITIES } from '../src/data/commodities.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { MODULES } from '../src/data/modules.js';
 import { TEAM_FALLBACK_PALETTES } from '../src/data/palettes.js';
 import { SECTOR_VISUAL_PROFILES } from '../src/data/sectorVisualProfiles.js';
@@ -430,79 +429,68 @@ test('U9: velocity language starts long luminous wakes; ribbon trail rebuild sta
 
 // ── U10 reward fountain + scan RP ────────────────────────────────────────────
 test('U10: kill shard EV is substantial; Sensor Array L scanRpBonus is wired through missions', () => {
-  const priorLoot = {
-    enabled: MASSLINE2_FLAGS.enabled,
-    lootShards: MASSLINE2_FLAGS.lootShards,
+  const victim = { id: 77, type: 'ship', data: { worldRecordId: 'wr_test_hostile_1' } };
+  const items = lootShardItemsFor(47, victim);
+  const ev = lootShardBasePriceEv(items, COMMODITY_PRICE);
+  assert.ok(ev >= 800,
+    `hostile kill shard EV must feel like a fountain (got ~${ev}cr basePrice)`);
+  assert.ok(items.some((i) => i.commodityId === 'cmdty_alloys'),
+    'shard burst includes refined alloys, not only scrap pocket change');
+
+  const sensor = MODULES.find((m) => m.id === 'mod_sensor_array_l');
+  assert.ok(sensor?.mods?.scanRpBonus > 0, 'Sensor Array L declares numeric scanRpBonus');
+
+  const drops = [];
+  const bus = {
+    _h: Object.create(null),
+    on(evt, fn) {
+      (this._h[evt] = this._h[evt] || []).push(fn);
+      return () => {};
+    },
+    emit(evt, p) {
+      for (const fn of this._h[evt] || []) fn(p);
+    },
   };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  try {
-    const victim = { id: 77, type: 'ship', data: { worldRecordId: 'wr_test_hostile_1' } };
-    const items = lootShardItemsFor(47, victim);
-    const ev = lootShardBasePriceEv(items, COMMODITY_PRICE);
-    assert.ok(ev >= 800,
-      `hostile kill shard EV must feel like a fountain (got ~${ev}cr basePrice)`);
-    assert.ok(items.some((i) => i.commodityId === 'cmdty_alloys'),
-      'shard burst includes refined alloys, not only scrap pocket change');
+  const state = {
+    playerId: 1,
+    meta: { seed: 47 },
+    entities: new Map([
+      [1, {
+        id: 1, team: 0, type: 'ship', pos: { x: 0, z: 0 },
+        data: { fittings: ['mod_sensor_array_l'] },
+      }],
+      [2, {
+        id: 2, team: 1, type: 'ship', pos: { x: 10, z: 0 },
+        data: { worldRecordId: 'wr_hostile_2' },
+      }],
+    ]),
+    player: { researchPoints: 0 },
+    missions: { active: [], boards: {}, boardOffers: [] },
+    world: { currentSectorId: 'sector_ceres_belt' },
+    story: { beatIndex: 0 },
+  };
+  lootShards.init({ state, bus });
+  bus.on('loot:drop', (p) => drops.push(p));
+  bus.emit('entity:killed', {
+    id: 2,
+    killerId: 1,
+    type: 'ship',
+    targetHostileToPlayer: true,
+  });
+  assert.ok(drops.length >= 1, 'hostile kill emits immediate magnetized loot:drop burst');
+  assert.ok((drops[0].items || []).length >= 3, 'burst carries multiple pickups');
 
-    const sensor = MODULES.find((m) => m.id === 'mod_sensor_array_l');
-    assert.ok(sensor?.mods?.scanRpBonus > 0, 'Sensor Array L declares numeric scanRpBonus');
-
-    const drops = [];
-    const bus = {
-      _h: Object.create(null),
-      on(evt, fn) {
-        (this._h[evt] = this._h[evt] || []).push(fn);
-        return () => {};
-      },
-      emit(evt, p) {
-        for (const fn of this._h[evt] || []) fn(p);
-      },
-    };
-    const state = {
-      playerId: 1,
-      meta: { seed: 47 },
-      entities: new Map([
-        [1, {
-          id: 1, team: 0, type: 'ship', pos: { x: 0, z: 0 },
-          data: { fittings: ['mod_sensor_array_l'] },
-        }],
-        [2, {
-          id: 2, team: 1, type: 'ship', pos: { x: 10, z: 0 },
-          data: { worldRecordId: 'wr_hostile_2' },
-        }],
-      ]),
-      player: { researchPoints: 0 },
-      missions: { active: [], boards: {}, boardOffers: [] },
-      world: { currentSectorId: 'sector_ceres_belt' },
-      story: { beatIndex: 0 },
-    };
-    lootShards.init({ state, bus });
-    bus.on('loot:drop', (p) => drops.push(p));
-    bus.emit('entity:killed', {
-      id: 2,
-      killerId: 1,
-      type: 'ship',
-      targetHostileToPlayer: true,
-    });
-    assert.ok(drops.length >= 1, 'hostile kill emits immediate magnetized loot:drop burst');
-    assert.ok((drops[0].items || []).length >= 3, 'burst carries multiple pickups');
-
-    const missionSys = Object.create(missions);
-    missionSys.init({ state, bus, helpers: {} });
-    const before = state.player.researchPoints || 0;
-    bus.emit('scan:completed', {
-      targetId: null,
-      sectorId: 'sector_ceres_belt',
-      found: { asteroids: 2, wrecks: 0, anomalies: 0 },
-      signalCount: 0,
-    });
-    assert.ok((state.player.researchPoints || 0) > before,
-      'fitted scanRpBonus grants research points on a productive freeflight scan pulse');
-  } finally {
-    MASSLINE2_FLAGS.enabled = priorLoot.enabled;
-    MASSLINE2_FLAGS.lootShards = priorLoot.lootShards;
-  }
+  const missionSys = Object.create(missions);
+  missionSys.init({ state, bus, helpers: {} });
+  const before = state.player.researchPoints || 0;
+  bus.emit('scan:completed', {
+    targetId: null,
+    sectorId: 'sector_ceres_belt',
+    found: { asteroids: 2, wrecks: 0, anomalies: 0 },
+    signalCount: 0,
+  });
+  assert.ok((state.player.researchPoints || 0) > before,
+    'fitted scanRpBonus grants research points on a productive freeflight scan pulse');
 });
 
 /**
@@ -510,15 +498,9 @@ test('U10: kill shard EV is substantial; Sensor Array L scanRpBonus is wired thr
  * Drives shipped seams in a single sim — not a hardcoded ID table.
  */
 test('portfolio composition: continuous freeflight situation exercises ≥5 units together', () => {
-  const prior = {
-    enabled: MASSLINE2_FLAGS.enabled,
-    lootShards: MASSLINE2_FLAGS.lootShards,
-  };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
 
   const observed = new Set();
-  try {
+  {
     const SECTOR_ID = 'sector_tethys_junction';
     const ENCOUNTER_ID = 'vision10x:composition';
     const ANCHOR = { x: 6200, z: 4800 };
@@ -697,9 +679,6 @@ test('portfolio composition: continuous freeflight situation exercises ≥5 unit
     observed.add('U9');
 
     sim.dispose();
-  } finally {
-    MASSLINE2_FLAGS.enabled = prior.enabled;
-    MASSLINE2_FLAGS.lootShards = prior.lootShards;
   }
 
   // ≥ half of the ten units must co-occur in this one continuous situation.

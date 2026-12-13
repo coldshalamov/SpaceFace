@@ -43,7 +43,7 @@ import {
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
 import { isHostileToPlayer } from './scanner.js';
 import { captureEntitySelection, resolveEntitySelection } from '../ui/sim/stableSelection.js';
-import { combatFlag, massline2Flag } from '../data/featureFlags.js';
+import { combatFlag } from '../data/featureFlags.js';
 import { isMassSeedTetherEligible, massSeedLatchPreview } from './massSeed.js';
 import { specialistPlanByEnemyId } from '../ai/specialistPlans.js';
 import { lineSweepContact } from './masslineImpacts.js';
@@ -583,9 +583,7 @@ export const tetherGameplay = {
       this.bus.emit('tether:latchDenied', { reason: 'spool_out', ...lineActionFields });
       return;
     }
-    const twinBridleFlag = massline2Flag('masslineHeadTwinBridle', state.runtime && state.runtime.features);
-    const bridleHeadActive = twinBridleFlag
-      && player.data?.derived?.masslineHeadId === TWIN_BRIDLE_HEAD_ID;
+    const bridleHeadActive = player.data?.derived?.masslineHeadId === TWIN_BRIDLE_HEAD_ID;
     const remoteBridleActive = state.player?.remoteMassline?.active
       && state.player.remoteMassline.kind === TWIN_BRIDLE_HEAD_ID;
     if (bridleHeadActive || this._bridleSetup || this._bridleActive || remoteBridleActive) {
@@ -593,8 +591,7 @@ export const tetherGameplay = {
       this._handleTwinBridle(attachments, kernel, state, player, now, wantsLatch, masslineCommand, bridleHeadActive);
       return;
     }
-    const snareHeadActive = player.data?.derived?.masslineHeadId === 'transverse_snare'
-      && massline2Flag('masslineHeadTransverseSnare', state.runtime && state.runtime.features);
+    const snareHeadActive = player.data?.derived?.masslineHeadId === 'transverse_snare';
     const remoteSnareActive = state.player?.remoteMassline?.active
       && state.player.remoteMassline.kind === 'transverse_snare';
     if (snareHeadActive || remoteSnareActive) {
@@ -2115,7 +2112,6 @@ export const tetherGameplay = {
   _tautMonofilamentBlade(attachments, state, player) {
     this._monofilamentMass = null;
     if (!this._active || !player || !player.pos || !attachments) return null;
-    if (!massline2Flag('masslineHeadMonofilamentSweep', state.runtime && state.runtime.features)) return null;
     const blade = attachments.get(this._active.attachmentId);
     if (!blade || blade.state !== 'active') return null;
     const headId = blade.tetherPolicy && blade.tetherPolicy.headId
@@ -2226,7 +2222,6 @@ export const tetherGameplay = {
   // Hitch cannot fit the M module; the specialist plan is the head. Slack does not cut.
   _cutPlayerLinesWithHostileSweep(attachments, state, player) {
     if (!player || !player.pos || !attachments) return;
-    if (!massline2Flag('masslineHeadMonofilamentSweep', state.runtime && state.runtime.features)) return;
     const byId = state.combat && state.combat.attachments && state.combat.attachments.byId;
     if (!byId || typeof byId !== 'object') return;
     const playerId = state.playerId;

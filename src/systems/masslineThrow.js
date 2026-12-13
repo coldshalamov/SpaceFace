@@ -11,11 +11,9 @@
 // a snap load, or a stamina bar.
 //
 // Runs AFTER tetherGameplay/masslineTelemetry/masslineImpacts in UPDATE_ORDER so it reads settled
-// tether state. NOT in the sf-sim curated harness; every behavioral path is additionally gated on
-// massline2Flag('throw') so headless contract checks see a no-op. Writes ONLY its own
+// tether state. Writes only its own
 // state.massline2.throw subtree (outside the sim-snapshot whitelist and the save schema) and cuts
 // the attachment through the same service tetherGameplay uses. The cut itself adds no free speed.
-import { massline2Flag } from '../data/featureFlags.js';
 import { MASSIVE_ANCHOR_MIN_MASS } from '../combat/masslineTargetScoring.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -267,7 +265,7 @@ export const masslineThrow = {
     const throwWindows = throwAssistFor(state);
     const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
     const tether = state.player && state.player.tether;
-    if (!massline2Flag('throw') || state.mode !== 'flight' || !player || !player.alive
+    if (state.mode !== 'flight' || !player || !player.alive
         || !tether || !tether.active || tether.targetId == null) {
       this._resetCadenceThrow(state);
       return;
@@ -1037,7 +1035,7 @@ export const masslineThrow = {
   // swing earned, and physics alone decides what it meets.
   _onManualCut(payload = {}) {
     const state = this.state;
-    if (!massline2Flag('throw') || !state || state.mode !== 'flight') return;
+    if (!state || state.mode !== 'flight') return;
     if (!this._swing) return;
     const player = state.entities && state.entities.get && state.entities.get(state.playerId);
     if (!player || !player.alive || !player.vel) return;

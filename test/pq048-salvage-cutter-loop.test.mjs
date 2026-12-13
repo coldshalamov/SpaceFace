@@ -10,7 +10,6 @@ import {
   createContactHailResponse,
   livingWorkStatusText,
 } from '../src/data/contactHail.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { save as saveSystem } from '../src/save/saveSystem.js';
 import { economy } from '../src/systems/economy.js';
 import { mining } from '../src/systems/mining.js';
@@ -38,7 +37,6 @@ const FORGE_ID = 'station_forge';
 const SOURCE_KEY = VESTA_DERELICT_SALVAGE_SOURCE.sourceKey;
 const SOURCE_POINT_ID = VESTA_DERELICT_SALVAGE_SOURCE.salvagePointId;
 const SCRAP_POOL = { cmdty_scrap_metal: 8 };
-const FLAG_PRIOR = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
 
 // A deliberately tiny world owner makes saveSystem exercise its real restore order without
 // pulling a broad world fixture into this focused source/traffic contract test.
@@ -92,18 +90,7 @@ const restoreWorld = {
   },
 };
 
-function enableLootFlags() {
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-}
-
-function restoreFlags() {
-  MASSLINE2_FLAGS.enabled = FLAG_PRIOR.enabled;
-  MASSLINE2_FLAGS.lootShards = FLAG_PRIOR.lootShards;
-}
-
 function boot(seed = 0x4807) {
-  enableLootFlags();
   const sim = createSimulation({
     seed,
     systems: [salvage, mining, npcJobsRuntime, traffic, lootShards, economy, restoreWorld, saveSystem],
@@ -149,7 +136,6 @@ function boot(seed = 0x4807) {
   };
   result.dispose = () => {
     sim.dispose();
-    restoreFlags();
   };
   return result;
 }

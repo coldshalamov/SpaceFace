@@ -23,7 +23,6 @@
 // BEFORE the 2026-10-23 guns-nudge retune: MOMENTUM_DAMAGE_SCALE 1/250, TUMBLE_DAMAGE_SCALE
 // 1/60, TUMBLE_IMPACT_MIN_DP 400 (a flung Wasp at 100 WU/s chipped itself for ~4 — noise next
 // to the gun grind the retune removes). Pinned by test/zc-a34-guns-nudge.test.mjs.
-import { massline2Flag } from '../data/featureFlags.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isMasslineTumbling } from '../combat/tumbleStatus.js';
 import { isHostileToPlayer } from './scanner.js';
@@ -71,7 +70,6 @@ export const masslineImpactDamage = {
   update() {},
 
   _onWhipImpact(payload) {
-    if (!massline2Flag('impactDamage')) return;
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return;
     const mass = this._entity(payload.targetId); // the whipped mass (masslineImpacts naming)
     if (!mass || mass.alive === false || !DAMAGEABLE.has(mass.type)) return;
@@ -95,7 +93,6 @@ export const masslineImpactDamage = {
     // Keeping the older Massline-only fallback for unmarked fixtures/compatibility avoids applying
     // two terrain hits to the same tumbling hull on the shipped SG-02 route.
     if (payload.consequenceKernelVersion === 1) return;
-    if (!massline2Flag('impactDamage') || !massline2Flag('tumble')) return;
     const dp = Math.max(0, Number(payload.dp) || 0);
     if (dp < TUMBLE_IMPACT_MIN_DP) return;
     for (const id of [payload.aId, payload.bId]) {
@@ -110,8 +107,6 @@ export const masslineImpactDamage = {
   },
 
   _onSweepImpact(payload) {
-    const features = this.state.runtime && this.state.runtime.features;
-    if (!massline2Flag('masslineHeadMonofilamentSweep', features)) return;
     if (payload.headId !== 'monofilament_sweep') return;
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return;
     const victim = this._entity(payload.victimId);

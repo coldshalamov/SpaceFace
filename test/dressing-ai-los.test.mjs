@@ -89,7 +89,6 @@ test('crowded sensor batches share dressing admission and retain exact per-obser
   assert.deepEqual(contacts(sensors.frameFor(ids[0], state.tick)), []);
 
   row.collides = true;
-  state.runtime = { ...state.runtime, features: { ...state.runtime?.features, massline2: { enabled: true, cloak: true } } };
   const target = sim.spawn({
     type: 'ship', team: 2, pos: { x: x + 250, z }, radius: 12, collides: true,
   });

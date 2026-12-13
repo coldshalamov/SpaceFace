@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { IMPULSE_CHARGES } from '../src/data/impulseCharges.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
@@ -87,23 +86,14 @@ test('trap not fitted: unchanged behavior, braking or not', () => {
 });
 
 test('bomb propulsion aft-drop is untouched: brake + throw drops a plate aft, a plain throw aims', () => {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previous = MASSLINE2_FLAGS.bombPropulsion;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.bombPropulsion = true;
-  try {
-    const fit = { fittings: ['mod_charge_vector_rack'], researched: ['tech_impulse_ballistics'], aim: Math.PI / 2 };
-    const aft = throwWith({ ...fit, brake: true });
-    assert.equal(aft.charge.data.aftDrop, true, 'brake + throw is the aft drop');
-    assert.ok(aft.charge.pos.x < 0, 'dropped behind the hull');
-    assert.ok(aft.events.some((e) => e.name === 'charge:aftDropped'));
-    const aimed = throwWith(fit);
-    assert.equal(aimed.charge.data.aftDrop, false, 'a plain throw still aims');
-    assert.ok(aimed.charge.vel.z > 100);
-  } finally {
-    MASSLINE2_FLAGS.bombPropulsion = previous;
-    MASSLINE2_FLAGS.enabled = previousEnabled;
-  }
+  const fit = { fittings: ['mod_charge_vector_rack'], researched: ['tech_impulse_ballistics'], aim: Math.PI / 2 };
+  const aft = throwWith({ ...fit, brake: true });
+  assert.equal(aft.charge.data.aftDrop, true, 'brake + throw is the aft drop');
+  assert.ok(aft.charge.pos.x < 0, 'dropped behind the hull');
+  assert.ok(aft.events.some((e) => e.name === 'charge:aftDropped'));
+  const aimed = throwWith(fit);
+  assert.equal(aimed.charge.data.aftDrop, false, 'a plain throw still aims');
+  assert.ok(aimed.charge.vel.z > 100);
 });
 
 test('charge stock debits exactly once per throw, for both verbs', () => {

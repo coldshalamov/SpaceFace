@@ -23,9 +23,6 @@ import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRu
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { stuntGrammar } from '../src/systems/stuntGrammar.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import {
-  applyFeatureConfigToMaps, massline2Flag, restoreFeatureMaps, snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 
 const PROOF_PLAYER_HULL_ID = 'ship_hornet';
 const PROOF_SHOVE_WEAPON_ID = 'wpn_concussion_cannon_m';
@@ -65,13 +62,11 @@ async function boot(seed) {
   world.relocatePlayerInSector({ x: at.x, z: at.z, heading: 0 }, { reason: 'probe:throw' });
   player.vel.x = 0; player.vel.z = 0;
   const physics = runtime.getSystem('physics');
-  const prev = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(runtime.config.features);
-  try {
+  {
     const ok = await physics.prepareBackend(state, { reset: true });
     console.log(`physics.prepareBackend ok=${ok} sg02Ready=${physics._diag && physics._diag.sg02Ready}`
       + ` sg02=${!!physics._sg02} records=${physics._sg02 ? physics._sg02.records.size : '-'}`);
-  } finally { restoreFeatureMaps(prev); }
+  }
   return { runtime, state, bus: runtime.bus, player };
 }
 
@@ -341,7 +336,6 @@ for (let i = 0; i < MAX_TICKS; i++) {
       phase: t?.phase ?? null,
       throwArm: state.input?.actions?.throwArm ?? null,
       m2: inputSys?._m2 ?? null,
-      throwFlag: state.runtime?.features?.massline2?.throw ?? massline2Flag('throw'),
     });
   }
 }

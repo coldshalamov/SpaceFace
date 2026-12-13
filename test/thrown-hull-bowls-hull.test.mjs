@@ -14,10 +14,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
-import {
-  applyFeatureConfigToMaps, COMBAT_FLAGS, MASSLINE2_FLAGS, PRODUCTION_FEATURES,
-  restoreFeatureMaps, snapshotFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { SHIPS } from '../src/data/ships.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -49,10 +45,6 @@ function wasp(id, x) {
 
 // One Swarm room: player, a Wasp on the Line (the club) and two calm Wasps in its path.
 function room() {
-  const previousFlags = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  Object.assign(COMBAT_FLAGS, { weaponImpulseConsequences: true, whipDamage: true });
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, impactDamage: true });
   const state = createGameState(4242);
   const bus = createBus();
   state.mode = 'flight';
@@ -142,7 +134,6 @@ function room() {
     consequences.destroy();
     rewards.destroy();
     session.destroy();
-    restoreFeatureMaps(previousFlags);
   };
   return { state, bus, club, first, second, kills, awards, release, strike, dispose, combatSystem };
 }

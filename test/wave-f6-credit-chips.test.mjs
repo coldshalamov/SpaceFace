@@ -23,8 +23,6 @@ import {
   CREDIT_CHIP_KIND,
   KILL_REWARD_RECIPES,
 } from '../src/data/killRewards.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { cargo } from '../src/systems/cargo.js';
 import { combat } from '../src/systems/combat.js';
 import { economy } from '../src/systems/economy.js';
@@ -34,17 +32,6 @@ import { isAttachable } from '../src/systems/tetherGameplay.js';
 
 const SEED = 0xf601;
 const DT = 1 / 60;
-
-function withLootFlags(fn) {
-  const prior = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  try { return fn(); }
-  finally {
-    MASSLINE2_FLAGS.enabled = prior.enabled;
-    MASSLINE2_FLAGS.lootShards = prior.lootShards;
-  }
-}
 
 function chipPickupsOf(state) {
   return state.entityList.filter((e) => (
@@ -90,7 +77,7 @@ function bootKill({ victimPos = { x: 900, z: 0 }, worldRecordId = 'wave-f6-victi
     hull: 40, hullMax: 40,
     data: { shipClass: 'fighter', encounter: true, worldRecordId },
   });
-  withLootFlags(() => registry.get('combat').kill(victim, player.id));
+  registry.get('combat').kill(victim, player.id);
   return { sim, state, bus, registry, player, victim, grants };
 }
 
@@ -185,7 +172,6 @@ test('a latched chip is not vacuumed, survives the swing, and still pays once on
     const policy = effectiveTetherPolicy(
       ATTACHMENT_DEFS.find((d) => d.id === 'tether_standard'),
       player,
-      PRODUCTION_FEATURES,
     );
     const handle = runtime.createAttachment({
       attachmentId: 'wave-f6-chip', defId: 'tether_standard',

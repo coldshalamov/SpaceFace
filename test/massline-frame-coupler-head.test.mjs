@@ -9,7 +9,6 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
 import { statSnippet } from '../src/ui/station/outfittingGuidance.js';
 
@@ -19,26 +18,23 @@ const TRACTOR = MODULES.find((def) => def.id === 'mod_tractor_beam_m');
 const WHIP = MODULES.find((def) => def.id === 'mod_elastic_whip_m');
 const COUPLER = MODULES.find((def) => def.id === 'mod_frame_coupler_m');
 
-test('Frame Coupler is a reachable, exclusive, independently flagged separation-damping head', () => {
+test('Frame Coupler is a reachable, exclusive, separation-damping head', () => {
   const fittings = fittingsFromDefaultModules('ship_drifter', [COUPLER.id]);
   const derived = getDerivedStats('ship_drifter', fittings, null);
-  const production = effectiveTetherPolicy(STANDARD, { data: { derived } }, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, {
-    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadFrameCoupler: false },
-  });
+  const production = effectiveTetherPolicy(STANDARD, { data: { derived } });
+  const bare = effectiveTetherPolicy(STANDARD, { data: { derived: getDerivedStats('ship_drifter', [], null) } });
   const tech = TECH_NODES.find((node) => node.id === COUPLER.requiresTech);
 
   assert.ok(fittings.includes(COUPLER.id), 'the M utility head fits a normal production hull');
   assert.ok(tech.unlocks.modules.includes(COUPLER.id), 'research exposes the head to station stock');
   assert.equal(derived.masslineHeadId, 'frame_coupler');
-  assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadFrameCoupler, true);
   assert.equal(production.headId, 'frame_coupler');
   assert.deepEqual(
     [production.spring.mode, production.spring.K, production.spring.velocityGain, production.spring.captureS, production.spring.maxForce],
     ['frame_coupler', 640, 8, 0.35, 24_000],
   );
-  assert.equal(legacy.headId, undefined);
-  assert.equal(legacy.spring, undefined, 'flag-off preserves the ordinary standard line');
+  assert.equal(bare.headId, undefined, 'a bare ship has no specialist head');
+  assert.equal(bare.spring, undefined, 'the standard spring stays unchanged without a head');
   assert.match(statSnippet(COUPLER), /separation-damping head/i);
 
   const malformed = fittingsFromDefaultModules('ship_atlas', [
@@ -304,7 +300,7 @@ test('an active Frame Coupler snapshots through combat save and Continue', () =>
 function couplerPolicy() {
   return effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'frame_coupler' } },
-  }, PRODUCTION_FEATURES);
+  });
 }
 
 function makeBody(id, x, mass, vel, driveId = 'drive_reaction_m') {

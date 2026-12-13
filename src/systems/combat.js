@@ -14,7 +14,7 @@ import { queryEntities, CORE_FLAGS } from '../core/coreQuery.js';
 import { opticBeamHit, opticMaterialOf, planArcWireContact } from '../combat/opticField.js';
 import { activeWebChords, noteArcWireShot } from '../combat/tetherWebs.js';
 import { markDirty, isDirty, hasDirty, DIRTY } from '../core/dirtyJournal.js';
-import { combatFlag, massline2Flag } from '../data/featureFlags.js';
+import { combatFlag } from '../data/featureFlags.js';
 import { weakPointForEntity, isHitInWeakArc } from '../data/weakPoints.js';
 import { buildDefeatReceipt, buildRecoveryPlan, lawfulStationInSector,
   liveStationPosition } from '../combat/playerDefeat.js';
@@ -1001,7 +1001,7 @@ export const combat = {
     // lootShards owns the physical kill burst (chips + materials) for player-authored hostile
     // kills. Granting bounty/loot here, spawning authored pickups, or emitting a second loot:drop
     // would pay the same hull twice (AC-01: death does not grant; collection does).
-    const shardsOwnKillBurst = massline2Flag('lootShards') && authoredRewardEligible && targetHostileToPlayer;
+    const shardsOwnKillBurst = authoredRewardEligible && targetHostileToPlayer;
     bus.emit('entity:killed', {
       id: t.id, killerId, type: t.type, pos: { x: t.pos.x, z: t.pos.z },
       provenance: lethal?.origin ? { ...lethal.origin, actorId: killerId } : null,

@@ -97,7 +97,6 @@ function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = 
 
   const impacts = evaluate(impactsSource, 'masslineImpacts', {
     entityIndexLane,
-    massline2Flag: () => false,
     isIntactMawWorksiteBody: () => false,
     queryNearbyEntities: (_state, _center, _radius, _scratch, candidates) => candidates,
     isHostileToPlayer: productionHostility,
@@ -296,7 +295,6 @@ test('a saved latest read-model receipt is not polled or replayed after a fresh 
   assert.equal(h.voices().length, before, 'the same current receipt object cannot replay');
   assert.equal(h.announce._linesThisWave, 0, 'loading never polls the saved impact log for feedback');
 });
-
 
 function telekinesisRockHit(h, { rock = h.rock, victim = h.victim, payloadPatch = {}, tickAdvance = true } = {}) {
   if (tickAdvance) {

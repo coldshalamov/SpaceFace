@@ -69,7 +69,6 @@ test('a small patrol shares the gather and keeps its own braking distance and gh
   const sim = createSimulation({ seed: 47, systems: [aiPorts] });
   t.after(() => sim.dispose());
   const { state, helpers: { aiSensors } } = sim;
-  state.runtime = { ...state.runtime, features: { massline2: { enabled: true, cloak: true } } };
   const wing = [0, 200, 1100].map(x => sim.spawn({ type: 'ship', team: 2, radius: 12,
     pos: { x, z: 0 }, vel: { x: x === 200 ? 240 : 0, z: 0 }, data: { ai: { sensorRange: 800 } } }));
   const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 350, z: 0 }, radius: 10 });

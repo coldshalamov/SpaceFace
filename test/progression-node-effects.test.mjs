@@ -16,14 +16,6 @@ import {
 } from '../src/systems/cloak.js';
 import { fields } from '../src/systems/fields.js';
 import { activePilotRecord, pilotHas } from '../src/data/pilotTree.js';
-import { MASSLINE2_FLAGS, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
-
-function withCloakFlag(fn) {
-  const snap = snapshotFeatureMaps();
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.cloak = true;
-  try { return fn(); } finally { restoreFeatureMaps(snap); }
-}
 
 const runWith = (nodes) => ({ kind: 'survival', ruleset: 'swarm', phase: 'active', pilot: { points: {}, nodes, banked: 0, offer: null } });
 
@@ -75,7 +67,6 @@ function cloakHarness(nodes) {
   const b = bus();
   const state = {
     mode: 'flight', tick: 0, simTime: 10, playerId: 1,
-    runtime: { features: null },
     player: { ownedShips: [{ fittings: [] }], activeShipIndex: 0, tether: null },
     input: { moveX: 0, moveZ: 0, turnIntent: 0, boost: false, actions: {} },
     run: runWith(nodes),
@@ -86,7 +77,7 @@ function cloakHarness(nodes) {
   return { state, sys, bus: b };
 }
 
-test('Cloak: the Stealth root gives a cloak with no module; V engages it', () => withCloakFlag(() => {
+test('Cloak: the Stealth root gives a cloak with no module; V engages it', () => {
   const plain = cloakHarness([]);
   assert.equal(fittedCloakModule(plain.state), null, 'no node, no module: no cloak');
   const h = cloakHarness(['ghost_cloak']);
@@ -95,9 +86,9 @@ test('Cloak: the Stealth root gives a cloak with no module; V engages it', () =>
   h.sys.update(1 / 60, h.state);
   assert.equal(h.state.massline2.cloak.active, true, 'the press puts the ship dark');
   assert.ok(h.bus.events.some((e) => e.type === 'cloak:engaged'));
-}));
+});
 
-test('Cold Drift halves the ring while coasting; Deep Shroud halves the drain', () => withCloakFlag(() => {
+test('Cold Drift halves the ring while coasting; Deep Shroud halves the drain', () => {
   const run = (nodes) => {
     const h = cloakHarness(nodes);
     h.state.input.actions.cloakToggle = true;
@@ -114,9 +105,9 @@ test('Cold Drift halves the ring while coasting; Deep Shroud halves the drain', 
   const spentPlain = 1 - plain.energy;
   const spentDeep = 1 - deep.energy;
   assert.ok(Math.abs(spentDeep - spentPlain / 2) < 0.01, `half the drain (${spentPlain} vs ${spentDeep})`);
-}));
+});
 
-test('Ambush opens on the first volley out of the dark; Phantom keeps the cloak; Vanish re-engages on a kill', () => withCloakFlag(() => {
+test('Ambush opens on the first volley out of the dark; Phantom keeps the cloak; Vanish re-engages on a kill', () => {
   const fire = (h) => h.bus.emit('combat:fire', { ownerId: 1 });
   const engage = (h) => { h.state.input.actions.cloakToggle = true; h.sys.update(1 / 60, h.state); h.state.input.actions.cloakToggle = false; };
 
@@ -140,7 +131,7 @@ test('Ambush opens on the first volley out of the dark; Phantom keeps the cloak;
   assert.equal(vanish.state.massline2.cloak.active, false);
   vanish.bus.emit('entity:killed', { id: 7, killerId: 1 });
   assert.equal(vanish.state.massline2.cloak.active, true, 'a kill in the window puts you back in the dark');
-}));
+});
 
 test('Black Hole: going dark queues a free, doubled Pull well where the ship was', () => {
   const b = bus();

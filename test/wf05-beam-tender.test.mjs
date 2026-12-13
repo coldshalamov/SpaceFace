@@ -20,7 +20,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { mining } from '../src/systems/mining.js';
 import { input } from '../src/systems/input.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 const SEED = 4242;
 const DT = 1 / 60;
@@ -253,8 +252,7 @@ function makeRouteState() {
 }
 
 test('beam-tender route: a latched casualty keeps the beam on F and the weld runs to full', () => {
-  const prevThrow = { enabled: MASSLINE2_FLAGS.enabled, throw: MASSLINE2_FLAGS.throw };
-  MASSLINE2_FLAGS.enabled = true; MASSLINE2_FLAGS.throw = true; // production profile (runtimeProfiles.js:23)
+  // production profile (runtimeProfiles.js:23)
   const host = makeInputHost();
   const state = makeRouteState();
   const casualty = makeShip(state, 20, { x: 120, z: 0, hull: 300, hullMax: 1000 });
@@ -286,8 +284,6 @@ test('beam-tender route: a latched casualty keeps the beam on F and the weld run
       'the weld actually runs through the route, not only through a hand-written fireGroup');
     assert.ok(casualty.hull > before, 'the roped casualty is being welded');
   } finally {
-    Object.assign(MASSLINE2_FLAGS, prevThrow);
     if (typeof mining.destroy === 'function') mining.destroy();
   }
 });
-

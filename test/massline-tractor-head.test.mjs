@@ -6,7 +6,6 @@ import { serializeCombatState, restoreCombatState } from '../src/combat/persiste
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
 import { statSnippet } from '../src/ui/station/outfittingGuidance.js';
 
@@ -15,25 +14,22 @@ const STANDARD = ATTACHMENT_DEFS.find((def) => def.id === 'tether_standard');
 const TRACTOR = MODULES.find((def) => def.id === 'mod_tractor_beam_m');
 const TIDELINE = MODULES.find((def) => def.id === 'unique_tideline_tractor');
 
-test('the fitted Tractor module admits one independently flagged, player-readable head', () => {
+test('the fitted Tractor module admits one player-readable head', () => {
   const fittings = fittingsFromDefaultModules('ship_drifter', [TRACTOR.id]);
   const derived = getDerivedStats('ship_drifter', fittings, null);
   const owner = { data: { derived } };
-  const production = effectiveTetherPolicy(STANDARD, owner, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, owner, {
-    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadTractor: false },
-  });
+  const production = effectiveTetherPolicy(STANDARD, owner);
+  const bare = effectiveTetherPolicy(STANDARD, { data: { derived: getDerivedStats('ship_drifter', [], null) } });
 
   assert.ok(fittings.includes(TRACTOR.id), 'the existing M utility module is reachable through outfitting');
   assert.equal(derived.masslineHeadId, 'tractor');
-  assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadTractor, true);
   assert.equal(production.headId, 'tractor');
   assert.deepEqual(
     [production.spring.K, production.spring.zeta, production.spring.captureS, production.spring.maxForce],
     [110, 1.35, 0.45, 4_200],
   );
-  assert.equal(legacy.headId, undefined, 'the per-head flag removes only Tractor admission');
-  assert.equal(legacy.spring, undefined, 'flag-off retains the ordinary standard spring');
+  assert.equal(bare.headId, undefined, 'a bare ship has no specialist head');
+  assert.equal(bare.spring, undefined, 'the standard spring stays unchanged without a head');
   assert.equal(TIDELINE.mods.masslineHeadId, 'tractor', 'the unique base variant retains its head capability');
   // Tractor head + ore magnet are both live (ships.derived + mining.playerPickupMagnetRange).
   assert.match(statSnippet(TRACTOR), /pick up, spin, throw/i);
@@ -47,7 +43,7 @@ test('the Tractor spring is one-sided, force-bounded, radial, and momentum-conse
   const runtime = await createSg02DynamicBodyOwner({ fixedDt: DT, quantum: 1e-5, mode: 'rapier-dynamic' });
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'tractor' } },
-  }, PRODUCTION_FEATURES);
+  });
 
   try {
     runtime.syncFromEntities([owner, payload]);
@@ -122,7 +118,7 @@ test('the Tractor spring is one-sided, force-bounded, radial, and momentum-conse
 test('an active Tractor head snapshots through combat save and Continue', () => {
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'tractor' } },
-  }, PRODUCTION_FEATURES);
+  });
   const player = { id: 1, alive: true, flags: {} };
   const payload = { id: 2, alive: true, flags: { persistent: true } };
   const state = {

@@ -18,7 +18,6 @@ import {
   gamepadButtonLabels,
   resolveGamepadBindings,
 } from '../../systems/gamepad.js';
-import { massline2Flag } from '../../data/featureFlags.js';
 import { reelRebindText } from '../../systems/masslineInputGrammar.js';
 import { listUserMods, userContentDirLabel } from '../../data/userContent.js';
 import { MASSLINE_BINDING_PROFILE_SPACE } from '../../core/graphicsProfileBootstrap.js';
@@ -1206,22 +1205,12 @@ export const settingsScreen = {
       build.note('Off: every power acts the moment you press its key, at the cursor. On: hold Pull, Pin or Bomb to see what it will move, and let go to use it. Shove and Plow always act on the press.');
       rowToggle('Velocity vectoring assist', () => g.velocityVectoring !== false, (v) => this._set(ctx, 'gameplay', 'velocityVectoring', v));
       build.note('Turn your drift toward the nose while thrusting. Off leaves momentum unassisted.');
-      const masslineFamilyOn = massline2Flag('enabled');
-      const releaseRow = rowSelect('Line release assist', () => g.masslineReleaseAssist || 'snap', [
+      rowSelect('Line release assist', () => g.masslineReleaseAssist || 'snap', [
         ['arm', 'Auto-release on solution'],
         ['snap', 'Snap window on manual release (default)'],
         ['off', 'Off — raw physics'],
-      ], (v) => { if (masslineFamilyOn) this._set(ctx, 'gameplay', 'masslineReleaseAssist', v); });
-      if (!masslineFamilyOn) {
-        const releaseSelect = releaseRow.querySelector ? releaseRow.querySelector('select') : null;
-        if (releaseSelect) {
-          releaseSelect.disabled = true;
-          releaseSelect.setAttribute('aria-disabled', 'true');
-        }
-        build.note('Line release assist is unavailable because the Line family is off.');
-      } else {
-        build.note('The release marker reads RELEASE when the timing window opens; motion and color are optional reinforcement.');
-      }
+      ], (v) => { this._set(ctx, 'gameplay', 'masslineReleaseAssist', v); });
+      build.note('The release marker reads RELEASE when the timing window opens; motion and color are optional reinforcement.');
       rowSelect('Autosave', () => String(g.autosaveIntervalS), [['0', 'Off'], ['60', '60s'], ['120', '120s'], ['300', '300s']], (v) => this._set(ctx, 'gameplay', 'autosaveIntervalS', parseInt(v, 10)));
       rowToggle('Tutorial hints', () => g.tutorialHints, (v) => this._set(ctx, 'gameplay', 'tutorialHints', v));
       // Damage numbers are on by default; floatingText suppresses on `=== false`.

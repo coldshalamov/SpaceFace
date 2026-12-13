@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { input } from '../src/systems/input.js';
 import { BOT_FRAME_DT, BotInputBridge } from '../src/testing/bots/harness.js';
 import { createPilotBot } from '../src/testing/bots/pilotBot.js';
@@ -106,8 +105,6 @@ test('the pilot feeds a visible shell without waiting for a Dart or wasting a la
 });
 
 function makeLineBridge(t) {
-  const saved = { ...MASSLINE2_FLAGS };
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
   const state = createGameState(73311);
   state.mode = 'flight';
   state.playerId = 1;
@@ -118,7 +115,7 @@ function makeLineBridge(t) {
   const host = Object.create(input);
   host.init({ state, bus: createBus(), helpers: {} });
   const bridge = new BotInputBridge({ state, getSystem: () => host });
-  t.after(() => { bridge.releaseAll(); host.destroy(); Object.assign(MASSLINE2_FLAGS, saved); });
+  t.after(() => { bridge.releaseAll(); host.destroy(); });
   const frame = (keys, aim = { x: 369, z: 0 }, fire = false) => {
     bridge.apply({ keys: new Set(keys), aim, fire });
     state.tick++;

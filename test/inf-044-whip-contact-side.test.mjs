@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import { signedHitSide } from '../src/combat/impulseKernel.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
-import { COMBAT_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { combat } from '../src/systems/combat.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
@@ -135,17 +134,11 @@ function driveTumble(payload) {
       clear: () => true,
     },
   };
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previous = MASSLINE2_FLAGS.tumble;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.tumble = true;
   tumbleStates.init({ state, bus, helpers: {}, registry: { get: (name) => (name === 'combat' ? { kernel } : null) } });
   try {
     tumbleStates._onWhipImpact({ rating: 'solid', victimId: 7, ...payload });
   } finally {
     tumbleStates.destroy();
-    MASSLINE2_FLAGS.tumble = previous;
-    MASSLINE2_FLAGS.enabled = previousEnabled;
   }
   return { events, victim };
 }
@@ -175,16 +168,10 @@ test('INF-044: whip damage lands on the contact with the incoming axis attached'
     entityList: [victim],
     combat: {},
   };
-  const previous = COMBAT_FLAGS.whipDamage;
-  COMBAT_FLAGS.whipDamage = true;
-  try {
-    combat.onWhipImpact.call(
-      { state, ensureKernel: () => ({ routeDamage: (args) => routed.push(args) }) },
-      rec,
-    );
-  } finally {
-    COMBAT_FLAGS.whipDamage = previous;
-  }
+  combat.onWhipImpact.call(
+    { state, ensureKernel: () => ({ routeDamage: (args) => routed.push(args) }) },
+    rec,
+  );
   assert.equal(routed.length, 1);
   assert.deepEqual(routed[0].packet.hit.pos, rec.pos, 'damage sparks vent from the contact, not the center');
   assert.deepEqual(routed[0].packet.hit.approach, rec.approach, 'the incoming axis rides the packet');

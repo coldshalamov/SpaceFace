@@ -2,14 +2,11 @@
 // design/revamp/MASSLINE_PHYSICS_IDENTITY.md
 //
 // Verifies, headlessly and deterministically:
-//   1. Flag discipline: every massline2 flag defaults OFF under node; the master flag gates reads.
-//   2. Inertness: with flags off, the new systems leave a fixture state untouched (golden safety
-//      belt #2 — belt #1 is that sf-sim's curated list never runs them at all).
 //   3. Registry wiring + ordering invariants (cloak before the AI slot; tumbleStates after
 //      aiPorts and before weapons; masslineThrow after masslineImpacts).
 //   4. The solver contracts: constrained lead solve intercepts a rotating tethered target where
 //      the linear solver misses; throw solutions sweep through onSolution once per revolution.
-//   5. System behaviors with flags forced on: armed throw auto-cuts on the solution frame and
+//   5. System behaviors: armed throw auto-cuts on the solution frame and
 //      announces massline:throw; tumble entry queues a real torque impulse, commands bounded yaw
 //      recovery opposite spin, zeroes drive/fire, stamps morale, and recovers; the cloak toggles/drains/gates
 //      perception honestly (in/out of radius) and NEVER hides the player from himself; loot
@@ -18,7 +15,6 @@
 //      impact-damage paths.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MASSLINE2_FLAGS, combatFlag, massline2Flag } from '../src/data/featureFlags.js';
 import {
   aimTrueProjectileVelocity, solveTetherLeadSolution, solveThrowSolution,
   solutionToleranceRad, tetherPairKinematics,
@@ -106,63 +102,10 @@ function addEntity(state, e) {
   return ent;
 }
 
-function withFlags(on, fn) {
-  const saved = { ...MASSLINE2_FLAGS };
-  for (const key of Object.keys(MASSLINE2_FLAGS)) MASSLINE2_FLAGS[key] = on;
-  try { fn(); } finally { Object.assign(MASSLINE2_FLAGS, saved); }
-}
-
 function initSystem(system, state, bus, helpers = {}, registry = null) {
   system.init({ state, bus, helpers, registry });
   return system;
 }
-
-// ── 1. Flag discipline ────────────────────────────────────────────────────────────────────────
-section('flags default OFF under node and the master flag gates reads', () => {
-  for (const [key, value] of Object.entries(MASSLINE2_FLAGS)) {
-    assert.equal(value, false, `MASSLINE2_FLAGS.${key} must be false headless (IS_BROWSER model)`);
-  }
-  assert.equal(massline2Flag('throw'), false);
-  MASSLINE2_FLAGS.throw = true;
-  assert.equal(massline2Flag('throw'), false, 'sub-flag without master must read false');
-  MASSLINE2_FLAGS.enabled = true;
-  assert.equal(massline2Flag('throw'), true, 'master + sub must read true');
-  assert.equal(massline2Flag('nonexistent'), false, 'unknown names read false');
-  MASSLINE2_FLAGS.enabled = false;
-  MASSLINE2_FLAGS.throw = false;
-});
-
-// ── 2. Inertness with flags off ───────────────────────────────────────────────────────────────
-section('flags-off updates leave a live-looking fixture untouched', () => {
-  const bus = makeBus();
-  const state = makeState();
-  const player = addEntity(state, { id: 1, type: 'ship', team: 0 });
-  const rock = addEntity(state, { id: 2, type: 'asteroid', pos: { x: 60, z: 0 }, mass: 640 });
-  state.player.tether = { active: true, targetId: 2, attachmentId: 'att_1', phase: 'loaded', reeling: true };
-  state.input.actions.throwArm = true;
-  state.input.actions.cloakToggle = true;
-  const helpers = {
-    combatPhysics: { applyImpulse() { throw new Error('impulse with flags off'); } },
-    mulberry32, hash32,
-    spawnEntity() { throw new Error('spawn with flags off'); },
-  };
-  for (const system of [masslineThrow, cloak, tumbleStates, masslineImpactDamage, lootShards, terrainAnchors, jettisonImpulse]) {
-    initSystem(system, state, bus, helpers, { get: () => null });
-    system.update(1 / 60, state);
-  }
-  bus.emit('entity:killed', { id: 2, killerId: 1, type: 'ship', pos: { x: 0, z: 0 } });
-  bus.emit('cargo:jettisoned', { commodityId: 'cmdty_ore_iron', amount: 20 });
-  bus.emit('encounter:telegraph', { pos: { x: 0, z: 0 } });
-  bus.emit('tether:whipImpact', { targetId: 2, victimId: 1, rating: 'crushing', momentum: 99999 });
-  assert.equal(state.massline2.throw.armed, false, 'throw must stay idle');
-  assert.equal(state.massline2.cloak.active, false, 'cloak must stay off');
-  assert.equal(player.data.tumble, undefined, 'no tumble with flags off');
-  assert.ok(!bus.events.some((e) => e.name === 'massline:throw' || e.name === 'loot:drop'),
-    'no massline events with flags off');
-  state.massline2.cloak = { active: true, radius: 50 };
-  assert.equal(patrolCanInitiateScan(state, { pos: { x: 500, z: 0 } }, player), true,
-    'flag-off customs behavior must remain byte-compatible');
-});
 
 // ── 3. Registry wiring + ordering ─────────────────────────────────────────────────────────────
 section('registry order: cloak<aiSlot, aiPorts<tumbleStates<weapons, masslineImpacts<masslineThrow', () => {
@@ -315,8 +258,8 @@ section('throw solution opens once per revolution with size-honest tolerance', (
     'clearance reads the physical radius overlap margin');
 });
 
-// ── 5. Flag-on system behaviors ───────────────────────────────────────────────────────────────
-withFlags(true, () => {
+// ── 5. System behaviors ───────────────────────────────────────────────────────────────
+{
   section('every tether leaves the player center of mass', () => {
     const state = makeState();
     const player = { id: 1, team: 0, pos: { x: 0, z: 0 } };
@@ -480,19 +423,9 @@ withFlags(true, () => {
     system.update(1 / 60, state);
     const recovering = consumePhysicsCommand(victim);
     assert.ok(recovering && recovering.control && recovering.control.mode === 'tumbling');
-    if (combatFlag('tumbleFling')) {
-      // Owner ruling 2026-09-29 (design/FEEL_CONTRACT.md, NPC recovery): a tumbling hull is out of
-      // control and commands no torque; the thrusters that damp the spin are the recovery beat's.
-      assert.equal(recovering.control.torque.y, 0, 'a free tumble commands no counter-torque');
-    } else {
-      assert.ok(recovering.control.torque.y * victim.angVel < 0,
-        'commanded recovery yaw must oppose nonzero spin');
-      const authority = measureThrusterAuthority(victim);
-      const yaw = Math.max(0, Math.min(1, Number.isFinite(authority && authority.yaw) ? authority.yaw : 1));
-      const maxTorque = 18 * Math.max(0.05, yaw) * Math.max(0.1, Number(victim.physicsBody && victim.physicsBody.inertiaY) || 1);
-      assert.ok(Math.abs(recovering.control.torque.y) <= maxTorque + 1e-6,
-        'recovery yaw must stay inside real thruster authority');
-    }
+    // Owner ruling 2026-09-29 (design/FEEL_CONTRACT.md, NPC recovery): a tumbling hull is out of
+    // control and commands no torque; the thrusters that damp the spin are the recovery beat's.
+    assert.equal(recovering.control.torque.y, 0, 'a free tumble commands no counter-torque');
 
     victim.angVel = 0;
     system.update(1 / 60, state);
@@ -509,19 +442,17 @@ withFlags(true, () => {
       'tumble status must clear once duration elapses');
     assert.equal(victim.data.tumble, undefined, 'recovery must not recreate the deleted duplicate state');
     assert.ok(bus.events.some((e) => e.name === 'massline:tumbleEnd'));
-    if (combatFlag('tumbleFling')) {
-      // The recovery beat is where the real thrusters damp the spin, inside real thruster authority.
-      victim.angVel = 0.2;
-      state.tick += 1;
-      system.update(1 / 60, state);
-      const beat = consumePhysicsCommand(victim);
-      assert.ok(beat && beat.control && beat.control.torque.y * victim.angVel < 0,
-        'the recovery beat commands real thruster torque opposing the spin');
-      const authority = measureThrusterAuthority(victim);
-      const yaw = Math.max(0, Math.min(1, Number.isFinite(authority && authority.yaw) ? authority.yaw : 1));
-      const maxTorque = 18 * Math.max(0.05, yaw) * Math.max(0.1, Number(victim.physicsBody && victim.physicsBody.inertiaY) || 1);
-      assert.ok(Math.abs(beat.control.torque.y) <= maxTorque + 1e-6, 'recovery yaw stays inside real thruster authority');
-    }
+    // The recovery beat is where the real thrusters damp the spin, inside real thruster authority.
+    victim.angVel = 0.2;
+    state.tick += 1;
+    system.update(1 / 60, state);
+    const beat = consumePhysicsCommand(victim);
+    assert.ok(beat && beat.control && beat.control.torque.y * victim.angVel < 0,
+      'the recovery beat commands real thruster torque opposing the spin');
+    const authority = measureThrusterAuthority(victim);
+    const yaw = Math.max(0, Math.min(1, Number.isFinite(authority && authority.yaw) ? authority.yaw : 1));
+    const maxTorque = 18 * Math.max(0.05, yaw) * Math.max(0.1, Number(victim.physicsBody && victim.physicsBody.inertiaY) || 1);
+    assert.ok(Math.abs(beat.control.torque.y) <= maxTorque + 1e-6, 'recovery yaw stays inside real thruster authority');
     kernel.prePhysics(1 / 60);
     assert.ok(!state.combat.entities[String(victim.id)].blockedActionTags.includes('weapon'),
       'clearing the active status must recompute action gates on the same production pass');
@@ -975,10 +906,10 @@ withFlags(true, () => {
     assert.ok(capital.damage.some((d) => d.targetId === capital.player.id),
       'large-hull blast riding must preserve the same damage risk');
   });
-});
+}
 
 if (failures.length) {
   console.error(`[check-massline2] FAIL — ${failures.length} section(s): ${failures.join(', ')}`);
   process.exit(1);
 }
-console.log('[check-massline2] PASS - flags, inertness, wiring, solvers, and system contracts green');
+console.log('[check-massline2] PASS - wiring, solvers, and system contracts green');

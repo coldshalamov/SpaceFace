@@ -9,7 +9,6 @@ import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
 import { resolveMasslineBracketRead } from '../src/ui/line/model.js';
 import { gamepadGlyphForAction, getPromptDevice, setPromptDevice } from '../src/ui/bindings.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { publishMassSeedLatchPreview } from '../src/systems/massSeed.js';
 import { createDomainDiffer, applyDomainPathUpdate, createReadModel, applySpawnInfos } from '../src/sim/runtime/simReadModel.js';
 
@@ -312,11 +311,10 @@ test('worker acquisition reaches the main HUD and clears when its owner resets',
   assert.equal(mirrored.alternatives, undefined);
   assert.equal(mirrored.privateScratch, undefined);
 
-  const previousEnabled = MASSLINE2_FLAGS.enabled, previousDocument = globalThis.document, previousWindow = globalThis.window;
+  const previousDocument = globalThis.document, previousWindow = globalThis.window;
   const document = fakeDocument();
   globalThis.document = document;
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
   let hud;
   try {
     // One rope mark: the harness pilot holds a decoy Tab lock, which now hides the Line
@@ -358,7 +356,6 @@ test('worker acquisition reaches the main HUD and clears when its owner resets',
     assert.equal(domains.get('masslineAcquisition'), null, 'a replaced owner without the root clears the old mirror');
   } finally {
     hud?.destroy();
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
@@ -383,11 +380,9 @@ test('an admitted Line press briefly marks the exact ready glyph without paintin
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
   const doc = fakeDocument();
   globalThis.document = doc;
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
   const pilot = { ...player(), occupantGeneration: 12 };
   const anchor = { ...target(20, 'asteroid', 100, 25), occupantGeneration: 13 };
   const bus = createBus();
@@ -402,7 +397,6 @@ test('an admitted Line press briefly marks the exact ready glyph without paintin
   hud.init({ state, bus, helpers: { worldToScreen: ({ x, z }) => ({ x: x + 300, y: z + 200, onScreen: true }) } });
   t.after(() => {
     hud.destroy();
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   });
@@ -476,11 +470,9 @@ test('the first Adventure lesson hides passive denials on passing bodies while k
   allowConsecutiveSubmittedHudDraws(t);
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
   const document = fakeDocument();
   globalThis.document = document;
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
   const p = player();
   const freighter = target(20, 'ship', 150, 145);
   const rock = target(21, 'asteroid', 145, 150, { data: { rescueRole: 'rock' } });
@@ -522,7 +514,6 @@ test('the first Adventure lesson hides passive denials on passing bodies while k
     assert.equal(preview.attributes['data-target-id'], String(rock.id));
   } finally {
     hud.destroy();
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
@@ -530,15 +521,11 @@ test('the first Adventure lesson hides passive denials on passing bodies while k
 
 test('the acquisition preview marks the candidate itself and never draws a cable-like line', t => {
   allowConsecutiveSubmittedHudDraws(t);
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previousThrow = MASSLINE2_FLAGS.throw;
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   const document = fakeDocument();
   globalThis.document = document;
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
   try {
     const p = player();
     const anchor = target(20, 'asteroid', 150, 145, { mass: 5200, radius: 34 });
@@ -655,8 +642,6 @@ test('the acquisition preview marks the candidate itself and never draws a cable
     assert.equal(preview.attributes['data-throw-cue'], '1', 'a held cargo payload still shows its throw control');
     hud.destroy();
   } finally {
-    MASSLINE2_FLAGS.enabled = previousEnabled;
-    MASSLINE2_FLAGS.throw = previousThrow;
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window;
@@ -722,9 +707,6 @@ test('a press latches the candidate the previous frame published, even when the 
 });
 
 test('F latches the marked life when another body crosses onto the captured pointer', t => {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  MASSLINE2_FLAGS.enabled = true;
-  t.after(() => { MASSLINE2_FLAGS.enabled = previousEnabled; });
   const h = createSteppedHarness();
   h.left.type = h.right.type = 'ship';
   h.left.occupantGeneration = 12;
@@ -803,11 +785,8 @@ test('an F press explains a lost target beside the pilot without marking its rep
   allowConsecutiveSubmittedHudDraws(t);
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
   t.after(() => {
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   });
@@ -870,14 +849,9 @@ test('an F press explains a lost target beside the pilot without marking its rep
   }
 });
 
-test('a runtime with the Line HUD disabled ranks with the captured ray', t => {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  MASSLINE2_FLAGS.enabled = false;
-  t.after(() => { MASSLINE2_FLAGS.enabled = previousEnabled; });
+test('a runtime without a submitted Line mark ranks with the captured ray', t => {
   const h = createSteppedHarness();
-  h.state.render = { ...h.state.render, getSubmittedLineMark: () => {
-    assert.fail('the disabled HUD must not own keyboard acquisition');
-  } };
+  h.state.render = { ...h.state.render, getSubmittedLineMark: () => null };
   const { tetherPreview } = flightKeyDownDescriptor(h.state, { code: 'KeyF' },
     { ...h.right.pos, active: true });
   assert.equal(tetherPreview.selected, null);
@@ -891,14 +865,11 @@ test('a runtime with the Line HUD disabled ranks with the captured ray', t => {
 });
 
 test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed life', async t => {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   globalThis.document = fakeDocument();
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
   t.after(() => {
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   });
@@ -976,9 +947,6 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
 });
 
 test('no painted mark never vetoes F: the press carries no picture and the sim latches its own selection', t => {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  MASSLINE2_FLAGS.enabled = true;
-  t.after(() => { MASSLINE2_FLAGS.enabled = previousEnabled; });
   const h = createSteppedHarness();
   stepRuntime(h, state => {
     state.input.aimIntentActive = true;
@@ -1344,12 +1312,11 @@ function findByClass(root, className) {
 
 test('a Ready Detonator names the live key and stays on its body beside a separate floor till', t => {
   allowConsecutiveSubmittedHudDraws(t);
-  const previousEnabled = MASSLINE2_FLAGS.enabled, previousDocument = globalThis.document,
+  const previousDocument = globalThis.document,
     previousWindow = globalThis.window;
   const document = fakeDocument();
   globalThis.document = document;
   globalThis.window = { innerWidth: 1320, innerHeight: 720 };
-  MASSLINE2_FLAGS.enabled = true;
   const p = player();
   const dart = { ...target(20, 'ship', 160, 80, { mass: 20, team: 1,
     data: { lootTableId: 'detonator_dart', detonator: { triggerRange: 56 } } }), occupantGeneration: 8 };
@@ -1414,7 +1381,7 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     submit();
     assert.doesNotMatch(words.textContent, /Detonator/);
   } finally {
-    hud.destroy(); MASSLINE2_FLAGS.enabled = previousEnabled;
+    hud.destroy(); 
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
@@ -1422,13 +1389,11 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
 
 test('the Round 3 Dart lesson follows its presented life and resolves the current input glyph', t => {
   allowConsecutiveSubmittedHudDraws(t);
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
   const previousDocument = globalThis.document, previousWindow = globalThis.window;
   const previousDevice = getPromptDevice();
   const document = fakeDocument();
   globalThis.document = document;
   globalThis.window = { innerWidth: 1320, innerHeight: 720 };
-  MASSLINE2_FLAGS.enabled = true;
   const p = player();
   const dart = { ...target(20, 'ship', 160, 80, { mass: 20, team: 1,
     data: { lootTableId: 'detonator_dart' } }), occupantGeneration: 8 };
@@ -1484,7 +1449,6 @@ test('the Round 3 Dart lesson follows its presented life and resolves the curren
   } finally {
     hud.destroy();
     setPromptDevice(previousDevice);
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
@@ -1492,12 +1456,11 @@ test('the Round 3 Dart lesson follows its presented life and resolves the curren
 
 test('the floating latch caption leaves the body it names visible', t => {
   allowConsecutiveSubmittedHudDraws(t);
-  const previousEnabled = MASSLINE2_FLAGS.enabled, previousDocument = globalThis.document,
+  const previousDocument = globalThis.document,
     previousWindow = globalThis.window;
   const document = fakeDocument();
   globalThis.document = document;
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
   const p = player(), body = target(20, 'asteroid', 150, 145, { mass: 12, radius: 34 });
   const state = { mode: 'flight', playerId: p.id, player: { tether: { active: false } },
     entities: new Map([[p.id, p], [body.id, body]]), massline2: {},
@@ -1524,7 +1487,7 @@ test('the floating latch caption leaves the body it names visible', t => {
     const cx = x + captionWidth / 2, cy = y + captionHeight / 2;
     assert.ok(Math.hypot(cx - 300, cy - 345) < 220, 'the caption remains attached beside its mark');
   } finally {
-    hud.destroy(); MASSLINE2_FLAGS.enabled = previousEnabled;
+    hud.destroy(); 
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
@@ -1532,13 +1495,12 @@ test('the floating latch caption leaves the body it names visible', t => {
 
 test('cached HUD geometry moves the mass words without moving the world mark or sampling DOM each frame', t => {
   allowConsecutiveSubmittedHudDraws(t);
-  const previousEnabled = MASSLINE2_FLAGS.enabled, previousDocument = globalThis.document,
+  const previousDocument = globalThis.document,
     previousWindow = globalThis.window;
   const document = fakeDocument();
   document.documentElement = { dataset: { sfMobileFlight: '1' } };
   globalThis.document = document;
   globalThis.window = { innerWidth: 390, innerHeight: 664 };
-  MASSLINE2_FLAGS.enabled = true;
   const p = player(), body = target(20, 'asteroid', 150, 90, { mass: 12 });
   const state = { mode: 'flight', playerId: p.id, player: { tether: { active: false } },
     entities: new Map([[p.id, p], [body.id, body]]), massline2: {},
@@ -1578,21 +1540,17 @@ test('cached HUD geometry moves the mass words without moving the world mark or 
     assert.equal(mark.style.display, 'none');
     assert.equal(mark.style.transform, anchored, 'the mark keeps its last world-anchored position while hidden');
   } finally {
-    hud.destroy(); MASSLINE2_FLAGS.enabled = previousEnabled;
+    hud.destroy(); 
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }
 });
 
 test('R12: the bracket reads the player body mass the hover tag reads (mirrored bodyMassT), not the nominal mass', () => {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previousThrow = MASSLINE2_FLAGS.throw;
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   globalThis.document = fakeDocument();
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
   let hud;
   try {
     // Worker player row: nominal 18 t, body 24 t. A 60 t target is 3.3x nominal (ANCHOR) but 2.5x body (TUG).
@@ -1616,8 +1574,6 @@ test('R12: the bracket reads the player body mass the hover tag reads (mirrored 
     assert.doesNotMatch(mark.attributes['aria-label'], /ANCHOR/);
   } finally {
     hud?.destroy();
-    MASSLINE2_FLAGS.enabled = previousEnabled;
-    MASSLINE2_FLAGS.throw = previousThrow;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }

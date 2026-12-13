@@ -14,7 +14,6 @@
 // sweep after a short aftermath window. No spawnBudget interaction (that ledger counts SHIP slots).
 // A long TTL remains only as orphan/fizzle insurance. Deterministic: own seeded stream.
 // Flag-gated; not in the sim harness; encounterDirector itself is untouched.
-import { massline2Flag } from '../data/featureFlags.js';
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { withBankStone } from '../core/surfaceContact.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
@@ -157,7 +156,6 @@ export const terrainAnchors = {
   update() {},
 
   _onTelegraph(payload) {
-    if (!massline2Flag('terrainAnchors')) return;
     const state = this.state;
     const pos = payload.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;

@@ -24,7 +24,6 @@
 // consumers can window them. Only the log cap trims them.
 
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isHostileToPlayer } from './scanner.js';
@@ -252,7 +251,6 @@ export const masslineImpacts = {
   // concern in masslineImpactDamage, and no player control or entity state is written here.
   _scanForSweep(runtime, state, dt, now, tether, mass, warned) {
     if (!tether || (tether.phase !== 'loaded' && tether.phase !== 'overload')) return;
-    if (!massline2Flag('masslineHeadMonofilamentSweep', state.runtime && state.runtime.features)) return;
     const attachment = activeAttachment(state, tether.attachmentId);
     if (!attachment || attachment.targetId !== mass.id) return;
     if (!attachment.tetherPolicy || attachment.tetherPolicy.headId !== 'monofilament_sweep') return;

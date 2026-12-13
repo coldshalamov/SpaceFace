@@ -7,7 +7,6 @@ import { CINDER_RUN_COURIER_CONTACT_ID, NAMED_LANE_CONTACTS, PASSENGER_LINER_ITI
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { NPC_JOB_PHASE } from './npcJobs.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { makeShipEntitySpec } from './ships.js';
 import { STATION_CREW_ROLES } from '../economy/stationConditions.js';
 import { releaseTallyPause, tallyPassageTarget, isTallyPassageJob } from './tethysTallyPassage.js';
@@ -668,7 +667,7 @@ export const trafficJobOps = {
       : this._passengerLinerStatusLabel(itinerary);
     entity.data.passengerLinerService = PASSENGER_LINER_SERVICE.id;
     entity.data.passengerLinerState = itinerary.state;
-    entity.data.hitchable = massline2Flag('hitchhiking') === true;
+    entity.data.hitchable = true;
     entity.data.trafficLabel = `HELIOS CIVIC LINER · ${status} · ${route}`;
     entity.data.scanLabel = entity.data.hitchable
       ? `${entity.data.trafficLabel} · HITCHABLE`
@@ -789,13 +788,8 @@ export const trafficJobOps = {
       delete rec.itinerary;
       rec.nextTradeT = Number.isFinite(rec.nextTradeT) ? rec.nextTradeT : TRADE_INTERVAL_S;
     }
-    if (massline2Flag('hitchhiking')) {
-      data.hitchable = true;
-      data.scanLabel = 'EXPRESS LINER · HITCHABLE';
-    } else {
-      delete data.hitchable;
-      data.scanLabel = 'EXPRESS LINER';
-    }
+    data.hitchable = true;
+    data.scanLabel = 'EXPRESS LINER · HITCHABLE';
     data.trafficLabel = TRAFFIC_ROLES.express.label;
   },
 
@@ -1092,9 +1086,7 @@ export const trafficJobOps = {
       setIntent(entity, 0, 0, false, false, null, aimAngle);
       return true;
     }
-    setIntent(entity, 0, 1, massline2Flag(
-      'hitchhiking', this.state.runtime && this.state.runtime.features,
-    ), false, null, aimAngle);
+    setIntent(entity, 0, 1, true, false, null, aimAngle);
     this._refreshPassengerLinerPresentation(entity, rec, stations, itinerary);
     return true;
   },

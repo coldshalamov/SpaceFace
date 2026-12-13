@@ -192,8 +192,7 @@ export function cloakWords(read) {
     target: 'your ship', range: base ? { shape: 'ring', radiusWu: base, reachWu: 0 } : null,
     cost: mod ? { kind: 'charge', drainPerS: finite(mod.mods.cloakDrainPerS), rechargePerS: finite(mod.mods.cloakRechargePerS) } : null,
     cooldownS: 0, combos: [],
-    sources: { range: `data/modules.${mod ? mod.id : 'cloak module'}.mods.cloakBaseRadius`, state: 'state.massline2.cloak',
-      flag: 'data/featureFlags.massline2.cloak' },
+    sources: { range: `data/modules.${mod ? mod.id : 'cloak module'}.mods.cloakBaseRadius`, state: 'state.massline2.cloak' },
   };
 }
 

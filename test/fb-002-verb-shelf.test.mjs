@@ -16,7 +16,6 @@ import {
   SHELF_CHARGE_HOSTILE_WU,
   SHELF_NO_HOSTILE_WU,
   shelfHintKey,
-  shelfVerbEnabled,
   verbBindingLabel,
   gamepadGlyphSetFor,
   governedCombatSpeed,
@@ -76,10 +75,6 @@ function makeState() {
     tick: 0,
     mode: 'flight',
     settings: { gameplay: { tutorialHints: true }, controls: {} },
-    runtime: { features: {
-      massline2: { enabled: true, bulletTime: true, cloak: true },
-      travel: { travelBurn: true },
-    } },
     playerId: 1,
     player: {
       hints: {},
@@ -323,14 +318,12 @@ test('a shroud fit on the player ship speaks cloak; a plain fit and a foreign sh
   assert.equal(h.firstUse[0].text, 'The shroud is fitted — V.');
 });
 
-test('feature-flag-gated verbs stay silent while their feature is off', () => {
+test('beacon deployment teaches its own verb without triggering travel advice', () => {
   const h = boot();
-  h.state.runtime.features = { massline2: { enabled: false }, travel: { travelBurn: false } };
-  assert.equal(shelfVerbEnabled(SHELF_VERBS.find((v) => v.key === 'travelBurn'), h.state), false);
   h.bus.emit('beacon:deployed', {});
   const spoke = h.firstUse.map((p) => p.verbId);
-  assert.ok(!spoke.includes('shelf:travelBurn'), 'flag-off verb must not speak');
-  assert.ok(spoke.includes('shelf:deployBeacon'), 'ungated verbs still speak');
+  assert.ok(!spoke.includes('shelf:travelBurn'), 'no long straight yet');
+  assert.ok(spoke.includes('shelf:deployBeacon'), 'the deployed beacon speaks');
 });
 
 test('a trigger landing while the rail owns the voice parks, then speaks — never lost', () => {

@@ -1,6 +1,5 @@
 // Read-only traffic identity and authored warm planning shared with presentation.
 import { isRunSealed } from '../core/runSeal.js';
-import { massline2Flag } from './featureFlags.js';
 import { FACTION_KITS } from './factions.js';
 import { PRIORITY_COURIER_SERVICE, NAMED_LANE_CONTACTS } from './laneContacts.js';
 import { CERES_ACTIVITY_POCKETS, CERES_ACTIVITY_SERVICE_SLOTS, CERES_ACTIVITY_SECTOR_ID, activityPocketsForSector } from './sectorActivityPockets.js';
@@ -255,7 +254,6 @@ export function trafficRoleMixForSector(sector, state = null) {
     out.patrol *= 1.6;
   }
   // Call-time gate: headless/golden and explicit flag-off sessions retain the exact prior role mix.
-  if (!massline2Flag('hitchhiking')) out.express = 0;
   // General salvors are demand-driven from live wrecks/payloads (see _dispatchGeneralSalvors).
   // Zero ambient weight so golden scenarios and ordinary pockets never roll a cutter from the
   // role mix alone — the cleanup profession only appears when there is something to clean.

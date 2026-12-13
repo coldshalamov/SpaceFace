@@ -117,7 +117,6 @@ import {
   pickNamedLaneContact,
 } from '../data/laneContacts.js';
 import { ASTEROIDS } from '../data/mining.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { trafficRadioSituationFor, trafficRoleRadioFor } from '../data/barks.js';
 import {
   pickTownRadioLine, resolveTownRadioTownNearEntities, townRadioKindForRole,
@@ -1688,7 +1687,7 @@ function ensurePocketRoleMix(roles, sector) {
   // A dense high-security hub gets exactly one scheduled express service: rare within the six-to-
   // eight ship pocket, but reliably learnable in default play. Other sectors retain the weighted
   // seeded role draw. The replacement is deterministic and never removes the guaranteed patrol.
-  if (massline2Flag('hitchhiking') && out.length >= CORE_MIN_TRAFFIC) {
+  if (out.length >= CORE_MIN_TRAFFIC) {
     let first = out.indexOf('express');
     if (first < 0) {
       first = out.length - 1;
@@ -3544,10 +3543,8 @@ export const traffic = {
       ent.data.ai.spawnContext = 'convoy_civilian';
     }
     if (role === 'express') {
-      if (massline2Flag('hitchhiking')) {
-        ent.data.hitchable = true;
-        ent.data.scanLabel = 'EXPRESS LINER · HITCHABLE';
-      }
+      ent.data.hitchable = true;
+      ent.data.scanLabel = 'EXPRESS LINER · HITCHABLE';
       if (!ent.data.trafficLabel) ent.data.trafficLabel = 'Express Liner';
     }
     if (role === 'tourist') {
@@ -3752,9 +3749,6 @@ export const traffic = {
 
   _stampExpressRoute(entity, rec, origin, destination, sectorId, seq, preserve = false) {
     if (!entity || !rec || rec.role !== 'express') return;
-    // Flag-off must not leak the hitch affordance onto any express hull (ambient or the named
-    // courier fixture): no hitch itinerary, no hitchable mark, no HITCHABLE label.
-    if (!massline2Flag('hitchhiking')) return;
     const data = entity.data || (entity.data = {});
     let itinerary = preserve && data.itinerary && data.itinerary.kind === 'express_hitch_route'
       ? data.itinerary
@@ -4844,7 +4838,7 @@ export const traffic = {
         continue;
       }
       // drive: face the target, thrust forward. moveZ=1 means forward along the nose.
-      const expressBoost = !!(role.express && massline2Flag('hitchhiking'));
+      const expressBoost = !!(role.express);
       this._driveTrafficLeg(e, target, dist, aimAngle, expressBoost, stationTraffic);
       this._syncTrafficRecordToData(e, rec);
       // V3 reads this intent and applies real thrust. Traffic never writes velocity, so a latched

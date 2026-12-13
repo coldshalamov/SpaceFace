@@ -152,7 +152,6 @@ function harness(options = {}) {
     playerId: player.id,
     entities,
     entityList: [...entities.values()],
-    runtime: { features: { massline2: { enabled: true } } },
   };
   ensureCombatState(state);
   const catalog = createCombatCatalog({ attachments: [REMOTE_DEF] });

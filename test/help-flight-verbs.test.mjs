@@ -99,7 +99,6 @@ test('a cloak fitted at a station shows its row before the next flight tick', ()
   // just bought the cloak finds its verb on the same visit.
   const docked = (fittings) => ({
     settings: { controls: {}, gameplay: {} }, mode: 'station', ui: {},
-    runtime: { features: { massline2: { enabled: true, cloak: true } } },
     player: { activeShipIndex: 0, ownedShips: [{ fittings }] },
   });
   const fitted = controlSections(docked(['mod_cloak_mk1']));

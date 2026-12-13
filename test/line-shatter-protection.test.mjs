@@ -20,11 +20,8 @@ import { createCombatKernel } from '../src/combat/kernel.js';
 import { collisionConsequences, isHeldOnPlayerLine } from '../src/systems/collisionConsequences.js';
 import { makeEntity } from '../src/core/entity.js';
 import { resetPendingSlams } from '../src/systems/hullFracture.js';
-import { COMBAT_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 const DT = 1 / 60;
-COMBAT_FLAGS.weaponImpulseConsequences = true;
-process.on('exit', () => { COMBAT_FLAGS.weaponImpulseConsequences = false; });
 
 function ship(id, x, z, mass = 16, radius = 12) {
   return { id, occupantGeneration: id, type: 'ship', alive: true, collides: true, pos: { x, z }, vel: { x: 0, z: 0 },
@@ -38,9 +35,6 @@ const repeat = (id, n) => Array.from({ length: n }, () => id);
 
 function boot({ heldOnLine }) {
   resetPendingSlams();
-  const savedFlags = { enabled: MASSLINE2_FLAGS.enabled, throw: MASSLINE2_FLAGS.throw };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
   const state = createGameState(17);
   const player = ship(1, 0, 0, 100, 10);
   const victim = ship(2, 100, 100);
@@ -82,8 +76,6 @@ function boot({ heldOnLine }) {
     tk.destroy?.();
     bus.clear();
     resetPendingSlams();
-    MASSLINE2_FLAGS.enabled = savedFlags.enabled;
-    MASSLINE2_FLAGS.throw = savedFlags.throw;
   };
   return { state, bus, helpers, consequences, victim, player, step, shattered, cleanup };
 }

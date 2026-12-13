@@ -464,7 +464,6 @@ test('selected offscreen cue survives mesh culling without borrowing an unseen h
     fixture.hud.frame(0.2);
     assert.equal(edge.dataset.edge, 'left', 'behind-camera projection is corrected before choosing an edge');
     behind = false;
-    fixture.state.runtime = { features: { massline2: { enabled: true, cloak: true } } };
     target.data.cloak = { active: true, radius: 100 };
     fixture.hud.frame(0.2);
     assert.equal(edge.style.display, 'none', 'concealed selection cannot reveal a live bearing');

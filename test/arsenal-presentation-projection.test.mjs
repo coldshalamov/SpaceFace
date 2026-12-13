@@ -27,14 +27,11 @@ import { PLANET_REGION_RANK } from '../src/data/planets.js';
 import { SWARM_CALLIN_CATALOG, SWARM_CALLIN_RECORD_KIND } from '../src/data/swarmDraft.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 
-const CLOAK_FEATURES = { massline2: { enabled: true, cloak: true } };
-
 function makeState(extra = {}) {
   const hull = { id: 1, alive: true, type: 'ship', cap: 60, capMax: 100, pos: { x: 0, z: 0 }, flags: {}, data: {} };
   const state = {
     mode: 'flight', playerId: 1, simTime: 50, tick: 3000,
     entities: new Map([[1, hull]]), entityList: [hull], settings: {},
-    runtime: { features: CLOAK_FEATURES },
     player: { cargo: { items: {} }, activeShipIndex: 0, ownedShips: [{ fittings: [] }], massSeed: {} },
     fields: {}, bombs: {}, massline2: {},
     ...extra,
@@ -304,12 +301,9 @@ test('the cloak reads ready, active, revealed or depleted from its own runtime a
   assert.equal(readCloakState(state).state, 'depleted');
   assert.equal(read(state).entries.cloak.label, 'Cloak · Depleted');
   assert.equal(read(state).entries.cloak.ready.state, 'unaffordable');
-  // none fitted, or a mode with the cloak flag off: unavailable, never "ready"
+  // none fitted: unavailable, never "ready"
   assert.equal(readCloakState(fit(makeState())).state, 'unavailable');
   assert.equal(read(fit(makeState())).entries.cloak.label, 'Cloak · none fitted');
-  const off = fit(makeState({ runtime: { features: { massline2: { enabled: true, cloak: false } } } }), 'mod_cloak_mk1');
-  assert.equal(readCloakState(off).state, 'unavailable');
-  assert.equal(read(off).entries.cloak.label, 'Cloak · off here');
 });
 
 test('the cloak "ready" threshold is the cloak system\'s own engage floor', () => {

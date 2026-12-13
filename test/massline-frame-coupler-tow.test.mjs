@@ -15,7 +15,6 @@ import { effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,7 +46,7 @@ test('the coupler is an M hitch on the Drifter', () => {
 test('a 200-mass tow holds a 180° at 60% cruise without hitch accordion', async () => {
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'frame_coupler' } },
-  }, PRODUCTION_FEATURES);
+  });
   assert.equal(policy.headId, 'frame_coupler');
 
   const tug = makeBody('tow-tug', 0, 0, DRIFTER.mass, TURN_SPEED, 0);

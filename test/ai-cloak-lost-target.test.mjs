@@ -15,7 +15,6 @@ function world({ swarm = false } = {}) {
   const entities = new Map([[1, player]]);
   const state = {
     playerId: 1, tick: 600, simTime: 10, entities, entityList: [player], input: { actions: {} },
-    runtime: { features: { massline2: { enabled: true, cloak: true } } },
     massline2: {},
     ...(swarm ? { run: { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 3 } } : {}),
   };

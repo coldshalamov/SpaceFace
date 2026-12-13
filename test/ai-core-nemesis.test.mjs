@@ -15,7 +15,6 @@ function encounter(t) {
   const { state } = sim;
   state.mode = 'flight';
   state.timeScale = 1;
-  state.runtime = { ...state.runtime, features: { massline2: { enabled: true, cloak: true } } };
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 180, z: 0 }, vel: { x: 40, z: 0 } });
   state.playerId = player.id;
   const rival = sim.spawn({ type: 'ship', team: 2, pos: { x: 0, z: 0 },

@@ -12,7 +12,6 @@ import { SECTORS } from '../src/data/sectors.js';
 import { save as saveSystem } from '../src/save/saveSystem.js';
 import { world } from '../src/systems/world.js';
 import { lootShards, CIVILIAN_MANIFEST_PAYLOAD_TYPE } from '../src/systems/lootShards.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { acceptSweeperPickup, bindSweeperPickup, resolveSweeperPickup, dispatchSweeperWork } from '../src/systems/scrapSweeperOps.js';
 
 async function fixture({ pickupPos = { x: 16, z: 0 }, pickupVel = { x: 0, z: 0 } } = {}) {
@@ -279,8 +278,7 @@ test('a loaded sweeper retains its exact cargo and return job through Continue',
 });
 
 test('destroying the loaded worker spills the same finite value into the ordinary cargo body', async () => {
-  const prior = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true; MASSLINE2_FLAGS.lootShards = true;
+
   const sim = createSimulation({ seed: 432, systems: [economy, npcJobsRuntime, traffic, flightV3, physics, lootShards],
     updateOrder: [npcJobsRuntime, traffic, flightV3, physics] });
   const { state } = sim;
@@ -311,7 +309,7 @@ test('destroying the loaded worker spills the same finite value into the ordinar
       && e.data?.payloadType === CIVILIAN_MANIFEST_PAYLOAD_TYPE);
     assert.equal(bodies.length, 1);
     assert.deepEqual(bodies[0].data.salvagePool, { cmdty_scrap_metal: 3 });
-  } finally { sim.dispose(); Object.assign(MASSLINE2_FLAGS, prior); }
+  } finally { sim.dispose(); }
 });
 
 function pickupOwnerFixture() {

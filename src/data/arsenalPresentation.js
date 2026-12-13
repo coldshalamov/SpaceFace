@@ -23,7 +23,6 @@ import { BOMB_DEFS, bombDef } from './bombs.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { WEAPONS } from './weapons.js';
 import { MODULES } from './modules.js';
-import { massline2Flag } from './featureFlags.js';
 import { armedOrdnanceCounts, resolveImpulseChargeCapacity, arsenalTimeS as simNow } from './impulseChargeReadModel.js';
 import { swarmCallinById, swarmCallinCount } from './swarmDraft.js';
 import { ATTACK_TRAIT_BY_ID } from './attackTraits.js';
@@ -142,19 +141,17 @@ function gyreRead(state) {
 /** The cloak's live state from its own runtime and module. `unavailable` | `ready` | `active` | `revealed` | `depleted`. */
 export function readCloakState(state) {
   const rt = state && state.massline2 && state.massline2.cloak;
-  const flagOn = massline2Flag('cloak', state && state.runtime && state.runtime.features);
   const mod = fittedCloakModule(state);
-  if (!mod) return { state: 'unavailable', reason: 'No cloak fitted', module: null, flagOn, rt };
-  if (!flagOn) return { state: 'unavailable', reason: 'Cloak is off in this mode', module: mod, flagOn, rt };
+  if (!mod) return { state: 'unavailable', reason: 'No cloak fitted', module: null, rt };
   const energy = finite(rt && rt.energy, 1);
   if (rt && rt.active === true) {
     const burned = Number.isFinite(rt.revealUntil) && cloakTimeS(state) < rt.revealUntil;
     return burned
-      ? { state: 'revealed', reason: 'A scanner pulse burned the cloak open', module: mod, flagOn, rt }
-      : { state: 'active', reason: 'Hidden to anything outside your signature ring', module: mod, flagOn, rt };
+      ? { state: 'revealed', reason: 'A scanner pulse burned the cloak open', module: mod, rt }
+      : { state: 'active', reason: 'Hidden to anything outside your signature ring', module: mod, rt };
   }
-  if (energy < 0.12) return { state: 'depleted', reason: 'Cloak charge too low — it is recharging', module: mod, flagOn, rt };
-  return { state: 'ready', reason: 'Ready', module: mod, flagOn, rt };
+  if (energy < 0.12) return { state: 'depleted', reason: 'Cloak charge too low — it is recharging', module: mod, rt };
+  return { state: 'ready', reason: 'Ready', module: mod, rt };
 }
 
 // ── fitted weapons ──────────────────────────────────────────────────────────────────────────────
@@ -412,7 +409,7 @@ export function createArsenalPresentation() {
     // — Cloak: ready / active / depleted / revealed.
     const cloak = entries.cloak;
     cloak.cloakState = cloakRead.state;
-    cloak.label = cloakRead.state === 'unavailable' ? (cloakRead.module ? 'Cloak · off here' : 'Cloak · none fitted')
+    cloak.label = cloakRead.state === 'unavailable' ? 'Cloak · none fitted'
       : `Cloak · ${cloakRead.state === 'ready' ? 'Ready' : cloakRead.state === 'active' ? 'Active' : cloakRead.state === 'revealed' ? 'Revealed' : 'Depleted'}`;
     if (cloakRead.state === 'active') {
       cloak.sentence = `Cloak is on: you are hidden from anything outside your signature ring (${wu(finite(cloakRead.rt && cloakRead.rt.radius))} now). Thrust, boost and reeling widen it; firing drops it.`;

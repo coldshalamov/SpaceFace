@@ -11,7 +11,6 @@ function encounter() {
     pos: { x: 200, z: -60 }, vel: { x: -80, z: 0 }, data: {
       kind: 'missile', ownerId: 2, targetId: 1, turnRate: 3.5, projSpeed: 80 } };
   const state = { mode: 'flight', playerId: 1, tick: 120, simTime: 2, rng: () => 0,
-    runtime: { features: { massline2: { enabled: true, cloak: true } } },
     massline2: { cloak: { active: true, radius: 20 } }, input: {},
     entities: new Map([[1, target], [20, missile]]), entityList: [target, missile] };
   const bus = createBus();

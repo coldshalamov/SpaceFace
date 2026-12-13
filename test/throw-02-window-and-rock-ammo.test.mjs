@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { input, domPointerMoveEvent } from '../src/systems/input.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { isThrowArmPayload, isThrowableRock } from '../src/systems/masslineThrow.js';
@@ -95,12 +94,6 @@ function world({ payloadType = 'hostile', payloadData = null, swingOmega = 3.0, 
   return w;
 }
 
-function withFlags(fn) {
-  const saved = { ...MASSLINE2_FLAGS };
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
-  try { return fn(); } finally { Object.assign(MASSLINE2_FLAGS, saved); }
-}
-
 function windowPairs(events) {
   const pairs = [];
   let open = null;
@@ -111,7 +104,7 @@ function windowPairs(events) {
   return pairs;
 }
 
-test('the Raider lesson lights its throw cue only for impact speed that can complete the lesson', () => withFlags(() => {
+test('the Raider lesson lights its throw cue only for impact speed that can complete the lesson', () => {
   for (const [swingOmega, expectedReady] of [[0.35, false], [1, true]]) {
     const w = world({ swingOmega });
     const rock = w.state.entities.get(3);
@@ -138,9 +131,9 @@ test('the Raider lesson lights its throw cue only for impact speed that can comp
     assert.equal(releaseWindowOpen(w.state, rock.id), expectedReady);
     w.system.destroy();
   }
-}));
+});
 
-test('a one-tick band crossing only lights the throw cue while the payload can hit', () => withFlags(() => {
+test('a one-tick band crossing only lights the throw cue while the payload can hit', () => {
   // omega 6 rad/s puts the contact band under ~1.5 ticks wide — the Swarm sub-frame case.
   const w = world({ swingOmega: 6.0 });
   w.latch();
@@ -156,9 +149,9 @@ test('a one-tick band crossing only lights the throw cue while the payload can h
   assert.ok(pairs.length >= 2, `expected several band crossings over ~4 s of swing, saw ${JSON.stringify(w.events.releaseWindow)}`);
   assert.ok(pairs.some(({ open, close }) => close.tick - open.tick === 1), 'the fixture crosses the band in one tick');
   assert.ok(litTicks >= pairs.length);
-}));
+});
 
-test('an Easy tap just after the intercept closes immediately cuts along the actual tangent', () => withFlags(() => {
+test('an Easy tap just after the intercept closes immediately cuts along the actual tangent', () => {
   const w = world({ swingOmega: 6.0 });
   w.state.settings.gameplay.difficulty = 'casual';
   w.latch();
@@ -186,9 +179,9 @@ test('an Easy tap just after the intercept closes immediately cuts along the act
   const shot = solveCadenceRelease(w.payload, w.state.entities.get(3));
   assert.equal(shot.hit, false);
   assert.ok(shot.missDistance > 200, 'the held cue used to grant snap to this wide miss');
-}));
+});
 
-test('a tap outside the release buffer still cuts immediately', () => withFlags(() => {
+test('a tap outside the release buffer still cuts immediately', () => {
   const off = world({ swingOmega: 6.0 });
   off.latch();
   let tappedOutside = false;
@@ -205,9 +198,9 @@ test('a tap outside the release buffer still cuts immediately', () => withFlags(
   assert.equal(off.events.throw.length, 1);
   assert.equal(off.events.throw[0].tick, off.state.tick, 'the cut happens on key-up');
   assert.equal(off.events.throw[0].mode, 'snap-manual', 'a tap outside the window still throws, unassisted');
-}));
+});
 
-test('a Swarm arena debris rock arms the throw; a wreck-material one too; an anchor-mass rock cuts', () => withFlags(() => {
+test('a Swarm arena debris rock arms the throw; a wreck-material one too; an anchor-mass rock cuts', () => {
   for (const [payloadType, data, label] of [
     ['asteroid', { swarmArenaDebris: true, terrainAnchor: true }, 'debris rock'],
     ['wreck', { swarmArenaDebris: true, terrainAnchor: true }, 'ballast wreck'],
@@ -229,7 +222,7 @@ test('a Swarm arena debris rock arms the throw; a wreck-material one too; an anc
   lineDown(adv.host); adv.tick(5); lineUp(adv.host); adv.tick(5);
   assert.equal(adv.events.throw.length, 0);
   assert.equal(adv.events.cut.length, 1, 'an anchor-mass asteroid still cuts');
-}));
+});
 
 test('every rock the Swarm arena itself spawns is light enough to throw', () => {
   const SEED = 4242, ARENA = 'helios_core';

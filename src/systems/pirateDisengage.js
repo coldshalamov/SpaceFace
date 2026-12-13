@@ -7,7 +7,6 @@ import { barkFor, FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES } from '../data/bark
 import { pirateDoctrineForEntity } from '../data/pirateDoctrines.js';
 import { hash32 } from '../core/rng.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from './lootShards.js';
@@ -496,7 +495,7 @@ function moraleDecision(members, state, baseline, patrol) {
   // already worn below the retreat-adjacent bar breaks and leaves — routing an enemy by yeeting
   // his wingman is a story, not a kill. Deterministic (no RNG); relentless narrative combatants
   // keep their authored contract.
-  if (massline2Flag('tumble') && !members.some(isRelentlessNarrativeCombatant)
+  if (!members.some(isRelentlessNarrativeCombatant)
     && average <= TUMBLE_RETREAT_HULL_FRACTION && squadTumbledRecently(members, state)) {
     return { reason: 'massline-tumbled', outcome: 'fled', threat: player };
   }

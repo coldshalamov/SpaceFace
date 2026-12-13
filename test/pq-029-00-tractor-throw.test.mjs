@@ -12,7 +12,6 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { mulberry32 } from '../src/core/rng.js';
 import { getPropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { isAttachable, rateRelease } from '../src/systems/tetherGameplay.js';
 import {
   RANGE_RAIL_ROWS,
@@ -90,7 +89,7 @@ test('a winched tractor throw on seed 29000 is >= 1.2x Hitch cruise', async () =
   const STANDARD = ATTACHMENT_DEFS.find((d) => d.id === 'tether_standard');
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'tractor' } },
-  }, PRODUCTION_FEATURES);
+  });
   assert.equal(policy.headId, 'tractor');
 
   const owner = makeBody('throw-owner', 0, 0, 0, 0, 26, 'ship');

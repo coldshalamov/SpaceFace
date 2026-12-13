@@ -26,7 +26,6 @@ function harness({ targetData = {}, classIndex = 1 } = {}) {
     entities,
     entityList: [...entities.values()],
     lineProgression: { classIndex },
-    runtime: { features: { massline2: { enabled: true } } },
   };
   ensureCombatState(state);
   const load = { tension: 0 };

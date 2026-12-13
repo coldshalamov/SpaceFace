@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { WEAPONS } from '../src/data/weapons.js';
-import { COMBAT_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -27,8 +26,6 @@ function membraneAuditModule() {
 }
 
 test('every canonical weapon declares a finite provenance-bearing impulse identity', () => {
-  assert.equal(Object.hasOwn(COMBAT_FLAGS, 'weaponImpulseConsequences'), true,
-    'PQ-009 application must have one mutable Tier-B combat flag');
   assert.ok(WEAPONS.length > 0, 'weapon catalog must not be empty');
   for (const weapon of WEAPONS) {
     // Gravity wellheads are the one sustained-impulse weapon: they never detonate, so their
@@ -241,9 +238,6 @@ test('impulse provenance is transient, tick-bounded, and never stored on the ent
 });
 
 test('weapon damage packets carry full-hit and continuous-tick impulse identity', async (t) => {
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; });
   const weaponSystem = await import('../src/systems/weapons.js');
   assert.equal(typeof weaponSystem.buildWeaponDamagePacket, 'function',
     'weapons runtime must expose the packet builder used by projectiles and beams');
@@ -261,9 +255,6 @@ test('weapon damage packets carry full-hit and continuous-tick impulse identity'
 });
 
 test('combat routes weapon linear and tumble impulse through the authority with provenance', async (t) => {
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; });
   const [{ buildWeaponDamagePacket }, kernelModule] = await Promise.all([
     import('../src/systems/weapons.js'),
     impulseKernel(),
@@ -330,9 +321,6 @@ test('combat routes weapon linear and tumble impulse through the authority with 
 });
 
 test('tumbleStates owns retrigger, inclusive expiry, player immunity, and first-tick AI control', async (t) => {
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; });
 
   const { tumbleStates } = await import('../src/systems/tumbleStates.js');
   const { HITSTUN_IMPULSE_EVENT, resolveHitstunLaw, isShoveClassHitstunSource } = await import('../src/combat/impulseKernel.js');
@@ -483,9 +471,6 @@ test('tumbleStates owns retrigger, inclusive expiry, player immunity, and first-
 });
 
 test('a shove-class gun hit schedules the screen coast and holds fire; other sources keep the base law', async (t) => {
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; });
 
   const { tumbleStates } = await import('../src/systems/tumbleStates.js');
   const { HITSTUN_IMPULSE_EVENT, resolveHitstunLaw, SHOVE_BEAT_LAW } = await import('../src/combat/impulseKernel.js');
@@ -577,17 +562,6 @@ test('a shove-class gun hit schedules the screen coast and holds fire; other sou
 });
 
 test('combat:tumbled is the frozen four-source receipt and heavy hits emit nothing', async (t) => {
-  const previousCombat = COMBAT_FLAGS.weaponImpulseConsequences;
-  const previousMassline = {
-    enabled: MASSLINE2_FLAGS.enabled,
-    tumble: MASSLINE2_FLAGS.tumble,
-  };
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, tumble: true });
-  t.after(() => {
-    COMBAT_FLAGS.weaponImpulseConsequences = previousCombat;
-    Object.assign(MASSLINE2_FLAGS, previousMassline);
-  });
 
   const { tumbleStates } = await import('../src/systems/tumbleStates.js');
   const { HITSTUN_IMPULSE_EVENT, resolveHitstunLaw } = await import('../src/combat/impulseKernel.js');
@@ -714,9 +688,6 @@ test('combat:tumbled is the frozen four-source receipt and heavy hits emit nothi
 });
 
 test('full shield absorption does not shrink the authored impulse', async (t) => {
-  const previousFlag = COMBAT_FLAGS.weaponImpulseConsequences;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { COMBAT_FLAGS.weaponImpulseConsequences = previousFlag; });
   const { buildWeaponDamagePacket } = await import('../src/systems/weapons.js');
   const attacker = combatShip(1, 0, 0);
   const target = combatShip(2, 1, 40);
@@ -1024,12 +995,6 @@ test('SG-02 contacts identify fair pre-contact initiators and fail closed on tie
 });
 
 test('collision consequence runtime keeps weapon-attributed terrain SCRAPES helm-neutral', async (t) => {
-  const previousFlags = {
-    weaponImpulseConsequences: COMBAT_FLAGS.weaponImpulseConsequences,
-    whipDamage: COMBAT_FLAGS.whipDamage,
-  };
-  Object.assign(COMBAT_FLAGS, { weaponImpulseConsequences: true, whipDamage: true });
-  t.after(() => { Object.assign(COMBAT_FLAGS, previousFlags); });
   const [module, impulse] = await Promise.all([collisionConsequencesModule(), impulseKernel()]);
   assert.ok(module?.collisionConsequences,
     'PQ-009 must provide the collisionConsequences runtime system');
@@ -1248,22 +1213,13 @@ test('collision consequences are live on the default route at the last control-w
 });
 
 test('only an exact solid Massline receipt suppresses its matching craft baseline', async () => {
-  const [module, impulse, { masslineImpacts }, { masslineImpactDamage }, { combat }, { MASSLINE2_FLAGS }] = await Promise.all([
+  const [module, impulse, { masslineImpacts }, { masslineImpactDamage }, { combat }] = await Promise.all([
     collisionConsequencesModule(),
     impulseKernel(),
     import('../src/systems/masslineImpacts.js'),
     import('../src/systems/masslineImpactDamage.js'),
     import('../src/systems/combat.js'),
-    import('../src/data/featureFlags.js'),
   ]);
-  const previous = {
-    weaponImpulseConsequences: COMBAT_FLAGS.weaponImpulseConsequences,
-    whipDamage: COMBAT_FLAGS.whipDamage,
-    enabled: MASSLINE2_FLAGS.enabled,
-    impactDamage: MASSLINE2_FLAGS.impactDamage,
-  };
-  Object.assign(COMBAT_FLAGS, { weaponImpulseConsequences: true, whipDamage: true });
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, impactDamage: true });
 
   const bus = createBus();
   const player = combatShip(31, 0, -40);
@@ -1423,29 +1379,12 @@ test('only an exact solid Massline receipt suppresses its matching craft baselin
     offWhipCombat();
     masslineDamage.destroy();
     consequences.destroy();
-    Object.assign(COMBAT_FLAGS, {
-      weaponImpulseConsequences: previous.weaponImpulseConsequences,
-      whipDamage: previous.whipDamage,
-    });
-    Object.assign(MASSLINE2_FLAGS, {
-      enabled: previous.enabled,
-      impactDamage: previous.impactDamage,
-    });
     bus.clear();
   }
 });
 
 test('PQ-009 impact events do not also take the legacy Massline tumble-damage path', async () => {
-  const [{ masslineImpactDamage }, { MASSLINE2_FLAGS }] = await Promise.all([
-    import('../src/systems/masslineImpactDamage.js'),
-    import('../src/data/featureFlags.js'),
-  ]);
-  const previous = {
-    enabled: MASSLINE2_FLAGS.enabled,
-    tumble: MASSLINE2_FLAGS.tumble,
-    impactDamage: MASSLINE2_FLAGS.impactDamage,
-  };
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, tumble: true, impactDamage: true });
+  const { masslineImpactDamage } = await import('../src/systems/masslineImpactDamage.js');
   const bus = createBus();
   const target = combatShip(21, 1, 0);
   const state = {
@@ -1482,7 +1421,6 @@ test('PQ-009 impact events do not also take the legacy Massline tumble-damage pa
       'the universal consequence owner supersedes legacy tumble contact damage for marked impacts');
   } finally {
     system.destroy();
-    Object.assign(MASSLINE2_FLAGS, previous);
     bus.clear();
   }
 });

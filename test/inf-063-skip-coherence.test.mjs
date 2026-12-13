@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { onboarding } from '../src/systems/onboarding.js';
 
 // INF-063 — skipping instruction skips only instruction. A hints-off start lands in story
@@ -113,19 +112,6 @@ function drive(hintsOn) {
   };
 }
 
-function withThrowFlag(fn) {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previous = MASSLINE2_FLAGS.throw;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
-  try {
-    return fn();
-  } finally {
-    MASSLINE2_FLAGS.throw = previous;
-    MASSLINE2_FLAGS.enabled = previousEnabled;
-  }
-}
-
 test('INF-063: a skipped start is coherent — story tracker, no cast, no triggers', () => {
   const h = drive(false);
   try {
@@ -139,37 +125,35 @@ test('INF-063: a skipped start is coherent — story tracker, no cast, no trigge
 });
 
 test('INF-063: tearing down a guided run leaves no streak, no actors, no panel', () => {
-  withThrowFlag(() => {
-    const h = drive(true);
-    try {
-      h.fire('game:started', {});
-      assert.ok(h.state.onboarding.active, 'precondition: the guided rail runs');
-      h.fire('tether:latchDenied', { reason: 'no-target' });
-      h.fire('tether:latchDenied', { reason: 'no-target' });
-      h.system._teardown();
-      assert.equal(h.state.onboarding.active, false);
-      assert.equal(h.system._latchDenialStreak, 0, 'the failure streak does not cross the skip');
-      assert.equal(h.system._panel, null);
-      // A fresh begin after the teardown starts clean: two denials earn no hint.
-      h.fire('game:started', {});
-      h.fire('tether:latchDenied', { reason: 'no-target' });
-      h.fire('tether:latchDenied', { reason: 'no-target' });
-      const hints = h.events.filter((e) => e.event === 'hud:firstUse');
-      assert.equal(hints.length, 0, 'no leftover streak trigger from before the skip');
-      // While the fresh rail runs it owns the voice — no second lesson queues behind it.
-      h.fire('tether:latchDenied', { reason: 'no-target' });
-      assert.equal(h.events.filter((e) => e.event === 'hud:firstUse').length, 0, 'mid-rail denials wait their turn');
-      // Rail finished: a fresh streak of three still teaches. The mid-rail denial sits in
-      // the deferred queue until the rail releases the voice; the update cadence drains it.
-      h.system._latchDenialStreak = 0;
-      h.state.onboarding.finished = true;
-      h.fire('tether:latchDenied', { reason: 'no-target' });
-      h.fire('tether:latchDenied', { reason: 'no-target' });
-      h.fire('tether:latchDenied', { reason: 'no-target' });
-      h.system._drainHintQueue();
-      assert.equal(h.events.filter((e) => e.event === 'hud:firstUse').length, 1, 'post-rail struggle earns the hint');
-    } finally { h.restore(); }
-  });
+  const h = drive(true);
+  try {
+    h.fire('game:started', {});
+    assert.ok(h.state.onboarding.active, 'precondition: the guided rail runs');
+    h.fire('tether:latchDenied', { reason: 'no-target' });
+    h.fire('tether:latchDenied', { reason: 'no-target' });
+    h.system._teardown();
+    assert.equal(h.state.onboarding.active, false);
+    assert.equal(h.system._latchDenialStreak, 0, 'the failure streak does not cross the skip');
+    assert.equal(h.system._panel, null);
+    // A fresh begin after the teardown starts clean: two denials earn no hint.
+    h.fire('game:started', {});
+    h.fire('tether:latchDenied', { reason: 'no-target' });
+    h.fire('tether:latchDenied', { reason: 'no-target' });
+    const hints = h.events.filter((e) => e.event === 'hud:firstUse');
+    assert.equal(hints.length, 0, 'no leftover streak trigger from before the skip');
+    // While the fresh rail runs it owns the voice — no second lesson queues behind it.
+    h.fire('tether:latchDenied', { reason: 'no-target' });
+    assert.equal(h.events.filter((e) => e.event === 'hud:firstUse').length, 0, 'mid-rail denials wait their turn');
+    // Rail finished: a fresh streak of three still teaches. The mid-rail denial sits in
+    // the deferred queue until the rail releases the voice; the update cadence drains it.
+    h.system._latchDenialStreak = 0;
+    h.state.onboarding.finished = true;
+    h.fire('tether:latchDenied', { reason: 'no-target' });
+    h.fire('tether:latchDenied', { reason: 'no-target' });
+    h.fire('tether:latchDenied', { reason: 'no-target' });
+    h.system._drainHintQueue();
+    assert.equal(h.events.filter((e) => e.event === 'hud:firstUse').length, 1, 'post-rail struggle earns the hint');
+  } finally { h.restore(); }
 });
 
 test('INF-063: restarting never double-stages the cast or pays twice', () => {

@@ -4,7 +4,6 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
-import { MASSLINE2_FLAGS, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
 
 // VERB-07 — rocks dropped for the opening hauler raid are not wiped by the ordinary
@@ -12,9 +11,6 @@ import { terrainAnchors } from '../src/systems/terrainAnchors.js';
 // (sector teardown owns them), while every other encounter's anchors still take the sweep.
 
 function boot() {
-  const snap = snapshotFeatureMaps();
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.terrainAnchors = true;
   const state = createGameState(47);
   state.simTime = 30;
   state.entityList = [];
@@ -34,17 +30,16 @@ function boot() {
   };
   const system = Object.create(terrainAnchors);
   system.init({ state, bus, helpers });
-  return { state, bus, system, spawned, snap };
+  return { state, bus, system, spawned };
 }
 
-function teardown(system, bus, snap) {
+function teardown(system, bus) {
   system.destroy?.();
   bus.clear();
-  restoreFeatureMaps(snap);
 }
 
 test('the opening fight keeps its rocks past 45 seconds', () => {
-  const { state, bus, system, spawned, snap } = boot();
+  const { state, bus, system, spawned } = boot();
   try {
     bus.emit('encounter:telegraph', {
       encounterId: 'raid_1', kind: 'opening_hauler_raid', pos: { x: 400, z: -200 },
@@ -66,12 +61,12 @@ test('the opening fight keeps its rocks past 45 seconds', () => {
     for (const rock of spawned) assert.equal(rock.alive, true);
   } finally {
     const { bus: b, system: s } = { bus, system };
-    teardown(s, b, snap);
+    teardown(s, b);
   }
 });
 
 test('ordinary encounter anchors still take the 45s sweep beside the raid rocks', () => {
-  const { state, bus, system, spawned, snap } = boot();
+  const { state, bus, system, spawned } = boot();
   try {
     bus.emit('encounter:telegraph', { encounterId: 'enc_plain', kind: 'skirmish', pos: { x: 4000, z: 0 } });
     const plain = spawned.splice(0);
@@ -81,12 +76,12 @@ test('ordinary encounter anchors still take the 45s sweep beside the raid rocks'
       assert.notEqual(rock.data.neighbourhoodAnchor, true);
     }
   } finally {
-    teardown(system, bus, snap);
+    teardown(system, bus);
   }
 });
 
 test('a rock shared with a later encounter still survives once the raid mark is on it', () => {
-  const { state, bus, system, spawned, snap } = boot();
+  const { state, bus, system, spawned } = boot();
   try {
     bus.emit('encounter:telegraph', {
       encounterId: 'raid_1', kind: 'opening_hauler_raid', pos: { x: 400, z: -200 },
@@ -110,12 +105,12 @@ test('a rock shared with a later encounter still survives once the raid mark is 
       assert.equal(rock.data.despawnAt, undefined, 'neighbourhood rock took the sweep late');
     }
   } finally {
-    teardown(system, bus, snap);
+    teardown(system, bus);
   }
 });
 
 test('a raid-adopted rock survives even when an unrelated owner resolves last', () => {
-  const { state, bus, system, spawned, snap } = boot();
+  const { state, bus, system, spawned } = boot();
   try {
     bus.emit('encounter:telegraph', { encounterId: 'enc_1', kind: 'skirmish', pos: { x: 400, z: -200 } });
     const rocks = spawned.splice(0);
@@ -137,12 +132,12 @@ test('a raid-adopted rock survives even when an unrelated owner resolves last', 
       assert.equal(rock.data.despawnAt, undefined, 'raid-adopted rock wiped by a late unrelated owner');
     }
   } finally {
-    teardown(system, bus, snap);
+    teardown(system, bus);
   }
 });
 
 test('the raid adopting an already-clamped rock lifts the wipe', () => {
-  const { state, bus, system, spawned, snap } = boot();
+  const { state, bus, system, spawned } = boot();
   try {
     bus.emit('encounter:telegraph', { encounterId: 'enc_1', kind: 'skirmish', pos: { x: 400, z: -200 } });
     const rocks = spawned.splice(0);
@@ -167,6 +162,6 @@ test('the raid adopting an already-clamped rock lifts the wipe', () => {
       assert.ok(rock.data.despawnAt <= state.simTime + 45, 'unadopted rock lost its sweep');
     }
   } finally {
-    teardown(system, bus, snap);
+    teardown(system, bus);
   }
 });

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { onboarding } from '../src/systems/onboarding.js';
 
 // VERB-03 — the hitch hint gated on the express liner's itinerary flag, so the only
@@ -88,19 +87,6 @@ function drive(entitiesById = new Map()) {
   };
 }
 
-function withHitchFlag(fn) {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previous = MASSLINE2_FLAGS.hitchhiking;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.hitchhiking = true;
-  try {
-    return fn();
-  } finally {
-    MASSLINE2_FLAGS.hitchhiking = previous;
-    MASSLINE2_FLAGS.enabled = previousEnabled;
-  }
-}
-
 const openingMule = {
   id: 42,
   alive: true,
@@ -140,44 +126,36 @@ const expressLiner = {
 };
 
 test('VERB-03: locking the opening mule shows the hitch hint once', () => {
-  withHitchFlag(() => {
-    const h = drive(new Map([[openingMule.id, openingMule]]));
-    try {
-      h.latched(openingMule.id);
-      assert.equal(h.hitchHints().length, 1, 'the opening mule is a hitchable ride');
-      h.latched(openingMule.id);
-      assert.equal(h.hitchHints().length, 1, 'the hint stays once-only');
-    } finally { h.restore(); }
-  });
+  const h = drive(new Map([[openingMule.id, openingMule]]));
+  try {
+    h.latched(openingMule.id);
+    assert.equal(h.hitchHints().length, 1, 'the opening mule is a hitchable ride');
+    h.latched(openingMule.id);
+    assert.equal(h.hitchHints().length, 1, 'the hint stays once-only');
+  } finally { h.restore(); }
 });
 
 test('VERB-03: an ordinary heavy hauler also teaches the hitch', () => {
-  withHitchFlag(() => {
-    const h = drive(new Map([[ordinaryHauler.id, ordinaryHauler]]));
-    try {
-      h.latched(ordinaryHauler.id);
-      assert.equal(h.hitchHints().length, 1, 'a cargo hauler on the mule frame qualifies');
-      assert.equal(h.hitchHints()[0].payload.entityId, ordinaryHauler.id, 'the hitch hint anchors to the heavy hauler, not the player source');
-    } finally { h.restore(); }
-  });
+  const h = drive(new Map([[ordinaryHauler.id, ordinaryHauler]]));
+  try {
+    h.latched(ordinaryHauler.id);
+    assert.equal(h.hitchHints().length, 1, 'a cargo hauler on the mule frame qualifies');
+    assert.equal(h.hitchHints()[0].payload.entityId, ordinaryHauler.id, 'the hitch hint anchors to the heavy hauler, not the player source');
+  } finally { h.restore(); }
 });
 
 test('VERB-03: a light courier still does not teach the hitch', () => {
-  withHitchFlag(() => {
-    const h = drive(new Map([[kestrelCourier.id, kestrelCourier]]));
-    try {
-      h.latched(kestrelCourier.id);
-      assert.equal(h.hitchHints().length, 0, 'non-freight frames stay silent');
-    } finally { h.restore(); }
-  });
+  const h = drive(new Map([[kestrelCourier.id, kestrelCourier]]));
+  try {
+    h.latched(kestrelCourier.id);
+    assert.equal(h.hitchHints().length, 0, 'non-freight frames stay silent');
+  } finally { h.restore(); }
 });
 
 test('VERB-03: the express itinerary contract still qualifies', () => {
-  withHitchFlag(() => {
-    const h = drive(new Map([[expressLiner.id, expressLiner]]));
-    try {
-      h.latched(expressLiner.id);
-      assert.equal(h.hitchHints().length, 1, 'the original express path is preserved');
-    } finally { h.restore(); }
-  });
+  const h = drive(new Map([[expressLiner.id, expressLiner]]));
+  try {
+    h.latched(expressLiner.id);
+    assert.equal(h.hitchHints().length, 1, 'the original express path is preserved');
+  } finally { h.restore(); }
 });

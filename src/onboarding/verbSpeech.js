@@ -19,14 +19,12 @@ import {
   resolveGamepadBindings,
 } from '../systems/gamepad.js';
 import { getPromptDevice } from '../ui/bindings.js';
-import { massline2Flag, travelFlag } from '../data/featureFlags.js';
 
 /**
  * The remaining untaught bound verbs and the moment that speaks each.
  *
  *   key        — the player.hints stamp + FIRST_USE-style id ('shelf:<key>').
  *   action     — the input action whose live binding the line names.
- *   flag(name,set) — verb is flag-gated; the beat never fires while its feature is off.
  *   trigger    — the contextual moment (systems/onboarding.js maps each to a check):
  *                  longStraight  speed above the governed combat cap for ~3 s, no hostile near
  *                  hostileCharge a hostile inside 300 WU while an impulse charge is racked
@@ -35,9 +33,9 @@ import { massline2Flag, travelFlag } from '../data/featureFlags.js';
  *                  event:<name>  the bus event fires it (first-use verbs: beacon, skim, jettison)
  */
 export const SHELF_VERBS = Object.freeze([
-  Object.freeze({ key: 'travelBurn', action: 'travelBurn', flagSet: 'travel', flag: 'travelBurn', trigger: 'longStraight' }),
+  Object.freeze({ key: 'travelBurn', action: 'travelBurn', trigger: 'longStraight' }),
   Object.freeze({ key: 'chargeThrow', action: 'chargeThrow', trigger: 'hostileCharge' }),
-  Object.freeze({ key: 'cloak', action: 'cloak', flagSet: 'massline2', flag: 'cloak', trigger: 'cloakFit' }),
+  Object.freeze({ key: 'cloak', action: 'cloak', trigger: 'cloakFit' }),
   Object.freeze({ key: 'deployBeacon', action: 'deployBeacon', trigger: 'event:beacon:deployed' }),
   Object.freeze({ key: 'toggleSkimCollector', action: 'toggleSkimCollector', trigger: 'event:planet:collector' }),
   Object.freeze({ key: 'jettisonLot', action: 'jettisonLot', trigger: 'event:cargo:jettisoned' }),
@@ -179,11 +177,4 @@ export function gamepadGlyphSetFor(state) {
   const set = state && state.settings && state.settings.controls
     && state.settings.controls.gamepad && state.settings.controls.gamepad.glyphSet;
   return (set === 'ds' || set === 'fh') ? set : 'xb';
-}
-
-/** True while the verb's feature flag allows teaching it. Ungated verbs always read true. */
-export function shelfVerbEnabled(verb, state) {
-  if (!verb || !verb.flag) return true;
-  const features = state && state.runtime && state.runtime.features;
-  return verb.flagSet === 'travel' ? travelFlag(verb.flag, features) : massline2Flag(verb.flag, features);
 }

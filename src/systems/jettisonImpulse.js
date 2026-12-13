@@ -7,7 +7,6 @@
 //
 // Listens to the additive `cargo:jettisoned` seam (cargo.js emits it unconditionally; the event
 // itself is not state and nothing in the sim harness subscribes). Flag-gated; player-only.
-import { massline2Flag } from '../data/featureFlags.js';
 import { COMMODITY_BY_ID as MASS_BY_ID } from '../data/commodities.js';
 
 const JETTISON_EJECT_SPEED = 60;   // wu/s the dumped mass is "pushed" backward at
@@ -62,7 +61,6 @@ export const jettisonImpulse = {
   update() {},
 
   _onJettison(payload) {
-    if (!massline2Flag('jettisonImpulse')) return;
     const state = this.state;
     const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
     if (!player || !player.alive || player.flags && player.flags.docked) return;

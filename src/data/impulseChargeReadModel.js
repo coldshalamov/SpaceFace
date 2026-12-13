@@ -5,7 +5,6 @@ import { compareBombEntityIds } from '../combat/bombDynamics.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { MODULES } from './modules.js';
-import { massline2Flag } from './featureFlags.js';
 
 export function arsenalTimeS(state) {
   if (Number.isFinite(state?.simTime)) return state.simTime;
@@ -123,7 +122,6 @@ export function resolveImpulseChargeCapacity(state) {
 
 /** True only for a researched, fitted vector rack; the original charge rack/system stays live. */
 export function bombPropulsionAvailable(state) {
-  if (!massline2Flag('bombPropulsion')) return false;
   const player = state && state.player;
   const fittings = activePlayerFittings(state);
   const researched = new Set(player && player.researchedNodes || []);

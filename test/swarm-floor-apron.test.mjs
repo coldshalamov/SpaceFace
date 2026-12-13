@@ -17,7 +17,6 @@ import {
 } from '../src/systems/terrainAnchors.js';
 import { createBus } from '../src/core/eventBus.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
-import { MASSLINE2_FLAGS, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 import { swarmArenaTierForRun, swarmArenaDebrisLayout } from '../src/data/swarmArenaLadder.js';
 import { NOCTURNE_LIGHT_PROFILES } from '../src/data/nocturneLighting.js';
 import { validateNocturneLightMetadata, validateNocturneMediumMetadata } from '../src/render/nocturne/content.js';
@@ -52,7 +51,6 @@ test('authored opening banks leave every shop its apron', () => {
 });
 
 test('Foundry opening encounter anchors leave room to reach the active Crate', () => {
-  const savedFlags = snapshotFeatureMaps();
   const at = { x: -1900, z: -2200 };
   const crate = plan.crateSpots[0];
   const admit = (seed, arenaId) => {
@@ -78,30 +76,24 @@ test('Foundry opening encounter anchors leave room to reach the active Crate', (
       anchors.destroy();
     }
   };
-  try {
-    MASSLINE2_FLAGS.enabled = true;
-    MASSLINE2_FLAGS.terrainAnchors = true;
-    for (const seed of [...Array.from({ length: 360 }, (_, index) => index + 1), 4242]) {
-      const rocks = admit(seed, 'helios_core');
-      const ordinary = admit(seed, 'ceres_belt');
-      const physical = rock => [rock.radius, rock.physicsBody.radius, rock.mass, rock.vel, rock.angVel];
-      assert.deepEqual(rocks.map(physical), ordinary.map(physical), `seed ${seed} keeps the same seeded rocks and spins`);
-      const [opening, ...banks] = rocks;
-      assert.equal(opening.radius, OPENING_ANCHOR_SIZE);
-      assert.ok(Math.abs(Math.hypot(opening.pos.x - at.x, opening.pos.z - at.z) - OPENING_ANCHOR_DIST) < 1e-7);
-      for (const rock of rocks) {
-        const gap = Math.hypot(rock.pos.x - at.x - crate.dx, rock.pos.z - at.z - crate.dz)
-          - rock.physicsBody.radius - SWARM_FLOOR_CRATE_RADIUS;
-        assert.ok(gap >= SWARM_FLOOR_APRON_WU, `seed ${seed} puts an anchor in the Crate apron (gap ${gap.toFixed(1)})`);
-      }
-      for (const rock of banks) {
-        assert.ok(segmentDistance(at.x, at.z, opening.pos.x, opening.pos.z, rock.pos.x, rock.pos.z)
-          >= OPENING_CORRIDOR_HALF, `seed ${seed} leaves the throw anchor reachable`);
-      }
-      if (seed === 4242) assert.deepEqual(rocks.map(rock => rock.pos), ordinary.map(rock => rock.pos));
+  for (const seed of [...Array.from({ length: 360 }, (_, index) => index + 1), 4242]) {
+    const rocks = admit(seed, 'helios_core');
+    const ordinary = admit(seed, 'ceres_belt');
+    const physical = rock => [rock.radius, rock.physicsBody.radius, rock.mass, rock.vel, rock.angVel];
+    assert.deepEqual(rocks.map(physical), ordinary.map(physical), `seed ${seed} keeps the same seeded rocks and spins`);
+    const [opening, ...banks] = rocks;
+    assert.equal(opening.radius, OPENING_ANCHOR_SIZE);
+    assert.ok(Math.abs(Math.hypot(opening.pos.x - at.x, opening.pos.z - at.z) - OPENING_ANCHOR_DIST) < 1e-7);
+    for (const rock of rocks) {
+      const gap = Math.hypot(rock.pos.x - at.x - crate.dx, rock.pos.z - at.z - crate.dz)
+        - rock.physicsBody.radius - SWARM_FLOOR_CRATE_RADIUS;
+      assert.ok(gap >= SWARM_FLOOR_APRON_WU, `seed ${seed} puts an anchor in the Crate apron (gap ${gap.toFixed(1)})`);
     }
-  } finally {
-    restoreFeatureMaps(savedFlags);
+    for (const rock of banks) {
+      assert.ok(segmentDistance(at.x, at.z, opening.pos.x, opening.pos.z, rock.pos.x, rock.pos.z)
+        >= OPENING_CORRIDOR_HALF, `seed ${seed} leaves the throw anchor reachable`);
+    }
+    if (seed === 4242) assert.deepEqual(rocks.map(rock => rock.pos), ordinary.map(rock => rock.pos));
   }
 });
 

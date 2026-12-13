@@ -5,7 +5,6 @@ import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { missionOwnsReward } from '../src/combat/rewardEligibility.js';
 import { COMMODITIES } from '../src/data/commodities.js';
-import { COMBAT_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { cargo } from '../src/systems/cargo.js';
 import { combat } from '../src/systems/combat.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -30,17 +29,6 @@ function commodityValue(items) {
   return (items || []).reduce((total, item) => (
     total + (BASE_PRICE.get(item.commodityId) || 0) * (item.qty || 0)
   ), 0);
-}
-
-function withLootFlags(fn) {
-  const priorFlags = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  try { return fn(); }
-  finally {
-    MASSLINE2_FLAGS.enabled = priorFlags.enabled;
-    MASSLINE2_FLAGS.lootShards = priorFlags.lootShards;
-  }
 }
 
 function isKillBurstItem(item) {
@@ -170,7 +158,7 @@ function bootRewardScenario({
   bus.on('entity:killed', (payload) => killedEvents.push(structuredClone(payload)));
 
   if (!deferKill) {
-    withLootFlags(() => registry.get('combat').kill(target, killer.id));
+    registry.get('combat').kill(target, killer.id);
   }
   return { sim, state, bus, player, killer, target, creditEvents, lootDrops, killedEvents };
 }
@@ -257,7 +245,7 @@ test('pinned-only mission ownership survives saved world-record rematerializatio
   assert.equal(missionOwnsReward(rematerialized), true);
 
   run.bus.emit('save:loaded', { slot: 'reward-test' });
-  withLootFlags(() => run.sim.registry.get('combat').kill(rematerialized, run.player.id));
+  run.sim.registry.get('combat').kill(rematerialized, run.player.id);
 
   assert.equal(run.killedEvents[0]?.bountyCr, 0);
   assert.deepEqual(run.creditEvents, []);
@@ -329,12 +317,6 @@ test('dynamic Rapier craft contact death enters the same multi-pickup reward fou
     authoredReward: false,
     stableIdentity: 'reward-contact-hostile',
   });
-  const priorLoot = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  const priorConsequences = COMBAT_FLAGS.weaponImpulseConsequences;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  COMBAT_FLAGS.weaponImpulseConsequences = true;
-  t.after(() => { Object.assign(MASSLINE2_FLAGS, priorLoot); COMBAT_FLAGS.weaponImpulseConsequences = priorConsequences; });
   Object.assign(run.player, { pos: { x: -8, z: 0 }, vel: { x: 120, z: 0 }, radius: 10, mass: 20 });
   Object.assign(run.target, { pos: { x: 8, z: 0 }, vel: { x: 0, z: 0 }, radius: 10, mass: 20,
     hull: 1, hullMax: 1, shield: 0, shieldMax: 0, armorHp: 0, armorMax: 0 });
@@ -391,12 +373,12 @@ test('stateless shard rolls follow current New Game seed and replay durable iden
       encounter: true,
     },
   });
-  withLootFlags(() => run.bus.emit('entity:killed', {
+  run.bus.emit('entity:killed', {
     id: newRunVictim.id,
     killerId: run.player.id,
     type: newRunVictim.type,
     pos: { ...newRunVictim.pos },
-  }));
+  });
   assert.deepEqual(shardDropsOf(run).at(-1)?.items, lootShardItemsFor(nextSeed, newRunVictim),
     'the already-initialized system reads the replacement New Game seed instead of an old cursor');
 
@@ -410,12 +392,12 @@ test('stateless shard rolls follow current New Game seed and replay durable iden
       encounter: true,
     },
   });
-  withLootFlags(() => run.bus.emit('entity:killed', {
+  run.bus.emit('entity:killed', {
     id: loadedVictim.id,
     killerId: run.player.id,
     type: loadedVictim.type,
     pos: { ...loadedVictim.pos },
-  }));
+  });
   assert.deepEqual(shardDropsOf(run).at(-1)?.items, lootShardItemsFor(nextSeed, loadedVictim),
     'save/load replay needs no private RNG continuation and reproduces the identity-bound roll');
   run.sim.dispose();
@@ -440,7 +422,7 @@ test('authored combat loot follows current run seed and saved durable victim ide
   changed.bus.emit('game:newGame', { seed: nextSeed });
   changed.state.player.credits = 0;
   changed.creditEvents.length = 0;
-  withLootFlags(() => changed.sim.registry.get('combat').kill(changed.target, changed.player.id));
+  changed.sim.registry.get('combat').kill(changed.target, changed.player.id);
 
   assert.deepEqual(authoredDropsOf(changed), authoredDropsOf(freshNext),
     'an initialized combat system reads the replacement New Game seed');
@@ -467,7 +449,7 @@ test('authored combat loot follows current run seed and saved durable victim ide
       },
     },
   });
-  withLootFlags(() => loaded.sim.registry.get('combat').kill(decoy, loaded.player.id));
+  loaded.sim.registry.get('combat').kill(decoy, loaded.player.id);
   const priorPickupIds = new Set(
     loaded.state.entityList.filter((entity) => entity.type === 'pickup').map((entity) => entity.id),
   );
@@ -475,7 +457,7 @@ test('authored combat loot follows current run seed and saved durable victim ide
   assert.notEqual(rematerialized.id, loaded.target.id);
   loaded.bus.emit('save:loaded', { slot: 'reward-test' });
   const dropCountBefore = loaded.lootDrops.length;
-  withLootFlags(() => loaded.sim.registry.get('combat').kill(rematerialized, loaded.player.id));
+  loaded.sim.registry.get('combat').kill(rematerialized, loaded.player.id);
   const loadedAuthoredDrop = loaded.lootDrops
     .slice(dropCountBefore)
     .find((drop) => drop.items?.some((item) => item.id));

@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import { createHud } from '../src/ui/hud.js';
 import { createBus } from '../src/core/eventBus.js';
 import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import {
   createHudLeanInputs, quantiseHudInput, hudActionMask, HUD_FAMILY, HUD_FAMILIES, HUD_SLOT,
   HUD_SLOT_COUNT, HUD_MISSING, HUD_QUANTA,
@@ -294,7 +293,6 @@ function canvasContext() {
   });
 }
 
-
 // ---- the fixture: the real HUD on the shim, driven the way uiRoot drives it -------------------
 function mountLeanFixture({ motionReduce = false } = {}) {
   const prev = {
@@ -389,7 +387,6 @@ function mountLeanFixture({ motionReduce = false } = {}) {
   };
 }
 
-
 // ---- DOM write counter (mirrors test/hud-g-lag.test.mjs) ---------------------------------------
 function describe(el) {
   const cls = String(el._className || el.className || '').split(/\s+/).filter(Boolean).slice(0, 3).join('.');
@@ -437,7 +434,6 @@ function countDomWrites(doc, action) {
   action();
   return writes;
 }
-
 
 const attrWrites = (writes, name, where) => writes.filter((line) => line === `attr:${name} on ${where}`);
 const realWrites = (writes) => writes.filter((line) => !line.startsWith('attr:data-placement-frame on div.sf-threat-halo'));
@@ -848,9 +844,6 @@ test('the missile lamp follows the active attacker without firing a second drive
 test('lean: the card subject is the hull on the Massline when nothing is selected', () => {
   // The Massline takes fire control: the guns address the hull on the line, and with nothing
   // selected the card describes that hull (engagedContactReadout). Its slice must watch it.
-  const flags = { enabled: MASSLINE2_FLAGS.enabled, fireControl: MASSLINE2_FLAGS.fireControl };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.fireControl = true;
   const fx = mountLeanFixture();
   try {
     const hostile = {
@@ -875,8 +868,6 @@ test('lean: the card subject is the hull on the Massline when nothing is selecte
       'damage to the engaged hull repaints the card on its own clock');
   } finally {
     fx.restore();
-    MASSLINE2_FLAGS.enabled = flags.enabled;
-    MASSLINE2_FLAGS.fireControl = flags.fireControl;
   }
 });
 

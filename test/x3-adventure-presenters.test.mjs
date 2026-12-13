@@ -12,7 +12,6 @@ import { createDiscoveryPlate } from '../src/ui/discoveryPlate.js';
 import { createComms } from '../src/ui/comms.js';
 import { mountOrreryCluster, readClusterModel } from '../src/ui/orrery/hudAdapter.js';
 import { previewOrdnanceState } from './fixtures/previewOrdnanceState.mjs';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 /** A small DOM stub: enough for the presenters' own subtrees and their injected style sheets. */
 function makeDom() {
@@ -221,8 +220,6 @@ test('Adventure flight: the Cluster keeps the beam and one weight word — the L
 
 test('Adventure flight: the release verdict is one plain word, not a telemetry sentence', () => {
   const t = installDom();
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  MASSLINE2_FLAGS.enabled = true;
   const state = adventure({
     player: { tether: { active: false } },
     entities: new Map([[1, {
@@ -249,15 +246,12 @@ test('Adventure flight: the release verdict is one plain word, not a telemetry s
     assert.equal(releaseVerdictCopy({ classification: 'clean', ride: { keptFraction: 0.84 } }), 'CLEAN · KEPT 84%');
   } finally {
     hud.destroy();
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     t.restore();
   }
 });
 
 test('Adventure flight: the acquisition bracket says a plain verdict, not mass telemetry', () => {
   const t = installDom();
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  MASSLINE2_FLAGS.enabled = true;
   const player = {
     id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
     rot: 0, radius: 8, mass: 200, data: { combat: {}, weapons: [] },
@@ -284,7 +278,6 @@ test('Adventure flight: the acquisition bracket says a plain verdict, not mass t
     assert.doesNotMatch(bracket.textContent, /MASS|BUDGE|2000/);
   } finally {
     hud.destroy();
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     t.restore();
   }
 });

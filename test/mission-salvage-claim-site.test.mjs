@@ -14,9 +14,6 @@ import { physics } from '../src/core/physics.js';
 import { world } from '../src/systems/world.js';
 import { missions } from '../src/systems/missions.js';
 import { lootShards } from '../src/systems/lootShards.js';
-import {
-  MASSLINE2_FLAGS, snapshotFeatureMaps, restoreFeatureMaps,
-} from '../src/data/featureFlags.js';
 import { SECTORS } from '../src/data/sectors.js';
 
 const DEST_SECTOR = 'sector_vesta_forge';
@@ -24,13 +21,6 @@ const DEST_STATION = 'station_depot3';
 const ORIGIN_SECTOR = 'sector_helios_prime';
 const ORIGIN_STATION = 'station_helios';
 const CMDTY = 'cmdty_salvage_electronics';
-
-const FLAG_SNAPSHOT = snapshotFeatureMaps();
-test.before(() => {
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-});
-test.after(() => restoreFeatureMaps(FLAG_SNAPSHOT));
 
 function buildSim() {
   const bus = createBus();

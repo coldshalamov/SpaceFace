@@ -20,7 +20,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { hash32, mulberry32 } from '../src/core/rng.js';
-import { MASSLINE2_FLAGS, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { mines } from '../src/systems/mines.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
@@ -54,9 +53,6 @@ function makeFakeFields() {
 }
 
 function boot({ ruleset = SWARM_RULESET, simTime = 100 } = {}) {
-  const snap = snapshotFeatureMaps();
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.terrainAnchors = true;
   const state = createGameState(SEED);
   state.simTime = simTime;
   state.entityList = [];
@@ -102,7 +98,7 @@ function boot({ ruleset = SWARM_RULESET, simTime = 100 } = {}) {
   survivalArena.init(ctx);
   const anchors = Object.create(terrainAnchors);
   anchors.init({ state, bus, helpers });
-  return { state, bus, emitted, helpers, fakeFields, anchors, run, player, snap };
+  return { state, bus, emitted, helpers, fakeFields, anchors, run, player };
 }
 
 function wavePlan(harness, wave) {
@@ -119,7 +115,7 @@ function liveAnchors(state) {
 
 test('a swarm wave boundary retains cover bodies — ownership releases, the rocks stay', () => {
   const h = boot();
-  try {
+  {
     wavePlan(h, 1);
     const rocks = liveAnchors(h.state);
     assert.ok(rocks.length >= 4, `opening cover installed (${rocks.length} anchors)`);
@@ -142,14 +138,12 @@ test('a swarm wave boundary retains cover bodies — ownership releases, the roc
         'no aftermath clamp — the body keeps the lifetime it was authored with');
     }
     assert.deepEqual(moved.pos, movedPos, 'the displaced rock is exactly where the player left it');
-  } finally {
-    restoreFeatureMaps(h.snap);
   }
 });
 
 test('the next wave re-adopts retained cover and only tops up what is genuinely missing', () => {
   const h = boot();
-  try {
+  {
     wavePlan(h, 1);
     const first = liveAnchors(h.state);
     const kept = first.length;
@@ -186,14 +180,12 @@ test('the next wave re-adopts retained cover and only tops up what is genuinely 
     assert.ok(third.length >= 4, 'destroyed cover is replaced through the authored top-up, honestly');
     const w3Receipt = h.emitted.filter((e) => e.event === 'terrainAnchors:replenished').pop();
     assert.ok(w3Receipt.payload.spawned >= 1, 'the receipt fires only because real replacements were admitted');
-  } finally {
-    restoreFeatureMaps(h.snap);
   }
 });
 
 test('a scored-ruleset wave clear still sweeps — retention is the swarm contract only', () => {
   const h = boot({ ruleset: 'scored' });
-  try {
+  {
     // loose_plate is the authored cover phase — it produces cover under any ruleset.
     const plan = { ok: undefined, arenaPhase: 'loose_plate', packages: [{ gateGroup: 'nw' }] };
     h.bus.emit('run:wavePlanned', { wave: 1, plan, tick: 0 });
@@ -204,14 +196,12 @@ test('a scored-ruleset wave clear still sweeps — retention is the swarm contra
     assert.equal(resolved.payload.retainAnchors, false);
     assert.ok(rocks[0].data.despawnAt <= h.state.simTime + 45,
       'outside the swarm interval contract the 45 s aftermath sweep still owns released cover');
-  } finally {
-    restoreFeatureMaps(h.snap);
   }
 });
 
 test('run end sweeps the room — retention is bounded to the preparation interval', () => {
   const h = boot();
-  try {
+  {
     wavePlan(h, 1);
     const rocks = liveAnchors(h.state);
     assert.ok(rocks.length >= 1);
@@ -219,8 +209,6 @@ test('run end sweeps the room — retention is bounded to the preparation interv
     const resolved = h.emitted.filter((e) => e.event === 'encounter:resolved').pop();
     assert.equal(resolved.payload.retainAnchors, false, 'a run ending sweeps — nothing is kept past it');
     assert.ok(rocks[0].data.despawnAt <= h.state.simTime + 45);
-  } finally {
-    restoreFeatureMaps(h.snap);
   }
 });
 
@@ -258,7 +246,6 @@ test('NXI-073 — a collected supply stays spent through the refit interval', ()
     assert.ok(!supply._live.has(ghost.id), 'a spent index can never pay twice, even re-spawned');
   } finally {
     supply.destroy?.();
-    restoreFeatureMaps(h.snap);
   }
 });
 

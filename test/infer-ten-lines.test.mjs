@@ -7,7 +7,6 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { ENEMY_DOCTRINE_OVERRIDES } from '../src/data/combatDefs.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { SURVIVAL_GATE_GROUPS, SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
@@ -276,38 +275,25 @@ function releaseAssistRow(root) {
   return { row, select, notes };
 }
 
-test('PRO-12 the Massline release-assist row stays, disabled with a reason when the family is off', () => {
-  const prior = MASSLINE2_FLAGS.enabled;
+test('PRO-12 the Massline release-assist row lets the player choose a timing assist', () => {
+  const off = mountGameplay();
+  const prev = globalThis.document;
+  const doc = shimDocument();
+  globalThis.document = doc;
+  const root = doc.createElement('div');
   try {
-    MASSLINE2_FLAGS.enabled = false;
-    const off = mountGameplay();
-    const hidden = releaseAssistRow(off.root);
-    assert.ok(hidden.row, 'row exists while the family is off');
-    assert.equal(hidden.select && hidden.select.disabled, true);
-    assert.equal(hidden.select.getAttribute('aria-disabled'), 'true');
-    assert.ok(hidden.notes.some((node) => node.textContent.includes('Line family is off')));
-
-    MASSLINE2_FLAGS.enabled = true;
-    const prev = globalThis.document;
-    const doc = shimDocument();
-    globalThis.document = doc;
-    const root = doc.createElement('div');
-    try {
-      settingsScreen.mount(root, off.ctx);
-      settingsScreen._select(off.ctx, 'Gameplay');
-    } finally {
-      globalThis.document = prev;
-    }
-    const on = releaseAssistRow(root);
-    assert.ok(on.row, 'row exists while the family is on');
-    assert.ok(on.select);
-    assert.notEqual(on.select.disabled, true);
-    const plate = findAll(root, (node) => typeof node.textContent === 'string' && node.textContent.includes('RELEASE'));
-    assert.ok(plate.length > 0, 'the enabled row names the release marker');
-    assert.equal(on.notes.some((node) => node.textContent.includes('Line family is off')), false);
+    settingsScreen.mount(root, off.ctx);
+    settingsScreen._select(off.ctx, 'Gameplay');
   } finally {
-    MASSLINE2_FLAGS.enabled = prior;
+    globalThis.document = prev;
   }
+  const on = releaseAssistRow(root);
+  assert.ok(on.row, 'row exists while the family is on');
+  assert.ok(on.select);
+  assert.notEqual(on.select.disabled, true);
+  const plate = findAll(root, (node) => typeof node.textContent === 'string' && node.textContent.includes('RELEASE'));
+  assert.ok(plate.length > 0, 'the enabled row names the release marker');
+  assert.equal(on.notes.some((node) => node.textContent.includes('Line family is off')), false);
 });
 
 function bootDraft() {

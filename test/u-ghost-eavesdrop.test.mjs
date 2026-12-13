@@ -73,9 +73,6 @@ function fixture() {
       sectors: {},
     },
     ui: {}, meta: { seed: 7 },
-    // The live session installs the production features profile; the global default is the
-    // frozen legacy profile where the cloak (and this whole verb) reads off.
-    runtime: { features: { massline2: { enabled: true, cloak: true } } },
   };
   const player = {
     id: 1, type: 'ship', alive: true, team: 0, hull: 100, hullMax: 100, pos: { x: 1000, z: 0 },

@@ -12,7 +12,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { masslineHud } from '../src/ui/masslineHud.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 function makeCountingDocument(writes) {
   const bump = (kind) => writes.push(kind);
@@ -242,8 +241,6 @@ test('rope readouts write nothing on steady frames through the live update (read
   t.mock.method(performance, 'now', () => (now += 100));
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previousThrow = MASSLINE2_FLAGS.throw;
   const writes = [];
   globalThis.document = makeCountingDocument(writes);
   globalThis.window = {
@@ -251,8 +248,6 @@ test('rope readouts write nothing on steady frames through the live update (read
     addEventListener() {}, removeEventListener() {},
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
   };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
   const state = baseState();
   const pilot = state.entities.get(1);
   const hud = { ...masslineHud };
@@ -337,8 +332,6 @@ test('rope readouts write nothing on steady frames through the live update (read
     steady120('released');
   } finally {
     hud.destroy();
-    MASSLINE2_FLAGS.enabled = previousEnabled;
-    MASSLINE2_FLAGS.throw = previousThrow;
     if (previousDocument === undefined) delete globalThis.document; else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow;
   }

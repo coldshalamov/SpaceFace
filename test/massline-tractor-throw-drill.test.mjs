@@ -13,7 +13,6 @@ import { dirname, resolve } from 'node:path';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { effectiveTetherPolicy } from '../src/combat/attachments.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { isAttachable, rateRelease } from '../src/systems/tetherGameplay.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -60,7 +59,7 @@ test('a winched swing throws a light payload at >= 1.2x cruise with the tractor 
   const STANDARD = ATTACHMENT_DEFS.find((d) => d.id === 'tether_standard');
   const policy = effectiveTetherPolicy(STANDARD, {
     data: { derived: { masslineHeadId: 'tractor' } },
-  }, PRODUCTION_FEATURES);
+  });
   assert.equal(policy.headId, 'tractor');
 
   const owner = makeBody('throw-owner', 0, 0, 0, 0, 26, 'ship');

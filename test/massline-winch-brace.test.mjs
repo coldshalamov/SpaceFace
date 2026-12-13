@@ -35,7 +35,6 @@ function harness({ anchorMass = 2000, restLength = 300, anchorX = -300 } = {}) {
     playerId: player.id,
     entities,
     entityList: [...entities.values()],
-    runtime: { features: { massline2: { enabled: true } } },
   };
   ensureCombatState(state);
   const catalog = createCombatCatalog();

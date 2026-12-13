@@ -5,7 +5,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createDamageRouter } from '../src/combat/damage.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { masslineThrow, selfSlingBonusDv } from '../src/systems/masslineThrow.js';
 import { rateRelease, tetherGameplay } from '../src/systems/tetherGameplay.js';
 
@@ -98,10 +97,6 @@ test('the release earns no free speed — selfSlingBonusDv stays zero', () => {
 });
 
 function drive(seed, layout, options = {}) {
-  const prevEnabled = MASSLINE2_FLAGS.enabled;
-  const prevThrow = MASSLINE2_FLAGS.throw;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
   const built = buildWorld(seed, layout, options.release || 'tangent');
   const meetings = [];
   const broke = [];
@@ -183,8 +178,6 @@ function drive(seed, layout, options = {}) {
     };
   } finally {
     throwSystem.destroy();
-    MASSLINE2_FLAGS.enabled = prevEnabled;
-    MASSLINE2_FLAGS.throw = prevThrow;
   }
 }
 

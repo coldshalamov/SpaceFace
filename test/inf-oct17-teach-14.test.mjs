@@ -12,7 +12,6 @@ import { onboarding } from '../src/systems/onboarding.js';
 import { STRAIN_GLOW_DANGER_THRESHOLD } from '../src/systems/masslineControlLaw.js';
 import { verbBindingLabel } from '../src/onboarding/verbSpeech.js';
 import { setPromptDevice } from '../src/ui/bindings.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 
 class FakeClassList {
   constructor() { this.values = new Set(); }
@@ -56,10 +55,6 @@ function boot(options = {}) {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   const previousDevice = setPromptDevice('kbm');
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previousThrow = MASSLINE2_FLAGS.throw;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
 
   globalThis.document = new FakeDocument();
   globalThis.window = { innerWidth: 1280, innerHeight: 720, addEventListener() {}, removeEventListener() {} };
@@ -109,8 +104,6 @@ function boot(options = {}) {
       globalThis.document = previousDocument;
       globalThis.window = previousWindow;
       setPromptDevice(previousDevice || 'kbm');
-      MASSLINE2_FLAGS.enabled = previousEnabled;
-      MASSLINE2_FLAGS.throw = previousThrow;
     },
   };
 }
@@ -228,18 +221,11 @@ test('TEACH-14 seed 4242: straight tows, radial hauls, slack lines, and dead pay
   } finally { h.restore(); }
 });
 
-test('TEACH-14 seed 4242: flags, tutorialHints, staged rail, and touch device boundaries', () => {
+test('TEACH-14 seed 4242: tutorialHints, staged rail, and touch device boundaries', () => {
   const quiet = boot();
   try {
     const target = quiet.spawnTarget();
     quiet.setTether(target.id, { strainGlow: 0.85 });
-
-    // Flag off stays quiet
-    MASSLINE2_FLAGS.throw = false;
-    quiet.tickOnce();
-    assert.equal(quiet.releaseHints().length, 0, 'flag off stays quiet');
-    assert.equal(quiet.state.player.hints && quiet.state.player.hints.masslineReleaseWindow, undefined);
-    MASSLINE2_FLAGS.throw = true;
 
     // tutorialHints off stays quiet
     quiet.state.settings.gameplay = { tutorialHints: false };

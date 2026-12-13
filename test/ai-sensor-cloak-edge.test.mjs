@@ -10,7 +10,6 @@ test('a tracked ship cloaking just outside sensor range leaves a fading contact'
   t.after(() => sim.dispose());
   const state = sim.state;
   state.mode = 'flight';
-  state.runtime = { ...state.runtime, features: { ...state.runtime?.features, massline2: { enabled: true, cloak: true } } };
   const observer = sim.spawn({ type: 'ship', team: 2, pos: { x: 0, z: 0 }, radius: 12, collides: true, data: { ai: { sensorRange: 100 } } });
   const target = sim.spawn({ type: 'ship', team: 3, pos: { x: 95, z: 0 }, radius: 12, collides: true });
   state.spatialHash = new SpatialHash(64);
@@ -29,13 +28,11 @@ test('a tracked ship cloaking just outside sensor range leaves a fading contact'
   assert.equal(ghost.pos.x, seen.pos.x);
 });
 
-
 test('dense live batches retain a fading cloak contact beyond sensor range', (t) => {
   const sim = createSimulation({ seed: 4242, systems: [aiPorts] });
   t.after(() => sim.dispose());
   const state = sim.state;
   state.mode = 'flight';
-  state.runtime = { ...state.runtime, features: { ...state.runtime?.features, massline2: { enabled: true, cloak: true } } };
   const observer = sim.spawn({ type: 'ship', team: 2, pos: { x: 0, z: 0 }, radius: 12, collides: true, data: { ai: { sensorRange: 100 } } });
   const wing = sim.spawn({ type: 'ship', team: 2, pos: { x: 0, z: 10 }, radius: 12, collides: true, data: { ai: { sensorRange: 100 } } });
   const target = sim.spawn({ type: 'ship', team: 3, pos: { x: 95, z: 0 }, radius: 12, collides: true });

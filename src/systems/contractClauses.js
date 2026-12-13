@@ -56,7 +56,6 @@ import {
 } from '../data/missionConditions.js';
 import { MISSION_TYPES } from '../data/missions.js';
 import { SECTORS } from '../data/sectors.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 
 const SET_OBSERVED = new Set(OBSERVED_CLAUSE_EVENTS);
@@ -143,8 +142,6 @@ function conditionAttachable(condition, offer, riskTier, ctx, takenIds) {
   // The allowlist, generalised: a term whose event nothing emits is never attached (the named
   // failureMode of the original packet, preserved verbatim across the generalisation).
   if (condition.event && !SET_CONDITION_OBSERVED.has(condition.event)) return false;
-  // A `require` term whose verb is switched off by a feature profile would be unsatisfiable.
-  if (condition.requiresFeature && !massline2Flag(condition.requiresFeature)) return false;
   if (typeof condition.fits === 'function' && !condition.fits(offer, ctx || {})) return false;
   return true;
 }

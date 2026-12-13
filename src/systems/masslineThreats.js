@@ -24,7 +24,6 @@
 //     located warning on the threatened segment, not a general enemy alarm. Re-arms only after
 //     the cutter leaves the window for ~0.5 s.
 import { isHostileToPlayer } from './scanner.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { readTautHostileSweepCrossing, readHostileSweepCommit } from './tetherGameplay.js';
 import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
@@ -172,49 +171,47 @@ export const masslineThreats = {
       }
     }
 
-    if (massline2Flag('masslineHeadMonofilamentSweep', state.runtime && state.runtime.features)) {
-      const crossing = readTautHostileSweepCrossing(state, player, this._sweepReadScratch);
-      if (crossing && crossing.cutterId != null && !this._warnedSweep.has(crossing.cutterId)) {
-        this._warnedSweep.add(crossing.cutterId);
-        this._emitThreat(runtime, state, HOSTILE_SWEEP_THREAT_KIND, crossing.cutterId, 1);
-      }
-      // SF-023: the pre-contact read. The same published rows answer WHERE the bite lands while
-      // the blade is still inbound — the record carries the bite point so presentation can mark
-      // the threatened segment itself. Held per cutter until it leaves the window; re-armed only
-      // after ~0.5 s clear, so a hovering blade does not re-alert every tick.
-      // The re-arm latch needs an advancing clock: prefer state.tick, fall back to simTime at
-      // the sim's 60 Hz so a tick-less harness still re-arms instead of latching at 0 forever.
-      const tick = Number.isFinite(state.tick)
-        ? state.tick
-        : Math.floor(finite(state.simTime, 0) * 60);
-      const commit = readHostileSweepCommit(state, player, this._commitScratch);
-      if (commit && commit.active) {
-        const lastSeen = this._commitHeld.get(commit.cutterId);
-        if (lastSeen == null || tick - lastSeen > COMMIT_REARM_TICKS) {
-          const severity = Math.max(THREAT_SEVERITY_FLOOR, clamp01(commit.severity));
-          this._emitThreat(runtime, state, HOSTILE_SWEEP_COMMIT_KIND, commit.cutterId, severity, {
-            position: { x: commit.x, z: commit.z },
-            etaS: commit.etaS,
-          });
-        }
-        this._commitHeld.set(commit.cutterId, tick);
-        const mirror = this._sweepCommitMirror || (this._sweepCommitMirror = {
-          cutterId: null, playerLineId: null, etaS: 0, severity: 0, x: 0, z: 0,
+    const crossing = readTautHostileSweepCrossing(state, player, this._sweepReadScratch);
+    if (crossing && crossing.cutterId != null && !this._warnedSweep.has(crossing.cutterId)) {
+      this._warnedSweep.add(crossing.cutterId);
+      this._emitThreat(runtime, state, HOSTILE_SWEEP_THREAT_KIND, crossing.cutterId, 1);
+    }
+    // SF-023: the pre-contact read. The same published rows answer WHERE the bite lands while
+    // the blade is still inbound — the record carries the bite point so presentation can mark
+    // the threatened segment itself. Held per cutter until it leaves the window; re-armed only
+    // after ~0.5 s clear, so a hovering blade does not re-alert every tick.
+    // The re-arm latch needs an advancing clock: prefer state.tick, fall back to simTime at
+    // the sim's 60 Hz so a tick-less harness still re-arms instead of latching at 0 forever.
+    const tick = Number.isFinite(state.tick)
+      ? state.tick
+      : Math.floor(finite(state.simTime, 0) * 60);
+    const commit = readHostileSweepCommit(state, player, this._commitScratch);
+    if (commit && commit.active) {
+      const lastSeen = this._commitHeld.get(commit.cutterId);
+      if (lastSeen == null || tick - lastSeen > COMMIT_REARM_TICKS) {
+        const severity = Math.max(THREAT_SEVERITY_FLOOR, clamp01(commit.severity));
+        this._emitThreat(runtime, state, HOSTILE_SWEEP_COMMIT_KIND, commit.cutterId, severity, {
+          position: { x: commit.x, z: commit.z },
+          etaS: commit.etaS,
         });
-        mirror.cutterId = commit.cutterId;
-        mirror.playerLineId = commit.playerLineId;
-        mirror.etaS = commit.etaS;
-        mirror.severity = commit.severity;
-        mirror.x = commit.x;
-        mirror.z = commit.z;
-        // Shared mutable mirror — readers (the HUD) consume it per frame and never retain it.
-        runtime.sweepCommit = mirror;
       }
-      // A cutter absent longer than the rearm window earns a fresh warning when it recommits.
-      if (this._commitHeld.size) {
-        for (const [id, last] of this._commitHeld) {
-          if (tick - last > COMMIT_REARM_TICKS) this._commitHeld.delete(id);
-        }
+      this._commitHeld.set(commit.cutterId, tick);
+      const mirror = this._sweepCommitMirror || (this._sweepCommitMirror = {
+        cutterId: null, playerLineId: null, etaS: 0, severity: 0, x: 0, z: 0,
+      });
+      mirror.cutterId = commit.cutterId;
+      mirror.playerLineId = commit.playerLineId;
+      mirror.etaS = commit.etaS;
+      mirror.severity = commit.severity;
+      mirror.x = commit.x;
+      mirror.z = commit.z;
+      // Shared mutable mirror — readers (the HUD) consume it per frame and never retain it.
+      runtime.sweepCommit = mirror;
+    }
+    // A cutter absent longer than the rearm window earns a fresh warning when it recommits.
+    if (this._commitHeld.size) {
+      for (const [id, last] of this._commitHeld) {
+        if (tick - last > COMMIT_REARM_TICKS) this._commitHeld.delete(id);
       }
     }
   },

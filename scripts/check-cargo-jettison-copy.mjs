@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { cargo } from '../src/systems/cargo.js';
 import { mining } from '../src/systems/mining.js';
 import { jettisonImpulse } from '../src/systems/jettisonImpulse.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { PERSISTENT_CARGO } from '../src/data/narrative.js';
 import { manifestSummary } from '../src/ui/hud.js';
@@ -69,10 +68,7 @@ assert.match(bagSource, /Jettisoned ' \+ p\.amount[\s\S]*bagItemName\(\{ commodi
   const registry = { get: (name) => (name === 'cargo' ? cargoSystem : null) };
   cargoSystem.init({ state, bus, helpers, registry });
   miningSystem.init({ state, bus, helpers, registry });
-  const savedFlags = { ...MASSLINE2_FLAGS };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.jettisonImpulse = true;
-  try {
+  {
     impulseSystem.init({ state, bus, helpers, registry });
     assert.equal(cargoSystem.jettison('cmdty_ore_iron', 4), 4);
     const pickup = state.entityList.find((e) => e.type === 'payload' && e.data.jettisonedCargo);
@@ -90,8 +86,6 @@ assert.match(bagSource, /Jettisoned ' \+ p\.amount[\s\S]*bagItemName\(\{ commodi
     miningSystem._updatePickups(1 / 60, state);
     assert.equal(pickup.alive, false, 'expired dumped cargo can be recovered normally');
     assert.equal(state.player.cargo.items.cmdty_ore_iron, 4, 'later recovery returns through cargo ownership');
-  } finally {
-    Object.assign(MASSLINE2_FLAGS, savedFlags);
   }
 }
 

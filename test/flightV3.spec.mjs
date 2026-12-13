@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
 import { COAST_HELM_YAW_MULT, createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
 import { applyMasslineFlightModifiers, MASSLINE_FLIGHT_TUNING } from '../src/systems/flightV3.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
 import { estimateBrakingSolution } from '../src/core/flight/flightTelemetry.js';
 import { solveLeadSolution } from '../src/combat/leadAngle.js';
@@ -469,15 +468,7 @@ function simulate({ profile, b, input, ticks, runtime }) {
     && Math.abs(easedBrake.force.z - normalBrake.force.z) < 1e-9,
   'explicit brake must retain full authority while cloaked');
 
-  const previous = {
-    enabled: MASSLINE2_FLAGS.enabled,
-    throw: MASSLINE2_FLAGS.throw,
-    cloak: MASSLINE2_FLAGS.cloak,
-  };
-  try {
-    MASSLINE2_FLAGS.enabled = true;
-    MASSLINE2_FLAGS.throw = true;
-    MASSLINE2_FLAGS.cloak = true;
+  {
     const input = { throttle: 0, strafe: 0, boost: false, brake: false };
     applyMasslineFlightModifiers(input, {
       simTime: 10,
@@ -510,10 +501,6 @@ function simulate({ profile, b, input, ticks, runtime }) {
       'latching alone is not earned release momentum');
     assert.equal(loadedInput.earnedMomentumAssistScale, 1,
       'a live tether uses the same flight-assist policy as ordinary flight');
-  } finally {
-    MASSLINE2_FLAGS.enabled = previous.enabled;
-    MASSLINE2_FLAGS.throw = previous.throw;
-    MASSLINE2_FLAGS.cloak = previous.cloak;
   }
 }
 

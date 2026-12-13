@@ -13,7 +13,6 @@ import {
   KILL_BURST_VEL_INHERIT,
   materialItemsOf,
 } from '../src/data/killRewards.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { cargo } from '../src/systems/cargo.js';
 import { combat } from '../src/systems/combat.js';
 import { economy } from '../src/systems/economy.js';
@@ -36,17 +35,6 @@ function stubCanvas() {
 }
 
 globalThis.document ||= { createElement: () => stubCanvas() };
-
-function withLootFlags(fn) {
-  const prior = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-  try { return fn(); }
-  finally {
-    MASSLINE2_FLAGS.enabled = prior.enabled;
-    MASSLINE2_FLAGS.lootShards = prior.lootShards;
-  }
-}
 
 function victim(partial = {}) {
   const data = { ...(partial.data || {}) };
@@ -121,13 +109,13 @@ function bootKill({
   bus.on('cargo:changed', (payload) => cargoChanged.push(structuredClone(payload)));
 
   if (playerKill) {
-    withLootFlags(() => registry.get('combat').kill(target, player.id));
+    registry.get('combat').kill(target, player.id);
   } else {
     const npc = sim.spawn({
       type: 'ship', team: 1, pos: { x: 20, z: 0 }, hull: 40, hullMax: 40,
       data: { shipClass: 'fighter', encounter: true },
     });
-    withLootFlags(() => registry.get('combat').kill(target, npc.id));
+    registry.get('combat').kill(target, npc.id);
   }
 
   return { sim, state, bus, player, target, grants, lootDrops, cargoChanged };

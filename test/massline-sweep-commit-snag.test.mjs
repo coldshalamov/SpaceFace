@@ -14,9 +14,7 @@ import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
 import { mulberry32 } from '../src/core/rng.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { masslineThreats } from '../src/systems/masslineThreats.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
 import {
   SWEEP_COMMIT_WINDOW_S,
@@ -90,7 +88,7 @@ function makeState(entityList, extra = {}) {
     entities,
     entityList,
     input: { actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
-    runtime: { profileId: 'production', features: PRODUCTION_FEATURES },
+    runtime: { profileId: 'production' },
     combat: null,
     ...extra,
   };
@@ -489,12 +487,10 @@ function findByClass(root, className) {
 }
 
 test('the commit and snag mirrors paint world-anchored marks on the HUD', () => {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;
   globalThis.document = fakeDocument();
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
-  MASSLINE2_FLAGS.enabled = true;
   try {
     const p = spawn(1, 'ship', { x: 0, z: 0 }, { team: 0 });
     const state = {
@@ -556,7 +552,6 @@ test('the commit and snag mirrors paint world-anchored marks on the HUD', () => 
       'a moved snag still stands down on the quiet glass — the mirror lives in state, not on the HUD');
     hud.destroy();
   } finally {
-    MASSLINE2_FLAGS.enabled = previousEnabled;
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;
     if (previousWindow === undefined) delete globalThis.window;

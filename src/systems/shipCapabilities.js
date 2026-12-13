@@ -29,7 +29,6 @@ import {
   resolveCollisionConsequence,
 } from '../combat/impulseKernel.js';
 import { effectiveTetherBreak } from '../combat/attachments.js';
-import { massline2Flag } from '../data/featureFlags.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
 const MODULE_BY_ID = new Map(MODULES.map((row) => [row.id, row]));
@@ -499,15 +498,14 @@ export function fieldDeployFor(fittings) {
 //   tow   { kind:'tow',   massT }        — the heaviest partner mass the line can put under way
 //   slam  { kind:'slam',  speedWuPerS }  — the closing speed this hull walks away from
 //   line  { kind:'line',  speedWuPerS, headId? } — the swing speed the fitted line is rated to
-//         carry, optionally qualified to a named Massline head that must be fitted AND admitted
-//         by the runtime's own feature flags
+//         carry, optionally qualified to a specific fitted head.
 //   field { kind:'field', fieldKind?, radiusWu? } — a field in the water, optionally of a kind/size
 // A bare `{ massT }` (no kind) is a legacy tow door — the form the first revisitNeed rows used.
 // ---------------------------------------------------------------------------------------------
 
 export const REVISIT_DOOR_KINDS = Object.freeze(['tow', 'slam', 'line', 'field']);
 
-export function revisitDoorState({ derived, fittings, features } = {}, need) {
+export function revisitDoorState({ derived, fittings } = {}, need) {
   if (!need || typeof need !== 'object') return null;
   const kind = typeof need.kind === 'string' && need.kind
     ? need.kind
@@ -549,15 +547,13 @@ export function revisitDoorState({ derived, fittings, features } = {}, need) {
       };
       // A head-qualified line door names a real head, not a rating: the numeric "holds any
       // swing" verdict of the ordinary line is not the answer. The only admitted qualifier
-      // today is the Elastic Whip — the fitted head id AND the runtime's own feature flag
-      // must both say it. Any other nonempty qualifier fails closed.
+      // today is the fitted Elastic Whip. Any other nonempty qualifier fails closed.
       const requiredHeadId = typeof need.headId === 'string' && need.headId ? need.headId : null;
       if (requiredHeadId) {
         const haveHeadId = (derived && typeof derived.masslineHeadId === 'string' && derived.masslineHeadId)
           || null;
         const headReady = requiredHeadId === 'elastic_whip'
-          && haveHeadId === 'elastic_whip'
-          && massline2Flag('masslineHeadElasticWhip', features) === true;
+          && haveHeadId === 'elastic_whip';
         door.requiredHeadId = requiredHeadId;
         door.haveHeadId = haveHeadId;
         door.headReady = headReady;

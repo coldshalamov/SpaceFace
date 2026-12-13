@@ -3,7 +3,6 @@
 // status ticks) on the held body takes the hammer scale (15%, capped at 20% of what it has left per
 // hit); for the first GRIP_GRACE_TICKS after a latch nothing at all can drop it below 1 hull. Direct
 // aimed gunfire is otherwise unchanged. Pure and deterministic: ticks and entity fields only.
-import { massline2Flag } from '../data/featureFlags.js';
 
 export const GRIP_GRACE_TICKS = 72;                 // 1.2 s at 60 Hz
 export const GRIP_INCIDENTAL_SCALE = 0.15;
@@ -14,8 +13,7 @@ export const INCIDENTAL_ORIGIN_KINDS = new Set([
 
 export function isHeldBody(state, target) {
   const t = state && state.player && state.player.tether;
-  return !!(target && t && t.active && t.targetId === target.id && target.id !== state.playerId
-    && massline2Flag('throw'));
+  return !!(target && t && t.active && t.targetId === target.id && target.id !== state.playerId);
 }
 
 /** Multiplier (0..1) for a damage packet of `rawTotal` aimed at `target`. 1 = untouched. */

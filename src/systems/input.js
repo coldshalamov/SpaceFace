@@ -84,7 +84,7 @@ import {
 import { createLaneTouchReducer } from './mobile/laneTouchReducer.js';
 import { createMasslineInputGrammar, MASSLINE_HOLD_S } from './masslineInputGrammar.js';
 import { wrapAngle } from '../core/rng.js';
-import { massline2Flag, travelFlag } from '../data/featureFlags.js';
+import { travelFlag } from '../data/featureFlags.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
 import { isThrowArmPayload, releaseAssistMode } from './masslineThrow.js';
 import { resolveSteeringView } from './racingSteer.js';
@@ -3103,11 +3103,11 @@ function entityLabel(e) {
 // moved to src/ui/pointerToolLane.js so the target panel and object-interaction chips answer
 // the mouse-tool lane without evaluating this system. The throw-arm composition below is the
 // input tick's own verb arbitration and stays; the UI leaf reads the same two owning read
-// models (massline2Flag, masslineThrow.isThrowArmPayload), the same composition the massline
+// models (masslineThrow.isThrowArmPayload), the same composition the massline
 // HUD and target panel already inline.
 
 function canAimAttachedThrow(state) {
-  return massline2Flag('throw') && isThrowArmPayload(state);
+  return isThrowArmPayload(state);
 }
 
 // Compare against the last deliberate stick position. The pad adapter has already

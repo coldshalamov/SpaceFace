@@ -4,7 +4,6 @@ import { ALL_POWERS } from './catalog.js';
 import { resolveSteeringView } from '../racingSteer.js';
 import { racingTouchDrive } from '../racingGeometry.js';
 import { isThrowArmPayload } from '../masslineThrow.js';
-import { massline2Flag } from '../../data/featureFlags.js';
 import { HAPTIC_VERB_PULSES, normalizeHapticLevel } from '../gamepad.js';
 
 
@@ -162,7 +161,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     }
   }
   function onFlick(flick) {
-    if (!canFly(state, doc) || !massline2Flag('throw') || !isThrowArmPayload(state)) return false;
+    if (!canFly(state, doc) || !isThrowArmPayload(state)) return false;
     const player = state.entities?.get(state.playerId);
     const direction = screenDirection(flick.x, flick.y, ctx.helpers, player, win.innerWidth, win.innerHeight);
     if (!direction) return false;

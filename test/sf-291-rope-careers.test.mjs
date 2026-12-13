@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { towClassMassFor } from '../src/systems/shipCapabilities.js';
 
@@ -121,19 +120,6 @@ function drive() {
   };
 }
 
-function withThrowFlag(fn) {
-  const previousEnabled = MASSLINE2_FLAGS.enabled;
-  const previous = MASSLINE2_FLAGS.throw;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.throw = true;
-  try {
-    return fn();
-  } finally {
-    MASSLINE2_FLAGS.throw = previous;
-    MASSLINE2_FLAGS.enabled = previousEnabled;
-  }
-}
-
 test('SF-291 tow career: latching a load past the drive class earns one honest tradeoff beat', () => {
   assert.ok(HITCH_TOW_CLASS > 0 && HEAVY_HULK_MASS > HITCH_TOW_CLASS,
     `fixture honesty: ${HEAVY_HULK_MASS}t must out-rate the baseline ${HITCH_TOW_CLASS}t class`);
@@ -171,68 +157,55 @@ test('SF-291 tow career: an anchored endpoint is a hitch, never a tow strain', (
 });
 
 test('SF-291 tow career: a hitchable hull is a ride, not a tow strain — no double lesson', () => {
-  withThrowFlag(() => {
-    const h = drive();
-    try {
-      // A passive hitchable Mule is 55 t — past the Hitch's tow class. Latching it is a ride
-      // (the hitch hint's lesson), and the tow line must not double-fire on the same latch.
-      h.addLoad({ id: 11, type: 'ship', alive: true, team: 2, mass: 55, pos: { x: 0, z: 0 },
-        physicsBody: { schemaVersion: 1, radius: 16, mass: 55, dynamic: true, material: 'ship' },
-        data: { defId: 'ship_mule', ai: { passive: true } } });
-      h.latch(11);
-      assert.equal(h.hints('masslineTowClass').length, 0, 'a ride is never a tow strain');
-      assert.ok(h.hints('masslineHitchhiking').length <= 1, 'the hitch lesson owns the latch');
-      // Kinematic-scripted bodies (physicsBody===false: lane freighters, drift proxies) are
-      // un-towable — the line cannot strain on a body it cannot move, and the gate must not
-      // convert the opt-out into an authored spec either.
-      h.addLoad({ id: 12, type: 'ship', alive: true, team: 2, mass: 200, physicsBody: false,
-        pos: { x: 0, z: 0 }, data: {} });
-      h.latch(12);
-      assert.equal(h.hints('masslineTowClass').length, 0, 'a scripted body cannot strain the line');
-      assert.equal(h.entities.get(12).physicsBody, false, 'the observer never mutates the opt-out');
-    } finally { h.restore(); }
-  });
+  const h = drive();
+  try {
+    // A passive hitchable Mule is 55 t — past the Hitch's tow class. Latching it is a ride
+    // (the hitch hint's lesson), and the tow line must not double-fire on the same latch.
+    h.addLoad({ id: 11, type: 'ship', alive: true, team: 2, mass: 55, pos: { x: 0, z: 0 },
+      physicsBody: { schemaVersion: 1, radius: 16, mass: 55, dynamic: true, material: 'ship' },
+      data: { defId: 'ship_mule', ai: { passive: true } } });
+    h.latch(11);
+    assert.equal(h.hints('masslineTowClass').length, 0, 'a ride is never a tow strain');
+    assert.ok(h.hints('masslineHitchhiking').length <= 1, 'the hitch lesson owns the latch');
+    // Kinematic-scripted bodies (physicsBody===false: lane freighters, drift proxies) are
+    // un-towable — the line cannot strain on a body it cannot move, and the gate must not
+    // convert the opt-out into an authored spec either.
+    h.addLoad({ id: 12, type: 'ship', alive: true, team: 2, mass: 200, physicsBody: false,
+      pos: { x: 0, z: 0 }, data: {} });
+    h.latch(12);
+    assert.equal(h.hints('masslineTowClass').length, 0, 'a scripted body cannot strain the line');
+    assert.equal(h.entities.get(12).physicsBody, false, 'the observer never mutates the opt-out');
+  } finally { h.restore(); }
 });
 
 test('SF-291 throw career: whipping a mass the drive cannot tow earns one honest beat', () => {
-  withThrowFlag(() => {
-    const h = drive();
-    try {
-      h.whip(HEAVY_HULK_MASS);
-      const shown = h.hints('masslineThrowClass');
-      assert.equal(shown.length, 1, 'a thrown mass past tow class earns exactly one beat');
-      assert.match(shown[0].payload.text, /winch/i, 'the line names the honest fit change');
-      h.whip(HEAVY_HULK_MASS);
-      assert.equal(h.hints('masslineThrowClass').length, 1, 'once-only: a second big throw stays quiet');
-    } finally { h.restore(); }
-  });
-});
-
-test('SF-291 throw career: a light whip teaches nothing, and flag-off never teaches', () => {
-  withThrowFlag(() => {
-    const h = drive();
-    try {
-      h.whip(20);
-      assert.equal(h.hints('masslineThrowClass').length, 0, 'a towable mass is no tradeoff reveal');
-    } finally { h.restore(); }
-  });
   const h = drive();
   try {
     h.whip(HEAVY_HULK_MASS);
-    assert.equal(h.hints('masslineThrowClass').length, 0, 'flag-off sessions never see the beat');
+    const shown = h.hints('masslineThrowClass');
+    assert.equal(shown.length, 1, 'a thrown mass past tow class earns exactly one beat');
+    assert.match(shown[0].payload.text, /winch/i, 'the line names the honest fit change');
+    h.whip(HEAVY_HULK_MASS);
+    assert.equal(h.hints('masslineThrowClass').length, 1, 'once-only: a second big throw stays quiet');
+  } finally { h.restore(); }
+});
+
+test('SF-291 throw career: a light whip teaches nothing', () => {
+  const h = drive();
+  try {
+    h.whip(20);
+    assert.equal(h.hints('masslineThrowClass').length, 0, 'a towable mass is no tradeoff reveal');
   } finally { h.restore(); }
 });
 
 test('SF-291: the two careers are independent once-only beats on the same rope', () => {
-  withThrowFlag(() => {
-    const h = drive();
-    try {
-      h.addLoad(loadSpec({ mass: HEAVY_HULK_MASS }));
-      h.latch(7);
-      h.whip(HEAVY_HULK_MASS);
-      assert.equal(h.hints('masslineTowClass').length, 1);
-      assert.equal(h.hints('masslineThrowClass').length, 1);
-      assert.equal(h.hints().length, 2, 'each career names its own tradeoff exactly once');
-    } finally { h.restore(); }
-  });
+  const h = drive();
+  try {
+    h.addLoad(loadSpec({ mass: HEAVY_HULK_MASS }));
+    h.latch(7);
+    h.whip(HEAVY_HULK_MASS);
+    assert.equal(h.hints('masslineTowClass').length, 1);
+    assert.equal(h.hints('masslineThrowClass').length, 1);
+    assert.equal(h.hints().length, 2, 'each career names its own tradeoff exactly once');
+  } finally { h.restore(); }
 });

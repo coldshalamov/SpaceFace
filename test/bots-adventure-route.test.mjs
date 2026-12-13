@@ -181,7 +181,6 @@ test('Adventure bot takes over a stalled gate course and requires the authored h
   assert.equal(release.fire, false);
   assert.equal(controls().verbPress, undefined, 'waiting for release does not keep tapping');
   state.player.tether.active = false;
-  state.runtime = { features: { massline2: { enabled: true, cloak: true } } };
   const concealed = { ...raider, id: 8, pos: { x: player.pos.x + 90, z: player.pos.z },
     data: { ...raider.data, cloak: { active: true, radius: 20 } } };
   state.entities.set(concealed.id, concealed);

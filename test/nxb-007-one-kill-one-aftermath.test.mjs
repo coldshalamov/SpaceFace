@@ -12,7 +12,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { heat } from '../src/systems/heat.js';
 import { aftermathWrecks, aftermathForSector } from '../src/systems/aftermathWrecks.js';
@@ -36,9 +35,6 @@ function civilianManifest() {
 }
 
 function boot() {
-  const priorFlags = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
 
   const voices = [];
   const sim = createSimulation({
@@ -64,8 +60,6 @@ function boot() {
   bus.on('law:killedAdjudicated', (p) => lawResponses.push(structuredClone(p)));
 
   const restore = () => {
-    MASSLINE2_FLAGS.enabled = priorFlags.enabled;
-    MASSLINE2_FLAGS.lootShards = priorFlags.lootShards;
     sim.dispose();
   };
   return { sim, state, bus, player, voices, receipts, lawResponses, restore };

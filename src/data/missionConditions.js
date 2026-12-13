@@ -54,8 +54,6 @@ import { hash32, mulberry32 } from '../core/rng.js';
 //   pendingText   require terms only: shown when a turn-in is refused because the term is unmet.
 //   appliesTo     mission types this term is allowed on.
 //   minRisk       lowest risk tier that may carry it (this is how risk becomes a verb modifier).
-//   requiresFeature  massline2 feature flag the term depends on. A require term whose feature is off
-//                 would be unsatisfiable, so attachment refuses it.
 //   fits(offer)   extra attach gate over the concrete offer (e.g. only tag fragile freight).
 //   match(p,ctx)  event predicate.
 //
@@ -659,7 +657,6 @@ export const MISSION_CONDITIONS = Object.freeze({
   }),
 
   // ── 12. THROW IT ────────────────────────────────────────────────────────────────────────────
-  // requiresFeature excludes this objective when a custom setup disables throws.
   throw_it: Object.freeze({
     id: 'throw_it',
     kind: 'require',
@@ -667,7 +664,6 @@ export const MISSION_CONDITIONS = Object.freeze({
     event: 'massline:throw',
     count: 1,
     rewardMult: 1.35,
-    requiresFeature: 'throw',
     label: 'Throw it',
     prose: 'Finish at least one of them with a thrown mass, not a gun.',
     brief: 'Land one Line throw.',
@@ -716,7 +712,6 @@ export const MISSION_CONDITIONS = Object.freeze({
     count: 1,
     onBreach: 'forfeit',
     rewardMult: 1.35,
-    requiresFeature: 'cloak',
     label: 'Silent runner',
     prose: 'Keep your cloak discipline intact on this run — do not let the cloak blow out or break under fire.',
     brief: 'Do not blow or break your cloak.',

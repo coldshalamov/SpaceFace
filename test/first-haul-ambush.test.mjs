@@ -8,7 +8,6 @@ import { terrainAnchors } from '../src/systems/terrainAnchors.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { ENCOUNTER_SCRIPTS } from '../src/systems/encounterScripts.js';
 import { pirateDisengage } from '../src/systems/pirateDisengage.js';
-import { TRAVEL_FLAGS, MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { LANE_HELIOS_CERES, buildLaneGeometry } from '../src/data/travelLaneRoutes.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { ENCOUNTERS } from '../src/data/encounters/index.generated.js';
@@ -58,87 +57,72 @@ function laneState(pos) {
   };
 }
 
-function withTravelFlags(fn) {
-  const priorBoost = TRAVEL_FLAGS.laneBoost;
-  const priorBurn = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.laneBoost = true;
-  TRAVEL_FLAGS.travelBurn = true;
-  try { return fn(); } finally {
-    TRAVEL_FLAGS.laneBoost = priorBoost;
-    TRAVEL_FLAGS.travelBurn = priorBurn;
-  }
-}
-
 test('the first freight lane dead segment requests the small mass-lesson ambush once', () => {
-  withTravelFlags(() => {
-    const at = {
-      x: DEAD.midpoint.x,
-      z: DEAD.midpoint.z,
-    };
-    const state = laneState(at);
-    const bus = makeBus();
-    const calls = [];
-    const sys = Object.create(travelLanes);
-    sys.init({
-      state,
-      bus,
-      helpers: { spawnEntity(spec) { return { id: 99, ...spec, pos: { ...spec.pos } }; } },
-      registry: {
-        get(name) {
-          return name === 'encounterDirector' ? {
-            requestAuthoredEncounter(payload) {
-              calls.push(payload);
-              return { ok: true, encounterId: payload.encounterId };
-            },
-          } : null;
-        },
+  const at = {
+    x: DEAD.midpoint.x,
+    z: DEAD.midpoint.z,
+  };
+  const state = laneState(at);
+  const bus = makeBus();
+  const calls = [];
+  const sys = Object.create(travelLanes);
+  sys.init({
+    state,
+    bus,
+    helpers: { spawnEntity(spec) { return { id: 99, ...spec, pos: { ...spec.pos } }; } },
+    registry: {
+      get(name) {
+        return name === 'encounterDirector' ? {
+          requestAuthoredEncounter(payload) {
+            calls.push(payload);
+            return { ok: true, encounterId: payload.encounterId };
+          },
+        } : null;
       },
-    });
-
-    sys.update(1 / 60, state);
-    sys.update(1 / 60, state);
-
-    assert.equal(calls.length, 1, 'the dead beacon requests one ambush, not one per tick');
-    assert.equal(calls[0].shapeId, 'first_haul_ambush');
-    assert.equal(calls[0].sectorId, 'sector_helios_prime');
-    assert.equal(calls[0].zoneType, 'ambush_lane');
-    assert.equal(calls[0].threat, 0, 'the teaching fight stays below the generic lane threat band');
-    assert.deepEqual(calls[0].anchor, { x: DEAD.midpoint.x, z: DEAD.midpoint.z });
-    assert.equal(state.travelLanes.laneId, 'lane_helios_ceres');
-    assert.equal(state.travelLanes.disrupted, true);
+    },
   });
+
+  sys.update(1 / 60, state);
+  sys.update(1 / 60, state);
+
+  assert.equal(calls.length, 1, 'the dead beacon requests one ambush, not one per tick');
+  assert.equal(calls[0].shapeId, 'first_haul_ambush');
+  assert.equal(calls[0].sectorId, 'sector_helios_prime');
+  assert.equal(calls[0].zoneType, 'ambush_lane');
+  assert.equal(calls[0].threat, 0, 'the teaching fight stays below the generic lane threat band');
+  assert.deepEqual(calls[0].anchor, { x: DEAD.midpoint.x, z: DEAD.midpoint.z });
+  assert.equal(state.travelLanes.laneId, 'lane_helios_ceres');
+  assert.equal(state.travelLanes.disrupted, true);
 });
 
 test('the first freight lane arms its ambush approach before the dead segment', () => {
-  withTravelFlags(() => {
-    // Segment 0, 1100 WU along the lane: inside the corridor, 1460 WU short of the dead
-    // segment's midpoint. The generic lane arm radius (2400) covers it; the first haul lane must
-    // publish the same approach tell or the squad's decode gets no runway on the ordinary road.
-    const along = 1100;
-    const at = {
-      x: GEOMETRY.from.x + GEOMETRY.axis.x * along,
-      z: GEOMETRY.from.z + GEOMETRY.axis.z * along,
-    };
-    const state = laneState(at);
-    const bus = makeBus();
-    const sys = Object.create(travelLanes);
-    sys.init({
-      state,
-      bus,
-      helpers: { spawnEntity(spec) { return { id: 99, ...spec, pos: { ...spec.pos } }; } },
-      registry: { get() { return null; } },
-    });
-
-    sys.update(1 / 60, state);
-
-    const armed = bus.events.filter((event) => event.name === 'lane:ambushArmed');
-    assert.equal(armed.length, 1, 'the first haul lane publishes one approach arm');
-    assert.equal(armed[0].payload.laneId, 'lane_helios_ceres');
-    assert.equal(armed[0].payload.shapeId, 'first_haul_ambush');
-    assert.equal(armed[0].payload.zoneType, 'ambush_lane');
-    assert.deepEqual(armed[0].payload.anchor, { x: DEAD.midpoint.x, z: DEAD.midpoint.z });
-    assert.ok(armed[0].payload.zoneRadius > 0);
+  // Segment 0, 1100 WU along the lane: inside the corridor, 1460 WU short of the dead
+  // segment's midpoint. The generic lane arm radius (2400) covers it; the first haul lane must
+  // publish the same approach tell or the squad's decode gets no runway on the ordinary road.
+  const along = 1100;
+  const at = {
+    x: GEOMETRY.from.x + GEOMETRY.axis.x * along,
+    z: GEOMETRY.from.z + GEOMETRY.axis.z * along,
+  };
+  const state = laneState(at);
+  const bus = makeBus();
+  const sys = Object.create(travelLanes);
+  sys.init({
+    state,
+    bus,
+    helpers: { spawnEntity(spec) { return { id: 99, ...spec, pos: { ...spec.pos } }; } },
+    registry: { get() { return null; } },
   });
+
+  sys.update(1 / 60, state);
+
+  const armed = bus.events.filter((event) => event.name === 'lane:ambushArmed');
+  assert.equal(armed.length, 1, 'the first haul lane publishes one approach arm');
+  assert.equal(armed[0].payload.laneId, 'lane_helios_ceres');
+  assert.equal(armed[0].payload.shapeId, 'first_haul_ambush');
+  assert.equal(armed[0].payload.zoneType, 'ambush_lane');
+  assert.deepEqual(armed[0].payload.anchor, { x: DEAD.midpoint.x, z: DEAD.midpoint.z });
+  assert.ok(armed[0].payload.zoneRadius > 0);
 });
 
 test('the dead segment is anchored inside Helios beside real asteroid mass', () => {
@@ -262,21 +246,12 @@ test('driving the last first-haul Wasp off with Massline clears the lane', () =>
   tickEncounter();
   assert.equal(resolutions().length, 0);
 
-  const priorMassline = MASSLINE2_FLAGS.enabled;
-  const priorTumble = MASSLINE2_FLAGS.tumble;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.tumble = true;
   const beforeMorale = bus.events.length;
-  try {
-    survivor.hull = survivor.hullMax * 0.7;
-    survivor.data.tumbledAt = state.simTime;
-    morale.update(1 / 60, state);
-    state.simTime += 1;
-    morale.update(1 / 60, state);
-  } finally {
-    MASSLINE2_FLAGS.enabled = priorMassline;
-    MASSLINE2_FLAGS.tumble = priorTumble;
-  }
+  survivor.hull = survivor.hullMax * 0.7;
+  survivor.data.tumbledAt = state.simTime;
+  morale.update(1 / 60, state);
+  state.simTime += 1;
+  morale.update(1 / 60, state);
   const retreat = bus.events.slice(beforeMorale).find(({ name }) => name === 'pirateDisengage:triggered');
   assert.ok(retreat, 'the real morale owner publishes the stand-down');
   assert.deepEqual(retreat.payload, { ...standDown, patrolId: null, t: state.simTime });
@@ -384,10 +359,6 @@ test('the first haul furnishes three throwable loose rocks in the lane shadow', 
   };
   const system = Object.create(terrainAnchors);
   system.init({ state, bus, helpers: { spawnEntity, hash32, mulberry32 }, registry: { get: () => null } });
-  const priorEnabled = MASSLINE2_FLAGS.enabled;
-  const priorAnchors = MASSLINE2_FLAGS.terrainAnchors;
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.terrainAnchors = true;
   try {
     system._onTelegraph({
       encounterId: 'lane_ambush_lane_helios_ceres_1',
@@ -409,8 +380,6 @@ test('the first haul furnishes three throwable loose rocks in the lane shadow', 
     assert.ok(pocketRocks.length >= 2, 'the shortfall is filled with authored loose rocks');
     assert.ok(pocketRocks.every((e) => !(e.mass > 300)), 'the pocket is light enough to throw, not another cover anchor');
   } finally {
-    MASSLINE2_FLAGS.enabled = priorEnabled;
-    MASSLINE2_FLAGS.terrainAnchors = priorAnchors;
     system.destroy();
   }
 });
@@ -450,7 +419,6 @@ test('the ambush telegraph teaches the mass answer once and persists it in playe
     globalThis.window = previousWindow;
   }
 });
-
 
 test('the first-haul receipt tells the truth for either clear route', async () => {
   const { default: firstHaul } = await import('../src/data/encounters/587-first-haul-ambush.js');

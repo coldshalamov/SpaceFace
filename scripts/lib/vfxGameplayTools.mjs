@@ -42,14 +42,6 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
     player: { ...(state.player || {}), tether: { active: false }, remoteMassline: null },
     combat: { ...(state.combat || {}), attachments: { ...(state.combat?.attachments || {}), byId: {} } },
     massline2: { ...(state.massline2 || {}), throw: { ...(state.massline2?.throw || {}) } },
-    runtime: { ...(state.runtime || {}), features: {
-      ...(state.runtime?.features || {}),
-      massline2: {
-        ...(state.runtime?.features?.massline2 || {}),
-        enabled: true,
-        masslineHeadMonofilamentSweep: true,
-      },
-    } },
     render: { ...state.render, scene: root, camera, renderer, interpolationAlpha: 1,
       viewport: { height: viewportHeight } },
   };

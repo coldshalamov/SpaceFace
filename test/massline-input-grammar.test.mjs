@@ -6,7 +6,6 @@ import { advanceFixedTimestep, createPresentationRunner } from '../src/core/loop
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { sampleLaneCameraFrame } from '../src/core/simLaneMain.js';
 import { applyLaneCameraFrame } from '../src/core/simLaneCommands.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { createFlightActionLedger } from '../src/runtime/flightActionLedger.js';
 import {
   PROFILE_SETTINGS_KEY,
@@ -333,9 +332,6 @@ test('a localTouchPress mints the lineActionReceipt an out-of-range refusal need
 });
 
 test('tap throws and hold reels on F', (t) => {
-  const saved = { ...MASSLINE2_FLAGS };
-  t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
 
   for (const [seat, line] of [['F', lineKey]]) {
     const host = makeInput();
@@ -366,9 +362,6 @@ test('tap throws and hold reels on F', (t) => {
 });
 
 test('F arms the throw in Arm mode', (t) => {
-  const saved = { ...MASSLINE2_FLAGS };
-  t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
   const host = makeInput();
   const state = makeState();
   host.state = state;
@@ -395,9 +388,6 @@ function workerPadLine(host, state) {
 
 for (const mode of ['snap', 'off', 'arm']) {
   test(`sampled LT follows the Line throw grammar in ${mode} mode`, (t) => {
-    const saved = { ...MASSLINE2_FLAGS };
-    t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
-    Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
     const state = makeState();
     const host = makeInput(createGamepad({ state }));
     host.state = state;
@@ -807,9 +797,6 @@ test('in-process frame-cap skips still sample a Line tap entirely between slowed
 });
 
 test('one F press can grab a throwable body without immediately throwing it or a replacement', (t) => {
-  const saved = { ...MASSLINE2_FLAGS };
-  t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
   const host = makeInput();
   const state = makeState();
   host.state = state;
@@ -848,9 +835,6 @@ test('an F tap still cuts a live remote Line', () => {
 });
 
 test('a touch throw reaches the fixed step once and cannot target a replacement attachment', (t) => {
-  const saved = { ...MASSLINE2_FLAGS };
-  t.after(() => Object.assign(MASSLINE2_FLAGS, saved));
-  Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
   const host = makeInput();
   const state = makeState();
   host.state = state;

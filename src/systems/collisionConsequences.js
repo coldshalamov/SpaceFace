@@ -39,7 +39,7 @@ import {
   stampAssistChain,
 } from '../combat/impulseKernel.js';
 import { appendCombatTrace } from '../combat/trace.js';
-import { combatFlag, massline2Flag } from '../data/featureFlags.js';
+import { combatFlag } from '../data/featureFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { WEAPONS } from '../data/weapons.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
@@ -373,7 +373,7 @@ export const collisionConsequences = {
   },
 
   _onWhipImpact(payload) {
-    if (!isDamageBearingWhipReceipt(this.state, payload)) return;
+    if (!isDamageBearingWhipReceipt(payload)) return;
     const key = craftContactKey(payload.tick, payload.targetId, payload.victimId);
     const pending = this._pendingCraftContacts.get(key);
     if (!pending) return;
@@ -1373,7 +1373,7 @@ export const HELD_BODY_OUTGOING_DAMAGE_SCALE = 0.5;
 export function isHeldOnPlayerLine(state, body) {
   const tether = state && state.player && state.player.tether;
   return !!(body && tether && tether.active && tether.targetId === body.id
-    && body.id !== state.playerId && massline2Flag('throw'));
+    && body.id !== state.playerId);
 }
 
 // The one Line-protection law for contact damage, in the order the routing applies it:
@@ -1588,7 +1588,6 @@ function isPotentialMasslineWhipContact(state, a, b) {
   const aThreat = DAMAGEABLE_MOTION.has(a.type) || isStationPartTankBody(a);
   const bThreat = DAMAGEABLE_MOTION.has(b.type) || isStationPartTankBody(b);
   if (!aThreat || !bThreat) return false;
-  if (!masslineWhipDamageEnabled(state)) return false;
   const playerState = state && state.player;
   const runtime = playerState && playerState.masslineImpacts;
   const tether = playerState && playerState.tether;
@@ -1597,16 +1596,10 @@ function isPotentialMasslineWhipContact(state, a, b) {
   return contactIncludesId(a, b, runtimeMassId) || contactIncludesId(a, b, tetherMassId);
 }
 
-function isDamageBearingWhipReceipt(state, payload) {
+function isDamageBearingWhipReceipt(payload) {
   if (!payload || !Number.isFinite(payload.tick)) return false;
   if (payload.targetId == null || payload.victimId == null) return false;
-  if (payload.rating !== 'solid' && payload.rating !== 'crushing') return false;
-  return masslineWhipDamageEnabled(state);
-}
-
-function masslineWhipDamageEnabled(state) {
-  const features = state && state.runtime && state.runtime.features;
-  return combatFlag('whipDamage', features) || massline2Flag('impactDamage', features);
+  return payload.rating === 'solid' || payload.rating === 'crushing';
 }
 
 function contactIncludesId(a, b, id) {

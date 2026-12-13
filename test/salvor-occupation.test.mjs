@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation } from '../src/core/sim.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../src/data/sectorActivityPockets.js';
 import {
@@ -34,23 +33,7 @@ const FORGE_SECTOR_ID = 'sector_vesta_forge';
 const FORGE_ID = 'station_forge';
 const SCRAP_ID = 'cmdty_scrap_metal';
 
-const FLAG_PRIOR = {
-  enabled: MASSLINE2_FLAGS.enabled,
-  lootShards: MASSLINE2_FLAGS.lootShards,
-};
-
-function enableLootFlags() {
-  MASSLINE2_FLAGS.enabled = true;
-  MASSLINE2_FLAGS.lootShards = true;
-}
-
-function restoreLootFlags() {
-  MASSLINE2_FLAGS.enabled = FLAG_PRIOR.enabled;
-  MASSLINE2_FLAGS.lootShards = FLAG_PRIOR.lootShards;
-}
-
 function boot(seed = 47047, { forge = false, worldOwner = false } = {}) {
-  enableLootFlags();
   const systems = forge
     ? [npcJobsRuntime, traffic, lootShards, economy, saveSystem]
     : [npcJobsRuntime, traffic, lootShards, saveSystem];
@@ -106,7 +89,6 @@ function boot(seed = 47047, { forge = false, worldOwner = false } = {}) {
   if (econ) econ.ensureMarket(FORGE_ID);
   const dispose = () => {
     sim.dispose();
-    restoreLootFlags();
   };
   return { sim, events, player, yard, trafficSys, econ, dispose };
 }

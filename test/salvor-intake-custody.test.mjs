@@ -7,7 +7,6 @@ import { traffic } from '../src/systems/traffic.js';
 import { economy } from '../src/systems/economy.js';
 import { world } from '../src/systems/world.js';
 import { lootShards, CIVILIAN_MANIFEST_PAYLOAD_TYPE } from '../src/systems/lootShards.js';
-import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { save } from '../src/save/saveSystem.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { insertFarActor, promoteFarActor } from '../src/world/farActorTable.js';
@@ -15,12 +14,11 @@ import { livingWorkStatusText } from '../src/data/contactHail.js';
 
 const YARD = 'station_forge', SCRAP = 'cmdty_scrap_metal', ELEC = 'cmdty_salvage_electronics', FOOD = 'cmdty_food';
 function fixture(t, { pool = { [SCRAP]: 5, [ELEC]: 2, [FOOD]: 3 }, beforeIntake } = {}) {
-  const prior = { enabled: MASSLINE2_FLAGS.enabled, lootShards: MASSLINE2_FLAGS.lootShards };
-  MASSLINE2_FLAGS.enabled = true; MASSLINE2_FLAGS.lootShards = true;
+
   const bus = createBus(); if (beforeIntake) bus.on('salvage:npcUnload', beforeIntake);
   const sim = createSimulation({ seed: 424219, bus,
     systems: [world, npcJobsRuntime, traffic, lootShards, economy, save], updateOrder: [] });
-  t.after(() => { sim.dispose(); Object.assign(MASSLINE2_FLAGS, prior); });
+  t.after(() => { sim.dispose(); });
   const state = sim.state; state.mode = 'flight'; state.settings.gameplay.physicsBackend = 'custom';
   state.world.currentSectorId = 'sector_vesta_forge';
   state.world.sectors = Object.fromEntries(SECTORS.map(s => [s.id, s]));
@@ -176,7 +174,6 @@ test('malformed acknowledgement cannot clear custody', t => {
   }
 });
 
-
 test('equivalent reordered cargo keys and harmless line metadata preserve exact custody', t => {
   const h = fixture(t);
   h.cutter.data.cargoManifest.lines = h.cutter.data.cargoManifest.lines.map(line => ({ qty: line.qty, commodityId: line.commodityId, seal: 'original' }));
@@ -208,7 +205,6 @@ test('same worker and repeated WORK sequence on a different finite source are di
   assert.equal(h.econ.applyNpcSalvageIntake(firstReceipt).duplicate, true);
   assert.equal(h.market[SCRAP].stock, h.stock[SCRAP] + 8);
 });
-
 
 test('Continue and replay of the same consumed source cannot cut or credit it again', t => {
   const h = fixture(t, { pool: { [SCRAP]: 5, [ELEC]: 2 } });

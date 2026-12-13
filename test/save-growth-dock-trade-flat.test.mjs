@@ -136,8 +136,6 @@ import { presentationAdapters } from '../src/systems/presentationAdapters.js';
 import { bandRadio } from '../src/systems/bandRadio.js';
 import { onboarding } from '../src/systems/onboarding.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { COMBAT_FLAGS, MASSLINE2_FLAGS, TRAVEL_FLAGS } from '../src/data/featureFlags.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { NPC_JOB_KIND } from '../src/systems/npcJobs.js';
 import { FAR_ROW_BUDGET, FAR_ROW_ORPHAN_GRACE_S } from '../src/world/farActorTable.js';
@@ -202,9 +200,6 @@ async function bootSoakSim() {
   state.mode = 'flight';
   state.settings.gameplay.tutorialHints = false;
   state.settings.gameplay.runtimeProfile = 'production';
-  Object.assign(COMBAT_FLAGS, PRODUCTION_FEATURES.combat);
-  Object.assign(MASSLINE2_FLAGS, PRODUCTION_FEATURES.massline2);
-  Object.assign(TRAVEL_FLAGS, PRODUCTION_FEATURES.travel);
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   state.world.currentSectorId = SECTOR;

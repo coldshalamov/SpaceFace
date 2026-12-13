@@ -6,7 +6,6 @@ import { physics } from '../src/core/physics.js';
 import { fields, fieldBodyProfile } from '../src/systems/fields.js';
 import { asteroidSites } from '../src/systems/asteroidSites.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
-import { FIELD_FLAGS } from '../src/data/fields.js';
 import { ANVIL_ORCHARD, createOrchardRecord, orchardPhase } from '../src/data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY, orchardFrameBodySpec } from '../src/data/anvilOrchardBody.js';
 import { ANVIL_ORCHARD_GUST_PROFILE, anvilOrchardGustGeometry } from '../src/data/environmentalMachinery.js';
@@ -50,8 +49,6 @@ function angleToDirection(point, center, direction) {
 }
 
 test('a released Orchard pod stays outside the gust through a native maximum-spool Leviathan escape', async () => {
-  const wasEnabled = FIELD_FLAGS.enabled;
-  FIELD_FLAGS.enabled = true;
   const sim = createSimulation({
     seed: 20261012,
     systems: [asteroidSites, fields, physics, environmentalMachinery],
@@ -275,6 +272,5 @@ test('a released Orchard pod stays outside the gust through a native maximum-spo
   } finally {
     sim.dispose();
     native?.dispose?.();
-    FIELD_FLAGS.enabled = wasEnabled;
   }
 });

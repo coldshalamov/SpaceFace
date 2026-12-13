@@ -21,7 +21,7 @@ import { normalizePatrolPaperwork } from '../missions/patrolPaperwork.js';
 // divergence is the defect this panel now reports. The two are NOT conflated: the selection stays
 // the panel's subject, and the engaged contact gets its own row.
 //
-// gunTargetId is written only under massline2Flag('fireControl') and is never serialized, so every
+// gunTargetId is written by the weapons system and is never serialized, so every
 // read here treats an absent key as "no divergence" rather than as an error.
 //
 // Cheap per-frame path: bar widths via transform:scaleX, text via textContent. No DOM churn.
@@ -69,7 +69,6 @@ import { worldSiteManifestById } from '../data/worldSiteManifests.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from './crackerRunGuidance.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { isAdventureFlight } from './attentionGlass.js';
-import { massline2Flag } from '../data/featureFlags.js';
 import { isThrowArmPayload } from '../systems/masslineThrow.js';
 import { shipStatSheet } from './ship/shipStats.js';
 import { fittingsFromDefaultModules } from '../systems/ships.js';
@@ -830,7 +829,7 @@ export function passengerLinerLastLegLine(entity) {
 export function heldThrowCueOwnsTargetVerb(state, target) {
   const tether = state && state.player && state.player.tether;
   return !!(target && tether && tether.active === true && tether.targetId === target.id
-    && isAdventureFlight(state) && massline2Flag('throw') && isThrowArmPayload(state));
+    && isAdventureFlight(state) && isThrowArmPayload(state));
 }
 
 export function objectInfoLine(t, state, p, dist) {

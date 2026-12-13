@@ -148,7 +148,6 @@ test('the shipworks rows draw every module as its own authored mark; an unknown 
 test('the rail speaks only in authored marks, and the primary-weapon entry shows the fitted weapon itself', () => {
   const state = {
     mode: 'flight', playerId: 1, simTime: 5, entities: new Map([[1, { id: 1, alive: true, data: {} }]]), entityList: [], settings: {},
-    runtime: { features: { massline2: { enabled: true, cloak: true } } },
     player: { cargo: { items: { cmdty_impulse_charge: 1 } }, activeShipIndex: 0, ownedShips: [{ fittings: ['wpn_railgun_m', 'mod_cloak_mk1'] }] },
     fields: {}, massline2: { cloak: { energy: 1 } },
   };

@@ -5,23 +5,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createGameState } from '../src/core/gameState.js';
-import { createBus } from '../src/core/eventBus.js';
-import { massline2Flag } from '../src/data/featureFlags.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('PRO-12 — Massline release-assist row in Gameplay Settings', () => {
-  it('source code guarantees release-assist row always renders with conditional disabled state and explanation note', () => {
+  it('source code guarantees release-assist row offers all three release choices', () => {
     const source = readFileSync(path.join(ROOT, 'src/ui/screens/settings.js'), 'utf8');
 
-    assert.ok(source.includes("const masslineFamilyOn = massline2Flag('enabled');"), 'reads massline2Flag enabled');
     assert.ok(source.includes("rowSelect('Line release assist'"), 'always renders Line release assist row');
     assert.ok(source.includes("['arm', 'Auto-release on solution']"), 'offers auto-release as a choice');
     assert.ok(source.includes("['snap', 'Snap window on manual release (default)']"), 'marks manual snap as default');
     assert.ok(source.includes("['off', 'Off — raw physics']"), 'includes off option');
-    assert.ok(source.includes('Line release assist is unavailable because the Line family is off.'), 'renders disabled explanation note');
-    assert.ok(source.includes("releaseSelect.setAttribute('aria-disabled', 'true');"), 'sets aria-disabled when family is off');
-    assert.ok(source.includes("if (masslineFamilyOn) this._set(ctx, 'gameplay', 'masslineReleaseAssist', v);"), 'blocks mutation when family is off');
   });
 
   it('fresh Gameplay settings use manual snap as the Line release assist', () => {
@@ -29,8 +23,4 @@ describe('PRO-12 — Massline release-assist row in Gameplay Settings', () => {
     assert.equal(state.settings.gameplay.masslineReleaseAssist, 'snap');
   });
 
-  it('feature flag gating correctly determines interactive vs disabled state', () => {
-    const isEnabled = massline2Flag('enabled');
-    assert.equal(typeof isEnabled, 'boolean', 'massline2Flag enabled returns boolean');
-  });
 });
