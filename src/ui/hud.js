@@ -5256,6 +5256,10 @@ export function createHud(ctx, alerts) {
       // TK target) via resolveHudTimeStop — never a second flag. Stacks with the
       // calm dim above (different elements, multiplicative), never fights it.
       setAttr(root, 'data-sf-timestop', resolveHudTimeStop(state) ? '1' : '0');
+      // The ship's speed in m/s as a plain attribute: the speed dial left the deck (Field Hardware),
+      // and the player build has no debug hook, so play checks read motion here (slow pass, 10 Hz).
+      const v = p.vel;
+      setAttr(root, 'data-speed', v ? String(Math.round(Math.hypot(Number(v.x) || 0, Number(v.z) || 0))) : '0');
       if (leanFamilyDue(HUD_FAMILY.READOUTS, !!latching)) paintSlowTetherReadouts(tether, latching, ml, hudAttention);
     }
   }
