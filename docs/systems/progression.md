@@ -5,7 +5,7 @@ How a pilot gets stronger, and what a profile keeps between runs. Covers the Pil
 Three ladders (ruling R1 in `design/overhaul/00_RULINGS.md`):
 
 - **Pilot Tree**: how I fight. XP buys points; points buy nodes. Swarm resets it every run. Adventure keeps it.
-- **Line Class**: what my rope can take. Earned by tonnes held on the Line, in both doors.
+- **Line Class**: what my rope can take. Earned by tonnes held on the Rope, in both doors.
 - **Ship and gear**: what I fly and carry. Bought, found, earned.
 
 ## 1. What the player meets
@@ -41,7 +41,7 @@ Both doors show a Line Class plate on each new class. Swarm also keeps a profile
 ### Line Class
 
 - `src/data/lineProgression.js`: `LINE_CLASSES` (eight rows), `LINE_CLASS_NAMES`, `LINE_CLASS_BUDGET_MULT`, `lineClassForTonnage`, `LINE_HEADS`, `LINE_META_UNLOCKS`.
-- `src/systems/lineProgression.js` (`lineProgression`) is the writer. It counts mass held on the Line and bumps `classIndex`. It emits `line:classChanged` and `line:recordStamped`, and listens to `tether:latched` and `tether:released`. The bag is `state.lineProgression` and saves with the system bag envelope. New Game resets it.
+- `src/systems/lineProgression.js` (`lineProgression`) is the writer. It counts mass held on the Rope and bumps `classIndex`. It emits `line:classChanged` and `line:recordStamped`, and listens to `tether:latched` and `tether:released`. The bag is `state.lineProgression` and saves with the system bag envelope. New Game resets it.
 - Class never refuses or snaps the rope for mass (ruling R12). The class sets the rope's physical budget, the cable look, and the readouts. The budget is applied by `scaleMasslineDefForClass` in `src/core/constraints/masslineController.js`, which holds its own copy of the multiplier table (the same numbers as `LINE_CLASS_BUDGET_MULT` in the data file).
 
 ### Swarm profile (between runs)

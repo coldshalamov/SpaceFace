@@ -8,7 +8,9 @@ Adventure share all of it: same flight model, same key set (Swarm admits a small
 The player flies a top-down ship with momentum. By default the nose follows the mouse cursor (the
 "helm-assist" scheme): W thrusts, S reverses or brakes, A and D strafe, the arrow keys turn the nose
 by hand, X is a full stop. The left mouse button fires. Shift boosts: a tap is a dash, a hold is a
-sustained boost that drains a boost pool. F throws or releases the Line (right mouse does the same, in both doors). 1 to 5 are the powers. Q opens the context wheel for everything else. E interacts.
+sustained boost that drains a boost pool. F throws or releases the Rope. Right mouse is telekinesis once the pilot owns it (Swarm from round 1,
+Adventure from the Powers node of the Pilot Tree): right-drag a box, left-drag to aim, let go to throw;
+before that it does nothing. 1 to 5 are the powers. Q opens the context wheel for everything else. E interacts.
 
 The ship carries speed it has earned. A sling, a shove, a well fling or a bounce is not braked away
 by the assists; the player spends it with the brake. Heavy hulls turn and stop slower than light
@@ -57,7 +59,7 @@ makes the same choice for lane workers.
   `assist.*`), `resolvePropulsionProfile`, `applyPlayerYawAuthority`, `applyTranslationResponsiveness`.
 - `driveAuthority.js`: `composePlayerDriveAuthority`, a damaged drive is weak, never a stun.
 - `orbitAssist.js`: `stepAnchorRelativeOrbitAssist`, `orbitHeadingThrustGate`,
-  `orbitSwingThrottleScale`. Owns yaw only while the player asks for an orbit on a taut Line.
+  `orbitSwingThrottleScale`. Owns yaw only while the player asks for an orbit on a taut Rope.
 - `pursuitSlotAssist.js`: `createPursuitSlot`, `stepPursuitSlotAssist`. Opt-in chase assist.
 - `flightTelemetry.js`: `computeFlightTelemetry`, `computeSweptHullAdvisory`.
 - `drawFlightControl.js`, `saucerControl.js`: draw-flight steering and the saucer's velocity command.
@@ -122,7 +124,7 @@ Speed and stop (`src/core/flight/`):
 Boost and dash (`flightV3`):
 - `BOOST_PREKICK_S` 0.08, `BOOST_ACCEL_OVERSHOOT` 1.35 for `BOOST_ACCEL_OVERSHOOT_S` 0.2. The dash
   fires on the press tick.
-- `SWING_DRIVE_GAIN` 1.35 and `SWING_DRIVE_COMMIT_S` 1.35 for a dash redirected along the Line.
+- `SWING_DRIVE_GAIN` 1.35 and `SWING_DRIVE_COMMIT_S` 1.35 for a dash redirected along the Rope.
 - Earned momentum: `MASSLINE_SLING_TAG_S` 1.0, `TRAVEL_DASH_TAG_S` 1.0,
   `MASSLINE_SLING_DECAY_TAU_S` 6.0, `MASSLINE_EARNED_ASSIST_SCALE` 0.24. A tag cannot make speed;
   it only changes how an existing overspeed is spent. Holding boost never brakes the ship.
@@ -138,14 +140,14 @@ Input:
 - `HELM_SOFT_ANGLE` 0.55 rad (turn intent saturates), `HELM_DEADBAND` 0.012 rad.
 - `AIM_ASSIST_CONE` 0.16, `AIM_ASSIST_RANGE` 700; the mouse gets no gun-aim help unless a target
   is locked.
-- `MASSLINE_HOLD_S` 0.16 turns a Line press into a hold; `MASSLINE_INTENT_WINDOW_S` 0.22.
+- `MASSLINE_HOLD_S` 0.16 turns a Rope press into a hold; `MASSLINE_INTENT_WINDOW_S` 0.22.
 - Orbit assist: `ORBIT_ASSIST_STRENGTH` full 1, standard 1, light 0.5, off 0.
   `ORBIT_ASSIST_TUNING_V1.tangentAlignTimeS` 0.55; engage dwell `chordDwellS` 0.4.
 - Pursuit slot assist is off unless `settings.gameplay.pursuitSlotAssist === true`.
 
 Default keys (helm-assist): W/Up forward, S/Down reverse, A/D strafe, Left/Right arrows yaw,
-X brake, Shift boost, F Line, Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
-G mining beam, V cloak. Pad: LT is the Line, RB boosts (tap plus direction dashes).
+X brake, Shift boost, F Rope, Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
+G mining beam, V cloak. Pad: LT is the Rope, RB boosts (tap plus direction dashes).
 
 ## 4. Decided, not yet built
 
@@ -165,7 +167,7 @@ G mining beam, V cloak. Pad: LT is the Line, RB boosts (tap plus direction dashe
 
 Dropped from the candidates: boost on Space (the shipped set is Shift and F); a camera beat on every
 light kill (R10 limits camera moves to your own ship and hero beats); a boost ring (replaced by an
-aft ignition flare in `src/render/vfx/shipManeuverVfx.js`); an assist-free Line orbit axis (the
+aft ignition flare in `src/render/vfx/shipManeuverVfx.js`); an assist-free Rope orbit axis (the
 orbit assist is a visible, switchable setting, `orbitAssistStrength`, as the assist ruling asks).
 
 ## 5. Traps
@@ -175,7 +177,7 @@ orbit assist is a visible, switchable setting, `orbitAssistStrength`, as the ass
   `flightBackend` not `v3`). `registry.js` records the selected one as `flightBackend`.
 - Flight must not write velocity, position or rotation. Use `writePhysicsControl` or
   `queuePhysicsImpulse`. A direct write fights the physics owner.
-- `applyMasslineFlightModifiers` is for the player only. Giving NPCs the Line's travel drive makes
+- `applyMasslineFlightModifiers` is for the player only. Giving NPCs the Rope's travel drive makes
   enemies fly apart. `_stepCraft` takes an `isPlayer` flag; keep player-only feel, vectoring and
   draw-flight behind it.
 - A held boost must not reduce speed. The governor has a separate overspeed branch for boost; do
@@ -186,7 +188,7 @@ orbit assist is a visible, switchable setting, `orbitAssistStrength`, as the ass
 - A new Swarm verb needs an entry in `SWARM_FLIGHT_ACTIONS`; without it the key resolves to nothing
   in Swarm. Adventure verbs are gated per context in `src/data/inputContexts.js`, but help labels
   use the full binding so they stay honest.
-- Saved rebinds win over stock. `binding()` drops a restored default boost or Line key if the
+- Saved rebinds win over stock. `binding()` drops a restored default boost or Rope key if the
   player already bound that key to another action.
 - Coast-yaw (`COAST_HELM_YAW_MULT`) is read by `src/render/rcsJets.js` and the telemetry. Changing it moves
   the jets and the turn cap together.
@@ -199,4 +201,4 @@ orbit assist is a visible, switchable setting, `orbitAssistStrength`, as the ass
 - How one hull handles: its row in `PLAYER_FEEL_ENVELOPES`, its drive row in `PROPULSION_PROFILES`.
 - Speed caps, stop distance, braking: `PROPULSION_PROFILES.*.assist`, `stepPropulsion`.
 - Boost and dash behavior and cost: `flightV3` boost methods, boost block from `src/data/ships.js`.
-- Orbit and swing around a Line anchor: `src/core/flight/orbitAssist.js`.
+- Orbit and swing around a Rope anchor: `src/core/flight/orbitAssist.js`.

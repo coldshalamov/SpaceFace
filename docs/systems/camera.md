@@ -168,7 +168,7 @@ hull hit, kill and tether snap, and hit-stop on kills. Impacts are felt on the b
   or residency must use zoom times `clearanceScale`, not the composition zoom, or edge bodies pop.
 - Ordinary tow or mining lines must not enter a pair director mode. A body on a spring crosses the
   taut threshold constantly and the mode flaps; only the twin bridle and hostile massline do.
-- Leave the zoom clamp alone on the Line exception end; `stepCameraFraming` already owns
+- Leave the zoom clamp alone on the Rope exception end; `stepCameraFraming` already owns
   the band and a second clamp makes a release-edge jump.
 - Any new code that adds shake, an applied kick or a rotation breaks the CX-019 hard law. Add
   cues to the body that was hit, not the camera.

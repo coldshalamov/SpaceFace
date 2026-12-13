@@ -4,11 +4,11 @@ Keyboard, mouse, gamepad and touch all feed one set of flight verbs. This page i
 
 ## 1. What the player meets
 
-On a desktop the keyboard flies and the mouse fights. The default scheme is `helm-assist`: the nose follows the cursor, W/S thrust, A/D strafe, and Left/Right turn the nose by hand. `pilot` (keys yaw, mouse fights) and `classic` stay selectable in Settings. Left mouse fires. Q opens the context wheel and E interacts (dock, pads, depot). The five powers (Pull, Shove, Pin, Bomb, Plow) sit on the number row and the Line has its own key and mouse grammar.
+On a desktop the keyboard flies and the mouse fights. The default scheme is `helm-assist`: the nose follows the cursor, W/S thrust, A/D strafe, and Left/Right turn the nose by hand. `pilot` (keys yaw, mouse fights) and `classic` stay selectable in Settings. Left mouse fires. Q opens the context wheel and E interacts (dock, pads, depot). The five powers (Pull, Shove, Pin, Bomb, Plow) sit on the number row. The Rope is on F. Right mouse is telekinesis once the pilot owns it (`telekinesisOwned`, `src/data/pilotRecord.js`): right-drag a box, left-drag to aim, let go to throw; before that it does nothing.
 
-A plugged-in pad works with no setup. It is twin-stick: the left stick drives in screen space and the right stick aims. RT fires, LT is the Line, RB boosts, the face buttons are the powers, and D-pad down held opens the context wheel. Prompts print the pad glyph while the pad was the last device used and flip back on the next key or mouse move. The pad rumbles on hits, line tension, boosts and throws.
+A plugged-in pad works with no setup. It is twin-stick: the left stick drives in screen space and the right stick aims. RT fires, LT is the Rope, RB boosts, the face buttons are the powers, and D-pad down held opens the context wheel. Prompts print the pad glyph while the pad was the last device used and flip back on the next key or mouse move. The pad rumbles on hits, line tension, boosts and throws.
 
-On a phone held sideways, the left 40% of the screen is a floating stick. The right thumb holds Gun (drag to aim) and Line. Five power keys sit in an arc, with Boost, Dock (only near a berth) and a More key that opens every other verb. Held upright, a plain card says "Turn your phone sideways to fly".
+On a phone held sideways, the left 40% of the screen is a floating stick. The right thumb holds Gun (drag to aim) and Rope. Five power keys sit in an arc, with Boost, Dock (only near a berth) and a More key that opens every other verb. Held upright, a plain card says "Turn your phone sideways to fly".
 
 A fight refuses some screens: codex, tech tree, fleet, claim-base, drill and the Ship, Footprint and Range screens do nothing in combat. Pause, Help, the maps, mission log, cargo, comms and find still open. Swarm uses a small fixed key set.
 
@@ -57,7 +57,7 @@ Defaults are in `src/core/defaultSettings.js`. The settings screen is `src/ui/sc
 
 ## 4. Decided, not yet built
 
-- Separate right-thumb aim stick with a 30% auto-fire radius and a 52 px touch pick radius for the Line (CX-140-phone-and-pad-feel-decided). The code instead has a hold-to-fire GUN key with drag aim.
+- Separate right-thumb aim stick with a 30% auto-fire radius and a 52 px touch pick radius for the Rope (CX-140-phone-and-pad-feel-decided). The code instead has a hold-to-fire GUN key with drag aim.
 - A rumble strength slider (CX-140, CX-058). The code has only the three-level `haptics` select; the per-event strengths in CX-140's table differ from the shipped pulse tables, which win.
 - Boss-arrival rumble and a "no rumble in menus" rule as a separate switch (CX-140). Not found in the code.
 - Radar caption legibility on a 390 px frame, the Swarm Run Over one-column phone plate, station and map tabs re-checked at 844x390 and 568x320, a real-handset 30 fps check and a notched-device safe-area pass (32_MOBILE_AND_CONTROLLER).

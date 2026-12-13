@@ -127,9 +127,9 @@ Live crates are world bodies and ride the world save, not the cargo record.
 
 - Cargo shows as pods clipped to the hull's cargo points, one pod per 3 t up to 6 visible, so you
   see your load (CX-176-cargo-has-mass).
-- Crossing a mass-class boundary on the Line shows a one-time card, "Loaded. You're the heavy one
+- Crossing a mass-class boundary on the Rope shows a one-time card, "Loaded. You're the heavy one
   now." (CX-176-cargo-has-mass).  Not built.
-- A thrown jettisoned pod counts its mass when the Line throws it as a weapon (CX-176). Pod bodies
+- A thrown jettisoned pod counts its mass when the Rope throws it as a weapon (CX-176). Pod bodies
   already carry their mass; nothing yet names or tunes the throw as a weapon.
 
 - CX-176 also said Swarm is unaffected by cargo mass; nothing in the code gives Swarm a trade hold.

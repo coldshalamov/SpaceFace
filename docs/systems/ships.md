@@ -136,7 +136,7 @@ switched to unless it sits at the docked berth.
 
 ## 4. Decided, not yet built
 
-- Each hull carries one signature rule (Hitch reels the Line 30% faster, Atlas holds a second Line mount,
+- Each hull carries one signature rule (Hitch reels the Rope 30% faster, Atlas holds a second Rope mount,
   Ironback's plate deals more outward collision damage, Wasp's dash has a no-collision window, Leviathan
   widens Pull radius, and so on for all fifteen). None of these exist yet. (CX-047, CX-117)
 - A feel test checks that light hulls orbit a latched rock and heavy hulls tow it; every tow-gated door is

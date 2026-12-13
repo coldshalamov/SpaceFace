@@ -15,12 +15,12 @@ The browser launcher serves the same game on the same address, so saves are shar
 browser and the desktop app.
 
 On a gamepad the player flies with twin sticks: left stick moves, right stick aims, RT fires, LT is
-the Line, RB boosts, LB toggles the Plow, A/B/X/Y are Pull/Shove/Pin/Bomb. Prompts print the
-connected pad's face-button letters or PlayStation shapes. Rumble follows impacts, Line tension and
+the Rope, RB boosts, LB toggles the Plow, A/B/X/Y are Pull/Shove/Pin/Bomb. Prompts print the
+connected pad's face-button letters or PlayStation shapes. Rumble follows impacts, Rope tension and
 verbs. Unplugging a pad pauses the flight and shows "Controller disconnected — keyboard and mouse are live."
 
 On a phone, held sideways, the game shows a touch deck: a floating left stick, a right-thumb gun
-zone, the Line button, five power buttons on an arc, and a Boost key. Held upright, a card says
+zone, the Rope button, five power buttons on an arc, and a Boost key. Held upright, a card says
 "Turn your phone sideways to fly". The deck appears on its own on a touch device and the first
 touch on any other device can turn it on.
 
@@ -119,7 +119,7 @@ the two shells see one set of saves. Gamepad and touch settings live in the prof
 - Rumble: `HAPTIC_RUMBLE_MS` 120, `HAPTIC_REF_MOMENTUM` 120 WU/s, `HAPTIC_SLAM_REF_DP` 8000,
   `HAPTIC_PULSE_MIN_GAP_TICKS` 5 (at most about 12 pulses a second). Phone vibration gap
   `MOBILE_VIBRATE_MIN_GAP_S` 0.08.
-- Pad defaults: fire `r2`, Line `l2`, boost `r1`, brake `l3`, Pull `accept`, Shove `cancel`,
+- Pad defaults: fire `r2`, Rope `l2`, boost `r1`, brake `l3`, Pull `accept`, Shove `cancel`,
   Pin `action`, Bomb `alt`, Plow `l1`, map `view`, camera `r3`, pause `menu`, interact `dUp`,
   overflow wheel `dDown`, mine `dLeft`, cargo `dRight`.
 - Touch (`TUNING`, `mobile/model.js`): deadzone 0.12, response exponent 1.35, boost enters at 1.38
@@ -136,9 +136,9 @@ the two shells see one set of saves. Gamepad and touch settings live in the prof
 
 - A fresh phone profile picks the Phone picture by itself at boot (coarse pointer, short side 600 px
   or less). `isPhoneRenderContext` exists but nothing calls it, and the default preset is `medium`.
-- A continuous haptic on the Line's tension for touch (phones pulse on events only), and an 8 percent
+- A continuous haptic on the Rope's tension for touch (phones pulse on events only), and an 8 percent
   stick dead zone on touch (the code uses 12 percent).
-- Touch Line pick with a larger screen-pixel radius.
+- Touch Rope pick with a larger screen-pixel radius.
 - Rumble silent in menus, and a light pad aim slowdown on enemies, both tunable in Settings. Pad aim
   assist exists but has no Settings row.
 - One glyph service for keyboard, pad and touch, and one gamepad sample on the main thread for UI.

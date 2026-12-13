@@ -52,7 +52,7 @@ The game starts unmuted with a mid-level master. The first click, touch or key p
 - Priority duck: `PRIORITY_DUCK_THRESHOLD` 0.8, -8 dB for 250 ms, targets `weaponLoop` and `engineLoop` only.
 - Hush depths (`HUSH`): capital 0.07, structure 0.16, death 0.05, stunt 0.07; full strength inside 420 wu. `STUNT_HUSH_GAP_MS` 6000.
 - Impact pitch: `REDUCED_MASS_PITCH` is -12 semitones from 1 t to 100 t. Collision cue cooldown `COLLISION_CUE_COOLDOWN_TICKS` 6. Kill bodies by mass: light at 24 or less, heavy at 160 or more, capital class hushes; `KILL_ADMIT_MS` 40.
-- Line: `LINE_CREAK_LOOP` filter 220 Hz plus 600 Hz span, cadence 1.8 to 9.5 Hz; `LINE_RELEASE_TWANG` gain 0.24-0.95, rate 0.86-1.38, reference speed 220.
+- Rope: `LINE_CREAK_LOOP` filter 220 Hz plus 600 Hz span, cadence 1.8 to 9.5 Hz; `LINE_RELEASE_TWANG` gain 0.24-0.95, rate 0.86-1.38, reference speed 220.
 - Bomb blink: window 1.8 s, interval 0.36 s down to 0.065 s, rate to 1.48.
 - Near miss: crack within 36 wu, gap 110 ms. Refusals: `REFUSAL_ADMIT_MS` 40; ammo and target refusals have their own recipes.
 - Room occlusion: void none; hangar 5200 Hz and 0.62 gain; station 3400 Hz and 0.5 gain.

@@ -6,21 +6,22 @@ before changing how a power fires, recharges, moves bodies or shows on the rail.
 
 ## 1. What the player meets
 
-Keys 1 to 5 are the five powers: Pull (1), Shove (2), Pin (3), Bomb (4) and Plow (5). The Line is
-slot 6 on the rail and is not a power. Every power acts on press, at the cursor. Settings, Gameplay,
+Keys 1 to 5 are the five powers: Pull (1), Shove (2), Pin (3), Bomb (4) and Plow (5). The Rope is
+slot 6 on the rail and is not a power. Telekinesis is on right mouse once the pilot owns it (Swarm from
+round 1, Adventure from the Powers node; `src/systems/telekinesis.js`). Every power acts on press, at the cursor. Settings, Gameplay,
 "Aim first" turns Pull, Pin and Bomb into hold-to-preview, release-to-fire. Shove and Plow always
 answer the press.
 
 Pull drops a gravity well at the cursor that yanks loose rocks, wrecks and ships into a pile for
 about a second, then holds them. Shove is a punch of force out of the ship that throws light hulls
 away and turns them into tumbling bowling balls. Pin fires a bolt that either stakes a ship in
-place for a few seconds (a usable Line anchor) or plants a post in empty space. Bomb throws a sticky
+place for a few seconds (a usable Rope anchor) or plants a post in empty space. Bomb throws a sticky
 charge; press 4 again to detonate it. Plow toggles a wedge at the bow that scoops rocks into a
 pack; press again to fire the pack forward.
 
 Each tile on the rail shows ready, armed or cooling, and a toast says "recharging" when a press is
 denied. The Gyre Snare (hold to gather a clump, release to throw) and a fitted Cloak sit after the
-Line as support verbs. Swarm and Adventure use the same powers with the same feel.
+Rope as support verbs. Swarm and Adventure use the same powers with the same feel.
 
 ## 2. How it works
 
