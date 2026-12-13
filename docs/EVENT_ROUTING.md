@@ -22,7 +22,7 @@
 | `aftermath:remedied` | `systems/aftermathWrecks.js:2656` | — |
 | `aftermathWreck:completed` | `systems/aftermathWrecks.js:3068`, `systems/aftermathWrecks.js:3080` | `systems/combatOutcome.js:270`, `systems/missions.js:805` |
 | `aftermathWreck:recorded` | `systems/aftermathWrecks.js:995` | `render/vfx.js:3048`, `systems/missions.js:804`, `systems/salvage.js:161` |
-| `aftermathWreck:retired` | `systems/aftermathWrecks.js:1878`, `systems/aftermathWrecks.js:2446`, `systems/aftermathWrecks.js:2457` | `systems/combatOutcome.js:271`, `systems/missions.js:806`, `ui/chart/chartScreen.js:2171` |
+| `aftermathWreck:retired` | `systems/aftermathWrecks.js:1995`, `systems/aftermathWrecks.js:2561`, `systems/aftermathWrecks.js:2572` | `systems/combatOutcome.js:295`, `systems/missions.js:1103` |
 | `aftermathWreck:siteUnavailable` | `systems/aftermathWrecks.js:2129` | — |
 | `aftermathWreck:spawned` | `systems/aftermathWrecks.js:2779` | `systems/alienEcology.js:425`, `systems/dyingHull.js:183`, `systems/lawSecurity.js:430`, `systems/salvage.js:162` |
 | `ai:counterTether` | `ai/sg03ActionPort.js:386` | `systems/presentationOrchestrator.js:172` |
@@ -895,8 +895,8 @@
 | `intervention:jumperRipped` | `systems/intervention.js:448` | — |
 | `intervention:logged` | `systems/intervention.js:144` | — |
 | `jump:arrive` | `systems/world.js:7357` | `render/authoredMotion.js:1234`, `render/feel.js:1773`, `render/infrastructureMotion.js:307`, `render/shipMicroMotion.js:1761`, `render/vfx.js:3086`, `save/saveSystem.js:578`, `systems/gateControlDirector.js:75`, `systems/onboarding.js:914`, `systems/presentationOrchestrator.js:196`, `systems/sectorSim.js:168` |
-| `jump:chargeAbort` | `systems/world.js:7377`, `systems/world.js:7511`, `systems/world.js:7604`, `systems/world.js:7670` | `audio/audioSystem.js:3206`, `render/authoredMotion.js:1235`, `render/shipMicroMotion.js:1762`, `systems/gateControlDirector.js:76`, `systems/presentationOrchestrator.js:195`, `systems/routeFollower.js:423`, `ui/chart/chartScreen.js:3157`, `ui/toasts.js:998` |
-| `jump:chargeStart` | `systems/world.js:7586`, `systems/world.js:7630` | `render/authoredMotion.js:1232`, `render/feel.js:1763`, `render/shipMicroMotion.js:1758`, `systems/cloak.js:73`, `systems/cruise.js:70`, `systems/gateControlDirector.js:73`, `systems/missions.js:742`, `systems/presentationOrchestrator.js:192`, `systems/story.js:239`, `ui/chart/chartScreen.js:3156` |
+| `jump:chargeAbort` | `systems/world.js:7358`, `systems/world.js:7492`, `systems/world.js:7585`, `systems/world.js:7651` | `audio/audioSystem.js:3534`, `render/authoredMotion.js:1342`, `render/shipMicroMotion.js:1857`, `systems/gateControlDirector.js:76`, `systems/presentationOrchestrator.js:197`, `systems/routeFollower.js:423`, `ui/chart/chartScreen.js:2950`, `ui/toasts.js:1191` |
+| `jump:chargeStart` | `systems/world.js:7567`, `systems/world.js:7611` | `audio/audioSystem.js:3537`, `render/authoredMotion.js:1339`, `render/feel.js:1130`, `render/shipMicroMotion.js:1853`, `systems/cloak.js:79`, `systems/cruise.js:70`, `systems/gateControlDirector.js:73`, `systems/missions.js:1032`, `systems/presentationOrchestrator.js:194`, `systems/story.js:240`, `ui/chart/chartScreen.js:2949` |
 | `jump:chargeTick` | `systems/world.js:7223` | `render/authoredMotion.js:1226`, `render/shipMicroMotion.js:1759`, `systems/presentationOrchestrator.js:193` |
 | `jump:departurePreflight` | `systems/world.js:7568` | `systems/story.js:238` |
 | `jump:interdictionWarning` | `systems/world.js:7252` | — |
@@ -1947,7 +1947,7 @@
 | `ui:manifestOpen` | `ui/screens/manifest.js:168` | — |
 | `ui:manifestStart` | `ui/screens/manifest.js:65` | — |
 | `ui:navigate` | `ui/input.js:1589`, `ui/input.js:1612`, `ui/input.js:1617`, `ui/input.js:1683` | — |
-| `ui:popScreen` | `ui/chart/chartScreen.js:3610`, `ui/screens/achievements.js:272`, `ui/screens/automationPanel.js:1203`, `ui/screens/clips.js:355`, `ui/screens/credits.js:184`, `ui/screens/crucible.js:2637`, `ui/screens/crucible.js:4081`, `ui/screens/crucible.js:4211`, `ui/screens/crucibleDraft.js:2371`, `ui/screens/localmap.js:887`, `ui/screens/manifest.js:223`, `ui/screens/pilotTree.js:210`, `ui/screens/replay.js:305`, `ui/screens/starmap.js:741`, `ui/screens/statistics.js:175`, `ui/screens/techTree.js:347`, `ui/swarmFortifyPanel.js:125`, `ui/swarmFortifyPanel.js:145` | `ui/uiRoot.js:1521` |
+| `ui:popScreen` | `ui/chart/chartScreen.js:3422`, `ui/screens/achievements.js:273`, `ui/screens/automationPanel.js:1246`, `ui/screens/credits.js:220`, `ui/screens/crucible.js:2525`, `ui/screens/crucible.js:2645`, `ui/screens/crucible.js:4454`, `ui/screens/crucible.js:4786`, `ui/screens/crucibleDraft.js:3163`, `ui/screens/manifest.js:223`, `ui/screens/pilotTree.js:313`, `ui/screens/sandbox.js:254`, `ui/screens/statistics.js:261`, `ui/screens/techTree.js:348` | `ui/uiRoot.js:1334` |
 | `ui:prepareBombRack` | `systems/ships.js:3761`, `ui/station/screens/shipworks.js:5132` | `systems/bombs.js:724` |
 | `ui:previewBombRackPreparation` | `systems/ships.js:3672`, `ui/station/screens/shipworks.js:4056`, `ui/station/screens/shipworks.js:5088` | `systems/bombs.js:721` |
 | `ui:purchaseFrontierRumor` | `ui/station/screens/bar.js:909` | `systems/world.js:913` |
@@ -1962,7 +1962,7 @@
 | `ui:sellPayload` | `ui/station/screens/shipworks.js:5621` | `systems/bombs.js:716` |
 | `ui:service` | `balance/careerCohorts.js:752`, `balance/courierPublicRoute.js:315`, `balance/hunterPublicRoute.js:389`, `balance/prospectorPublicRoute.js:305`, `ui/adventureDecisions.js:552`, `ui/station/stationApp.js:1324`, `ui/station/stationApp.js:1371`, `ui/station/stationApp.js:1412` | `systems/economy.js:1815` |
 | `ui:setActiveShip` | `ui/station/screens/shipworks.js:5276`, `ui/station/screens/shipworks.js:5421` | `systems/ships.js:2070` |
-| `ui:setCourse` | `data/encounters/1210-the-deadweight.js:284`, `features/breakwaterSpur/runtime.js:300`, `features/breakwaterSpur/runtime.js:303`, `features/breakwaterSpur/runtime.js:308`, `features/cinderglassJob/runtime.js:349`, `features/cinderglassJob/runtime.js:369`, `features/rigWorkshop/jobs.js:339`, `features/rigWorkshop/jobs.js:347`, `features/rigWorkshop/jobs.js:360`, `features/rigWorkshop/runtime.js:332`, `features/rigWorkshop/runtime.js:484`, `features/salvageTender/runtime.js:384`, `features/shipbreakingYard/runtime.js:519`, `features/shipbreakingYard/runtime.js:525`, `systems/borrowedSun.js:608`, `systems/economy.js:5009`, `systems/economy.js:5036`, `systems/factionPresence.js:1730`, `systems/ilexArk.js:40`, `systems/missions.js:2537`, `systems/missions.js:2622`, `systems/palletJack.js:291`, `systems/redKite.js:61`, `systems/scanner.js:1669`, `systems/scanner.js:1701`, `systems/scanner.js:1797`, `systems/scanner.js:2025`, `systems/shipjack.js:428`, `systems/tallyThree.js:118`, `systems/towlineTable.js:34`, `ui/contactHailPrompt.js:215`, `ui/chart/chartScreen.js:3165`, `ui/chart/chartScreen.js:3180`, `ui/chart/chartScreen.js:9164`, `ui/input.js:412`, `ui/market/tradeLogic.js:575`, `ui/radar.js:1944`, `ui/radar.js:1957`, `ui/screens/footprint.js:1677`, `ui/screens/footprint.js:1688`, `ui/screens/localmap.js:1222`, `ui/screens/starmap.js:1802`, `ui/screens/starmap.js:1815`, `ui/screens/starmap.js:1819`, `ui/station/cinderDepartureConversation.js:109`, `ui/station/cinderReturnConversation.js:81`, `ui/station/heliosCampaignHandoff.js:169` | `systems/world.js:845` |
+| `ui:setCourse` | `data/encounters/1210-the-deadweight.js:284`, `features/breakwaterSpur/runtime.js:303`, `features/breakwaterSpur/runtime.js:306`, `features/breakwaterSpur/runtime.js:311`, `features/cinderglassJob/runtime.js:349`, `features/cinderglassJob/runtime.js:369`, `features/rigWorkshop/jobs.js:339`, `features/rigWorkshop/jobs.js:347`, `features/rigWorkshop/jobs.js:360`, `features/rigWorkshop/runtime.js:332`, `features/rigWorkshop/runtime.js:484`, `features/salvageTender/runtime.js:407`, `features/shipbreakingYard/runtime.js:519`, `features/shipbreakingYard/runtime.js:525`, `systems/borrowedSun.js:593`, `systems/economy.js:5070`, `systems/economy.js:5097`, `systems/factionPresence.js:1736`, `systems/ilexArk.js:44`, `systems/missions.js:2878`, `systems/missions.js:2963`, `systems/palletJack.js:291`, `systems/practiceYard.js:473`, `systems/redKite.js:61`, `systems/scanner.js:1704`, `systems/scanner.js:1736`, `systems/scanner.js:1849`, `systems/scanner.js:2142`, `systems/shipjack.js:428`, `systems/tallyThree.js:118`, `systems/towlineTable.js:34`, `testing/bots/adventureRoute.js:176`, `ui/chart/chartMinimap.js:2908`, `ui/chart/chartScreen.js:2958`, `ui/chart/chartScreen.js:2973`, `ui/chart/chartScreen.js:9186`, `ui/contactHailPrompt.js:231`, `ui/input.js:504`, `ui/market/tradeLogic.js:587`, `ui/screens/footprint.js:1677`, `ui/screens/footprint.js:1688`, `ui/station/cinderDepartureConversation.js:109`, `ui/station/cinderReturnConversation.js:81`, `ui/station/heliosCampaignHandoff.js:175` | `systems/world.js:847` |
 | `ui:setShipAppearance` | `ui/screens/raceBoard.js:377`, `ui/station/screens/shipworks.js:4926` | `systems/ships.js:2099` |
 | `ui:setShipName` | `ui/station/screens/shipworks.js:5334` | `systems/ships.js:2102` |
 | `ui:shipjack` | `ui/blackFlag.js:86`, `ui/blackFlag.js:115`, `ui/blackFlag.js:118`, `ui/blackFlag.js:125`, `ui/blackFlag.js:212`, `ui/blackFlagRegistry.js:143`, `ui/blackFlagRegistry.js:146`, `ui/blackFlagRegistry.js:155` | — |
@@ -1974,7 +1974,7 @@
 | `ui:toggleComms` | `ui/bandHud.js:241`, `ui/input.js:990` | — |
 | `ui:toggleFieldBuild` | `ui/input.js:765` | `ui/uiRoot.js:971` |
 | `ui:toggleOverview` | `ui/input.js:973` | — |
-| `ui:trackMission` | `ui/chart/chartScreen.js:5053`, `ui/chart/chartScreen.js:5212`, `ui/screens/missionLog.js:2495`, `ui/screens/missionLog.js:2567`, `ui/screens/missionLog.js:2628`, `ui/station/cinderDepartureConversation.js:116`, `ui/station/furnaceDetailConversation.js:45`, `ui/station/heliosCampaignHandoff.js:166`, `ui/station/screens/contracts.js:1673` | `systems/missions.js:736` |
+| `ui:trackMission` | `ui/chart/chartScreen.js:4833`, `ui/chart/chartScreen.js:4992`, `ui/screens/missionLog.js:2574`, `ui/screens/missionLog.js:2646`, `ui/screens/missionLog.js:2707`, `ui/station/cinderDepartureConversation.js:116`, `ui/station/furnaceDetailConversation.js:45`, `ui/station/heliosCampaignHandoff.js:172`, `ui/station/screens/contracts.js:2142` | `systems/missions.js:1026` |
 | `ui:transferParkedCargo` | `ui/station/screens/shipworks.js:5442` | — |
 | `ui:undock` | — | `ui/input.js:1315` |
 | `ui:unfitModule` | — | `systems/ships.js:2087` |
@@ -2156,9 +2156,9 @@
 | `world:membership` | `systems/world.js:1563` | `systems/presentationOrchestrator.js:191` |
 | `world:originShift` | `systems/world.js:7149` | — |
 | `world:playerRelocated` | `systems/world.js:5826` | `core/coreSystem.js:633`, `render/vfx.js:3066` |
-| `world:requestJump` | `systems/story.js:982`, `ui/chart/chartScreen.js:3159`, `ui/screens/starmap.js:1814` | `systems/world.js:839` |
-| `world:requestRoute` | `ui/chart/chartScreen.js:3178`, `ui/chart/chartScreen.js:5229`, `ui/chart/chartScreen.js:9162`, `ui/screens/starmap.js:1801`, `ui/screens/starmap.js:1818` | `systems/world.js:843` |
-| `world:requestSectorScan` | `ui/chart/chartScreen.js:7560` | `systems/world.js:844` |
+| `world:requestJump` | `systems/story.js:986`, `ui/chart/chartScreen.js:2952` | `systems/world.js:841` |
+| `world:requestRoute` | `ui/chart/chartScreen.js:2971`, `ui/chart/chartScreen.js:5009`, `ui/chart/chartScreen.js:9184` | `systems/world.js:845` |
+| `world:requestSectorScan` | `ui/chart/chartScreen.js:7441` | `systems/world.js:846` |
 | `world:requestUnfiledJump` | `systems/story.js:950` | `systems/world.js:840` |
 | `world:residency` | `systems/world.js:1787`, `systems/world.js:1855`, `systems/world.js:3002` | — |
 | `world:spawnLimited` | `systems/world.js:5433` | — |
