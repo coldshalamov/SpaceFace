@@ -10,6 +10,16 @@ import { FIRE_BRAZIER } from '../data/hazardTotems.js';
 
 const BURNING_ID = 'status_burning';
 const THROWN_FIRE_TICKS = 120;
+
+// A relay spends the source's remaining burn. The status owner applies next
+// tick, so never hand out the extra tick (or a new full burn) on each bounce.
+export function relayBurn(state, schedule, target, runtime, burning, owner = burning) {
+  const durationTicks = burning.expiresTick - state.tick - 1;
+  if (!(durationTicks > 0)) return false;
+  return schedule(target, runtime, { id: BURNING_ID, stacks: 1, durationTicks }, {
+    attackerId: owner.attackerId, actionId: owner.actionId, sustainedBurn: true,
+  }).ok;
+}
 export const BURNING_SPREAD = Object.freeze({
   everyTicks: 6, hullEdgeWu: 30, sourceCooldownTicks: 60, windowTicks: 60, maxPerWindow: 6,
 });
@@ -77,7 +87,7 @@ export function createStatusService(context) {
   }
 
   function onThrownImpact(payload) {
-    if (payload?.consequenceKernelVersion !== 1 || !Number.isInteger(payload.tick)
+    if (payload?.consequenceKernelVersion !== 1 || !(payload.preSolveClosingSpeed > 0) || !Number.isInteger(payload.tick)
       || payload.tick > state.tick) return 0;
     const a = state.entities?.get(payload.aId), b = state.entities?.get(payload.bId);
     if (a === b || isDestroyedBody(a) || isDestroyedBody(b)
@@ -100,10 +110,7 @@ export function createStatusService(context) {
     if (!burning || burning.expiresTick <= state.tick) return 0;
     const targetRuntime = ensureCombatant(state, target, catalog);
     if (released.contacts.get(targetRuntime) === contactTick) return 0;
-    const result = schedule(target, targetRuntime, { id: BURNING_ID, stacks: 1 }, {
-      attackerId: released.attackerId, actionId: released.actionId,
-    });
-    if (!result.ok) return 0;
+    if (!relayBurn(state, schedule, target, targetRuntime, burning, released)) return 0;
     released.contacts.set(targetRuntime, contactTick);
     appendCombatTrace(state.combat, state.tick, 'status.thrownFire', {
       actorId: released.attackerId ?? null, sourceId: source.id, targetId: target.id,

@@ -47,6 +47,7 @@ import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isPloughing, trackPloughReleases, ploughKill, PLOUGH_MIN_SPEED } from '../combat/ploughFlight.js';
+import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { swarmRunRank, SWARM_RANK_TRAITS, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID } from '../data/swarmRanks.js';
 import { adventureFittedRank } from '../data/pilotAdventure.js';
@@ -746,6 +747,14 @@ export const collisionConsequences = {
         if (carried && (deliberateRam || carried.hops === incomingRoot.hops + 1)) {
           energiseByContact(state, target, other, deliberateRam, carried);
           if (!deliberateRam) {
+            // Only a solved handoff can turn the burning victim into the
+            // next striker. Ordinary burn spread stays on its own cadence.
+            const burn = state.combat?.entities?.[other.id]?.statuses?.status_burning;
+            if (burn && burn.expiresTick > tick + 1 && target.id !== carried.rootActorId) {
+              const kernel = combatKernel(this);
+              if (kernel?.statuses && kernel.catalog) relayBurn(state, kernel.statuses.schedule,
+                target, ensureCombatant(state, target, kernel.catalog), burn);
+            }
             // The contact tick is local to the hitstun controller. The original
             // deadline and diminishing energy ride the same private record.
             const attributed = hitProvenance.actorId === carried.rootActorId

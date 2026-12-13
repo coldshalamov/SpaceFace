@@ -7,6 +7,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createStatusService } from '../src/combat/statuses.js';
+import { readAssistChain, stampAssistChain } from '../src/combat/impulseKernel.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { rateRelease, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
@@ -147,3 +148,33 @@ test('an Adventure rock released from an incendiary rig ignites the ship it hits
   assert.ok(h.state.combat.entities[3]?.statuses?.status_burning);
 });
 
+test('a launched burning hull relays the same deadline without relighting stationary contacts', () => {
+  const h = fixture(), { state, bodies, bus } = h;
+  state.run.pilot.nodes = ['gunner_flame']; // rank one has no passive spread
+  const [, rock, hull, last] = bodies;
+  release(h);
+  stampAssistChain(rock, { rootActorId: state.playerId, rootVerb: 'tether_throw', startedTick: state.tick, hops: 0 });
+  const hit = (a, b, closing) => {
+    bus.emit('physics:impact', { aId: a.id, bId: b.id, tick: state.tick,
+      impulse: 2000, dp: 2000, pos: { x: b.pos.x - 10, z: 0 }, normal: { x: 1, z: 0 },
+      preSolveClosingSpeed: closing, causalActorId: a.id, consequenceKernelVersion: 1 });
+    bus.flush();
+  };
+  hit(rock, hull, 100);
+  advance(h, 11);
+  assert.equal(readAssistChain(hull, state)?.hops, 1);
+  const burn = state.combat.entities[hull.id].statuses.status_burning;
+  assert.ok(burn);
+  advance(h, 20);
+  hit(hull, last, 100);
+  advance(h, 21);
+  const next = state.combat.entities[last.id]?.statuses.status_burning;
+  assert.equal(next?.expiresTick, burn.expiresTick);
+  assert.equal(next.attackerId, state.playerId);
+  const expiry = next.expiresTick;
+  advance(h, 31);
+  hit(hull, last, 0);
+  advance(h, 32);
+  assert.equal(next.expiresTick, expiry);
+  assert.equal(next.stacks, 1);
+});
