@@ -3255,7 +3255,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       // keep both lanes' drain call-site identical.
       ingestDomEvent: (d) => {
         const inp = host.registry && host.registry.get && host.registry.get('input');
-        if (continueGate.held && !['resize', 'blur'].includes(d?.type)) return;
+        if (continueGate.held && d?.type !== 'blur') return;
         if (host.referenceInputTape?.suppressLiveEvent(state, host.lifecycleGeneration, d?.type)
             && !shouldSkipFullTickSystems(state)) return;
         if (inp && typeof inp.ingestLaneDomEvent === 'function') inp.ingestLaneDomEvent(d);

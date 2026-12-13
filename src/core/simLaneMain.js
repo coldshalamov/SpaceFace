@@ -1967,7 +1967,7 @@ export function createSimLaneRuntime({
   function queueControl(sample) {
     if (laneClosed || !sample) return null;
     const type = sample.type;
-    if (state.render?.contextRecovery?.simPaused === true && type !== 'resize' && type !== 'blur') return null;
+    if (state.render?.contextRecovery?.simPaused === true && type !== 'blur') return null;
     if (type === 'blur' || type === 'tetherPointerLeave') tetherPointerOnCanvas = false;
     if (type === 'blur') {
       cursorScreen.has = false;
@@ -1983,7 +1983,7 @@ export function createSimLaneRuntime({
     if (motion || type === 'mousedown') rememberPointerPosition(sample);
     const queued = envelopeRing.pushControl(sample);
     if (motion) coalescedPointerEvents++;
-    if (motion || sample.repeat || type === 'resize'
+    if (motion || sample.repeat
         || (type === 'touchFrame' && !sample.edge && sample.frame?.active
           && !sample.frame.fireReleased && !sample.frame.cancelledRoles?.length)) return queued;
     if (type === 'blur') {
@@ -3117,7 +3117,6 @@ export function createSimLaneRuntime({
     };
 
     listen(window, 'resize', () => {
-      queueControl({ type: 'resize' });
       const size = viewportSize();
       laneViewport(size.w, size.h);
     });

@@ -1452,9 +1452,6 @@ export const input = {
         }
         break;
       }
-      case 'resize':
-        if (this.touch && typeof this.touch.autoDetect === 'function') this.touch.autoDetect();
-        break;
       default:
         break;
     }
