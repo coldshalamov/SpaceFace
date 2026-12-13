@@ -249,8 +249,21 @@ test('launch shares a real package plan with chunk promotion and pays once per s
   const subjects = shipPoolWarmSubjects(record, [{}, {}], entries);
   assert.equal(opened, 0, 'the launch census never clones the package again');
   assert.equal(subjects.length, 1);
-  assert.equal(warmRenderPackageShipPool(scene, record, subjects, holder), 2);
+  const root = new THREE.Group();
+  const plate = source.clone(), carrier = source.clone(), trim = source.clone();
+  carrier.add(new THREE.Group());
+  trim.material = new THREE.MeshStandardMaterial({ transparent: true });
+  const specimen = { root, planNodes: [root, plate, carrier, trim],
+    planEntries: [{ source: root }, ...entries, { source: trim }] };
+  root.add(plate, carrier, trim);
+  assert.equal(warmRenderPackageShipPool(scene, record, subjects, holder, specimen), 2);
+  assert.equal(plate.parent, null, 'the warm clone no longer compiles the unused raw hull');
+  assert.ok(carrier.parent === root && trim.parent === root, 'keep transforms and private surfaces');
+  root.add(plate);
   assert.equal(warmRenderPackageShipPool(scene, record, subjects, holder), 0);
+  assert.ok(plate.parent === root, 'a player or unscoped warm retains direct meshes');
+  assert.equal(warmRenderPackageShipPool(scene, record, subjects, holder, specimen), 0);
+  assert.equal(plate.parent, null, 'a second launch reuses resident chunks');
   assert.equal(holder.children.length, 2, 'only a single pair of hidden owners');
   assert.equal(shipPoolWarmSubjects(record, [{}])[0].key, subjects[0].key);
   assert.deepEqual([opened, released], [1, 1], 'a standalone catalog probe releases its lease');

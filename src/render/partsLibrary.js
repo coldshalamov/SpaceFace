@@ -65,6 +65,7 @@ import { CERES_SHIPBREAK_FILES, isCeresShipbreakSection, ceresShipbreakTransform
 // pieces are merged into ship-local batches; stateful pieces such as glass, thrusters, sockets,
 // damage lights, and LOD hooks stay as normal objects.
 import * as THREE from 'three';
+import { redundantDirectSpecimen } from './pipelineAutoFlushPolicy.js';
 import { handedFinPlacement, mirroredFinNode, mirroredFinPrimitive, oneSidedFinRecord,
   prepareMirroredFinGeometries, reflectFinMatrix } from './modularFinHandedness.js';
 import { fitLegacyMultiroleFins } from './modularMultiroleFinPlacement.js';
@@ -17749,14 +17750,13 @@ export function shipPoolWarmSubjects(record, palettes, planEntries) {
 
 // Promotion needs two distinct hidden owners per key. One pair can witness every
 // missing key in a package, and packages with resident chunks need no witnesses.
-export function warmRenderPackageShipPool(scene, record, subjects, parent) {
+export function warmRenderPackageShipPool(scene, record, subjects, parent, enemySpecimen = null) {
   if (!scene?.isScene || !parent?.isObject3D || !subjects.length) return 0;
   const pools = sceneState(scene).pools;
   const missing = subjects.filter(({ key }) => !pools.get(key)?.packageCount);
-  if (!missing.length) return 0;
   const poolAdmissions = new Set();
   let warmed = 0;
-  for (const side of ['A', 'B']) {
+  if (missing.length) for (const side of ['A', 'B']) {
     const owner = new THREE.Group();
     owner.name = 'SF_CrucibleWarm_PoolWitness_' + side;
     parent.add(owner);
@@ -17805,6 +17805,23 @@ export function warmRenderPackageShipPool(scene, record, subjects, parent) {
       catch (error) {
         dedupWarn('partsLibrary:pool-witness-chunk-activation', '[partsLibrary] pool witness chunk activation failed', record.assetId || record.url, error);
       }
+    }
+  }
+  // A hidden package clone still participates in the recursive shader census. A live
+  // enemy substitutes its palette before its first draw. Drop the unused raw leaf
+  // only after ALL of its palette variants have actual resident chunk owners.
+  const nodes = enemySpecimen?.planNodes;
+  const entries = enemySpecimen?.planEntries;
+  if (nodes?.length && nodes.length === entries?.length && nodes[0] === enemySpecimen.root) {
+    const covered = new Map();
+    for (const { source, status, key } of subjects) {
+      covered.set(source, covered.get(source) !== false && !status && !!pools.get(key)?.packageCount);
+    }
+    for (let i = 1; i < nodes.length; i++) {
+      const node = nodes[i], source = entries[i].source;
+      if (covered.get(source) && node?.isMesh && node !== source && !node.children.length
+          && node.geometry === source.geometry && node.material === source.material
+          && redundantDirectSpecimen(node.material)) node.removeFromParent();
     }
   }
   return warmed;

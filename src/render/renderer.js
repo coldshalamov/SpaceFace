@@ -23429,7 +23429,8 @@ export const render = {
               paletteSubjects += 1;
             }
             if (promote) {
-              chunkPromotions += warmRenderPackageShipPool(scene, record, subjects, holder);
+              chunkPromotions += warmRenderPackageShipPool(scene, record, subjects, holder,
+                playerHullFile ? null : instance);
             }
           }
         }
