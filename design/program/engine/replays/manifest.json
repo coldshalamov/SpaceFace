@@ -14,7 +14,13 @@
     "kind": "bot",
     "persona": "gunner:ordinary"
    },
-   "covers": "Swarm Foundry round 2"
+   "covers": "Swarm Foundry round 2",
+   "mustHappen": {
+    "run:waveMaterialized": 3,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "run:awarded": 1
+   }
   },
   {
    "id": "swarm-r3",
@@ -29,7 +35,14 @@
     "kind": "bot",
     "persona": "gunner:ordinary"
    },
-   "covers": "Swarm Foundry round 3"
+   "covers": "Swarm Foundry round 3",
+   "mustHappen": {
+    "run:waveMaterialized": 6,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "run:awarded": 1,
+    "swarm:announce": 1
+   }
   },
   {
    "id": "swarm-r4",
@@ -44,11 +57,17 @@
     "kind": "bot",
     "persona": "gunner:ordinary"
    },
-   "covers": "Swarm Foundry round 4"
+   "covers": "Swarm Foundry round 4",
+   "mustHappen": {
+    "run:waveMaterialized": 4,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "run:awarded": 1
+   }
   },
   {
    "id": "boss-iron_maw",
-   "ticks": 800,
+   "ticks": 2100,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -59,7 +78,16 @@
     "kind": "bot",
     "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm boss iron_maw (round 5)"
+   "covers": "Swarm boss iron_maw (round 5) through its first director phase and reinforcement call",
+   "mustHappen": {
+    "swarm:announce": 1,
+    "swarm:bossHp": 1,
+    "run:waveMaterialized": 4,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "ai:encounterPhase": 1,
+    "ai:reinforcementScheduled": 1
+   }
   },
   {
    "id": "boss-corsair_wing",
@@ -74,11 +102,20 @@
     "kind": "bot",
     "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm boss corsair_wing (round 10)"
+   "covers": "Swarm boss corsair_wing (round 10)",
+   "mustHappen": {
+    "swarm:announce": 1,
+    "swarm:bossHp": 1,
+    "run:waveMaterialized": 5,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "swarm:bossDown": 1,
+    "run:waveCleared": 1
+   }
   },
   {
    "id": "boss-mirrorjaw_foreman",
-   "ticks": 500,
+   "ticks": 2200,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -89,11 +126,20 @@
     "kind": "bot",
     "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm boss mirrorjaw_foreman (round 15)"
+   "covers": "Swarm boss mirrorjaw_foreman (round 15) through its first director phase and reinforcement call",
+   "mustHappen": {
+    "swarm:announce": 1,
+    "swarm:bossHp": 1,
+    "run:waveMaterialized": 3,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "ai:encounterPhase": 1,
+    "ai:reinforcementScheduled": 1
+   }
   },
   {
    "id": "boss-yardmaster",
-   "ticks": 500,
+   "ticks": 900,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -104,7 +150,16 @@
     "kind": "bot",
     "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm boss yardmaster (round 20)"
+   "covers": "Swarm boss yardmaster (round 20) through its first director phase and reinforcement call",
+   "mustHappen": {
+    "swarm:announce": 1,
+    "swarm:bossHp": 1,
+    "run:waveMaterialized": 3,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "ai:encounterPhase": 1,
+    "ai:reinforcementScheduled": 1
+   }
   },
   {
    "id": "boss-the_anvil",
@@ -119,11 +174,17 @@
     "kind": "bot",
     "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm boss the_anvil (round 25)"
+   "covers": "Swarm boss the_anvil (round 25)",
+   "mustHappen": {
+    "swarm:announce": 1,
+    "swarm:bossHp": 1,
+    "run:waveMaterialized": 4,
+    "combat:damage": 1
+   }
   },
   {
    "id": "boss-forge_regent",
-   "ticks": 500,
+   "ticks": 1300,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -134,7 +195,16 @@
     "kind": "bot",
     "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm boss forge_regent (round 30)"
+   "covers": "Swarm boss forge_regent (round 30) through its first director phase and reinforcement call",
+   "mustHappen": {
+    "swarm:announce": 1,
+    "swarm:bossHp": 1,
+    "run:waveMaterialized": 3,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "ai:encounterPhase": 1,
+    "ai:reinforcementScheduled": 1
+   }
   },
   {
    "id": "swarm-chain",
@@ -164,8 +234,12 @@
      "op": "clearHostiles"
     }
    ],
-   "require": {
-    "run:waveCleared": 1
+   "mustHappen": {
+    "run:waveCleared": 1,
+    "run:transitioned": 1,
+    "run:draftResolved": 1,
+    "run:waveMaterialized": 3,
+    "entity:killed": 1
    }
   },
   {
@@ -191,7 +265,16 @@
      "tick": 400,
      "op": "restartRun"
     }
-   ]
+   ],
+   "mustHappen": {
+    "player:death": 1,
+    "run:ended": 1,
+    "run:resultsReady": 1,
+    "game:newGame": 1,
+    "run:started": 1,
+    "run:waveStarted": 1,
+    "run:waveMaterialized": 1
+   }
   },
   {
    "id": "swarm-tether-throw",
@@ -207,8 +290,11 @@
     "persona": "rigger:ordinary"
    },
    "covers": "tether attach/tow/throw in survival",
-   "require": {
-    "tether:latched": 1
+   "mustHappen": {
+    "tether:latched": 1,
+    "tether:released": 1,
+    "tether:whipImpact": 1,
+    "entity:killed": 1
    }
   },
   {
@@ -224,7 +310,15 @@
     "persona": "ghost:ordinary"
    },
    "covers": "Adventure sector traffic + flight (first-hour route bot) + save/load mid-flight",
-   "reloadAt": 450
+   "reloadAt": 450,
+   "mustHappen": {
+    "scenario:loaded": 1,
+    "npcjobs:commission": 1,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "tether:latched": 1,
+    "firsthour:milestone": 1
+   }
   },
   {
    "id": "swarm-r1",
@@ -240,8 +334,12 @@
     "persona": "gunner:ordinary"
    },
    "covers": "Swarm Foundry round 1",
-   "require": {
-    "combat:damage": 1
+   "mustHappen": {
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "run:waveMaterialized": 3,
+    "run:waveCleared": 1,
+    "run:awarded": 1
    }
   },
   {
@@ -257,7 +355,15 @@
     "kind": "tape",
     "tape": "design/program/vm-fixtures/reference-round12-seed73311-600.json"
    },
-   "covers": "Swarm late crowded round 12 (recorded tape)"
+   "covers": "Swarm late crowded round 12 (recorded tape)",
+   "mustHappen": {
+    "ai:encounterCommand": 1,
+    "ai:encounterPhase": 1,
+    "ai:reinforcementScheduled": 1,
+    "combat:damage": 1,
+    "entity:killed": 1,
+    "run:waveMaterialized": 4
+   }
   },
   {
    "id": "adv-47a",
@@ -267,7 +373,13 @@
    "inputs": "test/47a.inputs.json",
    "golden": "test/47a.telemetry.save-v27.expected.json",
    "reloadAt": 600,
-   "covers": "Adventure opening 47-A golden + save/reload@600"
+   "covers": "Adventure opening 47-A golden + save/reload@600",
+   "mustHappen": {
+    "scenario:loaded": 1,
+    "tether:attached": 1,
+    "combat:damage": 1,
+    "entity:killed": 1
+   }
   },
   {
    "id": "adv-econ-mining",
@@ -324,7 +436,7 @@
      "op": "sellAll"
     }
    ],
-   "require": {
+   "mustHappen": {
     "dock:docked": 2,
     "economy:tradeCompleted": 2,
     "mining:start": 1

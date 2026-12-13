@@ -8,6 +8,14 @@
 //
 // Manifest: design/program/engine/replays/manifest.json (replay = boot + driver + script + tick count).
 // Expected output: design/program/engine/replays/<id>.expected.json (small; checkpoints only).
+// --manifest=<file> runs a private manifest instead (an experiment that must not touch the shared one).
+//
+// Floors: every replay's manifest entry carries `mustHappen`, a map of event name -> minimum count that
+// the replay promises (a boss phases, a round materializes its waves, a dock docks). `check` fails and
+// `record` REFUSES TO WRITE when a run falls short, naming the replay, the event and both counts. The
+// floors live in the manifest, never in the expected file, so a re-record cannot quietly bless a fight
+// that stopped happening (e1d5427edb8 re-recorded four boss fights with no encounter phase left).
+// Raising or dropping a floor is a deliberate manifest edit in the same commit as the behaviour change.
 //
 // Every replay records, at fixed tick intervals, three SEPARATE digests so a moved hash can be told
 // apart (lead's rule): `state` (canonical full-state hash — moves on float bits), `pop` (per-family
@@ -26,7 +34,7 @@
 import { checkAICost, compareAIEvents, createAIEvents } from './ai-event-gate.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
@@ -35,23 +43,28 @@ import { comparePersistentSnapshots, persistentSnapshot } from '../lib/persisten
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPLAY_DIR = join(ROOT, 'design', 'program', 'engine', 'replays');
-const MANIFEST = join(REPLAY_DIR, 'manifest.json');
 const WORK_DIR = join(ROOT, '.devshots', 'behaviour-lock');
 const PULSE_EVERY = 10;
 const DT = 1 / 60;
 
-const argv = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
+// Run as a command (parent or child) or imported for its floor judge (lean-compare, tests).
+const SELF = fileURLToPath(import.meta.url);
+const isMain = (() => {
+  try { return !!process.argv[1] && realpathSync(process.argv[1]).toLowerCase() === realpathSync(SELF).toLowerCase(); }
+  catch { return false; }
+})();
+const argv = isMain ? Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => {
   const m = a.match(/^--([^=]+)(?:=(.*))?$/);
   return [m[1], m[2] ?? true];
-}));
-const command = process.argv[2];
+})) : {};
+const command = isMain ? process.argv[2] : null;
+const MANIFEST = typeof argv.manifest === 'string' ? resolve(ROOT, argv.manifest) : join(REPLAY_DIR, 'manifest.json');
 
 const sha = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 // --dir=<path> records/checks against another folder (e.g. a builder proving a keyed behaviour change is
 // deterministic run to run without touching the shared goldens): record --dir=X with the key on, then check --dir=X.
 const EXPECTED_DIR = typeof argv.dir === 'string' ? resolve(ROOT, argv.dir) : REPLAY_DIR;
-const expectedPath = (id, variant = 'main') => join(EXPECTED_DIR, `${id}.expected.json`);
 
 // ------------------------------------------------------------------------------------------------
 // Child: run one replay variant and write its result JSON.
@@ -418,7 +431,7 @@ function runChildProcess(id, variant) {
   return new Promise((resolveRun) => {
     const out = join(WORK_DIR, `${id}.${variant}.${process.pid}.json`);
     const t0 = Date.now();
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'child', `--id=${id}`, `--variant=${variant}`, `--out=${out}`],
+    const child = spawn(process.execPath, [SELF, 'child', `--id=${id}`, `--variant=${variant}`, `--out=${out}`, `--manifest=${MANIFEST}`],
       { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let err = '';
     child.stderr.on('data', (d) => { err += d; });
@@ -486,13 +499,57 @@ function reloadVerdict(main, rel, rel2, atTick) {
     reloaded: rel.reloaded };
 }
 
-function requireCoverage(spec, result) {
-  const missing = [];
-  for (const [name, min] of Object.entries(spec.require || {})) {
-    const have = result.eventsByName?.[name] || 0;
-    if (have < min) missing.push(`${name}=${have}<${min}`);
+// The replay's promised events (manifest `mustHappen`) that this run fell short of.
+export function floorGaps(spec, eventsByName) {
+  const gaps = [];
+  for (const [event, min] of Object.entries((spec && spec.mustHappen) || {})) {
+    const have = (eventsByName && eventsByName[event]) || 0;
+    if (have < min) gaps.push({ event, have, min });
   }
-  return missing;
+  return gaps;
+}
+
+export function describeGaps(gaps) {
+  return gaps.map((g) => `${g.event} ${g.have} < ${g.min}`).join(', ');
+}
+
+// One replay's verdict from its finished runs. record: writes <dir>/<id>.expected.json unless a floor is
+// short (then the old file, if any, stays byte-for-byte). check: digests against that file, plus floors.
+export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = EXPECTED_DIR, secs = '-' } = {}) {
+  const gaps = floorGaps(spec, main.eventsByName);
+  const floorNote = gaps.length ? `  mustHappen short: ${describeGaps(gaps)}` : '';
+  const reload = rel ? reloadVerdict(main, rel, rel2, spec.reloadAt) : null;
+  const file = join(dir, `${spec.id}.expected.json`);
+  if (mode === 'record') {
+    if (gaps.length) return { ok: false, line: `FAIL ${spec.id}  NOT RECORDED, a promised event vanished:${floorNote}  ${secs}s` };
+    const doc = { schema: 'spaceface.behaviourLock.expected.v1', id: spec.id, spec,
+      ...stripVolatile(main), reload,
+      reloadRun: rel ? stripVolatile(rel) : undefined };
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, JSON.stringify(doc) + '\n');
+    const rl = reload ? ` reload@${spec.reloadAt}=${reload.identical ? 'identical' : `DIVERGES@${reload.repeatDivergenceTick ?? 'persistent-set'}`}` : '';
+    const last = main.checkpoints.at(-1);
+    return { ok: true, line: `REC  ${spec.id}  ${main.checkpoints.length} checkpoints, ${last.ev.n} events, ${last.pop.n} bodies${rl}  ${secs}s` };
+  }
+  if (!existsSync(file)) return { ok: false, line: `FAIL ${spec.id}  no recorded baseline (run record)` };
+  const expected = readJson(file);
+  const d = diffRuns(expected, main);
+  let relNote = '';
+  let relBad = false;
+  if (reload) {
+    if (!reload.persistentIdentical) {
+      relBad = true;
+      relNote = ` reload@${spec.reloadAt} persistent-set mismatch: ${reload.persistentDifferences.slice(0, 3).join('; ')}`;
+    } else if (!reload.deterministic) {
+      relBad = true;
+      relNote = ` reload@${spec.reloadAt} continuation moved run-to-run at tick ${reload.repeatDivergenceTick} (${reload.repeatDivergenceFields.join('+')})`;
+    }
+  }
+  if (d || relBad) {
+    return { ok: false, line: `FAIL ${spec.id}  first diverging tick ${d ? d.tick : relNote.match(/tick (\d+)/)?.[1] ?? '-'} (${d ? d.fields.join('+') : 'reload'})${relNote}${floorNote}  ${secs}s` };
+  }
+  if (gaps.length) return { ok: false, line: `FAIL ${spec.id}  matches its recorded file but a promised event is missing:${floorNote}  ${secs}s` };
+  return { ok: true, line: `PASS ${spec.id}  ${main.checkpoints.length} checkpoints${reload ? `, reload@${spec.reloadAt} persistent-set ${reload.persistentIdentical ? 'exact' : 'mismatch'}, continuation ${reload.deterministic ? 'deterministic' : 'nondeterministic'}` : ''}  ${secs}s` };
 }
 
 async function runAll(mode) {
@@ -528,41 +585,9 @@ async function runAll(mode) {
     if (!m.result || (r && !r.result) || (r2 && !r2.result)) {
       failures++; lines.push(`FAIL ${s.id}  crashed: ${(m.error || r?.error || r2?.error || '').slice(0, 300)}`); continue;
     }
-    const actual = m.result;
-    const missing = requireCoverage(s, actual);
-    let reload = null;
-    if (r) reload = reloadVerdict(actual, r.result, r2.result, s.reloadAt);
-    if (mode === 'record') {
-      const doc = { schema: 'spaceface.behaviourLock.expected.v1', id: s.id, spec: s,
-        ...stripVolatile(actual), reload,
-        reloadRun: r ? stripVolatile(r.result) : undefined };
-      mkdirSync(EXPECTED_DIR, { recursive: true });
-      writeFileSync(expectedPath(s.id), JSON.stringify(doc) + '\n');
-      const rl = reload ? ` reload@${s.reloadAt}=${reload.identical ? 'identical' : `DIVERGES@${reload.firstDivergenceTick}`}` : '';
-      lines.push(`${missing.length ? 'GAP ' : 'REC '} ${s.id}  ${actual.checkpoints.length} checkpoints, ${actual.checkpoints.at(-1).ev.n} events, ${actual.checkpoints.at(-1).pop.n} bodies${rl}  ${secs}s${missing.length ? '  missing coverage: ' + missing.join(',') : ''}`);
-      if (missing.length) failures++;
-      continue;
-    }
-    if (!existsSync(expectedPath(s.id))) { failures++; lines.push(`FAIL ${s.id}  no recorded baseline (run record)`); continue; }
-    const expected = readJson(expectedPath(s.id));
-    const d = diffRuns(expected, actual);
-    let relNote = '';
-    let relBad = false;
-    if (r) {
-      if (!reload.persistentIdentical) {
-        relBad = true;
-        relNote = ` reload@${s.reloadAt} persistent-set mismatch: ${reload.persistentDifferences.slice(0, 3).join('; ')}`;
-      } else if (!reload.deterministic) {
-        relBad = true;
-        relNote = ` reload@${s.reloadAt} continuation moved run-to-run at tick ${reload.repeatDivergenceTick} (${reload.repeatDivergenceFields.join('+')})`;
-      }
-    }
-    if (d || relBad) {
-      failures++;
-      lines.push(`FAIL ${s.id}  first diverging tick ${d ? d.tick : relNote.match(/tick (\d+)/)?.[1] ?? '-'} (${d ? d.fields.join('+') : 'reload'})${relNote}  ${secs}s`);
-    } else {
-      lines.push(`PASS ${s.id}  ${actual.checkpoints.length} checkpoints${reload ? `, reload@${s.reloadAt} persistent-set ${reload.persistentIdentical ? 'exact' : 'mismatch'}, continuation ${reload.deterministic ? 'deterministic' : 'nondeterministic'}` : ''}  ${secs}s`);
-    }
+    const verdict = judgeReplay(mode, s, m.result, r ? r.result : null, r2 ? r2.result : null, { secs });
+    if (!verdict.ok) failures++;
+    lines.push(verdict.line);
   }
   if (argv['ai-report'] || argv['ai-reference'] || argv['ai-profile']) {
     const totals = {};
@@ -583,7 +608,7 @@ async function runAll(mode) {
   }
   for (const l of lines) console.log(l);
   const total = ((Date.now() - t0) / 1000).toFixed(0);
-  console.log(`${mode.toUpperCase()} ${specs.length} replays, ${failures} ${mode === 'record' ? 'coverage gaps' : 'failures'}, ${total}s wall (${limit} parallel)`);
+  console.log(`${mode.toUpperCase()} ${specs.length} replays, ${failures} failures, ${total}s wall (${limit} parallel)`);
   process.exit(failures ? 1 : 0);
 }
 
@@ -594,7 +619,9 @@ function stripVolatile(actual) {
 
 // ------------------------------------------------------------------------------------------------
 
-if (command === 'child') {
+if (!isMain) {
+  // Imported (lean-compare, tests): exports only.
+} else if (command === 'child') {
   const manifest = readJson(MANIFEST);
   const spec = manifest.replays.find((s) => s.id === argv.id);
   if (!spec) throw new Error(`unknown replay ${argv.id}`);
@@ -603,10 +630,13 @@ if (command === 'child') {
   else await runChild(spec, variant, argv.out);
   process.exit(0);
 } else if (command === 'list') {
-  for (const s of readJson(MANIFEST).replays) console.log(`${s.id.padEnd(28)} ${String(s.ticks).padStart(6)} ticks  ${s.covers || ''}`);
+  for (const s of readJson(MANIFEST).replays) {
+    const floors = Object.entries(s.mustHappen || {}).map(([e, n]) => `${e}>=${n}`).join(' ');
+    console.log(`${s.id.padEnd(28)} ${String(s.ticks).padStart(6)} ticks  ${s.covers || ''}${floors ? `\n${' '.repeat(37)}must happen: ${floors}` : ''}`);
+  }
 } else if (command === 'record' || command === 'check') {
   await runAll(command);
 } else {
-  console.log('usage: behaviour-lock.mjs record|check|list [--only=id,id] [--jobs=N]');
+  console.log('usage: behaviour-lock.mjs record|check|list [--only=id,id] [--jobs=N] [--dir=<folder>] [--manifest=<file>]');
   process.exit(command ? 2 : 0);
 }

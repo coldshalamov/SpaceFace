@@ -6,6 +6,8 @@
 //      pose pulses for every replay, main and reload variant (default: the two latest complete runs).
 //   2. How far did it move from the recorded game? Final body and event counts against the recorded
 //      expected files (±10% band), family deltas, and every kill/award/loot/xp/credit event delta.
+//      Every replay's manifest `mustHappen` floors are judged with behaviour-lock's own judge: a run
+//      that lost a promised event (a boss phase, a reinforcement call) fails however close its counts.
 //
 //   node scripts/engine/lean-compare.mjs                      two latest complete runs, A vs B
 //   node scripts/engine/lean-compare.mjs --a=<pid> --b=<pid>  named runs
@@ -18,10 +20,12 @@
 // behaviour-lock PARENT process. Other agents run behaviour-lock in this checkout too and the files
 // do not record the flags, so the tool prints which runs it picked and how many replays of each run
 // match the recorded files: a lean run that matches every recorded file was a flag-off run.
-// Exit 1 when A/B is not identical, adv-47a's reload stopped being identical, or a count leaves the band.
+// Exit 1 when A/B is not identical, adv-47a's reload stopped being identical, a count leaves the band,
+// or a --vs-expected run falls short of a mustHappen floor.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { describeGaps, floorGaps } from './behaviour-lock.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPLAY_DIR = join(ROOT, 'design', 'program', 'engine', 'replays');
@@ -276,6 +280,8 @@ if (vsExpected != null) {
   console.log('');
   for (const s of specs) {
     const exp = expected(s.id); const actual = result(run, `${s.id}.main`);
+    const gaps = actual ? floorGaps(s, actual.eventsByName) : [];
+    if (gaps.length) { bad = true; console.log(`FLOOR ${s.id}  mustHappen short: ${describeGaps(gaps)}`); }
     if (!exp || !actual) { console.log(`---- ${s.id}  ${!exp ? 'no recorded file' : 'not in this run'}`); continue; }
     const e = exp.checkpoints.at(-1); const x = actual.checkpoints.at(-1);
     const external = e.pop.digest === 'external';
@@ -297,7 +303,7 @@ if (vsExpected != null) {
     if (ef.wave != null && ef.wave !== xf.wave) console.log(`      final wave ${ef.wave}->${xf.wave}`);
     if (ef.playerAlive != null && ef.playerAlive !== xf.playerAlive) console.log(`      player alive ${ef.playerAlive}->${xf.playerAlive}`);
   }
-  console.log(`\nband: final pop.n and ev.n within ±${BAND * 100}% of the recorded files`);
+  console.log(`\nband: final pop.n and ev.n within ±${BAND * 100}% of the recorded files; floors: manifest mustHappen`);
   if (!adv47aReload(run, 'vs-expected')) bad = true;
 }
 
