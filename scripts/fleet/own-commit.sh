@@ -138,13 +138,13 @@ fi
 # (update-index --index-info records) and set CHANGED. Returns 1 when a git step failed.
 compute() {
   local i p sha size hdr off total
-  local -a MERGE=() OUT=() SHA=() BATCH=()
+  local -a MERGE=() OUT=() SHA=() BATCH=() NOSNAP=()
   read_ls "$TMPD/ls"; NOTE=""; CHANGED=0
   for ((i = 0; i < N; i++)); do
-    p=${P[$i]}; skey "$p"; OUT[$i]=""
+    p=${P[$i]}; skey "$p"; OUT[$i]=""; NOSNAP[$i]=""
     if [ ! -e "$TMPD/cur-$i" ]; then :
     elif [ -n "${HM[$p]:-}" ] && [ -f "$REPLY" ]; then MERGE+=("$i")
-    else OUT[$i]="$TMPD/cur-$i"; fi
+    else OUT[$i]="$TMPD/cur-$i"; [ -n "${HM[$p]:-}" ] && NOSNAP[$i]=1; fi
   done
   if [ ${#MERGE[@]} -gt 0 ]; then
     for i in "${MERGE[@]}"; do printf '%s\n' "${HS[${P[$i]}]}"; done > "$TMPD/want"
@@ -186,7 +186,12 @@ compute() {
     if [ -z "${OUT[$i]}" ]; then
       printf '0 %s\t%s\0' "$Z" "$p"; [ -n "${HM[$p]:-}" ] && CHANGED=1
     else
-      printf '%s %s\t%s\0' "${HM[$p]:-100644}" "${SHA[$i]}" "$p"; [ "${SHA[$i]}" = "${HS[$p]:-}" ] || CHANGED=1
+      printf '%s %s\t%s\0' "${HM[$p]:-100644}" "${SHA[$i]}" "$p"
+      if [ "${SHA[$i]}" != "${HS[$p]:-}" ]; then
+        CHANGED=1
+        # a tracked file this owner never began: every uncommitted edit in it lands, anyone's
+        [ -n "${NOSNAP[$i]}" ] && NOTE="$NOTE [$p: no begin snapshot${AS:- in the shared slot} — committed whole, other agents' edits included]"
+      fi
     fi
   done > "$TMPD/entries"
   return 0

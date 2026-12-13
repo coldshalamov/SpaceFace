@@ -209,6 +209,11 @@ test('--as=<job> and OWN_COMMIT_AS name the same slot; no owner keeps the old sh
   edit(repo, 'win/crlf.txt', 9, 'shared nine');
   oc(repo, '', 'commit', 'shared', 'win/crlf.txt');
   assert.equal(blob(repo, 'HEAD', 'win/crlf.txt'), lines({ 9: 'shared nine' }, FIXTURES['win/crlf.txt']));
+
+  edit(repo, 'tail.txt', 2, 'someone else two');                 // job-c never ran begin on tail.txt
+  const whole = oc(repo, 'job-c', 'commit', 'c', 'tail.txt');
+  assert.match(whole.stdout, /tail\.txt: no begin snapshot \(as job-c\) — committed whole/, 'a commit without a begin says it took the whole file');
+  assert.equal(blob(repo, 'HEAD', 'tail.txt'), lines({ 2: 'someone else two' }, FIXTURES['tail.txt']));
   assertSettled(repo, FILES);
 }));
 
