@@ -12179,6 +12179,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		const source = texture.source;
 		const webglTextures = _sources.get( source );
+		info.textureBudget?.release( webglTextures[ textureProperties.__cacheKey ] );
 		delete webglTextures[ textureProperties.__cacheKey ];
 
 		info.memory.textures --;
@@ -12188,6 +12189,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 	function deallocateRenderTarget( renderTarget ) {
 
 		const renderTargetProperties = properties.get( renderTarget );
+		info.textureBudget?.release( renderTargetProperties );
 
 		if ( renderTarget.depthTexture ) {
 
@@ -12491,14 +12493,6 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		let forceUpload = false;
 
-		if ( textureProperties.__webglInit === undefined ) {
-
-			textureProperties.__webglInit = true;
-
-			texture.addEventListener( 'dispose', onTextureDispose );
-
-		}
-
 		// create Source <-> WebGLTextures mapping if necessary
 
 		const source = texture.source;
@@ -12523,10 +12517,18 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 				// create new entry
 
-				webglTextures[ textureCacheKey ] = {
-					texture: _gl.createTexture(),
-					usedTimes: 0
-				};
+				// A source can have several sampler variants, each with one real
+				// allocation. Target-owned depth is already in its target's charge.
+				const slot = { texture: null, usedTimes: 0 };
+				if ( ! textureProperties.__renderTarget ) info.textureBudget?.reserve( slot, texture );
+				slot.texture = _gl.createTexture();
+				if ( ! slot.texture ) {
+
+					info.textureBudget?.release( slot );
+					throw new Error( 'WebGL texture allocation failed' );
+
+				}
+				webglTextures[ textureCacheKey ] = slot;
 
 				info.memory.textures ++;
 
@@ -12560,6 +12562,13 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 			textureProperties.__cacheKey = textureCacheKey;
 			textureProperties.__webglTexture = webglTextures[ textureCacheKey ].texture;
+
+		}
+
+		if ( textureProperties.__webglInit === undefined ) {
+
+			textureProperties.__webglInit = true;
+			texture.addEventListener( 'dispose', onTextureDispose );
 
 		}
 
@@ -13784,6 +13793,9 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 		const renderTargetProperties = properties.get( renderTarget );
 		const textureProperties = properties.get( texture );
+
+		info.textureBudget?.reserve( renderTargetProperties, renderTarget,
+			useMultisampledRTT( renderTarget ) ? 'direct' : 'resolve' );
 
 		renderTarget.addEventListener( 'dispose', onRenderTargetDispose );
 
@@ -17226,6 +17238,7 @@ class WebGLRenderer {
 			}
 
 			const info = new WebGLInfo( gl );
+			if ( _this.createTextureBudget ) info.textureBudget = _this.createTextureBudget();
 			const properties = new WebGLProperties();
 
 			// SpaceFace restores resources in place. Expose the exact callbacks of

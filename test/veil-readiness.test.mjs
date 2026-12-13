@@ -73,35 +73,17 @@ test('a replaced veil does not inherit queued idle periods from the previous lau
   assert.equal(p(), 0, 'the new launch releases after its own third idle period');
 });
 
-test('veil drains unused programs one per frame behind the veil, even after settling (oc1v7)', () => {
+test('checking the veil never reflects shader programs inside a presentation callback', () => {
   const h = harness(); const render = stagedRender({ holdsSim: true }, 1);
-  let unused = 2; const pool = { get size() { return unused; }, drain: (n) => { unused = Math.max(0, unused - n); return unused; } };
-  const p = createVeilReadiness(render, { host: h.host, now: h.now, unusedPrograms: () => pool });
-  assert.equal(p(), 1); assert.equal(unused, 1);
+  let drains = 0;
+  const pool = { size: 2, drain() { drains++; return 2; } };
+  const read = createVeilReadiness(render, { host: h.host, now: h.now, unusedPrograms: () => pool });
+  assert.equal(read(), 1);
   h.idle(40); h.idle(40); h.idle(40); h.advance(1300);
-  assert.equal(p(), 0, 'last unused program drained, settle reached'); assert.equal(unused, 0);
-  unused = 1; h.advance(10);
-  assert.equal(p(), 0); assert.equal(unused, 0, 'late program drained while veil holds');
-  assert.equal(getLoadSession(render).veil.drain.drained, 3);
-});
-
-test('a drain that makes no progress ends by its no-progress rule, recorded, not failed', () => {
-  const h = harness(); const render = stagedRender({ holdsSim: true }, 1);
-  const pool = { size: 5, drain: () => 5 };
-  const p = createVeilReadiness(render, { host: h.host, now: h.now, unusedPrograms: () => pool, drainStuckSteps: 4, idleFrames: 1 });
-  let term = p();
-  for (let i = 0; i < 4; i += 1) { h.advance(10); term = p(); }
-  h.advance(1300); h.idle(40); h.idle(40); h.idle(40);
-  term = p();
-  assert.equal(term, 0, 'the pool never emptied, yet the veil does not hang on it');
-  assert.equal(getLoadSession(render).veil.drain.stuck, true);
-});
-
-test('a drain that keeps moving is never cut off by time', () => {
-  const h = harness(); const render = stagedRender({ holdsSim: true }, 1);
-  let left = 40; const pool = { get size() { return left; }, drain: () => { left -= 1; return left; } };
-  const p = createVeilReadiness(render, { host: h.host, now: h.now, unusedPrograms: () => pool, drainStuckSteps: 4 });
-  for (let i = 0; i < 20; i += 1) { h.advance(5000); assert.equal(p(), 1, 'still draining after 100 s of wall time'); }
+  assert.equal(read(), 0);
+  h.advance(16);
+  assert.equal(read(), 0);
+  assert.equal(drains, 0);
 });
 
 // LAUNCH-4: a resident lift (the presenter set getLoadSession(render).veil.residentLift at first draw) skips the

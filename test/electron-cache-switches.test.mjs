@@ -57,7 +57,7 @@ test('the switches main.cjs applies are the ones the helper returns', () => {
     'the server-ready receipt carries the GPU cache state');
 });
 
-test('summarizeGpuCache reports cold with no cache and warm with compiled shaders on disk', () => {
+test('summarizeGpuCache reports cold with no cache and warm only with a payload beside the index', () => {
   const userData = mkdtempSync(join(tmpdir(), 'spaceface-gpu-cache-'));
   try {
     assert.deepEqual(summarizeGpuCache(userData), { gpuCache: 'cold', bytes: 0 });
@@ -67,6 +67,7 @@ test('summarizeGpuCache reports cold with no cache and warm with compiled shader
       'an empty cache directory is still a cold launch');
 
     writeFileSync(join(userData, 'GPUCache', 'index'), Buffer.alloc(100));
+    assert.deepEqual(summarizeGpuCache(userData), { gpuCache: 'cold', bytes: 100 });
     writeFileSync(join(userData, 'GPUCache', 'data_1'), Buffer.alloc(23));
     assert.deepEqual(summarizeGpuCache(userData), { gpuCache: 'warm', bytes: 123 });
   } finally {

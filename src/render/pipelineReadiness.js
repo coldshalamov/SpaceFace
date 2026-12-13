@@ -1616,29 +1616,13 @@ export function createPipelineAdmissionTracker(compileBatch, options = {}) {
   };
 }
 
-// VEIL READINESS (R27, oc1v1/oc1v7/LAUNCH-4). After the first world picture the veil still holds the
-// sim until the boot leftovers are paid behind it: (i) the main thread has been genuinely idle for a
-// few consecutive idle periods (so the browser's idle-time GC and deferred tasks run behind the
-// shell) after a short minimum veiled time, and (ii) programs created behind the veil but never
-// drawn are first-used one per frame, so their driver link is paid veiled. It is one synthetic
-// pending unit added to pendingPipelineAdmissions() while either is open, published as
-// veil.readinessTerm so the presenter can read the pipeline admissions without it.
-//
-// It owns no wall ceiling. Each part ends by its own work: the idle wait on its idle periods OR on a
-// FRAME count behind the veil (a saturated main thread that never idles still finishes), the drain
-// when the unused pool is empty OR a no-progress rule (the pool size did not move over
-// VEIL_DRAIN_STUCK_STEPS drain steps: a lost context or a disposed program) which records
-// veil.drain.stuck and is not a launch failure. The presenter's soft admission quiet window
-// stays the one bound on how long the veil waits for soft work.
-//
-// LAUNCH-4: a resident lift (the presenter sets veil.residentLift at first draw) skips the
-// minimum veiled time; it still waits its idle periods so restart garbage collects under the veil.
+// Program reflection belongs to prepareFlightPrograms while the load is
+// active. The presenter reads this term inside requestAnimationFrame. Keep
+// the idle allowance for GC, with a frame bound on busy devices.
 export const VEIL_MIN_MS = 1200;
 export const VEIL_IDLE_MS = 16;
 export const VEIL_IDLE_PERIODS = 3;
 export const VEIL_IDLE_FRAMES = 120;
-export const VEIL_DRAIN_GAP_MS = 8;
-export const VEIL_DRAIN_STUCK_STEPS = 30;
 
 const veilNowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
   ? performance.now() : Date.now());
@@ -1649,13 +1633,7 @@ export function createVeilReadiness(render, options = {}) {
   const idleMs = Number.isFinite(options.idleMs) ? options.idleMs : VEIL_IDLE_MS;
   const periods = Number.isFinite(options.idlePeriods) ? options.idlePeriods : VEIL_IDLE_PERIODS;
   const idleFrames = Number.isFinite(options.idleFrames) ? options.idleFrames : VEIL_IDLE_FRAMES;
-  const stuckSteps = Number.isFinite(options.drainStuckSteps) ? options.drainStuckSteps : VEIL_DRAIN_STUCK_STEPS;
   const clock = typeof options.now === 'function' ? options.now : veilNowMs;
-  const unusedPrograms = typeof options.unusedPrograms === 'function' ? options.unusedPrograms : () => null;
-  let lastDrain = -Infinity;
-  let drained = 0;
-  let unmoved = 0;
-  let drainStuck = false;
   const ric = typeof host.requestIdleCallback === 'function' ? host.requestIdleCallback.bind(host) : null;
   let since = null;
   let streak = 0;
@@ -1665,25 +1643,8 @@ export function createVeilReadiness(render, options = {}) {
   let generation = 0;
   const reset = () => {
     generation += 1; since = null; streak = 0; frames = 0; settled = false; armed = false;
-    lastDrain = -Infinity; drained = 0; unmoved = 0; drainStuck = false;
   };
   // One forced first use per frame-ish gap; returns 1 while unused programs remain.
-  const drainStep = (t, elapsed) => {
-    if (drainStuck) return 0;
-    let pool = null;
-    try { pool = unusedPrograms(); } catch (_) { pool = null; }
-    if (!pool || typeof pool.drain !== 'function') return 0;
-    if (t - lastDrain < VEIL_DRAIN_GAP_MS) return pool.size > 0 ? 1 : 0;
-    lastDrain = t;
-    if (pool.size === 0) { unmoved = 0; return 0; }
-    const before = pool.size;
-    const left = pool.drain(1);
-    drained += Math.max(0, before - left);
-    unmoved = left < before ? 0 : unmoved + 1;
-    if (left > 0 && unmoved >= stuckSteps) drainStuck = true;
-    getLoadSession(render).veil.drain = { drained, left, ms: Math.round(elapsed), stuck: drainStuck };
-    return left > 0 && !drainStuck ? 1 : 0;
-  };
   const watchIdle = () => {
     if (!ric || settled || since === null) return;
     const owner = generation;
@@ -1711,8 +1672,7 @@ export function createVeilReadiness(render, options = {}) {
     const t = clock();
     if (since === null) { since = t; streak = 0; frames = 0; }
     frames += 1;
-    const draining = drainStep(t, t - since);
-    if (settled) return publish(draining);
+    if (settled) return publish(0);
     if (!armed) watchIdle();
     const elapsed = t - since;
     // Read on every call: the presenter decides residency on the same call that starts `since`.
@@ -1722,7 +1682,7 @@ export function createVeilReadiness(render, options = {}) {
     if (elapsed >= floorMs && (idled || frames >= idleFrames)) {
       settled = true;
       getLoadSession(render).veil.readiness = { ms: Math.round(elapsed), idlePeriods: streak, frames, byFrames: !idled, resident };
-      return publish(draining);
+      return publish(0);
     }
     return publish(1);
   };

@@ -518,7 +518,7 @@ import { bodyAdmissionFamilyKey, bodyFamilyApplies, createBodyFamilyLedger } fro
 import { isSpaceLevelArena } from '../data/swarmSpaceLevels.js';
 import { doorSwarmRoundForecast } from '../data/swarmDoorRound.js';
 import { bootMark } from '../core/bootTimeline.js';
-import { applySectorExitResidency, getAssetResidency } from './residencyManager.js';
+import { applySectorExitResidency, flightTextureBudgetFactory, getAssetResidency } from './residencyManager.js';
 import { createCrucibleWarmPackageResidency } from './crucibleWarmPackageResidency.js';
 import {
   ADMISSION_SLICE_TARGET_MS,
@@ -9459,6 +9459,9 @@ export const render = {
     state.render.dynResBound = 'fixed';
     state.render.dynResEnabled = false;
     ctx.helpers?.chooseFirstRunGraphicsPreset?.(gpu);
+    renderer.createTextureBudget = flightTextureBudgetFactory(gpu, state.settings?.video?.qualityPreset,
+      () => this._assetResidency?.releaseUnreferencedCacheOwners('texture-pressure', { cacheRolesOnly: true }));
+    if (renderer.createTextureBudget) renderer.info.textureBudget = renderer.createTextureBudget();
     if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
     // Error-only identity capture for the exact Three VBO resize error. The vendor throw attaches
     // the failing attribute only when this query/init-script flag is enabled; there is no draw-path
@@ -13592,9 +13595,7 @@ export const render = {
     };
     state.render.compileCurrentPipelines = () => pipelineAdmissions.compileExplicit(scene);
     // The veil-readiness term is non-zero only after the first picture while the veil holds the sim.
-    const veilReadinessPending = createVeilReadiness(state.render, {
-      unusedPrograms: () => (renderer && renderer.userData ? renderer.userData.spacefaceUnusedPrograms : null),
-    });
+    const veilReadinessPending = createVeilReadiness(state.render);
     // Hidden-link window for packaged-body admissions (linkObjectProgramsWhileHidden).
     const hiddenLinkWindow = () => state.mode === 'loading'
       || !!(state.render && getLoadSession(state).veil.holdsSim === true);
@@ -15534,36 +15535,13 @@ export const render = {
         // The linked table and resident buffers no longer need hidden actor roots.
         {
           const parkStarted = prepareNow();
-          // Include only late attachments to the roster. Already resident geometry is skipped.
-          const warmRoots = (this._rosterPrewarmRoots || [])
-            .filter((root) => isBoundedWarmRoot(root) && root.parent);
-          let warmResidency = null;
-          if (warmRoots.length > 0) {
-            try {
-              if (cookStale()) return cookSuperseded;
-              warmResidency = await prepareStartupGeometryResidency(renderer, warmRoots, {
-                geometryBatchDrawables: residencyPolicy().geometryBatchDrawables,
-                includeEmpty: false,
-                yieldToMain: createSlicedYield(yieldToBrowser, {
-                  sliceMs: 16,
-                  shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-                  debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-                }),
-                onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
-              });
-              if (cookStale()) return cookSuperseded;
-            } catch (error) {
-                if (cookStale()) return cookSuperseded;
-              stormWarn('bounded-warm-root-residency-stamp-failed', '[render] bounded warm root residency stamp failed', error);
-            }
-          }
           if (cookStale()) return cookSuperseded;
           const parked = this._parkBoundedWarmRoots();
           if (parked.roots > 0) {
             recordOpeningCookStep(state.render, 'live.parkWarmRoots', parkStarted, 'resolved', {
               roots: parked.roots,
               nodes: parked.nodes,
-              stampedGeometries: warmResidency ? warmResidency.geometryWorkItems : undefined,
+              stampedGeometries: cook?.buffers?.geometryResidency?.geometryWorkItems,
             });
           }
         }

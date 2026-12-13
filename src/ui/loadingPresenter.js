@@ -1304,7 +1304,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
             // the revealed picture time without enabling the development startup journal.
             overlay.dataset.firstPlayableFrameAt = String(firstPictureAt);
           }
-          hide({ releaseAfterReveal: !armoryPresented });
+          // The ring reached completion above, before its finish animation.
+          hide({ completed: false, releaseAfterReveal: !armoryPresented });
         };
         // A resident lift has no needle left to finish, and neither does an exact Adventure opening:
         // the picture is uncovered at once.

@@ -331,6 +331,8 @@ export function stampInstanceResidency(object) {
   object.__sfInstanceResidentVersion = version;
   // The proof is a fact about one GL buffer: the attribute it covers, in this context.
   object.__sfInstanceResidentAttribute = object.instanceMatrix || null;
+  object.__sfInstanceColorAttribute = object.instanceColor || null;
+  object.__sfInstanceColorVersion = object.instanceColor?.version || 0;
   object.__sfInstanceResidentGeneration = residencyContextGeneration;
   if (object.__sfInstanceResidentDisposeHook !== true && typeof object.addEventListener === 'function') {
     object.__sfInstanceResidentDisposeHook = true;
@@ -347,6 +349,8 @@ function clearInstanceResidency(event) {
   object.__sfInstanceResidentCapacity = 0;
   object.__sfInstanceResidentVersion = 0;
   object.__sfInstanceResidentAttribute = null;
+  object.__sfInstanceColorAttribute = null;
+  object.__sfInstanceColorVersion = 0;
 }
 
 /**
@@ -8316,6 +8320,51 @@ export function estimateGpuResourceBytes(resource, options = {}) {
   });
 }
 
+// Count allocations at Three's source/sampler cache, not at the material or
+// package. Aliases share a slot until the last reference is released. A new
+// WebGL context gets its own ledger with the same fixed preset.
+export function flightTextureBudgetFactory(gpu, preset, reclaim) {
+  if (gpu?.tier !== 'integrated' && gpu?.tier !== 'software') return null;
+  const limit = (preset === 'high' ? 1024 : preset === 'low' ? 384 : 640) * 1024 * 1024;
+  return () => {
+    const charges = new WeakMap();
+    let used = 0;
+    let peak = 0;
+    function reserve(slot, resource, layout) {
+      const previous = charges.get(slot) || 0;
+      const options = layout ? { renderTargetMultisampleLayout: layout } : {};
+      const accounting = resourceMemoryAccounting(resource, options);
+      let bytes = 0;
+      for (const unit of accounting.units) bytes += unit.bytes;
+      if (!accounting.known || !bytes) {
+        // Conservative bound for unrecognised image formats, including mips.
+        const image = resource.image || resource;
+        const face = Array.isArray(image) ? image[0]?.image || image[0] : image;
+        const faces = Array.isArray(image) ? image.length : 1;
+        const pixels = (face?.width || 1) * (face?.height || 1) * (face?.depth || 1) * faces;
+        bytes = Math.max(bytes, pixels * (resource.generateMipmaps ? 32 : 16));
+      }
+      const delta = bytes - previous;
+      if (used + delta > limit) reclaim?.();
+      if (used + delta > limit) {
+        const error = new Error('GPU texture allocation exceeds the selected graphics preset');
+        error.code = 'SF_TEXTURE_BUDGET';
+        error.bytes = { used, requested: delta, limit };
+        throw error;
+      }
+      charges.set(slot, bytes);
+      used += delta;
+      peak = Math.max(peak, used);
+    }
+    function release(slot) {
+      used -= charges.get(slot) || 0;
+      charges.delete(slot);
+    }
+    return { reserve, release, get used() { return used; }, get peak() { return peak; }, limit };
+  };
+}
+
+
 
 // Finite opening GPU admission.
 //
@@ -10855,19 +10904,20 @@ function* createGeometryWorkItemsSteps(drawables, options = {}) {
     const geometry = object.geometry;
     const firstGeometryUse = !seenGeometries.has(geometry);
     if (firstGeometryUse) seenGeometries.add(geometry);
-    if (!firstGeometryUse && !object.isInstancedMesh) continue;
-    if (!ignoreStamps
-        && geometryGpuResident(geometry)
-        && !object.isInstancedMesh) {
-      detachPackageGeometry(geometry);
+    const bufferNeeded = firstGeometryUse && (ignoreStamps || !geometryGpuResident(geometry));
+    const instancesNeeded = object.isInstancedMesh && (ignoreStamps || instanceResidencyReason(object)
+      || object.__sfInstanceColorAttribute !== (object.instanceColor || null)
+      || object.__sfInstanceColorVersion !== (object.instanceColor?.version || 0));
+    if (!bufferNeeded && !instancesNeeded) {
+      if (firstGeometryUse) detachPackageGeometry(geometry);
       continue;
     }
-    let estimatedBytes = firstGeometryUse ? geometryByteLength(geometry) : 0;
-    if (object.isInstancedMesh) {
+    let estimatedBytes = bufferNeeded ? geometryByteLength(geometry) : 0;
+    if (instancesNeeded) {
       estimatedBytes += startupAttributeByteLength(object.instanceMatrix);
       estimatedBytes += startupAttributeByteLength(object.instanceColor);
     }
-    work.push({ object, geometry, estimatedBytes });
+    work.push({ object, geometry, estimatedBytes, bufferNeeded, instancesNeeded: !!instancesNeeded });
   }
   return { work, uniqueGeometries: seenGeometries.size };
 }
@@ -11227,7 +11277,9 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
           }
           // The work list can contain shared package geometry detached by another context
           // while this batch waited. Hold its CPU bytes through this renderer's actual upload.
-          const batchGeometries = [...new Set(batch.work.map(item => item.geometry).filter(Boolean))];
+          const batchGeometries = direct
+            ? batch.work.filter(item => item.bufferNeeded).map(item => item.geometry)
+            : [...new Set(batch.work.map(item => item.geometry))];
           releaseCpu = retainPackageGeometryCpu(batchGeometries);
           const pending = batchGeometries.filter(geometry => detachedGeometryUploadPending(geometry, renderer));
           if (pending.length) {
@@ -11251,7 +11303,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
             }
             try {
               if (direct) {
-                renderer.initGeometryBuffers(batchGeometries, batch.work);
+                renderer.initGeometryBuffers(batchGeometries, batch.work.filter(item => item.instancesNeeded));
                 if (renderer.getContext?.()?.isContextLost?.()) throw new Error('Geometry upload lost its context');
               } else {
                 applyResidencyRendererState(renderer, target);
@@ -11283,8 +11335,9 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
                   const item = batch.work[i];
                   const object = item.object;
                   // Stamp the uploaded capacity even when the live pool is dormant.
-                  if (object && object.isInstancedMesh === true) stampInstanceResidency(object);
                   if (!direct && !proxyEntries[i].uploadable) continue;
+                  if (item.instancesNeeded || !direct && object?.isInstancedMesh) stampInstanceResidency(object);
+                  if (direct && !item.bufferNeeded) continue;
                   const geometry = item.geometry;
                   if (geometry) {
                     // Record the upload on this context before giving up the CPU lease.

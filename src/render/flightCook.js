@@ -211,12 +211,13 @@ export function createFlightCook(owner, {
         }
         await stockRocks(entities, resources, specimens, active);
         if (!active()) return superseded;
+        for (const root of owner._rosterPrewarmRoots) if (root?.parent) resources.add(root);
       }
       const policy = openingLoadPolicy({
         shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render.gpu, renderer }), mode: state.mode,
       });
       const roots = [...resources].filter(Boolean);
-      const upload = () => prepareStartupGpuResidency(renderer, options.skipBuffers ? roots : scene, {
+      const upload = () => prepareStartupGpuResidency(renderer, options.skipBuffers ? roots : [scene, ...roots], {
         geometryBatchDrawables: policy.geometryBatchDrawables, ...policy.textureBatch,
         includeGeometry: true, includeEmpty: true, isActive: active, yieldToMain: pace,
       });
@@ -224,7 +225,7 @@ export function createFlightCook(owner, {
       // table. Never touch a synthetic mesh merely to obtain a shader handle.
       const tableRoots = survival || !options.skipBuffers ? [scene, ...roots] : roots.slice();
       if (warm) {
-        tableRoots.push(...specimens.leaves, ...owner._rosterPrewarmRoots,
+        tableRoots.push(...specimens.leaves,
           owner._rosterPartCatalogRoot, owner._contactShadowPool?.mesh,
           ...(owner._floorMarks?.getCompileSubjects() || []),
           owner._shipAuxPool?.shield?.mesh, owner._shipAuxPool?.nav?.mesh);
@@ -295,7 +296,9 @@ export function createFlightCook(owner, {
     warmAsteroidInstanceKeys(pool, keyed, requiredByKey);
     for (const draw of collectAsteroidInstancePoolRoots(pool)) resources.add(draw);
     const options = { isActive: active, compileActive: active, reuseFieldStockPool: true, cohort: specimens };
-    await owner._runKeyedAsteroidSpecimenWarm([...common, ...keyed], options);
+    // The actual dormant chunks above carry the geometry, material and
+    // instance attributes the player will see. Only brood remains have no
+    // standing chunk yet.
     if (active()) await owner._runBroodRemainSpecimenWarm(options);
   }
 

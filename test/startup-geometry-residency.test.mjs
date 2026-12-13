@@ -1035,11 +1035,16 @@ test('opening policy preserves geometry batches and the composition settle on ev
   }
   // The harness above owns batching behavior; these narrow assertions pin the actual caller wiring.
   const start = RENDERER_SOURCE.indexOf('state.render.prepareLiveSectorBeforeFlight = async');
-  const end = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async', start);
+  const end = RENDERER_SOURCE.indexOf('state.render.prepareOpeningGpuResources =', start);
+  assert.ok(start >= 0 && end > start);
   const preflight = RENDERER_SOURCE.slice(start, end);
   assert.match(preflight, /const residencyPolicy = \(\) => openingLoadPolicy\(/);
   assert.match(preflight, /timeoutMs: loadPolicy\.compositionSettleMs/);
-  assert.match(preflight, /warmResidency = await prepareStartupGeometryResidency\(renderer, warmRoots, \{\s*geometryBatchDrawables: residencyPolicy\(\)\.geometryBatchDrawables,/);
+  const cook = readFileSync(new URL('../src/render/flightCook.js', import.meta.url), 'utf8');
+  assert.match(cook, /owner\._rosterPrewarmRoots.*resources\.add\(root\)/);
+  assert.match(cook, /prepareStartupGpuResidency\(renderer,[^\n]+\n\s*geometryBatchDrawables: policy\.geometryBatchDrawables,/);
+  assert.doesNotMatch(preflight, /warmResidency = await prepareStartupGeometryResidency/,
+    'parking the warm roots must not submit their buffers twice');
   assert.match(preflight, /const firstPicturePlan = getLoadSession\(state\)\.picture\.plan;[\s\S]*?collectOpeningResidencySubjects\(firstPicturePlan\)[\s\S]*?firstFrameResidency = await prepareStartupGpuResidency\(renderer, firstPictureResidencySubjects, \{\s*geometryBatchDrawables: residencyPolicy\(\)\.geometryBatchDrawables,/);
 });
 
