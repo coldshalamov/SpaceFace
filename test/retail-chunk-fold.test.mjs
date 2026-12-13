@@ -1,0 +1,95 @@
+// The retail bundle's file budget (scripts/build-bundle.mjs fails past 150 launch and lazy ESM files). On 12-13 the
+// player build stopped building at 152: grouping by exact loader set left launch-wave stubs, esbuild's re-export
+// files for lazy entries and tiny groups as files of a few hundred bytes. The linker (scripts/lib/retailFlightChunks.mjs)
+// now folds them. These tests run the live producers: a real esbuild split build with the flight-wave plugin, relinked
+// by linkFlightChunks, then read back through the worker realm gate.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import * as esbuild from 'esbuild';
+import { linkFlightChunks, wavePlugin, workerRealmLeaks } from '../scripts/lib/retailFlightChunks.mjs';
+
+const GAME = {
+  'src/ui/bootEntry.js': "import { GAME_GRAPH_WAVES } from './gameGraphWaves.js';\nimport { lang } from './lostLine.js';\n"
+    + "import { KEYS } from '../data/keys.js';\nimport { RULES } from '../data/rules.js';\nimport { confirm } from './kit.js';\n"
+    + 'document.title = lang + KEYS.save + RULES.length + confirm();\n'
+    + 'GAME_GRAPH_WAVES.reduce((p, w) => p.then(() => w.load()), Promise.resolve());\n',
+  // Wave 0 imports one module a worker also needs; wave 1 imports two that live with different workers.
+  'src/ui/gameGraphWaves.js': 'export const GAME_GRAPH_WAVES = Object.freeze([\n'
+    + '  Object.freeze({ id: "src/systems/flight.js", load: () => import("../systems/flight.js") }),\n'
+    + '  Object.freeze({ id: "src/systems/ledger.js", load: async () => { await import("../systems/cargo.js"); await import("../systems/ledger.js"); } }),\n'
+    + '  Object.freeze({ id: "src/main.js", load: () => import("../main.js") }),\n'
+    + ']);\n',
+  // main.js asks for the kit lazily, but the title already holds it: esbuild emits a file that only re-exports.
+  'src/main.js': "import { thrust } from './systems/flight.js';\n"
+    + "globalThis.sfShip = thrust({ speed: 0 });\nimport('./ui/kit.js').then(kit => { globalThis.sfReady = kit.confirm(); });\n",
+  'src/ui/kit.js': "export function confirm() { return 'ok'; }\n",
+  'src/ui/lostLine.js': 'export const lang = document.documentElement.lang;\n',
+  'src/data/keys.js': "export const KEYS = { save: 'sf.save.' };\n",
+  'src/data/rules.js': "export const RULES = ['no towing in the lanes', 'dock slow'];\n",
+  'src/systems/flight.js': "import { RULES } from '../data/rules.js';\nexport function thrust(ship) { ship.speed += RULES.length; return ship; }\n",
+  'src/systems/cargo.js': 'export const cargo = { hold: [] };\n',
+  'src/systems/ledger.js': 'export const ledger = { lines: [] };\n',
+  'src/workers/simWorker.js': "import { thrust } from '../systems/flight.js';\nimport { cargo } from '../systems/cargo.js';\n"
+    + "import { KEYS } from '../data/keys.js';\n"
+    + 'self.onmessage = (e) => self.postMessage({ ship: thrust(e.data), cargo, key: KEYS.save });\n',
+  'src/workers/saveWorker.js': "import { RULES } from '../data/rules.js';\nimport { ledger } from '../systems/ledger.js';\n"
+    + 'self.onmessage = () => self.postMessage({ rules: RULES, ledger });\n',
+};
+
+async function linkGame(files) {
+  const root = mkdtempSync(join(tmpdir(), 'sf-chunk-fold-'));
+  try {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    const outdir = join(root, 'out');
+    const entries = { main: join(root, 'src/ui/bootEntry.js'), 'workers/simWorker': join(root, 'src/workers/simWorker.js'),
+      'workers/saveWorker': join(root, 'src/workers/saveWorker.js') };
+    const result = await esbuild.build({
+      absWorkingDir: root, entryPoints: entries, outdir, write: false, bundle: true, format: 'esm', splitting: true,
+      chunkNames: '[name]-[hash]', metafile: true, logLevel: 'silent', plugins: [wavePlugin],
+    });
+    await linkFlightChunks(result, { root, outdir, entries, write: false });
+    const outputs = result.metafile.outputs;
+    const leaks = workerRealmLeaks(outputs, { readSource: input => readFileSync(join(root, input), 'utf8') });
+    const fileOf = (input) => Object.keys(outputs).find(file => outputs[file].inputs[input]);
+    return { outputs, leaks, fileOf };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('files that only list imports fold into a chunk that already loads them; the rest of the graph keeps its shape', async () => {
+  const { outputs, leaks, fileOf } = await linkGame(GAME);
+  assert.deepEqual(leaks, [], 'no worker can load page code');
+  // The true entries keep the names the page and the worker URLs use.
+  for (const name of ['out/main.js', 'out/workers/simWorker.js', 'out/workers/saveWorker.js']) assert.ok(outputs[name], name);
+  // Wave 0's stub rides in the chunk holding the one module it lists, and the wave table imports that chunk.
+  const wave0 = fileOf('flight-wave:sf-wave-0');
+  assert.ok(outputs[wave0].inputs['src/systems/flight.js'], 'wave 0 stub shares a file with flight.js: ' + Object.keys(outputs[wave0].inputs));
+  const table = fileOf('src/ui/gameGraphWaves.js');
+  assert.ok(outputs[table].imports.some(e => e.kind === 'dynamic-import' && e.path === wave0), 'the wave table imports the folded wave');
+  // Wave 1 lists modules of two different workers: no chunk loads both, so its stub keeps its own file.
+  assert.deepEqual(Object.keys(outputs[fileOf('flight-wave:sf-wave-1')].inputs), ['flight-wave:sf-wave-1']);
+  // Wave 2 carries main.js's code: a stub with code stays where it is.
+  assert.ok(outputs[fileOf('flight-wave:sf-wave-2')].inputs['src/main.js']);
+  // esbuild's re-export file for the lazy kit import is gone: every linked file carries some source.
+  assert.deepEqual(Object.keys(outputs).filter(file => !Object.keys(outputs[file].inputs).length), []);
+});
+
+test('a tiny group joins a host every one of its loaders already loads, and page code never joins a worker chunk', async () => {
+  const { outputs, leaks, fileOf } = await linkGame(GAME);
+  assert.deepEqual(leaks, []);
+  // keys.js (title + sim worker) joins rules.js (title + both workers): the save worker now evaluates a tiny table.
+  assert.equal(fileOf('src/data/keys.js'), fileOf('src/data/rules.js'));
+  // lostLine.js reads the document as it loads; it stays out of every chunk a worker reaches.
+  const lost = fileOf('src/ui/lostLine.js');
+  for (const worker of ['out/workers/simWorker.js', 'out/workers/saveWorker.js']) {
+    assert.ok(!outputs[worker].imports.some(e => e.path === lost), worker + ' does not import the page chunk');
+  }
+  assert.notEqual(lost, fileOf('src/data/rules.js'));
+});

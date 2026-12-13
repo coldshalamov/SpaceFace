@@ -32,8 +32,11 @@ export const wavePlugin = {
   },
 };
 
-function flightGroups(files) {
+// The manual chunk each linked module joins (rollup links esbuild's output files as its modules).
+// `inputs` are the true entry files, whose names the page and the worker URLs use: never grouped.
+function flightGroups(files, { inputs, codeOf }) {
   const roles = new Map();
+  const workerTags = new Set();
   function mark(root, member, lazy = false) {
     const seen = new Set([root]);
     for (const file of seen) {
@@ -58,6 +61,7 @@ function flightGroups(files) {
   for (const [file, row] of Object.entries(files)) {
     if (!row.entryPoint || !file.includes('/workers/')) continue;
     const tag = posix.basename(row.entryPoint, '.js');
+    workerTags.add(tag).add(tag + '~lazy');
     mark(file, role => {
       if (!role.early.includes(tag) && !role.early.includes(tag + '~lazy')) role.early.push(tag + '~lazy');
     }, true);
@@ -84,15 +88,143 @@ function flightGroups(files) {
       groups.set(file, key ? stage + '-' + earlyNames.get(key) : stage);
     }
   }
+  foldImportLists(files, groups, inputs, codeOf);
+  foldTinyGroups(files, groups, roles, workerTags);
   return groups;
+}
+
+// ---- Folding files that do not earn a request --------------------------------------------------
+// Grouping by exact loader set leaves files of a few hundred bytes, and the launch budget counts files.
+// rollup's experimentalMinChunkSize cannot merge them: with treeshake off every module counts as having
+// side effects. These two passes do that merge under the rules rollup cannot see: a worker never gains
+// page code, the title closure never grows, and a chunk never makes anyone fetch more than before.
+
+// What loading `group`'s chunk fetches and evaluates: its files, their static imports, and every
+// group those reach (a chunk is one file, so reaching one member loads them all).
+function chunkLoads(files, groups, members, group) {
+  const seen = new Set(members.get(group));
+  for (const file of seen) {
+    for (const edge of files[file].imports) {
+      if (edge.kind !== 'import-statement' || !files[edge.path] || seen.has(edge.path)) continue;
+      seen.add(edge.path);
+      for (const mate of members.get(groups.get(edge.path)) ?? []) seen.add(mate);
+    }
+  }
+  return seen;
+}
+
+function groupMembers(groups) {
+  const members = new Map();
+  for (const [file, group] of groups) {
+    if (!members.has(group)) members.set(group, []);
+    members.get(group).push(file);
+  }
+  return members;
+}
+
+// Under this a group costs more as its own request than as early evaluation inside a chunk already loaded.
+const TINY_GROUP_BYTES = 4096;
+
+// A tiny group joins a host group that everything loading it already loads (every early entry and
+// worker that reaches it, and the page no later than its wave), when the host's other loaders can
+// evaluate it early: they run only in realms it already runs in, the host is not part of the title
+// unless the group is, and the host's chunk already fetches everything the group imports. The tightest
+// such host wins: fewest loaders the group did not have, then the latest page time.
+function foldTinyGroups(files, groups, roles, workerTags) {
+  const members = groupMembers(groups);
+  const profiles = new Map();
+  for (const [group, list] of members) {
+    const loaders = new Set();
+    let wave = Infinity, bytes = 0;
+    for (const file of list) {
+      // A folded import list has no role: it runs nothing, and its loaders already load this chunk.
+      const role = roles.get(file) ?? { early: [], wave: null };
+      for (const tag of role.early) loaders.add(tag);
+      if (role.wave != null) wave = Math.min(wave, role.wave);
+      bytes += files[file].bytes;
+    }
+    const startup = loaders.has('titleEntry') || loaders.has('bootEntry');
+    const realms = new Set([...loaders].map(tag => workerTags.has(tag) ? 'worker' : 'page'));
+    if (wave !== Infinity) realms.add('page');
+    const deps = new Set();
+    for (const file of list) {
+      for (const edge of files[file].imports) {
+        if (edge.kind === 'import-statement' && files[edge.path] && groups.get(edge.path) !== group) deps.add(edge.path);
+      }
+    }
+    profiles.set(group, { loaders, startup, realms, deps, bytes, pageTime: startup ? -1 : wave });
+  }
+  const loads = new Map();
+  const hostOf = new Map();
+  for (const [group, own] of profiles) {
+    if (own.bytes >= TINY_GROUP_BYTES) continue;
+    const hosts = [];
+    for (const [host, it] of profiles) {
+      if (host === group || it.pageTime > own.pageTime || (it.startup && !own.startup)) continue;
+      if (![...own.loaders].every(tag => it.loaders.has(tag) || (tag.endsWith('~lazy') && it.loaders.has(tag.slice(0, -5))))) continue;
+      if (![...it.realms].every(realm => own.realms.has(realm))) continue;
+      if (!loads.has(host)) loads.set(host, chunkLoads(files, groups, members, host));
+      if (![...own.deps].every(dep => loads.get(host).has(dep))) continue;
+      hosts.push({ host, extra: [...it.loaders].filter(tag => !own.loaders.has(tag)).length, pageTime: it.pageTime });
+    }
+    hosts.sort((a, b) => a.extra - b.extra || b.pageTime - a.pageTime || (a.host < b.host ? -1 : 1));
+    if (hosts.length) hostOf.set(group, hosts[0].host);
+  }
+  // Every rule above carries through a host that itself folds, so a chain lands on its last host. A host
+  // is loaded at least as widely and as early as its guest and no two groups share that profile, so the
+  // hops cannot loop; the bound only guards.
+  const lastHost = (group) => {
+    for (let hops = 0; hostOf.has(group) && hops < hostOf.size; hops++) group = hostOf.get(group);
+    return group;
+  };
+  for (const [file, group] of groups) groups.set(file, lastHost(group));
+}
+
+// A file that only lists imports is a request with no code in it: a launch wave stub (wavePlugin), or
+// esbuild's file for a lazy entry whose code went into a shared chunk (only imports, re-exports and the
+// injected process define's init). It joins a group it imports whose chunk already loads everything it
+// lists, so each loader fetches and evaluates exactly what it did before, one file fewer.
+function foldImportLists(files, groups, inputs, codeOf) {
+  const members = groupMembers(groups);
+  const defines = new Set(Object.keys(files).filter(file => Object.keys(files[file].inputs).some(input => input.startsWith('<define:'))));
+  const importOnly = (file) => {
+    const fromDefine = new Set();
+    for (const node of parseAst(codeOf(file)).body) {
+      if (node.type === 'ImportDeclaration') {
+        if (defines.has(posix.join(posix.dirname(file), node.source.value))) for (const s of node.specifiers) fromDefine.add(s.local.name);
+      } else if (node.type === 'ExpressionStatement' && node.expression.type === 'CallExpression') {
+        const { callee, arguments: args } = node.expression;
+        if (args.length || callee.type !== 'Identifier' || !fromDefine.has(callee.name)) return false;
+      } else if (node.type !== 'ExportAllDeclaration' && (node.type !== 'ExportNamedDeclaration' || node.declaration)) {
+        return false;
+      }
+    }
+    return true;
+  };
+  for (const file of Object.keys(files)) {
+    if (!file.endsWith('.js') || inputs.has(file)) continue;
+    const own = groups.get(file);
+    if (own && members.get(own).length > 1) continue;
+    if (!importOnly(file)) continue;
+    const listed = files[file].imports.filter(edge => edge.kind === 'import-statement' && files[edge.path]).map(edge => edge.path);
+    for (const host of new Set(listed.map(path => groups.get(path)))) {
+      if (!host || host === own) continue;
+      const loads = chunkLoads(files, groups, members, host);
+      if (!listed.every(path => loads.has(path))) continue;
+      groups.set(file, host);
+      members.get(host).push(file);
+      if (own) members.delete(own);
+      break;
+    }
+  }
 }
 
 export async function linkFlightChunks(result, { root, outdir, entries, write }) {
   const { outputs } = result.metafile;
   const js = new Map(result.outputFiles.map(f => [relative(root, f.path).replaceAll('\\', '/'), f]));
   const prefix = relative(root, outdir).replaceAll('\\', '/') + '/';
-  const groups = flightGroups(outputs);
   const input = Object.fromEntries(Object.keys(entries).map(name => [name, prefix + name + '.js']));
+  const groups = flightGroups(outputs, { inputs: new Set(Object.values(input)), codeOf: file => js.get(file).text });
   const graph = await rollup({
     input, treeshake: false,
     plugins: [{
