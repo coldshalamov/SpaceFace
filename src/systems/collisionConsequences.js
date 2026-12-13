@@ -40,7 +40,7 @@ import {
 } from '../combat/impulseKernel.js';
 import { appendCombatTrace } from '../combat/trace.js';
 import { pilotHas } from '../data/pilotTree.js';
-import { telekinesisDeltaV, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../data/telekinesis.js';
+import { telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../data/telekinesis.js';
 import { WEAPONS } from '../data/weapons.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
@@ -1238,11 +1238,13 @@ export const collisionConsequences = {
       // contact normal at your telekinesis throw speed (one reference box, the mind's own mass
       // law, so every Strong Mind rank hurls it harder), as YOUR throw and YOUR kick: the next
       // body it meets is hit by the player, and the Knockback chain reads it like any kick.
+      // Only what the mind itself may move: anchored and immovable hulls stay put.
       if (pilotHas(state, 'evolution_pile_driver')
         && payload.causalActorId === state.playerId
         && closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV
         && target.id !== state.playerId
         && (target.type === 'ship' || target.type === 'drone')
+        && telekinesisEligible(target, state.playerId)
         && isHostileForAI(state, target, player)
         && throwSign !== 0 && (nx !== 0 || nz !== 0)) {
         const speed = telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES, target);

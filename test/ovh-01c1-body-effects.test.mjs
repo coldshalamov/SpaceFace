@@ -948,11 +948,12 @@ test('evolution_freight_train — what you tow on the Line kills an enemy no hea
 
 test('evolution_pile_driver — a ship you ram leaves at your telekinesis throw speed, as your throw and your kick', async () => {
   const { telekinesisDeltaV, TELEKINESIS_ORBIT_THROW_BOXES } = await import('../src/data/telekinesis.js');
-  const ram = (nodes, { causal = 'player', team = 1 } = {}) => {
+  const ram = (nodes, { causal = 'player', team = 1, anchored = false } = {}) => {
     const { state, bus } = makeState(nodes);
     makeCollisionCtx(state, bus, []);
     const npc = makeBody({ id: 'npc', team, hull: 10000, hullMax: 10000, mass: 16,
       extra: { data: team === 1 ? { encounter: { id: 'enc' } } : {} } });
+    if (anchored) npc.physicsBody.dynamic = false;
     state.entities.set(npc.id, npc);
     state.player.combatSpeed = 200;
     state.player.vel = { x: 150, z: 0 };
@@ -975,6 +976,7 @@ test('evolution_pile_driver — a ship you ram leaves at your telekinesis throw 
   assert.equal(readKickStamp(plain.npc, plain.state), null);
   assert.equal(ram(['evolution_pile_driver'], { causal: 'npc' }).dv, 0, 'a ship that rams you is not thrown');
   assert.equal(ram(['evolution_pile_driver'], { team: 0 }).dv, 0, 'a friendly is never thrown');
+  assert.equal(ram(['evolution_pile_driver'], { anchored: true }).dv, 0, 'an anchored hull the mind cannot move stays put');
 });
 
 test('evolution_pile_driver — the thrown ship is the player\'s body: with Billiards it kills the next enemy it meets', () => {

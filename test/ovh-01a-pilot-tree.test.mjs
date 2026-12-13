@@ -958,3 +958,31 @@ test('ranked hand: choosing a ranked card twice stacks two records and a branch 
   }
   assert.equal(harness.state.run.pilot.points.gunner, 2);
 }));
+
+// fh2-x-god-deck — the rope x mind and ram x mind pairs reach a player on the live route: with the
+// live node set (no test override), the pick that brings Powers to its fourth point deals the pair
+// that just opened, and the card intent applies it, so the sim readers (pilotHas) switch on.
+test('fh2-x-god-deck: crossing Powers 4 beside Line 4 deals Slingshot, beside Ramming 4 deals Pile Driver, and the pick applies it', () => {
+  for (const [partner, partnerNodes, evolution] of [
+    ['rigger', Array(4).fill('rigger_long_reel_rank'), 'evolution_slingshot'],
+    ['juggernaut', Array(4).fill('juggernaut_plating'), 'evolution_pile_driver'],
+  ]) {
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const harness = boot(seed);
+      beginSwarm(harness, seed);
+      harness.state.run.pilot = {
+        points: { [partner]: 4, conjurer: 3 },
+        nodes: [...partnerNodes, 'conjurer_wide_mind_rank', 'conjurer_wide_mind_rank', 'conjurer_strong_mind'],
+        banked: 2,
+        offer: { cards: ['conjurer_strong_mind'], rerolls: 0 },
+      };
+      harness.bus.emit('run:pilotCardRequested', { index: 0 });
+      assert.equal(harness.state.run.pilot.points.conjurer, 4, `seed ${seed}: the pick crosses Powers 4`);
+      const cards = harness.state.run.pilot.offer && harness.state.run.pilot.offer.cards;
+      assert.ok(cards && cards.includes(evolution), `seed ${seed}: the next hand deals ${evolution} (got ${cards})`);
+      assert.equal(pilotHas(harness.state, evolution), false);
+      harness.bus.emit('run:pilotCardRequested', { index: cards.indexOf(evolution) });
+      assert.equal(pilotHas(harness.state, evolution), true, `seed ${seed}: taking the card switches ${evolution} on`);
+    }
+  }
+});
