@@ -177,7 +177,7 @@ import { el, settle, stamp, cue } from '../kit/index.js';
 import { renderResultsSheet, resultsSheetModel } from './resultsSheet.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { KILN_WAGERS } from '../../data/swarmCourseCast.js';
-import { runOverLine } from '../../data/barks.js';
+import { runOverLine, PRACTICE_RUN_NOTE } from '../../data/barks.js';
 import { createBrandMark } from '../brandMark.js';
 import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
 
@@ -4260,7 +4260,7 @@ export const crucibleResultsScreen = {
     title.appendChild(el('p', 'k-sentence k-sentence--emph sf-crd-headline',
       result && result.headline ? result.headline : 'The run ended.'));
     if (result?.recordRules?.mode === 'practice') {
-      title.appendChild(el('p', 'k-sentence', 'Practice run. No ranked score or rewards.'));
+      title.appendChild(el('p', 'k-sentence', PRACTICE_RUN_NOTE));
     } else if (result?.stopReason === 'player_retired' && result.bankLine) {
       title.appendChild(el('p', 'k-sentence', result.bankLine));
     } else if (result?.ruleset === 'scored' && Number.isSafeInteger(result.bankedBounty) && result.bankedBounty > 0) {
@@ -4637,7 +4637,7 @@ export const crucibleResultsScreen = {
     if (result.cargoShattered > 0) lead.appendChild(el('span', 'sf-runover__best',
       'Cargo lost · ' + result.cargoShattered + (result.cargoShattered === 1 ? ' unit shattered' : ' units shattered')));
     headCopy.appendChild(lead);
-    if (result.recordRules?.mode === 'practice') headCopy.appendChild(el('p', 'sf-runover__note', 'Practice run. No ranked score or rewards.'));
+    if (result.recordRules?.mode === 'practice') headCopy.appendChild(el('p', 'sf-runover__note', PRACTICE_RUN_NOTE));
     headWrap.appendChild(headCopy);
     plate.appendChild(headWrap);
 
@@ -4703,20 +4703,19 @@ export const crucibleResultsScreen = {
     const ship = Array.isArray(player?.ownedShips) ? player.ownedShips[player.activeShipIndex || 0] : null;
     const hullId = result.swarmBuild?.hullId || result.openingEquipment?.hullId || ship?.defId || lastCrucibleSetup()?.hullId || null;
     const hullName = (SHIPS.find((s) => s.id === hullId) || {}).name || null;
-    // The build, as ONE line (fh2-x-title-and-run-over): its sayable name (the ranked commitment,
-    // else the settled build name) ahead of the hull, gun and branches — the line is the way into
-    // this run's Pilot Tree when the run took nodes. Under it, quiet: the feats this run earned and
-    // the last hits.
+    // The build, as ONE line (fh2-x-title-and-run-over): the ranked commitment's name, when one is
+    // held, ahead of the hull, its gun and the branches — each said once. The line is the way into
+    // this run's Pilot Tree when the run took nodes. Under it, quiet: the feats this run earned.
     const gunId = runOverFinalGunId(result, ship);
     const buildText = runOverBuildLine(pilot, hullName, gunId ? weaponDisplayName(gunId) : null);
-    const panelModel = runOverBuildPanelModel(result, {
+    const panelModel = runOverBuildPanelModel({
       run: lastHand,
       pilot,
       featsEarned: runOverFeatTrackerFor(ctx?.bus)?.feats() ?? null,
     });
     const buildLine = panelModel.name && !buildText.startsWith(panelModel.name)
       ? `${panelModel.name} · ${buildText}` : buildText;
-    const buildRow = el('div', 'sf-runover__row sf-runover__row--build sf-runover__buildpanel');
+    const buildRow = el('div', 'sf-runover__row sf-runover__row--build');
     buildRow.appendChild(keepInk(el('p', 'sf-runover__label', 'Your build')));
     const buildBody = el('div', 'sf-runover__body');
     if (pilot && Array.isArray(pilot.nodes) && pilot.nodes.length) {
@@ -4730,18 +4729,8 @@ export const crucibleResultsScreen = {
       buildBody.appendChild(el('p', 'sf-runover__main', buildLine));
     }
     if (panelModel.feats.length) {
-      buildBody.appendChild(el('p', 'sf-runover__buildpanel-feats',
+      buildBody.appendChild(el('p', 'sf-runover__feats',
         `Feats earned: ${panelModel.feats.map((feat) => feat.name).join(' · ')}`));
-    }
-    if (panelModel.hits.length) {
-      // One line of hits, each name+amount kept whole when the column wraps between entries.
-      const hitsLine = el('p', 'sf-runover__buildpanel-hits',
-        `Last ${panelModel.hits.length} ${panelModel.hits.length === 1 ? 'hit' : 'hits'}: `);
-      panelModel.hitLabels.forEach((label, index) => {
-        if (index > 0) hitsLine.appendChild(el('span', '', ' · '));
-        hitsLine.appendChild(el('span', 'sf-runover__buildpanel-hit', label));
-      });
-      buildBody.appendChild(hitsLine);
     }
     const rigLead = result.witnessedRank && profile?.crossover?.seenRanks?.includes(result.witnessedRank)
       ? heldRankEntries(lastHand).find(row => row.id === result.witnessedRank) : null;
@@ -4811,7 +4800,7 @@ export const crucibleResultsScreen = {
       }
       plate.appendChild(foot);
       rootEl.appendChild(plate);
-      const winSummary = keepInk(buildRunOverSummaryCard(result, hullId, hullName));
+      const winSummary = keepInk(buildRunOverSummaryCard(result, hullId));
       rootEl.appendChild(winSummary);
       bindRunOverConfirm(this, rootEl, ctx, keep);
       this._dial = null;
@@ -4905,7 +4894,7 @@ export const crucibleResultsScreen = {
     this._dial = null;
     let sideCard = null;
     if (kind !== 'defeat') {
-      sideCard = keepInk(buildRunOverSummaryCard(result, hullId, hullName));
+      sideCard = keepInk(buildRunOverSummaryCard(result, hullId));
       rootEl.appendChild(sideCard);
     } else if (result.defeat) {
       const spec = deathDialSpec(result, ctx);
@@ -5221,12 +5210,13 @@ function runOverRound(result) {
   return Math.max(Number(result && result.deepestWave) || 0, Number(result && result.wave) || 0);
 }
 
-function buildRunOverSummaryCard(result, hullId, hullName) {
+/** The ship picture, the course strip and the picks. The hull and its gun are the plate's build
+ *  line, said once there; the card never names them again. */
+function buildRunOverSummaryCard(result, hullId) {
   const card = el('aside', 'sf-runover__impact sf-runover__summary');
   card.setAttribute('aria-label', 'Your run');
   const head = el('div', 'sf-runover__impact-head');
   head.appendChild(el('h2', 'sf-runover__impact-kicker', 'Your run'));
-  if (hullName) head.appendChild(el('span', 'sf-runover__summary-hull', hullName));
   card.appendChild(head);
 
   const body = el('div', 'sf-runover__summary-body');
@@ -5247,23 +5237,17 @@ function buildRunOverSummaryCard(result, hullId, hullName) {
     });
     stage.appendChild(view);
   }
-  const gun = result.openingEquipment?.gun;
-  if (gun?.defId && Number.isInteger(gun.slotIndex) && gun.slotIndex >= 0) {
-    stage.appendChild(el('p', 'sf-runover__summary-fit', `Opening mount ${gun.slotIndex + 1} · ${weaponDisplayName(gun.defId)}`));
-  } else if (gun === null) {
-    stage.appendChild(el('p', 'sf-runover__summary-fit', 'Launched without a gun'));
-  }
   if (stage.children.length) {
     body.classList.add('has-plan');
     body.appendChild(stage);
   }
 
+  // The course strip: the thirty rounds as pips, the ones this run flew lit. The round itself is the
+  // plate's big figure, so the card never writes it a second time.
   const reached = Number.isInteger(result.highestRoundEntered) ? result.highestRoundEntered : runOverRound(result);
   const start = Math.max(1, Number.isInteger(result.startWave) ? result.startWave : 1);
   const rounds = el('div', 'sf-runover__summary-rounds');
   rounds.appendChild(el('h3', 'sf-runover__summary-label', 'Rounds'));
-  const range = reached < start ? 'No rounds entered' : reached === start ? `Round ${reached}` : `Rounds ${start}–${reached}`;
-  rounds.appendChild(el('span', 'sf-runover__summary-range', range));
   const pips = el('ol', 'sf-runover__summary-pips');
   pips.setAttribute('aria-hidden', 'true');
   for (let round = 1; round <= 30; round++) {
@@ -5370,13 +5354,15 @@ export function runOverTime(seconds) {
 /**
  * Round, kills and time — the three big figures the Run over plate carries (owner's lead,
  * 2026-12-07). The best chain moved into the plate's one short line, where the killer is named.
+ * A run with no clock, or under a second of one, reads two figures: never a fake 0:00.
  */
 export function runOverFigures(result) {
   const figures = [
     ['Round', String(runOverRound(result))],
     ['Kills', String(Number(result && result.kills) || 0)],
   ];
-  const time = runOverTime(result && result.durationS);
+  const seconds = result && result.durationS;
+  const time = seconds != null && Number(seconds) >= 1 ? runOverTime(seconds) : null;
   if (time) figures.push(['Time', time]);
   return figures;
 }
@@ -5566,58 +5552,20 @@ export function runOverFeatTrackerFor(bus) {
   return tracker;
 }
 
-/** The last five damaging hits, oldest first, as `{ name, amount }` rows. */
-export function runOverHits(result) {
-  const trail = Array.isArray(result && result.damageTrail) ? result.damageTrail : [];
-  return trail
-    .filter((entry) => entry && Number(entry.amount) > 0)
-    .slice(-5)
-    .map((entry) => ({ name: hitSourceName(entry), amount: Math.round(Number(entry.amount)) }));
-}
-
-// Collapse only adjacent identical blows. A collision between two bursts
-// and a different damage roll both matter when reading a death back.
-function hitLabelsFor(hits) {
-  const labels = [];
-  for (let i = 0; i < hits.length;) {
-    const { name, amount } = hits[i];
-    let end = i + 1;
-    while (end < hits.length && hits[end].name === name && hits[end].amount === amount) end++;
-    labels.push(end === i + 1 ? `${name} ${amount}` : `${name} ×${end - i} (${amount} each)`);
-    i = end;
-  }
-  return labels;
-}
-
-function hitLineFor(hits, labels) {
-  return hits.length ? `Last ${hits.length} ${hits.length === 1 ? 'hit' : 'hits'}: ${labels.join(' · ')}` : '';
-}
-
-export function runOverHitLine(result) {
-  const hits = runOverHits(result);
-  return hitLineFor(hits, hitLabelsFor(hits));
-}
-
 /**
- * What the Run Over build panel prints, decided once and DOM-free: the build's sayable name
- * (the ranked commitment's name from `pickBuildName` when ranked cards are held, else the
- * settled result's own build name, else the draft's verbs), the ranked cards held with their
- * caps, the placeholder card line from the run's picks when nothing ranked is held, the feats
- * earned on this run (named from the mastery table; unknown ids never print), and the five-hit
- * line. Absent data reads as an absent row, never as a fabricated one.
+ * What the Run Over build row prints beside the hull and its gun, decided once and DOM-free: the
+ * ranked commitment's sayable name (`pickBuildName`, only when ranked cards are held) and the feats
+ * earned on this run (named from the mastery table; unknown ids never print). No ranked
+ * commitment, no name: the draft's own build name always ends in a gun, and the line already says
+ * the gun once. Absent data reads as an absent row, never as a fabricated one.
  */
-export function runOverBuildPanelModel(result, { run = null, pilot = null, featsEarned = null } = {}) {
-  const picks = Array.isArray(result?.picks) ? result.picks.filter(isRunBuildPick) : [];
-  const steps = buildSteps(picks);
+export function runOverBuildPanelModel({ run = null, pilot = null, featsEarned = null } = {}) {
   const runForRanks = run && typeof run === 'object' ? run : (pilot ? { pilot } : null);
-  const ranked = runForRanks ? heldRankEntries(runForRanks) : [];
   let name = null;
-  if (ranked.length) {
+  if (runForRanks && heldRankEntries(runForRanks).length) {
     const picked = pickBuildName(runForRanks);
     if (picked && picked !== SWARM_BUILD_NAMES.bare) name = picked;
   }
-  if (!name && typeof result?.buildName === 'string' && result.buildName) name = result.buildName;
-  if (!name && steps.length) name = steps.map((step) => step.verb).join(' · ');
   const feats = [];
   const seenFeats = new Set();
   for (const entry of Array.isArray(featsEarned) ? featsEarned : []) {
@@ -5631,18 +5579,7 @@ export function runOverBuildPanelModel(result, { run = null, pilot = null, feats
       wave: entry && Number.isInteger(entry.wave) && entry.wave > 0 ? entry.wave : null,
     });
   }
-  const hits = runOverHits(result);
-  const hitLabels = hitLabelsFor(hits);
-  return {
-    name,
-    ranked,
-    placeholder: !ranked.length && steps.length
-      ? steps.map((step) => step.verb).join(' · ')
-      : '',
-    feats,
-    hits, hitLabels,
-    hitLine: hitLineFor(hits, hitLabels),
-  };
+  return { name, feats };
 }
 
 /** The run in four figures, for the head of the plate beside the death dial. */
@@ -5695,7 +5632,6 @@ export function deathDialSpec(result, ctx) {
       .map(hitSourceName),
     hitGroups: breakdown.rows.map((r) => ({ weapon: r.weapon, hits: r.hits, amount: r.amount })),
     hitSummary: breakdown.hits ? `Last ${counted(breakdown.hits, 'hit', 'hits')} · ${breakdown.total} damage` : '',
-    engraving: Number(result.deepestWave || result.wave) > 0 ? `${result.ruleset === SWARM_RULESET ? 'Round' : 'Wave'} ${Math.max(Number(result.deepestWave) || 0, Number(result.wave) || 0)}` : '',
     caption: {
       label: 'Killed by',
       name: rows.get('Killed by') || 'Enemy fire',
@@ -5717,8 +5653,7 @@ const RUNOVER_BEARING_INFO = Object.freeze({
 /**
  * Ring-free fatal blow readout for Swarm Run Over: the ship picture with ONE directional threat
  * arc on the side the blow came from (never concentric circles) and three flat horizontal vital
- * bars. The final hits read as one line in the build panel (`runOverHitLine`), not as a ladder
- * here — the card is the still of the blow, the panel is the telling.
+ * bars. The card is the still of the blow; the plate's Killed-by row is the telling.
  */
 function buildRunOverImpactCard(doc, spec) {
   if (!doc || typeof doc.createElement !== 'function' || !spec) return null;
@@ -5731,11 +5666,10 @@ function buildRunOverImpactCard(doc, spec) {
   const card = el('aside', 'sf-runover__impact');
   card.setAttribute('aria-hidden', 'true');
 
-  // Header: Fatal blow + plain bearing callout
+  // Header: Fatal blow + plain bearing callout (no bearing, no callout: the round is the plate's figure)
   const head = el('div', 'sf-runover__impact-head');
   head.appendChild(el('span', 'sf-runover__impact-kicker', 'Fatal blow'));
-  const dirLabel = bearingInfo ? bearingInfo.label : (spec.engraving || '');
-  if (dirLabel) head.appendChild(el('span', 'sf-runover__impact-dir', dirLabel));
+  if (bearingInfo) head.appendChild(el('span', 'sf-runover__impact-dir', bearingInfo.label));
   card.appendChild(head);
 
   // Ship stage with ONE directional threat arc (no concentric rings around the ship)

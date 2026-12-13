@@ -864,7 +864,7 @@ test('a Gauntlet debrief names the settled salvage and the Swarm wallet', () => 
   assert.ok(mountResults(result).lines.includes(deposit));
   assert.ok(!mountResults({ ...result, bankedBounty: NaN }).lines.some(line => line.includes('added to the Swarm hangar')));
   const practice = mountResults({ ...result, recordRules: { mode: 'practice' } });
-  assert.ok(practice.lines.includes('Practice run. No ranked score or rewards.'));
+  assert.ok(practice.lines.includes('Practice run. It didn’t count.'), 'one plain practice note, no clerk words');
   assert.ok(!practice.lines.includes(deposit));
 });
 
@@ -886,7 +886,10 @@ test('the first Swarm results describe the free gun as starting equipment', () =
     // the Pilot Tree branches. The between-round armory's draft ledger is retired (§2).
     const { lines } = mountResults(result);
     assert.ok(lines.includes('Your build'));
-    assert.ok(lines.some(line => line.includes('Hornet') && line.includes('Autocannon S')), lines.join('\n'));
+    // The hull and its fit, said once: the starting gun's bare draft name never rides ahead of it
+    // (it read 'Autocannon S · Hornet + Autocannon S').
+    assert.equal(lines[lines.indexOf('Your build') + 1], 'Hornet + Autocannon S', lines.join('\n'));
+    assert.ok(!lines.some((line) => /\bhits?:/i.test(line)), 'the hits the pilot took are not listed under the build');
     assert.doesNotMatch(lines.join('\n'), /draft changed|Every shot arrived|Build code W1|W1:Autocannon S/);
   } finally { survivalResults.destroy(); runSession.destroy(); }
 });
@@ -1407,7 +1410,7 @@ test('a round-30 swarm win reads the Run Over plate and offers exactly Keep goin
   });
   const text = lines.join('\n');
   assert.equal(lines[0], 'The Pit is yours');
-  assert.ok(lines.includes('Thirty rounds. Still standing.'), 'one short line, said to the pilot');
+  assert.ok(lines.includes('Still standing.'), 'one short line, said to the pilot; the round is the figure');
   assert.ok(lines.some((line) => line.startsWith('Best chain 31')), 'the chain rides the quiet best-moment line');
   assert.ok(text.includes('412'), 'the kills read big');
   assert.ok(!text.includes('Killed by'), 'a win names no killer');
@@ -1455,7 +1458,9 @@ test('End run from pause reads on the Run Over plate: Run ended, no killer, Agai
   const [summary] = findByClass(root, 'sf-runover__summary');
   assert.ok(summary);
   assert.match(findByClass(summary, 'sf-runover__impact-hull')[0].src, /ship_hornet/);
-  assert.deepEqual(textLines(summary), ['Your run', 'Hornet', 'Opening mount 1 · Autocannon S', 'Rounds', 'Rounds 2–4']);
+  assert.deepEqual(textLines(summary), ['Your run', 'Rounds'],
+    'the card is the ship picture and the course strip: the hull and gun are the build line, the round is the figure, each said once');
+  assert.equal(lines[lines.indexOf('Your build') + 1], 'Hornet + Autocannon S', 'the build line names the hull and its fit once');
   const pips = findByClass(summary, 'sf-runover__summary-pip');
   assert.equal(pips.length, 30);
   assert.deepEqual(pips.flatMap((pip, index) => pip.classList.contains('is-entered') ? [index + 1] : []), [2, 3, 4]);
@@ -1797,7 +1802,11 @@ test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it 
   assert.ok(detail.includes('Boss: Iron Maw · 18% left'), detail);
   // The killer row carries the name once. The plate's line speaks to the pilot, not about the Maw.
   assert.equal(lines[lines.indexOf('Killed by') + 1], 'Reaver Corsair');
-  assert.ok(lines.includes('Round 5. They got you.'), text);
+  assert.ok(lines.includes('They got you.'), text);
+  // One round number on the plate: the big figure. The line and the fatal-blow card never restate it.
+  assert.ok(lines.includes('5'), text);
+  assert.ok(!lines.some((line) => /\bround 5\b/i.test(line)), text);
+  assert.ok(!lines.some((line) => /\bhits?:/i.test(line)), 'no hit list: the Killed-by row says why the run ended');
   assert.ok(!lines.some((line) => /One more bite|Half fed/.test(line)), text);
   assert.ok(lines.filter((line) => line.includes('Madame Kiln')).every((line) => line.includes('Foundry')), text);
   assert.equal(lines.filter((line) => line === 'Killed by').length, 1, text);
@@ -1805,11 +1814,18 @@ test('a round-5 death to a Corsair with a nearly dead Iron Maw says how much it 
   assert.ok(findButtons(mountResults(ROUND_5_MAW_DEATH).root).some((b) => b.dataset.action === 'again'));
 });
 
+test('a Swarm practice death says it was practice once, in plain words', () => {
+  const { lines } = mountResults({ ...ROUND_5_MAW_DEATH, recordRules: { mode: 'practice' } });
+  // The share band's deliberate course rematch keeps its own words; the plate says practice once.
+  assert.deepEqual(lines.filter((line) => /^Practice|ranked score/i.test(line)), ['Practice run. It didn’t count.'], lines.join('\n'));
+  assert.equal(lines[lines.indexOf('They got you.') + 1], 'Practice run. It didn’t count.', 'the note sits under the line');
+});
+
 test('the line stays the verdict whatever the chain, and a champion that landed the fatal hit is named once', async () => {
   const { runOverKiller, runOverLine } = await import('../src/ui/screens/crucible.js');
   const byMawDeath = { ...ROUND_5_MAW_DEATH, defeat: { ...ROUND_5_MAW_DEATH.defeat, attacker: 'Iron Maw' } };
-  assert.equal(runOverLine({ ...byMawDeath, bestChain: 12 }), 'Round 5. They got you.');
-  assert.equal(runOverLine({ ...byMawDeath, bestChain: 1 }), 'Round 5. They got you.', 'the chain lives on the best-moment line');
+  assert.equal(runOverLine({ ...byMawDeath, bestChain: 12 }), 'They got you.');
+  assert.equal(runOverLine({ ...byMawDeath, bestChain: 1 }), 'They got you.', 'the chain lives on the best-moment line');
   // A sliver of hull never rounds to "0% left".
   assert.match(runOverKiller({ ...ROUND_5_MAW_DEATH, boss: { name: 'Iron Maw', frac: 0.001 } }).detail, /Boss: Iron Maw · 1% left$/);
   // The champion that did the killing is not named twice.

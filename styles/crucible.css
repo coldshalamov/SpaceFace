@@ -1342,8 +1342,7 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__row--build .sf-runover__build:hover {
   color: var(--dp-lamp-hot, #ffd98c);
 }
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__buildpanel-feats,
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__buildpanel-hits {
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__feats {
   margin: 4px 0 0;
   font-size: 13px;
 }
@@ -1579,10 +1578,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   width: calc(240cqmin * 100 / 190);
   height: 100cqmin;
   z-index: 2;
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__summary-fit {
-  background: rgb(11 12 14 / .9);
-  border-radius: 0;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vitals {
   grid-area: vitals;

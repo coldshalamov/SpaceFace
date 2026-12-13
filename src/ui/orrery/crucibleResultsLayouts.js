@@ -493,11 +493,7 @@ ${RO} .sf-runover__take { margin:12px 0 0; font:400 14px/1.4 var(--dp-face-read,
 /* fh2-content-first-hour-run-over-build-and-again: the build panel inside the build row — the
    sayable name as the trophy line, then the draft reads quieter under it. Feats earned wear the
    lamp; the last hits stay a dim fact. All inside the plate column, wrapping freely on a phone. */
-${RO} .sf-runover__buildpanel-name { margin:0 0 2px; font:700 22px/1.25 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff; text-transform:none; letter-spacing:0; }
-${RO} .sf-runover__buildpanel-picks { margin:6px 0 0; font:400 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
-${RO} .sf-runover__buildpanel-feats { margin:8px 0 0; font:600 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
-${RO} .sf-runover__buildpanel-hits { margin:6px 0 0; font:400 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
-${RO} .sf-runover__buildpanel-hit { white-space:nowrap; }
+${RO} .sf-runover__feats { margin:8px 0 0; font:600 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
 /* fh2-feel-swarm-curve-31: the held-ranks strip (base face in pilotCards.js) sits under the
    build row, left with the plate's column — never over the dial or the play area. */
 ${RO} .sf-held-ranks { justify-content:flex-start; margin-top:14px; }
@@ -595,18 +591,13 @@ ${RO} .sf-runover__legend { margin:4px 0 0; text-align:center; font:600 12px/1.3
 ${RO} > .sf-runover__dial { position:absolute; top:32px; bottom:32px; right:clamp(16px, 4vw, 64px); width:min(40vw, 560px); z-index:1; }
 /* The non-death recap shares the Fatal blow frame and keeps its facts in one column. */
 ${RO} .sf-runover__summary .sf-runover__impact-kicker { margin:0; }
-${RO} .sf-runover__summary-hull { color:var(--dp-ink, #e8e2d4); font-size:14px; font-weight:600; }
 ${RO} .sf-runover__summary-body { grid-row:2 / -1; grid-column:1 / -1; display:grid; min-width:0; min-height:0;
   grid-template-areas:"rounds" "detail"; grid-template-rows:auto auto; align-content:center; gap:12px; }
 ${RO} .sf-runover__summary-body.has-plan { grid-template-areas:"stage" "rounds" "detail"; grid-template-rows:minmax(0, 1fr) auto auto;
   align-content:stretch; }
 ${RO} .sf-runover__summary .sf-runover__impact-stage { min-width:0; }
-${RO} .sf-runover__summary-fit { position:absolute; inset:auto 8px 8px; z-index:1; justify-self:center;
-  margin:0; padding:4px 8px; border-radius:4px; background:rgb(9 10 12 / .88);
-  color:var(--dp-ink, #e8e2d4); font-size:12px; font-weight:600; text-align:center; }
 ${RO} .sf-runover__summary-rounds { grid-area:rounds; display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:6px 12px; }
-${RO} .sf-runover__summary-label, ${RO} .sf-runover__summary-range { margin:0; color:var(--dp-ink-dim, #b4b5ba); font-size:13px; font-weight:600; }
-${RO} .sf-runover__summary-range { color:var(--dp-ink, #e8e2d4); }
+${RO} .sf-runover__summary-label { margin:0; color:var(--dp-ink-dim, #b4b5ba); font-size:13px; font-weight:600; }
 ${RO} .sf-runover__summary-pips { grid-column:1 / -1; display:grid; grid-template-columns:repeat(30, minmax(0, 1fr));
   align-items:center; gap:2px; list-style:none; margin:0; padding:0; }
 ${RO} .sf-runover__summary-pip { height:5px; border:1px solid rgb(255 255 255 / .24); border-radius:1px; }
@@ -653,11 +644,8 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${SHORT_PLATE} .sf-runover__rows { margin-top:6px; gap:6px; }
   ${SHORT_PLATE} .sf-runover__rows .sf-runover__row { padding:6px 10px; gap:1px; }
   ${SHORT_PLATE} .sf-runover__detail { margin-top:2px; line-height:1.22; }
-  ${SHORT_PLATE} .sf-runover__buildpanel { flex-direction:column; align-items:stretch; gap:2px; padding:8px 12px; margin-top:6px; }
-  ${SHORT_PLATE} .sf-runover__buildpanel .sf-runover__body { text-align:left; }
-  ${SHORT_PLATE} .sf-runover__buildpanel-name { font-size:19px; }
-  ${SHORT_PLATE} .sf-runover__buildpanel-picks { font-size:13px; margin-top:4px; }
-  ${SHORT_PLATE} .sf-runover__buildpanel-hits { margin-top:4px; }
+  ${SHORT_PLATE} .sf-runover__row--build { flex-direction:column; align-items:stretch; gap:2px; padding:8px 12px; margin-top:6px; }
+  ${SHORT_PLATE} .sf-runover__row--build .sf-runover__body { text-align:left; }
   ${SHORT_PLATE} .sf-runover__key { display:none; }
   ${SHORT_PLATE} > .sf-runover__foot { gap:5px; margin-top:6px; padding:6px 0; }
   ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__again { flex:1 1 152px; min-width:0; height:46px; padding:0 6px; font-size:16px; }

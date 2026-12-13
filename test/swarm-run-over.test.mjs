@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   isSwarmRunOver, runOverLine, runOverTime, runOverBuildLine, runOverFigures,
   runOverFigureDeltas, runOverKiller, damageBreakdown,
-  runOverBuildPanelModel, runOverHitLine, runOverFeatTrackerFor,
+  runOverBuildPanelModel, runOverFeatTrackerFor,
 } from '../src/ui/screens/crucible.js';
 import { createBus } from '../src/core/eventBus.js';
 import { bestMomentFor, hitSourceFallback } from '../src/systems/survivalResults.js';
@@ -23,17 +23,25 @@ test('only a Swarm death gets the six-line plate', () => {
 });
 
 test('the plate says the ending to the pilot in one punk line: facts, then the verdict (fh2-x-title-and-run-over)', () => {
-  // New rule: second person, no clerk words, no shop pitch. A death reads round then verdict; an ended
-  // run reads time and kills, then "You walked." and nothing else. The best chain moved to the quiet
-  // best-moment line beside it, so the verdict stays four to six words.
-  assert.equal(runOverLine(DEATH), 'Round 6. They got you.');
-  assert.equal(runOverLine({ ...DEATH, wave: 7, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), 'Round 7. They got you.');
+  // New rule: second person, no clerk words, no shop pitch. The round is the plate's big figure, so
+  // the line never says it again (fh2-x-title-and-run-over: one round number per plate). A death
+  // reads the verdict; an ended run reads time and kills, then "You walked." and nothing else. The
+  // best chain moved to the quiet best-moment line beside it.
+  assert.equal(runOverLine(DEATH), 'They got you.');
+  assert.equal(runOverLine({ ...DEATH, wave: 7, defeat: { attacker: 'Unknown contact' }, damageTrail: [] }), 'They got you.');
   assert.equal(runOverLine({ ...DEATH, durationS: 20, kills: 0, wave: 1 }, 'retired'), 'Twenty seconds. No kills. You walked.');
   assert.equal(runOverLine(DEATH, 'retired'), 'Four minutes. Thirty-one kills. You walked.');
   assert.equal(runOverLine({ ...DEATH, durationS: 61, kills: 1 }, 'retired'), 'One minute. One kill. You walked.');
   assert.equal(runOverLine({ ...DEATH, kills: 214 }, 'retired'), 'Four minutes. 214 kills. You walked.');
-  assert.equal(runOverLine(DEATH, 'extracted'), 'Round 6. You took the money and ran.');
-  assert.equal(runOverLine(DEATH, 'win'), 'Thirty rounds. Still standing.');
+  // A run with no clock, or under a second of one, says nothing about time: never "Zero seconds".
+  for (const durationS of [null, undefined, 0, 0.6]) {
+    assert.equal(runOverLine({ ...DEATH, durationS, kills: 0 }, 'retired'), 'No kills. You walked.', String(durationS));
+  }
+  assert.equal(runOverLine(DEATH, 'extracted'), 'You took the money and ran.');
+  assert.equal(runOverLine(DEATH, 'win'), 'Still standing.');
+  for (const kind of ['defeat', 'extracted', 'win']) {
+    assert.doesNotMatch(runOverLine(DEATH, kind), /\bround|thirty|\b6\b/i, `${kind}: the line never restates the round`);
+  }
   for (const kind of ['defeat', 'retired', 'extracted', 'win']) {
     assert.doesNotMatch(runOverLine(DEATH, kind), /unknown|[?]|Kiln|unranked|ranked|Adventure|rigs/i);
   }
@@ -41,13 +49,13 @@ test('the plate says the ending to the pilot in one punk line: facts, then the v
 
 test('the death verdict reads the receipt and never blames a cause the receipt did not record', () => {
   const said = (defeat) => runOverLine({ ...DEATH, defeat });
-  assert.equal(said({ physicalLabel: 'arena impact' }), 'Round 6. You hit the wall.');
-  assert.equal(said({ physicalLabel: 'thrown mass' }), 'Round 6. They threw it back.');
-  assert.equal(said({ physicalLabel: 'hull ram' }), 'Round 6. They rammed you.');
-  assert.equal(said({ physicalLabel: 'crush' }), 'Round 6. You got crushed.');
-  assert.equal(said({ weapon: 'Swarm Missile' }), 'Round 6. They blew you open.');
-  assert.equal(said({ source: { kind: 'self' } }), 'Round 6. You did that yourself.');
-  assert.equal(said({ weapon: 'Laser' }), 'Round 6. They got you.');
+  assert.equal(said({ physicalLabel: 'arena impact' }), 'You hit the wall.');
+  assert.equal(said({ physicalLabel: 'thrown mass' }), 'They threw it back.');
+  assert.equal(said({ physicalLabel: 'hull ram' }), 'They rammed you.');
+  assert.equal(said({ physicalLabel: 'crush' }), 'You got crushed.');
+  assert.equal(said({ weapon: 'Swarm Missile' }), 'They blew you open.');
+  assert.equal(said({ source: { kind: 'self' } }), 'You did that yourself.');
+  assert.equal(said({ weapon: 'Laser' }), 'They got you.');
   assert.equal(said(null), said({ source: { kind: 'unknown' } }), 'a missing receipt is the plain verdict');
 });
 
@@ -81,6 +89,8 @@ test('figures and build read as a player says them', () => {
   assert.deepEqual(runOverFigures(DEATH), [['Round', '6'], ['Kills', '31'], ['Time', '4:12']]);
   assert.deepEqual(runOverFigures({ ...DEATH, durationS: null }), [['Round', '6'], ['Kills', '31']],
     'a record without a clock reads two figures, never a fake 0:00');
+  assert.deepEqual(runOverFigures({ ...DEATH, durationS: 0.4 }), [['Round', '6'], ['Kills', '31']],
+    'under a second of clock is no clock either');
   assert.equal(runOverTime(3725), '1:02:05');
   assert.equal(runOverTime(-1), null);
   assert.equal(runOverBuildLine({ points: { rigger: 9, gunner: 4 }, nodes: [] }, 'Hornet', 'Autocannon S'),
@@ -93,41 +103,25 @@ test('figures and build read as a player says them', () => {
   assert.equal(runOverBuildLine({ points: {}, nodes: [] }, 'Hornet'), 'Hornet');
 });
 
-test('the build panel names the ranked commitment, pips its cards, stamps its feats, and reads the last five hits as one line', () => {
-  const trail = [
-    { causeLabel: 'Pulse Laser M', amount: 3 },
-    { causeLabel: 'Heavy Autocannon M', amount: 7 },
-    { causeLabel: 'Pulse Laser M', amount: 12 },
-    { causeLabel: 'Heavy Autocannon M', amount: 18 },
-    { causeLabel: 'Collision', amount: 9 },
-    { causeLabel: 'Heavy Autocannon M', amount: 20 },
-  ];
-  const result = {
-    ...DEATH, damageTrail: trail, buildName: 'Screen Flak Turret S',
-    picks: [{ verb: 'Volume', defId: 'wpn_autocannon_m', wave: 2 }],
-  };
+test('the build row names the ranked commitment once and stamps the feats this run earned', () => {
   const run = { pilot: { nodes: ['gunner_plus_shot', 'gunner_plus_shot', 'gunner_bounce'] } };
-  const model = runOverBuildPanelModel(result, {
+  const model = runOverBuildPanelModel({
     run,
     featsEarned: [
       { id: 'razor_release', wave: 4 }, { id: 'chain_25', wave: 6 },
       { id: 'razor_release', wave: 4 }, { id: 'not_a_feat', wave: 1 },
     ],
   });
-  assert.equal(model.name, 'Gunline', 'the sayable ranked name beats the settled build name');
-  assert.deepEqual(model.ranked.map((e) => [e.label, e.rank]), [['Shot', 2], ['Bounce', 1]]);
-  assert.equal(model.placeholder, '', 'ranked cards held: no placeholder words');
+  assert.equal(model.name, 'Gunline', 'the sayable ranked name leads the build line');
   assert.deepEqual(model.feats, [
     { id: 'razor_release', name: 'First Razor Release', wave: 4 },
     { id: 'chain_25', name: 'Chain of 25', wave: 6 },
   ], 'each earned feat once, named from the mastery table, unknowns dropped');
-  assert.equal(model.hitLine, 'Last 5 hits: Heavy Autocannon M 7 · Pulse Laser M 12 · Heavy Autocannon M 18 · Collision 9 · Heavy Autocannon M 20');
-  assert.equal(runOverHitLine({ damageTrail: [] }), '');
-  assert.equal(runOverHitLine({ damageTrail: [{ causeLabel: 'Collision', amount: 0 }] }), '',
-    'a scratch that took nothing reads as no hits, never "Last 1 hits: Collision 0"');
+  assert.deepEqual(Object.keys(model).sort(), ['feats', 'name'],
+    'the row prints a name and feats; the hits taken are not the build (the Killed-by row names the killer)');
 });
 
-test('without ranked cards the panel falls back to the run picks, and the feat tracker hears only this run', () => {
+test('without a ranked commitment the build line names no second gun, and the feat tracker hears only this run', () => {
   const bus = createBus();
   const tracker = runOverFeatTrackerFor(bus);
   bus.emit('feat:earned', { id: 'first_rope', wave: 2 });
@@ -136,19 +130,11 @@ test('without ranked cards the panel falls back to the run picks, and the feat t
   bus.emit('feat:earned', { id: 'clean_round', wave: 5 });
   assert.deepEqual(tracker.feats(), [{ id: 'clean_round', wave: 5 }],
     'a new run clears the shelf; duplicates stamp once');
-  const model = runOverBuildPanelModel({
-    ruleset: 'swarm', outcome: 'defeat', buildName: 'Pierce Railgun M',
-    picks: [
-      { verb: 'Volume', defId: 'wpn_autocannon_m', wave: 2 },
-      { verb: 'Pierce', defId: 'wpn_railgun_m', wave: 4 },
-    ],
-    damageTrail: [],
-  }, { featsEarned: tracker.feats() });
-  assert.equal(model.name, 'Pierce Railgun M', 'no ranked commitment: the settled build name');
-  assert.deepEqual(model.ranked, []);
-  assert.equal(model.placeholder, 'Volume · Pierce', 'placeholder rows from the run card list');
+  // The draft's build name ('Pierce Railgun M', or the bare 'Autocannon S' of the starting gun) always
+  // ends in a gun, and the build line already names the gun on the hull: no name, no repeat.
+  const model = runOverBuildPanelModel({ run: { pilot: { nodes: [] } }, featsEarned: tracker.feats() });
+  assert.equal(model.name, null, 'no ranked commitment: the hull and its gun say the build');
   assert.deepEqual(model.feats, [{ id: 'clean_round', name: 'Clean Round', wave: 5 }]);
-  assert.equal(model.hitLine, '');
   tracker.dispose();
   bus.emit('feat:earned', { id: 'razor_release', wave: 1 });
   assert.deepEqual(tracker.feats(), [{ id: 'clean_round', wave: 5 }], 'disposed: the shelf stops growing');
@@ -201,16 +187,4 @@ test('an ended run, a cash-out and the round-30 win read on the same plate, with
       assert.doesNotMatch(line, /Crucible|unknown|\?$/i);
     }
   }
-});
-
-test('run over groups a repeated burst while keeping breaks and different damage rolls in sequence', () => {
-  const laser = { causeLabel: 'Pulse Laser S', amount: 3 };
-  const burst = Array(5).fill(laser);
-  const result = runOverBuildPanelModel({ damageTrail: burst });
-  assert.equal(result.hitLine, 'Last 5 hits: Pulse Laser S ×5 (3 each)');
-  assert.deepEqual(result.hitLabels, ['Pulse Laser S ×5 (3 each)']);
-  assert.equal(result.hits.length, 5);
-  assert.equal(runOverHitLine({ damageTrail: [
-    laser, laser, { type: 'collision', amount: 7 }, laser, { ...laser, amount: 6 },
-  ] }), 'Last 5 hits: Pulse Laser S ×2 (3 each) · Collision 7 · Pulse Laser S 3 · Pulse Laser S 6');
 });

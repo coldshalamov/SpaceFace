@@ -174,7 +174,8 @@ test('Best Line and same-seed Retry stay out of ranked records and payouts acros
     const owner = await finishPractice();
     const plate = mountScreen(debrief, { ctx: { state }, registryGet: name => name === 'survivalResults' ? owner : null });
     const debriefCopy = textLines(plate.root).join(' ');
-    assert.match(debriefCopy, /Practice run\. No ranked score or rewards\./);
+    // One plain practice note on the plate (fh2-x-title-and-run-over), no clerk words.
+    assert.equal(debriefCopy.match(/Practice run\. It didn’t count\./g)?.length, 1, debriefCopy);
     assert.doesNotMatch(debriefCopy, /Defeat banks/);
     // Run Over's Again (04_SWARM.md §8): a practice attempt replays exactly as it began.
     const again = plate.buttons.find(b => b.dataset.action === 'again');

@@ -119,7 +119,8 @@ test('Run Over keeps only the lethal branch, shows actual shattered freight and 
   assert.match(root.textContent, /Cargo lost/);
   // No shop pitch on a death screen, and the game's own spray tag (never a portrait) sprays in.
   assert.equal(root.querySelector('.sf-runover__bridge'), null);
-  assert.match(root.textContent, /Round \d+\. They (got you|threw it back)\./);
+  // The verdict alone: the round is the plate's big figure, never said again in the line.
+  assert.match(root.textContent, /Run over(They got you|They threw it back)\./);
   const tag = root.querySelector('.sf-mark--death');
   assert.ok(tag && tag.className.includes('sf-mark--spray'), 'the smiley sprays in on a death');
   assert.equal(root.querySelector('.sf-runover__answer').textContent, result.teach.killerAnswer);

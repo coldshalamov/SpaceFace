@@ -3622,10 +3622,11 @@ export function otherDoorHint(door, bestBuild) {
 }
 
 // ── RUN OVER ─────────────────────────────────────────────────────────────────────────────────────
-// The plate's one line, said to the pilot: the facts that ended the run, then the verdict. Second
-// person, short, no clerk words ("unranked", "ranked score") and no sales pitch. It reads only what
-// the settled result recorded (`result.defeat`'s physicalLabel / weapon / source.kind, the round,
-// kills and clock); an unrecorded cause is "They got you.", never an invented one.
+// The plate's one line, said to the pilot: the verdict, second person, short, no clerk words
+// ("unranked", "ranked score") and no sales pitch. The round is the plate's big figure, so the line
+// never says it again. It reads only what the settled result recorded (`result.defeat`'s
+// physicalLabel / weapon / source.kind, kills and clock); an unrecorded cause is "They got you.",
+// never an invented one.
 const RUN_OVER_NUMBER_WORDS = Object.freeze([
   'Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
   'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen',
@@ -3643,10 +3644,12 @@ function runOverCountWords(n) {
   return String(n);
 }
 
-/** How long the run lasted, said out loud: "Twenty seconds", "Four minutes", "An hour and change". */
+/** How long the run lasted, said out loud: "Twenty seconds", "Four minutes", "An hour and change".
+ *  A run with no clock (null) or under a second says nothing about time, never "Zero seconds". */
 function runOverSpan(seconds) {
+  if (seconds == null) return null;
   const s = Math.floor(Number(seconds));
-  if (!Number.isFinite(s) || s < 0) return null;
+  if (!Number.isFinite(s) || s < 1) return null;
   if (s < 60) return `${runOverCountWords(s)} ${s === 1 ? 'second' : 'seconds'}`;
   const m = Math.floor(s / 60);
   if (m < 60) return `${runOverCountWords(m)} ${m === 1 ? 'minute' : 'minutes'}`;
@@ -3681,19 +3684,20 @@ function runOverDeathVerdict(defeat) {
 
 /**
  * Run Over's line for one ending (`kind` from crucible.js swarmPlateKind):
- *   defeat     "Round 7. They got you."
- *   retired    "Twenty seconds. No kills. You walked."
- *   extracted  "Round 6. You took the money and ran."
- *   win        "Thirty rounds. Still standing."
+ *   defeat     "They got you." / "You hit the wall." / "They rammed you."
+ *   retired    "Twenty seconds. No kills. You walked." ("No kills. You walked." with no clock)
+ *   extracted  "You took the money and ran."
+ *   win        "Still standing."
  */
 export function runOverLine(result, kind = 'defeat') {
-  const round = Math.max(Number(result?.deepestWave) || 0, Number(result?.wave) || 0);
-  if (kind === 'win') return 'Thirty rounds. Still standing.';
+  if (kind === 'win') return 'Still standing.';
   if (kind === 'retired') {
     const span = runOverSpan(result?.durationS);
     return [span, runOverKillWords(result?.kills), 'You walked.'].filter(Boolean).join('. ');
   }
-  const at = round > 0 ? `Round ${round}. ` : '';
-  if (kind === 'extracted') return `${at}You took the money and ran.`;
-  return `${at}${runOverDeathVerdict(result?.defeat)}`;
+  if (kind === 'extracted') return 'You took the money and ran.';
+  return runOverDeathVerdict(result?.defeat);
 }
+
+/** The one practice note, on whichever plate a practice run settles: it did not count. */
+export const PRACTICE_RUN_NOTE = 'Practice run. It didn’t count.';

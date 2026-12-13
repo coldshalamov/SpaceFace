@@ -58,10 +58,7 @@ test('a feat earned in a cold one-press launch appears in the Run Over recap', a
   const tracker = runOverFeatTrackerFor(bus);
   assert.deepEqual(tracker.feats(), [{ id: 'first_rope', wave: 1 }],
     'the early feat was heard from the launch on, not lost before the plate mounted');
-  const model = runOverBuildPanelModel(
-    { ruleset: 'swarm', outcome: 'defeat', picks: [], damageTrail: [] },
-    { featsEarned: tracker.feats() },
-  );
+  const model = runOverBuildPanelModel({ featsEarned: tracker.feats() });
   assert.deepEqual(model.feats, [{ id: 'first_rope', name: 'First Rope', wave: 1 }],
     'the Run Over build panel stamps the feat earned in the run');
 
