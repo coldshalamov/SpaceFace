@@ -224,7 +224,7 @@ function assertHudCopyMatchesBreakAuthority() {
   const extreme = masslineTetherStatus({
     active: true,
     phase: 'overload',
-    strain: 0.9,
+    tensionEstimate: 0.9,
     automaticBreakAllowed: true,
   });
   assert.equal(extreme.text, 'CRITICAL');

@@ -26,7 +26,6 @@ import { masslineTetherStatus } from '../src/ui/hud.js';
 import { FIRST_USE_LINE } from '../src/ui/hudAttention.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
-import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   tetherGameplay,
   TWIN_BRIDLE_HEAD_ID,
@@ -192,7 +191,6 @@ function bridleHarness() {
       aimWorld: { ...source.pos }, aimAngle: 0, turnIntent: 0, moveX: 0, moveZ: 0,
       actions: {}, tetherMode: null,
     },
-    runtime: { features: PRODUCTION_FEATURES },
     world: { currentSectorId: 'sector_test' },
     entities,
     entityList: [...entities.values()],
@@ -386,13 +384,21 @@ test('FB-013: each of the four heads has a status row for its working and standb
     });
     assert.equal(standby.text, slack, `${headId} names its standby`);
   }
-  // The extreme-load alarm keeps precedence over head copy.
+  // The extreme-load alarm keeps precedence over head copy. It reads the line's one load envelope
+  // (tensionEstimate, graded against the Line-Class-scaled rating the break uses), not the
+  // unscaled tension strain the mirror also carries.
   const critical = masslineTetherStatus({
     active: true, headId: 'tractor', kind: 'tractor', phase: 'overload',
-    strain: 0.9, load: 1, automaticBreakAllowed: true,
+    strain: 0.3, tensionEstimate: 0.9, load: 1, automaticBreakAllowed: true,
   });
   assert.equal(critical.text, 'TRACTOR · CRITICAL');
   assert.equal(critical.warn, true);
+  const scaledClear = masslineTetherStatus({
+    active: true, headId: 'tractor', kind: 'tractor', phase: 'loaded',
+    strain: 0.9, tensionEstimate: 0.3, load: 0.55, automaticBreakAllowed: true,
+  });
+  assert.equal(scaledClear.text, 'TRACTOR · LOADED', 'a higher Line Class line inside its rating is not near break');
+  assert.equal(scaledClear.warn, false);
 });
 
 test('FB-013: all four first-use lines are authored copy', () => {

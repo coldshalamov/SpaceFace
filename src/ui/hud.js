@@ -1455,18 +1455,23 @@ const MASSLINE_HEAD_LABELS = Object.freeze({
  * actually vary in play (same probe: load 0 → 0.55, phase slack → capture → loaded). This mirrors
  * what src/render/vfx.js:3337-3338 already does for the cable.
  *
- * strain survives in two places, both legitimate:
- *   - the automaticBreakAllowed branches, the engineered extreme-load endpoint where the physical
- *     ratio genuinely can approach the envelope and CRITICAL/STRAINED is a real alarm;
- *   - as an UPPER escape hatch on the ordinary branches, so that if physical strain ever does climb
+ * The break read is the line's ONE load envelope as the break authority grades it: the player
+ * mirror's tensionEstimate (attachments.js loadRatio — tension and stored blade/brace load against
+ * the rating the break uses, fitted spool and Line Class included). The remote snare/bridle mirror
+ * publishes no estimate and keeps its own strain read. It survives in two places, both legitimate:
+ *   - the automaticBreakAllowed branches, the engineered extreme-load endpoint where the load
+ *     genuinely can approach the envelope and CRITICAL/STRAINED is a real alarm;
+ *   - as an UPPER escape hatch on the ordinary branches, so that if the load ever does climb
  *     it still overtakes the presentation read rather than being ignored.
  */
 export function masslineTetherStatus(tether) {
-  const strain = Number.isFinite(tether && tether.strain) ? Math.max(0, tether.strain) : 0;
-  // Saves written before tether.load existed degrade to the strain read rather than reporting 0.
+  const reading = tether && Number.isFinite(tether.tensionEstimate) ? tether.tensionEstimate
+    : (tether && tether.strain);
+  const envelope = Number.isFinite(reading) ? Math.max(0, reading) : 0;
+  // Saves written before tether.load existed degrade to the envelope read rather than reporting 0.
   const load = Number.isFinite(tether && tether.load)
     ? Math.max(0, Math.min(1, tether.load))
-    : Math.min(1, strain);
+    : Math.min(1, envelope);
   const phase = (tether && tether.phase) || 'slack';
   const automaticBreakAllowed = tether && tether.automaticBreakAllowed === true;
   const operation = tether && tether.reeling
@@ -1477,23 +1482,23 @@ export function masslineTetherStatus(tether) {
         ? 'LINE CONTROL'
         : '';
   let status;
-  if (automaticBreakAllowed && strain > 0.85) status = 'CRITICAL';
-  else if (automaticBreakAllowed && strain > 0.6) status = 'STRAINED';
+  if (automaticBreakAllowed && envelope > 0.85) status = 'CRITICAL';
+  else if (automaticBreakAllowed && envelope > 0.6) status = 'STRAINED';
   else if (tether && tether.kind === 'transverse_snare' && phase === 'deploying') status = 'DEPLOYING';
   else if (tether && tether.kind === 'transverse_snare' && phase === 'armed') status = 'ARMED';
   else if (tether && tether.kind === 'transverse_snare' && phase === 'caught') status = 'CAUGHT';
   else if (tether && tether.kind === 'twin_bridle'
-      && (phase === 'overload' || load > TETHER_STATUS_HIGH_LOAD || strain > 0.85)) status = 'HIGH LOAD';
+      && (phase === 'overload' || load > TETHER_STATUS_HIGH_LOAD || envelope > 0.85)) status = 'HIGH LOAD';
   else if (tether && tether.kind === 'twin_bridle') status = 'LINKED';
-  else if (phase === 'overload' || load > TETHER_STATUS_HIGH_LOAD || strain > 0.85) {
+  else if (phase === 'overload' || load > TETHER_STATUS_HIGH_LOAD || envelope > 0.85) {
     status = operation ? `${operation} · HIGH LOAD` : 'HIGH LOAD';
-  } else if (phase === 'loaded' || load > TETHER_STATUS_LOADED_LOAD || strain > 0.6) {
+  } else if (phase === 'loaded' || load > TETHER_STATUS_LOADED_LOAD || envelope > 0.6) {
     status = operation ? `${operation} · LOADED` : 'LOADED';
   } else status = operation || 'LOCKED';
   const headLabel = MASSLINE_HEAD_LABELS[tether && tether.headId] || '';
   return {
     text: headLabel ? `${headLabel} · ${status}` : status,
-    warn: automaticBreakAllowed && strain > 0.6,
+    warn: automaticBreakAllowed && envelope > 0.6,
   };
 }
 
