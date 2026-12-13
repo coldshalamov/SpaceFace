@@ -1,6 +1,6 @@
 import { isPlayerSaucer } from '../../data/saucer.js';
 import { FIELD_DEFS, fieldVolumeOf } from '../../data/fields.js';
-import { wellUsesVelocityTerm } from './fieldKernel.js';
+import { sampleFieldAcceleration, wellUsesVelocityTerm } from './fieldKernel.js';
 import { isAnchoredPhysicalBody, isPhysicalMissionBody } from '../physicalResponse.js';
 import { isDynamicPhysicsBodyEntity } from '../physicsAuthority.js';
 import { indexedTypeScan } from '../../world/livingWorldViews.js';
@@ -340,6 +340,39 @@ export function activeFieldSnapshot(state) {
   return (state && state.fields && Array.isArray(state.fields.snapshot)) ? state.fields.snapshot : EMPTY_SNAPSHOT;
 }
 export const EMPTY_SNAPSHOT = Object.freeze([]);
+
+// A recovered filament is a passive flow indicator. Sample the same body and
+// velocity law as the throw solver. A fork points to the weaker of two real
+// cross-current samples. Uniform flow gets a bearing but no promise of shelter.
+const filamentProfile = {}, accel = {}, offset = {};
+export function filamentCurrent(state, body, out = {}, sides = true) {
+  const flags = state?.story?.flags;
+  if (flags?.furnace_cable !== 'scanned' && flags?.cinder_filament !== true) return null;
+  const fields = activeFieldSnapshot(state);
+  if (!fields.length || !body?.pos || body.alive === false || state.run?.kind === 'survival') return null;
+  const profile = fieldBodyProfile(body, state, filamentProfile);
+  const vel = fieldVelocityTermApplies(body, profile) ? body.vel : null;
+  const time = state.simTime || 0;
+  sampleFieldAcceleration(body.pos, vel, fields, time, profile, accel);
+  const magnitude = Math.hypot(accel.ax, accel.az);
+  if (!(magnitude > 0.5)) return null;
+  out.x = accel.ax / magnitude;
+  out.z = accel.az / magnitude;
+  out.side = 0;
+  if (!sides) return out;
+  const span = Math.max(42, (body.radius || 0) * 2);
+  let first;
+  for (let side = -1; side <= 1; side += 2) {
+    offset.x = body.pos.x - out.z * side * span;
+    offset.z = body.pos.z + out.x * side * span;
+    sampleFieldAcceleration(offset, vel, fields, time, profile, accel);
+    const force = Math.hypot(accel.ax, accel.az);
+    if (side < 0) first = force;
+    else if (Math.min(first, force) < magnitude * 0.8 && Math.abs(first - force) > magnitude * 0.02)
+      out.side = force < first ? 1 : -1;
+  }
+  return out;
+}
 
 export function gooStatus(state, entity) {
   if (!entity || !state || !state.combat || !state.combat.entities) return null;

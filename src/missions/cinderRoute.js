@@ -1,6 +1,8 @@
 // Book 2's finite Cinder squad. Missions remembers evidence/slots; aftermathWrecks alone
 // owns hull pose, damage, custody, materialization and retirement. Never pin or mint a wreck.
 import { isPlayerWanted } from '../systems/heat.js';
+import { filamentCurrent } from '../core/fields/fieldReadModel.js';
+import { playerBearingLetter } from '../core/playerCompass.js';
 import { pluralWord } from '../core/numberFormat.js';
 import { ROOK_BOOTH } from '../data/rook.js';
 import { rookReceivingBrakeReadout } from '../systems/rookReceivingBrake.js';
@@ -343,7 +345,35 @@ export function cinderTowHandling(state, hull) {
   };
 }
 
+// A pilot who missed the hot pod can recognise its tissue on the marked
+// wreck. The observation survives departure. Current and shelter never do.
+export function scanCinderFilament(state, pulse) {
+  const flags = state.story?.flags;
+  if (!flags || flags.cinder_filament || state.world?.currentSectorId !== ROOK_BOOTH.sectorId
+    || state.mode !== 'flight' || state.ui?.docked || state.run?.kind === 'survival'
+    || pulse.scannerId !== state.playerId || !(pulse.radius > 0)) return false;
+  const m = state.missions?.active?.find(authoredCinderRoute);
+  const pilot = state.entities.get(state.playerId);
+  if (!m || !pilot?.alive || !pilot.pos || pilot.occupantGeneration == null
+    || pulse.scannerGeneration !== pilot.occupantGeneration) return false;
+  for (const ref of marks(m)) {
+    const wreck = markBody(state, ref.markerId);
+    if (!isCinderObjectiveContact(m, wreck) || !canonicalCinderMarker(m, ref, findMarker(state, ref.markerId))
+      || !wreck.pos || Math.hypot(wreck.pos.x - pilot.pos.x, wreck.pos.z - pilot.pos.z) > pulse.radius) continue;
+    flags.cinder_filament = true;
+    return true;
+  }
+  return false;
+}
+
 function cinderIntakeReason(state, hull) {
+  const flow = filamentCurrent(state, hull);
+  const direction = flow ? `Current ${playerBearingLetter(flow.x, flow.z)}${flow.side
+    ? ' · shelter ' + playerBearingLetter(-flow.z * flow.side, flow.x * flow.side) : ''}. ` : '';
+  return direction + cinderDeliveryAdvice(state, hull);
+}
+
+function cinderDeliveryAdvice(state, hull) {
   const wanted = isPlayerWanted(state);
   const refusal = 'ROOK REFUSES WHILE WANTED. Preserve this hull and resolve your status through the law. Quiet Line payment is not Rook proof.';
   const instruction = wanted ? refusal : 'Hull inside the 100-WU ring at no more than 8 WU/s. Clearance and tow can finish in either order.';

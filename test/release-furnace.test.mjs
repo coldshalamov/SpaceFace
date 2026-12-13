@@ -1,7 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pendingYawImpulse } from '../src/core/physicsAuthority.js';
+import { filamentCurrent } from '../src/core/fields/fieldReadModel.js';
+import { normalizeField } from '../src/core/fields/fieldKernel.js';
+import { CINDER_SLUICE_FIELD, cinderSluicePhase } from '../src/data/environmentalMachinery.js';
 import { shift } from './helpers/furnace-shift.mjs';
+
+test('the scanned filament follows the actual flow, indicates the weak flank, then goes slack', t => {
+  const h = shift(t);
+  h.move(0, 195);
+  const pod = h.pod(0);
+  const { dir } = CINDER_SLUICE_FIELD;
+  const center = { x: pod.pos.x - 180 * dir.x + 54 * dir.z, z: pod.pos.z - 180 * dir.z - 54 * dir.x };
+  const field = normalizeField({ ...CINDER_SLUICE_FIELD, center });
+  h.state.fields = { snapshot: [field] };
+  assert.equal(filamentCurrent(h.state, pod), null);
+  h.scan();
+  h.move(0, 195);
+  const flow = filamentCurrent(h.state, pod);
+  assert.ok(flow && flow.side === 1);
+  assert.ok(Math.abs(h.cables()[0].rot - Math.atan2(flow.z, flow.x)) < 1e-6);
+  field.center.x -= 108 * dir.z;
+  field.center.z += 108 * dir.x;
+  assert.equal(filamentCurrent(h.state, pod).side, -1);
+  const calm = Array.from({length: 60}, (_, s) => cinderSluicePhase(null, s)).find(p => p.phase === 'calm');
+  field.strength = calm.fieldStrength;
+  assert.equal(filamentCurrent(h.state, pod), null);
+  h.state.fields.snapshot = [];
+  assert.equal(filamentCurrent(h.state, pod), null);
+});
 
 test('the first disposal lot flinches once in furnace heat, then a real scan can identify living tissue', t => {
   const h = shift(t);

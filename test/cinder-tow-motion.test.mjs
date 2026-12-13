@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { handleAlienEcologyEvent } from '../src/systems/alienEcology.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity, stampOccupantGeneration } from '../src/core/entity.js';
@@ -68,6 +70,22 @@ function swing(h, pos = {x:PAD.x-800,z:PAD.z}) {
   h.player.vel={x:0,z:0};h.hull.vel={x:0,z:50};
 }
 function sceneLines(h) {const lines=[];h.bus.on('comms:popup',p=>{if(p.id.startsWith('cinder_receiving_'))lines.push(p);});return lines;}
+
+test('only a live scan in reach of a marked Cinder hull teaches the filament', () => {
+  const h = fixture(), { state, player, hull } = h;
+  h._toGlobal = sectorLocalToGlobalForSector;
+  const pulse = { source: 'player-scanner', pos: player.pos, scannerId: player.id,
+    scannerGeneration: player.occupantGeneration, radius: 120 };
+  const scan = generation => handleAlienEcologyEvent(h, 'scan:pulse', { ...pulse, scannerGeneration: generation });
+  player.pos.x = hull.pos.x + 1800;
+  scan(player.occupantGeneration);
+  assert.ok(!state.story.flags.cinder_filament);
+  Object.assign(player.pos, hull.pos);
+  scan(player.occupantGeneration + 1);
+  assert.ok(!state.story.flags.cinder_filament);
+  scan(player.occupantGeneration);
+  assert.equal(state.story.flags.cinder_filament, true);
+});
 
 test('readout separates absolute hull speed, tug speed and real center-line relative sideways motion',()=>{
  const h=fixture();swing(h);assert.deepEqual(cinderTowMotion(h.state,h.hull),{hullSpeed:50,tugSpeed:0,radialRelativeSpeed:0,swingSpeed:50});

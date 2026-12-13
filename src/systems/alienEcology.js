@@ -76,6 +76,7 @@ import { shepherdFieldAt } from './precursorMachines.js';
 import { insertDressingRow, dropDressingRow, markDressingRowPoseDirty } from '../world/dressingTable.js';
 import { markAuxRowDirty } from '../world/auxRowJournal.js';
 import { captureClosedRefineryProps, reconcileClosedRefineryProps, registerClosedRefineryProp } from './closedRefineryProps.js';
+import { scanCinderFilament } from '../missions/cinderRoute.js';
 import { scanFurnaceCable } from '../missions/furnaceWorksiteRuntime.js';
 import { materializePlayerHullEcho, handlePlayerHullEchoEvent, tickPlayerHullEcho,
   playerHullEchoReadout } from '../world/playerHullEcho.js';
@@ -1503,6 +1504,12 @@ export function handleAlienEcologyEvent(world, type, payload) {
       const radius = Math.max(0, Number(payload.radius) || 0);
       let count = 0;
       const ae = ensureAlienEcologyState(state);
+      if (scanCinderFilament(state, payload)) {
+        const fact = 'Living thread in the Wasp’s seams. On a tow the long tip follows the current. The fork points to a weaker pull.';
+        recordContaminationKnowledge(state, state.world.currentSectorId, fact);
+        world.bus.emit('comms:popup', { id: 'cinder_filament', sender: 'FIELD NOTES',
+          category: 'story', ttl: 8, persist: true, text: fact });
+      }
       if (scanFurnaceCable(state, payload)) {
         const fact = 'The dead hauler’s cable is living alien tissue. The filament contracts in furnace heat.';
         recordContaminationKnowledge(state, state.world.currentSectorId, fact);

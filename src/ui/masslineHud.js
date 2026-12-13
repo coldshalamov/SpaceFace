@@ -26,6 +26,7 @@ import { ensureStyle } from './kit/style.js';
 import { setAttr, setClass, setCssVar, setStyle, setText } from './kit/bind.js';
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
+import { filamentCurrent } from '../core/fields/fieldReadModel.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import {
@@ -194,13 +195,13 @@ function isQuickThrowVerdict(state, verdict) {
 }
 // Every renderer reusing this slot clears the previous acquisition or verdict style.
 const VERDICT_GRADE_CLASSES = Object.freeze(['razor', 'clean', 'good', 'messy', 'break']);
-function resetPreviewStyles(dom, readyDetonator = false, visorLatch = false) {
+function resetPreviewStyles(dom, readyDetonator = false, visorLatch = false, cue = '') {
   if (!dom) return;
   setClass(dom.previewEl, 'ml2-ready-detonator', readyDetonator);
   setClass(dom.previewEl, 'ml2-visor-latch', visorLatch);
   setClass(dom.previewSvg, 'ml2-latch-leader', visorLatch);
   setClass(dom.previewMark, 'ml2-visor-latch-pin', visorLatch);
-  setAttr(dom.previewEl, 'data-tether-cue', '');
+  setAttr(dom.previewEl, 'data-tether-cue', cue);
   setClass(dom.previewEl, 'ml2-preview-verdict', false);
   for (const g of VERDICT_GRADE_CLASSES) {
     setClass(dom.previewEl, `ml2-verdict-${g}`, false);
@@ -1022,6 +1023,33 @@ export function masslineHudInputsUnchanged(state, player) {
   return hudFieldsUnchanged(state, 'masslineHud', writeMasslineHudFields, player);
 }
 
+// An earned cue that rides the drawn load, even on the quiet flight glass.
+// The long spine follows acceleration. The short barb opens toward cover.
+const currentScratch = {};
+function paintFilament(dom, state, w2s) {
+  const line = state.player?.tether;
+  const known = state.story?.flags;
+  const body = line?.active && (known?.cinder_filament || known?.furnace_cable === 'scanned')
+    && state.fields?.snapshot?.length && drawnBodyForId(state, line.targetId);
+  const flow = body && filamentCurrent(state, body, currentScratch);
+  if (flow) {
+    const { x, z } = body.pos, r = Math.max(8, body.radius || 0);
+    const start = projectWorld(w2s, x, z);
+    const sx = start?.x, sy = start?.y;
+    const end = projectWorld(w2s, x + flow.x * r, z + flow.z * r);
+    const dx = end?.x - sx, dy = end?.y - sy, len = Math.hypot(dx, dy);
+    if (Number.isFinite(len) && len > 0) {
+      const distance = Math.max(14, len + 4) / len;
+      const tx = Math.round(sx + dx * distance), ty = Math.round(sy + dy * distance);
+      setStyle(dom.filament, 'transform', `translate3d(${tx}px,${ty}px,0) rotate(${Math.atan2(dy, dx)}rad) scaleY(${flow.side || 1})`);
+      setStyle(dom.fork, 'display', flow.side ? 'block' : 'none');
+      setStyle(dom.filament, 'display', 'block');
+      return;
+    }
+  }
+  setStyle(dom.filament, 'display', 'none');
+}
+
 export const masslineHud = {
   id: 'masslineHud',
   name: 'masslineHud',
@@ -1257,6 +1285,7 @@ export const masslineHud = {
     if (typeof w2s !== 'function' || !player || !player.alive) { this._hideAll(); return; }
 
     const ml2 = state.massline2 || EMPTY_HUD_OBJECT;
+    paintFilament(dom, state, w2s);
     // Winch heat can change while the other HUD mirrors remain byte-for-byte quiet.
     // The readout reads viewport size (forced layout) and follows the hull; 30 Hz is
     // visually identical and halves that layout flush. Hidden-to-shown transitions still
@@ -1596,7 +1625,7 @@ export const masslineHud = {
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     if (pointUnderHud(screen.x, screen.y, liveObstacles, 16)) return this._hideAcquisitionPreview(dom);
     const text = read.text;
-    resetPreviewStyles(dom);
+    resetPreviewStyles(dom, false, false, read.phase);
     const placed = placeHudBracketWords(this, dom.previewEl, text, { x: screen.x, y: screen.y }, player, w2s,
       { w: viewportExtent('innerWidth', 'clientWidth', 1440), h: viewportExtent('innerHeight', 'clientHeight', 900) },
       liveObstacles, false, held);
@@ -1609,7 +1638,6 @@ export const masslineHud = {
     setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'data-bracket-state', 'CAN');
     setAttr(dom.previewEl, 'data-throw-cue', '1');
-    setAttr(dom.previewEl, 'data-tether-cue', read.phase);
     setAttr(dom.previewEl, 'data-window', read.windowOpen ? '1' : '0');
     setAttr(dom.previewEl, 'aria-label', read.ariaLabel);
   },
@@ -1763,7 +1791,7 @@ export const masslineHud = {
     const displayGrade = thrown ? 'good' : grade;
     const text = releaseVerdictCopy(thrown ? { ...verdict, quickThrow: true } : verdict,
       { plain: isAdventureFlight(state) || isSwarmGlass(state) });
-    resetPreviewStyles(dom);
+    resetPreviewStyles(dom, false, false, verdict.severed === true ? 'cut-free' : '');
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
     const placed = placeHudBracketWords(this, dom.previewEl, text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
@@ -1785,7 +1813,6 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(placed.x)}px, ${Math.round(placed.y)}px, 0)`);
     setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'data-bracket-state', 'verdict');
-    setAttr(dom.previewEl, 'data-tether-cue', verdict.severed === true ? 'cut-free' : '');
     setAttr(dom.previewEl, 'aria-label', verdict.severed === true ? 'Line cut.' : text);
     setAttr(dom.previewEl, 'data-receipt-id', '');
     setAttr(dom.previewEl, 'data-target-id', String(verdict.targetId ?? ''));
@@ -2377,6 +2404,7 @@ export const masslineHud = {
     this._lineStrainReadout?.hide();
     const dom = this._dom;
     if (!dom) return;
+    setStyle(dom.filament, 'display', 'none');
     // Visibility gates are outside the normal signature (there is no player/projection payload to
     // hash there). Forget the last visible signature so re-entering flight repaints a recreated or
     // previously hidden tree even when the underlying values happen to be unchanged.
@@ -2416,6 +2444,22 @@ export const masslineHud = {
     const root = document.createElement('div');
     root.id = 'sf-ml2';
     if (this._lean) root.className = 'ml2-lean';
+
+    const svg = 'http://www.w3.org/2000/svg';
+    const filament = document.createElementNS(svg, 'svg');
+    filament.setAttribute('aria-hidden', 'true');
+    filament.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:1px;overflow:visible;transform-origin:0 0;display:none';
+    const spine = document.createElementNS(svg, 'path'), fork = document.createElementNS(svg, 'path');
+    spine.setAttribute('d', 'M0 0Q6 -5 13 -2L21 -1L17 -5L30 0L17 5L21 1L12 1Q7 -2 0 2Z');
+    fork.setAttribute('d', 'M4 1Q10 4 7 12L4 9L7 20L14 10L10 12Q13 4 9 0Z');
+    for (const path of [spine, fork]) {
+      path.setAttribute('stroke', '#0b1924');
+      path.setAttribute('stroke-width', '2.5');
+      path.setAttribute('paint-order', 'stroke');
+      path.setAttribute('fill', path === spine ? '#83ffe0' : '#f8d390');
+      filament.appendChild(path);
+    }
+    root.appendChild(filament);
 
     // Remote-head previews show the proposed cable. Ready acquisition uses the same surface
     // for a short label leader from the body to its flight caption.
@@ -2587,7 +2631,7 @@ export const masslineHud = {
     this._lineStrainReadout?.destroy();
     this._lineStrainReadout = createLineStrainReadout(root);
     this._dom = {
-      root, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
+      root, filament, fork, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
       ghostSvg, ghostPath,
       throwEl, throwLabel, selfEl, selfLabel, ringSvg, ringCircle,
       orbitSvg, orbitCircle,

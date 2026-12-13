@@ -1,4 +1,5 @@
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
+import { filamentCurrent } from '../core/fields/fieldReadModel.js';
 import { FURNACE_INTAKE } from '../data/furnace.js';
 import { furnaceCableLabel } from '../story/campaign47a/campaignReceipts.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
@@ -57,7 +58,8 @@ export function warmFurnaceCable(owner, pod, dx, dz) {
   if (flags.furnace_cable === 'warm') pod.data.scanLabel = 'CR-FEED 1/3 — moving cable · pulse scan';
   if (flags.furnace_cable === 'scanned') pod.data.scanLabel = 'CR-FEED 1/3 — living filament';
   const lift = cable.flinchedAt == null ? 0 : Math.max(0, 1 - (state.simTime - cable.flinchedAt) / 0.8);
-  const angle = (pod.rot || 0) + lift * 1.6;
+  const flow = filamentCurrent(state, pod, cable.flow ??= {}, false);
+  const angle = flow ? Math.atan2(flow.z, flow.x) : (pod.rot || 0) + lift * 1.6;
   const reach = pod.radius * (0.8 + lift * 0.7);
   const x = pod.pos.x + Math.cos(angle) * reach, z = pod.pos.z + Math.sin(angle) * reach;
   const { row } = cable;
