@@ -15,10 +15,10 @@ npm run check:atlas-integrity
 
 Green means the place arrived. Red names the id, the file, and what is wrong with it.
 
-> **Authority.** This document describes the *path*. The architecture behind it is
-> `design/program/atlas/01_DECISIONS.md` (D2: the Atlas is a derived read model plus a validator —
-> never a registry). The record shapes are owned by `src/core/atlasIndex.js`. Where this file and
-> those disagree, they win and this file is stale — say so rather than editing them to match.
+> **Authority.** This document describes the *path*. The architecture behind it: the Atlas is a
+> derived read model plus a validator — never a registry. The record shapes are owned by
+> `src/core/atlasIndex.js`. Where this file and `src/core/atlasIndex.js` disagree, it wins and
+> this file is stale — say so rather than editing them to match.
 
 ---
 

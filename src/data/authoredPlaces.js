@@ -7,8 +7,8 @@
 // author the record here, append it through `appendAuthoredZones`, and the derived Atlas picks it up
 // with no further wiring.
 //
-// WHAT THIS FILE IS NOT. It is NOT a second registry and NOT an "atlas data file" (rejected by
-// design/program/atlas/01_DECISIONS.md D9.1). Nothing here carries a global coordinate, a discovery
+// WHAT THIS FILE IS NOT. It is NOT a second registry and NOT an "atlas data file". Nothing here
+// carries a global coordinate, a discovery
 // state, or an atlas node id. These are ordinary authored sector-local zone records in the ordinary
 // zone schema — the same shape `sectorZones.js` already uses — merged into the same `SECTOR_ZONES`
 // map that has always been the authored source. The Atlas derives from that map exactly as before.
@@ -28,7 +28,7 @@
  *
  *  * SECTOR. `sector_tethys_junction` has global origin (12288, 8192). A place authored in Helios
  *    Prime proves nothing about frame handling, because Helios' origin IS (0,0) — that is precisely
- *    why the original projection defect survived (see 01_DECISIONS.md D2.1 and ledger RC-1). Both
+ *    why the original projection defect survived (see ledger RC-1). Both
  *    components of this record's sector-local centre are nonzero AND negative, so a conversion that
  *    drops the origin, or that adds it with the wrong sign, lands somewhere provably wrong.
  *      sector-local (-2050, -1370)  ->  global (10238, 6822)

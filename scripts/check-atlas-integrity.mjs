@@ -1,9 +1,5 @@
 // Atlas integrity gate — the validated path for adding a new place.
 //
-// Authority: design/program/atlas/00_COMMON_CONTEXT.md
-//   "Adding a new planet, station, sector, corridor, environmental region, or mission destination
-//    must have an obvious, validated path into the Atlas."
-//
 // Author a station/gate/POI/zone in src/data/sectors.js (anchor in src/data/sectorAnchors.js) or
 // src/data/sectorZones.js, run this gate, and it tells you whether the place actually landed in the
 // derived read model with a resolvable sector, a round-tripping anchor, and a unique id.
