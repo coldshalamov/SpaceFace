@@ -646,11 +646,14 @@ function objectiveFor(tactic, role, focus, objective, tether, perception, assign
 
 function allocateCombatTargets(squad, tactic, contacts, focus, targetSwitchMargin = 0.08) {
   if (!['swarm_pincer', 'standoff_focus', 'contain_and_disable'].includes(tactic)) return null;
+  // mergeContacts has emptied its map and produced one ship per identity.
+  const byId = squad.contactMergeScratch;
   const targets = squad.hostileTargetsScratch;
   targets.length = 0;
   for (const contact of contacts) {
     if (contact.kind !== ContactKind.SHIP || contact.alive === false || contact.hostileVotes <= contact.friendlyVotes) continue;
     targets.push(contact);
+    byId.set(contact.id, contact);
   }
   const focusTheSoft = Boolean(squad.composition && squad.composition.twist === 'focus_the_soft');
   targets.sort((a, b) => {
@@ -673,10 +676,10 @@ function allocateCombatTargets(squad, tactic, contacts, focus, targetSwitchMargi
   const loads = squad.targetLoadScratch;
   assignments.clear();
   loads.clear();
-  for (const member of squad.members) assignments.set(member.id, null);
   const members = squad.assignmentMembersScratch;
   members.length = 0;
   for (const member of squad.members) {
+    assignments.set(member.id, null);
     const role = squad.roles.get(member.id);
     if (role === SquadRole.LEADER || role === SquadRole.STRIKER || role === SquadRole.SUPPORT) members.push(member);
   }
@@ -696,18 +699,16 @@ function allocateCombatTargets(squad, tactic, contacts, focus, targetSwitchMargi
 
   const lastAssigned = squad.lastAssignedTargets;
   const priorityMargin = (targetSwitchMargin ?? 0.08) * 4;
+  // Loads only increase, so the first non-full target never moves backwards.
+  let cursor = 0;
   for (const member of members) {
-    let topAvailable = null;
-    for (const target of targets) {
-      const load = loads.get(target.id) || 0;
-      if (load >= attackerCapacity(target)) continue;
-      topAvailable = target;
-      break;
-    }
+    while (cursor < targets.length
+      && (loads.get(targets[cursor].id) || 0) >= attackerCapacity(targets[cursor])) cursor++;
+    const topAvailable = cursor < targets.length ? targets[cursor] : null;
     let assigned = topAvailable;
     const prevId = lastAssigned ? lastAssigned.get(member.id) : null;
     if (prevId != null && topAvailable && topAvailable.id !== prevId) {
-      const prev = targets.find((target) => target.id === prevId) || null;
+      const prev = byId.get(prevId);
       if (
         prev
         && (loads.get(prev.id) || 0) < attackerCapacity(prev)
@@ -725,6 +726,7 @@ function allocateCombatTargets(squad, tactic, contacts, focus, targetSwitchMargi
       lastAssigned.set(member.id, assigned ? assigned.id : null);
     }
   }
+  byId.clear();
   return assignments;
 }
 
