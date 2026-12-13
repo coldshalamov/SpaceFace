@@ -11,6 +11,8 @@
 //      including a sector change in the middle of the pass.
 // The anchor-station plants answer their per-tick station lookup from a cached stations-lane
 // query; 3. pins that answer to the old full scan through random lane histories.
+// A declared plant's leaving cleanup lives in its sector:exit listener, never in the skipped
+// guard; the travel test drives that through the runtime hub with world.js's exit payload.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,6 +22,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { plantStationById } from '../src/systems/plantEntityViews.js';
+import { anselsDishPlant, ANSELS_DISH_TUNING } from '../src/systems/plants/anselsDish.js';
+import { twoRopesPlant, TWO_ROPES_TUNING } from '../src/systems/plants/twoRopes.js';
 import { createPl106PartsSled, PARTS_SLED_TUNING } from '../src/systems/plants/pl106PartsSled.js';
 import { createPl107EmptySlot, EMPTY_SLOT_TUNING } from '../src/systems/plants/pl107EmptySlot.js';
 import { createPl128TheSurge, SURGE_TUNING } from '../src/systems/plants/pl128TheSurge.js';
@@ -236,6 +240,97 @@ test('the runtime walks the flight door filtered by sector, one hashed slot per 
     assert.deepEqual(calls.map((p) => p.name), swarm.map((p) => p.name), 'swarm door is unfiltered');
   } finally {
     for (const [plant, fn] of originals) plant.update = fn;
+    rt.destroy();
+  }
+});
+
+// ---- leaving a sector: the exit listener owns the cleanup ------------------------------
+
+test('Ansel\'s dish and Colm\'s winch leave with their sector on sector:exit, are not called elsewhere, and come back on return', () => {
+  const bus = createBus();
+  const state = {
+    mode: 'flight', tick: 1, simTime: 185, playerId: 1, run: null, // 185 s: the galley night
+    world: { currentSectorId: 'sector_helios_prime' },
+    entities: new Map(), entityList: [], meta: { seed: 7 },
+  };
+  let nextId = 100;
+  const add = (e) => { state.entities.set(e.id, e); state.entityList.push(e); return e; };
+  const remove = (id) => {
+    const e = state.entities.get(id);
+    if (!e) return false;
+    state.entities.delete(id);
+    state.entityList.splice(state.entityList.indexOf(e), 1);
+    e.alive = false;
+    return true;
+  };
+  add({ id: 1, type: 'ship', alive: true, pos: { x: 90000, z: 90000 }, vel: { x: 0, z: 0 }, data: {} });
+  add({ id: 2, type: 'station', alive: true, size: 'M', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    data: { stationId: ANSELS_DISH_TUNING.stationId, dockRadius: 72 } });
+  add({ id: 3, type: 'beacon', alive: true, pos: { x: 40000, z: 0 }, vel: { x: 0, z: 0 },
+    data: { poiId: TWO_ROPES_TUNING.poiId } });
+  const real = {
+    spawnEntity: (spec) => add({ ...spec, id: nextId++, alive: true, pos: { ...(spec.pos || { x: 0, z: 0 }) },
+      vel: { ...(spec.vel || { x: 0, z: 0 }) }, data: { ...(spec.data || {}) } }),
+    removeEntity: remove,
+    despawnEntity: remove,
+  };
+  const helpers = new Proxy(real, { get: (t, k) => (k in t ? t[k] : () => undefined) });
+  const rt = Object.create(plantsRuntime);
+  rt.init({ state, bus, helpers });
+  const calls = { dish: 0, ropes: 0 };
+  const dishUpdate = anselsDishPlant.update;
+  const ropesUpdate = twoRopesPlant.update;
+  anselsDishPlant.update = function countedDish(...args) { calls.dish++; return dishUpdate.apply(this, args); };
+  twoRopesPlant.update = function countedRopes(...args) { calls.ropes++; return ropesUpdate.apply(this, args); };
+  const run = () => {
+    calls.dish = 0;
+    calls.ropes = 0;
+    for (let i = 0; i < FLIGHT_PLANT_STRIDE * 2; i++) {
+      state.tick += 1;
+      state.simTime += DT;
+      rt.update(DT, state);
+    }
+  };
+  // The sector change exactly as world.enterSector makes it: sector:exit for the old sector,
+  // then the new currentSectorId.
+  const travel = (to) => {
+    bus.emit('sector:exit', { sectorId: state.world.currentSectorId, continuous: false, noTeleport: false });
+    state.world.currentSectorId = to;
+  };
+  const live = (flag) => state.entityList.filter((e) => e.data && e.data[flag] === true);
+  const kind = (k) => state.entityList.filter((e) => e.data && e.data.storyPropKind === k);
+  try {
+    run();
+    assert.ok(calls.dish > 0, 'Helios calls the dish plant');
+    assert.equal(calls.ropes, 0, 'Helios never calls the Proteus winch');
+    const sill = live('plantsPl273Sill')[0];
+    assert.ok(sill, 'the sill stands in Helios');
+    assert.equal(live('plantsPl273Bell').length, 1, 'the bell stands by the sill');
+    assert.equal(live('plantsPl273Dish').length, 1, 'the night dish is on the sill');
+
+    travel(TWO_ROPES_TUNING.sectorId);
+    assert.equal(live('plantsPl273Sill').length + live('plantsPl273Bell').length + live('plantsPl273Dish').length, 0,
+      'sector:exit takes the sill, bell and dish away with you');
+    run();
+    assert.equal(calls.dish, 0, 'out of Helios the dish plant is not called');
+    assert.ok(calls.ropes > 0, 'the Well calls the winch plant');
+    assert.equal(kind('colm_winch').length, 1, 'Deep Colm’s winch is in the Well');
+    assert.equal(kind('colm_catch').length, 1, 'his catch is in the Well');
+
+    travel('sector_ceres_belt');
+    assert.equal(kind('colm_winch').length + kind('colm_catch').length, 0, 'sector:exit takes the winch and catch away');
+    run();
+    assert.equal(calls.dish + calls.ropes, 0, 'elsewhere neither plant is called');
+
+    travel('sector_helios_prime');
+    run();
+    const back = live('plantsPl273Sill');
+    assert.equal(back.length, 1, 'coming back to Helios rebuilds the sill');
+    assert.notEqual(back[0].id, sill.id, 'a fresh sill, not a stale id');
+    assert.equal(live('plantsPl273Dish').length, 1, 'and the night dish is set out again');
+  } finally {
+    anselsDishPlant.update = dishUpdate;
+    twoRopesPlant.update = ropesUpdate;
     rt.destroy();
   }
 });

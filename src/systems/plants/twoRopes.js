@@ -51,6 +51,9 @@ export function wellPullDir(fromPos, wellPos) {
 
 export const twoRopesPlant = {
   modes: ['flight'],
+  // The one sector the winch plays in: update()'s opening guard and the runtime's sector
+  // activation list both read it. Leaving the Well is cleaned up by the sector:exit listener.
+  sectors: Object.freeze([TWO_ROPES_TUNING.sectorId]),
   name: 'plants138',
 
   init(ctx) {
@@ -81,12 +84,12 @@ export const twoRopesPlant = {
     on('game:newGame', () => { this._cleanup(); this._quietUntil = 0; this._hailedFirst = false; });
   },
 
-  update(dt) {
-    const s = this.state;
+  update(dt, state) {
+    const s = state || this.state;
     if (s && s.mode && s.mode !== 'flight') return;
     if (!s || !this.bus) return;
     if ((s.world && s.world.currentSectorId) !== TWO_ROPES_TUNING.sectorId) return;
-    const anchor = this._poi() || this._station();
+    const anchor = this._poi(s) || this._station(s);
     if (!anchor) return;
     this._ensureProps(anchor);
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
@@ -139,8 +142,7 @@ export const twoRopesPlant = {
 
   // ---- internals ----
 
-  _poi() {
-    const s = this.state;
+  _poi(s = this.state) {
     const list = Array.isArray(s.entityList) ? s.entityList : [];
     for (const e of list) {
       if (e && e.alive !== false && e.data && e.data.poiId === TWO_ROPES_TUNING.poiId) return e;
@@ -153,8 +155,7 @@ export const twoRopesPlant = {
     return null;
   },
 
-  _station() {
-    const s = this.state;
+  _station(s = this.state) {
     const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
     const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
     for (const list of lists) {

@@ -78,6 +78,9 @@ export function sillPointFor(station, t = ANSELS_DISH_TUNING) {
 export function createAnselsDish() {
   return {
     name: 'plantsPl273',
+    // The one sector the sill stands in: update()'s opening guard and the runtime's sector
+    // activation list both read it.
+    sectors: Object.freeze([ANSELS_DISH_TUNING.sectorId]),
     init(ctx) {
       this.destroy();
       this.state = ctx.state;
@@ -315,7 +318,9 @@ export function createAnselsDish() {
     update(dt, state) {
       const s = state || this.state;
       if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== ANSELS_DISH_TUNING.sectorId) { this._drop(); return; }
+      // Leaving Helios is cleaned up where the leaving happens: the sector:exit listener
+      // drops the sill, bell and dish, and save:loaded / game:new drop the stale ids.
+      if (s.world?.currentSectorId !== ANSELS_DISH_TUNING.sectorId) return;
       const station = stationOf(s, ANSELS_DISH_TUNING.stationId);
       if (!station?.pos) { this._drop(); return; }
       const now = this._now();
