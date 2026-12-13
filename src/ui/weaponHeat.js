@@ -1,88 +1,54 @@
-// Aggregate weapon-instance heat for HUD vitals (not WANTED heat — see heat.js).
-// Matches FEATHER_BAND in src/systems/weapons.js (OVH-08b / W2-1).
-export const HEAT_AMBER_BAND = 0.6;
+import { FEATHER_BAND } from '../data/combatDefs.js';
 
-export function weaponHeatSummary(weapons, out = null, simTime = null) {
+export { FEATHER_BAND as HEAT_AMBER_BAND };
+
+// One mount pass for the gauge, its label and the optional six-slot strip.
+// A forced vent outlives the falling bar. Its timer takes priority over
+// the hottest unlocked gun, which still owns the aggregate percentage.
+export function weaponHeatSummary(weapons, out = null, simTime = null, slots = null) {
   const summary = out || {};
-  if (!Array.isArray(weapons) || !weapons.length) {
-    summary.frac = 0;
-    summary.pct = 0;
-    summary.amber = false;
-    summary.locked = false;
-    summary.overheated = false;
-    summary.lockedWeaponId = null;
-    summary.lockRemainingS = 0;
-    summary.armed = false;
-    return summary;
-  }
   const hasClock = Number.isFinite(simTime);
-  let maxFrac = 0;
-  let overheated = false;
-  let locked = false;
-  let lockedWeaponId = null;
-  let lockRemainingS = 0;
-  for (const w of weapons) {
+  let hottest = 0, hotIndex = -1, lockedIndex = -1, lockRemainingS = 0;
+  let mounted = 0, lockedCount = 0;
+  const n = Array.isArray(weapons) ? weapons.length : 0;
+  for (let i = 0; i < n; i++) {
+    const w = weapons[i];
     if (!w) continue;
-    const hMax = Number.isFinite(w.heatMax) ? w.heatMax : 100;
-    const hCur = w._heat || 0;
-    if (hMax > 0) {
-      const frac = hCur / hMax;
-      if (frac > maxFrac) maxFrac = frac;
-      if (hCur >= hMax) overheated = true;
+    const max = Number.isFinite(w.heatMax) ? w.heatMax : 100;
+    const raw = max > 0 ? (w._heat || 0) / max : 0;
+    const until = Number(w._lockUntil);
+    const remaining = hasClock && Number.isFinite(until) && until > simTime ? until - simTime : 0;
+    const locked = remaining > 0 || raw >= 1;
+    if (locked) lockedCount++;
+    if (remaining > lockRemainingS) { lockRemainingS = remaining; lockedIndex = i; }
+    if (raw > hottest) { hottest = raw; hotIndex = i; }
+    if (slots && mounted < 6) {
+      const slot = slots[mounted] ??= {};
+      slot.index = i;
+      slot.defId = w.defId || null;
+      slot.frac = Math.min(1, Math.max(0, raw));
+      slot.pct = Math.round(slot.frac * 100);
+      slot.amber = raw >= FEATHER_BAND;
+      slot.locked = locked;
+      slot.lockRemainingS = remaining;
     }
-    const lockUntil = Number(w._lockUntil);
-    if (hasClock && Number.isFinite(lockUntil) && simTime < lockUntil) {
-      locked = true;
-      const rem = lockUntil - simTime;
-      if (rem > lockRemainingS) {
-        lockRemainingS = rem;
-        lockedWeaponId = w.defId || null;
-      }
-    }
+    mounted++;
   }
-  const frac = maxFrac < 0 ? 0 : maxFrac > 1 ? 1 : maxFrac;
-  summary.frac = frac;
-  summary.pct = Math.round(frac * 100);
-  summary.amber = frac >= HEAT_AMBER_BAND;
-  summary.locked = locked || overheated;
-  summary.overheated = summary.locked;
-  summary.lockedWeaponId = lockedWeaponId;
+  if (slots) slots.length = Math.min(mounted, 6);
+  summary.frac = Math.min(1, hottest);
+  summary.pct = Math.round(summary.frac * 100);
+  summary.amber = hottest >= FEATHER_BAND;
+  summary.locked = summary.overheated = lockedCount > 0;
+  summary.lockedWeaponId = lockedIndex >= 0 ? weapons[lockedIndex].defId || null : null;
   summary.lockRemainingS = lockRemainingS;
-  summary.armed = true;
+  summary.armed = mounted > 0;
+  summary.partialLock = lockedCount > 0 && lockedCount < mounted;
+  summary.displayIndex = lockedIndex >= 0 ? lockedIndex : summary.amber ? hotIndex : -1;
   return summary;
 }
 
-/**
- * Per-mount heat descriptors for the cluster's per-gun strip — the exact arithmetic of
- * `weaponHeatSummary` (heatMax fallback 100, `_heat`, the shared amber band, `_lockUntil`
- * against simTime), per gun instead of aggregated. Up to 6 mounted slots. Pass `out` to reuse
- * one scratch array across frames: entries are mutated in place, never freshly allocated.
- */
 export function weaponHeatSlots(weapons, simTime = null, out = null) {
   const slots = out || [];
-  let count = 0;
-  if (Array.isArray(weapons)) {
-    const hasClock = Number.isFinite(simTime);
-    for (let i = 0; i < weapons.length && count < 6; i++) {
-      const w = weapons[i];
-      if (!w) continue;
-      const hMax = Number.isFinite(w.heatMax) ? w.heatMax : 100;
-      const hCur = w._heat || 0;
-      let frac = hMax > 0 ? hCur / hMax : 0;
-      if (frac < 0) frac = 0; else if (frac > 1) frac = 1;
-      const lockUntil = Number(w._lockUntil);
-      const locked = hasClock && Number.isFinite(lockUntil) && simTime < lockUntil;
-      const desc = slots[count] || (slots[count] = {});
-      desc.index = i;
-      desc.defId = w.defId || null;
-      desc.frac = frac;
-      desc.pct = Math.round(frac * 100);
-      desc.amber = frac >= HEAT_AMBER_BAND;
-      desc.locked = locked || (hMax > 0 && hCur >= hMax);
-      desc.lockRemainingS = locked ? lockUntil - simTime : 0;
-      count++;
-    }
-  }
-  slots.length = count;
+  weaponHeatSummary(weapons, null, simTime, slots);
   return slots;
 }

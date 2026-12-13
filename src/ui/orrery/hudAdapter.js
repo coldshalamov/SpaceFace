@@ -15,7 +15,7 @@
 //   ordnance            readRailModel(state, simTime)     (slots 1..9, states ready/armed/cooling/…)
 //   tether              masslineInstrumentReadout(tether) + the attached body's mass — for a
 //                       declared manifest, only the measurement the loaded rope earned
-import { HEAT_AMBER_BAND, weaponHeatSummary, weaponHeatSlots } from '../weaponHeat.js';
+import { weaponHeatSummary } from '../weaponHeat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { gamepadGlyphForAction, getPromptDevice } from '../bindings.js';
@@ -440,34 +440,7 @@ function gunDisplayName(w) {
   return null;
 }
 
-/**
- * The gun the heat row should name, or null when no gun is hot. A locked gun wins — it is the one
- * holding the trigger off — otherwise the hottest gun, and only once it is past the amber band the
- * gauge itself lights at. Heat is read with `weaponHeatSummary`'s arithmetic so the name and the
- * percentage can never disagree.
- */
-function hotGunDisplayName(weapons, simTime) {
-  if (!Array.isArray(weapons) || !weapons.length) return null;
-  const hasClock = Number.isFinite(simTime);
-  let lockedGun = null;
-  let lockedRemaining = -1;
-  let hotGun = null;
-  let hottest = 0;
-  for (const w of weapons) {
-    if (!w) continue;
-    const heatMax = Number.isFinite(w.heatMax) ? w.heatMax : 100;
-    const fraction = heatMax > 0 ? (w._heat || 0) / heatMax : 0;
-    const lockUntil = Number(w._lockUntil);
-    if (hasClock && Number.isFinite(lockUntil) && simTime < lockUntil) {
-      const remaining = lockUntil - simTime;
-      if (remaining > lockedRemaining) { lockedRemaining = remaining; lockedGun = w; }
-    }
-    if (fraction >= HEAT_AMBER_BAND && fraction > hottest) { hottest = fraction; hotGun = w; }
-  }
-  return gunDisplayName(lockedGun || hotGun);
-}
-
-/** The Cluster's model for this frame; only the caller's tracker and heat scratch are updated. */
+/** The Cluster's model. Only the caller's tracker and heat scratch are updated. */
 export function readClusterModel(state, p, { tracker = null, ordnance = null, bindings = null, speedMax = 0, weaponHeatScratch = null, weaponHeatSlotsScratch = null } = {}) {
   if (!p) return null;
   const drive = travelDriveOf(state);
@@ -483,7 +456,9 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
   }
   // W2-1 (OVH-08b): the clock goes in so the per-gun lock (`_lockUntil`) is part of the reading —
   // without it the gauge showed a locked gun as merely cooling.
-  const heat = weaponHeatSummary(p.data && p.data.weapons, weaponHeatScratch, finite(state && state.simTime, NaN));
+  const mounts = p.data?.weapons;
+  const heatSlots = weaponHeatSlotsScratch || [];
+  const heat = weaponHeatSummary(mounts, weaponHeatScratch, finite(state?.simTime, NaN), heatSlots);
   const player = (state && state.player) || {};
   const local = player.tether;
   const tether = local && local.active ? local : player.remoteMassline;
@@ -542,10 +517,9 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     heatOverheated: !!(heat && heat.overheated),
     heatLockRemainingS: finite(heat && heat.lockRemainingS),
     // The gun the heat row names while it is hot or locked, in player words. Null when nothing is hot.
-    heatWeaponName: hotGunDisplayName(p.data && p.data.weapons, finite(state && state.simTime, NaN)),
-    // Per-gun strip: same arithmetic as the summary, one descriptor per mounted gun. The scratch
-    // array is module-owned so a settled frame allocates nothing.
-    heatSlots: weaponHeatSlots(p.data && p.data.weapons, finite(state && state.simTime, NaN), weaponHeatSlotsScratch),
+    heatWeaponName: heat.displayIndex >= 0 ? gunDisplayName(mounts[heat.displayIndex]) : null,
+    heatPartialLock: heat.partialLock,
+    heatSlots,
     speed, speedRef: finite(clusterSpeedRef(p, state), 180), speedMax: finite(speedMax),
     boost: p.boost && p.boost.max > 0 ? Math.max(0, Math.min(1, p.boost.energy / p.boost.max)) : 0,
     boosting: !!(p.flags && p.flags.boosting),

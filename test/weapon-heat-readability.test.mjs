@@ -6,6 +6,43 @@ import { readFileSync } from 'node:fs';
 
 import { HEAT_AMBER_BAND, weaponHeatSummary } from '../src/ui/weaponHeat.js';
 import { resolveDryFireReadiness } from '../src/audio/audioSystem.js';
+import { createSimulation } from '../src/core/sim.js';
+import { weapons, PLAYER_GUN_LOCK_S } from '../src/systems/weapons.js';
+import { readClusterModel } from '../src/ui/orrery/hudAdapter.js';
+
+test('flight reads one venting gun and a feathered partner from the live player bank', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons] });
+  try {
+    const { state } = sim;
+    const pair = [{ defId: 'wpn_pulse_laser_s', _heat: 60, heatMax: 100 },
+      { defId: 'wpn_autocannon_m', _heat: 100, heatMax: 100 }];
+    const pilot = sim.spawn({ type: 'ship', team: 0, data: { weapons: pair } });
+    state.playerId = pilot.id;
+    state.mode = 'flight';
+    state.input.fire = false;
+    const system = sim.registry.get('weapons');
+    const scratch = { weaponHeatSlotsScratch: [], weaponHeatScratch: {} };
+    const model = () => readClusterModel(state, pilot, scratch);
+    system._tickVent(pilot, 1 / 60, state);
+    const warm = model();
+    assert.equal(warm.heatPartialLock, true);
+    assert.equal(warm.heatSlots[0].locked, false);
+    assert.ok(warm.heatSlots[0].frac < HEAT_AMBER_BAND);
+    assert.equal(warm.heatSlots[1].locked, true);
+    assert.equal(warm.heatLockRemainingS, PLAYER_GUN_LOCK_S);
+    for (let i = 1; i <= 73; i++) {
+      state.simTime = i / 60;
+      system._tickVent(pilot, 1 / 60, state);
+    }
+    const ready = model();
+    assert.equal(ready.heatLocked, false);
+    assert.equal(ready.heatPartialLock, false);
+    assert.equal(ready.heatSlots[0].frac, 0);
+    assert.equal(ready.heatSlots, warm.heatSlots);
+    assert.equal(ready.heatWeaponName, null);
+  } finally { sim.dispose(); }
+});
+
 
 test('OVH-08b: weaponHeatSummary exposes the 0.6 amber band and per-mount _lockUntil state', () => {
   assert.equal(HEAT_AMBER_BAND, 0.6);

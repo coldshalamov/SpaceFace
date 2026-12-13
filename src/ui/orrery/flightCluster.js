@@ -27,6 +27,7 @@ import { nextFlightDecision, NEXT_DECISION_CLASS } from './nextDecision.js';
 import { ringLegendText } from './ringLegend.js';
 import { arsenalIcon } from './arsenalGlyphs.js';
 import { createVisorReadouts } from './visorInstruments.js';
+import { HEAT_AMBER_BAND as HEAT_HOT_FRAC } from '../weaponHeat.js';
 import { dpIcon } from '../deckplate/icons.js';
 
 // Lean presentation (track D): each cluster publishes whether any socket is live (cooldown,
@@ -65,10 +66,6 @@ const NODE_R = 22;
 const STEP_KEY = 15;
 const STEP_NODE = 13;
 const CRESCENT_START = 35;
-// The sim's amber feather band (weapons.js FEATHER_BAND, mirrored as HEAT_AMBER_BAND in
-// ui/weaponHeat.js): the fraction at which a gun reads HOT. The heat row warms its tone here and
-// starts naming the gun here, so the two always agree about when a gun is hot.
-const HEAT_HOT_FRAC = 0.6;
 export const FLIGHT_CLUSTER_SIZE = Object.freeze({ width: W, height: H });
 
 /** The tether's weight word. The ORRERY layout prints it bare beside the tether; the visor layout
@@ -122,6 +119,7 @@ const CSS = `
 .orr-cluster__read .orr-value { font-size:15px; }
 .orr-cluster__heat-slots { display:flex; gap:3px; margin-top:1px; }
 .orr-cluster__heat-slot { position:relative; width:20px; height:3px; background:color-mix(in srgb, var(--dp-ink-dim, #5a6b78) 30%, transparent); border-radius:1px; overflow:hidden; }
+.orr-cluster__heat-slot::after { content:""; position:absolute; inset:0 auto 0 ${HEAT_HOT_FRAC * 100}%; width:1px; background:#ffcf75; box-shadow:1px 0 #291d18; }
 .orr-cluster__heat-slot-fill { position:absolute; left:0; top:0; bottom:0; width:0%; background:var(--dp-phos, #9fd8e8); }
 .orr-cluster__heat-slot[data-tone="amber"] .orr-cluster__heat-slot-fill { background:var(--dp-hand, #ffb84d); }
 .orr-cluster__heat-slot[data-tone="locked"] .orr-cluster__heat-slot-fill { background:var(--dp-danger, #ff5038); }
@@ -1093,7 +1091,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
       : (typeof d.heatWeaponName === 'string' ? d.heatWeaponName.trim() : '');
     heat.set(q1000(heatF));
     heat.setTone(heatToneKey);
-    setText(heatLabel, heatLocked ? 'Overheated' : heatGun || 'Heat');
+    const lockLabel = d.heatPartialLock ? 'Gun venting' : 'Overheated';
+    setText(heatLabel, heatLocked ? lockLabel : heatGun || 'Heat');
     setClass(heatLabel, 'is-naming-gun', heatLocked || !!heatGun);
     const heatPct = Math.round(heatF * 100);
     const heatLockSuffix = heatLocked && Number(d.heatLockRemainingS) > 0
@@ -1101,7 +1100,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const heatAutoSuffix = d.autoFire === true ? ' AUTO' : '';
     if (heatRoll) heatRoll.set(heatPct, heatLockSuffix + heatAutoSuffix);
     else setText(heatVal, `${heatPct}%${heatLockSuffix}${heatAutoSuffix}`);
-    readouts?.setHeat(heatF);
+    readouts?.setHeat(heatF, heatLocked);
     // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
     const heatSlotList = Array.isArray(d.heatSlots) ? d.heatSlots : EMPTY_LIST;
     if (heatSlotsMovedLean(heatSlotList)) {

@@ -23,7 +23,7 @@ import {
 // projectile:hit/combat:damage are owned by physics + combat.
 import { WEAPONS } from '../data/weapons.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
+import { DEFAULT_COMBAT_PROFILE_BY_TYPE, FEATHER_BAND } from '../data/combatDefs.js';
 import { swarmChainFireRateScale, swarmChainDamageScale, swarmRunOwnsLegendary } from './swarmChain.js';
 import {
   swarmModFireRateScale, swarmModHeatScale, swarmWeaponDamageScale,
@@ -245,7 +245,7 @@ const WEAPON_VENT_DUMP = 1.6 * WEAPON_RECHARGE_MULT;
 // gun sits in its amber band (>= FEATHER_BAND of heatMax) and that gun cools at once — it dumps
 // its heat in about FEATHER_DUMP_S. NPC mounts keep the ship-wide vent.
 export const PLAYER_GUN_LOCK_S = 1.2;
-export const FEATHER_BAND = 0.6;
+export { FEATHER_BAND };
 const FEATHER_DUMP_S = 0.35;
 
 function isMountLocked(w, now) {

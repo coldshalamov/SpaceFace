@@ -1,5 +1,6 @@
 import { shipConditionMarkup, updateShipCondition } from '../views/hullIntegrity.js';
 import { reducedMotion } from './motion.js';
+import { HEAT_AMBER_BAND } from '../weaponHeat.js';
 import { HUD_COMPACT_MAX_HEIGHT, HUD_COMPACT_TIGHT_MAX_HEIGHT } from '../hudSize.js';
 
 const STYLE_ID = 'sf-visor-instruments';
@@ -133,6 +134,11 @@ export const VISOR_INSTRUMENTS_CSS = `
   background:var(--dp-fin-well-bg, rgb(255 255 255 / .08));
   box-shadow:var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07)); }
 .orr-visor__reading[data-meter="heat"] .orr-visor__meter { height:10px; }
+.orr-visor__reading[data-meter="heat"] .orr-visor__meter::after {
+  content:""; position:absolute; inset:0 auto 0 ${HEAT_AMBER_BAND * 100}%; width:2px;
+  background:#ffcf75; box-shadow:0 0 0 1px #291d18;
+}
+.orr-visor__reading.is-hot[data-meter="heat"] .orr-visor__meter::after { background:#fff6de; }
 .orr-visor__reading[data-meter="hull"] .orr-visor__meter, .orr-visor__reading[data-meter="shield"] .orr-visor__meter { height:6px; margin-top:4px; }
 .orr-visor__meter-fill, .orr-visor__meter-ghost { position:absolute; inset:0; transform:translateX(-100%); }
 .orr-visor__meter-fill { box-sizing:border-box; border-right:2px solid var(--dp-fin-lead, rgb(255 255 255 / .85));
@@ -515,7 +521,7 @@ export function createVisorReadouts(dial, shipId, heatLabel, heatValue) {
   condition.querySelector('.sf-integrity__compact-readouts').appendChild(heat);
   root.append(dial, condition);
 
-  let heatShown = -1;
+  let heatShown = -1, glintPulse, ghostPulse, wasHot = false;
   const heatSeat = (p) => `translateX(${(p - 100).toFixed(1)}%)`;
 
   return {
@@ -523,23 +529,29 @@ export function createVisorReadouts(dial, shipId, heatLabel, heatValue) {
     updateCondition(entity, dt, motionReduced, flashReduced) {
       updateShipCondition(condition, entity, dt, motionReduced, flashReduced);
     },
-    setHeat(fraction) {
+    setHeat(fraction, locked = false) {
       const pct = Math.round(Math.max(0, Math.min(1, Number(fraction) || 0)) * 1000) / 10;
+      const hot = locked || fraction >= HEAT_AMBER_BAND;
+      if (hot !== wasHot) {
+        heat.classList.toggle('is-hot', hot);
+        wasHot = hot;
+      }
       if (heatShown === pct) return;
       const from = heatShown;
       heatShown = pct;
       fill.style.transform = heatSeat(pct);
       if (from >= 0 && !reducedMotion() && typeof fill.animate === 'function') {
-        glint.animate([{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' });
-        if (from - pct > 1) {
-          ghost.animate([
+        if (pct > from && glintPulse?.playState !== 'running') {
+          glintPulse = glint.animate([{ opacity: 0 }, { opacity: 1, offset: .25 }, { opacity: 0 }], { duration: 260, easing: 'ease-out' });
+        }
+        if (from - pct > 1 && ghostPulse?.playState !== 'running') {
+          ghostPulse = ghost.animate([
             { transform: heatSeat(from), opacity: .9 },
             { transform: heatSeat(from), opacity: .8, offset: .3 },
             { transform: heatSeat(pct), opacity: 0 },
           ], { duration: 420, easing: 'cubic-bezier(.3, 0, .2, 1)' });
         }
       }
-      heat.classList.toggle('is-hot', fraction > .75);
     },
   };
 }

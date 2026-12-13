@@ -6,6 +6,9 @@ import { LAST_ARGUMENT_SUBSYSTEMS, LAST_ARGUMENT_COMBAT_PROFILE } from './lastAr
 
 export const COMBAT_SCHEMA_VERSION = 1;
 
+// Releasing the trigger above this fraction dumps heat before a forced vent.
+export const FEATHER_BAND = 0.6;
+
 // Passive fire spread reads these flags; direct weapon ignition is independent of them.
 // Cargo pods and pickups use their existing kind/payloadType rather than a second entity type.
 export const COMBAT_FLAMMABILITY = Object.freeze({
