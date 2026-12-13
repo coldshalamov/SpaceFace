@@ -45,6 +45,7 @@ export const FLOW_FLIPBOOK_VERTEX = /* glsl */`
   attribute vec4 instanceDynamics;  // x=flowSpeed, y=turbulence, z=coreSheath, w=dissipation
   attribute vec3 instanceColor;
   attribute vec2 instanceSpin;      // x=wobble amp (WU, 0 at rest), y=wobble phase (rad)
+  attribute float instanceWarmth;   // 0 = the authored cool drive, 1 = a hostile hot drive
 
   // Tumbling ships corkscrew (PQ-139.04): rad of screw per WU along the card (~18 WU per turn).
   const float SPIN_WOBBLE_WAVENUMBER = ${SPIN_WOBBLE_WAVENUMBER.toFixed(2)};
@@ -56,6 +57,7 @@ export const FLOW_FLIPBOOK_VERTEX = /* glsl */`
   varying float vThrottle;
   varying float vPhase;
   varying vec3 vColor;
+  varying float vWarmth;
   varying float vFlowSpeed;
   varying float vTurbulence;
   varying float vCoreSheath;
@@ -85,6 +87,7 @@ ${AXIAL_WIDTH_ENVELOPE_GLSL}
     vThrottle = instanceParams.y;
     vPhase = instanceParams.z;
     vColor = instanceColor;
+    vWarmth = instanceWarmth;
     // Per-instance continuum dynamics (fleet multi-entity safe).
     vFlowSpeed = instanceDynamics.x;
     vTurbulence = instanceDynamics.y;
@@ -166,6 +169,7 @@ export const FLOW_FLIPBOOK_FRAGMENT = /* glsl */`
   varying float vThrottle;
   varying float vPhase;
   varying vec3 vColor;
+  varying float vWarmth;
   varying float vFlowSpeed;
   varying float vTurbulence;
   varying float vCoreSheath;
@@ -531,10 +535,18 @@ ${PLUME_FOLD_FIELD_GLSL}
     float whitenCap = mix(0.52, uCoreWhitenessCap, uReducedFlash);
     // Explicit temperature/value zones survive a bright planet as well as black space. The alpha
     // vapor is deliberately cool and low-value; it is structural dissipation, not another glow.
-    vec3 coreTemp = mix(hot, vec3(0.67, 0.87, 1.0), smoothstep(0.08, 0.72, vAlong));
-    vec3 innerTemp = mix(vec3(0.30, 0.82, 1.0), vec3(0.08, 0.30, 0.86), smoothstep(0.18, 0.92, vAlong));
-    vec3 sheathTemp = mix(vColor, vec3(0.055, 0.09, 0.34), smoothstep(0.22, 0.96, vAlong));
-    vec3 vaporTemp = mix(vColor * 0.72, vec3(0.035, 0.07, 0.14), smoothstep(0.12, 0.94, vAlong));
+    // Hostile drives burn hot (fh2-x-read-the-enemy-2): vWarmth 1 swaps every cool temperature
+    // zone for a ramp from the hull's warm trim colour (vColor: orange, amber or red by weight)
+    // down to ember, so a hostile reads red/amber from the white throat to the vapor tail.
+    // vWarmth 0 is the authored cool drive exactly (mix(a, b, 0) == a).
+    vec3 coreTail = mix(vec3(0.67, 0.87, 1.0), mix(vColor, hot, 0.45), vWarmth);
+    vec3 coreTemp = mix(hot, coreTail, smoothstep(0.08, 0.72, vAlong));
+    vec3 innerTemp = mix(mix(vec3(0.30, 0.82, 1.0), vColor, vWarmth),
+      mix(vec3(0.08, 0.30, 0.86), vColor * vec3(0.62, 0.30, 0.26), vWarmth), smoothstep(0.18, 0.92, vAlong));
+    vec3 sheathTemp = mix(vColor, mix(vec3(0.055, 0.09, 0.34), vec3(0.24, 0.05, 0.035), vWarmth),
+      smoothstep(0.22, 0.96, vAlong));
+    vec3 vaporTemp = mix(vColor * 0.72, mix(vec3(0.035, 0.07, 0.14), vec3(0.10, 0.035, 0.025), vWarmth),
+      smoothstep(0.12, 0.94, vAlong));
     vec3 col = coreRole * mix(coreTemp, hot, clamp(heat * 0.24, 0.0, whitenCap))
       + innerRole * innerTemp + sheathRole * sheathTemp + vaporRole * vaporTemp;
     col += (1.0 - clamp(coreRole + innerRole + sheathRole + vaporRole, 0.0, 1.0)) * vColor;

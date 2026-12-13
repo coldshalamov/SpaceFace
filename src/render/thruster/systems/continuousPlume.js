@@ -57,13 +57,14 @@ const ROLE_ORDER = ['core', 'inner', 'sheath', 'vapor', 'distortion'];
 // Module-owned drive-mode-heat scratch: written once per writeEntity, read per slot. No allocation.
 const DRIVE_HEAT_SCRATCH = { whitePush: 0, cool: 0 };
 const QUALITY_TIERS = ['high', 'medium', 'low'];
-const PLUME_INSTANCE_STRIDE = 20;
+const PLUME_INSTANCE_STRIDE = 21;
 const PLUME_OFFSET_OFFSET = 0;
 const PLUME_AXIS_SCALE_OFFSET = 3;
 const PLUME_PARAMS_OFFSET = 7;
 const PLUME_DYNAMICS_OFFSET = 11;
 const PLUME_COLOR_OFFSET = 15;
 const PLUME_SPIN_OFFSET = 18;
+const PLUME_WARMTH_OFFSET = 20;
 
 /**
  * TUMBLING SHIPS CORKSCREW (PQ-139.04, enemy card-plume half).
@@ -256,6 +257,8 @@ export class PlumeSlotPool {
         // Spin wobble (PQ-139.04): amp 0 at rest, phase accumulated on the owning ship.
         spinAmp: 0,
         spinPhase: 0,
+        // Hot hostile drive (fh2-x-read-the-enemy-2): 0 cool, 1 the hull's warm trim.
+        warmth: 0,
       };
       this._allocCount += 1;
     }
@@ -434,6 +437,10 @@ export class PlumeSlotPool {
     // phase it accumulated (`spinPhase`). Zero amp at rest keeps the card bit-identical.
     const spinAmp = spinWobbleAmp(signals ? signals.spin : 0, !!flags.reducedMotion);
     const spinPhase = signals && Number.isFinite(signals.spinPhase) ? signals.spinPhase : 0;
+    // A hostile hull burns hot (fh2-x-read-the-enemy-2): the fleet ship record carries the
+    // warmth with its warm trim RGB; every layer then takes the trim colour outright and the
+    // shader swaps its cool temperature zones for the warm ramp. 0 leaves the cool drive as authored.
+    const warmth = signals && signals.factionWarmth > 0 ? Math.min(1, signals.factionWarmth) : 0;
     // De-synchronise this ship from every other ship of its family (see entityPhaseOffset).
     const entityPhase = entityPhaseOffset(signals ? signals.entityId : null);
 
@@ -494,6 +501,8 @@ export class PlumeSlotPool {
         else if (role === 'sheath') factionBlend = 0.38;
         else if (role === 'vapor') factionBlend = 0.32;
         else factionBlend = 0.15;
+        factionBlend += (1 - factionBlend) * warmth;
+        slot.warmth = warmth;
         const ib = 1 - factionBlend;
         slot.color[0] = br * ib + fr * factionBlend;
         slot.color[1] = bg * ib + fg * factionBlend;
@@ -656,6 +665,8 @@ export class ContinuousPlumeSystem {
       batch.params = tb.params;
       batch.dynamics = tb.dynamics;
       batch.color = tb.color;
+      batch.spin = tb.spin;
+      batch.warmth = tb.warmth;
       batch.backing = tb.backing;
       batch.attrs = tb.attrs;
       if (batch.dynamicBufferOwner) commitDynamicBufferOwner(batch.dynamicBufferOwner, 0);
@@ -748,6 +759,7 @@ export class ContinuousPlumeSystem {
         const dynamics = new Float32Array(capacity * 4);
         const color = new Float32Array(capacity * 3);
         const spin = new Float32Array(capacity * 2);
+        const warmth = new Float32Array(capacity);
         const backing = new THREE.InstancedInterleavedBuffer(
           new Float32Array(capacity * PLUME_INSTANCE_STRIDE),
           PLUME_INSTANCE_STRIDE,
@@ -770,12 +782,16 @@ export class ContinuousPlumeSystem {
         const instSpin = new THREE.InterleavedBufferAttribute(
           backing, 2, PLUME_SPIN_OFFSET,
         );
+        const instWarmth = new THREE.InterleavedBufferAttribute(
+          backing, 1, PLUME_WARMTH_OFFSET,
+        );
         geo.setAttribute('instanceOffset', instOffset);
         geo.setAttribute('instanceAxisScale', instAxis);
         geo.setAttribute('instanceParams', instParams);
         geo.setAttribute('instanceDynamics', instDynamics);
         geo.setAttribute('instanceColor', instColor);
         geo.setAttribute('instanceSpin', instSpin);
+        geo.setAttribute('instanceWarmth', instWarmth);
         tierBuffers[tier] = {
           geo,
           offset,
@@ -784,8 +800,9 @@ export class ContinuousPlumeSystem {
           dynamics,
           color,
           spin,
+          warmth,
           backing,
-          attrs: { instOffset, instAxis, instParams, instDynamics, instColor, instSpin },
+          attrs: { instOffset, instAxis, instParams, instDynamics, instColor, instSpin, instWarmth },
           segments: segs,
         };
       }
@@ -845,6 +862,7 @@ export class ContinuousPlumeSystem {
         dynamics: active.dynamics,
         color: active.color,
         spin: active.spin,
+        warmth: active.warmth,
         backing: active.backing,
         attrs: active.attrs,
         tierBuffers,
@@ -1053,6 +1071,7 @@ export class ContinuousPlumeSystem {
         const si = w * 2;
         batch.spin[si] = packed[p + PLUME_SPIN_OFFSET] = s.spinAmp || 0;
         batch.spin[si + 1] = packed[p + PLUME_SPIN_OFFSET + 1] = s.spinPhase || 0;
+        batch.warmth[w] = packed[p + PLUME_WARMTH_OFFSET] = s.warmth || 0;
         batch.writeCount = w + 1;
       }
 

@@ -65,19 +65,19 @@ test('the fleet card plume packs the spin pair its ship carries, and packs zeros
     assert.equal(slot.spinAmp, SPIN_WOBBLE_AMP_WU, 'a 4 rad/s tumble saturates the wobble');
     assert.equal(slot.spinPhase, 1.25, 'the screw carries the phase the hull accumulated');
     assert.equal(rest.pool.slots[0].spinAmp, 0, 'at rest the packed amp is exactly zero');
-    // The interleaved GPU publication carries the pair at (stride 20, offset 18): instance 0
-    // at 18/19 AND instance 1 at 38/39 — the stride itself is pinned, not just instance 0.
+    // The interleaved GPU publication carries the pair at (stride 21, offset 18; the hot-drive
+    // warmth rides at 20): instance 0 at 18/19 AND instance 1 at 39/40 — the stride is pinned.
     const batch = plume.layerBatches[0];
     const slot1 = plume.pool.slots.find((s) => s.alive && s.socketIndex === 0 && s !== slot
       && (s.spinAmp !== slot.spinAmp || s.spinPhase !== slot.spinPhase));
     assert.ok(slot1, 'the second entity must write its own slot');
-    assert.equal(batch.backing.stride, 20);
+    assert.equal(batch.backing.stride, 21);
     assert.equal(batch.backing.array[18], slot.spinAmp);
     assert.equal(batch.backing.array[19], slot.spinPhase);
     assert.equal(batch.spin[0], slot.spinAmp);
     assert.equal(batch.spin[1], slot.spinPhase);
-    assert.equal(batch.backing.array[38], slot1.spinAmp, 'instance 1 packs at stride 20 (offset 38)');
-    assert.equal(batch.backing.array[39], slot1.spinPhase);
+    assert.equal(batch.backing.array[39], slot1.spinAmp, 'instance 1 packs at stride 21 (offset 39)');
+    assert.equal(batch.backing.array[40], slot1.spinPhase);
     assert.equal(batch.spin[2], slot1.spinAmp);
     assert.equal(batch.spin[3], slot1.spinPhase);
     // A different phase on the second write replaces, never accumulates, in the pool.

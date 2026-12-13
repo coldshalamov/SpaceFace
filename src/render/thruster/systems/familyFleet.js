@@ -198,6 +198,8 @@ export class FamilyProductionFleet {
       factionR: 0.533,
       factionG: 0.667,
       factionB: 1.0,
+      // Hot hostile drive (fh2-x-read-the-enemy-2): 1 burns the faction RGB as a warm trim.
+      factionWarmth: 0,
       // The dying tell (inf-dying-drive): hull truth from the sim, advanced sputter clock.
       hullFrac: 1,
       sputterPhase: 0,
@@ -496,13 +498,15 @@ export class FamilyProductionFleet {
 
   /**
    * Precomputed faction thruster RGB (0..1). Stored on the ship record so plume
-   * instance colors can blend without per-frame object allocation.
+   * instance colors can blend without per-frame object allocation. `warmth` 1 marks a hostile
+   * hull's hot drive: its plume burns the RGB (the warm trim) from core to vapor.
    */
-  setShipFactionRgb(ship, r, g, b) {
+  setShipFactionRgb(ship, r, g, b, warmth = 0) {
     if (!ship) return;
     ship.factionR = Number.isFinite(r) ? r : 0.533;
     ship.factionG = Number.isFinite(g) ? g : 0.667;
     ship.factionB = Number.isFinite(b) ? b : 1.0;
+    ship.factionWarmth = warmth > 0 ? Math.min(1, warmth) : 0;
   }
 
   /**
@@ -672,6 +676,7 @@ export class FamilyProductionFleet {
       s.factionR = 0.533;
       s.factionG = 0.667;
       s.factionB = 1.0;
+      s.factionWarmth = 0;
     }
     this.activeShipCount = 0;
     this.saturated = 0;

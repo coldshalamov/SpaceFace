@@ -559,6 +559,15 @@ import { resolveAdditionalActionVfxReceipt } from './vfx/actionEventRecipes.js';
 import { spawnCausalStructuralBurst } from './combat/causalStructuralBurst.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
 import { dedupError } from '../core/warnDedup.js';
+import { hostileTrimFor } from './partsLibrary.js';
+import { HOSTILE_TRIM } from '../data/palettes.js';
+
+// Hot hostile engines (fh2-x-read-the-enemy-2): a team-1 hull's drive burns its warm trim — light
+// orange, medium amber, heavy and capital red, the same weight-class colour its trim wears — so a
+// hostile reads hot from the plume alone. The Quiet Ghost's shimmer keeps its cold drive
+// (hostileTrimFor answers nothing for it). Preallocated strings: nothing is formatted per frame.
+const HOSTILE_ENGINE_HEX = new Map(Object.values(HOSTILE_TRIM)
+  .map((trim) => [trim, `#${trim.toString(16).padStart(6, '0')}`]));
 
 // Wave-143 (boot F1): shared readiness for the deferred _initPools — both volume payloads
 // arrive via dynamic import kicked at their module evals (see the two data modules).
@@ -1485,7 +1494,7 @@ export const vfx = {
     this._trailScreenCheckScratch = { remaining: TRAIL_SCREEN_CHECK_MAX };
     this._cFaction = new THREE.Color('#88aaff');
     // Scratch for parsing faction thruster hex → RGB without per-frame Color alloc on set.
-    this._factionRgbScratch = { r: 0.533, g: 0.667, b: 1.0 };
+    this._factionRgbScratch = { r: 0.533, g: 0.667, b: 1.0, warmth: 0 };
     this._rcsPoseScratch = { x: 0, z: 0, rot: 0, radius: 6 };
     this._actuatorScratch = { reverse: 0, lateral: 0, yaw: 0, main: 0 };
     this._thrusterPullScratch = { active: false, pullX: 0, pullZ: 0, strength: 0, source: 'none' };
@@ -3517,10 +3526,19 @@ export const vfx = {
     if (pals && factionId && pals[factionId]) return pals[factionId];
     return null;
   },
-  _engineColor(e) {
+  /** The warm trim a hostile hull's drive burns, or null for every other hull. */
+  _hostileEngineHex(e) {
+    if (!e || e.team !== 1) return null;
+    const trim = hostileTrimFor(e);
+    return trim == null ? null : HOSTILE_ENGINE_HEX.get(trim) ?? null;
+  },
+  _factionEngineColor(e) {
     const fid = (e && (e.factionId || (e.data && e.data.factionId))) || null;
     const pal = this._factionPalette(fid);
     return (pal && pal.thruster) || '#88AAFF';
+  },
+  _engineColor(e) {
+    return this._hostileEngineHex(e) || this._factionEngineColor(e);
   },
   _entityMeshMeta(entityId) {
     return this.helpers && this.helpers.entityMeshMeta
@@ -14032,7 +14050,7 @@ export const vfx = {
           energy.rcsSystem = fleet.playerRcsSystem();
         } else fleet.setShipSpin(ship, e.angVel);
         this._factionThrusterRgbInto(e, rgb);
-        fleet.setShipFactionRgb(ship, rgb.r, rgb.g, rgb.b);
+        fleet.setShipFactionRgb(ship, rgb.r, rgb.g, rgb.b, rgb.warmth);
       }
     }
     const diag = fleet.endFrame(dt);
@@ -15627,7 +15645,10 @@ export const vfx = {
    * @param {{r:number,g:number,b:number}} out
    */
   _factionThrusterRgbInto(e, out) {
-    const hex = this._engineColor(e) || '#88AAFF';
+    const hostileHex = this._hostileEngineHex(e);
+    // A hostile drive burns hot from core to vapor; every other drive keeps the cool authored core.
+    out.warmth = hostileHex ? 1 : 0;
+    const hex = hostileHex || this._factionEngineColor(e) || '#88AAFF';
     if (typeof hex === 'string' && hex.length >= 7 && hex.charCodeAt(0) === 35) {
       const r0 = hexNibbleFromCharCode(hex.charCodeAt(1));
       const r1 = hexNibbleFromCharCode(hex.charCodeAt(2));

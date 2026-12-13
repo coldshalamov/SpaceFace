@@ -21098,6 +21098,10 @@ export function hostileTrimFor(entity) {
   return HOSTILE_TRIM[tier] ?? HOSTILE_TRIM.medium;
 }
 
+// Hot hostile engines (fh2-x-read-the-enemy-2): a warm-trimmed hostile's engine glow is its trim.
+const HOSTILE_THRUSTER_HEX = new Map(Object.values(HOSTILE_TRIM)
+  .map((trim) => [trim, `#${trim.toString(16).padStart(6, '0')}`]));
+
 export function paletteFor(entity) {
   const faction = entity.factionId && FACTION_PALETTES[entity.factionId];
   let base;
@@ -21128,8 +21132,16 @@ export function paletteFor(entity) {
   // G08-01: a stamped Swarm hull keeps its body paint but wears its sheet hue on the
   // accent/emissive parts â€” accent tint and engine glow, never the hull mesh.
   const swarmAccent = swarmCharacterDrawSpec(entity).accentHex;
-  const resolved = swarmAccent
-    ? { ...palette, accent: swarmAccent, thruster: swarmAccent }
+  // A warm-trimmed hostile's engines burn the trim (orange, amber or red by weight), whatever its
+  // faction or sheet hue: the drive is how a hostile reads hot at a glance. The sheet hue keeps the
+  // accent; the Quiet Ghost (no trim) keeps its cold shimmer.
+  const hotThruster = palette.trimEmissive != null ? HOSTILE_THRUSTER_HEX.get(palette.trimEmissive) : undefined;
+  const resolved = swarmAccent || hotThruster
+    ? {
+      ...palette,
+      ...(swarmAccent ? { accent: swarmAccent, thruster: swarmAccent } : null),
+      ...(hotThruster ? { thruster: hotThruster } : null),
+    }
     : palette;
   // One wear number per body class (WEAR_BY_CLASS): the appearance record no longer sets it.
   const trim = palette.trimEmissive;
