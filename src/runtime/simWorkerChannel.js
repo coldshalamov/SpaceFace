@@ -10,7 +10,6 @@
 import { runtimeAssetUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { fetchBootText } from './bootFetch.js';
 import { createRenderTable } from '../core/renderTable.js';
-import { createSharedGameplayFactChannel } from '../core/simGameplayFactChannel.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
 import { createLaneSabJournalArena } from '../core/simLaneJournal.js';
 import { collectLocalSharedStoreKeys } from '../save/sharedPlayerStore.js';
@@ -40,13 +39,11 @@ export function buildSimInitParts({
   // A private copy cannot cross the worker boundary. On hosted pages the
   // compact transfer and durable message paths need neither table nor ring.
   const canShare = typeof SharedArrayBuffer === 'function' && globalThis.crossOriginIsolated !== false;
-  const gameplayFactChannel = createSharedGameplayFactChannel();
   const renderTableDescriptor = canShare ? createRenderTable() : null;
   const leanRingBuffer = canShare ? createSimEventRingBuffer({ shared: true }) : null;
   const poseChannel = withPoseChannel === true && typeof MessageChannel === 'function'
     ? new MessageChannel() : null;
   return {
-    gameplayFactChannel,
     renderTableDescriptor,
     leanRingBuffer,
     leanRingShared: canShare && leanRingBuffer instanceof SharedArrayBuffer,
@@ -143,7 +140,6 @@ export function buildSimInitPayload({
     modelTruthCensusUrl: modelTruthCensusUrl ?? null,
     modelTruthCensusBytes: modelTruthCensusBytes ?? null,
     sabArena: parts?.sabArena ?? null,
-    gameplayFactChannel: parts?.gameplayFactChannel ?? null,
     ...(parts?.renderTableDescriptor ? { renderTable: parts.renderTableDescriptor } : {}),
     ...(clockMode === 'worker-local'
       ? { eventRing: parts?.leanRingShared ? parts.leanRingBuffer : { spillOnly: true } } : {}),

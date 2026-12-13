@@ -10,8 +10,7 @@
 //
 // Layout (one SharedArrayBuffer, or a plain ArrayBuffer when not cross-origin isolated / in-page):
 //   Int32 header [magic, version, capacity, slotCount=8, seq, newestSlot, epoch, rowsOverflowed,
-//                 beamDrops, tetherDrops, projectileDrops, targetTick, publishedTick,
-//                 commandSequence, clockGeneration, wake]
+//                 beamDrops, tetherDrops, projectileDrops, completedSteps]
 //   then slotCount slots, each Float64:
 //     slot header (tick, time, publication, journal, lifecycle and exact player heartbeat),
 //     `capacity` body rows of RENDER_ROW_STRIDE f64 - see RENDER_ROW. The first sixteen
@@ -41,10 +40,11 @@
 // of death. Unjournaled fixtures retain the insertion order of state.entities.
 //
 // A non-isolated realm uses the same writer and transfers only the populated
-// part of the newest slot. Credit limits messages, never simulation steps.
+// part of each new slot. When credit skips ticks the transfer includes
+// the immediate predecessor. Credit limits messages, never simulation steps.
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 7;
+export const RENDER_TABLE_VERSION = 8;
 export const RENDER_TABLE_SLOTS = 8;
 export const RENDER_TABLE_DEFAULT_CAPACITY = 4096;
 export const RENDER_ROW_STRIDE = 49;
@@ -159,17 +159,9 @@ const H_OVERFLOWED = 7;
 const H_BEAM_DROPS = 8;
 const H_TETHER_DROPS = 9;
 const H_PROJECTILE_DROPS = 10;
-// Display requests and worker completions are step ordinals, not save ticks.
-// A separate wake counter makes an ABA target after pause/resume observable.
-const H_TARGET = 11;
-const H_PUBLISHED = 12;
-const H_INPUT = 13;
-const H_GENERATION = 14;
-const H_WAKE = 15;
-// Main is the sole writer of demand. The wake sequence protects the step,
-// input fence, generation and two timing values as a single publication.
-const H_TIMING = 16;
-const HEADER_INTS = H_TIMING + 4;
+// Worker completion ordinal, independent of save ticks and roster writes.
+const H_PUBLISHED = 11;
+const HEADER_INTS = 12;
 export const RENDER_HEADER_BYTES = HEADER_INTS * 4;
 const HEADER_BYTES = RENDER_HEADER_BYTES;
 // Float64 slot header cells.
@@ -206,7 +198,8 @@ const S_RECIPE_LENGTH = S_RECIPE_KEY + 1;
 const S_ACQUISITION_LENGTH = S_RECIPE_LENGTH + 1;
 const S_ACQUISITION_REV = S_ACQUISITION_LENGTH + 1;
 const S_ACQUISITION_SRC = S_ACQUISITION_REV + 1;
-const S_BYTES = S_ACQUISITION_SRC + 1;
+const S_TRANSFER_PREVIOUS = S_ACQUISITION_SRC + 1;
+const S_BYTES = S_TRANSFER_PREVIOUS + 1;
 const BLOB_BYTES = 4096;
 const SLOT_HEADER_F64 = S_BYTES + BLOB_BYTES * 2 / 8;
 const BEAMS_F64 = RENDER_BEAM_CAPACITY * RENDER_BEAM_STRIDE;
@@ -273,7 +266,6 @@ function bindTable(descriptorOrBuffer) {
   return {
     buffer,
     header,
-    timing: new Float64Array(buffer, H_TIMING * 4, 2),
     slots: new Float64Array(buffer, HEADER_BYTES),
     capacity,
     slotCount,
@@ -339,6 +331,7 @@ export function createRenderTableWriter(descriptor, options = {}) {
   const groupFill = options.groups && typeof options.groups === 'object' ? options.groups : null;
   const actors = options.actors;
   let pendingTransfer = -1;
+  let lastTransferred = -1;
   const groupViews = [];
   for (let s = 0; s < slotCount; s++) {
     const at = s * stride + SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE;
@@ -677,43 +670,49 @@ export function createRenderTableWriter(descriptor, options = {}) {
     return count;
   }
 
+  function packedSize(base) {
+    return SLOT_HEADER_F64 + slots[base + S_ROW_COUNT] * RENDER_ROW_STRIDE
+      + slots[base + S_BEAM_COUNT] * RENDER_BEAM_STRIDE
+      + slots[base + S_TETHER_COUNT] * RENDER_TETHER_STRIDE
+      + slots[base + S_PROJECTILE_COUNT] * RENDER_PROJECTILE_STRIDE;
+  }
+
+  function packSlot(data, offset, base) {
+    const bodies = SLOT_HEADER_F64 + slots[base + S_ROW_COUNT] * RENDER_ROW_STRIDE;
+    const beams = slots[base + S_BEAM_COUNT] * RENDER_BEAM_STRIDE;
+    const tether = slots[base + S_TETHER_COUNT] * RENDER_TETHER_STRIDE;
+    const shots = slots[base + S_PROJECTILE_COUNT] * RENDER_PROJECTILE_STRIDE;
+    data.set(slots.subarray(base, base + bodies), offset);
+    const groups = base + SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE;
+    offset += bodies;
+    if (beams) data.set(slots.subarray(groups, groups + beams), offset);
+    if (tether) data.set(slots.subarray(groups + BEAMS_F64, groups + BEAMS_F64 + tether), offset + beams);
+    const start = groups + BEAMS_F64 + TETHER_F64;
+    if (shots) data.set(slots.subarray(start, start + shots), offset + beams + tether);
+  }
+
   return {
     writeTick,
     takeTransfer(recycled) {
       if (pendingTransfer < 0) return null;
       const base = pendingTransfer;
-      const bodies = SLOT_HEADER_F64 + slots[base + S_ROW_COUNT] * RENDER_ROW_STRIDE;
-      const beams = slots[base + S_BEAM_COUNT] * RENDER_BEAM_STRIDE;
-      const tether = slots[base + S_TETHER_COUNT] * RENDER_TETHER_STRIDE;
-      const projectiles = slots[base + S_PROJECTILE_COUNT] * RENDER_PROJECTILE_STRIDE;
-      const bytes = (bodies + beams + tether + projectiles) * 8;
+      const publish = slots[base + S_PUBLISH];
+      const previous = (publish - 1) & PUBLISH_MASK;
+      const prev = (previous % slotCount) * stride;
+      // Usually the receiver already owns A. Bundle A with B only if a
+      // catch-up turn or an in-flight buffer skipped that publication.
+      const includePrevious = previous !== lastTransferred && slots[prev + S_PUBLISH] === previous
+        && slots[prev + S_EPOCH] === slots[base + S_EPOCH] && slots[prev + S_SIM_TIME] < slots[base + S_SIM_TIME];
+      const size = packedSize(base);
+      const bytes = (size + (includePrevious ? packedSize(prev) : 0)) * 8;
       const buffer = recycled?.byteLength >= bytes ? recycled : new ArrayBuffer(Math.ceil(bytes / 16384) * 16384);
       const data = new Float64Array(buffer);
-      data.set(slots.subarray(base, base + bodies));
-      const groups = base + SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE;
-      if (beams) data.set(slots.subarray(groups, groups + beams), bodies);
-      if (tether) data.set(slots.subarray(groups + BEAMS_F64, groups + BEAMS_F64 + tether), bodies + beams);
-      const shots = groups + BEAMS_F64 + TETHER_F64;
-      if (projectiles) data.set(slots.subarray(shots, shots + projectiles), bodies + beams + tether);
+      packSlot(data, 0, base);
+      data[S_TRANSFER_PREVIOUS] = includePrevious ? size : 0;
+      if (includePrevious) packSlot(data, size, prev);
+      lastTransferred = publish;
       pendingTransfer = -1;
       return buffer;
-    },
-    readDemand(out) {
-      const wake = Atomics.load(header, H_WAKE);
-      out.targetTick = Atomics.load(header, H_TARGET);
-      out.commandSequence = Atomics.load(header, H_INPUT);
-      out.generation = Atomics.load(header, H_GENERATION);
-      out.sentAtMs = table.timing[0];
-      out.frameGapMs = table.timing[1];
-      // If the reader overlapped a write, park against the old value. A
-      // completed write makes waitAsync return immediately without spinning.
-      if ((wake & 1) || Atomics.load(header, H_WAKE) !== wake) out.generation = -1;
-      return wake;
-    },
-    waitForDemand(wake) {
-      if (!descriptor.shared || typeof Atomics.waitAsync !== 'function') return null;
-      const parked = Atomics.waitAsync(header, H_WAKE, wake);
-      return parked.async ? parked.value : Promise.resolve();
     },
     completeSteps(tick) { Atomics.store(header, H_PUBLISHED, tick); },
     /** A new run (load, restart, sector rebuild): the next tick starts a new epoch. */
@@ -800,7 +799,7 @@ function createSlotCopy() {
 export function createRenderTableReader(descriptor, options = {}) {
   const transferred = options.transfer === true;
   const table = transferred
-    ? { header: new Int32Array(HEADER_INTS), slotCount: 3, capacity: RENDER_TABLE_DEFAULT_CAPACITY }
+    ? { header: new Int32Array(HEADER_INTS), slotCount: 4, capacity: RENDER_TABLE_DEFAULT_CAPACITY }
     : bindTable(descriptor);
   if (!table) throw new TypeError('createRenderTableReader: not a render table');
   const { header, slots, slotCount, stride } = table;
@@ -812,6 +811,7 @@ export function createRenderTableReader(descriptor, options = {}) {
   let sharedIndexKey = '';
   let lastLatest = null;
   let lastLatestPublish = -1;
+  let transferPrevious = null;
   // Floor checks and the journal consumer also call latest(). They must not
   // consume the display's advancement signal or refresh a stale picture.
   const empty = { valid: false };
@@ -936,8 +936,26 @@ export function createRenderTableReader(descriptor, options = {}) {
     stats.copies++;
   }
 
-  // A posted slot arrives owned. Copy into the spare cache entry before
-  // returning credit, so detach cannot invalidate a picture being displayed.
+  function validTransfer(data, offset) {
+    const rows = data[offset + S_ROW_COUNT], beams = data[offset + S_BEAM_COUNT];
+    const tether = data[offset + S_TETHER_COUNT], shots = data[offset + S_PROJECTILE_COUNT];
+    if (!validCount(rows, table.capacity) || !validCount(beams, RENDER_BEAM_CAPACITY)
+        || !validCount(tether, RENDER_TETHER_CAPACITY) || !validCount(shots, RENDER_PROJECTILE_CAPACITY)) return 0;
+    const end = offset + SLOT_HEADER_F64 + rows * RENDER_ROW_STRIDE + beams * RENDER_BEAM_STRIDE
+      + tether * RENDER_TETHER_STRIDE + shots * RENDER_PROJECTILE_STRIDE;
+    return end <= data.length ? end : 0;
+  }
+
+  // A burst can replace the incoming pair, never the pair being drawn.
+  function unpackSlot(data, offset, keep) {
+    let index = 0;
+    while (cache[index] === pose.snapshot || cache[index] === pose.previous || cache[index] === keep) index++;
+    const entry = cache[index];
+    readSlot(entry, data, offset, index, data[offset + S_PUBLISH], true);
+    entry.valid = true;
+    return entry;
+  }
+
   function acceptTransfer(buffer) {
     if (!transferred || !(buffer instanceof ArrayBuffer) || buffer.byteLength % 8) return false;
     const data = new Float64Array(buffer);
@@ -945,22 +963,17 @@ export function createRenderTableReader(descriptor, options = {}) {
     if (!Number.isSafeInteger(publish) || publish < 0 || publish > PUBLISH_MASK
         || (lastLatest && ((publish - lastLatestPublish) & PUBLISH_MASK) > PUBLISH_MASK / 2)
         || publish === lastLatestPublish) return false;
-    const rows = data[S_ROW_COUNT], beams = data[S_BEAM_COUNT], tether = data[S_TETHER_COUNT], shots = data[S_PROJECTILE_COUNT];
-    if (!validCount(rows, table.capacity) || !validCount(beams, RENDER_BEAM_CAPACITY)
-        || !validCount(tether, RENDER_TETHER_CAPACITY) || !validCount(shots, RENDER_PROJECTILE_CAPACITY)
-        || data.length < SLOT_HEADER_F64 + rows * RENDER_ROW_STRIDE + beams * RENDER_BEAM_STRIDE
-          + tether * RENDER_TETHER_STRIDE + shots * RENDER_PROJECTILE_STRIDE) return false;
-    // One incoming slot and two accepted poses. A burst before the next
-    // present can replace the incoming slot, never either end of the draw.
-    let index = 0;
-    while (cache[index] === pose.snapshot || cache[index] === pose.previous) index++;
-    const entry = cache[index];
-    readSlot(entry, data, 0, index, publish, true);
-    entry.valid = true;
-    lastLatest = entry;
+    const end = validTransfer(data, 0);
+    const offset = data[S_TRANSFER_PREVIOUS];
+    const previous = (publish - 1) & PUBLISH_MASK;
+    if (!end || (offset !== 0 && (offset !== end || !validTransfer(data, offset)
+        || data[offset + S_PUBLISH] !== previous))) return false;
+    transferPrevious = offset ? unpackSlot(data, offset, null)
+      : lastLatestPublish === previous ? lastLatest : null;
+    lastLatest = unpackSlot(data, 0, transferPrevious);
     lastLatestPublish = publish;
     header[H_SEQ] = publish * 2;
-    header[H_PUBLISHED] = entry.steps;
+    header[H_PUBLISHED] = lastLatest.steps;
     return true;
   }
 
@@ -1014,10 +1027,11 @@ export function createRenderTableReader(descriptor, options = {}) {
   }
 
   /** latest(out) -> out { slot, epoch, rowsOverflowed, advanced } ; out.slot null until a tick lands. */
-  function latest(out = {}) {
+  function latest(out = {}, pair = false) {
     stats.reads++;
     if (transferred) {
       out.slot = lastLatest;
+      if (pair) out.previous = transferPrevious;
       out.advanced = lastLatestPublish !== displayedPublish;
       return out;
     }
@@ -1027,7 +1041,9 @@ export function createRenderTableReader(descriptor, options = {}) {
       if (n === 0) break;
       tore = true;
       const q = candidates[0];
-      if (acquire(q, q, candidateTimes[0], candidateTimes[0])) {
+      const i = pair && n > 1 && candidates[1] === ((q - 1) & PUBLISH_MASK) ? 1 : 0;
+      if (acquire(candidates[i], q, candidateTimes[i], candidateTimes[0])) {
+        if (pair) out.previous = i ? cache[candidates[i] % slotCount] : null;
         const slot = cache[q % slotCount];
         out.advanced = q !== lastLatestPublish;
         out.slot = slot;
@@ -1045,8 +1061,8 @@ export function createRenderTableReader(descriptor, options = {}) {
     if (tore) stats.tornSkips++;
     out.advanced = false;
     out.torn = tore;
-    out.slot = lastLatest;
-    out.epoch = lastLatest ? lastLatest.epoch : 0;
+    out.slot = pair && pose.snapshot.valid ? pose.snapshot : lastLatest;
+    out.epoch = out.slot?.epoch ?? 0;
     out.rowsOverflowed = Atomics.load(header, H_OVERFLOWED);
     return out;
   }
@@ -1202,16 +1218,6 @@ export function createRenderTableReader(descriptor, options = {}) {
   return {
     latest, acceptTransfer,
     completedSteps: () => Atomics.load(header, H_PUBLISHED),
-    requestSteps(targetTick, commandSequence, generation, sentAtMs = 0, frameGapMs = 0) {
-      Atomics.add(header, H_WAKE, 1);
-      Atomics.store(header, H_GENERATION, generation);
-      Atomics.store(header, H_INPUT, commandSequence);
-      Atomics.store(header, H_TARGET, targetTick);
-      table.timing[0] = sentAtMs;
-      table.timing[1] = frameGapMs;
-      Atomics.add(header, H_WAKE, 1);
-      if (descriptor.shared) Atomics.notify(header, H_WAKE, 1);
-    },
     matchesRestore(slot, receipt) {
       if (!slot?.valid || !receipt || slot.epoch !== receipt.tableEpoch || slot.publish !== receipt.tablePublish
           || slot.tick !== receipt.tick || slot.playerId !== receipt.playerId
@@ -1220,9 +1226,8 @@ export function createRenderTableReader(descriptor, options = {}) {
       return index >= 0 && slot.rows[index * RENDER_ROW_STRIDE + RENDER_ROW.OCCUPANT] === receipt.playerGeneration;
     },
     read(now) {
-      const slot = latest(pose).slot;
+      const slot = latest(pose, true).slot;
       pose.advanced = !!slot && slot.publish !== displayedPublish;
-      if (pose.advanced) pose.previous = pose.snapshot.valid ? pose.snapshot : null;
       pose.snapshot = slot || empty;
       if (slot) {
         if (pose.advanced) {

@@ -127,7 +127,7 @@ test('init is built at spawn with no game graph imported and carries channel-fet
   assert.equal(init.hasPoseTable, false, 'the shared roster already owns the poses');
   assert.equal(init.hasSabArena, true, 'SAB arena allocated by the channel');
   assert.equal(init.hasRenderTable, true, 'render table allocated by the channel');
-  assert.equal(init.hasGameplayFactChannel, true);
+  assert.equal(init.hasGameplayFactChannel, false, 'the ordered event ring owns all gameplay facts');
   assert.equal(init.hasEventRing, true);
   assert.equal(init.hasPosePort, true);
   assert.deepEqual(init.initialSharedStoreKeys, { 'sf.save.1': 'save-bytes' });

@@ -107,6 +107,7 @@ function measure(hz, {
 
   let sequence = 0;
   let completed = 0, delivered = 0, deliveredTime = simOrigin;
+  let nextDeadline = DT, deliveredWallMs = 0, publishedMs = 0;
   const records = [];
   const cover = () => {
     const shown = view.observation;
@@ -128,12 +129,13 @@ function measure(hz, {
   for (frame = 0; frame < frames; frame++) {
     const wall = (frame + 0.37) * frameDt;
     const paused = pauseAt != null && wall >= pauseAt[0] && wall < pauseAt[1];
-    // Worker steps are requested by the previous animation callback. A
-    // blocked worker produces no steps. A delayed transfer can deliver only
-    // its newest picture, plus all the ordered events since the last one.
+    // Independent fixed deadlines. Silencing delivery only skips pictures.
     const blocked = block && wall >= block[0] && wall < block[0] + block[1];
     const silent = silence && wall >= silence[0] && wall < silence[1];
-    while (!paused && !blocked && completed < clock.targetTick) {
+    if (paused || blocked) nextDeadline += frameDt;
+    while (!paused && !blocked && nextDeadline <= wall) {
+      publishedMs = WALL_ORIGIN_MS + nextDeadline * 1000;
+      nextDeadline += DT;
       completed++;
       for (const event of fight.step()) {
         records.push({ ...event, sequence: ++sequence, gameplayCommit: fight.state.tick });
@@ -144,7 +146,7 @@ function measure(hz, {
         scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 2, lifecycleGeneration: 0,
         adventureSceneRevision: 0, coverageTick: state.tick, gameplayCommit: state.tick,
         physicsCommit: state.tick, simTime: state.simTime, timeOrigin: WALL_ORIGIN_MS,
-        monotonicMs: wall * 1000, resolvedInputSequence: state.tick,
+        monotonicMs: publishedMs - WALL_ORIGIN_MS, resolvedInputSequence: state.tick,
         outcomeSequence: sequence, playerId: PLAYER,
       }, columns => fill(state, columns)));
       assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
@@ -152,6 +154,7 @@ function measure(hz, {
     if (!silent && delivered < completed) {
       delivered = completed;
       deliveredTime = fight.state.simTime;
+      deliveredWallMs = publishedMs;
       const accepted = reader.read();
       assert.equal(view.applyAccepted(accepted, 2), true);
       feedCombatTable(view, accepted);
@@ -162,8 +165,9 @@ function measure(hz, {
         pos: { x: fight.shipX(id, t), y: 0, z: 0 } });
       publish([ship(PLAYER), ship(TARGET)], fight.state.simTime);
     }
-    if (!paused) clock.advance(frameDt, 1, completed, hz);
-    const time = clock.timeOf({ valid: delivered > 0, steps: delivered, simTime: deliveredTime });
+    const time = paused ? lastPresented : clock.timeOf({
+      valid: delivered > 0, wallStampMs: deliveredWallMs, simTime: deliveredTime,
+    }, WALL_ORIGIN_MS + wall * 1000);
     if (delivered) {
       view.presentOnClock(time);
       fence.sample(time);
@@ -284,7 +288,7 @@ for (const hz of [60, 90, 144]) {
     if (process.env.COMBAT_CLOCK_TABLE) console.log(row(result));
     assert.ok(result.fires > 40 && result.hits > 40, 'the fight fired and landed bolts');
     assert.ok(result.holdPct <= 2, `${hz} Hz: bolts held still on ${result.holdPct.toFixed(2)} % of frames`);
-    // On-time demand at any refresh rate gives evenly spaced heads.
+    // An on-time worker at any refresh rate gives evenly spaced heads.
     assert.ok(result.stepCv < 0.08, `${hz} Hz: head spacing varies by ${(result.stepCv * 100).toFixed(1)} %`);
     assert.ok(Math.abs(result.playerGap.mean) < 0.01 && result.playerGap.sd < 0.01,
       `${hz} Hz: the player's bolts ride the player's ship clock (${result.playerGap.mean} ms, sd ${result.playerGap.sd})`);

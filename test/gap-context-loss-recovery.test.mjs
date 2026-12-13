@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { DisplayClock } from '../src/core/clock.js';
 import { createWorkerRestartSession, trackWorkerRecoverySlot } from '../src/core/gameStartRecovery.js';
 import { createPresentationRunner } from '../src/core/presentationRunner.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
@@ -129,16 +128,15 @@ test('the live lane heartbeat gives recovery two restart attempts at the active 
     await lane.readyPromise;
     globalThis.document = document;
     globalThis.window = view;
-    const clock = new DisplayClock();
     state.mode = 'flight';
     state.timeScale = 1;
-    lane.runner.setClockActive(true, 'flight', clock);
+    lane.runner.setClockActive(true, 'flight');
     if (attempts === 1) {
       crash(new Error('test worker exited'));
       crash(new Error('duplicate error'));
     } else {
       for (let now = 0; now < 2000; now += 100) lane.runner.heartbeat(now);
-      assert.ok(clock.targetTick > 0);
+      assert.equal(lane.runner.isClosed(), false, 'short stalls stay inside the progress budget');
       state.timeScale = 0;
       for (let now = 2000; now < 6000; now += 100) lane.runner.heartbeat(now);
       state.timeScale = 1;

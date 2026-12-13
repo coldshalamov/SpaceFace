@@ -59,17 +59,22 @@ test('a reused slot is dark until the replacement has its own publication', () =
 
 test('telekinesis time dilation never borrows an uncommitted step', () => {
   const clock = new DisplayClock(), { display, publish } = displayFixture();
-  let done = 0, last = 0;
+  let done = 0, last = 0, published = 0, phase = 0;
   publish([boat(0)], 0);
-  for (let frame = 0; frame < 360; frame++) {
-    const next = clock.advance(1 / 120, frame < 180 ? 0.1 : 1, done, 120);
-    const time = clock.timeOf({ valid: true, steps: done, simTime: done * dt });
-    display.sample(time);
+  for (let frame = 1; frame <= 360; frame++) {
+    const rate = frame <= 180 ? 0.1 : 1;
+    const now = 1000 * frame / 120;
+    phase += rate / 120;
+    if (phase >= dt - 1e-12) {
+      phase -= dt;
+      published = now;
+      done++;
+      publish([boat(done)], done * dt);
+    }
+    display.sample(clock.timeOf({ valid: true, wallStampMs: published, simTime: done * dt }, now, rate));
     const x = display.presentedPose(7).x;
     assert.ok(x >= last - 1e-8 && x <= done);
     last = x;
-    if (next > done) publish([boat(next)], next * dt);
-    done = next;
   }
   assert.ok(last > 90);
 });

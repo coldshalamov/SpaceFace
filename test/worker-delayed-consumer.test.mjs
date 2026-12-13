@@ -3,12 +3,11 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
-import { DisplayClock, FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_CLOCK_STEPS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS } from '../src/core/clock.js';
+import { FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_CLOCK_STEPS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS } from '../src/core/clock.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
 import { createPoseTableWriter } from '../src/core/simPoseTable.js';
-import { createGameplayFactWriter } from '../src/core/simGameplayFactChannel.js';
 import {
   COMBAT_DRAW_PACKET_SCHEMA,
   createCombatDrawPacketWriter,
@@ -32,21 +31,6 @@ import {
 } from '../src/runtime/requiredCombatOutcomes.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../src/runtime/combatBeamFrames.js';
 import { writeCommittedCombatFrame } from '../src/runtime/committedCombatFrame.js';
-import {
-  bindSabEnvelopeChannel,
-  encodeReplyForSab,
-  sabEnvelopeDrain,
-  sabEnvelopePostReply,
-  sabEnvelopeReplyHasCapacity,
-  sabEnvelopeTryPostReply,
-  sabEnvelopeWaitCommand,
-  SAB_CMD_SEQ_INDEX,
-  SAB_ENV_KIND,
-  SAB_REPLY_FREE_INDEX,
-  SAB_REPLY_SEQ_INDEX,
-  SAB_STRUCTURED_CODEC,
-} from '../src/sim/runtime/simSabEnvelope.js';
-
 // Execute the production browser adapter and main transport with a deterministic scheduler.
 // Only the authoritative host is replaced: these checks isolate transport pressure from physics
 // cost, browser scheduling and hardware. No alternate clock/coalescer implementation is used.
@@ -102,6 +86,7 @@ function info(id, generation = 1, hull = 100) {
 }
 
 async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
+  journalLimit = workerImports.MAX_UNREAD_EVENT_RECORDS, holdReplies = false,
   stepCostMs = 0, wakeDelays = [], onWake, eventFor = id => ({ t: 'fixture:one-shot', p: { id } }) } = {}) {
   let now = 1000;
   let nextTimer = 0;
@@ -121,6 +106,7 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   const timerDelays = [];
   const posts = [];
   const heldAcks = [];
+  const replies = [];
   const seenEvents = [];
   const seenImpacts = [];
   const state = createGameState(4242);
@@ -129,6 +115,7 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
   bus.on('physics:impact', event => seenImpacts.push(event.id));
   const context = vm.createContext({
     ...workerImports,
+    MAX_UNREAD_EVENT_RECORDS: journalLimit,
     performance: { now: () => now, timeOrigin: 0 },
     setTimeout(fn, delay) {
       const key = ++nextTimer;
@@ -138,7 +125,11 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
       return key;
     },
     clearTimeout(key) { timers.delete(key); },
-    self: { postMessage(reply) { posts.push(structuredClone(reply)); receive?.(structuredClone(reply)); } },
+    self: { postMessage(reply) {
+      posts.push(structuredClone(reply));
+      if (holdReplies && (reply.kind === 'leanDurable' || reply.kind === 'error')) replies.push(structuredClone(reply));
+      else receive?.(structuredClone(reply));
+    } },
     nowNs: () => BigInt(Math.floor(now * 1e6)),
     bindSabJournalArena: () => null,
     sabFreePackSlot() {},
@@ -147,7 +138,6 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     FixedStepClock, nextFixedStepDeadline, SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_DEBT_TICKS, MAX_DEBT_SECONDS,
     clockNowMs: () => now,
     createPoseTableWriter,
-    createGameplayFactWriter,
     COMBAT_DRAW_PACKET_SCHEMA,
     createCombatDrawPacketWriter,
     createSharedCombatDrawPacket,
@@ -167,18 +157,6 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
     isRequiredCombatOutcome,
     ACTIVE_COMBAT_BEAM_CAPACITY,
     writeCommittedCombatFrame,
-    bindSabEnvelopeChannel,
-    encodeReplyForSab,
-    sabEnvelopeDrain,
-    sabEnvelopePostReply,
-    sabEnvelopeReplyHasCapacity,
-    sabEnvelopeTryPostReply,
-    sabEnvelopeWaitCommand,
-    SAB_CMD_SEQ_INDEX,
-    SAB_ENV_KIND,
-    SAB_REPLY_FREE_INDEX,
-    SAB_REPLY_SEQ_INDEX,
-    SAB_STRUCTURED_CODEC,
     loadModelTruthCensus: async () => {},
     createSimHost: () => {
       const host = { state: { tick: 0 } };
@@ -298,6 +276,9 @@ async function fixture(t, { bodies = 142, eventsPerTick = 1, payload,
       await settle();
       return true;
     },
+    deliverReplies() {
+      for (const msg of replies.splice(0)) receive(msg);
+    },
     async releaseAcks() {
       holdAcks = false;
       for (const message of heldAcks.splice(0)) { deliveredAcks++; send(message); }
@@ -338,36 +319,54 @@ test('worker keeps both physical taps and summed movement around each press in a
   assert.deepEqual(hand.map(d => d.type === 'mousemove' ? d.movementX : d.timeStamp), [12,100,105,12,110,115]);
 });
 
-test('the real lane wakes from display demand and cannot run ahead while the display is blocked', async t => {
+test('the real lane runs at 60 Hz through a blocked display and discards explicitly hidden time', async t => {
   const f = await fixture(t, { bodies: 1 });
-  const clock = new DisplayClock();
   const runner = f.lane.runner;
   f.state.mode = 'flight';
   f.state.timeScale = 1;
-  runner.setClockActive(true, 'flight', clock);
+  runner.setClockActive(true, 'flight');
   await f.settle();
-  const frame = async () => {
-    runner.heartbeat(f.now());
-    await new Promise(resolve => setImmediate(resolve));
-    await f.settle();
-  };
-  await frame();
-  f.skip(1000 / 60);
-  await frame();
-  assert.equal(f.clock.stepCount, 1);
+  runner.heartbeat(f.now());
   await f.until(235);
-  assert.equal(f.clock.stepCount, 1, 'no callback means no combat');
-  await frame();
-  assert.ok(f.clock.stepCount > 1 && f.clock.stepCount <= 4);
-  assert.equal(f.clock.shedStepCount, 0);
-  runner.setClockActive(false, 'hidden', clock);
+  assert.equal(f.clock.stepCount, 14, 'no display callbacks for fourteen deadlines');
+  runner.heartbeat(f.now());
   await f.settle();
+  assert.equal(f.clock.stepCount, 14, 'a heartbeat cannot spend a step');
+  await f.until(1001);
+  assert.equal(f.clock.stepCount, 60);
+  assert.equal(f.clock.shedStepCount, 0);
+  await f.pause();
   const paused = f.clock.stepCount;
   f.skip(7500);
-  runner.setClockActive(true, 'visible', clock);
+  await f.resume();
+  runner.heartbeat(f.now());
   await f.settle();
-  await frame();
   assert.equal(f.clock.stepCount, paused);
+});
+
+test('a worker stall sheds all but four ticks while a display stall sheds none', async t => {
+  const f = await fixture(t, { bodies: 1 });
+  f.skip(200);
+  await f.stepTimer();
+  assert.equal(f.clock.stepCount, 4);
+  assert.equal(f.clock.shedStepCount, 8);
+  await f.until(220);
+  assert.equal(f.clock.stepCount, 5, 'no replay of the eight shed ticks');
+});
+
+test('an exhausted event journal reports once after the entire final FIFO turn, without waiting', async t => {
+  const f = await fixture(t, { bodies: 0, eventsPerTick: 3, journalLimit: 15, holdReplies: true });
+  await f.until(200);
+  assert.ok(f.clock.stepCount >= 2 && f.clock.stepCount < 12);
+  assert.equal(f.clock.stopped, true);
+  const errors = f.posts.filter(m => m.kind === 'error');
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].journalOverflows, 1);
+  assert.match(errors[0].message, /event journal full/);
+  f.deliverReplies();
+  assert.deepEqual(f.seenEvents, Array.from({ length: f.generatedEvents() }, (_, i) => i + 1));
+  assert.equal(f.lane.getDiagnostics().journalOverflows, 1);
+  assert.equal(f.lane.runner.isClosed(), true);
 });
 
 test('continuous production heartbeats keep worker congestion as honest catch-up debt', async t => {

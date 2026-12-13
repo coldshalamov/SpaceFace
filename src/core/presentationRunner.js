@@ -26,7 +26,7 @@ import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { createTimeEffects, readTimeEffectsRequests, easedPacingScale, nextTimeEffectDeadline } from './timeEffects.js';
 import { pacingScaleForFrame } from './flightPacing.js';
-import { DisplayClock, takeInstantTickRequest, INSTANT_EDGE_PACING_BELOW } from './clock.js';
+import { takeInstantTickRequest, INSTANT_EDGE_PACING_BELOW } from './clock.js';
 import { getGamepadCaptureHandler } from '../ui/bindings.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 
@@ -561,8 +561,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   simulationRunner.setLifecycleGeneration?.(lifecycleGeneration);
-  // One clock per presentation owner. A headless host has no display to wait for.
-  const displayClock = simulationRunner.clockOwner === 'worker-local' ? new DisplayClock() : null;
+  const workerOwnsClock = simulationRunner.clockOwner === 'worker-local';
   // The flight reveal veil (loadingPresenter) holds the sim at its spawn state until the world is
   // on screen. On the worker lane the clock runs in the worker, so the hold must reach it the
   // moment the veil arms (not at the next rAF, which a slow first draw delays by seconds), and
@@ -572,8 +571,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let graphicsClockHeld = false;
   let workerClockWanted = false;
   function applyWorkerClock(reason) {
-    if (displayClock) {
-      simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld, reason, displayClock);
+    if (workerOwnsClock) {
+      simulationRunner.setClockActive?.(!destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld, reason);
     }
   }
   function syncFlightVeilClock() {
@@ -1498,8 +1497,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
 
   function advanceSimulation(frameDt, restoring, stepCap, perf) {
     const simFrameStart = measureNow();
-    // Worker controls flush here, before the display publishes step demand.
-    // A delayed renderer cannot accumulate a backlog of unseen combat.
+    // The worker schedules itself. Flush controls and sample the latest completed pair.
     // The flight reveal veil (loadingPresenter) also holds the main-lane sim at its spawn state
     // until the world is on screen.
     const veilHeld = flightVeilHeld();
@@ -1508,10 +1506,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     bindFlightHoldHooks();
     syncFlightVeilClock();
     const warmEligible = !restoring && veilHeld && shouldTakeVeilWarmStep();
-    const warmStep = warmEligible && !displayClock;
+    const warmStep = warmEligible && !workerOwnsClock;
     // Worker lane: the veil pauses the worker clock (syncFlightVeilClock), so the same bounded warm
     // is queued as one explicit worker step per presented frame; rAF still only flushes/presents.
-    const workerWarmStep = warmEligible && displayClock
+    const workerWarmStep = warmEligible && workerOwnsClock
       && typeof simulationRunner.stepOnce === 'function' && simulationRunner.stepOnce() !== false;
     if (warmStep || workerWarmStep) {
       // Veil warm steps: one fixed step per presented frame behind the opaque veil (up to
@@ -1524,25 +1522,25 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     const warmDt = Number.isFinite(simulationRunner.fixedDt) ? simulationRunner.fixedDt : LOOP_FIXED_DT;
     // Instant telekinesis edge on the fallback clock: same pull as the worker clock, so the two
     // cannot drift in behaviour. Only while pacing is still almost frozen.
-    if (takeInstantTickRequest() && !displayClock && !restoring && !veilHeld
+    if (takeInstantTickRequest() && !workerOwnsClock && !restoring && !veilHeld
         && easedPacingScale(state) < INSTANT_EDGE_PACING_BELOW
         && nextTimeEffectDeadline(state) === Infinity
         && typeof simulationRunner.pullNextTick === 'function') simulationRunner.pullNextTick();
     const stepResult = warmStep
       ? simulationRunner.advance(warmDt, 1, 1)
-      : restoring || displayClock || veilHeld
+      : restoring || workerOwnsClock || veilHeld
         ? (!restoring && !veilHeld && !simGapGate && canSelectCommittedPicture()
             ? simulationRunner.prepareWithoutAdvance({ deferPoseProjection: true })
             : simulationRunner.prepareWithoutAdvance())
         : simulationRunner.advance(frameDt, pacingScaleForFrame(state), stepCap);
-    if (!restoring && !displayClock && stepCap === HITCH_CATCHUP_STEPS) {
+    if (!restoring && !workerOwnsClock && stepCap === HITCH_CATCHUP_STEPS) {
       diagnostics.hitchCappedFrameCount++;
     }
 
     if (!restoring && postRestoreFramePending) {
       diagnostics.postRestoreFrameCount++;
       diagnostics.lastPostRestoreFrameDt = frameDt;
-      if (!displayClock) {
+      if (!workerOwnsClock) {
         diagnostics.postRestoreMaxStepsObserved = Math.max(
           diagnostics.postRestoreMaxStepsObserved,
           stepResult.steps,
@@ -1654,14 +1652,14 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       if (!restoring && !destroyed && !suspended) {
         advanceSimulation(frameDt, false, stepCap, perf);
       }
-      // Watermark the input from this callback before waking the simulation.
+      // Observe progress independently of the presentation cap.
       try { simulationRunner.heartbeat?.(now); } catch (_) { /* the heartbeat transport owns failures */ }
       const skipPresentation = destroyed || suspended
         || (!restoring && lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING);
       // A skipped/restored callback must not carry loading or pause wall time into the first
       // presented flight frame. Cap-skips still accumulate (skipPresentation stays false).
       if (skipPresentation || restoring) presentedElapsedS = 0;
-      // Player frame-cap (Settings → Video). Sim keeps its 60 Hz leftover; only the GPU present
+      // Player frame-cap (Settings → Video). Sim keeps its own deadlines. Only the GPU present
       // is gated. Fractional debt accrues from elapsed time: a busy 60 Hz display delivering
       // 30 callbacks/s must still present all of them under a 30 fps cap. Counting callbacks
       // at the panel's nominal refresh instead used to halve that overloaded rate again.
@@ -1911,7 +1909,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             ? renderResidency.visibleUnready : 0;
           const clockOwner = typeof simulationRunner.clockOwner === 'string'
             ? simulationRunner.clockOwner : 'main';
-          const lane = displayClock ? 'worker' : 'main';
+          const lane = workerOwnsClock ? 'worker' : 'main';
           const sample = frameTruthIngestScratch;
           sample.frameDtMs = frameDt * 1000;
           sample.rawFrameDtMs = rawFrameDt * 1000;

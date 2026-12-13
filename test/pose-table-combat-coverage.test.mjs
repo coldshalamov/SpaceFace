@@ -77,10 +77,10 @@ for (const shared of [true, false]) test(`one ${shared ? 'shared' : 'transferred
     combat: { attachments: { byId: { [link.id]: link } } } };
   let lookups = 0;
   const journal = { activePoseEntities: () => state.entities.values(), getActiveGeneration() { lookups++; return 1; } };
-  const publish = () => {
+  const publish = (draw = true) => {
     const stats = worker.publish(state, journal);
     if (!shared) worker.credit({ kind: 'poseTableAck', sequence: transfers.at(-1).sequence });
-    lane.runner.prepareWithoutAdvance();
+    if (draw) lane.runner.prepareWithoutAdvance();
     assert.equal(stats.sequence, stats.writes);
     assert.equal(lookups, 2 * stats.writes, 'the render roster is walked once per commit');
     return stats;
@@ -107,17 +107,29 @@ for (const shared of [true, false]) test(`one ${shared ? 'shared' : 'transferred
   assert.equal(view.render.combatLine.tether, null);
   assert.equal(view.render.combatActors.removedAt(2, 42).generation, 42);
 
+  // The display misses one frame. Both transports must still feed the
+  // actor its adjacent pose, even though nobody drew that publication.
+  for (const x of [-198, -195]) {
+    state.tick++;
+    state.simTime = state.tick / 60;
+    replacement.pos.x = x;
+    publish(x === -195);
+  }
+  assert.equal(next.canInterpolate, true);
+  assert.equal(next.prevPos.x, -198);
+  assert.equal(next.latestPos.x, -195);
+
   const receipt = { tick: state.tick, playerId: 1, playerGeneration: 41 };
   journal.needsRebuild = () => true;
   journal.activePoseEntities = () => [target];
   const held = worker.publish(state, journal, receipt);
-  assert.equal(held.writes, 3);
+  assert.equal(held.writes, 5);
   const reader = createRenderTableReader(table, { transfer: !shared });
   if (!shared) {
-    assert.equal(transfers.length, 3);
-    assert.equal(reader.acceptTransfer(transfers[2].buffer), true);
+    assert.equal(transfers.length, 5);
+    assert.equal(reader.acceptTransfer(transfers.at(-1).buffer), true);
     assert.equal(reader.acceptTransfer(transfers[1].buffer), false);
-    assert.equal(reader.acceptTransfer(transfers[2].buffer.slice(0, 16)), false);
+    assert.equal(reader.acceptTransfer(transfers.at(-1).buffer.slice(0, 16)), false);
   }
   const snap = reader.read().snapshot;
   assert.ok(reader.matchesRestore(snap, receipt));

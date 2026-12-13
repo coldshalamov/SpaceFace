@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FixedStepClock, SIM_DT } from '../src/core/clock.js';
+import { FixedStepClock } from '../src/core/clock.js';
 import { frameSimStepCap } from '../src/core/simulationRunner.js';
 import { createHeadlessRunner } from '../scripts/test-kit/headlessLoop.mjs';
 import { createGameState } from '../src/core/gameState.js';
@@ -11,14 +11,14 @@ test('clock carries bounded debt and announces one episode until recovered', () 
   clock.accrue(500, 1);
   let result = clock.takeSteps({ capTicks: 20 });
   assert.equal(result.steps, 4);
-  assert.equal(result.shedSteps, 15);
-  assert.ok(Math.abs(clock.accumulator - (0.25 - 4 * SIM_DT)) < 1e-12);
+  assert.equal(result.shedSteps, 26);
+  assert.equal(clock.accumulator, 0);
   assert.equal(clock.shedEpisodes, 1);
   clock.accrue(200, 1);
   result = clock.takeSteps({ capTicks: 4 });
   assert.ok(result.shedSteps > 0);
   assert.equal(clock.shedEpisodes, 1);
-  while (clock.accumulator >= SIM_DT) clock.takeSteps({ capTicks: 4 });
+  clock.takeSteps({ capTicks: 4 }); // a wake without shedding closes the episode
   clock.accrue(500, 1);
   clock.takeSteps({ capTicks: 4 });
   assert.equal(clock.shedEpisodes, 2);

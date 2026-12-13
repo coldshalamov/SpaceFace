@@ -42,7 +42,7 @@ import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration, easedPacingScale } from './timeEffects.js';
 import { createSimLaneJournal } from './simLaneJournal.js';
 import { recordWorkerStop } from './blackBox.js';
-import { createGameplayFactReader } from './simGameplayFactChannel.js';
+import { DisplayClock } from './clock.js';
 import {
   createPoseTableReader,
   setActivePoseFeed,
@@ -70,7 +70,7 @@ import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
   applyRenderVitals, createRenderTableReader, RENDER_ROW,
 } from './renderTable.js';
-import { SimEventRingConsumer } from './simEventRing.js';
+import { SimEventRingConsumer, EVENT_READ_INTERVAL } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
 import { createLeanTransport } from './leanTransport.js';
 import { registerActivityPresentationMirror } from './worldActivityManager.js';
@@ -732,6 +732,9 @@ export function createSimLaneRuntime({
   const { renderTableDescriptor, leanRingBuffer, leanRingShared } = initParts;
   let leanActive = false;
   let lean = null;
+  let eventConsumer = null;
+  let reportedReadSeq = 0;
+  let journalOverflows = 0;
   let leanDrainTimer = null;
   let leanFrameDrainAtMs = -Infinity;
   let leanCompletedSequence = 0;
@@ -740,7 +743,7 @@ export function createSimLaneRuntime({
 
   // ---- transport journal ---------------------------------------------------------
   const journal = createSimLaneJournal();
-  // Lean sends no acknowledgements: the worker trims its own journal.
+  // The worker trims its own structural journal after publication.
   // A presentation-side rebuild request maps onto the worker's own rebuild —
   // locally minted records would produce sequences the worker never shipped.
   journal.onRebuildRequest(() => {
@@ -873,8 +876,6 @@ export function createSimLaneRuntime({
 
   // All hosts retain the required combat outcome port. A non-isolated
   // page also carries its latest compact pose on that port.
-  const gameplayFactShared = initParts.gameplayFactChannel;
-  const gameplayFactReader = gameplayFactShared ? createGameplayFactReader(gameplayFactShared) : null;
   const poseChannel = initParts.poseChannel;
   let nextCombatPictureToken = 0;
   let stagedCombatPicture = null;
@@ -921,21 +922,17 @@ export function createSimLaneRuntime({
   const actionPictureAt = new Float64Array(flightActionReceiptLimit);
   let invalidFlightActionBatches = 0;
   let requiredOutcomeAdmissionRefusals = 0;
-  let requiredGameplayFactsReceived = 0;
-  let earlyKillFactsEmitted = 0;
-  let earlyKillFactDuplicates = 0;
   if (poseChannel) {
     poseChannel.port1.onmessage = ({ data }) => {
       if (data?.kind === 'poseTable') receivePoseTransfer(data);
       if (data?.kind === 'combatDrawPacket') receiveCombatDrawTransfer(data);
       if (data?.kind === 'requiredCombatOutcomes') receiveRequiredCombatOutcomes(data);
-      if (data?.kind === 'requiredGameplayFact') receiveRequiredGameplayFact(data);
       if (data?.kind === 'flightActionReceipts') receiveFlightActionReceipts(data);
       if (data?.kind === 'continuePictureStaged') receiveContinuePicture(data);
     };
   }
   const poseFeed = { active: false, snapshot: null, advanced: false, frame: 0, displayTimeS: NaN };
-  let displayClock = null;
+  const displayClock = new DisplayClock();
   function completedSteps() {
     return rosterFromTable ? renderTableReader.completedSteps()
       : Math.max(poseFeed.snapshot?.steps || 0, workerClockLastDiagnostics?.steps || 0);
@@ -1031,59 +1028,6 @@ export function createSimLaneRuntime({
     else channel.post(ack, [ack.buffer]);
   }
 
-  // entity:killed is a normal gameplay fact as well as a committed visual cue. The fast outcome
-  // lane and the reliable FIFO both carry it; whichever arrives first claims this bounded key so
-  // kill feed, XP and mission listeners run once at the earliest lane instead of once late plus once early.
-  const earlyKillFactKeys = new Map();
-  // Entity ids are RECYCLED (core/entity.js allocateEntityId), so a victim id alone can die many
-  // times in one lifecycle. Both copies of one kill carry the same payload stamped at emit time by
-  // the lane (occupantGeneration and simTime, laneSimulationService receipt), so key on those —
-  // never on the lane's own tick/60 or the envelope time, which disagree after frozen steps.
-  function killFactKey(payload) {
-    if (!payload || typeof payload !== 'object') return null;
-    const victim = payload.id ?? payload.targetId ?? payload.entityId ?? payload.entity?.id ?? null;
-    if (victim == null) return null;
-    const emitted = Number.isFinite(payload.simTime) ? payload.simTime.toFixed(4) : null;
-    // Without an emit stamp there is no safe identity: never suppress such a kill.
-    if (emitted == null && payload.occupantGeneration == null) return null;
-    return [lifecycleGeneration, victim, payload.occupantGeneration ?? '', emitted ?? ''].join('|');
-  }
-  function claimKillFact(payload) {
-    const key = killFactKey(payload);
-    if (!key) return true;
-    if (earlyKillFactKeys.has(key)) return false;
-    earlyKillFactKeys.set(key, true);
-    if (earlyKillFactKeys.size > 512) earlyKillFactKeys.delete(earlyKillFactKeys.keys().next().value);
-    return true;
-  }
-
-  function emitEarlyKillFact(record) {
-    if ((record?.factKind || record?.kind) !== 'entity:killed') return;
-    const decoded = record.nativeImpact ? record.payload : remapEventPayload(record.payload);
-    if (!claimKillFact(decoded)) {
-      earlyKillFactDuplicates++;
-      return;
-    }
-    const previousMode = state.mode;
-    const world = state.world;
-    const previousEnter = world?.enterSerial;
-    if (record.mode) state.mode = record.mode;
-    if (world && Number.isSafeInteger(record.enterSerial)) world.enterSerial = record.enterSerial;
-    try {
-      earlyKillFactsEmitted++;
-      const factPayload = {
-        ...decoded,
-        reliableGameplayFact: true,
-        earlyGameplayFact: true,
-      };
-      if (typeof bus.emitGameplayFact === 'function') bus.emitGameplayFact('entity:killed', factPayload);
-      else bus.emit('entity:killed', factPayload);
-    } finally {
-      state.mode = previousMode;
-      if (world) world.enterSerial = previousEnter;
-    }
-  }
-
   function dispatchRequiredCombatOutcome(outcome, coverage) {
     const render = state.render;
     const recovery = render?.contextRecovery;
@@ -1140,18 +1084,6 @@ export function createSimLaneRuntime({
     lastOutcomeAck = credit;
   }
 
-  function receiveRequiredGameplayFact(message) {
-    if (laneClosed || message?.factKind !== 'entity:killed') return;
-    syncCombatDrawAdmission();
-    if (!Number.isSafeInteger(message.lifecycleGeneration) || message.lifecycleGeneration !== lifecycleGeneration
-        || message.epoch <= combatDrawRetiredEpoch) {
-      requiredOutcomeAdmissionRefusals++;
-      return;
-    }
-    requiredGameplayFactsReceived++;
-    emitEarlyKillFact(message);
-  }
-
   function receiveRequiredCombatOutcomes(message) {
     if (laneClosed || !requiredOutcomes) return;
     syncCombatDrawAdmission();
@@ -1170,7 +1102,6 @@ export function createSimLaneRuntime({
   let transferRoster = false;
   const renderTableOut = {};
   let rosterFromTable = false;
-  let sharedFrameWake = false;
   // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
   let renderTableFed = false;
   let renderTableFloor = { epoch: 0, publish: -1 };
@@ -1178,13 +1109,16 @@ export function createSimLaneRuntime({
     const slot = renderTableReader?.latest(renderTableOut).slot;
     return slot?.valid ? { epoch: slot.epoch, publish: slot.publish } : { epoch: 0, publish: -1 };
   }
-  function feedRenderTable(held) {
+  function aboveTableFloor(slot) {
+    return slot.epoch > renderTableFloor.epoch
+      || (slot.epoch === renderTableFloor.epoch && slot.publish > renderTableFloor.publish);
+  }
+
+  function feedRenderTable(held, slot) {
     if (!renderTableFed || !renderTableReader || !combatFrameView) return;
-    const slot = rosterFromTable ? poseFeed.snapshot : renderTableReader.latest(renderTableOut).slot;
-    // Continue can have published its only slot before the window changed
-    // admission. Only the exact sealed publication can pass that floor.
-    if (!slot?.valid || (!held && (slot.epoch < renderTableFloor.epoch
-        || (slot.epoch === renderTableFloor.epoch && slot.publish <= renderTableFloor.publish)))) return;
+    slot ??= renderTableReader.latest(renderTableOut).slot;
+    // Only the sealed Continue picture can pass a changed admission floor.
+    if (!slot?.valid || (!held && !aboveTableFloor(slot))) return;
     const worldEpoch = held?.epoch ?? combatActorView.epoch;
     combatFrameView.projectiles.applyTable(slot, worldEpoch);
     combatFrameView.beams.applyTable(slot);
@@ -1208,12 +1142,6 @@ export function createSimLaneRuntime({
     dirtyActorAngleIds.clear();
     state.masslineAcquisition = null;
   }
-  // Coast state for the table feed. The pack stream glides through worker silence via the
-  // snapshot fence; the pose table is latest-wins, so without this a stalled write froze
-  // every table-fed body dead while the fence-fed picture kept gliding (owner bug
-  // 2026-11-21: drawn ship poses 1.4 s stale in the no-freeze gate). Same glide law as the
-  // fence: velocity decays with the shared tau, so silence reads as bodies easing to a
-  // glide — never a hard stop — and fresh writes (age under one interval) apply untouched.
   const flightPictureStale = createFlightPictureWatchdog();
   function resetFlightPictureHold() {
     flightPictureStale(0, false);
@@ -1437,9 +1365,6 @@ export function createSimLaneRuntime({
   }
 
   function readPoseFeed(deferPoseProjection = false, beforeProjection = null) {
-    if (gameplayFactReader) {
-      for (const fact of gameplayFactReader.read()) receiveRequiredGameplayFact(fact);
-    }
     poseFeed.advanced = false;
     if (laneClosed || !ready) {
       poseFeed.active = false;
@@ -1452,7 +1377,7 @@ export function createSimLaneRuntime({
       return;
     }
     const now = nowMs();
-    const { snapshot, advanced } = (rosterFromTable ? renderTableReader : poseReader).read(now);
+    const { snapshot, previous, advanced } = (rosterFromTable ? renderTableReader : poseReader).read(now);
     poseFeed.snapshot = snapshot;
     poseFeed.frame++;
     poseFeed.advanced = advanced;
@@ -1460,17 +1385,35 @@ export function createSimLaneRuntime({
     const held = rosterFromTable && currentContinue()?.receipt ? matchContinuePicture() : null;
     const wasActive = poseFeed.active;
     poseFeed.active = snapshot.valid === true && (snapshot.lifecycleGeneration === lifecycleGeneration || !!held);
+    // Establish the one drawn time before actors, projectiles or the fence
+    // sample this pair, even when the frame is projected immediately.
+    poseFeed.displayTimeS = poseFeed.active && state.mode === 'flight'
+      ? displayClock.timeOf(snapshot, wallNowMs(), workerClockRequested && state.timeScale > 0
+        ? easedPacingScale(state) : 0) : NaN;
     if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
     const combatDraw = rosterFromTable
       ? combatFrameView && poseFeed.active && (advanced || !wasActive || held) && snapshot.combat
       : combatFrameReceiver?.read();
     // A packet can outlive its lifecycle between transport receipt and projection. Continue's
     // sealed restore sample is held by the worker until this window paints it and sends readiness.
+    // Actor and projectile histories need the very same endpoints as
+    // the fence. At 30 Hz the prior draw is generally two ticks old.
+    const prior = rosterFromTable && !held && previous?.combat;
+    if (combatDraw && prior && prior.gameplayCommit > 0 && prior.epoch === combatDraw.epoch
+        && prior.epoch > combatDrawRetiredEpoch && prior.coverageTick + 1 === combatDraw.coverageTick
+        && prior.lifecycleGeneration === lifecycleGeneration && combatDraw.lifecycleGeneration === lifecycleGeneration
+        && combatDraw.admissionGeneration === combatDrawAdmissionGeneration && aboveTableFloor(previous)
+        && (combatDrawObservation?.epoch !== prior.epoch || combatDrawObservation.sequence < prior.sequence)
+        && combatFrameView.applyAccepted(prior, combatDrawAdmissionGeneration)) {
+      feedRenderTable(null, previous);
+    }
     const acceptedCombatDraw = combatDraw && combatDraw.epoch > combatDrawRetiredEpoch
       && (combatDraw.lifecycleGeneration === lifecycleGeneration
         || matchesContinuePicture(combatDraw, currentContinue()?.receipt))
       && combatFrameView.applyAccepted(combatDraw, combatDrawAdmissionGeneration);
-    if (poseFeed.active && (!rosterFromTable || acceptedCombatDraw || (advanced && !snapshot.combat))) feedRenderTable(held);
+    if (poseFeed.active && (!rosterFromTable || acceptedCombatDraw || (advanced && !snapshot.combat))) {
+      feedRenderTable(held, rosterFromTable ? snapshot : null);
+    }
     if (acceptedCombatDraw) {
       combatActorProjectionPending = true;
       state.masslineAcquisition = combatFrameView.acquisition;
@@ -1611,10 +1554,6 @@ export function createSimLaneRuntime({
       receiveRequiredCombatOutcomes(msg);
       return;
     }
-    if (msg.kind === 'requiredGameplayFact') {
-      receiveRequiredGameplayFact(msg);
-      return;
-    }
     if (msg.kind === 'flightActionReceipts') {
       receiveFlightActionReceipts(msg);
       return;
@@ -1645,6 +1584,12 @@ export function createSimLaneRuntime({
       return;
     }
     if (msg.kind === 'error') {
+      if (msg.journalOverflows && leanActive) {
+        // The fatal marker follows the last spill on the same port. Apply
+        // outstanding facts before failLane retires this worker.
+        journalOverflows = msg.journalOverflows;
+        drainLeanTransport(false, Infinity);
+      }
       const tracked = pending.get(msg.seq);
       if (tracked) { pending.delete(msg.seq); tracked.reject?.(new Error(msg.message || 'worker error')); }
       failLane(`sim worker directive failed: ${msg.message || 'unknown'}`, msg.stack || null);
@@ -1660,8 +1605,6 @@ export function createSimLaneRuntime({
         transferRoster = msg.leanTransport?.transferRoster === true;
         if (transferRoster) renderTableReader = createRenderTableReader(null, { transfer: true });
         rosterFromTable = renderTableReader !== null && msg.leanTransport?.renderRoster === true;
-        sharedFrameWake = rosterFromTable && !transferRoster && renderTableDescriptor?.shared === true
-          && msg.leanTransport?.sharedFrameWake === true;
         poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
         combatDrawEnabled = msg.combatDrawPackets === COMBAT_DRAW_PACKET_SCHEMA;
         if (combatDrawEnabled) {
@@ -1699,10 +1642,7 @@ export function createSimLaneRuntime({
             dispatch: dispatchRequiredCombatOutcome,
             ridesLeadClock: (record) => combatCueRidesLeadClock(record.kind, record.payload,
               combatDrawObservation?.playerId ?? state.playerId),
-            onAccept: (record) => {
-              combatFrameView.noteOutcome(record);
-              emitEarlyKillFact(record);
-            },
+            onAccept: (record) => combatFrameView.noteOutcome(record),
           });
           combatLine = {
             get managed() { return currentDrawAdmission() && combatLineView.managed; },
@@ -1895,14 +1835,13 @@ export function createSimLaneRuntime({
   function postWorkerClockControl() {
     if (laneClosed || !ready) return;
     const continueAdmissionReady = readyContinuePicture();
-    displayClock?.reset(completedSteps());
+    displayClock.reset();
     poseFeed.displayTimeS = NaN;
     lastHeartbeatFrameAt = null;
     stalledAtStep = -1;
     stalledMs = 0;
     channel.post({
       kind: 'clockControl',
-      targetTick: displayClock?.targetTick,
       seq: nextToken(),
       active: workerClockRequested === true,
       generation: workerClockGeneration,
@@ -2288,15 +2227,11 @@ export function createSimLaneRuntime({
         try {
           if (ev.t === 'combat:fire') applyKineticTurretShotPresentation(readModel.entities, p);
           if (ev.t === 'physics:impact' && ev.presentationOnly === true) bus.emitPresentationOnly(ev.t, p);
-          else if (ev.t !== 'entity:killed') bus.emit(ev.t, p);
-          else if (claimKillFact(p)) {
-            if (ev.pictureCaptured === true && typeof bus.emitGameplayFact === 'function') {
-              bus.emitGameplayFact(ev.t, p);
-            } else bus.emit(ev.t, p);
-          } else if (ev.pictureCaptured !== true && typeof bus.emitPresentationOnly === 'function') {
-            // The early fact already ran XP/feed/score; this copy still owes the explosion.
-            bus.emitPresentationOnly(ev.t, p);
-          }
+          // Gameplay claims have exactly one FIFO owner. The committed
+          // picture can carry the burst, never a second XP or score claim.
+          else if (ev.t === 'entity:killed' && ev.pictureCaptured === true && typeof bus.emitGameplayFact === 'function') {
+            bus.emitGameplayFact(ev.t, p);
+          } else bus.emit(ev.t, p);
         } finally {
           suppressedForwardTypes.set(ev.t, previousSuppression);
           if (stampMode && state.mode !== prevMode) state.mode = prevMode;
@@ -2484,8 +2419,9 @@ export function createSimLaneRuntime({
   function startLeanTransport(readyMsg) {
     const ringBuffer = readyMsg.leanTransport.ringMode === 'ring' && leanRingShared ? leanRingBuffer : null;
     const tableReader = readyMsg.leanTransport.renderTable === true ? renderTableReader : null;
+    eventConsumer = new SimEventRingConsumer(ringBuffer);
     lean = createLeanTransport({
-      consumer: new SimEventRingConsumer(ringBuffer),
+      consumer: eventConsumer,
       tableReader,
       journal,
       entities: readModel.entities,
@@ -2498,7 +2434,6 @@ export function createSimLaneRuntime({
       lean.adoptJournalRange(rebuild.start, rebuild.end);
     }
     leanActive = true;
-    // No ACK ever leaves this lane now.
     armLeanDrainTimer(16);
   }
 
@@ -2531,7 +2466,7 @@ export function createSimLaneRuntime({
     return lean.frameBudgetMs();
   }
 
-  function drainLeanTransport(frameBoundary) {
+  function drainLeanTransport(frameBoundary, budgetMs) {
     if (!leanActive || !lean || laneClosed) return;
     if (frameBoundary) leanFrameDrainAtMs = nowMs();
     // Wire-health surface for the cutover acceptance probes: the lean consumer's own
@@ -2544,7 +2479,11 @@ export function createSimLaneRuntime({
     try {
       const slot = lean.readTable();
       if (slot) noteLeanTableClock(slot);
-      lean.drain(leanBudgetMs());
+      lean.drain(budgetMs ?? leanBudgetMs());
+      if (!eventConsumer.header && ((eventConsumer.nextSeq - reportedReadSeq) >>> 0) >= EVENT_READ_INTERVAL) {
+        reportedReadSeq = eventConsumer.nextSeq;
+        channel.post({ kind: 'eventJournalRead', nextSeq: reportedReadSeq });
+      }
     } catch (error) {
       failLane(`sim worker lean apply failed: ${(error && error.message) || error}`,
         error && error.stack ? String(error.stack) : null);
@@ -2672,8 +2611,7 @@ export function createSimLaneRuntime({
   const advanceResult = { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
   let pendingSteps = 0;
   let queuedShedSteps = 0;
-  // Main requests a bounded number of fixed steps. Replies and draw admission
-  // can be late without queuing a wall-clock backlog of unseen combat.
+  // Lifecycle control is independent of the worker's fixed-step deadlines.
   let workerClockRequested = false;
   // Freeze episode recorder. The ship only freezes while presentation keeps
   // animating when applied worker state stops arriving while the clock should
@@ -3367,18 +3305,12 @@ export function createSimLaneRuntime({
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
       const sentAtMs = wallNowMs();
-      let beat;
-      if (workerClockRequested && displayClock) {
-        // Publish demand after this frame's control flush. The worker must not
-        // spend it until the matching input sequence is on its directive chain.
-        const hz = Math.min(Number(state.render?.displayHz) || 60, Number(state.render?.frameCap) || Infinity);
+      if (workerClockRequested) {
         const scale = state.timeScale > 0 ? easedPacingScale(state) : 0;
         const completed = completedSteps();
-        const target = displayClock.advance(frameGap / 1000, scale, completed, hz);
-        // An echo from the worker's event loop need not mean its simulation
-        // chain is advancing. Charge only a visible flight's outstanding step,
-        // and never the whole duration of a sleeping tab or long GPU callback.
-        const waiting = target > completed && scale > 0 && state.mode === 'flight'
+        // Charge only visible flight with no worker progress. A slow
+        // callback contributes at most one watchdog sample.
+        const waiting = scale > 0 && state.mode === 'flight'
           && !state.ui?.docked && !state.ui?.screenStack?.length
           && !state.render?.contextRecovery?.simPaused && !globalThis.document?.hidden;
         stalledMs = waiting && stalledAtStep === completed
@@ -3388,20 +3320,8 @@ export function createSimLaneRuntime({
           failLane(`sim worker stopped at step ${completed} for ${LANE_PROGRESS_TIMEOUT_MS}ms`, 'heartbeat');
           return;
         }
-        poseFeed.displayTimeS = poseFeed.active && state.mode === 'flight' && scale > 0
-          ? displayClock.timeOf(poseFeed.snapshot) : NaN;
-        if (rosterFromTable && !transferRoster) {
-          renderTableReader.requestSteps(target, workerClockCommandSequence, workerClockGeneration, sentAtMs, frameGap);
-          if (sharedFrameWake && sampleId == null) return;
-        }
-        if (!sharedFrameWake) beat = {
-          targetTick: target, generation: workerClockGeneration, commandSequence: workerClockCommandSequence,
-        };
       }
-      beat ??= {};
-      beat.kind = 'laneHeartbeat';
-      beat.sentAtMs = sentAtMs;
-      beat.clockKind = heartbeatClockKind();
+      const beat = { kind: 'laneHeartbeat', sentAtMs, clockKind: heartbeatClockKind() };
       if (sampleId != null) beat.motionSampleId = sampleId;
       try {
         channel.post(beat);
@@ -3577,8 +3497,7 @@ export function createSimLaneRuntime({
       lifecycleGeneration = nextGeneration;
       setTimeEffectsGeneration(state, lifecycleGeneration);
     },
-    setClockActive(active, reason, clock = null) {
-      displayClock = clock;
+    setClockActive(active) {
       if (laneClosed) return false;
       workerClockRequested = active === true;
       if (!workerClockRequested) resetFlightPictureHold();
@@ -3641,6 +3560,7 @@ export function createSimLaneRuntime({
         clockOwner: 'worker-local',
         workerClockMode: 'worker-local',
         workerClockRequested,
+        journalOverflows,
         workerClockGeneration,
         workerClockCommandInFlight,
         workerClockCommandSequence,
@@ -3684,10 +3604,6 @@ export function createSimLaneRuntime({
           outcomeSequence: combatDrawObservation?.outcomeSequence ?? null,
           requiredOutcomes: requiredOutcomes?.getStats() ?? null,
           requiredOutcomeAdmissionRefusals,
-          requiredGameplayFactsReceived,
-          earlyKillFactsEmitted,
-          earlyKillFactDuplicates,
-          gameplayFactRing: gameplayFactReader?.stats() ?? null,
           ageMs: combatDrawObservation && Number.isFinite(globalThis.performance?.timeOrigin)
             ? globalThis.performance.timeOrigin + nowMs() - combatDrawObservation.timeOrigin - combatDrawObservation.monotonicMs
             : null,

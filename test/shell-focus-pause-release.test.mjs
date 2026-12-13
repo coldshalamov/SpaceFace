@@ -71,13 +71,6 @@ async function createLane(state) {
     channelFactory: () => ({
       post(message) {
         posts.push(message);
-        // An event loop can echo a heartbeat even when its simulation has stopped.
-        if (message.kind === 'laneHeartbeat' && message.targetTick > (state.tick || 0)) {
-          const tick = message.targetTick;
-          lean.publish({ tick, stateTick: tick, lifecycleGeneration: 0, simTime: tick / 60,
-            clockDiagnostics: { steps: tick }, commandSequence: message.commandSequence,
-            events: [] }, { deliver: receive });
-        }
       },
       onMessage(handler) { receive = handler; },
       terminate() {},
@@ -86,7 +79,10 @@ async function createLane(state) {
   lean = createLeanWorkerHarness({ init: posts[0], host: null });
   receive({ kind: 'ready', seq: posts[0].seq, leanTransport: lean.ready });
   await lane.readyPromise;
-  return { lane, posts };
+  return { lane, posts, step(tick) {
+    lean.publish({ tick, stateTick: tick, lifecycleGeneration: 0, simTime: tick / 60,
+      clockDiagnostics: { steps: tick }, events: [] }, { deliver: receive });
+  } };
 }
 
 async function createHarness({ state, visibilityTarget = new EventTarget() } = {}) {
@@ -102,7 +98,7 @@ async function createHarness({ state, visibilityTarget = new EventTarget() } = {
   };
   visibilityTarget.visibilityState = 'visible';
   const authoredEntities = state.entities instanceof Map ? [...state.entities] : [];
-  const { lane, posts } = await createLane(state);
+  const { lane, posts, step } = await createLane(state);
   // createSimLaneRuntime swaps state.entities for the lane read model; the focused
   // fixture rows belong in that map so the presented state stays the authored state.
   if (authoredEntities.length) {
@@ -126,7 +122,7 @@ async function createHarness({ state, visibilityTarget = new EventTarget() } = {
     lifecyclePort,
   });
   return { raf, focusTarget, controller, posts, lane, shell: (command) => shellListener(command),
-    frame(ms = 17) { now += ms; raf.flushOne(now); } };
+    frame(ms = 17) { now += ms; if (state.timeScale > 0) step((state.tick || 0) + 1); raf.flushOne(now); } };
 }
 
 function createState(overrides = {}) {

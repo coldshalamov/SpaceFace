@@ -57,6 +57,10 @@ export const SIM_EVENT_RING_MAGIC = 0x53455231; // 'SER1'
 export const SIM_EVENT_RING_VERSION = 1;
 export const SIM_EVENT_RING_DEFAULT_BYTES = 4 * 1024 * 1024;
 export const SIM_EVENT_RING_MIN_BYTES = 256;
+// Includes both ring records and in-flight transfer spills. Reserve the
+// entire last turn on the ordered port before reporting exhaustion.
+export const MAX_UNREAD_EVENT_RECORDS = 65536;
+export const EVENT_READ_INTERVAL = 1024;
 export const RECORD_HEADER_BYTES = 32;
 /** A record larger than capacity / LARGE_RECORD_FRACTION goes to the spill even when it would fit. */
 export const LARGE_RECORD_FRACTION = 4;
@@ -486,6 +490,8 @@ export class SimEventRingProducer {
     this.spilledTotal = 0;
     this.encodeFailures = 0;
     this.recordsWritten = 0;
+    this.transferReadSeq = initialSeq >>> 0;
+    this.overflows = 0;
     this.ringBytesWritten = 0;
     if (buffer) {
       const { header, capacity, data } = attachHeader(buffer);
@@ -620,6 +626,20 @@ export class SimEventRingProducer {
     return batch;
   }
 
+  // Shared consumers already publish the next sequence on every read.
+  // Transfer consumers report it in batches, independently of frame rate.
+  noteTransferRead(next) {
+    if (!this.header && Number.isSafeInteger(next)
+        && ((next - this.transferReadSeq) >>> 0) <= ((this.seq - this.transferReadSeq) >>> 0)) {
+      this.transferReadSeq = next >>> 0;
+    }
+  }
+
+  unreadRecords() {
+    const read = this.header ? Atomics.load(this.header, H_READ_SEQ) : this.transferReadSeq;
+    return (this.seq - read) >>> 0;
+  }
+
   /** Producer-side counters. readIdx is read for diagnostics only. */
   diagnostics() {
     const readIdx = this.header ? Atomics.load(this.header, H_READ_IDX) >>> 0 : 0;
@@ -627,6 +647,8 @@ export class SimEventRingProducer {
       epoch: this.epoch,
       nextSeq: this.seq,
       recordsWritten: this.recordsWritten,
+      unreadRecords: this.unreadRecords(),
+      overflows: this.overflows,
       spilledTotal: this.spilledTotal,
       spillPending: this.spillCount,
       encodeFailures: this.encodeFailures,

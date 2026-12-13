@@ -7,14 +7,8 @@
 // on its own, so no guard is needed here beyond the same SAB-transfer skip the
 // node adapter does.
 //
-// SAB envelope (arena layout v2): once init binds the arena, the worker arms
-// the shared cmd/reply cell rings — the main lane stops postMessage-ing
-// directives and the worker parks on Atomics.wait instead of the message port.
-// tickDone replies write through the reply ring (pack columns ride a SAB
-// descriptor or the cell's binary tail); rare kinds (ready/done/bye/error)
-// keep postMessage. The single producer preserves FIFO either way, and a
-// directive that cannot fit a cell posts 'error' through the port — the lane
-// fails rather than splitting channels mid-stream.
+// Live flight publishes latest-wins poses and ordered event records. The
+// message port carries controls, durable state and any event ring spill.
 
 import {
   createSimHost,
@@ -24,7 +18,7 @@ import {
 import { nowNs } from '../sim/runtime/simRealm.js';
 import {
   FixedStepClock, PacingRamp, INSTANT_EDGE_PACING_BELOW, isInstantTelekinesisEdge, nextFixedStepDeadline, nowMs as clockNowMs,
-  SIM_DT, CLOCK_WORK_BUDGET_MS,
+  SIM_DT, CLOCK_WORK_BUDGET_MS, MAX_CLOCK_STEPS,
 } from './clock.js';
 import { expireTimeEffectHolds, nextTimeEffectDeadline, readTimeEaseMs } from './timeEffects.js';
 import { createTimingHistogram, observeTiming, timingPercentile } from './timingHistogram.js';
@@ -32,13 +26,10 @@ import { loadModelTruthCensus, installModelTruthCensusBytes } from '../data/mode
 import { rehearseSimWorkload } from '../sim/runtime/simRehearsal.js';
 import { resetCrucibleMetaForTests as resetCrucibleRuntime } from '../systems/survivalRecords.js';
 import { createPoseTableWriter } from './simPoseTable.js';
-import {
-  createGameplayFactWriter, killFactClaimId,
-} from './simGameplayFactChannel.js';
 import { createRenderTable, createRenderTableWriter } from './renderTable.js';
 import { needsRoomPose } from './entityQuery.js';
 import { archetypeIndexOf } from '../data/archetypeKeys.js';
-import { SimEventRingProducer } from './simEventRing.js';
+import { SimEventRingProducer, MAX_UNREAD_EVENT_RECORDS } from './simEventRing.js';
 import { createInputRing } from './inputRing.js';
 import { createLeanTurnPublisher } from './leanTurnPublish.js';
 import {
@@ -64,22 +55,9 @@ import {
 } from '../runtime/requiredCombatOutcomes.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY, fillCombatBeamRows } from '../runtime/combatBeamFrames.js';
 import { writeCommittedCombatFrame } from '../runtime/committedCombatFrame.js';
-import {
-  encodeReplyForSab,
-  sabEnvelopeDrain,
-  sabEnvelopePostReply,
-  sabEnvelopeReplyHasCapacity,
-  sabEnvelopeTryPostReply,
-  SAB_CMD_SEQ_INDEX,
-  SAB_ENV_KIND,
-  SAB_REPLY_FREE_INDEX,
-  SAB_REPLY_SEQ_INDEX,
-} from '../sim/runtime/simSabEnvelope.js';
-
 // Transfer fallback only. Shared workers publish the roster in the render table.
 let poseWriter = null;
 let posePort = null;
-let gameplayFactWriter = null;
 let poseTransferSequence = 0;
 let poseTransferInFlight = 0;
 let poseTransferRetry = null;
@@ -224,7 +202,6 @@ function configureLeanTransport(msg, result = null) {
   return {
     enabled: !!lean.publisher, ringMode: lean.ringMode, renderTable: renderTableWriter !== null,
     renderRoster: renderTableWriter !== null, transferRoster,
-    sharedFrameWake: !!renderTableWriter && msg.renderTable?.shared === true && typeof Atomics.waitAsync === 'function',
     initError: lean.initError, tableError: lean.tableError,
   };
 }
@@ -257,15 +234,25 @@ function publishLeanTurn(reply, detail) {
   const message = lean.publisher.publish(reply, detail);
   localReleaseUnpublishedPack(reply.pack);
   if (Number.isSafeInteger(reply.journalEnd) && reply.journalEnd > lean.journalEnd) lean.journalEnd = reply.journalEnd;
-  if (!message) return;
-  // The event ring already spilled any overflow in order. Only its fresh
-  // bytes change hands. Domain payloads and save writes keep their own data.
+  // Ring and spill are a single sequence. Post the whole final turn
+  // before the fatal error, so even exhaustion cannot split a kill claim.
   try {
-    if (message.spill) self.postMessage(message, [message.spill.bytes]);
-    else self.postMessage(message);
-    lean.durablePosts++;
+    if (message) {
+      if (message.spill) self.postMessage(message, [message.spill.bytes]);
+      else self.postMessage(message);
+      lean.durablePosts++;
+    }
+    const producer = lean.publisher.producer;
+    const unread = producer.unreadRecords();
+    if (unread >= MAX_UNREAD_EVENT_RECORDS) {
+      localClock.active = false;
+      localClock.stopped = true;
+      cancelLocalClockWake();
+      postErrorToMain({ kind: 'error', message: `sim event journal full (${unread} unread records)`,
+        journalOverflows: ++producer.overflows });
+    }
   } catch (error) {
-    lean.owedStorage = message.storageOps;
+    lean.owedStorage = message?.storageOps;
     localClock.active = false;
     localClock.stopped = true;
     cancelLocalClockWake();
@@ -501,22 +488,6 @@ function captureRequiredCombatOutcome(state, event, receipt) {
   const p = event.p;
   if (!isRequiredCombatOutcome(event.t, p, state.playerId)) return false;
   ensureCombatDrawWorld(state);
-  if (event.t === 'entity:killed') {
-    // The kill fact is not paint and must not wait for either the outcome ring or a presented
-    // coverage watermark. Send one tiny fire-and-forget copy beside the visual outcome; first-wins
-    // dedupe on main keeps the later reliable FIFO copy from replaying it.
-    try {
-      const fact = {
-        kind: 'requiredGameplayFact', factKind: event.t, epoch: combatDrawEpoch,
-        lifecycleGeneration: localClock.lifecycleGeneration,
-        admissionGeneration: combatDrawAdmission, tick: state.tick,
-        mode: event.m, enterSerial: event.es, payload: p,
-      };
-      // Lean readers claim a kill once by this id; the ring's copy of the event carries the same.
-      fact.claimId = killFactClaimId(localClock.lifecycleGeneration, p);
-      if (!gameplayFactWriter?.write(fact)) self.postMessage(fact);
-    } catch { /* the reliable FIFO copy remains as the lossless fallback */ }
-  }
   // A newly fired beam and its damage sweep share one endpoint. Retain that one
   // fresh vector until the native commit so the start and packet agree on cover.
   const payload = event.t === 'combat:fire' && p.continuous === true && receipt?.to
@@ -703,7 +674,6 @@ const { host, tick, init, finalize, shutdown, drainStorageOps, hasPendingDurable
 let chain = Promise.resolve();
 let rehearsed = false;
 let rehearsalReceipt = null;
-let sabEnv = null;
 let directiveDecodeFailed = false;
 
 function postErrorToMain(msg) {
@@ -715,7 +685,7 @@ function postErrorToMain(msg) {
 // Authoritative time keeps moving through a slow presentation frame. The
 // event ring owns ordered changes. The table owns current poses and gauges.
 const LOCAL_FIXED_DT = SIM_DT;
-const LOCAL_MAX_STEPS = 4;
+const LOCAL_MAX_STEPS = MAX_CLOCK_STEPS;
 // Reply work budget for the local accumulator's catch-up batch: once the host
 // has spent this much wall time inside one tick directive it stops early and
 // leaves the unexecuted steps in the bounded accumulator. A heavy step yields
@@ -854,8 +824,6 @@ const localClock = {
 
 // The one fixed-step clock: accumulator and owed-tick arithmetic live here (I3).
 const fixedClock = new FixedStepClock();
-let frameDemand = null;
-let waitingForFrame = false;
 // Wall-time pacing shaped by the time-effects request's easeMs (telekinesis slow time eases in
 // and out instead of snapping). localClock.scale is always the TARGET; the ramp is the live rate.
 const pacingRamp = new PacingRamp(1);
@@ -953,30 +921,21 @@ function resetLocalClockTiming() {
   fixedClock.resetPhase();
 }
 
-// Direct tick callers use the full reply. Local flight uses the ordered
-// publisher above and never retains or merges previous replies.
-function postTickLikeReply(outgoing, envelope = sabEnv, waitForCapacity = true) {
+// Explicit, unclocked harness calls use the same message port as their
+// directives. They never enter the browser flight journal.
+function postTickLikeReply(outgoing) {
   outgoing.sendNs = Number(nowNs());
-  if (envelope) {
-    const budget = envelope.layout.replyPayloadBytes * envelope.reply.cells.length;
-    const { msg: wire, binTail } = encodeReplyForSab(outgoing, budget, { borrowColumns: true });
-    const post = waitForCapacity ? sabEnvelopePostReply : sabEnvelopeTryPostReply;
-    const result = post(envelope, wire, SAB_ENV_KIND.TICK_DONE, binTail);
-    if (typeof result !== 'number') return result;
-  } else {
-    const transfers = [];
-    if (outgoing.pack) {
-      for (const col of [outgoing.pack.scalars, outgoing.pack.kinds, outgoing.pack.typeIndex]) {
-        if (col && col.byteLength
-          && !(typeof SharedArrayBuffer === 'function' && col.buffer instanceof SharedArrayBuffer)) {
-          transfers.push(col.buffer);
-        }
+  const transfers = [];
+  if (outgoing.pack) {
+    for (const col of [outgoing.pack.scalars, outgoing.pack.kinds, outgoing.pack.typeIndex]) {
+      if (col?.byteLength && !(typeof SharedArrayBuffer === 'function' && col.buffer instanceof SharedArrayBuffer)) {
+        transfers.push(col.buffer);
       }
     }
-    self.postMessage(outgoing, transfers);
   }
-  return true;
+  self.postMessage(outgoing, transfers);
 }
+
 // ---- PERF-02 windowed lane accounting --------------------------------------
 // One bounded sample set per window: directive work and post-step projection costs,
 // legacy batch means, and measured timer-wake gaps. The live runtime retains
@@ -1092,10 +1051,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   if (!localClock.enabled || localClock.stopped) return;
   const now = localNowMs();
   expireWorkerTimeHolds(now);
-  const hasExplicit = Number.isSafeInteger(explicitSteps) && explicitSteps > 0;
   const elapsedMs = localClock.anchorMs > 0 ? Math.max(0, now - localClock.anchorMs) : 0;
-  // The reliable journal never gates a turn. A display-driven worker spends
-  // only the ticks requested by this display generation.
   localClock.anchorMs = now;
 
   let steps = 0;
@@ -1103,16 +1059,10 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   const hasExplicitSteps = continueAdmissionReady == null && Number.isSafeInteger(explicitSteps) && explicitSteps > 0;
   if (hasExplicitSteps) {
     steps = Math.min(LOCAL_MAX_STEPS, explicitSteps);
-  } else if (frameDemand) {
-    if (continueAdmissionReady == null && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()
-        && frameDemand.generation === localClock.generation) {
-      steps = Math.min(3, Math.max(0, frameDemand.targetTick - localClock.stepCount));
-    }
   } else if (continueAdmissionReady == null && localClock.active && localClock.scale > 0 && !continueAdmissionHeld()) {
     accrueLocalClockElapsed(elapsedMs, now);
     // Both worker transports use the shared four-step, bounded-debt clock.
-    const catchUpCap = 4;
-    const taken = fixedClock.takeSteps({ capTicks: catchUpCap });
+    const taken = fixedClock.takeSteps({ capTicks: LOCAL_MAX_STEPS });
     steps = taken.steps;
     shedSteps = taken.shedSteps;
   }
@@ -1189,14 +1139,11 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   // onSimStep stamps each published slot with its actual step, even when a
   // multi-step budget yields early. Keepalive steps can lack a roster.
   localClock.stepCount = startCount + executed;
-  // A physics world that is still activating can legitimately execute zero
-  // steps. Retry on the next display signal, never in a spinning microtask.
-  if (frameDemand && steps > 0 && executed === 0) frameDemand.blocked = true;
   renderTableWriter?.completeSteps(localClock.stepCount);
   if (executed < steps) {
     const deferred = steps - executed;
     if (!hasExplicitSteps && !continueAdmissionHeld()) {
-      if (!frameDemand) fixedClock.accumulator += deferred * LOCAL_FIXED_DT;
+      fixedClock.accumulator += deferred * LOCAL_FIXED_DT;
       localClock.budgetDeferredStepCount += deferred;
     }
   }
@@ -1326,48 +1273,9 @@ function postLocalClockWake(wake) {
   }
 }
 
-// An atomic wake can overtake a posted input message. Recheck the matching
-// command watermark on the serialized directive chain before spending a tick.
-function scheduleFrameDemand() {
-  if (localClock.tickQueued || waitingForFrame) return;
-  // If the physics world could not advance, require a later frame even at
-  // the same target. Transfer hosts use the posted heartbeat to unblock.
-  if (frameDemand.blocked && transferRoster) return;
-  const wake = transferRoster ? null : renderTableWriter?.readDemand(frameDemand);
-  if (frameDemand.generation !== localClock.generation || frameDemand.targetTick <= localClock.stepCount
-      || (frameDemand.blocked && frameDemand.wake === wake)) {
-    const parked = renderTableWriter?.waitForDemand(wake);
-    if (parked) {
-      waitingForFrame = true;
-      parked.then(() => { waitingForFrame = false; scheduleLocalClock(); });
-    }
-    return;
-  }
-  frameDemand.blocked = false;
-  frameDemand.wake = wake;
-  if (frameDemand.sentAtMs > localClock.lastHeartbeatSentAtMs) {
-    noteFrameHeartbeat(localNowMs(), frameDemand.sentAtMs, frameDemand.frameGapMs);
-  }
-  if (frameDemand.commandSequence > Math.max(localClock.pendingCommandSequence, localClock.appliedCommandSequence)) return;
-  const generation = localClock.generation;
-  localClock.tickQueued = true;
-  chain = chain.then(() => {
-    if (localClock.stopped || !localClock.active || generation !== localClock.generation || !frameDemand) return;
-    if (frameDemand.commandSequence > Math.max(localClock.pendingCommandSequence, localClock.appliedCommandSequence)) return;
-    return runLocalClockTick(false);
-  }).catch((error) => {
-    localClock.active = false;
-    postErrorToMain({ kind: 'error', message: error?.message || String(error), stack: error?.stack || null });
-  }).finally(() => {
-    localClock.tickQueued = false;
-    scheduleLocalClock();
-  });
-}
-
 function scheduleLocalClock() {
   if (!localClock.enabled || localClock.stopped || !localClock.active
     || localClock.scale <= 0 || localClock.wake !== null || continueAdmissionHeld()) return;
-  if (frameDemand) return scheduleFrameDemand();
   const now = localNowMs();
   // Include authoritative work since the last batch began. If that work itself left a whole
   // tick owed, yield to one new task promptly instead of waiting another fixed interval.
@@ -1460,7 +1368,7 @@ function refreshLocalClockScale(fallback, deadline) {
     // Close the elapsed interval at the previous rate before starting the new one.
     // A live ramp keeps its owed steps, deadline, and heartbeat history.
     const now = Math.max(localClock.anchorMs, deadline ?? localNowMs());
-    if (!frameDemand && localClock.active && localClock.anchorMs > 0 && !continueAdmissionHeld()) {
+    if (localClock.active && localClock.anchorMs > 0 && !continueAdmissionHeld()) {
       accrueLocalClockElapsed(now - localClock.anchorMs, now);
     }
     if ((next < 1 || localClock.scale < 1) && localClock.wake?.dueAtMs > now) {
@@ -1482,8 +1390,6 @@ async function handleLocalClockControl(msg) {
     && localClock.active && localClock.scale > 0 && !continueAdmissionHeld();
   acceptDrawAdmission(msg);
   localClock.generation = Number.isSafeInteger(msg.generation) ? msg.generation : localClock.generation + 1;
-  frameDemand = Number.isSafeInteger(msg.targetTick)
-    ? { generation: localClock.generation, targetTick: msg.targetTick, commandSequence: 0 } : null;
   advanceInputContext(msg.lifecycleGeneration);
   applyWorkerTimeEffects(msg);
   localClock.active = msg.active === true;
@@ -1532,22 +1438,18 @@ async function handleLocalClockCommand(msg) {
   // Almost-frozen time (telekinesis): a fire or cancel edge must be read by the sim this frame,
   // not after a ~555 ms tick interval. Close the elapsed interval at the eased rate, raise the
   // owed time to exactly one tick, and drop the sleeping wake so the tick runs now.
-  let instantStep = false;
   if (localClock.active && localClock.scale > 0 && !continueAdmissionHeld() && Array.isArray(msg.commands)
       && msg.commands.some(commandIsInstantTelekinesisEdge)) {
     const now = localNowMs();
     if (nextTimeEffectDeadline(host.state) === Infinity
       && pacingRamp.value(now) < INSTANT_EDGE_PACING_BELOW) {
-      if (frameDemand) instantStep = true;
-      else {
-        if (localClock.anchorMs > 0) accrueLocalClockElapsed(now - localClock.anchorMs, now);
-        localClock.anchorMs = now;
-        fixedClock.pullNextTick();
-        cancelLocalClockWake();
-      }
+      if (localClock.anchorMs > 0) accrueLocalClockElapsed(now - localClock.anchorMs, now);
+      localClock.anchorMs = now;
+      fixedClock.pullNextTick();
+      cancelLocalClockWake();
     }
   }
-  const explicitSteps = Math.max(instantStep ? 1 : 0, Number.isSafeInteger(msg.steps) ? msg.steps : 0);
+  const explicitSteps = Number.isSafeInteger(msg.steps) ? msg.steps : 0;
   // A command arriving while the autonomous clock is active can join the next
   // fixed-step tick. Calling runLocalClockTick(true) here made every rAF cursor
   // projection and input batch pay a second zero-step whole-host pack. Paused
@@ -1577,8 +1479,6 @@ async function runBootRehearsalOnce(msg) {
   return rehearsalReceipt;
 }
 
-// One directive, one dispatch — shared by the pre-arm message path and the
-// post-arm ring park loop. Returns true only for 'shutdown'.
 async function dispatchDirective(msg) {
   if (directiveDecodeFailed) return true;
   try {
@@ -1620,7 +1520,6 @@ async function dispatchDirective(msg) {
           else if (event?.data) releasePoseTableTransfer(event.data);
         };
       }
-      gameplayFactWriter = createGameplayFactWriter(msg.gameplayFactChannel);
       localClock.stopped = false;
       localClock.scale = Number.isFinite(msg.timeScale) ? Math.max(0, msg.timeScale) : 0;
       pacingRamp.reset(localClock.scale);
@@ -1630,8 +1529,6 @@ async function dispatchDirective(msg) {
       // Only advertise a roster once its render table has bound successfully.
       if (msg.clockMode === 'worker-local') result.leanTransport = leanTransport;
       self.postMessage({ kind: 'ready', seq: msg.seq, ...result });
-      // Arm the envelope rings only after 'ready' posts — the channel contract
-      // flips post-arm and stray pre-arm messages must drain first.
       localClock.sabArena = bindSabJournalArena(msg.sabArena);
     } else if (msg.kind === 'clockControl') {
       await handleLocalClockControl(msg);
@@ -1679,8 +1576,6 @@ async function dispatchDirective(msg) {
   return false;
 }
 
-export { postTickLikeReply };
-
 self.onmessage = (event) => {
   if (directiveDecodeFailed) return;
   const msg = event && event.data;
@@ -1691,6 +1586,10 @@ self.onmessage = (event) => {
   }
   if (msg.kind === 'detachCombatPicture') {
     if (stagedCombatPicture?.active && msg.token === stagedCombatPicture.token) retireStagedCombatPicture('detached');
+    return;
+  }
+  if (msg.kind === 'eventJournalRead') {
+    lean.publisher?.producer.noteTransferRead(msg.nextSeq);
     return;
   }
   if (msg.kind === 'poseTableAck') {
@@ -1711,33 +1610,13 @@ self.onmessage = (event) => {
     return;
   }
   if (msg.kind === 'laneHeartbeat') {
-    // Non-isolated hosts and runtimes without waitAsync deliver demand on
-    // the existing heartbeat. One nudge wakes the same bounded consumer.
-    if (frameDemand?.blocked || (Number.isSafeInteger(msg.targetTick) && msg.targetTick >= 0)) {
-      chain = chain.then(() => {
-        if (!frameDemand) return;
-        if (msg.generation === localClock.generation) {
-          frameDemand.targetTick = msg.targetTick;
-          frameDemand.commandSequence = msg.commandSequence;
-        }
-        frameDemand.blocked = false;
-        scheduleLocalClock();
-      });
-    }
     const now = localNowMs();
     const sentAtMs = Number(msg.sentAtMs);
     const stamped = Number.isFinite(sentAtMs) && sentAtMs > 0
       && msg.clockKind === localHeartbeatClockKind();
     noteFrameHeartbeat(now, stamped ? sentAtMs : 0);
-    // A heartbeat can prompt an overdue wake, but its absence never gates the
-    // worker's own task/timer path or changes its anchor and accumulated time.
-    if (localClock.wake && now - localClock.wake.dueAtMs >= LOCAL_TIMER_MS) {
-      localClock.wake.fire();
-    }
     if (Number.isSafeInteger(msg.motionSampleId)) {
-      // This path stays out of the directive chain and the SAB reply ring, so
-      // a stalled pose reply cannot also hide the current worker watermarks.
-      const header = sabEnv?.header;
+      // A diagnostic sample must not move the worker clock.
       self.postMessage({
         kind: 'laneHeartbeatSample',
         motionSampleId: msg.motionSampleId,
@@ -1754,9 +1633,6 @@ self.onmessage = (event) => {
         retainedRows: 0,
         replySequence: localClock.replySequence,
         shedInputPublishes: localClock.shedInputPublishCount || 0,
-        sabCommandSequence: header ? Atomics.load(header, SAB_CMD_SEQ_INDEX) : null,
-        sabReplySequence: header ? Atomics.load(header, SAB_REPLY_SEQ_INDEX) : null,
-        sabReplyFreeCount: header ? Atomics.load(header, SAB_REPLY_FREE_INDEX) : null,
       });
     }
     return;

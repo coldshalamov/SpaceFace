@@ -9,11 +9,11 @@ import {
 // production (engine.clock-fixedstep). The traces are wall-time scripts fed to a pure
 // clock; no simulation boots.
 
-test('constants pin the production rules: 60 Hz fixed step, 250 ms debt cap, 14 ms budget', () => {
+test('constants pin the production rules: 60 Hz fixed step, four-tick debt cap, 14 ms budget', () => {
   assert.equal(TICKS_PER_SECOND, 60);
   assert.equal(SIM_DT, 1 / 60);
-  assert.equal(MAX_DEBT_TICKS, 15);
-  assert.equal(MAX_DEBT_SECONDS, 15 / 60);
+  assert.equal(MAX_DEBT_TICKS, 4);
+  assert.equal(MAX_DEBT_SECONDS, 4 / 60);
   assert.equal(CLOCK_WORK_BUDGET_MS, 14);
 });
 
@@ -29,16 +29,15 @@ test('steady trace: one frame of wall time owes exactly one step, nothing sheds'
   assert.ok(clock.accumulator < SIM_DT, 'no compounding residue at steady state');
 });
 
-test('a 200 ms stall carries debt and executes four ticks', () => {
+test('a worker stall sheds excess whole ticks once and preserves fractional phase', () => {
   const clock = new FixedStepClock();
-  clock.accrue(200, 1);
-  const { steps, shedSteps } = clock.takeSteps({ capTicks: 4 });
-  assert.equal(shedSteps, 0);
-  assert.equal(steps, 4);
-  assert.ok(Math.abs(clock.accumulator - 8 * SIM_DT) < 1e-12);
+  clock.accrue(200 + 0.25 * SIM_DT * 1000, 1);
+  assert.deepEqual(clock.takeSteps({ capTicks: 4 }), { steps: 4, shedSteps: 8 });
+  assert.ok(Math.abs(clock.accumulator - 0.25 * SIM_DT) < 1e-12);
+  assert.deepEqual(clock.takeSteps({ capTicks: 4 }), { steps: 0, shedSteps: 0 });
 });
 
-test('debt shed at 250 ms: exactly at the cap nothing sheds, one tick beyond it sheds the overflow', () => {
+test('exactly at the cap nothing sheds, one tick beyond it sheds the overflow', () => {
   const atCap = new FixedStepClock();
   atCap.accrue(MAX_DEBT_SECONDS * 1000, 1);
   const exact = atCap.takeSteps({ capTicks: 4 });
@@ -96,7 +95,7 @@ test('budget cut at 14 ms: a 60 ms step batch inside one wake still returns with
   // the 14 ms budget is spent and the rest stays bounded debt. The enforcement loop
   // mirrors laneSimulationService: never cut before the first step or on the last step.
   const clock = new FixedStepClock();
-  clock.accrue(3 * SIM_DT * 1000, 1); // three ticks owed — exactly at the debt cap, nothing shed
+  clock.accrue(3 * SIM_DT * 1000, 1); // three ticks owed, nothing shed
   const { steps, shedSteps } = clock.takeSteps({ capTicks: 4 });
   assert.equal(steps, 3);
   assert.equal(shedSteps, 0);

@@ -260,7 +260,19 @@ test('SAB bounds JSON preparation and refuses a tail that cannot fit before seri
 
 
 
-test('SAB V8 blocking replies hide incomplete spans and reject invalid continuations', () => {
+test('a full SAB reply journal reports exhaustion immediately and retains the complete FIFO', () => {
+  const envelope = bindSabEnvelopeChannel(createSabJournalArena({ slotCount: 1, recordCap: 1 }));
+  const count = envelope.reply.cells.length;
+  for (let i = 0; i < count; i++) sabEnvelopePostReply(envelope, { i }, SAB_ENV_KIND.TICK_DONE);
+  assert.throws(() => sabEnvelopePostReply(envelope, { i: count }, SAB_ENV_KIND.TICK_DONE), /ring full/);
+  assert.equal(envelope.reply.overflows, 1);
+  const delivered = [];
+  sabEnvelopeDrain(envelope, 'reply', msg => delivered.push(msg.i));
+  assert.deepEqual(delivered, Array.from({ length: count }, (_, i) => i));
+  assert.equal(sabEnvelopePostReply(envelope, { i: count }, SAB_ENV_KIND.TICK_DONE), count + 1);
+});
+
+test('SAB V8 replies hide incomplete spans and reject invalid continuations', () => {
   const arena = createSabJournalArena({ slotCount: 1, recordCap: 1 });
   const envelope = bindSabEnvelopeChannel(arena, SAB_V8_CODEC);
   envelope.layout.replyPayloadBytes = 64;

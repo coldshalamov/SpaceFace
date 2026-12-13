@@ -37,6 +37,7 @@ export function createDisplaySample() {
       this.poseEpoch = epoch;
       this.simTime = Number.isFinite(simTime) ? simTime : 0;
       this.reader = snap ? feed.tableReader : null;
+      // A new publication must not inherit either endpoint of the last draw.
       pair.slotA = pair.slotB = snap;
       pair.alpha = 1;
       this.sequence++;
@@ -51,7 +52,8 @@ export function createDisplaySample() {
       }
       boundary = null;
       this.reader.bracket(displayTimeS, pair, snap);
-      this.presentedTimeS = Math.max(pair.slotA.simTime, Math.min(snap.simTime, displayTimeS));
+      this.presentedTimeS = pair.alpha === 1 ? snap.simTime
+        : Math.max(pair.slotA.simTime, Math.min(snap.simTime, displayTimeS));
       return pair.alpha;
     },
     presentedPose(id, out = {}, hint = -1, alpha = pair.alpha, generation, occupant) {

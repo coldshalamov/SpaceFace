@@ -668,7 +668,6 @@ test('a live lean lane: rpc, mode and steps complete with no ACKs, the facade fo
   worker.listen((message) => { if (message.kind !== 'ready') setTimeout(() => h.receive(message), 0); });
   const ready = await worker.init({
     seq: init.seq, renderTable: init.renderTable, eventRing: init.eventRing,
-    gameplayFactChannel: init.gameplayFactChannel,
   });
   h.receive(ready);
   assert.equal(h.diag().lean.active, true);
