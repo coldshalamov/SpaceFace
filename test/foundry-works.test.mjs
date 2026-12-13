@@ -1,7 +1,8 @@
 // fh2-x-foundry-works — the Foundry is a working machine from the first second of Swarm. Round one
 // of the ordinary course (planOrdinarySwarmRound, installed through run:wavePlanned exactly as the
-// live run plans it) runs the hall's bridge crane and its Escapement: a hanging steel billet the
-// rope can take off the hook, a 2 s floor stencil before the drop, Kiln's line once, and a toothed
+// live run plans it) runs the hall's bridge crane and its Escapement: a steel billet the trolley
+// carries out of its hoist house and down the rail, which the rope can take off the clamp, a 2 s floor
+// stencil before the drop, Kiln's line once, and a toothed
 // wheel whose CLACK crushes the hull the pilot threw onto it and bites the pilot who sits on it.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -41,7 +42,7 @@ function roundOne() {
   }));
   state.playerId = pilot.id;
   const arena = registry.get('survivalArena');
-  const seen = { installed: null, released: [], clocks: [], warnings: [], releases: [], voice: [], crushed: [] };
+  const seen = { installed: null, released: [], clocks: [], loads: [], warnings: [], releases: [], voice: [], crushed: [] };
   const bridge = (name, fn) => bus.on(name, raw => {
     const event = projectBridgeEvent(name, raw);
     assert.equal(event.dropped, false, name);
@@ -50,6 +51,7 @@ function roundOne() {
   bridge('survivalArena:installed', p => { seen.installed = p; });
   bridge('survivalArena:released', p => seen.released.push(p));
   bridge('foundry:machineClock', p => seen.clocks.push(p));
+  bridge('foundry:craneLoad', p => seen.loads.push(p));
   bridge('foundry:craneWarning', p => seen.warnings.push(p));
   bridge('foundry:craneRelease', p => seen.releases.push(p));
   bridge('voice:say', p => seen.voice.push(p));
@@ -84,7 +86,7 @@ test('the ordinary Swarm course arms the crane and the Escapement in every Found
   } finally { sim.dispose(); }
 });
 
-test('round one: the trolley hangs a steel billet, the stencil lights 2 s before the drop, Kiln speaks once, and the rope takes the load', async () => {
+test('round one: the trolley carries a steel billet down the rail, the stencil lights 2 s before the drop, Kiln speaks once, and the rope takes the load', async () => {
   const { sim, state, at, billets, pilot, hall, seen } = roundOne();
   try {
     at(10);
@@ -95,20 +97,31 @@ test('round one: the trolley hangs a steel billet, the stencil lights 2 s before
     assert.equal(billets().length, 0);
     at(18);
     const [load] = billets();
-    assert.ok(load, 'six seconds into the live round the trolley brings the first load');
+    assert.ok(load, 'six seconds into the live round the trolley sets off with the first load');
     assert.equal(load.data.craneHeld, true);
+    // It leaves the hoist house at the rail's far end, clamped under the trolley.
+    assert.equal(load.pos.x, hall.at.x + FOUNDRY_CRANE.x);
+    assert.equal(load.pos.z, hall.at.z + FOUNDRY_CRANE.z + FOUNDRY_CRANE.stockZ);
+    assert.deepEqual(seen.loads, [{ entityId: load.id, x: load.pos.x, z: load.pos.z,
+      dropX: hall.at.x + FOUNDRY_CRANE.x, dropZ: hall.at.z + FOUNDRY_CRANE.z,
+      departAt: 18, arriveAt: 18 + FOUNDRY_CRANE.travelS, wave: 1 }]);
     assert.equal(load.data.masslineTetherable, true, 'a body the rope can grab');
     assert.equal(load.mass, FOUNDRY_BILLET.mass);
     assert.ok(load.mass > 40 && load.mass < 60, 'heavier than a crate, lighter than a hull');
     assert.equal(load.data.packagedPropFile, undefined, 'a steel billet, not the cargo pod');
+    // Down the rail: halfway at half the run, on the drop when the run ends.
+    at(18 + FOUNDRY_CRANE.travelS / 2);
+    assert.ok(Math.abs(load.pos.z - (hall.at.z + FOUNDRY_CRANE.z + FOUNDRY_CRANE.stockZ / 2)) < 1e-9);
     assert.equal(load.pos.x, hall.at.x + FOUNDRY_CRANE.x);
+    assert.equal(load.data.craneHeld, true);
+    at(18 + FOUNDRY_CRANE.travelS);
     assert.equal(load.pos.z, hall.at.z + FOUNDRY_CRANE.z);
-    at(20.99);
+    at(21.49);
     assert.equal(seen.warnings.length, 0, 'no stencil while the trolley is still carrying it');
-    at(21);
+    at(21.5);
     assert.equal(seen.warnings.length, 1);
     assert.equal(seen.warnings[0].entityId, load.id);
-    assert.equal(seen.warnings[0].releaseAt - 21, FOUNDRY_CRANE.warnS);
+    assert.equal(seen.warnings[0].releaseAt - 21.5, FOUNDRY_CRANE.warnS);
     assert.equal(FOUNDRY_CRANE.warnS, 2);
     assert.deepEqual(seen.voice.map(line => line.text), [KILN_CRANE_LINE]);
     assert.equal(seen.voice[0].speakerName, 'Kiln');
@@ -133,11 +146,12 @@ test('round one: the trolley hangs a steel billet, the stencil lights 2 s before
     assert.equal(seen.releases[0].stolen, true, 'the pilot took the billet off the trolley');
     assert.ok(state.simTime < seen.warnings[0].releaseAt);
 
-    // The next load, 15 s after the hook let go: a second stencil, and Kiln stays quiet.
+    // The next load leaves the house 14.5 s after the clamp let go: a second stencil, and Kiln stays quiet.
     lines.breakAttachment(result.attachment, 'test');
     const next = state.simTime + FOUNDRY_CRANE.restS;
     at(next + 0.01);
-    at(next + FOUNDRY_CRANE.holdS - FOUNDRY_CRANE.warnS + 0.02);
+    assert.equal(seen.loads.length, 2);
+    at(next + FOUNDRY_CRANE.travelS + FOUNDRY_CRANE.holdS - FOUNDRY_CRANE.warnS + 0.02);
     assert.equal(seen.warnings.length, 2);
     assert.equal(seen.voice.length, 1, 'Kiln says it once a run');
 

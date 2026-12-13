@@ -21,7 +21,7 @@ import { machinedBoxGeometry } from '../arenaFinish.js';
 import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
-import { instantiatePackagedPrimitives } from '../visualFactory.js';
+import { buildFoundryBillet, instantiatePackagedPrimitives } from '../visualFactory.js';
 import { rehydrateDetachedGeometries, retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { createFoundryStartPressMotion } from './foundryStartPressMotion.js';
 import { createFoundryDoorMotion } from './foundryDoorMotion.js';
@@ -42,7 +42,7 @@ import { circuitSignageRows } from './spaceArenaKit.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { crusherPhase } from '../../data/arenaModuleLibrary.js';
 import { FOUNDRY_ESCAPEMENT, foundryEscapementTurn } from '../../data/environmentalMachinery.js';
-import { FOUNDRY_CRANE, foundryEscapementToy } from '../../data/foundryArenaPlan.js';
+import { FOUNDRY_BILLET, FOUNDRY_CRANE, foundryCraneTrolleyZ, foundryEscapementToy } from '../../data/foundryArenaPlan.js';
 import { foundryGroundEventSpec } from './foundryEventLight.js';
 import { createFoundryBossLook } from './foundryBossLook.js';
 import { bossOf } from '../../systems/capitalBossRecord.js';
@@ -202,6 +202,43 @@ const ESCAPEMENT_PIT_ROWS = Array.from({ length: 6 }, (_, i) => {
 // The wheel's bite clock, hall-local: the same toy the room installs, so the pit flares on the CLACK.
 const ESCAPEMENT_CLOCK = foundryEscapementToy({ x: 0, z: 0 });
 const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0xb8401a, warning: 0xff5a1e, surge: 0xffefd2 });
+// fh2-x-foundry-works: the bridge crane, in crane-local rows whose origin is the drop (mid-rail).
+// The runway: two rails the length of the run and an amber stop tie at the near end.
+const CRANE_RUN = FOUNDRY_CRANE.railLength;
+const CRANE_RAIL_ROWS = [
+  [-46, 181, 0, 10, 12, CRANE_RUN, 0x586376], [46, 181, 0, 10, 12, CRANE_RUN, 0x586376],
+  [0, 181, -CRANE_RUN / 2 - 5, 106, 14, 10, 0xd98e36],
+];
+// The hoist house at the far end of the run (`stockZ`): a dark steel box hung off the runway over the
+// flight deck, open toward the drop under an amber lintel. The trolley parks under its roof and takes
+// on each billet there, then rolls out of its mouth with it.
+const CRANE_HOUSE_Z = FOUNDRY_CRANE.stockZ;
+const CRANE_HOUSE_ROWS = [
+  [0, 199, CRANE_HOUSE_Z, 156, 8, 92, 0x39404b],
+  [-75, 113, CRANE_HOUSE_Z, 6, 172, 92, 0x586376], [75, 113, CRANE_HOUSE_Z, 6, 172, 92, 0x586376],
+  [0, 113, CRANE_HOUSE_Z + 46, 156, 172, 6, 0x4a515c],
+  [0, 197, CRANE_HOUSE_Z - 46, 160, 12, 6, 0xd98e36],
+];
+// The trolley: the amber bridge girder with its end trucks on the rails, the carriage and hoist drum,
+// the cable, the spreader and two amber jaws gripping the billet's sides (open after the drop). It
+// hangs the billet at the clamp height the physics floor law holds it at (craneClearance).
+const CRANE_BILLET_HALF_Y = 0.8 * FOUNDRY_BILLET.radius;
+const CRANE_BILLET_Y = FOUNDRY_FLOOR_TOP_Y + CRANE_BILLET_HALF_Y + FOUNDRY_CRANE.clearance;
+const CRANE_SPREADER_Y = CRANE_BILLET_Y + CRANE_BILLET_HALF_Y + 6;
+const CRANE_JAW_X = 0.78 * FOUNDRY_BILLET.radius + 3;
+const CRANE_TROLLEY_ROWS = [
+  [0, 178, 0, 106, 13, 34, 0xd98e36],
+  [-46, 191, 0, 16, 8, 40, 0x39404b], [46, 191, 0, 16, 8, 40, 0x39404b],
+  [0, 165, 0, 36, 14, 30, 0x39404b],
+  [0, 155, 0, 22, 8, 22, 0x586376],
+  [0, (151 + CRANE_SPREADER_Y + 3) / 2, 0, 3, 151 - (CRANE_SPREADER_Y + 3), 3, 0x1d2128],
+  [0, CRANE_SPREADER_Y, 0, 80, 6, 16, 0x586376],
+  [-CRANE_JAW_X, CRANE_SPREADER_Y - 24, 0, 5, 42, 22, 0xd98e36],
+  [CRANE_JAW_X, CRANE_SPREADER_Y - 24, 0, 5, 42, 22, 0xd98e36],
+];
+const CRANE_JAW_ROWS = [7, 8];
+// How far each jaw swings out when the latch trips.
+const CRANE_JAW_OPEN_WU = 12;
 // How long a door stays open after its last arrival.
 const DOOR_HOLD_S = 2.6;
 // A door's warning lamps spin up for this long before its leaves move (the gatehouse's round-one
@@ -479,7 +516,9 @@ export function foundryProceduralMeshes() {
     ['Foundry gatehouse roof', simple, roof.length],
     ['Foundry floor paint', paintMark, paintRows.length],
     ['Foundry stencils', new THREE.PlaneGeometry(1, 1), STENCIL_ROWS.length],
-    ['Foundry bridge crane', simple, 4],
+    ['Foundry bridge crane', simple, CRANE_RAIL_ROWS.length],
+    ['Foundry crane hoist house', simple, CRANE_HOUSE_ROWS.length],
+    ['Foundry crane trolley', simple, CRANE_TROLLEY_ROWS.length],
     ['Foundry billet drop zone', simple, 32 + 2 * 5],
     ['Foundry escapement wheel', simple, ESCAPEMENT_ROWS.length],
     ['Foundry escapement pit', simple, ESCAPEMENT_PIT_ROWS.length],
@@ -1366,12 +1405,44 @@ function* createFoundrySetSteps(scene, {
   const heatMaterial = own(new THREE.MeshBasicMaterial({ toneMapped: false }));
   const heat = blocks(root, 'Foundry live hearth and mouths', simpleBox, heatMaterial, heatRows, false, false);
   heat.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  // One reusable hoist and one stencilled lamp, both on the hall's existing
-  // box programs. The warning unit circle is scaled to the actual load radius.
-  const crane = blocks(root, 'Foundry bridge crane', simpleBox, steel, [
-    [-46, 181, 0, 10, 12, 1, 0x586376], [46, 181, 0, 10, 12, 1, 0x586376],
-    [0, 178, 0, 106, 13, .074, 0xd98e36], [0, 165, 0, 36, 14, .066, 0x39404b],
-  ], false, false);
+  // The bridge crane (runway, hoist house, trolley) and one stencilled lamp, all on the hall's
+  // existing box programs. The warning unit circle is scaled to the actual load radius.
+  const crane = blocks(root, 'Foundry bridge crane', simpleBox, steel, CRANE_RAIL_ROWS, false, false);
+  const craneHouse = blocks(root, 'Foundry crane hoist house', simpleBox, steel, CRANE_HOUSE_ROWS, false, false);
+  const craneTrolley = blocks(root, 'Foundry crane trolley', simpleBox, steel, CRANE_TROLLEY_ROWS, false, false);
+  craneTrolley.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  for (const mesh of [crane, craneHouse, craneTrolley]) {
+    mesh.position.set(FOUNDRY_CRANE.x, 0, FOUNDRY_CRANE.z + (mesh === craneTrolley ? FOUNDRY_CRANE.stockZ : 0));
+    mesh.updateMatrix();
+  }
+  // The house is cut away when it stands between the camera and the pilot, as the hall's machines are.
+  const publishCraneHouseCutaway = createMachinerySightlineCutaway(craneHouse, CRANE_HOUSE_ROWS);
+  // The load the trolley takes home when a round clear takes the live billet off the clamp: the
+  // billet's own build, hidden the rest of the time.
+  const craneLoadProxy = buildFoundryBillet({ radius: FOUNDRY_BILLET.radius });
+  craneLoadProxy.name = 'Foundry crane load';
+  craneLoadProxy.visible = false;
+  root.add(craneLoadProxy);
+  // The trolley's run: along the rail from `fromZ` to `toZ` starting at sim time `at` (null: on the
+  // next drawn frame), riding with the room's live load `carry` while the clamp holds it.
+  const trolley = { z: FOUNDRY_CRANE.stockZ, fromZ: FOUNDRY_CRANE.stockZ, toZ: FOUNDRY_CRANE.stockZ,
+    at: -Infinity, carry: null, jawsOpen: false };
+  let craneFlashReduce = false;
+  const jawPose = new THREE.Object3D();
+  const setCraneJaws = open => {
+    if (trolley.jawsOpen === open) return;
+    trolley.jawsOpen = open;
+    for (const row of CRANE_JAW_ROWS) {
+      const [x, y, z, w, h, d] = CRANE_TROLLEY_ROWS[row];
+      jawPose.position.set(x + Math.sign(x) * (open ? CRANE_JAW_OPEN_WU : 0), y, z);
+      jawPose.scale.set(w, h, d);
+      jawPose.rotation.set(0, 0, open ? Math.sign(x) * 0.35 : 0);
+      jawPose.updateMatrix();
+      craneTrolley.setMatrixAt(row, jawPose.matrix);
+    }
+    craneTrolley.instanceMatrix.needsUpdate = true;
+    craneTrolley.computeBoundingSphere();
+  };
   const strips = [];
   for (let i = 0; i < 32; i++) {
     const a = i * Math.PI / 16;
@@ -1389,9 +1460,6 @@ function* createFoundrySetSteps(scene, {
   let litBillet = null;
   // The crane and the Escapement are hall furniture: drawn on their hall-local seats in every round
   // and between rounds, at rest until the hall's machine clock runs (the presses do the same).
-  crane.position.set(FOUNDRY_CRANE.x, 0, FOUNDRY_CRANE.z);
-  crane.scale.z = FOUNDRY_CRANE.railLength;
-  crane.updateMatrix();
   const escapement = blocks(root, 'Foundry escapement wheel', simpleBox, steel, ESCAPEMENT_ROWS, false, true);
   const escapementPit = blocks(root, 'Foundry escapement pit', simpleBox, heatMaterial, ESCAPEMENT_PIT_ROWS, false, false);
   escapementPit.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -1614,6 +1682,8 @@ function* createFoundrySetSteps(scene, {
     walls.material = tintedStructure;
     leaves.material = tintedStructure;
     ramMesh.material = tintedStructure;
+    // The crane and the Escapement keep their amber girder, jaws, lintel and teeth under stored light.
+    for (const mesh of [crane, craneHouse, craneTrolley, escapement]) mesh.material = tintedStructure;
     const { tiles, albedo } = storedSurface;
     tiles.material = deck;
     for (let i = 0; i < albedo.length; i++) tiles.setColorAt(i, color.setHex(albedo[i]));
@@ -1685,7 +1755,8 @@ function* createFoundrySetSteps(scene, {
       if (wallTagRow >= 0) wallTag.visible = machinery.userData.sightlineHidden[wallTagRow] !== 1;
       const bankCutawayChanged = publishBankSightlineCutaway?.(camera, focusWorld) ?? false;
       const ramChanged = publishRamCutaway(camera, focusWorld);
-      return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged;
+      const craneHouseChanged = publishCraneHouseCutaway(camera, focusWorld);
+      return paintChanged || propsChanged || cutawayChanged || bankCutawayChanged || ramChanged || craneHouseChanged;
     },
     get lightDirectionField() { return lightDirectionField; },
     get lightBakeStats() { return lightBakeStats; },
@@ -1717,17 +1788,54 @@ function* createFoundrySetSteps(scene, {
     setFurnaceFlare(active) { furnaceFlare = active; },
     startMachines(startedAt) { machineStartedAt = startedAt; },
     warnCrane(p) {
-      if (!crane.visible || !Number.isFinite(p?.x) || !Number.isFinite(p.z) || !(p.radius > 0)) return;
+      if (!Number.isFinite(p?.x) || !Number.isFinite(p.z) || !(p.radius > 0)) return;
       litBillet = p.entityId;
       dropLight.position.set(p.x - center.x, FOUNDRY_DECK_Y + 1.1, p.z - center.z);
       dropLight.scale.set(p.radius, 1, p.radius);
       dropLight.updateMatrix();
       dropLight.visible = true;
     },
+    // fh2-x-foundry-works: the trolley leaves the hoist house with the billet the room has clamped
+    // under it and rides with that load down the rail (the room carries it on the same law).
+    craneLoad(p) {
+      if (!Number.isFinite(p?.departAt)) return;
+      trolley.carry = p.entityId ?? null;
+      trolley.fromZ = FOUNDRY_CRANE.stockZ;
+      trolley.toZ = 0;
+      trolley.at = p.departAt;
+      craneLoadProxy.visible = false;
+      setCraneJaws(false);
+    },
+    // The latch trips (or the rope takes the load, or the round clears): the trolley runs home from
+    // where it stands, jaws open, or with the round's load in its jaws when the round took it.
     releaseCrane(p) {
-      if (litBillet !== p?.entityId) return;
-      dropLight.visible = false;
-      litBillet = null;
+      if (litBillet === p?.entityId) {
+        dropLight.visible = false;
+        litBillet = null;
+      }
+      if (p?.entityId == null || p.entityId !== trolley.carry) return;
+      trolley.carry = null;
+      trolley.fromZ = trolley.z;
+      trolley.toZ = FOUNDRY_CRANE.stockZ;
+      trolley.at = Number.isFinite(p.at) ? p.at : null;
+      craneLoadProxy.visible = p.cancelled === true;
+      craneLoadProxy.position.set(FOUNDRY_CRANE.x, CRANE_BILLET_Y, FOUNDRY_CRANE.z + trolley.z);
+      setCraneJaws(p.cancelled !== true);
+    },
+    // The crane melts down a billet past its deck limit where it lies: a slag flash and embers.
+    reclaimBillet(p) {
+      if (!Number.isFinite(p?.x) || !Number.isFinite(p.z)) return;
+      const x = p.x - center.x;
+      const z = p.z - center.z;
+      storedLight?.eventLight.pulse(x, z,
+        foundryGroundEventSpec('slagSpit', '', { distance: 100, intensityScale: craneFlashReduce ? 0.5 : 1 }));
+      const pool = gpuParticlePoolForScene(scene);
+      if (!pool) return;
+      for (let i = 0, count = craneFlashReduce ? 6 : 14; i < count; i++) {
+        const seed = hash32('foundry_billet_reclaim', p.entityId, i);
+        pool.spawnEmber(local.x + x, FOUNDRY_DECK_Y + 8, local.z + z, ((seed & 255) / 255 - 0.5) * 36,
+          18 + ((seed >>> 8) & 15), (((seed >>> 16) & 255) / 255 - 0.5) * 36, seed);
+      }
     },
     // R13-6: a trap-fired stroke restarts the start press's cycle at the trap stamp with the
     // trap's short tell and surge. `trapAtS` is sim time, `epochS` the hall's machine epoch the
@@ -1948,22 +2056,43 @@ function* createFoundrySetSteps(scene, {
           press.id === 'foundry_start_press' ? pressTrapClock : null);
         press.paint(press.frame);
       }
+      // The hall's moving parts that ride with live bodies (the Escapement's teeth, the crane's
+      // trolley) are drawn at the sim time the frame's bodies are drawn at, never a step ahead of them.
+      const drawnNow = Number.isFinite(options.presentedTimeS) ? options.presentedTimeS : simTime;
       // The Escapement reads the hall's machine clock, as survivalArena bites on it: still and
       // calm until the round is live, then a tooth a beat with the pit flaring on the CLACK.
-      const wheelRunning = machineStartedAt != null && machineElapsed >= 0;
+      const wheelElapsed = machineStartedAt == null ? -1 : drawnNow - machineStartedAt;
+      const wheelRunning = machineStartedAt != null && wheelElapsed >= 0;
       if (wheelRunning) {
         if (escapementEpoch !== machineStartedAt) {
           escapementEpoch = machineStartedAt;
           escapementBase = escapementAngle;
         }
-        const angle = escapementBase + foundryEscapementTurn(machineElapsed);
+        const angle = escapementBase + foundryEscapementTurn(wheelElapsed);
         if (angle !== escapementAngle) {
           escapementAngle = angle;
           escapement.rotation.y = -angle;
           escapement.updateMatrix();
         }
       } else escapementEpoch = null;
-      const bite = wheelRunning ? crusherPhase(ESCAPEMENT_CLOCK, machineElapsed).phase : 'calm';
+      // The trolley stays over the billet the room carries down the rail on the same law
+      // (foundryCraneTrolleyZ).
+      craneFlashReduce = flashReduce;
+      if (Number.isFinite(drawnNow)) {
+        if (trolley.at == null) trolley.at = drawnNow;
+        const trolleyZ = foundryCraneTrolleyZ(drawnNow - trolley.at, trolley.fromZ, trolley.toZ);
+        if (trolleyZ !== trolley.z) {
+          trolley.z = trolleyZ;
+          craneTrolley.position.z = FOUNDRY_CRANE.z + trolleyZ;
+          craneTrolley.updateMatrix();
+        }
+        if (craneLoadProxy.visible) {
+          // The round's load rides home in the jaws and is put away inside the house.
+          if (trolley.carry == null && trolleyZ === trolley.toZ) craneLoadProxy.visible = false;
+          else craneLoadProxy.position.set(FOUNDRY_CRANE.x, CRANE_BILLET_Y, FOUNDRY_CRANE.z + trolleyZ);
+        }
+      }
+      const bite = wheelRunning ? crusherPhase(ESCAPEMENT_CLOCK, wheelElapsed).phase : 'calm';
       const pitHex = ESCAPEMENT_PIT_HEX[bite] ?? ESCAPEMENT_PIT_HEX.calm;
       if (pitHex !== escapementHex) {
         escapementHex = pitHex;

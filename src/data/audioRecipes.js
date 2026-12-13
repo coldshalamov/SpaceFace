@@ -4830,6 +4830,30 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.01, decay: 0.04, sustain: 0.8, release: 0.2 },
     filterType: 'lowpass', filterFreq: 1800, filterQ: 1.0,
   },
+  // fh2-x-foundry-works: the crane's trolley pushes out of the hoist house and runs a billet down the
+  // rail: a steel-wheel whistle over the runway's rumble, about as long as the 2.5 s run.
+  {
+    id: 'crane_trolley',
+    category: 'impact',
+    type: 'layered',
+    layers: ['crane_trolley_whistle', 'crane_trolley_rumble'],
+    gainMult: 0.8,
+  },
+  {
+    id: 'crane_trolley_whistle',
+    category: 'impact', type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 1150, freqSweep: [980, 1320], sweepTimeS: 1.2,
+    gainEnvelope: { attack: 0.35, decay: 0.6, sustain: 0.55, release: 1.4 },
+    filterType: 'bandpass', filterFreq: 1500, filterQ: 7,
+    lfoRate: 9, lfoDepth: 0.05,
+  },
+  {
+    id: 'crane_trolley_rumble',
+    category: 'impact', type: 'noise_filtered', noiseColor: 'pink',
+    gainEnvelope: { attack: 0.25, decay: 0.8, sustain: 0.7, release: 1.3 },
+    filterType: 'lowpass', filterFreq: 260, filterQ: 0.9,
+    lfoRate: 14, lfoDepth: 0.25,
+  },
   // --- Lock-on audio twins (fh2-feel-frame-27-lock-sweep-break-audio-twin) ---
   // Tab onto a target: a short rising sweep as the core flies, a low thunk when the sigil
   // blooms, a dry tick when it retracts. The designed bodies live in

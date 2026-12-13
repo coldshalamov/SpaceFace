@@ -3207,9 +3207,11 @@ function buildAsteroid(e, ownedRockSurface) {
 /**
  * The Foundry crane's steel billet (src/data/foundryArenaPlan.js FOUNDRY_BILLET): a square-section
  * ingot exactly on its floor collider's box (sg02's rock box, half extents 0.78 x 0.8 x 0.86 of the
- * radius), cold machined steel on the faces and a white-hot rim along the four top edges.
+ * radius), cold machined steel on the faces and a white-hot rim along the four top edges. The
+ * Foundry set hangs the same build (same shared geometry and materials) on the crane's trolley when a
+ * round clear takes the live load off the clamp, so the trolley carries it home without a blink.
  */
-function buildFoundryBillet(e) {
+export function buildFoundryBillet(e) {
   const R = Math.max(6, Number(e.radius) || 40);
   const g = new THREE.Group();
   const hx = 0.78 * R, hy = 0.8 * R, hz = 0.86 * R;

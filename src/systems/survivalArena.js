@@ -96,7 +96,7 @@ import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/surviva
 import { FOUNDRY_ARENA_ID, gateBearing } from '../data/swarmArenaLayout.js';
 import {
   ARENA_ROOM_OWNER, FOUNDRY_BILLET,
-  alongBearing, planArenaFurnitureFrame, planFoundryFurniture, planFoundryToys, point,
+  alongBearing, foundryCraneTrolleyZ, planArenaFurnitureFrame, planFoundryFurniture, planFoundryToys, point,
 } from '../data/foundryArenaPlan.js';
 import {
   foundryPlateShape, foundryPlateProxy, predictFoundryPlateContact,
@@ -2125,8 +2125,9 @@ export const survivalArena = {
       const reentryFurnace = toy.kind === 'furnace' && toy.effect === 'reentry_burn';
       if (roomStill && ((toy.kind === 'crusher' && !toy.ram) || toy.kind === 'shutter' || toy.kind === 'current' || reentryFurnace)) continue;
       if (toy.kind === 'crane') {
-        if (foundry && !roomStill && state.run?.phase === 'active' && Number.isFinite(foundry.machineStartedAt)
-          && simTimeOf(state) - foundry.machineStartedAt >= 6) this._tickCrane(toy, state);
+        if (foundry && !roomStill && state.run?.phase === 'active' && Number.isFinite(foundry.machineStartedAt)) {
+          this._tickCrane(toy, state, foundry);
+        }
         continue;
       }
       // The Escapement is a hall ram on its own beat: the crusher law, kept out of the press voice.
@@ -2342,49 +2343,77 @@ export const survivalArena = {
     return clock;
   },
 
-  // A single seating on the bridge. The whistle, clamp and floor stencil
-  // follow this body, including when the pilot pulls it off the trolley.
-  _tickCrane(toy, state) {
+  // The bridge crane, on the hall's machine clock. The trolley leaves the hoist house at the rail's
+  // far end with a billet clamped under it, carries it down the rail to the drop (the room moves the
+  // clamped body; the physics owner carries a gameplay move of a floor body across the floor and the
+  // clamp keeps its height), hangs it, and lets go. The whistle, clamp and floor stencil follow this
+  // body, including when the pilot ropes it off the trolley anywhere along the run.
+  _tickCrane(toy, state, foundry) {
     const now = simTimeOf(state);
-    const crane = this._crane ??= { body: null, serial: 0, nextAt: now };
-    const old = crane.body;
-    if (old?.data.craneHeld) {
+    const crane = this._crane ??= { body: null, loads: [], serial: 0, lineId: null,
+      nextAt: foundry.machineStartedAt + toy.firstS, departedAt: now, releaseAt: now, warned: false };
+    const load = crane.body;
+    if (load?.data.craneHeld) {
       const line = state.combat?.attachments?.byId?.[crane.lineId];
-      const stolen = line?.state === 'active' && line.targetId === old.id
-        && line.targetGeneration === old.occupantGeneration
+      const stolen = line?.state === 'active' && line.targetId === load.id
+        && line.targetGeneration === load.occupantGeneration
         && (line.controllerId ?? line.ownerId) === state.playerId
         && line.lastTension > toy.holdPerMass * state.entities.get(state.playerId)?.mass;
-      if (!stolen && old.alive !== false && now < crane.releaseAt) {
+      if (!stolen && load.alive !== false && now < crane.releaseAt) {
+        const seatZ = toy.pos.z + foundryCraneTrolleyZ(now - crane.departedAt, toy.stockZ, 0);
+        if (Math.abs(load.pos.z - seatZ) > 1e-3) load.pos.z = seatZ;
         // The stencil lights for the last `warnS` of the hold, where the billet will land.
         if (!crane.warned && now >= crane.releaseAt - toy.warnS) this._warnCrane(crane);
         return;
       }
-      old.data.craneHeld = false;
+      load.data.craneHeld = false;
       crane.nextAt = now + toy.restS;
-      this._emit('foundry:craneRelease', { entityId: old.id, stolen: !!stolen, x: old.pos.x, z: old.pos.z });
+      this._emit('foundry:craneRelease', { entityId: load.id, stolen: !!stolen, x: load.pos.x, z: load.pos.z, at: now });
       return;
     }
     if (now < crane.nextAt) return;
-    if (old) {
-      // Don't erase somebody's active swing or stack two loads on one spot.
-      if (old.alive !== false) {
-        if (getCombatKernel(this.ctx).attachments.listForEntity(old.id, true).length) return;
-        old.alive = false;
-      }
-      const slot = this._roomIds.indexOf(old.id);
-      if (slot >= 0) this._roomIds.splice(slot, 1);
-      this._roomSolids.delete(FOUNDRY_BILLET.id);
-      crane.body = null;
-    }
-    const body = this._spawnRoomSolid({ ...FOUNDRY_BILLET, pos: toy.pos, craneClearance: toy.clearance },
+    // The trolley takes on the next billet inside the hoist house and sets off down the rail.
+    this._reclaimCraneLoad(crane, toy);
+    const stock = { x: toy.pos.x, z: toy.pos.z + toy.stockZ };
+    const body = this._spawnRoomSolid({ ...FOUNDRY_BILLET, pos: stock, craneClearance: toy.clearance },
       `survival-room-w${this._wave}-billet-${++crane.serial}`, { clearPilot: false });
     if (!body) { crane.nextAt = now + 1; return; }
     this._roomIds.push(body.id);
     this._roomSolids.set(FOUNDRY_BILLET.id, body);
+    crane.loads.push(body);
     crane.body = body;
     crane.lineId = null;
-    crane.releaseAt = now + toy.holdS;
+    crane.departedAt = now;
+    crane.releaseAt = now + toy.travelS + toy.holdS;
     crane.warned = false;
+    this._emit('foundry:craneLoad', { entityId: body.id, x: stock.x, z: stock.z, dropX: toy.pos.x,
+      dropZ: toy.pos.z, departAt: now, arriveAt: now + toy.travelS, wave: this._wave });
+  },
+
+  /**
+   * As the trolley sets off, the crane clears its drop and its deck: a billet still lying on the
+   * drop melts down where it lies (the next load never lands on it), and past `maxLoads` on the deck
+   * the oldest melts too. Only loose billets: never one on a line or on the clamp. Each melt is
+   * `foundry:billetReclaimed`; the Foundry set spits slag there and the audio melts it.
+   */
+  _reclaimCraneLoad(crane, toy) {
+    const loads = crane.loads;
+    for (let i = loads.length - 1; i >= 0; i--) if (loads[i].alive === false) loads.splice(i, 1);
+    const lines = getCombatKernel(this.ctx).attachments;
+    for (let i = 0; i < loads.length;) {
+      const old = loads[i];
+      const onDrop = Math.hypot(old.pos.x - toy.pos.x, old.pos.z - toy.pos.z) < 2 * toy.radius;
+      if ((onDrop || loads.length >= toy.maxLoads) && !old.data.craneHeld
+        && lines.listForEntity(old.id, true).length === 0) {
+        loads.splice(i, 1);
+        old.alive = false;
+        const slot = this._roomIds.indexOf(old.id);
+        if (slot >= 0) this._roomIds.splice(slot, 1);
+        if (this._roomSolids.get(FOUNDRY_BILLET.id) === old) this._roomSolids.delete(FOUNDRY_BILLET.id);
+        this._emit('foundry:billetReclaimed', { entityId: old.id, x: old.pos.x, z: old.pos.z,
+          radius: old.radius, wave: this._wave });
+      } else i++;
+    }
   },
 
   /** The drop warning: the floor stencil and siren, and Kiln's line the first time in a run. */
@@ -3065,13 +3094,17 @@ export const survivalArena = {
   /** Tag-checked release: only entities carrying our roomOwner tag ever die here. */
   _releaseRoom(reason) {
     const load = this._crane?.body;
-    if (load) {
-      if (load.data.craneHeld) {
-        load.data.craneHeld = false;
-        this._emit('foundry:craneRelease', { entityId: load.id, cancelled: true });
-      }
+    if (load?.data.craneHeld) {
+      load.data.craneHeld = false;
+      // The round takes the load with its room; the Foundry set sends the trolley home with it.
+      this._emit('foundry:craneRelease', { entityId: load.id, cancelled: true, at: simTimeOf(this.state) });
+    }
+    if (this._crane?.loads.length) {
+      // Every billet the crane brought this round goes with the room, off whatever line holds it.
       const lines = getCombatKernel(this.ctx).attachments;
-      for (const line of lines.listForEntity(load.id, true)) lines.breakAttachment(line, 'room_released');
+      for (const billet of this._crane.loads) {
+        for (const line of lines.listForEntity(billet.id, true)) lines.breakAttachment(line, 'room_released');
+      }
     }
     const ids = this._roomIds || [];
     this._roomIds = [];

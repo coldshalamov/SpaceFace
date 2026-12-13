@@ -19,14 +19,31 @@ export const FOUNDRY_BILLET = Object.freeze({
 // fh2-x-foundry-works: the bridge crane is hall furniture and works from the first second of every
 // round. Its rail runs up the first screen beside the start pocket (+x is screen left), clear of the
 // round-one pack's waiting line inside the gatehouse door, the opening rocks, the ingot stacks, the
-// press and the Escapement. The trolley brings a billet in over the drop and holds it `holdS`; the
-// floor stencil lights for the last `warnS` before the latch trips, and the pilot can rope the load
-// off the hook at any point in that hold. The next load comes `restS` after the drop: one every 20 s.
+// press and the Escapement; (x, z) is the drop, mid-rail. `firstS` into the live round the trolley
+// leaves the hoist house at the rail's far end (`stockZ` along the rail) with a billet clamped under
+// it and runs it down to the drop in `travelS` (foundryCraneTrolleyZ); it hangs it `holdS`, the floor
+// stencil lit for the last `warnS`, then the latch trips. The pilot can rope the load off the clamp at
+// any point from the house to the drop. The next load leaves `restS` after the last one let go: one
+// drop every 20 s. The crane keeps at most `maxLoads` of its billets on the deck: the next load out
+// melts the oldest one nobody holds.
 export const FOUNDRY_CRANE = Object.freeze({
   id: 'foundry_bridge_crane', kind: 'crane', verb: 'drop', hazardType: 'debris',
-  x: 150, z: 280, railLength: 460,
-  radius: FOUNDRY_BILLET.radius, clearance: 60, holdS: 5, warnS: 2, restS: 15, holdPerMass: 6,
+  x: 150, z: 280, railLength: 460, stockZ: 220,
+  radius: FOUNDRY_BILLET.radius, clearance: 60,
+  firstS: 6, travelS: 2.5, holdS: 3, warnS: 2, restS: 14.5, holdPerMass: 6, maxLoads: 3,
 });
+
+/**
+ * The trolley's seat along the rail (z from the drop) `t` s into a run from `fromZ` to `toZ`: eased
+ * out of the start and into the stop, at the loaded run's pace (`travelS` for the house-to-drop run).
+ * The room carries the clamped billet on it and the Foundry set draws the trolley on it. Pure.
+ */
+export function foundryCraneTrolleyZ(t, fromZ = FOUNDRY_CRANE.stockZ, toZ = 0) {
+  const span = Math.abs(toZ - fromZ);
+  const runS = FOUNDRY_CRANE.travelS * span / FOUNDRY_CRANE.stockZ;
+  const u = runS > 0 && Number.isFinite(t) ? Math.min(1, Math.max(0, t / runS)) : 1;
+  return fromZ + (toZ - fromZ) * u * u * (3 - 2 * u);
+}
 
 const TAU = Math.PI * 2;
 

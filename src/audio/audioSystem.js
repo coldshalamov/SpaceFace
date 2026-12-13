@@ -3629,6 +3629,9 @@ export const audio = {
     // publishes the drop itself; the siren and the landing thud sit on those two receipts.
     bus.on('foundry:craneWarning', (p) => this._onCraneWarning(p));
     bus.on('foundry:craneDrop', (p) => this._onCraneDrop(p));
+    // fh2-x-foundry-works: the trolley's run down the rail, and a billet the crane melts down.
+    bus.on('foundry:craneLoad', (p) => this._onCraneLoad(p));
+    bus.on('foundry:billetReclaimed', (p) => this._onBilletReclaimed(p));
     bus.on('ship:boostStart', (p) => {
       // Boost activation: a dedicated breathy whoosh, distinct from explosions.
       // Player-only (NPCs spam this).
@@ -7061,6 +7064,17 @@ export const audio = {
   // The billet lands: a deep thud with the floor ringing, at the drop point.
   _onCraneDrop(p) {
     return this.play('billet_land', { position: machineEventPosition(p), gain: 0.95 });
+  },
+
+  // The trolley pushes out of the hoist house with the next load: its whistle runs toward the drop.
+  _onCraneLoad(p) {
+    const drop = p && Number.isFinite(p.dropX) && Number.isFinite(p.dropZ) ? { x: p.dropX, z: p.dropZ } : p;
+    return this.play('crane_trolley', { position: machineEventPosition(drop), gain: 0.7 });
+  },
+
+  // A billet past the crane's deck limit melts where it lies: the furnace's roar, quieter.
+  _onBilletReclaimed(p) {
+    return this.play('furnace_swallow', { position: machineEventPosition(p), gain: 0.5 });
   },
 
   // One electric crack per Arc Coil discharge. Charged (on the pilot's line) is the full strike;
