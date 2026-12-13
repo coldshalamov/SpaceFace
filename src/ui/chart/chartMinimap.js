@@ -12,6 +12,10 @@ const STATIC_LAYERS = ['rock-fields', 'stations', 'hazards'];
 /** The flight well uses the chart's projection and terrain at the ship's position. */
 export function createChartGroundViewport({ model, view }) {
   let camera = null;
+  // The static marks (rock fields, stations, hazards at the local band) read no camera: they are a
+  // function of the model's tile index alone, so they are collected once per tile revision.
+  let marks = null;
+  let marksRevision = NaN;
   return {
     draw(g, { pose, sizePx, headingUp = false, spanWU = 5000, state = null }) {
       const width = typeof sizePx === 'number' ? sizePx : sizePx.width;
@@ -20,7 +24,11 @@ export function createChartGroundViewport({ model, view }) {
       camera = new ChartCamera({ focusGlobal: { x: pos.x || 0, z: pos.z || 0 }, spanWU, minSpanWU: 1 });
       if (state) flightFramings.set(state, { focusGlobal: { ...camera.focusGlobal }, spanWU: camera.spanWU });
       const viewport = { x: 0, y: 0, width, height };
-      const marks = collectChartMarks(model, 'local', camera, { layerIds: STATIC_LAYERS });
+      const revision = model && Number.isFinite(model.worldRevision) ? model.worldRevision : NaN;
+      if (!marks || revision !== marksRevision || !Number.isFinite(revision)) {
+        marks = Object.freeze(collectChartMarks(model, 'local', camera, { layerIds: STATIC_LAYERS }));
+        marksRevision = revision;
+      }
       g.save();
       g.beginPath();
       g.rect(0, 0, width, height);

@@ -32,13 +32,21 @@ function nearestAnsweringHailAvailability(state) {
   let bestTicket = false;
   const candidates = indexedShipLikeScan(state);
   const now = Number(state.simTime) || 0;
+  const px = Number(playerEntity.pos.x) || 0;
+  const pz = Number(playerEntity.pos.z) || 0;
+  const rangeSq = CONTACT_HAIL_RANGE * CONTACT_HAIL_RANGE;
+  // One probe per scan: the same read-only copy of the state with the selection pointed at each
+  // candidate in turn (copying the whole state once per candidate was most of this scan's cost).
+  let probeState = null;
   for (const candidate of candidates) {
     if (!candidate || candidate.alive === false || (candidate.type !== 'ship' && candidate.type !== 'drone')) continue;
-    const dx = (Number(candidate.pos && candidate.pos.x) || 0) - (Number(playerEntity.pos.x) || 0);
-    const dz = (Number(candidate.pos && candidate.pos.z) || 0) - (Number(playerEntity.pos.z) || 0);
-    const distance = Math.hypot(dx, dz);
-    if (!(distance <= CONTACT_HAIL_RANGE)) continue;
-    const probeState = { ...state, player: { ...state.player, targetId: candidate.id } };
+    const dx = (Number(candidate.pos && candidate.pos.x) || 0) - px;
+    const dz = (Number(candidate.pos && candidate.pos.z) || 0) - pz;
+    const distanceSq = dx * dx + dz * dz;
+    if (!(distanceSq <= rangeSq)) continue;
+    const distance = Math.sqrt(distanceSq);
+    if (probeState === null) probeState = { ...state, player: { ...state.player } };
+    probeState.player.targetId = candidate.id;
     const availability = contactHailAvailability(probeState);
     if (!availability.enabled) continue;
     const offer = createContactHailOffer(probeState, availability, '__probe__', now + CONTACT_HAIL_REQUEST_TTL_S);

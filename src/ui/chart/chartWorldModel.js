@@ -58,6 +58,11 @@ export class ChartWorldModel {
     this.sectorId = null;
     this.worldRevision = 0;
     this.lastRefresh = null;
+    // featuresForBand answers, per band and sector, for the tile index at `_bandFeaturesRevision`.
+    // The flight minimap and the chart read the same band several times a paint; the answer only
+    // changes when a tile does, and every tile change bumps worldRevision.
+    this._bandFeatures = new Map();
+    this._bandFeaturesRevision = -1;
   }
 
   advance(timeS) {
@@ -305,9 +310,22 @@ export class ChartWorldModel {
     return this.lastRefresh;
   }
 
-  /** All features visible at `band`, optionally narrowed to a sector or bounds. */
+  /**
+   * All features visible at `band`, optionally narrowed to a sector or bounds, sorted by id. An
+   * answer without bounds is computed once per tile revision and shared: it is frozen, so a
+   * caller filters or copies it, never sorts or edits it in place.
+   */
   featuresForBand(band, { sectorId = null, bounds = null } = {}) {
     const bandId = normalizeChartBand(band);
+    if (this._bandFeaturesRevision !== this.worldRevision) {
+      this._bandFeatures.clear();
+      this._bandFeaturesRevision = this.worldRevision;
+    }
+    const memoKey = bounds ? null : `${bandId}|${sectorId == null ? '*' : `s:${sectorId}`}`;
+    if (memoKey !== null) {
+      const hit = this._bandFeatures.get(memoKey);
+      if (hit) return hit;
+    }
     const out = [];
     const seen = new Set();
     for (const tile of this.tiles.values()) {
@@ -321,6 +339,9 @@ export class ChartWorldModel {
       }
     }
     out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    if (memoKey === null) return out;
+    Object.freeze(out);
+    this._bandFeatures.set(memoKey, out);
     return out;
   }
 
@@ -356,9 +377,10 @@ export class ChartWorldModel {
     this.marketBeacons.clear();
     this.landmarks.clear();
     // Tiles are a projection of the live snapshot, not saved state: the next
-    // refresh rebuilds them.
+    // refresh rebuilds them. Emptying the index is a tile change like any other.
     this.tiles.clear();
     this.featuresById.clear();
+    this.worldRevision++;
     this.lastRefresh = null;
     for (const track of snapshot.tracks || []) this.tracks.set(String(track.id), copyTrack(track));
     for (const beacon of snapshot.marketBeacons || []) this.marketBeacons.set(String(beacon.stationId), { ...beacon, quotes: structuredCloneSafe(beacon.quotes) });

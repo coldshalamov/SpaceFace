@@ -248,14 +248,16 @@ test('RC-08: the live marker canvas anchors a side-edge word inside the glyph, n
   const ctx = new Proxy({ globalAlpha: 1 }, {
     get(target, key) {
       if (key in target) return target[key];
-      if (key === 'fillText') {
-        return (text, x, y) => written.push({ text, x, y, align: ctx.textAlign, baseline: ctx.textBaseline });
-      }
       return typeof key === 'string' ? () => {} : undefined;
     },
     set(target, key, value) { target[key] = value; return true; },
   });
-  const layer = { colors: { signal: '#e6b478', readFont: 'sans' }, font: () => '12px sans' };
+  // Words reach the marker canvas through the layer's one text call (sprite-backed in the game).
+  const layer = {
+    colors: { signal: '#e6b478', readFont: 'sans' },
+    font: () => '12px sans',
+    inkText(context, text, x, y, o = {}) { written.push({ text, x, y, align: o.align || 'left', baseline: o.baseline || 'middle' }); },
+  };
   const missile = (edge, x) => ({
     show: true, x, y: 500, edge, cm: 'effect', cmFrac: 1, cmLabel: 'JAMMING 4s', cmTowardCenter: false,
   });

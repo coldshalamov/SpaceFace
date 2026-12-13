@@ -121,6 +121,7 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     const h = Math.max(1, Math.round((typeof window !== 'undefined' && window.innerHeight) || host.clientHeight || 720));
     const nextDpr = Math.max(1, Math.min(3, (typeof window !== 'undefined' && window.devicePixelRatio) || 1));
     if (w === width && h === height && nextDpr === dpr) return;
+    if (nextDpr !== dpr) clearSprites();
     width = w; height = h; dpr = nextDpr;
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
@@ -144,19 +145,174 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     return `${weight} ${size}px ${family}`;
   }
 
-  function inkText(context, text, x, y, { fill = colors.paper, size = 12, weight = 700, align = 'left', baseline = 'middle', family = dataFont, alpha = 1, tracking = 0 } = {}) {
-    if (!context || !text) return;
-    context.save();
-    context.globalAlpha *= alpha;
-    context.font = font(size, weight, family);
-    if (tracking) context.letterSpacing = (size * tracking).toFixed(2) + 'px';
-    context.textAlign = align;
-    context.textBaseline = baseline;
-    context.fillStyle = 'rgba(0,0,0,.82)';
-    context.fillText(text, x + 1, y + 1);
-    context.fillStyle = fill;
-    context.fillText(text, x, y);
-    context.restore();
+  // ---- Word sprites ---------------------------------------------------------------------------
+  // Every word this canvas paints is rasterised once into a small detached canvas, keyed by all
+  // that changes its pixels (text, font, fill, shadow, tracking, stretch, baseline, pixel ratio),
+  // and blitted each frame with one drawImage at a device-pixel origin. A font, letter-spacing or
+  // measure call on this canvas (it is in the document) made the browser bring the page's styles
+  // up to date and shape the text again every frame: the threat halo's edge tags alone cost 44 ms
+  // of every second of an Adventure fight. Same rule as the minimap's label sprites.
+  const SPRITE_MAX = 160;
+  const sprites = new Map();
+  let spareSprite = null;
+  let measureG = null;
+  function detachedContext() {
+    const el = typeof document !== 'undefined' && typeof document.createElement === 'function' ? document.createElement('canvas') : null;
+    if (!el || el === canvas) return null;
+    const g = typeof el.getContext === 'function' ? el.getContext('2d') : null;
+    return g && typeof g.fillText === 'function' ? g : null;
+  }
+  function clearSprites() {
+    sprites.clear();
+    spareSprite = null;
+  }
+  // A face that lands after a word was rasterised would leave that word in the fallback face.
+  const fonts = typeof document !== 'undefined' && document.fonts && typeof document.fonts.addEventListener === 'function' ? document.fonts : null;
+  if (fonts) fonts.addEventListener('loadingdone', clearSprites);
+
+  function applyWordStyle(g, spec) {
+    g.font = spec.font;
+    g.letterSpacing = spec.tracking;
+    if (spec.stretch) { try { g.fontStretch = spec.stretch; } catch (_) { /* older canvas */ } }
+    g.textAlign = 'left';
+    g.textBaseline = spec.baseline;
+  }
+  // The shadow passes a word wears, in draw order (each pass fills the word once).
+  //   ink:  the hard 1 px drop every HUD word carries, under the word
+  //   soft: the label plate's text shadow (0 1px 2px rgb(0 0 0 / .8))
+  //   glow: INK_SHADOW, '0 1px 2px #000, 0 0 7px rgba(0,0,0,.9)'
+  const WORD_SHADOWS = {
+    ink: { pad: 2, passes: [{ fill: 'rgba(0,0,0,.82)', dx: 1, dy: 1 }, {}] },
+    soft: { pad: 4, passes: [{ color: 'rgb(0 0 0 / .8)', blur: 2, oy: 1 }] },
+    glow: { pad: 10, passes: [{ color: 'rgba(0,0,0,.9)', blur: 7 }, { color: '#000', blur: 2, oy: 1 }] },
+    none: { pad: 1, passes: [{}] },
+  };
+  function paintWordPasses(g, text, fill, passes, x, y) {
+    for (let i = 0; i < passes.length; i++) {
+      const p = passes[i];
+      g.fillStyle = p.fill || fill;
+      g.shadowColor = p.color || 'rgba(0,0,0,0)';
+      g.shadowBlur = p.blur || 0;
+      g.shadowOffsetX = 0;
+      g.shadowOffsetY = p.oy || 0;
+      g.fillText(text, x + (p.dx || 0), y + (p.dy || 0));
+    }
+  }
+
+  function rasteriseWord(text, spec, shadow) {
+    if (measureG === null) measureG = detachedContext() || false;
+    if (!measureG) return null;
+    applyWordStyle(measureG, spec);
+    const m = measureG.measureText(text);
+    const advance = Number(m && m.width) || 0;
+    const size = spec.size;
+    const finiteOr = (v, fallback) => (Number.isFinite(v) ? v : fallback);
+    const inkL = -finiteOr(m && m.actualBoundingBoxLeft, 0);
+    const inkR = finiteOr(m && m.actualBoundingBoxRight, advance);
+    const inkT = -finiteOr(m && m.actualBoundingBoxAscent, size);
+    const inkB = finiteOr(m && m.actualBoundingBoxDescent, size);
+    const pad = shadow.pad;
+    // The sprite's CSS box around the text origin, whole pixels so the origin keeps its place.
+    const L = Math.floor(Math.min(inkL, 0)) - pad;
+    const T = Math.floor(inkT) - pad;
+    const R = Math.ceil(Math.max(inkR, advance)) + pad;
+    const B = Math.ceil(inkB) + pad;
+    let g = null;
+    if (spareSprite) { g = spareSprite; spareSprite = null; } else g = detachedContext();
+    if (!g || !g.canvas) return null;
+    const pw = Math.max(1, Math.ceil((R - L) * dpr));
+    const ph = Math.max(1, Math.ceil((B - T) * dpr));
+    g.canvas.width = pw;
+    g.canvas.height = ph;
+    g.setTransform(dpr, 0, 0, dpr, -L * dpr, -T * dpr);
+    g.clearRect(L, T, R - L, B - T);
+    applyWordStyle(g, spec);
+    paintWordPasses(g, text, spec.fill, shadow.passes, 0, 0);
+    return { g, canvas: g.canvas, L, T, w: pw / dpr, h: ph / dpr, advance };
+  }
+
+  function wordSpec(text, o) {
+    const size = o.size || 12;
+    const spec = {
+      font: font(size, o.weight || 700, o.family || dataFont),
+      size,
+      fill: o.fill || colors.paper,
+      tracking: o.tracking ? (size * o.tracking).toFixed(2) + 'px' : '0px',
+      stretch: o.stretch || '',
+      baseline: o.baseline || 'middle',
+      shadow: WORD_SHADOWS[o.shadow] ? o.shadow : 'ink',
+    };
+    spec.key = `${dpr}|${spec.shadow}|${spec.font}|${spec.fill}|${spec.tracking}|${spec.stretch}|${spec.baseline}|${text}`;
+    return spec;
+  }
+
+  function wordSprite(text, o) {
+    const spec = wordSpec(text, o);
+    let sprite = sprites.get(spec.key);
+    if (sprite !== undefined) {
+      // Most recently used last: the oldest word is the one that goes when the table is full.
+      sprites.delete(spec.key);
+      sprites.set(spec.key, sprite);
+      return sprite;
+    }
+    sprite = rasteriseWord(text, spec, WORD_SHADOWS[spec.shadow]);
+    sprites.set(spec.key, sprite);
+    if (sprites.size > SPRITE_MAX) {
+      const oldestKey = sprites.keys().next().value;
+      const oldest = sprites.get(oldestKey);
+      sprites.delete(oldestKey);
+      if (oldest && oldest.g) spareSprite = oldest.g;
+    }
+    return sprite;
+  }
+
+  /** Width of a word as inkText draws it (its advance), from the word's sprite: no measure on this canvas. */
+  function textWidth(text, o = {}) {
+    if (!text) return 0;
+    const sprite = wordSprite(String(text), o);
+    return sprite ? sprite.advance : String(text).length * (o.size || 12) * 0.6;
+  }
+
+  /**
+   * One word at (x, y) in CSS px, aligned left/center/right on its advance, from its sprite.
+   * `shadow` is 'ink' (default), 'soft', 'glow' or 'none'; `tracking` is in em; `alpha` multiplies
+   * the context's alpha. Returns the word's advance.
+   */
+  function inkText(context, text, x, y, o = {}) {
+    if (!context || !text) return 0;
+    const word = String(text);
+    const sprite = wordSprite(word, o);
+    const alpha = o.alpha == null ? 1 : o.alpha;
+    const align = o.align || 'left';
+    if (!sprite) {
+      // No detached canvas on this host: draw the passes straight onto the context.
+      const spec = wordSpec(word, o);
+      context.save();
+      context.globalAlpha *= alpha;
+      applyWordStyle(context, spec);
+      context.textAlign = align;
+      paintWordPasses(context, word, spec.fill, WORD_SHADOWS[spec.shadow].passes, x, y);
+      context.restore();
+      return 0;
+    }
+    const ox = align === 'center' ? x - sprite.advance / 2 : align === 'right' ? x - sprite.advance : x;
+    // Snapped to whole device pixels, so the sprite's pixels land 1:1 and the word stays sharp.
+    const left = Math.round((ox + sprite.L) * dpr) / dpr;
+    const top = Math.round((y + sprite.T) * dpr) / dpr;
+    if (alpha !== 1) {
+      const before = context.globalAlpha;
+      context.globalAlpha = before * alpha;
+      context.drawImage(sprite.canvas, left, top, sprite.w, sprite.h);
+      context.globalAlpha = before;
+    } else {
+      context.drawImage(sprite.canvas, left, top, sprite.w, sprite.h);
+    }
+    return sprite.advance;
+  }
+
+  /** Snap a CSS-px coordinate to this canvas's device pixels. */
+  function snap(v) {
+    return Math.round(v * dpr) / dpr;
   }
 
   // The canvas's accessible name, tracked in JS: a label that held still costs no write (the
@@ -183,11 +339,15 @@ export function createMarkerCanvas(host, { before = null, label = 'Flight world 
     clear,
     font,
     inkText,
+    textWidth,
+    snap,
     setLabel,
     refreshPalette,
     get width() { return width; },
     get height() { return height; },
     destroy() {
+      if (fonts) fonts.removeEventListener('loadingdone', clearSprites);
+      clearSprites();
       if (probe && probe.parentNode) probe.parentNode.removeChild(probe);
       probe = null;
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
@@ -279,10 +439,9 @@ function fillStrokeCurrent(ctx, color, fillAlpha, width) {
 function drawTextPlate(ctx, layer, text, x, y, tint) {
   if (!text) return;
   const size = layer.colors.dataSize || HUD_TEXT_FLOOR_PX;
-  ctx.save();
-  ctx.font = layer.font(size, 700);
-  const w = Math.ceil(ctx.measureText(text).width) + 10;
+  const w = Math.ceil(layer.textWidth(text, { fill: tint, size, weight: 700 })) + 10;
   const h = Math.round(size * 1.2) + 4;
+  ctx.save();
   const left = x - w / 2;
   const top = y - h / 2;
   ctx.fillStyle = 'rgba(8,10,14,.72)';
@@ -525,11 +684,8 @@ function drawAimTag(ctx, layer, el, textEl) {
   const text = (textEl && textEl.textContent) || 'GUNS';
   const color = layer.colors.lamp;
   const size = layer.colors.dataSize || HUD_TEXT_FLOOR_PX;
-  ctx.save();
-  ctx.font = layer.font(size, 400);
-  ctx.letterSpacing = (size * .08).toFixed(2) + 'px';
-  const tw = ctx.measureText(text).width;
-  ctx.restore();
+  const word = { fill: color, size, align: 'left', weight: 400, tracking: .08 };
+  const tw = layer.textWidth(text, word);
   const total = 16 + 6 + tw;
   const x0 = pos.x - total / 2;
   const y = pos.y + Math.max(5, size * .6); // the DOM tag centred mark and word on one text line
@@ -544,7 +700,7 @@ function drawAimTag(ctx, layer, el, textEl) {
   ctx.globalAlpha /= .4; ctx.stroke();
   ctx.restore();
   ctx.restore();
-  layer.inkText(ctx, text, x0 + 22, y, { fill: color, size, align: 'left', weight: 400, tracking: .08 });
+  layer.inkText(ctx, text, x0 + 22, y, word);
 }
 
 function drawLockDiamond(ctx, layer, el, now, reduced) {
@@ -757,17 +913,19 @@ function drawHaloTag(ctx, layer, rec) {
   const c = layer.colors;
   const size = 12 * (c.textScale || 1);
   const face = c.faceRead || c.readFont;
-  ctx.save();
-  ctx.letterSpacing = (size * .01).toFixed(2) + 'px';
-  ctx.font = layer.font(size, 700, face);
   const kind = rec.tagKind || '';
   const dist = rec.tagDist || '';
-  const kw = kind ? ctx.measureText(kind).width : 0;
-  ctx.font = layer.font(size, 600, face);
-  const dw = dist ? ctx.measureText(dist).width : 0;
+  // Kind and distance are separate words: a closing pack changes only its distance sprite.
+  const kindWord = { fill: c.red, size, weight: 700, family: face, tracking: .01, shadow: 'soft' };
+  const distWord = { fill: c.ink, size, weight: 600, family: face, tracking: .01, shadow: 'soft' };
+  const kw = kind ? layer.textWidth(kind, kindWord) : 0;
+  const dw = dist ? layer.textWidth(dist, distWord) : 0;
   const w = Math.ceil(8 + kw + 6 + dw + 8);
-  const [left, top] = haloTagBox(rec, w);
+  const box = haloTagBox(rec, w);
+  const left = layer.snap(box[0]);
+  const top = layer.snap(box[1]);
   // the one label plate (hudStyles.js --sf-label-plate-*): dark, rounded, a hairline edge
+  ctx.save();
   ctx.fillStyle = 'rgb(6 8 12 / .86)';
   ctx.beginPath();
   if (typeof ctx.roundRect === 'function') ctx.roundRect(left, top, w, HALO_TAG_H, 10);
@@ -776,23 +934,10 @@ function drawHaloTag(ctx, layer, rec) {
   ctx.strokeStyle = 'rgb(255 255 255 / .14)';
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = 'rgb(0 0 0 / .8)';
-  ctx.shadowOffsetY = 1;
-  ctx.shadowBlur = 2;
-  const mid = top + HALO_TAG_H / 2;
-  if (kind) {
-    ctx.font = layer.font(size, 700, face);
-    ctx.fillStyle = c.red;
-    ctx.fillText(kind, left + 8, mid);
-  }
-  if (dist) {
-    ctx.font = layer.font(size, 600, face);
-    ctx.fillStyle = c.ink;
-    ctx.fillText(dist, left + 8 + kw + 6, mid);
-  }
   ctx.restore();
+  const mid = top + HALO_TAG_H / 2;
+  if (kind) layer.inkText(ctx, kind, left + 8, mid, kindWord);
+  if (dist) layer.inkText(ctx, dist, left + 8 + kw + 6, mid, distWord);
 }
 
 function drawHaloArcRecord(ctx, layer, rec, now, reduced) {
@@ -824,14 +969,9 @@ function drawHaloArcRecord(ctx, layer, rec, now, reduced) {
   strokeSvgPolyline(ctx, ATTACKER_INNER); ctx.stroke();
   ctx.restore();
   if (rec.mines > 0) {
-    ctx.save();
-    try { ctx.fontStretch = 'semi-condensed'; } catch (_) { /* older canvas */ }
-    ctx.font = layer.font(12, 520, c.faceNumeral || c.dataFont);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = c.red;
-    ctx.fillText(String(rec.mines), rec.x, rec.y);
-    ctx.restore();
+    layer.inkText(ctx, String(rec.mines), rec.x, rec.y, {
+      fill: c.red, size: 12, weight: 520, family: c.faceNumeral || c.dataFont, stretch: 'semi-condensed', align: 'center', shadow: 'none',
+    });
   }
   if (rec.tagShow) drawHaloTag(ctx, layer, rec);
   ctx.restore();
@@ -875,28 +1015,26 @@ function drawHaloMissileRecord(ctx, layer, rec, now, reduced) {
   }
   ctx.restore();
   if (rec.cm === 'effect' && rec.cmLabel) {
-    ctx.save();
-    ctx.font = layer.font(12, 400, c.readFont);
-    ctx.letterSpacing = '0.96px';
     const horizontal = rec.edge === 'top' || rec.edge === 'bottom';
     let tx = rec.x;
     let ty = rec.y;
+    let align;
+    let baseline;
     if (horizontal) {
-      ctx.textAlign = rec.cmTowardCenter ? 'right' : 'left';
-      ctx.textBaseline = 'middle';
+      align = rec.cmTowardCenter ? 'right' : 'left';
+      baseline = 'middle';
       tx += rec.cmTowardCenter ? -15 : 15;
     } else {
       // A side-edge glyph sits 25 px in, so a centred wide word would paint past the screen edge.
       // Anchor it to the glyph's inner side, matching the DOM path's label anchoring.
-      ctx.textAlign = rec.edge === 'left' ? 'left' : rec.edge === 'right' ? 'right' : 'center';
-      ctx.textBaseline = rec.cmTowardCenter ? 'bottom' : 'top';
+      align = rec.edge === 'left' ? 'left' : rec.edge === 'right' ? 'right' : 'center';
+      baseline = rec.cmTowardCenter ? 'bottom' : 'top';
       ty += rec.cmTowardCenter ? -15 : 15;
     }
     // INK_SHADOW: '0 1px 2px #000, 0 0 7px rgba(0,0,0,.9)' — two shadow passes under the word.
-    ctx.fillStyle = color;
-    ctx.shadowColor = 'rgba(0,0,0,.9)'; ctx.shadowBlur = 7; ctx.fillText(rec.cmLabel, tx, ty);
-    ctx.shadowColor = '#000'; ctx.shadowBlur = 2; ctx.shadowOffsetY = 1; ctx.fillText(rec.cmLabel, tx, ty);
-    ctx.restore();
+    layer.inkText(ctx, rec.cmLabel, tx, ty, {
+      fill: color, size: 12, weight: 400, family: c.readFont, tracking: .08, align, baseline, shadow: 'glow',
+    });
   }
   ctx.restore();
 }
