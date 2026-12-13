@@ -39,7 +39,7 @@ export function slateCoreWorksiteFocus(owner, mission) {
       return {
         stationId: null, label: 'Slate’s gantry · swing wide',
         pos: { x: layout.gantry.x, z: layout.gantry.z + (side < layout.gantry.z ? -110 : 110) },
-        reason: 'Keep the core clear of the drum. Tow around either side or let go on the westward swing.',
+        reason: 'Keep the core clear of the drum. Tow around either side or let go on the eastward swing.',
       };
     }
     return {

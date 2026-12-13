@@ -435,8 +435,8 @@ await check('B3: board posts the Ceres slag-core tow first', () => {
   assert.ok(campaignBeat.steps.find((row) => row.id === 'delivery').label.includes('Tow the slag core to Ceres'));
   const embodiedBeat = EMBODIED_MISSIONS.find((row) => row.id === 'bigger_boat');
   const deliverySpec = embodiedBeat.bookContracts[0];
-  assert.match(deliverySpec.brief, /36t slag core southeast of Ceres Refinery/);
-  assert.match(deliverySpec.brief, /gantry.*320 m west.*within 70 m below 18 m\/s/);
+  assert.match(deliverySpec.brief, /36t slag core northwest of Ceres Refinery/);
+  assert.match(deliverySpec.brief, /gantry.*320 m east.*within 70 m below 18 m\/s/);
   // Wrong-shape world signals must not satisfy the ordered list.
   h.bus.emit('worldPressure:auditAnnounced', { key: 'x|y', book: 6 });
   h.bus.emit('furnace:fed', { entityId: 7777 });
@@ -448,8 +448,8 @@ await check('B3: board posts the Ceres slag-core tow first', () => {
   assert.equal(berth.params.bookScene, 'variance_delivery');
   assert.equal(berth.params.authoredSetPieceId, 'long_tow');
   const handover = h.popups.find((p) => p.id === `b34_accept_variance_delivery_${berth.id}`)?.text || '';
-  assert.match(handover, /southeast of Ceres Refinery/i);
-  assert.match(handover, /receiving beacon 320 m west.*below 18 m\/s/);
+  assert.match(handover, /northwest of Ceres Refinery/i);
+  assert.match(handover, /receiving beacon 320 m east.*below 18 m\/s/);
   assert.ok(!/VARIANCE ADJUSTMENT|Hawser/.test(handover), 'the mission makes no named-hull handoff');
 });
 

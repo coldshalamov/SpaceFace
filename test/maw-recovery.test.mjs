@@ -36,7 +36,7 @@ test('the third lot puts a working repo line on the Maw without taking the pilot
     assert.ok(npcCableAdmits(line, state.playerId));
     assert.match(maw.mawWorksiteFocus(m, state, globalPos).reason, /repo tug/);
     h.step(45);
-    assert.ok(lot.pos.x < center.x - 1, 'the rival physically moves the catch west');
+    assert.ok(lot.pos.x < center.x - 1, 'the rival physically moves the catch east');
     const pilot = service.create({ defId: 'tether_standard', ownerId: state.playerId, targetId: lot.id });
     assert.ok(pilot.ok, pilot.reason);
     assert.equal(line.state, 'active');

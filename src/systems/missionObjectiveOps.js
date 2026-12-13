@@ -3313,13 +3313,13 @@ export const missionObjectiveOps = {
       if (isSlateCore(m) && m.params.slateCore?.entityId === target.id
           && (p.sourceId === this.state.playerId || p.ownerId === this.state.playerId || p.actorId === this.state.playerId || p.controllerId === this.state.playerId)) {
         m.params.slateCore.handled = true;
-        this._sayStoryLine('Slate: West beacon. Give the drum a wide berth. Within 70 m, below 18 m/s. Tow it in or let it fly.', 8);
+        this._sayStoryLine('Slate: East beacon. Give the drum a wide berth. Within 70 m, below 18 m/s. Tow it in or let it fly.', 8);
       }
       if (hasMawReceiving(m) && m.params.mawStuns === 3
           && m.params.mawBodies?.[0]?.entityId === target.id
           && (p.sourceId === this.state.playerId || p.ownerId === this.state.playerId || p.actorId === this.state.playerId || p.controllerId === this.state.playerId)) {
         m.params.mawHandledAfterStun = true;
-        this._sayStoryLine('Ceres traffic: receiving beacon east of the worksite. Within 80 m, below 18 m/s. Short pulls, early release. Keep clear of its drift.', 8);
+        this._sayStoryLine('Ceres traffic: receiving beacon west of the worksite. Within 80 m, below 18 m/s. Short pulls, early release. Keep clear of its drift.', 8);
       }
       // A foreign latch never stamps a rope leg: _playerLatchedTo falls back to this stamp when
       // the player tether is null, so stamping it would let a foreign latch deliver via dock.
@@ -3561,7 +3561,7 @@ export const missionObjectiveOps = {
         }
         delete m._extrasAnnounced;
         this._sayStoryLine(m.params.mawStuns >= m.params.mawStunsNeeded
-          ? (hasMawReceiving(m) ? 'Three hits logged. Latch the 120t Maw, then move it east to the exterior receiving beacon. It anchors a light hull and barely moves: hold a steady pull, build speed slowly, then release.' : 'The maw is stunned. Latch its body and tow it to Ceres yard, or sling it into the berth.')
+          ? (hasMawReceiving(m) ? 'Three hits logged. Latch the 120t Maw, then move it west to the exterior receiving beacon. It anchors a light hull and barely moves: hold a steady pull, build speed slowly, then release.' : 'The maw is stunned. Latch its body and tow it to Ceres yard, or sling it into the berth.')
           : `The maw shudders — stun ${m.params.mawStuns}/${m.params.mawStunsNeeded}.${isMawWorksite(m) ? ' Use another marked hot-slag pod.' : ''}`, 6);
         this._refreshTrackedMissionNav(m);
         this.bus.emit('mission:updated', { missionId: m.id });

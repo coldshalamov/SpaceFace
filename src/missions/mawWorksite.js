@@ -8,7 +8,7 @@ const OWNER = 'missionMawWorksite';
 const TAG = 'campaign47a:b3:maw';
 const SECTOR = 'sector_ceres_belt';
 // Continue the existing infested-hauler worksite: furnaceWorksite.js places its hauler
-// at (1880,1810). The Maw sits 330 WU farther out; the throw bank is 170 WU west.
+// at (1880,1810). The Maw sits 330 WU farther out; the throw bank is 170 WU east.
 // All four bodies stay outside the refinery's 150-WU growth ring and CR-FEED's 90-WU lip.
 const LOCAL = Object.freeze([
   Object.freeze({ x: 1880, z: 2140 }),
@@ -190,7 +190,7 @@ function contestMaw(owner, m, maw) {
   const service = owner.registry?.get('combat')?.kernel?.attachments;
   if (!service || owner.state.world?.currentSectorId !== SECTOR || m.status !== 'active') return;
   const pos = { x: maw.pos.x - 160, z: maw.pos.z };
-  // Keep the west pull but clear the pilot and the original throw bank.
+  // Keep the east pull but clear the pilot and the original throw bank.
   for (const dz of [-94, 94, -180, 180]) {
     pos.z = maw.pos.z + dz;
     if (owner.state.entityList.some(e => e.alive && e.collides !== false && e.pos
@@ -300,8 +300,8 @@ export function mawWorksiteFocus(m, state, toGlobal) {
     : m.params.mawBodies?.[slot]?.pos || toGlobal(LOCAL[slot], SECTOR),
     presentationEntityId: body?.id || null,
     label: slot ? 'Ceres traffic — hot-slag staging' : 'Furnace Maw — refinery approach',
-    reason: opposed ? 'The Foreman hooked your catch. Latch the Maw and pull east or disable the repo tug.'
-      : stuns >= 3 ? (hasMawReceiving(m) ? `Three hits logged. Latch the 120t Maw, then move it east to the nearby receiving beacon. ${mawHandlingRead(state, 120)}` : 'The Maw is stunned. Latch its body; Ceres yard will receive it.')
+    reason: opposed ? 'The Foreman hooked your catch. Latch the Maw and pull west or disable the repo tug.'
+      : stuns >= 3 ? (hasMawReceiving(m) ? `Three hits logged. Latch the 120t Maw, then move it west to the nearby receiving beacon. ${mawHandlingRead(state, 120)}` : 'The Maw is stunned. Latch its body; Ceres yard will receive it.')
       : `${stuns}/3 stuns. ${hasMawReceiving(m) ? mawHandlingRead(state) + ' ' : ''}${carryingSlag ? 'Swing or sling the held hot-slag pod into the Maw for a solid hit.' : 'Latch a marked hot-slag pod. Swing or sling each of the three into the Maw; a lost pod voids the detail.'}` };
 }
 

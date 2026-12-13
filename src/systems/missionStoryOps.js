@@ -3046,7 +3046,7 @@ export const missionStoryOps = {
     }
     if (scene === 'variance_delivery' && isSlateCore(inst)) {
       const custody = this.state.story?.flags?.elroy_outcome === 'custody';
-      popup('SLATE', `${custody ? 'Elroy is in custody. ' : ''}Southeast of Ceres Refinery. My core weighs 36 tonnes. The drum weighs ten thousand. Swing wide, brake early and aim for the receiving beacon 320 m west. Get it below 18 m/s.`, 10);
+      popup('SLATE', `${custody ? 'Elroy is in custody. ' : ''}Northwest of Ceres Refinery. My core weighs 36 tonnes. The drum weighs ten thousand. Swing wide, brake early and aim for the receiving beacon 320 m east. Get it below 18 m/s.`, 10);
       return true;
     }
     if (scene === 'variance_delivery') {
@@ -3054,7 +3054,7 @@ export const missionStoryOps = {
       return true;
     }
     if (scene === 'feed_the_maw' && hasMawReceiving(inst)) {
-      popup('CERES TRAFFIC', `Three marked 40t hot-slag pods, three solid hits. ${mawHandlingRead(this.state)} Watch for the Foreman’s repo tug. Tow against it or disable it. Bring the 120t Maw east within 80 m, below 18 m/s. Lost pods void this detail.`, 10);
+      popup('CERES TRAFFIC', `Three marked 40t hot-slag pods, three solid hits. ${mawHandlingRead(this.state)} Watch for the Foreman’s repo tug. Tow against it or disable it. Bring the 120t Maw west within 80 m, below 18 m/s. Lost pods void this detail.`, 10);
       return;
     }
     if (scene === 'feed_the_maw') {
