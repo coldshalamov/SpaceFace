@@ -1381,11 +1381,67 @@ export class ChartMarks {
     this._read = read;
   }
 
-  /** The marks of the active level, over the terrain the chart view has painted. */
+  /**
+   * The marks of the active level, over the terrain the chart view has painted, then the marks every
+   * scale shares. A level resolves where its own things stand (and seats the ship, `_youScreen`); the
+   * shared marks — the line being laid and its plot reading, the ship, the scale ruler — are painted
+   * once, here, by one painter each, over the level, so they read the same at every zoom.
+   */
   paintLevel(g, state, w, h, level) {
     if (level === 'galaxy') this._drawGalaxy(g, state, w, h);
     else if (level === 'system') this._drawSystem(g, state, w, h);
     else this._drawLocal(g, state, w, h);
+    const reduced = !!this._host._reduceMotion;
+    const animT = this._host._animT || 0;
+    this._paintLaidLine(g, state, level, { reduced, animT });
+    this._paintShip(g, state, { reduced, animT });
+    // One ruler at every scale: the shared camera's pixels per world unit.
+    const camera = this._host._cameraOrInit();
+    this._drawEdgeScale(g, this._host._clearField(w, h), pixelsPerWU(camera, this._host._cameraViewport(w, h)));
+  }
+
+  /**
+   * YOU: the fix mark, the operator's tag and the velocity line, one painter at every scale, painted
+   * after the level so nothing covers it. The level seats it: `_youScreen` carries the screen point,
+   * the heading, the mark's scale, where the tag stands (none where the level gives it no room) and
+   * the ship's velocity where the scale is close enough to show it.
+   */
+  _paintShip(g, state, { reduced, animT }) {
+    const you = this._host._youScreen;
+    if (!you || !Number.isFinite(you.x) || !Number.isFinite(you.y)) return;
+    drawPlayerFixMark(g, you.x, you.y, Number(you.rot) || 0, {
+      scale: you.scale || 1,
+      pulse: reduced ? 0 : (0.5 + 0.5 * Math.sin(animT * 1.7)),
+    });
+    const vel = you.velocity;
+    const speed = vel ? Math.hypot(Number(vel.x) || 0, Number(vel.z) || 0) : 0;
+    if (speed > 0.5) {
+      const vLen = Math.min(80, Math.max(22, speed * 0.25));
+      const angle = Math.atan2(-vel.z, -vel.x);
+      const ex = you.x + Math.cos(angle) * vLen;
+      const ey = you.y + Math.sin(angle) * vLen;
+      drawBand(g, (cx) => { cx.moveTo(you.x + Math.cos(angle) * 16, you.y + Math.sin(angle) * 16); cx.lineTo(ex, ey); }, { band: 5, bandA: 0.2, edge: 1.6, edgeA: 0.85 });
+      drawBead(g, ex, ey, 2.4, { bloom: 2.4, bloomA: 0.28 });
+    }
+    const tag = you.tag;
+    if (!tag) return;
+    // The operator's public name (an erased identity reads OPERATOR: UNKNOWN at every scale).
+    const text = mapOperatorLabel(state);
+    g.save();
+    g.font = chartFont(700, 12, { stretch: 'normal' });
+    setTracking(g, 0.1, 12);
+    g.textAlign = tag.align || 'center';
+    g.textBaseline = tag.baseline || 'bottom';
+    g.lineJoin = 'round';
+    if (typeof g.strokeText === 'function') {
+      g.strokeStyle = 'rgba(5, 7, 10, 0.9)';
+      g.lineWidth = 4;
+      g.strokeText(text, tag.x, tag.y);
+    }
+    g.fillStyle = CHART_INK.lit(1);
+    g.fillText(text, tag.x, tag.y);
+    setTracking(g, 0, 12);
+    g.restore();
   }
 
   /** Interaction marks over everything: hover lens, lock-in, hold ring, line reading, scan rings, iris. */
@@ -1751,18 +1807,28 @@ export class ChartMarks {
   }
 
 
-  _drawGalaxyPreview(g, state, screenOf, { reduced, animT }) {
+  /**
+   * The line being laid, or the course a focused target would take, and the plot reading that rides
+   * it — one painter at every scale, over the level. At the galaxy scale the line runs the planned
+   * jumps from sector to sector and stops at each disc's rim (as the laid course does when it locks);
+   * closer in it runs straight from the ship to the mark. Writes the frame's preview polyline and the
+   * line reading the overlay seats.
+   */
+  _paintLaidLine(g, state, level, { reduced, animT }) {
     const target = this._previewTarget();
     const laying = !!this._host._line;
     const you = this._host._youScreen;
-    const sid = this._read.galaxySelectionSector(target, this._read.currentSectorId(state));
+    const beam = { alpha: laying ? 0.92 : 0.5, pulseT: laying && !reduced ? animT * 1.4 : null, width: laying ? 1 : 0.8 };
+    const sid = level === 'galaxy' ? this._read.galaxySelectionSector(target, this._read.currentSectorId(state)) : null;
     if (sid) {
       const plan = this._host._previewPathTo(sid);
       if (!plan) return;
-      const pts = plan.ids.map((id) => screenOf.get(id)).filter(Boolean);
+      const screenOf = this._host._galaxyScreen;
+      const pts = screenOf ? plan.ids.map((id) => screenOf.get(id)).filter(Boolean) : [];
       if (pts.length < 2) return;
       this._host._previewPts = pts;
-      drawHandBeam(g, pts, { alpha: laying ? 0.92 : 0.5, pulseT: laying && !reduced ? animT * 1.4 : null, width: laying ? 1 : 0.8 });
+      const segs = trimPolylineSegments(pts, (this._host._galaxyTokenR || 20) + 3);
+      segs.forEach((seg, i) => drawHandBeam(g, seg, { ...beam, head: i === segs.length - 1 }));
       if (laying) {
         const hops = plan.ids.length - 1;
         let wu = 0;
@@ -1789,20 +1855,10 @@ export class ChartMarks {
       }
       return;
     }
-    if (laying && you) this._drawLooseLine(g, you, reduced, animT);
-  }
-
-
-  _drawLocalPreview(g, state, { reduced, animT }) {
-    const target = this._previewTarget();
-    const laying = !!this._host._line;
-    const you = this._host._youScreen;
     if (!you) return;
-    if (target && Number.isFinite(target.sx) && Number.isFinite(target.sy)) {
+    if (level !== 'galaxy' && target && Number.isFinite(target.sx) && Number.isFinite(target.sy)) {
       this._host._previewPts = [{ x: you.x, y: you.y }, { x: target.sx, y: target.sy }];
-      drawHandBeam(g, this._host._previewPts, {
-        alpha: laying ? 0.92 : 0.5, pulseT: laying && !reduced ? animT * 1.4 : null, width: laying ? 1 : 0.8,
-      });
+      drawHandBeam(g, this._host._previewPts, beam);
       if (laying) {
         const player = this._read.playerEntity(state);
         const payload = this._read.resolveCourseTarget(target);
@@ -1972,7 +2028,7 @@ export class ChartMarks {
     setMapCanvasAriaLabel(this._host._canvas, 'galaxy', visiblePresence, {
       chartedCount: model.nodes.filter((node) => node.charted).length,
     });
-    if (!model.nodes.length) return;
+    if (!model.nodes.length) { this._host._youScreen = null; return; }
 
     // SLICE B — GALAXY is the first builder migrated onto the unified camera (ADR D3 step 3, which
     // prescribes galaxy → system → local because galaxy is nearly global already).
@@ -2210,8 +2266,7 @@ export class ChartMarks {
       }
     }
 
-    // The line being laid (or the course a focused target would take): the same beam, previewed.
-    this._drawGalaxyPreview(g, state, screenOf, { reduced, animT });
+    // (The line being laid, or the course a focused target would take, is the shared pass's — paintLevel.)
 
     // The way to a tracked off-sector objective when nothing is plotted to it: one dashed
     // route from the ship through the sectors the autopilot would fly (the planner
@@ -2933,7 +2988,7 @@ export class ChartMarks {
       });
     }
 
-    // "You are here", last, so nothing can paint over it — at the ship's OWN position (graph frame).
+    // "You are here" — seated at the ship's OWN position (graph frame); the shared pass paints it last.
     this._host._youScreen = null;
     if (model.player && model.player.drawPos) {
       const pxs = sx(model.player.drawPos.x);
@@ -2949,31 +3004,12 @@ export class ChartMarks {
         const pin = edgeTickOnField(field, field.x + field.width / 2, field.y + field.height / 2, fx, fy, INK.ink0, 'player');
         fx = pin.x; fy = pin.y;
       }
-      this._host._youScreen = { x: fx, y: fy, sectorId: model.player.sectorId };
-      drawPlayerFixMark(g, fx, fy, model.player.rot, {
-        scale: onToken ? 0.8 : 0.92,
-        pulse: reduced ? 0 : (0.5 + 0.5 * Math.sin(animT * 1.7)),
-      });
-      if (!tagOnToken) {
-        g.save();
-        g.font = chartFont(700, 12);
-        setTracking(g, 0.14, 12);
-        g.textAlign = 'left';
-        g.textBaseline = 'middle';
-        g.lineJoin = 'round';
-        g.strokeStyle = 'rgba(5, 7, 10, 0.9)';
-        g.lineWidth = 4;
-        g.strokeText(mapOperatorLabel(state), pxs + 16, pys - 16);
-        g.fillStyle = CHART_INK.lit(1);
-        g.fillText(mapOperatorLabel(state), pxs + 16, pys - 16);
-        setTracking(g, 0, 12);
-        g.restore();
-      }
+      this._host._youScreen = {
+        x: fx, y: fy, sectorId: model.player.sectorId, rot: model.player.rot, scale: onToken ? 0.8 : 0.92,
+        // the tag stands where the label solve reserved it, unless it was seated on the home token
+        tag: tagOnToken ? null : { x: pxs + 16, y: pys - 16, align: 'left', baseline: 'middle' },
+      };
     }
-
-    // The scale reads on the edge ruler here too, measured in real WU (graph units are the
-    // authored lattice, so the figure stays comparable with the SYSTEM level's).
-    this._drawEdgeScale(g, field, graphScale / SECTOR_ORIGIN_LATTICE_WU);
   }
 
 
@@ -3486,15 +3522,12 @@ export class ChartMarks {
       }
     }
 
-    // "You are here" — only for the sector you stand in (the model can survey a remote one).
+    // "You are here" — only for the sector you stand in (the model can survey a remote one). Seated
+    // here; the shared pass paints it. The sector's names crowd the ship at this scale: no tag.
     this._host._youScreen = null;
     if (model.player && model.player.inSector) {
       const px = sx(model.player.drawPos.x), py = sz(model.player.drawPos.z);
-      this._host._youScreen = { x: px, y: py };
-      drawPlayerFixMark(g, px, py, model.player.rot, {
-        scale: 1,
-        pulse: reduced ? 0 : (0.5 + 0.5 * Math.sin(animT * 1.7)),
-      });
+      this._host._youScreen = { x: px, y: py, rot: model.player.rot, scale: 1, tag: null };
     }
 
     let objectivePlacement = null;
@@ -3561,10 +3594,8 @@ export class ChartMarks {
       }
     }
 
-    // The line being laid, or the course a focused target would take.
-    this._drawLocalPreview(g, state, { reduced, animT });
-
-    // Objective marker renders last, with the first label reservation and strongest contrast.
+    // Objective marker renders last of the level's own marks, with the first label reservation and
+    // strongest contrast. (The line being laid, the ship and the edge ruler are the shared pass's.)
     if (wpScreen && (this._host._layers.route || this._host._layers.mission)) {
       drawWaypointPin(g, wpScreen.x, wpScreen.y, this._read.waypointMapLabel(wp), w, objectivePlacement, this._host._line ? 'bone' : 'hand');
     } else if (objectivePlacement) {
@@ -3576,8 +3607,6 @@ export class ChartMarks {
         this._host._clickTargets.push({ ...tick.target, sx: tick.x, sy: tick.y, radiusPx: 14, edgeTick: true });
       }
     }
-    // The scale lives on an edge ruler now: one honest bar of light, lower-left of the field.
-    this._drawEdgeScale(g, field, pxPerWU);
 
     // The holder's hue wash is the chart view's terrain, painted in _draw
     // before this level — no second ground here.
@@ -4234,40 +4263,14 @@ export class ChartMarks {
     }
     g.restore();
 
-    // Player: the SAME fix mark used at SYSTEM and GALAXY scale, at the scope's centre.
-    this._host._youScreen = { x: shipX, y: shipY };
-    drawPlayerFixMark(g, shipX, shipY, player ? player.rot : 0, {
-      scale: 1.08,
-      pulse: reduced ? 0 : (0.5 + 0.5 * Math.sin(animT * 1.7)),
-    });
-    g.save();
-    g.font = chartFont(700, 12, { stretch: 'normal' });
-    setTracking(g, 0.08, 12);
-    g.textAlign = 'center';
-    g.textBaseline = 'bottom';
-    g.lineJoin = 'round';
-    if (typeof g.strokeText === 'function') {
-      g.strokeStyle = 'rgba(5, 7, 10, 0.88)';
-      g.lineWidth = 4;
-      g.strokeText('YOU', shipX, shipY - 18);
-    }
-    g.fillStyle = CHART_INK.lit(0.95);
-    g.fillText('YOU', shipX, shipY - 18);
-    setTracking(g, 0, 12);
-    g.restore();
-
-    // Velocity: a tapered line of bone light out of the fix mark.
-    if (player && player.vel) {
-      const speed = Math.hypot(player.vel.x, player.vel.z);
-      if (speed > 0.5) {
-        const vLen = Math.min(80, Math.max(22, speed * 0.25));
-        const angle = Math.atan2(-player.vel.z, -player.vel.x);
-        const ex = shipX + Math.cos(angle) * vLen;
-        const ey = shipY + Math.sin(angle) * vLen;
-        drawBand(g, (cx) => { cx.moveTo(shipX + Math.cos(angle) * 16, shipY + Math.sin(angle) * 16); cx.lineTo(ex, ey); }, { band: 5, bandA: 0.2, edge: 1.6, edgeA: 0.85 });
-        drawBead(g, ex, ey, 2.4, { bloom: 2.4, bloomA: 0.28 });
-      }
-    }
+    // Player: the SAME fix mark used at SYSTEM and GALAXY scale, seated at the scope's centre with its
+    // tag above it and, at this scale, the velocity line (a tapered line of bone light out of the
+    // mark). The shared pass paints it.
+    this._host._youScreen = {
+      x: shipX, y: shipY, rot: player ? player.rot : 0, scale: 1.08,
+      tag: { x: shipX, y: shipY - 18, align: 'center', baseline: 'bottom' },
+      velocity: player && player.vel ? { x: player.vel.x, z: player.vel.z } : null,
+    };
 
     // Empty-space reassurance (remembered marks do not count as company).
     const liveContacts = this._host._localLiveContacts;
@@ -4420,10 +4423,8 @@ export class ChartMarks {
       }
     }
 
-    // The line being laid, or the course a focused target would take.
-    this._drawLocalPreview(g, state, { reduced, animT });
-
-    // The tracked objective owns the final paint and the strongest label reservation.
+    // The tracked objective owns the level's final paint and the strongest label reservation. (The
+    // line being laid, the ship and the edge ruler are the shared pass's.)
     if (missionFixScreen) {
       drawWaypointPin(g, missionFixScreen.x, missionFixScreen.y, missionFix.name, w, missionFixPlacement, 'bone');
     } else if (missionFixPlacement) drawMapLabelBlock(g, missionFixPlacement);
@@ -4447,7 +4448,6 @@ export class ChartMarks {
       }
     }
     g.restore();
-    this._drawEdgeScale(g, field, localScale);
     // The holder's hue wash is the chart view's terrain, painted in _draw
     // before this level — no second ground here.
   }

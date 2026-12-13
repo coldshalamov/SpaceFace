@@ -738,8 +738,14 @@ ${F} .gm-rail-commodity .sf-select__field::before { box-shadow:none !important; 
 
 /* ==== the inspector =========================================================================== */
 ${F} .gm-tabs.k-words { padding:0 0 10px !important; }
-${F} .gm-tab.k-word { padding:4px 10px !important; border-radius:6px !important; color:${MUTE} !important; font-size:13px !important; font-weight:600 !important; min-height:0 !important; }
+${F} .gm-tab.k-word { padding:4px 10px !important; border-radius:6px !important; color:${MUTE} !important; font-size:13px !important; font-weight:600 !important; min-height:24px !important; }
 ${F} .gm-tab.k-word:is(:hover, :focus-visible) { color:${INK} !important; background:rgb(255 255 255 / .05) !important; }
+/* Keyboard focus on a tab is a bone ring inside the chip: the tab strip scrolls (an outside ring is
+   clipped), and gold is already the selected tab's own edge. */
+${F} .gm-tab.k-word:focus-visible { outline:2px solid ${INK} !important; outline-offset:-2px !important; }
+/* A holder named in an inspector row is a door: a full 24 px target (inline padding grows the target,
+   not the row). */
+${F} .gm-ins-row-val [data-entity] { padding-block:2px; }
 ${F} .gm-tab.k-word[aria-selected="true"], ${F} .gm-tab.k-word[aria-selected="true"]:is(:hover, :focus-visible) {
   background:${GOLD_TINT} !important; box-shadow:inset 0 0 0 1px ${GOLD} !important; color:${GOLD_TEXT} !important; }
 ${F} .gm-frame-group .gm-frame-btn { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:6px !important; color:${INK} !important;

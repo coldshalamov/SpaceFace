@@ -4,7 +4,7 @@ import {createGameState} from '../src/core/gameState.js';
 import {chartScreen,resolveMapOpenTarget,resolveGalaxyMapPrimaryAction} from '../src/ui/chart/chartScreen.js';
 // The level draws live on the chart's marks stage (src/ui/chart/chartMarks.js); a fixture's stubs of
 // stage methods ride over onto the stage the fixture paints through.
-const STAGE_STUBS = ['_placeLabels', '_paintLabels', '_drawEdgeScale', '_drawLocalPreview', '_drawGalaxyPreview', '_edgeScaleReservedRect'];
+const STAGE_STUBS = ['_placeLabels', '_paintLabels', '_drawEdgeScale', '_edgeScaleReservedRect'];
 const marksOf = (chart) => { const marks = chart._markStage(); for (const key of STAGE_STUBS) if (Object.hasOwn(chart, key)) marks[key] = chart[key]; return marks; };
 
 function fixture(){

@@ -220,7 +220,8 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
   const SOURCE = ['chartScreen.js', 'chartMarks.js'].map((f) => readFileSync(new URL('../src/ui/chart/' + f, import.meta.url), 'utf8')).join('\n');
   assert.doesNotMatch(SOURCE, /SQUARE-ROOT RADIAL SCALE \(the dial/, 'the warp law is retired with its code');
   assert.doesNotMatch(SOURCE, /GATE RING \$\{formatDistanceWU/, 'the ring-crown text is retired');
-  assert.match(SOURCE, /_drawEdgeScale\(g, field, pxPerWU\)/, 'the edge ruler is wired into the SYSTEM draw');
+  assert.match(SOURCE, /this\._drawEdgeScale\(g, this\._host\._clearField\(w, h\), pixelsPerWU\(/,
+    'the edge ruler is painted once by the marks stage\'s shared pass, at every scale');
   ok('source-level pins: dial retired, edge ruler wired');
 }
 
