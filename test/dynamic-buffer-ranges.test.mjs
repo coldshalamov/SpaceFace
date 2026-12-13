@@ -985,6 +985,7 @@ test('signed RCS layers publish only the live impulse prefix', () => {
     batch.attrs.instParams,
     batch.attrs.instDynamics,
     batch.attrs.instColor,
+    batch.attrs.instWarmth,
   ];
 
   assert.equal(rcs.fire([0, 0, 0], [0, 0, 1], 1), 0);

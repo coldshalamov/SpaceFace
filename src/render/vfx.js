@@ -14396,6 +14396,9 @@ export const vfx = {
           const profileId = this._engineProfileIdFor(e);
           const famRcs = typeof fleet.familyRcs === 'function' ? fleet.familyRcs(profileId) : null;
           if (famRcs) {
+            // A hostile's control jets burn the same warm trim as its drive (fh2-x-read-the-enemy-2).
+            const tint = this._factionRgbScratch;
+            this._factionThrusterRgbInto(e, tint);
             let fired = 0;
             for (let j = 0; j < alloc.litCount && fired < this._rcsOrigins.length; j++) {
               const f = alloc.firings[j];
@@ -14411,7 +14414,7 @@ export const vfx = {
                 origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
                 axis[0] = f.dirX; axis[1] = 0; axis[2] = f.dirZ;
               }
-              famRcs.fire(origin, axis, f.intensity);
+              famRcs.fire(origin, axis, f.intensity, tint);
               fired++;
             }
             if (fired > 0) cds.set(e.id, Math.max(rcsInterval, famRcs.pulseInterval || 0));

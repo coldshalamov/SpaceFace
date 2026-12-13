@@ -41,7 +41,7 @@ import {
 const RCS_QUALITY_TIERS = ['high', 'medium', 'low'];
 /** A control jet shorter than this (WU, under a pixel at the chase camera) is spent: it is not drawn. */
 const RCS_NIL_LENGTH_WU = 0.004;
-const RCS_DYNAMIC_ATTRIBUTE_KEYS = ['instOffset', 'instAxis', 'instParams', 'instDynamics', 'instColor'];
+const RCS_DYNAMIC_ATTRIBUTE_KEYS = ['instOffset', 'instAxis', 'instParams', 'instDynamics', 'instColor', 'instWarmth'];
 
 function hexToRgb(hex, out) {
   if (typeof hex === 'string' && hex.length >= 7) {
@@ -123,6 +123,10 @@ export class RcsImpulsePool {
         strength: 1,
         origin: [0, 0, 0],
         axis: [0, 0, 1],
+        // Hot hostile drive (fh2-x-read-the-enemy-2): a hostile hull's control jets burn its warm
+        // trim like its main drive; 0 keeps the authored cold-gas colours.
+        warmth: 0,
+        warmRgb: [0, 0, 0],
       };
       this._allocCount += 1;
     }
@@ -141,6 +145,7 @@ export class RcsImpulsePool {
         envelope: 0,
         phase: (i % 13) * 0.05,
         color: [0.9, 0.95, 1.0],
+        warmth: 0,
         intensity: 1,
         // This impulse's own clock, 0 at ignition and 1 at the end of its burst. The shader reads
         // it to place the overpressure head, so a rapid double tap shows two heads at two
@@ -172,32 +177,25 @@ export class RcsImpulsePool {
     return this._frameAllocs;
   }
 
-  fire(origin, axis, strength = 1) {
+  /**
+   * Fire one control jet. `tint` ({ r, g, b, warmth }, 0..1) is the firing hull's hot drive: a
+   * hostile's jets burn its warm trim; omitted or warmth 0 keeps the authored cold-gas colours.
+   */
+  fire(origin, axis, strength = 1, tint = null) {
+    let index = -1;
     for (let i = 0; i < this.maxImpulses; i++) {
-      const imp = this.impulses[i];
-      if (!imp.alive) {
-        imp.alive = true;
-        imp.age = 0;
-        imp.strength = strength;
-        imp.origin[0] = origin[0];
-        imp.origin[1] = origin[1];
-        imp.origin[2] = origin[2];
-        const len = Math.hypot(axis[0], axis[1], axis[2]) || 1;
-        imp.axis[0] = axis[0] / len;
-        imp.axis[1] = axis[1] / len;
-        imp.axis[2] = axis[2] / len;
-        return i;
+      if (!this.impulses[i].alive) { index = i; break; }
+    }
+    if (index < 0) {
+      let oldestAge = -1;
+      for (let i = 0; i < this.maxImpulses; i++) {
+        if (this.impulses[i].age > oldestAge) {
+          oldestAge = this.impulses[i].age;
+          index = i;
+        }
       }
     }
-    let oldest = 0;
-    let oldestAge = -1;
-    for (let i = 0; i < this.maxImpulses; i++) {
-      if (this.impulses[i].age > oldestAge) {
-        oldestAge = this.impulses[i].age;
-        oldest = i;
-      }
-    }
-    const imp = this.impulses[oldest];
+    const imp = this.impulses[index];
     imp.alive = true;
     imp.age = 0;
     imp.strength = strength;
@@ -208,7 +206,14 @@ export class RcsImpulsePool {
     imp.axis[0] = axis[0] / len;
     imp.axis[1] = axis[1] / len;
     imp.axis[2] = axis[2] / len;
-    return oldest;
+    const warmth = tint && tint.warmth > 0 ? Math.min(1, tint.warmth) : 0;
+    imp.warmth = warmth;
+    if (warmth > 0) {
+      imp.warmRgb[0] = tint.r;
+      imp.warmRgb[1] = tint.g;
+      imp.warmRgb[2] = tint.b;
+    }
+    return index;
   }
 
   _findLayerIndex(role) {
@@ -312,9 +317,12 @@ export class RcsImpulsePool {
         // prevents reduced flash from being applied a second time through vThrottle.
         slot.envelope = env;
         slot.intensity = this._layerIntensity[li] * this._presentation.intensityScale * env;
-        slot.color[0] = this._layerColor[li * 3];
-        slot.color[1] = this._layerColor[li * 3 + 1];
-        slot.color[2] = this._layerColor[li * 3 + 2];
+        const warmth = imp.warmth || 0;
+        const keep = 1 - warmth;
+        slot.color[0] = this._layerColor[li * 3] * keep + imp.warmRgb[0] * warmth;
+        slot.color[1] = this._layerColor[li * 3 + 1] * keep + imp.warmRgb[1] * warmth;
+        slot.color[2] = this._layerColor[li * 3 + 2] * keep + imp.warmRgb[2] * warmth;
+        slot.warmth = warmth;
       }
     }
     // Only retire slots that were live last frame. Quiet settled flight used to
@@ -433,6 +441,7 @@ export class RcsImpulseSystem {
       batch.params = tb.params;
       batch.dynamics = tb.dynamics;
       batch.color = tb.color;
+      batch.warmth = tb.warmth;
       batch.attrs = tb.attrs;
       if (batch.dynamicBufferOwner) commitDynamicBufferOwner(batch.dynamicBufferOwner, 0);
       else batch.mesh.count = 0;
@@ -496,19 +505,22 @@ export class RcsImpulseSystem {
         const params = new Float32Array(capacity * 4);
         const dynamics = new Float32Array(capacity * 4);
         const color = new Float32Array(capacity * 3);
+        const warmth = new Float32Array(capacity);
         const instOffset = new THREE.InstancedBufferAttribute(offset, 3);
         const instAxis = new THREE.InstancedBufferAttribute(axisScale, 4);
         const instParams = new THREE.InstancedBufferAttribute(params, 4);
         const instDynamics = new THREE.InstancedBufferAttribute(dynamics, 4);
         const instColor = new THREE.InstancedBufferAttribute(color, 3);
+        const instWarmth = new THREE.InstancedBufferAttribute(warmth, 1);
         geo.setAttribute('instanceOffset', instOffset);
         geo.setAttribute('instanceAxisScale', instAxis);
         geo.setAttribute('instanceParams', instParams);
         geo.setAttribute('instanceDynamics', instDynamics);
         geo.setAttribute('instanceColor', instColor);
+        geo.setAttribute('instanceWarmth', instWarmth);
         tierBuffers[tier] = {
-          geo, offset, axisScale, params, dynamics, color,
-          attrs: { instOffset, instAxis, instParams, instDynamics, instColor },
+          geo, offset, axisScale, params, dynamics, color, warmth,
+          attrs: { instOffset, instAxis, instParams, instDynamics, instColor, instWarmth },
           segments: segs,
         };
       }
@@ -545,6 +557,7 @@ export class RcsImpulseSystem {
         params: active.params,
         dynamics: active.dynamics,
         color: active.color,
+        warmth: active.warmth,
         attrs: active.attrs,
         tierBuffers,
         capacity,
@@ -594,8 +607,8 @@ export class RcsImpulseSystem {
     return { ok: failures.length === 0, failures };
   }
 
-  fire(origin, axis, strength = 1) {
-    return this.pool.fire(origin, axis, strength);
+  fire(origin, axis, strength = 1, tint = null) {
+    return this.pool.fire(origin, axis, strength, tint);
   }
 
   /**
@@ -667,6 +680,7 @@ export class RcsImpulseSystem {
         batch.color[o] = s.color[0];
         batch.color[o + 1] = s.color[1];
         batch.color[o + 2] = s.color[2];
+        batch.warmth[w] = s.warmth || 0;
         for (let bindingIndex = 0; bindingIndex < RCS_DYNAMIC_ATTRIBUTE_KEYS.length; bindingIndex++) {
           markDynamicBufferItems(batch.dynamicBufferOwner, bindingIndex, w);
         }
@@ -683,6 +697,7 @@ export class RcsImpulseSystem {
           batch.attrs.instParams.needsUpdate = true;
           if (batch.attrs.instDynamics) batch.attrs.instDynamics.needsUpdate = true;
           batch.attrs.instColor.needsUpdate = true;
+          batch.attrs.instWarmth.needsUpdate = true;
           batch.mesh.count = batch.writeCount;
         }
         batch.mesh.visible = batch.writeCount > 0;
