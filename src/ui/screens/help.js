@@ -330,7 +330,7 @@ export function controlSections(state) {
       ['Fire weapons', 'fire'],
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
       ...arsenal.weapons.slice(0, 4).map((w) => [`${w.name} — ${[w.sentence, ...w.changes].join(' ')}`, 'fire']),
-      ['Rope: tap to rope under aim (or Shift-Tab object), hold to reel, release to throw at your Tab lock', 'tether'],
+      ['Rope: tap to rope under aim (or Shift-Tab object), tap again to let go and launch yourself', 'tether'],
       ['Rope directional control', null, directional || '—'],
       ...(bound('reelIn') ? [['Reel the Rope in', 'reelIn']] : []),
       ...(bound('reelOut') ? [['Reel the Rope out', 'reelOut']] : []),
