@@ -1,15 +1,14 @@
-// E10 — Frame-truth recorder: one always-on, small-allocation ingest of the numbers every
-// performance campaign cites and a JSON trace export. This module owns
-// NOTHING authoritative: it reads the probes that already exist (presentationRunner frame
-// timings, sim-lane reply work, the snapshot fence's presented clock, the mirrored player
-// row) and records them in preallocated typed rings so a live session can always answer
-// "where did the frame go, and what did the ship do". The per-frame path reuses one value
-// object and caller-owned fence/lane scratch; only trace export and rare
-// timeline events allocate.
+// E10 — Frame-truth trace: the development detail of the one frame recorder. presentationRunner
+// builds one sample per presented frame and hands it to the hitch recorder, which feeds this
+// trace from that same sample (ingestFrame is never called from the frame loop directly). This
+// module owns NOTHING authoritative: it records the existing probes (frame timings, sim-lane
+// reply work, the snapshot fence's presented clock, the presented player pose) in preallocated
+// typed rings so a dev session can answer "where did the frame go, and what did the ship do".
+// The per-frame path reuses one value object; only trace export and rare timeline events allocate.
 //
-// Player bundles ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)=false) get the inert recorder below: no rings, no
-// hotkeys, no window hook — and nothing is stored on state, so the sim lane's per-reply
-// noteWorkerReply hook skips too.
+// Player bundles (__SPACEFACE_DEV__ = false) get no trace at all: ensureFrameTruth returns null,
+// so there are no rings, no hotkeys, no window hook, and nothing is stored on state (the sim
+// lane's per-reply noteWorkerReply hook skips too).
 
 import { CREDITS } from '../data/credits.js';
 
@@ -287,26 +286,13 @@ export function createSimGapGate(schedule, startMs = nowMs()) {
   };
 }
 
-export function createInertFrameTruth() {
-  return {
-    __frameTruthV1: true,
-    startedAtMs: 0,
-    startedAtEpochMs: 0,
-    overlayVisible: false,
-    extraProviders: [],
-    fenceProvider: null,
-    note: '',
-    noteEvent() {},
-    setOverlayVisible() {},
-    ingestFrame() {},
-    noteWorkerReply() {},
-    exportJSON() { return {}; },
-  };
-}
-
+/**
+ * The development frame-truth trace for this state, or null in a player bundle. It is detail fed
+ * by the hitch recorder from the one per-frame sample; callers never feed it directly.
+ */
 export function ensureFrameTruth(state) {
   if (state && state.frameTruth && state.frameTruth.__frameTruthV1) return state.frameTruth;
-  if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return createInertFrameTruth();
+  if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return null;
   if (!state || typeof state !== 'object') throw new TypeError('ensureFrameTruth requires state');
   // The native two-minute capture needs the whole window at 60 Hz, plus headroom
   // for boot samples and the delay between the last submission and collection.

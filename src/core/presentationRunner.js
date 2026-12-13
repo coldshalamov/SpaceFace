@@ -454,26 +454,36 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   const witness = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) ? createRuntimeWitness({ nowMs, readSample: readWitnessSample,
     readCamera: () => collectCameraWitness(state) }) : createInertRuntimeWitness();
   state.runtimeWitness = witness;
-  // E10 frame truth: one always-on recorder fed once per presented frame below, plus the
-  // dev overlay (?frameTruth=1 or Ctrl+Alt+F) and the JSON trace export (Ctrl+Alt+J).
+  // One frame recorder: the hitch recorder takes one sample per presented frame (the frame tail
+  // below) into the bounded player-report ring and proof. A development build also hands it the
+  // frame-truth trace as detail, fed from that same sample, with the overlay (?frameTruth=1 or
+  // Ctrl+Alt+F) and the JSON trace export (Ctrl+Alt+J). A player bundle has no trace (null).
   const frameTruth = ensureFrameTruth(state);
   const hitchRecorder = ensureHitchRecorder(state, { frameTruth, bus: deps.bus || null });
-  // The recorder's hotkey export reads the live fence; registering the provider here keeps
-  // `trace.fence` populated without importing a render module into frameTruth.
-  frameTruth.fenceProvider = getLatestSnapshotFence;
-  if (frameTruthRequestedByParam(typeof globalThis.location !== 'undefined'
-    ? globalThis.location.search : '')) {
-    frameTruth.setOverlayVisible(true);
-  }
-  // Name the active stall script in the trace so before/after exports self-identify.
-  try {
-    const search = typeof globalThis.location !== 'undefined'
-      ? globalThis.location.search : '';
-    const gapParam = new URLSearchParams(search).get('simGap');
-    if (gapParam) {
-      frameTruth.note = `${frameTruth.note ? `${frameTruth.note} ` : ''}simGap=${gapParam}`;
+  if (frameTruth) {
+    // The hotkey export reads the live fence; registering the provider here keeps
+    // `trace.fence` populated without importing a render module into frameTruth.
+    frameTruth.fenceProvider = getLatestSnapshotFence;
+    if (frameTruthRequestedByParam(typeof globalThis.location !== 'undefined'
+      ? globalThis.location.search : '')) {
+      frameTruth.setOverlayVisible(true);
     }
-  } catch (_) { /* note is cosmetic */ }
+    // Name the active stall script in the trace so before/after exports self-identify.
+    try {
+      const search = typeof globalThis.location !== 'undefined'
+        ? globalThis.location.search : '';
+      const gapParam = new URLSearchParams(search).get('simGap');
+      if (gapParam) {
+        frameTruth.note = `${frameTruth.note ? `${frameTruth.note} ` : ''}simGap=${gapParam}`;
+      }
+    } catch (_) { /* note is cosmetic */ }
+    // E5 probe: every trace export carries the sim-lane transport state (lane, SAB journal,
+    // worker clock) next to crossOriginIsolated/sharedArrayBuffer, so "the SAB lane active"
+    // is citable from the same evidence.
+    frameTruth.extraProviders.push(() => ({
+      simLane: simulationRunner.getDiagnostics ? simulationRunner.getDiagnostics() : null,
+    }));
+  }
   // E1 diagnostic gap harness: withhold COMPLETED PACKS (not worker steps) for the requested
   // wall time. ?simGap=400 → one 400 ms gap at 2 s; ?simGap=400@2000@5000 repeats.
   let simGapGate = null;
@@ -485,16 +495,10 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       if (schedule.warning) console.warn(`[loop] ${schedule.warning}`);
       if (schedule.ms > 0) {
         simGapGate = createSimGapGate(schedule, nowMs());
-        frameTruth.noteEvent('simGap', { ms: schedule.ms, atMs: schedule.atMs, periodMs: schedule.periodMs });
+        frameTruth?.noteEvent('simGap', { ms: schedule.ms, atMs: schedule.atMs, periodMs: schedule.periodMs });
       }
     }
   } catch (_) { /* the harness is optional */ }
-  // E5 probe: every trace export carries the sim-lane transport state (lane, SAB journal,
-  // worker clock) next to crossOriginIsolated/sharedArrayBuffer, so "the SAB lane active"
-  // is citable from the same evidence.
-  frameTruth.extraProviders.push(() => ({
-    simLane: simulationRunner.getDiagnostics ? simulationRunner.getDiagnostics() : null,
-  }));
   if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof globalThis.window !== 'undefined') {
     globalThis.window.__SF_WITNESS__ = witness;
   }
@@ -1849,30 +1853,17 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         }
         // Presentation-side: the title dwell runner's report() keeps the frame-callback cost it sees.
         getTitleDwellRunner().noteFrameCost(measureNow() - callbackStart);
-        // E10 frame truth: one preallocated ring row per presented frame. Every probe
-        // read here already exists; a missing one records as 0 and never aborts the loop.
-        // Player bundles run this too: the frame-truth ring is inert there, but the hitch recorder's worst-frame ring is always on.
+        // One frame sample, one recorder call. The hitch recorder reads it into the bounded
+        // player-report ring and proof; a development build's frame-truth trace is fed from the
+        // same sample inside the recorder. Every probe read here already exists and fills
+        // caller-owned scratch; a missing one records as 0 and never aborts the loop. Nothing
+        // here waits on, flushes or polls another thread or the GPU for recording.
         const paceActive = !restoring && state.mode === 'flight' && state.timeScale > 0
           && !state.ui?.docked && !flightVeilHeld() && !worldHoldPlateVisible();
         if (!paceActive) hitchRecorder.interruptFlightTiming();
         if (renderedSnapshot || diagnostics.stepsThisFrame > 0) {
           const hitchCostStart = measureNow();
           const laneSample = simulationRunner.getFrameTruthSample?.(frameTruthLaneScratch) || null;
-          const fence = getLatestSnapshotFence();
-          const playout = fence && typeof fence.getPlayoutDiagnostics === 'function'
-            ? fence.getPlayoutDiagnostics(frameTruthPlayoutScratch) : null;
-          if (playout && Number.isFinite(playout.gapResets)
-            && playout.gapResets > frameTruthLastGapResets) {
-            // E1: a forward-gap re-seat is a presentation discontinuity worth a trace event.
-            const resets = playout.gapResets - frameTruthLastGapResets;
-            frameTruthLastGapResets = playout.gapResets;
-            frameTruth.noteEvent('playoutGapReset', {
-              count: resets,
-              gapMs: playout.lastGapResetGapMs,
-              rawFrameMs: playout.lastGapResetRawElapsedMs,
-              simTimeS: playout.lastGapResetSimTimeS,
-            });
-          }
           const renderInfo = state.render && state.render.diagnostics
             ? state.render.diagnostics.info : null;
           // performance.memory builds a MemoryInfo (~50–90 µs in Chromium) — sample it at 1 Hz,
@@ -1884,41 +1875,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             heapMB = memory && Number.isFinite(memory.usedJSHeapSize)
               ? memory.usedJSHeapSize / 1048576 : null;
           }
-          const playerRow = state.entities && Number.isSafeInteger(state.playerId)
-            ? (state.entities.get(state.playerId) || null) : null;
-          // The pose the player SAW is the fence's presented bracket, not the mirrored row
-          // (which updates at reply rate). The hold/jump metric must measure the picture.
-          let presentedPoseRow = playerRow;
-          let poseSource = 'mirrored';
-          if (fence && typeof fence.presentedRowPose === 'function' && playerRow) {
-            const presented = fence.presentedRowPose(state.playerId, frameTruthPoseScratch);
-            if (presented) {
-              frameTruthPoseScratchProxy.pos = presented;
-              frameTruthPoseScratchProxy.vx = Number.isFinite(playerRow.vx) ? playerRow.vx
-                : (playerRow.vel && Number.isFinite(playerRow.vel.x) ? playerRow.vel.x : 0);
-              frameTruthPoseScratchProxy.vz = Number.isFinite(playerRow.vz) ? playerRow.vz
-                : (playerRow.vel && Number.isFinite(playerRow.vel.z) ? playerRow.vel.z : 0);
-              presentedPoseRow = frameTruthPoseScratchProxy;
-              poseSource = 'presented';
-            }
-          }
-          const renderResidency = renderInfo && renderInfo.residency
-            ? renderInfo.residency
-            : (state.render && state.render.residency) || null;
-          const popIn = renderResidency && Number.isFinite(renderResidency.visibleUnready)
-            ? renderResidency.visibleUnready : 0;
-          const clockOwner = typeof simulationRunner.clockOwner === 'string'
-            ? simulationRunner.clockOwner : 'main';
-          const lane = workerOwnsClock ? 'worker' : 'main';
           const sample = frameTruthIngestScratch;
-          sample.frameDtMs = frameDt * 1000;
           sample.rawFrameDtMs = rawFrameDt * 1000;
           sample.frameWallMs = now;
           sample.framePresented = renderedSnapshot;
           sample.presentationEpoch = frameGeneration;
           sample.paceActive = paceActive;
           sample.callbackMs = measureNow() - callbackStart;
-          sample.presentMs = presentationMs;
           if (perf && typeof perf.readFrameSample === 'function') {
             perf.readFrameSample(frameTruthPerfScratch);
             sample.renderMs = frameTruthPerfScratch.renderMs;
@@ -1934,28 +1897,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
             sample.inputStampMs = frameTruthPerfScratch.inputStampMs;
           }
           sample.steps = diagnostics.stepsThisFrame;
-          sample.simTimeS = state.simTime;
           sample.tick = state.tick;
-          sample.replyAgeMs = laneSample ? laneSample.replyAgeMs : null;
-          sample.workerWorkMs = laneSample ? laneSample.workerWorkMs : null;
-          sample.workerStepsMs = laneSample ? laneSample.workerStepsMs : null;
-          sample.workerPackMs = laneSample ? laneSample.workerPackMs : null;
           sample.applyMs = laneSample ? laneSample.applyMs : null;
           sample.simStepP99Ms = laneSample?.simStepP99Ms ?? null;
           sample.wakeLateP99Ms = laneSample?.wakeLateP99Ms ?? null;
           sample.stallMs = laneSample ? laneSample.stallMs : null;
-          sample.playoutDelayMs = playout ? playout.delayMs : null;
-          sample.extrapolateMs = playout ? playout.extrapolateMs : null;
-          sample.bufferDepthPacks = playout ? playout.bufferDepthPacks : null;
-          sample.playbackRate = playout ? playout.playbackRate : (Number(state.timeScale) || 0);
-          sample.timeScale = Number(state.timeScale) || 0;
-          sample.poseEpoch = playout ? playout.poseEpoch : null;
-          sample.poseSource = poseSource;
-          sample.presentedTimeS = playout ? playout.presentedTimeS : null;
-          sample.docked = !!(state.ui && state.ui.docked === true);
-          sample.simGapApplications = diagnostics.simGapApplications;
-          sample.simGapHeldFrames = diagnostics.simGapHeldFrames;
-          sample.playerRow = presentedPoseRow;
           sample.drawCalls = renderInfo
             ? (renderInfo.render && Number.isFinite(renderInfo.render.calls)
               ? renderInfo.render.calls : renderInfo.calls)
@@ -1971,15 +1917,74 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
                 : (renderInfo.memory && Number.isFinite(renderInfo.memory.programs) ? renderInfo.memory.programs : null)))
             : null;
           sample.programSwitches = programSwitches;
-          sample.popIn = popIn;
-          sample.lane = lane;
-          sample.transport = clockOwner;
-          sample.mode = state.mode;
-          sample.sector = state.world && state.world.currentSectorId != null
-            ? String(state.world.currentSectorId) : null;
+          if (frameTruth) {
+            // Development detail only: the trace's playout, presented-pose and provenance
+            // columns. A player bundle never reads the fence or builds these.
+            const fence = getLatestSnapshotFence();
+            const playout = fence && typeof fence.getPlayoutDiagnostics === 'function'
+              ? fence.getPlayoutDiagnostics(frameTruthPlayoutScratch) : null;
+            if (playout && Number.isFinite(playout.gapResets)
+              && playout.gapResets > frameTruthLastGapResets) {
+              // E1: a forward-gap re-seat is a presentation discontinuity worth a trace event.
+              const resets = playout.gapResets - frameTruthLastGapResets;
+              frameTruthLastGapResets = playout.gapResets;
+              frameTruth.noteEvent('playoutGapReset', {
+                count: resets,
+                gapMs: playout.lastGapResetGapMs,
+                rawFrameMs: playout.lastGapResetRawElapsedMs,
+                simTimeS: playout.lastGapResetSimTimeS,
+              });
+            }
+            const playerRow = state.entities && Number.isSafeInteger(state.playerId)
+              ? (state.entities.get(state.playerId) || null) : null;
+            // The pose the player SAW is the fence's presented bracket, not the mirrored row
+            // (which updates at reply rate). The hold/jump metric must measure the picture.
+            let presentedPoseRow = playerRow;
+            let poseSource = 'mirrored';
+            if (fence && typeof fence.presentedRowPose === 'function' && playerRow) {
+              const presented = fence.presentedRowPose(state.playerId, frameTruthPoseScratch);
+              if (presented) {
+                frameTruthPoseScratchProxy.pos = presented;
+                frameTruthPoseScratchProxy.vx = Number.isFinite(playerRow.vx) ? playerRow.vx
+                  : (playerRow.vel && Number.isFinite(playerRow.vel.x) ? playerRow.vel.x : 0);
+                frameTruthPoseScratchProxy.vz = Number.isFinite(playerRow.vz) ? playerRow.vz
+                  : (playerRow.vel && Number.isFinite(playerRow.vel.z) ? playerRow.vel.z : 0);
+                presentedPoseRow = frameTruthPoseScratchProxy;
+                poseSource = 'presented';
+              }
+            }
+            const renderResidency = renderInfo && renderInfo.residency
+              ? renderInfo.residency
+              : (state.render && state.render.residency) || null;
+            sample.frameDtMs = frameDt * 1000;
+            sample.presentMs = presentationMs;
+            sample.simTimeS = state.simTime;
+            sample.replyAgeMs = laneSample ? laneSample.replyAgeMs : null;
+            sample.workerWorkMs = laneSample ? laneSample.workerWorkMs : null;
+            sample.workerStepsMs = laneSample ? laneSample.workerStepsMs : null;
+            sample.workerPackMs = laneSample ? laneSample.workerPackMs : null;
+            sample.playoutDelayMs = playout ? playout.delayMs : null;
+            sample.extrapolateMs = playout ? playout.extrapolateMs : null;
+            sample.bufferDepthPacks = playout ? playout.bufferDepthPacks : null;
+            sample.playbackRate = playout ? playout.playbackRate : (Number(state.timeScale) || 0);
+            sample.timeScale = Number(state.timeScale) || 0;
+            sample.poseEpoch = playout ? playout.poseEpoch : null;
+            sample.poseSource = poseSource;
+            sample.presentedTimeS = playout ? playout.presentedTimeS : null;
+            sample.docked = !!(state.ui && state.ui.docked === true);
+            sample.simGapApplications = diagnostics.simGapApplications;
+            sample.simGapHeldFrames = diagnostics.simGapHeldFrames;
+            sample.playerRow = presentedPoseRow;
+            sample.popIn = renderResidency && Number.isFinite(renderResidency.visibleUnready)
+              ? renderResidency.visibleUnready : 0;
+            sample.lane = workerOwnsClock ? 'worker' : 'main';
+            sample.transport = typeof simulationRunner.clockOwner === 'string'
+              ? simulationRunner.clockOwner : 'main';
+            sample.mode = state.mode;
+            sample.sector = state.world && state.world.currentSectorId != null
+              ? String(state.world.currentSectorId) : null;
+          }
           hitchRecorder.observeFrame(sample, hitchCostStart);
-          frameTruth.ingestFrame(sample);
-          hitchRecorder.noteRingIngestCost(measureNow() - hitchCostStart);
         }
         // In the same `finally` as recordFrameCallback so a frame that threw still closes its
         // counter frame. Without this an error would fold two frames' counts into one and

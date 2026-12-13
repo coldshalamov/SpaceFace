@@ -45,7 +45,9 @@ test('hitch recorder triggers at 750ms and rate-limits automatic saves', async (
   const saved = [];
   const frameTruth = {
     events: [],
+    rows: 0,
     noteEvent(kind, detail) { this.events.push({ kind, ...detail }); },
+    ingestFrame() { this.rows++; },
     exportJSON() {
       return {
         schema: 'spaceface.frameTruth.v1',
@@ -70,29 +72,26 @@ test('hitch recorder triggers at 750ms and rate-limits automatic saves', async (
   });
 
   recorder.observeFrame({ rawFrameDtMs: HITCH_TRIGGER_MS - 1, callbackMs: 10, wallMs: 1 });
-  recorder.noteRingIngestCost(0.01);
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(saved.length, 0, '749ms does not trigger');
 
   now += 16;
   recorder.observeFrame({ rawFrameDtMs: HITCH_TRIGGER_MS, callbackMs: 10, wallMs: 2 });
-  recorder.noteRingIngestCost(0.01);
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(saved.length, 1, '750ms triggers exactly once');
   const report = JSON.parse(saved[0].json);
   assert.equal(report.schema, 'spaceface.hitchReport.v1');
   assert.equal(report.reason, 'auto-frame-over-750ms');
-  assert.ok(report.recorderCost.framesMeasured >= 2);
+  assert.ok(report.recorderCost.framesMeasured >= 2, 'the recorder times its own ingest of each sample');
+  assert.equal(frameTruth.rows, 2, 'the dev trace is fed from the same sample, inside the recorder');
 
   now += 1000;
   recorder.observeFrame({ rawFrameDtMs: 1200, callbackMs: 20, wallMs: 3 });
-  recorder.noteRingIngestCost(0.01);
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(saved.length, 1, 'the automatic save is rate-limited');
 
   now += HITCH_AUTOSAVE_RATE_LIMIT_MS + 1;
   recorder.observeFrame({ rawFrameDtMs: 900, callbackMs: 20, wallMs: 4 });
-  recorder.noteRingIngestCost(0.01);
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(saved.length, 2, 'a later hitch may save again');
 });

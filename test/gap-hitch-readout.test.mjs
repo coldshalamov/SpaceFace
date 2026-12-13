@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInertFrameTruth } from '../src/core/frameTruth.js';
 import { ensureHitchRecorder } from '../src/core/hitchRecorder.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createUiInput } from '../src/ui/input.js';
@@ -17,7 +16,7 @@ test('F3 reads the release flight ledger without pausing, polling GPU timers or 
   document.addEventListener = (type, fn, capture) => { if (type === 'keydown' && !capture) keys.push(fn); };
   document.removeEventListener = () => {};
   globalThis.window = { document, addEventListener() {}, removeEventListener() {} };
-  const recorder = ensureHitchRecorder(state, { frameTruth: createInertFrameTruth(), bus, devTooling: false });
+  const recorder = ensureHitchRecorder(state, { bus, devTooling: false });
   const panel = () => document.getElementById('sf-frame-truth');
   const press = (shiftKey = false, repeat = false) => keys.forEach(fn => fn({
     target: document.body, key: 'F3', code: 'F3', shiftKey, repeat, preventDefault() {}, stopPropagation() {},

@@ -1,6 +1,9 @@
-// HITCH-RECORDER-1: owner-savable hitch reports built on the always-on frame-truth ring.
-// The per-frame path is intentionally tiny: update O(1) counters, compare two numbers, and
-// occasionally notice a shader-program count change. Report assembly/JSON/storage is rare.
+// HITCH-RECORDER-1: the one frame recorder. presentationRunner builds one sample per presented
+// frame and hands it here once; that sample feeds the bounded worst-frame ring and the wave proof
+// (every build), and in a development build the same sample also feeds the frame-truth trace as
+// detail. The per-frame path is intentionally tiny: update O(1) counters, compare two numbers, and
+// occasionally notice a shader-program count change. It never waits on, flushes or polls anything;
+// report assembly/JSON/storage happens only when the page hides or unloads.
 
 import { setHitchTelemetrySink } from './hitchTelemetry.js';
 import { classifyRingFrame, HITCH_RING_CLASSES } from './hitchClassifier.js';
@@ -9,7 +12,8 @@ import { createTimingHistogram, observeTiming, timingPercentile } from './timing
 
 // The worst-frame ring is the player-build part: always on, a typed-array ring, written with the
 // session summary when the page hides or unloads. Everything else (frame-truth traces, the
-// 750 ms auto report, the Ctrl+Shift+H hotkey, PerformanceObserver notes) is dev tooling.
+// 750 ms auto report, the Ctrl+Shift+H hotkey, PerformanceObserver notes, the window.SF and
+// __SF_HITCH_RECORDER__ handles) is dev tooling: a player bundle publishes no globals.
 const DEV_TOOLING = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__);
 export const HITCH_RING_SIZE = 256;
 export const HITCH_RING_MIN_MS = 25;
@@ -220,9 +224,10 @@ export function ensureHitchRecorder(state, options = {}) {
     return state.hitchRecorder;
   }
   if (!state || typeof state !== 'object') throw new TypeError('ensureHitchRecorder requires state');
-  const frameTruth = options.frameTruth || state.frameTruth;
-  if (!frameTruth) throw new TypeError('ensureHitchRecorder requires state.frameTruth');
   const dev = options.devTooling === undefined ? DEV_TOOLING : options.devTooling === true;
+  // Development detail: the frame-truth trace the same sample feeds. Absent in a player bundle,
+  // where every detail path below (rates, host memory, cost, trace events, captures) is skipped.
+  const frameTruth = dev ? (options.frameTruth || state.frameTruth || null) : null;
   const bus = options.bus || state.bus || null;
   const win = options.windowTarget || (typeof window !== 'undefined' ? window : null);
   const shell = options.shell || (win && win.spacefaceShell) || null;
@@ -476,7 +481,7 @@ export function ensureHitchRecorder(state, options = {}) {
     const worstMs = Math.round(ringWorstMs * 10) / 10;
     const writtenAtIso = new Date().toISOString();
     // Wave proof: the one record the lead-boot checklist reads (scripts/engine/read-proof.mjs).
-    // Player builds share the live frame sample with frame truth, whose own trace is dev-only.
+    // Every build fills it from the one live frame sample; the frame-truth trace is dev-only detail.
     let drawMisses = null;
     const misses = state.render && state.render.drawMisses;
     if (misses && typeof misses === 'object') {
@@ -732,7 +737,7 @@ export function ensureHitchRecorder(state, options = {}) {
   }
 
   function installObservers() {
-    if (!dev || !win || typeof win.addEventListener !== 'function') return;
+    if (!frameTruth || !win || typeof win.addEventListener !== 'function') return;
     const keydown = (event) => {
       if (!event.ctrlKey || !event.shiftKey || event.altKey) return;
       const key = typeof event.key === 'string' ? event.key.toLowerCase() : '';
@@ -790,7 +795,7 @@ export function ensureHitchRecorder(state, options = {}) {
       pendingAutosaveMs += detail.durationMs;
       autosaveMainMs = Math.max(autosaveMainMs, pendingAutosaveMs);
     }
-    if (!dev) return;
+    if (!frameTruth) return;
     const clean = sanitizeDetail(kind, detail);
     if (clean && Number.isFinite(clean.telemetryPerformanceMs)) {
       // Boot-time producers can emit before the loop mints frame truth. Both clocks share
@@ -829,14 +834,38 @@ export function ensureHitchRecorder(state, options = {}) {
     return storeBrowserReport(win, { id: filename, text, capturedAtIso: meta.capturedAtIso, reason: meta.reason, bytes: text.length });
   }
 
+  // Development detail from the same sample: crowd rates, host memory and the recorder's own cost
+  // ride into the frame-truth trace row, and a 750 ms frame arms the full report.
+  function noteFrameDetail(sample, hitchMs, started) {
+    rollRateCounters(started);
+    pollHostMemory(started);
+    if (!(shell && typeof shell.perfMetrics === 'function') && Number.isFinite(sample.heapMB)) {
+      hostMemoryMB = sample.heapMB;
+    } else if (!(hostMemoryMB > 0) && Number.isFinite(sample.heapMB)) {
+      hostMemoryMB = sample.heapMB;
+    }
+    sample.spawnsPerSec = Math.max(spawnCount, spawnLastCompleted);
+    sample.killsPerSec = Math.max(killCount, killLastCompleted);
+    sample.hostMemoryMB = hostMemoryMB;
+    sample.entityCount = state.entities && typeof state.entities.size === 'number'
+      ? state.entities.size
+      : (Array.isArray(state.entityList) ? state.entityList.length : 0);
+    if (started - shipCountLastScanAtMs >= 1000) scanShipCount(started);
+    sample.shipCount = shipCountEstimate;
+    sample.recorderCostMs = lastCostMs;
+    frameTruth.ingestFrame(sample);
+    if (hitchMs >= HITCH_TRIGGER_MS && started - lastAutoSaveAtMs >= HITCH_AUTOSAVE_RATE_LIMIT_MS) {
+      lastAutoSaveAtMs = started;
+      // Let this callback finish ingesting the hitch frame before the rare export copies the ring.
+      setTimeout(() => { void recorder.capture('auto-frame-over-750ms', { frameMs: hitchMs, wallMs: sample.wallMs }); }, 0);
+    }
+    pushCost(clock() - started);
+  }
+
   const recorder = {
     __spacefaceHitchRecorderV1: true,
     triggerMs: HITCH_TRIGGER_MS,
     autoSaveRateLimitMs: HITCH_AUTOSAVE_RATE_LIMIT_MS,
-
-    noteRingIngestCost(ms) {
-      pushCost(ms);
-    },
 
     noteInputToPhoton(ms) {
       observeTiming(inputTiming, ms);
@@ -847,30 +876,16 @@ export function ensureHitchRecorder(state, options = {}) {
       paceCount = 0;
     },
 
-    observeFrame(sample, nowOverride) {
+    // The one per-frame entry. `startedAt` is the frame's stamp taken before the sample was built,
+    // so the development cost column covers assembly plus ingest. A player bundle reads the sample
+    // into the ring and the proof and writes nothing back into it.
+    observeFrame(sample, startedAt) {
       if (destroyed || !sample) return;
-      const started = Number.isFinite(nowOverride) ? nowOverride : clock();
-      rollRateCounters(started);
-      if (dev) pollHostMemory(started);
-      if (!(shell && typeof shell.perfMetrics === 'function') && Number.isFinite(sample.heapMB)) {
-        hostMemoryMB = sample.heapMB;
-      } else if (!(hostMemoryMB > 0) && Number.isFinite(sample.heapMB)) {
-        hostMemoryMB = sample.heapMB;
-      }
-      sample.spawnsPerSec = Math.max(spawnCount, spawnLastCompleted);
-      sample.killsPerSec = Math.max(killCount, killLastCompleted);
-      sample.hostMemoryMB = hostMemoryMB;
-      sample.recorderCostMs = lastCostMs;
-      const entities = state.entities && typeof state.entities.size === 'number'
-        ? state.entities.size
-        : (Array.isArray(state.entityList) ? state.entityList.length : 0);
-      sample.entityCount = entities;
-      if (dev && started - shipCountLastScanAtMs >= 1000) scanShipCount(started);
-      sample.shipCount = shipCountEstimate;
+      const started = Number.isFinite(startedAt) ? startedAt : clock();
       const programs = Number.isFinite(sample.programCount) ? sample.programCount : 0;
       if (lastProgramCount >= 0 && programs > lastProgramCount) {
         ringCtx.programDelta = programs - lastProgramCount;
-        if (dev) frameTruth.noteEvent('shaderProgramLink', { count: programs - lastProgramCount, total: programs });
+        if (frameTruth) frameTruth.noteEvent('shaderProgramLink', { count: programs - lastProgramCount, total: programs });
       }
       if (programs > 0 || lastProgramCount < 0) lastProgramCount = programs;
       if (Number.isFinite(sample.heapMB)) {
@@ -889,12 +904,7 @@ export function ensureHitchRecorder(state, options = {}) {
       updateGpuSource();
       noteRingFrame(sample, hitchMs, started);
       noteProofFrame(sample, started);
-      if (dev && hitchMs >= HITCH_TRIGGER_MS && started - lastAutoSaveAtMs >= HITCH_AUTOSAVE_RATE_LIMIT_MS) {
-        lastAutoSaveAtMs = started;
-        // Let this callback finish ingesting the hitch frame before the rare export copies the ring.
-        setTimeout(() => { void recorder.capture('auto-frame-over-750ms', { frameMs: hitchMs, wallMs: sample.wallMs }); }, 0);
-      }
-      sample.recorderCostMs = lastCostMs;
+      if (frameTruth) noteFrameDetail(sample, hitchMs, started);
     },
 
     writeRing(reason = 'manual') { return writeRingReport(reason); },
@@ -908,6 +918,7 @@ export function ensureHitchRecorder(state, options = {}) {
     },
 
     async capture(reason = 'manual', trigger = null) {
+      if (!frameTruth) return { ok: false, skipped: 'no frame-truth trace in this build' };
       if (captureInFlight) return captureInFlight;
       const startedAt = clock();
       if (reason === 'manual-hotkey') {
@@ -998,19 +1009,22 @@ export function ensureHitchRecorder(state, options = {}) {
     },
   };
 
-  if (dev) subscribeBus();
+  if (frameTruth) subscribeBus();
   installObservers();
   installRingWriters();
   setHitchTelemetrySink(noteTelemetry);
 
-  if (win) {
+  // Console and probe handles exist in development and automation launches only (the build's dev
+  // flag). A player bundle publishes no window.SF and no __SF_HITCH_RECORDER__; the shell's
+  // saved ring file and the F3 readout are its report surfaces.
+  if (win && dev) {
     win.__SF_HITCH_RECORDER__ = recorder;
-    win.SF = Object.assign(win.SF || {}, dev ? {
+    win.SF = Object.assign(win.SF || {}, {
       hitchReportNow: (reason = 'manual-console') => recorder.capture(reason),
       hitchReports: () => recorder.hitchReports(),
       hitchRecorderStats: () => recorder.stats(),
       hitchRing: () => buildRingReport('console'),
-    } : { hitchRing: () => buildRingReport('console') });
+    });
   }
   state.hitchRecorder = recorder;
   return recorder;
