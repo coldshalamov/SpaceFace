@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { createRegistry } from '../src/core/registry.js';
+import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { installSimCommandSink, laneCommandSink, laneRpc, laneSetMode, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { crucibleHullSetupFor, crucibleLaunchConfig } from '../src/ui/crucibleLaunch.js';
@@ -99,7 +99,7 @@ test('mounted Armory purchase and refit settle through the paused production hos
     const nativePlayer = host.host.state.entities.get(host.host.state.playerId);
     assert.equal(nativePlayer.data.weapons.length, 0);
     globalThis.document = doc;
-    const registry = createRegistry({ state: main, bus, helpers: {}, simLane: 'worker' });
+    const registry = createPresentationRegistry({ state: main, bus, helpers: {}, simLane: 'worker' });
     let top = 'crucibleDraft';
     const ctx = { state: main, bus, registry, helpers: {}, screenManager: { top: () => top } };
     const mount = definition => {
