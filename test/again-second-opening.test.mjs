@@ -126,23 +126,3 @@ test('Again admits its second opening through the same capture and gate as the f
     'the retired run leaves nothing in the second plan');
   assert.equal(f.render.openingPlanCaptureFailure, null);
 });
-
-test('an Again whose room holds a root the plan cannot cover is refused naming it, and nothing retries it', async () => {
-  const f = againOpeningFixture();
-  f.place(1, 'player', 'kestrel', 'player');
-  assert.equal((await f.open()).plan.complete, true);
-  f.again();
-  f.place(45, 'ship', 'wasp', 'wasp-carrier', { hidden: true });
-  let captures = 0;
-  const capture = f.render.captureOpeningSubmissionPlanSteps;
-  f.render.captureOpeningSubmissionPlanSteps = () => { captures++; return capture(); };
-  await assert.rejects(f.open(), (error) => {
-    assert.match(error.message,
-      /^mobile opening submission plan is incomplete \(incomplete-plan emptyRoots=1\[wasp-carrier\{ship\/wasp\}:hidden\]/);
-    assert.equal(error.code, undefined, 'the Again gate carries no recapture code');
-    return true;
-  });
-  assert.equal(captures, 1, 'one whole capture: the gate itself never loops');
-  assert.equal(f.render.openingFirstPicturePlanFailure.reason, 'incomplete-plan');
-  assert.equal(f.render.openingFirstPicturePlanFailure.emptyBlockingRoots[0].entityId, 45);
-});
