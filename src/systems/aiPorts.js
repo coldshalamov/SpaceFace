@@ -1700,6 +1700,7 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
   const hasAttachments = !!(attachmentIndex && attachmentIndex.byEntity && attachmentIndex.byEntity.size > 0);
   const nearby = wing?.obstacles;
   const count = nearby ? nearby.length : rows.length;
+  let seen;
   for (let i = 0; i < count; i++) {
     const ri = nearby ? nearby[i] : i;
     const row = rows[ri];
@@ -1709,12 +1710,15 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
     const dx = row.pos.x - obsX, dz = row.pos.z - obsZ;
     const maxD = range + radius;
     if (dx * dx + dz * dz > maxD * maxD) continue;
-    // Range gate first: the duplicate scan only runs for the few rows actually in reach.
-    let dup = false;
-    for (let ci = 0; ci < contacts.length; ci++) {
-      if (contacts[ci].id === row.id) { dup = true; break; }
+    // A cold row and a live contact may name the same solid. Build the
+    // membership index only if a row actually enters this observer's range.
+    if (!seen) {
+      seen = sensor ? (sensor.obstacleIds ??= new Set()) : new Set();
+      seen.clear();
+      for (const contact of contacts) seen.add(contact.id);
     }
-    if (dup) continue;
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
     const reusable = freeze === identity && (!hasAttachments || !attachmentIndex.byEntity.has(row.id));
     const cached = reusable && COLD_DRESSING_CONTACT_CACHE.get(row);
     const x = finite(row.pos.x), z = finite(row.pos.z);

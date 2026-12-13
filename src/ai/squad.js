@@ -188,7 +188,7 @@ export class SquadCommander {
     const bestObjective = summary.bestObjective;
     const bestTether = summary.bestTether;
     const hostilesPresent = summary.hostileShips > 0;
-    const withdrawal = stepSquadWithdrawal(squad, tick, perceptions, focus, leader);
+    const withdrawal = stepSquadWithdrawal(squad, tick, perceptions, focus?.best, leader);
     const directives = new Map();
     const freeze = this.freeze;
     for (let index = 0; index < squad.members.length; index++) {
@@ -452,32 +452,27 @@ function applyTwistWeights(squad, candidates) {
 }
 
 function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary) {
-  merged.clear();
-  out.length = 0;
+  // Only IDs and sighting verdicts escape into orders. Each slot holds
+  // the winning fix by reference while this command is being computed.
+  let count = 0;
   for (const perception of perceptions) {
     for (const contact of perception.contacts) {
-      // Squad command uses ships, objectives, and tethers. Member-only contacts remain in
-      // pilot perception. Squad traces still count every previously recorded non-hazard kind.
       const kind = contact.kind;
       if (kind === ContactKind.HAZARD || (!traceContacts && kind !== ContactKind.SHIP
         && kind !== ContactKind.OBJECTIVE && kind !== ContactKind.TETHER)) continue;
-      const key = `${kind}|${stableId(contact.id)}`;
+      const key = kind === ContactKind.SHIP && Number.isFinite(contact.id)
+        ? contact.id : kind + '|' + stableId(contact.id);
       let record = merged.get(key);
       if (!record) {
-        record = {
-          ...contact,
-          confidenceTotal: 0,
-          confidenceSamples: 0,
-          hostileVotes: 0,
-          friendlyVotes: 0,
-          // SF-057 bounded-search residual: the merge must carry whether ANY member holds a live
-          // sighting this tick, not just the best (possibly stale) positional fix. A merged
-          // contact built entirely from memories is a search anchor, not a firing solution.
-          liveSightings: 0,
-          observationTracked: false,
-        };
+        record = out[count] ??= {};
+        count++;
+        record.id = contact.id;
+        record.kind = kind;
+        record.best = contact;
+        record.confidenceTotal = record.confidenceSamples = 0;
+        record.hostileVotes = record.friendlyVotes = record.liveSightings = 0;
+        record.observationTracked = false;
         merged.set(key, record);
-        out.push(record);
       }
       record.confidenceTotal += contact.confidence;
       record.confidenceSamples++;
@@ -486,9 +481,10 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
       else if (contact.team != null) record.friendlyVotes++;
       if (contact.visible !== undefined && contact.visible !== null) record.observationTracked = true;
       if (contact.visible === true) record.liveSightings++;
-      if (contact.confidence > record.confidence) Object.assign(record, contact);
+      if (contact.confidence > record.best.confidence) record.best = contact;
     }
   }
+  out.length = count;
   // Keep the original first-objective and tether tie order.
   if (freeze === Object.freeze) {
     out.sort((a, b) => `${a.kind}|${stableId(a.id)}`.localeCompare(`${b.kind}|${stableId(b.id)}`));
@@ -500,26 +496,26 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
   for (let i = 0; i < out.length; i++) {
     const record = out[i];
     record.confidence = saturate(record.confidenceTotal / Math.max(1, record.confidenceSamples));
-    freeze(record);
+    const fix = record.best;
     if (record.kind === ContactKind.SHIP && record.hostileVotes > 0) summary.hostileShips++;
     if (record.hostileVotes > 0) summary.hostileContacts++;
     if (record.kind === ContactKind.OBJECTIVE) {
-      if (summary.objectives === 0) summary.firstObjectiveValue = record.objectiveValue || 0;
+      if (summary.objectives === 0) summary.firstObjectiveValue = fix.objectiveValue || 0;
       summary.objectives++;
       const bestO = summary.bestObjective;
-      if (!bestO || record.objectiveValue > bestO.objectiveValue ||
-        (record.objectiveValue === bestO.objectiveValue && stableId(record.id) < stableId(bestO.id))) {
-        summary.bestObjective = record;
+      if (!bestO || fix.objectiveValue > bestO.objectiveValue ||
+        (fix.objectiveValue === bestO.objectiveValue && stableId(record.id) < stableId(bestO.id))) {
+        summary.bestObjective = fix;
       }
     } else if (record.kind === ContactKind.TETHER) {
       summary.tetherContacts++;
-      if (!summary.exposedTether && record.exposed && record.confidence >= 0.55 &&
-        (record.ownedBySelf || record.tags.includes('owned_by_self') || record.tags.includes('cuttable_by_self'))) {
+      if (!summary.exposedTether && fix.exposed && record.confidence >= 0.55 &&
+        (fix.ownedBySelf || fix.tags.includes('owned_by_self') || fix.tags.includes('cuttable_by_self'))) {
         summary.exposedTether = true;
       }
       const bestT = summary.bestTether;
-      if (!bestT || Number(record.exposed) > Number(bestT.exposed) ||
-        (record.exposed === bestT.exposed && record.confidence > bestT.confidence)) {
+      if (!bestT || Number(fix.exposed) > Number(bestT.best.exposed) ||
+        (fix.exposed === bestT.best.exposed && record.confidence > bestT.confidence)) {
         summary.bestTether = record;
       }
     }
@@ -530,8 +526,8 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
 
 function scoreFocusContact(perceptions, contact) {
   let distanceScore = 0;
-  for (const perception of perceptions) distanceScore += 1 / (1 + distance2(perception.self.pos, contact.pos) / 500);
-  return contact.confidence * 0.25 + contact.threat * 0.4 + distanceScore / Math.max(1, perceptions.length) * 0.25 + (contact.tethered ? 0.1 : 0);
+  for (const perception of perceptions) distanceScore += 1 / (1 + distance2(perception.self.pos, contact.best.pos) / 500);
+  return contact.confidence * 0.25 + contact.best.threat * 0.4 + distanceScore / Math.max(1, perceptions.length) * 0.25 + (contact.best.tethered ? 0.1 : 0);
 }
 
 function selectFocusTarget(perceptions, contacts, currentFocusId = null, focusDwell = Infinity, config = DEFAULTS) {
@@ -540,7 +536,7 @@ function selectFocusTarget(perceptions, contacts, currentFocusId = null, focusDw
   let currentContact = null;
   let currentScore = -Infinity;
   for (const contact of contacts) {
-    if (contact.kind !== ContactKind.SHIP || contact.alive === false || contact.hostileVotes <= contact.friendlyVotes) continue;
+    if (contact.kind !== ContactKind.SHIP || contact.best.alive === false || contact.hostileVotes <= contact.friendlyVotes) continue;
     const score = scoreFocusContact(perceptions, contact);
     if (currentFocusId != null && contact.id === currentFocusId) {
       currentContact = contact;
@@ -669,7 +665,7 @@ function allocateCombatTargets(squad, tactic, contacts, focus, targetSwitchMargi
   const targets = squad.hostileTargetsScratch;
   targets.length = 0;
   for (const contact of contacts) {
-    if (contact.kind !== ContactKind.SHIP || contact.alive === false || contact.hostileVotes <= contact.friendlyVotes) continue;
+    if (contact.kind !== ContactKind.SHIP || contact.best.alive === false || contact.hostileVotes <= contact.friendlyVotes) continue;
     targets.push(contact);
     byId.set(contact.id, contact);
   }
@@ -748,20 +744,20 @@ function allocateCombatTargets(squad, tactic, contacts, focus, targetSwitchMargi
   return assignments;
 }
 
-function attackerCapacity(contact) {
+function attackerCapacity({ best: contact }) {
   if (contact.operationalMassBand === 'capital') return 4;
   if (contact.operationalMassBand === 'heavy') return 3;
   return 2;
 }
 
-function finiteTargetPriority(contact) {
-  return (Number.isFinite(contact.threat) ? contact.threat : 0) * 4
-    + (Number.isFinite(contact.confidence) ? contact.confidence : 0)
-    + (contact.tethered ? 0.25 : 0);
+function finiteTargetPriority({ best, confidence }) {
+  return (Number.isFinite(best.threat) ? best.threat : 0) * 4
+    + (Number.isFinite(confidence) ? confidence : 0)
+    + (best.tethered ? 0.25 : 0);
 }
 
 /** Light, low-mass hulls first — the `focus_the_soft` twist's targeting rank. */
-function softnessRank(contact) {
+function softnessRank({ best: contact }) {
   return Number.isFinite(contact.massClass) ? contact.massClass : 99;
 }
 
