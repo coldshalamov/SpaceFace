@@ -4268,7 +4268,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           : String(roleLabel).replace(/\s+([^\s]+)\s*$/, '\u00a0$1');
         const on = i === viewIdx ? ' is-active' : '';
         const isActive = i === activeIdx;
-        const hullThumb = itemThumbHtml({ hullId: s.defId, kind: 'hull' }, { size: 'sm', showCrest: false, showPips: false, className: 'sx-sw-row__thumb' });
+        const hullThumb = itemThumbHtml({ hullId: s.defId, kind: 'hull' }, { size: 'sm', showPips: false, className: 'sx-sw-row__thumb' });
         return (
           `<button type="button" ${stationControlAttrs('inspect-hull')} class="k-row sx-sw-row${on}" data-fleet="${i}" data-why="${escapeHtml(shipGivenName)}" aria-label="Inspect ${escapeHtml(shipGivenName)}, ${escapeHtml(modelName)} ${escapeHtml(roleLabel)}" aria-pressed="${i === viewIdx}" aria-selected="${i === viewIdx}">` +
             hullThumb +
@@ -4293,7 +4293,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         const hullLabel = yard.usedHull ? `Used ${s.name}${yard.usedHull.callsign ? ' \u00b7 ' + yard.usedHull.callsign : ''}` : s.name;
         const price = yard.price;
         const priceWord = price > 0 ? fmt(price) + ' credits' : 'owned';
-        const hullThumb = itemThumbHtml({ hullId: s.id, kind: 'hull' }, { size: 'sm', showCrest: false, showPips: false, className: 'sx-sw-row__thumb' });
+        const hullThumb = itemThumbHtml({ hullId: s.id, kind: 'hull' }, { size: 'sm', showPips: false, className: 'sx-sw-row__thumb' });
         return (
           `<button type="button" ${stationControlAttrs('preview-hull')} class="k-row sx-sw-row${on}" data-buy="${escapeHtml(s.id)}" data-why="${escapeHtml(s.name)} · ${escapeHtml(roleLabel)}" aria-label="Preview ${escapeHtml(hullLabel)}, ${escapeHtml(roleLabel)}, ${escapeHtml(priceWord)}" aria-pressed="${s.id === buyId}" aria-selected="${s.id === buyId}">` +
             hullThumb +
@@ -4467,7 +4467,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const label = d ? d.name : 'Empty socket';
       const sub = d ? (dry ? `fitted · magazine dry — restock from the hangar` : `${cell.count}/${d.magazine} loaded`) : 'choose ordnance';
       const bombThumb = d
-        ? itemThumbHtml({ id: d.id, defId: d.id }, { size: 'sm', showCrest: false, showPips: false, className: 'sx-sw-rack__thumb' })
+        ? itemThumbHtml({ id: d.id, defId: d.id }, { size: 'sm', showPips: false, className: 'sx-sw-rack__thumb' })
         : '';
       return `<li class="k-row sx-sw-rack__cell${dry || !d ? ' is-empty' : ''}${d ? ' has-bomb' : ''}" data-rack-socket="${i}" tabindex="0" role="button" aria-label="Rack socket ${i + 1}: ${escapeHtml(label)}">` +
         bombThumb +
@@ -4825,7 +4825,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const btn = blocked
         ? `<span class="k-t-fine k-38 sx-modrow__lock">In hold${countTag}</span>`
         : `<button type="button" ${stationControlAttrs('fit-from-hold')} class="k-word k-word--fine k-word--primary sx-modrow__buy" data-fit-inv="${escapeHtml(instanceId)}" data-fit-inv-slot="${slotIndex}" ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>Fit${countTag}</button>`;
-      const thumbHtml = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', showCrest: true, className: 'sx-modrow__thumb' });
+      const thumbHtml = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', className: 'sx-modrow__thumb' });
       const iconHtml = provMark
         ? `<span class="sx-provmark" data-mark="${escapeHtml(provMark)}" tabindex="0" role="img" aria-label="${escapeHtml(provMark)} rim" data-why="${escapeHtml(provMark)} rim">${thumbHtml}</span>`
         : thumbHtml;
@@ -4912,7 +4912,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           : purchase.state === 'funding'
             ? `<button type="button" disabled class="k-t-fine k-38 sx-modrow__buy is-funding" aria-label="Install ${escapeHtml(detailName)} · ${escapeHtml(rigWord)}" data-why="${escapeHtml(advice ? `${purchase.title} ${jobImpact}`.trim() : purchase.title)}">${escapeHtml(rigWord)}</button>`
             : `<button type="button" ${stationControlAttrs('buy-fit', selectedFit ? { primary: true } : undefined)} class="k-word k-word--fine${selectedFit ? ' k-word--primary' : ''} sx-modrow__buy" data-buyfit="${escapeHtml(d.id)}"${selectedFit ? ` data-fit-slot="${slotIndex}"` : ''} ${availability.outfitEnabled ? '' : `disabled aria-label="${escapeHtml(availability.outfitLabel)}"`}>${buyWord} <small class="k-38">${fmt(purchase.price)} cr</small></button>`;
-      const thumbHtml = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', showCrest: true, className: 'sx-modrow__thumb' });
+      const thumbHtml = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', className: 'sx-modrow__thumb' });
       const equippedIconHtml = equippedMark
         ? `<span class="sx-provmark" data-mark="${escapeHtml(equippedMark)}" tabindex="0" role="img" aria-label="${escapeHtml(equippedMark)} rim" data-why="${escapeHtml(equippedMark)} rim">${thumbHtml}</span>`
         : thumbHtml;
@@ -4934,7 +4934,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // group heading above the row, not as a repeated middot on every line.
       const facts = partFacts(d.id);
       const metaFallback = partMetaHtml(facts, d.id);
-      const refusedThumb = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', showCrest: true, className: 'sx-modrow__thumb' });
+      const refusedThumb = itemThumbHtml({ ...d, defId: d.id, size: d.size || (slot && slot.size) }, { size: 'md', className: 'sx-modrow__thumb' });
       return (
         `<li data-rig-word="${escapeHtml(sentence)}" class="k-row sx-modrow is-locked" data-refused-module="${escapeHtml(d.id)}" tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${refusedThumb}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
@@ -5199,7 +5199,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const seat = inSocket ? `Socket ${i + 1} holds ${inSocket}/${d.magazine}`
         : elsewhereIndex >= 0 ? `Fitted in socket ${elsewhereIndex + 1}`
         : stock > 0 ? `${stock} in the hangar` : 'None in the hangar';
-      const bombThumb = itemThumbHtml({ id: d.id, defId: d.id }, { size: 'md', showCrest: false, showPips: false, className: 'sx-modrow__thumb' });
+      const bombThumb = itemThumbHtml({ id: d.id, defId: d.id }, { size: 'md', showPips: false, className: 'sx-modrow__thumb' });
       return (
         `<li class="k-row sx-modrow${inSocket ? ' is-eq' : ''}" data-payload-row="${escapeHtml(d.id)}" tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${bombThumb}<span class="sx-modrow__name">${escapeHtml(facts ? facts.name : d.name)}</span></span>` +

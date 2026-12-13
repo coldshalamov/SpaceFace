@@ -99,7 +99,7 @@ export function createVisualArmory({ root, reading, parts, onPurchase } = {}) {
           const li = make('li', '');
           const def = row.defId || row.intrinsicDefId;
           const art = def
-            ? itemThumbElement({ defId: def, slotSize: row.slotSize }, { size: 'sm', showCrest: true }, doc)
+            ? itemThumbElement({ defId: def, slotSize: row.slotSize }, { size: 'sm' }, doc)
             : equipmentSvg({ defId: row.slotType }, doc);
           if (art) li.appendChild(art);
           const text = make('span', '');

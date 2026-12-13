@@ -286,7 +286,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
         b.style.setProperty('--i', String(fitIndex));
         fitIndex += 1;
         const thumb = slot.defId
-          ? itemThumbElement({ defId: slot.defId, slotSize: slot.size }, { size: 'md', showCrest: true }, doc)
+          ? itemThumbElement({ defId: slot.defId, slotSize: slot.size }, { size: 'md' }, doc)
           : equipmentSvg({ defId: slot.type }, doc);
         if (thumb) b.appendChild(thumb);
         const size = SLOT_SIZE_LABELS[slot.size] || slot.size;
@@ -332,7 +332,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
     const fitted = kit.slots.filter(s => s.defId).length;
     b.appendChild(make('span', 'orr-prep-hullsub', `${kit.hull.name} · ${fitted}/${kit.slots.length} fitted`));
     const sigil = sigilSvg(BUILD_SIGILS, b.dataset.starterId, doc) || equipmentSvg({ kind: 'hull' }, doc);
-    const hullThumb = itemThumbElement({ hullId: kit.hull.id, kind: 'hull', hullView: 'hero' }, { size: 'sm', className: 'orr-prep-hullbadge', showCrest: false, showPips: false }, doc);
+    const hullThumb = itemThumbElement({ hullId: kit.hull.id, kind: 'hull', hullView: 'hero' }, { size: 'sm', className: 'orr-prep-hullbadge', showPips: false }, doc);
     if (sigil && hullThumb) art.replaceChildren(sigil, hullThumb);
     else if (sigil) art.replaceChildren(sigil);
   }

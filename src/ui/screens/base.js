@@ -818,7 +818,7 @@ export const baseScreen = {
         const mod = BODY_MODULE_BY_ID.get(modId);
         slot.className = 'base-slot';
         slot.innerHTML =
-          itemThumbHtml({ id: modId }, { size: 'md', showCrest: false, className: 'base-slot__thumb' }) +
+          itemThumbHtml({ id: modId }, { size: 'md', className: 'base-slot__thumb' }) +
           '<div class="nm">' + escapeHtml(mod ? mod.name : pretty(modId)) + '</div>' +
           '<div class="eff">Installed</div>';
       } else {
@@ -861,7 +861,7 @@ export const baseScreen = {
       name.textContent = spec.name;
       const specHead = document.createElement('div');
       specHead.className = 'base-spec-head';
-      specHead.innerHTML = itemThumbHtml({ id: spec.id }, { size: 'sm', showCrest: false, className: 'base-spec__thumb' });
+      specHead.innerHTML = itemThumbHtml({ id: spec.id }, { size: 'sm', className: 'base-spec__thumb' });
       specHead.appendChild(name);
       const verb = document.createElement('div');
       verb.className = 'verb';
@@ -996,7 +996,7 @@ export const baseScreen = {
           deliver.dataset.baseAction = 'deliver-' + goodId;
           deliver.className = 'k-word k-word--emph';
           deliver.innerHTML =
-            itemThumbHtml({ id: goodId, kind: 'commodity' }, { size: 'xs', showCrest: false, className: 'base-freight__thumb' }) +
+            itemThumbHtml({ id: goodId, kind: 'commodity' }, { size: 'xs', className: 'base-freight__thumb' }) +
             escapeHtml('Deliver ' + amount + 'u · ' + commodityDisplayName(goodId));
           deliver.setAttribute('aria-label', 'Deliver ' + amount + ' units of ' + commodityDisplayName(goodId) + ' to ' + body.name);
           deliver.addEventListener('click', () => {
@@ -1078,7 +1078,7 @@ export const baseScreen = {
         .map(([id, qty]) => qty + ' ' + commodityDisplayName(id))
         .join(' · ');
       card.innerHTML =
-        itemThumbHtml({ id: mod.id }, { size: 'md', showCrest: false, className: 'base-mod__thumb' }) +
+        itemThumbHtml({ id: mod.id }, { size: 'md', className: 'base-mod__thumb' }) +
         '<div class="nm">' + escapeHtml(mod.name) + (built ? ' <span class="orr-base__built">✓ Built</span>' : '') + '</div>' +
         '<div class="desc">' + escapeHtml(mod.desc || '') + '</div>' +
         '<div class="meta"><span>' + effectiveCost.toLocaleString() + ' cr' + escapeHtml(techLabel)

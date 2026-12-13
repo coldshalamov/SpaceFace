@@ -339,7 +339,7 @@ export function createIndustryScreen(ctx) {
               const outputName = niceName(bp.outputs.id, bp.outputs.kind);
               const output = `${outputName}${bp.outputs.qty > 1 ? ' × ' + bp.outputs.qty : ''}`;
               const qtyHtml = bp.outputs.qty > 1 ? `<span class="sx-ind-row__qty">×${bp.outputs.qty}</span>` : '';
-              const bpThumb = itemThumbHtml({ id: bp.outputs.id, kind: bp.outputs.kind }, { size: 'sm', showCrest: true, className: 'sx-ind-row__thumb' });
+              const bpThumb = itemThumbHtml({ id: bp.outputs.id, kind: bp.outputs.kind }, { size: 'sm', className: 'sx-ind-row__thumb' });
               return `<li><button type="button" ${stationControlAttrs('blueprint')} class="sx-ind-row k-row${selected ? ' is-active' : ''}${stateCls}" data-bp="${escapeHtml(bp.id)}" role="tab" aria-selected="${selected}" tabindex="${selected ? 0 : -1}"` +
                 ` aria-label="${escapeHtml(output)}, ${CAT_LABEL[category]} process, tier ${bp.tier}, ${escapeHtml(r.label)}">` +
                 bpThumb +
@@ -371,7 +371,7 @@ export function createIndustryScreen(ctx) {
       const source = yardSourceFor(state, id, have, need);
       return (
         `<li class="k-row k-row--static sx-fab-in${ok ? ' is-ok' : ' is-missing'}">` +
-          itemThumbHtml({ id, kind: 'commodity' }, { size: 'sm', showCrest: false, className: 'sx-fab-in__thumb' }) +
+          itemThumbHtml({ id, kind: 'commodity' }, { size: 'sm', className: 'sx-fab-in__thumb' }) +
           `<span class="k-row__name sx-fab-in__name">${entitySpanHtml('commodity:' + id, escapeHtml(matName(id)))}</span>` +
           (source ? `<span class="k-row__sub sx-fab-in__yard">Short ${need - have} · ${escapeHtml(source.word)}</span>` : '') +
           (source?.canSource ? `<button type="button" ${stationControlAttrs('source-market')} class="k-word k-word--fine sx-fab-in__source" data-source-cmdty="${escapeHtml(id)}" aria-label="Find missing ${escapeHtml(matName(id))} in Market, ${escapeHtml(source.word)}">${stationControlLabel('source-market')}</button>` : '') +
@@ -415,7 +415,7 @@ export function createIndustryScreen(ctx) {
     stageEl.innerHTML =
       `<div class="sx-fab">` +
         `<div class="sx-fab-head">` +
-          itemThumbHtml({ id: bp.outputs.id, kind: bp.outputs.kind }, { size: 'hero', showCrest: true, className: 'sx-fab-head__thumb' }) +
+          itemThumbHtml({ id: bp.outputs.id, kind: bp.outputs.kind }, { size: 'hero', className: 'sx-fab-head__thumb' }) +
           `<div class="sx-fab-head__copy">` +
             `<p class="k-caps sx-fab-head__cat">Tier ${bp.tier} blueprint</p>` +
             `<h2 class="k-display k-t-title sx-fab-head__name">${outputLink(bp.outputs.id, bp.outputs.kind, escapeHtml(niceName(bp.outputs.id, bp.outputs.kind)))}</h2>` +

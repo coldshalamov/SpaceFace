@@ -100,11 +100,11 @@ function unlockArtHtml(ref) {
   if (kind === 'hull') {
     const holo = hullPosterUrl(id, 'holo');
     if (holo) return `<img class="con-row__img" src="${holo}" alt="" draggable="false" decoding="async">`;
-    return itemThumbHtml({ id, kind: 'hull' }, { size: 'sm', showCrest: false, className: 'con-row__thumb' });
+    return itemThumbHtml({ id, kind: 'hull' }, { size: 'sm', className: 'con-row__thumb' });
   }
   const thumb = itemThumbHtml(
     { id, kind: kind === 'weapon' ? 'weapon' : undefined },
-    { size: 'sm', showCrest: true, className: 'con-row__thumb' }
+    { size: 'sm', className: 'con-row__thumb' }
   );
   if (thumb) return thumb;
   let icon = 'module';

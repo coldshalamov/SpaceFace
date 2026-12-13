@@ -1,14 +1,18 @@
 // Unified item thumbnail & paint customization swatch resolver across SpaceFace interfaces.
-// Maps commodities, weapons, modules, bombs, ships, blueprints, swarm fortify devices,
-// outpost modules, and paint/finish/wear/decal options to studio-lit raster WebP plates
-// (assets/ui/thumbs/*.webp, assets/ui/generated/armory/*.webp, assets/ui/renders/hulls/*.hero.webp)
-// paired with domain tint/glow accents, size/unique pip marks, and crisp SVG fallbacks.
+// Commodities, ships, blueprints, fortify devices and outpost modules map to studio-lit raster
+// WebP plates (assets/ui/thumbs/*.webp, assets/ui/generated/armory/*.webp,
+// assets/ui/renders/hulls/*.hero.webp). A weapon, module or bomb with a mark of its own (the
+// arsenal's drawings, orrery/arsenalMarks.js) wears that mark instead in every thumbnail, the
+// same picture the flight sockets show. The large armory and draft card plates
+// (orrery/armoryIllustrations.js) keep the studio picture with that mark on top. Everything
+// carries a domain tint and size/unique pip marks.
 
+import { ensureStyle } from '../kit/style.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { weaponIdentity } from '../../data/vfxProfiles.js';
 import { hullPosterUrl } from '../hullPosters.js';
-import { arsenalIcon } from '../orrery/arsenalGlyphs.js';
-import { equipmentKind, equipmentIcon, equipmentSvg } from '../orrery/equipmentGlyphs.js';
+import { arsenalGlyphKey, arsenalIcon } from '../orrery/arsenalGlyphs.js';
+import { equipmentKind, equipmentIcon } from '../orrery/equipmentGlyphs.js';
 
 const STYLE_ID = 'sf-item-thumbs-style';
 
@@ -97,31 +101,17 @@ const CSS = `
   color: rgb(${TONE.gold});
   pointer-events: none;
 }
-.sf-thumb__crest {
-  position: absolute;
-  left: 2px;
-  bottom: 2px;
-  width: 12px;
-  height: 12px;
-  padding: 1px;
-  box-sizing: border-box;
-  border-radius: 2px;
-  background: rgb(7 10 14 / .82);
-  border: 1px solid rgb(var(--sf-thumb-rgb) / .3);
-  color: rgb(236 230 216 / .9);
-  pointer-events: none;
-  display: grid;
-  place-items: center;
-}
-.sf-thumb--xs .sf-thumb__crest,
-.sf-thumb--sm .sf-thumb__crest,
 .sf-thumb--xs .sf-thumb__pips { display: none; }
-.sf-thumb__crest svg { width: 100%; height: 100%; display: block; }
 .sf-thumb__svg {
   width: 76%;
   height: 76%;
   color: rgb(var(--sf-thumb-rgb));
   display: block;
+}
+/* An item's own mark fills the box: the drawing keeps its own margin on the 24 grid. */
+.sf-thumb__svg.sf-thumb__mark {
+  width: 100%;
+  height: 100%;
 }
 .sf-paint-preview {
   position: relative;
@@ -151,12 +141,7 @@ const CSS = `
 `;
 
 export function injectItemThumbnailStyles(doc = globalThis.document) {
-  if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, CSS);
 }
 
 const escapeHtml = (s) => String(s == null ? '' : s)
@@ -451,17 +436,16 @@ export function resolveItemThumbSpec(input) {
       rgb: TONE.hand,
       size: '',
       unique: false,
-      crestId: '',
     };
   }
 
   // Handle Swarm Armory upgrade services ("service" offers reference base defId)
   if (obj?.kind === 'service') {
     if (id === 'svc_weld' || id === 'svc_hull' || id.includes('repair') || id.includes('hull')) {
-      return { kind: 'service', id, url: armoryAsset('repair.webp'), rgb: TONE.bio, size: '', unique: false, crestId: id };
+      return { kind: 'service', id, url: armoryAsset('repair.webp'), rgb: TONE.bio, size: '', unique: false };
     }
     if (id === 'svc_ordnance' || id.includes('ordnance') || id.includes('ammo')) {
-      return { kind: 'service', id, url: thumbAsset('munitions.webp'), rgb: TONE.hand, size: '', unique: false, crestId: id };
+      return { kind: 'service', id, url: thumbAsset('munitions.webp'), rgb: TONE.hand, size: '', unique: false };
     }
     if (obj.defId && obj.defId !== id) {
       return resolveItemThumbSpec({ ...obj, kind: 'item', id: obj.defId });
@@ -489,13 +473,16 @@ export function resolveItemThumbSpec(input) {
       rgb,
       size: '',
       unique: false,
-      crestId: '',
     };
   }
 
-  // Handle weapons, modules, bombs, fortify devices, base outpost modules
+  // Weapons, modules and bombs: a mark of its own is the thumbnail on every surface, at every size.
+  // The family plate a dozen other items shared (and sometimes a picture of something else: a
+  // flamethrower drawn as a bomb canister) was all a row showed, with the item's own drawing shrunk
+  // into a corner badge. `url` is still resolved for `rgb` (the item's domain tint rides beside it)
+  // and for armoryIllustrations.js, whose large card plates keep the studio picture under the mark.
+  // Fortify devices and base outpost modules have no mark and keep their studio plates.
   const eq = resolveEquipmentSprite(id, obj);
-  const arsenalMarkup = id ? arsenalIcon(id, 12) : '';
   return {
     kind: 'equipment',
     id,
@@ -503,7 +490,9 @@ export function resolveItemThumbSpec(input) {
     rgb: eq.rgb,
     size: eq.size,
     unique: eq.unique,
-    crestId: arsenalMarkup ? id : '',
+    // The key of the item's own mark, or '' when it has none: what a surface draws and what it
+    // reports are one reading.
+    mark: id ? arsenalGlyphKey(id) : '',
     fallbackSpec: obj || { defId: id },
   };
 }
@@ -523,7 +512,7 @@ function sizePipsHtml(size, unique) {
  * Return HTML string for a decorative item thumbnail (`aria-hidden="true"`).
  * Sizes: 'xs' (24px), 'sm' (30px), 'md' (40px), 'lg' (52px), 'hero' (74px).
  */
-export function itemThumbHtml(input, { size = 'md', className = '', showCrest = true, showPips = true } = {}) {
+export function itemThumbHtml(input, { size = 'md', className = '', showPips = true } = {}) {
   const spec = resolveItemThumbSpec(input);
   const sizeCls = `sf-thumb--${size}`;
   const kindCls = spec.kind === 'hull' ? ' sf-thumb--hull' : '';
@@ -531,7 +520,10 @@ export function itemThumbHtml(input, { size = 'md', className = '', showCrest = 
   const extraCls = className ? ` ${escapeHtml(className)}` : '';
 
   let inner = '';
-  if (spec.url) {
+  if (spec.mark) {
+    // The item's own mark, the same drawing the flight sockets and the armory wear.
+    inner += arsenalIcon(spec.id, 24).replace('<svg ', '<svg class="sf-thumb__svg sf-thumb__mark" ');
+  } else if (spec.url) {
     inner += `<img class="sf-thumb__img" src="${escapeHtml(spec.url)}" alt="" draggable="false" decoding="async" loading="lazy">`;
   } else {
     const svg = equipmentIcon(spec.fallbackSpec || spec.id, 24);
@@ -540,10 +532,6 @@ export function itemThumbHtml(input, { size = 'md', className = '', showCrest = 
 
   if (showPips && spec.kind !== 'hull') {
     inner += sizePipsHtml(spec.size, spec.unique);
-  }
-  if (showCrest && spec.crestId && (size === 'md' || size === 'lg' || size === 'hero')) {
-    const crest = arsenalIcon(spec.crestId, 12);
-    if (crest) inner += `<span class="sf-thumb__crest" aria-hidden="true">${crest}</span>`;
   }
 
   return `<span class="sf-thumb ${sizeCls}${kindCls}${uniqueCls}${extraCls}" style="--sf-thumb-rgb:${spec.rgb}" aria-hidden="true">${inner}</span>`;
