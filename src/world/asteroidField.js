@@ -630,13 +630,9 @@ function appendLiveMasslineHulls(state, rocks, minX, minZ, maxX, maxZ) {
 
 /** Endpoint identities that can never obstruct their own line — including a dormant record and
  * the live body it was (or will be) promoted to, which share an id. */
-function masslineEndpointIds(player, target) {
-  const ids = new Set();
-  if (player && player.id != null) ids.add(player.id);
-  if (player && player.liveEntityId != null) ids.add(player.liveEntityId);
-  if (target && target.id != null) ids.add(target.id);
-  if (target && target.liveEntityId != null) ids.add(target.liveEntityId);
-  return ids;
+function masslineEndpoint(id, player, target) {
+  return id != null && (id === player?.id || id === target?.id
+    || id === player?.liveEntityId || id === target?.liveEntityId);
 }
 
 // A loose rock or wreck blocks only where the line passes inside this share of its disc: the disc
@@ -681,7 +677,6 @@ export function isMasslineObstructed({
   const uz = dz / span;
   const note = rocks === 'note';
   const simTime = Number.isFinite(state && state.simTime) ? state.simTime : 0;
-  const excluded = masslineEndpointIds(player, target);
   const list = Array.isArray(obstacles)
     ? obstacles
     : collectMasslineObstructionRocks(state, {
@@ -700,8 +695,7 @@ export function isMasslineObstructed({
   for (let i = 0; i < list.length; i++) {
     const rock = list[i];
     if (!masslineObstacleEligible(rock)) continue;
-    if (rock.id != null && excluded.has(rock.id)) continue;
-    if (rock.liveEntityId != null && excluded.has(rock.liveEntityId)) continue;
+    if (masslineEndpoint(rock.id, player, target) || masslineEndpoint(rock.liveEntityId, player, target)) continue;
     const radius = masslineObstacleRadius(rock);
     if (!(radius > 0)) continue;
     masslineObstacleXZ(rock, simTime, xz);
@@ -715,13 +709,13 @@ export function isMasslineObstructed({
     if (rock.type === 'wreck' || isStation) {
       const hx = tx - xz.x;
       const hz = tz - xz.z;
-      const hr = masslineObstacleRadius(rock);
-      if (hx * hx + hz * hz <= hr * hr) continue;
+      const hullRadius2 = radius * radius;
+      if (hx * hx + hz * hz <= hullRadius2) continue;
       // The same holds for the ship. A pilot parked inside a derelict's or a station's bounding
       // disc is inside its sparse bounds, not inside metal: a line that STARTS there is not a
       // line through the hull. Without this, every latch (and the rover's own line) was refused
       // as "blocked" for as long as the ship sat anywhere near a big wreck.
-      if (px * px + pz * pz <= hr * hr) continue;
+      if (px * px + pz * pz <= hullRadius2) continue;
     }
     // Quadratic segment-vs-disc on the OPEN span: the disc's intersection interval is
     // [along - half, along + half] in unit-direction world units, and only an overlap with

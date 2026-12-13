@@ -100,7 +100,8 @@ test('a lethal native side contact uses closing speed and respects the opening c
 
       const impact = impacts.find(event => event.aId === player.id && event.bId === patrol.id);
       assert.equal(impact?.backend, 'rapier-dynamic');
-      assert.deepEqual(impact.normal, { x: 1, z: 0 });
+      assert.equal(impact.normal.x, 1);
+      assert.equal(Math.abs(impact.normal.z), 0); // Reversing the pair may produce -0.
       assert.ok(impact.preSolveClosingSpeed > 100);
       const kill = kills.find(event => event.id === patrol.id);
       assert.equal(kill?.presentation.cause, 'ship_collision');

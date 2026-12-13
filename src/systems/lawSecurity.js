@@ -8682,34 +8682,28 @@ function lawWitnessRowBlocked(rec, observer, targetPos, ignoredIds, ax, az, bx, 
   const dzm = occ.pos.z - mz;
   const bound = halfLen + rec.reach;
   if (dxm * dxm + dzm * dzm > bound * bound) return false;
-  if (rec.primitives) {
-    // segmentHitsProxy's finite guards, preserved verbatim.
-    if (!Number.isFinite(occ.pos.x) || !Number.isFinite(occ.pos.z)
-      || !Number.isFinite(ax) || !Number.isFinite(az)
-      || !Number.isFinite(bx) || !Number.isFinite(bz)) return false;
-    for (const primitive of rec.primitives) {
-      if (primitiveBlocksSegment(observer.pos, targetPos, primitive)) return true;
-    }
-    return false;
-  }
-  // Disc fallback identical to scanLineOccluded's radius path.
+  // For a long sightline, most of the enclosing ball lies far off the
+  // segment. Project once against the full hull reach before walking skins.
   const r = rec.reach;
-  if (!(r > 0)) return false;
-  const abx = bx - ax;
-  const abz = bz - az;
-  const acx = occ.pos.x - ax;
-  const acz = occ.pos.z - az;
+  const abx = bx - ax, abz = bz - az;
+  const acx = occ.pos.x - ax, acz = occ.pos.z - az;
   const abLen2 = abx * abx + abz * abz;
-  if (!(abLen2 > 1e-8)) {
-    if (Math.hypot(acx, acz) <= r) return true;
-    return false;
-  }
-  let t = (acx * abx + acz * abz) / abLen2;
-  if (t < 0) t = 0;
-  else if (t > 1) t = 1;
+  if (!rec.primitives && !(abLen2 > 1e-8)) return r > 0 && Math.hypot(acx, acz) <= r;
+  const t = abLen2 ? Math.max(0, Math.min(1, (acx * abx + acz * abz) / abLen2)) : 0;
   const dx = ax + abx * t - occ.pos.x;
   const dz = az + abz * t - occ.pos.z;
-  if (dx * dx + dz * dz <= r * r) return true;
+  const dist2 = dx * dx + dz * dz;
+  if (!rec.primitives) return r > 0 && dist2 <= r * r;
+  // Keep tangencies in the exact test even under projection roundoff.
+  const reach = r + 1e-6;
+  if (dist2 > reach * reach) return false;
+  // segmentHitsProxy's finite guards, preserved verbatim.
+  if (!Number.isFinite(occ.pos.x) || !Number.isFinite(occ.pos.z)
+    || !Number.isFinite(ax) || !Number.isFinite(az)
+    || !Number.isFinite(bx) || !Number.isFinite(bz)) return false;
+  for (const primitive of rec.primitives) {
+    if (primitiveBlocksSegment(observer.pos, targetPos, primitive)) return true;
+  }
   return false;
 }
 
