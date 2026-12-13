@@ -21,13 +21,18 @@
 import { el } from '../kit/dom.js';
 import { localizeText } from '../../localization/sourceText.js';
 import { createBrandMark } from '../brandMark.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 /**
- * The title's authored backdrop plate: the approved "Field at dusk" shot
- * (design/frontend/direction/approved/DECISIONS.md, 2026-09-10). Holds the frame while
- * the title's picture: no stage is requested for the title, so the plate is the whole picture.
+ * The title's wall: the hangar bay (Codex Astra, 12-13; master art/masters/title/hangar.png). A
+ * bare dark wall on the left for the name and the two bay doors, the issued hull on the deck, and
+ * the roller shutter on the right left bare for the live spray tag. No stage is requested for the
+ * title, so the plate is the whole picture. index.html preloads this same file for the first frame.
  */
-export const TITLE_PLATE_SRC = new URL('../../../assets/ui/backdrops/backdrop-title.jpg', import.meta.url).href;
+export const TITLE_PLATE_SRC = runtimeAssetUrl('assets/ui/generated/title/hangar-x3.webp', import.meta.url);
+/* The wall is cropped from its left at any aspect but 16:9 (cover, pinned right), so the shutter always
+   stands under the tag, which sits a fixed share in from the right edge (styles/brand-mark.css). */
+const TITLE_PLATE_POSITION = '100% 50%';
 
 // The eyebrow's standing status line, resolved through the localization phrase layer.
 export const TITLE_STATUS_LINE = 'Flight Systems Online';
@@ -39,6 +44,10 @@ export function createTitleFrame(root) {
   // stays: it is where the lit scene is drawn, not a UI treatment.
   const backdrop = el('div', 'k-world k-world--plate');
   backdrop.setAttribute('aria-hidden', 'true');
+  if (backdrop.style) {
+    backdrop.style.backgroundImage = `url("${TITLE_PLATE_SRC}")`;
+    backdrop.style.backgroundPosition = TITLE_PLATE_POSITION;
+  }
 
   // The veil, not a panel. The words need the world darkened behind them to hold contrast, and the
   // way that has always been done here is a rectangle with an edge. This is a gradient that reaches
@@ -70,9 +79,12 @@ export function createTitleFrame(root) {
   body.appendChild(stage);
 
   // The title's one punk smiley, sprayed on the hangar shutter behind the words (top right, clear of the
-  // wordmark and the bay doors). The doors sheet's plate only hangs the boot-stage line under it.
+  // wordmark and the bay doors). It is paint on the wall, so it lives in the wall: the idle drift
+  // (kit.css k-plate-drift) moves the shutter and its tag as one. The doors sheet's plate only hangs
+  // the boot-stage line under it.
   const tag = createBrandMark(root.ownerDocument || document, 'title');
-  for (const node of [backdrop, veil, tag, head, body]) root.appendChild(node);
+  backdrop.appendChild(tag);
+  for (const node of [backdrop, veil, head, body]) root.appendChild(node);
   return { backdrop, title: head, stage, status };
 }
 

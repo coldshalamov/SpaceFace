@@ -152,7 +152,6 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
 .k-world--plate { left: 0; width: 100%; background-position: center; background-size: cover;
   background-repeat: no-repeat; opacity: 1;
   transition: opacity var(--k-d-temp) var(--k-ease); }
-[data-screen="mainMenu"] .k-world--plate { background-image: url('../assets/ui/backdrops/backdrop-title.jpg'); }
 [data-screen="crucible"] .k-world--plate { background-image: url('../assets/ui/backdrops/backdrop-crucible-door.jpg'); }
 /* The results screen stands on the kill-cam stage; its authored still is the Crucible's
    own door plate — the picture that holds while the scene assembles, and the one SKIP

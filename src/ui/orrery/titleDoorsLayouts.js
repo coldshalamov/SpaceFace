@@ -18,12 +18,14 @@
 // Motion: 160 ms ease-out, none under reduced motion.
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
-const asset = (path) => {
-  try { return new URL('../../../' + path, import.meta.url).href; } catch { return '../' + path; }
-};
-const ADVENTURE_IMG = asset('assets/ui/generated/stations/station_helios.webp');
-const SWARM_IMG = asset('assets/ui/kit/assets/tiles/tile.mode.swarm@2x.png');
+/* The two bays behind the doors (Codex Astra, 12-13; masters art/masters/title/{swarm,adventure}.png):
+   Swarm is the furnace launch deck, hulls nosing out of the Foundry glare; Adventure is the sunlit
+   orbital quay under a green nebula. Each is painted at twice the largest door picture (484x343 at
+   1920) and framed for it, so it fills the threshold centred, with room for the awake zoom. */
+const ADVENTURE_IMG = runtimeAssetUrl('assets/ui/generated/title/adventure-x3.webp', import.meta.url);
+const SWARM_IMG = runtimeAssetUrl('assets/ui/generated/title/swarm-x3.webp', import.meta.url);
 /* The spray swipe behind the awake door's name: one brush stroke, ragged at both ends, used as a mask
    over the lamp amber (produced art at the size it is shown; the colour stays a token). */
 const SWIPE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" preserveAspectRatio="none">'
@@ -45,6 +47,10 @@ const STENCIL = `var(--dp-face-stencil, "SpaceFace Stencil", ${DISPLAY})`;
 const INK = 'var(--dp-ink, #e8e2d4)';
 const WALL = '#0d0e11';
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
+/* The door words stand on the hangar deck, and on a 16:10 screen the issued hull's nose runs in under the
+   Adventure door's name and line: a tight dark halo under the ink drop keeps every word readable on the lit
+   hull without a box behind it. */
+const DOOR_INK = 'var(--dp-fin-ink-drop), 0 0 3px rgb(5 6 9 / .85), 0 0 12px rgb(5 6 9 / .7)';
 const LIST = `${T} .of-title-actions > ul.dp-lit:not(.of-title-aside)`;
 const DOOR_LI = `${LIST} > li.of-title-door`;
 const DOOR = `${DOOR_LI} > button.of-door`;
@@ -128,7 +134,7 @@ ${DOOR} {
   pointer-events:auto !important; touch-action:manipulation; user-select:none;
   color:${INK} !important; background:none !important;
   border:0 !important; border-radius:0 !important; outline:none !important;
-  box-shadow:none !important; text-shadow:var(--dp-fin-ink-drop) !important;
+  box-shadow:none !important; text-shadow:${DOOR_INK} !important;
   font:inherit !important; letter-spacing:0 !important; text-transform:none !important;
   font-synthesis:none; font-variant-numeric:tabular-nums;
   transform:none !important; opacity:1 !important;
@@ -143,7 +149,7 @@ ${DOOR} > .of-door__art {
   overflow:hidden; border-radius:0; background:#07080a; pointer-events:none; }
 ${DOOR} > .of-door__art::before {
   content:""; position:absolute; inset:0;
-  background:var(--door-img) var(--door-img-pos, center) / cover no-repeat;
+  background:var(--door-img) center / cover no-repeat;
   /* a door at rest is a dim threshold; the awake one is lit (below) */
   filter:brightness(.58) saturate(.78);
   transform:translate(calc(var(--px, 0) * -7px), calc(var(--py, 0) * -5px)) scale(1.06); transform-origin:50% 50%;
@@ -169,13 +175,13 @@ ${DOOR} > .of-door__art::after {
     linear-gradient(${WALL}, ${WALL}) left 0 top 0 / 100% 14px no-repeat,
     radial-gradient(60% 46% at 50% 0%, var(--door-wash, rgb(150 220 255 / .14)), transparent 74%);
   box-shadow:inset 0 0 0 1px rgb(${BONE} / .14); }
-${DOOR}[data-door="swarm"] > .of-door__art { --door-img:url("${SWARM_IMG}"); --door-img-pos:50% 42%; }
-${DOOR}[data-door="adventure"] > .of-door__art { --door-img:url("${ADVENTURE_IMG}"); --door-img-pos:58% 46%; }
+${DOOR}[data-door="swarm"] > .of-door__art { --door-img:url("${SWARM_IMG}"); }
+${DOOR}[data-door="adventure"] > .of-door__art { --door-img:url("${ADVENTURE_IMG}"); }
 /* the name: the stencil, big, on the wall under its door */
 ${DOOR} > .of-door__name {
   position:relative; z-index:0; order:1; display:block; max-width:100%; margin:0 0 0 -4px; padding:4px 18px 6px 4px;
   font:800 clamp(30px, min(6.2vh, 12cqw), 60px)/.95 ${STENCIL}; letter-spacing:.02em; text-transform:uppercase;
-  color:${INK}; text-shadow:var(--dp-fin-ink-drop);
+  color:${INK}; text-shadow:${DOOR_INK};
   overflow-wrap:normal; word-break:keep-all; hyphens:none; white-space:nowrap;
   transition:color .16s ${EASE}; }
 /* the spray swipe behind the awake door's name (one brush stroke, lamp amber) */
@@ -197,7 +203,7 @@ ${DOOR} > .of-door__line {
   /* no orphan on the second line ("…in Madame Kiln's / Foundry"): the browser evened the break out */
   text-wrap:pretty;
   font:400 clamp(13px, 1.8vh, 15px)/1.45 ${READ} !important; letter-spacing:0 !important; text-transform:none !important;
-  color:rgb(${BONE} / .72) !important; opacity:1 !important; text-shadow:var(--dp-fin-ink-drop) !important; }
+  color:rgb(${BONE} / .72) !important; opacity:1 !important; text-shadow:${DOOR_INK} !important; }
 /* what the door knows about you: Swarm's best round, the bank on a save. Its row is always there so the
    door never changes height when it fills in. */
 ${DOOR} > .of-door__status { order:4; display:block; min-height:16px; margin-top:6px; font:600 12px/16px ${READ}; letter-spacing:.02em; color:${GOLD}; }
@@ -222,7 +228,7 @@ ${DOOR}[aria-disabled="true"] { cursor:progress; }
 ${DOOR}[data-loading="1"] { opacity:.55 !important; cursor:progress; }
 ${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) { transform:none !important; }
 ${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__art::before { filter:brightness(.58) saturate(.78); transform:scale(1.06); }
-${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__name { color:${INK}; text-shadow:var(--dp-fin-ink-drop); }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__name { color:${INK}; text-shadow:${DOOR_INK}; }
 ${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__name::before { opacity:0; }
 
 /* ── THE SMALL ROW ─────────────────────────────────────────────────────────────────────────── */
