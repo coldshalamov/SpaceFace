@@ -173,14 +173,7 @@ test('a first door launch keeps the ramp after the launch itself counts the run'
   } finally { dispose(h); }
 });
 
-test('Adventure and scored survival stay at new-pilot scale 1', () => {
-  const veteran = launch({ runs: 1 });
-  let baseline;
-  try {
-    veteran.state.run.wave = 1;
-    baseline = hitLoss(veteran);
-  } finally { dispose(veteran); }
-
+test('Adventure stays outside the Swarm newcomer ramp', () => {
   const adventure = launch({ runs: 0, adventure: true });
   try {
     assert.equal(adventure.state.run.kind, 'adventure');
@@ -193,23 +186,18 @@ test('Adventure and scored survival stay at new-pilot scale 1', () => {
     assert.equal(p.shield, 50, 'no shortened shield delay outside Swarm');
   } finally { dispose(adventure); }
 
+});
+
+test('legacy scored codes use the ordinary Swarm course and keep the first-run ramp', () => {
+  const setup = crucibleHullSetupFor({ hullId: 'ship_hornet', seed: 4242 }).value;
+  for (const choice of [undefined, 'obsolete', 'scored', 'swarm', 'block', 'boss_circuit']) {
+    const config = buildSandboxLaunchConfig({}, { survivalSetup: setup, survivalRuleset: choice });
+    assert.equal(config.survivalRuleset, ['block', 'boss_circuit'].includes(choice) ? choice : 'swarm');
+  }
   const scored = launch({ runs: 0, scored: true });
   try {
-    assert.equal(scored.state.run.ruleset, 'scored');
-    for (let wave = 1; wave <= 3; wave++) {
-      scored.state.run.wave = wave;
-      assert.equal(newPilotSwarmScale(scored.state, 'damageTaken'), 1);
-      assert.equal(newPilotSwarmScale(scored.state, 'shieldRegenDelay'), 1);
-      assert.equal(difficultyDamageScale(scored.state, 999, scored.player.id), 1);
-    }
+    assert.equal(scored.state.run.ruleset, 'swarm');
     scored.state.run.wave = 1;
-    noteSwarmPilotAction(scored.state);
-    const loss = hitLoss(scored);
-    assert.ok(Math.abs(loss / baseline - 1) < 1e-6, `scored fresh loss ${loss} vs baseline ${baseline}`);
-    const p = scored.player;
-    p.shieldMax = 100; p.shield = 50; p.shieldRegenRate = 10; p.shieldRegenDelay = 4; p.lastDamageT = 1;
-    scored.state.simTime = 4;
-    scored.runtime.getSystem('combat').update(0.1, scored.state);
-    assert.equal(p.shield, 50, 'no shortened shield delay in scored survival');
+    assert.equal(newPilotSwarmScale(scored.state, 'damageTaken'), 0.65);
   } finally { dispose(scored); }
 });

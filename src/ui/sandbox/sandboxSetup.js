@@ -36,8 +36,7 @@ import { getCombatKernel } from '../../combat/kernel.js';
 import { mulberry32 } from '../../core/rng.js';
 import { validateCombatLabSetup } from '../../contracts/combatLabSetupSchema.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
-import { swarmRunsStarted } from '../crucibleLaunch.js';
-import { POWERED_CONVEYOR_RULESET } from '../../data/survivalMutators.js';
+import { normalizeCrucibleRuleset, swarmRunsStarted } from '../crucibleLaunch.js';
 import { normalizeSwarmStake, swarmStakeFor } from '../../data/swarmStakes.js';
 import { swarmThreatPurseMult } from '../../data/swarmThreats.js';
 import { swarmCheckpointPurseFor, swarmZoneIndexFor } from '../../data/swarmLadder.js';
@@ -103,9 +102,9 @@ if (!ceresAcceptancePocket?.activityAnchor?.zoneId) {
   throw new Error('Ceres acceptance entry requires a canonical activity-anchor zone');
 }
 
-function retryOpeningEquipmentFor(setup, options) {
+function retryOpeningEquipmentFor(setup, options, ruleset) {
   const choice = options.retryOpeningEquipment;
-  if (options.survivalRuleset !== SWARM_RULESET || options.zeroScrapOpening !== true
+  if (ruleset !== SWARM_RULESET || options.zeroScrapOpening !== true
     || setup.wave !== 1 || setup.loadout.length || choice?.hullId !== setup.hullId) return null;
   if (choice.gun === null) return { hullId: setup.hullId, gun: null };
   const { offerId, defId, slotIndex } = choice.gun || {};
@@ -179,12 +178,8 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
         out.sectorId = arena.sectorId;
         out.spawnPos = { x: arena.spawnPos.x, z: arena.spawnPos.z };
       }
-      // Which SURVIVAL RULESET the run plays under. It rides beside the setup rather than inside
-      // it because spaceface.combatLabSetup.v1 is a closed schema shared with the Lab, and the Lab
-      // has no rulesets. Unknown values are dropped, so a bad string can never reach runSession.
-      if (SURVIVAL_LAUNCH_RULESETS.has(overrides.survivalRuleset)) {
-        out.survivalRuleset = overrides.survivalRuleset;
-      }
+      // Shared codes, the worker and menu previews must all warm the same course.
+      out.survivalRuleset = normalizeCrucibleRuleset(overrides.survivalRuleset);
       // New-pilot ramp stamp, read at BUILD time: requestCrucibleRun bumps runsStarted
       // right after staging this config, before applySandboxSetup runs, so an apply-time
       // "has started" read would see this launch's own bump and miss the first run.
@@ -222,18 +217,12 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
       // phase machine (not this bridge) decides what the opening does with it.
       if (overrides.openArmoryBeforeRound1 === false) out.openArmoryBeforeRound1 = false;
       if (overrides.zeroScrapOpening === true) out.zeroScrapOpening = true;
-      const retryEquipment = retryOpeningEquipmentFor(survival.value, overrides);
+      const retryEquipment = retryOpeningEquipmentFor(survival.value, overrides, out.survivalRuleset);
       if (retryEquipment) out.retryOpeningEquipment = retryEquipment;
     }
   }
   return out;
 }
-
-/**
- * The survival rulesets a LAUNCH may name. Endless stays a Gauntlet refit continuation.
- * Boss circuit is a door mode once the account has earned it; the door refuses it otherwise.
- */
-const SURVIVAL_LAUNCH_RULESETS = new Set(['scored', SWARM_RULESET, 'boss_circuit', POWERED_CONVEYOR_RULESET]);
 
 /** Display names + config for each quick-setup card on the Sandbox screen. */
 export const SCENARIO_PRESETS = Object.freeze([
@@ -471,7 +460,7 @@ export function emitSandboxEmbarkSpeculation(bus, config) {
     seed: Number.isSafeInteger(opts.seed) ? opts.seed : null,
     shipDefId: typeof cfg.shipId === 'string' ? cfg.shipId : null,
     ...(arena ? { arenaId: arena.id } : {}),
-    ...(cfg.survivalRuleset === SWARM_RULESET ? { swarmArenaOnly: true } : {}),
+    ...((opts.crucibleSetup?.survivalRuleset ?? cfg.survivalRuleset) === SWARM_RULESET ? { swarmArenaOnly: true } : {}),
   });
 }
 
@@ -1305,7 +1294,8 @@ export function applyBudgetedLabPackage(ctx, packageSpec) {
 export function applySandboxSetup(ctx, config) {
   if (!ctx || !ctx.state || !ctx.state.player) return;
   const cfg = config || {};
-  const swarmArenaOnly = cfg.survivalSetup != null && cfg.survivalRuleset === SWARM_RULESET;
+  const launchRuleset = cfg.survivalSetup ? normalizeCrucibleRuleset(cfg.survivalRuleset) : null;
+  const swarmArenaOnly = launchRuleset === SWARM_RULESET;
 
   // 1. Credits first (tech unlock + ship/module paths can charge credits).
   if (typeof cfg.credits === 'number') setCredits(ctx, cfg.credits);
@@ -1420,9 +1410,6 @@ export function applySandboxSetup(ctx, config) {
       //    what stops an arena position and a run loadout from landing in the Adventure slot.
       //    runSession accepts a begin only from phase inactive, i.e. only off a real New Game.
       if (ctx.bus && typeof ctx.bus.emit === 'function') {
-        const launchRuleset = SURVIVAL_LAUNCH_RULESETS.has(cfg.survivalRuleset)
-          ? cfg.survivalRuleset
-          : 'scored';
         ctx.bus.emit('run:beginRequested', {
           kind: 'survival',
           ruleset: launchRuleset,
