@@ -359,3 +359,52 @@ test('round ten binds the central press to its own crusher cycle in the shared b
     assert.equal(color.getHex(), 0, 'the central press immediately goes dark on a round without its toy');
   } finally { set.dispose(); }
 });
+
+test('only the press about to fire heats its bed: static beds stay cold, the start press climbs red through its warning, goes white on the stroke and cools as the ram lifts', async () => {
+  const { install } = captureFoundryInstall(1);
+  const set = createFoundrySet(new Scene());
+  try {
+    await set.ready;
+    set.center.x = hall.at.x;
+    set.center.z = hall.at.z;
+    const machineEpoch = install.installedAtSim;
+    set.installArenaToys(install.toySpecs, install.installedAtSim, machineEpoch);
+    const heat = set.root.getObjectByName('Foundry live hearth and mouths');
+    const matrix = new Matrix4();
+    const color = new Color();
+    // The heat row under each press bed: the thin glow slab across the bed's open slats, just over the deck.
+    const bedRow = new Map();
+    for (const press of hall.presses) {
+      for (let i = 0; i < heat.count; i++) {
+        heat.getMatrixAt(i, matrix);
+        if (Math.abs(matrix.elements[12] - press.local.x) < 2 && Math.abs(matrix.elements[14] - press.local.z) < 2
+          && matrix.elements[13] < FOUNDRY_DECK_Y + 0.78) bedRow.set(press.id, i);
+      }
+    }
+    assert.equal(bedRow.size, 30, 'every one of the 30 press beds has its heat row');
+    const glowOf = id => { heat.getColorAt(bedRow.get(id), color); return color.clone(); };
+    const idle = [...bedRow.keys()].filter(id => id !== 'foundry_start_press');
+    const cold = glowOf(idle[0]);
+    assert.ok(cold.r < 0.03 && cold.g < 0.01 && cold.b < 0.01, 'a press at rest is cold steel: at most a faint seam in its gaps');
+    const othersCold = () => idle.every(id => glowOf(id).equals(cold));
+    const frameAt = machineElapsed => set.frame(0, null, { simTime: machineEpoch + machineElapsed, flashReduce: true });
+
+    frameAt(6);
+    assert.ok(glowOf('foundry_start_press').equals(cold), 'the start press waits cold between strokes');
+    frameAt(12.2);
+    const early = glowOf('foundry_start_press');
+    assert.ok(early.r > 10 * cold.r, 'its warning heats the bed red');
+    frameAt(13.3);
+    const late = glowOf('foundry_start_press');
+    assert.ok(late.r > early.r && late.g > early.g, 'the heat climbs through the warning');
+    assert.ok(othersCold(), 'the 29 presses that are not firing stay cold through its warning');
+    frameAt(13.9);
+    assert.equal(glowOf('foundry_start_press').getHex(), 0xffefd2, 'white-hot on the stroke');
+    frameAt(14.7);
+    const cooling = glowOf('foundry_start_press');
+    assert.ok(cooling.r > 4 * cold.r && cooling.r < late.r, 'the bed cools as the ram lifts off it');
+    frameAt(15.5);
+    assert.ok(glowOf('foundry_start_press').equals(cold), 'and is cold again once the ram is home');
+    assert.ok(othersCold());
+  } finally { set.dispose(); }
+});

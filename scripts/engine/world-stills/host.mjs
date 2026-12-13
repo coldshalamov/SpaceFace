@@ -233,8 +233,21 @@ function poseMaw() {
   // A posed still advances no game time, so the fades would never run: show the jaw fully open and the throat at full glow.
   if (render._ironMawFirebox) { render._ironMawFirebox.alpha = 1; render._ironMawFirebox.jaw = 1; }
 }
+/** --press=warning|fire (look-dev only, like --maw=open): seat the Foundry start press's machine clock so the drawn frame
+ *  lands three quarters into its warning (the bed heating) or on its stroke (ram down, bed white-hot). The set's own
+ *  stroke code draws it from the installed toy's cycle; this only picks the moment. Never used by record/check. */
+function posePress() {
+  const pose = window.__wsFlags?.press;
+  const set = render._foundrySet;
+  const toy = render._foundryArenaToyInstall?.toySpecs?.find((row) => row?.id === 'foundry_start_press_ram');
+  if ((pose !== 'warning' && pose !== 'fire') || !set || !toy?.cycle) return;
+  const warnAt = toy.firstWarningDelayS || 0;
+  const elapsed = pose === 'warning' ? warnAt + 0.75 * toy.cycle.warningS : warnAt + toy.cycle.warningS + 0.4 * toy.cycle.surgeS;
+  set.startMachines(S.rt.state.simTime - elapsed);
+}
 /** One presentation step. Staged stills also run the VFX system, as the main loop does after prepareFrame; the unstaged stills stay exactly as recorded. */
 function prep() {
+  posePress();
   seatStageCamera(); // before prepareFrame: the prepared frame snapshots this camera for the raster
   render.prepareFrame(1, DT);
   seatStageCamera(); // before vfx.update: field-geometry culling reads this camera (see seatStageCamera)
@@ -345,15 +358,22 @@ export const api = {
     const replay = new Map();
     const rendererArrivalEvents = new Set();
     if (window.__wsFlags?.stationOffset) rendererArrivalEvents.add('sector:enter');
-    if (arenaStart) {
-      rendererArrivalEvents.add('swarm:arenaEntered');
+    if (arenaStart) rendererArrivalEvents.add('swarm:arenaEntered');
+    if (swarm) {
+      // A Swarm room's machines run on its install and the hall's machine clock: the renderer takes both at attach, as
+      // it does live, so a Foundry still shows the presses and the Escapement on the clock the run is on.
       rendererArrivalEvents.add('survivalArena:installed');
+      rendererArrivalEvents.add('foundry:machineClock');
     }
     const emit0 = rt.bus.emit;
     rt.bus.emit = function capture(event, payload) {
       // The station needs its sector sky, and open-space stages need their entry look and anchor.
       if (rendererArrivalEvents.has(event) || event === 'survivalArena:hallBuilt'
-          || event === 'run:wavePlanned' || event === 'run:waveProgress') replay.set(event, payload);
+          || event === 'run:wavePlanned' || event === 'run:waveProgress') {
+        // A start-press trap receipt restarts the stroke on top of the hall's epoch receipt: keep both, epoch first.
+        const trap = event === 'foundry:machineClock' && Number.isFinite(payload?.trapTellS);
+        replay.set(trap ? event + '#trap' : event, payload);
+      }
       return emit0.apply(this, arguments);
     };
     const registry = registryFacade(rt);
@@ -505,6 +525,12 @@ export const api = {
         if (!target) throw new Error(`Missing still pose target poi ${pilotAt.poiId}`);
         pilot.pos.x = target.pos.x + (Number(pilotAt.dx) || 0);
         pilot.pos.z = target.pos.z + (Number(pilotAt.dz) || 0);
+      } else if (pilotAt.hall) {
+        // Pose in the Foundry hall's own frame (hall-local x, z), on the anchor the run announced when it built the hall.
+        const at = replay.get('survivalArena:hallBuilt')?.at;
+        if (!at) throw new Error('Missing still pose hall');
+        pilot.pos.x = at.x + pilotAt.hall.x;
+        pilot.pos.z = at.z + pilotAt.hall.z;
       } else {
         pilot.pos.x = pilotAt.x;
         pilot.pos.z = pilotAt.z;
@@ -531,7 +557,8 @@ export const api = {
     // clip raycast resolves against the live frame membrane this host never seated, which culled the
     // whole telekinesis panel out of the still.
     if (S.vfxOn && !S.apronVfx) await vfx.init({ state: rt.state, bus: rt.bus, helpers: { ...rt.getHelpers(), raycastToPlane: undefined } });
-    for (const [event, payload] of replay) {
+    for (const [key, payload] of replay) {
+      const event = key.split('#')[0];
       // Deliver the captured arrival to the newly attached renderer. The replayed simulation
       // has already processed it.
       if (rendererArrivalEvents.has(event)) {

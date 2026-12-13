@@ -201,9 +201,24 @@ const GRATE_GAIN = 1.6;
 const RACK_GAIN = 0.8;
 // The rack face rides just above the ram top and under the ram's stencilled stripe (0.12 up).
 const RACK_LIFT = 0.06;
-// The live heat under every slat grate: dull ember at rest, red on the warning, white-hot on the stroke.
-const GRATE_GLOW_HEX = Object.freeze({ calm: 0x6c231b, warning: 0xff3325, surge: 0xffefd2 });
+// fh2-x-foundry-art-2: the heat under a press's slats is the press's warning, so a press bed is cold steel at rest
+// (the gaps hold only a faint warm seam) and heats only on its own stroke: red climbing through the warning, white-hot
+// on the stroke, cooling as the ram lifts. The 28 presses that never fire stay cold; red under a press means it fires.
+export const GRATE_GLOW_HEX = Object.freeze({ cold: 0x221009, warning: 0xff3325, surge: 0xffefd2 });
 const GRATE_GLOW_Y = FOUNDRY_DECK_Y + 0.15;
+const grateCold = new THREE.Color(GRATE_GLOW_HEX.cold);
+const grateWarning = new THREE.Color(GRATE_GLOW_HEX.warning);
+/**
+ * A live press bed's glow for its stroke frame (foundryStartPressMotion: `phase`, `lamp`, `heat`), into `out`.
+ * The warning lamp's off beats dim the climbing heat rather than drop it, so the bed pulses hotter and hotter.
+ */
+export function pressBedGlow(frame, out) {
+  if (frame?.phase === 'surge') return out.setHex(GRATE_GLOW_HEX.surge);
+  const heat = Number.isFinite(frame?.heat) ? frame.heat : 0;
+  const level = frame?.phase !== 'warning' ? 0.6 * heat
+    : frame.lamp === 'red' ? 0.4 + 0.6 * heat : 0.2 + 0.4 * heat;
+  return out.copy(grateCold).lerp(grateWarning, level);
+}
 
 /** The glow under one grate's open slat span (between its rails): a heat row, hall-local. */
 function grateGlowRow(grate, hex) {
@@ -1557,12 +1572,12 @@ function* createFoundrySetSteps(scene, {
     }
     heatFixtures.push({ machine, first, end: heatRows.length, last: -1 });
   }
-  // Every press bed glows through its slats; the two live presses' glow follows their stroke (frame below).
+  // Every press bed has its heat row under the slats, cold; the two live presses' rows follow their stroke (frame below).
   const pressGlowRow = new Map();
   for (const grate of LEVEL_ROWS.grates) {
     if (grate.kind !== 'press') continue;
     pressGlowRow.set(grate.id, heatRows.length);
-    heatRows.push(grateGlowRow(grate, GRATE_GLOW_HEX.calm));
+    heatRows.push(grateGlowRow(grate, GRATE_GLOW_HEX.cold));
   }
   const heatMaterial = own(new THREE.MeshBasicMaterial({ toneMapped: false }));
   const heat = blocks(root, 'Foundry live hearth and mouths', simpleBox, heatMaterial, heatRows, false, false);
@@ -1740,7 +1755,7 @@ function* createFoundrySetSteps(scene, {
     motion: createFoundryStartPressMotion({ ramMesh, ramIndex, lampMesh: pressLamps,
       firstLampIndex: ramIndex * 2, openFrameIndex: ramIndex === startRamIndex ? openFrameIndex : null }),
     glowRow: pressGlowRow.get(press.id),
-    glowHex: GRATE_GLOW_HEX.calm,
+    glow: new THREE.Color(GRATE_GLOW_HEX.cold),
   }));
   pressLamps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   // The toothed rack face on each live ram's top: shown with the closed face, riding the stroke, gone with the cutaway.
@@ -2279,12 +2294,10 @@ function* createFoundrySetSteps(scene, {
         press.frame = press.motion.update(press.toy, press.id === 'foundry_start_press' ? machineElapsed : pressElapsed, options,
           press.id === 'foundry_start_press' ? pressTrapClock : null);
         press.paint(press.frame);
-        const frame = press.frame;
-        const glowHex = frame?.phase === 'surge' ? GRATE_GLOW_HEX.surge
-          : frame?.phase === 'warning' && frame.lamp === 'red' ? GRATE_GLOW_HEX.warning : GRATE_GLOW_HEX.calm;
-        if (glowHex !== press.glowHex && press.glowRow != null) {
-          press.glowHex = glowHex;
-          heat.setColorAt(press.glowRow, color.setHex(glowHex));
+        pressBedGlow(press.frame, color);
+        if (!color.equals(press.glow) && press.glowRow != null) {
+          press.glow.copy(color);
+          heat.setColorAt(press.glowRow, color);
           heat.instanceColor.needsUpdate = true;
         }
       }

@@ -26,7 +26,7 @@ test('live Foundry rounds recolour one mounted hall and change shifts without an
   t.after(() => { set.dispose(); geometry.dispose(); material.dispose(); });
   await set.ready;
   const initialLoads = loads;
-  const layers = ['Foundry stack glow', 'Foundry second forge', 'Foundry freight span']
+  const layers = ['Foundry stack glow', 'Foundry far works', 'Foundry freight span']
     .map(name => set.root.getObjectByName(name));
   const maps = layers.map(sprite => sprite.material.map);
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
@@ -45,11 +45,13 @@ test('live Foundry rounds recolour one mounted hall and change shifts without an
     assert.equal(layers[0].material.color.getHex(), view.horizon);
     assert.equal(layers[1].material.color.getHex(), view.works);
     assert.equal(maps[2].offset.y, wave === 3 ? .5 : 0);
-    assert.deepEqual(layers.map(layer => layer.position.x), [2, 5, 10]);
+    assert.deepEqual(layers.map(layer => layer.position.x), [0, 0, 10], 'the glow and the skyline stand on the top wall; the freight span slides');
     layers.forEach((layer, i) => assert.equal(layer.material.map, maps[i]));
   }
   assert.equal(hues.size, 3);
   assert.equal(loads, initialLoads);
+  const slid = maps[1].offset.x;
   set.frame(1 / 60, null, { camera, motionReduce: true, simTime: 8 });
   assert.deepEqual(layers.map(layer => layer.position.x), [0, 0, 0]);
+  assert.ok(slid < maps[1].offset.x, 'the skyline lags the camera along the band, so it reads as far off; still under reduced motion');
 });

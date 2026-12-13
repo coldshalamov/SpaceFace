@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_BAYS, FOUNDRY_CRUSHER_PRESS, FOUNDRY_START_PRESS_ID, FOUNDRY_GATEHOUSE,
-  FOUNDRY_HALL_START,
+  FOUNDRY_HALL_START, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
 import { FOUNDRY_CRUSHER_ANVIL_WU } from '../../data/foundryArenaPlan.js';
 import { hash32 } from '../../core/rng.js';
@@ -442,11 +442,32 @@ export function buildFoundryStencilGeometry(rows) {
 /** The distant works past the far wall: an upright greyscale cutout (base on its bottom row, 8:1), tinted by the round. */
 export const FOUNDRY_FAR_WORKS_TEXTURE_PATH = 'assets/background/foundry-far-works-x3.png';
 const FAR_WORKS_ASPECT = 8;
+/**
+ * fh2-x-foundry-art-2: the far works is a band the flight camera actually meets. It stands on the top (south) wall's cap,
+ * just behind the cap's room-side edge: the chase camera looks up-screen at 60 degrees, so anything seated past the wall's
+ * outer face only shows when the camera is pulled far back, while a band rising from the cap fills the top of the frame
+ * whenever the pilot runs at the top wall or a fight opens the frame. One skyline repeat is this wide (WU); the band is
+ * one repeat tall at the image's 8:1, so a crane stands about a hull's length over the cap. Mirrored repeats: every
+ * seam meets its own mirror, and the cranes face both ways down the wall.
+ */
+export const FOUNDRY_FAR_WORKS_TILE_WU = 440;
+const FAR_WORKS_TALL = FOUNDRY_FAR_WORKS_TILE_WU / FAR_WORKS_ASPECT;
+/** The band's seat: on the cap (y = the south wall top), this far behind the wall's inner face. */
+export const FOUNDRY_FAR_WORKS_SEAT_INSET_WU = 6;
+// The image's bottom rows fade out; this much of the band sits under its seat, where the cap strip in front hides it.
+const FAR_WORKS_SINK = 0.05;
+// The stack glow is the band's backlight: the works' own furnace light on the sky, so the cranes read as silhouettes.
+const STACK_GLOW_TALL = FAR_WORKS_TALL * 1.6;
+// The band ends where the top wall ends (corner to corner over the side walls), so no skyline hangs past a corner. Its
+// skyline slides along it by this share of the camera's travel: it lags the wall it stands on, so it reads as far off.
+const FAR_WORKS_PARALLAX = 0.3;
+// Where the image's twin stacks stand (u in one repeat): seated on the hall's centre line.
+const FAR_WORKS_STACKS_U = 0.635;
 
-// Distant shift silhouettes. The stack haze and the near freight span stamp the actual gantry seats into
-// small unlit maps once per hall; the far works is the painted crane-and-chimney skyline, one small image.
-// Three sprites share Three's built-in quad and never add a light or a moving shadow caster.
-// `loadTexture(path)` resolves the skyline image (null: no image loader, the far layer stays off).
+// Distant shift silhouettes. The far works band (the painted crane-and-chimney skyline) rises from the top wall's cap in
+// front of its stack glow; the freight span stamps the actual gantry seats into a small unlit map once per hall, out
+// past the wall. Three sprites share Three's built-in quad and never add a light or a moving shadow caster.
+// `loadTexture(path)` resolves the skyline image (null: no image loader, the far works band stays off).
 export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTexture = null) {
   const width = 512, height = 64, span = halfX * 2 + 1000;
   function print(columns, draw, rows = 1) {
@@ -493,27 +514,38 @@ export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTex
         }
       }
   }, 2);
-  function layer(name, map, depth, tall, order) {
+  function layer(name, map, y, z, tall, order, sink = 0) {
     const material = own(new THREE.SpriteMaterial({ map, depthWrite: false, fog: false }));
     const sprite = new THREE.Sprite(material);
     sprite.name = name;
-    sprite.center.set(.5, 0);
-    sprite.position.set(0, FOUNDRY_FLOOR_TOP_Y, halfZ + depth);
+    sprite.center.set(.5, sink);
+    sprite.position.set(0, y, z);
     sprite.scale.set(span, tall, 1);
     sprite.renderOrder = order;
     root.add(sprite);
     return sprite;
   }
-  const sky = layer('Foundry stack glow', haze, 330, 860, -23);
+  const capY = FOUNDRY_WALL_TOP_Y.south;
+  const seatZ = halfZ + FOUNDRY_FAR_WORKS_SEAT_INSET_WU;
+  const wallSpan = 2 * (halfX + 2 * FOUNDRY_WALL_HALF_DEPTH);
+  const repeats = wallSpan / FOUNDRY_FAR_WORKS_TILE_WU;
+  const stacksOnCentre = Math.floor(repeats / 2) + FAR_WORKS_STACKS_U - repeats / 2;
+  // Drawn back to front: the freight span out past the wall, then the works' glow and the skyline band on the cap.
+  const near = layer('Foundry freight span', rail, FOUNDRY_FLOOR_TOP_Y, halfZ + 260, 640, -23);
+  const sky = layer('Foundry stack glow', haze, capY, seatZ, STACK_GLOW_TALL, -22);
+  sky.scale.x = wallSpan;
   // Hidden until its skyline lands: a sprite with no map would draw a solid slab.
-  const far = layer('Foundry second forge', null, 295, span / FAR_WORKS_ASPECT, -22);
+  const far = layer('Foundry far works', null, capY, seatZ, FAR_WORKS_TALL, -21, FAR_WORKS_SINK);
+  far.scale.x = wallSpan;
   far.visible = false;
-  const near = layer('Foundry freight span', rail, 260, 640, -21);
   const worksReady = loadTexture ? Promise.resolve().then(() => loadTexture(FOUNDRY_FAR_WORKS_TEXTURE_PATH)).then(map => {
     if (map?.isTexture !== true) return;
-    // Clamped both ways (one skyline, never tiled), full mip chain on upload, trilinear: it sits far and small.
+    // Mirrored along the wall (every seam meets its own mirror), clamped top and bottom, full mip chain, trilinear.
     map.colorSpace = THREE.SRGBColorSpace;
-    map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+    map.wrapS = THREE.MirroredRepeatWrapping;
+    map.wrapT = THREE.ClampToEdgeWrapping;
+    map.repeat.set(repeats, 1);
+    map.offset.set(stacksOnCentre, 0);
     map.generateMipmaps = true;
     map.minFilter = THREE.LinearMipmapLinearFilter;
     map.magFilter = THREE.LinearFilter;
@@ -522,15 +554,19 @@ export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTex
     far.visible = sky.visible;
   }, () => {}) : Promise.resolve();
   const rim = new THREE.Color();
-  // The engine's default sprite sphere is as deep as the hall. Cull the
-  // narrow strip with the same frustum the adjacent conveyor already uses.
-  const bounds = new THREE.Box3(new THREE.Vector3(-span * .55, -40, halfZ + 250),
+  // The engine's default sprite sphere is as wide as the hall. Cull each strip with the same frustum the adjacent
+  // conveyor already uses: the freight span past the wall, and the cap band (its box holds the band whatever way
+  // the camera's up leans it).
+  const outside = new THREE.Box3(new THREE.Vector3(-span * .55, -40, halfZ + 250),
     new THREE.Vector3(span * .55, 900, halfZ + 1200));
+  const cap = new THREE.Box3(new THREE.Vector3(-wallSpan / 2, capY - 10, halfZ - 10),
+    new THREE.Vector3(wallSpan / 2, capY + STACK_GLOW_TALL + 10, seatZ + STACK_GLOW_TALL + 10));
   return {
     rim,
     ready: worksReady,
     cull(frustum, worldBounds) {
-      sky.visible = near.visible = frustum.intersectsBox(worldBounds.copy(bounds).applyMatrix4(root.matrixWorld));
+      near.visible = frustum.intersectsBox(worldBounds.copy(outside).applyMatrix4(root.matrixWorld));
+      sky.visible = frustum.intersectsBox(worldBounds.copy(cap).applyMatrix4(root.matrixWorld));
       far.visible = sky.visible && far.material.map !== null;
     },
     set(view) {
@@ -540,8 +576,7 @@ export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTex
       rim.setHex(view.rim);
     },
     frame(cameraX) {
-      sky.position.x = cameraX * .02;
-      far.position.x = cameraX * .05;
+      if (far.material.map) far.material.map.offset.x = stacksOnCentre - cameraX * FAR_WORKS_PARALLAX / FOUNDRY_FAR_WORKS_TILE_WU;
       near.position.x = cameraX * .1;
     },
   };

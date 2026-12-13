@@ -17,6 +17,9 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
   out.dropWu = 0;
   out.returnGlint = 0;
   out.lamp = 'off';
+  // How hot the die bed under the ram runs, 0..1: cold at rest, climbing through the warning, full on the stroke,
+  // cooling as the ram lifts off it. A colour, not a motion, so it reads the same under reduced motion.
+  out.heat = 0;
   if (toy?.kind !== 'crusher' || !Number.isFinite(elapsedS) || elapsedS < 0) {
     out.toy = null;
     out.phase = 'inactive';
@@ -41,6 +44,7 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
     const warningS = out.trap && Number.isFinite(clock?.tellS) ? clock.tellS
       : toy.cycle?.warningS ?? CRUSHER_CYCLE.warningS;
     const ageS = Math.max(0, warningS - remainingS);
+    out.heat = warningS > 0 ? Math.min(1, ageS / warningS) : 1;
     const steady = options?.motionReduce || options?.flashReduce;
     out.lamp = steady || Math.floor(ageS * WARNING_TOGGLES_PER_S) % 2 === 0 ? 'red' : 'off';
     out.dropWu = options?.motionReduce ? 0 : 1.5 * (1 - Math.cos(ageS * Math.PI * WARNING_TOGGLES_PER_S));
@@ -50,19 +54,23 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
     const ageS = Math.max(0, surgeS - remainingS);
     // stepCrusher still crushes until the LAST tick of surge. Keep the die down.
     out.lamp = 'red';
+    out.heat = 1;
     out.dropWu = options?.motionReduce ? TRAVEL_WU : TRAVEL_WU * Math.min(1, ageS / DROP_S);
   } else {
     out.lamp = 'amber';
     const start = clock?.originS ?? (toy.ram ? (toy.firstWarningDelayS || 0) : 0);
     // The initial delay is also labelled calm. There is no preceding blow to lift from.
-    if (elapsedS >= start && !options?.motionReduce) {
+    if (elapsedS >= start) {
       const calmS = toy.cycle?.calmS ?? CRUSHER_CYCLE.calmS;
       const age = Math.max(0, calmS - remainingS);
       if (age < RISE_S) {
-        out.lamp = 'off';
-        out.dropWu = TRAVEL_WU * (1 - age / RISE_S);
-        const travel = out.dropWu / TRAVEL_WU;
-        out.returnGlint = options?.flashReduce ? 0 : 4 * travel * (1 - travel);
+        out.heat = 1 - age / RISE_S;
+        if (!options?.motionReduce) {
+          out.lamp = 'off';
+          out.dropWu = TRAVEL_WU * (1 - age / RISE_S);
+          const travel = out.dropWu / TRAVEL_WU;
+          out.returnGlint = options?.flashReduce ? 0 : 4 * travel * (1 - travel);
+        }
       }
     }
   }
