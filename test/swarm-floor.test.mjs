@@ -751,12 +751,13 @@ test('teardown retires every pad and re-arm installs a fresh set', () => {
 test('every planned arena arms its own floor; non-swarm rulesets still buy nothing', () => {
   // 02_INSPECTION_LEDGER.md B27 / OVH-02: floor shops live in every playable Swarm arena — the
   // old rule pinned here ("the floor only lives in the Foundry") was the defect, not the law.
-  const storm = boot({ arenaId: 'storm_lattice', credits: 5000 });
+  // fh2-x-swarm-rooms-cut: Storm Lattice left Swarm; the Cryo Graveyard is the non-Foundry room.
+  const cryo = boot({ arenaId: 'cryo_drift', credits: 5000 });
   try {
-    assert.equal(storm.pads().length, 7, 'storm_lattice arms its own five shop kinds');
-    assert.equal(storm.events.armed.length, 1);
-    assert.equal(storm.events.armed[0].arenaId, 'storm_lattice');
-  } finally { storm.destroy(); }
+    assert.equal(cryo.pads().length, 7, 'cryo_drift arms its own five shop kinds');
+    assert.equal(cryo.events.armed.length, 1);
+    assert.equal(cryo.events.armed[0].arenaId, 'cryo_drift');
+  } finally { cryo.destroy(); }
   const scored = boot({ ruleset: 'scored', credits: 5000 });
   try {
     assert.equal(scored.pads().length, 7, 'the furniture still installs under a scored run');
