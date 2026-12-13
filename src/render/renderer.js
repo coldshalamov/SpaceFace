@@ -8317,6 +8317,9 @@ function arenaStageFrameOptions(owner) {
   const options = owner._arenaStageFrameOptionsScratch || (owner._arenaStageFrameOptionsScratch = {});
   const settings = owner.state?.settings;
   options.simTime = owner.state?.simTime;
+  // The sim time the frame's bodies are drawn at (NaN without a snapshot fence): set pieces that
+  // carry a live body, such as the Foundry crane's trolley, ride on it.
+  options.presentedTimeS = owner.state?.render?.frameRecord?.presentedTimeS;
   options.motionReduce = !!settings?.video?.motionReduce || !!settings?.accessibility?.motionReduce;
   options.flashReduce = !!settings?.accessibility?.flashReduce;
   options.membrane = owner._frameMembrane;
@@ -16947,8 +16950,10 @@ export const render = {
       }
     });
     onBus('foundry:machineClock', p => { this._onFoundryMachineClock(p); });
+    onBus('foundry:craneLoad', p => this._foundrySet?.craneLoad(p));
     onBus('foundry:craneWarning', p => this._foundrySet?.warnCrane(p));
     onBus('foundry:craneRelease', p => this._foundrySet?.releaseCrane(p));
+    onBus('foundry:billetReclaimed', p => this._foundrySet?.reclaimBillet(p));
     onBus('entity:killed', p => {
       if (p?.presentation?.playerCaused && p.presentation.cause === 'terrain_collision') {
         this._foundrySet?.pulseHouse();
