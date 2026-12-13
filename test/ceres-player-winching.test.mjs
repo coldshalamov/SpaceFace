@@ -238,10 +238,15 @@ test('raw Line handover through the full production factory survives its real Sa
     };
     input.ingestLaneDomEvent({ type: 'viewport', width: 640, height: 480 }); step(3);
     input.ingestLaneDomEvent({ type: 'mousemove', clientX: 320, clientY: 240, movementX: 1, movementY: 0 });
-    input.ingestLaneDomEvent({ type: 'cursorProjection', x: plate().pos.x, z: plate().pos.z }); step(2);
+    // The main lane ships the Line's pointer with the same projection (simLaneMain appendCursorProjection);
+    // without it the sim reads the ship's nose, not the cursor, as the aim ray.
+    input.ingestLaneDomEvent({ type: 'cursorProjection', x: plate().pos.x, z: plate().pos.z,
+      tetherPointer: { active: true, x: plate().pos.x, z: plate().pos.z } }); step(2);
     lineTap(); step(8);
     assert.equal(s.player.tether.active, true); assert.equal(s.player.tether.targetId, plate().id);
-    lineTap(); step(2);
+    // The second tap lets go; the handover reads the cut on the following owner ticks (the
+    // pending-attachment guard clears first). Four frames covers the three-tick handover.
+    lineTap(); step(4);
     assert.equal(s.npcJobs.ceresWorkfleet.playerWinching, true);
     const saver = rt.getSystem('save'), id = s.npcJobs.ceresWorkfleet.receiverId;
     step(120);
