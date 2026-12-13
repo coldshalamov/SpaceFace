@@ -21,7 +21,7 @@
 //
 // Design mirrors scripts/check-gate-reachability.mjs deliberately, including its stale-exception rule:
 //   - `toolingRoots`  prefixes that are legitimately not part of the game (test labs, contracts,
-//                     balance harnesses). Not reported at all.
+//                     observability). Not reported at all.
 //   - `ratchetRoots`  prefixes where a NEW orphan is a failure.
 //   - `knownOrphans`  today's orphans inside the ratchet roots, each with a concrete reason. If one
 //                     becomes reachable, its entry is STALE and must be removed — an exception list
@@ -123,7 +123,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     note: 'Ratchet, not a cleanup mandate. knownOrphans records what was already unreachable under '
       + 'ratchetRoots when this gate landed; each needs a concrete reason, and an entry that becomes '
       + 'reachable is STALE and must be deleted. New orphans under ratchetRoots fail the build.',
-    toolingRoots: ['src/testing/', 'src/contracts/', 'src/balance/', 'src/observability/'],
+    toolingRoots: ['src/testing/', 'src/contracts/', 'src/observability/'],
     ratchetRoots: ['src/systems/', 'src/ui/'],
     knownOrphans: {},
   };

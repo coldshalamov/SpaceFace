@@ -17,7 +17,7 @@ import {
   COURIER_30M_CAPITAL_PROGRESS_CR,
   COURIER_ROLE_HULL_DEF_ID,
   travelTimeS,
-} from '../src/balance/courierPublicRoute.js';
+} from '../scripts/lib/balance/courierPublicRoute.js';
 import {
   HAULER_COMPLETION_REWARD,
   HAULER_STEPS,
@@ -138,7 +138,7 @@ test('independent 30/60/90 Courier public-route cells stay above the healthy flo
 });
 
 test('Courier harness does not repair registered authorities with direct state shortcuts', () => {
-  const source = readFileSync(path.join(ROOT, 'src/balance/courierPublicRoute.js'), 'utf8');
+  const source = readFileSync(path.join(ROOT, 'scripts/lib/balance/courierPublicRoute.js'), 'utf8');
   assert.doesNotMatch(source, /resolveStuckMarketSpreadOrigin|courier_route_leg_repair/);
   assert.doesNotMatch(source, /state\.player\.credits\s*=|state\.player\.cargo\s*=/);
   assert.doesNotMatch(source, /state\.world\.currentSectorId\s*=|state\.simTime\s*=/);

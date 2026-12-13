@@ -1,4 +1,6 @@
-# src/balance/
+# scripts/lib/balance/
+
+Balance tooling, never loaded by the game. It lives beside the check scripts that run it.
 
 Measurement harnesses, not a registered system and not a second wallet. `careerCohorts` and the courier, hunter, and prospector public routes drive the live economy, cargo, missions, and ships. Travel, mine, and TTK durations are labeled adapters.
 

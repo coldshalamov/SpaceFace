@@ -3,7 +3,7 @@
 // Three archetypes play the game through the player input contract (state.input axes + edge
 // action flags + the massline command packet the input grammar normally publishes) and the live
 // service paths the browser UI calls (economy.execute trades, dock:docked / dock:undocked bus
-// events — the same seam src/balance/courierPublicRoute.js uses headless).
+// events — the same seam scripts/lib/balance/courierPublicRoute.js uses headless).
 //
 // Determinism: policies are pure functions of sim state with fixed thresholds; variety comes from
 // tick parity, never Math.random or wall time. Decisions where two or more viable options with a

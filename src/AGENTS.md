@@ -20,7 +20,8 @@ instructions. The browser starts its simulation in `core/wholeSimBrowserWorker.j
   presentation do not write outcomes. Save owns the envelope.
 - `world/`, `story/`, `characters/`, `nemesis/`, `chronicler/`, `onboarding/`, `localization/` —
   libraries. The registered writers stay in `systems/`. Read the folder note before editing.
-- `economy/`, `missions/`, `contracts/`, `careers/`, `balance/` — pure math, schemas, or harnesses.
+- `economy/`, `missions/`, `contracts/`, `careers/` — pure math, schemas, or harnesses. Balance
+  harnesses live outside the game code in `scripts/lib/balance/`.
   `missions/AGENTS.md` also covers `law/` and `physicalCargo/` (too small for their own note).
 - Credits, cargo, WANTED heat, reputation, and derived ship stats still have one writer each in
   `systems/`. These folders return numbers or intents.

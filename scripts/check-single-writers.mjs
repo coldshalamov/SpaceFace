@@ -13,24 +13,24 @@ const SRC = new URL('../src/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)
 
 // field pattern -> owning file (paths relative to src/).
 // `allowed` names declared exception writers: the save envelope restoring serialized
-// state, new-game bootstrap, and deterministic lab/balance harnesses that construct
+// state, new-game bootstrap, and deterministic lab harnesses that construct
 // fixture state. `systems/survivalRecords.js` restores a pre-packet player blob but
 // writes `player.cargo` back as the same live reference (preserve, not mutation).
 // Exception writers are part of the contract, not a weakening of it — an undeclared
 // writer is the defect class this check exists to catch.
 const CONTRACTS = [
   { field: /player\s*\.\s*credits\b/, owner: 'systems/economy.js', name: 'state.player.credits',
-    allowed: ['save/', 'core/newGameBoot.js', 'testing/', 'balance/'] },
+    allowed: ['save/', 'core/newGameBoot.js', 'testing/'] },
   { field: /player\s*\.\s*cargo\b/, owner: 'systems/cargo.js', name: 'state.player.cargo',
-    allowed: ['save/', 'core/newGameBoot.js', 'testing/', 'balance/', 'systems/survivalRecords.js'] },
+    allowed: ['save/', 'core/newGameBoot.js', 'testing/', 'systems/survivalRecords.js'] },
   { field: /player\s*\.\s*heat\b/, owner: 'systems/heat.js', name: 'state.player.heat',
-    allowed: ['save/', 'core/newGameBoot.js', 'testing/', 'balance/'] },
+    allowed: ['save/', 'core/newGameBoot.js', 'testing/'] },
   { field: /factions\s*(?:\[[^\]]*\]|\.[A-Za-z0-9_$]+)\s*\.\s*rep\b/, owner: 'systems/factions.js', name: 'state.factions[id].rep',
-    allowed: ['save/', 'core/newGameBoot.js', 'testing/', 'balance/'] },
+    allowed: ['save/', 'core/newGameBoot.js', 'testing/'] },
   { field: /factions\s*(?:\[[^\]]*\]|\.[A-Za-z0-9_$]+)\s*\.\s*aggro\b/, owner: 'systems/factions.js', name: 'state.factions[id].aggro',
-    allowed: ['save/', 'core/newGameBoot.js', 'testing/', 'balance/'] },
+    allowed: ['save/', 'core/newGameBoot.js', 'testing/'] },
   { field: /state\s*\.\s*timeScale\b/, owner: 'core/timeEffects.js', name: 'state.timeScale',
-    allowed: ['save/', 'testing/', 'balance/'] },
+    allowed: ['save/', 'testing/'] },
 ];
 
 // Write operators: `=` (not ==, ===, =>) and compound assigns (`+=`, `-=`, `&&=`,

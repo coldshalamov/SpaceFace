@@ -11,7 +11,7 @@
 // The sim is the real fixed-timestep host (src/core/sim.js) with the production open-world systems
 // (world materialization, mining, traffic, encounters, tether family, economy, missions, heat).
 // Pilots drive the player input contract; station verbs use the same live paths the browser UI and
-// src/balance harnesses use (economy.execute, dock:docked/dock:undocked). Proof is fixed-seed
+// scripts/lib/balance harnesses use (economy.execute, dock:docked/dock:undocked). Proof is fixed-seed
 // numbers, not captures. This harness measures; it does not tune the game.
 
 import { mkdir, writeFile } from 'node:fs/promises';

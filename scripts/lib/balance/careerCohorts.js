@@ -10,43 +10,43 @@
 // Determinism: state.rng + simTime only; Math.random / Date.now blocked while running
 // (Date.now briefly restored around save.serializeData lastSavedAt write).
 
-import { createSimulation } from '../core/sim.js';
-import { hash32, mulberry32 } from '../core/rng.js';
-import { snapshotSimState, canonicalStringify } from '../core/simSnapshot.js';
-import { AUTO_BALANCE } from '../data/automation.js';
-import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../data/commodities.js';
-import { ENEMY_BY_ID } from '../data/enemies.js';
-import { STATION_BY_ID, STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
-import { planGateScene } from '../data/gateControl.js';
-import { ASTEROIDS, BEAMS } from '../data/mining.js';
-import { MISSION_TUNING, MISSION_TYPES } from '../data/missions.js';
-import { MODULES } from '../data/modules.js';
-import { NEW_GAME } from '../data/newGameDefaults.js';
-import { SECTORS, dangerTier } from '../data/sectors.js';
-import { SHIPS } from '../data/ships.js';
-import { WEAPONS } from '../data/weapons.js';
-import { TECH_NODES } from '../data/tech.js';
-import { ORIGIN_ROLE_KITS, careerStarterModuleIds } from '../careers/origins/careerOriginContracts.js';
+import { createSimulation } from '../../../src/core/sim.js';
+import { hash32, mulberry32 } from '../../../src/core/rng.js';
+import { snapshotSimState, canonicalStringify } from '../../../src/core/simSnapshot.js';
+import { AUTO_BALANCE } from '../../../src/data/automation.js';
+import { COMMODITIES , COMMODITY_BY_ID as CMDTY_BY_ID } from '../../../src/data/commodities.js';
+import { ENEMY_BY_ID } from '../../../src/data/enemies.js';
+import { STATION_BY_ID, STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../../../src/data/sectors.js';
+import { planGateScene } from '../../../src/data/gateControl.js';
+import { ASTEROIDS, BEAMS } from '../../../src/data/mining.js';
+import { MISSION_TUNING, MISSION_TYPES } from '../../../src/data/missions.js';
+import { MODULES } from '../../../src/data/modules.js';
+import { NEW_GAME } from '../../../src/data/newGameDefaults.js';
+import { SECTORS, dangerTier } from '../../../src/data/sectors.js';
+import { SHIPS } from '../../../src/data/ships.js';
+import { WEAPONS } from '../../../src/data/weapons.js';
+import { TECH_NODES } from '../../../src/data/tech.js';
+import { ORIGIN_ROLE_KITS, careerStarterModuleIds } from '../../../src/careers/origins/careerOriginContracts.js';
 import {
   HAULER_STEP_PARAMS,
   HAULER_ROLE_HULL_DEF_ID,
-} from '../careers/ladders/haulerLadderDefs.js';
-import { HUNTER_ROLE_HULL_DEF_ID } from '../careers/ladders/hunterLadderDefs.js';
-import { recoveryCostQuote } from '../combat/playerDefeat.js';
-import { PROSPECTOR_ROLE_HULL_DEF_ID } from '../careers/ladders/prospectorLadderDefs.js';
+} from '../../../src/careers/ladders/haulerLadderDefs.js';
+import { HUNTER_ROLE_HULL_DEF_ID } from '../../../src/careers/ladders/hunterLadderDefs.js';
+import { recoveryCostQuote } from '../../../src/combat/playerDefeat.js';
+import { PROSPECTOR_ROLE_HULL_DEF_ID } from '../../../src/careers/ladders/prospectorLadderDefs.js';
 import {
   fieldDepletion as fieldDepletionSystem,
   fieldMemoryReadout,
   recordFieldExtraction,
   recoverFieldDepletion,
-} from '../systems/fieldDepletion.js';
-import { cargo as cargoSystem, addCargo, removeCargo, slotFitFor } from '../systems/cargo.js';
-import { economy as economySystem, SERVICE_PRICES } from '../systems/economy.js';
-import { ships as shipsSystem, makeShipEntitySpec, fittingsFromDefaultModules, getDerivedStats, buildSlotList, fits } from '../systems/ships.js';
-import { factions as factionsSystem } from '../systems/factions.js';
-import { missions as missionsSystem } from '../systems/missions.js';
-import { save as saveSystem } from '../save/saveSystem.js';
-import { makeEnemySpawnSpec } from '../systems/combat.js';
+} from '../../../src/systems/fieldDepletion.js';
+import { cargo as cargoSystem, addCargo, removeCargo, slotFitFor } from '../../../src/systems/cargo.js';
+import { economy as economySystem, SERVICE_PRICES } from '../../../src/systems/economy.js';
+import { ships as shipsSystem, makeShipEntitySpec, fittingsFromDefaultModules, getDerivedStats, buildSlotList, fits } from '../../../src/systems/ships.js';
+import { factions as factionsSystem } from '../../../src/systems/factions.js';
+import { missions as missionsSystem } from '../../../src/systems/missions.js';
+import { save as saveSystem } from '../../../src/save/saveSystem.js';
+import { makeEnemySpawnSpec } from '../../../src/systems/combat.js';
 
 export const CAREER_COHORT_SCHEMA = 'spaceface.m3.careerCohorts.v3';
 export const CAREER_IDS = Object.freeze(['hauler', 'hunter', 'prospector']);

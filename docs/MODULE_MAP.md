@@ -13,7 +13,6 @@
 |---|---|---|---|
 | `src/ai/` | `src/systems/tacticalAI.js` | This library supplies the live tactical AI used by `src/systems/tacticalAI.js` and executed through `src/systems/aiPorts.js`. | `src/ai/AGENTS.md` |
 | `src/audio/` | `src/audio/audioSystem.js` | Presentation. Not in the sim update order. | `src/audio/AGENTS.md` |
-| `src/balance/` | `src/balance/careerCohorts.js` | Measurement harnesses, not a registered system and not a second wallet. `careerCohorts` and the courier, hunter, and prospector public routes drive the live economy, cargo, missions, and ships. | `src/balance/AGENTS.md` |
 | `src/careers/` | `src/careers/ladders/careerLadders.js` | Registered owners live in the registry as `careerOrigins`, `careerLadders`, and `liveCareerLadderBranches`. The hauler, hunter, and prospector FSM objects are not registered by themselves. | `src/careers/AGENTS.md` |
 | `src/characters/` | `src/characters/bellhopRules.js` | Pure rules for Bracket, Ravel, Rubric, Ruckus, Solstice, and Red Kite. | `src/characters/AGENTS.md` |
 | `src/chronicler/` | `src/systems/chronicler.js` | Evidence archive for `state.chronicler`. | `src/chronicler/AGENTS.md` |

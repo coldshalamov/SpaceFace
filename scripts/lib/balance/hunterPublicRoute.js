@@ -5,34 +5,34 @@
 // Travel/fight durations are data-grounded adapters (MISSION_TUNING.cruiseSpeedRef + EHP/DPS);
 // credit settlement always goes through registered missions + economy authorities.
 
-import { createSimulation } from '../core/sim.js';
-import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { hash32 } from '../core/rng.js';
-import { planGateScene } from '../data/gateControl.js';
-import { ENEMY_BY_ID } from '../data/enemies.js';
-import { STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
-import { MISSION_TUNING } from '../data/missions.js';
-import { NEW_GAME } from '../data/newGameDefaults.js';
-import { SECTORS } from '../data/sectors.js';
-import { WEAPONS } from '../data/weapons.js';
+import { createSimulation } from '../../../src/core/sim.js';
+import { scalarHitToDamagePacket } from '../../../src/combat/damage.js';
+import { hash32 } from '../../../src/core/rng.js';
+import { planGateScene } from '../../../src/data/gateControl.js';
+import { ENEMY_BY_ID } from '../../../src/data/enemies.js';
+import { STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../../../src/data/sectors.js';
+import { MISSION_TUNING } from '../../../src/data/missions.js';
+import { NEW_GAME } from '../../../src/data/newGameDefaults.js';
+import { SECTORS } from '../../../src/data/sectors.js';
+import { WEAPONS } from '../../../src/data/weapons.js';
 import {
   CAREER_ORIGIN_CONTRACTS,
   HUNTER_ORIGIN_CLEAN_GROSS_ENVELOPE_CR,
   ORIGIN_ROLE_KITS,
-} from '../careers/origins/careerOriginContracts.js';
-import { HUNTER_ORIGIN_REWARD } from '../careers/origins/hunterOriginData.js';
-import { careerOrigins as careerOriginsSystem } from '../careers/origins/careerOrigins.js';
-import { cargo as cargoSystem } from '../systems/cargo.js';
-import { economy as economySystem, SERVICE_PRICES } from '../systems/economy.js';
-import { factions as factionsSystem } from '../systems/factions.js';
-import { missions as missionsSystem } from '../systems/missions.js';
+} from '../../../src/careers/origins/careerOriginContracts.js';
+import { HUNTER_ORIGIN_REWARD } from '../../../src/careers/origins/hunterOriginData.js';
+import { careerOrigins as careerOriginsSystem } from '../../../src/careers/origins/careerOrigins.js';
+import { cargo as cargoSystem } from '../../../src/systems/cargo.js';
+import { economy as economySystem, SERVICE_PRICES } from '../../../src/systems/economy.js';
+import { factions as factionsSystem } from '../../../src/systems/factions.js';
+import { missions as missionsSystem } from '../../../src/systems/missions.js';
 import {
   ships as shipsSystem,
   makeShipEntitySpec,
   fittingsFromDefaultModules,
-} from '../systems/ships.js';
-import { save as saveSystem } from '../save/saveSystem.js';
-import { combat as combatSystem, makeEnemySpawnSpec } from '../systems/combat.js';
+} from '../../../src/systems/ships.js';
+import { save as saveSystem } from '../../../src/save/saveSystem.js';
+import { combat as combatSystem, makeEnemySpawnSpec } from '../../../src/systems/combat.js';
 
 export const HUNTER_PUBLIC_ROUTE_SCHEMA = 'spaceface.m3.hunterPublicRoute.v1';
 export const HUNTER_PUBLIC_ROUTE_SEED = 0xC0B0_B091;

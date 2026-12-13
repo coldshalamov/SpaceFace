@@ -4,7 +4,6 @@
   "toolingRoots": [
     "src/testing/",
     "src/contracts/",
-    "src/balance/",
     "src/observability/"
   ],
   "ratchetRoots": [

@@ -19,7 +19,7 @@ import {
   PELICAN_CLAIM_TOLERANCE_MIN,
   PELICAN_PRICE_CR,
   travelTimeS,
-} from '../src/balance/prospectorPublicRoute.js';
+} from '../scripts/lib/balance/prospectorPublicRoute.js';
 import { CAREER_ORIGIN_CONTRACTS } from '../src/careers/origins/careerOriginContracts.js';
 import { PROSPECTOR_REWARD } from '../src/careers/origins/prospectorOriginDefs.js';
 import { MISSION_TUNING } from '../src/data/missions.js';
@@ -195,7 +195,7 @@ test('Prospector public route is deterministic and contains no wallet/cargo/cloc
     restoreNondeterminism();
   }
 
-  const source = readFileSync(path.join(ROOT, 'src/balance/prospectorPublicRoute.js'), 'utf8');
+  const source = readFileSync(path.join(ROOT, 'scripts/lib/balance/prospectorPublicRoute.js'), 'utf8');
   assert.match(source, /ctx\.sim\.step\(d\)/, 'elapsed time must use the simulation registry');
   assert.match(source, /ctx\.cargo\.addCargo\(/, 'mining must use the registered cargo authority');
   assert.match(source, /ctx\.bus\.emit\('asteroid:destroyed'/,

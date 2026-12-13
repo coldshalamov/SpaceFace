@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { runCareerStrategy, assertCareerReceipt, reconcileReceipt } from '../src/balance/careerCohorts.js';
+import { runCareerStrategy, assertCareerReceipt, reconcileReceipt } from '../scripts/lib/balance/careerCohorts.js';
 
 // SF-106: at current HEAD a competent starter hauler earns a useful return through real terms —
 // live quotes, live executes, contract freight first, arbitrage as filler. The re-measure at

@@ -13,7 +13,7 @@ import {
   PROSPECTOR_PUBLIC_ROUTE_SCHEMA,
   CLAIMED_PELICAN_PURCHASE_MIN,
   PELICAN_PRICE_CR,
-} from '../src/balance/prospectorPublicRoute.js';
+} from './lib/balance/prospectorPublicRoute.js';
 
 blockNondeterminism();
 let report;

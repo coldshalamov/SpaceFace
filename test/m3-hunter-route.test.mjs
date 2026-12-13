@@ -15,7 +15,7 @@ import {
   HUNTER_PUBLIC_ROUTE_SCHEMA,
   HUNTER_PUBLIC_ROUTE_SEED,
   travelTimeS,
-} from '../src/balance/hunterPublicRoute.js';
+} from '../scripts/lib/balance/hunterPublicRoute.js';
 import {
   CAREER_ORIGIN_CONTRACTS,
   HUNTER_ORIGIN_CLEAN_GROSS_ENVELOPE_CR,
@@ -155,7 +155,7 @@ test('Hunter public route is deterministic and contains no wallet, clock, or ret
     restoreNondeterminism();
   }
 
-  const source = readFileSync(path.join(ROOT, 'src/balance/hunterPublicRoute.js'), 'utf8');
+  const source = readFileSync(path.join(ROOT, 'scripts/lib/balance/hunterPublicRoute.js'), 'utf8');
   assert.match(source, /ctx\.sim\.step\(d\)/, 'elapsed time must use the simulation registry');
   assert.match(source, /ctx\.combat\.onHit\(/, 'combat adapters must use the registered combat authority');
   assert.doesNotMatch(source, /state\.player\.credits\s*=/, 'route must not write the wallet');

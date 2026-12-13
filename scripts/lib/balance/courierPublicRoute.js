@@ -6,35 +6,35 @@
 // Independent of the Hunter public route. Credit settlement always goes through registered
 // missions + economy authorities — never direct wallet or cargo mutation.
 
-import { createSimulation } from '../core/sim.js';
-import { planGateScene } from '../data/gateControl.js';
-import { COMMODITIES } from '../data/commodities.js';
-import { MISSION_TUNING } from '../data/missions.js';
-import { NEW_GAME } from '../data/newGameDefaults.js';
-import { STATION_BY_ID, STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
-import { SECTORS } from '../data/sectors.js';
-import { SHIPS } from '../data/ships.js';
+import { createSimulation } from '../../../src/core/sim.js';
+import { planGateScene } from '../../../src/data/gateControl.js';
+import { COMMODITIES } from '../../../src/data/commodities.js';
+import { MISSION_TUNING } from '../../../src/data/missions.js';
+import { NEW_GAME } from '../../../src/data/newGameDefaults.js';
+import { STATION_BY_ID, STATION_SECTOR_BY_ID, SECTOR_BY_ID } from '../../../src/data/sectors.js';
+import { SECTORS } from '../../../src/data/sectors.js';
+import { SHIPS } from '../../../src/data/ships.js';
 import {
   HAULER_COMPLETION_REWARD,
   HAULER_FAIL_RETRY_COOLDOWN_S,
   HAULER_STEPS,
   haulerRewardMultiplier,
-} from '../careers/origins/haulerOriginData.js';
-import { HAULER_ROLE_HULL_DEF_ID } from '../careers/ladders/haulerLadderDefs.js';
-import { careerOrigins as careerOriginsSystem } from '../careers/origins/careerOrigins.js';
-import { cargo as cargoSystem } from '../systems/cargo.js';
-import { combat as combatSystem } from '../systems/combat.js';
-import { economy as economySystem, SERVICE_PRICES } from '../systems/economy.js';
-import { factions as factionsSystem } from '../systems/factions.js';
-import { missions as missionsSystem } from '../systems/missions.js';
+} from '../../../src/careers/origins/haulerOriginData.js';
+import { HAULER_ROLE_HULL_DEF_ID } from '../../../src/careers/ladders/haulerLadderDefs.js';
+import { careerOrigins as careerOriginsSystem } from '../../../src/careers/origins/careerOrigins.js';
+import { cargo as cargoSystem } from '../../../src/systems/cargo.js';
+import { combat as combatSystem } from '../../../src/systems/combat.js';
+import { economy as economySystem, SERVICE_PRICES } from '../../../src/systems/economy.js';
+import { factions as factionsSystem } from '../../../src/systems/factions.js';
+import { missions as missionsSystem } from '../../../src/systems/missions.js';
 import {
   ships as shipsSystem,
   makeShipEntitySpec,
   fittingsFromDefaultModules,
-} from '../systems/ships.js';
-import { world as worldSystem } from '../systems/world.js';
-import { save as saveSystem } from '../save/saveSystem.js';
-import { scalarHitToDamagePacket } from '../combat/damage.js';
+} from '../../../src/systems/ships.js';
+import { world as worldSystem } from '../../../src/systems/world.js';
+import { save as saveSystem } from '../../../src/save/saveSystem.js';
+import { scalarHitToDamagePacket } from '../../../src/combat/damage.js';
 
 export const COURIER_PUBLIC_ROUTE_SCHEMA = 'spaceface.m3.courierPublicRoute.v2';
 export const COURIER_PUBLIC_ROUTE_SEED = 0xC0B0_A091;

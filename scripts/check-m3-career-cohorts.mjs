@@ -21,7 +21,7 @@ import {
   runCareerCohorts,
   summarizeCohortReport,
   round1,
-} from '../src/balance/careerCohorts.js';
+} from './lib/balance/careerCohorts.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURE_DIR = join(ROOT, 'test', 'fixtures', 'm3-career-cohorts');

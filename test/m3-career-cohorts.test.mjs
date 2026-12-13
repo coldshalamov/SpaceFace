@@ -17,7 +17,7 @@ import {
   auditUnaffordableTravelDenial,
   blockNondeterminism,
   restoreNondeterminism,
-} from '../src/balance/careerCohorts.js';
+} from '../scripts/lib/balance/careerCohorts.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPORT = path.join(ROOT, 'test', 'fixtures', 'm3-career-cohorts', 'cohort-report.v2.json');

@@ -70,7 +70,7 @@ export const ORIGIN_PHYSICAL_IDENTITIES = Object.freeze({
 // A clean first-pass lethal route earns 2,100 cr including the 650 cr completion award.
 // Delivering the first mark alive instead adds 160 cr for the tow home.
 // Retries haircut below this amount. Timed travel/combat/repair viability is proven by
-// src/balance/hunterPublicRoute.js (npm run check:m3:hunter-route), not by settlement alone.
+// scripts/lib/balance/hunterPublicRoute.js (npm run check:m3:hunter-route), not by settlement alone.
 export const HUNTER_ORIGIN_CLEAN_GROSS_ENVELOPE_CR = 2100;
 
 const HUNTER_CONTRACTS = Object.freeze([

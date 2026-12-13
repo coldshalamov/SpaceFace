@@ -11,39 +11,39 @@
 // asteroid hp). Credit, cargo, depletion, market, and ship purchase always go through live
 // writers — never direct wallet/cargo/depletion mutation or manual simTime shortcuts.
 
-import { createSimulation } from '../core/sim.js';
-import { hash32, mulberry32 } from '../core/rng.js';
-import { planGateScene } from '../data/gateControl.js';
-import { ASTEROIDS } from '../data/mining.js';
-import { MODULES } from '../data/modules.js';
-import { MISSION_TUNING } from '../data/missions.js';
-import { NEW_GAME } from '../data/newGameDefaults.js';
-import { SECTOR_BY_ID } from '../data/sectors.js';
-import { SHIPS } from '../data/ships.js';
+import { createSimulation } from '../../../src/core/sim.js';
+import { hash32, mulberry32 } from '../../../src/core/rng.js';
+import { planGateScene } from '../../../src/data/gateControl.js';
+import { ASTEROIDS } from '../../../src/data/mining.js';
+import { MODULES } from '../../../src/data/modules.js';
+import { MISSION_TUNING } from '../../../src/data/missions.js';
+import { NEW_GAME } from '../../../src/data/newGameDefaults.js';
+import { SECTOR_BY_ID } from '../../../src/data/sectors.js';
+import { SHIPS } from '../../../src/data/ships.js';
 import {
   CAREER_ORIGIN_CONTRACTS,
   ORIGIN_ROLE_KITS,
-} from '../careers/origins/careerOriginContracts.js';
-import { PROSPECTOR_REWARD } from '../careers/origins/prospectorOriginDefs.js';
-import { PROSPECTOR_ROLE_HULL_DEF_ID } from '../careers/ladders/prospectorLadderDefs.js';
-import { careerOrigins as careerOriginsSystem } from '../careers/origins/careerOrigins.js';
-import { cargo as cargoSystem, slotFitFor } from '../systems/cargo.js';
-import { combat as combatSystem } from '../systems/combat.js';
-import { economy as economySystem, SERVICE_PRICES } from '../systems/economy.js';
+} from '../../../src/careers/origins/careerOriginContracts.js';
+import { PROSPECTOR_REWARD } from '../../../src/careers/origins/prospectorOriginDefs.js';
+import { PROSPECTOR_ROLE_HULL_DEF_ID } from '../../../src/careers/ladders/prospectorLadderDefs.js';
+import { careerOrigins as careerOriginsSystem } from '../../../src/careers/origins/careerOrigins.js';
+import { cargo as cargoSystem, slotFitFor } from '../../../src/systems/cargo.js';
+import { combat as combatSystem } from '../../../src/systems/combat.js';
+import { economy as economySystem, SERVICE_PRICES } from '../../../src/systems/economy.js';
 import {
   fieldDepletion as fieldDepletionSystem,
   fieldMemoryReadout,
-} from '../systems/fieldDepletion.js';
-import { factions as factionsSystem } from '../systems/factions.js';
-import { missions as missionsSystem } from '../systems/missions.js';
+} from '../../../src/systems/fieldDepletion.js';
+import { factions as factionsSystem } from '../../../src/systems/factions.js';
+import { missions as missionsSystem } from '../../../src/systems/missions.js';
 import {
   ships as shipsSystem,
   makeShipEntitySpec,
   fittingsFromDefaultModules,
-} from '../systems/ships.js';
-import { world as worldSystem } from '../systems/world.js';
-import { save as saveSystem } from '../save/saveSystem.js';
-import { scalarHitToDamagePacket } from '../combat/damage.js';
+} from '../../../src/systems/ships.js';
+import { world as worldSystem } from '../../../src/systems/world.js';
+import { save as saveSystem } from '../../../src/save/saveSystem.js';
+import { scalarHitToDamagePacket } from '../../../src/combat/damage.js';
 
 export const PROSPECTOR_PUBLIC_ROUTE_SCHEMA = 'spaceface.m3.prospectorPublicRoute.v1';
 export const PROSPECTOR_PUBLIC_ROUTE_SEED = 0xC0B0_C091;

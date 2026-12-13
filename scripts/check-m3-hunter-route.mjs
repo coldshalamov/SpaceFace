@@ -11,7 +11,7 @@ import {
   HUNTER_HEALTHY_CR_PER_MIN,
   HUNTER_HEALTHY_UPPER_CR_PER_MIN,
   HUNTER_PUBLIC_ROUTE_SCHEMA,
-} from '../src/balance/hunterPublicRoute.js';
+} from './lib/balance/hunterPublicRoute.js';
 import { HUNTER_ORIGIN_CLEAN_GROSS_ENVELOPE_CR } from '../src/careers/origins/careerOriginContracts.js';
 
 blockNondeterminism();

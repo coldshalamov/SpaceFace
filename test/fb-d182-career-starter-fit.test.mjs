@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { assessLoadoutViability } from '../src/balance/careerCohorts.js';
+import { assessLoadoutViability } from '../scripts/lib/balance/careerCohorts.js';
 import {
   ORIGIN_ROLE_KITS,
   careerStarterModuleIds,
