@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // check-b1-tether-teaching.mjs — B1 massline control truth + production reel event path.
 //
-// Proves:
+// Owner ruling 2026-12-13 (design/overhaul/00_RULINGS.md): F attaches the Rope and F again
+// lets go, with a small launch. There is no throw on F, no hold-to-reel on F and no release
+// window. This check proves:
 //   1. B1 entry copy does not teach G (combat computer / auto-fire).
-//   2. Cut follow-up listens for production tether:reel (never dead tether:reelMax).
-//   3. Follow-up fires once when tether:reel payload.after <= TETHER_REEL_MAX_WU (60).
-//   4. Loose reel ticks (after > 60) do not teach cut.
-//   5. B1 DONE still resolves on tether:released.
+//   2. The dead tether:reelMax event is never listened for or emitted.
+//   3. Rope entry uses the neutral rope verb on target acquire.
+//   4. The latch follow-up says press the Rope key again to let go — never hold/reel/throw.
+//   5. Driving the real onboarding system, tether:reel (loose or tight) teaches no throw line.
+//   6. The tight-reel completion gate still works and B1 DONE resolves on tether:released.
 //
 // Drives the real onboarding system over the event bus — no synthetic reelMax event.
 import assert from "node:assert/strict";
@@ -33,10 +36,11 @@ function ok(label) {
 assert.doesNotMatch(authoredSrc, /Latch it\. G\./, "B1 must not teach Latch it. G. (G is combat computer)");
 assert.doesNotMatch(authoredSrc, /tether:reelMax/, "B1 must not listen for dead tether:reelMax");
 assert.match(src, /'Rope it\.'/, "rope entry uses the neutral rope verb on target acquire");
-assert.match(src, /on:\s*'tether:reel'/, "rope cut follow-up is gated on production tether:reel");
-assert.match(src, /bus\.on\('tether:reel'/, "onboarding must subscribe to tether:reel");
-assert.match(src, /_onTetherReel/, "onboarding must gate reel follow-up via _onTetherReel");
-assert.match(src, /TETHER_REEL_MAX_WU\s*=\s*60/, "tight-reel threshold stays at 60 wu");
+assert.match(src, /on:\s*'tether:latched', line: 'Press the Rope key again to let go\.'/,
+  "the latch follow-up teaches the second press to let go");
+assert.match(src, /Press \$\{hold\} again to let go\./, "the taught key line names press-again-to-let-go");
+assert.doesNotMatch(authoredSrc, /Let go to throw/i, "the retired throw line is gone from onboarding");
+assert.doesNotMatch(authoredSrc, /Hold to reel in|hold to reel/i, "F no longer teaches hold-to-reel");
 assert.match(attachmentSrc, /bus\.emit\('tether:reel'/, "attachments.reel is the production tether:reel emitter");
 assert.doesNotMatch(attachmentSrc, /tether:reelMax/, "attachments must not emit tether:reelMax");
 ok("static B1 control + event contract");
@@ -81,6 +85,16 @@ function tutorialTexts(h) {
 }
 
 const h = makeHarness();
+h.state.simTime = 105;
+h.bus.emit("tether:latched", { targetId: "wreck", ownerId: "player" });
+assert.equal(h.state.onboarding.firedFollowups["rope:tether:latched"], true, "tether:latched must fire the let-go follow-up");
+assert.ok(tutorialTexts(h).some((t) => /Press (the Rope key|F) again to let go\./.test(t)),
+  `latch follow-up must teach the second press to let go: ${JSON.stringify(tutorialTexts(h))}`);
+assert.ok(!tutorialTexts(h).some((t) => /reel in|hold|throw/i.test(t)), "the latch follow-up never teaches reel or throw");
+assert.equal(tutorialTexts(h).filter((t) => /Press (the Rope key|F) again to let go\./.test(t)).length, 1,
+  "latch follow-up must fire exactly once");
+ok("latch follow-up says press again to let go, once");
+
 h.state.simTime = 110;
 h.bus.emit("tether:reel", {
   actorId: "player",
@@ -89,8 +103,8 @@ h.bus.emit("tether:reel", {
   before: 120,
   after: 90,
 });
-assert.equal(h.state.onboarding.firedFollowups["rope:tether:reel"], undefined, "after=90 > 60 must not fire the cut follow-up");
-assert.ok(!tutorialTexts(h).some((t) => /Let go to throw/i.test(t)), "loose reel must not emit the throw line");
+assert.equal(h.state.onboarding.firedFollowups["rope:tether:reel"], undefined, "after=90 > 60 must not fire the old cut follow-up");
+assert.ok(!tutorialTexts(h).some((t) => /Let go to throw/i.test(t)), "loose reel must never emit the throw line");
 
 h.state.simTime = 120;
 h.bus.emit("tether:reel", {
@@ -100,32 +114,15 @@ h.bus.emit("tether:reel", {
   before: 72,
   after: 58,
 });
-assert.equal(h.state.onboarding.firedFollowups["rope:tether:reel"], true, "after=58 <= 60 must fire the cut follow-up once");
-assert.ok(tutorialTexts(h).some((t) => t === "Let go to throw."), "tight reel must say the cut follow-up line");
-assert.equal(tutorialTexts(h).filter((t) => /Let go to throw/i.test(t)).length, 1, "cut follow-up must fire exactly once");
+assert.equal(h.state.onboarding.firedFollowups["rope:tether:reel"], undefined, "tight reel no longer teaches a throw follow-up");
+assert.ok(!tutorialTexts(h).some((t) => /Let go to throw/i.test(t)), "tight reel must never emit the throw line");
+assert.equal(h.state.onboarding.tetherReeled, true, "the tight-reel completion gate still records the reel");
+ok("tether:reel teaches no throw line at either length");
 
-h.state.simTime = 125;
-h.bus.emit("tether:reel", {
-  actorId: "player",
-  targetId: "wreck",
-  attachmentId: "att1",
-  before: 58,
-  after: 40,
-});
-assert.equal(tutorialTexts(h).filter((t) => /Let go to throw/i.test(t)).length, 1, "repeat tight reel must not re-fire cut follow-up");
-ok("tether:reel tight/loose gate + once-only");
-
-const h2 = makeHarness();
-h2.state.simTime = 105;
-h2.bus.emit("tether:latched", { targetId: "wreck" });
-assert.equal(h2.state.onboarding.firedFollowups["rope:tether:latched"], true, "tether:latched must fire the winch follow-up");
-assert.ok(tutorialTexts(h2).some((t) => /reel in/i.test(t)), "latch follow-up line must match authored BEATS table");
-h2.state.simTime = 120;
-h2.bus.emit("tether:reel", { actorId: "player", targetId: "wreck", attachmentId: "att1", before: 72, after: 58 });
-h2.state.simTime = 140;
-h2.bus.emit("tether:released", { targetId: "wreck" });
-assert.ok(h2.state.onboarding.beatDoneAt.rope != null, "rope DONE must still resolve on tether:released after a tight reel");
-ok("latch follow-up + release DONE preserved");
+h.state.simTime = 140;
+h.bus.emit("tether:released", { targetId: "wreck" });
+assert.ok(h.state.onboarding.beatDoneAt.rope != null, "rope DONE must still resolve on tether:released after a tight reel");
+ok("release DONE preserved");
 
 const h3 = makeHarness();
 h3.state.simTime = 130;
@@ -133,13 +130,14 @@ h3.bus.emit("tether:reel", {
   actorId: "player", targetId: "wreck", attachmentId: "att1",
   before: 80, after: 60,
 });
-assert.equal(h3.state.onboarding.firedFollowups["rope:tether:reel"], true, "after=60 must count as tight (<= TETHER_REEL_MAX_WU)");
+assert.equal(h3.state.onboarding.tetherReeled, true, "after=60 must count as tight (<= TETHER_REEL_MAX_WU)");
 ok("boundary after=60 is tight");
 
 const h4 = makeHarness();
 h4.bus.emit("tether:reel", { before: 100 });
 h4.bus.emit("tether:reel", { after: NaN });
-assert.equal(h4.state.onboarding.firedFollowups["rope:tether:reel"], undefined, "missing/NaN after must not fire cut follow-up");
+assert.notEqual(h4.state.onboarding.tetherReeled, true, "missing/NaN after must not record a reel");
+assert.ok(!tutorialTexts(h4).some((t) => /Let go to throw/i.test(t)), "invalid reel payload is a no-op");
 ok("invalid reel payload is a no-op");
 
 console.log("[check-b1-tether-teaching] PASS — " + sections + " sections green");
