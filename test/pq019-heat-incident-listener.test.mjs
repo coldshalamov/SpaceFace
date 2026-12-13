@@ -4,6 +4,7 @@
 // mutation path, exactly once — across duplicate deliveries, replays, and a save reload. No mission
 // writes heat, because the only door into heat is a receipt a mission cannot sign.
 
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -132,14 +133,14 @@ function shardDropsOf(run) {
 }
 
 function playerHit(run, target, damage) {
-  return run.combat.onHit({
+  return run.combat.onHit(createImpactHit({
     targetId: target.id,
     ownerId: run.player.id,
     damage,
     damageType: 'kinetic',
     pos: { x: target.pos.x, z: target.pos.z },
     weaponId: 'wpn_pulse_laser_s',
-  });
+  }));
 }
 
 function lethalPlayerHit(run, target) {
@@ -610,14 +611,14 @@ test('player provenance recomputes for a replacement player identity on the same
   });
   run.state.playerId = replacementPlayer.id;
   trader.data.encounter = { owner: 'replacement-player-control' };
-  run.combat.onHit({
+  run.combat.onHit(createImpactHit({
     targetId: trader.id,
     ownerId: replacementPlayer.id,
     damage: 1,
     damageType: 'kinetic',
     pos: { x: trader.pos.x, z: trader.pos.z },
     weaponId: 'wpn_pulse_laser_s',
-  });
+  }));
 
   assert.deepEqual(run.damageEvents.map((event) => event.targetHostileToPlayer), [false, true],
     'a new player identity recomputes truth instead of inheriting the prior player record');
@@ -655,14 +656,14 @@ test('non-player damage never seeds player legal or reward provenance', () => {
     startedTick: run.state.tick,
   }));
 
-  run.combat.onHit({
+  run.combat.onHit(createImpactHit({
     targetId: trader.id,
     ownerId: npc.id,
     damage: 1,
     damageType: 'kinetic',
     pos: { x: trader.pos.x, z: trader.pos.z },
     weaponId: 'wpn_pulse_laser_s',
-  });
+  }));
   trader.data.encounter = { owner: 'player-hostile-after-npc-hit' };
   playerHit(run, trader, 1);
 

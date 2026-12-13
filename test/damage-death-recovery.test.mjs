@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -131,14 +132,14 @@ test('live combat damage carries maxima required for truthful percentages', () =
     emit(event, payload) { events.push({ event, payload }); },
   };
   combat.init({ state, bus, helpers: {}, registry: { get() { return null; } } });
-  combat.onHit({
+  combat.onHit(createImpactHit({
     targetId: 1,
     ownerId: 9,
     damage: 4,
     damageType: 'kinetic',
     weaponId: 'wpn_autocannon_s',
     pos: { x: 0, z: 0 },
-  });
+  }));
   const damage = events.find((entry) => entry.event === 'combat:damage').payload;
   assert.equal(damage.after.shieldMax, 55);
   assert.equal(damage.after.armorMax, 30);

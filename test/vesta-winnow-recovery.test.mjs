@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { vestaWinnowRecoveryFixture } from './fixtures/vesta-winnow-recovery-native.mjs';
@@ -139,7 +140,7 @@ for (const reverse of [false,true]) test(`actual paired death owners conserve a 
     f.owner._setTrafficManifest(e,f.record,{finiteSource:'vesta_winnow_recovery',manifestId:`${b.id}:load`,freighterKey:b.carrierId,lotId:b.id,lines:[{commodityId:'cmdty_ore_copper',qty:4}],totalQty:4,totalValue:0});
     const aftermath=f.runtime.getSystem('aftermathWrecks');
     if(reverse){f.runtime.bus.off('entity:killed',aftermath._onKilled);f.runtime.bus.on('entity:killed',aftermath._onKilled);}
-    const result=f.runtime.getSystem('combat').onHit({targetId:e.id,ownerId:null,damage:100000,damageType:'kinetic',pos:{...e.pos}});
+    const result=f.runtime.getSystem('combat').onHit(createImpactHit({targetId:e.id,ownerId:null,damage:100000,damageType:'kinetic',pos:{...e.pos}}));
     assert.equal(result.ok,true);assert.ok(e.hull<=0);
     reconcileWinnowRecovery(f.owner);
     const facts=winnowRecoveryFacts(f.state,b.id);
@@ -426,7 +427,7 @@ test('carrier casualty preserves legal player recovery and one ordinary Forge sa
     const roster=s.entityList;s.entityList=roster.filter(x=>x!==e);
     reconcileWinnowRecovery(f.owner);s.entityList=roster;
     assert.equal(b.phase,'collect','residency absence is not a death');assert.equal(notices.length,0);
-    const killed=f.runtime.getSystem('combat').onHit({targetId:e.id,ownerId:null,damage:100000,damageType:'kinetic',pos:{...e.pos}});
+    const killed=f.runtime.getSystem('combat').onHit(createImpactHit({targetId:e.id,ownerId:null,damage:100000,damageType:'kinetic',pos:{...e.pos}}));
     assert.equal(killed.ok,true);assert.ok(e.hull<=0);
     reconcileWinnowRecovery(f.owner);reconcileWinnowRecovery(f.owner);
     assert.equal(b.phase,'carrier_lost');assert.equal(notices.length,1);

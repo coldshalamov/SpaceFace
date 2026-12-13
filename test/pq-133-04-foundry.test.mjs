@@ -1,5 +1,6 @@
 // PQ-133.04: public owner behavior, including executable shared-owner acceptance gaps.
 // A shared-owner test stays red until that owner is repaired; no skipped acceptance.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -214,15 +215,15 @@ test('Mirrorjaw materializes with real weapons and dies to Pulse hits through co
   noteSwarmPilotAction(h.state);
   let hits = 0;
   while (boss.alive && hits < 500) {
-    const applied = combat.onHit({ targetId: boss.id, ownerId: h.state.playerId,
-      damage: pulse.dmg, damageType: pulse.damageType, weaponId: pulse.id, pos: boss.pos });
+    const applied = combat.onHit(createImpactHit({ targetId: boss.id, ownerId: h.state.playerId,
+      damage: pulse.dmg, damageType: pulse.damageType, weaponId: pulse.id, pos: boss.pos }));
     assert.equal(applied.ok, true);
     hits++;
   }
   assert.equal(boss.alive, false, `${hits} legal pulse hits must kill`);
   t.diagnostic(`Mirrorjaw killed by ${hits} canonical Pulse damage hits at level 4; no aimed-route claim`);
-  combat.onHit({ targetId: boss.id, ownerId: h.state.playerId, damage: pulse.dmg,
-    damageType: pulse.damageType, weaponId: pulse.id, pos: boss.pos });
+  combat.onHit(createImpactHit({ targetId: boss.id, ownerId: h.state.playerId, damage: pulse.dmg,
+    damageType: pulse.damageType, weaponId: pulse.id, pos: boss.pos }));
   assert.equal(h.events.filter(e => e.name === 'entity:killed' && e.payload.id === boss.id).length, 1);
   h.bus.emit('entity:destroyed', { id: boss.id });
   assert.equal(h.budget.current(), 0);
@@ -248,8 +249,8 @@ test('ten wave schedules materialize under the unchanged cap and cleanup waits f
       if (wave === 10) assert.ok(cohort.some(e => e.data.lootTableId === BOSS));
       noteSwarmPilotAction(h.state);
       for (const entity of cohort) {
-        combat.onHit({ targetId: entity.id, ownerId: h.state.playerId, damage: 100000,
-          damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s', pos: entity.pos });
+        combat.onHit(createImpactHit({ targetId: entity.id, ownerId: h.state.playerId, damage: 100000,
+          damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s', pos: entity.pos }));
         assert.equal(entity.alive, false);
         h.bus.emit('entity:destroyed', { id: entity.id });
       }

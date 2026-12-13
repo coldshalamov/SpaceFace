@@ -37,6 +37,7 @@
 // Nothing prints after GATE_16_7_MS.
 
 // The player-save drawer stays shut: this probe must never mount the real shared store.
+import { createImpactHit } from '../src/combat/damage.js';
 process.env.SPACEFACE_PLAYER_STORE_DIR = '';
 
 const ARENA_ID = 'helios_core';
@@ -260,14 +261,14 @@ async function measureWaveCell({ seed, wave }) {
       // Empty wave 1 through the real damage owner; entity:destroyed releases the reservations
       // (the foundry test's own kill path, test/pq-133-04-foundry.test.mjs:243-248).
       for (const entity of cohortHostiles(state)) {
-        combatSys.onHit({
+        combatSys.onHit(createImpactHit({
           targetId: entity.id,
           ownerId: state.playerId,
           damage: 100000,
           damageType: 'kinetic',
           weaponId: 'wpn_pulse_laser_s',
           pos: entity.pos,
-        });
+        }));
         bus.emit('entity:destroyed', { id: entity.id });
       }
 

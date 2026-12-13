@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
@@ -118,7 +119,7 @@ test('an actual combat loss fails the active rescue through its guarded mission 
     const m = rt.state.missions.active.find((m) => m.params?.mercyIncidentId);
     assert.ok(m);
     const player = rt.state.entities.get(rt.state.playerId);
-    const result = rt.getSystem('combat').onHit({ targetId: player.id, ownerId: null, damage: 1000000, damageType: 'kinetic', pos: player.pos });
+    const result = rt.getSystem('combat').onHit(createImpactHit({ targetId: player.id, ownerId: null, damage: 1000000, damageType: 'kinetic', pos: player.pos }));
     assert.equal(result.ok, true); assert.equal(player.alive, false);
     rt.step(1 / 60);
     assert.equal(rt.state.missions.active.some((row) => row.id === m.id), false);
@@ -141,12 +142,12 @@ test('tagged authored props use normal Massline eligibility, damage and environm
     rt.step(1 / 60);
     assert.ok(e.vel.x > beforeVelocity, 'the force must move the native prop');
     const hull = e.hull;
-    const hit = rt.getSystem('combat').onHit({ targetId: e.id, ownerId: rt.state.playerId, damage: 2, damageType: 'kinetic', pos: e.pos });
+    const hit = rt.getSystem('combat').onHit(createImpactHit({ targetId: e.id, ownerId: rt.state.playerId, damage: 2, damageType: 'kinetic', pos: e.pos }));
     assert.equal(hit.ok, true, JSON.stringify(hit));
     assert.ok(e.hull < hull);
     const decoration = rt.spawn({ type: 'fx', ttl: Infinity, pos: { x: 600, z: 600 }, radius: 3, mass: 4, hull: 40, hullMax: 40, physicsBody: { dynamic: true, radius: 3, mass: 4 } });
     assert.equal(isEnvironmentalBody(decoration), false);
-    const denied = rt.getSystem('combat').onHit({ targetId: decoration.id, ownerId: rt.state.playerId, damage: 2, damageType: 'kinetic', pos: decoration.pos });
+    const denied = rt.getSystem('combat').onHit(createImpactHit({ targetId: decoration.id, ownerId: rt.state.playerId, damage: 2, damageType: 'kinetic', pos: decoration.pos }));
     assert.equal(denied.ok, false);
     assert.equal(decoration.hull, 40);
   } finally { rt.dispose(); }

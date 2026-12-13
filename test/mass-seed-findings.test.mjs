@@ -10,6 +10,7 @@
  *
  * Harness mirrors the base suite (massSeed → combat → tetherGameplay, production update order).
  */
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -81,9 +82,9 @@ test('FINDING-01: mid-collapse kill must not re-emit collapse nor flip seed_expi
   assert.equal(named(t, 'massSeed:collapsing').at(-1).p.reason, MASS_SEED_CUT_REASONS.expired, 'collapse began as an expiry');
 
   // A hostile shot lands DURING the 0.45s collapse beat (reachable: the seed is still damageable).
-  t.bus.emit('projectile:hit', {
+  t.bus.emit('projectile:hit', createImpactHit({
     targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic', pos: { x: 438, z: 0 }, penetration: 1,
-  });
+  }));
   assert(runUntil(t, () => t.state.massSeed.phase === 'idle', 40), 'seed leaves the field');
 
   // CORRECT behavior (fails today): the seed expired, so its demise stays an expiry.

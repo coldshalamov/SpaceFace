@@ -1,6 +1,7 @@
 // Optional bounded diagnostic, never part of the default test/CI command.
 // Initial combat clearance and player placement are scenario setup, not combat/arrival proof.
 // Afterwards only ordinary DOM controls move the player; no cargo/carrier pose edits.
+import { createImpactHit } from '../../src/combat/damage.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
@@ -22,7 +23,7 @@ try{
  else{
   const original=f.pods.reduce((a,b)=>a.pos.x<b.pos.x?a:b);sourceId=original.data.vestaWinnowPod.podId;
   // Combat-owner scenario clearance, not a claim that the keyboard pilot fought this encounter.
-  for(const {e} of f.cast.filter(c=>c.role==='raider'))runtime.getSystem('combat').onHit({targetId:e.id,ownerId:s.playerId,damage:100000,damageType:'kinetic',pos:{...e.pos}});
+  for(const {e} of f.cast.filter(c=>c.role==='raider'))runtime.getSystem('combat').onHit(createImpactHit({targetId:e.id,ownerId:s.playerId,damage:100000,damageType:'kinetic',pos:{...e.pos}}));
   world.relocatePlayerInSector({x:original.pos.x-100,z:original.pos.z,heading:Math.PI},{reason:'vesta-initial-player'});
  }
  const carrier=()=>s.entityList.find(e=>e.alive&&e.data?.namedLaneContactId==='lane_tann_slag_carrier');

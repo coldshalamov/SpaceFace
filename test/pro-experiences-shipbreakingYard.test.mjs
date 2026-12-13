@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
@@ -304,7 +305,7 @@ test('real combat damage lowers intact value and a wreck with a lost module stil
   const h = await fixture();
   try {
     okay(h.accept()); const engine = h.body(), cargo = h.body('cargo');
-    const hit = h.sim.registry.get('combat').onHit({ targetId: engine.id, ownerId: h.player.id, damage: 32, damageType: 'kinetic', pos: engine.pos, origin: { kind: 'weapon', id: 'fixture-impact' } });
+    const hit = h.sim.registry.get('combat').onHit(createImpactHit({ targetId: engine.id, ownerId: h.player.id, damage: 32, damageType: 'kinetic', pos: engine.pos, origin: { kind: 'weapon', id: 'fixture-impact' } }));
     okay(hit); h.tick(); assert.ok(h.job().modules.engine.condition < 1);
     h.owner.physics.damage(h.job(), 'cargo', cargo.hullMax * 2, 'fixture-lost-cargo'); h.tick(2);
     assert.equal(h.job().modules.cargo.status, 'lost');

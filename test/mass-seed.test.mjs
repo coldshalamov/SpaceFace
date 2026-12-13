@@ -29,6 +29,7 @@
  *   19 regression: acquirable at the lock point under an ACTIVE spatial hash (the static layer
  *      caches positions by version and would orphan a kinematic seed at its spawn point)
  */
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
@@ -449,20 +450,20 @@ test('destruction: projectile:hit kills the seed → seed_destroyed cut, joint g
     // Declared own-team policy (mine parity): the player's OWN guns cannot kill their own seed —
     // routeDamage rejects same-team fire. Counterplay is hostile fire or stray blasts.
     const seedBefore = seedEntity(t);
-    t.bus.emit('projectile:hit', {
+    t.bus.emit('projectile:hit', createImpactHit({
       targetId: seedId, ownerId: t.player.id, damage: 999, damageType: 'kinetic',
       pos: { x: 438, z: 0 }, penetration: 1,
-    });
+    }));
     t.sim.step();
     assert.equal(seedBefore.alive, true, 'own-team fire is rejected (friendly-fire gate, mine parity)');
     assert.equal(seedBefore.hull, seedBefore.hullMax, 'own-team fire deals no damage');
     assert.equal(t.state.massSeed.phase, 'active', 'seed still anchored after own-team hit');
 
     // Ordinary hostile weapons route: projectile:hit → combat.onHit → routeDamage → kill.
-    t.bus.emit('projectile:hit', {
+    t.bus.emit('projectile:hit', createImpactHit({
       targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic',
       pos: { x: 438, z: 0 }, penetration: 1,
-    });
+    }));
     assert(runUntil(t, () => t.state.massSeed.phase === 'idle', 10), 'destroy detected next tick');
     assert(eventsNamed(t, 'entity:killed').length >= 1, 'combat kernel reported the kill');
     assert.equal(eventsNamed(t, 'massSeed:destroyed').length, 1);
@@ -489,10 +490,10 @@ test('destruction: projectile:hit kills the seed → seed_destroyed cut, joint g
     });
     runUntil(t2, () => t2.state.tick >= 20, 30);
     assert.equal(t2.state.massSeed.phase, 'travel');
-    t2.bus.emit('projectile:hit', {
+    t2.bus.emit('projectile:hit', createImpactHit({
       targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic',
       pos: { x: 100, z: 0 }, penetration: 1,
-    });
+    }));
     assert(runUntil(t2, () => t2.state.massSeed.phase === 'idle', 10), 'travel destroy detected');
     assert.equal(eventsNamed(t2, 'massSeed:destroyed').length, 1);
     assert.equal(eventsNamed(t2, 'massSeed:tetherCut').length, 0, 'no tether existed to cut');
@@ -520,9 +521,9 @@ test('target clearing: dead seed drops out of the mirror, the receipt, and futur
       type: 'ship', team: 1, pos: { x: 4000, z: 4000 }, radius: 12, collides: true,
       hull: 100, hullMax: 100, data: { combatProfileId: 'combat_profile_standard_ship' },
     });
-    t.bus.emit('projectile:hit', {
+    t.bus.emit('projectile:hit', createImpactHit({
       targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic', pos: { x: 438, z: 0 },
-    });
+    }));
     assert(runUntil(t, () => t.state.massSeed.phase === 'idle', 10), 'seed destroyed');
     for (let i = 0; i < 10; i++) t.sim.step();
 
@@ -562,9 +563,9 @@ test('no ghosts: after expiry AND after destruction, zero active records, zero j
           type: 'ship', team: 1, pos: { x: 420, z: 20 }, radius: 12, collides: true,
           hull: 100, hullMax: 100, data: { combatProfileId: 'combat_profile_standard_ship' },
         });
-        t.bus.emit('projectile:hit', {
+        t.bus.emit('projectile:hit', createImpactHit({
           targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic', pos: { x: 438, z: 0 },
-        });
+        }));
       }
       assert(runUntil(t, () => t.state.massSeed.phase === 'idle', TICKS.anchor + TICKS.collapse + 30), `${mode} completes`);
       for (let i = 0; i < 30; i++) t.sim.step(); // physics reconcile passes after the loss

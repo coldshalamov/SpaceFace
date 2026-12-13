@@ -798,9 +798,9 @@ export const combat = {
     }
   },
 
-  // The live producers carry packets. Older probes call this port directly with
-  // an amount. Normalize those at entry so they obey the same combat rules.
   onHit(hit) {
+    let authoredPacket = hit.damagePacket || hit.packet;
+    if (!authoredPacket?.channels) throw new TypeError('projectile:hit requires a damage packet');
     const { targetId, ownerId, damageType, pos, weaponId, origin } = hit;
     if (targetId === this.state.playerId && this.playerIsDockProtected()) {
       return { ok: false, reason: 'target_docked', targetId, attackerId: ownerId == null ? null : ownerId };
@@ -811,7 +811,6 @@ export const combat = {
     }
     markDirty(this.state, targetId, DIRTY.COMBAT);
     if (ownerId != null) markDirty(this.state, ownerId, DIRTY.COMBAT);
-    let authoredPacket = hit.damagePacket || hit.packet || scalarHitToDamagePacket(hit);
     // This demolition cast is physical wreckage; gun damage still belongs to the kernel.
     if (['wreck', 'asteroid'].includes(target?.type) && Number.isInteger(target.data?.battlefieldSlot)
       && this.state.missions?.active?.some(m => m.status === 'active'

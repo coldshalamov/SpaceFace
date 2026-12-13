@@ -271,10 +271,11 @@ async function main() {
   console.log('  shot  .devshots/law-arena-dressing/cinder.png');
 
   // Kill the chain tug: the dressing releases with the hull through the real damage path.
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    const { createImpactHit } = await import('./src/combat/damage.js');
     const e = window.__lawBoss;
     const st = window.SF.state;
-    window.SF.bus.emit('projectile:hit', {
+    window.SF.bus.emit('projectile:hit', createImpactHit({
       targetId: e.id,
       ownerId: st.playerId,
       damage: (e.hull || 0) + (e.shield || 0) + (e.armorHp || 0) + 9999,
@@ -283,7 +284,7 @@ async function main() {
       approach: { x: 1, z: 0 },
       normal: { x: -1, z: 0 },
       weaponId: 'wpn_concussion_cannon_m',
-    });
+    }));
   });
   const dressingGone = await page.waitForFunction(() => {
     const e = window.__lawBoss;

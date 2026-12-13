@@ -2,6 +2,7 @@
 // same-team hull before intersection, so a player beam passed straight through a neutral team-0
 // civilian or station that a bolt hits (law handles the consequence). The damage authority's
 // friendly-fire rule now decides for both; the shooter's own devices stay protected.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -66,10 +67,10 @@ test('a player beam hits a neutral team-0 civilian the way a bolt does', () => {
   const civilian = target(env, 180, { team: 0, factionId: 'faction_civilian' });
 
   // The bolt path: the damage router's verdict on the identical shooter/target pair.
-  const bolt = env.combatHost.onHit({
+  const bolt = env.combatHost.onHit(createImpactHit({
     targetId: civilian.id, ownerId: env.state.playerId, damage: 5, damageType: 'energy',
     pos: { x: civilian.pos.x, z: civilian.pos.z }, weaponId: 'wpn_pulse_laser_s',
-  });
+  }));
   assert.equal(bolt.ok, true, 'a bolt is admitted onto the neutral civilian');
   const afterBolt = civilian.hull;
 

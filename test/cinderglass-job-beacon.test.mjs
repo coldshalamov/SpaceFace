@@ -1,5 +1,6 @@
 // Real native originals, public feature commands and full save owner. No hidden pose,
 // presentation acknowledgement, wallet grant or replacement pod is used for beacon replies.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { candidateScene } from './cinderglass-job-fixture.mjs';
@@ -20,8 +21,8 @@ async function releasedBeforeAdmission() {
   assert.equal(tune(t).ok, false, 'carried freight retains its scanner/stealth contract');
   const pirate = t.sim.spawn(makeShipEntitySpec('ship_wasp', { team: 1, factionId: 'faction_pirate', pos: { x: 0, z: 0 } }));
   const latch = t.body('latchId');
-  assert.equal(t.sim.registry.get('combat').onHit({ targetId: latch.id, ownerId: pirate.id,
-    damage: 80, damageType: 'kinetic', pos: latch.pos }).ok, true);
+  assert.equal(t.sim.registry.get('combat').onHit(createImpactHit({ targetId: latch.id, ownerId: pirate.id,
+    damage: 80, damageType: 'kinetic', pos: latch.pos })).ok, true);
   t.step(2);
   assert.equal(t.cg().phase, 'recovery'); assert.equal(t.cg().custody, 'released');
   assert.equal(t.cg().cohortAdmitted, false);
@@ -97,8 +98,8 @@ test('Continue preserves last-received knowledge and fresh Tune rejects old live
     assert.equal(tune(t).ok, false, 'missing native readiness cannot manufacture a fix');
     assert.deepEqual(t.cg().beaconFix, current);
     rec.body.setEnabled(true);
-    t.sim.registry.get('combat').onHit({ targetId: id, ownerId: t.player.id,
-      damage: 500, damageType: 'kinetic', pos: pod.pos });
+    t.sim.registry.get('combat').onHit(createImpactHit({ targetId: id, ownerId: t.player.id,
+      damage: 500, damageType: 'kinetic', pos: pod.pos }));
     assert.ok(pod.alive === false || pod.hull <= 0);
     assert.equal(tune(t).ok, false, 'a dead original cannot answer');
   } finally { t.sim.dispose(); }

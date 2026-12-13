@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
@@ -44,7 +45,7 @@ function launch({ runs, stake, scored = false, legacyRaw = null, adventure = fal
 
 function hitLoss(h) {
   h.player.shield = 100; h.player.shieldMax = 100;
-  const hit = h.runtime.getSystem('combat').onHit({ targetId: h.player.id, ownerId: 999, damage: 20, damageType: 'kinetic', pos: { x: 0, z: 0 } });
+  const hit = h.runtime.getSystem('combat').onHit(createImpactHit({ targetId: h.player.id, ownerId: 999, damage: 20, damageType: 'kinetic', pos: { x: 0, z: 0 } }));
   assert.equal(hit.ok, true);
   return 100 - h.player.shield;
 }
@@ -61,7 +62,7 @@ test('the real launch carries settled profile history into the round damage ramp
     try {
       h.state.run.wave = 1;
       h.player.shield = 100; h.player.shieldMax = 100;
-      const hit = h.runtime.getSystem('combat').onHit({ targetId: h.player.id, ownerId: 999, damage: 20, damageType: 'kinetic', pos: { x: 0, z: 0 } });
+      const hit = h.runtime.getSystem('combat').onHit(createImpactHit({ targetId: h.player.id, ownerId: 999, damage: 20, damageType: 'kinetic', pos: { x: 0, z: 0 } }));
       assert.equal(hit.ok, true);
       losses.push(100 - h.player.shield);
       for (let wave = 1; wave <= 5; wave++) {

@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -43,10 +44,10 @@ function mine(host, target, dps) {
 }
 
 function shoot(host, target, damage) {
-  host.withFeatures(() => host.bus.emit('projectile:hit', {
+  host.withFeatures(() => host.bus.emit('projectile:hit', createImpactHit({
     targetId: target.id, ownerId: host.player.id,
     damage, damageType: 'kinetic', pos: { ...target.pos },
-  }));
+  })));
 }
 
 test('destroying the live breaking plate shuts down the intake once and keeps it off', async () => {

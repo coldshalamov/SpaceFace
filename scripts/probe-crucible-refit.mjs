@@ -97,17 +97,18 @@ for (let guard = 0; guard < 60; guard++) {
   const phase = await page.evaluate(() => window.SF.state.run.phase);
   if (phase === 'draft' || phase === 'ended') break;
   if (phase === 'active') {
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
+      const { createImpactHit } = await import('./src/combat/damage.js');
       const st = window.SF.state;
       const targets = st.entityList.filter((e) => e.alive && e.data && e.data.runCohort === 'survival'
         && ['ship', 'drone', 'mine', 'station', 'massSeed', 'payload'].includes(e.type));
       for (const t of targets) {
-        window.SF.bus.emit('projectile:hit', {
+        window.SF.bus.emit('projectile:hit', createImpactHit({
           targetId: t.id, ownerId: st.playerId,
           damage: (t.hull || 0) + (t.shield || 0) + (t.armorHp || 0) + 9999, damageType: 'kinetic',
           pos: { x: t.pos.x, z: t.pos.z }, approach: { x: 1, z: 0 }, normal: { x: -1, z: 0 },
           weaponId: 'wpn_concussion_cannon_m',
-        });
+        }));
       }
     });
   }
@@ -147,12 +148,13 @@ const before = await page.evaluate(() => {
 console.log('BEFORE:', JSON.stringify(before, null, 1));
 
 // RESULTS: kill the player through the real route and read the defeat plate.
-await page.evaluate(() => {
+await page.evaluate(async () => {
+  const { createImpactHit } = await import('./src/combat/damage.js');
   const st = window.SF.state;
   const killer = st.entityList.find((e) => e.alive && e.data && e.data.runCohort === 'survival'
     && ['ship', 'drone', 'mine', 'station', 'massSeed', 'payload'].includes(e.type));
   const player = st.entities.get(st.playerId);
-  window.SF.bus.emit('projectile:hit', {
+  window.SF.bus.emit('projectile:hit', createImpactHit({
     targetId: st.playerId,
     ownerId: killer ? killer.id : null,
     damage: (player.hull || 100) + (player.shield || 0) + (player.armorHp || 0) + 9999,
@@ -160,7 +162,7 @@ await page.evaluate(() => {
     pos: { x: player.pos.x, z: player.pos.z },
     approach: { x: 1, z: 0 }, normal: { x: -1, z: 0 },
     weaponId: 'wpn_autocannon_m',
-  });
+  }));
 });
 await page.waitForFunction(
   () => window.SF.ctx.screenManager.top() === 'crucibleResults',

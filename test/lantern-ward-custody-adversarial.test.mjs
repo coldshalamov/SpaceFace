@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
@@ -123,8 +124,8 @@ test('real player hand-off clears the crew clamp even with damaged lamp or missi
       const lamp = h.actor('lamp'), generation = lamp.occupantGeneration;
       const combatOwner = h.sim.registry.get('combat'), attachments = combatOwner.kernel.attachments;
       const target = interruption === 'damaged_lamp' ? lamp : h.actor('tug');
-      assert.equal(combatOwner.onHit({ targetId: target.id, ownerId: h.player.id,
-        damage: interruption === 'damaged_lamp' ? 65 : 10000, damageType: 'kinetic', pos: { ...target.pos } }).ok, true);
+      assert.equal(combatOwner.onHit(createImpactHit({ targetId: target.id, ownerId: h.player.id,
+        damage: interruption === 'damaged_lamp' ? 65 : 10000, damageType: 'kinetic', pos: { ...target.pos } })).ok, true);
       const line = attachments.create({ defId: 'tether_standard', ownerId: h.player.id, targetId: lamp.id,
         sourceWorld: { ...h.player.pos, y: 0 }, targetWorld: { ...lamp.pos, y: 0 } });
       assert.equal(line.ok, true, line.reason); h.run(2);
@@ -178,8 +179,8 @@ test('destroyed original stays absent across sector departure and the production
     assert.equal(lamp.data.lanternWardSerial, SERIAL);
     const credits = h.state.player.credits, errors = [];
     h.runtime.bus.on('save:error', event => errors.push(event));
-    assert.equal(combatOwner.onHit({ targetId: lamp.id, ownerId: h.state.playerId,
-      damage: 10000, damageType: 'kinetic', pos: { ...lamp.pos } }).ok, true);
+    assert.equal(combatOwner.onHit(createImpactHit({ targetId: lamp.id, ownerId: h.state.playerId,
+      damage: 10000, damageType: 'kinetic', pos: { ...lamp.pos } })).ok, true);
     h.run(3);
     assert.equal(h.actor('lamp'), undefined);
     assert.equal(h.state.world.records.byId[IDS.lamp]?.outcome, 'destroyed');
@@ -251,8 +252,8 @@ test('a real market purchase repairs the same damaged lamp and settles the real 
       { tick: h.state.tick, tag: 'native_fixture_physical_cut_clearance' });
     for (let i = 0; i < 12000 && owner.lanternWardStatus().phase !== 'connect'; i++) h.runtime.step(DT);
     assert.equal(owner.lanternWardStatus().phase, 'connect', JSON.stringify(owner.lanternWardStatus()));
-    assert.equal(combatOwner.onHit({ targetId: lamp.id, ownerId: h.state.playerId,
-      damage: 65, damageType: 'kinetic', pos: { ...lamp.pos } }).ok, true);
+    assert.equal(combatOwner.onHit(createImpactHit({ targetId: lamp.id, ownerId: h.state.playerId,
+      damage: 65, damageType: 'kinetic', pos: { ...lamp.pos } })).ok, true);
     h.run(2); assert.equal(owner.lanternWardStatus().phase, 'damaged');
     // Attend at repair time. An initial placement is not a promise to remain beside a
     // working route throughout transit; this fixture does not automate ordinary flight.

@@ -7,6 +7,7 @@
 // same `projectile:hit` event the physics owner emits in game, with the target chosen by
 // the projectile's actual overlap along its flight, into the real combat hit consumer; the
 // D1 sweep test below runs the REAL physics projectile sweep end to end.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -246,11 +247,11 @@ test('a torn boss plate blocks a real enemy shot, then throws with player credit
       else if (DIST(bullet.pos, h.player.pos) < (h.player.radius || 10) + bullet.radius) struck = 'player';
     }
     assert.equal(struck, 'plate', 'the bullet meets the orbiting plate before the ship');
-    h.bus.emit('projectile:hit', {
+    h.bus.emit('projectile:hit', createImpactHit({
       projectileId: bullet.id, targetId: plate.id, ownerId: enemy.id,
       damage: 12, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s',
       pos: { ...plate.pos },
-    });
+    }));
     // D1/D2 fix: the orbiting plate is a damageable blocking body — it sheds hull to the
     // hit (boss plates keep their 240), the player behind it is untouched, and the plate
     // stays in the hold while it has hull left.
@@ -382,11 +383,11 @@ test('D2: repeated hits shatter an orbiting seam plate, burst chips, then the ne
   const chipsBefore = h.state.entityList.filter((e) => e.data?.label === 'Plate Shards').length;
   let guard = 0;
   while (seam.alive !== false && guard++ < 40) {
-    h.bus.emit('projectile:hit', {
+    h.bus.emit('projectile:hit', createImpactHit({
       projectileId: 990000 + guard, targetId: seam.id, ownerId: enemyId,
       damage: 9, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s',
       pos: { ...seam.pos },
-    });
+    }));
     h.step();
   }
   assert.equal(seam.alive, false, 'the plate shatters when its hull runs out');
@@ -396,11 +397,11 @@ test('D2: repeated hits shatter an orbiting seam plate, burst chips, then the ne
   assert.ok(h.state.entityList.filter((e) => e.data?.label === 'Plate Shards').length > chipsBefore);
 
   const hullBefore = h.player.hull;
-  h.bus.emit('projectile:hit', {
+  h.bus.emit('projectile:hit', createImpactHit({
     projectileId: 990099, targetId: h.player.id, ownerId: enemyId,
     damage: 9, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s',
     pos: { ...h.player.pos },
-  });
+  }));
   assert.ok(h.player.hull < hullBefore, 'with the plate gone, the next shot reaches the pilot hull');
 });
 
@@ -566,11 +567,11 @@ function gunKill(h, victimPos, mass, hull) {
   h.reseat();
   let shotNo = 0;
   const shoot = (damage) => {
-    h.bus.emit('projectile:hit', {
+    h.bus.emit('projectile:hit', createImpactHit({
       projectileId: 880000 + (shotNo++) * 131 + victim.id, targetId: victim.id,
       ownerId: h.player.id, damage, damageType: 'kinetic', weaponId: 'wpn_pulse_laser_s',
       pos: { ...victim.pos },
-    });
+    }));
     h.step();
   };
   // Ordinary finishing blows (each under half the hull, cumulative depth never overkill):

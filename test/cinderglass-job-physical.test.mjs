@@ -1,4 +1,5 @@
 // Isolated native-owner fixtures. They initialize actors/operation; not ordinary player-route proof.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
@@ -93,7 +94,7 @@ test('actual projectile damage reaches external hull60 once; tick does not heal 
   const t = await scene();
   const c = t.sim.registry.get('combat');
   const initialCarrierHull = t.carrier.hull;
-  const first = c.onHit({ targetId: t.latch.id, ownerId: t.player.id, damage: 23, damageType: 'kinetic', pos: t.latch.pos });
+  const first = c.onHit(createImpactHit({ targetId: t.latch.id, ownerId: t.player.id, damage: 23, damageType: 'kinetic', pos: t.latch.pos }));
   assert.equal(first.ok, true, first.reason);
   assert.ok(t.latch.hull < CINDERGLASS_JOB_LATCH_HULL);
   const after = t.latch.hull;
@@ -101,12 +102,12 @@ test('actual projectile damage reaches external hull60 once; tick does not heal 
   assert.equal(t.latch.hull, after, 'no per-tick health writer');
   const killed = [];
   t.state.bus?.on?.('entity:death', e => killed.push(e));
-  c.onHit({ targetId: t.latch.id, ownerId: t.player.id, damage: 80, damageType: 'kinetic', pos: t.latch.pos });
+  c.onHit(createImpactHit({ targetId: t.latch.id, ownerId: t.player.id, damage: 80, damageType: 'kinetic', pos: t.latch.pos }));
   assert.equal(t.latch.alive, false);
   assert.equal(t.carrier.hull, initialCarrierHull, 'physical latch is separate from the transport hull');
   t.step(2);
   assert.equal(t.attachments.get(t.st.entities.latchMountId).state, 'broken');
-  const podHit = c.onHit({ targetId: t.pod.id, ownerId: t.player.id, damage: 25, damageType: 'kinetic', pos: t.pod.pos });
+  const podHit = c.onHit(createImpactHit({ targetId: t.pod.id, ownerId: t.player.id, damage: 25, damageType: 'kinetic', pos: t.pod.pos }));
   assert.equal(podHit.ok, true, podHit.reason);
   assert.ok(t.pod.hull < t.pod.hullMax, 'same original has canonical finite prize damage');
   // Root exact-occupant death handler cuts the carrier's pod clamp; this fixture does not claim

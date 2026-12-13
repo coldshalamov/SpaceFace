@@ -1196,6 +1196,11 @@ export function normalizeDamagePacket(packet = {}, channelOrder = ['kinetic', 't
   };
 }
 
+// Author the event and its channel breakdown from the same contact at the producer.
+export function createImpactHit(fields) {
+  return { ...fields, damagePacket: scalarHitToDamagePacket(fields) };
+}
+
 export function scalarHitToDamagePacket({ damage = 0, damageType = 'kinetic', pos = null, approach = null, normal = null, penetration = 0, impulse = null, tumbleTorque = 0, heat = 0, statuses = [], source = null, subsystemShare = null, shieldBypass = 0 } = {}) {
   const amount = Math.max(0, Number(damage) || 0);
   const channels = { kinetic: 0, thermal: 0, ion: 0, plasma: 0, phase: 0 };

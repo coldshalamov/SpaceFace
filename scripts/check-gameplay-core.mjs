@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -3271,7 +3272,7 @@ function checkHeatUsesTargetFactionContext() {
   combat.bus = hostileBus;
   combat.kernel = null;
 
-  combat.onHit({ targetId: hostile.id, ownerId: hostileState.playerId, damage: 5, damageType: 'kinetic', pos: { x: 10, z: 0 } });
+  combat.onHit(createImpactHit({ targetId: hostile.id, ownerId: hostileState.playerId, damage: 5, damageType: 'kinetic', pos: { x: 10, z: 0 } }));
 
   assert.equal(hostileState.player.heat, 0, 'damaging a canonically hostile encounter should not raise piracy heat');
 
@@ -5908,7 +5909,7 @@ function checkCleanSpawnAndDockedSafety() {
   assert.equal(player.flags.invuln, true, 'docked player should be invulnerable');
   assert.equal(player._invulnUntil, Infinity, 'docked player protection should not expire while still docked');
   const beforeHull = player.hull;
-  const hit = combat.onHit({ targetId: player.id, ownerId: pirate.id, damage: 999, damageType: 'kinetic', pos: { x: 0, z: 0 } });
+  const hit = combat.onHit(createImpactHit({ targetId: player.id, ownerId: pirate.id, damage: 999, damageType: 'kinetic', pos: { x: 0, z: 0 } }));
   assert.equal(hit.reason, 'target_docked', 'incoming damage against a docked player should be rejected');
   assert.equal(player.hull, beforeHull, 'docked player hull should not change when hit');
   assert.equal(emitted.some((item) => item.event === 'camera:shake'), false, 'rejected docked hits should not shake the camera');

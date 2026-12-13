@@ -12,6 +12,7 @@
  * Harness mirrors the base suite (curated sim host, production relative update order:
  * massSeed → physics → combat → tetherGameplay). Rapier-backed cases boot the real SG-02 authority.
  */
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
@@ -301,7 +302,7 @@ test('ADV-D1 destruction while LOCKING: seed_destroyed, entity swept, cooldown s
   deployNow(t);
   const seedId = t.state.massSeed.seedId;
   assert(runUntil(t, () => t.state.massSeed.phase === 'locking', TICKS.travel + 4), 'reaches locking');
-  t.bus.emit('projectile:hit', { targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic', pos: { x: 400, z: 0 }, penetration: 1 });
+  t.bus.emit('projectile:hit', createImpactHit({ targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic', pos: { x: 400, z: 0 }, penetration: 1 }));
   assert(runUntil(t, () => t.state.massSeed.phase === 'idle', 10), 'destroyed out of locking');
   assert.equal(eventsNamed(t, 'massSeed:destroyed').length, 1, 'exactly one destroyed event');
   assert.equal(eventsNamed(t, 'massSeed:destroyed').at(-1).p.reason, MASS_SEED_CUT_REASONS.destroyed);
@@ -317,7 +318,7 @@ test('ADV-D2 destruction while WARNING (tethered): cut FIRST with seed_destroyed
     const seedId = t.state.massSeed.seedId;
     const raider = t.sim.spawn({ type: 'ship', team: 1, pos: { x: 4000, z: 4000 }, radius: 12, collides: true, hull: 100, hullMax: 100, data: { combatProfileId: 'combat_profile_standard_ship' } });
     assert(runUntil(t, () => t.state.massSeed.phase === 'warning', TICKS.anchor + 40), 'reaches warning while tethered');
-    t.bus.emit('projectile:hit', { targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic', pos: { x: 438, z: 0 }, penetration: 1 });
+    t.bus.emit('projectile:hit', createImpactHit({ targetId: seedId, ownerId: raider.id, damage: 999, damageType: 'kinetic', pos: { x: 438, z: 0 }, penetration: 1 }));
     assert(runUntil(t, () => t.state.massSeed.phase === 'idle', 10), 'destroyed out of warning');
     const cut = eventsNamed(t, 'massSeed:tetherCut').at(-1);
     assert(cut && cut.p.reason === MASS_SEED_CUT_REASONS.destroyed, 'warning-phase kill cuts with seed_destroyed');
@@ -342,7 +343,7 @@ test('ADV-D3 destroying a REPLACED (dying) seed is benign: dying drains, no orph
   assert.notEqual(secondId, firstId);
   assert(t.state.massSeed.dying.some((d) => d.id === firstId), 'old seed is in the dying slot');
   // Kill the DYING seed mid-beat.
-  t.bus.emit('projectile:hit', { targetId: firstId, ownerId: raider.id, damage: 999, damageType: 'kinetic', pos: { x: 60, z: 0 }, penetration: 1 });
+  t.bus.emit('projectile:hit', createImpactHit({ targetId: firstId, ownerId: raider.id, damage: 999, damageType: 'kinetic', pos: { x: 60, z: 0 }, penetration: 1 }));
   for (let i = 0; i < TICKS.collapse + 6; i++) t.sim.step();
   assert.equal(t.state.entities.get(firstId) || null, null, 'dying seed removed');
   assert(!t.state.massSeed.dying.some((d) => d.id === firstId), 'dying slot drained the killed entry');

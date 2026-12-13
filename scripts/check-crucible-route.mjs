@@ -316,13 +316,14 @@ async function exerciseVeilStep(page) {
  * projectile:hit is the same event a fired shot produces.
  */
 async function killWaveCohort(page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    const { createImpactHit } = await import('./src/combat/damage.js');
     const st = window.SF.state;
     const targets = st.entityList.filter((e) => e.alive && e.data && e.data.runCohort === 'survival'
       && ['ship', 'drone', 'mine', 'station', 'massSeed', 'payload'].includes(e.type));
     for (const target of targets) {
       const lethal = (target.hull || 0) + (target.shield || 0) + (target.armorHp || 0) + 9999;
-      window.SF.bus.emit('projectile:hit', {
+      window.SF.bus.emit('projectile:hit', createImpactHit({
         targetId: target.id,
         ownerId: st.playerId,
         damage: lethal,
@@ -331,7 +332,7 @@ async function killWaveCohort(page) {
         approach: { x: 1, z: 0 },
         normal: { x: -1, z: 0 },
         weaponId: 'wpn_concussion_cannon_m',
-      });
+      }));
     }
     return targets.length;
   });
@@ -345,7 +346,8 @@ async function killWaveCohort(page) {
  * starved main thread, and the sim clock is how a frozen fight is told apart from a slow one.
  */
 async function killSome(page, n) {
-  return page.evaluate((want) => {
+  return page.evaluate(async (want) => {
+    const { createImpactHit } = await import('./src/combat/damage.js');
     const st = window.SF.state;
     const phase = st.run && st.run.phase;
     let killed = 0;
@@ -356,7 +358,7 @@ async function killSome(page, n) {
         .slice(0, want);
       for (const target of targets) {
         const lethal = (target.hull || 0) + (target.shield || 0) + (target.armorHp || 0) + 9999;
-        window.SF.bus.emit('projectile:hit', {
+        window.SF.bus.emit('projectile:hit', createImpactHit({
           targetId: target.id,
           ownerId: st.playerId,
           damage: lethal,
@@ -365,7 +367,7 @@ async function killSome(page, n) {
           approach: { x: 1, z: 0 },
           normal: { x: -1, z: 0 },
           weaponId: 'wpn_concussion_cannon_m',
-        });
+        }));
       }
       killed = targets.length;
     }
@@ -926,12 +928,13 @@ async function main() {
     null, { timeout: 60000 },
   );
   // Kill the player through the real damage route so combat builds its real defeat receipt.
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    const { createImpactHit } = await import('./src/combat/damage.js');
     const st = window.SF.state;
     const killer = st.entityList.find((e) => e.alive && e.data && e.data.runCohort === 'survival'
         && ['ship', 'drone', 'mine', 'station', 'massSeed', 'payload'].includes(e.type));
     const player = st.entities.get(st.playerId);
-    window.SF.bus.emit('projectile:hit', {
+    window.SF.bus.emit('projectile:hit', createImpactHit({
       targetId: st.playerId,
       ownerId: killer ? killer.id : null,
       damage: (player.hull || 100) + (player.shield || 0) + (player.armorHp || 0) + 9999,
@@ -940,7 +943,7 @@ async function main() {
       approach: { x: 1, z: 0 },
       normal: { x: -1, z: 0 },
       weaponId: 'wpn_autocannon_m',
-    });
+    }));
   });
   await page.waitForFunction(
     () => window.SF.ctx.screenManager.top() === 'crucibleResults',

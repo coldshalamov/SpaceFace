@@ -38,6 +38,10 @@ test('a scalar bolt gains a contact packet, respects a protected dock and credit
   state.playerId = owner.id;
   const enemy = sim.spawn({ type: 'ship', team: 1, pos: { x: 10, z: 0 }, hull: 10, hullMax: 10 });
   const bolt = { id: 700, ownerId: enemy.id, vel: { x: -100, z: 0 }, data: { damage: 1000, kind: 'bullet' } };
+  assert.throws(() => sim.registry.get('combat').onHit({
+    targetId: enemy.id, ownerId: owner.id, damage: 1000,
+  }), /requires a damage packet/);
+  assert.equal(enemy.hull, 10);
   const kills = [];
   bus.on('entity:killed', p => kills.push([p.killerId, p.id]));
   state.ui.docked = true;

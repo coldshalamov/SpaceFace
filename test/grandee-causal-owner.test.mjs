@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 
 import assert from 'node:assert/strict';
@@ -19,12 +20,12 @@ function boot(name) {
  const count=(n,match)=>rows.filter(r=>r.n===n&&(!match||JSON.stringify(r.p).includes(match))).length;
  return {sim,state,bus,d,c,p,npc,live,g,esc,rows,count};
 }
-const hit=(t,owner,target,damage)=>t.c.onHit({targetId:target.id,ownerId:owner,damage,damageType:'kinetic',pos:target.pos});
+const hit=(t,owner,target,damage)=>t.c.onHit(createImpactHit({targetId:target.id,ownerId:owner,damage,damageType:'kinetic',pos:target.pos}));
 
 test('Grandee consequences follow combat ownership and survive Save/Continue neutrally', () => {
 for(const kind of ['player-direct','player-projectile','npc','environment']) {
  const t=boot(kind);const owner=kind.startsWith('player')?t.p.id:kind==='npc'?t.npc.id:null;
- if(kind==='player-projectile')t.bus.emit('projectile:hit',{targetId:t.g.id,ownerId:owner,damage:1e8,damageType:'kinetic',pos:t.g.pos});
+ if(kind==='player-projectile')t.bus.emit('projectile:hit',createImpactHit({targetId:t.g.id,ownerId:owner,damage:1e8,damageType:'kinetic',pos:t.g.pos}));
  else assert.equal(hit(t,owner,t.g,1e8).ok,true);
  assert.equal(t.count('entity:killed'),1);assert.equal(t.count('encounter:resolved','grandee_lost'),1);
  assert.equal(t.count('news:publish','THE GRANDEE IS GONE'),1);
@@ -71,7 +72,7 @@ for(const kind of ['npc','environment']) {
 }
 {
  const t=boot('zero-applied');
- const r=t.c.onHit({targetId:t.g.id,ownerId:t.p.id,damage:0,heat:1,damageType:'kinetic',pos:t.g.pos});
+ const r=t.c.onHit(createImpactHit({targetId:t.g.id,ownerId:t.p.id,damage:0,heat:1,damageType:'kinetic',pos:t.g.pos}));
  assert.equal(r.ok,true);assert.equal(r.totalApplied,0);assert.equal(t.count('combat:damage'),1);
  assert.equal(t.rows.find(r=>r.n==='combat:damage').p.applied,0);
  assert.equal(t.count('encounter:voice','harassing'),0);

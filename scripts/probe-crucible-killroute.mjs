@@ -129,19 +129,20 @@ for (let guard = 0; guard < 120; guard++) {
   const phase = await page.evaluate(() => window.SF.state.run.phase);
   if (phase === 'draft' || phase === 'ended') break;
   if (phase === 'active') {
-    scripted += await page.evaluate((want) => {
+    scripted += await page.evaluate(async (want) => {
+      const { createImpactHit } = await import('./src/combat/damage.js');
       const st = window.SF.state;
       const targets = st.entityList
         .filter((e) => e.alive && e.data && e.data.runCohort === 'survival')
         .slice(0, want);
       for (const target of targets) {
         const lethal = (target.hull || 0) + (target.shield || 0) + (target.armorHp || 0) + 9999;
-        window.SF.bus.emit('projectile:hit', {
+        window.SF.bus.emit('projectile:hit', createImpactHit({
           targetId: target.id, ownerId: st.playerId, damage: lethal, damageType: 'kinetic',
           pos: { x: target.pos.x, z: target.pos.z },
           approach: { x: 1, z: 0 }, normal: { x: -1, z: 0 },
           weaponId: 'wpn_concussion_cannon_m',
-        });
+        }));
       }
       return targets.length;
     }, 3);

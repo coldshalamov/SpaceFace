@@ -40,6 +40,7 @@
 // Every position this module chooses is derived from the live sector's own entity ordering, so two
 // runs of the same seed observe the same world.
 
+import { createImpactHit } from '../../../../src/combat/damage.js';
 import { createAuthoritativeRuntime } from '../../../../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../../../../src/systems/ships.js';
 import {
@@ -644,8 +645,8 @@ export async function clauseWreckDrift(seed, { stimulus = true, collisionClear =
       // Ordinary small hits avoid testing overkill fracture instead of whole-hulk inheritance.
       const combat = runtime.getSystem('combat');
       while (victim.alive !== false && killHits < 100) {
-        const hit = withFeatures(runtime, () => combat.onHit({ targetId: victim.id, ownerId: h.player.id,
-          damage: 40, damageType: 'kinetic', pos: { x: victim.pos.x, z: victim.pos.z } }));
+        const hit = withFeatures(runtime, () => combat.onHit(createImpactHit({ targetId: victim.id, ownerId: h.player.id,
+          damage: 40, damageType: 'kinetic', pos: { x: victim.pos.x, z: victim.pos.z } })));
         if (!hit.ok) throw new Error(`world.reaction_trio: wreck kill rejected: ${hit.reason}`);
         killHits++;
       }

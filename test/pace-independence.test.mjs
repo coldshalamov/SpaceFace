@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -57,8 +58,8 @@ function runAtPace(spec, frames, pace) {
         || (victim.type !== 'ship' && victim.type !== 'drone')) continue;
       if (clear) owner.kill(victim, state.playerId, { cause: 'behaviour-lock' });
       else {
-        const receipt = owner.onHit({ targetId: victim.id, ownerId: state.playerId,
-          damage: 50000, damageType: 'kinetic', pos: victim.pos, origin: { kind: 'weapon', id: 'swarm-r1' } });
+        const receipt = owner.onHit(createImpactHit({ targetId: victim.id, ownerId: state.playerId,
+          damage: 50000, damageType: 'kinetic', pos: victim.pos, origin: { kind: 'weapon', id: 'swarm-r1' } }));
         assert.equal(receipt.ok, true, receipt.reason);
       }
       if (!clear) break;

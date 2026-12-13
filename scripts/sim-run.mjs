@@ -2,6 +2,7 @@
 // Deterministic headless proof: imports and steps the actual economy + combat systems in Node.
 // No browser globals, renderer substitutes, DOM shims, inline gameplay formulas, or wall-clock input.
 
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
@@ -67,13 +68,13 @@ function runScenario(runSeed, runTicks) {
 
   const hitAt = Math.max(1, Math.floor(runTicks / 3));
   sim.runTicks(hitAt, SIM_DT);
-  bus.emit('projectile:hit', {
+  bus.emit('projectile:hit', createImpactHit({
     targetId: target.id,
     ownerId: player.id,
     damage: 200,
     damageType: 'kinetic',
     pos: { x: target.pos.x, z: target.pos.z },
-  });
+  }));
   sim.runTicks(runTicks - hitAt, SIM_DT);
 
   const entry = state.economy.markets[stationId][commodityId];

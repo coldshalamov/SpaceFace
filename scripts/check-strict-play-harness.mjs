@@ -3,6 +3,7 @@
  * Real flightV3 + tetherGameplay + combat + physics + weapons for ≥30 sim seconds.
  * Asserts: player hull > 0, ≥1 latch under imperfect aim, post-invuln survival with hull floor.
  */
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -145,14 +146,14 @@ for (let t = 0; t < TICKS; t++) {
   // Real-ish weapon pressure: use combat.onHit with damage from swarmer override, not free 1 dmg
   if (t > 100 && t % 36 === 0 && foe.alive !== false && !player.flags.invuln) {
     const dmg = (swarmerDef.weapons && swarmerDef.weapons[0] && swarmerDef.weapons[0].dmgOverride) || 3;
-    runtime.combat.onHit({
+    runtime.combat.onHit(createImpactHit({
       targetId: player.id,
       ownerId: foe.id,
       damage: dmg,
       damageType: 'energy',
       pos: { x: player.pos.x, z: player.pos.z },
       weaponId: 'wpn_pulse_laser_s',
-    });
+    }));
   }
 
   maxBank = Math.max(maxBank, Math.abs(player.bank || 0));

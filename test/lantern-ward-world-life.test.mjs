@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
@@ -143,7 +144,7 @@ test('native damaged original accepts exactly one procured electronics unit and 
     for (let i = 0; i < 12000 && lanternWardStatus(h.owner).phase !== 'connect'; i++) h.sim.step();
     assert.equal(lanternWardStatus(h.owner).phase, 'connect');
     const lamp = h.actor('lamp'), combatOwner = h.sim.registry.get('combat');
-    assert.equal(combatOwner.onHit({ targetId: lamp.id, ownerId: h.player.id, damage: 65, damageType: 'kinetic', pos: { ...lamp.pos } }).ok, true);
+    assert.equal(combatOwner.onHit(createImpactHit({ targetId: lamp.id, ownerId: h.player.id, damage: 65, damageType: 'kinetic', pos: { ...lamp.pos } })).ok, true);
     h.run(2); assert.equal(lanternWardStatus(h.owner).damaged, true);
     assert.equal(addCargo(h.state, 'cmdty_electronics', 1), 1);
     assert.equal(repairLanternWardLamp(h.owner, { ...h.actor('tug') }).ok, false, 'copied hail target cannot consume a part');

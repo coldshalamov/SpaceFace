@@ -1,5 +1,6 @@
 // Native attachment owner check for the actual released-before-cohort-admission state.
 // This does not manufacture a renderer receipt or claim an ordinary player approach.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { candidateScene } from './cinderglass-job-fixture.mjs';
@@ -21,8 +22,8 @@ test('a real Line tracks the released same original without promoting initial co
     assert.equal(t.cg().custody, 'carried', 'an unprepared initial convoy is not released by observation');
     const pirate = t.sim.spawn(makeShipEntitySpec('ship_wasp', { team: 1, factionId: 'faction_pirate', pos: { x: 0, z: 0 } }));
     const latch = t.body('latchId'), pod = t.body('podId');
-    assert.equal(t.sim.registry.get('combat').onHit({ targetId: latch.id, ownerId: pirate.id,
-      damage: 80, damageType: 'kinetic', pos: latch.pos }).ok, true);
+    assert.equal(t.sim.registry.get('combat').onHit(createImpactHit({ targetId: latch.id, ownerId: pirate.id,
+      damage: 80, damageType: 'kinetic', pos: latch.pos })).ok, true);
     t.step(2);
     assert.equal(t.cg().phase, 'recovery'); assert.equal(t.cg().custody, 'released');
     assert.equal(t.cg().cohortAdmitted, false); assert.equal(t.sys._presentationReady, false);
@@ -54,8 +55,8 @@ test('continuous Dione membership retains the original radio reply and accepted 
     t.step(4);
     const pirate = t.sim.spawn(makeShipEntitySpec('ship_wasp', { team: 1, factionId: 'faction_pirate', pos: { x: 0, z: 0 } }));
     const latch = t.body('latchId'), pod = t.body('podId');
-    t.sim.registry.get('combat').onHit({ targetId: latch.id, ownerId: pirate.id,
-      damage: 80, damageType: 'kinetic', pos: latch.pos });
+    t.sim.registry.get('combat').onHit(createImpactHit({ targetId: latch.id, ownerId: pirate.id,
+      damage: 80, damageType: 'kinetic', pos: latch.pos }));
     t.step(2);
     const identity = { id: pod.id, generation: pod.occupantGeneration };
     // Exercise the actual membership producer with no body relocation or renderer receipt.

@@ -9,6 +9,7 @@
 // contract on Elroy (scan → CIVILIAN — REGISTERED → force/custody → MEDICINE).
 // Run: node --test test/w533-books-0-2.test.mjs
 
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import { admitMarkedSampleYield } from './helpers/pr825-sample-admission.mjs';
 import { createBus } from '../src/core/eventBus.js';
@@ -374,9 +375,9 @@ function visitNest(h, outcome = 'clear') {
     let shots = 0;
     // Damage-pipeline proof only: this does not simulate aim, range, fire cadence or heat.
     while (carrier.alive !== false && shots < 500) {
-      const result = h.combat.onHit({ targetId: carrier.id, ownerId: state.playerId,
+      const result = h.combat.onHit(createImpactHit({ targetId: carrier.id, ownerId: state.playerId,
         damage: pulse.dmg, damageType: pulse.damageType, weaponId: pulse.id,
-        pos: { ...carrier.pos } });
+        pos: { ...carrier.pos } }));
       assert.equal(result.ok, true, 'starter damage is admitted by the real kernel');
       shots++;
     }

@@ -1,5 +1,6 @@
 // CPU/component fixtures: actual combat/loss/wreck/automation producers and the
 // existing LOG consumer. This does not claim an ordinary New Game or death route.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
@@ -55,8 +56,8 @@ function kill(f, playerCaused = false) {
     pos: { x: 1000, z: 0 }, vel: { x: 0, z: 0 }, radius: 14, mass: 40,
     hull: 10, hullMax: 180, shield: 0, shieldMax: 0,
     data: { defId: 'ship_pelican', name: 'Fixture Barge', homeSectorId: SID } });
-  f.sim.registry.get('combat').onHit({ targetId: victim.id, ownerId: attacker.id,
-    damage: 100, damageType: 'kinetic', weaponId: 'wpn_autocannon_s', pos: victim.pos });
+  f.sim.registry.get('combat').onHit(createImpactHit({ targetId: victim.id, ownerId: attacker.id,
+    damage: 100, damageType: 'kinetic', weaponId: 'wpn_autocannon_s', pos: victim.pos }));
   assert.equal(victim.alive, false, 'the canonical combat owner produces a real kill');
   return victim;
 }

@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -93,7 +94,7 @@ test('every existing weak-point class emits deterministic critical metadata with
 test('projectile hit produces one critical callout and one correctly multiplied damage number', t => {
   const f = fixture(t);
   const dom = mountText(t, f);
-  f.bus.emit('projectile:hit', HIT);
+  f.bus.emit('projectile:hit', createImpactHit(HIT));
   assert.equal(f.receipts.length, 1);
   assert.equal(f.damage.length, 1);
   assert.equal(f.damage[0].applied, 16);
@@ -107,7 +108,7 @@ test('projectile hit produces one critical callout and one correctly multiplied 
     ['16', 'sf-ft sf-ft--hull'],
   ]);
   // An ordinary hit in the same burst still aggregates solely into the numeric receipt.
-  f.bus.emit('projectile:hit', { ...HIT, pos: { x: 10, z: 0 } });
+  f.bus.emit('projectile:hit', createImpactHit({ ...HIT, pos: { x: 10, z: 0 } }));
   assert.equal(f.receipts.length, 1);
   assert.equal(f.target.hull, 974);
   assert.deepEqual(dom.visible().map(el => el.textContent), ['CRIT · DRIVE COIL', '', '26']);
@@ -128,7 +129,7 @@ for (const [name, options, hit, expected] of [
   test(`${name} keeps ordinary damage and floating text unchanged`, t => {
     const f = fixture(t, options);
     const dom = mountText(t, f);
-    const result = f.system.onHit(hit);
+    const result = f.system.onHit(createImpactHit(hit));
     assert.equal(result.ok, true);
     assert.deepEqual(f.receipts, []);
     assert.equal(f.damage.length, 1);
@@ -202,7 +203,7 @@ test('critical text uses the pool and existing reduced-motion lifetime without n
     const f = fixture(t);
     const dom = mountText(t, f);
     f.state.settings = { ...settings, gameplay: { difficulty: 'veteran', ...settings.gameplay, hitPips: false } };
-    f.bus.emit('projectile:hit', HIT);
+    f.bus.emit('projectile:hit', createImpactHit(HIT));
     assert.equal(f.receipts.length, 1, 'presentation preferences do not change earned hits');
     assert.equal(f.target.hull, 984);
     assert.equal(dom.text._activeCount(), 0);

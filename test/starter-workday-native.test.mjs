@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
@@ -78,7 +79,7 @@ for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains
     key('KeyF',true);step(1);key('KeyF',false);step(18);
     assert.equal(s.player.tether.active,true);assert.equal(s.player.tether.targetId,buoy.id,'same original body can be caught again');
     console.log('NATIVE_STARTER_FORCE',JSON.stringify({step:starterStep,mass:expectedMass,towDelta,attachmentId,recoveredAttachmentId:s.player.tether.attachmentId}));
-    assert.equal(runtime.getSystem('combat').onHit({targetId:buoy.id,ownerId:s.playerId,damage:17,damageType:'kinetic',pos:{...buoy.pos}}).ok,true);
+    assert.equal(runtime.getSystem('combat').onHit(createImpactHit({targetId:buoy.id,ownerId:s.playerId,damage:17,damageType:'kinetic',pos:{...buoy.pos}})).ok,true);
     assert.ok(buoy.hull>0&&buoy.hull<buoy.hullMax);
     // Exercise the pre-calibration accepted-save masses through the ordinary durable owner.
     buoy.mass=[40,65,90][starterStep-1];buoy.physicsBody.mass=buoy.mass;

@@ -2,6 +2,7 @@
 // crosses the live chord loses shield and takes Cryo Lock (Thermal Shock if it was
 // already burning). A hull beside the same chord does not. Charge dies on sim time
 // and is spent by a crossing.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -101,14 +102,14 @@ function makeWorld(t, crossingHull = null) {
 }
 
 function shootEnergy(world, target = world.nodeA) {
-  return world.guns.onHit({
+  return world.guns.onHit(createImpactHit({
     targetId: target.id,
     ownerId: world.player.id,
     damage: 4,
     damageType: 'energy',
     weaponId: 'wpn_beam_laser_m',
     pos: { x: target.pos.x, z: target.pos.z },
-  });
+  }));
 }
 
 function cryoOf(state, id) {
@@ -134,13 +135,13 @@ function widths(fx) {
 test('a hull crossing a beam-charged snarl chord takes shield strip and Cryo Lock; a hull beside it does not', (t) => {
   const world = makeWorld(t);
   const { state, kernel, snares, chord, crosser, beside, late } = world;
-  const kinetic = world.guns.onHit({
+  const kinetic = world.guns.onHit(createImpactHit({
     targetId: world.nodeA.id,
     ownerId: world.player.id,
     damage: 4,
     damageType: 'kinetic',
     pos: { x: 0, z: 0 },
-  });
+  }));
   assert.equal(kinetic.ok, true);
   assert.equal(chord.arcWire, undefined, 'a kinetic shot does not charge the chord');
 

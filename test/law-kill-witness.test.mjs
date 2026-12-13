@@ -14,6 +14,7 @@
 //   * SCAN/BOUNTY clear lawfully at a lawful dock: real credits through the economy owner, then
 //     heat:clear. NETS/IMPOUND never pay their way out.
 
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -341,11 +342,11 @@ test('production combat: hostile encounter kill is clean even in front of the la
   bus.on('law:response', (p) => lawResponses.push(p));
 
   const combatSys = sim.registry.get('combat');
-  combatSys.onHit({
+  combatSys.onHit(createImpactHit({
     targetId: hostile.id, ownerId: player.id, damage: 1000,
     damageType: 'kinetic', pos: { x: hostile.pos.x, z: hostile.pos.z },
     weaponId: 'wpn_pulse_laser_s',
-  });
+  }));
 
   assert.equal(state.player.heat, 0, 'a declared-hostile kill is lawful force — zero heat');
   sim.dispose();

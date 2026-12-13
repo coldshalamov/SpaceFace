@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
@@ -711,15 +712,15 @@ test('tacticalAI fires at an ordered Fortify beacon and hostile projectiles dama
     });
     attacker.data.combat.targetId = null;
     const combatOwner = sim.registry.get('combat');
-    const friendlyHit = combatOwner.onHit({ targetId: target.id, ownerId: player.id,
-      damage: 5, damageType: 'kinetic', pos: target.pos });
+    const friendlyHit = combatOwner.onHit(createImpactHit({ targetId: target.id, ownerId: player.id,
+      damage: 5, damageType: 'kinetic', pos: target.pos }));
     assert.equal(friendlyHit.reason, 'friendly_fire');
     assert.equal(target.hull, target.hullMax, 'the Fortify opt-in must retain ordinary friendly-fire refusal');
     const ordinaryBeacon = sim.spawn({ type: 'beacon', team: 0, pos: { x: 90, z: -240 }, radius: 10,
       hull: 50, hullMax: 50, collides: true,
       physicsBody: { schemaVersion: 1, radius: 10, mass: 100, dynamic: false, revision: 0 }, data: {} });
-    const ordinaryHit = combatOwner.onHit({ targetId: ordinaryBeacon.id, ownerId: attacker.id,
-      damage: 5, damageType: 'kinetic', pos: ordinaryBeacon.pos });
+    const ordinaryHit = combatOwner.onHit(createImpactHit({ targetId: ordinaryBeacon.id, ownerId: attacker.id,
+      damage: 5, damageType: 'kinetic', pos: ordinaryBeacon.pos }));
     assert.equal(ordinaryHit.reason, 'target_not_damageable', 'ordinary beacons must not gain the Fortify damage exception');
     const fires = [];
     const hits = [];

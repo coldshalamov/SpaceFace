@@ -287,12 +287,13 @@ async function exerciseMechanicsProbe(page) {
   await page.waitForTimeout(350);
   await page.mouse.up({ button: 'left' });
   await waitForTrace(page, ['combat:fire'], 5000, 'combat fire');
-  await page.evaluate((targetId) => {
+  await page.evaluate(async (targetId) => {
+    const { createImpactHit } = await import('./src/combat/damage.js');
     const sf = window.SF;
     const state = sf && sf.state;
     const target = state && state.entities && state.entities.get(targetId);
     if (!sf || !sf.bus || !state || !target) throw new Error('Mechanics probe combat target missing');
-    sf.bus.emit('projectile:hit', {
+    sf.bus.emit('projectile:hit', createImpactHit({
       ownerId: state.playerId,
       targetId,
       damage: 18,
@@ -300,7 +301,7 @@ async function exerciseMechanicsProbe(page) {
       pos: { x: target.pos.x, z: target.pos.z },
       weaponId: 'experience_probe_projectile',
       origin: { x: target.pos.x - 80, z: target.pos.z },
-    });
+    }));
   }, combatTarget.id);
   await waitForTrace(page, ['combat:damage'], 5000, 'combat damage');
 }

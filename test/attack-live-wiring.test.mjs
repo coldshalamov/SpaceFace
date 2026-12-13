@@ -1,4 +1,5 @@
 // PQ-133 live wiring — Bank Shot bounce, chain hops, payload statuses, untraited null case.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -66,9 +67,9 @@ test('only the projectile named by the physics hit can spend its Forked Core lin
   assert.ok(owner._attackLive.has(forked.id));
 
   const hullBefore = target.hull;
-  // Scripted damage can use the legacy damage receipt without a projectile body.
-  bus.emit('projectile:hit', { ownerId: player.id, targetId: target.id, damage: 3,
-    damageType: 'kinetic', pos: { x: 0, z: 0 } });
+  // Scripted damage can author a hit packet without a projectile body.
+  bus.emit('projectile:hit', createImpactHit({ ownerId: player.id, targetId: target.id, damage: 3,
+    damageType: 'kinetic', pos: { x: 0, z: 0 } }));
   assert.ok(target.hull < hullBefore);
   assert.equal(contacts[1].causalTags, undefined);
   assert.equal(lineageMetrics(runtime).childCount, 0);

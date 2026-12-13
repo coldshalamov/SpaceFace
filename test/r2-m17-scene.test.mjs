@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
@@ -72,9 +73,9 @@ function actor(host, role) {
 }
 
 function shoot(host, entity, damage = 10000) {
-  host.withFeatures(() => host.bus.emit('projectile:hit', {
+  host.withFeatures(() => host.bus.emit('projectile:hit', createImpactHit({
     targetId: entity.id, ownerId: host.player.id, damage, damageType: 'kinetic', pos: { ...entity.pos },
-  }));
+  })));
 }
 
 function stopMachine(host) {

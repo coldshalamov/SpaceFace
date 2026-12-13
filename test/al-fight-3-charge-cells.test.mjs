@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -236,8 +237,8 @@ test('direct projectiles/beams, prior throws, NPC/civilian/prop deaths and misma
   for (const priorThrow of [false, true]) {
     const victim = hostile(h);
     if (priorThrow) announceThrow(h, victim);
-    h.bus.emit('projectile:hit', { targetId: victim.id, ownerId: h.player.id,
-      damage: 999, damageType: 'kinetic', weaponId: 'wpn_autocannon_s', pos: { ...victim.pos } });
+    h.bus.emit('projectile:hit', createImpactHit({ targetId: victim.id, ownerId: h.player.id,
+      damage: 999, damageType: 'kinetic', weaponId: 'wpn_autocannon_s', pos: { ...victim.pos } }));
     assert.equal(victim.alive, false);
     const beamVictim = hostile(h, { pos: { x: 100, z: 0 } });
     if (priorThrow) announceThrow(h, beamVictim);

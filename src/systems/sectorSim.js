@@ -11,7 +11,7 @@
 //
 // No agent population is simulated. Complexity is O((V + E) * factions) per coarse field step.
 import { SECTORS, SECTOR_BY_ID, SORTED_SECTOR_IDS, dangerIndex, dangerTier } from '../data/sectors.js';
-import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { createImpactHit } from '../combat/damage.js';
 import { replayWorldConsequences } from '../story/endings/worldAfter.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { hash32, mulberry32 } from '../core/rng.js';
@@ -757,15 +757,14 @@ export const sectorSim = {
       if (player) {
         const at = p?.toPos || player.pos;
         const pos = { x: at?.x || 0, z: at?.z || 0 };
-        this.bus.emit('projectile:hit', {
+        this.bus.emit('projectile:hit', createImpactHit({
           targetId: player.id,
           ownerId: null,
           damage,
           damageType: 'transit_hazard',
           pos,
-          damagePacket: scalarHitToDamagePacket({ damage, damageType: 'transit_hazard', pos }),
           origin: { kind: 'transit_hazard', id: via },
-        });
+        }));
       }
       this.injectImpulse({ kind: 'transit_incident', sectorId: to, danger: 0.018, pricePressure: 0.012 });
     }

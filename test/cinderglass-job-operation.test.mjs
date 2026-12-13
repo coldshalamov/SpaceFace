@@ -1,4 +1,5 @@
 // Isolated production-owner integration fixtures; these are not an ordinary earned playthrough.
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { candidateScene, placeBody } from './cinderglass-job-fixture.mjs';
@@ -101,7 +102,7 @@ test('actual combat external-latch death cuts original once and Continue never r
   const t=await candidateScene({withLaw:true});await t.accept();
   const latch=t.body('latchId'), pod=t.body('podId'), c=t.sim.registry.get('combat');
   placeBody(t,t.player,{x:latch.pos.x-50,z:latch.pos.z});
-  assert.equal(c.onHit({targetId:latch.id,ownerId:t.player.id,damage:80,damageType:'kinetic',pos:latch.pos}).ok,true);
+  assert.equal(c.onHit(createImpactHit({targetId:latch.id,ownerId:t.player.id,damage:80,damageType:'kinetic',pos:latch.pos})).ok,true);
   t.step(2);
   assert.equal(t.cg().approach,'violent');assert.equal(t.cg().custody,'released');
   assert.equal(t.body('podId'),pod);assert.equal(t.cg().forceUnlawful,true);
@@ -114,7 +115,7 @@ test('third-party latch destruction frees the same original without branding the
   const t=await candidateScene({withLaw:true});await t.accept();
   const pirate=t.sim.spawn(makeShipEntitySpec('ship_wasp',{team:1,factionId:'faction_pirate',pos:{x:0,z:0}}));
   const latch=t.body('latchId'), pod=t.body('podId'), c=t.sim.registry.get('combat');
-  assert.equal(c.onHit({targetId:latch.id,ownerId:pirate.id,damage:80,damageType:'kinetic',pos:latch.pos}).ok,true);
+  assert.equal(c.onHit(createImpactHit({targetId:latch.id,ownerId:pirate.id,damage:80,damageType:'kinetic',pos:latch.pos})).ok,true);
   t.step(2);
   assert.equal(t.cg().custody,'released');assert.equal(t.body('podId'),pod);
   assert.equal(t.cg().latchDestroyed,true);assert.equal(t.cg().approach,null);
@@ -145,7 +146,7 @@ test('repeat admission accepts only the current canonical job and generation', a
 test('an unattributed latch kill records an unknown cause', async () => {
   const t = await candidateScene(); await t.accept();
   const latch = t.body('latchId');
-  assert.equal(t.sim.registry.get('combat').onHit({ targetId: latch.id, damage: 80, damageType: 'kinetic', pos: latch.pos }).ok, true);
+  assert.equal(t.sim.registry.get('combat').onHit(createImpactHit({ targetId: latch.id, damage: 80, damageType: 'kinetic', pos: latch.pos })).ok, true);
   t.step(2);
   const fact = t.cg().rememberedFacts.find(f => f.id === 'latch_lost');
   assert.match(fact.text, /cause is unconfirmed/);

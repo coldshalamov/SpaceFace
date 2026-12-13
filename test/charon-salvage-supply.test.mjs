@@ -1,3 +1,4 @@
+import { createImpactHit } from '../src/combat/damage.js';
 import test from 'node:test';
 import { mining } from '../src/systems/mining.js';
 import { charonSupplyFacts, materializeCharonSupply, normalizeCharonSupply, charonSupplyPickupReceipt, settleCharonSupply, inheritCharonSupplySplit, ownsFiniteCharonSupplyManifest, bindRestoredCharonSupply } from '../src/world/charonSalvageSupply.js';
@@ -388,7 +389,7 @@ for (const recipient of [false, true]) for (const reverse of [false, true]) test
       f.runtime.bus.off('entity:killed', aftermath._onKilled);
       f.runtime.bus.on('entity:killed', aftermath._onKilled);
     }
-    assert.equal(f.runtime.getSystem('combat').onHit({
+    assert.equal(f.runtime.getSystem('combat').onHit(createImpactHit({
       targetId: e.id,
       ownerId: null,
       damage: 100000,
@@ -396,7 +397,7 @@ for (const recipient of [false, true]) for (const reverse of [false, true]) test
       pos: {
         ...e.pos
       }
-    }).ok, true);
+    })).ok, true);
     reconcileCharonSupply(f.owner);
     const facts = charonSupplyFacts(f.state);
     assert.equal(facts.aboard + facts.delivered, 0);
@@ -452,7 +453,7 @@ test('used air history never spills again on cutter death', () => {
     };
     f.owner._setTrafficManifest(r, rec, finiteManifest(r, 6));
     assert.equal(consumeCharonSupply(f.owner), true);
-    f.runtime.getSystem('combat').onHit({
+    f.runtime.getSystem('combat').onHit(createImpactHit({
       targetId: r.id,
       ownerId: null,
       damage: 100000,
@@ -460,7 +461,7 @@ test('used air history never spills again on cutter death', () => {
       pos: {
         ...r.pos
       }
-    });
+    }));
     reconcileCharonSupply(f.owner);
     assert.equal(charonSupplyFacts(f.state).consumed, 6);
     assert.equal(f.state.entityList.filter(e => e.alive && e.data?.charonSupplyPod).length, 0);

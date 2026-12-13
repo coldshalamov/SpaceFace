@@ -163,18 +163,19 @@ async function waitForButton(page, label, timeout) {
   }, label, { timeout });
 }
 
-const killSome = (page, n) => page.evaluate((want) => {
+const killSome = (page, n) => page.evaluate(async (want) => {
+  const { createImpactHit } = await import('./src/combat/damage.js');
   const st = window.SF.state;
   if (!(st.run && st.run.phase === 'active')) return 0;
   const targets = st.entityList.filter((e) => e.alive && e.data && e.data.runCohort === 'survival'
     && ['ship', 'drone', 'mine', 'station', 'massSeed', 'payload'].includes(e.type)).slice(0, want);
   for (const target of targets) {
-    window.SF.bus.emit('projectile:hit', {
+    window.SF.bus.emit('projectile:hit', createImpactHit({
       targetId: target.id, ownerId: st.playerId,
       damage: (target.hull || 0) + (target.shield || 0) + (target.armorHp || 0) + 9999, damageType: 'kinetic',
       pos: { x: target.pos.x, z: target.pos.z }, approach: { x: 1, z: 0 }, normal: { x: -1, z: 0 },
       weaponId: 'wpn_concussion_cannon_m',
-    });
+    }));
   }
   return targets.length;
 }, n);

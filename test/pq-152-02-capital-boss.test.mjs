@@ -1,4 +1,5 @@
 // PQ-152.02 — capital boss killable by thrown mass. Seed 15220.
+import { createImpactHit } from '../src/combat/damage.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -148,13 +149,13 @@ function throwMassAtCapital(h, capital, rock) {
 }
 
 function gunCapital(h, capital) {
-  h.sim.bus.emit('projectile:hit', {
+  h.sim.bus.emit('projectile:hit', createImpactHit({
     targetId: capital.id,
     ownerId: h.state.playerId,
     damage: 8,
     damageType: 'kinetic',
     pos: { x: capital.pos.x, z: capital.pos.z },
-  });
+  }));
 }
 
 test('PQ-152.02 catalog stays eleven authored pieces and adds its own capital type', () => {
