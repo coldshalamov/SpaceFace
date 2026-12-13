@@ -48,14 +48,20 @@ for (const hz of [60, 90, 144]) {
     const bolts = scene.getObjectByName('SF_WeaponEnergyBolts');
     const headAttr = bolts.geometry.getAttribute('aBoltPos');
     const tailAttr = bolts.geometry.getAttribute('aBoltPrev');
+    const sizeAttr = bolts.geometry.getAttribute('aBoltSize');
     const recipe = resolveWeaponRecipe('wpn_pulse_laser_m');
+    // fh2-x-read-the-enemy-2: the authored velocity streak rides in the head size, and the swept
+    // segment (prev -> curr) covers the travel since the last drawn frame plus a 25% tail, so a fast
+    // round at a low frame rate draws one continuous line. Both stay constant at constant speed.
     const expectedStreak = speed * recipe.flight.dashLength / 320;
     const dt = 1 / hz;
+    const expectedSweep = speed * Math.min(dt, 1 / 15) * 1.25;
     // The drawing surface's clock trails the newest commit, as the snapshot fence's does.
     let clock = 17 / 60;
     let nextTick = 21;
     const positions = [];
     const streaks = [];
+    const heads = [];
     const frames = Math.floor(hz / 3);
     for (let frame = 0; frame < frames; frame++) {
       const t = frame * dt;
@@ -67,10 +73,13 @@ for (const hz of [60, 90, 144]) {
       presenter.update(dt, { state, camera, interpolationAlpha: (frame % 5) / 4, viewportHeight: 720 });
       positions.push(view.projectiles.entities[0].pos.x);
       streaks.push(Math.hypot(headAttr.getX(0) - tailAttr.getX(0), headAttr.getZ(0) - tailAttr.getZ(0)));
+      heads.push(sizeAttr.getX(0));
     }
     for (const [i, streak] of streaks.entries()) {
-      assert.ok(Math.abs(streak - expectedStreak) < 1e-4,
-        `${hz} Hz frame ${i}: streak ${streak}, expected ${expectedStreak}`);
+      assert.ok(Math.abs(streak - expectedSweep) < 1e-4,
+        `${hz} Hz frame ${i}: swept segment ${streak}, expected the frame's travel plus tail ${expectedSweep}`);
+      assert.ok(Math.abs(heads[i] - expectedStreak) < 1e-4,
+        `${hz} Hz frame ${i}: head streak ${heads[i]}, expected ${expectedStreak}`);
     }
     const expectedStep = speed * dt;
     const steps = positions.slice(1).map((x, i) => x - positions[i]);

@@ -57,6 +57,8 @@ test('committed bolts use their presented position once and keep a fixed velocit
   state.weaponVfxProjectiles = [shot];
   const recipe = shot.visualRecipe;
   const expectedLength = speedLength(recipe, 320);
+  // fh2-x-read-the-enemy-2: the swept segment is the travel since the last drawn frame plus a 25% tail.
+  const expectedSweep = 320 / 60 * 1.25;
 
   for (const alpha of [0, 0.37, 1]) {
     presenter.update(1 / 60, { state, camera, interpolationAlpha: alpha, viewportHeight: 720 });
@@ -64,9 +66,10 @@ test('committed bolts use their presented position once and keep a fixed velocit
     assert.equal(mesh.count, 1);
     assert.equal(head.getX(0), 40, 'committed head does not receive a second interpolation');
     const streak = Math.hypot(head.getX(0) - tail.getX(0), head.getZ(0) - tail.getZ(0));
-    assert.ok(Math.abs(streak - expectedLength) < 1e-5,
-      `alpha ${alpha}: streak ${streak}, expected ${expectedLength}`);
-    assert.equal(size.getX(0), 0, 'energy streak length comes from the presented tail, not frame smear');
+    assert.ok(Math.abs(streak - expectedSweep) < 1e-5,
+      `alpha ${alpha}: swept segment ${streak}, expected the frame's travel plus tail ${expectedSweep}`);
+    assert.ok(Math.abs(size.getX(0) - expectedLength) < 1e-5,
+      'the fixed velocity streak rides in the head size, independent of the interpolation alpha');
   }
 });
 
