@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 
 import { startLoop } from '../src/core/loop.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLaneSystemFacade } from '../src/runtime/laneSystemFacades.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import {
@@ -61,7 +62,7 @@ function createFocusTarget() {
 
 async function createLane(state) {
   const posts = [];
-  let receive = null;
+  let receive = null, lean;
   const lane = createSimLaneRuntime({
     state,
     bus: createBus(),
@@ -70,23 +71,25 @@ async function createLane(state) {
     channelFactory: () => ({
       post(message) {
         posts.push(message);
-        // The real worker echoes every liveness beat; without the echo the lane's
-        // 3 s heartbeat watchdog closes it during a long presented-frame run.
-        if (message.kind === 'laneHeartbeat' && receive) {
-          receive({ kind: 'laneHeartbeatSample', motionSampleId: message.motionSampleId });
+        // An event loop can echo a heartbeat even when its simulation has stopped.
+        if (message.kind === 'laneHeartbeat' && message.targetTick > (state.tick || 0)) {
+          const tick = message.targetTick;
+          lean.publish({ tick, stateTick: tick, lifecycleGeneration: 0, simTime: tick / 60,
+            clockDiagnostics: { steps: tick }, commandSequence: message.commandSequence,
+            events: [] }, { deliver: receive });
         }
       },
       onMessage(handler) { receive = handler; },
       terminate() {},
     }),
   });
-  const lean = createLeanWorkerHarness({ init: posts[0], host: null });
+  lean = createLeanWorkerHarness({ init: posts[0], host: null });
   receive({ kind: 'ready', seq: posts[0].seq, leanTransport: lean.ready });
   await lane.readyPromise;
-  return lane;
+  return { lane, posts };
 }
 
-async function createHarness({ state } = {}) {
+async function createHarness({ state, visibilityTarget = new EventTarget() } = {}) {
   const raf = createRaf();
   let now = 1000;
   const focusTarget = createFocusTarget();
@@ -97,13 +100,9 @@ async function createHarness({ state } = {}) {
       return () => { shellListener = null; };
     },
   };
-  const visibilityTarget = {
-    visibilityState: 'visible',
-    addEventListener() {},
-    removeEventListener() {},
-  };
+  visibilityTarget.visibilityState = 'visible';
   const authoredEntities = state.entities instanceof Map ? [...state.entities] : [];
-  const lane = await createLane(state);
+  const { lane, posts } = await createLane(state);
   // createSimLaneRuntime swaps state.entities for the lane read model; the focused
   // fixture rows belong in that map so the presented state stays the authored state.
   if (authoredEntities.length) {
@@ -115,7 +114,7 @@ async function createHarness({ state } = {}) {
     renderUpdate() {
       if (state.render) state.render.worldSubmittedFrames = (state.render.worldSubmittedFrames || 0) + 1;
     },
-    get() { return null; },
+    get: createLaneSystemFacade({ state }),
   }, {
     simulationRunner: lane.runner,
     requestFrame: raf.requestFrame,
@@ -126,7 +125,7 @@ async function createHarness({ state } = {}) {
     inputResumeTarget: null,
     lifecyclePort,
   });
-  return { raf, focusTarget, controller, lane, shell: (command) => shellListener(command),
+  return { raf, focusTarget, controller, posts, lane, shell: (command) => shellListener(command),
     frame(ms = 17) { now += ms; raf.flushOne(now); } };
 }
 
@@ -301,4 +300,22 @@ test('ordinary movement and a resting ship do not report a motion hold', async (
     for (let i = 0; i < 180; i++) h.frame();
     assert.equal(reports, 0);
   } finally { console.info = original; h.controller.stop(); h.lane.close(); }
+});
+
+test('one hidden tab releases the worker once and stale visibility cannot cancel native flight', async (t) => {
+  const visibility = Object.assign(new EventTarget(), { visibilityState: 'visible', getElementById: () => null });
+  globalThis.document = visibility;
+  globalThis.window = Object.assign(new EventTarget(), { requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+  t.after(() => { delete globalThis.document; delete globalThis.window; });
+  const h = await createHarness({ state: createState(), visibilityTarget: visibility });
+  t.after(() => { h.controller.stop(); h.lane.close(); });
+  const hides = () => h.posts.flatMap(p => p.commands || []).filter(e => e.p?.d?.type === 'blur').length;
+  visibility.visibilityState = 'hidden';
+  visibility.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(hides(), 1);
+  assert.equal(h.controller.isSuspended(), true);
+  h.shell({ state: 'foreground-visible', sequence: 1, reason: 'focus' });
+  h.frame();
+  visibility.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(hides(), 1, 'the native window owns visibility after focus returns');
 });

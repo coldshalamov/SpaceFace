@@ -3199,9 +3199,8 @@ export function createSimLaneRuntime({
         queueControl({ type: 'blur' });
       }
     });
-    listen(pointerLockTarget, 'visibilitychange', () => {
-      if (pointerLockTarget?.visibilityState === 'hidden') queueControl({ type: 'blur' });
-    });
+    // presentationRunner owns document visibility. Its input facade sends the
+    // release on suspension and ignores stale hidden flags after native focus.
 
     // The mobile touch deck is DOM — it runs here and ships resolved gesture
     // frames as touchFrame descriptors to the worker's input reducer.
@@ -3368,7 +3367,7 @@ export function createSimLaneRuntime({
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
       const sentAtMs = wallNowMs();
-    let beat;
+      let beat;
       if (workerClockRequested && displayClock) {
         // Publish demand after this frame's control flush. The worker must not
         // spend it until the matching input sequence is on its directive chain.
@@ -3392,18 +3391,18 @@ export function createSimLaneRuntime({
         poseFeed.displayTimeS = poseFeed.active && state.mode === 'flight' && scale > 0
           ? displayClock.timeOf(poseFeed.snapshot) : NaN;
         if (rosterFromTable && !transferRoster) {
-        renderTableReader.requestSteps(target, workerClockCommandSequence, workerClockGeneration, sentAtMs, frameGap);
-        if (sharedFrameWake && sampleId == null) return;
+          renderTableReader.requestSteps(target, workerClockCommandSequence, workerClockGeneration, sentAtMs, frameGap);
+          if (sharedFrameWake && sampleId == null) return;
+        }
+        if (!sharedFrameWake) beat = {
+          targetTick: target, generation: workerClockGeneration, commandSequence: workerClockCommandSequence,
+        };
       }
-      if (!sharedFrameWake) beat = {
-        targetTick: target, generation: workerClockGeneration, commandSequence: workerClockCommandSequence,
-      };
-    }
-    beat ??= {};
-    beat.kind = 'laneHeartbeat';
-    beat.sentAtMs = sentAtMs;
-    beat.clockKind = heartbeatClockKind();
-    if (sampleId != null) beat.motionSampleId = sampleId;
+      beat ??= {};
+      beat.kind = 'laneHeartbeat';
+      beat.sentAtMs = sentAtMs;
+      beat.clockKind = heartbeatClockKind();
+      if (sampleId != null) beat.motionSampleId = sampleId;
       try {
         channel.post(beat);
         if (sampleId != null) episode.sampleRequested = true;
