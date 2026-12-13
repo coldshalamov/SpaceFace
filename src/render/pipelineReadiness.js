@@ -494,19 +494,7 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       } else plan = render.captureOpeningSubmissionPlan();
       assertActive();
       if (!plan || plan.complete !== true || plan.firstPlayablePipelineSet?.complete !== true) {
-        render.openingFirstPicturePlanFailure = render.openingPlanCaptureFailure || {
-          reason: plan ? 'incomplete-plan-no-capture-detail' : 'null-plan-no-capture-detail',
-        };
-        // Name the capture's own verdict in the message: a failed restart used to read as a bare
-        // "incomplete" and the reason lived only on a render field nobody saved.
-        const failure = render.openingFirstPicturePlanFailure;
-        const why = [failure?.reason,
-          Number.isFinite(failure?.emptyBlockingRootCount) && failure.emptyBlockingRootCount > 0
-            && `emptyRoots=${failure.emptyBlockingRootCount}`,
-          failure?.uncoveredProgramLeaf?.reason && `uncovered=${failure.uncoveredProgramLeaf.reason}`,
-          failure?.firstPlayableReason && `firstPlayable=${failure.firstPlayableReason}`,
-        ].filter(Boolean).join(' ');
-        const incomplete = new Error(`opening submission plan is incomplete${why ? ` (${why})` : ''}`);
+        const incomplete = openingPlanIncompleteError(render, plan, 'opening');
         incomplete.code = OPENING_PLAN_INCOMPLETE;
         throw incomplete;
       }
@@ -623,6 +611,54 @@ async function waitForOpeningContextRebuild(loss, state, options, isTransitionCu
 
 const OPENING_PLAN_INCOMPLETE = 'OPENING_PLAN_INCOMPLETE';
 
+// Both exact-picture gates refuse an incomplete plan the same way: the capture's own verdict is
+// kept on render.openingFirstPicturePlanFailure and named in the thrown message, so a failed
+// restart says why instead of a bare "incomplete" whose reason lived on a field nobody saved.
+function openingPlanIncompleteError(render, plan, label, owned = true) {
+  const failure = render.openingPlanCaptureFailure || {
+    reason: plan ? 'incomplete-plan-no-capture-detail' : 'null-plan-no-capture-detail',
+  };
+  // Only an owned (strict) admission records the verdict as the opening's failure.
+  if (owned) render.openingFirstPicturePlanFailure = failure;
+  const names = (rows, pick) => {
+    const named = (Array.isArray(rows) ? rows : []).slice(0, 4).map(pick).filter(Boolean);
+    return named.length ? `[${named.join('/')}]` : '';
+  };
+  const leaf = failure.uncoveredProgramLeaf;
+  const resourceDrift = Object.entries(failure.resourceDifferences || {})
+    .filter(([, diff]) => diff && (diff.producerOnlyCount > 0 || diff.capturedOnlyCount > 0))
+    .map(([key, diff]) => `${key}:producerOnly=${diff.producerOnlyCount}${names(diff.producerOnly, String)}`
+      + `,capturedOnly=${diff.capturedOnlyCount}${names(diff.capturedOnly, String)}`);
+  // An empty root names its entity and why each drawable it holds was left out of the picture.
+  const emptyRoot = (row) => {
+    const excluded = new Set();
+    for (const leafRow of Array.isArray(row?.descendants) ? row.descendants : []) {
+      for (const why of leafRow?.exclusions || []) excluded.add(why);
+    }
+    const who = [row?.entityType, row?.defId].filter(Boolean).join('/');
+    return `${row?.name || row?.rootId || '?'}${who ? `{${who}}` : ''}${excluded.size ? `:${[...excluded].join('+')}` : ''}`;
+  };
+  const staleFields = failure.reason === 'stale-capture' && failure.expected && failure.actual
+    ? Object.keys(failure.expected).filter(key => failure.expected[key] !== failure.actual[key])
+      .concat(['sameWorld', 'sameRender', 'sameState', 'rendererActive'].filter(key => failure.actual[key] === false))
+    : [];
+  const why = [failure.reason,
+    staleFields.length > 0 && `changed=${staleFields.join('/')}`,
+    failure.emptyBlockingRootCount > 0
+      && `emptyRoots=${failure.emptyBlockingRootCount}${names(failure.emptyBlockingRoots, emptyRoot)}`,
+    failure.unverifiedBlockingRootCount > 0
+      && `unverifiedRoots=${failure.unverifiedBlockingRootCount}${names(failure.unverifiedBlockingRoots, row => row?.name || row?.rootId)}`,
+    leaf?.reason && `uncovered=${leaf.reason}@${leaf.leafName || leaf.leafId || '?'}<${leaf.rootId || '?'}>`
+      + (leaf.materialType ? `:${leaf.materialType}` : '') + (leaf.producerSawLeaf === false ? ':producer-missed-leaf' : ''),
+    failure.firstPlayableReason && `firstPlayable=${failure.firstPlayableReason}`,
+    failure.failureReasonCount > 0 && `failures=${names(failure.failureReasons, row => `${row?.role}:${row?.reason}`)}`,
+    ...resourceDrift,
+  ].filter(Boolean).join(' ');
+  const error = new Error(`${label} submission plan is incomplete${why ? ` (${why})` : ''}`);
+  error.diagnostic = failure;
+  return error;
+}
+
 // Strict submissions return the driver's table. A standalone plan (before
 // a captured picture exists) can use the same non-owning view in one issue.
 export async function compileOpeningProgramTable(render, plan, { isActive, submission } = {}) {
@@ -727,12 +763,7 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     } else plan = render.captureOpeningSubmissionPlan();
     assertActive();
     if (!plan || plan.complete !== true || plan.firstPlayablePipelineSet?.complete !== true) {
-      if (strict) {
-        render.openingFirstPicturePlanFailure = render.openingPlanCaptureFailure || {
-          reason: plan ? 'incomplete-plan-no-capture-detail' : 'null-plan-no-capture-detail',
-        };
-      }
-      throw new Error('mobile opening submission plan is incomplete');
+      throw openingPlanIncompleteError(render, plan, 'mobile opening', strict);
     }
     const submissionWork = strict
       ? Promise.resolve(render.drainOpeningSubmissionPlan(plan, { strict: true, isActive }))
