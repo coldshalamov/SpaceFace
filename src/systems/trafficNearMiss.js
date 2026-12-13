@@ -140,7 +140,7 @@ export function laneHornEligible(e, rec, state) {
   return true;
 }
 
-function nearestTrafficShell(stations, pos) {
+export function nearestTrafficShell(stations, pos) {
   if (!Array.isArray(stations) || !pos) return null;
   let best = null;
   let bestD = Infinity;

@@ -224,6 +224,11 @@ test('the yield is the opening\'s and the harbour\'s only, flown by the traffic 
   assert.equal(run.pelican.data.intent.moveZ, 0.5);
   assert.equal(owner._yieldToOpeningPilot(run.pelican, rec, [{ ...helios, pos: { x: 90000, z: 0 } }], run.state, run.pilot), false,
     'outside any harbour the lane is ordinary');
+  run.pelican.pos = { x: -80, z: 0 };
+  assert.equal(owner._yieldToOpeningPilot(run.pelican, rec, [helios], run.state, run.pilot), true);
+  assert.equal(run.pelican.data.intent.brake, true, 'close ahead it holds');
   run.state.onboarding = AFTER_DOCK();
   assert.equal(owner._yieldToOpeningPilot(run.pelican, rec, [helios], run.state, run.pilot), false, 'after the opening, ordinary traffic');
+  assert.equal(run.pelican.data.intent.brake, false, 'the hull leaves the yield without its brake');
+  assert.equal(run.pelican.data.openingYieldBrake, undefined);
 });

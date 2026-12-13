@@ -173,9 +173,8 @@ import { trafficTugOps } from './trafficTugOps.js';
 import { trafficEscortOps } from './trafficEscortOps.js';
 import { trafficRecoveryOps } from './trafficRecoveryOps.js';
 import { trafficCausalChainOps } from './trafficCausalChainOps.js';
-import { trafficNearMissOps, laneHornEligible } from './trafficNearMiss.js';
+import { trafficNearMissOps, laneHornEligible, nearestTrafficShell } from './trafficNearMiss.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
-import { bubblesFor } from '../data/stationBubbles.js';
 import { shipDisplayName } from '../data/ships.js';
 import { roadRageOps } from './roadRage.js';
 import { tailgaterOps } from './tailgater.js';
@@ -4877,13 +4876,24 @@ export const traffic = {
    * Returns true while traffic is flying the yield this tick.
    */
   _yieldToOpeningPilot(e, rec, stations, state, player) {
-    if (!player || player.alive === false || !player.pos || !e || !e.pos) return false;
-    if (!openingQuiet(state) || (e.data && e.data.jobId)) return false;
-    if (!laneHornEligible(e, rec, state) || !insideTrafficShell(stations, player.pos)) return false;
-    const yieldMove = openingYieldFor(e, player);
-    if (!yieldMove) return false;
+    const yieldMove = player && player.alive !== false && player.pos && e && e.pos
+      && openingQuiet(state) && !(e.data && e.data.jobId)
+      && laneHornEligible(e, rec, state) && nearestTrafficShell(stations, player.pos)
+      ? openingYieldFor(e, player) : null;
+    const data = e && e.data;
+    if (!yieldMove) {
+      // The yield's brake is the yield's: the hull goes back to its route without it. The marker
+      // rides the hull's data beside the intent it explains, so a reload releases it too.
+      if (data && data.openingYieldBrake) {
+        delete data.openingYieldBrake;
+        if (data.intent) data.intent.brake = false;
+      }
+      return false;
+    }
     setIntent(e, yieldMove.strafe, yieldMove.thrust, false, false, null, yieldMove.aim);
     e.data.intent.brake = yieldMove.brake;
+    if (yieldMove.brake) e.data.openingYieldBrake = true;
+    else delete e.data.openingYieldBrake;
     return true;
   },
 
@@ -5128,19 +5138,6 @@ const OPENING_YIELD_MARGIN_WU = 36;
 const OPENING_YIELD_BRAKE_WU = 90;
 const OPENING_YIELD_YAW_RAD = 0.7;
 const OPENING_APOLOGY_REPEAT_S = 20;
-
-function insideTrafficShell(stations, pos) {
-  if (!Array.isArray(stations)) return false;
-  for (let i = 0; i < stations.length; i++) {
-    const station = stations[i];
-    if (!station || station.alive === false || !station.pos) continue;
-    const dx = station.pos.x - pos.x;
-    const dz = station.pos.z - pos.z;
-    const shell = bubblesFor(station).traffic.radius;
-    if (dx * dx + dz * dz <= shell * shell) return true;
-  }
-  return false;
-}
 
 /** The yield a civilian flies when the pilot sits on the route ahead of its nose, or null. Pure. */
 export function openingYieldFor(hull, pilot) {
