@@ -6,6 +6,8 @@
 // It consumes measured attachment telemetry from the authoritative physics owner
 // and emits a new rest length or a cut command.
 
+import { LINE_CLASS_BUDGET_MULT } from '../../data/lineProgression.js';
+
 export const MASSLINE_SCHEMA_VERSION = 1;
 
 export const DEFAULT_MASSLINE_DEF = Object.freeze({
@@ -303,8 +305,6 @@ export function scaleMasslineDefForClass(defLike, classIndex) {
   preparedDefs.add(prepared);
   return Object.freeze(prepared);
 }
-
-const LINE_CLASS_BUDGET_MULT = Object.freeze({ 1: 1.0, 2: 1.35, 3: 1.8, 4: 2.4, 5: 3.2, 6: 4.3, 7: 5.8, 8: 8.0 });
 
 function normalizeRuntime(runtime, def) {
   const r = runtime && typeof runtime === 'object' ? runtime : createMasslineRuntime(def);
