@@ -3054,7 +3054,7 @@ export const missionStoryOps = {
       return true;
     }
     if (scene === 'feed_the_maw' && hasMawReceiving(inst)) {
-      popup('CERES TRAFFIC', `Three marked 40t hot-slag pods, three solid hits. ${mawHandlingRead(this.state)} Then latch the 120t Maw and move it east to the exterior receiver: within 80 m, below 18 m/s. Lost pods void this detail.`, 10);
+      popup('CERES TRAFFIC', `Three marked 40t hot-slag pods, three solid hits. ${mawHandlingRead(this.state)} Watch for the Foreman’s repo tug. Tow against it or disable it. Bring the 120t Maw east within 80 m, below 18 m/s. Lost pods void this detail.`, 10);
       return;
     }
     if (scene === 'feed_the_maw') {

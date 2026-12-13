@@ -5,6 +5,50 @@ import { economy } from '../src/systems/economy.js';
 import { missions } from '../src/systems/missions.js';
 import * as maw from '../src/missions/mawWorksite.js';
 import { sectorLocalToGlobalForSector as globalPos } from '../src/data/sectorCoordinates.js';
+test('the third lot puts a working repo line on the Maw without taking the pilot socket', async () => {
+  const { bootRealPath } = await import('../scripts/lib/bench/realPath.mjs');
+  const { combat } = await import('../src/systems/combat.js');
+  const { npcCableAdmits } = await import('../src/render/combat/npcCableFx.js');
+  const center = globalPos({ x: 1880, z: 2140 }, 'sector_ceres_belt');
+  const h = await bootRealPath({ seed: 23, systems: [missions, combat, 'physics'],
+    hulls: [{ hullId: 'ship_kestrel', isPlayer: true, pos: { x: center.x + 120, z: center.z + 75 } }] });
+  try {
+    const state = h.state, owner = h.runtime.getSystem('missions');
+    const service = h.runtime.getSystem('combat').kernel.attachments;
+    const m = { id: 'tow-maw', type: 'tow_recovery', storyTag: 'campaign47a:b3:maw', status: 'active',
+      destSectorId: 'sector_ceres_belt', destStationId: 'station_ceres', targetEntityIds: [], needsTargets: true,
+      params: { mawWorksiteVersion: 1, mawRecoveryVersion: 1, mawStunsNeeded: 3 } };
+    state.mode = 'flight';
+    state.run.kind = 'adventure';
+    state.world.currentSectorId = m.destSectorId;
+    state.missions.active = [m];
+    maw.syncMawWorksite(owner, m, globalPos);
+    h.step(1);
+    const lot = state.entities.get(m.params.mawBodies[0].entityId);
+    const tugs = () => state.entityList.filter(e => e.alive && e.data?.mawSlot === 'collector');
+    for (const row of m.params.mawBodies.slice(1)) {
+      assert.equal(tugs().length, 0);
+      assert.ok(maw.acceptMawImpact(owner, m, { victimId: lot.id, targetId: row.entityId, rating: 'solid' }));
+    }
+    assert.equal(tugs().length, 1);
+    h.step(40);
+    const line = Object.values(state.combat.attachments.byId).find(a => a.ownerId === tugs()[0].id);
+    assert.ok(npcCableAdmits(line, state.playerId));
+    assert.match(maw.mawWorksiteFocus(m, state, globalPos).reason, /repo tug/);
+    h.step(45);
+    assert.ok(lot.pos.x < center.x - 1, 'the rival physically moves the catch west');
+    const pilot = service.create({ defId: 'tether_standard', ownerId: state.playerId, targetId: lot.id });
+    assert.ok(pilot.ok, pilot.reason);
+    assert.equal(line.state, 'active');
+    assert.equal(maw.mawAtReceiver(owner, m, lot), false);
+    maw.parkMawWorksite(owner, m);
+    assert.notEqual(line.state, 'active');
+    maw.syncMawWorksite(owner, m, globalPos);
+    assert.equal(tugs().length, 0);
+    assert.equal(m.params.mawStuns, 3);
+  } finally { h.dispose(); }
+});
+
 function boot(recovery=true) {
  const sim=createSimulation({seed:819,systems:[economy,missions]}); const s=sim.state;
  s.mode='flight';s.world.currentSectorId='sector_ceres_belt';s.player.credits=10000;

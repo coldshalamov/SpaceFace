@@ -1,3 +1,4 @@
+import { makeShipEntitySpec } from '../systems/ships.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { lineRelationWord, linePlayerMassT, lineHandlingAdvice } from '../ui/lineRelation.js';
 // A finite Ceres worksite owned by missions, using existing massline bodies and visuals.
@@ -112,11 +113,13 @@ export function syncMawWorksite(owner, m, toGlobal) {
     && !rows.some(row => row?.lost || row?.spent)) return true;
   // Group all four lots and the berth in scene order, even on a terminal pass.
   const bySlot = [[], [], [], []], receivers = [];
+  let collector;
   for (const e of owner.state.entityList || []) {
     if (e?.alive === false) continue;
     const slot = e?.data?.mawSlot;
     if (Number.isInteger(slot) && bySlot[slot] && belongs(e, m, slot)) bySlot[slot].push(e);
     if (receiverOwned(e, m)) receivers.push(e);
+    else if (slot === 'collector' && collectorFor(e, m)) collector = e;
   }
   // A terminal issued slot cannot leave an already-live stale twin behind. Retire only
   // intact exact-owned bodies; material fragments retain their independent lifecycle.
@@ -159,6 +162,17 @@ export function syncMawWorksite(owner, m, toGlobal) {
   if (hasMawReceiving(m)) {
     syncMawReceiver(owner, m, receivers);
     const body = owner.state.entities.get(m.params.mawBodies[0]?.entityId);
+    if (collector && collector.id !== owner.state.playerId && body?.alive
+      && owner.state.tick > collector.data.mawLaunchTick) {
+      // The physics owner admits the new tug on the next fixed step. Use the
+      // existing mission sync after admission and never re-hook a severed line.
+      delete collector.data.mawLaunchTick;
+      const service = owner.registry?.get('combat')?.kernel?.attachments;
+      const link = service?.create({ defId: 'tether_standard', ownerId: collector.id, targetId: body.id,
+        controlMode: 'npc_tow', sourceWorld: { ...collector.pos }, targetWorld: { ...body.pos } });
+      if (link?.ok) service.reel(link.attachment.id, -42, 90);
+      else owner.helpers.removeEntity(collector.id);
+    }
     if (m.status === 'active' && mawAtReceiver(owner, m, body)) {
       const tether = owner.state.player?.tether;
       owner._completePhysical?.(m, owner.state.missions.active.indexOf(m),
@@ -167,6 +181,46 @@ export function syncMawWorksite(owner, m, toGlobal) {
   }
   return true;
 }
+// The Foreman sends a stripped, unarmed yard tug on the third impact only.
+// The shared socket still takes the pilot's line. Both hauls move real mass.
+// This is an encounter, never a fifth ledger lot or a respawn on Continue.
+const collectorFor = (e, m) => e?.data?.persistenceOwner === OWNER
+  && e.data.mawMissionId === m.id && e.data.mawSlot === 'collector';
+function contestMaw(owner, m, maw) {
+  const service = owner.registry?.get('combat')?.kernel?.attachments;
+  if (!service || owner.state.world?.currentSectorId !== SECTOR || m.status !== 'active') return;
+  const pos = { x: maw.pos.x - 160, z: maw.pos.z };
+  // Keep the west pull but clear the pilot and the original throw bank.
+  for (const dz of [-94, 94, -180, 180]) {
+    pos.z = maw.pos.z + dz;
+    if (owner.state.entityList.some(e => e.alive && e.collides !== false && e.pos
+      && Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z) < 38 + (e.radius || 0))) continue;
+    const spec = makeShipEntitySpec('ship_hawser', { team: 1, pos, rot: Math.PI,
+      legacyWeaponFallback: false, ai: { passive: true, allowPassiveManeuver: false, roe: 'hold_fire' } });
+    spec.vel = { x: -26, z: 0 };
+    spec.shield = spec.shieldMax = spec.shieldRegenRate = 0;
+    spec.hull = 86;
+    Object.assign(spec.data, { persistenceOwner: OWNER, mawMissionId: m.id, mawSlot: 'collector',
+      missionPinned: true, scanLabel: 'FOREMAN  •  Repossession tug', name: 'Repo No. 9' });
+    spec.data.mawLaunchTick = owner.state.tick;
+    owner.helpers.spawnEntity(spec);
+    return;
+  }
+}
+
+function dismissCollector(owner, m) {
+  for (const e of owner.state.entityList) {
+    if (!e.alive || !collectorFor(e, m)) continue;
+    const service = owner.registry?.get('combat')?.kernel?.attachments;
+    for (const line of Object.values(owner.state.combat?.attachments?.byId || {})) {
+      if (line.state === 'active' && line.ownerId === e.id && line.controlMode === 'npc_tow')
+        service?.cut(line.id, e.id, 'maw_settled');
+    }
+    if (!e.isPlayer && e.id !== owner.state.playerId) owner.helpers.removeEntity(e.id);
+    return;
+  }
+}
+
 export function acceptMawImpact(owner, m, p) {
   if (!isMawWorksite(m) || m.params.mawLedgerInvalid) return false;
   if (p?.rating !== 'solid' && p?.rating !== 'crushing') return false;
@@ -182,6 +236,7 @@ export function acceptMawImpact(owner, m, p) {
   // The actual impact spends the supplied hot lot, not a cargo receipt or an ore reward.
   mass.alive = false;
   m.targetEntityIds = m.targetEntityIds.filter(id => id !== mass.id);
+  if (hasMawReceiving(m) && m.params.mawStuns === 3) contestMaw(owner, m, maw);
   return true;
 }
 export function loseMawBody(owner, m, p) {
@@ -199,6 +254,7 @@ export function loseMawBody(owner, m, p) {
 // detach runtime ids before the deferred destroyed lane observes their retirement.
 export function parkMawWorksite(owner, m) {
   if (!isMawWorksite(m)) return false;
+  dismissCollector(owner, m);
   snapshotMawWorksite(owner, m);
   for (const row of m.params.mawBodies || []) {
     const e = owner.state.entities.get(row.entityId);
@@ -227,10 +283,12 @@ export function mawWorksiteFocus(m, state, toGlobal) {
   if (m.params.mawLedgerInvalid) return { stationId: null, pos: toGlobal(LOCAL[0], SECTOR),
     label: 'Ceres worksite record unavailable', reason: 'The saved material record is invalid; no replacement supply or payment has been created.' };
   const stuns = m.params.mawStuns || 0;
+  const opposed = stuns === 3 && maw && Object.values(state.combat?.attachments?.byId || {}).some(line =>
+    line.state === 'active' && line.targetId === maw.id && collectorFor(state.entities.get(line.ownerId), m));
   if (hasMawReceiving(m) && stuns >= 3 && (held(0) || m.params.mawHandledAfterStun)) {
     const layout = mawReceivingLayout();
     return { stationId: null, pos: layout.receiver, label: 'Ceres traffic — exterior Maw receiving beacon',
-      reason: `Settle the 120t Maw within ${layout.radius} WU below ${layout.maxSpeed} WU/s. ${mawHandlingRead(state, 120)} Payment does not stop its drift.` };
+      reason: `${opposed ? 'Tow against the repo tug or disable it. ' : ''}Settle the 120t Maw within ${layout.radius} WU below ${layout.maxSpeed} WU/s. ${mawHandlingRead(state, 120)} Payment does not stop its drift.` };
   }
   if (stuns >= 3 && held(0)) return { stationId: m.destStationId,
     label: 'Ceres yard — stunned Maw receiving berth', reason: 'Tow the stunned Maw to the yard, or sling it into the berth.' };
@@ -242,7 +300,8 @@ export function mawWorksiteFocus(m, state, toGlobal) {
     : m.params.mawBodies?.[slot]?.pos || toGlobal(LOCAL[slot], SECTOR),
     presentationEntityId: body?.id || null,
     label: slot ? 'Ceres traffic — hot-slag staging' : 'Furnace Maw — refinery approach',
-    reason: stuns >= 3 ? (hasMawReceiving(m) ? `Three hits logged. Latch the 120t Maw, then move it east to the nearby receiving beacon. ${mawHandlingRead(state, 120)}` : 'The Maw is stunned. Latch its body; Ceres yard will receive it.')
+    reason: opposed ? 'The Foreman hooked your catch. Latch the Maw and pull east or disable the repo tug.'
+      : stuns >= 3 ? (hasMawReceiving(m) ? `Three hits logged. Latch the 120t Maw, then move it east to the nearby receiving beacon. ${mawHandlingRead(state, 120)}` : 'The Maw is stunned. Latch its body; Ceres yard will receive it.')
       : `${stuns}/3 stuns. ${hasMawReceiving(m) ? mawHandlingRead(state) + ' ' : ''}${carryingSlag ? 'Swing or sling the held hot-slag pod into the Maw for a solid hit.' : 'Latch a marked hot-slag pod. Swing or sling each of the three into the Maw; a lost pod voids the detail.'}` };
 }
 
@@ -298,6 +357,7 @@ export function validMawAftermath(m) {
 }
 export function retireMawWorksite(owner, m) {
   if (!hasMawReceiving(m)) return false;
+  dismissCollector(owner, m);
   if (m.status !== 'completed' || !validMawAftermath(m)) {
     for (const e of owner.state.entityList || []) if (receiverOwned(e, m)) owner.helpers.removeEntity?.(e.id);
     return false;
