@@ -301,6 +301,13 @@ export function ensureHitchRecorder(state, options = {}) {
   let ringMinSlot = 0;
   let ringMinMs = 0;
   const ringClassCounts = new Uint32Array(HITCH_RING_CLASSES.length);
+  // Cumulative GL submissions survive eviction from the worst-frame ring.
+  // Attribute deltas even when the active program count stayed flat.
+  const gpuFields = ['shaderCompiles', 'programLinks', 'textureUploads', 'bufferUploads'];
+  const gpuRows = gpuFields.map(() => new Uint16Array(HITCH_RING_SIZE));
+  const gpuLast = new Float64Array(gpuFields.length);
+  const gpuDelta = new Float64Array(gpuFields.length);
+  let submissionSource = null;
   const ringCtx = { programDelta: 0, uploadEvents: 0, heapDropMB: 0, autosaveMs: 0 };
   let ringFrames = 0;
   let ringTotalMs = 0;
@@ -448,6 +455,7 @@ export function ensureHitchRecorder(state, options = {}) {
     ringTick[slot] = Number.isFinite(sample.tick) && sample.tick > 0 ? sample.tick : 0;
     ringSteps[slot] = Math.min(255, Math.max(0, Number(sample.steps) || 0));
     ringClass[slot] = cls;
+    for (let i = 0; i < gpuRows.length; i++) gpuRows[i][slot] = uint16Count(gpuDelta[i]);
     ringAutosaveMs[slot] = ringCtx.autosaveMs;
     recordGpuRow(slot, sample);
     for (let i = 0; i < PROOF_LANES.length; i++) {
@@ -544,6 +552,7 @@ export function ensureHitchRecorder(state, options = {}) {
         autosaveMainMs,
         classCounts: { ...classes },
         drawMisses,
+        flightGpu: state.render?.flightGpu ? { ...state.render.flightGpu } : null,
         bootSpans: spans,
       },
       // The page's launch-stage table: names and kinds become strings only here, at write time.
@@ -567,6 +576,7 @@ export function ensureHitchRecorder(state, options = {}) {
         row.drawCalls = ringDrawCalls[i];
         row.triangles = ringTriangles[i];
         row.programs = ringPrograms[i];
+        for (let j = 0; j < gpuFields.length; j++) row[gpuFields[j]] = gpuRows[j][i];
         return row;
       }),
     };
@@ -884,7 +894,20 @@ export function ensureHitchRecorder(state, options = {}) {
       const enteredAt = frameTruth ? clock() : 0;
       const started = Number.isFinite(frameAt) ? frameAt : clock();
       const programs = Number.isFinite(sample.programCount) ? sample.programCount : 0;
-      if (lastProgramCount >= 0 && programs > lastProgramCount) {
+      const submissions = state.render?.flightGpu;
+      if (submissionSource !== submissions) {
+        submissionSource = submissions;
+        gpuLast.fill(0);
+      }
+      for (let i = 0; i < gpuFields.length; i++) {
+        const total = submissions?.[gpuFields[i]] || 0;
+        gpuDelta[i] = total - gpuLast[i];
+        gpuLast[i] = total;
+      }
+      if (submissions) {
+        ringCtx.programDelta = gpuDelta[0] + gpuDelta[1];
+        if (frameTruth && gpuDelta[1]) frameTruth.noteEvent('shaderProgramLink', { count: gpuDelta[1], total: programs });
+      } else if (lastProgramCount >= 0 && programs > lastProgramCount) {
         ringCtx.programDelta = programs - lastProgramCount;
         if (frameTruth) frameTruth.noteEvent('shaderProgramLink', { count: programs - lastProgramCount, total: programs });
       }
@@ -893,7 +916,7 @@ export function ensureHitchRecorder(state, options = {}) {
         if (ringLastHeapMB >= 0) ringCtx.heapDropMB = Math.max(0, ringLastHeapMB - sample.heapMB);
         ringLastHeapMB = sample.heapMB;
       }
-      ringCtx.uploadEvents = ringUploadEvents;
+      ringCtx.uploadEvents = ringUploadEvents + gpuDelta[2] + gpuDelta[3];
       ringUploadEvents = 0;
       ringCtx.autosaveMs = pendingAutosaveMs;
       pendingAutosaveMs = 0;

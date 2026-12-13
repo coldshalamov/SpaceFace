@@ -3190,6 +3190,26 @@ export async function warmScenePipelinesForRenderTarget(
 const ON_GLASS_PROGRAM_LOG_N = 64;
 const onGlassPrograms = { rows: new Array(ON_GLASS_PROGRAM_LOG_N), head: 0, programs: 0, passes: 0 };
 
+// Count actual GL issues, including misses during streaming outside a scene pass.
+// A buffer upload is a new allocation with data. Ordinary streamed updates of
+// existing instance buffers do not represent first use.
+export function installFlightGpuCounters(renderer, render, revealed) {
+  const counts = render.flightGpu = {
+    shaderCompiles: 0, programLinks: 0, textureUploads: 0, bufferUploads: 0,
+  };
+  renderer.onFlightGpuSubmission = (kind, name, key) => {
+    if (!revealed()) return;
+    counts[kind]++;
+    if (kind !== 'programLinks') return;
+    render.drawMisses.lateCompile++;
+    if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) {
+      onGlassPrograms.programs++;
+      onGlassPrograms.rows[onGlassPrograms.head] = { name, key };
+      onGlassPrograms.head = (onGlassPrograms.head + 1) % ON_GLASS_PROGRAM_LOG_N;
+    }
+  };
+}
+
 export function readProgramsCreatedOnGlass() {
   const rows = [];
   for (let i = 0; i < ON_GLASS_PROGRAM_LOG_N; i++) {

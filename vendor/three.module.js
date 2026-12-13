@@ -380,7 +380,7 @@ function WebGLAnimation() {
 
 }
 
-function WebGLAttributes( gl ) {
+function WebGLAttributes( gl, info ) {
 
 	const buffers = new WeakMap();
 
@@ -394,6 +394,7 @@ function WebGLAttributes( gl ) {
 
 		gl.bindBuffer( bufferType, buffer );
 		gl.bufferData( bufferType, array, usage );
+		info.spacefaceSubmission( 'bufferUploads' );
 
 		attribute.onUploadCallback();
 
@@ -6608,7 +6609,7 @@ class WebGLUniforms {
 // SpaceFace: material variants often change only one half of a program.
 // Reuse the exact stage in this renderer's context. Driver compilation stays
 // asynchronous. A delete on eviction leaves existing attachments valid.
-function WebGLShader( gl, type, string, stages ) {
+function WebGLShader( gl, type, string, stages, renderer ) {
 
 	const hit = stages.get( string );
 	if ( hit !== undefined ) {
@@ -6623,6 +6624,7 @@ function WebGLShader( gl, type, string, stages ) {
 	if ( shader === null ) return null;
 	gl.shaderSource( shader, string );
 	gl.compileShader( shader );
+	renderer.onFlightGpuSubmission?.( 'shaderCompiles' );
 
 	if ( stages.size >= 64 ) {
 
@@ -7611,8 +7613,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	// log( '*FRAGMENT*', fragmentGlsl );
 
 	const program = gl.createProgram();
-	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl, spacefaceDedupe.vertices );
-	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl, spacefaceDedupe.fragments );
+	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl, spacefaceDedupe.vertices, renderer );
+	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl, spacefaceDedupe.fragments, renderer );
 
 	gl.attachShader( program, glVertexShader );
 	gl.attachShader( program, glFragmentShader );
@@ -7631,6 +7633,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	}
 
 	gl.linkProgram( program );
+	renderer.onFlightGpuSubmission?.( 'programLinks', parameters.shaderName || parameters.shaderType, shaderSourceKey );
 
 	function onFirstUse( self ) {
 
@@ -13170,6 +13173,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 			}
 
 			sourceProperties.__version = source.version;
+			if ( dataReady ) info.spacefaceSubmission( 'textureUploads' );
 
 			if ( texture.onUpdate ) texture.onUpdate( texture );
 
@@ -13407,6 +13411,7 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 			}
 
 			sourceProperties.__version = source.version;
+			if ( dataReady ) info.spacefaceSubmission( 'textureUploads' );
 
 			if ( texture.onUpdate ) texture.onUpdate( texture );
 
@@ -17238,6 +17243,7 @@ class WebGLRenderer {
 			}
 
 			const info = new WebGLInfo( gl );
+			info.spacefaceSubmission = kind => _this.onFlightGpuSubmission?.( kind );
 			if ( _this.createTextureBudget ) info.textureBudget = _this.createTextureBudget();
 			const properties = new WebGLProperties();
 
@@ -17249,7 +17255,7 @@ class WebGLRenderer {
 			};
 			const textures = new WebGLTextures( gl, extensions, state, properties, capabilities, utils, info, disposeListeners );
 			const environments = new WebGLEnvironments( _this );
-			const attributes = new WebGLAttributes( gl );
+			const attributes = new WebGLAttributes( gl, info );
 			const bindingStates = new WebGLBindingStates( gl, attributes );
 			const geometries = new WebGLGeometries( gl, attributes, info, bindingStates, disposeListeners );
 			const objects = new WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeListeners );

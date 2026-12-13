@@ -174,6 +174,7 @@ import {
   beginScenePipelineReadinessBatch,
   compileScenePipelinesForRenderTarget,
   createUnreadyDrawableGuard,
+  installFlightGpuCounters,
   rebindUnreadyDrawableGuardContext,
   retireScenePipelineReadinessPrograms,
   scenePipelineReadinessBatchOpen,
@@ -13598,6 +13599,7 @@ export const render = {
       }
     };
     installHiddenLinkWindow();
+    installFlightGpuCounters(renderer, state.render, () => state.mode === 'flight' && !hiddenLinkWindow());
     state.render.pendingHardAdmissions = () => pendingHardAdmissionGates(state.render, state.render.admissionRunGeneration);
     state.render.pendingPipelineAdmissions = () => {
       installHiddenLinkWindow();

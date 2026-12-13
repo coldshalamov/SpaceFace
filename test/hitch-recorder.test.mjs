@@ -160,6 +160,31 @@ test('hitch report reader prints the worst frame, prior events, counts and repor
   }
 });
 
+test('the player ring counts post-veil GPU work even when an idle program is evicted', async () => {
+  const { ensureHitchRecorder } = await import('../src/core/hitchRecorder.js');
+  const { installFlightGpuCounters } = await import('../src/render/pipelineReadiness.js');
+  const renderer = {};
+  const state = { render: { drawMisses: { lateCompile: 0 } } };
+  const recorder = ensureHitchRecorder(state, { devTooling: false });
+  let live = false;
+  installFlightGpuCounters(renderer, state.render, () => live);
+  const sample = { rawFrameDtMs: 80, callbackMs: 8, programCount: 20 };
+  renderer.onFlightGpuSubmission('programLinks');
+  live = true;
+  renderer.onFlightGpuSubmission('shaderCompiles');
+  renderer.onFlightGpuSubmission('programLinks', 'new', 'key');
+  recorder.observeFrame(sample, 100);
+  renderer.onFlightGpuSubmission('bufferUploads');
+  renderer.onFlightGpuSubmission('textureUploads');
+  recorder.observeFrame({ ...sample, rawFrameDtMs: 60 }, 160);
+  const { proof, worst } = recorder.ringReport();
+  assert.deepEqual(proof.flightGpu, { shaderCompiles: 1, programLinks: 1, bufferUploads: 1, textureUploads: 1 });
+  assert.equal(proof.drawMisses.lateCompile, 1);
+  assert.deepEqual(worst.map(r => [r.class, r.programLinks, r.textureUploads, r.bufferUploads]),
+    [['compile', 1, 0, 0], ['upload', 0, 1, 1]]);
+  recorder.destroy();
+});
+
 test('worst-frame ring keeps the 256 slowest of 10,000 frames, classes match, and it writes on hide and unload', async () => {
   const { ensureHitchRecorder, HITCH_RING_SIZE, HITCH_RING_KEY_PREFIX } = await import('../src/core/hitchRecorder.js');
   assert.ok(!HITCH_RING_KEY_PREFIX.startsWith('sf.'), 'hitch telemetry stays outside the save namespace');
