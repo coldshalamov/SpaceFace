@@ -2626,11 +2626,13 @@ export class Sg02DynamicBodyOwner {
       // load); gravity takes it back the moment the line lets go.
       // A suspended billet is still the same tetherable floor body. A clamp
       // holds it against rope force until the room trips the latch. Keep the
-      // ordinary rope carry spring off while the clamp owns the height.
+      // ordinary rope carry spring off while the clamp owns the height. When a
+      // line opens the jaws, the load drops off the clearance onto the line.
       const clamped = rec.entity.data?.craneHeld === true;
       if ((rec._craneHeld === true) !== clamped) {
         rec.body.lockTranslations(clamped, true);
         rec.body.lockRotations(clamped, true);
+        if (!clamped && held && this._floorLaw) dropOntoLine(rec, this._floorLaw);
         rec._craneHeld = clamped;
       }
       const carried = held && !clamped;
@@ -5284,16 +5286,16 @@ export class Sg02DynamicBodyOwner {
 
   _captureFloorExpected(rec, row) {
     if (rec._floorCarried === true && this._floorLaw) {
-      // Critically damped lift to the line's height (about half a second from the floor).
+      // Critically damped lift to the line's height (about half a second from the floor). The
+      // line holds its load up and brakes it onto that height, but never presses it down harder
+      // than its own weight: a load that comes to rest on another body is not pinned there, and
+      // slides off when the line pulls. A load taken from overhead drops on its own (dropOntoLine).
       const p0 = bodyTranslation(rec.body);
       const v0 = bodyLinvel(rec.body);
       const dt = this.fixedDt;
-      // A stolen overhead load stays overhead until the pilot lets go.
-      const clearance = rec.entity.data?.craneClearance;
-      const carryY = Number.isFinite(clearance)
-        ? this._floorLaw.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy + clearance
-        : this._floorLaw.hoverY;
-      const ay = -FLOOR_CARRY_STIFFNESS * (finite(p0.y) - carryY) - FLOOR_CARRY_DAMPING * finite(v0.y);
+      const law = this._floorLaw;
+      const ay = Math.max(-positive(law.gravity, 0),
+        -FLOOR_CARRY_STIFFNESS * (finite(p0.y) - floorCarryY(rec, law)) - FLOOR_CARRY_DAMPING * finite(v0.y));
       _vecWriteScratch.x = finite(v0.x);
       _vecWriteScratch.y = finite(v0.y) + ay * dt;
       _vecWriteScratch.z = finite(v0.z);
@@ -6889,9 +6891,12 @@ const FLOOR_BOX_ROCK = Object.freeze({ hx: 0.78, hy: 0.8, hz: 0.86, border: 0.12
 const FLOOR_BOX_PLATE = Object.freeze({ hx: 0.82, hy: 0.34, hz: 0.56, border: 0.08 });
 // A hit lifts a floor body by this fraction of its horizontal kick, up to the ceiling (WU/s).
 const FLOOR_LIFT_FRACTION = 0.3;
-// A carried body's lift to the line's height: a critically damped spring (s^-2, s^-1).
-const FLOOR_CARRY_STIFFNESS = 64;
-const FLOOR_CARRY_DAMPING = 16;
+// A carried body's lift to the line's height: a critically damped spring at FLOOR_CARRY_RATE (s^-1).
+const FLOOR_CARRY_RATE = 8;
+const FLOOR_CARRY_STIFFNESS = FLOOR_CARRY_RATE * FLOOR_CARRY_RATE;
+const FLOOR_CARRY_DAMPING = 2 * FLOOR_CARRY_RATE;
+// A carried body's lowest ride: this far (WU) over its resting height, so its box never drags on the deck.
+const FLOOR_CARRY_DECK_GAP = 2;
 const FLOOR_LIFT_MAX = 100;
 // A craft's keel column: from well under the floor up to the craft's own top (its authored height
 // proportion x radius, floored at KEEL_MIN_TOP so even a flat hull has a roof). The box is solid:
@@ -6927,6 +6932,30 @@ function floorBodyHalfExtents(entity, spec) {
   const r = positive(spec && spec.radius, 1);
   const box = floorBoxFor(entity);
   return { hx: box.hx * r, hy: box.hy * r, hz: box.hz * r, border: box.border * r };
+}
+
+/**
+ * The height a line carries a floor body at: the ships' plane, or for a body too tall to sit in it,
+ * just clear of the deck (never ground into it).
+ */
+function floorCarryY(rec, law) {
+  return Math.max(law.hoverY, law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy + FLOOR_CARRY_DECK_GAP);
+}
+
+/**
+ * A line takes a load off an overhead clamp (the crane's billet when the jaws open): the clearance
+ * belonged to the clamp, so the load drops to the line's height. It leaves at the speed the carry
+ * spring brakes to a stop exactly there (x e^-rt): most of the way down in a quarter second, never
+ * pressed onto whatever lies under it.
+ */
+function dropOntoLine(rec, law) {
+  const drop = finite(bodyTranslation(rec.body).y) - floorCarryY(rec, law);
+  if (!(drop > 0)) return;
+  const v = bodyLinvel(rec.body);
+  _vecWriteScratch.x = finite(v.x);
+  _vecWriteScratch.y = -FLOOR_CARRY_RATE * drop;
+  _vecWriteScratch.z = finite(v.z);
+  setBodyLinvel(rec.body, _vecWriteScratch, true);
 }
 
 /** Principal inertia of the body's box, keeping the authored yaw inertia (gameplay-tuned spin). */

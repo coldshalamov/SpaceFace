@@ -245,7 +245,7 @@ test('the trolley, the stencil, the two-second warning and the Rapier landing sh
 });
 
 test('a Hitch\'s line on the clamped load opens the jaws at once, slack or reeling, and the Hitch keeps it while the crane brings the next one', async () => {
-  const { sim, state, at, live, load, pilot, warnings, releases, reclaimed } = await room(24);
+  const { sim, state, at, live, load, pilot, warnings, releases, landings, reclaimed } = await room(24);
   try {
     pilot.pos.x = load.pos.x - 170;
     pilot.pos.z = load.pos.z;
@@ -274,6 +274,18 @@ test('a Hitch\'s line on the clamped load opens the jaws at once, slack or reeli
     }
     assert.equal(line.state, 'active', 'the line holds the billet it reels in');
     assert.ok(load.pos.x < warnings[0].x, 'the billet comes off the rail toward the Hitch');
+    // fh2-x-billet-on-the-line: the clearance belongs to the clamp. Off the jaws the billet drops onto
+    // whatever lies under the rail (here the Arc Coil parked by the drop), is never pinned there by the
+    // line, and comes down to the ships' plane, just clear of the deck, as the line drags it off.
+    const ride = () => load.pos.y - (FOUNDRY_FLOOR_LAW.floorTopY + .8 * load.radius);
+    for (let i = 0; i < 240 && !(ride() < 3); i++) {
+      sim.step(dt);
+      lines.updateTelemetryAndBreak();
+    }
+    assert.ok(ride() > 0 && ride() < 3, `on the line it rides just clear of the deck: ${ride()}`);
+    assert.equal(line.state, 'active');
+    assert.equal(load.data.craneClearance, undefined, 'no longer the crane\'s drop');
+    assert.equal(landings.length, 0, 'a snatched load never lands as the crane\'s drop');
     // The stolen load is the pilot's: the crane never melts a billet on a line, and keeps delivering.
     at(45);
     assert.equal(load.alive, true, 'a load on the line is never taken back');

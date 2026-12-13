@@ -25,8 +25,10 @@ async function run() {
   const ctx = { state, bus, helpers };
   const pilot = { ...makeShipEntitySpec('ship_kestrel', { team: 0, pos: { x: -200, z: 0 } }), id: 1, alive: true };
   state.playerId = pilot.id; state.entities.set(pilot.id, pilot);
-  // Two under the footprint, one a hair outside it (fh2-x-foundry-works: the steel billet is radius 40).
-  const enemies = [0, FOUNDRY_BILLET.radius - 25, FOUNDRY_BILLET.radius + 1].map((x, i) => {
+  // Two under the footprint, one whose centre is just outside it but whose hull is under the billet's
+  // edge (fh2-x-billet-on-the-line: the reach adds the hull's own radius), one a hair past that reach.
+  const waspRadius = makeEnemySpawnSpec('wasp_swarmer', 1, { x: 0, z: 0 }).radius;
+  const enemies = [0, FOUNDRY_BILLET.radius - 25, FOUNDRY_BILLET.radius + 1, FOUNDRY_BILLET.radius + waspRadius + 1].map((x, i) => {
     const e = { ...makeEnemySpawnSpec('wasp_swarmer', 1, { x, z: 0 }), id: 10 + i, alive: true };
     Object.assign(e.data, { runCohort: 'survival', runWave: 1 }); state.entities.set(e.id, e); return e;
   });
@@ -54,17 +56,19 @@ async function run() {
     }
     assert.ok(landing && landing.speed >= 120 && landing.speed <= 150, `landing speed ${landing?.speed}`);
     assert.ok(Math.abs(billet.pos.y - 0.8 * billet.radius - FOUNDRY_FLOOR_LAW.floorTopY) < 0.5);
-    assert.deepEqual(enemies.map(e => e.alive), [false, false, true]);
-    assert.deepEqual(kills.map(k => [k.killerId, k.presentation.cause, k.presentation.surface]), [[1, 'terrain_collision', null], [1, 'terrain_collision', null]]);
-    assert.deepEqual(awards.map(a => [a.causePhrase, a.xp]), Array(2).fill(['The arena', Math.round(killXpFor(1) * SWARM_ROOM_KILL_PAY)]));
+    assert.deepEqual(enemies.map(e => e.alive), [false, false, false, true]);
+    assert.deepEqual(kills.map(k => [k.killerId, k.presentation.cause, k.presentation.surface]), Array(3).fill([1, 'terrain_collision', null]));
+    assert.deepEqual(awards.map(a => [a.causePhrase, a.xp]), Array(3).fill(['The arena', Math.round(killXpFor(1) * SWARM_ROOM_KILL_PAY)]));
     assert.ok(owner.createAttachment({ attachmentId: 'billet-line', ownerId: pilot.id, targetId: billet.id, defId: 'tether_standard', sourceWorld: { x: -200, z: 0 }, targetWorld: { x: 0, z: 0 }, restLength: 100 }));
     const x = billet.pos.x;
     for (let i = 0; i < 120; i++) { owner.syncFromEntities(bodies); owner.step(DT); }
     assert.ok(Math.abs(billet.pos.x - x) > 0.1, 'attached billet moves');
+    const ride = billet.pos.y - 0.8 * billet.radius - FOUNDRY_FLOOR_LAW.floorTopY;
+    assert.ok(ride > 0.5 && ride < 3, `on the line it rides just clear of the deck, never dragged on it: ${ride}`);
     return { speed: landing.speed, kills, awards: awards.map(a => a.xp), x: billet.pos.x };
   } finally { owner.dispose(); rewards.destroy(); room.destroy(); }
 }
 
-test('a 55 t billet lands on a pack, pays the room kill and can be roped after rest, deterministically', async () => {
+test('a 20 t billet lands on a pack (every hull under its edge), pays the room kill and can be roped after rest, deterministically', async () => {
   assert.deepEqual(await run(), await run());
 });

@@ -12,6 +12,7 @@ import { physics } from '../src/core/physics.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { KILN_CRANE_LINE } from '../src/data/barks.js';
 import { FOUNDRY_ESCAPEMENT } from '../src/data/environmentalMachinery.js';
+import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 import { FOUNDRY_BILLET, FOUNDRY_CRANE, foundryEscapementToy } from '../src/data/foundryArenaPlan.js';
 import { entityOverLineClass, lineClassForIndex } from '../src/data/lineProgression.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
@@ -407,27 +408,98 @@ test('a round-one pilot ropes the clamped billet: the jaws open at once, it neve
   } finally { host.dispose(); }
 });
 
-test('a billet the pilot lets go over a boss lands on it: a heavy share of its hull, and the boss fights on', async () => {
+// The billet's own verdicts on a hull: the pooled damage payload, kept as fields.
+function billetBlows(bus, billet) {
+  const blows = [];
+  bus.on('combat:damage', (p) => {
+    if (p.origin?.kind === 'foundry_machine' && p.origin.id === String(billet.id)) {
+      blows.push({ targetId: p.targetId, attackerId: p.attackerId, amount: p.amount, applied: p.applied });
+    }
+  });
+  return blows;
+}
+
+test('fh2-x-billet-on-the-line: a roped billet drops from the clamp to ship height in about a quarter second, and a swing into a boss lands one blow of a quarter of its hull', async () => {
   const hall = await swarmHall(5);
-  const { host, bus, bridge, step, billet, aimAt, latchBillet, boss, placeEntity } = hall;
+  const { host, state, bus, step, billet, player, aimAt, latchBillet, boss, placeEntity } = hall;
   try {
     const maw = boss();
     assert.ok(maw, 'round five is a boss round');
-    const hits = [];
-    // The damage payload is pooled: keep the fields, not the object.
-    bus.on('combat:damage', (p) => {
-      if (p.targetId === maw.id) hits.push({ origin: { ...p.origin }, amount: p.amount, applied: p.applied });
-    });
+    const blows = billetBlows(bus, billet);
+    const whips = [], landings = [], drops = [];
+    bus.on('tether:whipImpact', (p) => { if (p.targetId === billet.id) whips.push({ victimId: p.victimId, relSpeed: p.relSpeed, slung: p.slung }); });
+    bus.on('physics:floorLanding', (p) => { if (p.entityId === billet.id) landings.push({ ...p }); });
+    bus.on('foundry:craneDrop', (p) => drops.push({ ...p }));
+    // On the clamp the billet hangs at the crane's clearance, wholly over the ships' plane.
+    const deckY = FOUNDRY_FLOOR_LAW.floorTopY + 0.8 * billet.radius; // its centre lying on the deck
+    assert.ok(Math.abs(billet.pos.y - deckY - FOUNDRY_CRANE.clearance) < 0.1, `clamp height ${billet.pos.y}`);
     await latchBillet();
-    await step(20, aimAt(billet));
-    assert.equal(billet.data.craneHeld, false, 'snatched off the clamp');
-    placeEntity(maw, billet.pos.x, billet.pos.z, 0);
-    bridge.pressOneShot('KeyF', 2);
-    await step(90, aimAt(billet));
-    const blow = hits.filter((p) => p.origin?.kind === 'foundry_machine' && p.origin.id === String(billet.id));
-    assert.equal(blow.length, 1, 'the falling billet lands on the boss once');
-    assert.ok(Math.abs(blow[0].amount - maw.hullMax * FOUNDRY_BILLET.bossHullShare) < 1e-6, JSON.stringify(blow[0].amount));
-    assert.ok(blow[0].applied > 0, 'it hurts');
+    let snatched = null;
+    for (let i = 0; i < 30 && snatched == null; i++) {
+      await step(1, aimAt(billet));
+      if (!billet.data.craneHeld) snatched = state.tick;
+    }
+    assert.ok(snatched != null, 'the line opens the jaws');
+    // The line takes it off the clearance: in a quarter second it is most of the way down, and the
+    // ships' plane cuts through it (a hull meets it); then it rides just clear of the deck.
+    await step(15, aimAt(billet));
+    assert.ok(billet.pos.y - deckY < FOUNDRY_CRANE.clearance * 0.2, `a quarter second after the snatch it hangs ${billet.pos.y - deckY} over the deck`);
+    assert.ok(billet.pos.y - 0.8 * billet.radius < FOUNDRY_FLOOR_LAW.hoverY, 'down in the ships\' plane');
+    await step(30, aimAt(billet));
+    assert.ok(billet.pos.y - deckY > 0 && billet.pos.y - deckY < 3, `on the line it rides just clear of the deck: ${billet.pos.y - deckY}`);
+    assert.deepEqual(landings, [], 'it settles onto the line\'s height, never slams the deck');
+    // Tow it at speed: the pilot flies away and the line drags the billet after the ship.
+    const away = () => ({ keys: new Set(['KeyW']), fire: false, aim: { x: player.pos.x - 400, z: player.pos.z } });
+    for (let i = 0; i < 150 && Math.hypot(billet.vel.x, billet.vel.z) < 100; i++) await step(1, away);
+    const speed = Math.hypot(billet.vel.x, billet.vel.z);
+    assert.ok(speed >= 100, `the billet swings after the ship at ${speed}`);
+    assert.equal(state.player.tether?.targetId, billet.id, 'still on the line');
+    // The boss is in its path: a hull's width ahead of the swinging billet, its jaw turned away.
+    const ux = billet.vel.x / speed, uz = billet.vel.z / speed;
+    const gap = billet.radius + maw.radius + 12;
+    placeEntity(maw, billet.pos.x + ux * gap, billet.pos.z + uz * gap, Math.atan2(uz, ux));
+    await step(90, away);
+    const strike = whips.find((w) => w.victimId === maw.id);
+    assert.ok(strike && strike.relSpeed >= FOUNDRY_BILLET.strikeSpeed && strike.slung === false,
+      `the billet on the line strikes the boss ${JSON.stringify(whips)}`);
+    assert.equal(blows.length, 1, `one blow per strike, never a grind ${JSON.stringify(blows)}`);
+    assert.equal(blows[0].targetId, maw.id);
+    assert.equal(blows[0].attackerId, state.playerId, 'the pilot who holds it gets the credit');
+    assert.ok(Math.abs(blows[0].amount - maw.hullMax * FOUNDRY_BILLET.bossHullShare) < 1e-6,
+      `a quarter of the boss's hull, whole: ${blows[0].amount} of ${maw.hullMax}`);
+    assert.ok(blows[0].applied > 0, 'it hurts');
+    assert.equal(maw.alive, true, 'one blow never ends the boss fight');
+    assert.deepEqual(drops, [], 'a snatched billet is never the crane\'s drop');
+  } finally { host.dispose(); }
+});
+
+test('fh2-x-billet-on-the-line: the crane\'s own drop is the overhead hammer, and a billet landing on a boss\'s edge counts', async () => {
+  const hall = await swarmHall(5);
+  const { host, state, bus, step, billet, player, boss, placeEntity } = hall;
+  try {
+    const maw = boss();
+    const blows = billetBlows(bus, billet);
+    const drops = [];
+    let warning = null;
+    bus.on('foundry:craneWarning', (p) => { if (p.entityId === billet.id) warning = { ...p }; });
+    bus.on('foundry:craneDrop', (p) => drops.push({ ...p }));
+    // The pilot is in the fight (flying), well away from the rail; nobody ropes the load.
+    placeEntity(player, billet.pos.x - 600, billet.pos.z - 300, 0);
+    const fly = { keys: new Set(['KeyW']), fire: false, aim: { x: billet.pos.x - 1400, z: billet.pos.z - 300 } };
+    await step(20, fly);
+    const idle = { keys: new Set(), fire: false, aim: { x: billet.pos.x, z: billet.pos.z } };
+    for (let i = 0; i < 900 && state.simTime < (warning?.releaseAt ?? Infinity) - 0.05; i++) await step(1, idle);
+    assert.ok(warning && billet.data.craneHeld, 'the load still hangs on the clamp');
+    // The boss stands beside the stencil: its centre is outside the billet's own footprint, but the
+    // billet comes down on its edge.
+    const offset = billet.radius + maw.radius * 0.5;
+    placeEntity(maw, billet.pos.x + offset, billet.pos.z, 0);
+    await step(90, idle);
+    assert.equal(drops.length, 1, 'the crane let go and the billet landed');
+    assert.equal(blows.length, 1, `the drop lands one blow on the boss's edge ${JSON.stringify(blows)}`);
+    assert.equal(blows[0].targetId, maw.id);
+    assert.ok(Math.abs(blows[0].amount - maw.hullMax * FOUNDRY_BILLET.bossHullShare) < 1e-6, JSON.stringify(blows[0]));
+    assert.ok(blows[0].applied > 0, 'it hurts');
     assert.equal(maw.alive, true, 'one drop never ends the boss fight');
   } finally { host.dispose(); }
 });

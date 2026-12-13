@@ -358,10 +358,10 @@
     "wave": 12
    },
    "driver": {
-    "kind": "tape",
-    "tape": "design/program/vm-fixtures/reference-round12-seed73311-600.json"
+    "kind": "bot",
+    "persona": "gunner:ordinary"
    },
-   "covers": "Swarm late crowded round 12 (recorded tape)",
+   "covers": "Swarm late crowded round 12, flown by the pilot bot (the old input tape was recorded against the hall before the Foundry rebuild; it stays the perf scoreboard's fixed fixture)",
    "mustHappen": {
     "ai:encounterCommand": 1,
     "ai:encounterPhase": 1,

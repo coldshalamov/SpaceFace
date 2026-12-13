@@ -9,17 +9,21 @@ import { FOUNDRY_ESCAPEMENT } from './environmentalMachinery.js';
 import { lineClassForIndex } from './lineProgression.js';
 
 // The crane's load: a steel billet, a hot square-section ingot drawn as Foundry steel with glowing
-// edges (src/render/visualFactory.js buildFoundryBillet), sized to its floor collider. Its footprint
-// is also the landing verdict radius.
+// edges (src/render/visualFactory.js buildFoundryBillet), sized to its floor collider.
 // fh2-x-foundry-billet-hammer: the billet is a hammer, never a trap. It weighs exactly what the
 // starting (class I) line holds in full control: the heaviest thing the round-one pilot can swing,
 // so it slows the turn and the line strains, but the aim tag never reads TOO HEAVY on it and the
-// line never parts for its weight. Dropped on a hull it flattens it, except a boss: a boss takes
-// `bossHullShare` of its hull, one of the best blows of its fight, never the whole fight in one drop.
+// line never parts for its weight.
+// fh2-x-billet-on-the-line: its blow is authored, never read off its weight. Whether the crane drops
+// it on a hull (any hull its footprint lands on, out to that hull's own edge) or a pilot's line swings
+// or throws it into one at `strikeSpeed` or faster, it gives the billet's verdict: a boss loses
+// `bossHullShare` of its hull, one of the best blows of its fight, and any other hull is flattened.
+// One blow per hull per `strikeCooldownS`, so a billet resting against a hull never grinds it.
+// `strikeSpeed` is the Line's own floor for a solid whip hit (masslineImpacts WHIP_IMPACT_SOLID).
 export const FOUNDRY_BILLET = Object.freeze({
   id: 'foundry_billet', kind: 'billet', propRole: 'billet', entityType: 'prop',
   material: 'crate', solid: true, dynamic: true, mass: lineClassForIndex(1).fullControlMassT, radius: 40,
-  bossHullShare: 0.25,
+  bossHullShare: 0.25, strikeSpeed: 55, strikeCooldownS: 1,
 });
 
 // fh2-x-foundry-works: the bridge crane is hall furniture and works from the first second of every

@@ -1157,6 +1157,7 @@ export const survivalArena = {
       if (press) press.forgePending = true;
     }));
     this._unsubs.push(this.bus.on('physics:floorLanding', (p) => this._onBilletLanding(p)));
+    this._unsubs.push(this.bus.on('tether:whipImpact', (p) => this._onBilletStrike(p)));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onNativeRoomImpact(p)));
     this._unsubs.push(this.bus.on('physics:contactsCompleted', (p) => this._settleNativeRoomImpact(p)));
     this._unsubs.push(this.bus.on('run:waveCleared', () => this._teardown('wave_cleared')));
@@ -2343,7 +2344,8 @@ export const survivalArena = {
   // clamp keeps its height), hangs it, and lets go. The whistle, clamp and floor stencil follow this
   // body, including when the pilot ropes it off the trolley anywhere along the run: the pilot's line
   // on the clamped load opens the jaws on the next tick, so the rope snatches the billet and never
-  // pulls against the trolley.
+  // pulls against the trolley. A snatched billet is no longer the crane's drop: it leaves the
+  // clearance with the clamp and comes down to the ships' plane on the line (the physics owner's carry).
   _tickCrane(toy, state, foundry) {
     const now = simTimeOf(state);
     const crane = this._crane ??= { body: null, loads: [], serial: 0,
@@ -2361,6 +2363,7 @@ export const survivalArena = {
         return;
       }
       load.data.craneHeld = false;
+      if (stolen) delete load.data.craneClearance;
       crane.nextAt = now + toy.restS;
       this._emit('foundry:craneRelease', { entityId: load.id, stolen: !!stolen, x: load.pos.x, z: load.pos.z, at: now });
       return;
@@ -2424,36 +2427,73 @@ export const survivalArena = {
     }
   },
 
+  // The billet comes down hard: the crane's own drop, or a throw landing. Every hull its footprint
+  // lands on, out to that hull's own edge, takes the billet's verdict. A billet on a line never lands
+  // a blow by settling; its blows on a line are strikes (_onBilletStrike).
   _onBilletLanding(landing) {
     const state = this.state;
     if (state?.run?.arenaId !== FOUNDRY_ARENA_ID || !landing) return;
     const billet = state.entities?.get(landing.entityId);
     if (!billet || billet.alive === false || billet.type !== 'prop' || billet.data?.propRole !== 'billet'
-      || billet.data.craneHeld) return;
+      || billet.data.craneHeld || getCombatKernel(this.ctx)?.attachments?.listForEntity(billet.id, true)?.length) return;
     if (billet === this._crane?.body && billet.data.craneClearance != null) {
       delete billet.data.craneClearance;
       this._emit('foundry:craneDrop', { entityId: billet.id, x: landing.x, z: landing.z,
         speed: landing.speed, radius: billet.radius, wave: this._wave });
     }
-    const player = state.entities.get(state.playerId);
-    if (!player) return;
-    const kernel = getCombatKernel(this.ctx);
-    if (!kernel || typeof kernel.routeDamage !== 'function') return;
     for (const entity of state.entities.values()) {
-      if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')
-        || !(entity.data?.runCohort === 'survival' || isHostileToPlayer(entity, player.team ?? 0, state)) || !entity.pos) continue;
+      if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone') || !entity.pos) continue;
       const dx = entity.pos.x - landing.x, dz = entity.pos.z - landing.z;
-      if (dx * dx + dz * dz > FOUNDRY_BILLET.radius ** 2) continue;
-      // A hull under the billet is flattened; a boss takes a heavy share of its hull and fights on.
-      const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
-      const damage = entity.data?.boss != null
-        ? finiteOf(entity.hullMax, 0) * FOUNDRY_BILLET.bossHullShare : life * 2 + 25;
-      const packet = scalarHitToDamagePacket({ damage, damageType: 'kinetic',
-        pos: { x: entity.pos.x, z: entity.pos.z }, approach: { x: 1, z: 0 },
-        source: { kind: 'foundry_machine', hullId: String(billet.id) } });
-      kernel.routeDamage({ attackerId: state.playerId, targetId: entity.id, packet,
-        origin: { kind: 'foundry_machine', id: String(billet.id) } });
+      const reach = billet.radius + finiteOf(entity.radius, 0);
+      if (dx * dx + dz * dz <= reach * reach) this._billetBlow(billet, entity, state.playerId);
     }
+  },
+
+  // A pilot's line swings or throws the billet into a hull. This is the Line's own whip read
+  // (masslineImpacts follows only the pilot's line and the throw it just let go, so the pilot who
+  // last held the billet is the pilot): the billet itself moving at `strikeSpeed` or faster and
+  // meeting the hull at that speed. A hull that drives into a slow billet is not struck by it.
+  _onBilletStrike(hit) {
+    const state = this.state;
+    if (state?.run?.arenaId !== FOUNDRY_ARENA_ID || !hit || !(hit.relSpeed >= FOUNDRY_BILLET.strikeSpeed)
+      || !(hit.massSpeed >= FOUNDRY_BILLET.strikeSpeed)) return;
+    const billet = state.entities?.get(hit.targetId);
+    if (!billet || billet.alive === false || billet.data?.propRole !== 'billet' || billet.data.craneHeld
+      || (hit.targetGeneration != null && billet.occupantGeneration !== hit.targetGeneration)) return;
+    const entity = state.entities.get(hit.victimId);
+    if (!entity || (hit.victimGeneration != null && entity.occupantGeneration !== hit.victimGeneration)) return;
+    this._billetBlow(billet, entity, state.playerId, hit.approach);
+  },
+
+  /**
+   * The billet's one verdict on a hostile hull, credited to `attackerId`: a boss loses
+   * `bossHullShare` of its hull and fights on; any other hull is flattened. Drops and strikes share
+   * one blow per billet and hull per `strikeCooldownS`, so a throw that strikes a hull and then lands
+   * on it is one blow, and a billet resting against a hull never grinds it. The verdict lands whole
+   * at the hull's centre: plate arcs and armoured prows read a contact point, and this blow is
+   * authored, never shed. `approach` is the way the billet came in.
+   */
+  _billetBlow(billet, entity, attackerId, approach = null) {
+    const state = this.state;
+    const player = state.entities.get(state.playerId);
+    if (!player || !(entity.data?.runCohort === 'survival' || isHostileToPlayer(entity, player.team ?? 0, state))) return false;
+    const kernel = getCombatKernel(this.ctx);
+    if (!kernel || typeof kernel.routeDamage !== 'function') return false;
+    const now = simTimeOf(state);
+    const blows = this._billetBlows ??= new Map();
+    for (const [key, until] of blows) if (until <= now) blows.delete(key);
+    const key = `${billet.id}>${entity.id}`;
+    if (blows.has(key)) return false;
+    blows.set(key, now + FOUNDRY_BILLET.strikeCooldownS);
+    const life = finiteOf(entity.hull, 0) + finiteOf(entity.armorHp, 0) + finiteOf(entity.shield, 0);
+    const damage = entity.data?.boss != null
+      ? finiteOf(entity.hullMax, 0) * FOUNDRY_BILLET.bossHullShare : life * 2 + 25;
+    const packet = scalarHitToDamagePacket({ damage, damageType: 'kinetic', pos: { x: entity.pos.x, z: entity.pos.z },
+      approach: Number.isFinite(approach?.x) && Number.isFinite(approach?.z) ? { x: approach.x, z: approach.z } : { x: 1, z: 0 },
+      source: { kind: 'foundry_machine', hullId: String(billet.id) } });
+    kernel.routeDamage({ attackerId, targetId: entity.id, packet,
+      origin: { kind: 'foundry_machine', id: String(billet.id) } });
+    return true;
   },
 
   /**
@@ -3509,6 +3549,7 @@ export const survivalArena = {
     this._cryoShocked = new Set();
     this._spaceBoundaryAlert = false;
     this._crane = null;
+    this._billetBlows = null;
     this._roomIds = [];
     this._roomSolids = new Map();
     this._pendingRoomImpact = null;
