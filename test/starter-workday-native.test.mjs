@@ -50,12 +50,22 @@ for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains
     const native=physics._sg02.records.get(buoy.id);assert.equal(native.entity,buoy);assert.equal(native.body.isDynamic(),true);assert.ok(Math.abs(native.body.mass()-expectedMass)<0.001);
     const denied=[];runtime.bus.on('tether:latchDenied',p=>denied.push(p));
     const key=(code,pressed)=>domKeyEvent(input,{code,pressed,blocked:false,repeat:false});
-    input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});
-    input.ingestLaneDomEvent({type:'cursorProjection',x:buoy.pos.x,z:buoy.pos.z});step(2);
+    const pointAt = body => {
+      const { x, z } = body.pos;
+      input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0,overFlightCanvas:true});
+      input.ingestLaneDomEvent({type:'cursorProjection',x,z,tetherPointer:{active:true,x,z}});
+    };
+    pointAt(buoy);step(2);pointAt(buoy);
     key('KeyF',true);step(1);key('KeyF',false);step(18);
-    console.log('LATCH_STATE',JSON.stringify({step:starterStep,active:s.player.tether.active,target:s.player.tether.targetId,denied}));
+    assert.equal(denied.length, 0, 'no rejected latch attempts');
     assert.equal(s.player.tether.active,true,'ordinary F admits the native mission payload');assert.equal(s.player.tether.targetId,buoy.id);
-    const start={x:buoy.pos.x,z:buoy.pos.z},beforeVelocity={x:buoy.vel.x,z:buoy.vel.z};key('BracketLeft',true);step(60);key('BracketLeft',false);
+    const start={x:buoy.pos.x,z:buoy.pos.z},beforeVelocity={x:buoy.vel.x,z:buoy.vel.z};
+    // The ordinary Line control reels while held. Measure its pull before
+    // testing the separate ten-second overload window.
+    key('KeyF',true);step(60);
+    assert.equal(s.input.actions.massline.lineLength, -1);
+    const towDelta=(buoy.vel.x-beforeVelocity.x)*outward.x+(buoy.vel.z-beforeVelocity.z)*outward.z;
+    assert.ok(towDelta>0.05,`native winch must accelerate authored mass toward the player, measured ${towDelta}`);
     assert.equal(s.player.tether.targetId,buoy.id);assert.ok(Math.hypot(buoy.pos.x-start.x,buoy.pos.z-start.z)>0.05,'real native motion occurs while attached');
     {
       assert.equal(s.lineProgression.classIndex,1,'fresh pilot retains the starting Line class');
@@ -66,16 +76,15 @@ for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains
       assert.equal(s.player.tether.active,true,'the held starter buoy survives beyond the overload snap window');
       assert.equal(s.player.tether.targetId,buoy.id);
     }
-    const towDelta=(buoy.vel.x-beforeVelocity.x)*outward.x+(buoy.vel.z-beforeVelocity.z)*outward.z;
-    assert.ok(towDelta>0.05,`native winch must accelerate authored mass toward the player, measured ${towDelta}`);
     const attachmentId=s.player.tether.attachmentId;
     const kernel=runtime.getSystem('actions')?.kernel||runtime.getSystem('combat')?.kernel;
     // Fault injection through the real attachment/physics owner, not a fabricated event.
     // This verifies recovery after a physics break; it does not claim a natural overload.
     assert.equal(kernel.attachments.breakAttachment(attachmentId,'physics_break',s.playerId).ok,true);
+    key('KeyF',false); // Letting go before a break is a throw.
     step(3);assert.equal(s.player.tether.active,false);assert.equal(buoy.alive,true);assert.equal(mission.status,'active');
     step(60);assert.equal(s.rockCore.tier,0,'the broken line grants no global tier');
-    input.ingestLaneDomEvent({type:'cursorProjection',x:buoy.pos.x,z:buoy.pos.z});step(2);
+    pointAt(buoy);step(2);pointAt(buoy);
     key('KeyF',true);step(1);key('KeyF',false);step(18);
     assert.equal(s.player.tether.active,true);assert.equal(s.player.tether.targetId,buoy.id,'same original body can be caught again');
     console.log('NATIVE_STARTER_FORCE',JSON.stringify({step:starterStep,mass:expectedMass,towDelta,attachmentId,recoveredAttachmentId:s.player.tether.attachmentId}));
@@ -96,8 +105,7 @@ for (const starterStep of [1,2,3]) test(`Pelican starter ${starterStep} sustains
     assert.ok(Math.abs(physics._sg02.records.get(restored.id).body.mass()-expectedMass)<0.001);
     missions._adoptLiveMissionTargets(restoredMission);missions._ensureMissionTargets(restoredMission);
     if(!s.player.tether?.active){
-      input.ingestLaneDomEvent({type:'mousemove',clientX:320,clientY:240,movementX:1,movementY:0});
-      input.ingestLaneDomEvent({type:'cursorProjection',x:restored.pos.x,z:restored.pos.z});step(2);key('KeyF',true);step(1);key('KeyF',false);step(18);
+      pointAt(restored);step(2);pointAt(restored);key('KeyF',true);step(1);key('KeyF',false);step(18);
     }
     assert.equal(s.player.tether.active,true);assert.equal(s.player.tether.targetId,restored.id,'real line reacquires the same durable body');
     assert.deepEqual(restoredMission.targetEntityIds,[restored.id]);assert.equal(s.player.credits,credits);assert.equal(awards.length,0);
