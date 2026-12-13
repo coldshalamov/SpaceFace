@@ -17552,7 +17552,9 @@ export const render = {
             renderer, isActive: active, now: cookNow,
             deadlineMs: Math.max(1, cookDeadlineMs - (cookNow() - cookStarted)),
             beginReadinessBatch: () => beginScenePipelineReadinessBatch(renderer),
-            issueKeyFor: loading ? openingCompileIssueKey : null,
+            // Unlike hidden roster twins, every live material must acquire its own
+            // currentProgram. Three shares the actual link within this lighting walk.
+            compileBatchSize: parallel ? 24 : 1,
             prepareSubject: loading ? needsLink : null,
             compileOne: compile,
             compileLeaves: parallel ? (leaves, opts) =>

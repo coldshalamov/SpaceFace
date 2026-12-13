@@ -516,8 +516,8 @@ test('cookLiveSceneGpu records cook.rockPools across populated, empty, and faili
   }
 
   const picture = await runRockPoolsCase({ present: true, withLeafRoot: false });
-  assert.deepEqual(picture.calls, ['link pilot', 'drain', 'close', 'restore', 'draw pilot', 'draw twin', 'draw nav'],
-    'link the shared shader once, skip the resident shader, restore the entry target and draw all three leaves');
+  assert.deepEqual(picture.calls, ['link pilot', 'link twin', 'drain', 'close', 'restore', 'draw pilot', 'draw twin', 'draw nav'],
+    'bind both fresh materials even with identical shader keys, skip the resident one and restore the target before all three draws');
   assert.equal(picture.result.present.subjects, 3);
   const populated = await runRockPoolsCase({ withLeafRoot: true, failAdmit: false });
   assert.equal(populated.result.skipped, false);

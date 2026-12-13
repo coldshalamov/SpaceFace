@@ -9934,6 +9934,10 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     ? paceQueue.submit
     : null;
   const submitSerial = batchSubmit || paceSubmit;
+  // A real parallel compiler can bind more leaves in one lighting walk.
+  // Serial queues keep the smaller drain bound even if the caller asks for more.
+  const compileBatchSize = !submitSerial && !paceQueue && Number.isInteger(options.compileBatchSize)
+    ? Math.max(1, Math.min(24, options.compileBatchSize)) : PACE_MAX_UNITS;
   const groupable = options.requireVisibleParents === true ? (leaf) => {
     if (!isOpeningColorBatchLeaf(leaf)) return false;
     for (let node = leaf.parent; node; node = node.parent) {
@@ -10025,7 +10029,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
             leaves?.push(subject);
           }
         }
-        if (!grouped || count >= PACE_MAX_UNITS || index - firstSlot >= 63
+        if (!grouped || count >= compileBatchSize || index - firstSlot >= 63
             || !groupable(ordered[index + 1])) break;
         index += 1;
       } while (true);
