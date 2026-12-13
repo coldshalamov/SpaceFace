@@ -72,6 +72,10 @@ import { createHudGeometry } from '../src/ui/hudGeometry.js';
 function runInNewContext(code, context) {
   if (!context.geometry) context.geometry = createHudGeometry({ windowRef: null });
   if (context.lastRightDockLeft === undefined) context.lastRightDockLeft = '';
+  // The production invalidation owner touches the live left column and right dock; extracted
+  // harnesses without those plates keep the same "nothing to touch" read.
+  if (context.leftContext === undefined) context.leftContext = null;
+  if (context.rightDock === undefined) context.rightDock = null;
   if (!context.setStyle) {
     // The extracted receipt helpers write styles through the flight HUD's binder
     // (src/ui/kit/bind.js, uiflight.hud-binder): this stand-in mirrors its write-skip so the
@@ -1362,15 +1366,18 @@ test('the law paragraph retires during the opening while live incidents still su
   }
 });
 
-test('the caption and the bypassed comms log line consult the opening rule', () => {
+test('the caption, comms lines and law card consult the opening rule', () => {
   // Caption: the HUD asks the rule before painting the event sentence; the aria-live line still
   // lands because assistive tech is not on screen.
   assert.match(HUD_SRC, /if \(openingInstructionSolo\(state\)[^}]*?\{\s*caption\.classList\.remove\('show'\)/,
     'the event caption must retire while the opening objective owns the screen');
-  // Log line: authored scenario dialogue keeps its bypass flag, but the bypass itself yields
-  // during the window so the line is held until the player has done the thing.
-  assert.match(COMMS_SRC, /bypassAttentionGate\)\s*&&\s*!openingInstructionSolo\(state\)/,
-    'the comms bypass must yield to the opening one-instruction rule');
+  // Log line: authored scenario dialogue moved off the feed onto the speaker line queue
+  // (c87d06eb718), which waits for a lull before it speaks. No feed bypass remains that could
+  // stack a second instruction over the opening objective.
+  assert.doesNotMatch(COMMS_SRC, /bypassAttentionGate/,
+    'the authored-dialogue feed bypass retired with the speaker line queue');
+  assert.match(COMMS_SRC, /listen\('scenario:dialogueLine', \(payload\) => queueLine\(/,
+    'authored scenario dialogue rides the lull-gated speaker line, never the opening feed');
   assert.match(COMMS_SRC, /attentionGateActive\(\)/,
     'ordinary chatter still queues behind the existing attention gate');
   // Law paragraph: the entry card consults the rule; incidents and receipts are untouched.
