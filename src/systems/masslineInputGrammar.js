@@ -10,8 +10,7 @@ export const MASSLINE_HOLD_S = 0.16;
  * binding map; this module stays a leaf. An unbound reverse names the verb instead of a key.
  */
 export function reelUnboundHoldSentence(reverseKey = 'S') {
-  const payOut = reverseKey ? `with ${reverseKey}` : 'with reverse thrust';
-  return `Hold the Line to reel in; hold it ${payOut} to pay out. Let go to throw. A tap (under ${MASSLINE_HOLD_S} s) lets go.`;
+  return 'The Line key only latches and lets go (owner 2026-12-13). Bind a key here to reel the line in or out.';
 }
 
 /** Unbound reel rows name the hold path. A bound row returns '' so the key label wins. */
