@@ -22,6 +22,7 @@ import { localizeText } from '../../localization/sourceText.js';
 import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { pluralWord } from '../numberFormat.js';
 import { SAVE_IMPORT_MAX_BYTES, saveImportByteLength, selectLatestOccupiedSlot } from '../../save/saveSystem.js';
+import { removeSaveBlobKey } from '../../save/saveBlobStore.js';
 import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
@@ -2024,8 +2025,10 @@ export const saveLoadScreen = {
         // row behind, and the deleted slot resurrects on the next render/Continue scan.
         try {
           if (typeof localStorage !== 'undefined') {
-            localStorage.removeItem(LS_PREFIX + id);
-            localStorage.removeItem(RECOVERY_PREFIX + id);
+            // Through the one stamp writer: the generation bump stops the worker
+            // store's copy from resurrecting a slot deleted on this bare path.
+            removeSaveBlobKey(localStorage, LS_PREFIX + id);
+            removeSaveBlobKey(localStorage, RECOVERY_PREFIX + id);
             const idxRaw = localStorage.getItem(LS_PREFIX + 'index');
             if (idxRaw) {
               const idx = JSON.parse(idxRaw);
