@@ -38,7 +38,7 @@ import { makeShipEntitySpec, fittingsFromDefaultModules } from '../src/systems/s
 import { SHIPS } from '../src/data/ships.js';
 import { MODULES } from '../src/data/modules.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
-import { readPhysicsTelemetry } from '../src/core/physicsAuthority.js';
+import { readPhysicsTelemetry, requestPhysicsTelemetry } from '../src/core/physicsAuthority.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
 
 const worldRecords = { name: 'world', init(ctx) { this.state = ctx.state; },
@@ -118,6 +118,8 @@ test('raw latch, steering and payout reach maximum capital tow from the authored
       rot: Math.atan2(-escapeDir.z, -escapeDir.x),
     }));
     state.playerId = tug.id;
+    // Telemetry is published on demand (physicsAuthority): declare this probe reads the drive.
+    requestPhysicsTelemetry(tug);
     const propulsionProfile = resolvePropulsionProfile(tug, state);
     assert.ok(propulsionProfile.mainAccel > 0, 'the fitted Leviathan publishes a usable drive ceiling');
 
