@@ -1379,6 +1379,31 @@ export class ChartMarks {
   constructor(host, read) {
     this._host = host;
     this._read = read;
+    // What the held course leads to, per kind of course: the plotted route's last sector (galaxy) and
+    // the fix the ship flies to (system and local share it, so zooming between them does not replay
+    // the draw-in). A change starts the beam drawing itself in.
+    this._courseKeys = { route: null, fix: null };
+  }
+
+  /**
+   * THE HAND: the held course as the amber beam, one painter at every scale. Each level gives the
+   * course's screen points (sector to sector at galaxy scale, ship to fix closer in) and what it leads
+   * to; the beam draws itself in when that changes, a packet runs it, and it steps back to a faint
+   * bone line while a new line is being laid so the line being laid leads.
+   */
+  _paintCourse(g, kind, leadsTo, pts, { head = true, reduced = false, animT = 0 } = {}) {
+    if (leadsTo !== this._courseKeys[kind]) {
+      this._courseKeys[kind] = leadsTo;
+      this._host._routeDrawStart = leadsTo ? this._host._nowMs() : null;
+    }
+    if (!pts || pts.length < 2) return;
+    const start = this._host._routeDrawStart;
+    const progress = reduced ? 1 : Math.min(1, Math.max(0, (this._host._nowMs() - (start == null ? -1e9 : start)) / 520));
+    const laying = !!this._host._line;
+    drawHandBeam(g, pts, {
+      progress: 1 - Math.pow(1 - progress, 3), pulseT: reduced || laying ? null : animT, head,
+      alpha: laying ? 0.4 : 1, tone: laying ? 'bone' : 'hand',
+    });
   }
 
   /**
@@ -2237,34 +2262,24 @@ export class ChartMarks {
       }
     }
 
-    // THE HAND: the plotted route as the amber beam, drawn in when it changes, a packet running it.
+    // THE HAND: the plotted route, sector to sector (the shared course painter draws it in).
     const route = state.nav && state.nav.route;
     const routeDest = route && route.legs && route.legs.length ? route.legs[route.legs.length - 1].to : null;
-    if (routeDest !== this._host._lastRouteDest) {
-      this._host._lastRouteDest = routeDest;
-      this._host._routeAnimTime = 1500;
-      // The beam draws itself in when a course appears; nothing to draw in when it clears.
-      this._host._routeDrawStart = routeDest ? now : null;
-    }
     const routeScreenSegs = [];
+    const routePts = [];
     if (route && route.legs && this._host._layers.route) {
-      const pts = [];
       for (const leg of route.legs) {
         const fromNode = screenOf.get(leg.from);
         const toNode = screenOf.get(leg.to);
         if (!fromNode || !toNode) continue;
-        if (!pts.length) pts.push({ x: fromNode.x, y: fromNode.y });
-        pts.push({ x: toNode.x, y: toNode.y });
+        if (!routePts.length) routePts.push({ x: fromNode.x, y: fromNode.y });
+        routePts.push({ x: toNode.x, y: toNode.y });
       }
-      for (let i = 1; i < pts.length; i += 1) {
-        routeScreenSegs.push({ x1: pts[i - 1].x, y1: pts[i - 1].y, x2: pts[i].x, y2: pts[i].y });
-      }
-      if (pts.length > 1) {
-        const progress = reduced ? 1 : Math.min(1, Math.max(0, (now - (this._host._routeDrawStart == null ? -1e9 : this._host._routeDrawStart)) / 520));
-        // While a new line is being laid the held course steps back, so the line being laid leads.
-        drawHandBeam(g, pts, { progress: 1 - Math.pow(1 - progress, 3), pulseT: reduced || this._host._line ? null : animT, alpha: this._host._line ? 0.4 : 1, tone: this._host._line ? 'bone' : 'hand' });
+      for (let i = 1; i < routePts.length; i += 1) {
+        routeScreenSegs.push({ x1: routePts[i - 1].x, y1: routePts[i - 1].y, x2: routePts[i].x, y2: routePts[i].y });
       }
     }
+    this._paintCourse(g, 'route', routeDest, routePts, { reduced, animT });
 
     // (The line being laid, or the course a focused target would take, is the shared pass's — paintLevel.)
 
@@ -3340,17 +3355,13 @@ export class ChartMarks {
       }
     }
 
-    // THE HAND at system scale: the course from the ship to its waypoint, drawn in, a packet running it.
+    // THE HAND at system scale: the course from the ship to its waypoint (the shared course painter).
     // Both ends are the converted pair (model.player, wpDraw) — raw globals ran off to the lattice corner.
     const wpKey = wpDraw ? `${Math.round(wpDraw.x)},${Math.round(wpDraw.z)}` : null;
-    if (wpKey !== this._lastCourseKey) { this._lastCourseKey = wpKey; this._host._routeDrawStart = wpKey ? this._host._nowMs() : null; }
-    if (wpDraw && this._host._layers.route && model.player) {
-      const progress = reduced ? 1 : Math.min(1, Math.max(0, (this._host._nowMs() - (this._host._routeDrawStart == null ? -1e9 : this._host._routeDrawStart)) / 520));
-      drawHandBeam(g, [
-        { x: sx(model.player.drawPos.x), y: sz(model.player.drawPos.z) },
-        { x: sx(wpDraw.x), y: sz(wpDraw.z) },
-      ], { progress: 1 - Math.pow(1 - progress, 3), pulseT: reduced || this._host._line ? null : animT, head: false, alpha: this._host._line ? 0.4 : 1, tone: this._host._line ? 'bone' : 'hand' });
-    }
+    this._paintCourse(g, 'fix', wpKey, wpDraw && this._host._layers.route && model.player ? [
+      { x: sx(model.player.drawPos.x), y: sz(model.player.drawPos.z) },
+      { x: sx(wpDraw.x), y: sz(wpDraw.z) },
+    ] : null, { head: false, reduced, animT });
 
     // Gate-name multiplicity (continuous residency can park neighbour twins on-screen).
     const systemGateNameCounts = new Map();
@@ -4042,21 +4053,20 @@ export class ChartMarks {
     // (MAPS-2: the turning scan wedge is gone; the scan bubble is the one sensor ring drawn by
     // _drawLocalSurvey, and the fog past it says what the ship has not sensed.)
 
-    // THE HAND at local scale: the course from the ship to its fix, drawn in, a packet running it.
+    // THE HAND at local scale: the course from the ship to its fix, cut at the field's rim when the fix
+    // is off the chart (the shared course painter draws it).
     const courseKey = wpPos ? `${Math.round(wpPos.x)},${Math.round(wpPos.z)}` : null;
-    if (courseKey !== this._lastCourseKey) { this._lastCourseKey = courseKey; this._host._routeDrawStart = courseKey ? this._host._nowMs() : null; }
     let wpTick = null;
+    let coursePts = null;
     if (wpPos && this._host._layers.route) {
       let ex = sx(wpPos.x), ey = sz(wpPos.z);
       if (offView(ex, ey)) {
         wpTick = edgeTickOnField(field, fieldCx, fieldCy, ex, ey, this._host._line ? INK.ink0 : INK.amberHot, 'waypoint', this._read.waypointClickTarget(wp, wpPos, ex, ey, state) || undefined);
         ex = wpTick.x; ey = wpTick.y;
       }
-      const progress = reduced ? 1 : Math.min(1, Math.max(0, (this._host._nowMs() - (this._host._routeDrawStart == null ? -1e9 : this._host._routeDrawStart)) / 520));
-      drawHandBeam(g, [{ x: shipX, y: shipY }, { x: ex, y: ey }], {
-        progress: 1 - Math.pow(1 - progress, 3), pulseT: reduced || this._host._line ? null : animT, head: false, alpha: this._host._line ? 0.4 : 1, tone: this._host._line ? 'bone' : 'hand',
-      });
+      coursePts = [{ x: shipX, y: shipY }, { x: ex, y: ey }];
     }
+    this._paintCourse(g, 'fix', courseKey, coursePts, { head: false, reduced, animT });
 
     // Only gates that can actually claim a label may force a disambiguating octant.
     const localGateNameCounts = new Map();

@@ -4610,8 +4610,6 @@ export const chartScreen = {
   // still answers the CURRENT visible query — a blank field, a no-match repaint, or a selection
   // consumed by Enter/click clears both, so stale hits can never be committed blind (J1).
   _searchResultsQuery: null,
-  _lastRouteDest: null,
-  _routeAnimTime: 0,
   _animT: 0,
   _iris: null,
   _railMarker: null,

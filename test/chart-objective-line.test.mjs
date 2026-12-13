@@ -182,7 +182,7 @@ function galaxyScene({ route = null } = {}) {
   });
   // A plotted course already drawn in (progress complete), so the Hand beam
   // really paints its full home→goal path in the suppressed case below.
-  if (route) chart._lastRouteDest = AWAY;
+  if (route) marksOf(chart)._courseKeys.route = AWAY;
   const { g, strokes } = recordingCanvas();
   chart.onShow(chart._ctx);
   chart._clickTargets = [];
