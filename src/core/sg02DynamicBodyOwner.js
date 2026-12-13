@@ -33,7 +33,7 @@ import { ceresWorkfleetSlideRole } from '../data/ceresWorkfleetArticulation.js';
 import {
   consumeAnchoredPhysicsImpulse, hasPendingAnchoredPhysicsImpulse, anchoredPhysicsImpulseRevision,
   queuePhysicsImpulse, prepareExternalPhysicsImpulse,
-  consumePhysicsCommand,
+  consumePhysicsCommand, watchSleepingCommands,
   takeConsumedPhysicsControlReceipt,
   consumeProjectileContinuation,
   markPhysicsBodyNativeFailure,
@@ -517,6 +517,7 @@ export class Sg02DynamicBodyOwner {
     this._reboundEntityIds = new Set();
     this._sleepHeld = new Set();
     this._sleepReeled = new Set();
+    this._commandWakes = new Set();
     // FLOOR-GRAVITY-1: the arena's floor law (null in open space: Y locked, gravity 0, exactly
     // the planar owner). setFloorLaw owns these four fields.
     this._floorLaw = null;
@@ -735,6 +736,7 @@ export class Sg02DynamicBodyOwner {
     if (!rec || !rec.spec || !rec.spec.dynamic || !bodyStateMatchesEntity(rec, entity, this._frameOrigin, this._frameScratch)) {
       return false;
     }
+    this._bodyTable.activate(rec._row);
     rec.entity = entity;
     rec._poseLife = occupantGenerationOf(entity);
     // A restored entity may have been mutated outside this owner turn. Force the next
@@ -1419,6 +1421,7 @@ export class Sg02DynamicBodyOwner {
 
   _rosterRowSettled(table, row, entity, id, body, type) {
     if (!this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
+    if (table.resting(row)) this._checkRestingInputs(table, row, entity);
     const spec = table.rosterSpec[row];
     let proxyId = table.cachedProxyId(row, entity, body, spec);
     if (proxyId === undefined && excludesImplicitRosterProxy(entity, body, type)) proxyId = null;
@@ -1461,6 +1464,7 @@ export class Sg02DynamicBodyOwner {
   _reconcileBoundRosterRow(rec, row, entity, id, body, type) {
     const table = this._bodyTable;
     if (rec.entity !== entity || !this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
+    if (table.resting(row)) this._checkRestingInputs(table, row, entity);
 
     // The ordinary body revision controls the native shape/material contract. Proxy
     // selection can also change with live authored identity (for example a hull swap)
@@ -1712,6 +1716,7 @@ export class Sg02DynamicBodyOwner {
     }
     const protectedImpulse = prepareExternalPhysicsImpulse(rec.entity, input.impulse, { ...input, isPlayerTarget: rec.entity.isPlayer === true }, this._simTick);
     if (!protectedImpulse || Math.hypot(protectedImpulse.x, protectedImpulse.z) === 0) return false;
+    this._bodyTable.activate(rec._row);
     const impulse = planeForceInto(protectedImpulse, _planeForceScratch);
     const evidenceBefore = journalFor() ? bodyLinvel(rec.body) : null;
     // PQ-137.11 C. A hit may not spin the player's hull (owner ruling; the player is already
@@ -1796,6 +1801,7 @@ export class Sg02DynamicBodyOwner {
     if(!orchardNativeMutationReady(this))return false;
     const rec = this.records.get(input.entityId);
     const applied = applyYawTorqueImpulse(rec, input.impulse, input);
+    if (applied && finite(input.impulse?.y) !== 0) this._bodyTable.activate(rec._row);
     if (rec && rec.floorBody === true && this._floorLaw) boundFloorBodyMotion(rec);
     return applied;
   }
@@ -2063,7 +2069,7 @@ export class Sg02DynamicBodyOwner {
     });
   }
 
-  _bodyIn(table, count) {
+  _bodyIn(table) {
     // Only a tow or the pilot's velocity override can change a second time
     // before the solver. Reuse the post-step candidate column until then.
     const deferred = table.giveRows;
@@ -2071,6 +2077,17 @@ export class Sg02DynamicBodyOwner {
     const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
     let chipCount = 0;
     this._refreshSleepPolicy();
+    // A queue write can arrive after roster sync or between catch-up substeps.
+    // Select the row here. Only the actual command may impart motion (a
+    // cancelled control or a neutral stick still leaves the island asleep).
+    for (const entity of this._commandWakes) {
+      const rec = this.records.get(entity.id);
+      if (rec?.entity === entity) table.activate(rec._row);
+    }
+    this._commandWakes.clear();
+    for (const rec of this._sleepHeld) table.activate(rec._row);
+    const rows = table.stepRows();
+    const count = table.stepCount;
     // Ceres includes a fixed cradle, so its bounded registration set is independent of
     // dynamicRecords. No additional full records scan merely to discover moving rigs.
     for (const rec of this.ceresWorkfleetRecords) {
@@ -2079,10 +2096,12 @@ export class Sg02DynamicBodyOwner {
     let opened = 0;
     try {
       for (let i = 0; i < count; i++) {
-        const row = table.rosterRows[i];
+        const row = rows[i];
         const rec = table.records[row];
         const entity = rec.entity;
-        const held = this._refreshBodySleepPolicy(rec);
+        const carry = entity?.carry;
+        const activeCarry = !!carry && (this._simTick == null || this._simTick < carry.expiresTick);
+        const held = this._refreshBodySleepPolicy(rec, activeCarry);
         const player = entity?.isPlayer;
         // Classify once in the existing roster walk. Preserve the solver order
         // separately from the id-sorted telemetry rotation, updating only changed slots.
@@ -2122,8 +2141,6 @@ export class Sg02DynamicBodyOwner {
         rec._ownedControlReceiptTick = -1;
         rec.maxSpeed = Infinity;
         rec._tumbling = false;
-        const carry = rec.entity?.carry;
-        const activeCarry = !!carry && (this._simTick == null || this._simTick < carry.expiresTick);
         const hook = activeCarry && carry.pierce > 0 ? this.RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : 0;
         if (rec._carryHook !== hook) {
           for (const collider of rec.colliders) collider.setActiveHooks(hook);
@@ -2215,7 +2232,7 @@ export class Sg02DynamicBodyOwner {
     } catch (error) {
       // A failed command or prediction must close every pre-solve sample it opened.
       for (let i = 0; i < opened; i++) {
-        const rec = table.records[table.rosterRows[i]];
+        const rec = table.records[rows[i]];
         closePreStepAngular(rec);
         closePreStepYaw(rec);
       }
@@ -2225,16 +2242,15 @@ export class Sg02DynamicBodyOwner {
 
   _stepFixed() {
     const table = this._bodyTable;
-    let count = table.orderDynamicRows(this.dynamicRecords);
-    if (count !== this.dynamicRecords.size) {
+    if (table.orderDynamicRows(this.dynamicRecords) !== this.dynamicRecords.size) {
       // A replacement record can arrive through native adoption before the layered sync.
       for (const rec of this.dynamicRecords) this._ensureRow(rec);
-      count = table.orderDynamicRows(this.dynamicRecords);
+      table.orderDynamicRows(this.dynamicRecords);
     }
     const sph = getSimStepProfiler();
     const sphOn = sph.active;
     let sphT = sphOn ? nowNs() : 0;
-    const recoilRecords = this._bodyIn(table, count);
+    const recoilRecords = this._bodyIn(table);
     if (sphOn) { sph.record('sg02.preStep', nowNs() - sphT); sphT = nowNs(); }
     let stepReceipts = [];
     this._pierceReceipts.length = 0;
@@ -2270,7 +2286,7 @@ export class Sg02DynamicBodyOwner {
       stepReceipts.push(receipt);
     }
     this.tick++;
-    return this._bodyOut(table, count, stepReceipts, recoilRecords, sphOn ? sph : null, sphT);
+    return this._bodyOut(table, stepReceipts, recoilRecords, sphOn ? sph : null, sphT);
   }
 
   // One tiny history per release. A recatch replaces the carry object and
@@ -2333,7 +2349,8 @@ export class Sg02DynamicBodyOwner {
     return this.RAPIER.SolverFlags.COMPUTE_IMPULSE;
   }
 
-  _bodyOut(table, count, stepReceipts, recoilRecords, profiler, profileStart) {
+  _bodyOut(table, stepReceipts, recoilRecords, profiler, profileStart) {
+    table.acceptSolverWakes(this.world.islands);
     this._stepContactReceipts = stepReceipts;
     const looseContactIds = this._looseContactIds || (this._looseContactIds = new Set());
     looseContactIds.clear();
@@ -2343,8 +2360,8 @@ export class Sg02DynamicBodyOwner {
       const receipt = stepReceipts[i];
       const ra = this.records.get(receipt.aId);
       const rb = this.records.get(receipt.bId);
-      if (ra) ra._hadContactTick = this.tick;
-      if (rb) rb._hadContactTick = this.tick;
+      if (ra) { ra._hadContactTick = this.tick; table.activate(ra._row); }
+      if (rb) { rb._hadContactTick = this.tick; table.activate(rb._row); }
       if (ra?.entity.isPlayer === true) playerContacts.add(ra);
       if (rb?.entity.isPlayer === true) playerContacts.add(rb);
       if ((ra && ra._tumbling === true) || (rb && rb._tumbling === true)) {
@@ -2352,7 +2369,9 @@ export class Sg02DynamicBodyOwner {
         looseContactIds.add(receipt.bId);
       }
     }
-    const { rosterRows, records, giveRows, outPending, outMasks, stepFlags } = table;
+    const { records, giveRows, outPending, outMasks, stepFlags } = table;
+    const rosterRows = table.stepRows();
+    const count = table.stepCount;
     const chips = this._publishChipRoster || (this._publishChipRoster = []);
     const candidates = this._publishChipCandidates;
     let start = this._publishChipNext || 0;
@@ -2386,7 +2405,7 @@ export class Sg02DynamicBodyOwner {
     this._diagnostics.receiptsTotal = stepReceipts.length;
     let giveCount = 0;
     let pendingCount = 0;
-    let publishedSleeping = 0;
+    let publishedSleeping = this.dynamicRecords.size - count;
     for (let i = 0; i < count; i++) {
       const row = rosterRows[i];
       const rec = records[row];
@@ -2463,7 +2482,7 @@ export class Sg02DynamicBodyOwner {
       if (!mask) {
         rec._skippedSleepKinematics = rec._postStepSleepSkip === true;
         if (rec._skippedSleepKinematics) {
-          if (!(stepFlags[row] & STEP_DEFER_TELEMETRY)) this._stampIslandSleep(rec, true);
+          this._publishRest(rec, row);
           publishedSleeping++;
           continue;
         }
@@ -2494,7 +2513,10 @@ export class Sg02DynamicBodyOwner {
 
   _publishBodyRow(rec, row) {
     this._syncEntityFromKinematics(rec, row);
-    if (this._bodyTable.stepFlags[row] & STEP_DEFER_TELEMETRY) return 0;
+    if (this._bodyTable.stepFlags[row] & STEP_DEFER_TELEMETRY) {
+      if (rec.entity.physicsSleeping === true) this._stampIslandSleep(rec, false);
+      return 0;
+    }
     this._publishTelemetry(rec);
     return this._stampPublishedSleep(rec);
   }
@@ -2590,10 +2612,14 @@ export class Sg02DynamicBodyOwner {
 
   _wakeSleepingBody(rec) {
     if (!rec || !rec.body) return;
+    this._bodyTable.activate(rec._row);
     // Explicit wakes between the post-step passes invalidate the cached skip verdict.
     rec._postStepSleepSkip = false;
     if (typeof rec.body.wakeUp === 'function') wakeBody(rec.body);
-    if (typeof rec.body.setCanSleep === 'function') rec.body.setCanSleep(false);
+    if (typeof rec.body.setCanSleep === 'function') {
+      rec.body.setCanSleep(false);
+      rec._sleepAllowed = false;
+    }
     if (rec.entity) rec.entity.physicsSleeping = false;
   }
 
@@ -2614,7 +2640,17 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
-  _refreshBodySleepPolicy(rec) {
+  // Non-command edits are already visible in the ordinary binding/pose pass.
+  // A changed tier, job or clamp must reach policy before the very next solve.
+  _checkRestingInputs(table, row, entity) {
+    const floor = (table.rosterFlags[row] & ROSTER_FLOOR) !== 0;
+    if (entity.physicsSleeping !== true || entity.carry || entity.flags?.noInterp
+      || (floor ? entity.data?.craneHeld : !mayRapierIslandSleep(entity, table.rosterSpec[row]))) {
+      table.activate(row);
+    }
+  }
+
+  _refreshBodySleepPolicy(rec, activeCarry) {
     const held = this._sleepHeld.size !== 0 && this._sleepHeld.has(rec);
     // Rapier is allowed to sleep a gently spinning free body long before it looks
     // stationary. Use the last native row (chip publication can be sliced), including
@@ -2641,7 +2677,8 @@ export class Sg02DynamicBodyOwner {
         if (typeof rec.body.setGravityScale === 'function') rec.body.setGravityScale(carried ? 0 : 1, true);
       }
     }
-    const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec)) && !held && !movingFragment
+    const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec))
+      && !held && !activeCarry && !rec._craneHeld && !movingFragment
       && !(rec.entity && rec.entity.flags && rec.entity.flags.noInterp);
     if (rec._sleepAllowed !== allow) {
       rec._sleepAllowed = allow;
@@ -2672,11 +2709,35 @@ export class Sg02DynamicBodyOwner {
       if (afterStep) rec._postStepAwakeConfirmed = true;
       return false;
     }
+    if (rec.floorBody) return afterStep || !rec._hadCommand;
     return shouldSkipSleepingKinematics(rec.entity, rec.spec, {
       sleeping: true,
       held: this._sleepReeled.has(rec),
       hadCommand: afterStep ? false : rec._hadCommand === true,
     });
+  }
+
+  _publishRest(rec, row) {
+    // Sleep is a transition even for a chip whose telemetry turn is later.
+    // A solver wake has no prediction of its own. Contacts must see a
+    // stationary partner, never the velocity or give flags of its last flight.
+    const table = this._bodyTable;
+    this._stampIslandSleep(rec, true);
+    table.kinVx[row] = table.kinVz[row] = table.kinWy[row] = 0;
+    table.setPrediction(row, table.kinX[row], table.kinZ[row], 0, 0, table.kinYaw[row], 0);
+    table.stepFlags[row] &= STEP_FLOOR | STEP_HELM_LOCKED;
+    const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
+    snapshot.vx = snapshot.vz = snapshot.wy = 0;
+    // A neutral control can leave a force accumulator on a sleeping island.
+    // Clear it once with wake=false, before a contact can wake the island.
+    if (rec._forcesDirty) {
+      resetBodyForces(rec.body);
+      rec._forcesDirty = false;
+    }
+    if (rec._tumbling || rec._pendingPierceScale != null
+      || mayBeLatchBody(rec.entity) || rec.ceresWorkfleetEntity) return;
+    table.rest(row);
+    watchSleepingCommands(rec.entity, this._commandWakes);
   }
 
   _stampIslandSleep(rec, sleeping) {
@@ -2692,6 +2753,7 @@ export class Sg02DynamicBodyOwner {
       if (entity.vel) {
         entity.vel.x = 0;
         entity.vel.z = 0;
+        if (rec.floorBody) entity.vel.y = 0;
       }
       entity.angVel = 0;
     }
@@ -2805,6 +2867,7 @@ export class Sg02DynamicBodyOwner {
       table.setPose(row, px, pz);
     }
     table.setPrediction(row, px + vx * dt, pz + vz * dt, vx, vz, yaw, wyPredicted);
+    if (rec._skippedSleepKinematics && rec.spec.ccd) this._gateWakeCcd(rec, vx, 0, vz);
     // No later pre-step owner path consumes this cache. Closing it also prevents a public
     // applyTorqueImpulse call after prediction from being mistaken for a command-pass sample.
     closePreStepAngular(rec);
@@ -3758,7 +3821,7 @@ export class Sg02DynamicBodyOwner {
       // rock's actual spin, a thrown payload's drift or a fracture's motion.
       const dormantOre = entity.type === 'asteroid' && entity.data?.fieldId != null
         && entity.activity?.simTier === SIM_TIER.S3_DORMANT && !entity.data.physicalBreakup;
-      if (!floorBody && entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
+      if (!floorBody && !replacing && !options?.replacing && entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
         && vel.x === 0 && vel.z === 0 && (yawRate === 0 || dormantOre)
         && typeof body.sleep === 'function') {
         sleepBody(body);
@@ -4388,6 +4451,7 @@ export class Sg02DynamicBodyOwner {
       this._pendingNativeRebuilds.delete(entity.id);
     }
     let rec = this.records.get(id);
+    const replacing = !!rec;
     if (recordBelongsToPriorLife(rec, entity)) {
       // A recycled ID does not carry its predecessor's native pose, velocities or joints.
       // Explicit save adoption/rebind has already claimed the replacement when it is allowed.
@@ -4420,6 +4484,7 @@ export class Sg02DynamicBodyOwner {
     }
     if (!recordMatchesSpec(rec, spec) || (rec && rec.proxyId !== proxyId)) {
       if (rec && rec.proxyId === proxyId && massPropertiesOnlyChanged(rec, spec) && this._updateMassPropertiesInPlace(rec, spec)) {
+        this._bodyTable.activate(rec._row);
         if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
         rec.entity = entity;
         this._captureRosterBinding(rec, entity, authoredBody);
@@ -4484,7 +4549,7 @@ export class Sg02DynamicBodyOwner {
         return rec;
       }
       let next;
-      try {next = this._createRecord(entity, spec, null, { budgeted: !requiredMint });} catch (error) {
+      try {next = this._createRecord(entity, spec, null, { budgeted: !requiredMint, replacing });} catch (error) {
         if (!isIsolatedNativeAllocationFailure(error)) throw error;
         this._queueNativeRebuildFailure(entity,error,spec);
         return null;
@@ -4506,6 +4571,7 @@ export class Sg02DynamicBodyOwner {
       return next;
     }
     if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
+    else if (rec.entity !== entity) this._bodyTable.activate(rec._row);
     rec.entity = entity;
     this._syncCeresWorkfleetRecord(rec);
     this._captureRosterBinding(rec, entity, authoredBody);
@@ -4514,6 +4580,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _syncRecordMotion(rec, entity, id, preserveRebound, type) {
+    if (this._bodyTable.resting(rec._row)) this._checkRestingInputs(this._bodyTable, rec._row, entity);
     if (preserveRebound) this._reboundEntityIds.delete(id);
     else this._maybeResyncBodyPose(rec, entity);
     this._applyCcdGate(rec, entity, type);
@@ -4550,8 +4617,18 @@ export class Sg02DynamicBodyOwner {
   }
 
   // The gate's decision for an awake CCD-authored dynamic body; `flags` is entity.flags.
-  _ccdGateDecide(rec, entity, type, flags) {
-    const desired = this._ccdWanted(entity, type, flags, rec.ccdEnabled, rec.floorBody === true);
+  // Sync saw a stationary mirror. Apply the same speed gate to the wake
+  // impulse and tow response before the body can sweep through its target.
+  _gateWakeCcd(rec, vx, vy, vz) {
+    _vecWriteScratch.x = vx;
+    _vecWriteScratch.y = vy;
+    _vecWriteScratch.z = vz;
+    const e = rec.entity;
+    this._ccdGateDecide(rec, e, e.type, e.flags, _vecWriteScratch);
+  }
+
+  _ccdGateDecide(rec, entity, type, flags, velocity) {
+    const desired = this._ccdWanted(entity, type, flags, rec.ccdEnabled, rec.floorBody === true, velocity);
     if (desired === rec.ccdEnabled) return;
     if (typeof rec.body.enableCcd === 'function') rec.body.enableCcd(desired);
     rec.ccdEnabled = desired;
@@ -4562,10 +4639,10 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
-  _ccdWanted(entity, type, flags, enabled, floorBody) {
+  _ccdWanted(entity, type, flags, enabled, floorBody, velocity) {
+    const vel = velocity || entity?.vel;
     if (type === 'ship' || type === 'drone' || type === 'payload') {
       if (flags && flags.boosting) return true;
-      const vel = entity.vel;
       let speed = 0;
       if (vel) {
         // A column-backed velocity is read straight from its transform columns (no getters).
@@ -4581,7 +4658,6 @@ export class Sg02DynamicBodyOwner {
     }
     // A loose body sweeps when it can travel half its radius in one step, with hysteresis
     // at one third. Floor bodies also fall and bounce, so their speed includes y.
-    const vel = entity && entity.vel;
     let speed = 0;
     if (vel) {
       const columns = ColumnVec3.tableOf(vel);
@@ -4891,11 +4967,6 @@ export class Sg02DynamicBodyOwner {
       return false;
     }
     const noInterp = !!(entity.flags && entity.flags.noInterp);
-    if (entity.physicsSleeping === true
-      && !noInterp
-      && shouldSkipSleepingKinematics(entity, rec.spec, { sleeping: true })) {
-      return false;
-    }
     // The body table's pose columns mirror the body's stored f32 translation (maintained at
     // every setTranslation site and refreshed post-step by _enforcePlane), so this comparison
     // usually avoids a WASM object allocation entirely. Falls back to a live read for a record
@@ -4985,8 +5056,7 @@ export class Sg02DynamicBodyOwner {
       _vecWriteScratch.z = 0;
       setBodyAngvel(rec.body, _vecWriteScratch, true);
     }
-    if (typeof rec.body.wakeUp === 'function') wakeBody(rec.body);
-    if (rec.entity) rec.entity.physicsSleeping = false;
+    this._wakeSleepingBody(rec);
     this._bodyTable.setKinematics(this._ensureRow(rec), resyncX, resyncZ, vx, vz, yaw, wy);
     rec.snapshot.id = entity.id;
     const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
@@ -5015,7 +5085,7 @@ export class Sg02DynamicBodyOwner {
       if (rec.mount) {
         rec.mount.x = local.x;
         rec.mount.z = local.z;
-      } else setBodyTranslation(rec.body, _vecWriteScratch, true);
+      } else setBodyTranslation(rec.body, _vecWriteScratch, !this._bodyTable.resting(rec._row));
       this._setBodyPose(rec, local.x, local.z);
       this._markPostDirty(rec, POST_P_DIRTY);
       const kinRow = this._kinRow(rec);
@@ -5313,6 +5383,7 @@ export class Sg02DynamicBodyOwner {
     const wy = -finite(w.y);
     const yaw = wrapAngle(yawFromQuat(bodyRotation(rec.body)) + wy * dt);
     this._bodyTable.setPrediction(row, finite(p.x) + vx * dt, finite(p.z) + vz * dt, vx, vz, yaw, wy);
+    if (rec._skippedSleepKinematics && rec.spec.ccd) this._gateWakeCcd(rec, vx, v.y, vz);
     closePreStepAngular(rec);
     closePreStepYaw(rec);
   }
@@ -6601,9 +6672,9 @@ function compareIds(a, b) {
 }
 
 function recordBelongsToPriorLife(rec, entity) {
-  if (!rec || rec.entity === entity) return false;
+  if (!rec) return false;
   const currentLife = occupantGenerationOf(entity);
-  const recordedLife = occupantGenerationOf(rec.entity);
+  const recordedLife = rec._poseLife ?? occupantGenerationOf(rec.entity);
   return currentLife != null && recordedLife != null && currentLife !== recordedLife;
 }
 

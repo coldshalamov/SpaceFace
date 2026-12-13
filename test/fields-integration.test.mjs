@@ -87,6 +87,21 @@ function pressDeploy(t, action, aim) {
 function speed(e) { return Math.hypot(e.vel.x, e.vel.z); }
 
 
+test('a Well wakes a settled wreck on the first field impulse and leaves distant debris at rest', async () => {
+  const t = await bootPhysics();
+  try {
+    const wreck = lightBody(t.sim, 300, 90);
+    const distant = lightBody(t.sim, -800, 0);
+    for (let i = 0; i < 240 && !(wreck.physicsSleeping && distant.physicsSleeping); i++) t.sim.step();
+    assert.ok(wreck.physicsSleeping && distant.physicsSleeping);
+    t.sim.step();
+    pressDeploy(t, 'deployWell', { x: 300, z: 0 });
+    assert.equal(wreck.physicsSleeping, false);
+    assert.ok(wreck.vel.z < 0 && wreck.pos.z < 90);
+    assert.equal(distant.physicsSleeping, true);
+  } finally { t.cleanup(); }
+});
+
 test('Well PULLS a light body toward its center (consumer 1)', async () => {
   const t = await bootPhysics();
   const body = lightBody(t.sim, 300, 90); // will be pulled toward the well center at (300,0): -z

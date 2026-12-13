@@ -138,6 +138,29 @@ const BODY_RESPONSE_RECORDS = new WeakMap(); // entity -> reusable {massScale,in
 // out of saves, replays, and renderer-facing entity graphs.
 const PROJECTILE_CONTINUATIONS = new WeakMap(); // entity -> reusable continuation record
 const CONSUMED_CONTINUATIONS = new WeakSet();
+
+// A pooled entity can keep its JS identity across occupant generations.
+// Keep the stamp outside the public command and continuation payloads.
+function queuedForLife(entries, entity) {
+  const entry = entries.get(entity);
+  return entry && entry.life === entity.occupantGeneration ? entry.value : null;
+}
+
+// A resting native row is absent from the command pass. Arm just that entity
+// for its next write, including writes between fixed substeps. The inbox holds
+// no owner or native handles and never becomes part of the entity/save.
+const SLEEPING_COMMANDS = new WeakMap();
+export function watchSleepingCommands(entity, inbox) {
+  SLEEPING_COMMANDS.set(entity, inbox);
+}
+
+function signalCommand(entity) {
+  const inbox = SLEEPING_COMMANDS.get(entity);
+  if (!inbox) return;
+  SLEEPING_COMMANDS.delete(entity);
+  inbox.add(entity);
+}
+
 const VECTOR_POOL = [];
 const SAUCER_COMMANDS = new WeakMap();
 
@@ -210,7 +233,7 @@ export function writeOwnedPhysicsControl(entity, control = {}) {
   const receipt = Object.freeze({});
   OWNED_CONTROL_RECEIPTS.set(receipt, {
     entity, life: entity.occupantGeneration, bodySpec: entity.physicsBody,
-    command: COMMANDS.get(entity), control: value,
+    command: queuedForLife(COMMANDS, entity), control: value,
   });
   PENDING_OWNED_CONTROLS.set(entity, receipt);
   return receipt;
@@ -226,7 +249,7 @@ function ownedControlRecord(entity, receipt, command) {
 
 /** Cancel only this still-pending exact submission. Other controls and impulses survive. */
 export function cancelOwnedPhysicsControl(entity, receipt) {
-  const command = entity && COMMANDS.get(entity);
+  const command = queuedForLife(COMMANDS, entity);
   if (!command || CONSUMED_COMMANDS.has(command) || !ownedControlRecord(entity, receipt, command)) return false;
   command.control = null;
   PENDING_OWNED_CONTROLS.delete(entity);
@@ -285,7 +308,7 @@ export function queuePhysicsTorqueImpulse(entity, impulse, evidence = null) {
 // Multiple contacts can reach the same hull before the physics step. Read their
 // queued moment without consuming the command, including impulses from a shunt.
 export function pendingYawImpulse(entity) {
-  const command = COMMANDS.get(entity);
+  const command = queuedForLife(COMMANDS, entity);
   if (!command || CONSUMED_COMMANDS.has(command)) return 0;
   let total = 0;
   for (const impulse of command.torqueImpulses) total += impulse.y;
@@ -308,7 +331,8 @@ export function queueProjectileContinuation(entity, continuation = {}) {
   const vz = velocity ? Number(velocity.z) : NaN;
   const yaw = Number(continuation.yaw);
   if (!Number.isFinite(vx) || !Number.isFinite(vz) || !Number.isFinite(yaw)) return false;
-  let record = PROJECTILE_CONTINUATIONS.get(entity);
+  signalCommand(entity);
+  let record = queuedForLife(PROJECTILE_CONTINUATIONS, entity);
   if (!record) {
     record = {
       schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION,
@@ -317,7 +341,7 @@ export function queueProjectileContinuation(entity, continuation = {}) {
       tick: 0,
       offset: { x: 0, z: 0 },
     };
-    PROJECTILE_CONTINUATIONS.set(entity, record);
+    PROJECTILE_CONTINUATIONS.set(entity, { life: entity.occupantGeneration, value: record });
   } else {
     CONSUMED_CONTINUATIONS.delete(record);
   }
@@ -357,7 +381,7 @@ export function queueProjectileContinuation(entity, continuation = {}) {
  */
 export function consumeProjectileContinuation(entity) {
   if (!entity || typeof entity !== 'object') return null;
-  const record = PROJECTILE_CONTINUATIONS.get(entity) || null;
+  const record = queuedForLife(PROJECTILE_CONTINUATIONS, entity);
   if (!record || CONSUMED_CONTINUATIONS.has(record)) return null;
   CONSUMED_CONTINUATIONS.add(record);
   return record;
@@ -369,7 +393,7 @@ export function consumeProjectileContinuation(entity) {
  * object and arrays; consumers must read the returned contents before the next write cycle.
  */
 export function consumePhysicsCommand(entity) {
-  const command = COMMANDS.get(entity) || null;
+  const command = queuedForLife(COMMANDS, entity);
   if (!command || CONSUMED_COMMANDS.has(command)) return null;
   CONSUMED_COMMANDS.add(command);
   return command;
@@ -826,7 +850,8 @@ function normalizePhysicsBodyResponseInto(out, response = {}) {
 }
 
 function commandFor(entity) {
-  let command = COMMANDS.get(entity);
+  signalCommand(entity);
+  let command = queuedForLife(COMMANDS, entity);
   if (!command) {
     command = {
       schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION,
@@ -835,7 +860,7 @@ function commandFor(entity) {
       torqueImpulses: [],
       bodyResponse: null,
     };
-    COMMANDS.set(entity, command);
+    COMMANDS.set(entity, { life: entity.occupantGeneration, value: command });
     return command;
   }
   if (CONSUMED_COMMANDS.has(command)) {

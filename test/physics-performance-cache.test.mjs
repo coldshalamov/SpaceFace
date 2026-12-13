@@ -193,7 +193,7 @@ test('lightweight SG-02 reports use the last completed publication without resca
     for (const body of bodies) owner.records.get(body.id).body.sleep();
     const options = { detailedDiagnostics: false };
     const iterators = t.mock.method(owner.dynamicRecords, Symbol.iterator);
-    const activeReadback = t.mock.method(owner.world, 'forEachActiveRigidBody');
+    const activeReadback = t.mock.method(owner.world.islands, 'forEachActiveRigidBodyHandle');
     const stepFixed = owner._stepFixed.bind(owner);
     let iteratorsAtPublish;
     let afterPublish = () => {};
@@ -218,7 +218,7 @@ test('lightweight SG-02 reports use the last completed publication without resca
     };
     const caughtUp = owner.step(2 * DT, 1, options);
     assert.equal(substeps, 2);
-    assert.equal(activeReadback.mock.callCount(), 0, 'publication never asks Rapier for its active set');
+    assert.equal(activeReadback.mock.callCount(), 2, 'each solve with omitted sleepers collects native wakes once');
     assert.equal(firstNative.isSleeping(), false, 'the next native substep wakes the body');
     assert.equal(caughtUp.dynamicSleeping, 4, 'only the final substep supplies the report');
     assert.equal(iterators.mock.callCount(), iteratorsAtPublish);
@@ -354,7 +354,7 @@ test('unheld floor bodies need just one pre-solve sleep read and still wake on a
 
     queuePhysicsImpulse(bodies[1], { x: 77, z: 0 });
     step(1);
-    assert.deepEqual(reads, [4, 4, 4], 'a commanded body still samples its native wake');
+    assert.deepEqual(reads, [4, 4, 2], 'only the moving body and the commanded sleeper sample the next solve');
     assert.deepEqual(bodies.map(body => body.physicsSleeping), [false, false, true]);
     assert.ok(bodies[1].vel.x > 0);
   } finally {

@@ -44,6 +44,7 @@ export const ROW_FLAG_PROXY_CACHED = 2;     // proxyId + proxy key hold a select
 export const ROW_FLAG_WORKFLEET = 4;        // last Ceres workfleet role evaluation found a role
 export const ROW_FLAG_WORKFLEET_CACHED = 8; // workfleet inputs hold the last evaluation's inputs
 export const ROW_FLAG_KIN_KNOWN = 16;       // kin* columns hold the record's published kinematics
+const ROW_FLAG_RESTING = 32;               // last native sleep has been published
 export const ROSTER_CCD = 1;
 export const ROSTER_FLOOR = 2;
 export const ROSTER_WORKFLEET = 4;
@@ -113,6 +114,17 @@ export class PhysicsBodyTable {
     this.outPending = new Int32Array(0);
     this.outMasks = new Uint8Array(0);
     this.rosterRows = new Int32Array(0);
+    // Bit positions follow solver order, not reusable row numbers. A wake only
+    // changes one bit. The compact projection is shared by both body passes.
+    this._ordinal = new Int32Array(0);
+    this._stepBits = new Uint32Array(0);
+    this._stepRows = new Int32Array(0);
+    this._stepDirty = true;
+    this._restingHandles = new Map();
+    this._acceptActive = handle => {
+      const row = this._restingHandles.get(handle);
+      if (row !== undefined) this.activate(row);
+    };
     this.rosterByInput = new Int32Array(0);
     this.rosterFlags = new Uint8Array(0);
     this.rosterBody = [];
@@ -172,6 +184,11 @@ export class PhysicsBodyTable {
     this.outPending = copy(Int32Array, this.outPending);
     this.outMasks = copy(Uint8Array, this.outMasks);
     this.rosterRows = copy(Int32Array, this.rosterRows);
+    this._ordinal = copy(Int32Array, this._ordinal);
+    this._stepRows = copy(Int32Array, this._stepRows);
+    const bits = new Uint32Array(Math.ceil(next / 32));
+    bits.set(this._stepBits);
+    this._stepBits = bits;
     this.rosterFlags = copy(Uint8Array, this.rosterFlags);
     this.post = copy(Float32Array, this.post, 0, POST_STRIDE);
     this.staged = copy(Float64Array, this.staged, 0, POST_STRIDE);
@@ -262,6 +279,7 @@ export class PhysicsBodyTable {
 
   _release(row) {
     const rec = this.records[row];
+    if (this.resting(row)) this._restingHandles.delete(this.handle[row]);
     const view = rec && rec.kinematics;
     if (view instanceof RowKinematics && view.rec === rec) view._keep(this, row);
     this._live[row] = 0;
@@ -320,14 +338,63 @@ export class PhysicsBodyTable {
   orderDynamicRows(dynamicRecords) {
     if (this._rosterDirty || this._rosterCount !== dynamicRecords.size) {
       let count = 0;
+      this._stepBits.fill(0);
       for (const rec of dynamicRecords) {
         const row = rec._row;
-        if (this.owns(row, rec)) this.rosterRows[count++] = row;
+        if (!this.owns(row, rec)) continue;
+        this._ordinal[row] = count;
+        if (!this.resting(row)) this._stepBits[count >>> 5] |= 1 << (count & 31);
+        this.rosterRows[count++] = row;
       }
       this._rosterCount = count;
       this._rosterDirty = false;
+      this._stepDirty = true;
     }
     return this._rosterCount;
+  }
+
+  resting(row) { return (this.flags[row] & ROW_FLAG_RESTING) !== 0; }
+
+  rest(row) {
+    this.flags[row] |= ROW_FLAG_RESTING;
+    this._restingHandles.set(this.handle[row], row);
+    const i = this._ordinal[row];
+    this._stepBits[i >>> 5] &= ~(1 << (i & 31));
+    this._stepDirty = true;
+  }
+
+  activate(row) {
+    if (!this.resting(row)) return;
+    this.flags[row] &= ~ROW_FLAG_RESTING;
+    this._restingHandles.delete(this.handle[row]);
+    const i = this._ordinal[row];
+    this._stepBits[i >>> 5] |= 1 << (i & 31);
+    this._stepDirty = true;
+  }
+
+  // The island manager also reports contact wakes below the force-event
+  // threshold and when gameplay contact capture is disabled.
+  acceptSolverWakes(islands) {
+    if (this._restingHandles.size) islands.forEachActiveRigidBodyHandle(this._acceptActive);
+  }
+
+  get stepCount() { return this._rosterCount - this._restingHandles.size; }
+
+  stepRows() {
+    if (!this._restingHandles.size) return this.rosterRows;
+    if (this._stepDirty) {
+      let count = 0;
+      for (let word = 0; word * 32 < this._rosterCount; word++) {
+        let bits = this._stepBits[word];
+        while (bits) {
+          const bit = 31 - Math.clz32(bits & -bits);
+          this._stepRows[count++] = this.rosterRows[word * 32 + bit];
+          bits &= bits - 1;
+        }
+      }
+      this._stepDirty = false;
+    }
+    return this._stepRows;
   }
 
   // ---- pose mirror ----
