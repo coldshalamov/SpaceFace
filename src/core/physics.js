@@ -1533,6 +1533,21 @@ export const physics = {
       const radius = (slot >= 0 ? projectileStore.radius[slot] : proj.radius) || 0;
       if (slot >= 0) projectileStore.seen[slot] = 0;
       visited.length = 0;
+      // A slow penetrator can spend several ticks inside one hull. Carry the
+      // physical overlap across ticks, independently of the attack cooldown.
+      const crossings = slot >= 0 && projectileStore.crossings[slot];
+      if (crossings?.length) {
+        let retained = 0;
+        for (const entry of crossings) {
+          const hull = entry.target;
+          if (!hull.alive || !hull.collides || hull.occupantGeneration !== entry.life
+            || hull.id !== entry.id || state.entities.get(hull.id) !== hull
+            || !projectileHullHit(this._segmentHitScratch, proj, hull, start, start, radius)) continue;
+          crossings[retained++] = entry;
+          visited.push(hull);
+        }
+        crossings.length = retained;
+      }
       for (;;) {
         if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) {
           retireContinuingProjectile(proj);
@@ -1660,6 +1675,10 @@ export const physics = {
         }
         retireContinuingProjectile(proj);
         if (slot < 0 || !proj.alive || !proj.collides) break;
+        if (payload.pierceThrough) {
+          const crossed = projectileStore.crossings[slot] ??= [];
+          crossed.push({ target: bestTarget, id: bestTarget.id, life: bestTarget.occupantGeneration });
+        }
         visited.push(bestTarget);
         start.x = proj.pos.x; start.z = proj.pos.z;
         if (proj.vel.x !== vx || proj.vel.z !== vz) {
@@ -1792,14 +1811,7 @@ export const physics = {
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
       if (!orbitBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
       if (padReject >= 0 && !segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
-      // Optic recipes own circular receiver geometry at the reference radius; the visual
-      // asset proxy and calibrated moving-body envelope cannot change their bank/fuse paths.
-      const manifest = tgt.shield > 0 || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
-      if (!segmentCircleHitInto(hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))) continue;
-      // The broad circle is not a solid hull: authored/measured compounds can have
-      // open mouths and corridors. Active shields retain their spherical interception
-      // (including player shield protection); damage/attribution still uses the same owner.
-      if (manifest && !sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius)) continue;
+      if (!projectileHullHit(hit, proj, tgt, start, end, radius)) continue;
       if (!bestTarget || hit.t < bestHit.t) {
         bestTarget = tgt;
         copySegmentHit(bestHit, hit);
@@ -2826,6 +2838,15 @@ function projectileSweepLimitInto(out, projectile, start, end) {
   out.z = start.z + (end.z - start.z) * t;
   out.expired = true;
   return true;
+}
+
+// A point test for an ongoing crossing must use exactly the same solid
+// as the entry sweep. Shields and authored optic receivers use the sphere.
+// A proxy's broad circle can contain open mouths and corridors.
+function projectileHullHit(hit, proj, tgt, start, end, radius) {
+  const manifest = tgt.shield > 0 || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
+  return segmentCircleHitInto(hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))
+    && (!manifest || sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius));
 }
 
 function segmentCircleHitInto(out, start, end, center, radius) {

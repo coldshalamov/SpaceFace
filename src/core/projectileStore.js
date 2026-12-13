@@ -17,6 +17,7 @@ export class ProjectileStore {
     this.team = []; this.owner = []; this.flags = [];
     this.styleData = []; this.styleKey = []; this.styleRevision = [];
     this.flightReady = []; this.columnBound = [];
+    this.crossings = [];
     this.entities = []; this.seen = []; this.epoch = 0; this.high = 0; this.lane = null;
     this.freeWords = []; this.freeCount = 0; this.firstFreeWord = 0;
   }
@@ -101,6 +102,7 @@ export class ProjectileStore {
     if (!entity) return;
     if (entity._slot === slot) delete entity._slot;
     this.entities[slot] = undefined;
+    this.crossings[slot] = undefined;
     this.generation[slot]++; this.life[slot] = 0; this.radius[slot] = 0; this.spawnTick[slot] = 0;
     this.damage[slot] = 0; this.pierceLeft[slot] = 0; this.bounceLeft[slot] = 0;
     this.team[slot] = undefined; this.owner[slot] = undefined; this.flags[slot] = undefined;

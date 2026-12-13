@@ -164,13 +164,13 @@ test('recycling a bolt before combat retains one burn credited to its original o
   } finally { if (replacement) freeProjectileSlot(replacement); sim.dispose(); }
 });
 
-function fireAndIntegrate(sim, target, modifiers, ricochet = false) {
+function fireAndIntegrate(sim, target, modifiers, ricochet = false, weaponId = 'wpn_pulse_laser_s') {
   const { state } = sim;
   state.mode = 'flight';
   const shooter = ship(sim, -60, 0, 0);
   state.playerId = shooter.id;
-  const def = { ...WEAPONS.find(row => row.id === 'wpn_pulse_laser_s'), hullRicochet: ricochet };
-  const compiled = compileAttackSpec({ weaponId: def.id, modifiers });
+  const def = { ...WEAPONS.find(row => row.id === weaponId), hullRicochet: ricochet };
+  const compiled = compileAttackSpec({ weaponId: def.id, modifiers: modifiers ?? def.attackTraits });
   assert.equal(compiled.ok, true);
   const spec = compiled.spec;
   const liveRuntime = createLineage({ spec, createdTick: state.tick, sourceEntityId: shooter.id });
@@ -200,6 +200,50 @@ test('one live step spends two pierces in distance order and stops on the third 
     assert.ok([near, middle, far].every(target => target.hull < 800));
     assert.equal(projectileStore.pierceLeft[shot._slot], 0);
     assert.equal(shot.alive, false);
+  } finally { sim.dispose(); }
+});
+
+test('a penetrating round crossing a large escort over several ticks hits once, then meets a wall before cargo', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const cargo = ship(sim, 225, 0, 1);
+    const wall = sim.spawn({ type: 'station', pos: { x: 170, z: 0 }, radius: 14,
+      collides: true, hull: 1000, hullMax: 1000, team: 1 });
+    const escort = ship(sim, 70, 0, 1, 78);
+    const shot = fireAndIntegrate(sim, escort, null, false, 'wpn_railgun_m');
+    const hits = [];
+    sim.bus.on('projectile:hit', p => hits.push(p.targetId));
+    const host = sim.registry.get('physics');
+    host.sweepProjectiles(DT, sim.state);
+    assert.equal(shot.alive, true);
+    assert.equal(projectileStore.pierceLeft[shot._slot], 1);
+    const afterEntry = escort.hull;
+    for (let tick = 0; tick < 4 && shot.alive; tick++) {
+      sim.registry.get('core').preStep(DT, sim.state);
+      flyProjectiles(sim.state.entityIndex.projectiles, flightCtx());
+      host.sweepProjectiles(DT, sim.state);
+    }
+    assert.deepEqual(hits, [escort.id, wall.id]);
+    assert.equal(escort.hull, afterEntry);
+    assert.equal(cargo.hull, 800);
+    assert.equal(shot.alive, false);
+  } finally { sim.dispose(); }
+});
+
+test('the same escort can cross the flight line again after the point of entry has cleared', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const escort = ship(sim, 5, 0, 1);
+    const shot = fireAndIntegrate(sim, escort, null, false, 'wpn_railgun_m');
+    const host = sim.registry.get('physics'), hits = [];
+    sim.bus.on('projectile:hit', p => hits.push(p.targetId));
+    host.sweepProjectiles(DT, sim.state);
+    assert.ok(shot.pos.x > escort.pos.x + escort.radius + shot.radius);
+    escort.pos.x = 75;
+    sim.registry.get('core').preStep(DT, sim.state);
+    flyProjectiles(sim.state.entityIndex.projectiles, flightCtx());
+    host.sweepProjectiles(DT, sim.state);
+    assert.deepEqual(hits, [escort.id, escort.id], 'the existing attack cooldown still owns repeat damage');
   } finally { sim.dispose(); }
 });
 
