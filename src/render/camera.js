@@ -541,6 +541,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _speedZoomSpeedEma = 0;
   let _speedZoomDisplayed = 1;
   let _boostZoomFactor = 1;
+  // The readable-hull ceiling as shown: it slews at the framing's zoom rate, so a hostile entering,
+  // leaving or dying moves the frame smoothly instead of popping it to a new median.
+  let _hullCeilingShown = Infinity;
   let _velocityLeadX = 0;
   let _velocityLeadZ = 0;
 
@@ -645,6 +648,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     _speedZoomSpeedEma = 0;
     _speedZoomDisplayed = 1;
     _boostZoomFactor = 1;
+    _hullCeilingShown = Infinity;
     _velocityLeadX = 0;
     _velocityLeadZ = 0;
     resetCameraFramingState(_framing, px, pz, _dynamicZoom);
@@ -1360,10 +1364,15 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _fieldBuildPanZ = 0;
       }
       const fbMult = _fieldBuildBlend > 0 ? 1 + (_fieldBuildZoomMult - 1) * _fieldBuildBlend : 1;
-      const hullCeiling = readableHullZoomCeiling(
+      const rawHullCeiling = readableHullZoomCeiling(
         _framing.output.medianHostileRadius,
         finiteOr(state.settings && state.settings.video && state.settings.video.fov, 50),
       );
+      const ceilingSlew = CAMERA_FRAMING_CONFIG.springs.maxZoomRateWuPerS * frameDt;
+      _hullCeilingShown = rawHullCeiling >= _hullCeilingShown
+        ? Math.min(rawHullCeiling, _hullCeilingShown + ceilingSlew)
+        : Math.max(rawHullCeiling, Math.min(_hullCeilingShown, _dynamicZoom) - ceilingSlew);
+      const hullCeiling = _hullCeilingShown;
       const targetZoom = (p && p.pos)
         ? composeChaseZoom(baseZoom, framedTarget, targetSpeedBoost, fbMult, pushMult, hullCeiling)
         : baseZoom * pushMult * fbMult;

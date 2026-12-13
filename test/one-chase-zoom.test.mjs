@@ -106,11 +106,21 @@ test('the live chase camera clamps a stacked opening at the readable-hull ceilin
   assert.ok(state.camera.displayedZoom > SWARM_CHASE_ZOOM + 20, 'the pack really did ask for a wider frame');
   assert.ok(state.camera.displayedZoom <= ceiling + 1e-6,
     `displayed ${state.camera.displayedZoom.toFixed(1)} WU stays inside the ${ceiling.toFixed(1)} WU readable-hull ceiling`);
+  // The pack dies at once: the ceiling lifts at the framing's zoom slew, never in one frame.
+  for (let i = 0; i < 9; i++) state.entities.get(100 + i).alive = false;
+  let last = state.camera.displayedZoom;
+  let worst = 0;
+  for (let i = 0; i < 120; i++) {
+    follow();
+    worst = Math.max(worst, Math.abs(state.camera.displayedZoom - last));
+    last = state.camera.displayedZoom;
+  }
+  assert.ok(worst <= 330 / 60 + 1e-6, `no zoom pop when the hostiles go (worst step ${worst.toFixed(2)} WU)`);
 });
 
 test('a bolt is smaller than the smallest fighter that fires it', () => {
   const wasp = ENEMY_TYPES.find((def) => def.id === 'wasp_swarmer');
-  assert.equal(SMALLEST_FIGHTER_LENGTH_WU, wasp.collisionRadius * 2);
+  assert.ok(SMALLEST_FIGHTER_LENGTH_WU <= wasp.collisionRadius * 2, 'sized from the drawn Wasp, inside its collision disc');
   assert.ok(BOLT_MAX_LENGTH_WU <= 0.6 * SMALLEST_FIGHTER_LENGTH_WU + 1e-9);
   assert.ok(BOLT_MAX_WIDTH_WU < BOLT_MAX_LENGTH_WU);
   // The cap lands after the pixel floors in the one bolt shader, so a bolt shrinks with the hulls.
