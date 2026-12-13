@@ -167,7 +167,7 @@ import {
 } from './materialBatchKey.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { cloneMaterialPreservingUserData, cloneObjectPreservingUserData } from './userDataClone.js';
-import { installSwarmPebbleHotSlag } from './rockTriplanar.js';
+import { installRescueRockSurface, installSwarmPebbleHotSlag } from './rockTriplanar.js';
 import {
   canBatchRenderPackageOwner,
   isRigidOpaqueBatchableSurface,
@@ -4717,13 +4717,25 @@ export function usesSwarmPebbleHotSlag(entity) {
   return data.swarmArenaDebris === true && /_pebble$/i.test(String(data.placeId || ''));
 }
 
+// The opening's rescue rock (rescueOpening and its Adventure recipe stamp rescueRole 'rock'): its stone
+// wears the pale fractured rescue set, so the rock a new pilot is told to swing stands out of the field.
+export function usesRescueRockSurface(entity) {
+  return !!(entity && entity.data && entity.data.rescueRole === 'rock');
+}
+
+/** The palette a place prop's shared materials are keyed and finished with (its surface variant flags). */
+export function placePropInstancePalette(entity, palette) {
+  if (usesSwarmPebbleHotSlag(entity)) return { ...(palette || {}), swarmPebbleHotSlag: true };
+  if (usesRescueRockSurface(entity)) return { ...(palette || {}), rescueRockSurface: true };
+  return palette;
+}
+
 export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, options = {}, buildTrace = null) {
   const palette = paletteFor(entity || {});
   const root = new THREE.Group();
   const data = entity && entity.data || {};
   const placeId = data.placeId || record.assetId || 'place_prop';
-  const swarmPebbleHotSlag = usesSwarmPebbleHotSlag(entity);
-  const instancePalette = swarmPebbleHotSlag ? { ...(palette || {}), swarmPebbleHotSlag: true } : palette;
+  const instancePalette = placePropInstancePalette(entity, palette);
   root.name = `GLTFKit_${placeId}`;
   const isStation = entity && entity.type === 'station';
   root.userData.kind = isStation ? 'station' : 'place';
@@ -20270,6 +20282,7 @@ function installShipWear(material, base, palette) {
 
 export function sharedMaterialFor(base, tags, palette) {
   const swarmPebbleHotSlag = palette?.swarmPebbleHotSlag === true;
+  const rescueRockSurface = !swarmPebbleHotSlag && palette?.rescueRockSurface === true;
   const role = authoredSurfaceTintRole(tags, base);
   const tint = tintHex(palette, role);
   const explicitTint = appearanceOverrideForRole(palette, role);
@@ -20281,14 +20294,13 @@ export function sharedMaterialFor(base, tags, palette) {
   // Hulls retain the tint key because their metadata also participates in hull aliasing.
   const keyTint = base?.userData?.spacefaceFinish === 'forge-v1' && !explicitTint
     && (role === 'accent' || role === 'dark') ? 'forge-native' : tint;
-  const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : ''}|${warmTrimShareToken(base, palette)}`;
+  const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : rescueRockSurface ? 'rescue-rock' : ''}|${warmTrimShareToken(base, palette)}`;
   let material = sharedMaterialVariants.get(key);
   if (!material) {
     const clonedBase = cloneMaterialPreservingShaderHooks(base);
-    const hotSlagGeology = swarmPebbleHotSlag && (
-      base?.userData?.spacefaceMaterialRole === 'geology' || /^material_stone/i.test(String(base?.name || ''))
-    );
-    if (hotSlagGeology) installSwarmPebbleHotSlag(clonedBase);
+    const geology = base?.userData?.spacefaceMaterialRole === 'geology' || /^material_stone/i.test(String(base?.name || ''));
+    if (swarmPebbleHotSlag && geology) installSwarmPebbleHotSlag(clonedBase);
+    else if (rescueRockSurface && geology) installRescueRockSurface(clonedBase);
     material = applyAppearanceFinish(
       boundAuthoredEmission(
         applyAuthoredSurfaceTint(clonedBase, tint, role, explicitTint), base, role,

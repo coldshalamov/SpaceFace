@@ -17,6 +17,7 @@ import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 // they land every installed material flips on together with no recompile.
 
 const ROOT = '/assets/ships/release/surfaces/rock-triplanar/';
+const RESCUE_ROOT = '/assets/ships/release/surfaces/common-rock/';
 
 /** world units one tile covers; tint multiplies the generated albedo (value governor per substance). */
 export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
@@ -41,6 +42,11 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   // The exposed mineral holds the green volatile cue under Helios's amber light.
   gas: Object.freeze({ files: null, alias: 'silicate', tile: 26, normal: 1.50, tint: [0.52, 1.38, 0.90], sat: 0.26, contrast: 1.55, rough: 0.94, ao: 1.35, ember: 0, metal: 0, frost: 0, floor: 0.045, rim: [0.052, 0.088, 0.110], flat: 0x44544b }),
   junk: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.45, tint: [0.96, 0.82, 0.72], sat: 0.28, contrast: 1.55, rough: 0.86, ao: 1.25, ember: 0, metal: 0.28, frost: 0, floor: 0.055, rim: [0.078, 0.098, 0.170], flat: 0x5a4b40 }),
+  // The opening's rescue rock: pale fractured silicate (master art/masters/helios rescue set), so the
+  // one rock a new pilot is told to swing reads apart from every ordinary rock around it. The set is
+  // already pale (mean linear luminance ~0.38 against silicate's ~0.15), so the tint barely lifts it and
+  // more of its cream-and-slate colour survives. Bound only by installRescueRockSurface, never by an asset id.
+  rescue: Object.freeze({ files: { baseColor: `${RESCUE_ROOT}rescue_basecolor-x3.webp`, normal: `${RESCUE_ROOT}rescue_normal-x3.webp` }, tile: 24, normal: 1.45, tint: [1.24, 1.23, 1.21], sat: 0.40, contrast: 1.30, rough: 0.86, ao: 1.15, ember: 0, metal: 0, frost: 0, floor: 0.12, rim: [0.30, 0.28, 0.25], flat: 0xb7ae9e }),
 });
 
 const baseFamilies = Object.entries(ROCK_TRIPLANAR_FAMILIES).filter(([, family]) => family.files);
@@ -370,6 +376,50 @@ export function installSwarmPebbleHotSlag(material) {
   // Same shader, different uniform values: keep the base triplanar program key so the variant
   // reuses the already-warmed instanced program instead of linking a duplicate inside the fight.
   material.userData = { ...(material.userData || {}), spacefaceSwarmPebbleHotSlag: true };
+  material.needsUpdate = true;
+  return true;
+}
+
+/**
+ * The rescue rock: the same instanced triplanar program as every rock (uniform-only variant, so the
+ * warmed program is reused), fed from the rescue family's own maps, colour response and pale flat
+ * colour. Until the rescue maps decode its own on/off cell keeps it on that pale stone, never on the
+ * dark field-rock look.
+ */
+export function installRescueRockSurface(material) {
+  const assetId = material?.userData?.forgeShip || material?.userData?.spacefaceAssetId || material?.userData?.spacefacePartUrl || '';
+  const family = material?.userData?.spacefaceTriplanarRock || rockTriplanarFamilyForAsset(assetId);
+  if (!family) return false;
+  if (!material.userData?.spacefaceTriplanarRock && !installTriplanarRock(material, family)) return false;
+  const spec = ROCK_TRIPLANAR_FAMILIES.rescue;
+  const slot = slotFor('rescue');
+  const previousHook = material.onBeforeCompile;
+  function rescueRockShader(shader, renderer) {
+    previousHook?.call(this, shader, renderer);
+    // Keep the authored faces' value ratio (Stone over Stone_strata), as installTriplanarRock does.
+    const authored = shader.uniforms.sfTpFlatColor?.value;
+    const lum = authored ? Math.max(0.0001, authored.r * 0.2126 + authored.g * 0.7152 + authored.b * 0.0722) : 0.1;
+    const rel = Math.max(0.72, Math.min(1.15, Math.sqrt(lum / 0.1)));
+    shader.uniforms.sfTpAlbedo = slot.albedo;
+    shader.uniforms.sfTpNormal = slot.normal;
+    shader.uniforms.sfTpOn = slot.on;
+    shader.uniforms.sfTpFlatColor = { value: new THREE.Color(spec.flat).multiplyScalar(rel) };
+    shader.uniforms.sfTpTile = { value: 1 / spec.tile };
+    shader.uniforms.sfTpNormalScale = { value: spec.normal };
+    shader.uniforms.sfTpTint = { value: new THREE.Vector3(...spec.tint).multiplyScalar(rel) };
+    shader.uniforms.sfTpSat = { value: spec.sat };
+    shader.uniforms.sfTpContrast = { value: spec.contrast };
+    shader.uniforms.sfTpRough = { value: spec.rough };
+    shader.uniforms.sfTpAo = { value: spec.ao };
+    shader.uniforms.sfTpMetal = { value: spec.metal };
+    shader.uniforms.sfTpEmber = { value: spec.ember };
+    shader.uniforms.sfTpFrost = { value: spec.frost };
+    shader.uniforms.sfTpFloor = { value: spec.floor };
+    shader.uniforms.sfTpRim = { value: new THREE.Vector3(...spec.rim) };
+  }
+  Object.assign(rescueRockShader, previousHook);
+  material.onBeforeCompile = rescueRockShader;
+  material.userData = { ...(material.userData || {}), spacefaceRescueRock: true };
   material.needsUpdate = true;
   return true;
 }
