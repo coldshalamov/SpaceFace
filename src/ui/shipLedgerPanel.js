@@ -6,6 +6,7 @@
 // (station + codex) at once without colliding fixed IDs. Evidence rows open a single detail subtree
 // with one visible image and an explicit, accessible failure state when media is not admitted.
 
+import { ensureStyle } from './kit/style.js';
 import {
   buildShipLedger,
   SHIP_LEDGER_PAGE_SIZE,
@@ -82,10 +83,7 @@ function injectLedgerCss() {
   if (ledgerCssInjected || typeof document === 'undefined' || !document.head) return;
   if (typeof document.createElement !== 'function') return;
   ledgerCssInjected = true;
-  const style = document.createElement('style');
-  style.id = 'ui-ship-ledger-styles';
-  style.textContent = SHIP_LEDGER_CSS;
-  document.head.appendChild(style);
+  ensureStyle(document, 'ui-ship-ledger-styles', SHIP_LEDGER_CSS);
 }
 
 export function createShipLedgerPanel(ctx, options = {}) {

@@ -18,6 +18,7 @@
 // asks the one question itself. Nothing runs per frame: the grid re-renders on cargo:changed while
 // open, writing only the slots that changed.
 
+import { ensureStyle } from './kit/style.js';
 import { COMMODITY_BY_ID as CMDTY } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { CARGO_SLOTS } from '../data/cargoSlots.js';
@@ -259,14 +260,6 @@ body .sf-bag kbd { box-shadow:inset 0 -1px 0 rgb(0 0 0 / .55); text-shadow:none;
   border:1px solid rgb(242 240 234 / .18); background:#0c0e12; color:rgb(242 240 234 / .78); border-radius:4px; }
 `;
 
-function injectStyle(doc) {
-  if (!doc || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  doc.head.appendChild(style);
-}
-
 function el(doc, tag, cls, text) {
   const n = doc.createElement(tag);
   if (cls) n.className = cls;
@@ -281,7 +274,7 @@ function el(doc, tag, cls, text) {
 export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = confirm }) {
   moneyState = state;
   const doc = root.ownerDocument || document;
-  injectStyle(doc);
+  ensureStyle(doc, STYLE_ID, CSS);
   try { injectItemThumbnailStyles(doc); } catch { /* thumbnails fall back to text */ }
 
   const panel = el(doc, 'div', 'sf-bag');

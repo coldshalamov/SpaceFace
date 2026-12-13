@@ -1,4 +1,6 @@
 // Component-local scope overrides the retired flask's dimensions without changing any other HUD.
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'sf-hull-integrity-style';
 export const HULL_INTEGRITY_CSS = `
 .sf-schematic.sf-integrity, #hud .sf-schematic.sf-integrity {
@@ -146,7 +148,5 @@ html.sf-high-contrast #hud .sf-schematic.sf-integrity {
 }
 `;
 export function mountHullIntegrityStyles(doc = globalThis.document) {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID; style.textContent = HULL_INTEGRITY_CSS; doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, HULL_INTEGRITY_CSS);
 }

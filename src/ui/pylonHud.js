@@ -11,6 +11,7 @@
 // Reads only: state.shieldPylons (the system's runtime mirror, never serialized), the fitted
 // module, input bindings. Writes only its own DOM subtree. Fully guarded headless.
 
+import { ensureStyle } from './kit/style.js';
 import {
   MSEED_LANE_BASE,
   LANE_PRIORITY,
@@ -182,12 +183,7 @@ export const pylonHud = {
     if (this._dom && this._dom.pill.isConnected !== false) return this._dom;
     const host = document.getElementById('hud') || document.body;
     if (!host) return null;
-    if (!document.getElementById('sf-pylon-css')) {
-      const style = document.createElement('style');
-      style.id = 'sf-pylon-css';
-      style.textContent = PYLON_HUD_CSS;
-      (document.head || host).appendChild(style);
-    }
+    ensureStyle(document, 'sf-pylon-css', PYLON_HUD_CSS);
     const pill = document.createElement('div');
     pill.className = 'sf-pylon-pill';
     pill.setAttribute('role', 'status');

@@ -18,6 +18,7 @@
 // src/ui/deckplate/): the flight glass face, the etched legend voice, and the warm lamp as the
 // one accent (storm is the lamp lit; reentry is the lamp driven red; the heat reading stays ink).
 
+import { ensureStyle } from './kit/style.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import {
   PLANET_LANE_BASE,
@@ -170,12 +171,7 @@ export const planetHud = {
     if (this._dom && this._dom.root.isConnected !== false) return this._dom;
     const host = document.getElementById('hud') || document.body;
     if (!host) return null;
-    if (!document.getElementById('sf-planet-css')) {
-      const style = document.createElement('style');
-      style.id = 'sf-planet-css';
-      style.textContent = PLANET_HUD_CSS;
-      (document.head || host).appendChild(style);
-    }
+    ensureStyle(document, 'sf-planet-css', PLANET_HUD_CSS);
     const root = document.createElement('div');
     root.className = 'sf-planet-root';
     const pill = document.createElement('div');

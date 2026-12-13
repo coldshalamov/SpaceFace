@@ -16,6 +16,7 @@
 //                            end. Picks are only ever dealt at the break (fh2-feel-swarm-curve-05
 //                            deleted the old over-the-fight "Pick at once" overlay and its setting).
 
+import { ensureStyle } from './kit/style.js';
 import { pilotBendGroupFor, pilotBendWarning, getPilotCard, PILOT_EVOLUTIONS, PILOT_EVOLUTION_BRANCH_POINTS, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
 import {
   TELEKINESIS_MIN_AREA_WU2, TELEKINESIS_MAX_BOXES, TELEKINESIS_COLD_GRIP_STRONG_MIND_RANK,
@@ -478,11 +479,7 @@ export function reducedMotionOn(doc) {
 export function injectPilotCardsCss(doc) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
   try { injectOrrery(doc); } catch (_) { /* shim documents stay safe */ }
-  if (typeof doc.getElementById === 'function' && doc.getElementById(PILOT_CARDS_STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = PILOT_CARDS_STYLE_ID;
-  style.textContent = PILOT_CARDS_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, PILOT_CARDS_STYLE_ID, PILOT_CARDS_CSS);
 }
 
 function make(doc, tag, className, text) {

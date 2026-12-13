@@ -1,3 +1,4 @@
+import { ensureStyle } from './kit/style.js';
 import { resolveOrchardForecast, validateMirroredOrchardForecast } from '../world/anvilOrchardForecast.js';
 // PQ-012 / SF-12 — Field HUD (DOM-guarded "own module" pattern, massSeedHud sibling).
 //
@@ -257,12 +258,7 @@ export const fieldHud = {
     if (this._dom && this._dom.root.isConnected !== false) return this._dom;
     const host = document.getElementById('hud') || document.body;
     if (!host) return null;
-    if (!document.getElementById('sf-field-css')) {
-      const style = document.createElement('style');
-      style.id = 'sf-field-css';
-      style.textContent = FIELD_HUD_CSS;
-      (document.head || host).appendChild(style);
-    }
+    ensureStyle(document, 'sf-field-css', FIELD_HUD_CSS);
     const root = document.createElement('div');
     root.className = 'sf-field-root';
     const pill = document.createElement('div');

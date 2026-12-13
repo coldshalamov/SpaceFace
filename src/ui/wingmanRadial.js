@@ -9,6 +9,7 @@
 // Pure DOM + event listeners; reads state for the fleet + target, never mutates sim state (§0.6).
 // The radial keeps the player's hands on thrust/trigger — open, pick, gone — matching the cockpit feel.
 
+import { ensureStyle } from './kit/style.js';
 import { injectWingmanLayouts } from './orrery/wingmanLayouts.js';
 import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight-radialsLayouts.js';
 import { BINDINGS } from './bindings.js';
@@ -384,10 +385,7 @@ export function createWingmanRadial(ctx) {
 }
 
 function injectCss() {
-  if (document.getElementById(STYLE_ID)) return;
-  const s = document.createElement('style');
-  s.id = STYLE_ID;
-  s.textContent = `
+  ensureStyle(document, STYLE_ID, `
   /* Deckplate (FRONTEND_PROGRAM Wave 1, critic pass 2026-09-19): the wingman radial is one dial -
      four smoked-glass arc keys seated in a machined ring, a lamp set into the bezel over each key,
      and a glass hub that names the scope. The selection language is the kit's: the key's lamp
@@ -522,8 +520,7 @@ function injectCss() {
     .sf-wradial { transform:translate(-50%,-50%) scale(.72); --wr-type:16.7px; }
     .sf-wradial__face { width:150px; }
   }
-  `;
-  document.head.appendChild(s);
+  `);
 }
 
 function focusSafely(element) {

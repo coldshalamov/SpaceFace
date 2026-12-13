@@ -3,6 +3,7 @@
 //
 // The words come from one function (objectiveLines, beside this file); the screens only place the strip. When the MissionView read model lands it replaces that one call
 // and all three screens move together.
+import { ensureStyle } from './style.js';
 import { objectiveLines } from './objectiveLines.js';
 
 const STYLE_ID = 'sf-journal-strip-style';
@@ -19,14 +20,6 @@ const CSS = `
 /* the chart gives it the header's own last row */
 html body #sf-galaxymap .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1; grid-row:3; align-self:start; margin:2px 0 0; }
 `;
-
-function ensureStyle() {
-  if (typeof document === 'undefined' || !document.head || document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = CSS;
-  document.head.appendChild(style);
-}
 
 function escapeText(value) {
   return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -75,7 +68,7 @@ export function journalStripHtml(state, surface = '', options = {}) {
 
 /** The strip as a live element (Pause and the chart). update(state) touches the DOM only when a word changed. */
 export function createJournalStrip({ tag = 'p', surface = '' } = {}) {
-  ensureStyle();
+  ensureStyle(globalThis.document, STYLE_ID, CSS);
   const root = document.createElement(tag);
   root.className = 'sf-journal-strip';
   root.setAttribute('data-journal-strip', '');
@@ -99,4 +92,4 @@ export function createJournalStrip({ tag = 'p', surface = '' } = {}) {
 }
 
 /** Styles for the string form: the concourse calls this once when it mounts. */
-export function ensureJournalStripStyle() { ensureStyle(); }
+export function ensureJournalStripStyle() { ensureStyle(globalThis.document, STYLE_ID, CSS); }

@@ -8,6 +8,7 @@
 // while this surface answers only the time-critical question: where did that
 // come from? No damage numbers, speech, modal, or sim mutation lives here.
 
+import { ensureStyle } from './kit/style.js';
 import { getFlashReduced, getMotionReduced } from './accessibility.js';
 import { createAvoidRects } from './hudAvoidRects.js';
 
@@ -94,11 +95,7 @@ export function buildDamageIndicatorCue(payload = {}) {
   };
 }
 
-function injectStyle() {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
+const CSS = `
 .sf-dmgind-root {
   position:absolute; inset:0; z-index:14; pointer-events:none; overflow:hidden;
 }
@@ -124,8 +121,6 @@ function injectStyle() {
 .sf-dmgind-marker.layer-armor { --impact-tone:var(--dp-lamp, var(--sf-warn, #ffb35c)); }
 .sf-dmgind-marker.layer-hull { --impact-tone:var(--dp-danger, var(--sf-danger, #ff5c5c)); }
   `;
-  document.head.appendChild(style);
-}
 
 function angularDistance(a, b) {
   let distance = Math.abs(a - b);
@@ -140,7 +135,7 @@ function angleToSource(playerPos, sourcePos) {
 }
 
 export function createDamageIndicators() {
-  injectStyle();
+  ensureStyle(globalThis.document, STYLE_ID, CSS);
 
   const root = document.createElement('div');
   root.className = 'sf-dmgind-root';

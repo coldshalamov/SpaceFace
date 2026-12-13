@@ -24,6 +24,7 @@
 //   - Reduced motion (sf-reduce-motion, sf-reduce-flash, prefers-reduced-motion, arcadeEffects=reduced):
 //     no flash, pulse, or climb pop; all words still update immediately.
 
+import { ensureStyle } from './kit/style.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
 import { CIRCUIT_ROUNDS_PER_STAGE, CIRCUIT_STAGE_COUNT } from '../systems/survivalCircuit.js';
@@ -364,12 +365,7 @@ export function createSwarmHudLayer() {
   }
 
   function injectCss(doc) {
-    if (!doc || !doc.head || typeof doc.getElementById !== 'function') return;
-    if (doc.getElementById(SWARM_HUD_STYLE_ID)) return;
-    const style = doc.createElement('style');
-    style.id = SWARM_HUD_STYLE_ID;
-    style.textContent = SWARM_HUD_LAYER_CSS;
-    doc.head.appendChild(style);
+    if (!ensureStyle(doc, SWARM_HUD_STYLE_ID, SWARM_HUD_LAYER_CSS)) return;
     // Round titles are set in SpaceFace Stencil (font-display:block): kick its load
     // here so the plate's first paint waits on the real face instead of flashing a
     // fallback wordmark (bootEntry awaits the same spec before the title mounts).

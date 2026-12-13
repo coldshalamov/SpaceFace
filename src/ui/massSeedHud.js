@@ -20,6 +20,7 @@
 // one accent (danger is the lamp driven red). The lock marker is the same lamp — state keeps
 // living in SHAPE (dashed when offscreen/reduced-motion), never in a second hue.
 
+import { ensureStyle } from './kit/style.js';
 import {
   MSEED_LANE_BASE,
   LANE_PRIORITY,
@@ -293,12 +294,7 @@ export const massSeedHud = {
     if (this._dom && this._dom.root.isConnected !== false) return this._dom;
     const host = document.getElementById('hud') || document.body;
     if (!host) return null;
-    if (!document.getElementById('sf-mseed-css')) {
-      const style = document.createElement('style');
-      style.id = 'sf-mseed-css';
-      style.textContent = MASS_SEED_HUD_CSS;
-      (document.head || host).appendChild(style);
-    }
+    ensureStyle(document, 'sf-mseed-css', MASS_SEED_HUD_CSS);
     const root = document.createElement('div');
     root.className = 'sf-mseed-root';
 

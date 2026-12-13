@@ -3,6 +3,7 @@
 // same word, same size and ink, in the same upper-centre seat, for about 1.3 s, then it hands
 // back. It shares the one callout voice (calloutVoice.js): a first beat is priority 4 and outranks
 // kill words, danger-grade lines still win. Reduced motion draws it still.
+import { ensureStyle } from './kit/style.js';
 import { claimCalloutVoice } from './calloutVoice.js';
 
 export const FIRST_BEAT_CENTRE_TTL_MS = 1300;
@@ -55,12 +56,7 @@ let live = null;
 export function ensureFirstBeatCentre({ bus = null, doc = globalThis.document } = {}) {
   if (live) return live;
   if (!bus || typeof bus.on !== 'function' || !doc || !doc.createElement || !doc.body) return null;
-  if (!doc.getElementById(STYLE_ID)) {
-    const style = doc.createElement('style');
-    style.id = STYLE_ID;
-    style.textContent = CSS;
-    doc.head.appendChild(style);
-  }
+  ensureStyle(doc, STYLE_ID, CSS);
   const node = doc.createElement('div');
   node.className = 'sf-firstbeat';
   node.hidden = true;

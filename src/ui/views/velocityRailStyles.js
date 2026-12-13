@@ -2,6 +2,8 @@
 // ticks, a lamp-lit reading, and a recessed channel the fill runs in. The #hud selectors
 // intentionally outrank the generic gauge skin, regardless of mount order. Only this instrument
 // is restyled; the rest of the HUD and user drag placement remain intact.
+import { ensureStyle } from '../kit/style.js';
+
 const STYLE_ID = 'sf-velocity-rail-style';
 
 export const VELOCITY_RAIL_CSS = `
@@ -139,9 +141,5 @@ html.sf-high-contrast .sf-speed .sf-speed__over { background:#eef7ff; }
 `;
 
 export function mountVelocityRailStyles(doc = globalThis.document) {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = VELOCITY_RAIL_CSS;
-  doc.head.appendChild(style);
+  ensureStyle(doc, STYLE_ID, VELOCITY_RAIL_CSS);
 }

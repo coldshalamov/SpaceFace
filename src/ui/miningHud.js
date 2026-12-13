@@ -36,6 +36,7 @@
 // Arc geometry composes the library generators (src/ui/orrery/svg.js); the sheet is self-injected
 // so the instrument works standalone exactly like its siblings.
 
+import { ensureStyle } from './kit/style.js';
 import { arcD, polar, svg } from './orrery/svg.js';
 // Only the danger line is imported: the level itself is read from state.player.miningNoise
 // (simReadModel mirrors the whole player root), never re-integrated here.
@@ -697,12 +698,7 @@ export const miningHud = {
       || typeof document.createElementNS !== 'function') return null;
     const host = document.getElementById('hud') || document.body;
     if (!host) return null;
-    if (!document.getElementById('sf-mining-css')) {
-      const style = document.createElement('style');
-      style.id = 'sf-mining-css';
-      style.textContent = MINING_HUD_CSS;
-      (document.head || host).appendChild(style);
-    }
+    ensureStyle(document, 'sf-mining-css', MINING_HUD_CSS);
     const root = document.createElement('div');
     root.className = 'sf-mining-root';
 

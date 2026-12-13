@@ -2,6 +2,7 @@
 // uiRoot invokes this same one-time style owner; no copied CSS or substitute runtime.
 // The flight HUD is the first surface built on the deckplate design system (src/ui/deckplate/*);
 // injectDeckplate runs before the HUD sheet so the register's var(--dp-*) references resolve.
+import { ensureStyle } from '../kit/style.js';
 import { MOBILE_FLIGHT_LAYOUT_CSS } from '../orrery/mobileFlightLayouts.js';
 import { bracketCss, INK_SHADOW } from '../hudBrackets.js';
 import { injectDeckplate } from '../deckplate/index.js';
@@ -3416,8 +3417,5 @@ export const HUD_CSS = `
 export function injectHudCss() {
   if (document.getElementById(HUD_STYLE_ID)) return;
   injectDeckplate();
-  const s = document.createElement('style');
-  s.id = HUD_STYLE_ID;
-  s.textContent = HUD_CSS;
-  document.head.appendChild(s);
+  ensureStyle(document, HUD_STYLE_ID, HUD_CSS);
 }

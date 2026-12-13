@@ -1,3 +1,4 @@
+import { ensureStyle } from '../kit/style.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { injectRangeLayouts } from '../orrery/rangeLayouts.js';
 import { awardRangeLicence, readRangeLicence, storeRangeLicence, rangeMedalLabel } from '../rangeLicence.js';
@@ -409,15 +410,6 @@ html:root[data-sf-mobile="1"] #sf-range .sf-range__drawer { width: min(var(--k-h
   html:root[data-sf-mobile="1"] body #screens #sf-range > .k-corner { top: max(12px, env(safe-area-inset-top)); }
 }
 `;
-
-function injectStyle() {
-  if (typeof document === 'undefined') return;
-  if (document.getElementById(STYLE_ID)) return;
-  const el = document.createElement('style');
-  el.id = STYLE_ID;
-  el.textContent = CSS;
-  document.head.appendChild(el);
-}
 
 const FH_KEY = {
   primary: { file: 'key.primary', width: '18px', minW: '132px', minH: '44px', pad: '0 15px', typeSize: '15px' },
@@ -2758,7 +2750,7 @@ export const rangeScreen = {
   _otherFittings: [],
 
   mount(rootEl, ctx) {
-    injectStyle();
+    ensureStyle(globalThis.document, STYLE_ID, CSS);
     injectRangeLayouts();
     this._ctx = ctx;
     this._root = rootEl;
