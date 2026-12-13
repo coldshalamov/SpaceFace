@@ -2,7 +2,7 @@
 // one fixed cap per profile, nothing that changes mode after boot.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import { createGameState } from '../src/core/gameState.js';
 import {
   QUALITY_PRESETS,
@@ -40,11 +40,23 @@ test('buffer is the display, the scene is 720p, CAS reconstructs it', () => {
   }
 });
 
-test('the renderer has no boot-time Auto pick and the preset sharpen path is preset-independent', () => {
-  const src = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  assert.ok(!/applyAutoQualityPreset|autoWebQualityPresetForGpu|shouldSuggestIntegratedPreset|_bootQualityApplied/.test(src),
-    'the unreachable Auto iGPU pick is deleted');
-  const bloom = readFileSync(new URL('../src/render/post/spaceRenderGraph.js', import.meta.url), 'utf8');
-  assert.ok(/let casEnabled = true;/.test(bloom), 'CAS defaults on in every preset');
-  assert.ok(!/casEnabled:\s*(preset|video)/.test(src), 'no preset turns CAS off');
+test('every preset reconstructs a smaller raster and leaves a native raster unsharpened', () => {
+  const renderer = {
+    isWebGLRenderer: true, capabilities: { isWebGL2: true },
+    getContext: () => ({ getExtension: () => null }),
+  };
+  const graph = new SpaceRenderGraph(renderer);
+  try {
+    graph.setSize(1920, 1080);
+    for (const preset of QUALITY_PRESETS) {
+      for (const resolution of [720, 1080, 'native']) {
+        const { contentHeight } = worldRasterPlan(1920, 1080, 1, 2, resolution);
+        graph.setOptions({ qualityPreset: preset.id, renderScale: contentHeight / 1080 });
+        assert.equal(graph._casActive(), resolution === 720, preset.id + ' ' + resolution);
+        assert.equal(graph._fxaaActive(), resolution !== 720, preset.id + ' single sample');
+      }
+    }
+  } finally {
+    graph.dispose();
+  }
 });

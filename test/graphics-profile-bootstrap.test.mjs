@@ -184,6 +184,28 @@ test('explicit fixed resolution survives profile and save overlays independently
   assert.equal(malformed.video.resolution, 720);
 });
 
+test('stored explicit resolution survives a profile reload and missing choices inherit 720', () => {
+  for (const resolution of [720, 1080, 'native']) {
+    const raw = JSON.stringify({ version: 1, settings: { video: { resolution } } });
+    const storage = storageWith(raw);
+    const reloaded = createGameState(43);
+    assert.equal(bootstrapProfileSettingsBeforeRegistry(reloaded, storage), true);
+    assert.equal(reloaded.settings.video.resolution, resolution);
+    assert.equal(storage.getItem(PROFILE_SETTINGS_KEY), raw);
+    assert.equal(storage.writes(), 0);
+  }
+  const untouched = createGameState(44);
+  assert.equal(untouched.settings.video.resolution, 720);
+  assert.equal(bootstrapProfileSettingsBeforeRegistry(untouched, storageWith(null)), false);
+  assert.equal(untouched.settings.video.resolution, 720);
+
+  const legacy = createGameState(45);
+  assert.equal(bootstrapProfileSettingsBeforeRegistry(legacy, storageWith(JSON.stringify({
+    settings: { video: { qualityPreset: 'high' } },
+  }))), true);
+  assert.equal(legacy.settings.video.resolution, 720, 'a pre-resolution profile inherits 720, not its preset');
+});
+
 test('max profile reaches full runtime values with no quality cap, then current restores', () => {
   const state = createGameState(2);
   const max = mergeProfileSettings(state.settings, {
