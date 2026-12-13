@@ -1,8 +1,9 @@
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
+import { FOUNDRY_DECK_TEXTURE, FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, createFoundrySet, isFoundrySetEntry } from '../src/render/arenaSets/foundrySet.js';
+import { FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
 import { ensureLoadSession } from '../src/core/loadSession.js';
 import { buildFoundryLevelRows, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
@@ -13,7 +14,7 @@ import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
 import { bakeFoundryLight } from '../src/render/arenaSets/foundryLightBake.js';
-import { FOUNDRY_LIGHT_RAMP, makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
+import { FOUNDRY_LIGHT_RAMP, FOUNDRY_WORN_STEEL_TEXTURE, makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
@@ -50,6 +51,11 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const scene = new THREE.Scene();
   const warmed = [];
   const deck = new THREE.Texture();
+  const coldRolled = new THREE.Texture();
+  const farWorks = new THREE.Texture();
+  // Each image the hall asks for by its own path: the deck plates, the structure's cold-rolled grain, the far works.
+  const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_WORN_STEEL_TEXTURE, coldRolled], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks]]);
+  for (const path of images.keys()) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} ships`);
   const propGeometry = new THREE.BoxGeometry(1, 0.6, 0.5);
   const propMaterial = new THREE.MeshStandardMaterial();
   const prop = { primitives: [{ name: 'LOD0_Hull', tags: { lod: 'lod0' }, geometry: propGeometry, material: propMaterial }] };
@@ -58,7 +64,7 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const set = createFoundrySet(scene, {
     renderer: { initTexture(texture) { warmed.push(texture); } },
     loadPart: async url => { loads.push(url); return prop; },
-    loadDeckTexture: async () => deck,
+    loadDeckTexture: async path => images.get(path) ?? new THREE.Texture(),
   });
   t.after(() => set.dispose());
   const tiles = set.root.getObjectByName('Foundry steel plating');
@@ -68,8 +74,15 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.notEqual(tiles.material, fallback);
   assert.equal(set.root.getObjectByName('Foundry light pools'), undefined);
   assert.equal(set.root.children.some(mesh => mesh.isPointLight), false);
-  assert.equal(tiles.material.map, deck);
+  assert.equal(tiles.material.map, deck, 'the deck plates take the gasketed plate map');
   assert.equal(deck.colorSpace, THREE.SRGBColorSpace);
+  assert.deepEqual([deck.wrapS, deck.wrapT], [THREE.RepeatWrapping, THREE.RepeatWrapping]);
+  assert.ok(deck.generateMipmaps && deck.minFilter === THREE.LinearMipmapLinearFilter && deck.anisotropy > 1,
+    'the deck map gets its mip chain on upload, trilinear and anisotropic');
+  const far = set.root.getObjectByName('Foundry second forge');
+  assert.equal(far.material.map, farWorks, 'the far works layer draws the painted skyline');
+  assert.deepEqual([farWorks.wrapS, farWorks.wrapT], [THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping]);
+  assert.ok(farWorks.generateMipmaps && farWorks.minFilter === THREE.LinearMipmapLinearFilter);
   assert.notEqual(tiles.material.customProgramCacheKey(), machines.material.customProgramCacheKey());
   const { blocks, billetRanges, breaches } = buildFoundryLevelRows();
   const billetIndices = new Set();
@@ -90,6 +103,7 @@ test('the Foundry admits stored room light without additive pools or practical-l
   }
   const machineryShader = { ...THREE.ShaderLib.basic, uniforms: {} };
   machines.material.onBeforeCompile(machineryShader);
+  assert.equal(machineryShader.uniforms.foundrySteel.value, coldRolled, 'walls and machines keep the cold-rolled steel grain');
   // Stock three defines USE_COLOR for instanced colour, so a tint lane gated on !USE_COLOR compiled out (gate 18);
   // the instance-tint program now owns the colour chunk and applies the tint once, unconditionally.
   assert.match(machineryShader.fragmentShader, /diffuseColor\.rgb \*= foundryInstanceTint;/);

@@ -74,11 +74,14 @@ export const FOUNDRY_WORK_POOLS = Object.freeze((() => {
   return pools;
 })());
 
-// Deck albedo is one table. Plating reads as dark steel at about 0.12 linear luminance once the worn-steel
+// Deck albedo is one table. Plating reads as dark steel at about 0.12 linear luminance once the deck plate
 // map multiplies it. Use mean linear luminance of the shipped, decoded sRGB tile.
 export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
-export const FOUNDRY_WORN_STEEL_MEAN = 0.39548;
+/** The deck plate map: ONE scuffed plate per tile, gasket on all four edges (the plate UVs run 0..1). */
+export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-deck-x3.webp';
+/** Mean linear luminance of the decoded deck plate tile (foundry-deck-x3.webp). */
+export const FOUNDRY_WORN_STEEL_MEAN = 0.396455;
 /** Grout seams sit 35 percent darker than plate and never below 0.03 linear, so the seams read as lines, not holes. */
 export const FOUNDRY_GROUT_ALBEDO_LINEAR = Math.max(0.03, FOUNDRY_DECK_ALBEDO_LINEAR * 0.65);
 const foundryGroutColor = () => new THREE.Color(0.9, 0.97, 1).multiplyScalar(FOUNDRY_GROUT_ALBEDO_LINEAR / (0.2126 * 0.9 + 0.7152 * 0.97 + 0.0722));
@@ -475,22 +478,18 @@ function buildDeck(root, planeMaterial, steel, simpleBox, plateGeometry, storedS
   return foundation;
 }
 
-/** The effects lab shares the level's instanced plating and worn-steel surface. */
-export async function createFoundryDeck(scene) {
-  const root = new THREE.Group();
-  root.name = 'Foundry industrial deck';
-  const floor = markWideReceiver(new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x252322, shininess: 19 }));
-  const grout = markWideReceiver(new THREE.MeshLambertMaterial({ color: foundryGroutColor() }));
-  useDeckShadowFilter(floor); useDeckShadowFilter(grout);
-  const box = buildSimpleBoxGeometry(), plates = buildDeckPlateGeometry();
-  const foundation = buildDeck(root, grout, floor, box, plates);
-  const texture = await new THREE.TextureLoader().loadAsync(FOUNDRY_WORN_STEEL_TEXTURE);
-  texture.colorSpace = THREE.SRGBColorSpace; floor.map = texture; floor.needsUpdate = true;
-  scene.add(root);
-  return { root, dispose() {
-    root.removeFromParent(); foundation.geometry.dispose(); box.dispose(); plates.dispose();
-    floor.dispose(); grout.dispose(); texture.dispose();
-  } };
+/**
+ * The deck plate map fills the screen at a grazing camera: the full mip chain on upload, trilinear between
+ * levels and anisotropic, so the gaskets and roll lines stay crisp near and never shimmer far.
+ */
+function prepareDeckTexture(texture) {
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.anisotropy = ANISOTROPY_MAX;
+  return texture;
 }
 
 /**
@@ -1277,6 +1276,10 @@ function* createFoundrySetSteps(scene, {
     storedLight.worldToHall.copy(storedWorldMatrix).invert();
   }
   const canLoadDeckTexture = loadDeckTexture !== null || (typeof document !== 'undefined' && typeof Image !== 'undefined');
+  // Every image the hall reads comes through one loader: the caller's hook, else the browser's own.
+  const loadSetTexture = loadDeckTexture
+    ? path => Promise.resolve().then(() => loadDeckTexture(path))
+    : canLoadDeckTexture ? path => new THREE.TextureLoader().loadAsync(path) : null;
   // The level's walls and machines are dark steel: both draw through the instance-tint
   // stored-light program, so each block's authored colour reaches the screen.
   const steel = own(cheapMat
@@ -1309,7 +1312,9 @@ function* createFoundrySetSteps(scene, {
   let bossHulls = 0;
   let pilotFlying = false;
   let runRound = 1;
-  const backdrop = createFoundryBackdrop(root, own, RACKS, GANTRIES, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z);
+  // A hall left while its skyline is still loading drops the image instead of owning it after dispose.
+  const backdrop = createFoundryBackdrop(root, own, GANTRIES, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z, loadSetTexture
+    && (path => loadSetTexture(path).then(texture => (active() ? texture : (texture?.dispose?.(), null)))));
   backdrop.set(foundryBackdropForRound(runRound));
   const fixtures = {
     hot: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.furnaceCore).multiplyScalar(3.4) })),
@@ -1326,20 +1331,28 @@ function* createFoundrySetSteps(scene, {
   const foundation = buildDeck(root, grout, floor, simpleBox, plateGeometry, storedSurface);
   own(foundation.geometry);
   yield 'foundation';
-  const deckTexturePath = FOUNDRY_WORN_STEEL_TEXTURE;
   let deckReady = null;
+  // The deck plates take the gasketed plate map; the walls, machines and props keep the cold-rolled steel
+  // grain (their stored-light program projects it in hall space), loaded beside it.
+  let structureSteel = null;
+  let steelReady = null;
   const applyDeckTexture = texture => {
     if (texture?.isTexture !== true) throw new Error('Foundry deck texture is unavailable');
     if (!active()) return texture.dispose();
-    texture.colorSpace = THREE.SRGBColorSpace;
-    floor.map = own(texture);
+    floor.map = own(prepareDeckTexture(texture));
     floor.needsUpdate = true;
   };
-  if (loadDeckTexture) {
-    deckReady = Promise.resolve().then(() => loadDeckTexture(deckTexturePath)).then(applyDeckTexture);
-  } else if (canLoadDeckTexture) {
-    // A failed optional image keeps the solid steel finish.
-    deckReady = new THREE.TextureLoader().loadAsync(deckTexturePath).then(applyDeckTexture, () => {});
+  const applySteelTexture = texture => {
+    if (texture?.isTexture !== true) throw new Error('Foundry structure steel texture is unavailable');
+    if (!active()) return texture.dispose();
+    texture.colorSpace = THREE.SRGBColorSpace;
+    structureSteel = own(texture);
+  };
+  if (loadSetTexture) {
+    // Through the caller's hook a missing map is an error; the browser's own loader keeps the solid steel finish.
+    const keepSolid = loadDeckTexture ? undefined : () => {};
+    deckReady = loadSetTexture(FOUNDRY_DECK_TEXTURE).then(applyDeckTexture, keepSolid);
+    steelReady = loadSetTexture(FOUNDRY_WORN_STEEL_TEXTURE).then(applySteelTexture, keepSolid);
   }
   fixtures.paint = paint;
   yield 'materials';
@@ -1382,11 +1395,9 @@ function* createFoundrySetSteps(scene, {
     stencil.opacity = 1;
   };
   // A missing optional atlas leaves the plain deck: no stencils, nothing else changes.
-  const stencilReady = loadDeckTexture
-    ? Promise.resolve().then(() => loadDeckTexture(FOUNDRY_STENCIL_TEXTURE_PATH)).then(applyStencilTexture, () => {})
-    : canLoadDeckTexture
-      ? new THREE.TextureLoader().loadAsync(FOUNDRY_STENCIL_TEXTURE_PATH).then(applyStencilTexture, () => {})
-      : Promise.resolve();
+  const stencilReady = loadSetTexture
+    ? loadSetTexture(FOUNDRY_STENCIL_TEXTURE_PATH).then(applyStencilTexture, () => {})
+    : Promise.resolve();
   let publishFloorPaintVisibility = createFloorPaintVisibility(paintMesh, LEVEL_ROWS.paint);
   const tallyBoard = createFoundryTallyBoard(root, own);
   const heatRows = [];
@@ -1654,7 +1665,7 @@ function* createFoundrySetSteps(scene, {
   const propsReady = renderer ? mountProps() : Promise.resolve();
   // The hall's slag and scrap rocks are resident with its props, so none pops in at the reveal.
   const rocksReady = preloadThemedRocks({ arenaId: FOUNDRY_ARENA_ID, renderer, isActive: active, signal, loadPart, owner });
-  const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady]).then(([, , bake]) => {
+  const ready = Promise.all([propsReady, deckReady, bakeReady, stencilReady, rocksReady, steelReady, backdrop.ready]).then(([, , bake]) => {
     if (!bake || !active()) return;
     storedLight = createFoundryStoredLight(bake, own, backdrop.rim);
     lightBakeStats = {
@@ -1678,7 +1689,7 @@ function* createFoundrySetSteps(scene, {
     // The deck is a lit surface: the stored pools reach it at full strength and the hemisphere fill
     // keeps it from going black; hazard paint keeps its lower response so hulls stay ahead of it.
     const deck = markWideReceiver(own(makeFoundryStoredLightMaterial(floor, storedLight, { floor: true, floorLightResponse: 1, lambert: cheapMat })));
-    const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, lambert: cheapMat }));
+    const structure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
     const painted = own(makeFoundryStoredLightMaterial(paint, storedLight, { floor: true, floorLightResponse: FOUNDRY_PAINT_LIGHT_RESPONSE, lambert: true }));
     const joint = markWideReceiver(own(makeFoundryStoredLightMaterial(grout, storedLight, { floor: true, lambert: true })));
     const stenciled = own(makeFoundryStoredLightMaterial(stencil, storedLight, { floor: true, floorLightResponse: 0.8, lambert: true }));
@@ -1699,7 +1710,7 @@ function* createFoundrySetSteps(scene, {
     }
     instanceColor.array.fill(1, end * instanceColor.itemSize);
     instanceColor.needsUpdate = true;
-    const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: floor.map, instanceTint: true, lambert: cheapMat }));
+    const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: structureSteel, instanceTint: true, lambert: cheapMat }));
     machinery.material = tintedStructure;
     walls.material = tintedStructure;
     leaves.material = tintedStructure;
@@ -1714,7 +1725,7 @@ function* createFoundrySetSteps(scene, {
       if (object !== tiles && material) object.material = material;
       else if (object.isMesh && /^Foundry (static props|panel racks|maintenance gantries|bay |conveyor truss|cargo)/.test(object.name)
         && !Array.isArray(object.material)) {
-        object.material = own(makeFoundryStoredLightMaterial(object.material, storedLight, { wornSteel: floor.map, lambert: cheapMat }));
+        object.material = own(makeFoundryStoredLightMaterial(object.material, storedLight, { wornSteel: structureSteel, lambert: cheapMat }));
       }
     }
     renderer.initTexture?.(storedLight.uniforms.foundryLayers.value);

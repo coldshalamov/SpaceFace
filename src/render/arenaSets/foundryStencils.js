@@ -439,10 +439,15 @@ export function buildFoundryStencilGeometry(rows) {
   return geometry;
 }
 
-// Distant shift silhouettes. Stamp the actual rack and gantry seats into small
-// unlit maps once per hall. Three sprites share Three's built-in quad and never
-// add an asset request, a light, or a moving shadow caster.
-export function createFoundryBackdrop(root, own, racks, gantries, halfX, halfZ) {
+/** The distant works past the far wall: an upright greyscale cutout (base on its bottom row, 8:1), tinted by the round. */
+export const FOUNDRY_FAR_WORKS_TEXTURE_PATH = 'assets/background/foundry-far-works-x3.png';
+const FAR_WORKS_ASPECT = 8;
+
+// Distant shift silhouettes. The stack haze and the near freight span stamp the actual gantry seats into
+// small unlit maps once per hall; the far works is the painted crane-and-chimney skyline, one small image.
+// Three sprites share Three's built-in quad and never add a light or a moving shadow caster.
+// `loadTexture(path)` resolves the skyline image (null: no image loader, the far layer stays off).
+export function createFoundryBackdrop(root, own, gantries, halfX, halfZ, loadTexture = null) {
   const width = 512, height = 64, span = halfX * 2 + 1000;
   function print(columns, draw, rows = 1) {
     const pixels = new Uint8Array(columns * height * rows * 4);
@@ -466,26 +471,6 @@ export function createFoundryBackdrop(root, own, racks, gantries, halfX, halfZ) 
 
   const haze = print(1, bar => {
     for (let y = 0; y < height; ++y) bar(0, y, 1, 1, 255, Math.round(255 * (1 - y / 63) ** 1.7));
-  });
-  const works = print(width, bar => {
-    for (let x = 0; x < width; x += 8) {
-      const h = 8 + hash32(x, 2, 1) % 14;
-      bar(x, 0, 8, h, 65);
-      bar(x + 1, h - 4, 5, 1, 172);
-    }
-    for (const seat of racks) {
-      const x = Math.round(width * (.5 + seat.x / span));
-      // Stagger the paired smokestacks. The fire reads through the louvers.
-      for (const side of [-1, 1]) {
-        const top = 41 + 5 * side;
-        bar(x + side * 9, 0, 5, top, 48);
-        bar(x + side * 9 - 1, top, 7, 2, 34);
-        bar(x + side * 9 + 1, top - 3, 2, 2, 255);
-      }
-      bar(x - 16, 0, 33, 27, 48);
-      bar(x - 12, 2, 24, 20, 255);
-      for (let y = 6; y <= 19; y += 5) bar(x - 13, y, 26, 2, 72);
-    }
   });
   const rail = print(width, (bar, withHook) => {
       for (const seat of gantries) {
@@ -520,8 +505,22 @@ export function createFoundryBackdrop(root, own, racks, gantries, halfX, halfZ) 
     return sprite;
   }
   const sky = layer('Foundry stack glow', haze, 330, 860, -23);
-  const far = layer('Foundry second forge', works, 295, 710, -22);
+  // Hidden until its skyline lands: a sprite with no map would draw a solid slab.
+  const far = layer('Foundry second forge', null, 295, span / FAR_WORKS_ASPECT, -22);
+  far.visible = false;
   const near = layer('Foundry freight span', rail, 260, 640, -21);
+  const worksReady = loadTexture ? Promise.resolve().then(() => loadTexture(FOUNDRY_FAR_WORKS_TEXTURE_PATH)).then(map => {
+    if (map?.isTexture !== true) return;
+    // Clamped both ways (one skyline, never tiled), full mip chain on upload, trilinear: it sits far and small.
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+    map.generateMipmaps = true;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.magFilter = THREE.LinearFilter;
+    far.material.map = own(map);
+    far.material.needsUpdate = true;
+    far.visible = sky.visible;
+  }, () => {}) : Promise.resolve();
   const rim = new THREE.Color();
   // The engine's default sprite sphere is as deep as the hall. Cull the
   // narrow strip with the same frustum the adjacent conveyor already uses.
@@ -529,8 +528,10 @@ export function createFoundryBackdrop(root, own, racks, gantries, halfX, halfZ) 
     new THREE.Vector3(span * .55, 900, halfZ + 1200));
   return {
     rim,
+    ready: worksReady,
     cull(frustum, worldBounds) {
-      sky.visible = far.visible = near.visible = frustum.intersectsBox(worldBounds.copy(bounds).applyMatrix4(root.matrixWorld));
+      sky.visible = near.visible = frustum.intersectsBox(worldBounds.copy(bounds).applyMatrix4(root.matrixWorld));
+      far.visible = sky.visible && far.material.map !== null;
     },
     set(view) {
       sky.material.color.setHex(view.horizon);
