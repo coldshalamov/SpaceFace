@@ -3,7 +3,9 @@
 // files. Link the already-minified modules by the first wave that needs them.
 // Keep each worker's static dependencies and both title boundaries separate.
 import { rollup } from 'rollup';
+import { parseAst } from 'rollup/parseAst';
 import { dirname, posix, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 // A dynamic import for each leaf creates hundreds of public entry facades.
@@ -32,14 +34,14 @@ export const wavePlugin = {
 
 function flightGroups(files) {
   const roles = new Map();
-  function mark(root, member) {
+  function mark(root, member, lazy = false) {
     const seen = new Set([root]);
     for (const file of seen) {
       let role = roles.get(file);
       if (!role) roles.set(file, role = { early: [], wave: null });
       member(role);
       for (const edge of files[file].imports) {
-        if (edge.kind === 'import-statement' && files[edge.path]) seen.add(edge.path);
+        if ((edge.kind === 'import-statement' || (lazy && edge.kind === 'dynamic-import')) && files[edge.path]) seen.add(edge.path);
       }
     }
   }
@@ -49,6 +51,16 @@ function flightGroups(files) {
       const tag = posix.basename(row.entryPoint, '.js');
       mark(file, role => role.early.push(tag));
     }
+  }
+  // A chunk evaluates every module in it. What a worker can reach only through a later import() must
+  // still never share a group with page-only modules (main.js's wave), or the worker runs the page boot.
+  // A separate lazy tag keeps those modules out of the worker's eager chunks too.
+  for (const [file, row] of Object.entries(files)) {
+    if (!row.entryPoint || !file.includes('/workers/')) continue;
+    const tag = posix.basename(row.entryPoint, '.js');
+    mark(file, role => {
+      if (!role.early.includes(tag) && !role.early.includes(tag + '~lazy')) role.early.push(tag + '~lazy');
+    }, true);
   }
   for (const [file, row] of Object.entries(files)) {
     const match = /^flight-wave:sf-wave-(\d+)$/.exec(row.entryPoint);
@@ -123,4 +135,132 @@ export async function linkFlightChunks(result, { root, outdir, entries, write })
   } finally {
     await graph.close();
   }
+}
+
+// ---- Worker realm guard ------------------------------------------------------
+// A linked chunk evaluates every module in it, so a worker that imports one module of a chunk runs
+// the top level of all of them. The page's boot (src/main.js, the boot/title entries, the screens)
+// and any module that reads `document`/`window` while it evaluates must never be in a chunk a worker
+// can load, statically or through a later import(). On 12-13 the sim worker's AutomationSystem
+// imported a UI summary, the link folded main.js into that chunk, and the page boot ran inside the
+// sim worker ("document is not defined"): no thrust, a stalled sim.
+const PAGE_ONLY = /^src\/(main\.js|ui\/bootEntry\.js|ui\/titleEntry\.js|ui\/screens\/.*)$/;
+const PAGE_GLOBALS = new Set(['document', 'window']);
+
+function typeofNames(node, out = new Set()) {
+  if (!node || typeof node !== 'object') return out;
+  if (node.type === 'UnaryExpression' && node.operator === 'typeof' && node.argument?.type === 'Identifier') {
+    out.add(node.argument.name);
+    return out;
+  }
+  for (const key of ['left', 'right', 'argument', 'test', 'expressions']) {
+    const child = node[key];
+    if (Array.isArray(child)) for (const c of child) typeofNames(c, out);
+    else if (child) typeofNames(child, out);
+  }
+  return out;
+}
+
+/** First `document`/`window` read that runs while the module evaluates (not inside a function, a
+ *  `typeof` test, a branch that test guards, or a try block), as a source offset; -1 when none. */
+export function topLevelPageGlobal(source) {
+  let found = -1;
+  const walk = (node, exempt) => {
+    if (found >= 0 || !node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { for (const n of node) walk(n, exempt); return; }
+    switch (node.type) {
+      case 'FunctionDeclaration': case 'FunctionExpression': case 'ArrowFunctionExpression':
+      case 'ImportDeclaration': case 'ExportAllDeclaration':
+      case 'LabeledStatement': case 'BreakStatement': case 'ContinueStatement':
+        if (node.type === 'LabeledStatement') walk(node.body, exempt);
+        return;
+      case 'TryStatement': return walk(node.finalizer, exempt);
+      case 'Identifier':
+        if (PAGE_GLOBALS.has(node.name) && !exempt.has(node.name)) found = node.start;
+        return;
+      case 'UnaryExpression':
+        if (node.operator === 'typeof' && node.argument?.type === 'Identifier') return;
+        return walk(node.argument, exempt);
+      case 'MemberExpression':
+        walk(node.object, exempt);
+        if (node.computed) walk(node.property, exempt);
+        return;
+      case 'Property':
+        if (node.computed) walk(node.key, exempt);
+        return walk(node.value, exempt);
+      case 'MethodDefinition': return node.computed ? walk(node.key, exempt) : undefined;
+      case 'PropertyDefinition':
+        if (node.computed) walk(node.key, exempt);
+        return node.static ? walk(node.value, exempt) : undefined;
+      case 'VariableDeclarator': return walk(node.init, exempt);
+      case 'ExportNamedDeclaration': return walk(node.declaration, exempt);
+      case 'IfStatement': case 'ConditionalExpression': {
+        walk(node.test, exempt);
+        const guarded = new Set([...exempt, ...typeofNames(node.test)]);
+        walk(node.consequent, guarded);
+        return walk(node.alternate, guarded);
+      }
+      case 'LogicalExpression': {
+        walk(node.left, exempt);
+        return walk(node.right, new Set([...exempt, ...typeofNames(node.left)]));
+      }
+      default:
+        for (const [key, child] of Object.entries(node)) {
+          if (key === 'type' || key === 'start' || key === 'end' || !child || typeof child !== 'object') continue;
+          walk(child, exempt);
+        }
+    }
+  };
+  walk(parseAst(source).body, new Set());
+  return found;
+}
+
+/**
+ * Every chunk a worker entry can load (static and dynamic edges of the linked graph) and every page
+ * module in those chunks. `outputs` is the linked metafile; `readSource(input)` returns a module's
+ * source. Returns one row per offending module with the import chain that reaches it.
+ */
+export function workerRealmLeaks(outputs, { readSource = input => readFileSync(input, 'utf8') } = {}) {
+  const verdicts = new Map();
+  const pageReason = (input) => {
+    if (verdicts.has(input)) return verdicts.get(input);
+    let reason = null;
+    if (PAGE_ONLY.test(input)) reason = 'page module';
+    else if (/\.m?js$/.test(input) && !/^[\w-]{2,}:/.test(input)) {
+      const source = readSource(input);
+      const at = topLevelPageGlobal(source);
+      if (at >= 0) reason = 'reads ' + source.slice(at, at + 8).replace(/\W.*$/s, '') + ' while it evaluates';
+    }
+    verdicts.set(input, reason);
+    return reason;
+  };
+  const leaks = [];
+  for (const [entry, row] of Object.entries(outputs)) {
+    if (!row.entryPoint || !entry.includes('/workers/')) continue;
+    const via = new Map([[entry, null]]);
+    for (const file of via.keys()) {
+      for (const edge of outputs[file]?.imports || []) {
+        if (outputs[edge.path] && !via.has(edge.path)) via.set(edge.path, file);
+      }
+      for (const input of Object.keys(outputs[file]?.inputs || {})) {
+        const reason = pageReason(input);
+        if (!reason) continue;
+        const chain = [];
+        for (let at = file; at; at = via.get(at)) chain.unshift(posix.basename(at));
+        leaks.push({ worker: posix.basename(entry), module: input, reason, chain });
+      }
+    }
+  }
+  return leaks;
+}
+
+/** Fail the build when any worker can load a page module (see workerRealmLeaks). */
+export function assertWorkerRealm(metafile, options) {
+  const leaks = workerRealmLeaks(metafile.outputs, options);
+  console.log(`[bundle] worker realm gate: ${leaks.length} page modules reachable from workers (budget 0)`);
+  if (!leaks.length) return;
+  throw new Error('[bundle] worker realm gate FAILED: a worker can load a chunk that runs page code.\n'
+    + leaks.slice(0, 12).map(l => `  ${l.module} (${l.reason}) via ${l.chain.join(' -> ')}`).join('\n')
+    + (leaks.length > 12 ? `\n  ...and ${leaks.length - 12} more` : '')
+    + '\nKeep simulation and worker code from importing UI: move the call to the main thread.');
 }

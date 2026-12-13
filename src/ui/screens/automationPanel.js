@@ -26,6 +26,7 @@ import { enhanceSelects } from '../uiPrimitives.js';
 import { MAP_FOCUS, openGalaxyMap } from '../mapAuthority.js';
 import { laneInputWrite } from '../../core/simLaneCommands.js';
 import { assetName, industryReadoutFromState, renderIndustryStrip, traderCycleLine } from './industryReadout.js';
+import { paintLostAssets } from '../automationSummary.js';
 import { injectOrreryMobileScreens } from '../orrery/mobileScreenLayouts.js';
 import { injectOrrery } from '../orrery/tokens.js';
 import { stagger, reducedMotion } from '../orrery/motion.js';
@@ -1260,6 +1261,9 @@ export const automationScreen = {
       this._bodySig = sig;
       this._renderBody();
     }
+    // The persistent lost-assets list rides every refresh (the loss toast expires; this does not).
+    const body = this._els && this._els.body;
+    if (body && this._ctx && this._ctx.state) paintLostAssets(body, this._ctx.state);
   },
 
   // ---- internals ----------------------------------------------------------

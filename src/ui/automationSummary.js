@@ -1,8 +1,7 @@
 // Persistent reading of automation.meta.lostAssetsLog. The loss toast expires; this list does not.
-// It does not keep a second ledger — every line is one row the sim already stored.
+// It does not keep a second ledger — every line is one row the sim already stored. The operations
+// board (screens/automationPanel.js) paints it on every refresh, on the main thread.
 import { SECTOR_NAME_BY_ID } from '../data/sectors.js';
-import { automationScreen } from './screens/automationPanel.js';
-
 
 function sectorName(id) {
   if (typeof id !== 'string' || !id) return '';
@@ -47,20 +46,4 @@ export function paintLostAssets(body, state) {
   }
   if (node) node.textContent = text;
   return text;
-}
-
-let installed = false;
-
-/** The operations board already refreshes while it is open. The lost list rides that refresh. */
-export function installAutomationLossSummary() {
-  if (installed || !automationScreen || typeof automationScreen.refresh !== 'function') return;
-  installed = true;
-  const refresh = automationScreen.refresh;
-  automationScreen.refresh = function refreshWithLosses(ctx, opts) {
-    const out = refresh.call(this, ctx, opts);
-    const state = (ctx && ctx.state) || (this._ctx && this._ctx.state);
-    const body = this._els && this._els.body;
-    if (body && state) paintLostAssets(body, state);
-    return out;
-  };
 }

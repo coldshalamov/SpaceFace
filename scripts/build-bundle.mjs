@@ -14,7 +14,7 @@
 import * as esbuild from 'esbuild';
 import { spawn } from 'node:child_process';
 import { readFile, writeFile, mkdir, readdir, stat, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -29,7 +29,7 @@ import { BOOT_DIET_TITLE_BANNED_PREFIXES } from './lib/bootDietPrefixes.mjs';
 import { retailBundleAliases, retailThreeCorePlugin } from './lib/retailBundleAliases.mjs';
 import { pinVercelReleaseHtml, vercelReleaseBase } from './lib/vercelReleaseBase.mjs';
 import { buildRetailRuntimeWorkers, moduleWorkerEntryPoints, validateRetailModuleWorkers, RETAIL_BROWSER_TARGETS } from './lib/retailRuntimeWorkers.mjs';
-import { linkFlightChunks, wavePlugin } from './lib/retailFlightChunks.mjs';
+import { assertWorkerRealm, linkFlightChunks, wavePlugin } from './lib/retailFlightChunks.mjs';
 import { buildUiCssSidecars } from './lib/buildUiCssSidecars.mjs';
 import { playerDevModeStubSource, foldDevFlagImports } from './lib/playerDevModeStub.mjs';
 
@@ -186,6 +186,9 @@ async function bundleScripts(write) {
   });
 
   await linkFlightChunks(result, { root: ROOT, outdir: OUT, entries: entryPoints, write });
+  // Worker realm gate: no worker may load a chunk that holds the page boot, a screen, or a module
+  // that reads document/window while it evaluates. Checked on the linked graph, both edge kinds.
+  assertWorkerRealm(result.metafile, { readSource: input => readFileSync(resolve(ROOT, input), 'utf8') });
 
   // Keep the optional graph outside the staged/published retail tree. It is diagnostic build
   // metadata, never a packaged runtime file or an input to the release receipt.

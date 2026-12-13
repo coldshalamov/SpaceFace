@@ -601,9 +601,6 @@ export const automation = {
     // every button (buyDrone/hireTrader/buildOutpost/recall/assignRoute/dismiss/decommission/order*/
     // assignFleet) through this one event; `order` is the verb we switch on.
     bus.on('ui:fleetOrder', (p) => { if (p) this.handleOrder(p); });
-    import('../ui/automationSummary.js').then((mod) => {
-      if (mod && typeof mod.installAutomationLossSummary === 'function') mod.installAutomationLossSummary();
-    }).catch(() => {});
     bus.on('ui:wingOrder', (p) => { if (p) this.handleWingOrder(p); });
 
     // Combat dealing damage to one of our assets (drone group / outpost / fleet ship).
