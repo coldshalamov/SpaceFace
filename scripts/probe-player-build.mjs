@@ -695,9 +695,12 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   // A press can land on a surface that is still opening (a hand dealt by a kill takes Esc as
   // "later"). Press again if nothing answered in 3 s, and report how many presses it took.
   let escPresses = 0;
+  let promptsUp = 0;
   for (let pick = 0; pick <= 8; pick++) {
     if (!swarm || !await offer.isVisible()) {
       const answer = swarm ? pause.or(offer).first() : pause;
+      // An offer on screen (Madame Kiln's wager, a hail) takes the first Esc as its Pass/cancel choice by design.
+      promptsUp = await page.locator('.sf-prompt:visible').count().catch(() => 0);
       escPresses = 0;
       for (;;) {
         await page.keyboard.press('Escape');
@@ -713,7 +716,8 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     await card.click({ timeout: timeout() });
     await card.waitForElementState('hidden', { timeout: timeout() });
   }
-  record(`${door}_CONTROL`, escPresses === 1, `Esc pause opened in flight after ${escPresses} press${escPresses === 1 ? '' : 'es'}`);
+  record(`${door}_CONTROL`, escPresses <= 1 + Math.min(1, promptsUp),
+    `Esc pause opened in flight after ${escPresses} press${escPresses === 1 ? '' : 'es'}${promptsUp ? ' (an offer on screen took the first as its Pass)' : ''}`);
 }
 
 async function retireSwarm(fromConfirmation = false) {
