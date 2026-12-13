@@ -3,7 +3,9 @@ import { entityLocalPointToWorld, socketLocalPosition, socketWorldPosition, worl
 import { ensureCombatant, entityKey, noteAttachmentRosterChanged } from './runtime.js';
 import { appendCombatTrace } from './trace.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { createMasslineRuntime, stepMassline, scaleMasslineDefForClass } from '../core/constraints/masslineController.js';
+import {
+  LINE_ENVELOPE, createMasslineRuntime, stepLineEnvelope, stepMassline, scaleMasslineDefForClass,
+} from '../core/constraints/masslineController.js';
 import { SIM_DT } from '../core/sim.js';
 import { massline2Flag } from '../data/featureFlags.js';
 import { activePilotRecord } from '../data/pilotTree.js';
@@ -155,14 +157,20 @@ export function routeRecoilThroughWinchBrace(state, hullId, impulse) {
   const routedX = along * brace.axisX;
   const routedZ = along * brace.axisZ;
   if (along !== 0) {
-    brace.attachment.braceLoadN = Math.min(
-      WINCH_BRACE.snapLoad * 2,
-      finiteOrZero(brace.attachment.braceLoadN) + Math.abs(along) * WINCH_BRACE.loadPerImpulse,
-    );
+    addStoredLineLoad(brace.attachment, Math.abs(along) * WINCH_BRACE.loadPerImpulse);
     queuePhysicsImpulse(brace.anchor, { x: routedX, z: routedZ },
       { tag: 'winch_brace_transfer', tick: state.tick, externalEffect: true });
   }
   return { brace, appliedX: jx - routedX, appliedZ: jz - routedZ, routedX, routedZ };
+}
+
+// Stored load is the deliberate reaction load a line carries on top of its measured tension: a
+// braced recoil, a blade cut. It is graded on the same envelope as tension (WINCH_BRACE.snapLoad
+// is its rating), can part any line after the warning, and bleeds at decayPerTick.
+function addStoredLineLoad(attachment, load) {
+  if (!attachment || !(load > 0)) return finiteOrZero(attachment && attachment.braceLoadN);
+  attachment.braceLoadN = Math.min(WINCH_BRACE.snapLoad * 2, finiteOrZero(attachment.braceLoadN) + load);
+  return attachment.braceLoadN;
 }
 
 const HEAD_LOAD_CAPACITY_DEF_IDS = Object.freeze(['tether_standard', 'attachment_twin_bridle']);
@@ -355,13 +363,13 @@ export function automaticMasslineBreakAllowed(def, owner, target) {
   return false;
 }
 
-// Builds the winch/heat/overload policy def that masslineController.stepMassline consumes. The
-// physical envelope comes from the attachment def's `break` block (authored in combatDefs); the
-// winch/heat/reel policy comes from the generated DEFAULT_MASSLINE_DEF. Heavy targets still stall
-// the winch through mass-ratio physics. Automatic overload failure is enabled only by the explicit
-// endpoint policy passed below, never inferred from ordinary load.
+// Builds the winch def that masslineController.stepMassline consumes. The rated tension comes from
+// the attachment's live break policy (authored in combatDefs, widened by a fitted spool or trophy
+// head) and is scaled by the pilot's Line Class; the reel policy comes from DEFAULT_MASSLINE_DEF.
+// Heavy targets stall the winch through mass-ratio physics. The same rated tension is the one load
+// envelope the line is graded on (lineEnvelopeFor), so the winch stall and the break agree.
 const masslineDefs = new WeakMap();
-function masslineDefFor(attachment, def, tetherPolicy, breakPolicy, automaticBreak, lineClass) {
+function masslineDefFor(attachment, def, tetherPolicy, breakPolicy, lineClass) {
   const brk = breakPolicy || (def && def.break) || {};
   const reelRate = Number.isFinite(tetherPolicy && tetherPolicy.reelRate)
     ? tetherPolicy.reelRate
@@ -369,36 +377,39 @@ function masslineDefFor(attachment, def, tetherPolicy, breakPolicy, automaticBre
   const maxLength = Number.isFinite(tetherPolicy && tetherPolicy.maxLength)
     ? tetherPolicy.maxLength
     : (Number.isFinite(def && def.maxLength) ? def.maxLength : null);
-  // Authored massline.overloadGraceS controls failure-capable extreme operations. Ordinary standard
-  // lines pass automaticBreak=false and keep the controller's load/heat telemetry without cutting.
-  const authoredGrace = def && def.massline && Number(def.massline.overloadGraceS);
-  const overloadGraceS = Number.isFinite(authoredGrace) && authoredGrace > 0 ? authoredGrace : 0.22;
-  const authoredCat = def && def.massline && Number(def.massline.catastrophicRatio);
-  const catastrophicRatio = Number.isFinite(authoredCat) && authoredCat > 1 ? authoredCat : 1.75;
   // Watch the effective values, including in-place policy edits and the
   // pilot's current Line Class. A saved/rebound attachment gets a fresh key.
   const minLength = Number.isFinite(def && def.minLength) ? def.minLength : undefined;
   const maxTension = Number.isFinite(brk.maxTension) ? brk.maxTension : 140;
-  const maxImpulse = Number.isFinite(brk.maxImpulse) ? brk.maxImpulse : 90;
-  const maxYank = Number.isFinite(brk.maxYank) ? brk.maxYank : 420;
   const cached = masslineDefs.get(attachment);
   if (cached && cached.lineClass === lineClass && cached.minLength === minLength
-    && cached.maxLength === maxLength && cached.reelRate === reelRate && cached.maxTension === maxTension
-    && cached.maxImpulse === maxImpulse && cached.maxYank === maxYank && cached.overloadGraceS === overloadGraceS
-    && cached.catastrophicRatio === catastrophicRatio && cached.automaticBreak === automaticBreak) return cached.value;
+    && cached.maxLength === maxLength && cached.reelRate === reelRate
+    && cached.maxTension === maxTension) return cached.value;
   const value = scaleMasslineDefForClass({
     minLength,
     maxLength: maxLength == null ? undefined : maxLength,
     reelInSpeed: reelRate == null ? undefined : reelRate,
     reelOutSpeed: reelRate == null ? undefined : reelRate,
-    maxTension, maxImpulse, maxYank,
-    overloadGraceS,
-    catastrophicRatio,
-    automaticBreak: automaticBreak !== false,
+    maxTension,
   }, lineClass);
-  masslineDefs.set(attachment, { lineClass, minLength, maxLength, reelRate, maxTension,
-    maxImpulse, maxYank, overloadGraceS, catastrophicRatio, automaticBreak, value });
+  masslineDefs.set(attachment, { lineClass, minLength, maxLength, reelRate, maxTension, value });
   return value;
+}
+
+// The envelope's authored timing. A winch line (massline block) may sit above its rating for its
+// authored overloadGraceS (default LINE_ENVELOPE.winchGraceS) before it parts; a plain rope parts
+// the first tick it is over once the warning has shown. catastrophicRatio is authored the same way.
+function lineEnvelopeTiming(def) {
+  const massline = def && def.massline && def.massline.enabled === true ? def.massline : null;
+  const authoredGrace = massline ? Number(massline.overloadGraceS) : NaN;
+  const graceS = massline
+    ? (Number.isFinite(authoredGrace) && authoredGrace > 0 ? authoredGrace : LINE_ENVELOPE.winchGraceS)
+    : 0;
+  const authoredCat = massline ? Number(massline.catastrophicRatio) : NaN;
+  return {
+    graceTicks: Math.ceil(graceS / SIM_DT - 1e-6),
+    catastrophicRatio: Number.isFinite(authoredCat) && authoredCat > 1 ? authoredCat : LINE_ENVELOPE.catastrophicRatio,
+  };
 }
 
 export function createAttachmentService(context) {
@@ -986,6 +997,8 @@ export function createAttachmentService(context) {
     attachment.braceLoadN = 0;
     attachment.nearBreakWarned = false;
     attachment.breakWarningUntilTick = null;
+    attachment.overloadTicks = 0;
+    attachment.loadRatio = 0;
     attachment.physicsSpringState = null;
     attachment.masslineTelemetry = null;
     if (nextDef.id !== previous.defId || nextOwner.id !== previous.ownerId
@@ -1077,191 +1090,134 @@ export function createAttachmentService(context) {
         : null;
       const grace = Math.max(0, Number(breakPolicy && breakPolicy.graceTicks) || 0);
 
-      // Warning is an ordered, player-visible receipt, not post-break decoration. Detect it before
-      // stepping the cut authority; the bounded warning lease below then keeps the line recoverable
-      // for presentation and pilot counterplay before `tether:broken` may be emitted.
+      const pastCreationGrace = state.tick - attachment.createdTick >= grace;
+      // Ordinary endpoints are manual-only: their tension is read, never failed. The contest,
+      // brace and rescue modes and explicit extreme endpoints opt their tension into failure.
       const automaticBreak = attachment.controlMode === 'bounty_contest'
         || attachment.controlMode === 'wingman_brace'
         || attachment.controlMode === 'squad_rescue'
         || automaticMasslineBreakAllowed(def, owner, target);
-      if (state.tick - attachment.createdTick >= grace && breakPolicy && automaticBreak) {
-        const tensionRatio = breakPolicy.maxTension > 0 ? attachment.lastTension / breakPolicy.maxTension : 0;
-        const impulseRatio = breakPolicy.maxImpulse > 0 ? attachment.lastImpulse / breakPolicy.maxImpulse : 0;
-        // The controller's effective yank budget can only be wider than maxYank due to battle
-        // hardening. Therefore raw yank/maxYank > .75 safely catches every yank-dominant cut while
-        // allowing an intentionally conservative early warning.
-        const yankRatio = breakPolicy.maxYank > 0 ? attachment.lastYank / breakPolicy.maxYank : 0;
-        const nearBreakRatio = Math.max(tensionRatio, impulseRatio, yankRatio);
-        if (nearBreakRatio > 0.75 && !attachment.nearBreakWarned) {
-          attachment.nearBreakWarned = true;
-          // Fifteen fixed ticks is a visible 250 ms counterplay window at 60 Hz. Catastrophic loads
-          // still fail promptly, but never before presentation has rendered at least one warning.
-          attachment.breakWarningUntilTick = state.tick + 15;
-          if (bus) bus.emit('tether:nearBreak', {
-            actorId: attachment.ownerId,
-            targetId: attachment.targetId,
-            attachmentId: attachment.id,
-            attachmentDefId: attachment.defId,
-            tension: attachment.lastTension,
-            impulse: attachment.lastImpulse,
-            yank: attachment.lastYank,
-            ratio: nearBreakRatio,
-            warningUntilTick: attachment.breakWarningUntilTick,
-          });
-        }
+
+      // The winch (Massline defs only): one step per fixed tick, applying its rest-length command to
+      // the joint. Rapier still owns momentum exchange (mass-ratio-driven swing/reel); the winch never
+      // cuts. Its rated tension — break policy (fitted spool/trophy head) x the player's Line Class —
+      // is the rating the envelope below grades the line by, so the stall and the break agree.
+      let ratedTension = Number(breakPolicy && breakPolicy.maxTension);
+      if (def.massline && def.massline.enabled) {
+        const activePolicy = policyForAttachment(def, owner, attachment);
+        // OVH-07: the player's own Line scales its rope budget with Line Class (Class I is
+        // bit-identical to the authored envelope). NPC lines never scale.
+        const lineClassIndex = attachment.ownerId === state.playerId
+          ? (state.lineProgression && state.lineProgression.classIndex) || 1 : 1;
+        const masslineDef = masslineDefFor(attachment, def, activePolicy, breakPolicy, lineClassIndex);
+        ratedTension = masslineDef.maxTension;
+        if (pastCreationGrace) stepWinch(attachment, masslineDef, telemetry, owner, target, physics);
       }
 
-      // RW-01 brace leg: stored winch-brace load follows the same ordered warning -> lease ->
-      // snap contract as every other overload, on its own authored envelope. Brace load only
-      // exists while a pilot deliberately routes recoil through a taut line, so this leg never
-      // touches the fail-closed automatic-break policy that protects ordinary piloting.
+      // The one load envelope: measured tension and stored reaction load (a braced recoil, a blade
+      // cut) graded against the line's rating. It sings at 75 %, holds a 15-tick warning before any
+      // break, and parts only above its rating for longer than its authored grace (or past the
+      // catastrophic ratio). This is the only place a line fails under load.
+      const timing = lineEnvelopeTiming(def);
+      const envelope = stepLineEnvelope(attachment, {
+        tick: state.tick,
+        tension: attachment.lastTension,
+        ratedTension,
+        tensionCanBreak: automaticBreak && pastCreationGrace,
+        storedLoad: finiteOrZero(attachment.braceLoadN),
+        storedRating: WINCH_BRACE.snapLoad,
+        graceTicks: timing.graceTicks,
+        catastrophicRatio: timing.catastrophicRatio,
+      });
+      attachment.loadRatio = envelope.loadRatio;
+      attachment.overloadTicks = envelope.overloadTicks;
+      attachment.nearBreakWarned = envelope.nearBreakWarned;
+      attachment.breakWarningUntilTick = envelope.breakWarningUntilTick;
+      if (envelope.warn && bus) {
+        bus.emit('tether:nearBreak', {
+          actorId: attachment.ownerId,
+          targetId: attachment.targetId,
+          attachmentId: attachment.id,
+          attachmentDefId: attachment.defId,
+          tension: attachment.lastTension,
+          impulse: attachment.lastImpulse,
+          yank: attachment.lastYank,
+          ratio: envelope.failRatio,
+          warningUntilTick: attachment.breakWarningUntilTick,
+          ...(envelope.storedDominant ? { brace: true, braceLoad: attachment.braceLoadN } : {}),
+        });
+      }
+      if (envelope.cut) {
+        // One public reason for every load failure. A break is never a release: it carries no
+        // throw credit (combat/statuses.js keys thrown releases on the deliberate 'tether_cut').
+        breakAttachment(attachment, 'threshold', attachment.ownerId, telemetry);
+        continue;
+      }
+      // Stored load bleeds once the tick's verdict is in.
       if (attachment.braceLoadN > 0) {
-        const braceRatio = attachment.braceLoadN / WINCH_BRACE.snapLoad;
-        if (braceRatio >= WINCH_BRACE.nearBreakRatio && !attachment.nearBreakWarned) {
-          attachment.nearBreakWarned = true;
-          attachment.breakWarningUntilTick = state.tick + 15;
-          if (bus) bus.emit('tether:nearBreak', {
-            actorId: attachment.ownerId,
-            targetId: attachment.targetId,
-            attachmentId: attachment.id,
-            attachmentDefId: attachment.defId,
-            tension: attachment.lastTension,
-            impulse: attachment.lastImpulse,
-            yank: attachment.lastYank,
-            ratio: braceRatio,
-            warningUntilTick: attachment.breakWarningUntilTick,
-            brace: true,
-            braceLoad: attachment.braceLoadN,
-          });
-        } else if (braceRatio < WINCH_BRACE.nearBreakRatio * 0.5 && attachment.nearBreakWarned) {
-          // A released line cools: re-arm the warning once the load has decayed well clear.
-          attachment.nearBreakWarned = false;
-        }
-        if (braceRatio >= 1
-            && Number.isFinite(attachment.breakWarningUntilTick)
-            && state.tick >= attachment.breakWarningUntilTick) {
-          breakAttachment(attachment, 'brace_overload', attachment.ownerId, {
-            tension: attachment.lastTension,
-            braceLoad: attachment.braceLoadN,
-          });
-          continue;
-        }
         attachment.braceLoadN *= WINCH_BRACE.decayPerTick;
         if (attachment.braceLoadN < 1) attachment.braceLoadN = 0;
       }
-
-      // Massline controller: run the winch/heat/overload policy (spec §8) one step per fixed tick
-      // and apply its rest-length command to the Rapier joint. Rapier still owns momentum exchange
-      // (mass-ratio-driven swing/reel); the controller only owns the winch + break policy. This is
-      // what turns the scripted tether into a physical mass-ratio-driven Massline.
-      // Massline controller (spec §8): run the winch/heat/overload policy one step per fixed tick
-      // and apply its rest-length command to the Rapier joint. Opt-in per attachment def via a
-      // `massline: { enabled: true }` block, so existing scenario tethers keep their proven
-      // dynamics until a def deliberately adopts the controller. When enabled, Rapier still owns
-      // momentum exchange (mass-ratio-driven swing/reel); the controller only owns the winch +
-      // break policy. Joint rebuilds are conservative (only on a meaningful length change) to
-      // avoid destabilizing the solver with per-tick joint recreation.
-      const masslinePolicy = def.massline && def.massline.enabled;
-      if (masslinePolicy && state.tick - attachment.createdTick >= grace) {
-        const activePolicy = policyForAttachment(def, owner, attachment);
-        // OVH-07: the player's own Line scales its rope budget with Line Class (Class I is
-        // bit-identical to the proven envelope). NPC lines and the legacy 47-A def never scale.
-        const lineClassIndex = attachment.ownerId === state.playerId
-          ? (state.lineProgression && state.lineProgression.classIndex) || 1 : 1;
-        const masslineDef = masslineDefFor(attachment, def, activePolicy, breakPolicy, automaticBreak, lineClassIndex);
-        if (!attachment.masslineRuntime) {
-          // Seed the winch from the ACTUAL attachment rest length, not the def's defaultLength,
-          // so a neutral (no-reel) command holds the engagement distance rather than drifting the
-          // ships toward an arbitrary 70-unit separation. The controller only moves the joint when
-          // a reel command is issued or physics stretches the line.
-          const runtime = createMasslineRuntime(masslineDef);
-          const seed = attachment.restLength > 0 ? attachment.restLength : runtime.restLength;
-          runtime.restLength = seed;
-          runtime.targetLength = seed;
-          attachment.masslineRuntime = runtime;
-        }
-        const ml = stepMassline({
-          dt: SIM_DT,
-          def: masslineDef,
-          runtime: attachment.masslineRuntime,
-          telemetry: {
-            attachmentId: attachment.id,
-            restLength: telemetry.restLength,
-            distance: telemetry.distance,
-            stretch: telemetry.stretch,
-            relativeSpeed: telemetry.relativeSpeed,
-            yank: telemetry.yank,
-            tension: telemetry.tension,
-            impulse: telemetry.impulse,
-          },
-          command: { reel: 0, hold: true, cut: false },
-          ownerBody: owner && { mass: finiteOrZero(owner.physicsBody && owner.physicsBody.mass) || finiteOrZero(owner.mass) || 1 },
-          targetBody: target && { mass: finiteOrZero(target.physicsBody && target.physicsBody.mass) || finiteOrZero(target.mass) || 1 },
-        });
-        attachment.masslineRuntime = ml.runtime;
-        attachment.masslineTelemetry = ml.telemetry;
-        // Apply the controller's rest length only on a meaningful change (>= 2 units). Rebuilding
-        // a Rapier rope joint every tick resets solver contact state and destabilizes the tether;
-        // the winch is a slow actuator, so a coarse threshold is physically appropriate.
-        if (ml.action.restLength > 0 && Math.abs(ml.action.restLength - attachment.restLength) >= 2.0) {
-          try {
-            if (physics.setAttachmentReel) {
-              const accepted = physics.setAttachmentReel({
-                attachmentId: attachment.id,
-                physicsHandle: attachment.physicsHandle,
-                restLength: ml.action.restLength,
-                previousRestLength: attachment.restLength,
-                tick: state.tick,
-              });
-              attachment.restLength = accepted && typeof accepted === 'object' && Number.isFinite(accepted.restLength)
-                ? accepted.restLength
-                : ml.action.restLength;
-            }
-          } catch (_) { /* joint update is best-effort; the next tick retries */ }
-        }
-        // The controller's overload cut is still the authored threshold break at the SG-03
-        // boundary: checks and AI consume the public 'threshold' reason while the controller keeps
-        // its internal cut reason for telemetry/debugging.
-        if (ml.action.cut) {
-          if (Number.isFinite(attachment.breakWarningUntilTick)
-            && state.tick < attachment.breakWarningUntilTick) {
-            attachment.masslineRuntime = {
-              ...ml.runtime,
-              state: 'holding',
-              cutReason: null,
-            };
-            attachment.masslineTelemetry = { ...ml.telemetry, state: 'holding' };
-            continue;
-          }
-          const rawCutReason = ml.runtime.cutReason || 'overload';
-          const cutReason = rawCutReason === 'catastrophic-overload' || rawCutReason === 'sustained-overload' || rawCutReason === 'snap'
-            ? 'threshold'
-            : rawCutReason;
-          breakAttachment(attachment, cutReason, attachment.ownerId, {
-            tension: ml.telemetry.tension,
-            impulse: ml.telemetry.impulse,
-          });
-          continue;
-        }
-      }
-
-      if (state.tick - attachment.createdTick < grace) continue;
-      const thresholdExceeded = (breakPolicy && attachment.lastTension > breakPolicy.maxTension)
-        || (breakPolicy && attachment.lastImpulse > breakPolicy.maxImpulse);
-      if (!thresholdExceeded) continue;
-      // Controller-backed ordinary Masslines stay fail-closed. Extreme endpoints that opted
-      // into automatic break still snap on the authored envelope after the ordered warning
-      // lease, even when oscillating load never reaches the controller's catastrophic cut.
-      if (masslinePolicy && !automaticBreak) continue;
-      // The warning lease is universal: any def that armed breakWarningUntilTick promised the
-      // pilot 15 ticks of counterplay, not just massline-controlled lines — a same-tick slam
-      // used to emit tether:nearBreak and tether:broken together for snare/snarl/bridle defs.
-      if (Number.isFinite(attachment.breakWarningUntilTick)
-        && state.tick < attachment.breakWarningUntilTick) {
-        continue;
-      }
-      breakAttachment(attachment, 'threshold', attachment.ownerId, telemetry);
     }
+  }
+
+  // Massline winch: one controller step, then the joint follows the commanded rest length only on a
+  // meaningful change (>= 2 units). Rebuilding a Rapier rope joint every tick resets solver contact
+  // state and destabilizes the tether; the winch is a slow actuator, so a coarse threshold is
+  // physically appropriate.
+  function stepWinch(attachment, masslineDef, telemetry, owner, target, physics) {
+    if (!attachment.masslineRuntime) {
+      // Seed the winch from the ACTUAL attachment rest length, not the def's defaultLength, so a
+      // neutral (no-reel) command holds the engagement distance rather than drifting the ships
+      // toward an arbitrary 70-unit separation.
+      const runtime = createMasslineRuntime(masslineDef);
+      const seed = attachment.restLength > 0 ? attachment.restLength : runtime.restLength;
+      runtime.restLength = seed;
+      runtime.targetLength = seed;
+      attachment.masslineRuntime = runtime;
+    }
+    const ml = stepMassline({
+      dt: SIM_DT,
+      def: masslineDef,
+      runtime: attachment.masslineRuntime,
+      telemetry: {
+        attachmentId: attachment.id,
+        restLength: telemetry.restLength,
+        distance: telemetry.distance,
+        tension: telemetry.tension,
+      },
+      command: { reel: 0 },
+      ownerBody: owner && { mass: finiteOrZero(owner.physicsBody && owner.physicsBody.mass) || finiteOrZero(owner.mass) || 1 },
+      targetBody: target && { mass: finiteOrZero(target.physicsBody && target.physicsBody.mass) || finiteOrZero(target.mass) || 1 },
+    });
+    attachment.masslineRuntime = ml.runtime;
+    attachment.masslineTelemetry = ml.telemetry;
+    if (ml.action.restLength > 0 && Math.abs(ml.action.restLength - attachment.restLength) >= 2.0) {
+      try {
+        if (physics.setAttachmentReel) {
+          const accepted = physics.setAttachmentReel({
+            attachmentId: attachment.id,
+            physicsHandle: attachment.physicsHandle,
+            restLength: ml.action.restLength,
+            previousRestLength: attachment.restLength,
+            tick: state.tick,
+          });
+          attachment.restLength = accepted && typeof accepted === 'object' && Number.isFinite(accepted.restLength)
+            ? accepted.restLength
+            : ml.action.restLength;
+        }
+      } catch (_) { /* joint update is best-effort; the next tick retries */ }
+    }
+  }
+
+  // A deliberate reaction load on a live line, as a fraction of the stored-load rating (a blade
+  // cut). It joins the line's one envelope; the next updateTelemetryAndBreak grades it. Returns the
+  // line's stored-load ratio after the add.
+  function addStoredLoad(attachmentOrId, fraction) {
+    const attachment = typeof attachmentOrId === 'string' ? get(attachmentOrId) : attachmentOrId;
+    if (!attachment || attachment.state !== 'active') return 0;
+    const load = Math.max(0, finiteOrZero(fraction)) * WINCH_BRACE.snapLoad;
+    return addStoredLineLoad(attachment, load) / WINCH_BRACE.snapLoad;
   }
 
   function listForEntity(entityId, activeOnly = true) {
@@ -1274,7 +1230,7 @@ export function createAttachmentService(context) {
       .filter((attachment) => attachment.controllerId === controllerId);
   }
 
-  return Object.freeze({ get, breakPolicy, reelPolicy, physicsContract, create, reel, cut, breakAttachment, breakOwnedBy, breakOrphans, reconcilePhysics, transfer, rebind, updateTelemetryAndBreak, listForEntity, listControlledBy, targetSocketBlocker });
+  return Object.freeze({ get, breakPolicy, reelPolicy, physicsContract, create, reel, cut, breakAttachment, breakOwnedBy, breakOrphans, reconcilePhysics, transfer, rebind, updateTelemetryAndBreak, addStoredLoad, listForEntity, listControlledBy, targetSocketBlocker });
 
   function combatPhysics() {
     return helpers && helpers.combatPhysics;
@@ -1443,6 +1399,8 @@ function attachmentRebindSnapshot(attachment) {
     lastYank: attachment.lastYank,
     nearBreakWarned: attachment.nearBreakWarned,
     breakWarningUntilTick: attachment.breakWarningUntilTick,
+    overloadTicks: attachment.overloadTicks,
+    loadRatio: attachment.loadRatio,
     physicsSpringState: attachment.physicsSpringState && { ...attachment.physicsSpringState },
     masslineRuntime: cloneSerializableRecord(attachment.masslineRuntime),
     masslineTelemetry: cloneSerializableRecord(attachment.masslineTelemetry),

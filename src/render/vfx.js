@@ -14659,7 +14659,9 @@ export const vfx = {
     // chatter + color shift baked into the energy shader via the pulse uniform.
     const ml = att.masslineTelemetry;
     const tension = ml ? Math.min(1, ml.tensionFraction || 0) : 0;
-    const overload = !!(ml && ml.overloadRatio > 1);
+    // Overload is the line's one load envelope (attachments.js publishes loadRatio), not a
+    // second controller reading.
+    const overload = Number(att.loadRatio) > 1;
     const core = ribbon.userData.energyCore;
     const halo = ribbon.userData.energyHalo;
     const intensity = 2.2 + tension * 2.4 + (overload ? 1.8 : 0);

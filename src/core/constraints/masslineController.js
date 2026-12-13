@@ -1,14 +1,38 @@
 // SpaceFace Flight V3 — Massline / tractor-tether controller.
 //
 // This is not a second physics solver. Rapier owns momentum exchange and the
-// relative response of light/heavy bodies. This controller owns the winch,
-// elasticity policy, heat, energy, overload/break logic, and presentation signals.
-// It consumes measured attachment telemetry from the authoritative physics owner
-// and emits a new rest length or a cut command.
+// relative response of light/heavy bodies. This module owns two things:
+//
+//   1. The winch: a smoothed rest length that loses authority under load, so a
+//      heavy target feels heavy without ad-hoc velocity corrections.
+//   2. The line's ONE load envelope (stepLineEnvelope): the single rule every rope
+//      breaks by. The rope carries no heat, energy or integrity. It fails one
+//      physical way — its load stays above its rating for longer than its grace, or
+//      spikes past the catastrophic ratio — and never before the pilot has seen the
+//      near-break warning for a full window. The attachment authority
+//      (combat/attachments.js) is the only caller that acts on the verdict.
 
 import { LINE_CLASS_BUDGET_MULT } from '../../data/lineProgression.js';
 
-export const MASSLINE_SCHEMA_VERSION = 1;
+export const MASSLINE_SCHEMA_VERSION = 2;
+
+// The one envelope every line is graded against. Ratios are load / rated load.
+export const LINE_ENVELOPE = Object.freeze({
+  // The line starts to sing (tether:nearBreak) at three quarters of its rating.
+  warnRatio: 0.75,
+  // A warned line re-arms its warning only after the load falls well clear.
+  rearmRatio: 0.375,
+  // Fifteen fixed ticks (250 ms at 60 Hz): every break is preceded by at least this
+  // much visible warning, however violent the load.
+  warningTicks: 15,
+  // A winch line may sit above its rating this long before it parts, unless its
+  // definition authors its own grace. Plain ropes without a winch have none.
+  winchGraceS: 0.22,
+  // Above this multiple of the rating the line parts as soon as the warning has shown.
+  catastrophicRatio: 1.75,
+  // Overload time drains faster than it fills, so a line that recovers is forgiven.
+  overloadDrainPerTick: 1.8,
+});
 
 export const DEFAULT_MASSLINE_DEF = Object.freeze({
   id: 'attachment_massline_s',
@@ -20,22 +44,8 @@ export const DEFAULT_MASSLINE_DEF = Object.freeze({
   reelAcceleration: 90,
   holdCompliance: 0.035,
   damping: 18,
-  // +25% vs prior 8200/165/420 — keep DEFAULT in lockstep with combatDefs attachment_massline.
+  // Rated tension: the winch stalls against it and the envelope grades load by it.
   maxTension: 10250,
-  maxImpulse: 206.25,
-  maxYank: 525,
-  overloadGraceS: 0.22,
-  catastrophicRatio: 1.75,
-  automaticBreak: true,
-  heatPerWork: 0.00012,
-  idleHeatPerS: 0.08,
-  coolingPerS: 4.0,
-  maxHeat: 100,
-  overheatResume: 62,
-  efficiency: 0.72,
-  energyPerIdleS: 0.16,
-  integrityDamagePerOverloadS: 0.16,
-  integrityRecoveryPerS: 0.008,
   visual: Object.freeze({
     coreRadius: 0.16,
     haloRadius: 0.52,
@@ -53,27 +63,20 @@ export function createMasslineRuntime(defLike = DEFAULT_MASSLINE_DEF) {
     restLength: def.defaultLength,
     targetLength: def.defaultLength,
     reelVelocity: 0,
-    heat: 0,
-    integrity: 1,
-    overloadS: 0,
-    overheatLatched: false,
-    workJ: 0,
     lastTension: 0,
-    lastImpulse: 0,
-    recentLoad: 0,
-    cutReason: null,
   };
 }
 
 /**
- * Advance the winch/controller state.
+ * Advance the winch state. The winch never cuts the line: load failure belongs to
+ * stepLineEnvelope, and deliberate cuts belong to the attachment service.
  *
  * @param {Object} args
  * @param {number} args.dt fixed simulation step
  * @param {Object} args.def attachment definition
  * @param {Object} args.runtime previous serialized runtime
  * @param {Object} args.telemetry physics attachment telemetry
- * @param {Object} args.command {reel:-1..1, hold:boolean, cut:boolean, overdrive:boolean}
+ * @param {Object} args.command {reel:-1..1, overdrive:boolean}
  * @param {Object} args.ownerBody optional mass/velocity data
  * @param {Object} args.targetBody optional mass/velocity data
  */
@@ -83,23 +86,9 @@ export function stepMassline(args = {}) {
   const prev = normalizeRuntime(args.runtime, def);
   const t = normalizeTelemetry(args.telemetry, prev.restLength);
   const command = normalizeCommand(args.command);
-  const events = [];
+  if (!(dt > 0)) return buildResult(prev, def, t, args.ownerBody, args.targetBody);
 
-  if (!(dt > 0)) return buildResult(prev, def, t, command, events, false);
-  if (command.cut) {
-    const next = { ...prev, state: 'cut', cutReason: 'pilot', reelVelocity: 0 };
-    events.push({ type: 'attachment:cut', attachmentId: t.attachmentId, reason: 'pilot' });
-    return buildResult(next, def, t, command, events, true);
-  }
-
-  let heat = Math.max(0, prev.heat - def.coolingPerS * dt);
-  let integrity = clamp(prev.integrity + def.integrityRecoveryPerS * dt, 0, 1);
-  let overheatLatched = prev.overheatLatched;
-  if (heat >= def.maxHeat) overheatLatched = true;
-  if (overheatLatched && heat <= def.overheatResume) overheatLatched = false;
-
-  const permitted = !overheatLatched && integrity > 0;
-  const requestedReel = permitted ? command.reel : 0;
+  const requestedReel = command.reel;
   const reelMax = requestedReel < 0 ? def.reelInSpeed : def.reelOutSpeed;
   const overdriveMult = command.overdrive ? 1.45 : 1;
   const desiredReelVelocity = requestedReel * reelMax * overdriveMult;
@@ -112,104 +101,90 @@ export function stepMassline(args = {}) {
   const tensionRatio = t.tension / Math.max(def.maxTension, 1);
   const stall = clamp(1 - Math.max(0, tensionRatio - 0.65) / 0.75, 0.08, 1);
   const lengthRate = Math.abs(reelVelocity) * stall;
-  let restLength = moveToward(prev.restLength, targetLength, lengthRate * dt);
+  const restLength = moveToward(prev.restLength, targetLength, lengthRate * dt);
 
-  const radialWork = Math.max(0, t.tension * Math.abs(restLength - prev.restLength));
-  const idleEnergy = def.energyPerIdleS * dt;
-  const mechanicalEnergy = radialWork / Math.max(def.efficiency, 0.05);
-  const energyCost = idleEnergy + mechanicalEnergy;
-  heat += def.idleHeatPerS * dt + mechanicalEnergy * def.heatPerWork * (command.overdrive ? 1.55 : 1);
-
-  let overloadS = prev.overloadS;
-  const impulseRatio = t.impulse / Math.max(def.maxImpulse, 1e-6);
-  const yank = Math.max(0, finite(t.yank));
-
-  // Snap policy — "battle hardening" done safely.
-  //
-  // The line snaps on a SHARP jerk: a sudden spike in radial relative acceleration (yank), not on
-  // steady pull. Crucially, sustained load only ever RAISES the snap budget — so pulling behind a
-  // fleeing target makes the line MORE tolerant of small bumps (e.g. letting off the throttle while
-  // reeling), never less. This is the safe direction: the hardening term cannot, by construction,
-  // introduce a snap that wouldn't have happened at rest.
-  //
-  // We use RAW yank as the baseline, not a smoothing filter. A filter that subtracts a slow-moving
-  // "expected yank" fails on the first tick the line goes taut (the baseline is ~0, so the entire
-  // relative-speed change reads as a spike) — that was the regression: gentle contact with a
-  // drifting asteroid snapped instantly. Raw yank only spikes on actual acceleration.
-  let recentLoad = finite(prev.recentLoad);
-  const tau = 1.1;
-  recentLoad = recentLoad * Math.exp(-dt / tau) + t.tension * dt;
-  const sustainedTension = clamp(t.tension / Math.max(def.maxTension, 1), 0, 1);
-  const sustainedHistory = clamp(recentLoad / (Math.max(def.maxTension, 1) * tau), 0, 1);
-  // A small base bonus so the very start of a sustained pull already grants some protection; the
-  // sustained terms add more once the load has genuinely settled in.
-  const harden = clamp(0.18 + sustainedTension * 0.55 + sustainedHistory * 0.35, 0, 0.85);
-
-  const yankBudget = Math.max(def.maxYank || 420, 1) * (1 + 1.8 * harden);
-  const yankRatio = yank / yankBudget;
-
-  const overloadRatio = Math.max(tensionRatio, impulseRatio, yankRatio);
-  const catastrophic = overloadRatio >= def.catastrophicRatio;
-  if (overloadRatio > 1 && def.automaticBreak !== false) {
-    overloadS += dt;
-    integrity -= Math.max(0, overloadRatio - 1) * def.integrityDamagePerOverloadS * dt;
-  } else {
-    overloadS = Math.max(0, overloadS - dt * 1.8);
-  }
-  integrity = clamp(integrity, 0, 1);
-
-  const yankDominant = yankRatio >= tensionRatio && yankRatio >= impulseRatio;
-  const graceS = def.overloadGraceS * (yankDominant ? (1 + 2.8 * harden) : 1);
-  const fatiguedBreak = overloadS >= graceS || integrity <= 0;
-  const shouldCut = def.automaticBreak !== false && (catastrophic || fatiguedBreak);
   let state = 'holding';
-  let cutReason = null;
-  if (shouldCut) {
-    state = 'broken';
-    if (yankRatio > 1.0 && yank > 20) {
-      cutReason = 'snap';
-    } else {
-      cutReason = catastrophic ? 'catastrophic-overload' : integrity <= 0 ? 'integrity-failure' : 'sustained-overload';
-    }
-    events.push({
-      type: 'attachment:broken',
-      attachmentId: t.attachmentId,
-      reason: cutReason,
-      tension: t.tension,
-      impulse: t.impulse,
-      overloadRatio,
-      yank,
-    });
-  } else if (overheatLatched) {
-    state = 'overheated';
-  } else if (requestedReel < -0.01) {
-    state = 'reeling-in';
-  } else if (requestedReel > 0.01) {
-    state = 'paying-out';
-  } else if (t.distance < restLength - 0.2) {
-    state = 'slack';
-  }
-
-  if (!prev.overheatLatched && overheatLatched) events.push({ type: 'attachment:overheated', attachmentId: t.attachmentId });
-  if (prev.overheatLatched && !overheatLatched) events.push({ type: 'attachment:cooled', attachmentId: t.attachmentId });
+  if (requestedReel < -0.01) state = 'reeling-in';
+  else if (requestedReel > 0.01) state = 'paying-out';
+  else if (t.distance < restLength - 0.2) state = 'slack';
 
   const next = {
     schemaVersion: MASSLINE_SCHEMA_VERSION,
     state,
     restLength,
     targetLength,
-    reelVelocity: shouldCut ? 0 : reelVelocity,
-    heat,
-    integrity,
-    overloadS,
-    overheatLatched,
-    workJ: prev.workJ + mechanicalEnergy,
+    reelVelocity,
     lastTension: t.tension,
-    lastImpulse: t.impulse,
-    recentLoad,
-    cutReason,
   };
-  return buildResult(next, def, t, command, events, shouldCut, energyCost, overloadRatio, args.ownerBody, args.targetBody);
+  return buildResult(next, def, t, args.ownerBody, args.targetBody);
+}
+
+/**
+ * The one load envelope. Pure: reads the previous envelope record and this tick's
+ * load, returns the next record and the verdict. The caller owns the side effects
+ * (the warning receipt and the single break call).
+ *
+ * @param {Object} prev {nearBreakWarned, breakWarningUntilTick, overloadTicks}
+ * @param {Object} input
+ * @param {number} input.tick current fixed tick
+ * @param {boolean} input.armed false inside the line's creation grace
+ * @param {number} input.tension measured line tension
+ * @param {number} input.ratedTension the line's rating (fitted spool and Line Class included)
+ * @param {boolean} input.tensionCanBreak false for manual-only endpoints: ambient tension is read, never failed
+ * @param {number} input.storedLoad deliberate reaction load the line carries (brace recoil, blade cuts)
+ * @param {number} input.storedRating the rating stored load is graded against
+ * @param {number} input.graceTicks ticks the load may sit above the rating before the line parts
+ * @param {number} input.catastrophicRatio ratio that parts the line as soon as the warning has shown
+ */
+export function stepLineEnvelope(prev = {}, input = {}) {
+  const tick = Math.trunc(finite(input.tick));
+  const rated = finite(input.ratedTension);
+  const tensionRatio = rated > 0 ? Math.max(0, finite(input.tension)) / rated : 0;
+  const storedRating = finite(input.storedRating);
+  const storedRatio = storedRating > 0 ? Math.max(0, finite(input.storedLoad)) / storedRating : 0;
+  // The reading is honest on every line; only the failing ratio is gated.
+  const loadRatio = Math.max(tensionRatio, storedRatio);
+  const failRatio = Math.max(input.tensionCanBreak === true ? tensionRatio : 0, storedRatio);
+  const storedDominant = storedRatio > 0 && storedRatio >= (input.tensionCanBreak === true ? tensionRatio : 0);
+
+  let nearBreakWarned = prev.nearBreakWarned === true;
+  let breakWarningUntilTick = Number.isFinite(prev.breakWarningUntilTick) ? prev.breakWarningUntilTick : null;
+  let overloadTicks = Math.max(0, finite(prev.overloadTicks));
+  let warn = false;
+  let cut = false;
+
+  if (input.armed !== false) {
+    if (failRatio >= LINE_ENVELOPE.warnRatio && !nearBreakWarned) {
+      nearBreakWarned = true;
+      breakWarningUntilTick = tick + LINE_ENVELOPE.warningTicks;
+      warn = true;
+    } else if (nearBreakWarned && failRatio < LINE_ENVELOPE.rearmRatio
+      && (breakWarningUntilTick == null || tick >= breakWarningUntilTick)) {
+      nearBreakWarned = false;
+    }
+    overloadTicks = failRatio >= 1
+      ? overloadTicks + 1
+      : Math.max(0, overloadTicks - LINE_ENVELOPE.overloadDrainPerTick);
+    const catastrophicRatio = finite(input.catastrophicRatio) > 1
+      ? input.catastrophicRatio
+      : LINE_ENVELOPE.catastrophicRatio;
+    const warningShown = nearBreakWarned && breakWarningUntilTick != null && tick >= breakWarningUntilTick;
+    cut = failRatio >= 1 && warningShown
+      && (failRatio >= catastrophicRatio || overloadTicks >= Math.max(0, finite(input.graceTicks)));
+  } else {
+    overloadTicks = 0;
+  }
+
+  return {
+    loadRatio,
+    failRatio,
+    storedDominant,
+    warn,
+    cut,
+    nearBreakWarned,
+    breakWarningUntilTick,
+    overloadTicks,
+  };
 }
 
 /**
@@ -229,7 +204,7 @@ export function estimateMasslineResponse(ownerMass, targetMass) {
   };
 }
 
-function buildResult(runtime, def, telemetry, command, events, cut, energyCost = 0, overloadRatio = 0, ownerBody = null, targetBody = null) {
+function buildResult(runtime, def, telemetry, ownerBody = null, targetBody = null) {
   const slack = Math.max(0, runtime.restLength - telemetry.distance);
   const tensionFraction = clamp(telemetry.tension / Math.max(def.maxTension, 1), 0, 2);
   const relative = estimateMasslineResponse(ownerBody && ownerBody.mass, targetBody && targetBody.mass);
@@ -237,14 +212,11 @@ function buildResult(runtime, def, telemetry, command, events, cut, energyCost =
     schemaVersion: MASSLINE_SCHEMA_VERSION,
     runtime,
     action: {
-      cut,
       restLength: runtime.restLength,
       // Rapier rope joints are rebuilt only when the change is meaningful; this
       // threshold prevents needless allocation churn at 60 Hz.
-      shouldUpdateJoint: !cut && Math.abs(runtime.restLength - telemetry.restLength) >= 0.015,
+      shouldUpdateJoint: Math.abs(runtime.restLength - telemetry.restLength) >= 0.015,
     },
-    resourceDelta: { energy: -Math.max(0, energyCost), heat: Math.max(0, runtime.heat) },
-    events,
     telemetry: {
       attachmentId: telemetry.attachmentId,
       state: runtime.state,
@@ -253,12 +225,7 @@ function buildResult(runtime, def, telemetry, command, events, cut, energyCost =
       targetLength: runtime.targetLength,
       slack,
       tension: telemetry.tension,
-      impulse: telemetry.impulse,
-      yank: finite(telemetry.yank),
       tensionFraction,
-      overloadRatio,
-      heatFraction: clamp(runtime.heat / def.maxHeat, 0, 1.5),
-      integrity: runtime.integrity,
       reelVelocity: runtime.reelVelocity,
       massResponse: relative,
     },
@@ -268,8 +235,7 @@ function buildResult(runtime, def, telemetry, command, events, cut, energyCost =
       pulseSpeed: def.visual.pulseSpeed * (1 + 1.2 * tensionFraction),
       noiseAmplitude: def.visual.noiseAmplitude * (1 - clamp(tensionFraction, 0, 1) * 0.72),
       sag: def.visual.slackSag * clamp(slack / Math.max(runtime.restLength, 1), 0, 1),
-      overload: overloadRatio > 1,
-      broken: cut,
+      overload: tensionFraction > 1,
     },
   };
 }
@@ -285,9 +251,8 @@ function normalizeDef(defLike = {}) {
   return d;
 }
 
-// OVH-07 — scale a winch/break def by Line Class. Class I returns the normalized def untouched
-// (bit-identical policy, preserving 47-A and every existing snap test); higher classes widen the
-// tension/yank/impulse budget and reel speeds, and reach further.
+// OVH-07 — scale a winch def by Line Class. Class I returns the normalized def untouched;
+// higher classes widen the rated tension and reel speeds, and reach further.
 export function scaleMasslineDefForClass(defLike, classIndex) {
   const def = normalizeDef(defLike);
   const idx = Math.max(1, Math.min(8, Math.floor(Number(classIndex) || 1)));
@@ -295,8 +260,6 @@ export function scaleMasslineDefForClass(defLike, classIndex) {
   const prepared = idx <= 1 ? def : {
     ...def,
     maxTension: def.maxTension * mult,
-    maxYank: (def.maxYank || 420) * mult,
-    maxImpulse: def.maxImpulse * mult,
     reelInSpeed: def.reelInSpeed * mult,
     reelOutSpeed: def.reelOutSpeed * mult,
     maxLength: def.maxLength * (1 + 0.12 * (idx - 1)),
@@ -306,6 +269,8 @@ export function scaleMasslineDefForClass(defLike, classIndex) {
   return Object.freeze(prepared);
 }
 
+// Old saves carried heat, integrity, overheat, work and load-history fields; they are
+// dropped here, so a Continue resumes the same line with none of them.
 function normalizeRuntime(runtime, def) {
   const r = runtime && typeof runtime === 'object' ? runtime : createMasslineRuntime(def);
   return {
@@ -314,15 +279,7 @@ function normalizeRuntime(runtime, def) {
     restLength: clamp(finite(r.restLength, def.defaultLength), def.minLength, def.maxLength),
     targetLength: clamp(finite(r.targetLength, def.defaultLength), def.minLength, def.maxLength),
     reelVelocity: finite(r.reelVelocity),
-    heat: Math.max(0, finite(r.heat)),
-    integrity: clamp(finite(r.integrity, 1), 0, 1),
-    overloadS: Math.max(0, finite(r.overloadS)),
-    overheatLatched: !!r.overheatLatched,
-    workJ: Math.max(0, finite(r.workJ)),
     lastTension: Math.max(0, finite(r.lastTension)),
-    lastImpulse: Math.max(0, finite(r.lastImpulse)),
-    recentLoad: Math.max(0, finite(r.recentLoad)),
-    cutReason: r.cutReason == null ? null : String(r.cutReason),
   };
 }
 
@@ -331,19 +288,13 @@ function normalizeTelemetry(t = {}, fallbackLength) {
     attachmentId: t.attachmentId == null ? null : String(t.attachmentId),
     restLength: positive(t.restLength, fallbackLength),
     distance: Math.max(0, finite(t.distance, fallbackLength)),
-    stretch: Math.max(0, finite(t.stretch)),
-    relativeSpeed: finite(t.relativeSpeed),
-    yank: finite(t.yank),
     tension: Math.max(0, finite(t.tension)),
-    impulse: Math.max(0, finite(t.impulse)),
   };
 }
 
 function normalizeCommand(command = {}) {
   return {
     reel: clamp(finite(command.reel), -1, 1),
-    hold: command.hold !== false,
-    cut: !!command.cut,
     overdrive: !!command.overdrive,
   };
 }

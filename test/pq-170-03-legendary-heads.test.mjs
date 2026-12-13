@@ -6,7 +6,6 @@ import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
 import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { getDerivedStats } from '../src/systems/ships.js';
-import { constraintLoadRatio } from '../src/systems/tetherGameplay.js';
 import { ACE_TROPHY_HEADS, aceTrophyHeadByTier, trophyFromFittings } from '../src/data/sectors.js';
 import { ACE_TROPHY_BARKS, aceTrophyBarkFor, aceTrophyNewsLine } from '../src/data/conflictReactions.js';
 import { aceById } from '../src/data/namedAces.js';
@@ -147,12 +146,6 @@ test('PQ-170.03 trophy heads keep the stock law and raise only the load ceiling 
     assert.equal(highPolicy.reelRate, basePolicy.reelRate);
     assert.equal(highPolicy.maxLength, basePolicy.maxLength);
 
-    // The load display reads the same snapshotted policy: the same strain is a smaller fraction.
-    const strain = { lastTension: STANDARD.break.maxTension * 0.9, lastImpulse: 0, lastYank: 0 };
-    const lowRatio = constraintLoadRatio(strain, highPolicy.break, STANDARD);
-    const highRatio = constraintLoadRatio(strain, basePolicy.break, STANDARD);
-    assert.ok(Math.abs(lowRatio - highRatio / mult) < 1e-9, 'load ratio is scaled by the same ceiling');
-    assert.ok(highRatio < 1 && lowRatio < highRatio);
   }
   // Capacity belongs to the two Massline lines only: any other attachment ignores a stray multiplier.
   const other = ATTACHMENT_DEFS.find((def) => def.id !== 'tether_standard' && def.id !== 'attachment_twin_bridle' && def.break);

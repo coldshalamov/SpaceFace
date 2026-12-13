@@ -273,11 +273,12 @@ export function latchCouplingRead(player, target) {
   return resolveMassInterpretation(couplingBodyMass(player), couplingBodyMass(target));
 }
 
-// SFQ-B023 — a cable failure is not a release grade. These reasons are the
-// authored overload/threshold snaps. A deliberate cut, an accepted handoff, and
-// a lost target stay off this set so they cannot wear LINE BROKE.
+// SFQ-B023 — a cable failure is not a release grade. A line fails one physical way:
+// the attachment authority's load envelope emits 'threshold'. The other reasons are
+// older vocabulary still accepted from saves and replays. A deliberate cut, an
+// accepted handoff, and a lost target stay off this set so they cannot wear LINE BROKE.
 export const LINE_BREAK_REASONS = Object.freeze([
-  'threshold', 'overload', 'snap', 'physics_break', 'integrity',
+  'threshold', 'overload', 'snap', 'physics_break', 'integrity', 'brace_overload',
   'integrity-failure', 'catastrophic-overload', 'sustained-overload',
 ]);
 export const LINE_BREAK_REASON_SET = new Set(LINE_BREAK_REASONS);

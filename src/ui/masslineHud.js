@@ -1286,7 +1286,7 @@ export const masslineHud = {
 
     const ml2 = state.massline2 || EMPTY_HUD_OBJECT;
     paintFilament(dom, state, w2s);
-    // Winch heat can change while the other HUD mirrors remain byte-for-byte quiet.
+    // The line's load reading can change while the other HUD mirrors remain byte-for-byte quiet.
     // The readout reads viewport size (forced layout) and follows the hull; 30 Hz is
     // visually identical and halves that layout flush. Hidden-to-shown transitions still
     // land within one extra frame.

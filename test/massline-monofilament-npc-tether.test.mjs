@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { specialistPlanById } from '../src/ai/specialistPlans.js';
-import { createAttachmentService } from '../src/combat/attachments.js';
+import { WINCH_BRACE, createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
 import { mulberry32 } from '../src/core/rng.js';
@@ -15,7 +15,7 @@ import { MODULES } from '../src/data/modules.js';
 import { TECH_NODES } from '../src/data/tech.js';
 import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
-  MONOFILAMENT_CUT_INTEGRITY_COST,
+  MONOFILAMENT_CUT_LOAD,
   tetherGameplay,
 } from '../src/systems/tetherGameplay.js';
 
@@ -157,16 +157,16 @@ test('a taut Monofilament swing cuts a crossing NPC tow in one pass', () => {
   assert.equal(cuts.length, 1);
   assert.equal(cuts[0].attachmentId, npcLine.attachment.id);
   assert.equal(cuts[0].headId, 'monofilament_sweep');
-  assert.equal(cuts[0].integrity, 1 - MONOFILAMENT_CUT_INTEGRITY_COST);
+  assert.equal(cuts[0].bladeLoad, MONOFILAMENT_CUT_LOAD);
   assert.equal(
-    state.combat.attachments.byId[blade.attachment.id].masslineRuntime.integrity,
-    1 - MONOFILAMENT_CUT_INTEGRITY_COST,
-    'the taut pass spends line integrity',
+    state.combat.attachments.byId[blade.attachment.id].braceLoadN,
+    MONOFILAMENT_CUT_LOAD * WINCH_BRACE.snapLoad,
+    'the taut pass loads the blade line on its one envelope',
   );
 
   system.update(DT, state);
   assert.equal(cuts.length, 1, 'a severed line is not cut again');
-  console.log(`SEED=${SEED} TAUT_CUT=1 INTEGRITY=${cuts[0].integrity} COST=${MONOFILAMENT_CUT_INTEGRITY_COST}`);
+  console.log(`SEED=${SEED} TAUT_CUT=1 BLADE_LOAD=${cuts[0].bladeLoad} COST=${MONOFILAMENT_CUT_LOAD}`);
 });
 
 test('a slack Monofilament line does not cut a crossing NPC tow', () => {
@@ -246,8 +246,8 @@ test('a slack Monofilament line does not cut a crossing NPC tow', () => {
   system.update(DT, state);
   assert.equal(state.combat.attachments.byId[npcLine.attachment.id].state, 'active');
   assert.equal(cuts.length, 0, 'slack does not cut');
-  assert.equal(state.combat.attachments.byId[blade.attachment.id].masslineRuntime, undefined,
-    'slack does not spend line integrity');
+  assert.equal(state.combat.attachments.byId[blade.attachment.id].braceLoadN, 0,
+    'slack does not load the blade');
   console.log(`SEED=${SEED} SLACK_CUT=0`);
 });
 
@@ -361,7 +361,7 @@ test('a taut tether-cutter sweep severs the player line in one pass', () => {
   assert.equal(cuts.length, 1);
   assert.equal(cuts[0].cutterId, raider.id);
   assert.equal(cuts[0].headId, 'monofilament_sweep');
-  assert.equal(cuts[0].integrity, 1 - MONOFILAMENT_CUT_INTEGRITY_COST);
+  assert.equal(cuts[0].bladeLoad, MONOFILAMENT_CUT_LOAD, 'the cutter pays for the cut on its own line');
   assert.equal(raider.data.derived.masslineHeadId, 'monofilament_sweep');
 
   system.update(DT, state);

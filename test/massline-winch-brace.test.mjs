@@ -153,7 +153,7 @@ test('perpendicular recoil still shoves the braced hull — the brace routes, it
   assert.ok(!anchorCommand || anchorCommand.impulses.length === 0);
 });
 
-test('brace load follows the ordered warning -> lease -> snap contract, then ordinary recoil returns', () => {
+test('brace load rides the one envelope: warning, lease, grace, snap, then ordinary recoil returns', () => {
   const h = harness();
   h.attachment.braceLoadN = WINCH_BRACE.snapLoad * 0.8;
   h.service.updateTelemetryAndBreak();
@@ -167,11 +167,19 @@ test('brace load follows the ordered warning -> lease -> snap contract, then ord
     'the pilot keeps the same 15-tick counterplay window as every other overload');
   assert.equal(h.attachment.state, 'active', 'the warned line is still recoverable');
 
-  h.attachment.braceLoadN = WINCH_BRACE.snapLoad * 1.05;
-  h.state.tick += 16;
-  h.service.updateTelemetryAndBreak();
+  // A volley that keeps the line over its ceiling past the warning window: the brace load rides the
+  // line's one envelope, so it parts when the line's authored overload grace (1.1 s) runs out.
+  h.state.tick += 15;
+  let overTicks = 0;
+  while (h.attachment.state === 'active' && overTicks < 120) {
+    h.attachment.braceLoadN = WINCH_BRACE.snapLoad * 1.05;
+    h.service.updateTelemetryAndBreak();
+    h.state.tick += 1;
+    overTicks += 1;
+  }
   assert.equal(h.attachment.state, 'broken');
-  assert.equal(h.attachment.breakReason, 'brace_overload');
+  assert.equal(overTicks, 66, 'the braced overload holds for exactly the line grace, then parts');
+  assert.equal(h.attachment.breakReason, 'threshold', 'a load failure has one reason, whatever loaded the line');
   assert.ok(h.events.some((e) => e.type === 'tether:broken'));
 
   // The line is gone: unlocking the reel is not even needed — ordinary recoil is restored.

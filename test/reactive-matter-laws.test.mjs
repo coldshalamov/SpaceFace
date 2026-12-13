@@ -287,5 +287,5 @@ test('reactive sources do not import three, Math.random, or wall time', () => {
   assert.equal(system.includes('integrateWitness'), false);
   const step = readFileSync('src/matter/reactive/step.js', 'utf8');
   assert.equal(step.includes('performance.now'), false);
-  assert.equal(DEFAULT_MASSLINE_DEF.maxImpulse > 0, true);
+  assert.equal(DEFAULT_MASSLINE_DEF.maxTension > 0, true);
 });

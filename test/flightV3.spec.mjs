@@ -6,7 +6,7 @@ import { MASSLINE2_FLAGS } from '../src/data/featureFlags.js';
 import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
 import { estimateBrakingSolution } from '../src/core/flight/flightTelemetry.js';
 import { solveLeadSolution } from '../src/combat/leadAngle.js';
-import { estimateMasslineResponse, createMasslineRuntime, stepMassline } from '../src/core/constraints/masslineController.js';
+import { estimateMasslineResponse, createMasslineRuntime, stepLineEnvelope, stepMassline } from '../src/core/constraints/masslineController.js';
 import { ChartWorldModel, rankTradeRoutes } from '../src/ui/chart/chartWorldModel.js';
 
 const DT = 1 / 60;
@@ -263,19 +263,21 @@ function simulate({ profile, b, input, ticks, runtime }) {
   assert.ok(response.targetMotionShare > 0.98);
 }
 
-// 10. Massline winch reels, heats and breaks under sustained overload.
+// 10. Massline winch reels; a breakable line parts under sustained overload only after its warning.
 {
-  let runtime = createMasslineRuntime();
-  const first = stepMassline({ dt: DT, runtime, command: { reel: -1 }, telemetry: { attachmentId: 'a', restLength: 70, distance: 70, tension: 100, impulse: 2 } });
+  const runtime = createMasslineRuntime();
+  const first = stepMassline({ dt: DT, runtime, command: { reel: -1 }, telemetry: { attachmentId: 'a', restLength: 70, distance: 70, tension: 100 } });
   assert.ok(first.runtime.targetLength < runtime.targetLength);
-  runtime = first.runtime;
-  let broken = false;
-  for (let i = 0; i < 30; i++) {
-    const r = stepMassline({ dt: DT, runtime, command: {}, telemetry: { attachmentId: 'a', restLength: runtime.restLength, distance: 100, tension: 20000, impulse: 500 } });
-    runtime = r.runtime;
-    if (r.action.cut) { broken = true; break; }
+  let envelope = {};
+  let warnedAt = -1;
+  let brokeAt = -1;
+  for (let tick = 0; tick < 60 && brokeAt < 0; tick++) {
+    envelope = stepLineEnvelope(envelope, { tick, tension: 20000, ratedTension: 10250, tensionCanBreak: true, graceTicks: 14 });
+    if (envelope.warn) warnedAt = tick;
+    if (envelope.cut) brokeAt = tick;
   }
-  assert.ok(broken, 'sustained overload should break the Massline');
+  assert.equal(warnedAt, 0, 'the overload sings before anything else');
+  assert.ok(brokeAt >= warnedAt + 15, 'sustained overload breaks the Massline only after the warning window');
 }
 
 // 11. Local map remembers moving contacts and market beacons without omniscience.

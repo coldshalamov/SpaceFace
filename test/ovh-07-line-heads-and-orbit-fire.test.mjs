@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { LINE_CLASS_BUDGET_MULT, lineClassBudgetMultiplier, LINE_HEADS } from '../src/data/lineProgression.js';
 import {
-  DEFAULT_MASSLINE_DEF, createMasslineRuntime, stepMassline, scaleMasslineDefForClass,
+  DEFAULT_MASSLINE_DEF, LINE_ENVELOPE, stepLineEnvelope, scaleMasslineDefForClass,
 } from '../src/core/constraints/masslineController.js';
 import { ORBIT_FIRE_GIMBAL_RAD, isAnchoredOrbitShooter } from '../src/systems/weapons.js';
 import {
@@ -68,7 +68,6 @@ test('scaleMasslineDefForClass leaves Class I bit-identical and scales Class VII
   assert.equal(base.maxLength, DEFAULT_MASSLINE_DEF.maxLength, 'class I length unchanged');
   const eight = scaleMasslineDefForClass({}, 8);
   assert.equal(eight.maxTension, DEFAULT_MASSLINE_DEF.maxTension * 8);
-  assert.equal(eight.maxImpulse, DEFAULT_MASSLINE_DEF.maxImpulse * 8);
   assert.equal(eight.reelInSpeed, DEFAULT_MASSLINE_DEF.reelInSpeed * 8);
   assert.ok(Math.abs(eight.maxLength - DEFAULT_MASSLINE_DEF.maxLength * (1 + 0.12 * 7)) < 1e-9,
     'maxLength scales by 1 + 0.12 * (class - 1)');
@@ -76,47 +75,31 @@ test('scaleMasslineDefForClass leaves Class I bit-identical and scales Class VII
   assert.equal(three.maxTension, DEFAULT_MASSLINE_DEF.maxTension * 1.8);
 });
 
-test('overloadSlip pays out instead of snapping below catastrophic; catastrophic still breaks', () => {
-  const def = { ...scaleMasslineDefForClass({}, 1), overloadSlip: true };
-  // tension ratio ~1.3 (above 1, below catastrophic 1.75), no yank/impulse
-  const telemetry = {
-    attachmentId: 'att', distance: 80, tension: def.maxTension * 1.3, impulse: 0, yank: 0,
-  };
-  let runtime = createMasslineRuntime(def);
-  const startLength = runtime.restLength;
-  let slipped = false;
-  for (let i = 0; i < 240; i++) { // 4 s of sustained overload — a fatigue break would already fire
-    const res = stepMassline({
-      dt: 1 / 60, def, runtime, telemetry: { ...telemetry, restLength: runtime.restLength }, command: {},
-    });
-    runtime = res.runtime;
-    if (res.events.some(e => e.type === 'attachment:slipping')) slipped = true;
-    assert.notEqual(runtime.state, 'broken', 'slip line must never snap on sustained sub-catastrophic overload');
-  }
-  assert.ok(slipped, 'slipping events emitted');
-  assert.ok(runtime.restLength > startLength, 'rest length pays out under load');
-  assert.ok(runtime.restLength <= def.maxLength, 'payout clamped to maxLength');
-
-  // catastrophic yank still breaks with the same def
-  let rt2 = createMasslineRuntime(def);
-  const cat = stepMassline({
-    dt: 1 / 60, def, runtime: rt2,
-    telemetry: { attachmentId: 'att', distance: 80, tension: def.maxTension * 1.3, impulse: 0, yank: 1e6 },
-    command: {},
-  });
-  assert.equal(cat.runtime.state, 'broken', 'catastrophic yank still breaks');
-  // and without overloadSlip the sustained overload does fatigue-break (control)
-  const rigid = { ...def, overloadSlip: false };
-  let rt3 = createMasslineRuntime(rigid);
+test('one envelope: the class-scaled rating grades the load; sub-catastrophic overload waits out its grace', () => {
+  const def = scaleMasslineDefForClass({}, 3);
+  const graceTicks = 66;
+  const load = (ratio) => ({ tension: def.maxTension * ratio, ratedTension: def.maxTension, tensionCanBreak: true, graceTicks });
+  // 1.3x the Class III rating: warns at once, holds through the warning and the grace, then parts.
+  let env = {};
   let brokeAt = -1;
-  for (let i = 0; i < 240 && brokeAt < 0; i++) {
-    const res = stepMassline({
-      dt: 1 / 60, def: rigid, runtime: rt3, telemetry: { ...telemetry, restLength: rt3.restLength }, command: {},
-    });
-    rt3 = res.runtime;
-    if (rt3.state === 'broken') brokeAt = i;
+  for (let tick = 0; tick < 240 && brokeAt < 0; tick++) {
+    env = stepLineEnvelope(env, { tick, ...load(1.3) });
+    if (tick === 0) assert.equal(env.warn, true, 'the line sings first');
+    if (env.cut) brokeAt = tick;
   }
-  assert.ok(brokeAt >= 0, 'control: non-slip line fatigue-breaks on the same load');
+  assert.equal(brokeAt, graceTicks - 1, 'sustained overload parts exactly when its authored grace runs out');
+  // The same pull against the Class I rating of the same tension reads lower on a Class III line.
+  const classOne = scaleMasslineDefForClass({}, 1);
+  const reading = stepLineEnvelope({}, { tick: 0, tension: classOne.maxTension, ratedTension: def.maxTension });
+  assert.ok(Math.abs(reading.loadRatio - 1 / 1.8) < 1e-9, 'Line Class widens the one rating');
+  // Catastrophic load parts the moment the warning window has shown, never before.
+  env = {};
+  brokeAt = -1;
+  for (let tick = 0; tick < 60 && brokeAt < 0; tick++) {
+    env = stepLineEnvelope(env, { tick, ...load(LINE_ENVELOPE.catastrophicRatio + 0.1) });
+    if (env.cut) brokeAt = tick;
+  }
+  assert.equal(brokeAt, LINE_ENVELOPE.warningTicks, 'catastrophic load still waits for the warning');
 });
 
 // ---------- 2. Orbit-Fire ----------------------------------------------------

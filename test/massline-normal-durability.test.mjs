@@ -7,6 +7,7 @@ import {
 } from '../src/combat/attachments.js';
 import {
   createMasslineRuntime,
+  stepLineEnvelope,
   stepMassline,
 } from '../src/core/constraints/masslineController.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
@@ -81,44 +82,32 @@ test('Continue rebases old strength snapshots without losing their deployed spoo
     'current snapshots are idempotent');
 });
 
-test('normal-play controller survives sustained loads beyond the old snap envelope', () => {
-  const def = {
-    ...standard.break,
-    minLength: standard.minLength,
-    maxLength: standard.maxLength,
-    automaticBreak: false,
-  };
+test('normal-play winch and envelope survive sustained loads beyond the old snap envelope', () => {
+  const def = { maxTension: standard.break.maxTension, minLength: standard.minLength, maxLength: standard.maxLength };
   let runtime = createMasslineRuntime(def);
+  let envelope = {};
   for (let tick = 0; tick < 180; tick += 1) {
     const result = stepMassline({
       dt: 1 / 60,
       def,
       runtime,
-      telemetry: {
-        attachmentId: 'starter-normal-load',
-        restLength: 60,
-        distance: 120,
-        tension: 20_000_000,
-        impulse: 250_000,
-        yank: 200_000,
-      },
-      command: { reel: 0, hold: true, cut: false },
+      telemetry: { attachmentId: 'starter-normal-load', restLength: 60, distance: 120, tension: 20_000_000 },
+      command: { reel: 0 },
       ownerBody: { mass: 18 },
       targetBody: { mass: 32 },
     });
-    assert.equal(result.action.cut, false, `tick ${tick} must not auto-cut a normal Massline`);
-    assert.equal(result.runtime.integrity, 1, `tick ${tick} must not fatigue a non-breaking line`);
-    assert.equal(result.runtime.overloadS, 0, `tick ${tick} must not accumulate phantom break debt`);
+    assert.equal('cut' in result.action, false, 'the winch has no cut authority');
+    for (const gone of ['heat', 'integrity', 'overheatLatched', 'workJ']) {
+      assert.equal(gone in result.runtime, false, `the rope carries no ${gone}`);
+    }
     runtime = result.runtime;
+    envelope = stepLineEnvelope(envelope, {
+      tick, tension: 20_000_000, ratedTension: standard.break.maxTension, tensionCanBreak: false,
+      graceTicks: 66, catastrophicRatio: 1.75,
+    });
+    assert.equal(envelope.cut, false, `tick ${tick} must not auto-cut a normal Massline`);
+    assert.equal(envelope.warn, false, `tick ${tick} must not cry wolf on a line that cannot break`);
+    assert.equal(envelope.overloadTicks, 0, `tick ${tick} must not accumulate phantom break debt`);
+    assert.ok(envelope.loadRatio > 1.9, 'the reading stays honest even when it cannot fail');
   }
-
-  const pilotCut = stepMassline({
-    dt: 1 / 60,
-    def,
-    runtime,
-    telemetry: { attachmentId: 'starter-normal-load', restLength: 60, distance: 60 },
-    command: { reel: 0, hold: true, cut: true },
-  });
-  assert.equal(pilotCut.action.cut, true, 'manual release remains available');
-  assert.equal(pilotCut.runtime.cutReason, 'pilot');
 });

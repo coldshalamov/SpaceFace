@@ -33,7 +33,6 @@ import { INPUT_WINDOWS } from '../data/inputWindows.js';
 import { contextualAttachmentWorlds, towAnchorAtCenterOfMass } from './attachmentWorlds.js';
 export { contextualAttachmentWorlds } from './attachmentWorlds.js';
 import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
-import { createMasslineRuntime } from '../core/constraints/masslineController.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import {
   collectMasslineObstructionRocks,
@@ -101,8 +100,10 @@ export const RIDE_SPEED_MARGIN_WU_S = 6;
 export const RIDE_ENTER_S = 0.5;
 // TEACH-12 / INF-013: authored threshold where a latched body qualifies as a far heavier anchor
 export const MASS_ANCHOR_RATIO = 3;
-// One taut cut spends the winch's own integrity. Slack never reaches this spend.
-export const MONOFILAMENT_CUT_INTEGRITY_COST = 0.2;
+// The Monofilament head's cut cost: every taut cut loads the blade's own line with a fifth of its
+// stored-load rating, on the same envelope as its tension. Cutting a few lines in one pass makes the
+// blade sing; cutting five or more in a rush can part it after the warning. Slack never cuts.
+export const MONOFILAMENT_CUT_LOAD = 0.2;
 // Full reduced-mass coupling: the blade dumps its transverse momentum into what it cuts.
 const MONOFILAMENT_SWEEP_COUPLING = 1;
 const MONOFILAMENT_STAGGER_TRAVEL_PAD = 32;
@@ -1958,12 +1959,12 @@ export const tetherGameplay = {
       : null;
     const kernel = combatKernel(this);
     const def = attachment ? attachmentDef(kernel, attachment.defId) : null;
-    // SFQ-B026: the displayed estimate steps EVERY tick off the real three-leg load, so an
-    // approach to the envelope is continuous; the strain event below keeps its 5 Hz cadence and
-    // its tension-only ratio untouched.
+    // SFQ-B026: the displayed estimate steps EVERY tick off the line's one load envelope, so an
+    // approach to a break is continuous; the strain event below keeps its 5 Hz cadence and its
+    // tension-only ratio untouched.
     this._tensionEstimate = stepTensionEstimate(
       this._tensionEstimate,
-      attachment && attachment.state === 'active' ? constraintLoadRatio(attachment, policy, def) : 0,
+      attachment && attachment.state === 'active' ? constraintLoadRatio(attachment) : 0,
       dt,
     );
     if (!attachment || attachment.state !== 'active') return;
@@ -2164,7 +2165,7 @@ export const tetherGameplay = {
           || { x: (source.pos.x + target.pos.x) * 0.5, z: (source.pos.z + target.pos.z) * 0.5 };
         impartMonofilamentMomentum(this.bus, state, source, player, mass, contact, this._monofilamentKickIds);
         impartMonofilamentMomentum(this.bus, state, target, player, mass, contact, this._monofilamentKickIds);
-        const integrity = spendMonofilamentIntegrity(blade, MONOFILAMENT_CUT_INTEGRITY_COST);
+        const bladeLoad = loadMonofilamentBlade(attachments, blade);
         if (this.bus && typeof this.bus.emit === 'function') {
           this.bus.emit('massline:npcLineCut', {
             schemaVersion: 1,
@@ -2173,7 +2174,7 @@ export const tetherGameplay = {
             attachmentId: other.id,
             ownerId: other.ownerId,
             targetId: other.targetId,
-            integrity,
+            bladeLoad,
             contact,
           });
           // FB-013 — the sweep's defining moment is its one-pass cut: announce the head once.
@@ -2271,7 +2272,7 @@ export const tetherGameplay = {
           // Severed lines read as justCut for any later blade this tick, matching the
           // observer's broken-this-tick predicate.
           line.justCut = true;
-          const integrity = spendMonofilamentIntegrity(row.blade, MONOFILAMENT_CUT_INTEGRITY_COST);
+          const bladeLoad = loadMonofilamentBlade(attachments, row.blade);
           if (this.bus && typeof this.bus.emit === 'function') {
             this.bus.emit('massline:playerLineCut', {
               schemaVersion: 1,
@@ -2281,7 +2282,7 @@ export const tetherGameplay = {
               cutterId: row.owner.id,
               ownerId: other.ownerId,
               targetId: other.targetId,
-              integrity,
+              bladeLoad,
             });
           }
         }
@@ -4180,27 +4181,12 @@ export function stepTensionEstimate(prev, raw, dt) {
   return next < 1e-4 ? 0 : next;
 }
 
-// The authority's own near-break comparison (src/combat/attachments.js updateTelemetryAndBreak):
-// the max of the tension, impulse and yank legs against the live break policy — real constraint
-// load vs real breaking threshold. Read-only mirror of that formula: no policy is decided here,
-// no attachment field is written, and a leg with no threshold contributes 0 rather than a fake
-// overload. Same degrade chain _emitStrain has always used for the tension threshold. Unlike the
-// authority's near-break check this omits the break-grace and automaticMasslineBreakAllowed gates
-// (src/combat/attachments.js), so the display may warn a few ticks before the authority may break
-// — deliberate: the display leads, it never lags a real approach.
-// TOY CHEST T13: `policy` is the attachment's snapshotted break policy, so a trophy head's higher
-// ceiling (attachments.effectiveTetherBreak) reaches this mirror with no second formula here.
-export function constraintLoadRatio(attachment, policy, def) {
-  const tensionLimit = positive(
-    (policy && policy.maxTension) || (def && (def.breakTension || (def.break && def.break.maxTension))),
-    0,
-  );
-  const impulseLimit = positive((policy && policy.maxImpulse) || (def && def.break && def.break.maxImpulse), 0);
-  const yankLimit = positive((policy && policy.maxYank) || (def && def.break && def.break.maxYank), 0);
-  const tensionLeg = tensionLimit > 0 ? Math.max(0, finite(attachment.lastTension)) / tensionLimit : 0;
-  const impulseLeg = impulseLimit > 0 ? Math.max(0, finite(attachment.lastImpulse)) / impulseLimit : 0;
-  const yankLeg = yankLimit > 0 ? Math.max(0, finite(attachment.lastYank)) / yankLimit : 0;
-  return Math.min(2, Math.max(tensionLeg, impulseLeg, yankLeg));
+// The line's one load envelope, read from its owner: updateTelemetryAndBreak publishes
+// attachment.loadRatio (measured tension and stored reaction load against the rating the break is
+// decided by — fitted spool, trophy head and Line Class included). The display never recomputes it.
+export function constraintLoadRatio(attachment) {
+  const ratio = attachment && attachment.loadRatio;
+  return Number.isFinite(ratio) && ratio > 0 ? Math.min(2, ratio) : 0;
 }
 
 // CADENCE release rating reads the current pair, before cut authority clears its mirror.
@@ -4703,26 +4689,11 @@ function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kic
   });
 }
 
-function spendMonofilamentIntegrity(blade, amount) {
-  if (!blade || !(amount > 0)) {
-    return blade && blade.masslineRuntime && Number.isFinite(blade.masslineRuntime.integrity)
-      ? blade.masslineRuntime.integrity
-      : 1;
-  }
-  if (!blade.masslineRuntime || typeof blade.masslineRuntime !== 'object') {
-    const runtime = createMasslineRuntime();
-    const seed = Number.isFinite(blade.restLength) && blade.restLength > 0
-      ? blade.restLength
-      : runtime.restLength;
-    runtime.restLength = seed;
-    runtime.targetLength = seed;
-    blade.masslineRuntime = runtime;
-  }
-  const current = Number.isFinite(blade.masslineRuntime.integrity)
-    ? blade.masslineRuntime.integrity
-    : 1;
-  blade.masslineRuntime.integrity = Math.max(0, current - amount);
-  return blade.masslineRuntime.integrity;
+// The cut is paid by the blade's own line, through its owner (the attachment service).
+function loadMonofilamentBlade(attachments, blade) {
+  return typeof attachments.addStoredLoad === 'function'
+    ? attachments.addStoredLoad(blade, MONOFILAMENT_CUT_LOAD)
+    : 0;
 }
 
 function cutterEnemyId(entity) {
