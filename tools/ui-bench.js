@@ -2622,6 +2622,20 @@ async function mountFlightHud(opts = {}) {
       playerEnt.shield = 0;
       playerEnt.hull = 74;
     }
+  } else if (hudState === 'heavy-stop') {
+    // The heavy-hold tell (hud.js heavyHoldWarningLine): the ship runs fast with a rock inside its
+    // live stop distance, so the HUD's readouts job paints "Stop … m · rock … m" on the Line
+    // Ratchet's foot. Both distances come from the live braking solution and the placed rock.
+    if (playerEnt) {
+      playerEnt.vel = { x: 0, y: 0, z: -1500 };
+      const rock = {
+        id: 91, type: 'asteroid', alive: true, team: 0, radius: 18, mass: 600,
+        pos: { x: playerEnt.pos.x + 900, y: 0, z: playerEnt.pos.z - 1100 }, vel: { x: 0, y: 0, z: 0 },
+        data: { name: 'Ore Rock' },
+      };
+      state.entities.set(91, rock);
+      if (!state.entityList.some((e) => e && e.id === 91)) state.entityList.push(rock);
+    }
   }
   if (hudState === 'cooldown') {
     state.fields.cooldowns = { well: state.simTime + 4.2, repulsor: state.simTime + 2.4 };
