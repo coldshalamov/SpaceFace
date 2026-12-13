@@ -101,7 +101,7 @@ const SCREENS = Object.freeze({
   raceBoard: () => import('../src/ui/screens/raceBoard.js').then((m) => m.raceBoardScreen),
   station: () => import('../src/ui/station/stationScreen.js').then((m) => m.stationScreen),
   ship: () => import('../src/ui/ship/shipScreen.js').then((m) => m.shipScreen),
-  galaxyMap: () => import('../src/ui/chart/chartScreen.js').then((m) => m.chartScreen),
+  galaxyMap: () => import('../src/ui/galaxyMap.js').then((m) => m.galaxyMapScreen),
   drill: () => import('../src/ui/asteroid/asteroidScreen.js').then((m) => m.asteroidScreen),
   // The loading shot's screen name; dispatch special-cases it (mountLoadingShot) and never calls this loader.
   bootOverlay: () => Promise.resolve(null),
@@ -515,7 +515,7 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
  */
 function seedPilotCardsShot(shot) {
   const variant = shot.pilot || 'full';
-  seedCrucibleRun(state, { ruleset: 'swarm', phase: 'draft', wave: 3, credits: variant === 'short' ? 40 : 640, score: 1180 });
+  seedCrucibleRun(state, { ruleset: 'swarm', phase: 'draft', wave: variant === 'deal' ? 1 : 3, credits: variant === 'short' ? 40 : variant === 'deal' ? 0 : 640, score: 1180 });
   const run = state.run;
   const hands = {
     // The ranked primitives (2026-12-08): +1 Shot is held once (this pick is rank 2 of 3), Bounce is
@@ -530,6 +530,9 @@ function seedPilotCardsShot(shot) {
       ['gunner_flame', 'bruiser_knockback', 'juggernaut_plating']],
     legendary: [['legendary_domino', 'gunner_bounce', 'juggernaut_plating'],
       ['legendary_second_sun', 'gunner_pierce', 'conjurer_strong_mind']],
+    // fh2-x-god-deck: the first earned hand (the deal), then the rope x mind and ram x mind pairs.
+    deal: [['gunner_plus_shot', 'rigger_long_reel_rank', 'conjurer_wide_mind_rank'],
+      ['evolution_slingshot', 'evolution_pile_driver', 'juggernaut_plating']],
   };
   const sequence = (hands[variant] || hands.full).map((cards) => cards.slice());
   run.level = 4;
@@ -538,11 +541,13 @@ function seedPilotCardsShot(shot) {
       ? ['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce']
       : variant === 'legendary'
         ? ['gunner_steady_hands', 'gunner_bounce', 'juggernaut_plating']
+        : variant === 'deal' ? []
         : ['gunner_steady_hands', 'bruiser_heavy_slugs', 'gunner_plus_shot', 'conjurer_strong_mind', 'conjurer_strong_mind'],
     points: variant === 'ranked'
       ? { gunner: 6, bruiser: 2, rigger: 2 }
       : variant === 'legendary'
         ? { gunner: 5, bruiser: 2, juggernaut: 3 }
+        : variant === 'deal' ? {}
         : variant === 'two'
           ? { gunner: 5, rigger: 3, bruiser: 1 }
           : { gunner: 5, bruiser: 5, rigger: 5, conjurer: 1 },
