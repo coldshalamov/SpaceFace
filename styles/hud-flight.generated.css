@@ -977,6 +977,23 @@
     #hud .sf-rightdock { transform-origin:100% 100%; }
     #hud .sf-band-hud { transform-origin:100% 0; }
   }
+  /* Touch tablets in landscape (960 x 600 and up) keep the desktop-size flight minimap, but the touch
+     overlay's tether, fire and power buttons own the bottom-right corner there and printed straight
+     over the chart. The chart moves up under the MENU button, where the overlay leaves the glass
+     clear, and scales from that corner. The chart stays pinned there: anything else the dock shows
+     (a target card) hangs below it instead of pushing it down into the buttons. The objective card
+     likewise drops under the overlay's status strip (about 43px tall at the top-left), which it sat
+     beneath at the desktop seat. Phones keep their own compact seats. */
+  @media (min-width:960px) and (min-height:600px) and (orientation:landscape) {
+    html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-rightdock:has(.sf-radar-wrap--chart) {
+      top:calc(72px + var(--sf-safe-top, 0px)) !important; bottom:auto !important;
+      right:calc(8px + var(--sf-safe-right, 0px)) !important; transform-origin:100% 0;
+    }
+    html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud .sf-rightdock > .sf-radar-wrap--chart { order:-1; }
+    html:root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body #hud#hud > .sf-leftcontext {
+      top:calc(52px + var(--sf-safe-top, 0px)) !important; bottom:auto !important;
+    }
+  }
 
   /* ===== cargo panel overlay ===== */
   .sf-cargo-panel { position:absolute; left:50%; bottom:120px; transform:translateX(-50%);
