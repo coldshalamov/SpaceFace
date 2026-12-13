@@ -69,7 +69,12 @@ export function deliverAtReceiver(h, mission, target) {
     missions._ensureMissionTargets(mission);
     assert.equal(state.nav.waypoint, plotted, 'the explicit course remains in control');
     assert.equal(missions.trackMission(mission.id), true);
-    assert.deepEqual(state.nav.waypoint.pos, layout.receiver, 'the mission marks the real receiver when carrying the core');
+    const turn = state.nav.waypoint.pos;
+    assert.equal(turn.x, layout.gantry.x);
+    assert.ok(Math.abs(turn.z - layout.gantry.z) > 48, 'the route clears the drum with a full core');
+    target.pos = { ...turn };
+    missions._ensureMissionTargets(mission);
+    assert.deepEqual(state.nav.waypoint.pos, layout.receiver, 'the route advances to the real receiver after the turn');
     assert.equal(state.nav.waypoint.stationId, null, 'the refinery cannot override the receiving beacon position');
     state.player.tether = { active: false, targetId: null };
     bus.emit('tether:detached', { ownerId: state.playerId, targetId: target.id });

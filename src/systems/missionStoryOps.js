@@ -3046,7 +3046,7 @@ export const missionStoryOps = {
     }
     if (scene === 'variance_delivery' && isSlateCore(inst)) {
       const custody = this.state.story?.flags?.elroy_outcome === 'custody';
-      popup('SLATE', `${custody ? 'Elroy is in custody. ' : ''}One 36-tonne core waits southeast of Ceres Refinery. Tow it 110 m west to my receiving beacon, below 18 m/s. On a light hull a load that heavy drags you as much as you drag it; pull slowly and release early. Brake before release; payment does not stop its drift.`, 10);
+      popup('SLATE', `${custody ? 'Elroy is in custody. ' : ''}Southeast of Ceres Refinery. My core weighs 36 tonnes. The drum weighs ten thousand. Swing wide, brake early and aim for the receiving beacon 320 m west. Get it below 18 m/s.`, 10);
       return true;
     }
     if (scene === 'variance_delivery') {
@@ -3062,7 +3062,10 @@ export const missionStoryOps = {
       return true;
     }
     if (scene === 'foreman_feud') {
-      popup('YARD FEED', 'Vesta Forge. Let the charge lock, cross its line, then work the stern; move before the vent. Ballast that heavy anchors a light hull and barely moves: pull steadily, release early. Forge repairs hulls; Refuel Depot has the pump.', 10);
+      const method = this.state.missions?.slateCoreAftermath?.params?.slateReceipt?.method;
+      const call = method === 'sling_in' ? 'Slate saw you drop that core hands-free. Same trick works on a foreman.'
+        : method === 'tow_in' ? 'Slate says you rode the Line all the way in. Make the Foreman chase that turn.' : '';
+      popup('YARD FEED', [call, 'Vesta Forge. Let the charge lock, cross its line, then work the stern. Move before the vent. Forge repairs hulls. Refuel Depot has the pump.'].filter(Boolean).join(' '), 10);
       return true;
     }
     if (scene === 'spine_break') {

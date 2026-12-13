@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSlateCore, slateCoreLayout, syncSlateCore, slateCoreAtReceiver, prepareSlateReceipt, retireSlateCore,
+import { slateCoreWorksiteFocus, isSlateCore, slateCoreLayout, syncSlateCore, slateCoreAtReceiver, prepareSlateReceipt, retireSlateCore,
  snapshotSlateCore, restoreSlateCore, parkSlateCore, materializeSlateAftermath } from '../src/missions/slateCoreWorksite.js';
 function fixture() {
  const m = { id: 'earned-7', type:'tow_recovery', storyTag:'campaign47a:b3:berth', destSectorId:'sector_ceres_belt', status:'active', params:{slateCoreVersion:1}, targetEntityIds:[] };
@@ -10,8 +10,8 @@ function fixture() {
 }
 test('fresh exact body and fixed reachable geometry; legacy untouched; idempotent spawn',()=>{
  const {owner,m,state}=fixture();assert.equal(isSlateCore({...m,params:{}}),false);syncSlateCore(owner,m);syncSlateCore(owner,m);
- assert.equal(state.entityList.length,2);const core=state.entities.get(m.targetEntityIds[0]);assert.equal(core.mass,36);assert.equal(core.physicsBody.mass,36);
- const l=slateCoreLayout();assert.equal(Math.hypot(l.receiver.x-l.staging.x,l.receiver.z-l.staging.z),110);assert.deepEqual(core.pos,l.staging);
+ assert.equal(state.entityList.length,3);const core=state.entities.get(m.targetEntityIds[0]);assert.equal(core.mass,36);assert.equal(core.physicsBody.mass,36);
+ const l=slateCoreLayout();assert.equal(Math.hypot(l.receiver.x-l.staging.x,l.receiver.z-l.staging.z),320);assert.deepEqual(core.pos,l.staging);
 });
 test('only handled authentic live core under arrival speed qualifies; canonical receipt stable',()=>{
  const {owner,m,state}=fixture();syncSlateCore(owner,m);const core=state.entities.get(m.targetEntityIds[0]);core.pos={...slateCoreLayout().receiver};
@@ -19,7 +19,7 @@ test('only handled authentic live core under arrival speed qualifies; canonical 
  core.vel.x=17;assert.equal(slateCoreAtReceiver(owner,m,{...core,data:{}}),false);assert.equal(prepareSlateReceipt(owner,m,'sling_in'),true);
  const receipt=structuredClone(m.params.slateReceipt);syncSlateCore(owner,m);assert.equal(m.status,'completed');assert.equal(core.alive,true);assert.deepEqual(m.params.slateReceipt,receipt);
  const saved=JSON.parse(JSON.stringify(state.missions.slateCoreAftermath));restoreSlateCore(saved);state.entities.clear();state.entityList=[];state.missions.slateCoreAftermath=saved;
- materializeSlateAftermath(owner);materializeSlateAftermath(owner);assert.equal(state.entityList.length,2);assert.deepEqual(saved.params.slateReceipt,receipt);assert.equal(saved.status,'completed');
+ materializeSlateAftermath(owner);materializeSlateAftermath(owner);assert.equal(state.entityList.length,3);assert.deepEqual(saved.params.slateReceipt,receipt);assert.equal(saved.status,'completed');
 });
 test('mid-carry Continue preserves physical state and handling, not runtime ids',()=>{
  const {owner,m,state}=fixture();syncSlateCore(owner,m);const core=state.entities.get(m.targetEntityIds[0]);core.pos.x+=8;core.vel.x=-9;core.hull=120;m.params.slateCore.handled=true;
@@ -47,3 +47,35 @@ test('completed aftermath cannot mint missing ledger; parking preserves fragment
  const fragment=f.owner.helpers.spawnEntity({...core,data:{...core.data,materialFragment:true}});
  parkSlateCore(f.owner,f.m);assert.equal(fragment.alive,true);assert.equal(core.alive,false);
 });
+
+for (const [side, method] of [[-1, 'tow_in'], [1, 'sling_in']]) {
+  test('Slate routes a light hull around the gantry and remembers ' + method + ' at Vesta', async () => {
+    const { missionStoryOps } = await import('../src/systems/missionStoryOps.js');
+    const { shouldSyncPhysicsBodyEntity, isDynamicPhysicsBodyEntity } = await import('../src/core/physicsAuthority.js');
+    const { state, owner, m } = fixture();
+    syncSlateCore(owner, m);
+    const core = state.entities.get(m.targetEntityIds[0]);
+    const drum = state.entityList.find(e => e.data.slateSlot === 'gantry');
+    assert.ok(shouldSyncPhysicsBodyEntity(drum) && !isDynamicPhysicsBodyEntity(drum));
+    const l = slateCoreLayout();
+    assert.ok(l.receiver.x < drum.pos.x && drum.pos.x < core.pos.x);
+    state.entities.set(1, { id: 1, mass: 14, pos: { x: core.pos.x, z: core.pos.z + side * 25 } });
+    state.player.tether = { active: true, targetId: core.id };
+    m.params.slateCore.handled = true;
+    const turn = slateCoreWorksiteFocus(owner, m).pos;
+    assert.ok((turn.z - drum.pos.z) * side > drum.radius + core.radius);
+    core.pos = { ...turn };
+    assert.deepEqual(slateCoreWorksiteFocus(owner, m).pos, l.receiver);
+    if (method === 'sling_in') state.player.tether.active = false;
+    core.pos = { ...l.receiver };
+    core.vel.x = -17;
+    syncSlateCore(owner, m);
+    const receipt = structuredClone(state.missions.slateCoreAftermath.params.slateReceipt);
+    assert.equal(receipt.method, method);
+    const calls = [];
+    const foreman = { id: 'later', params: { bookScene: 'foreman_feud' } };
+    missionStoryOps._onBookContractAccepted.call({ state, bus: { emit(_, p) { calls.push(p); } } }, foreman);
+    assert.match(calls[0].text, side < 0 ? /rode the Line/ : /hands-free/);
+    assert.deepEqual(state.missions.slateCoreAftermath.params.slateReceipt, receipt);
+  });
+}

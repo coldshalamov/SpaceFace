@@ -259,7 +259,7 @@ export const EMBODIED_MISSIONS = Object.freeze([
         stepId: 'delivery',
         type: 'tow_recovery', storyTag: 'campaign47a:b3:berth',
         title: 'Tow the slag core',
-        brief: 'Slate needs the 36t slag core already staged southeast of Ceres Refinery. Recover it locally, then tow or sling it 110 m west to the receiving beacon. At 36t it outweighs a starter hull, so it swings you as much as you swing it: tow it slow. Settle within 70 m below 18 m/s; brake before release, because payment does not stop its drift.',
+        brief: 'Slate staged a 36t slag core southeast of Ceres Refinery. A gantry blocks the straight tow to the beacon 320 m west. Swing wide on either side. Keep the Line or sling it once the core points at the beacon. Get the load within 70 m below 18 m/s. Brake early on a light hull.',
         factionId: 'faction_dmc',
         stationId: 'station_tethys', destStationId: 'station_ceres', destSectorId: 'sector_ceres_belt',
         reward_cr: 1000, collateral_cr: 0, riskTier: 1, minRep: -149, time_limit_s: 0,

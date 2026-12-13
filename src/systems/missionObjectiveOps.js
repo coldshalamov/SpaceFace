@@ -3313,7 +3313,7 @@ export const missionObjectiveOps = {
       if (isSlateCore(m) && m.params.slateCore?.entityId === target.id
           && (p.sourceId === this.state.playerId || p.ownerId === this.state.playerId || p.actorId === this.state.playerId || p.controllerId === this.state.playerId)) {
         m.params.slateCore.handled = true;
-        this._sayStoryLine('Slate: Bring it 110 m west to the receiving beacon. Within 70 m, below 18 m/s. Keep the line or release it clean.', 8);
+        this._sayStoryLine('Slate: West beacon. Give the drum a wide berth. Within 70 m, below 18 m/s. Tow it in or let it fly.', 8);
       }
       if (hasMawReceiving(m) && m.params.mawStuns === 3
           && m.params.mawBodies?.[0]?.entityId === target.id

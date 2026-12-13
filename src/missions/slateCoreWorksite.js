@@ -8,7 +8,8 @@ export function isSlateCore(m) {
     && m.params?.slateCoreVersion === 1;
 }
 export function slateCoreLayout() {
-  return { staging: sectorLocalToGlobalForSector({ x: -670, z: 980 }, SLATE_SECTOR),
+  return { staging: sectorLocalToGlobalForSector({ x: -460, z: 980 }, SLATE_SECTOR),
+    gantry: sectorLocalToGlobalForSector({ x: -600, z: 980 }, SLATE_SECTOR),
     receiver: sectorLocalToGlobalForSector({ x: -780, z: 980 }, SLATE_SECTOR), radius: 70, maxSpeed: 18, mass: 36 };
 }
 const point = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
@@ -30,6 +31,17 @@ export function slateCoreWorksiteFocus(owner, mission) {
   const layout = slateCoreLayout();
   const tether = state.player?.tether;
   if (core && row.handled && tether?.active && tether.targetId === core.id) {
+    // Lead the load around whichever shoulder the pilot has chosen.
+    // Once it clears the drum, keep the receiver as the only destination.
+    if (core.pos.x > layout.gantry.x - 36 && Math.abs(core.pos.z - layout.gantry.z) < 82) {
+      const pilot = state.entities.get(state.playerId);
+      const side = Math.abs(core.pos.z - layout.gantry.z) > 10 ? core.pos.z : pilot?.pos?.z;
+      return {
+        stationId: null, label: 'Slate’s gantry · swing wide',
+        pos: { x: layout.gantry.x, z: layout.gantry.z + (side < layout.gantry.z ? -110 : 110) },
+        reason: 'Keep the core clear of the drum. Tow around either side or let go on the westward swing.',
+      };
+    }
     return {
       stationId: null,
       label: 'Slate receiving beacon',
@@ -102,9 +114,22 @@ export function syncSlateCore(owner, m) {
   }
   const layout = slateCoreLayout();
   const row = m.params.slateCore ||= { pos: layout.staging, vel: { x: 0, z: 0 }, hull: 220, rot: 0, lost: false, handled: false };
-  const matches = (owner.state.entityList || []).filter(e => owned(e, m) && e.alive !== false);
-  let e = matches.find(e => e.id === row.entityId) || matches[0];
-  for (const duplicate of matches) if (duplicate !== e) owner.helpers.removeEntity?.(duplicate.id);
+  // Reconcile all three slots in one pass. On Continue the live IDs
+  // are new, but the saved core pose and the original receiver stay put.
+  let e, beacon, drum;
+  for (const body of owner.state.entityList || []) {
+    if (body.alive === false || body.data?.persistenceOwner !== OWNER || body.data.slateMissionId !== m.id
+        || body.data.materialFragment) continue;
+    if (body.data.slateSlot === 'receiver') beacon = body;
+    else if (body.data.slateSlot === 'gantry') drum = body;
+    else if (owned(body, m)) {
+      if (!e) e = body;
+      else {
+        if (body.id === row.entityId) { owner.helpers.removeEntity?.(e.id); e = body; }
+        else owner.helpers.removeEntity?.(body.id);
+      }
+    }
+  }
   if (!e) e = owner.helpers.spawnEntity?.({ type: 'payload', team: 2, pos: { ...row.pos }, vel: { ...row.vel },
     rot: row.rot, radius: 16, mass: 36, hull: row.hull, hullMax: 220, collides: true, ttl: Infinity,
     homeSectorId: SLATE_SECTOR, physicsBody: { radius: 16, mass: 36, dynamic: true, ccd: true },
@@ -114,12 +139,21 @@ export function syncSlateCore(owner, m) {
       payloadType: 'furnace_ore_pod', scanLabel: 'SLATE — 36t slag core' } });
   if (e) { row.entityId = e.id; m.targetEntityIds = [e.id]; }
   // A non-solid named beacon uses existing payload presentation, never a second cargo lot.
-  const beacon = (owner.state.entityList || []).find(e => e.alive !== false && e.data?.persistenceOwner === OWNER
-    && e.data.slateMissionId === m.id && e.data.slateSlot === 'receiver');
   if (!beacon) owner.helpers.spawnEntity?.({ type: 'payload', team: 2, pos: layout.receiver, vel: { x: 0, z: 0 },
     radius: 8, mass: 1, hull: 1, hullMax: 1, collides: false, ttl: Infinity, homeSectorId: SLATE_SECTOR,
     data: { persistenceOwner: OWNER, slateMissionId: m.id, slateSlot: 'receiver', tetherable: false,
       scanLabel: 'SLATE RECEIVING — within 70 WU, below 18 WU/s' } });
+  const pilot = owner.state.entities.get(owner.state.playerId);
+  if (!drum && Math.hypot(row.pos.x - layout.gantry.x, row.pos.z - layout.gantry.z) > 50
+      && (!pilot?.pos || Math.hypot(pilot.pos.x - layout.gantry.x, pilot.pos.z - layout.gantry.z) > 32 + (pilot.radius || 20))) {
+    owner.helpers.spawnEntity?.({ type: 'fx', team: 2, pos: layout.gantry, vel: { x: 0, z: 0 },
+      radius: 32, mass: 10000, collides: true, ttl: Infinity, homeSectorId: SLATE_SECTOR,
+      physicsBody: { radius: 32, mass: 10000, dynamic: false },
+      flags: { missionPinned: true },
+      data: { persistenceOwner: OWNER, slateMissionId: m.id, slateSlot: 'gantry', missionPinned: true,
+        placeId: 'place_maintenance_gantry', placeTargetRadius: 40, everydaySpaceKit: true,
+        tetherable: false, scanLabel: 'SLATE · cable drum · swing the load wide' } });
+  }
   m.needsTargets = true;
   if (m.status === 'active' && slateCoreAtReceiver(owner, m, e)) {
     const tether = owner.state.player?.tether;
@@ -140,7 +174,7 @@ export function retireSlateCore(owner, m) {
   if (!isSlateCore(m)) return false;
   if (m.status !== 'completed' || !m.params.slateReceipt) {
     for (const e of owner.state.entityList || []) if (e.data?.persistenceOwner === OWNER
-        && e.data.slateMissionId === m.id && e.data.slateSlot === 'receiver') owner.helpers.removeEntity?.(e.id);
+        && e.data.slateMissionId === m.id && (e.data.slateSlot === 'receiver' || e.data.slateSlot === 'gantry')) owner.helpers.removeEntity?.(e.id);
     return false; // Generic cleanup still owns the failed core.
   }
   snapshotSlateCore(owner, m);
@@ -154,7 +188,7 @@ export function parkSlateCore(owner, m) {
   if (!isSlateCore(m)) return false;
   snapshotSlateCore(owner, m);
   for (const e of owner.state.entityList || []) if (owned(e, m) || (e.data?.persistenceOwner === OWNER
-      && e.data.slateMissionId === m.id && e.data.slateSlot === 'receiver' && e.data.materialFragment !== true)) {
+      && e.data.slateMissionId === m.id && (e.data.slateSlot === 'receiver' || e.data.slateSlot === 'gantry') && e.data.materialFragment !== true)) {
     e.alive = false; owner.helpers?.spawnBudget?.releaseEntity?.(e.id);
   }
   if (m.params.slateCore) delete m.params.slateCore.entityId;
