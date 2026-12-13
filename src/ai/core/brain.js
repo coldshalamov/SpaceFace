@@ -262,7 +262,7 @@ export class FighterCast {
       if (!row || row.id !== e.id || row.generation !== e.occupantGeneration || row.ai !== ai
         || row.kind !== kind || row.owner !== owner || row.arch !== role || row.jobId !== d?.jobId
         || row.controller !== d?.counterplayControllerId || row.counter !== ai?.counterplayDoctrineId
-        || row.doctrine !== ai?.combatDoctrineId) {
+        || (row.doctrine !== ai?.combatDoctrineId && (owner !== 'pack' || role.useDoctrine))) {
         if (row) transfer?.(e);
         else if (role?.useDoctrine) transfer?.(e, role);
         if (allowPack && !role && ai?.coreOwned) {
@@ -275,6 +275,9 @@ export class FighterCast {
           jobId: d?.jobId, controller: d?.counterplayControllerId, counter: ai?.counterplayDoctrineId,
           doctrine: ai?.combatDoctrineId, arch: role, slotIndex: -1 };
         this.rows.set(e, row);
+      } else if (row.doctrine !== ai?.combatDoctrineId) {
+        // Last-three pursuit redirects the same pack pilot. Keep its fuse and steering history.
+        row.doctrine = ai?.combatDoctrineId;
       }
       if (this.order[i] !== row || row.formation !== formation || row.cohort !== cohort) {
         row.formation = formation;
