@@ -9,6 +9,7 @@
 // selectors and IDs unchanged, no new DOM.
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
+import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 
 const STYLE_ID = 'orr-crucible-results-style';
 const BONE = '236 230 216';
@@ -423,23 +424,30 @@ export function injectCrucibleResultsLayouts(doc = globalThis.document) {
 // RUN OVER (04_SWARM.md §8): the Swarm death plate. Six lines in one column at the left — Kiln's
 // line, what killed you, the best moment, three big figures (each with its ▲/▼ against your best),
 // the build — then Again (gold, Enter)
-// and the quiet keys; the death dial stands at the right as the still of the blow. SpaceFace
-// Stencil for the title; Archivo for the numerals only; Instrument Sans for every word; Spline
-// Sans Mono in the key cap.
+// and the quiet keys; your hull stands in the empty service lift at the right as the still of the
+// blow. SpaceFace Stencil for the title; Archivo for the numerals only; Instrument Sans for every
+// word; Spline Sans Mono in the key cap.
+//
+// THE LIFT (Codex Astra 12-13; master art/masters/run-over/service-lift.png): a top-down empty
+// service lift on the Pit's deck, the deck's dark left bare for the plate. Its floor between the two
+// hazard plates is art x 1290-1630, y 190-800 of the 1920x1080 picture, centred at 76% across and
+// 46% down. The picture covers the screen anchored at that same point, so the lift's centre sits on
+// it at every aspect, and --lift-s (one art pixel on screen) sizes the side card to that floor.
+export const RUN_OVER_LIFT_SRC = runtimeAssetUrl('assets/ui/generated/run-over/service-lift-x3.webp', import.meta.url);
 const RUN_OVER_STYLE_ID = 'sf-run-over-style';
 const RUN_OVER_SCREEN = 'body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover';
 const RO = `html ${RUN_OVER_SCREEN}`;
 const SHORT_PLATE = `${RO}[data-plate] > .sf-runover__plate`;
 export const RUN_OVER_CSS = `
 ${RO} { display:block !important; padding:0 !important; margin:0 !important; overflow:hidden !important;
-  /* the hall's warm shadow under the plate (set from FOUNDRY_LIGHT at mount; the fallback
-     is the same mixed colour) — the pause surface sits in the Foundry, not over it */
-  background:linear-gradient(90deg, color-mix(in srgb, var(--hall-shadow, #2a190d) 95%, transparent) 0%, color-mix(in srgb, var(--hall-shadow, #2a190d) 90%, transparent) 44%, color-mix(in srgb, var(--hall-shadow, #2a190d) 62%, transparent) 100%) !important;
+  --lift-s:max(calc(100vw / 1920), calc(100vh / 1080));
+  /* the deck's own dark under the picture, so the frame never flashes while the lift decodes */
+  background:rgb(11 22 30) url("${RUN_OVER_LIFT_SRC}") 76% 46% / cover no-repeat !important;
   color:var(--dp-ink, #ffffff); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${RO}::before, ${RO}::after { display:none !important; }
 ${RO} > .sf-runover__plate { position:absolute; left:clamp(24px, 5vw, 96px); top:50%; transform:translateY(-50%);
-  width:min(600px, calc(52vw - 24px)); max-height:calc(100% - 32px); overflow:auto; overscroll-behavior:contain;
+  width:min(620px, calc(54vw - 24px)); max-height:calc(100% - 32px); overflow:auto; overscroll-behavior:contain;
   display:flex; flex-direction:column; scrollbar-width:thin; z-index:2; }
 ${RO} .sf-runover__title { margin:0; font:800 56px/.95 var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif); letter-spacing:.02em;
   /* fh2 stencil run-over: the end-word is cut stencil lettering with the round-title spray
@@ -585,17 +593,27 @@ ${RO} .sf-runover__share .sf-crres__share-note { margin:0 0 8px; font:400 12px/1
 ${RO} .sf-runover__share .sf-crres__share-actions { display:flex; flex-wrap:wrap; gap:4px 10px; margin:4px 0 0; }
 ${RO} .sf-runover__share .sf-crres__share-status { margin:2px 0 0; font:400 12px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif);
   color:rgb(255 255 255 / .66); }
-${RO} > .sf-runover__dial .orr-deathdial__groups { display:none; }
-${RO} .sf-runover__legend { margin:4px 0 0; text-align:center; font:600 12px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif);
-  letter-spacing:0; color:var(--dp-ink-mute, #aeafb4); }
-${RO} > .sf-runover__dial { position:absolute; top:32px; bottom:32px; right:clamp(16px, 4vw, 64px); width:min(40vw, 560px); z-index:1; }
-/* The non-death recap shares the Fatal blow frame and keeps its facts in one column. */
+/* The side card is the lift's floor: the kicker at its head, the hull centred on it, the vitals (a
+   death) or the course strip and picks (any other ending) at its foot. The hull box is 360 art pixels,
+   so even the widest hull (the saucer, 85% of its plan) stays between the lamps, and never taller than
+   the floor the rows leave it. The threat arc (viewBox 240x190 round a 112-unit hull) keeps that scale:
+   it may cross the lamp rails on a side hit, but a death's hull shrinks until the arc's height fits the
+   floor, so a hit from behind never runs through the vitals. */
+${RO} > .sf-runover__impact { display:grid; grid-template-columns:minmax(0, 1fr); grid-template-rows:auto minmax(0, 1fr) auto;
+  grid-template-areas:"head" "stage" "vitals"; gap:14px; min-width:0; box-sizing:border-box; }
+${RO} > .sf-runover__summary { grid-template-rows:auto minmax(0, 1fr) auto auto; grid-template-areas:"head" "stage" "rounds" "detail"; }
 ${RO} .sf-runover__summary .sf-runover__impact-kicker { margin:0; }
-${RO} .sf-runover__summary-body { grid-row:2 / -1; grid-column:1 / -1; display:grid; min-width:0; min-height:0;
-  grid-template-areas:"rounds" "detail"; grid-template-rows:auto auto; align-content:center; gap:12px; }
-${RO} .sf-runover__summary-body.has-plan { grid-template-areas:"stage" "rounds" "detail"; grid-template-rows:minmax(0, 1fr) auto auto;
-  align-content:stretch; }
-${RO} .sf-runover__summary .sf-runover__impact-stage { min-width:0; }
+${RO} .sf-runover__impact-stage { position:relative; min-width:0; min-height:0; container-type:size; display:grid; place-items:center;
+  --hull:min(calc(360 * var(--lift-s)), 100cqh); }
+${RO} .sf-runover__impact-hull { width:var(--hull); height:var(--hull); }
+${RO} .sf-runover__arc-svg { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); z-index:2; overflow:visible;
+  width:calc(var(--hull) * 240 / 112); height:calc(var(--hull) * 190 / 112); }
+@media (min-width:761px) {
+  ${RO} > .sf-runover__impact:not(.sf-runover__summary) .sf-runover__impact-stage { --hull:min(calc(360 * var(--lift-s)), calc(100cqh * 112 / 190)); }
+  ${RO} > .sf-runover__impact { position:absolute; margin:0; padding:8px calc(16 * var(--lift-s));
+    left:calc(76% - 170 * var(--lift-s)); top:calc(46% - 305 * var(--lift-s));
+    width:calc(340 * var(--lift-s)); height:calc(610 * var(--lift-s)); }
+}
 ${RO} .sf-runover__summary-rounds { grid-area:rounds; display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:6px 12px; }
 ${RO} .sf-runover__summary-label { margin:0; color:var(--dp-ink-dim, #b4b5ba); font-size:13px; font-weight:600; }
 ${RO} .sf-runover__summary-pips { grid-column:1 / -1; display:grid; grid-template-columns:repeat(30, minmax(0, 1fr));
@@ -629,7 +647,9 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${RO} .sf-runover__key { display:none; }
   ${RO} .sf-runover__again { flex-basis:100%; }
   ${RO} .sf-runover__quiet { flex:1 1 0; padding:0 12px; }
-  ${RO} > .sf-runover__dial { display:none; }
+  /* a phone keeps its flat ground: the side card follows the plate in the page, the hull small */
+  ${RO} > .sf-runover__impact { margin:0 16px 16px; padding:12px 0; gap:10px; }
+  ${RO} .sf-runover__impact-stage { min-height:108px; --hull:68px; }
 }
 @media (orientation:landscape) and (max-height:600px) {
   ${SHORT_PLATE} { box-sizing:border-box; padding:4px 0; scroll-padding-bottom:60px; }

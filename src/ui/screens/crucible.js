@@ -87,7 +87,7 @@ import { SWARM_CABINET_ATTRACT_TAPE } from '../swarmCabinetAttractTape.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { createDeathDial, initials as deathDialInitials } from '../orrery/deathDial.js';
-import { injectCrucibleResultsLayouts, injectRunOverLayouts } from '../orrery/crucibleResultsLayouts.js';
+import { injectCrucibleResultsLayouts, injectRunOverLayouts, RUN_OVER_LIFT_SRC } from '../orrery/crucibleResultsLayouts.js';
 import { PILOT_BRANCHES, PILOT_EVOLUTIONS } from '../../data/pilotTree.js';
 import {
   buildCodeFor,
@@ -745,6 +745,18 @@ function weeklyDoorCard() {
   };
 }
 
+/** Run Over stands on the service lift; the Swarm door fetches it once, so the first death never
+ *  waits on the picture (boot never pays for it: only a pilot at the Swarm door does). */
+let runOverLiftWarm = null;
+function warmRunOverLift() {
+  if (runOverLiftWarm || typeof Image !== 'function') return;
+  try {
+    runOverLiftWarm = new Image();
+    runOverLiftWarm.decoding = 'async';
+    runOverLiftWarm.src = RUN_OVER_LIFT_SRC;
+  } catch { /* decoration */ }
+}
+
 export const crucibleScreen = {
   id: 'crucible',
 
@@ -755,6 +767,7 @@ export const crucibleScreen = {
 
   mount(rootEl, ctx) {
     this._embarkSpecActive = false;
+    warmRunOverLift();
     const door = this;
     let enterButton = null;
     let preparation = null;
@@ -5210,8 +5223,9 @@ function runOverRound(result) {
   return Math.max(Number(result && result.deepestWave) || 0, Number(result && result.wave) || 0);
 }
 
-/** The ship picture, the course strip and the picks. The hull and its gun are the plate's build
- *  line, said once there; the card never names them again. */
+/** The ship picture, the course strip and the picks: the hull stands in the service lift, the strip and
+ *  the picks at the lift's foot. The hull and its gun are the plate's build line, said once there; the
+ *  card never names them again. */
 function buildRunOverSummaryCard(result, hullId) {
   const card = el('aside', 'sf-runover__impact sf-runover__summary');
   card.setAttribute('aria-label', 'Your run');
@@ -5219,7 +5233,6 @@ function buildRunOverSummaryCard(result, hullId) {
   head.appendChild(el('h2', 'sf-runover__impact-kicker', 'Your run'));
   card.appendChild(head);
 
-  const body = el('div', 'sf-runover__summary-body');
   const stage = el('div', 'sf-runover__impact-stage');
   const jig = hullPosterUrl(hullId, 'jig');
   const poster = hullPosterUrl(hullId, 'top') || jig;
@@ -5237,10 +5250,7 @@ function buildRunOverSummaryCard(result, hullId) {
     });
     stage.appendChild(view);
   }
-  if (stage.children.length) {
-    body.classList.add('has-plan');
-    body.appendChild(stage);
-  }
+  if (stage.children.length) card.appendChild(stage);
 
   // The course strip: the thirty rounds as pips, the ones this run flew lit. The round itself is the
   // plate's big figure, so the card never writes it a second time.
@@ -5257,7 +5267,7 @@ function buildRunOverSummaryCard(result, hullId) {
     pips.appendChild(pip);
   }
   rounds.appendChild(pips);
-  body.appendChild(rounds);
+  card.appendChild(rounds);
 
   const detail = el('div', 'sf-runover__summary-detail');
   const picks = buildSteps(Array.isArray(result.picks) ? result.picks.filter(isRunBuildPick) : []).slice(0, 6);
@@ -5270,8 +5280,7 @@ function buildRunOverSummaryCard(result, hullId) {
   if (result.rematch?.prior && typeof result.rematch.line === 'string' && result.rematch.line.trim()) {
     detail.appendChild(el('p', 'sf-runover__summary-rematch', result.rematch.line));
   }
-  if (detail.children.length) body.appendChild(detail);
-  card.appendChild(body);
+  if (detail.children.length) card.appendChild(detail);
   return card;
 }
 

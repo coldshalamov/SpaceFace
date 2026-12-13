@@ -1472,48 +1472,9 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   flex: 1 1 auto;
 }
 
-/* The plate and the ship share one row: the plate on the left, the ship on the right on the
-   world itself — no card, no well. The pair is centred as one block. */
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover {
-  display: grid !important;
-  grid-template-columns: auto minmax(0, 460px);
-  grid-template-rows: minmax(0, auto);
-  grid-template-areas: none !important;
-  justify-content: center;
-  align-content: center;
-  align-items: stretch;
-  column-gap: 40px;
-  row-gap: 0 !important;
-  box-sizing: border-box;
-  padding: 20px clamp(24px, 5vw, 96px) !important;
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__plate {
-  grid-area: 1 / 1;
-  position: relative;
-  left: auto;
-  top: auto;
-  transform: none;
-  min-height: 0;
-  width: min(620px, calc(54vw - 24px));
-  max-height: 100%;
-  justify-content: safe center;
-}
+/* The ship stands in the service lift on the right with no card around it; where the plate and the lift
+   sit, and how big the hull is in the lift, is RUN_OVER_CSS (crucibleResultsLayouts.js). */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__impact {
-  grid-area: 1 / 2;
-  position: relative;
-  left: auto;
-  top: auto;
-  transform: none;
-  align-self: stretch;
-  min-width: 0;
-  min-height: 0;
-  padding: 8px 0;
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: "head" "stage" "vitals";
-  gap: 14px;
   background: none;
   border: 0;
   border-radius: 0;
@@ -1526,9 +1487,10 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-head {
   grid-area: head;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 4px 10px;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-kicker {
   font: 700 12px/1.2 var(--ro-read);
@@ -1549,35 +1511,16 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-stage {
   grid-area: stage;
-  position: relative;
-  min-height: 190px;
-  container-type: size;
-  display: grid;
-  place-items: center;
   background: none;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  overflow: hidden;
 }
-/* Give the hull and incoming arc one center and scale. Use the shorter side
-   of the stage so even a hit from port or starboard fits inside the frame. */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-hull {
-  width: calc(112cqmin * 100 / 190);
-  height: calc(112cqmin * 100 / 190);
   object-fit: contain;
   display: block;
   z-index: 1;
   filter: drop-shadow(0 12px 26px rgb(0 0 0 / .75));
-}
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__arc-svg {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: calc(240cqmin * 100 / 190);
-  height: 100cqmin;
-  z-index: 2;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vitals {
   grid-area: vitals;
@@ -1592,9 +1535,10 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 4px;
+  gap: 2px 4px;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-word {
   font: 700 12px/1 var(--ro-read);
@@ -1625,12 +1569,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   border-radius: 0;
   background: var(--ro-bone);
 }
-html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact .sf-runover__legend {
-  margin: 0;
-  text-align: left;
-  font: 500 12px/1.35 var(--ro-read);
-  color: var(--dp-ink-mute, #b0aea6);
-}
 
 @media (max-height: 700px) and (min-width: 761px) {
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__plate {
@@ -1656,17 +1594,10 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__again {
     height: 56px;
   }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-stage {
-    min-height: 156px;
-  }
 }
 
 @media (max-width: 760px) {
-  /* One column again: the plate over the ship, the page scrolling as one. */
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover {
-    display: block !important;
-    padding: 0 !important;
-  }
+  /* One column: the plate over the ship, the page scrolling as one. */
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__plate {
     width: auto;
     padding: 18px 16px 0;
@@ -1709,21 +1640,6 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover:not([data-plate="win"]) .sf-runover__quiet,
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover[data-plate="win"] .sf-runover__quiet {
     font-size: 15px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover > .sf-runover__impact {
-    position: static;
-    transform: none;
-    width: auto;
-    margin: 0 16px 16px;
-    padding: 12px 0;
-    gap: 10px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-stage {
-    min-height: 108px;
-  }
-  html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__impact-hull {
-    width: 68px;
-    height: 68px;
   }
 }
 
