@@ -1252,11 +1252,14 @@ test('actual retro heat changes retire stale retained material copies before the
   assert.equal(material.version, initialVersion, 'live heat is a uniform change, not a shader recompile');
   const after = await controller.sync(root);
   assert.equal(after.status, 'active', 'unchanged retro materials can retain their batching');
-  assert.equal(after.instances, 8, 'the two now-mutable iris sources stay direct');
+  const retained = [];
+  controller.visitActiveSources(source => retained.push(source.name));
+  assert.deepEqual(retained.sort(), ['Retro_Opaque_Port', 'Retro_Opaque_Starboard', 'Retro_Throat_Port', 'Retro_Throat_Starboard']);
+  assert.equal(after.instances, retained.length, 'the two now-mutable iris sources stay direct');
   assert.equal(iris.layers.mask, 1, 'the authored source returns to the normal draw path');
   assert.equal(iris.geometry, geometry); assert.equal(iris.material, material);
   assert.equal(material.emissiveIntensity, 1.1, 'rollback preserves the live owner value');
-  assert.equal(scene.children.filter(node => node.isBatchedMesh).length, 4);
+  assert.equal(scene.children.filter(node => node.isBatchedMesh).length, 2);
   material.emissiveIntensity += 1;
   const next = await controller.sync(root);
   assert.equal(next.activations, after.activations, 'another heat tick never re-admits the mutable iris');

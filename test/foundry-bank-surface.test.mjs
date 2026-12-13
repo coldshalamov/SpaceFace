@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createVisualFactory } from '../src/render/visualFactory.js';
-import { planRigidOpaqueBatchSpecimenGroups, mintRigidOpaqueBatchSpecimen } from '../src/render/rigidOpaqueBatch.js';
+import { createRetainedRigidOpaqueBatchController } from '../src/render/rigidOpaqueBatch.js';
 
 function bank(id) {
   return { id, type: 'station', radius: Math.hypot(48, 16.9),
@@ -103,22 +103,28 @@ test('warm steel panels and end mark remain flush, with a real inset chamfer abo
   assert.deepEqual([...walls].sort(), ['+x', '+z', '-x', '-z'], 'all four planar walls reach the flight plane');
 });
 
-test('retained batch admission preserves vertex colors for the shared steel surface', () => {
+test('retained batch admission preserves vertex colors for the shared steel surface', async () => {
   const factory = createVisualFactory();
   const roots = [factory.build(bank(5)), factory.build(bank(6))];
-  const plan = planRigidOpaqueBatchSpecimenGroups(roots);
-  assert.equal(plan.groups.length, 1);
-  const specimen = mintRigidOpaqueBatchSpecimen(plan.groups[0]);
-  assert.ok(specimen);
+  const scene = new THREE.Scene();
+  scene.add(...roots);
+  scene.updateMatrixWorld(true);
+  const controller = createRetainedRigidOpaqueBatchController({ scene, prepare: async () => true });
   try {
-    assert.equal(specimen.material.vertexColors, true);
-    const source = meshes(roots[0])[0].geometry.getAttribute('color');
-    const retained = specimen.geometry.getAttribute('color');
+    assert.equal((await controller.request(roots)).status, 'active');
+    const original = meshes(roots[0])[0];
+    const source = original.geometry.getAttribute('color');
+    let retained;
+    controller.visitActiveSources((surface, batch) => {
+      if (surface !== original) return;
+      assert.equal(batch.material.vertexColors, true);
+      retained = batch.geometry.getAttribute('color');
+    });
     assert.ok(retained);
     for (let i = 0; i < source.count; i++) {
       near(retained.getX(i), source.getX(i));
       near(retained.getY(i), source.getY(i));
       near(retained.getZ(i), source.getZ(i));
     }
-  } finally { specimen.dispose(); specimen.material.dispose(); }
+  } finally { controller.dispose(); }
 });

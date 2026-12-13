@@ -10343,7 +10343,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   const compileStartedAtMs = monotonicNow();
   // This renderer port includes compile, residency and exact-target work, not just driver links.
   reportAuthoredPipelinePhase(phaseObserver, 'renderer-compile-chain');
-  let pipelines;
+  let pipelines = { skipped: true };
   try {
     pipelines = typeof preparePipelines === 'function'
       ? await waitForAuthoredGpuSettlement(preparePipelines(root), options)
@@ -10351,7 +10351,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   } finally {
     settleCanonicalProgramSpecimens(root, programSpecimenMount);
     settlePackagePoolCandidateInstancedTwins(root, poolCandidateTwinMount);
-    settleRigidOpaqueBatchSpecimenTwins(root, batchTwinMount);
+    settleRigidOpaqueBatchSpecimenTwins(root, batchTwinMount, pipelines);
   }
   const compileMs = Math.max(0, monotonicNow() - compileStartedAtMs);
   assertAuthoredVisualPreparationActive(options, 'after-pipeline-compile');

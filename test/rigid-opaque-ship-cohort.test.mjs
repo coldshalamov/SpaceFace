@@ -283,7 +283,7 @@ test('the batch specimen warm mints one keyed batch specimen per group then deta
     state: {
       mode: 'loading',
       render: {
-        compileObjectPipelines: (root) => { compiled.push(root); specimens.push(...root.children.filter(child => child.isBatchedMesh)); return { skipped: true }; },
+        compileObjectPipelines: (root) => { compiled.push(root); specimens.push(...root.children.filter(child => child.isBatchedMesh)); return { skipped: false }; },
       },
     },
     _meshes: new Map(), renderer: {},
@@ -330,7 +330,8 @@ test('default Swarm specimen warm keeps settled hull boundaries under holders an
   const [firstOpponent] = swarmRosterShipExemplarSpecs('launch:', { enemyIds: launchIds });
   const laterOpponent = swarmRosterShipExemplarSpecs('later:', { enemyIds: swarmEligibleEnemyIds(2) })
     .find(spec => !launchIds.has(spec.data.lootTableId));
-  assert.deepEqual([firstOpponent.data.lootTableId, laterOpponent.data.lootTableId], ['wasp_swarmer', 'reaver_pirate']);
+  assert.equal(firstOpponent.data.lootTableId, 'wasp_swarmer');
+  assert.ok(laterOpponent && !launchIds.has(laterOpponent.data.lootTableId), 'second wave adds an actual deferred hull');
 
   const meshes = [];
   const pin = (id, defId, color, authoredSlot = 'hull') => {

@@ -1949,14 +1949,12 @@ export function planRigidOpaqueBatchSpecimenGroups(roots, options = {}) {
  */
 export function mintRigidOpaqueBatchSpecimen(group) {
   const source = group && group.surfaces && group.surfaces[0];
-  if (!source || !source.geometry || !source.material) return null;
-  const counts = geometryCounts(source.geometry);
-  if (!counts) return null;
+  if (!source?.material || !geometryWithinBatchLimits(source.geometry)) return null;
   const material = copyMaterialForBatch(source.material);
   if (!material) return null;
   let mesh;
   try {
-    mesh = new THREE.BatchedMesh(1, Math.max(1, counts.vertices), Math.max(1, counts.indices), material);
+    mesh = new THREE.BatchedMesh(1, 3, 3, material);
   } catch (_) {
     if (material !== source.material) material.dispose?.();
     return null;
@@ -1971,7 +1969,15 @@ export function mintRigidOpaqueBatchSpecimen(group) {
   mesh.visible = false;
   mesh.userData.spacefaceRigidOpaqueBatchSpecimen = true;
   try {
-    const geometryId = mesh.addGeometry(source.geometry);
+    // Only the layout selects the shader. A degenerate triangle exercises the
+    // same BatchedMesh paths without copying, uploading or pinning a second hull.
+    const layout = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(source.geometry.attributes)) {
+      const values = new attr.array.constructor(3 * attr.itemSize);
+      layout.setAttribute(name, new THREE.BufferAttribute(values, attr.itemSize, attr.normalized));
+    }
+    if (source.geometry.index) layout.setIndex([0, 1, 2]);
+    const geometryId = mesh.addGeometry(layout);
     const instanceId = mesh.addInstance(geometryId);
     _localMatrix.identity();
     mesh.setMatrixAt(instanceId, _localMatrix);
@@ -1992,12 +1998,14 @@ export function mintRigidOpaqueBatchSpecimen(group) {
 // variant links once per session — not once per admission (which on a busy route turned the
 // cook's compile lane into the bottleneck and missed the startup readiness deadline). A
 // WebGL context loss invalidates every linked program, so the registry clears with it.
-const warmedRigidOpaqueBatchKeys = new Set();
+// Reserve a family while its compile runs. A retired device or a failed
+// admission must never cover or evict a replacement on the current device.
+const warmedRigidOpaqueBatchKeys = new Map();
 export function isRigidOpaqueBatchProgramWarmed(key) {
   return key != null && warmedRigidOpaqueBatchKeys.has(key);
 }
 export function noteRigidOpaqueBatchProgramWarmed(key) {
-  if (key != null) warmedRigidOpaqueBatchKeys.add(key);
+  if (key != null) warmedRigidOpaqueBatchKeys.set(key, null);
 }
 export function clearRigidOpaqueBatchWarmedKeys() {
   warmedRigidOpaqueBatchKeys.clear();
@@ -2042,9 +2050,15 @@ export function retainedRigidOpaqueBatchSpecimenMaterialCount() {
  */
 export function mountRigidOpaqueBatchSpecimenTwins(root, options = {}) {
   if (!root || typeof root.traverse !== 'function' || typeof root.add !== 'function') return null;
+  const holder = buildRigidOpaqueBatchSpecimens([root], options);
+  if (holder) root.add(holder);
+  return holder;
+}
+
+export function buildRigidOpaqueBatchSpecimens(roots, options = {}) {
   let plan;
   try {
-    plan = planRigidOpaqueBatchSpecimenGroups([root], {
+    plan = planRigidOpaqueBatchSpecimenGroups(roots, {
       getTags: options.getTags,
       // Superset coverage like the cook-time sweep: the live cohort admits transform-only
       // motion-group leaves under attestation, so the twin plan treats every leaf as
@@ -2066,15 +2080,14 @@ export function mountRigidOpaqueBatchSpecimenTwins(root, options = {}) {
     const twin = mintRigidOpaqueBatchSpecimen(group);
     if (twin) {
       holder.add(twin);
-      noteRigidOpaqueBatchProgramWarmed(group.key);
+      twin.userData.batchWarmKey = group.key;
+      warmedRigidOpaqueBatchKeys.set(group.key, twin);
     }
   }
-  if (holder.children.length === 0) return null;
-  root.add(holder);
-  return holder;
+  return holder.children.length ? holder : null;
 }
 
-export function settleRigidOpaqueBatchSpecimenTwins(root, holder) {
+export function settleRigidOpaqueBatchSpecimenTwins(root, holder, result) {
   if (!holder) return;
   try {
     if (holder.parent === root) root.remove(holder);
@@ -2089,8 +2102,16 @@ export function settleRigidOpaqueBatchSpecimenTwins(root, holder) {
     twin.visible = false;
     try { twin.dispose?.(); } catch (_) { /* best effort */ }
     const material = twin.material;
-    if (material && !retainRigidOpaqueBatchSpecimenMaterial(material)
-        && typeof material.dispose === 'function') {
+    const key = twin.userData.batchWarmKey;
+    if (warmedRigidOpaqueBatchKeys.get(key) === twin) {
+      if (!result?.skipped && !result?.contextLost && !result?.incomplete && !result?.readinessTimedOut
+          && !result?.cancelled && retainRigidOpaqueBatchSpecimenMaterial(material)) {
+        noteRigidOpaqueBatchProgramWarmed(key);
+        continue;
+      }
+      warmedRigidOpaqueBatchKeys.delete(key);
+    }
+    if (typeof material?.dispose === 'function') {
       try { material.dispose(); } catch (_) { /* best effort */ }
     }
   }

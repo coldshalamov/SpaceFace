@@ -548,7 +548,7 @@ import {
   planarRangeWU,
   survivalDefersArenaDressingJob,
 } from './authoredUpgradePolicy.js';
-import { createRetainedRigidOpaqueBatchController, mintRigidOpaqueBatchSpecimen, planRigidOpaqueBatchSpecimenGroups, isRigidOpaqueBatchProgramWarmed, noteRigidOpaqueBatchProgramWarmed, clearRigidOpaqueBatchWarmedKeys, settleRigidOpaqueBatchSpecimenTwins, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
+import { createRetainedRigidOpaqueBatchController, buildRigidOpaqueBatchSpecimens, clearRigidOpaqueBatchWarmedKeys, settleRigidOpaqueBatchSpecimenTwins, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import {
   scheduleRealtimeShadowRefresh,
   shouldRefreshRealtimeShadowMap,
@@ -30251,44 +30251,23 @@ export const render = {
       if (!stillLive()) return;
       releaseExemplarTint = foundrySet.tintExemplars(specimenRoots);
     }
-    let plan = null;
-    const specimens = [];
+    let warmRoot;
     try {
-      try {
-        plan = planRigidOpaqueBatchSpecimenGroups(specimenRoots, {
-          // Exemplar leaves have no live cohort membership; treating every candidate as
-          // transform-only widens the specimen set to a superset of the live cohort's —
-          // the structural hook/motion/geometry battery still rejects unsafe surfaces.
-          isTransformOnlySource: () => true,
-        });
-      } catch (_) { return; }
-      if (!plan || !Array.isArray(plan.groups) || plan.groups.length === 0) return;
-      for (const group of plan.groups) {
-        // Shared with per-admission twins: a key warmed by either path needs no second mint.
-        if (!group || isRigidOpaqueBatchProgramWarmed(group.key)) continue;
-        if (!stillLive()) return;
-        const mesh = mintRigidOpaqueBatchSpecimen(group);
-        if (mesh) {
-          specimens.push(mesh);
-          noteRigidOpaqueBatchProgramWarmed(group.key);
-        }
-      }
+      warmRoot = buildRigidOpaqueBatchSpecimens(specimenRoots);
     } finally {
-      // The specimens hold their own cloned materials; the exemplars get theirs back.
       try { releaseExemplarTint?.(); } catch (_) { /* best effort */ }
     }
-    if (specimens.length === 0 || !stillLive()) return;
-    const warmRoot = new THREE.Group();
+    if (!warmRoot) return;
     warmRoot.name = 'SF_RigidOpaqueBatchSpecimenWarm';
     warmRoot.visible = false;
-    for (const mesh of specimens) warmRoot.add(mesh);
+    let result = { skipped: true };
     if (mountToScene) {
       liveScene.add(warmRoot);
       this._noteShadowMeshAdded?.(warmRoot);
     }
     try {
       try {
-        await Promise.resolve(compile.call(state.render, warmRoot, {
+        result = await Promise.resolve(compile.call(state.render, warmRoot, {
           explicit: true,
           joinOutstanding: true,
           openingRequired: state.mode === 'loading',
@@ -30321,7 +30300,7 @@ export const render = {
       try {
         if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
         this._noteShadowMeshRemoved?.(warmRoot);
-        settleRigidOpaqueBatchSpecimenTwins(liveScene, warmRoot);
+        settleRigidOpaqueBatchSpecimenTwins(liveScene, warmRoot, stillLive() ? result : { skipped: true });
       } catch (_) { /* best effort */ }
     }
   },
