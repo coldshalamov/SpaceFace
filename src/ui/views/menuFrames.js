@@ -69,7 +69,8 @@ export function createTitleFrame(root) {
   stage.setAttribute('aria-label', 'Main menu');
   body.appendChild(stage);
 
-  // The punk smiley, sprayed on the hull panel behind the words (top right, clear of the wordmark and the doors).
+  // The title's one punk smiley, sprayed on the hangar shutter behind the words (top right, clear of the
+  // wordmark and the bay doors). The doors sheet's plate only hangs the boot-stage line under it.
   const tag = createBrandMark(root.ownerDocument || document, 'title');
   for (const node of [backdrop, veil, tag, head, body]) root.appendChild(node);
   return { backdrop, title: head, stage, status };

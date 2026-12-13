@@ -9,8 +9,13 @@
 // and dresses each door button with `.of-door__art/__kicker/__name/__line/__go` spans; a door that steps
 // down into the small row (New Game with a save) carries `of-title-row-item` and shows `.of-door__plain`.
 //
-// Type: Archivo (display) for the two door names only; Instrument Sans (read) for every other word.
-// Grid: 4 px steps; doors pad 20/24; one radius (4 px). Motion: 160 ms ease-out, none under reduced motion.
+// The look (fh2-x-title-and-run-over): the doors are freight-bay doors in a hangar wall. Each is a lit
+// threshold — the mode's picture in a printed dark frame, a lamp bar over it and a hazard sill under it —
+// with the door's name in the stencil below. The awake door's threshold lights up and its name gets a
+// sprayed amber swipe. LOAD / SETTINGS / HELP are plain stencil words. Field Hardware tokens only: lamp
+// amber, bone ink, flat printed fields, lit edges; no glass, no rounded cards, no key chips.
+// Type: SpaceFace Stencil for the hero words (door names, the row); Instrument Sans for every other word.
+// Motion: 160 ms ease-out, none under reduced motion.
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
@@ -19,10 +24,13 @@ const asset = (path) => {
 };
 const ADVENTURE_IMG = asset('assets/ui/generated/stations/station_helios.webp');
 const SWARM_IMG = asset('assets/ui/kit/assets/tiles/tile.mode.swarm@2x.png');
-/* The title plate tag: the white spray smiley (assets/brand/punk-smiley-spray-white.png), sized and
-   seated by the plate layer below — referenced here, never edited from this file. */
-const PLATE_IMG = asset('assets/brand/punk-smiley-spray-white.png');
-export const TITLE_PLATE_IMG_HREF = PLATE_IMG;
+/* The spray swipe behind the awake door's name: one brush stroke, ragged at both ends, used as a mask
+   over the lamp amber (produced art at the size it is shown; the colour stays a token). */
+const SWIPE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80" preserveAspectRatio="none">'
+  + '<path d="M10 20 C60 12 120 17 170 11 S270 6 312 12 L304 20 316 27 302 33 318 41 300 48 314 56 298 63'
+  + ' C240 70 170 66 110 72 S40 76 6 70 L16 62 2 55 14 47 4 40 18 33 6 26 Z"/>'
+  + '<path d="M40 8 L120 6 112 10 44 12 Z M200 72 L280 69 276 74 206 76 Z"/></svg>';
+export const TITLE_SWIPE_MASK = `url("data:image/svg+xml,${encodeURIComponent(SWIPE_SVG)}")`;
 const STYLE_ID = 'sf-orrery-title-doors-layouts';
 const T = 'html body #screens .of-title.orr-title--doors';
 const BONE = '236 230 216';
@@ -33,6 +41,9 @@ const GOLD = 'var(--dp-hand, #f2b950)';
 const GUTTER = 'var(--dp-margin, 48px)';
 const READ = "var(--dp-face-read, 'Instrument Sans'), system-ui, sans-serif";
 const DISPLAY = "var(--dp-face-display, 'Archivo'), system-ui, sans-serif";
+const STENCIL = `var(--dp-face-stencil, "SpaceFace Stencil", ${DISPLAY})`;
+const INK = 'var(--dp-ink, #e8e2d4)';
+const WALL = '#0d0e11';
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
 const LIST = `${T} .of-title-actions > ul.dp-lit:not(.of-title-aside)`;
 const DOOR_LI = `${LIST} > li.of-title-door`;
@@ -86,187 +97,155 @@ ${ROW_LI} { order:2; flex:0 0 auto !important; }
 ${T}[data-k-stage]:not([data-attract="live"]) .k-world--plate { opacity:1 !important; }
 
 /* ── THE PLATE LAYER ─────────────────────────────────────────────────────────────────────────── */
-/* A 2D layer over the authored backdrop (CSS only: no GL, no canvas, no module beyond this sheet):
-   the white spray-smiley tag top right, clear of the wordmark (top left) and the doors (lower left),
-   over a slow-drifting star sheet. It is decoration the menu never waits on — pointer events pass
-   through it, so a press can never land on the layer instead of a door. The stage line under the tag
-   is empty (and hidden) until titleEntry.js wires the live boot-stage ledger's label into it after
-   Launch; the plate itself always stands. */
+/* The title's one spray smiley is the frame's own tag (createBrandMark 'title', menuFrames.js; sized
+   and seated by styles/brand-mark.css). The plate layer only carries the stage line under it: empty
+   (and hidden) until titleEntry.js wires the live boot-stage ledger's label into it after Launch.
+   Pointer events pass through it, so a press can never land on the layer instead of a door. */
 ${T} .sf-title-plate {
-  position:absolute; top:6vh; right:max(${GUTTER}, 5vw); z-index:1;
-  width:clamp(230px, 27vw, 380px); display:flex; flex-direction:column; align-items:center;
+  position:absolute; top:calc(3vh + min(40vh, 30vw) + 8px); right:6vw; z-index:1;
+  width:min(40vh, 30vw); display:flex; flex-direction:column; align-items:center;
   pointer-events:none; user-select:none; }
-${T} .sf-title-plate__stars {
-  position:absolute; inset:-22% -34%; overflow:hidden; pointer-events:none; opacity:.85;
-  background:
-    radial-gradient(1.5px 1.5px at 14% 18%, rgb(255 255 255 / .8) 50%, transparent 52%),
-    radial-gradient(1px 1px at 30% 8%, rgb(255 255 255 / .55) 50%, transparent 52%),
-    radial-gradient(2px 2px at 46% 26%, rgb(255 255 255 / .65) 50%, transparent 52%),
-    radial-gradient(1px 1px at 58% 12%, rgb(255 255 255 / .5) 50%, transparent 52%),
-    radial-gradient(1.5px 1.5px at 70% 32%, rgb(255 255 255 / .7) 50%, transparent 52%),
-    radial-gradient(1px 1px at 84% 16%, rgb(255 255 255 / .55) 50%, transparent 52%),
-    radial-gradient(1.5px 1.5px at 22% 52%, rgb(255 255 255 / .5) 50%, transparent 52%),
-    radial-gradient(1px 1px at 66% 58%, rgb(255 255 255 / .45) 50%, transparent 52%),
-    radial-gradient(1.5px 1.5px at 88% 70%, rgb(255 255 255 / .5) 50%, transparent 52%),
-    radial-gradient(1px 1px at 38% 82%, rgb(255 255 255 / .4) 50%, transparent 52%);
-  animation:sf-title-plate-drift 26s ease-in-out infinite alternate; }
-@keyframes sf-title-plate-drift {
-  from { transform:translate3d(-1.6%, -.6%, 0); }
-  to { transform:translate3d(1.6%, 1%, 0); } }
-${T} .sf-title-plate__art {
-  display:block; width:100%; aspect-ratio:1/1; pointer-events:none;
-  background:url("${PLATE_IMG}") center / contain no-repeat;
-  /* screen blend keeps the white spray white over the dusk plate and lets the transparency stay clear */
-  mix-blend-mode:screen; opacity:.92; transform:rotate(-5deg);
-  filter:drop-shadow(0 8px 24px rgb(0 0 0 / .45)); }
 ${T} .sf-title-plate__stage {
-  margin:12px 0 0; max-width:34ch; text-align:center;
+  margin:0; max-width:34ch; text-align:center;
   font:600 13px/1.4 ${READ}; letter-spacing:.04em; color:rgb(${BONE} / .9); text-shadow:var(--dp-fin-ink-drop); }
 ${T} .sf-title-plate__stage[hidden] { display:none !important; }
-/* one tag on this title: the plate above replaces the faint ghost mark the frame sprayed behind it */
-${T} > .sf-mark--title { display:none !important; }
 
 /* the mark is flat at rest, as on the first-run prompt: the band of light that crossed it every eleven
    seconds was a sheen of the kind this pass took off the keys (frontend pass, 2026-11-26) */
 ${T} .dp-logotype::after { display:none !important; content:none !important; }
 
 /* ── THE DOORS ─────────────────────────────────────────────────────────────────────────────── */
-/* A door is a card: its picture fills the top at full colour, and the words stand on a flat caption
-   block underneath. A dark gradient used to be washed over the whole picture so the type could sit on
-   it, which turned both pictures muddy; with the type on its own block neither needs one. */
+/* A door is a freight-bay door in the hangar wall: its threshold (the picture) fills the top in a printed
+   dark frame, and the words stand on the wall under it. The button is a column; the threshold takes what
+   the words leave. */
 ${DOOR} {
-  position:relative !important; isolation:isolate; overflow:hidden !important; container-type:inline-size;
-  display:flex !important; flex-direction:column !important; justify-content:safe flex-end !important; align-items:flex-start !important;
-  /* the kit's lit item gaps its stacked lines by 16px; the caption sets its own spacing, or it runs
-     32px taller than its margins and the name climbs into the picture */
+  position:relative !important; isolation:isolate; overflow:visible !important; container-type:inline-size;
+  display:flex !important; flex-direction:column !important; justify-content:flex-end !important; align-items:flex-start !important;
   gap:0 !important;
   width:100% !important; height:clamp(300px, 50vh, 520px) !important; min-height:0 !important;
-  margin:0 !important; padding:0 clamp(18px, 1.6vw, 28px) clamp(18px, 2.4vh, 26px) !important; box-sizing:border-box;
+  margin:0 !important; padding:0 0 2px !important; box-sizing:border-box;
   text-align:left !important; white-space:normal !important; cursor:pointer;
   pointer-events:auto !important; touch-action:manipulation; user-select:none;
-  /* the finish (shared --dp-fin-* vocabulary): a raised plate — a faint top-lit sheen on the caption
-     block, a crisp dark bevel round the card and one static lift shadow onto the picture behind it */
-  color:#f4f5f7 !important; background:var(--dp-fin-sheen), #141416 !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:10px !important; outline:none !important;
-  box-shadow:var(--dp-fin-plate) !important; text-shadow:none !important;
+  color:${INK} !important; background:none !important;
+  border:0 !important; border-radius:0 !important; outline:none !important;
+  box-shadow:none !important; text-shadow:var(--dp-fin-ink-drop) !important;
   font:inherit !important; letter-spacing:0 !important; text-transform:none !important;
   font-synthesis:none; font-variant-numeric:tabular-nums;
   transform:none !important; opacity:1 !important;
-  transition:border-color .16s ${EASE}, transform var(--dp-d-pop, .18s) ${EASE} !important; }
+  transition:transform var(--dp-d-pop, .18s) ${EASE} !important; }
 ${DOOR} > * { pointer-events:none !important; user-select:none; }
 ${DOOR}::before, ${DOOR}::after { display:none !important; content:none !important; }
-/* the picture is a clipped frame (the art span) around a painted plate (its ::before), so the awake zoom
-   stays inside the frame: a scaled frame used to widen the door's scroll box by ~7px, which read as a
-   horizontal clip to the layout checks */
-${DOOR} > .of-door__art { position:absolute; left:0; right:0; top:0; bottom:0; height:auto; z-index:-1; pointer-events:none; overflow:hidden;
-  border-radius:10px; }
+/* THE THRESHOLD: the picture (::before, overscanned for the pointer parallax) under the door's printed
+   frame (::after): dark jambs and lintel with a bone hairline inside them, the lamp bar over the opening
+   and its light falling in, and the hazard sill along the floor. */
+${DOOR} > .of-door__art {
+  position:relative; order:0; flex:1 1 auto; align-self:stretch; min-height:0; margin:0 0 14px;
+  overflow:hidden; border-radius:0; background:#07080a; pointer-events:none; }
 ${DOOR} > .of-door__art::before {
   content:""; position:absolute; inset:0;
   background:var(--door-img) var(--door-img-pos, center) / cover no-repeat;
-  /* overscan 6% so the parallax never shows an edge; --px/--py are the pointer's place on the card (-1..1) */
+  /* a door at rest is a dim threshold; the awake one is lit (below) */
+  filter:brightness(.58) saturate(.78);
   transform:translate(calc(var(--px, 0) * -7px), calc(var(--py, 0) * -5px)) scale(1.06); transform-origin:50% 50%;
-  transition:transform .4s ${EASE}; }
-/* the picture is seated in the card: a lit rim along its top edge and a dark seam where it meets the
-   caption block, so the two read as one machined part rather than a photo laid on a rectangle */
+  transition:transform .4s ${EASE}, filter .2s ${EASE}; }
 ${DOOR} > .of-door__art::after {
-  content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
-  box-shadow:inset 0 1px 0 var(--dp-fin-hair-hi), inset 0 -1px 0 rgb(0 0 0 / .6), inset 0 -18px 18px -14px rgb(0 0 0 / .45); }
-/* a bottom scrim under each door's picture: the card heading below it never reads over bright art */
-${DOOR} > .of-door__art::after { background:linear-gradient(to top, rgb(10 10 12 / .97) 0%, rgb(10 10 12 / .9) 44%, rgb(10 10 12 / .5) 68%, rgb(10 10 12 / 0) 92%); }
+  content:""; position:absolute; inset:0; pointer-events:none;
+  --door-edge:transparent;
+  /* top to bottom of the paint order: the lamp bar on the lintel, the jamb indicator lamps, the lit
+     inner edge (awake only), the hazard sill, the hazard faces on the jambs, the steel frame, and the
+     lamp's light falling into the opening */
+  background:
+    linear-gradient(var(--door-lamp, rgb(150 220 255 / .8)), var(--door-lamp, rgb(150 220 255 / .8))) 50% 5px / 34% 4px no-repeat,
+    radial-gradient(circle, rgb(255 86 60) 0 2px, rgb(255 86 60 / .4) 3px, transparent 6px) left 1px top 46% / 12px 12px no-repeat,
+    radial-gradient(circle, rgb(255 86 60) 0 2px, rgb(255 86 60 / .4) 3px, transparent 6px) right 1px top 46% / 12px 12px no-repeat,
+    linear-gradient(var(--door-edge), var(--door-edge)) left 14px top 14px / 2px calc(100% - 24px) no-repeat,
+    linear-gradient(var(--door-edge), var(--door-edge)) right 14px top 14px / 2px calc(100% - 24px) no-repeat,
+    linear-gradient(var(--door-edge), var(--door-edge)) left 14px top 14px / calc(100% - 28px) 2px no-repeat,
+    repeating-linear-gradient(-45deg, rgb(242 185 80 / .92) 0 8px, rgb(16 16 18 / .95) 8px 16px) left 0 bottom 0 / 100% 10px no-repeat,
+    repeating-linear-gradient(-45deg, rgb(${BONE} / .42) 0 5px, transparent 5px 10px) left 4px bottom 14px / 6px 38% no-repeat,
+    repeating-linear-gradient(-45deg, rgb(${BONE} / .42) 0 5px, transparent 5px 10px) right 4px bottom 14px / 6px 38% no-repeat,
+    linear-gradient(${WALL}, ${WALL}) left 0 top 0 / 14px 100% no-repeat,
+    linear-gradient(${WALL}, ${WALL}) right 0 top 0 / 14px 100% no-repeat,
+    linear-gradient(${WALL}, ${WALL}) left 0 top 0 / 100% 14px no-repeat,
+    radial-gradient(60% 46% at 50% 0%, var(--door-wash, rgb(150 220 255 / .14)), transparent 74%);
+  box-shadow:inset 0 0 0 1px rgb(${BONE} / .14); }
 ${DOOR}[data-door="swarm"] > .of-door__art { --door-img:url("${SWARM_IMG}"); --door-img-pos:50% 42%; }
 ${DOOR}[data-door="adventure"] > .of-door__art { --door-img:url("${ADVENTURE_IMG}"); --door-img-pos:58% 46%; }
-/* the kind of run is a small badge on the picture, inset from the card's corner as a badge on a photo is */
-${DOOR} > .of-door__kicker {
-  position:absolute; top:12px; left:12px; max-width:calc(100% - 24px); box-sizing:border-box; overflow-wrap:anywhere; padding:5px 8px; border-radius:6px;
-  font:600 12px/1.2 ${READ}; letter-spacing:0; text-transform:none;
-  color:rgb(255 255 255 / .92); background:var(--dp-fin-sheen), rgb(12 12 13 / .88); border:1px solid rgb(255 255 255 / .12);
-  box-shadow:var(--dp-fin-bevel), 0 2px 6px rgb(0 0 0 / .35); }
+/* the name: the stencil, big, on the wall under its door */
 ${DOOR} > .of-door__name {
-  display:block; max-width:100%; font:800 clamp(24px, min(7vh, 13cqw), 68px)/1.02 ${DISPLAY}; letter-spacing:-.02em; text-transform:none;
-  color:#ffffff; text-shadow:none;
-  /* a longer translation breaks inside the word before it can run past the card's clip */
-  overflow-wrap:normal; word-break:keep-all; hyphens:none; white-space:nowrap; }
+  position:relative; z-index:0; order:1; display:block; max-width:100%; margin:0 0 0 -4px; padding:4px 18px 6px 4px;
+  font:800 clamp(30px, min(6.2vh, 12cqw), 60px)/.95 ${STENCIL}; letter-spacing:.02em; text-transform:uppercase;
+  color:${INK}; text-shadow:var(--dp-fin-ink-drop);
+  overflow-wrap:normal; word-break:keep-all; hyphens:none; white-space:nowrap;
+  transition:color .16s ${EASE}; }
+/* the spray swipe behind the awake door's name (one brush stroke, lamp amber) */
+${DOOR} > .of-door__name::before {
+  content:""; position:absolute; z-index:-1; inset:-4px -10px -6px -12px; pointer-events:none;
+  background:var(--dp-lamp, #f2b950);
+  -webkit-mask:${TITLE_SWIPE_MASK} center / 100% 100% no-repeat; mask:${TITLE_SWIPE_MASK} center / 100% 100% no-repeat;
+  opacity:0; transform:scaleX(.72); transform-origin:0 50%;
+  transition:opacity .14s ${EASE}, transform .22s ${EASE}; }
+/* the kind of run, stencilled small under the name */
+${DOOR} > .of-door__kicker {
+  order:2; position:static; display:block; max-width:100%; margin:6px 0 0; padding:0; border:0; border-radius:0;
+  background:none; box-shadow:none; overflow-wrap:anywhere;
+  font:800 15px/1.1 ${STENCIL}; letter-spacing:.1em; text-transform:uppercase; color:rgb(${BONE} / .78); }
 ${DOOR} > .of-door__line {
-  display:-webkit-box !important; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden !important;
-  position:static !important; clip:auto !important; clip-path:none !important; width:auto !important; height:auto !important;
-  max-width:38ch; min-height:2.9em; margin:8px 0 0 !important; padding:0 !important; overflow-wrap:anywhere;
+  display:-webkit-box !important; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden !important;
+  order:3; position:static !important; clip:auto !important; clip-path:none !important; width:auto !important; height:auto !important;
+  max-width:40ch; min-height:2.9em; margin:8px 0 0 !important; padding:0 !important; overflow-wrap:anywhere;
   /* no orphan on the second line ("…in Madame Kiln's / Foundry"): the browser evened the break out */
   text-wrap:pretty;
-  font:400 clamp(14px, 1.9vh, 16px)/1.45 ${READ} !important; letter-spacing:0 !important; text-transform:none !important;
-  color:#c3c6cc !important; opacity:1 !important; text-shadow:none !important; }
-/* the verbs this door is about: a key glyph and a word each, from the shared binding table */
-${DOOR} > .of-door__verbs { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:14px; }
-${DOOR} > .of-door__verb { display:inline-flex; align-items:center; gap:8px; font:500 13px/1 ${READ}; color:#d5d8de; }
-${DOOR} > .of-door__verbs > .of-door__verb > .of-door__key { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:24px; padding:0 7px; box-sizing:border-box;
-  border-radius:5px; font:700 12px/1 ${READ}; color:#f4f5f7; background:var(--dp-fin-key-face), rgb(255 255 255 / .06); box-shadow:var(--dp-fin-key); }
+  font:400 clamp(13px, 1.8vh, 15px)/1.45 ${READ} !important; letter-spacing:0 !important; text-transform:none !important;
+  color:rgb(${BONE} / .72) !important; opacity:1 !important; text-shadow:var(--dp-fin-ink-drop) !important; }
 /* what the door knows about you: Swarm's best round, the bank on a save. Its row is always there so the
-   card never changes height when it fills in. */
-${DOOR} > .of-door__status { display:block; min-height:16px; margin-top:12px; font:600 12px/16px ${READ}; letter-spacing:.02em; color:${GOLD}; }
-${LIST} > li.is-swarm > button.of-door > .of-door__status { font:600 14px/18px var(--dp-face-stencil, ${DISPLAY}); }
-${DOOR} > .of-door__go {
-  display:inline-flex; align-items:center; gap:8px; margin-top:10px; height:36px; padding:0 14px; border-radius:6px;
-  font:600 14px/1 ${READ}; letter-spacing:0; text-transform:none;
-  /* an outdented key: lit top edge, dark under-edge, a 2px step down to the card */
-  color:#f4f5f7; background:var(--dp-fin-key-face), rgb(255 255 255 / .03); border:0;
-  box-shadow:var(--dp-fin-key);
-  transition:color .16s ${EASE}, background-color .16s ${EASE}, transform var(--dp-d-press, .08s) ${EASE}; }
-${DOOR} > .of-door__go::after { content:"\\2192"; font-size:15px; letter-spacing:0; transition:transform .16s ${EASE}; }
-/* awake — the pointer moves focus, so exactly one door is ever lit, and the lit edge is its focus mark
-   too: a 2px gold edge (the 1px border and a 1px ring flush against it). */
-${DOOR}:is(:hover, :focus, [data-awake]) {
-  border-color:${GOLD} !important;
-  /* the awake door lifts 2px off the row; its shadow is a second static value, never an animated one */
-  transform:translateY(-2px) !important;
-  box-shadow:0 0 0 1px ${GOLD}, inset 0 1px 0 rgb(255 236 196 / .24), 0 14px 32px rgb(0 0 0 / .48) !important; }
-${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::before { transform:translate(calc(var(--px, 0) * -7px), calc(var(--py, 0) * -5px)) scale(1.1); }
-/* the primary action shows on the lit door only (its space is always held, so nothing shifts); a screen
-   with no hover shows it on every door */
-@media (hover:hover) and (pointer:fine) {
-  ${DOOR} > .of-door__go { opacity:0; transform:translateY(6px); }
-  ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__go { opacity:1; transform:none; }
-}
-${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__go { color:#141414; background:var(--dp-fin-lit), ${GOLD};
-  box-shadow:var(--dp-fin-key), 0 4px 14px rgb(242 185 80 / .24); }
-${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__go::after { transform:translateX(3px); }
-${DOOR}:active { transform:translateY(0) scale(.985) !important; transition-duration:.08s !important; }
-${DOOR}:active > .of-door__go { transform:translateY(1px); box-shadow:var(--dp-fin-key-down); }
+   door never changes height when it fills in. */
+${DOOR} > .of-door__status { order:4; display:block; min-height:16px; margin-top:6px; font:600 12px/16px ${READ}; letter-spacing:.02em; color:${GOLD}; }
+${LIST} > li.is-swarm > button.of-door > .of-door__status { font:800 13px/16px ${STENCIL}; letter-spacing:.04em; }
+/* the verb the door takes: the press is the door itself on a pointer screen; the phone's row doors show it */
+${DOOR} > .of-door__go { order:5; display:none; }
+/* awake — the pointer moves focus, so exactly one door is ever lit: its threshold lights up, the inner
+   edge of its frame turns lamp amber and the amber swipe sprays in behind its name. */
+${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::before {
+  filter:none; transform:translate(calc(var(--px, 0) * -7px), calc(var(--py, 0) * -5px)) scale(1.1); }
+${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::after {
+  --door-lamp:rgb(255 214 140); --door-wash:rgb(255 200 120 / .22); --door-edge:${GOLD}; }
+${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__name { color:#15120d; text-shadow:none; }
+${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__name::before { opacity:1; transform:none; }
+${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__kicker { color:${INK}; }
+${DOOR}:active { transform:translateY(1px) !important; transition-duration:.08s !important; }
 ${DOOR}[aria-disabled="true"] { cursor:progress; }
-${DOOR}[aria-disabled="true"] > .of-door__go { opacity:.6; }
-/* LOADING — the screen behind this door has not registered yet: the card is dimmed, its line says
-   "Loading…" (mainMenu swaps the text), and the pointer gets no lift, no lit edge and no press. It is
-   still a real stop and a real click (the loading screen opens and the door follows). A focused door
-   keeps its gold edge: that is the keyboard's mark, not the pointer's. */
+/* LOADING — the screen behind this door has not registered yet: the door is dimmed, its line says
+   "Loading…" (mainMenu swaps the text), and the pointer lights nothing. It is still a real stop and a
+   real click (the loading screen opens and the door follows). A focused door keeps its lit threshold:
+   that is the keyboard's mark, not the pointer's. */
 ${DOOR}[data-loading="1"] { opacity:.55 !important; cursor:progress; }
-${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) {
-  border-color:rgb(255 255 255 / .12) !important; transform:none !important; box-shadow:var(--dp-fin-plate) !important; }
-${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__art::before { transform:scale(1.06); }
-${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__go {
-  color:#f4f5f7; background:var(--dp-fin-key-face), rgb(255 255 255 / .03); box-shadow:var(--dp-fin-key); transform:none; }
-${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__go::after { transform:none; }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) { transform:none !important; }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__art::before { filter:brightness(.58) saturate(.78); transform:scale(1.06); }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__name { color:${INK}; text-shadow:var(--dp-fin-ink-drop); }
+${DOOR}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) > .of-door__name::before { opacity:0; }
 
 /* ── THE SMALL ROW ─────────────────────────────────────────────────────────────────────────── */
+/* LOAD / SETTINGS / HELP (and Quit in the desktop shell) are plain stencil words on the wall; the lit
+   one turns amber over a lamp rule. Load is there only when a save exists (mainMenu showTitleLoad). */
 ${ROW_BTN} {
-  position:relative !important; display:inline-flex !important; align-items:center !important; justify-content:center !important;
-  min-height:40px !important; height:40px; padding:0 14px !important; margin:0 !important; box-sizing:border-box;
-  font:600 14px/1 ${READ} !important; letter-spacing:0 !important; text-transform:none !important; white-space:nowrap;
-  /* the row keys are the same outdented key as the doors' own, at rest on the picture */
-  color:#f4f5f7 !important; background:var(--dp-fin-key-face), #1a1a1d !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:8px !important; outline:none !important;
-  box-shadow:var(--dp-fin-key), 0 6px 16px rgb(0 0 0 / .3) !important; text-shadow:none !important; transform:none !important; opacity:1 !important; cursor:pointer;
+  position:relative !important; display:inline-flex !important; align-items:center !important; justify-content:flex-start !important;
+  min-height:44px !important; height:44px; padding:0 2px !important; margin:0 28px 0 0 !important; box-sizing:border-box;
+  font:800 20px/1 ${STENCIL} !important; letter-spacing:.06em !important; text-transform:uppercase !important; white-space:nowrap;
+  color:${INK} !important; background:none !important;
+  border:0 !important; border-radius:0 !important; outline:none !important;
+  box-shadow:none !important; text-shadow:var(--dp-fin-ink-drop) !important; transform:none !important; opacity:1 !important; cursor:pointer;
   font-synthesis:none;
-  transition:color .16s ${EASE}, background-color .16s ${EASE}, border-color .16s ${EASE}, transform var(--dp-d-press, .08s) ${EASE} !important; }
+  transition:color .16s ${EASE}, box-shadow .16s ${EASE} !important; }
 ${ROW_BTN}::before, ${ROW_BTN}::after { display:none !important; content:none !important; }
 ${ROW_BTN} .dp-lit__note { display:none !important; }
-${ROW_BTN}:is(:hover, :focus, [data-awake]) { color:#ffffff !important; background:var(--dp-fin-key-face), #242428 !important; border-color:rgb(255 255 255 / .3) !important;
-  transform:translateY(-1px) !important; }
-${ROW_BTN}:focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
-${ROW_BTN}:active { transform:translateY(1px) !important; box-shadow:var(--dp-fin-key-down) !important; transition-duration:.08s !important; }
-${ROW_BTN}.dp-lit__item--danger:is(:hover, :focus) { color:#ff8a70 !important; border-color:rgb(255 122 92 / .6) !important; }
-${ROW_BTN}[aria-disabled="true"] { color:rgb(255 255 255 / .4) !important; cursor:progress; }
-${ROW_BTN}[data-loading="1"] { color:rgb(255 255 255 / .4) !important; cursor:progress; }
+${ROW_BTN}:is(:hover, :focus, [data-awake]) { color:var(--dp-lamp-hot, #ffd98c) !important; box-shadow:inset 0 -2px 0 ${GOLD} !important; }
+${ROW_BTN}:focus-visible { outline:2px solid ${GOLD} !important; outline-offset:4px !important; }
+${ROW_BTN}:active { transform:translateY(1px) !important; transition-duration:.08s !important; }
+${ROW_BTN}.dp-lit__item--danger:is(:hover, :focus) { color:#ff8a70 !important; box-shadow:inset 0 -2px 0 #ff8a70 !important; }
+${ROW_BTN}[aria-disabled="true"], ${ROW_BTN}[data-loading="1"] { color:rgb(${BONE} / .45) !important; cursor:progress; }
 ${ROW_BTN}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) {
-  color:rgb(255 255 255 / .4) !important; background:var(--dp-fin-key-face), #1a1a1d !important; border-color:rgb(255 255 255 / .12) !important;
-  transform:none !important; box-shadow:var(--dp-fin-key), 0 6px 16px rgb(0 0 0 / .3) !important; }
+  color:rgb(${BONE} / .45) !important; box-shadow:none !important; transform:none !important; }
 /* ── THE LAB ROW (dev switch only: ?titleLab=1) ────────────────────────────────────────────── */
 ${LAB} { display:flex !important; flex-wrap:wrap; gap:8px !important; margin:0 !important; padding:8px 0 0 !important; border-top:1px dashed rgb(${BONE} / .2); list-style:none; }
 ${LAB} > li { margin:0 !important; list-style:none; position:static !important; }
@@ -303,54 +282,54 @@ ${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${
 /* a short window: the doors give height before anything overlaps */
 @media (max-height:620px) and (min-width:701px) {
   ${T} .of-title-actions { bottom:56px !important; }
-  ${DOOR} { height:clamp(230px, 42vh, 250px) !important; padding:0 16px 14px !important; }
-  ${DOOR} > .of-door__line { font-size:13px !important; -webkit-line-clamp:2; }
-  ${DOOR} > .of-door__verbs { display:none; }
-  ${DOOR} > .of-door__go { margin-top:8px; }
+  ${DOOR} { height:clamp(230px, 46vh, 280px) !important; }
+  ${DOOR} > .of-door__art { margin-bottom:10px; }
+  ${DOOR} > .of-door__line { font-size:13px !important; min-height:0; -webkit-line-clamp:1; }
+  ${DOOR} > .of-door__status { display:none; }
 }
 /* a narrow screen: the doors stack under the name, full width, then the row */
 @media (max-width:700px) {
   ${T} .of-title-actions { position:relative !important; left:auto !important; bottom:auto !important; width:100% !important; margin:24px 0 0 !important; }
   ${LIST} > li.of-title-door { flex:1 1 100% !important; }
-  ${DOOR} { height:auto !important; min-height:0 !important; padding:144px 16px 14px !important; justify-content:flex-start !important; }
-  ${DOOR} > .of-door__art { bottom:auto; height:132px; border-radius:10px 10px 0 0; }
-  ${DOOR} > .of-door__verbs, ${DOOR} > .of-door__status { display:none; }
-  ${DOOR} > .of-door__go { opacity:1 !important; transform:none !important; }
+  ${DOOR} { height:auto !important; min-height:0 !important; padding:0 0 14px !important; justify-content:flex-start !important; }
+  ${DOOR} > .of-door__art { flex:0 0 132px; height:132px; margin-bottom:10px; }
+  ${DOOR} > .of-door__status { display:none; }
+  ${DOOR} > .of-door__go { display:inline-flex; margin-top:10px; font:800 14px/1 ${STENCIL}; letter-spacing:.06em; text-transform:uppercase; color:${GOLD}; }
   ${DOOR} > .of-door__kicker { display:none; }
+  /* the swipe stays on the screen: the door stands on the gutter, so the stroke starts at the name */
+  ${DOOR} > .of-door__name { margin-left:0; padding-left:2px; }
+  ${DOOR} > .of-door__name::before { inset:-4px -8px -6px -2px; }
   ${T} { overflow-y:auto !important; overscroll-behavior:contain; }
   ${T} > .dp-frame__body { overflow:visible !important; max-height:none !important; }
   ${DOOR} > .of-door__line { min-height:0; }
   ${T} > .dp-frame__foot { position:relative !important; left:auto !important; right:auto !important; bottom:auto !important; margin:24px 0 0 !important; }
-  ${DOOR} > .of-door__go { margin-top:12px; }
-  /* the plate shrinks into the top-right corner, clear of the stacked doors and the name */
-  ${T} .sf-title-plate { top:10px; right:12px; width:clamp(118px, 36vw, 168px); }
-  ${T} .sf-title-plate__stage { margin-top:8px; font-size:12px; }
+  /* the stage line sits under the shrunk tag in the top-right corner (brand-mark.css: 84px at top 46px) */
+  ${T} .sf-title-plate { top:134px; right:12px; width:clamp(118px, 36vw, 168px); align-items:flex-end; }
+  ${T} .sf-title-plate__stage { font-size:12px; }
   ${ROW_LI} { flex:1 1 calc(50% - 6px) !important; }
-  ${ROW_BTN} { width:100% !important; min-height:44px !important; height:44px; }
+  ${ROW_BTN} { width:100% !important; min-height:44px !important; height:44px; margin:0 !important; }
 }
-/* the phone deck's row doors (mobileScreenLayouts) are a name and a verb: no strip, no status */
-${T}.orr-title--phone .of-door__verbs, ${T}.orr-title--phone .of-door__status { display:none !important; }
+/* the phone deck's row doors (mobileScreenLayouts) are a name and a verb: no status */
+${T}.orr-title--phone .of-door__status { display:none !important; }
 ${T}.orr-title--phone > .dp-frame__body { z-index:2; }
 ${T}.orr-title--phone .of-title-actions > ul.dp-lit > li.is-swarm > button.of-door { flex-wrap:wrap !important; }
 ${T}.orr-title--phone .of-title-actions > ul.dp-lit > li.is-swarm > button.of-door > .of-door__status {
   display:block !important; order:3; flex-basis:100%; margin:0 !important;
 }
-${T}.orr-title--phone .of-door__go { opacity:1 !important; transform:none !important; }
+${T}.orr-title--phone .of-door__go { display:inline-flex !important; }
 /* reduced motion is the game's setting (html.sf-reduce-motion), never the OS query alone */
 html.sf-reduce-motion ${DOOR}, html.sf-reduce-motion ${DOOR} > *, html.sf-reduce-motion ${ROW_BTN} { transition:none !important; }
-html.sf-reduce-motion ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::before { transform:none; transition:none; }
+html.sf-reduce-motion ${DOOR} > :is(.of-door__art, .of-door__name)::before, html.sf-reduce-motion ${DOOR} > .of-door__art::after { transition:none !important; }
+html.sf-reduce-motion ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::before { transform:none; }
 html.sf-reduce-motion ${DOOR}:active, html.sf-reduce-motion ${ROW_BTN}:active { transform:none !important; }
-html.sf-reduce-motion ${DOOR}:is(:hover, :focus, [data-awake]), html.sf-reduce-motion ${ROW_BTN}:is(:hover, :focus, [data-awake]) { transform:none !important; }
-html.sf-reduce-motion ${DOOR}:active > .of-door__go { transform:none; }
-html.sf-reduce-motion ${T} .sf-title-plate__stars { animation:none; }
 `;
 
 /**
- * Mount the plate layer (spray tag, star drift, empty stage line) into the title root, once.
+ * Mount the plate layer (the empty stage line under the title's spray tag) into the title root, once.
  * mainMenu builds the frame before it calls injectTitleDoorsLayouts, so the root is already there
  * on the live route and on the bench (which mounts the same screen). Returns the plate element,
  * or null on a document without the title or without DOM room for it — the layer is decoration
- * and must never stall the menu.
+ * and must never stall the menu. The tag itself is the frame's createBrandMark('title').
  */
 export function mountTitlePlate(doc = globalThis.document) {
   if (!doc || typeof doc.createElement !== 'function' || typeof doc.querySelector !== 'function') return null;
@@ -361,17 +340,11 @@ export function mountTitlePlate(doc = globalThis.document) {
   const plate = doc.createElement('div');
   plate.className = 'sf-title-plate';
   plate.setAttribute('aria-hidden', 'true');
-  const stars = doc.createElement('span');
-  stars.className = 'sf-title-plate__stars';
-  const art = doc.createElement('span');
-  art.className = 'sf-title-plate__art';
   const stage = doc.createElement('p');
   stage.className = 'sf-title-plate__stage';
   stage.setAttribute('data-title-plate-stage', '');
   stage.hidden = true;
   stage.textContent = '';
-  plate.appendChild(stars);
-  plate.appendChild(art);
   plate.appendChild(stage);
   root.appendChild(plate);
   return plate;

@@ -24,14 +24,25 @@
 }
  html.sf-reduce-motion .sf-mark--spray { animation: none; } 
 
-/* Title: tagged on the hull panel, top right, well clear of the wordmark and the doors. */
+/* Title: the one smiley on the title, sprayed big on the hangar shutter, top right, clear of the
+   wordmark and the bay doors. Bone paint that reads from across the room (the target's tag), not a
+   watermark; it stands still (no loop on the title). The doors sheet hangs the boot-stage line under it. */
 .sf-mark--title {
   --sf-mark-size: min(40vh, 30vw);
   --sf-mark-tilt: 9deg;
-  --sf-mark-alpha: .38;
+  --sf-mark-alpha: .82;
   top: 3vh;
   right: 6vw;
   mix-blend-mode: screen;
+}
+/* a phone: a smaller tag tucked under the wordmark's line, right of the tagline, above the doors */
+@media (max-width: 700px) {
+  .sf-mark--title {
+    --sf-mark-size: 84px;
+    --sf-mark-alpha: .7;
+    top: 46px;
+    right: 12px;
+  }
 }
 
 /* Run over: the tag sprays onto every ending, win or lose (crucible.js passes spray:true),

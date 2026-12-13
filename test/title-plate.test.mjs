@@ -1,5 +1,6 @@
-// The title plate: the white spray smiley over a slow star drift, standing from the first frame,
-// with one small line under it that names the live boot stage after Launch.
+// The title's tag and plate: ONE spray smiley — the frame's own createBrandMark('title') tag, sprayed
+// on the hangar wall — and under it one small line that names the live boot stage after Launch. No
+// second smiley, no star drift (no infinite animation on the title: fh2-x-title-and-run-over).
 //
 // Proof goes through the live producers, not hand-set fields: the plate DOM is mounted by the real
 // injectTitleDoorsLayouts (the call mainMenu makes on the title route), and the stage line is driven
@@ -7,10 +8,11 @@
 // that stage's plain label; end it and the line clears.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import {
-  TITLE_DOORS_LAYOUT_CSS, TITLE_PLATE_IMG_HREF, injectTitleDoorsLayouts, mountTitlePlate,
+  TITLE_DOORS_LAYOUT_CSS, injectTitleDoorsLayouts, mountTitlePlate,
 } from '../src/ui/orrery/titleDoorsLayouts.js';
+import * as titleDoorsLayouts from '../src/ui/orrery/titleDoorsLayouts.js';
 import { bootLedger } from '../src/core/loadSession.js';
 import { wireTitlePlateStageLabel } from '../src/ui/titleEntry.js';
 
@@ -85,18 +87,20 @@ function titleRoot(doc) {
   return root;
 }
 
-// ---- the sheet names the asset and keeps the layer out of the menu's way ------------------------
-test('the doors sheet plates the white spray smiley over a drifting star layer that never takes a press', () => {
-  assert.ok(existsSync(new URL('../assets/brand/punk-smiley-spray-white.png', import.meta.url)), 'the referenced asset exists at that path');
-  assert.match(TITLE_DOORS_LAYOUT_CSS, /punk-smiley-spray-white\.png/, 'the sheet references the named asset');
+// ---- one smiley: the frame's tag; the plate is only the stage line, out of the menu's way ------------
+test('the title has one spray smiley (the frame tag) and no second plate art or star drift', () => {
+  const frames = read('src/ui/views/menuFrames.js');
+  assert.match(frames, /createBrandMark\(root\.ownerDocument \|\| document, 'title'\)/, 'the frame sprays the one tag');
+  assert.doesNotMatch(TITLE_DOORS_LAYOUT_CSS, /punk-smiley-spray-white|sf-title-plate__art|sf-title-plate__stars/, 'no second smiley, no star layer');
+  assert.doesNotMatch(TITLE_DOORS_LAYOUT_CSS, /sf-mark--title[^{]*\{[^}]*display:none/, 'the frame tag is never hidden in favour of another');
+  assert.doesNotMatch(TITLE_DOORS_LAYOUT_CSS, /animation:[^;]*infinite/, 'nothing on the title loops forever');
+  assert.equal(titleDoorsLayouts.TITLE_PLATE_IMG_HREF, undefined, 'the plate-art href is gone with its path');
   const plateRule = TITLE_DOORS_LAYOUT_CSS.split('}').find((r) => /\.sf-title-plate\s*\{/.test(r));
   assert.ok(plateRule, 'the plate layer has a rule');
   assert.match(plateRule, /pointer-events:none/, 'the layer can never stall or steal a menu press');
-  assert.match(TITLE_DOORS_LAYOUT_CSS, /\.sf-title-plate__art[^}]*background:url\("/, 'the tag art hangs off the plate');
-  assert.match(TITLE_DOORS_LAYOUT_CSS, /@keyframes sf-title-plate-drift/, 'the star sheet drifts by keyframes');
-  assert.match(TITLE_DOORS_LAYOUT_CSS, /html\.sf-reduce-motion [^}]*\.sf-title-plate__stars \{ animation:none/, 'reduced motion stills the drift');
   assert.match(TITLE_DOORS_LAYOUT_CSS, /\.sf-title-plate__stage\[hidden\] \{ display:none/, 'an idle stage line takes no space');
-  assert.ok(TITLE_PLATE_IMG_HREF.endsWith('assets/brand/punk-smiley-spray-white.png'), 'the exported href resolves to the asset');
+  const markCss = read('styles/brand-mark.css');
+  assert.match(markCss, /\.sf-mark--title\s*\{/, 'the tag has its title placement');
 });
 
 // ---- the live mount: mainMenu's own inject call stands the plate up, once -----------------------
@@ -106,8 +110,8 @@ test('injectTitleDoorsLayouts mounts the plate into the title root once, stage l
   injectTitleDoorsLayouts(doc);
   const plate = root.querySelector('.sf-title-plate');
   assert.ok(plate, 'the plate stands in the title root');
-  assert.ok(plate.querySelector('.sf-title-plate__art'), 'the smiley art span is there');
-  assert.ok(plate.querySelector('.sf-title-plate__stars'), 'the star drift span is there');
+  assert.equal(plate.querySelector('.sf-title-plate__art'), null, 'no second smiley on the plate');
+  assert.equal(plate.querySelector('.sf-title-plate__stars'), null, 'no star drift layer');
   const stage = plate.querySelector('[data-title-plate-stage]');
   assert.ok(stage, 'the stage line span is there');
   assert.equal(stage.hidden, true, 'no stage is running, so the line starts hidden');

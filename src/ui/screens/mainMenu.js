@@ -18,8 +18,6 @@ import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { isPhoneLayout } from '../phoneLayout.js';
 import { injectTitleDoorsLayouts } from '../orrery/titleDoorsLayouts.js';
 import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
-import { resolveActionLabel } from '../../data/inputBindingLabels.js';
-import { TARGET_KEY_HOSTILE } from '../targetKeys.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
 import { confirm } from '../confirm.js';
 import {
@@ -398,6 +396,16 @@ export function titleLoadAvailable(scannedLatest) {
   return !!scannedLatest;
 }
 
+/** Load is live (a save exists) or absent — never a greyed word. Hidden like Quit on the web, so the
+ *  verb order and its hooks stay; the tab ladder skips a word that is not on screen. */
+function showTitleLoad(r, show) {
+  const b = r && r.bLoad;
+  if (!b) return;
+  const li = typeof b.closest === 'function' ? b.closest('li') : null;
+  if (li) li.hidden = !show;
+  setDisabled(b, false, '');
+}
+
 /** Re-read the title's save door the moment a save lands in the store. A save written during the
  *  walk back to the title (the pause menu's Save, then Main Menu) can finish after the title has
  *  already read the index, and the run that wrote it may be gone, so no completion event is left to
@@ -680,6 +688,9 @@ export const mainMenuScreen = {
     // Focus is a light source, not a ring: the focused word lights its neighbours and the rest of
     // the column recedes. This replaces the gold rectangle that read as a browser focus ring.
     stage.appendChild(list);
+    // The door names and the row's words are stencil capitals by design (titleDoorsLayouts); the type
+    // governor that calms sheet-forced capitals elsewhere on #screens leaves this column as written.
+    stage.dataset.typeInk = 'keep';
 
     // The lab row (SF_DEV only): practice and test surfaces, not finished player modes. A player
     // build never builds the row at all — no hidden lab buttons in the title DOM. A dev build keeps
@@ -745,16 +756,10 @@ export const mainMenuScreen = {
     // Continue, so the hooks and the verb order are unchanged).
     if (!quitShown && bQuit && bQuit.closest('li')) bQuit.closest('li').hidden = true;
 
-    // The doors: each button IS the card — picture, kicker, name, one line, and the verb it takes.
-    // The kit's note stays inside as the door's line (Continue's carries the save summary hooks).
-    // The verbs the game is about, as small key glyphs from the shared binding table (keyboard seats; the
-    // phone's row layout hides the strip). Swarm owns telekinesis; Adventure opens it later, so it is not promised there.
-    const lineKey = ((ctx && ctx.state && resolveActionLabel(ctx.state, 'tether')) || 'F').replace(/^RMB\s*\/\s*/, '') || 'F';
-    const dockKey = ((ctx && ctx.state && resolveActionLabel(ctx.state, 'dock')) || 'E');
-    const DOOR_VERBS = {
-      swarm: [[lineKey, 'Rope'], ['RMB', 'Telekinesis'], [TARGET_KEY_HOSTILE, 'Target']],
-      adventure: [[lineKey, 'Rope'], [TARGET_KEY_HOSTILE, 'Target'], [dockKey, 'Dock']],
-    };
+    // The doors: each button IS a freight-bay door in the hangar wall — its lit threshold (the picture),
+    // the door's name in the stencil, the kind of run, one line, and the verb it takes (shown on the
+    // phone's row doors). The kit's note stays inside as the door's line (Continue's carries the save
+    // summary hooks).
     const dressDoor = (button, door, go, art) => {
       if (!button) return null;
       const note = button.querySelector('.dp-lit__note, .dp-menu__note') || el('span', 'dp-lit__note', '');
@@ -770,17 +775,10 @@ export const mainMenuScreen = {
       name.setAttribute('aria-hidden', 'true');
       const verb = el('span', 'of-door__go', go);
       verb.setAttribute('aria-hidden', 'true');
-      const verbs = el('span', 'of-door__verbs');
-      verbs.setAttribute('aria-hidden', 'true');
-      for (const [key, label] of DOOR_VERBS[art] || []) {
-        const item = el('span', 'of-door__verb');
-        item.append(el('span', 'of-door__key', key), el('span', 'of-door__verb-name', label));
-        verbs.appendChild(item);
-      }
       // What the door knows about you: Swarm's best round, the save's bank. Empty until it has something.
       const status = el('span', 'of-door__status', '');
       status.setAttribute('aria-hidden', 'true');
-      button.append(pic, kicker, name, note, verbs, status, verb);
+      button.append(pic, kicker, name, note, status, verb);
       return note;
     };
     dressDoor(bSwarm, TITLE_DOORS.swarm, TITLE_DOORS.swarm.go, 'swarm');
@@ -1180,7 +1178,7 @@ export const mainMenuScreen = {
       // local save the verb renders immediately below instead of dead-blocking up to the
       // shared store's 10s timeout behind 'Checking saves'.
       setDisabled(refs.bContinue, true, 'Checking saves');
-      if (!titleLoadAvailable(scannedLatest)) setDisabled(refs.bLoad, true, 'Checking saves');
+      showTitleLoad(refs, titleLoadAvailable(scannedLatest));
       refs.saveSummary.classList.remove('has-save');
       refs.saveSummary.textContent = 'Checking saves…';
       this._syncCurrent();
@@ -1199,14 +1197,13 @@ export const mainMenuScreen = {
       const bank = refs.bContinue.querySelector('.of-door__status');
       if (bank) bank.textContent = fmtCredits(latest.meta && latest.meta.credits);
       setDisabled(refs.bContinue, latest.meta.reason === 'newer_version', summary);
-      setDisabled(refs.bLoad, false, '');
+      showTitleLoad(refs, true);
       bContinueRow(refs, true);
     } else {
       // A save too young to Continue still opens the Load door, so the line does not claim there is none.
       refs.saveSummary.textContent = titleLoadAvailable(scannedLatest) ? '' : coreText('noSave');
       setDisabled(refs.bContinue, true, 'No save found yet');
-      if (titleLoadAvailable(scannedLatest)) setDisabled(refs.bLoad, false, '');
-      else setDisabled(refs.bLoad, true, 'No save found yet');
+      showTitleLoad(refs, titleLoadAvailable(scannedLatest));
       // A dial does not show a dead verb: with no save there is nothing to continue, so the word
       // leaves the dial (the Continue probes all run with a save present).
       bContinueRow(refs, false);
