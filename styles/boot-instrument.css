@@ -32,7 +32,7 @@
 .boot-ring__percent { fill:var(--dp-phos, #dfeeff); font-family:"Archivo",system-ui,sans-serif; font-size:var(--dp-fs-num, 28px); font-weight:260; font-variant-numeric:tabular-nums; letter-spacing:0; }
 .boot-instrument .boot-ring__marks path { fill:none; stroke:color-mix(in srgb, var(--dp-ink) 80%, transparent); stroke-width:1; }
 @media (max-height:680px) {
-  #boot-overlay.boot-overlay--orrery .boot-lockup { bottom:18px; }
+  #boot-overlay.boot-overlay--orrery .boot-lockup { bottom:clamp(20px, 5vh, 40px); }
   #boot-overlay.boot-overlay--orrery .boot-progress-row { margin-top:5px; }
 }
  html.sf-reduce-motion .boot-instrument .boot-ring__emblem { animation:none; } 

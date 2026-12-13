@@ -100,17 +100,19 @@
 }
 
 /* Bottom-center lockup: the screen's one DISPLAY element (the wordmark), the
-   live stage sentence, and the progress track. */
+   live stage sentence, and the progress track. The stack sits lifted into the
+   lower third (not pinned to the edge) so the enlarged logotype reads as the
+   hero of the boot, with the stage sentence and bar grouped under it. */
 .boot-lockup {
   position: absolute;
   left: 50%;
-  bottom: clamp(30px, 7vh, 76px);
+  bottom: clamp(48px, 10vh, 108px);
   transform: translateX(-50%);
   z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: min(92vw, 560px);
+  width: min(94vw, 680px);
   text-align: center;
   pointer-events: none;
 }
@@ -499,13 +501,16 @@ body.sf-cinematic-open :is(#hud, #toasts, #alerts) { visibility:hidden !importan
 body.sf-boot-open :is(#hud, #toasts, #alerts, #screens) { content-visibility:hidden; }
 body.sf-boot-open :is(#hud, #screens) * { animation-play-state:paused !important; }
 #boot-overlay.boot-overlay--orrery .boot-lockup {
-  width:min(92vw, 620px);
+  width:min(94vw, 760px);
   padding: 24px 32px;
   border-radius: 4px;
   background: radial-gradient(ellipse closest-side, rgb(16 22 30 / .65), transparent 95%);
 }
+/* The logotype is the game's hero mark on the loading screen: full-width at
+   620 px (the title screen's wordmark runs to 1180 px; the boot's 380 px read
+   as a caption) and grouped with the stage line beneath it. */
 #boot-overlay .boot-wordmark {
-  display:block; width:min(64vw, 380px); aspect-ratio:684.7 / 60; font-size:0; line-height:0; color:transparent; text-indent:0;
+  display:block; width:min(84vw, 620px); aspect-ratio:684.7 / 60; font-size:0; line-height:0; color:transparent; text-indent:0;
   background:rgb(236 230 216); filter:drop-shadow(0 2px 14px rgb(0 0 0 / .6));
   -webkit-mask:url("/assets/ui/kit/marks/logotype/spaceface-logotype.svg") left top / 100% 100% no-repeat;
   mask:url("/assets/ui/kit/marks/logotype/spaceface-logotype.svg") left top / 100% 100% no-repeat; }
@@ -551,7 +556,20 @@ html.sf-reduce-motion .boot-ring__emblem { animation:none; }
    data-loading-scene for a launch, clears it for boot stages, and keeps the film paused under it). */
 #boot-overlay .boot-dest, #boot-overlay .boot-dest__line { display:none; }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-dest { display:block; position:absolute; inset:0; z-index:0; pointer-events:none; background:var(--bg); }
-#boot-overlay#boot-overlay[data-loading-scene] :is(.boot-video, .boot-canvas, .boot-meta, .boot-instrument, .boot-wordmark, .boot-scrim) { display:none !important; }
+#boot-overlay#boot-overlay[data-loading-scene] :is(.boot-video, .boot-canvas, .boot-meta, .boot-instrument, .boot-scrim) { display:none !important; }
+/* The logotype rides every launch veil as a poster header — top-centre over the
+   place picture, clear of the destination title (bottom left) and the controls
+   card (bottom right). Fixed against the viewport because the lockup it lives in
+   is the bottom-left stack; the scene shade's top gradient keeps it legible over
+   bright art. It fades and rises in once per launch. */
+#boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark {
+  display:block; position:fixed; left:50%; top:clamp(24px, 4.5vh, 48px); transform:translateX(-50%);
+  width:min(56vw, 520px); z-index:2; pointer-events:none;
+  animation:boot-wordmark-in .7s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes boot-wordmark-in {
+  from { opacity:0; transform:translateX(-50%) translateY(10px); }
+  to { opacity:1; transform:translateX(-50%) translateY(0); } }
+html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark { animation:none; }
 .boot-dest__art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; transform:scale(1.05); transform-origin:60% 45%;
   transition:opacity .45s cubic-bezier(.16, 1, .3, 1); }
 .boot-dest__art.is-ready { opacity:1; animation:boot-dest-drift 48s ease-in-out infinite alternate; will-change:transform; }
@@ -645,20 +663,23 @@ html.sf-reduce-motion .boot-dest__art.is-ready { animation:none; transform:none;
 @media (min-width:821px) {
   :root:not([data-sf-mobile="1"]) #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { width:min(560px, calc(100vw - 566px)); }
 }
-/* Cold boot, 821-1400 px: the controls card keeps its full 438 px at the right, and the centred
+/* Cold boot, 821-1640 px: the controls card keeps its full 438 px at the right, and the centred
    name, line and progress bar move into the space left of it (the launch layout does the same
-   above). W is the lockup width; it never ends closer than 24 px to the card. */
-@media (min-width:821px) and (max-width:1400px) {
+   above). W is the lockup width; it never ends closer than 24 px to the card. 1640 px is where the
+   centred 620 px logotype first clears the card (50vw + 310 + 24 <= 100vw - 486). */
+@media (min-width:821px) and (max-width:1640px) {
   :root:not([data-sf-mobile="1"]) #boot-overlay:not([data-loading-scene]) .boot-lockup {
-    transform:none; width:min(560px, calc(100vw - 534px));
-    left:max(24px, min(calc(50vw - min(280px, calc(50vw - 267px))), calc(100vw - 534px - min(560px, calc(100vw - 534px))))); }
-  :root:not([data-sf-mobile="1"]) #boot-overlay:not([data-loading-scene]) :is(.boot-wordmark, .boot-progress-row) { max-width:calc(100vw - 534px); }
+    transform:none; width:min(620px, calc(100vw - 534px));
+    left:max(24px, min(calc(50vw - min(310px, calc(50vw - 267px))), calc(100vw - 534px - min(620px, calc(100vw - 534px))))); }
+  :root:not([data-sf-mobile="1"]) #boot-overlay:not([data-loading-scene]) :is(.boot-wordmark, .boot-progress-row) { max-width:min(620px, calc(100vw - 534px)); }
 }
 @media (max-width:820px) {
   :root:not([data-sf-mobile="1"]) .boot-flt { display:none; }
   #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { left:24px; width:calc(100vw - 48px); bottom:40px; }
+  #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark { top:18px; width:min(80vw, 460px); }
 }
 @media (max-height:560px) {
   .boot-flt { bottom:24px; padding:12px 16px; }
   #boot-overlay#boot-overlay[data-loading-scene] .boot-lockup { bottom:24px; }
+  #boot-overlay#boot-overlay[data-loading-scene] .boot-wordmark { top:12px; width:min(48vw, 420px); }
 }
