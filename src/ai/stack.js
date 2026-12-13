@@ -133,6 +133,10 @@ export class TacticalAIStack {
     this.perceptionsByEntityScratch = new Map();
     this.orderedMemberScratch = [];
     this.refreshMemberIdsScratch = [];
+    this.sleepGate = {
+      owner: { ai: { combatant: false } },
+      options: { sleepPeriodTicks: 8, activePeriodTicks: 1, nearPeriodTicks: 1 },
+    };
     this.liveSensorBatchOptions = { ephemeral: true };
     this.syncedRoster = null;
     this.syncedMembership = null;
@@ -209,7 +213,7 @@ export class TacticalAIStack {
       if (!retained) perceptionsByEntity.set(member.id, this.perceptionCache.get(member.id));
       if (!this.memberBatchEnabled || !this.perceptionCache.has(member.id)
         || urgentThisTick?.has(member.id)
-        || memberRefreshDue(member, tick, activeMembers, player, farOrigin, this.refreshFromTick, this.refreshPeriodTicks)) {
+        || memberRefreshDue(this.sleepGate, member, tick, activeMembers, player, farOrigin, this.refreshFromTick, this.refreshPeriodTicks)) {
         refreshIds.push(member.id);
         dueMembers.add(member.id);
       }
@@ -802,31 +806,24 @@ function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick, per
   return false;
 }
 
-function memberRefreshDue(member, tick, activeMembers, player, farOrigin, fromTick, period) {
+function memberRefreshDue(gate, member, tick, activeMembers, player, farOrigin, fromTick, period) {
   // Only the rotating non-doctrine batch uses the sleep gate. Check it in the sensor pass,
   // after fresh spawns and urgent interrupts, instead of scanning every ship to filter a set.
-  if (normalizeCombatDoctrineId(member.combatDoctrineId) != null) {
-    return doctrineRefreshDue(member, tick, farOrigin, fromTick, period);
-  }
+  // Both roster producers normalize doctrine IDs before publishing a row.
+  if (member.combatDoctrineId != null) return doctrineRefreshDue(member, tick, farOrigin, fromTick, period);
   if (!activeMembers.has(member.id)) return false;
-  const playerId = member.playerId ?? player?.id;
-  return shouldOwnerThink(tick, {
-    id: member.id,
-    isPlayer: member.id === playerId,
-    team: member.team,
-    alive: member.alive !== false,
-    pos: member.pos || member.self?.pos || null,
-    ai: { combatant: !!member.combatDoctrineId, passive: member.passive === true },
-    activity: member.activity || null,
-  }, {
-    playerId,
-    playerTeam: member.playerTeam ?? player?.team,
-    origin: member.authorityOrigin || player?.pos || null,
-    authorityRadius: finitePositive(member.authorityRadius, TABLE_AI_AUTHORITY_WU),
-    sleepPeriodTicks: 8,
-    activePeriodTicks: 1,
-    nearPeriodTicks: 1,
-  });
+  const { owner, options } = gate;
+  owner.id = member.id;
+  owner.team = member.team;
+  owner.alive = member.alive;
+  owner.pos = member.pos || member.self?.pos || null;
+  owner.ai.passive = member.passive;
+  owner.activity = member.activity;
+  options.playerId = member.playerId ?? player?.id;
+  options.playerTeam = member.playerTeam ?? player?.team;
+  options.origin = member.authorityOrigin || player?.pos || null;
+  options.authorityRadius = finitePositive(member.authorityRadius, TABLE_AI_AUTHORITY_WU);
+  return shouldOwnerThink(tick, owner, options);
 }
 
 function retickManeuver(request, tick) {
