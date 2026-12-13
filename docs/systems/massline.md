@@ -1,18 +1,20 @@
-# Massline (the Line)
+# Massline (the Rope)
 
-The Line is the rope on right mouse and F, slot 6 on the power rail. It latches a body, lets the pilot
-swing on it, reel it, tow it and throw it. The internal name is "massline"; the player word is "Line".
+The Rope is on F (pad LT, a touch key), slot 6 on the power rail. It latches a body, lets the pilot
+swing on it, reel it, tow it and throw it. The internal name is "massline"; the player word is "Rope".
+Right mouse is not the Rope: it is telekinesis once the pilot owns it (`telekinesisOwned` in
+`src/data/pilotRecord.js`: Swarm from round 1, Adventure once the Powers node is taken).
 
 ## 1. What the player meets
 
-The Line is one button with one grammar: tap to latch what the aim means, tap again to throw, hold to
-reel. Right mouse and F do the same thing. The aim tag on the target says what will happen: PAYLOAD
+The Rope is one button with one grammar: tap to latch what the aim means, tap again to throw, hold to
+reel. The aim tag on the target says what will happen: PAYLOAD
 (it moves more than you), ANCHOR (you swing round it) or EVEN (both move). Latching is never refused for
 mass. A heavy rock becomes a pivot; a light hull is dragged behind you. A swing that is released near the
 tangent is graded `messy`, `good`, `clean` or `razor` and named on screen. A thrown hull that hits something
-deals damage and may tumble. The cable colours and hums with load. In Swarm the Line is the main weapon
+deals damage and may tumble. The cable colours and hums with load. In Swarm the Rope is the main weapon
 against the crowd. In Adventure the same rope tows cargo, wrecks and rocks, and is upgraded by hauling
-weight (Line Class) and by Line heads bought or earned.
+weight (Line Class, still its name on screen) and by rope heads bought or earned.
 
 ## 2. How it works
 
@@ -33,10 +35,12 @@ calls `stepMassline` and `scaleMasslineDefForClass` from `src/core/constraints/m
 defs `tether_standard` (the player's line), `attachment_massline`, `attachment_twin_bridle`,
 `attachment_transverse_snare`, `attachment_flail_link`.
 
-**Input.** `src/systems/input.js` turns F, mouse 2, pad and touch into one `tether` hold plus
+**Input.** `src/systems/input.js` turns F, pad LT and the touch key into one `tether` hold plus
 `takeOldestTetherEdge` press edges, and sets `actions.throwArm` / `throwTap`. `flightMouseDownDescriptor`
 in `src/core/inputCapture.js` captures the line picture at the press. Keys: `tether: ['KeyF']` in
-`src/data/swarmControls.js`; the label "RMB / F" is in `src/data/swarmControls.js` and the rail preview; the verb "Line: hook, swing, throw" is in `src/data/inputContexts.js`.
+`src/data/swarmControls.js`; the control row "F · Rope: hold to reel, let go to throw" is in `src/data/swarmControls.js` and the verb
+"Rope: hold to reel, let go to throw" is in `src/data/inputContexts.js`. Mouse 2 never drives the Rope: `domMouseDownEvent`
+sends it to telekinesis (`pushTelekinesisEdge`) only while `telekinesisOwned`, and otherwise it does nothing.
 
 **Gameplay owner.** `tetherGameplay` in `src/systems/tetherGameplay.js` is the one writer of
 `state.player.tether` (active, targetId, phase, strain, `load`, restLength, ride) and
@@ -140,7 +144,7 @@ and off in the legacy 47-A profile.
   (`resolveMassInterpretation`). (00_RULINGS R12)
 - Overload makes the line pay out and slip; today the controller still cuts on a violent yank
   (`stepMassline` overload and `catastrophicRatio`). (00_RULINGS R12)
-- The class and its progress show as a thin line on the Line's HUD element; today only the 4 s
+- The class and its progress show as a thin line on the Rope's HUD element; today only the 4 s
   level-up plate exists. (CX-046-line-class; the 10-class doubling curve and its technique table were
   voided by LEAD-ANSWERS and are dropped.)
 - Throw on the press edge and throwability by physical mass instead of per-content `throwable` flags.

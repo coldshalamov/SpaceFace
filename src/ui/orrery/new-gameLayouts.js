@@ -2,9 +2,9 @@
 // This is the composition file the newGame screen owns: rules that answer the screen's own
 // audit and belong to no shared sheet. It sits BESIDE the shared overlays this screen also
 // loads — `newGameLayouts.js` (the 2026-10 polish overlay, shared) and the `.orr-newgame`
-// block in `screenLayouts.js` (the library sheet). Those are off-limits to the screen, so a
-// one-character name apart: newGameLayouts.js is shared, this file (new-gameLayouts.js) is
-// the screen's. Scoped to `.orr-newgame` only; nothing here styles another surface.
+// block in `screenLayouts.js` (the library sheet). Rules for this screen alone go here, rules
+// every screen needs go in the shared sheets. The two names are one character apart:
+// newGameLayouts.js is shared, this file (new-gameLayouts.js) is the screen's. Scoped to `.orr-newgame` only; nothing here styles another surface.
 //
 // What it answers (audit 2026-10-24, shots `new-game` @1920×1080 + 1366×768):
 // - the seed is a code: ORRERY §3.4 reserves Spline Sans Mono for seeds; the input painted it

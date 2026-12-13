@@ -6,8 +6,8 @@
 // This is the composition file the refit surface owns: rules that answer the refit's own audit
 // and belong to no shared sheet. It sits BESIDE the shared overlays the screen also loads —
 // `cruciblePreparationLayouts.js` (door + armory + refit, shared with the draft unit) and the
-// `.orr-refit` block in `screenLayouts.js` (the library sheet). Both are off-limits to this
-// surface, so the refit's own answers live here. Scoped to `.sf-crucible-refit.orr-refit` only;
+// `.orr-refit` block in `screenLayouts.js` (the library sheet). Rules for the refit alone go
+// here; rules the other surfaces share go in those sheets. Scoped to `.sf-crucible-refit.orr-refit` only;
 // nothing here styles the draft, the armory, the door or any other surface.
 //
 // What it answers (audit 2026-10-26, shots `crucible-refit` + `crucible-refit-swarm` @1920×1080,
