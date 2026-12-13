@@ -333,10 +333,11 @@ test('projectile drawn extent is a directional smear, never a damage footprint',
   }
   const pool = new EnergyBoltPool(null, { capacity: 2 });
   const shader = pool.material.vertexShader;
-  // Axial extent grows with the distance actually travelled this frame; lateral extent never
-  // does. That asymmetry is what keeps the envelope a motion cue instead of a hazard boundary.
-  assert.match(shader, /float dash = max\(aBoltSize\.x \+ smear, worldPerPx \* uMinLengthPixels\)/);
-  assert.doesNotMatch(shader, /float width = max\([^)]*smear/);
+  // Axial extent grows with the distance actually travelled this frame (the swept segment); lateral
+  // extent never does. That asymmetry keeps the envelope a motion cue instead of a hazard boundary.
+  assert.match(shader, /float swept = length\(axis\);/);
+  assert.match(shader, /float dash = max\(head, swept\);/);
+  assert.doesNotMatch(shader, /float width = [^;]*swept/);
   assert.match(shader, /never a hazard boundary/);
   // Bodies are shaped in the VELOCITY frame; no dialect may fall back to a camera-facing frame.
   assert.match(shader, /no camera-facing billboarding/);

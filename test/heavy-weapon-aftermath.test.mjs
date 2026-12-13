@@ -111,8 +111,10 @@ test('missile and torpedo motors follow the rear nozzle and replace legacy capsu
     h.update(.1);
     const recipe = resolveWeaponRecipe(weaponId);
     assert.equal(h.presenter.bolts.live, 1, 'native projectile route draws a powered motor');
-    const mid = h.presenter.bolts.pos.getX(0), length = h.presenter.bolts.size.getX(0);
-    assert.ok(Math.abs(mid + length * .5 - (projectile.pos.x - projectile.radius)) < .001,
+    // The pool anchors a streak's front at its head (fh2-x-read-the-enemy-2), so the motor's head
+    // position IS its hot end, and the flame reaches back from there.
+    const head = h.presenter.bolts.pos.getX(0);
+    assert.ok(Math.abs(head - (projectile.pos.x - projectile.radius)) < .001,
       'hot end is at the actual rear, not floating behind the moving round');
     assert.equal(h.presenter.bolts.size.getW(0), recipe.flight.boltVariant);
     assert.equal(root.getObjectByName('ProjectileMissileBody').visible, true);

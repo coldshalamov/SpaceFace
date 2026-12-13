@@ -7,12 +7,16 @@ import {
 } from '../dynamicBufferRanges.js';
 import { BOLT_VARIANT } from './recipes.js';
 import {
-  BOLT_MAX_LENGTH_WU, BOLT_MAX_WIDTH_WU, DEFAULT_BOLT_MIN_LENGTH_PIXELS, DEFAULT_BOLT_MIN_PIXELS, tanHalfFov,
+  DEFAULT_BOLT_MIN_LENGTH_PIXELS, DEFAULT_BOLT_MIN_PIXELS, FIGHTER_BOLT_LENGTH_SHARE, FIGHTER_BOLT_WIDTH_SHARE,
+  SMALLEST_FIGHTER_LENGTH_WU, tanHalfFov,
 } from './pixelFloor.js';
 import { createSpindleGeometry } from './projectileGeometries.js';
 import { registerProjectileBodyOwner } from '../projectileBodyProvenance.js';
 
 export const ENERGY_BOLT_CAPACITY = 256;
+// A writer that names no firer gets the smallest fighter's head cap (pixelFloor.js boltHeadCap).
+const DEFAULT_HEAD_CAP_LENGTH = SMALLEST_FIGHTER_LENGTH_WU * FIGHTER_BOLT_LENGTH_SHARE;
+const DEFAULT_HEAD_CAP_WIDTH = SMALLEST_FIGHTER_LENGTH_WU * FIGHTER_BOLT_WIDTH_SHARE;
 
 /**
  * Bolt width and muzzle-flare growth from the run's total held ranks
@@ -30,7 +34,7 @@ const BOLT_AXIS = 2;
 const BOLT_SIZE = 3;
 const BOLT_COLOR = 4;
 const BOLT_SHEATH = 5;
-const BOLT_MIN_PIXELS = 6;
+const BOLT_LIMITS = 6;
 const BOLT_VARIATION = 7;
 
 // Cosmetic identity survives draw sorting, origin shifts and re-admission. Never consume the
@@ -53,15 +57,13 @@ const VERTEX_SHADER = /* glsl */`
   attribute vec4 aBoltSize;
   attribute vec3 aBoltColor;
   attribute vec3 aBoltSheath;
-  attribute float aBoltMinPixels;
+  attribute vec3 aBoltLimits;       // x = pixel floor, y = head length cap (WU), z = width cap (WU)
   attribute vec2 aBoltVariation;
 
   uniform float uTanHalfFov;
   uniform float uViewportHeight;
   uniform float uMinPixels;
   uniform float uMinLengthPixels;
-  uniform float uMaxLengthWorld;
-  uniform float uMaxWidthWorld;
   uniform float uBoltTime;
   uniform float uRankWidthScale;
 
@@ -91,21 +93,26 @@ const VERTEX_SHADER = /* glsl */`
 
     vec3 curr = aBoltPos;
     vec3 prev = aBoltPrev;
+    // The swept segment: where the round was drawn last frame (plus a short tail) up to where it is
+    // now. A fast round at a low frame rate draws one continuous line over its travel, never dots.
     vec3 axis = curr - prev;
-    float smear = length(axis);
-    if (smear < 0.08) {
+    float swept = length(axis);
+    if (swept < 0.08) {
       axis = aBoltAxis;
-      smear = 0.0;
+      swept = 0.0;
     }
     float axisLen = length(axis);
     axis = axisLen > 1e-5 ? axis / axisLen : vec3(1.0, 0.0, 0.0);
 
-    vec3 mid = mix(prev, curr, 0.5);
-    float dist = length(cameraPosition - mid);
+    float dist = length(cameraPosition - curr);
     float worldPerPx = dist * uTanHalfFov * 2.0 / max(uViewportHeight, 1.0);
     // Default contract remains worldPerPx * uMinPixels; authored recipes may
-    // override it per instance through aBoltMinPixels.
-    float minPixels = aBoltMinPixels > 0.0 ? aBoltMinPixels : uMinPixels;
+    // override it per instance through aBoltLimits.x.
+    float minPixels = aBoltLimits.x > 0.0 ? aBoltLimits.x : uMinPixels;
+    // Bolts by weapon (fh2-x-read-the-enemy-2): the head glow is capped by the firing hull's share
+    // or the heavy round's authored size (boltHeadCap, pixelFloor.js), per instance.
+    float capLength = aBoltLimits.y;
+    float capWidth = aBoltLimits.z;
     // Narrow ballistic bodies in world space, before enforcing their readability
     // floor. Scaling geometry after max() made distant rail shots subpixel.
     float ballisticWidth = aBoltSize.w >= 1.5 && aBoltSize.w < 3.5
@@ -114,15 +121,18 @@ const VERTEX_SHADER = /* glsl */`
     // total held ranks; hostile fire keeps its authored width, so the cool/warm read never blurs.
     // Player ownership rides in aBoltVariation.y's integer part (2+ = player, fraction = the
     // authored seed): the ANGLE attribute budget is already full, so no new attribute is spent.
-    // The world cap lands after the floor: a bolt never draws wider or longer than a fighter's
-    // share, whatever the camera distance (BOLT_MAX_*_WU, pixelFloor.js).
-    float width = min(max(aBoltSize.y * ballisticWidth, worldPerPx * minPixels), uMaxWidthWorld)
+    // The world cap lands after the floor: a bolt never draws wider than its firer's share (or a
+    // heavy round's authored breadth), whatever the camera distance.
+    float width = min(max(aBoltSize.y * ballisticWidth, worldPerPx * minPixels), capWidth)
       * (aBoltVariation.y > 1.5 ? uRankWidthScale : 1.0);
     // Drawn extent is a readability envelope around a moving object, never a hazard boundary:
-    // the dash is a one-sided smear along the velocity axis whose length is dominated by the
-    // distance travelled this frame, and the authoritative collision radius stays with the
-    // simulation. Nothing here is a ring, a shell or a symmetric footprint at a damage radius.
-    float dash = min(max(max(aBoltSize.x, smear), worldPerPx * uMinLengthPixels), uMaxLengthWorld);
+    // the dash is a one-sided streak behind the round along its velocity, the authoritative
+    // collision radius stays with the simulation. The head glow (aBoltSize.x, the authored streak)
+    // is floored for legibility and capped by the firer; the swept segment covers the distance
+    // travelled since the last drawn frame and is never cut, so motion reads as a line.
+    float head = min(max(aBoltSize.x, worldPerPx * uMinLengthPixels), capLength);
+    float dash = max(head, swept);
+    vec3 mid = curr - axis * (dash * 0.5);
 
     // Stable 3D orthonormal frame around velocity axis (no camera-facing billboarding)
     vec3 up = abs(axis.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
@@ -460,7 +470,7 @@ export class EnergyBoltPool {
     this.size = dynamicAttribute(this.capacity * 4, 4);
     this.color = dynamicAttribute(this.capacity * 3, 3);
     this.sheath = dynamicAttribute(this.capacity * 3, 3);
-    this.minPixels = dynamicAttribute(this.capacity, 1);
+    this.limits = dynamicAttribute(this.capacity * 3, 3);
     this.variation = dynamicAttribute(this.capacity * 2, 2);
     this.geometry.setAttribute('aBoltPos', this.pos);
     this.geometry.setAttribute('aBoltPrev', this.prev);
@@ -468,7 +478,7 @@ export class EnergyBoltPool {
     this.geometry.setAttribute('aBoltSize', this.size);
     this.geometry.setAttribute('aBoltColor', this.color);
     this.geometry.setAttribute('aBoltSheath', this.sheath);
-    this.geometry.setAttribute('aBoltMinPixels', this.minPixels);
+    this.geometry.setAttribute('aBoltLimits', this.limits);
     this.geometry.setAttribute('aBoltVariation', this.variation);
 
     this.material = new THREE.ShaderMaterial({
@@ -477,8 +487,6 @@ export class EnergyBoltPool {
         uViewportHeight: { value: 1000 },
         uMinPixels: { value: DEFAULT_BOLT_MIN_PIXELS },
         uMinLengthPixels: { value: DEFAULT_BOLT_MIN_LENGTH_PIXELS },
-        uMaxLengthWorld: { value: BOLT_MAX_LENGTH_WU },
-        uMaxWidthWorld: { value: BOLT_MAX_WIDTH_WU },
         uSceneDepth: { value: null },
         uDepthEnabled: { value: 0 },
         uResolution: { value: new THREE.Vector2(1, 1) },
@@ -533,7 +541,7 @@ export class EnergyBoltPool {
     this._time = 0;
     this.totalRanks = 0;
     this._instanceAttributes = [
-      this.pos, this.prev, this.axis, this.size, this.color, this.sheath, this.minPixels, this.variation,
+      this.pos, this.prev, this.axis, this.size, this.color, this.sheath, this.limits, this.variation,
     ];
     this._sortDepth = new Float64Array(this.capacity);
     this._sortOrder = new Uint32Array(this.capacity);
@@ -553,7 +561,7 @@ export class EnergyBoltPool {
         { name: 'size', attribute: this.size },
         { name: 'color', attribute: this.color },
         { name: 'sheath', attribute: this.sheath },
-        { name: 'minPixels', attribute: this.minPixels },
+        { name: 'limits', attribute: this.limits },
         { name: 'variation', attribute: this.variation },
       ],
     }) : null;
@@ -625,6 +633,8 @@ export class EnergyBoltPool {
     coreR, coreG, coreB,
     sheathR, sheathG, sheathB,
     minPixels,
+    headCapLength,
+    headCapWidth,
     playerOwned = false,
   }) {
     this._publishedReady = false;
@@ -660,9 +670,11 @@ export class EnergyBoltPool {
     );
     this.color.setXYZ(index, coreR, coreG, coreB);
     this.sheath.setXYZ(index, sheathR, sheathG, sheathB);
-    this.minPixels.setX(
+    this.limits.setXYZ(
       index,
       Number.isFinite(minPixels) && minPixels > 0 ? minPixels : DEFAULT_BOLT_MIN_PIXELS,
+      Number.isFinite(headCapLength) && headCapLength > 0 ? headCapLength : DEFAULT_HEAD_CAP_LENGTH,
+      Number.isFinite(headCapWidth) && headCapWidth > 0 ? headCapWidth : DEFAULT_HEAD_CAP_WIDTH,
     );
     if (this.dynamicBufferOwner) {
       markDynamicBufferItems(this.dynamicBufferOwner, BOLT_POS, index);
@@ -671,7 +683,7 @@ export class EnergyBoltPool {
       markDynamicBufferItems(this.dynamicBufferOwner, BOLT_SIZE, index);
       markDynamicBufferItems(this.dynamicBufferOwner, BOLT_COLOR, index);
       markDynamicBufferItems(this.dynamicBufferOwner, BOLT_SHEATH, index);
-      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_MIN_PIXELS, index);
+      markDynamicBufferItems(this.dynamicBufferOwner, BOLT_LIMITS, index);
       markDynamicBufferItems(this.dynamicBufferOwner, BOLT_VARIATION, index);
     }
     return index;
@@ -765,7 +777,7 @@ export class EnergyBoltPool {
       this.size.needsUpdate = true;
       this.color.needsUpdate = true;
       this.sheath.needsUpdate = true;
-      this.minPixels.needsUpdate = true;
+      this.limits.needsUpdate = true;
       this.variation.needsUpdate = true;
     }
     this.mesh.visible = this.writeCount > 0;

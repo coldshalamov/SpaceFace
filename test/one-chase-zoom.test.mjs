@@ -1,8 +1,11 @@
-// fh2-x-read-the-enemy: one camera zoom, readable hostiles, bolts smaller than the hulls that fire them.
+// fh2-x-read-the-enemy(-2): one camera zoom that glides, one readable-hull floor, bolts sized by the
+// weapon and the hull that fires them, and streaks that cover their travel at any frame rate.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
 import { createGameState } from '../src/core/gameState.js';
+import { resetRunState } from '../src/core/newGameBoot.js';
 import {
   composeChaseZoom,
   createChaseCamera,
@@ -11,13 +14,15 @@ import {
   HOSTILE_HULL_MIN_SCREEN_FRACTION,
   SWARM_CHASE_ZOOM,
 } from '../src/render/camera.js';
-import { DEFAULT_ZOOM } from '../src/render/tabletopPolicy.js';
+import { DEFAULT_ZOOM, tableChaseFraming } from '../src/render/tabletopPolicy.js';
+import { CAMERA_FRAMING_CONFIG } from '../src/data/cameraFraming.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import {
-  BOLT_MAX_LENGTH_WU,
-  BOLT_MAX_WIDTH_WU,
+  boltHeadCap,
+  FIGHTER_BOLT_LENGTH_SHARE,
   SMALLEST_FIGHTER_LENGTH_WU,
 } from '../src/render/weapons/pixelFloor.js';
+import { WeaponVfxPresenter, resolveWeaponRecipe } from '../src/render/weapons/index.js';
 
 const viewport = { innerWidth: 1280, innerHeight: 720 };
 
@@ -34,8 +39,24 @@ function makeFlight(run) {
   state.render = {};
   state.settings.video.fov = 50;
   const camera = createChaseCamera(state, viewport);
-  const follow = () => camera.follow(1 / 60, 1, undefined, undefined, 1 / 60);
+  const follow = (dt = 1 / 60) => camera.follow(dt, 1, undefined, undefined, dt);
   return { state, camera, follow, player };
+}
+
+function addPack(state, count, distance, radius) {
+  const ids = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const id = 100 + i;
+    const x = Math.cos(a) * distance;
+    const z = Math.sin(a) * distance;
+    const ent = { id, type: 'ship', alive: true, team: 1, hull: 50, radius,
+      pos: { x, z }, prevPos: { x, z }, vel: { x: 0, z: 0 }, rot: 0, data: { combat: { targetId: 1 } }, flags: {} };
+    state.entities.set(id, ent);
+    state.entityList.push(ent);
+    ids.push(id);
+  }
+  return ids;
 }
 
 const swarmRun = () => ({ kind: 'survival', ruleset: 'swarm', wave: 2, phase: 'active', retireToken: 1 });
@@ -65,49 +86,67 @@ test('the camera installs the Swarm distance on entry, the wheel choice sticks p
   assert.equal(state.camera.zoom, SWARM_CHASE_ZOOM + 30, "the pilot's Swarm choice sticks for the session");
 });
 
+test('a Swarm retry keeps the Swarm distance through the real run reset', () => {
+  // Retry straight back into the run: resetRunState swaps the run and writes the fresh 144 request.
+  const straight = makeFlight(swarmRun());
+  straight.follow();
+  assert.equal(straight.state.camera.zoom, SWARM_CHASE_ZOOM);
+  resetRunState(straight.state, { seed: 77 });
+  straight.state.run = swarmRun();
+  straight.follow();
+  assert.equal(straight.state.camera.zoom, SWARM_CHASE_ZOOM, 'Again lands at 184, not the reset 144');
+
+  // The pilot's own Swarm choice survives a retry, even when a frame renders between reset and run start.
+  const framed = makeFlight(swarmRun());
+  framed.follow();
+  framed.camera.applyZoomCommand({ delta: 26 });
+  framed.follow();
+  resetRunState(framed.state, { seed: 78 });
+  framed.follow();
+  framed.state.run = swarmRun();
+  framed.follow();
+  assert.equal(framed.state.camera.zoom, SWARM_CHASE_ZOOM + 26, "the pilot's Swarm distance survives Again");
+});
+
 test('wideners do not stack: the frame opens to the largest one that asks', () => {
   // A group fit at 2x and a speed opening at 1.4x used to multiply to 2.8x.
-  assert.equal(composeChaseZoom(184, 368, 1.4, 1, 1), 368);
-  assert.equal(composeChaseZoom(184, 184, 1.4, 1, 1), 184 * 1.4);
-  assert.equal(composeChaseZoom(184, 184, 1.1, 2.35, 1), 184 * 2.35, 'the build view is one opening, not a product');
+  assert.equal(composeChaseZoom(184, 368, 1.4, 1), 368);
+  assert.equal(composeChaseZoom(184, 184, 1.4, 1), 184 * 1.4);
+  assert.equal(composeChaseZoom(184, 184, 1.1, 2.35), 184 * 2.35, 'the build view is one opening, not a product');
   // The idle tighten (fit below base) still scales with an opening, continuous at fit = 1.
-  assert.equal(composeChaseZoom(144, 144 * 0.85, 1, 1, 1), 144 * 0.85);
+  assert.equal(composeChaseZoom(144, 144 * 0.85, 1, 1), 144 * 0.85);
   assert.ok(Math.abs(composeChaseZoom(144, 144 * 0.9999, 1.3) - composeChaseZoom(144, 144, 1.3)) < 0.05);
 });
 
-test('the one floor: automatic widening never takes the median hostile under 28 px at 720p', () => {
+test('one floor: every automatic widening stops before a hull falls under 28 px at 720p', () => {
   const r = 12;
   const ceiling = readableHullZoomCeiling(r, 50);
   // Diameter over the screen height at that distance is exactly the 28 px share of 720.
   const share = (2 * r) / (2 * ceiling * Math.tan(25 * Math.PI / 180));
   assert.ok(Math.abs(share - HOSTILE_HULL_MIN_SCREEN_FRACTION) < 1e-9);
   assert.ok(Math.abs(share * 720 - 28) < 1e-6);
-  assert.equal(composeChaseZoom(184, 900, 2.5, 1, 1, ceiling), ceiling, 'a Line fit past the floor is clamped');
-  assert.equal(composeChaseZoom(184, 528, 2.5, 1, 1, ceiling), 528, 'a group fit and overspeed open to the larger, not the product');
+  // A portrait phone reads the short side: the same hull may not shrink under 28/720 of the width.
+  assert.ok(Math.abs(readableHullZoomCeiling(r, 50, 0.5) - ceiling * 2) < 1e-9);
+  assert.equal(composeChaseZoom(184, 900, 2.5, 1, ceiling), ceiling, 'a Line fit past the floor is clamped');
+  assert.equal(composeChaseZoom(184, 528, 2.5, 1, ceiling), 528, 'a group fit and overspeed open to the larger, not the product');
   assert.equal(readableHullZoomCeiling(0, 50), Infinity, 'no hostile, no ceiling');
   // The pilot's own base always wins over the floor: the wheel is never overruled.
-  assert.equal(composeChaseZoom(330, 330, 1, 1, 1, 200), 330);
+  assert.equal(composeChaseZoom(330, 330, 1, 1, 200), 330);
+  // The lock's old 22 px ceiling is folded in: the framing config carries no second fraction.
+  assert.equal(CAMERA_FRAMING_CONFIG.selectionFraming.minHullScreenFraction, undefined);
 });
 
 test('the live chase camera clamps a stacked opening at the readable-hull ceiling', () => {
   const { state, follow } = makeFlight(swarmRun());
   // A ring of small hostiles locked on the player at the group-fit edge pulls the fit wide.
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    const id = 100 + i;
-    const ent = { id, type: 'ship', alive: true, team: 1, hull: 50, radius: 5,
-      pos: { x: Math.cos(a) * 420, z: Math.sin(a) * 420 }, prevPos: { x: Math.cos(a) * 420, z: Math.sin(a) * 420 },
-      vel: { x: 0, z: 0 }, rot: 0, data: { combat: { targetId: 1 } }, flags: {} };
-    state.entities.set(id, ent);
-    state.entityList.push(ent);
-  }
+  const pack = addPack(state, 9, 420, 5);
   for (let i = 0; i < 240; i++) follow();
   const ceiling = readableHullZoomCeiling(5, 50);
   assert.ok(state.camera.displayedZoom > SWARM_CHASE_ZOOM + 20, 'the pack really did ask for a wider frame');
   assert.ok(state.camera.displayedZoom <= ceiling + 1e-6,
     `displayed ${state.camera.displayedZoom.toFixed(1)} WU stays inside the ${ceiling.toFixed(1)} WU readable-hull ceiling`);
-  // The pack dies at once: the ceiling lifts at the framing's zoom slew, never in one frame.
-  for (let i = 0; i < 9; i++) state.entities.get(100 + i).alive = false;
+  // The pack dies at once: the frame glides back at the framing's zoom rate, never in one frame.
+  for (const id of pack) state.entities.get(id).alive = false;
   let last = state.camera.displayedZoom;
   let worst = 0;
   for (let i = 0; i < 120; i++) {
@@ -118,13 +157,169 @@ test('the live chase camera clamps a stacked opening at the readable-hull ceilin
   assert.ok(worst <= 330 / 60 + 1e-6, `no zoom pop when the hostiles go (worst step ${worst.toFixed(2)} WU)`);
 });
 
-test('a bolt is smaller than the smallest fighter that fires it', () => {
+// Two zoom inputs cross: a wide pack fit dies while the pilot boosts. The fit falls and the boost
+// opening rises; the old composition took max() of two separately damped values, so the zoom rate
+// kinked where they crossed and the player saw a velocity hitch. A kink is a step in the rate that
+// does not shrink with the frame step; a continuous rate changes by less each frame as frames get shorter.
+function worstRateStep(dt) {
+  const { state, follow, player } = makeFlight(swarmRun());
+  const pack = addPack(state, 9, 300, 12);
+  for (let i = 0; i < Math.round(4 / dt); i++) follow(dt);
+  const settled = state.camera.displayedZoom;
+  for (const id of pack) state.entities.get(id).alive = false;
+  player.flags.boosting = true;
+  let last = state.camera.displayedZoom;
+  let lastRate = 0;
+  let worst = 0;
+  for (let i = 0; i < Math.round(3 / dt); i++) {
+    follow(dt);
+    const rate = (state.camera.displayedZoom - last) / dt;
+    if (i > 0) worst = Math.max(worst, Math.abs(rate - lastRate));
+    last = state.camera.displayedZoom;
+    lastRate = rate;
+  }
+  return { settled, worst, end: last };
+}
+
+test('crossing zoom inputs never kink the zoom rate: one spring glides the composed frame', () => {
+  const at60 = worstRateStep(1 / 60);
+  const at240 = worstRateStep(1 / 240);
+  assert.ok(at60.settled > SWARM_CHASE_ZOOM * 1.4, `the pack held a wide frame (${at60.settled.toFixed(1)} WU)`);
+  assert.ok(Math.abs(at60.end - at240.end) < 0.5, 'both frame rates settle on the same boosted frame');
+  assert.ok(at60.end > SWARM_CHASE_ZOOM * 1.05, `the boost opening holds the frame open (${at60.end.toFixed(1)} WU)`);
+  // HEAD before this job: 51.9 WU/s at 60 Hz and 45.2 WU/s at 240 Hz (the kink at the crossing).
+  assert.ok(at240.worst < at60.worst * 0.5,
+    `the per-frame rate step shrinks with the frame (60 Hz ${at60.worst.toFixed(1)}, 240 Hz ${at240.worst.toFixed(1)} WU/s)`);
+  assert.ok(at240.worst < 15, `no velocity hitch at 240 Hz (${at240.worst.toFixed(1)} WU/s per frame)`);
+});
+
+test('the sim lane derives the same Swarm distance the camera stands at', () => {
+  const lane = createGameState(91);
+  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 10, maxSpeed: 160, data: {}, flags: {} };
+  lane.playerId = 1;
+  lane.entities.set(1, player);
+  lane.entityList.push(player);
+  const view = { width: 1280, height: 720 };
+  // The Adventure derivation of a 184 WU request is the reference: Swarm adds no second widener.
+  lane.run = { kind: 'adventure', phase: 'active' };
+  lane.camera.zoom = SWARM_CHASE_ZOOM;
+  const at184 = tableChaseFraming(lane, view).distance;
+  lane.run = swarmRun();
+  assert.equal(tableChaseFraming(lane, view).distance, at184, 'a 184 request derives one distance in either door');
+  // Headless, or the first tick after a reset, carries the fresh 144 record and no camera frame: the
+  // derived view stands where the camera is about to, at the Swarm door's own distance.
+  lane.camera.zoom = DEFAULT_ZOOM;
+  assert.equal(tableChaseFraming(lane, view).distance, at184, 'no camera frame yet: the Swarm door distance');
+  // A transported camera frame is the truth the player sees.
+  lane.camera.zoom = SWARM_CHASE_ZOOM + 30;
+  lane.camera.displayedZoom = SWARM_CHASE_ZOOM + 30;
+  assert.equal(tableChaseFraming(lane, view).distance, SWARM_CHASE_ZOOM + 30);
+});
+
+test('a bolt is sized by its weapon and the hull that fires it', () => {
   const wasp = ENEMY_TYPES.find((def) => def.id === 'wasp_swarmer');
   assert.ok(SMALLEST_FIGHTER_LENGTH_WU <= wasp.collisionRadius * 2, 'sized from the drawn Wasp, inside its collision disc');
-  assert.ok(BOLT_MAX_LENGTH_WU <= 0.6 * SMALLEST_FIGHTER_LENGTH_WU + 1e-9);
-  assert.ok(BOLT_MAX_WIDTH_WU < BOLT_MAX_LENGTH_WU);
-  // The cap lands after the pixel floors in the one bolt shader, so a bolt shrinks with the hulls.
+  const pulse = resolveWeaponRecipe('wpn_pulse_laser_s').flight;
+  const fighter = boltHeadCap(pulse, wasp.collisionRadius);
+  assert.equal(fighter.length, SMALLEST_FIGHTER_LENGTH_WU * FIGHTER_BOLT_LENGTH_SHARE, 'fighter bolts stay at 60% of a Wasp');
+  assert.equal(fighter.width, 3);
+  assert.deepEqual(boltHeadCap(pulse, 6), fighter, 'a hull smaller than a Wasp still fires a Wasp-sized bolt');
+  const gunship = boltHeadCap(pulse, 36);
+  assert.ok(gunship.length > fighter.length * 2.5, 'a heavy hull fires a bolt in proportion to its own body');
+  // Heavy guns keep their authored weight whatever fires them.
+  const rail = resolveWeaponRecipe('wpn_railgun_m').flight;
+  const siege = resolveWeaponRecipe('wpn_siege_lance_l').flight;
+  assert.ok(rail.dashLength >= 24 && boltHeadCap(rail, wasp.collisionRadius).length === rail.dashLength,
+    'the rail keeps its authored spear');
+  const lance = boltHeadCap(siege, wasp.collisionRadius);
+  assert.ok(siege.dashLength >= 18 && lance.length === siege.dashLength, 'the siege lance keeps its authored length');
+  assert.ok(siege.width >= 4.1 && lance.width === siege.width, 'and its authored breadth');
+});
+
+function chaseCamera() {
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.5, 4000);
+  camera.position.set(0, SWARM_CHASE_ZOOM * Math.sin(Math.PI / 3), -SWARM_CHASE_ZOOM * Math.cos(Math.PI / 3));
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  return camera;
+}
+
+function boltScene(weaponId, firerRadius) {
+  const presenter = new WeaponVfxPresenter({ scene: new THREE.Scene() });
+  const firer = { id: 'foe', type: 'ship', alive: true, team: 1, radius: firerRadius, pos: { x: -60, z: 0 } };
+  const round = { id: 9, type: 'projectile', alive: true, team: 1, ownerId: 'foe',
+    pos: { x: 0, z: 0 }, prevPos: { x: -700 / 60, z: 0 }, vel: { x: 700, z: 0 },
+    data: { weaponId, damageType: 'energy' } };
+  presenter.state = {
+    playerId: 'pilot',
+    entityList: [round],
+    entities: new Map([['foe', firer], [9, round]]),
+    settings: { video: { bloom: false, motionReduce: false }, accessibility: { flashReduce: false } },
+    render: { meshes: new Map() },
+  };
+  const camera = chaseCamera();
+  const draw = (dt) => presenter.update(dt, { state: presenter.state, camera, interpolationAlpha: 1, viewportHeight: 720 });
+  return { presenter, round, firer, draw };
+}
+
+test('a 700 WU/s bolt at a 25 ms frame draws one continuous streak over its travel', () => {
+  const frame = 0.025;
+  const { presenter, round, draw } = boltScene('wpn_pulse_laser_s', 12);
+  draw(frame);
+  const bolts = presenter.bolts;
+  assert.equal(bolts.live, 1);
+  const firstHead = bolts.pos.getX(0);
+  for (let i = 0; i < 4; i++) {
+    round.prevPos.x = round.pos.x;
+    round.pos.x += 700 * frame;
+    draw(frame);
+    const head = bolts.pos.getX(0);
+    const tail = bolts.prev.getX(0);
+    assert.equal(head, round.pos.x, 'the streak front sits on the round');
+    assert.ok(tail <= round.pos.x - 700 * frame + 1e-6,
+      `frame ${i}: the streak reaches back past where the round was drawn last frame (${tail.toFixed(2)})`);
+    assert.ok(head - tail <= 700 * frame * 1.5, 'and no further than a short tail behind it');
+  }
+  assert.ok(bolts.pos.getX(0) > firstHead);
+  // The head glow keeps the fighter cap; the swept segment is longer than the cap and is never cut.
+  assert.equal(bolts.limits.getY(0), SMALLEST_FIGHTER_LENGTH_WU * FIGHTER_BOLT_LENGTH_SHARE);
+  assert.ok(700 * frame > bolts.limits.getY(0), 'the travel per frame really is longer than the head cap');
+  const shader = bolts.material.vertexShader;
+  assert.match(shader, /float head = min\(max\(aBoltSize\.x, worldPerPx \* uMinLengthPixels\), capLength\);/);
+  assert.match(shader, /float dash = max\(head, swept\);/);
+  assert.match(shader, /vec3 mid = curr - axis \* \(dash \* 0\.5\);/, 'the streak is anchored at the round, reaching back');
+  assert.match(shader, /float width = min\(max\(aBoltSize\.y \* ballisticWidth, worldPerPx \* minPixels\), capWidth\)/);
+  presenter.dispose();
+});
+
+test('the live presenter hands heavy rounds their authored caps and fighters the Wasp share', () => {
+  const read = (weaponId, firerRadius) => {
+    const { presenter, draw } = boltScene(weaponId, firerRadius);
+    draw(1 / 60);
+    const out = { length: presenter.bolts.limits.getY(0), width: presenter.bolts.limits.getZ(0) };
+    presenter.dispose();
+    return out;
+  };
+  assert.deepEqual(read('wpn_pulse_laser_s', 12), { length: 12, width: 3 });
+  const rail = resolveWeaponRecipe('wpn_railgun_m').flight;
+  assert.equal(read('wpn_railgun_m', 12).length, Math.fround(rail.dashLength));
+  const siege = resolveWeaponRecipe('wpn_siege_lance_l').flight;
+  const lance = read('wpn_siege_lance_l', 12);
+  assert.equal(lance.length, Math.fround(siege.dashLength));
+  assert.equal(lance.width, Math.fround(siege.width));
+  assert.ok(read('wpn_pulse_laser_s', 36).length > 12 * 2.5, 'a big hull fires a bigger bolt');
+  // A firer that dies mid-flight leaves its round the size it was fired at, never a Wasp's.
+  const { presenter, firer, draw } = boltScene('wpn_pulse_laser_s', 36);
+  draw(1 / 60);
+  const fired = presenter.bolts.limits.getY(0);
+  presenter.state.entities.delete(firer.id);
+  draw(1 / 60);
+  assert.equal(presenter.bolts.limits.getY(0), fired);
+  presenter.dispose();
+});
+
+test('the old global bolt cap is gone from the shader', () => {
   const shader = readFileSync(new URL('../src/render/weapons/energyBoltPool.js', import.meta.url), 'utf8');
-  assert.match(shader, /float dash = min\(max\(max\(aBoltSize\.x, smear\), worldPerPx \* uMinLengthPixels\), uMaxLengthWorld\);/);
-  assert.match(shader, /min\(max\(aBoltSize\.y \* ballisticWidth, worldPerPx \* minPixels\), uMaxWidthWorld\)/);
+  assert.doesNotMatch(shader, /uMaxLengthWorld|uMaxWidthWorld|BOLT_MAX_LENGTH_WU|BOLT_MAX_WIDTH_WU/);
 });

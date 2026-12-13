@@ -285,8 +285,8 @@ test('presenter clears stale depth and carries recipe pixel floors per bolt', ()
     ax: 1, ay: 0, az: 0, length: 2, width: 1, intensity: 1, variant: 0,
     coreR: 1, coreG: 1, coreB: 1, sheathR: 1, sheathG: 1, sheathB: 1, minPixels: 7 });
   pool.commit();
-  assert.equal(pool.minPixels.getX(0), 7);
-  assert.match(pool.material.vertexShader, /aBoltMinPixels/);
+  assert.equal(pool.limits.getX(0), 7);
+  assert.match(pool.material.vertexShader, /aBoltLimits/);
   pool.dispose();
 });
 
@@ -392,8 +392,12 @@ test('shared accessibility freezes bolt decoration and removes crackle without s
     presenter.update(1 / 60, { state, interpolationAlpha: 1 });
     assert.equal(presenter.bolts.pos.getX(0), projectile.pos.x);
     const recipe = resolveWeaponRecipe(projectile.data.weaponId, projectile.data);
-    assert.ok(Math.abs(presenter.bolts.prev.getX(0) - (projectile.pos.x - recipe.flight.dashLength)) < 1e-5,
-      'EMP tail is velocity-derived rather than the previous tick position');
+    // fh2-x-read-the-enemy-2: the tail is the swept segment along the velocity — this frame's travel
+    // plus a short tail — and the authored streak rides in the head glow.
+    assert.ok(Math.abs(presenter.bolts.prev.getX(0) - (projectile.pos.x - projectile.vel.x / 60 * 1.25)) < 1e-4,
+      'EMP tail is velocity-derived (the frame sweep) rather than the previous tick position');
+    assert.ok(Math.abs(presenter.bolts.size.getX(0) - recipe.flight.dashLength) < 1e-4,
+      'EMP head carries its authored streak');
     assert.equal(presenter.bolts.size.getW(0), 4, 'EMP family remains selected');
     assert.equal(presenter.bolts.live, 1);
   };
@@ -427,8 +431,9 @@ test('shared accessibility freezes bolt decoration and removes crackle without s
 test('ballistic narrowing precedes the pixel floor and concussion deformation excludes kinetic and rail', () => {
   const pool = new EnergyBoltPool(null);
   const shader = pool.material.vertexShader;
-  // Narrowing, then the pixel floor, then the world cap (fh2-x-read-the-enemy: a bolt never outgrows a fighter).
-  assert.match(shader, /float width = min\(max\(aBoltSize\.y \* ballisticWidth, worldPerPx \* minPixels\), uMaxWidthWorld\)/);
+  // Narrowing, then the pixel floor, then the per-firer world cap (fh2-x-read-the-enemy-2: a bolt
+  // never outgrows the hull that fires it; heavy rounds keep their authored breadth).
+  assert.match(shader, /float width = min\(max\(aBoltSize\.y \* ballisticWidth, worldPerPx \* minPixels\), capWidth\)/);
   assert.match(shader, /else if \(aBoltSize\.w >= 4\.5 && aBoltSize\.w < 5\.5\)/);
   assert.doesNotMatch(shader, /else if \(aBoltSize\.w < 5\.5\)/);
   pool.dispose();

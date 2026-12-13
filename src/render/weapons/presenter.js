@@ -37,7 +37,7 @@ import {
   resolveWeaponRecipe, weaponDrawRecipe,
 } from './recipes.js';
 import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js';
-import { BOLT_MAX_LENGTH_WU, boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
+import { boltHeadCap, boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
 
@@ -49,6 +49,7 @@ function projectileRecipe(entity) {
 const _color = new THREE.Color();
 const _local = { x: 0, z: 0 };
 const _seen = new Set();
+const _headCap = { length: 0, width: 0 };
 const _ribbonWorld = { x: 0, z: 0 };
 const _ribbonLookAt = { x: 0, z: 0 };
 const _offset = new THREE.Vector3();
@@ -75,6 +76,12 @@ const FULL_LOD_DISTANCE = 240;
 // carry launch speed, so the common ballistic reference keeps presentation independent of
 // display cadence; the current velocity supplies direction and actual streak length.
 const PROJECTILE_STREAK_REFERENCE_SPEED = 320;
+// A bolt's swept streak reaches back over the distance travelled since the last drawn frame plus
+// this short tail, so consecutive frames overlap and a fast round reads as one line, never dots.
+const BOLT_SWEEP_TAIL = 1.25;
+// The longest frame a sweep covers (the camera's own step clamp): a hitch draws a long line once,
+// never a streak across the arena.
+const BOLT_SWEEP_MAX_STEP_S = 1 / 15;
 
 // Impact point-light voice by weapon dialect: [peak, distance]. Heavy ordnance seats
 // itself with a harder, wider beat across the target hull and nearby crags; light
@@ -186,6 +193,11 @@ export class WeaponVfxPresenter {
     this.discharges = new WeaponDischargePool(this.scene);
     this.heavyImpacts = new HeavyImpactVfx(this.scene);
     this._motorMeshes = new WeakSet();
+    // The firing hull's radius per live bolt, latched at first sight: a round keeps the size it
+    // was fired at when its firer dies mid-flight. Two maps swap each sync, so a retired round's
+    // entry drops out with no per-bolt bookkeeping.
+    this._boltFirerRadius = new Map();
+    this._boltFirerRadiusNext = new Map();
     // One resolver for the whole weapon-surface pool: source slots follow the firing socket,
     // impact slots re-lift their retained target-local contact each frame.
     this._dischargePoseResolver = (slot) => this._resolveSurfacePose(slot);
@@ -219,7 +231,8 @@ export class WeaponVfxPresenter {
     this._boltSpec = {
       entityId: -1, occupantGeneration: null, x: 0, y: 0, z: 0, prevX: 0, prevY: 0, prevZ: 0,
       ax: 1, ay: 0, az: 0, length: 0, width: 0, intensity: 0, variant: 0,
-      coreR: 1, coreG: 1, coreB: 1, sheathR: 1, sheathG: 1, sheathB: 1, minPixels: 0, playerOwned: false,
+      coreR: 1, coreG: 1, coreB: 1, sheathR: 1, sheathG: 1, sheathB: 1, minPixels: 0,
+      headCapLength: 0, headCapWidth: 0, playerOwned: false,
     };
     this._ribbonSpec = {
       entityId: -1, x: 0, y: 0, z: 0, width: 0, colorHead: '#ffffff', colorTail: '#ffffff', linger: 0,
@@ -716,6 +729,10 @@ export class WeaponVfxPresenter {
     const exceptionalSpeed = this._contextExceptionalSpeed
       ?? ((state && state.settings && state.settings.video && state.settings.video.motionReduce)
         ? 0 : readOwnedExceptionalSpeed(state));
+    const sweepStep = Number.isFinite(dt) && dt > 0 ? Math.min(dt, BOLT_SWEEP_MAX_STEP_S) : 0;
+    const firerRadius = this._boltFirerRadius;
+    const firerRadiusNext = this._boltFirerRadiusNext;
+    firerRadiusNext.clear();
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
       if (!entity || !entity.alive || entity.type !== 'projectile') continue;
@@ -774,6 +791,12 @@ export class WeaponVfxPresenter {
       }
       const motor = recipe.flight.motor === true;
       if (recipe.flight.mode !== FLIGHT_MODE.ENERGY_CARD && (!motor || entity.terminal)) continue;
+      const firer = entity.ownerId != null && state && state.entities && typeof state.entities.get === 'function'
+        ? state.entities.get(entity.ownerId)
+        : null;
+      const liveFirerRadius = firer && firer.alive !== false ? Number(firer.radius) : NaN;
+      const boltFirerRadius = firerRadius.get(entity.id) ?? (liveFirerRadius > 0 ? liveFirerRadius : undefined);
+      if (boltFirerRadius !== undefined) firerRadiusNext.set(entity.id, boltFirerRadius);
       if (!onFrame) continue;
       if (motor) {
         const root = this._mesh(entity.id);
@@ -815,16 +838,20 @@ export class WeaponVfxPresenter {
       const streakTime = speed * streakSeconds > 1e-5
         ? Math.min(streakSeconds, travelAtHead / speed)
         : 0;
+      // The swept segment: the distance travelled since the last drawn frame plus a short tail,
+      // never back past the muzzle. The simulation's own sweep (a terminal hit, a sweepFrom) wins
+      // when it reaches further. The authored head streak rides separately in bolt.length.
+      const sweptLen = Math.min(travelAtHead, speed * sweepStep * BOLT_SWEEP_TAIL);
       const sweepX = currX - from.x, sweepZ = currZ - from.z;
-      const sweep = entity.terminal || sweepX * sweepX + sweepZ * sweepZ > (speed * streakTime) ** 2;
-      const tailLocal = this.toLocalXZ(sweep ? from.x : currX - vx * streakTime,
-        sweep ? from.z : currZ - vz * streakTime, this._prevLocal);
+      const sweep = entity.terminal || sweepX * sweepX + sweepZ * sweepZ > sweptLen * sweptLen;
+      const tailLocal = this.toLocalXZ(sweep ? from.x : currX - ax * sweptLen,
+        sweep ? from.z : currZ - az * sweptLen, this._prevLocal);
       bolt.entityId = entity.id;
       bolt.occupantGeneration = entity.occupantGeneration;
       bolt.x = currLocal.x; bolt.y = y; bolt.z = currLocal.z;
       bolt.prevX = tailLocal.x; bolt.prevY = y; bolt.prevZ = tailLocal.z;
       bolt.ax = ax; bolt.ay = 0; bolt.az = az;
-      bolt.length = motor ? recipe.flight.dashLength * lodScale : 0;
+      bolt.length = motor ? recipe.flight.dashLength * lodScale : speed * streakTime;
       const playerBolt = !motor && entity.ownerId === (this.state && this.state.playerId);
       // Folded shots (fh2-feel-swarm-curve-13): a row carrying folds draws fatter — +10% a
       // fold, capped at +50% — so a capped volley reads as heavier bolts, not missing ones.
@@ -835,12 +862,15 @@ export class WeaponVfxPresenter {
       bolt.coreR = cr; bolt.coreG = cg; bolt.coreB = cb;
       bolt.sheathR = _color.r; bolt.sheathG = _color.g; bolt.sheathB = _color.b;
       bolt.minPixels = boltPixelFloor(recipe.flight.pixelFloor, playerBolt);
+      boltHeadCap(recipe.flight, boltFirerRadius, _headCap);
+      bolt.headCapLength = _headCap.length;
+      bolt.headCapWidth = _headCap.width;
       bolt.playerOwned = playerBolt;
       if (motor) {
-        // No smear for a powered nozzle: put the fixed hot end at the actual missile rear.
+        // No smear for a powered nozzle: the flame's front sits on the actual missile rear and
+        // reaches back from there (the pool anchors a streak's front at its head).
         const rear = Math.max(.35, finiteOr(entity.radius, .7));
-        const offset = rear + bolt.length * .5;
-        bolt.x -= vx / speed * offset; bolt.z -= vz / speed * offset;
+        bolt.x -= vx / speed * rear; bolt.z -= vz / speed * rear;
         bolt.prevX = bolt.x; bolt.prevZ = bolt.z;
       }
       const index = this.bolts.writeBolt(bolt);
@@ -850,7 +880,7 @@ export class WeaponVfxPresenter {
         tail.x = currX; tail.z = currZ;
         tail.vx = vx; tail.vz = vz;
         tail.width = bolt.width;
-        tail.length = Math.min(BOLT_MAX_LENGTH_WU, Math.max(recipe.flight.dashLength, speed * .018));
+        tail.length = Math.min(_headCap.length, Math.max(recipe.flight.dashLength, speed * .018));
         tail.color = this._flightColors.core;
       }
     }
@@ -865,6 +895,8 @@ export class WeaponVfxPresenter {
     this._tailRead = this._tailWrite;
     this._tailWrite = reuse;
     this._tailCount = tailCount;
+    this._boltFirerRadius = firerRadiusNext;
+    this._boltFirerRadiusNext = firerRadius;
     for (const [entityId] of this.ribbons.byEntity) {
       if (!_seen.has(entityId)) this.ribbons.release(entityId);
     }
