@@ -42,6 +42,8 @@ export function paintLostAssets(body, state) {
     node = document.createElement('div');
     node.dataset.lostAssets = '';
     node.setAttribute('aria-label', 'Lost assets');
+    // One loss per line: the text joins rows with newlines, which HTML would otherwise run together.
+    node.style.whiteSpace = 'pre-line';
     body.appendChild(node);
   }
   if (node) node.textContent = text;

@@ -7,7 +7,7 @@ import { automation } from '../src/systems/automation.js';
 import { automationScreen } from '../src/ui/screens/automationPanel.js';
 
 class FakeNode {
-  constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.attrs = {}; this.textContent = ''; this.parent = null; }
+  constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.attrs = {}; this.style = {}; this.textContent = ''; this.parent = null; }
   setAttribute(name, value) { this.attrs[name] = String(value); }
   appendChild(child) { child.parent = this; this.children.push(child); return child; }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this); this.parent = null; }
@@ -37,6 +37,7 @@ test('a loss the sim records shows on the operations board at its next refresh',
     assert.ok(list, 'the board carries the lost-assets list');
     assert.match(list.textContent, /^drone · .+ · 240 cr$/);
     assert.equal(list.attrs['aria-label'], 'Lost assets');
+    assert.equal(list.style.whiteSpace, 'pre-line', 'each loss reads on its own line');
 
     state.automation.meta.lostAssetsLog.length = 0;
     board.refresh({ state });
