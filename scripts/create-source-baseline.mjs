@@ -45,7 +45,6 @@ const DEFAULT_PERFORMANCE_PATHS = Object.freeze([
   'src/render/vfx/effectsCause.js',
   'src/systems/missions.js',
   'src/systems/survivalWave.js',
-  'src/ui/radar.js',
   'src/ui/screenManager.js',
   'src/ui/station/screens/market.js',
   'src/world/activityRuntime.js',

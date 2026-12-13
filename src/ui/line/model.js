@@ -5,7 +5,7 @@
 import { isMassSeedTetherEligible } from '../../systems/massSeed.js';
 import { isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
 import { targetDisplayName } from '../targetPanel.js';
-import { lineReachForEntity } from '../radar.js';
+import { tetherReachScale } from '../../combat/attachments.js';
 import { INPUT_WINDOWS } from '../../data/inputWindows.js';
 import { presentedXZ } from '../../render/frameView.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
@@ -486,12 +486,31 @@ export function dartLessonIsCurrent(state, target) {
     && Number.isSafeInteger(until) && Number.isSafeInteger(state.tick) && state.tick < until;
 }
 
+const DEFAULT_LINE_REACH_WU = 390;
+
+/**
+ * The Line's live latch reach in world units: the base reach times the fitted spool (hull upgrade
+ * and Swarm run modifier, capped at 6x) times the tether reach scale. One read for every presenter
+ * that names the reach: the minimap's Line ring, the latch caption below and the selection sigil.
+ */
+export function lineReachForEntity(state, entity) {
+  if (!entity) return DEFAULT_LINE_REACH_WU;
+  const data = entity.data || {};
+  const derivedSpool = Number(data.derived && data.derived.tetherSpoolMult);
+  const runSpool = Number(data.swarmMods && data.swarmMods.tetherLenMult);
+  const spoolMult = Math.max(1, Math.min(6,
+    (Number.isFinite(derivedSpool) && derivedSpool > 0 ? derivedSpool : 1)
+    * (Number.isFinite(runSpool) && runSpool > 0 ? runSpool : 1)));
+  const reachScale = tetherReachScale(state, entity);
+  return Math.round(DEFAULT_LINE_REACH_WU * spoolMult * (Number.isFinite(reachScale) && reachScale > 0 ? reachScale : 1));
+}
+
 /**
  * A ready latch callout is a promise: this press will grab that body. In a Swarm fight the
  * acquisition receipt can outlive the gap it was published in, and a Wasp at the edge of the
- * frame can be past the Line's actual reach while the receipt still says ready. The radar's
- * Line ring already owns the live reach read, so the caption reads the same number: a target
- * outside it never wears the latch word. Mirrors the latch's own surface distance (hull radius
+ * frame can be past the Line's actual reach while the receipt still says ready. The minimap's
+ * Line ring reads the same live reach (lineReachForEntity), so the caption reads the same number:
+ * a target outside it never wears the latch word. Mirrors the latch's own surface distance (hull radius
  * included).
  */
 export function latchTargetWithinReach(state, player, target) {
