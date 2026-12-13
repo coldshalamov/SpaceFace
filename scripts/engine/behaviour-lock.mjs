@@ -448,9 +448,18 @@ function runChildProcess(id, variant) {
   });
 }
 
+// Each child replay holds ~0.5-1.5 GB. Several agents run this at once on the owner's laptop, so a child starts only
+// while Windows reports room for it (owner 12-13: page-file crashes under memory bursts).
+const CHILD_FREE_FLOOR = Math.max(1, Number(process.env.SPACEFACE_REPLAY_FREE_GB || 3)) * 1024 ** 3;
+async function roomForChild() {
+  for (let waited = 0; os.freemem() < CHILD_FREE_FLOOR && waited < 10 * 60_000; waited += 2000) {
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+}
+
 async function pool(jobs, limit) {
   const results = []; let next = 0;
-  async function worker() { while (next < jobs.length) { const j = jobs[next++]; results.push(await j()); } }
+  async function worker() { while (next < jobs.length) { const j = jobs[next++]; await roomForChild(); results.push(await j()); } }
   await Promise.all(Array.from({ length: limit }, worker));
   return results;
 }
@@ -558,7 +567,8 @@ async function runAll(mode) {
   const specs = manifest.replays.filter((s) => !only || only.has(s.id));
   if (!specs.length) { console.error('no replays selected'); process.exit(2); }
   mkdirSync(WORK_DIR, { recursive: true });
-  const limit = Math.max(1, Number(argv.jobs) || Math.min(5, Math.max(1, os.cpus().length - 2)));
+  // Inside a shared heavy slot (own-tree / game-lock) other agents are running too: two children, not five.
+  const limit = Math.max(1, Number(argv.jobs) || Math.min(process.env.SPACEFACE_HEAVY_SLOT ? 2 : 5, Math.max(1, os.cpus().length - 2)));
   // Longest first for a tidy pool.
   const weight = (s) => (s.ticks || 0) * (s.boot?.kind === 'adventure' ? 2 : 1);
   const order = new Map(specs.map((s, i) => [s.id, weight(s)]));
