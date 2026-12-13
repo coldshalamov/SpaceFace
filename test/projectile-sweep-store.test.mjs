@@ -6,6 +6,7 @@ import { bindBoltColumns, flyProjectiles, freeProjectileSlot, projectileAtContac
 import { weapons } from '../src/systems/weapons.js';
 import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { WEAPONS } from '../src/data/weapons.js';
+import { GUN_FAMILY_BANDS, SCREEN_DEPTH_WU } from '../src/data/gunFamilies.js';
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
 import { createLineage } from '../src/combat/attackLineage.js';
 import { COMBAT_DRAW_ROW as ROW } from '../src/runtime/combatDrawPacket.js';
@@ -245,6 +246,47 @@ test('the same escort can cross the flight line again after the point of entry h
     host.sweepProjectiles(DT, sim.state);
     assert.deepEqual(hits, [escort.id, escort.id], 'the existing attack cooldown still owns repeat damage');
   } finally { sim.dispose(); }
+});
+
+function contactForGun(weaponId, offset) {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const target = ship(sim, 12, offset, 1, 10);
+    const strikes = [];
+    const helpers = sim.registry.get('weapons').helpers;
+    helpers.combatPhysics = { ...helpers.combatPhysics, applyImpulse(request) {
+      if (request.entityId === target.id) strikes.push(request);
+      return true;
+    } };
+    fireAndIntegrate(sim, target, [], false, weaponId);
+    sim.registry.get('physics').sweepProjectiles(DT, sim.state);
+    assert.equal(strikes.length, 1);
+    return strikes[0];
+  } finally { sim.dispose(); }
+}
+
+test('centre, shoulder and tip shots launch the same mass but earn different concussion spin', () => {
+  for (const weaponId of ['wpn_concussion_cannon_s', 'wpn_concussion_cannon_m']) {
+    const def = WEAPONS.find(w => w.id === weaponId);
+    for (const offset of [0, 5, -9]) {
+      const hit = contactForGun(weaponId, offset);
+      assert.ok(Math.abs(hit.impulse.x - def.impulsePerHit) < 0.01, String(hit.impulse.x));
+      assert.equal(hit.impulse.z, 0);
+      assert.ok(Math.abs(hit.maxTorque - def.tumbleTorque * Math.abs(offset) / 10) < 0.01,
+        `offset ${offset} gave ${hit.maxTorque}`);
+    }
+  }
+});
+
+test('even an unbraked light hull stays inside the stream displacement band during a burst', () => {
+  for (const id of ['wpn_bank_stream_m', 'wpn_flak_turret_s']) {
+    const hit = contactForGun(id, 0);
+    const gun = WEAPONS.find(w => w.id === id);
+    let displacement = 0;
+    for (let i = 0; i < gun.rof; i++) displacement += hit.impulse.x / 16 * (1 - i / gun.rof);
+    assert.ok(displacement > 0 && displacement <= SCREEN_DEPTH_WU * GUN_FAMILY_BANDS.hose.kick.max,
+      `${id} pushed the reference Wasp ${displacement} units in a second`);
+  }
 });
 
 test('a live bank spends only the remaining flight time on a second surface behind the muzzle', () => {

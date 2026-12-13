@@ -49,7 +49,7 @@ test('every mapped gun fires the barrel stroke and fin heat of its own family', 
       bus.emit('combat:fire', fire(ownerId, id));
       const rec = tracker.peekRecord(ownerId);
       assert.ok(rec, `${id} did not reach the hull record`);
-      assert.equal(rec.lastFiredKick, expected.kickX, `${id} (${family}) must stroke ${cls}`);
+      assert.equal(rec.barrelKicks[1], expected.kickX, `${id} (${family}) must stroke ${cls}`);
       assert.ok(
         Math.abs(rec.weaponHeat - expected.heatCost) < 1e-9,
         `${id} (${family}) must spend ${cls} heat, got ${rec.weaponHeat}`,
@@ -69,21 +69,26 @@ test('the Hose fires light and an id word cannot outrank the gun family', () => 
     // Bank Stream M is the Hose: a stream strokes light and spends light heat.
     bus.emit('combat:fire', fire(1, 'wpn_bank_stream_m'));
     const hose = tracker.peekRecord(1);
-    assert.equal(hose.lastFiredKick, RECOIL_BY_CLASS.light.kickX, 'the Hose strokes light');
+    assert.equal(hose.barrelKicks[1], RECOIL_BY_CLASS.light.kickX, 'the Hose strokes light');
     assert.ok(Math.abs(hose.weaponHeat - RECOIL_BY_CLASS.light.heatCost) < 1e-9, 'the Hose spends light heat');
+    bus.emit('combat:fire', { ...fire(1, 'wpn_concussion_cannon_m'), hardpointIdx: 0 });
+    for (let i = 0; i < 14; i++) bus.emit('combat:fire', { ...fire(1, 'wpn_bank_stream_m'), hardpointIdx: 1 });
+    assert.equal(hose.barrelKicks[1], RECOIL_BY_CLASS.heavy.kickX, 'the other muzzle still gets its own stroke');
+    assert.equal(hose.barrelKicks[2], RECOIL_BY_CLASS.light.kickX, 'a burst never stacks muzzle displacement');
+    assert.equal(hose.weaponHeat, 1, 'thermal load is capped');
 
     // Both ids spell "cannon", so the deleted substring ladder made both heavy. They are Pew
     // (light) and burn (beam) guns.
     bus.emit('combat:fire', fire(2, 'wpn_autocannon_m'));
-    assert.equal(tracker.peekRecord(2).lastFiredKick, RECOIL_BY_CLASS.light.kickX, 'Pew autocannon strokes light');
+    assert.equal(tracker.peekRecord(2).barrelKicks[1], RECOIL_BY_CLASS.light.kickX, 'Pew autocannon strokes light');
     bus.emit('combat:fire', fire(3, 'wpn_plasma_cannon_m'));
-    assert.equal(tracker.peekRecord(3).lastFiredKick, RECOIL_BY_CLASS.beam.kickX, 'burn plasma cannon strokes like a beam');
+    assert.equal(tracker.peekRecord(3).barrelKicks[1], RECOIL_BY_CLASS.beam.kickX, 'burn plasma cannon strokes like a beam');
 
     // The heavy families still slam.
     bus.emit('combat:fire', fire(4, 'wpn_concussion_cannon_m'));
-    assert.equal(tracker.peekRecord(4).lastFiredKick, RECOIL_BY_CLASS.heavy.kickX, 'Thump strokes heavy');
+    assert.equal(tracker.peekRecord(4).barrelKicks[1], RECOIL_BY_CLASS.heavy.kickX, 'Thump strokes heavy');
     bus.emit('combat:fire', fire(5, 'wpn_missile_rack_m'));
-    assert.equal(tracker.peekRecord(5).lastFiredKick, RECOIL_BY_CLASS.explosive.kickX, 'Boom strokes explosive');
+    assert.equal(tracker.peekRecord(5).barrelKicks[1], RECOIL_BY_CLASS.explosive.kickX, 'Boom strokes explosive');
   } finally {
     tracker.unbindEvents();
   }
@@ -95,12 +100,12 @@ test('an unknown or unmapped weapon id falls back to the light stroke', () => {
   tracker.bindEvents(bus);
   try {
     bus.emit('combat:fire', fire(1, 'not_a_gun'));
-    assert.equal(tracker.peekRecord(1).lastFiredKick, RECOIL_BY_CLASS.light.kickX, 'unmapped id is light');
+    assert.equal(tracker.peekRecord(1).barrelKicks[1], RECOIL_BY_CLASS.light.kickX, 'unmapped id is light');
     bus.emit('combat:fire', fire(2, null));
-    assert.equal(tracker.peekRecord(2).lastFiredKick, RECOIL_BY_CLASS.light.kickX, 'null id is light');
+    assert.equal(tracker.peekRecord(2).barrelKicks[1], RECOIL_BY_CLASS.light.kickX, 'null id is light');
     // Id spelling alone must not choose a class any more.
     bus.emit('combat:fire', fire(3, 'torpedo_bomb_rocket'));
-    assert.equal(tracker.peekRecord(3).lastFiredKick, RECOIL_BY_CLASS.light.kickX, 'id words do not pick a class');
+    assert.equal(tracker.peekRecord(3).barrelKicks[1], RECOIL_BY_CLASS.light.kickX, 'id words do not pick a class');
   } finally {
     tracker.unbindEvents();
   }

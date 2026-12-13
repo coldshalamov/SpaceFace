@@ -818,9 +818,7 @@ export function createShipMicroMotionTracker() {
         recoilPitch: 0,
         recoilVelPitch: 0,
         recoilShudder: 0,
-        lastFiredHardpoint: -1,
-        lastFiredTime: 0,
-        lastFiredKick: 0,
+        barrelKicks: [],
 
         // Impact flinch state
         flinchX: 0,
@@ -1008,10 +1006,10 @@ export function createShipMicroMotionTracker() {
     // Accumulate weapon thermal load
     rec.weaponHeat = Math.min(1.0, (rec.weaponHeat || 0) + (rClass.heatCost || 0.12));
 
-    // Track hardpoint-specific barrel recoil
-    rec.lastFiredHardpoint = payload.hardpointIdx != null ? payload.hardpointIdx : -1;
-    rec.lastFiredTime = Date.now();
-    rec.lastFiredKick = rClass.kickX;
+    // Slot zero is the unindexed volley. Each muzzle owns one stroke per
+    // picture even when a burst spans multiple simulation steps.
+    const slot = Number.isInteger(payload.hardpointIdx) && payload.hardpointIdx >= 0 ? payload.hardpointIdx + 1 : 0;
+    rec.barrelKicks[slot] = Math.max(rec.barrelKicks[slot] || 0, rClass.kickX);
   }
 
   function onVent(payload) {
@@ -2676,9 +2674,8 @@ export function createShipMicroMotionTracker() {
             wProp.userData.barrelBaseX = barrel.position.x;
             wProp.userData.barrelRecoilX = 0;
           }
-          if (!settled && (rec.lastFiredHardpoint === i || rec.lastFiredHardpoint === -1)) {
-            wProp.userData.barrelRecoilX = -Math.max(0.14, (rec.lastFiredKick || 0.2) * 0.7);
-          }
+          const kick = rec.barrelKicks[i + 1] || rec.barrelKicks[0];
+          if (!settled && kick) wProp.userData.barrelRecoilX = -Math.max(0.14, kick * 0.7);
           if (Math.abs(wProp.userData.barrelRecoilX) > 0.001) {
             wProp.userData.barrelRecoilX *= Math.exp(-22.0 * dt);
             barrel.position.x = wProp.userData.barrelBaseX + wProp.userData.barrelRecoilX;
@@ -2722,8 +2719,8 @@ export function createShipMicroMotionTracker() {
 
         writeFinGlow(wProp, glow);
       }
-      rec.lastFiredHardpoint = -999;
     }
+    rec.barrelKicks.length = 0;
 
     if (rankParams) applyRankNavLights(rec, mesh, hull, rankParams.lightScale);
 

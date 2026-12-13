@@ -3719,8 +3719,19 @@ export function applyProjectilePhysicalContact(host, payload) {
     const rockMass = rockSpeed != null ? Number(resolvePhysicsBodySpec(target)?.mass) || 0 : 0;
     const referenceImpulse = !envBody ? undefined
       : (rockSpeed != null ? rockSpeed * rockMass : source.environmentImpulse);
-    const delivery = deliverPhysicalImpulseDetailed(state, target, { x: ix || 0, z: iz || 0 },
-      { ...provenance, provenance, point: payload.pos, maxTorque: packet?.tumbleTorque },
+    const impulseVector = { x: ix || 0, z: iz || 0 };
+    const hitGeo = packet?.hit || (payload.pos ? { pos: payload.pos } : null);
+    const leverArm = measureHitLeverArm(target, impulseVector, hitGeo);
+    // The raw cross product saturates a concussion round's yaw limit a
+    // fraction of a unit off centre. Grade the limit by the actual strike
+    // line, leaving the full forward launch and the solver's sign intact.
+    let maxTorque = packet?.tumbleTorque;
+    if (actorId === state.playerId && leverArm != null && maxTorque > 0
+      && (provenance.tag === 'concussion_slug' || provenance.tag === 'concussion_slug_s')) {
+      maxTorque *= Math.abs(leverArm);
+    }
+    const delivery = deliverPhysicalImpulseDetailed(state, target, impulseVector,
+      { ...provenance, provenance, point: payload.pos, maxTorque },
       // Scenery contacts obey the same authored momentum as the damage route.
       { port: host.helpers?.combatPhysics, scaleEnvironment: false, referenceImpulse });
     if (envBody && rockSpeed > 0 && delivery.accepted && target.data && provenance.actorId === state.playerId) {
@@ -3733,9 +3744,10 @@ export function applyProjectilePhysicalContact(host, payload) {
       // provenance record: { by, at, impulse } written once, here, the player-projectile impulse
       // site. Fresh for KICK_STAMP_WINDOW_S of sim time (readKickStamp).
       const playerKick = provenance.actorId === state.playerId && target.id !== state.playerId;
+      const kickMagnitude = Math.hypot(delivery.impulse.x, delivery.impulse.z);
       recordImpulseProvenance(target, {
         ...provenance,
-        magnitude: Math.hypot(delivery.impulse.x, delivery.impulse.z),
+        magnitude: kickMagnitude,
         ...(playerKick ? {
           by: provenance.actorId,
           at: Number.isFinite(state.simTime) ? state.simTime : 0,
@@ -3748,7 +3760,6 @@ export function applyProjectilePhysicalContact(host, payload) {
       // the victim's own data bag so save/load and entity lifecycle behave like arenaSlamAt.
       // PT-FIX-B: only a real kick staggers (the Bruiser chain's floor, so a Pew/Hose stream can
       // never gun-lock a hull), and a boss is never stun-locked.
-      const kickMagnitude = Math.hypot(delivery.impulse.x, delivery.impulse.z);
       const bossData = target.data;
       const bossTarget = !!(bossData && bossData.boss != null); // a boss is never stun-locked
       if (playerKick && pilotHas(state, 'bruiser_stagger')
@@ -3759,12 +3770,11 @@ export function applyProjectilePhysicalContact(host, payload) {
       }
       if (combatFlag('weaponImpulseConsequences') && target.id !== state.playerId) {
         const owner = state.entities.get(provenance.actorId);
-        const hitGeo = packet?.hit || (payload.pos ? { pos: payload.pos } : null);
         publishHitstunImpulse(host.bus, { source: 'gun', victimId: target.id, attackerId: provenance.actorId,
           attackerMass: Number(owner?.physicsBody?.mass ?? owner?.mass) || 1,
           victimMass: Number(target.physicsBody?.mass ?? target.mass) || 1, deltaV: delivery.deltaV,
-          dirX: ix, dirZ: iz, hitSide: signedHitSide(target, { x: ix, z: iz }, hitGeo, target.id),
-          leverArm: measureHitLeverArm(target, { x: ix, z: iz }, hitGeo), provenance, tick: state.tick });
+          dirX: ix, dirZ: iz, hitSide: signedHitSide(target, impulseVector, hitGeo, target.id),
+          leverArm, provenance, tick: state.tick });
       }
     }
   }
