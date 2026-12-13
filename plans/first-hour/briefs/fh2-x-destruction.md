@@ -1,0 +1,29 @@
+# Ships and marked structures break into pieces you can rope and throw
+
+**Player gets.** Kill a marked hull and it splits along an authored seam into two real pieces; rope one and throw it. One allocator, honest momentum, a tell before the break.
+
+**Design call** (director, 12-13, from Codex Astra's adversarial check AST-R6 of the wave-2 plan; line numbers are at e8dca149a56 — re-read before editing):
+
+**Seams.** Reuse the library as a recipe and draw source. It cannot supply the requested solids by detaching its current children. `render/partsLibrary.js:1872–1899,11323–11324` selects whole models. `data/wholeShipVisualIdentity.js:164–168` maps Wasp Swarmer to `ashline_dart.glb` and Lancer Sniper to `wasp_production_v1.glb`. The former has one hull core per LOD with canopy, lights and hooks. The latter has a hull, canopy and fittings including fin and flap. Each has a collision hull. Neither has two capped contiguous solids. `render/bodyAdmissionFamilies.js:45–69` has only ship_wasp's forward canopy and wildcard aft, selected by def ID and seam in `render/visualFactory.js:4489–4515`. `data/hullFractureSeams.js:31–40,111–117` chooses by mass class. Do not substitute a Wasp bow on a Dart.
+
+Author or bake the matching capped pieces once from the final intact meshes. They can be groups in the same package, avoiding separate GLBs, if the cook preserves group IDs, local transforms, caps and LODs. Reuse the existing bow/aft only on a matching fit. Key by resolved visual family plus seam, with plain shared simulation data for plane, proxy shapes, mass/inertia, sockets and strain. No Three.js in the worker or runtime cutting. Agree with imagery #4 and crowd-draw before baking. Bend, light and groan follow accumulated strain on the intact joint. Immediate lethal hits must resolve at once.
+
+**Admission.** Extend the existing 32/60 s law (`systems/hullFracture.js:42–98`). Convert promised reservations to live slots once, release them on teardown, count sleepers and restore outstanding keys. Reserve both halves of each marked panel and promised plate before admission. Reserve first-content guaranteed splits or limit which enemies visibly promise one. Optional deaths at saturation keep the whole valuable primary. Respect `core/poolCaps.js:7`, `core/coreSystem.js:87–89` and native 12/8 budgets (`core/sg02DynamicBodyOwner.js:284–285`). Prepay mandatory bodies. Preflight all child slots and line transfers before removing anything. A claim followed by two independent spawns still fails.
+
+Replace fit-before-damage (`systems/collisionConsequences.js:836,878`), partial results (`hullFracture.js:752–774,972–985`), panel removal before spawn (`survivalArena.js:2730–2766`) and plate detach before spawn (`capitalBossEncounters.js:989–1006`). Reserve Iron Maw’s two persistent halves at `systems/capitalBossRuntime.js:164–201` as well. Its separate scrap reward stays loot. Include mining chunks, reactive splits, telekinetic and cryo shatter in this same accounting (`mining.js:2726–2778`, `reactiveMatter.js:420–457`, `telekinesis.js:597–609`, `combat/emergentPrimitives.js:220`). On the impact tick exchange cover, collision, sight, picks and rope obstruction with the pieces. Keep the weighted offsets and opposing kick already in `hullFracture.js:674–684`. Preserve center of mass, linear and angular momentum including orbital momentum, cargo and original throw credit/expiry. Transfer every valid endpoint by local face and world anchor through attachments. Replace the first standard line/nearest half guess at `tetherGameplay.js:1476–1495` and the central reattachment at `capitalBossEncounters.js:1035–1051`. Keep the sanctioned cut/create where required.
+
+Send one committed event with life, tick, seam, pose and impulse through the worker bridge. Seed visual chips locally and keep decorative debris entirely in the presentation pool (`core/poolCaps.js:3–5`). **Cut the Domino alias.** Domino shoves on credited kills. Volatile Hulls detonates throws (`data/swarmDraft.js:216–224,244–252`, `systems/swarmLegendaries.js:311–351,364–429`). A marked tank can react once to a real hit and chain through the existing damage path. Keep the coolant tank's cooling job (`systems/survivalArena.js:1896–1898`). Start with the two hulls and a marked breach before extending to columns and tanks.
+
+**Rules.** Root AGENTS.md (shared checkout, machine safety: tests via own-tree, sim via game-lock + own-tree with check:sim:quick and behaviour-lock --dir=.devshots/lock/x-destruction; own-commit begin/commit for any file already modified before you start). Replay-moving changes: report moved replays, never re-record; the director publishes one baseline at a time. No new plan documents, no off switches, no second path; delete what you replace in the same change.
+
+**Check** focused tests through the live producer · tier 3 · seat Astra
+
+**Feel (director).** This is the owner's favourite idea: "god damn would that be cool if some things could blow up". The unit of
+surprise is "the thing that was trying to kill you becomes your ammunition". A marked hull under strain *shows* it first: the
+seam glows along its cut, the hull bends a few degrees, a groan rises on the audio cue bus. Then it lets go — two real halves with
+honest spin, sparks and chips seeded locally from the one committed event, and the rope (if it was on the hull) stays on the half
+whose face it was attached to. The player ropes the bow and throws it through the rest of the pack. Neon-clockwork tells only: no
+fireballs, no flame tongues; heat glow is white-hot metal at the cut. First content: the two real enemy hulls R6 names (resolve
+their actual visual identity first) and one marked Foundry breach; columns and tanks follow once that ships.
+
+**Files:** src/systems/hullFracture.js, src/data/hullFractureSeams.js (plus the live callers the design call names; list every file you touch in your report)
