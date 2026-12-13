@@ -74,3 +74,20 @@ test('a flee order breaks the strike and steers the row away from the player', (
   const d1 = Math.hypot(wasp.pos.x - player.pos.x, wasp.pos.z - player.pos.z);
   assert.ok(d1 > d0 + 60, `fleeing row opens distance (${d0.toFixed(0)} -> ${d1.toFixed(0)})`);
 });
+
+test('a hunting Wasp keeps a single warning and completes its pass in the approach overlap', () => {
+  const { state, ships, wasp } = world();
+  const brain = new AICoreBrain({ seed: 7 }), bus = createBus();
+  let warnings = 0, committed = false;
+  bus.on('ai:telegraph', e => { if (e.entityId === wasp.id) warnings++; });
+  // The pilot holds just outside the pursuit ring but inside attack reach.
+  wasp.pos.x = 310;
+  wasp.data.ai.swarmHunt = true;
+  for (let tick = 120; tick < 250; tick++) {
+    state.tick = tick; state.simTime = tick * DT;
+    brain.step(state, { bus }, ships, tick);
+    if (brain.records.get(wasp.id)?.phase === PACK_PHASE.STRIKE) committed = true;
+  }
+  assert.equal(warnings, 1);
+  assert.ok(committed);
+});

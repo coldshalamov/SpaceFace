@@ -784,11 +784,10 @@ export class AICoreBrain {
     }
     const fleeing = orderedExit || tick < rec.woundedFallbackUntil;
     const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
+    // Pursuit may close distance during recovery but never rewind the attack
+    // clock. A Wasp can already signal at 330 WU while pursuit holds to 290.
     const huntingApproach = hunting && !fleeing && dist > huntRangeWU + HUNT_APPROACH_PAD_WU
-      && !(dart && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE));
-    if (!arch.useDoctrine && decide && huntingApproach && rec.phase !== PACK_PHASE.APPROACH) {
-      this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
-    }
+      && (arch.useDoctrine || (rec.phase !== PACK_PHASE.WINDUP && rec.phase !== PACK_PHASE.STRIKE));
     // Lead pursuit: where the player will be when we get there.
     const leadT = clamp(dist / Math.max(60, cruise), 0, 1.6);
     const predX = px + pvx * leadT; const predZ = pz + pvz * leadT;
