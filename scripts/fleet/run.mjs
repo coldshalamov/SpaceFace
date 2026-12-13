@@ -60,17 +60,18 @@ const MUSE = join(HOME, 'AppData', 'Local', 'Programs', 'muse', 'muse.cmd');
 const CODEX_JS = join(HOME, 'AppData', 'Roaming', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
 // Owner 12-13: GPT-6.3 Astra needs the newer Codex the desktop app ships (0.177+); the npm shim (0.167) rejects it.
 // Use the newest installed desktop codex.exe for every Codex backend, falling back to the npm shim.
+// WindowsApps cannot be listed by a normal user, but a known path inside it opens; ask the app package for it.
 function desktopCodexExe() {
+  if (process.env.SPACEFACE_CODEX_EXE && existsSync(process.env.SPACEFACE_CODEX_EXE)) return process.env.SPACEFACE_CODEX_EXE;
+  const cache = join(REPO, '.devshots', 'fleet', 'codex-exe.txt');
+  try { const p = readFileSync(cache, 'utf8').trim(); if (p && existsSync(p)) return p; } catch { /* no cache yet */ }
   try {
-    const root = 'C:\\Program Files\\WindowsApps';
-    const dirs = readdirSync(root).filter((d) => /^OpenAI\.Codex_[0-9.]+_x64__/.test(d)).sort((a, b) => {
-      const v = (s) => s.split('_')[1].split('.').map(Number);
-      const [x, y] = [v(a), v(b)];
-      for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (y[i] || 0) - (x[i] || 0);
-      return 0;
-    });
-    for (const d of dirs) { const exe = join(root, d, 'app', 'resources', 'codex.exe'); if (existsSync(exe)) return exe; }
-  } catch { /* WindowsApps not listable: use the npm shim */ }
+    const loc = execFileSync('powershell.exe', ['-NoProfile', '-Command',
+      '(Get-AppxPackage -Name OpenAI.Codex | Sort-Object Version -Descending | Select-Object -First 1).InstallLocation'],
+    { encoding: 'utf8', timeout: 20000, windowsHide: true }).trim();
+    const exe = loc ? join(loc, 'app', 'resources', 'codex.exe') : '';
+    if (exe && existsSync(exe)) { try { writeFileSync(cache, exe); } catch { /* cache is optional */ } return exe; }
+  } catch { /* no desktop app: use the npm shim */ }
   return null;
 }
 function astraModel() { try { const m = readFileSync(join(REPO, '.devshots', 'fleet', 'astra-model.txt'), 'utf8').trim(); if (m) return m; } catch { /* not found yet */ } return 'gpt-6.3-astra'; }
