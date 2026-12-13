@@ -6,8 +6,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ACCEPTED_SCENES } from '../../src/data/causalFoundry/accepted.js';
-import { PRESENTATION_IDS, PRESENTATION_SCENES, certifyPresentationDocument } from '../../src/data/causalFoundry/presentation.js';
+import { ACCEPTED_SCENES } from './scenes/accepted.js';
+import { PRESENTATION_IDS, PRESENTATION_SCENES, certifyPresentationDocument } from './scenes/presentation.js';
 import { HARD_GATES } from './evaluate.js';
 import { executeCritic } from './critic.js';
 import { testCandidates } from './generate.js';

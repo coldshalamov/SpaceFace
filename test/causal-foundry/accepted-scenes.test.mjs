@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ACCEPTED_SCENES } from '../../src/data/causalFoundry/accepted.js';
-import { PRESENTATION_IDS, PRESENTATION_SCENES } from '../../src/data/causalFoundry/presentation.js';
+import { ACCEPTED_SCENES } from '../../tools/causal-foundry/scenes/accepted.js';
+import { PRESENTATION_IDS, PRESENTATION_SCENES } from '../../tools/causal-foundry/scenes/presentation.js';
 import { resolveEntityProfile } from '../../src/testing/lab/entityProfiles.js';
 import { runLabScenario } from '../../src/testing/lab/runScenario.js';
 import { proveScene } from '../../tools/causal-foundry/proofs.js';

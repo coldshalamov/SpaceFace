@@ -6,8 +6,8 @@
 // when the public run passes. The shipping CLI writes that result.
 
 import { ACCEPTED_SCENES } from './accepted.js';
-import { runLabScenario } from '../../testing/lab/runScenario.js';
-import { compileScene } from '../../../tools/causal-foundry/compileScene.js';
+import { runLabScenario } from '../../../src/testing/lab/runScenario.js';
+import { compileScene } from '../compileScene.js';
 
 const INPUT_NAMES = Object.freeze([
   ['hold', (tape) => tape.hold === true],

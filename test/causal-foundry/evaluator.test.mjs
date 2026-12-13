@@ -1,20 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { REJECTED_FIXTURES } from '../../src/data/causalFoundry/rejected.js';
+import { REJECTED_FIXTURES } from '../../tools/causal-foundry/scenes/rejected.js';
 import { blockedAtoms, runnableAtoms } from '../../tools/causal-foundry/vocabulary.js';
 import { liveFactorySanity, screenScene } from '../../tools/causal-foundry/factoryBridge.js';
 import { bodyClassOf, criticSample, evaluateCandidate, signatureOf } from '../../tools/causal-foundry/evaluate.js';
 import { contrastFails, deriveHappened } from '../../tools/causal-foundry/observe.js';
 import { gameableHoles } from '../../tools/causal-foundry/critic.js';
 import { buildCandidates } from '../../tools/causal-foundry/generate.js';
-import { ACCEPTED_SCENES } from '../../src/data/causalFoundry/accepted.js';
+import { ACCEPTED_SCENES } from '../../tools/causal-foundry/scenes/accepted.js';
 import {
   PRESENTATION_SCENES,
   certifyPresentationCard,
   controlsCoverTape,
   requiredControlNames,
-} from '../../src/data/causalFoundry/presentation.js';
+} from '../../tools/causal-foundry/scenes/presentation.js';
 import { runLabScenario } from '../../src/testing/lab/runScenario.js';
 import { compileScene } from '../../tools/causal-foundry/compileScene.js';
 
