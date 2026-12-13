@@ -74,32 +74,32 @@ export function writeDanger(map, dx, dz, strength, halfAngle = 0.9) {
   }
 }
 
-/**
- * Swept-circle danger for a static (or slow) body: for each slot, would travelling that way at
- * `speed` for `horizonS` seconds enter the inflated circle? Danger grows as the hit gets nearer,
- * so a rock far ahead only shades the line while a rock at the nose closes it.
- */
-export function writeSweptCircleDanger(map, px, pz, cx, cz, radius, speed, horizonS, strength = 1) {
-  const reach = Math.max(1, speed * horizonS);
-  const ox = cx - px;
-  const oz = cz - pz;
-  const c = ox * ox + oz * oz - radius * radius;
+// The steering fan predicts commanded travel. The brake predicts actual relative
+// motion, so a fast approaching rock can still demand braking outside the fan.
+export function writeSweptCircleDanger(map, ox, oz, d2, radius, reach, vx, vz, strength = 1) {
+  const c = d2 - radius * radius;
+  const limit = radius + reach;
   if (c <= 0) {
-    // Already inside the clearance ring: every direction toward the centre is closed.
-    const d = Math.sqrt(ox * ox + oz * oz) || 1;
+    const d = Math.sqrt(d2) || 1;
     writeDanger(map, ox / d, oz / d, strength, 1.45);
-    return;
+  } else if (d2 <= limit * limit * 1.000001) { // include Float32 rounding of the compass
+    for (let i = 0; i < CONTEXT_SLOTS; i++) {
+      const b = ox * SLOT_X[i] + oz * SLOT_Z[i];
+      if (b <= 0) continue;
+      const disc = b * b - c;
+      if (disc < 0) continue;
+      const t = b - Math.sqrt(disc);
+      if (t > reach) continue;
+      const v = strength * (1 - t / reach);
+      if (v > map[i]) map[i] = v;
+    }
   }
-  for (let i = 0; i < CONTEXT_SLOTS; i++) {
-    const b = ox * SLOT_X[i] + oz * SLOT_Z[i];
-    if (b <= 0) continue;
-    const disc = b * b - c;
-    if (disc < 0) continue;
-    const t = b - Math.sqrt(disc);
-    if (t > reach) continue;
-    const v = strength * (1 - t / reach);
-    if (v > map[i]) map[i] = v;
-  }
+  const v2 = vx * vx + vz * vz;
+  if (v2 < 1) return Infinity;
+  const b = (ox * vx + oz * vz) / v2;
+  if (b <= 0) return Infinity;
+  const disc = b * b - c / v2;
+  return disc < 0 ? Infinity : Math.max(0, b - Math.sqrt(disc));
 }
 
 /**

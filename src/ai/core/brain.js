@@ -1092,7 +1092,9 @@ export class AICoreBrain {
 
     // ---- danger -----------------------------------------------------------------------------
     const dh = arch.danger.hazard;
-    const sweepSpeed = Math.max(speed, Math.sqrt(evx * evx + evz * evz));
+    const reach = Math.max(1, Math.max(speed, Math.sqrt(evx * evx + evz * evz)) * 1.2);
+    // One observer at a time. Reuse the gap workspace after the shortlist is final.
+    const surface = this.hazardGaps;
     let ttc = Infinity;
     for (let k = 0; k < rec.hzCount; k++) {
       // Keep the bounded shortlist, not a stale solid. The gate may have
@@ -1107,10 +1109,14 @@ export class AICoreBrain {
         rec.hz[k * 3] = box ? clamp(ex, body.pos.x - box.hx, body.pos.x + box.hx) : body.pos.x;
         rec.hz[k * 3 + 1] = box ? clamp(ez, body.pos.z - box.hz, body.pos.z + box.hz) : body.pos.z;
       }
-      const hx = rec.hz[k * 3]; const hzz = rec.hz[k * 3 + 1]; const hr = rec.hz[k * 3 + 2] + radius + HAZARD_CLEARANCE;
-      writeSweptCircleDanger(danger, ex, ez, hx, hzz, hr, sweepSpeed, 1.2, dh);
+      const ox = rec.hz[k * 3] - ex, oz = rec.hz[k * 3 + 1] - ez;
+      const skin = rec.hz[k * 3 + 2] + radius;
+      const d2 = ox * ox + oz * oz;
+      const watch = SURFACE_WATCH_WU + skin;
+      surface[k] = d2 > watch * watch ? 0 : Math.sqrt(d2) || 1;
       const velocity = arch.useDoctrine && rec.hzBodies[k].vel;
-      const t = rayCircleTime(ex, ez, evx - (velocity?.x || 0), evz - (velocity?.z || 0), hx, hzz, hr);
+      const t = writeSweptCircleDanger(danger, ox, oz, d2, skin + HAZARD_CLEARANCE, reach,
+        evx - (velocity?.x || 0), evz - (velocity?.z || 0), dh);
       if (t < ttc) ttc = t;
     }
     // Ships: separation + reciprocal avoidance from relative motion.
@@ -1126,7 +1132,6 @@ export class AICoreBrain {
             if (d2 < NEIGHBOR_WU * NEIGHBOR_WU && d2 > 1e-6) {
               const other = ships[j];
               const isPlayer = other === player;
-              const od = Math.sqrt(d2);
               const mate = !isPlayer && other.data && other.data.ai && other.data.ai.coreOwned === true;
               // The player is the run's target: a committed pass skims past, never rams.
               let clear;
@@ -1135,7 +1140,8 @@ export class AICoreBrain {
               } else {
                 clear = radius + this.rad[j] + (mate ? sepWU * 0.5 : 30);
               }
-              if (od < clear) {
+              if (d2 < clear * clear) {
+                const od = Math.sqrt(d2);
                 writeDanger(danger, ox / od, oz / od, 0.55 + 0.45 * (1 - od / clear), 1.0);
               }
               // Reciprocal avoidance: time to closest approach of the relative motion.
@@ -1145,9 +1151,8 @@ export class AICoreBrain {
                 const tca = -(ox * rvx + oz * rvz) / rv2;
                 if (tca > 0 && tca < AVOID_HORIZON_S) {
                   const cxp = ox + rvx * tca; const czp = oz + rvz * tca;
-                  const miss = Math.sqrt(cxp * cxp + czp * czp);
                   const need = radius + this.rad[j] + (isPlayer ? 10 : 12);
-                  if (miss < need) {
+                  if (cxp * cxp + czp * czp < need * need) {
                     // Each side owns half the fix (the other hull runs the same rule): shade the
                     // directions toward where the other WILL be, not where it is.
                     const fx = ox + this.vx[j] * tca; const fz = oz + this.vz[j] * tca;
@@ -1196,12 +1201,10 @@ export class AICoreBrain {
     let brakeForSurface = false;
     const governorTop = huntingApproach ? cruise * HUNT_SPEED_MULT : cruise;
     for (let k = 0; k < rec.hzCount; k++) {
-      if (!rec.hzBodies[k]) continue;
-      let nx = rec.hz[k * 3] - ex; let nz = rec.hz[k * 3 + 1] - ez;
-      const nd = Math.sqrt(nx * nx + nz * nz) || 1;
-      nx /= nd; nz /= nd;
+      const nd = surface[k];
+      if (!nd || !rec.hzBodies[k]) continue;
+      const nx = (rec.hz[k * 3] - ex) / nd, nz = (rec.hz[k * 3 + 1] - ez) / nd;
       const gap = nd - rec.hz[k * 3 + 2] - radius;
-      if (gap > SURFACE_WATCH_WU) continue;
       const allowed = Math.min(governorTop, SURFACE_TOUCH_SPEED
         + Math.sqrt(2 * SURFACE_DECEL * Math.max(0, gap - SURFACE_MARGIN_WU)));
       const want = vdx * nx + vdz * nz;
@@ -1447,19 +1450,7 @@ function lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, speed, laneX, laneZ) {
   rec.strikeX = x / len; rec.strikeZ = z / len;
 }
 
-function rayCircleTime(px, pz, vx, vz, cx, cz, r) {
-  const v2 = vx * vx + vz * vz;
-  if (v2 < 1) return Infinity;
-  const ox = cx - px; const oz = cz - pz;
-  const b = (ox * vx + oz * vz) / v2;
-  if (b <= 0) return Infinity;
-  const c = (ox * ox + oz * oz - r * r) / v2;
-  const disc = b * b - c;
-  if (disc < 0) return Infinity;
-  const t = b - Math.sqrt(disc);
-  return t < 0 ? 0 : t;
-}
-
+// Surface time and direction costs live in the same sweep.
 // Fixed solids steer on their measured skin (the same rule aiPorts' sensor frame uses); dynamic
 // bodies on their gameplay radius. Cached per entity object.
 const STEER_RADIUS_CACHE = new WeakMap();

@@ -2,6 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AICoreBrain } from '../src/ai/core/brain.js';
 
+import { CONTEXT_SLOTS, writeSweptCircleDanger } from '../src/ai/core/steer.js';
+
+test('incoming scrap can demand braking outside the steering horizon', () => {
+  const map = new Float32Array(CONTEXT_SLOTS);
+  const sweep = (x, vx) => writeSweptCircleDanger(map, x, 0, x * x, 20, 100, vx, 0);
+  assert.ok(Math.abs(sweep(220, 200) - 1) < 1e-6);
+  assert.ok(map.every(v => v === 0));
+  assert.equal(sweep(70, -20), Infinity);
+  assert.equal(map[0], 0.5);
+  assert.equal(map[CONTEXT_SLOTS / 2], 0);
+  assert.equal(sweep(10, 20), 0);
+  assert.equal(map[0], 1);
+});
+
 const SLOTS = 8;
 const rock = (x, z, radius = 8) => ({ type: 'asteroid', pos: { x, z }, radius });
 
