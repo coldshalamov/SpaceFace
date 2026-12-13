@@ -25,7 +25,7 @@ test('during the opening swing a pilot-caused hit on a civilian opens no law cas
 });
 
 test('after the raid the same hit is handled by the ordinary law rules again', () => {
-  const { sys, calls } = rig({ active: true, finished: false, beatDoneAt: { raid: 1 } });
+  const { sys, calls } = rig({ active: true, finished: false, beatDoneAt: { raider: 1 } });
   try { sys._handleDamage(hit); } catch { /* the rest of the rules need a fuller world */ }
   assert.ok(calls.includes('collateral'), 'ordinary handling resumes');
 });

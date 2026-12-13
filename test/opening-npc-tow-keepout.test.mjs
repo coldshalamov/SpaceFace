@@ -18,7 +18,7 @@ test('in the opening no NPC tractor works within reach of the pilot', () => {
 });
 
 test('after the raid, outside the tutorial and without a state, towing is untouched', () => {
-  assert.equal(npcTowAllowedInOpening(world({ ...rail, beatDoneAt: { raid: 1 } }, 77), { id: 77, pos: { x: 10, z: 0 } }), true);
+  assert.equal(npcTowAllowedInOpening(world({ ...rail, beatDoneAt: { raider: 1 } }, 77), { id: 77, pos: { x: 10, z: 0 } }), true);
   assert.equal(npcTowAllowedInOpening(world({ finished: true }), { id: 5, pos: { x: 10, z: 0 } }), true);
   assert.equal(npcTowAllowedInOpening({}, { id: 5, pos: { x: 10, z: 0 } }), true);
 });

@@ -102,7 +102,7 @@ function linkFixture({ hostile = false } = {}) {
     mode: 'flight', simTime: 10, playerId: 1, run: { kind: 'adventure' },
     player: { targetId: 2, activeShipIndex: 0, ownedShips: [], shipjack: freshShipjack() },
     ui: { docked: false }, entities: new Map([[1, player], [2, target]]),
-    onboarding: { active: true, beatDoneAt: { dock: 1, raid: 1 } },
+    onboarding: { active: true, beatDoneAt: { dock: 1, raider: 1 } },
   };
   state.player.shipjack.vesselsById['vessel:test:1'] = { vesselId: 'vessel:test:1', defId: 'ship_mule', name: 'Empty Seat', revision: 2, generation: 'gen:1', custodian: 'captain', title: 'disputed', location: { kind: 'field', sectorId: 'sector_helios_prime', pos: { x: 80, z: 0 } }, condition: { hull: .68 }, signature: {}, history: [{ text: 'Crew evacuated safely.' }] };
   const offers = new Map();

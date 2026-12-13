@@ -19,7 +19,6 @@ import {
 } from '../src/systems/missions.js';
 import {
   BEATS,
-  CLAIMED_WINDOW_S,
   onboarding as onboardingProto,
 } from '../src/systems/onboarding.js';
 import { missionBoardOps } from '../src/systems/missionBoardOps.js';
@@ -265,25 +264,14 @@ function driveTableauAndFinish(h) {
   const ob = state.onboarding;
 
   undockAtHelios(h);
-  enterBeat(h, 'raid');
+  enterBeat(h, 'raider');
   assert.equal(ob.raid.active, true, 'raid stages its real cast instead of silently resolving');
   assert.equal(ob.finished, false);
   finishRaidAsKill(h);
-  assert.ok(ob.beatDoneAt.raid != null, 'raid completes through its live kill proof');
-
-  enterBeat(h, 'claimed');
-  assert.equal(ob.claimed.active, true, 'claimed stages its real cast instead of silently resolving');
-  assert.equal(ob.finished, false);
-  state.simTime += 13;
-  onboarding._tickClaimed();
-  assert.ok(ob.beatDoneAt.claimed != null, 'the untaken claimed cargo declines on its real clock');
-
-  enterBeat(h, 'seam');
-  assert.equal(ob.finished, false);
-  onboarding._beatDone(BEATS[beatIndex('seam')]);
+  assert.ok(ob.beatDoneAt.raider != null, 'raid completes through its live kill proof');
 
   dockAtHelios(h);
-  enterBeat(h, 'choice');
+  enterBeat(h, 'ticket');
   assert.equal(ob.finished, false, 'opening the choice board does not itself finish the rail');
   undockAtHelios(h);
 }
@@ -302,10 +290,8 @@ test('a first-dock accept waits for the staged tableau, then navigation hands ov
   driveTableauAndFinish(h);
   assert.deepEqual(events, [
     'accept',
-    'enter:raid', 'done:raid',
-    'enter:claimed', 'done:claimed',
-    'enter:seam', 'done:seam',
-    'enter:choice', 'finish',
+    'enter:raider', 'done:raider',
+    'enter:ticket', 'finish',
   ], 'accept precedes the staged tableau and finish in order');
   assert.equal(h.tutorialFinished.length, 1, 'tutorial:finished fires only at the end');
   assert.equal(state.ui.trackedMissionId, accepted.id);
@@ -328,53 +314,6 @@ test('the recommended first-trade offer also defers at the first berth instead o
   driveTableauAndFinish(h);
   assert.equal(state.ui.trackedMissionId, accepted.id);
   assert.equal(state.nav.waypoint?.missionId, accepted.id);
-});
-
-function claimedHost(taken) {
-  const state = createGameState(113);
-  const owner = Object.create(onboardingProto);
-  owner.state = state;
-  state.onboarding = {
-    active: true,
-    finished: false,
-    currentBeat: beatIndex('claimed'),
-    beatDoneAt: {},
-    firedFollowups: {},
-    claimed: {
-      active: true,
-      resolved: false,
-      enteredAt: 0,
-      taken,
-      takenAt: taken ? 0 : null,
-      wantedFired: false,
-      clearSince: null,
-      ids: { patrol: null, pickups: [] },
-    },
-  };
-  owner.bus = { emit: () => {} };
-  owner.milestones = [];
-  owner._emitMilestone = (_name, payload) => owner.milestones.push(payload);
-  owner._beatDone = (beat) => { state.onboarding.beatDoneAt[beat.key] = state.simTime; };
-  owner._removeClaimedActors = () => {};
-  return { state, owner, ob: state.onboarding };
-}
-
-test('CLAIMED_WINDOW_S is 25 seconds for a taken cargo whose heat never escalates', () => {
-  assert.equal(CLAIMED_WINDOW_S, 25);
-  const taken = claimedHost(true);
-  taken.state.simTime = 24;
-  taken.owner._tickClaimed();
-  assert.equal(taken.ob.claimed.resolved, false);
-  taken.state.simTime = 25.1;
-  taken.owner._tickClaimed();
-  assert.equal(taken.ob.claimed.resolved, true);
-  assert.equal(taken.owner.milestones.at(-1).how, 'noEscalation');
-
-  const declined = claimedHost(false);
-  declined.state.simTime = 12;
-  declined.owner._tickClaimed();
-  assert.equal(declined.ob.claimed.resolved, true);
-  assert.equal(declined.owner.milestones.at(-1).how, 'declined');
 });
 
 test('the choice dock opens the Jobs tab until the choice is completed or the rail ends', () => {
@@ -406,7 +345,7 @@ test('the choice dock opens the Jobs tab until the choice is completed or the ra
   assert.equal(stationArrivalDestination(withDeskJob, HELIOS), 'contracts');
 
   const chosen = base();
-  chosen.onboarding.beatDoneAt = { dock: 12, choice: 30 };
+  chosen.onboarding.beatDoneAt = { dock: 12, ticket: 30 };
   assert.equal(isChoiceDock(chosen, HELIOS), false);
   assert.equal(stationArrivalDestination(chosen, HELIOS), 'concourse');
   const finished = base();
@@ -423,6 +362,7 @@ test('the choice dock opens the Jobs tab until the choice is completed or the ra
       shown: true,
       kiteOpen,
       payload: { onboardingChoice: true },
+      offerReturnLoad() {},
       applyDockAttention(options) { got = options; },
     });
     assert.equal(got.choiceDock, !kiteOpen);

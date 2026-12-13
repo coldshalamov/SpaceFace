@@ -59,7 +59,7 @@ test('a lethal native side contact uses closing speed and respects the opening c
         if (opening) {
           state.onboarding = {
             ...state.onboarding, active: true, finished: false,
-            beatDoneAt: opening === 'before-claim' ? { tether: 0 } : { tether: 0, raid: 0 },
+            beatDoneAt: opening === 'before-claim' ? { rope: 0 } : { rope: 0, raider: 0 },
           };
         }
       },

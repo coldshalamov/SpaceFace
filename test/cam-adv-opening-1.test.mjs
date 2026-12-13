@@ -53,8 +53,8 @@ function bootLawAndHeat({ opening = true, raidDone = false } = {}) {
   state.simTime = 30;
   state.world.currentSectorId = 'sector_helios_prime';
   state.onboarding = opening
-    ? { active: true, finished: false, currentBeat: 1, beatDoneAt: raidDone ? { tether: 28, raid: 29 } : { tether: 28 } }
-    : { active: false, finished: true, currentBeat: 5, beatDoneAt: { tether: 28, berth: 50, dock: 50 } };
+    ? { active: true, finished: false, currentBeat: 1, beatDoneAt: raidDone ? { rope: 28, raider: 29 } : { rope: 28 } }
+    : { active: false, finished: true, currentBeat: 5, beatDoneAt: { rope: 28, raider: 29, dock: 50 } };
 
   const player = sim.spawn({
     type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
@@ -156,10 +156,10 @@ test('opening throw beat exempts only the authored rock collision and its spille
     h.pod.data.openingRockCollateral = { ...h.shuttle.data.openingRockCollateral };
     assert.equal(chargeableLotOwnerId(h.state, h.pod), null,
       'advisory owner read agrees the minted rock-spilled lot is not theft');
-    h.state.onboarding.beatDoneAt.raid = 29;
+    h.state.onboarding.beatDoneAt.raider = 29;
     assert.equal(chargeableLotOwnerId(h.state, h.pod), null,
       'the same rock-spilled lot keeps its provenance across the raid beat transition');
-    delete h.state.onboarding.beatDoneAt.raid;
+    delete h.state.onboarding.beatDoneAt.raider;
     h.bus.emit('tether:latched', { targetId: h.pod.id });
     h.bus.emit('pickup:collected', {
       collectorId: h.player.id,
@@ -366,7 +366,7 @@ test('law banners never mislabel the player Hitch as Hornet and stay quiet on un
     simTime: 56.9,
     playerId: 1,
     ui: { docked: false },
-    onboarding: { active: true, finished: false, beatDoneAt: { tether: 28 } },
+    onboarding: { active: true, finished: false, beatDoneAt: { rope: 28 } },
     world: { currentSectorId: 'sector_helios_prime', sectors: {} },
     entities: new Map([[1, playerHitch], [77, npcHornet]]),
     entityList: [playerHitch, npcHornet],

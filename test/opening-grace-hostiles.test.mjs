@@ -23,8 +23,8 @@ function boot({ opening = true, jobAccepted = false } = {}) {
   if (!state.world.sectors) state.world.sectors = {};
   state.world.sectors[SECTOR] = { id: SECTOR, factionId: 'faction_scn', security: 0.9, tier: 0 };
   state.onboarding = opening
-    ? { active: true, finished: false, currentBeat: 1, beatDoneAt: { tether: 28 } }
-    : { active: false, finished: true, currentBeat: 5, beatDoneAt: { tether: 28, berth: 50, dock: 50 } };
+    ? { active: true, finished: false, currentBeat: 1, beatDoneAt: { rope: 28 } }
+    : { active: false, finished: true, currentBeat: 5, beatDoneAt: { rope: 28, raider: 29, dock: 50 } };
   if (jobAccepted) state.missions = { ...(state.missions || {}), active: [{ id: 'job-1' }] };
   state.player.heat = 0;
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 250, z: 10 }, hull: 200, hullMax: 200, radius: 8 });
@@ -43,8 +43,8 @@ const hit = (run, victim, extra = {}) => run.bus.emit('combat:damage', {
 });
 
 test('the hostile quiet is the opening, ended by the first accepted job or the dock beat', () => {
-  assert.equal(openingHostileQuiet({ onboarding: { active: true, finished: false, beatDoneAt: { tether: 1 } } }), true);
-  assert.equal(openingHostileQuiet({ onboarding: { active: true, finished: false, beatDoneAt: { tether: 1 } }, missions: { active: [{ id: 'j' }] } }), false,
+  assert.equal(openingHostileQuiet({ onboarding: { active: true, finished: false, beatDoneAt: { rope: 1 } } }), true);
+  assert.equal(openingHostileQuiet({ onboarding: { active: true, finished: false, beatDoneAt: { rope: 1 } }, missions: { active: [{ id: 'j' }] } }), false,
     'an accepted job ends it even before the rail notices');
   assert.equal(openingHostileQuiet({ onboarding: { active: true, finished: false, beatDoneAt: { dock: 5 } } }), false);
   assert.equal(openingContactGrace({ onboarding: { active: true, finished: false, beatDoneAt: {} } }, 'throw'), true);

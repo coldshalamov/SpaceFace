@@ -159,7 +159,7 @@ function mountHudFixture({
     story: { beatIndex: -1 },
     nav: {}, world: { currentSectorId: 'helios', scanPings: {} },
     simTime: 0, tick: 0,
-    onboarding: { active: true, finished: false, currentBeat: 1, beatDoneAt: { tether: 1 } },
+    onboarding: { active: true, finished: false, currentBeat: 1, beatDoneAt: { rope: 1 } },
   };
   const bus = createBus();
   const raised = [];
@@ -487,8 +487,8 @@ function bootOpening(opening) {
   state.world.currentSectorId = 'sector_tethys_junction';
   state.world.sectors = { sector_tethys_junction: { id: 'sector_tethys_junction', factionId: 'faction_scn', security: 0.9, tier: 0 } };
   state.onboarding = opening
-    ? { active: true, finished: false, currentBeat: 1, beatDoneAt: { tether: 28 } }
-    : { active: false, finished: true, currentBeat: 5, beatDoneAt: { tether: 28, berth: 50, dock: 50 } };
+    ? { active: true, finished: false, currentBeat: 1, beatDoneAt: { rope: 28 } }
+    : { active: false, finished: true, currentBeat: 5, beatDoneAt: { rope: 28, raider: 29, dock: 50 } };
   state.player.heat = 0;
   const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 250, z: 10 }, hull: 200, hullMax: 200, radius: 8 });
   state.playerId = player.id;

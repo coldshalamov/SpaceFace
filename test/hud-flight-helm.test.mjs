@@ -201,9 +201,9 @@ test('the opening asks one thing at a time: no berth chip until the loose rock i
   const opening = (beatDoneAt, rescue = null) => world({ stations: [st],
     extra: { state: { onboarding: { active: true, finished: false, beatDoneAt, rescue } } } });
   assert.equal(resolveBerthOffer(opening({})), null, 'the rock is the first instruction');
-  assert.equal(resolveBerthOffer(opening({ tether: 5 }, { current: 'swing' })), null, 'and the throw is still owed');
-  assert.ok(resolveBerthOffer(opening({ tether: 5 }, { current: null })), 'the throw landed: the berth is next');
-  assert.ok(resolveBerthOffer(opening({ berth: 3 })), 'a pilot who already docked keeps the offer');
+  assert.equal(resolveBerthOffer(opening({ rope: 5 }, { current: 'swing' })), null, 'and the throw is still owed');
+  assert.ok(resolveBerthOffer(opening({ rope: 5 }, { current: null })), 'the throw landed: the berth is next');
+  assert.ok(resolveBerthOffer(opening({ dock: 3 })), 'a pilot who already docked keeps the offer');
   const picked = world({ stations: [st], targetId: 10,
     extra: { state: { onboarding: { active: true, finished: false, beatDoneAt: {} } } } });
   assert.ok(resolveBerthOffer(picked), 'a station the pilot picked is always offered');

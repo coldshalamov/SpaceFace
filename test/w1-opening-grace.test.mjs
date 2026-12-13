@@ -27,8 +27,8 @@ function boot({ opening }) {
   if (!state.world.sectors) state.world.sectors = {};
   state.world.sectors[SECTOR] = { id: SECTOR, factionId: 'faction_scn', security: 0.9, tier: 0 };
   state.onboarding = opening
-    ? { active: true, finished: false, currentBeat: 1, beatDoneAt: { tether: 28 } }
-    : { active: false, finished: true, currentBeat: 5, beatDoneAt: { tether: 28, berth: 50, dock: 50 } };
+    ? { active: true, finished: false, currentBeat: 1, beatDoneAt: { rope: 28 } }
+    : { active: false, finished: true, currentBeat: 5, beatDoneAt: { rope: 28, raider: 29, dock: 50 } };
   state.player.heat = 0;
   const player = sim.spawn({
     type: 'ship', team: 0, pos: { x: 250, z: 10 }, hull: 200, hullMax: 200, radius: 8,

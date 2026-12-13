@@ -70,7 +70,7 @@ function makeHarness({ onboarding = null } = {}) {
   return { bus, state, system, emit: (payload) => bus.emit('sector:enter', payload) };
 }
 
-const flownPilot = { active: true, finished: false, beatDoneAt: { dock: 1, raid: 2 } };
+const flownPilot = { active: true, finished: false, beatDoneAt: { dock: 1, raider: 2 } };
 const learningPilot = { active: true, finished: false, beatDoneAt: {} };
 
 test('PLACES-1.7: a real arrival records the place and its own voice, and mounts no card of its own', () => {

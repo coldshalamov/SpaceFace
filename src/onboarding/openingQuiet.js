@@ -6,7 +6,7 @@
 // report: until the raid is done, latching a hauler's loose cargo must not open a theft case.
 export function openingBeforeClaim(state) {
   const ob = state && state.onboarding;
-  return openingQuiet(state) && !(ob.beatDoneAt && ob.beatDoneAt.raid != null);
+  return openingQuiet(state) && !(ob.beatDoneAt && ob.beatDoneAt.raider != null);
 }
 
 export function openingQuiet(state) {
@@ -62,8 +62,8 @@ export function openingHoldsBerthOffer(state) {
   if (!openingQuiet(state)) return false;
   const ob = state.onboarding;
   const done = ob.beatDoneAt || {};
-  if (done.berth != null) return false;
-  if (done.tether == null) return true;
+  if (done.dock != null) return false;
+  if (done.rope == null) return true;
   return !!(ob.rescue && ob.rescue.current === 'swing');
 }
 
@@ -103,7 +103,7 @@ export function openingThrowPayoffWait(state) {
 export const OPENING_NPC_TOW_KEEPOUT_WU = 420;
 export function npcTowAllowedInOpening(state, target) {
   if (!openingBeforeClaim(state) && !(state && state.onboarding && state.onboarding.finished !== true
-      && !(state.onboarding.beatDoneAt && state.onboarding.beatDoneAt.raid != null))) return true;
+      && !(state.onboarding.beatDoneAt && state.onboarding.beatDoneAt.raider != null))) return true;
   if (!target) return true;
   const held = state.player && state.player.tether && state.player.tether.targetId;
   if (held != null && held === target.id) return false;
