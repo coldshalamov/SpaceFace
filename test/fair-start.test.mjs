@@ -139,6 +139,24 @@ test('after the dock beat a pilot who drives into a parked hauler still rams it'
   assert.equal(run.comms.filter((p) => /my fault/.test(p.text || '')).length, 0, 'nobody apologises for the pilot\'s ram');
 });
 
+test('after the dock beat a rock the pilot threw into a hauler is still the pilot\'s hit', async (t) => {
+  const run = await boot(t, { onboarding: AFTER_DOCK(), towing: false, pelicanVel: 0 });
+  const rock = run.sim.spawn({
+    type: 'asteroid', pos: { x: 70, z: 110 }, radius: 12, collides: true, vel: { x: 0, z: -70 }, rot: 0, angVel: 0,
+    hull: 240, hullMax: 240, mass: 220, flags: {},
+    physicsBody: { schemaVersion: 1, radius: 12, mass: 220, inertiaY: 900, dynamic: true, ccd: true, material: 'asteroid', revision: 0 },
+    data: { typeId: 'ast_rock' },
+  });
+  // The rope root the evidence journal names on a thrown body: the pilot is its actor.
+  recordImpulseProvenance(rock, { actorId: run.pilot.id, tag: 'massline', appliedTick: run.state.tick, magnitude: 4000 });
+  for (let i = 0; i < 90; i++) run.sim.step();
+  const contact = run.impacts.find((p) => (p.aId === rock.id || p.bId === rock.id)
+    && (p.aId === run.pelican.id || p.bId === run.pelican.id));
+  assert.ok(contact, 'the rock really met the hauler');
+  assert.ok(run.damage.some((p) => p.targetId === run.pelican.id && p.attackerId === run.pilot.id),
+    'thrown mass keeps the pilot as the attacker: blame follows the throw');
+});
+
 test('a save from before the fair start keeps its grace: the cold-start job is restamped on load', async (t) => {
   const run = await boot(t);
   const owner = run.sim.registry.get('missions');
@@ -178,7 +196,13 @@ test('47-A speaks on the beat it describes, not on the clock: undock, first rope
     run.bus.emit('tether:attached', { actorId: run.pilot.id, targetId: 99 });
     run.bus.emit('tether:strain', { ratio: 0.0001 });
     assert.deepEqual(run.kessler(), []);
+    // The station's Launch lands while the sim is still held for the dock; the line speaks on the
+    // first flight tick after it.
+    run.state.mode = 'paused';
     run.bus.emit('dock:undocked', { stationId: 'station_helios' });
+    assert.deepEqual(run.kessler(), [], 'held while the dock pause is still on');
+    run.state.mode = 'flight';
+    run.sim.registry.get('scenarioRuntime').update(1 / 60, run.state);
     assert.deepEqual(run.kessler(), ['Hitch, that pulse is the job. Tag the sealed mass. Do not open it.']);
     run.bus.emit('tether:strain', { ratio: 0.0001 });
     run.bus.emit('dock:undocked', { stationId: 'station_helios' });

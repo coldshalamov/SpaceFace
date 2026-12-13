@@ -19,6 +19,7 @@ export const scenarioRuntime = {
     this._contractPath = normalizePath(this.helpers.scenarioContractPath || '');
     this._contractHash = this.helpers.scenarioContractHash || null;
     this._lastBeatId = null;
+    this._heldCues = [];
     this.helpers.applyScenarioBranch = (branchId, options = {}) => applyScenarioBranch(this, branchId, options);
     this._subscriptions = [
       this.bus.on('combat:actionStarted', (payload) => recordScenarioEvidenceEvent(this, 'combat:actionStarted', payload || {})),
@@ -59,6 +60,9 @@ export const scenarioRuntime = {
     // These private phases run synchronously inside one update. Share its normalized
     // scenario record instead of cloning/normalizing the whole record at each phase.
     updateActiveBeat(this, this._contract, scenario);
+    // A cue that arrived while the sim was held (the station's Launch lands while docked, before
+    // the resume) speaks on the first flight tick after it.
+    if (this._heldCues.length) for (const cue of this._heldCues.splice(0)) speakCuedLine(this, cue);
     syncLiveColdStartCombatants(this, scenario);
     evaluateBranchPredicates(this, this._contract, scenario);
   },
@@ -68,6 +72,7 @@ export const scenarioRuntime = {
   },
 
   deserialize(data) {
+    this._heldCues.length = 0;
     this.state.scenario = normalizeScenarioState(data);
     this._lastBeatId = this.state.scenario.active && this.state.scenario.active.activeBeatId
       ? this.state.scenario.active.activeBeatId
@@ -84,6 +89,7 @@ export const scenarioRuntime = {
 
 function activateScenario(runtime, contract) {
   const state = runtime.state;
+  runtime._heldCues.length = 0;
   const facts = {};
   for (const fact of contract.facts || []) {
     facts[fact.id] = {
@@ -399,9 +405,13 @@ function emitDialogueLine(runtime, contract, line) {
 function speakCuedLine(runtime, cue) {
   const contract = runtime._contract;
   const state = runtime.state;
-  if (!contract || !state || state.mode !== 'flight') return;
+  if (!contract || !state) return;
   const scenario = ensureScenarioState(state);
-  if (!scenario.active || scenario.active.id !== contract.id) return;
+  if (state.mode !== 'flight' || !scenario.active || scenario.active.id !== contract.id) {
+    // Docked or paused: hold the cue for the next flight tick (update drains it) instead of losing it.
+    if (!runtime._heldCues.includes(cue)) runtime._heldCues.push(cue);
+    return;
+  }
   const spoken = scenario.spokenLineIds;
   for (const line of contract.dialogue || []) {
     if (!line || !line.speaksOn || spoken.includes(line.id)) continue;
