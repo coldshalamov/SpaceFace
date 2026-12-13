@@ -55,9 +55,9 @@ try {
     `ordinary resilience load must cross a former automatic-break edge; got ${JSON.stringify(ordinaryCase.telemetryHigh)}`,
   );
   assert.equal(ordinaryAttachment.breakReason, null, 'ordinary load must not fabricate a break reason');
-  assert.equal(ordinaryAttachment.masslineRuntime?.integrity, 1,
-    'ordinary action_attach load must not accumulate hidden integrity damage');
-  assert.equal(ordinaryAttachment.masslineRuntime?.overloadS, 0,
+  assert.equal('integrity' in (ordinaryAttachment.masslineRuntime || {}), false,
+    'the rope carries no hidden integrity');
+  assert.equal(ordinaryAttachment.overloadTicks || 0, 0,
     'ordinary action_attach load must not accumulate overload debt');
   assert.equal(ordinaryThresholdTrace.length, 0, 'ordinary load emits no threshold-break trace');
   assert.equal(

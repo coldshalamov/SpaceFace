@@ -27,9 +27,10 @@ import {
   tetherGameplay,
 } from '../src/systems/tetherGameplay.js';
 import { masslineTelemetry } from '../src/systems/masslineTelemetry.js';
+import { stepLineEnvelope } from '../src/core/constraints/masslineController.js';
 import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
-import { LINE_LOAD_WARN_RISING_ON, resolveLineLoadWarning } from '../src/ui/line/model.js';
+import { LINE_LOAD_WARN_RISING_ON } from '../src/ui/line/model.js';
 
 const SEED = 4242;
 const DT = SIM_DT;
@@ -55,11 +56,9 @@ assertInactiveReadsEmpty();
 assertSlackReadsEmpty();
 assertEstimatePinsToRealLoadVsThreshold();
 assertDisplaySmoothingLeavesStrainUntouched();
-assertYankDominantApproachReadableInTimeToAct();
-assertImpulseLegCounts();
-assertMissingThresholdLegsDegradeToZero();
+assertApproachReadableInTimeToAct();
+assertYankAndImpulseDoNotFakeALoad();
 assertReleasedLineReadsEmptyAgain();
-assertDefBreakDegradeWithoutPolicyAccessor();
 assertLoadResetColdStartsTheEstimate();
 assertHudPillDisplaysEstimate();
 
@@ -139,64 +138,33 @@ function assertDisplaySmoothingLeavesStrainUntouched() {
     'settled estimate converges to the raw ratio');
 }
 
-// The core SFQ-B026 pin: a snap-class approach is a SHARP yank (masslineController snap policy),
-// and the old tension-only display sat near zero while it built. The estimate must surface it
-// inside the 15-tick (250 ms) counterplay lease the break authority grants after nearBreak.
-function assertYankDominantApproachReadableInTimeToAct() {
+// The core SFQ-B026 pin, on the one envelope: an approach to the break must surface inside the
+// 15-tick (250 ms) warning window the break authority always grants after nearBreak.
+function assertApproachReadableInTimeToAct() {
   const h = harness();
   primeActiveTether(h, {
-    restLength: 90,
-    lastTension: 0.001 * POLICY.maxTension,   // tension leg: invisible (old display read ~0.001)
-    lastImpulse: 0,
-    lastYank: 0.9 * POLICY.maxYank,           // yank leg: the real story, 90% of the envelope
-    pastCapture: true,
+    restLength: 90, lastTension: 0.9 * POLICY.maxTension, lastImpulse: 0, lastYank: 0, pastCapture: true,
   });
   let crossedInTicks = -1;
-  let warnedSeen = false;
   for (let i = 1; i <= 60; i++) {
     stepOnce(h);
-    const t = h.state.player.tether;
-    if (crossedInTicks < 0 && t.tensionEstimate >= LINE_LOAD_WARN_RISING_ON) crossedInTicks = i;
-    // A climbing estimate carries a positive trend into the same INF-014 resolver the pill uses.
-    if (resolveLineLoadWarning(t.tensionEstimate, 1, false)) warnedSeen = true;
-    assert.ok(t.strain < 0.01, `old strain read stays near zero; got ${t.strain}`);
+    if (crossedInTicks < 0 && h.state.player.tether.tensionEstimate >= LINE_LOAD_WARN_RISING_ON) crossedInTicks = i;
   }
   assert.ok(crossedInTicks > 0 && crossedInTicks <= 15,
-    `approaching break must be readable within the 15-tick warning lease; crossed at tick ${crossedInTicks}`);
-  assert.ok(warnedSeen, 'the INF-014 warn band is reachable from the estimate during the approach');
-  // And it pins the yank leg itself, not an invented number.
-  assert.ok(Math.abs(h.state.player.tether.tensionEstimate - 0.9) < 0.05,
-    `estimate must read the real yank ratio (0.9); got ${h.state.player.tether.tensionEstimate}`);
+    `approaching break must be readable within the 15-tick warning window; crossed at tick ${crossedInTicks}`);
 }
 
-function assertImpulseLegCounts() {
+// The rope fails one physical way (tension), so a yank or impulse spike with no tension behind it
+// reads as no load: the display never shows a failure the envelope cannot produce.
+function assertYankAndImpulseDoNotFakeALoad() {
   const h = harness();
   primeActiveTether(h, {
-    restLength: 90,
-    lastTension: 0.05 * POLICY.maxTension,
-    lastImpulse: 0.85 * POLICY.maxImpulse,
-    lastYank: 0,
-    pastCapture: true,
+    restLength: 90, lastTension: 0.05 * POLICY.maxTension, lastImpulse: 50 * POLICY.maxImpulse,
+    lastYank: 50 * POLICY.maxYank, pastCapture: true,
   });
   for (let i = 0; i < 120; i++) stepOnce(h);
-  assert.ok(Math.abs(h.state.player.tether.tensionEstimate - 0.85) < 0.05,
-    `the impulse leg must reach the displayed estimate; got ${h.state.player.tether.tensionEstimate}`);
-}
-
-function assertMissingThresholdLegsDegradeToZero() {
-  const h = harness();
-  // A leg with NO authored threshold contributes 0 — an unbounded load never fakes an overload.
-  primeActiveTether(h, {
-    restLength: 90,
-    lastTension: 0.1 * POLICY.maxTension,
-    lastImpulse: 0,
-    lastYank: 1e6, // enormous yank against a policy that names no yank limit
-    pastCapture: true,
-    policyOverride: { maxTension: POLICY.maxTension, maxImpulse: POLICY.maxImpulse },
-  });
-  for (let i = 0; i < 120; i++) stepOnce(h);
-  assert.ok(Math.abs(h.state.player.tether.tensionEstimate - 0.1) < 0.05,
-    `unthesholded leg contributes 0, not a fake overload; got ${h.state.player.tether.tensionEstimate}`);
+  assert.ok(Math.abs(h.state.player.tether.tensionEstimate - 0.05) < 0.02,
+    `yank and impulse do not reach the load reading; got ${h.state.player.tether.tensionEstimate}`);
 }
 
 function assertReleasedLineReadsEmptyAgain() {
@@ -211,29 +179,6 @@ function assertReleasedLineReadsEmptyAgain() {
   for (let i = 0; i < 90; i++) stepOnce(h); // 1.5 s
   assert.ok(h.state.player.tether.tensionEstimate < 0.02,
     `a released line must read empty again; got ${h.state.player.tether.tensionEstimate}`);
-}
-
-function assertDefBreakDegradeWithoutPolicyAccessor() {
-  // Same outcome with NO breakPolicy accessor: the def's break block carries the envelope, the
-  // same degrade chain the strain read has always used.
-  const h = harness({ defBreak: { maxTension: 4000, maxImpulse: 80, maxYank: 200 } });
-  primeActiveTether(h, {
-    restLength: 90,
-    lastTension: 0.001 * 4000,
-    lastImpulse: 0,
-    lastYank: 0.8 * 200,
-    pastCapture: true,
-    omitPolicyAccessor: true,
-  });
-  let crossedInTicks = -1;
-  for (let i = 1; i <= 60; i++) {
-    stepOnce(h);
-    if (crossedInTicks < 0 && h.state.player.tether.tensionEstimate >= 0.6) crossedInTicks = i;
-  }
-  assert.ok(crossedInTicks > 0 && crossedInTicks <= 15,
-    `def-break degrade still reads the approach in time; crossed at tick ${crossedInTicks}`);
-  assert.ok(Math.abs(h.state.player.tether.tensionEstimate - 0.8) < 0.05,
-    `estimate pins to the def-break yank ratio (0.8); got ${h.state.player.tether.tensionEstimate}`);
 }
 
 // A save:loaded mid-line must cold-start the display smoother: resetAfterLoad zeroes the estimate
@@ -400,6 +345,14 @@ function harness({ defBreak = null } = {}) {
   return { state, tether, telemetry, attachments, bus: ctx.bus };
 }
 
+// What the live authority publishes each tick (src/combat/attachments.js updateTelemetryAndBreak):
+// the line's one load envelope, measured tension against its rating.
+function publishEnvelope(att) {
+  att.loadRatio = stepLineEnvelope({}, {
+    tension: att.lastTension, ratedTension: (att.policyOverride || POLICY).maxTension,
+  }).loadRatio;
+}
+
 function makeFakeAttachments() {
   let att = null;
   return {
@@ -408,9 +361,10 @@ function makeFakeAttachments() {
         id: ATT_ID, state: 'active', defId: DEF_ID, targetId: TARGET_ID,
         restLength: 100, lastTension: 0, lastImpulse: 0, lastYank: 0, ...props,
       };
+      publishEnvelope(att);
       return att;
     },
-    updateLast(props) { if (att) Object.assign(att, props); },
+    updateLast(props) { if (att) { Object.assign(att, props); publishEnvelope(att); } },
     get(id) { return att && att.id === id ? att : null; },
     breakPolicy(id) {
       if (!att || att.id !== id) return null;

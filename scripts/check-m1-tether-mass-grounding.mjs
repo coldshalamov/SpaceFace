@@ -496,8 +496,8 @@ for (const seed of [47, 109]) {
     assert.equal(breakReceipts.length, 0, 'normal load emits no tether:broken receipt');
     assert.deepEqual(breakOrder, [], 'normal load emits neither near-break warnings nor break receipts');
     assert.equal(traces.length, 0, 'normal load appends no attachment.broken trace');
-    assert.equal(attachment.masslineRuntime?.integrity, 1, 'non-breaking load does not accumulate hidden integrity damage');
-    assert.equal(attachment.masslineRuntime?.overloadS, 0, 'non-breaking load does not accumulate phantom break debt');
+    assert.equal('integrity' in (attachment.masslineRuntime || {}), false, 'the rope carries no hidden integrity');
+    assert.equal(attachment.overloadTicks || 0, 0, 'non-breaking load does not accumulate phantom break debt');
   } finally {
     if (kernel) kernel.dispose();
     runtime.dispose();
