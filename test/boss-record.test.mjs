@@ -48,7 +48,8 @@ test('bossFightId is the one place a fight id is built', () => {
 });
 
 test('each arena boss has one name: the arena table, with the rotation row for the arena that has none', () => {
-  assert.equal(ARENA_BOSS_IDS.length, 8);
+  assert.equal(ARENA_BOSS_IDS.length, 6,
+    'one boss name per room the Swarm door can fly; the cut Ceres and Tethys rooms carry none');
   for (const arenaId of ARENA_BOSS_IDS) {
     for (const wave of [10, 20, 30]) {
       const label = arenaBossIdentityFor(arenaId, wave).label;

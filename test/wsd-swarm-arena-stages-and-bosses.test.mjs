@@ -146,7 +146,9 @@ test('unknown arena produces an empty inert group rather than throwing', () => {
 
 // ── Boss identities ─────────────────────────────────────────────────────────
 
-test('arenaBossIdentityFor covers all 8 non-Foundry arenas across waves 10/20/30', () => {
+test('arenaBossIdentityFor covers every non-Foundry arena the door can fly, across waves 10/20/30', () => {
+  // The boss table names exactly the flyable rooms: the cut Ceres and Tethys rooms carry no row.
+  assert.deepEqual([...ARENA_BOSS_IDS].sort(), [...NON_FOUNDRY_ARENAS].sort());
   for (const id of NON_FOUNDRY_ARENAS) {
     const w10 = arenaBossIdentityFor(id, 10);
     const w20 = arenaBossIdentityFor(id, 20);
@@ -167,7 +169,7 @@ test('arenaBossIdentityFor covers all 8 non-Foundry arenas across waves 10/20/30
 test('arena boss labels are unique across arenas at every act', () => {
   for (const wave of [10, 20, 30]) {
     const labels = NON_FOUNDRY_ARENAS.map((id) => arenaBossIdentityFor(id, wave).label);
-    assert.equal(new Set(labels).size, 8, `wave ${wave}: no two arenas share a boss name`);
+    assert.equal(new Set(labels).size, NON_FOUNDRY_ARENAS.length, `wave ${wave}: no two arenas share a boss name`);
   }
 });
 

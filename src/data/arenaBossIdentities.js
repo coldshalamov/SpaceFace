@@ -1,4 +1,4 @@
-// Arena boss identities for the eight non-Foundry swarm arenas. The base boss rotation in
+// Arena boss identities for the six non-Foundry swarm arenas. The base boss rotation in
 // swarmMode.js is deliberately arena-blind; these rows give every non-Foundry room a champion
 // that belongs to its physical law — the name, the entrance line, the dressing the hull wears
 // (lawArenaDressing BOSS_DRESSING_KINDS where the arena has law machinery), and the hunter trick
@@ -8,22 +8,6 @@
 // Pure frozen data. No runtime state, no randomness.
 
 const ARENA_BOSS_IDENTITIES = Object.freeze({
-  ceres_belt: Object.freeze({
-    bossLabel: 'Quarry Overseer',
-    act2Label: 'Overclocked Quarry Overseer',
-    act3Label: 'Apex Quarry Overseer',
-    bossLine: 'The quarry does not waste a cut.',
-    bossDressing: null, // Ceres carries no law machinery — no dressing kind exists for it.
-    bossTrickId: 'mine-dropper',
-  }),
-  tethys_hub: Object.freeze({
-    bossLabel: 'Exchange Enforcer',
-    act2Label: 'Overclocked Exchange Enforcer',
-    act3Label: 'Apex Exchange Enforcer',
-    bossLine: 'Everything in this concourse is inspected. Nothing leaves unpaid.',
-    bossDressing: null, // The Exchange is a concourse, not a law room.
-    bossTrickId: 'shield-turtle',
-  }),
   lagrange_crucible: Object.freeze({
     bossLabel: 'Tidal Engine',
     act2Label: 'Overclocked Tidal Engine',
