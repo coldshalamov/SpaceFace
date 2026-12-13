@@ -74,6 +74,43 @@ function throwHull(h, payloadSpeed) {
   });
 }
 
+test('a live projectile bends the launched ship without buying fresh helm loss', async () => {
+  const { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } = await import('../src/core/sg02DynamicBodyOwner.js');
+  const { applyProjectilePhysicalContact, buildWeaponDamagePacket } = await import('../src/systems/weapons.js');
+  const { WEAPONS } = await import('../src/data/weapons.js');
+  for (const id of ['wpn_autocannon_s', 'wpn_concussion_cannon_m']) {
+    const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+    try {
+      withFlags(() => {
+        const h = harness();
+        const { state, thrown, bus, player } = h;
+        thrown.vel.x = 70;
+        thrown.vel.z = -2;
+        thrown.collides = true;
+        thrown.physicsBody = { dynamic: true, mass: 16, radius: 12, material: 'ship', shape: 'ball' };
+        throwHull(h, 70);
+        step(h);
+        const until = readTumbleStatus(state, thrown).data.until;
+        while (state.simTime < until - 0.1) step(h);
+        owner.syncFromEntities([thrown]);
+        const def = WEAPONS.find(w => w.id === id);
+        const packet = buildWeaponDamagePacket({ defId: id }, def, def.dmg, def.damageType, thrown.pos);
+        packet.hit.approach = { x: 0, z: 1 };
+        state.entities.set(3, { id: 3, type: 'projectile', ownerId: player.id, team: 0, alive: true,
+          data: { weaponId: id, damagePacket: packet }, vel: { x: 0, z: def.projSpeed } });
+        applyProjectilePhysicalContact({ state, bus, helpers: { combatPhysics: createSg02CombatPhysicsPort(owner) } },
+          { projectileId: 3, ownerId: player.id, targetId: thrown.id, pos: thrown.pos, damagePacket: packet });
+        step(h);
+        owner.step(1 / 60, state.tick);
+        assert.ok(Math.abs(thrown.vel.x - 70) < 0.1, 'the throw survives');
+        assert.ok(Math.abs(thrown.vel.z - (-2 + def.impulsePerHit / 16)) < 0.1,
+          id + ' adds exactly its own sideways kick, got ' + thrown.vel.z);
+        assert.equal(readTumbleStatus(state, thrown).data.until, until);
+      });
+    } finally { owner.dispose(); }
+  }
+});
+
 test('law: a launch keeps helm loss through the earned ballistic interval (one screen at launch speed)', () => {
   const input = { deltaV: 70, victimCruise: 210, attackerMass: 18, victimMass: 16 };
   const base = resolveHitstunLaw(input);

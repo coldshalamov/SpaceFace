@@ -259,6 +259,33 @@ test('Cold Grip: a freshly boxed body is stopped dead and loses control, ready f
   assert.ok(cold.impulse && cold.impulse.x < 0 && Math.abs(cold.impulse.z) < 1e-6, 'a counter-impulse cancels its drift');
 });
 
+test('Cold Grip carries a live throw through the catch and cancel without snapping the hull upright', async () => {
+  const { createCombatKernel } = await import('../src/combat/kernel.js');
+  const { tumbleStates } = await import('../src/systems/tumbleStates.js');
+  const h = boot();
+  const { state, system, ids } = h;
+  state.run.pilot = { nodes: ['conjurer_cold_grip'], points: {}, level: 5 };
+  const kernel = createCombatKernel({ state, bus: system.bus, helpers: {} });
+  system.registry = { get: id => id === 'combat' ? { kernel } : null };
+  const tumble = Object.create(tumbleStates);
+  tumble.init({ state, bus: system.bus, helpers: {}, registry: system.registry });
+  const tick = (...edges) => { h.step(...edges); kernel.prePhysics(DT); tumble.update(DT, state); };
+  system.bus.emit('massline:throw', { payloadId: 2, payloadSpeed: 170, exitAngle: 0, tick: state.tick });
+  for (let i = 0; i < 18; i++) tick();
+  const victim = ids[1];
+  assert.ok(Math.abs(victim.pitch) > 0.1);
+  tick(R(true, 0, 0));
+  tick(R(true, 80, 80));
+  for (const edge of [R(false, 150, 150), CANCEL]) {
+    const before = victim.pitch;
+    tick(edge);
+    const change = Math.abs(victim.pitch - before);
+    assert.ok(change > 0 && change < 0.2, 'rotation continues through ' + edge.kind);
+  }
+  assert.equal(h.tk().phase, 'idle');
+  assert.ok(!h.tk().coldHeld);
+});
+
 test('Cold Grip: the hold outlasts the next tick, lasts while boxed, and ends about two seconds after the throw', async () => {
   const { createCombatKernel } = await import('../src/combat/kernel.js');
   const { tumbleStates } = await import('../src/systems/tumbleStates.js');

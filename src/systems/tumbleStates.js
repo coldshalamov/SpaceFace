@@ -554,6 +554,11 @@ export const tumbleStates = {
     // 5.0 s), and a stabilizing ship shrugs sub-shove grazes. First hits are untouched.
     const now = finite(state.simTime, state.tick / 60);
     const existing = readTumbleStatus(state, victim);
+    // The gun already applied its point impulse. A shot across a live throw
+    // bends that vector, without a second launch, brake or new stun clock.
+    const flight = existing?.data?.source;
+    if (input.source === 'gun' && (flight === 'rope_throw' || flight === 'rope_whip'
+      || flight === 'cold_grip') && existing.data.until > now) return;
     const recovering = isRecovering(state, victim);
     const prevChain = existing && existing.data && Number.isFinite(existing.data.chainCount)
       ? existing.data.chainCount
@@ -1237,7 +1242,7 @@ function stepActiveTumbleKinematics(data, dt, now) {
   const stepDt = Math.max(0, Math.min(0.1, finite(dt, 1 / 60)));
   const inDur = Math.max(1 / 60, finite(data.inDurationS, 0.133));
   const inAge = Math.max(0, now - finite(data.inStartedAt, finite(data.startedAt, now)));
-  if (inAge < inDur) {
+  if (data.phase !== 'over' && inAge < inDur) {
     data.phase = 'in';
     const frac = clamp(inAge / inDur, 0, 1);
     const ease = 1 - (1 - frac) * (1 - frac);

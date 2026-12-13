@@ -26,6 +26,7 @@
 import { stampThrownCarry } from './collisionConsequences.js';
 import { createTimeEffects, normalizeGameSpeed, GAME_SPEED_TIME_SOURCE } from '../core/timeEffects.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed } from '../combat/physicalEffects.js';
+import { readTumbleStatus } from '../combat/tumbleStatus.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { momentDetector } from './momentDetector.js';
@@ -272,9 +273,21 @@ export const telekinesis = {
   _holdStatus(state, body, kernel, ticks, untilS) {
     const now = Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
     const runtime = ensureCombatant(state, body, kernel.catalog);
+    // Cold Grip arrests translation only. Hand off the live rotation on
+    // both edges, including a catch during the pilot's recovery roll.
+    const spin = readTumbleStatus(state, body)?.data ?? body.data?.tumbleRecover;
+    const data = { kind: 'weapon_tumble', source: 'cold_grip', startedAt: now, until: now + untilS };
+    if (Number.isFinite(spin?.pitchAngle) && Number.isFinite(spin.rollAngle)) {
+      data.pitchAngle = spin.pitchAngle;
+      data.rollAngle = spin.rollAngle;
+      data.pitchVel = spin.pitchVel;
+      data.rollVel = spin.rollVel;
+      data.tumbleDrag = spin.tumbleDrag;
+      data.phase = 'over';
+    }
     kernel.statuses.schedule(body, runtime, {
       id: 'status_tumbling', stacks: 1, durationTicks: ticks, applyTick: state.tick,
-      data: { kind: 'weapon_tumble', startedAt: now, until: now + untilS },
+      data,
     }, { attackerId: state.playerId, actionId: null });
   },
 
