@@ -92,7 +92,7 @@ Several agents edit this one folder at the same time.
   job, and inside a shared file remove only your own hunks; check `git diff -- <path>` first.
 - Builders launched by the director do not commit or push unless the brief says to. The director
   lands the work.
-- If you do commit, stage exact paths (never `git add -A` or `commit -a`) and commit by path (`git commit -m "<msg>" -- <paths>`). Never rebase.
+- If you do commit, stage exact paths (never `git add -A` or `commit -a`) and commit by path (`git commit -m "<msg>" -- <paths>`). In a file other agents also edit, run `bash scripts/fleet/own-commit.sh begin --as=<job> <paths>` before your first edit and `bash scripts/fleet/own-commit.sh commit --as=<job> "<msg>" <paths>` to commit only your lines; always pass `--as`, or another agent's snapshot can drop or steal your edits. Never rebase.
 - Never run `git merge` (or `pull`) in this checkout. A failed merge hard-resets the whole working tree and can lose every agent's uncommitted work (it did on 2026-12-06). Land a branch with `T=$(git merge-tree --write-tree HEAD <branch>)`, `git commit-tree $T -p HEAD -p <branch>`, a guarded `git update-ref refs/heads/master <new> <old>`, then `git checkout HEAD -- <the branch's paths>`.
 - Search with `git grep` or the Grep tool; both skip ignored folders. Never `grep -r` from the repo root:
   `.devshots/` holds gigabytes of captures and the search runs for hours. Never `git log --all -S`
