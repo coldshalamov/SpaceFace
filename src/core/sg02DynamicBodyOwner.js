@@ -2531,11 +2531,15 @@ export class Sg02DynamicBodyOwner {
   }
 
   _addStaticRecord(rec) {
+    // A mount owns one collider, never the shared room transform. A late
+    // spring write to that body would teleport every wall to this piece.
+    if (rec.mount) return;
     this.staticRecords.add(rec);
     this._noteStaticRecoilBinding(rec, rec.entity);
   }
 
   _noteStaticRecoilBinding(rec, entity) {
+    if (rec.mount) return;
     const recoil = entity.physicsBody?.anchorRecoil;
     if (rec.entity !== entity || rec._anchoredRecoilProfile !== recoil) {
       rec._anchoredRecoilProfile = recoil;

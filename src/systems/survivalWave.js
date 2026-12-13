@@ -249,7 +249,7 @@ function findSwarmStragglerPullSeat(state, entity, player, leash) {
   const base = Math.abs(dx) + Math.abs(dz) > 1e-6 ? Math.atan2(dz, dx)
     : (Number(entity.id) || 0) * 2.399963229728653;
   const ring = Math.max(260, leash * 0.8);
-  const require = hall
+  const inside = hall
     ? (pos) => foundryHallContains(hall, pos.x, pos.z, radius, 4)
       && !foundryHallOnFreightStrip(hall, pos.z, radius)
       && !foundryHallOnPartition(hall, pos.x, pos.z, radius + 4)
@@ -265,7 +265,7 @@ function findSwarmStragglerPullSeat(state, entity, player, leash) {
       anchor: player.pos,
       clearance: 12,
       skipHallPieces: hall != null,
-      ...(require ? { require } : {}),
+      inside,
     });
     if (seat) return seat;
   }
@@ -2354,7 +2354,10 @@ export const survivalWave = {
         });
         requestActivityReclassify(state, entity);
       }
-      if (member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS + SWARM_STRAGGLER_PULL_TICKS
+      // A blocked recovery is a deferred spawn. Never repeat a full seat
+      // search for every stranded hull on every physics step.
+      const due = member.strayTicks - SWARM_STRAGGLER_GRACE_TICKS - SWARM_STRAGGLER_PULL_TICKS;
+      if (due >= 0 && due % SWARM_SPAWN_RETRY_TICKS === 0
         && data.ai && data.ai.swarmHunt === true) {
         const seat = findSwarmStragglerPullSeat(state, entity, player, leash);
         if (seat) {

@@ -5,6 +5,7 @@ import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { foundryHallContains } from '../src/data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { SWARM_SPAWN_RETRY_TICKS } from '../src/systems/swarmSafety.js';
 
 const proto = Object.values(mod).find((v) => v && typeof v === 'object' && typeof v._commitStragglers === 'function');
 
@@ -79,6 +80,24 @@ test('a hunted straggler that still cannot reach the fight is re-admitted inside
   assert.equal(enemy.data.ai.activity?.reason, 'swarm_hunt:6');
 });
 
+
+test('a blocked hunt pull retries on the next arrival interval', () => {
+  const { sys, enemy } = wave({ x: 2000, z: 0 });
+  enemy.radius = 12;
+  // One disc covering the whole candidate annulus: every seat the pull search
+  // can propose (all bearings, radii to ~480 WU) overlaps it, so it finds none.
+  const blocker = { id: 99, alive: true, type: 'asteroid', pos: { x: 0, z: 0 }, radius: 1000, vel: { x: 0, y: 0, z: 0 } };
+  sys.state.entities.set(blocker.id, blocker);
+  const step = () => { sys._commitStragglers(); };
+  for (let i = 0; i < 10 * 60; i++) step();
+  assert.equal(enemy.pos.x, 2000, 'the first pull opportunity at tick 600 finds no seat');
+  sys.state.entities.delete(blocker.id);
+  for (let i = 0; i < SWARM_SPAWN_RETRY_TICKS - 1; i++) step();
+  assert.equal(enemy.pos.x, 2000, 'no retry inside the retry window');
+  step();
+  const d = Math.hypot(enemy.pos.x, enemy.pos.z);
+  assert.ok(d <= 320, `re-admitted on the retry tick (${d.toFixed(1)})`);
+});
 
 test('the Foundry re-admission seat stays inside the closed hall', () => {
   const { sys, enemy } = wave({ x: 2000, z: 0 });

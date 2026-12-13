@@ -62,7 +62,7 @@
 
 import { liveSurvivalRun } from '../core/runState.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
-import { queryRoomSolid } from '../core/entityQuery.js';
+import { isFixedRoomWall, queryRoomSolid } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { keepBreakupBody, pressWreck } from './hullFracture.js';
@@ -2969,7 +2969,7 @@ export const survivalArena = {
       : Math.max(400, Math.round(lawRadius * lawRadius * 2.5));
     const hull = toy.breach?.hull ?? (100000 + Math.round(lawRadius * 40));
     const pos = clearPilot ? clearOfPilot(state, toy.pos, radius) : { x: toy.pos.x, z: toy.pos.z };
-    return helpers.spawnEntity({
+    const solid = {
       type: toy.entityType || 'station',
       id: solidId,
       // FOUNDRY-HALL-1: the level's walls and machines are drawn by the Foundry set as a few
@@ -3034,7 +3034,9 @@ export const survivalArena = {
           ? toy.material
           : 'station',
       },
-    });
+    };
+    if (isFixedRoomWall(solid)) solid.physicsBody.anchorRecoil = false;
+    return helpers.spawnEntity(solid);
   },
 
   /** Tag-checked release: only entities carrying our roomOwner tag ever die here. */

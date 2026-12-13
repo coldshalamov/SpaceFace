@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { survivalArena } from '../src/systems/survivalArena.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { makeEntity } from '../src/core/entity.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
@@ -40,6 +41,27 @@ function nativeContacts(owner, a, b) {
   }
   return contacts;
 }
+
+test('a push against one fixed hall block cannot move any shared room collider', async () => {
+  const { host, state } = roomFixture([]);
+  const blocks = [-4300, -1552].map((x, i) => host._spawnRoomSolid({
+    id: 'block-' + i, kind: 'block', hall: true, hallPiece: 'wall', radius: 24, pos: { x, z: -2460 },
+  }, 'hall-' + i, { clearPilot: false, hall: {} }));
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    owner.syncFromEntities(state.entityList);
+    const [a, b] = blocks.map(e => owner.records.get(e.id));
+    assert.ok(a.mount && b.mount && a.body === b.body);
+    const accepted = queuePhysicsImpulse(blocks[1], { x: 1, z: 0 });
+    owner.step(1 / 60, 11);
+    for (const rec of [a, b]) {
+      const p = rec.collider.translation();
+      near(p.x, rec.entity.pos.x);
+      near(p.z, rec.entity.pos.z);
+    }
+    assert.equal(accepted, false);
+  } finally { owner.dispose(); }
+});
 
 test('gate leaves visually empty space free of actual native contact', async t => {
   const h = roomFixture([{ id: 'foundry_gate_a', kind: 'gate', solid: true, material: 'gate',

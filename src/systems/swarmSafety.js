@@ -100,6 +100,8 @@ function makeSeatTest(state, radius, options, requireSeat = null) {
   let checked = false;
   let footprints = null;
   return pos => {
+    // Reject out-of-room positions before testing any moving footprints.
+    if (options.inside && !options.inside(pos)) return false;
     // The usual clear first seat needs no cache. Blocked gates reuse footprints
     // while probing alternatives against the same occupants.
     if (checked) footprints ??= new Map();
