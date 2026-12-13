@@ -2,10 +2,14 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { applyFrameOrigin, globalToFrame } from '../src/core/coordinates.js';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  HARBOUR_UNDERLAY_BY_SECTOR, HARBOUR_UNDERLAY_PARTS,
-  authoredGeometryForPart, buildHarbourUnderlay, harbourFadeAt, harbourUnderlayRow,
-  planHarbourUnderlay, syncHarbourUnderlay, updateHarbourUnderlay,
+  HARBOUR_SHOULDER_PLATE_URL, HARBOUR_SHOULDER_TINT, HARBOUR_UNDERLAY_BY_SECTOR, HARBOUR_UNDERLAY_PARTS,
+  authoredGeometryForPart, buildHarbourUnderlay, configureShoulderPlateTexture, fitHarbourSpan, harbourFadeAt,
+  harbourShoulderPlateCell, harbourUnderlayRow, planHarbourUnderlay, syncHarbourUnderlay, updateHarbourUnderlay,
 } from '../src/render/harbourUnderlay.js';
 import { withSectorLandmark } from '../src/render/sectorLandmarkBackground.js';
 import { countScene } from './helpers/sceneCost.mjs';
@@ -83,13 +87,20 @@ test('mounted Helios scene pays four draws, moves its tugs and sweeps its gantri
   const shader = {
     uniforms: {},
     vertexShader: '#include <common>\n#include <project_vertex>',
-    fragmentShader: '#include <common>\n#include <fog_fragment>',
+    fragmentShader: '#include <common>\n#include <map_fragment>\n#include <fog_fragment>',
   };
   handle.material.onBeforeCompile(shader);
   assert.match(shader.vertexShader, /vUnderlayViewDist = length\( mvPosition\.xyz \)/);
   assert.match(shader.fragmentShader, /uUnderlayBg/);
   assert.match(shader.fragmentShader, /1400\.0/);
   assert.equal(shader.uniforms.uUnderlayBg, handle.fadeUniform);
+  // Shoulder plate: strip coordinates in, the shared plate multiplied in after the map chunk (so the
+  // vertex tint that follows still applies), masked to the shoulder pieces.
+  assert.match(shader.vertexShader, /attribute vec3 shoulderUv;/);
+  assert.match(shader.fragmentShader,
+    /#include <map_fragment>\ndiffuseColor\.rgb \*= mix\( vec3\( 1\.0 \), texture2D\( uShoulderPlate, vShoulderUv\.xy \)\.rgb, vShoulderUv\.z \);/);
+  assert.equal(shader.uniforms.uShoulderPlate, harbourShoulderPlateCell(), 'one plate cell for every harbour material');
+  assert.match(handle.material.customProgramCacheKey(), /v2$/, 'the shoulder shader has its own program key');
 
   const tugBefore = [...handle.tugGeometry.getAttribute('position').array];
   const gantry = handle.meshes.get('place_maintenance_gantry');
@@ -209,4 +220,141 @@ test('landmark recipe carries the row and authored templates swap in when decode
   assert.ok(Math.abs((box.max.x - box.min.x) - 150) < 1e-4,
     'authored gantry fitted to the harbour span envelope (raw authored places are dressing-sized, ~19 WU, and would vanish at the brief scales)');
   assert.equal(countScene(scene).drawCalls, 4, 'authored swap keeps the four-draw cost');
+});
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+function shoulderVertices(geometry) {
+  const strip = geometry.getAttribute('shoulderUv');
+  const out = [];
+  for (let i = 0; i < strip.count; i++) if (strip.getZ(i) > 0.5) out.push(i);
+  return out;
+}
+
+test('the Helios dock shoulder is hazard plate on strip coordinates, the rest keeps its paint', async t => {
+  assert.ok(existsSync(join(ROOT, HARBOUR_SHOULDER_PLATE_URL)), 'the shoulder strip ships');
+  const sampled = configureShoulderPlateTexture(new THREE.Texture());
+  assert.equal(sampled.colorSpace, THREE.SRGBColorSpace);
+  assert.equal(sampled.wrapS, THREE.RepeatWrapping, 'the strip repeats along the shoulder');
+  assert.equal(sampled.wrapT, THREE.ClampToEdgeWrapping, 'and clamps across it');
+  assert.equal(sampled.generateMipmaps, true);
+  assert.equal(sampled.minFilter, THREE.LinearMipmapLinearFilter, 'trilinear');
+  assert.ok(sampled.anisotropy > 1, 'anisotropic at the chase camera\'s grazing angle');
+  sampled.dispose();
+
+  // Live mount: the stand-in shuttle dock the harbour shows until (or instead of) its authored part.
+  const scene = new THREE.Scene();
+  const tint = new THREE.Color(HARBOUR_SHOULDER_TINT);
+  const handle = syncHarbourUnderlay(scene, 'sector_helios_prime', { backgroundColor: new THREE.Color(0x102030) });
+  t.after(() => handle.dispose());
+  for (const [partId, mesh] of handle.meshes) {
+    const geometry = mesh.geometry;
+    assert.equal(geometry.getAttribute('uv'), undefined, `${partId}: no unsampled atlas uv`);
+    assert.equal(geometry.getAttribute('shoulderUv').count, geometry.getAttribute('position').count);
+    if (partId !== 'place_shuttle_dock') assert.equal(shoulderVertices(geometry).length, 0, `${partId} has no shoulder`);
+  }
+  const dock = handle.meshes.get('place_shuttle_dock').geometry;
+  const shoulder = shoulderVertices(dock);
+  assert.ok(shoulder.length >= 48, 'both side rails carry the plate');
+  assert.ok(shoulder.length < dock.getAttribute('position').count, 'the cradle, bay and guides keep their paint');
+  const strip = dock.getAttribute('shoulderUv');
+  const normal = dock.getAttribute('normal');
+  const colour = dock.getAttribute('color');
+  let maxU = 0;
+  for (const i of shoulder) {
+    assert.ok(Math.abs(colour.getX(i) - tint.r) < 1e-6 && Math.abs(colour.getZ(i) - tint.b) < 1e-6,
+      'the plate keeps a vertex tint');
+    assert.ok(strip.getY(i) >= -1e-6 && strip.getY(i) <= 1 + 1e-6, 'v stays inside the strip');
+    if (normal.getY(i) > 0.9) maxU = Math.max(maxU, strip.getX(i));
+  }
+  assert.ok(Math.abs(maxU - Math.round(maxU)) < 1e-4 && maxU >= 1, `the rail top ends on a whole repeat (u ${maxU})`);
+
+  // Authored parts: a hazard-painted primitive takes the plate, a plain one keeps its baked paint.
+  const plain = new THREE.MeshStandardMaterial({ color: 0x8899aa });
+  const hazard = new THREE.MeshStandardMaterial({ color: 0xd99e1a });
+  hazard.name = 'esk_hazard_stripe';
+  t.after(() => { plain.dispose(); hazard.dispose(); });
+  const hull = new THREE.BoxGeometry(40, 6, 40);
+  const lip = new THREE.BoxGeometry(48, 2, 4).translate(0, 4, 22);
+  t.after(() => { hull.dispose(); lip.dispose(); });
+  const merged = authoredGeometryForPart({
+    primitives: [
+      { name: 'deck', geometry: hull, material: plain },
+      { name: 'shoulder_lip', geometry: lip, material: hazard },
+    ],
+  }, 0x8299ad);
+  t.after(() => merged.dispose());
+  assert.ok(merged, 'hazard and plain primitives still merge to one geometry');
+  const hullCount = 36;
+  assert.equal(merged.getAttribute('position').count, hullCount * 2);
+  const marked = shoulderVertices(merged);
+  assert.equal(marked.length, hullCount, 'exactly the hazard primitive is shoulder');
+  assert.ok(marked.every((i) => i >= hullCount));
+  const mergedColour = merged.getAttribute('color');
+  assert.ok(Math.abs(mergedColour.getX(0) - plain.color.r) < 1e-6, 'plain paint is untouched');
+  assert.ok(Math.abs(mergedColour.getX(hullCount) - tint.r) < 1e-6, 'the hazard piece is tinted for the plate');
+});
+
+test('authored harbour parts arrive quantized and placed by their matrix, and keep their size', t => {
+  // The live record (assetLoader.loadAuthoredPart) carries KHR_mesh_quantization storage: normalized
+  // int16 positions in -1..1 whose dequantization is the primitive's matrix. Before this widening the
+  // span fit clamped inside -1..1 and every authored harbour part shrank to half a world unit.
+  const box = new THREE.BoxGeometry(2, 2, 2).toNonIndexed();
+  const raw = box.getAttribute('position');
+  const quantized = new Int16Array(raw.count * 3);
+  for (let i = 0; i < raw.count * 3; i++) quantized[i] = Math.round(raw.array[i] * 32767);
+  box.setAttribute('position', new THREE.BufferAttribute(quantized, 3, true));
+  const matrix = new THREE.Matrix4().compose(
+    new THREE.Vector3(30, 0, 0), new THREE.Quaternion(), new THREE.Vector3(10, 2, 4));
+  const material = new THREE.MeshStandardMaterial({ color: 0x8899aa });
+  t.after(() => { box.dispose(); material.dispose(); });
+  const geometry = authoredGeometryForPart({
+    primitives: [{ name: 'rendersfrendershuttle-dockstatic-opaque-lane1', tags: { lod: 'lod0' },
+      geometry: box, material, matrix }],
+  }, 0x8299ad);
+  t.after(() => geometry.dispose());
+  assert.ok(geometry.getAttribute('position').array instanceof Float32Array, 'positions widened to float');
+  assert.equal(geometry.getAttribute('position').normalized, false);
+  geometry.computeBoundingBox();
+  const placed = geometry.boundingBox;
+  assert.ok(Math.abs(placed.min.x - 20) < 1e-3 && Math.abs(placed.max.x - 40) < 1e-3, 'matrix placed and scaled the primitive');
+  assert.ok(Math.abs(placed.max.z - 4) < 1e-3);
+  fitHarbourSpan(geometry, 150);
+  geometry.computeBoundingBox();
+  const fitted = geometry.boundingBox;
+  assert.ok(Math.abs((fitted.max.x - fitted.min.x) - 150) < 1e-3, 'the span fit reaches the harbour envelope');
+});
+
+test('a batched shoulder material is projected island by island', t => {
+  // A render package batches every primitive of one material: two separate alloy bars arrive as one
+  // primitive. Each bar gets its own strip, edge to edge across its own width.
+  const bars = mergeGeometries([
+    new THREE.BoxGeometry(40, 2, 4).translate(0, 0, -20),
+    new THREE.BoxGeometry(4, 2, 24).translate(30, 6, 10),
+  ]).toNonIndexed();
+  const alloy = new THREE.MeshStandardMaterial({ color: 0x6b6e76 });
+  alloy.name = 'esk_struct_alloy';
+  t.after(() => { bars.dispose(); alloy.dispose(); });
+  const geometry = authoredGeometryForPart({
+    primitives: [{ name: 'rendersfrendershuttle-dockstatic-opaque-lane1_3', geometry: bars, material: alloy }],
+  }, 0x8299ad, HARBOUR_UNDERLAY_PARTS.place_shuttle_dock.shoulderMaterials);
+  t.after(() => geometry.dispose());
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  const strip = geometry.getAttribute('shoulderUv');
+  const spans = new Map();
+  for (let i = 0; i < position.count; i++) {
+    assert.equal(strip.getZ(i), 1, 'every alloy vertex is shoulder');
+    if (normal.getY(i) < 0.9) continue;
+    const bar = position.getX(i) > 25 ? 'cross' : 'long';
+    const span = spans.get(bar) || { v: [Infinity, -Infinity], u: -Infinity };
+    span.v = [Math.min(span.v[0], strip.getY(i)), Math.max(span.v[1], strip.getY(i))];
+    span.u = Math.max(span.u, strip.getX(i));
+    spans.set(bar, span);
+  }
+  for (const [bar, span] of spans) {
+    assert.ok(Math.abs(span.v[0]) < 1e-6 && Math.abs(span.v[1] - 1) < 1e-6, `${bar} bar: v runs across its own width`);
+    assert.ok(Math.abs(span.u - Math.round(span.u)) < 1e-6 && span.u >= 1, `${bar} bar: whole repeats (u ${span.u})`);
+  }
+  assert.equal(spans.size, 2);
 });

@@ -27,12 +27,63 @@ export const HARBOUR_GANTRY_SWEEP_RAD_S = 0.01;
 /** Runtime root for authored part files (mirrors the renderer's release root). */
 export const HARBOUR_UNDERLAY_RELEASE_ROOT = 'assets/ships/release/parts/';
 
+/**
+ * The dock shoulder plate (master art/masters/helios): a 1024x128 riveted strip of navy plate, bone
+ * panels and orange hazard chevrons. It lays along every shoulder surface of the harbour — the stand-in
+ * shuttle dock's side rails, any authored primitive painted hazard/warning, and the shuttle dock's
+ * structural alloy — on strip coordinates projected from each piece's own box, multiplied by that
+ * piece's vertex tint. Every other surface keeps its plain baked paint.
+ */
+export const HARBOUR_SHOULDER_PLATE_URL = '/assets/background/helios-dock-shoulder-x3.webp';
+/** The strip's length over its height: one repeat spans eight shoulder widths. */
+export const HARBOUR_SHOULDER_STRIP_ASPECT = 8;
+/** Vertex tint under the plate: warm neutral, so the plate's own paint carries at harbour depth. */
+export const HARBOUR_SHOULDER_TINT = 0xe8e2d6;
+const SHOULDER_MATERIAL_PATTERN = /hazard|warning/i;
+const SHOULDER_ANISOTROPY = 4;
+
+/** Sampling for the plate: sRGB paint, repeating along the strip, clamped across it, trilinear mips. */
+export function configureShoulderPlateTexture(texture) {
+  texture.name = 'SF_HarbourShoulderPlate';
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.anisotropy = SHOULDER_ANISOTROPY;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// One sampler cell shared by every harbour material: it holds the strip's mean colour until the
+// image decodes, then the plate itself, so no underlay ever recompiles or draws a black shoulder.
+const shoulderPlate = { value: null };
+export function harbourShoulderPlateCell() {
+  if (shoulderPlate.value) return shoulderPlate;
+  const mean = new THREE.DataTexture(new Uint8Array([90, 83, 72, 255]), 1, 1);
+  mean.colorSpace = THREE.SRGBColorSpace;
+  mean.needsUpdate = true;
+  shoulderPlate.value = mean;
+  if (typeof document !== 'undefined' && typeof Image !== 'undefined') {
+    new THREE.TextureLoader().loadAsync(HARBOUR_SHOULDER_PLATE_URL).then((texture) => {
+      shoulderPlate.value = configureShoulderPlateTexture(texture);
+      mean.dispose();
+    }, () => {});
+  }
+  return shoulderPlate;
+}
+
 export const HARBOUR_UNDERLAY_PARTS = Object.freeze({
   place_maintenance_gantry: Object.freeze({
     file: 'places/place_maintenance_gantry.glb', scale: 0.35, paint: 0x93a7ba,
   }),
   place_shuttle_dock: Object.freeze({
     file: 'places/place_shuttle_dock.glb', scale: 0.25, paint: 0x8299ad,
+    // The dock's structural alloy (the frame under the deck, the cradle ties, the mast head) is its
+    // shoulder steel: it wears the hazard plate. Selected by material, the one name an authored
+    // render package keeps once it batches the dock's primitives per material.
+    shoulderMaterials: Object.freeze(['esk_struct_alloy']),
   }),
   place_dock_interior: Object.freeze({
     file: 'places/place_dock_interior.glb', scale: 0.2, paint: 0x73879c,
@@ -186,6 +237,132 @@ function primitiveLod(primitive) {
   return match ? `lod${match[1]}` : null;
 }
 
+/**
+ * Write the strip coordinates every harbour piece carries (`shoulderUv`: u, v, mask) and drop the
+ * authored atlas uv the underlay never samples. A shoulder piece is split into its connected
+ * islands (authored render packages merge every primitive of one material into a single batch),
+ * and each island gets coordinates box-projected from its own bounds: top faces run the strip along
+ * the island's long horizontal axis with v across its width, long side faces take v up the height,
+ * end caps show the strip's chevron end. Every run holds a whole number of repeats (at the face's
+ * own strip height, at least one) so it starts and ends on a chevron; a short island squeezes one
+ * strip into hazard bands. Every other piece gets mask 0 (never samples the plate).
+ */
+export function applyShoulderStrip(geometry, isShoulder) {
+  const position = geometry.getAttribute('position');
+  if (!position) return geometry;
+  if (geometry.getAttribute('uv')) geometry.deleteAttribute('uv');
+  const out = new Float32Array(position.count * 3);
+  if (isShoulder) {
+    const islands = new Map();
+    const ids = shoulderIslandIds(geometry);
+    for (let i = 0; i < position.count; i++) {
+      const members = islands.get(ids[i]);
+      if (members) members.push(i); else islands.set(ids[i], [i]);
+    }
+    const normal = geometry.getAttribute('normal');
+    for (const members of islands.values()) projectShoulderIsland(position, normal, members, out);
+  }
+  geometry.setAttribute('shoulderUv', new THREE.BufferAttribute(out, 3));
+  return geometry;
+}
+
+/** Union-find over welded positions and triangles: one root id per connected island. */
+function shoulderIslandIds(geometry) {
+  const position = geometry.getAttribute('position');
+  const count = position.count;
+  const parent = new Int32Array(count);
+  for (let i = 0; i < count; i++) parent[i] = i;
+  const find = (i) => {
+    while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+    return i;
+  };
+  const union = (a, b) => {
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) parent[rb] = ra;
+  };
+  const welded = new Map();
+  for (let i = 0; i < count; i++) {
+    const key = `${Math.round(position.getX(i) * 1e4)},${Math.round(position.getY(i) * 1e4)},${Math.round(position.getZ(i) * 1e4)}`;
+    const first = welded.get(key);
+    if (first === undefined) welded.set(key, i); else union(first, i);
+  }
+  const index = geometry.index;
+  const corners = index ? index.count : count;
+  for (let t = 0; t + 2 < corners; t += 3) {
+    const a = index ? index.getX(t) : t;
+    union(a, index ? index.getX(t + 1) : t + 1);
+    union(a, index ? index.getX(t + 2) : t + 2);
+  }
+  const ids = new Int32Array(count);
+  for (let i = 0; i < count; i++) ids[i] = find(i);
+  return ids;
+}
+
+function projectShoulderIsland(position, normal, members, out) {
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (const i of members) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  const alongX = (maxX - minX) >= (maxZ - minZ);
+  const length = Math.max(1e-6, alongX ? maxX - minX : maxZ - minZ);
+  const width = Math.max(1e-6, alongX ? maxZ - minZ : maxX - minX);
+  const height = Math.max(1e-6, maxY - minY);
+  const uPerUnitFor = (stripHeight) =>
+    Math.max(1, Math.round(length / (HARBOUR_SHOULDER_STRIP_ASPECT * stripHeight))) / length;
+  const topUPerUnit = uPerUnitFor(width);
+  const sideUPerUnit = uPerUnitFor(height);
+  for (const i of members) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const along = alongX ? x - minX : z - minZ;
+    const across = alongX ? z - minZ : x - minX;
+    const nx = normal ? Math.abs(normal.getX(i)) : 0;
+    const ny = normal ? Math.abs(normal.getY(i)) : 1;
+    const nz = normal ? Math.abs(normal.getZ(i)) : 0;
+    const nAlong = alongX ? nx : nz;
+    const nAcross = alongX ? nz : nx;
+    let u, v;
+    if (ny >= nAlong && ny >= nAcross) {
+      u = along * topUPerUnit; v = across / width;
+    } else if (nAcross >= nAlong) {
+      u = along * sideUPerUnit; v = (y - minY) / height;
+    } else {
+      u = (across / width) / HARBOUR_SHOULDER_STRIP_ASPECT; v = (y - minY) / height;
+    }
+    out[i * 3] = u;
+    out[i * 3 + 1] = v;
+    out[i * 3 + 2] = 1;
+  }
+}
+
+function isShoulderPrimitive(primitive, shoulderMaterials) {
+  const name = String(primitive && primitive.material && primitive.material.name || '');
+  return SHOULDER_MATERIAL_PATTERN.test(name) || !!(shoulderMaterials && shoulderMaterials.includes(name));
+}
+
+/**
+ * Authored parts ship quantized (KHR_mesh_quantization): normalized int positions and normals whose
+ * dequantization lives in the node transform. Widen them to float so the primitive's matrix and the
+ * span fit can move them (a normalized attribute clamps every write back inside -1..1).
+ */
+function widenToFloat(geometry, name) {
+  const attribute = geometry.getAttribute(name);
+  if (!attribute) return;
+  if (!attribute.isInterleavedBufferAttribute && !attribute.normalized
+    && attribute.array instanceof Float32Array) return;
+  const { count, itemSize } = attribute;
+  const values = new Float32Array(count * itemSize);
+  for (let i = 0; i < count; i++) {
+    for (let c = 0; c < itemSize; c++) values[i * itemSize + c] = attribute.getComponent(i, c);
+  }
+  geometry.setAttribute(name, new THREE.BufferAttribute(values, itemSize));
+}
+
+const _primitiveMatrix = new THREE.Matrix4();
+
 function bakeVertexColors(geometry, material, fallbackPaint) {
   const position = geometry.getAttribute('position');
   if (!position) return;
@@ -204,34 +381,38 @@ function bakeVertexColors(geometry, material, fallbackPaint) {
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
-function normalizePrimitiveGeometry(source, material, fallbackPaint) {
+function normalizePrimitiveGeometry(source, material, fallbackPaint, shoulder = false, matrix = null) {
   if (!source || !source.isBufferGeometry) return null;
   const geometry = source.index ? source.toNonIndexed() : source.clone();
   geometry.morphAttributes = {};
   geometry.morphTargetsRelative = false;
   geometry.clearGroups();
   for (const name of Object.keys(geometry.attributes)) {
-    if (name !== 'position' && name !== 'normal' && name !== 'uv' && name !== 'color') {
+    if (name !== 'position' && name !== 'normal' && name !== 'color') {
       geometry.deleteAttribute(name);
     }
   }
+  widenToFloat(geometry, 'position');
+  widenToFloat(geometry, 'normal');
+  // The record's matrix places the primitive in the part (and dequantizes it): bake it in.
+  if (matrix) geometry.applyMatrix4(matrix.isMatrix4 ? matrix : _primitiveMatrix.fromArray(matrix));
   if (!geometry.getAttribute('normal')) geometry.computeVertexNormals();
-  if (!geometry.getAttribute('uv')) {
-    const count = geometry.getAttribute('position').count;
-    geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-  }
-  bakeVertexColors(geometry, material, fallbackPaint);
+  applyShoulderStrip(geometry, shoulder);
+  bakeVertexColors(geometry, shoulder ? { color: new THREE.Color(HARBOUR_SHOULDER_TINT) } : material, fallbackPaint);
   return geometry;
 }
 
 /**
  * One merged geometry (one draw when instanced) from an authored part record
- * ({ primitives: [{ name, tags, geometry, material }] }): LOD0 primitives
- * plus untagged ones, transforms already baked into the prepared geometry,
- * material colours baked to vertex colours. Returns null when the record
- * carries nothing usable — the caller keeps the stand-in geometry.
+ * ({ primitives: [{ name, tags, geometry, material, matrix }] }): LOD0
+ * primitives plus untagged ones, each widened from its quantized storage and
+ * placed by its matrix, material colours baked to vertex colours, shoulder
+ * primitives (hazard/warning paint, or a material in `shoulderMaterials`) on
+ * the plate.
+ * Returns null when the record carries nothing usable — the caller keeps the
+ * stand-in geometry.
  */
-export function authoredGeometryForPart(record, fallbackPaint = 0x8fa3b8) {
+export function authoredGeometryForPart(record, fallbackPaint = 0x8fa3b8, shoulderMaterials = null) {
   const primitives = record && Array.isArray(record.primitives) ? record.primitives : null;
   if (!primitives || !primitives.length) return null;
   const hasLod0 = primitives.some((p) => primitiveLod(p) === 'lod0');
@@ -240,7 +421,8 @@ export function authoredGeometryForPart(record, fallbackPaint = 0x8fa3b8) {
     const lod = primitiveLod(primitive);
     if (hasLod0 && lod !== null && lod !== 'lod0') continue;
     const piece = normalizePrimitiveGeometry(
-      primitive && primitive.geometry, primitive && primitive.material, fallbackPaint);
+      primitive && primitive.geometry, primitive && primitive.material, fallbackPaint,
+      isShoulderPrimitive(primitive, shoulderMaterials), primitive && primitive.matrix);
     if (piece) pieces.push(piece);
   }
   if (!pieces.length) return null;
@@ -253,11 +435,12 @@ export function authoredGeometryForPart(record, fallbackPaint = 0x8fa3b8) {
   return merged;
 }
 
-function colouredBox(pieces, width, height, depth, x, y, z, hex, yaw = 0) {
+function colouredBox(pieces, width, height, depth, x, y, z, hex, yaw = 0, shoulder = false) {
   const geometry = new THREE.BoxGeometry(width, height, depth);
   if (yaw) geometry.rotateY(yaw);
   geometry.translate(x, y, z);
-  bakeVertexColors(geometry, { color: new THREE.Color(hex) }, hex);
+  applyShoulderStrip(geometry, shoulder);
+  bakeVertexColors(geometry, { color: new THREE.Color(shoulder ? HARBOUR_SHOULDER_TINT : hex) }, hex);
   pieces.push(geometry);
 }
 
@@ -284,9 +467,9 @@ export function fallbackGeometryForPart(partId) {
     colouredBox(pieces, 44, 15, 42, -42, 14, 0, 0x485771);
     colouredBox(pieces, 34, 3, 28, -45, 23, 0, 0x8898a0);
     colouredBox(pieces, 22, 4, 14, -45, 26, 0, 0x253243);
+    // The side rails are the dock's shoulders: hazard plate (the strip brings its own orange).
     for (const side of [-1, 1]) {
-      colouredBox(pieces, 150, 13, 7, 0, 9, side * 28, 0x5f7281);
-      colouredBox(pieces, 66, 2, 3, 27, 16, side * 28, 0xf7983f);
+      colouredBox(pieces, 150, 13, 9, 0, 9, side * 28, 0x5f7281, 0, true);
       colouredBox(pieces, 14, 17, 12, 60, 9, side * 25, 0x9caeae);
       colouredBox(pieces, 24, 5, 6, -37, 16, side * 24, 0xb3512a);
     }
@@ -309,7 +492,9 @@ export function fallbackGeometryForPart(partId) {
 // with the brief's linear 1400–2400 WU fade to the background colour mixed
 // in after the fog chunk (output space, exactly where THREE mixes its own
 // fog colour). Scene fog stays off for these materials so the fade curve is
-// the specified one, not FogExp2's.
+// the specified one, not FogExp2's. Shoulder pieces multiply the dock
+// shoulder plate into their diffuse (mask from shoulderUv.z), still tinted
+// by the vertex colour that follows the map chunk.
 // ---------------------------------------------------------------------------
 
 function setUnderlayBackground(uniform, backgroundColor) {
@@ -325,16 +510,21 @@ function createUnderlayMaterial(backgroundColor) {
     vertexColors: true, roughness: 0.85, metalness: 0.25, fog: false,
   });
   material.name = 'SF_HarbourUnderlay';
-  material.customProgramCacheKey = () => 'sf-harbour-underlay-fade-v1';
+  material.customProgramCacheKey = () => 'sf-harbour-underlay-fade-v2';
+  const plate = harbourShoulderPlateCell();
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uUnderlayBg = fadeUniform;
+    shader.uniforms.uShoulderPlate = plate;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vUnderlayViewDist;')
+      .replace('#include <common>',
+        '#include <common>\nvarying float vUnderlayViewDist;\nattribute vec3 shoulderUv;\nvarying vec3 vShoulderUv;')
       .replace('#include <project_vertex>',
-        '#include <project_vertex>\nvUnderlayViewDist = length( mvPosition.xyz );');
+        '#include <project_vertex>\nvUnderlayViewDist = length( mvPosition.xyz );\nvShoulderUv = shoulderUv;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>',
-        '#include <common>\nvarying float vUnderlayViewDist;\nuniform vec3 uUnderlayBg;')
+        '#include <common>\nvarying float vUnderlayViewDist;\nuniform vec3 uUnderlayBg;\nvarying vec3 vShoulderUv;\nuniform sampler2D uShoulderPlate;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.rgb *= mix( vec3( 1.0 ), texture2D( uShoulderPlate, vShoulderUv.xy ).rgb, vShoulderUv.z );`)
       .replace('#include <fog_fragment>', `#include <fog_fragment>
 gl_FragColor.rgb = mix( gl_FragColor.rgb, uUnderlayBg,
   clamp( ( vUnderlayViewDist - ${HARBOUR_FADE_NEAR_WU}.0 )
@@ -535,7 +725,7 @@ export async function loadHarbourUnderlayTemplates(sectorId, loadPart) {
     const part = HARBOUR_UNDERLAY_PARTS[partId];
     let record = null;
     try { record = await loadPart(part); } catch { record = null; }
-    const geometry = authoredGeometryForPart(record, part.paint);
+    const geometry = authoredGeometryForPart(record, part.paint, part.shoulderMaterials || null);
     if (geometry) out[partId] = geometry;
   }));
   return out;
