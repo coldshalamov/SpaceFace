@@ -31,14 +31,14 @@
     {"id":"pack-brain","scope":"foundation","direction":"Move a complete group of ordinary enemies to the shared perception and decision pass. Distribute planning by stable occupant. Keep steering and imminent threat response live every tick. One Wasp pack must see, flank, fire and break away.","parts":["fh2-engine-sim-15","fh2-engine-sim-17","fh2-engine-sim-18","fh2-engine-sim-50"]},
     {"id":"pack-orders","scope":"foundation","direction":"Carry wing orders, morale and right of way through a single goal and motor. Use the actual Foundry solids, including removed repairs. Test a heavy pursuer braking after a ricochet and a Wasp changing lanes through the hole.","parts":["fh2-engine-sim-19","fh2-engine-sim-20","fh2-engine-sim-21"]},
     {"id":"enemy-debuts","scope":"foundation","direction":"Schedule one unfamiliar tell at a time. Give each role a distinct movement and sound before firing. Keep their consequences independent if two veteran packs overlap. No new shader on first contact.","parts":["fh2-feel-swarm-curve-21","fh2-feel-swarm-curve-22","fh2-pressure-duet"]},
-    {"id":"boss-brain","scope":"foundation","direction":"Move the leader and wing together. Keep broadside timing and counterplay tied to simulation ticks under a slow render frame. Exercise a full gate and count decisions and candidate visits. Remove the duplicate implementation when parity is playable.","parts":["fh2-engine-sim-22","fh2-engine-sim-22b","fh2-engine-sim-23","fh2-engine-sim-59"]},
+    {"id":"boss-brain","scope":"foundation","direction":"Restore the boss encounter director on the shared helm: phases, director lines and Iron Maw reinforcements, held by replay floors. (The 22b forty-ship gate is cut: obsolete.)","parts":["fh2-x-boss-director"]},
     {"id":"sector-brain","scope":"foundation","direction":"Use the same actor rows for the first raider and its nemesis memory. Reload while it is pursuing cargo. Restore target, intent and faction reaction without replaying the ambush.","parts":["fh2-engine-sim-24","fh2-engine-sim-24b","fh2-engine-sim-25"]},
     {"id":"traffic-brain","scope":"foundation","direction":"Migrate civilians and patrols as one vertical pass. Carry threat policy through the shared motor and firing decision, then delete the final private perception and doctrine loops. Try an escorted trader under attack.","parts":["fh2-engine-sim-26","fh2-engine-sim-26b","fh2-engine-sim-27","fh2-engine-sim-28","fh2-engine-sim-28b"]},
     {"id":"sim-clock","scope":"foundation","direction":"Use one ordered update list and declare subrates beside their systems. Verify contact, reward and save ordering at equal ticks under different render pacing. Keep deterministic replay headless.","parts":["fh2-engine-sim-37","fh2-engine-sim-38","fh2-engine-sim-42","fh2-u-system-order-table"]},
     {"id":"sector-index","scope":"foundation","direction":"Partition live contacts once for traffic, couriers and encounter hooks. Invalidate on arrival, death and id reuse. Check the same named courier wins after a sector return without sorting the full roster twice.","parts":["fh2-sector-traffic-hook-candidates-sorted-once","fh2-sector-traffic-priority-courier-one-scan","fh2-sector-traffic-record-single-map","fh2-sector-sector-enter-provider-dedupe-set","fh2-rush-split"]},
     {"id":"appearance","scope":"foundation","direction":"Carry tint, status and local articulation through instance attributes. Reset all channels on occupant change. Swap a burning wreck for a clean fighter and verify its bank, recoil, trails and first visible frame.","parts":["fh2-engine-render-instance-appearance-channels","fh2-engine-render-instance-appearance-channels-ships","fh2-engine-render-micro-motion-offsets-ships","fh2-picture-recycle"]},
     {"id":"rock-picking","scope":"foundation","direction":"Batch the field by material while retaining stable pick identity. Hover, lock and tow a rock through a cell crossing. The reticle and collision owner follow the same object even when slots compact.","parts":["fh2-engine-render-instance-rocks","fh2-engine-render-instance-picking","fh2-engine-render-instance-ui-adapters"]},
-    {"id":"crowd-draw","scope":"foundation","direction":"Move repeated bodies and aftermath into shared draws. Retain close silhouette, status, navigation lights and sockets. Use projected coverage with hysteresis for distant shading. Compare first and last visible frames around a boost.","parts":["fh2-engine-render-instance-ships-crowd","fh2-engine-render-instance-pickups-bolts","fh2-engine-render-instance-debris-wrecks","fh2-engine-render-far-hull-cheap-shader"]},
+    {"id":"crowd-draw","scope":"foundation","direction":"Move repeated bodies and aftermath into shared draws. Retain close silhouette, status, navigation lights and sockets. Use projected coverage with hysteresis for distant shading. Compare first and last visible frames around a boost.","parts":["fh2-engine-render-instance-ships-crowd","fh2-engine-render-instance-pickups-bolts","fh2-engine-render-instance-debris-wrecks"]},
     {"id":"retire-draw","scope":"foundation","direction":"Retire duplicate bridges, batchers and constructors once ordinary consumers use one archetype. Exercise a fitted player, crowd and broken hull. Keep disposal and context restore on the same owner.","parts":["fh2-engine-render-instance-flip-delete","fh2-engine-render-instance-flip-delete-batchers","fh2-engine-render-instance-flip-delete-hull-merge","fh2-engine-render-render-dead-delete"]},
     {"id":"frame-work","scope":"foundation","direction":"Separate asset decoding and admission from presentation. Step only changed work under a frame budget. Traverse dirty roots, retain moving children, and ensure no late synchronous decode or scene-wide readiness scan on a normal frame.","parts":["fh2-perf-prepare-spine-wallets","fh2-perf-prepare-spine-guard","fh2-perf-prepare-spine","fh2-perf-scene-walk-delete","fh2-engine-boot-save-input-11-texture-decode-off-main"]},
     {"id":"light-work","scope":"foundation","direction":"Update projection and shadow state on real changes. A gate opening moves the shaft and the shadow once. Hold the room still and require no repeated rebuild or scanning of unchanged rows.","parts":["fh2-feed-quiet-shadow-caster-signature-skip","fh2-feed-incremental-projection-group-rows","fh2-feed-coalesce-shadow-refresh-requests","fh2-look-world-foundry-gate-light-shafts"]},
@@ -86,7 +86,7 @@
     {"id":"work-mix","scope":"first-hour","direction":"Use distinct cues for an escalating scan, crossing a gate and a cooled tool. Route through current caption priorities. Check approach and departure with audio muted and enabled.","parts":["fh2-mix-scan-warning-grades","fh2-mix-gate-caption-entry","fh2-mix-drill-vent-ready"]},
     {"id":"borrowed-powers","scope":"first-hour","direction":"Remember one demonstrated trick from the Pit. Show the nearest earnable Adventure part with price and prerequisites. Pin it to the Rig without granting the temporary rank or spending Scrap.","parts":["fh2-inherit-witness","fh2-inherit-pin","fh2-inherit-shelf","fh2-inherit-cash","fh2-inherit-trial"]},
     {"id":"living-cable","scope":"first-hour","direction":"Build on the cable that pulls away from heat. Give the pilot a physical clue before the scan. Haul the core past the nest or use the intake against the collector. Preserve the option to finish without scanning.","parts":["fh2-release-furnace","fh2-bond-sense","fh2-bond-compost","fh2-bond-slag","fh2-bond-mouth"]},
-    {"id":"second-grip","scope":"first-hour","direction":"Earn a second grip through an actual nerve response and practise with lent gear. Compare a borrowed Pit grip with the permanent fitted version. The borrower returns empty-handed.","parts":["fh2-bond-knot","fh2-bond-nerve","fh2-u-pit-nights"]},
+    {"id":"second-grip","scope":"later","direction":"Earn a second grip through an actual nerve response and practise with lent gear. Compare a borrowed Pit grip with the permanent fitted version. The borrower returns empty-handed.","parts":["fh2-bond-knot","fh2-bond-nerve","fh2-u-pit-nights"]},
     {"id":"long-run","scope":"later","direction":"Teach cargo pressure across four rounds, then let the Yardmaster single out the actual load. Escort or abandon it with a clear cost. Check one uninterrupted sequence.","parts":["fh2-backhalf-sixteen","fh2-backhalf-seventeen","fh2-backhalf-eighteen","fh2-backhalf-nineteen","fh2-main-event-yard"]},
     {"id":"anvil","scope":"later","direction":"Escalate linked pulls and moving cover. Let the pilot use the Anvil as the anchor for a winning swing. Keep the same mass law and an escape route without a tether.","parts":["fh2-backhalf-twenty-one","fh2-backhalf-twenty-two","fh2-backhalf-twenty-three","fh2-backhalf-twenty-four","fh2-main-event-anvil"]},
     {"id":"final-bouts","scope":"later","direction":"Vary the last four approaches around a stolen load. Let the pilot finish the Crown with its own piece. Bank the win before offering overtime. Re-entry cannot duplicate the reward.","parts":["fh2-backhalf-twenty-six","fh2-backhalf-twenty-seven","fh2-backhalf-twenty-eight","fh2-backhalf-twenty-nine","fh2-main-event-curtain","fh2-pressure-overtime"]},
@@ -102,7 +102,16 @@
     {"id":"proof","scope":"later","direction":"Keep a playable proving route until its replacement teaches the same skill and pays the permanent bend. Preserve old completion and a route back to the yard.","parts":["fh2-doors-proof","fh2-doors-splice","fh2-d-practice-yard-retire-dione"]},
     {"id":"faction-heat","scope":"later","direction":"Carry one faction debt into the late fight. Offer sabotage and open confrontation against the same objective. Validate a legal site and consume the favour only after success.","parts":["fh2-u-quiet-sabotage","fh2-u-faction-strike-chains","fh2-deep-seed","fh2-deep-return"]},
     {"id":"last-approach","scope":"later","direction":"Let living material point toward the shear. Throw the frigate, use the counterweight or smuggle evidence across it. All three routes must advance a single persistent outcome.","parts":["fh2-deep-wake","fh2-deep-blockade","fh2-deep-siege","fh2-deep-evidence"]},
-    {"id":"last-flight","scope":"later","direction":"Resolve the last throw at the original desk. Embody the consequence in the next real job, uniform or missing name. Reopen the save after credits and keep the altered working world.","parts":["fh2-deep-reckoning","fh2-deep-desk","fh2-after-uniform","fh2-after-silence","fh2-after-passage","fh2-after-shift","fh2-after-loop"]}
+    {"id":"last-flight","scope":"later","direction":"Resolve the last throw at the original desk. Embody the consequence in the next real job, uniform or missing name. Reopen the save after credits and keep the altered working world.","parts":["fh2-deep-reckoning","fh2-deep-desk","fh2-after-uniform","fh2-after-silence","fh2-after-passage","fh2-after-shift","fh2-after-loop"]},
+    {"id":"player-build","scope":"foundation","direction":"The player bundle boots with zero console errors and flies on the real GPU in Electron; a worker never reaches DOM code.","parts":["fh2-x-player-build-flies"]},
+    {"id":"free-run","scope":"foundation","direction":"The worker owns time on its fixed step; presentation reads the newest pose pair and interpolates; nothing waits on the main thread inside a tick; facts stay reliable.","parts":["fh2-x-free-run"]},
+    {"id":"load","scope":"foundation","direction":"One program table compiled once in parallel; cooked shared geometry; one GPU memory budget set at the preset; Swarm first-playable under 20 s in the player bundle.","parts":["fh2-x-load-programs","fh2-x-load-memory"]},
+    {"id":"fair-start","scope":"first-hour","direction":"Grace ends only when the player accepts a job; one grace predicate; blame follows the causal hull; harbour traffic yields; the scenario speaks on beats.","parts":["fh2-x-fair-start"]},
+    {"id":"foundry-works","scope":"first-hour","direction":"The crane runs from round 1 with a stencilled drop and a ropeable steel billet; the Escapement kill machine stands in the kept room.","parts":["fh2-x-foundry-works"]},
+    {"id":"read-the-enemy","scope":"first-hour","direction":"Hostile is red/amber and never cyan; bolts are smaller than hulls; one camera zoom per door with a hostile-size floor.","parts":["fh2-x-read-the-enemy"]},
+    {"id":"title-and-run-over","scope":"first-hour","direction":"Freight-bay title doors and a spray-moment Run Over in Field Hardware with a stencil hero face and punk copy; one smiley.","parts":["fh2-x-title-and-run-over"]},
+    {"id":"front-door","scope":"foundation","direction":"Root AGENTS opens with the pitch and house style, carries machine safety, and no guide orders boots or the 20-repeat sim check.","parts":["fh2-x-front-door"]},
+    {"id":"replay-floors","scope":"foundation","direction":"Replays carry mustHappen floors that check and record both enforce; boss replays are long enough to reach a phase.","parts":["fh2-x-replay-floors"]}
   ],
   "briefs": [
   {
@@ -6598,37 +6607,6 @@
     }
   },
   {
-    "id": "fh2-engine-sim-22b",
-    "title": "Forty ships cost under 3 ms and the AI rows hold their budget",
-    "area": "engine-sim",
-    "side": "backend",
-    "kind": "rebuild",
-    "brief": "plans/first-hour/briefs/fh2.engine-sim.22b-swarm-crowd-40-gate.md",
-    "lane": "sim",
-    "seat": "lane",
-    "files": [
-      "design/program/engine/budget.json",
-      "scripts/bench-sim-fight.mjs",
-      "test/ai-core-crowd-gate.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-sim-22",
-      "fh2-engine-sim-10",
-      "fh2-perf-body-passes"
-    ],
-    "budgetMin": 60,
-    "wave": 2,
-    "playerValue": 4,
-    "reroutedFrom": "devin (OUT since 12-08 16:15), 12-09 07:55",
-    "risk": 3,
-    "perfStage": 2,
-    "bench": {
-      "cmd": "node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=swarm12 --profile --tail",
-      "row": "Combined tacticalAI and pack time",
-      "target": "Aim for 1.5 ms per step with the same group behaviour"
-    }
-  },
-  {
     "id": "fh2-engine-sim-23",
     "title": "The enemy brain thinks on the clock, not on the frame, so a slow frame does not change the fight",
     "area": "engine-sim",
@@ -6645,7 +6623,6 @@
       "test/ai-core-pace.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-22b",
       "fh2-engine-sim-31",
       "fh2-feel-verbs-hero-beat-world-stop"
     ],
@@ -11523,8 +11500,7 @@
       "test/ai-core-adventure-combat.test.mjs"
     ],
     "dependsOn": [
-      "fh2-engine-sim-23",
-      "fh2-engine-sim-22b"
+      "fh2-engine-sim-23"
     ],
     "budgetMin": 80,
     "wave": 3,
@@ -12462,9 +12438,7 @@
       "test/core-steer-parity.test.mjs",
       "scripts/engine/inventory.mjs"
     ],
-    "dependsOn": [
-      "fh2-engine-sim-22b"
-    ],
+    "dependsOn": [],
     "budgetMin": 60,
     "wave": 3,
     "playerValue": 3,
@@ -12603,35 +12577,6 @@
     "dependsOn": [
       "fh2-engine-render-instance-table-feed",
       "fh2-perf-frame-bench"
-    ],
-    "budgetMin": 80,
-    "wave": 5,
-    "playerValue": 2,
-    "risk": 2,
-    "kind": "build",
-    "perfStage": 7
-  },
-  {
-    "id": "fh2-engine-render-far-hull-cheap-shader",
-    "title": "Small hulls shade with a cheaper surface, because fragments are where the GPU time goes",
-    "area": "engine-render",
-    "brief": "plans/first-hour/briefs/fh2.engine-render.far-hull-cheap-shader.md",
-    "lane": "render",
-    "seat": "lane",
-    "files": [
-      "src/render/instanceLayer/bodyArchetypes.js",
-      "src/render/instanceLayer/instanceLayer.js",
-      "src/render/partsLibrary.js",
-      "scripts/engine/ratchets.json",
-      "test/instance-layer.test.mjs",
-      "test/far-hull-material-tier.test.mjs"
-    ],
-    "dependsOn": [
-      "fh2-engine-render-ship-lod-all-hulls",
-      "fh2-engine-render-instance-ships-crowd",
-      "fh2-perf-program-table-gate",
-      "fh2-perf-frame-bench",
-      "fh2-perf-frame-bench-gpu"
     ],
     "budgetMin": 80,
     "wave": 5,
@@ -26182,6 +26127,263 @@
     "playerValue": 5,
     "risk": 3,
     "riskOverride": 3
+  },
+  {
+    "id": "fh2-x-player-build-flies",
+    "title": "The version the owner plays boots cleanly and flies",
+    "area": "boot",
+    "side": "engine",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-player-build-flies.md",
+    "lane": "boot",
+    "seat": "lane",
+    "files": [
+      "scripts/build-bundle.mjs",
+      "scripts/lib/retailFlightChunks.mjs",
+      "scripts/gen-game-graph-waves.mjs",
+      "src/ui/gameGraphWaves.js",
+      "src/ui/gameGraphModules.js",
+      "src/ui/bootEntry.js",
+      "src/ui/titleEntry.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3
+  },
+  {
+    "id": "fh2-x-free-run",
+    "title": "The world keeps its own time; a slow frame no longer slows or stalls the simulation",
+    "area": "engine-sim",
+    "side": "engine",
+    "kind": "build",
+    "brief": "design/program/fleet/packets/AST-X1-free-run.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/core/clock.js",
+      "src/core/presentationRunner.js",
+      "src/core/wholeSimBrowserWorker.js",
+      "src/sim/runtime/simSabEnvelope.js",
+      "src/core/renderTable.js",
+      "src/render/snapshotFence.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 120,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3
+  },
+  {
+    "id": "fh2-x-load-programs",
+    "title": "One table of at most 48 shader programs, compiled once in parallel during load",
+    "area": "engine-render",
+    "side": "engine",
+    "kind": "build",
+    "brief": "design/program/fleet/packets/AST-X2-load.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/renderer.js",
+      "src/render/pipelineReadiness.js",
+      "src/render/gpuQueuePace.js",
+      "src/render/programTable.js",
+      "src/render/residencyManager.js",
+      "electron/cacheSwitches.cjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3
+  },
+  {
+    "id": "fh2-x-load-memory",
+    "title": "Shared cooked geometry and one GPU memory budget: Swarm loads under 20 s without nearing 8 GB",
+    "area": "engine-render",
+    "side": "engine",
+    "kind": "build",
+    "brief": "design/program/fleet/packets/AST-X2-load.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/render/renderer.js",
+      "src/render/pipelineReadiness.js",
+      "src/render/gpuQueuePace.js",
+      "src/render/programTable.js",
+      "src/render/residencyManager.js",
+      "electron/cacheSwitches.cjs"
+    ],
+    "dependsOn": [
+      "fh2-x-load-programs"
+    ],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3
+  },
+  {
+    "id": "fh2-x-fair-start",
+    "title": "A fair first minute in Adventure: nobody accuses you of a crash you did not cause",
+    "area": "opening",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-fair-start.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/onboarding/openingQuiet.js",
+      "src/systems/missionStoryOps.js",
+      "src/systems/lawSecurity.js",
+      "src/systems/heat.js",
+      "src/systems/collisionConsequences.js",
+      "src/systems/traffic.js",
+      "src/systems/scenarioRuntime.js",
+      "src/data/scenarios/47a.scenario.json",
+      "test/fair-start.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3
+  },
+  {
+    "id": "fh2-x-foundry-works",
+    "title": "The Foundry is a working machine from the first second of Swarm",
+    "area": "swarm",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-foundry-works.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [
+      "src/data/swarmCourse.js",
+      "src/data/foundryArenaPlan.js",
+      "src/data/environmentalMachinery.js",
+      "src/systems/environmentalMachinery.js",
+      "src/systems/survivalArena.js",
+      "test/foundry-works.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 3
+  },
+  {
+    "id": "fh2-x-read-the-enemy",
+    "title": "Enemies read as enemies, bolts read as bolts, and one camera shows the fight",
+    "area": "swarm",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-read-the-enemy.md",
+    "lane": "render",
+    "seat": "lane",
+    "files": [
+      "src/ui/crucibleFocus.js",
+      "src/render/camera.js",
+      "src/render/cameraDirector.js",
+      "src/render/cameraFraming.js"
+    ],
+    "dependsOn": [],
+    "budgetMin": 75,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 2
+  },
+  {
+    "id": "fh2-x-title-and-run-over",
+    "title": "The title and the Run Over screen look like this game, not a web app",
+    "area": "screens",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-title-and-run-over.md",
+    "lane": "ui",
+    "seat": "lane",
+    "files": [
+      "src/ui/screens/mainMenu.js",
+      "src/ui/orrery/titleDoorsLayouts.js",
+      "src/ui/views/menuFrames.js",
+      "src/ui/screens/crucible.js",
+      "src/data/barks.js",
+      "styles/brand-mark.css",
+      "styles/crucible.css"
+    ],
+    "dependsOn": [],
+    "budgetMin": 90,
+    "wave": 1,
+    "playerValue": 5,
+    "risk": 2
+  },
+  {
+    "id": "fh2-x-front-door",
+    "title": "Every agent starts from the game and cannot crash the owner laptop",
+    "area": "docs",
+    "side": "docs",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-front-door.md",
+    "lane": "docs",
+    "seat": "lane",
+    "files": [
+      "AGENTS.md",
+      "src/core/AGENTS.md",
+      "src/systems/AGENTS.md",
+      "src/ai/AGENTS.md",
+      "test/AGENTS.md",
+      "docs/VALIDATION_WORKFLOW.md",
+      "design/frontend/STATION_STANDARD.md",
+      "src/render/AGENTS.md",
+      "src/ui/AGENTS.md",
+      "scripts/lib/agentLoopPlan.mjs",
+      "scripts/agent-loop.mjs",
+      "docs/UI_VISUAL_ITERATION.md",
+      "docs/POLICY_MANIFEST.md"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 1
+  },
+  {
+    "id": "fh2-x-replay-floors",
+    "title": "A replay re-record can no longer silently erase a boss fight",
+    "area": "tooling",
+    "side": "engine",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-replay-floors.md",
+    "lane": "tooling",
+    "seat": "lane",
+    "files": [
+      "scripts/engine/behaviour-lock.mjs",
+      "scripts/engine/lean-compare.mjs",
+      "test/behaviour-lock-floors.test.mjs"
+    ],
+    "dependsOn": [],
+    "budgetMin": 60,
+    "wave": 1,
+    "playerValue": 3,
+    "risk": 2
+  },
+  {
+    "id": "fh2-x-boss-director",
+    "title": "Bosses announce their turns again and Iron Maw calls its screen",
+    "area": "swarm",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-boss-director.md",
+    "lane": "sim",
+    "seat": "lane",
+    "files": [],
+    "dependsOn": [
+      "fh2-x-replay-floors"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 5,
+    "risk": 3
   }
-]
+  ]
 }
