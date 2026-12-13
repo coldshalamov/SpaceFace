@@ -1,37 +1,11 @@
-// Serial-route GPU queue pacing.
-//
-// WebGL commands do not reach the GPU process until the command buffer flushes, and on a driver
-// without KHR_parallel_shader_compile (SwiftShader / software GL — the headless CI route — and
-// older ANGLE stacks) the GPU side executes serially and far slower than JS can queue. Nothing
-// bounded the queue before this: a whole boot cohort's GL cost piled into the command buffer and
-// then drained inside whatever next forced a finish — the compositor's per-frame canvas readback
-// or a synchronous query. Measured on headless SwiftShader 2026-09-28 (CI run 36486329212): one
-// ~22 s GLES2 drain inside a single BeginMainFrame starved the page's task queue past every
-// harness readiness wait (waitForFunction polls via rAF, which needs a produced frame), so six
-// browser checks timed out even though boot itself had completed.
-//
-// The pacer yields one real task-queue slot first — a frame wait via rAF with a setTimeout
-// fallback — so the event loop keeps running between units, then calls gl.finish() to force the
-// queued work to drain. Pacing alone does not bound independent producers: they can submit
-// together during that yield. The submit reservation below bounds only enrolled producers to
-// one active unit; direct opening/boot/cohort and presented-frame work can still overlap. (A fence + clientWaitSync poll was tried first: on this route the status
-// query itself stalls behind the queued stream — the fence never signaled within 30 s — so
-// polling the queue is not a usable drain signal here.)
-//
-// It is deliberately not installed on the KHR route: there `renderer.compile()` only starts the
-// driver link and the value of the readiness batch is that links overlap — pacing each unit would
-// serialize the overlap the batch was built to keep.
+// On a serial driver, release the task queue between load submissions and
+// flush commands without waiting for the GPU. A flight draw must never pay
+// for the entire preceding command stream.
 
 import { bootShellPacingActive, pacedBootShellYield } from '../core/bootShellPacing.js';
 
 const DEFAULT_UNSTICK_MS = 48;
 
-// While the boot/loading shell is the picture, a presented-frame wait per serial unit is pure
-// latency: the 2026-10-24 oc1 SwiftShader profile showed ~1,500 rAF gaps of 10-20 ms (19 of
-// cook.buffers' 23.5 s idle) around ~1 ms units whose gl.finish found the queue already empty.
-// Under the shell the unit rides the shell's own duty cycle instead (pacedBootShellYield: work
-// up to its adaptive slice budget, then hand the compositor a frame). Every unit still drains
-// with gl.finish, so the queue stays one unit deep; flight keeps the per-unit frame wait.
 function paceYield(unstickMs, scheduleTask) {
   if (bootShellPacingActive()) return pacedBootShellYield(() => Promise.resolve());
   return waitForPresentedFrame(unstickMs, scheduleTask);
@@ -47,10 +21,7 @@ function waitForPresentedFrame(unstickMs = DEFAULT_UNSTICK_MS, scheduleTask = nu
     const requestFrame = typeof globalThis.requestAnimationFrame === 'function'
       ? globalThis.requestAnimationFrame.bind(globalThis)
       : null;
-    // A rAF/timer arm resolving inline would land the gl.finish() continuation
-    // inside the presented frame's beat — callers pass the bounded background
-    // post (compilePresentSlice) so the resume waits out the present like
-    // composeYield's fire(); setTimeout(0) stays the no-scheduler fallback.
+    // Resume outside the current frame's work.
     const schedule = typeof scheduleTask === 'function'
       ? scheduleTask
       : (callback) => setTimeout(callback, 0);
@@ -75,12 +46,12 @@ function waitForPresentedFrame(unstickMs = DEFAULT_UNSTICK_MS, scheduleTask = nu
  * driver reports KHR_parallel_shader_compile — the batched-overlap route where pacing would
  * serialize links the driver would otherwise overlap.
  *
- * Each call yields once, then synchronously finishes queued GL work. Calling it after direct
- * submission does not exclude other producers. Use .submit(work) to reserve an enrolled unit
- * through its drain; even that is not a global GL queue or hardware-duration bound.
+ * Each call yields once and submits the current batch. GPU completion
+ * belongs to the readiness owner, never to a synchronous queue drain.
  */
 export function makeGpuQueuePacer(renderer, options = {}) {
-  if (!renderer || typeof renderer.getContext !== 'function') return null;
+  if (!renderer || typeof renderer.getContext !== 'function'
+      || renderer.userData?.spacefaceHiddenLinkWindow?.() === false) return null;
   let parallel = options.parallelCompile;
   if (parallel === undefined) {
     try {
@@ -113,9 +84,8 @@ export function makeGpuQueuePacer(renderer, options = {}) {
     }
     if (!gl) return;
     if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return;
-    // Drain whatever reached GL, including any unenrolled producer's overlapping work.
-    // Only callers using the shared submit reservation exclude other enrolled units.
-    try { gl.finish(); } catch (_) { /* best effort — a lost/unsupported context must not wedge */ }
+    if (renderer.userData?.spacefaceHiddenLinkWindow?.() === false) return;
+    gl.flush?.();
   };
   paceQueue.submit = createSerialSubmission(renderer, paceQueue);
   return paceQueue;
