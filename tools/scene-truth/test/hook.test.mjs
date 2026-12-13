@@ -61,9 +61,13 @@ test('the scene-truth hook does not draw and does not install an overlay', () =>
   const cli = fs.readFileSync(repoPath('tools/scene-truth/cli.mjs'), 'utf8');
   assert.equal(cli.includes('check-visual-regression'), false);
   const renderer = fs.readFileSync(repoPath('src/render/renderer.js'), 'utf8');
-  assert.match(renderer, /if \(this\.drawPreparedFrame\(\) === true\) publishSceneTruthPlayStep\(this\);/);
+  // The probe is dev-only: each call sits in a __SPACEFACE_DEV__ branch so the player bundle drops it,
+  // and the renderer side never imports test code.
+  const DEV = String.raw`\(typeof __SPACEFACE_DEV__ === 'undefined' \|\| __SPACEFACE_DEV__\)`;
+  assert.match(renderer, new RegExp(String.raw`if \(this\.drawPreparedFrame\(\) === true && ${DEV}\) publishSceneTruthPlayStep\(this\);`));
   const phase = fs.readFileSync(repoPath('src/core/renderUpdatePhase.js'), 'utf8');
-  assert.match(phase, /const submitted = render\.drawPreparedFrame\(\);\s*if \(submitted === true\) publishSceneTruthPlayStep\(render\);/);
+  assert.match(phase, new RegExp(String.raw`const submitted = render\.drawPreparedFrame\(\);[^]*?if \(submitted === true\) \{[^}]*?if ${DEV} publishSceneTruthPlayStep\(render\);`));
+  for (const text of [renderer, phase]) assert.doesNotMatch(text, /from '\.\.\/testing\//);
 });
 
 test('the play update publishes after a submitted draw and skips a draw that returns early', () => {
