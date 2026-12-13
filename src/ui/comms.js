@@ -33,7 +33,7 @@ import { createCommsRadial } from './commsRadial.js';
 import { createContextWheel } from './contextWheel.js';
 import { createEndingEpilogue } from './endingEpilogue.js';
 import { createCommsTrace } from './effects/commsTrace.js';
-import { VOICE_SEAT_ORDER } from './hudAttention.js';
+import { openingInstructionSolo, VOICE_SEAT_ORDER } from './hudAttention.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { createSpeakerCard, castPortraitFor } from './speakerCard.js';
@@ -458,6 +458,13 @@ export function createComms(ctx) {
     if (backlogOpen && lastLine) backlogReplayBtn.disabled = !lineLull();
     if (!activeLine && !pendingLines.length) return;
     const now = nowMs();
+    // The opening objective is the one instruction on screen (ff87322f3). A story line waits
+    // the window out in the queue, so it keeps its full wait budget and never speaks over the
+    // tutorial beat; a line already speaking is cut, exactly like the caption and law card.
+    if (openingInstructionSolo(state)) {
+      interruptLine(now);
+      return;
+    }
     discardStaleLines(now);
     if (!activeLine && !pendingLines.length) return;
     if (!lineLull()) {

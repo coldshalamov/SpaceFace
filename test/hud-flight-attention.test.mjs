@@ -1378,6 +1378,8 @@ test('the caption, comms lines and law card consult the opening rule', () => {
     'the authored-dialogue feed bypass retired with the speaker line queue');
   assert.match(COMMS_SRC, /listen\('scenario:dialogueLine', \(payload\) => queueLine\(/,
     'authored scenario dialogue rides the lull-gated speaker line, never the opening feed');
+  assert.match(COMMS_SRC, /if \(openingInstructionSolo\(state\)\) \{\s*interruptLine\(now\);\s*return;/,
+    'the speaker line queue waits out the opening one-instruction window');
   assert.match(COMMS_SRC, /attentionGateActive\(\)/,
     'ordinary chatter still queues behind the existing attention gate');
   // Law paragraph: the entry card consults the rule; incidents and receipts are untouched.
