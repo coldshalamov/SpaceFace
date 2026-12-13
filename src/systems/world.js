@@ -1,4 +1,5 @@
 import { isDetachedCapitalPlate } from '../combat/capitalPlatePersistence.js';
+import { reserveHitchTurn } from '../data/claimableBodies.js';
 import { starterBuoyRecordMarker } from '../missions/starterWorkday.js';
 import {TALLY_THREE} from '../data/tallyThree.js';
 import {tallyAssessorRecordSpec} from '../world/tallyThreeIdentity.js';
@@ -3244,6 +3245,7 @@ export const world = {
     }
     // VX-02 Cracker Run: authored lane discs keep seeded scatter out of the ring's rib
     // corridor, apron, chute and refuge lines, the same protection machines and boulders get.
+    reserveHitchTurn(sector.id, p => this._toGlobal(p, sector.id), reservations);
     reservations.push(...vxFreeDriveReservationsFor(sector.id,
       (localPos) => this._toGlobal(localPos, sector.id)));
     const heliosFace = heliosOpeningFaceBinding(sector.id, 'f_helios_starter', 1,
@@ -3616,6 +3618,7 @@ export const world = {
         radius: asteroidColliderRadius('ast_common_rock', machine.anvil.radius) });
     }
     // Keep fresh ladder bedrock out of the same authored lanes as arranged scatter.
+    reserveHitchTurn(sector.id, p => this._toGlobal(p, sector.id), blockers);
     blockers.push(...vxFreeDriveReservationsFor(sector.id,
       (localPos) => this._toGlobal(localPos, sector.id)));
     const ruckusYard = sector.pois?.find(poi => poi.runtimeOwner === 'ruckus');

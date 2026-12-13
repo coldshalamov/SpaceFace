@@ -115,7 +115,8 @@ test('seed 4242 scatter slot 25 is born clear of its later authored boulder at t
     const scatter = rows.find(row => row.data.fieldId === FIELD.id && row.data.asteroidSlotId === '25');
     const boulder = rows.find(row => row.data.authoredBoulderId === 'helios_boulder_mid');
     assert.ok(scatter && boulder, 'both physical resource identities must exist before their first sim step');
-    assert.deepEqual(boulder.pos, { x: 830, z: -180 }, 'the authored landmark keeps its exact position');
+    assert.deepEqual(boulder.pos, FIELD.boulders.find(b => b.id === boulder.data.authoredBoulderId).pos,
+      'the native landmark keeps its authored position on the tow line');
     assert.equal(boulder.radius, 17);
     assert.ok(Math.abs(scatter.radius - 11.640394592657685) < 1e-9, 'scatter still consumes the same size draw');
     const entities = [scatter, boulder].map(row => ({ ...row, data: { ...row.data },

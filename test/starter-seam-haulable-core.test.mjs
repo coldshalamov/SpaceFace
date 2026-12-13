@@ -19,6 +19,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { HITCH_CLAIM_STAGE } from '../src/data/claimableBodies.js';
+import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { ASTEROIDS } from '../src/data/mining.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -66,6 +68,34 @@ function starterFieldBoulders(state) {
   // scoped to the three explicitly authored seam bodies rather than counting those tier rungs.
   return starterFieldRocks(state).filter((rec) => authoredIds.has(rec.data?.authoredBoulderId));
 }
+
+test('the tow has a clear outside turn and a mineable inside line with one heavy offcut', () => {
+  const { sim, state, helpers } = bootHelios();
+  try {
+    const stage = HITCH_CLAIM_STAGE;
+    const tooth = starterFieldBoulders(state).find(e => e.data.authoredBoulderId === 'helios_boulder_mid');
+    const pivot = globalToSectorLocalForSector(tooth.pos, HELIOS);
+    const dx = (stage.hopperLocal.x - stage.centreLocal.x) / stage.hopperOffsetWu;
+    const dz = (stage.hopperLocal.z - stage.centreLocal.z) / stage.hopperOffsetWu;
+    const offset = (pivot.x - stage.centreLocal.x) * dx + (pivot.z - stage.centreLocal.z) * dz;
+    assert.ok(offset > stage.spawnOffsetWu + stage.radiusWu + tooth.radius);
+    assert.ok(offset < stage.hopperOffsetWu - stage.hopperRadiusWu);
+    assert.ok(Math.abs((pivot.x - stage.centreLocal.x) * dz - (pivot.z - stage.centreLocal.z) * dx) < 1);
+    // A loaded turn at 56 WU misses both the pivot and the field around it.
+    for (const e of starterFieldRocks(state)) {
+      if (e === tooth) continue;
+      const distance = Math.hypot(e.pos.x - tooth.pos.x, e.pos.z - tooth.pos.z);
+      assert.ok(distance > 56 + stage.radiusWu + asteroidColliderRadius(e.data.typeId, e.radius), e.data.asteroidSlotId);
+    }
+    const live = promoteAsteroidFieldRock(state, tooth.id, helpers, 'mine');
+    const drill = sim.registry.get('mining');
+    for (let i = 0; i < 12 && live.alive; i++) drill.applyMining(live.id, 900, 1, state.playerId);
+    assert.equal(live.alive, false);
+    const cores = state.entityList.filter(e => e.alive && e.data?.bulkCore);
+    assert.equal(cores.length, 1);
+    assert.ok(isBulkHaulTagArmed(cores[0]));
+  } finally { sim.dispose(); }
+});
 
 test('the claim authors exactly three heavy boulders whose yields each fracture a haulable core', () => {
   const fdef = starterFieldDef();

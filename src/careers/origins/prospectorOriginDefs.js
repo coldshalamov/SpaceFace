@@ -76,7 +76,7 @@ export const PROSPECTOR_STEPS = Object.freeze({
     id: 'extract',
     index: 1,
     title: 'Extract under load',
-    objective: 'Beam seams. Watch mass and hold.',
+    objective: 'Cut ore. At the Helios hopper, crack the iron tooth and tow its core clear to open a shortcut.',
     teach: 'extraction_risk',
     authorities: Object.freeze(['mining', 'tether', 'cargo', 'mass']),
     listen: Object.freeze([

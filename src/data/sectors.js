@@ -7,7 +7,7 @@ import {
   CERES_SECOND_MEASURE_LOCAL_POS,
 } from './sectorAnchors.js';
 import { FRONTIER_CORE_NEIGHBOR_PATCHES, FRONTIER_SECTORS } from './frontierRegions/index.js';
-import { applyClaimableBodySites } from './claimableBodies.js';
+import { applyClaimableBodySites, HITCH_TOOTH_LOCAL } from './claimableBodies.js';
 import { KETTLE_LINE_POIS } from './kettleLine.js';
 import { VESPER } from './vesper.js';
 import { RUUD } from './ruud.js';
@@ -115,7 +115,7 @@ const CORE_SECTORS = [
           { id: 'helios_boulder_mass', type: 'ast_metallic', material: 'rock',
             pos: { x: 600, z: -300 }, radius: 20, oreHP: 860, yieldU: 30 },
           { id: 'helios_boulder_mid', type: 'ast_metallic', material: 'rock',
-            pos: { x: 830, z: -180 }, radius: 17, oreHP: 700, yieldU: 27 },
+            pos: HITCH_TOOTH_LOCAL, radius: 17, oreHP: 700, yieldU: 27 },
           { id: 'helios_boulder_rim', type: 'ast_metallic', material: 'rock',
             pos: { x: 380, z: -160 }, radius: 15, oreHP: 600, yieldU: 25 },
         ],

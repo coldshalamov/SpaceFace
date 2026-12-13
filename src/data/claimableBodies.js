@@ -412,18 +412,31 @@ export const HITCH_HOPPER_RADIUS_WU = 90;
 // the claim→hopper line, clear of it — never on top of the shelf rock the world already placed.
 export const HITCH_BOULDER_SPAWN_OFFSET_WU = 180;
 
-function hitchHopperLocal() {
+function hitchLinePoint(distance) {
   const station = { x: 1280, z: -420 };
   const dx = station.x - HITCH_CLAIM_CENTRE_LOCAL.x;
   const dz = station.z - HITCH_CLAIM_CENTRE_LOCAL.z;
   const len = Math.hypot(dx, dz) || 1;
   return {
-    x: HITCH_CLAIM_CENTRE_LOCAL.x + (dx / len) * HITCH_HOPPER_OFFSET_WU,
-    z: HITCH_CLAIM_CENTRE_LOCAL.z + (dz / len) * HITCH_HOPPER_OFFSET_WU,
+    x: HITCH_CLAIM_CENTRE_LOCAL.x + (dx / len) * distance,
+    z: HITCH_CLAIM_CENTRE_LOCAL.z + (dz / len) * distance,
   };
 }
 
-export const HITCH_HOPPER_LOCAL = Object.freeze(hitchHopperLocal());
+export const HITCH_HOPPER_LOCAL = Object.freeze(hitchLinePoint(HITCH_HOPPER_OFFSET_WU));
+// The same iron face is a pivot for the tow and a cut-through for the miner.
+// Leave room to swing a 20 WU load either side. Both field scatter and
+// ladder bedrock must honour this turn, independent of the pilot's seed.
+export const HITCH_TOOTH_LOCAL = Object.freeze(hitchLinePoint(260));
+const returnLane = [
+  [hitchLinePoint(HITCH_BOULDER_SPAWN_OFFSET_WU), 54],
+  [HITCH_TOOTH_LOCAL, 88],
+  [hitchLinePoint(340), 54],
+];
+export function reserveHitchTurn(sectorId, toGlobal, out) {
+  if (sectorId !== HITCH_CLAIM_SECTOR_ID) return;
+  for (const [point, radius] of returnLane) out.push({ pos: toGlobal(point), radius });
+}
 
 export const HITCH_CLAIM_STAGE = Object.freeze({
   sectorId: HITCH_CLAIM_SECTOR_ID,
