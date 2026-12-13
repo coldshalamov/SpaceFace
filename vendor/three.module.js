@@ -173,6 +173,11 @@ function spacefaceShadowCastersIn( scene, exactTargetDrawables = null ) {
 // Keep the pending identity on the material properties so a later bind is checked again.
 function spacefaceSelectedProgramDeferred( renderer, properties, program, object, material, changed ) {
 
+	// A new material often selects a reflected table entry. Only a real
+	// source miss needs a link check, before getUniforms or useProgram can
+	// force the driver to finish. This also covers shadow and nested draws.
+	if ( program.sfAwaitingLink && ! renderer.__sfExactTargetTouch && renderer.sfDeferFlightLink?.( program, object ) ) return true;
+
 	if ( renderer.__sfUnreadyDrawGuardDepth > 0 &&
 		( changed || properties.__sfDeferredProgram === program || renderer.__sfExactTargetTouch === true ) &&
 		typeof renderer.__sfDeferSelectedProgram === 'function' &&
@@ -7637,6 +7642,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	}
 
 	gl.linkProgram( program );
+	this.sfAwaitingLink = !! renderer.spacefaceProgramFactory;
+	this.sfParallelLink = parameters.rendererExtensionParallelShaderCompile === true;
 	renderer.onFlightGpuSubmission?.( 'programLinks', parameters.shaderName || parameters.shaderType, shaderSourceKey );
 
 	function onFirstUse( self ) {
@@ -7722,6 +7729,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 		cachedUniforms = new WebGLUniforms( gl, program );
 		cachedAttributes = fetchAttributeLocations( gl, program );
+		self.sfAwaitingLink = false;
 
 	}
 
@@ -8606,9 +8614,9 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	}
 
-	// This wrapper is already known to be invalid in this context. Drop its cache
-	// entries without querying or deleting the native program, which may belong elsewhere.
-	function abandonDeadProgram( program ) {
+	// Only an active link owner can retire a native handle. A guard may
+	// instead be evicting a wrapper from a lost or foreign context.
+	function abandonDeadProgram( program, retireLink ) {
 
 		const abandoned = cache.abandonedPrograms ??= new WeakSet();
 		if ( abandoned.has( program ) ) return false;
@@ -8620,8 +8628,9 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 			if ( index !== -1 ) {
 				programs[ index ] = programs[ programs.length - 1 ];
 				programs.pop();
-				bindingStates.releaseStatesOfProgram( program );
+				if ( ! retireLink ) bindingStates.releaseStatesOfProgram( program );
 			}
+			if ( retireLink && program.program ) program.destroy();
 			if ( idle ) idlePrograms.delete( program.cacheKey );
 			if ( source ) shaderSourcePrograms.delete( program.shaderSourceKey );
 			removeProgramCacheKeys( program );
@@ -18357,10 +18366,10 @@ class WebGLRenderer {
 
 		this.renderBufferDirect.spacefaceSelectsPresentedProgram = true;
 
-		this.sfAbandonDeadProgram = function ( program ) {
+		this.sfAbandonDeadProgram = function ( program, retireLink = false ) {
 
 			if ( ! program || _isContextLost || _gl.isContextLost() ) return false;
-			if ( programCache.abandonDeadProgram( program ) ) _sfUnreadyDrawSerial ++;
+			if ( programCache.abandonDeadProgram( program, retireLink ) ) _sfUnreadyDrawSerial ++;
 			return true;
 
 		};

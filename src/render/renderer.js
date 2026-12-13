@@ -13321,7 +13321,14 @@ export const render = {
       }
     };
     installHiddenLinkWindow();
-    installFlightGpuCounters(renderer, state.render, () => state.mode === 'flight' && !hiddenLinkWindow());
+    const revealed = () => state.mode === 'flight' && !hiddenLinkWindow();
+    installFlightGpuCounters(renderer, state.render, revealed);
+    // Install before the first-picture observer borrows renderBufferDirect. If
+    // installed inside that observation, the guard retains the entire census as
+    // its "raw" delegate and restores it on every subsequent flight pass.
+    this._unreadyDrawableGuard = createUnreadyDrawableGuard(renderer, {
+      disarmOnSettle: true, isRevealed: revealed,
+    });
     state.render.pendingHardAdmissions = () => pendingHardAdmissionGates(state.render, state.render.admissionRunGeneration);
     state.render.pendingPipelineAdmissions = () => {
       installHiddenLinkWindow();
@@ -30576,11 +30583,7 @@ export const render = {
     }
     // Pending mounts and detached uploads keep the transition gate. Settled
     // packages submit through Three directly during the whole world pass.
-    const guard = this._unreadyDrawableGuard
-      || (this._unreadyDrawableGuard = createUnreadyDrawableGuard(this.renderer, {
-        disarmOnSettle: true,
-        isRevealed: () => this.state.mode === 'flight' && !getLoadSession(this.state).veil.holdsSim,
-      }));
+    const guard = this._unreadyDrawableGuard;
     const combatVignette = scene === this.scene && !photo?.active ? this.state?.render?.combatPaceVignette || 0 : 0;
     if (!this._renderGraph || isWebGlContextUnavailable(this._contextLost, this.renderer)) return false;
     const frame = this._postFrameOptions || (this._postFrameOptions = { time: 0 });

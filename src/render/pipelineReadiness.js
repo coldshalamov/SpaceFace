@@ -2006,7 +2006,7 @@ export function fallBackFromFailedProgram(renderer, program, roots = [], reason 
   // Three's caches, so no later material is handed it again. One that failed
   // under draws outside `roots` stays put: dropping it would make those draws
   // rebuild the same failing source every frame.
-  if (!roots.length || switched) renderer.sfAbandonDeadProgram?.(program);
+  if (!roots.length || switched) renderer.sfAbandonDeadProgram?.(program, true);
   if (switched || !reportedFallbacks.has(program)) {
     reportedFallbacks.add(program);
     console.warn('[render] a shared flight program could not link (' + String(reason?.message || 'link failed')
@@ -2734,6 +2734,30 @@ const onGlassPrograms = { rows: new Array(ON_GLASS_PROGRAM_LOG_N), head: 0, prog
 export function installFlightGpuCounters(renderer, render, revealed) {
   const counts = render.flightGpu = {
     shaderCompiles: 0, programLinks: 0, textureUploads: 0, bufferUploads: 0,
+  };
+  // Once per actual program, even if a hundred new instances select it.
+  // The table and admission touches already reflected their variants. A
+  // lazy effect can beat its mount touch, so settle its exact selection
+  // before Three reads a single uniform location. On serial drivers move
+  // first-use discovery outside the submitting frame as well.
+  const linking = new WeakSet();
+  renderer.sfDeferFlightLink = (program, object) => {
+    if (linking.has(program)) return true;
+    if (!revealed()) return false;
+    if (program.sfParallelLink && program.isReady()) return false;
+    linking.add(program);
+    const info = renderer.info;
+    const isActive = () => renderer.info === info && !!program.program && info.programs.includes(program);
+    setTimeout(async () => {
+      try {
+        if (isActive()) await prepareOrFallBack(renderer, program, { isActive }, [object]);
+      } catch (error) {
+        if (error?.name !== 'AbortError' && isActive()) console.warn('[render] late flight link', error);
+      } finally {
+        linking.delete(program);
+      }
+    }, 0);
+    return true;
   };
   renderer.onFlightGpuSubmission = (kind, name, key) => {
     if (!revealed()) return;

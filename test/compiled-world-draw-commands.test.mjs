@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
-import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
+import { createUnreadyDrawableGuard, installFlightGpuCounters, fallBackFromFailedProgram } from '../src/render/pipelineReadiness.js';
+import { flightProgramFactory } from '../src/render/programTable.js';
+import { beginOpeningFirstDrawObservation } from '../src/render/residencyManager.js';
 import { freezeStaticChildMatrices } from '../src/render/staticChildMatrices.js';
 import {
   admitCompiledProjectionGroup, admitCompiledRigidLayout, createCompiledWorldDrawCommands,
@@ -107,6 +109,70 @@ function createContext() {
   });
   return { canvas, context, draws };
 }
+
+test('after the first observation, only the unlinked variant misses the draw, including a lazy nested mount', async () => {
+  const { canvas, context, draws } = createContext();
+  const completion = 0x91b1;
+  context.getExtension = name => name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: completion } : null;
+  const query = context.getProgramParameter;
+  let pending = false, polls = 0;
+  context.getProgramParameter = (program, key) => {
+    if (key === completion) { polls++; return !pending; }
+    if (pending) assert.fail('introspection would block this draw');
+    return query(program, key);
+  };
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const render = { drawMisses: { lateCompile: 0 } };
+  let revealed = false;
+  installFlightGpuCounters(renderer, render, () => revealed);
+  const raw = renderer.renderBufferDirect;
+  const guard = createUnreadyDrawableGuard(renderer, { disarmOnSettle: true, isRevealed: () => revealed });
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const scene = new THREE.Scene(), root = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial());
+  root.add(mesh);
+  scene.add(root);
+  const observation = beginOpeningFirstDrawObservation(renderer, { submissionScene: scene });
+  renderer.render(scene, camera);
+  observation.finish();
+  revealed = true;
+  const effect = new THREE.Mesh(mesh.geometry, new THREE.ShaderMaterial());
+  root.add(effect, effect.clone());
+  pending = true;
+  const frame = () => {
+    guard.hide(scene);
+    try {
+      assert.equal(renderer.renderBufferDirect, raw);
+      renderer.render(scene, camera);
+    } finally { guard.restore(); }
+  };
+  frame();
+  assert.equal(draws.length, 2, 'the warm hull drew in both frames');
+  assert.equal(polls, 1, 'both new draws share one outstanding link');
+  assert.equal(render.flightGpu.programLinks, 1);
+  assert.equal(render.drawMisses.lateCompile, 1);
+  pending = false;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  frame();
+  assert.equal(draws.length, 5);
+  const count = polls;
+  frame();
+  assert.equal(polls, count, 'no link polling after reflection');
+  const late = renderer.properties.get(effect.material).currentProgram;
+  const deleted = [];
+  context.deleteProgram = handle => deleted.push(handle);
+  const handle = late.program;
+  const warn = console.warn;
+  try {
+    console.warn = () => {};
+    fallBackFromFailedProgram(renderer, late, [root], new Error('exact shader program link timed out'));
+  } finally { console.warn = warn; }
+  assert.deepEqual(deleted, [handle]);
+  assert.ok(!renderer.info.programs.includes(late));
+  renderer.dispose();
+});
 
 test('opening variants compile each shared stage once per context and still link each distinct pair', () => {
   const { canvas, context } = createContext();
