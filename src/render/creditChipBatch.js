@@ -226,15 +226,34 @@ export function createCreditChipBatch(scene, options = {}) {
     return true;
   }
 
-  function collectLeaf(root, leaf, warm, cell) {
+  // These factory roots have a single level of rigid hardware. Runtime
+  // arming, recoil and spinning have already posed the leaves for this frame.
+  function collectHardware(root) {
+    const language = root.userData?.visualLanguage;
+    if (language !== 'armored-proximity-mine' && language !== 'radial-impulse-emitter'
+      && language !== 'route-nav-buoy') return false;
+    root.updateWorldMatrix(true, false);
+    for (const leaf of root.children) {
+      if (leaf.children.length || leaf.userData?.blink || leaf.userData?.spacefaceTags?.damageRole) continue;
+      collectLeaf(root, leaf, false, true, true);
+    }
+    return true;
+  }
+
+  function collectLeaf(root, leaf, warm, cell, hardware = false) {
     if (!leaf.isMesh || !leaf.geometry || (!warm && !leafDrawsUnder(root, leaf))) return false;
     const grouped = Array.isArray(leaf.material);
-    const direct = grouped ? leaf.material[1] : leaf.material;
+    // The vector emitter uses one shared casing for groups 0/1. The
+    // switchable tip at 2 separates safe and armed draws by material identity.
+    const direct = grouped ? leaf.material[hardware ? 2 : 1] : leaf.material;
+    if (hardware && (!direct?.userData?.spacefaceSharedMaterialRole || direct.transparent
+      || (grouped && (root.userData.kind !== 'vectormine' || leaf.material.length !== 3
+        || leaf.material[0] !== leaf.material[1])))) return false;
     const pulse = direct?.pickupPulseSource;
     if (!direct || (!pulse && (!cell || leaf.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender))) return false;
     // The cartridge's three unlit shell groups share the one pulsing lens
     // instance. Other multi-material meshes stay on their authored draw.
-    if (grouped && (root.userData.pickupVisual !== 'swarm_drop' || !pulse)) return false;
+    if (grouped && !hardware && (root.userData.pickupVisual !== 'swarm_drop' || !pulse)) return false;
     const source = pulse || direct;
     if (warm && (!pulse || pulseWarmed)) return true;
     let finishes = pickupParts.get(leaf.geometry);
@@ -255,6 +274,7 @@ export function createCreditChipBatch(scene, options = {}) {
       pulseWarmed = true;
       return true;
     }
+    if (grouped && hardware && bucket.material[0] !== leaf.material[0]) return false;
     if (leaf.castShadow !== bucket.cast || leaf.receiveShadow !== bucket.receive) return false;
     if (!bucket.leaves.length) activeParts.push(bucket);
     bucket.leaves.push(leaf);
@@ -394,6 +414,7 @@ export function createCreditChipBatch(scene, options = {}) {
         collectPickup(root, false);
         continue;
       }
+      if (collectHardware(root)) continue;
       let leaves = chipParts.get(root);
       if (!leaves || !leaves[0].parent || leaves[0].parent.parent !== root) {
         leaves = creditChipPartLeaves(root);

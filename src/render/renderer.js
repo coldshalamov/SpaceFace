@@ -29342,6 +29342,9 @@ export const render = {
             const playerEntity = framePlayer;
             const pose = globalOrdnanceMotion.updateOrdnanceMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
             if (pose) applyLocalMotionPose(mesh, pose);
+            if (wantsVisible && (typeName === 'mine' || typeName === 'vectormine' || typeName === 'beacon')) {
+              this._creditChipSubmittable?.push(mesh);
+            }
           } else if (typeName === 'station' && machineAwake) {
             const isGate = entity.data && (entity.data.isGate || entity.data.isWormhole);
             const playerEntity = framePlayer;

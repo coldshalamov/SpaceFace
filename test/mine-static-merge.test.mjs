@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { createCreditChipBatch } from '../src/render/creditChipBatch.js';
 import { createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
 
 const context = {
@@ -85,4 +86,42 @@ test('merged mine details retain geometry, culling, arming and shared ownership'
   invalidateVisualFactoryCaches();
   assert.notEqual(factory.build(entity).getObjectByName('MineAnchorSpike_1').geometry, prior);
   spike.dispose(); stud.dispose();
+});
+
+test('shared hardware keeps per-body spin, arming groups, blink owners and direct fallback', () => {
+  const factory = createVisualFactory(), scene = new THREE.Scene(), draws = [];
+  const pool = createCreditChipBatch(scene, { onMeshCreated: m => draws.push(m) });
+  const roots = [];
+  for (const type of ['mine', 'vectormine', 'beacon']) {
+    for (let i = 0; i < 3; i++) {
+      const e = { type, id: roots.length + 1, radius: 4, data: { armed: i > 0 } };
+      const root = factory.build(e);
+      root.position.x = 10 * e.id;
+      root.userData.updateRuntimeState?.(e, 3);
+      scene.add(root);
+      roots.push(root);
+    }
+  }
+  const vane = roots[1].getObjectByName('MineSensorVane_1');
+  const fin = roots[4].getObjectByName('VectorMineEmitter_1');
+  const blink = roots[6].children.find(m => m.userData.blink);
+  const stats = pool.sync(roots);
+  assert.ok(stats.instances > 60 && stats.drawCalls < 32);
+  assert.ok(blink.visible && !fin.visible && !vane.visible);
+  const tips = draws.filter(m => m.geometry === fin.geometry);
+  assert.equal(tips.find(m => m.material[2].name === 'VectorMineEmitterSafe').count, 4);
+  assert.equal(tips.find(m => m.material[2].name === 'VectorMineEmitterArmed').count, 8);
+  const vanes = draws.find(m => m.geometry === vane.geometry);
+  const matrix = new THREE.Matrix4();
+  vanes.getMatrixAt(4, matrix);
+  assert.ok(matrix.elements.every((v, i) => Math.abs(v - vane.matrixWorld.elements[i]) < 1e-5));
+  vanes.userData.pipelinesPending = true;
+  roots[3].userData.updateRuntimeState({ data: { armed: true } }, 5);
+  pool.sync(roots);
+  assert.ok(vane.visible && vanes.count === 0);
+  assert.equal(draws.find(m => m.geometry === fin.geometry && m.material[2].name === 'VectorMineEmitterArmed').count, 12);
+  pool.sync([]);
+  assert.ok(fin.visible && draws.every(m => m.count === 0));
+  pool.dispose();
+  invalidateVisualFactoryCaches();
 });
