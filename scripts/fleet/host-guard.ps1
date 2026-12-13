@@ -23,6 +23,11 @@ $lastWarn = [datetime]::MinValue
 while ($true) {
   try {
     $mem = Get-CimInstance Win32_PerfRawData_PerfOS_Memory -Property AvailableBytes, CommitLimit, CommittedBytes -OperationTimeoutSec 10
+    # A timed-out or empty read is not "zero memory": on 12-13 two such reads shed healthy replay checks. Skip the tick.
+    if ($null -eq $mem -or [double]$mem.CommitLimit -le 0 -or [double]$mem.AvailableBytes -le 0) {
+      if (((Get-Date) - $lastWarn).TotalSeconds -gt 60) { $lastWarn = Get-Date; Write-GuardLog 'memory read failed; skipping this sample' }
+      Start-Sleep -Seconds $EverySec; continue
+    }
     $availGB = [double]$mem.AvailableBytes / 1GB
     $commitGB = ([double]$mem.CommitLimit - [double]$mem.CommittedBytes) / 1GB
     $nodes = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -Property ProcessId, PrivatePageCount, CommandLine -OperationTimeoutSec 10)
