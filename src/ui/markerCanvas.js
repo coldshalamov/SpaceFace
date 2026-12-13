@@ -460,15 +460,6 @@ function drawMomentumSink(ctx, layer, rec) {
   layer.inkText(ctx, text, x, y + 36, { fill: color, size: layer.colors.dataSize || HUD_TEXT_FLOOR_PX, align: 'center', weight: 400, family: layer.colors.readFont });
 }
 
-function drawSensePip(ctx, layer, pip) {
-  if (!displayVisible(pip, null)) return;
-  const m = /translate3d\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/.exec(styleValue(pip, 'transform') || '');
-  if (!m) return;
-  const text = pip.textContent || '';
-  const tint = styleValue(pip, 'color') || layer.colors.muted;
-  drawTextPlate(ctx, layer, text, Number(m[1]), Number(m[2]) - 8, tint);
-}
-
 function drawObjectiveLike(ctx, layer, el, labelEl) {
   if (!displayVisible(el, null)) return;
   const p = directTranslatePosition(el);
@@ -1092,7 +1083,10 @@ export function paintFlightMarkers(layer, source = {}) {
   }
   for (const el of source.gravityMarkOverlays || []) drawGravityMark(ctx, layer, el, now, reduced);
   for (const rec of source.momentumSinkOverlays || []) drawMomentumSink(ctx, layer, rec);
-  for (const pip of source.sensePips || []) drawSensePip(ctx, layer, pip);
+  for (let i = 0; i < source.sensePipCount; i++) {
+    const pip = source.sensePips[i];
+    drawTextPlate(ctx, layer, pip.text, pip.x, pip.y, pip.tint);
+  }
   drawObjectiveLike(ctx, layer, source.targetEdge, source.targetEdgeLabel);
   drawObjectiveLike(ctx, layer, source.arrow, source.arrowLabel);
   drawTargetArcs(ctx, layer, source);

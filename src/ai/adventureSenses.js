@@ -27,14 +27,18 @@ export const LOST_PLAYER_RETURN_S = 8.0;
 
 const recordsByState = new WeakMap();
 
-function recordsFor(state) {
+// Worker transitions feed a read-only presentation mirror. Steering and radio decisions
+// continue to consult the simulation's records alone.
+const presentationByState = new WeakMap();
+
+function recordsFor(state, store = recordsByState) {
   // SpaceFace reuses the SAME state object across sector jumps: the records bag is keyed by
   // sector, so a jump clears every stale sense record automatically.
   const sectorId = state?.world?.currentSectorId ?? null;
-  let bag = recordsByState.get(state);
+  let bag = store.get(state);
   if (!bag || bag.sectorId !== sectorId) {
     bag = { sectorId, recs: new WeakMap() };
-    recordsByState.set(state, bag);
+    store.set(state, bag);
   }
   return bag.recs;
 }
@@ -46,7 +50,8 @@ function currentRecord(recs, entity) {
 
 /** Drop every sense record for a state — sector transitions and tests. */
 export function resetAdventureSenses(state) {
-  if (state) recordsByState.delete(state);
+  recordsByState.delete(state);
+  presentationByState.delete(state);
 }
 
 /**
@@ -198,7 +203,6 @@ function advanceSense(state, entity, target, recs, nowS, damaged, opts, callers)
  * do not apply. Never advances the machine; use evaluateAdventureSense / updateAdventureSenses.
  */
 function activeSense(state, entity) {
-  if (!state || !entity || entity.id == null) return null;
   if (!isAdventureSensesActive(state, entity)) return null;
   const bag = recordsByState.get(state);
   if (!bag || bag.sectorId !== (state.world?.currentSectorId ?? null)) return null;
@@ -209,14 +213,40 @@ export function adventurePilotEngaged(state, entity) {
   return activeSense(state, entity)?.sense === SENSE_STATE.ENGAGED;
 }
 
+export function mirrorAdventureSense(state, edge) {
+  const e = state?.entities?.get(edge?.entityId);
+  if (!e || e.alive === false || !isAdventureSensesActive(state, e)
+    || (edge.occupantGeneration ?? null) !== (e.occupantGeneration ?? null)
+    || edge.sectorId !== (state.world?.currentSectorId ?? null) || !Number.isFinite(edge.simTime)) return;
+  // Same-thread HUDs already see the authoritative record.
+  if (activeSense(state, e)) return;
+  const rows = recordsFor(state, presentationByState);
+  if (currentRecord(rows, e)?.lastTransitionS > edge.simTime) return;
+  rows.set(e, {
+    id: e.id, generation: e.occupantGeneration, sense: edge.to,
+    lastTransitionFrom: edge.from, lastTransitionS: edge.simTime,
+    postX: edge.postX, postZ: edge.postZ,
+  });
+}
+
 export function adventureSenseFor(state, entity) {
-  const rec = activeSense(state, entity);
-  if (!rec) return null;
+  let rec = activeSense(state, entity);
+  let progress = rec?.suspiciousProgress || 0;
+  if (!rec) {
+    const bag = presentationByState.get(state);
+    if (!bag || bag.sectorId !== (state.world?.currentSectorId ?? null)
+      || !isAdventureSensesActive(state, entity)) return null;
+    rec = currentRecord(bag.recs, entity);
+    if (!rec || entity.alive === false) return null;
+    if (rec.sense === SENSE_STATE.SUSPICIOUS) {
+      progress = Math.min(1, Math.max(0, (state.simTime - rec.lastTransitionS) / SUSPICIOUS_ALERT_S));
+    }
+  }
   return Object.freeze({
     state: rec.sense,
     postX: rec.postX,
     postZ: rec.postZ,
-    suspiciousProgress: rec.suspiciousProgress || 0,
+    suspiciousProgress: progress,
     lastTransitionS: rec.lastTransitionS,
     lastTransitionFrom: rec.lastTransitionFrom,
   });
@@ -264,6 +294,8 @@ export function updateAdventureSenses(state, bus = null) {
       if (bus && typeof bus.emit === 'function') {
         bus.emit('ai:senseTransition', {
           entityId: entity.id, from: prev, to: after.sense,
+          occupantGeneration: entity.occupantGeneration, sectorId: state.world?.currentSectorId ?? null,
+          postX: after.postX, postZ: after.postZ,
           x: entity.pos.x, z: entity.pos.z, simTime: nowS,
         });
       }

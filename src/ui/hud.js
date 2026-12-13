@@ -16,7 +16,7 @@
 
 import { drawnBodyForId, massTag } from './line/model.js';
 import { lineBodyMassT } from './lineRelation.js';
-import { adventureSenseFor, isAdventureSensesActive } from '../ai/adventureSenses.js';
+import { adventureSenseFor, mirrorAdventureSense } from '../ai/adventureSenses.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
 import { createRadar } from './radar.js';
 import { mountIonStormHud } from './ionStormHud.js';
@@ -3020,77 +3020,44 @@ export function createHud(ctx, alerts) {
     }
   }
 
-  // W2: Adventure sense pips — a fixed pool of six lightweight badges riding the nearest
-  // sensed hostiles: ? with a filling suspicion fuse, ! on the fresh spot, RET on the walk home.
-  const sensePips = [];
-  for (let i = 0; i < 6; i++) {
-    const pip = document.createElement('div');
-    pip.className = 'sf-sensepip';
-    pip.style.cssText = 'position:absolute;display:none;pointer-events:none;z-index:10;'
-      + 'min-width:18px;padding:1px 4px;border-radius:3px;text-align:center;'
-      + 'font:700 12px/1.2 monospace;transform:translate(-50%,-100%);background:rgba(8,10,14,0.72);';
-    pip.setAttribute('aria-hidden', 'true');
-    // The mount cssText above already painted these three; seed the compare-and-write cache so the
-    // first tick does not rewrite them (and so `background` is never written again).
-    pip._sfStyle = Object.assign(Object.create(null), {
-      position: 'absolute', display: 'none', pointerEvents: 'none', zIndex: '10',
-      minWidth: '18px', padding: '1px 4px', borderRadius: '3px', textAlign: 'center',
-      font: '700 12px/1.2 monospace', transform: 'translate(-50%,-100%)',
-      background: 'rgba(8,10,14,0.72)',
-    });
-    pip._sfDisplay = 'none';
-    sensePips.push(pip);
-  }
-  function hideSensePips() {
-    for (const pip of sensePips) setDisplay(pip, false);
-  }
-  function updateSensePips(state, projectCenter) {
-    // HUD is always-mounted and keeps ticking outside flight — hide on menu/dock/map too.
-    if (!state || !projectCenter || state.mode !== 'flight'
-      || (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive')) {
-      hideSensePips();
-      return;
-    }
-    const simTimeS = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const rows = [];
-    const player = (state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null)
-      || (state.player && state.player.pos ? state.player : null);
-    for (const e of state.entityList || []) {
-      if (!e || e.alive === false || !e.pos || !isAdventureSensesActive(state, e)) continue;
+  // Share the contact census and write six canvas seats directly. An offscreen
+  // enemy cannot displace a visible one. Projection returns a borrowed vector.
+  const sensePips = Array.from({ length: 6 }, () => ({ x: 0, y: 0, distSq: 0, text: '', tint: '' }));
+  on('ai:senseTransition', edge => mirrorAdventureSense(state, edge), { committedPresentation: true });
+  function updateSensePips(player) {
+    flightMarkerSource.sensePipCount = 0;
+    if (!player || state.mode !== 'flight' || typeof helpers.worldToScreen !== 'function'
+      || (state.run?.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive')) return;
+    let n = 0;
+    for (const { e, distSq, hostile } of contactCensus(state, player).rows) {
+      if (!hostile || !Number.isFinite(distSq) || (n === sensePips.length && distSq >= sensePips[n - 1].distSq)) continue;
       const sense = adventureSenseFor(state, e);
       if (!sense) continue;
-      let badge = null;
-      if (sense.state === 'suspicious') badge = '?';
-      else if (sense.state === 'returning') badge = 'RET';
-      else if (sense.state === 'engaged'
-        && (sense.lastTransitionFrom === 'unaware' || sense.lastTransitionFrom === 'suspicious')
-        && (simTimeS - sense.lastTransitionS) <= 1.8) badge = '!';
-      if (!badge) continue;
-      const dist = player && player.pos ? Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) : 0;
-      rows.push({ e, sense, badge, dist });
-      if (rows.length > 24) break;
+      const spot = sense.state === 'engaged' && state.simTime - sense.lastTransitionS <= 1.8
+        && (sense.lastTransitionFrom === 'unaware' || sense.lastTransitionFrom === 'suspicious');
+      if (!spot && sense.state !== 'suspicious' && sense.state !== 'returning') continue;
+      const proj = projectTargetCenter(e.pos);
+      if (!proj || proj.onScreen === false) continue;
+      const x = Math.round(proj.x);
+      const y = Math.round(proj.y);
+      const w = spot ? 24 : sense.state === 'returning' ? 42 : 66;
+      const above = worldTagClear(x - w / 2, y - 47, w, 22);
+      if (!above && !worldTagClear(x - w / 2, y + 25, w, 22)) continue;
+      let i = Math.min(n, sensePips.length - 1);
+      const slot = sensePips[i];
+      while (i > 0 && distSq < sensePips[i - 1].distSq) {
+        sensePips[i] = sensePips[i - 1];
+        i--;
+      }
+      sensePips[i] = slot;
+      slot.distSq = distSq;
+      slot.x = x;
+      slot.y = y + (above ? -36 : 36);
+      slot.text = spot ? '!' : sense.state === 'returning' ? 'RET' : `? ${Math.round(sense.suspiciousProgress * 100)}%`;
+      slot.tint = spot ? '#ff5252' : sense.state === 'returning' ? '#9fb4c8' : '#ffb84d';
+      if (n < sensePips.length) n++;
     }
-    rows.sort((a, b) => a.dist - b.dist);
-    for (let i = 0; i < sensePips.length; i++) {
-      const pip = sensePips[i];
-      const row = rows[i];
-      if (!row) { setDisplay(pip, false); continue; }
-      const proj = projectCenter(row.e.pos);
-      if (!proj || proj.onScreen === false) { setDisplay(pip, false); continue; }
-      const pct = Math.round((row.sense.suspiciousProgress || 0) * 100);
-      // Every write below is compared against the last value this node was given: a pip whose
-      // badge, colour and seat all held still through a tick costs nothing (HUD-RATE-1). The seat
-      // rides `transform` so a moving pip never dirties layout for the text around it.
-      setText(pip, row.badge === '?' ? `? ${pct}%` : row.badge);
-      const tint = row.badge === '?' ? '#ffb84d' : row.badge === '!' ? '#ff5252' : '#9fb4c8';
-      setStyle(pip, 'color', tint);
-      setStyle(pip, 'border', `1px solid ${tint}`);
-      // The seat rides `transform` (the mount already carries the -50%/-100% centring), so a moving
-      // pip never dirties layout for the text around it.
-      setStyle(pip, 'transform',
-        `translate(-50%,-100%) translate3d(${Math.round(proj.x)}px,${Math.round(proj.y) - 28}px,0)`);
-      setDisplay(pip, true, 'block');
-    }
+    flightMarkerSource.sensePipCount = n;
   }
   // Packet 02 target truth. ONE projection (src/combat/targetTruth.js) says what is selected and
   // what the guns will actually address; the bracket and this tag both read it. When the
@@ -3182,7 +3149,7 @@ export function createHud(ctx, alerts) {
     lockDiamond,
     gravityMarkOverlays,
     momentumSinkOverlays,
-    sensePips,
+    sensePips, sensePipCount: 0,
     lineTargetTag,
     lineTargetText,
     reducedMotion: false,
@@ -4339,7 +4306,7 @@ export function createHud(ctx, alerts) {
     // projected edge placement) are refreshed at 30 Hz alongside the other world-anchored DOM.
     if (overlayTick) {
       threatHalo.update(p, state, helpers.worldToScreen);
-      updateSensePips(state, typeof projectTargetCenter === 'function' ? projectTargetCenter : null);
+      updateSensePips(p);
     }
     // Marks solve on the 'contact-marks' job; their transforms track the presented hulls every frame.
     paintContactMarks(p, truth.selectedId, truth.effectiveGunTargetId);

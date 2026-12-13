@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { updateAdventureSenses } from '../src/ai/adventureSenses.js';
 import { makeEntity } from '../src/core/entity.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -200,4 +201,52 @@ test('target card intent and threat pips are plain in-font text', () => {
   assertInFont(strings, 'target intel string');
   assert.match(targetIntelReadout(hostile, player, state, 800).threatPips, /^#+-*$/,
     'threat pips use only ASCII the HUD font draws');
+});
+
+test('worker spot warnings follow the visible pirate, its fuse and its lifetime', () => {
+  const state = createGameState(1);
+  state.mode = 'flight';
+  state.playerId = 1;
+  state.world.currentSectorId = 'sector_helios_prime';
+  const player = makeEntity({ id: 1, type: 'ship', team: 0 });
+  const pirate = makeEntity({ id: 71, type: 'ship', team: 1, pos: { x: 1000, z: 0 },
+    data: { ai: { perceptionRange: 900, archetype: 'pirate' } } });
+  pirate.occupantGeneration = 71;
+  for (const e of [player, pirate]) {
+    state.entities.set(e.id, e);
+    state.entityList.push(e);
+  }
+  const [p, enemy] = structuredClone(state.entityList);
+  enemy.occupantGeneration = pirate.occupantGeneration;
+  const worker = { playerId: p.id, world: { ...state.world }, entityList: [p, enemy],
+    entities: new Map([[p.id, p], [enemy.id, enemy]]) };
+  const dom = installDom({ advanceClock: true });
+  const bus = createBus();
+  const relay = { emit: (name, payload) => bus.emit(name, structuredClone(payload)) };
+  let hud;
+  try {
+    hud = createHud({ state, bus, helpers: {
+      worldToScreen: (pos, out = {}) => Object.assign(out, { x: 640 + pos.x / 10, y: 360, onScreen: true }),
+    } }, null);
+    const read = (time, transitions) => {
+      state.simTime = worker.simTime = time;
+      assert.equal(updateAdventureSenses(worker, relay), transitions);
+      for (let i = 0; i < 3; i++) {
+        dom.advanceTime(34);
+        state.tick++;
+        hud.frame(1 / 30);
+      }
+      const { source } = hud.getWorldMarkerState();
+      return source.sensePipCount ? source.sensePips[0].text : null;
+    };
+    assert.equal(read(0, 1), '? 0%');
+    assert.equal(read(1.25, 0), '? 50%');
+    enemy.pos.x = pirate.pos.x = 800;
+    assert.equal(read(1.5, 1), '!');
+    pirate.occupantGeneration++;
+    assert.equal(read(1.6, 0), null, 'the next occupant must not inherit the alert');
+  } finally {
+    hud?.destroy();
+    dom.restore();
+  }
 });
