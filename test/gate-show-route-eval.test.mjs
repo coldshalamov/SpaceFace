@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
+  GATE_SHOTS,
   createSwarmObservation,
   adventureCompletion,
   evaluateAdventureBotResult,
@@ -60,9 +61,7 @@ export function brokenDockAdventureFixture() {
 test('package exposes the one-command show gate and the shot list names the required screens', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.scripts['gate:show'], 'node scripts/fleet/game-lock.mjs run -- node scripts/gate-show-route.mjs');
-  const shots = readFileSync(new URL('../design/program/codex/gate-shots.txt', import.meta.url), 'utf8')
-    .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  assert.deepEqual(shots, REQUIRED_SHOTS);
+  assert.deepEqual([...GATE_SHOTS], REQUIRED_SHOTS);
 });
 
 test('arguments default to the full gate and honor the no-boot measurement mode', () => {

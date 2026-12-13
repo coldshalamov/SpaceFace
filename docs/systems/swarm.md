@@ -93,7 +93,7 @@ A mode of an ordinary Swarm run, picked at the Bench through `run:circuitChoiceR
 - Past round 30 the open ladder recombines the course's named rounds two at a time (Rush Hour plus Lights Out). Today `swarmCourseFor` answers null past 30 and the deep ladder is the older endless course (design/game/12_SWARM_THE_PIT).
 - Fortify leaves the run for good. It is already off (`SWARM_FORTIFY_IN_SWARM = false`) but its panel and sim data remain. Tower defence moves to Adventure as yard defence (04_SWARM section 5).
 - The stat Hangar is cut (ranks become cosmetic marks, Bounty stops accruing), weapon levels are cut, and perk slots fold into account unlocks that never carry stats (04_SWARM section 5).
-- Difficulty pre-selects Easy once after three runs that die before round 3, and Hard is dimmed until round 10 is reached on Standard (design/program/codex/CX-089-difficulty-as-composition). No such gate exists in the stake code.
+- Difficulty pre-selects Easy once after three runs that die before round 3, and Hard is dimmed until round 10 is reached on Standard. No such gate exists in the stake code.
 - A run census that lists only run-spawned bodies and the arena set, with no campaign entity, notice or voice inside a run (04_SWARM section 6.1).
 - Kiln's Dares and the Nightly, after the Course is winnable (04_SWARM section 9).
 

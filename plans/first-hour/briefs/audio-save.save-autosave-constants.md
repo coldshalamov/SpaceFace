@@ -42,7 +42,7 @@ Hostile test: `isHostileToPlayer(e, playerTeam, state)` at `src/systems/scannerR
 
 Tests touching these: `test/bounded-autosave.test.mjs:587` sets `autosaveIntervalS = 120` and advances playtime by 120 (still valid, the user setting is honoured); `test/bug-perf-sweep.test.mjs:160` sets 60 (still valid); `test/save-growth-dock-trade-flat.test.mjs:351` emits eight `combat:damage` to the player then undocks (read it first: it measures a flat cost around dock, trade and undock; see section 6). No test names `AUTOSAVE_DEFER_CALM_S`, `AUTOSAVE_DEFER_HARD_CAP_S` or `DEFERRABLE_AUTOSAVE_REASONS`. ONE test names `_lastPlayerCombatSimTime`: `test/pb-cont-c-save-continuity.test.mjs:186` (`save._lastPlayerCombatSimTime = -Infinity;`, a hand-built `Object.create(saveDefinition)` harness; it would only set a dead property, but delete the line so the sweep is empty). HEAD moved today (title dwell runner b6e956d31ef..5152b3aa0f3; c147d9fb743 Foundry hall veil gate): neither touches `src/save/`; no effect on this job.
 
-## 3. CX-145 saves rules, quoted (design/program/codex/CX-145-death-time-and-saves-decided.md, "Saves")
+## 3. CX-145 saves rules, quoted ("Saves", in git history)
 
 - "Autosave on dock, undock, job complete, ticket payment, purchases over 5,000 cr, and every 5 real minutes in flight (in a calm second: no hostile within 1,000 WU)."
 - "3 manual slots plus the autosave ring (the last 3, CX-009). Continue loads the newest."

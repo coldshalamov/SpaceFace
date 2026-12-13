@@ -13,7 +13,7 @@
   2. Write `test/cryo-rim-and-reach.test.mjs` pinning reach, rim closure and gate gaps.
   3. Confirm the top-up rule (restock only when emptied and the pilot is more than 600 WU away).
   4. Name replays that move; adventure exact.
-- **Files:** `src/data/cryoLevel.js`, `src/systems/cryoDriftArena.js`, `test/cryo-level-layout.test.mjs`, `test/cryo-rim-and-reach.test.mjs` (new), `design/program/engine/replays`. Read only: `src/contracts/spaceLevelAudit.js`, `src/data/spaceSetpieceCatalog.js`, `design/program/codex/SPACE-ARENA-2-cryo-graveyard.md`. **Lane:** sim
+- **Files:** `src/data/cryoLevel.js`, `src/systems/cryoDriftArena.js`, `test/cryo-level-layout.test.mjs`, `test/cryo-rim-and-reach.test.mjs` (new), `design/program/engine/replays`. Read only: `src/contracts/spaceLevelAudit.js`, `src/data/spaceSetpieceCatalog.js`. **Lane:** sim
 - **Deletes:** All eight corner ice spires, `ice-spire-0` to `ice-spire-7` and the `iceSpires()` function: every one lies outside the new rim (for (-1880, -1120) the ellipse test gives 0.80 + 0.50 = 1.3 > 1; the other seven are the same), so they would float beyond the wall.
 - **Done means on:** A Swarm run in Cryo Graveyard starts with ice to throw and ends inside a closed ring on the ordinary route. No flag, no default-off switch (`test/no-new-off-switches.test.mjs`).
 - **Check:** node --test test/cryo-level-layout.test.mjs test/cryo-rim-and-reach.test.mjs test/swarm-space-level-foundation.test.mjs; npm run -s check:sim. Never a game boot.

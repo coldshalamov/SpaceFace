@@ -125,7 +125,7 @@ No GPU number exists for the low or medium preset, which is what this machine ru
 one fixed Manual preset (`src/core/graphicsProfileBootstrap.js`; `renderer.js:11465`), and an
 integrated GPU maps to `low` (`autoWebQualityPresetForGpu`). The documents' "60 fps on the owner's
 laptop" claims are at preset low (`design/overhaul/04_SWARM.md:197`,
-`design/program/codex/CX-054-the-title-is-a-lit-place.md:40`).
+and CX-054 in git history).
 
 **Verify:** launch once and read Settings > Video for the preset and frame cap this machine actually
 gets. It decides how much of Level E matters here.

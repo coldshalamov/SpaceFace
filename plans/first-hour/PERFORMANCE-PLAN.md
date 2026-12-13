@@ -20,7 +20,7 @@ VM diagnose a cost; none of them is a target reading.
 
 | What the player gets | Target |
 |---|---|
-| A steady, sharp picture | 60 fps presented through the busy fight at authored quality and a sharp picture, zero game-caused frame gaps of 50 ms or more. The 12-02 director's cut ([CX-001](../../design/program/codex/CX-001-sixty-on-the-laptop.md)) reads it on the route probe as picture interval p50 at most 16.7 ms, p95 at most 18 ms, p99 at most 33.4 ms over 120 s (`flightCadenceEvidence.<door>.intervalMs`). |
+| A steady, sharp picture | 60 fps presented through the busy fight at authored quality and a sharp picture, zero game-caused frame gaps of 50 ms or more. The 12-02 director's cut (CX-001, in git history) reads it on the route probe as picture interval p50 at most 16.7 ms, p95 at most 18 ms, p99 at most 33.4 ms over 120 s (`flightCadenceEvidence.<door>.intervalMs`). |
 | A world at full speed | at least 0.99x of requested world pace over the worst rolling 10 s, in Swarm and in Adventure; one world clock, nothing moving at a different speed (S1) |
 | Immediate control | at most 50 ms p95 and 75 ms p99 from an input to its correct visible result; no lost or replayed press |
 | Headroom in the step | Fixed 60 Hz step (16.67 ms of wall time). **Goal:** the complete authoritative step at most 8 ms p99 and 33 ms max at swarm12 on the headless bench (`budget-check.mjs` header, 10 Engine), at most 150 KiB allocated per step and 6 GC pauses a minute. **Laptop pass line:** `simStepP99Ms` at most 16 ms and worst-10 s `worldPace` at least 0.99 at swarm12 (`read-proof`). Section 2's swarm6 bench budgets (mean about 7 ms, p99 at most 14 ms) are interim before-and-after budgets, not the goal. |

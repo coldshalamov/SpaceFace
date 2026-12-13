@@ -13,7 +13,10 @@ import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const EXPECTED_SIM_PATH = 'test/47a.telemetry.save-v27.expected.json';
-const SHOTS_PATH = 'design/program/codex/gate-shots.txt';
+export const GATE_SHOTS = Object.freeze([
+  'title', 'mainMenu', 'new-game', 'flight', 'crucibleHud', 'pause',
+  'settings', 'game-over', 'pilot-tree-swarm', 'station-dock', 'station-hub', 'mobile-flight',
+]);
 const GATE_SCHEMA = 'spaceface.showRouteGate.v1';
 const SWARM_SEED = 73311;
 const SWARM_PERSONA = 'gunner:ordinary';
@@ -479,13 +482,6 @@ export function evaluateUiBenchReport(report, requiredIds) {
   };
 }
 
-function readGateShots(root = REPO) {
-  return readFileSync(join(root, SHOTS_PATH), 'utf8')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#'));
-}
-
 function commandFailure(result, prefix) {
   if (result.timedOut) return `${prefix} timed out`;
   if (result.code !== 0) return `${prefix} exited ${result.code}: ${firstErrorLine(result.out)}`;
@@ -596,7 +592,7 @@ export function createDefaultAdapters() {
     },
 
     async uiBench(ctx) {
-      const ids = readGateShots(ctx.repoRoot);
+      const ids = [...GATE_SHOTS];
       const benchOut = join(ctx.outDir, 'ui-bench');
       mkdirSync(benchOut, { recursive: true });
       const result = await runLockedNodeScript('scripts/ui-bench.mjs', [`--shot=${ids.join(',')}`, `--out=${benchOut}`], {
