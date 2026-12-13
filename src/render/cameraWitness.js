@@ -68,7 +68,7 @@ function collectRenderOwner(render, playerId) {
         toneMapped: material.toneMapped === true, side: number(material.side),
         depthTest: material.depthTest !== false, depthWrite: material.depthWrite !== false,
         map: texture(material.map), emissiveMap: texture(material.emissiveMap), envMap: texture(material.envMap),
-        pipelineAdmission: material.userData?.__sfPipelineAdmission === true,
+        pipelineAdmission: renderer.__sfPipelineAdmissions?.has(material) === true,
         program: program ? { id: number(program.id), usedTimes: number(program.usedTimes), handlePresent: !!program.program,
           inRendererPrograms: programSet ? (programSet.has(program) ? true : programs.length <= 512 ? false : null) : null } : null,
         properties: properties ? { version: number(properties.__version), toneMapping: number(properties.toneMapping),

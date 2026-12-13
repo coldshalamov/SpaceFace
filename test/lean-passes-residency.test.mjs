@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
+import { BOSS_HULL_BY_DRESSING_KIND } from '../src/data/wholeShipVisualIdentity.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
@@ -234,7 +235,7 @@ test('every unmanifested body sighting records a miss', () => {
   });
 });
 
-test('precompile proves every manifest hull family on its context, and no own-lane family', () => {
+test('precompile proves roster hulls and leaves dedicated arena models to their own loader', () => {
   const renderer = { name: 'fake-renderer' };
   const ledger = createManifestProofLedger();
   const context = manifestProofContextFor(renderer);
@@ -247,9 +248,12 @@ test('precompile proves every manifest hull family on its context, and no own-la
   assert.equal(fed.families, undefined, 'the global group proves no own-lane family');
 
   const receipt = ledger.receipt();
-  const unprovenFamilies = new Set(receipt.missing.map((id) => id.slice(0, id.indexOf('|'))));
-  assert.ok(!unprovenFamilies.has('enemy-hull'),
-    `enemy hulls left unproven by precompile: ${receipt.missing.filter((id) => id.startsWith('enemy-hull')).join(', ')}`);
+  // A room-specific GLB must never borrow the generic roster hull's proof.
+  const dedicated = swarm.entries.filter(entry => entry.family === 'enemy-hull'
+    && Object.hasOwn(BOSS_HULL_BY_DRESSING_KIND, entry.id)).map(entry => manifestEntryId(entry.family, entry.id));
+  assert.deepEqual(receipt.missing.filter(id => id.startsWith('enemy-hull|')).sort(), dedicated.sort());
+  const unprovenFamilies = new Set(receipt.missing.filter(id => !dedicated.includes(id))
+    .map(id => id.slice(0, id.indexOf('|'))));
   // What is still open belongs only to the renderer's run-manifest cook.
   for (const family of unprovenFamilies) {
     assert.equal(MANIFEST_FAMILY_FEEDERS[family], MANIFEST_BODY_FAMILY_FEEDER, `${family} is unproven but not renderer-fed`);

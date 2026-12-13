@@ -1031,6 +1031,64 @@ test('disarmOnSettle swaps the raw draw path once settled and re-wraps on mount 
   await Promise.resolve();
 });
 
+test('removals and transient additions leave settled ships on the raw draw path', () => {
+  const { renderer, compile, admissions } = rendererHarness();
+  const raw = renderer.renderBufferDirect;
+  const scene = new THREE.Scene();
+  const guard = createUnreadyDrawableGuard(renderer, { disarmOnSettle: true });
+  const ship = new THREE.Mesh(), debris = new THREE.Mesh();
+  compile(ship.material);
+  compile(debris.material);
+  scene.add(ship, debris);
+  guard.hide(scene); guard.restore();
+  let walks = 0;
+  const scan = scene.traverseVisible;
+  scene.traverseVisible = function (visit) { walks++; scan.call(this, visit); };
+  scene.remove(debris);
+  const transient = new THREE.Mesh();
+  scene.add(transient); scene.remove(transient);
+  guard.hide(scene);
+  assert.equal(renderer.renderBufferDirect, raw);
+  assert.equal(walks, 0);
+  assert.equal(admissions.length, 0);
+  guard.restore();
+
+  const cold = new THREE.Mesh();
+  scene.attach(cold);
+  guard.hide(scene);
+  assert.equal(cold.layers.mask, 0);
+  assert.equal(admissions.length, 1);
+  assert.equal(admissions[0], cold);
+  assert.equal(walks, 0, 'only the attached branch was scanned');
+  guard.restore();
+});
+
+test('a stale compile cannot suppress or release the same fitted material on a restored device', async () => {
+  const { renderer, compile } = rendererHarness();
+  const completions = [];
+  renderer.userData.spacefaceQueuePipelineAdmission = () => new Promise(resolve => completions.push(resolve));
+  const scene = new THREE.Scene(), ship = new THREE.Mesh();
+  scene.add(ship);
+  const guard = createUnreadyDrawableGuard(renderer, { disarmOnSettle: true });
+  guard.hide(scene); guard.restore();
+  assert.equal(completions.length, 1);
+  rebindUnreadyDrawableGuardContext(renderer);
+  guard.hide(scene);
+  assert.equal(ship.layers.mask, 0);
+  guard.restore();
+  assert.equal(completions.length, 2, 'new device starts its own admission without a new scene or mount');
+  completions[0]();
+  await Promise.resolve();
+  assert.equal(renderer.__sfPipelineAdmissions.has(ship.material), true);
+  compile(ship.material);
+  completions[1]();
+  await Promise.resolve();
+  guard.hide(scene);
+  assert.equal(renderer.__sfPipelineAdmissions.has(ship.material), false);
+  assert.equal(renderer.renderBufferDirect(null, scene, ship.geometry, ship.material, ship, null), 'drawn');
+  guard.restore();
+});
+
 test('without disarmOnSettle the guard keeps the wrapped draw path when settled', async () => {
   const { renderer } = rendererHarness();
   const guard = createUnreadyDrawableGuard(renderer);

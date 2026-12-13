@@ -3308,6 +3308,23 @@ function hasPresentedColorDraw(object) {
 // there: linkedDrawProgramVariant only reads whether a target exists and whether it is XR.
 const LEAN_OFFSCREEN_TARGET = Object.freeze({ isXRRenderTarget: false, texture: null });
 
+// One pending request per material on this device. A restored renderer gets a
+// new set, so an old completion can neither block nor clear a replacement.
+function queueDrawProgramAdmission(renderer, object, material) {
+  const queue = renderer.userData?.spacefaceQueuePipelineAdmission;
+  if (!material || typeof queue !== 'function') return;
+  const pending = renderer.__sfPipelineAdmissions ??= new WeakSet();
+  if (pending.has(material)) return;
+  pending.add(material);
+  const complete = () => pending.delete(material);
+  try {
+    Promise.resolve(queue(object)).then(complete, complete);
+  } catch (error) {
+    complete();
+    throw error;
+  }
+}
+
 function installUnreadyDrawGuard(renderer) {
   if (!renderer || renderer.__sfUnreadyDrawGuardWrapped === true) return;
   if (typeof renderer.renderBufferDirect !== 'function') return;
@@ -3319,6 +3336,7 @@ function installUnreadyDrawGuard(renderer) {
   let drawGuardGl;
   let drawGuardCtxRecord;
   const bindContext = () => {
+    renderer.__sfPipelineAdmissions = new WeakSet();
     drawGuardGl = renderer.getContext?.() ?? null;
     drawGuardCtxRecord = drawGuardGl && typeof drawGuardGl === 'object' ? programHandleContext(drawGuardGl) : null;
   };
@@ -3326,16 +3344,6 @@ function installUnreadyDrawGuard(renderer) {
   bindContext();
   const guardNow = typeof renderer.__sfDrawGuardNow === 'function'
     ? renderer.__sfDrawGuardNow : unreadyGuardNowMs;
-  function queueDrawProgramAdmission(object, material) {
-    const data = material.userData || (material.userData = {});
-    const queue = renderer.userData && renderer.userData.spacefaceQueuePipelineAdmission;
-    if (data.__sfPipelineAdmission !== true && typeof queue === 'function') {
-      data.__sfPipelineAdmission = true;
-      Promise.resolve(queue(object)).catch(() => null)
-        .finally(() => { data.__sfPipelineAdmission = false; });
-    }
-  }
-
   // Exact-target admission uses the same context-generation ownership as presented draws.
   renderer.__sfExactProgramInvalid = (program) => programWrapperDead(drawGuardGl, program);
   renderer.__sfDeferSelectedProgram = (program, object, material) => {
@@ -3344,7 +3352,7 @@ function installUnreadyDrawGuard(renderer) {
       try { ready = program.isReady() === true; } catch (_) { ready = false; }
     }
     if (ready) return false;
-    queueDrawProgramAdmission(object, material);
+    queueDrawProgramAdmission(renderer, object, material);
     return true;
   };
   // An object already on screen may keep drawing with the last material that proved a
@@ -3643,7 +3651,7 @@ function installUnreadyDrawGuard(renderer) {
         if (deadProgram) {
           // The admission lane must select a fresh wrapper; turning this into a normal
           // fallback draw would either touch the stale handle or compile on the glass.
-          if (renderer.sfAbandonDeadProgram?.(deadProgram) === true) queueDrawProgramAdmission(object, material);
+          if (renderer.sfAbandonDeadProgram?.(deadProgram) === true) queueDrawProgramAdmission(renderer, object, material);
           return undefined;
         }
         // Prefer keeping the already-drawn body on its last proven material over refusing
@@ -3656,7 +3664,7 @@ function installUnreadyDrawGuard(renderer) {
         if (fallback && !fallbackDetached) {
           // The new material still needs its program: queue admission while the old
           // material keeps the body on screen, or the swap would never converge.
-          if (!uploadBlocked) queueDrawProgramAdmission(object, material);
+          if (!uploadBlocked) queueDrawProgramAdmission(renderer, object, material);
           const fallbackResult = inner.call(this, camera, scene, geometry, fallback, object, group);
           if (fallbackResult !== false) {
             renderer.__sfCompileFallbacks = (renderer.__sfCompileFallbacks | 0) + 1;
@@ -3675,7 +3683,7 @@ function installUnreadyDrawGuard(renderer) {
         // with last-frame's wrong material.
         renderer.__sfCompileRefusalCount = (renderer.__sfCompileRefusalCount | 0) + 1;
         if (gated) residency.noteRefusedDraw?.(object, 'program-not-linked');
-        queueDrawProgramAdmission(object, material);
+        queueDrawProgramAdmission(renderer, object, material);
       }
     }
     const result = admitExactTouchProgram
@@ -3781,40 +3789,30 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
   let unreadyProgramsPending = true;
   let unreadyProgramCount = -1;
   let unreadyProgramTail = null;
-  // Same length+tail trick as the program set, but for direct scene mounts: a never-compiled
-  // drawable mounted mid-flight (SelectionSigil-class non-admission mounts) leaves the program
-  // set untouched, so without this watch the steady-state early-return submits it and its
-  // program links inside the presented frame. A mount costs one traverse next frame; true
-  // steady state still returns before any walk.
-  let unreadySceneChildCount = -1;
-  let unreadySceneChildTail = null;
-  let lastAdmissionTarget;
-  // Mount drain list: scene.add is wrapped once so presented-frame mounts enqueue their root
-  // here; the guard then traverses only the new subtrees (O(new) per mount frame) instead of
-  // the whole scene (O(nodes) per churn frame). The length+tail watch stays as the failsafe:
-  // a changed set with an empty drain means an add path bypassed the hook → full traverse once.
-  const unreadyMountedRoots = [];
-  let mountWatchScene = null;
-  // Pending-only windows scope the unready scan to the pending subjects' subtrees and
-  // instrumented mounts; every Nth such frame still runs the full traverse as the
-  // failsafe for mounts that bypassed scene.add (bounded to N presented-frame draws
-  // for an interior never-compiled mount during a pending window).
+  // Three reports direct additions and removals, including attach() and clear().
+  // Retiring a pool member cannot make its neighbours cold. A fresh scene,
+  // device, target or unobserved child-count change still needs one full walk.
+  let lastAdmissionTarget, lastAdmissions, mountWatchScene;
+  let expectedChildren = 0;
+  const unreadyMountedRoots = new Set();
   const UNREADY_PENDING_SWEEP_FRAMES = 30;
   let unreadyPendingSweep = 0;
+  function onAdd({ child }) {
+    expectedChildren++;
+    unreadyMountedRoots.add(child);
+  }
+  function onRemove({ child }) {
+    expectedChildren--;
+    unreadyMountedRoots.delete(child);
+  }
   function ensureSceneMountWatch(scene) {
-    if (!scene || typeof scene.add !== 'function' || mountWatchScene === scene) return;
+    if (scene === mountWatchScene) return;
+    mountWatchScene?.removeEventListener?.('childadded', onAdd);
+    mountWatchScene?.removeEventListener?.('childremoved', onRemove);
     mountWatchScene = scene;
-    unreadyMountedRoots.length = 0;
-    if (scene.__sfMountWatchWrapped === true) return;
-    const originalAdd = scene.add;
-    scene.add = function sfMountWatchAdd(...objects) {
-      for (let i = 0; i < objects.length; i++) {
-        const object = objects[i];
-        if (object && object.parent !== scene) unreadyMountedRoots.push(object);
-      }
-      return originalAdd.apply(scene, objects);
-    };
-    scene.__sfMountWatchWrapped = true;
+    unreadyMountedRoots.clear();
+    scene.addEventListener?.('childadded', onAdd);
+    scene.addEventListener?.('childremoved', onRemove);
   }
   let admissionScene = null;
   let admissionTarget = null;
@@ -3844,7 +3842,9 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
   }
 
   function hideUnreadySceneDrawables(scene, target = renderer?.getRenderTarget?.() ?? null) {
-    const admissionTargetChanged = target !== lastAdmissionTarget;
+    const deviceChanged = renderer?.__sfPipelineAdmissions !== lastAdmissions;
+    lastAdmissions = renderer?.__sfPipelineAdmissions;
+    const admissionTargetChanged = target !== lastAdmissionTarget || deviceChanged || scene !== mountWatchScene;
     lastAdmissionTarget = target;
     admissionTarget = target;
     if (renderer) {
@@ -3869,10 +3869,10 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     let detachGuardSettled = true;
     if (disarmOnSettle && renderer) {
       const detachSerial = packageDetachSerialNow();
-      if (orientationHold || detachSerial !== renderer.__sfDrawGuardDetachSerial
+      if (deviceChanged || orientationHold || detachSerial !== renderer.__sfDrawGuardDetachSerial
           || renderer.__sfDrawGuardDetachPending === true) {
         rearmPresentedDrawGuard(renderer);
-        if (orientationHold || detachSerial !== renderer.__sfDrawGuardDetachScanSerial
+        if (deviceChanged || orientationHold || detachSerial !== renderer.__sfDrawGuardDetachScanSerial
             || (renderer.__sfDrawGuardDetachScanIn = Math.max(0, (renderer.__sfDrawGuardDetachScanIn || 0) - 1)) === 0) {
           renderer.__sfDrawGuardDetachScanSerial = detachSerial;
           renderer.__sfDrawGuardDetachPending = presentedDetachDrawsArmed(renderer);
@@ -3934,27 +3934,24 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     // Fold nested-mount records into the drain only when their ancestor chain reaches this
     // scene — a mount recorded for another graph or detached before the pass stays out.
     if (pendingNestedMountedRoots.length) {
-      for (const root of pendingNestedMountedRoots.splice(0, pendingNestedMountedRoots.length)) {
+      for (const root of pendingNestedMountedRoots) {
         let top = root;
         while (top && top.parent) top = top.parent;
-        if (top === scene) unreadyMountedRoots.push(root);
+        if (top === scene) unreadyMountedRoots.add(root);
       }
+      pendingNestedMountedRoots.length = 0;
     }
-    const sceneChildren = scene.children || [];
-    const sceneSetChanged = sceneChildren.length !== unreadySceneChildCount
-      || sceneChildren[sceneChildren.length - 1] !== unreadySceneChildTail;
-    const sceneMountChanged = unreadyMountedRoots.length > 0
-      || (sceneSetChanged && sceneChildren.length > unreadySceneChildCount);
+    const childCount = scene.children?.length ?? 0;
+    const sceneSetChanged = expectedChildren !== childCount;
+    expectedChildren = childCount;
     // length+tail catches every mutation: acquireProgram pushes at the tail, releaseProgram
     // swap-removes (tail moves into the gap). Same length + same tail ⇒ the set is unchanged.
     // A grew-without-drain change means a mount path bypassed scene.add — failsafe below.
-    const unchanged = unreadyProgramsPending !== true && programs.length === unreadyProgramCount
+    const unchanged = !deviceChanged && unreadyProgramsPending !== true && programs.length === unreadyProgramCount
       && programs[programs.length - 1] === unreadyProgramTail;
     unreadyProgramsPending = false;
     unreadyProgramCount = programs.length;
     unreadyProgramTail = programs[programs.length - 1] || null;
-    unreadySceneChildCount = sceneChildren.length;
-    unreadySceneChildTail = sceneChildren[sceneChildren.length - 1] || null;
     for (let i = 0; !unchanged && i < programs.length; i++) {
       const program = programs[i];
       if (!program || typeof program.isReady !== 'function') continue;
@@ -3964,7 +3961,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       if (!ready) { unreadyProgramsPending = true; break; }
     }
     if (!admissionTargetChanged && !orientationHold && detachGuardSettled && !unreadyProgramsPending && (unchanged || !pending)
-      && !sceneSetChanged && unreadyMountedRoots.length === 0) {
+      && !sceneSetChanged && unreadyMountedRoots.size === 0) {
       // Unwrap BEFORE the draw. Unwrapping on restore only meant every
       // submitted draw still ran the full readiness pass.
       if (disarmOnSettle && !pending && renderer?.__sfUnreadyDrawGuardDepth === 1 && !renderer.__sfDrawHistogramArmed) {
@@ -3978,11 +3975,9 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     unreadyHiddenMaterials.clear();
     admissionScene = scene;
     admissionPendingSubjects = pendingSubjects;
-    const drainRoots = unreadyMountedRoots.length > 0
-      ? unreadyMountedRoots.splice(0, unreadyMountedRoots.length) : null;
-    // Anything still queued was detached before this pass or covered by the full traverse —
-    // drop it so stale roots never accumulate.
-    unreadyMountedRoots.length = 0;
+    // Drain before traversal. A mount during admission belongs to the next pass.
+    const drainRoots = unreadyMountedRoots.size ? Array.from(unreadyMountedRoots) : null;
+    unreadyMountedRoots.clear();
     const pendingOnlyWindow = unreadyProgramsPending !== true
       && pendingSubjects && pendingSubjects.size > 0;
     // The pending-PROGRAM latch shares the pending-subject window's scoped
@@ -3993,7 +3988,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     // on-glass links for stamped materials in the meantime).
     const scopedPendingWindow = pendingOnlyWindow || unreadyProgramsPending === true;
     if (admissionTargetChanged || orientationHold || !detachGuardSettled
-        || (sceneSetChanged && drainRoots === null)
+        || sceneSetChanged
         || (!scopedPendingWindow && !drainRoots)) {
       // Uninstrumented growth with nothing queued, or no pending latch at all:
       // any existing drawable could hold the unready program — full traverse.
@@ -4092,29 +4087,15 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
     // the pending latch keeps it hidden until compile + residency settle. The
     // material stamp dedupes re-queues across sibling meshes and successive
     // scans while one admission is in flight.
-    if (!rec || !rec.currentProgram || !variant) {
-      const materialData = material.userData || (material.userData = {});
-      const queueAdmission = renderer && renderer.userData
-        ? renderer.userData.spacefaceQueuePipelineAdmission : null;
-      if (materialData.__sfPipelineAdmission !== true && typeof queueAdmission === 'function') {
-        materialData.__sfPipelineAdmission = true;
-        let root = object;
-        while (admissionScene && root.parent && root.parent !== admissionScene) root = root.parent;
-        // A root already latched pending has an admission in flight that will
-        // compile this subtree — queueing another would only duplicate it.
-        if (admissionPendingSubjects && admissionPendingSubjects.has(root)) {
-          materialData.__sfPipelineAdmission = false;
-        } else {
-          Promise.resolve(queueAdmission(root))
-            .catch(() => null)
-            .finally(() => { materialData.__sfPipelineAdmission = false; });
-        }
-      }
+    if (!variant || programWrapperDead(admissionGl, variant)) {
+      let root = object;
+      while (admissionScene && root.parent && root.parent !== admissionScene) root = root.parent;
+      if (!admissionPendingSubjects?.has(root)) queueDrawProgramAdmission(renderer, root, material);
       unreadyHiddenMaterials.set(material, wanted);
       hideDrawableForPass(object);
       return true;
     }
-    if (typeof variant.isReady !== 'function' || programWrapperDead(admissionGl, variant)) {
+    if (typeof variant.isReady !== 'function') {
       unreadyCheckedMaterials.set(material, wanted);
       return false;
     }
