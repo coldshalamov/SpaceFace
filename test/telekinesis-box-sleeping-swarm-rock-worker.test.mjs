@@ -16,6 +16,7 @@ import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { laneCommandSink, uninstallSimCommandSink, installSimCommandSink } from '../src/core/simLaneCommands.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { applyFeatureConfigToMaps, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 import { SURVIVAL_ARENA_INTRO_TICKS, SURVIVAL_WAVE_INTRO_TICKS } from '../src/systems/survivalRun.js';
@@ -27,7 +28,8 @@ const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scen
 const SEED = 4242;
 
 async function withSwarmRoom(run) {
-  const host = createSimHost(), main = createGameState(SEED), bus = createBus(), posts = [];
+  const stepHook = { fn: null };
+  const host = createSimHost({ onStep: (state) => stepHook.fn?.(state) }), main = createGameState(SEED), bus = createBus(), posts = [];
   let receive, lane;
   const oldDoc = globalThis.document, oldWin = globalThis.window;
   const doc = new Target(), win = new Target();
@@ -46,8 +48,10 @@ async function withSwarmRoom(run) {
       helpers: { raycastToPlane(ndc, out) { out.x = view.x + ndc.x * 500; out.z = view.z - ndc.y * 300; return out; } },
       flags: { lane: 'worker', sab: false, warnings: [] }, clockMode: 'worker-local',
       channelFactory: () => ({ onMessage(fn) { receive = fn; }, post(msg) { posts.push(msg); }, terminate(){} }) });
-    const init = posts.shift(), ready = await asWorker(() => host.init({ ...init, scenarioContract: contract }));
-    receive(structuredClone({ kind: 'ready', seq: init.seq, ...ready })); await lane.readyPromise;
+    const init = posts.shift(), lean = createLeanWorkerHarness({ init, host: host.host });
+    stepHook.fn = lean.onStep;
+    const ready = await asWorker(() => host.init({ ...init, scenarioContract: contract }));
+    receive(structuredClone({ kind: 'ready', seq: init.seq, ...ready, leanTransport: lean.ready })); await lane.readyPromise;
     const { state, runtime } = host.host;
     const simBus = host.host.bus;
     state.mode = 'flight'; main.mode = 'flight';
@@ -64,27 +68,39 @@ async function withSwarmRoom(run) {
       finally { restoreFeatureMaps(prev); }
     });
     let seq = 0;
+    let commandSequence = 0;
     const shipped = [];
     const tick = async (steps) => {
       const reply = await asWorker(() => host.tick({ kind: 'tick', tick: ++seq, steps, commands: [], generation: 0 }));
-      receive(structuredClone({ kind: 'clockTick', ...reply, clockSequence: seq }));
+      reply.commandSequence = ++commandSequence;
+      lean.publish(reply, { deliver: receive });
+      await pumpLane(lane);
     };
     // Page events go out as clock commands. `steps` is how many sim steps each one carries: 1 is
     // a paced drag (aim crawls at 0.03x, one step per presented frame here), 0 queues the commands
     // for the next step, the way several frames of a quick drag land between two slow steps.
-    // Clock acks need no reply. The lane's short batching timers get a moment to fire first.
-    const flush = async (cap = 12, steps = 1) => {
-      await new Promise((resolve) => setTimeout(resolve, 60));
+    // Clock acks need no reply. The lane's short batching timers get a moment to fire first; the
+    // frame pump can itself produce the next batch (a held edge ships on the following frame).
+    const runCommand = async (msg, steps) => {
+      const commands = Array.isArray(msg.commands) ? [...msg.commands] : [];
+      shipped.push({ steps, types: commands.map((c) => c.p?.d?.type).filter(Boolean) });
+      const reply = await asWorker(() => host.tick({ ...msg, commands, kind: 'tick', tick: ++seq, steps }));
+      reply.commandSequence = Number.isSafeInteger(msg.commandSequence) ? msg.commandSequence : ++commandSequence;
+      lean.publish(reply, { deliver: receive });
+    };
+    const drainPosts = async (steps, cap) => {
       for (let i = 0; i < cap; i++) {
         const msg = posts.shift(); if (!msg) break;
-        if (msg.kind === 'clockCommand') {
-          const commands = Array.isArray(msg.commands) ? [...msg.commands] : [];
-          shipped.push({ steps, types: commands.map((c) => c.p?.d?.type).filter(Boolean) });
-          const reply = await asWorker(() => host.tick({ ...msg, commands, kind: 'tick', tick: ++seq, steps }));
-          receive(structuredClone({ kind: 'clockTick', ...reply, clockSequence: seq, commandSequence: msg.commandSequence }));
-        }
+        if (msg.kind === 'clockCommand') await runCommand(msg, steps);
         if (posts.length === 0 && i < cap - 1) await new Promise((resolve) => setTimeout(resolve, 60));
       }
+    };
+    const flush = async (cap = 12, steps = 1) => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      await drainPosts(steps, cap);
+      await pumpLane(lane);
+      await drainPosts(steps, cap);
+      await pumpLane(lane);
     };
     // One presented frame: the lane ships held pointer motion with the frame's batch.
     const frame = async () => { lane.runner.prepareWithoutAdvance(); await flush(); };

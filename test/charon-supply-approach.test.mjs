@@ -11,6 +11,7 @@ import { createToasts, createCharonApproachToastGate } from '../src/ui/toasts.js
 import { presentReceipt } from '../src/core/receiptPresenter.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 const center = sectorLocalToGlobalForSector(activityPocketById(C.pocketId).activityAnchor.localPos, C.sectorId);
 const fields = ['loose','aboard','delivered','consumed','player','other','lost'];
 // Focused scalar/lifetime fixtures, NOT ordinary-flight or rendered acceptance.
@@ -108,14 +109,17 @@ test('microtask cancellation covers restore, sector reentry and explicit teardow
 
 async function replayFixture(t,f){
   const state={entities:new Map(),entityList:[],settings:{},meta:{seed:1},tick:0,simTime:0,accumulator:0,timeScale:0,ui:{screenStack:[]},world:{}};
-  const bus=createBus(),posts=[],shown=[];let receive;
+  const bus=createBus(),posts=[],shown=[];let deliver;
   const gate=createCharonApproachToastGate(bus,()=>state,p=>shown.push({...p,decision:admitReceipt({...p,state})}));
   bus.on('toast',p=>gate.enqueue(p));
   const lane=createSimLaneRuntime({state,helpers:{},registry:{},bus,flags:{lane:'worker',sab:false,warnings:[]},clockMode:'worker-local',
-    channelFactory:()=>({post:m=>posts.push(m),onMessage:fn=>{receive=fn;},terminate(){}})});
+    channelFactory:()=>({post:m=>posts.push(m),onMessage:fn=>{deliver=fn;},terminate(){}})});
   t.after(()=>{gate.destroy();lane.close();});
   const spawns=f.state.entityList.map(e=>({entityId:e.id,occupantGeneration:e.occupantGeneration,type:e.type,alive:e.alive,team:e.team,x:e.pos.x,z:e.pos.z,data:e.data,vitals:{hull:e.hull,hullMax:e.hullMax}}));
-  receive({kind:'ready',seq:posts[0].seq,stateTick:0,spawnInfos:spawns,domainUpdates:[]});await lane.readyPromise;
+  // The scripted worker answers on the lean transport: one ring + durable publish per reply.
+  const leanH=createLeanWorkerHarness({init:posts[0],host:{pendingEvents:[]}});
+  deliver({kind:'ready',seq:posts[0].seq,stateTick:0,spawnInfos:spawns,domainUpdates:[],leanTransport:leanH.ready});await lane.readyPromise;
+  const receive=reply=>{reply.commandSequence=0;leanH.publish(reply,{deliver});pumpLane(lane);};
   return {state,bus,shown,receive,spawns};
 }
 
@@ -191,7 +195,7 @@ test('actual toast presenter surfaces the canonical cue after replay, preserves 
   const f=fixture(),payload=approach(f),main=await replayFixture(t,f),dom=domFixture();
   const ui=createToasts({state:main.state,bus:main.bus});
   t.after(()=>{ui.destroy();dom.restore();});
-  dom.root.isConnected=false;dom.hud.children=[]; // Real createHud first-frame detach shape.
+  dom.root.isConnected=false;dom.root.parentNode=null;dom.hud.children=[]; // Real createHud first-frame detach shape: innerHTML="" leaves the feed parentless, which is what ensureConnected (src/ui/toasts.js:119-121) re-appends.
   const send=(events=[{t:'toast',p:projectBridgeEvent('toast',payload).flat,m:'flight',es:1}])=>main.receive({kind:'clockTick',stateTick:120,simTime:2,spawnInfos:main.spawns,
     domainUpdates:[{segs:['mode'],v:'flight'},{segs:['simTime'],v:2},{segs:['playerId'],v:1},{segs:['world','currentSectorId'],v:C.sectorId},{segs:['ui','docked'],v:false}],events});
   send();await flush();assert.equal(dom.live.textContent,payload.text);assert.ok(dom.hud.children.includes(dom.root),'existing first-use feed repair still runs');
