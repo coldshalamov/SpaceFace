@@ -335,6 +335,8 @@ export class AICoreBrain {
     this.thinkSlot = 0;
     this.pilotSlot = 0;
     this.flightHeads = [];
+    this.screens = new Map();
+    this.brokenScreens = new WeakMap();
     this.flightCrossings = [];
     this.hazardSlot = 0;
     this.cap = 0;
@@ -368,6 +370,8 @@ export class AICoreBrain {
 
   reset() {
     this.records.clear();
+    this.screens.clear();
+    this.brokenScreens = new WeakMap();
     this.units.length = this.dodgers.length = 0;
     this.stackShips.length = 0;
     this.localCast?.reset();
@@ -446,13 +450,14 @@ export class AICoreBrain {
       for (const [id, rec] of this.records) if (rec.seen !== tick) this._release(id, rec, state);
     }
     this.flightHeads.length = 0;
+    if (units.length) this._snapshot(ships, units, playerLive ? player : null);
+    if (this.screens.size) this._updateScreens(ctx, playerLive ? player : null, tick, cast.gripped);
     if (!units.length) {
       this.dodgers.length = 0;
       this.lastStats.units = this.lastStats.thinks = this.lastStats.hazardQueries = this.lastStats.sensorRows = 0;
       return 0;
     }
     this.ctx = ctx;
-    this._snapshot(ships, units, playerLive ? player : null);
     if (!sorted) units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     if (this.maxDodgeRadius >= 0) this._projectBodies(state);
     if (doctrineRows.length) sampleDoctrineRows(doctrineRows, this.sensorIds, this.records, ctx, tick);
@@ -879,15 +884,20 @@ export class AICoreBrain {
     if (decide && !arch.useDoctrine && fleeing && rec.phase === PACK_PHASE.APPROACH) {
       this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
     }
+    const zealot = arch.anchorToFlight === 'centroid' && e.data.runCohort === 'survival';
+    const formation = zealot && this.screens.get(rec.wing);
+    const peel = zealot && rec.peel?.until > tick ? rec.peel : null;
+    const waiting = formation?.second === rec && formation.wait;
     if (decide && !arch.useDoctrine) switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
-        const armed = !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
+        const armed = !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil && dist <= arch.ingressWU;
         // Retry is deferred ONLY when an authorization attempt was actually made and denied:
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
         // every think, so a wasp denied once inside its no-fire response window never attacks.
         if (armed && tick >= rec.authRetryAt && this._authorized(state, rec, player, tick)) {
           // The first spark is the pilot's cue to sidestep. A Dart never refreshes that fix.
           if (dart) lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, 0, 0);
+          if (zealot && !formation) this._deployScreen(rec, player);
           this._beginWindup(ctx, rec, tick, player);
         } else if (armed && tick >= rec.authRetryAt) {
           rec.authRetryAt = tick + AUTH_RETRY_TICKS;
@@ -961,6 +971,10 @@ export class AICoreBrain {
     // The screen moves with the same ward its interception policy protects.
     // Once the capital dies it can rally to a survivor or fight alone.
     let screen = null;
+    if (zealot && !fleeing && !panicked && !searching) {
+      screen = rec.screenPost || peel || waiting;
+      if (!screen && formation?.wait && formation.first === rec) screen = formation.through;
+    }
     if (arch.anchorToFlight === 'ward' && !fleeing && !panicked && !searching && !hunting) {
       if (decide || !rec.ward?.alive || state.entities.get(rec.ward.id) !== rec.ward) {
         rec.ward = resolvePdCharge(e, state, rec.frame);
@@ -1211,8 +1225,8 @@ export class AICoreBrain {
     // Feed the player's drift into the slot chase so a held ring holds while the player moves.
     let vdx = dx * speed; let vdz = dz * speed;
     if (screen && !routed) {
-      vdx += rec.ward.vel?.x || 0;
-      vdz += rec.ward.vel?.z || 0;
+      vdx += rec.ward?.vel?.x || 0;
+      vdz += rec.ward?.vel?.z || 0;
     } else if (holdsPost && doctrine?.aimCommit && !routed && tick >= rec.dodgeUntil) {
       // The muzzle settles on its announced line. A thrown body can still force a dodge.
       vdx = 0; vdz = 0;
@@ -1333,6 +1347,82 @@ export class AICoreBrain {
     return !!(verdict && verdict.ok);
   }
 
+  // One local formation per gate. Pick two neighbours once, from the same
+  // snapshot as separation. A turn by the pilot cannot rotate a deployed post.
+  _deployScreen(rec, player) {
+    if (rec.flight < 0 || this.screens.has(rec.wing) || this.brokenScreens.get(rec.entity) === rec.generation
+        && this.brokenScreens.has(rec.entity)) return;
+    const i = rec.flight * 5, s = this.flightSum;
+    if (s[i + 4] < 3) return;
+    const dx = player.pos.x - s[i], dz = player.pos.z - s[i + 1];
+    const len = Math.hypot(dx, dz) || 1;
+    const fx = dx / len, fz = dz / len;
+    let low = 0, high = 0, first, second, near = Infinity, next = Infinity;
+    const origin = rec.entity.pos;
+    for (let r = this.flightHeads[rec.flight]; r; r = r.nextPeer) {
+      if (r === rec) continue;
+      const p = r.entity.pos;
+      const side = (p.z - s[i + 1]) * fx - (p.x - s[i]) * fz;
+      low = Math.min(low, side);
+      high = Math.max(high, side);
+      if (r.arch !== rec.arch || r.phase !== PACK_PHASE.APPROACH || r.peel?.until > rec.seen) continue;
+      const d = (p.x - origin.x) ** 2 + (p.z - origin.z) ** 2;
+      if (d > 260 ** 2) continue;
+      if (d < near) { second = first; next = near; first = r; near = d; }
+      else if (d < next) { second = r; next = d; }
+    }
+    if (!second) return;
+    const flank = high === -low ? rec.side : high < -low ? 1 : -1;
+    const nx = -fz * flank, nz = fx * flank;
+    const x = s[i] + fx * 22 + nx * 48, z = s[i + 1] + fz * 22 + nz * 48;
+    if ((x - origin.x) ** 2 + (z - origin.z) ** 2 > 150 ** 2) return;
+    const post = { x, z, nx, nz };
+    // Two staggered runs through the outside shoulder. The second is free
+    // as soon as the lead crosses the plane, breaks off or leaves the cast.
+    const screen = { anchor: rec, post, first, second, fx, fz,
+      through: { x: x + fx * 72 + nx * 48, z: z + fz * 72 + nz * 48 },
+      wait: { x: x - fx * 85 + nx * 56, z: z - fz * 85 + nz * 56 } };
+    this.screens.set(rec.wing, screen);
+    rec.screenPost = post;
+  }
+
+  _updateScreens(ctx, player, tick, gripped) {
+    for (const [wing, screen] of this.screens) {
+      const { anchor, first, second, post, fx, fz } = screen;
+      const lost = this.records.get(anchor.id) !== anchor;
+      const broken = lost && (anchor.entity.alive === false || gripped === anchor.entity
+        || anchor.entity.occupantGeneration !== anchor.generation);
+      if (lost || !player || anchor.wing !== wing || this.flightSum[anchor.flight * 5 + 4] < 2
+          || (anchor.phase !== PACK_PHASE.WINDUP && anchor.phase !== PACK_PHASE.STRIKE)) {
+        if (broken) {
+          this.brokenScreens.set(anchor.entity, anchor.generation);
+          for (const escort of [first, second]) {
+            if (this.records.get(escort.id) !== escort || escort.wing !== wing || escort.phase !== PACK_PHASE.APPROACH) continue;
+            const side = escort === first ? 108 : -108;
+            escort.peel = { x: post.x - fx * 65 + post.nx * side, z: post.z - fz * 65 + post.nz * side,
+              until: tick + Math.floor(escort.arch.recoverTicks / 2) };
+          }
+        }
+        this._endScreen(ctx, wing, screen, tick, player, broken);
+      } else if (screen.wait) {
+        const p = first.entity.pos;
+        if (this.records.get(first.id) !== first || first.wing !== wing || first.phase === PACK_PHASE.RECOVER
+            || (p.x - post.x) * fx + (p.z - post.z) * fz >= 0) screen.wait = null;
+      }
+    }
+  }
+
+  _endScreen(ctx, wing, screen, tick, player, broken) {
+    const { anchor, post } = screen;
+    this.screens.delete(wing);
+    anchor.screenPost = null;
+    ctx.bus?.emit('ai:doctrinePhase', {
+      entityId: anchor.id, sourceGeneration: anchor.generation, targetId: player?.id,
+      doctrineId: anchor.arch.doctrineId, phase: broken ? 'screen_broken' : 'screen_release',
+      tick, fireWindow: false, screenPost: post,
+    });
+  }
+
   _beginWindup(ctx, rec, tick, player) {
     this._setPhase(ctx, rec, PACK_PHASE.WINDUP, tick, player);
     announcePackWindup(ctx.bus, rec, tick, player);
@@ -1340,6 +1430,9 @@ export class AICoreBrain {
 
   _setPhase(ctx, rec, phase, tick, player) {
     if (rec.phase === phase) return;
+    if (rec.screenPost && phase === PACK_PHASE.RECOVER) {
+      this._endScreen(ctx, rec.wing, this.screens.get(rec.wing), tick, player, false);
+    }
     if (rec.pass && (phase === PACK_PHASE.RECOVER || phase === PACK_PHASE.APPROACH)) {
       rec.pass.slot = -1;
       rec.pass.exitSide = 0;

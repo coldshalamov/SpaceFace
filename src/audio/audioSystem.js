@@ -3524,6 +3524,7 @@ export const audio = {
     bus.on('dock:undocked', () => this._onUndocked());
     // Existing encounter/doctrine seams drive presentation pressure only; audio never writes AI.
     bus.on('ai:telegraph', (p) => this._onDoctrineTelegraphAudio(p), { committedPresentation: true });
+    bus.on('ai:doctrinePhase', (p) => this._onCutoffScreenAudio(p), { committedPresentation: true });
     bus.on('encounter:telegraph', (p) => this._onEncounterTelegraphAudio(p));
     bus.on('encounter:resolved', (p) => this._onEncounterResolvedAudio(p));
     // Jump/cruise one-shots are owned by the normalized presentation lane below. Do not subscribe
@@ -6018,6 +6019,25 @@ export const audio = {
     }
   },
 
+  _onCutoffScreenAudio(p) {
+    if (!p?.screenPost || p.targetId !== this.state.playerId) return;
+    const rt = this.rt;
+    const posts = rt._screenNotes ||= new Map();
+    const key = 'choir:' + p.entityId + ':' + p.sourceGeneration;
+    if (p.phase === 'screen_hold') {
+      if (this.state.tick >= p.tick + 120 || posts.has(key)) return;
+      posts.set(key, p.tick + 120);
+      this.setSustainedLoop(key, { recipeId: 'sfx_field_loop_well', position: p.screenPost,
+        busName: 'combat', gain: 0.32, rate: 2.5 });
+    } else if (posts.delete(key)) {
+      const loop = rt.loops?.['sustained_' + key];
+      if (p.phase === 'screen_broken') {
+        if (loop) this._dropLoopVoice(loop);
+        this.play('sfx_field_deploy_well', { position: p.screenPost, rate: 1.7, gain: 0.62 });
+      } else this.setSustainedLoop(key, null);
+    }
+  },
+
   _onDoctrineTelegraphAudio(p) {
     // The Reaver pack call is unmistakable by law (W1): one ascending horn per caller per lead
     // window, ahead of the doctrine-signature gate (pack callers carry no doctrine signature row).
@@ -8229,6 +8249,7 @@ export const audio = {
     rt._combatFeedbackAdmit = null;
     rt._packCallHorned?.clear();
     rt._waspPasses?.clear();
+    rt._screenNotes?.clear();
     rt._shieldRestored = false;
     this._releaseMixVoice('_shieldRestoreVoice');
     this._releaseLineVoices();
@@ -10883,6 +10904,12 @@ export const audio = {
   _frame() {
     const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || rt._lifecycleSuspended || ctx.state !== 'running') return;
+    if (!rt._paused && rt._screenNotes?.size) {
+      for (const [key, end] of rt._screenNotes) if (this.state.tick >= end) {
+        this.setSustainedLoop(key, null);
+        rt._screenNotes.delete(key);
+      }
+    }
     if (!rt._paused && rt._waspPasses?.size) this._drainWaspPasses();
     this._stepWantedSearchAudio();
     // DEMO-ADV-2: a payoff held by the opening's throw lesson replays here the frame it lands.

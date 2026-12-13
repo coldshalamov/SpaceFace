@@ -458,3 +458,77 @@ test('sensor slots distribute the heavy wing, while steering and hit reactions s
     assert.ok(lead.req.brake, 'braces against a returned rock even off its sensing slot');
   } finally { sim.dispose(); }
 });
+
+function choir() {
+  const f = flight(Array(4).fill('choir_zealot'));
+  for (const [i, e] of f.wing.entries()) e.pos.z = [-60, -20, -5, 85][i];
+  const phases = [];
+  f.bus.on('ai:doctrinePhase', p => { if (p.screenPost) phases.push(p); });
+  for (let i = 0; i < 160 && !phases.length; i++) f.step();
+  assert.equal(phases[0]?.phase, 'screen_hold');
+  const screen = f.brain.screens.get('gate');
+  assert.equal(phases[0].entityId, screen.anchor.id);
+  assert.ok(screen.post.nz < 0, 'the wing extends further to +z, leaving -z exposed');
+  return { ...f, ...screen, phases };
+}
+
+test('the Choir guards one bank through a reversal and releases the second pass on crossing', () => {
+  const { brain, pilot, step, post, phases, first, second, anchor } = choir();
+  const before = { ...post };
+  assert.equal(second.phase, PACK_PHASE.APPROACH);
+  pilot.pos.z = 150;
+  step();
+  assert.deepEqual(anchor.screenPost, before);
+  first.entity.pos.x = post.x - 5;
+  step();
+  assert.equal(brain.screens.get('gate').wait, null);
+  for (let i = 0; i < 140 && phases.length < 2; i++) step();
+  assert.equal(phases[1]?.phase, 'screen_release');
+  assert.equal(anchor.screenPost, null);
+  assert.equal(second.phase !== PACK_PHASE.APPROACH, true);
+});
+
+for (const cause of ['grab', 'death']) test('Choir breaks once on ' + cause + ' and committed escorts finish', () => {
+  const { state, step, phases, first, second, anchor, brain } = choir();
+  const committed = first.phase !== PACK_PHASE.APPROACH;
+  if (cause === 'death') anchor.entity.alive = false;
+  else {
+    state.player = { tether: { active: true, attachmentId: 4 } };
+    state.combat = { attachments: { byId: { 4: { id: 4, ownerId: state.playerId, state: 'active',
+      targetId: anchor.id, targetGeneration: anchor.generation } } } };
+  }
+  step();
+  assert.equal(phases[1]?.phase, 'screen_broken');
+  assert.equal(brain.has(anchor.id), false);
+  if (committed) assert.equal(first.peel, undefined);
+  else assert.ok(first.peel.z < second.peel.z);
+  assert.ok(second.peel.until > state.tick);
+  for (let i = 0; i < 55; i++) step();
+  assert.equal(phases.filter(p => p.phase === 'screen_broken').length, 1);
+  assert.ok(state.tick >= second.peel.until);
+});
+
+test('the live post draws only its outer shoulder, then loses every stroke immediately on grab', async () => {
+  const { Scene } = await import('three');
+  const { PowerFx } = await import('../src/render/vfx/kit/powerFx.js');
+  const { createDoctrineTellMethods } = await import('../src/render/vfx/doctrineTellVfx.js');
+  const { state, bus, phases, step, anchor, post } = choir();
+  const fx = new PowerFx(new Scene());
+  const presenter = { state, _powerFx: fx, ...createDoctrineTellMethods({}) };
+  bus.on('ai:doctrinePhase', p => presenter._onDoctrineTellPhase(p));
+  presenter._onDoctrineTellPhase(phases[0]);
+  fx.update(1 / 60, state);
+  const shells = fx.shells;
+  assert.equal(shells.held.size, 3);
+  for (const i of shells.held.values()) {
+    const start = shells.arrays[3][4 * i + 1], span = shells.arrays[3][4 * i + 2];
+    for (const a of [start, start + span]) assert.ok(Math.cos(a) * post.nx + Math.sin(a) * post.nz > 0);
+  }
+  state.player = { tether: { active: true, attachmentId: 4 } };
+  state.combat = { attachments: { byId: { 4: { id: 4, ownerId: state.playerId, state: 'active',
+    targetId: anchor.id, targetGeneration: anchor.generation } } } };
+  step();
+  assert.equal(shells.held.size, 0);
+  assert.equal(shells.arrays[2][3], 0);
+  fx.dispose();
+});

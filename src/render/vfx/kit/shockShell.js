@@ -203,17 +203,24 @@ export class ShockShell {
     s.life = 1e6;
     const o = i * 4;
     const [A, B, C, D] = this.arrays;
-    if (A[o] !== s.x || A[o + 2] !== s.z || B[o + 1] !== s.to || C[o + 3] !== s.alpha || A[o + 3] !== s.birth
+    if (A[o] !== Math.fround(s.x) || A[o + 2] !== Math.fround(s.z) || B[o + 1] !== Math.fround(s.to)
+      || C[o + 3] !== Math.fround(s.alpha) || A[o + 3] !== Math.fround(s.birth)
       || D[o + 1] !== Math.fround(s.arcStart) || D[o + 2] !== Math.fround(s.arcSpan)) this._write(i, s);
     return i;
   }
 
   /** Retire a held line with a short fade (writes a life that ends 0.25 s from now). */
-  release(key) {
+  release(key, immediate = false) {
     const i = this.held.get(key);
     if (i == null) return;
     this.held.delete(key);
     const o = i * 4;
+    if (immediate) {
+      this.arrays[2][o + 3] = 0;
+      this.end[i] = -Infinity;
+      this.dirty = true;
+      return;
+    }
     const birth = this.arrays[0][o + 3];
     this.arrays[1][o + 2] = Math.max(0.3, this.time - birth + 0.25);
     this.end[i] = this.time + 0.25;

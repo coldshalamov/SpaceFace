@@ -663,6 +663,50 @@ export class PowerFx {
     if (tell?.exact && doctrineDangerTellEnds(tell.exact, event)) this.tells.delete(key);
   }
 
+  // Three held arcs, all in the existing shell draw. Leave a gap between
+  // strokes even at reduced motion so this can't read as a shield.
+  screenPhase(p, state) {
+    const { entityId: id, sourceGeneration, screenPost: post } = p;
+    if (!post || id == null || p.targetId !== state.playerId) return;
+    const posts = this._screenPosts ||= new Map();
+    const prior = posts.get(id);
+    if (p.phase === 'screen_hold') {
+      if (state.tick >= p.tick + 120 || (!prior && posts.size >= 8)) return;
+      posts.set(id, { ...post, sourceGeneration, angle: Math.atan2(post.nz, post.nx),
+        keys: prior?.keys || [0, 1, 2].map(i => 'choir:' + id + ':' + i), end: p.tick + 120 });
+    } else if (prior && prior.sourceGeneration === sourceGeneration) {
+      if (p.phase === 'screen_broken') this._cutScreen(id, prior);
+      else if (p.phase === 'screen_release') prior.end = p.tick;
+    }
+  }
+
+  _cutScreen(id, post) {
+    for (const key of post.keys) this.shells.release(key, true);
+    this._screenPosts.delete(id);
+  }
+
+  _sustainScreenPosts(state) {
+    if (!this._screenPosts?.size) return;
+    for (const [id, post] of this._screenPosts) {
+      const e = state.entities.get(id);
+      const scale = 1 - Math.max(0, state.tick - post.end) / 10;
+      if (!e || e.alive === false || e.occupantGeneration !== post.sourceGeneration || scale <= 0) {
+        this._cutScreen(id, post);
+        continue;
+      }
+      const local = this._toLocal(post.x, post.z);
+      const s = this.s;
+      s.x = local.x; s.y = 1.2; s.z = local.z;
+      s.from = s.to = 28; s.halfWidth = 2.2;
+      s.r = 3; s.g = 1.15; s.b = 0.65; s.alpha = 0.9 * scale;
+      s.seed = 0; s.arcSpan = 0.59 * scale;
+      for (let i = 0; i < 3; i++) {
+        s.arcStart = post.angle + (i - 1) * 0.82 * scale - s.arcSpan / 2;
+        this.shells.hold(post.keys[i], s);
+      }
+    }
+  }
+
   _sustainTells(state) {
     const tells = this.tells;
     if (!tells || !tells.size) return;
@@ -977,6 +1021,7 @@ export class PowerFx {
     }
     this.echoes.clear();
     this.wells.clear();
+    this._screenPosts?.clear();
     this.tells?.clear();
     this.trails.clear();
     this.castFields.clear();
@@ -1048,6 +1093,7 @@ export class PowerFx {
       this._mortarPops.length = w;
     }
     this._sustainTells(state);
+    this._sustainScreenPosts(state);
     this._bodyTrails(state);
     this._sustainStakes(state);
     this._sustainPlow(state);

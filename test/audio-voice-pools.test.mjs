@@ -759,3 +759,22 @@ test('material reactions use the unlocked combat mixer, respect mute and share t
     audio.destroy();
   }
 });
+
+test('the screen note belongs to a single guard life and breaks once, even with a second post held', () => {
+  const { state, bus, rt } = boot('low');
+  const cue = (entityId, phase, sourceGeneration = 1) => bus.emit('ai:doctrinePhase', {
+    entityId, sourceGeneration, targetId: state.playerId, phase, tick: state.tick,
+    doctrineId: 'escort_screen', screenPost: { x: 50, z: 0, nx: 0, nz: 1 },
+  });
+  cue(7, 'screen_hold');
+  cue(8, 'screen_hold');
+  cue(7, 'screen_broken', 2);
+  assert.equal(rt.loopVoices.filter(v => v.recipeId === 'sfx_field_loop_well').length, 2);
+  cue(7, 'screen_broken');
+  cue(7, 'screen_broken');
+  assert.equal(rt.loopVoices.filter(v => v.recipeId === 'sfx_field_loop_well').length, 1);
+  assert.equal(rt.voices.filter(v => v.recipeId === 'sfx_field_deploy_well').length, 1);
+  cue(8, 'screen_release');
+  assert.equal(rt._screenNotes.size, 0);
+  assert.ok(!Object.keys(rt.loops).some(key => key.startsWith('sustained_choir:')));
+});

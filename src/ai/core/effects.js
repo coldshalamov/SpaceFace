@@ -242,6 +242,7 @@ export function announcePackPhase(bus, rec, tick, player, doctrineId, name, stri
   const arch = rec.arch;
   bus.emit('ai:doctrinePhase', {
     entityId: rec.id,
+    ...(strike && rec.screenPost && { screenPost: rec.screenPost, sourceGeneration: rec.generation }),
     ...(rec.pass && { waspWing: rec.wing ?? rec.id, sourceGeneration: rec.generation }),
     targetId: player ? player.id : null,
     doctrineId,

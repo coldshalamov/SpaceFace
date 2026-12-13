@@ -48,6 +48,9 @@ export function createDoctrineTellMethods({
     },
 
     _onDoctrineTellPhase(p) {
+      // Screen-post hold (backbeat choir): only events carrying screenPost reach PowerFx;
+      // wind-up phases never do. Fall through afterwards so any danger-tell end still cleans up.
+      if (p?.screenPost) this._powerFx?.screenPhase?.(p, this.state);
       if (p?.waspWing != null) return this._powerFx?.endDoctrineTell(p);
       if (!isDoctrineDangerTellEnd(p, this.state?.playerId)) return;
       this._powerFx?.endDoctrineTell(p);
