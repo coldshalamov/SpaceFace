@@ -62,6 +62,23 @@ test('crowded sensor batches share dressing admission and retain exact per-obser
   assert.deepEqual(batched(), expected);
   assert.equal(reads, readsForOne, 'six observers perform one physical admission and radius read');
 
+  // A second, disjoint wing sees the same solid after it moves. A solid
+  // beyond both wings costs one bounds check per wing, regardless of size.
+  const far = insertDressingRow(state, { ...structuredClone(captured), id: 91032,
+    homeSectorId: state.world.currentSectorId, pos: { x: x + 5000, z } });
+  const seesFar = ids => {
+    const frames = sensors.liveFramesFor(ids, state.tick, { ephemeral: true });
+    return ids.map(id => frames.get(id).contacts.some(c => c.id === far.id));
+  };
+  assert.deepEqual(seesFar(ids), [false, false, false, false, false, true]);
+  let farReads = 0;
+  Object.defineProperty(far.pos, 'x', { configurable: true, get() { farReads++; return x + 60000; } });
+  assert.deepEqual(seesFar(ids), ids.map(() => false));
+  const before = farReads;
+  seesFar([...ids, ...ids]);
+  assert.ok(before > 0 && farReads === 2 * before, 'more observers share the same two spatial queries');
+  dropDressingRow(state, far.id);
+
   const mark = markPhysicsBodyNativeFailure(row, sim);
   assert.deepEqual(batched(), ids.map(() => []), 'same-tick native failure removes the obstacle');
   clearPhysicsBodyNativeFailure(row, sim, mark);

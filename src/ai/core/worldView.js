@@ -20,9 +20,9 @@ export function namedFrameFor(sensors, id, tick) {
 export function sensorRow() {
   const candidates = [];
   return {
-    candidates, contacts: [], contactRecords: [], tetherContacts: [],
+    candidates, contacts: [], contactRecords: [],
     frame: { revision: 0 }, dressingBatch: null,
-    request: { id: null, x: 0, z: 0, r: 0, horizon: 0, out: candidates },
+    request: { id: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
     requestActive: false, sensorFraction: 1,
   };
 }
@@ -38,11 +38,14 @@ class SensorWing {
     this.kind = [];
     this.base = [];
     this.indices = [];
+    this.center = null;
+    this.obstacles = [];
     this.reach = 0;
   }
 
   clear() {
-    this.indices.length = this.kind.length = this.base.length = 0;
+    this.indices.length = this.kind.length = this.base.length = this.obstacles.length = 0;
+    this.center = null;
     this.reach = 0;
   }
 }
@@ -53,7 +56,7 @@ export class SensorRows {
     this.requests = [];
     this.entries = [];
     this.count = 0;
-    this.dressing = { rows: [], radii: [], ready: false, first: null,
+    this.dressing = { rows: [], radii: [], ready: false, tetherEnds: [],
       left: new SensorWing(), right: new SensorWing(), activeCloaks: [], localFades: false, dirty: false };
   }
 
@@ -62,7 +65,7 @@ export class SensorRows {
     while (this.entries.length < count) this.entries.push(sensorRow());
     for (let i = count; i < this.count; i++) {
       const row = this.entries[i];
-      row.contacts.length = row.tetherContacts.length = 0;
+      row.contacts.length = 0;
       row.frame.self = null;
       row.frame.events = null;
     }
@@ -80,13 +83,14 @@ export class SensorRows {
       const shared = entry.request.out;
       if (shared.length && !Object.isFrozen(shared)) shared.length = 0;
       entry.request.out = entry.candidates;
+      entry.request.wing = null;
       entry.candidates.length = 0;
       entry.requestActive = false;
     }
     this.requests.length = 0;
     const batch = this.dressing;
     batch.ready = false;
-    batch.first = null;
+    batch.tetherEnds.length = 0;
     batch.rows.length = batch.radii.length = batch.activeCloaks.length = 0;
     batch.left.clear();
     batch.right.clear();

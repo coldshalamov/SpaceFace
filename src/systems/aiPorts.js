@@ -428,33 +428,12 @@ export const aiPorts = {
     // Range and confidence come from the same observer damage sample for this frame.
     const confidenceScale = 0.55 + sensorFraction * 0.45;
     const attachmentIndex = this._attachmentIndex();
-    const contacts = entityContacts(
-      state,
-      entity,
-      range,
-      confidenceScale,
-      attachmentIndex,
-      freeze,
-      this._sensorCandidateScratch,
-      row?.contacts,
-      this,
-      prepared ? row.request.out : null,
-      row?.contactRecords,
-      row?.dressingBatch,
-      hazardRange,
-    );
-    const tetherContacts = attachmentContacts(
-      state,
-      entity,
-      range,
-      confidenceScale,
-      attachmentIndex.all,
-      freeze,
-      row?.tetherContacts,
-    );
-    for (const contact of tetherContacts) contacts.push(contact);
+    const contacts = entityContacts(state, entity, range, confidenceScale, attachmentIndex,
+      freeze, this, row, hazardRange);
+    appendAttachmentContacts(state, entity, range, confidenceScale, attachmentIndex.all,
+      freeze, contacts, row?.dressingBatch);
     appendWellObstacles(state, entity, hazardRange, contacts, freeze);
-    appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze, row?.dressingBatch);
+    appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze, row);
     if (row === this._namedSensor) {
       // Match the public frame's stable observation order without constructing
       // a second frozen copy, pilot loadout, capabilities or recent events.
@@ -522,7 +501,6 @@ export const aiPorts = {
         if (requests.length) {
           if (querySensorBatch(state, requests, dressing)) this._diag.sensorSplits = (this._diag.sensorSplits | 0) + 1;
           this._diag.sensorBatches++;
-          dressing.first = requests[0].out;
         }
       }
       for (let i = 0; i < ids.length; i++) {
@@ -1412,11 +1390,13 @@ function invalidateSensorBatch(batch) {
   batch.right.clear();
 }
 
-function entityContacts(state, self, range, confidenceScale, attachmentIndex, freeze, candidateScratch, outScratch, cacheOwner, candidateOverride, contactRecords, dressingBatch, hazardRange) {
-  const out = outScratch || [];
+function entityContacts(state, self, range, confidenceScale, attachmentIndex, freeze, cacheOwner, row, hazardRange) {
+  const out = row?.contacts || [];
   out.length = 0;
-  const records = Array.isArray(contactRecords) ? contactRecords : null;
-  const candidates = candidateOverride || nearbyEntities(state, self, range, candidateScratch);
+  const records = row?.contactRecords;
+  const dressingBatch = row?.dressingBatch;
+  let wing = dressingBatch && !dressingBatch.dirty ? row.request.wing : null;
+  const candidates = wing ? row.request.out : nearbyEntities(state, self, range, cacheOwner._sensorCandidateScratch);
   const rangeSq = range * range;
   // Massline cloak (Wave M2 §4.2, flag massline2.cloak — OFF headless): a cloaked ship OUTSIDE
   // its live detection radius is never made a fresh contact, so the tactical stack genuinely
@@ -1433,8 +1413,6 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // A wing shares contact classification. Range, cloak, allegiance and memory
   // remain observer-specific. A synchronous fade listener can change a body's
   // role, so invalidate both groups before processing any more contacts.
-  let wing = candidateOverride && dressingBatch && !dressingBatch.dirty
-    ? (candidates === dressingBatch.first ? dressingBatch.left : dressingBatch.right) : null;
   // Smaller sectors originally delivered ghosts outside each observer's
   // padded footprint at the tail, in track order. Keep their old slots.
   const fadeRadius = wing && dressingBatch.localFades ? paddedSensorRadius(state, range) : Infinity;
@@ -1680,7 +1658,16 @@ const COLD_DRESSING_CONTACT_CACHE = new WeakMap();
 
 // Cold fixed dressing is not a combat target or entity-index member. Add only its
 // physical footprint to navigation, keeping threat, cloak and target selection unchanged.
-function appendDressingObstacles(state, observer, range, contacts, attachmentIndex, freeze, batch = null) {
+function admitWingObstacle(wing, row, radius, index) {
+  if (!wing.center || !(radius > 0)) return;
+  const dx = row.pos.x - wing.center.x, dz = row.pos.z - wing.center.z;
+  const reach = wing.reach + radius + 1e-6;
+  if (dx * dx + dz * dz <= reach * reach) wing.obstacles.push(index);
+}
+
+function appendDressingObstacles(state, observer, range, contacts, attachmentIndex, freeze, sensor) {
+  const batch = sensor?.dressingBatch;
+  const wing = batch && !batch.dirty ? sensor.request.wing : null;
   let rows = batch?.rows;
   if (!batch || !batch.ready) {
     const admitted = currentSolidDressingRows(state);
@@ -1690,7 +1677,13 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
       for (let index = 0; index < admitted.length; index++) {
         const row = admitted[index];
         rows[index] = row;
-        batch.radii[index] = physicalObstacleRadius(row);
+        const radius = batch.radii[index] = physicalObstacleRadius(row);
+        // The wing bound contains each observer's hazard horizon. Preserve
+        // source order and still test the exact circle at the observer.
+        if (wing) {
+          admitWingObstacle(batch.left, row, radius, index);
+          admitWingObstacle(batch.right, row, radius, index);
+        }
       }
       batch.ready = true;
     } else rows = admitted;
@@ -1700,7 +1693,10 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
   const obsZ = observer.pos.z;
   const obsId = observer.id;
   const hasAttachments = !!(attachmentIndex && attachmentIndex.byEntity && attachmentIndex.byEntity.size > 0);
-  for (let ri = 0; ri < rows.length; ri++) {
+  const nearby = wing?.obstacles;
+  const count = nearby ? nearby.length : rows.length;
+  for (let i = 0; i < count; i++) {
+    const ri = nearby ? nearby[i] : i;
     const row = rows[ri];
     if (!row || row.id === obsId) continue;
     const radius = batch ? batch.radii[ri] : physicalObstacleRadius(row);
@@ -1788,15 +1784,16 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
   return writeOperationalBands(contact, state, other, tethered, disabled);
 }
 
-function attachmentContacts(state, self, range, confidenceScale, activeAttachments = null, freeze = Object.freeze, outScratch = null) {
-  const out = outScratch || [];
-  out.length = 0;
-  const attachments = activeAttachments || Object.values(state.combat && state.combat.attachments && state.combat.attachments.byId || {})
-    .filter((attachment) => attachment && attachment.state === 'active')
-    .sort((a, b) => compareText(String(a.id), String(b.id)));
-  for (const attachment of attachments) {
-    const owner = getEntity(state, attachment.ownerId);
-    const target = getEntity(state, attachment.targetId);
+function appendAttachmentContacts(state, self, range, confidenceScale, attachments, freeze, out, batch) {
+  if (!attachments.length) return;
+  const ends = batch && !batch.dirty ? batch.tetherEnds : null;
+  if (ends && !ends.length) {
+    for (const edge of attachments) ends.push(getEntity(state, edge.ownerId), getEntity(state, edge.targetId));
+  }
+  for (let i = 0; i < attachments.length; i++) {
+    const attachment = attachments[i];
+    const owner = ends ? ends[2 * i] : getEntity(state, attachment.ownerId);
+    const target = ends ? ends[2 * i + 1] : getEntity(state, attachment.targetId);
     if (!owner || !target) continue;
     const pos = midpoint(owner.pos, target.pos);
     const distance = distance2(self.pos, pos);
@@ -1836,7 +1833,6 @@ function attachmentContacts(state, self, range, confidenceScale, activeAttachmen
       tags: tetherTags(ownedBySelf, attachment, owner, target),
     });
   }
-  return out;
 }
 
 function tetherTags(ownedBySelf, attachment, owner, target) {
@@ -2082,7 +2078,11 @@ function gatherWing(state, batch, wing, union, center, requests, start, end) {
     const dx = ship.pos.x - union.x, dz = ship.pos.z - union.z;
     reconcileCloakCandidate(bodies, ship, dx * dx + dz * dz <= union.radius * union.radius);
   }
-  for (let i = start; i < end; i++) requests[i].out = bodies;
+  wing.center = center;
+  for (let i = start; i < end; i++) {
+    requests[i].out = bodies;
+    requests[i].wing = wing;
+  }
   const cloak = massline2Flag('cloak', state.runtime?.features);
   // Classify and read each body once, in the same order as the query. Skip
   // rocks outside every pilot's steering horizon before the observer loop.
