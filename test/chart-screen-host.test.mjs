@@ -56,18 +56,19 @@ test('the footprint board opens the chart through the chart host, not the delete
   assert.ok(footprint.footprintScreen && footprint.footprintScreen.id, 'footprint loads with the chart host import');
 });
 
-test('the radar parity alias is the same chart object, carries nothing of its own, and leaves with the radar', async () => {
-  // src/ui/radar.js (retired by fh2-x-minimap-retire-radar) imports ./galaxyMap.js by literal; while it exists,
-  // that path is a one-line alias so the bridge reads the live chart's click targets, never a second map.
-  // Once the radar module is gone nothing may import the old path, so the alias must be gone too.
+test('the old galaxy map path is at most a one-line alias of the chart host, and only while a bridge imports it', async () => {
+  // The map-parity bridge (once in src/ui/radar.js, now src/ui/map/mapParityBridge.js) dynamic-imports the chart
+  // by literal. While a bridge still names the old path, that path is a one-line alias so the bridge reads the live
+  // chart's click targets, never a second map; once no bridge names it, the old file must be gone.
   const aliasPath = new URL('../src/ui/galaxyMap.js', import.meta.url);
-  const radarPath = new URL('../src/ui/radar.js', import.meta.url);
-  const radarNeedsAlias = existsSync(radarPath) && /import\('\.\/galaxyMap\.js'\)/.test(read('../src/ui/radar.js'));
-  if (!radarNeedsAlias) {
-    assert.ok(!existsSync(aliasPath), 'no radar bridge imports src/ui/galaxyMap.js any more: delete the alias');
+  const bridges = ['../src/ui/radar.js', '../src/ui/map/mapParityBridge.js'];
+  const needsAlias = bridges.some((rel) => existsSync(new URL(rel, import.meta.url))
+    && /import\('(?:\.|\.\.)\/galaxyMap\.js'\)/.test(read(rel)));
+  if (!needsAlias) {
+    assert.ok(!existsSync(aliasPath), 'no bridge imports src/ui/galaxyMap.js any more: the old map path must be deleted');
     return;
   }
-  assert.ok(existsSync(aliasPath), 'the radar bridge imports ./galaxyMap.js, so the alias must resolve');
+  assert.ok(existsSync(aliasPath), 'a bridge imports the old galaxyMap.js path, so the alias must resolve');
   const code = read('../src/ui/galaxyMap.js').split('\n').filter((l) => l.trim() && !l.trim().startsWith('//'));
   assert.deepEqual(code, ["export { chartScreen as galaxyMapScreen } from './chart/chartScreen.js';"]);
   const alias = await import(aliasPath);
