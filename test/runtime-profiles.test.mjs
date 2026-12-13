@@ -17,9 +17,9 @@ import {
   travelFlag,
 } from '../src/data/featureFlags.js';
 import {
-  LEGACY47A_FEATURES,
   PRODUCTION_FEATURES,
   RUNTIME_PROFILES,
+  cloneFeatureConfig,
   freezeFeatureConfig,
   getRuntimeProfile,
 } from '../src/runtime/runtimeProfiles.js';
@@ -47,23 +47,25 @@ test('production resolves identical feature values regardless of simulated host 
   );
 });
 
-test('legacy47a resolves deliberately and independently of production', () => {
-  const legacy = resolveRuntimeManifest({ profileId: 'legacy47a' });
+test('retired legacy47a id normalizes to production', () => {
+  const retired = resolveRuntimeManifest({ profileId: 'legacy47a' });
   const production = resolveRuntimeManifest({ profileId: 'production' });
 
-  assert.equal(legacy.profileId, 'legacy47a');
-  assert.deepEqual(legacy.features, freezeFeatureConfig(LEGACY47A_FEATURES));
-  assert.equal(legacy.features.combat.weaponImpulseConsequences, false);
-  assert.equal(legacy.features.massline2.enabled, false);
-  assert.equal(legacy.features.travel.travelBurn, false);
+  assert.equal(retired.profileId, 'production');
+  assert.equal(getRuntimeProfile('legacy47a').id, 'production');
+  assert.deepEqual(Object.keys(RUNTIME_PROFILES), ['production']);
+  assert.deepEqual(retired.features, freezeFeatureConfig(PRODUCTION_FEATURES));
+  assert.equal(retired.features.combat.weaponImpulseConsequences, true);
+  assert.equal(retired.features.massline2.enabled, true);
+  assert.equal(retired.features.travel.travelBurn, true);
 
-  assert.notEqual(legacy.profileHash, production.profileHash);
-  assert.notEqual(legacy.manifestHash, production.manifestHash);
-  assert.notDeepEqual(legacy.features, production.features);
-  assert.ok(legacy.authoritativeSystemIds.length < production.authoritativeSystemIds.length);
+  assert.equal(retired.profileHash, production.profileHash);
+  assert.equal(retired.manifestHash, production.manifestHash);
+  assert.deepEqual(retired.features, production.features);
+  assert.deepEqual(retired.authoritativeSystemIds, production.authoritativeSystemIds);
 });
 
-test('two runtime instances with different profiles do not cross-contaminate instance config', () => {
+test('two runtime instances keep distinct frozen instance config despite opposing ambient maps', () => {
   const snap = snapshotFeatureMaps();
   try {
     const prod = createAuthoritativeRuntime({
@@ -73,8 +75,8 @@ test('two runtime instances with different profiles do not cross-contaminate ins
       seedProcessMaps: false,
       createSimulation: false,
     });
-    const legacy = createAuthoritativeRuntime({
-      profileId: 'legacy47a',
+    const other = createAuthoritativeRuntime({
+      profileId: 'production',
       seed: 2,
       systems: [],
       seedProcessMaps: false,
@@ -82,92 +84,84 @@ test('two runtime instances with different profiles do not cross-contaminate ins
     });
 
     assert.equal(prod.config.features.massline2.enabled, true);
-    assert.equal(legacy.config.features.massline2.enabled, false);
+    assert.equal(other.config.features.massline2.enabled, true);
     assert.equal(prod.config.features.combat.weaponImpulseConsequences, true);
-    assert.equal(legacy.config.features.combat.weaponImpulseConsequences, false);
+    assert.equal(other.config.features.combat.weaponImpulseConsequences, true);
 
     // Instance configs are distinct frozen objects.
-    assert.notEqual(prod.config.features, legacy.config.features);
-    assert.notEqual(prod.config.features.combat, legacy.config.features.combat);
+    assert.notEqual(prod.config.features, other.config.features);
+    assert.notEqual(prod.config.features.combat, other.config.features.combat);
 
-    // Mutating process MAPS must not rewrite frozen instance config.
-    applyFeatureConfigToMaps(LEGACY47A_FEATURES);
+    // Mutating process MAPS with opposing flags must not rewrite frozen instance config.
+    const opposing = cloneFeatureConfig(PRODUCTION_FEATURES);
+    opposing.combat.missileV2 = false;
+    opposing.combat.weaponImpulseConsequences = false;
+    opposing.massline2.enabled = false;
+    applyFeatureConfigToMaps(opposing);
     assert.equal(prod.config.features.massline2.enabled, true);
     assert.equal(combatFlag('missileV2', prod.config.features), true);
-    assert.equal(combatFlag('missileV2', legacy.config.features), false);
+    assert.equal(combatFlag('missileV2', other.config.features), true);
+    assert.equal(massline2Flag('enabled'), false, 'ambient maps hold the opposing values');
   } finally {
     restoreFeatureMaps(snap);
   }
 });
 
-test('feature MAP isolation: production step after legacy creation observes production flags (restore-on-step)', () => {
+test('feature MAP isolation: production step over opposing ambient flags observes production flags (restore-on-step)', () => {
   const snap = snapshotFeatureMaps();
   try {
     // Seed process MAPS so call sites that read combatFlag() without features see the bind.
-    const observed = { duringProdStep: null, afterProdStep: null, duringLegacyStep: null };
-
-    const flagProbe = (bucket) => ({
+    const flagProbe = {
       name: 'flagProbe',
       update(_dt, state) {
-        // Process-global readers (no features arg) must see THIS runtime's profile during step.
-        state[bucket] = {
+        // Process-global readers (no features arg) must see THIS runtime's
+        // production flags during step, whatever the ambient maps held.
+        state._prodObs = {
           weaponImpulseConsequences: combatFlag('weaponImpulseConsequences'),
           masslineEnabled: massline2Flag('enabled'),
           travelBurn: travelFlag('travelBurn'),
           missileV2: combatFlag('missileV2'),
         };
       },
-    });
+    };
 
     const prod = createAuthoritativeRuntime({
       profileId: 'production',
       seed: 11,
-      systems: [flagProbe('_prodObs')],
-      seedProcessMaps: true,
-    });
-    const legacy = createAuthoritativeRuntime({
-      profileId: 'legacy47a',
-      seed: 22,
-      systems: [flagProbe('_legacyObs')],
+      systems: [flagProbe],
       seedProcessMaps: true,
     });
 
-    // Creating legacy last would permanently overwrite MAPS under the old bug.
-    // After restore-on-step, stepping production must still see production flags.
     assert.equal(prod.featureMapIsolation, 'restore-on-step');
-    assert.equal(legacy.featureMapIsolation, 'restore-on-step');
+
+    // Opposing ambient flags: direct map mutation to all-false before stepping.
+    const opposing = cloneFeatureConfig(PRODUCTION_FEATURES);
+    opposing.combat.weaponImpulseConsequences = false;
+    opposing.combat.missileV2 = false;
+    opposing.massline2.enabled = false;
+    opposing.travel.travelBurn = false;
+    applyFeatureConfigToMaps(opposing);
+    assert.equal(combatFlag('weaponImpulseConsequences'), false);
+    assert.equal(massline2Flag('enabled'), false);
 
     prod.step(1 / 60);
-    observed.duringProdStep = prod.state._prodObs;
-    observed.afterProdStep = {
-      weaponImpulseConsequences: combatFlag('weaponImpulseConsequences'),
-      masslineEnabled: massline2Flag('enabled'),
-    };
 
-    assert.deepEqual(observed.duringProdStep, {
+    assert.deepEqual(prod.state._prodObs, {
       weaponImpulseConsequences: true,
       masslineEnabled: true,
       travelBurn: true,
       missileV2: true,
     }, 'production step must bind production flags while systems run');
 
-    // After step, MAPS restore to pre-step snapshot (not permanently production).
-    // Do not require a specific residual value — only that the next runtime's step is correct.
-    legacy.step(1 / 60);
-    observed.duringLegacyStep = legacy.state._legacyObs;
-    assert.deepEqual(observed.duringLegacyStep, {
-      weaponImpulseConsequences: false,
-      masslineEnabled: false,
-      travelBurn: false,
-      missileV2: false,
-    }, 'legacy step after production must bind legacy flags while systems run');
+    // After step, MAPS restore to the pre-step (opposing ambient) snapshot.
+    assert.equal(combatFlag('weaponImpulseConsequences'), false,
+      'restore-on-step must hand the ambient maps back untouched');
+    assert.equal(massline2Flag('enabled'), false);
 
-    // Instance configs remain frozen and uncontaminated throughout.
+    // Instance config remains frozen and uncontaminated throughout.
     assert.equal(prod.config.features.massline2.enabled, true);
-    assert.equal(legacy.config.features.massline2.enabled, false);
 
     prod.dispose();
-    legacy.dispose();
   } finally {
     restoreFeatureMaps(snap);
   }
@@ -374,7 +368,7 @@ test('profile resolution is immutable after init', () => {
 
   assert.throws(() => {
     // @ts-expect-error intentional mutation
-    resolved.profileId = 'legacy47a';
+    resolved.profileId = 'mutated';
   });
   assert.throws(() => {
     // @ts-expect-error intentional mutation
@@ -418,7 +412,6 @@ test('no migrated authoritative feature defaults branch on host environment', ()
 
   // Production feature table is explicit true/false literals (via frozen objects).
   assert.equal(PRODUCTION_FEATURES.combat.missileV2, true);
-  assert.equal(LEGACY47A_FEATURES.combat.missileV2, false);
 });
 
 test('process MAP seed + restore keeps test Object.assign contract', () => {
@@ -438,10 +431,15 @@ test('process MAP seed + restore keeps test Object.assign contract', () => {
     Object.assign(MASSLINE2_FLAGS, { enabled: true, throw: true });
     assert.equal(massline2Flag('throw'), true);
 
-    applyFeatureConfigToMaps(LEGACY47A_FEATURES);
+    // Explicit opposing config applied to the maps reads back exactly.
+    const opposing = cloneFeatureConfig(PRODUCTION_FEATURES);
+    opposing.massline2.throw = false;
+    opposing.travel.dashMomentum = false;
+    opposing.combat.missileV2 = false;
+    applyFeatureConfigToMaps(opposing);
     assert.equal(massline2Flag('throw'), false);
     assert.equal(travelFlag('dashMomentum'), false);
-    assert.deepEqual(featureConfigFromMaps().combat, { ...LEGACY47A_FEATURES.combat });
+    assert.deepEqual(featureConfigFromMaps().combat, { ...opposing.combat });
   } finally {
     restoreFeatureMaps(snap);
   }

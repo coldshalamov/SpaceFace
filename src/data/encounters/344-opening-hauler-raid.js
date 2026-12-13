@@ -12,8 +12,6 @@ import { addSalvage, salvageScrapValue } from '../../systems/cargo.js';
 const OPENING_RAID_PLATE_ID = 'cmdty_comp_hullplate';
 
 function settleOpeningRaidPlate(d, state) {
-  // Instance profile wins, same as the other combat readers. legacy47a keeps the bay off
-  // so a frozen golden never grows a salvage field. No player means there is no bay to fill.
   const features = state?.runtime?.features;
   if (!state?.player || !combatFlag('salvageBay', features)) return '';
   if (addSalvage(state, OPENING_RAID_PLATE_ID, 1) === 1) {

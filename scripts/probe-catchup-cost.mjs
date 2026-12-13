@@ -51,14 +51,12 @@ import { story } from '../src/systems/story.js';
 import { save } from '../src/save/saveSystem.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { applyFeatureConfigToMaps } from '../src/data/featureFlags.js';
 import {
   makeEvidenceSpindleSpec,
   mark47aPlayerActor,
   spawn47aScenarioCast,
 } from '../src/data/scenarios/47aLiveScene.js';
 import { resolveRuntimeManifest } from '../src/runtime/resolveRuntimeManifest.js';
-import { LEGACY47A_FEATURES } from '../src/runtime/runtimeProfiles.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const argValue = (name, dflt) => {
@@ -68,7 +66,6 @@ const argValue = (name, dflt) => {
 const WARMUP_TICKS = Number(argValue('--warmup', 720));
 const ITERS = Number(argValue('--iters', 240));
 
-applyFeatureConfigToMaps(LEGACY47A_FEATURES);
 const scenarioJson = JSON.parse(readFileSync(resolve(ROOT, 'src/data/scenarios/47a.scenario.json'), 'utf8'));
 const contractReport = validateScenarioDocument(scenarioJson, { file: 'src/data/scenarios/47a.scenario.json' });
 assert(contractReport.ok, `scenario contract invalid:\n${contractReport.issues.map(formatScenarioIssue).join('\n')}`);
@@ -78,7 +75,6 @@ const systems = [
   weapons, physics, combat, cargo, economy, missions, story, save,
 ];
 const runtimeManifest = resolveRuntimeManifest({
-  profileId: 'legacy47a',
   explicitSystems: systems,
   tacticalAI: false,
   exclusions: ['production-manifest-claim', 'full-production-system-set', 'massline-family', 'travel-family'],
@@ -94,7 +90,7 @@ const sim = createSimulation({
   systems,
   runtimeManifest,
   runtimeConfig: {
-    profileId: 'legacy47a',
+    profileId: runtimeManifest.profileId,
     features: runtimeManifest.features,
     evidenceClass: runtimeManifest.evidenceClass,
     exclusions: runtimeManifest.exclusions,
@@ -103,7 +99,6 @@ const sim = createSimulation({
 const { state, bus, registry } = sim;
 state.settings.gameplay.physicsBackend = 'rapier-dynamic';
 state.settings.gameplay.aiBackend = 'legacy';
-state.settings.gameplay.runtimeProfile = 'legacy47a';
 createDeterministicEventTrace(bus, state, {});
 
 state.mode = 'flight';

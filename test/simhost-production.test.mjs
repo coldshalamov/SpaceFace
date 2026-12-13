@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 
 test('production sim host boots, steps explicitly, reloads and repeats deterministically', async () => {
-  const boot = async () => {
-    const h = await bootSimHost({ seed: 47, boot: { kind: 'adventure' } });
+  const boot = async (initExtra) => {
+    const h = await bootSimHost({ seed: 47, boot: { kind: 'adventure' }, initExtra });
     await h.enterFlight({ steps: 0 });
     return h;
   };
@@ -16,7 +16,7 @@ test('production sim host boots, steps explicitly, reloads and repeats determini
     for (const name of ['input', 'physics', 'save', 'tacticalAI']) {
       assert.ok(a.registry.get(name), `production registry resolves ${name}`);
     }
-    assert.notEqual(a.state.settings?.gameplay?.runtimeProfile, 'legacy47a');
+    assert.equal(a.state.settings?.gameplay?.runtimeProfile, 'production');
 
     let directives = 0;
     const originalTick = a.lane.tick.bind(a.lane);
@@ -26,15 +26,16 @@ test('production sim host boots, steps explicitly, reloads and repeats determini
     assert.equal(directives, 1, 'step(n) sends one explicit-step directive');
     const firstHash = await a.hash();
     a.dispose();
-    b = await boot();
+    b = await boot({ profile: undefined });
     await b.step(120);
     assert.equal(await b.hash(), firstHash, 'two sequential boots hash identically at tick 120');
     b.dispose();
     b = null;
 
-    c = await boot();
+    c = await boot({ profile: 'legacy47a' });
     await c.step(120);
     const uninterruptedHash = await c.hash();
+    assert.equal(uninterruptedHash, firstHash, 'stale settings enter the same Adventure');
     c.dispose();
     c = null;
 

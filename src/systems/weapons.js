@@ -350,7 +350,6 @@ const OCCASIONAL_WINDOW_S = 4;
 const DEFENSIVE_ENVELOPE_FRAC = 0.8;
 // Forced heat vent is AUTHORITATIVE combat behavior (lockout + heat dump). Gate on runtime features
 // / process combat flags — never `typeof window` (N1: Node/browser must not diverge by host).
-// legacy47a keeps weaponHeatVent false so 47-A goldens stay stable; production enables it.
 function isWeaponVentEnabled(state) {
   const features = state && state.runtime && state.runtime.features;
   return !!combatFlag('weaponHeatVent', features);

@@ -1391,8 +1391,7 @@ export const bombs = {
   // simultaneous teleport. Ships and drones are excluded — their shove/hitstun economy is
   // tuned end to end (SHOVE_BEAT_LAW, HITSTUN_LAW); the wave's added push is for the loose
   // world, where the tumble threshold (SHOCKWAVE_SWEEP_LAW.tumbleDeltaV) decides whether an
-  // object visibly tumbles, shudders, or barely stirs. Gated like every slice-A rule: OFF
-  // in legacy47a keeps the frozen goldens byte-identical.
+  // object visibly tumbles, shudders, or barely stirs.
   _spawnSweep(bomb, def, pos, state, impulseOverride = null) {
     if (!combatFlag('tumbleFling')) return;
     // The wave carries a fixed fraction of the payload's OWN impulse budget: a

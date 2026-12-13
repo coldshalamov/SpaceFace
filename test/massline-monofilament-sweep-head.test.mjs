@@ -7,7 +7,7 @@ import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { LEGACY47A_FEATURES, PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
+import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { presentationOrchestrator } from '../src/systems/presentationOrchestrator.js';
@@ -21,18 +21,21 @@ const ELASTIC = MODULES.find((def) => def.id === 'mod_elastic_whip_m');
 const DRIFTER = SHIPS.find((def) => def.id === 'ship_drifter');
 const HITCH = SHIPS.find((def) => def.id === 'ship_kestrel');
 
+const withoutSweep = {
+  massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadMonofilamentSweep: false },
+};
+
 test('Monofilament Sweep is reachable, exclusive, flagged, and leaves ordinary rope physics intact', () => {
   const fittings = fittingsFromDefaultModules(DRIFTER.id, [SWEEP.id]);
   const derived = getDerivedStats(DRIFTER.id, fittings, null);
   const production = effectiveTetherPolicy(STANDARD, { data: { derived } }, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, LEGACY47A_FEATURES);
+  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, withoutSweep);
   const fireControl = TECH_NODES.find((node) => node.id === SWEEP.requiresTech);
 
   assert.ok(fittings.includes(SWEEP.id), 'the M utility head fits a production hull');
   assert.ok(fireControl.unlocks.modules.includes(SWEEP.id), 'Fire Control exposes the head to station stock');
   assert.equal(derived.masslineHeadId, 'monofilament_sweep');
   assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadMonofilamentSweep, true);
-  assert.equal(LEGACY47A_FEATURES.massline2.masslineHeadMonofilamentSweep, false);
   assert.equal(production.headId, 'monofilament_sweep');
   assert.deepEqual(production.spring, STANDARD.spring,
     'the head snapshots the standard spring without changing rope force');
@@ -100,7 +103,7 @@ test('sweep admission is taut, transverse, hostile-only, and swept between fixed
   const denied = [
     createSweepHarness({ phase: 'slack' }),
     createSweepHarness({ headId: 'elastic_whip' }),
-    createSweepHarness({ features: LEGACY47A_FEATURES }),
+    createSweepHarness({ features: withoutSweep }),
     createSweepHarness({ ownerVel: { x: 60, z: 0 }, targetVel: { x: 60, z: 0 } }),
     createSweepHarness({ victim: { team: 0 } }),
     createSweepHarness({ victim: { team: 2 } }),
@@ -258,7 +261,7 @@ test('Monofilament damage is hostile-only, momentum-bounded, player-attributed, 
     h.bus.emit('massline:sweepImpact', sweepPayload(h));
     h.victim.team = 1;
     h.bus.emit('massline:sweepImpact', sweepPayload(h, { victimId: h.player.id }));
-    h.state.runtime.features = LEGACY47A_FEATURES;
+    h.state.runtime.features = withoutSweep;
     h.bus.emit('massline:sweepImpact', sweepPayload(h));
     assert.equal(routed.length, routedBeforeSafety,
       'glancing, friendly, player, and flag-off payloads must never reach the damage writer');

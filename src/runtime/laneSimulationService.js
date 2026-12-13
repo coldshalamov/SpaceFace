@@ -3,31 +3,17 @@
 // projects the compatibility read model. Recorded directives may use tick()
 // to call those operations in order. The adapter serializes world transitions.
 
-import { createSimulation, SIM_DT } from '../core/sim.js';
+import { SIM_DT } from '../core/sim.js';
 import { entityNeedsExactAudio } from '../audio/audioActiveSet.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { TRADER_LONG_MEMORY_HISTORY } from '../data/pilotWork.js';
 import { snapshotSimState } from '../core/simSnapshot.js';
 import { readPlayerVisualRevision } from '../core/playerVisualRevision.js';
 import { createPresentationJournal, createPresentationJournalRecord, PRESENTATION_JOURNAL_KINDS } from '../core/presentationJournal.js';
-import { scenarioRuntime } from '../systems/scenarioRuntime.js';
-import { presentationOrchestrator } from '../systems/presentationOrchestrator.js';
-import { presentationAdapters } from '../systems/presentationAdapters.js';
-import { actions } from '../systems/actions.js';
-import { flightV3 } from '../systems/flightV3.js';
-import { weapons } from '../systems/weapons.js';
-import { physics, snapshotNativePhysicsImpact } from '../core/physics.js';
+import { snapshotNativePhysicsImpact } from '../core/physics.js';
 import { readPhysicsTelemetry } from '../core/physicsAuthority.js';
-import { combat } from '../systems/combat.js';
-import { cargo } from '../systems/cargo.js';
-import { economy } from '../systems/economy.js';
 import { marketRowsFor, marketHistoryFor, marketRegimeStateFor } from '../economy/marketModel.js';
-import { missions } from '../systems/missions.js';
-import { story } from '../systems/story.js';
-import { save } from '../save/saveSystem.js';
-import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
 import { pinEvidence, unpinEvidence, linkEvidence, unlinkEvidence } from '../systems/shipLedger.js';
-import { NEW_GAME } from '../data/newGameDefaults.js';
 import { machineKindById } from '../data/precursorMachines.js';
 import { swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import { swarmSpecialistPresentationFrame } from '../data/swarmSpecialistPresentation.js';
@@ -39,17 +25,9 @@ import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { ceresWorkfleetRoleForEntity } from '../data/ceresWorkfleetIdentity.js';
 import { readCeresCradlePublicLayout } from '../core/ceresWorkfleetLayoutAdmission.js';
 import { readCeresWorkfleetPublicActuation } from '../core/ceresWorkfleetActuation.js';
-import { COMBAT_FLAGS, applyFeatureConfigToMaps } from '../data/featureFlags.js';
-import {
-  makeEvidenceSpindleSpec,
-  mark47aPlayerActor,
-  spawn47aScenarioCast,
-} from '../data/scenarios/47aLiveScene.js';
-import { resolveRuntimeManifest } from './resolveRuntimeManifest.js';
 import { applyBudgetedLabPackage, applyPreparedCrucibleSetup, applySandboxSetup } from '../ui/sandbox/sandboxSetup.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { runNewGameSimBoot } from '../core/newGameBoot.js';
-import { LEGACY47A_FEATURES } from './runtimeProfiles.js';
 import {
   collectJournalPresentationEntities,
   collectMeshPresentationEntities,
@@ -73,8 +51,6 @@ import {
   hashSnapshot,
   loadScenarioContract,
   preparePhysicsBackend,
-  reloadThroughSave,
-  update47aScenarioActorIntents,
 } from '../sim/runtime/simScenarioDriver.js';
 import { drainSimCommandEnvelopes } from '../sim/runtime/simCommandChannel.js';
 import { reconcileLaneComponentSelection, createLaneImpulseObserver } from '../core/simLaneCommands.js';
@@ -1572,7 +1548,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     bus: null,
     registry: null,
     journal: null,
-    reloadAt: null,
     crashAt: null,
     committedJournalSequence: 0,
     dressingSourceIdentities: new WeakMap(),
@@ -1624,7 +1599,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     totalWorkNs: 0n,
     totalPackNs: 0n,
     // stage-8 production lane
-    profile: null,            // 'legacy47a' (default) | 'production'
+    profile: 'production',
     runtime: null,            // createAuthoritativeRuntime instance (production)
     liveStep: null,
     tickBoundary: null,       // wire-side input boundary (production)
@@ -1840,13 +1815,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     return r;
   }
 
-  function registryRef() {
-    return host.registry;
-  }
-
-  // One bridge-event record, shared by the per-type install (legacy47a lane)
-  // and the capture-all emit wrap (production lane — the sim owns events main
-  // has never seen, so whitelisting there would silently drop real traffic).
+  // Both the selective event mirror and full event capture use the same record.
   function recordBridgeEvent(type, payload, presentationOnly = false) {
     // This fence settles native contact consequences inside the simulation.
     // Presentation still receives the impacts and consequence receipts.
@@ -2794,17 +2763,20 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     ]);
   }
 
-  // Stage-8 production lane: the whole authoritative sim (production manifest,
-  // nodeSafeOnly materialization) steps inside this realm off the shipped state
-  // snapshot. The runner-facing surfaces — journal, aux, domains, commands,
-  // replies — are identical to the legacy lane's.
-  async function handleInitProduction(msg) {
+  async function handleInit(msg) {
+    host.lifecycleGeneration = Number.isSafeInteger(msg.generation) && msg.generation >= 0
+      ? msg.generation : (Number.isSafeInteger(msg.timeEffectsSnapshot?.generation) ? msg.timeEffectsSnapshot.generation : 0);
+    host.inputHistory = createInputCommandHistory({ live: true });
+    // E2: the realm profiler is off unless the host asked for it. Enabling it here (before
+    // init) keeps the cost out of every normal boot and gives a probe one switch.
+    host.systemProfileRequested = msg.systemProfile === true;
+    getSimStepProfiler().setEnabled(host.systemProfileRequested);
+    if (host.systemProfileRequested) getSimStepProfiler().reset();
     const startingStorage = msg.initialRacingStorage
       ? { ...msg.initialSharedStoreKeys, ...msg.initialRacingStorage }
       : msg.initialSharedStoreKeys;
     stageLaneStorage(startingStorage, pendingStorageOps);
     const seed = (Number(msg.seed) >>> 0) || 1;
-    host.reloadAt = null;
     host.crashAt = Number.isSafeInteger(msg.crashAt) ? msg.crashAt : null;
     configureDomainMirroring(msg.domainMirroring || {});
     host.domainDiffer = createDomainDiffer({ probe: false,
@@ -3024,207 +2996,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     };
   }
 
-  async function handleInit(msg) {
-    host.lifecycleGeneration = Number.isSafeInteger(msg.generation) && msg.generation >= 0
-      ? msg.generation : (Number.isSafeInteger(msg.timeEffectsSnapshot?.generation) ? msg.timeEffectsSnapshot.generation : 0);
-    host.profile = msg.profile === 'production' ? 'production' : 'legacy47a';
-    host.inputHistory = createInputCommandHistory({ live: host.profile === 'production' });
-    // E2: the realm profiler is off unless the host asked for it. Enabling it here (before
-    // init) keeps the cost out of every normal boot and gives a probe one switch.
-    host.systemProfileRequested = msg.systemProfile === true;
-    getSimStepProfiler().setEnabled(host.systemProfileRequested);
-    if (host.systemProfileRequested) getSimStepProfiler().reset();
-    if (host.profile === 'production') return handleInitProduction(msg);
-    applyFeatureConfigToMaps(LEGACY47A_FEATURES);
-    Object.assign(COMBAT_FLAGS, { weaponImpulseConsequences: false });
-
-    const seed = (Number(msg.seed) >>> 0) || 47;
-    host.reloadAt = Number.isSafeInteger(msg.reloadAt) ? msg.reloadAt : null;
-    host.crashAt = Number.isSafeInteger(msg.crashAt) ? msg.crashAt : null;
-    host.domainProbeEnabled = msg.domainProbe === true;
-    // Stage-7 item B: the market-wire profile travels on init so the worker
-    // realm's differ expands/projects identically to the main realm's facade
-    // probe (module-local state — realms stay in lockstep via the directive).
-    configureDomainMirroring(msg.domainMirroring || {});
-    host.domainDiffer = createDomainDiffer({ probe: host.domainProbeEnabled });
-    // Stage-7 item C: SAB journal arena shared by the main lane on init.
-    // null when the flag is off, SAB unavailable, or the descriptor mismatched.
-    host.sabArena = bindSabJournalArena(msg.sabArena);
-
-    const scenarioContract = loadScenarioContract(msg.scenarioContractPath || 'src/data/scenarios/47a.scenario.json');
-    const journalCapacity = Number.isSafeInteger(msg.journalCapacity) && msg.journalCapacity > 0
-      ? msg.journalCapacity
-      : undefined;
-    const journal = createPresentationJournal(journalCapacity, { isEntityJournaled: entityIsJournaled, suppressTransforms: poseTableOwnsTransforms, onLifeRecord: (kind, id, gen, seq, tick, occ, rebuilding) => { const log = host.lifeLog || (host.lifeLog = []); log.push([kind, id, gen, seq, tick, occ, rebuilding ? 1 : 0]); if (log.length > 6000) log.splice(0, 1000); } });
-    host.journal = journal;
-    host.scratch = createPresentationJournalRecord(); // visitRange copies each record into this
-
-    // Spike instrumentation: name entities whose records hit identity errors
-    // (spawn suppressed during a pending rebuild, transform without spawn
-    // metadata) — this tells us WHO creates the rebuild churn.
-    host.suppressedSpawns = [];
-    host.identityOffenders = [];
-    const origSpawn = journal.recordSpawn.bind(journal);
-    const origTransformIfChanged = journal.recordTransformIfChanged.bind(journal);
-    journal.recordSpawn = (tick, entity) => {
-      const seq = origSpawn(tick, entity);
-      if (seq === 0 && journal.needsRebuild() && host.suppressedSpawns.length < 40) {
-        host.suppressedSpawns.push({ tick, id: entity && entity.id, type: entity && entity.type });
-      }
-      return seq;
-    };
-    journal.recordTransformIfChanged = (tick, entity) => {
-      // NO-FREEZE: when the shared pose table carries every journaled body's pose each step, the
-      // journal carries only spawns, destroys and visual changes. Per-tick transform rows were ~95%
-      // of its volume; a presentation ACK lagging ~2 s overflowed the 16k ring into a full rebuild
-      // (measured: 3 overflow rebuilds in 45 s of busy Swarm), which re-mints every generation.
-      if (typeof poseTableOwnsTransforms === 'function' && poseTableOwnsTransforms()) return 0;
-      const before = journal.getDiagnostics().identityErrorCount;
-      const seq = origTransformIfChanged(tick, entity);
-      const diag = journal.getDiagnostics();
-      if (diag.identityErrorCount > before && host.identityOffenders.length < 40) {
-        const state = host.state;
-        const inList = !!(state && state.entityList && state.entityList.some((x) => x && x.id === (entity && entity.id)));
-        const inMap = !!(state && state.entities && state.entities.get(entity && entity.id));
-        host.identityOffenders.push({
-          tick, id: entity && entity.id, type: entity && entity.type,
-          reason: diag.rebuildReason, inList, inMap: !!inMap,
-          alive: entity && entity.alive,
-        });
-      }
-      return seq;
-    };
-
-    const systems = [
-      scenarioRuntime, presentationOrchestrator, presentationAdapters, actions,
-      flightV3, weapons, physics, combat, cargo, economy, missions, story, save,
-    ];
-    const runtimeManifest = resolveRuntimeManifest({
-      profileId: 'legacy47a',
-      explicitSystems: systems,
-      tacticalAI: false,
-      exclusions: [
-        'production-manifest-claim',
-        'full-production-system-set',
-        'massline-family',
-        'travel-family',
-      ],
-    });
-
-    const sim = createSimulation({
-      seed,
-      helpers: {
-        scenarioContract: scenarioContract.document,
-        scenarioContractPath: scenarioContract.path,
-        scenarioContractHash: scenarioContract.sha256,
-      },
-      systems,
-      runtimeManifest,
-      runtimeConfig: {
-        profileId: 'legacy47a',
-        features: runtimeManifest.features,
-        evidenceClass: runtimeManifest.evidenceClass,
-        exclusions: runtimeManifest.exclusions,
-      },
-      presentationJournal: journal,
-    });
-    host.sim = sim;
-    const { state, bus, registry } = sim;
-    host.state = state;
-    host.bus = bus;
-    host.registry = registry;
-
-    // Stage-5 rpc ops: the hard-sync seams promoted to correlated request/ack
-    // envelopes. quote/inspectListing are synchronous reads; physicsPrep and
-    // newGame run inside handleTick's directive window (awaited before stepping).
-    installRpcHandlers(state, sim, registry);
-    installBridgeCapture(bus, msg.bridgeAll === true);
-
-    state.settings.gameplay.physicsBackend = 'rapier-dynamic';
-    state.settings.gameplay.aiBackend = 'legacy';
-    state.settings.gameplay.runtimeProfile = 'legacy47a';
-
-    state.mode = 'flight';
-    state.world.currentSectorId = 'sector_helios_prime';
-    state.player.credits = 5000;
-
-    const player = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
-      team: 0,
-      factionId: 'faction_free',
-      isPlayer: true,
-      player: state.player,
-      fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules || []),
-      pos: { x: 0, z: 0 },
-      rot: 0,
-    }));
-    state.playerId = player.id;
-    mark47aPlayerActor(player);
-
-    const spindle = sim.spawn(makeEvidenceSpindleSpec({ pos: { x: 92, z: 0 }, rot: 0 }));
-    spindle.data = Object.assign({}, spindle.data, {
-      scenarioActorId: 'evidence_spindle_47a',
-      scenarioRole: 'tether_payload',
-      assetRef: 'asset.slice.47a_spindle',
-    });
-
-    const target = sim.spawn(makeShipEntitySpec('ship_wasp', {
-      team: 1,
-      factionId: 'faction_reavers',
-      pos: { x: 620, z: -18 },
-      rot: Math.PI,
-      ai: { role: 'target_dummy' },
-    }));
-    target.radius = Math.max(target.radius || 0, 44);
-    target.flags = Object.assign({}, target.flags, { persistent: true });
-
-    spawn47aScenarioCast(sim);
-
-    const econ = registry.get('economy');
-    // Stage-5 eager mint: quote-triggered market/listing mints record a pending spec
-    // (identical _rng draws, now) that materializes at the next update() boundary.
-    if (econ) econ.eagerMarketMint = msg.eagerMarketMint === true;
-    if (econ && typeof econ.newGame === 'function') econ.newGame();
-    bus.emit('game:started', { source: 'sf-sim', scenario: '47a' });
-    await preparePhysicsBackend(registry, state, 'rapier-dynamic');
-
-    const initRebuild = rebuildJournalIfNeeded();
-    if (initRebuild && !initRebuild.failed && initRebuild.end > initRebuild.start) {
-      initRebuild.pack = packJournalRange(journal, initRebuild.start, initRebuild.end, host.scratch, host.sabArena);
-      initRebuild.spawnInfos = [];
-      for (const entityId of initRebuild.pack.spawnEntityIds) {
-        const info = entityInfoBlock(state, entityId, host);
-        if (info) initRebuild.spawnInfos.push(info);
-      }
-    }
-    host.committedJournalSequence = journal.getWriteSequence();
-    journal.markTransferredThrough(host.committedJournalSequence);
-    const initAux = diffAuxTables(state);
-    // Instrumentation rides its probe flag (item D-F3): flag off = the probe
-    // walk never runs at init either.
-    const initCollectProbe = msg.aux === true ? collectProbeBlock(state) : null;
-    const initDomains = diffDomains(state, host.domainDiffSeq++);
-    host.ready = true;
-    return {
-      lifecycleGeneration: host.lifecycleGeneration,
-      journalSequence: host.committedJournalSequence,
-      initRebuild,
-      weaponVfxProjectiles: collectWeaponVfxProjectiles(state),
-      auxUpserts: initAux.upserts,
-      auxRemovals: initAux.removals,
-      collectProbe: initCollectProbe,
-      domainUpdates: initDomains.updates,
-      domainProbe: host.domainProbeEnabled ? initDomains.probe : null,
-      domainShipBytes: initDomains.shipBytes,
-      domainDiffMs: initDomains.diffMs,
-      storageOps: drainStorageOps(),
-      // Mirror keys that resolve absent at init (drill.*, sectorSim.field,
-      // save.slots, factionPresence.boarding) — the main lane's missing-keys
-      // gate exempts exactly these; they facade on first presence.
-      domainAbsentKeys: DOMAIN_MIRROR_KEYS.filter((key) => resolveDomainValue(state, key) === undefined),
-      scenarioContractSha256: scenarioContract.sha256,
-    };
-  }
-
   async function openSimulationTurn(msg) {
     if (host.authorityFault) throw host.authorityFault;
     const { state, sim, journal } = host;
@@ -3384,12 +3155,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     host.lastInputSeq = drain.inputSeq || 0;
     host.lastInputWallMs = drain.inputWallMs || 0;
     host.commandDropped += drain.dropped;
-    const production = host.profile === 'production';
-    if (!production) {
-      for (const env of msg.commands || []) {
-        if (env?.t === 'input' && env.p?.input) host.inputHistory.record(state.tick, env.p.input, { sequence: env.seq });
-      }
-    }
     const steps = Number.isSafeInteger(msg.steps) ? Math.max(0, msg.steps) : 1;
     reconcileLaneComponentSelection(state);
     // Phase split for the lane's freeze forensics: workMs alone cannot tell a
@@ -3402,7 +3167,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       journal.discardThrough(msg.ackJournalEnd);
     }
 
-    if (production) host.inputPublishes.length = 0;
+    host.inputPublishes.length = 0;
     // Work budget: the local-clock catch-up path (workBudgetMs set by the
     // worker pump) may stop early once the reply has consumed its share of the
     // frame. The clock can keep any remaining steps as debt for a later task
@@ -3412,50 +3177,45 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       ? msg.workBudgetMs * 1e6
       : null;
     return {
-      msg, state, sim, journal, workStart, arrivalNs, steps, production, drainNs, stepsStartNs,
+      msg, state, journal, workStart, arrivalNs, steps, drainNs, stepsStartNs,
       drain, journalStart: host.committedJournalSequence, workBudgetNs, stepsExecuted: 0,
     };
   }
 
   async function advanceSimulationTurn(turn) {
-    const { state, sim, journal, steps, production, workStart, workBudgetNs } = turn;
+    const { state, journal, steps, workStart, workBudgetNs } = turn;
     let stepsExecuted = 0;
     // Steps that share a service turn still run the same authored schedule.
-    if (production) state.simCatchupIndex = 0;
+    state.simCatchupIndex = 0;
     for (let s = 0; s < steps && !continueGate.held; s++) {
       if (s > 0) reconcileLaneComponentSelection(state);
       let stepPhase = null;
-      if (production) {
-        const storageBoundary = pendingStorageOps.length;
-        const eventBoundary = host.pendingEvents.length;
-        try {
-          if (host.liveStep) stepPhase = host.liveStep.advance(SIM_DT, host.tickBoundary);
-          else {
-            stepPhase = host.runtime.step(SIM_DT, host.tickBoundary);
-            if (stepPhase === 'gameplay') host.registry.get('input')?.commitFlightActions?.(state.tick);
-          }
-        } catch (error) {
-          // Prior commit writes remain on the durable relay. A partial tick and
-          // any save jobs scheduled from its poisoned state cannot reach disk.
-          pendingStorageOps.length = storageBoundary;
-          host.pendingEvents.length = eventBoundary;
-          host.authorityFault = error instanceof Error ? error : new Error(String(error));
-          host.registry.get('save')?.quarantineAuthority?.();
-          const input = host.registry.get('input');
-          input?.releaseHeldControls?.('authority-fault');
-          input?.setFlightActionContext?.(host.lifecycleGeneration, 'authority-fault');
-          throw host.authorityFault;
+      const storageBoundary = pendingStorageOps.length;
+      const eventBoundary = host.pendingEvents.length;
+      try {
+        if (host.liveStep) stepPhase = host.liveStep.advance(SIM_DT, host.tickBoundary);
+        else {
+          stepPhase = host.runtime.step(SIM_DT, host.tickBoundary);
+          if (stepPhase === 'gameplay') host.registry.get('input')?.commitFlightActions?.(state.tick);
         }
-      } else {
-        update47aScenarioActorIntents(state);
-        sim.step(SIM_DT);
+      } catch (error) {
+        // Prior commit writes remain on the durable relay. A partial tick and
+        // any save jobs scheduled from its poisoned state cannot reach disk.
+        pendingStorageOps.length = storageBoundary;
+        host.pendingEvents.length = eventBoundary;
+        host.authorityFault = error instanceof Error ? error : new Error(String(error));
+        host.registry.get('save')?.quarantineAuthority?.();
+        const input = host.registry.get('input');
+        input?.releaseHeldControls?.('authority-fault');
+        input?.setFlightActionContext?.(host.lifecycleGeneration, 'authority-fault');
+        throw host.authorityFault;
       }
       if (stepPhase === 'blockedPhysics') break;
       if (stepPhase === 'gameplay') host.referenceInputTape?.commit(state, captureReferenceTapeComparison);
       stepsExecuted++;
       // Shared pose table (browser worker): publish this step's poses latest-wins, outside the
       // reply journal. Read-only of sim state; production lane only.
-      if (production && stepPhase !== 'keepalive' && typeof onStep === 'function') {
+      if (stepPhase !== 'keepalive' && typeof onStep === 'function') {
         try { onStep(state, journal); } catch (_) { /* the picture feed never breaks a step */ }
       }
       // Crash probe (--probe crash, init.crashAt): an unhandled step exception
@@ -3464,21 +3224,16 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       if (host.crashAt != null && state.tick === host.crashAt) {
         throw new Error(`worker step crash injected at tick ${state.tick} (probe)`);
       }
-      if (host.reloadAt != null && state.tick === host.reloadAt) {
-        await reloadThroughSave(registryRef(), state, null, host.reloadAt, {
-          physicsBackend: 'rapier-dynamic',
-        });
-      }
       if (workBudgetNs != null && s + 1 < steps
           && (nowNs() - workStart) >= workBudgetNs) break;
     }
     // Between batches nothing is a catch-up step (save capture, RPCs, the reply tail).
-    if (production) state.simCatchupIndex = 0;
+    state.simCatchupIndex = 0;
     turn.stepsExecuted = stepsExecuted;
   }
 
   function projectSimulationTurn(turn) {
-    const { msg, state, sim, journal, workStart, arrivalNs, steps, production, drainNs, stepsStartNs,
+    const { msg, state, journal, workStart, arrivalNs, steps, drainNs, stepsStartNs,
       drain, stepsExecuted } = turn;
     const { scratch } = host;
     let journalStart = turn.journalStart;
@@ -3508,7 +3263,7 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     try {
       pack = journalStart < journalEnd
         ? packJournalRange(journal, journalStart, journalEnd, scratch, host.sabArena,
-          production ? state.playerId : null, production ? state.entities : null)
+          state.playerId, state.entities)
         : { count: 0, scalars: new Float64Array(0), kinds: new Uint8Array(0), typeIndex: new Uint16Array(0), typeTable: [], spawnEntityIds: [], start: journalStart, end: journalEnd, sab: false, sabSlot: null };
     } catch (error) {
       const diag = journal.getDiagnostics ? journal.getDiagnostics() : {};
@@ -3564,17 +3319,17 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     // Keep its existing census cadence until that owner exposes its live rows.
     const vitalsMode = msg.vitalsMode === 'scheduled' && state.run?.ruleset !== SWARM_RULESET
       ? (replyDetail ? 'full' : 'none') : msg.vitalsMode ?? (replyDetail ? 'full' : 'none');
-    let entityVitals = production ? [] : null;
-    if (production && host.tableVitals) {
+    let entityVitals = [];
+    if (host.tableVitals) {
       entityVitals = host.tableVitals.drain(state);
-    } else if (production && vitalsMode === 'scheduled') {
+    } else if (vitalsMode === 'scheduled') {
       entityVitals = host.scheduledVitals.collect();
-    } else if (production && vitalsMode === 'full') {
+    } else if (vitalsMode === 'full') {
       entityVitals = collectEntityVitals(state, host.vitalShadow, host.vitalSeen, true);
       host.scheduledVitals.clearEvents();
     }
     // Native readiness and role clears travel on each reply, including light replies.
-    if (production) host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration, !!host.tableVitals);
+    host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration, !!host.tableVitals);
     replyRow('lane.reply.vitals');
     const aux = replyDetail || !host.tableVitals ? diffAuxTables(state) : { upserts: [], removals: [] };
     host.auxUpsertsTotal += aux.upserts.length;
@@ -3622,9 +3377,9 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       // Applied-envelope list ships only when the directive asks for it — the
       // commands probe's coverage evidence; zero per-tick wire cost otherwise.
       inputPublishes: host.inputPublishes.length ? host.inputPublishes.splice(0) : undefined,
-      inputPublishCount: production ? stepsExecuted : undefined,
+      inputPublishCount: stepsExecuted,
       storageOps: drainStorageOps(),
-      entityVitals: production ? entityVitals : undefined,
+      entityVitals,
       workMs: Number(workNs) / 1e6,
       drainMs: Number(drainNs) / 1e6,
       stepsMs: Number(stepsNs) / 1e6,
@@ -3723,7 +3478,6 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
     } catch (_) { /* a failed final save must not block the exit */ }
     try {
       if (host.runtime && typeof host.runtime.dispose === 'function') host.runtime.dispose();
-      else if (host.sim && typeof host.sim.dispose === 'function') host.sim.dispose();
     } catch (_) { /* spike teardown */ }
   }
 

@@ -46,7 +46,7 @@ function swarmOptions() {
  * Run the rehearsal. Bounded by budgetMs of wall time; never throws.
  * @returns {{ ok: boolean, ms: number, steps: number, peakEntities: number, reason?: string }}
  */
-export async function rehearseSimWorkload(createSimHost, { scenarioContract = null, steps = 360, budgetMs = 6000 } = {}) {
+export async function rehearseSimWorkload(createSimHost, { scenarioContract = null, steps = 120, budgetMs = 3000 } = {}) {
   const t0 = now();
   let lane = null;
   let stepped = 0;
@@ -63,9 +63,9 @@ export async function rehearseSimWorkload(createSimHost, { scenarioContract = nu
     let tick = 0;
     const send = async (n, ...commands) => {
       for (const command of commands) pushLaneCommand(ring, command);
-      const reply = await lane.tick({ tick: ++tick, steps: n, ackEnd, commands: ring.drain() });
+      const reply = await lane.tick({ tick: ++tick, steps: n, ackJournalEnd: ackEnd, commands: ring.drain() });
       ackEnd = (reply && reply.journal && reply.journal.end) ?? (reply && reply.rebuild && reply.rebuild.end) ?? ackEnd;
-      stepped += n;
+      stepped += reply.stepsExecuted;
       return reply;
     };
     const boot = await send(0, { kind: 'mode', mode: 'loading' },
@@ -74,13 +74,25 @@ export async function rehearseSimWorkload(createSimHost, { scenarioContract = nu
     if (!ack || !ack.result || ack.result.ok !== true) return { ok: false, ms: now() - t0, steps: stepped, peakEntities: 0, reason: 'boot' };
     const state = lane.host.state;
     bootMs = now() - t0;
-    lane.host.bus.on('entity:destroyed', () => { deaths++; });
+    lane.host.bus.on('entity:killed', () => { deaths++; });
     lane.host.bus.on('entity:spawned', (p) => { if (p && (p.type === 'projectile' || (p.entity && p.entity.type === 'projectile'))) shots++; });
+    // This checkpoint deals two catch-up hands. Going straight to flight
+    // leaves the host stuck in draft. Resolve each through the normal dealer.
+    const { bus } = lane.host;
+    const banked = state.run?.pilot?.banked ?? 0;
+    for (let i = 0; i < banked && state.run?.pilot?.offer; i++) {
+      bus.emit('run:pilotCardRequested', { index: 0 });
+    }
+    if (state.run?.pilot?.offer) throw new Error('rehearsal hand rejected');
     await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
     await send(1, { kind: 'mode', mode: 'flight' });
-    for (let i = 0; i < 60 && state.run && state.run.phase !== 'active' && now() - t0 < budgetMs; i++) await send(4);
-    // Fly a busy hand: thrust, turn both ways, the trigger held, powers tapped and held, aimed
-    // at the nearest enemy so volleys connect and bodies die.
+    // No presentation host owns the round intro in this realm.
+    if (state.run?.phase === 'wave_intro') {
+      bus.emit('run:waveIntroComplete', {});
+      await send(1);
+    }
+    if (state.run?.phase !== 'active') throw new Error('rehearsal round did not start');
+
     const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
     const aim = () => {
       const player = state.entities.get(state.playerId);
@@ -93,7 +105,7 @@ export async function rehearseSimWorkload(createSimHost, { scenarioContract = nu
       const p = best ? best.pos : (player && player.pos) || { x: 0, z: 0 };
       return { kind: 'domEvent', d: { type: 'cursorProjection', x: p.x, z: p.z } };
     };
-    activeAt = state.run && state.run.phase === 'active' ? stepped : -1;
+    activeAt = stepped;
     await send(0, key('keydown', 'KeyW'), { kind: 'domEvent', d: { type: 'mousedown', button: 0 } });
     const powers = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
     let beat = 0;
@@ -103,17 +115,18 @@ export async function rehearseSimWorkload(createSimHost, { scenarioContract = nu
       const commands = [aim()];
       if (turn) commands.push(key('keydown', turn));
       if (beat % 3 === 0) commands.push(key('keydown', power));
-      await send(6, ...commands);
+      const press = await send(Math.min(6, steps - stepped), ...commands);
+      if (!press.stepsExecuted) break;
       const release = [aim()];
       if (turn) release.push(key('keyup', turn));
       if (beat % 3 === 0) release.push(key('keyup', power));
-      await send(6, ...release);
+      await send(Math.min(6, steps - stepped), ...release);
       beat++;
       const live = state.entityList ? state.entityList.length : 0;
       if (live > peak) peak = live;
     }
     await send(0, key('keyup', 'KeyW'), { kind: 'domEvent', d: { type: 'mouseup', button: 0 } });
-    return { ok: true, ms: now() - t0, bootMs, activeAt, steps: stepped, peakEntities: peak, shots, deaths };
+    return { ok: shots > 0, ms: now() - t0, bootMs, activeAt, steps: stepped, peakEntities: peak, shots, deaths };
   } catch (err) {
     return { ok: false, ms: now() - t0, steps: stepped, peakEntities: peak, reason: String(err && err.message || err).slice(0, 160) };
   } finally {

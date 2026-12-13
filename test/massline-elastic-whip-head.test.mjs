@@ -8,7 +8,7 @@ import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { LEGACY47A_FEATURES, PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
+import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import {
   buildSlotList,
   fittingsFromDefaultModules,
@@ -27,14 +27,15 @@ test('Elastic Whip is a reachable, exclusive, independently flagged Massline hea
   const fittings = fittingsFromDefaultModules(DRIFTER.id, [WHIP.id]);
   const derived = getDerivedStats(DRIFTER.id, fittings, null);
   const production = effectiveTetherPolicy(STANDARD, { data: { derived } }, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, LEGACY47A_FEATURES);
+  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, {
+    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadElasticWhip: false },
+  });
   const tractorTech = TECH_NODES.find((node) => node.id === WHIP.requiresTech);
 
   assert.ok(fittings.includes(WHIP.id), 'the M utility head fits a production hull');
   assert.ok(tractorTech.unlocks.modules.includes(WHIP.id), 'research exposes the head to station stock');
   assert.equal(derived.masslineHeadId, 'elastic_whip');
   assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadElasticWhip, true);
-  assert.equal(LEGACY47A_FEATURES.massline2.masslineHeadElasticWhip, false);
   assert.equal(production.headId, 'elastic_whip');
   assert.deepEqual(
     [production.spring.K, production.spring.zeta, production.spring.captureS],

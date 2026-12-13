@@ -9,7 +9,7 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { LEGACY47A_FEATURES, PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
+import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
 import { statSnippet } from '../src/ui/station/outfittingGuidance.js';
 
@@ -23,14 +23,15 @@ test('Frame Coupler is a reachable, exclusive, independently flagged separation-
   const fittings = fittingsFromDefaultModules('ship_drifter', [COUPLER.id]);
   const derived = getDerivedStats('ship_drifter', fittings, null);
   const production = effectiveTetherPolicy(STANDARD, { data: { derived } }, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, LEGACY47A_FEATURES);
+  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, {
+    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadFrameCoupler: false },
+  });
   const tech = TECH_NODES.find((node) => node.id === COUPLER.requiresTech);
 
   assert.ok(fittings.includes(COUPLER.id), 'the M utility head fits a normal production hull');
   assert.ok(tech.unlocks.modules.includes(COUPLER.id), 'research exposes the head to station stock');
   assert.equal(derived.masslineHeadId, 'frame_coupler');
   assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadFrameCoupler, true);
-  assert.equal(LEGACY47A_FEATURES.massline2.masslineHeadFrameCoupler, false);
   assert.equal(production.headId, 'frame_coupler');
   assert.deepEqual(
     [production.spring.mode, production.spring.K, production.spring.velocityGain, production.spring.captureS, production.spring.maxForce],

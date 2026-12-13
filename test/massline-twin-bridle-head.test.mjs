@@ -22,7 +22,7 @@ import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { LEGACY47A_FEATURES, PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
+import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { buildSlotList, fittingsFromDefaultModules, fits, getDerivedStats } from '../src/systems/ships.js';
 import {
   tetherGameplay,
@@ -46,7 +46,9 @@ test('Twin Bridle is a normal default-route fitting with a dedicated non-winch r
   const fittings = fittingsFromDefaultModules('ship_drifter', [BRIDLE_MODULE.id]);
   const derived = getDerivedStats('ship_drifter', fittings, null);
   const production = effectiveTetherPolicy(STANDARD, { data: { derived } }, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, LEGACY47A_FEATURES);
+  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, {
+    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadTwinBridle: false },
+  });
   const tech = TECH_NODES.find((node) => node.id === BRIDLE_MODULE.requiresTech);
 
   assert.ok(BRIDLE_DEF);
@@ -56,7 +58,6 @@ test('Twin Bridle is a normal default-route fitting with a dedicated non-winch r
   assert.ok(tech.unlocks.modules.includes(BRIDLE_MODULE.id));
   assert.equal(derived.masslineHeadId, TWIN_BRIDLE_HEAD_ID);
   assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadTwinBridle, true);
-  assert.equal(LEGACY47A_FEATURES.massline2.masslineHeadTwinBridle, false);
   assert.equal(production.headId, TWIN_BRIDLE_HEAD_ID);
   assert.deepEqual(production.spring, STANDARD.spring,
     'a defensive ordinary latch cannot turn the player ship into a bridle endpoint');
@@ -258,7 +259,7 @@ test('a specialist cuts a player bridle and a heavy NPC takes the throw', () => 
   const heavies = ENEMY_TYPES.filter((row) => Number(row.mass) >= 150);
   assert.deepEqual(
     heavies.map((row) => row.id),
-    ['dreadnought_boss', 'field_anchor_controller', 'mirrorjaw_foreman', 'forge_regent',
+    ['dreadnought_boss', 'field_anchor_controller', 'mirrorjaw_foreman', 'forge_regent', 'the_anvil',
       'brood_queen', 'brood_tendril', 'nest_carrier', 'casket_worm',
       'furnace_maw', 'yardmaster', 'adjudicator_44c', 'hive_hulk', 'last_argument', 'kilnback',
       'enemy_iron_kraken', 'enemy_iron_kraken_colossus'],

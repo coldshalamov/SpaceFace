@@ -59,12 +59,6 @@ export function createAuthoritativeRuntime(options = {}) {
   const profileId = options.profileId || (options.systems ? null : 'production');
   const dedicatedWorker = options.stepMode === 'worker';
   const explicit = Array.isArray(options.systems) ? options.systems : null;
-  const isLegacy47a = profileId === 'legacy47a';
-
-  // H4: Node production-fidelity path — materialize full node-safe manifest when no
-  // explicit systems list and no caller-supplied lookup.
-  // Pass selected AI/flight slots into the resolver so selectedSlots match browser (not unbound).
-  // I5: legacy47a defaults to the legacy AI path (no tactical AI unless the caller opts in); flight is always flightV3.
   let systemLookup = options.systemLookup;
   let slots = options.slots || null;
   if (!explicit && !systemLookup && options.nodeSafeOnly === true) {
@@ -81,12 +75,6 @@ export function createAuthoritativeRuntime(options = {}) {
       aiBackend: (slots && slots.aiBackend)
         || ((aiSlot && aiSlot.name === 'tacticalAI') ? 'sg06-tactical' : 'legacy'),
     };
-  } else if (!explicit && isLegacy47a && !slots) {
-    // Even without nodeSafeOnly materialization, report frozen 47-A backend selection.
-    slots = {
-      aiBackend: options.tacticalAI === true ? 'sg06-tactical' : 'legacy',
-      ...(options.slots || {}),
-    };
   }
 
   const resolved = resolveRuntimeManifest({
@@ -95,9 +83,8 @@ export function createAuthoritativeRuntime(options = {}) {
     slots,
     nodeSafeOnly: options.nodeSafeOnly,
     // Align tacticalAI flag with slot selection.
-    // I5: legacy47a never defaults tactical AI on — only when caller opts in.
     tacticalAI: options.tacticalAI === true
-      || (!isLegacy47a && options.nodeSafeOnly === true && options.tacticalAI !== false && !explicit),
+      || (options.nodeSafeOnly === true && options.tacticalAI !== false && !explicit),
     explicitSystems: explicit || undefined,
     exclusions: options.exclusions,
   });
@@ -109,10 +96,7 @@ export function createAuthoritativeRuntime(options = {}) {
     exclusions: resolved.exclusions,
   });
 
-  // Bind process MAPS for the duration of init/step when seeding is enabled.
-  // I9: ALL profiles (including legacy47a) restore-on-step by default so a prior
-  // production seed cannot leak into legacy global-flag readers. Explicit
-  // seedProcessMaps:false always wins (test isolation / multi-runtime hosts).
+  // Isolate feature overrides between hosts sharing the same JS realm.
   const seedMaps = options.seedProcessMaps !== false;
   let disposed = false;
 

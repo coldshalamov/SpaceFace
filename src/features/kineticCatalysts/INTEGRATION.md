@@ -224,7 +224,7 @@ In `src/runtime/authoritativeSystemManifest.js`, add `kineticCatalysts` to
 `PRODUCTION_INIT_ORDER` after its existing ships/fields dependencies, to
 `PRODUCTION_UPDATE_ORDER` **immediately before `physics`**, and to `TABLE_CLOCK_IDS`.
 It must run after fields/planet and existing force producers, on the fixed simulation
-clock. Default Node-safe gameplay capability is appropriate. Preserve legacy47A lists.
+clock. Default Node-safe gameplay capability is appropriate.
 No new animation loop, calendar owner, or renderer-dependent simulation registration.
 
 ### 3. Save capture and deferred restoration

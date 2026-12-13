@@ -6,7 +6,7 @@ import { serializeCombatState, restoreCombatState } from '../src/combat/persiste
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { MODULES } from '../src/data/modules.js';
-import { LEGACY47A_FEATURES, PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
+import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { fittingsFromDefaultModules, getDerivedStats } from '../src/systems/ships.js';
 import { statSnippet } from '../src/ui/station/outfittingGuidance.js';
 
@@ -20,12 +20,13 @@ test('the fitted Tractor module admits one independently flagged, player-readabl
   const derived = getDerivedStats('ship_drifter', fittings, null);
   const owner = { data: { derived } };
   const production = effectiveTetherPolicy(STANDARD, owner, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, owner, LEGACY47A_FEATURES);
+  const legacy = effectiveTetherPolicy(STANDARD, owner, {
+    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadTractor: false },
+  });
 
   assert.ok(fittings.includes(TRACTOR.id), 'the existing M utility module is reachable through outfitting');
   assert.equal(derived.masslineHeadId, 'tractor');
   assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadTractor, true);
-  assert.equal(LEGACY47A_FEATURES.massline2.masslineHeadTractor, false);
   assert.equal(production.headId, 'tractor');
   assert.deepEqual(
     [production.spring.K, production.spring.zeta, production.spring.captureS, production.spring.maxForce],

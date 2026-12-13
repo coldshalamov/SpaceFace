@@ -25,7 +25,6 @@ function actor(id, x) {
 function context(entities, semantic, def) {
   const state = createGameState(47);
   state.mode = 'flight'; 
-  if (def.id === 'attachment_massline') state.settings.gameplay.runtimeProfile = 'legacy47a';
   state.entityList = entities; state.entities = new Map(entities.map(e => [e.id, e])); state.playerId = 1;
   state.combat.attachments = { nextId: 2, byId: { line: semantic } };
   const helpers={};
@@ -88,40 +87,9 @@ for (const mode of ['spring', 'frame_coupler']) {
   });
 }
 
-test('a 47-A rope starts with the live spring and canonicalizes its bodies after reeling and reload', async () => {
-  const f = await fixture(); let r;
-  try {
-    const line = f.source.attachments.get('line');
-    const spring = { ...line.spring };
-    assert.equal(spring.mode, 'spring');
-    assert.equal(spring.canonicalizeReplay, true);
-    let calls = 0; const original = f.source._canonicalizeManualSpringBody;
-    f.source._canonicalizeManualSpringBody = function(...args) { calls++; return original.apply(this, args); };
-    f.source.step(1 / 60);
-    assert.equal(calls, 0);
-    assert.equal(f.service.reel('line', -20).ok, true);
-    assert.deepEqual(line.spring, spring);
-    assert.equal(f.service.physicsContract('line').spring.canonicalizeReplay, true);
-    for (let i = 0; i < 18; i++) f.source.step(1 / 60);
-    assert.ok(calls >= 36);
-    const springState = f.source.attachments.get('line').springState;
-    assert.ok(springState.lastTension > 0, 'legacy replay is under real earned spring tension');
-    assert.ok(Math.hypot(f.entities[0].vel.x, f.entities[0].vel.z) > 0, 'legacy endpoints are moving');
-    refresh(f);
-    // The body-record rebuild restores the Line and its accumulated spring state together.
-    const target = await createSg02DynamicBodyOwner({ publishTelemetry: false }); r = { target };
-    target.rebuildWorldFromEntities(clone(f.entities), {
-      bodyRecords: f.payload, bodyRecordsTick: f.payload.tick, entityIdRemap: new Map([['1', 1], ['2', 2]]),
-    });
-    assert.equal(r.target.attachments.get('line').spring.canonicalizeReplay, true);
-    for (let i = 0; i < 12; i++) { f.source.step(1 / 60); r.target.step(1 / 60); }
-    assert.deepEqual(r.target.quantizedSnapshot(), f.source.quantizedSnapshot());
-  } finally { f.source.dispose(); r?.target.dispose(); }
-});
-
-for (const legacy of [false, true]) {
-  test(`explicit ${legacy} canonicalization survives withdrawal recreation and a body-record reload`, async () => {
-    const f = await fixture(legacy ? 'attachment_massline' : 'tether_standard'); let r;
+for (const defId of ['tether_standard', 'attachment_massline']) {
+  test(`${defId} retains the live spring through withdrawal, recreation and a body-record reload`, async () => {
+    const f = await fixture(defId); let r;
     try {
       assert.equal(f.service.reel('line', 0).ok, true);
       const before = f.source.attachments.get('line'), profile = f.entities[1].physicsBody;
@@ -130,11 +98,11 @@ for (const legacy of [false, true]) {
       f.entities[1].physicsBody = profile; f.source.syncFromEntities(f.entities);
       assert.equal(f.source._suspendedAttachments.size, 0);
       const after = f.source.attachments.get('line'); assert.notEqual(after, before);
-      assert.equal(after.spring.canonicalizeReplay, legacy); assert.equal(after.reelRevision, before.reelRevision);
+      assert.equal(after.spring.canonicalizeReplay, false); assert.equal(after.reelRevision, before.reelRevision);
       refresh(f); r = await restore(f, { helper: false }); assert.equal(r.finish().mode, 'body-records');
       r.helpers.combatPhysics = createSg02CombatPhysicsPort(r.target);
       assert.equal(r.service.reconcilePhysics().recreated, 0, 'schema 5 already restored the spring');
-      assert.equal(r.target.tick, 0); assert.equal(r.target.attachments.get('line').spring.canonicalizeReplay, legacy);
+      assert.equal(r.target.tick, 0); assert.equal(r.target.attachments.get('line').spring.canonicalizeReplay, false);
     } finally { f.source.dispose(); r?.target.dispose(); }
   });
 }

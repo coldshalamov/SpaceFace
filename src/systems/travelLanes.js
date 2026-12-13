@@ -56,15 +56,6 @@
 // storing is both cheaper and the same "derived read model, not a registry" posture ADR D2 chose
 // for the Atlas.
 //
-// ─── Golden safety ────────────────────────────────────────────────────────────────────────────────
-//
-// Two independent guarantees, either of which alone is sufficient:
-//   1. STRUCTURAL. `scripts/sf-sim.mjs` runs the 47a golden from a hardcoded curated systems array
-//      and never imports `registry.js`, so registering here cannot move that hash.
-//   2. FLAG. Every write is behind `travelFlag('laneBoost')`, read at CALL TIME, defaulting to the
-//      runtime feature profile — ON in production, OFF in the legacy47a golden (src/runtime/
-//      runtimeProfiles.js and src/data/featureFlags.js). With the flag off `update()` returns
-//      before touching anything.
 // Determinism: no `Math.random`, no `Date.now`. Traffic position is a closed-form function of
 // `state.simTime`, so it is reproducible from the clock alone and holds no integrated state.
 

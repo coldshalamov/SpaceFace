@@ -4,7 +4,9 @@ import { createSimulation } from '../src/core/sim.js';
 import { cargo } from '../src/systems/cargo.js';
 import { economy } from '../src/systems/economy.js';
 import { runtime as openingRaid } from '../src/data/encounters/344-opening-hauler-raid.js';
-import { PRODUCTION_FEATURES, LEGACY47A_FEATURES } from '../src/runtime/runtimeProfiles.js';
+import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
+
+const NO_SALVAGE_BAY_FEATURES = { ...PRODUCTION_FEATURES, combat: { ...PRODUCTION_FEATURES.combat, salvageBay: false } };
 import { applyFeatureConfigToMaps, snapshotFeatureMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 
 const PLATE = 'cmdty_comp_hullplate';
@@ -31,7 +33,7 @@ function defend(sim) {
 
 test('opening rescue plate reaches the wallet on actual dock settlement with instance production features', () => {
   const prior = snapshotFeatureMaps();
-  applyFeatureConfigToMaps(LEGACY47A_FEATURES);
+  applyFeatureConfigToMaps(NO_SALVAGE_BAY_FEATURES);
   const sim = fixture(PRODUCTION_FEATURES);
   try {
     const start = sim.state.player.credits, sales = [];
@@ -49,10 +51,10 @@ test('opening rescue plate reaches the wallet on actual dock settlement with ins
   } finally { sim.dispose(); restoreFeatureMaps(prior); }
 });
 
-test('legacy instance cannot cash a bay merely because another runtime enables production features', () => {
+test('salvageBay-disabled instance cannot cash a bay merely because ambient maps enable production features', () => {
   const prior = snapshotFeatureMaps();
   applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  const sim = fixture(LEGACY47A_FEATURES);
+  const sim = fixture(NO_SALVAGE_BAY_FEATURES);
   try {
     const start = sim.state.player.credits;
     sim.state.player.salvageBay = { items: { [PLATE]: 1 }, usedVolume: .7 };
@@ -63,8 +65,8 @@ test('legacy instance cannot cash a bay merely because another runtime enables p
 });
 
 for (const [label, features, globalFeatures, bayEnabled] of [
-  ['production', PRODUCTION_FEATURES, LEGACY47A_FEATURES, true],
-  ['legacy', LEGACY47A_FEATURES, PRODUCTION_FEATURES, false],
+  ['production', PRODUCTION_FEATURES, NO_SALVAGE_BAY_FEATURES, true],
+  ['salvageBay disabled', NO_SALVAGE_BAY_FEATURES, PRODUCTION_FEATURES, false],
 ]) test(`${label} combat loot enters the same runtime-owned container that docking settles`, () => {
   const prior = snapshotFeatureMaps();
   applyFeatureConfigToMaps(globalFeatures);

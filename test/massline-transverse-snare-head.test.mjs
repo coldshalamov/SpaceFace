@@ -12,7 +12,7 @@ import { COMBAT_FLAGS } from '../src/data/featureFlags.js';
 import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { TECH_NODES } from '../src/data/tech.js';
-import { LEGACY47A_FEATURES, PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
+import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import {
   masslineSnares,
@@ -35,7 +35,9 @@ test('Transverse Snare is reachable, exclusive, default-on, and ordered after se
   const fittings = fittingsFromDefaultModules('ship_drifter', [SNARE_MODULE.id]);
   const derived = getDerivedStats('ship_drifter', fittings, null);
   const production = effectiveTetherPolicy(STANDARD, { data: { derived } }, PRODUCTION_FEATURES);
-  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, LEGACY47A_FEATURES);
+  const legacy = effectiveTetherPolicy(STANDARD, { data: { derived } }, {
+    massline2: { ...PRODUCTION_FEATURES.massline2, masslineHeadTransverseSnare: false },
+  });
   const tech = TECH_NODES.find((node) => node.id === SNARE_MODULE.requiresTech);
 
   assert.ok(SNARE_DEF, 'the remote line has a production attachment definition');
@@ -43,7 +45,6 @@ test('Transverse Snare is reachable, exclusive, default-on, and ordered after se
   assert.ok(tech.unlocks.modules.includes(SNARE_MODULE.id), 'Fire Control exposes the head');
   assert.equal(derived.masslineHeadId, 'transverse_snare');
   assert.equal(PRODUCTION_FEATURES.massline2.masslineHeadTransverseSnare, true);
-  assert.equal(LEGACY47A_FEATURES.massline2.masslineHeadTransverseSnare, false);
   assert.equal(production.headId, 'transverse_snare');
   assert.deepEqual(production.spring, STANDARD.spring, 'defensive ordinary-latch fallback stays an ordinary rope');
   assert.equal(legacy.headId, undefined);

@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 
 import { runtime } from '../src/data/encounters/344-opening-hauler-raid.js';
 import { cashInSalvage } from '../src/systems/cargo.js';
-import { PRODUCTION_FEATURES, LEGACY47A_FEATURES } from '../src/runtime/runtimeProfiles.js';
+import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
+
+const NO_SALVAGE_BAY_FEATURES = { ...PRODUCTION_FEATURES, combat: { ...PRODUCTION_FEATURES.combat, salvageBay: false } };
 
 const PLATE = 'cmdty_comp_hullplate';
 
@@ -72,11 +74,11 @@ test('seed 4242: killing the raiders puts one hull plate in the bay, and a dock 
   assert.match(line.payload.text, /plate's in your bay/);
 });
 
-test('seed 4242: legacy profile and the unpaid endings leave the bay empty', () => {
-  const legacy = drive({ hauler: 1, raiders: 0, features: LEGACY47A_FEATURES });
-  assert.equal(legacy.live.outcome, 'defended');
-  assert.equal(legacy.state.player.salvageBay, undefined);
-  assert.doesNotMatch(legacy.logs.find((row) => row.event === 'comms:log').payload.text, /plate's in your bay/);
+test('seed 4242: salvageBay-disabled features and the unpaid endings leave the bay empty', () => {
+  const disabled = drive({ hauler: 1, raiders: 0, features: NO_SALVAGE_BAY_FEATURES });
+  assert.equal(disabled.live.outcome, 'defended');
+  assert.equal(disabled.state.player.salvageBay, undefined);
+  assert.doesNotMatch(disabled.logs.find((row) => row.event === 'comms:log').payload.text, /plate's in your bay/);
 
   for (const ending of [
     { hauler: 0, raiders: 1, raiderEscaped: true, outcome: 'robbed' },

@@ -14,22 +14,6 @@ import {
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { trainingWheelsHold } from '../onboarding/trainingWheels.js';
 
-// Production action_attach envelope. Its ordinary endpoints share the fail-closed durability
-// contract; only 47-A's explicitly marked false-mass spindle uses this legacy break envelope.
-// The tuning is the authored 47-A contract: the scenario's measured peak tension must cross the
-// 75% near-break warning without reaching the break, so the line groans under the false mass and
-// holds. The original 140/90 envelope bracketed the 2026-07 measured peak (~119, ratio 0.85);
-// the +25% production-def retune (175/112.5) pushed the warning band above the authored load and
-// silently removed tether.near_break from the trace, which is why 140 was restored.
-// 2026-09-30 eb1869826 (per-object physics materials, solid contacts) reshaped the tow and the
-// measured peak dropped to ~69 (ratio unchanged in kind, load halved). The envelope is
-// re-derived to the new measured peak at the same 0.85 proportion: 81 breaks where the old
-// physics needed 140, the 75% warning (60.75) fires again, and the line still holds (69 < 81).
-// 2026-10 physics drift reshaped the tow again: measured tension now humps twice — ~59.8 at
-// tick ~240, then a sustained climb peaking ~71.2 at tick ~1180. The envelope is re-derived to
-// sit between them: 76 breaks above the global peak (71.2 < 76), and the 75% warning (57) trips
-// on the early groan (~tick 233) inside the 720-tick smoke window.
-const LEGACY_47A_MASSLINE_BREAK = Object.freeze({ maxTension: 76, maxImpulse: 90, graceTicks: 1 });
 const STANDARD_TETHER_STRENGTH_REVISION = 2;
 const STANDARD_TETHER_PAYOUT_REVISION = 1;
 const BROKEN_ATTACHMENT_HISTORY_LIMIT = 128;
@@ -349,10 +333,10 @@ export function rebasePersistedTetherPolicy(def, policy) {
 }
 
 /** A fitted head's snapshotted spring takes precedence over the base Line. */
-export function liveSpringOptions(def, policy, canonicalizeReplay = false) {
+export function liveSpringOptions(def, policy) {
   const spring = policy?.headId && policy.spring && typeof policy.spring === 'object'
     ? policy.spring : def?.spring;
-  return { ...spring, canonicalizeReplay };
+  return { ...spring, canonicalizeReplay: false };
 }
 
 /** Automatic load breakage is fail-closed for every controller-backed Massline. Ordinary ships,
@@ -464,7 +448,7 @@ export function createAttachmentService(context) {
     if (!attachment) return null;
     const def = catalog.attachments.get(attachment.defId);
     if (!def) return null;
-    return breakForAttachment(def, entity(attachment.ownerId), entity(attachment.targetId), attachment);
+    return policyForAttachment(def, entity(attachment.ownerId), attachment).break;
   }
 
   function reelPolicy(attachmentId) {
@@ -1070,7 +1054,7 @@ export function createAttachmentService(context) {
       if (!def) continue;
       const owner = entity(attachment.ownerId);
       const target = entity(attachment.targetId);
-      const breakPolicy = breakForAttachment(def, owner, target, attachment);
+      const breakPolicy = policyForAttachment(def, owner, attachment).break;
       let telemetry;
       const probed = telemetryTick === state.tick && tickTelemetry.has(attachment.id)
         ? tickTelemetry.get(attachment.id)
@@ -1361,8 +1345,8 @@ export function createAttachmentService(context) {
     const maxLength = policyMaxLength == null ? Infinity : Math.max(minLength, policyMaxLength);
     return {
       restLength: Math.min(maxLength, Math.max(minLength, requestedRestLength)),
-      break: breakForAttachment(def, owner, target, attachment) || {},
-      spring: liveSpringOptions(def, tetherPolicy, uses47aLegacyMassline(def, target, state)),
+      break: tetherPolicy.break || {},
+      spring: liveSpringOptions(def, tetherPolicy),
       forceScale: masslineForceScale(attachment),
       reelRevision: attachment.reelRevision,
       springState: attachment.physicsSpringState,
@@ -1401,14 +1385,6 @@ export function createAttachmentService(context) {
     const ownerScale = entityMasslineForceScale(entity(attachment && attachment.ownerId));
     const targetScale = entityMasslineForceScale(entity(attachment && attachment.targetId));
     return Math.min(ownerScale, targetScale);
-  }
-
-  function breakForAttachment(def, owner, target, attachment = null) {
-    if (uses47aLegacyMassline(def, target, state)) {
-      const reelRevision = Math.max(0, Math.trunc(Number(attachment && attachment.reelRevision) || 0));
-      if (reelRevision <= 0) return { ...LEGACY_47A_MASSLINE_BREAK };
-    }
-    return policyForAttachment(def, owner, attachment).break;
   }
 
   function policyForAttachment(def, owner, attachment = null) {
@@ -1590,14 +1566,6 @@ function validWorldPoint(value) {
 function validLocalPoint(value) {
   if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.z)) return null;
   return { x: value.x, z: value.z };
-}
-
-function uses47aLegacyMassline(def, target, state) {
-  if (!def || def.id !== 'attachment_massline') return false;
-  // Only the frozen 47-A profile uses the spindle's special break and replay policy.
-  if (state && state.settings && state.settings.gameplay && state.settings.gameplay.runtimeProfile !== 'legacy47a') return false;
-  const targetData = target && target.data;
-  return !!targetData && targetData.scenarioActorId === 'evidence_spindle_47a';
 }
 
 function compareText(a, b) {

@@ -14,11 +14,8 @@
 //
 // Determinism: pure frozen data. No imports with side effects, no RNG, no Date.
 
-// Tier-B determinism gate — same idiom as FIELD_FLAGS (src/data/fields.js): the process default
-// is OFF (matching legacy47a) and runtime-profile seeding (`applyFeatureConfigToMaps`) writes the
-// profile's `planets` family here — production ON, legacy47a OFF. Never an environment read:
-// profiles choose gameplay (D87). Mutable for tests.
-export const PLANET_FLAGS = { enabled: false };
+import { PRODUCTION_FEATURES } from '../runtime/runtimeProfiles.js';
+export const PLANET_FLAGS = { ...PRODUCTION_FEATURES.planets };
 export function planetFlag(name) { return !!PLANET_FLAGS[name]; }
 
 // The actual frame and its public approach share the same authored bearing.

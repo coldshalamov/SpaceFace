@@ -347,9 +347,9 @@ test('I8: settles on unsampled radialSpeed fails', () => {
   assert.ok(oracle.failed.some((f) => f.id === 'settles' || /radialSpeed|settles/.test(String(f.id))));
 });
 
-// ── I9: legacy map isolation ─────────────────────────────────────────────────
+// ── I9: production map isolation over opposing ambient flags ─────────────────
 
-test('I9: legacy47a restores own maps even after production seed residual', async () => {
+test('I9: production step binds own maps even over opposing ambient flags', async () => {
   const {
     combatFlag,
     massline2Flag,
@@ -357,14 +357,19 @@ test('I9: legacy47a restores own maps even after production seed residual', asyn
     snapshotFeatureMaps,
     restoreFeatureMaps,
   } = await import('../src/data/featureFlags.js');
-  const { PRODUCTION_FEATURES } = await import('../src/runtime/runtimeProfiles.js');
+  const { PRODUCTION_FEATURES, cloneFeatureConfig } = await import('../src/runtime/runtimeProfiles.js');
   const snap = snapshotFeatureMaps();
   try {
-    applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-    assert.equal(combatFlag('weaponImpulseConsequences'), true);
+    // Opposing ambient residual: explicit all-false config in the process maps.
+    const opposing = cloneFeatureConfig(PRODUCTION_FEATURES);
+    opposing.combat.weaponImpulseConsequences = false;
+    opposing.massline2.enabled = false;
+    applyFeatureConfigToMaps(opposing);
+    assert.equal(combatFlag('weaponImpulseConsequences'), false);
+    assert.equal(massline2Flag('enabled'), false);
 
-    const legacy = createAuthoritativeRuntime({
-      profileId: 'legacy47a',
+    const prod = createAuthoritativeRuntime({
+      profileId: 'production',
       seed: 1,
       systems: [{
         name: 'flagProbe',
@@ -375,17 +380,20 @@ test('I9: legacy47a restores own maps even after production seed residual', asyn
           };
         },
       }],
-      // default seedProcessMaps (true for all profiles after I9)
+      // default seedProcessMaps (true after I9)
     });
     try {
-      assert.equal(legacy.featureMapIsolation, 'restore-on-step');
-      legacy.step(1 / 60);
-      assert.deepEqual(legacy.state.obs, {
-        weaponImpulseConsequences: false,
-        masslineEnabled: false,
-      });
+      assert.equal(prod.featureMapIsolation, 'restore-on-step');
+      prod.step(1 / 60);
+      assert.deepEqual(prod.state.obs, {
+        weaponImpulseConsequences: true,
+        masslineEnabled: true,
+      }, 'production step must bind production flags despite opposing ambient maps');
+      // Ambient maps hand back untouched after the step.
+      assert.equal(combatFlag('weaponImpulseConsequences'), false);
+      assert.equal(massline2Flag('enabled'), false);
     } finally {
-      legacy.dispose();
+      prod.dispose();
     }
   } finally {
     restoreFeatureMaps(snap);

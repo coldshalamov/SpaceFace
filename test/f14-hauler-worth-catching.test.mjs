@@ -6,21 +6,21 @@
 // Rapier spring tows the player on the liner's earned momentum with no new force; and the
 // earned-speed rule keeps the released speed — the assist lets go above the cap and the solver
 // cap never truncates given momentum. These fixtures pin all three done-when clauses plus the
-// legacy 47-A flag pin. No new force, no second tow mode, no 47-A edit.
+// production hitchhiking flag. No new force, no second tow mode.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { makeEntity } from '../src/core/entity.js';
 import { createBus } from '../src/core/eventBus.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
-import { applyFeatureConfigToMaps, restoreFeatureMaps } from '../src/data/featureFlags.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { SHIPS } from '../src/data/ships.js';
-import { LEGACY47A_FEATURES, PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
+import { PRODUCTION_FEATURES } from '../src/runtime/runtimeProfiles.js';
 import { getDerivedStats, makeShipEntitySpec } from '../src/systems/ships.js';
 import { traffic } from '../src/systems/traffic.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
@@ -52,9 +52,8 @@ test('the opening pocket guarantees one hitchable hauler that outweighs the star
   assert.equal(isAttachable(liner, h.player.id), true, 'the liner must be latchable');
 });
 
-test('the 47-A pin stays hitchhiking:false while production keeps it on', () => {
+test('production keeps hitchhiking on', () => {
   assert.equal(PRODUCTION_FEATURES.massline2.hitchhiking, true);
-  assert.equal(LEGACY47A_FEATURES.massline2.hitchhiking, false);
 });
 
 test('latching the liner tows the player past their own cap; release keeps the earned speed', async () => {
@@ -210,11 +209,7 @@ function pocketHarness() {
   let seq = 0;
   const helpers = {
     spawnEntity(spec) {
-      const e = Object.assign({}, spec, {
-        id: `traffic-${++seq}`, alive: true,
-        pos: { x: spec.pos.x, z: spec.pos.z }, vel: { x: 0, z: 0 },
-        data: spec.data || {},
-      });
+      const e = makeEntity({ ...spec, id: `traffic-${++seq}`, data: spec.data || {} });
       entities.set(e.id, e);
       state.entityList.push(e);
       spawned.push(e);
@@ -223,13 +218,7 @@ function pocketHarness() {
   };
   const system = Object.create(traffic);
   system.init({ state, bus: createBus(), helpers, registry: null });
-  // The pocket's express guarantee reads the ambient flag map — seed it the way production boot does.
-  const restore = applyFeatureConfigToMaps(PRODUCTION_FEATURES);
-  try {
-    system._onSectorEnter({ sector: HELIOS });
-  } finally {
-    restoreFeatureMaps(restore);
-  }
+  system._onSectorEnter({ sector: HELIOS });
   return { state, spawned, player };
 }
 

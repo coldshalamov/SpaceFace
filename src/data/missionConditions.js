@@ -659,9 +659,7 @@ export const MISSION_CONDITIONS = Object.freeze({
   }),
 
   // ── 12. THROW IT ────────────────────────────────────────────────────────────────────────────
-  // massline:throw (src/systems/masslineThrow.js:425) is gated on massline2Flag('throw') — ON in the
-  // production profile, OFF in legacy47a. A require term that cannot fire would be a soft-lock, so
-  // requiresFeature refuses attachment wherever the verb does not exist.
+  // requiresFeature excludes this objective when a custom setup disables throws.
   throw_it: Object.freeze({
     id: 'throw_it',
     kind: 'require',

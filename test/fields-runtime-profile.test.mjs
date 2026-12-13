@@ -1,9 +1,9 @@
 // HAND-FIELDS-GUARD (build_map row 38, ledger D87) — the continuous-field kernel
 // (PQ-012: Well/Repulsor/Cone/Sheet) and the PQ-013 planet site ship ON under the
-// production runtime profile and OFF under the legacy47a golden pin. The field is the
-// guard: a regression that flipped production to OFF — or let a stale partial config
-// silently inherit — would leave every shipped field power "implemented" but dead on
-// the real route, which is exactly the failure this file exists to fail on.
+// production runtime profile (the only profile). The guard: a regression that
+// flipped production to OFF — or let a stale partial config silently inherit —
+// would leave every shipped field power "implemented" but dead on the real
+// route, which is exactly the failure this file exists to fail on.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -19,7 +19,6 @@ import {
   snapshotFeatureMaps,
 } from '../src/data/featureFlags.js';
 import {
-  LEGACY47A_FEATURES,
   PRODUCTION_FEATURES,
   RUNTIME_PROFILES,
   cloneFeatureConfig,
@@ -31,13 +30,12 @@ import {
   PRODUCTION_UPDATE_ORDER,
 } from '../src/runtime/authoritativeSystemManifest.js';
 
-test('production profile ships fields and planets ON; legacy47a keeps the pin OFF', () => {
+test('production profile ships fields and planets ON', () => {
   assert.equal(PRODUCTION_FEATURES.fields.enabled, true,
     'production must ship the field kernel — a flag OFF in production is a dead feature');
   assert.equal(PRODUCTION_FEATURES.planets.enabled, true);
-  assert.equal(LEGACY47A_FEATURES.fields.enabled, false,
-    'the 47-A golden predates the field kernel — the pin keeps its bytes stable');
-  assert.equal(LEGACY47A_FEATURES.planets.enabled, false);
+  assert.deepEqual(Object.keys(RUNTIME_PROFILES), ['production'],
+    'production is the only runtime profile');
 });
 
 test('the default runtime profile is production, not a quietly-reduced set', () => {
@@ -47,7 +45,9 @@ test('the default runtime profile is production, not a quietly-reduced set', () 
   assert.equal(getRuntimeProfile('').id, 'production', 'empty profile id falls back to production');
   assert.equal(getRuntimeProfile(null).id, 'production');
   assert.throws(() => getRuntimeProfile('nonsense'), /Unknown runtime profile/);
-  assert.equal(RUNTIME_PROFILES.legacy47a.features.fields.enabled, false);
+  // The retired legacy47a id is accepted for compatibility but normalizes to production.
+  assert.equal(getRuntimeProfile('legacy47a').id, 'production');
+  assert.equal(getRuntimeProfile('legacy47a').features.fields.enabled, true);
 });
 
 test('a real registry boot at production applies FIELD_FLAGS to the live kernel map', () => {
@@ -67,21 +67,27 @@ test('a real registry boot at production applies FIELD_FLAGS to the live kernel 
   }
 });
 
-test('the legacy47a profile holds the OFF pin through the real apply path', () => {
+test('an explicit partial config predating fields applies OFF, and production re-apply restores ON', () => {
   const snapshot = snapshotFeatureMaps();
   try {
-    // The curated 47-A set is materialized via createSimulation, not a full registry —
-    // the pin's wire is resolveRuntimeManifest → applyFeatureConfigToMaps, same as boot.
-    const legacy = resolveRuntimeManifest({ profileId: 'legacy47a' });
-    assert.equal(legacy.profileId, 'legacy47a');
-    applyFeatureConfigToMaps(legacy.features);
-    assert.equal(FIELD_FLAGS.enabled, false,
-      'the golden profile must not leak field forces into 47-A replays');
+    // Explicit partial config with no fields/planets keys — applied through the
+    // same resolve → apply path as boot, it must read OFF, never inherit ON.
+    const partial = cloneFeatureConfig({
+      combat: { missileV2: true },
+      massline2: { enabled: true },
+      travel: { travelBurn: true },
+    });
+    applyFeatureConfigToMaps(partial);
+    assert.equal(FIELD_FLAGS.enabled, false);
     assert.equal(PLANET_FLAGS.enabled, false);
     // …and a production re-apply in the same process restores ON (sequential replay safety).
     applyFeatureConfigToMaps(PRODUCTION_FEATURES);
     assert.equal(FIELD_FLAGS.enabled, true);
     assert.equal(PLANET_FLAGS.enabled, true);
+    // The retired legacy47a id resolves to the same production manifest.
+    const retired = resolveRuntimeManifest({ profileId: 'legacy47a' });
+    assert.equal(retired.profileId, 'production');
+    assert.equal(retired.features.fields.enabled, true);
   } finally {
     restoreFeatureMaps(snapshot);
   }

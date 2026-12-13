@@ -26,7 +26,7 @@ import {
  * @property {Map<string, object>|Record<string, object>} [systemLookup] materialize system objects
  * @property {{ aiSlot?: object, flightSlot?: object }} [slots]
  * @property {boolean} [nodeSafeOnly]
- * @property {boolean} [tacticalAI] legacy47a optional AI path
+ * @property {boolean} [tacticalAI] AI slot selection for explicit system sets
  * @property {object[]} [explicitSystems] focused-lab path — honest evidence, not production claim
  * @property {string[]} [exclusions]
  */

@@ -3,7 +3,6 @@
 import { PRODUCTION_UPDATE_ORDER, SYSTEM_CAPABILITIES, getSystemCapability } from '../sim/schedule.js';
 export * from '../sim/schedule.js';
 
-import { LEGACY47A_SYSTEM_IDS, LEGACY47A_TACTICAL_SYSTEM_IDS } from './runtimeProfiles.js';
 
 /** Platform presentation systems attached only on the browser registry path. */
 export const PRESENTATION_PLATFORM_IDS = Object.freeze([
@@ -193,51 +192,21 @@ export function isWorkerLaneSystemId(id) {
   return cap.phase !== 'platform' && cap.domGuarded !== true;
 }
 
-/**
- * Authoritative init IDs for a named system set.
- * @param {'production'|'legacy47a'} systemSet
- * @param {{ tacticalAI?: boolean, nodeSafeOnly?: boolean }} [opts]
- */
-export function getAuthoritativeInitOrder(systemSet, opts = {}) {
-  let ids;
-  if (systemSet === 'legacy47a') {
-    ids = opts.tacticalAI ? LEGACY47A_TACTICAL_SYSTEM_IDS : LEGACY47A_SYSTEM_IDS;
-    // createSimulation always prepends core; include it for full init identity when requested.
-    if (opts.includeCore !== false) ids = Object.freeze(['core', ...ids]);
-  } else {
-    ids = PRODUCTION_INIT_ORDER;
-  }
-  if (opts.nodeSafeOnly) {
-    return Object.freeze(ids.filter(isWorkerLaneSystemId));
-  }
-  return ids;
+// The host chooses the available capabilities. The same order applies to
+// the player and the headless player-route harness.
+export function getAuthoritativeInitOrder(_systemSet, opts = {}) {
+  return opts.nodeSafeOnly ? Object.freeze(PRODUCTION_INIT_ORDER.filter(isWorkerLaneSystemId)) : PRODUCTION_INIT_ORDER;
 }
 
-/**
- * Authoritative update-order IDs for a named system set.
- * legacy47a uses the curated list order (createSimulation steps in registration order).
- */
-export function getAuthoritativeUpdateOrder(systemSet, opts = {}) {
-  let ids;
-  if (systemSet === 'legacy47a') {
-    const init = getAuthoritativeInitOrder('legacy47a', { ...opts, includeCore: false });
-    ids = init;
-  } else {
-    ids = PRODUCTION_UPDATE_ORDER;
-  }
-  if (opts.nodeSafeOnly) {
-    return Object.freeze(ids.filter(isWorkerLaneSystemId));
-  }
-  return ids;
+export function getAuthoritativeUpdateOrder(_systemSet, opts = {}) {
+  return opts.nodeSafeOnly ? Object.freeze(PRODUCTION_UPDATE_ORDER.filter(isWorkerLaneSystemId)) : PRODUCTION_UPDATE_ORDER;
 }
 
-/** Stable manifest identity payload (IDs + capabilities only — no factories). */
 export function getManifestIdentityPayload() {
   return {
     schema: 'spaceface.authoritativeSystemManifest.v1',
     productionInitOrder: PRODUCTION_INIT_ORDER,
     productionUpdateOrder: PRODUCTION_UPDATE_ORDER,
-    legacy47aSystemIds: LEGACY47A_SYSTEM_IDS,
     presentationPlatformIds: PRESENTATION_PLATFORM_IDS,
     slotSystemIds: SLOT_SYSTEM_IDS,
   };

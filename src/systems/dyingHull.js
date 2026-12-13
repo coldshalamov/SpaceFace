@@ -33,10 +33,6 @@
 // WAVES / RUNS NEVER STALL: the successor is a `wreck`, not a combatant. Every run owner counted the
 // kill on the kill tick; a dying wreck is not in any hostile census, so no wave waits on it.
 //
-// GOLDEN SAFETY: gated on combatFlag('tumbleFling') (production ON, legacy47a OFF - the hull-burst
-// overhaul switch this belongs to), NOT in the sf-sim curated system list, a strict no-op with no
-// queued work (two integer reads), no state.rng draw except at a medium+ rupture's tear-off.
-
 import { combatFlag } from '../data/featureFlags.js';
 import { hash32 } from '../core/rng.js';
 import {

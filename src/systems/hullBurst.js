@@ -26,8 +26,7 @@ import { addEnvironmentHeat } from './environmentMaterials.js';
 //
 // The player is never pushed back and never takes damage from a burst: it is a bumper, not a
 // collision. Runtime state lives at state.hullBurst and is deliberately unsaved (a reload comes back
-// ready). All timing is sim time. The system is absent from the frozen legacy47a list, so the golden
-// cannot see it.
+// ready). All timing is sim time.
 import { resolveHullBurst } from '../data/hullBurst.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {

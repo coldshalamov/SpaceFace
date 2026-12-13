@@ -1,11 +1,5 @@
-// S1 Phase-B stage 8 — browser Worker adapter for the whole-sim host.
-//
-// Twin of scripts/lib/wholeSimWorker.mjs on the DedicatedWorker transport:
-// self.onmessage serializes every directive on the same promise chain (a reload
-// await inside tick N still finishes before tick N+1 applies input), stamps
-// sendNs just before postMessage, and transfers the pack columns. Reply
-// envelope shapes are byte-identical to the node adapter's — ready/tickDone/
-// done/bye/error plus 'boot'.
+// Dedicated worker for the authoritative simulation. Directives share a
+// promise chain so a pending reload finishes before the next input applies.
 //
 // SAB: the arena descriptor rides the init directive (sabArena). Without
 // COOP/COEP headers crossOriginIsolated is false and SharedArrayBuffer is
@@ -1537,11 +1531,11 @@ async function handleLocalClockCommand(msg) {
 // Boot rehearsal: before the real game exists, a throwaway Swarm fight runs a few seconds in
 // its own host so the combat paths are compiled and optimised before the player's first
 // fight instead of inside it. Once per worker — a `prepare` at spawn runs it (the payload
-// carries the same profile/bootRehearsal gate fields init carries), and the init that
+// carries the same bootRehearsal request as init), and the init that
 // follows then skips it. A real browser worker only (node fixtures drive this module
 // through a stub self). Returns the receipt, or null when it did not run here.
 async function runBootRehearsalOnce(msg) {
-  if (rehearsed || msg.profile !== 'production' || msg.bootRehearsal !== true
+  if (rehearsed || msg.bootRehearsal !== true
     || typeof WorkerGlobalScope === 'undefined') return rehearsalReceipt;
   rehearsed = true;
   rehearsalReceipt = await rehearseSimWorkload(createSimHost, { scenarioContract: msg.scenarioContract || null });
@@ -1571,7 +1565,7 @@ async function dispatchDirective(msg) {
       // once-per-worker fallback for a worker spawned without one. The
       // receipt rides the ready reply either way.
       const bootRehearsal = await runBootRehearsalOnce(msg);
-      combatDrawTransport = msg.profile === 'production' && msg.clockMode === 'worker-local'
+      combatDrawTransport = msg.clockMode === 'worker-local'
         && ['shared', 'transfer'].includes(msg.combatDrawTransport)
         ? msg.combatDrawTransport : null;
       acceptDrawAdmission(msg);

@@ -10,7 +10,6 @@ import {
   PRODUCTION_UPDATE_ORDER,
 } from '../src/runtime/authoritativeSystemManifest.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
-import { LEGACY47A_SYSTEM_IDS } from '../src/runtime/runtimeProfiles.js';
 import { runSession } from '../src/systems/runSession.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
@@ -280,10 +279,6 @@ test('production Node runtime constructs with survivalRun in both lookup tables'
   assert.ok(systems.some((system) => system && system.name === 'survivalRun'));
   const updates = runtime.manifest.authoritativeUpdateOrder || [];
   assert.ok(updates.some((system) => system && system.name === 'survivalRun'));
-});
-
-test('survivalRun is absent from the legacy 47a curated set', () => {
-  assert.ok(!LEGACY47A_SYSTEM_IDS.includes('survivalRun'));
 });
 
 test('phase machine walks loadout → … → victory only via compare-and-swap requests', () => {

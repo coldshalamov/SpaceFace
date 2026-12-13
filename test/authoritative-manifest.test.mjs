@@ -11,7 +11,6 @@ import {
   PRODUCTION_INIT_ORDER,
   PRODUCTION_UPDATE_ORDER,
   getAuthoritativeInitOrder,
-  getAuthoritativeUpdateOrder,
   getSystemClock,
   getSystemCapability,
   isNodeSafeSystemId,
@@ -195,7 +194,7 @@ test('manifest and profile fingerprints are stable', () => {
   assert.match(a.manifestHash, /^[a-f0-9]{64}$/);
 
   const legacy = resolveRuntimeManifest({ profileId: 'legacy47a' });
-  assert.notEqual(legacy.manifestHash, a.manifestHash);
+  assert.equal(legacy.manifestHash, a.manifestHash, 'legacy47a id resolves to production for compatibility');
 });
 
 test('browser production system set is unchanged vs production manifest constants', () => {
@@ -252,7 +251,7 @@ test('browser production system set is unchanged vs production manifest constant
 test('focused explicit systems report exclusions and may not claim production-manifest evidence', () => {
   const systems = [actions, weapons, combat];
   const focused = resolveRuntimeManifest({
-    profileId: 'legacy47a',
+    profileId: 'production',
     explicitSystems: systems,
     exclusions: ['massline-family'],
   });
@@ -268,7 +267,7 @@ test('focused explicit systems report exclusions and may not claim production-ma
     systems,
     runtimeManifest: focused,
     runtimeConfig: {
-      profileId: 'legacy47a',
+      profileId: 'production',
       features: focused.features,
       evidenceClass: focused.evidenceClass,
       exclusions: focused.exclusions,
@@ -281,35 +280,12 @@ test('focused explicit systems report exclusions and may not claim production-ma
   sim.dispose();
 });
 
-test('legacy47a system set matches curated 47-A list (+ core)', () => {
-  const ids = getAuthoritativeInitOrder('legacy47a', { includeCore: true });
-  assert.deepEqual([...ids], [
-    'core',
-    'scenarioRuntime',
-    'presentationOrchestrator',
-    'presentationAdapters',
-    'actions',
-    'flightSlot',
-    'weapons',
-    'physics',
-    'combat',
-    'cargo',
-    'economy',
-    'missions',
-    'story',
-    'save',
-  ]);
-  const update = getAuthoritativeUpdateOrder('legacy47a');
-  assert.ok(!update.includes('core'));
-  assert.ok(update.includes('flightSlot'));
-});
-
 test('authoritativeIdentityEqual detects profile and order drift', () => {
   const a = resolveRuntimeManifest({ profileId: 'production' });
   const b = resolveRuntimeManifest({ profileId: 'production' });
   const c = resolveRuntimeManifest({ profileId: 'legacy47a' });
   assert.equal(authoritativeIdentityEqual(a, b), true);
-  assert.equal(authoritativeIdentityEqual(a, c), false);
+  assert.equal(authoritativeIdentityEqual(a, c), true, 'legacy47a id resolves to production for compatibility');
 });
 
 // FB-089: the table clock is declared, never defaulted. Every production update-order id

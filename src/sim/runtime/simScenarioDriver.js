@@ -1,15 +1,5 @@
-// S1 Phase-B stage 0 — shared 47-A scenario driver.
-//
-// Single home for the deterministic harness's 47-A orchestration helpers: tape/input
-// folding, scenario-entity resolution, handoff staging, contract+snapshot hashing, and
-// the save-reload + physics-backend gates. Consumed by BOTH the CLI lane
-// (scripts/sf-sim-cli.mjs) and the whole-sim worker lane (scripts/lib/wholeSimWorker.mjs)
-// — the spike previously carried a verbatim copy of this block. The golden hash is the
-// arbiter for any drift: this module must stay behavior-identical to the union of the
-// two former copies (CLI's metrics/options-parameterized forms are the canonical ones;
-// the worker passes undefined metrics/options and gets the same semantics it had).
-//
-// Pure module: no argv reads, no self-execute, no side effects at import.
+// Shared scenario input, contract checks, replay hashing and save reload.
+// Importing this module never starts a run.
 
 import { canonicalStringify } from '../../core/simSnapshot.js';
 import { sha256Hex } from '../../runtime/runtimeFingerprint.js';

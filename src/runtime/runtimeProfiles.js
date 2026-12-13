@@ -1,8 +1,5 @@
-// Explicit runtime profiles for the Deterministic Gameplay Lab (Phase 2).
-//
-// Profiles select authoritative feature defaults and curated system sets. They are NEVER
-// inferred from typeof window, process.env, headless/headed, bundler mode, or renderer
-// availability. Host adapters may choose presentation; profiles choose gameplay.
+// Every host uses the same gameplay defaults. Tests may select an explicit
+// set of systems without changing the rules of those systems.
 
 /** @typedef {{ combat: Record<string, boolean>, massline2: Record<string, boolean>, travel: Record<string, boolean>, fields: Record<string, boolean>, planets: Record<string, boolean> }} FeatureConfig */
 
@@ -65,108 +62,6 @@ export const PRODUCTION_FEATURES = Object.freeze({
   }),
 });
 
-/**
- * Historical 47-A golden profile: massline/travel families off, combat Tier-B off,
- * weaponImpulseConsequences pinned false (matches scripts/sf-sim.mjs SCENARIO_COMBAT_FLAG_PINS).
- */
-export const LEGACY47A_FEATURES = Object.freeze({
-  combat: Object.freeze({
-    missileV2: false,
-    weakPoints: false,
-    whipDamage: false,
-    weaponImpulseConsequences: false,
-    // Keep 47-A combat goldens byte-stable (vent lockout would alter fire cadence).
-    weaponHeatVent: false,
-    // The projectile-hull rules change tumble physics; 47-A predates them.
-    tumbleFling: false,
-    arcadeLoot: false,
-    salvageBay: false,
-  }),
-  massline2: Object.freeze({
-    enabled: false,
-    fireControl: false,
-    throw: false,
-    contextAttach: false,
-    tumble: false,
-    impactDamage: false,
-    cloak: false,
-    lootShards: false,
-    terrainAnchors: false,
-    jettisonImpulse: false,
-    bombPropulsion: false,
-    hitchhiking: false,
-    masslineHeadTractor: false,
-    masslineHeadElasticWhip: false,
-    masslineHeadFrameCoupler: false,
-    masslineHeadMonofilamentSweep: false,
-    masslineHeadTransverseSnare: false,
-    masslineHeadTwinBridle: false,
-  }),
-  travel: Object.freeze({
-    travelBurn: false,
-    boostNeverBrakes: false,
-    dashMomentum: false,
-    laneBoost: false,
-  }),
-  // 47-A predates the field kernel — keep the golden byte-stable with fields pinned OFF.
-  fields: Object.freeze({
-    enabled: false,
-  }),
-  planets: Object.freeze({
-    enabled: false,
-  }),
-});
-
-/**
- * Curated 47-A system IDs (sf-sim.mjs run47a). Core is always prepended by createSimulation
- * and is listed here for manifest completeness when materializing a full init list.
- * flightSlot / aiSlot are resolved by slot selection at materialize time.
- */
-export const LEGACY47A_SYSTEM_IDS = Object.freeze([
-  'scenarioRuntime',
-  'presentationOrchestrator',
-  'presentationAdapters',
-  'actions',
-  'flightSlot',
-  'weapons',
-  'physics',
-  'combat',
-  'cargo',
-  'economy',
-  'missions',
-  'story',
-  'save',
-]);
-
-/** Optional tactical-AI 47-A variant system IDs (sf-sim --tactical-ai). */
-export const LEGACY47A_TACTICAL_SYSTEM_IDS = Object.freeze([
-  'scenarioRuntime',
-  'presentationOrchestrator',
-  'presentationAdapters',
-  'aiSlot',
-  'aiEncounter',
-  'actions',
-  'flightSlot',
-  'aiPorts',
-  'weapons',
-  'physics',
-  'combat',
-  'cargo',
-  'economy',
-  'missions',
-  'story',
-  'save',
-]);
-
-/**
- * @type {Readonly<Record<string, {
- *   id: string,
- *   label: string,
- *   features: FeatureConfig,
- *   systemSet: 'production' | 'legacy47a',
- *   description: string,
- * }>>}
- */
 export const RUNTIME_PROFILES = Object.freeze({
   production: Object.freeze({
     id: 'production',
@@ -175,20 +70,14 @@ export const RUNTIME_PROFILES = Object.freeze({
     systemSet: 'production',
     description: 'Shipped player gameplay: full authoritative system set + browser feature defaults.',
   }),
-  legacy47a: Object.freeze({
-    id: 'legacy47a',
-    label: 'Legacy 47-A',
-    features: LEGACY47A_FEATURES,
-    systemSet: 'legacy47a',
-    description: 'Frozen 47-A golden: curated systems + Tier-B flags off + weaponImpulseConsequences pin.',
-  }),
 });
 
 export const DEFAULT_RUNTIME_PROFILE_ID = 'production';
 
 export function getRuntimeProfile(profileId = DEFAULT_RUNTIME_PROFILE_ID) {
   const id = typeof profileId === 'string' && profileId ? profileId : DEFAULT_RUNTIME_PROFILE_ID;
-  const profile = RUNTIME_PROFILES[id];
+  // Accept stale launch settings without ever starting a different simulation.
+  const profile = id === 'legacy47a' || id === DEFAULT_RUNTIME_PROFILE_ID ? RUNTIME_PROFILES.production : null;
   if (!profile) {
     throw new Error(`Unknown runtime profile: ${id}`);
   }

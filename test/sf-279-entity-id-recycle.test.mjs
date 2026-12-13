@@ -212,7 +212,7 @@ test('SF-279 a committed attach effect refuses the recycled target on its active
     notBeforeTick: h.state.tick,
     source: 'player',
   });
-  h.kernel.actions.advance(); // startup phase begins — target was B and legal at commit
+  h.kernel.prePhysics(1 / 60); // admit the actor before advancing the committed action
   const instance = h.state.combat.actions.activeByActor[String(a.id)];
   assert.ok(instance, 'the attach instance committed while B was the occupant');
 
@@ -220,7 +220,7 @@ test('SF-279 a committed attach effect refuses the recycled target on its active
   const c = spawn(h, { x: 60 });
   h.state.tick += 1;
   h.bus.flush();
-  h.kernel.actions.advance(); // activeStart: createAttachment would bind C without the gen proof
+  h.kernel.prePhysics(1 / 60); // activeStart must refuse the replacement
 
   assert.equal(Object.keys(h.state.combat.attachments.byId).length, 0,
     'the weld must not land on the replacement');

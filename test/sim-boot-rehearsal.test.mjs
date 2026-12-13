@@ -15,7 +15,9 @@ test('boot rehearsal fights, then hands storage back to the real host clean', as
   try {
     const receipt = await rehearseSimWorkload(createSimHost, { scenarioContract, steps: 120, budgetMs: 20000 });
     assert.equal(receipt.ok, true, JSON.stringify(receipt));
-    assert.ok(receipt.steps >= 120, 'the rehearsal stepped the sim');
+    assert.equal(receipt.steps, 120);
+    assert.ok(receipt.activeAt > 0 && receipt.activeAt < 10, 'the checkpoint resolves both hands without an idle intro');
+    assert.ok(receipt.shots > 0, 'combat warmed through live projectiles');
     assert.ok(receipt.deaths > 0, 'the rehearsal fight killed something (weapons, impacts and deaths ran)');
     globalThis.localStorage.setItem('sf.rehearsal.leak', 'x');
     real.reclaimLaneStorage();
