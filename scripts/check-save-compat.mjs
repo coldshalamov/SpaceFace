@@ -268,7 +268,7 @@ const RETIRED_GAMEPLAY_KEYS = new Set(['flightBackend']);
 const PROFILE_GAMEPLAY_KEYS = new Set(['autosaveIntervalS', 'tutorialHints', 'controlScheme',
   'controlSchemeV2', 'masslineReleaseAssist', 'orbitAssistStrength', 'targetAssistStrength',
   'damageNumbers', 'stuntMoments', 'gameSpeed', 'velocityVectoring', 'pauseOnFocusLoss',
-  'powerFire', 'pilotPickAtOnce', 'pursuitSlotAssist', 'hitPips', 'racingGhost',
+  'powerFire', 'pursuitSlotAssist', 'hitPips', 'racingGhost',
   'steeringView', 'racingDistance', 'racingHeight', 'racingLookAhead']);
 
 function pick(obj, keys) {
