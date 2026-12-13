@@ -654,3 +654,35 @@ test('a strict opening drain does not call a release a loss, and the compile jud
   assert.equal(result.contextLost, false);
   assert.equal(a.calls.compile, 2);
 });
+
+test('a loading batch shares shader queries with live compiles and yields during a long roster', async () => {
+  const gl = { isContextLost: () => false };
+  const first = fakeProgram('same material', 0);
+  const material = { isMaterial: true };
+  const renderer = {
+    domElement: fakeCanvas(), properties: { get: () => ({ currentProgram: first }) },
+    getContext: () => gl, extensions: { get: () => ({}) },
+    compile: () => new Set([material]),
+  };
+  const batch = beginScenePipelineReadinessBatch(renderer);
+  let count = 0, peak = 0;
+  const links = Array.from({ length: 33 }, () => ({
+    program: {},
+    isReady() {
+      if (!count) queueMicrotask(() => { count = 0; });
+      peak = Math.max(peak, ++count);
+      return true;
+    },
+  }));
+  try {
+    const done = [];
+    batch.join(gl, [first, ...links], result => done.push(result));
+    const individual = compilePipelinesContextSafe(renderer, {}, {}, {}, { skipSharedBatch: true });
+    const [a, b] = await Promise.all([individual, batch.drain()]);
+    assert.equal(a.contextLost, false);
+    assert.equal(b.programs, 0);
+    assert.equal(done.length, 1);
+    assert.equal(first.polls(), 1, 'one native query for both owners');
+    assert.ok(peak > 0 && peak <= 8, 'a cold roster yields before querying every link');
+  } finally { batch.close(); }
+});

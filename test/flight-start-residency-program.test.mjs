@@ -28,7 +28,7 @@ test('supersession after readiness refuses upload and releases proxies',async()=
  await assert.rejects(prepareStartupGeometryResidency(f.renderer,mesh,{isActive:f.isActive,yieldToMain:async()=>{},paceQueue:async()=>{}}),/Residency program/);
  assert.equal(f.draws,0);assert.equal(f.target,f.saved);assert.notEqual(mesh.geometry.userData.spacefaceGpuResident,true);
 });
-test('real readiness path does not join an open cook batch that has not drained',async()=>{
+test('real readiness path does not join an open cook batch that has not drained',{timeout:5000},async()=>{
  const f=fixture(),props=new WeakMap(),variants=new Set(),listeners=new Map();
  const gl={isContextLost:()=>false};
  f.renderer.getContext=()=>gl;f.renderer.domElement={addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:k=>listeners.delete(k)};
@@ -39,9 +39,11 @@ test('real readiness path does not join an open cook batch that has not drained'
  f.renderer.render=()=>{assert.equal(listeners.size,0);};
  const batch=beginScenePipelineReadinessBatch(f.renderer),root=new THREE.Group();
  root.add(new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial()),new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial(),2));
- let complete=false;const admission=prepareStartupGeometryResidency(f.renderer,root,{yieldToMain:async()=>{},paceQueue:async()=>{}}).then(out=>{complete=true;return out;});
- // Every application yield is controlled and immediately resolved; the module is preloaded.
- for(let i=0;i<80;i++)await Promise.resolve();
- try {assert.equal(complete,true,'private program readiness must settle without the cook batch drain');assert.deepEqual([...variants].sort(),['instanced','raw']);assert.equal(f.target,f.saved);}
- finally {batch.close();await admission;}
+ try {
+  // Private readiness uses the shared timer. The open cook batch is never drained.
+  const out=await prepareStartupGeometryResidency(f.renderer,root,{yieldToMain:async()=>{},paceQueue:async()=>{}});
+  assert.equal(out.skipped,false);
+  assert.deepEqual([...variants].sort(),['instanced','raw']);
+  assert.equal(f.target,f.saved);
+ } finally {batch.close();}
 });

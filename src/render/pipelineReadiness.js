@@ -2732,6 +2732,53 @@ function scheduleShaderPoll(context, check) {
   };
 }
 
+// A loading cohort and an individual compile can own the same native link.
+// Poll it once per context turn, and resume at the first unvisited program.
+// A stalled link at the head cannot starve a completed or released tail.
+function watchShaderLinks(gl, generation, programs, timeoutMs, finish, fail, progress) {
+  const deadline = shaderPollNow() + timeoutMs;
+  const total = programs.size;
+  const context = gl || programs;
+  let cursor, stopped = false, cancel;
+  const check = poll => {
+    if (stopped) return;
+    try {
+      if (gl?.isContextLost?.()) {
+        finish({ contextLost: true, reason: 'WebGL context lost during shader compilation' }, 'context-lost');
+        return;
+      }
+      cursor ??= programs.values();
+      while (!shaderPollBudgetSpent(poll)) {
+        const next = cursor.next();
+        if (next.done) { cursor = null; break; }
+        const program = next.value;
+        const invalid = programHandleInvalid(gl, program, generation);
+        let readiness = invalid ? 'invalid' : poll.results.get(program);
+        if (readiness === undefined) {
+          readiness = programReadiness(program);
+          poll.results.set(program, readiness);
+          poll.queries++;
+        }
+        if (readiness === 'invalid') {
+          const released = invalid ? programReleasedOnly(gl, program, generation)
+            : contextAliveSameGeneration(gl, generation);
+          finish({ contextLost: true, reason: 'WebGL program invalidated during shader compilation', released },
+            invalid ? 'invalid-program-handle' : 'invalid-program-readiness');
+          return;
+        }
+        if (readiness === 'ready') programs.delete(program);
+      }
+      if (stopped) return;
+      progress?.update(total - programs.size);
+      if (!programs.size) finish({ contextLost: false });
+      else if (shaderPollNow() >= deadline) finish({ contextLost: false, readinessTimedOut: true });
+      else cancel = scheduleShaderPoll(context, check);
+    } catch (error) { fail(error); }
+  };
+  cancel = scheduleShaderPoll(context, check);
+  return () => { stopped = true; cancel(); };
+}
+
 export function beginScenePipelineReadinessBatch(renderer = null, options = {}) {
   const independent = options.independent === true;
   if (!independent && pipelineReadinessBatch) {
@@ -2781,53 +2828,28 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
       batch.accepting = false;
       const gl = batch.gl;
       const timeoutMs = Number.isFinite(Number(options.timeoutMs)) ? Number(options.timeoutMs) : 20000;
-      const now = () => ((typeof performance !== 'undefined' && performance.now)
-        ? performance.now() : Date.now());
-      const started = now();
-      // Publish completed links while the batch still holds its waiters.
       const total = batch.programs.size;
-      const links = total && batch.renderer ? beginBootWork(batch.renderer, 'shader-links', total) : null;
-      while (batch.programs.size > 0) {
-        if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
-          settleAll({ contextLost: true, reason: 'WebGL context lost during shader compilation' });
-          return { contextLost: true, programs: 0, reason: 'context-lost' };
-        }
-        for (const program of batch.programs) {
-          // Same guard the single-unit path carries: after a restore an old-context WebGLProgram is
-          // not a valid query target even though its JS wrapper still exists.
-          if (programHandleInvalid(gl, program, batch.generation)) {
-            const released = programReleasedOnly(gl, program, batch.generation);
-            settleAll({
-              contextLost: true,
-              reason: 'WebGL program invalidated during shader compilation',
-              released,
-            });
-            // A program released on a live context is retried by its own compile (settleAll above),
-            // so the drain reports it settled-for-retry, not lost: the strict opening check then judges
-            // each compile's retried result instead of stopping the start here.
-            return { contextLost: !released, released, programs: 0, reason: 'invalid-program-handle' };
-          }
-          const readiness = programReadiness(program);
-          if (readiness === 'invalid') {
-            const released = contextAliveSameGeneration(gl, batch.generation);
-            settleAll({
-              contextLost: true,
-              reason: 'WebGL program invalidated during shader compilation',
-              released,
-            });
-            return { contextLost: !released, released, programs: 0, reason: 'invalid-program-readiness' };
-          }
-          if (readiness === 'ready') batch.programs.delete(program);
-        }
-        links?.update(total - batch.programs.size);
-        if (batch.programs.size === 0) break;
-        if (now() - started > timeoutMs) break;
-        await new Promise((resolve) => { setTimeout(resolve, 4); });
+      if (!total) {
+        settleAll({ contextLost: false });
+        return { contextLost: false, programs: 0 };
       }
-      const remaining = batch.programs.size;
-      batch.programs.clear();
-      settleAll({ contextLost: false, ...(remaining > 0 ? { readinessTimedOut: true } : {}) });
-      return { contextLost: false, programs: remaining };
+      const links = batch.renderer ? beginBootWork(batch.renderer, 'shader-links', total) : null;
+      return new Promise((resolve, reject) => {
+        const finish = (result, reason) => {
+          batch.cancelDrain = null;
+          const remaining = result.readinessTimedOut ? batch.programs.size : 0;
+          batch.programs.clear();
+          settleAll(result);
+          // Owners retry a released material on a live context. A real loss
+          // must still stop the opening and trigger device recovery.
+          resolve(reason ? {
+            contextLost: !result.released, programs: 0, reason,
+            ...(result.released != null ? { released: result.released } : {}),
+          } : { contextLost: false, programs: remaining });
+        };
+        const cancel = watchShaderLinks(gl, batch.generation, batch.programs, timeoutMs, finish, reject, links);
+        batch.cancelDrain = () => { cancel(); finish({ contextLost: false }); };
+      });
     },
     /**
      * Every joined call captured a render target on entry and restores it in a `finally` that runs
@@ -2845,6 +2867,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
       batch.depth -= 1;
       if (batch.depth > 0) return;
       batch.accepting = false;
+      batch.cancelDrain?.();
       batch.programs.clear();
       // A throw between open and drain must never strand a suspended compile: the startup gate
       // would simply time out twenty seconds later with no attribution.
@@ -3041,69 +3064,8 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
     }
 
     const generation = contextLossGeneration(gl);
-    // The standalone poll must not wait forever: a link that never reports ready
-    // would hold the compile tail (and every admission serialized behind it)
-    // indefinitely. Past the bound the wait resolves — the driver still finishes
-    // the link on first use, so the worst case is one slow draw, not a dead lane.
-    const readinessDeadline = shaderPollNow()
-      + (Number.isFinite(options.readinessTimeoutMs) ? options.readinessTimeoutMs : 20000);
-    let programCursor = null;
-    const checkProgramsReady = (poll) => {
-      if (settled) return;
-      try {
-        if ((typeof gl.isContextLost === 'function' && gl.isContextLost())) {
-          onContextLost();
-          return;
-        }
-        programCursor ??= programs.values();
-        for (;;) {
-          const step = programCursor.next();
-          if (step.done) { programCursor = null; break; }
-          const program = step.value;
-          // The handle guard Three's unowned timer lacks: after a restore, an old-context
-          // WebGLProgram is not a valid query target even though its JS wrapper still exists.
-          if (programHandleInvalid(gl, program, generation)) {
-            finish({
-              contextLost: true,
-              reason: 'WebGL program invalidated during shader compilation',
-              released: programReleasedOnly(gl, program, generation),
-            });
-            return;
-          }
-          let readiness = poll.results.get(program);
-          if (readiness === undefined) {
-            readiness = programReadiness(program);
-            poll.results.set(program, readiness);
-            poll.queries++;
-          }
-          if (readiness === 'invalid') {
-            finish({
-              contextLost: true,
-              reason: 'WebGL program invalidated during shader compilation',
-              released: contextAliveSameGeneration(gl, generation),
-            });
-            return;
-          }
-          if (readiness === 'ready') programs.delete(program);
-          if (shaderPollBudgetSpent(poll)) break;
-        }
-        if (programs.size === 0) {
-          finish({ contextLost: false });
-          return;
-        }
-        if (shaderPollNow() >= readinessDeadline) {
-          finish({ contextLost: false, readinessTimedOut: true });
-          return;
-        }
-        cancelPoll = scheduleShaderPoll(gl || canvas, checkProgramsReady);
-      } catch (error) {
-        fail(error);
-      }
-    };
-
-    // Compiles for the same context share one poll budget and one result per
-    // program. The compile issue phase does not wait synchronously for a link.
-    cancelPoll = scheduleShaderPoll(gl || canvas, checkProgramsReady);
+    const timeout = Number.isFinite(options.readinessTimeoutMs) ? options.readinessTimeoutMs : 20000;
+    cancelPoll = watchShaderLinks(gl, generation, programs, timeout, finish, fail);
   });
 }
 
