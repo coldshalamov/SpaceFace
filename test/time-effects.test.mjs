@@ -7,6 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { applyLaneSetting } from '../src/core/simLaneCommands.js';
 import { createScreenManager } from '../src/ui/screenManager.js';
+import { allocateEntityId, makeEntity } from '../src/core/entity.js';
 import { save as saveDefinition } from '../src/save/saveSystem.js';
 import { feel as feelDefinition } from '../src/render/feel.js';
 import { resolveAggregateCommand } from '../scripts/lib/ciGateGraph.mjs';
@@ -507,18 +508,11 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     assert.equal(fixture.state.fixtureRoute, 'B', `${nestedAt} drain must leave B as authoritative state`);
     assert.equal(fixture.state.mode, 'loading');
     assert.equal(fixture.state.timeScale, 0, 'drained B must own the active restore/loading freeze');
-    assert.deepEqual(fixture.finalizerStarts, ['A', 'B'],
-      'A visual finalizer must start before synchronous ownership releases and drains B');
+    assert.deepEqual(fixture.finalizerStarts, ['B'],
+      'only the winning route can publish a pilot after physics adoption');
     assert.equal(outerResult && outerResult.restored, true);
     assert.equal(outerResult && outerResult.drained && outerResult.drained.slot, 'B',
       'outer restore must return after the drained B restore has published its marker/state');
-
-    fixture.gateFor('A').resolve();
-    await settlePromises();
-    assert.deepEqual(fixture.snapshot(), {
-      route: 'B', mode: 'loading', timeScale: 0, flights: 0, closes: 0,
-      saveErrors: 0, gameFailures: 0, toasts: 0,
-    }, 'settling stale A must not alter B mode, UI, errors, or freeze');
 
     fixture.gateFor('B').resolve();
     await settlePromises();
@@ -528,7 +522,7 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     }, 'current B settlement must enter flight and close UI exactly once');
   }
 
-  for (const staleOutcome of ['resolve', 'reject']) {
+  {
     const fixture = makeSerializedRestoreFixture(createEffects, createGuard);
     let queuedNewGame = null;
     fixture.bus.on('save:restoring', ({ slot }) => {
@@ -538,8 +532,8 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     fixture.save._restore(fixture.dataFor('A'), 'A');
     assert.equal(queuedNewGame && queuedNewGame.queued, true,
       'main-style New Game request must defer its entire token/start operation during restore');
-    assert.equal(fixture.timeline.indexOf('finalizer:A') < fixture.timeline.indexOf('new-game:C'), true,
-      'A visual finalizer must start before restore cleanup drains New Game C');
+    assert.deepEqual(fixture.finalizerStarts, [], 'a queued New Game cancels visual admission for A');
+    assert.equal(fixture.newGameStarts, 1);
     assert.deepEqual(fixture.snapshot(), {
       route: 'C', mode: 'loading', timeScale: 0, flights: 0, closes: 0,
       saveErrors: 0, gameFailures: 0, toasts: 0,
@@ -547,6 +541,15 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
     assert.equal(fixture.events.filter((entry) => entry.type === 'settings:changed').length, 0,
       'A must not publish stale settings effects when a newer route is queued');
 
+  }
+
+  // A visual promise can settle late only if the new request arrived after
+  // synchronous restore finished and the gate had actually opened.
+  for (const staleOutcome of ['resolve', 'reject']) {
+    const fixture = makeSerializedRestoreFixture(createEffects, createGuard);
+    fixture.save._restore(fixture.dataFor('A'), 'A');
+    assert.deepEqual(fixture.finalizerStarts, ['A']);
+    fixture.requestNewGame('C');
     if (staleOutcome === 'resolve') fixture.gateFor('A').resolve();
     else fixture.gateFor('A').reject(new Error('stale A visual failure'));
     await settlePromises();
@@ -574,10 +577,9 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
       .filter((entry) => entry.type === 'save:restoring')
       .map((entry) => entry.payload.slot), ['A', 'D'],
     'superseded B and C routes must never start or emit lifecycle events');
-    assert.deepEqual(fixture.finalizerStarts, ['A', 'D']);
+    assert.deepEqual(fixture.finalizerStarts, ['D']);
     assert.equal(fixture.newGameStarts, 0, 'superseded New Game C must never mutate state');
 
-    fixture.gateFor('A').resolve();
     fixture.gateFor('D').resolve();
     await settlePromises();
     assert.deepEqual(fixture.snapshot(), {
@@ -730,6 +732,14 @@ async function testSerializedRestoreTransitions(createEffects, createGuard) {
   }
 }
 
+// Exercise the real save owner and entity factory through flight admission.
+function spawnFixtureEntity(state, spec) {
+  const entity = makeEntity({ ...spec, id: allocateEntityId(state) });
+  state.entities.set(entity.id, entity);
+  state.entityList.push(entity);
+  return entity;
+}
+
 function makeSerializedRestoreFixture(createEffects, createGuard) {
   const state = createGameState(7);
   state.mode = 'flight';
@@ -764,6 +774,7 @@ function makeSerializedRestoreFixture(createEffects, createGuard) {
   save._lastAutosaveAt = 0;
   save._lastAutosavePlaytime = 0;
   save.helpers = {
+    spawnEntity(spec) { return spawnFixtureEntity(state, spec); },
     beginLoadedGameTransition() { return guard.begin('load'); },
     finalizeLoadedGame({ slot, transitionToken }) {
       finalizerStarts.push(slot);
@@ -797,7 +808,7 @@ function makeSerializedRestoreFixture(createEffects, createGuard) {
 
   for (const method of [
     '_clearMissionRuntimeForRestore', '_clearEntities', '_restorePlayer', '_restoreCargo',
-    '_spawnPlayer', '_applySavedVitals', '_applySavedPose', '_spawnPersistentEntities',
+    '_applySavedVitals', '_applySavedPose', '_spawnPersistentEntities',
     '_clearStaleTargets', '_restoreCombat', '_restoreMissions', '_restoreScenario',
     '_restoreAutomation', '_restoreCrafting', '_restoreFlight', '_restoreNav',
     '_reconcileFlightReadyAfterLoad',
@@ -880,14 +891,17 @@ function makeSaveFixture(createEffects, finalizeLoadedGame = null) {
   const save = Object.create(saveDefinition);
   save.state = state;
   save.bus = bus;
-  save.helpers = finalizeLoadedGame ? { finalizeLoadedGame } : {};
+  save.helpers = {
+    spawnEntity(spec) { return spawnFixtureEntity(state, spec); },
+    ...(finalizeLoadedGame ? { finalizeLoadedGame } : {}),
+  };
   save.registry = { get() { return null; } };
   save._restoring = false;
   save._lastAutosaveAt = 0;
   save._lastAutosavePlaytime = 0;
   for (const method of [
     '_restoreMeta', '_clearMissionRuntimeForRestore', '_clearEntities', '_restorePlayer',
-    '_restoreCargo', '_spawnPlayer', '_applySavedVitals', '_applySavedPose',
+    '_restoreCargo', '_applySavedVitals', '_applySavedPose',
     '_spawnPersistentEntities', '_clearStaleTargets', '_restoreCombat', '_restoreMissions',
     '_restoreScenario', '_restoreAutomation', '_restoreCrafting', '_restoreFlight', '_restoreNav',
     '_restoreSettings', '_reconcileFlightReadyAfterLoad',
@@ -895,7 +909,17 @@ function makeSaveFixture(createEffects, finalizeLoadedGame = null) {
   save._callDeserialize = () => {};
   const data = {
     meta: {}, player: {}, cargo: {}, economy: {}, factions: {}, world: {},
-    entities: { simTime: 8, tick: 9, persistent: [] }, missions: {}, scenario: {},
+    entities: {
+      simTime: 8,
+      tick: 9,
+      persistent: [],
+      player: {
+        type: 'ship',
+        pos: { x: 0, z: 0 },
+        vel: { x: 0, z: 0 },
+        data: { defId: 'ship_kestrel' },
+      },
+    }, missions: {}, scenario: {},
     automation: {}, crafting: {}, sectorSim: {}, claims: {}, flight: {}, nav: {}, settings: {},
   };
   return { state, effects, events, bus, save, data };
@@ -1033,7 +1057,8 @@ function testWriterAndRuntimeContracts(auditWriters, formatFindings) {
 
   const main = fs.readFileSync(path.join(root, 'src/main.js'), 'utf8');
   const newGameStart = fs.readFileSync(path.join(root, 'src/core/newGameStartTransition.js'), 'utf8');
-  assert(main.indexOf('createTimeEffects(state)') < main.indexOf('createRegistry(ctx)'),
+  const effectsAt = main.indexOf('createTimeEffects(state)');
+  assert(effectsAt >= 0 && effectsAt < main.indexOf('createPresentationRegistry(ctx)'),
     'main must create time-effects before registry initialization');
   assert.match(main, /ctx(?:Fields)?\s*=\s*\{[^}]*timeEffects/s, 'main context (the fields it fills into the title chunk ctx, or its own) must expose the service');
   assert.match(main, /window\.SF[^;]*timeEffects/s, 'debug surface must expose the service');

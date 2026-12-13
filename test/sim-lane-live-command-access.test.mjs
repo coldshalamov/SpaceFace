@@ -4,6 +4,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { syncFocusLossHold } from '../src/core/focusLossHold.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
+import { createTimeEffects } from '../src/core/timeEffects.js';
 
 function fixture(t, mode = 'flight') {
   const posts = [], bus = createBus();
@@ -83,4 +84,28 @@ test('new live sends never renew a silent worker watchdog', t => {
   f.dispatch(); f.runDue(0);
   assert.equal(f.lane.runner.isClosed(), true);
   assert.match(f.lane.getDiagnostics().error, /clock command stalled >5000ms.*commandSequence 1/);
+});
+
+test('clock commands send the time-effects snapshot only when it changes, across hold and release', t => {
+  const f = fixture(t);
+  const effects = createTimeEffects(f.state);
+  laneDomEvent({ type: 'keydown', code: 'KeyW' });
+  laneDomEvent({ type: 'keyup', code: 'KeyW' });
+  effects.set('test:hold', { scale: 0 });
+  assert.equal(f.state.timeScale, 0);
+  effects.clear('test:hold');
+  assert.equal(f.state.timeScale, 1);
+  laneDomEvent({ type: 'keydown', code: 'KeyW' });
+  laneDomEvent({ type: 'keyup', code: 'KeyW' });
+
+  const batches = f.commands();
+  assert.equal(batches.length, 5);
+  assert.deepEqual(batches[0].timeEffectsSnapshot?.requests, {}, 'first snapshot is never suppressed');
+  assert.equal(batches[1].timeEffectsSnapshot, undefined, 'unchanged snapshot is not resent');
+  assert.deepEqual(batches[2].timeEffectsSnapshot?.requests, { 'test:hold': { scale: 0 } });
+  assert.equal(batches[2].commands.some(command => command.t === 'timeEffects'), true,
+    'the effects command itself still posts');
+  assert.deepEqual(batches[3].timeEffectsSnapshot?.requests, {}, 'release sends the cleared snapshot');
+  assert.equal(batches[3].commands.some(command => command.t === 'timeEffects'), true);
+  assert.equal(batches[4].timeEffectsSnapshot, undefined);
 });

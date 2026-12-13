@@ -852,6 +852,9 @@ export function createSimLaneRuntime({
   // command cannot close or invalidate its replacement.
   let workerClockCommandFlight = null;
   let workerClockLatestCommandFlight = null;
+  let sentTimeEffectsSnapshot;
+  let sentTimeEffectsLifecycleGeneration = -1;
+  let hasLabSpeed = false;
   let laneClosed = false;
   let laneClosedComplete = false;
   let laneError = null;
@@ -1751,7 +1754,6 @@ export function createSimLaneRuntime({
   // for the next frame instead of blocking it. ACKs follow what was actually applied. When behind,
   // ambient impact sparks older than REPLY_COSMETIC_STALE_MS are dropped (never gameplay events).
   const REPLY_COSMETIC_STALE_MS = 250;
-  let appliedSimulationTimeEffects = null;
   // Event-granular budget (frame engineer, 2026-11-22). One reply's events used to replay as one
   // block however long its listeners took (100-228 ms seen at run start). In live flight the
   // replay now stops once REPLY_APPLY_BUDGET_MS is spent and the rest of that reply's events run
@@ -2120,9 +2122,7 @@ export function createSimLaneRuntime({
 
   function applyReplyTimeEffects(msg) {
     const snapshot = msg.timeEffectsSnapshot;
-    if (snapshot && applyRemoteTimeEffectsSnapshot(state, 'simulation', snapshot)) {
-      appliedSimulationTimeEffects = snapshot;
-    }
+    if (snapshot) applyRemoteTimeEffectsSnapshot(state, 'simulation', snapshot);
   }
 
   
@@ -3069,8 +3069,16 @@ export function createSimLaneRuntime({
       admissionGeneration: drawAdmissionGeneration(),
       continueAdmissionReady,
       timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
-      timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
     };
+    // Immutable until revision. Lab membership can change the applied rate even
+    // at the same revision, so keep refreshing active lab requests on commands.
+    const snapshot = readLocalTimeEffectsSnapshot(state);
+    if (snapshot !== sentTimeEffectsSnapshot || lifecycleGeneration !== sentTimeEffectsLifecycleGeneration) {
+      sentTimeEffectsSnapshot = snapshot;
+      sentTimeEffectsLifecycleGeneration = lifecycleGeneration;
+      hasLabSpeed = !!snapshot && Object.values(snapshot.requests).some(r => r.labSpeed !== undefined);
+      msg.timeEffectsSnapshot = snapshot;
+    } else if (hasLabSpeed) msg.timeEffectsSnapshot = snapshot;
     if (continueAdmissionReady) {
       restore.nextAcknowledgementAt = nowMs() + 250;
       restore.acknowledgements = (restore.acknowledgements ?? 0) + 1;

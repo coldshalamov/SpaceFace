@@ -1502,8 +1502,10 @@ async function handleLocalClockControl(msg) {
 function applyWorkerTimeEffects(msg) {
   const now = localNowMs();
   expireWorkerTimeHolds(now);
-  applyPresentationTimeEffects(msg.timeEffectsSnapshot, localClock.lifecycleGeneration);
-  expireWorkerTimeHolds(now);
+  if (msg.timeEffectsSnapshot) {
+    applyPresentationTimeEffects(msg.timeEffectsSnapshot, localClock.lifecycleGeneration);
+    expireWorkerTimeHolds(now);
+  }
   refreshLocalClockScale(msg.timeScale);
 }
 
