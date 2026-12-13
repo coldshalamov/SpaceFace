@@ -1,0 +1,529 @@
+{
+  "tool": "Built-in imagegen",
+  "outputDirectory": "art/masters",
+  "referencesRelativeTo": "repository root",
+  "export": "SpaceFace AST-X3. Reviewed 8-bit PNG masters. ImageMagick linear-light Lanczos for resizing. Opaque sRGB unless indicated. Runtime paths relative to repository root. UI uses clamp and no mipmaps. Raster texture sampling is set at integration. References under .devshots are the original local art inputs, never runtime dependencies.",
+  "images": [
+    {
+      "rank": 1,
+      "output": "foundry/deck.png",
+      "masterSize": "2048x2048",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/tile-foundry-deck.png",
+        ".devshots/ast/imagery/target-swarm-foundry-2.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: stylized-concept. Production 2048x2048 SQUARE unlit texture. Image 1 establishes physical scale and proportions of arena floor, Image 2 the approved ONE plate design, Image 3 wear and finish. Produce the ALBEDO SOURCE prior to dark game tint. Repaint Image 2 in LIGHT cool zinc steel, mid-light silvery blue-grey around RGB 158 170 181. Preserve the very fine striated roll lines and clean slate shape, narrow dark rubber gasket on all four outside edges (0.4% of width). Straight down orthographic, full bleed. Edge to edge one single plate, mechanical slotted corner inserts with clipped corners the same size in all corners. Keep broad center open with subtle broad patches of scraped-back blue mill scale and very subtle brushed burnish. Edge rubs, small random nicks with a touch of brown oxide at the cuts. Dense tactile wear at edges, quiet middle. All four edges and corners repeat at 90 degree turns. Even flat albedo without any lighting, gradients, glare, reflections, cast shadows. No paint, warning marks, objects, ship, machinery or scene. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full plate. Linear exposure ×1.523 to match the deck tint. WebP Q92. Repeat XY. Quarter turns on the deck only. Generate the full mip tail at upload.",
+      "products": [
+        {
+          "path": "assets/background/foundry-deck-x3.webp",
+          "size": "1024x1024"
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "output": "foundry/press-slider.png",
+      "masterSize": "2048x256",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/target-swarm-foundry-2.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: stylized-concept. Single horizontal texture atlas 2048x1024, 2:1. Exactly FOUR different designs in four equal rectangular rows, each 2048x256, spanning all the way to both edges. No margin, padding, dividers or frame. Each row is an alternative 8:1 game material trim strip that loops along X. True top-down orthographic, full bleed unlit albedo, no perspective, cast shadows, light gradients, reflections, light sources or glow. Never draw the scene. Image 1 game surface proportions only. Image 2 dictates palette, material, wear. Worn navy-blue steel, bright scuffed contact edges, fine dry pigment, subtle dings. The Foundry press. Show four studies of a rack slider, one single straight row of broad ivory worn steel rectangular machine teeth keyed into black perfectly rectangular recessed pockets, exactly evenly spaced, rails above and below. A regular piano-key rhythm of blunt teeth, no curves. Each tooth extends down from the upper rail towards the bottom rail with a narrow empty slot under it. Vary amber worn paint on tips and different number of teeth per row. Keep an identical spacing along the entire length of each row. No diagonal stripes or symbols. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Third rack, 1774x220+0+444. Twelve downward teeth. WebP Q92. Repeat U, clamp V. Generate mips at upload.",
+      "products": [
+        {
+          "path": "assets/background/foundry-press-slider-x3.webp",
+          "size": "1024x128"
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "output": "foundry/press-slats.png",
+      "masterSize": "2048x256",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/target-swarm-foundry-2.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: stylized-concept. Single horizontal texture atlas 2048x1024, 2:1. Exactly FOUR different designs in four equal rectangular rows, each 2048x256, spanning all the way to both edges. No margin, padding, dividers or frame. Each row is an alternative 8:1 game material trim strip that loops along X. True top-down orthographic, full bleed unlit albedo, no perspective, cast shadows, light gradients, reflections, light sources or glow. Never draw the scene. Image 1 game surface proportions only. Image 2 dictates palette, material, wear. Worn navy-blue steel, bright scuffed contact edges, fine dry pigment, subtle dings. The Foundry furnace grate. Four variations of one simple industrial vent bank. Each row is a line of equally spaced vertical cold steel SLATS between two narrow horizontal lips. Each slat straight and chunky, chipped bevels, fasteners on the lips. Perfectly black deep open gaps alternating with slightly wider slats . Think piano keys. Keep thin rubbed ochre worn stripe on one rail only. All slats parallel, identical width within each row. Different pitches of slats in the different designs. No orange light or fire, real light will come through the slots. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Second grate, 1714x217+29+222. Sixteen spans, trimmed on the centres of the terminal bars. WebP Q92. Repeat U, clamp V. Generate mips at upload.",
+      "products": [
+        {
+          "path": "assets/background/foundry-press-slats-x3.webp",
+          "size": "1024x128"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "output": "helios/dock-shoulder.png",
+      "masterSize": "2048x256",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/06-adventure-flight-b.png",
+        ".devshots/ast/imagery/target-adventure-open-1.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: stylized-concept. Single horizontal texture atlas 2048x1024, 2:1. Exactly FOUR different designs in four equal rectangular rows, each 2048x256, spanning all the way to both edges. No margin, padding, dividers or frame. Each row is an alternative 8:1 game material trim strip that loops along X. True top-down orthographic, full bleed unlit albedo, no perspective, cast shadows, light gradients, reflections, light sources or glow. Never draw the scene. Image 1 game surface proportions only. Image 2 dictates palette, material, wear. Worn navy-blue steel, bright scuffed contact edges, fine dry pigment, subtle dings. Helios space dock's chipped shoulder. Isolate the long ceramic ivory and ochre enamel wear strip of the tug landing spur. One long broad band of chipped ivory paint between two deep steel rails. Yellow-orange painted corner cleats, dark small recessed rectangular latch points, countersunk fasteners, worn breaks in paint reveal cold gunmetal underneath. Give the four variants different balances of ivory panels, amber-yellow markings and blue-black recessed areas. No continuous chevrons. Clean ordered geometry with large legible shapes, rich edge wear. No lamps, ship, rock, cables, sky or other objects. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Third shoulder, 1774x220+0+444. WebP Q92. Repeat U, clamp V. Generate mips at upload.",
+      "products": [
+        {
+          "path": "assets/background/helios-dock-shoulder-x3.webp",
+          "size": "1024x128"
+        }
+      ]
+    },
+    {
+      "rank": 5,
+      "output": "helios/rescue-silicate.png",
+      "masterSize": "1024x1024",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/06-adventure-flight-b.png",
+        ".devshots/ast/imagery/target-adventure-open-1.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: stylized-concept. Single 2048x2048 square seamless repeat XY PBR ALBEDO. Image 1 from the game for scale only. Image 2 look closely at the tiny LIGHT PALE rescue stone above tug, for colour and fracture design. Deliver ONLY an orthographic macro texture of the stone's surface, seamless across all edges. No rock silhouette, no sky, objects or background. Broken silicate asteroid, tightly interlocking angular shards of moonstone, subtle layered striations and flaked ridges, a network of branching thin dark desaturated blue mineral veins through a light bone-grey feldspar mass. Chalky ivory and muted steel-blue, warm cafe au lait grains, tiny sparse rusty inclusions. Big clean angular planes (about 6 broad facets across), a few deep chipped fissures, varied scale with fine fractured grains at their edges. Physically matte, uniform diffuse unlit scan, no illumination, speculars, harsh shadows, vignetting, gradients, highlights, gold, marble worktop, pattern symmetry or cobblestones. Full bleed square mineral texture. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Wrap the original 1254 square using a minimum-error cut in each 230 px overlap, horizontal then vertical, 8 px feather. Run node scripts/art/bake-rescue-silicate.mjs from the reviewed master. Tile XY. sRGB base, linear +Y tangent normal and linear occlusion/roughness/metalness. Bottom-first KTX2 with 11 mip levels.",
+      "products": [
+        {
+          "path": "assets/ships/release/surfaces/common-rock/rescue_basecolor-x3.webp",
+          "size": "1024x1024"
+        },
+        {
+          "path": "assets/ships/release/surfaces/common-rock/rescue_basecolor-x3.webp.ktx2",
+          "size": "1024x1024"
+        },
+        {
+          "path": "assets/ships/release/surfaces/common-rock/rescue_normal-x3.webp",
+          "size": "1024x1024"
+        },
+        {
+          "path": "assets/ships/release/surfaces/common-rock/rescue_normal-x3.webp.ktx2",
+          "size": "1024x1024"
+        },
+        {
+          "path": "assets/ships/release/surfaces/common-rock/rescue_orm-x3.webp",
+          "size": "1024x1024"
+        },
+        {
+          "path": "assets/ships/release/surfaces/common-rock/rescue_orm-x3.webp.ktx2",
+          "size": "1024x1024"
+        }
+      ]
+    },
+    {
+      "rank": 10,
+      "output": "helios/amber-estuary.png",
+      "masterSize": "2048x1024",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/06-adventure-flight-b.png",
+        ".devshots/ast/imagery/sky-helios.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: stylized-concept. A single seamless-looking deep sky environment background painting, wide 2:1 2048x1024 RGB, full bleed. Image 1 real game for clarity of moving silhouettes and scale only, image 2 is the approved colour and finish target. Pure deep space. NO ships, rocks, planet, horizon, HUD, graphics, border, typography or foreground. Keep a huge calm dark blue-black opening across the whole left half, middle and lower centre, sparse tiny faint pin stars. The entire outermost 5% of all four sides recedes to blue-black, no abrupt cut or rim. A branching estuary of GOLD dust and folded malachite green filaments, slender amber sun-facing edges over cold dark green. Follow the original image 2 composition, but inset the fork to 74% across and 32% down. Delicate branching curls and a handful of tiny particulate sun flecks along the luminous edge of one large raking fold. Keep most saturated gold and emerald above and right of centre while leaving the flight route at x=50% y=55% in clear dark space. Dark value key, elegant brushwork like scraped paint on black paper, rich subtle contours. No standalone celestial object, no clouds over the flight lane. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Cover and center crop to 1672x941. Blend the outer 8.5% of each axis to sRGB [5, 8, 14] with a smoothstep product. Clamp both axes. Encode with the Helios settings in scripts/encode-world-ktx2.mjs, perceptual sRGB, UASTC, Zstandard, bottom row first, full mip chain. Replicate the bottom row three times before encoding to meet four-pixel block alignment.",
+      "products": [
+        {
+          "path": "assets/background/helios-amber-estuary-x3.png",
+          "size": "1672x941"
+        },
+        {
+          "path": "assets/background/helios-amber-estuary-x3.png.ktx2",
+          "size": "1672x944"
+        }
+      ]
+    },
+    {
+      "rank": 14,
+      "output": "cryo/ice-shelf.png",
+      "masterSize": "2048x1024",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/sky-cryo.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: stylized-concept. A single seamless-looking deep sky environment background painting, wide 2:1 2048x1024 RGB, full bleed. Image 1 real game for clarity of moving silhouettes and scale only, image 2 is the approved colour and finish target. Pure deep space. NO ships, rocks, planet, horizon, HUD, graphics, border, typography or foreground. Keep a huge calm dark blue-black opening across the whole left half, middle and lower centre, sparse tiny faint pin stars. The entire outermost 5% of all four sides recedes to blue-black, no abrupt cut or rim. Cryo Graveyard. Match image 2, immense fractured glacier shelf far below, silhouette diagonal across upper right, shards and angular planes of dark cobalt ice overlapping and receding towards the centre. Preserve the huge quiet void. A dramatic single deep diagonal split divides the shelf, rimmed by mint frost and a narrow ivory edge from far-off sunlight. A much smaller broken echo at far lower left. Restrained, well below the brightness of player objects, subtle sparkling crystalline debris IN the edge only. Glazed luminous glacial blues, cold painterly chiselled surfaces with veins of black ice. No warm colours, no galaxy spiral or gameplay objects. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. Blend the outer 8.5% of each axis to sRGB [5, 8, 14] with a smoothstep product. Clamp both axes. Encode with the Helios settings in scripts/encode-world-ktx2.mjs, perceptual sRGB, UASTC, Zstandard, bottom row first, full mip chain.",
+      "products": [
+        {
+          "path": "assets/background/deep-sky/sky-cryo-ice-shelf-x3.png",
+          "size": "2048x1024"
+        },
+        {
+          "path": "assets/background/deep-sky/sky-cryo-ice-shelf-x3.png.ktx2",
+          "size": "2048x1024"
+        }
+      ]
+    },
+    {
+      "rank": 16,
+      "output": "foundry/far-works.png",
+      "masterSize": "2048x256",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/sky-foundry.png"
+      ],
+      "transparent_background": true,
+      "prompt": "SpaceFace. Use case: stylized-concept. A TRUE TRANSPARENT cutout, wide 3:1 atlas of three separate distant factory skyline silhouettes stacked vertically. Each alternative spans the entire image width with its own perfectly flat bottom edge, a thin strip exactly 8 times wider than tall. Clear transparent space above and between strips. No backing. Image 1 establishes the real Foundry. Image 2 use only the very bottom distant crane horizon as design and finish. Grayscale only: blackened gunmetal masses, graphite side planes, silvery edges and a few white-hot horizontal slit windows in combs of three. Low blocky iron works, interrupted by one tall paired chimney, gantry cranes with great angular truss beams, tiny dangling hook, one raised transfer bridge. Silhouettes deliberately distinct at only 64px tall, strong variations in height, iconic clean negative space. Sharp high quality painterly hard-surface miniature. No sky, stars, floor, foreground, ground plane, smog, exhaust, particles, atmospheric glow, lights outside the silhouette, typography, outlines or symbols. Transparent background. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "First skyline, crop 2152x269+10+1. Desaturate to equal RGB, preserve generated coverage. Export RGBA PNG with 48 gray levels. Clamp and generate mips at upload.",
+      "products": [
+        {
+          "path": "assets/background/foundry-far-works-x3.png",
+          "size": "1024x128"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "output": "title/hangar.png",
+      "masterSize": "1920x1080",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/01-title.png",
+        ".devshots/ast/imagery/target-title.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: style-transfer. Generate a wide 16:9 clean TEXTLESS background plate for a game, 1920x1080. Image 1 establishes the distinctive spacecraft; Image 2 the blue steel and amber lamps. The LEFT 60% is completely vacant, unbroken, dark desaturated navy weathered steel hangar wall, a SINGLE FLAT WALL, broad unlit matte vertical plates with hairline seams, faint rivet heads, very quiet, no openings or lights. It meets a quiet blue shadowed deck at 68% from top. Absolutely no doors, markings, images, rails, lettering or lamps on the left. The action is concentrated ONLY on the far right. On the upper right one large BLANK ribbed metal shutter with streaks of worn paint and grazing highlight from one high orange work light. Lower right: a low sharp-nosed slate blue parked salvage spaceship with green utility case just like the one in Image 2, lit by that same lamp, its nose pointing at lower left in foreshortened three-quarter view. The SMALL ship fits entirely inside the rightmost 40 percent of screen, nose close to x=62%, y=78%, rear at x=97%, y=56%. Grounded on spindly landing legs, loose winch on deck near extreme right, tiny cyan running lights, long raking reflections and a scatter of gravel. Deep shadow in foreground. Rough brushed metal paint, honest material construction, beautiful cinematic colour and linework, very crisp. Eliminate ALL graphics and TEXT, face marks, icons, type, graphics, boxes and doorways. No bright smears on left. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. Blank wall for responsive doors, shutter for the live mark. WebP Q90.",
+      "products": [
+        {
+          "path": "assets/ui/generated/title/hangar-x3.webp",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "output": "title/swarm.png",
+      "masterSize": "1920x1080",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/01-title.png",
+        ".devshots/ast/imagery/target-title.png",
+        ".devshots/ast/imagery/target-swarm-foundry-2.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: stylized-concept. A single landscape 16:9 game mode view painting, full-bleed, edge to edge. Image 1 real game fixes the recognizable silhouette INSIDE its menu choice. Image 2 palette, finish and details. Isolate one view only. NEVER draw the surrounding interface, frame, door jamb, signage, logos or menu. This image will be seen very small. Dramatic bold separation and one instantly readable subject centered around y=43%, with strong horizontal silhouette. Leave crop room on all sides. Only the SWARM scene seen inside the left door. Deep in a giant rust-red assembly hangar above the casting floor, a tight chevron of compact dark graphite wedge fighters launches as one, rushing away from camera towards the massive glowing orange aperture in the distance. Looking at their backs. A single large close ship with two chunky shoulder nacelles and paired coral-hot exhaust slits in the centre foreground at 51 percent down, three smaller ships on each side tapering into the distance. Identical industrial shapes from image 1. Symmetric tactical formation IN FLIGHT. Sharp reflections of the blazing furnace on the scuffed wings, precision mechanical slats and beams, chipped yellow gantry structures and high contrast, hot orange-white embers suspended over the distant molten glow, black shadowed edges. Image 3 only for mechanical finish. No flames or explosion, no pilots, lasers or interface. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Center crop to cover 968x686. 2x the 484x343 maximum desktop art area, overscan and frame in CSS. WebP Q91.",
+      "products": [
+        {
+          "path": "assets/ui/generated/title/swarm-x3.webp",
+          "size": "968x686"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "output": "title/adventure.png",
+      "masterSize": "1920x1080",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/01-title.png",
+        ".devshots/ast/imagery/target-title.png",
+        ".devshots/ast/imagery/target-adventure-open-1.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: stylized-concept. One landscape 16:9 full bleed painting to be viewed through a small window. Image 1 real game Adventure card for the Helios station design; Image 2 the painting finish and lighting direction; Image 3 the green-gold palette of Helios. Isolate the Adventure ring station as a SMALL object FLOATING FREELY IN THE CENTRE, much farther away than either example. Zoom WAY OUT, a huge expanse of empty emerald deep space on all sides. Leave a quarter of the entire picture width clear to the left and right of the station, and one quarter of the height clear above and below. The WHOLE station from tip to tip occupies ONLY HALF THE WIDTH and half the height of this painting. Crisp graphic silhouette of one foreshortened horizontal orbital shipyard ring, sunlit chipped ivory with worn deep blue panels, tiny square gold slit windows on its outer rim, a narrow tiered tower standing upright at the hub, two distinct low industrial towers nearer the rim. Attached little crane. Cool filigree emerald stardust catches the light in one long painterly sweep above the ring. A distant ochre planet crops into the far upper right. Rich contrasts and warm low raking light over the dock, tiny stars in cool shadow below. A majestic remote sunlit quay. No framing elements: eliminate ALL doorways, lettering, spray marks, logos, ships, cards, characters or interface. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Center crop 1312x930 from the master to preserve the whole ring. 2x the 484x343 maximum desktop art area, overscan and frame in CSS. WebP Q91.",
+      "products": [
+        {
+          "path": "assets/ui/generated/title/adventure-x3.webp",
+          "size": "968x686"
+        }
+      ]
+    },
+    {
+      "rank": 8,
+      "output": "run-over/service-lift.png",
+      "masterSize": "1920x1080",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/04b-swarm-run-over.png",
+        ".devshots/ast/imagery/target-run-over.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: precise-object-edit. SpaceFace run-over backdrop ONLY. Full bleed landscape 16:9 1920x1080. Image 1 shows the placement and scale required for the ship that the game adds later. Repaint Image 2 keeping its exact top-down orthographic composition, crisp blue-black steel, amber light and chipped yellow paint. Completely REMOVE ALL of the text, spray mark, numbers, logos, buttons AND THE SPACECRAFT and its shadow. Show an EMPTY RECTANGULAR LIFT RECESS at x=75%, y=49%, occupying the right side. A completely unobstructed dark blue steel platform ready for the mechanic to receive a hull, no parts, stripes or lights inside it. Outside it two toothed tracks, four ochre clamps, warm caged strip lamps either side, diagonal black / ochre checkered safety ledges at top and bottom. Let warm light rake directly across the floor from the edge lamps. One cyan angled task light and curled cable by the LEFT edge of the lift. Left 51% of image is one continuous dark muted navy scuffed industrial floor, broad flat shadow negative space for live result text, subtle steel grain, no tools or tiny objects on the left. Precisely overhead, parallel long edges, 90 degree corners. No ship, vehicle, person, fire or text of any kind. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. Empty lift centered at 76% across and 46% down. WebP Q90.",
+      "products": [
+        {
+          "path": "assets/ui/generated/run-over/service-lift-x3.webp",
+          "size": "1920x1080"
+        }
+      ]
+    },
+    {
+      "rank": 11,
+      "output": "codex/47a-release.png",
+      "masterSize": "1536x1024",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/06-adventure-flight-b.png",
+        ".devshots/ast/imagery/story-47a-1-release.png",
+        ".devshots/ast/imagery/target-adventure-open-1.png"
+      ],
+      "transparent_background": false,
+      "prompt": "SpaceFace. Use case: illustration-story. A single textless 3:2 landscape full bleed 1536x1024 narrative graphic novel panel. Image 1 real game for the long battered blue-green tug design only, image 2 the approved composition, pilot and exact ink finish to preserve, image 3 for tug shoulders, teal hull and the working amber gantry. Faithful final ink of the release scene in image 2. One discarded open steel cuff catching a thin amber rim on a bare iron desk in the lower left foreground. Delete the paper form, lettering and stamp entirely. Keep the immense cool shadow wall and caged cyan light behind it, leaving space at left for a later caption. A sliding barred gate stands open. An adult former prisoner in a rumpled orange work suit, dark battered unmarked sleeveless black denim vest and heavy boots is seen ONLY FROM BEHIND at 62 percent of the composition. A helmet hangs by its handle in their right hand as they step away from us towards the dry dock. No markings or face graphic on the vest. Beyond, at right, their small long blue-green low pointed space tow ship from image 1 on landing gear, chunky rectangular shoulder pontoons, parked under harsh amber rig lamps. No wheels or train. Bars interrupt the glare into long hard stripes across the deck towards camera. Beyond the side of the hangar a glimpse of stars and an orbital rim. Premium gritty black brush ink, deep ultramarine black shadows, chipped ivory, bold amber and burnt orange flat screenprint pigment, precise Ben-Day shading, hand-inked contour. Clear silhouette, no tiny fussy marks in the shadows. No graphic symbols, no speech bubbles, no form, no paper, no visible lettering at all. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. No caption baked in. WebP Q78.",
+      "products": [
+        {
+          "path": "assets/ui/generated/codex/entries/47a-release-x3.webp",
+          "size": "1152x768"
+        }
+      ]
+    },
+    {
+      "rank": 9,
+      "output": "legendary/domino.png",
+      "masterSize": "512x512",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/icon-domino.png"
+      ],
+      "transparent_background": true,
+      "prompt": "SpaceFace. Use case: stylized-concept. ONE legendary perk fast-read pictogram. True transparent square RGBA, 512x512. Image 1 actual gameplay surface for background contrast only. Image 2 approved glyph design and finish. Keep image 2's identity, improve weight at 24px. Domino. Three stout chipped ivory domino tiles collapsing left to right, large navy pips. Keep the last flat on its long side, add two strong orange impact dashes with navy outlines at the right contact. Taller first tile, wider spaces so each piece reads at 24 pixels. Solid printed industrial stencil pictogram, simple angular corners, very heavy dark ink #091525 outlines, warm bone ivory #F4E5C8 and one vivid tangerine #FF901A action. Chunky hard-edged flat fills, at most one or two substantial notches in paint. No highlights, no dithering or gradients. Centered compact balanced silhouette, 86% canvas occupancy and transparent padding all sides. No backing, no scene, no border or badge, no checkers, no floor, no lighting, no drop shadow. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. Preserve generated alpha. WebP Q92, lossless alpha.",
+      "products": [
+        {
+          "path": "assets/ui/generated/legendary-x3/48/domino.webp",
+          "size": "48x48"
+        },
+        {
+          "path": "assets/ui/generated/legendary-x3/96/domino.webp",
+          "size": "96x96"
+        }
+      ]
+    },
+    {
+      "rank": 9,
+      "output": "legendary/graviton_heart.png",
+      "masterSize": "512x512",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/icon-graviton-heart.png",
+        ".devshots/ast/imagery/icon-domino.png"
+      ],
+      "transparent_background": true,
+      "prompt": "SpaceFace. Use case: stylized-concept. ONE legendary perk fast-read pictogram. True transparent square RGBA, 512x512. Image 1 actual gameplay surface for background contrast only. Image 2 approved glyph design and finish. Image 3 Domino fixes heavy keyline and colours. Keep image 2's identity, improve weight at 24px. Graviton Heart. One orange angular mechanical heart, two thick symmetrical ivory curved arrows approaching from either side pointing INWARD at the orange centre. Bold arrowheads. Clear gap in the middle and a deep V notch on top. Solid printed industrial stencil pictogram, simple angular corners, very heavy dark ink #091525 outlines, warm bone ivory #F4E5C8 and one vivid tangerine #FF901A action. Chunky hard-edged flat fills, at most one or two substantial notches in paint. No highlights, no dithering or gradients. Centered compact balanced silhouette, 86% canvas occupancy and transparent padding all sides. No backing, no scene, no border or badge, no checkers, no floor, no lighting, no drop shadow. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. Preserve generated alpha. WebP Q92, lossless alpha.",
+      "products": [
+        {
+          "path": "assets/ui/generated/legendary-x3/48/graviton_heart.webp",
+          "size": "48x48"
+        },
+        {
+          "path": "assets/ui/generated/legendary-x3/96/graviton_heart.webp",
+          "size": "96x96"
+        }
+      ]
+    },
+    {
+      "rank": 9,
+      "output": "legendary/volatile_hulls.png",
+      "masterSize": "512x512",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/icon-volatile-hulls.png",
+        ".devshots/ast/imagery/icon-domino.png"
+      ],
+      "transparent_background": true,
+      "prompt": "SpaceFace. Use case: stylized-concept. ONE legendary perk fast-read pictogram. True transparent square RGBA, 512x512. Image 1 actual gameplay surface for background contrast only. Image 2 approved glyph design and finish. Image 3 Domino fixes heavy keyline and colours. Keep image 2's identity, improve weight at 24px. Volatile Hulls. One tumbling ivory clamped plate with four dark rivets, one bold navy X on it, two stubby orange trails. A single large orange angular impact burst at the top right corner, NOT a five-point star. No wisps or particles. Solid printed industrial stencil pictogram, simple angular corners, very heavy dark ink #091525 outlines, warm bone ivory #F4E5C8 and one vivid tangerine #FF901A action. Chunky hard-edged flat fills, at most one or two substantial notches in paint. No highlights, no dithering or gradients. Centered compact balanced silhouette, 86% canvas occupancy and transparent padding all sides. No backing, no scene, no border or badge, no checkers, no floor, no lighting, no drop shadow. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. Preserve generated alpha. WebP Q92, lossless alpha.",
+      "products": [
+        {
+          "path": "assets/ui/generated/legendary-x3/48/volatile_hulls.webp",
+          "size": "48x48"
+        },
+        {
+          "path": "assets/ui/generated/legendary-x3/96/volatile_hulls.webp",
+          "size": "96x96"
+        }
+      ]
+    },
+    {
+      "rank": 9,
+      "output": "legendary/bumper_walls.png",
+      "masterSize": "512x512",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/icon-bumper-walls.png",
+        ".devshots/ast/imagery/icon-domino.png"
+      ],
+      "transparent_background": true,
+      "prompt": "SpaceFace. Use case: stylized-concept. ONE legendary perk fast-read pictogram. True transparent square RGBA, 512x512. Image 1 actual gameplay surface for background contrast only. Image 2 approved glyph design and finish. Image 3 Domino fixes heavy keyline and colours. Keep image 2's identity, improve weight at 24px. Bumper Walls. A single thick orange arrow changes direction at a hard corner, entering from bottom left, reflecting off a vertical striped ivory bumper block on right and pointing away to upper LEFT. One unmistakable V-shaped rebound with a large arrowhead. Solid printed industrial stencil pictogram, simple angular corners, very heavy dark ink #091525 outlines, warm bone ivory #F4E5C8 and one vivid tangerine #FF901A action. Chunky hard-edged flat fills, at most one or two substantial notches in paint. No highlights, no dithering or gradients. Centered compact balanced silhouette, 86% canvas occupancy and transparent padding all sides. No backing, no scene, no border or badge, no checkers, no floor, no lighting, no drop shadow. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. Preserve generated alpha. WebP Q92, lossless alpha.",
+      "products": [
+        {
+          "path": "assets/ui/generated/legendary-x3/48/bumper_walls.webp",
+          "size": "48x48"
+        },
+        {
+          "path": "assets/ui/generated/legendary-x3/96/bumper_walls.webp",
+          "size": "96x96"
+        }
+      ]
+    },
+    {
+      "rank": 9,
+      "output": "legendary/chain_feeder.png",
+      "masterSize": "512x512",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/icon-chain-feeder.png",
+        ".devshots/ast/imagery/icon-domino.png"
+      ],
+      "transparent_background": true,
+      "prompt": "SpaceFace. Use case: stylized-concept. ONE legendary perk fast-read pictogram. True transparent square RGBA, 512x512. Image 1 actual gameplay surface for background contrast only. Image 2 approved glyph design and finish. Image 3 Domino fixes heavy keyline and colours. Keep image 2's identity, improve weight at 24px. Chain Feeder. Exactly two chunky ivory steel links interlocked at a diagonal, unmistakable large transparent holes. An orange feed chevron heads away towards the upper right, pointing along the same diagonal as the two links. Very clear negative space. Solid printed industrial stencil pictogram, simple angular corners, very heavy dark ink #091525 outlines, warm bone ivory #F4E5C8 and one vivid tangerine #FF901A action. Chunky hard-edged flat fills, at most one or two substantial notches in paint. No highlights, no dithering or gradients. Centered compact balanced silhouette, 86% canvas occupancy and transparent padding all sides. No backing, no scene, no border or badge, no checkers, no floor, no lighting, no drop shadow. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. Preserve generated alpha. WebP Q92, lossless alpha.",
+      "products": [
+        {
+          "path": "assets/ui/generated/legendary-x3/48/chain_feeder.webp",
+          "size": "48x48"
+        },
+        {
+          "path": "assets/ui/generated/legendary-x3/96/chain_feeder.webp",
+          "size": "96x96"
+        }
+      ]
+    },
+    {
+      "rank": 9,
+      "output": "legendary/echo.png",
+      "masterSize": "512x512",
+      "references": [
+        ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png",
+        ".devshots/ast/imagery/icon-echo.png",
+        ".devshots/ast/imagery/icon-domino.png"
+      ],
+      "transparent_background": true,
+      "prompt": "SpaceFace. Use case: stylized-concept. ONE legendary perk fast-read pictogram. True transparent square RGBA, 512x512. Image 1 actual gameplay surface for background contrast only. Image 2 approved glyph design and finish. Image 3 Domino fixes heavy keyline and colours. Keep image 2's identity, improve weight at 24px. Echo. Two matching broad ivory electric arrowhead streaks, one offset behind and to the side of the other, parallel and both heading upper right. Two chunky tapered orange tails. Deliberate clean gap between them. Solid printed industrial stencil pictogram, simple angular corners, very heavy dark ink #091525 outlines, warm bone ivory #F4E5C8 and one vivid tangerine #FF901A action. Chunky hard-edged flat fills, at most one or two substantial notches in paint. No highlights, no dithering or gradients. Centered compact balanced silhouette, 86% canvas occupancy and transparent padding all sides. No backing, no scene, no border or badge, no checkers, no floor, no lighting, no drop shadow. House style: industrial neon clockwork and spray-smiley punk, precise cuts and worn paint. No lettering, numerals, watermarks, logo, UI, captions, targeting rings, decorative halos, bloom, steam, fantasy, valves or flames.",
+      "process": "Full frame. Preserve generated alpha. WebP Q92, lossless alpha.",
+      "products": [
+        {
+          "path": "assets/ui/generated/legendary-x3/48/echo.webp",
+          "size": "48x48"
+        },
+        {
+          "path": "assets/ui/generated/legendary-x3/96/echo.webp",
+          "size": "96x96"
+        }
+      ]
+    }
+  ],
+  "r5": {
+    "tool": "Built-in imagegen",
+    "outputDirectory": ".devshots/ast/imagery",
+    "referencesRelativeTo": "repository root",
+    "export": "sRGB PNG, 8 bits/channel. Linear-light Lanczos to 1280x720 for frames, 1024x1024 for surfaces, 2048x1024 for skies, 1536x1024 for comic panels and model sheet, 512x512 for icons. Preserve generated alpha.",
+    "images": [
+      {
+        "output": "target-swarm-foundry-2.png",
+        "references": [
+          ".devshots/play-route/director-batch-s-aapgz/03-swarm-flight-b.png"
+        ],
+        "transparent_background": false,
+        "prompt": "Use case: style-transfer. High fidelity playable 2.5D game frame. Input 1 is the edit target. Paint directly over this real screenshot. A single 1280 x 720 pixel 16:9 edge-to-edge screen. Lock the source's near-vertical orthographic camera, zoom, orientation, landmarks and play space. No horizon, cinematic closeup, isometric tilt or diagram. Remove circular cursor and all selection markings. SpaceFace. Neon clockwork / industrial punk. Precision-cut rack teeth and ceramic inlays, matte blue-black steel #0A1526, clean deep cobalt shadow, worn ivory #F2E8CF, chipped cadmium yellow #FFB440. One warm directional key, isolated cyan work lights and hot coral danger. Each lamp has a visible emitter, sharp occlusion and falloff on real facets. Read the big shapes first, detail gathers at joins. No steam, brass, boilers, occult motifs, lens flare, bloom clouds, radial halos, watermarks or pasted stickers. No targeting circles or rings under or around anything. Foundry. Preserve all three strapped crates on the left, the heavy drum at x35% y46%, the raised gate at top center-right, rusty crossed barriers and right-hand wave approaching from right to left. Keep the action on the horizontal centerline. Pull the cyan and ivory tow fighter just clear of the drum at 43% across, facing right. One taut pale braided line from its winch to a single jagged iron rock mid-swing in the gap before the wave. A short curved trail of mineral chips gives the rock tangential speed. Threats: readable solid red enamel interceptors, 5–7% of screen width EACH, strong blade-like forms with distinct red slit lights. Shadows separate every moving hull from the deck. No text interface, no HP bars. No giant fireballs or clutter. Aim for the half-second of collision. The taut cable angles up and right, its rock clipping the wing of the leading interceptor with one tight burst of directional metal fragments as that enemy rolls, two others banking. Make the foundry a press line, with a huge recessed toothed flywheel half visible beneath the grating along the lower edge, warm orange-white heat below the gate, a pair of deep steel slide rails running vertically away into the gate. Cold white strips on clamp jaws light deep blue ribbed steel. Upper left tool bridge casts a diagonal claw shadow. Stencilled yellow warning paint worn away by machinery, white X-eyed tongue-out spray smile on a crate. Reserve a broad, quiet dark zone behind the action."
+      },
+      {
+        "output": "target-adventure-open-1.png",
+        "references": [
+          ".devshots/play-route/director-batch-s-aapgz/06-adventure-flight-b.png"
+        ],
+        "transparent_background": false,
+        "prompt": "Use case: style-transfer. High fidelity playable 2.5D game frame. Input 1 is the edit target. Paint directly over this real screenshot. A single 1280 x 720 pixel 16:9 edge-to-edge screen. Lock the source's near-vertical orthographic camera, zoom, orientation, landmarks and play space. No horizon, cinematic closeup, isometric tilt or diagram. Remove circular cursor and all selection markings. SpaceFace. Neon clockwork / industrial punk. Precision-cut rack teeth and ceramic inlays, matte blue-black steel #0A1526, clean deep cobalt shadow, worn ivory #F2E8CF, chipped cadmium yellow #FFB440. One warm directional key, isolated cyan work lights and hot coral danger. Each lamp has a visible emitter, sharp occlusion and falloff on real facets. Read the big shapes first, detail gathers at joins. No steam, brass, boilers, occult motifs, lens flare, bloom clouds, radial halos, watermarks or pasted stickers. No targeting circles or rings under or around anything. Helios opening. Preserve the proportions and location of the exact long battered blue-green tug in the photo, pointing straight up at x50% y62%, flanked by rectangular shoulder rails, with its cyan exhaust downwards. Keep the little orange and blue second craft just below and right, separated with breathing room. The small rectangular orange-lit pontoon in the lower left is now visibly attached to the dock. Carry over the lovely dark emerald and ochre dust bank sweeping across the upper right and sparse tiny stars. Open blue-black water-like space between silhouettes. A physical lane of three separated metal buoys with thin amber worklamps leads the eye from tug to a loose, pale, faceted ore rock at x60% y24%. Calm minimal HUD: keep a tiny left-middle Kessler radio portrait (tired dark-haired stubbled man in orange) and just the line \"KESSLER\" and \"Use the Line only.\" clean off-white narrow type directly over a dark space. No boxes, toasts or floating UI besides this. No dotted route overlay. Sunlit amber facing edges, cool mineral blue terminators on rocks and deck, very selective luminous points. Let the huge working Helios station be a cropped sunlit quay along the LEFT side of the image, projecting a horizontal cargo crane into top left. Warm sunlight grazes rows of massive clamped metal panels, terraced maintenance gantry and a few honey-yellow work bays. Small, distinct asteroids in raking light drift along the right edge. Maintain the wide open central route."
+      },
+      {
+        "output": "target-title.png",
+        "references": [
+          ".devshots/play-route/director-batch-s-aapgz/01-title.png"
+        ],
+        "transparent_background": false,
+        "prompt": "Use case: ui-mockup. Edit input 1 directly, a real 1280x720 16:9 SpaceFace game menu. Preserve screen composition, content hierarchy and the exact distinctive white spray-painted crew emblem: two X eyes, crooked grin and tongue hanging out with drips. It belongs on the metal of this place. Re-art the entire screen as a single luminous working hangar and crisp, intentional, legible interface. No boxed cards, rounded panels, button grids, dashboard, progress widgets or translucent rectangles. Custom stout condensed foundry stencil lettering with precise kerning, ivory on navy negative space, selected action marked by one chipped yellow paint stroke and black text. No extra text or duplicate text. SpaceFace. Neon clockwork / industrial punk. Precision-cut rack teeth and ceramic inlays, matte blue-black steel #0A1526, clean deep cobalt shadow, worn ivory #F2E8CF, chipped cadmium yellow #FFB440. One warm directional key, isolated cyan work lights and hot coral danger. Each lamp has a visible emitter, sharp occlusion and falloff on real facets. Read the big shapes first, detail gathers at joins. No steam, brass, boilers, occult motifs, lens flare, bloom clouds, radial halos, watermarks or pasted stickers. No targeting circles or rings under or around anything. Keep SPACEFACE and small \"Rope it, throw it, fight.\" at upper left, mode choices left and center side-by-side, low long slate salvage spacecraft and rock at lower right, large crooked white smiley upper right sprayed directly on cavernous corrugated steel hangar shutter behind ship. Retain the ship's nose-left foreshortening. Right side is lit by warm directional strip lights catching its worn hull, orange cable winch, blue shadowed landing gear, scattered stones on a repair deck. Two actual tall open bay mouths through the shared wall on the left: the left a furnace-lit arena full of incoming fighter craft, the middle an opening into emerald darkness and the sunlit Helios orbital station. No frames around these choices, same continuous floor, shadows fall across it. Put \"Swarm\" selected in bold black on a yellow paint slash below first view, small \"Arcade runs\" underneath, \"Adventure\" in large ivory directly on the second dark threshold with small \"Open world\" underneath. One lean footer at bottom left reads \"Load     Settings     Help\" and \"Full screen    F11     Credits     Achievements\". Omit other copy. Preserve breathing room."
+      },
+      {
+        "output": "target-run-over.png",
+        "references": [
+          ".devshots/play-route/director-batch-s-aapgz/04b-swarm-run-over.png"
+        ],
+        "transparent_background": false,
+        "prompt": "Use case: ui-mockup. Edit input 1 directly, a real 1280x720 16:9 SpaceFace game menu. Preserve screen composition, content hierarchy and the exact distinctive white spray-painted crew emblem: two X eyes, crooked grin and tongue hanging out with drips. It belongs on the metal of this place. Re-art the entire screen as a single luminous working hangar and crisp, intentional, legible interface. No boxed cards, rounded panels, button grids, dashboard, progress widgets or translucent rectangles. Custom stout condensed foundry stencil lettering with precise kerning, ivory on navy negative space, selected action marked by one chipped yellow paint stroke and black text. No extra text or duplicate text. SpaceFace. Neon clockwork / industrial punk. Precision-cut rack teeth and ceramic inlays, matte blue-black steel #0A1526, clean deep cobalt shadow, worn ivory #F2E8CF, chipped cadmium yellow #FFB440. One warm directional key, isolated cyan work lights and hot coral danger. Each lamp has a visible emitter, sharp occlusion and falloff on real facets. Read the big shapes first, detail gathers at joins. No steam, brass, boilers, occult motifs, lens flare, bloom clouds, radial halos, watermarks or pasted stickers. No targeting circles or rings under or around anything. Repaint this exact early-exit results screen. Full bleed overhead view of the same repair deck, blackened matte steel on the left with a few blue abrasion marks. On right the actual blue Hitch ship from the input pointing straight up, motionless & intact on a bright salvage lift, tungsten work strips, articulated jaws and worn diagonal hazard paint, a coiled towing cable, coolant blue shadows. Keep ship fully visible. No black ship box. The left half stays quiet and dark, ivory text perfectly aligned, spacious. At top left put the white spray smiley next to the heading \"Run ended\". Below it \"Ended early · Unranked\". Under that a SINGLE unboxed line of three metrics: \"1\" above \"Round\", \"0\" above \"Kills\", \"0:20\" above \"Time\". One thinner line \"Hitch + Autocannon S\" and one small line \"Last 5 hits: Pulse Laser S ×5\". At lower left the one clear selected action \"Play again   ENTER\" on a wide chipped yellow brush stroke, with \"Change setup     Menu     Share\" beneath directly on the surface. No additional text."
+      },
+      {
+        "output": "tile-foundry-deck.png",
+        "references": [],
+        "transparent_background": false,
+        "prompt": "Use case: stylized-concept. Deliver the actual flat game texture, 1024 x 1024 square, not a showcase. A SpaceFace industrial punk maintenance yard. Strict orthographic material scan edge to edge, unlit sRGB base colour with neutral even exposure. No perspective or bevel perspective, highlights, cast shadows, lamps, bloom, glow, lens effects or ambient lighting gradients. No text, signature, framing or overlay. Engine provides all lighting. A seamlessly tileable repeating dark blue-grey rolled steel deck plating texture. The entire image is the surface of ONE wide low-contrast flat load plate with clipped corner seams and subtle paired countersunk tool slots near the corners, scuffed through navy enamel at its joins to cold steel. Slim recessed straight black gasket runs all the way round the outermost edge, exactly identical width and flat charcoal colour at all four edges for a clean repeat. Crisp, fine parallel rolling grain, thin worn tracker scuffs and rubbed feet near short machined seams, extremely subdued muted grey variation. Middle 80 percent quiet steel. Natural scale. Avoid checkerboard, diagonal warning stripes, large gashes, large shapes, painted arrows, oil blobs, numbers, rust, grunge noise and any directional shading."
+      },
+      {
+        "output": "sky-foundry.png",
+        "references": [],
+        "transparent_background": false,
+        "prompt": "Use case: stylized-concept. Full bleed ultra-wide 2:1 2048 x 1024 background matte painting for SPACEFACE's top-down space game. Only distant scenery far below play, no horizon line. Preserve deep clean midnight blue-black #050d1b negative space across the middle 60% for small ships to stand out. Emphasize strong graphic asymmetry and physical depth, a few sharp dust cutouts amid painterly edge details. Fine grain and sparse faint pinprick stars, no bright stars, lettering, logos, icons, interface, borders, planets, ships, foreground rocks, lens flare, glowing blobs, halo or target rings. Real raking sunlight on dust, no generic rainbow galaxies. FOUNDRY seen through the far slots in a high casting hall. Graphite-black industrial orbital skyline recedes into almost-black blue space, staged in thin layers along the LOWER quarter, making a broken comb silhouette: distant squat extruder towers, narrow tongs on asymmetric overhead rail cranes and rectilinear scaffolding. Bands of red-orange molten ore visible far away through barely open louvers, warm hard light landed on worn steel edges just at those slits. A low horizontal copper-black dust seam behind the distant works, tiny dim scattered cool work lights. Distinct horizontal rhythm. No plumes or steam, no fire or smoke, no deck, quiet upper half."
+      },
+      {
+        "output": "sky-helios.png",
+        "references": [
+          ".devshots/play-route/director-batch-s-aapgz/06-adventure-flight-b.png"
+        ],
+        "transparent_background": false,
+        "prompt": "Use case: stylized-concept. Full bleed ultra-wide 2:1 2048 x 1024 background matte painting for SPACEFACE's top-down space game. Only distant scenery far below play, no horizon line. Preserve deep clean midnight blue-black #050d1b negative space across the middle 60% for small ships to stand out. Emphasize strong graphic asymmetry and physical depth, a few sharp dust cutouts amid painterly edge details. Fine grain and sparse faint pinprick stars, no bright stars, lettering, logos, icons, interface, borders, planets, ships, foreground rocks, lens flare, glowing blobs, halo or target rings. Real raking sunlight on dust, no generic rainbow galaxies. HELIOS. Input 1 is the original Helios opening frame. Extract and repaint just its background. Remove every single ship and buoy, every UI element, all rocks, debris, signs, portrait, lettering, pointer and trails. Keep the hand-painted folds of dark emerald, peacock blue and antique gold dust through the upper right, enhance the sense of depth with a single branching diagonal golden estuary where sunlight falls on fine particulates. Let its broken banks lead from the upper edge towards the right edge. A few fine soft cobalt filaments far down left. Restrained intensity and large midnight areas to preserve gameplay contrast."
+      },
+      {
+        "output": "sky-cryo.png",
+        "references": [],
+        "transparent_background": false,
+        "prompt": "Use case: stylized-concept. Full bleed ultra-wide 2:1 2048 x 1024 background matte painting for SPACEFACE's top-down space game. Only distant scenery far below play, no horizon line. Preserve deep clean midnight blue-black #050d1b negative space across the middle 60% for small ships to stand out. Emphasize strong graphic asymmetry and physical depth, a few sharp dust cutouts amid painterly edge details. Fine grain and sparse faint pinprick stars, no bright stars, lettering, logos, icons, interface, borders, planets, ships, foreground rocks, lens flare, glowing blobs, halo or target rings. Real raking sunlight on dust, no generic rainbow galaxies. CRYO GRAVEYARD. High above a distant glacial debris field. A very thin, immense shelf of translucent, faulted pale ice enters along the right edge on a steep downward diagonal, splitting in long crisp nearly vertical overlapping flakes of steel blue, azure and frosted aquamarine, laced with broken dark rift cracks. Warm grazing sunlight picks out a few chipped edges in ivory. Its powder-fine spindrift is almost lost in space. A long dark wedge of sky cuts into this shelf; a single smaller shape at the extreme lower left answers it. Large empty blue-black center. Glacial calm. Avoid bright white masses, water, mountain landscapes, horizons, central swirls or floating close-up objects."
+      },
+      {
+        "output": "story-47a-1-release.png",
+        "references": [],
+        "transparent_background": false,
+        "prompt": "Use case: illustration-story. A single 3:2 horizontal widescreen 1536 x 1024 full bleed comic panel from SpaceFace's Contract 47-A opening, without frame, captions or balloons. Graphic novel on coarse uncoated stock: big angular silhouettes, razor dry-brush contours, purposeful areas of solid blue-black, engraved hatching and just a hint of screenprinted half-tone in the midtones. Limited inks of deep petrol blue, workwear orange, small cyan, antique paper and sodium yellow. Rich graphic storytelling, believable spatial perspective. No chrome gradients or photorealism. SpaceFace. Neon clockwork / industrial punk. Precision-cut rack teeth and ceramic inlays, matte blue-black steel #0A1526, clean deep cobalt shadow, worn ivory #F2E8CF, chipped cadmium yellow #FFB440. One warm directional key, isolated cyan work lights and hot coral danger. Each lamp has a visible emitter, sharp occlusion and falloff on real facets. Read the big shapes first, detail gathers at joins. No steam, brass, boilers, occult motifs, lens flare, bloom clouds, radial halos, watermarks or pasted stickers. No targeting circles or rings under or around anything. Scene 1. The prison gate has just slid open into Helios cargo intake. A lone adult pilot steps away from the viewer through the prison bars onto the threshold of blinding warm work light. Orange prison overalls tied at waist, charcoal work vest with a roughly sprayed ivory X-eyed tongue-out smiley, close cropped dark hair, boots, carrying an old dark teal helmet low in left hand. Keep their face unseen. In extreme foreground left, on a scratched steel ledge in dark shade, clearly show a single open discarded steel wrist cuff and a loose paper docket stamped \"RELEASED\" in coral. Heavy shadows of the bars cut the floor and end at the pilot's heel. Beyond is a long blue-green industrial tug waiting under the lights of a rough orbital drydock. A sense of hard-won freedom and the uncertainty of the next step. No other words."
+      },
+      {
+        "output": "icon-domino.png",
+        "references": [],
+        "transparent_background": true,
+        "prompt": "Use case: logo-brand. One transparent square icon for a SpaceFace legendary perk. No words or numerals. Bold industrial punk silkscreen pictogram designed to read clearly at 40 pixels. A clean, chunky and unmistakable silhouette centered at 78% scale in a generous empty transparent margin all around. Three spot inks only: 60% warm ivory #F4E6C6, 25% near-black navy #081524 thick contours and faceted cut shadows, 15% hazard orange #FF9A22 for the moving element. Thick uninterrupted hard edges, 2 or 3 chipped cuts, two-tone facets, bevelled chunky machined shapes. No gradients, glow, photorealism, busy texture, dot shading, skinny lines, outside rim, sticker border, badge, enclosing circle, panel or background. Actual transparent alpha. Domino. Three thick rounded rectangular domino blocks falling in a chain from left to right, first near vertical, middle diagonal, last nearly flat. One or two oversized dark pips per block. Small orange impact wedge at far right. No ground line."
+      },
+      {
+        "output": "icon-graviton-heart.png",
+        "references": [
+          ".devshots/ast/imagery/icon-domino.png"
+        ],
+        "transparent_background": true,
+        "prompt": "Use case: logo-brand. One transparent square icon for a SpaceFace legendary perk. No words or numerals. Bold industrial punk silkscreen pictogram designed to read clearly at 40 pixels. A clean, chunky and unmistakable silhouette centered at 78% scale in a generous empty transparent margin all around. Three spot inks only: 60% warm ivory #F4E6C6, 25% near-black navy #081524 thick contours and faceted cut shadows, 15% hazard orange #FF9A22 for the moving element. Thick uninterrupted hard edges, 2 or 3 chipped cuts, two-tone facets, bevelled chunky machined shapes. No gradients, glow, photorealism, busy texture, dot shading, skinny lines, outside rim, sticker border, badge, enclosing circle, panel or background. Actual transparent alpha. Input 1 is the series style guide. Replace the complete subject with the new symbol. Match the weight, inks, scale and tilt of the source. Graviton Heart. One clearly heart-shaped faceted orange machine core with thick navy cleavage at the top. Two large bent ivory arrowheads on either side point inward to its center, showing pull. No extra shapes."
+      },
+      {
+        "output": "icon-volatile-hulls.png",
+        "references": [
+          ".devshots/ast/imagery/icon-domino.png"
+        ],
+        "transparent_background": true,
+        "prompt": "Use case: logo-brand. One transparent square icon for a SpaceFace legendary perk. No words or numerals. Bold industrial punk silkscreen pictogram designed to read clearly at 40 pixels. A clean, chunky and unmistakable silhouette centered at 78% scale in a generous empty transparent margin all around. Three spot inks only: 60% warm ivory #F4E6C6, 25% near-black navy #081524 thick contours and faceted cut shadows, 15% hazard orange #FF9A22 for the moving element. Thick uninterrupted hard edges, 2 or 3 chipped cuts, two-tone facets, bevelled chunky machined shapes. No gradients, glow, photorealism, busy texture, dot shading, skinny lines, outside rim, sticker border, badge, enclosing circle, panel or background. Actual transparent alpha. Input 1 is the series style guide. Replace the complete subject with the new symbol. Match the weight, inks, scale and tilt of the source. Volatile Hulls. A single chunky ivory cargo crate marked with a dark X streaking diagonally upwards into a hard orange five-point impact star at the top right corner. Two thick short parallel speed cuts trailing off its lower left."
+      },
+      {
+        "output": "icon-bumper-walls.png",
+        "references": [
+          ".devshots/ast/imagery/icon-domino.png"
+        ],
+        "transparent_background": true,
+        "prompt": "Use case: logo-brand. One transparent square icon for a SpaceFace legendary perk. No words or numerals. Bold industrial punk silkscreen pictogram designed to read clearly at 40 pixels. A clean, chunky and unmistakable silhouette centered at 78% scale in a generous empty transparent margin all around. Three spot inks only: 60% warm ivory #F4E6C6, 25% near-black navy #081524 thick contours and faceted cut shadows, 15% hazard orange #FF9A22 for the moving element. Thick uninterrupted hard edges, 2 or 3 chipped cuts, two-tone facets, bevelled chunky machined shapes. No gradients, glow, photorealism, busy texture, dot shading, skinny lines, outside rim, sticker border, badge, enclosing circle, panel or background. Actual transparent alpha. Input 1 is the series style guide. Replace the complete subject with the new symbol. Match the weight, inks, scale and tilt of the source. Bumper Walls. A thick ivory upright bumper block on the right with a black diagonal stripe. A chunky orange angular arrow enters from bottom left, strikes the upright and rebounds to upper left like a sideways V with just one triangular arrowhead."
+      },
+      {
+        "output": "icon-chain-feeder.png",
+        "references": [
+          ".devshots/ast/imagery/icon-domino.png"
+        ],
+        "transparent_background": true,
+        "prompt": "Use case: logo-brand. One transparent square icon for a SpaceFace legendary perk. No words or numerals. Bold industrial punk silkscreen pictogram designed to read clearly at 40 pixels. A clean, chunky and unmistakable silhouette centered at 78% scale in a generous empty transparent margin all around. Three spot inks only: 60% warm ivory #F4E6C6, 25% near-black navy #081524 thick contours and faceted cut shadows, 15% hazard orange #FF9A22 for the moving element. Thick uninterrupted hard edges, 2 or 3 chipped cuts, two-tone facets, bevelled chunky machined shapes. No gradients, glow, photorealism, busy texture, dot shading, skinny lines, outside rim, sticker border, badge, enclosing circle, panel or background. Actual transparent alpha. Input 1 is the series style guide. Replace the complete subject with the new symbol. Match the weight, inks, scale and tilt of the source. Chain Feeder. Two chunky interlocked ivory steel chain links running diagonally from bottom left to top right, ending in one short bold orange chevron pointing up and to the right. Strong interlink read, open negative space."
+      },
+      {
+        "output": "icon-echo.png",
+        "references": [
+          ".devshots/ast/imagery/icon-domino.png"
+        ],
+        "transparent_background": true,
+        "prompt": "Use case: logo-brand. One transparent square icon for a SpaceFace legendary perk. No words or numerals. Bold industrial punk silkscreen pictogram designed to read clearly at 40 pixels. A clean, chunky and unmistakable silhouette centered at 78% scale in a generous empty transparent margin all around. Three spot inks only: 60% warm ivory #F4E6C6, 25% near-black navy #081524 thick contours and faceted cut shadows, 15% hazard orange #FF9A22 for the moving element. Thick uninterrupted hard edges, 2 or 3 chipped cuts, two-tone facets, bevelled chunky machined shapes. No gradients, glow, photorealism, busy texture, dot shading, skinny lines, outside rim, sticker border, badge, enclosing circle, panel or background. Actual transparent alpha. Input 1 is the series style guide. Replace the complete subject with the new symbol. Match the weight, inks, scale and tilt of the source. Echo. Two identical huge flat pointed streaks travelling diagonally up to the right in parallel, one just behind the other, a clean band of empty space separates them. Both have a broad pointed ivory leading tip with a bold dark dividing notch and a tapered orange trailing streak. Two shapes only."
+      }
+    ]
+  }
+}
