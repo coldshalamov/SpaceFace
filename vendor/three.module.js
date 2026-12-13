@@ -30,6 +30,7 @@
  *  - WebGLPrograms idleProgramLimit renderer parameter (released programs idle-cached):
  *    src/render/renderer.js. WebGLProgram.isReady after destroy() reports true so pollers release.
  *    compile(scene, camera, targetScene) collects lights from targetScene (asset precompile).
+ *  - WebGLPrograms owns bounded per-context shader stages shared across distinct links.
  *  - WebGLPrograms byte-identical shader-source dedupe (MEMORY-2): built-in-material programs
  *    whose final GLSL differs only because an accidental material cache key split (or the unused
  *    SHADER_NAME/SHADER_TYPE debug defines) share one compiled GL program before shader creation.
@@ -6603,13 +6604,33 @@ class WebGLUniforms {
 
 }
 
-function WebGLShader( gl, type, string ) {
+// SpaceFace: material variants often change only one half of a program.
+// Reuse the exact stage in this renderer's context. Driver compilation stays
+// asynchronous. A delete on eviction leaves existing attachments valid.
+function WebGLShader( gl, type, string, stages ) {
+
+	const hit = stages.get( string );
+	if ( hit !== undefined ) {
+
+		stages.delete( string );
+		stages.set( string, hit );
+		return hit;
+
+	}
 
 	const shader = gl.createShader( type );
-
+	if ( shader === null ) return null;
 	gl.shaderSource( shader, string );
 	gl.compileShader( shader );
 
+	if ( stages.size >= 64 ) {
+
+		const oldest = stages.keys().next().value;
+		gl.deleteShader( stages.get( oldest ) );
+		stages.delete( oldest );
+
+	}
+	stages.set( string, shader );
 	return shader;
 
 }
@@ -7548,7 +7569,7 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 		const canonicalVertexGlsl = versionString + prefixVertex + vertexShader;
 		useCanonicalVertexFeatures = spacefaceCanonicalVertexProgramSafe(
-			canonicalVertexGlsl, gl.getParameter( gl.MAX_VERTEX_ATTRIBS ) || 0
+			canonicalVertexGlsl, renderer.capabilities.maxAttributes || 0
 		);
 
 	}
@@ -7589,8 +7610,8 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	// log( '*FRAGMENT*', fragmentGlsl );
 
 	const program = gl.createProgram();
-	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl );
-	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl );
+	const glVertexShader = WebGLShader( gl, gl.VERTEX_SHADER, vertexGlsl, spacefaceDedupe.vertices );
+	const glFragmentShader = WebGLShader( gl, gl.FRAGMENT_SHADER, fragmentGlsl, spacefaceDedupe.fragments );
 
 	gl.attachShader( program, glVertexShader );
 	gl.attachShader( program, glFragmentShader );
@@ -7690,15 +7711,6 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 			}
 
 		}
-
-		// Clean up
-
-		// Crashes in iOS9 and iOS10. #18402
-		// gl.detachShader( program, glVertexShader );
-		// gl.detachShader( program, glFragmentShader );
-
-		gl.deleteShader( glVertexShader );
-		gl.deleteShader( glFragmentShader );
 
 		cachedUniforms = new WebGLUniforms( gl, program );
 		cachedAttributes = fetchAttributeLocations( gl, program );
@@ -7963,6 +7975,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 	// program is idle-cached; shaderSourcePrograms is the final-GLSL canonical index.
 	const programKeyAliases = new Map();
 	const shaderSourcePrograms = new Map();
+	const vertices = new Map(), fragments = new Map();
 
 	const logarithmicDepthBuffer = capabilities.logarithmicDepthBuffer;
 
@@ -8627,6 +8640,7 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 			if ( program === undefined ) {
 
 				const dedupe = {
+					vertices, fragments,
 					shaderSourceKey: null,
 					hit: null,
 					lookup: ( shaderSourceKey ) => shaderSourcePrograms.get( shaderSourceKey ),
@@ -8725,6 +8739,13 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 		programsMap.clear();
 		programKeyAliases.clear();
 		shaderSourcePrograms.clear();
+		const gl = renderer.getContext();
+		for ( const stages of [ vertices, fragments ] ) {
+
+			for ( const shader of stages.values() ) gl.deleteShader( shader );
+			stages.clear();
+
+		}
 		_customShaders.dispose();
 
 	}

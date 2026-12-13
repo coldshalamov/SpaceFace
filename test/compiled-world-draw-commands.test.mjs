@@ -108,6 +108,45 @@ function createContext() {
   return { canvas, context, draws };
 }
 
+test('opening variants compile each shared stage once per context and still link each distinct pair', () => {
+  const { canvas, context } = createContext();
+  const compiled = [], deleted = [];
+  context.createShader = type => ({ type });
+  context.compileShader = shader => compiled.push(shader);
+  context.deleteShader = shader => deleted.push(shader);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const geometry = new THREE.PlaneGeometry();
+  function variant(x, y) {
+    const material = new THREE.ShaderMaterial({
+      vertexShader: `void main(){gl_Position=vec4(position+${x}.0,1.0);}`,
+      fragmentShader: `void main(){gl_FragColor=vec4(${y}.0,0.,0.,1.);}`,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    scene.add(mesh);
+    renderer.compile(mesh, camera, scene);
+    return renderer.properties.get(material).currentProgram;
+  }
+  const a = variant(0, 0), b = variant(0, 1), c = variant(1, 1);
+  assert.equal(compiled.length, 4);
+  assert.equal(a.vertexShader, b.vertexShader);
+  assert.equal(b.fragmentShader, c.fragmentShader);
+  assert.equal(renderer.info.programs.length, 3);
+  for (let i = 2; i <= 64; i++) variant(0, i);
+  assert.equal(deleted.length, 1, 'the oldest fragment retires under pressure');
+  assert.equal(deleted[0], a.fragmentShader);
+  assert.equal(variant(0, 65).vertexShader, a.vertexShader);
+  canvas.emit('webglcontextlost', { preventDefault() {} });
+  canvas.emit('webglcontextrestored');
+  const fresh = variant(0, 1);
+  assert.notEqual(fresh.vertexShader, b.vertexShader);
+  assert.notEqual(fresh.fragmentShader, b.fragmentShader);
+  const before = deleted.length;
+  renderer.dispose();
+  assert.equal(deleted.length, before + 2, 'dispose releases the new context only');
+  geometry.dispose();
+});
+
 test('dead shared wrapper converges on one offscreen program', () => {
   const { canvas, context, draws } = createContext();
   const renderer = new THREE.WebGLRenderer({ canvas, context, idleProgramLimit: 8 });

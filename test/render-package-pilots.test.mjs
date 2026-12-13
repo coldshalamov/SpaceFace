@@ -677,9 +677,10 @@ test('retail exact-target admission filters color and shadow draws for a single 
   let laterPeerDraws = 0;
   laterPeer.onBeforeRender = () => laterPeerDraws++;
   scene.add(laterPeer);
-  selected.onBeforeRender = () => assert.equal(excluded.visible, false);
+  selected.onBeforeRender = () => assert.equal(excluded.visible, true,
+    'the native drawable filter never mutates another branch, even with a reusable session');
   touchSubjectOnExactTarget(renderer, null, selected, camera, scene, { drawableSession: session });
-  assert.equal(laterPeerDraws, 1, 'a reusable hide session keeps its existing behavior for new members');
+  assert.equal(laterPeerDraws, 0, 'the exact filter also excludes peers added since the session was minted');
 
   // An independent scene hook sees the compatibility path's physically hidden objects.
   let visibilityInHook;
@@ -986,7 +987,7 @@ test('production manifest packages every live whole-ship family and admitted aut
     const metadata = JSON.parse(metadataBytes.toString('utf8'));
     assert.equal(createHash('sha256').update(sourceBytes).digest('hex'), binding.sourceSha256);
     assert.equal(metadata.assetId, binding.assetId);
-    assert.equal(metadata.contentHash, binding.expectedContentHash);
+    assert.equal(metadata.contentHash, binding.hash, binding.key);
     assert.equal(metadata.provenance.sourceGlb.sha256, binding.sourceSha256);
     assert.ok(metadata.geometry.every((geometry) => geometry.indexed === true),
       `${binding.key} preserves indexed production geometry`);
