@@ -66,7 +66,7 @@ export const ENEMY_JOBS = Object.freeze({
   reaver_pirate: row('skirmish', 'pack', 3, 'pack_call'),
   scissorwake: row('skirmish', 'pack+', 4),
   pallet_jack: row('seize', 'pack+', 4),
-  mine_layer_jackal: row('deny', 'pack+', 3, 'wake_mines'),
+  mine_layer_jackal: row('deny', 'pack', 3, 'wake_mines'),
   field_anchor_controller: row('deny', 'pack+', 6, 'field_spool'),
   pd_screen_escort: row('deny', 'pack+', 4, 'tracer_stream'),
   warden_escort: row('deny', 'pack+', 5, 'ward_link'),

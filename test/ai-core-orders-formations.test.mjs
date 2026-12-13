@@ -7,6 +7,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
+import { mines } from '../src/systems/mines.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { crossingRecipe } from '../src/ai/core/geometry.js';
@@ -199,8 +200,8 @@ test('a Wasp flanks a rock covering the pilot and warns only after the lane clea
   assert.equal(cues[0]?.entityId, wasp.id);
 });
 
-function swarm() {
-  const sim = createSimulation({ seed: 42, systems: [createTacticalAISystem(), aiPorts] });
+function swarm(...extra) {
+  const sim = createSimulation({ seed: 42, systems: [createTacticalAISystem(), aiPorts, ...extra] });
   const { state } = sim;
   state.mode = 'flight';
   state.tick = 120;
@@ -274,9 +275,9 @@ test('a wing budgets announced passes together and frees a lane on a withdrawal'
   assert.ok(!brain.has(named.id), 'the wing commander takes over immediately');
 });
 
-function lancer() {
-  const { sim, state, pilot } = swarm();
-  const spec = makeEnemySpawnSpec('lancer_sniper', 2, { x: 280, z: 0 }, {
+function specialist(kind = 'lancer_sniper', ...systems) {
+  const { sim, state, pilot } = swarm(...systems);
+  const spec = makeEnemySpawnSpec(kind, 2, { x: 280, z: 0 }, {
     motive: 'arena_contract', engagementTrigger: 'authorized_hostile_spawn', zoneId: 'foundry',
     startedTick: 0, noFireResponseWindowS: 1,
   });
@@ -291,8 +292,26 @@ function lancer() {
   return { sim, state, pilot, actor, cues, phases };
 }
 
+test('a Jackal on the shared motor warns before it seeds a single three-mine wake', t => {
+  const { sim, state, actor, cues } = specialist('mine_layer_jackal', mines);
+  t.after(() => sim.dispose());
+  const wake = () => state.entityList.filter(e => e.alive && e.type === 'mine');
+  for (let i = 0; i < 60 && !cues.length; i++) sim.runTicks(1);
+  assert.ok(sim.helpers.aiCore.has(actor.id));
+  assert.equal(cues[0]?.kind, 'wake_mines');
+  assert.equal(wake().length, 0);
+  sim.runTicks(35);
+  assert.equal(wake().length, 0);
+  sim.runTicks(64);
+  assert.equal(wake().length, 3);
+  assert.equal(cues.length, 2, 'one forecast and one placement mark');
+  assert.equal(cues[0].phase, 'wake_cue');
+  assert.equal(cues[1].mineId, wake()[0].id);
+  assert.ok(cues[1].tick - cues[0].tick >= 36);
+});
+
 test('the Lancer paints the forecast bearing, fires after its charge and breaks off on a close pass', () => {
-  const { sim, pilot, actor, cues } = lancer();
+  const { sim, pilot, actor, cues } = specialist();
   try {
     for (let i = 0; i < 60 && !cues.length; i++) sim.runTicks(1);
     const rec = sim.helpers.aiCore.records.get(actor.id);
@@ -316,7 +335,7 @@ test('the Lancer paints the forecast bearing, fires after its charge and breaks 
 });
 
 test('dragging cover into a Lancer charge cancels its lane and earns a fresh warning', () => {
-  const { sim, state, actor, cues, phases } = lancer();
+  const { sim, state, actor, cues, phases } = specialist();
   try {
     const rock = sim.spawn({ type: 'asteroid', collides: true, radius: 34,
       mass: 250, pos: { x: 140, z: 110 }, data: {} });

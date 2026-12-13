@@ -10,6 +10,7 @@
 //   attack          — 'gun_pass' (run through the player's predicted position with guns hot),
 //                     'ram_fuse' (close to a hold ring, light the fuse, commit straight in),
 //                     'gun_hold' (hold a firing post and burst),
+//                     'wake_pass' (sweep across a flank while laying a trail),
 //                     'flyby' (cross the flared lane and extend past the target)
 //   speed           — cruise WU/s (the character sheet's number; the archetype owns its pace)
 //   strikeSpeedMult — committed-run speed as a fraction of cruise
@@ -58,6 +59,14 @@ export const PACK_ARCHETYPES = Object.freeze({
     separationWU: 60, dodgeTier: 'fodder', flankCover: true,
     interest: { goal: 1, flow: 0.55, cohesion: 0.45, side: 0.15 },
     danger: { hazard: 1, body: 0 },
+  }),
+  // The Jackal sweeps across one flank, then clears its own announced wake.
+  mine_layer_jackal: row({
+    doctrineId: 'mine_layer_wake', useDoctrine: true,
+    attack: 'wake_pass', speed: 98, strikeSpeedMult: 1, ringWU: 205,
+    separationWU: 95, dodgeTier: 'medium',
+    interest: { goal: 1.15, flow: 0.16, cohesion: 0.1, side: 0.22 },
+    danger: { hazard: 1, body: 0.9 },
   }),
   // The ranged doctrine owns the tell, the forecast bearing and the close-range interrupt.
   // Lancers slide across the rim between shots and plant for the announced shot.

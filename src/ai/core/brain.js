@@ -986,16 +986,17 @@ export class AICoreBrain {
       goalX = gx / length; goalZ = gz / length;
       writeInterest(interest, goalX, goalZ, w.goal, w.side);
       aim = order.faceTarget;
-    } else if (holdsPost && !panicked && !fleeing) {
+    } else if ((holdsPost || arch.attack === 'wake_pass') && !panicked && !fleeing) {
       // Slide across the firing band. Closing or opening the range takes priority over
       // the sideways sweep, so a gunner can't park just outside the map.
-      const radial = clamp((dist - (doctrine?.preferredRange || arch.ringWU)) / 95, -1, 1);
+      const post = holdsPost ? doctrine?.preferredRange || arch.ringWU : arch.ringWU;
+      const radial = clamp((dist - post) / 95, -1, 1);
       const tangent = rec.side * (1 - 0.85 * Math.abs(radial));
       const length = Math.hypot(radial, tangent) * dist;
       goalX = (toPx * radial - toPz * tangent) / length;
       goalZ = (toPz * radial + toPx * tangent) / length;
       writeInterest(interest, goalX, goalZ, w.goal, w.side);
-      aim = true;
+      aim = holdsPost;
     } else if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'gun_hold') {
       goalX = rec.strikeX; goalZ = rec.strikeZ;
       writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);

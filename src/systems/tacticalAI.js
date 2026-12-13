@@ -482,8 +482,12 @@ export function createTacticalAISystem({
 
   // One cue ledger and one fire gate for row and squad decisions. Losing
   // sight, cover or a generation cancels the same painted lane in either case.
-  function publishDoctrine(decision, entity, state, tick, liveStack = stack) {
-    return effects.publish(decision, entity, state, tick, liveStack, ctxRef);
+  function publishDoctrine(decision, entity, state, tick, liveStack) {
+    const doctrine = effects.publish(decision, entity, state, tick, liveStack ?? stack, ctxRef);
+    // Scripted squads carry arbitrary tools. Only the Jackal carries one on a motor row.
+    if (liveStack || doctrine?.doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
+      applySpecialistTools(entity, state, doctrine, tick, ctxRef);
+    }
   }
 
   // The pack and scripted squads share one store for the life of this run. Admitting a pack
@@ -959,8 +963,7 @@ export function createTacticalAISystem({
           effects.fire(intentDecision, entity, state, tick, ctxRef?.bus);
           continue;
         }
-        const doctrine = publishDoctrine(decision, entity, state, tick, liveStack);
-        applySpecialistTools(entity, state, doctrine, tick, ctxRef);
+        publishDoctrine(decision, entity, state, tick, liveStack);
       }
       driveChoreographyMembers(liveStack, state, tick, result.decisions, flights.squads.members, dueMembers);
       driveCohortMembers(liveStack, state, tick, flights.cohorts.members);
