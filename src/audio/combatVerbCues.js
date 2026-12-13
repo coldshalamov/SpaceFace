@@ -2,6 +2,7 @@
 // No new recordings. Internal bookkeeping may be SILENT.
 
 import { GOD_RANK_TOTAL, isSwarmRankCardId, swarmRankTotal } from '../data/swarmRanks.js';
+import { REACTOR_TOW_CLEAR_CUE } from '../presentation/combatActionCues.js';
 import { SWARM_CUE_IMPORTANCE } from './cuePriorityBus.js';
 import { admitLayerVoice } from './hitVoice.js';
 import { registerFeelVerbCues } from './feelVerbCues.js';
@@ -288,7 +289,7 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'salvage:sortDelivered': SILENT('The delivery plays its own scan-resolve cue directly.'),
   'salvage:sortLost': SILENT('Losing a job is the absence of the job, not a sting.'),
   'salvage:reactorBurst': 'sfx_hull_decompress',
-  'salvage:reactorTowedClear': 'sfx_wanted_clear',
+  'salvage:reactorTowedClear': REACTOR_TOW_CLEAR_CUE,
   'salvage:reactorVented': 'sfx_hull_stress_groan',
   'salvage:changed': SILENT('Salvage bay fill is a meter, not a sting.'),
   'salvage:bayCashedIn': SILENT('The cash-in already plays sfx_loot_collect.'),

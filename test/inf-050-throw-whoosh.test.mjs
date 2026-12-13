@@ -45,7 +45,7 @@ test('INF-050: attach, release, and break keep distinct endings', () => {
 });
 
 function throwHost(tether, seen) {
-  return {
+  return Object.assign(Object.create(masslineThrow), {
     bus: { emit: (event, payload) => seen.push({ event, payload }) },
     registry: {
       get: () => ({ kernel: { attachments: { cut: () => ({ ok: true }) } } }),
@@ -56,7 +56,7 @@ function throwHost(tether, seen) {
     _pendingSnap: null,
     _pendingReleaseValidation: null,
     _tetherForCue: tether,
-  };
+  });
 }
 
 function throwState(tether, tick) {

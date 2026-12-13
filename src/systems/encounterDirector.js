@@ -181,7 +181,7 @@ import {
 } from '../data/deniableAftermath.js'; // C11 follow-ups: burned / emboldened fences, quiet thanks
 import { fenceAmbushChance, sanitizeFenceLedger } from '../data/fences.js'; // U-B: fences with faces
 import { installFenceDesk } from './fenceDesk.js'; // U-B: the one writer of stats.fences
-import { admitDistressLamp, endDistressLamp } from '../render/vfx/worldCueRecipes.js'; // PIC-32
+import { admitDistressLamp, endDistressLamp } from '../presentation/distressLamp.js'; // PIC-32
 import {
   craftCadenceEnsure, cadenceLiveCombat, cadencePendingCombat, cadenceVerdict,
   cadenceTravelShare, CADENCE_BACKSTOP_SHAPE_ID, CADENCE_CONTACT_GAP_MIN_S,

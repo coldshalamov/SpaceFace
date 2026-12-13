@@ -37,7 +37,7 @@ import { WRECK_ECOLOGY_DAY_S, isPlayerWreckMarker, playerWreckMarker } from './a
 import { addSalvage } from './cargo.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { getFarActor } from '../world/farActorTable.js';
-import { combatVerbRecipe } from '../audio/combatVerbCues.js';
+import { REACTOR_TOW_CLEAR_CUE } from '../presentation/combatActionCues.js';
 import { TALLY_THREE, tallyThreeBody, tallyThreeFingerprint } from '../data/tallyThree.js';
 
 // Tuning (kept conservative so we never blow the ship/entity budget — brief: ≤2 salvage per zone).
@@ -1185,9 +1185,7 @@ export const salvage = {
   // Relief, not a second strain tone: the wanted-clear fall is the "pressure is gone"
   // voice. One play, and only on the clear — never while the line is still hauling.
   _onReactorTowedClear() {
-    const id = combatVerbRecipe('salvage:reactorTowedClear');
-    if (!id || !this.bus) return;
-    this.bus.emit('audio:cue', { id, gain: 0.7 });
+    this.bus?.emit('audio:cue', { id: REACTOR_TOW_CLEAR_CUE, gain: 0.7 });
   },
 
   _onScan(p) {

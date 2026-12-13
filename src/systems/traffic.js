@@ -165,7 +165,7 @@ import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 import { customsWeirForSector, pointInsideCustomsWeir } from '../world/customsWeir.js';
 import { isMasslineLatchedPickup } from './mining.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { admitRichSeamGlint, endRichSeamGlint } from '../render/vfx/worldCueRecipes.js';
+import { admitRichSeamGlint, endRichSeamGlint } from '../presentation/richSeamGlint.js';
 import { trafficConvoyOps } from './trafficConvoyOps.js';
 import { trafficJobOps } from './trafficJobOps.js';
 import { trafficRoleOps } from './trafficRoleOps.js';

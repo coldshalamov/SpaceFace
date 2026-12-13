@@ -1,6 +1,8 @@
 // Both the simulation and the audio host select cues here. Only the host plays sound.
 import { ACTION_DEFS } from '../data/combatDefs.js';
 
+export const REACTOR_TOW_CLEAR_CUE = 'sfx_wanted_clear';
+
 export const COMBAT_ACTION_LIFECYCLE_EVENTS = Object.freeze([
   'combat:actionPhase',
   'combat:actionCompleted',

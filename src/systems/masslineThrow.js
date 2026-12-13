@@ -29,7 +29,7 @@ import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { forecastCadenceWindow } from '../combat/masslineReleaseGeometry.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { WHIP_IMPACT_SOLID, whipContactRadius } from './masslineImpacts.js';
-import { resolveThrowWhoosh } from '../audio/masslineInstrument.js';
+import { resolveThrowWhoosh } from '../presentation/throwWhoosh.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
