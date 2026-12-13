@@ -2,7 +2,7 @@
 
 Budget: 180 minutes
 Changes: src/render/programTable.js and the material factories it serves (one declared program table, folded variants, stable source); src/render/pipelineReadiness.js (one precompile of the table behind the veil; the per-unit admission machinery it replaces is deleted)
-Number: the shader programs requested by the Swarm Foundry opening plus the Adventure opening fall from 207 to 48 or fewer, counted by a headless census of the live material set, and two census runs in separate processes produce byte-identical program sources
+Number: the shader programs requested by the Swarm Foundry opening plus the Adventure opening fall from 207 to 48 or fewer, counted by a headless census of the live material set, and two census runs in separate processes produce byte-identical program sources. In-play acceptance (what the owner feels): zero program compiles or links after the loading veil lifts, across a Swarm round and a minute of the Adventure opening, and no drawable held hidden for readiness after the veil (that hold is what the player sees as pop-in)
 
 You are GPT-6.3 Astra. You built AST-X2-load this morning; read your own receipt first:
 .devshots/fleet/runs/AST-X2-load.astra.2026-12-13T09-18-08/RECEIPT.md
@@ -13,6 +13,13 @@ entering-flight 4.4 s (.devshots/play-route/again-starts-diag4/smoke-trace.log).
 12 Physical, 20 Lambert, 11 Basic, 2 Phong, 4 sprite, 1 points, 67 custom with 65 distinct source pairs. Your warm launch also
 ADDED 60 GPU cache keys on top of the cold run's 95, so about 60 programs had different source text on the second launch and
 missed the cache: that is why a warm launch still took 35 s.
+
+What the owner's own machine recorded today (his 12-08 build, a 392 s session; copy at .devshots/hitch-1213/hitch-ring-2026-12-13T20-06-45-458Z.json):
+9,033 frames, mean 29.5 fps under a 30 fps cap, worst 467 ms. Its classifier put 5,770 slow frames in "other", 53 compile, 42 upload, 66 gc. The
+real hitches are frames of 80-470 ms whose main-thread callback took only 20-60 ms: the time went to the GPU process (first-use program links and
+uploads that the main thread never sees), which is why the classifier calls them "other". The owner says the game hitches and pops in; both come from
+work that should have happened behind the veil. Make the hitch ring attribute GPU-process program links and uploads after reveal (count them), so the
+director's boot can read the in-play acceptance from it.
 
 Design call (director):
 1. One declared program table, the way a current release does it (a shader variant collection / PSO precache): the set of
@@ -36,7 +43,11 @@ Build a headless census (scripts/, reusing what render-program-trace or flight-p
 materials the two openings create and prints the program count and a hash of the sorted program sources; run it in two
 separate processes. Look checks: world-stills of the Foundry (round 1), Helios harbour and Cryo before and after; open the
 PNGs and compare. No game boots: the director boots the player build once after you land and measures the render-pipelines
-stage (target: 10 s or less cold, 3 s or less warm).
+stage (target: 10 s or less cold, 3 s or less warm) and the in-play acceptance from the hitch ring.
+
+Owner rulings since this packet was first written: F attaches the Rope and F again lets it go (00_RULINGS.md, 12-13). Stop-the-line fixers are in
+the save/restore path and the flight input path right now; the director cuts the owner's next build from a commit before yours, so land in coherent
+steps and never leave HEAD broken between commits.
 
 Others in the checkout right now: Opus builders on the chart (src/ui/chart/), the phone deck (src/systems/mobile/), the HUD
 (src/ui/hud.js, hudStyles.js), New Game, the title art, the Swarm rooms (src/systems/survival*, src/data/swarm*,
