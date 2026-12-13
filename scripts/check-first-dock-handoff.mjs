@@ -55,7 +55,7 @@ const liveJob = { missions: { active: [{ status: 'active' }] } };
 assert.equal(firstDockHandoffVisible({ ...liveJob, onboarding: { active: true } }, 'station_helios'), true);
 assert.equal(firstDockHandoffVisible({ ...liveJob, onboarding: { active: true, beatDoneAt: { dock: 0 } } }, 'station_helios'), false,
   'handoff ends when the dock step and an active job are present');
-assert.equal(firstDockHandoffVisible({ onboarding: { active: true, beatDoneAt: { choice: 0 } } }, 'station_helios'), false,
+assert.equal(firstDockHandoffVisible({ onboarding: { active: true, beatDoneAt: { ticket: 0 } } }, 'station_helios'), false,
   'handoff ends when the opening choice is complete');
 assert.doesNotMatch(modelSource, /ob\.done|done\.sell|done\.next/,
   'handoff must not consume the obsolete onboarding.done shape');

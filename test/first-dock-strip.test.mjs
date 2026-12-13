@@ -21,7 +21,7 @@ test('the choice dock opens the Jobs tab while the handoff strip still names Job
   const offered = stateWith({}, [job47a]);
   offered.onboarding.choiceOfferIds = ['choice-a'];
   assert.equal(stationArrivalDestination(offered, 'station_helios'), 'contracts', 'posted choice offers land on Jobs');
-  assert.equal(stationArrivalDestination(stateWith({ dock: 12, choice: 30 }, [job47a]), 'station_helios'), 'concourse');
+  assert.equal(stationArrivalDestination(stateWith({ dock: 12, ticket: 30 }, [job47a]), 'station_helios'), 'concourse');
   const finished = stateWith({ dock: 12 }, [job47a]);
   finished.onboarding.finished = true;
   assert.equal(stationArrivalDestination(finished, 'station_helios'), 'concourse');
@@ -29,5 +29,5 @@ test('the choice dock opens the Jobs tab while the handoff strip still names Job
 
 test('a desk job in hand, or the choice made, retires the strip', () => {
   assert.equal(firstDockHandoffVisible(stateWith({ dock: 12 }, [job47a, deskJob]), 'station_helios'), false);
-  assert.equal(firstDockHandoffVisible(stateWith({ dock: 12, choice: 30 }, [job47a]), 'station_helios'), false);
+  assert.equal(firstDockHandoffVisible(stateWith({ dock: 12, ticket: 30 }, [job47a]), 'station_helios'), false);
 });

@@ -40,7 +40,7 @@ function firstLoopNeedsSafeWork(state) {
   const ob = state && state.onboarding;
   if (!ob || ob.finished === true) return false;
   const beatDoneAt = ob.beatDoneAt || {};
-  return beatDoneAt.choice == null && deskJobCount(state) === 0;
+  return beatDoneAt.ticket == null && deskJobCount(state) === 0;
 }
 
 function missionDestName(m) {

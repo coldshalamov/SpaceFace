@@ -16,7 +16,7 @@ export function firstDockHandoffVisible(state, stationId) {
   const story = state.story;
   const storyIndex = Number(story?.beatIndex ?? story?.currentBeatIndex ?? story?.beat);
   const firstLoopOpen = ob?.active === true && ob.finished !== true;
-  if (ob?.finished === true || ob?.beatDoneAt?.choice != null) return false;
+  if (ob?.finished === true || ob?.beatDoneAt?.ticket != null) return false;
   if (!firstLoopOpen && !(Number.isFinite(storyIndex) && storyIndex <= 1)) return false;
   const jobs = state.missions?.active;
   // The installed 47-A is not a job taken from the board: until a desk job is held the strip stays up,
@@ -26,7 +26,7 @@ export function firstDockHandoffVisible(state, stationId) {
 
 export function isChoiceDock(state, stationId) {
   const ob = state && state.onboarding;
-  if (!ob || ob.active !== true || ob.finished === true || ob.beatDoneAt?.choice != null) return false;
+  if (!ob || ob.active !== true || ob.finished === true || ob.beatDoneAt?.ticket != null) return false;
   if (Array.isArray(ob.choiceOfferIds) && ob.choiceOfferIds.length > 0
     && (!ob.choiceStationId || ob.choiceStationId === stationId)) {
     return true;

@@ -327,7 +327,7 @@ export function firstDockHandoffSteps(state = {}) {
   const beatDoneAt = ob.beatDoneAt || {};
   const activeJobs = activeMissionCount(state);
   // The Jobs step asks for a job from the desk; the installed 47-A does not answer it.
-  const missionDone = deskJobCount(state) > 0 || beatDoneAt.choice != null || ob.finished === true;
+  const missionDone = deskJobCount(state) > 0 || beatDoneAt.ticket != null || ob.finished === true;
   const departureChips = departureReadinessChips(state);
   const departure = departureReadinessSummary(departureChips);
   const hold = departureChips.find(c => c.label === 'Hold');

@@ -1519,7 +1519,7 @@ async function raidCheckpoint() {
     const s = window.SF.state;
     const impact = window.__dr.ev.slice(start).find(row => row.ev === 'tether:whipImpact'
       && row.targetId === id && row.victim === rock && /^(solid|crushing)$/.test(row.rating));
-    return s.onboarding.beatDoneAt?.raid != null && impact ? impact : null;
+    return s.onboarding.beatDoneAt?.raider != null && impact ? impact : null;
   }, { start, id: a.raid.targetId, rock: a.raid.rockId }, { timeout: 7500 });
   R.milestones.raiderImpact = await receipt.jsonValue();
   await receipt.dispose();
