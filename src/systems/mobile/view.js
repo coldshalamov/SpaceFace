@@ -13,7 +13,6 @@ import { createWheel } from './wheel.js';
 import { injectOrrery } from '../../ui/orrery/tokens.js';
 import { arcD } from '../../ui/orrery/svg.js';
 import { nearestSwarmFloorPad } from '../../data/swarmFloor.js';
-import { isSwarmControls } from '../../data/swarmControls.js';
 
 // A thumb starting on one of these is using the page, not flying. Everything else in the flight field,
 // including HUD text and receipts that are not controls, starts the left stick or the right gun.
@@ -114,8 +113,6 @@ const STATUS_MS = 100;
 export const ARC_POWER_IDS = Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']);
 const escapeHtml = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const arcPowers = ARC_POWER_IDS.map((id) => ALL_POWERS.find((power) => power.id === id)).filter(Boolean);
-/** Boost's three chevrons turned to face astern: the Back key under the same thumb. */
-const REVERSE_GLYPH = 'M21 8l-7 4 7 4 M14 8l-7 4 7 4 M7 8l-5 4 5 4';
 
 const row = (key, label, short) => `<div class="mf-row" data-k="${key}" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100">
         <span class="mf-lab">${short || label}</span><span class="mf-scale"><i class="mf-fill" data-read="${key}"></i></span></div>`;
@@ -141,17 +138,12 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     </div>
     <div class="mf-arc" role="group" aria-label="Powers">${arcPowers.map((power, i) => `<button class="mf-power" data-power="${power.id}" style="--i:${i}" aria-label="${escapeHtml(power.label)}. ${escapeHtml(power.description)}">${icon(power.symbol)}<span>${escapeHtml(power.label)}</span></button>`).join('')}<button class="mf-edge" aria-label="All powers: open the full control panel" aria-expanded="false"><span class="mf-edge-word">More</span></button><button class="mf-dock" hidden aria-label="Dock at the station"><span>Dock</span></button></div>
     <button class="mf-boost" aria-pressed="false" aria-label="Boost: tap to burn, tap again to stop"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><span>Boost</span></button>
-    <button class="mf-reverse" data-role="reverse" tabindex="-1" aria-label="Back: hold to back away with the nose held"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${REVERSE_GLYPH}"/></svg><span>Back</span></button>
     <div class="mf-buttons">
       <div class="mf-gun" data-role="fire" aria-hidden="true">
         <span class="mf-gun-field"></span><span class="mf-ping"></span>
         <svg class="mf-aimring" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="mf-a-edge" cx="60" cy="60" r="55"/><path class="mf-a-arc" d=""/></svg>
         ${icon('gun')}<span class="mf-key-word">Gun</span>
       </div>
-      <button class="mf-key mf-mine" data-role="mine" tabindex="-1" hidden aria-label="Mine: hold to run the mining beam, slide to aim it">
-        <svg class="mf-aimring" viewBox="0 0 120 120" aria-hidden="true" focusable="false"><circle class="mf-a-edge" cx="60" cy="60" r="55"/><path class="mf-a-arc" d=""/></svg>
-        ${icon('pick')}<span class="mf-key-word">Mine</span>
-      </button>
       <button class="mf-key mf-tether sf-touch-tether" data-role="tether" aria-label="Rope: tap to latch, tap again to let go">
         <svg class="mf-ring-art" viewBox="0 0 80 80" aria-hidden="true" focusable="false"><circle class="mf-r-plate" cx="40" cy="40" r="37"/><circle class="mf-r-band" cx="40" cy="40" r="34"/><circle class="mf-r-edge" cx="40" cy="40" r="34"/><g class="mf-pulse"><circle class="mf-r-pulse" cx="40" cy="40" r="34"/></g></svg>
         ${icon('tether')}<span class="mf-key-word">Rope</span>
@@ -178,12 +170,11 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
   const box = q('.mf-box');
   const flight = q('.mf-flight'), edge = q('.mf-edge'), toast = q('.mf-toast'), caption = q('.mf-caption'), guideButton = q('.mf-guide-open');
   const gunKey = q('.mf-gun'), tetherKey = q('.mf-tether'), dockKey = q('.mf-dock'), pauseKey = q('.mf-pause');
-  const arc = q('.mf-arc'), boostKey = q('.mf-boost'), reverseKey = q('.mf-reverse'), mineKey = q('.mf-mine');
+  const arc = q('.mf-arc'), boostKey = q('.mf-boost');
   const powerKeys = Array.from(root.querySelectorAll('.mf-power'));
   const dockLabel = dockKey.querySelector('span');
-  const reel = q('.mf-reel'), reelBead = q('.mf-reel-bead'), ghost = q('.mf-ghost');
+  const aimArc = q('.mf-a-arc'), reel = q('.mf-reel'), reelBead = q('.mf-reel-bead'), ghost = q('.mf-ghost');
   const beam = q('.mf-beam'), beamBloom = q('.mf-beam-bloom'), beamCore = q('.mf-beam-core'), beamTip = q('.mf-beam-tip');
-  let beamShown = false;   // the markup ships the beam hidden
 
   const stickUI = createStick(doc);
   flight.insertBefore(stickUI.root, q('.mf-toast'));
@@ -197,8 +188,6 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19l7-7 M8 8a5 5 0 1 1 8 8 M16 4l4 4"/></svg><div><b>Rope</b>The big Rope key sits above your gun thumb. Tap to latch, tap again to let go. Flick faster for more force.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 3a14 14 0 0 0 0 18 M16 8a6 6 0 0 0 0 8"/></svg><div><b>Powers</b>Pull, Shove, Pin, Bomb and Plow sit in an arc above the Rope. Tap one to use it. With Telekinesis, drag two fingers apart on the gun side to box a group. Lift, then drag Fire to throw.</div></li>
       <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l7 4-7 4 M10 8l7 4-7 4 M17 8l5 4-5 4"/></svg><div><b>Boost</b>Tap Boost above the left stick to burn, and tap it again to stop. A fast straight flick of the stick also gives a boost tap.</div></li>
-      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${REVERSE_GLYPH}"/></svg><div><b>Back</b>Hold Back, beside Boost, to back away with the nose held where it points. Still moving forward, it brakes first. A thumb on the stick still turns the nose.</div></li>
-      <li>${icon('pick')}<div><b>Mine</b>In Adventure, Mine sits beside the gun. Hold it to run the mining beam and slide your thumb on it to aim the beam at a rock.</div></li>
     </ul>
     <p class="mg-note">Equipment, cooldowns and the ship's turning limits still apply. Maps, pause and missions are in the More panel; docking has its own key when a station is in range.</p>
     <label>Buttons <select data-pref="layout"><option value="standard">Right hand</option><option value="lefty">Left hand</option><option value="compact">Compact</option></select></label>
@@ -213,8 +202,6 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     powers: 'Tap a power: Pull · Shove · Pin · Bomb · Plow',
     stick: 'Left side: drag to fly · hold still: brake',
     boost: 'Tap: boost · tap again: stop',
-    reverse: 'Hold: back away · nose holds',
-    mine: 'Hold: mining beam · slide to aim',
     dock: 'Tap: dock',
   };
   const taughtControls = new Set();
@@ -236,7 +223,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
 
   const cleanup = [], captures = new Map(); let raf = 0, visible = false, destroyed = false, taught = taughtControls.has('stick');
   let pinned = false, messageUntil = 0, captionUntil = 0, dockReady = false, lastFrame = null;
-  let lastNumbers = -Infinity, lastMode = '', lastTick = -1, lastBoost = false, lastBoostLatch = null, aimDeg = NaN, aimRing = null;
+  let lastNumbers = -Infinity, lastMode = '', lastTick = -1, lastBoost = false, lastBoostLatch = null, aimDeg = NaN;
   let pinchZoom = null, sessionDefaultZoom = NaN, zoomTouched = false;
   const listen = (el, event, fn, opts) => { el.addEventListener(event, fn, opts); cleanup.push(() => el.removeEventListener(event, fn, opts)); };
   const clock = () => win.performance?.now?.() ?? 0;
@@ -289,7 +276,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       if (el._seatKey === key) continue;
       el._seatKey = key;
       for (const prop of ['left', 'right', 'top', 'bottom', 'marginInline', 'maxWidth']) el.style[prop] = '';
-      blockers = blockers || [gunKey, tetherKey, mineKey, reel, dockKey, arc, boostKey, reverseKey].filter(item => item && !item.hidden && item.offsetWidth)
+      blockers = blockers || [gunKey, tetherKey, reel, dockKey, arc, boostKey].filter(item => item && !item.hidden && item.offsetWidth)
         .map(item => item.getBoundingClientRect());
       const natural = { left: el.offsetLeft, top: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
       const seat = seatNote({ vw, vh, note: natural, blockers });
@@ -443,7 +430,7 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
       right: { l: p.ox + drop + 8, r: p.ox + drop + 8 + 2 * half, t: p.oy - readH / 2, b: p.oy + readH / 2 },
       left: { l: p.ox - drop - 8 - 2 * half, r: p.ox - drop - 8, t: p.oy - readH / 2, b: p.oy + readH / 2 },
     };
-    const obstacles = [q('.mf-buttons'), q('.mf-arc'), q('.mf-boost'), q('.mf-reverse'), q('.mf-mine'), q('.mf-dock')];
+    const obstacles = [q('.mf-buttons'), q('.mf-arc'), q('.mf-boost'), q('.mf-dock')];
     for (const sel of ['#hud .sf-leftcontext', '#hud .sf-vtape', '#hud .sf-tells', '#alerts', '#toasts', '.ml2-cadence-slot']) {
       // Optional call: a minimal document double (the lifecycle tests) has no querySelectorAll.
       for (const el of doc.querySelectorAll?.(sel) || []) obstacles.push(el);
@@ -500,7 +487,6 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     if (role === 'stick') placeStick(model.stick);
     if (role === 'fire') teach('gun');
     if (role === 'tether') teach('tether');
-    if (role === 'mine' || role === 'reverse') teach(role);
     schedule();
   }
   function pointerMove(e) {
@@ -632,30 +618,19 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     if (out.textContent !== text) out.textContent = text;
   }
   function paintAim(frame) {
-    let tether = null;
-    for (const c of model.pointers.values()) if (c.role === 'tether') tether = c;
-    // The aiming thumb is the model's own: a held Mine key steers the beam, else the gun does.
-    const aimer = model.aimContact();
-    const mining = aimer?.role === 'mine';
-    const dx = aimer ? aimer.x - aimer.ox : 0, dy = aimer ? aimer.y - aimer.oy : 0;
-    const aiming = !!aimer && Math.hypot(dx, dy) > 14;
-    setIf(gunKey, 'aim', aiming && !mining ? '1' : '0');
-    setIf(mineKey, 'aim', aiming && mining ? '1' : '0');
+    let gun = null, tether = null;
+    for (const c of model.pointers.values()) { if (c.role === 'fire' && !c.suppressed) gun = c; else if (c.role === 'tether') tether = c; }
+    const dx = gun ? gun.x - gun.ox : 0, dy = gun ? gun.y - gun.oy : 0;
+    const aiming = !!gun && Math.hypot(dx, dy) > 14;
+    setIf(gunKey, 'aim', aiming ? '1' : '0');
     if (aiming) {
       const deg = dialDeg(dx, dy);
-      const ring = (mining ? mineKey : gunKey).querySelector('.mf-a-arc');
-      if (ring !== aimRing || !(Math.abs(deg - aimDeg) < 1)) { aimRing = ring; aimDeg = deg; ring.setAttribute('d', arcD(60, 60, 55, deg - 26, deg + 26)); }
+      if (!(Math.abs(deg - aimDeg) < 1)) { aimDeg = deg; aimArc.setAttribute('d', arcD(60, 60, 55, deg - 26, deg + 26)); }
     }
-    // The beam from the hull along the independent aim: where shots (or the mining beam) will go.
+    // The beam from the hull along the independent aim: where shots will go, drawn on the field.
     const at = frame?.shipScreen;
     const showBeam = aiming && !!frame?.aim && !!at;
-    // An <svg> has no `hidden` property (that is HTMLElement's): the attribute itself must move, or the
-    // beam stays hidden for good.
-    if (beamShown !== showBeam) {
-      beamShown = showBeam;
-      if (showBeam) beam.removeAttribute('hidden'); else beam.setAttribute('hidden', '');
-    }
-    setIf(beam, 'mode', mining ? 'mine' : 'gun');
+    if (beam.hidden === showBeam) beam.hidden = !showBeam;
     if (showBeam) {
       const { w, h } = size(), len = Math.min(w, h) * 0.46;
       const x2 = at.x + frame.aim.x * len, y2 = at.y + frame.aim.y * len;
@@ -704,11 +679,6 @@ export function mountMobileView({ state, model, activate, onFlick, reset, config
     setIf(gunKey, 'held', model.held('fire') ? '1' : '0');
     setIf(tetherKey, 'held', model.held('tether') ? '1' : '0');
     setIf(tetherKey, 'latched', state.player?.tether?.active ? '1' : '0');
-    setIf(mineKey, 'held', model.held('mine') ? '1' : '0');
-    setIf(reverseKey, 'held', model.held('reverse') ? '1' : '0');
-    // Swarm's arcade set has no mining beam (the input merge refuses it there): no dead key.
-    const canMine = !isSwarmControls(state);
-    if (mineKey.hidden === canMine) mineKey.hidden = !canMine;
     const boosting = model.boostLatch === true;
     setIf(boostKey, 'on', boosting ? '1' : '0');
     if (boosting !== lastBoostLatch) { lastBoostLatch = boosting; boostKey.setAttribute('aria-pressed', boosting ? 'true' : 'false'); }
