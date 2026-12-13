@@ -3019,123 +3019,63 @@ export function* collectFirstFlightLayerDrawablesSteps(roots, nodesPerSlice = 25
 
 /** Instance-pool chunks live on the scene, not the entity mesh map. Include count=0 pending ones. */
 export function collectInstancePoolCompileRoots(scene) {
-  const roots = [];
-  const seen = new Set();
-  if (!scene) return roots;
-  const visit = (object) => {
-    if (!object || seen.has(object)) return;
-    seen.add(object);
-    if (object.userData && (
-      object.userData.spacefaceInstancePool === true
-      || object.userData.asteroidInstancePool === true
-    )) {
-      roots.push(object);
-    }
-  };
-  visit(scene);
-  if (typeof scene.traverse === 'function') scene.traverse(visit);
-  return roots;
+  return collectPoolCensus(scene, false).roots;
 }
 
-/** Chunked twin — same pool-root set via an explicit stack, yielding per slice. */
-export function* collectInstancePoolCompileRootsSteps(scene, nodesPerSlice = 256) {
-  const roots = [];
-  const seen = new Set();
-  if (!scene) return roots;
-  const every = Math.max(1, Math.floor(Number(nodesPerSlice) || 1));
-  const stack = [scene];
-  let sinceYield = 0;
-  while (stack.length > 0) {
-    const object = stack.pop();
-    if (object && !seen.has(object)) {
-      seen.add(object);
-      if (object.userData && (
-        object.userData.spacefaceInstancePool === true
-        || object.userData.asteroidInstancePool === true
-      )) {
-        roots.push(object);
-      }
-    }
-    const children = object && object.children;
-    if (children) {
-      for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-    }
-    sinceYield += 1;
-    if (sinceYield >= every) {
-      sinceYield = 0;
-      yield;
-    }
-  }
-  return roots;
-}
-
-/** Instance-pool roots + every compile subject in ONE scene walk — the cook
- * used to pay two full traverses (pool scan + subject collect) back to back. */
 export function collectInstancePoolCompileRootsAndSubjects(scene) {
-  const roots = [];
-  const subjects = [];
-  const seen = new Set();
-  if (!scene) return { roots, subjects };
-  const visit = (object) => {
-    if (!object || seen.has(object)) return;
-    seen.add(object);
-    if (object.userData && (
-      object.userData.spacefaceInstancePool === true
-      || object.userData.asteroidInstancePool === true
-    )) {
-      roots.push(object);
-    }
-    if (object.isMesh || object.isSkinnedMesh || object.isInstancedMesh
-      || object.isPoints || object.isLine || object.isSprite) {
-      subjects.push(object);
-    }
-  };
-  visit(scene);
-  if (typeof scene.traverse === 'function') scene.traverse(visit);
-  return { roots, subjects };
+  return collectPoolCensus(scene, true);
 }
 
-/** Chunked twin of collectInstancePoolCompileRootsAndSubjects: an iterative
- * pre-order walk whose node order matches Object3D.traverse exactly (node, then
- * children in order), yielding every `nodesPerSlice` visited nodes so the cook
- * can drive the walk under its own slice clock instead of paying the whole
- * ~21k-node traverse in one atomic block. Returns the same {roots, subjects}. */
+export function* collectInstancePoolCompileRootsSteps(scene, nodesPerSlice = 256) {
+  return (yield* walkPoolCensus(scene, nodesPerSlice, false)).roots;
+}
+
 export function* collectInstancePoolCompileRootsAndSubjectsSteps(scene, nodesPerSlice = 256) {
+  return yield* walkPoolCensus(scene, nodesPerSlice, true);
+}
+
+function poolVisitor(includeSubjects) {
   const roots = [];
-  const subjects = [];
+  const subjects = includeSubjects ? [] : null;
   const seen = new Set();
-  if (!scene) return { roots, subjects };
+  function visit(object) {
+    if (!object || seen.has(object)) return false;
+    seen.add(object);
+    const data = object.userData;
+    if (data?.spacefaceInstancePool === true || data?.asteroidInstancePool === true) roots.push(object);
+    if (subjects && isDrawable(object)) subjects.push(object);
+    return true;
+  }
+  return { visit, result: { roots, subjects } };
+}
+
+// Keep the synchronous recovery path usable on traverse-only hosts.
+function collectPoolCensus(scene, includeSubjects) {
+  const { visit, result } = poolVisitor(includeSubjects);
+  visit(scene);
+  scene?.traverse?.(visit);
+  return result;
+}
+
+function* walkPoolCensus(scene, nodesPerSlice, includeSubjects) {
+  const { visit, result } = poolVisitor(includeSubjects);
   const every = Math.max(1, Math.floor(Number(nodesPerSlice) || 1));
   const stack = [scene];
-  let sinceYield = 0;
-  while (stack.length > 0) {
+  let count = 0;
+  while (stack.length) {
     const object = stack.pop();
-    if (object && !seen.has(object)) {
-      seen.add(object);
-      if (object.userData && (
-        object.userData.spacefaceInstancePool === true
-        || object.userData.asteroidInstancePool === true
-      )) {
-        roots.push(object);
-      }
-      if (object.isMesh || object.isSkinnedMesh || object.isInstancedMesh
-        || object.isPoints || object.isLine || object.isSprite) {
-        subjects.push(object);
-      }
-    }
-    const children = object && object.children;
+    if (!visit(object)) continue;
+    const children = object.children;
     if (children) {
-      for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
+      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
-    sinceYield += 1;
-    if (sinceYield >= every) {
-      sinceYield = 0;
+    if (++count >= every) {
+      count = 0;
       yield;
     }
   }
-  return { roots, subjects };
+  return result;
 }
-
 
 // Three's public compile() prepares surface programs, not WebGLShadowMap depth/distance
 // variants. Admission must run the exact casters through the real shadow pass or the first

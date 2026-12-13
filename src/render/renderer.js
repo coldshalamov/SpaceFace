@@ -17284,16 +17284,11 @@ export const render = {
           seenOpening.add(root);
           openingRoots.push(root);
         }
-        // One stepped scene census mints the pool roots + every drawable subject —
-        // the literal below used to pay ~2 whole-scene traverses atomically
-        // between pace boundaries (the pool scan and collectLateAdmittedCompileRoots'
-        // per-mesh-root subtree walks). Late-admitted roots derive from the same
-        // walk by bucketing uncompiled subjects to their enclosing _meshes root
-        // (the collectLateAdmissionCensus pattern). A Steps-less host keeps the
-        // sync collectors.
+        // Only an unrestricted cook admits arbitrary late mesh roots. First flight
+        // selects its cast explicitly below and needs just the pool roots here.
+        const includeLateMeshes = options.skipCompile !== true && options.holdLeftoverFx !== true;
         let cookCensusSubjects = null;
-        if (options.skipCompile !== true
-            && (warmFirstFlightFx === true || options.holdLeftoverFx !== true)
+        if (includeLateMeshes
             && typeof collectInstancePoolCompileRootsAndSubjectsSteps === 'function') {
           const cookCensusIter = collectInstancePoolCompileRootsAndSubjectsSteps(scene, 256);
           for (;;) {
@@ -17376,10 +17371,7 @@ export const render = {
         // instance pools first left New Game stuck at gpu-resources 0.9.
         // The late-admitted mesh-root collect walks each registered subtree; pace it
         // under the cook stretch when the chunked census never minted the roster.
-        const needLateCohort = options.skipCompile !== true
-          && !(options.holdLeftoverFx === true && !warmFirstFlightFx)
-          && warmFirstFlightFx !== true
-          && !cookLateAdmittedRoots;
+        const needLateCohort = includeLateMeshes && !cookLateAdmittedRoots;
         let lateAdmittedCohort = null;
         if (needLateCohort) {
           if (typeof collectLateAdmittedCompileRootsSteps === 'function') {
@@ -17898,10 +17890,6 @@ export const render = {
       let crucibleWarm = this._earlyCrucibleWarm || null;
       let crucibleWarmRoot = crucibleWarm && crucibleWarm.root ? crucibleWarm.root : null;
       this._earlyCrucibleWarm = null;
-      // An early-opening warm held its whole-ship decodes back (deferFleetDecodes) so the
-      // library/visuals gates keep the decode thread; the cook claim is where the mid-cook
-      // begin used to start them — fire them now for the same runway.
-      this._startDeferredWarmDecodes(crucibleWarm);
       if (!crucibleWarm && warmFirstFlightFx && !cookOverBudget()) {
         try {
           crucibleWarm = this._beginCrucibleBoundedRosterWarm({
@@ -21381,7 +21369,6 @@ export const render = {
     const decodeRole = options.decodeDeadline === true
       ? 'crucible-roster-decode-runway'
       : 'crucible-roster-warm';
-    warm.decodeRole = decodeRole;
     const track = (promise, label = 'warm') => {
       const settled = Promise.resolve(promise).catch(() => null);
       if (this._rosterPrewarmPending) {
@@ -21393,7 +21380,6 @@ export const render = {
       }
       return settled;
     };
-    warm.track = track;
 
     // Hoisted so the outer catch can reach it (it was block-scoped inside the try).
     let teardownWarm = null;
@@ -21943,24 +21929,12 @@ export const render = {
       ...(launchHullFiles ? [...launchHullFiles] : spawnableShipArchetypePrewarmUrls())
         .map((file) => ({ file, slot: 'hull' })),
     ];
-    // options.deferFleetDecodes (the early opening warm): the whole-ship 'hull' entries are the
-    // multi-MB share of this list, and on the opening route there is no menu dwell to hide them —
-    // starting ~100 MB of meshopt decodes at scenePrepared just steals the single decode thread
-    // from the authored-library/visuals gates. Keep them for the cook claim so their runway
-    // matches the mid-cook begin they replace. The small place/pod bodies still start now:
-    // their packaged-body attaches are exactly what the roster settle used to time out on.
-    const deferFleetDecodes = options.deferFleetDecodes === true;
-    warm.deferredDecodes = [];
     const cruciblePlaceDecodePromises = new Map();
     const requests = warm.requestKeys = new Set();
     for (const { file, slot } of explicitFiles) {
       const key = authoredPartCacheKey(releaseRoot + file, slot);
       if (requests.has(key)) continue;
       requests.add(key);
-      if (deferFleetDecodes && slot === 'hull') {
-        warm.deferredDecodes.push({ file, slot });
-        continue;
-      }
       const rawDecodePromise = loadAuthoredPart(releaseRoot + file, {
         renderer,
         slot,
@@ -22283,32 +22257,6 @@ export const render = {
       release();
     }
     return receipt;
-  },
-
-  /**
-   * Fire the hull-slot decodes an early-opening warm held back at begin() (see
-   * deferFleetDecodes). Idempotent: the cook's claim site and the finish() backstop both
-   * call it; a crucible warm never has a deferred list, so it is a no-op there.
-   */
-  _startDeferredWarmDecodes(warm) {
-    const files = warm && warm.deferredDecodes;
-    if (!Array.isArray(files) || files.length === 0) return;
-    warm.deferredDecodes = [];
-    const { renderer, state } = this;
-    if (!renderer || !warm.track) return;
-    const releaseRoot = (PART_LIBRARY_CONTRACT && PART_LIBRARY_CONTRACT.releaseRoot)
-      || 'assets/ships/release/parts/';
-    const sectorId = (state && state.world && state.world.currentSectorId) || null;
-    for (const { file, slot } of files) {
-      warm.decodes.push(warm.track(loadAuthoredPart(`${releaseRoot}${file}`, {
-        renderer,
-        slot,
-        optional: true,
-        residencyRole: warm.decodeRole || 'crucible-roster-warm',
-        sectorId,
-        isResidencyOwnerActive: () => warm.building === true,
-      }), `decode:${file}`));
-    }
   },
 
   /**
@@ -23270,9 +23218,6 @@ export const render = {
       ? options.budgetRemainingMs
       : () => Infinity;
     const sectorId = (state && state.world && state.world.currentSectorId) || null;
-    // Backstop: an early-opening warm's deferred fleet decodes fire at the cook claim; if a
-    // path skipped that claim they must still start here rather than never decoding.
-    this._startDeferredWarmDecodes(warm);
     // begin() paces its exemplar builds on warm.buildsReady: join it (bounded by
     // the same cook-ledger margin) BEFORE the decode snapshot below so kicks
     // minted during the builds land inside the allSettled wait. A still-running

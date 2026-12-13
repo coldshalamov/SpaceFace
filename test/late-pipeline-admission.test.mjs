@@ -2,7 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
-import { collectInstancePoolCompileRoots, collectLateAdmittedCompileRoots } from '../src/render/residencyManager.js';
+import {
+  collectInstancePoolCompileRoots, collectInstancePoolCompileRootsSteps,
+  collectInstancePoolCompileRootsAndSubjects, collectInstancePoolCompileRootsAndSubjectsSteps,
+  collectLateAdmittedCompileRoots,
+} from '../src/render/residencyManager.js';
 
 test('late admission collects entity roots whose drawables were not in the opening leaf set', () => {
   const openingHull = { isMesh: true, name: 'player-hull' };
@@ -63,6 +67,25 @@ test('instance pool compile roots include zero-count pending chunks', () => {
     'pool-live',
     'SF_CommonRockInstances_v0',
   ]);
+});
+
+test('the sliced cast walk skips drawable checks in pool-only mode and matches recovery order', () => {
+  let reads = 0;
+  const rock = { userData: { asteroidInstancePool: true }, isInstancedMesh: true, count: 0 };
+  const ship = { get isMesh() { reads++; return true; }, children: [rock] };
+  const scene = { children: [ship], traverse(visit) { [this, ship, rock].forEach(visit); } };
+  const finish = it => {
+    let next = it.next(), slices = 0;
+    while (!next.done) { slices++; next = it.next(); }
+    assert.equal(slices, 3);
+    return next.value;
+  };
+  assert.deepEqual(finish(collectInstancePoolCompileRootsSteps(scene, 1)), [rock]);
+  assert.deepEqual(collectInstancePoolCompileRoots(scene), [rock]);
+  assert.equal(reads, 0);
+  const full = finish(collectInstancePoolCompileRootsAndSubjectsSteps(scene, 1));
+  assert.deepEqual(full, { roots: [rock], subjects: [ship, rock] });
+  assert.deepEqual(full, collectInstancePoolCompileRootsAndSubjects(scene));
 });
 
 test('admission compile path includes shadow depth and post-opening drain', async () => {

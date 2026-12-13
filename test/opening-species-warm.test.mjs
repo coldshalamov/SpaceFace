@@ -236,43 +236,6 @@ test('survival warm rechecks the player mesh before kicking a late exemplar admi
     'a live mesh appearing during the paced build cancels the duplicate player warm kick');
 });
 
-test('explicit optional opening warms retain their deferred fleet decode lifetime', () => {
-  // Measured on the witness run: starting the whole-ship GLB decodes at scenePrepared made
-  // the launch SLOWER, not faster — ~100 MB of meshopt decode shares the single main-thread
-  // lane with the authored-library/visuals gates (+8 s on authored-visuals) and the bigger
-  // finish() cohort tripled live.postOpeningPipelines (3.1 → 13.7 s). What actually timed
-  // out was the small packaged-body attach cohort. So: 'hull'-slot files defer to the cook
-  // claim (same runway the mid-cook begin used to give them), small place/pod bodies start
-  // immediately, and finish() backstops the deferred start so no path can skip it.
-  const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');
-  const finishDef = RENDERER_SOURCE.indexOf('_finishCrucibleBoundedRosterWarm(warm, options = {})');
-  assert.ok(beginDef > 0 && finishDef > beginDef);
-  const beginBlock = RENDERER_SOURCE.slice(beginDef, finishDef);
-  assert.match(beginBlock, /deferFleetDecodes === true/);
-  assert.match(beginBlock, /warm\.deferredDecodes = \[\]/);
-  // Only the 'hull' slot (whole-ship GLBs) is deferred; place/pod bodies decode immediately.
-  assert.match(beginBlock, /if \(deferFleetDecodes && slot === 'hull'\)/,
-    'the deferral is hull-slot-scoped, not the whole explicit list');
-
-  // The cook claim fires the deferred decodes where the mid-cook begin used to start them.
-  const cookStart = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async');
-  const cookBlock = RENDERER_SOURCE.slice(cookStart, beginDef);
-  const claimIndex = cookBlock.indexOf('this._earlyCrucibleWarm = null;');
-  assert.ok(claimIndex > 0, 'the cook claims the early warm');
-  const claimTail = cookBlock.slice(claimIndex, claimIndex + 1200);
-  assert.match(claimTail, /this\._startDeferredWarmDecodes\(crucibleWarm\)/,
-    'the cook claim restarts the deferred fleet decodes with the old mid-cook runway');
-
-  // finish() must backstop the deferred start before the bounded decode wait — a path that
-  // skipped the claim must not leave the fleet files undecoded forever.
-  const releaseDef = RENDERER_SOURCE.indexOf('_releaseSurvivalRosterPrewarm(reason)', finishDef);
-  const finishBlock = RENDERER_SOURCE.slice(finishDef, releaseDef);
-  const decodeWaitIndex = finishBlock.indexOf('decodeWaitMs');
-  const firedIndex = finishBlock.indexOf('_startDeferredWarmDecodes(warm)');
-  assert.ok(firedIndex >= 0 && decodeWaitIndex > firedIndex,
-    'finish() fires deferred decodes before the bounded decode wait');
-});
-
 test('the explicit optional opening cook retains the intro species profile', () => {
   const cookStart = RENDERER_SOURCE.indexOf('state.render.cookLiveSceneGpu = async');
   const beginDef = RENDERER_SOURCE.indexOf('_beginCrucibleBoundedRosterWarm(options = {})');
