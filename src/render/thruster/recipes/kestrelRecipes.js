@@ -142,7 +142,7 @@ export const KESTREL_MAIN_PLUME_RECIPE = deepFreeze({
       "flowSpeedScale": 0.12,
       "disableLayers": ["distortion"],
       "staticCoreBoost": 0.24,
-      "roleLengthScale": { "core": 0.96, "inner": 0.86, "sheath": 0.8, "vapor": 0.72 },
+      "roleLengthScale": { "core": 0.78, "inner": 0.90, "sheath": 0.8, "vapor": 0.72 },
       "roleWidthScale": { "core": 1.18, "inner": 1.06, "sheath": 0.9, "vapor": 0.82 },
       "roleIntensityGain": { "core": 1.08, "inner": 1.04 },
       "roleOpacityGain": { "core": 1.1, "inner": 1.1 }

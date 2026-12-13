@@ -388,8 +388,7 @@ export const FAMILY_CONSTRUCTION = Object.freeze({
 });
 
 /**
- * Hard bounds. `halfChord = sin(shellArc)` in the vertex stage, so an arc past a right angle
- * inflates the shell's radius instead of widening it; the rest keep a family from authoring a
+ * Keep the edge normal facing the observer as the shell wraps. The other limits prevent a
  * value that would open holes in the column (B19) or push material past the mesh end (B9).
  */
 export const CONSTRUCTION_LIMITS = Object.freeze({

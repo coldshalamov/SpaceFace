@@ -139,28 +139,14 @@ ${AXIAL_WIDTH_ENVELOPE_GLSL}
     float widthEff = max(width, uMinProjectedWidth * latScale * envScale * (0.35 + 0.65 * foreshorten));
 
     float along = uv.x * lenWorld;
-    // M2/B7 curved cross-section. The layer is a partial shell around the plume axis with a
-    // world-anchored basis, not a camera-facing plate: the arc radius is chosen so the chord
-    // still equals the authored width, while the radial normals below vary with the real view
-    // direction. uShellArc = 0 keeps the legacy flat placement for the distortion encoder.
-    float arcSpan = clamp(uShellArc, 0.0, 1.7);
-    vec3 anchorW = mat3(modelMatrix) * e1;
-    vec3 anchorFlat = anchorW - axisWorld * dot(anchorW, axisWorld);
-    vec3 arcZero = length(anchorFlat) > 1e-4 ? normalize(anchorFlat) : sideW;
-    vec3 sideAxis = cross(axisWorld, arcZero);
-    vec3 arcNorm = arcZero;
-    vec3 world = worldNozzle;
-    // Radius so the arc's chord keeps the authored half-width; span is +/- arcSpan.
-    float halfChord = max(0.16, sin(max(arcSpan, 0.16)));
-    if (arcSpan > 0.001) {
-      float angle = vSide * arcSpan;
-      arcNorm = arcZero * cos(angle) + sideAxis * sin(angle);
-      world += arcNorm * (widthEff / halfChord);
-    } else {
-      world += sideW * (vSide * 2.0 * widthEff);
-    }
-    world += -axisWorld * along + binormalW * (lift + cameraEscape);
-    float grazeView = abs(dot(arcNorm, normalize(cameraPosition - world)));
+    // The strip has only two vertices across. Put its chord through the socket and
+    // wrap its shading normals around that chord. A fixed world-up arc turns edge-on
+    // in chase view and separates wider layers from the white core at the nozzle.
+    float arc = clamp(uShellArc, 0.0, 1.45);
+    float span = arc > 0.001 ? widthEff : 2.0 * widthEff; // distortion covers the halo
+    vec3 world = worldNozzle - axisWorld * along + sideW * (vSide * span)
+      + binormalW * (lift + cameraEscape);
+    float grazeView = abs(dot(binormalW, viewDir)) * cos(arc);
     vGrazing = clamp(1.0 / max(grazeView, 0.30), 1.0, 2.1);
     // Tumbling ships corkscrew (PQ-139.04): the card bows sideways along its length by a
     // spin-phased screw whose period is the hull's own spin (phase advances by angVel*dt on

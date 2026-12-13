@@ -444,6 +444,24 @@ test('two-phase two-slot: newcomer first, later survivor keeps record; only depa
   fleet.dispose();
 });
 
+test('a recycled pilot id starts a fresh plume while a retained pilot keeps boost memory', () => {
+  const fleet = new FamilyProductionFleet(THREE, { textures: {}, maxShips: 1 });
+  try {
+    fleet.beginFrame(A11Y);
+    fleet.beginAdmitPhase();
+    const s = fleet.admitShip(7, 'engine_vector', false, 10);
+    fleet.endFrame(1 / 60);
+    s.driveState.boostBlend = 0.8;
+    fleet.beginFrame(A11Y);
+    assert.equal(fleet.retainShip(7, 'engine_vector', false, 10).driveState.boostBlend, 0.8);
+    fleet.endFrame(1 / 60);
+    fleet.beginFrame(A11Y);
+    assert.equal(fleet.retainShip(7, 'engine_vector', false, 11).driveState.boostBlend, 0);
+    fleet.reset();
+    assert.equal(fleet.findShip(7), null);
+  } finally { fleet.dispose(); }
+});
+
 test('hadEntity snapshots priorEntityId for the frame; admit overwrite does not clear it', () => {
   const fleet = new FamilyProductionFleet(THREE, { textures: {}, maxShips: 2 });
   const sockets = [{ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }];

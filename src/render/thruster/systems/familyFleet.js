@@ -111,7 +111,7 @@ export class FamilyProductionFleet {
       });
       rcs.group.visible = false;
       const entry = {
-        profileId: pack.profileId,
+        index: i, profileId: pack.profileId,
         pack,
         plume,
         rcs,
@@ -130,6 +130,9 @@ export class FamilyProductionFleet {
       this.maxShips,
     );
     this.ships = new Array(this.shipCapacity);
+    this._byId = new Map();
+    this._evicted = new Set();
+    this._nextFree = 0;
     for (let i = 0; i < this.shipCapacity; i++) {
       this.ships[i] = this._makeShipRecord();
     }
@@ -174,6 +177,7 @@ export class FamilyProductionFleet {
       // Snapshot of entityId at beginFrame — stable for the whole frame even if admit
       // overwrites a departed slot. Used by hadEntity() for retain/admit partition.
       priorEntityId: null,
+      generation: null,
       profileId: 'engine_ion_small',
       familyIndex: 0,
       isPlayer: false,
@@ -298,6 +302,8 @@ export class FamilyProductionFleet {
 
   beginFrame(a11y) {
     this._frameAllocs = 0;
+    this._evicted.clear();
+    this._nextDeparted = 0;
     this.activeShipCount = 0;
     this.saturated = 0;
     // Mark unclaimed for this frame; keep entityId + driveState for identity-stable reacquire.
@@ -331,12 +337,20 @@ export class FamilyProductionFleet {
     return this._familyByProfile[profileId] || this._familyByProfile.engine_ion_small || null;
   }
 
-  _activateShip(ship, entityId, entry, isPlayer) {
+  _activateShip(ship, entityId, entry, isPlayer, generation) {
     const prevEntity = ship.entityId;
     const prevProfile = ship.profileId;
     // New ownership or family change must not inherit smoothed boost / plume drive,
     // nor the previous hull's wobble phase (PQ-139.04).
-    if (prevEntity !== entityId || prevProfile !== entry.profileId) {
+    if (prevEntity !== entityId) {
+      if (prevEntity != null) {
+        this._byId.delete(prevEntity);
+        this._evicted.add(prevEntity);
+      }
+      this._byId.set(entityId, ship);
+    }
+    if (prevEntity !== entityId || prevProfile !== entry.profileId || ship.generation !== generation) {
+      ship.generation = generation;
       ship.driveState.plumeDrive = 0;
       ship.driveState.boostBlend = 0;
       ship.driveState.ignition = 0;
@@ -348,7 +362,7 @@ export class FamilyProductionFleet {
     ship.alive = true;
     ship.entityId = entityId;
     ship.profileId = entry.profileId;
-    ship.familyIndex = this.families.indexOf(entry);
+    ship.familyIndex = entry.index;
     ship.isPlayer = !!isPlayer;
     ship.socketCount = 0;
     ship.drive = 0;
@@ -375,22 +389,16 @@ export class FamilyProductionFleet {
    * Never steals another entity's historical slot. Returns null for newcomers
    * (no prior record). Call for every eligible survivor before beginAdmitPhase().
    */
-  retainShip(entityId, profileId, isPlayer) {
+  retainShip(entityId, profileId, isPlayer, generation = null) {
     const entry = this._resolveFamilyEntry(profileId);
     if (!entry) {
       this.saturated += 1;
       return null;
     }
-    let ship = null;
-    for (let i = 0; i < this.ships.length; i++) {
-      if (this.ships[i].entityId === entityId) {
-        ship = this.ships[i];
-        break;
-      }
-    }
+    const ship = this._byId.get(entityId);
     if (!ship) return null;
     if (ship.alive) return ship; // already retained this frame
-    return this._activateShip(ship, entityId, entry, isPlayer);
+    return this._activateShip(ship, entityId, entry, isPlayer, generation);
   }
 
   /**
@@ -398,7 +406,7 @@ export class FamilyProductionFleet {
    * Uses vacant (entityId null) or departed (!alive historical) slots only.
    * Survivors that completed retainShip are alive and cannot be stolen.
    */
-  admitShip(entityId, profileId, isPlayer) {
+  admitShip(entityId, profileId, isPlayer, generation = null) {
     if (!this._admitOpen) {
       // Fail closed: never steal historical slots before retention completes.
       this.saturated += 1;
@@ -410,34 +418,21 @@ export class FamilyProductionFleet {
       return null;
     }
     // If this entity already has a live slot (retained or duplicate admit), return it.
-    for (let i = 0; i < this.ships.length; i++) {
-      if (this.ships[i].entityId === entityId && this.ships[i].alive) {
-        return this.ships[i];
-      }
+    let ship = this._byId.get(entityId);
+    if (ship?.alive) return ship;
+    // Slots stay packed until reset. Finish assigning virgin slots first, then
+    // visit each unclaimed historical slot at most once across all arrivals.
+    if (!ship && this._nextFree < this.ships.length) ship = this.ships[this._nextFree++];
+    while (!ship && this._nextDeparted < this.ships.length) {
+      const candidate = this.ships[this._nextDeparted++];
+      if (!candidate.alive) ship = candidate;
     }
-    // Prefer vacant, then departed (!alive). Alive survivors are skipped.
-    let vacant = null;
-    let departed = null;
-    for (let i = 0; i < this.ships.length; i++) {
-      if (this.ships[i].alive) continue;
-      if (this.ships[i].entityId == null) {
-        vacant = this.ships[i];
-        break;
-      }
-      if (!departed) departed = this.ships[i];
-    }
-    let ship = vacant || departed;
-    // Every existing slot is a live survivor. Reusing one would evict a warmed ship to
-    // draw a newcomer, so grow instead — up to the ceiling, after which we saturate.
-    if (!ship) {
-      const firstNew = this.ships.length;
-      if (this._growShipTable()) ship = this.ships[firstNew];
-    }
+    if (!ship && this._growShipTable()) ship = this.ships[this._nextFree++];
     if (!ship) {
       this.saturated += 1;
       return null;
     }
-    return this._activateShip(ship, entityId, entry, isPlayer);
+    return this._activateShip(ship, entityId, entry, isPlayer, generation);
   }
 
   /**
@@ -639,31 +634,16 @@ export class FamilyProductionFleet {
 
   /** Whether entityId is currently in the production fleet this frame. */
   hasEntity(entityId) {
-    for (let i = 0; i < this.ships.length; i++) {
-      if (this.ships[i].alive && this.ships[i].entityId === entityId) return true;
-    }
-    return false;
+    return this._byId.get(entityId)?.alive === true;
   }
 
-  /**
-   * Whether entityId owned a fixed slot at beginFrame (primitive priorEntityId scan).
-   * Stable for the whole frame — admit overwriting a departed slot does not clear it.
-   * Live VFX: retain pass evaluates only hadEntity; admit pass only !hadEntity.
-   */
+  // A reused slot still belonged to the departed ship at frame start.
   hadEntity(entityId) {
-    if (entityId == null) return false;
-    for (let i = 0; i < this.ships.length; i++) {
-      if (this.ships[i].priorEntityId === entityId) return true;
-    }
-    return false;
+    return entityId != null && (this._byId.get(entityId)?.priorEntityId === entityId || this._evicted.has(entityId));
   }
 
-  /** Find persistent ship record by entity id (alive or not). */
   findShip(entityId) {
-    for (let i = 0; i < this.ships.length; i++) {
-      if (this.ships[i].entityId === entityId) return this.ships[i];
-    }
-    return null;
+    return this._byId.get(entityId) ?? null;
   }
 
   familyPlume(profileId) {
@@ -677,6 +657,9 @@ export class FamilyProductionFleet {
   }
 
   reset() {
+    this._byId.clear();
+    this._evicted.clear();
+    this._nextFree = 0;
     for (let i = 0; i < this.ships.length; i++) {
       const s = this.ships[i];
       s.alive = false;

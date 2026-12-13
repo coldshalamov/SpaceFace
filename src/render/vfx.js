@@ -1468,9 +1468,6 @@ export const vfx = {
       cruise: 0, reverse: 0, retroOnly: false, brake: 0, speedDrive: 0,
     };
     this._productionEngineProfileId = null;
-    // Sized to the fleet's sanity ceiling, not its initial allocation — the fleet ship
-    // table grows on demand, and this scratch must be able to name every owned ship.
-    this._productionOwnedIds = new Array(FLEET_MAX_SHIPS);
     this._productionOwnedCount = 0;
     // Eager trail culling scratch — first live frame must not allocate these.
     this._trailContextScratch = {
@@ -2159,7 +2156,6 @@ export const vfx = {
     this._doctrineTells = null;
     this._stationSideEventSlots = null;
     this._npcJobSignatureSlots = null;
-    this._productionOwnedIds = null;
     this._productionRcsFirings = null;
     this._productionPlumeSockets = null;
     this._productionPlumeSocketView = null;
@@ -11043,14 +11039,7 @@ export const vfx = {
     if (isCeresWorkfleetPropulsion(e)) return true;
     if (!e || e.type !== 'ship') return false;
     if (e.id === this.state.playerId) return true;
-    const owned = this._productionOwnedIds;
-    const n = this._productionOwnedCount | 0;
-    if (!owned || !n) return false;
-    const id = e.id;
-    for (let i = 0; i < n; i++) {
-      if (owned[i] === id) return true;
-    }
-    return false;
+    return this._productionOwnedCount > 0 && this._energy?.fleet?.hasEntity(e.id) === true;
   },
 
   /** @deprecated use _engineProfileIdFor — kept as alias for older call sites. */
@@ -13890,13 +13879,6 @@ export const vfx = {
       rcsCooldown: 0,
       fleetDiag: null,
     };
-    if (!this._plasmaIdleDrive) {
-      this._plasmaIdleDrive = {
-        drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
-        cruise: 0, reverse: 0, retroOnly: false, brake: 0,
-      };
-    }
-    if (!this._plasmaEmptySockets) this._plasmaEmptySockets = [];
     if (!this._retroSockets) {
       // Exactly the bow retro pair. Preallocated and mutated so the render path never allocates.
       this._retroSockets = [
@@ -14009,149 +13991,54 @@ export const vfx = {
     fleetA11y.reducedFlash = a11y.reducedFlash;
     fleet.beginFrame(fleetA11y);
 
-    // Retention-safe two-phase (no per-frame arrays / closures):
-    // 1) retainShip every eligible survivor by entityId (player first)
-    // 2) beginAdmitPhase then admitShip newcomers into vacant/departed slots only
-    // Candidate order cannot steal warmed survivors.
-    const player = this.state.entities && this.state.entities.get(this.state.playerId);
+    const player = this.state.entities?.get(this.state.playerId);
     const rgb = this._factionRgbScratch;
-
-    // Phase 1 — reclaim persistent slots only (no stale-slot reuse).
-    // Player hero exhaust is the unified plasma stream (not continuous card plume).
-    // Keep the fleet slot for RCS ownership, but write zero continuous-plume sockets/drive.
-    if (player && player.alive && player.type === 'ship' && !isCeresWorkfleetPropulsion(player)) {
-      const profileId = this._engineProfileIdFor(player);
-      const ship = fleet.retainShip(player.id, profileId, true);
-      if (ship) {
-        const socketCount = this._writeProductionPlumeSockets(player);
-        const driveInfo = this._engineDriveFor(player);
-        if (energy.plasmaStream) {
-          fleet.setShipSockets(ship, this._plasmaEmptySockets || [], 0);
-          fleet.setShipDrive(ship, driveInfo);
-          const a11y = this._productionThrusterA11y || {};
-          const cam = this.state.render && this.state.render.camera;
-          if (cam && typeof energy.plasmaStream.setCamera === 'function') energy.plasmaStream.setCamera(cam);
-          energy.plasmaStream.update(
-            dt,
-            this._productionPlumeSocketView,
-            plumeAchievedPicture(driveInfo, this._actuatorsFor(player)),
-            a11y,
-            player,
-            worldNowFor(this.state),
-            profileId,
-          );
-          energy.plumeDrive = Math.max(energy.plumeDrive || 0, driveInfo.drive);
-          energy.boostBlend = driveInfo.boost;
-        } else {
-          fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
-          fleet.setShipDrive(ship, driveInfo);
-        }
-        this._factionThrusterRgbInto(player, rgb);
-        fleet.setShipFactionRgb(ship, rgb.r, rgb.g, rgb.b);
-        energy.engineProfileId = profileId;
-        energy.plumeSystem = fleet.familyPlume(profileId);
-        energy.rcsSystem = fleet.playerRcsSystem();
-      }
-    }
-
     this._refreshTrailCandidates();
     const list = this._trailCandidates;
     const ctx = this._trailContext();
     const screenChecks = this._trailScreenChecks();
-    // Phase 1 — only historical owners (hadEntity). Newcomers must not burn screen-check
-    // budget here: retainShip would return null anyway, but tier resolution is not free.
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
-      if (player && e.id === player.id) continue;
-      if (e.flags && e.flags.docked) continue;
-      if (!fleet.hadEntity(e.id)) continue;
-      if (!npcPropulsionVisible(this.state, e, this._scene)) continue;
-      const tier = this._resolveTrailTier(e, ctx, screenChecks);
-      if (tier === TRAIL_TIER.SKIP) continue;
-      // Every on-glass plume is written every frame, reduced tier included. The fleet pool is
-      // rebuilt per frame, so a hull skipped here is not drawn at all: the old one-in-three
-      // cadence strobed far exhausts at a third of the frame rate and left them a hull behind.
-      const profileId = this._engineProfileIdFor(e);
-      const ship = fleet.retainShip(e.id, profileId, false);
-      if (!ship) continue;
-      const socketCount = this._writeProductionPlumeSockets(e, true);
-      fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
-      fleet.setShipDrive(ship, this._engineDriveFor(e));
-      fleet.setShipSpin(ship, e.angVel);
-      this._factionThrusterRgbInto(e, rgb);
-      fleet.setShipFactionRgb(ship, rgb.r, rgb.g, rgb.b);
-    }
-
-    // Phase 2 — only true newcomers (!hadEntity) after every survivor had a retain chance.
-    // Each candidate is tier-resolved in exactly one phase (no double screen-check cost).
-    fleet.beginAdmitPhase();
-    if (player && player.alive && player.type === 'ship' && !isCeresWorkfleetPropulsion(player) && !fleet.hasEntity(player.id)) {
-      const profileId = this._engineProfileIdFor(player);
-      const ship = fleet.admitShip(player.id, profileId, true);
-      if (ship) {
-        const socketCount = this._writeProductionPlumeSockets(player);
-        const driveInfo = this._engineDriveFor(player);
-        if (energy.plasmaStream) {
-          fleet.setShipSockets(ship, this._plasmaEmptySockets || [], 0);
-          fleet.setShipDrive(ship, this._plasmaIdleDrive || driveInfo);
-          const cam = this.state.render && this.state.render.camera;
-          if (cam && typeof energy.plasmaStream.setCamera === 'function') energy.plasmaStream.setCamera(cam);
-          energy.plasmaStream.update(
-            dt,
-            this._productionPlumeSocketView,
-            plumeAchievedPicture(driveInfo, this._actuatorsFor(player)),
-            this._productionThrusterA11y || {},
-            player,
-            worldNowFor(this.state),
-            profileId,
-          );
+    // Existing plumes get first claim on their slots and screen tests. Use the
+    // same socket and drive path for a new arrival, including first-frame boost.
+    for (let phase = 0; phase < 2; phase++) {
+      const retain = phase === 0;
+      if (!retain) fleet.beginAdmitPhase();
+      for (let i = -1; i < list.length; i++) {
+        const hero = i === -1;
+        const e = hero ? player : list[i];
+        if (!e?.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
+        if (!hero && (player?.id === e.id || e.flags?.docked)) continue;
+        if (fleet.hadEntity(e.id) !== retain || fleet.hasEntity(e.id)) continue;
+        if (!hero && (!npcPropulsionVisible(this.state, e, this._scene)
+          || this._resolveTrailTier(e, ctx, screenChecks) === TRAIL_TIER.SKIP)) continue;
+        const profileId = this._engineProfileIdFor(e);
+        const ship = retain
+          ? fleet.retainShip(e.id, profileId, hero, e.occupantGeneration)
+          : fleet.admitShip(e.id, profileId, hero, e.occupantGeneration);
+        if (!ship) continue;
+        const socketCount = this._writeProductionPlumeSockets(e, !hero);
+        const driveInfo = this._engineDriveFor(e);
+        fleet.setShipDrive(ship, driveInfo);
+        if (hero && energy.plasmaStream) {
+          // The hero stream owns the exhaust. The slot still drives the RCS family.
+          const cam = this.state.render?.camera;
+          if (cam) energy.plasmaStream.setCamera?.(cam);
+          energy.plasmaStream.update(dt, this._productionPlumeSocketView,
+            plumeAchievedPicture(driveInfo, this._actuatorsFor(e)), a11y, e, worldNowFor(this.state), profileId);
         } else {
           fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
-          fleet.setShipDrive(ship, driveInfo);
         }
-        this._factionThrusterRgbInto(player, rgb);
+        if (hero) {
+          energy.engineProfileId = profileId;
+          energy.plumeSystem = fleet.familyPlume(profileId);
+          energy.rcsSystem = fleet.playerRcsSystem();
+        } else fleet.setShipSpin(ship, e.angVel);
+        this._factionThrusterRgbInto(e, rgb);
         fleet.setShipFactionRgb(ship, rgb.r, rgb.g, rgb.b);
-        energy.engineProfileId = profileId;
-        energy.plumeSystem = fleet.familyPlume(profileId);
-        energy.rcsSystem = fleet.playerRcsSystem();
       }
     }
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
-      if (player && e.id === player.id) continue;
-      if (e.flags && e.flags.docked) continue;
-      if (fleet.hadEntity(e.id)) continue;
-      if (fleet.hasEntity(e.id)) continue;
-      if (!npcPropulsionVisible(this.state, e, this._scene)) continue;
-      const tier = this._resolveTrailTier(e, ctx, screenChecks);
-      if (tier === TRAIL_TIER.SKIP) continue;
-      const profileId = this._engineProfileIdFor(e);
-      // Always attempt admit when tier-eligible. At cap, admitShip returns null and
-      // increments saturated. Overflow thrust is a short swept ribbon, or nothing.
-      const ship = fleet.admitShip(e.id, profileId, false);
-      if (!ship) continue;
-      const socketCount = this._writeProductionPlumeSockets(e, true);
-      fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
-      fleet.setShipDrive(ship, this._engineDriveFor(e));
-      fleet.setShipSpin(ship, e.angVel);
-      this._factionThrusterRgbInto(e, rgb);
-      fleet.setShipFactionRgb(ship, rgb.r, rgb.g, rgb.b);
-    }
-
     const diag = fleet.endFrame(dt);
     energy.fleetDiag = diag;
-    // Sticky production ownership for the next trail pass (no alloc).
-    let owned = 0;
-    for (let i = 0; i < fleet.ships.length && owned < this._productionOwnedIds.length; i++) {
-      const s = fleet.ships[i];
-      if (!s.alive) continue;
-      this._productionOwnedIds[owned++] = s.entityId;
-    }
-    this._productionOwnedCount = owned;
-    // Awake signal is thrust, not admission: a parked nearby ship must not pin the energy
-    // subsystem awake (idle-sleep invariant).
+    this._productionOwnedCount = diag.shipsActive;
     energy.plumeDrive = latchActive > 0 || ceresActive > 0 || diag && (diag.shipsActive - (diag.idleShips || 0)) > 0 ? 1 : 0;
     // Player drive snapshot for sleep/relevance heuristics.
     if (player && player.alive) {
@@ -15765,10 +15652,6 @@ export const vfx = {
   /** Clear sticky production ownership so fallback trails are not suppressed after hide. */
   _clearProductionOwnership() {
     this._productionOwnedCount = 0;
-    const ids = this._productionOwnedIds;
-    if (ids) {
-      for (let i = 0; i < ids.length; i++) ids[i] = null;
-    }
   },
 
   _trailTierFor(e, ctx) {
