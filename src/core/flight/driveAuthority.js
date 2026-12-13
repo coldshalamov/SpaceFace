@@ -58,22 +58,30 @@ function thrusterWeight(value) {
  * `multipliers.movement` is not an input. With no thruster list, forward
  * and reverse take the drive fraction and yaw/strafe stay full.
  */
-export function composePlayerDriveAuthority(thrusters, runtime, tick = null) {
+export function composePlayerDriveAuthority(thrusters, runtime, tick = null, out = {}) {
   // Safe shutdown isolates the live bus; unlike a damaged drive there is no emergency thrust.
   // Status expiry reboots the controller through the canonical combat prePhysics tick.
-  if (runtime?.statuses?.[SHIPJACK_SHUTDOWN_STATUS_ID]) return { forward: 0, reverse: 0, strafe: 0, yaw: 0 };
+  if (runtime?.statuses?.[SHIPJACK_SHUTDOWN_STATUS_ID]) {
+    if (out.thrustInputScale !== undefined) delete out.thrustInputScale;
+    out.forward = out.reverse = out.strafe = out.yaw = 0;
+    return out;
+  }
   const driveScale = combatDriveScale(runtime);
   const ionized = runtime?.statuses?.[IONIZED_STATUS_ID];
   const shocked = ionized && !ionized.pending
     && !(Number.isInteger(tick) && Number.isInteger(ionized.expiresTick) && ionized.expiresTick <= tick);
   const thrustScale = shocked ? IONIZED_CONTROL_EFFECTS.thrustInputScale : 1;
+  if (shocked) out.thrustInputScale = thrustScale;
+  else if (out.thrustInputScale !== undefined) delete out.thrustInputScale;
   // Default craft thrusters are a synthetic port/starboard/RCS set installed
   // for every hull. Mixing those full-health RCS weights into a drive hit
   // hides the drive fraction. Use the drive fraction itself until a thruster
   // is actually hurt.
   if (!Array.isArray(thrusters) || thrusters.length === 0 || thrustersAreUndamaged(thrusters)) {
-    return { forward: driveScale * thrustScale, reverse: driveScale * thrustScale, strafe: thrustScale, yaw: 1,
-      ...(shocked ? { thrustInputScale: thrustScale } : null) };
+    out.forward = out.reverse = driveScale * thrustScale;
+    out.strafe = thrustScale;
+    out.yaw = 1;
+    return out;
   }
   let forward = 0;
   let reverse = 0;
@@ -101,13 +109,11 @@ export function composePlayerDriveAuthority(thrusters, runtime, tick = null) {
     strafeMax += st;
     yawMax += yw;
   }
-  return {
-    forward: (forwardMax > 0 ? forward / forwardMax : driveScale) * thrustScale,
-    reverse: (reverseMax > 0 ? reverse / reverseMax : driveScale) * thrustScale,
-    strafe: (strafeMax > 0 ? strafe / strafeMax : 1) * thrustScale,
-    yaw: yawMax > 0 ? yaw / yawMax : 1,
-    ...(shocked ? { thrustInputScale: thrustScale } : null),
-  };
+  out.forward = (forwardMax > 0 ? forward / forwardMax : driveScale) * thrustScale;
+  out.reverse = (reverseMax > 0 ? reverse / reverseMax : driveScale) * thrustScale;
+  out.strafe = (strafeMax > 0 ? strafe / strafeMax : 1) * thrustScale;
+  out.yaw = yawMax > 0 ? yaw / yawMax : 1;
+  return out;
 }
 
 /** True when every channel is at full authority. Undefined authority is full. */

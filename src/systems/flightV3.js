@@ -25,7 +25,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 // not drop the dash mechanic, HUD boost bar, VFX/audio, or save parity. NPCs use only the boolean
 // intent.boost (no resource model), exactly as in the legacy controller — AI never used e.boost.
 
-import { measureThrusterAuthority, queuePhysicsImpulse, writePhysicsControl } from '../core/physicsAuthority.js';
+import { ensurePhysicsBodySpec, queuePhysicsImpulse, writePhysicsControl } from '../core/physicsAuthority.js';
 import { cancelPhaseBlink, stepPhaseBlink } from './phaseBlink.js';
 // FB-095: _diag.tickMs is diagnostics-only — it reads the classified instrumentation clock
 // (perfNow in perfRuntime) so this simulation owner never touches wall time itself.
@@ -435,11 +435,16 @@ export const flightV3 = {
     // scaling, and so the dash impulse is queued through physics authority this tick.
     // While the flight computer owns the boost key (autopilot cruise),
     // tap-dash detection is suppressed: a machine "tapping" Shift must never fire a dash.
-    measureThrusterAuthority(entity);
+    let resultSlot = _craftResults.get(entity);
+    if (!resultSlot || resultSlot.generation !== entity.occupantGeneration || resultSlot.player !== isPlayer) {
+      // A pilot change must not carry over the previous helm's presentation fields.
+      resultSlot = { generation: entity.occupantGeneration, player: isPlayer, drive: {} };
+      _craftResults.set(entity, resultSlot);
+    }
+    // Normalize once here. The physics publisher measures its own channels when
+    // needed. The helm combines live drive health and ionization in this craft's slot.
     const driveAuthority = composePlayerDriveAuthority(
-      entity.physicsBody && entity.physicsBody.thrusters,
-      state.combat && state.combat.entities ? state.combat.entities[entity.id] : null,
-      state.tick,
+      ensurePhysicsBodySpec(entity)?.thrusters, state.combat?.entities?.[entity.id], state.tick, resultSlot.drive,
     );
     // A physically extracted drive is absent, rather than merely combat-damaged. A replacement
     // fitted by ships restores it; this does not erase momentum or collision response.
@@ -680,15 +685,10 @@ export const flightV3 = {
     // Composed once above, including for the dash. Applied once in the kernel.
     // Recorded on the command so physics does not scale the force again.
     _stepArgs.authority = driveAuthority;
-    let resultSlot = _craftResults.get(entity);
-    if (!resultSlot || resultSlot.generation !== entity.occupantGeneration || resultSlot.player !== isPlayer) {
-      // A pilot change must not carry over the previous helm's presentation fields.
-      resultSlot = { generation: entity.occupantGeneration, player: isPlayer };
-      _craftResults.set(entity, resultSlot);
-    }
     resultSlot.runtime = runtime;
     _stepArgs.out = resultSlot;
     const result = stepPropulsion(_stepArgs);
+    const cryoScale = helmControlScaleFromCombat(state, entity.id);
     if (saucer) {
       const automatic = !!(autopilot?.active);
       const controls = playerFlightControlsActive(state, entity) && !gridHeld;
@@ -699,7 +699,7 @@ export const flightV3 = {
         moveZ: input.throttle * sf + input.strafe * cf, brake: input.brake,
       } : rawInput;
       const velocity = saucerVelocity(intent, boosting,
-        helmControlScaleFromCombat(state, entity.id) * (driveAuthority.thrustInputScale ?? 1));
+        cryoScale * (driveAuthority.thrustInputScale ?? 1));
       queueSaucerVelocity(entity, velocity, { tick: state.tick, haltYaw: !automatic });
       result.force = { x: 0, y: 0, z: 0 };
       if (!automatic) result.torque = { x: 0, y: 0, z: 0 };
@@ -709,7 +709,6 @@ export const flightV3 = {
       // designed for thrusters (a 90-degree turn must not drain a fictitious engine impulse).
       result.resourceDelta = { energy: 0, heat: 0 };
     }
-    const cryoScale = helmControlScaleFromCombat(state, entity.id);
     const helmCommand = cryoScale < 1
       ? scaleHelmCommandForCryoLock(result, cryoScale, cryoLockStickLive(input))
       : result;

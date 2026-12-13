@@ -21,6 +21,21 @@ import {
 import { flightV3 } from '../src/systems/flightV3.js';
 import { getDerivedStats } from '../src/systems/ships.js';
 
+import { IONIZED_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID } from '../src/data/combatDefs.js';
+
+test('a retained helm recovers all channels across ionization, shutdown and repair', () => {
+  const out = {};
+  const ion = { statuses: { [IONIZED_STATUS_ID]: { expiresTick: 12 } } };
+  const off = { statuses: { [SHIPJACK_SHUTDOWN_STATUS_ID]: {} } };
+  for (const [tick, runtime] of [[9, ion], [10, off], [11, ion], [12, ion], [13, null]]) {
+    const thrusters = [{ id: 'drive-port', health: tick === 12 ? 0.5 : 1, forward: 1 }];
+    assert.equal(composePlayerDriveAuthority(thrusters, runtime, tick, out), out);
+    assert.deepEqual(out, composePlayerDriveAuthority(thrusters, runtime, tick));
+    assert.equal(Object.hasOwn(out, 'thrustInputScale'), tick === 9 || tick === 11);
+  }
+  assert.equal(out.forward, 1);
+});
+
 const DT = SIM_DT;
 const PROFILE = PROPULSION_PROFILES.drive_reaction_m;
 
