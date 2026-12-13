@@ -26,6 +26,7 @@ are on [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
 | 2026-12-07 | F is the Rope, right mouse is telekinesis, Tab selects (amends R17); the selection circle | the circle by 12-08 (neon clockwork, the particle pointer) |
 | 2026-12-08 | Swarm power is earned in the run (amends R10 and R17); neon clockwork; the particle pointer | — |
 | 2026-12-10 | One continuous chart; lead calls under the owner's delegation | — |
+| 2026-12-13 | F attaches the Rope and F again lets it go, with a small launch; no throw on F (amends 12-07) | — |
 
 Authority, highest first:
 
@@ -527,6 +528,23 @@ Words in quotation marks are his; the bullets are the lead's short form of the s
 - Tab selects enemies and Shift-Tab objects; the selection aims the guns with lead and focuses the powers.
 - Draw-to-fly is wiped.
 - Every system is built, wired in and finished, or deleted.
+
+## Owner ruling 12-13: F attaches the Rope, F again lets it go with a small launch; there is no throw on F (amends 12-07)
+
+The owner, 2026-12-13, playing: "it keeps saying 'f for throw' that's probably some made up nonsense from the fact that agents
+keep talking about how it would be cool if ships threw things with the line, and that's just not a sensible feature because it's
+hard to throw something with a slack line by pulling it ... f simply detaches the line and maybe boosts the ship a bit to make it
+feel like you're launching yourself like spiderman, but whatever weird shit agents are trying to do is locking up the f button and
+it does nothing and I'm trapped, stop doing weird shit that breaks the game".
+
+- F attaches the Rope. Pressing F again detaches it, at once, every time, in every state: on a rock, an enemy, something too heavy
+  to move, mid-reel, after a pause or a menu, in slow time. The pilot is never trapped on a line.
+- On detach the ship gets a small, capped boost along its own motion (its facing when nearly stopped): a Spider-Man launch, never
+  a teleport.
+- Whatever was on the line keeps its own momentum. A swing that lets go still flings a rock, because that is physics, but there is
+  no scripted throw, no release window and no hold behaviour on F. Throwing on purpose is right-mouse telekinesis (12-07).
+- No text teaches F as a throw: controls cards, help, the HUD key row, drills and the loading screen say "F: rope it. F again: let go."
+- Any page, brief, perk or test that describes a throw on F is superseded by this ruling.
 
 ## Owner ruling 12-07: selection is a circle under the unit (exception to "no rings")
 
