@@ -645,6 +645,11 @@ if (!isMain) {
     console.log(`${s.id.padEnd(28)} ${String(s.ticks).padStart(6)} ticks  ${s.covers || ''}${floors ? `\n${' '.repeat(37)}must happen: ${floors}` : ''}`);
   }
 } else if (command === 'record' || command === 'check') {
+  // A private manifest records into a private folder only: its floors must never write the shared goldens.
+  if (command === 'record' && typeof argv.manifest === 'string' && typeof argv.dir !== 'string') {
+    console.error('record --manifest=<file> needs --dir=<private folder>: a private manifest never writes the shared goldens');
+    process.exit(2);
+  }
   await runAll(command);
 } else {
   console.log('usage: behaviour-lock.mjs record|check|list [--only=id,id] [--jobs=N] [--dir=<folder>] [--manifest=<file>]');

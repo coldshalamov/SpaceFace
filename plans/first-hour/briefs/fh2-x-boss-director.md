@@ -27,8 +27,9 @@ is not gone: its first decision comes late, and the screens it calls never fly i
 | boss-forge_regent | 1051 | 1057 | phase inside 500 |
 | boss-corsair_wing, boss-the_anvil | none in 2400 | none | none in 500 either: no floor |
 
-- Iron Maw and Mirrorjaw (both at tick 1868) build only on the maximum-respite timer (`respiteMaxTicks` 600 calls at the
-  3-tick pacing, src/ai/director.js); the director never reads those fights as hot enough to build on pressure. Yardmaster
+- Iron Maw and Mirrorjaw both build at tick 1868. That is consistent with the maximum-respite timer (`respiteMaxTicks`
+  600 calls, src/ai/director.js, at roughly 3 ticks a call), not a pressure decision: the director apparently never reads
+  those fights as hot enough to build. Yardmaster
   and Forge Regent build on pressure, but later than they used to.
 - No boss screen ever lands: no `ai:reinforcementSpawned` in any boss replay in 2400 ticks. Yardmaster's (1375) and Forge
   Regent's (1747) are cancelled for `budget_unavailable`. Iron Maw's and Mirrorjaw's are still pending when the replay ends.
@@ -42,20 +43,24 @@ is not gone: its first decision comes late, and the screens it calls never fly i
 today's first phase: iron_maw 2100, mirrorjaw_foreman 2200, yardmaster 900, forge_regent 1300. Each promises
 `ai:encounterPhase >= 1` and `ai:reinforcementScheduled >= 1`. Leave those in place until the switch below.
 
-**Acceptance: the floors to switch on.** The director must phase on the fight again inside the old windows, and Iron Maw's
-screen must arrive. In design/program/engine/replays/manifest.json, set each replay's `ticks` and replace its `mustHappen`
-with the values below, then re-record. `behaviour-lock record` refuses to write while any floor is short. Today's code
+**Acceptance: the floors to switch on.** The director must phase on the fight again inside the old windows.
+In design/program/engine/replays/manifest.json, set each replay's `ticks` and replace its `mustHappen` with the values
+below, then re-record. `behaviour-lock record` refuses to write while any floor is short. Today's code
 fails every `ai:*` entry here:
 
 ```json
-"boss-iron_maw":          { "ticks": 800, "mustHappen": { "swarm:announce": 1, "swarm:bossHp": 1, "run:waveMaterialized": 4, "combat:damage": 1, "entity:killed": 2, "ai:encounterPhase": 1, "ai:encounterCommand": 2, "ai:reinforcementScheduled": 1, "ai:reinforcementSpawned": 1 } },
+"boss-iron_maw":          { "ticks": 800, "mustHappen": { "swarm:announce": 1, "swarm:bossHp": 1, "run:waveMaterialized": 4, "combat:damage": 1, "entity:killed": 2, "ai:encounterPhase": 1, "ai:encounterCommand": 2, "ai:reinforcementScheduled": 1 } },
 "boss-mirrorjaw_foreman": { "ticks": 500, "mustHappen": { "swarm:announce": 1, "swarm:bossHp": 1, "run:waveMaterialized": 3, "combat:damage": 1, "entity:killed": 1, "ai:encounterPhase": 1, "ai:encounterCommand": 1 } },
 "boss-yardmaster":        { "ticks": 500, "mustHappen": { "swarm:announce": 1, "swarm:bossHp": 1, "run:waveMaterialized": 3, "combat:damage": 1, "entity:killed": 1, "ai:encounterPhase": 1, "ai:encounterCommand": 2, "ai:reinforcementScheduled": 1 } },
 "boss-forge_regent":      { "ticks": 500, "mustHappen": { "swarm:announce": 1, "swarm:bossHp": 1, "run:waveMaterialized": 3, "combat:damage": 1, "ai:encounterPhase": 1, "ai:encounterCommand": 1 } }
 ```
 
-- These are the counts the pre-e1d5427edb8 goldens had in those windows, with two exceptions. Iron Maw's
-  `run:waveMaterialized` is 4 (today's count; it was 5). `ai:reinforcementSpawned` is new: without it a restored call stays
-  invisible to the player.
+- These are the counts the pre-e1d5427edb8 goldens had in those windows, except Iron Maw's `run:waveMaterialized`: it is
+  4 (today's count; it was 5).
+- **For the lead, not in the acceptance:** a landing screen (`ai:reinforcementSpawned`) is the only thing the player
+  would see of a director call. It never happened before e1d5427edb8 either: the old Iron Maw golden scheduled a screen
+  but spawned none in 800 ticks. The survival spawn budget may refuse every Swarm squad (both logged cancellations were
+  `budget_unavailable`). Whether a Swarm boss screen should land at all is a design call. If it should, add
+  `"ai:reinforcementSpawned": 1` to Iron Maw's list.
 - To keep the long boss replays instead, put the same `ai:*` floors on the long replays and add a test proving the first
   phase lands inside the window. Either way, report the moved boss replays; the director re-records.
