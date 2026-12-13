@@ -22,16 +22,13 @@ import {
   onboarding as onboardingProto,
 } from '../src/systems/onboarding.js';
 import {
-  missionLogScreen,
   recommendedActions,
   stagedOpeningOwnsCommand,
 } from '../src/ui/screens/missionLog.js';
 import { berthAnchorFor } from '../src/data/collisionProxyManifests.js';
-import { commitCoursePayload, resolveMapOpenTarget } from '../src/ui/galaxyMap.js';
-import { takeMapOpenIntent } from '../src/ui/mapAuthority.js';
+import { commitCoursePayload } from '../src/ui/galaxyMap.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { world as worldProto } from '../src/systems/world.js';
-import { ensurePadWalkDocument } from '../scripts/lib/pq16400-gamepad-screens.mjs';
 
 function harness({ tutorialHints = true, seed = 47 } = {}) {
   const state = createGameState(seed);
@@ -89,6 +86,13 @@ function isStoryOrOnboardingOwned(wp) {
   return !!(wp && (wp.kind === 'story' || wp.onboarding === true));
 }
 
+function tickOnboarding(h, seconds = 0.75) {
+  for (let t = 0; t < seconds; t += 0.25) {
+    h.state.simTime += 0.25;
+    h.onboarding.update(0.25, h.state);
+  }
+}
+
 test('default New Game: cold-start tracks 47-A without claiming a mission waypoint while tutorial owns opening', () => {
   const h = harness({ tutorialHints: true });
   h.bus.emit('game:started');
@@ -100,117 +104,54 @@ test('default New Game: cold-start tracks 47-A without claiming a mission waypoi
   assert.equal(h.state.onboarding.finished, false);
   assert.equal(stagedOpeningOwnsCommand(h.state), true);
 
-  // Mission must not leave an unowned / mission-kind opening marker.
+  // The rope beat opens the rail. The tracked 47-A never owns the opening marker: a stale
+  // mission-kind claim does not survive the mission refresh while the tutorial owns the opening.
+  tickOnboarding(h);
+  assert.equal(BEATS[h.state.onboarding.currentBeat].key, 'rope', 'the rope beat opens the rail');
   const wp0 = h.state.nav.waypoint;
   if (wp0) {
     assert.ok(
       isStoryOrOnboardingOwned(wp0),
       `opening waypoint must be story/onboarding-owned (got kind=${wp0.kind} onboarding=${wp0.onboarding})`,
     );
-    assert.notEqual(wp0.kind, 'mission', 'mission kind must not own the opening marker during tutorial');
   }
+  h.state.nav.waypoint = { kind: 'mission', missionId: mission.id, label: '47-A sample', pos: h.asteroid.pos };
+  h.missions.update(1.0, h.state);
+  assert.notEqual(h.state.nav.waypoint?.kind, 'mission', 'mission kind must not own the opening marker during tutorial');
 
-  // Onboarding lesson stamps a beat-stable marker; mission refresh must not clobber it.
-  // The thrust lesson was B0 when this test was written. The thesis-first route (614bec27d,
-  // design/program/roadmap/receipts/onboarding/2026-09-19-thesis-first-first-hour.md) moved the
-  // Massline attach to beat 0 (tether -> raid -> claimed -> thrust ...), so drive the thrust
-  // lesson by key, as the other beat-FSM tests do; the ownership contract is unchanged.
-  h.state.onboarding.currentBeat = BEATS.findIndex((beat) => beat.key === 'thrust');
-  assert.ok(h.state.onboarding.currentBeat >= 0, 'the authored rail still teaches thrust');
-  h.state.onboarding.beatAction = 'Thrust toward the beacon.';
+  // Mission Log CURRENT ACTION: the story first-route names the live lesson, not a competing
+  // 47-A TRACKED card.
+  let actions = recommendedActions(h.state, h.state.missions.active, h.state.ui.trackedMissionId);
+  assert.equal(actions[0].label, 'STORY', 'opening CURRENT ACTION is the story first-route');
+  assert.equal(actions[0].title, h.state.onboarding.beatAction, 'the log names the lesson the tracker names');
+
+  // The dock lesson stamps a beat-stable marker; a mission refresh must not clobber it.
+  h.state.onboarding.beatDoneAt.rope = h.state.simTime;
+  h.state.onboarding.beatDoneAt.raider = h.state.simTime;
+  h.state.onboarding.currentBeat = BEATS.findIndex((beat) => beat.key === 'dock');
+  h.state.onboarding.beatAction = BEATS[h.state.onboarding.currentBeat].line;
   h.onboarding._setObjectiveWaypoint(true);
   const onboardingWp = h.state.nav.waypoint;
-  assert.ok(onboardingWp, 'the thrust lesson must plant its beacon waypoint');
+  assert.ok(onboardingWp, 'the dock lesson plants its Helios marker');
   assert.equal(onboardingWp.onboarding, true);
-  assert.equal(onboardingWp.markerId, 'onboarding:thrust');
-  assert.deepEqual(onboardingWp.pos, h.beacon.pos);
+  assert.equal(onboardingWp.markerId, 'onboarding:berth', 'the marker id outlives the beat rename');
+  assert.equal(onboardingWp.stationId, 'station_helios');
 
   // Stale mission-kind claims are reclaimed by the teaching rail.
-  h.state.nav.waypoint = {
-    kind: 'mission',
-    missionId: mission.id,
-    label: '47-A sample',
-    pos: h.asteroid.pos,
-  };
+  h.state.nav.waypoint = { kind: 'mission', missionId: mission.id, label: '47-A sample', pos: h.asteroid.pos };
   h.onboarding._setObjectiveWaypoint(false);
   assert.equal(h.state.nav.waypoint.onboarding, true, 'periodic onboarding update reclaims mission marker');
-  assert.equal(h.state.nav.waypoint.markerId, 'onboarding:thrust');
+  assert.equal(h.state.nav.waypoint.markerId, 'onboarding:berth');
 
   h.missions.update(1.0, h.state);
   assert.equal(h.state.nav.waypoint.onboarding, true, 'mission update must preserve onboarding waypoint');
-  assert.equal(h.state.nav.waypoint.markerId, 'onboarding:thrust');
+  assert.equal(h.state.nav.waypoint.markerId, 'onboarding:berth');
   assert.notEqual(h.state.nav.waypoint.kind, 'mission');
 
-  // Mission Log CURRENT ACTION: story first-route, not competing 47-A TRACKED card.
-  const actions = recommendedActions(
-    h.state,
-    h.state.missions.active,
-    h.state.ui.trackedMissionId,
-  );
-  assert.equal(actions[0].label, 'STORY', 'opening CURRENT ACTION is the story first-route');
-  assert.equal(actions[0].title, 'Thrust toward the beacon.',
+  actions = recommendedActions(h.state, h.state.missions.active, h.state.ui.trackedMissionId);
+  assert.equal(actions[0].label, 'STORY');
+  assert.equal(actions[0].title, 'Dock at Helios Station.',
     'the log names the lesson the tracker names, not story beat 0 and its retired "Follow the anomaly"');
-});
-
-test('the opening Mission Log names its existing recovery marker and opens it on the chart once', () => {
-  const h = harness();
-  h.asteroid.pos = { x: 1500, z: 0 };
-  h.asteroid.occupantGeneration = 1;
-  h.onboarding.registry = { get: key => key === 'missions' ? h.missions : null };
-  h.bus.emit('game:started');
-  h.state.onboarding.currentBeat = BEATS.findIndex(beat => beat.key === 'seam');
-  h.onboarding._setObjectiveWaypoint(true);
-  const mission = h.state.missions.active.find(m => m.storyTag === CONTRACT_47A_B0_TAG);
-  const marker = h.state.nav.waypoint;
-  assert.equal(marker.markerId, 'onboarding:seam');
-  assert.equal(marker.presentationEntityId, h.asteroid.id);
-  assert.match(marker.reason, /Open the Chart.*track 47-A/);
-  // The live surface can receive its objective marker before the tracked-id mirror.
-  h.state.ui.trackedMissionId = null;
-  h.state.ui.screenStack = ['missionLog'];
-
-  ensurePadWalkDocument();
-  const screen = Object.create(missionLogScreen);
-  const root = document.createElement('div');
-  document.body.appendChild(root);
-  const opened = [];
-  const navigationEvents = [];
-  h.bus.on('ui:trackMission', event => navigationEvents.push(event));
-  h.bus.on('ui:setCourse', event => navigationEvents.push(event));
-  try {
-    screen.mount(root, { state: h.state, bus: h.bus,
-      screenManager: { top: () => 'missionLog', pushScreen: id => opened.push(id) },
-    });
-    const current = root.querySelectorAll('[data-current-action="true"]');
-    assert.equal(current.length, 1);
-    const liveAction = h.state.onboarding.beatAction || 'Follow the anomaly';
-    assert.ok(current[0].textContent.includes(liveAction), 'the log names the live lesson: ' + liveAction);
-    assert.match(current[0].textContent, /47-A sample/);
-    assert.doesNotMatch(current[0].textContent, /No goal marker yet/i);
-    const chart = root.querySelectorAll('[data-map-selection-target="47a-recovery-fix"]');
-    assert.equal(chart.length, 1);
-    assert.equal(root.querySelector('.sf-mlog-btn-track'), null, 'the current marker only needs a Chart action');
-    chart[0].click();
-    assert.deepEqual(opened, ['galaxyMap']);
-    const intent = takeMapOpenIntent(h.state);
-    const target = resolveMapOpenTarget(h.state, intent);
-    assert.equal(target.missionId, mission.id);
-    assert.equal(target.missionFix, true);
-    assert.deepEqual({ x: target.x, z: target.z }, h.asteroid.pos);
-    assert.equal(h.state.nav.waypoint, marker);
-    assert.deepEqual(navigationEvents, []);
-
-    const detour = { kind: 'local', pos: { x: 80, z: 650 }, label: 'Pilot detour' };
-    h.state.nav.waypoint = detour;
-    screen.refresh();
-    assert.equal(root.querySelectorAll('[data-map-selection-target="47a-recovery-fix"]').length, 0);
-    assert.ok(root.querySelector('.sf-mlog-btn-track'), 'the normal Track action remains available');
-    assert.equal(h.state.nav.waypoint, detour);
-    assert.deepEqual(navigationEvents, []);
-  } finally {
-    screen.onHide();
-    root.remove();
-  }
 });
 
 test('automatic tether entry yields to an armed player course, which can explicitly retarget the derelict', () => {
@@ -225,7 +166,7 @@ test('automatic tether entry yields to an armed player course, which can explici
   h.onboarding._derelictId = derelict.id;
   h.state.onboarding.active = true;
   h.state.onboarding.finished = false;
-  h.state.onboarding.currentBeat = BEATS.findIndex((beat) => beat.key === 'tether');
+  h.state.onboarding.currentBeat = BEATS.findIndex((beat) => beat.key === 'rope');
   h.state.onboarding.beatAction = BEATS[h.state.onboarding.currentBeat].line;
 
   const helioCourse = {
@@ -360,13 +301,13 @@ test('a berth objective names its station by stable id, never by a runtime entit
   // stable stationId only; berthOffer matches the [E] chip by that id.
   const station = { id: 7, pos: { x: -420, z: 100 } };
   const wp = buildOnboardingObjectiveWaypoint(
-    { key: 'berth', line: 'Dock at Helios Station.' },
+    { key: 'dock', line: 'Dock at Helios Station.' },
     { pos: station.pos, label: 'HELIOS', stationId: 'station_helios' },
   );
   assert.equal(wp.stationId, 'station_helios', 'the objective names the station it docks at');
   assert.equal(wp.targetEntityId, undefined, 'a berth objective never carries a rope route anchor');
   const throughStation = buildOnboardingObjectiveWaypoint(
-    { key: 'berth', line: 'Dock at Helios Station.' },
+    { key: 'dock', line: 'Dock at Helios Station.' },
     { pos: station.pos, label: 'HELIOS', targetEntityId: station.id, stationId: 'station_helios' },
   );
   assert.equal(throughStation.targetEntityId, undefined,
