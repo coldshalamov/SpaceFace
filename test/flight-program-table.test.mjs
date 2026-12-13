@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { flightProgramFactory, flightBindings } from '../src/render/programTable.js';
-import { prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
+import { flightProgramFactory, flightBindings, FLIGHT_PROGRAM_BUDGET } from '../src/render/programTable.js';
+import { precompileFlightTable, prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
 import { makeGpuQueuePacer } from '../src/render/gpuQueuePace.js';
 import { createFlightCook } from '../src/render/flightCook.js';
 import { getLoadSession } from '../src/core/loadSession.js';
@@ -38,6 +38,53 @@ test('paint and material texture switches use one surface shader and independent
   assert.equal(oldBinding.value[0], 1, 'an arriving map reaches an existing binding');
   flightProgramFactory.bind(plain, plain.uniforms);
   assert.equal(oldBinding.value[0], 0);
+});
+
+function precacheFixture() {
+  const gl = { isContextLost: () => false };
+  const calls = [];
+  const renderer = {
+    info: { programs: [] }, getContext: () => gl,
+    spacefaceProgramFactory: flightProgramFactory,
+    compileFlightPrograms(recipes) {
+      calls.push(recipes);
+      return this.info.programs = recipes.map(() => ({
+        program: {}, isReady: () => true, getUniforms() { calls.push('reflect'); },
+      }));
+    },
+  };
+  return { renderer, calls };
+}
+
+test('the declared flight table issues once per context before decode and gates the veil through reflection', async () => {
+  const render = {};
+  const { renderer, calls } = precacheFixture();
+  const pending = precompileFlightTable(renderer, render);
+  assert.equal(precompileFlightTable(renderer, render), pending);
+  assert.equal(calls.length, 1);
+  const recipes = calls[0];
+  assert.ok(recipes.length && recipes.length <= FLIGHT_PROGRAM_BUDGET);
+  assert.ok(recipes.every(p => p.vertexShader && p.fragmentShader));
+  assert.ok(recipes.some(p => p.surface === 'body' && p.batching));
+  assert.ok(recipes.some(p => p.effect === 'radiance'));
+  assert.equal(getLoadSession(render).veil.hardGates.size, 1);
+  assert.equal((await pending).size, recipes.length);
+  assert.equal(calls.length, recipes.length + 1);
+  assert.equal(getLoadSession(render).veil.hardGates.size, 0);
+  renderer.info = { programs: [] };
+  const restored = precompileFlightTable(renderer, render);
+  assert.notEqual(restored, pending);
+  await restored;
+  assert.equal(calls.length, 2 * (recipes.length + 1));
+});
+
+test('a lost driver cannot release the flight program gate as a success', async () => {
+  const render = {};
+  const { renderer } = precacheFixture();
+  const pending = precompileFlightTable(renderer, render);
+  renderer.getContext().isContextLost = () => true;
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(getLoadSession(render).veil.hardGateFailure.name, 'flight-programs');
 });
 
 test('shared rocks bind once per layout and retain instance colour and deformation variants', () => {

@@ -551,6 +551,55 @@ export const api = {
     } : rt.bus;
     const ctx = { state: rt.state, bus: renderBus, helpers: rt.getHelpers(), presentationJournal: journal,
       registry: { get: (name) => name === 'vfx' ? vfx : rt.getSystem(name) } };
+    if (window.__wsFlags?.census) {
+      // Rebuild from actual requests, never from the previous precache.
+      const expandPluginChunks = code => code.replace(/^[ \t]*#include +<((?:tile|soft)_\w+)>/gm,
+        (_, chunk) => THREE.ShaderChunk[chunk]);
+      const seen = new Set();
+      window.__recipes = [];
+      const bake = window.__wsFlags.recipes;
+      Object.defineProperty(THREE.WebGLRenderer.prototype, 'spacefaceProgramFactory', {
+        configurable: true,
+        set(factory) {
+          Object.defineProperty(this, 'spacefaceProgramFactory', { configurable: true, writable: true, value: {
+            ...factory,
+            declaredPrograms: bake ? () => [] : factory.declaredPrograms,
+            onBinding: window.__onProgramBinding,
+            bind(p, existing, sourceKey) {
+              if (bake && !existing) {
+                const { vertexShader, fragmentShader, defines, shaderID, shaderType } = p;
+                const k = JSON.stringify([vertexShader, fragmentShader, defines]);
+                if (!seen.has(k)) {
+                  seen.add(k);
+                  window.__recipes.push({ vertexShader, fragmentShader, defines, shaderID, shaderType,
+                    uniforms: Object.keys(p.uniforms) });
+                }
+              }
+              factory.bind(p, existing, sourceKey);
+            },
+            sourceParameters(p) {
+              const recipe = factory.sourceParameters(p);
+              if (!bake) return recipe;
+              const descriptor = {};
+              for (const [key, value] of Object.entries(recipe)) {
+                if (key === 'defines' || key === 'flatShading' || (value !== false && value != null && typeof value !== 'object'
+                    && !/^(custom|shaderName|vertexShader|fragmentShader|rendererExtension)/.test(key))) {
+                  descriptor[key] = value;
+                }
+              }
+              if (p.flightEffect) descriptor.effect = p.flightEffect.name;
+              else if (p.flightSurface) descriptor.surface = p.flightSurface;
+              else {
+                descriptor.vertexShader = expandPluginChunks(recipe.vertexShader);
+                descriptor.fragmentShader = expandPluginChunks(recipe.fragmentShader);
+              }
+              window.__nextRecipe = descriptor;
+              return recipe;
+            },
+          } });
+        },
+      });
+    }
     render.init(ctx);
     S.apronVfx?.init(ctx);
     // No raycast on the staged VFX helpers: the canvas has no HUD frame insets to clip against, and the
@@ -615,7 +664,7 @@ export const api = {
   async settle({ fixedFrames = 3, quietMs = 6000, capMs = 60000, drain = false } = {}) {
     clock.on = false; // load on the real clock, exactly as the game does; the stepped clock takes over for the photographed frames
     const r = S.rt.state.render;
-    if (window.__wsFlags?.gpu) {
+    if (window.__wsFlags?.gpu || window.__wsFlags?.census) {
       const { rt } = S;
       S.gpuVfx = (await import('/src/render/vfx.js')).vfx;
       S.gpuVfx.init({ state: rt.state, bus: rt.bus, helpers: rt.getHelpers() });

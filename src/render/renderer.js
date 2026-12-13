@@ -175,6 +175,7 @@ import {
   compileScenePipelinesForRenderTarget,
   createUnreadyDrawableGuard,
   installFlightGpuCounters,
+  precompileFlightTable,
   rebindUnreadyDrawableGuardContext,
   retireScenePipelineReadinessPrograms,
   scenePipelineReadinessBatchOpen,
@@ -9549,6 +9550,7 @@ export const render = {
     // process. Link failures are still reported, from the program info that first use fetches anyway
     // (shaderLinkReporter.js); ?shaderChecks=1 keeps three's full check with the failing source lines.
     if (!(query && query.get('shaderChecks') === '1')) installShaderLinkReporter(renderer);
+    precompileFlightTable(renderer, state.render);
     // Opaque order is depth-tested. Skipping the default painter sort saves a
     // full scene comparison on the iGPU thread; transparent objects still sort.
     // The station depth prepass (partsLibrary.js) also relies on this: prepass meshes are
@@ -10182,6 +10184,7 @@ export const render = {
             if (!lifecycle.isActive()) {
               throw new Error('renderer lifecycle destroyed during context restore');
             }
+            await precompileFlightTable(contextRenderer, state.render);
             // A world swap mid-restore means the awaits below resolve against the
             // departing world's scene — the new world's own enter path stamps
             // pipelinePrecompileReady. Capture the enter epoch now and re-check it

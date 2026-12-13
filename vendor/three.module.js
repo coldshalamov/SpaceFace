@@ -7172,6 +7172,10 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 	const gl = renderer.getContext();
 
+	// Source-only folding must not alter the draw/layout keys or material bindings.
+	if ( renderer.spacefaceProgramFactory?.sourceParameters ) {
+		parameters = renderer.spacefaceProgramFactory.sourceParameters( parameters );
+	}
 	const defines = parameters.defines;
 
 	let vertexShader = parameters.vertexShader;
@@ -7568,10 +7572,10 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 	}
 
 	let useCanonicalVertexFeatures = false;
-	if ( parameters.shaderID != null && parameters.isRawShaderMaterial !== true ) {
+	if ( ( parameters.shaderID != null || parameters.flightLayout ) && parameters.isRawShaderMaterial !== true ) {
 
 		const canonicalVertexGlsl = versionString + prefixVertex + vertexShader;
-		useCanonicalVertexFeatures = spacefaceCanonicalVertexProgramSafe(
+		useCanonicalVertexFeatures = parameters.flightLayout === true || spacefaceCanonicalVertexProgramSafe(
 			canonicalVertexGlsl, renderer.capabilities.maxAttributes || 0
 		);
 
@@ -15995,7 +15999,9 @@ function WebGLMaterials( renderer, properties ) {
 			}
 
 			uniforms.reflectivity.value = material.reflectivity;
-			uniforms.ior.value = material.ior;
+			// A shared physical shader also serves Standard, which has no
+			// material.ior. Preserve Three's default dielectric reflectance.
+			uniforms.ior.value = material.ior ?? 1.5;
 			uniforms.refractionRatio.value = material.refractionRatio;
 
 		}
@@ -18404,6 +18410,20 @@ class WebGLRenderer {
 
 		}
 
+		// One retained reference per declared program in this context's own
+		// WebGLPrograms cache. A material still takes and releases its own
+		// reference through the normal source-deduplicated acquireProgram path.
+		this.compileFlightPrograms = function ( recipes ) {
+
+			const parallel = extensions.has( 'KHR_parallel_shader_compile' );
+			const multiDraw = extensions.has( 'WEBGL_multi_draw' );
+			return recipes.map( ( recipe, index ) => programCache.acquireProgram( {
+				...recipe, rendererExtensionParallelShaderCompile: parallel,
+				extensionMultiDraw: multiDraw && recipe.extensionMultiDraw,
+			}, 'flight:declared:' + index ) );
+
+		};
+
 		/**
 		 * Compiles all materials in the scene with the camera. This is useful to precompile shaders
 		 * before the first rendering. If you want to add a 3D object to an existing scene, use the third
@@ -19851,10 +19871,11 @@ class WebGLRenderer {
 				}
 
 				material.onBeforeCompile( parameters, _this );
-				_this.spacefaceProgramFactory?.bind( parameters );
+				_this.spacefaceProgramFactory?.bind( parameters, null, spacefaceProgramSourceKey );
 
 				program = programCache.acquireProgram( parameters, programCacheKey );
 				programs.set( programCacheKey, program );
+				_this.spacefaceProgramFactory?.onBinding?.( program.program );
 
 				materialProperties.uniforms = parameters.uniforms;
 
@@ -20385,12 +20406,10 @@ class WebGLRenderer {
 				p_uniforms.setOptional( _gl, object, 'batchingIdTexture' );
 				p_uniforms.setValue( _gl, 'batchingIdTexture', object._indirectTexture, textures );
 
+				p_uniforms.setValue( _gl, 'sfBatchTint', object._colorsTexture !== null );
 				p_uniforms.setOptional( _gl, object, 'batchingColorTexture' );
-				if ( object._colorsTexture !== null ) {
-
-					p_uniforms.setValue( _gl, 'batchingColorTexture', object._colorsTexture, textures );
-
-				}
+				// Keep the sampler on its own float unit even on untinted draws.
+				p_uniforms.setValue( _gl, 'batchingColorTexture', object._colorsTexture, textures );
 
 			}
 

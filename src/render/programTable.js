@@ -1,16 +1,45 @@
-// These are the common flight draw families. The driver key still contains the
-// pass, lighting, deformation and UV layout. Paint, cut-ins and textures are
-// bindings. A material never borrows another material's uniforms.
+import {
+  DataTexture, NeutralToneMapping, ShaderChunk, SRGBColorSpace,
+} from 'three';
+
+import { collection, effects, surfaces } from './flightPrograms.generated.js';
+
+const surfaceBySource = new Map();
+for (const surface of surfaces) {
+  for (const [mode, key] of surface.keys.entries()) surfaceBySource.set(key, { surface, mode });
+}
+
+const effectBySource = new Map();
+for (const effect of effects) {
+  for (const [mode, key] of effect.keys.entries()) effectBySource.set(key, { effect, mode });
+}
+
+// A sampler left on the default unit 0 can alias a depth or volume texture
+// even when its branch is inactive. Three allocates a distinct unit for each
+// bound uniform and supplies its own empty 3D texture for a null volume.
+const samplers = new Map([...effects, ...surfaces].map(family => [
+  family, [...(family.vertexShader + '\n' + family.fragmentShader)
+    .matchAll(/uniform\s+(sampler[23]D)\s+(\w+)\s*;/g)].map(([, type, id]) => [id, type]),
+]));
+function fillSamplers(uniforms, family) {
+  for (const [id, type] of samplers.get(family)) {
+    uniforms[id] ??= { value: type === 'sampler2D' ? white : null };
+  }
+}
+
 export const FLIGHT_PROGRAM_BUDGET = 48;
 
-const SURFACES = new Set(['basic', 'lambert', 'phong', 'physical']);
+// WebGLPrograms maps both MeshStandardMaterial and MeshPhysicalMaterial to physical.
+const SURFACES = new Set(['basic', 'lambert', 'phong', 'physical', 'sprite']);
+const white = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+const flatNormal = new DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1);
+white.needsUpdate = flatNormal.needsUpdate = true;
 
-// Installed on the flight renderer only. Called by WebGLPrograms before key
-// selection, including for exact-target queries and subsequent live draws.
+// Keep the material/layout key Three uses to refresh uniforms. Only the driver
+// recipe is shared. In particular, changing targets must still rebind the output
+// conversion and changing geometry must still select the correct tangent basis.
 export function selectFlightProgram(p) {
   if (!p.shaderID) {
-    // A ShaderMaterial owns its shader. Drop only defines that the shader
-    // cannot read. Never erase a deformation or custom attribute layout.
     const code = p.vertexShader + '\n' + p.fragmentShader;
     if (!code.includes('#include')) {
       if (!code.includes('HAS_NORMAL')) p.vertexNormals = false;
@@ -23,58 +52,239 @@ export function selectFlightProgram(p) {
     return;
   }
   if (!SURFACES.has(p.shaderID)) return;
-
-  // Three uses DoubleSide for two distinct *raster* operations on transparent
-  // meshes. Preserve culling, front-face winding and the back-face normal flip.
-  // Front-facing fragments receive the same normal from the two-sided shader.
-  if (p.shaderID === 'basic' && !p.envMap) {
-    p.doubleSided = p.flipSided = p.vertexNormals = p.flatShading = false;
-    p.shadowMapEnabled = false;
-  } else if (p.shaderID === 'physical' && !p.flipSided) {
-    p.doubleSided = true;
-  }
-
-  // Flags for the original draw, evaluated before normalizing the recipe.
-  // Texture flags are uniforms too. Inactive sampler branches do no reads.
+  const basic = p.shaderID === 'basic' && !p.envMap;
+  const pbr = p.shaderID === 'physical';
   p.flightOutput = [Number(p.opaque), Number(!!p.dithering),
     Number(p.useFog && p.fog), Number(p.premultipliedAlpha)];
   p.flightMaps = [Number(p.map), Number(p.emissiveMap),
     Number(p.roughnessMap), Number(p.metalnessMap)];
+  p.flightDetail = [+!!p.aoMap, +!!p.normalMap, +!!p.flatShading, +!!p.flipSided];
+  p.flightPass = [+(p.outputColorSpace === SRGBColorSpace), +!!p.toneMapping,
+    +!!p.vertexTangents, +!!p.alphaTest];
   p.opaque = false;
   p.dithering = true;
   p.useFog = !!p.fog;
   p.premultipliedAlpha = true;
-  // A breakup shader explicitly uses the absence of USE_MAP to choose its
-  // coordinates. Keep that structural distinction, and secondary UV sets.
-  if (!p.map && !p.customProgramCacheKey?.includes('spaceface-surface-breakup')) {
+  p.alphaTest = true;
+  if (basic) {
+    p.doubleSided = p.flipSided = p.vertexNormals = p.flatShading = false;
+    p.shadowMapEnabled = false;
+  }
+  if (!p.map) {
     p.map = true;
     p.mapUv = 'uv';
   }
-  if (p.shaderID === 'physical') {
-    for (const slot of ['roughnessMap', 'metalnessMap', 'emissiveMap']) {
+  if (pbr) {
+    for (const slot of ['roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap']) {
       if (!p[slot]) {
         p[slot] = true;
         p[slot + 'Uv'] = 'uv';
       }
     }
+    if (!p.bumpMap && !p.normalMapObjectSpace && !p.anisotropy && !p.clearcoatNormalMap) {
+      p.flightNormals = true;
+      p.normalMap = p.normalMapTangentSpace = true;
+      p.normalMapUv ||= 'uv';
+      p.doubleSided = true;
+      p.flipSided = p.flatShading = false;
+    }
   }
+}
+
+// Three's fallback scan counts inactive skin, morph and UV declarations. The
+// flight layouts use at most 5 instance slots, position/normal/tangent/UV/colour,
+// and up to five authored channels. Leave deformed/special layouts on Three.
+function flightVertexLayout(p) {
+  if (p.skinning || p.morphTargets || p.instancingMorph || p.vertexUv1s || p.vertexUv2s || p.vertexUv3s) return false;
+  const declarations = p.vertexShader.match(/\battribute\s+[^;]+;/g) || [];
+  return declarations.length <= 5 && declarations.every(s => !/\bmat|,|\[/.test(s));
+}
+
+// Authored vertex hooks which follow a stock <project_vertex> must use the
+// very same instance flags. Undefined attributes have no meaningful values.
+function instanceBranches(vertex) {
+  return vertex.replace(/#ifdef USE_INSTANCING(_COLOR)?\s*([^#]*?)(?:#else\s*([^#]*?))?#endif/g,
+    (_, color, body, other) => 'if (sfVertexFeatureFlags.' + (color ? 'y' : 'x') + ' > 0.5) {\n'
+      + body + '}' + (other ? ' else {\n' + other + '}' : '') + '\n');
+}
+
+const normalBegin = `
+  float faceDirection = gl_FrontFacing ? 1.0 : -1.0;
+  vec3 normal = normalize(vNormal) * faceDirection;
+  if (sfFlightDetail.z > 0.5) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+  vec3 nonPerturbedNormal = normal;
+  if (sfFlightDetail.y > 0.5) {
+    mat3 tbn;
+    if (sfFlightPass.z > 0.5 && sfFlightDetail.z < 0.5) {
+      tbn = mat3(normalize(vTangent), normalize(vBitangent), normal);
+    } else {
+      tbn = getTangentFrame(-vViewPosition, normal, vNormalMapUv);
+    }
+    if (sfFlightDetail.z < 0.5) {
+      tbn[0] *= faceDirection;
+      tbn[1] *= faceDirection;
+    }
+    #include <normal_fragment_maps>
+  }
+`;
+
+// Apply after the material's own hook. Names are diagnostics, never cache
+// inputs. Use Three's own physical defaults (IOR 1.5, white specular) for
+// Standard, which gives exactly its 0.04 dielectric reflectance.
+function sourceParameters(p) {
+  // Already normalized at bake time. Three still generates its device-specific
+  // prefix, resolves chunks and looks up the final pair in its one source cache.
+  if (p.flightDeclared) return p;
+  const recipe = { ...p, shaderName: 'flight' };
+  if (p.flightEffect) {
+    const { vertexShader, fragmentShader } = p.flightEffect;
+    return { ...recipe, vertexShader, fragmentShader, defines: {},
+      instancing: vertexShader.includes('instanceMatrix'), instancingColor: vertexShader.includes('instanceColor') && !vertexShader.includes('attribute vec3 instanceColor;'),
+      vertexColors: false, vertexAlphas: false, vertexNormals: false, fog: false, useFog: false,
+      doubleSided: false, flipSided: false, opaque: false, shadowMapEnabled: false,
+      premultipliedAlpha: false, toneMapping: NeutralToneMapping, outputColorSpace: SRGBColorSpace };
+  }
+  if (!p.flightOutput) {
+    if (!p.shaderID && p.vertexShader.includes('#include <project_vertex>') && !p.vertexShader.includes('USE_INSTANCING')
+        && !p.vertexShader.includes('#include <tile_pars_vertex>') && flightVertexLayout(p)) {
+      recipe.flightLayout = true;
+      recipe.vertexNormals = false;
+    }
+    return recipe;
+  }
+  recipe.toneMapping = NeutralToneMapping;
+  recipe.outputColorSpace = SRGBColorSpace;
+  recipe.shaderType = p.shaderID;
+  if (p.shaderID === 'basic' || p.shaderID === 'sprite') {
+    recipe.useFog = recipe.fog = recipe.fogExp2 = true;
+    recipe.shadowMapEnabled = false;
+    // worldpos_vertex tests the spotlight coordinate count even on unlit draws.
+    recipe.numSpotLightShadows = recipe.numSpotLightMaps = recipe.numSpotLightShadowsWithMaps = 0;
+  }
+  if (p.flightSurface === 'diffuse') recipe.shaderType = 'diffuse';
+  if (p.batching && p.flightLayout) recipe.batchingColor = true;
+  if (p.shaderID === 'physical') {
+    recipe.defines = { ...p.defines, STANDARD: '', PHYSICAL: '' };
+    if (p.flightSurface) recipe.clearcoat = true;
+    if (p.flightNormals) recipe.vertexTangents = true;
+  }
+  return recipe;
 }
 
 // Authored hooks run once at material binding time. Identical resolved GLSL
 // shares the same source entry even when a hook used a different local name.
 // Uniform objects (including getters for live heat/damage) stay on the material.
-export function bindFlightProgram(p, existing) {
+export function bindFlightProgram(p, existing, sourceKey) {
+  if (!p.shaderID && !existing && sourceKey) {
+    const key = sourceKey(p.vertexShader, p.fragmentShader, false) + JSON.stringify(Object.entries(p.defines || {}).sort());
+    const entry = effectBySource.get(key);
+    if (entry) {
+      p.flightEffect = entry.effect;
+      p.uniforms = { ...p.uniforms, sfEffectMode: { value: entry.mode },
+        sfEffectOutput: { value: [+(p.outputColorSpace === SRGBColorSpace), +!!p.toneMapping] } };
+      fillSamplers(p.uniforms, entry.effect);
+    }
+  }
+  if (p.shaderID && !existing && sourceKey) {
+    const key = sourceKey(p.vertexShader, p.fragmentShader, false);
+    const entry = surfaceBySource.get(key);
+    if (entry) {
+      const { surface, mode } = entry;
+      if (surface.name === 'diffuse') {
+        p.uniforms.sfDeckShadow = { value: p.fragmentShader.includes('getDefaultShadow') };
+        p.uniforms.specular ??= { value: [0, 0, 0] };
+        p.uniforms.shininess ??= { value: 1 };
+      }
+      const gain = p.fragmentShader.match(/sfWreckSeam\( sfWreckPos \) \* emissive \* ([\d.]+)/);
+      p.uniforms.sfWreckGain = { value: Number(gain?.[1]) || 0 };
+      p.uniforms.sfSurfaceMode = { value: mode };
+      p.uniforms.sfMaterialFeatures = { value: [
+        +p.fragmentShader.includes('sfPackedOrmTexel'), +p.vertexShader.includes('vSfGeologyPbr'),
+      ] };
+      p.vertexShader = surface.vertexShader;
+      p.fragmentShader = surface.fragmentShader;
+      p.flightSurface = surface.name;
+      fillSamplers(p.uniforms, surface);
+    }
+  }
   if (!p.flightOutput) return;
   // Changing a decal or a material's blend policy can now hit its old key.
   // Keep the uniform objects (and Three's upload list) valid on that hit.
   if (existing) {
     existing.sfFlightMaps.value = p.flightMaps;
     existing.sfFlightOutput.value = p.flightOutput;
+    existing.sfFlightPass.value = p.flightPass;
+    existing.sfFlightDetail.value = p.flightDetail;
     return;
   }
   p.uniforms.sfFlightOutput = { value: p.flightOutput };
   p.uniforms.sfFlightMaps = { value: p.flightMaps };
-  p.fragmentShader = 'uniform vec4 sfFlightOutput;\nuniform vec4 sfFlightMaps;\n' + p.fragmentShader
+  p.uniforms.sfFlightPass = { value: p.flightPass };
+  p.uniforms.sfFlightDetail = { value: p.flightDetail };
+  for (const key of ['map', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'aoMap']) {
+    if (p.uniforms[key] && !p.uniforms[key].value) p.uniforms[key].value = key === 'normalMap' ? flatNormal : white;
+  }
+  expandSurface(p);
+}
+
+function expandSurface(p) {
+  if (flightVertexLayout(p)) {
+    p.flightLayout = true;
+    p.vertexShader = instanceBranches(p.vertexShader);
+    // The hall's original, non-canonical fragment uses vColor only for
+    // vertex-coloured panels. Its instanced floor carries a spare tint channel
+    // that must not multiply the baked pools of light.
+    if (p.vertexShader.includes('foundryDeckXZ')) {
+      p.vertexShader = p.vertexShader.replace('#include <color_vertex>',
+        ShaderChunk.color_vertex.replace('sfVertexFeatureFlags.y > 0.5',
+          'sfVertexFeatureFlags.y > 0.5 && sfVertexFeatureFlags.z > 0.5'));
+    }
+    if (p.batching) {
+      p.vertexShader = 'uniform bool sfBatchTint;\n' + p.vertexShader.replace('#include <color_vertex>',
+        ShaderChunk.color_vertex.replace('vColor *= getBatchingColor', 'if (sfBatchTint) vColor *= getBatchingColor'));
+    }
+  }
+  if (p.flightNormals) {
+    p.vertexShader = 'uniform vec4 sfFlightDetail;\n' + p.vertexShader.replace('#include <defaultnormal_vertex>',
+      `#include <defaultnormal_vertex>
+       if (sfFlightDetail.w > 0.5) {
+         transformedNormal *= -1.0;
+         #ifdef USE_TANGENT
+           transformedTangent *= -1.0;
+         #endif
+       }`);
+    p.fragmentShader = p.fragmentShader
+      .replace('#include <normalmap_pars_fragment>',
+        ShaderChunk.normalmap_pars_fragment.replace('! defined ( USE_TANGENT ) && ', ''))
+      .replace('#include <normal_fragment_maps>', '')
+      .replace('#include <normal_fragment_begin>', p.flightSurface && p.vertexShader.includes('vSfGeologyPbr')
+        ? normalBegin.replace('#include <normal_fragment_maps>', ShaderChunk.normal_fragment_maps
+          .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (sfMaterialFeatures.y > 0.5 ? vSfGeologyPbr.a : 1.0);'))
+        : normalBegin);
+  }
+  if (p.flightSurface && p.shaderID === 'physical') {
+    p.fragmentShader = 'uniform vec2 sfMaterialFeatures;\n' + p.fragmentShader
+      .replace('#include <roughnessmap_fragment>', `
+        vec4 sfOrm = vec4(1.0);
+        if (sfFlightMaps.z > 0.5) sfOrm = texture2D(roughnessMap, vRoughnessMapUv);
+        float roughnessFactor = roughness * sfOrm.g;`)
+      .replace('#include <metalnessmap_fragment>', `
+        float metalnessFactor = metalness;
+        if (sfFlightMaps.w > 0.5) metalnessFactor *= sfMaterialFeatures.x > 0.5
+          ? sfOrm.b : texture2D(metalnessMap, vMetalnessMapUv).b;`)
+      .replace('#include <aomap_fragment>', 'if (sfFlightDetail.x > 0.5) {\n'
+        + ShaderChunk.aomap_fragment.replace('texture2D( aoMap, vAoMapUv ).r',
+          '(sfMaterialFeatures.x > 0.5 ? sfOrm.r : texture2D(aoMap, vAoMapUv).r)') + '\n}');
+  }
+  p.fragmentShader = `uniform vec4 sfFlightOutput;
+uniform vec4 sfFlightMaps;
+uniform vec4 sfFlightDetail;
+uniform vec4 sfFlightPass;
+` + p.fragmentShader
+    .replace('#include <tonemapping_fragment>', gated('tonemapping_fragment', 'sfFlightPass.y'))
+    .replace('#include <colorspace_fragment>', gated('colorspace_fragment', 'sfFlightPass.x'))
+    .replace('#include <alphatest_fragment>', gated('alphatest_fragment', 'sfFlightPass.w'))
+    .replace('#include <aomap_fragment>', gated('aomap_fragment', 'sfFlightDetail.x'))
     .replace('#include <opaque_fragment>',
       'if (sfFlightOutput.x > 0.5) diffuseColor.a = 1.0;\n#include <opaque_fragment>')
     .replace('#include <dithering_fragment>', gated('dithering_fragment', 'sfFlightOutput.y'))
@@ -144,7 +354,25 @@ export function flightBindings(roots, leavesOnly = false) {
   };
 }
 
+// All entries originate in live material hooks on the two opening routes.
+// Only the shader is shared. Textures, draw state and uniforms remain per owner.
+export function declaredPrograms() {
+  return collection.map(entry => {
+    const p = { envMapCubeUVHeight: null, ...entry, shaderName: 'flight', flightDeclared: true };
+    const family = entry.effect ? effects.find(f => f.name === entry.effect)
+      : entry.surface ? surfaces.find(f => f.name === entry.surface) : null;
+    if (family) {
+      p.vertexShader = family.vertexShader;
+      p.fragmentShader = family.fragmentShader;
+      if (entry.surface) expandSurface(p);
+    }
+    return p;
+  });
+}
+
 export const flightProgramFactory = Object.freeze({
+  declaredPrograms,
   select: selectFlightProgram,
   bind: bindFlightProgram,
+  sourceParameters,
 });

@@ -2464,12 +2464,40 @@ export async function waitForOpeningGpuResources(state, options = {}) {
 // the rest of the unready class.
 const TEXTURE_REFUSAL_DEADLINE_MS = 600;
 
+// Three replaces info and its program cache together on context restoration.
+// Keep a single promise for that lifetime, including errors, so concurrent load
+// sessions cannot resubmit a partial table or admit an unsuccessful link.
+const flightTables = new WeakMap();
+
+export function precompileFlightTable(renderer, render) {
+  const info = renderer.info;
+  let table = flightTables.get(info);
+  if (table) return table;
+  const gl = renderer.getContext();
+  const isActive = () => renderer.info === info && renderer.getContext() === gl && !gl.isContextLost?.();
+  table = (async () => {
+    const recipes = renderer.spacefaceProgramFactory.declaredPrograms();
+    const programs = renderer.compileFlightPrograms(recipes);
+    // No status queries during issue. Give asset requests a chance to start,
+    // even on drivers without KHR_parallel_shader_compile.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    for (const program of programs) {
+      await prepareExactShaderProgram(renderer, program, { isActive, timeoutMs: 60_000 });
+    }
+    return new Set(programs);
+  })();
+  flightTables.set(info, table);
+  registerHardAdmissionGate(render, 'flight-programs', table, { fatal: true });
+  return table;
+}
+
 // One target and light census for the whole set. The patched renderer binds each
 // unique material/layout and returns every actual program, including back faces.
 // No parent edges change and no warm material clones outlive the loading session.
 export async function prepareFlightPrograms(renderer, target, camera, scene, roots, {
   isActive, upload, yieldToMain, leavesOnly = false,
 } = {}) {
+  const declared = flightTables.get(renderer.info);
   const view = flightBindings(roots, leavesOnly);
   const selectedPrograms = new Set();
   const before = renderer.info?.programs?.length || 0;
@@ -2493,8 +2521,10 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
   }
   // KHR completion is distinct from LINK_STATUS. Use the reporter that owns
   // link failure and reflection, after completion, once per selected handle.
+  const ready = await declared;
   let count = 0;
   for (const program of selectedPrograms) {
+    if (ready?.has(program)) continue;
     await prepareExactShaderProgram(renderer, program, { isActive });
     if (++count % 8 === 0) await yieldToMain?.();
   }

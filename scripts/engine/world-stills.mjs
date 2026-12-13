@@ -2,6 +2,7 @@
 // WORLD STILLS (ENGINE_PLAN: render-side behaviour lock). Renders the real renderer over fixed simulation states
 // and compares PNGs + draw lists, so a render-port change can be judged without playing the game.
 //
+//   node scripts/engine/world-stills.mjs programs [--bake] [--sources=path.jsonl] [--out=dir]  (both openings, serial)
 //   node scripts/engine/world-stills.mjs record [--only=id,id]
 //   node scripts/engine/world-stills.mjs check  [--only=id,id] [--threshold=N]
 //   node scripts/engine/world-stills.mjs show   <id>          (one still to .devshots/world-stills/<id>.png)
@@ -230,6 +231,19 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
     const page = await browser.newPage({ viewport: { width: vw > 0 ? vw : 1280, height: vh > 0 ? vh : 720 }, deviceScaleFactor: 1 });
     page.on('console', (m) => { if (m.type() === 'error' || process.env.WS_VERBOSE) log(`  [${replay}] ${m.type()}: ${m.text().slice(0, 240)}`); });
     page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
+    const gpuErrors = new Set();
+    if (flags.familySource) {
+      await page.route('**/src/render/flightPrograms.generated.js*', route =>
+        route.fulfill({ contentType: 'text/javascript', body: flags.familySource }));
+      flags = { ...flags };
+      delete flags.familySource;
+    }
+    if (flags.census) {
+      await page.addInitScript(recordProgramSources);
+      page.on('console', m => {
+        if (/Shader Error|VALIDATE_STATUS: false|INVALID_(OPERATION|ENUM|VALUE)|link failed/i.test(m.text())) gpuErrors.add(m.text().slice(0, 700));
+      });
+    }
     if (process.env.WS_VERBOSE) await page.addInitScript(() => { window.__verbose = true; });
     if (process.env.WS_NORENDER) await page.addInitScript(() => { window.__noRender = true; });
     await page.addInitScript((f) => { window.__wsFlags = f; }, flags);
@@ -268,7 +282,18 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
       const cap = await page.evaluate(() => window.__WS__.capture());
       if (process.env.WS_VERBOSE) console.log('diag', still.id, JSON.stringify(await page.evaluate(() => window.__WS__.diag())), createHash('sha1').update(Buffer.from(cap.png.split(',')[1], 'base64')).digest('hex').slice(0, 8));
       if (process.env.WS_SHOT) await page.screenshot({ path: join(WORK, `${still.id}.page.png`) });
-      out.push({ still, digest, pop, facts, settle, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png: Buffer.from(cap.png.split(',')[1], 'base64'),
+      const sources = flags.census ? await page.evaluate(async () => {
+        // Include the dormant pools, detached roster and VFX that a still would never draw.
+        const { state } = window.__S.rt;
+        window.__vclock.on = false;
+        state.mode = 'loading';
+        const receipt = await state.render.cookLiveSceneGpu({ warmFirstFlightFx: true });
+        if (receipt.skipped || !receipt.programs?.bindings) throw new Error('opening materials missing');
+        return window.__programSources;
+      }) : null;
+
+      const recipes = flags.recipes ? await page.evaluate(() => window.__recipes) : null;
+      out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], recipes, sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png: Buffer.from(cap.png.split(',')[1], 'base64'),
         ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
     }
   } finally { await browser.close(); }
@@ -324,10 +349,12 @@ function ownTreeSourceOverlay() {
   if (!snapshot) return null;
   // The Node loader already reads this snapshot. Serve those same runtime files to Chromium.
   const paths = JSON.parse(readFileSync(join(snapshot, 'files.json'), 'utf8'));
-  const files = paths.filter((path) => /^(src|scripts\/lib|styles|vendor)\//.test(path)
+  if (!paths.length) return null;
+  const packed = readFileSync(join(snapshot, 'sources'));
+  const files = paths.filter(([path]) => /^(src|scripts\/lib|styles|vendor)\//.test(path)
     && (!path.startsWith('vendor/') || /^vendor\/three\.(module|core)\.js$/.test(path)))
-    .map((path) => {
-      const body = readFileSync(join(snapshot, 'tree', path));
+    .map(([path, offset, size]) => {
+      const body = packed.subarray(offset, offset + size);
       return { path, bytes: body.length, sha256: createHash('sha256').update(body).digest('hex'), contentBase64: body.toString('base64') };
     });
   if (files.length === 0) return null;
@@ -345,7 +372,7 @@ async function runAll(wanted, flags = {}) {
   const pw = await loadPlaywright();
   const groups = new Map();
   for (const s of wanted) groups.set(s.id, [s]);
-  const limit = Math.max(1, Number(argv.jobs) || 4);
+  const limit = flags.census ? 1 : Math.max(1, Number(argv.jobs) || 4);
   const queue = [...groups]; const results = [];
   const worker = async () => { while (queue.length) { const [, stills] = queue.shift();
     // The checkout is shared and source files change under the server; one retry rides out a half-written file.
@@ -360,7 +387,7 @@ async function runAll(wanted, flags = {}) {
         const message = String(error.message || error).split('\n');
         const site = message.find((line) => /^\s+at https?:|^\s+at .* \(https?:/.test(line));
         const msg = [message[0].slice(0, 200), site?.trim()].filter(Boolean).join(' ');
-        if (flags.gpu || attempt >= 3) { results.push({ still: stills[0], error: msg }); break; }
+        if (flags.census || flags.gpu || attempt >= 3) { results.push({ still: stills[0], error: msg }); break; }
         console.log(`  retry ${stills[0].id}: ${msg}`);
         await new Promise((r) => setTimeout(r, 4000));
       }
@@ -476,7 +503,93 @@ async function runGpuBench() {
   process.exitCode = failures ? 1 : 0;
 }
 
+// Capture exact pairs handed to WebGL, including transient links and post passes.
+// Never infer a program from a material name, a Three cache key or a draw count.
+function recordProgramSources() {
+  const gl = WebGL2RenderingContext.prototype;
+  const { createShader, shaderSource, attachShader, linkProgram } = gl;
+  const text = new WeakMap(), attached = new WeakMap();
+  window.__programSources = [];
+  window.__onProgramBinding = program => {
+    const pair = attached.get(program);
+    if (pair) pair.bound = true;
+  };
+  const kinds = new WeakMap();
+  gl.createShader = function(kind) {
+    const shader = createShader.call(this, kind);
+    kinds.set(shader, kind);
+    return shader;
+  };
+  gl.shaderSource = function(shader, source) {
+    text.set(shader, source);
+    return shaderSource.call(this, shader, source);
+  };
+  gl.attachShader = function(program, shader) {
+    const pair = attached.get(program) || {};
+    pair[kinds.get(shader) === this.VERTEX_SHADER ? 'vertex' : 'fragment'] = text.get(shader);
+    attached.set(program, pair);
+    return attachShader.call(this, program, shader);
+  };
+  gl.linkProgram = function(program) {
+    const pair = attached.get(program);
+    pair.recipe = window.__nextRecipe;
+    window.__programSources.push(pair);
+    return linkProgram.call(this, program);
+  };
+}
+
+async function flightCensus() {
+  const openings = STILLS.filter(s => ['foundry-r1-t100', 'helios-harbour-dock'].includes(s.id));
+  const bake = !!argv.bake;
+  const output = join(ROOT, 'src/render/flightPrograms.generated.js');
+  const capture = familySource => runAll(openings, {
+    census: true, preset: 'balanced', recipes: bake, familySource,
+  });
+  const { flightCollectionSource } = await import('./flight-programs.mjs');
+  let results = await capture();
+  if (bake) {
+    for (const { still, error, recipes } of results) if (error || !recipes?.length) throw Error(still.id + ': ' + error);
+    const families = flightCollectionSource(results.flatMap(r => r.recipes));
+    // Regroup only when a hook changed. Serve the candidate to the stills
+    // in memory, keeping the previous collection valid until the new one links.
+    const groups = text => text.slice(text.indexOf('export const effects'));
+    if (groups(families) !== groups(readFileSync(output, 'utf8').replace(/\r\n/g, '\n'))) {
+      results = await capture(families);
+    }
+  }
+  const bindings = {
+    inputs: results.flatMap(r => r.recipes), programs: [...new Map(results.flatMap(r => r.sources?.map(s => [
+      createHash('sha256').update(JSON.stringify([s.vertex, s.fragment])).digest('hex'), s.recipe,
+    ]) || [])).entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, p]) => p),
+  };
+  const union = new Set();
+  for (const { still, error, sources, settle, png } of results) {
+    if (error || !settle?.settled || !sources?.length) throw new Error(still.id + ': ' + (error || 'incomplete opening'));
+    const pairs = new Set();
+    for (const { vertex, fragment, bound } of sources) {
+      if (!bound) continue;
+      if (!vertex || !fragment) throw new Error('missing shader source');
+      const pair = JSON.stringify([vertex, fragment]);
+      pairs.add(pair);
+      union.add(pair);
+    }
+    if (argv.out) {
+      mkdirSync(argv.out, { recursive: true });
+      writeFileSync(join(argv.out, still.id + '.png'), png);
+    }
+    console.log(still.id, 'links', sources.length, 'programs', pairs.size);
+  }
+  const errors = results.flatMap(r => r.gpuErrors);
+  if (errors.length) throw new Error(errors.join('\n'));
+  if (!union.size) throw new Error('No live material binding was recorded');
+  if (bake) writeFileSync(output, flightCollectionSource(bindings.inputs, bindings.programs));
+  const sorted = [...union].sort().join('\n') + '\n';
+  if (argv.sources) writeFileSync(argv.sources, sorted);
+  console.log('Opening programs', union.size, 'sha256', createHash('sha256').update(sorted).digest('hex'));
+}
+
 async function main() {
+  if (command === 'programs') return flightCensus();
   mkdirSync(WORK, { recursive: true }); mkdirSync(STILL_DIR, { recursive: true });
   if (command === 'gpu') return runGpuBench();
   const ids = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : (command === 'show' && rest[0] && rest[0] !== 'all' && !rest[0].startsWith('--') ? new Set([rest[0]]) : null);
@@ -562,5 +675,5 @@ async function main() {
 }
 if (command === 'check' && process.exitCode) { /* set above */ }
 if (command === 'scan') { await scan(rest[0], Number(argv.step) || 100); process.exit(0); }
-if (['record', 'check', 'show', 'compare', 'time', 'gpu'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
-console.log('usage: world-stills.mjs record|check|show|time|gpu');
+if (['record', 'check', 'show', 'compare', 'time', 'gpu', 'programs'].includes(command)) { await main(); process.exit(process.exitCode || 0); }
+console.log('usage: world-stills.mjs record|check|show|time|gpu|programs');
