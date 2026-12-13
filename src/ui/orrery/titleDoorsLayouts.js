@@ -76,11 +76,12 @@ const hullEdge = (above) => {
 const STAGE_FOOT = 'clamp(72px, 12vh, 104px)';
 const HEAD_CLEAR = `calc(${GUTTER} + clamp(25px, 2.98vw, 58px) + 84px)`;
 /* The stage column is two doors wide, held left of the hull's edge at the height of the Adventure door's name
-   (96px over the wall's foot); the Adventure line wraps before it reaches the edge at its own lowest row (24px
-   over the foot; 2px in a short window, where the line is one row and the status is gone). Its left edge is
-   the second door's: the gutter, half the stage and half the 12px gap. It never narrows past two rows of its
-   words (22ch): on a window squarer than 4:3 the halo below carries its end over the hull rather than cut it. */
-const STAGE_W = `min(980px, max(54vw, 560px), calc(100vw - 2 * ${GUTTER}), calc(${hullEdge(96)} - ${GUTTER}))`;
+   (96px over the wall's foot), but never under the 560px two doors need to stand: a window squarer than 4:3,
+   or a browser snapped to half a screen, keeps whole doors and lets the halo carry the words. The Adventure
+   line wraps before it reaches the edge at its own lowest row (24px over the foot; 2px in a short window,
+   where the line is one row and the status is gone). Its left edge is the second door's: the gutter, half the
+   stage and half the 12px gap. It never narrows past two rows of its words (22ch), for the same reason. */
+const STAGE_W = `min(980px, max(54vw, 560px), calc(100vw - 2 * ${GUTTER}), max(560px, calc(${hullEdge(96)} - ${GUTTER})))`;
 const adventureLine = (above) => `max(22ch, min(40ch, calc(${hullEdge(above)} - ${GUTTER} - ${STAGE_W} / 2 - 6px)))`;
 /* On a window squarer than 4:3 the hull rises into the door words' corner even so: a tight dark halo under the
    ink drop keeps every word readable on lit metal without a box behind it. */
@@ -91,7 +92,11 @@ const DOOR = `${DOOR_LI} > button.of-door`;
 const ROW_LI = `${LIST} > li:not(.of-title-door)`;
 const ROW_BTN = `${ROW_LI} > button`;
 const LAB = `${T} .of-title-actions > ul.of-title-aside`;
-const LIFT = `${T}:not(.orr-title--phone) .of-title-actions > ul.dp-lit:not(.of-title-aside) > li.of-title-door`;
+/* the desk title: the doors side by side in one row (the phone sheet and the mobile kit stack them, and their
+   own layouts seat them) */
+const DESK = 'html:not([data-sf-mobile="1"]) body #screens .of-title.orr-title--doors:not(.orr-title--phone) .of-title-actions > ul.dp-lit:not(.of-title-aside)';
+const LIFT = `${DESK} > li.of-title-door`;
+const ADVENTURE_LINE = `${DESK} > li.is-adventure > button.of-door > .of-door__line`;
 
 export const TITLE_DOORS_LAYOUT_CSS = `
 body .sf-confirm__keys--choices { display:flex; flex-direction:column; align-items:stretch; }
@@ -242,7 +247,7 @@ ${DOOR} > .of-door__line {
   text-wrap:pretty;
   font:400 clamp(13px, 1.8vh, 15px)/1.45 ${READ} !important; letter-spacing:0 !important; text-transform:none !important;
   color:rgb(${BONE} / .72) !important; opacity:1 !important; text-shadow:${DOOR_INK} !important; }
-${LIST} > li.is-adventure > button.of-door > .of-door__line { max-width:${adventureLine(24)}; }
+${ADVENTURE_LINE} { max-width:${adventureLine(24)}; }
 /* what the door knows about you: Swarm's best round, the bank on a save. Its row is always there so the
    door never changes height when it fills in. */
 ${DOOR} > .of-door__status { order:4; display:block; min-height:16px; margin-top:6px; font:600 12px/16px ${READ}; letter-spacing:.02em; color:${GOLD}; }
@@ -331,7 +336,7 @@ ${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${
   ${DOOR} { height:clamp(230px, min(46vh, calc(${WALL_FOOT} - ${HEAD_CLEAR})), 280px) !important; }
   ${DOOR} > .of-door__art { margin-bottom:10px; }
   ${DOOR} > .of-door__line { font-size:13px !important; min-height:0; -webkit-line-clamp:1; }
-  ${LIST} > li.is-adventure > button.of-door > .of-door__line { max-width:${adventureLine(2)}; }
+  ${ADVENTURE_LINE} { max-width:${adventureLine(2)}; }
   ${DOOR} > .of-door__status { display:none; }
 }
 /* a narrow screen: the doors stack under the name, full width, then the row */
@@ -339,7 +344,7 @@ ${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${
   ${T} .of-title-actions { position:relative !important; left:auto !important; bottom:auto !important; width:100% !important; margin:24px 0 0 !important; }
   ${LIST} > li.of-title-door { flex:1 1 100% !important; }
   ${LIFT} { margin-bottom:0 !important; }
-  ${LIST} > li.is-adventure > button.of-door > .of-door__line { max-width:40ch; }
+  ${ADVENTURE_LINE} { max-width:40ch; }
   ${DOOR} { height:auto !important; min-height:0 !important; padding:0 0 14px !important; justify-content:flex-start !important; }
   ${DOOR} > .of-door__art { flex:0 0 132px; height:132px; margin-bottom:10px; }
   ${DOOR} > .of-door__status { display:none; }
