@@ -232,6 +232,10 @@
   .sf-hudpanel { background:none; border:none; }
   .sf-target { width:100%; display:flex; flex-direction:column; gap:5px; text-align:right; contain:layout paint style; padding:2px 0; }
   .sf-target__head { display:flex; align-items:baseline; justify-content:flex-end; gap:8px; }
+  #hud .sf-target.sf-target--lost { cursor:default; pointer-events:none; }
+  #hud .sf-target.sf-target--lost > :not(.sf-target__head),
+  #hud .sf-target.sf-target--lost .sf-target__faction { display:none !important; }
+  #hud .sf-target.sf-target--lost .sf-target__name { color:var(--dp-hand-hot,#ffcd78); }
   /* The target's name is a primary label: it wraps to a second line in the card rather than
      ellipsising ("Relief-Freighter Choir-Tender" never fit the 232 px dock). */
   .sf-target__name { font-family:var(--hud-data); font-size:var(--dp-fs-data); color:var(--hud-paper); white-space:normal; overflow-wrap:break-word; overflow:hidden; }

@@ -129,6 +129,7 @@
         vendored file, and no fallback family has a width floor below 75. ── */
   --dp-face-etch:"Archivo", "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
   --dp-face-display:"Archivo", "Bricolage Grotesque", system-ui, sans-serif;
+  --dp-face-stencil:"SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif;
   --dp-face-read:"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* The scale, px at 1920. 14 px is the floor for every step (check-type-floor holds the flight HUD to it): a small
@@ -3408,13 +3409,6 @@ html body #screens > :not(.sx-observatory):not(.of-title):not([data-screen="dril
 @media(forced-colors:active) {
   .race-map polyline,.race-map circle { stroke:CanvasText; }
   .race-map rect,.race-map path { fill:CanvasText; }
-}
-
-.sf-gyre-pill::before {
-  content:""; display:block; flex:0 0 24px; width:24px; height:24px;
-  background:currentColor;
-  -webkit-mask:url("/assets/ui/arsenal/power_gyre.svg") center / contain no-repeat;
-  mask:url("/assets/ui/arsenal/power_gyre.svg") center / contain no-repeat;
 }
 
 
