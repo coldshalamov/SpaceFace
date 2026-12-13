@@ -44,7 +44,7 @@
 // part of the newest slot. Credit limits messages, never simulation steps.
 
 export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
-export const RENDER_TABLE_VERSION = 6;
+export const RENDER_TABLE_VERSION = 7;
 export const RENDER_TABLE_SLOTS = 8;
 export const RENDER_TABLE_DEFAULT_CAPACITY = 4096;
 export const RENDER_ROW_STRIDE = 49;
@@ -166,7 +166,10 @@ const H_PUBLISHED = 12;
 const H_INPUT = 13;
 const H_GENERATION = 14;
 const H_WAKE = 15;
-const HEADER_INTS = 16;
+// Main is the sole writer of demand. The wake sequence protects the step,
+// input fence, generation and two timing values as a single publication.
+const H_TIMING = 16;
+const HEADER_INTS = H_TIMING + 4;
 export const RENDER_HEADER_BYTES = HEADER_INTS * 4;
 const HEADER_BYTES = RENDER_HEADER_BYTES;
 // Float64 slot header cells.
@@ -270,6 +273,7 @@ function bindTable(descriptorOrBuffer) {
   return {
     buffer,
     header,
+    timing: new Float64Array(buffer, H_TIMING * 4, 2),
     slots: new Float64Array(buffer, HEADER_BYTES),
     capacity,
     slotCount,
@@ -699,6 +703,11 @@ export function createRenderTableWriter(descriptor, options = {}) {
       out.targetTick = Atomics.load(header, H_TARGET);
       out.commandSequence = Atomics.load(header, H_INPUT);
       out.generation = Atomics.load(header, H_GENERATION);
+      out.sentAtMs = table.timing[0];
+      out.frameGapMs = table.timing[1];
+      // If the reader overlapped a write, park against the old value. A
+      // completed write makes waitAsync return immediately without spinning.
+      if ((wake & 1) || Atomics.load(header, H_WAKE) !== wake) out.generation = -1;
       return wake;
     },
     waitForDemand(wake) {
@@ -1193,11 +1202,13 @@ export function createRenderTableReader(descriptor, options = {}) {
   return {
     latest, acceptTransfer,
     completedSteps: () => Atomics.load(header, H_PUBLISHED),
-    requestSteps(targetTick, commandSequence, generation) {
-      if (Atomics.load(header, H_TARGET) === targetTick && Atomics.load(header, H_GENERATION) === generation) return;
+    requestSteps(targetTick, commandSequence, generation, sentAtMs = 0, frameGapMs = 0) {
+      Atomics.add(header, H_WAKE, 1);
       Atomics.store(header, H_GENERATION, generation);
       Atomics.store(header, H_INPUT, commandSequence);
       Atomics.store(header, H_TARGET, targetTick);
+      table.timing[0] = sentAtMs;
+      table.timing[1] = frameGapMs;
       Atomics.add(header, H_WAKE, 1);
       if (descriptor.shared) Atomics.notify(header, H_WAKE, 1);
     },

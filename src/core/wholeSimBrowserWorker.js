@@ -224,6 +224,7 @@ function configureLeanTransport(msg, result = null) {
   return {
     enabled: !!lean.publisher, ringMode: lean.ringMode, renderTable: renderTableWriter !== null,
     renderRoster: renderTableWriter !== null, transferRoster,
+    sharedFrameWake: !!renderTableWriter && msg.renderTable?.shared === true && typeof Atomics.waitAsync === 'function',
     initError: lean.initError, tableError: lean.tableError,
   };
 }
@@ -875,6 +876,26 @@ function localWallNowMs() {
     ? performance.timeOrigin + performance.now() : Date.now();
 }
 
+function noteFrameHeartbeat(now, sentAtMs, frameGapMs) {
+  const stamped = sentAtMs > 0;
+  localClock.lastHeartbeatAtMs = now;
+  if (stamped && sentAtMs > localClock.lastHeartbeatSentAtMs) {
+    const lastSentAt = localClock.lastHeartbeatSentAtMs;
+    const gap = lastSentAt > 0 ? (frameGapMs ?? sentAtMs - lastSentAt) : 0;
+    localClock.lastHeartbeatSentAtMs = sentAtMs;
+    localClock.lastHeartbeatProductionGapMs = gap;
+    localClock.lastHeartbeatProcessingLagMs = Math.max(0, localWallNowMs() - sentAtMs);
+    if (localClock.active && localClock.scale > 0 && gap > LOCAL_PRESENTATION_GAP_MS) {
+      localClock.heartbeatSilences++;
+      localClock.heartbeatSilenceMs += gap - LOCAL_PRESENTATION_GAP_MS;
+    }
+  } else if (!stamped) {
+    localClock.lastHeartbeatSentAtMs = 0;
+    localClock.lastHeartbeatProductionGapMs = 0;
+    localClock.lastHeartbeatProcessingLagMs = 0;
+  }
+}
+
 function localHeartbeatAgeMs(nowMsValue, wallNowMsValue) {
   if (localClock.lastHeartbeatSentAtMs > 0) {
     return Math.max(0, wallNowMsValue - localClock.lastHeartbeatSentAtMs);
@@ -1308,15 +1329,24 @@ function postLocalClockWake(wake) {
 // An atomic wake can overtake a posted input message. Recheck the matching
 // command watermark on the serialized directive chain before spending a tick.
 function scheduleFrameDemand() {
-  if (localClock.tickQueued || waitingForFrame || frameDemand.blocked) return;
+  if (localClock.tickQueued || waitingForFrame) return;
+  // If the physics world could not advance, require a later frame even at
+  // the same target. Transfer hosts use the posted heartbeat to unblock.
+  if (frameDemand.blocked && transferRoster) return;
   const wake = transferRoster ? null : renderTableWriter?.readDemand(frameDemand);
-  if (frameDemand.generation !== localClock.generation || frameDemand.targetTick <= localClock.stepCount) {
+  if (frameDemand.generation !== localClock.generation || frameDemand.targetTick <= localClock.stepCount
+      || (frameDemand.blocked && frameDemand.wake === wake)) {
     const parked = renderTableWriter?.waitForDemand(wake);
     if (parked) {
       waitingForFrame = true;
       parked.then(() => { waitingForFrame = false; scheduleLocalClock(); });
     }
     return;
+  }
+  frameDemand.blocked = false;
+  frameDemand.wake = wake;
+  if (frameDemand.sentAtMs > localClock.lastHeartbeatSentAtMs) {
+    noteFrameHeartbeat(localNowMs(), frameDemand.sentAtMs, frameDemand.frameGapMs);
   }
   if (frameDemand.commandSequence > Math.max(localClock.pendingCommandSequence, localClock.appliedCommandSequence)) return;
   const generation = localClock.generation;
@@ -1696,22 +1726,7 @@ self.onmessage = (event) => {
     const sentAtMs = Number(msg.sentAtMs);
     const stamped = Number.isFinite(sentAtMs) && sentAtMs > 0
       && msg.clockKind === localHeartbeatClockKind();
-    localClock.lastHeartbeatAtMs = now;
-    if (stamped && sentAtMs > localClock.lastHeartbeatSentAtMs) {
-      const lastSentAt = localClock.lastHeartbeatSentAtMs;
-      const gap = lastSentAt > 0 ? sentAtMs - lastSentAt : 0;
-      localClock.lastHeartbeatSentAtMs = sentAtMs;
-      localClock.lastHeartbeatProductionGapMs = gap;
-      localClock.lastHeartbeatProcessingLagMs = Math.max(0, localWallNowMs() - sentAtMs);
-      if (localClock.active && localClock.scale > 0 && gap > LOCAL_PRESENTATION_GAP_MS) {
-        localClock.heartbeatSilences++;
-        localClock.heartbeatSilenceMs += gap - LOCAL_PRESENTATION_GAP_MS;
-      }
-    } else if (!stamped) {
-      localClock.lastHeartbeatSentAtMs = 0;
-      localClock.lastHeartbeatProductionGapMs = 0;
-      localClock.lastHeartbeatProcessingLagMs = 0;
-    }
+    noteFrameHeartbeat(now, stamped ? sentAtMs : 0);
     // A heartbeat can prompt an overdue wake, but its absence never gates the
     // worker's own task/timer path or changes its anchor and accumulated time.
     if (localClock.wake && now - localClock.wake.dueAtMs >= LOCAL_TIMER_MS) {

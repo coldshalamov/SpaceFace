@@ -1167,6 +1167,7 @@ export function createSimLaneRuntime({
   let transferRoster = false;
   const renderTableOut = {};
   let rosterFromTable = false;
+  let sharedFrameWake = false;
   // On only when the worker really writes the table (ready says renderTable:true); else the packet feeds.
   let renderTableFed = false;
   let renderTableFloor = { epoch: 0, publish: -1 };
@@ -1656,6 +1657,8 @@ export function createSimLaneRuntime({
         transferRoster = msg.leanTransport?.transferRoster === true;
         if (transferRoster) renderTableReader = createRenderTableReader(null, { transfer: true });
         rosterFromTable = renderTableReader !== null && msg.leanTransport?.renderRoster === true;
+        sharedFrameWake = rosterFromTable && !transferRoster && renderTableDescriptor?.shared === true
+          && msg.leanTransport?.sharedFrameWake === true;
         poseFeed.tableReader = rosterFromTable ? renderTableReader : null;
         combatDrawEnabled = msg.combatDrawPackets === COMBAT_DRAW_PACKET_SCHEMA;
         if (combatDrawEnabled) {
@@ -3356,7 +3359,8 @@ export function createSimLaneRuntime({
       lastHeartbeatFrameAt = frameAt;
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
-      const beat = { kind: 'laneHeartbeat', sentAtMs: wallNowMs(), clockKind: heartbeatClockKind() };
+      const sentAtMs = wallNowMs();
+    let beat;
       if (workerClockRequested && displayClock) {
         // Publish demand after this frame's control flush. The worker must not
         // spend it until the matching input sequence is on its directive chain.
@@ -3379,14 +3383,19 @@ export function createSimLaneRuntime({
         }
         poseFeed.displayTimeS = poseFeed.active && state.mode === 'flight' && scale > 0
           ? displayClock.timeOf(poseFeed.snapshot) : NaN;
-        if (rosterFromTable && !transferRoster) renderTableReader.requestSteps(target, workerClockCommandSequence, workerClockGeneration);
-        if (!rosterFromTable || transferRoster || typeof Atomics.waitAsync !== 'function') {
-          beat.targetTick = target;
-          beat.generation = workerClockGeneration;
-          beat.commandSequence = workerClockCommandSequence;
-        }
+        if (rosterFromTable && !transferRoster) {
+        renderTableReader.requestSteps(target, workerClockCommandSequence, workerClockGeneration, sentAtMs, frameGap);
+        if (sharedFrameWake && sampleId == null) return;
       }
-      if (sampleId != null) beat.motionSampleId = sampleId;
+      if (!sharedFrameWake) beat = {
+        targetTick: target, generation: workerClockGeneration, commandSequence: workerClockCommandSequence,
+      };
+    }
+    beat ??= {};
+    beat.kind = 'laneHeartbeat';
+    beat.sentAtMs = sentAtMs;
+    beat.clockKind = heartbeatClockKind();
+    if (sampleId != null) beat.motionSampleId = sampleId;
       try {
         channel.post(beat);
         if (sampleId != null) episode.sampleRequested = true;

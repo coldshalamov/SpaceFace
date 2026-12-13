@@ -422,7 +422,8 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
   try {
     const ready = await worker.init({ renderTable: table, eventRing: ring });
     assert.deepStrictEqual(ready.leanTransport, { enabled: true, ringMode: 'ring', renderTable: true,
-      renderRoster: true, transferRoster: false, initError: null, tableError: null });
+      renderRoster: true, transferRoster: false, sharedFrameWake: typeof Atomics.waitAsync === 'function',
+      initError: null, tableError: null });
     await runScript(worker);
     assert.equal(worker.ticks().length, 0, 'lean never posts a tick reply');
     assert.equal(worker.taps.length, 7, 'one fan-out per turn');
@@ -484,6 +485,19 @@ test('lean publishes table + ring + durable channel: the ring equals what the re
       'resume after a hidden interval steps again, at most four steps per wake');
     worker.send({ kind: 'clockControl', active: false, timeScale: 0, lifecycleGeneration: 0, generation: 4 });
     await sleep(150);
+    // Clock control starts the same worker in the desktop display-driven mode.
+    // Only the shared table may wake it now, including a repeated target after a pause.
+    if (ready.leanTransport.sharedFrameWake) {
+      const completed = reader.completedSteps();
+      worker.send({ kind: 'clockControl', active: true, timeScale: 1, lifecycleGeneration: 0,
+        generation: 5, targetTick: completed });
+      reader.requestSteps(completed + 1, 0, 5, Date.now(), 16);
+      await waitFor(() => reader.completedSteps() === completed + 1, 5000);
+      reader.requestSteps(completed + 3, 0, 5, Date.now(), 32);
+      await waitFor(() => reader.completedSteps() === completed + 3, 5000);
+      worker.send({ kind: 'clockControl', active: false, timeScale: 0, lifecycleGeneration: 0, generation: 6 });
+      await waitFor(() => worker.taps.at(-1).stateTick === reader.latest().slot.tick, 5000);
+    }
     const freeTurns = worker.taps.slice(7);
     assert.ok(freeTurns.length > 0);
     assert.ok(freeTurns.every((reply) => reply.stepsExecuted <= 4), 'at most four catch-up steps per wake');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
 import { DisplayClock } from '../src/core/clock.js';
-import { createRenderTable, createRenderTableReader } from '../src/core/renderTable.js';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { displayFixture } from './helpers/displaySample.mjs';
 
 for (const hz of [60, 144, 30]) {
@@ -37,6 +37,24 @@ test('frame-clock: a 200 ms stall stops at committed history, hidden wall time i
   assert.equal(fence.presentedTimeS, 1.02);
 });
 
+test('a repeated target carries fresh input and wakes a worker blocked on physics activation', async () => {
+  const table = createRenderTable({ capacity: 1, shared: true });
+  const reader = createRenderTableReader(table);
+  const writer = createRenderTableWriter(table);
+  const demand = {};
+  reader.requestSteps(17, 4, 1, 123.5, 7.5);
+  const wake = writer.readDemand(demand);
+  const waiting = writer.waitForDemand(wake);
+  reader.requestSteps(17, 5, 1, 142.75, 19.25);
+  await waiting;
+  assert.notEqual(writer.readDemand(demand), wake);
+  assert.deepEqual(demand, { targetTick: 17, commandSequence: 5, generation: 1, sentAtMs: 142.75, frameGapMs: 19.25 });
+  reader.requestSteps(17, 0, 2);
+  writer.readDemand(demand);
+  assert.equal(demand.generation, 2);
+  assert.equal(demand.commandSequence, 0);
+});
+
 // Simulate five seconds at 25 ms per worker tick without making the suite sleep.
 test('frame-clock: a slow worker takes bounded demand through the shared header', async t => {
   const table = createRenderTable({ capacity: 1, shared: true });
@@ -61,14 +79,16 @@ test('frame-clock: a slow worker takes bounded demand through the shared header'
     const done = reader.completedSteps();
     const target = clock.advance(1 / 60, 1, done);
     assert.ok(target - done <= 3 && clock.presentedTick <= done);
-    reader.requestSteps(target, frame, 1);
+    reader.requestSteps(target, frame, 1, 100000 + frame * 16, 16);
     if (frame * 1000 / 60 < at) continue;
     const sample = once(worker, 'message');
     worker.postMessage(at);
     const [demand] = await sample;
     assert.equal(demand.targetTick, target);
     assert.equal(demand.generation, 1);
-    assert.ok(demand.commandSequence <= frame);
+    assert.equal(demand.commandSequence, frame);
+    assert.equal(demand.sentAtMs, 100000 + frame * 16);
+    assert.equal(demand.frameGapMs, 16);
     at += 25;
   }
   assert.equal(reader.completedSteps(), 200);
