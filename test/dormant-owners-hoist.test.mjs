@@ -84,6 +84,27 @@ test('Swarm sleeps both owners on closed ticks and wakes vael while a Vael hull 
   } finally { f.sim.dispose(); }
 });
 
+test('Swarm notices live changes of flag, marked cargo and outstanding mass after death', () => {
+  const f = boot();
+  try {
+    const vael = f.sys('vaelLiens');
+    const ready = () => vael.hasWork(f.state);
+    const ship = body(f.sim, {}, 300, 'ship', { factionId: 'faction_free' });
+    assert.equal(ready(), false);
+    ship.factionId = 'faction_vael';
+    assert.equal(ready(), true);
+    ship.factionId = 'faction_free';
+    assert.equal(ready(), false);
+    const crate = body(f.sim, { vaelDebtor: true });
+    assert.equal(ready(), true);
+    crate.alive = false;
+    assert.equal(ready(), false);
+    const corpse = body(f.sim, { lienMass: 12 });
+    corpse.alive = false;
+    assert.equal(ready(), true);
+  } finally { f.sim.dispose(); }
+});
+
 test('an open obligation keeps an owner awake, and Adventure never sleeps', () => {
   const f = boot();
   try {

@@ -389,18 +389,20 @@ export function vaelContractJobActive(state, v = ensureVaelState(state)) {
 }
 
 // ── Query tag (lean sim C3) ───────────────────────────────────────────────────
-// The lien passes used to walk the whole entity list every step. They now read one tag lane
-// (entityList order, live members) holding the loosest presence test — an anchor, a tender, or
-// a hull carrying clamped tonnes — and keep every exact comparison at the read site.
-// Writers: lienAnchor and overrideTender are stamped only in this file's spawn literals;
-// data.lienMass is written only by this file, which re-tags the hull after every write.
-// Override Heads read lineHeads' holder lane. The census (_scan), the debtor witness and the
-// dormant-arena gate stay list walks: they select on factionId, which dozens of systems rewrite
-// after spawn, so no tag over it could stay true.
-export const VAEL_TAG = registerEntityTag('vaelLien', (e) => {
+// Hull allegiance can change in place during control transfers and disguises.
+// Read that from the ship lane. Other signatures enter on spawn, fitting, or
+// the existing lien writer. The census still needs scene order across both.
+function vaelSignature(e) {
   const d = e.data;
-  return !!(d && (d.lienAnchor === true || d.overrideTender === true || Number(d.lienMass) > 0));
-});
+  return (e.type !== 'ship' && e.type !== 'drone' && e.factionId === FACTION_ID)
+    || !!(d && (d.lienAnchor === true || d.overrideTender === true || Number(d.lienMass) > 0
+      || d.lineHeadId === VAEL_OVERRIDE_HEAD.id || d.vaelPatrol === true
+      || d.vaelWritTender === true || d.vaelLance === true || d.vaelDebtor === true));
+}
+export const VAEL_TAG = registerEntityTag('vaelLien', vaelSignature);
+const liveVaelHull = e => e && e.alive !== false && e.factionId === FACTION_ID;
+const owesWork = e => e && (Number(e.data?.lienMass) > 0 || liveVaelHull(e)
+  || (e.alive !== false && vaelSignature(e)));
 const anchorForRows = [];
 const tenderRows = [];
 const anchorRows = [];
@@ -1869,6 +1871,7 @@ export const vaelLiens = {
         row.state = 'skipped';
         row.settledAt = num(state.simTime);
         e.data.vaelDebtor = false;
+        syncEntityTags(state, e);
         this.bus.emit('vael:debtorSkipped', { debtorId: row.id, name: row.name, tick: state.tick });
         continue;
       }
@@ -2135,7 +2138,7 @@ export const vaelLiens = {
   },
 
   /**
-   * O(1) owed-work test for the stepper's idle skip (manifest SYSTEM_IDLE). False only in a
+   * Ledger and indexed presence test for the stepper's idle skip (manifest SYSTEM_IDLE). False only in a
    * Swarm arena whose ledger holds no open obligation and no Vael-marked body lives; every
    * other mode, and any open row, lien, wind-up, visit or marked hull, answers true. Reads the
    * live ledger raw: the book is normalized at init, on save:loaded and by every writer, so a
@@ -2152,12 +2155,14 @@ export const vaelLiens = {
       if (isObj(b) && (b.clauses || b.stains || b.settledCr)) return true;
       if (_keyed(v.liens) || _keyed(v.telegraphs) || _keyed(v.writTelegraphs) || _keyed(v.visits)) return true;
     }
-    return state.entityList.some((e) => e && (Number(e.data?.lienMass) > 0
-      || (e.alive !== false && (e.factionId === FACTION_ID
-        || e.data?.lineHeadId === VAEL_OVERRIDE_HEAD.id || e.data?.overrideTender === true
-        || e.data?.lienAnchor === true || e.data?.vaelPatrol === true
-        || e.data?.vaelWritTender === true || e.data?.vaelLance === true
-        || e.data?.vaelDebtor === true))));
+    const index = entityIndexFresh(state) && state.entityIndex;
+    const marked = index && index.byTag.get(VAEL_TAG);
+    if (!marked || !index.shipLike) return state.entityList.some(owesWork);
+    if (index.shipLike.some(liveVaelHull)) return true;
+    for (const e of marked) if (owesWork(e)) return true;
+    // A lane rebuild can drop a clamped corpse before its mass is released.
+    return this._lienHoldersState === state && this._lienHolders.size > 0
+      && this._lienMassBodies(state, sweepRows).length > 0;
   },
 
   update(dt, state, scans) {
