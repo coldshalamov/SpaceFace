@@ -3,6 +3,7 @@
 //
 // Massline UVP: when combat reports status_tumbling or drive-disabled, bank/pitch are driven by
 // pure tumble body language (multi-axis thrash) instead of thrust lean. Physics is not written here.
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import {
   readControlLossPresentation,
   readTumbleRecoveryPresentation,
@@ -175,7 +176,7 @@ const TUMBLE_IDLE_OPTS = {
 // ready flag. Callers keep their per-entity type predicate in both modes.
 export function shipPitchCandidates(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.shipLike)) {
+  if (entityIndexMarked(index) && Array.isArray(index.shipLike)) {
     return index.shipLike;
   }
   return state && Array.isArray(state.entityList) ? state.entityList : [];

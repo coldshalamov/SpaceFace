@@ -13,6 +13,7 @@
 import { createForceTapeRecorder } from '../sim/forceTape.js';
 import { projectileStore } from '../core/projectileFlight.js';
 import { queryStepRadius } from '../core/spatialQuery.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 export const KILL_REPLAY_S = 5;
 export const KILL_REPLAY_DT = 1 / 60;
@@ -102,7 +103,7 @@ function nearestOther(state, player) {
     if (d < bestD) { best = ent; bestD = d; }
   };
   const index = state.entityIndex;
-  const indexed = index && index.__spacefaceEntityIndexV1 && index.ready === true
+  const indexed = entityIndexMarked(index) && index.ready === true
     && Array.isArray(index.ships);
   if (indexed) {
     for (let i = 0; i < index.ships.length; i += 1) consider(index.ships[i]);

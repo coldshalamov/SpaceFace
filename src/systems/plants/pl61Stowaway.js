@@ -3,6 +3,7 @@
 // Invariants: deterministic (state.simTime); spawns through helpers.spawnEntity; dislodging is
 // a bounded impulse through the ordinary physics seam — never a hull write.
 
+import { entityIndexVersion } from '../../core/entityIndexRead.js';
 import {
   entityQueryVerifyEnabled, queryTagged, queryVersion, registerEntityTag, tagVersionKey,
 } from '../../core/entityQuery.js';
@@ -217,8 +218,7 @@ export const pl61Stowaway = {
     // Adopt at most one freight container per string, capped at maxLiveStowaways. Scan only when
     // entityIndex membership changed since the last scan, and then only if the scan could differ
     // from the last settled one (see _scanLatched).
-    const indexVersion = state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1
-      ? state.entityIndex.version : -1;
+    const indexVersion = entityIndexVersion(state) ?? -1;
     const shouldScan = this._liveWasps.size < PL61_TUNING.maxLiveStowaways
       && (indexVersion < 0 || indexVersion !== this._lastIndexVersion);
     if (shouldScan && typeof this.helpers?.spawnEntity === 'function') {

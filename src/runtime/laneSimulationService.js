@@ -3,6 +3,7 @@
 // projects the compatibility read model. Recorded directives may use tick()
 // to call those operations in order. The adapter serializes world transitions.
 
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { SIM_DT } from '../core/sim.js';
 import { entityNeedsExactAudio } from '../audio/audioActiveSet.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -1010,9 +1011,7 @@ function entityInfoBlock(state, entityId, host) {
 // small side channel separately so they never enter the world-mesh collect.
 function collectWeaponVfxProjectiles(state) {
   const out = [];
-  const index = state.entityIndex;
-  const projectiles = index?.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.projectiles)
-    ? index.projectiles : state.entityList || [];
+  const projectiles = entityIndexLane(state, 'projectiles') || state.entityList || [];
   for (const e of projectiles) {
     if (!e || !Number.isSafeInteger(e.id) || e.alive === false || e.type !== 'projectile'
       || !projectileSkipsVisualFactoryMesh(e)) continue;

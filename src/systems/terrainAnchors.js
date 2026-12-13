@@ -24,6 +24,7 @@ import { Masks } from '../core/entity.js';
 import { bumpCollidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
 import { swarmPlacementIsClear } from './swarmSafety.js';
 import { markFieldRockAtRest, findClearSpawnPoint } from './spawnClearance.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 import {
   PALLAS_REEF_MINES,
   PALLAS_REEF_MINE_BODY,
@@ -101,7 +102,7 @@ function seatClearOfStartingCrate(state, anchor, crate, dx, dz, radius, openingL
 
 function visitSolidAnchorCandidates(state, fn) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true) {
+  if (entityIndexReady(state)) {
     for (let b = 0; b < SOLID_INDEX_BUCKETS.length; b++) {
       const list = index[SOLID_INDEX_BUCKETS[b]];
       if (!list) continue;

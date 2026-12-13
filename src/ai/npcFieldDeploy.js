@@ -4,6 +4,7 @@
 // This module never writes physics, HP, or a second field kernel.
 
 import { FIELD_DEFS } from '../data/fields.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 export const CIVILIAN_CLEARING_TUNING = Object.freeze({
   radius: 120,
@@ -64,7 +65,7 @@ export function npcFieldRole(entity) {
 
 function looseMassLists(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1) {
+  if (entityIndexMarked(index)) {
     return [index.pickups, index.wrecks, index.payloads];
   }
   return [state && state.entityList];

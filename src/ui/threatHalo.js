@@ -1,3 +1,4 @@
+import { entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell } from '../runtime/requiredCombatOutcomes.js';
 import { publishedWardTarget, refreshWardScreenPublication } from '../ai/specialistCounterplay.js';
 import { nameThreatFromVisibleRead, specialistPlanByDoctrine, specialistPlanById } from '../ai/specialistPlans.js';
@@ -1276,7 +1277,7 @@ export function createThreatHalo(root, busOrOpts) {
     // Gate on ready: ensureEntityIndex sets the version flag with empty buckets before the first
     // reconcile, and repairEntityIndex can reset ready mid-run — scanning those empty buckets
     // would drop live hazards entityList still holds.
-    const buckets = index && index.__spacefaceEntityIndexV1 && index.ready === true
+    const buckets = entityIndexReady(state)
       ? [index.mines, index.vectorMines, index.snares, index.shipLike, index.projectiles]
       : [state && state.entityList];
     for (let b = 0; b < buckets.length; b++) {
@@ -1745,7 +1746,7 @@ export function createThreatHalo(root, busOrOpts) {
   let hostileRosterPlayer = null;
   function hostileRosterDue(player, state) {
     const index = state.entityIndex;
-    const version = index && index.__spacefaceEntityIndexV1 ? index.version : null;
+    const version = entityIndexMarked(index) ? index.version : null;
     const simT = Number.isFinite(state.simTime) ? state.simTime : 0;
     if (player !== hostileRosterPlayer || version !== hostileRosterVersion
       || simT - hostileRosterAtS >= HOSTILE_ROSTER_INTERVAL_S || simT < hostileRosterAtS) {
@@ -1775,7 +1776,7 @@ export function createThreatHalo(root, busOrOpts) {
     // The derived index is still the fail-closed publication gate the player-truth reader binds:
     // a bucket row whose live occupant has no transported generation must not appear at all,
     // even when the census walked the entity list instead of the stale bucket.
-    const indexedShips = !!(state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1
+    const indexedShips = !!(entityIndexMarked(state.entityIndex)
       && Array.isArray(state.entityIndex.ships));
 
     for (let i = 0; i < census.rows.length; i++) {
@@ -1880,7 +1881,7 @@ export function createThreatHalo(root, busOrOpts) {
   function collectMissiles(player, state, worldToScreen) {
     missileCount = 0;
     const index = state.entityIndex;
-    const projectiles = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles)
+    const projectiles = entityIndexMarked(index) && Array.isArray(index.projectiles)
       ? index.projectiles
       : (state.entityList || []);
 
@@ -2252,7 +2253,7 @@ export function createThreatHalo(root, busOrOpts) {
       // stamps do not bump the index version). Skipping it between those moments removes a
       // five-bucket entity scan from the steady overlay cadence.
       const index = state.entityIndex;
-      const version = index && index.__spacefaceEntityIndexV1 ? index.version : null;
+      const version = entityIndexMarked(index) ? index.version : null;
       const simT = Number.isFinite(state.simTime) ? state.simTime : tick / 60;
       if (version !== lastHarvestIndexVersion
         || simT - lastHarvestAtS >= HARVEST_HEARTBEAT_S

@@ -36,6 +36,7 @@ function spokenCommodity(id) {
 import { WRECK_ECOLOGY_DAY_S, isPlayerWreckMarker, playerWreckMarker } from './aftermathWrecks.js';
 import { addSalvage } from './cargo.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 import { getFarActor } from '../world/farActorTable.js';
 import { REACTOR_TOW_CLEAR_CUE } from '../presentation/combatActionCues.js';
 import { TALLY_THREE, tallyThreeBody, tallyThreeFingerprint } from '../data/tallyThree.js';
@@ -331,7 +332,7 @@ export const salvage = {
         && (!wantedSourceKey || data.salvageSourceKey === wantedSourceKey) ? entity : null;
     };
     const index = this.state && this.state.entityIndex;
-    const indexReady = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true);
+    const indexReady = entityIndexReady(this.state);
     let scanLists = indexReady
       ? [index.wrecks, index.payloads, index.fx].filter((list) => Array.isArray(list))
       : [];

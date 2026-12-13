@@ -1,5 +1,6 @@
 import { currentSolidDressingRows } from '../core/physicalObstacleQuery.js';
 import { ceresWorkfleetSlideRole } from '../data/ceresWorkfleetArticulation.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 // Segment-vs-body line-of-sight primitives shared by the PQ-146 observers. Leaf module: reads
 // entity geometry and collision proxy manifests only; no journal, physics or state writes.
@@ -167,7 +168,7 @@ function occluderBodyView(entity) {
 function occluderScanDomain(state) {
   const index = state && state.entityIndex;
   const entities = state && state.entities;
-  if (index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  if (entityIndexMarked(index) && index.ready === true
     && Array.isArray(index.collidables) && index._indexedIds instanceof Set
     && entities && entities.size === index._indexedIds.size) {
     return index.collidables;
@@ -248,7 +249,7 @@ function witnessPlanInsert(plan, rec) {
 function witnessOccluderPlan(state) {
   const index = state && state.entityIndex;
   const entities = state && state.entities;
-  const covered = !!(index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  const covered = !!(entityIndexMarked(index) && index.ready === true
     && Array.isArray(index.collidables) && index._indexedIds instanceof Set
     && entities && entities.size === index._indexedIds.size);
   const idxV = entityIndexVersion(state);

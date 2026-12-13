@@ -46,6 +46,7 @@ import { createOrchardMotorState } from '../core/anvilOrchardNative.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { beamRangeFor, isBeamTargetEligible } from './miningBeamTargetingRead.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 const MAX_TRACKED_SHIPS = 8;   // bounded per-tick work: player + the nearest 7 ships in the bands
 const MAX_AFTERMATH = 4;       // bounded presentation memory of recent plunge terminations
@@ -417,7 +418,7 @@ export const planetRuntime = {
     // than minting a second owner when save/load or sector residency already materialized it.
     let frame = null;
     const index = state.entityIndex;
-    if (index?.__spacefaceEntityIndexV1 === true && index.ready === true
+    if (entityIndexMarked(index) && index.ready === true
       && index.byWorldRecordId instanceof Map) {
       frame = index.byWorldRecordId.get(ORCHARD_GEOMETRY.worldRecordId) || null;
     }

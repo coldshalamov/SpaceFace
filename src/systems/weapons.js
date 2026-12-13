@@ -479,8 +479,8 @@ export const PLAYER_PROJECTILE_FOLD_CAP = 400;
  */
 export function foldShotIntoYoungestPlayerRow(state, ownerId, weaponId, damage, damageType) {
   if (!state || !weaponId) return null;
-  const index = state.entityIndex;
-  const lane = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.projectiles)
+  const index = entityIndexObject(state);
+  const lane = index && Array.isArray(index.projectiles)
     ? index.projectiles
     : (state.entityList || []);
   if (lane.length < PLAYER_PROJECTILE_FOLD_CAP) return null;

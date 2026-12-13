@@ -8,6 +8,7 @@ import { isPlayerWanted } from '../systems/heat.js';
 import { COMMODITIES } from '../data/commodities.js';
 import { hullEnvelopeWu, resolveCollisionProxyManifest, proxyOuterRadiusWu,
   resolveCorridorAxisWorld } from '../data/collisionProxyManifests.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 const SECTOR = 'sector_hyperion_cut', CUT = 'station_hyperion_cut';
 const NYX = 'station_nyx_march', HESPER = 'fence_hesper_quill', MEDICINE = 'cmdty_medical';
@@ -116,7 +117,7 @@ export function applyCutIntakeCourtesy(runtime, entry, entity, now) {
   if (!target || (target.id !== `dest:${CUT}` && target.targetRef !== `dest:${CUT}`)) return false;
   const index = state.entityIndex;
   // The production station index is the owner; no full world scan on a per-worker tick.
-  if (!index?.__spacefaceEntityIndexV1 || index.ready !== true || !(index.byStationId instanceof Map)) return false;
+  if (!entityIndexMarked(index) || index.ready !== true || !(index.byStationId instanceof Map)) return false;
   const station = index.byStationId.get(CUT);
   const player = state.entities.get(state.playerId);
   if (!station || station.alive === false || station.type !== 'station' || station.data?.stationId !== CUT

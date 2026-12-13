@@ -7,6 +7,7 @@ import { bombDef } from '../data/bombs.js';
 import { bombFieldEnvelope } from '../combat/bombDynamics.js';
 import { TABLE_HEARING_FAR_WU } from '../render/tabletopPolicy.js';
 import { BOMB_BLINK_CADENCE, resolveBombBlinkStep } from './massAwareSound.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 export const BOMB_FIELD_LOOP_PREFIX = 'bombField_';
 export const BOMB_STATUS_LOOP_PREFIX = 'bombStatus_';
@@ -235,10 +236,8 @@ function simNow(state) {
 }
 
 function liveBombList(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.bombs)) {
-    return index.bombs;
-  }
+  const lane = entityIndexLane(state, 'bombs');
+  if (lane) return lane;
   if (state && Array.isArray(state.entityList)) return state.entityList;
   if (state && state.entities && typeof state.entities.values === 'function') {
     return state.entities.values();
@@ -247,10 +246,8 @@ function liveBombList(state) {
 }
 
 function liveChargeList(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.charges)) {
-    return index.charges;
-  }
+  const lane = entityIndexLane(state, 'charges');
+  if (lane) return lane;
   if (state && Array.isArray(state.entityList)) return state.entityList;
   if (state && state.entities && typeof state.entities.values === 'function') {
     return state.entities.values();

@@ -7,6 +7,7 @@
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { NPC_JOB_SCHEMA } from '../systems/npcJobs.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 export const CERES_JOB_ACTION_RECEIPT_EVENT = 'traffic:jobActionReceipt';
 export const CERES_JOB_ACTION_RECEIPT_SCHEMA = 'spaceface.trafficJobActionReceipt.v1';
@@ -218,7 +219,7 @@ function uniqueExactTargetEntity(entities, contractEntry, state, seed) {
   // candidate population. A bare-map/unindexed member shrinks the keyed view — fall back to
   // the historical whole-map walk, preserving the old result for every member.
   const index = state && state.entityIndex;
-  const indexReady = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  const indexReady = entityIndexMarked(index) && index.ready === true
     && index._indexedIds instanceof Set && entities
     && entities.size === index._indexedIds.size;
   let keyed = null;

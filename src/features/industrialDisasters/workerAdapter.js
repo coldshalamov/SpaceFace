@@ -1,5 +1,6 @@
 import { laneBusEmit, laneCommandSink } from '../../core/simLaneCommands.js';
 import { SITE, SCENARIO_IDS, getScenario } from './scenarios.js';
+import { entityIndexMarked } from '../../core/entityIndexRead.js';
 
 export const INDUSTRIAL_PRESENTATION_WIRE_VERSION = 1;
 const MAX_BODIES = 12;
@@ -137,7 +138,7 @@ export function installIndustrialDisasterWorkerView({ state, bus } = {}) {
       else if (!add && at >= 0) list.splice(at, 1);
     }
     const index = state?.entityIndex;
-    if (!index?.__spacefaceEntityIndexV1 || index.ready !== true) return;
+    if (!entityIndexMarked(index) || index.ready !== true) return;
     let changed = false;
     for (const key of ['payloads', 'movables', 'damageables', 'radarContacts']) {
       const lane = index[key];

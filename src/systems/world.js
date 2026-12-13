@@ -1,3 +1,4 @@
+import { entityIndexReady } from '../core/entityIndexRead.js';
 import { isDetachedCapitalPlate } from '../combat/capitalPlatePersistence.js';
 import { reserveHitchTurn } from '../data/claimableBodies.js';
 import { starterBuoyRecordMarker } from '../missions/starterWorkday.js';
@@ -9694,7 +9695,7 @@ function aftermathOwnsMarker(state, markerId) {
 function findLiveRecordEntity(state, recordId) {
   if (!recordId || !state) return null;
   const index = state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true) {
+  if (entityIndexReady(state)) {
     // Same covered+unambiguous gate liveRecordEntityIndex applies to the whole batch: a
     // provably-unique row on a total-coverage index answers O(1); anything else keeps the
     // lane-order walk (first-match priority is part of the contract).
@@ -9728,7 +9729,7 @@ function findLiveRecordEntity(state, recordId) {
 function liveRecordEntityIndex(state) {
   const map = new Map();
   const index = state && state.entityIndex;
-  const indexReady = index && index.__spacefaceEntityIndexV1 && index.ready === true;
+  const indexReady = entityIndexReady(state);
   // Total-coverage index (W26): every live holder registers its data.worldRecordId stamp,
   // including the non-lane carriers the old lane-union existed to catch. Only the
   // bare-map residual (entities Map members the index never saw — poiSignal-rebadged

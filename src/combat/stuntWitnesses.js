@@ -1,5 +1,6 @@
 // Independent PQ-146 observation. Reads physical actors and the authoritative journal only.
 import { journalFor, bodyLife } from './stuntEvidence.js';
+import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { beginWitnessPass, endWitnessPass, witnessLineOfSight } from './lineOfSight.js';
 import { activeHullIdentity } from '../data/hullIdentity.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -102,7 +103,7 @@ function witnessTargetsForRoot(state, root, source, player) {
   };
   for (const id of flightIds) take(state.entities.get(id), true);
   const index = state.entityIndex;
-  const covered = !!(index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  const covered = !!(entityIndexMarked(index) && index.ready === true
     && Array.isArray(index.collidables) && index._indexedIds instanceof Set
     && state.entities.size === index._indexedIds.size);
   const pool = covered ? index.collidables : witnessTargetsFor(state);
@@ -515,9 +516,7 @@ export function sendWitnessReports(state,incident,bus) {
     const coverageKey=JSON.stringify([witness.identity,witness.sourceTicks,witness.transferCoverage,witness.payoffTicks,witness.terminalLives]);
     if(Array.isArray(incident.reportSources)&&incident.reportSources.includes(coverageKey))continue;
     let receiver=null,range=Infinity;
-    const _swIndex=state.entityIndex;
-    const _swReceivers=_swIndex&&_swIndex.__spacefaceEntityIndexV1===true&&_swIndex.ready===true
-      &&Array.isArray(_swIndex.stations)?_swIndex.stations:state.entities.values();
+    const _swReceivers=entityIndexLane(state,'stations')||state.entities.values();
     for(const entity of _swReceivers) {
       if(entity.id===sender.id||entity.type!=='station')continue;
       const target=observerProfile(state,entity);

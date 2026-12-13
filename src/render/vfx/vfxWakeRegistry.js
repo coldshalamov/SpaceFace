@@ -30,6 +30,8 @@
 //
 // Pure: no THREE, no DOM, no clock reads. Probes read only the state they are handed.
 
+import { entityIndexReady } from '../../core/entityIndexRead.js';
+
 export const VFX_WAKE_PHASE_FRAME = 'frame';
 export const VFX_WAKE_PHASE_AFTER = 'after';
 
@@ -50,7 +52,7 @@ const LANE_PREFIX = 'lane:';
 
 function readyIndex(state) {
   const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 === true && index.ready === true ? index : null;
+  return entityIndexReady(state) ? index : null;
 }
 
 /**

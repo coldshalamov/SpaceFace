@@ -23,6 +23,7 @@ import { getDressingRow } from './dressingTable.js';
 import { advanceWorldRecordInto, itineraryPositionInto, normalizeIntent } from './worldCatchup.js';
 import { normalizeRecord, recordShouldRematerialize, RECORD_KIND } from './worldRecords.js';
 import { resolveFarEncounters } from './farEncounterOutcomes.js';
+import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 import { markAuxRowDirty, markAuxRowRemoved } from './auxRowJournal.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 
@@ -99,13 +100,6 @@ export function getFarEmptyQuietLatchForBench() {
 const FAR_EMPTY_QUIET_RESCAN_TICKS = 30;
 
 const _sweepPos = { x: 0, z: 0 };
-
-function entityIndexVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.version)
-    ? index.version
-    : null;
-}
 
 /** Membership lanes for the empty-quiet latch — far-row candidates virtualize from
  * ships and wrecks only, so projectile/pickup/asteroid churn can't wake it. */
@@ -1121,7 +1115,7 @@ function pushAliveIds(list, out) {
 function collectFarActorCandidateIds(state, out) {
   out.length = 0;
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1) {
+  if (entityIndexMarked(index)) {
     pushAliveIds(index.shipLike, out);
     pushAliveIds(index.wrecks, out);
     return out;

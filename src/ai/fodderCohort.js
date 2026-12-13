@@ -20,6 +20,7 @@ import {
 } from '../data/squadChoreography.js';
 import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { playerFixFor } from './playerAwareness.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 
 const COHORT_FIX_SCRATCH = {};
 
@@ -637,7 +638,7 @@ function collectMassBodies(director, state) {
   };
   // Collidables already exclude dressing FX and non-solid ghosts. Ships fail isHazard.
   const index = state && state.entityIndex;
-  const collidables = index && index.__spacefaceEntityIndexV1 && index.ready === true
+  const collidables = entityIndexReady(state)
     ? index.collidables
     : null;
   const list = collidables || (state && state.entityList);

@@ -42,6 +42,7 @@ import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { isJettisonedCargoPod, spawnJettisonedCargoPod, EXPLOSIVE_SLAM_CLOSING_SPEED, EXPLOSIVE_BLAST_RADIUS } from './lootShards.js';
 import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 export const VOLATILE_EXPOSURE_SCHEMA = 1;
 
@@ -155,7 +156,7 @@ export function volatileExposureReadout(state) {
 
 function payloadScanList(state) {
   const index = state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Array.isArray(index.payloads)
+  return entityIndexMarked(index) && Array.isArray(index.payloads)
     ? index.payloads
     : (state.entityList || null);
 }

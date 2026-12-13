@@ -1,3 +1,5 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
+
 // PQ-205.02 — the mine-layer wake is the pursuit-lane bomb doctrine.
 // Policy only: the doctrine owns WHEN (wake_mines telegraph, then mine_drop). This module calls
 // the existing bombs.drop / commandDetonate verbs. It does not copy fuze, cooldown, blast, or
@@ -9,7 +11,7 @@ export const NPC_BOMB_DROP_PHASE = 'mine_drop';
 function liveOwnedBomb(state, ownerId) {
   if (!state || ownerId == null) return null;
   const index = state.entityIndex;
-  const list = index?.__spacefaceEntityIndexV1 && Array.isArray(index.bombs)
+  const list = entityIndexMarked(index) && Array.isArray(index.bombs)
     ? index.bombs
     : state.entityList;
   if (!list) return null;

@@ -2,6 +2,7 @@
 // names the Rapier/AI active set. Does not despawn, hide, or reroll identities.
 // Visibility never equals death; pins and physics-reach decide fidelity.
 
+import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
@@ -912,11 +913,7 @@ export function setUnstampedClassifyScanProfile(counters) {
 
 // Only projectile membership changed. The live lane is sufficient to find new holders.
 function changedProjectiles(state, list) {
-  const projectileIndex = state.entityIndex;
-  const projectiles = projectileIndex && projectileIndex.__spacefaceEntityIndexV1
-    && projectileIndex.ready === true && Array.isArray(projectileIndex.projectiles)
-    ? projectileIndex.projectiles
-    : list;
+  const projectiles = entityIndexLane(state, 'projectiles') || list;
   return projectiles;
 }
 const PIN_REASON_BIT = Object.freeze({
@@ -2494,13 +2491,6 @@ export function getLeanPresentationActivityStats(state) {
   return lean ? { ...lean.stats, records: lean.records.size } : null;
 }
 
-function entityIndexVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.version)
-    ? index.version
-    : null;
-}
-
 /**
  * The membership version the classifier's discovery paths actually read: every
  * index membership move except bare projectile append/remove. Live projectiles
@@ -2511,14 +2501,14 @@ function entityIndexVersion(state) {
  */
 function entityIndexClassifiableVersion(state) {
   const index = state && state.entityIndex;
-  if (!index || !index.__spacefaceEntityIndexV1) return null;
+  if (!entityIndexMarked(index)) return null;
   if (Number.isFinite(index.classifiableVersion)) return index.classifiableVersion;
   return Number.isFinite(index.version) ? index.version : null;
 }
 
 function entityIndexPhysicsStaticVersion(state) {
   const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.physicsStaticVersion)
+  return entityIndexMarked(index) && Number.isFinite(index.physicsStaticVersion)
     ? index.physicsStaticVersion
     : null;
 }

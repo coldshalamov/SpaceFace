@@ -4,6 +4,7 @@ import { TETHYS_TALLY as C, tallyMarks, isTallyCourier } from '../data/tethysTal
 import { PRIORITY_COURIER_SERVICE as SERVICE, PRIORITY_COURIER_JOB_SCHEMA } from '../data/laneContacts.js';
 import { stableRecordId, RECORD_KIND } from './worldRecords.js';
 import { indexedWorldRecordEntity } from './livingWorldViews.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 const COUNT_MARKS = tallyMarks();
 const PENDING_PHASES = new Set(['commission', 'depart', 'transit', 'approach', 'work', 'load', 'hold']);
@@ -18,9 +19,8 @@ function samePoint(a, b) {
 }
 
 function currentStationEndpoint(state, point, stationId) {
-  const index = state.entityIndex;
-  const stations = index?.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.stations)
-    ? index.stations : state.entityList || [];
+  const stations = entityIndexLane(state, 'stations')
+    || state.entityList || [];
   for (const station of stations) {
     if (station?.alive === false || station?.type !== 'station' || station.data?.stationId !== stationId
       || state.entities?.get(station.id) !== station) continue;

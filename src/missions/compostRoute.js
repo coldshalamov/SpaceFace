@@ -3,6 +3,7 @@
 import { UNDERSTORY_RECEIVER, receiverApproach, receiverStatus, gardenGrowthRadius } from '../data/understoryReceiver.js';
 import { UNDERSTORY_GARDENS, UNDERSTORY_GARDEN_STAGES, UNDERSTORY_COMPOST_RUN } from '../data/factions/understory.js';
 import { ASTEROIDS, BEAMS } from '../data/mining.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 import { COMMODITIES } from '../data/commodities.js';
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { sellableCargoQuantity, slotFitFor } from '../systems/cargo.js';
@@ -116,7 +117,7 @@ export function compostRouteFocus(owner) {
   let source = null, distance = Infinity, sourceMass = 0;
   const index = state.entityIndex;
   // Ready type lanes are authoritative (including empty ones); no full-world census.
-  const lanes = index?.__spacefaceEntityIndexV1 && index.ready === true
+  const lanes = entityIndexReady(state)
     ? [index.wrecks || [], index.payloads || []] : [state.entityList || []];
   if (finitePosition(player) && towCapacity > 0) for (const lane of lanes) for (const e of lane) {
     if (!localBody(state, e) || !ownedFeed(e) || !isAttachable(e, state.playerId, state)

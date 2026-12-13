@@ -1,5 +1,6 @@
 import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableVfxDrawWuFromState } from '../tabletopPolicy.js';
+import { entityIndexMarked } from '../../core/entityIndexRead.js';
 import {
   NPC_JOB_REACTION,
   deployFraction,
@@ -282,7 +283,7 @@ export function createNpcJobSignatureMethods({
       const index = this.state.entityIndex;
       // Only under full coverage (every entities-map member indexed) do the keyed sets
       // enumerate the whole candidate population — otherwise keep the historical lane scan.
-      if (index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+      if (entityIndexMarked(index) && index.ready === true
         && index._indexedIds instanceof Set && this.state.entities
         && this.state.entities.size === index._indexedIds.size) {
         if (field === 'activityObjectSlotId') {

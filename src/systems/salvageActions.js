@@ -14,6 +14,7 @@ import {
   salvagePoolForWreck,
 } from '../data/salvageLegality.js';
 import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 import { hash32 } from '../core/rng.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 
@@ -309,8 +310,7 @@ export const salvageActions = {
     }
 
     const index = state.entityIndex;
-    const useWrecks = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
-      && Array.isArray(index.wrecks));
+    const useWrecks = entityIndexReady(state) && Array.isArray(index.wrecks);
     const list = useWrecks
       ? indexedTypeScan(state, 'wrecks')
       : (state.entities && typeof state.entities.values === 'function'
@@ -638,8 +638,7 @@ export const salvageActions = {
   _sweepCoreFuses(state, now) {
     let hot = 0;
     const index = state.entityIndex;
-    const usePickups = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
-      && Array.isArray(index.pickups));
+    const usePickups = entityIndexReady(state) && Array.isArray(index.pickups);
     const list = usePickups
       ? indexedTypeScan(state, 'pickups')
       : (this._hotCoresLive === true && state.entityList) || [];

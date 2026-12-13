@@ -1,3 +1,4 @@
+import { entityIndexMarked } from './entityIndexRead.js';
 export function hasActiveSpatialHash(hash) {
   return !!(hash && typeof hash.queryRadius === 'function' &&
     hash.diagnostics && hash.diagnostics.activeBuckets > 0);
@@ -517,7 +518,7 @@ export function createNearestEntityQueryService(initialState, options = {}) {
 
   function fallbackSource() {
     const index = state && state.entityIndex;
-    if (fallbackIndex && index && index.__spacefaceEntityIndexV1
+    if (fallbackIndex && entityIndexMarked(index)
       && Array.isArray(index[fallbackIndex])) return index[fallbackIndex];
     return state && Array.isArray(state.entityList) ? state.entityList : [];
   }

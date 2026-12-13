@@ -14,6 +14,7 @@
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
 import { lockedBody, lockedKind } from '../combat/aimPoint.js';
+import { entityIndexLane, entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
 import {
   aimAffinity,
   copyMasslineReasons,
@@ -2850,8 +2851,7 @@ export const tetherGameplay = {
       }
       scratch.length = write;
       candidates = scratch;
-    } else if (index && index.__spacefaceEntityIndexV1 && index.ready === true
-        && Array.isArray(index.collidables)) {
+    } else if (entityIndexLane(state, 'collidables')) {
       // The collidables bucket is the honest obstacle universe — everything that can foul a rope,
       // typed or not, sensors excluded. Distance-filtered into scratch.
       for (const e of index.collidables) {
@@ -3273,8 +3273,8 @@ function activeAttachmentPathExists(state, sourceId, targetId) {
 
 function rememberAcquisitionIntent(host, state, player, now) {
   const inp = state && state.input || {};
-  // In helm-assist and twin-stick, input.js derives turnIntent from nose-to-cursor lag
-  // (turnIntentFromAim: true). That is the nose slewing behind the cursor, never a manual turn
+  // In twin-stick, input.js derives turnIntent from nose-to-aim lag
+  // (turnIntentFromAim: true). That is the nose slewing behind the aim, never a manual turn
   // asking for a sideways orbit anchor — only genuine hand yaw drives turn-side bias and reversals.
   const turn = inp.turnIntentFromAim === true ? 0 : clamp(finite(inp.turnIntent), -1, 1);
   const moveX = clamp(finite(inp.moveX), -1, 1);
@@ -4410,7 +4410,7 @@ const ATTACHABLE_INDEX_BUCKETS = Object.freeze([
 
 function visitIndexedAttachableBuckets(state, fn) {
   const index = state && state.entityIndex;
-  if (!(index && index.__spacefaceEntityIndexV1 && index.ready === true)) {
+  if (!entityIndexReady(state)) {
     const list = state && state.entityList;
     if (list) {
       for (let i = 0; i < list.length; i++) fn(list[i]);
@@ -4441,7 +4441,7 @@ function commandAcquireCandidates(state, player, maxLength, scratch) {
 function appendNonCollidingAttachableCandidates(candidates, state, player, maxLength, scratch, seen) {
   scratch.length = 0;
   const index = state && state.entityIndex;
-  const lists = index && index.__spacefaceEntityIndexV1 && index.ready === true
+  const lists = entityIndexMarked(index) && index.ready === true
     ? [index.payloads, index.pickups]
     : [state && state.entityList];
   for (let l = 0; l < lists.length; l++) {

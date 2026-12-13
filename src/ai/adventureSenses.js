@@ -10,6 +10,8 @@
 // state object, so saves never see them. Swarm and 47-A/scripted enemies are exempt: the
 // arena owns its own aggression and scripted actors keep their authored behavior.
 
+import { entityIndexMarked } from '../core/entityIndexRead.js';
+
 export const SENSE_STATE = Object.freeze({
   UNAWARE: 'unaware',
   SUSPICIOUS: 'suspicious',
@@ -80,7 +82,7 @@ function wingmanCandidates(state) {
   const list = state.entityList;
   const index = state.entityIndex;
   // Core stamps the source when it reconciles; older ready indexes can lack the stamp.
-  const indexed = index?.__spacefaceEntityIndexV1 === true && index.ready === true && Array.isArray(index.shipLike)
+  const indexed = entityIndexMarked(index) && index.ready === true && Array.isArray(index.shipLike)
     && (index._sourceList == null || (index._sourceList === list && index._sourceLength === list?.length));
   return indexed ? index.shipLike : list;
 }

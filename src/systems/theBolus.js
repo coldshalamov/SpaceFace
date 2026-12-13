@@ -1,6 +1,7 @@
 // The Bolus — interior host. One volume, one fungus, one Massline.
 // Spawns the seeded cast and ticks the throat. No second ecology, no second grapple.
 
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { addCargo } from './cargo.js';
 import { ensureAlienEcologyState } from '../data/alienEcologyState.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
@@ -449,7 +450,7 @@ export function tickBolus(world, dt) {
   // the walk inside — homeSectorId heads the canonical claim chain, so the bucket
   // holds every match; fall back to the list walk while the lane is unready.
   const bolusIndex = state.entityIndex;
-  const list = bolusIndex && bolusIndex.__spacefaceEntityIndexV1 === true
+  const list = entityIndexMarked(bolusIndex)
       && bolusIndex.ready === true && bolusIndex.bySectorId instanceof Map
     ? (bolusIndex.bySectorId.get(BOLUS_SECTOR_ID) || [])
     : (state.entityList || []);

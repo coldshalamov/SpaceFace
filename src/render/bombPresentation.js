@@ -8,6 +8,7 @@ import { bombFieldEnvelope } from '../combat/bombDynamics.js';
 import { readFrameOrigin, interpolateGlobalToFrame } from './frameCoordinates.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 // The telegraph census only reads index.bombs — latch that lane so projectile/pickup churn
 // can't wake the quiet latch every frame. -1 (index unready) plays the old null role.
@@ -225,9 +226,7 @@ export function updateBombPresentation(state, alpha = 1) {
   if (state.mode !== 'flight' || !scene?.isScene) { releaseBombPresentation(state); return; }
   let owner = owners.get(state);
   if (owner && owner.scene !== scene) { releaseBombPresentation(state); owner = null; }
-  const index = state.entityIndex;
-  const source = index?.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(index.bombs)
-    ? index.bombs : state.entityList;
+  const source = entityIndexLane(state, 'bombs') || state.entityList;
   if (!source) return;
   if (!owner) {
     // Strict no-op until the first bomb exists; no new baseline draw or startup allocation.

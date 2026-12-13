@@ -4,6 +4,10 @@
 // cargo interactables). Asteroids and dressing FX never enter those loops. Type buckets on
 // entityIndex are the source when present; otherwise the master list is filtered.
 
+import {
+  entityIndexLane, entityIndexMarked, entityIndexReady, entityIndexVersion as readEntityIndexVersion,
+} from '../core/entityIndexRead.js';
+
 // Lane counters can never reach this in a session (one bump per indexed append/remove), so
 // epoch*STRIDE + sum stays a collision-free ordering key well inside float precision.
 const LANE_EPOCH_STRIDE = 1e9;
@@ -40,14 +44,6 @@ function visitArray(list, fn) {
   }
 }
 
-function hasEntityIndex(state) {
-  // Marker+ready, same gate the strict accessors use: repairEntityIndex can reset ready
-  // mid-run, and serving the emptied buckets then would diverge from the entityList domain
-  // the unready readers fall back to.
-  return !!(state && state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1
-    && state.entityIndex.ready === true);
-}
-
 const EMPTY_SHIP_LIKE = [];
 
 /**
@@ -56,11 +52,8 @@ const EMPTY_SHIP_LIKE = [];
  * Returns the live array — callers must not store or mutate it.
  */
 export function indexedShipLikeScan(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && Array.isArray(index.shipLike)) {
-    return index.shipLike;
-  }
+  const lane = entityIndexLane(state, 'shipLike');
+  if (lane) return lane;
   return (state && state.entityList) || EMPTY_SHIP_LIKE;
 }
 
@@ -71,11 +64,8 @@ export function indexedShipLikeScan(state) {
  * still apply on the fallback path, so callers keep their per-entity filter in both modes.
  */
 export function indexedShipLikeOrEntitiesScan(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && Array.isArray(index.shipLike)) {
-    return index.shipLike;
-  }
+  const lane = entityIndexLane(state, 'shipLike');
+  if (lane) return lane;
   const entities = state && state.entities;
   if (entities && typeof entities.values === 'function') return entities.values();
   return (state && state.entityList) || EMPTY_SHIP_LIKE;
@@ -90,12 +80,7 @@ const EMPTY_TYPE_SCAN = [];
  * live — callers must not store or mutate it.
  */
 export function indexedTypeScan(state, bucket) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && typeof bucket === 'string' && Array.isArray(index[bucket])) {
-    return index[bucket];
-  }
-  return (state && state.entityList) || EMPTY_TYPE_SCAN;
+  return entityIndexLane(state, bucket) || ((state && state.entityList) || EMPTY_TYPE_SCAN);
 }
 
 /**
@@ -110,11 +95,9 @@ export function collidesFlipEpoch() { return _collidesFlipEpoch; }
 
 /** Incremented on every indexed spawn/remove; a cheap "membership changed" watch for caches. */
 export function entityIndexVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && Number.isFinite(index.version)
-    ? index.version
-    : null;
+  // ready-gated on top of the leaf's marker-only answer: a cache latch must see null while
+  // repairEntityIndex has the lanes unready, matching the gate this module always had.
+  return entityIndexReady(state) ? readEntityIndexVersion(state) : null;
 }
 
 /**
@@ -123,15 +106,14 @@ export function entityIndexVersion(state) {
  * index is unusable, same contract as entityIndexVersion's null.
  */
 export function entityIndexLaneVersion(state, lanes) {
-  const index = state && state.entityIndex;
-  if (!index || index.__spacefaceEntityIndexV1 !== true || index.ready !== true) return -1;
-  const laneVersions = index.laneVersions;
+  if (!entityIndexReady(state)) return -1;
+  const laneVersions = state.entityIndex.laneVersions;
   if (!laneVersions) return -1;
   let sum = 0;
   for (let i = 0; i < lanes.length; i++) sum += laneVersions[lanes[i]] || 0;
   // The lane counters reset on clear and can re-accrue to the identical sum while membership
   // differs — folding the clear epoch keeps a sum-latched cache from false-matching "unchanged".
-  return sum + (Number.isFinite(index.laneEpoch) ? index.laneEpoch : 0) * LANE_EPOCH_STRIDE;
+  return sum + (Number.isFinite(state.entityIndex.laneEpoch) ? state.entityIndex.laneEpoch : 0) * LANE_EPOCH_STRIDE;
 }
 
 /**
@@ -150,7 +132,7 @@ export function entityIndexLaneVersion(state, lanes) {
  * the historical trap — a memo cannot see it — so every new stamp site must register.
  */
 export function registerEntityWorldRecordId(index, entity) {
-  if (!index || index.__spacefaceEntityIndexV1 !== true || !(index.byWorldRecordId instanceof Map)) return;
+  if (!entityIndexMarked(index) || !(index.byWorldRecordId instanceof Map)) return;
   if (!entity || !entity.data) return;
   const id = entity.data.worldRecordId;
   // _-prefixed stamp — shouldSkipEntitySaveKey drops it from serialized entities, and it
@@ -195,8 +177,7 @@ export function registerEntityWorldRecordId(index, entity) {
 export function indexedWorldRecordEntity(state, worldRecordId) {
   if (!state || worldRecordId == null || worldRecordId === '') return null;
   const index = state.entityIndex;
-  const map = index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && index.byWorldRecordId instanceof Map
+  const map = entityIndexReady(state) && index.byWorldRecordId instanceof Map
     ? index.byWorldRecordId
     : null;
   if (map) {
@@ -233,7 +214,7 @@ export function indexedWorldRecordEntity(state, worldRecordId) {
 export function forEachExplicitWitnessMarker(state, fn) {
   if (typeof fn !== 'function') return 'none';
   const fx = indexedTypeScan(state, 'fx');
-  const usedIndex = hasEntityIndex(state) && Array.isArray(state.entityIndex.fx);
+  const usedIndex = entityIndexReady(state) && Array.isArray(state.entityIndex.fx);
   for (let i = 0; i < fx.length; i++) {
     const entity = fx[i];
     if (!entity || entity.alive === false || entity.type !== 'fx') continue;
@@ -258,7 +239,7 @@ export function forEachExplicitWitnessMarker(state, fn) {
  */
 export function forEachLivingWorldActor(state, fn) {
   if (typeof fn !== 'function') return 'none';
-  if (hasEntityIndex(state)) {
+  if (entityIndexReady(state)) {
     const index = state.entityIndex;
     visitArray(index.shipLike, fn);
     visitArray(index.stations, fn);
@@ -277,7 +258,7 @@ export function forEachLivingWorldActor(state, fn) {
 /** Cargo / tow / occupational candidates: actors plus pickups and payloads, still never rocks or FX. */
 export function forEachJobInteractable(state, fn) {
   if (typeof fn !== 'function') return 'none';
-  if (hasEntityIndex(state)) {
+  if (entityIndexReady(state)) {
     const index = state.entityIndex;
     visitArray(index.shipLike, fn);
     visitArray(index.stations, fn);
@@ -306,7 +287,7 @@ export function forEachFieldRock(state, fn) {
       fn(rec);
     }
   }
-  if (hasEntityIndex(state)) {
+  if (entityIndexReady(state)) {
     visitArray(state.entityIndex.asteroids, fn);
     return field ? 'field+index' : 'index';
   }

@@ -1,4 +1,5 @@
 import { entityIndexVersion } from '../world/livingWorldViews.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 
 const EMPTY = Object.freeze([]);
 const mapOrderByState = new WeakMap();
@@ -32,7 +33,7 @@ function isStation(entity, stationId) {
 export function plantStationById(state, stationId) {
   const index = state?.entityIndex;
   const bucket = index?.stations;
-  if (index?.__spacefaceEntityIndexV1 && index.ready === true && Array.isArray(bucket)) {
+  if (entityIndexReady(state) && Array.isArray(bucket)) {
     const indexed = index.byStationId?.get?.(stationId);
     if (isStation(indexed, stationId)) return indexed;
     // A dead/stale first row can coexist with a second live row until the sweep.

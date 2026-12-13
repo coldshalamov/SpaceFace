@@ -1,3 +1,4 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { admitWinnowRecovery } from '../world/vestaWinnowRecovery.js';
 // Row 413 extraction — methods moved verbatim out of traffic.js;
 // spread back onto the traffic object, so `this` still binds to the system at call time.
@@ -532,7 +533,7 @@ export const trafficEscortOps = {
     // view — fall back to the whole-map walk, preserving the old result for every member.
     // (No _indexedIds on a partial index shape means coverage can't be proven — walk.)
     const entitiesMap = this.state.entities;
-    const covered = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+    const covered = entityIndexMarked(index) && index.ready === true
       && index._indexedIds instanceof Set && entitiesMap
       && entitiesMap.size === index._indexedIds.size;
     let predicate = null;

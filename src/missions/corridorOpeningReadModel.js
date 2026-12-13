@@ -1,6 +1,7 @@
 // Pure corridor-opening objective reads shared by the mission owner and flight HUD.
 // This presentation projection stays independent of the missions runtime owner.
 
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { forEachLivingWorldActor } from '../world/livingWorldViews.js';
 
 export const CORRIDOR_OPENING_STATION_ID = 'station_helios';
@@ -60,7 +61,7 @@ export function resolveCorridorOpeningObjective(state) {
 export function findLiveStationEntity(state, stationId) {
   if (!state || !stationId) return null;
   const index = state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1) {
+  if (entityIndexMarked(index)) {
     const byStationId = index.byStationId;
     const indexed = byStationId && byStationId.get(stationId);
     if (indexed && indexed.alive !== false && indexed.type === 'station') return indexed;

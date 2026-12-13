@@ -2,6 +2,7 @@
 // It deliberately excludes hull-hit recency and Swarm round state; callers own those rules.
 
 import { isHostileToPlayer } from './scannerReadModel.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 export const PLAYER_FIGHT_DEFAULT_WEAPONS_RANGE = 950;
 const COMBAT_AI_STATES = new Set(['attack', 'attacking', 'chase', 'chasing', 'pursue', 'pursuing', 'engage', 'engaged', 'combat', 'strafe', 'strafing', 'flank', 'intercept']);
@@ -32,7 +33,7 @@ export function hostilePlayerEngagedOrInRange(state, player, rangeWu) {
     }
   }
   const index = state.entityIndex;
-  const ships = (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.ships))
+  const ships = (entityIndexMarked(index) && Array.isArray(index.ships))
     ? index.ships
     : (Array.isArray(state.entityList) ? state.entityList
       : (entities && typeof entities.values === 'function' ? entities.values() : []));

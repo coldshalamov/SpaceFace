@@ -59,6 +59,7 @@ import { isTumbling } from '../../combat/tumbleStatus.js';
 import { isCounterplayOwned } from '../counterplay/live.js';
 import { isDynamicPhysicsBodyEntity } from '../../core/physicsAuthority.js';
 import { modelTruthPlanarRadius } from '../../data/modelTruth.js';
+import { entityIndexLane } from '../../core/entityIndexRead.js';
 
 export const PACK_PHASE = Object.freeze({ APPROACH: 0, WINDUP: 1, STRIKE: 2, RECOVER: 3 });
 
@@ -613,9 +614,7 @@ export class AICoreBrain {
   // pilots it can reach, in physics order so simultaneous threats keep priority.
   _projectBodies(state) {
     const scratch = this.neighborScratch;
-    const index = state.entityIndex;
-    const rows = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
-      && Array.isArray(index.physicsBodies) ? index.physicsBodies : EMPTY;
+    const rows = entityIndexLane(state, 'physicsBodies') || EMPTY;
     for (const b of rows) {
       if (!b || b.alive === false || !b.pos || !b.vel || b.collides === false) continue;
       if (b.type === 'projectile' || b.type === 'pickup' || b.type === 'fieldEmitter') continue;

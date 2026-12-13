@@ -1,3 +1,4 @@
+import { entityIndexObject } from '../core/entityIndexRead.js';
 import { isFurnaceOwnedLot } from '../missions/furnaceWorksite.js';
 // src/combat/industrialBeam.js — PQ-016 Contextual Industrial Beam Verb Resolver & Handlers
 // Pure module & single-writer helper for industrial beam verbs (cut, extract, repair, transfer) and payload lifecycle.
@@ -298,7 +299,7 @@ export function handlePayloadSectorTransition(state, helpers = null, boundary = 
 }
 
 function hasCanonicalEntityLifecycle(state) {
-  return !!(state && state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1 === true);
+  return !!entityIndexObject(state);
 }
 
 // Presentation cue IDs mapping per verb (Ruling 7)

@@ -17,6 +17,7 @@ import { bolusCoughOffset, bolusIrisShutter } from '../data/bolusPlay.js';
 import { bolusSilhouette } from './bolusSilhouettes.js';
 import { noteShadowCensusLightMutation } from './residencyManager.js';
 import { createSceneLight } from './nocturne/bridge.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { worldTime } from './worldFrame.js';
 
 const scratch = { x: 0, y: 0, z: 0 };
@@ -227,7 +228,7 @@ function syncFreezeCards(view, state) {
   // claim chain) — same bucket conversion as tickBolus: entityList only while
   // the lane is unready.
   const bolusIndex = state.entityIndex;
-  const list = bolusIndex && bolusIndex.__spacefaceEntityIndexV1 === true
+  const list = entityIndexMarked(bolusIndex)
       && bolusIndex.ready === true && bolusIndex.bySectorId instanceof Map
     ? (bolusIndex.bySectorId.get(BOLUS_SECTOR_ID) || [])
     : (state.entityList || []);

@@ -13,6 +13,7 @@ import { CONTACT_HAIL_RANGE } from '../data/contactHail.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 const STATE_VERSION = 1;
 const SCAN_RANGE_WU = 260;
@@ -187,7 +188,7 @@ function entityForSalvagePoint(state, salvagePointId) {
   // POI wreck markers (e.g. poi_charon_tether_wreck) are spawned as type 'fx', not 'wreck',
   // so the rebind domain is the wrecks bucket plus fx markers carrying salvagePointId.
   const index = state && state.entityIndex;
-  const indexed = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
+  const indexed = !!(entityIndexMarked(index) && index.ready === true
     && Array.isArray(index.wrecks) && Array.isArray(index.fx));
   const lists = indexed ? [index.wrecks, index.fx] : [indexedTypeScan(state, 'wrecks')];
   for (const list of lists) {

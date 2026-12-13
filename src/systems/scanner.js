@@ -1,3 +1,4 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { ANVIL_RENDEZVOUS, ANVIL_CANCEL_RENDEZVOUS, ANVIL_RETURN_GAS } from '../world/anvilSpillRecovery.js';
 import { LANTERN_WARD_REPAIR_ACTION, isLanternWardNessa } from '../data/lanternWardHail.js';
 // Scanner pulse system (GDD 2.0 §7.4).
@@ -532,7 +533,7 @@ function appendNonCollidingScanTargets(state, origin, radius, out) {
     out.push(entity);
   };
   const index = state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.wrecks)) {
+  if (entityIndexMarked(index) && Array.isArray(index.wrecks)) {
     for (let i = 0; i < index.wrecks.length; i++) consider(index.wrecks[i]);
   }
   const pois = state.world && state.world.activeSector && state.world.activeSector.pois;

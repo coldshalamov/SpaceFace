@@ -32,6 +32,7 @@ import {
 import { specialistPlanForEntity } from './specialistPlans.js';
 import { wrapAngle } from './contracts.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { SCISSORWAKE } from '../data/scissorwake.js';
@@ -122,7 +123,7 @@ const WARD_LANES = ['shipLike'];
 const _wardRoster = { version: null, source: null, list: [] };
 function wardRosterFor(state) {
   const index = state && state.entityIndex;
-  const useIndex = !!(index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  const useIndex = !!(entityIndexMarked(index) && index.ready === true
     && Array.isArray(index.shipLike));
   const version = useIndex ? entityIndexLaneVersion(state, WARD_LANES) : entityIndexVersion(state);
   const src = useIndex ? index.shipLike : (state && state.entities);
@@ -586,7 +587,7 @@ export function applySpecialistCounterplay({
     // stations lane is dead iteration: every member is rejected at the type check. The
     // shipLike lane alone answers identically; the unindexed pool keeps its full walk.
     const index = state && state.entityIndex;
-    const indexed = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+    const indexed = entityIndexMarked(index) && index.ready === true
       && Array.isArray(index.shipLike);
     const pool = indexed ? null : shipsOf(state);
     const lanes = indexed ? [index.shipLike] : [pool];

@@ -3,6 +3,7 @@ import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { projectileStore } from '../core/projectileFlight.js';
 import { bodyLife, journalFor, observeAppliedImpulse, angleBetween } from './stuntEvidence.js';
 import { collidesFlipEpoch, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 const pt=p=>({x:p.x,z:p.z});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -103,7 +104,7 @@ export class StuntFlightObserver {
     // threat-index lanes (#40). No open tracks + no live projectiles → history is
     // only needle-gap input, which needs open tracks.
     const index = state.entityIndex;
-    const hasIndex = !!(index && index.__spacefaceEntityIndexV1 === true);
+    const hasIndex = entityIndexMarked(index);
     const projectileLane = hasIndex ? index.projectiles : null;
     const quietNoAmmo=this.tracks.size===0&&Array.isArray(projectileLane)&&projectileLane.length===0;
     const px = player.pos.x, pz = player.pos.z, pvx = player.vel.x, pvz = player.vel.z, playerId = player.id;

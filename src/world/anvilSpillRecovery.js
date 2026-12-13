@@ -1,3 +1,4 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 // One original Stormshift spill, not a new inventory or salvage manager. Quotes are
 // transient exact-life capabilities; both durable receipts are plain existing save data.
@@ -20,7 +21,7 @@ export function anvilSpillReceipt(state, receiver) {
   const record = state.world?.records?.byId?.[id];
   if (!record || record.alive === false || ['destroyed','defeated'].includes(record.outcome)) return null;
   const index = state.entityIndex;
-  const count = index?.__spacefaceEntityIndexV1 === true && index.ready === true && index.byWorldRecordIdCount instanceof Map
+  const count = entityIndexMarked(index) && index.ready === true && index.byWorldRecordIdCount instanceof Map
     ? index.byWorldRecordIdCount.get(id) || 0 : null;
   if (count !== 1 || index?.byWorldRecordId?.get(id) !== receiver) for (const other of state.entities.values())
     if (other !== receiver && other.alive !== false && other.data?.worldRecordId === id) return null;

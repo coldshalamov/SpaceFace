@@ -13,6 +13,7 @@ import { captureTacticalRuntime, restoreTacticalRuntime } from '../ai/tacticalRu
 import { adventureManeuverFor, coreActionPort } from '../ai/core/actions.js';
 import { TacticalAIStack } from '../ai/stack.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { foundryHallRoute } from '../data/foundryHall.js';
@@ -96,9 +97,7 @@ export function emitIncomingMassCue(state, bus) {
     return;
   }
   // Only physics bodies can be thrown. Keep the map fallback for an unready index.
-  const index = state.entityIndex;
-  const rows = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
-    && Array.isArray(index.physicsBodies) ? index.physicsBodies : null;
+  const rows = entityIndexLane(state, 'physicsBodies');
   const playerR = planarBodyRadius(player, 16);
   let threat = null;
   for (const body of rows || state.entities.values()) {

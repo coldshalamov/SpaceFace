@@ -12,6 +12,7 @@
 // fleet entry (so the ledger stays the source of truth). The squad/formation AI already handles
 // team-0 wings — wingmen just join it.
 
+import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
 import { makeShipEntitySpec } from './ships.js';
 import { resolveClearSpawnPos } from './spawnClearance.js';
 import { deferSectorEnterMaterialization, deferredEnterTick } from '../core/sectorEnterDefer.js';
@@ -874,7 +875,7 @@ export const wingmen = {
     }
     const claimed = this._mineClaimedRocks(fs, state);
     const index = state.entityIndex;
-    const indexed = index && index.__spacefaceEntityIndexV1 === true
+    const indexed = entityIndexMarked(index)
       && index.ready === true
       && index._indexedIds instanceof Set
       && state.entities.size === index._indexedIds.size;
@@ -981,11 +982,8 @@ function guardAssetFor(state, fs, selfId) {
 // Nearest hostile closing on the guarded asset: team-1 hulls, or any hull actively
 // targeting it. Deterministic (distance, then id) like the mining prospect ring.
 function guardThreatFor(state, asset, selfId) {
-  const index = state && state.entityIndex;
-  const list = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
-    && Array.isArray(index.shipLike)
-    ? index.shipLike
-    : state && state.entityList;
+  const list = entityIndexLane(state, 'shipLike')
+    || (state && state.entityList);
   if (!Array.isArray(list) || !asset || !asset.pos) return null;
   let best = null;
   let bestD2 = Infinity;

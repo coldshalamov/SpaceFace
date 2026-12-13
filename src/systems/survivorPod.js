@@ -27,6 +27,7 @@
 // Spawn gated out of curated scenarios (salvor pattern).
 
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
+import { entityIndexObject } from '../core/entityIndexRead.js';
 import { hash32 } from '../core/rng.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { clearEntityRuntime, occupantGenerationOf } from '../core/entity.js';
@@ -386,8 +387,8 @@ export function shouldEjectCausalSurvivorPod(state, victim) {
 }
 
 function payloadScanList(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.payloads)) return index.payloads;
+  const index = entityIndexObject(state);
+  if (index && Array.isArray(index.payloads)) return index.payloads;
   if (Array.isArray(state && state.entityList)) return state.entityList;
   return null;
 }
@@ -478,7 +479,7 @@ export function enforceCausalSurvivorPodCap(
 }
 
 function hasCanonicalEntityLifecycle(state) {
-  return !!(state && state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1 === true);
+  return !!entityIndexObject(state);
 }
 
 // The live station spawn stamps stationId and stationTypeId. The buyer is the fence

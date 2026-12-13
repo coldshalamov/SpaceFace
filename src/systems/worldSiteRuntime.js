@@ -2,6 +2,7 @@ import { ceresWorkfleetRetainsSection } from './ceresWorkfleet.js';
 import { refreshEntityPhysicsIndex, syncEntitySectorMembership } from '../core/coreSystem.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import {
   discardWorldSiteStaticFarRows,
   farActorTableRadius,
@@ -372,7 +373,7 @@ export function liveWorldSiteEntities(state, siteId) {
 // fall back to the whole map when the index is absent or mid-build so headless paths keep working.
 function worldSiteEntitySource(state, siteId) {
   const index = state && state.entityIndex;
-  const bucket = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+  const bucket = entityIndexMarked(index) && index.ready === true
     && index.byWorldSiteId instanceof Map ? index.byWorldSiteId.get(siteId) : null;
   return bucket || state.entities.values();
 }

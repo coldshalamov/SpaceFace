@@ -25,6 +25,7 @@ import { ensureAlienEcologyState } from '../data/alienEcologyState.js';
 import { grantAlienUnique } from '../data/alienEcology.js';
 import { insertDressingRow } from '../world/dressingTable.js';
 import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { addCargo, removeCargo } from './cargo.js';
 import { COMMODITY_NAME_BY_ID, commodityIsBiohazard } from '../data/commodities.js';
@@ -1265,7 +1266,7 @@ function machineScanForSector(state, sectorId) {
     // this sector's bucket is O(members) instead of the whole list. The per-member
     // homeSectorId predicate is unchanged, so membership answers match the old walk.
     const index = state.entityIndex;
-    const pool = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+    const pool = entityIndexMarked(index) && index.ready === true
         && index.bySectorId instanceof Map
       ? index.bySectorId.get(sectorId)
       : state.entityList;
@@ -1312,7 +1313,7 @@ function sorterTargetsForSector(state, sectorId) {
     // canonical chain head, so the bucket holds every match; keep the per-member
     // type/pos predicates and fall back to the list walk while the lane is unready.
     const index = state.entityIndex;
-    const pool = index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+    const pool = entityIndexMarked(index) && index.ready === true
         && index.bySectorId instanceof Map
       ? index.bySectorId.get(sectorId)
       : state.entityList;

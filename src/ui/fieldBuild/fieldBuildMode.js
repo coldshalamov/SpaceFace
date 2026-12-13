@@ -2,6 +2,7 @@
 // Operates live inside state.mode === 'flight', shifting the chase camera into tactical
 // overview and projecting interactive Mindustry/StarCraft/Alpha-Centauri controls directly over the 3D belt.
 import { isTextEntryTarget } from '../../input/textEntry.js';
+import { entityIndexMarked } from '../../core/entityIndexRead.js';
 import { isSwarmGlass } from '../swarmGlass.js';
 import { classifySiteSpecialization } from '../../data/sites.js';
 import { ASTEROIDS, ASTEROID_SCAN_GLYPH_BY_TYPE } from '../../data/mining.js';
@@ -202,7 +203,7 @@ export function hasNearbyClaimableOrOwnedBody(st) {
     }
   }
   const index = st.entityIndex;
-  const candidates = (index && index.__spacefaceEntityIndexV1 && Array.isArray(index.asteroids))
+  const candidates = (entityIndexMarked(index) && Array.isArray(index.asteroids))
     ? index.asteroids
     : (Array.isArray(st.entityList) ? st.entityList : (st.entities?.values ? st.entities.values() : []));
   for (const e of candidates) {

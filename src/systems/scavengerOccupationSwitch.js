@@ -35,6 +35,7 @@
 // and rep intents (`faction:repDelta`). Credits, reputation, heat and custody are never written
 // here — the owning systems answer the intents. Every outward emit lands AFTER the record latch
 // it reports, so a synchronous re-entrant event always sees the settled phase.
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { makeShipEntitySpec } from './ships.js';
 import { isSurvivalRunLive } from './adventureMigration.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
@@ -253,7 +254,7 @@ export function createScavengerOccupationSwitch(owner) {
   const stationList = (sectorId) => {
     if (state.world?.currentSectorId !== sectorId) return [];
     const index = state.entityIndex;
-    const list = index && index.__spacefaceEntityIndexV1 && Array.isArray(index.stations)
+    const list = entityIndexMarked(index) && Array.isArray(index.stations)
       ? index.stations
       : (state.entityList || []);
     return list.filter((entity) => entity && entity.alive !== false && entity.type === 'station');

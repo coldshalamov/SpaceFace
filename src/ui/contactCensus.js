@@ -12,6 +12,7 @@
 
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 
 const censuses = new WeakMap(); // state -> { key, player, census }
 
@@ -24,7 +25,7 @@ function censusEpoch(state) {
 }
 
 function membershipEpoch(state, index) {
-  if (index && index.__spacefaceEntityIndexV1 && index.ready === true && Number.isFinite(index.version)) {
+  if (entityIndexReady(state) && Number.isFinite(index.version)) {
     return index.version;
   }
   const list = state && state.entityList;
@@ -45,8 +46,7 @@ export function contactCensus(state, playerRef) {
   const index = state && state.entityIndex;
   // `indexed` means the row list came from the index bucket (indexedShipLikeScan's gate), so
   // hint-resolution semantics match the bucket walks this replaces.
-  const indexed = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
-    && Array.isArray(index.shipLike));
+  const indexed = entityIndexReady(state) && Array.isArray(index.shipLike);
   const epoch = censusEpoch(state);
   const playerTeam = player ? player.team : 0;
   const key = epoch === null ? null

@@ -1,3 +1,4 @@
+import { entityIndexReady } from '../core/entityIndexRead.js';
 import { normalizeCombatDoctrineId } from './combatDoctrine.js';
 import { shouldBlockForAdventureSense } from './adventureSenses.js';
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
@@ -690,7 +691,7 @@ function doctrinePhase(reason, doctrineId) {
 
 function stationEntities(state) {
   const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 && index.ready && Array.isArray(index.stations)) {
+  if (entityIndexReady(state) && Array.isArray(index.stations)) {
     return index.stations;
   }
   if (Array.isArray(state.entityList)) return state.entityList.filter((entity) => entity && entity.type === 'station');

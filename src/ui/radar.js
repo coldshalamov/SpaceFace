@@ -17,6 +17,7 @@
 // infrastructure keeps its own hex/ring identity rather than masquerading as another arrow.
 
 import { semanticColor, semanticShape, getFlashReduced } from './accessibility.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { canvasFont } from './canvasFonts.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
 import { heatZoneInCurrentSector } from '../systems/heat.js';
@@ -2235,7 +2236,7 @@ export function createRadar(ctx) {
 
   function indexedRadarContacts() {
     const index = state.entityIndex;
-    if (!index || !index.__spacefaceEntityIndexV1) return null;
+    if (!entityIndexMarked(index)) return null;
     if (!Array.isArray(index.radarContacts) || !Array.isArray(index.radarAsteroids)) return null;
     return index;
   }
@@ -2648,7 +2649,7 @@ export function createRadar(ctx) {
     const field = state.world && state.world.asteroidField;
     const fieldVersion = field && Number.isFinite(field.version) ? field.version : 0;
     const index = state.entityIndex;
-    const indexVersion = index && index.__spacefaceEntityIndexV1 ? (index.version || 0) : -1;
+    const indexVersion = entityIndexMarked(index) ? (index.version || 0) : -1;
     const asteroidCensus = censusRadarAsteroidStillLayer({
       asteroidSource,
       player,

@@ -8,6 +8,7 @@ import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock,
   asteroidFieldCollisionRadiusBound, physicalBodyCollisionRadius } from '../world/asteroidField.js';
 import { routeRecoilThroughWinchBrace } from './attachments.js';
 import { hasBlockingPanels, blastOccluded } from './pylonShieldQuery.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 // Recoil provenances whose along-line component a taut winch brace (build_map §30.1 RW-01)
 // converts into line load instead of hull velocity. Every other impulse kind is untouched.
@@ -103,7 +104,7 @@ function gatherPhysicalCandidates(state, center, radius, options) {
         CORE_FLAGS.SHIP | CORE_FLAGS.PROJECTILE | CORE_FLAGS.WRECK);
       for (let i = 0; i < combat.length; i++) live.push(combat[i]);
       const index = state.entityIndex;
-      if (index && index.__spacefaceEntityIndexV1) {
+      if (entityIndexMarked(index)) {
         lists[0] = index.pickups;
         lists[1] = index.wrecks;
         lists[2] = index.payloads;

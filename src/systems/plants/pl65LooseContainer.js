@@ -7,6 +7,7 @@
 import {
   entityQueryVerifyEnabled, queryTagged, queryVersion, registerEntityTag, syncEntityTags, tagVersionKey,
 } from '../../core/entityQuery.js';
+import { entityIndexVersion } from '../../core/entityIndexRead.js';
 
 export const PL65_FREED_EVENT = 'plants:pl65:freed';
 
@@ -76,8 +77,7 @@ export const pl65LooseContainer = {
   update(dt, state) {
     if (!state || !state.run || state.run.kind !== 'survival') return;
     if (state.run.phase !== 'active') return;
-    const indexVersion = state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1
-      ? state.entityIndex.version : -1;
+    const indexVersion = entityIndexVersion(state) ?? -1;
     if (indexVersion >= 0 && indexVersion === this._lastIndexVersion) return;
     if (indexVersion >= 0) this._lastIndexVersion = indexVersion;
     // Latch: after a scan every live candidate is in _loose or _popped, and both only grow until

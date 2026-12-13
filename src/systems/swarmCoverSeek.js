@@ -1,3 +1,5 @@
+import { entityIndexLane } from '../core/entityIndexRead.js';
+
 // inf-coverseek — the Coverseek elite affix (enemies that use the environment, wave-4's
 // named orbit-strafe-cover slice). A marked elite swings until a room rock sits on the line
 // between it and the player, then HOLDS: forward/reverse drive authority cut (flightV3
@@ -89,9 +91,8 @@ export function findCoverRock(elite, player, rocks, eliteRadius = 10) {
  * reads pos/radius on its own tick, so a stale body is caught by its own alive check.
  */
 export function coverRocksOf(state) {
-  const index = state && state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1 === true && index.ready === true
-    && Array.isArray(index.asteroids)) return index.asteroids;
+  const asteroids = entityIndexLane(state, 'asteroids');
+  if (asteroids) return asteroids;
   const out = [];
   const list = state && state.entityList;
   if (Array.isArray(list)) {

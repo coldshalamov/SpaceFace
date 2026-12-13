@@ -1,4 +1,5 @@
 import { isDetachedCapitalPlate, isCapitalPlateRecord, captureCapitalPlateSource, capitalPlateSpecFromRecord } from '../combat/capitalPlatePersistence.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { starterBuoyRecordMarker, starterBuoyFromRecord, isStarterBuoyRecord } from '../missions/starterWorkday.js';
 import { captureOrchardWorkDamage } from '../combat/orchardWorkDamage.js';
 import {claimsTallyAssessor} from './tallyThreeIdentity.js';
@@ -570,7 +571,7 @@ function stationPositionForId(stationId, opts = {}, entity = null) {
 
   const source = opts.stationSource || opts.state || null;
   const candidates = opts.stations
-    || source && source.entityIndex && source.entityIndex.__spacefaceEntityIndexV1
+    || source && source.entityIndex && entityIndexMarked(source.entityIndex)
       && source.entityIndex.dockStations
     || source && source.entityList
     || null;

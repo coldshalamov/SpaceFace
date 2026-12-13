@@ -14,6 +14,7 @@ import { authoredPrefetchRadius, tableTravelSpeed } from '../render/tabletopPoli
 import { markFieldRockAtRest } from '../systems/spawnClearance.js';
 import { NEAR_ENTER_PAD_WU, NEAR_EXIT_PAD_WU } from './activityClassification.js';
 import { indexedTypeScan, entityIndexLaneVersion } from './livingWorldViews.js';
+import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 import { advanceResourceBody } from './worldCatchup.js';
 import { racingAsteroidSpec } from './racingCorridor.js';
 import { markAuxRowDirty, markAuxRowRemoved } from './auxRowJournal.js';
@@ -607,7 +608,7 @@ export function collectMasslineObstructionRocks(state, bounds, out = []) {
 
 function appendLiveMasslineHulls(state, rocks, minX, minZ, maxX, maxZ) {
   const index = state && state.entityIndex;
-  const indexed = !!(index && index.__spacefaceEntityIndexV1 && index.ready === true
+  const indexed = !!(entityIndexMarked(index) && index.ready === true
     && (Array.isArray(index.wrecks) || Array.isArray(index.stations)));
   const lists = indexed
     ? [index.wrecks, index.stations]
@@ -1079,13 +1080,6 @@ const OPTIC_FAR_QUIET_RESCAN_TICKS = 30;
 // until their tick — indistinguishable from slightly-later boundary entry.
 const OPTIC_PROMOTE_PER_TICK = 4;
 const OPTIC_DEMOTE_PER_TICK = 4;
-
-function entityIndexVersion(state) {
-  const index = state && state.entityIndex;
-  return index && index.__spacefaceEntityIndexV1 && Number.isFinite(index.version)
-    ? index.version
-    : null;
-}
 
 /** Membership lanes for the optic-quiet latch — the interest census reads asteroids
  * only, so projectile/pickup/ship churn can't wake it. */

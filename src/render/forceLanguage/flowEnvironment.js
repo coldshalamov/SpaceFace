@@ -1,3 +1,4 @@
+import { entityIndexReady } from '../../core/entityIndexRead.js';
 import { hasActiveSpatialHash } from '../../core/spatialQuery.js';
 import { readFrameOrigin } from '../frameCoordinates.js';
 import { presentedAnchorFrameEpoch, presentedAnchorXZ } from '../presentedAnchor.js';
@@ -152,7 +153,7 @@ export class FlowEnvironment {
       this._candidates.length = 0;
     } else {
       const index = state.entityIndex;
-      if (index?.__spacefaceEntityIndexV1 && index.ready === true) {
+      if (entityIndexReady(state)) {
         scanStride = MAX_SCAN / BUCKETS.length;
         for (let i = 0; i < BUCKETS.length; i++) this._scan(index[BUCKETS[i]], MAX_SCAN / BUCKETS.length);
       } else if (Array.isArray(state.entityList)) {

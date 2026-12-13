@@ -1,3 +1,4 @@
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 // Lookup and copy used by both the fixed-step hint triggers and the HUD.
 import { getPromptDevice } from '../ui/bindings.js';
 import { controlPrompt } from '../ui/controlPrompts.js';
@@ -124,7 +125,7 @@ export function resolveFirstUseEntityId(state, payload = {}) {
   const stationId = payload.stationId;
   if (!stationId || !state) return null;
   const index = state.entityIndex;
-  if (index && index.__spacefaceEntityIndexV1) {
+  if (entityIndexMarked(index)) {
     const indexed = index.byStationId && index.byStationId.get(stationId);
     if (indexed && indexed.alive !== false) return indexed.id;
     const stations = index.stations;
