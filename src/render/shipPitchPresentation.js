@@ -16,7 +16,7 @@ import { representativeActorForId } from './representativeCombatActors.js';
 import { noteWorldLayer, worldNowFor, WORLD_DT_MAX_S } from './worldFrame.js';
 
 // Epoch bumped when any craft writes active tumble / thrown-trail / recover
-// body-language. VFX consumers latch quiet walks against this so a tumble that
+// body-language (a passive drift does not bump it). VFX consumers latch quiet walks against this so a tumble that
 // starts without an entityIndexVersion bump still wakes. Soft-GPU fps not claimed.
 let _pitchPresentationEpoch = 0;
 
@@ -365,8 +365,10 @@ export function updateShipPitchPresentation(state, frameDt, worldNowS = NaN) {
       pres._lastTumbleFlipAxis = body.flipAxis;
       pres._lastTumbleSpinRate = body.visualSpinRate;
       pres.tumble = body;
-      anyActiveBodyLanguage = true;
+      // A drift is a slow passive coast: it sheds no tumble trail, so it does not wake the
+      // VFX walk every frame. Thrash (tumbling) does.
       if (loss.mode === 'tumbling') {
+        anyActiveBodyLanguage = true;
         pres.wasTumbling = true;
       }
       updated++;

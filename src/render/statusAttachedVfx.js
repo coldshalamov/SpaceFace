@@ -189,9 +189,15 @@ export function collectStatusAttachedVictims(state, out = []) {
     const runtime = table[key];
     const statuses = runtime && runtime.statuses;
     if (!statuses) continue;
+    // Most combat rows carry no drawn status: find one before resolving the entity.
+    let first = -1;
+    for (let si = 0; si < STATUS_ROW_IDS.length; si++) {
+      if (statusRemainingSeconds(statuses[STATUS_ROW_IDS[si]], tick) > 0) { first = si; break; }
+    }
+    if (first < 0) continue;
     const entity = entities.get(key) || entities.get(Number(key));
     if (!entity || entity.alive === false || !entity.pos) continue;
-    for (let si = 0; si < STATUS_ROW_IDS.length; si++) {
+    for (let si = first; si < STATUS_ROW_IDS.length; si++) {
       const statusId = STATUS_ROW_IDS[si];
       const active = statuses[statusId];
       const remainingS = statusRemainingSeconds(active, tick);
