@@ -124,7 +124,8 @@ test('SFQ-I008 seed 4242: toggling the stick on in flight names the key and the 
     assert.equal(h.state.meta.seed, 4242);
     assert.equal(h.state.input.autoFire, false);
     const label = verbBindingLabel(h.state, 'autoFire');
-    assert.equal(label, 'G');
+    // The default profile seats auto-aim on the held context wheel only: the hint names that route.
+    assert.equal(label, `${verbBindingLabel(h.state, 'contextWheel')} (Auto-Aim)`);
     h.tick();
     assert.equal(h.hints().length, 0, 'the stick is still off');
     assert.equal(h.toggle(), true);
@@ -221,15 +222,31 @@ test('SFQ-I008 seed 4242: menu, dock, hints off, the rail, and an unbound key st
     assert.equal(rail.hints()[0].text, expectedHint(verbBindingLabel(rail.state, 'autoFire')));
   } finally { try { rail.sys.destroy(); } catch (_) { /* harness only */ } }
 
+  // An unbound auto-aim key still has its real route: the held context wheel's Auto-Aim slice.
   const unbound = boot('kbm');
   try {
     unbound.state.settings.controls.bindings = { autoFire: [] };
-    assert.equal(verbBindingLabel(unbound.state, 'autoFire'), '');
+    const wheelRoute = `${verbBindingLabel(unbound.state, 'contextWheel')} (Auto-Aim)`;
+    assert.equal(verbBindingLabel(unbound.state, 'autoFire'), wheelRoute, 'an unbound key names the wheel slice');
+    unbound.tick();
     unbound.toggle();
     unbound.tick();
-    assert.equal(unbound.hints().length, 0, 'no key to name stays quiet');
-    assert.equal(unbound.state.player.hints.combatStickOrigin, undefined);
+    assert.equal(unbound.hints().length, 1, 'the wheel route is named once');
+    assert.equal(unbound.hints()[0].text, expectedHint(wheelRoute));
+    assert.equal(unbound.state.player.hints.combatStickOrigin, true);
   } finally { try { unbound.sys.destroy(); } catch (_) { /* harness only */ } }
+
+  // With neither a key nor a wheel to name, the hint stays quiet.
+  const nothing = boot('kbm');
+  try {
+    nothing.state.settings.controls.bindings = { autoFire: [], contextWheel: [] };
+    assert.equal(verbBindingLabel(nothing.state, 'autoFire'), '');
+    nothing.tick();
+    nothing.toggle();
+    nothing.tick();
+    assert.equal(nothing.hints().length, 0, 'no key to name stays quiet');
+    assert.equal(nothing.state.player.hints.combatStickOrigin, undefined);
+  } finally { try { nothing.sys.destroy(); } catch (_) { /* harness only */ } }
 });
 
 test('SFQ-I008 seed 4242: a pad toggle stays quiet — a pad has no cursor-origin stick to explain', () => {

@@ -176,19 +176,24 @@ test('line copy: ≤12 words, binding appended only when a label exists', () => 
 test('keyboard: the spoken label is the live binding, and a rebind re-labels it', () => {
   const state = makeState();
   const before = verbBindingLabel(state, 'travelBurn', 'kbm');
-  assert.equal(before, '', 'the travel burn rides the wheel until the player binds a key');
+  assert.equal(before, 'Q (Travel Burn)', 'the travel burn names the wheel key and its slice');
   assert.equal(verbBindingLabel(state, 'mine', 'kbm'), 'G');
-  assert.equal(verbBindingLabel(state, 'jettisonLot', 'kbm'), '', 'jettison rides the wheel');
+  assert.equal(verbBindingLabel(state, 'jettisonLot', 'kbm'), 'Q (Jettison)', 'jettison names its wheel slice');
   state.settings.controls.bindings = { travelBurn: ['KeyG'] };
   assert.equal(verbBindingLabel(state, 'travelBurn', 'kbm'), 'G', 'rebind must relabel the line');
+  state.settings.controls.bindings.contextWheel = ['KeyZ'];
+  assert.equal(verbBindingLabel(state, 'jettisonLot', 'kbm'), 'Z (Jettison)', 'a wheel rebind moves the spoken route');
 });
 
 test('gamepad: chords print button names, verb aliases reach their pad route', () => {
   const state = makeState();
-  // Overflow verbs live on the held-D-pad-down wheel, so they have no dedicated seat to print.
-  assert.equal(verbBindingLabel(state, 'deployBeacon', 'gamepad'), '');
-  assert.equal(verbBindingLabel(state, 'jettisonLot', 'gamepad'), '');
-  assert.equal(verbBindingLabel(state, 'travelBurn', 'gamepad'), '');
+  // Overflow verbs live on the held-D-pad-down wheel: the label names the wheel button and its
+  // slice, read live so a pad glyph-set change or a remap moves it with the binding.
+  const padWheel = verbBindingLabel(state, 'contextWheel', 'gamepad');
+  assert.ok(padWheel, 'the pad wheel has a live label');
+  assert.equal(verbBindingLabel(state, 'deployBeacon', 'gamepad'), `${padWheel} (Beacon)`);
+  assert.equal(verbBindingLabel(state, 'jettisonLot', 'gamepad'), `${padWheel} (Jettison)`);
+  assert.equal(verbBindingLabel(state, 'travelBurn', 'gamepad'), `${padWheel} (Travel Burn)`);
   // The charge throw rides the BOMB power since the five powers (owner 2026-10-22): Y.
   assert.equal(verbBindingLabel(state, 'chargeThrow', 'gamepad'), 'Y');
   // Alias: the rope verb rides the Massline button (LT), never a blank.
@@ -280,7 +285,7 @@ test('beacon/collector/jettison receipts each speak their verb exactly once', ()
   h.bus.emit('beacon:deployed', { x: 1, z: 2 });
   assert.equal(h.firstUse.length, 1);
   assert.equal(h.firstUse[0].verbId, 'shelf:deployBeacon');
-  assert.equal(h.firstUse[0].text, 'The beacon marks the spot.');
+  assert.equal(h.firstUse[0].text, `The beacon marks the spot — ${verbBindingLabel(h.state, 'deployBeacon')}.`);
   h.bus.emit('beacon:deployed', { x: 3, z: 4 });
   assert.equal(h.firstUse.length, 1, 'second deploy must not re-speak');
   assert.equal(h.state.player.hints[shelfHintKey('deployBeacon')], true);
@@ -364,7 +369,7 @@ test('travelBurn speaks after ~3 s above the governed cap with nobody hunting', 
   h.sys._tickShelfVerbs(0.25, h.state); // 3.0 s
   assert.equal(h.firstUse.length, 1);
   assert.equal(h.firstUse[0].verbId, 'shelf:travelBurn');
-  assert.equal(h.firstUse[0].text, 'Your burn holds the speed.');
+  assert.equal(h.firstUse[0].text, `Your burn holds the speed — ${verbBindingLabel(h.state, 'travelBurn')}.`);
   // The timer resets when speed drops below the governed cap.
   const h2 = boot();
   const p2 = h2.state.entities.get(1);

@@ -1,6 +1,7 @@
 // TEACH-11 — the first time a scoop is refused because the hold is already full,
-// one hint names the bound jettison key. Later rocks stay quiet. A scoop that
-// still fits, including the one that fills the hold, is not that refusal.
+// one hint names the key the player really has (the context wheel). Later rocks
+// stay quiet. A scoop that still fits, including the one that fills the hold, is
+// not that refusal.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -74,13 +75,17 @@ function boot() {
   return {
     sim, state, bus, player, shown,
     jettisonHints() { return shown.filter((payload) => payload.verbId === 'firstFullHoldJettison'); },
-    fillHold(units = 3) {
+    // CARGO-BUILD-1: slots are the only admission cap. An ordinary commodity stacks 20 to a
+    // slot and the smallest hull carries 8 slots, so a full hold is 8 slots of 20 ore.
+    fillHold() {
       state.player.cargo = {
-        items: { [ORE]: units },
-        usedVolume: units,
-        usedMass: units,
-        capVolume: units,
-        capMass: 100,
+        slots: Array.from({ length: 8 }, () => ({ commodityId: ORE, qty: 20 })),
+        slotCount: 8,
+        items: { [ORE]: 160 },
+        usedVolume: 160,
+        usedMass: 128,
+        capVolume: 160,
+        capMass: 1000,
       };
     },
     scoop(amount, extra = {}) {
@@ -107,9 +112,11 @@ test('TEACH-11 seed 4242: the first full-hold refusal names the bound jettison k
   const h = boot();
   try {
     assert.equal(h.state.meta.seed, 4242);
-    h.fillHold(3);
+    h.fillHold();
     const label = verbBindingLabel(h.state, 'jettisonLot');
     assert.ok(label, 'this profile has a jettison binding');
+    assert.equal(label, `${verbBindingLabel(h.state, 'contextWheel')} (Jettison)`,
+      'the hint names the real route: the live wheel key plus its slice');
     const before = h.shown.length;
     const refused = h.scoop(1);
     assert.equal(refused.acceptedAmount, 0, 'a full hold takes nothing');
@@ -125,8 +132,8 @@ test('TEACH-11 seed 4242: the first full-hold refusal names the bound jettison k
     h.scoop(4);
     assert.equal(h.jettisonHints().length, 1, 'later rocks stay quiet');
     assert.equal(h.state.player.hints.firstFullHoldJettison, true, 'the profile remembers');
-    assert.equal(h.state.player.cargo.capVolume, 3, 'the lesson does not resize the hold');
-    assert.equal(h.state.player.cargo.usedVolume, 3, 'the lesson does not dump the hold');
+    assert.equal(h.state.player.cargo.capVolume, 160, 'the lesson does not resize the hold');
+    assert.equal(h.state.player.cargo.usedVolume, 160, 'the lesson does not dump the hold');
   } finally { h.restore(); }
 });
 
@@ -134,7 +141,7 @@ test('TEACH-11 seed 4242: a rebound jettison key is the name the hint uses', () 
   const h = boot();
   try {
     h.state.settings.controls.bindings = { jettisonLot: ['KeyH'] };
-    h.fillHold(3);
+    h.fillHold();
     const label = verbBindingLabel(h.state, 'jettisonLot');
     assert.equal(label, 'H');
     h.scoop(2);
@@ -145,11 +152,22 @@ test('TEACH-11 seed 4242: a rebound jettison key is the name the hint uses', () 
   } finally { h.restore(); }
 });
 
-test('TEACH-11 seed 4242: a scoop that fits, a partial fill, and a fractional gap stay quiet', () => {
+test('TEACH-11 seed 4242: a scoop that fits, a partial fill, and a free slot stay quiet', () => {
   const h = boot();
   try {
-    h.state.player.cargo.capVolume = 3;
-    h.state.player.cargo.capMass = 100;
+    // One free stack seat: 7 full ore stacks and 17 units in the eighth (3 units of headroom).
+    h.state.player.cargo = {
+      slots: [
+        ...Array.from({ length: 7 }, () => ({ commodityId: ORE, qty: 20 })),
+        { commodityId: ORE, qty: 17 },
+      ],
+      slotCount: 8,
+      items: { [ORE]: 157 },
+      usedVolume: 157,
+      usedMass: 125.6,
+      capVolume: 160,
+      capMass: 1000,
+    };
     assert.equal(h.scoop(1).acceptedAmount, 1);
     assert.equal(h.jettisonHints().length, 0, 'room in the hold is not a refusal');
     const partial = h.scoop(9);
@@ -164,24 +182,31 @@ test('TEACH-11 seed 4242: a scoop that fits, a partial fill, and a fractional ga
     h.state.simTime += 7;
     h.sim.registry.get('onboarding')._drainHintQueue();
     assert.equal(h.jettisonHints().length, 1, 'the next rock is the one refusal lesson');
-    assert.equal(h.state.player.cargo.capVolume, 3);
+    assert.equal(h.state.player.cargo.capVolume, 160);
 
-    const gap = boot();
+    const free = boot();
     try {
-      gap.state.player.cargo.capVolume = 3;
-      gap.state.player.cargo.capMass = 100;
-      assert.equal(gap.scoop(2, { commodityId: 'cmdty_ice_water' }).acceptedAmount, 2);
-      assert.ok(gap.state.player.cargo.usedVolume < gap.state.player.cargo.capVolume);
-      assert.equal(gap.scoop(1).acceptedAmount, 0, 'a fraction of a unit free still refuses the rock');
-      assert.equal(gap.jettisonHints().length, 0, 'a hold that is not full does not teach jettison');
-    } finally { gap.restore(); }
+      // A free stack seat always takes the rock, even when the volume readout is below its cap.
+      free.state.player.cargo = {
+        slots: Array.from({ length: 6 }, () => ({ commodityId: ORE, qty: 20 })),
+        slotCount: 8,
+        items: { [ORE]: 120 },
+        usedVolume: 120,
+        usedMass: 96,
+        capVolume: 160,
+        capMass: 1000,
+      };
+      assert.equal(free.scoop(2, { commodityId: 'cmdty_ice_water' }).acceptedAmount, 2);
+      assert.equal(free.scoop(1).acceptedAmount, 1);
+      assert.equal(free.jettisonHints().length, 0, 'a hold with a free slot does not teach jettison');
+    } finally { free.restore(); }
   } finally { h.restore(); }
 });
 
 test('TEACH-11 seed 4242: a spent profile, hints off, the tutorial rail, touch, and someone else stay quiet', () => {
   const spent = boot();
   try {
-    spent.fillHold(3);
+    spent.fillHold();
     spent.state.player.hints.firstFullHoldJettison = true;
     spent.scoop(1);
     spent.scoop(1);
@@ -191,7 +216,7 @@ test('TEACH-11 seed 4242: a spent profile, hints off, the tutorial rail, touch, 
 
   const quiet = boot();
   try {
-    quiet.fillHold(3);
+    quiet.fillHold();
     quiet.state.settings.gameplay.tutorialHints = false;
     quiet.scoop(1);
     assert.equal(quiet.jettisonHints().length, 0);
@@ -214,6 +239,6 @@ test('TEACH-11 seed 4242: a spent profile, hints off, the tutorial rail, touch, 
     // released the voice it drains and still teaches on its own beat.
     quiet.sim.registry.get('onboarding')._drainHintQueue();
     assert.equal(quiet.jettisonHints().length, 1, 'the first refusal the player can hear still teaches');
-    assert.equal(quiet.state.player.cargo.capVolume, 3);
+    assert.equal(quiet.state.player.cargo.capVolume, 160);
   } finally { quiet.restore(); }
 });

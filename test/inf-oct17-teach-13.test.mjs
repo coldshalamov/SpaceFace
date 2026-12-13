@@ -1,6 +1,7 @@
-// TEACH-13 — the first inbound missile lock with decoys in stock names the bound
-// countermeasure key, once. An empty magazine stays silent (NXI-045). The
-// MISSILE LOCK warning itself is a different sentence and is not this hint.
+// TEACH-13 — the first inbound missile lock with decoys in stock names the key
+// the player really has (the context wheel), once. An empty magazine stays silent
+// (NXI-045). The MISSILE LOCK warning itself is a different sentence and is not
+// this hint.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -105,6 +106,8 @@ test('TEACH-13 seed 4242: the first lock with decoys in stock names the bound ke
     h.fit('mod_decoy_buoy_s', 2);
     const label = verbBindingLabel(h.state, 'countermeasure');
     assert.ok(label, 'this profile has a countermeasure binding');
+    assert.equal(label, `${verbBindingLabel(h.state, 'contextWheel')} (Counter)`,
+      'the hint names the real route: the live wheel key plus its slice');
     const before = h.shown.length;
     h.lock();
     const added = h.shown.slice(before);

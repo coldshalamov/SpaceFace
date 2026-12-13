@@ -12,6 +12,7 @@
 // from the live state/binding maps so a rebind re-speaks nothing yet is never stale.
 
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
+import { CONTEXT_WHEEL_VERBS } from '../data/inputContexts.js';
 import {
   GAMEPAD_VERB_ALIASES,
   gamepadButtonLabels,
@@ -129,25 +130,40 @@ export function shelfHostileChargeReady(state, isHostile) {
 
 /**
  * The verb's live binding in the player's own device vocabulary.
- *   kbm     → resolveActionLabel (the one live-bound label; a rebind re-labels it).
+ *   kbm     → resolveActionLabel (the one live-bound label; a rebind re-labels it). A verb that
+ *             lives only on the held context wheel names the wheel key and its slice —
+ *             "Q (Counter)" — and a contextWheel rebind moves it. A direct key always wins.
  *   gamepad → gamepadButtonLabels over the resolved (possibly remapped) pad map, with
  *             GAMEPAD_VERB_ALIASES so keyboard-verb names reach their pad route
- *             (tether→massline, reel→lineControl). A verb with no pad route falls back
- *             to the keyboard label unless the caller supplies a device-specific gesture.
+ *             (tether→massline, reel→lineControl). A wheel-only verb names the held wheel button
+ *             and its slice ("D-Pad Down (Jettison)"); a direct pad seat still wins. A verb with
+ *             no pad route falls back to the keyboard label unless the caller supplies a
+ *             device-specific gesture.
  *   touch   → '' — the overlay only ships fire/mine/boost buttons; naming a key a
  *             touch player cannot press is the same lie as naming a dead binding.
+ * `wheelRoute: false` asks for a direct seat only, for a caller that phrases the wheel itself.
  */
-export function verbBindingLabel(state, action, device, { keyboardFallback = true } = {}) {
+export function verbBindingLabel(state, action, device, { keyboardFallback = true, wheelRoute = true } = {}) {
   const dev = device || state?.input?.promptDevice || getPromptDevice();
   if (dev === 'touch') return '';
+  const slice = wheelRoute ? CONTEXT_WHEEL_VERBS[action] : undefined;
   if (dev === 'gamepad') {
     const padAction = GAMEPAD_VERB_ALIASES[action] || action;
     const map = resolveGamepadBindings(state && state.settings);
-    const labels = gamepadButtonLabels(padAction, map, { glyphSet: gamepadGlyphSetFor(state) });
+    const glyphSet = gamepadGlyphSetFor(state);
+    const labels = gamepadButtonLabels(padAction, map, { glyphSet });
     if (labels.length && labels[0]) return labels[0];
+    if (slice) {
+      const wheel = gamepadButtonLabels('contextWheel', map, { glyphSet });
+      if (wheel.length && wheel[0]) return `${wheel[0]} (${slice})`;
+    }
     if (!keyboardFallback) return '';
   }
-  return resolveActionLabel(state, action);
+  const key = resolveActionLabel(state, action);
+  if (key) return key;
+  if (!slice) return '';
+  const wheel = resolveActionLabel(state, 'contextWheel');
+  return wheel ? `${wheel} (${slice})` : '';
 }
 
 /**
