@@ -448,6 +448,8 @@ export function foundryProceduralMeshes() {
     ['Foundry gatehouse roof', simple, roof.length],
     ['Foundry floor paint', paintMark, paintRows.length],
     ['Foundry stencils', new THREE.PlaneGeometry(1, 1), STENCIL_ROWS.length],
+    ['Foundry bridge crane', simple, 4],
+    ['Foundry billet drop zone', simple, 32 + 2 * 5],
     ['Foundry bank foundations (capacity)', machined, BANK_CAPACITY * 9],
     ['Foundry bank marker lenses (capacity)', simple, BANK_CAPACITY * 2],
     ['Foundry blast door leaves', simple, doorCount * 4],

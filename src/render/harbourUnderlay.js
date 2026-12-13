@@ -206,8 +206,7 @@ function bakeVertexColors(geometry, material, fallbackPaint) {
 
 function normalizePrimitiveGeometry(source, material, fallbackPaint) {
   if (!source || !source.isBufferGeometry) return null;
-  let geometry = source.clone();
-  if (geometry.index) geometry = geometry.toNonIndexed();
+  const geometry = source.index ? source.toNonIndexed() : source.clone();
   geometry.morphAttributes = {};
   geometry.morphTargetsRelative = false;
   geometry.clearGroups();
@@ -279,11 +278,19 @@ export function fallbackGeometryForPart(partId) {
     colouredBox(pieces, 14, 10, 12, 40, 53, 0, 0xb9c8d6);
     colouredBox(pieces, 130, 2, 2, 0, 51.5, 6.5, 0xffb45e);
   } else if (partId === 'place_shuttle_dock') {
-    colouredBox(pieces, 150, 7, 64, 0, 3.5, 0, 0x8299ad);
-    colouredBox(pieces, 46, 22, 40, 0, 18, 0, 0x687d92);
-    colouredBox(pieces, 6, 34, 6, -58, 24, 0, 0x5f7387);
-    colouredBox(pieces, 30, 2, 2, -58, 42, 0, 0xffb45e);
-    colouredBox(pieces, 60, 2, 2, 0, 30, 21, 0xffb45e);
+    // Keep the cradle open down the centre, flanked by landing guides
+    // and a machinery bay. Still one geometry when the part is streaming.
+    colouredBox(pieces, 144, 7, 56, 0, 3.5, 0, 0x293445);
+    colouredBox(pieces, 44, 15, 42, -42, 14, 0, 0x485771);
+    colouredBox(pieces, 34, 3, 28, -45, 23, 0, 0x8898a0);
+    colouredBox(pieces, 22, 4, 14, -45, 26, 0, 0x253243);
+    for (const side of [-1, 1]) {
+      colouredBox(pieces, 150, 13, 7, 0, 9, side * 28, 0x5f7281);
+      colouredBox(pieces, 66, 2, 3, 27, 16, side * 28, 0xf7983f);
+      colouredBox(pieces, 14, 17, 12, 60, 9, side * 25, 0x9caeae);
+      colouredBox(pieces, 24, 5, 6, -37, 16, side * 24, 0xb3512a);
+    }
+    for (const x of [3, 26, 49]) colouredBox(pieces, 20, 2, 29, x, 8, 0, 0x526473);
   } else {
     colouredBox(pieces, 170, 9, 62, 0, 4.5, 0, 0x73879c);
     colouredBox(pieces, 170, 14, 5, 0, 16, -28, 0x5f7387);

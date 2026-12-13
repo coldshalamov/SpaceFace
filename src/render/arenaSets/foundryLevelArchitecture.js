@@ -57,9 +57,9 @@ export const LEVEL_COLORS = Object.freeze({
 
 // Cast iron keeps a cool edge. Stable stack identities choose a narrow range of alloy values.
 const INGOT_TINTS = [
-  [0x9eabb8, 0xb0bfcb],
-  [0xa3b0bd, 0xb5c3cf],
-  [0xa8b5c2, 0xbac8d4],
+  [0x829aab, 0xd2e3e6],
+  [0x97aabd, 0xe1e4df],
+  [0x8396a3, 0xc0d5db],
 ];
 
 /** Authored prop heights in the level (WU): racks and gantries are squat enough to fly beside. */
@@ -170,15 +170,15 @@ function patchedSteelRows(o, rows) {
       w, height, d, color, angle + (alongX ? 0 : -Math.PI * 0.5)]);
   }
   for (const s of [-1, 1]) {
-    add(s * offset, 0, FLOOR + h / 2, r * 1.96, h, r * 1.72, s < 0 ? 0xaa4423 : 0xcf6533);
-    add(s * offset, s * r * 0.32, o.top + 0.85, r * 1.98, 1.7, 4, 0x482b26);
+    add(s * offset, 0, FLOOR + h / 2, r * 1.96, h, r * 1.72, s < 0 ? 0xbe4720 : 0xe57335);
+    add(s * offset, s * r * 0.32, o.top + 0.85, r * 1.98, 1.7, 5, 0x321f1c);
   }
   const mid = offset - r;
   for (const s of [-1, 1]) {
     const end = length - offset - r;
     add(s * (length - end / 2), 0, FLOOR + h * 0.46, end - 0.5, h * 0.92, depth * 1.85, 0x573531);
     add(0, s * depth * 0.47, FLOOR + h * 0.46, mid * 2 - 0.5, h * 0.92, depth * 0.87, 0x983f21);
-    add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.05, 48), 1.3, 5, 0xffdda0, s * 0.71);
+    add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.23, 54), 1.3, 5.6, 0xfff1bf, s * 0.71);
   }
 }
 
@@ -299,15 +299,16 @@ function obstacleRows(o, rows, hot, lamps, props) {
     case 'ingots':
     default: {
       const [dark, edge] = INGOT_TINTS[hash32(o.id) % INGOT_TINTS.length];
-      for (let layer = 0; layer < 3; layer++) {
-        const y = FLOOR + 5 + layer * 9;
-        const crossX = layer % 2 === 0;
-        for (let i = -1; i <= 1; i++) {
-          const color = (i + layer) % 2 === 0 ? edge : dark;
-          rows.push(crossX
-            ? [x, y, z + i * (hz * 2 / 3), hx * 2, 8, hz * 2 / 3 - 2, color]
-            : [x + i * (hx * 2 / 3), y, z, hx * 2 / 3 - 2, 8, hz * 2, color]);
-        }
+      // Nine boxes per stack. Two skids and two cast slabs support the
+      // three billets. Copper hoops wrap right down the sides, so the
+      // intact stacks read differently from a crossed breakaway panel.
+      for (const side of [-1, 1]) {
+        rows.push([x, FLOOR + 5, z + side * hz * 0.58, hx * 1.92, 8, hz * 0.54, 0x4c5861]);
+        rows.push([x + side * hx * 0.49, FLOOR + 14, z, hx * 0.94, 8, hz * 1.94, dark]);
+        rows.push([x + side * hx * 0.65, FLOOR + 14.5, z, 3.2, 27, hz * 2, 0xeaa453]);
+      }
+      for (let i = -1; i <= 1; i++) {
+        rows.push([x, FLOOR + 23, z + i * (hz * 2 / 3), hx * 2, 8, hz * 2 / 3 - 2, i ? edge : dark]);
       }
       break;
     }

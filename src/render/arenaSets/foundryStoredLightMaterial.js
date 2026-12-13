@@ -256,7 +256,19 @@ ${shader.fragmentShader}`
         `);
     } else {
       // The shape fallback can omit Three.js fragment color for instanced meshes.
-      const tintVarying = instanceTint ? 'varying vec3 foundryInstanceTint;\n' : '';
+      const tintVarying = instanceTint ? 'varying vec3 foundryInstanceTint; varying vec2 foundryFaceCoord;\n' : '';
+      // A rubbed lip and a recessed seam, at pixel scale even on a narrow
+      // strap. Box-local coordinates follow a loose cheek as it tumbles.
+      const rolledEdge = instanceTint ? /* glsl */`
+        vec2 span = 1.0 / max(fwidth(foundryFaceCoord), vec2(0.0001));
+        vec2 toRim = (0.5 - abs(foundryFaceCoord)) * span;
+        float inset = min(toRim.x, toRim.y);
+        float resolve = smoothstep(2.0, 9.0, min(span.x, span.y));
+        float lip = 1.0 - smoothstep(0.3, 1.7, inset);
+        float groove = 1.0 - smoothstep(0.0, 1.15, abs(inset - 2.1));
+        diffuseColor.rgb *= 1.0 + resolve * (0.84 * lip - 0.44 * groove);
+        diffuseColor.rgb += resolve * lip * vec3(0.14, 0.16, 0.17);
+      ` : '';
       shader.vertexShader = `${storedLightUniforms}
 ${transformUniform}
 varying vec3 foundrySurfaceLight;
@@ -279,6 +291,8 @@ ${tintVarying}${shader.vertexShader}`
           foundrySteelUv = (abs(face.y) > 0.5 ? foundryHallXZ
             : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / 130.0;
           foundryEventXZ = foundryHallXZ;${instanceTint ? /* glsl */`
+            foundryFaceCoord = abs(normal.y) > 0.5 ? position.xz
+              : (abs(normal.x) > 0.5 ? position.zy : position.xy);
             #ifdef USE_INSTANCING_COLOR
               foundryInstanceTint = instanceColor;
             #else
@@ -300,6 +314,7 @@ ${shader.fragmentShader}`
         // chunk: the instance colour (vColor carries only it here) multiplies the diffuse exactly once.
         .replace('#include <color_fragment>', `${instanceTint ? 'diffuseColor.rgb *= foundryInstanceTint;' : '#include <color_fragment>'}
           ${wornSteel ? wornSteelAlbedoGlsl('foundrySteelUv') : ''}
+          ${rolledEdge}
         `)
         .replace('#include <lights_fragment_begin>', ownLightsBegin)
         // No environment: the scene's IBL (deep-space map) is not part of a closed hall.
@@ -319,7 +334,7 @@ ${shader.fragmentShader}`
     }
   };
   material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/foot-v1'
-    : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint' : ''}`;
+    : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-lip' : ''}`;
   return material;
 }
 
