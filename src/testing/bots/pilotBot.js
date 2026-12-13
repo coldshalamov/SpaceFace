@@ -15,6 +15,8 @@ const PROJECTILE_TYPES = new Set(['bullet', 'projectile', 'missile']);
 const LATCH_REACH_WU = 380;
 const HAMMER_THROW_REACH_WU = 400;
 const HAMMER_AIM_TICKS = 60;
+// A billet the Line would not mark is set aside this long; the fight goes on with the other ammo.
+const HAMMER_REST_TICKS = 600;
 
 function wrapAngle(a) {
   while (a > Math.PI) a -= TAU;
@@ -291,6 +293,7 @@ export class PilotBot {
     this.ropeHammerTargetId = null;
     this.hammerAimId = null;
     this.hammerAimSinceTick = -1;
+    this.hammerRestUntilTick = -1;
     this.trainingRopePhase = 'idle';
     this.trainingRopeTick = -1;
     this.trainingRopeReadyTick = 0;
@@ -605,20 +608,22 @@ export class PilotBot {
       && (ROCK_TYPES.has(marked.type) || HOSTILE_TYPES.has(marked.type));
     const capitalAmmo = capitalTarget
       ? (markedFood || marked?.detonator ? marked : liveDetonator(snapshot, player)) : null;
-    const hammer = hammerBillet(snapshot, player, target);
+    let hammer = snapshot.tick >= this.hammerRestUntilTick ? hammerBillet(snapshot, player, target) : null;
+    if (hammer && capitalTarget && marked?.id !== hammer.id) {
+      if (this.hammerAimId !== hammer.id) { this.hammerAimId = hammer.id; this.hammerAimSinceTick = snapshot.tick; }
+      if (snapshot.tick - this.hammerAimSinceTick < HAMMER_AIM_TICKS) {
+        return { aim: { x: hammer.pos.x, z: hammer.pos.z }, verb: 'aim-latch', line: `aiming the Line at ${entityName(hammer)}` };
+      }
+      // A billet the Line will not mark in a second is not worth more of the fight: set it aside and
+      // rope the boss's own ammunition instead.
+      this.hammerAimId = null;
+      this.hammerRestUntilTick = snapshot.tick + HAMMER_REST_TICKS;
+      hammer = null;
+    }
     const ammo = hammer || capitalAmmo || (!capitalTarget || ironMaw ? throwableRock(snapshot, player) : null);
     if (!ammo) return null;
     const aim = { x: ammo.pos.x, z: ammo.pos.z };
     if (capitalTarget && marked?.id !== ammo.id) {
-      // A billet the Line will not mark in a second is not worth more of the fight: back to the guns.
-      if (hammer) {
-        if (this.hammerAimId !== ammo.id) { this.hammerAimId = ammo.id; this.hammerAimSinceTick = snapshot.tick; }
-        if (snapshot.tick - this.hammerAimSinceTick >= HAMMER_AIM_TICKS) {
-          this.hammerAimId = null;
-          this.nextRopeTick = snapshot.tick + 120;
-          return null;
-        }
-      }
       return { aim, verb: 'aim-latch', line: `aiming the Line at ${entityName(ammo)}` };
     }
     this.hammerAimId = null;
