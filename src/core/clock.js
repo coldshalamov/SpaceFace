@@ -9,54 +9,31 @@ import { perfNow } from './perfRuntime.js';
 export const TICKS_PER_SECOND = 60;
 export const SIM_DT = 1 / TICKS_PER_SECOND;
 
-// One fixed-step demand per display callback. Ordinals count completed steps,
-// independent of the world's saved tick. Suspend/resume starts at the last
-// completed step, so a hidden tab never creates combat debt.
-const SUBTICKS_PER_TICK = 12000; // exact 60, 120 and 144 Hz intervals
+// The newest publication starts a one-tick blend. Both realms stamp wall
+// time from their performance origins. Missing callbacks never build debt
+// here, and a late or repeated frame stops at the newest committed pose.
 export class DisplayClock {
-  constructor() { this.reset(0); }
-
-  reset(completed) {
-    this.subticks = completed * SUBTICKS_PER_TICK;
-    this.remainder = 0;
-    this.targetTick = completed;
-    this.presentedTick = completed;
+  reset() {
+    this.lastTime = -Infinity;
+    this.epoch = this.life = undefined;
   }
 
-  advance(seconds, scale, completed, hz = 60) {
-    if (!(scale > 0)) {
-      this.reset(completed);
-      return completed;
+  constructor() { this.reset(); }
+
+  timeOf(snapshot, wallMs, scale = 1) {
+    if (!snapshot?.valid || !Number.isFinite(snapshot.simTime)) return NaN;
+    const { epoch, lifecycleGeneration, simTime, wallStampMs } = snapshot;
+    if (epoch !== this.epoch || lifecycleGeneration !== this.life || simTime < this.lastTime) {
+      this.reset();
+      this.epoch = epoch;
+      this.life = lifecycleGeneration;
     }
-    const delay = Math.max(1, Math.min(3, TICKS_PER_SECOND / (hz > 0 ? hz : 60)));
-    const elapsed = Number.isFinite(seconds) ? Math.min(0.05, Math.max(0, seconds)) : 0;
-    const units = elapsed * scale * TICKS_PER_SECOND * SUBTICKS_PER_TICK + this.remainder;
-    const whole = Math.floor(units + 1e-8);
-    this.remainder = units - whole;
-    // A deliberate warm step or an instant telekinesis edge can lead demand.
-    const current = completed > this.targetTick ? completed * SUBTICKS_PER_TICK : this.subticks;
-    // A 60 Hz panel can deliver 30 callbacks per second. The worker may
-    // still be fast enough to run both steps. Bound demand by this actual
-    // interval, never by missed time accumulated over earlier frames.
-    const lead = Math.min(3 * SUBTICKS_PER_TICK, Math.max(whole, Math.round(delay * SUBTICKS_PER_TICK)));
-    this.subticks = Math.min(current + whole, completed * SUBTICKS_PER_TICK + lead);
-    const now = this.subticks / SUBTICKS_PER_TICK;
-    // The worker was asked for ceil(previous demand), so its accepted
-    // pair brackets that exact phase. A fixed one-tick delay falls behind
-    // the pair on high-Hz panels and in slow time, freezing moving ships.
-    // A late callback may cover several ticks, but never extrapolate a pose
-    // or replay the whole gap on the first ordinary callback after a stall.
-    const limit = (Math.round(this.presentedTick * SUBTICKS_PER_TICK)
-      + Math.max(SUBTICKS_PER_TICK, whole)) / SUBTICKS_PER_TICK;
-    this.presentedTick = Math.max(this.presentedTick, Math.min(completed, current / SUBTICKS_PER_TICK, limit));
-    this.targetTick = Math.max(this.targetTick, Math.ceil(now));
-    return this.targetTick;
-  }
-
-  timeOf(snapshot) {
-    if (!snapshot?.valid || !Number.isFinite(snapshot.steps)) return NaN;
-    const lag = snapshot.steps - this.presentedTick;
-    return lag > 0 && lag <= 7 ? snapshot.simTime - lag * SIM_DT : snapshot.simTime;
+    const elapsed = (wallMs - wallStampMs) / 1000;
+    const lag = scale > 0 && Number.isFinite(elapsed)
+      ? Math.max(0, SIM_DT - Math.max(0, elapsed) * scale) : 0;
+    // A rate change during a tick must never rewind an already drawn pose.
+    this.lastTime = Math.max(this.lastTime, simTime - lag);
+    return this.lastTime;
   }
 }
 
@@ -73,10 +50,10 @@ export function nowMs() {
 // Explicit-step directives carry no budget and always run exactly the steps requested.
 export const CLOCK_WORK_BUDGET_MS = 14;
 
-// Carry at most 250 ms of simulation debt and execute at most four ticks per wake.
-export const MAX_DEBT_TICKS = 15;
-export const MAX_DEBT_SECONDS = MAX_DEBT_TICKS / TICKS_PER_SECOND;
+// Four whole steps at most. Always keep the fractional deadline phase.
 export const MAX_CLOCK_STEPS = 4;
+export const MAX_DEBT_TICKS = MAX_CLOCK_STEPS;
+export const MAX_DEBT_SECONDS = MAX_DEBT_TICKS / TICKS_PER_SECOND;
 
 // Keep timer wakeups on the fixed-step deadline rather than adding a full interval
 // after every asynchronous authoritative tick. A late callback (or a long tick) skips
@@ -122,21 +99,13 @@ export class FixedStepClock {
   // lost to the cap. Step sequence is unchanged; only how steps group into batches.
   takeSteps({ capTicks } = {}) {
     const cap = Math.min(MAX_CLOCK_STEPS, Number.isSafeInteger(capTicks) && capTicks > 0 ? capTicks : 1);
-    let steps = 0;
-    let shedSteps = 0;
-    if (this.accumulator > MAX_DEBT_SECONDS) {
-      shedSteps = Math.max(0, Math.ceil(
-        (this.accumulator - MAX_DEBT_SECONDS) / SIM_DT - 1e-9,
-      ));
-      this.accumulator = MAX_DEBT_SECONDS;
-    }
+    const due = Math.floor((this.accumulator + 1e-12) / SIM_DT);
+    const shedSteps = Math.max(0, due - MAX_DEBT_TICKS);
+    const steps = Math.min(due, cap);
+    this.accumulator -= (steps + shedSteps) * SIM_DT;
     if (shedSteps > 0 && !this.shedding) {
       this.shedding = true;
       this.shedEpisodes++;
-    }
-    while (this.accumulator + 1e-12 >= SIM_DT && steps < cap) {
-      this.accumulator -= SIM_DT;
-      steps++;
     }
     if (this.accumulator < 1e-12) {
       this.accumulator = 0;
