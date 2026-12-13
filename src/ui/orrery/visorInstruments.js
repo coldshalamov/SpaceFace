@@ -66,8 +66,10 @@ export const VISOR_INSTRUMENTS_CSS = `
   --si-blue:#92d9eb; --si-paper:#ecf3f3; --visor-lamina-edge:#93b9c6; --visor-lamina-core:#eff7f6;
   /* The hull art is a narrow upright silhouette; the words beside it are what grow. Two fifths for
      the art, three for the readings, so "SHIELD RECHARGING" / "SHIELD NOT FITTED" stay inside the
-     cluster at 1280 wide with large text. */
-  display:grid; grid-column:2 / 4; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); align-items:center;
+     cluster at 1280 wide with large text. At the largest text size the readings column never goes
+     under one line of label plus state word: the art gives up the difference, and the row never
+     wraps (a wrap stacked the heat bar into the key row whenever the shield regenerated). */
+  display:grid; grid-column:2 / 4; grid-template-columns:minmax(0, 2fr) minmax(min-content, 3fr); align-items:center;
   height:var(--visor-readout-height); max-width:none; aspect-ratio:auto;
   font-family:var(--visor-font); text-shadow:0 1px 2px rgb(3 8 12 / .72);
 }
@@ -88,18 +90,17 @@ export const VISOR_INSTRUMENTS_CSS = `
 #hud .orr-visor__integrity.sf-schematic.sf-integrity .sf-integrity__gradient-edge { stop-color:var(--visor-lamina-edge); }
 .orr-visor__integrity.sf-integrity .sf-integrity__gradient-core,
 #hud .orr-visor__integrity.sf-schematic.sf-integrity .sf-integrity__gradient-core { stop-color:var(--visor-lamina-core); }
+/* The column's own track is min-content-floored: the readings (min-width:0) would otherwise report
+   no width to the integrity grid, and the readings column could not claim the room its words need. */
 .orr-visor__integrity .sf-integrity__compact-readouts {
-  display:grid; gap:6px; width:100%; min-width:0; box-sizing:border-box;
+  display:grid; grid-template-columns:minmax(min-content, 1fr); gap:6px; width:100%; min-width:0; box-sizing:border-box;
   padding-inline:clamp(10px,1.4vw,24px) clamp(8px,1.2vw,20px);
   background:linear-gradient(transparent, rgb(200 226 233 / .42) 22%, rgb(200 226 233 / .42) 78%, transparent) left center / 1px 84px no-repeat;
 }
 .orr-visor__integrity.sf-integrity :is(.sf-integrity__hull-readout, .sf-integrity__shield-readout) {
-  position:static; display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px; line-height:1;
+  position:static; display:flex; align-items:baseline; justify-content:space-between; gap:4px; line-height:1;
   width:auto; height:auto; min-width:0;
 }
-/* At the largest text sizes a state word that still cannot share the row drops under its label,
-   right-aligned, instead of printing past the cluster's edge. */
-.orr-visor__integrity.sf-integrity :is(.sf-integrity__hull-value, .sf-integrity__shield-value) { margin-left:auto; }
 .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) {
   position:static; color:inherit; font-size:18px; line-height:1; letter-spacing:0; white-space:nowrap;
 }
