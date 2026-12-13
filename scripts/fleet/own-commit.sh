@@ -4,6 +4,10 @@
 #
 #   bash scripts/fleet/own-commit.sh begin  <path> [<path> ...]      # BEFORE you edit: remember the file as it is now
 #   bash scripts/fleet/own-commit.sh commit "<message>" <path> [...] # AFTER: commit what changed since `begin`
+#   bash scripts/fleet/own-commit.sh sync   <path> [...]            # only if commit warned: bring the shared index to HEAD
+#
+# `begin` makes no commit. Never run `git commit` without naming paths: it commits the shared index,
+# and any entry left stale there undoes that landing while the files stay on disk.
 #
 # For each path the commit contains HEAD's version plus exactly the changes you made since
 # `begin` (three-way: HEAD + (now − snapshot)). The other agent's uncommitted edits stay in the
@@ -24,7 +28,19 @@ if [ "${1:-}" = "begin" ]; then
   done
   exit 0
 fi
-[ "${1:-}" = "commit" ] || { echo "usage: own-commit.sh begin <paths> | commit \"<message>\" <paths>"; exit 2; }
+if [ "${1:-}" = "sync" ]; then
+  # Bring the shared index to HEAD for these paths. Run it when a commit below warned that it landed
+  # without syncing: a commit made without naming paths would take the stale entry and undo it.
+  shift; rc=0
+  for p in "$@"; do
+    read -r mode _type blob _ <<< "$(git ls-tree HEAD -- "$p")"
+    if [ -n "$mode" ]; then git update-index --add --cacheinfo "$mode,$blob,$p" || rc=1
+    else git update-index --force-remove -- "$p" 2>/dev/null || rc=1; fi
+  done
+  [ $rc -eq 0 ] && echo "own-commit: shared index synced to HEAD for: $*"
+  exit $rc
+fi
+[ "${1:-}" = "commit" ] || { echo "usage: own-commit.sh begin <paths> | commit \"<message>\" <paths> | sync <paths>"; exit 2; }
 MSG=$2; shift 2
 [ $# -gt 0 ] || { echo "no paths"; exit 2; }
 TMPD=$(mktemp -d); trap 'rm -rf "$TMPD"' EXIT
@@ -60,17 +76,23 @@ for try in 1 2 3 4 5 6 7 8; do
   NEW=$(git commit-tree "$TREE" -p "$OLD" -m "$MSG")
   if git update-ref -m "own-commit" HEAD "$NEW" "$OLD" 2>/dev/null; then
     # bring the real index to the new HEAD for these paths only; the working tree is untouched
+    synced=0
     for i in 1 2 3 4 5 6 7 8 9 10; do
       ok=1
       while read -r kind a b c; do
         if [ "$kind" = "D" ]; then git update-index --force-remove -- "$a" 2>/dev/null || ok=0
         else git update-index --add --cacheinfo "$a,$b,$c" 2>/dev/null || ok=0; fi
       done < "$TMPD/entries"
-      [ $ok -eq 1 ] && break; sleep 4
+      if [ $ok -eq 1 ]; then synced=1; break; fi; sleep 4
     done
     for p in "$@"; do [ -e "$p" ] && cp -- "$p" "$SNAP/$(key "$p")"; done
     echo "own-commit: $(git rev-parse --short=10 "$NEW") $MSG$note"
-    exit 0
+    [ "$synced" = 1 ] && exit 0
+    # The commit is in, but the shared index still holds the old content for these paths. A commit
+    # made without naming paths takes that stale entry and silently undoes this one, so this fails.
+    echo "own-commit: WARNING the commit landed, but the shared index was not synced for: $*" >&2
+    echo "own-commit: run this before any other commit: bash scripts/fleet/own-commit.sh sync $*" >&2
+    exit 5
   fi
   sleep 3
 done
