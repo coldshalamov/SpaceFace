@@ -395,13 +395,14 @@ export const ATTACHMENT_DEFS = Object.freeze([
     id: 'attachment_massline', version: 1,
     sourceSocketTags: ['massline'], targetSocketTags: ['tether'],
     ownership: { policy: 'initiator', transferable: true },
-    // +25% break budget vs prior baseline (8200/165/420) — lines were snapping too readily in play.
+    // maxTension is the line's rating: the winch stalls against it and the one load envelope
+    // (masslineController LINE_ENVELOPE) grades tension and stored load by it.
     break: { maxTension: 10250, maxImpulse: 206.25, maxYank: 525, graceTicks: 4 },
     spring: { K: 170, zeta: 0.90, captureS: 0.30, maxStretchRatio: 0.72, reelSafeStretchRatio: 0.66 },
     // Production action_attach shares the normal-play durability contract: ordinary ship/objective
-    // endpoints may load, reel, and exchange momentum, but cannot auto-break the line. Authored
-    // extreme operations opt in on an endpoint exactly as tether_standard does. SG-02 remains the
-    // momentum owner; this block owns the winch and explicit failure policy.
+    // endpoints may load, reel, and exchange momentum, but their tension never parts the line.
+    // Authored extreme operations opt in on an endpoint exactly as tether_standard does. SG-02
+    // remains the momentum owner; this block opts the line into the winch and its failure policy.
     massline: { enabled: true, automaticBreakPolicy: 'extreme_load_only' },
     limits: { maxPerOwner: 1 },
     cues: { created: 'combat.attachment.created', broken: 'combat.attachment.broken' },
@@ -427,20 +428,19 @@ export const ATTACHMENT_DEFS = Object.freeze([
     minLength: 18,
     reelRate: 69,
     // A healthy standard Massline is infrastructure, not a maneuver-timing consumable. Starter-ship
-    // thrust, ordinary boost, a slack catch, or a botched slingshot must not sever it. The physical
-    // envelope is ten times the previous 1.05M / 19k / 15k tune, and automatic overload breaks are
-    // disabled unless a future extreme-load endpoint (for example a station-scale or singularity
-    // operation) explicitly opts into that contract. Pilot cut and subsystem/destruction cuts are
-    // separate intentional severing paths and remain available.
+    // thrust, ordinary boost, a slack catch, or a botched slingshot must not sever it. The rated
+    // tension is ten times the previous 1.05M tune, and its tension never parts the line unless an
+    // extreme-load endpoint (for example a station-scale or singularity operation) explicitly opts
+    // in. Stored load (a braced recoil, a Monofilament cut) rides the same envelope on any line.
+    // Pilot cut and subsystem/destruction cuts are separate intentional severing paths.
     breakTension: 10500000,
-    snapImpulseNoise: 0,
     break: { maxTension: 10500000, maxImpulse: 190000, maxYank: 150000, graceTicks: 4, stiffness: 90, damping: 6 },
     // The force budget was doubled previously, but the independent geometric edge stayed at 0.72x
     // rest length and remained the real snap authority for short latches. Double that usable stretch
-    // envelope as well; the massline overload controller still cuts violent/extreme-mass loads.
+    // envelope as well; only an opted-in extreme endpoint can part the line on its load envelope.
     spring: { K: 140, zeta: 0.95, captureS: 0.35, maxStretchRatio: 1.44, reelSafeStretchRatio: 1.32 },
-    // The break machinery remains available for explicitly authored future extreme-load endpoints.
-    // Normal entities do not opt in, so ordinary piloting cannot accidentally sever the line.
+    // overloadGraceS is how long an opted-in extreme endpoint may sit over its rating before the
+    // envelope parts it. Normal entities do not opt in, so ordinary piloting cannot sever the line.
     massline: { enabled: true, overloadGraceS: 1.1, automaticBreakPolicy: 'extreme_load_only' },
     limits: { maxPerOwner: 1 },
     cues: { created: 'combat.attachment.created', broken: 'combat.attachment.broken' },
@@ -488,10 +488,10 @@ export const ATTACHMENT_DEFS = Object.freeze([
     // SF-029 (PB-MASS-B): the salvage-sort clamp — a wreck's held core bolt, not a rope. The
     // opposite contract from the transport clamp above: a DELIBERATE massline tow must tear the
     // core free, so this clamp is the breakable end of the sort job. The envelope sits far below
-    // the player line's own budget, gives a 0.2 s sustained-load grace (a graze never shears it),
+    // the player line's own budget, the envelope's warning window means a graze never shears it,
     // and a near-rigid short spring keeps the core seated at its wreck until the pilot actually
-    // pulls. No massline block: like the snarl, this def keeps the kernel's automatic break
-    // enforcement — the tension telemetry, not a phase flag, is the physical truth of separation.
+    // pulls. No massline block: like the snarl, its tension parts it on the one load envelope —
+    // the tension telemetry, not a phase flag, is the physical truth of separation.
     id: 'attachment_salvage_clamp', version: 1,
     sourceSocketTags: ['tether'], targetSocketTags: ['tether'],
     ownership: { policy: 'initiator', transferable: false },
