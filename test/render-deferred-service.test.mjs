@@ -44,6 +44,58 @@ test('current draws coalesce admission work and classify the latest state betwee
   assert.equal(tasks.length, 1, 'urgent work requests the next gap without a duplicate job');
 });
 
+test('settled flight sleeps between discovery polls but a mount or camera jump wakes it', t => {
+  const { owner, state, request, tasks } = fixture(t);
+  owner._meshesVersion = 1;
+  request();
+  tasks.shift()();
+  request();
+  assert.equal(tasks.length, 0);
+  owner._meshesVersion++;
+  request();
+  assert.equal(tasks.length, 1);
+  tasks.shift()();
+  owner._residencyPollZoom = 250;
+  owner._residencyPollFocusX = owner._residencyPollFocusZ = 0;
+  state.camera.focus.x = 400;
+  request();
+  assert.equal(tasks.length, 1);
+  state.world.enterSerial = 2;
+  request();
+  assert.equal(tasks.length, 2);
+  state.tick++;
+  tasks.shift()();
+  assert.notEqual(owner._activityFrameTick, state.tick, 'same-sector reload invalidated the old job');
+  tasks.shift()();
+  assert.equal(owner._activityFrameTick, state.tick);
+});
+
+test('a repeated settled pose keeps its camera until the zoom or the worker picture changes', t => {
+  const { owner, state } = fixture(t);
+  let follows = 0;
+  owner.cam = { obj: new THREE.PerspectiveCamera(), follow() { follows++; } };
+  owner._snapshotFence = {
+    sequence: 3, packCount: 2, presentedTimeS: 6, leadTimeS: 6, sample() { return 1; },
+  };
+  owner.syncEntityViews = () => {};
+  const pose = () => owner._posePresentedCamera(1, 1 / 60, 1 / 60, 1, false);
+  pose();
+  pose(); // let the lens settle
+  const settled = follows;
+  assert.ok(settled > 0);
+  pose();
+  assert.equal(follows, settled);
+  assert.equal(state.render.frameRecord.cameraSolved, true);
+  state.camera.zoom++;
+  pose();
+  assert.equal(follows, settled + 1);
+  owner._snapshotFence.presentedTimeS += 1 / 60;
+  owner._snapshotFence.sequence++;
+  pose();
+  assert.equal(follows, settled + 2);
+  assert.deepEqual(Object.keys(owner._presentedFaults ?? {}), []);
+});
+
 test('a queued pass cannot enter a new sector, replacement table or newer admission', t => {
   const { owner, state, tasks, request } = fixture(t);
   request();

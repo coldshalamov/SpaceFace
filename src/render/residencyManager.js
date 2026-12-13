@@ -493,9 +493,9 @@ export function leanResidencyServiceDue({
 } = {}) {
   if (lean !== true || flying !== true) return true;
   if ((Number(urgency) || 0) >= 1) return true;
-  if (manifestMiss === true || worldStreams === true || managerOwesWork === true) return true;
-  const since = Number(sinceLastRunMs);
-  return !(since < (Number(heartbeatMs) || LEAN_RESIDENCY_HEARTBEAT_MS));
+  if (manifestMiss === true || managerOwesWork === true) return true;
+  const period = Number(heartbeatMs) || LEAN_RESIDENCY_HEARTBEAT_MS;
+  return !(Number(sinceLastRunMs) < (worldStreams ? Math.min(period, 250) : period));
 }
 
 /**

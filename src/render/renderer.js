@@ -4959,18 +4959,47 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null) {
  * so membership is computed here and handed to the query, which stays the only owner of
  * the visible set.
  */
-function collectContactHorizonIds(state, meshes, target) {
+function collectContactHorizonIds(owner, world) {
+  const state = owner.state;
+  const target = owner._contactHorizonIds ||= new Set();
   target.clear();
-  if (!state || state.mode === 'menu') return target;
-  const entities = state.entities;
-  const list = entities && typeof entities.values === 'function' ? entities.values()
-    : Array.isArray(state.entityList) ? state.entityList : null;
-  if (!list) return target;
-  for (const entity of list) {
-    if (!entity || entity.alive === false || entity.id === state.playerId) continue;
-    if (entity.collides === false || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) continue;
-    const mesh = meshes && typeof meshes.get === 'function' ? meshes.get(entity.id) : null;
-    if (entityInsideNearSolidDeadlineBand(entity, state, mesh)) target.add(entity.id);
+  if (state.mode === 'menu') return target;
+  const player = playerEntityForRenderState(state);
+  if (!player?.pos) return target;
+
+  // Share the presentation grid. Static bodies can enter the band by the
+  // player's travel alone. Keep fast closing bodies outside that rectangle
+  // on the same slot generations as the pose feed, even on a held picture.
+  const candidates = owner._contactSlots ||= [];
+  const movers = owner._contactMovers ||= new Set();
+  const reset = owner._contactWorld !== world || owner._contactSector !== state.world?.enterSerial
+    || getWorldFrame().jumped;
+  if (reset) {
+    movers.clear();
+    owner._contactWorld = world;
+    owner._contactSector = state.world?.enterSerial;
+  }
+  const slots = reset ? world.activeSlots : world.dirtySlots;
+  const count = reset ? world.activeCount : world.dirtyCount;
+  for (let i = 0; i < count; i++) {
+    const slot = slots[i], entity = world.entityRefs[slot];
+    if (entity?.vel && (entity.vel.x || entity.vel.z) && entity.collides !== false
+        && STREAM_CENSUS_SOLID_TYPES.has(entity.type)) movers.add(slot);
+    else movers.delete(slot);
+  }
+  candidates.length = 0;
+  const x = player.pos.x, z = player.pos.z;
+  const reach = Math.max(STREAM_CENSUS_CONTACT_WU, world.maxRadius
+    + Math.hypot(player.vel?.x || 0, player.vel?.z || 0) * RESIDENCY_LOOKAHEAD_S);
+  world.collectSpatialBounds(x - reach, x + reach, z - reach, z + reach, candidates);
+  for (const slot of movers) {
+    if (!world.alive[slot]) movers.delete(slot);
+    else if (Math.abs(world.x[slot] - x) > reach || Math.abs(world.z[slot] - z) > reach) candidates.push(slot);
+  }
+  for (let i = 0; i < candidates.length; i++) {
+    const slot = candidates[i], entity = world.entityRefs[slot];
+    if (!entity || entity.id === state.playerId) continue;
+    if (entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot])) target.add(entity.id);
   }
   return target;
 }
@@ -8592,6 +8621,8 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._presentationWorld = null;
   owner._presentationPublisher = null;
   owner._presentationQueries = null;
+  owner._contactWorld = null;
+  owner._contactMovers?.clear();
   owner._snapshotFence?.dispose?.();
   owner._snapshotFence = null;
   owner._entityFrame = null;
@@ -25370,11 +25401,7 @@ export const render = {
     queryOptions.playerId = framePlayer?.id ?? this.state.playerId;
     // A solid inside the contact band is owed a submitted drawable even when the camera
     // rectangle cannot contain it; the query must see those ids or the submit rule never runs.
-    queryOptions.contactIds = collectContactHorizonIds(
-      this.state,
-      this._meshes,
-      this._contactHorizonIds || (this._contactHorizonIds = new Set()),
-    );
+    queryOptions.contactIds = collectContactHorizonIds(this, world);
     const query = this._presentationQueries.query(queryOptions);
     const bandDt = worldFrame.jumped ? 0 : presFrameDt;
     const bandCamVX = bandDt > 0 ? query.cameraDeltaX / bandDt : 0;
@@ -27870,27 +27897,35 @@ export const render = {
     // disposal and distance polls run between pictures against the latest world.
     const scene = this.scene, world = this._presentationWorld;
     const admission = state.render.admissionRunGeneration;
-    const sector = state.world?.currentSectorId;
+    const sector = state.world?.currentSectorId, entry = state.world?.enterSerial;
     let task = this._flightMaintenance;
     if (!task || task.admission !== admission || task.scene !== scene
-        || task.world !== world || task.sector !== sector || task.state !== state || task.load !== load) {
-      task = this._flightMaintenance = { admission, scene, world, sector, state, load,
-        activityAt: -Infinity, checkedAt: -Infinity, servicedAt: performance.now() - frameDt * 1000 };
+        || task.world !== world || task.sector !== sector || task.entry !== entry || task.state !== state || task.load !== load) {
+      task = this._flightMaintenance = { admission, scene, world, sector, entry, state, load,
+        checkedAt: -Infinity, servicedAt: performance.now() - frameDt * 1000 };
       task.request = createBackgroundDrainDispatcher(() => {
         if (this._flightMaintenance !== task || this.state !== state || state.mode !== 'flight'
             || this.scene !== scene || this._presentationWorld !== world || this._contextLost
             || state.render?.admissionRunGeneration !== admission || state.world?.currentSectorId !== sector
-            || getLoadSession(this) !== load || !Number.isFinite(load.paint.firstPlayableFrameAt)) return;
+            || state.world?.enterSerial !== entry || getLoadSession(this) !== load
+            || !Number.isFinite(load.paint.firstPlayableFrameAt)) return;
         const now = performance.now();
         serviceCounterweightGeometryPreparation(this);
         releaseDeferredPipelineAdmissionsAfterVeil(this);
-        if (!this._activityFrame || now - task.activityAt >= 100) {
+        const elapsed = now - task.servicedAt;
+        const first = task.checkedAt === -Infinity;
+        const mounted = task.meshes !== this._meshesVersion;
+        const jumped = this._leanResidencyCameraMoved();
+        task.checkedAt = now;
+        task.meshes = this._meshesVersion;
+        if (first || jumped || !this._activityFrame || this._activityFrameIndexVersion !== entityIndexVersion(state)
+            || this._activityFrameListLen !== (state.entityList?.length ?? -1)
+            || (this._activityFrameTick !== state.tick && now - task.activityAt >= 250)) {
           task.activityAt = now;
           tryPresentedCall(this, 'activity-frame', tailActivityFrame);
         }
-        const elapsed = now - task.servicedAt;
-        task.checkedAt = now;
-        if (!this._leanResidencyServiceDue(elapsed)) {
+        if (jumped) this._renderResidencyPollS = 0;
+        if (!first && !mounted && !jumped && !this._leanResidencyServiceDue(elapsed)) {
           this._residencyManager?.noteLeanServiceSkip?.();
           return;
         }
@@ -27901,7 +27936,11 @@ export const render = {
       }, { boundMs: 8, label: 'flight-residency' });
     }
     const now = performance.now();
-    if (this._activityFrame && now - task.activityAt < 100 && now - task.checkedAt < 100) {
+    // No background dispatch for a settled frame. Mounts, sector jumps,
+    // uploads and pending slices are signalled independently of the poll.
+    if (this._activityFrame && task.meshes === this._meshesVersion && now - task.checkedAt < 250
+        && !this._leanResidencyCameraMoved() && !this._leanResidencyOwed()
+        && !this._residencyManager?.serviceOwed?.()) {
       const urgency = this._residencyServiceUrgency();
       if (!urgency || (urgency === 1 && now - task.checkedAt < 33)) return;
     }
@@ -27960,9 +27999,9 @@ export const render = {
     return Math.hypot(x - this._residencyPollFocusX, z - this._residencyPollFocusZ) > 80;
   },
 
-  /** LEAN PASSES C2: does the residency-service frame task run its body now? Legacy: always. */
+  // All published worlds use the same event-driven service, including
+  // Adventure's discovery poll for neighbours that send no spawn event.
   _leanResidencyServiceDue(sinceLastRunMs) {
-    if (!this._leanPassesOn()) return true;
     const state = this.state;
     const flying = !!state && state.mode === 'flight' && !(state.ui && state.ui.docked)
       && Number.isFinite(state.render && getLoadSession(state).paint.firstPlayableFrameAt);
@@ -27971,7 +28010,7 @@ export const render = {
       lean: true,
       flying,
       urgency: this._residencyServiceUrgency(),
-      manifestMiss: manifestProofLedger().missPending(),
+      manifestMiss: this._leanPassesOn() && manifestProofLedger().missPending(),
       // Only Swarm rounds announce every body by a spawn event; every other world streams
       // neighbours the poll has to find.
       worldStreams: !(state.run && state.run.ruleset === SWARM_RULESET),
@@ -28135,6 +28174,7 @@ export const render = {
 
   _posePresentedCamera(alpha, frameDt, cameraFrameDt, presentationTs, hold) {
     if (hold) {
+      this._flightPose = null;
       // Preserve the admitted pose, visibility, LOD and camera through first paint.
       if (this.state.render) this.state.render.interpolationAlpha = 1;
       return this._beginWorldFrame(frameDt, true);
@@ -28149,8 +28189,24 @@ export const render = {
     const frameAlpha = Number.isFinite(this._snapshotPresentationAlpha)
       ? Math.max(0, Math.min(1, this._snapshotPresentationAlpha)) : alpha;
     if (this.state && this.state.render) this.state.render.interpolationAlpha = frameAlpha;
-    beginFrameRecord(this.state, frameAlpha, this._snapshotFence, worldFrame.dt, frameDt);
-    tryPresentedCall(this, 'ship-pitch', tailShipPitch, undefined, worldFrame.dt, worldFrame.t);
+    const record = beginFrameRecord(this.state, frameAlpha, this._snapshotFence, worldFrame.dt, frameDt);
+    // One cursor over the presented record. The same worker bracket may be
+    // drawn several times while a new pack is in transit. Independent ship
+    // turns still need pitch when the player is stationary.
+    const pose = this._flightPose ||= {};
+    const changed = worldFrame.free || worldFrame.jumped || worldFrame.dt > 0
+      || !record || pose.time !== record.presentedTimeS || pose.sequence !== record.sequence
+      || pose.alpha !== frameAlpha || pose.origin !== record.originSeq || pose.entry !== record.enterSerial
+      || pose.mounts !== this._meshesVersion || pose.world !== this._presentationWorld;
+    pose.time = record?.presentedTimeS;
+    pose.sequence = record?.sequence;
+    pose.alpha = frameAlpha;
+    pose.origin = record?.originSeq;
+    pose.entry = record?.enterSerial;
+    pose.mounts = this._meshesVersion;
+    pose.world = this._presentationWorld;
+    pose.dirty = changed || this._presentationWorld?.dirtyCount > 0;
+    if (changed) tryPresentedCall(this, 'ship-pitch', tailShipPitch, undefined, worldFrame.dt, worldFrame.t);
     this.syncEntityViews(alpha);
     if (this.cam && typeof this.cam.follow === 'function') {
       const player = presentedPlayer(this.state);
@@ -28164,8 +28220,32 @@ export const render = {
       // Hero stops slow even the chase springs, which otherwise use wall time for steering.
       const chaseDt = timeEffectsModule.isTimedPacing(this.state)
         ? cameraFrameDt * presentationTs : cameraFrameDt;
-      tryPresentedCall(this, 'camera-follow', tailCameraFollow, undefined,
-        worldFrame.dt, frameAlpha, presented, chaseDt);
+      const camera = this.state.camera;
+      const eye = this.cam.obj?.position;
+      // A wall-time spring, manual lens change or photo move can continue
+      // on a held world. Let the last motion settle before reusing the eye.
+      const photo = this.state.render?.photoMode?.active === true;
+      const follow = pose.dirty || pose.moving || photo || pose.photo || this.cam.lookState?.()?.active
+        || pose.zoom !== camera?.zoom || pose.tilt !== camera?.tilt
+        || pose.fov !== this.state.settings?.video?.fov || pose.aspect !== this.cam.obj?.aspect
+        || pose.x !== presented?.x || pose.z !== presented?.z
+        || pose.eyeX !== eye?.x || pose.eyeY !== eye?.y || pose.eyeZ !== eye?.z;
+      if (follow) {
+        tryPresentedCall(this, 'camera-follow', tailCameraFollow, undefined,
+          worldFrame.dt, frameAlpha, presented, chaseDt);
+        pose.moving = pose.eyeX !== eye?.x || pose.eyeY !== eye?.y || pose.eyeZ !== eye?.z;
+        pose.eyeX = eye?.x;
+        pose.eyeY = eye?.y;
+        pose.eyeZ = eye?.z;
+        pose.x = presented?.x;
+        pose.z = presented?.z;
+        pose.photo = photo;
+        pose.zoom = camera?.zoom;
+        pose.tilt = camera?.tilt;
+        pose.fov = this.state.settings?.video?.fov;
+        pose.aspect = this.cam.obj?.aspect;
+        pose.dirty = true;
+      }
       sealFrameRecord(this.state, this.cam.obj);
     }
     return worldFrame;
@@ -28184,7 +28264,17 @@ export const render = {
     tryPresentedCall(this, 'foundry-run-reconcile', tailFoundryRunReconcile);
     // Apply room material changes before either draw path sees this frame's source leaves.
     this._advanceFoundrySet(worldDt);
-    if (live) tryPresentedCall(this, 'authored-instances', tailAuthoredInstances, undefined, shadowRadius);
+    const pose = this._flightPose;
+    const owners = this._entityFrame?.authored;
+    if (live && (!pose || pose.dirty || this._cameraOccluderState?.sinksDirty
+        || pose.ownerCount !== owners?.length || pose.shadowRadius !== shadowRadius
+        || owners?.some(row => row.renderDirty))) {
+      tryPresentedCall(this, 'authored-instances', tailAuthoredInstances, undefined, shadowRadius);
+      if (pose) {
+        pose.ownerCount = owners?.length;
+        pose.shadowRadius = shadowRadius;
+      }
+    }
     return shadowRadius;
   },
 
@@ -28192,14 +28282,19 @@ export const render = {
     tryPresentedCall(this, 'sector-post-transition', tailSectorPostTransition, undefined, frameDt);
     tryPresentedCall(this, 'sector-palette-transition', tailSectorPaletteTransition, undefined, frameDt);
     tryPresentedCall(this, 'marrow-cone', tailMarrowCone);
-    tryPresentedCall(this, 'nocturne', tailNocturne);
+    const relight = !live || !this._flightPose || this._flightPose.dirty || this._sectorPostTransition?.active;
+    if (relight) tryPresentedCall(this, 'nocturne', tailNocturne);
     tryPresentedCall(this, 'hero-rig', tailHeroRig);
     tryPresentedCall(this, 'bolus-view', tailBolusView);
     this._bgTime = (this._bgTime || 0) + worldDt;
     noteWorldLayer('backdrop', worldDt);
     if (live) {
       tryPresentedCall(this, 'floor-marks', tailFloorMarks, undefined, worldDt);
-      tryPresentedCall(this, 'backdrop', tailBackdrop, undefined, frameDt, worldDt);
+      const bg = this.spaceBg;
+      if (relight || bg?.deepSkyPlates?.pendingId || bg?.deepSkyBases?.pendingId
+          || bg?._nebulaBakePending?.L1 || bg?._nebulaBakePending?.L2) {
+        tryPresentedCall(this, 'backdrop', tailBackdrop, undefined, frameDt, worldDt);
+      }
     }
   },
 

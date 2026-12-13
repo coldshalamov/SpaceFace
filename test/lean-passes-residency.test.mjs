@@ -311,8 +311,10 @@ test('lean residency service: idle poll skipped in Swarm flight, everything with
   assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 1, sinceLastRunMs: 1 }), true, 'sliced pass in flight');
   assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 2, sinceLastRunMs: 1 }), true, 'spawn/despawn work');
   assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, manifestMiss: true, sinceLastRunMs: 1 }), true, 'a miss');
-  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, worldStreams: true, sinceLastRunMs: 1 }), true,
-    'Adventure keeps the neighbour-sector poll');
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, worldStreams: true, sinceLastRunMs: 1 }), false,
+    'streaming alone no longer wakes the entire service on the next frame');
+  assert.equal(leanResidencyServiceDue({ lean: true, flying: true, worldStreams: true, sinceLastRunMs: 250 }), true,
+    'Adventure keeps the neighbour-sector poll at four per second');
   assert.equal(leanResidencyServiceDue({ lean: true, flying: true, urgency: 0, managerOwesWork: true, sinceLastRunMs: 1 }), true);
 
   const manager = createResidencyManager({ requestRoots: () => Promise.resolve() });
