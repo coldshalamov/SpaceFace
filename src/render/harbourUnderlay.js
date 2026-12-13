@@ -29,17 +29,16 @@ export const HARBOUR_UNDERLAY_RELEASE_ROOT = 'assets/ships/release/parts/';
 
 /**
  * The dock shoulder plate (master art/masters/helios): a 1024x128 riveted strip of navy plate, bone
- * panels and orange hazard chevrons. It lays along every shoulder surface of the harbour — the stand-in
- * shuttle dock's side rails, any authored primitive painted hazard/warning, and the shuttle dock's
- * structural alloy — on strip coordinates projected from each piece's own box, multiplied by that
- * piece's vertex tint. Every other surface keeps its plain baked paint.
+ * panels and orange hazard chevrons. It lays along the shuttle dock's shoulders only — the stand-in
+ * dock's side rails and the authored dock's own shoulder materials (its part row's `shoulderMaterials`)
+ * — on strip coordinates projected from each piece's own box, multiplied by that piece's vertex tint.
+ * Every other surface, the gantry's and dock hall's own warning paint included, keeps its baked paint.
  */
 export const HARBOUR_SHOULDER_PLATE_URL = '/assets/background/helios-dock-shoulder-x3.webp';
 /** The strip's length over its height: one repeat spans eight shoulder widths. */
 export const HARBOUR_SHOULDER_STRIP_ASPECT = 8;
 /** Vertex tint under the plate: warm neutral, so the plate's own paint carries at harbour depth. */
 export const HARBOUR_SHOULDER_TINT = 0xe8e2d6;
-const SHOULDER_MATERIAL_PATTERN = /hazard|warning/i;
 const SHOULDER_ANISOTROPY = 4;
 
 /** Sampling for the plate: sRGB paint, repeating along the strip, clamped across it, trilinear mips. */
@@ -80,10 +79,11 @@ export const HARBOUR_UNDERLAY_PARTS = Object.freeze({
   }),
   place_shuttle_dock: Object.freeze({
     file: 'places/place_shuttle_dock.glb', scale: 0.25, paint: 0x8299ad,
-    // The dock's structural alloy (the frame under the deck, the cradle ties, the mast head) is its
-    // shoulder steel: it wears the hazard plate. Selected by material, the one name an authored
-    // render package keeps once it batches the dock's primitives per material.
-    shoulderMaterials: Object.freeze(['esk_struct_alloy']),
+    // The dock's shoulders wear the hazard plate: its structural alloy (the frame under the deck, the
+    // cradle ties, the mast head) and its own hazard-stripe trim. Selected by material, the one name an
+    // authored render package keeps once it batches the dock's primitives per material. No other
+    // harbour part names any, so the gantry's and dock hall's Material_Warning keep their paint.
+    shoulderMaterials: Object.freeze(['esk_struct_alloy', 'esk_hazard_stripe']),
   }),
   place_dock_interior: Object.freeze({
     file: 'places/place_dock_interior.glb', scale: 0.2, paint: 0x73879c,
@@ -340,7 +340,7 @@ function projectShoulderIsland(position, normal, members, out) {
 
 function isShoulderPrimitive(primitive, shoulderMaterials) {
   const name = String(primitive && primitive.material && primitive.material.name || '');
-  return SHOULDER_MATERIAL_PATTERN.test(name) || !!(shoulderMaterials && shoulderMaterials.includes(name));
+  return !!(shoulderMaterials && name && shoulderMaterials.includes(name));
 }
 
 /**
@@ -407,8 +407,8 @@ function normalizePrimitiveGeometry(source, material, fallbackPaint, shoulder = 
  * ({ primitives: [{ name, tags, geometry, material, matrix }] }): LOD0
  * primitives plus untagged ones, each widened from its quantized storage and
  * placed by its matrix, material colours baked to vertex colours, shoulder
- * primitives (hazard/warning paint, or a material in `shoulderMaterials`) on
- * the plate.
+ * primitives (a material named in the part's `shoulderMaterials`) on the
+ * plate.
  * Returns null when the record carries nothing usable — the caller keeps the
  * stand-in geometry.
  */

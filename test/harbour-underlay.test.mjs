@@ -9,7 +9,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   HARBOUR_SHOULDER_PLATE_URL, HARBOUR_SHOULDER_TINT, HARBOUR_UNDERLAY_BY_SECTOR, HARBOUR_UNDERLAY_PARTS,
   authoredGeometryForPart, buildHarbourUnderlay, configureShoulderPlateTexture, fitHarbourSpan, harbourFadeAt,
-  harbourShoulderPlateCell, harbourUnderlayRow, planHarbourUnderlay, syncHarbourUnderlay, updateHarbourUnderlay,
+  harbourShoulderPlateCell, harbourUnderlayRow, loadHarbourUnderlayTemplates, planHarbourUnderlay, syncHarbourUnderlay,
+  updateHarbourUnderlay,
 } from '../src/render/harbourUnderlay.js';
 import { withSectorLandmark } from '../src/render/sectorLandmarkBackground.js';
 import { countScene } from './helpers/sceneCost.mjs';
@@ -269,30 +270,46 @@ test('the Helios dock shoulder is hazard plate on strip coordinates, the rest ke
   }
   assert.ok(Math.abs(maxU - Math.round(maxU)) < 1e-4 && maxU >= 1, `the rail top ends on a whole repeat (u ${maxU})`);
 
-  // Authored parts: a hazard-painted primitive takes the plate, a plain one keeps its baked paint.
+  // Authored parts, loaded the live way (loadHarbourUnderlayTemplates over each part row): the
+  // shuttle dock's own hazard-stripe trim takes the plate, a plain primitive keeps its baked paint, and
+  // the gantry's and dock hall's Material_Warning paint stays paint — the plate is the dock's alone.
   const plain = new THREE.MeshStandardMaterial({ color: 0x8899aa });
   const hazard = new THREE.MeshStandardMaterial({ color: 0xd99e1a });
   hazard.name = 'esk_hazard_stripe';
-  t.after(() => { plain.dispose(); hazard.dispose(); });
+  const warning = new THREE.MeshStandardMaterial({ color: 0xd9a21a });
+  warning.name = 'Material_Warning';
+  t.after(() => { plain.dispose(); hazard.dispose(); warning.dispose(); });
   const hull = new THREE.BoxGeometry(40, 6, 40);
   const lip = new THREE.BoxGeometry(48, 2, 4).translate(0, 4, 22);
   t.after(() => { hull.dispose(); lip.dispose(); });
-  const merged = authoredGeometryForPart({
+  const records = {
+    'places/place_shuttle_dock.glb': [plain, hazard],
+    'places/place_maintenance_gantry.glb': [plain, warning],
+    'places/place_dock_interior.glb': [plain, warning],
+  };
+  const templates = await loadHarbourUnderlayTemplates('sector_helios_prime', async (part) => ({
     primitives: [
-      { name: 'deck', geometry: hull, material: plain },
-      { name: 'shoulder_lip', geometry: lip, material: hazard },
+      { name: 'deck', geometry: hull, material: records[part.file][0] },
+      { name: 'shoulder_lip', geometry: lip, material: records[part.file][1] },
     ],
-  }, 0x8299ad);
-  t.after(() => merged.dispose());
-  assert.ok(merged, 'hazard and plain primitives still merge to one geometry');
+  }));
+  t.after(() => { for (const geometry of Object.values(templates)) geometry.dispose(); });
+  assert.deepEqual(Object.keys(templates).sort(), Object.keys(HARBOUR_UNDERLAY_PARTS).sort());
   const hullCount = 36;
-  assert.equal(merged.getAttribute('position').count, hullCount * 2);
+  const merged = templates.place_shuttle_dock;
+  assert.equal(merged.getAttribute('position').count, hullCount * 2, 'trim and plain primitives merge to one geometry');
   const marked = shoulderVertices(merged);
-  assert.equal(marked.length, hullCount, 'exactly the hazard primitive is shoulder');
+  assert.equal(marked.length, hullCount, 'exactly the dock\'s hazard trim is shoulder');
   assert.ok(marked.every((i) => i >= hullCount));
   const mergedColour = merged.getAttribute('color');
   assert.ok(Math.abs(mergedColour.getX(0) - plain.color.r) < 1e-6, 'plain paint is untouched');
-  assert.ok(Math.abs(mergedColour.getX(hullCount) - tint.r) < 1e-6, 'the hazard piece is tinted for the plate');
+  assert.ok(Math.abs(mergedColour.getX(hullCount) - tint.r) < 1e-6, 'the hazard trim is tinted for the plate');
+  for (const partId of ['place_maintenance_gantry', 'place_dock_interior']) {
+    const geometry = templates[partId];
+    assert.equal(shoulderVertices(geometry).length, 0, `${partId}: its warning paint never takes the dock plate`);
+    assert.ok(Math.abs(geometry.getAttribute('color').getX(hullCount) - warning.color.r) < 1e-6,
+      `${partId}: the warning piece keeps its own paint`);
+  }
 });
 
 test('authored harbour parts arrive quantized and placed by their matrix, and keep their size', t => {
