@@ -151,7 +151,7 @@ test('W3-fix: a worker-lane Swarm boot publishes the new arena membership and di
     const bus = createBus();
     let swarmOpts = null;
     bus.on('game:new', payload => { swarmOpts = structuredClone(payload); });
-    requestSandboxGame(bus, crucibleLaunchConfig(survivalSetup('ceres_belt'), SWARM_RULESET));
+    requestSandboxGame(bus, crucibleLaunchConfig(survivalSetup('cinder_sluice'), SWARM_RULESET));
     assert.ok(swarmOpts?.crucibleLaunch);
     assert.equal(swarmOpts?.crucibleSetup?.survivalRuleset, SWARM_RULESET);
 

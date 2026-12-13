@@ -88,7 +88,7 @@ test('a blank profile forecasts the Foundry round and the public door’s Exhibi
   });
 });
 
-test('the remembered door room and stake lead the forecast, and a side room declines to forecast', () => {
+test('the remembered door room and stake lead the forecast, and a stale cut-room pick is forgotten', () => {
   withStorage({
     [SWARM_DOOR_PICK_KEY]: JSON.stringify({ arenaId: 'asteroid_mill' }),
     [SWARM_LAST_STAKE_KEY]: 'veteran',
@@ -104,11 +104,11 @@ test('the remembered door room and stake lead the forecast, and a side room decl
     [SWARM_DOOR_PICK_KEY]: JSON.stringify({ arenaId: 'ceres_belt' }),
   }, () => {
     const forecast = doorSwarmRoundForecast();
-    assert.equal(forecast.arenaId, 'ceres_belt');
-    assert.equal(forecast.seed, null, 'a side room rolls a fresh seed at launch');
-    assert.equal(forecast.deterministic, false);
-    assert.equal(doorSwarmPreviewRun(null, forecast), null,
-      'the title declines to warm a round no menu can name');
+    assert.equal(forecast.arenaId, SWARM_QUICK_START.arenaId,
+      'a pick naming a cut room is forgotten, not forecast');
+    assert.equal(forecast.deterministic, true, 'the quick-start room carries its Course seed');
+    assert.ok(doorSwarmPreviewRun(null, forecast),
+      'the title warms the round the door will actually launch');
   });
 });
 

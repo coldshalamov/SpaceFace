@@ -1,16 +1,37 @@
+// The two cut side rooms (Ceres Belt, Tethys Exchange) leave the Swarm route:
+// no catalog row, no wave recipes, no debris layout, and a stale run naming one
+// plans nothing and installs no side-room furniture. Adventure keeps its
+// sector_ceres_belt places; only the Swarm wiring is gone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
-import { SWARM_EVENT_TABLES } from '../src/data/swarmEvents.js';
+import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { SURVIVAL_WAVES } from '../src/data/survivalWaves.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
-import { isAttachable } from '../src/systems/tetherGameplay.js';
+import { debrisLayoutForArena } from '../src/systems/swarmArena.js';
 
-for (const arenaId of ['ceres_belt', 'tethys_hub']) {
-  test(`${arenaId} keeps furniture between waves and cleans it on exit`, t => {
+const CUT = ['ceres_belt', 'tethys_hub'];
+
+test('the cut side rooms are out of the Swarm catalog, waves and debris layouts', () => {
+  const catalog = COMBAT_LAB_ARENAS.map((arena) => arena.id);
+  for (const arenaId of CUT) {
+    assert.ok(!catalog.includes(arenaId), `${arenaId} has no combat-lab setup`);
+    assert.equal(SURVIVAL_WAVES.filter((row) => row.arenaId === arenaId).length, 0,
+      `${arenaId} has no authored wave recipes`);
+    assert.equal(planWave({ seed: 7, arenaId, wave: 1 }).ok, false,
+      `${arenaId} no longer plans a wave`);
+    assert.equal(debrisLayoutForArena(arenaId).id, 'banks',
+      `${arenaId} keeps no debris layout of its own`);
+  }
+  assert.notEqual(planWave({ seed: 7, arenaId: 'helios_core', wave: 1 }).ok, false,
+    'a remaining room still plans its waves');
+});
+
+test('a stale run naming a cut room installs no side-room furniture', t => {
+  for (const arenaId of CUT) {
     const state = createGameState(7), bus = createBus();
     const player = { id: 1, type: 'ship', team: 0, alive: true, radius: 8, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} };
     state.playerId = 1; state.entities.set(1, player); state.entityList.push(player);
@@ -21,52 +42,8 @@ for (const arenaId of ['ceres_belt', 'tethys_hub']) {
     t.after(() => owner.destroy());
     state.run = createRunState({ kind: 'survival', ruleset: 'scored', seed: 7 });
     Object.assign(state.run, { arenaId, wave: 1, phase: 'active' });
-    const plan = planWave({ seed: 7, arenaId, wave: 1 });
-    const arm = () => bus.emit('run:wavePlanned', { wave: 1, plan });
-    const furniture = () => state.entityList.filter(e => e.alive && e.data?.roomOwner === 'survival-arena');
-    arm();
-    const first = furniture();
-    assert.ok(first.length >= (arenaId === 'ceres_belt' ? 6 : 4) && first.length <= 12);
-    if (arenaId === 'ceres_belt') {
-      const rocks = first.filter(e => e.data.roomToyId?.startsWith('claim_rock_'));
-      assert.ok(rocks.length >= 3 && rocks.every(e => e.physicsBody.dynamic && isAttachable(e, state.playerId, state)));
-      assert.equal(first.filter(e => e.data.roomToyId?.startsWith('claim_stack_')).length, 2);
-      assert.ok(first.some(e => e.data.roomToyId === 'claim_beacon'));
-      assert.deepEqual(SWARM_EVENT_TABLES.ceres_belt, ['mine_drift', 'supply_drop', 'rock_rain']);
-    } else {
-      const gates = first.filter(e => e.data.roomToyId?.startsWith('toll_gate_'));
-      assert.equal(gates.length, 2);
-      assert.ok(gates.every(e => e.data.packagedPropFile === 'places/place_transponder_gate.glb'));
-      for (const gate of gates) {
-        const proxy = resolveCollisionProxyManifest(gate);
-        assert.equal(proxy?.primitives.length, 2);
-        assert.ok(proxy.primitives.every(p => Math.abs(p.z) > p.hz), 'the opening stays navigable');
-      }
-      const crushed = [];
-      bus.on('combat:crushed', p => crushed.push(p));
-      state.run.ruleset = 'swarm';
-      player.pos = { x: 130, z: 0 }; player.vel = { x: 500, z: 0 };
-      owner._tickPlayerSlams(state);
-      assert.equal(crushed.length, 0, 'flying through the open gate is not a wall slam');
-      state.run.ruleset = 'scored';
-      player.pos = { x: 0, z: 0 }; player.vel = { x: 0, z: 0 };
-      assert.ok(SWARM_EVENT_TABLES.tethys_hub.includes('supply_drop'));
-    }
-    bus.emit('run:waveCleared', {});
-    state.run.wave = 2;
-    player.pos.x = 500;
-    bus.emit('run:wavePlanned', { wave: 2, plan: planWave({ seed: 7, arenaId, wave: 2 }) });
-    assert.ok(first.every(e => e.alive), 'furniture persists between waves');
-    assert.deepEqual(furniture(), first);
-    if (arenaId === 'tethys_hub') assert.equal(owner._freight._armed.lane.x0, -400, 'traffic stays on the original lane');
-    bus.emit('run:ended', {});
-    assert.equal(furniture().length, 0);
-    Object.assign(state.run, { phase: 'active', wave: 1, retireToken: 2 });
-    arm();
-    const retry = furniture();
-    assert.equal(retry.length, first.length);
-    assert.ok(retry.every(e => !first.includes(e)), 'retry creates one fresh room');
-    bus.emit('run:ended', {});
-    assert.equal(furniture().length, 0);
-  });
-}
+    bus.emit('run:wavePlanned', { wave: 1, plan: planWave({ seed: 7, arenaId, wave: 1 }) });
+    const furniture = state.entityList.filter(e => e.alive && e.data?.roomOwner === 'survival-arena');
+    assert.deepEqual(furniture, [], `${arenaId} installs no claim rocks, stacks or toll gates`);
+  }
+});

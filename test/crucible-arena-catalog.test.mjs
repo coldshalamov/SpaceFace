@@ -1,10 +1,11 @@
 // The arena row's completeness contract — EC-G14, PR #981.
 //
 // The Swarm door now offers exactly three finished rooms (the Foundry plus the two
-// authored space levels). The six rooms cut from the door by
+// authored space levels). The four law-only rooms cut from the door by
 // fh2-feel-environment-delete-law-only-rooms-door are still in COMBAT_LAB_ARENAS until
 // the data-delete job; they must be named in the unreachability table below, never
-// silently dropped. The tests pin the contract that keeps this honest:
+// silently dropped. (Ceres Belt and Tethys Exchange already left the catalog.)
+// The tests pin the contract that keeps this honest:
 //
 //   • every catalog arena is described on the door, OR is named in the unreachability
 //     table with its reason — silence in BOTH lists fails;
@@ -36,12 +37,9 @@ const CATALOG_IDS = COMBAT_LAB_ARENAS.map((arena) => arena.id);
 const SECTOR_IDS = new Set(SECTORS.map((sector) => sector.id));
 
 // A catalog room the door does not offer must be named here WITH its reason — never left
-// out of both lists. These six were cut from the door (four law-only rooms, plus Ceres
-// Belt and Tethys Exchange behind the deleted SF_SWARM_DOOR_ALL_ROOMS switch); their
+// out of both lists. These four law-only rooms were cut from the door; their
 // catalog/data removal is the next job.
 const PROVABLY_UNREACHABLE = new Map([
-  ['ceres_belt', 'cut from the Swarm door; catalog removal is the next job'],
-  ['tethys_hub', 'cut from the Swarm door; catalog removal is the next job'],
   ['cinder_sluice', 'law-only room cut from the Swarm door; data removal is the next job'],
   ['storm_lattice', 'law-only room cut from the Swarm door; data removal is the next job'],
   ['asteroid_mill', 'law-only room cut from the Swarm door; data removal is the next job'],
@@ -75,8 +73,8 @@ test('the door paints exactly three rooms — nothing silently dropped', () => {
   }
   const dropped = CATALOG_IDS.filter((id) => !offered.includes(id));
   assert.deepEqual(dropped,
-    ['ceres_belt', 'tethys_hub', 'cinder_sluice', 'storm_lattice', 'asteroid_mill', 'the_hive'],
-    'the row drops only the six named rooms');
+    ['cinder_sluice', 'storm_lattice', 'asteroid_mill', 'the_hive'],
+    'the row drops only the four named rooms');
   // A dropped room is named in the unreachability table and has no door card — cut by
   // decision, not by accident. Its catalog row stays until the data-delete job.
   for (const id of dropped) {

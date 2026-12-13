@@ -359,7 +359,7 @@ test('describeCombatLabBuildCode names hull, enemy package, arena, seed, and wav
   const setup = starterSetup(
     COMBAT_LAB_STARTER_PACKAGES.find((pkg) => pkg.id === 'physics_toolkit'),
     COMBAT_LAB_ENEMY_PACKAGES.find((pkg) => pkg.id === 'wasp_flight'),
-    COMBAT_LAB_ARENAS.find((arena) => arena.id === 'tethys_hub'),
+    COMBAT_LAB_ARENAS.find((arena) => arena.id === 'lagrange_crucible'),
     1864401122,
     20,
   );

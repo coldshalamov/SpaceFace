@@ -114,8 +114,6 @@ export const ARENA_ROCK_BODY_IDS = Object.freeze({
   // These rooms keep the families their SWARM_ARENA_MASS rows already cast (the spawner
   // falls back to that table when the row is empty); naming the arena keeps one table's
   // coverage test honest without moving their look.
-  ceres_belt: Object.freeze([]),
-  tethys_hub: Object.freeze([]),
   cinder_sluice: Object.freeze([]),
   storm_lattice: Object.freeze([]),
   asteroid_mill: Object.freeze([]),

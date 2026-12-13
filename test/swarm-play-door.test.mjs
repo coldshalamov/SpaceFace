@@ -40,10 +40,10 @@ test('the front remembers room, hull and the gun per hull; unknown ids fall back
   globalThis.localStorage = memoryStorage();
   try {
     assert.deepEqual(lastSwarmDoorPick(), { arenaId: null, hullId: null, guns: {} });
-    rememberSwarmDoorPick({ arenaId: 'ceres_belt', hullId: 'ship_atlas', gunDefId: 'wpn_concussion_cannon_s' });
+    rememberSwarmDoorPick({ arenaId: 'lagrange_crucible', hullId: 'ship_atlas', gunDefId: 'wpn_concussion_cannon_s' });
     rememberSwarmDoorPick({ hullId: 'ship_wasp', gunDefId: 'wpn_pulse_laser_s' });
     const pick = lastSwarmDoorPick();
-    assert.equal(pick.arenaId, 'ceres_belt');
+    assert.equal(pick.arenaId, 'lagrange_crucible');
     assert.equal(pick.hullId, 'ship_wasp');
     assert.equal(swarmDoorGunFor('ship_atlas', pick).defId, 'wpn_concussion_cannon_s');
     assert.equal(swarmDoorGunFor('ship_wasp', pick).defId, 'wpn_pulse_laser_s');
@@ -62,7 +62,7 @@ test('the front remembers room, hull and the gun per hull; unknown ids fall back
   } finally { globalThis.localStorage = prior; }
 });
 
-test('Play again draws its seed like Launch: the Course on a ladder room, a fresh layout off it', () => {
+test('Play again draws its seed like Launch: the Course on a ladder room', () => {
   clearCrucibleSetup();
   const bus = createBus();
   const ladder = swarmPlaySetup({ arenaId: 'helios_core', hullId: 'ship_hornet' });
@@ -70,12 +70,10 @@ test('Play again draws its seed like Launch: the Course on a ladder room, a fres
   const course = buildSwarmAgainRequest(null);
   assert.equal(course.setup.seed, ladder.seed);
   assert.equal(course.sameSeed, null, 'the Course has nothing to offer as a second seed');
-  const side = swarmPlaySetup({ arenaId: 'ceres_belt', hullId: 'ship_hornet' });
-  assert.equal(swarmArcadeSeedFor('ceres_belt'), null);
-  assert.equal(requestCrucibleRun(bus, side, 'swarm'), true);
-  const fresh = buildSwarmAgainRequest(null);
-  assert.notEqual(fresh.setup.seed, side.seed, 'a side room deals a fresh layout');
-  assert.equal(fresh.sameSeed, null, 'there is no second same-seed fork: Play again is a fresh fight');
+  // A cut room id (no catalog row, no Course) falls back to the Foundry Course
+  // rather than launching a room that does not exist.
+  const stale = swarmPlaySetup({ arenaId: 'ceres_belt', hullId: 'ship_hornet' });
+  assert.equal(stale.seed, swarmArcadeSeedFor('helios_core'), 'a stale room pick plays the Foundry Course');
   clearCrucibleSetup();
 });
 

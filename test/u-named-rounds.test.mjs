@@ -74,12 +74,12 @@ test('every recipe has a name and a laneRead in plain words, and the catalog sta
 });
 
 test('wavePresentationFor rides the template block past wave ten, with the Foundry exception', () => {
-  assert.deepEqual(wavePresentationFor('ceres_belt', 11), wavePresentationFor('ceres_belt', 1));
+  assert.deepEqual(wavePresentationFor('lagrange_crucible', 11), wavePresentationFor('lagrange_crucible', 1));
   assert.equal(wavePresentationFor('helios_core', 10).name, 'The Foreman');
   assert.equal(wavePresentationFor('helios_core', 20).name, 'The Foreman');
-  assert.equal(wavePresentationFor('ceres_belt', 10).name, 'Iron Maw');
-  assert.equal(wavePresentationFor('ceres_belt', 0), null);
-  assert.equal(roundBannerText(wavePresentationFor('ceres_belt', 3), null),
+  assert.equal(wavePresentationFor('lagrange_crucible', 10).name, 'Iron Maw');
+  assert.equal(wavePresentationFor('lagrange_crucible', 0), null);
+  assert.equal(roundBannerText(wavePresentationFor('lagrange_crucible', 3), null),
     'The Tether — A lone tether first, then waves of wasps from the other gate.');
 });
 

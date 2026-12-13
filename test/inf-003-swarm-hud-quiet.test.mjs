@@ -138,12 +138,12 @@ test('the flight HUD names the selected mode and arena as shown at launch', () =
   try {
     assert.equal(fx.swarmDom().roundKicker.textContent, 'ROUND 3');
     assert.equal(fx.swarmDom().roundName.textContent, 'Hot Potato');
-    Object.assign(fx.state.run, { ruleset: 'scored', arenaId: 'tethys_hub' });
+    Object.assign(fx.state.run, { ruleset: 'scored', arenaId: 'helios_core' });
     fx.step();
-    assert.equal(fx.dom().label.textContent, 'GAUNTLET · TETHYS EXCHANGE');
+    assert.equal(fx.dom().label.textContent, 'GAUNTLET · MADAME KILN’S FOUNDRY');
     fx.state.run.practice = true;
     fx.step();
-    assert.equal(fx.dom().label.textContent, 'PRACTICE · TETHYS EXCHANGE');
+    assert.equal(fx.dom().label.textContent, 'PRACTICE · MADAME KILN’S FOUNDRY');
   } finally {
     fx.done();
   }
