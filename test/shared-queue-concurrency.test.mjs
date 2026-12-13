@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
-import { preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
+import { POST_PROCESS_ROUTE, preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
 import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { beginScenePipelineReadinessBatch, compileScenePipelinesForRenderTarget, scenePipelineReadinessBatchOpen } from '../src/render/pipelineReadiness.js';
 import { makeGpuQueuePacer, makeGpuQueueSubmitter } from '../src/render/gpuQueuePace.js';
@@ -72,7 +72,7 @@ function fixture({ parallel = false, active = () => true, rejectIndex = -1, mode
     if (stampWait) await stampWait();
     if (stampDelayMs) await new Promise((resolve) => setTimeout(resolve, stampDelayMs));
     else await Promise.resolve();
-    return renderSystem._compilePostRoute.call({ renderer, state }, route, subject, null, root, compileOptions);
+    return renderSystem._compilePostRoute.call({ renderer, state, _renderGraph: { sceneTarget: null } }, route, subject, null, root, compileOptions);
   };
   const openBatch = (owner) => {
     const batch = beginScenePipelineReadinessBatch(owner);
@@ -80,13 +80,13 @@ function fixture({ parallel = false, active = () => true, rejectIndex = -1, mode
     if (forbidBatchJoin) batch.join = () => { throw new Error('serial reservation must not await its enclosing batch'); };
     return batch;
   };
-  const deps = { state, renderer, compileSubjectColorAndDepth, collectUniqueCompileSubjects,
+  const deps = { POST_PROCESS_ROUTE, state, renderer, compileSubjectColorAndDepth, collectUniqueCompileSubjects,
     openingCompileIssueKey, shouldSliceFlightAdmission, beginScenePipelineReadinessBatch: openBatch,
     compileSubjectsAcrossPresents, makeGpuQueuePacer, makeGpuQueueSubmitter, postTaskAtBackgroundPriorityBounded, observePipelineAdmission,
     admissionPaceYield: async () => {}, pacedFrameSpend: () => 0,
     PACED_FRAME_BUDGET_MS: 4, notePacedFrameSpend: () => {}, getLoadSession };
   const compile = new Function(...Object.keys(deps), `return (${body});`).call(
-    { _shadowSettingOn: false, _shadowDepthEnabled: () => false, _selectPostRoute: () => 'fixture' }, ...Object.values(deps));
+    { _shadowSettingOn: false, _shadowDepthEnabled: () => false }, ...Object.values(deps));
   const tracker = createPipelineAdmissionTracker(compile);
   return { root, renderer, submissions, uploads, geometrySubmissions, geometryCompiles, events, drains, fault, peak: () => peak,
     run: () => tracker.compile(root, { urgent, isActive: active }) };

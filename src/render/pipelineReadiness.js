@@ -2766,7 +2766,13 @@ function watchShaderLinks(gl, generation, programs, timeoutMs, finish, fail, pro
             invalid ? 'invalid-program-handle' : 'invalid-program-readiness');
           return;
         }
-        if (readiness === 'ready') programs.delete(program);
+        if (readiness === 'ready') {
+          // Three links a wrapper once. Remember only completed links on
+          // the same handle record that owns context-loss invalidation.
+          const seen = programSeenGenerations.get(program);
+          if (seen && seen.gl === gl) seen.linked = true;
+          programs.delete(program);
+        }
       }
       if (stopped) return;
       progress?.update(total - programs.size);
@@ -3048,6 +3054,19 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
       const program = properties && properties.currentProgram;
       if (program && typeof program.isReady === 'function') programs.add(program);
     }
+    // A mesh, a shadow pass and the pool census regularly encounter the
+    // same program in separate batches. A known link costs no query slot
+    // and a wholly warm compile needs no timer or readiness waiter.
+    const generation = contextLossGeneration(gl);
+    if (gl && !gl.isContextLost?.()) {
+      for (const program of programs) {
+        const seen = programSeenGenerations.get(program);
+        if (seen?.linked && seen.gl === gl && seen.generation === generation
+          && program.program && seen.handle === program.program && !retiredProgramWrappers.has(program)) {
+          programs.delete(program);
+        }
+      }
+    }
     if (programs.size === 0) {
       finish({ contextLost: false });
       return;
@@ -3063,7 +3082,6 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
       return;
     }
 
-    const generation = contextLossGeneration(gl);
     const timeout = Number.isFinite(options.readinessTimeoutMs) ? options.readinessTimeoutMs : 20000;
     cancelPoll = watchShaderLinks(gl, generation, programs, timeout, finish, fail);
   });

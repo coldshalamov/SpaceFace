@@ -110,6 +110,29 @@ function fakeProgram(name, ticks) {
 
 const liveGl = { isContextLost: () => false, isProgram: () => true };
 
+test('a second admission reuses the completed link but never a replaced handle', async () => {
+  const first = fakeProgram('first', 1);
+  const second = fakeProgram('new variant', 1);
+  const material = { isMaterial: true };
+  const props = { currentProgram: first };
+  const renderer = {
+    domElement: fakeCanvas(), properties: { get: () => props },
+    getContext: () => liveGl, extensions: { get: () => ({}) },
+    compile: () => new Set([material]),
+  };
+  const compile = () => compilePipelinesContextSafe(renderer, {}, {}, {});
+  assert.equal((await compile()).contextLost, false);
+  assert.equal(first.polls(), 2);
+  assert.equal((await compile()).contextLost, false);
+  assert.equal(first.polls(), 2, 'already linked material costs no new poll');
+  props.currentProgram = second;
+  assert.equal((await compile()).contextLost, false);
+  assert.equal(second.polls(), 2);
+  second.program = { name: 'wrong handle' };
+  assert.equal((await compile()).contextLost, true, 'changed handles still reach the invalidation path');
+  assert.equal(second.polls(), 2);
+});
+
 test('compile waits for each used material variant without polling unrelated cached variants', async () => {
   const material = { isMaterial: true };
   const back = fakeProgram('back', 2);

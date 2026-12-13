@@ -1,3 +1,4 @@
+import { POST_PROCESS_ROUTE } from '../src/render/renderer.js';
 import { getLoadSession, stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -42,11 +43,11 @@ test('real batched owner restores staged roots before another pending link issue
       return used;
     } };
   const state = { mode: 'loading', render: {}, perfRuntime: { tier1: { admissionSubject: 'baseline' } } };
-  const deps = { getLoadSession, state, renderer, THREE, ...homeFns, shouldSliceFlightAdmission, makeGpuQueuePacer,
+  const deps = { POST_PROCESS_ROUTE, getLoadSession, state, renderer, THREE, ...homeFns, shouldSliceFlightAdmission, makeGpuQueuePacer,
     admissionSubjectLabel: root => root.name,
     compileSubjectColorAndDepth: (subject, _route, options) => compileScenePipelinesForRenderTarget(renderer, 'target', subject, null, scene, options) };
   const compile = new Function(...Object.keys(deps), `return (${body});`).call(
-    { _shadowDepthEnabled: () => false, _selectPostRoute: () => 'fixture' }, ...Object.values(deps));
+    { _shadowDepthEnabled: () => false }, ...Object.values(deps));
   const tracker = createPipelineAdmissionTracker(compile, { maxSettlingLinks: 2 });
   const ambient = tracker.compile(roots[1]);
   const first = tracker.compileExplicit(roots[0]);
@@ -112,13 +113,13 @@ function fixture({ parallel = false, active = () => true, rejectIndex = -1, mode
     else await Promise.resolve();
     return compileScenePipelinesForRenderTarget(renderer, null, subject, null, root, options);
   };
-  const deps = { getLoadSession, state, renderer, compileSubjectColorAndDepth, collectUniqueCompileSubjects,
+  const deps = { POST_PROCESS_ROUTE, getLoadSession, state, renderer, compileSubjectColorAndDepth, collectUniqueCompileSubjects,
     openingCompileIssueKey, shouldSliceFlightAdmission, beginScenePipelineReadinessBatch,
     compileSubjectsAcrossPresents, makeGpuQueuePacer, postTaskAtBackgroundPriorityBounded, observePipelineAdmission,
     admissionPaceYield: async () => {}, pacedFrameSpend: () => 0,
     PACED_FRAME_BUDGET_MS: 4, notePacedFrameSpend: () => {} };
   const compile = new Function(...Object.keys(deps), `return (${body});`).call(
-    { _shadowSettingOn: false, _shadowDepthEnabled: () => false, _selectPostRoute: () => 'fixture' }, ...Object.values(deps));
+    { _shadowSettingOn: false, _shadowDepthEnabled: () => false }, ...Object.values(deps));
   const tracker = createPipelineAdmissionTracker(compile, { maxSettlingLinks: split ? 2 : 1, issuePacing, now });
   return { root, tracker, submissions, drains, fault, peak: () => peak, releaseLinks: () => { linked = true; },
     run: () => tracker.compile(root, { urgent, isActive: active }) };
@@ -290,7 +291,7 @@ for (const explicitMiddle of [false, true]) {
       order.push(label);
       try { if (label === 'active') await activeGate; return { ok: true }; }
       finally { active--; }
-    }, { deferAutoFlush: () => true });
+    });
     const started = tracker.compile({ name: 'active' }, { urgent: true });
     await Promise.resolve();
     const ambient1 = tracker.compile({ name: 'ambient-first' });
@@ -312,13 +313,16 @@ for (const explicitMiddle of [false, true]) {
 
 test('urgent priority does not release untouched ambient first-flight holds', async () => {
   const order = [];
+  let held = true;
   const tracker = createPipelineAdmissionTracker(async subjects => {
     order.push(subjects[0].name); return { ok: true };
-  }, { deferAutoFlush: () => true });
+  }, { deferAutoFlush: () => held });
   const ambient = tracker.compile({ name: 'held-ambient' });
   await tracker.compile({ name: 'readable-body' }, { urgent: true });
   assert.deepEqual(order, ['readable-body']);
+  tracker.flushOneAfterPresent();
   assert.equal(tracker.queuedCount, 1);
+  held = false;
   tracker.flushOneAfterPresent();
   await ambient;
   assert.deepEqual(order, ['readable-body', 'held-ambient']);

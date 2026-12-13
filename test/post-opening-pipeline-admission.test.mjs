@@ -345,7 +345,7 @@ test('admission queues compiles during loading and retries the starting sector a
   assert.match(renderer, /for \(const root of firstFlightRoots\) addFirstFlightBufferRoot/);
   assert.match(renderer, /1x1 of firstFlightRoots on F9 TDR'd Intel/);
   assert.match(renderer, /session-recook-skip-bloom-touch/);
-  assert.match(renderer, /holdFirstFlightShadow/);
+  assert.match(renderer, /SF_OpeningShadowPipelineAdmission/);
   assert.match(renderer, /collectFirstFlightLayerDrawables/);
   assert.match(renderer, /Nearby opening ships first-drew mule\/wasp LOD0/);
   assert.match(renderer, /collectVfxGpuResidencyRoots\(\)/);

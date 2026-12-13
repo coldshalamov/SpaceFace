@@ -1,3 +1,4 @@
+import { POST_PROCESS_ROUTE } from '../src/render/renderer.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,7 +25,6 @@ function fixture({ compileSubject = null, linkBatch = null } = {}) {
   const state = { mode: 'loading', simTime: 0, playerId: 1, render: stageLoadSession({ 'paint.firstPlayableFrameAt': null }) };
   const owner = {
     _meshes: new Map([[1, player], [2, other]]),
-    _selectPostRoute: () => 'bloom',
     _shadowSettingOn: false,
     _shadowDepthEnabled: () => false,
   };
@@ -32,6 +32,7 @@ function fixture({ compileSubject = null, linkBatch = null } = {}) {
   const admission = new Promise((yes, no) => { resolve = yes; reject = no; });
   const compiled = [];
   const bindings = {
+    POST_PROCESS_ROUTE,
     state, renderer: {}, THREE, shouldSliceFlightAdmission: () => false, makeGpuQueuePacer: () => null,
     compileSubjectColorAndDepth: subject => {
       compiled.push(subject);
