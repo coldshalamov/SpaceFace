@@ -365,7 +365,7 @@ export class SpaceRenderGraph {
     });
     // Present pass target: below display size the composite lands here and FidelityFX CAS
     // reconstructs it to the canvas; at native size on a single-sampled scene target the
-    // same material runs FXAA instead (bloom.js uses the same pass and the same gate).
+    // same material runs FXAA instead.
     this.casMaterial = new THREE.ShaderMaterial({
       uniforms: createCasUniforms(), vertexShader: FULLSCREEN_VERT, fragmentShader: CAS_FRAG,
       glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, toneMapped: false,
