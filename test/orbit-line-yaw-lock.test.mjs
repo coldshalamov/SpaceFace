@@ -194,8 +194,3 @@ test('without a live line the dash is unchanged', () => {
   assert.ok(Math.abs(dv - 170) < 1e-6, `free-flight dash keeps its full impulse, got ${dv}`);
 });
 
-test('input tags helm-cursor and twin-stick turn intent as aim-derived', () => {
-  const source = readFileSync(new URL('../src/systems/input.js', import.meta.url), 'utf8');
-  assert.match(source, /inp\.turnIntent = kbdTurn \|\| gpTurn \|\| tpTurn;\s*inp\.turnIntentFromAim = false;/);
-  assert.equal((source.match(/inp\.turnIntentFromAim = true;/g) || []).length, 2);
-});

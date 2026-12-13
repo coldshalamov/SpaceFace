@@ -85,7 +85,7 @@ import { createLaneTouchReducer } from './mobile/laneTouchReducer.js';
 import { createMasslineInputGrammar, MASSLINE_HOLD_S } from './masslineInputGrammar.js';
 import { wrapAngle } from '../core/rng.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
-import { isThrowArmPayload, releaseAssistMode } from './masslineThrow.js';
+import { isThrowArmPayload } from './masslineThrow.js';
 import { resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
 import { FLIGHT_CORE_KEYS, isSwarmControls } from '../data/swarmControls.js';
@@ -704,25 +704,9 @@ function queuedPowerPress(host, power) {
   return false;
 }
 
-function takeOldestTetherEdge(host, state, allowThrowTap) {
+function takeOldestTetherEdge(host, state) {
   const edge = takeSampledEdge(host, state, 'tether');
   if (!edge) return null;
-  const queue = host._keyEdgeQueue;
-  // A complete tap over a throwable must reach this tick even in slow time. A latch,
-  // anchor, hold or other seat still needs its own ordered transition.
-  if (allowThrowTap && edge.pressed && edge.attachment && edge.source !== 'touch'
-    && !host._held(state, 'tether') && isCurrentAttachment(edge.attachment, state.player.tether, state)) {
-    const next = queue.findIndex((e) => e.action === 'tether');
-    const up = queue[next];
-    if (up && !up.pressed && up.code === edge.code && up.pressS < MASSLINE_HOLD_S - 1e-10
-      && canAimAttachedThrow(state)) {
-      queue.splice(next, 1);
-      host._flightActions?.take(up.actionSequence, state.tick);
-      edge.tap = true;
-      edge.pressS = up.pressS;
-      edge.actionSequence = up.actionSequence;
-    }
-  }
   return edge;
 }
 
@@ -1567,10 +1551,7 @@ export const input = {
     this._padLatchIssued = false;
     this._linePressSimTime = null;
     this._lineKeyDownTimes = null;
-    this._throwTapGuard = false;
     // A tow interrupted here must not leave its hold-throw armed for the next gesture.
-    this._holdThrowReady = false;
-    this._padHoldThrowReady = false;
   },
 
   /**
@@ -2529,9 +2510,7 @@ export const input = {
     // A press belongs to the attachment present when it was sampled. The press that latches
     // a body can reel it, and must be released before a new tap can throw it.
     let localTouchSequence = 0;
-    const throwMode = releaseAssistMode(state);
-    const tetherEdge = takeOldestTetherEdge(this, state, throwMode !== 'arm' && !toggleLive('massline')
-      && !holdEdges.massline && !gp?.actions?.massline?.held && !this.touch?.actions?.tether?.held);
+    const tetherEdge = takeOldestTetherEdge(this, state);
     const keyLineHeld = tetherEdge
       ? !tetherEdge.tap && (tetherEdge.pressed || (tetherEdge.source === 'touch'
         ? input._held.call(this, state, 'tether')
@@ -2575,15 +2554,6 @@ export const input = {
       this._linePressSource = null;
       this._linePressSimTime = null;
     }
-    const throwInput = keyLineHeld && keyPressSource !== 'touch'
-      && isCurrentAttachment(this._keyThrowLineAtPress, tether, state)
-      && canAimAttachedThrow(state);
-    // Explicit Arm mode still waits for a solution while held. A completed tap queued between
-    // worker ticks has no physical hold to authorize that mode.
-    const throwArmHeld = throwMode === 'arm' && throwInput
-      && input._held.call(this, state, 'tether');
-    if (throwArmHeld) this._throwTapGuard = true;
-
     // Countermeasure deploy (P1-7): edge-triggered flag consumed by systems/countermeasures.js.
     // We set a flag (not deploy directly) so the countermeasures system owns the cooldown/equip
     // logic + AI auto-deploy in one place. A wheel tap rides the same sampled queue as a key.
@@ -2683,7 +2653,7 @@ export const input = {
     }
     this._deviceTelekinesis(state, gp, tp, p, inp, !!gpFire, !!tpFire);
     if (this._tkDevice || inp.telekinesisEdges?.length) inp.fire = false;
-    inp.fireGroup = (mineHeld && !throwInput) ? 2 : (inp.fire ? 1 : null);
+    inp.fireGroup = mineHeld ? 2 : (inp.fire ? 1 : null);
     // After the stick-aim block: the pad flick reads this tick's aimAngle, and the cycle edges
     // read the freshly aimed (assist-shaped) aimWorld. Nothing above reads selectEdges.
     this._deviceSelect(gp, inp, p);
@@ -2811,7 +2781,7 @@ export const input = {
     }
     const masslineCommand = masslineGrammar.step(dt, {
         attached: tetherActive,
-        held: masslineHeld, tap: tetherEdge?.tap,
+        held: masslineHeld, tap: tetherEdge?.tap, toggle: true,
         lineLength: rawLineLength,
         orbitDirection: rawOrbitDirection,
         pump: inp.boost,
@@ -2823,53 +2793,6 @@ export const input = {
         holdEligible: (this._keyReelLine === undefined || isCurrentAttachment(this._keyReelLine, activeLine, state))
           && (this._padReelLine === undefined || isCurrentAttachment(this._padReelLine, activeLine, state)),
       });
-    if (!tetherHeld) {
-      // Snap and Off release only after a short F tap. Waiting for the key-up lets the same
-      // press reel and orbit once it becomes a hold, even with a throwable on the line.
-      if (masslineCommand.cut && releasedKeyLine !== undefined) {
-        const currentLine = isCurrentAttachment(releasedKeyLine, activeLine, state);
-        const throwable = currentLine && keyPressSource !== 'touch' && activeLine === tether && canAimAttachedThrow(state);
-        if (throwable && throwMode !== 'arm') acts.throwTap = true;
-        if (!currentLine || throwable || this._throwTapGuard) masslineCommand.cut = false;
-      } else if (masslineCommand.cut && this._throwTapGuard) {
-        masslineCommand.cut = false;
-      }
-      this._throwTapGuard = false;
-    }
-    // Hold the Line to tow and swing the body; letting go throws it (owner 2026-12-07). The throw
-    // is the one existing path: the same throwTap a short tap raises, aimed by the lock or pointer.
-    if (releasedKeyLine !== undefined && !tetherHeld) {
-      if (this._holdThrowReady && isCurrentAttachment(keyReelLine, activeLine, state)
-        && !acts.throwTap && throwMode !== 'arm' && keyPressSource !== 'touch'
-        && activeLine === tether && canAimAttachedThrow(state)) { acts.throwTap = true; acts.throwLaunch = true; }
-      this._holdThrowReady = false;
-    } else if (keyLineHeld && masslineCommand.lineControl && keyPressSource !== 'touch'
-      && activeLine === tether && canAimAttachedThrow(state)) {
-      this._holdThrowReady = true;
-    } else if (!keyLineHeld) {
-      this._holdThrowReady = false;
-    }
-    if (masslineCommand.cut && releasedPadLine !== undefined) {
-      const currentLine = isCurrentAttachment(releasedPadLine, activeLine, state);
-      const throwable = currentLine && activeLine === tether && canAimAttachedThrow(state);
-      // The quick press that switches off a latched reel ends that existing hold.
-      if (throwable && !wasToggledPadReel && throwMode !== 'arm') acts.throwTap = true;
-      if (!currentLine || throwable) masslineCommand.cut = false;
-    }
-    // Same verb on the pad: hold the Line button (LT) to tow and reel, let go to throw the body at
-    // the lock, exactly the keyboard hold-F rule above. A toggled reel (no physical hold) never throws.
-    // A captured, quarantined, lost or disconnected pad is not a release (the grammar's silentRelease rule): never throw then.
-    const padSilent = !!gp?.deviceLostThisFrame || cargoCapturesPad || !gamepadLineAllowed || !(gp?.isConnected?.());
-    if (releasedPadLine !== undefined && !gpMasslineHeld) {
-      if (this._padHoldThrowReady && isCurrentAttachment(padReelLine, activeLine, state)
-        && !padSilent && !acts.throwTap && !wasToggledPadReel && throwMode !== 'arm'
-        && activeLine === tether && canAimAttachedThrow(state)) { acts.throwTap = true; acts.throwLaunch = true; }
-      this._padHoldThrowReady = false;
-    } else if (gpMasslineHeld && masslineCommand.lineControl && activeLine === tether && canAimAttachedThrow(state)) {
-      this._padHoldThrowReady = true;
-    } else if (!gpMasslineHeld) {
-      this._padHoldThrowReady = false;
-    }
     if (masslineCommand.latch && (this._keyThrowLineAtPress || this._padLineAtPress)) masslineCommand.latch = false;
     if (masslineCommand.latch && this._keyThrowLineAtPress === null) this._keyLatchIssued = true;
     if (masslineCommand.latch && this._padLineAtPress === null) this._padLatchIssued = true;
@@ -2965,9 +2888,7 @@ export const input = {
     // Massline Wave M2 verbs: cloakToggle is an edge; the pad arms from its physical hold.
     // A queued tap cannot arm. FB-003: RB+D-pad-down is the pad cloak edge.
     acts.cloakToggle = edge('cloak') || this._padEdge(gp, 'cloak');
-    acts.throwArm = throwArmHeld || (throwMode === 'arm' && gpMasslineHeld && padMasslinePhysicallyHeld
-      && (!masslineToggle || holdLatches.massline === true)
-      && isCurrentAttachment(this._padLineAtPress, tether, state) && canAimAttachedThrow(state));
+    acts.throwArm = false; // F and LT no longer throw: the Line key is attach / detach only (owner 2026-12-13)
     if (touchThrow && tether?.active && touchThrow.targetId === tether.targetId
       && (touchThrow.tetherAttachment === undefined || isCurrentAttachment(touchThrow.tetherAttachment, tether, state))
       && touchThrow.attachmentId === tether.attachmentId

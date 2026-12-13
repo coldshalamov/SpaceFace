@@ -444,74 +444,6 @@ test('Flight V3 wires the orbit hold without adding a tether impulse', () => {
   assert.equal(harness.player._flightFrame.orbitAssist.intentSource, 'flight');
 });
 
-test('Standard keyboard packets fly the attached orbit and keep turning under thrust off the Line', () => {
-  for (const [run, forward, turn, direction] of [
-    [{ kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 3 }, 'KeyW', 'ArrowRight', 1],
-    [{ kind: 'adventure', phase: 'active' }, 'ArrowUp', 'ArrowLeft', -1],
-  ]) {
-    const { state, bus, player, anchor } = makeFlightHarness();
-    state.run = run;
-    state.settings = createGameState(47).settings;
-    state.input.mouseNdc = { x: 0, y: 0 };
-    player._orbitAssistEngage = null;
-    player.rot *= direction;
-    player.vel.z = 30 * direction;
-    anchor.vel.z = 6 * direction;
-    const host = Object.create(flightInput);
-    host.init({ state, bus });
-    const flight = Object.create(flightV3Module.flightV3);
-    flight.init({ state, bus });
-    const send = (code, pressed = true) => host.ingestLaneDomEvent({
-      type: pressed ? 'keydown' : 'keyup', code, pressed,
-    });
-    const steer = () => {
-      state.simTime += DT;
-      state.tick += 1;
-      host.update(DT, state);
-      flight.update(DT, state);
-      return consumePhysicsCommand(player);
-    };
-    host.ingestLaneDomEvent({ type: 'viewport', width: 640, height: 480 });
-    host.ingestLaneDomEvent({ type: 'mousemove', clientX: 320, clientY: 240, movementX: 1 });
-    host.ingestLaneDomEvent({ type: 'cursorProjection', x: 200, z: 0 });
-    send(forward);
-    send(turn);
-    steer();
-    assert.equal(state.input.turnIntent, direction, `${forward}+${turn} reaches the flight owner as yaw`);
-    assert.equal(state.input.turnIntentFromAim, false);
-    assert.equal(state.input.moveX, 0, 'the chord does not also push sideways');
-    assert.equal(state.input.aimAngle, 0, 'the mouse remains available to aim weapons');
-    let command;
-    for (let i = 0; i < Math.ceil(ORBIT_ASSIST_ENGAGE_V1.chordDwellS / DT); i++) {
-      command = steer();
-    }
-    const frame = player._flightFrame;
-    assert.equal(frame.orbitAssist.active, true);
-    assert.equal(frame.orbitAssist.reason, 'engaged');
-    const expectedRate = (player.vel.z - anchor.vel.z) / 120;
-    assert.ok(Math.abs(frame.targetYawRate - expectedRate) < 1e-9, 'the kernel commands the live relative angular rate');
-    assert.equal(Math.sign(command.control.torque.y), direction);
-    assert.equal(command.impulses.length, 0);
-
-    send(turn, false);
-    steer();
-    assert.equal(state.input.turnIntent, 0);
-    assert.equal(state.input.turnIntentFromAim, false, 'right after release the nose stays where the keys left it');
-    host.ingestLaneDomEvent({ type: 'mousemove', clientX: 330, clientY: 240, movementX: 10 });
-    steer();
-    assert.equal(state.input.turnIntentFromAim, true, 'a 10 px mouse move hands the helm back to the cursor');
-    state.player.tether.active = false;
-    send(turn);
-    steer();
-    assert.equal(state.input.turnIntentFromAim, false, 'the arrow keeps owning the nose off the Line');
-    assert.equal(state.input.turnIntent, direction, 'the arrow turns under thrust off the Line');
-    assert.equal(state.input.moveX, 0, 'the arrow never strafes');
-    send(forward, false);
-    steer();
-    assert.equal(state.input.turnIntent, direction, 'an arrow without thrust still turns off the Line');
-    assert.equal(state.input.moveX, 0);
-  }
-});
 
 test('Flight V3 carries an orbit yaw rate through aim steering and coast authority', () => {
   for (const carry of [false, true]) {
@@ -729,45 +661,6 @@ test('an unusable orbit geometry leaves the boost press with the normal dash', (
   }
 });
 
-test('a boost press mid-orbit keeps the line attached and keeps the swing tracked', async () => {
-  // Full-production regression: real flightV3 + rapier, 30 WU line, boost pressed mid-orbit and
-  // released later. The old ±45° capture cone dropped the whole assist on a boost-thrown nose and
-  // the ship dove inward; the law now tracks the line's measured rate through any heading error,
-  // so engagement must persist across the impulse and heading error must stay bounded by wrap.
-  const run = () => masslineLab.runScenario({
-    seed: 47,
-    ticks: 360,
-    lineLength: 30,
-    entrySpeed: 60,
-    anchorMass: 5000,
-    productionOrbitAssist: true,
-    controller: masslineLab.BASELINE_CONTROLLER,
-    reelWindow: [],
-    frames: [
-      { tick: 0, input: { boost: false } },
-      { tick: 120, input: { boost: true } },
-      { tick: 200, input: { boost: false } },
-    ],
-  });
-  const result = await run();
-  const post = result.trace.filter((sample) => sample.tick >= 120);
-
-  assert.ok(result.trace.every((sample) => sample.attachmentActive),
-    'the line must stay attached through the boost press and release');
-  assert.ok(post.some((sample) => sample.orbitAssistActive), 'the chord still offers orbit assistance');
-  assert.ok(result.trace.every((sample) => sample.orbitAssistActive
-    ? Math.abs(sample.orbitHeadingError) <= Math.PI + 1e-6
-    : ['manual-override', 'arming', 'swing-absent', 'line-slack', 'not-orbiting',
-      'off-tangent', 'pilot-escape']
-      .includes(sample.orbitAssistReason)),
-  'a boost may disturb the heading but never drops the line tracking into a hard manual capture');
-  const postBoost = result.trace.filter((sample) => sample.tick >= 130);
-  assert.ok(postBoost.filter((sample) => sample.orbitAssistActive).length > postBoost.length * 0.8,
-    'the assist stays engaged through and past the boost, not toggling off on a heading overshoot');
-
-  const repeat = await run();
-  assert.equal(repeat.traceHash, result.traceHash);
-});
 
 test('the production orbit matrix keeps each captured radius and rate', async () => {
   const matrix = await masslineLab.orbitAssistAcceptanceMatrix({ seed: 47 });

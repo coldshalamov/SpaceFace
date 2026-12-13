@@ -200,44 +200,6 @@ test('a deliberate arrow release completed before the blur still throws exactly 
   } finally { f.host.destroy(); f.tk.destroy(); f.dom.restore(); }
 });
 
-test('blur during a fast Massline tow cuts nothing and keeps the latched rope; a fresh tap still cuts', () => {
-  const f = makeFixture();
-  try {
-    const { state, dom } = f;
-    Object.assign(state.player.tether, { active: true, targetId: 2, attachmentId: 8 });
-    const key = (code, pressed) => dom.windowTarget.dispatch(pressed ? 'keydown' : 'keyup', { code, target: null });
-
-    key('KeyF', true);
-    f.step(12); // past the hold threshold: towing / reeling
-    assert.equal(state.input.actions.massline.lineControl, true, 'the hold is towing');
-    assert.ok(state.input.actions.massline.reelIn > 0, 'fast tow reels in');
-
-    dom.windowTarget.dispatch('blur'); // F never comes up inside the window
-    assert.equal(f.host._holdThrowReady, false, 'the interrupted tow leaves no hold-throw armed');
-    f.step();
-    const acts = state.input.actions;
-    assert.equal(acts.massline.lineControl, false, 'the tow stops at blur');
-    assert.equal(acts.massline.cut, false, 'blur is not a tap-cut');
-    assert.equal(acts.throwTap, undefined, 'blur does not throw the towed body');
-    assert.ok(!acts.throwLaunch, 'no hold-throw on the far side of blur');
-    assert.equal(state.player.tether.active, true, 'the latched rope itself is retained');
-
-    key('KeyF', false); // the OS delivers the held key's release after refocus
-    f.step(3);
-    assert.equal(state.input.actions.massline.cut, false, 'the late release cannot cut');
-    assert.equal(state.input.actions.throwTap, undefined, 'or throw');
-
-    // A fresh deliberate tap (press + release while focused) still cuts once.
-    key('KeyF', true);
-    f.step();
-    key('KeyF', false);
-    f.step();
-    assert.equal(state.input.actions.tetherCut, true, 'a fresh tap cuts normally after refocus');
-    f.step();
-    assert.equal(state.input.actions.tetherCut, false, 'exactly once');
-  } finally { f.host.destroy(); f.tk.destroy(); f.dom.restore(); }
-});
-
 test('pad telekinesis throw state does not survive a blur into the next cast', () => {
   const f = makeFixture();
   try {

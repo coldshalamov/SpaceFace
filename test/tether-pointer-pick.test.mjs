@@ -99,36 +99,6 @@ test('F latches the painted body while the nearer Shift-Tab target keeps its sel
   assert.equal(resolveSelectionSigil(h.state).id, h.near.id);
 });
 
-test('Tab and gun fire keep their existing aim and releasing F still throws toward the lock', async (t) => {
-  const h = await latchFixture(t);
-  h.aimAt(h.pointed.pos);
-  h.press('Tab');
-  h.lift('Tab');
-  assert.equal(h.state.player.targetId, h.hostile.id);
-  h.send(flightMouseDownDescriptor({ button: 0 }, null, { clientX: 990, clientY: 320 }, h.state));
-  h.step();
-  assert.ok(h.shots.length > 0, 'normal trigger fires an equipped gun');
-  const shot = h.shots[0];
-  const lockAngle = Math.atan2(h.hostile.pos.z - shot.origin.z, h.hostile.pos.x - shot.origin.x);
-  assert.ok(Math.abs(shot.dir - lockAngle) < 0.12, 'the equipped gun still fires toward the Tab lock');
-  h.send(flightMouseUpDescriptor({ button: 0 }));
-  while (h.state.tick < 65) h.step();
-  assert.equal(resolveSelectionSigil(h.state).id, h.hostile.id);
-  const shotCount = h.shots.length;
-  h.send(flightMouseDownDescriptor({ button: 0 }, null, { clientX: 990, clientY: 320 }, h.state));
-  h.press('KeyF');
-  assert.equal(h.shots.length, shotCount, 'the latch press still suppresses fire that tick');
-  h.step();
-  assert.equal(h.state.player.tether.targetId, h.pointed.id, JSON.stringify(h.denials));
-  assert.equal(h.state.player.targetId, h.hostile.id);
-  h.send(flightMouseUpDescriptor({ button: 0 }));
-  for (let i = 0; i < 20; i++) h.step();
-  assert.equal(h.state.massline2.throw.aimTargetId, h.hostile.id, 'throw aim still uses the lock');
-  h.lift('KeyF');
-  assert.equal(h.state.input.actions.throwTap, true);
-  assert.equal(h.throws[0]?.aimTargetId, h.hostile.id, JSON.stringify(h.throws));
-  assert.equal(h.state.player.targetId, h.hostile.id);
-});
 
 for (const [name, x] of [['mouse movement', 1010], ['camera motion under the same pixel', 990]]) {
   test(`${name} after the last frame picks at the F press world point`, async (t) => {
@@ -215,23 +185,6 @@ test('a hostile on the Line takes over gun targeting regardless of how it was la
   }
 });
 
-test('Shift-Tab and the release cursor choose the same throw aim when F swaps which rock is carried', async (t) => {
-  for (const pointer of [false, true]) {
-    const h = await latchFixture(t);
-    h.aimAt(h.near.pos);
-    h.press('Tab', { shiftKey: true });
-    h.lift('Tab');
-    h.aimAt(h.pointed.pos);
-    h.press('KeyF', { paint: pointer });
-    h.step();
-    assert.equal(h.state.player.tether.targetId, pointer ? h.pointed.id : h.near.id, JSON.stringify(h.denials));
-    for (let i = 0; i < 20; i++) h.step();
-    assert.equal(h.state.massline2.throw.aimTargetId, h.pointed.id);
-    h.lift('KeyF');
-    assert.equal(h.throws[0]?.aimTargetId, h.pointed.id, JSON.stringify(h.throws));
-    assert.equal(h.state.player.targetId, h.near.id);
-  }
-});
 
 test('the touch latch edge uses the world tap carried by the mobile input frame', async (t) => {
   const h = await latchFixture(t, { touch: true });

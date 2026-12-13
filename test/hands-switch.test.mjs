@@ -19,7 +19,7 @@ test('a cast follows deliberate movement, never steering, echoes or a held stick
   point(101); key(true, 1000, 'KeyW'); step();
   assert.equal(state.input.aimWorld.z, aimed);
   key(true, 1010); key(false, 1018);
-  assert.equal(step().throwTap, true);
+  assert.equal(step().tetherCut, true);
   assert.equal(state.input.aimWorld.z, aimed, 'the Line used the stick while the keys drove');
   point(120); step(); step();
   assert.equal(state.input.aimWorld.x, 80, 'a parked stick cannot take it back');

@@ -135,6 +135,9 @@ const NPC_ACE_BRIDLE_CUT_PHASES = new Set([
   'engine_flare', 'strike', 'commit', 'control', 'anchor_hold', 'broadside_fire', 'screen_hold', 'fire_window',
 ]);
 const STRAIN_EVENT_INTERVAL_S = 0.2;
+// Detach boost (owner 2026-12-13): a small fixed velocity gain, never a teleport.
+const LINE_DETACH_BOOST_DV = 55;
+const LINE_DETACH_MIN_SPEED = 8;
 const LINE_OVERCLASS_HEAT_S = 7;
 const LINE_OVERCLASS_TURN_MIN = 0.45;
 const LINE_OVERCLASS_REEL_MIN = 0.28;
@@ -483,6 +486,12 @@ export const tetherGameplay = {
             return;
           }
         }
+      }
+      // OWNER RULING 2026-12-13: a Line press on a live line detaches it, whatever the mirror the input
+      // layer read said a tick ago. This is what keeps F from ever being "stuck".
+      if (actions && actions.tetherFire && !this._drillApproach) {
+        this._cutActive(attachments, state, player, now, this._lineActionFields(state, 'latch'));
+        return;
       }
       this._clearAcquisitionPreview(state);
       // Liveness belt-and-braces on the gameplay side: if the target vanished this tick and the
@@ -2310,6 +2319,19 @@ export const tetherGameplay = {
     return { lineActionReceipt: { sequence: receipt.sequence, tick: receipt.tick, phase } };
   },
 
+  // Letting go of the Line launches the pilot a little along the way it was already going (its facing
+  // when nearly stopped), like swinging off a web. Modest and capped; the body on the line keeps its own
+  // momentum untouched. Owner ruling 2026-12-13.
+  _launchOffLine(player) {
+    const vx = finite(player.vel && player.vel.x);
+    const vz = finite(player.vel && player.vel.z);
+    const speed = Math.hypot(vx, vz);
+    const bearing = speed > LINE_DETACH_MIN_SPEED ? Math.atan2(vz, vx) : finite(player.rot);
+    const mass = positive(player.physicsBody && player.physicsBody.mass, positive(player.mass, 1));
+    queuePhysicsImpulse(player, { x: mass * Math.cos(bearing) * LINE_DETACH_BOOST_DV, y: 0,
+      z: mass * Math.sin(bearing) * LINE_DETACH_BOOST_DV });
+  },
+
   _cutActive(attachments, state, player, now, lineActionFields = null) {
     if (!this._active) return false;
     const targetId = this._active.targetId;
@@ -2333,6 +2355,7 @@ export const tetherGameplay = {
       return false;
     }
     if (result && result.ok) {
+      this._launchOffLine(player);
       this._emitWhipSnapIfStored(state, targetId);
       if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
       this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);

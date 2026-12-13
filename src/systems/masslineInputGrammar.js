@@ -60,6 +60,19 @@ export function createMasslineInputGrammar() {
       wasHeld = held;
       return command;
     }
+    if (raw.toggle === true) {
+      // OWNER RULING 2026-12-13: the Line key is a plain toggle. A press on a free line latches;
+      // a press on an attached line detaches it that same tick. No hold, no reel, no throw.
+      const toggled = raw.tap === true || (held && !wasHeld);
+      if (toggled) {
+        pressSource = raw.source || null;
+        if (attached) { command.cut = true; command.phase = 'latched'; }
+        else { command.latch = true; command.phase = 'preview'; }
+      } else if (attached) command.phase = 'latched';
+      command.source = toggled ? pressSource : null;
+      wasHeld = held;
+      return command;
+    }
     const tap = raw.tap === true && attached && !wasHeld && !held;
     const pressed = tap || (held && !wasHeld), released = tap || (!held && wasHeld);
     if (pressed) {
