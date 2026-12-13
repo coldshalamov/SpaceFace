@@ -70,7 +70,7 @@ function boot() {
   };
 }
 
-test('the registered Delete binding emits voice:dismiss and the pill clears once', () => {
+for (const code of ['Delete', 'F6']) test(code + ' dismisses a single voice through the flight key router', () => {
   const t = boot();
   try {
     const dismissals = [];
@@ -85,7 +85,7 @@ test('the registered Delete binding emits voice:dismiss and the pill clears once
     assert.deepEqual(surfaces, ['Ore prices moved.']);
     assert.ok(voiceArbiter.queue.active, 'the pill holds the floor');
 
-    const ev = keyEvent('Delete', 'Delete');
+    const ev = keyEvent(code, code);
     t.documentTarget.dispatch('keydown', ev);
     assert.equal(ev.prevented, true, 'the binding owns the key');
     assert.equal(dismissals.length, 1, 'exactly one voice:dismiss is emitted per press');

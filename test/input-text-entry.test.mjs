@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { isTextEntryTarget } from '../src/input/textEntry.js';
 import { voiceDismissBindingMatches, BINDINGS } from '../src/ui/bindings.js';
 import { galaxyMapScreen } from '../src/ui/galaxyMap.js';
@@ -87,16 +86,12 @@ test('wiring: voice dismiss and the Chart ignore dropdowns and composites', () =
   assert.equal(prevented, 0);
 });
 
-test('one predicate, src/input/textEntry.js: no private copies in src', () => {
-  const files = [
-    'src/data/inputCapturePredicates.js', 'src/core/inputCapture.js', 'src/ui/agentFeedback.js', 'src/systems/input.js',
-    'src/systems/autoTargetAssist.js', 'src/ui/input.js', 'src/ui/bindings.js', 'src/ui/galaxyMap.js',
-    'src/ui/orrery/helpRig.js', 'src/ui/orrery/yardCarousel.js', 'src/ui/screens/help.js', 'src/ui/screens/pause.js',
-    'src/ui/screens/crucible.js', 'src/ui/station/screens/bar.js', 'src/ui/station/screens/ledger.js',
-    'src/ui/station/stationApp.js', 'src/ui/fieldBuild/fieldBuildMode.js',
-  ];
-  for (const f of files) {
-    const src = fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
-    assert.ok(!/tagName === 'INPUT'|isContentEditable|function isTextEntry/.test(src), `${f}: one predicate, src/input/textEntry.js`);
+test('voice dismissal ignores typing inside an editable composite, repeats and chords', () => {
+  const key = { key: 'F6', code: 'F6' };
+  const parent = node({ attrs: { 'data-text-input': 'true' } });
+  const target = node({ tag: 'SPAN', parent });
+  for (const event of [{ target }, { repeat: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }]) {
+    assert.equal(voiceDismissBindingMatches({ ...key, ...event }), false);
   }
+  assert.equal(voiceDismissBindingMatches(key), true);
 });

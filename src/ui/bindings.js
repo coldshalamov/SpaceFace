@@ -55,9 +55,7 @@ export const BINDINGS = Object.freeze({
   // sits on Delete — free in flight (the drill screen that owns it there is modal) and reads as
   // "clear this" without costing a letter key.
   dismissVoice: { key: 'Delete', code: 'Delete', label: 'DEL' },
-  // F6 is the second dismiss binding, matched from the voice arbiter's own keydown hook
-  // (voiceDismissBindingMatches/emitVoiceDismissFromBinding) rather than the UI key router —
-  // the router does not own function keys.
+  // F6 also dismisses the current voice in flight.
   voiceDismiss: { key: 'F6', code: 'F6', label: 'F6' },
   // Flight HUD navigation is separate from F6's voice dismiss. A saved flight rebind keeps
   // the unmodified F10 and the focus route falls back to Ctrl+F10 for that player.

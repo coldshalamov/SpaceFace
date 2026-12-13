@@ -18,6 +18,7 @@ import { createHitchReadout } from './diagnosticsReport.js';
 import { feedFocusedHold } from './kit/holdVerb.js';
 import {
   BINDINGS,
+  emitVoiceDismissFromBinding,
   flightHudFocusShortcut,
   getPromptDevice,
   setPromptDevice,
@@ -808,6 +809,13 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
     // --- pure flight: UI-owned global keys only (mode must be flight) ---
     if (state.mode !== 'flight') return;
+
+    // The arbiter runs in the worker. Route F6 through the same bridge as Delete.
+    if (emitVoiceDismissFromBinding(bus, ev)) {
+      ev.preventDefault();
+      ev.stopPropagation?.();
+      return;
+    }
 
     // S5 — a live Swarm run admits only its compact set on this route: Esc pause, F1/H help,
     // C scoreboard (Tab is the target pick), the shared interact key (E). Every Adventure instrument key (maps, comms,

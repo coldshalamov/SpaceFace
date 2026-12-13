@@ -28,7 +28,6 @@ export { isOnboardingTeaching } from '../core/onboardingReadModel.js';
 // optionally intercepts the legacy "toast" event so old emitters still route through the arbiter,
 // WITHOUT double-surfacing (a flag marks arbiter-originated toasts as pass-through).
 
-import { emitVoiceDismissFromBinding } from './bindings.js';
 import { MAERA_FLIGHT_LINES } from '../data/barks.js';
 import { adventureStunts } from '../combat/stuntWitnesses.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
@@ -451,25 +450,6 @@ export const voiceArbiter = {
       const surfaced = this.queue.dismiss(this._now(), policy);
       this._flushPresentation(surfaced);
     });
-    // The UI key router does not own F6. The registered binding emits voice:dismiss from here.
-    if (this._onVoiceDismissKey && typeof document !== 'undefined' && document.removeEventListener) {
-      document.removeEventListener('keydown', this._onVoiceDismissKey);
-    }
-    this._onVoiceDismissKey = (ev) => {
-      if (this.bus) emitVoiceDismissFromBinding(this.bus, ev);
-    };
-    if (typeof document !== 'undefined' && document.addEventListener) {
-      document.addEventListener('keydown', this._onVoiceDismissKey);
-    }
-
-    // Optionally intercept legacy "toast" emitters so they route through the arbiter too. We must not
-    // double-surface: toasts we ourselves re-emit carry _fromVoice and are ignored here. We cannot
-    // cancel the legacy toast (bus has no interception), so instead the arbiter simply ALSO queues a
-    // copy — de-duped by identical text within a short window is left to toasts.js grouping. To keep
-    // strictly "one voice", legacy emitters SHOULD migrate to voice.say; this hook is a soft bridge
-    // that is inert unless enabled to avoid changing golden telemetry.
-    // (Left disabled by default: enabling would surface each legacy toast twice unless the emitter is
-    // also updated. Kept as an explicit opt-in so 47a golden output is untouched.)
     this._maeraInstallListeners();
   },
 
@@ -489,10 +469,6 @@ export const voiceArbiter = {
       this._voiceCancelUnsub();
       this._voiceCancelUnsub = null;
     }
-    if (this._onVoiceDismissKey && typeof document !== 'undefined' && document.removeEventListener) {
-      document.removeEventListener('keydown', this._onVoiceDismissKey);
-    }
-    this._onVoiceDismissKey = null;
   },
 
   _now() {
