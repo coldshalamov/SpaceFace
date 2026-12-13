@@ -4187,6 +4187,9 @@ export function createHud(ctx, alerts) {
         // marker — the selection circle under the hull. The HUD only draws the off-frame arrow.
         setDisplay(targetEdge, false);
         setClass(lockDiamond, 'visible', false);
+        // The framed target's screen point as a plain attribute (the selection circle is drawn in
+        // the world, not the DOM), so play checks on the player build can aim at a held lock.
+        setAttr(root, 'data-target-xy', proj.onScreen ? `${Math.round(proj.x)},${Math.round(proj.y)}` : '');
         if (lockedMass && proj.onScreen) {
           lockMassTagText = lockedMass.text;
           lockMassX = proj.x; lockMassY = proj.y;
@@ -4194,6 +4197,7 @@ export function createHud(ctx, alerts) {
         }
       } else {
         setClass(lockDiamond, 'visible', false);
+        setAttr(root, 'data-target-xy', '');
         // Same presenter as the roster/panel: an unscanned wreck-like keeps its broadcast
         // callsign but never leaks its private name or scan label onto the edge ribbon.
         const name = String(targetDisplayName(tgt)).replace(/\s+/g, ' ').trim().slice(0, 26);
@@ -4239,6 +4243,7 @@ export function createHud(ctx, alerts) {
     } else {
       setDisplay(targetEdge, false);
       setClass(lockDiamond, 'visible', markStillLive(lockDiamond));
+      setAttr(root, 'data-target-xy', '');
     }
 
     updateGravityMarkOverlays(p);
