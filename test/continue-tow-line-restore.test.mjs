@@ -105,13 +105,21 @@ function legacyShape(envelope, { dropSavedId = null } = {}) {
 async function continueSave(envelope) {
   const host = await createSimTestHost({ seed: 4242, boot: null });
   const loaded = [];
+  const committed = [];
   host.bus.on('save:loaded', (p) => loaded.push(p && p.slot));
+  host.bus.on('save:restoreCommitted', (p) => committed.push(p && p.slot));
   host.bus.on('save:error', (p) => loaded.push('error:' + JSON.stringify(p)));
   await host.send(0, { kind: 'mode', mode: 'loading' },
     { kind: 'busEmit', emit: 'game:load', payload: { slot: 'auto', __laneStorage: { 'sf.save.auto': JSON.stringify(envelope) } } });
-  // Generous waits: the load and the physics prep run on wall time, and a busy machine slows both.
+  // Generous waits: the load, the restore and the physics prep run on wall time, and a busy
+  // machine slows all three.
   for (let i = 0; i < 6000 && !loaded.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
   assert.deepEqual(loaded, ['auto'], 'Continue loads the autosave');
+  // The worker publishes save:loaded while the paced physics restore is still running; main
+  // (workerContinueTransition) waits for save:restoreCommitted before it finalizes and sends
+  // physicsPrep. Waiting on the same event keeps the restore lease from refusing preparation.
+  for (let i = 0; i < 6000 && !committed.length; i++) { await host.send(0); await new Promise((r) => setTimeout(r, 5)); }
+  assert.deepEqual(committed, ['auto'], 'the restore commits before physics preparation');
   // finalizeLoadedGame on main: physics.prepareBackend -> lane facade -> rpc physicsPrep.
   let reply = await host.send(0, { kind: 'rpc', id: 'continue-prep', op: 'physicsPrep', args: { backend: 'rapier-dynamic' } });
   for (let i = 0; i < 3000 && !((reply && reply.rpcAcks) || []).some((a) => a.id === 'continue-prep'); i++) {
@@ -121,6 +129,16 @@ async function continueSave(envelope) {
   await host.send(0, { kind: 'mode', mode: 'flight' });
   assert.equal(host.state.physicsRuntime?.diagnostics?.sg02Ready, true, 'the physics world is live after Continue');
   return host;
+}
+
+// Real keyboard frames through the live input system: hold one key for n ticks, then release it.
+const keyDown = (code) => dom({ type: 'keydown', code, pressed: true, repeat: false, shiftKey: false, blocked: false });
+const keyUp = (code) => dom({ type: 'keyup', code, pressed: false });
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+async function holdKey(host, code, ticks) {
+  await host.step(0, keyDown(code));
+  await host.step(ticks);
+  await host.step(1, keyUp(code));
 }
 
 // Two seconds from the first tick after load, one tick at a time.
@@ -163,6 +181,51 @@ test('Continue mid-tow on an old-shape save: the line holds the same shard, the 
     assert.ok(run.maxSpeed <= saved.shipSpeed + 15,
       `no energy is injected: max ${run.maxSpeed.toFixed(1)} u/s vs ${saved.shipSpeed.toFixed(1)} u/s saved`);
 
+    await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,
+      tetherAttachment: captureDisplayedLineIdentity(s) }));
+    await host.step(1, dom({ type: 'keyup', code: 'KeyF', pressed: false }));
+    await host.step(3);
+    assert.equal(s.player.tether.active, false, 'one F tap lets go');
+    assert.equal(playerLines(s).length, 0, 'no line is left on the ship');
+  } finally { host.dispose(); }
+});
+
+// The missing case from the brief: a Continue from a save the test itself took (current shape,
+// real cursor + F latch), then the pilot's hands on the restored hull. W and A/D must move the
+// ship the crew just reloaded, and one F tap must drop the line still on it.
+test('Continue from the synthetic mid-tow save: W and A/D fly the ship, one F press lets the line go', async () => {
+  const { envelope } = await towShardAndSave();
+  const host = await continueSave(envelope);
+  try {
+    const s = host.state;
+    const ship = s.entities.get(s.playerId);
+    assert.equal(s.player.tether.active, true, 'the saved line came back');
+    assert.equal(playerLines(s).length, 1, 'the line record is on the ship');
+
+    // D yaws right, A yaws left, read off the hull (p.rot), not an intent field.
+    const rot0 = ship.rot;
+    await holdKey(host, 'KeyD', 20);
+    const right = wrapA(ship.rot - rot0);
+    assert.ok(right > 1, `D yaws the restored hull right (${right.toFixed(2)} rad in 20 ticks)`);
+    await host.step(30);
+    const mid = ship.rot;
+    await holdKey(host, 'KeyA', 20);
+    const left = wrapA(ship.rot - mid);
+    assert.ok(left < -1, `A yaws it left (${left.toFixed(2)} rad in 20 ticks)`);
+    await host.step(30);
+
+    // W thrusts along the nose the pilot just set.
+    const x0 = ship.pos.x, z0 = ship.pos.z, heading = ship.rot;
+    const forwardBefore = ship.vel.x * Math.cos(heading) + ship.vel.z * Math.sin(heading);
+    await holdKey(host, 'KeyW', 60);
+    const dx = ship.pos.x - x0, dz = ship.pos.z - z0;
+    const forwardAfter = ship.vel.x * Math.cos(heading) + ship.vel.z * Math.sin(heading);
+    assert.ok(Math.hypot(dx, dz) > 20, `W flies the restored hull (${Math.hypot(dx, dz).toFixed(1)} u in 60 ticks)`);
+    assert.ok(forwardAfter > forwardBefore + 5,
+      `W adds forward speed (${forwardBefore.toFixed(1)} -> ${forwardAfter.toFixed(1)} u/s)`);
+    assert.ok(Math.abs(wrapA(Math.atan2(dz, dx) - heading)) < 0.35, 'it flies along the nose the keys set');
+
+    // One F tap releases the saved line.
     await host.step(1, dom({ type: 'keydown', code: 'KeyF', pressed: true, repeat: false, shiftKey: false, blocked: false,
       tetherAttachment: captureDisplayedLineIdentity(s) }));
     await host.step(1, dom({ type: 'keyup', code: 'KeyF', pressed: false }));
