@@ -97,7 +97,8 @@ function flightGroups(files, { inputs, codeOf }) {
 // Grouping by exact loader set leaves files of a few hundred bytes, and the launch budget counts files.
 // rollup's experimentalMinChunkSize cannot merge them: with treeshake off every module counts as having
 // side effects. These two passes do that merge under the rules rollup cannot see: a worker never gains
-// page code, the title closure never grows, and a chunk never makes anyone fetch more than before.
+// page code, the title closure never grows, and nobody fetches a file it did not fetch before. An import
+// list adds nothing anyone evaluates; a tiny group adds under 4 KB to a chunk its new loaders already load.
 
 // What loading `group`'s chunk fetches and evaluates: its files, their static imports, and every
 // group those reach (a chunk is one file, so reaching one member loads them all).
@@ -188,6 +189,8 @@ function foldImportLists(files, groups, inputs, codeOf) {
   const members = groupMembers(groups);
   const defines = new Set(Object.keys(files).filter(file => Object.keys(files[file].inputs).some(input => input.startsWith('<define:'))));
   const importOnly = (file) => {
+    // A source that put bytes here put code here: skip parsing megabytes of chunk to learn that.
+    if (Object.entries(files[file].inputs).some(([input, { bytesInOutput }]) => bytesInOutput && !input.startsWith('flight-wave:'))) return false;
     const fromDefine = new Set();
     for (const node of parseAst(codeOf(file)).body) {
       if (node.type === 'ImportDeclaration') {

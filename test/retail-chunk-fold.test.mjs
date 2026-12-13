@@ -12,8 +12,8 @@ import * as esbuild from 'esbuild';
 import { linkFlightChunks, wavePlugin, workerRealmLeaks } from '../scripts/lib/retailFlightChunks.mjs';
 
 const GAME = {
-  'src/ui/bootEntry.js': "import { GAME_GRAPH_WAVES } from './gameGraphWaves.js';\nimport { lang } from './lostLine.js';\n"
-    + "import { KEYS } from '../data/keys.js';\nimport { RULES } from '../data/rules.js';\nimport { confirm } from './kit.js';\n"
+  'src/ui/bootEntry.js': "import { GAME_GRAPH_WAVES } from './gameGraphWaves.js';\n"
+    + "import { KEYS } from '../data/keys.js';\nimport { RULES } from '../data/rules.js';\nimport { confirm, lang } from './kit.js';\n"
     + 'document.title = lang + KEYS.save + RULES.length + confirm();\n'
     + 'GAME_GRAPH_WAVES.reduce((p, w) => p.then(() => w.load()), Promise.resolve());\n',
   // Wave 0 imports one module a worker also needs; wave 1 imports two that live with different workers.
@@ -25,8 +25,8 @@ const GAME = {
   // main.js asks for the kit lazily, but the title already holds it: esbuild emits a file that only re-exports.
   'src/main.js': "import { thrust } from './systems/flight.js';\n"
     + "globalThis.sfShip = thrust({ speed: 0 });\nimport('./ui/kit.js').then(kit => { globalThis.sfReady = kit.confirm(); });\n",
-  'src/ui/kit.js': "export function confirm() { return 'ok'; }\n",
-  'src/ui/lostLine.js': 'export const lang = document.documentElement.lang;\n',
+  // The kit is a tiny page-only chunk that reads the document as it loads.
+  'src/ui/kit.js': "export const lang = document.documentElement.lang;\nexport function confirm() { return 'ok'; }\n",
   'src/data/keys.js': "export const KEYS = { save: 'sf.save.' };\n",
   'src/data/rules.js': "export const RULES = ['no towing in the lanes', 'dock slow'];\n",
   'src/systems/flight.js': "import { RULES } from '../data/rules.js';\nexport function thrust(ship) { ship.speed += RULES.length; return ship; }\n",
@@ -86,10 +86,12 @@ test('a tiny group joins a host every one of its loaders already loads, and page
   assert.deepEqual(leaks, []);
   // keys.js (title + sim worker) joins rules.js (title + both workers): the save worker now evaluates a tiny table.
   assert.equal(fileOf('src/data/keys.js'), fileOf('src/data/rules.js'));
-  // lostLine.js reads the document as it loads; it stays out of every chunk a worker reaches.
-  const lost = fileOf('src/ui/lostLine.js');
+  // The kit is tiny, title-only and reads the document as it loads. The keys/rules chunk is the one host every
+  // loader of the kit already loads, but both workers load it too, so the kit stays in a file of its own.
+  const kit = fileOf('src/ui/kit.js');
+  assert.ok(kit !== 'out/main.js', 'the kit is a chunk of its own, not inlined into the entry');
+  assert.notEqual(kit, fileOf('src/data/rules.js'));
   for (const worker of ['out/workers/simWorker.js', 'out/workers/saveWorker.js']) {
-    assert.ok(!outputs[worker].imports.some(e => e.path === lost), worker + ' does not import the page chunk');
+    assert.ok(!outputs[worker].imports.some(e => e.path === kit), worker + ' does not import the page chunk');
   }
-  assert.notEqual(lost, fileOf('src/data/rules.js'));
 });
