@@ -1,7 +1,7 @@
 // CODEX-DS-CLEANUP-SCRAP-HOLD — the final paid scrap must arrive when the draft opens.
 //
-// design/program/vm-results/t4-round5-maw-scrap-visuals-a.md, "Cleanup-sweep visual miss":
-// a cleanup `swarm:scrapSwept` is emitted by survivalRewards on the cleanup->draft transition
+// In the cleanup-sweep visual miss, a cleanup `swarm:scrapSwept` is emitted by survivalRewards
+// on the cleanup->draft transition
 // (`_onTransitioned`), the draft screen holds the world clock at 0, and the renderer's ghost was
 // left frozen on the floor with no arrival cue. These tests drive the real survivalRewards
 // transition and the real module entry the renderer calls, then present the held frame.
