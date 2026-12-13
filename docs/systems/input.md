@@ -4,7 +4,7 @@ Keyboard, mouse, gamepad and touch all feed one set of flight verbs. This page i
 
 ## 1. What the player meets
 
-On a desktop the keyboard flies and the mouse fights. The default scheme is `helm-assist`: the nose follows the cursor, W/S thrust, A/D strafe, and Left/Right turn the nose by hand. `pilot` (keys yaw, mouse fights) and `classic` stay selectable in Settings. Left mouse fires. Q opens the context wheel and E interacts (dock, pads, depot). The five powers (Pull, Shove, Pin, Bomb, Plow) sit on the number row. The Rope is on F. Right mouse is telekinesis once the pilot owns it (`telekinesisOwned`, `src/data/pilotRecord.js`): right-drag a box, left-drag to aim, let go to throw; until then it is locked.
+On a desktop the keyboard flies and the mouse fights. The default scheme is `pilot`: A/D (and the arrow keys) turn the nose, W/S thrust, and the mouse aims the guns and the Rope — it never steers the hull. The old `helm-assist` scheme, where the nose followed the cursor, is deleted; `classic` stays selectable in Settings. Left mouse fires. Q opens the context wheel and E interacts (dock, pads, depot). The five powers (Pull, Shove, Pin, Bomb, Plow) sit on the number row. The Rope is on F: tap to latch, tap again to let go. Right mouse is telekinesis once the pilot owns it (`telekinesisOwned`, `src/data/pilotRecord.js`): right-drag a box, left-drag to aim, let go to throw; until then it is locked.
 
 A plugged-in pad works with no setup. It is twin-stick: the left stick drives in screen space and the right stick aims. RT fires, LT is the Rope, RB boosts, the face buttons are the powers, and D-pad down held opens the context wheel. Prompts print the pad glyph while the pad was the last device used and flip back on the next key or mouse move. The pad rumbles on hits, line tension, boosts and throws.
 
@@ -20,7 +20,7 @@ A fight refuses some screens: codex, tech tree, fleet, claim-base, drill and the
 
 **Worker split.** The simulation runs in a worker (`src/core/simLaneMain.js`); the DOM does not. `src/core/inputCapture.js` turns DOM events into descriptors (`flightKeyDownDescriptor`, `flightKeyUpDescriptor`, `flightMouseDownDescriptor`, `bindFlightPointerSurface`, `eventCode`). `input.js` applies them through `domKeyEvent`, `domPointerMoveEvent`, `domMouseDownEvent`, `domMouseUpEvent`. The pad and touch deck are sampled on the main side and arrive as lane descriptors `gamepadFrame` and `touchFrame`. `gamepadFrame` also sets `state.input.promptDevice` (`kbm`, `gamepad` or `touch`).
 
-**Key bindings.** `src/data/inputBindingLabels.js`: `VERB_BINDINGS` (shared verbs), `PILOT_BINDINGS`, `DEFAULT_BINDINGS` (classic), `HELM_BINDINGS`, `SCHEME_BINDINGS`, `activeScheme(state)`, `binding(state, action)`, `resolveActionLabel`. Resolution order is: player rebind, then the context's stock bindings (`contextStockBindings`), then the scheme table, then classic. `binding()` is the label source and does not gate by context (except Swarm); the tick gates in `input.js` decide what fires.
+**Key bindings.** `src/data/inputBindingLabels.js`: `VERB_BINDINGS` (shared verbs), `PILOT_BINDINGS`, `DEFAULT_BINDINGS` (classic), `SCHEME_BINDINGS`, `activeScheme(state)`, `binding(state, action)`, `resolveActionLabel`. Resolution order is: player rebind, then the context's stock bindings (`contextStockBindings`), then the scheme table, then classic. `binding()` is the label source and does not gate by context (except Swarm); the tick gates in `input.js` decide what fires.
 
 **Contexts.** `src/data/inputContexts.js`: `INPUT_CONTEXTS` (`swarm`, `station`, `map`, `combat`, `flight`), `inputContextFor`, `contextActionAllowed` (ship verbs, used by the tick and the pad), `contextUiAllowed` (UI letter layer, used by `src/ui/input.js`), `contextHelpRows` (the per-context Help card, derived from live bindings). Order of checks: swarm, map, station, combat, flight. The map context also reads the top of `state.ui.screenStack` (`MAP_CONTEXT_SCREEN_IDS`). Combat refuses the verbs outside `COMBAT_ACTIONS` and the interface keys outside `COMBAT_UI_ACTIONS`. `Tab` and `Backspace` (cycle and clear target) are selection-only fixed keys, not gated verbs; docked and map readers keep them (in Swarm, Tab is the scoreboard).
 
@@ -60,7 +60,7 @@ Defaults are in `src/core/defaultSettings.js`. The settings screen is `src/ui/sc
 - Separate right-thumb aim stick with a 30% auto-fire radius and a 52 px touch pick radius for the Rope (CX-140-phone-and-pad-feel-decided). The code instead has a hold-to-fire GUN key with drag aim.
 - A rumble strength slider (CX-140, CX-058). The code has only the three-level `haptics` select; the per-event strengths in CX-140's table differ from the shipped pulse tables, which win.
 - Boss-arrival rumble and a "no rumble in menus" rule as a separate switch (CX-140). Not found in the code.
-- Radar caption legibility on a 390 px frame, the Swarm Run Over one-column phone plate, station and map tabs re-checked at 844x390 and 568x320, a real-handset 30 fps check and a notched-device safe-area pass (32_MOBILE_AND_CONTROLLER).
+- Minimap caption legibility on a 390 px frame, the Swarm Run Over one-column phone plate, station and map tabs re-checked at 844x390 and 568x320, a real-handset 30 fps check and a notched-device safe-area pass (32_MOBILE_AND_CONTROLLER).
 - A live walk of each input context with the Help card open, and a physical-pad check of the combat gate (X5 STATUS).
 
 ## 5. Traps
@@ -77,7 +77,7 @@ Defaults are in `src/core/defaultSettings.js`. The settings screen is `src/ui/sc
 
 ## 6. Where to change X
 
-- A keyboard default: `PILOT_BINDINGS`, `HELM_BINDINGS`, `DEFAULT_BINDINGS` or `VERB_BINDINGS` in `src/data/inputBindingLabels.js`.
+- A keyboard default: `PILOT_BINDINGS`, `DEFAULT_BINDINGS` or `VERB_BINDINGS` in `src/data/inputBindingLabels.js`.
 - A pad default or chord: `GAMEPAD_DEFAULT_BINDINGS` in `src/systems/gamepad.js`; glyph names in `GAMEPAD_BUTTON_LABELS`.
 - What a context allows: `FLIGHT_ACTIONS`, `COMBAT_ACTIONS`, `COMBAT_UI_ACTIONS` in `src/data/inputContexts.js`.
 - Rumble strengths: the `HAPTIC_*` tables in `src/systems/gamepad.js`; the settings row is "Controller rumble" in `src/ui/screens/settings.js`.

@@ -37,7 +37,8 @@ controller returns `addTrauma`, `impactKick`, `setZoom`, `applyZoomCommand`, `pu
 - `camera:kill` calls `killCam`.
 - `camera:shake` only records a refusal on the camera gate; it moves nothing.
 - `tether:released`, `tether:broken` call `easeRecenter(0.4)`.
-- `massline:throw`, `massline:selfSling` call `applyMasslineReleaseCameraCue`.
+- `massline:throw` (the fling receipt when a swung body is let go at speed — there is no scripted
+  throw on the Rope key) and `massline:selfSling` call `applyMasslineReleaseCameraCue`.
 - `game:started`, `save:loaded`, `player:respawn` end the death cam and snap to the player.
 
 **Composition, in layers.**

@@ -5,9 +5,9 @@ Adventure share all of it: same flight model, same key set (Swarm admits a small
 
 ## 1. What the player meets
 
-The player flies a top-down ship with momentum. By default the nose follows the mouse cursor (the
-"helm-assist" scheme): W thrusts, S reverses or brakes, A and D strafe, the arrow keys turn the nose
-by hand, X is a full stop. The left mouse button fires. Shift boosts: a tap is a dash, a hold is a
+The player flies a top-down ship with momentum. By default the Pilot scheme flies the ship: the mouse
+aims the guns and the Rope and never steers the hull, while A and D (and the arrow keys) turn the nose,
+W thrusts, S reverses or brakes, and X is a full stop. The left mouse button fires. Shift boosts: a tap is a dash, a hold is a
 sustained boost that drains a boost pool. F latches the Rope; F again lets go. Right mouse is telekinesis once the pilot owns it (Swarm from round 1,
 Adventure from the Powers node of the Pilot Tree): right-drag a box, left-drag to aim, let go to throw;
 until then it is locked. 1 to 5 are the powers. Q opens the context wheel for everything else. E interacts.
@@ -16,7 +16,7 @@ The ship carries speed it has earned. A sling, a shove, a well fling or a bounce
 by the assists; the player spends it with the brake. Heavy hulls turn and stop slower than light
 ones, and each hull has its own feel row. Banking is a visual lean into a turn.
 
-Settings offer two other schemes (pilot: A/D turn the nose; classic: the old 1.x layout), a flight
+Settings offer one other scheme (classic: the old 1.x layout, where A/D still turn the nose), a flight
 mode (assisted, drift, newtonian), and strengths for the orbit assist and the target assist. A pad
 and a touch stick fly the same ship through the same input owner.
 
@@ -32,10 +32,11 @@ presses go through `createFlightActionLedger` (`src/runtime/flightActionLedger.j
 consumed only when the authored step commits.
 
 **Bindings.** `src/data/inputBindingLabels.js` holds `VERB_BINDINGS`, `DEFAULT_BINDINGS` (classic),
-`HELM_BINDINGS`, `PILOT_BINDINGS`, `SCHEME_BINDINGS` and the resolver `binding(state, action)`.
+`PILOT_BINDINGS`, `SCHEME_BINDINGS` and the resolver `binding(state, action)`.
 Order: the player's saved rebinds in `settings.controls.bindings`, then the context's stock set
 (`src/data/inputContexts.js`), then the active scheme, then classic. `activeScheme` falls back to
-`helm-assist`. The shared core keys are `FLIGHT_CORE_KEYS` in `src/data/swarmControls.js`
+`pilot` (the retired `helm-assist` scheme resolves there too, so no save can resurrect pointer
+steering). The shared core keys are `FLIGHT_CORE_KEYS` in `src/data/swarmControls.js`
 (`tether` F, `boost` Shift).
 
 **Swarm key set.** `isSwarmControls(state)` is true during a live Swarm run.
@@ -140,13 +141,14 @@ Input:
 - `HELM_SOFT_ANGLE` 0.55 rad (turn intent saturates), `HELM_DEADBAND` 0.012 rad.
 - `AIM_ASSIST_CONE` 0.16, `AIM_ASSIST_RANGE` 700; the mouse gets no gun-aim help unless a target
   is locked.
-- `MASSLINE_HOLD_S` 0.16 turns a Rope press into a hold; `MASSLINE_INTENT_WINDOW_S` 0.22.
+- The Rope key is a plain toggle (tap to latch, tap again to let go); holding F does nothing more and
+  never reels. `MASSLINE_INTENT_WINDOW_S` 0.22 remembers a reel or orbit axis briefly.
 - Orbit assist: `ORBIT_ASSIST_STRENGTH` full 1, standard 1, light 0.5, off 0.
   `ORBIT_ASSIST_TUNING_V1.tangentAlignTimeS` 0.55; engage dwell `chordDwellS` 0.4.
 - Pursuit slot assist is off unless `settings.gameplay.pursuitSlotAssist === true`.
 
-Default keys (helm-assist): W/Up forward, S/Down reverse, A/D strafe, Left/Right arrows yaw,
-X brake, Shift boost, F Rope, Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
+Default keys (pilot): W/Up forward, S/Down reverse, A/D and Left/Right arrows turn the nose, ,/. strafe,
+X brake, Shift boost, F Rope (tap to latch, tap again to let go), Q context wheel, 1 Pull, 2 Shove, 3 Pin, 4 Bomb, 5 Plow (the `rig` verb), C scanner,
 G mining beam, V cloak. Pad: LT is the Rope, RB boosts (tap plus direction dashes).
 
 ## 4. Decided, not yet built

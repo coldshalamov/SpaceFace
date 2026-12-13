@@ -4,11 +4,11 @@ The one reference for the Swarm run: rounds, pressure, bosses, the floor, how a 
 
 ## 1. What the player meets
 
-Swarm is the fast, replayable run. The title's Swarm press launches round 1 at once in the remembered room, hull, starting gun and difficulty, with zero Scrap. Ten Wasps come through one gate and the room has rocks to throw them into. Every kill drops a Scrap chip. A kill by the room (a throw, a ram, a wall) pays 2.5 times a gun kill, and a kill chain multiplies pay up to a cap.
+Swarm is the fast, replayable run. The title is two doors: Swarm, and Adventure (which offers Continue when a save exists). The Swarm door launches round 1 at once in the remembered room, hull, starting gun and difficulty, with zero Scrap. Ten Wasps come through one gate and the room has rocks to throw them into. Every kill drops a Scrap chip. A kill by the room (a throw, a ram, a wall) pays 2.5 times a gun kill, and a kill chain multiplies pay up to a cap.
 
 A round ends when its quota of bodies is dead, not on a timer. Rounds 1 to 30 each have a name and a twist (Doors Open, Rush Hour, The Forge Regent). Every fifth round is a champion. Level-ups bank Pilot Tree picks, dealt as three cards between rounds. Gear is bought in the room by flying to a lit pad: wall guns, the Crate, the Forge and two Taps. Every tenth round is the Bench, the one real menu in a run (refit, change ship, cash out).
 
-Clearing round 30 wins the run. The win screen offers Keep going, which sails on into the deep ladder. Dying shows Run Over, whose one big action is Again: the same seed and kit, back in round 1. Seven arenas carry the same course, each with a law (banks, pull, current, freeze, conduct, grind, breathe). A separate Circuit mode runs sixteen rounds in four stages.
+Clearing round 30 wins the run. The win screen offers Keep going, which sails on into the deep ladder. Dying shows Run Over, whose one big action is Again: the same seed and kit, back in round 1. Three rooms carry the same course, each with a law (banks, pull, freeze). A separate Circuit mode runs sixteen rounds in four stages.
 
 ## 2. How it works
 
@@ -17,7 +17,7 @@ Clearing round 30 wins the run. The win screen offers Keep going, which sails on
 - **Run state.** `src/systems/runSession.js` is the only writer of `state.run` (phase, credits, XP, `run.pilot`, `run.telemetry`). Everyone else sends an intent event. Swarm extras ride `run.telemetry`, not new top-level keys.
 - **Phase machine.** `survivalRun` requests each change with `run:transitionRequested`. It listens to `run:waveCleared`, `run:draftResolved`, `run:refitClosed`, `run:breathEndRequested`, `run:swarmDeepRequested`, `run:circuitChoiceRequested` and `player:death`, and emits `run:waveStarted` and `run:wavePlanned`.
 - **Plan and spawn.** `planSurvivalRound` calls the pure `planWave`. `survivalWave` turns the plan into bodies, runs the reinforcement stream and emits `run:waveCleared` from its own admitted ids, never from an entity scan.
-- **The room.** `survivalArena` installs the room per wave and hosts the directors on its fixed step: `swarmFloor`, `freightLane`, `swarmEvents`, `swarmCourseTwists`, `swarmCallins`, `swarmLegendaries`. Seven arenas (`ARENA_LAWS`): `helios_core` (the Foundry), `lagrange_crucible`, `cinder_sluice`, `cryo_drift`, `storm_lattice`, `asteroid_mill`, `the_hive`.
+- **The room.** `survivalArena` installs the room per wave and hosts the directors on its fixed step: `swarmFloor`, `freightLane`, `swarmEvents`, `swarmCourseTwists`, `swarmCallins`, `swarmLegendaries`. Three arenas (`ARENA_LAWS`): `helios_core` (the Foundry), `lagrange_crucible`, `cryo_drift`.
 - **Pay.** `survivalRewards` pays XP, score and the Scrap chip on `entity:killed` and never writes the wallet; it emits `run:awardRequested`. `swarmChain` owns the kill chain.
 - **Floor.** `swarmFloor`: a pad is an ordinary pickup (`SWARM_FLOOR_PAD_KIND`). A buy emits `run:spendRequested`, waits for `run:spent`, then fits through `ships.fitModule`. A refused fit refunds through `run:awardRequested`; a short purse emits `swarm:floorPadRefused`. Data: `src/data/swarmFloor.js` (`SWARM_FLOOR_PLANS`), `swarmMods.js` (Forge, Taps). Drops: `swarmDrops`. Repair cells: `swarmSupply`.
 - **Bench and breath.** `survivalDraft` runs the Bench and always ends in one `run:draftResolved`. Armory-era code (`SWARM_WELD_PRICE`, `SWARM_ORDNANCE_PRICE`) remains inside it. Screens: `src/ui/screens/crucibleDraft.js`, and `crucible.js` (the door with other modes behind More, and the Run Over plate).
@@ -89,7 +89,7 @@ A mode of an ordinary Swarm run, picked at the Bench through `run:circuitChoiceR
 
 ## 4. Decided, not yet built
 
-- Doors (a priced pad that opens another wing) and Traps (a priced, cooling-down lever that fires the crusher, furnace door, pylon or sluice gate) on the floor, per design/game/12_SWARM_THE_PIT.
+- Doors (a priced pad that opens another wing) and Traps (a priced, cooling-down lever that fires the crusher or furnace door) on the floor, per design/game/12_SWARM_THE_PIT.
 - Past round 30 the open ladder recombines the course's named rounds two at a time (Rush Hour plus Lights Out). Today `swarmCourseFor` answers null past 30 and the deep ladder is the older endless course (design/game/12_SWARM_THE_PIT).
 - Fortify leaves the run for good. It is already off (`SWARM_FORTIFY_IN_SWARM = false`) but its panel and sim data remain. Tower defence moves to Adventure as yard defence (04_SWARM section 5).
 - The stat Hangar is cut (ranks become cosmetic marks, Bounty stops accruing), weapon levels are cut, and perk slots fold into account unlocks that never carry stats (04_SWARM section 5).
