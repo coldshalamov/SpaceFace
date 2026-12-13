@@ -3,7 +3,7 @@
 // Backdrops are committed stills — the bench never boots the game to get a background.
 
 export const BACKDROPS = Object.freeze({
-  title: '../assets/ui/backdrops/backdrop-title.jpg',
+  title: '../assets/ui/generated/title/hangar-x3.webp',
   shell: '../assets/ui/backdrops/backdrop-shell.jpg',
   world: '../assets/ui/backdrops/backdrop-crucible-door.jpg',
   space: '../assets/ui/backdrops/backdrop-space.jpg',
