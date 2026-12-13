@@ -111,7 +111,12 @@ test('the rescue rock wears the pale fractured set on the shared rock program', 
   assert.notEqual(r.sfTpAlbedo, f.sfTpAlbedo, 'its own maps');
   assert.notEqual(r.sfTpOn, f.sfTpOn, 'its own readiness');
   assert.ok(lum(r.sfTpFlatColor.value) > 3 * lum(f.sfTpFlatColor.value), 'pale stone even before its maps decode');
-  assert.ok(r.sfTpSat.value > f.sfTpSat.value, 'more of its cream-and-slate colour survives');
+  // Helios's amber key turns a neutral cream sand-gold: the rescue tint leans cold against it, the
+  // field rock's does not, and its own rim is neutral (no warm edge on top of the Look's).
+  const coolness = (v) => v.z / v.x;
+  assert.ok(coolness(r.sfTpTint.value) > 1.5, `rescue tint counters the amber key (${r.sfTpTint.value.toArray()})`);
+  assert.ok(coolness(f.sfTpTint.value) < 1, 'field rock keeps its warm stone tint');
+  assert.ok(Math.abs(r.sfTpRim.value.z - r.sfTpRim.value.x) < 0.02, 'a neutral rim');
 
   // The strata faces stay darker than the plain face, as on every rock.
   const plain = pebbleStone();

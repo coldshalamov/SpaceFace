@@ -44,12 +44,15 @@ export const ROCK_TRIPLANAR_FAMILIES = Object.freeze({
   junk: Object.freeze({ files: null, alias: 'silicate', tile: 28, normal: 1.45, tint: [0.96, 0.82, 0.72], sat: 0.28, contrast: 1.55, rough: 0.86, ao: 1.25, ember: 0, metal: 0.28, frost: 0, floor: 0.055, rim: [0.078, 0.098, 0.170], flat: 0x5a4b40 }),
   // The opening's rescue rock: pale fractured silicate (master art/masters/helios rescue set), so the
   // one rock a new pilot is told to swing reads apart from every ordinary rock around it. The set is
-  // already pale (mean linear luminance ~0.38 against silicate's ~0.15), so the tint barely lifts it and
-  // more of its cream-and-slate colour survives. Bound only by installRescueRockSurface, never by an asset id.
+  // already pale (mean linear luminance ~0.38 against silicate's ~0.15). The rock only ever stands under
+  // Helios's amber key (warm key, warm light tint, warm Look rim), where a neutral cream reads sand-gold,
+  // so its tint counters the key (blue lifted, little of the map's own colour kept) and its own rim stays
+  // neutral: lit faces read pale cream, shadow faces cool grey. `flat` is the same counter-tinted stone for
+  // the maps-off branch. Bound only by installRescueRockSurface, never by an asset id.
   // onDemand: the set loads only where that rock exists (the Adventure opening), never in the boot preload,
   // so a Swarm run never holds it. ktx2: each map ships a transcodable sibling (`<url>.ktx2`, baked mips),
   // tried first; the WebP beside it is the fallback.
-  rescue: Object.freeze({ files: { baseColor: `${RESCUE_ROOT}rescue_basecolor-x3.webp`, normal: `${RESCUE_ROOT}rescue_normal-x3.webp` }, onDemand: true, ktx2: true, tile: 24, normal: 1.45, tint: [1.24, 1.23, 1.21], sat: 0.40, contrast: 1.30, rough: 0.86, ao: 1.15, ember: 0, metal: 0, frost: 0, floor: 0.12, rim: [0.30, 0.28, 0.25], flat: 0xb7ae9e }),
+  rescue: Object.freeze({ files: { baseColor: `${RESCUE_ROOT}rescue_basecolor-x3.webp`, normal: `${RESCUE_ROOT}rescue_normal-x3.webp` }, onDemand: true, ktx2: true, tile: 24, normal: 1.45, tint: [1.00, 1.28, 1.80], sat: 0.15, contrast: 1.30, rough: 0.86, ao: 1.15, ember: 0, metal: 0, frost: 0, floor: 0.12, rim: [0.22, 0.22, 0.21], flat: 0x98aac6 }),
 });
 
 // On-demand families a live rock has asked for (requestRockTriplanarFamily). Once asked, a family is
