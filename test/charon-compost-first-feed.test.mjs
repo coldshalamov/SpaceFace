@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
+import { handleAlienEcologyEvent, materializeAlienEcology, tickAlienEcology } from '../src/systems/alienEcology.js';
+import { sectorLocalToGlobalForSector, globalToSectorLocalForSector } from '../src/data/sectorCoordinates.js';
+import { mulberry32, hash32 } from '../src/core/rng.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity, stampOccupantGeneration } from '../src/core/entity.js';
 import { missions } from '../src/systems/missions.js';
@@ -22,7 +25,6 @@ import { isNodeSafeSystemId } from '../src/runtime/authoritativeSystemManifest.j
 import { embodiedMissionAt } from '../src/story/campaign47a/embodiedMissions.js';
 import { syncFurnaceWorksite } from '../src/missions/furnaceWorksiteRuntime.js';
 import { insertAsteroidFieldRock, promoteAsteroidFieldRock } from '../src/world/asteroidField.js';
-import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { nestApproach } from '../src/data/nestVisit.js';
 import { ASTEROIDS } from '../src/data/mining.js';
 import { nearestMiningResourceFace } from '../src/missions/starterWorkday.js';
@@ -132,7 +134,7 @@ function fixture(outcome = 'delivered') {
 }
 
 function atGarden(route) {
-  assert.deepEqual(route.pos, receiverApproach(), 'navigation stays at the safe west staging point');
+  assert.deepEqual(route.pos, receiverApproach(), 'navigation stays at the safe east staging point');
   assert.equal(route.targetEntityId ?? null, null, 'never autopilot into the garden body');
 }
 
@@ -451,4 +453,42 @@ test('Rookside distinguishes the small first growth from optional paid hauling, 
   assert.match(h.garden.data.scanLabel, /optional paid run 14\.4\/240t/);
   assert.match(h.garden.data.scanLabel, /first growth recorded/);
   assert.equal(h.creditIntents.length, 0);
+});
+
+test('the Rookside shell hears a loaded Line or a thrown decoy, only garden intake advances the book', () => {
+  const h = fixture('all-lost');
+  const { state, bus, player, registry, garden } = h;
+  const world = { state, bus, registry, active: { dressing: [], pois: [] },
+    helpers: { ...h.helpers, mulberry32, hash32 },
+    _toGlobal: sectorLocalToGlobalForSector, _toLocal: globalToSectorLocalForSector };
+  player.pos = receiverApproach();
+  materializeAlienEcology(world, { id: SECTOR }, world.active);
+  const needles = state.entityList.filter(e => e.data?.ecology?.siteId === 'cinder_nursery'
+    && e.data.ecology.speciesId === 'needle_swarm');
+  assert.ok(needles.length > 2);
+  const hearing = () => needles.filter(e => e.data.ecology.lureTarget?.until > state.simTime);
+  addCargo(state, IRON, 17);
+  const pod = h.jettison(17);
+  h.attach(pod);
+  pod.pos = receiverApproach();
+  pod.vel = { x: 48, z: 0 };
+  tickAlienEcology(world, 1 / 60);
+  assert.equal(hearing().length, 0);
+  assert.match(h.read().reason, /48 WU/);
+  pod.vel.x = 70;
+  tickAlienEcology(world, 1 / 60);
+  assert.equal(hearing().length, 2);
+  assert.equal(hearing()[0].data.ecology.driveState, 'investigate');
+  const rock = h.ironFace({ pos: receiverApproach(), vel: { x: 0, z: -120 } });
+  h.attach(rock);
+  h.service.cut(state.player.tether.attachmentId, player.id, 'tether_cut');
+  handleAlienEcologyEvent(world, 'tether:released', { targetId: rock.id });
+  h.attach(pod);
+  tickAlienEcology(world, 1 / 60);
+  assert.equal(hearing().length, 2);
+  assert.equal(hearing()[0].data.ecology.lureTarget.z, rock.pos.z - 600);
+  assert.equal(garden.data.gardenStage, 1);
+  h.feed(pod);
+  assert.equal(garden.data.gardenStage, 2);
+  assert.deepEqual(h.read().pos, nestApproach());
 });

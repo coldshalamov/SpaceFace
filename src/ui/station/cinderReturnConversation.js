@@ -63,7 +63,7 @@ export function cinderReturnChoices(read) {
   return [
     ['return_account', read.delivered === null ? 'Read my closed Cinder account.' : read.delivered ? 'What did my delivery settle?' : 'The lane is clear. Why no contract pay?'],
     ['return_compost', read.compostComplete ? 'The garden grew. What changes now?' : 'What can the receiving garden use?'],
-    ...(read.currentCompost && read.approach ? [['return_garden', 'Mark Rookside’s west approach.']] : []),
+    ...(read.currentCompost && read.approach ? [['return_garden', 'Mark Rookside’s east approach.']] : []),
     ['return_journal', 'Open my current next step.'],
   ];
 }
@@ -79,10 +79,10 @@ export function cinderReturnReply(ctx, read, action) {
   }
   if (action === 'return_garden') {
     ctx.bus?.emit('ui:setCourse', { pos: { ...read.approach }, sectorId: UNDERSTORY_RECEIVER.sectorId,
-      stationId: null, targetEntityId: null, label: `${UNDERSTORY_RECEIVER.name} · west approach`,
+      stationId: null, targetEntityId: null, label: `${UNDERSTORY_RECEIVER.name} · east approach`,
       reason: 'Approach outside the living mouth. Bring real loose feed or free cargo; keep the cockpit clear. Choosing this course does not supply material or credit growth.',
       autopilot: false, source: 'station-bar:cinder-return' });
-    return answer('“West approach, outside the mouth. Marked.” Rook taps the tow column. “The receiver keeps what it eats.”');
+    return answer('“East approach, outside the mouth. Forty-eight or slower. That shell sings when you drag a load too fast.” Rook taps the tow column. “The receiver keeps what it eats.”');
   }
   const run = read.paid ? `Your ${read.fed}t run is already paid; it will not pay again.`
     : `The separate paid run has ${read.fed}/${UNDERSTORY_COMPOST_RUN.targetMass}t recorded. It pays only at ${UNDERSTORY_COMPOST_RUN.targetMass}t, ${UNDERSTORY_COMPOST_RUN.creditPerTonne} cr per actual tonne, once.`;
@@ -91,5 +91,5 @@ export function cinderReturnReply(ctx, read, action) {
     ? 'The receiving garden was destroyed. New feed can regrow it, but the old growth is not restored for free. '
     : read.receiver === 'unavailable' || !read.approach
       ? 'The receiving garden is not available now. I cannot promise an intake there; check the Journal before leaving. ' : '';
-  return answer(`${status}“A loose wreck or a free pod. Keep your cockpit out.” Tow the load into the living mat from the west. Material sold at my pad or Quiet Line is gone; it cannot feed the garden too. Keep contract cargo aboard. The first real player-fed growth opens the next part of the route. ${run}`);
+  return answer(`${status}“A loose wreck or a free pod. Keep your cockpit out.” Tow the load into the living mat from the east. Material sold at my pad or Quiet Line is gone; it cannot feed the garden too. Keep contract cargo aboard. The first real player-fed growth opens the next part of the route. ${run}`);
 }

@@ -5,7 +5,8 @@
 // only on real transitions (line, feed, sector, save, dock), never rebuilt on a
 // fixed tick. A held load's ring is sized to that load; the dialogue memory rides
 // story.flags so a heard line never repeats after Continue.
-import { UNDERSTORY_RECEIVER, gardenGrowthRadius, firstPlayerGardenGrowth } from '../data/understoryReceiver.js';
+import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
+import { UNDERSTORY_RECEIVER, receiverApproach, gardenGrowthRadius, firstPlayerGardenGrowth } from '../data/understoryReceiver.js';
 import { UNDERSTORY_GARDENS, UNDERSTORY_GARDEN_STAGES, UNDERSTORY_COMPOST_RUN } from '../data/factions/understory.js';
 
 const finite = p => Number.isFinite(p?.x) && Number.isFinite(p?.z);
@@ -22,17 +23,75 @@ export function clearCompostArrival(owner) {
   }
 }
 
+export function heldFeed(state, gardenOwner) {
+  const line = state.player?.tether, player = state.entities?.get(state.playerId);
+  if (line?.active !== true || line.attachmentId == null || player?.alive !== true) return null;
+  const a = state.combat?.attachments?.byId?.[line.attachmentId];
+  const e = state.entities?.get(line.targetId);
+  if (!a || a.state !== 'active' || a.defId !== 'tether_standard' || a.id !== line.attachmentId || a.ownerId !== player.id
+    || a.targetId !== e?.id || e?.alive !== true || !finite(e.pos)
+    || sectorMembershipAtGlobal(e.pos) !== UNDERSTORY_RECEIVER.sectorId
+    || !Number.isSafeInteger(player.occupantGeneration) || !Number.isSafeInteger(e.occupantGeneration)
+    || a.ownerGeneration !== player.occupantGeneration || a.targetGeneration !== e.occupantGeneration) return null;
+  const mass = gardenOwner.gardenFeedMass(e);
+  return Number.isFinite(mass) && mass > 0 ? { entity: e, mass } : null;
+}
+
+// The receiver's hollow shell carries vibration up the eastern approach. A
+// cut broadcasts a short wake ahead of the released body, never a delivery.
+let shell;
+export const quietSpeed = 48;
+const inShell = body => {
+  shell ??= receiverApproach();
+  return finite(body?.pos) && Math.hypot(body.pos.x - shell.x, body.pos.z - shell.z) <= 640;
+};
+export const loadSpeed = body => Math.hypot(body.vel?.x || 0, body.vel?.z || 0);
+
+export function castCompostDecoy(state, ecology, body) {
+  if (state.world?.currentSectorId !== UNDERSTORY_RECEIVER.sectorId || !body?.alive || body.type === 'fauna'
+      || !inShell(body) || !inShell(state.entities.get(state.playerId))) return;
+  const speed = loadSpeed(body);
+  if (!(speed > quietSpeed) || !Number.isFinite(speed)) return;
+  const lead = Math.min(5, 680 / speed);
+  ecology.compostEcho = { x: body.pos.x + body.vel.x * lead, z: body.pos.z + body.vel.z * lead,
+    until: state.simTime + 24, decoy: true, pending: true };
+}
+
+export function soundCompostShell(world, ecology, fauna, now) {
+  const { state } = world;
+  let echo = ecology.compostEcho;
+  if (echo && echo.until > now) {
+    if (!echo.pending) return;
+  } else {
+    // No world scans, including on the empty return leg. A valid live Line and
+    // edible mass are required before an ordinary crossing can ring the shell.
+    if (!state.player?.tether?.active) return;
+    const load = state.entities.get(state.player.tether.targetId);
+    if (!inShell(load) || loadSpeed(load) <= quietSpeed) return;
+    const gardens = world.registry?.get?.('understoryGardens');
+    if (!gardens?.gardenFeedMass || !heldFeed(state, gardens)) return;
+    echo = ecology.compostEcho = { x: load.pos.x, z: load.pos.z, until: now + 20 };
+  }
+  echo.pending = false;
+  // Two existing clouds answer. Keep the rest at the nursery, and never
+  // take a specimen out of a cradle, interrupt a feed or cancel a panic.
+  let heard = 0;
+  for (const body of fauna) {
+    const eco = body.data?.ecology;
+    if (!body.alive || eco?.siteId !== 'cinder_nursery' || eco.speciesId !== 'needle_swarm'
+        || eco.driveState === 'captured' || eco.driveState === 'feed' || eco.driveState === 'flee') continue;
+    eco.lureTarget = { x: echo.x, z: echo.z, until: echo.until };
+    if (++heard === 2) break;
+  }
+  if (heard) world.bus.emit('toast', { text: echo.decoy
+    ? 'Needles chasing the cut. Bring the feed through now.'
+    : 'Rookside shell rattling! Needles on the tow. Sling scrap aside to draw them off.', kind: echo.decoy ? 'info' : 'warn', ttl: 5 });
+}
+
 function heldLoad(owner, garden) {
-  const s = owner.state, line = s.player?.tether, player = s.entities?.get(s.playerId);
-  const load = s.entities?.get(line?.targetId), a = s.combat?.attachments?.byId?.[line?.attachmentId];
-  if (line?.active !== true || !load?.alive || !finite(load.pos)
-    || !Number.isFinite(load.radius) || load.radius < 0 || !a || a.state !== 'active'
-    || a.defId !== 'tether_standard' || a.id !== line.attachmentId
-    || a.ownerId !== player.id || a.targetId !== load.id
-    || !Number.isSafeInteger(player.occupantGeneration) || !Number.isSafeInteger(load.occupantGeneration)
-    || a.ownerGeneration !== player.occupantGeneration || a.targetGeneration !== load.occupantGeneration) return null;
-  const mass = owner.gardenFeedMass(load);
-  if (!(Number.isFinite(mass) && mass > 0)) return null;
+  const held = heldFeed(owner.state, owner);
+  if (!held || !Number.isFinite(held.entity.radius) || held.entity.radius < 0) return null;
+  const { entity: load, mass } = held;
   const radius = gardenGrowthRadius(garden) * UNDERSTORY_GARDENS.absorbPadding + load.radius;
   return { load, mass, radius, gap: Math.hypot(load.pos.x - garden.pos.x, load.pos.z - garden.pos.z) - radius };
 }
@@ -122,7 +181,7 @@ export function syncCompostArrival(owner, gardens) {
     cue = 'Your feed is kept; check the Journal for the remaining supply';
   } else if (held && !heard.load) {
     id = 'load';
-    text = `“We can use the ${amount(held.mass)}t on your Line.” Ease its center across from the west, cockpit outside. Keep the Line attached until intake; a pod dropped near a station goes to the Dump Chute instead. ${!next ? 'This garden is at its last stage; this load cannot produce a new growth here.' : held.mass + 1e-9 >= needed ? 'This load is enough for the next growth if all of it reaches us.' : `${amount(Math.ceil((needed - held.mass) * 10) / 10)}t will still be needed after this load.`}`;
+    text = `“We can use the ${amount(held.mass)}t on your Line.” Take the east approach, cockpit outside. Keep the load at ${quietSpeed} WU/s or less. If the shell rattles, sling scrap sideways to draw off the needles. Keep the Line attached until intake; a pod dropped near a station goes to the Dump Chute instead. ${!next ? 'This garden is at its last stage; this load cannot produce a new growth here.' : held.mass + 1e-9 >= needed ? 'This load is enough for the next growth if all of it reaches us.' : `${amount(Math.ceil((needed - held.mass) * 10) / 10)}t will still be needed after this load.`}`;
     cue = 'Guide the load center across its receiving ring; keep cockpit outside';
   }
   if (!id) return;

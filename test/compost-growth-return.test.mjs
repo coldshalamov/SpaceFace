@@ -32,8 +32,8 @@ function fixture() {
 }
 
 function partial(h) {
- h.tick();const load=h.pod(15);h.attach(load);load.pos={...h.garden.pos};h.owner.update(1/60,h.state);
- h.state.simTime+=9;h.tick();assert.equal(h.garden.data.compostFedMass,12);assert.equal(h.garden.data.gardenBiomass,59.2);
+ h.tick();const load=h.pod(11);h.attach(load);load.pos={...h.garden.pos};h.owner.update(1/60,h.state);
+ h.state.simTime+=9;h.tick();assert.equal(h.garden.data.compostFedMass,8.8);assert.equal(h.garden.data.gardenBiomass,59.28);
  h.state.player.tether.active=false;
 }
 function route(h) { return compostRouteFocus({state:h.state,registry:h.owner.ctx.registry}); }
@@ -47,7 +47,7 @@ test('partial hold offers a real ordinary acquisition route and preserves the ch
  const h=fixture();try{partial(h);addCargo(h.state,'cmdty_silicate',1);const face=ironFace(h);
  const before=JSON.stringify({cargo:h.state.player.cargo,garden:h.garden.data,field:h.state.world.asteroidField,credits:h.state.player.credits});
  const read=route(h);assert.equal(read.label,'Compost Run — Charon iron face');assert.deepEqual(read.pos,face.pos);
- assert.match(read.reason,/1u Silicate Rock is 0.6t, short.*feed it at Rookside now.*Mine ordinary iron.*2u.*1.4t/);
+ assert.match(read.reason,/1u Silicate Rock is 0.6t, short.*feed it at Rookside now.*Mine ordinary iron.*2u.*1.2t/);
  assert.match(read.reason,/Only actual ore collected counts; keep enough unsold/);
  assert.equal(JSON.stringify({cargo:h.state.player.cargo,garden:h.garden.data,field:h.state.world.asteroidField,credits:h.state.player.credits}),before);
  assert.equal(h.state.entities.has(face.id),false);
@@ -55,26 +55,26 @@ test('partial hold offers a real ordinary acquisition route and preserves the ch
 });
 for(const missing of ['beam','space','face','mode'])test(`partial cargo remains usable without an eligible mining route: ${missing}`,()=>{
  const h=fixture();try{partial(h);addCargo(h.state,'cmdty_silicate',1);const face=ironFace(h);
- if(missing==='beam'){delete h.player.data.miningBeam;h.state.player.miningBeam=null;}if(missing==='space')h.state.player.cargo.capVolume=h.state.player.cargo.usedVolume;
+ if(missing==='beam'){delete h.player.data.miningBeam;h.state.player.miningBeam=null;}if(missing==='space')h.state.player.cargo.slotCount=1;
  if(missing==='face')face.data.oreHP=0;if(missing==='mode')h.state.ui.beamMode='repair';
- const read=route(h);assert.match(read.label,/west outside-mouth approach/);assert.match(read.reason,/jettison 1u \(0.6t feed\).*0.8t would still be needed/);
+ const read=route(h);assert.match(read.label,/east outside-mouth approach/);assert.match(read.reason,/jettison 1u \(0.6t feed\).*0.6t would still be needed/);
  assert.match(read.reason,/Line attached until intake; releasing near a station can sell/);assert.doesNotMatch(read.reason,/Mine ordinary iron/);
  }finally{h.close();}
 });
 test('a sufficient free commodity wins over the first catalog partial lot',()=>{
  const h=fixture();try{partial(h);addCargo(h.state,'cmdty_ore_iron',1);addCargo(h.state,'cmdty_silicate',3);ironFace(h);
- const read=route(h);assert.match(read.reason,/free Silicate Rock: jettison 3u \(1.8t feed\)/);assert.match(read.reason,/enough for the next growth/);assert.doesNotMatch(read.reason,/Mine ordinary iron/);
+ const read=route(h);assert.match(read.reason,/free Silicate Rock: jettison 2u \(1.2t feed\)/);assert.match(read.reason,/enough for the next growth/);assert.doesNotMatch(read.reason,/Mine ordinary iron/);
  }finally{h.close();}
 });
 test('resupply and new-load conversation reads kept feed, then real growth; no extra rewards or repeats',()=>{
  const h=fixture();try{partial(h);addCargo(h.state,'cmdty_silicate',1);ironFace(h);h.state.simTime+=9;
- const before=JSON.stringify({cargo:h.state.player.cargo,garden:h.garden.data});h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_resupply');assert.match(h.events.at(-1).text,/12t is still here.*2u.*Nothing has been added/);assert.equal(JSON.stringify({cargo:h.state.player.cargo,garden:h.garden.data}),before);
+ const before=JSON.stringify({cargo:h.state.player.cargo,garden:h.garden.data});h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_resupply');assert.match(h.events.at(-1).text,/8.8t stays with the garden.*Journal/);assert.equal(JSON.stringify({cargo:h.state.player.cargo,garden:h.garden.data}),before);
  h.state.story.flags=JSON.parse(JSON.stringify(h.state.story.flags));h.state.simTime+=9;h.tick();assert.equal(h.events.filter(e=>e.id==='compost_arrival_resupply').length,1);
- const load=h.pod(2);h.attach(load);h.state.simTime+=9;h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_returnLoad');assert.match(h.events.at(-1).text,/1.6t of new edible material.*can make the first growth/);assert.equal(h.garden.data.gardenStage,1);
- h.state.simTime+=9;load.pos={...h.garden.pos};h.owner.update(1/60,h.state);assert.equal(h.garden.data.gardenStage,2);assert.ok(Math.abs(h.garden.data.compostFedMass-13.6)<1e-8);assert.equal(h.events.at(-1).id,'compost_arrival_growth');assert.equal(h.events.filter(e=>e.credit).length,0);
+ const load=h.pod(2);h.attach(load);h.state.simTime+=9;h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_returnLoad');assert.match(h.events.at(-1).text,/1.6t new feed.*can make the first growth/);assert.equal(h.garden.data.gardenStage,1);
+ h.state.simTime+=9;load.pos={...h.garden.pos};h.owner.update(1/60,h.state);assert.equal(h.garden.data.gardenStage,2);assert.ok(Math.abs(h.garden.data.compostFedMass-10.4)<1e-8);assert.equal(h.events.at(-1).id,'compost_arrival_growth');assert.equal(h.events.filter(e=>e.credit).length,0);
  }finally{h.close();}
 });
 test('a short new load cannot be described as a guaranteed first growth',()=>{
- const h=fixture();try{partial(h);const load=h.pod(1);h.attach(load);h.state.simTime+=9;h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_returnLoad');assert.match(h.events.at(-1).text,/0.6t more would still be needed/);assert.doesNotMatch(h.events.at(-1).text,/can make the first growth/);
+ const h=fixture();try{partial(h);const load=h.pod(1);h.attach(load);h.state.simTime+=9;h.tick();assert.equal(h.events.at(-1).id,'compost_arrival_returnLoad');assert.match(h.events.at(-1).text,/0.4t more is needed/);assert.doesNotMatch(h.events.at(-1).text,/can make the first growth/);
  }finally{h.close();}
 });

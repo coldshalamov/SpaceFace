@@ -42,7 +42,7 @@ test('47-A compost waypoint reflects free feed without changing cargo or the saf
   const { state, missions } = harness();
   const before = JSON.stringify({ cargo: state.player.cargo, garden: state.entities.get(2).data });
   const waypoint = missions._storyWaypointForBeat({ beat: 2, id: 'first_blood' });
-  assert.equal(waypoint.label, `Compost Run — ${UNDERSTORY_RECEIVER.name} west outside-mouth approach`);
+  assert.equal(waypoint.label, `Compost Run — ${UNDERSTORY_RECEIVER.name} east outside-mouth approach`);
   assert.equal(waypoint.targetEntityId, null, 'the route remains a safe outside-mouth staging point');
   assert.deepEqual(waypoint.pos, {
     x: receiverPosition().x + UNDERSTORY_RECEIVER.approachOffset.x,

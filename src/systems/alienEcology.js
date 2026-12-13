@@ -76,6 +76,7 @@ import { shepherdFieldAt } from './precursorMachines.js';
 import { insertDressingRow, dropDressingRow, markDressingRowPoseDirty } from '../world/dressingTable.js';
 import { markAuxRowDirty } from '../world/auxRowJournal.js';
 import { captureClosedRefineryProps, reconcileClosedRefineryProps, registerClosedRefineryProp } from './closedRefineryProps.js';
+import { castCompostDecoy, soundCompostShell } from '../missions/compostArrivalScene.js';
 import { scanCinderFilament } from '../missions/cinderRoute.js';
 import { scanFurnaceCable } from '../missions/furnaceWorksiteRuntime.js';
 import { materializePlayerHullEcho, handlePlayerHullEchoEvent, tickPlayerHullEcho,
@@ -1396,6 +1397,9 @@ export function handleAlienEcologyEvent(world, type, payload) {
       break;
     }
     case 'tether:released': {
+      if (state.world?.currentSectorId === 'sector_charon_expanse') {
+        castCompostDecoy(state, ensureAlienEcologyState(state), state.entities.get(payload.targetId));
+      }
       // AE-167 + G13: releasing a latched organism while a Capture Cradle is fitted puts a
       // live specimen in the hold instead of letting the animal drift away.
       const e = payload.targetId != null && state.entities.get(payload.targetId);
@@ -1834,6 +1838,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
     faunaCache.shepherdBySite = buildShepherdBySite(faunaCache.shepherds);
   }
   const fauna = faunaCache.fauna;
+  if (sectorId === 'sector_charon_expanse') soundCompostShell(world, ae, fauna, state.simTime || 0);
   // Relay membership and site belong to the same versioned cast.
   const shepherdBySite = faunaCache.shepherdBySite;
   const predatorSiteIds = faunaCache.predatorSiteIds;
