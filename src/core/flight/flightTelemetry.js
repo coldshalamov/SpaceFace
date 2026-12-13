@@ -6,7 +6,6 @@
 // HUD, AI, replay probes and automated balance tests.
 
 import { COAST_HELM_YAW_MULT, resolveTravelCeiling, TRAVEL_DRIVE_STATES } from './propulsionKernel.js';
-import { travelFlag } from '../../data/featureFlags.js';
 
 const EPS = 1e-9;
 const INF = Number.POSITIVE_INFINITY;
@@ -50,7 +49,7 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
   // computes this and presentation was left to guess. Shape-gated exactly like the kernel's own
   // publication — with the axis off not one key is attached, so this module's contribution to any
   // frozen telemetry hash is unchanged.
-  if (travelFlag('travelBurn')) result.travel = resolveTravelReadout(control, p);
+  result.travel = resolveTravelReadout(control, p);
 
   if (target) result.target = computeRelativeTargetTelemetry(b, target, horizonS, p);
   return result;

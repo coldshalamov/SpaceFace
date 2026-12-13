@@ -16,7 +16,6 @@ import { input } from '../src/systems/input.js';
 import { DEFAULTS } from '../src/data/inputBindingLabels.js';
 import { SLICES } from '../src/ui/contextWheel.js';
 import { applyMasslineFlightModifiers } from '../src/systems/flightV3.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import {
   createPropulsionRuntime,
   stepPropulsion,
@@ -97,12 +96,6 @@ function runTicks(host, state, seconds, dt = DT) {
   for (let i = 0; i < Math.round(seconds / dt); i++) host.update(dt, state);
 }
 
-function withFlag(on, fn) {
-  const prev = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.travelBurn = on;
-  try { return fn(); } finally { TRAVEL_FLAGS.travelBurn = prev; }
-}
-
 // ---- bindings ---------------------------------------------------------------------------------
 
 test('W1-5/G18-02: the latch ships on the Q context wheel and stays a rebindable action', () => {
@@ -131,245 +124,200 @@ test('W1-5/G18-02: every control scheme keeps Burn rebindable and the wheel on Q
 // ---- the state machine ------------------------------------------------------------------------
 
 test('W1-5: off -> spooling -> engaged, then a second press disengages into cooldown', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
+  const host = makeInput();
+  const state = makeState();
 
-    host.update(DT, state);
-    assert.equal(state.input.travelDrive.state, 'off');
+  host.update(DT, state);
+  assert.equal(state.input.travelDrive.state, 'off');
 
-    burnTap(host, state);
-    assert.equal(state.input.travelDrive.state, 'spooling', 'a press arms the spool');
+  burnTap(host, state);
+  assert.equal(state.input.travelDrive.state, 'spooling', 'a press arms the spool');
 
-    runTicks(host, state, 2.0);
-    assert.equal(state.input.travelDrive.state, 'engaged', 'the spool completes into engaged');
+  runTicks(host, state, 2.0);
+  assert.equal(state.input.travelDrive.state, 'engaged', 'the spool completes into engaged');
 
-    burnTap(host, state);
-    assert.equal(state.input.travelDrive.state, 'cooldown', 'a deliberate disengage costs cooldown');
+  burnTap(host, state);
+  assert.equal(state.input.travelDrive.state, 'cooldown', 'a deliberate disengage costs cooldown');
 
-    runTicks(host, state, 4.0);
-    assert.equal(state.input.travelDrive.state, 'off', 'cooldown expires back to off');
-  });
+  runTicks(host, state, 4.0);
+  assert.equal(state.input.travelDrive.state, 'off', 'cooldown expires back to off');
 });
 
 test('W1-5/PQ-003: new-profile Space is Massline, while reverse remains the deliberate burn brake', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
-    burnTap(host, state);
-    runTicks(host, state, 2.0);
-    assert.equal(state.input.travelDrive.state, 'engaged');
+  const host = makeInput();
+  const state = makeState();
+  burnTap(host, state);
+  runTicks(host, state, 2.0);
+  assert.equal(state.input.travelDrive.state, 'engaged');
 
-    // Space is the new-profile Massline action and cannot silently brake the Travel Burn.
-    host._keys.Space = true;
-    host.update(DT, state);
-    assert.equal(state.input.travelDrive.state, 'engaged');
-    host._keys.Space = false;
-    host.update(DT, state);
+  // Space is the new-profile Massline action and cannot silently brake the Travel Burn.
+  host._keys.Space = true;
+  host.update(DT, state);
+  assert.equal(state.input.travelDrive.state, 'engaged');
+  host._keys.Space = false;
+  host.update(DT, state);
 
-    host._keys.KeyS = true;
-    host.update(DT, state);
-    assert.equal(state.input.travelDrive.state, 'cooldown');
-    assert.equal(state.input.travelDrive.breakReason, 'brake');
-  });
+  host._keys.KeyS = true;
+  host.update(DT, state);
+  assert.equal(state.input.travelDrive.state, 'cooldown');
+  assert.equal(state.input.travelDrive.breakReason, 'brake');
 });
 
 test('PQ-003: a migrated legacy profile keeps Space brake and F-primary Massline', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState({
-      settings: {
-        gameplay: { controlScheme: 'pilot' },
-        controls: {
-          masslineBindingProfile: 'legacy-f-v1',
-          bindings: { tether: ['KeyF'], brake: ['Space'] },
-        },
+  const host = makeInput();
+  const state = makeState({
+    settings: {
+      gameplay: { controlScheme: 'pilot' },
+      controls: {
+        masslineBindingProfile: 'legacy-f-v1',
+        bindings: { tether: ['KeyF'], brake: ['Space'] },
       },
-    });
-    burnTap(host, state);
-    runTicks(host, state, 2.0);
-    host._keys.Space = true;
-    host.update(DT, state);
-    assert.equal(state.input.travelDrive.state, 'cooldown');
-    assert.equal(state.input.travelDrive.breakReason, 'brake');
+    },
   });
+  burnTap(host, state);
+  runTicks(host, state, 2.0);
+  host._keys.Space = true;
+  host.update(DT, state);
+  assert.equal(state.input.travelDrive.state, 'cooldown');
+  assert.equal(state.input.travelDrive.breakReason, 'brake');
 });
 
 test('PQ-003: the line-control threshold arbitrates pay-out before Travel Burn reads brake intent', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
-    burnTap(host, state);
-    runTicks(host, state, 2.0);
-    assert.equal(state.input.travelDrive.state, 'engaged');
+  const host = makeInput();
+  const state = makeState();
+  burnTap(host, state);
+  runTicks(host, state, 2.0);
+  assert.equal(state.input.travelDrive.state, 'engaged');
 
-    state.player.tether = { active: true, targetId: 'rock' };
-    // G18-02: the Line is RMB — hold it past the grammar's 0.16 s line-control threshold, then
-    // pay out with reverse. The hold must outlive MASSLINE_HOLD_S for the control phase to open.
-    host._keys.KeyF = true;
-    runTicks(host, state, 12 * DT);
-    host._keys.ArrowDown = true;
-    host.update(DT, state);
+  state.player.tether = { active: true, targetId: 'rock' };
+  // G18-02: the Line is RMB — hold it past the grammar's 0.16 s line-control threshold, then
+  // pay out with reverse. The hold must outlive MASSLINE_HOLD_S for the control phase to open.
+  host._keys.KeyF = true;
+  runTicks(host, state, 12 * DT);
+  host._keys.ArrowDown = true;
+  host.update(DT, state);
 
-    assert.equal(state.input.actions.massline.lineControl, true);
-    assert.equal(state.input.actions.massline.payOut, 1);
-    assert.equal(state.input.travelDrive.state, 'engaged', 'pay-out is not also a Travel Burn brake');
-    host._keys.KeyF = false;
-  });
+  assert.equal(state.input.actions.massline.lineControl, true);
+  assert.equal(state.input.actions.massline.payOut, 1);
+  assert.equal(state.input.travelDrive.state, 'engaged', 'pay-out is not also a Travel Burn brake');
+  host._keys.KeyF = false;
 });
 
 test('W1-5: STEERING DOES NOT BREAK THE LATCH — the asymmetry is the feel of the feature', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
-    burnTap(host, state);
-    runTicks(host, state, 2.0);
-    assert.equal(state.input.travelDrive.state, 'engaged');
+  const host = makeInput();
+  const state = makeState();
+  burnTap(host, state);
+  runTicks(host, state, 2.0);
+  assert.equal(state.input.travelDrive.state, 'engaged');
 
-    // Yaw hard, both directions, then hold the G18-02 wheel key for half a second — opening the
-    // overflow dial is navigation of intent, never a brake.
-    host._keys.KeyA = true;
-    runTicks(host, state, 0.5);
-    host._keys.KeyA = false;
-    host._keys.KeyD = true;
-    runTicks(host, state, 0.5);
-    host._keys.KeyD = false;
-    host._keys.KeyQ = true;
-    runTicks(host, state, 0.5);
-    host._keys.KeyQ = false;
-    runTicks(host, state, 0.2);
+  // Yaw hard, both directions, then hold the G18-02 wheel key for half a second — opening the
+  // overflow dial is navigation of intent, never a brake.
+  host._keys.KeyA = true;
+  runTicks(host, state, 0.5);
+  host._keys.KeyA = false;
+  host._keys.KeyD = true;
+  runTicks(host, state, 0.5);
+  host._keys.KeyD = false;
+  host._keys.KeyQ = true;
+  runTicks(host, state, 0.5);
+  host._keys.KeyQ = false;
+  runTicks(host, state, 0.2);
 
-    assert.equal(state.input.travelDrive.state, 'engaged',
-      'steering and the wheel hold must never break a burn');
-  });
+  assert.equal(state.input.travelDrive.state, 'engaged',
+    'steering and the wheel hold must never break a burn');
 });
 
 test('W1-5: forward throttle does not break the latch, but reverse throttle does', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
-    burnTap(host, state);
-    runTicks(host, state, 2.0);
+  const host = makeInput();
+  const state = makeState();
+  burnTap(host, state);
+  runTicks(host, state, 2.0);
 
-    host._keys.KeyW = true;
-    runTicks(host, state, 0.5);
-    assert.equal(state.input.travelDrive.state, 'engaged', 'thrusting forward is not braking');
-    host._keys.KeyW = false;
+  host._keys.KeyW = true;
+  runTicks(host, state, 0.5);
+  assert.equal(state.input.travelDrive.state, 'engaged', 'thrusting forward is not braking');
+  host._keys.KeyW = false;
 
-    host._keys.KeyS = true;      // reverse — a deliberate deceleration
-    host.update(DT, state);
-    assert.equal(state.input.travelDrive.state, 'cooldown');
-  });
+  host._keys.KeyS = true;      // reverse — a deliberate deceleration
+  host.update(DT, state);
+  assert.equal(state.input.travelDrive.state, 'cooldown');
 });
 
 test('W1-5: cancelling a SPOOL costs no cooldown — only breaking a live burn is punished', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
-    burnTap(host, state);
-    assert.equal(state.input.travelDrive.state, 'spooling');
-    burnTap(host, state);
-    assert.equal(state.input.travelDrive.state, 'off');
-    assert.equal(state.input.travelDrive.breakReason, 'cancelled');
-  });
+  const host = makeInput();
+  const state = makeState();
+  burnTap(host, state);
+  assert.equal(state.input.travelDrive.state, 'spooling');
+  burnTap(host, state);
+  assert.equal(state.input.travelDrive.state, 'off');
+  assert.equal(state.input.travelDrive.breakReason, 'cancelled');
 });
 
 test('W1-5: damage / lane disruption forces cooldown — the interdiction hook', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
-    burnTap(host, state);
-    runTicks(host, state, 2.0);
-    assert.equal(state.input.travelDrive.state, 'engaged');
+  const host = makeInput();
+  const state = makeState();
+  burnTap(host, state);
+  runTicks(host, state, 2.0);
+  assert.equal(state.input.travelDrive.state, 'engaged');
 
-    // The seam a disruptor writes. Nothing in the shipped game triggers this yet (D8's lane
-    // prototype and the damage path are the intended writers) — the wiring is what is pinned here.
-    state.player.travelDrive = { disruptRequest: true };
-    host.update(DT, state);
-    assert.equal(state.input.travelDrive.state, 'cooldown');
-    assert.equal(state.input.travelDrive.breakReason, 'disrupted');
-    assert.equal(state.player.travelDrive.disruptRequest, false, 'a one-shot request is consumed');
-  });
+  // The seam a disruptor writes. Nothing in the shipped game triggers this yet (D8's lane
+  // prototype and the damage path are the intended writers) — the wiring is what is pinned here.
+  state.player.travelDrive = { disruptRequest: true };
+  host.update(DT, state);
+  assert.equal(state.input.travelDrive.state, 'cooldown');
+  assert.equal(state.input.travelDrive.breakReason, 'disrupted');
+  assert.equal(state.player.travelDrive.disruptRequest, false, 'a one-shot request is consumed');
 });
 
 test('W1-5: a held disruption pins the drive down instead of letting cooldown run out under it', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
-    state.player.travelDrive = { disrupted: true };
-    burnTap(host, state);
-    runTicks(host, state, 8.0);
-    assert.equal(state.input.travelDrive.state, 'cooldown', 'cannot re-engage while held down');
+  const host = makeInput();
+  const state = makeState();
+  state.player.travelDrive = { disrupted: true };
+  burnTap(host, state);
+  runTicks(host, state, 8.0);
+  assert.equal(state.input.travelDrive.state, 'cooldown', 'cannot re-engage while held down');
 
-    state.player.travelDrive.disrupted = false;
-    runTicks(host, state, 4.0);
-    assert.equal(state.input.travelDrive.state, 'off', 'releases once the disruption clears');
-  });
+  state.player.travelDrive.disrupted = false;
+  runTicks(host, state, 4.0);
+  assert.equal(state.input.travelDrive.state, 'off', 'releases once the disruption clears');
 });
 
 test('W1-5: docking or opening a screen drops the drive', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
-    burnTap(host, state);
-    runTicks(host, state, 2.0);
-    assert.equal(state.input.travelDrive.state, 'engaged');
+  const host = makeInput();
+  const state = makeState();
+  burnTap(host, state);
+  runTicks(host, state, 2.0);
+  assert.equal(state.input.travelDrive.state, 'engaged');
 
-    state.ui.screenStack.push('station');
-    host.update(DT, state);
-    assert.equal(state.input.travelDrive.state, 'off');
-  });
-});
-
-test('golden safety: with the flag off the latch writes NOTHING', () => {
-  withFlag(false, () => {
-    const host = makeInput();
-    const state = makeState();
-    burnTap(host, state);
-    runTicks(host, state, 3.0);
-    assert.equal(state.input.travelDrive, undefined,
-      'flag off must leave no key on state.input — node runs the sim goldens');
-    assert.equal(state.input.actions.travelBurn, false);
-  });
+  state.ui.screenStack.push('station');
+  host.update(DT, state);
+  assert.equal(state.input.travelDrive.state, 'off');
 });
 
 test('every published latch state is a member of the kernel-exported enum', () => {
-  withFlag(true, () => {
-    const host = makeInput();
-    const state = makeState();
-    const seen = new Set();
-    burnTap(host, state);
-    for (let i = 0; i < 400; i++) {
-      if (i === 150) host._keys.KeyS = true;
-      if (i === 152) host._keys.KeyS = false;
-      host.update(DT, state);
-      seen.add(state.input.travelDrive.state);
-    }
-    for (const s of seen) assert.ok(TRAVEL_DRIVE_STATES.includes(s), `unknown drive state ${s}`);
-    assert.ok(seen.has('spooling') && seen.has('engaged') && seen.has('cooldown'));
-  });
+  const host = makeInput();
+  const state = makeState();
+  const seen = new Set();
+  burnTap(host, state);
+  for (let i = 0; i < 400; i++) {
+    if (i === 150) host._keys.KeyS = true;
+    if (i === 152) host._keys.KeyS = false;
+    host.update(DT, state);
+    seen.add(state.input.travelDrive.state);
+  }
+  for (const s of seen) assert.ok(TRAVEL_DRIVE_STATES.includes(s), `unknown drive state ${s}`);
+  assert.ok(seen.has('spooling') && seen.has('engaged') && seen.has('cooldown'));
 });
 
 // ---- the consumer seam: does the axis actually reach the kernel? --------------------------------
 
 test('W1-1 wiring: flightV3 forwards state.input.travelDrive into the kernel input', () => {
-  withFlag(true, () => {
-    const state = makeState();
-    state.input.travelDrive = { state: 'engaged', cap: 123, rampMult: 1 };
-    const kernelInput = applyMasslineFlightModifiers({ throttle: 1 }, state, 0, 0);
-    assert.ok(kernelInput.travelDrive, 'the kernel input must carry the drive block');
-    assert.equal(kernelInput.travelDrive.state, 'engaged');
-    assert.equal(kernelInput.travelDrive.cap, 123);
-  });
-});
-
-test('golden safety: with the flag off flightV3 attaches no travelDrive key', () => {
-  withFlag(false, () => {
-    const state = makeState();
-    state.input.travelDrive = { state: 'engaged', cap: 123 };
-    const kernelInput = applyMasslineFlightModifiers({ throttle: 1 }, state, 0, 0);
-    assert.equal('travelDrive' in kernelInput, false);
-  });
+  const state = makeState();
+  state.input.travelDrive = { state: 'engaged', cap: 123, rampMult: 1 };
+  const kernelInput = applyMasslineFlightModifiers({ throttle: 1 }, state, 0, 0);
+  assert.ok(kernelInput.travelDrive, 'the kernel input must carry the drive block');
+  assert.equal(kernelInput.travelDrive.state, 'engaged');
+  assert.equal(kernelInput.travelDrive.cap, 123);
 });
 
 /** Fly a drive at full throttle for `seconds`, optionally feeding the published cap back. */
@@ -398,21 +346,19 @@ function flyBurn(profile, { feedback, seconds = 30 }) {
 }
 
 test('W1-2: the carried-cap round trip is what ramps the ship to its ceiling', () => {
-  withFlag(true, () => {
-    const profile = getPropulsionProfile('drive_reaction_m');
-    const ceiling = resolveTravelCeiling(profile);
+  const profile = getPropulsionProfile('drive_reaction_m');
+  const ceiling = resolveTravelCeiling(profile);
 
-    const withFeedback = flyBurn(profile, { feedback: true });
-    assert.ok(withFeedback.speed > ceiling * 0.95,
-      `expected to approach ${ceiling}, reached ${withFeedback.speed.toFixed(1)}`);
-    assert.ok(withFeedback.speed <= ceiling + 1e-6, 'and never to exceed it');
+  const withFeedback = flyBurn(profile, { feedback: true });
+  assert.ok(withFeedback.speed > ceiling * 0.95,
+    `expected to approach ${ceiling}, reached ${withFeedback.speed.toFixed(1)}`);
+  assert.ok(withFeedback.speed <= ceiling + 1e-6, 'and never to exceed it');
 
-    // CONTROL: identical run, feedback withheld. If this also reached the ceiling the test above
-    // would be proving nothing about the round trip.
-    const noFeedback = flyBurn(profile, { feedback: false });
-    assert.ok(noFeedback.speed < ceiling * 0.6,
-      `without feedback the ramp must stall, got ${noFeedback.speed.toFixed(1)}`);
-  });
+  // CONTROL: identical run, feedback withheld. If this also reached the ceiling the test above
+  // would be proving nothing about the round trip.
+  const noFeedback = flyBurn(profile, { feedback: false });
+  assert.ok(noFeedback.speed < ceiling * 0.6,
+    `without feedback the ramp must stall, got ${noFeedback.speed.toFixed(1)}`);
 });
 
 test('W1-6: the ceiling is per-family and TORCH clears every REACTION drive (D5 ship identity)', () => {

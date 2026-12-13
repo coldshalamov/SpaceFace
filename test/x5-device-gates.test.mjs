@@ -11,7 +11,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createUiInput } from '../src/ui/input.js';
 import { input } from '../src/systems/input.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { contextActionAllowed, contextUiAllowed } from '../src/data/inputContexts.js';
 
 const PLAYER = {
@@ -198,29 +197,21 @@ function fakePad(pressed) {
   };
 }
 
-function withTravelFlag(on, fn) {
-  const previous = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.travelBurn = on;
-  try { return fn(); } finally { TRAVEL_FLAGS.travelBurn = previous; }
-}
-
 test('the pad travel burn is refused by the fight rule and admitted at low hull', () => {
-  withTravelFlag(true, () => {
-    const healthy = combatState();
-    const host = makeInputHost();
-    host.gamepad = fakePad(true);
-    host.update(1 / 60, healthy);
-    assert.equal(healthy.input.actions.travelBurn, false,
-      'a healthy targeted fight cannot arm travel burn on the pad');
-    assert.notEqual(healthy.input.travelDrive?.state, 'spooling');
+  const healthy = combatState();
+  const host = makeInputHost();
+  host.gamepad = fakePad(true);
+  host.update(1 / 60, healthy);
+  assert.equal(healthy.input.actions.travelBurn, false,
+    'a healthy targeted fight cannot arm travel burn on the pad');
+  assert.notEqual(healthy.input.travelDrive?.state, 'spooling');
 
-    const woundedPlayer = { ...PLAYER, hull: 10, hullMax: 100 };
-    const wounded = combatState({ entities: { get: (id) => (id === 1 ? woundedPlayer : ENEMY) } });
-    const host2 = makeInputHost();
-    host2.gamepad = fakePad(true);
-    host2.update(1 / 60, wounded);
-    assert.equal(wounded.input.actions.travelBurn, true,
-      'the low-hull flee is available on the pad, same as the key');
-    assert.equal(wounded.input.travelDrive?.state, 'spooling');
-  });
+  const woundedPlayer = { ...PLAYER, hull: 10, hullMax: 100 };
+  const wounded = combatState({ entities: { get: (id) => (id === 1 ? woundedPlayer : ENEMY) } });
+  const host2 = makeInputHost();
+  host2.gamepad = fakePad(true);
+  host2.update(1 / 60, wounded);
+  assert.equal(wounded.input.actions.travelBurn, true,
+    'the low-hull flee is available on the pad, same as the key');
+  assert.equal(wounded.input.travelDrive?.state, 'spooling');
 });

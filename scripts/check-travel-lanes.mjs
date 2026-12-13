@@ -56,7 +56,6 @@ import { applyMasslineFlightModifiers } from '../src/systems/flightV3.js';
 import { createGameState } from '../src/core/gameState.js';
 import { stepPropulsion, resolveTravelCeiling } from '../src/core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { LANE_HELIOS_TETHYS, buildLaneGeometry } from '../src/data/travelLaneRoutes.js';
 import { sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 
@@ -144,7 +143,7 @@ function makeRig({ startAlong = 512, director = null } = {}) {
     const craftInput = {
       throttle, strafe: 0, turn: 0, boost: false, brake: false, assistMode: 'assisted',
     };
-    if (TRAVEL_FLAGS.travelBurn && state.input.travelDrive) {
+    if (state.input.travelDrive) {
       craftInput.travelDrive = state.input.travelDrive;
     }
     const r = stepPropulsion({
@@ -182,10 +181,6 @@ function makeRig({ startAlong = 512, director = null } = {}) {
   return { state, player, lanes, bus, events, spawned, tick, pressLatch, speed, along, profile };
 }
 
-function enableFlags(on) {
-  TRAVEL_FLAGS.travelBurn = on;
-  TRAVEL_FLAGS.laneBoost = on;
-}
 
 console.log('check:travel-lanes — Helios -> Tethys lane corridor (ADR D8)');
 
@@ -209,7 +204,6 @@ section('the REAL flightV3 forwarding seam carries the lane-modified block to th
   // reading rather than invoking: flightV3.js:515-517, which copies `state.input.travelDrive` onto
   // the kernel input. Gate defect G-2 is the standing argument against trusting a read — so invoke
   // the real exported function and confirm the lane's numbers survive the hop.
-  enableFlags(true);
   const state = createGameState(7);
   state.mode = 'flight';
   state.playerId = 1;
@@ -226,19 +220,11 @@ section('the REAL flightV3 forwarding seam carries the lane-modified block to th
     'the lane ceiling did not survive the forwarding seam');
   assert.equal(out.travelDrive.rampMult, 2.5, 'the lane ramp multiplier did not survive the seam');
 
-  // And with the axis flag off the seam must attach nothing at all (golden shape safety).
-  TRAVEL_FLAGS.travelBurn = false;
-  const offOut = applyMasslineFlightModifiers(
-    { throttle: 1, strafe: 0, turn: 0, boost: false, brake: false, assistMode: 'assisted' }, state,
-  );
-  assert.equal(offOut.travelDrive, undefined, 'flag off must attach no travelDrive key');
-  enableFlags(true);
 });
 
 // ── 2. The full corridor flight ───────────────────────────────────────────────────────────────────
 
 section('the travel drive engages through the real latch and the lane lifts its ceiling', () => {
-  enableFlags(true);
   const rig = makeRig({ startAlong: 1200 });
   const base = resolveTravelCeiling(rig.profile);
 
@@ -253,7 +239,6 @@ section('the travel drive engages through the real latch and the lane lifts its 
 });
 
 section('the ship physically accelerates past its un-laned ceiling — a real gain, not a teleport', () => {
-  enableFlags(true);
   const dead = GEOMETRY.segments.find((s) => s.disrupted);
   // Fly the long INTACT stretch beyond the dead segment. An earlier draft of this check started at
   // the Helios end and flew 5000 WU — straight through the disrupted segment, which correctly
@@ -288,7 +273,6 @@ section('the ship physically accelerates past its un-laned ceiling — a real ga
 });
 
 section('a disrupted segment drops the drive and SPENDS the velocity through the existing decay', () => {
-  enableFlags(true);
   const dead = GEOMETRY.segments.find((s) => s.disrupted);
   // Start a little before the dead segment and fly into it.
   const rig = makeRig({ startAlong: dead.a.alongWU - 2400 });
@@ -330,7 +314,6 @@ section('a disrupted segment drops the drive and SPENDS the velocity through the
 });
 
 section('the slowdown is confiscation-free: velocity decays, it is not slammed', () => {
-  enableFlags(true);
   const dead = GEOMETRY.segments.find((s) => s.disrupted);
   const rig = makeRig({ startAlong: dead.a.alongWU - 3000 });
   rig.pressLatch();
@@ -370,7 +353,6 @@ section('the slowdown is confiscation-free: velocity decays, it is not slammed',
 });
 
 section('the ambush is placed at the dead beacon, in that beacon\'s own Voronoi sector', () => {
-  enableFlags(true);
   const dead = GEOMETRY.segments.find((s) => s.disrupted);
   const calls = [];
   const director = {
@@ -399,7 +381,6 @@ section('the REAL encounterDirector fulfills the lane request and spawns actual 
   // beacon has no pirates and the packet's acceptance item 6 is fiction.
   //
   // So this section constructs the REAL director and hands it the exact payload travelLanes builds.
-  enableFlags(true);
   const dead = GEOMETRY.segments.find((s) => s.disrupted);
   const sectorId = sectorMembershipAtGlobal(dead.midpoint);
 
@@ -459,7 +440,6 @@ section('the REAL encounterDirector fulfills the lane request and spawns actual 
 });
 
 section('recovery is physical: reaching the next intact beacon restores the drive', () => {
-  enableFlags(true);
   const dead = GEOMETRY.segments.find((s) => s.disrupted);
   const rig = makeRig({ startAlong: (dead.a.alongWU + dead.b.alongWU) / 2 });
   rig.pressLatch();
@@ -485,7 +465,6 @@ section('recovery is physical: reaching the next intact beacon restores the driv
 // ── 3. Traffic and density ────────────────────────────────────────────────────────────────────────
 
 section('traffic uses the same route and holds a bounded entity budget under sustained flight', () => {
-  enableFlags(true);
   const rig = makeRig({ startAlong: 4096 });
   rig.pressLatch();
   const bound = 1 + 20 + 6;   // player + BEACON_MAX_ACTIVE + TRAFFIC_COUNT
@@ -506,7 +485,6 @@ section('traffic uses the same route and holds a bounded entity budget under sus
 // ── 4. Save/load and flag safety ──────────────────────────────────────────────────────────────────
 
 section('lane state is derived, so every stage reproduces after a reload with nothing persisted', () => {
-  enableFlags(true);
   const dead = GEOMETRY.segments.find((s) => s.disrupted);
   const stages = [
     { name: 'transit', along: 2048 },
@@ -523,19 +501,6 @@ section('lane state is derived, so every stage reproduces after a reload with no
   }
 });
 
-section('flag off is inert: no lane writes, no spawns, no readout', () => {
-  enableFlags(false);
-  const rig = makeRig({ startAlong: 2048 });
-  const before = JSON.stringify(rig.state.input.travelDrive || null);
-  for (let i = 0; i < 300; i++) rig.tick();
-  assert.equal(rig.state.travelLanes, undefined, 'no readout subtree with the flag off');
-  assert.equal(rig.spawned.length, 0, 'no lane entities with the flag off');
-  assert.equal(JSON.stringify(rig.state.input.travelDrive || null), before,
-    'drive block modified with the flag off');
-  assert.ok(!rig.events.some((e) => e.name === 'nav:laneStatus' || e.name === 'lane:disrupted'),
-    'lane events emitted with the flag off');
-  enableFlags(true);
-});
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -2,15 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { debitTravelBurn, flightV3 } from '../src/systems/flightV3.js';
 
 let previousTravelBurn = false;
-test.before(() => {
-  previousTravelBurn = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.travelBurn = true;
-});
-test.after(() => { TRAVEL_FLAGS.travelBurn = previousTravelBurn; });
 
 function rig(energy) {
   const events = [];

@@ -9,7 +9,6 @@ import {
 } from '../src/ui/orrery/speedDial.js';
 import { readClusterModel, readSpeedCeiling } from '../src/ui/orrery/hudAdapter.js';
 import { speedPhase as clusterSpeedPhase } from '../src/ui/orrery/flightCluster.js';
-import { travelFlag } from '../src/data/featureFlags.js';
 
 const T_REF = SPEED_DIAL.refBlade / SPEED_DIAL.blades;
 
@@ -129,7 +128,7 @@ test('V-MAX is the number the travel tape prints: published by the drive, else r
   const player = { id: 1, maxSpeed: 180, vel: { x: 0, z: 0 }, data: {} };
   const published = { input: { travelDrive: { state: 'engaged', ceiling: 612 } }, entities: new Map([[1, player]]), playerId: 1 };
   // the drive axis is a feature flag: with it on the published ceiling wins, with it off there is no ceiling
-  assert.equal(readSpeedCeiling(published, player), travelFlag('travelBurn') ? 612 : 0);
+  assert.equal(readSpeedCeiling(published, player), 612);
   const none = readSpeedCeiling({ input: {}, entities: new Map(), playerId: 1 }, player);
   assert.ok(Number.isFinite(none) && none >= 0);
 });

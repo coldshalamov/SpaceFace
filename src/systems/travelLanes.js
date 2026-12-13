@@ -59,7 +59,6 @@
 // Determinism: no `Math.random`, no `Date.now`. Traffic position is a closed-form function of
 // `state.simTime`, so it is reproducible from the clock alone and holds no integrated state.
 
-import { travelFlag } from '../data/featureFlags.js';
 import { resolveTravelCeiling } from '../core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -644,7 +643,6 @@ export const travelLanes = {
    * touching anything at all. No lazy subtree creation, no field writes, no events, no spawns.
    */
   update(dt, state) {
-    if (!travelFlag('laneBoost')) return;
     const geometry = this.geometry;
     if (!geometry || !geometry.segments.length) return;
     const player = playerEntity(state);

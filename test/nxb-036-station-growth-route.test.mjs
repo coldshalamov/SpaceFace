@@ -22,7 +22,6 @@ import {
 } from '../src/ui/galaxyMap.js';
 import { resolveTravelCeiling } from '../src/core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 
 const SECTOR_ID = 'sector_ceres_belt';
@@ -124,17 +123,6 @@ function growToTopActive(h) {
   return rec;
 }
 
-function withTravelFlags(fn) {
-  const laneBoost = TRAVEL_FLAGS.laneBoost;
-  const travelBurn = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.laneBoost = true;
-  TRAVEL_FLAGS.travelBurn = true;
-  try { return fn(); } finally {
-    TRAVEL_FLAGS.laneBoost = laneBoost;
-    TRAVEL_FLAGS.travelBurn = travelBurn;
-  }
-}
-
 test('topping out a station ladder publishes one durable approach corridor', () => {
   const h = bootClaims();
   sell(h, 200, 'trade:47:1');
@@ -197,72 +185,70 @@ test('topping out a station ladder publishes one durable approach corridor', () 
 });
 
 test('the corridor is navigable: travelLanes builds a physical tube and solid structures', () => {
-  withTravelFlags(() => {
-    const h = bootClaims();
-    const rec = growToTopActive(h);
-    const route = rec.growthRoute;
-    const geometry = buildManufacturedLaneGeometry(route);
-    assert.ok(geometry && geometry.segments.length === 1, 'the consumed route becomes real geometry');
-    const midpoint = geometry.segments[0].midpoint;
-    const playerEntity = {
-      id: 1,
-      type: 'ship',
-      alive: true,
-      pos: { x: midpoint.x, z: midpoint.z },
-      vel: { x: 19, z: -4 },
-      rot: 0,
-      mass: 1000,
-      inertia: 1000,
-      propulsion: { id: 'drive_reaction_m' },
-      data: {},
-    };
-    h.state.entities.set(1, playerEntity);
-    h.state.entityList.push(playerEntity);
-    h.state.playerId = 1;
-    h.state.input = { travelDrive: { state: 'engaged', cap: 0 } };
-    const spawned = [];
-    let nextId = 500;
-    const travel = Object.create(travelLanesBase);
-    travel.init({
-      state: h.state,
-      bus: h.bus,
-      helpers: {
-        spawnEntity(spec) {
-          const entity = { id: nextId++, alive: true, ...spec, pos: { ...spec.pos } };
-          h.state.entities.set(entity.id, entity);
-          h.state.entityList.push(entity);
-          spawned.push(entity);
-          return entity;
-        },
+  const h = bootClaims();
+  const rec = growToTopActive(h);
+  const route = rec.growthRoute;
+  const geometry = buildManufacturedLaneGeometry(route);
+  assert.ok(geometry && geometry.segments.length === 1, 'the consumed route becomes real geometry');
+  const midpoint = geometry.segments[0].midpoint;
+  const playerEntity = {
+    id: 1,
+    type: 'ship',
+    alive: true,
+    pos: { x: midpoint.x, z: midpoint.z },
+    vel: { x: 19, z: -4 },
+    rot: 0,
+    mass: 1000,
+    inertia: 1000,
+    propulsion: { id: 'drive_reaction_m' },
+    data: {},
+  };
+  h.state.entities.set(1, playerEntity);
+  h.state.entityList.push(playerEntity);
+  h.state.playerId = 1;
+  h.state.input = { travelDrive: { state: 'engaged', cap: 0 } };
+  const spawned = [];
+  let nextId = 500;
+  const travel = Object.create(travelLanesBase);
+  travel.init({
+    state: h.state,
+    bus: h.bus,
+    helpers: {
+      spawnEntity(spec) {
+        const entity = { id: nextId++, alive: true, ...spec, pos: { ...spec.pos } };
+        h.state.entities.set(entity.id, entity);
+        h.state.entityList.push(entity);
+        spawned.push(entity);
+        return entity;
       },
-      registry: { get: (name) => name === 'claims' ? h.sys : null },
-    });
-    const base = resolveTravelCeiling(resolvePropulsionProfile(playerEntity, h.state));
-    const baselineSeconds = route.distanceWU / base;
-    const corridorSeconds = route.distanceWU / (base * route.ceilingMult);
-    assert.ok(corridorSeconds < baselineSeconds, 'the growth route is a measured traversal gain');
-    const originalPos = { ...playerEntity.pos };
-    const originalVel = { ...playerEntity.vel };
-    travel.update(1 / 60, h.state);
-    travel.update(1 / 60, h.state);
-    assert.equal(h.state.input.travelDrive.ceiling, base * route.ceilingMult);
-    assert.equal(h.state.input.travelDrive.rampMult, route.rampMult);
-    assert.equal(h.state.travelLanes.manufactured, true);
-    assert.equal(h.state.travelLanes.infrastructureOperational, true);
-    assert.equal(h.state.travelLanes.laneId, route.id, 'the read model names the saved route');
-    assert.deepEqual(playerEntity.pos, originalPos, 'the lane never moves the player');
-    assert.deepEqual(playerEntity.vel, originalVel, 'the lane never writes player velocity');
-    const structures = spawned.filter(
-      (entity) => entity.data && entity.data.claimTravelInfrastructureId === route.id,
-    );
-    assert.equal(structures.length, 2, 'one ring and one relay, each admitted once');
-    assert.deepEqual(
-      structures.map((entity) => entity.data.claimTravelPart).sort(),
-      ['relay', 'ring'],
-    );
-    assert.ok(structures.every((entity) => entity.collides === true), 'solid world bodies');
-    assert.ok(structures.every((entity) => entity.flags && entity.flags.invuln === true));
+    },
+    registry: { get: (name) => name === 'claims' ? h.sys : null },
   });
+  const base = resolveTravelCeiling(resolvePropulsionProfile(playerEntity, h.state));
+  const baselineSeconds = route.distanceWU / base;
+  const corridorSeconds = route.distanceWU / (base * route.ceilingMult);
+  assert.ok(corridorSeconds < baselineSeconds, 'the growth route is a measured traversal gain');
+  const originalPos = { ...playerEntity.pos };
+  const originalVel = { ...playerEntity.vel };
+  travel.update(1 / 60, h.state);
+  travel.update(1 / 60, h.state);
+  assert.equal(h.state.input.travelDrive.ceiling, base * route.ceilingMult);
+  assert.equal(h.state.input.travelDrive.rampMult, route.rampMult);
+  assert.equal(h.state.travelLanes.manufactured, true);
+  assert.equal(h.state.travelLanes.infrastructureOperational, true);
+  assert.equal(h.state.travelLanes.laneId, route.id, 'the read model names the saved route');
+  assert.deepEqual(playerEntity.pos, originalPos, 'the lane never moves the player');
+  assert.deepEqual(playerEntity.vel, originalVel, 'the lane never writes player velocity');
+  const structures = spawned.filter(
+    (entity) => entity.data && entity.data.claimTravelInfrastructureId === route.id,
+  );
+  assert.equal(structures.length, 2, 'one ring and one relay, each admitted once');
+  assert.deepEqual(
+    structures.map((entity) => entity.data.claimTravelPart).sort(),
+    ['relay', 'ring'],
+  );
+  assert.ok(structures.every((entity) => entity.collides === true), 'solid world bodies');
+  assert.ok(structures.every((entity) => entity.flags && entity.flags.invuln === true));
 });
 
 test('existing traffic adopts the grown route only at a legal handoff (NXI-144)', () => {

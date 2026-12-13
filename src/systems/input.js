@@ -84,7 +84,6 @@ import {
 import { createLaneTouchReducer } from './mobile/laneTouchReducer.js';
 import { createMasslineInputGrammar, MASSLINE_HOLD_S } from './masslineInputGrammar.js';
 import { wrapAngle } from '../core/rng.js';
-import { travelFlag } from '../data/featureFlags.js';
 import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
 import { isThrowArmPayload, releaseAssistMode } from './masslineThrow.js';
 import { resolveSteeringView } from './racingSteer.js';
@@ -198,17 +197,8 @@ function finiteOr(v, fallback) { return Number.isFinite(v) ? v : fallback; }
  * off the player's flight frame and hand it in again. `input` is first in UPDATE_ORDER and
  * `flightSlot` is later, so "last tick" is exactly right; dropping this feedback would leave the
  * cap pinned at its seed and the drive would do nothing at all.
- *
- * Everything here is gated on `travelFlag('travelBurn')` read at CALL TIME. Under node the flag is
- * false, so not one key is written and the sim goldens cannot see this system.
  */
 function stepTravelLatch(host, state, inp, dt, lineOwnsAxis = false) {
-  if (!travelFlag('travelBurn')) {
-    // Flag off: leave no trace at all, and drop any latch state a flag flip mid-session left behind.
-    if (inp.travelDrive) delete inp.travelDrive;
-    host._travel = null;
-    return;
-  }
 
   const drive = host._travel || (host._travel = neutralTravelDrive());
   const step = Math.max(0, finiteOr(dt, 0));

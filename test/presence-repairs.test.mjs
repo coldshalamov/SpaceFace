@@ -8,22 +8,10 @@ import { scanner } from '../src/systems/scanner.js';
 import { traffic, TRAFFIC_HEAVE_TO_DURATION_S, TRAFFIC_LAW_LOSS_CAUSE } from '../src/systems/traffic.js';
 import { travelLanes, projectOntoLane } from '../src/systems/travelLanes.js';
 import { LANE_HELIOS_TETHYS, buildLaneGeometry } from '../src/data/travelLaneRoutes.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { CONTACT_HAIL_ACTION_HEAVE_TO } from '../src/data/contactHail.js';
 
 const DT = 1 / 60;
 const GEOMETRY = buildLaneGeometry(LANE_HELIOS_TETHYS);
-
-function withLaneFlag(fn) {
-  const priorLane = TRAVEL_FLAGS.laneBoost;
-  const priorBurn = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.laneBoost = true;
-  TRAVEL_FLAGS.travelBurn = true;
-  try { return fn(); } finally {
-    TRAVEL_FLAGS.laneBoost = priorLane;
-    TRAVEL_FLAGS.travelBurn = priorBurn;
-  }
-}
 
 function onChord(along) {
   return {
@@ -222,7 +210,7 @@ test('R3: patrol kill emits law-flavored loss intent through traffic', () => {
   assert.equal(losses[0].lawRole, 'patrol');
 });
 
-test('R4: lane traffic is honest infrastructure and dead hulls stop moving', () => withLaneFlag(() => {
+test('R4: lane traffic is honest infrastructure and dead hulls stop moving', () => {
   const state = {
     mode: 'flight',
     simTime: 100,
@@ -273,4 +261,4 @@ test('R4: lane traffic is honest infrastructure and dead hulls stop moving', () 
   state.simTime += 1;
   sys.update(DT, state);
   assert.deepEqual(laneTraffic.pos, before, 'dead lane traffic keeps its last position');
-}));
+});

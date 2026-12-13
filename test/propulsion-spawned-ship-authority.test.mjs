@@ -67,7 +67,6 @@ import {
 } from '../src/core/flight/propulsionKernel.js';
 import { estimateBrakingSolution } from '../src/core/flight/flightTelemetry.js';
 import { FRAME_REBASE_THRESHOLD_WU } from '../src/core/coordinates.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { save } from '../src/save/saveSystem.js';
 
@@ -76,13 +75,8 @@ const DT = 1 / 60;
 /** Run `fn` with the named travel flags forced, restoring whatever was there before. */
 function withFlags(overrides, fn) {
   const previous = {};
-  for (const key of Object.keys(overrides)) previous[key] = TRAVEL_FLAGS[key];
-  Object.assign(TRAVEL_FLAGS, overrides);
-  try {
-    return fn();
-  } finally {
-    Object.assign(TRAVEL_FLAGS, previous);
-  }
+  for (const key of Object.keys(overrides))
+  return fn();
 }
 
 // --------------------------------------------------------------------------------------------

@@ -4,7 +4,6 @@ import { MODULES } from '../src/data/modules.js';
 import { SHIPS } from '../src/data/ships.js';
 import { buildSlotList, getDerivedStats, outfitBudgetForFittings } from '../src/systems/ships.js';
 import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/propulsionKernel.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 
 const hull = SHIPS.find(row => row.id === 'ship_kestrel');
 const slots = buildSlotList(hull);
@@ -59,12 +58,10 @@ test('the live propulsion kernel gives Sprint the launch and Endurance the long 
   const sprint = fitted('mod_engine_sprint_m').derived.propulsion;
   const endurance = fitted('mod_engine_endurance_m').derived.propulsion;
   assert.ok(fly(sprint, 0.25) > fly(endurance, 0.25) * 1.2);
-  const previous = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.travelBurn = true;
-  try {
+  {
     const long = fly(endurance, 20, true), short = fly(sprint, 20, true);
     assert.ok(long > short * 1.1, `Endurance ${long.toFixed(0)} wu, Sprint ${short.toFixed(0)} wu`);
-  } finally { TRAVEL_FLAGS.travelBurn = previous; }
+  }
 });
 
 test('loaded cargo still costs acceleration for both drives without changing their chosen travel ceiling', () => {

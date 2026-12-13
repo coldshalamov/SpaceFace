@@ -14,7 +14,6 @@ import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { protectedStationAt } from '../src/ai/engagementAuthority.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { SHIPS } from '../src/data/ships.js';
 import { addCargo } from '../src/systems/cargo.js';
 import { combat, UNDOCK_INVULN_S } from '../src/systems/combat.js';
@@ -406,8 +405,6 @@ test('after-action recovery starts manual flight without a burn or a tap from th
   const flightInput = Object.create(input);
   const combatOwner = Object.create(combat);
   const ctx = { state, bus, helpers: {}, registry: { get() { return null; } } };
-  const previousTravelBurn = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.travelBurn = true;
   const tapTravel = () => flightInput.ingestLaneDomEvent({ type: 'wheelVerb', action: 'travelBurn', phase: 'tap' });
 
   try {
@@ -432,7 +429,6 @@ test('after-action recovery starts manual flight without a burn or a tap from th
     assert.equal(state.input.travelDrive.state, 'spooling', 'the recovered hull accepts a fresh input');
   } finally {
     flightInput.destroy();
-    TRAVEL_FLAGS.travelBurn = previousTravelBurn;
   }
 });
 

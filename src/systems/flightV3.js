@@ -45,7 +45,6 @@ import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS }
 import { ORBIT_ASSIST_TUNING_V1, orbitHeadingThrustGate, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { createPursuitSlot, stepPursuitSlotAssist } from '../core/flight/pursuitSlotAssist.js';
-import { travelFlag } from '../data/featureFlags.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
@@ -531,8 +530,7 @@ export const flightV3 = {
       // Input owns the latch. Read its published state before stepping boost so an engaged burn
       // does not also regenerate the same capacitor in this tick; the burn debit below is the
       // only new consumer and remains player-only.
-      const requestedTravelBurn = travelFlag('travelBurn')
-        && state && state.input && state.input.travelDrive
+      const requestedTravelBurn = state && state.input && state.input.travelDrive
         && state.input.travelDrive.state === 'engaged';
       boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
         suppressDash: autoBoost || veil || saucer || pinballBoostActive,
@@ -1254,7 +1252,7 @@ export const flightV3 = {
 export const flight = flightV3;
 
 /** Annotate the already-allocated player input packet with optional MASSLINE flight modifiers.
- * The kernel stays state-agnostic; feature flags and player-only reachability stay at this adapter.
+ * The kernel stays state-agnostic; player-only reachability stays at this adapter.
  * Mutating the packet avoids adding a new allocation to the 60 Hz craft update. */
 export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0, dashEarnedUntil = 0, launchEarnedUntil = 0) {
   if (!input || typeof input !== 'object') return input;
@@ -1262,11 +1260,9 @@ export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0, 
   const tether = state && state.player && state.player.tether;
   const tetherTagged = !!(tether && (tether.slingshot || finite(tether.slingshotT, 0) > 0));
   // Travel Burn requirement 5: a recent dash counts as earned momentum on the same terms as a
-  // tether sling. Read the flag at CALL TIME — under node it is false, so this OR-term vanishes
-  // and the expression is identical to its pre-Travel-Burn form, keeping the v3 golden still.
-  const dashEarned = travelFlag('dashMomentum') && finite(dashEarnedUntil, 0) > now;
-  // Well fling, concussion, aft-drop, hard bounce. The window is 0 unless one just happened,
-  // so this term does not need the dash/throw flags that keep those goldens parked.
+  // tether sling.
+  const dashEarned = finite(dashEarnedUntil, 0) > now;
+  // Well fling, concussion, aft-drop, hard bounce.
   const launchEarned = finite(launchEarnedUntil, 0) > now;
   input.physicsEarnedMomentum = tetherTagged || finite(eventSlingUntil, 0) > now
     || dashEarned
@@ -1293,12 +1289,9 @@ export function applyMasslineFlightModifiers(input, state, eventSlingUntil = 0, 
   //
   // The kernel consumes `cap` and republishes the advanced value at `result.telemetry.travelCap`,
   // which `assignFlightFrame` copies onto `_flightFrame`; the latch reads it back next tick. That
-  // round trip IS the ramp. Flag read at CALL TIME — under node it is false, so this block does
-  // not execute, no key is attached, and both sim goldens are untouched.
-  if (travelFlag('travelBurn')) {
-    const drive = state && state.input && state.input.travelDrive;
-    if (drive && typeof drive === 'object') input.travelDrive = drive;
-  }
+  // round trip IS the ramp.
+  const drive = state && state.input && state.input.travelDrive;
+  if (drive && typeof drive === 'object') input.travelDrive = drive;
   return input;
 }
 
@@ -1350,7 +1343,7 @@ function finiteNonNeg(value, fallback) {
 
 function travelBurnEngaged(state) {
   const drive = state && state.input && state.input.travelDrive;
-  return !!(travelFlag('travelBurn') && drive && drive.state === 'engaged');
+  return !!(drive && drive.state === 'engaged');
 }
 
 /** Cost for one engaged Travel Burn tick. The fitted boost drain is the sole authored rate. */
@@ -1362,8 +1355,7 @@ export function travelBurnCost(boost, dt) {
 /** Travel burn spends the boost tank after the boost step. An empty tank drops the latch. */
 export function debitTravelBurn(host, entity, input, dt, state) {
   const drive = input && input.travelDrive;
-  const engaged = travelFlag('travelBurn')
-    && drive && drive.state === 'engaged';
+  const engaged = drive && drive.state === 'engaged';
   if (!engaged) {
     host._travelSpentTold = false;
     return;

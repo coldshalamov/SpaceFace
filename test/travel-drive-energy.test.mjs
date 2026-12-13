@@ -11,15 +11,8 @@ import {
 import { input } from '../src/systems/input.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 
 const DT = 1 / 60;
-
-function withTravelBurn(fn, enabled = true) {
-  const previous = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.travelBurn = enabled;
-  try { return fn(); } finally { TRAVEL_FLAGS.travelBurn = previous; }
-}
 
 function makeRig(energy = 100) {
   const spec = makeShipEntitySpec(NEW_GAME.shipId, {
@@ -116,103 +109,89 @@ function makeInputOwnerState() {
 }
 
 test('W1-4: engaged burn drains the same p.boost pool and leaves generic energy untouched', () => {
-  withTravelBurn(() => {
-    const rig = makeRig(10);
-    stepPlayer(rig);
-    assert.equal(rig.entity.boost.energy, 10 - travelBurnCost(rig.entity.boost, DT));
-    assert.equal(rig.entity.energy, undefined, 'Travel Burn must not create or debit entity.energy');
-    assert.equal(rig.state.player.travelDrive?.disruptRequest, undefined);
-  });
+  const rig = makeRig(10);
+  stepPlayer(rig);
+  assert.equal(rig.entity.boost.energy, 10 - travelBurnCost(rig.entity.boost, DT));
+  assert.equal(rig.entity.energy, undefined, 'Travel Burn must not create or debit entity.energy');
+  assert.equal(rig.state.player.travelDrive?.disruptRequest, undefined);
 });
 
 test('W1-4: zero-at-start suppresses the kernel burn and requests input-owned cooldown', () => {
-  withTravelBurn(() => {
-    const rig = makeRig(0);
-    stepPlayer(rig);
-    assert.equal(rig.entity.boost.energy, 0);
-    assert.equal(rig.state.player.travelDrive.disruptRequest, true);
-    assert.equal(rig.state.player.travelDrive.disruptReason, 'energy');
-    assert.equal(rig.entity._flightFrame.travelDrive, 'cooldown', 'no free burn tick at zero energy');
-  });
+  const rig = makeRig(0);
+  stepPlayer(rig);
+  assert.equal(rig.entity.boost.energy, 0);
+  assert.equal(rig.state.player.travelDrive.disruptRequest, true);
+  assert.equal(rig.state.player.travelDrive.disruptReason, 'energy');
+  assert.equal(rig.entity._flightFrame.travelDrive, 'cooldown', 'no free burn tick at zero energy');
 });
 
 test('W1-4: a partial final tick pays remaining energy without an engaged kernel tick', () => {
-  withTravelBurn(() => {
-    const rig = makeRig(0.25);
-    stepPlayer(rig);
-    assert.equal(rig.entity.boost.energy, 0);
-    assert.equal(rig.state.player.travelDrive.disruptRequest, true);
-    assert.equal(rig.entity._flightFrame.travelDrive, 'cooldown', 'exhaustion suppresses the kernel burn immediately');
-  });
+  const rig = makeRig(0.25);
+  stepPlayer(rig);
+  assert.equal(rig.entity.boost.energy, 0);
+  assert.equal(rig.state.player.travelDrive.disruptRequest, true);
+  assert.equal(rig.entity._flightFrame.travelDrive, 'cooldown', 'exhaustion suppresses the kernel burn immediately');
 });
 
 test('W1-4: held boost and an accepted press-dash debit the same drive pool as burn', () => {
-  withTravelBurn(() => {
-    const rig = makeRig(100);
-    rig.entity.boost.dashImpulse = 5;
-    rig.entity.boost.dashCost = 10;
+  const rig = makeRig(100);
+  rig.entity.boost.dashImpulse = 5;
+  rig.entity.boost.dashCost = 10;
 
-    // F6: the dash IS the press — its cost lands on the keydown tick alongside held-boost
-    // drain and the Travel Burn debit.
-    stepPlayer(rig, DT, { moveZ: 1, boost: true });
-    assert.equal(rig.entity.flags.boosting, true);
-    assert.equal(rig.entity.boost.energy,
-      100 - 2 * rig.entity.boost.drainRate * DT - rig.entity.boost.dashCost);
+  // F6: the dash IS the press — its cost lands on the keydown tick alongside held-boost
+  // drain and the Travel Burn debit.
+  stepPlayer(rig, DT, { moveZ: 1, boost: true });
+  assert.equal(rig.entity.flags.boosting, true);
+  assert.equal(rig.entity.boost.energy,
+    100 - 2 * rig.entity.boost.drainRate * DT - rig.entity.boost.dashCost);
 
-    // Release debits nothing extra; the next tick still pays the burn.
-    stepPlayer(rig, DT, { moveZ: 1, boost: false });
-    assert.equal(rig.entity.boost.energy,
-      100 - 2 * rig.entity.boost.drainRate * DT - rig.entity.boost.dashCost
-        - rig.entity.boost.drainRate * DT);
-    assert.equal(rig.entity.energy, undefined, 'dash/boost/burn must not create generic energy');
-  });
+  // Release debits nothing extra; the next tick still pays the burn.
+  stepPlayer(rig, DT, { moveZ: 1, boost: false });
+  assert.equal(rig.entity.boost.energy,
+    100 - 2 * rig.entity.boost.drainRate * DT - rig.entity.boost.dashCost
+      - rig.entity.boost.drainRate * DT);
+  assert.equal(rig.entity.energy, undefined, 'dash/boost/burn must not create generic energy');
 });
 
 test('W1-4: input owns depletion transition and consumes the one-shot energy marker', () => {
-  withTravelBurn(() => {
-    const host = makeInputOwner();
-    const state = makeInputOwnerState();
-    host.update(DT, state);
-    assert.equal(state.input.travelDrive.state, 'cooldown');
-    assert.equal(state.input.travelDrive.breakReason, 'energy');
-    assert.equal(state.player.travelDrive.disruptRequest, false);
-    assert.equal(state.player.travelDrive.disruptReason, null);
-  });
+  const host = makeInputOwner();
+  const state = makeInputOwnerState();
+  host.update(DT, state);
+  assert.equal(state.input.travelDrive.state, 'cooldown');
+  assert.equal(state.input.travelDrive.breakReason, 'energy');
+  assert.equal(state.player.travelDrive.disruptRequest, false);
+  assert.equal(state.player.travelDrive.disruptReason, null);
 });
 
-test('W1-4: flag-off preserves the pre-Travel-Burn shape and leaves the pool untouched', () => {
-  withTravelBurn(() => {
-    const rig = makeRig(10);
-    delete rig.state.input.travelDrive;
-    stepPlayer(rig);
-    assert.equal(rig.entity.boost.energy, 10 + rig.entity.boost.regenRate * DT,
-      'flag-off keeps the existing deterministic boost regen path');
-    assert.equal(rig.state.player.travelDrive, undefined);
-    assert.equal(Object.hasOwn(rig.entity._flightFrame, 'travelDrive'), false);
-    assert.equal(Object.hasOwn(rig.entity._flightFrame, 'travelCap'), false);
-  }, false);
+test('W1-4: an idle drive leaves boost regeneration alone', () => {
+  const rig = makeRig(10);
+  rig.state.input.travelDrive = { state: 'off', cap: 0 };
+  stepPlayer(rig);
+  assert.equal(rig.entity.boost.energy, 10 + rig.entity.boost.regenRate * DT,
+    'idle travel keeps deterministic boost regen');
+  assert.equal(rig.state.player.travelDrive, undefined);
+  assert.equal(rig.entity._flightFrame.travelDrive, 'off');
+  assert.equal(rig.entity._flightFrame.travelCap, 0);
 });
 
 test('W1-4: burn regen is deterministic and frame-rate equivalent', () => {
-  withTravelBurn(() => {
-    const run = (dt, ticks) => {
-      const rig = makeRig(0);
-      // Start above zero so the latch remains engaged for the whole one-second comparison.
-      rig.entity.boost.energy = 100;
-      for (let i = 0; i < ticks; i += 1) stepPlayer(rig, dt);
-      return rig.entity.boost.energy;
-    };
-    const sixtyHz = run(1 / 60, 60);
-    const thirtyHz = run(1 / 30, 30);
-    assert.equal(sixtyHz, 70);
-    assert.equal(thirtyHz, 70);
-  });
+  const run = (dt, ticks) => {
+    const rig = makeRig(0);
+    // Start above zero so the latch remains engaged for the whole one-second comparison.
+    rig.entity.boost.energy = 100;
+    for (let i = 0; i < ticks; i += 1) stepPlayer(rig, dt);
+    return rig.entity.boost.energy;
+  };
+  const sixtyHz = run(1 / 60, 60);
+  const thirtyHz = run(1 / 30, 30);
+  assert.equal(sixtyHz, 70);
+  assert.equal(thirtyHz, 70);
 });
 
 test('W1-4: NPC flight and HUD remain readers, not writers of the player drive pool', () => {
   const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
   assert.doesNotMatch(hud, /boost\.energy\s*=/, 'HUD must not write the drive pool');
-  withTravelBurn(() => {
+  {
     const playerRig = makeRig(10);
     const npc = { ...playerRig.entity, id: 2, isPlayer: false, data: { ...playerRig.entity.data }, boost: { ...playerRig.entity.boost } };
     npc.data.intent = { moveZ: 1, moveX: 0, turnIntent: 0, boost: false };
@@ -220,7 +199,7 @@ test('W1-4: NPC flight and HUD remain readers, not writers of the player drive p
     flightV3._stepCraft.call(playerRig.host, npc, npc.data.intent, DT, playerRig.state, false);
     assert.equal(npc.boost.energy, before, 'NPC flight must not debit the player drive pool');
     assert.equal(playerRig.entity.boost.energy, 10, 'NPC flight must not touch the player pool');
-  });
+  }
 });
 
 test('W1-4 tuning keeps the shared pool rate explicit', () => {

@@ -26,7 +26,6 @@ import {
 } from '../src/ui/galaxyMap.js';
 import { resolveTravelCeiling } from '../src/core/flight/propulsionKernel.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
-import { TRAVEL_FLAGS } from '../src/data/featureFlags.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
 
 const SECTOR_ID = 'sector_io_reach';
@@ -151,17 +150,6 @@ function bootActiveInfrastructure() {
   harness.sys.update(0, harness.state);
   assert.equal(harness.body.infrastructure.operational, true);
   return harness;
-}
-
-function withTravelFlags(fn) {
-  const laneBoost = TRAVEL_FLAGS.laneBoost;
-  const travelBurn = TRAVEL_FLAGS.travelBurn;
-  TRAVEL_FLAGS.laneBoost = true;
-  TRAVEL_FLAGS.travelBurn = true;
-  try { return fn(); } finally {
-    TRAVEL_FLAGS.laneBoost = laneBoost;
-    TRAVEL_FLAGS.travelBurn = travelBurn;
-  }
 }
 
 function validTravelInfrastructureRaw(overrides = {}) {
@@ -416,75 +404,73 @@ test('Throughline identity, placement and active stage survive save/Continue exa
 });
 
 test('Travel Burn gains only inside the active physical corridor and structures admit once', () => {
-  withTravelFlags(() => {
-    const h = bootActiveInfrastructure();
-    const infrastructure = h.body.infrastructure;
-    const geometry = buildManufacturedLaneGeometry(infrastructure);
-    const midpoint = geometry.segments[0].midpoint;
-    const playerEntity = {
-      id: 1,
-      type: 'ship',
-      alive: true,
-      pos: { x: midpoint.x, z: midpoint.z },
-      vel: { x: 19, z: -4 },
-      rot: 0,
-      mass: 1000,
-      inertia: 1000,
-      propulsion: { id: 'drive_reaction_m' },
-      data: {},
-    };
-    h.state.entities.set(1, playerEntity);
-    h.state.entityList.push(playerEntity);
-    h.state.playerId = 1;
-    h.state.input = { travelDrive: { state: 'engaged', cap: 0 } };
-    const spawned = [];
-    let nextId = 500;
-    const travel = Object.create(travelLanesBase);
-    travel.init({
-      state: h.state,
-      bus: h.bus,
-      helpers: {
-        spawnEntity(spec) {
-          const entity = { id: nextId++, alive: true, ...spec, pos: { ...spec.pos } };
-          h.state.entities.set(entity.id, entity);
-          h.state.entityList.push(entity);
-          spawned.push(entity);
-          return entity;
-        },
+  const h = bootActiveInfrastructure();
+  const infrastructure = h.body.infrastructure;
+  const geometry = buildManufacturedLaneGeometry(infrastructure);
+  const midpoint = geometry.segments[0].midpoint;
+  const playerEntity = {
+    id: 1,
+    type: 'ship',
+    alive: true,
+    pos: { x: midpoint.x, z: midpoint.z },
+    vel: { x: 19, z: -4 },
+    rot: 0,
+    mass: 1000,
+    inertia: 1000,
+    propulsion: { id: 'drive_reaction_m' },
+    data: {},
+  };
+  h.state.entities.set(1, playerEntity);
+  h.state.entityList.push(playerEntity);
+  h.state.playerId = 1;
+  h.state.input = { travelDrive: { state: 'engaged', cap: 0 } };
+  const spawned = [];
+  let nextId = 500;
+  const travel = Object.create(travelLanesBase);
+  travel.init({
+    state: h.state,
+    bus: h.bus,
+    helpers: {
+      spawnEntity(spec) {
+        const entity = { id: nextId++, alive: true, ...spec, pos: { ...spec.pos } };
+        h.state.entities.set(entity.id, entity);
+        h.state.entityList.push(entity);
+        spawned.push(entity);
+        return entity;
       },
-      registry: { get: (name) => name === 'claims' ? h.sys : null },
-    });
-    const base = resolveTravelCeiling(resolvePropulsionProfile(playerEntity, h.state));
-    const baselineRouteSeconds = infrastructure.distanceWU / base;
-    const throughlineRouteSeconds = infrastructure.distanceWU / (base * infrastructure.ceilingMult);
-    assert.equal(baselineRouteSeconds / throughlineRouteSeconds, infrastructure.ceilingMult);
-    assert.ok(throughlineRouteSeconds < baselineRouteSeconds, 'the saved route has a measured traversal gain');
-    const originalPos = { ...playerEntity.pos };
-    const originalVel = { ...playerEntity.vel };
-    travel.update(1 / 60, h.state);
-    travel.update(1 / 60, h.state);
-    travel.update(1 / 60, h.state);
-    assert.equal(h.state.input.travelDrive.ceiling, base * infrastructure.ceilingMult);
-    assert.equal(h.state.input.travelDrive.rampMult, infrastructure.rampMult);
-    assert.equal(h.state.travelLanes.manufactured, true);
-    assert.equal(h.state.travelLanes.infrastructureOperational, true);
-    assert.deepEqual(playerEntity.pos, originalPos, 'lane never moves the player');
-    assert.deepEqual(playerEntity.vel, originalVel, 'lane never writes player velocity');
-    const structures = spawned.filter((entity) => entity.data && entity.data.claimTravelInfrastructureId === infrastructure.id);
-    assert.equal(structures.length, 2, 'one ring and one relay, with no repeated admission');
-    assert.deepEqual(structures.map((entity) => entity.data.placeId).sort(), ['place_gate_jump_ring', 'place_nav_buoy']);
-    assert.ok(structures.every((entity) => entity.collides === true), 'manufactured structures are solid world bodies');
-    assert.ok(structures.every((entity) => entity.flags && entity.flags.invuln === true), 'damage policy is inherited claim status, not local hull attrition');
-
-    const fixScratch = {};
-    assert.strictEqual(resolveLaneSegmentInto(geometry, midpoint, fixScratch), fixScratch);
-    assert.equal(fixScratch.inLane, true);
-    playerEntity.pos.x = midpoint.x - geometry.axis.z * (geometry.radiusWU + 1);
-    playerEntity.pos.z = midpoint.z + geometry.axis.x * (geometry.radiusWU + 1);
-    travel.update(1 / 60, h.state);
-    assert.equal(h.state.input.travelDrive.ceiling, base, 'leaving the tube restores the unmodified drive');
-    assert.equal(h.state.input.travelDrive.rampMult, 1);
+    },
+    registry: { get: (name) => name === 'claims' ? h.sys : null },
   });
+  const base = resolveTravelCeiling(resolvePropulsionProfile(playerEntity, h.state));
+  const baselineRouteSeconds = infrastructure.distanceWU / base;
+  const throughlineRouteSeconds = infrastructure.distanceWU / (base * infrastructure.ceilingMult);
+  assert.equal(baselineRouteSeconds / throughlineRouteSeconds, infrastructure.ceilingMult);
+  assert.ok(throughlineRouteSeconds < baselineRouteSeconds, 'the saved route has a measured traversal gain');
+  const originalPos = { ...playerEntity.pos };
+  const originalVel = { ...playerEntity.vel };
+  travel.update(1 / 60, h.state);
+  travel.update(1 / 60, h.state);
+  travel.update(1 / 60, h.state);
+  assert.equal(h.state.input.travelDrive.ceiling, base * infrastructure.ceilingMult);
+  assert.equal(h.state.input.travelDrive.rampMult, infrastructure.rampMult);
+  assert.equal(h.state.travelLanes.manufactured, true);
+  assert.equal(h.state.travelLanes.infrastructureOperational, true);
+  assert.deepEqual(playerEntity.pos, originalPos, 'lane never moves the player');
+  assert.deepEqual(playerEntity.vel, originalVel, 'lane never writes player velocity');
+  const structures = spawned.filter((entity) => entity.data && entity.data.claimTravelInfrastructureId === infrastructure.id);
+  assert.equal(structures.length, 2, 'one ring and one relay, with no repeated admission');
+  assert.deepEqual(structures.map((entity) => entity.data.placeId).sort(), ['place_gate_jump_ring', 'place_nav_buoy']);
+  assert.ok(structures.every((entity) => entity.collides === true), 'manufactured structures are solid world bodies');
+  assert.ok(structures.every((entity) => entity.flags && entity.flags.invuln === true), 'damage policy is inherited claim status, not local hull attrition');
+
+  const fixScratch = {};
+  assert.strictEqual(resolveLaneSegmentInto(geometry, midpoint, fixScratch), fixScratch);
+  assert.equal(fixScratch.inLane, true);
+  playerEntity.pos.x = midpoint.x - geometry.axis.z * (geometry.radiusWU + 1);
+  playerEntity.pos.z = midpoint.z + geometry.axis.x * (geometry.radiusWU + 1);
+  travel.update(1 / 60, h.state);
+  assert.equal(h.state.input.travelDrive.ceiling, base, 'leaving the tube restores the unmodified drive');
+  assert.equal(h.state.input.travelDrive.rampMult, 1);
 });
 
 test('one existing ambient hauler physically flies the same route under normal NPC intent', () => {

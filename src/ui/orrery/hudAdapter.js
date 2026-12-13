@@ -34,7 +34,6 @@ import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js
 import { resolveGovernedCombatSpeed, resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
 import { resolveTravelCeiling } from '../../core/flight/propulsionKernel.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
-import { travelFlag } from '../../data/featureFlags.js';
 import { captureDisplayedLineIdentity, displayedPlayerLine } from '../../core/inputCapture.js';
 import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../data/inputBindingLabels.js';
 import { drawnBodyForId } from '../line/model.js';
@@ -394,7 +393,7 @@ function finite(n, d = 0) { return Number.isFinite(n) ? n : d; }
 
 /** The travel drive as the sim publishes it, or null when the drive axis is off. */
 function travelDriveOf(state) {
-  const drive = travelFlag('travelBurn') && state && state.input ? state.input.travelDrive : null;
+  const drive = state && state.input ? state.input.travelDrive : null;
   return drive && typeof drive === 'object' ? drive : null;
 }
 
@@ -404,7 +403,6 @@ function travelDriveOf(state) {
  * the live mount reads this on the HUD's slow clock, never per frame.
  */
 export function readSpeedCeiling(state, p) {
-  if (!travelFlag('travelBurn')) return 0;
   const drive = travelDriveOf(state);
   if (drive && Number.isFinite(drive.ceiling) && drive.ceiling > 0) return drive.ceiling;
   try { return finite(resolveTravelCeiling(resolvePropulsionProfile(p, state))); } catch { return 0; }

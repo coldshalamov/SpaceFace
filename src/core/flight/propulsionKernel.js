@@ -31,7 +31,6 @@
 
 import { channelAuthorityIsFull } from './driveAuthority.js';
 import { DRIVE_FAMILIES, normalizeProfile } from './propulsionCatalog.js';
-import { travelFlag } from '../../data/featureFlags.js';
 
 export const PROPULSION_RUNTIME_SCHEMA_VERSION = 1;
 export const FLIGHT_ASSIST_MODES = Object.freeze(['assisted', 'drift', 'newtonian']);
@@ -569,12 +568,10 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   // translation the governor expresses no opinion at all, so a cap that is not applied is
   // indistinguishable from no cap, and the coasting ship is carried by the existing
   // earned-momentum decay instead.
-  const burn = travelFlag('travelBurn')
-    ? advanceTravelDrive(normalizeTravelDrive(input.travelDrive, _govTravelDrive), profile, baseCap, speed, dt, _travelBurn)
-    : null;
+  const burn = advanceTravelDrive(normalizeTravelDrive(input.travelDrive, _govTravelDrive), profile, baseCap, speed, dt, _travelBurn);
   // `input.physicsEarnedMomentum` is the tether/self-sling tag. A disengaged travel burn reports
   // the same contract on `burn` so leftover cruise is a falling ceiling, not a thrust target.
-  const travelEarned = !!(burn && burn.physicsEarnedMomentum);
+  const travelEarned = burn.physicsEarnedMomentum;
   const physicsEarned = (!!input.physicsEarnedMomentum || travelEarned) && speed > baseCap;
   const decayTauS = travelEarned
     ? TRAVEL_DISENGAGE_DECAY_TAU_S
@@ -587,7 +584,7 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   // earned velocity; RC-4 still floors commanded reverse at coast.
   const cap = travelEarned
     ? Math.max(baseCap, Math.min(earnedCap, burn.cap > 0 ? burn.cap : earnedCap))
-    : Math.max(baseCap, earnedCap, burn ? burn.cap : 0);
+    : Math.max(baseCap, earnedCap, burn.cap);
   // A positive-forward command must still be allowed to reverse motion carried opposite the
   // nose. Comparing only scalar speed makes the exact cap a dead equilibrium for a ship travelling
   // backward: `err` becomes zero, the governor removes all forward thrust, and the ship can never
@@ -621,7 +618,7 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   // BOUNDED share of reverse authority and spends the excess toward the ceiling at the same
   // ~6 s pace the disengaged ramp decays — confiscation-free (no single second erases most of
   // the speed), and inert whenever the drive is off (burn is null, floor stays 0).
-  const disruptedBurn = !!(burn && burn.disrupted);
+  const disruptedBurn = burn.disrupted;
   const brakeFloor = disruptedBurn
     ? -positive(limits && limits.reverse, 0) * DISRUPTION_SPEND_AUTHORITY_FRACTION
     : 0;
@@ -641,24 +638,19 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
     overspeed: err < 0,
     // A decaying travel cap records why the ship is above its ordinary cap. The velocity itself
     // is preserved until the pilot brakes or an actual environmental force acts on it.
-    physicsEarned: physicsEarned || !!(burn && burn.physicsEarnedMomentum),
+    physicsEarned: physicsEarned || travelEarned,
   };
-  // Shape gate, not just a behaviour gate. With the axis off this object must be byte-identical
-  // to HEAD — otherwise the frozen kernel baseline and the 47a hash both move with the drive
-  // parked at Off, which is the failure mode that makes "flags-off is a no-op" untrue.
-  if (burn) {
-    telemetry.travel = {
-      state: burn.state,
-      // Carried ramp state: the input owner feeds this straight back as `travelDrive.cap`.
-      cap: burn.cap,
-      ceiling: burn.ceiling,
-      ramping: burn.ramping,
-      // Disengage fades the thrust ceiling while earned velocity keeps coasting.
-      earned: burn.physicsEarnedMomentum,
-      // D8: a disrupted beacon spends overspeed toward the falling ceiling (environmental force).
-      disrupted: disruptedBurn,
-    };
-  }
+  telemetry.travel = {
+    state: burn.state,
+    // Carried ramp state: the input owner feeds this straight back as `travelDrive.cap`.
+    cap: burn.cap,
+    ceiling: burn.ceiling,
+    ramping: burn.ramping,
+    // Disengage fades the thrust ceiling while earned velocity keeps coasting.
+    earned: burn.physicsEarnedMomentum,
+    // D8: a disrupted beacon spends overspeed toward the falling ceiling (environmental force).
+    disrupted: disruptedBurn,
+  };
   return telemetry;
 }
 
@@ -1512,17 +1504,13 @@ function makeResult(body, profile, input, runtime, acceleration, angularAccelera
   t.forwardSpeed = body.localVelocity.forward;
   t.lateralSpeed = body.localVelocity.lateral;
   // Travel telemetry follows the governor, including an interrupted burn.
-  if (travelFlag('travelBurn')) {
-    const advanced = t.governor && t.governor.travel;
-    const drive = input.travelDrive;
-    // Prefer the governor's advanced values when it ran this tick; otherwise report the carried
-    // input state and the drive's static ceiling, so the readout stays truthful rather than absent.
-    t.travelDrive = advanced ? advanced.state : drive ? drive.state : 'off';
-    t.travelCap = advanced ? advanced.cap : Math.max(0, finite(drive?.cap, 0));
-    t.travelCeiling = advanced ? advanced.ceiling : resolveTravelCeiling(profile);
-  } else if (t.travelDrive !== undefined) {
-    delete t.travelDrive; delete t.travelCap; delete t.travelCeiling;
-  }
+  const advanced = t.governor && t.governor.travel;
+  const drive = input.travelDrive;
+  // Prefer the governor's advanced values when it ran this tick; otherwise report the carried
+  // input state and the drive's static ceiling, so the readout stays truthful rather than absent.
+  t.travelDrive = advanced ? advanced.state : drive ? drive.state : 'off';
+  t.travelCap = advanced ? advanced.cap : Math.max(0, finite(drive?.cap, 0));
+  t.travelCeiling = advanced ? advanced.ceiling : resolveTravelCeiling(profile);
   return result;
 }
 
