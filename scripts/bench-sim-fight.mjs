@@ -56,7 +56,7 @@ const argv = Object.fromEntries(process.argv.slice(2).map((a) => {
 if (argv.help === true) {
   console.log(`Usage: node scripts/bench-sim-fight.mjs [options]
   --scene=swarm6|swarm12|adventure  Scene (default swarm6)
-  --crowd=N                     Top the Swarm room to N AI ships (effective maximum 40)
+  --crowd=N                     Top the Swarm room to N AI ships (1–60, bench only)
   --steps=3600 --warm=900          Measured and warm-up steps
   --soak=20min                   Swarm 12 retention check (node --expose-gc, no profiler)
   --weapon=<id>                   Fit one weapon using the existing ships owner
@@ -608,23 +608,28 @@ function createOrdinaryReplyPolicy() {
   };
 }
 
+if (!Number.isInteger(CROWD) || CROWD < 0 || CROWD > 60) {
+  throw new RangeError('--crowd expects an integer from 0 to 60');
+}
+
 const CROWD_MIX = Object.freeze(['wasp_swarmer', 'wasp_swarmer', 'reaver_pirate', 'wasp_swarmer',
   'mine_layer_jackal', 'choir_zealot', 'detonator_dart', 'lancer_sniper']);
 const CROWD_GATES = Object.freeze(['nw', 'ne', 'se', 'sw']);
 
 function crowdAiShips(state) {
   let n = 0;
-  for (const e of state.entityList) {
+  for (const e of state.entityIndex?.ships || state.entityList) {
     if (e && e.alive !== false && e.type === 'ship' && e.data && e.data.runCohort === SURVIVAL_COHORT_TAG) n++;
   }
   return n;
 }
 
 function topUpCrowd(h, target) {
-  // Use the spawn budget's hard ceiling and the live wave materializer.
-  const effective = Math.min(40, Math.floor(target));
+  // Stress the real wave materializer without changing ordinary run density
+  // or the per-step mint allowance. Only this in-memory room can exceed 40.
+  const effective = target;
   const state = h.state;
-  if (state.spawnBudget && Number.isFinite(state.spawnBudget.max) && state.spawnBudget.max < 40) state.spawnBudget.max = 40;
+  if (state.spawnBudget) state.spawnBudget.max = Math.max(40, target, state.spawnBudget.max || 0);
   const ctx = { state, registry: h.registry, bus: h.bus, helpers: h.runtime.getHelpers() };
   let admitted = 0;
   let aiShips = crowdAiShips(state);
@@ -1267,15 +1272,16 @@ if (SOURCE_AB) {
     if (res.crowd.aiProfile) for (const [id, ms] of Object.entries(res.crowd.aiProfile)) {
       console.log(`  ${id} ${ms} ms/step`);
     }
-    if (res.crowd.meanAiShips < res.crowd.effective / 2) {
-      console.error(`Crowd bench failed: mean AI ships below half the target (${res.crowd.effective / 2}).`);
+    const minimum = res.crowd.effective >= 40 ? res.crowd.effective * .95 : res.crowd.effective / 2;
+    if (!(res.crowd.meanAiShips >= minimum)) {
+      console.error(`Crowd bench failed: mean AI ships below ${minimum}.`);
       exitCode = 1;
     }
   }
   if (!EMIT_RESULT) {
     if (res.crowd) {
       const { requested, effective, admitted, aiShips } = res.crowd;
-      console.log(`crowd: requested ${requested}, capped target ${effective}, admitted ${admitted}, starting AI ships ${aiShips}`);
+      console.log(`crowd: requested ${requested}, target ${effective}, admitted ${admitted}, starting AI ships ${aiShips}`);
     }
     console.log(`steps >16.7 ms: ${res.over16} / ${res.ticks} (${r2((res.over16 / Math.max(1, res.ticks)) * 100)} %)`);
     console.log(`steps >33 ms: ${res.over33} / ${res.ticks} (${r2((res.over33 / Math.max(1, res.ticks)) * 100)} %)`);

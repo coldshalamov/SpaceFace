@@ -92,6 +92,60 @@
       "waveArrivalMaxMs": 84.979,
       "massDeathP99Ms": 84.004,
       "massDeathMaxMs": 88.414
+    },
+    "crowd40": {
+      "allocBytesPerTick": 1938221,
+      "entityWalksPerTick": 0,
+      "systemsPerTick": 63.033,
+      "aiThinksPerTick": 24.919,
+      "projectileHitsPerTick": 0.358,
+      "stepP99Ms": 17.803,
+      "stepMaxMs": 26.586,
+      "waveArrivalP99Ms": 18.575,
+      "waveArrivalMaxMs": 19.382,
+      "massDeathP99Ms": 16.26,
+      "massDeathMaxMs": 24.261,
+      "maxPerTick": {
+        "spawnUnits": 16,
+        "bodyMints": 12,
+        "bodyRemovals": 8,
+        "familyBolts": 256,
+        "familyMines": 64,
+        "combatEnsures": 8,
+        "combatRescan": {
+          "slices": 30
+        },
+        "actionStarts": 16,
+        "cosmeticReceipts": 48,
+        "publishedBodies": 64
+      }
+    },
+    "crowd60": {
+      "allocBytesPerTick": 743933,
+      "entityWalksPerTick": 0,
+      "systemsPerTick": 63.033,
+      "aiThinksPerTick": 36.61,
+      "projectileHitsPerTick": 0.367,
+      "stepP99Ms": 27.963,
+      "stepMaxMs": 66.554,
+      "waveArrivalP99Ms": 21.149,
+      "waveArrivalMaxMs": 28.107,
+      "massDeathP99Ms": 32.517,
+      "massDeathMaxMs": 33.118,
+      "maxPerTick": {
+        "spawnUnits": 16,
+        "bodyMints": 12,
+        "bodyRemovals": 8,
+        "familyBolts": 256,
+        "familyMines": 64,
+        "combatEnsures": 8,
+        "combatRescan": {
+          "slices": 30
+        },
+        "actionStarts": 16,
+        "cosmeticReceipts": 48,
+        "publishedBodies": 64
+      }
     }
   }
 }

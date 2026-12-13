@@ -18,7 +18,7 @@
 // at most 33 ms; the hard ceilings owned by the allocation job are 150 KB allocated per tick and
 // 6 GC pauses a minute. --lower re-baselines only the exact counters, never the millisecond rows.
 //
-//   node scripts/engine/budget-check.mjs [--scenes=swarm6,swarm12,adventure,god] [--steps=1200 --warm=300]
+//   node scripts/engine/budget-check.mjs [--scenes=swarm6,swarm12,adventure,god,crowd40,crowd60] [--steps=1200 --warm=300]
 //        [--bench-json=<file>]   compare a saved { scene: rows } JSON instead of running the bench (tests use this)
 //        [--record]              write budget.json from this run (the first run after a job-05 style change)
 //        [--lower]               re-baseline rows that came in LOWER (a job that cuts a row commits this)
@@ -37,6 +37,8 @@ export const SCENES = Object.freeze({
   swarm12: ['--scene=swarm12'],
   adventure: ['--scene=adventure'],
   god: ['--scene=swarm12', '--load=god'],
+  crowd40: ['--scene=swarm12', '--crowd=40'],
+  crowd60: ['--scene=swarm12', '--crowd=60'],
 });
 export const ROW_IDS = Object.freeze([
   'allocBytesPerTick', 'entityWalksPerTick', 'systemsPerTick', 'aiThinksPerTick', 'projectileHitsPerTick',
