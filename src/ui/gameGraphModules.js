@@ -1540,7 +1540,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/worldPressure.js",
   "../systems/routePlanner.js",
   "../runtime/laneSystemFacades.js",
-  "../testing/sceneTruthHook.js",
+  "../render/sceneTruthHook.js",
   "ceresWinchingPrompt.js",
   "ceresNinthMouthPrompt.js",
   "../render/ceresNinthMouthVisuals.js",
