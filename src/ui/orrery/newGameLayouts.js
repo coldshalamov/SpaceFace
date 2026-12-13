@@ -1,16 +1,33 @@
-// ORRERY polish overlay for New Game (design/frontend/ORRERY.md §6 New game).
-// Layout and type only: foot rail, secondary contrast, loadout size column, 1080p left-column lift.
-// Scoped to `.orr-newgame`. Selectors/IDs unchanged. Loadout item DATA untouched.
+// New Game's one sheet (design/frontend/ORRERY.md §6 New game): every rule that styles `.orr-newgame` and belongs
+// to no shared sheet. The library block in screenLayouts.js and the phone sheets (mobileScreenLayouts.js,
+// systems/mobile/mobileCssSource.js) are shared; nothing for this screen alone lives anywhere else.
+// Layout and type only: the form column, the stage and its tray of hulls, the foot, the field faces.
+// Loadout item DATA untouched.
+//
+// Two compositions, one decision. The screen picks its phone page or its desk stage once, at mount
+// (src/ui/screens/newGame.js phonePage: where the phone sheet applies), and marks the phone page with
+// NEW_GAME_PHONE_CLASS. The desk rules below key off that mark, never off the touch flag: a tablet held landscape or
+// a touch laptop lays the desk stage, so it takes the desk rules (the two-column stat sheet, the hero box), or the
+// hull lands on the stat numbers.
 
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 
 const STYLE_ID = 'sf-orrery-newgame-layouts';
+/** On the New Game root exactly when the screen lays its phone page (no stage, no model ring, one scroll). */
+export const NEW_GAME_PHONE_CLASS = 'orr-newgame--phone';
 const BONE = '236 230 216';
 const WARM = '248 244 234';
+const INK = 'var(--dp-ink, #e8e2d4)';
+// The screen root at (1,4,2): the shared polish sheets pin colour at that weight with !important, so a quieter
+// selector would lose to them.
 const NG = 'html body #screens > .k-screen.orr-newgame.orr-newgame';
-// desktop only (the phone layout is its own sheet)
-const NGD = 'html:not([data-sf-mobile="1"]) body #screens > .k-screen.orr-newgame.orr-newgame';
+// the desk stage: every screen that did not lay its phone page (same weight as NG)
+const NGD = `html body #screens > .k-screen.orr-newgame.orr-newgame:not(.${NEW_GAME_PHONE_CLASS})`;
+// The hull-name row while the yard seats it (yardCarousel sets orr-yard--name-row exactly then): on every screen
+// that shows the hull on its stage. A phone sheet that sets the row static drops the class and lays its own
+// "Start as" row.
+const NG_ROW = `${NG} .orr-yard.orr-yard--name-row > .orr-turntable__row`;
 const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112%; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important;';
 
 export const NEW_GAME_LAYOUT_CSS = `
@@ -213,7 +230,7 @@ ${NG} > .sf-ng-footer.k-foot { display:flex !important; align-items:center !impo
 ${NG} > .sf-ng-footer .k-word.sf-back {
   all:unset !important; box-sizing:border-box !important; cursor:pointer !important;
   display:inline-flex !important; align-items:center !important; gap:0 !important;
-  padding:8px 14px 8px 12px !important; min-height:42px !important; border-radius:8px !important;
+  padding:8px 14px 8px 12px !important; min-height:44px !important; border-radius:8px !important;
   border:1px solid rgb(255 255 255 / .12) !important;
   ${LABEL} font-size:13.5px !important; letter-spacing:.08em !important; color:rgb(255 253 248) !important;
   background:var(--dp-fin-key-face), #1a1a1d !important;
@@ -235,7 +252,12 @@ ${NG} > .sf-ng-footer .k-word.sf-back :is(.k-kbd, .dp-kbd, kbd) { display:none !
 ${NG} > .sf-ng-footer .k-word.sf-back:is(:hover, :focus-visible) {
   color:var(--dp-hand-hot, #ffd98c) !important; border-color:rgb(255 255 255 / .3) !important;
   background:var(--dp-fin-key-face), #242428 !important; transform:translateY(-1px);
-  outline:none !important; text-decoration:none !important; }
+  text-decoration:none !important; }
+/* a pointer over Back lifts the key; a keyboard or pad on it lights the console's amber ring (the key's own
+   all:unset took the shared ring away, and the lift alone read 1:1 against the plate) */
+${NG} > .sf-ng-footer .k-word.sf-back:hover:not(:focus-visible) { outline:none !important; }
+${NG} > .sf-ng-footer .k-word.sf-back:focus-visible {
+  outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:3px !important; }
 ${NG} > .sf-ng-footer .k-word.sf-back:active {
   transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
 ${NG} > .sf-ng-footer .k-word.sf-back:focus-visible::after {
@@ -407,7 +429,7 @@ html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .o
   ${NGD} .orr-hullring text.orr-hullring__gloss { font-stretch:75% !important; font-variation-settings:"wght" 500, "wdth" 75 !important; letter-spacing:.02em !important; }
 }
 
-/* a narrow desktop window (≤700 wide, no data-sf-mobile; 390×844, 600×844): the two columns kept the
+/* a narrow desk window (≤700 wide, the desk stage; 390×844, 600×844): the two columns kept the
    340px form column, so the stage had 0px (it sat off the right edge) and the yard piled HITCH, PELICAN and
    WASP on the frame's top-left corner, with no way to see or pick a hull. The plate becomes one column that
    scrolls as a page: the title, the form, then the stage (the hull's name and line, its ring with the LINE
@@ -415,7 +437,7 @@ html.sf-reduce-motion ${NG} :is(.orr-stopscale .k-word, .orr-stoparc .k-word, .o
    of the window. The plate grows to its content and the screens layer scrolls it, so the stage, the hero box
    and the yard (measured against the plate) move together. Phones keep their own layout. */
 @media (max-width:700px) {
-  html:not([data-sf-mobile="1"]) body #screens:has(> .k-screen.orr-newgame.orr-newgame) {
+  html body #screens:has(> .k-screen.orr-newgame.orr-newgame:not(.${NEW_GAME_PHONE_CLASS})) {
     overflow-x:hidden !important; overflow-y:auto !important; overscroll-behavior:contain;
     scrollbar-width:thin; scrollbar-color:rgb(${BONE} / .4) transparent; }
   ${NGD} { position:absolute !important; top:0 !important; left:0 !important; right:0 !important; bottom:auto !important;
@@ -557,10 +579,76 @@ ${NGD} .sf-ng-sheet { margin-top:10px !important; padding-top:8px !important; bo
 @media (min-width:801px) {
   ${NGD} .orr-ng-caption > .sf-slot-card-title { line-height:.905 !important; }
 }
+
+/* ── The fields' own faces (audit 2026-10-24, shots new-game @1920×1080 + 1366×768) ──────────────────────────── */
+/* the seed is a code (ORRERY §3.4 reserves the mono for seeds): mono face, tabular, one tracking step loose */
+${NG} .orr-ng-seed {
+  font-family:var(--dp-face-code, "Spline Sans Mono") !important;
+  font-size:17px !important; font-weight:450 !important; letter-spacing:.09em;
+  font-variant-numeric:tabular-nums; }
+${NG} .orr-ng-seed::placeholder { letter-spacing:.03em; }
+
+/* Colour-bearing rules sit under (forced-colors: none): there the system palette owns every word and the UA
+   already grays disabled text. Type, spacing and hit-target rules stay global. */
+@media (forced-colors: none) {
+  /* a spent field reads spent (Launch dims every word via aria-disabled; the inputs kept full ink) */
+  ${NG} .orr-ng-input:disabled,
+  ${NG} .orr-ng-input[aria-disabled="true"] {
+    color:color-mix(in srgb, ${INK} 38%, transparent) !important;
+    caret-color:transparent !important; }
+  ${NG} .orr-ng-input:disabled::placeholder {
+    color:color-mix(in srgb, ${INK} 24%, transparent) !important; }
+
+  /* the seed hint: the field's one correction line, in the etched label voice */
+  ${NG} .orr-ng-seed-hint {
+    margin:6px 0 0; font-family:var(--dp-face-label, "Archivo"); font-stretch:112%;
+    font-weight:600; font-size:12px; letter-spacing:.14em; text-transform:uppercase;
+    color:color-mix(in srgb, ${INK} 66%, transparent); }
+}
+
+/* The three starter hulls are alternatives, so they stand as ONE row of choices under the hull, in a riveted tray
+   of their own above the run's rail (the yard seats the row whole: yardCarousel nameRow). Seated round the ring,
+   the two off the front landed on the rail's stops and read as its milestones. Keyed to the yard's seat, so every
+   screen that shows the hull on its stage shows the same tray. */
+${NG_ROW} {
+  right:auto; bottom:auto; width:max-content !important; display:flex !important; flex-wrap:nowrap; align-items:stretch;
+  transform:translateX(-50%);
+  border:1px solid rgb(${BONE} / .22); border-radius:2px;
+  background:linear-gradient(180deg, rgb(16 19 24 / .9), rgb(7 9 12 / .9));
+  box-shadow:inset 0 1px 0 rgb(${BONE} / .06), 0 10px 26px rgb(0 0 0 / .5); }
+${NG_ROW} > li {
+  position:relative; transform:none; min-width:112px; padding:12px 16px !important; }
+${NG_ROW} > li + li { box-shadow:inset 1px 0 0 rgb(${BONE} / .12); }
+${NG_ROW} > li.is-front { background:rgb(242 185 80 / .07); }
+/* a short window keeps the hull its room: the row goes by name only (the stage's sheet names the role) */
+@media (max-height:600px) {
+  ${NG_ROW} > li { padding:12px 14px !important; min-width:96px; }
+  ${NG_ROW} > li .k-word-sub { display:none !important; }
+}
+
+/* difficulty stops: a choice is a hit target, not a caption (2px of caption padding left a ~20px target; the
+   scale re-measures its stations, so the word can breathe) */
+${NG} .orr-stopscale .k-word { padding:8px 6px !important; }
+
+/* fh2 sizes audit: inset is the min glyph-to-fill edge (tools/ui-bench-controls.js collectAuditText).
+   Rects at 844x390: heading glyphs top=5 against the full-screen fill top=0 (the TOP edge is the min,
+   right edge is 17px clear) — push the glyphs down at short heights. Options glyphs: box top=19.2
+   against its own button fill top=8 (11.2 top; left/right/bottom are 17/15/12.8) — a taller summary
+   button centres the glyphs lower; horizontal padding never moved the min edge. */
+${NG} .sf-ng-options__sum { min-height:48px !important; }
+@media (max-height:560px) {
+  ${NG} .sf-ng-header { padding-top:10px !important; }
+}
+/* short viewports: the shared band compresses the section gaps to 4px, which reads as one wall of type. One beat
+   of air back — the foot (Back / Launch) is its own grid row, so column scroll cannot hide the primary verb. */
+@media (max-height:860px) {
+  ${NG} .orr-ng-gap { height:9px; }
+}
 `;
 
-// phone: the three hull names share one row in thirds; keep the wide ones (PELICAN) inside theirs
-const NG_PHONE = 'html:root[data-sf-mobile="1"] body #screens > .k-screen.orr-newgame.orr-newgame';
+// The phone sheets lay the touch page (keyed on the touch flag and their own media); these rules finish the
+// hull row there: the three names share one row in thirds, the wide ones (PELICAN) inside theirs.
+const NG_PHONE ='html:root[data-sf-mobile="1"] body #screens > .k-screen.orr-newgame.orr-newgame';
 // the phone's own static row only: where the yard seats the row (orr-yard--name-row, a tablet held landscape,
 // a touch laptop) the names stand in the same tray as on a desk, not in thirds with phone gaps
 const NG_PHONE_ROW = `${NG_PHONE} .orr-turntable:not(.orr-yard--name-row) > .orr-turntable__row`;
@@ -585,6 +673,7 @@ ${NG_PHONE_ROW} > li .k-word-sub { letter-spacing:.14em !important; }
 }
 `;
 
+/** The screen's one sheet, injected once per document. */
 export function injectNewGameLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);

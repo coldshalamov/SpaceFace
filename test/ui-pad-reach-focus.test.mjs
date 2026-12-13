@@ -162,6 +162,48 @@ test('Adventure setup: the closed Options summary is in the pad focus list, its 
   });
 });
 
+test('New Game picks its composition once: a touch tablet or laptop lays the desk stage, a phone its own page', async () => {
+  // The desk sheet keys off the mark the screen sets here, never off the touch flag, so a touch screen that lays
+  // the desk stage also takes the desk rules (without them the hull sat on the stat numbers at 1366x1024).
+  const { NEW_GAME_PHONE_CLASS } = await import('../src/ui/orrery/newGameLayouts.js');
+  const { PHONE_SHEET_MEDIA } = await import('../src/ui/orrery/mobileScreenLayouts.js');
+  const cases = [
+    { w: 1366, h: 1024, touch: true, phone: false, why: 'an iPad Pro held landscape' },
+    { w: 1920, h: 1080, touch: true, phone: false, why: 'a touch laptop' },
+    { w: 1024, h: 600, touch: true, phone: false, why: 'a small tablet held landscape (no phone sheet there)' },
+    { w: 1920, h: 1080, touch: false, phone: false, why: 'a desk' },
+    { w: 500, h: 800, touch: false, phone: false, why: 'a narrow desk window (no touch, no phone sheet)' },
+    { w: 768, h: 1024, touch: true, phone: true, why: 'a tablet held upright (the phone sheet lays it)' },
+    { w: 390, h: 844, touch: true, phone: true, why: 'a phone' },
+    { w: 844, h: 390, touch: true, phone: true, why: 'a phone held landscape' },
+  ];
+  const prevMatchMedia = globalThis.matchMedia;
+  try { for (const c of cases) {
+    // the browser's answer to the phone sheet's own media at this size, under a touch pointer
+    globalThis.matchMedia = (query) => ({
+      matches: query === PHONE_SHEET_MEDIA && (c.w <= 960 || (c.h <= 540 && c.touch)),
+    });
+    withNewGameDom((doc) => {
+      doc.documentElement = { dataset: c.touch ? { sfMobile: '1' } : {} };
+      globalThis.window.innerWidth = c.w;
+      globalThis.window.innerHeight = c.h;
+      const root = doc.createElement('section');
+      const screen = Object.create(newGameScreen);
+      screen.mount(root, { state: createGameState(42), bus: { on: () => () => {}, emit() {} }, registry: { get: () => null } });
+      try {
+        assert.equal(root.classList.contains(NEW_GAME_PHONE_CLASS), c.phone, `${c.why}: phone page ${c.phone}`);
+        const scroll = findAll(root, (n) => !!n.classList?.contains('sf-ng-scroll'))[0];
+        assert.equal(!!scroll, c.phone, `${c.why}: the one-scroll phone page only where the mark says so`);
+        assert.equal(!!screen._diffDial, !c.phone, `${c.why}: the desk stage stands the difficulty scale on end`);
+      } finally {
+        screen.dispose();
+      }
+    });
+  } } finally {
+    globalThis.matchMedia = prevMatchMedia;
+  }
+});
+
 // ---- (2) Load Game: a slotsValidated repaint restores focus to the same slot row ----------
 // The env is the save-validated-cards mount stub, with focus tracked on the document and
 // innerHTML clearing children the way a browser does, so a repaint really detaches rows.

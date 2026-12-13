@@ -772,11 +772,33 @@ test('a yard with no model ring still seats its name row under the front hull', 
   car.dispose();
 });
 
-test('the New Game tray is keyed to the class the yard sets, and the phone row rules stand down there', async () => {
-  const { NEW_GAME_SCREEN_CSS } = await import('../src/ui/orrery/new-gameLayouts.js');
-  const { NEW_GAME_PHONE_CSS } = await import('../src/ui/orrery/newGameLayouts.js');
-  assert.match(NEW_GAME_SCREEN_CSS, /\.orr-yard\.orr-yard--name-row > \.orr-turntable__row \{/, 'the tray hangs on the yard\'s seat');
-  assert.doesNotMatch(NEW_GAME_SCREEN_CSS, /data-sf-mobile[^{}]*orr-turntable__row/, 'not on the touch flag');
+test('a seated name row stays out of sight until its seat is written, and a static row shows at once', () => {
+  const env = nameRowEnv();
+  // the stage is not laid out yet (New Game builds the yard before the stage joins the screen)
+  env.anchor._rect = { left: 0, top: 0, width: 0, height: 0 };
+  env.heroBox._rect = { left: 0, top: 0, width: 0, height: 0 };
+  const car = makeCarousel(env, { nameRow: true });
+  assert.equal(env.row.style.visibility, 'hidden', 'no seat yet: the tray is not drawn at the yard\'s corner');
+  assert.equal(env.row.style.left, undefined, 'and has no seat');
+  env.anchor._rect = { ...STAGE_RECT };
+  env.heroBox._rect = { ...HERO_RECT };
+  car.layout();
+  assert.equal(env.row.style.left, `${car.geometry.cx.toFixed(1)}px`, 'seated under the hull');
+  assert.equal(env.row.style.visibility, '', 'and shown from that seat on');
+  car.dispose();
+  const flow = nameRowEnv({ position: 'static' });
+  const car2 = makeCarousel(flow, { nameRow: true });
+  assert.equal(flow.row.style.visibility, '', 'a row its sheet keeps in flow is never hidden by the yard');
+  car2.dispose();
+});
+
+test('New Game has one sheet: the tray keys off the yard\'s seat and the desk rules off the screen\'s own composition', async () => {
+  const { NEW_GAME_LAYOUT_CSS, NEW_GAME_PHONE_CSS, NEW_GAME_PHONE_CLASS } = await import('../src/ui/orrery/newGameLayouts.js');
+  assert.match(NEW_GAME_LAYOUT_CSS, /\.orr-yard\.orr-yard--name-row > \.orr-turntable__row \{/, 'the tray hangs on the yard\'s seat');
+  assert.doesNotMatch(NEW_GAME_LAYOUT_CSS, /data-sf-mobile/,
+    'no desk rule keys off the touch flag: a touch tablet or laptop that lays the desk stage takes the desk rules');
+  assert.ok(NEW_GAME_LAYOUT_CSS.includes(`.orr-newgame.orr-newgame:not(.${NEW_GAME_PHONE_CLASS})`),
+    'the desk rules stand down only where the screen laid its phone page');
   for (const rule of NEW_GAME_PHONE_CSS.match(/[^{}]*orr-turntable__row[^{]*\{/g) || []) {
     assert.match(rule, /\.orr-turntable:not\(\.orr-yard--name-row\) > \.orr-turntable__row/, `phone row rule stands down under a seated tray: ${rule.trim()}`);
   }

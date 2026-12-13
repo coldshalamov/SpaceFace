@@ -28,9 +28,8 @@ import { createStageHull } from './stageHull.js';
 import { createStopScale } from '../orrery/stopDial.js';
 import { createYardCarousel } from '../orrery/yardCarousel.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
-import { injectNewGameLayouts } from '../orrery/newGameLayouts.js';
-import { injectNewGameScreenSheet } from '../orrery/new-gameLayouts.js';
-import { isPhoneLayout } from '../phoneLayout.js';
+import { injectNewGameLayouts, NEW_GAME_PHONE_CLASS } from '../orrery/newGameLayouts.js';
+import { PHONE_SHEET_MEDIA } from '../orrery/mobileScreenLayouts.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { armCallbackAfterPresent } from '../../render/compilePresentSlice.js';
 import { isMobileRenderContext } from '../../render/renderCapabilityProfile.js';
@@ -57,6 +56,14 @@ const STAGE_ZOOM_RING = 1.55;
 // The loading shell fades in over 0.8 s (#boot-overlay in styles/intro.css); after Launch the stage
 // hull's WebGL context is freed once the shell covers the stage.
 const STAGE_HULL_RELEASE_MS = 900;
+
+// The phone page (no stage, no model ring, one scroll) is laid by the phone sheet, so the screen builds it exactly
+// where that sheet applies: the touch flag and the sheet's own media. A touch tablet held upright gets the page the
+// sheet lays; a touch laptop or a tablet held landscape gets the desk stage and the desk rules with it.
+function phonePage() {
+  const touch = globalThis.document?.documentElement?.dataset?.sfMobile === '1';
+  return touch && typeof matchMedia === 'function' && matchMedia(PHONE_SHEET_MEDIA).matches;
+}
 
 function forcedColorsActive() {
   return typeof matchMedia === 'function' && matchMedia('(forced-colors: active)').matches;
@@ -309,8 +316,12 @@ export const newGameScreen = {
     rootEl.setAttribute('aria-label', coreText('newGame'));
     injectOrreryScreens();
     injectNewGameLayouts();
-    injectNewGameScreenSheet();
     installShell(rootEl);
+    // One decision, made once: the phone page (no stage, no model ring, one scroll) or the desk stage. Every
+    // structural branch below reads it, and the sheet keys its desk rules off the class, never off the touch
+    // flag: a tablet held landscape or a touch laptop gets the desk stage and the desk rules together.
+    const phone = phonePage();
+    rootEl.classList.toggle(NEW_GAME_PHONE_CLASS, phone);
 
     // Title. `.sf-ng-header` is an inert hook the layout probe measures.
     const title = el('header', 'k-title sf-ng-header');
@@ -411,7 +422,7 @@ export const newGameScreen = {
     // ORRERY: difficulty is a four-stop scale with the amber index, stood on end — the form
     // column is narrower than four grown names on one line, so the ruler stacks a station per
     // line and every word keeps the column's whole width (D136).
-    if (!isPhoneLayout()) this._diffDial = createStopScale({ row: diffWords, width: 340, axis: 'y' });
+    if (!phone) this._diffDial = createStopScale({ row: diffWords, width: 340, axis: 'y' });
     body.appendChild(hairline());
 
     // Arrow bridges for the Tab-invisible starter row: Down from the pilot name or Up from the
@@ -776,7 +787,7 @@ export const newGameScreen = {
     // The three hulls are alternatives, so their names stand as ONE row of choices under the hull
     // (nameRow), apart from the run's rail below: seated round the ring, the two off the front landed on
     // the rail's stops and read as its milestones.
-    this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: !isPhoneLayout(), nameRow: true,
+    this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: !phone, nameRow: true,
       onModelsReady: (ok) => { stage.classList.toggle('orr-ng--models', !!ok); },
       onTurn: (i0, i1, f) => {
         // the poster crossfade between two hulls; the six-stat sheet is repainted on settle
@@ -840,7 +851,7 @@ export const newGameScreen = {
 
     rootEl.appendChild(el('div', 'k-fine', 'Casual, Standard and Veteran deaths use insurance. Ironman ends the run.'));
 
-    if (isPhoneLayout()) {
+    if (phone) {
       // Keep Launch outside the content scroll instead of drawing a sticky footer over the
       // last visible difficulty/hull choice. Every field and hull instrument remains reachable.
       const scroll = el('div', 'sf-ng-scroll');
@@ -927,7 +938,7 @@ export const newGameScreen = {
     refs = {
       root: rootEl, title, body, stage, foot, name, seed, diff, diffWords, diffDesc, launch, back, launchError,
       starterWords, starterDesc, hullName, hullBlurb, renderLoadout, renderWorkPreview,
-      options, firstFlightWords, firstFlightDesc, flownBefore: false,
+      options, firstFlightWords, firstFlightDesc, flownBefore: false, phone,
       starter: DEFAULT_STARTER,
       setLaunching, unsubStartFailed, unsubLoading, cancelHullRelease, syncBodyOverflow, bodyRo, ctx,
       isLaunching: () => launching,
@@ -1097,7 +1108,7 @@ export const newGameScreen = {
     if (this._starterDial) this._starterDial.setActive(true);
     // Native iPhone focus opens the keyboard and scrolls before the form has settled. Let a
     // touch choose the field; desktop retains the immediate name-entry shortcut.
-    if (!isPhoneLayout()) {
+    if (!refs.phone) {
       // focus() and select() make the browser lay the whole screen out: do it after the first frame has
       // painted (the yard and the ring measure in that frame), not inside the show, and not at all if the
       // screen is hidden or disposed first

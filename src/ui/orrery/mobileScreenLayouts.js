@@ -3,6 +3,9 @@
 import { ensureStyle } from '../kit/style.js';
 
 const STYLE_ID = 'sf-orrery-mobile-screen-layouts';
+/** Where this sheet lays the phone compositions (with the touch flag). A screen that builds a different DOM for its
+ *  phone page (New Game's one-scroll page) asks this same media, so its DOM and this sheet always agree. */
+export const PHONE_SHEET_MEDIA = '(max-width:960px), (max-height:540px) and (pointer:coarse)';
 const P = 'html:root[data-sf-mobile="1"] body #screens#screens#screens > .screen';
 const N = `${P}.orr-newgame`;
 const S = `${P}.orr-settings`;
@@ -16,7 +19,7 @@ const D = 'html:root[data-sf-mobile="1"] body #screens#screens > .k-screen.sf-cr
 const A = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-automation';
 
 export const MOBILE_SCREEN_CSS = `
-@media (max-width:960px), (max-height:540px) and (pointer:coarse) {
+@media ${PHONE_SHEET_MEDIA} {
   ${P} { --k-margin:14px; --k-gap:18px; --k-s:1; min-height:0 !important;
     height:100%; max-height:100dvh !important; scroll-padding:12px 0 90px; }
   ${P} *, ${A} * { box-sizing:border-box; }

@@ -6,6 +6,7 @@ import {
   measureControlReachability, resolveBenchControl, snapshotBenchControls,
   parseCssColor, contrastRatio, classifyRing, ringBandContrast, judgeFocusStop, judgeTabOrder, judgePadGraph,
   judgeArrowMoves, imageDiffPixels, formatFocusVerdict, readFocusStop, readFocusStyle, hiddenReason,
+  foldedAway, isVisibleElement,
 } from '../tools/ui-bench-controls.js';
 
 function fixture() {
@@ -491,4 +492,29 @@ test('the focus walker uses the game\'s own pad targeting', () => {
   assert.match(source, /listGamepadFocusables/);
   assert.doesNotMatch(source, /function\s+(padFocusTarget|listGamepadFocusables|spatialFocusTarget)\b/,
     'the focus walker uses the game\'s own pad targeting, not a copy');
+});
+
+test('a closed details folds its content away from the walk; its summary stays a stop', () => {
+  // The browser neither draws nor focuses a closed fold's content, yet that content keeps its computed display
+  // and a layout box: read by style and rect alone, New Game's Options fold counted as four unreachable fields.
+  const view = { getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }) };
+  const box = () => ({ left: 0, top: 0, right: 120, bottom: 40, width: 120, height: 40 });
+  const node = (tagName, parent, extra = {}) => ({ tagName, nodeType: 1, hidden: false, parentNode: parent, parentElement: parent,
+    getAttribute: () => null, getBoundingClientRect: box, ...extra });
+  const details = node('DETAILS', null, { open: false });
+  const summary = node('SUMMARY', details);
+  const summaryWord = node('SPAN', summary);
+  const field = node('DIV', details);
+  const input = node('INPUT', field);
+  assert.equal(foldedAway(input), true);
+  assert.equal(isVisibleElement(input, view), false, 'a field inside the closed fold is not shown');
+  assert.equal(hiddenReason(input, view), 'folded in a closed details');
+  assert.equal(isVisibleElement(summary, view), true, 'the fold\'s summary is the word that opens it');
+  assert.equal(foldedAway(summaryWord), false, 'and what it carries is shown with it');
+  details.open = true;
+  assert.equal(isVisibleElement(input, view), true, 'opened, the fold shows its fields');
+  assert.equal(hiddenReason(input, view), '');
+  const outer = node('DETAILS', null, { open: false });
+  details.parentNode = details.parentElement = outer;
+  assert.equal(foldedAway(summary), true, 'a fold inside a closed fold is folded away, summary and all');
 });

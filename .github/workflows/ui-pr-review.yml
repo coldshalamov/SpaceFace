@@ -122,7 +122,7 @@ jobs:
                 'comms-radial wingman-radial')
           route('src/ui/orrery/gameOverLayouts.js src/ui/orrery/game-overLayouts.js src/ui/screens/gameOver.js',
                 'game-over gameOver-empty')
-          route('src/ui/orrery/newGameLayouts.js src/ui/orrery/new-gameLayouts.js src/ui/screens/newGame.js',
+          route('src/ui/orrery/newGameLayouts.js src/ui/screens/newGame.js',
                 'new-game')
           route('src/ui/orrery/physics-raceLayouts.js', 'physicsVenues raceBoard')
           route('src/ui/screens/physicsVenues.js', 'physicsVenues')

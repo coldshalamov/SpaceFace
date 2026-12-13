@@ -38,7 +38,7 @@ import { isOverlayKind, mountOverlay } from './ui-bench-overlays.js';
 import { setRuntimeReconnecting } from '../src/ui/runtimeFailurePresenter.js';
 import { createBenchSaveSystem } from './ui-bench-saves.js';
 import {
-  measureControlReachability, resolveBenchControl, snapshotBenchControls,
+  foldedAway, measureControlReachability, resolveBenchControl, snapshotBenchControls,
 } from './ui-bench-controls.js';
 import { benchWorldFor, loadBenchWorld, seedChartShot, unseedChartShot } from './ui-bench-chart.js';
 import { seedFootprintShot, unseedFootprintShot } from './ui-bench-footprint.js';
@@ -3091,6 +3091,8 @@ function labelOf(el) {
 }
 
 function shownRect(el) {
+  // a closed fold's content keeps its box but is neither drawn nor reachable
+  if (foldedAway(el)) return null;
   const rect = el.getBoundingClientRect();
   if (rect.width < 8 || rect.height < 8) return null;
   const style = styleOf(el);

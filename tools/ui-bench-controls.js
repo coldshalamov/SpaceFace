@@ -211,8 +211,28 @@ export function isScreenRoot(el) {
   return !!(el.matches?.('.screen[data-screen], [data-screen][role="dialog"]'));
 }
 
+/**
+ * True when a closed <details> folds the element away: the browser draws and focuses only the fold's <summary>
+ * until it opens, yet its folded content keeps a computed display and a layout box, so the style and rect checks
+ * below read it as shown (the New Game Options fold read as four unreachable fields). The same rule as the
+ * game's pad focus list (src/ui/input.js). Nested folds are judged per ancestor.
+ */
+export function foldedAway(el) {
+  for (let a = el?.parentElement || el?.parentNode; a && a.nodeType !== 9; a = a.parentElement || a.parentNode) {
+    if (String(a.tagName || '').toUpperCase() !== 'DETAILS' || a.open) continue;
+    // shown only inside the fold's OWN summary (a summary of a fold nested in it is folded away with it)
+    let inSummary = false;
+    for (let n = el; n && n !== a; n = n.parentElement || n.parentNode) {
+      if (String(n.tagName || '').toUpperCase() === 'SUMMARY' && (n.parentElement || n.parentNode) === a) { inSummary = true; break; }
+    }
+    if (!inSummary) return true;
+  }
+  return false;
+}
+
 export function isVisibleElement(el, view) {
   if (!el || el.hidden) return false;
+  if (foldedAway(el)) return false;
   for (let node = el; node && node.nodeType !== 9; node = node.parentElement || node.parentNode) {
     if (node.hidden) return false;
     const style = view.getComputedStyle(node);
@@ -534,6 +554,7 @@ const FOCUS_SELECTOR = 'button, a, [role="tab"], [role="button"], input, select,
 
 /** Why the node is not on screen for a player: the same rule as isVisibleElement, with the cause named. Empty when shown. */
 export function hiddenReason(el, view) {
+  if (foldedAway(el)) return 'folded in a closed details';
   for (let node = el; node && node.nodeType !== 9; node = node.parentElement || node.parentNode) {
     if (node.hidden) return 'hidden';
     if (node.inert || node.getAttribute?.('inert') != null) return 'inert';
