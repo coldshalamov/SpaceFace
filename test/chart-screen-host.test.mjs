@@ -56,22 +56,12 @@ test('the footprint board opens the chart through the chart host, not the delete
   assert.ok(footprint.footprintScreen && footprint.footprintScreen.id, 'footprint loads with the chart host import');
 });
 
-test('the old galaxy map path is at most a one-line alias of the chart host, and only while a bridge imports it', async () => {
+test('the old galaxy map module is gone and the parity bridge reads the chart host itself', () => {
   // The map-parity bridge (once in src/ui/radar.js, now src/ui/map/mapParityBridge.js) dynamic-imports the chart
-  // by literal. While a bridge still names the old path, that path is a one-line alias so the bridge reads the live
-  // chart's click targets, never a second map; once no bridge names it, the old file must be gone.
-  const aliasPath = new URL('../src/ui/galaxyMap.js', import.meta.url);
-  const bridges = ['../src/ui/radar.js', '../src/ui/map/mapParityBridge.js'];
-  const needsAlias = bridges.some((rel) => existsSync(new URL(rel, import.meta.url))
-    && /import\('(?:\.|\.\.)\/galaxyMap\.js'\)/.test(read(rel)));
-  if (!needsAlias) {
-    assert.ok(!existsSync(aliasPath), 'no bridge imports src/ui/galaxyMap.js any more: the old map path must be deleted');
-    return;
-  }
-  assert.ok(existsSync(aliasPath), 'a bridge imports the old galaxyMap.js path, so the alias must resolve');
-  const code = read('../src/ui/galaxyMap.js').split('\n').filter((l) => l.trim() && !l.trim().startsWith('//'));
-  assert.deepEqual(code, ["export { chartScreen as galaxyMapScreen } from './chart/chartScreen.js';"]);
-  const alias = await import(aliasPath);
-  const { chartScreen } = await import('../src/ui/chart/chartScreen.js');
-  assert.equal(alias.galaxyMapScreen, chartScreen);
+  // by literal to read its click targets; it names the one host, never a second map or an alias path.
+  assert.ok(!existsSync(new URL('../src/ui/galaxyMap.js', import.meta.url)), 'src/ui/galaxyMap.js stays deleted');
+  const bridge = read('../src/ui/map/mapParityBridge.js');
+  assert.match(bridge, /import\('\.\.\/chart\/chartScreen\.js'\)/);
+  assert.match(bridge, /mod\.chartScreen\b/);
+  assert.doesNotMatch(bridge, /import\('[^']*galaxyMap\.js'\)/);
 });
