@@ -340,7 +340,7 @@ test('the shipped tactical route makes the offensive raider first-fire while the
     if (raider.data.intent?.fire === true) firstFireAt = harness.state.simTime;
   }
 
-  const decision = harness.tactical.stack.lastResult.decisions
+  const decision = harness.tactical.brain.lastResult.decisions
     .find((candidate) => candidate.entityId === raider.id);
   assert.equal(live.data.predationStatus, 'active');
   assert.ok(firstFireAt != null, 'the selected relation reaches the real SG-06 fire adapter');

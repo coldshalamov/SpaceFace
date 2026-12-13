@@ -449,7 +449,7 @@ function liveEncounterHarness({ squadRecipe = null } = {}) {
 test('a steady flight reuses its membership, steers every tick and releases a split wing immediately', () => {
   const h = liveEncounterHarness();
   h.run(2);
-  const frames = h.tactical.stack.maneuver.squadFrames;
+  const frames = h.tactical.brain.maneuver.squadFrames;
   const step = frames.stepAll.bind(frames);
   const groups = [];
   frames.stepAll = (tick, dt, squads, ...rest) => {

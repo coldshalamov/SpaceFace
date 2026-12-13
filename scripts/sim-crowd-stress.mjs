@@ -665,7 +665,7 @@ async function runCell({ seed }) {
 function instrumentAIBuckets(runtime) {
   const tai = runtime.getSystem('tacticalAI') || runtime.getSystem('aiSlot');
   const ctl = { armed: false, stackMs: 0, packMs: 0, plans: 0 };
-  const stack = tai && tai.stack;
+  const stack = tai && tai.brain;
   if (stack) {
     const up = stack.update.bind(stack);
     stack.update = (...a) => {
@@ -676,7 +676,7 @@ function instrumentAIBuckets(runtime) {
     const plan = stack.maneuver.plan.bind(stack.maneuver);
     stack.maneuver.plan = (a) => { if (ctl.armed) ctl.plans++; return plan(a); };
   }
-  const pack = tai && tai.pack;
+  const pack = tai && tai.brain;
   if (pack && typeof pack.step === 'function') {
     const step = pack.step.bind(pack);
     pack.step = (...a) => {

@@ -42,10 +42,10 @@ function fly(frameTicks, pace, wave = 10) {
       const phases = new Set(), kinds = new Set();
       for (let t = 0; t < 720; t++) {
         sim.step(1 / 60);
-        assert.equal(ai.stack?.lastResult?.decisions.length || 0, 0, 'no duplicate squad decisions in wave ' + wave);
+        assert.equal(ai.brain?.lastResult?.decisions.length || 0, 0, 'no duplicate squad decisions in wave ' + wave);
         for (const e of state.entityList) {
           if (!e.alive || e.type !== 'ship' || !e.data?.boss) continue;
-          const row = ai.pack?.records.get(e.id);
+          const row = ai.brain?.records.get(e.id);
           if (!row) continue; // wave owner can spawn after the tactical step
           if (e.data.lootTableId === 'pd_screen_escort' && t > 24) {
             assert.equal(row.ward?.data.lootTableId, 'the_anvil', 'the screen protects the capital');
@@ -66,7 +66,7 @@ function fly(frameTicks, pace, wave = 10) {
       const result = advanceFixedTimestep(bank, frameTicks / 60, pace, dt => {
         if (samples.length >= 120) return false;
         sim.step(dt);
-        assert.equal(ai.stack?.lastResult?.decisions.length || 0, 0);
+        assert.equal(ai.brain?.lastResult?.decisions.length || 0, 0);
         const rows = [];
         for (const e of state.entityList) {
           if (e.data?.runCohort !== 'survival' || e.type !== 'ship') continue;

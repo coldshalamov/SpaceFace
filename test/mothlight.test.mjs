@@ -245,8 +245,8 @@ async function productionRoute(pursue) {
         allowed: owner.allowsFire(tender), targetId: row.targetId, targetLife: row.targetLife,
         target: owner._target(tender)?.id, range: Math.hypot(player.pos.x - tender.pos.x, player.pos.z - tender.pos.z),
         rot: tender.rot, intent: { ...tender.data.intent }, cap: tender.cap,
-        mind: structuredClone(runtime.getSystem('tacticalAI').stack.lastResult.decisions.find(d => d.entityId === tender.id)?.enemyMind),
-        contact: structuredClone(runtime.getSystem('tacticalAI').stack.memory.snapshot(tender.id).contacts.find(c => c.id === player.id)) });
+        mind: structuredClone(runtime.getSystem('tacticalAI').brain.lastResult.decisions.find(d => d.entityId === tender.id)?.enemyMind),
+        contact: structuredClone(runtime.getSystem('tacticalAI').brain.memory.snapshot(tender.id).contacts.find(c => c.id === player.id)) });
     }
     if (!pursue) {
       assert.ok(fireWindows.length >= 1);

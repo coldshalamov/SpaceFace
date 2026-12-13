@@ -75,7 +75,7 @@ test('JSON cold Continue preserves the next production sensor cadence, decision 
   assert.ok(slice.maxContacts > 0);
   assert.ok(Buffer.byteLength(JSON.stringify(slice)) <= 1024 * 1024);
   t.diagnostic(JSON.stringify({ addedBytes: Buffer.byteLength(JSON.stringify(slice)), captureMs, actors: slice.actors, maxContacts: slice.maxContacts }));
-  const stack = warm.tactical.stack;
+  const stack = warm.tactical.brain;
   const expectedPerception = warm.tactical.inspect().perception;
   const expectedDirector = warm.tactical.inspect().director;
 
@@ -85,7 +85,7 @@ test('JSON cold Continue preserves the next production sensor cadence, decision 
   await preparePhysicsBackend(cold.sim.registry, cold.state, 'rapier-dynamic', {
     reset: true, sg02Snapshot: envelope.data.physics,
   });
-  assert.notEqual(cold.tactical.stack, stack);
+  assert.notEqual(cold.tactical.brain, stack);
   assert.notEqual(cold.state.entities.get(warm.actor.id), warm.actor);
   const coldActor = cold.state.entities.get(warm.actor.id);
   assert.notEqual(coldActor.occupantGeneration, warm.actor.occupantGeneration, 'canonical restore issues a fresh physical life');
@@ -121,10 +121,10 @@ test('earlier v2 squad signatures remain readable without replacing held command
   stack.squadSignatures = { $map: ids.map(id => [id, `${id}|balanced|team_2|wedge|72|170|;2::::`]) };
   envelope.checksum = fnv1a(JSON.stringify(envelope.data));
   assert.equal(cold.saver.loadEnvelope(envelope, 'earlier-v2'), true);
-  const commander = cold.tactical.stack.commander;
+  const commander = cold.tactical.brain.commander;
   const restored = commander.squads.get(ids[0]);
   assert.ok(restored);
-  assert.ok(cold.tactical.stack.lastSquadResults.has(ids[0]));
+  assert.ok(cold.tactical.brain.lastSquadResults.has(ids[0]));
   advance(cold, 1);
   assert.equal(commander.squads.get(ids[0]), restored, 'identical physical squad keeps its restored controller');
 });
@@ -142,23 +142,23 @@ test('old/malformed slices reset safely and a recycled actor/target cannot inher
     const entity = replaceTarget ? recycled.player : recycled.actor;
     entity.occupantGeneration += 100;
     recycled.sim.bus.emit('save:loaded', { tacticalAI: slice });
-    assert.equal(recycled.tactical.stack.lastDecisionByEntity.has(warm.actor.id), false);
-    assert.equal(recycled.tactical.stack.perceptionCache.has(warm.actor.id), false);
-    assert.equal(recycled.tactical.stack.lastResult.decisions.some((row) => row.entityId === warm.actor.id), false);
+    assert.equal(recycled.tactical.brain.lastDecisionByEntity.has(warm.actor.id), false);
+    assert.equal(recycled.tactical.brain.perceptionCache.has(warm.actor.id), false);
+    assert.equal(recycled.tactical.brain.lastResult.decisions.some((row) => row.entityId === warm.actor.id), false);
   }
   const cold = host();
   cold.state.tick = warm.state.tick;
   cold.state.simTime = warm.state.simTime;
   cold.sim.bus.emit('save:loaded', { tacticalAI: { ...slice,
     bindings: slice.bindings.filter((row) => row.id !== warm.actor.id) } });
-  assert.equal(cold.tactical.stack.lastDecisionByEntity.has(warm.actor.id), false,
+  assert.equal(cold.tactical.brain.lastDecisionByEntity.has(warm.actor.id), false,
     'an actor without a saved identity binding cannot inherit a decision');
   cold.sim.bus.emit('save:loaded', { tacticalAI: { ...slice, version: 999 } });
-  assert.equal(cold.tactical.stack, null);
+  assert.equal(cold.tactical.brain, null);
   cold.sim.bus.emit('save:loaded', { tacticalAI: { ...slice, data: {} } });
-  assert.equal(cold.tactical.stack, null);
+  assert.equal(cold.tactical.brain, null);
   cold.sim.bus.emit('save:loaded', {});
-  assert.equal(cold.tactical.stack, null, 'old envelopes retain the compatible fresh-runtime path');
+  assert.equal(cold.tactical.brain, null, 'old envelopes retain the compatible fresh-runtime path');
 });
 
 test('actual loadEnvelope rejects cognition whose old life disagrees with its saved body row', () => {
@@ -179,8 +179,8 @@ test('actual loadEnvelope rejects cognition whose old life disagrees with its sa
     assert.equal(cold.saver.loadEnvelope(envelope, 'receipt-fixture'), true);
     assert.equal(receipts.some((row) => row.saveId === warm.actor.id), false,
       'the receipt producer validates the independent saved physical row');
-    assert.equal(cold.tactical.stack.lastDecisionByEntity.has(warm.actor.id), false);
-    assert.equal(cold.tactical.stack.perceptionCache.has(warm.actor.id), false);
+    assert.equal(cold.tactical.brain.lastDecisionByEntity.has(warm.actor.id), false);
+    assert.equal(cold.tactical.brain.perceptionCache.has(warm.actor.id), false);
     const sensors = cold.sim.registry.get('aiPorts').inspect().sensorFrames;
     advance(cold, 1);
     assert.ok(cold.sim.registry.get('aiPorts').inspect().sensorFrames > sensors, 'the next tick builds fresh cognition');
@@ -207,14 +207,14 @@ test('Continue hands a legacy squad Lancer charge to the shared pilot on the sam
   Object.assign(actor.data.ai, { combatDoctrineId: 'ranged_disengager', huntPlayer: true,
     forcePlayerTarget: true, motive: 'arena_contract' });
   advance(warm, 55);
-  const row = warm.tactical.stack.combatDoctrine.byEntity.get(actor.id);
+  const row = warm.tactical.brain.combatDoctrine.byEntity.get(actor.id);
   assert.equal(row?.phase, 'charge_cue');
   // Older builds saved ordinary Swarm Lancers with a full squad decision.
   actor.data.runCohort = 'survival';
   const envelope = JSON.parse(JSON.stringify(warm.saver.serialize('legacy-lancer')));
   const cold = host();
   assert.equal(cold.saver.loadEnvelope(envelope, 'legacy-lancer'), true);
-  const stack = cold.tactical.stack;
+  const stack = cold.tactical.brain;
   const restored = stack.combatDoctrine.byEntity.get(actor.id);
   assert.deepEqual(restored, row);
   assert.ok(stack.entitySquad.has(actor.id));
@@ -240,19 +240,19 @@ test('a pack Bruiser keeps its committed turn across a save without borrowing sq
   const brain = warm.sim.helpers.aiCore;
   const order = brain.records.get(actor.id).fire.combatDoctrine;
   assert.equal(order.targetId, player.id);
-  assert.equal(warm.tactical.stack.lastDecisionByEntity.has(actor.id), false);
+  assert.equal(warm.tactical.brain.lastDecisionByEntity.has(actor.id), false);
   advance(warm, 6);
   assert.equal(brain.records.get(actor.id).fire.combatDoctrine, order, 'the pilot reuses its own order');
-  const row = warm.tactical.stack.combatDoctrine.byEntity.get(actor.id);
+  const row = warm.tactical.brain.combatDoctrine.byEntity.get(actor.id);
   assert.ok(row.lastTick > 6);
   const envelope = JSON.parse(JSON.stringify(warm.saver.serialize('pack-order')));
   const cold = host();
   assert.equal(cold.saver.loadEnvelope(envelope, 'pack-order'), true);
-  const restored = cold.tactical.stack.combatDoctrine.byEntity.get(actor.id);
+  const restored = cold.tactical.brain.combatDoctrine.byEntity.get(actor.id);
   assert.deepEqual(restored, row);
   const previous = restored.lastTick;
   advance(cold, 6);
-  assert.equal(cold.tactical.stack.combatDoctrine.byEntity.get(actor.id), restored);
+  assert.equal(cold.tactical.brain.combatDoctrine.byEntity.get(actor.id), restored);
   assert.ok(restored.lastTick > previous, 'the live pack advances the restored row');
   assert.equal(cold.sim.helpers.aiCore.records.get(actor.id).fire.combatDoctrine.phase, restored.phase);
 
@@ -261,7 +261,7 @@ test('a pack Bruiser keeps its committed turn across a save without borrowing sq
   envelope.checksum = fnv1a(JSON.stringify(envelope.data));
   const replacement = host();
   assert.equal(replacement.saver.loadEnvelope(envelope, 'pack-order'), true);
-  assert.equal(replacement.tactical.stack.combatDoctrine.byEntity.has(actor.id), false,
+  assert.equal(replacement.tactical.brain.combatDoctrine.byEntity.has(actor.id), false,
     'the same numeric id cannot inherit a different physical life’s windup');
 });
 
@@ -276,9 +276,9 @@ test('actual chained restore keeps typed IDs separate from a stale target identi
   combatActor(second, 400, 'stale-target-squad');
   second.data.ai.sensorRange = 200;
   advance(warm, 24);
-  const originalDecision = warm.tactical.stack.lastDecisionByEntity.get(first.id);
+  const originalDecision = warm.tactical.brain.lastDecisionByEntity.get(first.id);
   assert.equal(originalDecision.directive.focusTargetId, warm.player.id, 'fixture reaches an actual focused directive');
-  assert.ok([...warm.tactical.stack.memory.byEntity.get(second.id).contacts.values()]
+  assert.ok([...warm.tactical.brain.memory.byEntity.get(second.id).contacts.values()]
     .some((row) => row.id === warm.staleTarget.id), 'the other actor really remembers the target being removed');
   const envelope = JSON.parse(JSON.stringify(warm.saver.serialize('remap-fixture')));
   // Controlled saved-body fixture: omit the retired prefix body. The canonical restore now
@@ -295,7 +295,7 @@ test('actual chained restore keeps typed IDs separate from a stale target identi
   assert.equal(playerId, 1);
   assert.equal(playerId, first.id, 'actual old player3→new1 chains through old actor1→new2');
   assert.equal(actorId, warm.staleTarget.id, 'the valid new actor occupies rejected old target2');
-  const decision = cold.tactical.stack.lastDecisionByEntity.get(actorId);
+  const decision = cold.tactical.brain.lastDecisionByEntity.get(actorId);
   assert.ok(decision, 'the valid follower is retained despite the stale OLD2/current actor2 collision');
   assert.equal(decision.entityId, actorId);
   assert.equal(decision.directive.memberId, actorId);
@@ -303,10 +303,10 @@ test('actual chained restore keeps typed IDs separate from a stale target identi
   assert.equal(decision.directive.objective.targetId, playerId);
   assert.equal(decision.directive.squadId, '3', 'typed squad identity is unchanged');
   assert.equal(decision.directive.objective.reason, originalDecision.directive.objective.reason);
-  assert.equal(cold.tactical.stack.commander.squads.get('3').focusTargetId, playerId);
-  assert.equal(cold.tactical.stack.lastDecisionByEntity.has(secondId), false, 'stale target drops only its actual source actor cache');
-  assert.equal(cold.tactical.stack.perceptionCache.has(secondId), false);
+  assert.equal(cold.tactical.brain.commander.squads.get('3').focusTargetId, playerId);
+  assert.equal(cold.tactical.brain.lastDecisionByEntity.has(secondId), false, 'stale target drops only its actual source actor cache');
+  assert.equal(cold.tactical.brain.perceptionCache.has(secondId), false);
   const actor = cold.state.entities.get(actorId);
   assert.notEqual(actor.occupantGeneration, first.occupantGeneration);
-  assert.equal(cold.tactical.stack.perceptionCache.get(actorId).self.occupantGeneration, actor.occupantGeneration);
+  assert.equal(cold.tactical.brain.perceptionCache.get(actorId).self.occupantGeneration, actor.occupantGeneration);
 });

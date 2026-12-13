@@ -166,9 +166,8 @@ _phase(e, row, phase) {
     row.attack++; row.nextAttackTick = this.state.tick + C.chargeTicks;
     // This one-tick action must land on a real tactical decision, never between cached frames.
     // Alignment can lengthen the warning by at most one decision interval, never shorten it.
-    const ai = this.ctx.registry?.get('tacticalAI'), interval = ai?.decisionIntervalTicks, last = ai?.stack?.lastTick;
-    if (Number.isInteger(interval) && interval >= 1 && interval <= 12 && Number.isInteger(last) && last >= 0)
-      row.nextAttackTick += (interval - (row.nextAttackTick - last) % interval) % interval;
+    const ai = this.ctx.registry?.get('tacticalAI');
+    row.nextAttackTick = ai?.nextDecisionTick?.(e.id, row.nextAttackTick) ?? row.nextAttackTick;
   }
   if (phase === 'retreat') {
     this._milestone(row, 'empty'); setEntityDoctrine(e, { activity: { kind: 'flee', startedTick: this.state.tick }, roe: 'hold_fire' });
@@ -238,6 +237,10 @@ _phase(e, row, phase) {
   // Extinguishing the bluff ends it, but still earns the complete real iris warning.
   if (row.phase === 'false_charge' && (age >= C.chargeTicks || !this._find(row.key, row.falseLampId)))
     return this._phase(e, row, 'true_charge');
+  if (row.phase === 'true_charge' && this.state.tick + 1 === row.nextAttackTick) {
+    // This owner follows the helm. Request the next step in case distance throttling may have changed since the warning was issued.
+    this.ctx.registry?.get('tacticalAI')?.requestThink?.(e.id);
+  }
   if (row.phase === 'true_charge' && this.state.tick > row.nextAttackTick) return this._phase(e, row, 'reload');
   if (row.phase === 'reload' && age >= C.reloadTicks) return this._phase(e, row, 'reposition');
   if (row.phase === 'reposition' && age >= C.repositionTicks) {

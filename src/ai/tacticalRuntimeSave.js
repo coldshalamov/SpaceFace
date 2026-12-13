@@ -2,7 +2,7 @@
 // never cross this boundary. The owning system rebuilds those against the restored GameState.
 import { occupantGenerationOf } from '../core/entity.js';
 import { stableId } from './contracts.js';
-import { boundFighterRows, captureFighterRows, restoredFighterRows } from './core/save.js';
+import { boundFighterRows, captureFighterRows, restoredFighterRows, restoreHeldOrders } from './core/save.js';
 
 const VERSION = 2;
 const MAX_ACTORS = 256;
@@ -16,7 +16,7 @@ const COMPONENTS = Object.freeze({
   maneuver: ['byEntity'],
   combatDoctrine: ['byEntity'],
 });
-const STACK_FIELDS = ['memberCursor', 'lastTick', 'lastResult', 'lastDecisionByEntity', 'entitySquad'];
+const HELD_FIELDS = ['memberCursor', 'lastTick', 'lastResult', 'lastDecisionByEntity', 'entitySquad'];
 const FRAME_FIELDS = ['frames', 'byEntity', 'lastTick'];
 const COHORT_FIELDS = ['cohorts', 'byEntity', 'lastTick'];
 const CADENCE_FIELDS = ['lastDecisionTick', 'lastOwnershipRefreshTick', 'lastManeuverRequests', 'bodyLaunches'];
@@ -45,22 +45,26 @@ function pruneSourceIdentities(runtime, invalid, bindings) {
       || (record.custodyTargetId != null && !bindings.has(record.custodyTargetId))) stale.add(id);
   }
   for (const [id, row] of runtime.memory) {
-    if (invalid.has(id) || [...row.contacts.values()].some((contact) =>
+    if (invalid.has(id) || row.self?.occupantGeneration != null
+      && row.self.occupantGeneration !== bindings.get(id)?.savedGeneration
+      || [...row.contacts.values()].some((contact) =>
       [contact.id, contact.targetId, contact.ownerId].some((target) => invalid.has(target)))) stale.add(id);
   }
-  for (const decision of [...runtime.stack.lastDecisionByEntity.values(), ...runtime.stack.lastResult.decisions]) {
-    if (invalid.has(decision.entityId) || referencesInvalidTarget(decision, invalid)) stale.add(decision.entityId);
+  for (const decision of [...runtime.held.lastDecisionByEntity.values(), ...runtime.held.lastResult.decisions]) {
+    if (invalid.has(decision.entityId) || referencesInvalidTarget(decision, invalid)
+      || [decision.action?.targetId, decision.combatDoctrine?.targetId, decision.directive?.objective?.targetId]
+        .some(id => id != null && !bindings.has(id))) stale.add(decision.entityId);
   }
   runtime.memory = runtime.memory.filter(([id]) => !stale.has(id));
   runtime.perceptionTicks = runtime.perceptionTicks.filter(([id]) => !stale.has(id));
-  runtime.stack.lastResult.decisions = runtime.stack.lastResult.decisions.filter((row) => !stale.has(row.entityId));
-  for (const key of ['lastDecisionByEntity', 'entitySquad']) for (const id of stale) runtime.stack[key].delete(id);
+  runtime.held.lastResult.decisions = runtime.held.lastResult.decisions.filter((row) => !stale.has(row.entityId));
+  for (const key of ['lastDecisionByEntity', 'entitySquad']) for (const id of stale) runtime.held[key].delete(id);
   for (const key of ['executor', 'maneuver', 'combatDoctrine']) for (const id of stale) runtime.components[key].byEntity.delete(id);
   // Earlier v1/v2 saves carried a derived signature per valid squad. Its
   // absence marked an invalidated order. Never compare its embedded old ids
   // to the new physical bindings. Current saves keep only commander rows.
-  const legacy = runtime.stack.squadSignatures;
-  delete runtime.stack.squadSignatures;
+  const legacy = runtime.held.squadSignatures;
+  delete runtime.held.squadSignatures;
   for (const [id, row] of runtime.components.commander.squads) {
     if ((legacy instanceof Map && !legacy.has(id)) || !row.members.length
         || row.members.some(member => stale.has(member.id) || invalid.has(member.id))) {
@@ -201,9 +205,9 @@ function validClock(value, tick) {
   return value === -Infinity || Number.isInteger(value) && value >= 0 && value <= tick;
 }
 
-export function captureTacticalRuntime(stack, state, cadence, brain = null, pending = null) {
-  if (!stack) return null;
-  const actors = [...stack.memory.byEntity];
+export function captureTacticalRuntime(brain, state, cadence, pending = null) {
+  if (!brain?.lastResult) return null;
+  const actors = [...brain.memory.byEntity];
   if (actors.length > MAX_ACTORS) return null;
   let maxContacts = 0;
   try {
@@ -217,16 +221,17 @@ export function captureTacticalRuntime(stack, state, cadence, brain = null, pend
     const runtime = {
       fighters,
       cadence: pick(cadence, CADENCE_FIELDS),
-      stack: pick(stack, STACK_FIELDS),
-      director: stack.director.state,
+      // Keep the v1/v2 wire key. Held decisions are now on the same brain as fighter rows.
+      stack: pick(brain, HELD_FIELDS),
+      director: brain.director.state,
       memory,
-      perceptionTicks: [...stack.perceptionCache].map(([id, row]) => [id, row.tick]),
-      components: Object.fromEntries(Object.entries(COMPONENTS).map(([key, fields]) => [key, pick(stack[key], fields)])),
-      frames: stack.maneuver.squadFrames ? pick(stack.maneuver.squadFrames, FRAME_FIELDS) : null,
-      cohorts: stack.fodderCohorts ? pick(stack.fodderCohorts, COHORT_FIELDS) : null,
+      perceptionTicks: [...brain.perceptionCache].map(([id, row]) => [id, row.tick]),
+      components: Object.fromEntries(Object.entries(COMPONENTS).map(([key, fields]) => [key, pick(brain[key], fields)])),
+      frames: brain.maneuver.squadFrames ? pick(brain.maneuver.squadFrames, FRAME_FIELDS) : null,
+      cohorts: brain.fodderCohorts ? pick(brain.fodderCohorts, COHORT_FIELDS) : null,
     };
     const payload = {
-      version: VERSION, tick: state.tick, seed: stack.seed,
+      version: VERSION, tick: state.tick, seed: brain.seed,
       bindings: [...state.entities.values()].filter((entity) => entity.alive !== false)
         .map((entity) => ({ id: entity.id, generation: occupantGenerationOf(entity), type: entity.type })),
       actors: actors.length, maxContacts, data: encode(runtime),
@@ -235,47 +240,15 @@ export function captureTacticalRuntime(stack, state, cadence, brain = null, pend
   } catch { return null; }
 }
 
-// The three planners hold their outputs between staggered turns. Recover those turns from
-// the v1 records instead of advancing a formation or drawing a new plan on the first cold tick.
-function restoreHeldOrders(stack, state) {
-  const { director, telemetry, squads, decisions } = stack.lastResult;
-  const published = (tick) => Number.isInteger(tick) && tick >= 0 && tick <= stack.lastTick;
-  if (published(director?.tick) && telemetry) {
-    stack.lastDirectorTick = director.tick;
-    stack.lastDirectorResult = director;
-    stack.lastTelemetry = telemetry;
-  }
-  const mindTick = state.enemyMind?.lastTick;
-  if (stack.enemyMind && published(mindTick)) {
-    stack.lastMindTick = mindTick;
-    stack.lastMindPlans = new Map();
-    for (const { entityId, enemyMind } of decisions) {
-      if (enemyMind?.tick === mindTick) stack.lastMindPlans.set(entityId, enemyMind);
-    }
-  }
-  // Only the commander's directives have passed the saved-life filter. A missing member or
-  // target must trigger a fresh order, even if the published result still mentions that id.
-  for (const { squadId, tick } of squads || []) {
-    const squad = stack.commander.squads.get(squadId);
-    if (!published(tick) || !squad
-      || !(squad.lastDirectives instanceof Map) || squad.lastDirectives.size !== squad.members.length) continue;
-    stack.lastSquadResults.set(squadId, {
-      squadId, tick, tactic: squad.currentTactic, callsign: squad.callsign,
-      focusTargetId: squad.focusTargetId, directives: squad.lastDirectives,
-    });
-    // A squad admitted mid-interval can have a later tick than the shared turn.
-    if (stack.lastCommanderTick === -Infinity || tick < stack.lastCommanderTick) stack.lastCommanderTick = tick;
-  }
-}
-
-export function restoreTacticalRuntime(stack, state, payload, restoreBindings = []) {
-  if (!payload || (payload.version !== VERSION && payload.version !== 1) || payload.tick !== state.tick || payload.seed !== stack.seed
+export function restoreTacticalRuntime(brain, state, payload, restoreBindings = []) {
+  if (!payload || (payload.version !== VERSION && payload.version !== 1) || payload.tick !== state.tick || payload.seed !== brain.seed
     || !Array.isArray(payload.bindings) || payload.bindings.length > MAX_ITEMS
     || !Number.isInteger(payload.actors) || payload.actors < 0 || payload.actors > MAX_ACTORS
     || !Number.isInteger(payload.maxContacts) || payload.maxContacts < 0 || payload.maxContacts > MAX_CONTACTS) return null;
   try {
     if (JSON.stringify(payload).length > MAX_BYTES) return null;
-    let runtime = decode(payload.data);
+    const { stack: held, ...data } = decode(payload.data);
+    let runtime = { ...data, held };
     if (!Array.isArray(runtime.memory) || runtime.memory.length !== payload.actors
       || !Array.isArray(runtime.perceptionTicks)) return null;
     const invalid = new Set();
@@ -303,7 +276,7 @@ export function restoreTacticalRuntime(stack, state, payload, restoreBindings = 
       else bindings.set(binding.id, { id, generation, savedGeneration: binding.generation });
     }
     for (const [id] of runtime.memory) if (!bindings.has(id)) invalid.add(id);
-    for (const decision of runtime.stack.lastResult?.decisions || []) {
+    for (const decision of [...runtime.held.lastDecisionByEntity.values(), ...runtime.held.lastResult.decisions]) {
       if (!bindings.has(decision.entityId)) invalid.add(decision.entityId);
     }
     if (payload.version === 1) runtime.fighters = null;
@@ -319,47 +292,47 @@ export function restoreTacticalRuntime(stack, state, payload, restoreBindings = 
     runtime.components.commander.acceptedLeaderGeneration = new Map([...accepted].map(([squad, leaders]) =>
       [squad, new Map([...leaders].map(([id, generation]) =>
         [bindings.get(id)?.id ?? id, bindings.get(id)?.generation ?? generation]))]));
-    apply(stack, runtime.stack, STACK_FIELDS);
-    if (!Number.isInteger(stack.lastTick) || stack.lastTick < 0 || stack.lastTick > state.tick
-      || !Number.isInteger(stack.memberCursor) || stack.memberCursor < 0
-      || !Array.isArray(stack.lastResult?.decisions) || stack.lastResult.decisions.length > MAX_ACTORS) return null;
+    apply(brain, runtime.held, HELD_FIELDS);
+    if (!Number.isInteger(brain.lastTick) || brain.lastTick < 0 || brain.lastTick > state.tick
+      || !Number.isInteger(brain.memberCursor) || brain.memberCursor < 0
+      || !Array.isArray(brain.lastResult?.decisions) || brain.lastResult.decisions.length > MAX_ACTORS) return null;
     if (!runtime.director || typeof runtime.director !== 'object') return null;
-    for (const [key, initial] of Object.entries(stack.director.state)) {
+    for (const [key, initial] of Object.entries(brain.director.state)) {
       const value = runtime.director[key];
       if (typeof initial === 'number' ? !Number.isFinite(value)
         : initial == null ? value != null && !Number.isFinite(value) : typeof value !== typeof initial) return null;
     }
-    stack.director.state = runtime.director;
-    for (const [key, fields] of Object.entries(COMPONENTS)) apply(stack[key], runtime.components[key], fields);
-    const squads = stack.commander.squads;
-    stack.commander.squads = new Map();
+    brain.director.state = runtime.director;
+    for (const [key, fields] of Object.entries(COMPONENTS)) apply(brain[key], runtime.components[key], fields);
+    const squads = brain.commander.squads;
+    brain.commander.squads = new Map();
     for (const [id, row] of squads) {
-      stack.commander.registerSquad(row, false);
-      Object.assign(stack.commander.squads.get(id), row);
+      brain.commander.registerSquad(row, false);
+      Object.assign(brain.commander.squads.get(id), row);
     }
-    stack.memory.byEntity.clear();
+    brain.memory.byEntity.clear();
     for (const [id, row] of runtime.memory) {
       if (!(row.contacts instanceof Map) || row.contacts.size > MAX_CONTACTS || !Array.isArray(row.events)
         || row.events.length > MAX_CONTACTS || !Number.isInteger(row.tick) || row.tick < 0 || row.tick > state.tick
         || row.self?.id !== id || !Number.isInteger(row.revision) || row.revision < 0) return null;
-      stack.memory.byEntity.set(id, { ...row, snapshotContacts: [],
+      brain.memory.byEntity.set(id, { ...row, snapshotContacts: [],
         snapshot: { tick: row.tick, self: row.self, contacts: [], events: [], revision: row.revision } });
-      const memory = stack.memory.byEntity.get(id);
+      const memory = brain.memory.byEntity.get(id);
       memory.contacts = new Map([...row.contacts.values()].map((contact) => [`${contact.kind}|${stableId(contact.id)}`, contact]));
     }
-    stack.perceptionCache.clear();
+    brain.perceptionCache.clear();
     for (const [id, tick] of runtime.perceptionTicks) {
-      if (!stack.memory.byEntity.has(id) || !Number.isInteger(tick) || tick > state.tick) return null;
-      stack.perceptionCache.set(id, stack.memory.snapshot(id, tick));
+      if (!brain.memory.byEntity.has(id) || !Number.isInteger(tick) || tick > state.tick) return null;
+      brain.perceptionCache.set(id, brain.memory.snapshot(id, tick));
     }
-    if (runtime.frames && stack.maneuver.squadFrames) apply(stack.maneuver.squadFrames, runtime.frames, FRAME_FIELDS);
-    if (runtime.cohorts && stack.fodderCohorts) apply(stack.fodderCohorts, runtime.cohorts, COHORT_FIELDS);
+    if (runtime.frames && brain.maneuver.squadFrames) apply(brain.maneuver.squadFrames, runtime.frames, FRAME_FIELDS);
+    if (runtime.cohorts && brain.fodderCohorts) apply(brain.fodderCohorts, runtime.cohorts, COHORT_FIELDS);
     if (!runtime.cadence || !Array.isArray(runtime.cadence.lastManeuverRequests)
       || !(runtime.cadence.bodyLaunches instanceof Map)
       || !validClock(runtime.cadence.lastDecisionTick, state.tick)
       || !validClock(runtime.cadence.lastOwnershipRefreshTick, state.tick)) return null;
-    restoreHeldOrders(stack, state);
-    runtime.cadence.fighters = restoredFighterRows(runtime.fighters, state, stack.combatDoctrine.byEntity);
+    restoreHeldOrders(brain, state);
+    runtime.cadence.fighters = restoredFighterRows(runtime.fighters, state, brain.combatDoctrine.byEntity);
     return runtime.cadence;
   } catch { return null; }
 }

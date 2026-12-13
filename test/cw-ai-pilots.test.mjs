@@ -412,7 +412,7 @@ test('CW-AI 9 — a hurt fighter announces the pressure break exactly once', () 
     state.tick = tick;
     state.simTime = tick / 60;
     tacticalAI.update(1 / 60, state);
-    const decision = tacticalAI.stack.lastResult?.decisions?.find((entry) => entry.entityId === 2);
+    const decision = tacticalAI.brain.lastResult?.decisions?.find((entry) => entry.entityId === 2);
     if (decision?.combatDoctrine?.outcome === 'pressure_break') pressureBreaks++;
   }
   assert.ok(pressureBreaks >= 1, 'the doctrine decided to break');

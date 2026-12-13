@@ -150,7 +150,7 @@ test('recycled tactical AI ids do not inherit the prior actor decision or fire r
   }];
 
   sim.step();
-  const firstDecision = tactical.stack.lastResult.decisions[0];
+  const firstDecision = tactical.brain.lastResult.decisions[0];
   assert.equal(firstDecision.action.actionId, 'action_burst');
   assert.equal(firstDecision.action.targetId, target.id);
   assert.equal(firstDecision.maneuver.kind, 'orbit');
@@ -185,14 +185,14 @@ test('recycled tactical AI ids do not inherit the prior actor decision or fire r
   const maneuversBeforeReplacementTick = maneuvers.length;
   sim.step();
   const replacementManeuvers = maneuvers.slice(maneuversBeforeReplacementTick);
-  const replacementAI = tactical.stack.inspect({ entityId: actorB.id });
+  const replacementAI = tactical.brain.inspect({ entityId: actorB.id });
 
   // Spawn is an immediate turn even between scheduled squad turns. With no contact B
   // holds, and A's old observed target must not survive in the commander's plan.
   assert.deepEqual(sensorCalls.at(-1), { entityId: actorB.id, tick: state.tick, contactCount: 0 });
   assert.equal(replacementAI.perception.tick, state.tick);
   assert.deepEqual(replacementAI.perception.contacts, [], 'B must not inherit A\'s perceived target');
-  const fresh = tactical.stack.lastResult;
+  const fresh = tactical.brain.lastResult;
   assert.equal(fresh.squads[0].focusTargetId, null);
   assert.equal(fresh.decisions[0].directive.objective.targetId, null);
   assert.equal(replacementAI.behavior.status, 'idle');
@@ -380,14 +380,14 @@ test('a deferred destroy receipt cannot invalidate a same-tick replacement decis
   assert.equal(actorB.id, actorA.id);
   assert.notStrictEqual(actorB, actorA);
   assert.strictEqual(state.entities.get(actorB.id), actorB);
-  const freshReplacementAI = tactical.stack.inspect({ entityId: actorB.id });
+  const freshReplacementAI = tactical.brain.inspect({ entityId: actorB.id });
   assert.equal(freshReplacementAI.perception.self.id, actorB.id,
     'the late A destroy receipt must not erase B\'s fresh perception');
   assert.equal(freshReplacementAI.perception.self.pos.x, 40);
   assert.equal(freshReplacementAI.behavior.actionId, null,
     'B must have a fresh idle behavior state, not A\'s action state');
   assert.ok(freshReplacementAI.maneuver, 'B must retain the fresh maneuver runtime after flush');
-  assert.equal(tactical.stack.lastResult.tick, 3, 'B must own the fresh decision after replacement');
+  assert.equal(tactical.brain.lastResult.tick, 3, 'B must own the fresh decision after replacement');
 
   const maneuversBeforeNextTick = maneuvers.length;
   sim.step();

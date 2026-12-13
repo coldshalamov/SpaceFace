@@ -75,8 +75,8 @@ test('cold committed warning uses the restored record and emits once after repea
     step(warm, 0); step(warm, 1);
     assert.equal(warm.cues().length, 0, 'the actual fire hold suppresses the initial cue');
     cold = coldFrom(warm);
-    const record = cold.tactical.stack.combatDoctrine.byEntity.get(2);
-    const decision = cold.tactical.stack.lastResult.decisions.find(row => row.entityId === 2);
+    const record = cold.tactical.brain.combatDoctrine.byEntity.get(2);
+    const decision = cold.tactical.brain.lastResult.decisions.find(row => row.entityId === 2);
     assert.notEqual(record.telegraph, decision.combatDoctrine.telegraph,
       'JSON restores value copies, so cached-decision pointer identity is insufficient');
     step(warm, 2); step(cold, 2);
@@ -104,15 +104,15 @@ test('a noncommitted doctrine and a completed announce do not invent a cold warn
     try {
       step(warm, 0); step(warm, 1);
       if (kind === 'expired') {
-        const cue = warm.tactical.stack.combatDoctrine.byEntity.get(2).telegraph;
+        const cue = warm.tactical.brain.combatDoctrine.byEntity.get(2).telegraph;
         const end = cue.startedTick + cue.durationTicks;
         for (let tick = 2; tick < end; tick++) step(warm, tick);
-        assert.equal(warm.tactical.stack.combatDoctrine.byEntity.get(2).telegraph, cue);
+        assert.equal(warm.tactical.brain.combatDoctrine.byEntity.get(2).telegraph, cue);
         warm.state.entities.get(2).data.ai.arrivalHoldUntil = 0;
         step(warm, end);
         assert.equal(warm.cues().length, 0, 'even an off-slot pilot must lose the warning on its exact end tick');
       }
-      const snapshot = warm.tactical.stack.lastResult.decisions.find(row => row.entityId === 2)?.combatDoctrine;
+      const snapshot = warm.tactical.brain.lastResult.decisions.find(row => row.entityId === 2)?.combatDoctrine;
       assert.ok(snapshot);
       if (kind === 'noncommitted') assert.equal(snapshot.aimCommit, null);
       else assert.ok(!snapshot.telegraph || snapshot.telegraph.startedTick + snapshot.telegraph.durationTicks <= warm.state.tick);
@@ -130,7 +130,7 @@ test('a rejected source or target life cannot rearm its cached announce', () => 
     try {
       step(warm, 0); step(warm, 1);
       cold = coldFrom(warm, { wrongLifeId, visible: false });
-      assert.equal(cold.tactical.stack.combatDoctrine.byEntity.has(2), false,
+      assert.equal(cold.tactical.brain.combatDoctrine.byEntity.has(2), false,
         'the canonical binding reader rejects the stale relation before restore can rearm it');
       cold.state.entities.get(2).data.ai.arrivalHoldUntil = 0; step(cold, 2);
       assert.equal(cold.cues().length, 0, 'no warning can revive the rejected cached life');

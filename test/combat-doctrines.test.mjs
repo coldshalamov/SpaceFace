@@ -850,7 +850,7 @@ for (const ship of ambush.ships) {
   });
   tactical.init({ state, bus: null, helpers: {} });
   tactical.update(1 / 60, state);
-  let doctrineDecision = tactical.stack.lastResult.decisions.find((entry) => entry.entityId === 2);
+  let doctrineDecision = tactical.brain.lastResult.decisions.find((entry) => entry.entityId === 2);
   assert.equal(doctrineDecision.directive.objective.kind, 'focus',
     'doctrine fixture actor must own a current squad attack allocation');
   assert.equal(doctrineDecision.combatDoctrine.phase, 'engine_flare',
@@ -860,7 +860,7 @@ for (const ship of ambush.ships) {
     state.tick = tick;
     tactical.update(1 / 60, state);
   }
-  doctrineDecision = tactical.stack.lastResult.decisions.find((entry) => entry.entityId === 2);
+  doctrineDecision = tactical.brain.lastResult.decisions.find((entry) => entry.entityId === 2);
   assert(sensorCalls.includes('2:2'), 'doctrine member receives a fresh frame in its deterministic stagger slot');
   assert.equal(sensorCalls.includes('3:3'), false,
     'ordinary non-doctrine members retain one-member-per-tick production batching');
@@ -881,7 +881,7 @@ for (const ship of ambush.ships) {
     state.tick = tick;
     tactical.update(1 / 60, state);
   }
-  doctrineDecision = tactical.stack.lastResult.decisions.find((entry) => entry.entityId === 2);
+  doctrineDecision = tactical.brain.lastResult.decisions.find((entry) => entry.entityId === 2);
   assert.equal(doctrineDecision.combatDoctrine.targetId, null);
   assert.equal(doctrineDecision.action.actionId, null,
     'losing current visibility hard-stops an in-flight doctrine attack despite default min-commit');

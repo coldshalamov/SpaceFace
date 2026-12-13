@@ -3,16 +3,16 @@ import { AI_CONTRACT_VERSION } from './contracts.js';
 /** Transport-neutral agent endpoint. SG-07 may mount handle() behind JSON-RPC/CLI without letting
  * tooling reach authoritative state directly. */
 export class AIInspectionEndpoint {
-  constructor(stack) {
-    if (!stack || typeof stack.inspect !== 'function') throw new TypeError('AIInspectionEndpoint requires a TacticalAIStack');
-    this.stack = stack;
+  constructor(brain) {
+    if (!brain || typeof brain.inspect !== 'function') throw new TypeError('AIInspectionEndpoint requires an AI brain');
+    this.brain = brain;
   }
 
   handle(request = {}) {
     const method = request.method || 'ai.inspect';
     const params = request.params || {};
-    if (method === 'ai.inspect') return response(method, this.stack.inspect(params));
-    if (method === 'ai.trace') return response(method, this.stack.trace.query(params));
+    if (method === 'ai.inspect') return response(method, this.brain.inspect(params));
+    if (method === 'ai.trace') return response(method, this.brain.trace.query(params));
     if (method === 'ai.contract') {
       return response(method, Object.freeze({
         version: AI_CONTRACT_VERSION,

@@ -83,7 +83,7 @@ function runSchedule({ interval, ticks = 72, farX = null }) {
     state.tick = tick;
     tactical.update(1 / 60, state);
   }
-  assert.equal(tactical.stack.thinkPeriodTicks, interval, 'the system interval and the stack period agree');
+  assert.equal(tactical.brain.thinkPeriodTicks, interval, 'the system interval and the stack period agree');
   return { refreshTicks, requests, hulls: hulls.length };
 }
 

@@ -68,14 +68,14 @@ import {
 } from '../data/combatDefs.js';
 import { ENEMY_TYPES, isEliteCombatant } from '../data/enemies.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { CombatDoctrineId, CombatDoctrineRuntime, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
 import { stepEgressExits } from '../ai/egressExit.js';
 import { setThrusterHealth, isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { isTumbling } from '../combat/tumbleStatus.js';
 import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
 import { driveCounterplay, isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
-import { AICoreBrain, FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
+import { FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses, bindAdventureSensesHostility } from '../ai/adventureSenses.js';
 bindAdventureSensesHostility(isHostileForAI);
@@ -89,7 +89,7 @@ const INCOMING_MASS_CUE_TICKS = 24;
 const massWarnings = new WeakMap();
 const INCOMING_MASS_MIN_SPEED_SQ = MOVING_BODY_MIN_SPEED * MOVING_BODY_MIN_SPEED;
 
-/** Runs even while the NPC think stack is quiet: a thrown body can still reach the player. */
+/** Runs even while the NPC think brain is quiet: a thrown body can still reach the player. */
 export function emitIncomingMassCue(state, bus) {
   const player = state.entities?.get(state.playerId);
   if (state.mode !== 'flight' || !player?.pos || player.alive === false || !bus?.emit) {
@@ -368,11 +368,7 @@ export function createTacticalAISystem({
   actionPortFactory = coreActionPort,
 } = {}) {
   const runtime = config.runtime && typeof config.runtime === 'object' ? config.runtime : {};
-  // The production stack replays its last physical maneuver on skipped decision ticks, while its
-  // per-member perception batches already spread work over three ticks. Running the full squad /
-  // doctrine / selector stack at 30 Hz therefore preserves 60 Hz thruster authority and halves the
-  // heaviest fixed-step decision cost. Injected-port fixtures retain their historical every-tick
-  // cadence unless they explicitly opt into another interval.
+  // The live helm runs every step. Decisions are staggered by hull.
   const productionPortDefaults = sensors == null && roster == null && maneuver == null;
   const defaultRuntime = ('memberBatchSize' in runtime || 'memberBatchTargetTicks' in runtime || 'memberBatchSpreadTicks' in runtime)
     ? {}
@@ -429,7 +425,7 @@ export function createTacticalAISystem({
     const live = ctxRef && ctxRef.state;
     return live ? foundryGateHold(live, entity, out, ctxRef.bus) : false;
   }
-  let stack = null;
+  let brain = null;
   // The run this system last served: that run's state.meta object. resetRunState (newGameBoot.js)
   // gives every replacement run a fresh meta, so identity — not tick order, and not whether the
   // game:new / game:started resets have arrived yet — says whether a tick belongs to the run whose
@@ -458,21 +454,18 @@ export function createTacticalAISystem({
     // A v1 save can have this same pilot in a squad that has since moved onto pack rows.
     // Drop its old squad bindings before the row advances, retaining only a verified phase.
     if (firstRole) {
-      if (!stack?.entitySquad.has(entity.id)) return;
+      if (!brain?.entitySquad.has(entity.id)) return;
       const same = lastDecisionEntityRefs.get(entity.id) === entity
-        && stack.combatDoctrine.byEntity.get(entity.id)?.doctrineId === firstRole.doctrineId;
-      stack.forgetEntity(entity.id, same);
+        && brain.combatDoctrine.byEntity.get(entity.id)?.doctrineId === firstRole.doctrineId;
+      brain.forgetEntity(entity.id, same);
       lastDecisionEntityRefs.delete(entity.id);
       return;
     }
-    if (pack) pack.release(entity, ctxRef.state);
+    brain?.release(entity, ctxRef.state);
     invalidateEntity(entity.id);
     bodyLaunchRt.delete(entity.id);
     lastDecisionEntityRefs.delete(entity.id);
   }
-  // The AI core (src/ai/core/brain.js): one shared pass for every ordinary Swarm ship.
-  // Production only — injected-port fixtures keep their historical stack-only behavior.
-  let pack = null;
   const packCtx = {
     bus: null, levelRoute, levelHold, publishDoctrine, shapeCapitalMotion, refreshFire: effects.fire, sensors: null, doctrines: null, restoredFighters: null,
     isLineDart: e => ctxRef?.registry?.get?.('impulseCharges')?.isLineDart?.(e),
@@ -480,22 +473,16 @@ export function createTacticalAISystem({
 
   // One cue ledger and one fire gate for row and squad decisions. Losing
   // sight, cover or a generation cancels the same painted lane in either case.
-  function publishDoctrine(decision, entity, state, tick, liveStack) {
-    const doctrine = effects.publish(decision, entity, state, tick, liveStack ?? stack, ctxRef);
+  function publishDoctrine(decision, entity, state, tick, brainOwner) {
+    const doctrine = effects.publish(decision, entity, state, tick, brainOwner ?? brain, ctxRef);
     // Scripted squads carry arbitrary tools. Only the Jackal carries one on a motor row.
-    if (liveStack || doctrine?.doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
+    if (brainOwner || doctrine?.doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) {
       applySpecialistTools(entity, state, doctrine, tick, ctxRef);
     }
   }
 
-  // The pack and scripted squads share one store for the life of this run. Admitting a pack
-  // hull never constructs the squad planner just to get at its doctrine records.
-  function doctrineRows(state) {
-    return packCtx.doctrines ??= new CombatDoctrineRuntime({ seed: seed ?? state?.meta?.seed ?? 1 });
-  }
-
-  function ensureStack(state) {
-    if (stack) return stack;
+  function ensureBrain(state) {
+    if (brain) return brain;
     if (!ctxRef) throw new Error('tacticalAI used before init');
     const helpers = ctxRef.helpers || (ctxRef.helpers = {});
     const baseManeuver = maneuver || helpers.aiManeuver;
@@ -509,7 +496,7 @@ export function createTacticalAISystem({
     };
     // Injected-port fixtures keep their legacy behavior unless explicitly enabled. Production
     // opts in; config.enemyMind.enabled=false is an exact no-RNG-draw rollback switch.
-    // The stack's far rule (hulls beyond 1200 WU of the pilot decide at 5 Hz) reads the pilot's
+    // The brain's far rule (hulls beyond 1200 WU of the pilot decide at 5 Hz) reads the pilot's
     // position through this port.
     ports.farOrigin = () => {
       const live = ctxRef && ctxRef.state;
@@ -522,18 +509,19 @@ export function createTacticalAISystem({
       emit: (event, payload) => ctxRef && ctxRef.bus && ctxRef.bus.emit(event, payload),
       config: mindConfig,
     });
-    stack = new TacticalAIStack({
+    brain = new TacticalAIStack({
       seed: seed ?? state?.meta?.seed ?? 1,
-      combatDoctrine: doctrineRows(state),
       ports,
       config: runtimeConfig,
       shapeBehavior: (behavior, entityId) => shapeIntroDartApproach(
         palletJackDecision(behavior, state, entityId), state, entityId,
       ),
     });
-    bindHullResolver(stack);
-    inspection = new AIInspectionEndpoint(stack);
-    return stack;
+    bindHullResolver(brain);
+    if (productionPortDefaults) helpers.aiCore = brain;
+    packCtx.doctrines = brain.combatDoctrine;
+    inspection = new AIInspectionEndpoint(brain);
+    return brain;
   }
 
   const capitalLegPoint = { x: 0, z: 0, speed: Infinity };
@@ -560,16 +548,16 @@ export function createTacticalAISystem({
   }
 
   const hullHint = { hullId: null, flightClass: null };
-  function bindHullResolver(liveStack) {
-    if (!liveStack || !liveStack.maneuver) return;
-    if (!liveStack.fodderCohorts) {
-      liveStack.fodderCohorts = createFodderCohortDirector({ seed: liveStack.seed || 1 });
+  function bindHullResolver(brainOwner) {
+    if (!brainOwner || !brainOwner.maneuver) return;
+    if (!brainOwner.fodderCohorts) {
+      brainOwner.fodderCohorts = createFodderCohortDirector({ seed: brainOwner.seed || 1 });
     }
-    const frames = liveStack.maneuver.squadFrames;
+    const frames = brainOwner.maneuver.squadFrames;
     if (frames && typeof frames.attachCohorts === 'function') {
-      frames.attachCohorts(liveStack.fodderCohorts);
+      frames.attachCohorts(brainOwner.fodderCohorts);
     }
-    liveStack.maneuver.resolveHull = (entityId) => {
+    brainOwner.maneuver.resolveHull = (entityId) => {
       const state = ctxRef && ctxRef.state;
       const entities = state && state.entities;
       const entity = entities && typeof entities.get === 'function' ? entities.get(entityId) : null;
@@ -582,8 +570,8 @@ export function createTacticalAISystem({
   }
 
   function handleInspection(request = {}) {
-    const liveStack = ensureStack(ctxRef && ctxRef.state);
-    if (!inspection || !liveStack) return Object.freeze({ version: 1, ok: false, error: { code: 'AI_NOT_INITIALIZED' } });
+    const brainOwner = ensureBrain(ctxRef && ctxRef.state);
+    if (!inspection || !brainOwner) return Object.freeze({ version: 1, ok: false, error: { code: 'AI_NOT_INITIALIZED' } });
     return inspection.handle(request);
   }
 
@@ -592,7 +580,8 @@ export function createTacticalAISystem({
     bodyLaunchRt.clear();
     ventPressRt.lastCallAt = -Infinity;
     effects.reset();
-    stack = null;
+    if (brain && ctxRef?.helpers?.aiCore === brain) delete ctxRef.helpers.aiCore;
+    brain = null;
     inspection = null;
     lastDecisionTick = -Infinity;
     lastOwnershipRefreshTick = -Infinity;
@@ -601,7 +590,6 @@ export function createTacticalAISystem({
     counterplayBindingVersion = -1;
     cast.reset();
     resetFlights(flights);
-    if (pack) pack.reset();
     packCtx.doctrines = null;
     packCtx.restoredFighters = null;
     resetFirstSessionAttackerOwnership(ctxRef && ctxRef.state);
@@ -613,14 +601,14 @@ export function createTacticalAISystem({
     if (ctxRef?.state) servedRunMeta = ctxRef.state.meta || null;
     if (!payload?.tacticalAI || !ctxRef?.state) return;
     const state = ctxRef.state;
-    const liveStack = ensureStack(state);
-    const saved = restoreTacticalRuntime(liveStack, state, payload.tacticalAI, payload.tacticalAIEntityBindings);
+    const brainOwner = ensureBrain(state);
+    const saved = restoreTacticalRuntime(brainOwner, state, payload.tacticalAI, payload.tacticalAIEntityBindings);
     if (!saved) { resetRuntime(); return; }
     lastDecisionTick = saved.lastDecisionTick;
     lastOwnershipRefreshTick = saved.lastOwnershipRefreshTick;
     packCtx.restoredFighters = saved.fighters;
     for (const [id, pilot] of saved.fighters) {
-      const order = liveStack.combatDoctrine.byEntity.get(id);
+      const order = brainOwner.combatDoctrine.byEntity.get(id);
       const cue = order?.telegraph;
       if (cue && order.targetId === pilot.targetId && Number.isFinite(order.aimCommitBearing)
         && order.aimCommitUntilTick > state.tick && cue.startedTick <= state.tick
@@ -628,14 +616,14 @@ export function createTacticalAISystem({
         effects.restoreCue(state.entities.get(id), cue);
       }
     }
-    for (const decision of liveStack.lastResult?.decisions || []) {
+    for (const decision of brainOwner.lastResult?.decisions || []) {
       const entity = state.entities.get(decision.entityId);
       if (entity) lastDecisionEntityRefs.set(entity.id, entity);
       // The DTO preserves cognition but cold presentation has no prior warning.
       // Re-owe only a still-live committed announce on the canonically rebound
       // bodies. Saved decisions are value copies: latch the doctrine owner's
       // actual telegraph object so the next decision can recognize its debt.
-      const record = liveStack.combatDoctrine?.byEntity.get(decision.entityId);
+      const record = brainOwner.combatDoctrine?.byEntity.get(decision.entityId);
       const doctrine = decision.combatDoctrine;
       const cue = record?.telegraph;
       const target = state.entities.get(record?.targetId);
@@ -657,7 +645,7 @@ export function createTacticalAISystem({
       const actor = state.entities.get(id);
       if (actor) bodyLaunchRt.set(id, { ...row, actor });
     }
-    refreshFirstSessionAttackerOwnership(state, liveStack.lastResult?.decisions || []);
+    refreshFirstSessionAttackerOwnership(state, brainOwner.lastResult?.decisions || []);
   }
 
   function detachLifecycleListeners() {
@@ -675,7 +663,7 @@ export function createTacticalAISystem({
 
   function invalidateEntity(entityId) {
     if (entityId == null) return;
-    if (stack && typeof stack.forgetEntity === 'function') stack.forgetEntity(entityId);
+    if (brain && typeof brain.forgetEntity === 'function') brain.forgetEntity(entityId);
   }
 
   function lifecycleEntityId(payload) {
@@ -779,7 +767,7 @@ export function createTacticalAISystem({
         // the victim's full think runs on the next tick instead of up to two ticks later.
         listenLifecycle(ctx.bus, 'projectile:hit', (payload) => {
           const targetId = payload && typeof payload === 'object' ? payload.targetId : null;
-          if (targetId != null && stack && typeof stack.requestThink === 'function') stack.requestThink(targetId);
+          if (targetId != null && brain && typeof brain.requestThink === 'function') brain.requestThink(targetId);
         });
         listenLifecycle(ctx.bus, 'weapons:vent', handleVentPress);
         // A cloaked player's shot or a collision on its hull reveals it (src/ai/playerAwareness.js).
@@ -794,17 +782,17 @@ export function createTacticalAISystem({
     },
 
     serialize() {
-      if (!stack || !ctxRef?.state) return null;
-      return captureTacticalRuntime(stack, ctxRef.state, {
+      if (!brain || !ctxRef?.state) return null;
+      return captureTacticalRuntime(brain, ctxRef.state, {
         lastDecisionTick, lastOwnershipRefreshTick, lastManeuverRequests: [],
         bodyLaunches: new Map([...bodyLaunchRt].map(([id, { actor, ...row }]) => [id, row])),
-      }, pack, packCtx.restoredFighters);
+      }, packCtx.restoredFighters);
     },
 
     update(_dt, state) {
       // HITCH-HUNT-2: a tick from a different run never reaches the last run's runtime or memory.
       // On a loaded host the replacement run's opening step can run before its game:new /
-      // game:started resets arrive; the old stack then met tick 1 after tick 1885 ("AI tick must
+      // game:started resets arrive; the old brain then met tick 1 after tick 1885 ("AI tick must
       // advance monotonically") and the old Enemy Mind memory its clock ("Enemy Mind clock moved
       // backwards"), and the new run failed to start, dropping the player to the menu on Again.
       // Keyed to run identity, so a backwards tick inside the SAME run still throws.
@@ -842,7 +830,7 @@ export function createTacticalAISystem({
       // prune/tally refresh. A stale version still pays the full ensure below.
       if (!activityClassificationCurrent(state)) ensureActivityClassified(state);
       if (phOn) { ph.record('tacticalAI.classify', nowNs() - phT); phT = nowNs(); }
-      // Quiet latch: no non-player needs AI think → skip cohort stamp, squad/fodder steps, stack
+      // Quiet latch: no non-player needs AI think → skip cohort stamp, squad/fodder steps, brain
       // update, and maneuver replay. Probe think interest every tick (nextEventAtT / pins can flip
       // without membership). Injected-port fixtures keep every-tick cadence; production quiet
       // Ceres is the latch target. Different angle from held preStep-all-sleeping.
@@ -861,7 +849,7 @@ export function createTacticalAISystem({
       stepEgressExits(state, shipLikeList, ctxRef && ctxRef.bus);
       if (productionPortDefaults) {
         if (!anyNonPlayerNeedsAiThink(state, shipLikeList)) {
-          pack?.releaseAll(state);
+          brain?.releaseAll(state);
           if (!quietLatch) resetFlights(flights);
           bodyLaunchRt.clear();
           quietLatch = {
@@ -879,17 +867,11 @@ export function createTacticalAISystem({
         state.tacticalAiRuntime.quietLatched = false;
       }
       if (productionPortDefaults) {
-        if (!pack) {
-          pack = new AICoreBrain({ seed: (state && state.meta && state.meta.seed) || 1 });
-          if (ctxRef && ctxRef.helpers) ctxRef.helpers.aiCore = pack;
-        }
+        ensureBrain(state);
         packCtx.bus = ctxRef && ctxRef.bus;
         packCtx.sensors = ctxRef.helpers.aiSensors;
-        doctrineRows(state);
-        pack.step(state, packCtx, shipLikeList, Number.isInteger(state && state.tick) ? state.tick : 0, cast);
+        brain.step(state, packCtx, shipLikeList, Number.isInteger(state.tick) ? state.tick : 0, cast);
         packCtx.restoredFighters = null;
-      } else if (pack) {
-        pack.releaseAll();
       }
       if (phOn) { ph.record('tacticalAI.pack', nowNs() - phT); phT = nowNs(); }
       // The pack owner has already partitioned the cast. Its actors never take
@@ -900,15 +882,14 @@ export function createTacticalAISystem({
       stampManeuverIdentities(state, stackShips);
       restoreShovePanics(state, shipLikeList);
       stepVentPressRestores(state, shipLikeList);
-      const liveStack = ensureStack(state);
-      bindHullResolver(liveStack);
-      const tick = Number.isInteger(state && state.tick) ? state.tick : liveStack.lastTick + 1;
+      const brainOwner = ensureBrain(state);
+      const tick = Number.isInteger(state && state.tick) ? state.tick : brainOwner.lastTick + 1;
       const dt = Number.isFinite(_dt) && _dt > 0 ? _dt : 1 / 60;
-      assignAutoSquadRecipes(state, cast.formationShips, liveStack.seed, flights);
-      stepSquadFrames(liveStack, state, tick, dt, flights.squads.groups);
-      stepFodderCohorts(liveStack, state, tick, dt, flights.cohorts.groups);
+      assignAutoSquadRecipes(state, cast.formationShips, brainOwner.seed, flights);
+      stepSquadFrames(brainOwner, state, tick, dt, flights.squads.groups);
+      stepFodderCohorts(brainOwner, state, tick, dt, flights.cohorts.groups);
       if (phOn) { ph.record('tacticalAI.squads', nowNs() - phT); phT = nowNs(); }
-      // The stack runs every fixed tick and each hull's full think lands on its own stagger
+      // The brain runs every fixed tick and each hull's full think lands on its own stagger
       // slot, so the ~10 ms all-hulls think spreads across the interval. A one-tick interval
       // never skips.
       const phasedThink = decisionIntervalTicks > 1;
@@ -924,14 +905,14 @@ export function createTacticalAISystem({
       const authoredForStack = pendingReinforcements > 0
         ? { ...authored, pendingReinforcements }
         : authored;
-      const result = liveStack.update(tick, authoredForStack);
+      const result = brainOwner.update(tick, authoredForStack);
       if (phOn) { ph.record('tacticalAI.think', nowNs() - phT); phT = nowNs(); }
       lastDecisionEntityRefs.clear();
-      // Under the phased schedule only the members in the stack's due set actually thought this
+      // Under the phased schedule only the members in the brain's due set actually thought this
       // tick — the rest replay their last decision — so the one-shot think verbs below (counter-
       // play, mines, field deploys, fresh choreography plans) run for the due set only, keeping
       // the same per-hull cadence the single think tick gave them.
-      const dueMembers = phasedThink ? liveStack.lastDueMembers : null;
+      const dueMembers = phasedThink ? brainOwner.lastDueMembers : null;
       if (tick - lastOwnershipRefreshTick >= OWNERSHIP_REFRESH_TICKS) {
         refreshFirstSessionAttackerOwnership(state, result.decisions || []);
         lastOwnershipRefreshTick = tick;
@@ -942,7 +923,7 @@ export function createTacticalAISystem({
       for (const sourceDecision of result.decisions || []) {
         const decision = kilnbackDecision(sourceDecision, state);
         const due = dueMembers == null || dueMembers.has(decision.entityId);
-        if (decision !== sourceDecision && decision.maneuver) liveStack.ports.maneuver.request(decision.maneuver);
+        if (decision !== sourceDecision && decision.maneuver) brainOwner.ports.maneuver.request(decision.maneuver);
         const entity = state && state.entities && decision && decision.entityId != null
           && typeof state.entities.get === 'function'
           ? state.entities.get(decision.entityId)
@@ -957,26 +938,26 @@ export function createTacticalAISystem({
           if (cast.excluded.has(entity)) continue;
           const intentDecision = palletJackDecision(decision, state);
           if (intentDecision !== decision && intentDecision.maneuver) {
-            liveStack.ports.maneuver.request(intentDecision.maneuver);
+            brainOwner.ports.maneuver.request(intentDecision.maneuver);
           }
           effects.fire(intentDecision, entity, state, tick, ctxRef?.bus);
           continue;
         }
-        publishDoctrine(decision, entity, state, tick, liveStack);
+        publishDoctrine(decision, entity, state, tick, brainOwner);
       }
-      driveChoreographyMembers(liveStack, state, tick, result.decisions, flights.squads.members, dueMembers);
-      driveCohortMembers(liveStack, state, tick, flights.cohorts.members);
-      applySquadTokenFireGate(liveStack, flights.squads.members);
+      driveChoreographyMembers(brainOwner, state, tick, result.decisions, flights.squads.members, dueMembers);
+      driveCohortMembers(brainOwner, state, tick, flights.cohorts.members);
+      applySquadTokenFireGate(brainOwner, flights.squads.members);
       // Runs after the mind veto and the Nemesis denial gate: those vetoes still close fire, and a
       // score-owned capital/wing must not double-fire its authored attacks through stock intent.
       applyCapitalBossFireGate(state, shipLikeList, clearAIFiringIntent);
-      stepHostileBodyLaunches(state, ctxRef.bus, bodyLaunchRt, liveStack.combatDoctrine, cast);
+      stepHostileBodyLaunches(state, ctxRef.bus, bodyLaunchRt, brainOwner.combatDoctrine, cast);
       if (phOn) ph.record('tacticalAI.apply', nowNs() - phT);
     },
 
     inspect(query = {}) {
-      if (!stack) return null;
-      return stack.inspect(query);
+      if (!brain) return null;
+      return brain.inspect(query);
     },
 
     handleAgentRequest(request = {}) {
@@ -984,8 +965,9 @@ export function createTacticalAISystem({
       return handleInspection(request);
     },
 
-    get stack() { return stack; },
-    get pack() { return pack; },
+    requestThink(id) { brain?.requestThink(id); },
+    nextDecisionTick(id, earliest) { return ensureBrain(ctxRef.state).nextDecisionTick(id, earliest); },
+    get brain() { return brain; },
     get decisionIntervalTicks() { return decisionIntervalTicks; },
   };
 }
@@ -1008,8 +990,8 @@ export function applyMindAwareFiringIntent(decision, state) {
   applyAIFiringIntent(decision, state);
 }
 
-export function revalidateCachedAIFiringIntents(liveStack, state, entityRefs = null, bus = null) {
-  const decisions = liveStack && liveStack.lastResult && liveStack.lastResult.decisions;
+export function revalidateCachedAIFiringIntents(brainOwner, state, entityRefs = null, bus = null) {
+  const decisions = brainOwner && brainOwner.lastResult && brainOwner.lastResult.decisions;
   if (!Array.isArray(decisions)) return 0;
   for (const decision of decisions) {
     const id = decision && decision.entityId;
@@ -1150,7 +1132,7 @@ export function applyShovePanicFireGate(entity, state) {
  * cones) is deliberately not duplicated here because it can release or deny either way.
  * Returns the holding gate's reason, or null when the painted lane is honestly armed.
  */
-export function committedLaneFireHeld(entity, decision, state, liveStack) {
+export function committedLaneFireHeld(entity, decision, state, brainOwner) {
   const data = entity && entity.data;
   if (!data) return null;
   const ai = data.ai;
@@ -1158,7 +1140,7 @@ export function committedLaneFireHeld(entity, decision, state, liveStack) {
     : (Number.isFinite(state && state.tick) ? state.tick / 60 : 0);
   const arrivalHoldUntil = Number(ai && ai.arrivalHoldUntil);
   if (Number.isFinite(arrivalHoldUntil) && now < arrivalHoldUntil) return 'arrival_hold';
-  const director = liveStack && liveStack.maneuver && liveStack.maneuver.squadFrames;
+  const director = brainOwner && brainOwner.maneuver && brainOwner.maneuver.squadFrames;
   if (director && recipeIdFromEntity(entity) && typeof director.planFor === 'function') {
     const plan = director.planFor(entity.id);
     if (plan && plan.fireAuthorized === false) return 'squad_token';
@@ -1288,8 +1270,8 @@ function defaultTraceConfig() {
     : { enabled: false };
 }
 
-function stepSquadFrames(liveStack, state, tick, dt, squads) {
-  const director = liveStack && liveStack.maneuver && liveStack.maneuver.squadFrames;
+function stepSquadFrames(brainOwner, state, tick, dt, squads) {
+  const director = brainOwner && brainOwner.maneuver && brainOwner.maneuver.squadFrames;
   if (!director || typeof director.stepAll !== 'function') return;
   // An empty final turn retires the last frame and its steering links.
   if (!squads.length && !director.activeSquadCount()) return;
@@ -1307,7 +1289,7 @@ export function markCheapCohortMembers(state, shipLikeList = indexedShipLikeScan
     const ai = entity.data && entity.data.ai;
     if (!ai) continue;
     // A role-problem hull (support screen, anchor, disruptor, elite ace) and a specialist's
-    // verb (warden guard link, anchor snare, jackal wake) run on the tactical stack. The
+    // verb (warden guard link, anchor snare, jackal wake) run on the tactical brain. The
     // cheap-cohort stamp is the passive lane and would take the hull out of it, so a role
     // cluster stamp can never demote one of these to a passive drone.
     if (entity.data.counterVerb || swarmSpecialistKind(entity.data.lootTableId || entity.data.enemyTypeId)) continue;
@@ -1323,7 +1305,7 @@ export function markCheapCohortMembers(state, shipLikeList = indexedShipLikeScan
 /**
  * Per-archetype fight identity (combat-variety vertical). Resolves the ENEMY_DOCTRINE_OVERRIDES
  * / boss-choreography doctrine for each armed hull and stamps it onto data.ai.combatDoctrineId
- * — the one channel the tactical stack reads. Authority rules:
+ * — the one channel the tactical brain reads. Authority rules:
  *   - a hull whose doctrine was set by anyone OTHER than the stock enemy def (encounter script,
  *     ACE loadout, spawn option) keeps its assignment; only a stock stamp is upgraded;
  *   - `ai.identityStock === true` opts the hull out entirely (spawn-level authoring control;
@@ -1360,8 +1342,8 @@ export function stampManeuverIdentities(state, shipLikeList = indexedShipLikeSca
   return stamped;
 }
 
-function stepFodderCohorts(liveStack, state, tick, dt, groups) {
-  const director = liveStack && liveStack.fodderCohorts;
+function stepFodderCohorts(brainOwner, state, tick, dt, groups) {
+  const director = brainOwner && brainOwner.fodderCohorts;
   if (!director || typeof director.stepAll !== 'function') return;
   if (!groups.length && !director.activeCohortCount()) return;
   const entities = state && state.entities;
@@ -1639,10 +1621,10 @@ export function gatherRecipeSquads(state, shipLikeList = indexedShipLikeScan(sta
   return gatherFormations(state, shipLikeList, false);
 }
 
-function driveCohortMembers(liveStack, state, tick, members) {
-  const director = liveStack.fodderCohorts;
+function driveCohortMembers(brainOwner, state, tick, members) {
+  const director = brainOwner.fodderCohorts;
   if (!director || !members.length) return;
-  const maneuverPort = liveStack.ports.maneuver;
+  const maneuverPort = brainOwner.ports.maneuver;
   for (const entity of members) {
     if (entity.alive === false) continue;
     const plan = director.planFor(entity.id);
@@ -1652,7 +1634,7 @@ function driveCohortMembers(liveStack, state, tick, members) {
     // old slot while the plan redirects it — a thrown body's clearance nudge, a dodge —
     // and grind through exactly the contact the plan is avoiding (M11 5↔6/6↔10). Active
     // cohorts only exist inside a live encounter, so this stays off the quiet-host path.
-    const request = planChoreographyManeuver(liveStack, state, entity, tick);
+    const request = planChoreographyManeuver(brainOwner, state, entity, tick);
     if (request && maneuverPort && typeof maneuverPort.request === 'function') {
       maneuverPort.request(request);
     }
@@ -1678,35 +1660,35 @@ function stampFodder(entity, plan, cohort) {
 
 const choreographyPlannedScratch = new Set();
 
-function driveChoreographyMembers(liveStack, state, tick, decisions, members, dueMembers) {
-  const director = liveStack.maneuver.squadFrames;
+function driveChoreographyMembers(brainOwner, state, tick, decisions, members, dueMembers) {
+  const director = brainOwner.maneuver.squadFrames;
   if (!director || !members.length) return;
   // Off-slot pilots still take a fresh formation motor command. Only pilots with a fresh
-  // stack order already have one this turn.
+  // brain order already have one this turn.
   const planned = dueMembers || choreographyPlannedScratch;
   if (!dueMembers) {
     planned.clear();
     for (const decision of decisions) planned.add(decision.entityId);
   }
-  const maneuverPort = liveStack.ports.maneuver;
+  const maneuverPort = brainOwner.ports.maneuver;
   for (const entity of members) {
     if (entity.alive === false) continue;
     stampChoreography(entity, director.planFor(entity.id), director);
     if (planned.has(entity.id)) continue;
     if (entityNeedsAiThink(entity, state) === false) continue;
-    const request = planChoreographyManeuver(liveStack, state, entity, tick);
+    const request = planChoreographyManeuver(brainOwner, state, entity, tick);
     if (request && maneuverPort && typeof maneuverPort.request === 'function') {
       maneuverPort.request(request);
     }
   }
 }
 
-function planChoreographyManeuver(liveStack, state, entity, tick) {
-  const planner = liveStack.maneuver;
+function planChoreographyManeuver(brainOwner, state, entity, tick) {
+  const planner = brainOwner.maneuver;
   if (!planner || typeof planner.plan !== 'function') return null;
-  const prior = liveStack.lastDecisionByEntity && liveStack.lastDecisionByEntity.get(entity.id);
+  const prior = brainOwner.lastDecisionByEntity && brainOwner.lastDecisionByEntity.get(entity.id);
   const perception = prior && prior.perception
-    || (liveStack.perceptionCache && liveStack.perceptionCache.get(entity.id))
+    || (brainOwner.perceptionCache && brainOwner.perceptionCache.get(entity.id))
     || livePerceptionFromEntity(entity, tick);
   const directive = prior && prior.directive || fallbackDirective(entity);
   const behavior = prior && prior.action || { maneuver: directive && {
@@ -1786,8 +1768,8 @@ function stampChoreography(entity, plan, director) {
   stamp.cycle = frame ? frame.cycle : 0;
 }
 
-function applyChoreographyFireWindow(liveStack, decision) {
-  const director = liveStack && liveStack.maneuver && liveStack.maneuver.squadFrames;
+function applyChoreographyFireWindow(brainOwner, decision) {
+  const director = brainOwner && brainOwner.maneuver && brainOwner.maneuver.squadFrames;
   if (!director || !decision) return;
   const plan = director.planFor(decision.entityId);
   if (!plan || !decision.combatDoctrine) return;
@@ -1801,8 +1783,8 @@ function applyChoreographyFireWindow(liveStack, decision) {
     ? doctrine.fireWindow && !!plan.fireAuthorized : !!plan.fireAuthorized };
 }
 
-function applySquadTokenFireGate(liveStack, members) {
-  const director = liveStack.maneuver.squadFrames;
+function applySquadTokenFireGate(brainOwner, members) {
+  const director = brainOwner.maneuver.squadFrames;
   if (!director) return;
   for (const entity of members) {
     const intent = entity.data?.intent;

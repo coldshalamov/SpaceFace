@@ -9,7 +9,7 @@ import { normalizeSensorFrame } from '../src/ai/contracts.js';
 
 function fixture(start = 120, decisionInterval = 2, lastDecision = start - 1) {
   const sim = createSimulation({ seed: 810, systems: [aiPorts, mothlight, { name: 'tacticalAI',
-    decisionIntervalTicks: decisionInterval, stack: { lastTick: lastDecision } }] });
+    nextDecisionTick: (_, tick) => tick + (decisionInterval - (tick - lastDecision) % decisionInterval) % decisionInterval }] });
   const s = sim.state; s.mode = 'flight'; s.tick = start; s.simTime = start / 60;
   s.settings.gameplay.physicsBackend = 'legacy';
   const spawn = sim.registry.ctx.helpers.spawnEntity;

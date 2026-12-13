@@ -141,8 +141,8 @@ function runProductionDefaultBatchCase() {
   });
   tacticalAI.init({ state, bus, helpers: {} });
   tacticalAI.update(1 / 60, state);
-  assert.equal(tacticalAI.stack.executor.config.minCommitTicks, 18, 'live fixture uses production-default executor commit');
-  assert.equal(tacticalAI.stack.selector.config.minCommitTicks, 18, 'live fixture uses production-default selector commit');
+  assert.equal(tacticalAI.brain.executor.config.minCommitTicks, 18, 'live fixture uses production-default executor commit');
+  assert.equal(tacticalAI.brain.selector.config.minCommitTicks, 18, 'live fixture uses production-default selector commit');
   const callsAfterTick0 = sensorCalls.length;
   for (const tick of [1, 2]) {
     state.tick = tick;
@@ -150,7 +150,7 @@ function runProductionDefaultBatchCase() {
   }
   assert(sensorCalls.length > callsAfterTick0,
     'production default should stagger member decisions across intervening simulation ticks');
-  const decisionAtTick2 = tacticalAI.stack.lastResult.decisions.find((entry) => entry.entityId === 2);
+  const decisionAtTick2 = tacticalAI.brain.lastResult.decisions.find((entry) => entry.entityId === 2);
   assert(sensorCalls.includes('2:2'), 'authored doctrine member receives its deterministic three-tick stagger slot');
   assert.equal(decisionAtTick2.directive.objective.kind, 'focus',
     'telegraph fixture actor must own a current squad attack allocation');
@@ -161,7 +161,7 @@ function runProductionDefaultBatchCase() {
     state.tick = tick;
     tacticalAI.update(1 / 60, state);
   }
-  const decision = tacticalAI.stack.lastResult.decisions.find((entry) => entry.entityId === 2);
+  const decision = tacticalAI.brain.lastResult.decisions.find((entry) => entry.entityId === 2);
   for (const actorId of actorIds) {
     const ticks = sensorCalls
       .filter((entry) => entry.endsWith(`:${actorId}`))
@@ -177,11 +177,11 @@ function runProductionDefaultBatchCase() {
     'authored doctrine member reacquires from a later fresh staggered frame');
   return {
     memberCount: actorIds.length,
-    memberBatchSize: tacticalAI.stack.memberBatchSize,
-    memberBatchTargetTicks: tacticalAI.stack.memberBatchTargetTicks,
-    memberBatchSpreadTicks: tacticalAI.stack.memberBatchSpreadTicks,
-    executorMinCommitTicks: tacticalAI.stack.executor.config.minCommitTicks,
-    selectorMinCommitTicks: tacticalAI.stack.selector.config.minCommitTicks,
+    memberBatchSize: tacticalAI.brain.memberBatchSize,
+    memberBatchTargetTicks: tacticalAI.brain.memberBatchTargetTicks,
+    memberBatchSpreadTicks: tacticalAI.brain.memberBatchSpreadTicks,
+    executorMinCommitTicks: tacticalAI.brain.executor.config.minCommitTicks,
+    selectorMinCommitTicks: tacticalAI.brain.selector.config.minCommitTicks,
     decisionTicks: Array.from({ length: 11 }, (_, tick) => tick),
     tick2SensorCalls: sensorCalls.filter((entry) => entry.startsWith('2:')).sort(),
     telegraphs: telegraphs.filter((entry) => entry.entityId === 2),
@@ -220,7 +220,7 @@ function runLiveCase({ name, activityKind, roe, wanted, combatDoctrineId = null,
     state.simTime = tick / 60;
     tacticalAI.update(1 / 60, state);
     if (state.entities.get(2).data.intent?.fire && firstFireTick == null) firstFireTick = tick;
-    const decision = tacticalAI.stack.lastResult?.decisions?.find((entry) => entry.entityId === 2);
+    const decision = tacticalAI.brain.lastResult?.decisions?.find((entry) => entry.entityId === 2);
     const objective = decision?.directive?.objective;
     if (objective?.kind === ObjectiveKind.FOCUS && objective.targetId === state.playerId) {
       hostileAcquisitions++;

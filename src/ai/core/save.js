@@ -114,3 +114,36 @@ export function resumeFighter(r, saved, state, doctrines) {
     r.woundedFallbackUntil = saved.woundedFallbackUntil;
   }
 }
+
+// The three planners hold their outputs between staggered turns. Recover those turns from
+// the v1 records instead of advancing a formation or drawing a new plan on the first cold tick.
+export function restoreHeldOrders(brain, state) {
+  const { director, telemetry, squads, decisions } = brain.lastResult;
+  const published = (tick) => Number.isInteger(tick) && tick >= 0 && tick <= brain.lastTick;
+  if (published(director?.tick) && telemetry) {
+    brain.lastDirectorTick = director.tick;
+    brain.lastDirectorResult = director;
+    brain.lastTelemetry = telemetry;
+  }
+  const mindTick = state.enemyMind?.lastTick;
+  if (brain.enemyMind && published(mindTick)) {
+    brain.lastMindTick = mindTick;
+    brain.lastMindPlans = new Map();
+    for (const { entityId, enemyMind } of decisions) {
+      if (enemyMind?.tick === mindTick) brain.lastMindPlans.set(entityId, enemyMind);
+    }
+  }
+  // Only the commander's directives have passed the saved-life filter. A missing member or
+  // target must trigger a fresh order, even if the published result still mentions that id.
+  for (const { squadId, tick } of squads || []) {
+    const squad = brain.commander.squads.get(squadId);
+    if (!published(tick) || !squad
+      || !(squad.lastDirectives instanceof Map) || squad.lastDirectives.size !== squad.members.length) continue;
+    brain.lastSquadResults.set(squadId, {
+      squadId, tick, tactic: squad.currentTactic, callsign: squad.callsign,
+      focusTargetId: squad.focusTargetId, directives: squad.lastDirectives,
+    });
+    // A squad admitted mid-interval can have a later tick than the shared turn.
+    if (brain.lastCommanderTick === -Infinity || tick < brain.lastCommanderTick) brain.lastCommanderTick = tick;
+  }
+}

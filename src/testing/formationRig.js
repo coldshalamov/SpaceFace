@@ -347,7 +347,7 @@ export async function createFormationRig(config = {}) {
   };
 
   function sample() {
-    const stack = tactical.stack;
+    const stack = tactical.brain;
     const last = stack && stack.lastResult;
     const directives = new Map();
     let tacticOf = null;

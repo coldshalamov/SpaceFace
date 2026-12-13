@@ -1,3 +1,4 @@
+import { AICoreBrain } from './core/brain.js';
 import { applyEnemyMindBehavior, applyEnemyMindDirective, applyEnemyMindSelection,
   enemyMindDecisionChanged, enemyMindDirectiveInput } from './enemyMind/adapter.js';
 import {
@@ -47,9 +48,9 @@ export function friendlySeparationRadiusForTier(tier) {
  * Combat actions are enumerated and invoked exclusively through the SG-03 action port. Physical
  * control leaves through the SG-02 maneuver port as normalized force/torque requests.
  */
-export class TacticalAIStack {
+export class TacticalAIStack extends AICoreBrain {
   constructor({ seed = 1, ports, config = {}, shapeBehavior = null, combatDoctrine = null } = {}) {
-    this.seed = (Number(seed) >>> 0) || 1;
+    super({ seed });
     this.ports = assertAIPorts(ports);
     // Authored owners may shape intent before the single physical planner computes motors.
     this.shapeBehavior = typeof shapeBehavior === 'function' ? shapeBehavior : (behavior) => behavior;
@@ -468,13 +469,25 @@ export class TacticalAIStack {
     return result;
   }
 
+  nextDecisionTick(id, earliest) {
+    if (!this.memberBatchEnabled) return earliest;
+    // A charged gun needs the actual doctrine bucket, including string ids.
+    const member = { id };
+    for (let t = earliest; t < earliest + this.refreshPeriodTicks; t++) {
+      if (doctrineRefreshDue(member, t, null, t, this.refreshPeriodTicks)) return t;
+    }
+    return earliest;
+  }
+
   inspect(query = {}) {
+    if (typeof query !== 'object') return super.inspect(query);
     const entityId = query.entityId;
     const squadId = query.squadId;
     const traceQuery = query.trace || {};
     return Object.freeze({
       version: AI_CONTRACT_VERSION,
       tick: this.lastTick,
+      fighter: entityId == null ? null : super.inspect(entityId),
       dependencyContract: Object.freeze({
         sensors: 'sensor frames only',
         actions: 'SG-03 ActionDef port only',

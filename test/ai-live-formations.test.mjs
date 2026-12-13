@@ -24,7 +24,7 @@ test('mixed flights steer in ship order without cloning their formations and ret
     const left = spawn(-90, squad), fore = spawn(-30, cohort);
     const right = spawn(90, squad), aft = spawn(30, cohort);
     sim.runTicks(1);
-    const { maneuver: { squadFrames }, fodderCohorts, ports } = tactical.stack;
+    const { maneuver: { squadFrames }, fodderCohorts, ports } = tactical.brain;
     const sent = [];
     const submit = ports.maneuver.request.bind(ports.maneuver);
     ports.maneuver.request = (request) => { sent.push(request.entityId); return submit(request); };

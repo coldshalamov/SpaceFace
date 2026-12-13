@@ -339,7 +339,7 @@ try {
       const decisions = (() => {
         try {
           const aiSys = window.SF.registry && window.SF.registry.get && window.SF.registry.get('aiSlot');
-          const stack = aiSys && aiSys.stack;
+          const stack = aiSys && aiSys.brain;
           const list = stack && stack.lastResult && stack.lastResult.decisions;
           return Array.isArray(list) ? list : [];
         } catch { return []; }

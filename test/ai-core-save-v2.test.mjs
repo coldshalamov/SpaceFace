@@ -35,7 +35,7 @@ for (const version of [1, 2]) test(`Continue v${version} rebinds a mid-pass pilo
   const warm = lane(t);
   warm.sim.runTicks(11);
   const id = warm.actor.id;
-  const order = warm.tactical.stack.combatDoctrine.byEntity.get(id);
+  const order = warm.tactical.brain.combatDoctrine.byEntity.get(id);
   assert.equal(order.phase, 'engine_flare');
   const envelope = JSON.parse(JSON.stringify(warm.saver.serialize('lane')));
   assert.equal(envelope.data.tacticalAI.version, 2);

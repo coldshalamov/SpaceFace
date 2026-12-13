@@ -48,5 +48,5 @@ test('the inspection endpoint serves contract, inspect, and rejects unknown meth
 });
 
 test('construction fails closed without a tactical stack inspect surface', () => {
-  assert.throws(() => new AIInspectionEndpoint({}), /TacticalAIStack/);
+  assert.throws(() => new AIInspectionEndpoint({}), /AI brain/);
 });

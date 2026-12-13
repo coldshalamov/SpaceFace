@@ -87,7 +87,7 @@ test('a river flies separate lanes while an ordinary pursuer uses the crossing m
   const wing = raider(280, -260);
   sim.runTicks(3);
   assert.ok(sim.helpers.aiCore.has(wing.id));
-  const plans = members.map(e => tactical.stack.fodderCohorts.planFor(e.id));
+  const plans = members.map(e => tactical.brain.fodderCohorts.planFor(e.id));
   assert.ok(plans.every(plan => plan?.squadId === 'river' && Number.isFinite(plan.slotError)));
   assert.ok(new Set(plans.map(p => p.laneId)).size > 1);
   assert.ok(members.every(e => !sim.helpers.aiCore.has(e.id) && !e.data.intent?.fire));
