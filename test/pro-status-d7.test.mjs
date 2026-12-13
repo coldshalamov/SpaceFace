@@ -6,7 +6,7 @@ import { ensureCombatant } from '../src/combat/runtime.js';
 import { createLineage, lineageMetrics, PROC_COSTS, tryConsumeProc } from '../src/combat/attackLineage.js';
 import { SHIPS } from '../src/data/ships.js';
 import {
-  ARC_COIL, FIRE_BRAZIER, FOUNDRY_HAZARD_SPOTS,
+  ARC_COIL, INDUCTION_CRUCIBLE, FOUNDRY_HAZARD_SPOTS,
 } from '../src/data/hazardTotems.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import {
@@ -33,7 +33,7 @@ function fixture(t, { attached = true } = {}) {
   if (attached) director.init();
   bus.emit('survivalArena:installed', {});
   const hazards = () => state.entityList.filter((e) => e.alive !== false && e.data?.hazardTotem);
-  const brazier = hazards().find((e) => e.data.hazardTotem === 'fire');
+  const crucible = hazards().find((e) => e.data.hazardTotem === 'fire');
   const hostile = (x, z, extra = {}) => sim.spawn({
     type: 'drone', team: 1, radius: 8, mass: 20, hull: 10000, hullMax: 10000,
     pos: { x, z }, ...extra,
@@ -50,7 +50,7 @@ function fixture(t, { attached = true } = {}) {
   const toTick = (tick, beforeTick = null) => step(tick - state.tick, beforeTick);
   const latch = (active = true) => {
     state.combat.attachments.byId.testLine = {
-      id: 'testLine', state: active ? 'active' : 'cut', ownerId: player.id, targetId: brazier.id,
+      id: 'testLine', state: active ? 'active' : 'cut', ownerId: player.id, targetId: crucible.id,
     };
   };
   const scheduled = (targetId = null) => (state.combat.trace?.events || []).filter((event) =>
@@ -58,16 +58,16 @@ function fixture(t, { attached = true } = {}) {
     && (targetId == null || event.targetId === targetId));
   const wakes = () => events.filter((event) => event.event === HAZARD_FIRE_WAKE_EVENT).map((event) => event.payload);
   t.after(() => { director.destroy(); kernel.dispose(); sim.dispose(); });
-  return { sim, state, bus, player, hall, kernel, director, events, hazards, brazier,
+  return { sim, state, bus, player, hall, kernel, director, events, hazards, crucible,
     hostile, step, toTick, latch, scheduled, wakes };
 }
 
 test('D7: the fire body uses 1.5 times the actual starter mass, radius 24 (totems are always on)', () => {
-  assert.equal(FIRE_BRAZIER.id, 'fire');
-  assert.equal(FIRE_BRAZIER.mass, SHIPS.find((ship) => ship.id === 'ship_kestrel').mass * 1.5);
-  assert.equal(FIRE_BRAZIER.mass, 27);
-  assert.equal(FIRE_BRAZIER.radius, 24);
-  assert.equal(FIRE_BRAZIER.procBudget, ARC_COIL.procBudget);
+  assert.equal(INDUCTION_CRUCIBLE.id, 'fire');
+  assert.equal(INDUCTION_CRUCIBLE.mass, SHIPS.find((ship) => ship.id === 'ship_kestrel').mass * 1.5);
+  assert.equal(INDUCTION_CRUCIBLE.mass, 27);
+  assert.equal(INDUCTION_CRUCIBLE.radius, 24);
+  assert.equal(INDUCTION_CRUCIBLE.procBudget, ARC_COIL.procBudget);
 });
 
 test('D7: totems are always on: a false setting cannot keep the hazards out', (t) => {
@@ -79,20 +79,20 @@ test('D7: totems are always on: a false setting cannot keep the hazards out', (t
   assert.deepEqual(h.hazards().map((body) => body.id), ids, 'a false setting does not remove or re-seat them');
 });
 
-test('D7: totems are always on: one brazier 160 WU east of the second coil and all three coils stand', (t) => {
+test('D7: totems are always on: one crucible 160 WU east of the second coil and all three coils stand', (t) => {
   const h = fixture(t);
   const arcs = h.hazards().filter((body) => body.data.hazardTotem === 'arc');
   assert.deepEqual(arcs.map((body) => body.data.hazardTotemSpot), ['arc_start', 'arc_wing_west', 'arc_wing_east']);
   assert.equal(h.hazards().filter((body) => body.data.hazardTotem === 'fire').length, 1);
   const second = arcs.find((body) => body.data.hazardTotemSpot === 'arc_wing_west');
-  assert.equal(h.brazier.pos.x, second.pos.x + 160);
-  assert.equal(h.brazier.pos.z, second.pos.z);
+  assert.equal(h.crucible.pos.x, second.pos.x + 160);
+  assert.equal(h.crucible.pos.z, second.pos.z);
   assert.deepEqual(FOUNDRY_HAZARD_SPOTS.find((spot) => spot.kind === 'fire'),
     { id: 'fire_wing_west', kind: 'fire', x: -1365, z: -60 });
-  assert.equal(h.brazier.physicsBody.mass, 27);
-  assert.equal(h.brazier.physicsBody.radius, 24);
-  assert.equal(h.brazier.physicsBody.dynamic, true);
-  assert.equal(h.brazier.data.masslineTetherable, true);
+  assert.equal(h.crucible.physicsBody.mass, 27);
+  assert.equal(h.crucible.physicsBody.radius, 24);
+  assert.equal(h.crucible.physicsBody.dynamic, true);
+  assert.equal(h.crucible.data.masslineTetherable, true);
   const ids = h.hazards().map((body) => body.id);
   h.bus.emit('survivalArena:installed', {});
   assert.deepEqual(h.hazards().map((body) => body.id), ids, 'another round keeps the existing bodies');
@@ -100,7 +100,7 @@ test('D7: totems are always on: one brazier 160 WU east of the second coil and a
 
 test('D7: dormant fire first paints at tick 120, then every 120, including 90 WU but excluding 91', (t) => {
   const h = fixture(t);
-  const { x, z } = h.brazier.pos;
+  const { x, z } = h.crucible.pos;
   const inside = [h.hostile(x + 90, z), h.hostile(x + 50, z + 20),
     h.hostile(x + 60, z - 10), h.hostile(x + 20, z + 60)];
   const outside = h.hostile(x + 91, z);
@@ -115,7 +115,7 @@ test('D7: dormant fire first paints at tick 120, then every 120, including 90 WU
   assert.equal(h.scheduled(coldRock.id).length, 0);
   for (const body of [...inside, crate]) {
     const pending = h.state.combat.entities[body.id].pendingStatuses.filter((status) => status.id === 'status_burning');
-    assert.deepEqual(pending.map((status) => [status.stacks, status.applyTick, status.attackerId]), [[1, 121, h.brazier.id]]);
+    assert.deepEqual(pending.map((status) => [status.stacks, status.applyTick, status.attackerId]), [[1, 121, h.crucible.id]]);
   }
   h.toTick(239);
   assert.equal(h.scheduled().length, expected.length);
@@ -127,7 +127,7 @@ test('D7: dormant fire first paints at tick 120, then every 120, including 90 WU
 test('D7: an empty dormant pulse still waits 120 ticks before a newly arrived hostile can burn', (t) => {
   const h = fixture(t);
   h.toTick(120);
-  const target = h.hostile(h.brazier.pos.x, h.brazier.pos.z);
+  const target = h.hostile(h.crucible.pos.x, h.crucible.pos.z);
   h.toTick(239);
   assert.equal(h.scheduled(target.id).length, 0);
   h.step();
@@ -136,7 +136,7 @@ test('D7: an empty dormant pulse still waits 120 ticks before a newly arrived ho
 
 test('D7: dormant paint reuses flammability, including an already burning asteroid', (t) => {
   const h = fixture(t);
-  const rock = h.hostile(h.brazier.pos.x + 20, h.brazier.pos.z, { type: 'asteroid' });
+  const rock = h.hostile(h.crucible.pos.x + 20, h.crucible.pos.z, { type: 'asteroid' });
   const runtime = ensureCombatant(h.state, rock, h.kernel.catalog);
   h.kernel.statuses.schedule(rock, runtime, { id: 'status_burning', stacks: 1, durationTicks: 600, applyTick: 0 });
   h.kernel.statuses.advance(rock, runtime, () => ({ ok: true }));
@@ -146,7 +146,7 @@ test('D7: dormant paint reuses flammability, including an already burning astero
 
 test('D7: wake checks every recorded point, admits 40 WU not 41, and waits 30 ticks per hostile', (t) => {
   const h = fixture(t);
-  const origin = { ...h.brazier.pos };
+  const origin = { ...h.crucible.pos };
   const at40 = h.hostile(origin.x, origin.z + 40);
   const at41 = h.hostile(origin.x, origin.z + 41);
   h.latch();
@@ -156,7 +156,7 @@ test('D7: wake checks every recorded point, admits 40 WU not 41, and waits 30 ti
   assert.deepEqual(h.scheduled(at40.id).map((event) => event.tick), [6]);
   assert.equal(h.scheduled(at41.id).length, 0);
   // The fixture moves the body as physics would. The old point remains behind it.
-  h.brazier.pos.x += 300;
+  h.crucible.pos.x += 300;
   const behind = h.hostile(origin.x + 20, origin.z);
   h.step();
   assert.deepEqual(h.scheduled(behind.id).map((event) => event.tick), [7]);
@@ -174,16 +174,16 @@ test('D7: wake checks every recorded point, admits 40 WU not 41, and waits 30 ti
 
 test('D7: the wake has 15 six-tick samples, sends defensive snapshots, and fades fully after release', (t) => {
   const h = fixture(t);
-  const origin = { ...h.brazier.pos };
+  const origin = { ...h.crucible.pos };
   h.latch();
-  h.toTick(90, (tick) => { h.brazier.pos.x = origin.x + tick * 5; });
+  h.toTick(90, (tick) => { h.crucible.pos.x = origin.x + tick * 5; });
   const first = h.wakes().at(-1);
-  assert.equal(first.entityId, h.brazier.id);
+  assert.equal(first.entityId, h.crucible.id);
   assert.equal(first.kind, 'fire');
   assert.equal(first.tick, 90);
   assert.deepEqual(first.points.map((point) => point.tick), Array.from({ length: 15 }, (_, i) => (i + 1) * 6));
   assert.equal(first.points.length, 15);
-  const nearNewest = h.hostile(h.brazier.pos.x, h.brazier.pos.z);
+  const nearNewest = h.hostile(h.crucible.pos.x, h.crucible.pos.z);
   for (const point of first.points) { point.x = 999999; point.tick = 999999; }
   h.step();
   assert.deepEqual(h.scheduled(nearNewest.id).map((event) => event.tick), [91], 'presentation cannot move the actual wake');
@@ -200,13 +200,13 @@ test('D7: the wake has 15 six-tick samples, sends defensive snapshots, and fades
   h.toTick(185);
   assert.equal(h.wakes().at(-1).points.length, 1);
   h.step();
-  assert.deepEqual(h.wakes().at(-1), { entityId: h.brazier.id, kind: 'fire', tick: 186, points: [] });
+  assert.deepEqual(h.wakes().at(-1), { entityId: h.crucible.id, kind: 'fire', tick: 186, points: [] });
   assert.equal(h.events.filter((event) => event.event === HAZARD_HUM_EVENT && event.payload.kind === 'fire').length, 0);
 });
 
 test('D7: dormant and towed fire never target the pilot, allies or neutrals', (t) => {
   const h = fixture(t);
-  const { x, z } = h.brazier.pos;
+  const { x, z } = h.crucible.pos;
   h.player.pos.x = x; h.player.pos.z = z;
   const ally = h.hostile(x + 10, z, { team: h.player.team });
   const neutral = h.hostile(x + 20, z, { team: 2 });
@@ -218,12 +218,12 @@ test('D7: dormant and towed fire never target the pilot, allies or neutrals', (t
   assert.equal(h.scheduled(target.id).length, 2);
   for (const body of [h.player, ally, neutral]) assert.equal(h.scheduled(body.id).length, 0);
   const pending = h.state.combat.entities[target.id].pendingStatuses.filter((status) => status.id === 'status_burning');
-  assert.deepEqual(pending.map((status) => status.attackerId), [h.brazier.id, h.player.id]);
+  assert.deepEqual(pending.map((status) => status.attackerId), [h.crucible.id, h.player.id]);
 });
 
 test('D7: a wake can ignite any hostile body, including one that cannot catch dormant fire', (t) => {
   const h = fixture(t);
-  const rock = h.hostile(h.brazier.pos.x, h.brazier.pos.z, { type: 'asteroid' });
+  const rock = h.hostile(h.crucible.pos.x, h.crucible.pos.z, { type: 'asteroid' });
   h.latch();
   h.toTick(6);
   assert.equal(h.scheduled(rock.id).length, 1);
@@ -232,7 +232,7 @@ test('D7: a wake can ignite any hostile body, including one that cannot catch do
 
 test('D7: a refused burn does not consume that hostile\'s wake cooldown', (t) => {
   const h = fixture(t);
-  const target = h.hostile(h.brazier.pos.x, h.brazier.pos.z);
+  const target = h.hostile(h.crucible.pos.x, h.crucible.pos.z);
   const runtime = ensureCombatant(h.state, target, h.kernel.catalog);
   runtime.immunityTags = ['thermal_immune'];
   h.latch();
@@ -245,7 +245,7 @@ test('D7: a refused burn does not consume that hostile\'s wake cooldown', (t) =>
 
 test('D7: one paint action pays the Arc shared proc budget; all direct recipients share it', () => {
   const lineage = createLineage({ spec: { digest: 'hazard_fire_test', constraints: {
-    lineageProcBudget: FIRE_BRAZIER.procBudget, sameTargetCooldownTicks: 0,
+    lineageProcBudget: INDUCTION_CRUCIBLE.procBudget, sameTargetCooldownTicks: 0,
   } }, lineageId: 'fire:test', createdTick: 120 });
   const crowd = Array.from({ length: 8 }, (_, index) => ({ id: index + 1, valid: true }));
   const first = walkHazardFire([...crowd].reverse(), lineage, { tick: 120 });

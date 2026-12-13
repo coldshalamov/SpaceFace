@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
-import { FIRE_BRAZIER } from '../src/data/hazardTotems.js';
+import { INDUCTION_CRUCIBLE } from '../src/data/hazardTotems.js';
 import { collectStatusAttachedVictims, matterKindForStatusId } from '../src/render/statusAttachedVfx.js';
 import { StatusMatterVfx, writeIonizedArcPoints, createStatusMatterPrewarmGroup } from '../src/render/vfx/statusMatterVfx.js';
-import { buildFireBrazierVisual, updateFireBrazierVisuals, createFireHazardPrewarmGroup } from '../src/render/vfx/hazardFireVfx.js';
+import { buildInductionCrucibleVisual, updateInductionCrucibleVisuals, createFireHazardPrewarmGroup } from '../src/render/vfx/hazardFireVfx.js';
 import { installHazardTotemVisuals } from '../src/render/vfx/hazardArcVfx.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 
@@ -77,42 +77,84 @@ test('a burning thrown rock remains attached to the unchanged burn construction'
   assert.equal(f.owner.slots[0].x,60);assert.equal(f.owner.batch.count,6);assert.ok(f.owner.mesh.visible);f.owner.dispose();
 });
 
-test('fire brazier packs three curved chamber flames into one factory mesh',()=>{
+test('the induction crucible is neon clockwork, never a flame: coil turns, a ticking dial and a melt on one program',()=>{
   const entity={id:87,type:'prop',radius:24,pos:{x:0,z:0},data:{hazardTotem:'fire'}};
-  const before=JSON.stringify(entity),root=buildFireBrazierVisual(entity);
-  const body=root.userData.hazardFire;
+  const before=JSON.stringify(entity),root=buildInductionCrucibleVisual(entity);
+  const body=root.userData.hazardCrucible;
   assert.equal(body.radius,24);
-  assert.equal(root.getObjectByName('brazier-drum'),undefined);
-  const fan = root.getObjectByName('brazier-flame-fan');
-  assert.ok(fan.isInstancedMesh);
-  assert.equal(fan.count, 3);
-  assert.equal(fan.geometry.index.count / 3, 36);
-  assert.deepEqual(body.flames.map(flame => flame.hz), [8, 10, 12]);
+  const coil = root.getObjectByName('crucible-coil-neon');
+  const dial = root.getObjectByName('crucible-escapement');
+  const melt = root.getObjectByName('crucible-melt');
+  assert.equal(coil.count, INDUCTION_CRUCIBLE.look.coilTurnY.length);
+  assert.equal(dial.count, INDUCTION_CRUCIBLE.look.crownTicks);
+  assert.equal(melt.count, 1);
+  // One additive program for every neon part; no flame volume and no torch anywhere on the body.
+  assert.equal(new Set([coil, dial, melt].map(mesh => mesh.material)).size, 1);
+  assert.equal(coil.material.name, 'SF_Crucible_Induction_Neon');
+  assert.equal(coil.material.blending, THREE.AdditiveBlending);
+  root.traverse(node => assert.doesNotMatch(`${node.name} ${node.material?.name || ''}`, /flame|brazier|torch/i));
+  // The coil turns sit on the copper the package winds at these heights.
+  const matrix = new THREE.Matrix4();
+  INDUCTION_CRUCIBLE.look.coilTurnY.forEach((y, i) => { coil.getMatrixAt(i, matrix); assert.ok(Math.abs(matrix.elements[13] - y) < 1e-5); });
   const mockRenderer={compile(scene){let meshes=0;scene.traverse(node=>{if(node.isMesh){assert.ok(node.geometry);assert.ok(node.material);meshes++;}});return meshes;}};
-  assert.equal(mockRenderer.compile(root), 1);
+  assert.equal(mockRenderer.compile(root), 3);
   const vf = installHazardTotemVisuals(installVisualOverrides({ build() { assert.fail('hazards have a package boundary'); } }));
   const factoryRoot = vf.build({ ...entity, id: 88 });
-  assert.equal(factoryRoot.name, 'HazardFireBrazier');
-  assert.match(factoryRoot.userData.authoredPackageUrl, /hazard-totems\/fire-brazier\.glb$/);
+  assert.equal(factoryRoot.name, 'HazardInductionCrucible');
+  assert.match(factoryRoot.userData.authoredPackageUrl, /hazard-totems\/induction-crucible\.glb$/);
   factoryRoot.userData.disposeOwned();
   assert.equal(JSON.stringify(entity),before);root.userData.disposeOwned();
+});
+
+test('the escapement steps the coil pulse and the dial head, and runs fast while the crucible is on the Line',()=>{
+  const scene=new THREE.Scene(),bus=createBus(),state={tick:0};
+  const host={scene,bus,state,_frameMembrane:{origin:{x:0,z:0}}};
+  const root=buildInductionCrucibleVisual({id:5,type:'prop',radius:24,pos:{x:0,z:0},data:{hazardTotem:'fire'}});
+  scene.add(root);
+  const dial=root.getObjectByName('crucible-escapement'),coil=root.getObjectByName('crucible-coil-neon');
+  const tint=new THREE.Color();
+  const head=()=>{let best=-1,bright=-1;for(let j=0;j<dial.count;j++){dial.getColorAt(j,tint);if(tint.r>bright){bright=tint.r;best=j;}}return best;};
+  const litTurn=()=>{for(let i=0;i<coil.count;i++){coil.getColorAt(i,tint);if(tint.r===1)return i;}return -1;};
+  const { dormant, charged } = INDUCTION_CRUCIBLE.look.stepHz;
+  updateInductionCrucibleVisuals(host,0,1/60,{});
+  const head0=head(),turn0=litTurn();
+  // One dormant step later the head has ticked on by one and the pulse has climbed one turn.
+  updateInductionCrucibleVisuals(host,1/dormant,1/60,{});
+  assert.equal(head(),(head0+1)%dial.count);
+  assert.equal(litTurn(),(turn0+1)%coil.count);
+  // The hazard owner's mode edge: on the Line the same second holds many more steps.
+  bus.emit('hazard:totemMode',{coilId:5,kind:'fire',mode:'charged',latched:true});
+  updateInductionCrucibleVisuals(host,1,1/60,{});
+  const fast=head();
+  updateInductionCrucibleVisuals(host,1+1/charged,1/60,{});
+  assert.equal(head(),(fast+1)%dial.count);
+  assert.ok(charged>dormant*2);
+  // Reduced motion holds a steady dial.
+  updateInductionCrucibleVisuals(host,3.3,1/60,{reducedMotion:true});
+  const steady=head();
+  updateInductionCrucibleVisuals(host,4.1,1/60,{reducedMotion:true});
+  assert.equal(head(),steady);
+  root.userData.disposeOwned();
 });
 
 test('one wake batch follows defensive event snapshots and fades and retires its points independently',()=>{
   const scene=new THREE.Scene(),bus=createBus(),state={tick:6};
   const host={scene,bus,state,_frameMembrane:{origin:{x:100,z:0}}};
-  updateFireBrazierVisuals(host,.1,1/60,{});
+  updateInductionCrucibleVisuals(host,.1,1/60,{});
   const points = [{ x: 125, z: 4, tick: 6 }, { x: 145, z: 4, tick: 12 }];
   bus.emit('hazard:fireWake', { entityId: 99, kind: 'fire', tick: 12, points });
-  points[0].x=999;updateFireBrazierVisuals(host,.1,1/60,{});
-  const wake = scene.getObjectByName('hazard-fire-wake');
+  points[0].x=999;updateInductionCrucibleVisuals(host,.1,1/60,{});
+  const wake = scene.getObjectByName('hazard-induction-wake');
   const matrix = new THREE.Matrix4();
   const tint = new THREE.Color();
   assert.ok(wake.isInstancedMesh);
   assert.equal(wake.children.length, 0);
   assert.equal(wake.count, 2);
-  assert.equal(wake.instanceMatrix.count, FIRE_BRAZIER.charged.pointLimit);
-  assert.equal(wake.geometry.index.count / 3, 12);
+  assert.equal(wake.instanceMatrix.count, INDUCTION_CRUCIBLE.charged.pointLimit);
+  // A flat toothed slag ring lying on the deck (eight teeth), not a flame tongue standing up.
+  wake.geometry.computeBoundingBox();
+  assert.equal(wake.geometry.boundingBox.max.y - wake.geometry.boundingBox.min.y, 0);
+  assert.equal(wake.geometry.index.count / 3, 8 * 4 * 4);
   wake.getMatrixAt(0, matrix);
   assert.equal(matrix.elements[12], 125);
   assert.equal(wake.position.x, -100);
@@ -120,51 +162,57 @@ test('one wake batch follows defensive event snapshots and fades and retires its
   const brightness = tint.r;
   const matrixVersion = wake.instanceMatrix.version;
   state.tick = 51;
-  updateFireBrazierVisuals(host, .85, 1 / 60, {});
+  updateInductionCrucibleVisuals(host, .85, 1 / 60, {});
   wake.getColorAt(0, tint);
   assert.equal(tint.r, brightness * .5);
+  // Cooling: white-hot to orange, the green and blue falling faster than the red.
+  assert.ok(tint.g < tint.r * .6 && tint.b < tint.g);
   assert.equal(wake.instanceMatrix.version, matrixVersion, 'Fading a stationary point updates only its color.');
   state.tick = 96;
-  updateFireBrazierVisuals(host, 1.6, 1 / 60, {});
+  updateInductionCrucibleVisuals(host, 1.6, 1 / 60, {});
   assert.equal(wake.count, 1);
   wake.getMatrixAt(0, matrix);
   assert.equal(matrix.elements[12], 145, 'The surviving point moves into the submitted range.');
   state.tick = 102;
-  updateFireBrazierVisuals(host, 1.7, 1 / 60, {});
+  updateInductionCrucibleVisuals(host, 1.7, 1 / 60, {});
   assert.equal(wake.visible, false);
   assert.equal(wake.count, 0);
   bus.emit('game:started',{});
   assert.equal(wake.parent, null);
 });
 
-test('the existing precompile keepalive includes every new status and fire material family',()=>{
+test('the existing precompile keepalive includes every new status and induction material family',()=>{
   const warm=readFileSync(new URL('../src/render/precompile.js',import.meta.url),'utf8');
   assert.match(warm,/group\.add\(createStatusMatterPrewarmGroup\(\), createFireHazardPrewarmGroup\(\)\)/);
   assert.equal(createStatusMatterPrewarmGroup().children.length,3);
   const group = createFireHazardPrewarmGroup();
   assert.equal(group.children.length, 2);
-  const [chamber, wake] = group.children.filter(mesh => mesh.isInstancedMesh);
-  assert.equal(chamber.material, wake.material);
-  assert.equal(chamber.instanceColor.count, 1);
+  const [coil, wake] = group.children.filter(mesh => mesh.isInstancedMesh);
+  // The prewarm draws the very program the body and the wake draw on glass.
+  const live = buildInductionCrucibleVisual({id:41,type:'prop',radius:24,pos:{x:0,z:0},data:{hazardTotem:'fire'}});
+  assert.equal(coil.material, wake.material);
+  assert.equal(coil.material, live.getObjectByName('crucible-coil-neon').material);
+  assert.equal(coil.instanceColor.count, 1);
   assert.equal(wake.instanceColor.count, 1);
-  assert.equal(FIRE_BRAZIER.charged.pointLifetimeTicks,90);
+  assert.equal(INDUCTION_CRUCIBLE.charged.pointLifetimeTicks,90);
+  live.userData.disposeOwned();
 });
 
-test('a re-roped brazier starts its first char short, not as a streak back to where the last tow ended', () => {
+test('a re-roped crucible starts its first char short, not as a streak back to where the last tow ended', () => {
   const scene = new THREE.Scene(); const bus = createBus(); const state = { tick: 0 };
   const lengths = [];
   const host = { scene, bus, state, _frameMembrane: { origin: { x: 0, z: 0 } }, state: { tick: 0, render: { floorMarks: {
     addWakeChar: (x, z, h, reach) => { lengths.push(reach); return 0; } } } } };
   const tow = (from, t0) => { const pts = []; for (let k = 0; k < 8; k++) pts.push({ x: from + k * 30, z: 0, tick: t0 + k * 6 }); return pts; };
-  host.state.tick = 42; updateFireBrazierVisuals(host, 0.7, 1 / 60, {});
+  host.state.tick = 42; updateInductionCrucibleVisuals(host, 0.7, 1 / 60, {});
   bus.emit('hazard:fireWake', { entityId: 7, kind: 'fire', tick: 42, points: tow(0, 0) });
-  updateFireBrazierVisuals(host, 0.7, 1 / 60, {});
+  updateInductionCrucibleVisuals(host, 0.7, 1 / 60, {});
   assert.ok(lengths.length >= 2 && lengths[0] === 0 && lengths[1] > 0, 'inside one tow later chars stretch');
   // Release, wait over 1.5 s, re-rope a long way off: the first char of the new tow is short.
   const before = lengths.length;
   host.state.tick = 300;
   bus.emit('hazard:fireWake', { entityId: 7, kind: 'fire', tick: 300, points: tow(2000, 258) });
-  updateFireBrazierVisuals(host, 5, 1 / 60, {});
+  updateInductionCrucibleVisuals(host, 5, 1 / 60, {});
   assert.ok(lengths.length > before);
   assert.equal(lengths[before], 0, 'the first char of the new tow has no reach');
   assert.ok(lengths.slice(before).every(r => r < 200), 'no char of the new tow reaches back across the 2000 WU jump');

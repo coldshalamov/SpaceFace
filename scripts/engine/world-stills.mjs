@@ -105,6 +105,8 @@ export const STILLS = [
   { id: 'totem-gravity-lagrange-charged', arenaStart: 'lagrange_crucible', tick: 300, stage: 'totem-gravity-charged', covers: 'Lagrange Gravity Core charged: tighter, brighter pull' },
   { id: 'totem-heat-cryo', arenaStart: 'cryo_drift', tick: 300, stage: 'totem-heat', covers: 'Cryo Heat Core dormant: warm glow and shimmer' },
   { id: 'totem-heat-cryo-charged', arenaStart: 'cryo_drift', tick: 300, stage: 'totem-heat-charged', covers: 'Cryo Heat Core charged: wider warm air' },
+  { id: 'totem-crucible-foundry', replay: 'swarm-r1', tick: 100, stage: 'totem-crucible', covers: 'Foundry Induction Crucible at rest: caged coil, crown dial ticking, white-hot melt' },
+  { id: 'totem-crucible-foundry-charged', replay: 'swarm-r1', tick: 100, stage: 'totem-crucible-charged', covers: 'Foundry Induction Crucible on the Line: fast escapement and its towed chain of cooling slag rings' },
   { id: 'vesta-rock-stream-warning', place: 'sector_vesta_forge', tick: 600, stage: 'rock-stream-warning', look: { pilotAt: { x: -400, z: 16074 } }, covers: 'Vesta rock stream warning: the sweeping sheet leading edge approaching the Forge haul lane before any rock flies (stage primes the saved clock; pilot posed on the band centre line like the apron stills)' },
   { id: 'vesta-rock-stream', place: 'sector_vesta_forge', tick: 600, stage: 'rock-stream', look: { pilotAt: { x: -170, z: 16361 } }, covers: 'Vesta rock stream ~3 s into surge: twelve hazard rocks flowing in staggered along the full-strength sheet across the lane' },
   { id: 'cryo-start', arenaStart: 'cryo_drift', tick: 100, covers: 'Cryo Graveyard start: pilot at the start pocket, ice planet limb sliver at frame edge' },

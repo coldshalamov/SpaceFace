@@ -12861,37 +12861,35 @@
       }
     },
     {
-      "id": "hazard_fire_brazier",
+      "id": "hazard_induction_crucible",
       "category": "hazard-totems",
       "priority": "P1",
-      "file": "hazard-totems/fire-brazier.glb",
-      "tris": 1240,
-      "bytes": 245672,
+      "file": "hazard-totems/induction-crucible.glb",
+      "tris": 2632,
+      "bytes": 338232,
       "textureSize": 1024,
       "tintable": {},
-      "note": "Foundry hazard. Authored body, label and luminous fittings.",
+      "note": "Foundry hazard. Authored caged induction coil, crown dial and luminous lip; the game lights the coil, dial and melt.",
       "hooks": [],
       "sockets": [
-        "SOCKET_Flame_01",
-        "SOCKET_Flame_02",
-        "SOCKET_Flame_03"
+        "SOCKET_Crucible_Mouth"
       ],
       "mount": "origin",
       "bounds": {
         "min": [
           -24,
           -22.079999923706055,
-          -23.600000381469727
+          -24
         ],
         "max": [
           24,
           12,
-          23.600000381469727
+          24
         ],
         "dimensionsM": [
           48,
           34.079999923706055,
-          47.20000076293945
+          48
         ]
       }
     },

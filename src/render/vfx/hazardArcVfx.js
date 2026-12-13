@@ -4,7 +4,7 @@
 // Render-only and read-only. It never writes entity.data or state; it listens to the sim's two
 // events ('hazard:totemMode', 'hazard:arcDischarge') and draws.
 //
-//   * The package owns the body. Only charged arcs, sparks, flames and field
+//   * The package owns the body. Only charged arcs, sparks, induction neon and field
 //     effects are attached here. The root follows the normal pose, tilt,
 //     admission and culling path for loose bodies.
 //   * Every arc program is drawn (degenerate, not culled) while loading so
@@ -25,7 +25,7 @@ import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { buildHazardKindVisual, updateHazardKindVisuals } from './hazardKindVisuals.js';
 import { HAZARD_TOTEM_TAG, hazardTotemKind } from '../../data/hazardTotems.js';
-import { buildFireBrazierVisual, updateFireBrazierVisuals } from './hazardFireVfx.js';
+import { buildInductionCrucibleVisual, updateInductionCrucibleVisuals } from './hazardFireVfx.js';
 import { attachGravityFx, tickGravityFx, disposeGravityFx } from './hazardGravityVfx.js';
 import { attachHeatFx, tickHeatFx, disposeHeatFx } from './hazardHeatVfx.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
@@ -325,7 +325,7 @@ export function installHazardTotemVisuals(vf) {
     if (!root) return root;
     switch (entity.data[HAZARD_TOTEM_TAG]) {
       case 'arc': return buildArcCoilVisual(entity, root);
-      case 'fire': return buildFireBrazierVisual(entity, root);
+      case 'fire': return buildInductionCrucibleVisual(entity, root);
       case 'gravity':
       case 'heat': return buildCoreVisual(entity, root);
       default: return root;
@@ -672,7 +672,7 @@ function tickCoil(root, now, reduced, f, state, origin) {
 export function updateHazardTotemVisuals(host, simNow, dt, a11y) {
   if (!host || !host.scene) return;
   updateHazardKindVisuals(host, simNow, dt, a11y);
-  updateFireBrazierVisuals(host, simNow, dt, a11y);
+  updateInductionCrucibleVisuals(host, simNow, dt, a11y);
   bind(host.bus);
   if (coreRoots.size > 0) {
     const t = Number.isFinite(simNow) ? simNow : simClock + (Number(dt) || 0);

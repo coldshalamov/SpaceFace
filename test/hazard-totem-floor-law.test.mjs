@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { FOUNDRY_FLOOR_LAW, FLOOR_LAW_LOOSE_TYPES } from '../src/data/arenaFloorLaw.js';
-import { ARC_COIL, FIRE_BRAZIER, HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
+import { ARC_COIL, INDUCTION_CRUCIBLE, HAZARD_TOTEM_TAG } from '../src/data/hazardTotems.js';
 import { HAZARD_DISCHARGE_EVENT, hazardTotemSpawnSpec } from '../src/systems/hazardTotems.js';
 import { bootFoundrySwarm, steer, DT } from './helpers/foundryHallRuntime.mjs';
 import { resolveArenaFloorLaw } from '../src/core/physics.js';
@@ -50,7 +50,7 @@ function runOwner(owner, entities, seconds, each) {
   }
 }
 
-for (const [kindId, kind] of [['arc', ARC_COIL], ['fire', FIRE_BRAZIER]]) {
+for (const [kindId, kind] of [['arc', ARC_COIL], ['fire', INDUCTION_CRUCIBLE]]) {
   test(`${kind.label}: a shove skids, slows steadily and rests on the floor (steel on steel)`, async (t) => {
     assert.ok(FLOOR_LAW_LOOSE_TYPES.has('prop'), 'a totem is a prop: a loose body under the floor law');
     const mu = FOUNDRY_FLOOR_LAW.floorFriction * FOUNDRY_FLOOR_LAW.bodyFriction;

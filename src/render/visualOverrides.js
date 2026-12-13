@@ -1234,7 +1234,7 @@ export function lastShiftRecorderPackagedPropSpec(entity) {
 
 // The admission census and the live assembler both use the totem's current kind.
 const TOTEM_MODELS = Object.freeze({
-  arc: 'hazard-totems/arc-coil.glb', fire: 'hazard-totems/fire-brazier.glb',
+  arc: 'hazard-totems/arc-coil.glb', fire: 'hazard-totems/induction-crucible.glb',
   gravity: 'hazard-totems/gravity-core.glb', heat: 'hazard-totems/heat-core.glb',
 });
 
@@ -1681,7 +1681,7 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
         return false;
       }
       // The Foundry sockets are authored relative to the upright physics seat.
-      // Recentring these on Y lifts the feet and buries the flame and arc roots.
+      // Recentring these on Y lifts the feet and buries the crucible's dial and the arc roots.
       if (spec.totem === 'arc' || spec.totem === 'fire') packaged.position.y = 0;
       if ((await driveLeg(batchPackagedPropOpaqueMeshesSteps(packaged))) === COMMIT_ORPHANED) {
         disposeDetachedPackagedGroup(packaged);

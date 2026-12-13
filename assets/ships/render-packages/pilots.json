@@ -10945,19 +10945,19 @@
       "releaseBytes": 117960
     },
     {
-      "key": "fire-brazier",
-      "assetId": "sf.render.fire-brazier",
-      "runtimeAssetId": "fire-brazier",
+      "key": "induction-crucible",
+      "assetId": "sf.render.induction-crucible",
+      "runtimeAssetId": "induction-crucible",
       "kind": "place",
       "slot": "place",
-      "releaseAssetId": "hazard_fire_brazier",
-      "sourceUrl": "assets/ships/release/parts/hazard-totems/fire-brazier.glb",
+      "releaseAssetId": "hazard_induction_crucible",
+      "sourceUrl": "assets/ships/release/parts/hazard-totems/induction-crucible.glb",
       "sceneRoot": true,
       "dynamicNameIncludes": [],
-      "outputDir": "assets/ships/release/render-packages/fire-brazier",
-      "metadataUrl": "assets/ships/release/render-packages/fire-brazier/render-package.json",
-      "releaseSha256": "5045df981e8e2eb0bd5fd18584df948b49987b5d82829367502929dede0f0a8b",
-      "releaseBytes": 91056
+      "outputDir": "assets/ships/release/render-packages/induction-crucible",
+      "metadataUrl": "assets/ships/release/render-packages/induction-crucible/render-package.json",
+      "releaseSha256": "e05bf0f85de23df63f8e590b9bc2b98eadb1f0979b730c36d68010ae1e77a051",
+      "releaseBytes": 118696
     },
     {
       "key": "gravity-core",

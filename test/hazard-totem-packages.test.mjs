@@ -20,7 +20,7 @@ const disk = path => readFile(new URL('../' + path, import.meta.url));
 
 for (const [kind, key, fx] of [
   ['arc', 'arc-coil', 'coil-crawl-0'],
-  ['fire', 'fire-brazier', 'brazier-flame-fan'],
+  ['fire', 'induction-crucible', 'crucible-coil-neon'],
   ['gravity', 'gravity-core', 'hazard-gravity-dust'],
   ['heat', 'heat-core', 'hazard-heat-glow'],
 ]) test(kind + ' admits one real body at collision scale and keeps its tell', async t => {

@@ -114,23 +114,38 @@ export const ARC_COIL = Object.freeze({
   }),
 });
 
-/** Fire carried on the Line: a slow scorch pulse at rest, a short-lived sampled wake when towed. */
-export const FIRE_BRAZIER = Object.freeze({
+/**
+ * The Induction Crucible — a refractory pot inside a caged copper induction coil, crowned with a
+ * toothed ring. Heat carried on the Line: a slow scorch pulse at rest, a short-lived sampled wake
+ * when towed. The coil's neon climbs its turns in escapement steps and the crown's ticks step round
+ * like a chronometer; the melt glows white-hot. Never a flame (rulings, 12-08 neon clockwork).
+ */
+export const INDUCTION_CRUCIBLE = Object.freeze({
   id: 'fire',
   effect: 'burning',
-  label: 'Fire Brazier',
-  scanLabel: 'FIRE BRAZIER',
+  label: 'Induction Crucible',
+  scanLabel: 'INDUCTION CRUCIBLE',
   radius: 24,
   mass: SHIPS.find((ship) => ship.id === 'ship_kestrel').mass * 1.5,
   hull: ARC_COIL.hull,
+  // The look (render reads these; sim never does). The body shares the Arc Coil's steel and copper.
   look: Object.freeze({
-    bodyColor: 0x2b2b2e,
-    rimColor: 0xff7a1a,
-    flameBaseColor: 0xffb347,
-    flameTipColor: 0xff5a1f,
-    flameCount: 3,
-    flickerMinHz: 8,
-    flickerMaxHz: 12,
+    bodyColor: 0x2b3036,
+    copperColor: 0xb4693a,
+    neonColor: 0xff5c1c,
+    hotColor: 0xffd7a6,
+    // The neon inlay on the coil's copper turns, bottom to top (body-local WU on the upright seat;
+    // tools/blender/forge/ships/induction_crucible.py winds the turns at these heights).
+    coilTurnY: Object.freeze([-12.6, -6.9, -1.2, 4.5]),
+    coilTurnR: 21.1,
+    // The dial on the crown ring's top face and the escapement's step rate, at rest and on the Line.
+    crownTicks: 24,
+    crownTickR: 20.1,
+    crownY: 12.0,
+    stepHz: Object.freeze({ dormant: 2.5, charged: 9 }),
+    // The melt inside the mouth collar.
+    meltR: 13.4,
+    meltY: 9.6,
   }),
   dormant: Object.freeze({ reachWu: 90, periodTicks: 120 }),
   charged: Object.freeze({
@@ -233,7 +248,7 @@ export const SHIELD_BELL = Object.freeze({
 });
 
 export const HAZARD_TOTEM_KINDS = Object.freeze({
-  arc: ARC_COIL, fire: FIRE_BRAZIER, gravity: GRAVITY_CORE, heat: HEAT_CORE, radiation: RADIATION_SOURCE,
+  arc: ARC_COIL, fire: INDUCTION_CRUCIBLE, gravity: GRAVITY_CORE, heat: HEAT_CORE, radiation: RADIATION_SOURCE,
   shield_bell: SHIELD_BELL,
 });
 

@@ -28,7 +28,7 @@ test('totem marks never exceed the 120 cap, and the oldest fades out in about a 
   fm.dispose();
 });
 
-test('a towed brazier, charged coil and blast scorches share the 120-mark floor', () => {
+test('a towed crucible, charged coil and blast scorches share the 120-mark floor', () => {
   const fm = makeSystem();
   const BLASTS = 40;
   const blastSlots = [];
@@ -39,7 +39,7 @@ test('a towed brazier, charged coil and blast scorches share the 120-mark floor'
   let worst = 0;
   let worstPending = 0;
   for (let tick = 0; tick < 60 * 60; tick++) {
-    // Brazier: one wake sample every 6 ticks, one char per three samples (hazardFireVfx).
+    // Crucible: one wake sample every 6 ticks, one char per three samples (hazardFireVfx).
     if (tick % 18 === 0) fm.addWakeChar(tick * 1.3, 200 + (tick % 7), 0.2);
     // Charged coil: a strike scorch about twice a second.
     if (tick % 30 === 0) fm.addStrikeScorch(500 + (tick % 211) * 3, -300 + (tick % 97) * 4);
@@ -54,7 +54,7 @@ test('a towed brazier, charged coil and blast scorches share the 120-mark floor'
   fm.dispose();
 });
 
-test('a brazier laying 10 chars a second for 60 s, the old rate, still holds the cap and never queues', () => {
+test('a crucible laying 10 chars a second for 60 s, the old rate, still holds the cap and never queues', () => {
   const fm = makeSystem();
   const blast = fm.add(FLOOR_MARK_KIND.scorch, 3000, 3000, 30);
   let worstPending = 0;
@@ -90,7 +90,7 @@ test('a full floor lays totem marks once the old mark has faded, never queueing'
   fm.dispose();
 });
 
-test('a brazier towed for 30 s on an already full floor still leaves its char trail', () => {
+test('a crucible towed for 30 s on an already full floor still leaves its char trail', () => {
   const fm = makeSystem();
   for (let i = 0; i < fm.ring.capacity; i++) fm.add(FLOOR_MARK_KIND.scorch, i * 40, 0, 20);
   for (let tick = 0; tick < 30 * 60; tick++) {
@@ -166,7 +166,7 @@ test('a full floor never takes the fade a queued mark waits on, and never pops a
   fm.dispose();
 });
 
-// A busy full floor: kills land every second, the brazier tows, and (optionally) a taut rope lays a glow mark every
+// A busy full floor: kills land every second, the crucible tows, and (optionally) a taut rope lays a glow mark every
 // 18 WU. Returns what a player sees: chars laid, the longest a kill mark waited, the queue peak, and full-alpha pops.
 function busyTow({ glow, charsFirst, seconds = 40 }) {
   const fm = makeSystem();
@@ -199,7 +199,7 @@ function busyTow({ glow, charsFirst, seconds = 40 }) {
   return { landed, attempts, maxDelay, peak, pops };
 }
 
-test('a taut rope laying a glow mark every 18 WU on a full floor still lets the brazier trail draw, with no pops', () => {
+test('a taut rope laying a glow mark every 18 WU on a full floor still lets the crucible trail draw, with no pops', () => {
   const r = busyTow({ glow: true, charsFirst: false, seconds: 30 });
   console.log('taut tow on a full floor:', JSON.stringify(r));
   assert.ok(r.landed >= 40, `only ${r.landed} of ${r.attempts} chars landed`);

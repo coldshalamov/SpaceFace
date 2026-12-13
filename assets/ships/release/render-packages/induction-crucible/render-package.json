@@ -1,0 +1,1388 @@
+{
+  "anchors": [
+    {
+      "id": "sf.render.induction-crucible.anchor.socket-crucible-mouth",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        9.600000381469727,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Crucible_Mouth",
+      "nodePath": [
+        0,
+        8
+      ],
+      "parentNodeId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        9.600000381469727,
+        0,
+        1
+      ]
+    }
+  ],
+  "assetId": "sf.render.induction-crucible",
+  "collisions": [],
+  "compiler": {
+    "name": "spaceface-render-package-compiler",
+    "version": "1.0.0"
+  },
+  "contentHash": "af6cf0d3162491712f34262f982a19347435a7f4e8f69d1579fbf816b1a60ab6",
+  "dynamicGroups": [],
+  "geometry": [
+    {
+      "bounds": {
+        "max": [
+          23,
+          12.000347243436005,
+          23
+        ],
+        "min": [
+          -23,
+          -19.600348578580046,
+          -23
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "31d3c74cfbff64bb0b89183979911365c5cd8942706c15266e6b80c28f92d537",
+      "id": "sf.render.induction-crucible.node.lod0-armor.primitive.0",
+      "indexCount": 864,
+      "indexed": true,
+      "materialHash": "f8c981054d636102fa89d4d99d17b040b6a7da7e1fc3ca87457bd22c88236d93",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Armor",
+      "nodeId": "sf.render.induction-crucible.node.lod0-armor",
+      "primitiveIndex": 0,
+      "vertexCount": 320
+    },
+    {
+      "bounds": {
+        "max": [
+          20.950000762939453,
+          5.755907023877473,
+          20.950000762939453
+        ],
+        "min": [
+          -20.950000762939453,
+          -13.8559074053472,
+          -20.950000762939453
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "4a3646e293594069f5f127bb4ed1f32e4dc54da6d29886371abf83856f747eea",
+      "id": "sf.render.induction-crucible.node.lod0-brushedmetal-copper.primitive.0",
+      "indexCount": 2880,
+      "indexed": true,
+      "materialHash": "a1669fad9638dd7a6c4e85775dcbbb3ceee3c0ae40112c75d25e9587376714ed",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_BrushedMetal_copper",
+      "nodeId": "sf.render.induction-crucible.node.lod0-brushedmetal-copper",
+      "primitiveIndex": 0,
+      "vertexCount": 900
+    },
+    {
+      "bounds": {
+        "max": [
+          24,
+          11.999441892746315,
+          24
+        ],
+        "min": [
+          -24,
+          10.200558870193138,
+          -24
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "a3788c337dddc8579b1aad8310012499ee27b0c0f94c252a04ff3f51468e83b1",
+      "id": "sf.render.induction-crucible.node.lod0-brushedmetal.primitive.0",
+      "indexCount": 1008,
+      "indexed": true,
+      "materialHash": "32f431449f0a3e727354013a1404dbeb1b143dc054bdefb0f16e631829c99884",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_BrushedMetal",
+      "nodeId": "sf.render.induction-crucible.node.lod0-brushedmetal",
+      "primitiveIndex": 0,
+      "vertexCount": 624
+    },
+    {
+      "bounds": {
+        "max": [
+          13.739999771118164,
+          10.999113941489496,
+          13.739999771118164
+        ],
+        "min": [
+          -13.739999771118164,
+          9.700885867775641,
+          -13.739999771118164
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "befc1fd672205b953a680e4af4678ac0d2c4a4dff986a0182210052e4d970d55",
+      "id": "sf.render.induction-crucible.node.lod0-crucible-neon-lip.primitive.0",
+      "indexCount": 144,
+      "indexed": true,
+      "materialHash": "7b85532cbf8ab188c90f875b3c4704d958dea67300cd37371b48a4c1abd1d976",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_crucible-neon-lip",
+      "nodeId": "sf.render.induction-crucible.node.lod0-crucible-neon-lip",
+      "primitiveIndex": 0,
+      "vertexCount": 56
+    },
+    {
+      "bounds": {
+        "max": [
+          17,
+          11.000363456365058,
+          17
+        ],
+        "min": [
+          -17,
+          -19.600362884160468,
+          -17
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "4f1dde68304ab0c39548af5e04048d04af44db48294d0e68d876ac046c5dfd07",
+      "id": "sf.render.induction-crucible.node.lod0-deadmetal-liner.primitive.0",
+      "indexCount": 708,
+      "indexed": true,
+      "materialHash": "d4245beb27d7d344c885ae12a8e16667538fee5edb2ae0b20e85fcb7ea44e201",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_deadmetal_liner",
+      "nodeId": "sf.render.induction-crucible.node.lod0-deadmetal-liner",
+      "primitiveIndex": 0,
+      "vertexCount": 264
+    },
+    {
+      "bounds": {
+        "max": [
+          23.200000762939453,
+          6.499449782497109,
+          23.200000762939453
+        ],
+        "min": [
+          -23.200000762939453,
+          -22.07945065987748,
+          -23.200000762939453
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "71ace0481d471c8804484dd49cbb0cdb34f94a648a24aee89735f298fe2125e8",
+      "id": "sf.render.induction-crucible.node.lod0-deadmetal-recess.primitive.0",
+      "indexCount": 864,
+      "indexed": true,
+      "materialHash": "278f4313849ef6804e301fbbffe9a783712f8f39a2b87bd38cae2a1c3c30703c",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_deadmetal_recess",
+      "nodeId": "sf.render.induction-crucible.node.lod0-deadmetal-recess",
+      "primitiveIndex": 0,
+      "vertexCount": 470
+    },
+    {
+      "bounds": {
+        "max": [
+          23,
+          12.00015259254738,
+          23
+        ],
+        "min": [
+          -23,
+          -18.00015259254738,
+          -23
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "74df2d7e46bdc23e627bd7f04728e33b5b3b0fff93dc131ce7266495ee4bb6f2",
+      "id": "sf.render.induction-crucible.node.lod0-hull.primitive.0",
+      "indexCount": 576,
+      "indexed": true,
+      "materialHash": "050781cc7ded0365e5b20a45b073753947e93817d412420c6461884972e59544",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Hull",
+      "nodeId": "sf.render.induction-crucible.node.lod0-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 288
+    },
+    {
+      "bounds": {
+        "max": [
+          5.599998474121094,
+          -17.499797045520587,
+          -18.600064040336328
+        ],
+        "min": [
+          -5.600001811981201,
+          -18.000202954479413,
+          -22.399935959663672
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "a03cef0752fba3b12baae5109bddcaa3429e02a801154986e60105c92bea9aea",
+      "id": "sf.render.induction-crucible.node.lod0-warning.primitive.0",
+      "indexCount": 852,
+      "indexed": true,
+      "materialHash": "ff5cf4a6d700b828e7e043088d90310434f666081548e06829f22d772231fbca",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_Warning",
+      "nodeId": "sf.render.induction-crucible.node.lod0-warning",
+      "primitiveIndex": 0,
+      "vertexCount": 252
+    }
+  ],
+  "hlods": [],
+  "kind": "place",
+  "lods": [],
+  "materials": [
+    {
+      "hash": "050781cc7ded0365e5b20a45b073753947e93817d412420c6461884972e59544",
+      "id": "material:050781cc7ded0365e5b20a45",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "278f4313849ef6804e301fbbffe9a783712f8f39a2b87bd38cae2a1c3c30703c",
+      "id": "material:278f4313849ef6804e301fbb",
+      "name": "Material_Hull_recess",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "32f431449f0a3e727354013a1404dbeb1b143dc054bdefb0f16e631829c99884",
+      "id": "material:32f431449f0a3e727354013a",
+      "name": "Material_BrushedMetal",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "7b85532cbf8ab188c90f875b3c4704d958dea67300cd37371b48a4c1abd1d976",
+      "id": "material:7b85532cbf8ab188c90f875b",
+      "name": "Material_Emissive_Amber_lip",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "a1669fad9638dd7a6c4e85775dcbbb3ceee3c0ae40112c75d25e9587376714ed",
+      "id": "material:a1669fad9638dd7a6c4e8577",
+      "name": "Material_BrushedMetal_copper",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "d4245beb27d7d344c885ae12a8e16667538fee5edb2ae0b20e85fcb7ea44e201",
+      "id": "material:d4245beb27d7d344c885ae12",
+      "name": "Material_Hull_liner",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "f8c981054d636102fa89d4d99d17b040b6a7da7e1fc3ca87457bd22c88236d93",
+      "id": "material:f8c981054d636102fa89d4d9",
+      "name": "Material_Armor",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "ff5cf4a6d700b828e7e043088d90310434f666081548e06829f22d772231fbca",
+      "id": "material:ff5cf4a6d700b828e7e04308",
+      "name": "Material_Warning",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sf.render.induction-crucible.node.lod0-armor",
+      "localTransform": [
+        23,
+        0,
+        0,
+        0,
+        0,
+        23,
+        0,
+        0,
+        0,
+        0,
+        23,
+        0,
+        0,
+        -3.8000006675720215,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Armor",
+      "nodeName": "LOD0_Armor",
+      "nodePath": [
+        0,
+        0
+      ],
+      "parentId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        23,
+        0,
+        0,
+        0,
+        0,
+        23,
+        0,
+        0,
+        0,
+        0,
+        23,
+        0,
+        0,
+        -3.8000006675720215,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.induction-crucible.node.lod0-brushedmetal",
+      "localTransform": [
+        24,
+        0,
+        0,
+        0,
+        0,
+        24,
+        0,
+        0,
+        0,
+        0,
+        24,
+        0,
+        0,
+        11.100000381469727,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_BrushedMetal",
+      "nodeName": "LOD0_BrushedMetal",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        24,
+        0,
+        0,
+        0,
+        0,
+        24,
+        0,
+        0,
+        0,
+        0,
+        24,
+        0,
+        0,
+        11.100000381469727,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.induction-crucible.node.lod0-brushedmetal-copper",
+      "localTransform": [
+        20.950000762939453,
+        0,
+        0,
+        0,
+        0,
+        20.950000762939453,
+        0,
+        0,
+        0,
+        0,
+        20.950000762939453,
+        0,
+        0,
+        -4.050000190734863,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_BrushedMetal_copper",
+      "nodeName": "LOD0_BrushedMetal_copper",
+      "nodePath": [
+        0,
+        2
+      ],
+      "parentId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        20.950000762939453,
+        0,
+        0,
+        0,
+        0,
+        20.950000762939453,
+        0,
+        0,
+        0,
+        0,
+        20.950000762939453,
+        0,
+        0,
+        -4.050000190734863,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.induction-crucible.node.lod0-crucible-neon-lip",
+      "localTransform": [
+        13.739999771118164,
+        0,
+        0,
+        0,
+        0,
+        13.739999771118164,
+        0,
+        0,
+        0,
+        0,
+        13.739999771118164,
+        0,
+        0,
+        10.349999904632568,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_crucible-neon-lip",
+      "nodeName": "LOD0_crucible-neon-lip",
+      "nodePath": [
+        0,
+        3
+      ],
+      "parentId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        13.739999771118164,
+        0,
+        0,
+        0,
+        0,
+        13.739999771118164,
+        0,
+        0,
+        0,
+        0,
+        13.739999771118164,
+        0,
+        0,
+        10.349999904632568,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.induction-crucible.node.lod0-deadmetal-liner",
+      "localTransform": [
+        17,
+        0,
+        0,
+        0,
+        0,
+        17,
+        0,
+        0,
+        0,
+        0,
+        17,
+        0,
+        0,
+        -4.299999713897705,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_deadmetal_liner",
+      "nodeName": "LOD0_deadmetal_liner",
+      "nodePath": [
+        0,
+        4
+      ],
+      "parentId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        17,
+        0,
+        0,
+        0,
+        0,
+        17,
+        0,
+        0,
+        0,
+        0,
+        17,
+        0,
+        0,
+        -4.299999713897705,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.induction-crucible.node.lod0-deadmetal-recess",
+      "localTransform": [
+        23.200000762939453,
+        0,
+        0,
+        0,
+        0,
+        23.200000762939453,
+        0,
+        0,
+        0,
+        0,
+        23.200000762939453,
+        0,
+        0,
+        -7.7900004386901855,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_deadmetal_recess",
+      "nodeName": "LOD0_deadmetal_recess",
+      "nodePath": [
+        0,
+        5
+      ],
+      "parentId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        23.200000762939453,
+        0,
+        0,
+        0,
+        0,
+        23.200000762939453,
+        0,
+        0,
+        0,
+        0,
+        23.200000762939453,
+        0,
+        0,
+        -7.7900004386901855,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.induction-crucible.node.lod0-hull",
+      "localTransform": [
+        23,
+        0,
+        0,
+        0,
+        0,
+        23,
+        0,
+        0,
+        0,
+        0,
+        23,
+        0,
+        0,
+        -3,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Hull",
+      "nodeName": "LOD0_Hull",
+      "nodePath": [
+        0,
+        6
+      ],
+      "parentId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        23,
+        0,
+        0,
+        0,
+        0,
+        23,
+        0,
+        0,
+        0,
+        0,
+        23,
+        0,
+        0,
+        -3,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.induction-crucible.node.lod0-warning",
+      "localTransform": [
+        5.6000001430511475,
+        0,
+        0,
+        0,
+        0,
+        5.6000001430511475,
+        0,
+        0,
+        0,
+        0,
+        5.6000001430511475,
+        0,
+        -0.0000016689300537109375,
+        -17.75,
+        -20.5,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_Warning",
+      "nodeName": "LOD0_Warning",
+      "nodePath": [
+        0,
+        7
+      ],
+      "parentId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        5.6000001430511475,
+        0,
+        0,
+        0,
+        0,
+        5.6000001430511475,
+        0,
+        0,
+        0,
+        0,
+        5.6000001430511475,
+        0,
+        -0.0000016689300537109375,
+        -17.75,
+        -20.5,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SF_INDUCTION-CRUCIBLE_ROOT",
+      "nodeName": "SF_INDUCTION-CRUCIBLE_ROOT",
+      "nodePath": [
+        0
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.induction-crucible.node.socket-crucible-mouth",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        9.600000381469727,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Crucible_Mouth",
+      "nodeName": "SOCKET_Crucible_Mouth",
+      "nodePath": [
+        0,
+        8
+      ],
+      "parentId": "sf.render.induction-crucible.node.sf-induction-crucible-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.induction-crucible.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        9.600000381469727,
+        0,
+        1
+      ]
+    }
+  ],
+  "provenance": {
+    "semantics": {
+      "sha256": "eed62a4650e0b1b1ab30ed66c8634e6b2e4f799fec5073caed93fe5ede14676b"
+    },
+    "sourceGlb": {
+      "bytes": 118696,
+      "sha256": "e05bf0f85de23df63f8e590b9bc2b98eadb1f0979b730c36d68010ae1e77a051",
+      "uri": "induction-crucible.glb"
+    },
+    "sourceManifest": {
+      "bytes": 7627,
+      "sha256": "43b2bf2e840a840233283f3dcfd016d02dd64ff0c782804f8cc8c4e35d570d6b",
+      "uri": "assets/ships/render-packages/inputs/induction-crucible.json"
+    }
+  },
+  "render": {
+    "bytes": 120832,
+    "sha256": "92f3a298a744c9e54bc1965591b9685e44a9bae46e33db9ff842314648141f4d",
+    "uri": "render.glb"
+  },
+  "runtime": {
+    "bounds": {
+      "center": [
+        0,
+        -5.0395517082207375,
+        0
+      ],
+      "max": [
+        24,
+        12.000347243436005,
+        24
+      ],
+      "min": [
+        -24,
+        -22.07945065987748,
+        -24
+      ],
+      "size": [
+        48,
+        34.079797903313484,
+        48
+      ]
+    },
+    "hidden": [],
+    "legacyPart": false,
+    "markers": [
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          9.600000381469727,
+          0,
+          1
+        ],
+        "name": "SOCKET_Crucible_Mouth",
+        "planIndex": 10,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Crucible_Mouth",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Crucible_Mouth",
+            "recordIds": [
+              "sf.render.induction-crucible.anchor.socket-crucible-mouth",
+              "sf.render.induction-crucible.node.socket-crucible-mouth"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      }
+    ],
+    "materialProfileRoles": {
+      "hull": 4,
+      "mechanical": 2,
+      "signal": 1,
+      "warning": 1
+    },
+    "materialProfiles": [
+      {
+        "allowTextures": true,
+        "planIndex": 2,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 3,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 4,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 5,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 6,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 7,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 8,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 9,
+        "role": "warning"
+      }
+    ],
+    "nodeCount": 11,
+    "primitives": [
+      {
+        "canopy": false,
+        "matrix": [
+          23,
+          0,
+          0,
+          0,
+          0,
+          23,
+          0,
+          0,
+          0,
+          0,
+          23,
+          0,
+          0,
+          -3.8000006675720215,
+          0,
+          1
+        ],
+        "name": "LOD0_Armor",
+        "planIndex": 2,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          24,
+          0,
+          0,
+          0,
+          0,
+          24,
+          0,
+          0,
+          0,
+          0,
+          24,
+          0,
+          0,
+          11.100000381469727,
+          0,
+          1
+        ],
+        "name": "LOD0_BrushedMetal",
+        "planIndex": 3,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          20.950000762939453,
+          0,
+          0,
+          0,
+          0,
+          20.950000762939453,
+          0,
+          0,
+          0,
+          0,
+          20.950000762939453,
+          0,
+          0,
+          -4.050000190734863,
+          0,
+          1
+        ],
+        "name": "LOD0_BrushedMetal_copper",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          13.739999771118164,
+          0,
+          0,
+          0,
+          0,
+          13.739999771118164,
+          0,
+          0,
+          0,
+          0,
+          13.739999771118164,
+          0,
+          0,
+          10.349999904632568,
+          0,
+          1
+        ],
+        "name": "LOD0_crucible-neon-lip",
+        "planIndex": 5,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          17,
+          0,
+          0,
+          0,
+          0,
+          17,
+          0,
+          0,
+          0,
+          0,
+          17,
+          0,
+          0,
+          -4.299999713897705,
+          0,
+          1
+        ],
+        "name": "LOD0_deadmetal_liner",
+        "planIndex": 6,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          23.200000762939453,
+          0,
+          0,
+          0,
+          0,
+          23.200000762939453,
+          0,
+          0,
+          0,
+          0,
+          23.200000762939453,
+          0,
+          0,
+          -7.7900004386901855,
+          0,
+          1
+        ],
+        "name": "LOD0_deadmetal_recess",
+        "planIndex": 7,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          23,
+          0,
+          0,
+          0,
+          0,
+          23,
+          0,
+          0,
+          0,
+          0,
+          23,
+          0,
+          0,
+          -3,
+          0,
+          1
+        ],
+        "name": "LOD0_Hull",
+        "planIndex": 8,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.6000001430511475,
+          0,
+          0,
+          0,
+          0,
+          5.6000001430511475,
+          0,
+          0,
+          0,
+          0,
+          5.6000001430511475,
+          0,
+          -0.0000016689300537109375,
+          -17.75,
+          -20.5,
+          1
+        ],
+        "name": "LOD0_Warning",
+        "planIndex": 9,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0"
+        }
+      }
+    ],
+    "schema": "spaceface.renderPackageRuntime.v1",
+    "slot": "place",
+    "url": "assets/ships/release/parts/hazard-totems/induction-crucible.glb"
+  },
+  "runtimeHash": "f9930724befe34bd26ee3d918cf6e9cdd25ec489055cca3a643a36c1835a03a2",
+  "schema": "spaceface.renderPackage.v1",
+  "spatialClusters": [
+    {
+      "bounds": {
+        "max": [
+          24,
+          12.000347243436005,
+          24
+        ],
+        "min": [
+          -24,
+          -22.07945065987748,
+          -24
+        ]
+      },
+      "id": "sf.render.induction-crucible.body",
+      "nodeIds": [
+        "sf.render.induction-crucible.node.lod0-armor",
+        "sf.render.induction-crucible.node.lod0-brushedmetal",
+        "sf.render.induction-crucible.node.lod0-brushedmetal-copper",
+        "sf.render.induction-crucible.node.lod0-crucible-neon-lip",
+        "sf.render.induction-crucible.node.lod0-deadmetal-liner",
+        "sf.render.induction-crucible.node.lod0-deadmetal-recess",
+        "sf.render.induction-crucible.node.lod0-hull",
+        "sf.render.induction-crucible.node.lod0-warning",
+        "sf.render.induction-crucible.node.sf-induction-crucible-root",
+        "sf.render.induction-crucible.node.socket-crucible-mouth"
+      ]
+    }
+  ]
+}

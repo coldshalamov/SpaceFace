@@ -7,9 +7,10 @@
 // capture(), after the settle loop, then steps `holdFrames` present frames and draws once — so the burst is at its
 // peak in the photograph, not faded by four seconds of settle.
 //
-// Pure: no DOM, no three. The one import is authored nest data (its anchor), so
-// the still photographs the real visit position instead of a hand-copied point.
+// Pure: no DOM, no three. The imports are authored nest data (its anchor), so the still photographs the real
+// visit position instead of a hand-copied point, and the hazard owner's spawn spec for display totems.
 import { nestPosition } from '/src/data/nestVisit.js';
+import { hazardTotemSpawnSpec } from '/src/systems/hazardTotems.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
@@ -376,6 +377,36 @@ function cryoHeatcore(ctx) {
       data: { parentType: 'ship', kind: 'wreck', label: 'Hull', name: 'Hull', wreckClass: 'battlefield', loot: [], salvagePool: {} } })) n++;
   }
   return { events: [], holdFrames: 12, found: true, reach, spawned: n, focus: { x: core.pos.x, z: core.pos.z } };
+}
+
+/**
+ * The Induction Crucible at play zoom. The Foundry's own crucible stands in the far west wing, past
+ * the still host's residency lanes, so the stage lays a display crucible (the hazard owner's own
+ * spawn spec) ahead of the pilot. Charged, it sends the mode edge the sim sends on a latch and the
+ * wake the owner publishes for a tow: fifteen six-tick samples curving back behind the body.
+ */
+function crucibleRead(charged) {
+  return ({ state, spawn }) => {
+    const pl = state.entities.get(state.playerId);
+    if (!pl || !pl.pos || typeof spawn !== 'function') return { events: [], holdFrames: 4, found: false };
+    const heading = Number.isFinite(pl.rot) ? pl.rot : 0;
+    const hx = Math.cos(heading), hz = Math.sin(heading);
+    const cx = pl.pos.x + hx * 150, cz = pl.pos.z + hz * 150;
+    const body = spawn(hazardTotemSpawnSpec('fire', 'still_crucible', { x: cx, z: cz }));
+    if (!body) return { events: [], holdFrames: 4, found: false };
+    const events = [];
+    if (charged) {
+      const tick = state.tick | 0;
+      const points = [];
+      for (let i = 14; i >= 0; i--) {
+        const back = 26 + i * 15, bend = i * i * 0.9;
+        points.push({ x: cx - hx * back - hz * bend, z: cz - hz * back + hx * bend, tick: tick - i * 6 });
+      }
+      events.push(['hazard:totemMode', { coilId: body.id, kind: 'fire', mode: 'charged', latched: true, reachWu: 40 }]);
+      events.push(['hazard:fireWake', { entityId: body.id, kind: 'fire', tick, points }]);
+    }
+    return { events, holdFrames: charged ? 8 : 20, found: true, focus: { x: cx - hx * (charged ? 90 : 0), z: cz - hz * (charged ? 90 : 0) } };
+  };
 }
 
 /** A towable core in its room, dormant or charged: frames the core and, when charged, sends the mode edge the sim sends. */
@@ -795,6 +826,7 @@ export const STAGES = Object.freeze({
   'kelp-focus': kelpFocus,
   'totem-gravity': totemRead('gravity', false), 'totem-gravity-charged': totemRead('gravity', true),
   'totem-heat': totemRead('heat', false), 'totem-heat-charged': totemRead('heat', true),
+  'totem-crucible': crucibleRead(false), 'totem-crucible-charged': crucibleRead(true),
   'rock-focus': (c) => { const [r] = nearestBodies(c.state, ['asteroid'], 1); return { events: [], holdFrames: 12, focus: r ? { x: r.pos.x, z: r.pos.z } : null, rock: r ? { id: r.id, typeId: r.data && r.data.typeId, radius: r.radius } : null }; },
   'rock-stream-warning': rockStreamWarning,
   'rock-stream': rockStreamSurge,

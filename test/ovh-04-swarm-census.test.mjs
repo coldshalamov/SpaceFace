@@ -103,7 +103,7 @@ test('Swarm round 3 admits only run bodies and run notices', async t => {
       || data?.swarmGateFlare === true
       || data?.terrainAnchorEncounterIds?.includes('survival-arena-w3')
       || data?.runtimeOwner === 'plants'
-      // bdf2f6d54b2 D7: the Foundry's Fire Brazier is a hazard owner body.
+      // bdf2f6d54b2 D7: the Foundry's Induction Crucible is a hazard owner body.
       || data?.hazardTotemOwner === HAZARD_TOTEM_OWNER
       // fd583cc9e58 Ship iconic Adventure, secret, and Swarm world plants: PL-66 volatile barrels.
       || data?.volatileBarrel === true

@@ -6,7 +6,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { isFixedRoomSolid } from '../core/entityQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { SWARM_RANK_FLAME_ID, SWARM_RANK_MAX, swarmRunRank } from '../data/swarmRanks.js';
-import { FIRE_BRAZIER } from '../data/hazardTotems.js';
+import { INDUCTION_CRUCIBLE } from '../data/hazardTotems.js';
 
 const BURNING_ID = 'status_burning';
 const THROWN_FIRE_TICKS = 120;
@@ -25,8 +25,8 @@ export const BURNING_SPREAD = Object.freeze({
 });
 // Swarm Flame ranks (card: gunner_flame). Rank 1 only lights the hit hull. Rank 2 and up: a burning
 // hull lights what it touches twice as often. Rank 3: a moving burning hull also lays the hazard
-// fire wake (same points, same event the render already draws for a towed brazier) and the wake
-// lights whatever crosses it. The wake shape is the brazier's own, so one look serves both.
+// heat wake (same points, same event the render already draws for a towed crucible) and the wake
+// lights whatever crosses it. The wake shape is the crucible's own, so one look serves both.
 export const FLAME_RANK = Object.freeze({
   spreadRank: 2, trailRank: 3, spreadCooldownTicks: 30, trailMinSpeedWuPerS: 50, trailReachWu: 28,
   trailCooldownTicks: 30,
@@ -188,7 +188,7 @@ export function createStatusService(context) {
   }
 
   // Rank of the player's Flame card when this burn is the player's own shot (0 for every other
-  // source, which keeps the old always-spreading fire of bombs, braziers and hostile flamers).
+  // source, which keeps the old always-spreading fire of bombs, crucibles and hostile flamers).
   function flameRankOf(attackerId) {
     if (attackerId == null || attackerId !== state.playerId) return 0;
     return Math.min(SWARM_RANK_MAX, swarmRunRank(state.run, SWARM_RANK_FLAME_ID));
@@ -204,10 +204,10 @@ export function createStatusService(context) {
     bus.emit('hazard:fireWake', { entityId: id, kind: 'fire', tick, points });
   }
 
-  // Rank 3 Flame: one ring of wake points per burning hull, sampled on the brazier's own cadence
-  // and lifetime, drawn by the brazier's own wake mesh, igniting whatever sits on a live point.
+  // Rank 3 Flame: one ring of wake points per burning hull, sampled on the crucible's own cadence
+  // and lifetime, drawn by the crucible's own wake mesh, igniting whatever sits on a live point.
   function tendFlameTrails(tick, table) {
-    const tune = FIRE_BRAZIER.charged;
+    const tune = INDUCTION_CRUCIBLE.charged;
     trailSeen.clear();
     for (const source of spreadSources) {
       const burning = table[source.id].statuses[BURNING_ID];

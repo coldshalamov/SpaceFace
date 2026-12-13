@@ -66,7 +66,7 @@ test('spread never lights the player who fired it, and the card caps at the shar
   assert.ok(h.events('status.spread').length <= 6, 'one second never lights more than six');
 });
 
-test('rank 3 moving hull lays the brazier wake and lights what crosses it; rank 2 does not', () => {
+test('rank 3 moving hull lays the crucible wake and lights what crosses it; rank 2 does not', () => {
   for (const [rank, trail] of [[2, false], [3, true]]) {
     const mover = body(2, 0, { vel: { x: 200, y: 0, z: 0 } });
     const h = fixture([mover, body(3, 400)], rank);

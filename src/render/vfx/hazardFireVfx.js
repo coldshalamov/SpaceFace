@@ -1,17 +1,31 @@
-// Fire Brazier presentation. The hazard owner supplies every wake point and status receipt.
-// This module retains drawing resources only; entity and combat state remain read-only.
+// Induction Crucible presentation (the 'fire' hazard kind). The package owns the caged body; this
+// module draws its neon and the heat wake. The hazard owner supplies every wake point, mode edge and
+// status receipt; entity and combat state stay read-only here.
+//
+// Neon clockwork, never a flame (rulings 12-08): the induction pulse climbs the coil's turns in
+// escapement steps, a lit head ticks round the crown's dial like a chronometer, and the melt in the
+// mouth flares white-hot on every step. On the Line the escapement runs fast. A towed crucible (and
+// a rank-3 Flame hull, combat/statuses.js) leaves a chain of white-hot toothed slag rings on the
+// deck that cool to orange and go out. One additive program draws all of it, so one prewarm covers it.
 import * as THREE from 'three';
-import { FIRE_BRAZIER } from '../../data/hazardTotems.js';
+import { INDUCTION_CRUCIBLE } from '../../data/hazardTotems.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../data/foundryHall.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 
 const TAU = Math.PI * 2;
-const WAKE_LIMIT = FIRE_BRAZIER.charged.pointLimit;
+const LOOK = INDUCTION_CRUCIBLE.look;
+const TURNS = LOOK.coilTurnY.length;
+const TICKS = LOOK.crownTicks;
+// Lit ticks trailing the escapement head round the dial.
+const TICK_TRAIL = 6;
+const WAKE_LIMIT = INDUCTION_CRUCIBLE.charged.pointLimit;
 // One char per three wake samples (a sample lands every 6 ticks): a dotted burn trail, about 3 a second.
 const WAKE_CHAR_TICKS = 18;
-const WAKE_LIFETIME = FIRE_BRAZIER.charged.pointLifetimeTicks;
+const WAKE_LIFETIME = INDUCTION_CRUCIBLE.charged.pointLifetimeTicks;
+const WAKE_TEETH = 8;
 const roots = new Map();
 const wakes = new Map();
+const modes = new Map();      // crucible id -> true while charged (the hazard owner's mode edges)
 const pose = new THREE.Object3D();
 const color = new THREE.Color();
 const WHITE = new THREE.Color(1, 1, 1);
@@ -19,89 +33,142 @@ let resources = null;
 let boundBus = null;
 let unsubs = [];
 
-// A curved chamber flame and its short, wind-swept wake use closed six-sided profiles.
-// Sections give height, centre offset, and the width and depth of each cross section.
-const CHAMBER_SECTIONS = [
-  [0.08, -0.12, 0.04, 0.68, 0.58],
-  [0.29, -0.28, 0.03, 0.82, 0.64],
-  [0.61, 0.18, -0.08, 0.42, 0.33],
-];
-const WAKE_SECTIONS = [[0.42, 0.05, 0, 0.84, 0.61]];
+// HDR colours (past 1, tone mapping off) so the neon feeds the bloom like the game's other energy.
+const NEON = new THREE.Color(LOOK.neonColor).multiplyScalar(2.4);
+const HOT = new THREE.Color(LOOK.hotColor).multiplyScalar(2.9);
 
-function tongueGeometry(sections, tipX, tipZ) {
-  const sides = 6;
+/** A geometry builder's vertex sink: position plus an RGBA colour per corner. */
+function sink() {
   const positions = [];
   const colors = [];
   const indices = [];
-  const hot = new THREE.Color(FIRE_BRAZIER.look.flameBaseColor).multiplyScalar(2.65);
-  const cool = new THREE.Color(FIRE_BRAZIER.look.flameTipColor).multiplyScalar(0.72);
-  const tint = new THREE.Color();
-  const corner = (x, y, z, alpha) => {
-    positions.push(x, y, z);
-    tint.copy(hot).lerp(cool, Math.min(1, y * 1.3));
-    colors.push(tint.r, tint.g, tint.b, alpha);
+  return {
+    positions, colors, indices,
+    vertex(x, y, z, rgb, alpha) {
+      positions.push(x, y, z);
+      colors.push(rgb.r, rgb.g, rgb.b, alpha);
+      return positions.length / 3 - 1;
+    },
+    build() {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+      geometry.setIndex(indices);
+      geometry.computeBoundingSphere();
+      return geometry;
+    },
   };
-  corner(-0.10, 0, 0, 0.64);
-  for (const [height, x, z, width, depth] of sections) {
-    for (let i = 0; i < sides; i++) {
-      const angle = i * TAU / sides;
-      corner(x + width * Math.cos(angle), height, z + depth * Math.sin(angle), 0.97 - height * 0.39);
-    }
-  }
-  const tip = positions.length / 3;
-  corner(tipX, 1, tipZ, 0);
-
-  for (let i = 0; i < sides; i++) {
-    const next = (i + 1) % sides;
-    indices.push(0, 1 + i, 1 + next);
-    for (let section = 1; section < sections.length; section++) {
-      const lower = 1 + (section - 1) * sides;
-      const upper = lower + sides;
-      indices.push(lower + i, upper + i, lower + next, lower + next, upper + i, upper + next);
-    }
-    const last = tip - sides;
-    indices.push(last + i, tip, last + next);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
-function flameMaterial() {
-  // Smooth the volume's edges using the interpolated view-facing normal. The pigment and
-  // temperature are built into the mesh, with one inexpensive fragment ramp and no texture.
+/** A unit neon band round a vertical axis: radius 1, height 1, hot along its middle, soft at both edges. */
+function bandGeometry(segments = 40) {
+  const s = sink();
+  const rows = [[-0.5, 0], [0, 1], [0.5, 0]];
+  const core = NEON.clone().lerp(HOT, 0.22);
+  for (const [y, alpha] of rows) {
+    for (let i = 0; i <= segments; i++) {
+      const a = i * TAU / segments;
+      s.vertex(Math.cos(a), y, Math.sin(a), alpha ? core : NEON, alpha);
+    }
+  }
+  const stride = segments + 1;
+  for (let row = 0; row < rows.length - 1; row++) {
+    for (let i = 0; i < segments; i++) {
+      const a = row * stride + i;
+      const b = a + stride;
+      s.indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  return s.build();
+}
+
+/** One dial tick lying flat on the crown: unit length along +x (radial), unit width. */
+function tickGeometry() {
+  const s = sink();
+  const amber = HOT.clone().lerp(NEON, 0.35);
+  const v = [
+    s.vertex(-0.5, 0, -0.5, amber, 1), s.vertex(0.5, 0, -0.5, amber, 1),
+    s.vertex(-0.5, 0, 0.5, amber, 1), s.vertex(0.5, 0, 0.5, amber, 1),
+  ];
+  s.indices.push(v[0], v[2], v[1], v[1], v[2], v[3]);
+  return s.build();
+}
+
+/** The melt in the mouth: a flat unit disc, white-hot at the centre, neon toward a soft edge. */
+function meltGeometry(segments = 28) {
+  const s = sink();
+  const centre = s.vertex(0, 0, 0, HOT, 1);
+  const mid = NEON.clone().lerp(HOT, 0.45);
+  const rings = [[0.62, mid, 0.92], [1, NEON, 0]];
+  for (const [r, rgb, alpha] of rings) {
+    for (let i = 0; i < segments; i++) {
+      const a = i * TAU / segments;
+      s.vertex(r * Math.cos(a), 0, r * Math.sin(a), rgb, alpha);
+    }
+  }
+  for (let i = 0; i < segments; i++) {
+    const j = (i + 1) % segments;
+    s.indices.push(centre, 1 + j, 1 + i);
+    const a = 1 + i, b = 1 + j, c = 1 + segments + i, d = 1 + segments + j;
+    s.indices.push(a, b, c, b, d, c);
+  }
+  return s.build();
+}
+
+/**
+ * One wake mark: a flat toothed slag ring on the deck. A white-hot line runs round its middle; the
+ * teeth carry the neon out to a hard edge so the gear reads at chase zoom.
+ */
+function wakeGeometry() {
+  const s = sink();
+  const segments = WAKE_TEETH * 4;
+  const mid = HOT.clone().lerp(NEON, 0.25);
+  const rows = [];
+  for (let i = 0; i < segments; i++) {
+    const a = i * TAU / segments;
+    const tooth = Math.floor(i / 2) % 2 === 0;
+    const outer = tooth ? 1 : 0.76;
+    rows.push([
+      s.vertex(0.42 * Math.cos(a), 0, 0.42 * Math.sin(a), NEON, 0),
+      s.vertex(0.6 * Math.cos(a), 0, 0.6 * Math.sin(a), mid, 1),
+      s.vertex(outer * Math.cos(a), 0, outer * Math.sin(a), NEON, 0.6),
+    ]);
+  }
+  for (let i = 0; i < segments; i++) {
+    const p = rows[i];
+    const q = rows[(i + 1) % segments];
+    for (let k = 0; k < 2; k++) s.indices.push(p[k], q[k], p[k + 1], q[k], q[k + 1], p[k + 1]);
+  }
+  return s.build();
+}
+
+function neonMaterial() {
+  // Pigment and falloff are built into each mesh's vertex colours; the instance colour is the
+  // brightness the escapement (or the wake's cooling) sets. No texture, one tiny fragment.
   const material = new THREE.ShaderMaterial({
-    name: 'SF_Brazier_Flame_Volume',
+    name: 'SF_Crucible_Induction_Neon',
     vertexColors: true,
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
+    side: THREE.DoubleSide,
     vertexShader: /* glsl */`
       #include <common>
       #include <color_pars_vertex>
-      varying float vFlameFacing;
       void main() {
         #include <color_vertex>
         #include <begin_vertex>
         #include <project_vertex>
-        #include <beginnormal_vertex>
-        #include <defaultnormal_vertex>
-        vFlameFacing = dot(normalize(transformedNormal), normalize(-mvPosition.xyz));
       }
     `,
     fragmentShader: /* glsl */`
       #include <common>
       #include <color_pars_fragment>
-      varying float vFlameFacing;
       void main() {
         vec4 diffuseColor = vec4(1.0);
         #include <color_fragment>
-        float edge = smoothstep(-0.04, 0.75, vFlameFacing);
-        gl_FragColor = vec4(diffuseColor.rgb, diffuseColor.a * edge);
+        gl_FragColor = diffuseColor;
         #include <colorspace_fragment>
       }
     `,
@@ -113,64 +180,110 @@ function flameMaterial() {
 function shared() {
   if (resources) return resources;
   resources = {
-    flame: flameMaterial(),
-    chamberTongue: tongueGeometry(CHAMBER_SECTIONS, 0.51, -0.10),
-    wakeTongue: tongueGeometry(WAKE_SECTIONS, 1.08, -0.15),
+    neon: neonMaterial(),
+    band: bandGeometry(),
+    tick: tickGeometry(),
+    melt: meltGeometry(),
+    wake: wakeGeometry(),
   };
   return resources;
 }
 
-function updateFlames(body, time, reduced) {
-  const now = reduced ? 0 : time;
-  if (now === body.flameTime && reduced === body.reduced) return;
-  body.flameTime = now;
-  body.reduced = reduced;
-  for (let i = 0; i < body.flames.length; i++) {
-    const flame = body.flames[i];
-    const flicker = reduced ? 0 : Math.sin(now * TAU * flame.hz + flame.phase);
-    const width = flame.radius * (1 - 0.07 * flicker);
-    pose.position.set(flame.x, body.top, flame.z);
-    pose.rotation.set(0, flame.yaw + flicker * 0.24, 0);
-    pose.scale.set(width, flame.height * (1 + 0.15 * flicker), width);
-    pose.updateMatrix();
-    body.fan.setMatrixAt(i, pose.matrix);
-  }
-  body.fan.instanceMatrix.needsUpdate = true;
+function instanced(geometry, count, name, renderOrder) {
+  const mesh = new THREE.InstancedMesh(geometry, shared().neon, count);
+  mesh.name = name;
+  mesh.renderOrder = renderOrder;
+  for (let i = 0; i < count; i++) mesh.setColorAt(i, WHITE);
+  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+  mesh.userData.borrowedGeometryMaterial = true;
+  return mesh;
 }
 
-/** Called by both the factory facade and the standalone effects lab. */
-export function buildFireBrazierVisual(entity, root = new THREE.Group()) {
-  const s = shared();
-  const radius = FIRE_BRAZIER.radius;
-  root.name = 'HazardFireBrazier';
-  const top = 0.5 * radius;
-  const count = FIRE_BRAZIER.look.flameCount;
-  const fan = new THREE.InstancedMesh(s.chamberTongue, s.flame, count);
-  fan.name = 'brazier-flame-fan';
-  fan.renderOrder = 6;
-  fan.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  fan.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, top + 15, 0), radius * 1.3);
-  fan.userData.borrowedGeometryMaterial = true;
-  root.add(fan);
-  const flames = [];
-  for (let i = 0; i < count; i++) {
-    const angle = i * TAU / count;
-    // A shared instance color layout lets the fan and wake use the same warmed program.
-    fan.setColorAt(i, WHITE);
-    flames.push({
-      x: Math.cos(angle) * 6.2, z: Math.sin(angle) * 6.2, yaw: angle + 0.65,
-      radius: [10, 7.4, 8.3][i], height: [31, 20, 25][i],
-      phase: i * 2.1 + Number(entity.id || 0) * 0.37,
-      hz: FIRE_BRAZIER.look.flickerMinHz + i * (FIRE_BRAZIER.look.flickerMaxHz - FIRE_BRAZIER.look.flickerMinHz) / 2,
-    });
+/** Light the coil, the dial and the melt for this frame. Writes only when a step or mode moved. */
+function updateCrucible(body, now, charged, reduced) {
+  const hz = charged ? LOOK.stepHz.charged : LOOK.stepHz.dormant;
+  const clock = reduced ? 0 : now * hz + body.phase;
+  const step = Math.floor(clock);
+  if (step !== body.step || charged !== body.charged || reduced !== body.reduced) {
+    body.step = step;
+    body.charged = charged;
+    body.reduced = reduced;
+    // The induction pulse climbs the turns bottom to top, one turn a step, the last turn still warm.
+    const base = charged ? 0.42 : 0.2;
+    for (let i = 0; i < TURNS; i++) {
+      const lag = ((step - i) % TURNS + TURNS) % TURNS;
+      const k = reduced ? (charged ? 0.8 : 0.5) : lag === 0 ? 1 : lag === 1 ? 0.55 : base;
+      body.coil.setColorAt(i, color.setScalar(k));
+    }
+    body.coil.instanceColor.needsUpdate = true;
+    // The dial: a lit head ticks round, a fading trail behind it; the four quarter marks never go dark.
+    const head = ((step % TICKS) + TICKS) % TICKS;
+    for (let j = 0; j < TICKS; j++) {
+      const behind = (head - j + TICKS) % TICKS;
+      const rest = j % (TICKS / 4) === 0 ? 0.3 : (charged ? 0.07 : 0.035);
+      const k = reduced ? rest + 0.2 : behind < TICK_TRAIL ? Math.max(rest, 1 - behind / TICK_TRAIL) : rest;
+      body.ticks.setColorAt(j, color.setScalar(k));
+    }
+    body.ticks.instanceColor.needsUpdate = true;
   }
-  const body = { radius, top, fan, flames, flameTime: NaN, reduced: false };
-  updateFlames(body, 0, false);
+  // The melt flares on each step and settles until the next.
+  const flare = reduced ? 0.5 : 1 - (clock - step);
+  const melt = (charged ? 1.05 : 0.7) + (charged ? 0.35 : 0.22) * flare * flare;
+  if (melt !== body.meltLevel) {
+    body.meltLevel = melt;
+    body.melt.setColorAt(0, color.setScalar(melt));
+    body.melt.instanceColor.needsUpdate = true;
+  }
+}
+
+/** Called by the totem facade (hazardArcVfx.js) on the package boundary for every 'fire' body. */
+export function buildInductionCrucibleVisual(entity, root = new THREE.Group()) {
+  const radius = Number(entity.radius) > 0 ? Number(entity.radius) : INDUCTION_CRUCIBLE.radius;
+  const k = radius / INDUCTION_CRUCIBLE.radius;
+  root.name = 'HazardInductionCrucible';
+
+  // Neon inlay on the copper turns.
+  const coil = instanced(shared().band, TURNS, 'crucible-coil-neon', 6);
+  for (let i = 0; i < TURNS; i++) {
+    pose.position.set(0, LOOK.coilTurnY[i] * k, 0);
+    pose.rotation.set(0, 0, 0);
+    pose.scale.set(LOOK.coilTurnR * k, 2.2 * k, LOOK.coilTurnR * k);
+    pose.updateMatrix();
+    coil.setMatrixAt(i, pose.matrix);
+  }
+  // The dial ticks lying on the crown, pointing out from the axis.
+  const ticks = instanced(shared().tick, TICKS, 'crucible-escapement', 7);
+  for (let j = 0; j < TICKS; j++) {
+    const a = j * TAU / TICKS;
+    const major = j % (TICKS / 4) === 0;
+    pose.position.set(Math.cos(a) * LOOK.crownTickR * k, LOOK.crownY * k + 0.12, Math.sin(a) * LOOK.crownTickR * k);
+    pose.rotation.set(0, -a, 0);
+    pose.scale.set((major ? 5 : 3.4) * k, 1, (major ? 1.8 : 1.2) * k);
+    pose.updateMatrix();
+    ticks.setMatrixAt(j, pose.matrix);
+  }
+  // The melt, just above the pot's floor inside the mouth.
+  const melt = instanced(shared().melt, 1, 'crucible-melt', 6);
+  pose.position.set(0, LOOK.meltY * k, 0);
+  pose.rotation.set(0, 0, 0);
+  pose.scale.set(LOOK.meltR * k, 1, LOOK.meltR * k);
+  pose.updateMatrix();
+  melt.setMatrixAt(0, pose.matrix);
+  for (const mesh of [coil, ticks, melt]) {
+    mesh.computeBoundingSphere();
+    root.add(mesh);
+  }
+
+  const body = {
+    radius, coil, ticks, melt, step: NaN, charged: false, reduced: false, meltLevel: NaN,
+    phase: (Number(entity.id) || 0) * 0.37,
+  };
+  updateCrucible(body, 0, false, false);
   root.userData.kind = 'prop';
   root.userData.hazardTotem = 'fire';
-  root.userData.hazardFire = body;
+  root.userData.hazardCrucible = body;
   root.userData.disposeOwned = () => {
-    fan.dispose();
+    for (const mesh of [coil, ticks, melt]) mesh.dispose();
     if (roots.get(entity.id) !== root) return;
     roots.delete(entity.id);
     const wake = wakes.get(entity.id);
@@ -184,17 +297,16 @@ export function buildFireBrazierVisual(entity, root = new THREE.Group()) {
   return root;
 }
 
-/** Warm the chamber and wake flame program before the player sees them. */
+/** Warm the induction program (instanced, with instance colour) before the player sees it. */
 export function createFireHazardPrewarmGroup() {
   const s = shared();
   const group = new THREE.Group();
-  group.name = 'SF_Precompile_FireBrazier';
-  const chamber = new THREE.InstancedMesh(s.chamberTongue, s.flame, 1);
-  chamber.setColorAt(0, WHITE);
-  group.add(chamber);
-  const wake = new THREE.InstancedMesh(s.wakeTongue, s.flame, 1);
-  wake.setColorAt(0, WHITE);
-  group.add(wake);
+  group.name = 'SF_Precompile_InductionCrucible';
+  for (const geometry of [s.band, s.wake]) {
+    const mesh = new THREE.InstancedMesh(geometry, s.neon, 1);
+    mesh.setColorAt(0, WHITE);
+    group.add(mesh);
+  }
   for (const mesh of group.children) {
     mesh.frustumCulled = false;
     mesh.userData.precompileBorrowedResources = true;
@@ -231,22 +343,23 @@ function bind(bus) {
       .map(({ x, z, tick }) => ({ x, z, tick }));
     wake.dirty = true;
   }));
+  unsubs.push(bus.on('hazard:totemMode', payload => {
+    if (payload?.kind !== 'fire' || payload.coilId == null) return;
+    modes.set(payload.coilId, payload.mode === 'charged');
+  }));
   const reset = () => {
     for (const wake of wakes.values()) releaseWake(wake);
     wakes.clear();
+    modes.clear();
   };
   unsubs.push(bus.on('game:started', reset), bus.on('save:loaded', reset));
 }
 
 function ensureWake(wake, scene) {
   if (!wake.mesh) {
-    const s = shared();
-    const mesh = new THREE.InstancedMesh(s.wakeTongue, s.flame, WAKE_LIMIT);
-    mesh.name = 'hazard-fire-wake';
-    mesh.renderOrder = 5;
+    const mesh = instanced(shared().wake, WAKE_LIMIT, 'hazard-induction-wake', 5);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.setColorAt(0, color.setRGB(0, 0, 0));
-    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = 0;
     wake.mesh = mesh;
   }
   if (wake.mesh.parent !== scene) scene.add(wake.mesh);
@@ -269,7 +382,6 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
     if (wake.dirty || wake.pointSlots[live] !== i) {
       const from = points[i - 1] || point;
       const to = points[i + 1] || point;
-      const heading = Math.atan2(to.z - from.z, from.x - to.x);
       // A new wake sample chars the plate under it once, along the tow heading.
       if (marks && point.tick >= wake.charTick + WAKE_CHAR_TICKS) {
         wake.charTick = point.tick;
@@ -283,17 +395,20 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
           wake.charAt = { x: point.x, z: point.z, tick: point.tick };
         }
       }
-      const size = 0.86 + (Math.abs(Math.trunc(point.tick) * 7) % 17) * 0.024;
+      // Each ring keeps the turn it was cast at: a stepped offset of the tow heading, never a spin.
+      const turn = Math.atan2(to.z - from.z, from.x - to.x) + (Math.abs(Math.trunc(point.tick)) % WAKE_TEETH) * (TAU / WAKE_TEETH / 3);
+      const size = 6.6 + (Math.abs(Math.trunc(point.tick) * 7) % 17) * 0.09;
       pose.position.set(point.x, FOUNDRY_FLOOR_TOP_Y + 0.8, point.z);
-      pose.rotation.set(0, heading, 0);
-      pose.scale.set(6.2 * size, 8.2 * size, 5.3 * size);
+      pose.rotation.set(0, turn, 0);
+      pose.scale.set(size, 1, size);
       pose.updateMatrix();
       mesh.setMatrixAt(live, pose.matrix);
       wake.pointSlots[live] = i;
       layoutChanged = true;
     }
+    // The ring cools from white-hot through orange to out: green and blue fall faster than red.
     const fade = (1 - age / WAKE_LIFETIME) * (reduced ? 0.60 : 0.90);
-    mesh.setColorAt(live, color.setRGB(fade, fade, fade));
+    mesh.setColorAt(live, color.setRGB(fade, fade * fade, fade * fade * fade));
     live += 1;
   }
 
@@ -312,14 +427,14 @@ function updateWake(wake, tick, reduced, scene, ox, oz, marks) {
   wake.reduced = reduced;
 }
 
-export function updateFireBrazierVisuals(host, simNow, dt, a11y) {
+export function updateInductionCrucibleVisuals(host, simNow, dt, a11y) {
   if (!host?.scene) return;
   bind(host.bus);
   const now = Number.isFinite(simNow) ? simNow : 0;
   const tick = Number.isInteger(host.state?.tick) ? host.state.tick : Math.floor(now * 60);
   const reduced = Boolean(a11y?.reducedMotion || a11y?.motionReduce || a11y?.reducedFlash || a11y?.flashReduce);
-  for (const root of roots.values()) {
-    if (root.parent && root.visible) updateFlames(root.userData.hazardFire, now, reduced);
+  for (const [id, root] of roots) {
+    if (root.parent && root.visible) updateCrucible(root.userData.hazardCrucible, now, modes.get(id) === true, reduced);
   }
   if (wakes.size === 0) return;
   const ox = Number(host._frameMembrane?.origin?.x) || 0;
@@ -329,10 +444,10 @@ export function updateFireBrazierVisuals(host, simNow, dt, a11y) {
   for (const wake of wakes.values()) updateWake(wake, tick, reduced, host.scene, ox, oz, marks);
 }
 
-export function fireBrazierVisualDiagnostics() {
+export function inductionCrucibleVisualDiagnostics() {
   let points = 0;
   for (const wake of wakes.values()) {
     if (wake.mesh?.visible) points += wake.mesh.count;
   }
-  return { braziers: roots.size, wakePoints: points };
+  return { crucibles: roots.size, wakePoints: points };
 }

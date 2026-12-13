@@ -7191,17 +7191,17 @@
       "contractNodeCount": 8
     },
     {
-      "id": "hazard_fire_brazier",
+      "id": "hazard_induction_crucible",
       "kind": "part:hazard-totems",
-      "source": "assets/ships/parts/hazard-totems/fire-brazier.glb",
-      "release": "assets/ships/release/parts/hazard-totems/fire-brazier.glb",
-      "sourceSha256": "759aa4bf24d8295d40e957ccc64184eee84467cef4936afaf6a51debdfd1f07a",
-      "releaseSha256": "5045df981e8e2eb0bd5fd18584df948b49987b5d82829367502929dede0f0a8b",
-      "sourceBytes": 245672,
-      "releaseBytes": 91056,
+      "source": "assets/ships/parts/hazard-totems/induction-crucible.glb",
+      "release": "assets/ships/release/parts/hazard-totems/induction-crucible.glb",
+      "sourceSha256": "a47889d79650903804f574d16b6623eab1c191c3d220f6ebd17a8db5ead086e7",
+      "releaseSha256": "e05bf0f85de23df63f8e590b9bc2b98eadb1f0979b730c36d68010ae1e77a051",
+      "sourceBytes": 338232,
+      "releaseBytes": 118696,
       "textures": 3,
       "ktx2Textures": 3,
-      "meshoptBufferViews": 25,
+      "meshoptBufferViews": 33,
       "contractNodeCount": 9
     },
     {

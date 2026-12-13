@@ -35,11 +35,11 @@ import { openingProgramSubjectKey, stampOpeningSubmissionPackage } from './openi
 
 export const FLOOR_MARK_CAPACITY = POOL_CAPS.decals.cap;
 export const FLOOR_MARK_RETIRE_FADE_S = 2.0;
-// Totem scorch and char (an Arc Coil strike, a brazier wake): at most this many live hall-wide, and
+// Totem scorch and char (an Arc Coil strike, a crucible wake): at most this many live hall-wide, and
 // the oldest past the cap fades out slowly instead of vanishing.
 export const FLOOR_MARK_TOTEM_CAP = POOL_CAPS.decals.cap;
 export const FLOOR_MARK_TOTEM_FADE_S = 1;
-/** Longest a brazier char streak stretches over the gap towed since the last char, in WU. */
+/** Longest a crucible char streak stretches over the gap towed since the last char, in WU. */
 export const FLOOR_MARK_WAKE_CHAR_MAX_WU = 56;
 // The cap counts live and fading marks together. Live marks stop at the cap minus this reserve, so a mark
 // pushed out has room to fade; a burst that outruns the reserve waits for a fading slot.
@@ -2609,7 +2609,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     return dt === 'crush' || kid.includes('press') || kid.includes('crusher') || kid.includes('ram');
   }
 
-  // Totem marks (an Arc Coil strike, a brazier's wake): a ring of (slot, birth serial) pairs in birth order.
+  // Totem marks (an Arc Coil strike, a crucible's wake): a ring of (slot, birth serial) pairs in birth order.
   // Live and fading marks both stay in it until the fade finishes, so the cap of 120 is the real number on the
   // floor. The first `totemFading` entries are the ones already fading (fades start oldest first, so they are
   // always a prefix). A pair whose slot was reused for something else (the serial no longer matches) is stale.
@@ -2689,7 +2689,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     return addTotemMark(x, z, size, deterministicAngle(x, z), size);
   }
 
-  /** One brazier wake sample: a char streak laid along the tow heading. */
+  /** One crucible wake sample: a char streak laid along the tow heading. */
   function addWakeChar(x, z, heading, reach) {
     // `reach` is the distance towed since the last char: the streak stretches over it so a fast tow reads as one burn.
     const base = 9 / FLOOR_MARK_SCORCH_FILL;
