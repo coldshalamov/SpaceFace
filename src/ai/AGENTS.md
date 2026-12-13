@@ -10,5 +10,6 @@ This library supplies the live tactical AI used by `src/systems/tacticalAI.js` a
 - Enemy placement, motive, telegraph, response time, doctrine, formation, disengagement, and station
   jurisdiction are player-facing behavior—not interchangeable tuning constants.
 - Preserve deterministic decisions and stable tie-breaking.
-- A combat-AI change needs focused authority/doctrine tests plus a representative encounter/play
-  route. Headless green checks alone do not prove fair or intelligible behavior.
+- A combat-AI change needs focused authority/doctrine tests through the live producer, plus
+  `npm run -s check:sim:quick` through game-lock. Whether it reads fair is judged by the lead playing
+  once per landed batch.

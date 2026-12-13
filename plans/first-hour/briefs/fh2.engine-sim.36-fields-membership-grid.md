@@ -14,7 +14,7 @@
 - **Done means on:** On. No flag, no default-off switch.
 - **Check:** node --test test/fields-grid-membership.test.mjs; lock into a private dir; the lead re-records. Replay-moving: record the lock goldens only into a private folder (--dir=.devshots/lock/fh2-engine-sim-36), name the moved replays in the report, and let the lead re-record; one dependsOn chain of moving jobs follows fh2-feel-swarm-curve-38.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-sim-16b, fh2-engine-sim-28b, fh2-engine-sim-22b
+- **Depends on:** fh2-engine-sim-16b, fh2-engine-sim-28b
 - **Wave:** 3
 
 ## Performance plan amendment (2026-12-09, PERFORMANCE-PLAN.md)

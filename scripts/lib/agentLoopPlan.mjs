@@ -60,10 +60,10 @@ export function planForFiles(paths) {
       obligations.push('UI fixture interactions do not prove live screen transitions, input routing, or persistence.');
     } else if (/flight|massline|tether|physics|combat|weapons/i.test(file) && file.startsWith('src/')) {
       add('sim', 'node scripts/agent-loop.mjs sim flight-fixed-input', 'Example only: select or author a scenario that exercises the changed owner; this is not universal gameplay coverage.');
-      obligations.push('Gameplay changes still need the affected mode’s player-truth --gate at the coherent integration boundary.');
+      obligations.push('Simulation changes: run npm run -s check:sim:quick through game-lock; the lead plays the landed batch once.');
     } else if (/^(src\/runtime\/|src\/core\/|electron\/)|(^|\/)(main|boot|loop)\.[cm]?js$|^assets\//.test(file)) {
-      add('wiring', 'Read docs/VALIDATION_WORKFLOW.md', 'Focused owner/import checks first; startup, runtime registration, assets and shell changes also require the affected public route.');
-      obligations.push('Batch one affected public-route verification after focused checks; never replace startup/asset proof with a detached fixture.');
+      add('wiring', 'Read docs/VALIDATION_WORKFLOW.md', 'Focused owner/import checks through own-tree; startup, registration, asset and shell changes are tested through the live producer in Node.');
+      obligations.push('Test startup, registration and asset wiring through the live producer; builders boot nothing, the lead boots the landed batch once.');
     } else if (/^(scripts\/|test\/|tools\/)/.test(file)) {
       add('harness', 'Read scripts/AGENTS.md and test/AGENTS.md', 'Run the exact owner regression; a test filename does not imply it is browser-free.');
     } else unmapped.push(file);

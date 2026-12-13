@@ -11,9 +11,13 @@ Its patterns and measurements are starting points, not a mandatory component rec
 screen's purpose, readable content, usable controls, and accessibility take priority; adapt or depart
 from a pattern when that produces a better player experience, and explain the choice when reviewing it.
 
-The goal in one sentence: **a ship's console that is organised like a good terminal and lit like a
-good game — structure first, atmosphere second.** Think trading terminal, flight-sim MFD, Elite /
-EVE market windows, a ledger. Not a poster.
+The goal in one sentence: **organised, legible hardware in the house style — structure first,
+atmosphere second.** The house style is neon clockwork and spray-smiley punk: stencil and riveted
+plate, gear teeth and escapement ticks lit by neon, a spray mark where a person touched it. The
+material is Field Hardware: manufactured, backlit, hand-worn equipment over a lit living world, printed
+and lit rather than faked in CSS (tokens and doctrine: `assets/ui/kit/kit/fh.css`; warm amber and bone,
+printed-and-lit edges). Never dark-SaaS cards (rows of flat dark panels like a trading dashboard), never
+fantasy runes or torches, never steampunk valves.
 
 ## 1. Applying the guidance
 
@@ -134,9 +138,9 @@ Remove or simplify them when they distract from the player's task.
 
 ## 8. Reference and review method
 
-- Real interfaces such as Elite Dangerous / EVE Online market windows or flight-sim MFDs can provide
-  useful references when the same information problem is present. Compare concrete organization and
-  legibility questions rather than scoring resemblance.
+- Real interfaces such as flight-sim MFDs or game market windows can answer an organisation question
+  (how columns, units and figures line up) when the same information problem is present. Borrow the
+  organisation, never the look: the look is the house style above.
 - Choose viewports that exercise the changed layout and its relevant responsive breakpoints; 1440×900,
   1920×1080, and 1280×720 are useful reference sizes, not a per-change quota.
 - Walk the controls (`node scripts/ui-bench.mjs --shot=<id> --walk`).

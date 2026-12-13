@@ -295,5 +295,4 @@ Cycles C2, C3, and C4 are already on master. Ranger has a job folder on `vm-drop
 
 - Outbox: `design/program/vm-drop/README.md`
 - Perf backlog (stale — verify against master): [`../perf/PERF_TOP10_AND_BACKLOG_2026-09-13.md`](../archive/perf/PERF_TOP10_AND_BACKLOG_2026-09-13.md)
-- Old local checkout board (history): [`NOW.md`](./NOW.md)
 - Chase camera: [`../../tools/blender/spaceface_chase_camera.py`](../../tools/blender/spaceface_chase_camera.py)

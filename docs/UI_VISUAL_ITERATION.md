@@ -32,7 +32,7 @@ For every screen you changed, and every state that screen can open (tabs, panels
 - Walk the controls. Every control you can see has to do something you can name, and you have to have seen the state it opens. "No visible change" on a control that is sitting there as a choice is a bug. A disabled control has to look disabled.
 - The screen is done when you have opened the after pictures and they are clean: nothing overlapping, nothing clipped, nothing off the frame, no dead control, no state you failed to open, nothing you would be ashamed to show.
 
-The owner's bar (revised 2026-10-30): **organised, legible, dense.** Judge with the slop checklist in [`../design/frontend/STATION_STANDARD.md`](../design/frontend/STATION_STANDARD.md) §7, at 1440×900 as well as 1920×1080; ORRERY ([`../design/frontend/ORRERY.md`](../design/frontend/ORRERY.md)) supplies atmosphere, not rules about borders, buttons or tables. Nothing under `design/archive/frontend-direction/approved/` is an approved frame.
+The bar: **organised and legible, in the house style.** Neon clockwork and spray-smiley punk on Field Hardware: stencil and riveted plate, gear teeth and escapement ticks lit by neon, warm amber and bone, printed-and-lit edges ([`../assets/ui/kit/kit/fh.css`](../assets/ui/kit/kit/fh.css)). Never dark-SaaS cards, fantasy runes or steampunk valves. Judge with the slop checklist in [`../design/frontend/STATION_STANDARD.md`](../design/frontend/STATION_STANDARD.md) §7, at 1440×900 as well as 1920×1080; ORRERY ([`../design/frontend/ORRERY.md`](../design/frontend/ORRERY.md)) supplies atmosphere, not rules about borders, buttons or tables. Nothing under `design/archive/frontend-direction/approved/` is an approved frame.
 
 ## When the bench is the wrong tool
 
@@ -42,7 +42,7 @@ If the command prints `NOT MOUNTABLE`, that one screen needs the live game:
 node scripts/ui-look.mjs --only=<id>
 ```
 
-That boots the game. Use it for that screen only. `npm run ui:stills` is the same boot, for a batch. It is not the way to iterate.
+That boots the game: run it only when your brief allows a boot, inside `node scripts/fleet/game-lock.mjs run --`, and for that screen only. `npm run ui:stills` is the same boot, for a batch. It is not the way to iterate.
 
 ## The whole-board pass, 2026-10-30 (console standard)
 

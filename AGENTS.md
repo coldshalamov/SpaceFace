@@ -1,10 +1,16 @@
 # SpaceFace — the front door for every agent
 
+> "I went to prison for moving things I shouldn't. They gave me a ship that can move anything."
+
 SpaceFace is a top-down 2.5D space game for browser and Electron. It is a physics dogfighting
-sandbox: fly, shoot, rope things, throw rocks and enemies into each other. Two doors open onto the
-same fight. **Swarm** is the fast, replayable run. **Adventure** is the persistent world you work,
-build and fight in. The owner's own description of the game is in
+sandbox: fly, shoot, rope things, throw rocks and enemies into each other. The unit of surprise:
+**the thing that was trying to kill you becomes your ammunition.** Two doors open onto the same
+fight. **Swarm** is the fast, replayable run. **Adventure** is the persistent world you work, build
+and fight in. The owner's own description of the game is in
 [`design/overhaul/01_THE_GAME.md`](design/overhaul/01_THE_GAME.md).
+
+**House style:** neon clockwork and spray-smiley punk — gear teeth, escapement ticks, stencil and
+riveted plate lit by neon. Never fantasy runes or torches, never steampunk valves, never dark-SaaS cards.
 
 ## The one rule
 
@@ -36,6 +42,15 @@ each other while they do that.
   ships, twenty modules hiding one stall: no. Replace it with the one obvious system and delete the rest. You
   know what professional work looks like; the owner should never have to point these out.
 
+## Machine safety
+
+- The owner's laptop crashes under bursts of heavy processes (page-file and SSD bugchecks). Never burst.
+- Every test or heavy command goes through `node scripts/test-kit/own-tree.mjs --own=<files> -- <cmd>` or
+  `node scripts/fleet/game-lock.mjs run -- <cmd>`. Both take a machine-wide slot. Never run the whole suite.
+- Builders check the sim with `npm run -s check:sim:quick`. The 20-repeat `npm run check:sim` is the lead's, once per batch.
+- Never start more than one game. Anything that boots the game runs inside game-lock.
+- `scripts/fleet/host-guard.ps1` kills runaway processes; the fleet runner starts it.
+
 ## Who runs the work
 
 The **director** is the owner-appointed lead session (2026-11-20). It assigns work, reviews it and
@@ -55,9 +70,11 @@ These are properties of the code. They are not process.
   Three.js or touches the DOM. It runs at a fixed 60 Hz step, usually in a worker. Rendering reads
   its results.
 - Deterministic code uses `state.rng` and `state.simTime`, never `Math.random()` or wall time.
-  `npm run check:sim` replays a recorded flight against a golden file. If your change is meant to
-  alter simulation behaviour, re-record the golden in the same change and say so. If it is not
-  meant to, a moved hash is a bug in your change.
+  `npm run check:sim` (the lead's, once per batch) replays a recorded flight against a golden file.
+  `npm run -s check:sim:quick` (builders) replays it twice across a save reload and fails if the runs
+  disagree; it does not read the golden, so replay drift shows in behaviour-lock (below). If your
+  change is meant to alter simulation behaviour, say so and name the moved replays; the lead
+  re-records. If it is not meant to, a moved hash is a bug in your change.
 - One owner writes each piece of state. Other systems send it an event or an intent.
 - Saves must keep loading. A change to saved shape needs a migration.
 - Player input must stay reachable by keyboard, mouse, controller and touch; text stays legible.
@@ -89,8 +106,9 @@ Several agents edit this one folder at the same time.
 | Module owners | [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md), then the nearest `AGENTS.md` |
 | How the engine fits together | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | What the game should be | [`design/overhaul/`](design/overhaul/README.md) |
+| How a system works (flight, rope, powers, swarm, economy …) | [`docs/systems/`](docs/systems/) — 33 pages, one per system: what the player meets, how it works, the numbers, the traps |
 | Where the work is | [`plans/first-hour/`](plans/first-hour/README.md): `fh2-jobs.json` (assignments and delivery details), `briefs/` (reference by part id) |
-| What landed and who is building what | `NOW.md` (who is building what), `fh2-status.mjs` (landed and open jobs), then `git log` |
+| What landed and what is open | `node plans/first-hour/fh2-status.mjs` (landed and open jobs), then `git log` |
 | Known traps and their causes | [`docs/COMMON_BUGS.md`](docs/COMMON_BUGS.md) |
 | Screens, HUD, menus | [`docs/UI_VISUAL_ITERATION.md`](docs/UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](design/frontend/STATION_STANDARD.md) |
 | Ships, stations, props (Blender, GLB) | [`docs/visual-assets/README.md`](docs/visual-assets/README.md) |
@@ -113,7 +131,7 @@ reviewers failed work for missing evidence, which bought more captures; finished
   two lines on why. Never with "more evidence needed".
 - **Three kinds of work, three fast checks. Pick the fastest check that can see your change.**
   - *Engine* (sim step, load, memory, stability): headless numbers in seconds or minutes:
-    `node --test`, `npm run -s check:sim`, `node scripts/engine/behaviour-lock.mjs check`,
+    `node --test`, `npm run -s check:sim:quick`, `node scripts/engine/behaviour-lock.mjs check`,
     `node scripts/bench-sim-fight.mjs --profile`. GPU frame time is taken once per landed batch
     on the T4, not per change.
   - *Look and screens*: `node scripts/ui-bench.mjs --shot=<id>` and `scripts/engine/world-stills.mjs`
@@ -159,8 +177,10 @@ reviewers failed work for missing evidence, which bought more captures; finished
 
 - **No game boots, route scripts, probes or captures by default** (owner, 2026-12-04: every run in this
   repo had turned into a thousand dollars of boot tests and captures). Verify with focused `node --test`
-  files, `node --check` and `npm run -s check:sim`. The lead boots the game once per batch of landed
-  work, and the T4 VM measures speed. Boot only when your brief explicitly says to.
+  files, `node --check`, `npm run -s check:sim:quick` and, for replays your change can move,
+  behaviour-lock in a private folder (below). The lead boots the game and runs the 20-repeat
+  `npm run check:sim` once per batch of landed work, and the T4 VM measures speed. Boot only when
+  your brief explicitly says to.
 - **Test against HEAD plus only your own edits.** Other agents' half-done edits sit in the same
   folder; run checks through `node scripts/test-kit/own-tree.mjs --own=<your files> -- <command>`
   (or `safe-test.ps1 -Own <your files> <tests>`). Every other dirty file is served at HEAD, so a red
@@ -170,9 +190,8 @@ reviewers failed work for missing evidence, which bought more captures; finished
 - Behaviour-lock goldens: record and check in a private folder (`--dir=.devshots/lock/<job>`) and copy
   the changed `.expected.json` files into `design/program/engine/replays` only when you commit, after
   checking that `git log -1 -- design/program/engine/replays` has not moved since you recorded.
-- Run `npm run gate:show` for the integrated show route, or `npm run check:play-route` for the two title doors.
-- Only one game instance can be measured at a time on this machine. Wrap anything that boots the
-  game in `node scripts/fleet/game-lock.mjs run -- <command>`.
+- The lead runs `npm run gate:show` (the integrated show route) or `npm run check:play-route` (the two
+  title doors) once per batch; a builder runs them only when the brief says to, inside game-lock.
 - Anything visible is judged by opening the frame and looking at it. A passing test is not a look.
 - A test that pins an old rule you were asked to change gets rewritten with the new rule in its
   message. A test that pins a document's wording, a queue's shape or a process step may be deleted.
@@ -188,7 +207,7 @@ earns, then stop. Use the highest applicable risk tier for the combined change. 
 |---|---|---|---|
 | **1 Low** | copy, comments, docs, tests, deleting unreachable code, a look tweak in one file | `node --check`, the job's own tests | none: commit and go |
 | **2 Normal** | a screen, HUD, menu, render or audio behaviour, one system's logic | focused tests **through the live route**, one still for anything visible | one fresh reviewer reads the diff; one fix round |
-| **3 High** | simulation behaviour or determinism, save shape, input reach, boot and loading, a change with many callers | tier 2, plus `check:sim` (and behaviour-lock for replays it can move) and a migration with an old-save fixture | the strongest reviewer; one fix round |
+| **3 High** | simulation behaviour or determinism, save shape, input reach, boot and loading, a change with many callers | tier 2, plus `check:sim:quick` and behaviour-lock in a private folder for replays it can move (the lead runs the 20-repeat `check:sim` per batch), and a migration with an old-save fixture | the strongest reviewer; one fix round |
 
 Rules that stop the spinning. Each one comes from a real loss.
 - **Test through the live producer.** A test that sets the field by hand proves nothing. On 12-08 two features passed

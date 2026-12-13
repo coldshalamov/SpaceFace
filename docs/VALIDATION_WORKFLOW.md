@@ -18,7 +18,7 @@ When the question actually needs a native Adventure launch, use `node scripts/fl
 1. Reproduce or characterize behavior at the narrow owner seam when it is uncertain.
 2. Run the focused owner check when it directly verifies the change.
 3. Use a deterministic scenario for repeatability, simulation, or continuation claims.
-4. Exercise the affected Browser/Electron route when the claim is ordinary route reachability.
+4. Route reachability: test through the live producer in Node; the lead boots the Browser/Electron route once per landed batch.
 5. Inspect rendered output for a visual claim; use a matched comparison for a performance claim.
 
 These are choices by claim, not steps every edit must climb. Evidence supports the requested result;
@@ -32,136 +32,11 @@ acceptance claim.
 
 ## Player-truth route check
 
-There is no fixed player-truth batch cadence. Run the smallest claim-relevant check: a focused owner
-check for an invariant, the ordinary player route for player-facing behaviour, and a matched
-measurement for a performance claim. Use a player-truth run when it directly answers the question
-the change raises, or when an active task names it. A gameplay `FAIL` blocks the affected claim and
-can be an observed failure or a core UNKNOWN promoted by `--gate`; noncore `UNKNOWN`/`INCOMPLETE`
-names what the route did not measure and is not a pass. Handle a FAIL before declaring the claim
-accepted. A verdict or contact sheet is a working artifact unless the active task asks for it.
-
-```
-npm run player-truth -- --mode=swarm --arena=all      # every reachable Crucible arena
-npm run player-truth -- --mode=gauntlet
-npm run player-truth -- --mode=adventure              # default New Game: Hitch, Helios, tutorials on
-npm run player-truth -- --mode=racing                 # Circuits, first course
-npm run player-truth -- --mode=swarm --gate           # idle pass + active pass to round 3
-```
-
-**Gate preset (`--gate`).** Round modes run two passes: an *idle* pass
-(no input: kills, reward and spawn motion before input) and an *active* pass (the scripted fighter
-plays from 3 s and must reach round 3; each round start is checked for ship model/LOD, thrust/yaw
-response, pinning and tumble). A gameplay `FAIL` blocks landing for the affected batch. With `--gate`,
-UNKNOWN on `player_control`, `tumble`, `player_ship`, `round_resolution`, or `round_transitions` is
-promoted to FAIL and must be resolved. Unmeasured noncore visual/performance checks remain
-UNKNOWN/INCOMPLETE; do not report them as PASS. No invulnerability is used.
-The process exits 1 when any arena FAILs, including when another arena is ENVIRONMENT. ENVIRONMENT
-is a harness failure (stale served `assets/`, or a quoted route load error such as "The authored
-starter ship could not be loaded"). It is printed on its own line and is not a gameplay FAIL.
-Exit 4 is used only when no arena FAILed. Exit 2 is INCOMPLETE. Exit 0 only when every arena's
-verdict is PASS. An INCOMPLETE verdict lists each UNKNOWN check that caused it. `--gate=active` or `--gate=idle` runs that one pass; a bare
-`--gate` still runs both. `--evidence` copies the verdict and contact sheet into
-`design/program/player-truth/<label>/` and leaves `scratch/player-truth/<label>/frames/` in place for
-review. `--prune-frames` deletes those frames; it is off unless passed.
-`--viewports=960x540,1280x720,1920x1080` and `--hull=all` (every unlocked hull on the preparation
-screen; or `--hull=<starter id>`) repeat the run per combination. `node scripts/player-truth/compare.mjs
-<before dir> <after dir>` compares two existing runs. `vfx_coverage` grades only combat VFX, from a per-pixel diff with the
-combat additive layers hidden; `backdrop_coverage` grades the deep field / nebula / planets apart.
-Those per-pixel splits skip a sample taken while a `#screens` overlay is visible, or before the
-flight phase, and the verdict reports how many were skipped. Swarm preparation that is waiting on
-Launch round 1 fails within about 30 s when a different `#screens` screen stays up, and the route
-line names it (`unexpected screen: REARM`), instead of sitting on the 600 s wait.
-
-The harness (`scripts/player-truth/`) walks the real public route in a rendered Chromium with
-trusted keyboard/mouse input (idle first, then thrust/yaw probes, then a simple fighter or flyer),
-samples live telemetry through the observer-only `src/testing/playerTruth/reader.js`, and writes
-`scratch/player-truth/<mode>[-<arena>]/{verdict.md,contact-sheet.jpg,verdict.json,trace.json.gz,frames/}`.
-`--evidence` copies the compact verdict and sheet into `design/program/player-truth/<label>/`.
-
-Compare a new run with a retained verdict through the shared checkout. The ref pins the saved
-capture's source. For a matrix, give the parent directory of the matching route verdicts.
-
-```powershell
-npm run player-truth -- --mode=swarm --baseline=MASTER_COMMIT --baseline-verdict=scratch/player-truth/baseline --out=scratch/player-truth/current
-node scripts/player-truth/compare.mjs scratch/player-truth/baseline scratch/player-truth/current
-```
-
-The comparison preserves each run's recorded grade. Use a matched session for performance claims.
-
-Before the browser starts, the harness checks that served `assets/` match `git ls-tree HEAD`
-(every blob's size, plus a content hash of files ≤64KB, every `render-package.json`, and the
-starter-hull `render.glb` files, and one manifest fetched through the bench server). `design/`
-is not fetched by the route, so it is not graded. A mismatch aborts with `HARNESS ENVIRONMENT: assets stale vs HEAD` and exit 4 when that is the only result.
-The same exit quotes a player-facing load error ("The authored starter ship could not be loaded…",
-a prepare/boot failure of the same family) instead of grading it as a route FAIL.
-
-To check a working-tree art candidate, put the exact changed and new runtime asset paths in a file
-with one repository-relative path per line. Capture the runtime bytes and the asset hashes together.
-
-```powershell
-node scripts/create-source-baseline.mjs --working-tree --all-runtime --candidate-assets-file=.devshots/candidate-assets.txt --out=.devshots/source-baselines/current-art.json.gz
-npm run gate -- --swarm-candidate-source=.devshots/source-baselines/current-art.json.gz
-```
-
-The Swarm step checks the candidate's asset bytes over HTTP and checks the rest against HEAD. The
-game server checks each candidate asset as it serves it. The manifest stays usable while those
-exact asset bytes are present in the checkout.
-
-`readability` is PASS or FAIL once any of enemy, asteroid, or projectile has at least 5 on-screen
-samples. It fails when more than half of those samples have ΔL < 8 against the local backdrop, or
-when a pair that both cleared 5 samples separates by less than 1.0. Separation is colour distance
-over spread, plus a silhouette term from the size ratio, plus 1.5 when one class's rim matches the
-declared threat hue `0xff1a3a` (the `swarm:threat-ring` material, Lab L ≈ 54, hue ≈ 30°) and the
-other does not. The hue is the mean of mid-band pixels that clear a chroma floor and differ from
-the local backdrop by ΔE ≥ 12, so an orange backdrop cannot paint an unmarked rock into that hue.
-A bright rim (L ≥ 75) does not buy that credit. The crimson ring is below L 75, so a brightness
-rule does not credit it either. Projectile visibility is the same backdrop-contrast rule.
-UNKNOWN only when no combat class reaches 5 samples. The contact sheet keeps up to four of the
-worst frames for that check.
-
-`loadout` (Swarm and Gauntlet preparation) says whether every fitted or offered item has an
-explanation and is relevant to the mode. Zero armory cards are either "the game offered nothing"
-(empty-shelf sentence and a zero category count) or "the harness failed to read the screen" (a
-count or a name the card selector missed). That sentence leads the measured column, with the
-shelf's own words quoted, so a PASS is not a bare "0 irrelevant". An offer's explanation is the
-sentence the player can read: the card blurb when it is on screen, otherwise the armory reading
-panel when that panel matches the lit row's own blurb. A panel that is up but names a different
-sentence is an offender (`reading panel does not match lit row`), not an explanation. A blurb the
-rail hides on another row counts only once that match holds. A refit contrast the player can see
-counts. A hidden refit contrast counts only when a lit row is showing its own contrast, and the
-verdict prints `row-on-select (inferred)`. A contrast clipped for the screen reader
-(`.orr-hp__contrast--drawn`) is not an explanation. A preparation line that claims a fit count but names no item is a FAIL. A vacuous
-"0 offers read" is not a PASS.
-
-`sim_stalled` fails when sim time advances less than 0.5 s across 60 s of wall time while the run
-phase stays active and the boot overlay is gone (mode is not `loading`). The run stops then. It
-does not sit until `--wall`. `play_interrupted` fails when any screen other than the flight HUD
-opens during that active phase without the script opening it. The line names the screen id, the
-last input, and, when that input was a click, the viewport coordinates and the DOM element under
-them (`document.elementFromPoint`, read before mouseup). A fire click that lands on a HUD control
-is reported. The driver still aims at the hostile. A draft screen that is already up as the phase
-becomes active has 3 s to clear. Both checks are N/A when play never started and UNKNOWN when play
-started but was not watched.
-
-`offscreen_marker` grades the Wave G4 edge chip the player sees (`.sf-threat-halo__slot--arc`), not a second radar and not `weapons.js`. A marker whose center is more than 48 px from every screen edge fails. A marker while every hostile is in frame fails. One off-screen hostile and one marker must name the same side when that hostile is outside on one axis. Off-screen hostiles with no chip stay UNKNOWN: the HUD marks shooters inside the threat halo, and the trace cannot see that. No off-screen hostile is N/A. The check is not gate-strict.
-
-- **GPU (preferred):** add `--headed` on a machine with a real GPU. The verdict records the WebGL
-  renderer string. A `SPACEFACE_QUIET_HOST=1` receipt is required only for claims made by the
-  separate Quiet Host Program. Do not turn a loaded diagnostic into a quiet-host
-  result or discard a valid local comparison. Verdicts record observer render/readback cadence.
-- **Browser:** Playwright's bundled Chromium first (`npx playwright install chromium`), then
-  `CHROME_PATH`, `/opt/google/chrome/chrome`, or `google-chrome`/`chromium` on PATH.
-- **Software GL (fallback):** the default headless run uses SwiftShader. It plays the same route at a
-  fraction of real speed (sim time is the clock, so bounds still hold) and takes a few minutes of wall
-  time per bounded run. Absolute frame times are labeled `software-renderer evidence` and are not an
-  absolute hardware performance result. Report the renderer and relevant host conditions; an
-  unsuitable comparison remains UNKNOWN for the performance claim.
-  Long-task counts are always kept. The verdict says SOFTWARE GL.
-- Bounds are flags: `--rounds` (default 3), `--duration=<sim s>` (Swarm 180, Adventure 300),
-  `--wall=<minutes>`, `--idle=<sim s>`, `--seed` (house seed 4242).
-- Check logic is fixture-tested without a browser: `npm run check:player-truth`. Thresholds live in
-  `THRESHOLDS`/`MODE_DESIGN` in `scripts/player-truth/checks.mjs`; changing one is a reviewed
-  design decision, never a way to turn a verdict green.
+The player-truth harness (`scripts/player-truth/`, `npm run player-truth -- --mode=swarm|adventure|gauntlet|racing [--gate]`)
+boots the real route in Chromium and writes a verdict and contact sheet under `scratch/player-truth/`. It is the lead's
+once-per-batch tool. Builders do not run it unless the brief says to, and then only inside game-lock.
+Flags and exit codes are in the header of `scripts/player-truth/run.mjs`; thresholds live in `THRESHOLDS` in
+`scripts/player-truth/checks.mjs`, fixture-tested without a browser by `npm run check:player-truth`. Compare two saved runs with `node scripts/player-truth/compare.mjs <before> <after>`.
 
 ## Cost ladder
 
@@ -185,10 +60,10 @@ Diagnostic doors, not gates: `npm run probe:heap-verify`, `npm run probe:main-th
 |---|---|
 | Planning/docs, routing metadata, or a mechanical edit with no plausible runtime effect | Changed links/schema/dispatch as applicable and `git diff --check`; no game boot |
 | Gameplay tuning or connections expressible in a fixture | Changed-owner test and one focused production-system scenario; repeat/save comparison only for determinism or continuation claims |
-| Startup, registry/import wiring, shipped asset admission, Browser/Electron shell, save-return, or an ordinary UI action/transition | Focused owner checks, then the affected public route; browser success does not certify Electron |
-| Appearance, camera composition, visual feedback, or interaction readability | Mount or set up the affected real surface, inspect its rendered result and changed controls, improve it; boot the whole game only when that surface requires it |
+| Startup, registry/import wiring, shipped asset admission, Browser/Electron shell, save-return, or an ordinary UI action/transition | Focused owner checks through the live producer; the lead runs the affected public route once per landed batch (browser success does not certify Electron) |
+| Appearance, camera composition, visual feedback, or interaction readability | Mount the affected real surface (`ui-bench`, world stills), inspect its rendered result and changed controls, improve it; boot the whole game only when the brief allows it |
 
-Use `check:playable` for its boot/launch/live-hull/thrust/save-return claims at a coherent gameplay
+The lead uses `check:playable` (inside game-lock) for its boot/launch/live-hull/thrust/save-return claims at a coherent gameplay
 integration boundary, or to resolve a failed/conflicting route. It is not required after every leaf
 edit. It does not cover every Adventure or Crucible action: select or extend the existing route
 that actually exercises the changed transition. Batch compatible changes before one route run;

@@ -10,7 +10,7 @@ Registered systems run in the order declared in `src/sim/schedule.js`. See `src/
 - Combat: registered `combat.js` plus shared `src/combat/` library.
 - Tether: `tetherGameplay.js` coordinating combat attachments, weapons, physics, and focus/camera.
 - Economy/cargo/factions/heat/ships: honor the root single-writer contract.
-- Missions/story/onboarding: verify public-route reachability and ordering, not only generated offers.
+- Missions/story/onboarding: test reachability and ordering through the live producer, not only generated offers.
 - Presentation orchestrators consume presentation data; they do not replace render/UI ownership.
 
 ## Imported helpers in this directory
@@ -21,5 +21,5 @@ gamepad, telemetry, and touch helpers.
 
 ## Verification
 
-Run the narrow subsystem test/check, then sim comparison for sim-affecting changes. AI/combat/flight
-feel also requires a representative encounter or player-route proof.
+Run the narrow subsystem test through own-tree, then `npm run -s check:sim:quick` (through game-lock)
+for sim-affecting changes. Feel is the lead's design call, judged by playing once per landed batch.

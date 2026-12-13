@@ -53,7 +53,7 @@ Simulation imports are amortized across the batch; each scenario still creates/d
 --timeout-ms bounds the whole child batch (sim 60000, ui 120000); completed artifacts survive timeout.
 An unchanged failure is stopped. After a real environment repair use --retry-reason="what changed".
 Artifacts/logs: .devshots/agent-loop/<unique run>/summary.json
-Final integration: existing validation broker/player-truth commands, once per affected coherent change.`);
+Final integration: builders boot nothing; the lead boots the game once per landed batch.`);
     return 0;
   }
   if (!COMMANDS[command]) throw new Error(`Unknown command: ${command}`);

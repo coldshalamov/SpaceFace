@@ -2,6 +2,9 @@
 
 DOM/CSS overlay. Reads state and emits gameplay intents. Narrow direct-write exception:
 UI/input-owned selection such as `state.player.targetId`. Read the root `AGENTS.md` first.
+
+**Style:** stencil, spray and riveted plate, never dark-SaaS cards.
+
 Use [`../../design/frontend/STATION_STANDARD.md`](../../design/frontend/STATION_STANDARD.md) for current
 visual guidance and the amendment in [`../../design/frontend/ORRERY.md`](../../design/frontend/ORRERY.md)
 for the retained visual language. Their examples support design judgment; screen purpose, usable
@@ -61,7 +64,7 @@ node scripts/ui-bench.mjs --shot=station-market --walk
 node scripts/ui-bench.mjs --list
 ```
 
-The bench mounts the real screen module with a real `GameState` over a frozen still. It does not boot the game. Synthetic state is evidence of composition, type, spacing, hover, and what a control asks for. Behaviour on the live route, for a screen the bench cannot mount, is `node scripts/ui-look.mjs --only=<id>`.
+The bench mounts the real screen module with a real `GameState` over a frozen still. It does not boot the game. Synthetic state is evidence of composition, type, spacing, hover, and what a control asks for. Behaviour on the live route, for a screen the bench cannot mount, is `node scripts/ui-look.mjs --only=<id>`; it boots the game, so run it only when your brief allows a boot, inside game-lock.
 
 A control that does nothing visible is a defect. Layout measurement for a check is `npm run check:ui:layout`.
 

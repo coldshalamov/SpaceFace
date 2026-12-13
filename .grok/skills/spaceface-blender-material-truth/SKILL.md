@@ -49,7 +49,7 @@ goal and invent the fictional explanation afterward.
 
 ## 1. Establish authority and boundaries
 
-1. Read the root and nearest `AGENTS.md`, `design/program/NOW.md`, the activated asset packet, exact
+1. Read the root and nearest `AGENTS.md`, the activated asset packet, exact
    manifests/runtime maps, and the current asset source. A path-local `authoring.__lock/`,
    `assets/ships/release.__lock/` or `assets/ships/release.__building/` means a build is running or
    crashed mid-run, not that someone owns the path: the release build refuses to start while the pid

@@ -18,7 +18,7 @@
 - **Done means on:** On: AI decisions are tick-sliced on the default route. No flag, no default-off switch.
 - **Check:** node --test test/ai-core-pace.test.mjs (compares AI decisions and written controls only); node scripts/engine/ai-event-gate.mjs. Replay-moving: record the lock goldens only into a private folder (--dir=.devshots/lock/fh2-engine-sim-23), name the moved replays in the report, and let the lead re-record; one dependsOn chain of moving jobs follows fh2-feel-swarm-curve-38.
 - **Budget:** 80 minutes. **Seat:** devin-lane1
-- **Depends on:** fh2-engine-sim-22b, fh2-engine-sim-31, fh2-engine-render-pace-assist
+- **Depends on:** fh2-engine-sim-31, fh2-engine-render-pace-assist
 - **Wave:** 2
 
 ## Bench slot (2026-12-09)

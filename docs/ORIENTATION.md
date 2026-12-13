@@ -18,7 +18,7 @@ node plans/first-hour/fh2-status.mjs --find=throw
 node plans/first-hour/fh2-status.mjs --job=carry-fitted
 ```
 
-Check the actual diff and the local NOW.md if present before editing. The search reports tagged commits. It cannot tell who is editing a file, whether another checkout has uncommitted work or how a feature feels. If the producer already does the requested work, correct the brief instead of adding a second path.
+Check the actual diff (`git diff -- <path>`) before editing. The search reports tagged commits. It cannot tell who is editing a file, whether another checkout has uncommitted work or how a feature feels. If the producer already does the requested work, correct the brief instead of adding a second path.
 
 ## The game
 

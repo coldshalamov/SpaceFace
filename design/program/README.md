@@ -42,7 +42,6 @@ banks and ticket ledgers". The folders:
 - [`fleet/QUALITY.md`](./fleet/QUALITY.md) + [`fleet/FINISH-LINE.md`](./fleet/FINISH-LINE.md) — the whole-game stability routes and the first-hour bar.
 - [`fleet/PROTOCOL.md`](./fleet/PROTOCOL.md) — worker rules.
 - [`roadmap/active/`](./roadmap/active/) — the still-open admitted packets (PQ-049 express liner, PQ-050 fleet remaster, asteroid industry, physics-as-spectacle); [`roadmap/program-queue.json`](./roadmap/program-queue.json) is the packet identity store; [`roadmap/receipts/`](./roadmap/receipts/) is written by capture scripts.
-- [`NOW.md`](./NOW.md) — the shared-checkout mutation window: who is editing which exact paths right now.
 
 ## Feel and campaign law
 

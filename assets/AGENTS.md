@@ -3,6 +3,8 @@
 Routes asset work. Manifests, runtime maps, report commands, and current player-route captures are
 the status authority — not copied inventories.
 
+**Style:** industrial punk machinery, never fantasy runes or steam pipes.
+
 ## Start by asset type
 
 | Work | Read |

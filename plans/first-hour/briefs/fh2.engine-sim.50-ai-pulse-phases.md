@@ -11,7 +11,7 @@
     3. **Squad frames by squad slot.** Each squad's recipe assignment and frame step runs on `squad.slot = squadIndex % 6`, not every tick for all squads.
     4. **Think carry cap.** `AI_THINKS_PER_TICK = 12`: if more than 12 rows are due in a tick (a wave admitted into one slot), the first 12 by row order think, and the rest carry to the next tick ahead of that tick's own due rows. Slot assignment at admission is round-robin from a running counter so a 12-hull wave lands in 2 per slot.
   - Counted in rows, never milliseconds. Replay-moving (reaction phase moves); judged "plays the same" under job 15's gate: deterministic run-to-run, no crash, event and population digests close. Record into `--dir=.devshots/lock/fh2-engine-sim-50`.
-  - Gate: at `--scene=swarm12` and at `--crowd=40` (job 22b), max `tacticalAI` and `tacticalAI.stack.sensorBatch` (or `tacticalAI.sensors` after the rename), HEAD against after.
+  - Gate: at `--scene=swarm12` and at `--crowd=40`, max `tacticalAI` and `tacticalAI.stack.sensorBatch` (or `tacticalAI.sensors` after the rename), HEAD against after.
   - `src/systems/tacticalAI.js` carries another agent's uncommitted hunks: commit only your own.
 - **Build:**
 1. Phase table (commander 0, director 2, Mind 4) and the squad slot.
@@ -23,5 +23,5 @@
 - **Done means on:** Always; the only AI cadence.
 - **Check:** node --test test/ai-pulse-phases.test.mjs plus the ai-core tests through own-tree with your files; node scripts/engine/behaviour-lock.mjs check into the private folder; the one number as above.
 - **Budget:** 90 minutes. **Seat:** lane
-- **Depends on:** fh2-engine-sim-23, fh2-engine-sim-28b, fh2-engine-sim-22b, fh2-engine-sim-51
+- **Depends on:** fh2-engine-sim-23, fh2-engine-sim-28b, fh2-engine-sim-51
 - **Wave:** 3

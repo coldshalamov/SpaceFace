@@ -11,8 +11,8 @@ are tiered by prefix — read [`SCRIPT_TIERS.md`](./SCRIPT_TIERS.md) first.
 small proof surfaces; `sim <scenarios...>` batches the existing authoritative lab, and
 `ui <screens...> --viewports=960x540,1920x1080 --walk` batches the real UI bench. Read
 [`../docs/AGENT_FAST_LOOP.md`](../docs/AGENT_FAST_LOOP.md). Do not boot through the main menu for
-a screen the bench mounts, or repeat an unchanged expensive failure. Fast diagnostics are not
-public-route acceptance; run the affected real route at the coherent integration boundary below.
+a screen the bench mounts, or repeat an unchanged expensive failure. Builders boot nothing;
+the lead boots the game once per landed batch. Heavy commands run through own-tree or game-lock (root `AGENTS.md`).
 
 Proof selection lives in [`../docs/VALIDATION_WORKFLOW.md`](../docs/VALIDATION_WORKFLOW.md).
 
@@ -30,9 +30,9 @@ Proof selection lives in [`../docs/VALIDATION_WORKFLOW.md`](../docs/VALIDATION_W
 - Probes clean up browser/server/process resources and write only to the designated ignored tree.
 - Acceptance actors use public controls. Observers may collect approved evidence but may not mutate
   gameplay or tell the actor hidden facts.
-- `scripts/player-truth/` is an available ordinary-route harness: `npm run player-truth -- --mode=swarm --gate`
-  (also gauntlet, adventure, racing). Choose it when it answers the changed gameplay claim;
-  there is no blanket per-PR verdict or contact-sheet quota. Fix relevant failed checks before
+- `scripts/player-truth/` is the lead's once-per-batch route harness: `npm run player-truth -- --mode=swarm --gate`
+  (also gauntlet, adventure, racing), inside game-lock. A builder runs it only when the brief says to;
+  there is no per-PR verdict or contact-sheet quota. Fix relevant failed checks before
   repeating them. Its actor stays public-input only; its reader stays observer-only.
   `--start-round=<1..30>` opens a swarm run on the dev route `?swarmRound=N` (title and door
   skipped, first wave is round N, checkpoint purse funded); pair with `--arena=` for a room.

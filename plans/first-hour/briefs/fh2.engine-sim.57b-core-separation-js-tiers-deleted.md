@@ -5,7 +5,7 @@
 - **Design call:**
   - Second half of the old job 57. `cc_separate()` runs every step: for every ship row, one pass over its already-written friendly neighbours (job 57a) adds the separation term into that row's `sep_x, sep_z` columns (inverse-square falloff inside `separation_radius` = hull radius x 2.2, clamped to the row's max accel). No allocation, ascending id order. JS reads `sep_x, sep_z` where the friendly-separation tiers were.
   - Delete in this change: the JS per-ship neighbour scans, the friendly-separation tier code and the sensor helpers they used (the call sites left in 57a, now the helpers).
-  - Gate: at `bench-sim-fight --crowd=40` (job 22b) the AI perception and separation rows are under 0.8 ms combined, HEAD against after.
+  - Gate: at `bench-sim-fight --crowd=40` the AI perception and separation rows are under 0.8 ms combined, HEAD against after.
   - Replay-moving ("plays the same"); record into `--dir=.devshots/lock/fh2-engine-sim-57b`.
   - Serial Rust chain: only one job writes engine/crowd-core at a time, in this order: 52 -> 54 -> 57a -> 57b -> 58a -> 58b. The last Build step is: update to the tip of master, rebuild the wasm from that tip (`cargo build --target wasm32-unknown-unknown --release`) and commit that binary; never carry a wasm built on a branch.
 - **Build:**

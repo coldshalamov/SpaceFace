@@ -14,7 +14,7 @@ regression fixtures.
   pause/resume, and repeated initialization when relevant.
 - Preserve foreign fixture changes in the shared working tree. Leave new files untracked until
   exact-path staging; intent-to-add entries can prevent a concurrent merge from preserving its state.
-- UI/render claims still need a representative runtime probe or screenshot when feasible; DOM/source
-  assertions alone are not visual acceptance.
-- Use the ordinary player route for player-facing claims; the player-truth harness is available
-  when it answers that claim. Record failed or unverified outcomes honestly and fix material failures.
+- Run tests through `node scripts/test-kit/own-tree.mjs --own=<files> -- node --test <files>`; never the
+  whole suite. Feed what the live producer sends; a field set by hand proves nothing.
+- A visible change gets one `ui-bench` or world still (seconds, no boot) that you open and look at.
+  Builders boot nothing; the lead boots the game once per landed batch.

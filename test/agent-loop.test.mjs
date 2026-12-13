@@ -29,9 +29,16 @@ test('empty/doc plans never request a game boot', () => {
   assert.equal(planForFiles([]).advice.length, 0);
   assert.deepEqual(planForFiles(['docs/A.md']).advice.map(a => a.command), ['git diff --check']);
 });
-test('runtime and asset changes retain a public-route obligation', () => {
+// Rule (front door, 12-13): builders boot nothing; wiring is tested through the live producer and the
+// lead boots the landed batch once. The planner must never order a builder onto the public route.
+test('runtime and asset changes test the live producer and leave the boot to the lead', () => {
   for (const path of ['src/runtime/createAuthoritativeRuntime.js', 'assets/ships/render.glb', 'electron/main.cjs']) {
-    assert.match(planForFiles([path]).unresolved.join(' '), /public-route/);
+    const plan = planForFiles([path]);
+    assert.deepEqual(plan.advice.map(a => a.id), ['wiring']);
+    assert.equal(plan.gameBoots, 0);
+    assert.match(plan.unresolved.join(' '), /live producer/);
+    assert.match(plan.unresolved.join(' '), /lead boots/);
+    assert.doesNotMatch(plan.unresolved.join(' ') + plan.advice[0].reason, /public route|public-route|player-truth/);
   }
 });
 test('file boundary rejects traversal and symlink escape', t => {

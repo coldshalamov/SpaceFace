@@ -5,6 +5,8 @@ Presentation / GPU layer. Never writes sim state. Read root `AGENTS.md` first. A
 `docs/visual-assets/README.md` as the visual-work front door and follow the relevant subsystem
 standard for the affected behavior.
 
+**Style:** every glow has a source and lands; neon on escapement ticks, never bloom blobs.
+
 ## Silent-fallback trap
 
 `assetLoader.js` returns `null` on authored-load failure and records a diagnostic;
