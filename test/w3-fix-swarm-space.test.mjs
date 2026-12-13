@@ -151,7 +151,9 @@ test('W3-fix: a worker-lane Swarm boot publishes the new arena membership and di
     const bus = createBus();
     let swarmOpts = null;
     bus.on('game:new', payload => { swarmOpts = structuredClone(payload); });
-    requestSandboxGame(bus, crucibleLaunchConfig(survivalSetup('cinder_sluice'), SWARM_RULESET));
+    // fh2-x-swarm-rooms-cut: Cinder Sluice left Swarm; the Cryo Graveyard is the Swarm room that
+    // still boots into a sector other than the Adventure start.
+    requestSandboxGame(bus, crucibleLaunchConfig(survivalSetup('cryo_drift'), SWARM_RULESET));
     assert.ok(swarmOpts?.crucibleLaunch);
     assert.equal(swarmOpts?.crucibleSetup?.survivalRuleset, SWARM_RULESET);
 
@@ -159,7 +161,7 @@ test('W3-fix: a worker-lane Swarm boot publishes the new arena membership and di
       { kind: 'rpc', id: 'boot-swarm', op: 'newGameBoot', args: { opts: swarmOpts } });
     const ack = reply.rpcAcks.find(a => a.id === 'boot-swarm');
     assert.equal(ack?.result?.ok, true, JSON.stringify(ack));
-    assert.equal(lane.host.state.world.currentSectorId, 'sector_ceres_belt');
+    assert.equal(lane.host.state.world.currentSectorId, 'sector_vesta_forge');
     assert.equal(lane.host.state.world.swarmArenaOnly, true);
     const paths = new Set((reply.domainUpdates || []).map(update => update.segs.join('.')));
     assert.ok(paths.has('world.sectors'),
