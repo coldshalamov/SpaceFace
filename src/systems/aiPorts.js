@@ -84,8 +84,13 @@ const CERES_LAW_JOB_SLOTS_BY_ID = new Map(CERES_ACTIVITY_POCKETS.flatMap((pocket
     .filter((slot) => slot.lawful === true && slot.jobKind === 'patrol')
     .map((slot) => [slot.id, slot])
 )));
-const OWNED_TETHER_TAGS = Object.freeze(['cuttable_by_self', 'massline', 'owned_by_self', 'severable']);
-const HOSTILE_TETHER_TAGS = Object.freeze(['hostile', 'massline', 'overloadable']);
+const OWNED_TETHER_TAGS = tetherVariants(['cuttable_by_self', 'massline', 'owned_by_self', 'severable']);
+const HOSTILE_TETHER_TAGS = tetherVariants(['hostile', 'massline', 'overloadable']);
+const LOCKED_TETHER_TAGS = tetherVariants(['hostile', 'massline']);
+
+function tetherVariants(tags) {
+  return { taut: Object.freeze(tags), slack: Object.freeze([...tags, 'slack']) };
+}
 const ATTACHMENT_DEF_BY_ID = new Map(ATTACHMENT_DEFS.map((row) => [row.id, row]));
 const SOLID_TAGS = Object.freeze(['solid']);
 const COLD_DRESSING_TAGS = Object.freeze(['cold_dressing', 'solid']);
@@ -1710,27 +1715,19 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
       if (contacts[ci].id === row.id) { dup = true; break; }
     }
     if (dup) continue;
-    if (freeze === identity && (!hasAttachments || !attachmentIndex.byEntity.has(row.id))) {
-      const cached = COLD_DRESSING_CONTACT_CACHE.get(row);
-      const px = finite(row.pos && row.pos.x);
-      const pz = finite(row.pos && row.pos.z);
-      if (cached && cached.radius === radius && cached.mass === row.mass && cached.dataRef === row.data
-        && cached.x === px && cached.z === pz) {
-        contacts.push(cached.contact);
-        continue;
-      }
-      const base = buildContactBase(state, row, null, attachmentIndex, ContactKind.HAZARD, freeze, null);
-      const contact = {
-        ...base, radius, planarRadius: radius, team: null, targetId: null,
-        objectiveValue: 0, fortifyTarget: false, tags: COLD_DRESSING_TAGS, confidence: 1, threat: 0, hostile: false,
-      };
-      COLD_DRESSING_CONTACT_CACHE.set(row, { radius, mass: row.mass, dataRef: row.data, x: px, z: pz, contact });
-      contacts.push(contact);
+    const reusable = freeze === identity && (!hasAttachments || !attachmentIndex.byEntity.has(row.id));
+    const cached = reusable && COLD_DRESSING_CONTACT_CACHE.get(row);
+    const x = finite(row.pos.x), z = finite(row.pos.z);
+    if (cached && cached.radius === radius && cached.mass === row.mass && cached.dataRef === row.data
+      && cached.x === x && cached.z === z) {
+      contacts.push(cached.contact);
       continue;
     }
     const base = buildContactBase(state, row, null, attachmentIndex, ContactKind.HAZARD, freeze, null);
-    contacts.push({ ...base, radius, planarRadius: radius, team: null, targetId: null,
-      objectiveValue: 0, fortifyTarget: false, tags: COLD_DRESSING_TAGS, confidence: 1, threat: 0, hostile: false });
+    const contact = { ...base, radius, planarRadius: radius, team: null, targetId: null,
+      objectiveValue: 0, fortifyTarget: false, tags: COLD_DRESSING_TAGS, confidence: 1, threat: 0, hostile: false };
+    if (reusable) COLD_DRESSING_CONTACT_CACHE.set(row, { radius, mass: row.mass, dataRef: row.data, x, z, contact });
+    contacts.push(contact);
   }
 }
 
@@ -1786,28 +1783,40 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
 
 function appendAttachmentContacts(state, self, range, confidenceScale, attachments, freeze, out, batch) {
   if (!attachments.length) return;
-  const ends = batch && !batch.dirty ? batch.tetherEnds : null;
-  if (ends && !ends.length) {
-    for (const edge of attachments) ends.push(getEntity(state, edge.ownerId), getEntity(state, edge.targetId));
-  }
+  // One geometry sample per line per synchronous batch. Range, allegiance and
+  // the owner's release options still belong to the individual observer.
+  const views = batch && !batch.dirty ? batch.tetherViews : null;
   for (let i = 0; i < attachments.length; i++) {
     const attachment = attachments[i];
-    const owner = ends ? ends[2 * i] : getEntity(state, attachment.ownerId);
-    const target = ends ? ends[2 * i + 1] : getEntity(state, attachment.targetId);
-    if (!owner || !target) continue;
-    const pos = midpoint(owner.pos, target.pos);
-    const distance = distance2(self.pos, pos);
-    const endpointVisible = attachment.ownerId === self.id || attachment.targetId === self.id;
-    if (!endpointVisible && distance > range) continue;
-    const hostile = isHostileForAI(state, self, attachment.ownerId === self.id ? target : owner);
+    let view = views?.[i];
+    if (view === undefined) {
+      const owner = getEntity(state, attachment.ownerId);
+      const target = getEntity(state, attachment.targetId);
+      view = owner && target ? { owner, target, pos: freeze(midpoint(owner.pos, target.pos)),
+        vel: null, owned: null, foreign: null } : null;
+      if (views) views[i] = view;
+    }
+    if (!view) continue;
+    const { owner, target, pos } = view;
     const ownedBySelf = attachment.ownerId === self.id;
+    const endpointVisible = ownedBySelf || attachment.targetId === self.id;
+    const distance = endpointVisible ? 0 : distance2(self.pos, pos);
+    if (distance > range && !endpointVisible) continue;
+    if (!view.vel) {
+      view.vel = freeze(relativeVelocity(owner, target));
+      const slack = positive(attachment.restLength, 0) - distance2(owner.pos, target.pos) >= 6;
+      const def = ATTACHMENT_DEF_BY_ID.get(attachment.defId) || null;
+      const foreign = automaticMasslineBreakAllowed(def, owner, target) ? HOSTILE_TETHER_TAGS : LOCKED_TETHER_TAGS;
+      view.owned = slack ? OWNED_TETHER_TAGS.slack : OWNED_TETHER_TAGS.taut;
+      view.foreign = slack ? foreign.slack : foreign.taut;
+    }
+    const hostile = isHostileForAI(state, self, ownedBySelf ? target : owner);
     out.push({
       id: attachment.id,
       kind: ContactKind.TETHER,
       team: owner.team == null ? null : owner.team,
       classification: attachment.defId || 'massline',
-      pos: freeze(pos),
-      vel: freeze(relativeVelocity(owner, target)),
+      pos, vel: view.vel,
       radius: 2,
       alive: true,
       valid: true,
@@ -1821,7 +1830,7 @@ function appendAttachmentContacts(state, self, range, confidenceScale, attachmen
       sourceSocketId: attachment.sourceSocketId || null,
       targetSocketId: attachment.targetSocketId || null,
       exposed: ownedBySelf,
-      tethered: attachment.targetId === self.id || attachment.ownerId === self.id,
+      tethered: endpointVisible,
       disabled: false,
       ownedBySelf,
       objectiveValue: 0,
@@ -1830,26 +1839,9 @@ function appendAttachmentContacts(state, self, range, confidenceScale, attachmen
       mobilityBand: 'low',
       cargoBand: 'empty',
       tetherabilityBand: 'poor',
-      tags: tetherTags(ownedBySelf, attachment, owner, target),
+      tags: ownedBySelf ? view.owned : view.foreign,
     });
   }
-}
-
-function tetherTags(ownedBySelf, attachment, owner, target) {
-  const base = ownedBySelf ? OWNED_TETHER_TAGS : HOSTILE_TETHER_TAGS;
-  const length = distance2(owner && owner.pos, target && target.pos);
-  const slack = positive(attachment && attachment.restLength, 0) - length;
-  let tags = base;
-  // 'overloadable' must mean a real escape option. Lines whose massline policy only yields to
-  // extreme endpoints (the standard player tether) can never be snapped by ship thrust, so a
-  // tethered member must not be diverted into a futile overload objective against them.
-  if (!ownedBySelf) {
-    const def = ATTACHMENT_DEF_BY_ID.get(attachment && attachment.defId) || null;
-    if (!automaticMasslineBreakAllowed(def, owner, target)) {
-      tags = Object.freeze(base.filter((tag) => tag !== 'overloadable'));
-    }
-  }
-  return slack >= 6 ? Object.freeze([...tags, 'slack']) : tags;
 }
 
 // The combat trace keeps up to 4096 events, and the recent-event index only wants

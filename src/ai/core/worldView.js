@@ -56,7 +56,7 @@ export class SensorRows {
     this.requests = [];
     this.entries = [];
     this.count = 0;
-    this.dressing = { rows: [], radii: [], ready: false, tetherEnds: [],
+    this.dressing = { rows: [], radii: [], ready: false, tetherViews: [],
       left: new SensorWing(), right: new SensorWing(), activeCloaks: [], localFades: false, dirty: false };
   }
 
@@ -90,7 +90,7 @@ export class SensorRows {
     this.requests.length = 0;
     const batch = this.dressing;
     batch.ready = false;
-    batch.tetherEnds.length = 0;
+    batch.tetherViews.length = 0;
     batch.rows.length = batch.radii.length = batch.activeCloaks.length = 0;
     batch.left.clear();
     batch.right.clear();

@@ -4,6 +4,8 @@ import { createSimulation } from '../src/core/sim.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
 import { PerceptionMemory } from '../src/ai/perception.js';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 
 function makeSim() {
   const sim = createSimulation({ seed: 777, systems: [aiPorts] });
@@ -176,4 +178,41 @@ test('split wings preserve a distant fading cloak track in the original order', 
   assert.equal(sensors.liveFramesFor([], state.tick, { ephemeral: true }).size, 0);
   const again = snapshotFrames(sensors.liveFramesFor(all, state.tick, { ephemeral: true }));
   for (const id of all) assert.deepEqual(again.get(id), full.get(id), `observer ${id} identical after an empty refresh`);
+});
+
+test('ephemeral tether views refresh geometry and slack; owner-only fields stay owner-only', (t) => {
+  const sim = makeSim();
+  t.after(() => sim.dispose());
+  const state = sim.state, sensors = sim.helpers.aiSensors;
+  const owner = observer(sim, 0, 0), mate = observer(sim, 30, 20);
+  const target = sim.spawn({ type: 'ship', team: 3, pos: { x: 120, z: 0 }, radius: 12, collides: true, data: { ai: { sensorRange: 300 } } });
+  ensureCombatState(state);
+  const created = createAttachmentService({ state, catalog: createCombatCatalog(), bus: sim.bus,
+    helpers: { combatPhysics: { createAttachment: (input) => ({ id: input.attachmentId }) } } })
+    .create({ defId: 'tether_standard', ownerId: owner.id, targetId: target.id,
+      sourceWorld: { x: 0, z: 0 }, targetWorld: { x: 120, z: 0 } });
+  assert.ok(created.ok, created.reason);
+  const line = created.attachment;
+  const ids = [owner.id, mate.id, target.id];
+  const tethers = (contacts) => contacts.filter((c) => c.kind === 'tether');
+  const check = (midX, slack) => {
+    const batch = snapshotFrames(sensors.liveFramesFor(ids, state.tick, { ephemeral: true }));
+    for (const id of ids) {
+      const seen = tethers(batch.get(id));
+      assert.equal(seen.length, 1, `observer ${id} sees the one line`);
+      assert.deepEqual(seen, tethers(structuredClone(sensors.liveFrameFor(id, state.tick).contacts)),
+        `observer ${id} batch matches single`);
+      assert.deepEqual(seen[0].pos, { x: midX, z: 0 });
+      assert.equal(seen[0].tags.includes('slack'), slack);
+    }
+    const [own, foreign, end] = ids.map((id) => tethers(batch.get(id))[0]);
+    assert.deepEqual([own.ownedBySelf, own.exposed, own.tethered], [true, true, true]);
+    assert.ok(own.tags.includes('owned_by_self') && !own.tags.includes('hostile'));
+    assert.deepEqual([foreign.ownedBySelf, foreign.exposed, foreign.tethered], [false, false, false]);
+    assert.deepEqual([end.ownedBySelf, end.exposed, end.tethered], [false, false, true]);
+    assert.ok([foreign, end].every((c) => !c.tags.includes('owned_by_self') && c.tags.includes('massline')));
+  };
+  check(60, false);
+  target.pos.x = 160; line.restLength = 220; state.tick++;
+  check(80, true);
 });
