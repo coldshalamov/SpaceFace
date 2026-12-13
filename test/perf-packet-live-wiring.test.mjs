@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 
 test('PQ-057 scheduler is imported by live AI and world owners', async () => {
-  const ai = await readFile(new URL('../src/ai/stack.js', import.meta.url), 'utf8');
+  const ai = await readFile(new URL('../src/ai/core/brain.js', import.meta.url), 'utf8');
   const bark = await readFile(new URL('../src/systems/barkDirector.js', import.meta.url), 'utf8');
   const combat = await readFile(new URL('../src/systems/combatOutcome.js', import.meta.url), 'utf8');
   const faction = await readFile(new URL('../src/systems/factionPresence.js', import.meta.url), 'utf8');

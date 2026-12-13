@@ -391,7 +391,39 @@ export const aiEncounter = {
     reject(owner, command, 'command_type_invalid');
   },
 
+  _recordArrival(owner, state, entity, commandSeq, packageId, typeId, pos) {
+    const record = {
+      commandSeq, packageId, entityId: entity.id, typeId, tick: finiteInt(state.tick),
+      pos: { x: finite(pos?.x), z: finite(pos?.z) },
+    };
+    pushCapped(owner.spawned, record);
+    emit(this.bus, 'ai:reinforcementSpawned', record);
+  },
+
   _scheduleReinforcement(command, owner, state) {
+    // The score is the only source of a Swarm capital's escort. It binds
+    // the whole authored wedge under the wave reservation before ingress.
+    const screen = this.helpers?.capitalScreen?.();
+    if (screen) {
+      if (command.packageId !== screen.packageId) return reject(owner, command, 'screen_unavailable');
+      const ids = this.helpers.callCapitalScreen(command.packageId, (count, callerId) => {
+        const record = {
+          seq: command.seq, tick: command.tick, packageId: command.packageId,
+          count, reserved: count, dueTick: state.tick, callerId,
+          budgetRemaining: command.budgetRemaining,
+        };
+        pushCapped(owner.scheduled, record);
+        emit(this.bus, 'ai:reinforcementScheduled', { ...record, entityId: callerId });
+      });
+      if (!ids) return reject(owner, command, 'screen_unavailable');
+      for (const id of ids) {
+        const escort = id == null ? null : state.entities.get(id);
+        if (!escort?.alive) continue;
+        this._recordArrival(owner, state, escort, command.seq, command.packageId,
+          escort.data?.lootTableId || escort.data?.enemyTypeId, escort.pos);
+      }
+      return;
+    }
     const pkg = reinforcementPackage(command.packageId);
     if (!pkg) {
       reject(owner, command, 'reinforcement_package_unknown');
@@ -601,17 +633,8 @@ export const aiEncounter = {
       caller.data.ai = caller.data.ai || {};
       caller.data.ai._reinforcementsDelivered = true;
     }
-    const record = {
-      commandSeq: pending.commandSeq,
-      packageId: pending.packageId,
-      entityId: entity.id,
-      typeId: pending.typeId,
-      tick: finiteInt(state.tick),
-      pos: { x: finite(pending.pos && pending.pos.x), z: finite(pending.pos && pending.pos.z) },
-    };
     const firstOfSquad = !owner.spawned.some((r) => r.commandSeq === pending.commandSeq);
-    pushCapped(owner.spawned, record);
-    emit(this.bus, 'ai:reinforcementSpawned', record);
+    this._recordArrival(owner, state, entity, pending.commandSeq, pending.packageId, pending.typeId, pending.pos);
     if (firstOfSquad) {
       // BOT-02 one line per arrival: this alert is the squad's single player-facing line — it
       // takes the one-voice floor through voiceArbiter. The "Reinforcements have arrived."

@@ -77,12 +77,12 @@ export class EncounterDirector {
     };
   }
 
-  update(tick, telemetry = {}, authored = {}) {
+  update(tick, telemetry = {}, authored = {}, elapsed = 1) {
     const cfg = this.config;
     const s = this.state;
-    s.phaseTick++;
-    s.reinforcementCooldown = Math.max(0, s.reinforcementCooldown - 1);
-    s.narrativeCooldown = Math.max(0, s.narrativeCooldown - 1);
+    s.phaseTick += elapsed;
+    s.reinforcementCooldown = Math.max(0, s.reinforcementCooldown - elapsed);
+    s.narrativeCooldown = Math.max(0, s.narrativeCooldown - elapsed);
 
     const freeze = this.freeze;
     const envelope = normalizeEnvelope(authored.threatEnvelope, cfg, freeze);
@@ -100,12 +100,12 @@ export class EncounterDirector {
     const actionableContacts = telemetry.actionableContacts != null
       ? finiteInt(telemetry.actionableContacts)
       : finiteInt(telemetry.hostileContacts);
-    const dominance = saturate(
+    const dominance = Math.max(telemetry.duelPressure || 0, saturate(
       actionableThreat * 0.45 +
       Math.min(1, actionableContacts / 6) * 0.25 +
       (telemetry.objectiveProgress || 0) * 0.2 +
       Math.min(1, (telemetry.tetherThreats || 0) / 2) * 0.1,
-    );
+    ));
     const sessionPhase = sessionRhythmPhaseOf(authored, telemetry);
     const holdRespite = sessionRhythmHoldsRespite(sessionPhase);
     if (holdRespite && s.phase !== DirectorPhase.RESPITE) {
@@ -114,7 +114,7 @@ export class EncounterDirector {
 
     const committedInbound = finiteInt(authored.pendingReinforcements) > 0
       || (s.lastReinforceTick != null && tick - s.lastReinforceTick <= cfg.breatherReinforceGraceTicks);
-    this._updateBreather(actionableThreat, committedInbound);
+    this._updateBreather(Math.max(actionableThreat, telemetry.duelPressure || 0), committedInbound);
 
     const authoredBias = clamp(Number(authored.pressureBias) || 0, -0.35, 0.35);
     let target = clamp(0.22 + dominance * 0.62 - distress * 0.48 + authoredBias, envelope.min, envelope.max);
@@ -122,7 +122,7 @@ export class EncounterDirector {
     s.targetPressure = target;
     const delta = target - s.pressure;
     const slew = delta >= 0 ? cfg.pressureRisePerTick : cfg.pressureFallPerTick;
-    s.pressure = clamp(s.pressure + clamp(delta, -slew, slew), envelope.min, envelope.max);
+    s.pressure = clamp(s.pressure + clamp(delta, -slew * elapsed, slew * elapsed), envelope.min, envelope.max);
 
     const candidates = [];
     const push = (id, utility, reason) => candidates.push({ id, utility: saturate(utility), reason });
@@ -150,7 +150,11 @@ export class EncounterDirector {
     }
 
     const huntAlreadySeeded = sessionHasHuntEscalation(authored, telemetry);
-    if (!holdRespite && !huntAlreadySeeded && !s.breatherActive && s.phase === DirectorPhase.BUILD
+    // The wave owns survival capacity. A generic call cannot land there,
+    // and must never spend the next champion's budget or cooldown.
+    const canCall = !authored.waveOwned || authored.screen?.available;
+    const pressing = s.phase === DirectorPhase.BUILD || (authored.screen && s.phase === DirectorPhase.PEAK);
+    if (!holdRespite && !huntAlreadySeeded && !s.breatherActive && pressing && canCall
       && s.reinforcementBudget > 0 && s.reinforcementCooldown === 0) {
       push('reinforce', dominance >= cfg.reinforceThreshold && distress < 0.45 ? dominance : 0, 'visible opposition supports escalation');
     }

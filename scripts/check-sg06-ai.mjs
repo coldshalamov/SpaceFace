@@ -7,7 +7,7 @@ import {
   ContactKind,
   ExplainabilityTrace,
   ManeuverKind,
-  TacticalAIStack,
+  AICoreBrain,
   TraceLayer,
   toTacticalActionDef,
   wrapAngle,
@@ -25,7 +25,7 @@ assert.ok(tacticalDefs.find((def) => def.id === 'action_dash').tags.includes('co
 assert.equal(tacticalDefs.some((def) => def.id.startsWith('act_')), false, 'synthetic privileged action IDs are forbidden');
 if (RUNS < 1 || TICKS < 520) throw new RangeError('SG-06 seed suite requires --runs>=1 and --ticks>=520');
 
-assert.throws(() => new TacticalAIStack({ ports: {} }), /required/, 'dependency ports must fail closed');
+assert.throws(() => new AICoreBrain({ ports: {} }), /required/, 'dependency ports must fail closed');
 const ringProbe = new ExplainabilityTrace({ capacity: 64 });
 for (let tick = 0; tick < 70; tick++) ringProbe.emit({ tick, layer: TraceLayer.DIRECTOR, decision: 'ring_probe' });
 const ringEntries = ringProbe.query({ limit: 100 });
@@ -101,7 +101,7 @@ function runSeed(seed, ticks) {
     roster: { listSquads: () => world.roster },
     encounter: { issue: (command) => encounterCommands.push(command) },
   };
-  const stack = new TacticalAIStack({
+  const stack = new AICoreBrain({
     seed,
     ports,
     config: {
@@ -223,7 +223,7 @@ function runSeed(seed, ticks) {
 function assertBehaviorOnlyTraceLayerFiltering() {
   const world = makeWorld(0x5f0600b0);
   const actions = makeActionPort(world, makeActionDefs());
-  const stack = new TacticalAIStack({
+  const stack = new AICoreBrain({
     seed: world.seed,
     ports: {
       sensors: { frameFor: (entityId, tick) => sensorFrame(world, entityId, tick) },

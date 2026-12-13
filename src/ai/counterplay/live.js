@@ -103,7 +103,7 @@ export function counterplaySensorInput(state, entity, frame) {
   return { self: body(entity, 'opponent'), contacts, obstacles, tethers };
 }
 
-export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort, frames } = {}) {
+export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort, frames, rows } = {}) {
   const state = ctx?.state;
   if (!state || state.mode !== 'flight' || !(state.timeScale > 0)
     || !(sensorPort?.liveNamedFrameFor || sensorPort?.frameFor)) return;
@@ -131,6 +131,8 @@ export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort, fram
       if (memory.delay[index].tick <= state.tick - delay) { due = memory.delay[index]; break; }
     }
     const sensed = due?.contacts || [];
+    const row = rows?.get(entity);
+    if (row) row.witness = sensed.find(contact => contact.id === state.playerId);
     const targetRow = sensed.find((row) => row.id === decision.attack?.targetId);
     const target = targetRow && state.entities.get(targetRow.id);
     if (!target || !input.contacts.some((contact) => contact.id === target.id)

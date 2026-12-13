@@ -30,7 +30,7 @@ const { automation } = await import('../src/systems/automation.js');
 const { wingmen } = await import('../src/systems/wingmen.js');
 const { ActivityKind, effectiveActivityForAI, overrideDirectiveForWingOrder } = await import('../src/ai/doctrine.js');
 const { ContactKind, ObjectiveKind } = await import('../src/ai/contracts.js');
-const { TacticalAIStack } = await import('../src/ai/stack.js');
+const { AICoreBrain } = await import('../src/ai/core/brain.js');
 
 // 1. The wingman system exists + exports correctly.
 assert.ok(existsSync(join(ROOT, 'src/systems/wingmen.js')), 'src/systems/wingmen.js must exist (wingman spawn/lifecycle system)');
@@ -87,8 +87,8 @@ assert.match(radialSrc, /aria-disabled/, 'Attack exposes aria-disabled state');
 assert.match(radialSrc, /\.focus\(/, 'radial places focus inside on open and restores on close');
 
 const doctrineSrc = read('src/ai/doctrine.js');
-const stackSrc = read('src/ai/stack.js');
-assert.match(stackSrc, /overrideDirectiveForWingOrder/, 'SG-06 stack consumes wing-order directives');
+const stackSrc = read('src/ai/core/brain.js');
+assert.match(stackSrc, /overrideDirectiveForWingOrder/, 'SG-06 brain consumes wing-order directives');
 const wingOrderHandlerSrc = autoSrc.slice(autoSrc.indexOf('  handleWingOrder('), autoSrc.indexOf('  assignProgram(', autoSrc.indexOf('  handleWingOrder(')));
 assert.doesNotMatch(doctrineSrc + stackSrc + wmSrc + wingOrderHandlerSrc,
   /grantCredits|chargeCredits|addCargo|removeCargo|applyRep\(/,
@@ -362,7 +362,7 @@ function runEndToEndAttack(seed) {
     status() { return 'cancelled'; },
     interrupt() { return false; },
   };
-  const stack = new TacticalAIStack({
+  const stack = new AICoreBrain({
     seed,
     ports: {
       sensors: {

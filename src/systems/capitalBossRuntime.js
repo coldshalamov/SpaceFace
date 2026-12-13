@@ -472,7 +472,7 @@ export function createProductionCapitalBossEncounters() {
       };
     },
 
-    spawnWing(command, record, ctx) {
+    spawnWing(command, record, ctx, onReserved) {
       const state = ctx.state;
       const boss = state.entities.get(record.bossId);
       if (!boss) throw new Error('Wing request reached an unresolved boss');
@@ -500,6 +500,11 @@ export function createProductionCapitalBossEncounters() {
         const granted = budget && typeof budget.request === 'function'
           ? Math.max(0, budget.request(memberCount, ownerId) | 0)
           : memberCount;
+        if (swarmFight && granted < memberCount) {
+          if (granted) budget.releaseSome?.(ownerId, granted);
+          return [];
+        }
+        onReserved?.(granted);
         let issued = 0;
         const ids = spawnCapitalBossWing({
           command,
@@ -536,6 +541,8 @@ export function createProductionCapitalBossEncounters() {
             return entity;
           },
         });
+        const unused = granted - ids.filter(id => id != null).length;
+        if (unused > 0) budget?.releaseSome?.(ownerId, unused);
         // Wing members are real hostiles on the field — they must join the wave's cohort
         // accounting or a living screen would linger, uncounted, into the draft window.
         if (Array.isArray(ids) && ctx.bus && typeof ctx.bus.emit === 'function') {

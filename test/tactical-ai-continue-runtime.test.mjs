@@ -1,4 +1,4 @@
-// Canonical owners and a JSON-detached envelope: no warm TacticalAIStack or entity pointer is
+// Canonical owners and a JSON-detached envelope: no warm AICoreBrain or entity pointer is
 // retained by the restored host. Fixture actors are explicitly staged, not ordinary play proof.
 import test from 'node:test';
 import assert from 'node:assert/strict';

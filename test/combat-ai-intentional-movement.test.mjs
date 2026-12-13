@@ -16,7 +16,7 @@ import {
 } from '../src/ai/doctrine.js';
 import { authorizeAIEngagement } from '../src/ai/engagementAuthority.js';
 import { ManeuverPlanner } from '../src/ai/maneuver.js';
-import { TacticalAIStack } from '../src/ai/stack.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
 import { clearIneligibleAIFiringIntents } from '../src/systems/aiPorts.js';
 
 test('squad retreat outranks a stale attack-run activity', () => {
@@ -242,7 +242,7 @@ test('morale-forced flight clears a stale weapon bit before the weapon system ru
 test('live tactical stack cancels a doctrine pass when the director orders wing retreat', () => {
   const requests = [];
   let distressActive = false;
-  const stack = new TacticalAIStack({
+  const stack = new AICoreBrain({
     seed: 47,
     config: {
       trace: { enabled: false },

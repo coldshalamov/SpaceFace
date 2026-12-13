@@ -240,7 +240,7 @@ async function bootRun(spec, H) {
   return { rt, launch };
 }
 
-async function runChild(spec, variant, outPath) {
+export async function runChild(spec, variant = 'main', outPath = null) {
   process.env.SPACEFACE_PLAYER_STORE_DIR = '';
   const H = await loadHarness();
   const { rt, launch } = await bootRun(spec, H);
@@ -394,8 +394,10 @@ async function runChild(spec, variant, outPath) {
 
   rt.dispose();
   if (evDump) writeFileSync(process.env.BL_EVLOG, evDump.join(String.fromCharCode(10)));
-  mkdirSync(dirname(outPath), { recursive: true });
-  writeFileSync(outPath, JSON.stringify(result));
+  if (outPath) {
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, JSON.stringify(result));
+  }
   return result;
 }
 

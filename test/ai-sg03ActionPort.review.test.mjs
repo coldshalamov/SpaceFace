@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSG03ActionPort } from '../src/ai/sg03ActionPort.js';
-import { TacticalAIStack } from '../src/ai/stack.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
 
 test('SG-03 action-port caches can be released when an entity leaves the tactical roster', () => {
   const actor = {
@@ -31,7 +31,7 @@ test('SG-03 action-port caches can be released when an entity leaves the tactica
 
 test('the tactical stack releases action-port state when a roster entity disappears', () => {
   const forgotten = [];
-  const stack = new TacticalAIStack({
+  const stack = new AICoreBrain({
     ports: {
       sensors: { frameFor() { return null; } },
       actions: {

@@ -260,7 +260,13 @@ function actionableContactWeight(self, contact) {
   return Math.max(proximity, engaged ? ACTIONABLE_ENGAGED_WEIGHT : 0);
 }
 
-export function aggregatePerceivedTelemetry(perceptions, freeze = Object.freeze) {
+function* allReports(perceptions, pilots) {
+  if (perceptions) yield* perceptions;
+  yield* pilots;
+}
+
+export function aggregatePerceivedTelemetry(perceptions, freeze = Object.freeze, pilots = [], screen = null) {
+  let duelPressure = 0;
   let hostileContacts = 0;
   let hostileThreat = 0;
   let actionableThreat = 0;
@@ -272,7 +278,7 @@ export function aggregatePerceivedTelemetry(perceptions, freeze = Object.freeze)
   let objectiveProgress = 0;
   let reports = 0;
 
-  for (const perception of perceptions || []) {
+  for (const perception of allReports(perceptions, pilots)) {
     if (!perception || !perception.self) continue;
     reports++;
     if (perception.self.disabled) friendlyDisabled++;
@@ -284,6 +290,12 @@ export function aggregatePerceivedTelemetry(perceptions, freeze = Object.freeze)
         hostileThreat += contact.threat * contact.confidence;
         if (contact.alive !== false) {
           const weight = actionableContactWeight(perception.self, contact);
+          // A live duel has a single primary opponent. Only the boss's own
+          // sighting can establish pressure on its screen, even in a crowd.
+          if (screen && perception.self.id === screen.bossId && contact.id === screen.targetId
+            && contact.visible !== false && screen.engaged) {
+            duelPressure = contact.confidence * Math.max(weight, screen.committed ? ACTIONABLE_ENGAGED_WEIGHT : 0);
+          }
           actionableThreat += contact.threat * contact.confidence * weight;
           if (weight >= ACTIONABLE_COUNT_WEIGHT) actionableContacts++;
         }
@@ -299,6 +311,7 @@ export function aggregatePerceivedTelemetry(perceptions, freeze = Object.freeze)
   const denom = Math.max(1, reports);
   return freeze({
     reports,
+    ...(screen ? { duelPressure } : {}),
     hostileContacts,
     visibleThreat: saturate(hostileThreat / denom),
     actionableThreat: saturate(actionableThreat / denom),

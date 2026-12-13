@@ -1,3 +1,4 @@
+import { YARD_RATS } from './yardmaster.js';
 import { freezeDeep, hullActor, ballast, sector, lane, ring, packet, beat, score,
   THROW_WINDOW, SUBSYSTEM_ROLES } from './shared.js';
 
@@ -39,7 +40,7 @@ export const YARDMASTER_CRANE = freezeDeep({
       note: 'The trick is the lane and the derail; the bar is the crane, the boxes are the answer.' },
     arena: { radius: 460, entryBearing: 0, ballastOffsets: [[-150,-110],[160,80],[0,190]],
       exitHint: 'The rail is the crane\'s whole world — a container at speed is the way off it.' },
-    wings: [],
+    wings: [{ ...YARD_RATS, bark: 'YARDMASTER: Yard Rats, clear my track.' }],
     acts: [
       { id: 'the_schedule', title: 'I · THE SCHEDULE', callout: 'READ THE LANE', enter: { hullAtMost: 1.01 },
         bark: 'YARDMASTER: [horn] — the first string is already moving.',

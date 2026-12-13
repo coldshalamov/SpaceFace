@@ -102,6 +102,15 @@ export function rebindCapitalBossFight(r, { bossId,targetId,wingIds={} }) {
   if(r.cast) r.cast.hitKeys=r.cast.hitKeys.filter(k=>!mapping.has(k)||mapping.get(k)!=null).map(k=>mapping.has(k)?key(mapping.get(k)):k);
   r.lastOrderSignature=null;r.lastWingGate=null;
 }
+// Pressure and an act change compete for the same authored wing. Its
+// admission and ingress live on the fight clock and survive Continue.
+export function requestCapitalBossWing(r, wing, tick, simTime) {
+  if (r.wings[wing.id] || r.terminal || r.suspended) return null;
+  r.wings[wing.id] = { ids: [], bound: false, readyAt: r.clock + wing.ingressTicks };
+  return { type: 'wingRequested', fightId: r.fightId, encounterId: r.encounterId, tick, simTime,
+    wing: copy(wing), bossId: r.bossId, targetId: r.targetId };
+}
+
 export function bindCapitalBossWing(r, wingId, entityIds) {
   const w=r.wings[wingId],definition=requireCapitalBossEncounter(r.encounterId).score.wings.find(x=>x.id===wingId);
   if(!w || !definition) throw new RangeError(`Unrequested wing: ${wingId}`);
@@ -193,10 +202,6 @@ export function stepCapitalBossFight(r,o) {
     const disabledBark=Object.entries(act.disabledBarks||{}).find(([id])=>disabled.has(id))?.[1];
     emit('actChanged',{actId:act.id,index,title:act.title,doctrineId:act.doctrine});
     voice(disabledBark||act.bark,'objective',true);order('transition');wingGate(false);
-    for(const w of s.wings) if(index>=w.atAct && !r.wings[w.id]) {
-      r.wings[w.id]={ids:[],bound:false,readyAt:r.clock+w.ingressTicks};
-      emit('wingRequested',{wing:copy(w),bossId:r.bossId,targetId:r.targetId});
-    }
   };
   if(r.actIndex<0) {
     if(r.clock>=r.nextAt) {
@@ -208,6 +213,12 @@ export function stepCapitalBossFight(r,o) {
     let next=r.actIndex;
     for(let i=r.actIndex+1;i<s.acts.length;i++) if(shouldEnter(s.acts[i],boss,disabled,o.stallTicks)) next=i;
     if(next!==r.actIndex) enterAct(next);
+  }
+  // A full wave budget can defer the entire wedge. Retry only unclaimed
+  // wings, without replaying the act or spending the ingress early.
+  for (const wing of s.wings) {
+    if (r.actIndex < wing.atAct || r.wings[wing.id] || o.canAdmitWing?.(wing) === false) continue;
+    out.push(requestCapitalBossWing(r, wing, o.tick, o.simTime));
   }
   const dryIntake = r.cast?.armed === false && r.cast.beatId === 'feed_pull'
     && r.clock - r.cast.startedAt >= getBeat(s, 'feed_pull').tellTicks;

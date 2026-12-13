@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
 import { createEnemyMindPort } from '../src/ai/enemyMind/port.js';
-import { TacticalAIStack } from '../src/ai/stack.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 
 // SIM-SWITCHES-1 (2026-12-07): the lean schedule is the only schedule. The tactical stack decides
@@ -20,7 +20,7 @@ test('the production system decides every 6 ticks; explicit intervals and inject
 
 test('the stack refresh period and batch spread follow the think interval, with a three-tick floor', () => {
   const ports = fixturePorts([]);
-  const build = (interval, spread = 3) => new TacticalAIStack({
+  const build = (interval, spread = 3) => new AICoreBrain({
     seed: 1, ports,
     config: { trace: { enabled: false }, runtime: { decisionIntervalTicks: interval, memberBatchSize: 3, memberBatchSpreadTicks: spread } },
   });
@@ -199,7 +199,7 @@ test('startup seeds each planner once, then each gets 20 staggered turns per sec
       capabilities: ['drive', 'sensor', 'weapon', 'ranged'], combatDoctrineId: 'interceptor_flyby' }] }]);
     ports.sensors.frameFor = (_id, tick) => frame(hull, player, tick);
     ports.enemyMind = createEnemyMindPort({ stateProvider: () => state });
-    const stack = new TacticalAIStack({
+    const stack = new AICoreBrain({
       seed: 1, ports,
       config: { trace: { enabled: false }, runtime: { decisionIntervalTicks: interval, memberBatchSize: 3, memberBatchSpreadTicks: 3 } },
     });
@@ -228,7 +228,7 @@ test('startup seeds each planner once, then each gets 20 staggered turns per sec
 test('the non-doctrine member batch spreads evenly over the 6-tick window', () => {
   const members = Array.from({ length: 9 }, (_, index) => ({ id: 200 + index }));
   const selections = () => {
-    const stack = new TacticalAIStack({
+    const stack = new AICoreBrain({
       seed: 1, ports: fixturePorts([]),
       config: { trace: { enabled: false }, runtime: { decisionIntervalTicks: 6, memberBatchSize: 3, memberBatchSpreadTicks: 3 } },
     });

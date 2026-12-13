@@ -45,8 +45,8 @@ test('one sensor batch serves the fighter, squad and delayed pilot without shari
   const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 0, z: 0 },
     hull: 100, hullMax: 100, radius: 12, mass: 38 });
   state.playerId = pilot.id;
-  const spawn = z => sim.spawn(makeEnemySpawnSpec('reaver_pirate', 2, { x: 240, z }, { startedTick: 0 }));
-  const fighter = spawn(0), squad = spawn(90), named = spawn(-90);
+  const spawn = (z, kind = 'reaver_pirate') => sim.spawn(makeEnemySpawnSpec(kind, 2, { x: 240, z }, { startedTick: 0 }));
+  const fighter = spawn(0), squad = spawn(90, 'corsair_raider'), named = spawn(-90);
   squad.data.missionTag = 'patrol';
   named.data.ai.counterplayDoctrineId = 'cp_collateral_hold';
   const batches = [];
@@ -63,9 +63,37 @@ test('one sensor batch serves the fighter, squad and delayed pilot without shari
   assert.ok(ai.brain.perceptionCache.has(squad.id));
   assert.ok(!ai.brain.perceptionCache.has(named.id));
   const first = named.data.ai.counterplayMemory.delay[0].contacts.find(c => c.id === pilot.id);
+  const seat = helpers.aiFighterCast.rows.get(squad);
+  assert.equal(seat.doctrine, 'shield_breaker');
   pilot.pos.x = 30;
   sim.runTicks(1);
+  assert.equal(helpers.aiFighterCast.rows.get(squad), seat, 'first stock assignment keeps its warning on the next turn');
   assert.equal(first.pos.x, 0);
   assert.equal(named.data.ai.counterplayMemory.delay.at(-1).contacts.find(c => c.id === pilot.id).pos.x, 30);
   assert.ok(!named.data.intent.fire);
+});
+
+test('a hot pack reports pressure without spending the next champion’s wave budget', t => {
+  const ai = createTacticalAISystem({ config: { director: { respiteMinTicks: 3 } } });
+  const sim = createSimulation({ seed: 87, systems: [ai, aiPorts] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  state.run = { kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 4 };
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, pos: { x: 0, z: 0 },
+    hull: 100, hullMax: 100, radius: 12, mass: 90, data: { weapons: [{ defId: 'pulse_laser' }] } });
+  state.playerId = pilot.id;
+  for (let i = 0; i < 6; i++) {
+    const spec = makeEnemySpawnSpec('wasp_swarmer', 2, { x: 240, z: i * 45 }, { startedTick: 0 });
+    spec.data.runCohort = 'survival';
+    spec.data.ai.huntPlayer = true;
+    sim.spawn(spec);
+  }
+  sim.runTicks(12);
+  const { director, lastTelemetry } = ai.brain;
+  assert.equal(ai.brain.units.length, 6);
+  assert.equal(lastTelemetry.actionableContacts, 6);
+  assert.equal(director.state.phase, 'build');
+  assert.equal(director.state.reinforcementBudget, director.config.maxReinforcementBudget);
+  assert.equal(director.state.lastReinforceTick, null);
 });

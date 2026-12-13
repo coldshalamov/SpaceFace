@@ -7,7 +7,7 @@ export * from './perception.js';
 export * from './shipDecision.js';
 export * from './sg03ActionPort.js';
 export * from './squad.js';
-export * from './stack.js';
+export * from './core/brain.js';
 export * from './trace.js';
 export * from './specialistPlans.js';
 export * from './specialistCounterplay.js';

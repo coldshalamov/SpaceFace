@@ -232,7 +232,7 @@ function createSystemTail(profiler, selectedAuthorityTicks, registry) {
       const keepInTail = slowest.length < limit || stepMs > slowest.at(-1).stepMs;
       if (!selectedTick && !keepInTail) return;
       const tick = profiler.lastTick();
-      const tacticalPhases = tick.systems.filter(({ id }) => id.startsWith('tacticalAI.stack.'));
+      const tacticalPhases = tick.systems.filter(({ id }) => id.startsWith('tacticalAI.brain.'));
       const stack = tacticalPhases.length ? registry.get('tacticalAI')?.brain : null;
       const impactPhases = tick.systems.filter(({ id }) => id === 'physics.impacts' || id.startsWith('physics.impacts.'));
       const sweepPhases = tick.systems.filter(({ id }) => id.startsWith('physics.sweep.'));

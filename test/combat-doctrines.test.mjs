@@ -938,10 +938,10 @@ const source = readFileSync(new URL('../src/ai/combatDoctrine.js', import.meta.u
 for (const forbidden of ['Math.random', 'Date.now', 'performance.now', 'GameState', 'state.']) {
   assert.equal(source.includes(forbidden), false, `pure doctrine source cannot reference ${forbidden}`);
 }
-const stackSource = readFileSync(new URL('../src/ai/stack.js', import.meta.url), 'utf8');
-assert.equal(stackSource.includes('!doctrineId'), false,
+const orderSource = readFileSync(new URL('../src/ai/core/groupOrders.js', import.meta.url), 'utf8');
+assert.equal(orderSource.includes('!doctrineId'), false,
   'authored doctrine ships should participate in the bounded stagger instead of forcing every-tick refresh');
-assert(stackSource.includes('clearCachedDoctrineEdges'),
+assert(orderSource.includes('clearCachedDoctrineEdges'),
   'cached doctrine decisions must clear one-shot phase and telegraph edges between authored refreshes');
 const squadSource = readFileSync(new URL('../src/ai/squad.js', import.meta.url), 'utf8');
 assert(squadSource.includes('combatDoctrineId: member.combatDoctrineId'),

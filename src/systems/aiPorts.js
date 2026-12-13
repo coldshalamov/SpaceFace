@@ -171,6 +171,7 @@ export const aiPorts = {
       liveFrameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick, this._routeSensor),
       liveNamedFrameFor: (entityId, tick) => this._sensorFrameFor(entityId, tick, this._namedSensor),
       liveFramesFor: (entityIds, tick, options) => this._sensorFramesFor(entityIds, tick, options),
+      pilotReport: (row, witness) => pilotReport(this.state, row, witness),
       disabledNonlethalTargetFor: (entityId) => {
         const entity = getEntity(this.state, entityId);
         const ai = entity && ((entity.data && entity.data.ai) || entity.ai);
@@ -203,7 +204,7 @@ export const aiPorts = {
 
   update(dt, state) {
     clearIneligibleAIFiringIntents(state, this.helpers);
-    // The stack and core both fly their last plan from this tick's pose.
+    // Each pilot flies its last plan from this tick's pose.
     // A missing request now means the hull relinquished control.
     const core = this.helpers.aiCore;
     if (core && usesSg02DynamicAuthority(state) && sg02Ready(state)) {
@@ -1414,7 +1415,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   const candidates = wing ? row.request.out : nearbyEntities(state, self, range, cacheOwner._sensorCandidateScratch);
   const rangeSq = range * range;
   // Massline cloak: a cloaked ship OUTSIDE
-  // its live detection radius is never made a fresh contact, so the tactical stack genuinely
+  // its live detection radius is never made a fresh contact, so the brain genuinely
   // cannot select or fire on it — honest gating at the single perception seam, no downstream
   // special cases; inside the ring it is an ordinary contact again. And going dark is a verb,
   // not teleportation: an observer who HAD the contact keeps a fading dead-reckoned ghost for a
@@ -2357,6 +2358,37 @@ function objectiveValueFor(entity) {
   if (entity.type === 'pickup') return 0.7;
   if (entity.data && entity.data.objectiveValue != null) return Math.max(0, finite(entity.data.objectiveValue));
   return 0;
+}
+
+// A pack pilot steers from a player fix, even when the score owns its guns.
+// Fold that same track into group pressure. Never run a second radius query or
+// give a delayed pilot the live fix in place of its witness.
+function pilotReport(state, row, witness) {
+  const actor = row.entity;
+  const player = getEntity(state, state.playerId);
+  if (!actor.alive || !player?.alive || !isHostileForAI(state, actor, player)) return null;
+  const report = row.report ??= {
+    self: {}, contacts: [], events: [],
+    track: { kind: 'ship', hostile: true, alive: true, confidence: 1 },
+  };
+  const self = report.self;
+  self.id = actor.id;
+  self.pos = actor.pos;
+  self.activity = effectiveActivityForAI(actor.data.ai);
+  self.disabled = isDisabled(combatRuntimeFor(state, actor.id), actor);
+  self.hullFraction = fraction(actor.hull, actor.hullMax, 1);
+  report.contacts.length = 0;
+  if (row.owner === 'counterplay') {
+    if (!witness || witness.id !== player.id || witness.generation !== (player.occupantGeneration ?? 1)) return report;
+  } else if (row.arch?.capital ? !playerFixFor(state, actor, PILOT_FIX_SCRATCH).seen : row.searching) {
+    return report;
+  }
+  const contact = report.track;
+  contact.id = player.id;
+  contact.pos = witness?.pos ?? player.pos;
+  contact.threat = threatFor(state, actor, witness ?? player, true);
+  report.contacts.push(contact);
+  return report;
 }
 
 function threatFor(state, self, other, hostile = isHostileForAI(state, self, other)) {

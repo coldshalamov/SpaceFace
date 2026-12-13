@@ -684,7 +684,7 @@ test('production physics, AI, and traffic call the activity runtime', async () =
   const ports = await readFile(new URL('../src/systems/aiPorts.js', import.meta.url), 'utf8');
   const traffic = await readFile(new URL('../src/systems/traffic.js', import.meta.url), 'utf8');
   const bark = await readFile(new URL('../src/systems/barkDirector.js', import.meta.url), 'utf8');
-  const stack = await readFile(new URL('../src/ai/stack.js', import.meta.url), 'utf8');
+  const stack = await readFile(new URL('../src/ai/core/brain.js', import.meta.url), 'utf8');
   const save = await readFile(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
   assert.match(physics, /ensureActivityClassified/);
   assert.match(physics, /spatialHashLayersFromState/);

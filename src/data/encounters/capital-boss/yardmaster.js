@@ -1,6 +1,12 @@
 import { freezeDeep, hullActor, ballast, sector, lane, ring, packet, beat, score,
   wingMember, THROW_WINDOW, SUBSYSTEM_ROLES } from './shared.js';
 
+export const YARD_RATS = freezeDeep({ id: 'yard_rats', atAct: 1, ingressTicks: 170,
+  grammar: 'raider_wing', twist: 'feigned_break', formation: 'loose',
+  formationSpacing: 75, attackDuring: 'recovery', bark: 'YARDMASTER: Rats on the pile. Strip it faster.',
+  members: [wingMember('corsair_raider', 'shield_breaker', 'press'),
+    wingMember('mine_layer_jackal', 'mine_layer_wake', 'flank')] });
+
 // W-COLOSSI (row 547) — the Pitborn's Katamari colossus (expansion 07 §5: "accreted wreck
 // pieces, piece by piece — the magnet core last. The whole thing is ammunition."). Three
 // parts: two accreted chunks shed on the act ladder, and the MAGNET CORE — rope-only, the
@@ -39,11 +45,7 @@ export const YARDMASTER = freezeDeep({
       note: 'The second-heaviest hull on the roster — the fight is the teardown, not the bar. Every torn piece is a thrown slab.' },
     arena: { radius: 470, entryBearing: 0, ballastOffsets: [[-180,-90],[190,110],[-50,200]],
       exitHint: 'The roll commits a bearing; the magnet sweep is the pull you cross against.' },
-    wings: [{ id: 'yard_rats', atAct: 1, ingressTicks: 170,
-      grammar: 'raider_wing', twist: 'feigned_break', formation: 'loose',
-      formationSpacing: 75, attackDuring: 'recovery', bark: 'YARDMASTER: Rats on the pile. Strip it faster.',
-      members: [wingMember('corsair_raider', 'shield_breaker', 'press'),
-        wingMember('mine_layer_jackal', 'mine_layer_wake', 'flank')] }],
+    wings: [YARD_RATS],
     acts: [
       { id: 'the_ball_rolls', title: 'I · THE BALL ROLLS', enter: { hullAtMost: 1.01 },
         bark: 'YARDMASTER: [rolling thunder] — wear the pile. Roll the pile.',

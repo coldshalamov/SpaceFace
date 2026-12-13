@@ -3,10 +3,10 @@ import test from 'node:test';
 
 import { AI_CONTRACT_VERSION } from '../src/ai/contracts.js';
 import { AIInspectionEndpoint } from '../src/ai/inspection.js';
-import { TacticalAIStack } from '../src/ai/stack.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
 
 function makeStack() {
-  return new TacticalAIStack({
+  return new AICoreBrain({
     seed: 47,
     ports: {
       sensors: { frameFor() { return null; } },

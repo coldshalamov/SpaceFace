@@ -124,7 +124,7 @@ test('live traffic consults the ambient hauler planner', async () => {
   // the ambient gate is consulted on the live path.
   assert.match(source, /_ambientPlanGate\(|shouldAmbientHaulerPlan\(/);
   assert.match(source, /tableSimAuthorityWuFromState/);
-  const ai = await readFile(new URL('../src/ai/stack.js', import.meta.url), 'utf8');
+  const ai = await readFile(new URL('../src/ai/core/brain.js', import.meta.url), 'utf8');
   assert.match(ai, /TABLE_AI_AUTHORITY_WU/);
   const bark = await readFile(new URL('../src/systems/barkDirector.js', import.meta.url), 'utf8');
   assert.match(bark, /tableSimAuthorityWuFromState/);

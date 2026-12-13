@@ -14,7 +14,7 @@ import {
   emptyReflexState,
 } from '../src/ai/reflexes.js';
 import { ManeuverPlanner } from '../src/ai/maneuver.js';
-import { TacticalAIStack, friendlySeparationRadiusForTier } from '../src/ai/stack.js';
+import { AICoreBrain, friendlySeparationRadiusForTier } from '../src/ai/core/brain.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
 import { assignAutoSquadRecipes, createTacticalAISystem } from '../src/systems/tacticalAI.js';
@@ -279,7 +279,7 @@ test('CW-AI 7 — the stack sets the live separation cell from the hull tier', (
       pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 }, radius: 10, confidence: 1, tags: [] }],
     events: [],
   });
-  const stack = new TacticalAIStack({
+  const stack = new AICoreBrain({
     seed: SEED,
     ports: {
       sensors: { frameFor: frame },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { TacticalAIStack } from '../src/ai/stack.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
 import { AI_CONTRACT_VERSION } from '../src/ai/contracts.js';
 import { core } from '../src/core/coreSystem.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -185,7 +185,7 @@ assert.deepEqual(lawmanSpec.data.ai.capabilities, [...lawmanSpec.data.ai.capabil
   'production enemy tactical capabilities should be stable and sorted');
 
 const shadowManeuvers = [];
-const stack = new TacticalAIStack({
+const stack = new AICoreBrain({
   seed: state.meta.seed,
   ports: {
     sensors: helpers.aiSensors,
@@ -202,7 +202,7 @@ const rolesAt9 = roleMap(stack.update(9, authoredEnvelope()));
 assert.deepEqual(rolesAt9, rolesAt8, 'stable production roster should preserve SG-06 roles across ticks');
 assert.equal(countedEntitySquads.mutations, 0,
   'stable signed production rosters should not rewrite unchanged entity membership');
-assert(shadowManeuvers.length > 0, 'shadow SG-06 stack should emit maneuver requests through the port boundary');
+assert(shadowManeuvers.length > 0, 'shadow SG-06 brain should emit maneuver requests through the port boundary');
 
 const wingC = helpers.spawnEntity(makeShipSpec({
   team: 1,
@@ -230,7 +230,7 @@ assert(countedEntitySquads.mutations > 0,
   'stale membership cleanup must execute the full roster sync');
 
 assert.throws(() => {
-  const duplicateStack = new TacticalAIStack({
+  const duplicateStack = new AICoreBrain({
     seed: 1,
     ports: {
       sensors: helpers.aiSensors,
@@ -240,7 +240,7 @@ assert.throws(() => {
     },
   });
   duplicateStack.update(0, authoredEnvelope());
-}, /appears in more than one squad/, 'SG-06 stack should reject duplicate roster membership');
+}, /appears in more than one squad/, 'SG-06 brain should reject duplicate roster membership');
 
 await ensureSg02Ready(harness);
 harness.rebuildSpatialHash();

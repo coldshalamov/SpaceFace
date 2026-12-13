@@ -10,7 +10,7 @@ import { capitalPlatePull, capitalPlateUnderLine } from '../combat/capitalPlates
 import { hasSwarmIronMawMouth, ironMawRecoveryInstruction, isSwarmIronMawFight, liveSwarmIronMaw, pointSegmentDistanceSquared, readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { spawnSwarmCapitalBallast } from '../missions/capitalBossSpawn.js';
 import { createCapitalBossFight,restoreCapitalBossFight,rebindCapitalBossFight,
-  bindCapitalBossWing,stepCapitalBossFight,validFightId,jamMawBroadside } from '../combat/capitalBossScore.js';
+  requestCapitalBossWing,bindCapitalBossWing,stepCapitalBossFight,validFightId,jamMawBroadside } from '../combat/capitalBossScore.js';
 import { capitalOrderKey } from '../ai/capitalBossOrders.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { isPlayerOwnedActor, readPlayerAssistChain } from '../combat/impulseKernel.js';
@@ -474,7 +474,44 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
   };
   const openingMaw = (r, beatId) => beatId === 'sounding_shot' && r?.wave === 5
     && ctx.state.run?.arenaId === FOUNDRY_ARENA_ID && isSwarmIronMawFight(r);
-  const runCommand=(c,r)=>{
+  const canAdmitWing = wing => (ctx.helpers.spawnBudget?.available?.() ?? Infinity) >= wing.members.length;
+  function liveScreen() {
+    const { state } = ctx;
+    if (state.run?.kind !== 'survival' || state.run.ruleset !== SWARM_RULESET) return null;
+    const fights = root().fights;
+    for (const id in fights) {
+      const fight = fights[id];
+      if (fight.mode !== 'swarm' || fight.wave !== state.run.wave || fight.terminal
+        || fight.bossKilled || fight.targetKilled || !state.entities.get(fight.bossId)?.alive) continue;
+      const wing = requireCapitalBossEncounter(fight.encounterId).score.wings.find(w => w.atAct === 1);
+      if (wing) return { fight, wing };
+    }
+    return null;
+  }
+  function capitalScreen() {
+    const live = liveScreen();
+    if (!live) return null;
+    const { fight, wing } = live;
+    const slot = fight.wings[wing.id];
+    const engaged = fight.started && !fight.suspended && fight.actIndex >= 0;
+    return {
+      bossId: fight.bossId, targetId: fight.targetId, packageId: wing.id,
+      engaged, committed: !!fight.cast,
+      available: engaged && !slot && canAdmitWing(wing),
+      inbound: slot && fight.clock < slot.readyAt ? slot.ids.length : 0,
+    };
+  }
+  function callCapitalScreen(packageId, onReserved) {
+    const live = liveScreen();
+    if (!live || live.wing.id !== packageId) return null;
+    const { fight, wing } = live;
+    if (fight.actIndex < 0 || !canAdmitWing(wing)) return null;
+    const c = requestCapitalBossWing(fight, wing, ctx.state.tick, ctx.state.simTime);
+    if (!c) return null;
+    runCommand(c, fight, count => onReserved(count, fight.bossId));
+    return fight.wings[wing.id]?.ids ?? null;
+  }
+  const runCommand=(c,r,onReserved)=>{
     const store=root();
     if ((c.type === 'telegraph' || c.type === 'recovery') && openingMaw(r, c.beatId)) {
       if (c.type === 'telegraph') c.counter = 'Throw scrap across the muzzle to jam one barrel.';
@@ -522,12 +559,16 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       // law, subsystem transitions, statuses and kills. Never replace with entity.hull -= ... .
       ctx.helpers.routeCombatDamage({attackerId:c.attackerId,targetId:c.targetId,packet:c.packet,origin:c.origin});
     } else if(c.type==='wingRequested') {
-      const ids=spawnWing(c,r,ctx);
+      const ids=spawnWing(c,r,ctx,onReserved);
       if(!Array.isArray(ids)) throw new TypeError('spawnWing must synchronously return a bounded ID array');
+      if (r.mode === 'swarm' && !ids.length) {
+        delete r.wings[c.wing.id];
+        return;
+      }
       bindCapitalBossWing(r,c.wing.id,ids);
       for(const id of ids) if(id!=null) store.orders[capitalOrderKey(id)]={fightId:r.fightId,scoreOwnsAttacks:false,suppressStockFire:true};
       const bark=typeof c.wing?.bark==='string'?c.wing.bark.trim():'';
-      if(bark) {
+      if(bark && ids.some(id => id != null)) {
         const say=ctx.helpers.voice?.say;
         if(say) say.call(ctx.helpers.voice,{channel:'chatter',text:bark,kind:'info',ttl:4,id:`capital-wing:${r.fightId}:${c.wing.id}`});
         else ctx.bus.emit('toast',{text:bark,kind:'info',ttl:4,channel:'capitalBoss'});
@@ -621,6 +662,8 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       if(!context?.state||!context.bus?.on||!context.bus?.emit||!context.helpers?.routeCombatDamage)
         throw new TypeError('Initialize after combat kernel helpers and the event bus');
       ctx=context;root();
+      ctx.helpers.capitalScreen = capitalScreen;
+      ctx.helpers.callCapitalScreen = callCapitalScreen;
       const listen=(event,fn)=>{const off=ctx.bus.on(event,fn);if(typeof off==='function') unsubs.push(off);
         else if(typeof ctx.bus.off==='function') unsubs.push(()=>ctx.bus.off(event,fn));};
       listen('game:newGame',()=>{
@@ -889,6 +932,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
           r.lastTick=state.tick-1;
         }
         for(const c of stepCapitalBossFight(r,{...o,
+          canAdmitWing: r.mode === 'swarm' ? canAdmitWing : undefined,
           boss:r.bossKilled?{id:r.bossId,alive:false,hull:0}:o.boss,
           target:r.targetKilled?{id:r.targetId,alive:false,hull:0}:o.target,
           canStartCast:isSwarmIronMawFight(r)
@@ -1191,7 +1235,14 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       root().orders[capitalOrderKey(r.bossId)]={fightId:r.fightId,scoreOwnsAttacks:true,suppressStockFire:true,forward:0,brake:true,phase:r.phase};
       for(const w of Object.values(r.wings)) for(const id of w.ids) if(id!=null) root().orders[capitalOrderKey(id)]={fightId:r.fightId,suppressStockFire:true,scoreOwnsAttacks:false};
     },
-    destroy() {for(const off of unsubs.splice(0)) off();ctx=null;},
+    destroy() {
+      for (const off of unsubs.splice(0)) off();
+      if (ctx?.helpers.capitalScreen === capitalScreen) {
+        delete ctx.helpers.capitalScreen;
+        delete ctx.helpers.callCapitalScreen;
+      }
+      ctx = null;
+    },
   };
   return system;
 }

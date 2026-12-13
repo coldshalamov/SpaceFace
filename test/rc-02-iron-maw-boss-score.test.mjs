@@ -32,6 +32,8 @@ import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { makeBudgetApi, spawnBudget } from '../src/systems/spawnBudget.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
+import { aiEncounter } from '../src/systems/aiEncounter.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { createProductionCapitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
@@ -806,6 +808,61 @@ test('the act structure is the authored one: act II calls the maw screen wing', 
   assert.equal(memberIds.length, 2, 'the maw screen is the authored two-ship wedge');
   assert.equal(survivalWave._plannedBodies, plannedBeforeScreen + 2,
     'the screen joins the visible round count instead of holding the round open at zero left');
+});
+
+test('pressure calls one whole Maw screen, gated until ingress and counted through wave clear', () => {
+  const h = boot(5);
+  const { helpers } = h.ctx;
+  aiPorts.init(h.ctx);
+  aiEncounter.init(h.ctx);
+  startWave(h, 5);
+  tick(h, 300);
+  const boss = capitalBody(h);
+  const fight = fightStore(h).fights[MAW_FIGHT_ID];
+  assert.equal(fight.actIndex, 0);
+  const budget = helpers.spawnBudget;
+  const maximum = budget.max();
+  const owner = 'survival-wave:5';
+  const occupied = budget.request(budget.available() - 1, owner);
+  assert.equal(helpers.capitalScreen().available, false);
+  assert.equal(helpers.callCapitalScreen('maw_screen', () => assert.fail('short reserve')), null);
+  assert.equal(fight.wings.maw_screen, undefined);
+  budget.releaseSome(owner, occupied);
+  const screen = helpers.capitalScreen();
+  assert.equal(screen.available, true);
+  assert.equal(budget.max(), maximum);
+  const calledAt = fight.clock;
+  helpers.aiEncounter.issue({ type: 'request_reinforcement', tick: h.state.tick, packageId: screen.packageId });
+  aiEncounter.update(DT, h.state);
+  const wing = fight.wings.maw_screen;
+  assert.equal(wing.readyAt, calledAt + 180);
+  assert.equal(named(h, 'ai:reinforcementScheduled')[0].payload.reserved, 2);
+  assert.deepEqual(named(h, 'ai:reinforcementSpawned').map(e => e.payload.typeId), ['pd_screen_escort', 'reaver_pirate']);
+  assert.deepEqual(named(h, 'survivalWave:cohortJoined').flatMap(e => e.payload.ids), wing.ids);
+  assert.ok(wing.ids.every(id => budget.ownerForEntity(id) === owner));
+  const armed = () => wing.ids.filter(id => !fightStore(h).orders[capitalOrderKey(id)].suppressStockFire);
+  boss.hull = Math.floor(boss.hullMax * 0.5);
+  for (let i = 0; i < 180; i++) {
+    assert.equal(armed().length, 0);
+    assert.equal(helpers.capitalScreen().inbound, 2);
+    tick(h);
+  }
+  assert.equal(helpers.capitalScreen().inbound, 0);
+  assert.equal(fight.actIndex, 1);
+  assert.equal(named(h, 'capitalBoss:wingRequested').length, 1, 'act II cannot call the pressure screen twice');
+  for (let i = 0; i < 600 && !armed().length; i++) tick(h);
+  assert.equal(fight.phase, 'recovery');
+  assert.equal(armed().length, 1, 'one recovery token belongs to the wing');
+  for (const entity of h.spawned) {
+    if (entity.data?.runCohort !== SURVIVAL_COHORT_TAG || !entity.alive) continue;
+    entity.hull = 0;
+    entity.alive = false;
+    h.bus.emit('entity:killed', { id: entity.id, killerId: h.state.playerId });
+    h.bus.emit('entity:destroyed', { id: entity.id });
+  }
+  tick(h, 6);
+  assert.equal(named(h, 'run:waveCleared').length, 1);
+  assert.equal(named(h, 'run:waveCleared')[0].payload.survivors, 0);
 });
 
 test('killing the champion resolves the score as a victory, not a disappearance', () => {

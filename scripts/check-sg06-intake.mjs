@@ -15,7 +15,7 @@ const REQUIRED_MODULES = Object.freeze([
   'src/ai/shipDecision.js',
   'src/ai/sg03ActionPort.js',
   'src/ai/squad.js',
-  'src/ai/stack.js',
+  'src/ai/core/brain.js',
   'src/ai/trace.js',
 ]);
 
@@ -107,7 +107,7 @@ function systemImportsSg06() {
   for (const rel of ['src/systems/tacticalAI.js']) {
     if (!exists(rel)) continue;
     const text = read(rel);
-    if (text.includes('../ai/') || text.includes("from './tacticalAI") || text.includes('TacticalAIStack')) return true;
+    if (text.includes('../ai/') || text.includes("from './tacticalAI") || text.includes('AICoreBrain')) return true;
   }
   return false;
 }
@@ -222,16 +222,16 @@ async function assertGatedProductionRegistration() {
     'production spawn tactical capabilities must be unique and deterministically ordered');
   const tactical = read('src/systems/tacticalAI.js');
   assert(tactical.includes('helpers.aiManeuver'), 'SG-06 tacticalAI must depend on helpers.aiManeuver');
-  assert(tactical.includes('function ensureStack'), 'SG-06 tacticalAI must lazy-bind ports for registry-slot initialization');
-  assert(tactical.includes('new TacticalAIStack'), 'SG-06 tacticalAI must construct the validated stack');
+  assert(tactical.includes('function ensureBrain'), 'SG-06 tacticalAI must lazy-bind ports for registry-slot initialization');
+  assert(tactical.includes('new AICoreBrain'), 'SG-06 tacticalAI must construct the validated brain');
   const encounterOwner = read('src/systems/aiEncounter.js');
   assert(encounterOwner.includes('request_reinforcement'), 'SG-06 encounter owner must consume reinforcement commands');
   assert(encounterOwner.includes('makeEnemySpawnSpec'), 'SG-06 encounter owner must route spawns through the existing combat spawn factory');
-  assert(read('src/ai/stack.js').includes('assertAIPorts'), 'SG-06 stack must fail closed on missing ports');
+  assert(read('src/ai/core/brain.js').includes('assertAIPorts'), 'SG-06 brain must fail closed on missing ports');
   assert(read('src/ai/contracts.js').includes('function requireMethod'), 'SG-06 port contract must require methods explicitly');
-  const { TacticalAIStack } = await import('../src/ai/stack.js');
-  assert.throws(() => new TacticalAIStack({ ports: {} }), /required/,
-    'SG-06 stack must throw when required ports are missing');
+  const { AICoreBrain } = await import('../src/ai/core/brain.js');
+  assert.throws(() => new AICoreBrain({ ports: {} }), /required/,
+    'SG-06 brain must throw when required ports are missing');
 }
 
 function existingFiles(relOrFiles) {

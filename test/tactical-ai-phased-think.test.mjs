@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
-import { TacticalAIStack } from '../src/ai/stack.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
 import { createEnemyMindPort } from '../src/ai/enemyMind/port.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 
@@ -302,7 +302,7 @@ test('production owners spread out and a pilot reads the real off-slot sighting 
   const scans = [], requests = [];
   const member = { id: hull.id, team: hull.team, capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
     pos: hull.pos, alive: true, combatDoctrineId: 'interceptor_flyby', playerId: player.id, playerTeam: 0 };
-  const stack = new TacticalAIStack({
+  const stack = new AICoreBrain({
     seed: 47,
     config: { runtime: { decisionIntervalTicks: 6, memberBatchSize: 3, memberBatchSpreadTicks: 3 },
       trace: { enabled: false }, freezeResults: false },
@@ -340,7 +340,7 @@ test('phased think gates commander.update to thinkPeriodTicks while off-slot aut
   const actors = new Map([[player.id, player], [hull.id, hull]]);
   const requests = [];
   let selections = 0;
-  const stack = new TacticalAIStack({
+  const stack = new AICoreBrain({
     seed: 47,
     config: {
       runtime: { decisionIntervalTicks: 3, memberBatchSize: 1, memberBatchSpreadTicks: 3 },

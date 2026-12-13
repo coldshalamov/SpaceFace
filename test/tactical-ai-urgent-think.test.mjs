@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { TacticalAIStack } from '../src/ai/stack.js';
+import { AICoreBrain } from '../src/ai/core/brain.js';
 
 // A hit (or an inbound-projectile warning) can make a hull's cached plan wrong long before its
 // cohort slot comes up, so the victim's full think runs on the next tick exactly once: the
@@ -22,7 +22,7 @@ function fixturePorts(members) {
 }
 
 function makeStack() {
-  return new TacticalAIStack({
+  return new AICoreBrain({
     seed: 1,
     ports: fixturePorts([]),
     config: { trace: { enabled: false }, runtime: { decisionIntervalTicks: 3, memberBatchSize: 1, memberBatchSpreadTicks: 3 } },
