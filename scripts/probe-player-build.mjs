@@ -690,16 +690,11 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
 
 async function retireSwarm(fromConfirmation = false) {
   if (!fromConfirmation) await page.getByRole('button', { name: 'End run', exact: true }).click({ timeout: T(15000) });
-  // The renderer can receive a synthetic down late. Keep the physical button
-  // held until the game's own timer dismisses the dialog, even on a busy host.
+  // Use the real focused hold. Release is part of the gesture: on a slow
+  // frame the key-up edge can be the first chance to settle elapsed time.
   const retire = page.getByRole('button', { name: /\bRetire run$/ });
-  await retire.hover({ timeout: T(15000) });
-  await page.mouse.down();
-  try {
-    await retire.waitFor({ state: 'hidden', timeout: T(DESTRUCTIVE_HOLD_MS + 4000) });
-  } finally {
-    await page.mouse.up();
-  }
+  await retire.press('Space', { delay: DESTRUCTIVE_HOLD_MS + 240, timeout: T(15000) });
+  await retire.waitFor({ state: 'hidden', timeout: T(5000) });
   await page.locator('button[data-action="again"]:visible').first().waitFor({ timeout: T(90000) });
 }
 

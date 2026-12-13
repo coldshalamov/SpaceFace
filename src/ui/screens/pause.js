@@ -1415,8 +1415,11 @@ export const pauseScreen = {
         : els.bResume;
       if (resume && typeof requestAnimationFrame === 'function') {
         const token = ++pauseFocusToken;
+        const previous = resume.ownerDocument?.activeElement;
         requestUiFrame(() => {
-          if (token !== pauseFocusToken) return;
+          // A fast pilot may already be holding a confirmation or navigating
+          // the sheet. A delayed default focus would cancel that gesture.
+          if (token !== pauseFocusToken || resume.ownerDocument?.activeElement !== previous) return;
           try { resume.focus({ preventScroll: true }); } catch (e) {}
         });
       } else if (resume) try { resume.focus({ preventScroll: true }); } catch (e) {}

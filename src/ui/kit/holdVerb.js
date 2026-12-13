@@ -1,5 +1,5 @@
 import { el } from './dom.js';
-import { cancelUiFrame } from '../uiFrameClock.js';
+import { onUiFrame } from '../uiFrameClock.js';
 
 export const DESTRUCTIVE_HOLD_MS = 1200;
 const padHolds = new WeakMap();
@@ -15,7 +15,7 @@ export function feedFocusedHold(button, action, dt) {
 // the focused word only, never carried into it by a menu move or a reconnect.
 export function bindDestructiveHold(button, { onFire, now } = {}) {
   button.setAttribute?.('data-hold', '');
-  const hold = attachHoldVerb(button, { ms: DESTRUCTIVE_HOLD_MS, onFire });
+  const hold = attachHoldVerb(button, { ms: DESTRUCTIVE_HOLD_MS, onFire, now });
   const activation = bindHoldActivation(button, { hold, now });
   let padSeconds = null;
   function cancelPad() {
@@ -61,14 +61,14 @@ export function bindDestructiveHold(button, { onFire, now } = {}) {
  * devices share one timer and one filling ring.
  *
  * `feed(held)` is called by the owner however its device reports state: the keyboard path
- * calls it on keydown/keyup edges and the helper clocks the hold itself on rAF; a per-frame
+ * calls it on keydown/keyup edges and the helper clocks the hold itself on presented frames; a per-frame
  * pad path passes `feed(held, heldForSeconds)` and the helper paints and fires from that.
  * At `ms` the verb fires exactly once; it must be released before it can arm again.
  *
  * The ring is a `span.dp-holdring` appended to the button (aria-hidden), painted by the
  * `--sf-hold-p` custom property the component sheet turns into a conic fill.
  */
-export function attachHoldVerb(button, { ms = 600, onFire } = {}) {
+export function attachHoldVerb(button, { ms = 600, onFire, now = holdClockNow } = {}) {
   if (!button || typeof button.appendChild !== 'function') {
     return { feed() {}, dispose() {} };
   }
@@ -82,27 +82,23 @@ export function attachHoldVerb(button, { ms = 600, onFire } = {}) {
     const v = Math.max(0, Math.min(1, p));
     if (ring.style && typeof ring.style.setProperty === 'function') ring.style.setProperty('--sf-hold-p', String(v));
   };
-  const raf = globalThis.requestAnimationFrame || null;
-  const now = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
-
   let armedAt = -1;   // ms timestamp the current hold began (clocked path), -1 when disarmed
   let fired = false;  // the hold that fired is done until release — no double-fire on the edge
-  let frame = 0;
-
-  const step = () => {
-    frame = 0;
-    if (armedAt < 0 || fired) return;
-    const p = (now() - armedAt) / ms;
-    if (p >= 1) { fired = true; disarm(); if (onFire) onFire(); return; }
-    paint(p);
-    if (raf) frame = raf(step);
-  };
+  let unsubscribe = null;
   const disarm = () => {
     armedAt = -1;
-    if (frame && globalThis.cancelAnimationFrame) cancelUiFrame(frame);
-    frame = 0;
+    unsubscribe?.();
+    unsubscribe = null;
     paint(0);
   };
+  const advance = elapsedMs => {
+    if (fired) return;
+    if (elapsedMs < ms) { paint(elapsedMs / ms); return; }
+    fired = true;
+    disarm();
+    onFire?.();
+  };
+  const step = () => advance(now() - armedAt);
 
   return {
     /** @param {boolean} held is the verb's key/button currently down?
@@ -111,12 +107,11 @@ export function attachHoldVerb(button, { ms = 600, onFire } = {}) {
       if (!held) { disarm(); fired = false; return; }
       if (fired) return;
       if (typeof heldForSec === 'number') {
-        const p = (heldForSec * 1000) / ms;
-        if (p >= 1) { fired = true; paint(0); if (onFire) onFire(); return; }
-        paint(p);
-        return;
+        advance(heldForSec * 1000);
+      } else if (armedAt < 0) {
+        armedAt = now();
+        unsubscribe = onUiFrame(step);
       }
-      if (armedAt < 0) { armedAt = now(); if (raf && !frame) frame = raf(step); }
     },
     dispose() { disarm(); fired = false; },
   };
@@ -175,7 +170,7 @@ export function bindHoldActivation(node, { hold, now = holdClockNow, enabled } =
     pressedAt = -1;
     releasedAt = now();
     if (!hold) return;
-    // The verb's own rAF clock may already have fired at the threshold; its one-shot latch makes
+    // The verb's own frame clock may already have fired at the threshold; its one-shot latch makes
     // this release feed a no-op, so a completed hold can never fire twice.
     if (!cancelled) hold.feed(true, heldForSec);
     hold.feed(false);
@@ -246,7 +241,7 @@ export function bindHoldActivation(node, { hold, now = holdClockNow, enabled } =
   node.addEventListener('click', onClick);
   node.addEventListener('blur', onBlur);
   // A press dragged off the word still ends when the pointer is released anywhere; without this the
-  // rAF timer would keep filling and could commit from a gesture the player walked away from.
+  // ring would keep filling and could commit from a gesture the player walked away from.
   const view = node.ownerDocument && node.ownerDocument.defaultView;
   if (view && typeof view.addEventListener === 'function') {
     view.addEventListener('pointerup', onPointerUp);

@@ -18,7 +18,8 @@ import {
   crucibleRefitScreen,
 } from '../src/ui/screens/crucibleDraft.js';
 import { listGamepadFocusables } from '../src/ui/input.js';
-import { attachHoldVerb } from '../src/ui/kit/holdVerb.js';
+import { attachHoldVerb, bindDestructiveHold, DESTRUCTIVE_HOLD_MS } from '../src/ui/kit/holdVerb.js';
+import { pumpUiFrame, uiFrameClockBusy } from '../src/ui/uiFrameClock.js';
 
 // ---- Mini DOM -------------------------------------------------------------------------------
 // A real browser implements <summary> activation and the [tabindex]/[role] selectors the game's
@@ -232,6 +233,37 @@ test('the armory More summary is a pad-focusable control that toggles its option
 });
 
 // ---- (b) the hold binder --------------------------------------------------------------------
+
+test('Retire run uses one frame clock, cancels a blurred hold and resolves a slow-frame release exactly once', () => {
+  const dom = installMiniDom();
+  const button = dom.doc.createElement('button');
+  const clock = testClock();
+  let fires = 0;
+  const control = bindDestructiveHold(button, { now: clock.now, onFire: () => fires++ });
+  try {
+    button.dispatch('pointerdown', { button: 0 });
+    clock.at(500);
+    pumpUiFrame();
+    button.dispatch('blur', {});
+    clock.at(2000);
+    pumpUiFrame();
+    assert.equal(fires, 0);
+    assert.equal(uiFrameClockBusy(), false);
+    button.dispatch('pointerdown', { button: 0 });
+    clock.at(2000 + DESTRUCTIVE_HOLD_MS);
+    pumpUiFrame();
+    assert.equal(fires, 1, 'reaches the threshold before release');
+    button.dispatch('pointerup', { button: 0 });
+    button.click();
+    assert.equal(fires, 1);
+    button.dispatch('keydown', { key: 'Enter' });
+    clock.at(5000);
+    button.dispatch('keyup', { key: 'Enter' });
+    pumpUiFrame();
+    assert.equal(fires, 2, 'release accounts for a missing frame');
+    assert.equal(uiFrameClockBusy(), false);
+  } finally { control.dispose(); dom.restore(); }
+});
 
 test('a 100 ms pointer tap never reaches a completed hold; a 0.61 s hold does, exactly once', () => {
   const dom = installMiniDom();
