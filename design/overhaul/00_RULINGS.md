@@ -27,6 +27,7 @@ are on [the performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md).
 | 2026-12-08 | Swarm power is earned in the run (amends R10 and R17); neon clockwork; the particle pointer | — |
 | 2026-12-10 | One continuous chart; lead calls under the owner's delegation | — |
 | 2026-12-13 | F attaches the Rope and F again lets it go, with a small launch; no throw on F (amends 12-07) | — |
+| 2026-12-11 | The mouse aims the guns and never steers the hull; A/D turn the ship, W/S thrust; the pad right stick brings the nose round (Pilot is the default) | — |
 
 Authority, highest first:
 
@@ -528,6 +529,16 @@ Words in quotation marks are his; the bullets are the lead's short form of the s
 - Tab selects enemies and Shift-Tab objects; the selection aims the guns with lead and focuses the powers.
 - Draw-to-fly is wiped.
 - Every system is built, wired in and finished, or deleted.
+
+## Owner ruling 12-11: the pointer aims, it never flies the ship
+
+His words, typed while playing (12-11 13:08Z): "the ship is flying at my pointer, I've never asked for the pointer to be a flight
+direction mechanism". Answered by 85458c9df45 (Pilot is the default) and 6973fce85b1 (Helm Assist deleted).
+
+- The mouse aims the guns and the Rope; the hull does not turn to chase the cursor.
+- A and D turn the ship at its turn rate; W and S thrust along the nose.
+- On a controller the right stick brings the nose round to the aim (twin-stick).
+- A job that asks to make the hull follow the cursor contradicts this ruling: do not build it.
 
 ## Owner ruling 12-13: F attaches the Rope, F again lets it go with a small launch; there is no throw on F (amends 12-07)
 
