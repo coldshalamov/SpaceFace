@@ -114,27 +114,27 @@
     {
       "id": "helios-amber-estuary",
       "title": "Helios amber estuary",
-      "file": "assets/background/helios-amber-estuary.png",
+      "file": "assets/background/helios-amber-estuary-x3.png",
       "source": null,
       "imported": true,
-      "note": "Reviewed 2026-09-19. No editable source; measured and budget-checked, never re-baked.",
+      "note": "Gold-green estuary repaint (2026-12-13, master art/masters/helios). No editable source; measured and budget-checked, never re-baked.",
       "width": 1672,
       "height": 941,
-      "sha256": "d266e7f48f32f76d0f64a9940f80467ea07e17b2a98bec7b3c780d5c43cfdd73",
-      "fileBytes": 1596109,
+      "sha256": "8fbe8da53056e6e1968089beb76b563371e929f3b343395cae1988c4124da283",
+      "fileBytes": 1180860,
       "residentBytes": 8387888,
       "stats": {
-        "mean": 0.0932,
-        "median": 0.0387,
-        "coverage10": 0.2499,
-        "coverage25": 0.091,
-        "corridorCoverage05": 0,
-        "edgeMean": 0.028,
+        "mean": 0.0589,
+        "median": 0.0337,
+        "coverage10": 0.1179,
+        "coverage25": 0.0299,
+        "corridorCoverage05": 0.003,
+        "edgeMean": 0.0307,
         "quadrantMean": {
-          "upperLeft": 0.0922,
-          "upperRight": 0.1689,
-          "lowerLeft": 0.0337,
-          "lowerRight": 0.078
+          "upperLeft": 0.05,
+          "upperRight": 0.1049,
+          "lowerLeft": 0.0321,
+          "lowerRight": 0.0488
         }
       },
       "budgets": {

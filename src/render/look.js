@@ -35,11 +35,30 @@ export function foundryLookProfile(profile) {
 const lagrangeProfiles = new WeakMap();
 const cryoProfiles = new WeakMap();
 
+// The Cryo Graveyard's sky: the split ice shelf is the room's base, and the shared sector's warm
+// accent plate is cleared — Swarm rooms share Helios, whose amber estuary must not drift over ice.
+// The renderer gives the room its own backdrop identity, so this also holds on a same-sector room
+// change (renderer._applySectorLook). Its own identity also drops Helios's landmark, which would
+// expose the Helios recipe's warm-cored spiral; the room takes the cold divided star stream instead,
+// set upper-left against the ice breaking in from the upper right.
+const CRYO_SKY = Object.freeze({ plate: 'sky-cryo-ice-shelf', strength: 1.0, parallax: 0.002 });
+const CRYO_STRUCTURE_RECIPE = 'anomaly_electromagnetic_scar';
+
 export function arenaLookProfile(profile, arenaId) {
   if (arenaId === 'cryo_drift') {
     let arenaProfile = cryoProfiles.get(profile);
     if (!arenaProfile) {
-      arenaProfile = { ...profile, look: 'cryo_graveyard', lighting: { ...profile.lighting, ambient: 0.16 } };
+      arenaProfile = {
+        ...profile,
+        look: 'cryo_graveyard',
+        lighting: { ...profile.lighting, ambient: 0.16 },
+        background: {
+          ...profile.background,
+          paintedSky: null,
+          sky: CRYO_SKY,
+          structure: { ...profile.background?.structure, recipeId: CRYO_STRUCTURE_RECIPE },
+        },
+      };
       cryoProfiles.set(profile, arenaProfile);
     }
     return arenaProfile;

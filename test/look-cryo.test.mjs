@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Scene } from 'three';
 import { arenaLookProfile, LOOK_SURFACE_UNIFORMS } from '../src/render/look.js';
 import { resolveLookMood, resolveLookMoodId } from '../src/data/lookMoods.js';
@@ -9,6 +12,16 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
+import { SECTOR_BY_ID } from '../src/data/sectors.js';
+import {
+  resolveBackgroundPaintedSky, resolveBackgroundSky, resolveBackgroundStructure, resolveSectorVisualProfile,
+} from '../src/data/sectorVisualProfiles.js';
+import { DEEP_SKY_PLATES } from '../src/render/deepSkyPlates.js';
+import { resolveDeepFieldStructureRecipe } from '../src/render/deepFieldStructureRecipes.js';
+import { STELLAR_FORMATIONS, stellarFormationIndex } from '../src/render/deepFieldStars.js';
+import { withSectorLandmark } from '../src/render/sectorLandmarkBackground.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('Cryo resolves its own cold star and glossy ice', () => {
   const profile = arenaLookProfile({ lighting: { key: 1 } }, 'cryo_drift');
@@ -42,4 +55,30 @@ test('the live Cryo heat body drives and clears the stage light uniforms', () =>
     stage.frame(1 / 60, { entities: [] });
     assert.equal(LOOK_SURFACE_UNIFORMS.sfHeatCoreRadius.value, 0);
   } finally { stage.dispose(); survivalArena.destroy(); }
+});
+
+test('Cryo stands under its own split ice shelf and drops the shared sector\'s warm accent', () => {
+  // Swarm rooms share Helios: the Cryo room's look is built from the live Helios profile.
+  const helios = resolveSectorVisualProfile(SECTOR_BY_ID.get('sector_helios_prime'));
+  assert.equal(resolveBackgroundPaintedSky(helios)?.plate, 'helios-amber-estuary');
+  const cryo = arenaLookProfile(helios, 'cryo_drift');
+  assert.equal(resolveBackgroundPaintedSky(cryo), null, 'no amber accent over the ice');
+  const sky = resolveBackgroundSky(cryo);
+  assert.equal(sky.plate, 'sky-cryo-ice-shelf');
+  const plate = DEEP_SKY_PLATES[sky.plate];
+  assert.match(plate.url, /sky-cryo-ice-shelf-x3\.png$/);
+  assert.ok(existsSync(join(ROOT, plate.url)), 'the raster ships');
+  assert.ok(existsSync(join(ROOT, `${plate.url}.ktx2`)), 'the compressed sibling ships');
+  assert.equal(arenaLookProfile(helios, 'cryo_drift'), cryo, 'one frozen profile per sector');
+
+  // The room's own backdrop identity drops the Helios landmark, so the deep field draws the room's
+  // recipe (spaceBackground.onSectorEnter's chain): a cold star stream, never Helios's warm-cored spiral.
+  const recipe = withSectorLandmark(resolveDeepFieldStructureRecipe(resolveBackgroundStructure(cryo)), 'cryo_drift');
+  const formation = STELLAR_FORMATIONS[stellarFormationIndex(recipe.id)];
+  assert.equal(formation.name, 'divided-stellar-stream');
+  for (const hex of [formation.cool, formation.warm]) {
+    const n = Number.parseInt(hex.slice(1), 16);
+    assert.ok((n & 0xff) > (n >> 16), `${hex} reads cold (blue over red)`);
+  }
+  assert.ok(formation.anchor[0] < 0, 'the stream sits left, clear of the ice shelf breaking in from the right');
 });

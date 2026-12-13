@@ -3,7 +3,9 @@ import test from 'node:test';
 import { DirectionalLight, Scene } from 'three';
 import { LAGRANGE_CORE } from '../src/data/lagrangeLevel.js';
 import { resolveLookLighting, resolveLookMoodId } from '../src/data/lookMoods.js';
-import { resolveSectorVisualProfile } from '../src/data/sectorVisualProfiles.js';
+import {
+  resolveBackgroundPaintedSky, resolveBackgroundSky, resolveSectorVisualProfile,
+} from '../src/data/sectorVisualProfiles.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { arenaLookProfile } from '../src/render/look.js';
 import { render } from '../src/render/renderer.js';
@@ -105,14 +107,21 @@ test('a Swarm room change retargets the look even when both rooms share Helios',
     _applySectorLook: render._applySectorLook,
     _beginSectorPaletteTransition() {},
     setSectorPostProfile() {},
-    spaceBg: { onSectorEnter: (sector, profile) => looks.push([sector.id, resolveLookMoodId(profile)]) },
+    spaceBg: { onSectorEnter: (sector, profile) => looks.push([sector.id, resolveLookMoodId(profile),
+      resolveBackgroundSky(profile)?.plate ?? null, resolveBackgroundPaintedSky(profile)?.plate ?? null]) },
   };
   t.after(() => render._syncArenaStageSet.call(owner, 'sector:enter', null));
 
-  for (const arenaId of ['lagrange_crucible', 'tethys_hub']) {
+  for (const arenaId of ['lagrange_crucible', 'cryo_drift', 'tethys_hub']) {
     owner.state.run = { kind: 'survival', ...arenaStageRunForEntry('swarm:arenaEntered', arenaId, null) };
     assert.equal(render._reconcileFoundrySetWithRun.call(owner), true);
     await owner._arenaStageSet.ready;
   }
-  assert.deepEqual(looks, [['lagrange_crucible', 'lagrange_core'], [sectorId, 'arcade']]);
+  // Cryo owns its sky too: the split ice shelf replaces Helios's base and its amber accent is
+  // cleared, and leaving Cryo for an ordinary room hands Helios's own sky back.
+  assert.deepEqual(looks, [
+    ['lagrange_crucible', 'lagrange_core', null, null],
+    ['cryo_drift', 'cryo_graveyard', 'sky-cryo-ice-shelf', null],
+    [sectorId, 'arcade', 'sky-helios-orbital-void', 'helios-amber-estuary'],
+  ]);
 });

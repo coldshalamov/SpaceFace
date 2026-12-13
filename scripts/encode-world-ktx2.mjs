@@ -70,7 +70,7 @@ const LINEAR = Object.freeze({ ...SRGB, isInputSRGB: false, isSetKTX2SRGBTransfe
 const SURFACES = 'assets/ships/release/surfaces/asteroid-families';
 const JOBS = [
   // Deep-sky plates — the largest uncompressed uploads in the boot path (8–11 MB RGBA each).
-  { src: 'assets/background/helios-amber-estuary.png', opts: SRGB },
+  { src: 'assets/background/helios-amber-estuary-x3.png', opts: SRGB },
   { src: 'assets/background/deep-sky/core-lantern-shelf.png', opts: SRGB },
   { src: 'assets/background/deep-sky/belt-ochre-shoal.png', opts: SRGB },
   { src: 'assets/background/deep-sky/anomaly-cold-halo.png', opts: SRGB },
@@ -82,6 +82,7 @@ const JOBS = [
   { src: 'assets/background/deep-sky/sector-skies/sky_galactic_spur.png', opts: SRGB },
   { src: 'assets/background/deep-sky/sky-fringe-pale-ice-shelf.png', opts: SRGB },
   { src: 'assets/background/deep-sky/sky-ashfall-burn-front.png', opts: SRGB },
+  { src: 'assets/background/deep-sky/sky-cryo-ice-shelf-x3.png', opts: SRGB },
   // Painted planet + ring atlases (sRGB).
   { src: 'assets/background/quiet-planets.png', opts: SRGB },
   { src: 'assets/background/quiet-planets-2.png', opts: SRGB },

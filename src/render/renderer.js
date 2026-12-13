@@ -26803,9 +26803,10 @@ export const render = {
     const look = this._foundrySet ? foundryLookProfile(profile) : arenaLookProfile(profile, arenaId);
     this._beginSectorPaletteTransition(sector, look);
     this.setSectorPostProfile(resolveLookPost(look));
-    // The Rift can share Helios's sector with other rooms. Give its backdrop a distinct identity
-    // so a room change within Helios still retargets the sky.
-    const backdrop = sector && arenaId === 'lagrange_crucible' ? { ...sector, id: arenaId } : sector;
+    // A room that authors its own look owns its sky too (the Rift's void, Cryo's ice shelf), and
+    // Swarm rooms share Helios's sector. Give such a backdrop the room's identity so a room change
+    // within Helios still retargets the sky and drops the sector's accent plate.
+    const backdrop = sector && arenaId && look !== profile ? { ...sector, id: arenaId } : sector;
     this.spaceBg?.onSectorEnter(backdrop, look);
   },
 

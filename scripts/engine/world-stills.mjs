@@ -85,6 +85,11 @@ export const STILLS = [
   { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 700, covers: 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)', look: { follow: 'boss' } },
   { id: 'helios-apron-t300', replay: 'adv-sector-traffic', tick: 300, covers: 'Helios apron from Adventure flight (tick 300)' },
   { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },
+  // Helios's own surfaces (fh2-x-art-skies-helios): the rescue rock a new pilot meets first, and the harbour's shallowest
+  // shuttle dock under the play plane (planHarbourUnderlay: dock at 1028,-520, 49 WU down; the pilot sits 28 WU short of
+  // it so the 60-degree chase camera looks down onto the dock). stationOffset replays sector:enter, so both wear Helios's sky.
+  { id: 'helios-rescue-rock', place: 'sector_helios_prime', tick: 60, stage: 'rock-focus', look: { stationOffset: { id: 'station_helios', x: -1300, z: 357 } }, covers: 'Helios new-game opening under the Helios sky: camera on the rescue rock (the pilot sits 60 WU beside it)' },
+  { id: 'helios-harbour-dock', place: 'sector_helios_prime', tick: 60, look: { stationOffset: { id: 'station_helios', x: -252, z: -128 } }, covers: 'Helios harbour underlay: a shuttle dock below the play plane, its shoulders in hazard plate' },
   { id: 'station-fuel-tank', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank', covers: 'Helios fuel tank intact: upright steel drum with hazard stripe and gear-tick dots seated on the station flank, struts into the hull' },
   { id: 'station-fuel-tank-wreck', replay: 'adv-sector-traffic', tick: 500, stage: 'station-fuel-tank-wreck', covers: 'Helios fuel tank wrecked: split blackened drum at 0.9 scale on the station flank, peeled lid, hanging band, ember glints in the split' },
   { id: 'yard-station', place: 'sector_ceres_belt', tick: 60, covers: 'Ceres yard station, camera centred on the station', look: { follow: 'station', apronStationId: 'station_ceres' } },

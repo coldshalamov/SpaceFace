@@ -33,9 +33,11 @@ import { wallNowMs as now } from '../core/wallNow.js';
  * matching paintedPlanets.js. `residentBytes` is RGBA8 including the full mip tail.
  */
 export const DEEP_SKY_PLATES = Object.freeze({
+  // Helios's accent: the gold-green estuary repaint (master art/masters/helios). Same 1672x941
+  // frame as the plate it replaced, so the sector's residency budget is unchanged.
   'helios-amber-estuary': Object.freeze({
     id: 'helios-amber-estuary',
-    url: '/assets/background/helios-amber-estuary.png',
+    url: '/assets/background/helios-amber-estuary-x3.png',
     width: 1672,
     height: 941,
     residentBytes: 8387888,
@@ -123,6 +125,16 @@ export const DEEP_SKY_PLATES = Object.freeze({
   'sky-ashfall-burn-front': Object.freeze({
     id: 'sky-ashfall-burn-front',
     url: '/assets/background/deep-sky/sky-ashfall-burn-front.png',
+    width: 2048,
+    height: 1024,
+    residentBytes: 11184812,
+  }),
+  // The Cryo Graveyard's own base (master art/masters/cryo): split ice sheets breaking in from the
+  // upper right over open dark, fading to RGB 5,8,14 across the outer 8.5% so the clamp is
+  // invisible. Bound by look.js arenaLookProfile for the cryo_drift room, not by a sector profile.
+  'sky-cryo-ice-shelf': Object.freeze({
+    id: 'sky-cryo-ice-shelf',
+    url: '/assets/background/deep-sky/sky-cryo-ice-shelf-x3.png',
     width: 2048,
     height: 1024,
     residentBytes: 11184812,

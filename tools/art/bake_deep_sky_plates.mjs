@@ -70,10 +70,10 @@ export const MANIFEST_PATH = resolve(PLATE_DIR, 'manifest.json');
 export const IMPORTED_PLATES = Object.freeze([
   Object.freeze({
     id: 'helios-amber-estuary',
-    file: 'assets/background/helios-amber-estuary.png',
+    file: 'assets/background/helios-amber-estuary-x3.png',
     title: 'Helios amber estuary',
     imported: true,
-    note: 'Reviewed 2026-09-19. No editable source; measured and budget-checked, never re-baked.',
+    note: 'Gold-green estuary repaint (2026-12-13, master art/masters/helios). No editable source; measured and budget-checked, never re-baked.',
   }),
 ]);
 
