@@ -5,6 +5,7 @@
 import { ensureStyle } from './kit/style.js';
 import { ENEMY_NAME_BY_ID } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
+import { WEAPONS } from '../data/weapons.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { isIronMawEntity } from '../data/ironMawIdentity.js';
 import { isThrownMassTag } from '../combat/killCausality.js';
@@ -93,10 +94,19 @@ const CAUSE_LABELS = Object.freeze({
 
 const UNKNOWN_CAUSE = 'Unknown';
 
-/** The kill's origin names a weapon: the lethal damage packet was authored by a gun. */
+const WEAPON_IDS = new Set(WEAPONS.map((weapon) => weapon.id));
+
+/**
+ * The kill's origin names a weapon: the lethal damage packet was authored by a gun. A Swarm effect
+ * (smart bomb, second sun, volatile hulls, tesla pair) also stamps kind 'weapon', but its id is the
+ * effect's own and is not in the weapon table, so it is not a gun. An origin with no id at all is
+ * still a weapon the kernel did not name.
+ */
 function weaponAuthored(payload) {
   const origin = payload.provenance;
-  return !!origin && typeof origin === 'object' && origin.kind === 'weapon';
+  if (!origin || typeof origin !== 'object' || origin.kind !== 'weapon') return false;
+  const id = origin.weaponId ?? origin.id;
+  return id == null || WEAPON_IDS.has(id);
 }
 
 /**

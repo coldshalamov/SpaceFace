@@ -101,3 +101,89 @@ test('tickerItemText only ever adds the word to a record that was ended', () => 
   assert.equal(tickerItemText({ text: '', ended: true }), '', 'an empty line stays empty');
   assert.equal(tickerItemText(null), '');
 });
+
+// ── The painted tape ───────────────────────────────────────────────────────────────────────────────
+// renderTicker returns early without a document, so the tests above prove the record and the text
+// helper but not that the tape span a player reads carries the word. This gives the module a minimal
+// document (a `news-ticker` host, as the flight tape provides) and reads the span the real end edge
+// repainted.
+
+function fakeTapeDocument() {
+  const make = () => {
+    let text = '';
+    const el = {
+      children: [], attrs: {}, className: '', id: '', title: '', hidden: false, isConnected: false, parentNode: null,
+      clientWidth: 0, style: { setProperty() {} },
+      classList: { add() {}, remove() {}, contains: () => false },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(child) { child.parentNode = this; child.isConnected = true; this.children.push(child); return child; },
+      removeChild(child) { this.children = this.children.filter((c) => c !== child); child.isConnected = false; },
+      closest: () => null,
+      querySelector: () => null,
+    };
+    Object.defineProperty(el, 'textContent', {
+      get() { return this.children.length ? this.children.map((c) => c.textContent).join('') : text; },
+      set(v) { text = String(v); this.children = []; },
+    });
+    return el;
+  };
+  const host = make();
+  host.id = 'news-ticker';
+  host.isConnected = true;
+  const document = {
+    getElementById: (id) => (id === 'news-ticker' ? host : null),
+    createElement: () => make(),
+    documentElement: { classList: { contains: () => false } },
+  };
+  return { document, host };
+}
+
+test('the tape span the player reads says Ended after the real end edge, and not before', () => {
+  const previous = globalThis.document;
+  const previousWindow = globalThis.window;
+  const tape = fakeTapeDocument();
+  globalThis.document = tape.document;
+  // The tape rotates on a 7 s window timer; hold the callbacks so the test turns it by hand.
+  const timers = new Map();
+  let timerId = 0;
+  globalThis.window = {
+    setTimeout: (fn) => { timers.set(++timerId, fn); return timerId; },
+    clearTimeout: (id) => { timers.delete(id); },
+  };
+  const rotate = () => { const [id, fn] = [...timers.entries()].at(-1) || []; if (!fn) return false; timers.delete(id); fn(); return true; };
+  let t = null;
+  try {
+    t = boot();
+    t.econ.ensureMarket(STATION);
+    const ev = t.econ.injectEvent({ type: 'shortage', stationId: STATION, commodityId: CMDTY, duration: 120 });
+    const spans = () => (tape.host.children[0] ? tape.host.children[0].children : []);
+    const line = () => t.news.getLog().find((rec) => rec && String(rec.eventId) === String(ev.id));
+    assert.ok(line(), 'the start made the wire');
+    assert.equal(t.news.getLog()[0], line(), 'the shock is the line the tape is showing');
+    assert.equal(spans().length, 1, 'the tape painted one span');
+    assert.equal(spans()[0].textContent, line().text, 'a live shock paints as published');
+    assert.doesNotMatch(spans()[0].textContent, /Ended/);
+
+    endEdge(t, ev);
+    assert.equal(line().ended, true);
+    assert.equal(spans().length, 1, 'the end repainted the one span, it did not add a second');
+    // The sweep that closes the shock may start an unrelated one in front of it, and the tape then
+    // shows that line first. Turn the tape (the 7 s rotation) until it reaches the shock's own line.
+    const want = `${line().text} · Ended`;
+    const seen = [];
+    for (let turns = 0; turns <= t.news.getLog().length; turns += 1) {
+      seen.push(spans()[0].textContent);
+      if (spans()[0].textContent === want) break;
+      assert.ok(rotate(), 'the tape has another line to turn to');
+    }
+    assert.equal(spans()[0].textContent, want, `the tape reaches the shock as "${want}"; it showed ${JSON.stringify(seen)}`);
+    assert.equal(spans()[0].title, want, 'the hover text carries it too');
+    assert.ok(seen.slice(0, -1).every((text) => !/ · Ended$/.test(text)), 'no other line on the tape claims to have ended');
+  } finally {
+    if (t) t.dispose();
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});

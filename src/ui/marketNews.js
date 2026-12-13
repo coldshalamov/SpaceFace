@@ -125,17 +125,17 @@ export function generateHeadline(ev, opts = {}) {
   return line;
 }
 
-/**
- * Citation from a ticker/log record (or raw event) back to the sim event that produced it.
- * Economy lines use eventId; freight uses intentId; authored publish uses sourceRef.
- * Returns null when the line cannot be traced — those lines must not stay on the ticker.
- */
 /** The tape's words for one wire record: a shock the economy has closed says "Ended" after its line. */
 export function tickerItemText(rec) {
   const text = rec && typeof rec.text === 'string' ? rec.text : '';
   return text && rec.ended === true ? `${text} · Ended` : text;
 }
 
+/**
+ * Citation from a ticker/log record (or raw event) back to the sim event that produced it.
+ * Economy lines use eventId; freight uses intentId; authored publish uses sourceRef.
+ * Returns null when the line cannot be traced — those lines must not stay on the ticker.
+ */
 export function tickerEventRef(rec) {
   if (!rec || typeof rec !== 'object') return null;
   const eventId = rec.eventId || rec.id || rec.intentId || rec.sourceRef || rec.receiptId || null;

@@ -97,6 +97,19 @@ export function stationAuthority(stationId) {
   return null;
 }
 
+/**
+ * The faction of the patrol that took a customs submission, read off that patrol while it is still
+ * in the world (the receipt paints the moment it is filed, before the patrol despawns). Null when
+ * the receipt is not a customs scan, the patrol is gone, or its faction is not a known one.
+ */
+function patrolAuthority(state, receipt) {
+  if (!receipt || receipt.cause !== 'customs_scan') return null;
+  const patrol = entityById(state, receipt.patrolId);
+  if (!patrol || patrol.alive === false || !patrol.factionId) return null;
+  const faction = FACTION_BY_ID.get(patrol.factionId);
+  return faction && faction.name ? String(faction.name) : null;
+}
+
 /** The spoken label with the holding authority first (the incident card's label names it too). */
 function withAuthority(authority, label) {
   return 'Authority ' + authority + '. ' + label;
@@ -565,13 +578,14 @@ export function createSectorLawPresenter(ctx) {
     text(els.status, receipt.statusText || (receipt.outcome === 'retaliation_authorized' ? 'SELF-DEFENSE'
       : receipt.outcome === 'customs_complied' ? 'COMPLIANCE LOGGED' : 'STAND DOWN'));
     text(els.headline, receiptText);
-    // The authority is the one that holds the station this receipt names; a receipt with no station
-    // (or an unauthored one) names none, so a neutral sector never wears the last faction's name.
-    const authority = receipt.stationId ? stationAuthority(receipt.stationId) : null;
+    // The authority is the one that holds the station this receipt names. A patrol scan happens out
+    // in a lane and files no station, so its receipt names the faction of the live patrol that took
+    // the submission. A receipt with neither (or an unauthored station) names none, so a neutral
+    // sector never wears the last faction's name.
+    const authority = receipt.stationId ? stationAuthority(receipt.stationId) : patrolAuthority(state, receipt);
     const stationLine = receipt.stationId ? stationName(state, receipt.stationId).toUpperCase() : null;
-    text(els.meta, stationLine
-      ? (authority ? `${authority.toUpperCase()} · ${stationLine}` : stationLine)
-      : 'OUTSIDE PROTECTED JURISDICTION');
+    const placeLine = stationLine || 'OUTSIDE PROTECTED JURISDICTION';
+    text(els.meta, authority ? `${authority.toUpperCase()} · ${placeLine}` : placeLine);
     text(els.detail, receipt.cause === 'player_attack' ? 'Cause: player fired first.'
       : receipt.cause === 'customs_scan' ? 'Manifest read acknowledged.'
       : receipt.cause === 'terrain_collision' ? 'Cause: the body hit terrain.'
