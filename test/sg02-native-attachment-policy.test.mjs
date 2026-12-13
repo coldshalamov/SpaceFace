@@ -62,7 +62,7 @@ async function restore(f, { helper = true } = {}) {
   } };
 }
 
-test('a reload keeps frozen semantic attachments untouched and combat re-creates the rope on reconcile', async () => {
+test('a native line restores without rewriting the frozen semantic anchors', async () => {
   const f = await fixture(), r = await restore(f);
   try {
     // Combat's validLocalPoint emits planar x/z anchors; native creation fills y=0.
@@ -72,7 +72,7 @@ test('a reload keeps frozen semantic attachments untouched and combat re-creates
     freeze(r.state.combat.attachments.byId);
     assert.deepEqual(r.finish(), { mode: 'body-records', exact: true, reason: null });
     assert.deepEqual(r.state.combat.attachments.byId, before);
-    assert.equal(r.target.attachments.size, 0, 'the rope is combat state: the physics payload carries bodies only');
+    assert.equal(r.target.attachments.get('line').restLength, f.semantic.restLength);
     assert.equal(r.target.world.bodies.len(), 2);
   } finally { f.source.dispose(); r.target.dispose(); }
 });
@@ -90,8 +90,8 @@ test('policy rebasing inspects a frozen legacy standard policy without writing i
   } finally { f.source.dispose(); }
 });
 
-for (const changed of [false, true]) {
-  test(`actual Save and combat owners reload a ${changed ? 'changed' : 'unchanged'} active tether`, async () => {
+for (const legacy of [false, true]) {
+  test(`actual Save and combat owners reload a ${legacy ? 'schema 4 body-only' : 'schema 5 native'} tether`, async () => {
     const sim = createSimulation({ seed: 47, systems: [physics, combat, save] });
     sim.state.mode = 'flight';
     const player = sim.spawn({ ...actor(1, 0), hull: 100, hullMax: 100, flags: { persistent: true } });
@@ -105,23 +105,36 @@ for (const changed of [false, true]) {
       });
       assert.equal(result.ok, true);
       const id = result.attachment.id, envelope = saver.serialize('active-tether');
-      if (changed) {
+      if (legacy) {
+        // Schema 4 stored the semantic line alone. The first step must rebuild
+        // it, including the reel slip, before the native solver advances.
+        const physics = envelope.data.physics;
+        assert.equal(physics.schema, 5);
+        physics.schema = 4;
+        for (const id of physics.bodyOrder) {
+          const { x, z, vx, vz, yaw, wy, sourceLife, isPlayer } = physics.bodies[id];
+          physics.bodies[id] = { sourceLife, identity: { isPlayer: isPlayer === true }, state: { x, z, vx, vz, yaw, wy } };
+        }
+        delete physics.attachments;
+        delete physics.attachmentOrder;
         envelope.data.combat.attachments.byId[id].reelRevision = 1;
         envelope.data.combat.attachments.byId[id].physicsSpringState = { reelSlip: true };
         // Exercise authoritative semantic migration, not checksum rejection.
         delete envelope.checksum;
       }
       assert.equal(saver.loadEnvelope(envelope, 'active-tether'), true);
-      assert.equal(sim.state.physicsRuntime.nativeRestore.exact, true);
-      assert.equal(system._sg02.attachments.size, 0, 'the rope is recreated by combat, not carried by the physics payload');
+      assert.deepEqual(sim.state.physicsRuntime.nativeRestore, legacy
+        ? { mode: 'scalar', exact: false, reason: 'legacy_native_schema' }
+        : { mode: 'body-records', exact: true, reason: null });
+      assert.equal(system._sg02.attachments.size, legacy ? 0 : 1);
       const semantic = sim.state.combat.attachments.byId[id];
-      if (changed) {
+      if (legacy) {
         assert.equal(semantic.reelRevision, 1);
         assert.equal(semantic.physicsSpringState.reelSlip, true);
       }
       system._reconcileCombatPhysicsBeforeStep();
       assert.equal(system._sg02.attachments.size, 1, 'a save taken with a tether attached reloads with the tether attached');
-      if (changed) {
+      if (legacy) {
         assert.equal(system._sg02.attachments.get(id).reelRevision, 1);
         assert.equal(system._sg02.attachments.get(id).springState.reelSlip, true);
       }

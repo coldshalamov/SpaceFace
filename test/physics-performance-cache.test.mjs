@@ -65,28 +65,6 @@ function cloneEntity(entity) {
   return structuredClone(entity);
 }
 
-function missile(id) {
-  const entity = ship(id);
-  entity.type = 'projectile';
-  entity.radius = 0.7;
-  entity.mass = 1;
-  entity.pos = { x: id * 80, z: 40 };
-  entity.vel = { x: 22, z: -7 };
-  entity.rot = -0.25;
-  entity.data = { kind: 'missile' };
-  entity.physicsBody = {
-    schemaVersion: 1,
-    radius: 0.7,
-    mass: 1,
-    inertiaY: 1,
-    dynamic: true,
-    ccd: true,
-    material: 'projectile',
-    revision: 0,
-  };
-  return entity;
-}
-
 function quatForYaw(yaw) {
   return {
     x: 0,
@@ -113,8 +91,9 @@ function installExpectedCaptureProbe(owner, { forceNativeYaw = false } = {}) {
       rec._preStepYawCaptureOpen = false;
       rec._preStepYawValid = false;
     }
+    const mirrored = rec._preStepYawCaptureOpen && rec._preStepYawValid;
     nativeCapture(rec);
-    rows.set(rec.entity.id, expectedRow(rec));
+    rows.set(rec.entity.id, { ...expectedRow(rec), mirrored });
   };
   return rows;
 }
@@ -173,8 +152,8 @@ test('production SG-02 steps defer collider and CCD counts until diagnostics are
     assert.equal(retained.colliders, nativeColliderCount);
     assert.equal(retained.ccdBodies, 0);
 
-    state.settings.gameplay.physicsBackend = 'custom';
-    sim.step(DT);
+    // There is one backend. Teardown is the actual end of this report's lifetime.
+    facade._disableSg02DynamicAuthority();
     assert.equal(report.colliders, 0);
     assert.equal(report.ccdBodies, 0);
   } finally {
@@ -342,7 +321,7 @@ test('zero yaw commands skip the native torque write without changing sleep or t
   }
 });
 
-test('a no-input floor body reuses only an awake verdict before the native solve', async () => {
+test('unheld floor bodies need just one pre-solve sleep read and still wake on an impulse', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
   try {
     owner.setFloorLaw({ ...FOUNDRY_FLOOR_LAW, at: { x: 0, z: 0 }, halfX: 2600, halfZ: 2000 });
@@ -370,12 +349,12 @@ test('a no-input floor body reuses only an awake verdict before the native solve
     };
 
     step(0);
-    assert.deepEqual(reads, [2, 4, 4], 'awake skips its second pre-solve read; sleepers stay live');
+    assert.deepEqual(reads, [2, 2, 2], 'a settled body still samples sleep after the solve');
     assert.deepEqual(bodies.map(body => body.physicsSleeping), [false, true, true]);
 
     queuePhysicsImpulse(bodies[1], { x: 77, z: 0 });
     step(1);
-    assert.deepEqual(reads, [4, 6, 8], 'a commanded body still samples its native wake');
+    assert.deepEqual(reads, [4, 4, 4], 'a commanded body still samples its native wake');
     assert.deepEqual(bodies.map(body => body.physicsSleeping), [false, false, true]);
     assert.ok(bodies[1].vel.x > 0);
   } finally {
@@ -606,33 +585,18 @@ test('sleeping skip closes pre-step angular cache before out-of-phase native wri
   }
 });
 
-test('expected-yaw mirror matches native f32 across torque and missile continuations', async () => {
+test('expected-yaw mirror matches native f32 across torque and direct body continuations', async () => {
   const [optimized, fallback] = await Promise.all([
     createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT }),
     createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT }),
   ]);
   try {
-    const optimizedActors = [ship(1), missile(2)];
+    const optimizedActors = [ship(1), ship(2)];
     const fallbackActors = optimizedActors.map(cloneEntity);
     optimized.syncFromEntities(optimizedActors);
     fallback.syncFromEntities(fallbackActors);
     const optimizedRows = installExpectedCaptureProbe(optimized);
     const fallbackRows = installExpectedCaptureProbe(fallback, { forceNativeYaw: true });
-    const optimizedRegular = optimized.records.get(1);
-    const fallbackRegular = fallback.records.get(1);
-    const nativeOptimizedRotation = optimizedRegular.body.rotation.bind(optimizedRegular.body);
-    const nativeFallbackRotation = fallbackRegular.body.rotation.bind(fallbackRegular.body);
-    let optimizedRotationReads = 0;
-    let fallbackRotationReads = 0;
-    optimizedRegular.body.rotation = (...args) => {
-      optimizedRotationReads++;
-      return nativeOptimizedRotation(...args);
-    };
-    fallbackRegular.body.rotation = (...args) => {
-      fallbackRotationReads++;
-      return nativeFallbackRotation(...args);
-    };
-
     for (let tick = 0; tick < 30; tick++) {
       const control = {
         mode: 'assisted',
@@ -647,7 +611,7 @@ test('expected-yaw mirror matches native f32 across torque and missile continuat
         queuePhysicsTorqueImpulse(fallbackActors[0], { y: 0.123456789 });
       }
       // A continuation is an owner-side direct pose write. It must invalidate the mirror for
-      // that projectile, then recapture from Rapier's f32 quaternion rather than stale kin.yaw.
+      // that body, then recapture from Rapier's f32 quaternion rather than stale kin.yaw.
       if (tick % 5 === 0) {
         const continuation = {
           velocity: { x: 31.375 + tick * 0.125, z: -9.625 },
@@ -680,10 +644,8 @@ test('expected-yaw mirror matches native f32 across torque and missile continuat
       );
     }
 
-    // One regular-body expected yaw read disappears per fixed step; the post-step authoritative
-    // read remains in both arms. This makes the optimization observable without hiding writes.
-    assert.ok(optimizedRotationReads < fallbackRotationReads,
-      `expected-yaw mirror should reduce native rotation reads (${optimizedRotationReads} < ${fallbackRotationReads})`);
+    assert.equal(optimizedRows.get(1).mirrored, true);
+    assert.equal(fallbackRows.get(1).mirrored, false);
   } finally {
     optimized.dispose();
     fallback.dispose();

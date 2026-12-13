@@ -93,7 +93,6 @@ const STEP_PREDICTED = 4;
 const STEP_TUMBLING = 8;
 const STEP_HELM_LOCKED = 16;
 const STEP_SAUCER = 32;
-const STEP_PUBLISH = 64;
 const STEP_DEFER_TELEMETRY = 128;
 const KIN_VIEW_FIELD = Object.freeze({ kinX: 'x', kinZ: 'z', kinVx: 'vx', kinVz: 'vz', kinYaw: 'yaw', kinWy: 'wy' });
 const SNAPSHOT_SCALARS = Symbol('snapshotScalars');
@@ -2036,7 +2035,10 @@ export class Sg02DynamicBodyOwner {
   }
 
   _bodyIn(table, count) {
-    const tumbleChanges = this._tumbleChangesScratch || (this._tumbleChangesScratch = []);
+    // Only a tow or the pilot's velocity override can change a second time
+    // before the solver. Reuse the post-step candidate column until then.
+    const deferred = table.giveRows;
+    let deferredCount = 0;
     const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
     let chipCount = 0;
     const tumbleFling = combatFlag('tumbleFling');
@@ -2052,7 +2054,7 @@ export class Sg02DynamicBodyOwner {
         const row = table.rosterRows[i];
         const rec = table.records[row];
         const entity = rec.entity;
-        this._refreshBodySleepPolicy(rec);
+        const held = this._refreshBodySleepPolicy(rec);
         const player = entity?.isPlayer;
         // Classify once in the existing roster walk. Preserve the solver order
         // separately from the id-sorted telemetry rotation, updating only changed slots.
@@ -2069,7 +2071,6 @@ export class Sg02DynamicBodyOwner {
           | (player ? STEP_SAUCER : 0)
           | (rec.floorBody === true ? STEP_FLOOR : 0)
           | (HELM_LOCKED_TYPES.has(entity?.type) ? STEP_HELM_LOCKED : 0);
-        rec._preStepAwakeBody = null;
         // This cache covers only the command-to-prediction interval. Any direct external torque
         // write before this owner turn remains safe: the first command/impulse path rereads the
         // body when the cache is invalid, then subsequent owner writes update that sample.
@@ -2106,16 +2107,8 @@ export class Sg02DynamicBodyOwner {
         // body — so the bounce rewrite is authoritative motion, never "pure contact response".
         const continuation = consumeProjectileContinuation(rec.entity);
         rec._hadCommand = !!command;
-        if (!command && !continuation && this._sleepingRecordSkipsCpu(rec, false, true)) {
-          closePreStepAngular(rec);
-          invalidatePreStepYaw(rec);
-          closePreStepYaw(rec);
-        } else {
-          // user_force/user_torque persist across world.step() until reset. Every owner write of
-          // those channels funnels through _applyCommand (which marks _forcesDirty) or a snapshot
-          // restore (which re-marks it), so a clean flag proves the accumulators are already zero
-          // and the reset is a native no-op — skip it rather than pay two WASM calls per
-          // sleep-eligible record every fixed step (D191).
+        const asleep = !command && !continuation && this._sleepingRecordSkipsCpu(rec, false);
+        if (!asleep) {
           if (rec._forcesDirty === true) resetBodyForces(rec.body);
           rec._forcesDirty = false;
           this._applyBodyResponse(rec, command && command.bodyResponse);
@@ -2129,7 +2122,8 @@ export class Sg02DynamicBodyOwner {
           }
           if (continuation) this._applyProjectileContinuation(rec, continuation);
         }
-        if (rec._pendingPierceScale != null) {
+        const pierce = rec._pendingPierceScale != null;
+        if (pierce) {
           const v = bodyLinvel(rec.body), scale = rec._pendingPierceScale;
           setBodyLinvel(rec.body, { x: v.x * scale, y: v.y * scale, z: v.z * scale }, true);
           rec._pendingPierceScale = null;
@@ -2144,24 +2138,28 @@ export class Sg02DynamicBodyOwner {
           || (materialTumble && bounce !== (rec._carryBounceMaterial === true));
         rec._carryBounceMaterial = bounce;
         if (swap && (tumbleFling || rec._tumbleMaterial === true || bounce)) {
-          tumbleChanges.push(rec);
+          this._syncTumbleMaterial(rec, materialTumble);
+        }
+        if (player || held) {
+          deferred[deferredCount++] = row;
+        } else if ((asleep && !pierce)
+          || ((command || continuation || pierce) && this._sleepingRecordSkipsCpu(rec, false))) {
+          closePreStepAngular(rec);
+          invalidatePreStepYaw(rec);
+          closePreStepYaw(rec);
+        } else {
+          this._captureExpectedKinematics(rec, row);
+          table.stepFlags[row] |= STEP_PREDICTED | (rec._tumbling === true ? STEP_TUMBLING : 0);
         }
       }
-      // Apply after all command and continuation writes, in the same native order.
-      for (const rec of tumbleChanges) this._syncTumbleMaterial(rec, rec._tumbling === true || rec._carryBounceMaterial === true);
 
       const recoilRecords = this._stepAnchoredRecoil();
       this._applyAttachmentSprings();
 
-      // The alien drive rejects inertia, not collision geometry. Commit its bounded velocity
-      // AFTER external impulses (including towing), BEFORE the trusted prediction and collision
-      // solve. Contacts may still stop/slide the ship and transfer its real mass to other bodies.
-      // No post-solve velocity override: that would push the ship through walls on the next tick.
-      // Structural-give baseline: at this point every impulse (dash, spring, combat) has already
-      // mutated linvel/angvel; only the continuous control force/torque still integrates inside
-      // world.step(). Predicting that lets the post-step pass isolate pure contact response.
-      for (let i = 0; i < count; i++) {
-        const row = table.rosterRows[i];
+      // Apply the alien drive after tow impulses, before the collision solve.
+      // The solver must still be able to slide or stop a ship against a wall.
+      for (let i = 0; i < deferredCount; i++) {
+        const row = deferred[i];
         const rec = table.records[row];
         const command = (table.stepFlags[row] & STEP_SAUCER) ? consumeSaucerVelocity(rec.entity, this._simTick) : null;
         if (command) {
@@ -2173,7 +2171,7 @@ export class Sg02DynamicBodyOwner {
         }
         // The work between the two passes can wake a body. Only reuse the first
         // native awake result, and only for the same body before the solve.
-        if (rec._preStepAwakeBody !== rec.body && this._sleepingRecordSkipsCpu(rec, false)) {
+        if (this._sleepingRecordSkipsCpu(rec, false)) {
           closePreStepAngular(rec);
           invalidatePreStepYaw(rec);
           closePreStepYaw(rec);
@@ -2193,8 +2191,6 @@ export class Sg02DynamicBodyOwner {
         closePreStepYaw(rec);
       }
       throw error;
-    } finally {
-      tumbleChanges.length = 0;
     }
   }
 
@@ -2333,7 +2329,6 @@ export class Sg02DynamicBodyOwner {
     this._diagnostics.receiptsTotal = stepReceipts.length;
     let giveCount = 0;
     let pendingCount = 0;
-    let hasDirtyRows = false;
     let publishedSleeping = 0;
     for (let i = 0; i < count; i++) {
       const row = rosterRows[i];
@@ -2364,8 +2359,7 @@ export class Sg02DynamicBodyOwner {
         publishedSleeping += this._publishBodyRow(rec, row);
       } else {
         outMasks[i] = mask;
-        hasDirtyRows = true;
-        stepFlags[row] |= STEP_PUBLISH;
+        outPending[pendingCount++] = i;
       }
     }
     // A give can repair native state, which the contact journal samples before plane enforcement.
@@ -2401,48 +2395,37 @@ export class Sg02DynamicBodyOwner {
       }
     }
 
+    // Pending indices are in roster order. Compact both writes and publication
+    // into the consumed prefix, without walking every clean body again.
+    let dirtyCount = 0, publishCount = 0;
     for (let pending = 0; pending < pendingCount; pending++) {
       const i = outPending[pending];
       const row = rosterRows[i];
       const rec = records[row];
-      rec._skippedSleepKinematics = rec._postStepSleepSkip === true;
-      if (rec._skippedSleepKinematics) {
-        if (!(stepFlags[row] & STEP_DEFER_TELEMETRY)) this._stampIslandSleep(rec, true);
-        publishedSleeping++;
-        continue;
-      }
-      // A receipt can explicitly wake a body after the solver verdict, with no readback yet.
-      if (rec._postStepReadTick !== this.tick) {
-        this._readPostStepKinematics(rec, row, (stepFlags[row] & STEP_PLAYER) !== 0);
-      }
-      stepFlags[row] |= STEP_PUBLISH;
-      if (stepFlags[row] & STEP_FLOOR) {
-        this._floorKinematics(rec);
-        continue;
-      }
-      const mask = this._planeRow(rec, row) | this._clampSpeed(rec, row);
-      if (mask !== 0) {
-        outMasks[i] = mask;
-        hasDirtyRows = true;
-      }
-    }
-    if (hasDirtyRows) {
-      // Early and deferred rows share a mask column in solver order. Compact only the writes
-      // and reuse the spent give rows as their indices. Clean rows never cross the write boundary.
-      let dirtyCount = 0;
-      for (let i = 0; i < count; i++) {
-        const mask = outMasks[i];
-        if (mask !== 0) {
-          giveRows[dirtyCount] = rosterRows[i];
-          outMasks[dirtyCount++] = mask;
+      let mask = outMasks[i];
+      if (!mask) {
+        rec._skippedSleepKinematics = rec._postStepSleepSkip === true;
+        if (rec._skippedSleepKinematics) {
+          if (!(stepFlags[row] & STEP_DEFER_TELEMETRY)) this._stampIslandSleep(rec, true);
+          publishedSleeping++;
+          continue;
         }
+        if (rec._postStepReadTick !== this.tick) {
+          this._readPostStepKinematics(rec, row, (stepFlags[row] & STEP_PLAYER) !== 0);
+        }
+        if (stepFlags[row] & STEP_FLOOR) this._floorKinematics(rec);
+        else mask = this._planeRow(rec, row) | this._clampSpeed(rec, row);
       }
-      this._batchIO.writePlanar(this.world, table.handle, dirtyCount, table.staged, outMasks, true, giveRows);
+      if (mask) {
+        giveRows[dirtyCount] = row;
+        outMasks[dirtyCount++] = mask;
+      }
+      outPending[publishCount++] = row;
     }
-    // Publish after the native writes so the sleep stamp sees the final wake state.
-    for (let i = 0; i < count; i++) {
-      const row = rosterRows[i];
-      if (!(stepFlags[row] & STEP_PUBLISH)) continue;
+    if (dirtyCount) this._batchIO.writePlanar(this.world, table.handle, dirtyCount, table.staged, outMasks, true, giveRows);
+
+    for (let i = 0; i < publishCount; i++) {
+      const row = outPending[i];
       const rec = records[row];
       if (!(stepFlags[row] & STEP_FLOOR) && this._sleepReeled.has(rec)) this._canonicalizeManualSpringBody(rec, row);
       publishedSleeping += this._publishBodyRow(rec, row);
@@ -2610,9 +2593,10 @@ export class Sg02DynamicBodyOwner {
         && rec.body && typeof rec.body.wakeUp === 'function') {
       wakeBody(rec.body);
     }
+    return held;
   }
 
-  _sleepingRecordSkipsCpu(rec, afterStep, retainPreStepAwake = false) {
+  _sleepingRecordSkipsCpu(rec, afterStep) {
     if (!rec || !rec.body || typeof rec.body.isSleeping !== 'function') return false;
     // Ineligible bodies are provably awake at this point: either created canSleep=false
     // (cannot sleep) or woken by the keep-awake hammer in _refreshSleepPolicy this tick.
@@ -2623,7 +2607,6 @@ export class Sg02DynamicBodyOwner {
     const sleeping = rec.body.isSleeping();
     if (sleeping !== true) {
       if (afterStep) rec._postStepAwakeConfirmed = true;
-      else if (retainPreStepAwake && sleeping === false) rec._preStepAwakeBody = rec.body;
       return false;
     }
     return shouldSkipSleepingKinematics(rec.entity, rec.spec, {

@@ -78,9 +78,9 @@ for (const mode of ['spring', 'frame_coupler']) {
       f.source.step(1 / 60); assert.equal(calls, 0);
       refresh(f); r = await restore(f);
       assert.deepEqual(r.finish(), { mode: 'body-records', exact: true, reason: null });
-      assert.equal(r.target.attachments.size, 0);
+      assert.equal(r.target.attachments.size, 1);
       r.helpers.combatPhysics = createSg02CombatPhysicsPort(r.target);
-      assert.equal(r.service.reconcilePhysics().recreated, 1);
+      assert.equal(r.service.reconcilePhysics().recreated, 0, 'schema 5 already restored the spring');
       assert.equal(r.target.attachments.get('line').spring.canonicalizeReplay, false);
       for (let i = 0; i < 4; i++) { f.source.step(1 / 60); r.target.step(1 / 60); }
       assert.deepEqual(r.target.quantizedSnapshot(), f.source.quantizedSnapshot());
@@ -133,7 +133,7 @@ for (const legacy of [false, true]) {
       assert.equal(after.spring.canonicalizeReplay, legacy); assert.equal(after.reelRevision, before.reelRevision);
       refresh(f); r = await restore(f, { helper: false }); assert.equal(r.finish().mode, 'body-records');
       r.helpers.combatPhysics = createSg02CombatPhysicsPort(r.target);
-      assert.equal(r.service.reconcilePhysics().recreated, 1);
+      assert.equal(r.service.reconcilePhysics().recreated, 0, 'schema 5 already restored the spring');
       assert.equal(r.target.tick, 0); assert.equal(r.target.attachments.get('line').spring.canonicalizeReplay, legacy);
     } finally { f.source.dispose(); r?.target.dispose(); }
   });
