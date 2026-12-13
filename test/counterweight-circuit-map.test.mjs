@@ -3,6 +3,10 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { buildLocalModel, buildSystemModel, chartScreen, resolveCourseTarget } from '../src/ui/chart/chartScreen.js';
 import { venueAnchorGlobal } from '../src/features/counterweightCircuit/physical.js';
+// The level draws live on the chart's marks stage (src/ui/chart/chartMarks.js); a fixture's stubs of
+// stage methods ride over onto the stage the fixture paints through.
+const STAGE_STUBS = ['_placeLabels', '_paintLabels', '_drawEdgeScale', '_drawLocalPreview', '_drawGalaxyPreview', '_edgeScaleReservedRect'];
+const marksOf = (chart) => { const marks = chart._markStage(); for (const key of STAGE_STUBS) if (Object.hasOwn(chart, key)) marks[key] = chart[key]; return marks; };
 
 test('discovered circuit is a real local and system chart destination', () => {
   const state = createGameState(4242), anchor = venueAnchorGlobal();
@@ -33,7 +37,7 @@ test('discovered circuit is a real local and system chart destination', () => {
     _clearField: () => ({ x: 0, y: 0, width: 1000, height: 800 }),
     _drawSensorLattice() {}, _drawLocalPreview() {}, _drawEdgeScale() {},
     _placeLabels: candidates => candidates.map(c => ({ ...c, visible: true })) });
-  chart._drawLocal(g, state, 1000, 800);
+  marksOf(chart)._drawLocal(g, state, 1000, 800);
   assert.ok(chart._clickTargets.some(target => target.id === site.id), 'the actual local draw produces a selectable POI');
   assert.ok(text.includes('Counterweight Circuit'), 'the local draw names the destination');
 });

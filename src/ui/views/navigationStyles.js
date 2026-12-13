@@ -1,5 +1,5 @@
 // Original native chart layout, shared with production-backed fixtures. The ORRERY composition
-// (src/ui/orrery/chartLayouts.js) and the deckplate CHART block (src/ui/deckplate/screens.js)
+// (src/ui/chart/chartSheet.js) and the deckplate CHART block (src/ui/deckplate/screens.js)
 // ride after this sheet, and src/ui/map/mapWorkbenchCss.js is injected last. styles/orbital.css
 // is NOT loaded by any runtime path (its bytes are read only by tests) — not a live override layer.
 export const CSS = `

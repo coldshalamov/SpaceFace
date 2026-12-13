@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { placeChartLabels } from '../src/ui/orrery/chartLabels.js';
+import { placeChartLabels } from '../src/ui/chart/chartLabels.js';
 
 const candidates = [
   { id: 'station', kind: 'station', text: 'STATION', x: -64, y: -64, width: 30, height: 12, anchorRadius: 5 },

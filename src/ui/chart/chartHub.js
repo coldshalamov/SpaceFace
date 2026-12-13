@@ -1,4 +1,4 @@
-// src/ui/orrery/chartHub.js — the Chart's interaction layer (owner direction 2026-10-04: the map is the
+// src/ui/chart/chartHub.js — the chart's interaction layer (owner direction 2026-10-04: the map is the
 // player's whole locational hub, so it should be tight, clean and interactive, with information
 // disclosed in stages by different mechanisms).
 //

@@ -122,7 +122,7 @@ function testRuntimeScope() {
     'package exposes check:known-vs-live-prices');
 
   const economySrc = readFileSync(new URL('../src/systems/economy.js', import.meta.url), 'utf8');
-  const galaxySrc = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
+  const galaxySrc = ['chartScreen.js', 'chartMarks.js'].map((f) => readFileSync(new URL('../src/ui/chart/' + f, import.meta.url), 'utf8')).join('\n');
   const sectorSimSrc = readFileSync(new URL('../src/systems/sectorSim.js', import.meta.url), 'utf8');
 
   assert.match(economySrc, /recordMarketMemory\(stationId, snapshot = null/,

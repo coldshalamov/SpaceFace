@@ -1,12 +1,11 @@
-// ORRERY composition for the Chart (the M-key map, src/ui/chart/chartScreen.js — design/frontend/ORRERY.md §6
-// Chart). The chart's chrome becomes instruments of light over the paused world:
+// src/ui/chart/chartSheet.js — the chart's own stylesheet (the M-key map, chartScreen.js). The chart's chrome becomes instruments of light over the paused world:
 //
-//   - the scale words stand on a ruled ZOOM LEVER (chartInstruments.createZoomLever) with the Hand on
+//   - the scale words stand on a ruled ZOOM LEVER (chartScreen.js createZoomLever) with the Hand on
 //     the chart's zoom;
 //   - the lens rail is words hanging off one SPINE of light, a tick per lens, a lit tick and a bead
 //     for each lens that is on — no icons in boxes;
 //   - the inspector is glass with dissolved edges (no field, no border); its tabs are words on ruled
-//     scales with the Hand under the open one (createTabScale);
+//     scales with the Hand under the open one (chartScreen.js createTabScale);
 //   - commands are words; ENGAGE ROUTE is the one Lamp Key (lampKey.js), its silhouette alone when
 //     there is no route;
 //   - the foot's four answers stand as stations on one TAPE of light, the leg you are on lit.
@@ -15,9 +14,9 @@
 // and pins nothing. Selectors carry one class more than the Deckplate CHART block
 // (src/ui/deckplate/screens.js) so this sheet wins without touching it.
 import { ensureStyle } from '../kit/style.js';
-import { injectOrrery } from './tokens.js';
-import { injectOrreryMobileScreens } from './mobileScreenLayouts.js';
-import { injectLampKey } from './lampKey.js';
+import { injectOrrery } from '../orrery/tokens.js';
+import { injectOrreryMobileScreens } from '../orrery/mobileScreenLayouts.js';
+import { injectLampKey } from '../orrery/lampKey.js';
 
 const STYLE_ID = 'sf-orrery-chart';
 const C = 'html body #screens #sf-galaxymap.of-chart.orr-chart';
@@ -815,7 +814,7 @@ ${F} .gm-navfoot .gm-nav-row-d { color:${MUTE} !important; }
 }
 `;
 
-export function injectChartLayouts(doc = globalThis.document) {
+export function injectChartSheet(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);

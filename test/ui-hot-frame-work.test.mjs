@@ -3,6 +3,10 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { rangeScreen } from '../src/ui/screens/range.js';
+// The level draws live on the chart's marks stage (src/ui/chart/chartMarks.js); a fixture's stubs of
+// stage methods ride over onto the stage the fixture paints through.
+const STAGE_STUBS = ['_placeLabels', '_paintLabels', '_drawEdgeScale', '_drawLocalPreview', '_drawGalaxyPreview', '_edgeScaleReservedRect'];
+const marksOf = (chart) => { const marks = chart._markStage(); for (const key of STAGE_STUBS) if (Object.hasOwn(chart, key)) marks[key] = chart[key]; return marks; };
 
 
 test('the local chart draws a navigable course on the baked terrain, with no relief surface', () => {
@@ -25,7 +29,7 @@ test('the local chart draws a navigable course on the baked terrain, with no rel
     _clearField: () => ({ x: 0, y: 0, width: 1000, height: 800 }),
     _placeLabels: candidates => candidates.map(candidate => ({ ...candidate, visible: true })),
   });
-  screen._drawLocal(context, state, 1000, 800);
+  marksOf(screen)._drawLocal(context, state, 1000, 800);
   assert.equal(typeof screen._paintAtlas, 'undefined', 'the WebGL relief surface is gone; baked terrain carries the local chart');
   assert.ok(text.some(value => value.includes('GOAL · PLAYER COURSE')));
   const goal = screen._clickTargets.find(target => target.id === 'active-waypoint');

@@ -130,7 +130,7 @@ function testRuntimeScope() {
   assert.equal(pkg.scripts['check:map-confidence'], 'node scripts/check-map-confidence.mjs',
     'package exposes check:map-confidence');
 
-  const galaxySource = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
+  const galaxySource = ['chartScreen.js', 'chartMarks.js'].map((f) => readFileSync(new URL('../src/ui/chart/' + f, import.meta.url), 'utf8')).join('\n');
   const sectorSimSource = readFileSync(new URL('../src/systems/sectorSim.js', import.meta.url), 'utf8');
   const economySource = readFileSync(new URL('../src/systems/economy.js', import.meta.url), 'utf8');
   const confidenceBlock = galaxySource.slice(

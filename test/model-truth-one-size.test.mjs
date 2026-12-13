@@ -89,9 +89,10 @@ test('bolts and mine sensors use the census size, and the other 1.6s stay', () =
   const mark = chartMarkSizes(contact, pxPerWu);
   assert.equal(mark.pipPx, modelTruthPipRadius(contactShip) * pxPerWu);
   assert.equal(mark.nameplatePx, modelTruthNameplateHeight(contactShip) * pxPerWu);
-  const galaxy = readFileSync(resolve(import.meta.dirname, '../src/ui/chart/chartScreen.js'), 'utf8');
+  // The chart's marks are painted by its marks stage (chartMarks.js), not the screen host.
+  const galaxy = readFileSync(resolve(import.meta.dirname, '../src/ui/chart/chartMarks.js'), 'utf8');
   assert.match(galaxy, /chartMarkSizes\(p, pxPerWU\)/);
-  assert.match(galaxy, /chartMarkSizes\(c, baseScale \* cam\.zoom\)/);
+  assert.match(galaxy, /chartMarkSizes\(c, localScale\)/);
   assert.match(galaxy, /pointMark\.nameplatePx/);
   assert.match(galaxy, /contactMark\.nameplatePx/);
   assert.equal(galaxy.includes('radiusPx: 18, kind: p.kind'), false);

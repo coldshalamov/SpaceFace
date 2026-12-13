@@ -1,4 +1,4 @@
-// src/ui/orrery/chartInstruments.js — the Chart's instruments (design/frontend/ORRERY.md §6 Chart).
+// src/ui/chart/chartInstruments.js — the chart's drawing kit: the light every chart mark is drawn in.
 //
 // The chart is a canvas, so most of its light is drawn here with the 2D context rather than SVG.
 // The grammar is the library's (tokens.js WEIGHT): a structure is a BAND of light under a crisp
@@ -7,12 +7,9 @@
 // scaled by devicePixelRatio) and restores the context it borrowed.
 //
 // Also here: the sector TOKENS (produced art per sector at assets/ui/generated/chart/<sector id>.webp,
-// loaded once, pre-scaled per size so a 256 px source is never squeezed straight to 60 px), and the
-// three DOM instruments of the chart's chrome: the zoom lever, the ruled tab scale and the reading
-// laid beside the pointer while a course is laid.
-
-import { svg } from './svg.js';
-import { createSpring } from './motion.js';
+// loaded once, pre-scaled per size so a 256 px source is never squeezed straight to 60 px) and the
+// reading laid beside the pointer while a course is laid. The chrome's DOM instruments (zoom lever,
+// tab scale) belong to the screen (chartScreen.js).
 
 const BONE = '236,230,216';
 const LIT = '248,244,234';
@@ -804,161 +801,4 @@ export function drawHoldRing(g, x, y, p) {
   drawBand(g, (c) => c.arc(x, y, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, p)), {
     rgb: HAND, band: 6, bandA: 0.3, edge: 2.2, edgeA: 0.95,
   });
-}
-
-// ─── DOM instruments ───────────────────────────────────────────────────────────────────────────
-
-const f2 = (n) => Math.round(n * 100) / 100;
-
-/**
- * THE ZOOM LEVER: the three scale words stand on one ruled scale; a lit bone needle rides it at the chart's
- * continuous zoom (it follows the wheel between the words, and eases when a word is pressed).
- * `sync(pos)` takes a position in word units: 0 = the first word, 1 = the second, 2 = the third,
- * fractions between (and a little past either end).
- */
-export function createZoomLever(group) {
-  const doc = group && group.ownerDocument;
-  const inert = { sync() {}, layout() {}, dispose() {} };
-  if (!group || !doc || typeof doc.createElementNS !== 'function') return inert;
-  const face = svg('svg', { class: 'orr-svg orr-chart-lever', 'aria-hidden': 'true', focusable: 'false' });
-  const base = svg('g');
-  const hand = svg('g', { class: 'orr-chart-lever__hand' });
-  hand.append(
-    svg('path', { d: 'M 0 -3 L 0 -17', class: 'orr-lit-bloom', style: '--orr-w-lit-bloom:8px' }),
-    svg('path', { d: 'M 0 -3 L 0 -17', class: 'orr-lit', style: '--orr-w-lit:2px' }),
-    svg('circle', { r: 7, class: 'orr-bead-bloom' }),
-    svg('circle', { r: 3.4, class: 'orr-bead' }),
-  );
-  face.append(base, hand);
-  group.appendChild(face);
-  let centers = [];
-  let ruleY = 0;
-  let x0 = 0;
-  let x1 = 0;
-  let pos = 0;
-  const xFor = (p) => {
-    if (!centers.length) return 0;
-    if (centers.length === 1) return centers[0];
-    const i = Math.max(0, Math.min(centers.length - 2, Math.floor(p)));
-    const t = p - i;
-    const x = centers[i] + (centers[i + 1] - centers[i]) * t;
-    return Math.max(x0 + 4, Math.min(x1 - 4, x));
-  };
-  const spring = createSpring({ value: 0, preset: { k: 190, c: 20 }, onUpdate: (x) => hand.setAttribute('transform', `translate(${f2(x)} ${f2(ruleY)})`) });
-  let placed = false;
-  function layout() {
-    const gr = group.getBoundingClientRect();
-    const words = [...group.querySelectorAll('button')];
-    if (!(gr.width > 0) || !words.length) return;
-    const pad = 16;
-    const H = gr.height + 14;
-    // a grown locale keeps the same cradle, but the svg's own box and its right tail stay inside
-    // the group's box — a drawn bleed past the box is exactly what a horizontal-overflow gate sees
-    const tight = doc.documentElement.getAttribute('data-locale') !== 'en-US';
-    face.setAttribute('viewBox', `${-pad} 0 ${f2(gr.width + (tight ? pad : pad * 2))} ${f2(H)}`);
-    face.style.left = `${-pad}px`;
-    face.style.width = `${gr.width + (tight ? pad : pad * 2)}px`;
-    face.style.height = `${H}px`;
-    centers = words.map((b) => { const r = b.getBoundingClientRect(); return r.left - gr.left + r.width / 2; });
-    ruleY = gr.height + 5;
-    x0 = -pad + 2;
-    x1 = tight ? gr.width - 2 : gr.width + pad - 2;
-    base.textContent = '';
-    base.appendChild(svg('path', { d: `M ${f2(x0)} ${f2(ruleY)} L ${f2(x1)} ${f2(ruleY)}`, class: 'orr-band', style: '--orr-w-band:8px; --orr-band-a:.34' }));
-    base.appendChild(svg('path', { d: `M ${f2(x0)} ${f2(ruleY)} L ${f2(x1)} ${f2(ruleY)}`, class: 'orr-edge', style: '--orr-edge-a:.62' }));
-    const fine = [];
-    for (let x = x0 + 5; x < x1 - 2; x += 6) fine.push(`M ${f2(x)} ${f2(ruleY + 2)} L ${f2(x)} ${f2(ruleY + 5)}`);
-    base.appendChild(svg('path', { d: fine.join(' '), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .34)' }));
-    const majors = centers.map((x) => `M ${f2(x)} ${f2(ruleY - 1)} L ${f2(x)} ${f2(ruleY + 8)}`);
-    base.appendChild(svg('path', { d: majors.join(' '), class: 'orr-tick orr-tick--major' }));
-    spring.set(xFor(pos), { instant: true });
-    placed = true;
-  }
-  let ro = null;
-  if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => layout()); ro.observe(group); }
-  const raf = globalThis.requestAnimationFrame;
-  if (typeof raf === 'function') raf(() => layout()); else layout();
-  return {
-    layout,
-    sync(p, { instant = false } = {}) {
-      if (!Number.isFinite(p)) return;
-      pos = p;
-      if (!centers.length) return;
-      spring.set(xFor(p), { instant: instant || !placed });
-    },
-    dispose() { spring.stop(); if (ro) { try { ro.disconnect(); } catch (_) { /* gone */ } } face.remove(); },
-  };
-}
-
-/**
- * THE TAB SCALE: the inspector's tabs as words standing on ruled scales (one per row the words wrap
- * into), fine graduations, a tick under each word, and a lit bone cursor — a bright bar and bead —
- * under the open one, springing to it when the tab changes. (Bone, not amber: a tab is a view of the
- * chart, not a choice about the world; the warm light stays with the course and the zoom lever.)
- */
-export function createTabScale(host) {
-  const doc = host && host.ownerDocument;
-  const inert = { sync() {}, dispose() {} };
-  if (!host || !doc || typeof doc.createElementNS !== 'function') return inert;
-  const face = svg('svg', { class: 'orr-svg orr-chart-tabscale', 'aria-hidden': 'true', focusable: 'false' });
-  const base = svg('g');
-  const hand = svg('g', { class: 'orr-chart-tabscale__hand' });
-  hand.append(
-    svg('path', { d: 'M -16 0 L 16 0', class: 'orr-lit-bloom', style: '--orr-w-lit-bloom:8px' }),
-    svg('path', { d: 'M -16 0 L 16 0', class: 'orr-lit', style: '--orr-w-lit:2.5px' }),
-    svg('circle', { r: 3.2, class: 'orr-bead' }),
-  );
-  face.append(base, hand);
-  host.appendChild(face);
-  const xs = createSpring({ value: 0, preset: { k: 240, c: 24 }, onUpdate: () => place() });
-  const ys = createSpring({ value: 0, preset: { k: 240, c: 26 }, onUpdate: () => place() });
-  function place() { hand.setAttribute('transform', `translate(${f2(xs.value)} ${f2(ys.value)})`); }
-  let placed = false;
-  function sync({ instant = false } = {}) {
-    const hr = host.getBoundingClientRect();
-    const words = [...host.querySelectorAll('[role="tab"]')];
-    if (!(hr.width > 0) || !words.length) return;
-    face.setAttribute('viewBox', `0 0 ${f2(hr.width)} ${f2(hr.height)}`);
-    base.textContent = '';
-    const rows = new Map();
-    for (const b of words) {
-      const r = b.getBoundingClientRect();
-      const key = Math.round(r.bottom - hr.top);
-      if (!rows.has(key)) rows.set(key, []);
-      rows.get(key).push({ b, x: r.left - hr.left, w: r.width, cx: r.left - hr.left + r.width / 2 });
-    }
-    let target = null;
-    for (const [bottom, items] of rows) {
-      const y = bottom - 2;
-      const a = 0;
-      const b = hr.width;
-      base.appendChild(svg('path', { d: `M ${a} ${f2(y)} L ${f2(b)} ${f2(y)}`, class: 'orr-band', style: '--orr-w-band:6px; --orr-band-a:.34' }));
-      base.appendChild(svg('path', { d: `M ${a} ${f2(y)} L ${f2(b)} ${f2(y)}`, class: 'orr-edge', style: '--orr-edge-a:.42' }));
-      const fine = [];
-      for (let x = 3; x < b; x += 7) fine.push(`M ${f2(x)} ${f2(y + 2)} L ${f2(x)} ${f2(y + 4.5)}`);
-      base.appendChild(svg('path', { d: fine.join(' '), class: 'orr-tick', style: 'stroke:rgb(236 230 216 / .26)' }));
-      for (const it of items) {
-        const lit = it.b.getAttribute('aria-selected') === 'true';
-        const empty = it.b.getAttribute('aria-disabled') === 'true';
-        base.appendChild(svg('path', {
-          d: `M ${f2(it.cx)} ${f2(y - 1)} L ${f2(it.cx)} ${f2(y + 7)}`,
-          class: 'orr-tick orr-tick--major',
-          style: empty ? 'stroke:rgb(236 230 216 / .36)' : lit ? 'stroke:rgb(248 244 234)' : null,
-        }));
-        if (lit) target = { x: it.cx, y };
-      }
-    }
-    if (target) {
-      xs.set(target.x, { instant: instant || !placed });
-      ys.set(target.y, { instant: instant || !placed });
-      hand.style.display = '';
-      placed = true;
-    } else hand.style.display = 'none';
-  }
-  let ro = null;
-  if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => sync({ instant: true })); ro.observe(host); }
-  return {
-    sync,
-    dispose() { xs.stop(); ys.stop(); if (ro) { try { ro.disconnect(); } catch (_) { /* gone */ } } face.remove(); },
-  };
 }

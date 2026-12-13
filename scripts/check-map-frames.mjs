@@ -295,7 +295,7 @@ function testDrawFrameGuard() {
   }
 
   // Source guard: the SYSTEM canvas must project only converted coordinates.
-  const src = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
+  const src = ['chartScreen.js', 'chartMarks.js'].map((f) => readFileSync(new URL('../src/ui/chart/' + f, import.meta.url), 'utf8')).join('\n');
   // Match the DEFINITION, not the `this._drawSystem(...)` call site in _draw() — the call site
   // comes first in the file and sliced a 40-character window that trivially passed nothing.
   const start = src.indexOf('_drawSystem(g, state, w, h) {');

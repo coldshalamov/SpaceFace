@@ -302,7 +302,7 @@ const {
 const { resolveRouteRibbon, RIBBON_ACTION_IDS } = await import('../src/ui/chart/chartObjective.js');
 const { ROUTE_EXECUTOR_STATUS } = await import('../src/systems/routeFollower.js');
 
-const MAP_SOURCE = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
+const MAP_SOURCE = ['chartScreen.js', 'chartMarks.js'].map((f) => readFileSync(new URL('../src/ui/chart/' + f, import.meta.url), 'utf8')).join('\n');
 // Ribbon CSS moved out of chartScreen.js into the views stylesheet (same rules, new home);
 // motion/contrast assertions read the stylesheet, behaviour assertions read the module.
 const NAV_CSS_SOURCE = readFileSync(new URL('../src/ui/views/navigationStyles.js', import.meta.url), 'utf8');

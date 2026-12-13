@@ -1,4 +1,4 @@
-// src/ui/orrery/chartLabels.js — the Chart's anchored label placer (ORRERY §4 #7, Leader Callout).
+// src/ui/chart/chartLabels.js — the chart's anchored label placer (ORRERY §4 #7, Leader Callout).
 //
 // Every name on the chart is anchored: it sits within a few pixels of its mark, or it is joined to
 // the mark by a leader of light (out of the mark at 45 degrees, then flat into the words). A label

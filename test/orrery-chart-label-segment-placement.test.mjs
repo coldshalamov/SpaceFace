@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { placeChartLabels } from '../src/ui/orrery/chartLabels.js';
+import { placeChartLabels } from '../src/ui/chart/chartLabels.js';
 
 const candidate = [{ id: 'x', x: 100, y: 100, anchorRadius: 2, width: 20, height: 12, text: 'X' }];
 const bounds = { x: 0, y: 0, width: 300, height: 300 };

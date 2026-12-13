@@ -9,6 +9,10 @@ import { createBarScreen } from '../src/ui/station/screens/bar.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 import { ceresArrivalRead, ceresArrivalChoices, ceresArrivalMapOffer } from '../src/story/ceresArrivalStory.js';
 import { CERES_NINTH_MOUTH as CUT, worldPoint } from '../src/data/ceresNinthMouth.js';
+// The level draws live on the chart's marks stage (src/ui/chart/chartMarks.js); a fixture's stubs of
+// stage methods ride over onto the stage the fixture paints through.
+const STAGE_STUBS = ['_placeLabels', '_paintLabels', '_drawEdgeScale', '_drawLocalPreview', '_drawGalaxyPreview', '_edgeScaleReservedRect'];
+const marksOf = (chart) => { const marks = chart._markStage(); for (const key of STAGE_STUBS) if (Object.hasOwn(chart, key)) marks[key] = chart[key]; return marks; };
 const clone=v=>JSON.parse(JSON.stringify(v));
 const dock=(s,station)=>{s.ui.docked=true;s.ui.dockedStationId=station;s.world.currentSectorId=station==='station_ceres'?CUT.sectorId:'sector_helios_prime';};
 const read=(s,station,c,id='ceres_arrival_people')=>buildReply(c.role,id,{state:s,bus:{emit(){}}},station,c);
@@ -146,7 +150,7 @@ function mapScene(stationId, width, height) {
   const reply=buildReply(contact.role,'ceres_arrival_map',chart._ctx,stationId,contact);
   const intent=clone(s.ui.mapOpenIntent);chart.onShow(chart._ctx);
   chart._clickTargets=[];
-  if(intent.focus==='galaxy')chart._drawGalaxy(g,s,width,height);else chart._drawSystem(g,s,width,height);
+  if(intent.focus==='galaxy')marksOf(chart)._drawGalaxy(g,s,width,height);else marksOf(chart)._drawSystem(g,s,width,height);
   assert.deepEqual(clone({nav:s.nav,sector:s.world.currentSectorId}),before,'opening is not plotting or travelling');
   assert.equal(events.length,0);
   return {reply,intent,target:chart._selectedTarget,drawn:chart._clickTargets.find(t=>t.id===chart._selectedTarget?.id)};

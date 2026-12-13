@@ -149,13 +149,22 @@ const checks = [
   },
   {
     path: 'src/ui/chart/chartScreen.js',
-    label: 'Command map waypoint — active route has labeled endpoint pin and click target',
+    label: 'Command map waypoint — the active route resolves a labeled click target',
     needs: [
-      'drawWaypointPin',
       'waypointMapLabel',
       'waypointClickTarget',
       "kind: 'waypoint'",
       'ACTIVE WAYPOINT',
+    ],
+  },
+  {
+    // The chart's marks stage paints what the screen resolves.
+    path: 'src/ui/chart/chartMarks.js',
+    label: 'Command map waypoint — the endpoint pin is drawn with its label and click target',
+    needs: [
+      'drawWaypointPin',
+      'waypointMapLabel',
+      'waypointClickTarget',
     ],
   },
 

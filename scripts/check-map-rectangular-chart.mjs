@@ -217,7 +217,7 @@ const textOf = (rec) => rec.texts.map((t) => t.text).join(' | ');
 
 // 3. Source-level pins: the square-root scale and ring-crown text never come back silently.
 {
-  const SOURCE = readFileSync(fileURLToPath(new URL('../src/ui/chart/chartScreen.js', import.meta.url)), 'utf8');
+  const SOURCE = ['chartScreen.js', 'chartMarks.js'].map((f) => readFileSync(new URL('../src/ui/chart/' + f, import.meta.url), 'utf8')).join('\n');
   assert.doesNotMatch(SOURCE, /SQUARE-ROOT RADIAL SCALE \(the dial/, 'the warp law is retired with its code');
   assert.doesNotMatch(SOURCE, /GATE RING \$\{formatDistanceWU/, 'the ring-crown text is retired');
   assert.match(SOURCE, /_drawEdgeScale\(g, field, pxPerWU\)/, 'the edge ruler is wired into the SYSTEM draw');
