@@ -602,7 +602,7 @@ function isCurrentPilotAct(act, run) {
 function liveFirstActFight(state) {
   const run = state && state.run;
   if (!run || run.kind !== 'survival'
-    || (run.ruleset !== 'swarm' && run.ruleset !== 'scored')) return null;
+    || run.ruleset !== 'swarm') return null;
   if (run.phase !== 'active' || !Number.isInteger(run.wave)) return null;
   return run;
 }

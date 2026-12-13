@@ -33,7 +33,6 @@ import {
 } from '../src/data/survivalWaves.js';
 import { runSession } from '../src/systems/runSession.js';
 import { circuitStepForWave, isBossCircuitRuleset } from '../src/systems/survivalCircuit.js';
-import { continueSurvivalEndless, isEndlessRuleset } from '../src/systems/survivalEndless.js';
 import { canExtract, requestSurvivalExtraction } from '../src/systems/survivalExtraction.js';
 import { emptyCrucibleProfile } from '../src/systems/survivalRecords.js';
 import { outcomeSentence, survivalResults } from '../src/systems/survivalResults.js';
@@ -131,7 +130,9 @@ test('endless waves 31 / 60 / 120 / 300 are deterministic and stay under the spa
 
 test('boss circuit is five authored bosses with compressed refits', () => {
   assert.equal(SURVIVAL_BOSS_CIRCUIT_LENGTH, 5);
-  assert.equal(SURVIVAL_LIVE_CIRCUIT_ARENAS.length, 5);
+  // fh2-x-swarm-rooms-cut: five champions drawn from the three physical rooms' wave-10 recipes.
+  assert.equal(SURVIVAL_LIVE_CIRCUIT_ARENAS.length, 3);
+  for (const step of SURVIVAL_BOSS_CIRCUIT) assert.ok(SURVIVAL_LIVE_CIRCUIT_ARENAS.includes(step.arenaId));
   assert.equal(isBossCircuitRuleset('boss_circuit'), true);
   assert.equal(isBossCircuitRuleset('scored'), false);
 
@@ -218,15 +219,6 @@ test('extraction is a cash-out at ten-wave boundaries, not a victory', () => {
   runSession.destroy();
   survivalRun.destroy();
   survivalResults.destroy();
-});
-
-test('endless continue stamps the existing ruleset field and does not add run keys', () => {
-  const state = { run: { kind: 'survival', phase: 'refit', wave: 30, ruleset: 'scored' } };
-  const keys = Object.keys(state.run).sort();
-  assert.equal(continueSurvivalEndless(state), true);
-  assert.equal(isEndlessRuleset(state.run.ruleset), true);
-  assert.deepEqual(Object.keys(state.run).sort(), keys);
-  assert.equal(continueSurvivalEndless({ run: { kind: 'survival', phase: 'active', wave: 30 } }), false);
 });
 
 test('versioned build codes name an earlier catalog and refuse to decode it', () => {

@@ -267,7 +267,10 @@ test('both law arenas are catalogued away from the world sluice', () => {
 test('law ten-wave blocks match Helios content; only gates differ', () => {
   const helios = recipesFor('helios_core');
   assert.equal(helios.length, 10);
-  for (const arenaId of [LAGRANGE_ARENA_ID, CINDER_ARENA_ID]) {
+  // fh2-x-swarm-rooms-cut: Cinder Sluice left Swarm's course with its wave block; its sluice
+  // clock lives on in the Foundry's powered conveyor trial (m20-room-with-a-different-law).
+  assert.equal(recipesFor(CINDER_ARENA_ID).length, 0, 'Cinder Sluice left the Swarm course');
+  for (const arenaId of [LAGRANGE_ARENA_ID]) {
     const block = recipesFor(arenaId);
     assert.equal(block.length, 10);
     for (let i = 0; i < 10; i++) {
@@ -465,26 +468,6 @@ test('live Helios wave 1 is still empty; live Lagrange wave 1 is not', () => {
     assert.equal(record.kind, 'well');
     assert.ok(ARENA_FIELD_SLOT_IDS.includes(record.id));
   }
-});
-
-test('live Cinder machinery cycles slot A without a third field', () => {
-  const h = boot();
-  installRun(h, { arenaId: CINDER_ARENA_ID, wave: 1 });
-  emitPlanned(h, { arenaId: CINDER_ARENA_ID, wave: 1 });
-  assert.equal(h.fakeFields.live.size, 1);
-  const slot = ARENA_FIELD_SLOT_IDS[0];
-  assert.equal(h.fakeFields.live.get(slot).kind, 'cone');
-  assert.equal(h.fakeFields.live.get(slot).strength, CINDER_CURRENT_STRENGTH);
-  assert.equal(survivalArena.diagnostics().lawId, CINDER_ARENA_ID);
-
-  h.state.simTime = 1;
-  survivalArena.update(1 / 60, h.state);
-  assert.equal(h.fakeFields.live.get(slot).strength, 0);
-
-  h.state.simTime = 3;
-  survivalArena.update(1 / 60, h.state);
-  assert.equal(h.fakeFields.live.get(slot).strength, CINDER_CURRENT_STRENGTH);
-  assert.equal(h.fakeFields.live.size, 1);
 });
 
 test('an adventure run never receives the law', () => {

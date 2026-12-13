@@ -202,12 +202,13 @@ test('simulator matches planWave hashes across seeds and waves', () => {
   assert.equal(hashSemanticWavePlan(viaOverride), hashSemanticWavePlan(viaLookup));
 });
 
-test('arena module library names the six live laws and previews them', () => {
+test('arena module library names the two space-level laws and previews them', () => {
   const check = validateArenaModuleLibrary();
   assert.equal(check.ok, true, JSON.stringify(check.issues));
-  assert.equal(ARENA_MODULE_LIBRARY.length, 6);
+  // fh2-x-swarm-rooms-cut: the four law-only rooms left Swarm; the space levels keep their laws.
+  assert.equal(ARENA_MODULE_LIBRARY.length, 2);
   const laws = ARENA_MODULE_LIBRARY.map((mod) => mod.law).sort();
-  assert.deepEqual(laws, ['conduct', 'current', 'current', 'freeze', 'pull', 'pull']);
+  assert.deepEqual(laws, ['freeze', 'pull']);
   for (const mod of ARENA_MODULE_LIBRARY) {
     const preview = previewArenaModule(mod.id, 'idle');
     assert.equal(preview.ok, true, mod.id);

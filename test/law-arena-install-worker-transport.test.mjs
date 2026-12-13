@@ -109,10 +109,3 @@ test('the production worker delivers Cryo Drift prop coordinates for the main sc
   const parts = await openGauntlet('cryo_drift');
   for (const name of ['cryo_frame', 'cryo_tank', 'cryo_manifold']) assert.ok(parts.includes(name), name);
 });
-
-test('the production worker delivers Storm Lattice pylon and relay poses for the main scene', async () => {
-  const parts = await openGauntlet('storm_lattice');
-  assert.ok(parts.some((name) => name.startsWith('storm_pylon_')));
-  assert.ok(parts.some((name) => name.startsWith('storm_relay_')));
-  assert.ok(parts.includes('storm_wire'));
-});

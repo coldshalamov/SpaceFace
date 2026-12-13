@@ -41,10 +41,15 @@ import { bankableRunCredits } from './survivalExtraction.js';
 import {
   applySwarmLadderResult,
   emptySwarmLadder,
+  isRetiredSwarmRoom,
   isSwarmLadderRun,
   migrateSwarmLadder,
   swarmLadderStarTotal,
+  swarmRoomFor,
+  swarmRulesetFor,
+  SWARM_RETIRED_RULESET,
 } from '../data/swarmLadder.js';
+import { SWARM_WAVE_MAX } from '../data/swarmMode.js';
 import {
   CIRCUIT_BOSS_SEQUENCE,
   CIRCUIT_STAGE_COUNT,
@@ -866,17 +871,33 @@ function resumeEndlessTwists(value) {
     .map((row) => ({ wave: row.wave, id: row.id, name: row.name }));
 }
 
+/** Does a stored Circuit journey route through a room the course retired? */
+function circuitNamesRetiredRoom(circuit) {
+  const src = asObject(circuit);
+  if (!src) return false;
+  if (isRetiredSwarmRoom(src.startArenaId)) return true;
+  return Array.isArray(src.route) && src.route.some((entry) => isRetiredSwarmRoom(entry && entry.arenaId));
+}
+
 /**
  * The one durable slot's contract: the round to restart at (`wave` — the wave the resume will
  * replan, i.e. the run's own `wave + 1` at the clear boundary), everything the launch needs to
  * rebuild the same run (seed, arena, ruleset, hull and its fittings), and the run-envelope subset
  * begin() restores (wallet, xp/level, score, build, mutators, pilot, telemetry). Anything absent
  * or malformed normalizes to null — the door simply offers no Resume row.
+ *
+ * A slot written before the Swarm rooms cut (ruling 12-08) still resumes: a retired room plays on
+ * in the Foundry and a Gauntlet ('scored') slot plays on as Swarm, at the same round, on the
+ * player's own seed, with the wallet, build, pilot and history it banked. A Circuit journey that
+ * routed through a retired room cannot continue its route, so the run flies on as ordinary Swarm.
  */
 export function normalizeSwarmResume(raw) {
   const src = asObject(raw);
   if (!src) return null;
-  const wave = resumeInt(src.wave);
+  const storedArenaId = typeof src.arenaId === 'string' && src.arenaId ? src.arenaId : null;
+  const storedRuleset = typeof src.ruleset === 'string' && src.ruleset ? src.ruleset : null;
+  const retired = isRetiredSwarmRoom(storedArenaId) || storedRuleset === SWARM_RETIRED_RULESET;
+  const wave = retired ? Math.min(resumeInt(src.wave), SWARM_WAVE_MAX) : resumeInt(src.wave);
   const seed = Number.isInteger(src.seed) && src.seed > 0 ? (src.seed >>> 0) : 0;
   const ship = asObject(src.ship);
   const defId = ship && typeof ship.defId === 'string' && ship.defId ? ship.defId : null;
@@ -890,16 +911,17 @@ export function normalizeSwarmResume(raw) {
     : [];
   const pilot = asObject(run.pilot);
   const telemetry = asObject(run.telemetry) ? cloneJson(run.telemetry) : {};
+  if (circuitNamesRetiredRoom(telemetry.circuit)) delete telemetry.circuit;
   return {
     schemaVersion: SWARM_RESUME_SCHEMA_VERSION,
     wave,
     seed,
-    arenaId: typeof src.arenaId === 'string' && src.arenaId ? src.arenaId : null,
-    ruleset: typeof src.ruleset === 'string' && src.ruleset ? src.ruleset : null,
+    arenaId: storedArenaId ? swarmRoomFor(storedArenaId) : null,
+    ruleset: storedRuleset ? swarmRulesetFor(storedRuleset) : null,
     practice: run.practice === true,
     ship: { defId, loadout },
     run: {
-      wave: resumeInt(run.wave),
+      wave: retired ? Math.min(resumeInt(run.wave), Math.max(0, wave - 1)) : resumeInt(run.wave),
       block: resumeInt(run.block),
       act: resumeInt(run.act),
       xp: resumeInt(run.xp),

@@ -22,7 +22,6 @@ import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
-import { CINDER_SLUICE_CYCLES } from '../src/data/environmentalMachinery.js';
 import { listArenaToys } from '../src/data/arenaModuleLibrary.js';
 import { SURVIVAL_ARENA_PHASES } from '../src/data/survivalWaves.js';
 import {
@@ -47,7 +46,6 @@ import { MILL_ARENA_ID } from '../src/systems/asteroidMillArena.js';
 import { HIVE_ARENA_ID } from '../src/systems/theHiveArena.js';
 
 const SEED = 4242;
-const CINDER_CYCLE = CINDER_SLUICE_CYCLES.unregulated;
 const LAW_LESS_ARENAS = COMBAT_LAB_ARENAS
   .map((arena) => arena.id)
   .filter((id) => !LAW_ARENA_IDS.includes(id));
@@ -305,28 +303,8 @@ function lawAlerts(h) {
   return h.emitted.filter((p) => typeof p.key === 'string' && p.key.startsWith('swarm-law-'));
 }
 
-test('cinder wave 21: the sluice machinery flips and the voice names it once', () => {
-  const h = boot(CINDER_ARENA_ID);
-  const at = installLawWave(h, 21, CINDER_ARENA_ID);
-  const installs = h.receipts.filter((p) => p.verb === 'install');
-  assert.equal(installs.length, 1, 'the install itself is receipted');
-  assert.equal(installs[0].arenaId, CINDER_ARENA_ID);
-
-  h.state.simTime = at + CINDER_CYCLE.warningS + 0.1; // warning -> surge
-  swarmArena.update();
-  const phases = h.receipts.filter((p) => p.verb === 'phase');
-  // The sluice current, the lane shutter and the mouth crusher all bite on their own clocks —
-  // three sources, one flip each, all this arena's own.
-  for (const kind of ['sluice', 'shutter', 'crusher']) {
-    assert.equal(
-      phases.filter((p) => p.source === kind && p.phase === 'surge').length, 1,
-      `${kind} surge announced exactly once`,
-    );
-  }
-  assert.ok(phases.every((p) => p.arenaId === CINDER_ARENA_ID));
-  assert.ok(lawAlerts(h).some((p) => /SLUICE FIRES/.test(p.text)), 'the sluice line speaks');
-});
-
+// fh2-x-swarm-rooms-cut: Cinder Sluice and the Hive left Swarm, so their live wave-21 voice cases
+// left with them; the per-arena install tables above still prove each law module's own machinery.
 test('lagrange wave 21: same token, different machinery — no sluice voice on the pylon law', () => {
   const h = boot(LAGRANGE_ARENA_ID);
   const at = installLawWave(h, 21, LAGRANGE_ARENA_ID); // same wave, same furnace_active token
@@ -345,23 +323,4 @@ test('lagrange wave 21: same token, different machinery — no sluice voice on t
     'any machinery voice belongs to the Crucible install');
   assert.ok(machineryCount(installFor(LAGRANGE_ARENA_ID, 'furnace_active', 21)) > 0,
     'the same token still builds live Crucible machinery');
-});
-test('the hive speaks its install and stays out of machinery it never installed', () => {
-  const h = boot(HIVE_ARENA_ID);
-  const at = installLawWave(h, 21, HIVE_ARENA_ID);
-  // Wave 21's token is furnace_active — on the Hive that is the heart chamber, the room's own words.
-  const installs = h.receipts.filter((p) => p.verb === 'install');
-  assert.equal(installs.length, 1);
-  assert.equal(installs[0].arenaId, HIVE_ARENA_ID);
-  assert.ok(lawAlerts(h).some((p) => /heart chamber/.test(p.text)),
-    'the room line is the Hive\'s own note, not a helios phase name');
-
-  // The Hive's mid-wave life (wall growth, sac births) lives in its own machinery, not in
-  // shutter/sluice/crusher clocks — the install carries no such toys, so the voice has nothing
-  // to echo. A long sweep must produce zero machinery receipts: honesty is silence.
-  for (let i = 1; i <= 20; i++) {
-    h.state.simTime = at + i * 1.5;
-    swarmArena.update();
-  }
-  assert.equal(h.receipts.filter((p) => p.verb === 'phase').length, 0);
 });

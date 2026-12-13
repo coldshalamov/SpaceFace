@@ -11,8 +11,12 @@ import { createPlateTheft, PLATE_THEFT, preparePlateTheftRoom } from '../src/sys
 import { survivalArena, planArenaInstall, dominantGate } from '../src/systems/survivalArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { gateBearing } from '../src/systems/waveMaterialization.js';
-import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { COMBAT_LAB_ARENAS as CATALOG_ARENAS } from '../src/data/combatLabSetups.js';
+import { isRetiredSwarmRoom } from '../src/data/swarmLadder.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
+
+// fh2-x-swarm-rooms-cut: the retired law-only rooms keep catalog rows but no course plans in them.
+const COMBAT_LAB_ARENAS = CATALOG_ARENAS.filter((arena) => !isRetiredSwarmRoom(arena.id));
 
 function runFor(arenaId = 'helios_core', ruleset = 'scored', wave = 20) {
   return { ...createRunState({ kind: 'survival', ruleset, seed: 4242 }),

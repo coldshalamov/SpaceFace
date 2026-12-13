@@ -162,7 +162,7 @@ export function createSwarmFortifyEffects({ state, bus, helpers, registry } = {}
     const maxAmmo = positiveInt(effect.ammo, 0);
     const currentAmmo = Number.isSafeInteger(mark?.ammo) ? mark.ammo : -1;
     const reloadAmount = Number.isSafeInteger(amount) ? amount : 0;
-    if (!run || run.kind !== 'survival' || !['swarm', 'scored'].includes(run.ruleset)
+    if (!run || run.kind !== 'survival' || run.ruleset !== 'swarm'
       || !['draft', 'refit'].includes(run.phase) || !Number.isInteger(run.wave) || run.wave < 1) {
       return { ok: false, reason: 'phase_closed' };
     }
@@ -221,7 +221,7 @@ function effectFor(deviceId) {
 function isActiveSwarmWave(state) {
   const run = state && state.run;
   return state.mode === 'flight' && run && run.kind === 'survival'
-    && (run.ruleset === 'swarm' || run.ruleset === 'scored')
+    && run.ruleset === 'swarm'
     && run.phase === 'active' && Number.isInteger(run.wave) && run.wave > 0;
 }
 

@@ -1,17 +1,15 @@
 // BUG-SWEEP-1 — the spend-before-accept family in Swarm's pickup ledgers. The supply pod
-// (swarmEvents) and the Mill's ore (swarmArena) both spent their ledger entry before the
-// collector gate and never stamped the acceptance receipt, so a drone or NPC hull touching
-// the pickup consumed it and the pilot's credits went with it. The repair cell (swarmSupply)
-// already refuses on the receipt first and spends only on success; these two now speak the
-// same contract. Payloads carry the exact fields physics' emitPickupCollected sends.
+// (swarmEvents) spent its ledger entry before the collector gate and never stamped the
+// acceptance receipt, so a drone or NPC hull touching the pickup consumed it and the pilot's
+// credits went with it. The repair cell (swarmSupply) already refuses on the receipt first and
+// spends only on success; the pod now speaks the same contract. (The Mill's ore left with the
+// Mill in fh2-x-swarm-rooms-cut.) Payloads carry the exact fields physics' emitPickupCollected sends.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { physics } from '../src/core/physics.js';
 import { createSwarmEventDirector, SWARM_EVENT_POD_KIND } from '../src/systems/swarmEvents.js';
-import { swarmArena } from '../src/systems/swarmArena.js';
-import { MILL_ORE_CREDITS, MILL_ORE_KIND } from '../src/systems/asteroidMillArena.js';
 
 const DT = 1 / 60;
 
@@ -87,37 +85,3 @@ test('supply pod: a refused collection spends nothing — the pod survives and p
   director.destroy();
 });
 
-test('mill ore: a refused collection spends nothing — the chunk survives and pays the pilot after', () => {
-  const state = flightState(4243), bus = createBus();
-  const arena = Object.create(swarmArena);
-  arena.init({ state, bus, helpers: {}, registry: null });
-  const ore = pickupAt(state, MILL_ORE_KIND, MILL_ORE_CREDITS);
-  arena._millOres.add(ore);
-  const awards = [];
-  bus.on('run:awardRequested', (p) => awards.push(p));
-
-  const npc = npcScooping(state, ore.pos);
-  const receipt = physicsReceipt(ore, npc);
-  bus.emit('pickup:collected', receipt);
-  assert.equal(receipt.acceptedAmount, 0, 'the wrong collector is refused on the receipt');
-  assert.equal(receipt.rejectedAmount, MILL_ORE_CREDITS);
-  assert.equal(awards.length, 0, 'a drone scoop pays nothing and burns nothing');
-  assert.equal(arena._millOres.has(ore), true, 'the ore claim is not spent by a refusal');
-
-  const phys = contact();
-  assert.equal(phys._applyPickupCollection(ore, npc, bus, state), false);
-  assert.equal(ore.alive, true, 'the chunk stays on the field for the pilot');
-
-  state.simTime += 5 * DT; // past the 0.75 s same-collector retry embargo, and the player is a different collector anyway
-  const player = state.entities.get(state.playerId);
-  const paid = physicsReceipt(ore, player);
-  bus.emit('pickup:collected', paid);
-  assert.equal(paid.acceptedAmount, MILL_ORE_CREDITS);
-  assert.equal(paid.rejectedAmount, 0);
-  assert.equal(awards.length, 1, 'one chunk pays once');
-  assert.equal(awards[0].credits, MILL_ORE_CREDITS);
-  assert.equal(arena._millOres.has(ore), false);
-  assert.equal(phys._applyPickupCollection(ore, player, bus, state), true);
-  assert.equal(ore.alive, false);
-  arena.destroy();
-});

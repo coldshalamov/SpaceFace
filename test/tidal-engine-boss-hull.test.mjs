@@ -9,7 +9,6 @@ import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifes
 import { loadModelTruthCensus, modelTruthPlanarRadius } from '../src/data/modelTruth.js';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
 import { authoredPreloadPlanForEntity } from '../src/render/partsLibrary.js';
-import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
 import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { materializeWaveBatch } from '../src/systems/waveMaterialization.js';
@@ -69,12 +68,4 @@ test('the Lagrange champion loads its ring at every LOD and uses its measured fo
   dressing.updateBossDressing(boss, mesh, 1, 1 / 60, { arenaId: LAGRANGE_ARENA_ID });
   assert.equal(hull.children.length, 0, 'the old vane assembly never mounts on the ring');
   dressing.prune(new Set());
-});
-
-test('the Cinder champion keeps the score-selected Iron Maw hull and its own dressing', () => {
-  const boss = spawnChampion(CINDER_ARENA_ID);
-  assert.equal(boss.data.bossDressing.kind, 'chain_tug');
-  assert.deepEqual(authoredPreloadPlanForEntity(boss).hull, ['wholeships/iron_maw.glb']);
-  assert.equal(boss.radius, 28);
-  assert.doesNotMatch(resolveCollisionProxyManifest(boss).id, /tidal_engine/);
 });

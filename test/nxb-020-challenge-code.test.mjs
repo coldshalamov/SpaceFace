@@ -49,7 +49,9 @@ test('invalid and corrupted codes fail closed before any run starts (NXI-077)', 
     assert.equal(res.ok, false, `${JSON.stringify(bad)} rejected: ${res.error || ''}`);
   }
   // Truncated payload: checksum must catch it.
-  const good = encodeRunShareCode({ seed: 9, ruleset: 'scored' });
+  // fh2-x-swarm-rooms-cut: the Gauntlet ('scored') no longer writes codes; Swarm does.
+  assert.equal(encodeRunShareCode({ seed: 9, ruleset: 'scored' }), null, 'the Gauntlet writes no new codes');
+  const good = encodeRunShareCode({ seed: 9, ruleset: 'swarm' });
   const truncated = good.slice(0, -12) + good.slice(-9);
   assert.equal(decodeRunShareCode(truncated).ok, false, 'truncated code rejected');
 });

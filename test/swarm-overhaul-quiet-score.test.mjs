@@ -42,22 +42,3 @@ test('score pays once this wave has a pilot act', () => {
     runSession.destroy();
   }
 });
-
-test('a scored run admits score after its first pilot act', () => {
-  const state = createGameState(7);
-  const bus = createBus();
-  runSession.init({ state, bus });
-  try {
-    bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'scored', seed: 7, arenaId: 'helios_core' });
-    for (const nextPhase of ['arena_intro', 'wave_intro', 'active']) {
-      bus.emit('run:transitionRequested', { expectedPhase: state.run.phase, nextPhase });
-    }
-    assert.equal(runSession.award({ score: 100, reason: 'kill' }), false);
-    assert.equal(state.run.score, 0);
-    noteSwarmPilotAction(state);
-    assert.equal(runSession.award({ score: 100, reason: 'kill' }), true);
-    assert.equal(state.run.score, 100);
-  } finally {
-    runSession.destroy();
-  }
-});

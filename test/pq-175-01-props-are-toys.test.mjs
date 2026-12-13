@@ -1,6 +1,8 @@
 // PQ-175.01 — each arena's props are toys. Seed 17510.
 // Three usable props per room; a scenario uses them to kill or escape.
 // Hazards move mass (debris / debris_current / nebula). Never radiation.
+// fh2-x-swarm-rooms-cut: Cinder Sluice and Storm Lattice left Swarm; the two space levels are
+// the toy rooms Swarm keeps.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -22,11 +24,9 @@ import {
   validateArenaModuleLibrary,
   validateArenaToys,
 } from '../src/data/arenaModuleLibrary.js';
-import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
 import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
 import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
 import { mines } from '../src/systems/mines.js';
-import { STORM_ARENA_ID } from '../src/systems/stormLatticeArena.js';
 import {
   ARENA_FIELD_SLOT_IDS,
   dominantGate,
@@ -36,7 +36,7 @@ import {
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 
 const SEED = 17510;
-const ARENAS = [LAGRANGE_ARENA_ID, CINDER_ARENA_ID, CRYO_ARENA_ID, STORM_ARENA_ID];
+const ARENAS = [LAGRANGE_ARENA_ID, CRYO_ARENA_ID];
 
 function formatRow(row) {
   return [
@@ -50,12 +50,10 @@ function formatRow(row) {
   ].join(' ');
 }
 
-test('library still names six law arenas and idle rooms stay inside two field slots', () => {
+test('library names the two space-level law arenas and idle rooms stay inside two field slots', () => {
   const check = validateArenaModuleLibrary();
   assert.equal(check.ok, true, JSON.stringify(check.issues));
-  // Six entries: the four authored-toy rooms plus the Mill and the Hive, whose machinery
-  // is ambient (grind fields / swarm-side walls and sacs) and so previews zero toys.
-  assert.equal(ARENA_MODULE_LIBRARY.length, 6);
+  assert.deepEqual(ARENA_MODULE_LIBRARY.map((mod) => mod.id), ARENAS);
   for (const mod of ARENA_MODULE_LIBRARY) {
     const preview = previewArenaModule(mod.id, 'idle');
     assert.equal(preview.ok, true, mod.id);
@@ -90,7 +88,7 @@ test('seed 17510: each arena uses three props to kill or escape', () => {
     assert.equal(row.hazards.includes('radiation'), false);
     assert.equal(row.ok, true, `${arenaId} ${JSON.stringify(row.proofs)}`);
   }
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, ARENAS.length);
 });
 
 test('crushers kill in surge and sit still in calm', () => {
@@ -310,11 +308,11 @@ test('live crushers slam in surge and sit still in calm', () => {
 
 test('live shutter cuts a shot without adding a field slot', () => {
   const h = bootLive({ seed: SEED });
-  installLiveRun(h, { arenaId: STORM_ARENA_ID, seed: SEED });
-  const plan = emitLivePlanned(h, { arenaId: STORM_ARENA_ID, seed: SEED });
+  installLiveRun(h, { arenaId: LAGRANGE_ARENA_ID, seed: SEED });
+  const plan = emitLivePlanned(h, { arenaId: LAGRANGE_ARENA_ID, seed: SEED });
   const expected = planArenaInstall({
     arenaPhase: plan.arenaPhase,
-    arenaId: STORM_ARENA_ID,
+    arenaId: LAGRANGE_ARENA_ID,
     wave: 1,
     seed: SEED,
     anchor: LIVE_ANCHOR,

@@ -19,7 +19,8 @@ import { PLATE_THEFT } from '../src/systems/foundryPlateTheft.js';
 // The only order is the theft owner's own tow-out activity; no injected force or
 // post-spawn pose/velocity edits. This does not claim a rendered encounter or the
 // complete production system manifest.
-for (const arenaId of ['helios_core', 'cinder_sluice']) {
+// fh2-x-swarm-rooms-cut: Cinder Sluice left the course; the Foundry is the room this rides.
+for (const arenaId of ['helios_core']) {
   test(`ordinary escort movement tows the bank out through the gate in ${arenaId}`, async t => {
     const seed = 4242;
     const sim = createSimulation({ seed, systems: [spawnBudget, survivalArena, survivalWave,

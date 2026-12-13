@@ -2085,7 +2085,7 @@ export const physics = {
 function shouldQuerySwarmBroodProjectile(projectile, state) {
   const run = state?.run;
   if (state?.mode !== 'flight' || run?.kind !== 'survival' || run.phase !== 'active'
-    || !['swarm', 'scored'].includes(run.ruleset) || projectile?.data?.kind === 'missile'
+    || run.ruleset !== 'swarm' || projectile?.data?.kind === 'missile'
     || projectile?.type !== 'projectile' || projectile.alive === false) return false;
   if (state.playerId != null && projectile.ownerId === state.playerId) return true;
   const owner = state.entities?.get?.(projectile.ownerId);

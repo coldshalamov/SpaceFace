@@ -90,12 +90,12 @@ test('a blank profile forecasts the Foundry round and the public door’s Exhibi
 
 test('the remembered door room and stake lead the forecast, and a stale cut-room pick is forgotten', () => {
   withStorage({
-    [SWARM_DOOR_PICK_KEY]: JSON.stringify({ arenaId: 'asteroid_mill' }),
+    [SWARM_DOOR_PICK_KEY]: JSON.stringify({ arenaId: 'cryo_drift' }),
     [SWARM_LAST_STAKE_KEY]: 'veteran',
   }, () => {
     const forecast = doorSwarmRoundForecast();
-    assert.equal(forecast.arenaId, 'asteroid_mill');
-    assert.equal(forecast.seed, 73316);
+    assert.equal(forecast.arenaId, 'cryo_drift');
+    assert.equal(forecast.seed, 73314);
     assert.equal(forecast.stakeId, 'veteran');
     assert.equal(forecast.stakeId, defaultSwarmStakeId());
     assert.equal(forecast.deterministic, true);
@@ -109,6 +109,16 @@ test('the remembered door room and stake lead the forecast, and a stale cut-room
     assert.equal(forecast.deterministic, true, 'the quick-start room carries its Course seed');
     assert.ok(doorSwarmPreviewRun(null, forecast),
       'the title warms the round the door will actually launch');
+  });
+  // fh2-x-swarm-rooms-cut: a pick naming a retired law-only room folds onto the Foundry that
+  // replaced it, on the Foundry's own Course seed.
+  withStorage({
+    [SWARM_DOOR_PICK_KEY]: JSON.stringify({ arenaId: 'asteroid_mill' }),
+  }, () => {
+    const forecast = doorSwarmRoundForecast();
+    assert.equal(forecast.arenaId, 'helios_core');
+    assert.equal(forecast.seed, 73311);
+    assert.equal(forecast.deterministic, true);
   });
 });
 

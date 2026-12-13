@@ -339,8 +339,8 @@ test('SWARM-05: the celebration band reads the settled run, stars and all', () =
     assert.match(lines, /515 cr/);
     assert.match(lines, /Ricochet Runner/, 'the unlock id resolves to its label');
     assert.match(lines, /Round 10/);
-    // The two open-space rooms are 0-star rooms now; the next paid door is Cinder Sluice.
-    assert.match(lines, /Cinder Sluice opens at 4 stars/, 'the next locked arena\'s gate is named');
+    // fh2-x-swarm-rooms-cut: all three rooms open at 0 stars, so no door is left to promise.
+    assert.doesNotMatch(lines, /opens at \d+ stars/, 'no locked arena is left to name');
     assert.doesNotMatch(lines, /lagrange_crucible/, 'the player reads the arena name, never its id');
   } finally {
     globalThis.document = previousDocument;
@@ -350,15 +350,15 @@ test('SWARM-05: the celebration band reads the settled run, stars and all', () =
 test('SWARM-05: a non-swarm result earns no band at all', () => {
   assert.equal(resultCelebration({ ruleset: 'scored', wave: 6 }), null);
   assert.equal(resultCelebration(null), null);
-  // A swarm run with nothing settled still names the goal ahead when a profile exists.
+  // A swarm run with nothing settled has no gate ahead to name (every room is open), so it
+  // earns no band either.
   resetCrucibleMetaForTests();
   const previousDocument = globalThis.document;
   const doc = fakeDom();
   globalThis.document = doc;
   try {
     const band = resultCelebration({ ruleset: SWARM, arenaId: 'helios_core', wave: 3 });
-    assert.ok(band);
-    assert.match(textLines(band).join(' '), /opens at 4 stars/);
+    assert.equal(band, null);
   } finally {
     globalThis.document = previousDocument;
   }

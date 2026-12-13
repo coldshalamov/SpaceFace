@@ -3,7 +3,8 @@
 // The two new arena laws are not ricochet, pull, or current. Cryo consumes Cryo Lock / Thermal
 // Shock. Storm reuses the orbit-node kernel for relays and pays the shared chain proc budget.
 // Both stay arena-scoped, stay deterministic, and the five rooms produce five distinguishable
-// outcomes from one build.
+// outcomes from one build. fh2-x-swarm-rooms-cut: Storm Lattice left Swarm's course (no wave
+// block, no live run); its law module and install stay pinned here for the readers that keep it.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -34,7 +35,6 @@ import {
   sampleFieldAcceleration,
 } from '../src/core/fields/fieldKernel.js';
 import { createGameState } from '../src/core/gameState.js';
-import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createRunState } from '../src/core/runState.js';
 import {
   decodeCombatLabBuildCode,
@@ -253,7 +253,8 @@ test('both law arenas are catalogued on live sectors', () => {
 test('law ten-wave blocks match Helios content; only gates differ', () => {
   const helios = recipesFor('helios_core');
   assert.equal(helios.length, 10);
-  for (const arenaId of [CRYO_ARENA_ID, STORM_ARENA_ID]) {
+  assert.equal(recipesFor(STORM_ARENA_ID).length, 0, 'Storm Lattice left the Swarm course');
+  for (const arenaId of [CRYO_ARENA_ID]) {
     const block = recipesFor(arenaId);
     assert.equal(block.length, 10);
     for (let i = 0; i < 10; i++) {
@@ -488,7 +489,7 @@ test('no live Survival run means no law install', () => {
   assert.equal(h.fakeFields.live.size, 0);
 });
 
-test('live Helios wave 1 is still empty; live Cryo and Storm wave 1 are not', () => {
+test('live Helios wave 1 is still empty; live Cryo wave 1 is not', () => {
   const helios = boot();
   installRun(helios, { arenaId: 'helios_core', wave: 1 });
   emitPlanned(helios, { arenaId: 'helios_core', wave: 1 });
@@ -504,11 +505,6 @@ test('live Helios wave 1 is still empty; live Cryo and Storm wave 1 are not', ()
     assert.ok(ARENA_FIELD_SLOT_IDS.includes(record.id));
   }
 
-  const storm = boot();
-  installRun(storm, { arenaId: STORM_ARENA_ID, wave: 1 });
-  emitPlanned(storm, { arenaId: STORM_ARENA_ID, wave: 1 });
-  assert.equal(storm.fakeFields.live.size, 2);
-  assert.equal(survivalArena.diagnostics().lawId, STORM_ARENA_ID);
 });
 
 test('Cryo tick uses the anchored channel map; far bodies and other arena ids stay inert', () => {
@@ -554,43 +550,14 @@ test('Cryo tick uses the anchored channel map; far bodies and other arena ids st
 
 test('an adventure run never receives the law, even after update', () => {
   const h = boot();
-  installRun(h, { arenaId: STORM_ARENA_ID, kind: 'adventure', phase: 'wave_intro' });
-  const plan = planWave({ seed: SEED, arenaId: STORM_ARENA_ID, wave: 5 });
+  installRun(h, { arenaId: CRYO_ARENA_ID, kind: 'adventure', phase: 'wave_intro' });
+  const plan = planWave({ seed: SEED, arenaId: CRYO_ARENA_ID, wave: 5 });
   h.bus.emit('run:wavePlanned', { wave: 5, plan, tick: 0 });
   assert.equal(h.fakeFields.live.size, 0);
   h.state.simTime = 4;
   survivalArena.update(1 / 60, h.state);
   assert.equal(h.fakeFields.live.size, 0);
   assert.equal(h.player.controlScale, undefined);
-});
-
-test('live Storm relays move with simTime through the field kernel', () => {
-  const h = boot();
-  installRun(h, { arenaId: STORM_ARENA_ID, wave: 1 });
-  emitPlanned(h, { arenaId: STORM_ARENA_ID, wave: 1 });
-  const slot = ARENA_FIELD_SLOT_IDS[0];
-  const at0 = { x: h.fakeFields.live.get(slot).center.x, z: h.fakeFields.live.get(slot).center.z };
-  h.state.simTime = 45;
-  survivalArena.update(1 / 60, h.state);
-  const at1 = h.fakeFields.live.get(slot).center;
-  assert.equal(h.fakeFields.live.get(slot).strength, 0);
-  // FB-022: the marker follows the relay BODY, and the room drives the body along its orbit
-  // through the membrane — without a physics owner the body is still at its spawn pose, so
-  // the marker holds while the authored pose has walked away. The servo command is the proof
-  // the room is still moving the relay with simTime.
-  const relay0 = h.state.entityList.find((e) => e.data && e.data.roomToyId === 'relay_0');
-  assert.ok(relay0, 'the relay materialized as a body');
-  assert.equal(at1.x, relay0.pos.x);
-  assert.equal(at1.z, relay0.pos.z);
-  const command = consumePhysicsCommand(relay0);
-  assert.ok(command && command.control, 'the room commands the relay through the SG-02 membrane');
-  assert.ok(
-    command.control.mode === 'relay_orbit' || command.control.mode === 'relay_reanchor',
-    `relay servo mode is ${command.control.mode}`,
-  );
-  assert.equal(command.control.source, 'survival-arena');
-  const pose = placeStormRelays({ x: ANCHOR.x, z: ANCHOR.z }, 45)[0].pos;
-  assert.notDeepEqual({ x: pose.x, z: pose.z }, at0, 'the authored pose moved under it');
 });
 
 test('exit gate: one build, five distinguishable arena laws', () => {

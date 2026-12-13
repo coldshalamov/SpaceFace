@@ -74,7 +74,6 @@ import { foundryHallFieldSpot } from '../data/foundryHall.js';
 import { planFoundryRockStockpiles } from '../data/foundryArenaPlan.js';
 import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
 import { mulberry32 } from '../core/rng.js';
-import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { clearanceFootprint, swarmPlacementIsClear, sweptDiscsOverlap } from './swarmSafety.js';
 import { markFieldRockAtRest } from './spawnClearance.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
@@ -108,36 +107,9 @@ import { gateBearing } from './waveMaterialization.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
-import { CINDER_ARENA_ID, stepCinderMachinery } from './cinderSluiceArena.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
 import { LAGRANGE_ARENA_ID, stepLagrangeSlingshot, markLagrangeSlingshot } from './lagrangeCrucible.js';
-import { STORM_ARENA_ID } from './stormLatticeArena.js';
 import { crusherPhase, shutterPhase } from '../data/arenaModuleLibrary.js';
-import {
-  MILL_ARENA_ID,
-  MILL_ORE_CREDITS,
-  MILL_ORE_DOUBLE_CHANCE,
-  MILL_ORE_KIND,
-  MILL_ORE_TTL_S,
-} from './asteroidMillArena.js';
-import {
-  HIVE_ARENA_ID,
-  HIVE_POOL_PERIOD_S,
-  HIVE_SAC_BIRTH_N,
-  HIVE_SAC_COUNT,
-  HIVE_SAC_HULL,
-  HIVE_SAC_MASS_K,
-  HIVE_SAC_PERIOD_S,
-  HIVE_SAC_SIZE,
-  HIVE_SAC_TAG,
-  HIVE_WALL_GROW_S,
-  HIVE_WALL_HULL,
-  HIVE_WALL_RINGS,
-  HIVE_WALL_TAG,
-  hiveSacBerths,
-  hiveStreamSeed,
-  hiveWallRing,
-} from './theHiveArena.js';
 
 /** Marker on every rock this system creates, so teardown and census never touch sector terrain. */
 export const SWARM_DEBRIS_TAG = 'swarmArenaDebris';
@@ -164,26 +136,18 @@ const WELL_SOLID_TYPES = new Set(['asteroid', 'wreck', 'station']);
 
 // ── Arena-law voice ─────────────────────────────────────────────────────────
 // The room's law flips twice a player can feel: per wave, when the phase machine installs a
-// new arenaPhase, and mid-wave, when the installed law's own machinery cycles (the sluice's
-// warning/surge/calm, shutter slides, crusher jaws). survivalArena owns the install and emits
+// new arenaPhase, and mid-wave, when the installed law's own machinery cycles (shutter slides,
+// crusher jaws). survivalArena owns the install and emits
 // the `survivalArena:installed` receipt — phase, authored note, installedAtSim, toySpecs — which
 // is the one public seam this voice needs. The mid-wave flips reach no bus at all, so they are
 // read back off the SAME pure clocks the room owner drives, keyed to the receipt's simTime.
 // One `alert` line per change, on the same one-voice floor the pressure telegraph uses.
-
-/** survivalArena's private machinery gate, mirrored: the sluice cycle only runs on these phases. */
-const LAW_MACHINERY_CINDER_PHASES = new Set(['idle', 'shutter_slow', 'furnace_active', 'shutter_alternating']);
 
 /** The install receipt's inert marker — a lawless room says nothing. */
 const LAW_NOTE_INERT = 'inert room';
 
 /** One world-terms line per machinery state. Warn on the bite, quiet on the rest. */
 const LAW_PHASE_VOICE = Object.freeze({
-  sluice: Object.freeze({
-    warning: 'The sluice is winding up — the current is about to run',
-    surge: 'THE SLUICE FIRES — downstream carries, upstream costs',
-    calm: 'The sluice rests — the lane runs quiet',
-  }),
   shutter: Object.freeze({
     warning: 'A shutter shudders — the lane is about to cut',
     surge: 'A SHUTTER SLIDES — the lane is cut',
@@ -198,10 +162,9 @@ const LAW_PHASE_VOICE = Object.freeze({
 
 /** The law's internal phase at `elapsedS` — the same pure clock the room owner ticks. */
 function lawPhaseOf(source, elapsedS) {
-  const clock = source.kind === 'sluice' ? stepCinderMachinery(elapsedS)
-    : source.kind === 'shutter' ? shutterPhase(source.toy, elapsedS)
-      : source.kind === 'crusher' ? crusherPhase(source.toy, elapsedS)
-        : null;
+  const clock = source.kind === 'shutter' ? shutterPhase(source.toy, elapsedS)
+    : source.kind === 'crusher' ? crusherPhase(source.toy, elapsedS)
+      : null;
   return clock && typeof clock.phase === 'string' ? clock.phase : null;
 }
 
@@ -614,17 +577,6 @@ export function debrisLayoutForArena(arenaId) {
       separation: 48,
     });
   }
-  if (arenaId === CINDER_ARENA_ID) {
-    return Object.freeze({
-      id: 'current',
-      inner: 90,
-      outer: 260,
-      target: 6,
-      safeRadius: 110,
-      separation: 40,
-      laneBias: true,
-    });
-  }
   if (arenaId === CRYO_ARENA_ID) {
     return Object.freeze({
       id: 'thermal',
@@ -633,40 +585,6 @@ export function debrisLayoutForArena(arenaId) {
       target: 9,
       safeRadius: 110,
       separation: 36,
-    });
-  }
-  if (arenaId === STORM_ARENA_ID) {
-    return Object.freeze({
-      id: 'lattice',
-      inner: 100,
-      outer: 210,
-      target: 6,
-      safeRadius: 120,
-      separation: 42,
-    });
-  }
-  // B4 — the Mill's ore seam: the densest band in the catalog. More, closer rocks —
-  // the room the grind turns is made of the bodies it grinds.
-  if (arenaId === MILL_ARENA_ID) {
-    return Object.freeze({
-      id: 'seam',
-      inner: 70,
-      outer: 320,
-      target: 18,
-      safeRadius: 90,
-      separation: 24,
-    });
-  }
-  // B4 — the Hive's rim: almost no ambient field. The room's geometry is its own living
-  // walls; a sparse distant ring keeps the edge reading as flesh, not open space.
-  if (arenaId === HIVE_ARENA_ID) {
-    return Object.freeze({
-      id: 'rim',
-      inner: 260,
-      outer: 430,
-      target: 5,
-      safeRadius: 150,
-      separation: 70,
     });
   }
   return Object.freeze({
@@ -819,10 +737,6 @@ export function planSwarmDebris({ anchor, existing = [], want = 0, rng, layout =
   const outer = Number.isFinite(layout && layout.outer) ? layout.outer : SWARM_DEBRIS_OUTER;
   const safe = Number.isFinite(layout && layout.safeRadius) ? layout.safeRadius : SWARM_DEBRIS_SAFE_RADIUS;
   const gap = Number.isFinite(layout && layout.separation) ? layout.separation : SWARM_DEBRIS_SEPARATION;
-  const axis = layout && layout.axis && Number.isFinite(layout.axis.x) && Number.isFinite(layout.axis.z)
-    ? layout.axis
-    : null;
-  const laneBias = !!(layout && layout.laneBias);
   // A closed room (FOUNDRY-HALL-1) hands its own admission: spots outside it are never chosen.
   const accept = layout && typeof layout.accept === 'function' ? layout.accept : null;
   const placed = existing.map((e) => ({ x: e.x, z: e.z, radius: e.radius || 0 }));
@@ -840,13 +754,8 @@ export function planSwarmDebris({ anchor, existing = [], want = 0, rng, layout =
     let chosen = null;
     for (let attempt = 0; attempt < PLACEMENT_TRIES; attempt++) {
       // Golden-angle stride off the roll so successive rocks spread around the ring instead of
-      // clustering wherever the stream happens to be warm. A current-law arena biases the same
-      // stride onto the lane so riding feeds walls instead of painting a second ring.
-      let angle = (roll() * Math.PI * 2) + i * 2.399963;
-      if (laneBias && axis) {
-        const axisAng = Math.atan2(axis.z, axis.x);
-        angle = axisAng + (i % 2 === 0 ? 0 : Math.PI) + (roll() - 0.5) * 0.85;
-      }
+      // clustering wherever the stream happens to be warm.
+      const angle = (roll() * Math.PI * 2) + i * 2.399963;
       const span = Math.max(8, outer - inner);
       // sqrt keeps the density even across the annulus rather than piling up at the inner edge.
       const dist = inner + Math.sqrt(roll()) * span;
@@ -975,10 +884,6 @@ export const swarmArena = {
     this._lessonRockId = null;
     this._wallWave = 0;
     this._beatHold = null;
-    // B4 — the Mill's ore ledger (pickupId → credits it pays) and the Hive's living
-    // geometry ({ ring, nextGrowAt, sacs } while the wave's room is alive).
-    this._millOres = new Set();
-    this._hive = null;
     // The live law-room receipt and the last room signature this voice already named.
     this._law = null;
     this._lawAnnounced = null;
@@ -1020,10 +925,7 @@ export const swarmArena = {
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
     this._unsubs.push(this.bus.on('run:waveStarted', (p) => this._onWaveStarted(p)));
     this._unsubs.push(this.bus.on('tether:latched', (p) => this._preserveLatchedWreck(p)));
-    this._unsubs.push(this.bus.on('entity:destroyed', (receipt) => {
-      if (receipt?.type === 'pickup') this._millOres.delete(receipt.entity);
-      this._onPressureDestroyed();
-    }));
+    this._unsubs.push(this.bus.on('entity:destroyed', () => this._onPressureDestroyed()));
     this._unsubs.push(this.bus.on('physics:impact', (p) => this._onDebrisImpact(p)));
     this._unsubs.push(this.bus.on('run:openingLessonReleased', () => this._onOpeningLessonReleased()));
     // PRI-11a — the Brood's round-one hold ends on the wave owner's single release
@@ -1031,15 +933,12 @@ export const swarmArena = {
     this._unsubs.push(this.bus.on('swarm:openingBeatEnded', (p) => this._onOpeningBeatEnded(p)));
     this._unsubs.push(this.bus.on('run:ended', () => this._onRunBoundary('run_ended')));
     // A victory hands the next run to us through run:started without run:ended — the same
-    // holds/law/mill state must clear on both edges or it leaks into the new run.
+    // holds/law state must clear on both edges or it leaks into the new run.
     this._unsubs.push(this.bus.on('run:started', () => this._onRunBoundary('run_started')));
     // The room owner's install/release pair is the law-phase seam: the receipt carries the
     // wave's arenaPhase, its authored note, the install simTime and the live toy specs.
     this._unsubs.push(this.bus.on('survivalArena:installed', (p) => this._onLawInstalled(p)));
     this._unsubs.push(this.bus.on('survivalArena:released', () => { this._law = null; }));
-    // B4 — the Mill's ore settles into the run wallet through the same collect seam the
-    // supply pod uses: whoever scoops it claims it, but only the pilot's scoop pays.
-    this._unsubs.push(this.bus.on('pickup:collected', (p) => this._onPickupCollected(p)));
     for (const name of BROOD_EXPLOSION_EVENTS) {
       this._unsubs.push(this.bus.on(name, (p) => this._brood && this._brood.onExplosion(p)));
     }
@@ -1059,9 +958,6 @@ export const swarmArena = {
     resetSwarmPressureState();
     this._pressureAlive = null;
     if (this._brood) this._brood.clear('destroyed');
-    this._hiveRelease('destroyed');
-    if (this._millOres) this._millOres.clear();
-    this._hive = null;
   },
 
   _onRunBoundary(reason) {
@@ -1072,8 +968,6 @@ export const swarmArena = {
     this._law = null;
     this._lawAnnounced = null;
     if (this._brood) this._brood.clear(reason);
-    this._hiveRelease(reason);
-    this._millOres.clear();
     this._release(reason);
   },
 
@@ -1092,8 +986,6 @@ export const swarmArena = {
     this._law = null;
     this._lawAnnounced = null;
     if (this._brood) this._brood.clear('new_game');
-    this._hiveRelease('new_game');
-    if (this._millOres) this._millOres.clear();
     this._releaseWells();
     this._restoreCapacity();
     this._pressureAlive = null;
@@ -1143,8 +1035,6 @@ export const swarmArena = {
     }
     if (!run || run.phase !== 'active' || state.mode !== 'flight') return;
     if (run.arenaId === LAGRANGE_ARENA_ID) this._lagrangeSlingshotTick(state);
-    // B4 — the Hive breathes on the same fixed tick: walls grow, sacs pulse, acid drips.
-    if (run.arenaId === HIVE_ARENA_ID) this._hiveTick(state, run);
     // The law's own machinery flips mid-wave off the same pure clocks — name each new state once.
     this._lawPhaseTick(state);
     if ((state.simTime || 0) < (this._nextTerrainCheck || 0)) return;
@@ -1179,8 +1069,8 @@ export const swarmArena = {
    * the tick its deadline passes; inside the pilot's view that read as terrain blinking out of
    * existence (player-truth m1-active: 16 rocks and 4 structures removed on screen). While a body
    * whose deadline is close still sits within the view radius, its deadline steps forward; once the
-   * fight has moved on it goes through the ordinary sweep. Hive geometry and the intentionally
-   * selected surplus wrecks have their own retirement paths.
+   * fight has moved on it goes through the ordinary sweep. The intentionally selected surplus
+   * wrecks have their own retirement path.
    */
   _holdInViewReleases(state) {
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
@@ -1193,7 +1083,7 @@ export const swarmArena = {
     for (const e of state.entities.values()) {
       if (!e || e.alive === false || !e.pos || !e.data || !SOLID_TYPES.has(e.type)) continue;
       const due = e.data.despawnAt;
-      if (!Number.isFinite(due) || due > horizon || e.data.swarmHiveReleased || scheduledSurplusRelease(e)) continue;
+      if (!Number.isFinite(due) || due > horizon || scheduledSurplusRelease(e)) continue;
       const dx = e.pos.x - anchor.x;
       const dz = e.pos.z - anchor.z;
       if (dx * dx + dz * dz < r2) e.data.despawnAt = horizon;
@@ -1248,8 +1138,6 @@ export const swarmArena = {
     this._beatHold = null;
     // SWARM-07 B1 — plan the wave's Brood cohort (spawn happens when the wave goes live).
     if (this._brood) this._brood.prepareWave(run, wave);
-    // B4 — the old wave's living geometry dies before the new room is even planned.
-    this._hiveRelease('wave_planned');
     this._pressureWave = wave;
     // Consecutive waves of the same run carry remaining hold time and stored pressure.
     // Reset only on a new run's opener; teardown / newGame / run:ended already reset.
@@ -1312,8 +1200,6 @@ export const swarmArena = {
     // hulls in its first second (player-truth m4-active, round 2). The opener is the exception:
     // parking it is what the lesson hull rammed. Settle again only as a later round opens.
     if (Number.isInteger(run.wave) && run.wave > 1) this._settleRoom();
-    // B4 — the Hive's room lands with the wave: first wall ring standing, sacs pulsing.
-    if (run.arenaId === HIVE_ARENA_ID) this._hiveInstall(run);
     if (ROUND_START_RESTOCK_ROUNDS.has(run.wave)) {
       const hall = activeFoundryHall(this.state);
       if (hall) this._topUpHallStockpiles(run, run.wave, hall, { roundStart: true });
@@ -1938,10 +1824,6 @@ export const swarmArena = {
           occupiedOpeningSlots.push(entity.data.openingTerrainSlot);
         }
         if (!entity.data) continue;
-        // The Hive's living geometry keeps its own clock: install stamps it, growth
-        // spends it, release ends it. The field's keep-alive refresh must not undo a
-        // wave-planned release — a re-stamped wall would outlive its room by minutes.
-        if (entity.data[HIVE_WALL_TAG] || entity.data[HIVE_SAC_TAG]) continue;
         if (inFight) {
           // Back in the fight after a wobble: cancel the release rather than letting a rock the
           // player has returned to vanish under them.
@@ -2013,7 +1895,7 @@ export const swarmArena = {
         existing: nearbySolids,
         want,
         rng,
-        layout: { ...layout, axis: { x: 1, z: 0 } },
+        layout,
       });
     if (openingStage && spots.length < want) this._terrainRetry = true;
     if (!spaceLevel && !openingStage && spots.length < Math.min(want, missingMaterials.length)) {
@@ -2223,91 +2105,7 @@ export const swarmArena = {
       typeId: TYPE_ID,
       pos: rock.pos ? { x: rock.pos.x, z: rock.pos.z } : null,
     });
-    // B4 — inside the Mill, every break shakes ore loose. The pickup is the room's own
-    // economy: the wave pays the player for breaking the seam, through the same collect
-    // seam the supply pod uses.
-    this._millShake(rock);
     return true;
-  },
-
-  /**
-   * SWARM-07 B4 — the Asteroid Mill's shaken ore. One or two pickup chunks at the
-   * fracture point, stamped for the room's own ledger so collect pays the run wallet
-   * and only the run wallet. Runs only inside the Mill — every other arena's fracture
-   * is just a fracture.
-   */
-  _millShake(rock) {
-    const state = this.state;
-    const run = state && liveSwarmRun(state);
-    if (!run || run.arenaId !== MILL_ARENA_ID) return;
-    const helpers = this.helpers;
-    if (!helpers || typeof helpers.spawnEntity !== 'function') return;
-    if (!rock || !rock.pos || !Number.isFinite(rock.pos.x) || !Number.isFinite(rock.pos.z)) return;
-    const rng = state && typeof state.rng === 'function' ? state.rng : null;
-    if (!rng) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const count = 1 + (rng() < MILL_ORE_DOUBLE_CHANCE ? 1 : 0);
-    const spawned = [];
-    for (let i = 0; i < count; i++) {
-      const angle = rng() * Math.PI * 2;
-      const dist = 6 + rng() * 10;
-      const body = helpers.spawnEntity({
-        type: 'pickup',
-        pos: {
-          x: rock.pos.x + Math.cos(angle) * dist,
-          z: rock.pos.z + Math.sin(angle) * dist,
-        },
-        vel: { x: 0, z: 0 },
-        radius: 5,
-        mass: 0.1,
-        collides: true,
-        data: {
-          kind: MILL_ORE_KIND,
-          amount: MILL_ORE_CREDITS,
-          swarmMillOre: true,
-          despawnAt: now + MILL_ORE_TTL_S,
-        },
-      });
-      const id = body && typeof body === 'object' ? body.id : body;
-      if (id != null) {
-        spawned.push(id);
-        const pickup = state.entities?.get(id);
-        if (pickup && pickup.alive !== false && (typeof body !== 'object' || body === pickup)) {
-          this._millOres.add(pickup);
-        }
-      }
-    }
-    if (spawned.length > 0) {
-      this._emit('swarmArena:millOre', {
-        wave: run.wave,
-        fractureId: rock.id,
-        oreIds: spawned,
-        credits: spawned.length * MILL_ORE_CREDITS,
-      });
-    }
-  },
-
-  /**
-   * The ore ledger: collection is physics-contact truth (`pickup:collected`), the pay
-   * rides the run's own award seam. Same collector gate as the supply pod — a drone or
-   * NPC scoop never pays the pilot's wallet, and the refusal it stamps on the receipt
-   * leaves the chunk alive on the field instead of eating it. Claims follow the
-   * live pickup so neither expiry nor a delayed destruction can affect a recycled ID.
-   */
-  _onPickupCollected(payload) {
-    if (payload?.pickupId == null || (payload.kind != null && payload.kind !== MILL_ORE_KIND)) return;
-    const pickup = this.state?.entities?.get(payload.pickupId);
-    if (!pickup || !this._millOres?.has(pickup)) return;
-    // Refuse on the receipt before the ledger is spent: every physical collector resolves
-    // acceptance off this same payload, so a wrong collector's touch leaves the chunk for
-    // the pilot. The chunk's worth is also its physical quantity, so the stamps speak in credits.
-    payload.acceptedAmount = 0;
-    payload.rejectedAmount = finiteWholePickupAmount(MILL_ORE_CREDITS);
-    if (payload.collectorId != null && payload.collectorId !== this.state.playerId) return;
-    this._millOres.delete(pickup);
-    payload.acceptedAmount = payload.rejectedAmount;
-    payload.rejectedAmount = 0;
-    this._emit('run:awardRequested', { credits: MILL_ORE_CREDITS, reason: 'swarm:millOre' });
   },
 
   /**
@@ -2772,189 +2570,6 @@ export const swarmArena = {
     }
   },
 
-  // ---- B4: THE HIVE'S LIVING GEOMETRY ----------------------------------------------
-  //
-  // Walls and sacs are tagged debris bodies: they join this._ids, wear and fracture
-  // through SF-067 like every other rock (isChunk keeps a break from spawning remnants),
-  // and release through the same despawnAt deadline — never a hand-delete. What makes
-  // them the Hive is the lifecycle: walls grow shut on a telegraphed cadence, sacs pulse
-  // the wave's own brood reserve and drip acid.
-
-  /**
-   * One living-wall nub or sac body: the debris spec, tagged for the hive's census, and
-   * `isChunk` so a break is a clean death — a broken wall leaves rubble-free space, and
-   * a dead sac does not bud into more sacs.
-   */
-  _spawnHiveRock(x, z, size, rng, now, extraData) {
-    const rockData = { isChunk: true, ...(extraData || {}) };
-    const hull = Number.isFinite(rockData.hiveHull) ? rockData.hiveHull : HIVE_WALL_HULL;
-    delete rockData.hiveHull; // a build parameter, not a data stamp
-    const id = this._spawnDebrisRock(x, z, size, rng, now, rockData, {
-      requireClear: rockData[HIVE_WALL_TAG] === true,
-    });
-    if (id == null) return null;
-    const state = this.state;
-    const entity = state && state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(id) : null;
-    if (entity && entity.data) {
-      // Living walls are thinner than monoliths — breakable cover, not terrain.
-      entity.hull = hull;
-      entity.hullMax = hull;
-      entity.data.oreHP = hull;
-      entity.data.oreHPMax = hull;
-      if (entity.data[HIVE_SAC_TAG]) {
-        // A sac is light enough for the massline to pick up — slinging one back into
-        // the brood it was feeding is the counter the room teaches. The spawned
-        // pebble band already carries that weight; keep the spec field in agreement.
-        entity.mass = Number.isFinite(entity.physicsBody && entity.physicsBody.mass)
-          ? entity.physicsBody.mass
-          : Math.round(size * size * HIVE_SAC_MASS_K);
-      }
-    }
-    return id;
-  },
-
-  /**
-   * The wave's room lands with the wave: the first wall ring stands (one open lane),
-   * the sacs berth inside it, and the growth clock starts. Seeded on (seed, wave) —
-   * the same room, every replay.
-   */
-  _hiveInstall(run) {
-    const state = this.state;
-    const helpers = this.helpers;
-    if (!state || !helpers || typeof helpers.spawnEntity !== 'function') return;
-    const wave = Number.isInteger(run.wave) ? run.wave : 1;
-    const seed = Number.isInteger(run.seed) ? run.seed : 1;
-    const rng = mulberry32(hiveStreamSeed(seed, wave));
-    const anchor = playerAnchor(state);
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    const walls = [];
-    for (const spot of hiveWallRing({ anchor, ring: 0, rng })) {
-      const id = this._spawnHiveRock(spot.x, spot.z, spot.radius, rng, now,
-        { [HIVE_WALL_TAG]: true, hiveRing: 0 });
-      if (id != null) { walls.push(id); this._ids.push(id); }
-    }
-    const sacs = new Map();
-    for (const berth of hiveSacBerths({ anchor, count: HIVE_SAC_COUNT, rng })) {
-      const id = this._spawnHiveRock(berth.x, berth.z, HIVE_SAC_SIZE, rng, now,
-        { [HIVE_SAC_TAG]: true, hiveHull: HIVE_SAC_HULL, tetherPayload: true });
-      if (id != null) {
-        this._ids.push(id);
-        sacs.set(id, {
-          body: state.entities.get(id),
-          x: berth.x,
-          z: berth.z,
-          nextBirthAt: now + HIVE_SAC_PERIOD_S,
-          nextPoolAt: now + 2,
-          spent: false,
-        });
-      }
-    }
-    this._hive = { wave, ring: 1, nextGrowAt: now + HIVE_WALL_GROW_S, walls, sacs };
-    this._emit('swarm:hiveRoom', { wave, walls: walls.length, sacs: sacs.size });
-  },
-
-  /**
-   * One breath of the hive. Walls grow shut on the cadence (each ring closer in, its gap
-   * turned — a corridor that never lines up with the last); sacs pulse births out of the
-   * wave's own reserve and drip acid; a dead sac bursts into one last pool.
-   */
-  _hiveTick(state, run) {
-    const hive = this._hive;
-    if (!hive) return;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-    if (hive.ring < HIVE_WALL_RINGS && now >= hive.nextGrowAt) {
-      const rng = mulberry32((hiveStreamSeed(run && run.seed || 1, hive.wave) ^ (hive.ring * 0x9e3779b9)) >>> 0);
-      const anchor = playerAnchor(state);
-      let added = 0;
-      for (const spot of hiveWallRing({ anchor, ring: hive.ring, rng })) {
-        const id = this._spawnHiveRock(spot.x, spot.z, spot.radius, rng, now,
-          { [HIVE_WALL_TAG]: true, hiveRing: hive.ring });
-        if (id != null) { hive.walls.push(id); this._ids.push(id); added++; }
-      }
-      hive.nextGrowAt = now + HIVE_WALL_GROW_S;
-      this._emit('swarm:hiveGrowth', { wave: hive.wave, ring: hive.ring, added });
-      this._emit('alert', {
-        key: 'swarm-hive-growth',
-        sev: 'warn',
-        text: 'THE WALLS ARE GROWING SHUT — mind the open lane',
-        ttl: 4,
-      });
-      hive.ring += 1;
-    }
-    const brood = this._brood;
-    for (const [id, sac] of hive.sacs) {
-      const entity = state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(id) : null;
-      // Keep the original reference through queued removal and ID recycling. The
-      // final physics pose belongs to this body, never to its next ID occupant.
-      const original = sac.body;
-      if (Number.isFinite(original?.pos?.x) && Number.isFinite(original?.pos?.z)) {
-        sac.x = original.pos.x;
-        sac.z = original.pos.z;
-      }
-      if (!original || entity !== original || entity.alive === false) {
-        // The burst: a sac does not die quietly — its pool stays where it fell, and the
-        // brood it was feeding answer the Hive node's death through the authored grief
-        // loop (BROOD_CASCADE_EVENTS names this receipt a cascade seam).
-        // Consume before calling out: synchronous listeners cannot burst it twice.
-        hive.sacs.delete(id);
-        this._ids = this._ids.filter(ownedId => ownedId !== id);
-        if (brood) {
-          brood.hivePool(sac.x, sac.z, 6);
-          brood.hiveSacFell(sac.x, sac.z);
-        }
-        this._emit('swarm:hiveSacKilled', { wave: hive.wave, sacId: id });
-        if (this._hive !== hive) return;
-        continue;
-      }
-      // The sac rides its live body — it may have been slung since the berth stamped it.
-      if (entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
-        sac.x = entity.pos.x;
-        sac.z = entity.pos.z;
-      }
-      if (!sac.spent && brood && now >= sac.nextBirthAt) {
-        const born = brood.sacRelease(sac.x, sac.z, HIVE_SAC_BIRTH_N);
-        if (born > 0) {
-          sac.nextBirthAt = now + HIVE_SAC_PERIOD_S;
-          this._emit('swarm:hiveBirth', { wave: hive.wave, sacId: id, count: born });
-          if (this._hive !== hive) return;
-        } else {
-          // The reserve is dry — the sac quiets into ordinary wall meat.
-          sac.spent = true;
-        }
-      }
-      if (brood && now >= sac.nextPoolAt) {
-        brood.hivePool(sac.x, sac.z);
-        sac.nextPoolAt = now + HIVE_POOL_PERIOD_S;
-      }
-    }
-  },
-
-  /** Living geometry dies the room's way: a despawn deadline on every id it grew. */
-  _hiveRelease(reason) {
-    const hive = this._hive;
-    this._hive = null;
-    if (!hive) return;
-    const state = this.state;
-    const stale = new Set([...(hive.sacs || [])].filter(([id, sac]) => state?.entities?.get(id) !== sac.body).map(([id]) => id));
-    this._ids = this._ids.filter(id => !stale.has(id));
-    const ids = (hive.walls || []).concat(hive.sacs ? [...hive.sacs.keys()].filter(id => !stale.has(id)) : []);
-    if (state && state.entities && typeof state.entities.get === 'function') {
-      const now = Number.isFinite(state.simTime) ? state.simTime : 0;
-      for (const id of ids) {
-        const entity = state.entities.get(id);
-        if (!entity || !entity.data) continue;
-        entity.data.swarmHiveReleased = true;
-        entity.data.despawnAt = Math.min(
-          Number.isFinite(entity.data.despawnAt) ? entity.data.despawnAt : Infinity,
-          now + 6,
-        );
-      }
-    }
-    void reason;
-  },
-
   /**
    * The room-law receipt doubles as this voice's seam. The wave opener names the bodies and the
    * objective; it never names the space — so a new phase installs its authored `note` verbatim,
@@ -2972,9 +2587,6 @@ export const swarmArena = {
     const at = Number.isFinite(payload.installedAtSim) ? payload.installedAtSim
       : (Number.isFinite(this.state && this.state.simTime) ? this.state.simTime : 0);
     const sources = [];
-    if (payload.arenaId === CINDER_ARENA_ID && LAW_MACHINERY_CINDER_PHASES.has(phase)) {
-      sources.push({ key: 'sluice', kind: 'sluice', toy: null });
-    }
     const toys = Array.isArray(payload.toySpecs) ? payload.toySpecs : [];
     for (const toy of toys) {
       if (!toy || (toy.kind !== 'shutter' && toy.kind !== 'crusher')) continue;

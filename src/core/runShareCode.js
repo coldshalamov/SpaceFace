@@ -20,6 +20,7 @@ import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SECTORS } from '../data/sectors.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
+import { isRetiredSwarmRoom, SWARM_LADDER_ARENA_ORDER, SWARM_RETIRED_RULESET } from '../data/swarmLadder.js';
 import { SWARM_STAKE_BY_ID } from '../data/swarmStakes.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { SURVIVAL_MUTATOR_BY_ID } from '../data/survivalMutators.js';
@@ -273,7 +274,7 @@ export function decodeShareBlock(text, expectedPrefix = null) {
  *
  *   v  codec version (1)
  *   s  seed (uint32, 1..0xffffffff)
- *   r  ruleset ('swarm', 'scored', …)
+ *   r  ruleset ('swarm', 'block', …; the folded Gauntlet's 'scored' is refused, see below)
  *   a  arenaId
  *   k  starterId  — the door's starter package; resolves hull + loadout
  *   h  hullId     — kept alongside k so a build that retired the package can still reproduce
@@ -346,7 +347,7 @@ function normalizeOrdinarySwarmShare(src) {
   const lesson = src.o ?? src.openingLesson ?? false;
   if (!Number.isInteger(seed) || seed < 1 || seed > 0xffffffff || ruleset !== 'swarm'
     || !HULL_IDS.has(hullId) || starterId !== `hull:${hullId}` || !Object.hasOwn(SWARM_STAKE_BY_ID, stake)
-    || !COMBAT_LAB_ARENAS.some(arena => arena.id === arenaId)
+    || !SWARM_LADDER_ARENA_ORDER.includes(arenaId)
     || !Array.isArray(mutators) || mutators.some(id => typeof id !== 'string' || !Object.hasOwn(SURVIVAL_MUTATOR_BY_ID, id))
     || !Array.isArray(threats) || threats.includes('thin_purse') || normalizeThreatIds(threats).length !== threats.length
     || typeof lesson !== 'boolean' || (lesson && mutators.length > 0)
@@ -360,9 +361,28 @@ function normalizeOrdinarySwarmShare(src) {
     ...(buildName ? { buildName } : {}) };
 }
 
-/** Normalize a loose spec into the canonical share payload. Null when no usable seed. */
+/**
+ * A code written before the Swarm rooms cut (ruling 12-08) names a room or ruleset that no longer
+ * launches. Replaying it anywhere else would be a different run under the same code, so it is
+ * refused by name — never silently re-pointed — and no build writes one again.
+ */
+function retiredShareRefusal(src) {
+  const arenaId = asId(src.a != null ? src.a : src.arenaId);
+  if (isRetiredSwarmRoom(arenaId)) {
+    const row = COMBAT_LAB_ARENAS.find(arena => arena.id === arenaId);
+    const name = row && row.label ? row.label : arenaId;
+    return `This code was flown in ${name}, a room Swarm has closed — the attempt is not comparable.`;
+  }
+  if (asId(src.r != null ? src.r : src.ruleset) === SWARM_RETIRED_RULESET) {
+    return 'This code was flown in the Gauntlet, which folded into Swarm — the attempt is not comparable.';
+  }
+  return null;
+}
+
+/** Normalize a loose spec into the canonical share payload. Null when no usable seed or a retired room. */
 export function normalizeRunShareSpec(input) {
   const src = input && typeof input === 'object' ? input : {};
+  if (retiredShareRefusal(src)) return null;
   if (src.v === ORDINARY_SWARM_SHARE_VERSION) {
     // buildName is exempt from the non-null rule: a corrupt one reads as absent
     // inside normalizeOrdinarySwarmShare and never refuses the whole code.
@@ -450,6 +470,8 @@ export function encodeRunShareCode(spec) {
 export function decodeRunShareCode(code) {
   const res = decodeShareBlock(code, RUN_SHARE_PREFIX);
   if (!res.ok) return { ok: false, error: res.error || 'invalid run code' };
+  const retired = retiredShareRefusal(res.payload);
+  if (retired) return { ok: false, retired: true, error: retired };
   // NXB-020: the codec version IS the ruleset-compatibility id. A code from a different
   // envelope version must fail closed as non-comparable — never silently re-versioned
   // into a run the writer did not mean.

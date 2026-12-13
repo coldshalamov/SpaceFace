@@ -67,7 +67,9 @@ test('the three flagship rooms open at zero stars, in the authored order', () =>
   assert.equal(SWARM_ARENA_STAR_GATES.helios_core, 0);
   assert.equal(SWARM_ARENA_STAR_GATES.lagrange_crucible, 0);
   assert.equal(SWARM_ARENA_STAR_GATES.cryo_drift, 0);
-  assert.ok(SWARM_ARENA_STAR_GATES.cinder_sluice >= 4, 'the later rooms still ask for stars');
+  // fh2-x-swarm-rooms-cut: the law-only rooms and their star gates left the course.
+  assert.deepEqual(SWARM_LADDER_ARENA_ORDER, ['helios_core', 'lagrange_crucible', 'cryo_drift']);
+  assert.equal(SWARM_ARENA_STAR_GATES.cinder_sluice, undefined);
   for (const id of SPACE_IDS) {
     assert.equal(swarmArenaIsUnlocked({ arenas: {} }, id), true, `${id} is open on a fresh profile`);
     assert.equal(swarmArcadeSeedFor(id), SWARM_ARCADE_SEEDS[id], `${id} keeps its authored seed`);

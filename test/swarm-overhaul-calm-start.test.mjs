@@ -39,7 +39,6 @@ import {
 } from '../src/systems/survivalRecords.js';
 import { buildCrucibleRetryRequest, clearCrucibleSetup, CRUCIBLE_ARENA_ID, crucibleSetupFor, requestCrucibleRun } from '../src/ui/crucibleLaunch.js';
 import { installSandboxGameStartedHook } from '../src/ui/sandbox/sandboxSetup.js';
-import { HIVE_ARENA_ID } from '../src/systems/theHiveArena.js';
 import { SHIPS } from '../src/data/ships.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { swarmRosterFor } from '../src/data/swarmMode.js';
@@ -242,7 +241,9 @@ function zeroInput(state) {
   input.autoFire = false;
 }
 
-test('an idle 120s on seed 4242 does not win wave 1 in the Foundry or the Hive', () => {
+// fh2-x-swarm-rooms-cut: the Hive left Swarm; the Cryo Graveyard is the law room checked beside
+// the Foundry.
+test('an idle 120s on seed 4242 does not win wave 1 in the Foundry or the Cryo Graveyard', () => {
   const starter = COMBAT_LAB_STARTER_PACKAGES.find((p) => p.id === 'ricochet_runner');
   const ship = SHIPS.find((row) => row.id === starter.hullId);
   assert.ok(ship && ship.hull > 0, 'ricochet runner has a hull');
@@ -255,7 +256,7 @@ test('an idle 120s on seed 4242 does not win wave 1 in the Foundry or the Hive',
     assert.notEqual(def.combatDoctrineId, 'detonator_run');
   }
 
-  for (const arenaId of [CRUCIBLE_ARENA_ID, HIVE_ARENA_ID]) {
+  for (const arenaId of [CRUCIBLE_ARENA_ID, 'cryo_drift']) {
     resetCrucibleMetaForTests();
     const h = boot();
     armLaunch(h);

@@ -214,12 +214,12 @@ test('a champion boss carries its dressing and its affix mark side by side', () 
   const dressing = createLawArenaDressing();
   const entity = eliteEntity('boss-affix', {
     swarmAffix: 'commander',
-    bossDressing: { kind: 'seam_crusher', law: 'asteroid_mill' },
+    bossDressing: { kind: 'quarry_overseer', law: 'ceres_belt' },
   });
   const mesh = hullMesh();
   drive(dressing, entity, mesh, 5);
   assert.ok(
-    mesh.userData.hull.children.some((c) => c.name === 'seam_crusher_dressing'),
+    mesh.userData.hull.children.some((c) => c.name === 'quarry_overseer_dressing'),
     'the boss dressing still rides',
   );
   assert.ok(markGroup(mesh, 'commander'), 'the affix mark rides beside it');

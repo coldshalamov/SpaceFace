@@ -48,7 +48,8 @@ function boot() {
 function beginSurvival(harness) {
   harness.bus.emit('run:beginRequested', {
     kind: 'survival',
-    ruleset: 'scored',
+    // fh2-x-swarm-rooms-cut: the Gauntlet ('scored') folded into Swarm; runs launch as Swarm.
+    ruleset: 'swarm',
     seed: SEED,
     arenaId: ARENA,
   });

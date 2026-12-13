@@ -12,7 +12,7 @@
 // declines instead of preparing a round the player will not fly.
 
 import { COMBAT_LAB_ARENAS } from './combatLabSetups.js';
-import { swarmArcadeSeedFor } from './swarmLadder.js';
+import { SWARM_LADDER_ARENA_ORDER, swarmArcadeSeedFor, swarmRoomFor } from './swarmLadder.js';
 import { SWARM_QUICK_START } from './swarmQuickStart.js';
 import { normalizeSwarmStake } from './swarmStakes.js';
 import { SWARM_PILOT_LOOKS } from './swarmPilotLooks.js';
@@ -42,11 +42,13 @@ export function rememberedSwarmPilot(pick = readJson(SWARM_DOOR_PICK_KEY)) {
   return SWARM_PILOT_LOOKS.find(look => look.id === pick?.pilotId) || null;
 }
 
-/** The room the door remembers, or null when the pick is absent or no longer a real room. */
-export function rememberedSwarmArenaId() {
-  const pick = readJson(SWARM_DOOR_PICK_KEY);
-  const arenaId = pick && typeof pick.arenaId === 'string' ? pick.arenaId : null;
-  return arenaId && COMBAT_LAB_ARENAS.some((arena) => arena.id === arenaId) ? arenaId : null;
+/**
+ * The room the door remembers, or null when the pick is absent or names no Swarm room. A pick
+ * remembered from a retired law-only room reads as the Foundry, the room that took its place.
+ */
+export function rememberedSwarmArenaId(pick = readJson(SWARM_DOOR_PICK_KEY)) {
+  const arenaId = pick && typeof pick.arenaId === 'string' ? swarmRoomFor(pick.arenaId) : null;
+  return arenaId && SWARM_LADDER_ARENA_ORDER.includes(arenaId) ? arenaId : null;
 }
 
 /** The stake the door last flew, or null before a first stake was chosen. */

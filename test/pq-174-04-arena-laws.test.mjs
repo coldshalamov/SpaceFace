@@ -42,9 +42,8 @@ function printMatrix(matrix) {
 test('library toys still validate after the law rooms stopped sharing Foundry furniture', () => {
   const check = validateArenaModuleLibrary();
   assert.equal(check.ok, true, JSON.stringify(check.issues));
-  // Six law arenas now: the four toy rooms plus the Mill and the Hive (SWARM-07 B4),
-  // whose machinery is ambient/swarm-side rather than authored install.toys.
-  assert.equal(ARENA_MODULE_LIBRARY.length, 6);
+  // fh2-x-swarm-rooms-cut: the two space levels are the law arenas Swarm keeps beside the Foundry.
+  assert.deepEqual(ARENA_MODULE_LIBRARY.map((mod) => mod.id), ['lagrange_crucible', 'cryo_drift']);
 });
 
 test(`seed ${PQ_174_04_SEED}: each live arena's top kit differs from Foundry, and the results card shows it`, () => {
@@ -90,25 +89,19 @@ test(`seed ${PQ_174_04_SEED}: each live arena's top kit differs from Foundry, an
   }
 });
 
-test('the rooms pay different verbs: Foundry banks, Lagrange slings, Cinder rides, Cryo plates, Storm conducts', () => {
+test('the rooms pay different verbs: Foundry banks, Lagrange slings, Cryo plates', () => {
   const foundry = measureArenaYields(FOUNDRY_ARENA_ID, PQ_174_04_SEED);
   const lagrange = measureArenaYields('lagrange_crucible', PQ_174_04_SEED);
-  const cinder = measureArenaYields('cinder_sluice', PQ_174_04_SEED);
   const cryo = measureArenaYields('cryo_drift', PQ_174_04_SEED);
-  const storm = measureArenaYields('storm_lattice', PQ_174_04_SEED);
-  console.log('[pq-174.04 yields]', JSON.stringify({ foundry, lagrange, cinder, cryo, storm }));
+  console.log('[pq-174.04 yields]', JSON.stringify({ foundry, lagrange, cryo }));
 
   assert.ok(foundry.rockBank > lagrange.rockBank, 'Foundry banks must out-yield Lagrange rocks');
-  assert.ok(foundry.rockBank > cinder.rockBank);
   // PQ-133.04 R3: the Foundry room now authors its bank plates from wave one — it is THE bank
   // arena, so its plate yield must beat the law arenas', Cryo's ice plates included.
   assert.ok(foundry.plateBank > 0, 'the Foundry idle room authors bank plates');
   assert.ok(foundry.plateBank > cryo.plateBank, 'Foundry plates out-yield Cryo ice plates');
   assert.ok(lagrange.well > foundry.well, 'Lagrange wells must move marked mass');
   assert.ok(lagrange.sling > foundry.sling);
-  assert.ok(cinder.ride > foundry.ride, 'Cinder current must out-ride Foundry');
-  assert.ok(cinder.machinery > foundry.machinery);
-  assert.ok(storm.conduct > foundry.conduct);
   assert.equal(listArenaToys({ toys: [] }).length, 0);
 
   const banks = debrisLayoutForArena(FOUNDRY_ARENA_ID);
@@ -116,7 +109,6 @@ test('the rooms pay different verbs: Foundry banks, Lagrange slings, Cinder ride
   assert.ok(banks.target > wells.target);
   assert.equal(ARENA_LAWS[FOUNDRY_ARENA_ID].verb, 'bank');
   assert.equal(ARENA_LAWS.lagrange_crucible.verb, 'sling');
-  assert.equal(ARENA_LAWS.cinder_sluice.verb, 'ride');
   assert.equal(ARENA_LAWS.cryo_drift.verb, 'plate');
-  assert.equal(ARENA_LAWS.storm_lattice.verb, 'conduct');
+  assert.equal(ARENA_LAWS.cinder_sluice, undefined, 'the law-only rooms left Swarm');
 });

@@ -1,7 +1,9 @@
-// PQ-133.08 — law-arena authored dressing: the Lagrange Crucible's pylon pair and the Cinder
-// Sluice's shutter/crusher/current mouth are render-owned geometry installed off the arena's own
-// survivalArena:installed/released events, and the wave-10 boss's law role (tidal_engine /
-// chain_tug) is stamped onto the shared dreadnought hull at materialization.
+// PQ-133.08 — law-arena authored dressing: the Lagrange Crucible's pylon pair, shutter, crusher
+// and current mouths (and the Foundry's powered-conveyor mouth) are render-owned geometry
+// installed off the arena's own survivalArena:installed/released events, and the wave-10 boss's
+// law role (tidal_engine) is stamped onto the shared dreadnought hull at materialization.
+// fh2-x-swarm-rooms-cut: Cinder Sluice and the Asteroid Mill left Swarm, so their room and boss
+// dressing left this test with them.
 //
 // These tests prove: the event payloads carry the finalized geometry; the render tracker builds
 // real meshes scoped to the law arenas only; machinery animates on the authored clocks; the boss
@@ -14,18 +16,16 @@ import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import { MILL_ARENA_ID } from '../src/systems/asteroidMillArena.js';
-import {
-  CINDER_ARENA_ID,
-  CINDER_BOSS_ROLE,
-} from '../src/systems/cinderSluiceArena.js';
+import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
+import { POWERED_CONVEYOR_RULESET } from '../src/data/survivalMutators.js';
 import {
   LAGRANGE_ARENA_ID,
   LAGRANGE_BOSS_ROLE,
 } from '../src/systems/lagrangeCrucible.js';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
 import { mines } from '../src/systems/mines.js';
-import { survivalArena } from '../src/systems/survivalArena.js';
+import { LAW_ARENA_IDS, survivalArena } from '../src/systems/survivalArena.js';
+import { SWARM_LADDER_ARENA_ORDER } from '../src/data/swarmLadder.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { lawArenaBossDressing, materializeWaveBatch } from '../src/systems/waveMaterialization.js';
 
@@ -158,17 +158,6 @@ test('survivalArena:installed carries the finalized geometry the dressing render
   assert.ok(p.toySpecs.filter((toy) => toy.kind === 'current').length === 2, 'two current toys');
 });
 
-test('cinder install exposes cone + shutter + crusher + current specs', () => {
-  const h = boot();
-  installRun(h, { arenaId: CINDER_ARENA_ID, wave: 3 });
-  emitPlanned(h, { arenaId: CINDER_ARENA_ID, wave: 3 });
-  const p = named(h.emitted, 'survivalArena:installed')[0].payload;
-  assert.equal(p.arenaId, CINDER_ARENA_ID);
-  assert.ok(p.fieldSpecs.some((f) => f.kind === 'cone'));
-  assert.ok(p.toySpecs.some((t) => t.kind === 'crusher' && t.anvil && t.cycle), 'crusher spec');
-  assert.ok(p.toySpecs.some((t) => t.kind === 'current' && t.center && t.dir), 'current spec');
-});
-
 test('survivalArena:released carries the arenaId for scoped teardown', () => {
   const h = boot();
   installRun(h, { arenaId: LAGRANGE_ARENA_ID, wave: 3 });
@@ -180,69 +169,6 @@ test('survivalArena:released carries the arenaId for scoped teardown', () => {
 });
 
 // ---- room dressing tracker ----
-
-test('scored Asteroid Mill dresses both registered grind cones and releases their room', () => {
-  const h = boot();
-  const dressing = createLawArenaDressing();
-  const scene = new THREE.Scene();
-  const origin = { x: -10888, z: 9092 };
-  h.bus.on('survivalArena:installed', (p) => dressing.handleInstall(p, scene, origin));
-  h.bus.on('survivalArena:released', () => dressing.handleReleased());
-
-  installRun(h, { arenaId: MILL_ARENA_ID, wave: 1 });
-  emitPlanned(h, { arenaId: MILL_ARENA_ID, wave: 1 });
-  const { payload } = named(h.emitted, 'survivalArena:installed')[0];
-  const cones = payload.fieldSpecs.filter((field) => field.kind === 'cone');
-  assert.equal(cones.length, 2);
-  assert.ok(cones.every((field) => h.fakeFields.hasExternal(field.id)));
-
-  const room = dressing.peekRoom();
-  assert.ok(room?.root.parent === scene, 'the active Mill has room machinery');
-  assert.equal(room.parts.length, cones.length);
-  for (const [i, cone] of cones.entries()) {
-    const mouth = room.parts[i].root;
-    assert.equal(mouth.name, 'mill_grind_mouth');
-    assert.equal(mouth.position.x, cone.center.x);
-    assert.equal(mouth.position.z, cone.center.z);
-    const drawn = mouth.getWorldPosition(new THREE.Vector3());
-    assert.ok(Math.abs(drawn.x - (cone.center.x - origin.x)) < 1e-8);
-    assert.ok(Math.abs(drawn.z - (cone.center.z - origin.z)) < 1e-8);
-    assert.equal(mouth.rotation.y, -Math.atan2(cone.dir.z, cone.dir.x));
-    const wheels = mouth.children.filter((child) => child.name === 'mill_grind_wheel');
-    assert.equal(wheels.length, 2);
-    assert.ok(wheels.every((wheel) => wheel.getObjectByName('mill_grind_teeth')?.isMesh));
-  }
-
-  const mouth = room.parts[0].root;
-  const rebased = { x: origin.x + 128, z: origin.z - 64 };
-  dressing.updateRoom(1, 0, {}, rebased);
-  const drawn = mouth.getWorldPosition(new THREE.Vector3());
-  assert.ok(Math.abs(drawn.x - (cones[0].center.x - rebased.x)) < 1e-8);
-  assert.ok(Math.abs(drawn.z - (cones[0].center.z - rebased.z)) < 1e-8);
-  const [leftWheel, rightWheel] = mouth.children.filter((child) => child.name === 'mill_grind_wheel');
-  dressing.updateRoom(1, 1, {});
-  assert.ok(leftWheel.rotation.y > 0 && rightWheel.rotation.y < 0);
-  const fullTurn = leftWheel.rotation.y;
-  dressing.updateRoom(2, 1, { reducedMotion: true, reducedFlash: true });
-  assert.ok(leftWheel.rotation.y > fullTurn && leftWheel.rotation.y < fullTurn * 1.5);
-  assert.equal(mouth.getObjectByName('mill_grind_throat').material.emissiveIntensity, 0.8);
-
-  h.bus.emit('run:waveCleared', { wave: 1 });
-  assert.equal(dressing.peekRoom(), null);
-  assert.equal(room.root.parent, null);
-});
-
-test('Asteroid Mill furnace dresses its grind flank and the repulsor separately', () => {
-  const h = boot();
-  installRun(h, { arenaId: MILL_ARENA_ID, wave: 5 });
-  emitPlanned(h, { arenaId: MILL_ARENA_ID, wave: 5 });
-  const { payload } = named(h.emitted, 'survivalArena:installed')[0];
-  const dressing = createLawArenaDressing();
-  dressing.handleInstall(payload, new THREE.Scene());
-  assert.deepEqual(dressing.peekRoom()?.parts.map((part) => part.root.name),
-    ['mill_grind_mouth', 'law_pylon']);
-  dressing.handleReleased();
-});
 
 function lagrangePayload() {
   return {
@@ -260,21 +186,33 @@ function lagrangePayload() {
   };
 }
 
-function cinderPayload() {
+function crusherPayload() {
   return {
-    arenaId: CINDER_ARENA_ID,
+    arenaId: LAGRANGE_ARENA_ID,
     installedAtSim: 10,
-    fieldSpecs: [
-      { kind: 'cone', center: { x: -200, z: 0 }, dir: { x: 1, z: 0 }, radius: 620, strength: 150 },
-    ],
+    fieldSpecs: [],
     toySpecs: [
-      { id: 'sluice_current', kind: 'current', center: { x: -200, z: 0 }, dir: { x: 1, z: 0 } },
-      { id: 'lane_shutter', kind: 'shutter', a: { x: -40, z: -40 }, b: { x: -40, z: 40 } },
       {
         id: 'mouth_crusher', kind: 'crusher',
         pos: { x: 90, z: 0 }, anvil: { x: 122, z: 0 }, dir: { x: 1, z: 0 },
         cycle: { warningS: 2, surgeS: 3.5, calmS: 6.5 },
       },
+    ],
+  };
+}
+
+/** The Foundry's powered-conveyor trial: the bank room plus one powered current mouth. */
+function conveyorPayload() {
+  return {
+    arenaId: 'helios_core',
+    lawId: POWERED_CONVEYOR_RULESET,
+    installedAtSim: 10,
+    fieldSpecs: [
+      { kind: 'cone', center: { x: -200, z: 0 }, dir: { x: 1, z: 0 }, radius: 620, strength: 150 },
+    ],
+    toySpecs: [
+      { id: 'powered_conveyor', kind: 'current', poweredCycle: true, center: { x: -200, z: 0 }, dir: { x: 1, z: 0 } },
+      { id: 'bank_plate', kind: 'plate', pos: { x: 40, z: 0 } },
     ],
   };
 }
@@ -299,18 +237,19 @@ test('lagrange install builds pylons on both wells, a shutter bar, and two curre
   }
 });
 
-test('cinder install dedupes the cone anchor onto its mouth and builds the crusher', () => {
+test('the powered conveyor dedupes the cone anchor onto its mouth; the Foundry solids stay live bodies', () => {
   const dressing = createLawArenaDressing();
   const scene = new THREE.Scene();
-  const count = dressing.handleInstall(cinderPayload(), scene);
+  dressing.handleInstall(conveyorPayload(), scene);
   const room = dressing.peekRoom();
   assert.ok(room);
-  // The cone sits exactly on the sluice_current mouth — one anchor, not two.
+  // The cone sits exactly on the powered_conveyor mouth — one anchor, not two.
   assert.equal(room.parts.filter((p) => p.root.name === 'law_pylon').length, 0);
   assert.equal(room.parts.filter((p) => p.root.name === 'law_current_mouth').length, 1);
-  assert.equal(room.parts.filter((p) => p.root.name === 'law_crusher').length, 1);
-  assert.equal(room.parts.filter((p) => p.root.name === 'law_shutter').length, 1);
-  assert.equal(count, 3);
+  assert.equal(room.parts.length, 1, 'the bank plate renders from its live body, not the dressing');
+  dressing.handleReleased();
+  dressing.handleInstall({ ...conveyorPayload(), arenaId: CINDER_ARENA_ID, lawId: null }, scene);
+  assert.equal(dressing.peekRoom(), null, 'Cinder Sluice left Swarm; its room grows no dressing');
 });
 
 test('room machinery animates on the authored clocks, scoped to law arenas', () => {
@@ -339,7 +278,7 @@ test('room machinery animates on the authored clocks, scoped to law arenas', () 
 test('crusher jaw travels pos→anvil only during the authored surge window', () => {
   const dressing = createLawArenaDressing();
   const scene = new THREE.Scene();
-  dressing.handleInstall(cinderPayload(), scene);
+  dressing.handleInstall(crusherPayload(), scene);
   const room = dressing.peekRoom();
   const crusher = room.parts.find((p) => p.root.name === 'law_crusher');
   const jaw = crusher.root.children.find((c) => c.name === 'law_crusher_jaw');
@@ -371,8 +310,8 @@ test('a non-law arena installs no room dressing; duplicate installs replace clea
 test('lawArenaBossDressing resolves only on hull+role+law arena', () => {
   assert.equal(
     lawArenaBossDressing(LAGRANGE_ARENA_ID, 'dreadnought_boss', 'elite').kind, 'tidal_engine');
-  assert.equal(
-    lawArenaBossDressing(CINDER_ARENA_ID, 'dreadnought_boss', 'elite').kind, 'chain_tug');
+  assert.equal(lawArenaBossDressing(CINDER_ARENA_ID, 'dreadnought_boss', 'elite'), null,
+    'Cinder Sluice left Swarm with its Chain Tug');
   assert.equal(lawArenaBossDressing('helios_core', 'dreadnought_boss', 'elite'), null);
   assert.equal(lawArenaBossDressing(LAGRANGE_ARENA_ID, 'wasp_swarmer', 'elite'), null);
   assert.equal(lawArenaBossDressing(LAGRANGE_ARENA_ID, 'dreadnought_boss', 'mass'), null);
@@ -399,17 +338,17 @@ test('materializeWaveBatch stamps bossDressing on the wave-10 package only', () 
   assert.equal(wasp.data.bossDressing, undefined, 'chaff never wears the dressing');
 });
 
-test('chain_tug dressing carries winch drums and releases on kill', () => {
+test('quarry_overseer dressing carries cutter drums and releases on kill', () => {
   const dressing = createLawArenaDressing();
   const entity = {
     id: 'boss-10', type: 'ship', alive: true, radius: 60,
-    data: { bossDressing: { kind: 'chain_tug' } },
+    data: { bossDressing: { kind: 'quarry_overseer' } },
   };
   const mesh = bossMesh();
   dressing.updateBossDressing(entity, mesh, 0, 1 / 60, {});
-  const group = mesh.userData.hull.children.find((c) => c.name === 'chain_tug_dressing');
+  const group = mesh.userData.hull.children.find((c) => c.name === 'quarry_overseer_dressing');
   assert.ok(group);
-  assert.equal(group.children.filter((c) => c.name === 'chain_winch_drum').length, 2);
+  assert.equal(group.children.filter((c) => c.name === 'quarry_cutter_drum').length, 2);
   for (let i = 1; i <= 90; i++) dressing.updateBossDressing(entity, mesh, i / 60, 1 / 60, {});
   entity.alive = false;
   dressing.updateBossDressing(entity, mesh, 2, 1 / 60, {});
@@ -417,7 +356,7 @@ test('chain_tug dressing carries winch drums and releases on kill', () => {
   assert.equal(rec.phase, 'release');
   for (let i = 0; i < 10; i++) dressing.updateBossDressing(entity, mesh, 2.2 + i * 0.1, 0.1, {});
   assert.equal(rec.phase, 'done');
-  assert.equal(mesh.userData.hull.children.find((c) => c.name === 'chain_tug_dressing'), undefined,
+  assert.equal(mesh.userData.hull.children.find((c) => c.name === 'quarry_overseer_dressing'), undefined,
     'dressing detached after release');
 });
 
@@ -430,11 +369,29 @@ test('a plain dreadnought in a law arena never grows dressing; prune drops dead 
 
   const boss = {
     id: 'b2', type: 'ship', alive: true, radius: 60,
-    data: { bossDressing: { kind: 'chain_tug' } },
+    data: { bossDressing: { kind: 'quarry_overseer' } },
   };
   dressing.updateBossDressing(boss, mesh, 0, 1 / 60, {});
   assert.ok(dressing.peekBoss('b2'));
   dressing.prune(new Set(['other']));
   assert.equal(dressing.peekBoss('b2'), null);
   assert.equal(mesh.userData.hull.children.length, 0);
+});
+
+// BUG-SWEEP-1 (moved here from the retired Hive dressing test): every law room Swarm can launch
+// dresses a room for its law field. fh2-x-swarm-rooms-cut: the law-only rooms left Swarm, so the
+// launchable law rooms are the two space levels.
+test('every law arena Swarm can launch gets its room dressed', () => {
+  const launchable = SWARM_LADDER_ARENA_ORDER.filter((id) => LAW_ARENA_IDS.includes(id));
+  assert.deepEqual([...launchable].sort(), ['cryo_drift', LAGRANGE_ARENA_ID].sort());
+  const dressing = createLawArenaDressing();
+  const scene = new THREE.Scene();
+  const spec = { kind: 'well', center: { x: 0, z: 0 }, radius: 500, strength: 100 };
+  for (const arenaId of launchable) {
+    dressing.handleReleased();
+    const count = dressing.handleInstall(
+      { arenaId, installedAtSim: 0, fieldSpecs: [spec], toySpecs: [] }, scene);
+    assert.ok(dressing.peekRoom(), `${arenaId} installs a dressing room`);
+    assert.ok(count >= 1, `${arenaId} dresses its law field`);
+  }
 });

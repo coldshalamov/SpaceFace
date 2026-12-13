@@ -84,27 +84,47 @@ export const SWARM_ARCADE_SEEDS = Object.freeze({
   helios_core: 73311,
   lagrange_crucible: 73312,
   cryo_drift: 73314,
-  cinder_sluice: 73313,
-  storm_lattice: 73315,
-  asteroid_mill: 73316,
-  the_hive: 73317,
 });
 
-/** The star-unlock order — Foundry first, the Hive last (§6.3 + SWARM-07 B4). */
+/** The course's rooms in door order: the Foundry, then the two authored space levels. */
 export const SWARM_LADDER_ARENA_ORDER = Object.freeze(
   Object.keys(SWARM_ARCADE_SEEDS),
 );
 
-/** Cumulative ladder stars required before the arena's Play opens. Foundry is always open. */
+/** Cumulative ladder stars required before the arena's Play opens. Every physical room is open. */
 export const SWARM_ARENA_STAR_GATES = Object.freeze({
   helios_core: 0,
   lagrange_crucible: 0,
   cryo_drift: 0,
-  cinder_sluice: 4,
-  storm_lattice: 6,
-  asteroid_mill: 8,
-  the_hive: 10,
 });
+
+/**
+ * THE RETIRED ROOMS (ruling 12-08: Swarm keeps its three physical rooms). The four law-only rooms
+ * and the folded Gauntlet ruleset ('scored') no longer launch, but old profiles, resume slots,
+ * remembered door picks and share codes still name them. This table is the one place an old id is
+ * read: a retired room folds onto the Foundry (the door's own default room) and 'scored' folds onto
+ * Swarm. Stars banked in a retired room stay on the profile and on the player's star total.
+ */
+export const SWARM_RETIRED_ROOMS = Object.freeze(['cinder_sluice', 'storm_lattice', 'asteroid_mill', 'the_hive']);
+export const SWARM_RETIRED_ROOM_FALLBACK = 'helios_core';
+export const SWARM_RETIRED_RULESET = 'scored';
+
+export function isRetiredSwarmRoom(arenaId) {
+  return typeof arenaId === 'string' && SWARM_RETIRED_ROOMS.includes(arenaId);
+}
+
+/** The room the current course plays for a stored room id: a retired room reads as the Foundry. */
+export function swarmRoomFor(arenaId) {
+  return isRetiredSwarmRoom(arenaId) ? SWARM_RETIRED_ROOM_FALLBACK : arenaId;
+}
+
+/** The ruleset the current course plays for a stored ruleset id: the old Gauntlet reads as Swarm. */
+export function swarmRulesetFor(ruleset) {
+  return ruleset === SWARM_RETIRED_RULESET ? 'swarm' : ruleset;
+}
+
+/** Every arena whose banked stars count toward the total: the live rooms, then the retired ones. */
+const SWARM_STAR_ARENAS = Object.freeze([...SWARM_LADDER_ARENA_ORDER, ...SWARM_RETIRED_ROOMS]);
 
 /** The arena's authored ladder seed, or null for a room with no ladder. */
 export function swarmArcadeSeedFor(arenaId) {
@@ -112,12 +132,12 @@ export function swarmArcadeSeedFor(arenaId) {
   return Number.isInteger(seed) ? seed : null;
 }
 
-/** Total stars the profile has banked across every ladder arena. */
+/** Total stars the profile has banked across every ladder arena, retired rooms included. */
 export function swarmLadderStarTotal(ladder) {
   const arenas = ladder && typeof ladder === 'object' ? ladder.arenas : null;
   if (!arenas || typeof arenas !== 'object' || Array.isArray(arenas)) return 0;
   let total = 0;
-  for (const arenaId of SWARM_LADDER_ARENA_ORDER) {
+  for (const arenaId of SWARM_STAR_ARENAS) {
     if (!Object.prototype.hasOwnProperty.call(arenas, arenaId)) continue;
     const rec = arenas[arenaId];
     const zones = rec && rec.zones;

@@ -4,10 +4,10 @@
 // change an actual shot, trajectory, kill or escape through the shared physics/field kernel:
 //   shutter -> a crossing shot dies, a parallel shot passes
 //   plate   -> a shot into the plate reflects off it, a shot outside reach does not
-//   crusher -> a resting body under surge reaches the crumple speed, calm leaves it still
 //   current -> a resting body in the cone is carried along dir, a body outside is not
-//   relay   -> the installed relay conducts along the storm graph, a non-conductive one does not
 // Every positive assertion has a paired failing-closed control, so a no-op toy cannot pass.
+// fh2-x-swarm-rooms-cut: Cinder Sluice's press and Storm Lattice's relays left Swarm with their
+// rooms; the two space levels are the toy rooms Swarm keeps (the Foundry press has its own tests).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -23,22 +23,13 @@ import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
 import {
   ARENA_TOY_HAZARDS,
   ARENA_TOY_MIN,
-  CRUSHER_CYCLE,
   bankShotOffPlate,
   listArenaToys,
   validateArenaToys,
 } from '../src/data/arenaModuleLibrary.js';
 import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
-import { CINDER_ARENA_ID } from '../src/systems/cinderSluiceArena.js';
 import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
 import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
-import {
-  STORM_ARENA_ID,
-  buildConductivityGraph,
-  conductAlongGraph,
-  createStormLineage,
-  stormGraphNodes,
-} from '../src/systems/stormLatticeArena.js';
 import {
   dominantGate,
   planArenaInstall,
@@ -48,7 +39,7 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 
 const SEED = 17501;
-const ARENAS = [LAGRANGE_ARENA_ID, CINDER_ARENA_ID, CRYO_ARENA_ID, STORM_ARENA_ID];
+const ARENAS = [LAGRANGE_ARENA_ID, CRYO_ARENA_ID];
 const ANCHOR = { x: 400, z: -120 };
 const DT = 1 / 60;
 
@@ -194,12 +185,12 @@ test('seed 17501: each arena installs its valid toys within the two-slot field b
   // fixtures the Massline can drag, anchored pockets that ride their bodies.
   assert.deepEqual(
     Array.from(kinds).sort(),
-    ['crusher', 'current', 'prop', 'relay', 'shutter'],
+    ['current', 'prop', 'shutter'],
   );
 });
 
 test('shutter: the installed bar cuts a crossing shot and lets a parallel shot pass', () => {
-  for (const arenaId of [LAGRANGE_ARENA_ID, CINDER_ARENA_ID, STORM_ARENA_ID]) {
+  for (const arenaId of [LAGRANGE_ARENA_ID]) {
     const h = boot(arenaId);
     const shutter = h.toys.find((toy) => toy.kind === 'shutter');
     assert.ok(shutter, `${arenaId} shutter`);
@@ -292,32 +283,6 @@ test('plate: bank acceptance is the kernel receipt path — no_spec for plain sh
   assert.equal(farGeometry.reason, 'miss');
 
   h.system.destroy();
-});
-
-test('crusher: surge slams a resting body past the crumple speed and calm leaves it still', () => {
-  const h = boot(CINDER_ARENA_ID);
-  const crusher = h.toys.find((toy) => toy.kind === 'crusher');
-  assert.ok(crusher, 'cinder crusher');
-  const mouth = add(crusher.pos, scale(norm(crusher.dir), 4));
-
-  const surgeBody = h.spawn({ type: 'ship', pos: { ...mouth }, vel: { x: 0, z: 0 }, mass: 16, radius: 6 });
-  h.state.simTime = CRUSHER_CYCLE.warningS + 0.2;
-  h.tick(210, false);
-  const surgeSpeed = speedOf(surgeBody);
-  assert.ok(
-    surgeSpeed >= TERRAIN_CRUMPLE_LAW.threshold,
-    `surge must reach the crumple speed ${TERRAIN_CRUMPLE_LAW.threshold}, got ${surgeSpeed}`,
-  );
-  h.system.destroy();
-
-  const calm = boot(CINDER_ARENA_ID);
-  const calmCrusher = calm.toys.find((toy) => toy.kind === 'crusher');
-  const calmMouth = add(calmCrusher.pos, scale(norm(calmCrusher.dir), 4));
-  const calmBody = calm.spawn({ type: 'ship', pos: { ...calmMouth }, vel: { x: 0, z: 0 }, mass: 16, radius: 6 });
-  calm.state.simTime = CRUSHER_CYCLE.warningS + CRUSHER_CYCLE.surgeS + 0.2;
-  calm.tick(120, false);
-  assert.equal(speedOf(calmBody), 0, 'calm must not move the body');
-  calm.system.destroy();
 });
 
 test('Lagrange throat pulls inward through native commands and credits a thrown hull after a quarter-second dwell', t => {
@@ -437,25 +402,5 @@ test('current: the installed cone carries a resting body along dir and ignores a
   const outsiderAlong = dot(outsider.vel, dir);
   assert.ok(carriedAlong > 5, `carried body must gain speed down the cone, got ${carriedAlong}`);
   assert.ok(Math.abs(outsiderAlong) < 1e-6, `outsider must not be carried, got ${outsiderAlong}`);
-  h.system.destroy();
-});
-
-test('relay: the installed relay conducts along the storm graph; a non-conductive one does not', () => {
-  const h = boot(STORM_ARENA_ID);
-  const relayIds = h.toys.filter((toy) => toy.kind === 'relay').map((toy) => toy.id);
-  assert.equal(relayIds.length, 2, 'storm relays');
-
-  const nodes = stormGraphNodes(ANCHOR, 0);
-  assert.ok(nodes.some((node) => node.id === relayIds[0]), 'relay is a graph node');
-
-  const graph = buildConductivityGraph(nodes, { at: ANCHOR });
-  const walk = conductAlongGraph(graph, relayIds[0], createStormLineage({ lineageProcBudget: 16, tick: 0 }));
-  assert.ok(walk.hops.length >= 1, 'installed relay must conduct at least one hop');
-
-  const deadNodes = nodes.map((node) => (node.kind === 'relay' ? { ...node, conductive: false } : node));
-  const deadGraph = buildConductivityGraph(deadNodes, { at: ANCHOR });
-  const deadWalk = conductAlongGraph(deadGraph, relayIds[0], createStormLineage({ lineageProcBudget: 16, tick: 0 }));
-  assert.equal(deadWalk.hops.length, 0, 'a non-conductive relay cannot conduct');
-
   h.system.destroy();
 });

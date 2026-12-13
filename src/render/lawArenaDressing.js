@@ -1,14 +1,14 @@
 // SpaceFace — law-arena machinery + boss dressing (PQ-133.08).
 //
-// Lagrange Crucible and Cinder Sluice are law arenas (src/systems/lagrangeCrucible.js /
-// cinderSluiceArena.js): the room IS the mechanic, and until now its machinery existed only as
+// Lagrange Crucible and Cryo Drift are law arenas (src/systems/lagrangeCrucible.js /
+// cryoDriftArena.js): the room IS the mechanic, and until now its machinery existed only as
 // force specs — two wells on invisible pylons, a cone current with no mouth, a shutter line with
 // no bar, a crusher with no jaw. This module is the presentation owner for both halves of that
 // debt, per docs/visual-assets/VFX_TECHNIQUE_STANDARD.md — real geometry on the field, never a
 // camera-facing card:
 //
 //   ROOM — driven by the `survivalArena:installed`/`released` pair (survivalArena.js). Field
-//   anchors get pylon machines or the Mill's toothed grind mouths at their centres; toy specs get shutter bars
+//   anchors get pylon machines at their centres; toy specs get shutter bars
 //   across a→b, a crusher press working pos→anvil on the authored warning/surge/calm clock, and
 //   a current mouth aimed down the cone. All clocks run off elapsed sim time through the same
 //   pure helpers the sim uses (shutterPhase / crusherPhase / stepCinderMachinery), so the metal
@@ -16,10 +16,8 @@
 //
 //   BOSS — the wave-10 boss of a law arena is a ROLE over the shared dreadnought hull
 //   (`bossRole` in the arena module); materializeWaveBatch stamps data.bossDressing with the
-//   role id. Tidal Engine and Manifold Warden use their own Forge bodies. Chain Tug gets
-//   the aft winch array; Grid Tyrant a relay-drone
-//   ring; the Asteroid Mill's seam_crusher wears the opposed grind wheels and their ore train;
-//   the Hive's queen_warden carries the brood clutch and its attendant ring. Same lifecycle
+//   role id. Tidal Engine and Manifold Warden use their own Forge bodies; the Quarry Overseer and
+//   the Exchange Enforcer dress the side rooms' champions. Same lifecycle
 //   contract as forgeRegentCrown.js: lazy bind under mesh.userData.hull, build-in, idle
 //   motion, kill release, mesh rebind, prune, done latch.
 //
@@ -40,42 +38,29 @@ import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { recordMountedRootForUnreadyScan } from './pipelineReadiness.js';
 import { CRUSHER_CYCLE, crusherPhase, SHUTTER_CYCLE, shutterPhase } from '../data/arenaModuleLibrary.js';
-import { CINDER_ARENA_ID, stepCinderMachinery } from '../systems/cinderSluiceArena.js';
+// The powered conveyor trial's mouth runs on the sluice machinery clock.
+import { stepCinderMachinery } from '../systems/cinderSluiceArena.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { HOSTILE_TRIM } from '../data/palettes.js';
 import { LAGRANGE_ARENA_ID } from '../systems/lagrangeCrucible.js';
 import { CRYO_ARENA_ID } from '../systems/cryoDriftArena.js';
-import { MILL_ARENA_ID, MILL_GRIND_STRENGTH } from '../systems/asteroidMillArena.js';
-import { HIVE_ARENA_ID } from '../systems/theHiveArena.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
-import {
-  STORM_ARENA_ID,
-  STORM_CONDUCT_RANGE,
-  STORM_RELAY_COUNT,
-  STORM_RELAY_ORBIT,
-  STORM_RELAY_PERIOD,
-  buildConductivityGraph,
-} from '../systems/stormLatticeArena.js';
 import { WORKS_FURNACE_HEAT } from './industrialMaterialFamilies.js';
 import { addHazardBand, addWorkLamp, arenaMaterials, machinedBoxGeometry } from './arenaFinish.js';
 import { freezeStaticChildMatrices } from './staticChildMatrices.js';
 
-const LAW_ARENA_IDS = new Set([LAGRANGE_ARENA_ID, CINDER_ARENA_ID, CRYO_ARENA_ID, STORM_ARENA_ID, MILL_ARENA_ID, HIVE_ARENA_ID]);
-const BOSS_DRESSING_KINDS = new Set([
-  'chain_tug', 'grid_tyrant', 'seam_crusher', 'queen_warden',
-  'quarry_overseer', 'exchange_enforcer',
-]);
+// The two space levels Swarm keeps beside the Foundry (ruling 12-08 retired the law-only rooms).
+const LAW_ARENA_IDS = new Set([LAGRANGE_ARENA_ID, CRYO_ARENA_ID]);
+const BOSS_DRESSING_KINDS = new Set(['quarry_overseer', 'exchange_enforcer']);
 const ARENA_CHAMPION_DRESSING = Object.freeze({
   ceres_belt: 'quarry_overseer',
   tethys_hub: 'exchange_enforcer',
 });
 
 // Cold polarity for pull machinery (wells, tide vanes); furnace ember for push/heat (repulsor,
-// sluice throat, crusher faces). Two hues keep the room readable: cyan drags, orange shoves.
-// The brood green is the Hive's own authored hue (broodPresentation.js marker rings).
+// current throat, crusher faces). Two hues keep the room readable: cyan drags, orange shoves.
 const TIDE_HEX = 0x59d8e8;
 const AMBER_HEX = 0xffb347;
-const BROOD_HEX = 0x6cff9a;
 
 // --- choreography (seconds / rad·s⁻¹) ---
 const PYLON_SPIN = 0.22;
@@ -84,23 +69,13 @@ const SHUTTER_SWEEP_PERIOD_S = 6.5;   // matches the authored calm half of the s
 const JAW_SLAM_FRAC = 0.22;           // first 22% of surge carries the stroke; the rest is hold
 const MOUTH_ROLLER_RATE = 2.4;
 const MOUTH_ROLLER_RATE_REDUCED = 0.5;
-const WINCH_RATE = 0.45;
-const WINCH_RATE_REDUCED = 0.12;
-const ORBIT_RATE = 0.4;           // grid_tyrant drone ring
-const RELAY_SPARK_RATE = 5.0;     // storm relay beam flicker cadence
-const GRIND_RATE = 0.55;          // normal turn for room grinders and seam_crusher wheels
+const GRIND_RATE = 0.55;          // normal turn for the quarry overseer's wheels
 const GRIND_RATE_REDUCED = 0.14;
-const BROOD_ORBIT_RATE = 0.4;     // queen_warden attendant ring
-const BROOD_ORBIT_RATE_REDUCED = 0.1;
-const HIVE_BREATH_RATE = 0.7;     // one hive-heart inhale per wall-growth cadence (~9 s)
-const HIVE_SEETHE_RATE = 5.5;     // the hot fields cannot sit still
-const SAC_PULSE_RATE = 1.6;       // queen_warden sac bellows cadence (rad·s⁻¹ of the seethe)
 const BUILD_S = 0.9;
 const RELEASE_S = 0.55;
 const RELEASE_FLING_WU = 26;
 
 let _shared = null;
-let _millGrindTeeth = null;
 let _crusherJaw = null;
 
 // The authored nodes stay in simulation-world coordinates. Move their shared root into
@@ -147,22 +122,6 @@ function buildRadialFinGeometry(boxGeo) {
   return merged;
 }
 
-function buildVeinRootGeometry(boxGeo) {
-  // Six splayed organic chitinous root veins radiating outward in XY (zero closed ring).
-  const pieces = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + (i % 2) * 0.16;
-    const len = i % 2 === 0 ? 0.68 : 0.52;
-    const root = boxGeo.clone().scale(len, 0.11, 0.08).translate(0.56 + len * 0.42, 0, 0).rotateZ(a);
-    const fork = boxGeo.clone().scale(0.28, 0.07, 0.06).translate(0.92, 0.10, 0).rotateZ(a + 0.22);
-    pieces.push(root, fork);
-  }
-  const merged = mergeCompatibleGeometries(pieces);
-  for (const p of pieces) p.dispose();
-  merged.name = 'sf-law-vein-roots';
-  return merged;
-}
-
 function buildCurbPadGeometry(boxGeo) {
   // Eight discrete perimeter armored curb bumpers with open gaps (never a closed ring).
   const pieces = [];
@@ -185,7 +144,6 @@ function sharedAssets() {
   const boxGeo = machinedBoxGeometry();
   const cylGeo = new THREE.CylinderGeometry(1, 1, 1, 20);
   const radialFinGeo = buildRadialFinGeometry(boxGeo);
-  const veinRootGeo = buildVeinRootGeometry(boxGeo);
   const curbPadGeo = buildCurbPadGeometry(boxGeo);
   const finish = arenaMaterials();
   const darkMat = finish.dark;
@@ -194,19 +152,11 @@ function sharedAssets() {
   const paintMat = finish.paint;
   const hazardMat = finish.hazard;
   const lampMat = finish.lamp;
-  const chitinMat = new THREE.MeshStandardMaterial({
-    color: 0x1e2618,
-    metalness: 0.22,
-    roughness: 0.78,
-  });
   const emberMat = new THREE.MeshStandardMaterial({
     color: 0x1d1008,
     emissive: new THREE.Color(WORKS_FURNACE_HEAT.emberHex),
     emissiveIntensity: WORKS_FURNACE_HEAT.darkIntensity,
     metalness: 0.4, roughness: 0.5,
-  });
-  const vaneMat = new THREE.MeshStandardMaterial({
-    color: 0x485766, metalness: 0.62, roughness: 0.64,
   });
   const tideMat = new THREE.MeshStandardMaterial({
     color: 0x0a1418,
@@ -220,22 +170,16 @@ function sharedAssets() {
     emissiveIntensity: 0.08,
     metalness: 0.4, roughness: 0.5,
   });
-  const broodMat = new THREE.MeshStandardMaterial({
-    color: 0x0c1a10,
-    emissive: new THREE.Color(BROOD_HEX),
-    emissiveIntensity: 0.08,
-    metalness: 0.25, roughness: 0.62,
-  });
-  for (const m of [chitinMat, emberMat, vaneMat, tideMat, amberMat, broodMat]) {
+  for (const m of [emberMat, tideMat, amberMat]) {
     m.customProgramCacheKey = () => '';
   }
-  for (const res of [cylGeo, radialFinGeo, veinRootGeo, curbPadGeo, chitinMat, emberMat, vaneMat, tideMat, amberMat, broodMat]) {
+  for (const res of [cylGeo, radialFinGeo, curbPadGeo, emberMat, tideMat, amberMat]) {
     res.userData.spacefaceSharedAsset = true;
   }
   _shared = {
-    boxGeo, cylGeo, radialFinGeo, veinRootGeo, curbPadGeo,
-    darkMat, metalMat, plateMat, paintMat, hazardMat, lampMat, chitinMat,
-    emberMat, vaneMat, tideMat, amberMat, broodMat,
+    boxGeo, cylGeo, radialFinGeo, curbPadGeo,
+    darkMat, metalMat, plateMat, paintMat, hazardMat, lampMat,
+    emberMat, tideMat, amberMat,
   };
   return _shared;
 }
@@ -458,7 +402,7 @@ function buildCrusherPress(toy, sink) {
 }
 
 /** Current mouth: the gate the cone current pours from — two baffles + a driven roller. */
-function buildCurrentMouth(toy, isCinder, sink) {
+function buildCurrentMouth(toy, powered, sink) {
   const shared = sharedAssets();
   const seam = cloneEmissive(shared.emberMat, sink);
   const root = new THREE.Group();
@@ -494,8 +438,8 @@ function buildCurrentMouth(toy, isCinder, sink) {
   return {
     root,
     mover(elapsed, dt, reduced, calmFlash) {
-      // Cinder's machinery cycle IS the law clock; lagrange's little current toys run steady.
-      const clock = isCinder ? stepCinderMachinery(elapsed) : { phase: 'surge', strength: 1 };
+      // A powered mouth (the conveyor trial) runs the sluice machinery clock; a plain toy runs steady.
+      const clock = powered ? stepCinderMachinery(elapsed) : { phase: 'surge', strength: 1 };
       const driving = clock.strength > 0;
       roller.rotation.y += (reduced ? MOUTH_ROLLER_RATE_REDUCED : MOUTH_ROLLER_RATE)
         * (driving ? 1 : 0.15) * dt;
@@ -506,150 +450,8 @@ function buildCurrentMouth(toy, isCinder, sink) {
   };
 }
 
-function millGrindTeethGeometry(boxGeo) {
-  if (_millGrindTeeth) return _millGrindTeeth;
-  const teeth = [];
-  for (let i = 0; i < 8; i++) {
-    const angle = i * Math.PI / 4;
-    teeth.push(boxGeo.clone()
-      .scale(2.6, 3.6, 1.8)
-      .rotateY(-angle)
-      .translate(Math.cos(angle) * 7.5, 0, Math.sin(angle) * 7.5));
-  }
-  // A wheel submits its rim as one mesh and reuses it across installs.
-  _millGrindTeeth = mergeCompatibleGeometries(teeth);
-  _millGrindTeeth.userData.spacefaceSharedAsset = true;
-  return _millGrindTeeth;
-}
-
-/** The Mill's toothed wheels feed the throat in the direction of the installed cone. */
-function buildGrindMouth(field, sink) {
-  const shared = sharedAssets();
-  const seam = cloneEmissive(shared.emberMat, sink);
-  const root = new THREE.Group();
-  root.name = 'mill_grind_mouth';
-  const dir = field.dir ?? { x: 1, z: 0 };
-  root.position.set(field.center.x, 0, field.center.z);
-  root.rotation.y = -Math.atan2(dir.z, dir.x); // local +X points downstream
-
-  const sill = mesh(shared.boxGeo, shared.metalMat, 'mill_grind_sill');
-  sill.scale.set(34, 3.5, 40);
-  sill.position.set(-8, 1.75, 0);
-  root.add(sill);
-
-  const wheels = [];
-  const teethGeo = millGrindTeethGeometry(shared.boxGeo);
-  for (const side of [-1, 1]) {
-    const cheek = mesh(shared.boxGeo, shared.darkMat, 'mill_grind_cheek');
-    cheek.scale.set(40, 10, 6);
-    cheek.position.set(-4, 6, side * 22);
-    cheek.rotation.y = side * 0.26;
-    root.add(cheek);
-    addHazardBand(root, { width: 30, height: 0.9, depth: 1.1, x: -4, y: 11.4, z: side * 22.4 });
-    addWorkLamp(root, { width: 3.6, height: 1, depth: 1, x: -20, y: 7.5, z: side * 24.4 });
-
-    const wheel = new THREE.Group();
-    wheel.name = 'mill_grind_wheel';
-    wheel.position.set(-6, 10.5, side * 9.5);
-    const disc = mesh(shared.cylGeo, shared.metalMat, 'mill_grind_disc');
-    disc.scale.set(7.5, 3.2, 7.5);
-    wheel.add(disc, mesh(teethGeo, shared.plateMat, 'mill_grind_teeth'));
-    root.add(wheel);
-    wheels.push(wheel);
-  }
-
-  const throat = mesh(shared.boxGeo, seam, 'mill_grind_throat');
-  throat.scale.set(2.4, 5, 30);
-  throat.position.set(-16, 6, 0);
-  root.add(throat);
-  const grindStrength = Math.abs(field.strength) / MILL_GRIND_STRENGTH;
-  markAnimated(...wheels); // mover counter-turns the two grind wheels (discs/teeth ride inside)
-  return {
-    root,
-    mover(_elapsed, dt, reduced, calmFlash, pulse) {
-      const step = (reduced ? GRIND_RATE_REDUCED : GRIND_RATE) * grindStrength * dt;
-      wheels[0].rotation.y += step;
-      wheels[1].rotation.y -= step;
-      seam.emissiveIntensity = calmFlash ? 0.8 : 0.55 + pulse * 0.45;
-    },
-  };
-}
-
 // ---------------------------------------------------------------------------
-// The Hive's living anchor — where the other law rooms stand machines, this one grows an organ.
-// ---------------------------------------------------------------------------
-
-/**
- * Hive heart: the breath made visible. A brood-green pod clutch on a flesh mound that inhales
- * on the room's own cadence, so the pull reads as something alive rather than a waypoint marker.
- * Hot fields (the seething heart chamber, the queen's repulsor berm) ripen to ember — same
- * drags-cold/shoves-hot read as every pylon — and the pheromone cone is a smaller vent on the
- * lane. No hazard bands or work lamps here: those are industrial tells, and this room is alive.
- */
-function buildHiveHeart(field, sink) {
-  const shared = sharedAssets();
-  const hot = field && field.kind === 'repulsor';
-  const vent = field && field.kind === 'cone';
-  const seam = cloneEmissive(hot ? shared.emberMat : shared.broodMat, sink);
-  const scale = vent ? 0.55 : 1;
-  const root = new THREE.Group();
-  root.name = 'hive_heart';
-  root.position.set(field.center.x, 0, field.center.z);
-  if (vent) {
-    const dir = field.dir ?? { x: 1, z: 0 };
-    root.rotation.y = -Math.atan2(dir.z, dir.x); // local +X runs with the current
-  }
-
-  // Flesh mound: dark organic chitinous base drums — never shiny chrome metal.
-  for (let i = 0; i < 3; i++) {
-    const drum = mesh(shared.cylGeo, i === 1 ? shared.chitinMat : shared.darkMat, 'hive_heart_flesh');
-    const r = (24 - i * 6.5) * scale;
-    drum.scale.set(r, 4.5 * scale, r);
-    drum.position.y = (2.6 + i * 4.2) * scale;
-    root.add(drum);
-  }
-
-  // The pod clutch: organ pods on a slow collar — the room's heart, breathing.
-  const collar = new THREE.Group();
-  collar.name = 'hive_heart_collar';
-  collar.position.y = 14 * scale;
-  const pods = [];
-  for (let i = 0; i < 3; i++) {
-    const pod = mesh(shared.cylGeo, seam, 'hive_heart_pod');
-    pod.scale.set(6.5 * scale, 11 * scale, 6.5 * scale);
-    const angle = (i / 3) * Math.PI * 2;
-    pod.position.set(Math.cos(angle) * 9 * scale, 5 * scale, Math.sin(angle) * 9 * scale);
-    pod.rotation.z = 0.18 * Math.cos(angle);
-    pod.rotation.x = 0.18 * Math.sin(angle);
-    collar.add(pod);
-    pods.push(pod);
-  }
-  root.add(collar);
-
-  // Splayed chitinous root veins on the floor: radiating organic reach, zero closed ring.
-  const vein = mesh(shared.veinRootGeo, seam, 'hive_heart_vein');
-  vein.rotation.x = Math.PI / 2; // splayed roots -> XZ
-  vein.scale.setScalar(20 * scale);
-  vein.position.y = 1.5 * scale;
-  root.add(vein);
-  markAnimated(collar, ...pods); // mover orbits the collar and swells the pods
-  return {
-    root,
-    mover(elapsed, dt, reduced, calmFlash, pulse, simNow) {
-      // The inhale: pods swell on the breath rate; hot fields shiver — they cannot sit still.
-      const rate = hot ? HIVE_SEETHE_RATE : HIVE_BREATH_RATE;
-      const swell = reduced ? 0 : Math.sin(simNow * rate) * (hot ? 0.08 : 0.15);
-      for (let i = 0; i < pods.length; i++) {
-        pods[i].scale.y = (11 + 11 * swell) * scale;
-      }
-      collar.rotation.y += (reduced ? BROOD_ORBIT_RATE_REDUCED : BROOD_ORBIT_RATE) * 0.25 * dt;
-      seam.emissiveIntensity = calmFlash ? 0.8 : (hot ? 1.15 : 0.95) + pulse * 0.4;
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------
-// PQ-133.09 — Cryo Drift + Storm Lattice room machinery.
+// PQ-133.09 — Cryo Drift room machinery.
 // ---------------------------------------------------------------------------
 
 /** Cryo coolant tank / heat manifold — the portable pockets the quadrant law reads. */
@@ -866,113 +668,6 @@ function buildCryoRoomFrame(roomSpec, sink) {
   };
 }
 
-/** Storm conductor pylon: mast + coil ring — a node of the conductivity graph. */
-function buildStormPylon(node, index, sink) {
-  const shared = sharedAssets();
-  const seam = cloneEmissive(shared.tideMat, sink);
-  const root = new THREE.Group();
-  root.name = `storm_pylon_${node.id || index}`;
-  root.position.set(node.pos.x, 0, node.pos.z);
-  const foot = mesh(shared.cylGeo, shared.darkMat, 'storm_pylon_foot');
-  foot.scale.set(16, 4, 16);
-  foot.position.y = 2;
-  root.add(foot);
-  const mast = mesh(shared.cylGeo, shared.vaneMat, 'storm_pylon_mast');
-  mast.scale.set(4.5, 44, 4.5);
-  mast.position.y = 24;
-  root.add(mast);
-  const coil = mesh(shared.radialFinGeo, seam, 'storm_pylon_coil');
-  coil.rotation.x = Math.PI / 2;
-  coil.scale.setScalar(11);
-  coil.position.y = 46;
-  root.add(coil);
-  const crown = mesh(shared.cylGeo, shared.plateMat, 'storm_pylon_crown');
-  crown.scale.set(7, 4, 7);
-  crown.position.y = 50;
-  root.add(crown);
-  const phase = index * 0.7;
-  markAnimated(coil); // mover spins the conductor coil
-  return {
-    root,
-    mover(elapsed, dt, reduced, calmFlash, pulse, simNow) {
-      coil.rotation.z += (reduced ? 0.06 : 0.3) * dt;
-      seam.emissiveIntensity = calmFlash
-        ? 0.7
-        : 0.7 + (reduced ? 0 : 0.45 * Math.max(0, Math.sin(simNow * 2.2 + phase)));
-    },
-  };
-}
-
-/**
- * Storm relay: a buoy that rides the same orbit the sim computes. The pose math mirrors
- * `orbitNodePose` (combat/orbitNodes.js) term-for-term on the authored storm constants —
- * inline so the render loop allocates nothing, and exact so the buoy IS the conductive pose.
- */
-function buildStormRelay(at, index, sink) {
-  const shared = sharedAssets();
-  const seam = cloneEmissive(shared.amberMat, sink);
-  const root = new THREE.Group();
-  root.name = `storm_relay_${index}`;
-  const body = mesh(shared.cylGeo, shared.darkMat, 'storm_relay_body');
-  body.scale.set(7, 8, 7);
-  body.position.y = 8;
-  root.add(body);
-  const coil = mesh(shared.radialFinGeo, seam, 'storm_relay_coil');
-  coil.rotation.x = Math.PI / 2;
-  coil.scale.setScalar(8.5);
-  coil.position.y = 14;
-  root.add(coil);
-  const mast = mesh(shared.boxGeo, shared.metalMat, 'storm_relay_mast');
-  mast.scale.set(2.4, 18, 2.4);
-  mast.position.y = 16;
-  root.add(mast);
-  const spark = mesh(shared.boxGeo, seam, 'storm_relay_spark');
-  spark.scale.set(1.4, 5, 1.4);
-  spark.position.y = 27;
-  root.add(spark);
-  const basePhase = (index / STORM_RELAY_COUNT) * Math.PI * 2;
-  // The mover re-poses the ROOT itself along the orbit (mirroring orbitNodePose) and spins
-  // the coil — both stay out of the freeze.
-  markAnimated(root, coil);
-  return {
-    root,
-    mover(elapsed, dt, reduced, calmFlash, pulse, simNow) {
-      // orbitNodePose(host, index, count, radius, simTime, periodTicks) — same arithmetic:
-      // phase = (i/n)·τ + (simTime·60/periodTicks)·τ ; pos = host + r·(cos,sin).
-      const phase = basePhase
-        + ((Math.max(0, simNow || elapsed) * 60) / STORM_RELAY_PERIOD) * Math.PI * 2;
-      root.position.set(
-        at.x + Math.cos(phase) * STORM_RELAY_ORBIT,
-        0,
-        at.z + Math.sin(phase) * STORM_RELAY_ORBIT,
-      );
-      coil.rotation.z += (reduced ? 0.15 : 0.8) * dt;
-      seam.emissiveIntensity = calmFlash
-        ? 0.7
-        : 0.75 + (reduced ? 0 : 0.4 * Math.sin(simNow * RELAY_SPARK_RATE + index));
-    },
-  };
-}
-
-/** Static conductor wire between two graph nodes — a drawn edge of the lattice. */
-function buildConductorWire(aPos, bPos, sink) {
-  const shared = sharedAssets();
-  const seam = cloneEmissive(shared.tideMat, sink);
-  const len = Math.max(2, Math.hypot(bPos.x - aPos.x, bPos.z - aPos.z));
-  const wire = mesh(shared.boxGeo, seam, 'storm_wire');
-  wire.scale.set(len, 0.7, 0.7);
-  wire.position.set((aPos.x + bPos.x) / 2, 42, (aPos.z + bPos.z) / 2);
-  wire.rotation.y = -Math.atan2(bPos.z - aPos.z, bPos.x - aPos.x);
-  return {
-    root: wire,
-    mover(elapsed, dt, reduced, calmFlash, pulse, simNow) {
-      seam.emissiveIntensity = calmFlash
-        ? 0.45
-        : 0.35 + (reduced ? 0 : 0.2 * Math.sin(simNow * 3.1 + aPos.x * 0.01));
-    },
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Boss dressing — role assemblies over the shared dreadnought hull (+X local is the nose).
 // ---------------------------------------------------------------------------
@@ -986,276 +681,6 @@ function bossDressingKindFor(entity, arenaId = null) {
     if (fallback && BOSS_DRESSING_KINDS.has(fallback)) return fallback;
   }
   return null;
-}
-
-/** Chain Tug: dark forged-iron aft winch gantry + flanked steel spools + swinging stern hoist & armored bow ram. */
-function buildChainTug(radiusWu, sink) {
-  const shared = sharedAssets();
-  const seamMat = cloneEmissive(shared.amberMat, sink);
-  const group = new THREE.Group();
-  group.name = 'chain_tug_dressing';
-  const drums = [];
-  for (const side of [-1, 1]) {
-    const drum = new THREE.Group();
-    drum.name = 'chain_winch_drum';
-    drum.position.set(radiusWu * -0.28, radiusWu * 0.26, side * radiusWu * 0.46);
-    const spool = mesh(shared.cylGeo, shared.darkMat, 'chain_winch_spool');
-    spool.rotation.x = Math.PI / 2; // axis -> Z (lateral)
-    const r = radiusWu * 0.14;
-    spool.scale.set(r, radiusWu * 0.18, r);
-    drum.add(spool);
-    // Dark forged steel drum cheeks with thin machined rim accents (never loud yellow slabs).
-    for (const fl of [-0.085, 0.085]) {
-      const flange = mesh(shared.cylGeo, shared.metalMat, 'chain_winch_wrap');
-      flange.rotation.x = Math.PI / 2;
-      flange.scale.set(r * 1.24, radiusWu * 0.028, r * 1.24);
-      flange.position.z = fl * radiusWu;
-      drum.add(flange);
-    }
-    group.add(drum);
-    drums.push({ drum, dir: side });
-  }
-  const beam = mesh(shared.boxGeo, shared.darkMat, 'chain_tug_beam');
-  beam.scale.set(radiusWu * 0.14, radiusWu * 0.10, radiusWu * 0.98);
-  beam.position.set(radiusWu * -0.28, radiusWu * 0.36, 0);
-  group.add(beam);
-  // Dark armored furnace slag-plow across the bow with a thin recessed hazard stripe.
-  const prow = mesh(shared.boxGeo, shared.darkMat, 'chain_tug_prow');
-  prow.scale.set(radiusWu * 0.13, radiusWu * 0.10, radiusWu * 0.62);
-  prow.position.set(radiusWu * 0.56, radiusWu * 0.22, 0);
-  group.add(prow);
-  const prowEdge = mesh(shared.boxGeo, shared.hazardMat, 'chain_tug_prow_edge');
-  prowEdge.scale.set(radiusWu * 0.03, radiusWu * 0.04, radiusWu * 0.56);
-  prowEdge.position.set(radiusWu * 0.63, radiusWu * 0.25, 0);
-  group.add(prowEdge);
-  const hook = mesh(shared.boxGeo, shared.metalMat, 'chain_tug_hook');
-  hook.scale.set(radiusWu * 0.12, radiusWu * 0.22, radiusWu * 0.12);
-  hook.position.set(radiusWu * -0.48, radiusWu * 0.18, 0);
-  group.add(hook);
-  const seam = mesh(shared.boxGeo, seamMat, 'chain_tug_seam');
-  seam.scale.set(radiusWu * 0.055, radiusWu * 0.035, radiusWu * 0.84);
-  seam.position.set(radiusWu * -0.28, radiusWu * 0.42, 0);
-  group.add(seam);
-  markAnimated(hook, ...drums.map((d) => d.drum)); // updateBossDressing swings the hook; drums winch
-  return { group, drums, seamMesh: seam, seamMat, hook };
-}
-
-/**
- * Grid Tyrant (Storm): armored high-voltage substation mast with crossed arc-horn arms plus
- * four compact armored relay drones orbiting cleanly on cantilevered trusses.
- */
-function buildGridTyrant(radiusWu, sink) {
-  const shared = sharedAssets();
-  const seamMat = cloneEmissive(shared.amberMat, sink);
-  const group = new THREE.Group();
-  group.name = 'grid_tyrant_dressing';
-  const mast = mesh(shared.cylGeo, shared.darkMat, 'tyrant_mast');
-  mast.scale.set(radiusWu * 0.07, radiusWu * 0.44, radiusWu * 0.07);
-  mast.position.set(radiusWu * 0.06, radiusWu * 0.44, 0);
-  group.add(mast);
-  // Crossed high-voltage substation transformer arms & crisp amber arc cap (zero torus ring).
-  const crossBar = mesh(shared.boxGeo, shared.metalMat, 'tyrant_crossbar');
-  crossBar.scale.set(radiusWu * 0.09, radiusWu * 0.06, radiusWu * 0.78);
-  crossBar.position.set(radiusWu * 0.06, radiusWu * 0.52, 0);
-  group.add(crossBar);
-  const crown = mesh(shared.boxGeo, seamMat, 'tyrant_crown');
-  crown.scale.set(radiusWu * 0.14, radiusWu * 0.055, radiusWu * 0.14);
-  crown.position.set(radiusWu * 0.06, radiusWu * 0.68, 0);
-  group.add(crown);
-  const ringGroup = new THREE.Group();
-  ringGroup.name = 'tyrant_drone_ring';
-  ringGroup.position.set(radiusWu * -0.06, radiusWu * 0.30, 0);
-  group.add(ringGroup);
-  const drones = [];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const holder = new THREE.Group();
-    holder.rotation.x = a;
-    ringGroup.add(holder);
-    const strut = mesh(shared.boxGeo, shared.darkMat, 'tyrant_drone_strut');
-    const r = radiusWu * 0.56;
-    strut.scale.set(radiusWu * 0.036, r * 0.76, radiusWu * 0.036);
-    strut.position.y = r * 0.42;
-    holder.add(strut);
-    const drone = mesh(shared.boxGeo, shared.metalMat, 'tyrant_drone');
-    drone.scale.set(radiusWu * 0.10, radiusWu * 0.10, radiusWu * 0.10);
-    drone.position.y = r;
-    holder.add(drone);
-    const lamp = mesh(shared.boxGeo, seamMat, 'tyrant_drone_lamp');
-    lamp.scale.set(radiusWu * 0.055, radiusWu * 0.055, radiusWu * 0.055);
-    lamp.position.y = r * 1.12;
-    holder.add(lamp);
-    drones.push({ holder, drone, phase: a });
-  }
-  const drums = [{ drum: ringGroup, dir: 1 }];
-  markAnimated(ringGroup, ...drones.map((d) => d.drone)); // drums roll the ring; tick tumbles the drones
-  return {
-    group, drums, seamMat,
-    tick(rec, simTime, dt, reduced) {
-      const rate = reduced ? 0.4 : 1.4;
-      for (let i = 0; i < drones.length; i++) {
-        drones[i].drone.rotation.x += rate * dt;
-        drones[i].drone.rotation.y += rate * 0.6 * dt;
-      }
-    },
-  };
-}
-
-/**
- * Seam Crusher (Asteroid Mill): opposed forged-iron outboard mill wheels with hardened teeth +
- * low-profile dorsal ore-conveyor trough and recessed furnace discharge vent.
- */
-function buildSeamCrusher(radiusWu, sink) {
-  const shared = sharedAssets();
-  const seamMat = cloneEmissive(shared.emberMat, sink);
-  const group = new THREE.Group();
-  group.name = 'seam_crusher_dressing';
-  const drums = [];
-  for (const side of [-1, 1]) {
-    const wheel = new THREE.Group();
-    wheel.name = 'seam_grind_wheel';
-    wheel.position.set(radiusWu * -0.04, radiusWu * 0.26, side * radiusWu * 0.52);
-    const cone = mesh(shared.cylGeo, shared.darkMat, 'seam_grind_cone');
-    cone.rotation.x = Math.PI / 2; // cylinder axis -> Z: the wheel face stands outboard
-    cone.scale.set(radiusWu * 0.24, radiusWu * 0.10, radiusWu * 0.24);
-    wheel.add(cone);
-    const face = mesh(shared.cylGeo, shared.metalMat, 'seam_grind_face');
-    face.rotation.x = Math.PI / 2;
-    face.scale.set(radiusWu * 0.14, radiusWu * 0.13, radiusWu * 0.14);
-    face.position.z = side * radiusWu * 0.03;
-    wheel.add(face);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const tooth = mesh(shared.boxGeo, i % 2 ? shared.metalMat : shared.darkMat, 'seam_grind_tooth');
-      tooth.position.set(Math.cos(a) * radiusWu * 0.23, Math.sin(a) * radiusWu * 0.23, 0);
-      tooth.rotation.z = a;
-      tooth.scale.set(radiusWu * 0.085, radiusWu * 0.055, radiusWu * 0.11);
-      wheel.add(tooth);
-    }
-    group.add(wheel);
-    drums.push({ drum: wheel, axis: 'z', dir: side });
-  }
-  // Low-profile dark iron ore trough hugging the spine.
-  const trough = mesh(shared.boxGeo, shared.darkMat, 'seam_ore_trough');
-  trough.scale.set(radiusWu * 0.78, radiusWu * 0.06, radiusWu * 0.22);
-  trough.position.set(radiusWu * 0.02, radiusWu * 0.28, 0);
-  group.add(trough);
-  const oreTrain = new THREE.Group();
-  oreTrain.name = 'seam_ore_train';
-  oreTrain.position.copy(trough.position);
-  group.add(oreTrain);
-  const ore = [];
-  for (let i = 0; i < 5; i++) {
-    const lump = mesh(shared.boxGeo, i % 2 ? shared.metalMat : shared.darkMat, 'seam_ore_lump');
-    lump.scale.set(radiusWu * 0.06, radiusWu * 0.055, radiusWu * 0.06);
-    lump.position.y = radiusWu * 0.055;
-    oreTrain.add(lump);
-    ore.push({ lump, u: i / 5 });
-  }
-  // Recessed furnace exhaust slit aft of the trough (sleek bar, never a chunky orange brick).
-  const chuteLip = mesh(shared.boxGeo, shared.darkMat, 'seam_crusher_lip');
-  chuteLip.position.set(radiusWu * -0.40, radiusWu * 0.30, 0);
-  chuteLip.scale.set(radiusWu * 0.09, radiusWu * 0.07, radiusWu * 0.44);
-  group.add(chuteLip);
-  const seam = mesh(shared.boxGeo, seamMat, 'seam_crusher_seam');
-  seam.position.set(radiusWu * -0.44, radiusWu * 0.31, 0);
-  seam.scale.set(radiusWu * 0.035, radiusWu * 0.04, radiusWu * 0.36);
-  group.add(seam);
-  markAnimated(...drums.map((d) => d.drum), ...ore.map((o) => o.lump)); // wheels grind; lumps march
-  return {
-    group, drums, seamMat,
-    tick(rec, simTime, dt, reduced) {
-      // Ore lumps march aft-to-nose down the trough and tumble — the mill at work.
-      const rate = reduced ? 0.05 : 0.18;
-      for (const o of ore) {
-        o.u = (o.u + rate * dt) % 1;
-        o.lump.position.x = radiusWu * (-0.36 + o.u * 0.72);
-        o.lump.rotation.x += dt * (reduced ? 0.4 : 1.3);
-        o.lump.rotation.y += dt * (reduced ? 0.25 : 0.8);
-      }
-    },
-  };
-}
-
-/**
- * Queen Warden (the Hive): dark-chitin brood sacs nestled along the dorsal spine with recessed
- * bio-green gill vents + four compact orbiting chitin attendant spore pods. Zero rings.
- */
-function buildQueenWarden(radiusWu, sink) {
-  const shared = sharedAssets();
-  const seamMat = cloneEmissive(shared.broodMat, sink);
-  const group = new THREE.Group();
-  group.name = 'queen_warden_dressing';
-
-  // Compact organic brood sac clutch seated cleanly on the dreadnought's upper carapace.
-  const clutch = new THREE.Group();
-  clutch.name = 'queen_sac_clutch';
-  clutch.position.set(radiusWu * 0.02, radiusWu * 0.34, 0);
-  group.add(clutch);
-  const collar = mesh(shared.cylGeo, shared.chitinMat, 'queen_clutch_collar');
-  collar.rotation.z = Math.PI / 2;
-  collar.scale.set(radiusWu * 0.18, radiusWu * 0.22, radiusWu * 0.18);
-  clutch.add(collar);
-  const sacs = [];
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
-    const sac = mesh(shared.cylGeo, shared.chitinMat, 'queen_sac');
-    const r = radiusWu * (0.13 + (i === 0 ? 0.02 : 0));
-    sac.scale.set(r, radiusWu * 0.22, r);
-    sac.position.set(0, Math.cos(a) * radiusWu * 0.24, Math.sin(a) * radiusWu * 0.24);
-    sac.rotation.x = a; // pod axis points radially out of the hub
-    clutch.add(sac);
-    const glow = mesh(shared.cylGeo, seamMat, 'queen_sac_glow');
-    glow.scale.set(0.36, 0.14, 0.36);
-    glow.position.y = 0.54;
-    sac.add(glow);
-    sacs.push({ sac, phase: i * 2.1, baseY: sac.scale.y });
-  }
-
-  // Compact chitin attendant pods orbiting cleanly outside the flanks.
-  const ringGroup = new THREE.Group();
-  ringGroup.name = 'queen_attendant_ring';
-  ringGroup.position.set(radiusWu * -0.08, radiusWu * 0.28, 0);
-  group.add(ringGroup);
-  const attendants = [];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2;
-    const holder = new THREE.Group();
-    holder.rotation.x = a;
-    ringGroup.add(holder);
-    const pod = mesh(shared.cylGeo, shared.chitinMat, 'queen_attendant');
-    const r = radiusWu * 0.54;
-    pod.scale.set(radiusWu * 0.085, radiusWu * 0.13, radiusWu * 0.085);
-    pod.position.y = r;
-    holder.add(pod);
-    const tip = mesh(shared.cylGeo, seamMat, 'queen_attendant_glow');
-    tip.scale.set(radiusWu * 0.042, radiusWu * 0.045, radiusWu * 0.042);
-    tip.position.y = r * 1.12;
-    holder.add(tip);
-    attendants.push({ pod, phase: a });
-  }
-  const drums = [{ drum: ringGroup, dir: 1 }];
-  const seam = mesh(shared.boxGeo, seamMat, 'queen_warden_seam');
-  seam.position.set(radiusWu * -0.32, radiusWu * 0.30, 0);
-  seam.scale.set(radiusWu * 0.22, radiusWu * 0.05, radiusWu * 0.14);
-  group.add(seam);
-  markAnimated(
-    ringGroup, ...sacs.map((s) => s.sac), ...attendants.map((a) => a.pod),
-  );
-  return {
-    group, drums, seamMat,
-    tick(rec, simTime, dt, reduced, calmFlash) {
-      const rate = reduced ? 0.5 : SAC_PULSE_RATE;
-      for (const s of sacs) {
-        const swell = 1 + (reduced ? 0.04 : 0.16) * Math.sin(simTime * rate + s.phase);
-        s.sac.scale.y = s.baseY * swell;
-      }
-      for (const a of attendants) {
-        a.pod.position.y = radiusWu * (0.54 + 0.035 * Math.sin(simTime * rate * 0.8 + a.phase));
-      }
-      void calmFlash;
-    },
-  };
 }
 
 /**
@@ -1362,20 +787,12 @@ function buildExchangeEnforcer(radiusWu, sink) {
 }
 
 const BOSS_BUILDERS = {
-  chain_tug: buildChainTug,
-  grid_tyrant: buildGridTyrant,
-  seam_crusher: buildSeamCrusher,
-  queen_warden: buildQueenWarden,
   quarry_overseer: buildQuarryOverseer,
   exchange_enforcer: buildExchangeEnforcer,
 };
 
 // Per-kind [normal, reduced] drum rates.
 const BOSS_SPIN_RATES = Object.freeze({
-  chain_tug: Object.freeze([WINCH_RATE, WINCH_RATE_REDUCED]),
-  grid_tyrant: Object.freeze([ORBIT_RATE, ORBIT_RATE * 0.3]),
-  seam_crusher: Object.freeze([GRIND_RATE, GRIND_RATE_REDUCED]),
-  queen_warden: Object.freeze([BROOD_ORBIT_RATE, BROOD_ORBIT_RATE_REDUCED]),
   quarry_overseer: Object.freeze([GRIND_RATE * 1.15, GRIND_RATE_REDUCED]),
   exchange_enforcer: Object.freeze([0.52, 0.14]),
 });
@@ -1741,7 +1158,6 @@ export function createLawArenaDressing() {
   const affixBoundIndex = new Map();
   const room = {
     root: null, parts: [], clones: [], installedAtSim: 0, arenaId: null,
-    relayWires: [], pylonPositions: [],
   };
   let stormCue = null;
   let stormLatestGeneration = 0;
@@ -1855,8 +1271,6 @@ export function createLawArenaDressing() {
     room.parts = [];
     room.clones = [];
     room.arenaId = null;
-    room.relayWires = [];
-    room.pylonPositions = [];
   }
 
   function handleInstall(payload, scene, frameOrigin) {
@@ -1877,23 +1291,18 @@ export function createLawArenaDressing() {
     const fields = Array.isArray(payload.fieldSpecs) ? payload.fieldSpecs : [];
     const toys = Array.isArray(payload.toySpecs) ? payload.toySpecs : [];
 
-    // Field anchors: lagrange wells/repulsors are the pylons; cinder's cone is dressed by its
-    // current mouth (deduped below) while its boss-phase ballast well gets the anchor too.
-    // Cryo/Storm fields are occupancy markers (strength 0) — their furniture comes from
-    // roomSpec, so zero-force markers never grow a pylon.
+    // Field anchors: lagrange wells/repulsors are the pylons; the powered conveyor's cone is
+    // dressed by its current mouth (deduped below). Cryo fields are occupancy markers
+    // (strength 0) — their furniture comes from roomSpec, so zero-force markers never grow a pylon.
     for (const field of fields) {
       if (!field || !field.center) continue;
       if (!(Number.isFinite(field.strength) && field.strength !== 0)) continue;
-      if (field.kind === 'cone' && (arenaId === CINDER_ARENA_ID || conveyor)) {
+      if (field.kind === 'cone' && conveyor) {
         const backed = toys.find((t) => t && t.kind === 'current' && t.center
           && Math.hypot(t.center.x - field.center.x, t.center.z - field.center.z) <= 12);
         if (backed) continue; // the mouth owns this anchor
       }
-      const part = arenaId === MILL_ARENA_ID && field.kind === 'cone'
-        ? buildGrindMouth(field, clones)
-        : arenaId === HIVE_ARENA_ID
-          ? buildHiveHeart(field, clones)
-          : buildFieldAnchor(field, clones);
+      const part = buildFieldAnchor(field, clones);
       parts.push(part);
       root.add(part.root);
     }
@@ -1904,7 +1313,7 @@ export function createLawArenaDressing() {
       if (toy.kind === 'shutter' && toy.a && toy.b) part = buildShutterBar(toy, clones);
       else if (toy.kind === 'crusher' && toy.pos) part = buildCrusherPress(toy, clones);
       else if (toy.kind === 'current' && toy.center) {
-        part = buildCurrentMouth(toy, arenaId === CINDER_ARENA_ID || toy.poweredCycle === true, clones);
+        part = buildCurrentMouth(toy, toy.poweredCycle === true, clones);
       } else if (toy.kind === 'plate' && toy.pos) {
         part = buildBankPlate(toy, clones);
       }
@@ -1914,8 +1323,7 @@ export function createLawArenaDressing() {
       }
     }
 
-    // PQ-133.09 — the law-specific rooms: Cryo's quadrant frame + coolant/manifold props,
-    // Storm's pylon ring, graph wires and orbiting relays.
+    // PQ-133.09 — the law-specific room: Cryo's quadrant frame + coolant/manifold props.
     const spec = payload && payload.roomSpec;
     if (arenaId === CRYO_ARENA_ID && spec && spec.at) {
       // The space stage owns the Graveyard's full silhouette and channel framing.
@@ -1934,46 +1342,6 @@ export function createLawArenaDressing() {
         const part = buildCryoProp(pos, true, clones);
         parts.push(part);
         root.add(part.root);
-      }
-    } else if (arenaId === STORM_ARENA_ID && spec && spec.at) {
-      const pylons = Array.isArray(spec.pylons) ? spec.pylons : [];
-      const relays = Array.isArray(spec.relays) ? spec.relays : [];
-      // Conductor wires are the conductivity graph drawn once at install — same edges the
-      // sim's buildConductivityGraph produces for these nodes on this island.
-      const nodes = pylons.concat(relays).map((n) => ({
-        id: n.id, pos: n.pos, conductive: true,
-        score: n.id && String(n.id).indexOf('relay') === 0 ? 2 : 1,
-      }));
-      const graph = buildConductivityGraph(nodes, {
-        at: spec.at,
-        islandRadius: Number.isFinite(spec.islandRadius) ? spec.islandRadius : undefined,
-      });
-      for (const edge of graph.edges) {
-        const a = graph.nodesById.get(edge.a);
-        const b = graph.nodesById.get(edge.b);
-        if (!a || !b) continue;
-        const wire = buildConductorWire(a.pos, b.pos, clones);
-        parts.push(wire);
-        root.add(wire.root);
-      }
-      for (let i = 0; i < pylons.length; i++) {
-        const part = buildStormPylon(pylons[i], i, clones);
-        parts.push(part);
-        root.add(part.root);
-        room.pylonPositions.push({ x: pylons[i].pos.x, z: pylons[i].pos.z });
-      }
-      for (let i = 0; i < relays.length; i++) {
-        const part = buildStormRelay(spec.at, i, clones);
-        parts.push(part);
-        root.add(part.root);
-        // A live feed wire per relay: allocated once, re-aimed every frame to the relay's
-        // nearest graph node — the lattice visibly rewires as the relays orbit.
-        const shared = sharedAssets();
-        const beam = mesh(shared.boxGeo, cloneEmissive(shared.amberMat, clones), 'storm_relay_feed');
-        beam.position.y = 30;
-        markAnimated(beam); // updateRoom re-aims each feed beam at the nearest node every frame
-        root.add(beam);
-        room.relayWires.push({ relay: part, beam });
       }
     }
     room.root = root;
@@ -2018,29 +1386,6 @@ export function createLawArenaDressing() {
     for (let i = 0; i < room.parts.length; i++) {
       const mover = room.parts[i].mover;
       if (mover) mover.call(room.parts[i], elapsed, dt, reduced, calmFlash, pulse, simNow);
-    }
-    // Relay feed wires: re-aim each live beam from its relay buoy to the nearest conductor
-    // node — same "range + conductive" rule the graph uses, without rebuilding it per frame.
-    for (let i = 0; i < room.relayWires.length; i++) {
-      const rw = room.relayWires[i];
-      const rp = rw.relay.root.position;
-      let best = null;
-      let bestD2 = STORM_CONDUCT_RANGE * STORM_CONDUCT_RANGE;
-      for (let j = 0; j < room.pylonPositions.length; j++) {
-        const p = room.pylonPositions[j];
-        const dx = p.x - rp.x;
-        const dz = p.z - rp.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 <= bestD2) { bestD2 = d2; best = p; }
-      }
-      if (!best) { rw.beam.visible = false; continue; }
-      rw.beam.visible = true;
-      const len = Math.max(1, Math.sqrt(bestD2));
-      rw.beam.scale.set(len, 0.8, 0.8);
-      rw.beam.position.set((rp.x + best.x) / 2, 30, (rp.z + best.z) / 2);
-      rw.beam.rotation.y = -Math.atan2(best.z - rp.z, best.x - rp.x);
-      rw.beam.material.emissiveIntensity = calmFlash ? 0.5
-        : 0.5 + (reduced ? 0 : 0.3 * Math.sin(simNow * RELAY_SPARK_RATE + i));
     }
   }
 
@@ -2375,7 +1720,6 @@ export function createLawArenaDressing() {
   function peekRoom() {
     return room.root ? {
       root: room.root, parts: room.parts, arenaId: room.arenaId,
-      relayWires: room.relayWires, pylonPositions: room.pylonPositions,
     } : null;
   }
 

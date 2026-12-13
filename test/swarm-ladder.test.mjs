@@ -96,7 +96,7 @@ function runFixture(overrides = {}) {
 }
 
 test('one authored arcade seed per ladder arena, distinct, null outside the roster', () => {
-  // The five rooms the door offers are exactly the five the ladder covers.
+  // The three rooms the door offers are exactly the three the ladder covers.
   for (const arenaId of SWARM_LADDER_ARENA_ORDER) {
     assert.equal(SURVIVAL_ARENAS.some((a) => a.id === arenaId), true, `${arenaId} must be a real arena`);
     assert.equal(Number.isInteger(swarmArcadeSeedFor(arenaId)), true, `${arenaId} needs a seed`);
@@ -220,8 +220,6 @@ test('unknown arena history is preserved but cannot inflate current ladder unloc
     },
   };
   assert.equal(swarmLadderStarTotal(raw), 1);
-  assert.equal(swarmArenaIsUnlocked(raw, 'cinder_sluice'), false,
-    'unrecognized room history cannot pay a current arena gate (Cinder needs 4 real stars; 1 + 9 unrecognized stars must not open it)');
   assert.deepEqual(Object.keys(migrateSwarmLadder(raw).arenas), ['helios_core', 'future_room']);
   assert.equal(migrateSwarmLadder(raw).arenas.helios_core.zones['99'].stars, 3,
     'future zone history survives an older wave cap');
@@ -289,23 +287,20 @@ test('applySwarmLadderResult: stars never decay and a death inside the zone cost
   assert.equal(second.delta.zones['0'].gained, 0);
 });
 
-test('arena gates: cumulative stars open the rooms in the authored order', () => {
+test('arena gates: the three physical rooms are open; a retired room never opens', () => {
+  // Ruling 12-08 (fh2-x-swarm-rooms-cut): Swarm keeps the Foundry and its two space levels, all
+  // open from the first run. The law-only rooms left the course, so no star total opens them.
   assert.equal(swarmArenaIsUnlocked(null, 'helios_core'), true, 'the Foundry is always open');
-  // Dec 2 (8ff2a88a0b6): the two zero-g rooms open with the Foundry; the star gates start at Cinder.
   assert.equal(swarmArenaIsUnlocked(null, 'lagrange_crucible'), true, 'Lagrange Rift is open at 0 stars');
   assert.equal(swarmArenaIsUnlocked(null, 'cryo_drift'), true, 'Cryo Graveyard is open at 0 stars');
-  assert.equal(swarmArenaIsUnlocked(null, 'cinder_sluice'), false, 'Cinder is the first gated room');
-  const ladder = migrateSwarmLadder({
-    arenas: { helios_core: { checkpoint: 2, zones: { 0: { stars: 3 } } } },
+  const many = migrateSwarmLadder({
+    arenas: { helios_core: { checkpoint: 2, zones: { 0: { stars: 3 }, 1: { stars: 3 }, 2: { stars: 3 } } } },
   });
-  assert.equal(swarmLadderStarTotal(ladder), 3);
-  assert.equal(swarmArenaIsUnlocked(ladder, 'cinder_sluice'), false, 'four needed for Cinder');
-  const four = migrateSwarmLadder({
-    arenas: { helios_core: { zones: { 0: { stars: 3 }, 1: { stars: 1 } } } },
-  });
-  assert.equal(swarmArenaIsUnlocked(four, 'cinder_sluice'), true, 'four stars open Cinder');
-  assert.equal(swarmArenaIsUnlocked(four, 'storm_lattice'), false, 'six needed for Storm Lattice');
-  assert.equal(swarmArenaIsUnlocked(ladder, 'no_such_room'), false);
+  assert.equal(swarmLadderStarTotal(many), 9);
+  for (const retired of ['cinder_sluice', 'storm_lattice', 'asteroid_mill', 'the_hive']) {
+    assert.equal(swarmArenaIsUnlocked(many, retired), false, `${retired} left the course`);
+  }
+  assert.equal(swarmArenaIsUnlocked(many, 'no_such_room'), false);
 });
 
 test('round preview: the plan card names count, roster, newcomer, event and boss', () => {

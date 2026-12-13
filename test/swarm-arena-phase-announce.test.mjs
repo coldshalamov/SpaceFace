@@ -1,5 +1,7 @@
 // The room-law voice: a swarm wave's arenaPhase and the law's mid-wave machinery flips are
 // named through the one-voice `alert` seam, once per change — never silently, never on repeat.
+// fh2-x-swarm-rooms-cut: Cinder Sluice left Swarm with its sluice voice; the Foundry's shutters
+// are the mid-wave flip a Swarm room still names.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -11,12 +13,9 @@ import { survivalArena } from '../src/systems/survivalArena.js';
 import { swarmArena } from '../src/systems/swarmArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { SWARM_RULESET } from '../src/data/swarmMode.js';
-import { CINDER_SLUICE_CYCLES } from '../src/data/environmentalMachinery.js';
 
 const SEED = 4242;
 const FOUNDRY = 'helios_core';
-const CINDER = 'cinder_sluice';
-const CYCLE = CINDER_SLUICE_CYCLES.unregulated;
 
 function boot({ ruleset = SWARM_RULESET, arenaId = FOUNDRY } = {}) {
   const state = createGameState(SEED);
@@ -57,7 +56,7 @@ function lawAlerts(h) {
   return h.emitted.filter((p) => typeof p.key === 'string' && p.key.startsWith('swarm-law-'));
 }
 
-function installLawWave(h, wave, arenaId = CINDER, at = 10) {
+function installLawWave(h, wave, arenaId = FOUNDRY, at = 10) {
   h.state.simTime = at;
   h.bus.emit('run:wavePlanned', { wave, plan: planFor(arenaId, wave) });
   h.state.mode = 'flight';
@@ -65,51 +64,6 @@ function installLawWave(h, wave, arenaId = CINDER, at = 10) {
   h.state.run.wave = wave;
   return at;
 }
-
-test('a mid-wave machinery flip announces exactly once and names the phase', () => {
-  const h = boot({ arenaId: CINDER });
-  const at = installLawWave(h, 2); // wave 2 -> furnace_active, a machinery phase in the Sluice
-  // The room opens in the machinery's warning baseline — nothing to announce yet.
-  h.state.simTime = at + 0.5;
-  swarmArena.update();
-  assert.equal(lawAlerts(h).filter((p) => p.key !== 'swarm-law-room-w2').length, 0);
-
-  h.state.simTime = at + CYCLE.warningS + 0.1; // warning -> surge
-  swarmArena.update();
-  const surges = h.receipts.filter((p) => p.verb === 'phase' && p.phase === 'surge' && p.source === 'sluice');
-  assert.equal(surges.length, 1, 'exactly one law-phase event for the flip');
-  assert.equal(surges[0].wave, 2);
-  assert.equal(surges[0].arenaId, CINDER);
-  const alert = lawAlerts(h).find((p) => p.key === 'swarm-law-w2-sluice:surge');
-  assert.ok(alert, 'the alert carries the phase identity');
-  assert.match(alert.text, /SLUICE FIRES/);
-});
-
-test('the same machinery phase never announces twice inside a wave', () => {
-  const h = boot({ arenaId: CINDER });
-  const at = installLawWave(h, 2);
-  for (let i = 1; i <= 12; i++) { // well inside the surge window — one flip, twelve ticks
-    h.state.simTime = at + CYCLE.warningS + i * 0.4;
-    swarmArena.update();
-  }
-  assert.equal(
-    h.receipts.filter((p) => p.verb === 'phase' && p.source === 'sluice').length, 1,
-    'twelve ticks in one phase still spoke once',
-  );
-  // The cycle keeps turning: the next DISTINCT state names itself once too, and a lap back
-  // through the same state stays quiet — the wave learned the word already.
-  h.state.simTime = at + CYCLE.warningS + CYCLE.surgeS + 0.1; // surge -> calm
-  swarmArena.update();
-  assert.equal(
-    h.receipts.filter((p) => p.verb === 'phase' && p.source === 'sluice' && p.phase === 'calm').length, 1,
-  );
-  h.state.simTime = at + CYCLE.warningS + CYCLE.surgeS + CYCLE.calmS + 0.2; // calm -> warning again
-  swarmArena.update();
-  h.state.simTime += CYCLE.warningS + 0.2; // and surge once more — already told, stays quiet
-  swarmArena.update();
-  const sluice = h.receipts.filter((p) => p.verb === 'phase' && p.source === 'sluice');
-  assert.equal(sluice.length, 3, 'surge, calm, warning — each named once, then silence');
-});
 
 test('a wave install announces the room once; a same-phase re-plan stays quiet', () => {
   const h = boot({ arenaId: FOUNDRY });
@@ -143,7 +97,7 @@ test('foundry shutters are a mid-wave law flip too — named once per state per 
 test('a non-swarm run hears nothing — the law voice is a swarm-run line', () => {
   const h = boot({ ruleset: 'scored' });
   h.bus.emit('survivalArena:installed', {
-    wave: 1, arenaId: CINDER, arenaPhase: 'furnace_active',
+    wave: 1, arenaId: FOUNDRY, arenaPhase: 'furnace_active',
     note: 'a current down the lane; upstream costs, downstream is cheap',
     installedAtSim: 0, toySpecs: [],
   });

@@ -13,6 +13,7 @@ import {
 } from '../data/survivalWaves.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
+import { isRetiredSwarmRoom } from '../data/swarmLadder.js';
 import { promotedPilotIdentity } from '../data/pilotCallsigns.js';
 import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
@@ -160,53 +161,30 @@ export const CIRCUIT_BOSS_SEQUENCE = Object.freeze([
 ]);
 
 /**
- * Authored destination pairs. These are existing arena-law rooms (swarmArena installs their
- * physical law through its registered slot); the Circuit never invents a room. Keyed by the
- * stage being entered — stage one uses the arena the run launched in.
+ * The two authored space levels a Circuit stage can travel to. Swarm keeps its three physical
+ * rooms (ruling 12-08): the run launches in one of them, and every later stage offers the pair of
+ * space levels, so each stage is still a choice of room and no stage hops back into the Foundry
+ * hall mid-run. Keyed by the stage being entered — stage one uses the arena the run launched in.
  */
+const CIRCUIT_SPACE_DESTINATIONS = Object.freeze([
+  Object.freeze({
+    arenaId: 'lagrange_crucible',
+    nodeId: 'lagrange_crucible',
+    label: 'Lagrange Rift',
+    line: 'A collapsed core and a burning planet pull the room. Weight your passes.',
+  }),
+  Object.freeze({
+    arenaId: 'cryo_drift',
+    nodeId: 'cryo_drift',
+    label: 'Cryo Graveyard',
+    line: 'Thermal islands in a cold drift. Bowl the loose ice down the channels.',
+  }),
+]);
+
 export const CIRCUIT_DESTINATIONS = Object.freeze({
-  2: Object.freeze([
-    Object.freeze({
-      arenaId: 'lagrange_crucible',
-      nodeId: 'lagrange_crucible',
-      label: 'Lagrange Rift',
-      line: 'A collapsed core and a burning planet pull the room. Weight your passes.',
-    }),
-    Object.freeze({
-      arenaId: 'cinder_sluice',
-      nodeId: 'cinder_sluice',
-      label: 'Cinder Sluice',
-      line: 'A current rakes one lane. Cross it, do not fight it.',
-    }),
-  ]),
-  3: Object.freeze([
-    Object.freeze({
-      arenaId: 'cryo_drift',
-      nodeId: 'cryo_drift',
-      label: 'Cryo Graveyard',
-      line: 'Thermal islands in a cold drift. Bowl the loose ice down the channels.',
-    }),
-    Object.freeze({
-      arenaId: 'storm_lattice',
-      nodeId: 'storm_lattice',
-      label: 'Storm Lattice',
-      line: 'Pylons conduct between each other. Break the lattice or stay off it.',
-    }),
-  ]),
-  4: Object.freeze([
-    Object.freeze({
-      arenaId: 'asteroid_mill',
-      nodeId: 'asteroid_mill',
-      label: 'Asteroid Mill',
-      line: 'The densest rock band in the catalog. Throw everything.',
-    }),
-    Object.freeze({
-      arenaId: 'the_hive',
-      nodeId: 'the_hive',
-      label: 'The Hive',
-      line: 'The room is alive. Its walls are the only cover you get.',
-    }),
-  ]),
+  2: CIRCUIT_SPACE_DESTINATIONS,
+  3: CIRCUIT_SPACE_DESTINATIONS,
+  4: CIRCUIT_SPACE_DESTINATIONS,
 });
 
 const CIRCUIT_ARENA_LINE = (() => {
@@ -262,7 +240,9 @@ export function circuitRecordIdentity(raw) {
       // The box stop keeps an ordinary room's arena; only its node is the crate.
       if (typeof entry.arenaId !== 'string' || circuitArenaLabel(entry.arenaId) == null) return null;
     } else if (!CIRCUIT_DESTINATIONS[stage].some(dest =>
-      dest.arenaId === entry.arenaId && dest.nodeId === entry.nodeId)) return null;
+      dest.arenaId === entry.arenaId && dest.nodeId === entry.nodeId)
+      // A journey filed before the cut may name a retired room; its record keeps its route.
+      && !(isRetiredSwarmRoom(entry.arenaId) && entry.nodeId === entry.arenaId)) return null;
     const row = { stage, arenaId: entry.arenaId, nodeId: entry.nodeId };
     if (entry.nodeKind === 'service') row.nodeKind = 'service';
     if (entry.fight === 'elite' || entry.fight === 'challenge' || entry.fight === 'champion') {

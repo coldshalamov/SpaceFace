@@ -26,9 +26,10 @@ import { isModeAvailable } from '../systems/survivalUnlocks.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
 import { clearQueuedChallenge } from '../systems/survivalMutators.js';
-import { swarmArcadeSeedFor } from '../data/swarmLadder.js';
+import { swarmArcadeSeedFor, swarmRoomFor } from '../data/swarmLadder.js';
 import {
-  rememberedSwarmStakeId, storedSwarmStakeId, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY, rememberedSwarmPilot,
+  rememberedSwarmArenaId, rememberedSwarmStakeId, storedSwarmStakeId, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
+  rememberedSwarmPilot,
 } from '../data/swarmDoorRound.js';
 
 /**
@@ -89,7 +90,8 @@ export function crucibleSetupFor({
     // Survival ignores enemyPackageId — the wave owner decides what spawns — but the shared
     // schema requires a legal value.
     enemyPackageId: 'wasp_flight',
-    arenaId: ruleset === POWERED_CONVEYOR_RULESET ? CRUCIBLE_ARENA_ID : arenaId,
+    // A retired law-only room (fh2-x-swarm-rooms-cut) launches the Foundry that replaced it.
+    arenaId: ruleset === POWERED_CONVEYOR_RULESET ? CRUCIBLE_ARENA_ID : swarmRoomFor(arenaId),
     seed: normalizeSeed(seed),
     // SWARM-04: the checkpoint's entry wave. Only a swarm launch reads it; the arc, block
     // and circuit always open at their authored first wave, so it is carried as schema.
@@ -142,7 +144,7 @@ export function crucibleHullSetupFor({
     hullId,
     loadout: fitting,
     enemyPackageId: 'wasp_flight',
-    arenaId: ruleset === POWERED_CONVEYOR_RULESET ? CRUCIBLE_ARENA_ID : arenaId,
+    arenaId: ruleset === POWERED_CONVEYOR_RULESET ? CRUCIBLE_ARENA_ID : swarmRoomFor(arenaId),
     seed: normalizeSeed(seed),
     wave: Number.isInteger(startWave) && startWave > 1 ? startWave : 1,
   });
@@ -449,7 +451,8 @@ export function practiceLaunchFor(line) {
   return {
     seed: normalized.seed,
     ruleset,
-    arenaId: typeof rules.arenaId === 'string' && rules.arenaId ? rules.arenaId : null,
+    // A line filed in a retired law-only room is practiced in the Foundry that replaced it.
+    arenaId: typeof rules.arenaId === 'string' && rules.arenaId ? swarmRoomFor(rules.arenaId) : null,
   };
 }
 
@@ -483,8 +486,7 @@ export function lastSwarmDoorPick() {
   let raw = null;
   try { raw = JSON.parse(globalThis.localStorage && globalThis.localStorage.getItem(DOOR_PICK_KEY) || 'null'); } catch { raw = null; }
   const pick = raw && typeof raw === 'object' ? raw : {};
-  const arenaId = typeof pick.arenaId === 'string' && COMBAT_LAB_ARENAS.some((a) => a.id === pick.arenaId)
-    ? pick.arenaId : null;
+  const arenaId = rememberedSwarmArenaId(pick);
   const hull = typeof pick.hullId === 'string' ? SHIPS.find((ship) => ship && ship.id === pick.hullId) : null;
   const hullId = hull && (!hull.swarmEarned || swarmCrossoverEarned(hull.swarmEarned)) ? hull.id : null;
   const guns = pick.guns && typeof pick.guns === 'object' ? { ...pick.guns } : {};

@@ -17,10 +17,6 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { CombatDoctrineRuntime } from '../src/ai/combatDoctrine.js';
 import { LIGHT_COOKOFF, lightCookoffEligible, lightCookoffHits } from '../src/combat/lightCookoff.js';
 import {
-  canContinueSurvivalEndless,
-  continueSurvivalEndless,
-} from '../src/systems/survivalEndless.js';
-import {
   availableOptions,
   fullyUnlockedProfile,
   isModeAvailable,
@@ -182,21 +178,3 @@ test('fresh profile launches the public kits and not a locked one; circuit waits
   assert.equal(SURVIVAL_BOSS_CIRCUIT_LENGTH, 5);
 });
 
-test('Continue flips Gauntlet to endless only from the wave-30 refit', () => {
-  const ready = { run: { kind: 'survival', phase: 'refit', ruleset: 'scored', wave: 30 } };
-  assert.equal(canContinueSurvivalEndless(ready), true);
-  assert.equal(continueSurvivalEndless(ready), true);
-  assert.equal(ready.run.ruleset, 'endless');
-  assert.equal(canContinueSurvivalEndless({
-    run: { kind: 'survival', phase: 'refit', ruleset: 'swarm', wave: 30 },
-  }), false);
-  assert.equal(canContinueSurvivalEndless({
-    run: { kind: 'survival', phase: 'refit', ruleset: 'scored', wave: 20 },
-  }), false);
-  assert.equal(canContinueSurvivalEndless({
-    run: { kind: 'survival', phase: 'active', ruleset: 'scored', wave: 30 },
-  }), false);
-  assert.equal(continueSurvivalEndless({
-    run: { kind: 'survival', phase: 'active', ruleset: 'scored', wave: 30 },
-  }), false);
-});

@@ -11,12 +11,8 @@
 // (FH1-HARNESS-MOVE): the shipping game never runs them, only tests and scripts do.
 
 import { COMBAT_LAB_ARENAS } from './combatLabSetups.js';
-import { CINDER_ARENA_ID } from '../systems/cinderSluiceArena.js';
 import { CRYO_ARENA_ID } from '../systems/cryoDriftArena.js';
 import { LAGRANGE_ARENA_ID } from '../systems/lagrangeCrucible.js';
-import { STORM_ARENA_ID } from '../systems/stormLatticeArena.js';
-import { MILL_ARENA_ID } from '../systems/asteroidMillArena.js';
-import { HIVE_ARENA_ID } from '../systems/theHiveArena.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 
 export const SURVIVAL_ARENA_SCHEMA_VERSION = 1;
@@ -52,6 +48,7 @@ export function survivalArenaSpawn(arenaId) {
 
 export { FOUNDRY_ARENA_ID };
 
+// The three physical rooms' laws. The law-only rooms left Swarm with ruling 12-08.
 export const ARENA_LAWS = Object.freeze({
   [FOUNDRY_ARENA_ID]: Object.freeze({
     id: FOUNDRY_ARENA_ID,
@@ -68,42 +65,12 @@ export const ARENA_LAWS = Object.freeze({
     line: 'wells and slings',
     signatureTrick: 'slingshot_golf',
   }),
-  [CINDER_ARENA_ID]: Object.freeze({
-    id: CINDER_ARENA_ID,
-    law: 'current',
-    verb: 'ride',
-    line: 'riding the current',
-    signatureTrick: 'well_golf',
-  }),
   [CRYO_ARENA_ID]: Object.freeze({
     id: CRYO_ARENA_ID,
     law: 'freeze',
     verb: 'plate',
     line: 'ice plates and thermal shock',
     signatureTrick: 'ore_shotgun',
-  }),
-  [STORM_ARENA_ID]: Object.freeze({
-    id: STORM_ARENA_ID,
-    law: 'conduct',
-    verb: 'conduct',
-    line: 'conducted lattice',
-    signatureTrick: 'clothesline',
-  }),
-  // SWARM-07 B4 — the Mill grinds: break the seam and the seam pays ore.
-  [MILL_ARENA_ID]: Object.freeze({
-    id: MILL_ARENA_ID,
-    law: 'grind',
-    verb: 'grind',
-    line: 'grinding the seam for ore',
-    signatureTrick: 'rock_discovery',
-  }),
-  // SWARM-07 B4 — the Hive breathes: walls grow shut, sacs birth the tide.
-  [HIVE_ARENA_ID]: Object.freeze({
-    id: HIVE_ARENA_ID,
-    law: 'breathe',
-    verb: 'breach',
-    line: 'breaching living walls and sacs',
-    signatureTrick: 'dead_mans_mass',
   }),
 });
 

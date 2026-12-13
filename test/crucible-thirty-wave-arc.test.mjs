@@ -13,7 +13,8 @@ import {
   difficultyForWave,
   templateWaveOf,
 } from '../src/data/survivalActs.js';
-import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { COMBAT_LAB_ARENAS as CATALOG_ARENAS } from '../src/data/combatLabSetups.js';
+import { isRetiredSwarmRoom } from '../src/data/swarmLadder.js';
 import { peakConcurrentDemand } from '../src/data/survivalWaves.js';
 import { runSession } from '../src/systems/runSession.js';
 import {
@@ -28,6 +29,9 @@ import {
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 
 const SEED = 47;
+// fh2-x-swarm-rooms-cut: the four retired law-only rooms keep their catalog rows for stored
+// records, but no run plans in them any more (old saves fold onto the Foundry).
+const COMBAT_LAB_ARENAS = CATALOG_ARENAS.filter((arena) => !isRetiredSwarmRoom(arena.id));
 const ARENA = 'helios_core';
 const DT = 1 / 60;
 

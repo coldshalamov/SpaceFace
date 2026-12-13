@@ -1102,15 +1102,12 @@ function tenWaveBlock(arenaId, gateA, gateB) {
   ];
 }
 
+// One authored ten per physical room: the Foundry and the two space levels (ruling 12-08 retired
+// the four law-only rooms from Swarm, and their blocks with them).
 export const SURVIVAL_WAVES = freezeDeep([
   ...tenWaveBlock('helios_core', 'nw', 'se'),
   ...tenWaveBlock('lagrange_crucible', 'sw', 'ne'),
-  ...tenWaveBlock('cinder_sluice', 'front', 'rear'),
   ...tenWaveBlock('cryo_drift', 'se', 'nw'),
-  ...tenWaveBlock('storm_lattice', 'diagonal_b', 'front'),
-  // SWARM-07 B4 — the new biomes join the catalog with their own authored thirty.
-  ...tenWaveBlock('asteroid_mill', 'ne', 'sw'),
-  ...tenWaveBlock('the_hive', 'rear', 'diagonal_a'),
 ]);
 
 /** First wave that is not part of the authored thirty. Default planWave still rejects it. */
@@ -1118,23 +1115,33 @@ export const SURVIVAL_ENDLESS_START_WAVE = 31;
 export const SURVIVAL_ENDLESS_WAVE_MAX = 999;
 
 /**
- * Five live arenas for the boss circuit.
+ * The three live rooms whose authored wave-10 recipes the boss circuit draws on.
  */
 export const SURVIVAL_LIVE_CIRCUIT_ARENAS = freezeDeep([
   'helios_core',
   'lagrange_crucible',
-  'cinder_sluice',
   'cryo_drift',
-  'storm_lattice',
 ]);
 
 /**
- * Consecutive bosses, one authored wave-10 recipe per live arena, with compressed
+ * The circuit's five steps, as the live room whose wave-10 recipe each step fights. The Foundry
+ * opens on its foreman; the two space levels alternate for the four champion steps after it.
+ */
+const SURVIVAL_BOSS_CIRCUIT_TEMPLATES = Object.freeze([
+  'helios_core',
+  'lagrange_crucible',
+  'cryo_drift',
+  'lagrange_crucible',
+  'cryo_drift',
+]);
+
+/**
+ * Five consecutive bosses, one authored wave-10 recipe per step, with compressed
  * refits (every step is a refit, no drafts). Fought in the launched room; the
  * recipe supplies composition and gates, not a mid-run arena-law swap.
  */
 export const SURVIVAL_BOSS_CIRCUIT = freezeDeep(
-  SURVIVAL_LIVE_CIRCUIT_ARENAS.map((arenaId, index) => ({
+  SURVIVAL_BOSS_CIRCUIT_TEMPLATES.map((arenaId, index) => ({
     step: index + 1,
     arenaId,
     templateWave: 10,

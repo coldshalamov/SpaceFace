@@ -48,7 +48,6 @@ import {
   requestSurvivalExtraction,
   securedBountyOf,
 } from '../../systems/survivalExtraction.js';
-import { canContinueSurvivalEndless, continueSurvivalEndless } from '../../systems/survivalEndless.js';
 import { planOrdinarySwarmRound } from '../../runtime/survivalRoundPlan.js';
 import {
   circuitBossFor,
@@ -968,7 +967,7 @@ export function extractionPreviewLines(run) {
  *
  * On that last wave Extract is withdrawn: it would end the same run as "extracted", which is the
  * win with a worse name. Extraction stays legal on the bus; it is just not offered as a third way
- * to stop. Continue is only ever offered where canContinueSurvivalEndless allows it.
+ * to stop.
  */
 export function refitFootLines(run, { holdKey = '' } = {}) {
   const r = run && typeof run === 'object' && !Array.isArray(run) ? run : {};
@@ -977,7 +976,7 @@ export function refitFootLines(run, { holdKey = '' } = {}) {
     // The swarm armory's "Rearrange loadout" opened this screen over the open draft.
     return {
       primary: 'Back to armory', primaryNote: '', finishes: false,
-      cont: '', contNote: '', extract: '', extractNote: '', bank: '', bankNote: '',
+      extract: '', extractNote: '', bank: '', bankNote: '',
     };
   }
   let finishes = false;
@@ -985,7 +984,6 @@ export function refitFootLines(run, { holdKey = '' } = {}) {
   const swarm = r.ruleset === 'swarm';
   const unit = swarm ? 'round' : 'wave';
   const extractOk = !finishes && canExtract(r);
-  const contOk = canContinueSurvivalEndless({ run: r });
   const preview = extractOk ? extractionPreviewLines(r) : null;
   // The window's middle seat (partialBankOffer shares the extraction gate): secure half the
   // earned credits in the hangar chest and fly on with the rest still at risk.
@@ -996,10 +994,6 @@ export function refitFootLines(run, { holdKey = '' } = {}) {
       ? `Ends the run here as a clear — wave ${wave}, score ${Number.isInteger(r.score) ? r.score : 0}.`
       : (preview ? preview.risk : ''),
     finishes,
-    cont: contOk ? 'Keep going — endless waves' : '',
-    contNote: contOk
-      ? `Wave ${wave + 1} and on, with no finish line. Death ends the run where it falls.`
-      : '',
     // The key is named in the words ('Hold F to cash out'), read from the live binding by the caller.
     extract: !extractOk ? ''
       : holdKey ? (swarm ? `Hold ${holdKey} to cash out` : `Hold ${holdKey} to extract`)
@@ -2925,22 +2919,6 @@ export const crucibleRefitScreen = {
     this._done = done;
     this._doneNote = keyNote(done.parentElement);
 
-    // KEEP GOING (PQ-133.10b): on the Gauntlet's last wave the close key ends the run as a win, so
-    // the only way on to wave 31 is this one — it flips the ruleset to endless, then closes.
-    {
-      const cont = addWord(words, word('Keep going — endless waves', 'k-word--emph'));
-      this._continue = cont;
-      this._continueNote = keyNote(cont.parentElement);
-      cont.addEventListener('click', () => {
-        if (!continueSurvivalEndless(ctx.state)) {
-          cue('deny');
-          return;
-        }
-        cue('confirm');
-        ctx.bus.emit('run:refitCloseRequested', {});
-      });
-    }
-
     // BANK HALF, KEEP FLYING — the window's middle seat, sat BETWEEN launch and the walk-away:
     // the foot escalates left to right, and Extract stays last so its hold cap keeps the tail
     // position it has always had. Unlike Extract this commits nothing about how the run ends:
@@ -3011,23 +2989,10 @@ export const crucibleRefitScreen = {
           return;
         }
       }
-      // D30: Space taps Keep Going; F is the hold-to-fire "end the run". Neither steals a key a
-      // focused control owns (buttons click on Space, selects keep their arrows), and both work
-      // without walking focus to the footer, which is what the keys are for.
-      if (event.key === ' ') {
-        const a = document.activeElement;
-        const tag = a && a.tagName;
-        if (!a || (tag !== 'BUTTON' && tag !== 'SELECT' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'A')) {
-          if (refitFootLines(ctx.state && ctx.state.run).cont && this._continue) {
-            event.preventDefault();
-            // Keep-going closes this screen synchronously; the same Space keydown must not
-            // continue to the flight handler, where Space is the tether verb.
-            event.stopPropagation();
-            this._continue.click();
-          }
-        }
-        return;
-      }
+      // D30: F is the hold-to-fire "end the run". It never steals a key a focused control owns,
+      // and works without walking focus to the footer, which is what the key is for. Space is
+      // left to the focused control (the Gauntlet's Keep Going left with the Gauntlet).
+      if (event.key === ' ') return;
       if (refitEndHoldCodes(ctx.state).includes(event.code)) {
         const a = document.activeElement;
         const tag = a && a.tagName;
@@ -3227,18 +3192,10 @@ export const crucibleRefitScreen = {
     if (this._extractHold) this._extractHold.feed(held && !lines.finishes && !!lines.extract, heldForSec);
   },
 
-  /** D30 pad verbs (the shared layer feeds raw X/Y here per frame while this modal owns
-   *  input): Y taps Keep Going, X holds to end the run — same grammar as Space/F. */
+  /** D30 pad verb (the shared layer feeds raw X here per frame while this modal owns
+   *  input): X holds to end the run — same grammar as F. */
   onPadButton(name, st, ctx) {
     if (ctx && ctx.state) this._ctx = ctx;
-    if (name === 'y') {
-      if (st && st.pressed && this._continue
-        && refitFootLines(this._ctx && this._ctx.state && this._ctx.state.run).cont) {
-        cue('confirm');
-        this._continue.click();
-      }
-      return;
-    }
     if (name === 'x') this._feedEndHold(!!(st && st.held), st && st.heldFor);
   },
 
@@ -3294,10 +3251,6 @@ export const crucibleRefitScreen = {
     if (this._done && this._done.dataset) {
       if (lines.finishes) this._done.dataset.hold = '1'; else delete this._done.dataset.hold;
     }
-
-    setWordShown(this._continue, !!lines.cont);
-    if (this._continue && lines.cont) setKeyLabel(this._continue, lines.cont, 'Space·Y', 'Space');
-    setNote(this._continueNote, lines.contNote);
 
     setWordShown(this._extract, !!lines.extract);
     // The words already name the key ('Hold F to cash out'); no second cap repeats it.

@@ -26,7 +26,10 @@ export function activeSwarmSpaceLevel(state) {
   const run = spaceRun(state);
   if (!run) return null;
   const level = LEVELS.get(state);
-  return level && level.token === run.retireToken && level.seed === run.seed ? level : null;
+  // A Circuit stage can carry the run from one space level to the other: the room fixed for the
+  // old arena is never served for the new one, so the next plan fixes the new room afresh.
+  return level && level.token === run.retireToken && level.seed === run.seed
+    && level.arenaId === run.arenaId ? level : null;
 }
 
 /** Fix the level for this run if it is not fixed yet. Only round planning calls this. */

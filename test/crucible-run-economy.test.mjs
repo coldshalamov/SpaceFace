@@ -8,6 +8,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import {
   assertCampaignBoundaryUnchanged,
+  ROUND1_CLEAR_FLOOR_XP,
   runLevelForXp,
   runXpForLevel,
   snapshotCampaignBoundary,
@@ -62,7 +63,8 @@ function named(emitted, event) {
 }
 
 function beginSurvival(harness, phase = 'active', setup = {}) {
-  harness.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'scored', seed: SEED, arenaId: ARENA, ...setup });
+  // fh2-x-swarm-rooms-cut: the Gauntlet ('scored') folded into Swarm; runs launch as Swarm.
+  harness.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA, ...setup });
   const walk = ['arena_intro', 'wave_intro', 'active'];
   let from = 'loadout';
   for (const next of walk) {
@@ -200,18 +202,13 @@ test('a cohort kill pays run XP and score; a bystander kill inside the arena pay
   assert.equal(harness.state.run.xp, killXpFor(2), 'ambient traffic does not pay the run');
   assert.equal(harness.state.run.score, killScoreFor(2));
 
-  // THE ROOM'S KILLS PAY (PQ-135). A cohort body that dies to an arena mine, to another hostile,
-  // or to the wall the player threw it into is still the run's body and still pays the run. The
-  // gate is the COHORT MARK, not who pulled the trigger — the bystander case above is what the
-  // marker exists to exclude, and it still pays nothing.
+  // SWARM-TRUTH-1 (fh2-x-swarm-rooms-cut folded the Gauntlet's pay-any-cohort-death rule into
+  // Swarm's): a cohort body that dies with no player root (no throw, rope or shot within the
+  // assist window) pays nothing. A room kill the player caused pays through the assist chain.
   const xpBefore = harness.state.run.xp;
   const roomKill = spawnCohortEnemy(harness, { level: 2 });
   killIt(harness, roomKill, 999);
-  assert.equal(
-    harness.state.run.xp,
-    xpBefore + killXpFor(2),
-    'a kill the ROOM made still pays the run — the environment is a weapon, not a tax',
-  );
+  assert.equal(harness.state.run.xp, xpBefore, 'an unowned room accident pays the run nothing');
 });
 
 test('clearing a wave pays the authored XP purse for exactly that wave', () => {
@@ -221,12 +218,15 @@ test('clearing a wave pays the authored XP purse for exactly that wave', () => {
   harness.bus.emit('run:wavePlanned', { wave: 1, plan });
   harness.bus.emit('run:waveCleared', { wave: 1, requested: 6, admitted: 6, starved: false });
 
-  assert.equal(harness.state.run.xp, plan.rewards.xp);
+  // Swarm scales the purse by credited kills (none here), and a round-1 clear never pays under
+  // the first hand's floor, so clearing round 1 always reaches level 2.
+  const clearXp = ROUND1_CLEAR_FLOOR_XP;
+  assert.equal(harness.state.run.xp, clearXp);
   assert.equal(harness.state.run.score, WAVE_CLEAR_SCORE * 1);
 
   // A cleared receipt for a wave we have no plan for still scores, but invents no XP.
   harness.bus.emit('run:waveCleared', { wave: 2, requested: 8, admitted: 8, starved: false });
-  assert.equal(harness.state.run.xp, plan.rewards.xp);
+  assert.equal(harness.state.run.xp, clearXp);
   assert.equal(harness.state.run.score, WAVE_CLEAR_SCORE * 1 + WAVE_CLEAR_SCORE * 2);
 });
 

@@ -12,6 +12,7 @@ import {
 } from '../src/render/arenaSets/arenaStageSet.js';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
 import * as THREE from 'three';
+import { isRetiredSwarmRoom } from '../src/data/swarmLadder.js';
 import { arenaBossIdentityFor, ARENA_BOSS_IDS } from '../src/data/arenaBossIdentities.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { BOSS_HULL_BY_DRESSING_KIND } from '../src/data/wholeShipVisualIdentity.js';
@@ -193,6 +194,8 @@ test('arena boss identities resolve to procedural dressing or an authored hull',
   const fs = await import('node:fs');
   const source = fs.readFileSync(new URL('../src/render/lawArenaDressing.js', import.meta.url), 'utf8');
   for (const id of ARENA_BOSS_IDS) {
+    // fh2-x-swarm-rooms-cut: a retired law-only room fields no champion, so its dressing left too.
+    if (isRetiredSwarmRoom(id)) continue;
     const dressing = arenaBossIdentityFor(id, 10).dressing;
     if (dressing == null) continue;
     assert.ok(Object.hasOwn(BOSS_HULL_BY_DRESSING_KIND, dressing) || source.includes(`'${dressing}'`),
@@ -265,10 +268,9 @@ test('bosses with procedural hardware keep their ring-free dressing', () => {
   const cases = [
     ['ceres_belt', null, 'quarry_overseer_dressing'],
     ['tethys_hub', null, 'exchange_enforcer_dressing'],
-    ['cinder_sluice', 'chain_tug', 'chain_tug_dressing'],
-    ['storm_lattice', 'grid_tyrant', 'grid_tyrant_dressing'],
-    ['asteroid_mill', 'seam_crusher', 'seam_crusher_dressing'],
-    ['the_hive', 'queen_warden', 'queen_warden_dressing'],
+    // fh2-x-swarm-rooms-cut: the four law-only rooms' champions left Swarm with their rooms.
+    ['ceres_belt', 'quarry_overseer', 'quarry_overseer_dressing'],
+    ['tethys_hub', 'exchange_enforcer', 'exchange_enforcer_dressing'],
   ];
   for (const [arenaId, stampedKind, expectedGroup] of cases) {
     const mesh = new THREE.Group();
@@ -305,12 +307,12 @@ test('boss dressing re-seats across authored hull swap with scale normalization 
   boundary.add(fallbackHull);
   boundary.userData.hull = fallbackHull;
 
-  const millBoss = {
+  const quarryBoss = {
     id: 34, type: 'ship', alive: true, radius: 60,
-    data: { boss: { kind: 'swarm', wave: 0 }, bossDressing: { kind: 'seam_crusher', law: 'asteroid_mill' } },
+    data: { boss: { kind: 'swarm', wave: 0 }, bossDressing: { kind: 'quarry_overseer', law: 'ceres_belt' } },
   };
-  dressing.updateBossDressing(millBoss, boundary, 0, 1 / 60, { arenaId: 'asteroid_mill' });
-  assert.ok(fallbackHull.getObjectByName('seam_crusher_dressing'), 'initial bind lands on fallback hull');
+  dressing.updateBossDressing(quarryBoss, boundary, 0, 1 / 60, { arenaId: 'ceres_belt' });
+  assert.ok(fallbackHull.getObjectByName('quarry_overseer_dressing'), 'initial bind lands on fallback hull');
 
   // Authored ship admission hides fallbackHull and repoints boundary.userData.hull to a unit-normalized
   // authored hull scaled by entity.radius (shipKit finalizeShip) while keeping boundary identical.
@@ -322,22 +324,22 @@ test('boss dressing re-seats across authored hull swap with scale normalization 
   boundary.userData.hull = authoredHull;
 
   for (let i = 1; i <= 60; i++) {
-    dressing.updateBossDressing(millBoss, boundary, i / 60, 1 / 60, { arenaId: 'asteroid_mill' });
+    dressing.updateBossDressing(quarryBoss, boundary, i / 60, 1 / 60, { arenaId: 'ceres_belt' });
   }
-  assert.equal(fallbackHull.getObjectByName('seam_crusher_dressing'), undefined,
+  assert.equal(fallbackHull.getObjectByName('quarry_overseer_dressing'), undefined,
     'detached from hidden fallback hull after authored swap');
-  const mounted = authoredHull.getObjectByName('seam_crusher_dressing');
+  const mounted = authoredHull.getObjectByName('quarry_overseer_dressing');
   assert.ok(mounted, 're-seated onto visible authored hull');
   assert.ok(Math.abs(mounted.scale.x * authoredHull.scale.x - 1) < 0.05,
     `world-unit dressing normalized against hull.scale (${mounted.scale.x} * ${authoredHull.scale.x})`);
 
   // Reusing entity.id = 34 in a subsequent arena run switches dressing role cleanly.
-  const hiveBoss = {
+  const enforcerBoss = {
     id: 34, type: 'ship', alive: true, radius: 60,
-    data: { boss: { kind: 'swarm', wave: 0 }, bossDressing: { kind: 'queen_warden', law: 'the_hive' } },
+    data: { boss: { kind: 'swarm', wave: 0 }, bossDressing: { kind: 'exchange_enforcer', law: 'tethys_hub' } },
   };
-  dressing.updateBossDressing(hiveBoss, boundary, 2.0, 1 / 60, { arenaId: 'the_hive' });
-  assert.equal(authoredHull.getObjectByName('seam_crusher_dressing'), undefined, 'previous boss dressing disposed');
-  assert.ok(authoredHull.getObjectByName('queen_warden_dressing'), 'new arena boss dressing mounted on reused id');
+  dressing.updateBossDressing(enforcerBoss, boundary, 2.0, 1 / 60, { arenaId: 'tethys_hub' });
+  assert.equal(authoredHull.getObjectByName('quarry_overseer_dressing'), undefined, 'previous boss dressing disposed');
+  assert.ok(authoredHull.getObjectByName('exchange_enforcer_dressing'), 'new arena boss dressing mounted on reused id');
   dressing.prune(new Set());
 });

@@ -1,14 +1,7 @@
-// PQ-133.12 / PQ-175.01 — named library over the six live arena-law installers.
+// PQ-133.12 / PQ-175.01 — named library over the live arena-law installers: the two space
+// levels Swarm keeps beside the Foundry (ruling 12-08 retired the four law-only rooms).
 // Does not fork them. Each module is the same { phase, note, fields, mines, cover, toys } shape.
 // Toys are usable: shutters cut lines, plates bank shots, crushers kill, relays conduct, currents carry.
-//
-// SWARM-07 B4 fold: the Asteroid Mill and the Hive are law arenas too — the Mill's grind is a
-// pair of opposed carrying currents, the Hive's breath is a centred pull — so `law` names the
-// field MECHANISM the contract validates (pull/current/freeze/conduct), not the fiction name
-// ARENA_LAWS gives the results card ('grind'/'breathe'). Neither room authors install.toys: the
-// Mill's seam lives in the debris layout and the Hive's walls/sacs spawn swarm-side through
-// swarmArena, so their installs declare no toy array and the three-toy law below binds only the
-// rooms that author furniture.
 //
 // Non-law arenas (helios_core, ceres_belt, tethys_hub) intentionally have no entry — they run the
 // generic Helios phase table inside planArenaInstallBody, not a named installer. That is the
@@ -23,11 +16,6 @@ import { resolveRicochet } from '../combat/surfaceReflection.js';
 import { surfaceContactFromBodies } from '../core/surfaceContact.js';
 import { normalizeField, sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import {
-  CINDER_ARENA_ID,
-  CINDER_BOSS_ROLE,
-  planCinderInstall,
-} from '../systems/cinderSluiceArena.js';
-import {
   CRYO_ARENA_ID,
   CRYO_BOSS_ROLE,
   planCryoInstall,
@@ -38,22 +26,11 @@ import {
   planLagrangeInstall,
 } from '../systems/lagrangeCrucible.js';
 import {
-  STORM_ARENA_ID,
-  STORM_BOSS_ROLE,
   buildConductivityGraph,
   conductAlongGraph,
   createStormLineage,
-  planStormInstall,
   stormGraphNodes,
 } from '../systems/stormLatticeArena.js';
-import {
-  MILL_ARENA_ID,
-  planMillInstall,
-} from '../systems/asteroidMillArena.js';
-import {
-  HIVE_ARENA_ID,
-  planHiveInstall,
-} from '../systems/theHiveArena.js';
 import { validateArenaModule } from '../contracts/contentFactory.js';
 
 export const ARENA_TOY_KINDS = Object.freeze([
@@ -80,28 +57,6 @@ export const ARENA_TOY_LIGHT_MASS = 16;
 export const ARENA_TOY_LIGHT_RADIUS = 6;
 export const CRUSHER_CYCLE = Object.freeze({ warningS: 2, surgeS: 3.5, calmS: 6.5 });
 
-// Wave-10 boss is a role over the existing dreadnought hull, not a new model — the same contract
-// the four module-exported roles carry. The Mill and Hive arena modules predate this library fold
-// and export no role of their own, so their rows live here next to the library that consumes them.
-/** The seam's wave-10: the grind at full turn hurls the mass that kills it. */
-export const MILL_BOSS_ROLE = Object.freeze({
-  id: 'seam_crusher',
-  hullId: 'dreadnought_boss',
-  role: 'elite',
-  law: MILL_ARENA_ID,
-  method: 'thrown_mass',
-  invulnerable: false,
-});
-/** The queen chamber's wave-10: the living room itself — walls, sacs, breath — is the machinery. */
-export const HIVE_BOSS_ROLE = Object.freeze({
-  id: 'queen_warden',
-  hullId: 'dreadnought_boss',
-  role: 'elite',
-  law: HIVE_ARENA_ID,
-  method: 'machinery',
-  invulnerable: false,
-});
-
 export const ARENA_MODULE_LIBRARY = Object.freeze([
   Object.freeze({
     id: LAGRANGE_ARENA_ID,
@@ -111,39 +66,11 @@ export const ARENA_MODULE_LIBRARY = Object.freeze([
     planInstall: planLagrangeInstall,
   }),
   Object.freeze({
-    id: CINDER_ARENA_ID,
-    law: 'current',
-    bossRole: CINDER_BOSS_ROLE,
-    fieldBudget: 2,
-    planInstall: planCinderInstall,
-  }),
-  Object.freeze({
     id: CRYO_ARENA_ID,
     law: 'freeze',
     bossRole: CRYO_BOSS_ROLE,
     fieldBudget: 2,
     planInstall: planCryoInstall,
-  }),
-  Object.freeze({
-    id: STORM_ARENA_ID,
-    law: 'conduct',
-    bossRole: STORM_BOSS_ROLE,
-    fieldBudget: 2,
-    planInstall: planStormInstall,
-  }),
-  Object.freeze({
-    id: MILL_ARENA_ID,
-    law: 'current',
-    bossRole: MILL_BOSS_ROLE,
-    fieldBudget: 2,
-    planInstall: planMillInstall,
-  }),
-  Object.freeze({
-    id: HIVE_ARENA_ID,
-    law: 'pull',
-    bossRole: HIVE_BOSS_ROLE,
-    fieldBudget: 2,
-    planInstall: planHiveInstall,
   }),
 ]);
 

@@ -8,13 +8,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
-import { STORM_ARENA_ID } from '../src/systems/stormLatticeArena.js';
+import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
 
 const FRAME = { x: 100, z: -50 };
+const PINNED_FLOOR = 20;
 
+// fh2-x-swarm-rooms-cut: Storm Lattice left Swarm, so the rich room is the Rift's legacy
+// pilot-anchored install — pylon, shutter, crusher, current mouth and bank plate.
 function installRichRoom(reader, scene) {
   return reader.handleInstall({
-    arenaId: STORM_ARENA_ID,
+    arenaId: LAGRANGE_ARENA_ID,
     installedAtSim: 0,
     fieldSpecs: [
       { kind: 'repulsor', center: { x: 40, z: 30 }, strength: 3 },
@@ -25,17 +28,6 @@ function installRichRoom(reader, scene) {
       { kind: 'current', center: { x: -40, z: 40 }, dir: { x: 0, z: 1 } },
       { kind: 'plate', pos: { x: 20, z: -60 } },
     ],
-    roomSpec: {
-      at: { x: 0, z: 0 },
-      islandRadius: 400,
-      pylons: [
-        { id: 'p0', pos: { x: -60, z: -60 } },
-        { id: 'p1', pos: { x: 60, z: -60 } },
-      ],
-      relays: [
-        { id: 'relay0', pos: { x: 0, z: 0 } },
-      ],
-    },
   }, scene, FRAME);
 }
 
@@ -43,7 +35,7 @@ test('install pins static dressing children and leaves every driven node live', 
   const reader = createLawArenaDressing();
   const scene = new THREE.Scene();
   const parts = installRichRoom(reader, scene);
-  assert.ok(parts >= 8, 'the room carries the storm dressing set');
+  assert.equal(parts, 5, 'the room carries pylon, shutter, crusher, mouth and plate');
 
   const byName = (name) => scene.getObjectByName(name);
   const pinned = (name) => {
@@ -62,16 +54,13 @@ test('install pins static dressing children and leaves every driven node live', 
   assert.equal(pinned('law_shutter_beam'), true, 'shutter beam is pinned');
   assert.equal(pinned('law_crusher_anvil'), true, 'crusher anvil is pinned');
   assert.equal(pinned('law_mouth_baffle'), true, 'mouth baffle is pinned');
-  assert.equal(pinned('storm_pylon_mast'), true, 'storm pylon mast is pinned');
-  assert.equal(pinned('storm_wire'), true, 'conductor wire is pinned');
-  assert.equal(pinned('storm_relay_body'), true, 'relay body is pinned');
 
   // Scale: this install takes a whole dressing room off the per-frame matrix walk.
   let pinnedCount = 0;
   scene.getObjectByName('law_arena_room').traverse((node) => {
     if (node.matrixAutoUpdate === false) pinnedCount += 1;
   });
-  assert.ok(pinnedCount >= 40, `the storm room pins a dressing-scale subtree (${pinnedCount} nodes)`);
+  assert.ok(pinnedCount >= PINNED_FLOOR, `the room pins a dressing-scale subtree (${pinnedCount} nodes)`);
 
   // Driven parts: the movers keep writing them every frame.
   assert.equal(live('law_pylon_collar'), true, 'spinning pylon collar stays live');
@@ -79,11 +68,6 @@ test('install pins static dressing children and leaves every driven node live', 
   assert.equal(live('law_shutter_cutter'), true, 'sweeping shutter cutter stays live');
   assert.equal(live('law_crusher_jaw'), true, 'slamming crusher jaw stays live');
   assert.equal(live('law_mouth_roller'), true, 'driven mouth roller stays live');
-  assert.equal(live('storm_pylon_coil'), true, 'spinning pylon coil stays live');
-  assert.equal(live('storm_relay_feed'), true, 're-aimed relay feed beam stays live');
-  const relayRoot = scene.getObjectByName('storm_relay_0');
-  assert.ok(relayRoot);
-  assert.equal(relayRoot.matrixAutoUpdate, true, 'the orbiting relay root itself stays live');
 });
 
 test('stepped movers still move driven parts, and pinned worlds follow the room root', () => {
@@ -135,19 +119,17 @@ test('boss and affix binds pin their statics, keep drums/ticks live, and survive
   const entity = {
     id: 71,
     radius: 40,
-    data: { bossDressing: { kind: 'seam_crusher' }, swarmAffix: 'volatile' },
+    data: { bossDressing: { kind: 'quarry_overseer' }, swarmAffix: 'volatile' },
   };
 
   reader.updateBossDressing(entity, hull, 1, 1 / 30, {});
-  const bossGroup = hull.children.find((c) => c.name === 'seam_crusher_dressing');
+  const bossGroup = hull.children.find((c) => c.name === 'quarry_overseer_dressing');
   assert.ok(bossGroup, 'boss dressing bound');
   assert.equal(bossGroup.matrixAutoUpdate, true, 'the boss group itself stays live (build/release scale)');
-  const wheel = bossGroup.children.find((c) => c.name === 'seam_grind_wheel');
-  const lump = bossGroup.getObjectByName('seam_ore_lump'); // lumps ride inside the ore train
-  const trough = bossGroup.children.find((c) => c.name === 'seam_ore_trough');
-  assert.equal(wheel.matrixAutoUpdate, true, 'grind wheel is drum-driven');
-  assert.equal(lump.matrixAutoUpdate, true, 'ore lump is tick-driven');
-  assert.equal(trough.matrixAutoUpdate, false, 'the trough is pinned');
+  const wheel = bossGroup.children.find((c) => c.name === 'quarry_cutter_drum');
+  const trough = bossGroup.children.find((c) => c.name === 'quarry_bridge');
+  assert.equal(wheel.matrixAutoUpdate, true, 'cutter drum is drum-driven');
+  assert.equal(trough.matrixAutoUpdate, false, 'the bridge is pinned');
 
   const affixRoot = hull.children.find((c) => c.name === 'sf-swarm-threat-affix');
   assert.ok(affixRoot, 'affix mark bound');
@@ -165,7 +147,7 @@ test('boss and affix binds pin their statics, keep drums/ticks live, and survive
   const affixScale0 = affixRoot.scale.x;
   reader.updateBossDressing(entity, hull, 2, 1 / 30, {});
   reader.updateBossDressing(entity, hull, 3, 1 / 30, {});
-  assert.notEqual(wheel.rotation.z, wheelZ0, 'the grind wheels turn');
+  assert.notEqual(wheel.rotation.z, wheelZ0, 'the cutter drums turn');
   assert.notEqual(chargeDrum.position.x, drumX0, 'the charge shivers');
   assert.ok(affixRoot.scale.x > affixScale0, 'the affix mark scales in');
 

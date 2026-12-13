@@ -1,10 +1,10 @@
-// Cryo Graveyard + Storm Lattice authored dressing: the warm hulk docks + coolant/heat
-// props, the conductor pylon ring + graph wires + orbiting relays, and each room's champion.
+// Cryo Graveyard authored dressing: the warm hulk docks + coolant/heat props and the room's
+// champion. fh2-x-swarm-rooms-cut: Storm Lattice left Swarm, so its pylon ring, relays and
+// Grid Tyrant dressing left this test with it.
 //
 // These tests prove: the roomSpec key carries the law's extra authored shape on
-// survivalArena:installed; zero-strength occupancy markers never grow generic pylons; relays
-// ride the sim's own orbit kernel pose; the boss dressing propagates hull→kind and animates;
-// and the .08 lagrange/cinder path is undisturbed.
+// survivalArena:installed; zero-strength occupancy markers never grow generic pylons; the boss
+// dressing propagates hull→kind; and the .08 lagrange path is undisturbed.
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -16,11 +16,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { CRYO_START } from '../src/data/cryoLevel.js';
 import { CRYO_ARENA_ID, CRYO_BOSS_ROLE } from '../src/systems/cryoDriftArena.js';
-import {
-  STORM_ARENA_ID,
-  STORM_BOSS_ROLE,
-  placeStormRelays,
-} from '../src/systems/stormLatticeArena.js';
+import { STORM_ARENA_ID } from '../src/systems/stormLatticeArena.js';
 import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
 import { createLawArenaDressing } from '../src/render/lawArenaDressing.js';
 import { authoredPreloadPlanForEntity } from '../src/render/partsLibrary.js';
@@ -173,17 +169,6 @@ test('cryo install exposes authored channels, warm hulks, exhaust plume and two 
   assert.ok(p.fieldSpecs.every((f) => f.strength === 0), 'cryo fields are occupancy only');
 });
 
-test('storm install exposes the pylon ring and relay seed poses', () => {
-  const h = boot();
-  installRun(h, { arenaId: STORM_ARENA_ID, wave: 3 });
-  emitPlanned(h, { arenaId: STORM_ARENA_ID, wave: 3 });
-  const p = named(h.emitted, 'survivalArena:installed')[0].payload;
-  assert.equal(p.arenaId, STORM_ARENA_ID);
-  assert.equal(p.roomSpec.pylons.length, 6, 'six conductor pylons');
-  assert.equal(p.roomSpec.relays.length, 2, 'two relays');
-  assert.ok(Number.isFinite(p.roomSpec.islandRadius));
-});
-
 // ---- room dressing tracker ----
 
 test('cryo install reaches the dressing bridge with the translated stage and authored prop docks', () => {
@@ -228,88 +213,15 @@ test('cryo install reaches the dressing bridge with the translated stage and aut
   assert.equal(scene.children.length, 0);
 });
 
-test('storm install builds six pylons, the graph wires, and two orbiting relays', () => {
-  const dressing = createLawArenaDressing();
-  const scene = new THREE.Scene();
-  const at = { x: 100, z: 50 };
-  // The same poses the sim publishes on the install payload.
-  const pylons = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    pylons.push({ id: `pylon_${i}`, pos: { x: at.x + Math.cos(a) * 96, z: at.z + Math.sin(a) * 96 } });
-  }
-  const relays = placeStormRelays(at, 0).map((r, i) => ({ id: r.id, pos: r.pos }));
-  dressing.handleInstall({
-    arenaId: STORM_ARENA_ID,
-    installedAtSim: 5,
-    fieldSpecs: [
-      { kind: 'repulsor', center: relays[0].pos, radius: 14, strength: 0 },
-      { kind: 'repulsor', center: relays[1].pos, radius: 14, strength: 0 },
-    ],
-    toySpecs: [
-      { id: 'grid_shutter', kind: 'shutter', a: { x: at.x - 28, z: at.z }, b: { x: at.x + 28, z: at.z } },
-    ],
-    roomSpec: { at, islandRadius: 32, pylons, relays },
-  }, scene);
-  const room = dressing.peekRoom();
-  assert.ok(room);
-  assert.equal(room.parts.filter((p) => p.root.name.startsWith('storm_pylon_')).length, 6);
-  assert.equal(room.parts.filter((p) => p.root.name.startsWith('storm_relay_')).length, 2);
-  assert.ok(room.parts.some((p) => p.root.name === 'storm_wire'), 'graph edges drawn');
-  assert.equal(room.parts.filter((p) => p.root.name === 'law_pylon').length, 0,
-    'relay occupancy markers grow no generic pylons');
-  assert.equal(room.relayWires.length, 2, 'one feed beam per relay');
-  assert.ok(room.relayWires.every((rw) => rw.beam.isMesh && rw.beam.parent === room.root));
-
-  // Relay buoys ride the sim's own orbit kernel — pose equality, not a lookalike.
-  const relayPart = room.parts.find((p) => p.root.name === 'storm_relay_0');
-  dressing.updateRoom(40, 1 / 60, {});
-  const expected = placeStormRelays(at, 40)[0];
-  assert.ok(Math.abs(relayPart.root.position.x - expected.pos.x) < 1e-6,
-    `relay x ${relayPart.root.position.x} vs kernel ${expected.pos.x}`);
-  assert.ok(Math.abs(relayPart.root.position.z - expected.pos.z) < 1e-6);
-  // Feed beams track the relay's nearest pylon — they only exist while a node is in range.
-  const rw0 = room.relayWires[0];
-  assert.equal(rw0.beam.visible, true, 'feed beam lit while a pylon is in conduct range');
-  dressing.handleReleased();
-  assert.equal(scene.children.length, 0);
-});
-
-test('reduced motion and reduced flash hold on the .09 rooms', () => {
-  const dressing = createLawArenaDressing();
-  const scene = new THREE.Scene();
-  const at = { x: 0, z: 0 };
-  const pylons = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    pylons.push({ id: `pylon_${i}`, pos: { x: Math.cos(a) * 96, z: Math.sin(a) * 96 } });
-  }
-  dressing.handleInstall({
-    arenaId: STORM_ARENA_ID,
-    installedAtSim: 0,
-    fieldSpecs: [],
-    toySpecs: [],
-    roomSpec: { at, islandRadius: 32, pylons, relays: placeStormRelays(at, 0) },
-  }, scene);
-  const pylon = dressing.peekRoom().parts.find((p) => p.root.name === 'storm_pylon_pylon_0');
-  const coil = meshesUnder(pylon.root).find((m) => m.name === 'storm_pylon_coil');
-  dressing.updateRoom(10, 1 / 60, {});
-  const r0 = coil.rotation.z;
-  dressing.updateRoom(11, 1, { reducedMotion: true });
-  assert.ok(coil.rotation.z - r0 < 0.1, 'reduced motion slows the coil');
-});
-
 // ---- boss dressing ----
 
 test('lawArenaBossDressing resolves the .09 roles on hull+role+law', () => {
   assert.equal(
     lawArenaBossDressing(CRYO_ARENA_ID, CRYO_BOSS_ROLE.hullId, CRYO_BOSS_ROLE.role).kind,
     'manifold_warden');
-  assert.equal(
-    lawArenaBossDressing(STORM_ARENA_ID, STORM_BOSS_ROLE.hullId, STORM_BOSS_ROLE.role).kind,
-    'grid_tyrant');
+  assert.equal(lawArenaBossDressing(STORM_ARENA_ID, 'dreadnought_boss', 'elite'), null,
+    'Storm Lattice left Swarm with its Grid Tyrant');
   assert.equal(lawArenaBossDressing(CRYO_ARENA_ID, 'wasp_swarmer', 'elite'), null);
-  assert.equal(lawArenaBossDressing(STORM_ARENA_ID, 'dreadnought_boss', 'mass'), null);
 });
 
 test('materializeWaveBatch stamps the .09 dressing kinds', () => {
@@ -320,11 +232,6 @@ test('materializeWaveBatch stamps the .09 dressing kinds', () => {
     seed: SEED, wave: 10, role: 'elite', arenaId: CRYO_ARENA_ID,
   });
   assert.equal(h.state.entities.get(cryo.spawnedIds[0]).data.bossDressing.kind, 'manifold_warden');
-  const storm = materializeWaveBatch(ctx, {
-    ownerId: 'w10', enemyId: 'dreadnought_boss', level: 4, count: 1,
-    seed: SEED, wave: 10, role: 'elite', arenaId: STORM_ARENA_ID,
-  });
-  assert.equal(h.state.entities.get(storm.spawnedIds[0]).data.bossDressing.kind, 'grid_tyrant');
 });
 
 test('the Cryo champion uses the three Manifold Warden hull tiers on the live route', () => {
@@ -360,24 +267,6 @@ test('the Cryo champion uses the three Manifold Warden hull tiers on the live ro
   dressing.prune(new Set());
 });
 
-test('grid_tyrant dressing orbits four relay drones around the hull', () => {
-  const dressing = createLawArenaDressing();
-  const entity = {
-    id: 'boss-s', type: 'ship', alive: true, radius: 60,
-    data: { bossDressing: { kind: 'grid_tyrant' } },
-  };
-  const mesh = bossMesh();
-  dressing.updateBossDressing(entity, mesh, 0, 1 / 60, {});
-  const group = mesh.userData.hull.children.find((c) => c.name === 'grid_tyrant_dressing');
-  assert.ok(group);
-  const ring = group.children.find((c) => c.name === 'tyrant_drone_ring');
-  assert.equal(ring.children.filter((c) => c.children.some((d) => d.name === 'tyrant_drone')).length, 4);
-  for (let i = 1; i <= 90; i++) dressing.updateBossDressing(entity, mesh, i / 60, 1 / 60, {});
-  assert.ok(ring.rotation.x !== 0, 'drone ring orbits');
-  dressing.prune(new Set());
-  assert.equal(mesh.userData.hull.children.find((c) => c.name === 'grid_tyrant_dressing'), undefined);
-});
-
 test('the authored Rift stage owns its wells and throat without legacy room furniture', () => {
   const dressing = createLawArenaDressing();
   const scene = new THREE.Scene();
@@ -389,7 +278,7 @@ test('the authored Rift stage owns its wells and throat without legacy room furn
   assert.equal(scene.children.length, 0);
 });
 
-test('the .08 lagrange/cinder path is undisturbed by the .09 gates', () => {
+test('the .08 lagrange path is undisturbed by the .09 gates', () => {
   const dressing = createLawArenaDressing();
   const scene = new THREE.Scene();
   dressing.handleInstall({

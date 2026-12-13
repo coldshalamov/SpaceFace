@@ -46,12 +46,12 @@ const ARENAS = Object.freeze(Object.keys(SWARM_ARENA_KILL_WORDS));
 // --- the vocabulary -----------------------------------------------------------------
 
 test('every live arena is in the table and names all six cause families plus the wasted end', () => {
-  assert.deepEqual(
-    [...ARENAS].sort(),
-    Object.keys(ARENA_LAWS).sort(),
-    'the word table covers exactly the rooms a Swarm run can live in',
-  );
-  assert.equal(ARENAS.length, 7, 'Helios, Lagrange, Cinder, Cryo, Storm, Mill, Hive');
+  // fh2-x-swarm-rooms-cut: a Swarm run lives in the Foundry and its two space levels. The four
+  // retired law-only rooms keep their rows only until the table's owner tidies them away.
+  for (const arenaId of Object.keys(ARENA_LAWS)) {
+    assert.ok(ARENAS.includes(arenaId), `the word table covers ${arenaId}, a room a Swarm run can live in`);
+  }
+  assert.deepEqual(Object.keys(ARENA_LAWS).sort(), ['cryo_drift', 'helios_core', 'lagrange_crucible']);
   for (const arenaId of ARENAS) {
     const words = SWARM_ARENA_KILL_WORDS[arenaId];
     assert.deepEqual(Object.keys(words).sort(), [...ENDS].sort(), `${arenaId} names every family`);
@@ -184,10 +184,10 @@ test('the kill popup speaks the live arena word, and a Circuit switch is read at
   assert.equal(pops[0].payload.friendlyFire, false);
 
   // The Circuit swaps rooms mid-run; the next kill speaks the new room.
-  h.state.run.arenaId = 'cinder_sluice';
+  h.state.run.arenaId = 'lagrange_crucible';
   kill(h, { cause: 'terrain_collision', surface: 'terrain' });
   pops = named(h, 'swarm:killPopup');
-  assert.equal(pops[1].payload.word, 'ASHED', 'the Sluice ashed it');
+  assert.equal(pops[1].payload.word, 'SPIKED', 'the Rift spiked it');
 
   // An unknown room (a hauling save, a future arena) falls back instead of going silent.
   h.state.run.arenaId = 'room_from_a_later_patch';
@@ -213,12 +213,12 @@ test('the words never move the score: every arena pays the kill identically', ()
 });
 
 test('brood wipes speak the room too', () => {
-  const h = boot({ arenaId: 'the_hive' });
+  const h = boot({ arenaId: 'cryo_drift' });
   swarmJuice._onBroodKills({
     count: 6, cause: 'explosive', pos: { x: 4, z: 5 }, credits: 6, score: 72, wave: 3,
   });
   const pop = named(h, 'swarm:killPopup')[0].payload;
-  assert.equal(pop.word, 'DIGESTED', 'the Hive digests what it kills');
+  assert.equal(pop.word, 'ICED', 'Cryo ices what its brood wipe kills');
   assert.equal(pop.count, 6);
   assert.equal(pop.score, 72, 'the wipe pays exactly what the receipt said');
   assert.equal(pop.friendlyFire, false);
@@ -270,7 +270,7 @@ function fakeDocument() {
 
 function calloutState() {
   return {
-    run: { kind: 'survival', phase: 'active', ruleset: 'swarm', arenaId: 'the_hive' },
+    run: { kind: 'survival', phase: 'active', ruleset: 'swarm', arenaId: 'cryo_drift' },
     mode: 'flight',
     ui: { screenStack: [] },
     tick: 670,

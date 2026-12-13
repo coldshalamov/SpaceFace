@@ -1,5 +1,6 @@
-// D30 — the refit footer's pad/keyboard verbs: a tap for Keep Going (Space / pad Y) and a
-// 0.6 s hold-to-fire for the word that ends the run (F / pad X, filling ring). These pin the
+// D30 — the refit footer's pad/keyboard verb: a 0.6 s hold-to-fire for the word that ends the
+// run (F / pad X, filling ring). The Gauntlet's Keep Going tap (Space / pad Y) left with the
+// Gauntlet (fh2-x-swarm-rooms-cut). These pin the
 // shared hold helper's fire-once/re-arm contract and the screen's routing of the hold to the
 // word that is actually eligible — Take-the-win on the last wave, Extract on window waves,
 // nothing while the armory draft is open.
@@ -91,23 +92,16 @@ test('the hold routes to Take-the-win on the last wave, Extract on a window, not
   assert.deepEqual(extract.calls, [[false, 0.2]], 'the armory draft has no run to end');
 });
 
-test('pad Y taps Keep Going only where the word is offered; pad X feeds the hold', () => {
+test('pad X feeds the hold; pad Y no longer taps an endless continue', () => {
   const done = holdSpy();
   const extract = holdSpy();
-  let clicks = 0;
   const self = {
     _doneHold: done, _extractHold: extract,
-    _continue: { click() { clicks += 1; } },
     _ctx: ctx({ kind: 'survival', phase: 'refit', ruleset: 'scored', wave: 30, score: 100 }),
     _feedEndHold(...a) { crucibleRefitScreen._feedEndHold.call(this, ...a); },
   };
   crucibleRefitScreen.onPadButton.call(self, 'y', { pressed: true, held: true, heldFor: 0 }, self._ctx);
-  assert.equal(clicks, 1, 'Y taps the offered endless-continue');
+  assert.equal(done.calls.length + extract.calls.length, 0, 'Y feeds no end-run word');
   crucibleRefitScreen.onPadButton.call(self, 'x', { held: true, heldFor: 0.61 }, self._ctx);
   assert.deepEqual(done.calls.at(-1), [true, 0.61], 'X holds feed the end-run word with the held time');
-
-  // A phase where Keep Going is not offered: Y does nothing rather than click a hidden word.
-  self._ctx = ctx({ kind: 'survival', phase: 'refit', ruleset: 'swarm', wave: 10, score: 5 });
-  crucibleRefitScreen.onPadButton.call(self, 'y', { pressed: true, held: true, heldFor: 0 }, self._ctx);
-  assert.equal(clicks, 1);
 });

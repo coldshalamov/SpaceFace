@@ -37,13 +37,14 @@ const CATALOG_IDS = COMBAT_LAB_ARENAS.map((arena) => arena.id);
 const SECTOR_IDS = new Set(SECTORS.map((sector) => sector.id));
 
 // A catalog room the door does not offer must be named here WITH its reason — never left
-// out of both lists. These four law-only rooms were cut from the door; their
-// catalog/data removal is the next job.
+// out of both lists. These four law-only rooms left Swarm (fh2-x-swarm-rooms-cut): no seed,
+// no waves, no law; old saves fold onto the Foundry. Their catalog rows stay so stored
+// records and history still name the room they were flown in.
 const PROVABLY_UNREACHABLE = new Map([
-  ['cinder_sluice', 'law-only room cut from the Swarm door; data removal is the next job'],
-  ['storm_lattice', 'law-only room cut from the Swarm door; data removal is the next job'],
-  ['asteroid_mill', 'law-only room cut from the Swarm door; data removal is the next job'],
-  ['the_hive', 'law-only room cut from the Swarm door; data removal is the next job'],
+  ['cinder_sluice', 'law-only room retired from Swarm (fh2-x-swarm-rooms-cut); its catalog row stays for stored records'],
+  ['storm_lattice', 'law-only room retired from Swarm (fh2-x-swarm-rooms-cut); its catalog row stays for stored records'],
+  ['asteroid_mill', 'law-only room retired from Swarm (fh2-x-swarm-rooms-cut); its catalog row stays for stored records'],
+  ['the_hive', 'law-only room retired from Swarm (fh2-x-swarm-rooms-cut); its catalog row stays for stored records'],
 ]);
 
 // ---------------------------------------------------------------------------------------------
@@ -76,7 +77,7 @@ test('the door paints exactly three rooms — nothing silently dropped', () => {
     ['cinder_sluice', 'storm_lattice', 'asteroid_mill', 'the_hive'],
     'the row drops only the four named rooms');
   // A dropped room is named in the unreachability table and has no door card — cut by
-  // decision, not by accident. Its catalog row stays until the data-delete job.
+  // decision, not by accident.
   for (const id of dropped) {
     assert.ok(PROVABLY_UNREACHABLE.has(id), `${id} dropped with no named reason`);
     assert.equal(ARENA_DESCRIPTIONS[id], undefined, `${id} left the row but kept its card`);
@@ -158,11 +159,16 @@ test('a room with no authored star gate is never locked by the climb', () => {
   }
 });
 
-test('gated rooms still lock until the stars are earned, and the Foundry never locks', () => {
+test('the three rooms are open from the first run; retired rooms carry no gate', () => {
+  // fh2-x-swarm-rooms-cut: the climb's star gates left with the law-only rooms they guarded.
   const broke = { arenas: {} };
-  assert.equal(crucibleArenaLadderLocked(broke, 'helios_core'), false, 'gate 0 is always open');
-  assert.equal(crucibleArenaLadderLocked(broke, 'cinder_sluice'), true, 'gate 4 locked at 0 stars');
-  assert.equal(crucibleArenaLadderLocked(broke, 'the_hive'), true, 'gate 12 locked at 0 stars');
+  for (const id of ['helios_core', 'lagrange_crucible', 'cryo_drift']) {
+    assert.equal(SWARM_ARENA_STAR_GATES[id], 0, `${id} opens at 0 stars`);
+    assert.equal(crucibleArenaLadderLocked(broke, id), false, `${id} locked on an empty profile`);
+  }
+  for (const id of PROVABLY_UNREACHABLE.keys()) {
+    assert.equal(SWARM_ARENA_STAR_GATES[id], undefined, `${id} still carries a star gate`);
+  }
   // A profile holding every star opens the whole climb.
   const rich = {
     arenas: Object.fromEntries(
