@@ -109,6 +109,7 @@ Several agents edit this one folder at the same time.
 | How a system works (flight, rope, powers, swarm, economy …) | [`docs/systems/`](docs/systems/) — 33 pages, one per system: what the player meets, how it works, the numbers, the traps |
 | Where the work is | [`plans/first-hour/`](plans/first-hour/README.md): `fh2-jobs.json` (assignments and delivery details), `briefs/` (reference by part id) |
 | What landed and what is open | `node plans/first-hour/fh2-status.mjs` (landed and open jobs), then `git log` |
+| Performance targets, the laptop pass line and current numbers | [`plans/first-hour/PERFORMANCE-PLAN.md`](plans/first-hour/PERFORMANCE-PLAN.md) |
 | Known traps and their causes | [`docs/COMMON_BUGS.md`](docs/COMMON_BUGS.md) |
 | Screens, HUD, menus | [`docs/UI_VISUAL_ITERATION.md`](docs/UI_VISUAL_ITERATION.md), [`design/frontend/STATION_STANDARD.md`](design/frontend/STATION_STANDARD.md) |
 | Ships, stations, props (Blender, GLB) | [`docs/visual-assets/README.md`](docs/visual-assets/README.md) |
