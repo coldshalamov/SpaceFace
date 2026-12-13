@@ -1,1 +1,1 @@
-export { isSvgPayload } from '../../../src/testing/sceneTruthHook.js';
+export { isSvgPayload } from '../../../src/render/sceneTruthHook.js';

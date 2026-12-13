@@ -24,7 +24,7 @@ import { CERES_WORKFLEET_CONTRACT } from '../data/ceresWorkfleet.js';
 import { ASTEROIDS } from '../data/mining.js';
 import { rockSubstanceForSlot, ROCK_PLACE_SUBSTANCES, ROCK_SIZE_CLASSES } from '../data/rockSubstances.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
-import { publishSceneTruthPlayStep } from '../testing/sceneTruthHook.js';
+import { publishSceneTruthPlayStep } from './sceneTruthHook.js';
 // Render system: owns the WebGLRenderer, scene, lights, camera, starfield, and the entity→mesh
 // lifecycle. Exposes worldToScreen / raycastToPlane via ctx.helpers and a renderFrame() the loop
 // calls each animation frame. Sim never touches this; it's all in renderFrame (ARCHITECTURE §1,§2.4).
@@ -7464,7 +7464,7 @@ export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && 
   let navMatrixDirty = false;
   let navColorDirty = false;
   let entitiesVisited = classifiedFrame ? classifiedFrame.entitiesVisited : 0;
-  const sceneTruthArmed = globalThis.__SF_SCENE_TRUTH_WITNESS__ === true;
+  const sceneTruthArmed = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && globalThis.__SF_SCENE_TRUTH_WITNESS__ === true;
   for (const item of entities) {
     if (!classifiedFrame) entitiesVisited++;
     const entity = item && item.entity || item;
@@ -29350,7 +29350,7 @@ export const render = {
 
   renderFrame(alpha, frameDt, presentationFrame = null) {
     if (!this.prepareFrame(alpha, frameDt, presentationFrame)) return;
-    if (this.drawPreparedFrame() === true) publishSceneTruthPlayStep(this);
+    if (this.drawPreparedFrame() === true && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) publishSceneTruthPlayStep(this);
   },
 
   // Center the key light and its shadow camera on the player, preserving the rig's direction

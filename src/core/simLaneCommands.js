@@ -232,15 +232,21 @@ export function lanePromote(p) {
 // registered handler runs (SIM_LANE=main keeps its own sim).
 // ---------------------------------------------------------------------------
 // Diagnostics share the RPC contract on both transports. Normal play never
-// loads the collector. A deferred import cannot attach to an already closed host.
+// loads the collector, and the player bundle does not carry it: the import sits
+// in a dev-only branch the retail build folds away. A deferred import cannot
+// attach to an already closed host.
 export function createLaneImpulseObserver(access) {
   let observer, closed = false;
   return {
     async rpc(args) {
       if (!observer) {
-        const { createPlayerTruthImpulseObserver } = await import('../testing/playerTruth/impulseObserver.js');
-        if (closed) throw new Error('Simulation host closed');
-        observer ||= createPlayerTruthImpulseObserver(access);
+        if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) {
+          const { createPlayerTruthImpulseObserver } = await import('../testing/playerTruth/impulseObserver.js');
+          if (closed) throw new Error('Simulation host closed');
+          observer ||= createPlayerTruthImpulseObserver(access);
+        } else {
+          throw new Error('Player-truth diagnostics exist only in dev builds');
+        }
       }
       return observer.rpc(args);
     },

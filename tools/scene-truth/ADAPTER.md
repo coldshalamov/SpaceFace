@@ -14,8 +14,9 @@ visibility and the actual submitted pool matrix or visible fallback shell.
 draw counters. Its report has no object ids. Confirmed by
 `tools/scene-truth/test/hook.test.mjs`.
 
-Do not add a debug overlay to shipping play. The probe below stays off unless
-a witness sets `globalThis.__SF_SCENE_TRUTH_WITNESS__ === true` before boot.
+Do not add a debug overlay to shipping play. The probe exists only in dev builds
+(every call site sits in a `__SPACEFACE_DEV__` branch, so the player bundle drops it)
+and stays off unless a witness sets `globalThis.__SF_SCENE_TRUTH_WITNESS__ === true` before boot.
 It assigns one plain object and never creates DOM.
 
 ## Call site
@@ -26,7 +27,9 @@ frame was submitted. The publish runs on that true return:
 
 ```js
 const submitted = render.drawPreparedFrame();
-if (submitted === true) publishSceneTruthPlayStep(render);
+if (submitted === true) {
+  if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) publishSceneTruthPlayStep(render);
+}
 ```
 
 `renderFrame` in `src/render/renderer.js` is the fallback used when the render
@@ -35,8 +38,8 @@ returns true, so a return before submit does not publish.
 
 The probe stays off unless a witness sets `globalThis.__SF_SCENE_TRUTH_WITNESS__ === true`
 before the step. The flag is checked before reading state or allocating samples.
-The lightweight runtime implementation lives in `src/testing/sceneTruthHook.js`;
-tool adapters re-export it, so shipping sparse checkouts do not need `tools/`.
+The lightweight runtime implementation lives beside the renderer in
+`src/render/sceneTruthHook.js` (it reads renderer internals); tool adapters re-export it.
 It assigns one plain object and never creates DOM.
 
 A non-SVG `state.render.sceneTruthFrameCapture` (`{ format, bytes }`) publishes

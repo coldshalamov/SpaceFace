@@ -1,3 +1,6 @@
+// Scene Truth probe: reads the renderer's mounted roots and publishes one plain frame object for a
+// witness (tools/scene-truth). It lives beside the renderer because it reads renderer internals.
+// Every call site sits inside a __SPACEFACE_DEV__ branch, so the player bundle drops this module.
 function payloadText(payload) {
   if (typeof payload === 'string') return payload;
   if (!payload || typeof payload !== 'object') return '';
@@ -76,7 +79,7 @@ export const HOOK_SCHEMA = 'spaceface.sceneTruthHookFrame.v1';
  * Pure read-only scene sample. No DOM, no draw, no sim write.
  * The play loop publishes from `runRenderUpdatePhase` after `drawPreparedFrame`
  * returns true. `renderFrame` is only the fallback and publishes on that same
- * submitted return. A witness must set `globalThis.__SF_SCENE_TRUTH_WITNESS__`.
+ * submitted return, in dev builds only. A witness must set `globalThis.__SF_SCENE_TRUTH_WITNESS__`.
  *
  * @param {object[]} samples objects already resolved by the caller
  * @param {object} meta tick, seed, zoom, qualityTier, frameCapture
@@ -213,7 +216,7 @@ export function publishSceneTruthFrame(samples, meta = {}) {
   return frame;
 }
 
-/** One shipping play step. No-op unless a witness armed the probe flag. */
+/** One dev-build play step. No-op unless a witness armed the probe flag. */
 export function publishSceneTruthPlayStep(renderer) {
   // Check before touching state or building rows: ordinary play pays no sampling cost.
   if (typeof globalThis === 'undefined' || globalThis.__SF_SCENE_TRUTH_WITNESS__ !== true) return null;

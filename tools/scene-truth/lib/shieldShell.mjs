@@ -1,1 +1,1 @@
-export { liveShieldGeometryRadius } from '../../../src/testing/sceneTruthHook.js';
+export { liveShieldGeometryRadius } from '../../../src/render/sceneTruthHook.js';

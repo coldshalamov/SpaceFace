@@ -8,7 +8,7 @@ import { updateBombPresentation, releaseBombPresentation } from '../render/bombP
 import { vfx as liveVfx } from '../render/vfx.js';
 import { installNpcJobLiveSignatureDraw } from '../render/npcJobSignatureVfx.js';
 import { shouldFreezeFlightSubmit, shouldPresentPausedPhotoFrame } from './presentationFreeze.js';
-import { publishSceneTruthPlayStep } from '../testing/sceneTruthHook.js';
+import { publishSceneTruthPlayStep } from '../render/sceneTruthHook.js';
 import { presentProExperiencesFrame, releaseProExperiencesPresentation } from '../features/proExperiencesBrowser.js';
 import { attachSectorDimmer, applySectorDimmer } from '../render/sectorDimmer.js';
 import { beginWorldFrame, getWorldFrame } from '../render/worldFrame.js';
@@ -201,7 +201,7 @@ export function runRenderUpdatePhase({
         if (presentationFrame) presentationFrame.worldSubmitted = submitted === true;
         if (submitted === true) {
           presentationFrame?.recordPictureSubmitted?.();
-          publishSceneTruthPlayStep(render);
+          if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) publishSceneTruthPlayStep(render);
         }
       }
     } catch (err) {
