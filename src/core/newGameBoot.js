@@ -8,6 +8,7 @@
 // The surrounding transition choreography (loading veil, readiness gates, enterFlight, discard)
 // stays on the main lane; only the sim-mutation sequence moves.
 
+import { freeProjectileSlot } from './projectileFlight.js';
 import { clearEntityRuntime } from './entity.js';
 import { resetEntityTransforms } from './transformTable.js';
 import { preloadLaneTransforms } from './crowdCore/coreTransformTable.js';
@@ -244,6 +245,7 @@ export async function runNewGameSimBoot({
   // transforms are core memory from its first spawn. Resolves null on failure: the JS table runs.
   await preloadLaneTransforms();
   if (!isCurrent()) return { aborted: true };
+  for (const entity of state.entityList) freeProjectileSlot(entity);
   state.entities.clear(); resetEntityTransforms(state); state.entityList.length = 0; state.freeIds.length = 0; state.nextEntityId = 1; state.playerId = 0;
 
   resetRunState(state, opts || {});
