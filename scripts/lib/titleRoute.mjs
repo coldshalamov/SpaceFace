@@ -28,8 +28,11 @@ export async function pressNewGame(page, { timeout = 60000 } = {}) {
   await pressTitleAction(page, 'newGame', { timeout });
   await page.locator('#sf-confirm-root').getByRole('button', { name: 'New adventure', exact: true }).click({ timeout });
   const confirmOk = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok:visible';
-  await page.waitForSelector(`[data-screen="newGame"] button:visible, ${confirmOk}`, { state: 'visible', timeout });
+  // The setup is found by its Launch button, as a player finds it: the screen's markup root is not
+  // reliably the element that holds its controls (two player-build boots stalled 180 s on it).
+  const launch = page.getByRole('button', { name: 'Launch', exact: true });
+  await launch.or(page.locator(confirmOk)).first().waitFor({ state: 'visible', timeout });
   const ask = page.locator(confirmOk).first();
   if (await ask.isVisible().catch(() => false)) await ask.click({ timeout });
-  await page.waitForSelector('[data-screen="newGame"] button:visible', { state: 'visible', timeout });
+  await launch.waitFor({ state: 'visible', timeout });
 }
