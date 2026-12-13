@@ -4,7 +4,7 @@
 // Strict no-op without a live, valid survival run (absent / malformed / non-survival / inactive).
 // Never infers a phase from entity counts. Never writes campaign credits, entities, or fittings.
 
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSurvivalRun } from '../core/runState.js';
 import {
   SURVIVAL_ARC_LENGTH,
   SURVIVAL_TEMPLATE_BLOCK,
@@ -101,16 +101,6 @@ const REASON_PICK_DONE = 'pick_done';
 const REASON_REFIT_OPEN = 'refit_open';
 const REASON_REFIT_DONE = 'refit_done';
 const REASON_ACT_COMPLETE = 'act_complete';
-
-function liveSurvivalRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
-}
 
 function isPlanError(plan) {
   return !plan || plan.ok === false;

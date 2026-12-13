@@ -8,7 +8,7 @@ import { aftermathChoices, applyAftermathChoice } from '../combat/aftermathChoic
 import { compactKillCausality, KillCause } from '../combat/killCausality.js';
 import { selectionIsRecycled } from '../combat/targetIdentity.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { isLiveSurvivalRun } from '../core/runState.js';
 import { isHostileToPlayer } from './scanner.js';
 import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
@@ -37,17 +37,6 @@ function publishCombatOutcomeQuiet(state, latched) {
   if (!state) return;
   const rt = state.combatOutcomeRuntime || (state.combatOutcomeRuntime = {});
   rt.quietLatched = !!latched;
-}
-
-// The Crucible is not a sector: its arena runs with currentSectorId null and so do its kill
-// receipts, so null === null would read every arena kill as an Adventure field and mount the
-// aftermath card over the run's own keys 1–2. Same test as aftermathWrecks.liveSurvivalRunFor,
-// inlined so this observer does not load the wreck spawner.
-function liveSurvivalRun(state) {
-  const run = state && state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return false;
-  if (run.kind !== 'survival' || run.phase === 'inactive') return false;
-  return validateRunStateForTick(run, state.tick).ok === true;
 }
 
 const STATE_VERSION = 2;
@@ -218,7 +207,6 @@ function topSalvageCommodityName(marker) {
   return cleaned ? cleaned.toLowerCase() : null;
 }
 
-
 function compactRecord(state, entity, payload, outcome, reason, sourceEvent, entityId) {
   const data = entity && entity.data || {};
   // `entityId`/`sourceEvent` ride beside `payload` now — the callers used to mint a
@@ -276,7 +264,7 @@ export const combatOutcome = {
       this._surrendered(payload || {});
     };
     this._onAftermathChoose = (payload) => {
-      if (liveSurvivalRun(this.state)) return;
+      if (isLiveSurvivalRun(this.state)) return;
       const id = payload && (payload.choiceId != null ? payload.choiceId : payload.id);
       if (payload && Object.hasOwn(payload, 'targetIdentity')) this._publishAftermath('validate');
       const offer = this.state?.combatOutcome?.aftermath;
@@ -532,7 +520,7 @@ export const combatOutcome = {
     const state = this.state;
     if (!state) return null;
     const own = ensureState(state);
-    if (liveSurvivalRun(state)) {
+    if (isLiveSurvivalRun(state)) {
       own.aftermath = null;
       if (this._choiceSig && this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('combat:aftermathChoices', { sectorId: state.world && state.world.currentSectorId || null, paused: false, choices: [] });

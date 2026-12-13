@@ -33,7 +33,7 @@ import { physicalProblemFromPackages, shippedQuestionFor } from '../data/surviva
 import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from '../data/swarmMode.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
-import { validateRunStateForTick } from '../core/runState.js';
+import { liveSurvivalRun } from '../core/runState.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
@@ -201,17 +201,6 @@ const SPECIALIST_RANK = Object.freeze(['elite', 'control', 'anchor', 'disruptor'
 const FIRST_COURT_IMPACT_RECEIPTS = new WeakSet();
 
 const FIRST_COURT_THROW_TAGS = new Set(['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail']);
-
-/** Live-run guard, mirroring survivalRun.js / survivalResults.js exactly. */
-function liveSurvivalRun(state) {
-  if (!state) return null;
-  const run = state.run;
-  if (!run || typeof run !== 'object' || Array.isArray(run)) return null;
-  if (run.kind !== 'survival') return null;
-  if (run.phase === 'inactive') return null;
-  if (!validateRunStateForTick(run, state.tick).ok) return null;
-  return run;
-}
 
 /** Spell small counts; fall back to digits past twenty so a flood wave never reads as a paragraph. */
 export function countWord(n) {
