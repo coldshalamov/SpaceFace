@@ -95,6 +95,11 @@ export class SquadCommander {
       perceptionsScratch: [],
       contactMergeScratch: new Map(),
       contactsScratch: [],
+      contactSummaryScratch: {
+        hostileShips: 0, hostileContacts: 0, tetherContacts: 0,
+        objectives: 0, firstObjectiveValue: 0, exposedTether: false,
+        bestObjective: null, bestTether: null,
+      },
       tacticCandidatesScratch: [],
       capabilityScratch: new Set(),
       targetAssignmentsScratch: new Map(),
@@ -142,7 +147,8 @@ export class SquadCommander {
       if (perception && perception.self) perceptions.push(perception);
     }
     const contacts = mergeContacts(perceptions, this.freeze, squad.contactMergeScratch,
-      squad.contactsScratch, Boolean(this.trace));
+      squad.contactsScratch, Boolean(this.trace), squad.contactSummaryScratch);
+    const summary = squad.contactSummaryScratch;
     const focus = selectFocusTarget(
       perceptions,
       contacts,
@@ -156,7 +162,7 @@ export class SquadCommander {
       squad.focusSinceTick = tick;
     }
 
-    const candidates = this._tacticCandidates(squad, tick, perceptions, contacts, director);
+    const candidates = this._tacticCandidates(squad, tick, perceptions, director);
     applyTwistWeights(squad, candidates);
     candidates.sort((a, b) => b.utility - a.utility || a.id.localeCompare(b.id));
     let selected = candidates[0];
@@ -179,9 +185,9 @@ export class SquadCommander {
         ? leader.self.rot
         : slewAngle(squad.formationHeading, leader.self.rot, this.config.formationTurnPerTick);
     }
-    const bestObjective = selectObjectiveContact(contacts);
-    const bestTether = selectTetherContact(contacts);
-    const hostilesPresent = contacts.some((contact) => contact.kind === ContactKind.SHIP && contact.hostileVotes > 0);
+    const bestObjective = summary.bestObjective;
+    const bestTether = summary.bestTether;
+    const hostilesPresent = summary.hostileShips > 0;
     const withdrawal = stepSquadWithdrawal(squad, tick, perceptions, focus, leader);
     const directives = new Map();
     const freeze = this.freeze;
@@ -260,8 +266,8 @@ export class SquadCommander {
         context: {
           doctrine: squad.doctrine,
           members: squad.members.map((member) => ({ id: member.id, role: squad.roles.get(member.id) })),
-          hostileContacts: contacts.filter((contact) => contact.hostileVotes > 0).length,
-          tetherContacts: contacts.filter((contact) => contact.kind === ContactKind.TETHER).length,
+          hostileContacts: summary.hostileContacts,
+          tetherContacts: summary.tetherContacts,
           directorPhase: director && director.phase,
         },
       });
@@ -277,25 +283,10 @@ export class SquadCommander {
     });
   }
 
-  _tacticCandidates(squad, tick, perceptions, contacts, director) {
+  _tacticCandidates(squad, tick, perceptions, director) {
     const capabilities = capabilitySet(squad, perceptions, squad.capabilityScratch);
-    let hostileShips = 0;
-    let objectives = 0;
-    let firstObjectiveValue = 0;
-    let exposedTether = false;
+    const { hostileShips, objectives, firstObjectiveValue, exposedTether } = squad.contactSummaryScratch;
     let memberTetheredOverloads = false;
-    for (const contact of contacts) {
-      if (contact.kind === ContactKind.SHIP && contact.hostileVotes > 0) hostileShips++;
-      else if (contact.kind === ContactKind.OBJECTIVE) {
-        if (objectives === 0) firstObjectiveValue = contact.objectiveValue || 0;
-        objectives++;
-      } else if (contact.kind === ContactKind.TETHER) {
-        if (!exposedTether && contact.exposed && contact.confidence >= 0.55 &&
-          (contact.ownedBySelf || contact.tags.includes('owned_by_self') || contact.tags.includes('cuttable_by_self'))) {
-          exposedTether = true;
-        }
-      }
-    }
     let lowHullTotal = 0;
     let disabledTotal = 0;
     const hostilesPresent = hostileShips > 0;
@@ -460,7 +451,7 @@ function applyTwistWeights(squad, candidates) {
   }
 }
 
-function mergeContacts(perceptions, freeze, merged, out, traceContacts) {
+function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary) {
   merged.clear();
   out.length = 0;
   for (const perception of perceptions) {
@@ -498,15 +489,42 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts) {
       if (contact.confidence > record.confidence) Object.assign(record, contact);
     }
   }
+  // Keep the original first-objective and tether tie order.
+  if (freeze === Object.freeze) {
+    out.sort((a, b) => `${a.kind}|${stableId(a.id)}`.localeCompare(`${b.kind}|${stableId(b.id)}`));
+  }
+  summary.hostileShips = summary.hostileContacts = summary.tetherContacts = 0;
+  summary.objectives = summary.firstObjectiveValue = 0;
+  summary.exposedTether = false;
+  summary.bestObjective = summary.bestTether = null;
   for (let i = 0; i < out.length; i++) {
     const record = out[i];
     record.confidence = saturate(record.confidenceTotal / Math.max(1, record.confidenceSamples));
     freeze(record);
+    if (record.kind === ContactKind.SHIP && record.hostileVotes > 0) summary.hostileShips++;
+    if (record.hostileVotes > 0) summary.hostileContacts++;
+    if (record.kind === ContactKind.OBJECTIVE) {
+      if (summary.objectives === 0) summary.firstObjectiveValue = record.objectiveValue || 0;
+      summary.objectives++;
+      const bestO = summary.bestObjective;
+      if (!bestO || record.objectiveValue > bestO.objectiveValue ||
+        (record.objectiveValue === bestO.objectiveValue && stableId(record.id) < stableId(bestO.id))) {
+        summary.bestObjective = record;
+      }
+    } else if (record.kind === ContactKind.TETHER) {
+      summary.tetherContacts++;
+      if (!summary.exposedTether && record.exposed && record.confidence >= 0.55 &&
+        (record.ownedBySelf || record.tags.includes('owned_by_self') || record.tags.includes('cuttable_by_self'))) {
+        summary.exposedTether = true;
+      }
+      const bestT = summary.bestTether;
+      if (!bestT || Number(record.exposed) > Number(bestT.exposed) ||
+        (record.exposed === bestT.exposed && record.confidence > bestT.confidence)) {
+        summary.bestTether = record;
+      }
+    }
   }
   merged.clear();
-  if (freeze === Object.freeze) {
-    out.sort((a, b) => `${a.kind}|${stableId(a.id)}`.localeCompare(`${b.kind}|${stableId(b.id)}`));
-  }
   return out;
 }
 
@@ -754,18 +772,6 @@ function assignmentRoleRank(role) {
   return 3;
 }
 
-function selectObjectiveContact(contacts) {
-  let best = null;
-  for (const contact of contacts) {
-    if (contact.kind !== ContactKind.OBJECTIVE) continue;
-    if (!best || contact.objectiveValue > best.objectiveValue ||
-      (contact.objectiveValue === best.objectiveValue && stableId(contact.id) < stableId(best.id))) {
-      best = contact;
-    }
-  }
-  return best;
-}
-
 // Whether the member is the held endpoint of a line rather than its owner. A member anchoring a
 // tether of its own is the holder, not the held — it keeps working its own capture plan instead
 // of being diverted into an escape that was never aimed at it. The member's own contact frame
@@ -813,18 +819,6 @@ function memberLineOverloadable(perception) {
     if (Array.isArray(contact.tags) && contact.tags.includes('overloadable')) return true;
   }
   return !sawOwnLine;
-}
-
-function selectTetherContact(contacts) {
-  let best = null;
-  for (const contact of contacts) {
-    if (contact.kind !== ContactKind.TETHER) continue;
-    if (!best || Number(contact.exposed) > Number(best.exposed) ||
-      (contact.exposed === best.exposed && contact.confidence > best.confidence)) {
-      best = contact;
-    }
-  }
-  return best;
 }
 
 function freezeObjective(kind, targetId, reason, freeze = Object.freeze, targetObserved, extra) {

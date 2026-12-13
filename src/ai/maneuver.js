@@ -61,20 +61,23 @@ const COMMIT_ARRIVAL_BRAKE = 60;
  * Does not write radius or collisionRadius.
  */
 export function gapWaitingPositions(anchor, members, obstacles) {
+  if (!obstacles || obstacles.length < 2) return null;
   const roster = [];
+  let largest = 0, next = 0;
   for (const member of members || []) {
     if (!member || !member.pos) continue;
     if (!Number.isFinite(member.pos.x) || !Number.isFinite(member.pos.z)) continue;
     roster.push(member);
+    const r = bodyRadius(member);
+    if (r >= largest) { next = largest; largest = r; }
+    else if (r > next) next = r;
   }
   if (roster.length < 2 || !anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.z)) return null;
-  const gap = narrowWaitingGap(obstacles, roster);
+  const gap = narrowWaitingGap(obstacles, largest + next);
   if (!gap) return null;
   const near = Math.hypot(anchor.x - gap.mouth.x, anchor.z - gap.mouth.z);
-  let largest = 0;
-  for (const member of roster) largest = Math.max(largest, bodyRadius(member));
   if (near > largest * 2 + gap.width + 40) return null;
-  const ordered = roster.slice().sort((a, b) => {
+  const ordered = roster.sort((a, b) => {
     const as = String(a.id);
     const bs = String(b.id);
     if (as < bs) return -1;
@@ -113,7 +116,7 @@ export function gapWaitingPositions(anchor, members, obstacles) {
   return points;
 }
 
-function narrowWaitingGap(obstacles, members) {
+function narrowWaitingGap(obstacles, abreast) {
   const solids = [];
   for (const contact of obstacles || []) {
     if (!contact || !contact.pos) continue;
@@ -126,26 +129,35 @@ function narrowWaitingGap(obstacles, members) {
       finite(contact.vel && contact.vel.z),
     );
     if (speed > GAP_STATIONARY_SPEED) continue;
-    solids.push(contact);
+    const radius = bodyRadius(contact);
+    const { x, z } = contact.pos;
+    if (Number.isFinite(x) && Number.isFinite(z)) {
+      solids.push({ x, z, radius, left: x - radius, order: solids.length });
+    }
   }
   if (solids.length < 2) return null;
-  const radii = members.map((member) => bodyRadius(member)).sort((a, b) => b - a);
-  const abreast = (radii[0] || 0) + (radii[1] || 0);
-  let best = null;
-  for (let i = 0; i < solids.length; i++) {
+  // Sweep the occupied intervals. Only a gap narrower than two ships can
+  // force a queue. Use sensor order for equal widths and the fallback axis.
+  solids.sort((a, b) => a.left - b.left);
+  let best = null, first = Infinity, second = Infinity;
+  for (let i = 0; i < solids.length - 1; i++) {
+    const u = solids[i], limit = u.x + u.radius + abreast;
     for (let j = i + 1; j < solids.length; j++) {
-      const a = solids[i];
-      const b = solids[j];
-      const dx = b.pos.x - a.pos.x;
-      const dz = b.pos.z - a.pos.z;
+      const v = solids[j];
+      if (v.left > limit) break;
+      if (Math.abs(u.z - v.z) > u.radius + v.radius + abreast) continue;
+      const a = u.order < v.order ? u : v, b = a === u ? v : u;
+      const dx = b.x - a.x, dz = b.z - a.z;
       const dist = Math.hypot(dx, dz);
-      if (!(dist > 1e-4)) continue;
-      const width = dist - bodyRadius(a) - bodyRadius(b);
-      if (!(width > 0) || width >= abreast) continue;
-      const mouthT = (bodyRadius(a) + width * 0.5) / dist;
-      const mouth = { x: a.pos.x + dx * mouthT, z: a.pos.z + dz * mouthT };
-      const candidate = { width, mouth, axis: { x: dx / dist, z: dz / dist } };
-      if (!best || width < best.width) best = candidate;
+      const width = dist - a.radius - b.radius;
+      if (!(dist > 1e-4 && width > 0 && width < abreast)) continue;
+      if (best && (width > best.width || (width === best.width &&
+          (a.order > first || (a.order === first && b.order >= second))))) continue;
+      const mouthT = (a.radius + width * 0.5) / dist;
+      const mouth = { x: a.x + dx * mouthT, z: a.z + dz * mouthT };
+      best = { width, mouth, axis: { x: dx / dist, z: dz / dist } };
+      first = a.order;
+      second = b.order;
     }
   }
   return best;
@@ -440,7 +452,7 @@ export class ManeuverPlanner {
       let cap = this.config.interceptSpeed * (Number.isFinite(choreo.speedFraction) ? choreo.speedFraction : 0.8);
       if (disruption.phase === 'regroup') cap = Math.min(cap, this.config.patrolSpeed * (hullScale && hullScale.speed > 0 ? hullScale.speed : 1));
       desired = commitPoint(selfPose, intent.formationSlot, cap, intent.formationVelocity);
-      desired = separateDesiredFromFriends(desired, selfPose, contactSource.ships, 72);
+      desired = separateDesiredFromFriends(desired, selfPose, contactSource.friends, 72);
     } else if (dartLessonPoint) {
       const speed = intent.committedRun === true ? this.config.escapeSpeed : this.config.interceptSpeed;
       desired = commitPoint(selfPose, dartLessonPoint, speed * hullScale.speed * 0.5, ZERO_VEL, true);
@@ -508,7 +520,7 @@ export class ManeuverPlanner {
     }
 
     if (!(choreo && choreo.coast)) {
-      desired = applyFriendlySeparation(desired, selfPose, contactSource.ships, this.config);
+      desired = applyFriendlySeparation(desired, selfPose, contactSource.friends, this.config);
       if (!choreo) {
         desired = applyShipCollisionAvoidance(desired, selfPose, contactSource.ships, intent, this.seed, entityId, tick, runtime, this.config, target);
       }
@@ -691,7 +703,10 @@ export class ManeuverPlanner {
     const turnGate = config.turnBeforeBurnAngle * hullScale.turnBeforeBurn;
     const tracked = !!(desired.control === 'track' && desired.desiredPos && kind !== ManeuverKind.CLEAR_DEADLOCK);
     const choreoDodge = !!(choreo && choreo.dodge);
-    const lateralBurst = isLateralBurst(reflex) || choreoDodge;
+    // A closing pair needs the same lateral authority as a dodge. A normal
+    // intercept deliberately has weak strafe, which left two braking wings
+    // sliding together even when the planner had chosen opposite shoulders.
+    const lateralBurst = isLateralBurst(reflex) || choreoDodge || desired.shipCrossing === true;
     const strafeAuthority = lateralBurst
       ? Math.max(strafeAuthorityForKind(kind), config.reflexStrafeAuthority)
       : strafeAuthorityForKind(kind);
@@ -966,6 +981,7 @@ export class ManeuverPlanner {
         targetId: null,
         target: null,
         ships: [],
+        friends: [],
         tethers: [],
         obstacles: [],
       };
@@ -978,6 +994,7 @@ export class ManeuverPlanner {
     index.targetId = targetId;
     index.target = null;
     index.ships.length = 0;
+    index.friends.length = 0;
     index.tethers.length = 0;
     index.obstacles.length = 0;
     // A plan looks up one target. Resolve its first matching row in the existing lane scan.
@@ -987,7 +1004,10 @@ export class ManeuverPlanner {
         index.target = contact;
         seekTarget = false;
       }
-      if (contact.kind === ContactKind.SHIP) index.ships.push(contact);
+      if (contact.kind === ContactKind.SHIP) {
+        index.ships.push(contact);
+        if (contact.team === index.self.team && contact.id !== index.self.id) index.friends.push(contact);
+      }
       if (contact.kind === ContactKind.TETHER) index.tethers.push(contact);
       if (contact.kind === ContactKind.HAZARD || contact.tags.includes('solid')) index.obstacles.push(contact);
     }
@@ -1631,12 +1651,10 @@ function nearestTether(contacts, self) {
 function applyFriendlySeparation(desired, self, contacts, config) {
   let x = desired.x, z = desired.z;
   const selfX = self.pos.x, selfZ = self.pos.z;
-  const selfTeam = self.team, selfId = self.id;
   const baseClearance = config.friendlySeparationRadius + bodyRadius(self);
   const weight = config.friendlySeparationWeight;
   for (let i = 0; i < contacts.length; i++) {
     const contact = contacts[i];
-    if (contact.kind !== ContactKind.SHIP || contact.team !== selfTeam || contact.id === selfId) continue;
     const dx = selfX - contact.pos.x;
     const dz = selfZ - contact.pos.z;
     const clearance = baseClearance + bodyRadius(contact);
@@ -1764,7 +1782,7 @@ function applyShipCollisionAvoidance(desired, self, contacts, intent, seed, enti
     const side = Math.sign(crossingOffset);
     const lateralSpeed = side * config.interceptSpeed;
     return {
-      ...desired, x: dir.x + rightX * side, z: dir.z + rightZ * side,
+      ...desired, x: dir.x + rightX * side, z: dir.z + rightZ * side, shipCrossing: true,
       desiredPos: { x: self.pos.x + rightX * crossingOffset, z: self.pos.z + rightZ * crossingOffset },
       desiredVel: { x: rightX * lateralSpeed, z: rightZ * lateralSpeed },
       obstacleBrake: Math.hypot(self.vel.x, self.vel.z) > 20,
@@ -2222,13 +2240,13 @@ function separateDesiredFromFriends(desired, self, ships, minDist) {
   if (!desired || !desired.desiredPos || !self) return desired;
   let x = desired.desiredPos.x;
   let z = desired.desiredPos.z;
-  for (const contact of ships || []) {
-    if (!contact || contact.kind !== ContactKind.SHIP) continue;
-    if (contact.id === self.id || contact.team !== self.team) continue;
+  const baseClearance = minDist + bodyRadius(self);
+  for (const contact of ships) {
     const dx = x - (contact.pos.x || 0);
     const dz = z - (contact.pos.z || 0);
+    const clearance = baseClearance + bodyRadius(contact) * 0.25;
+    if (Math.abs(dx) >= clearance || Math.abs(dz) >= clearance) continue;
     const dist = Math.hypot(dx, dz) || 1e-6;
-    const clearance = minDist + bodyRadius(self) + bodyRadius(contact) * 0.25;
     if (dist >= clearance) continue;
     const push = (clearance - dist) * 0.65;
     x += dx / dist * push;

@@ -59,6 +59,17 @@ function hold(entityId, self, contacts, slot) {
   });
 }
 
+test('a field sweep keeps the first equally narrow mouth and its direction in sensor order', () => {
+  const anchor = { x: 325, z: 0 };
+  const members = [hull(1, 325, -20, 8), hull(2, 325, 20, 28)];
+  const first = [rock(90, 350, 20), rock(91, 300, 20)];
+  const expected = gapWaitingPositions(anchor, members, first);
+  assert.ok(expected);
+  const field = [...first, rock(1, 0, 20), rock(2, 50, 20)];
+  for (let i = 1; i < 150; i++) field.push(rock(i + 200, -200 * i, 20));
+  assert.deepEqual(gapWaitingPositions(anchor, members, field), expected);
+});
+
 test('unequal hulls queue behind a narrow gap by clearance and do not share the anchor', () => {
   const lightRadius = 8;
   const heavyRadius = 28;
