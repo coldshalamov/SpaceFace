@@ -6,7 +6,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import {
-  createAssetResidencyRegistry,
+  createAssetResidencyRegistry, uniqueAdmissionUnits,
   protectSharedGpuResource,
 } from '../src/render/residencyManager.js';
 import {
@@ -109,6 +109,9 @@ test('row 31/75 — retained packages warm only live direct and instanced forms'
   assert.equal(prop.children[1].isInstancedMesh, true);
   assert.equal(prop.children[1].material, plain);
   assert.equal(prop.children[1].count, 0);
+  const twinUnits = uniqueAdmissionUnits([prop.children[1]]);
+  assert.equal(twinUnits.programSubjects.length, 1);
+  assert.equal(twinUnits.geometryCount, 0, 'a count-zero shader twin has no persistent uploads');
   const fallback = new THREE.Group();
   mountWarmPackageGeometry(record, fallback, 'hull', new Set(), null);
   assert.equal(fallback.children.filter(child => child.isMesh && !child.isInstancedMesh).length, 3);

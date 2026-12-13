@@ -745,7 +745,7 @@ import {
   collectOpeningEntityRootCandidatesSteps,
   collectOpeningShadowCasterRootCandidatesSteps,
   openingCompileIssueKey,
-  recordOpeningDraws, openingPreparationContext, openingPreparationDelta, unlinkedActorSubjects,
+  recordOpeningDraws, openingPreparationContext, openingPreparationDelta, openingPreparedFilter, unlinkedActorSubjects,
   resolveTouchDrawableSession,
   openingAdmissionSubjects,
 } from './runtime/openingAdmissionPlanning.js';
@@ -772,7 +772,7 @@ import {
   readyOpeningTouchGroup,
   retryPendingExactTouch,
   touchSubjectOnExactTarget,
-  uniqueAdmissionUnits,
+  collectAdmissionUnitsPaced, uniqueAdmissionUnits,
 } from './residencyManager.js';
 import {
   stampContactShadowPoolPackage,
@@ -8748,6 +8748,7 @@ function mountPoolTwin(parent, seen, geometry, material, name, flags) {
   seen.add(key);
   const twin = new THREE.InstancedMesh(geometry, material, 1);
   twin.count = 0;
+  twin.userData.programSpecimenOnly = true;
   twin.frustumCulled = false;
   twin.castShadow = flags?.castShadow ?? true;
   twin.receiveShadow = flags?.receiveShadow ?? false;
@@ -11117,28 +11118,9 @@ export const render = {
         const firstPresentCoversFragments = admitSubjects.some(
           (subject) => subject?.userData?.spacefaceGpuParticleFamily === 'metal',
         );
-        const admitSeenMaterials = new Set();
-        const admitSeenGeometries = new Set();
-        const admitProgramSubjects = [];
-        const admitGeometrySubjects = [];
-        for (let i = 0; i < admitSubjects.length; i += 1024) {
-          const part = uniqueAdmissionUnits(admitSubjects, {
-            start: i, end: i + 1024,
-            seenMaterials: admitSeenMaterials,
-            seenGeometries: admitSeenGeometries,
-          });
-          if (part.programSubjects.length > 0) admitProgramSubjects.push(...part.programSubjects);
-          if (part.geometrySubjects.length > 0) admitGeometrySubjects.push(...part.geometrySubjects);
-          await yieldToBrowser();
-        }
         const firstPresentAdmission = await admitOpeningUnitsAcrossSlices({
           deadlineMs: 8000,
-          units: {
-            programSubjects: admitProgramSubjects,
-            geometrySubjects: admitGeometrySubjects,
-            materialCount: admitSeenMaterials.size,
-            geometryCount: admitSeenGeometries.size,
-          },
+          units: await collectAdmissionUnitsPaced(admitSubjects, yieldToBrowser),
           renderer,
           beginReadinessBatch: () => beginScenePipelineReadinessBatch(renderer),
           compileOne: (subject) => {
@@ -11618,6 +11600,13 @@ export const render = {
       recordOpeningDraws(root, drawnIds, stamps, openingResourceContext(), actorPrograms);
     };
     this._rememberOpeningPreparedLeaves = rememberOpeningPreparedLeaves;
+    const skipPreparedForSlice = () => state.mode === 'loading'
+      ? openingPreparedFilter(getLoadSession(this).picture.preparedLeaves, openingResourceContext()) : null;
+    const rememberTouch = (root, result) => {
+      if (result?.drawnLeafIds?.length && !result.incomplete && !result.contextLost && !result.skipped) {
+        rememberOpeningPreparedLeaves(root, new Set(result.drawnLeafIds));
+      }
+    };
     // Loading-shell form of the touch above: one render draws the whole group on the same target.
     const touchExactTargetSubjects = async (subjects, drawableSession = null, { scissorForWarmup = false } = {}) => {
       const list = (Array.isArray(subjects) ? subjects : [subjects]).filter(Boolean);
@@ -11639,9 +11628,7 @@ export const render = {
       }
       // Record this call's actual draws after restoring temporary counts,
       // before another async job can refit a material or instance slot.
-      if (result?.drawnLeafIds?.length && !result.incomplete && !result.contextLost && !result.skipped) {
-        rememberOpeningPreparedLeaves(list, new Set(result.drawnLeafIds));
-      }
+      rememberTouch(list, result);
       return result;
     };
     const admissionPaceYield = () => yieldToNextPresent({ boundMs: FLIGHT_ADMISSION_PRESENT_BOUND_MS });
@@ -13549,26 +13536,7 @@ export const render = {
         : allSubjects;
       // Chunked like the seal/rockPool legs — the full opening draw set is the largest
       // subject list in the run; a monolithic dedupe lands inside the veil-lift frame.
-      const unitSeenMaterials = new Set();
-      const unitSeenGeometries = new Set();
-      const unitProgramSubjects = [];
-      const unitGeometrySubjects = [];
-      for (let i = 0; i < deltaSubjects.length; i += 1024) {
-        const part = uniqueAdmissionUnits(deltaSubjects, {
-          start: i, end: i + 1024,
-          seenMaterials: unitSeenMaterials,
-          seenGeometries: unitSeenGeometries,
-        });
-        if (part.programSubjects.length > 0) unitProgramSubjects.push(...part.programSubjects);
-        if (part.geometrySubjects.length > 0) unitGeometrySubjects.push(...part.geometrySubjects);
-        await yieldToBrowser();
-      }
-      const units = {
-        programSubjects: unitProgramSubjects,
-        geometrySubjects: unitGeometrySubjects,
-        materialCount: unitSeenMaterials.size,
-        geometryCount: unitSeenGeometries.size,
-      };
+      const units = await collectAdmissionUnitsPaced(deltaSubjects, yieldToBrowser);
       recordOpeningCookStep(state.render, 'exact.units', performance.now(), 'resolved', {
         requiredLeaves: subjects.length, pooledLeaves: pooledSubjects.length,
         deltaLeaves: deltaSubjects.length, materials: units.materialCount, geometries: units.geometryCount,
@@ -16161,30 +16129,11 @@ export const render = {
                     { linearTarget: sealLinearTarget });
                 } catch (_) { return false; }
               };
-              const sealSeenMaterials = new Set();
-              const sealSeenGeometries = new Set();
-              const sealProgramSubjects = [];
-              const sealGeometrySubjects = [];
-              for (let i = 0; i < sealSubjects.length; i += 1024) {
-                const part = uniqueAdmissionUnits(sealSubjects, {
-                  start: i, end: i + 1024,
-                  seenMaterials: sealSeenMaterials,
-                  seenGeometries: sealSeenGeometries,
-                  skipReadyMaterial: skipReadySealMaterial,
-                });
-                if (part.programSubjects.length > 0) sealProgramSubjects.push(...part.programSubjects);
-                if (part.geometrySubjects.length > 0) sealGeometrySubjects.push(...part.geometrySubjects);
-                if (cookStale()) return cookSuperseded;
-                await sealPace();
-              }
-              const sealUnits = {
-                programSubjects: sealProgramSubjects,
-                geometrySubjects: sealGeometrySubjects,
-                materialCount: sealSeenMaterials.size,
-                geometryCount: sealSeenGeometries.size,
-              };
+              const sealUnits = await collectAdmissionUnitsPaced(sealSubjects, sealPace, {
+                isStale: cookStale, skipReadyMaterial: skipReadySealMaterial,
+              });
+              if (!sealUnits) return cookSuperseded;
               poolSealUnits = sealUnits.programSubjects.length;
-              if (cookStale()) return cookSuperseded;
               let poolSealTouchSession = null;
               await admitOpeningUnitsAcrossSlices({
                 units: sealUnits,
@@ -17455,27 +17404,8 @@ export const render = {
           lateSubjects.push(...(await collectCompileSubjectsPaced(root, paceCookStretch)));
         }
         const cohortSubjects = [...lateSubjects, ...shadowSensitiveLeftovers, ...neverDrawnPools];
-        const unitSeenMaterials = new Set();
-        const unitSeenGeometries = new Set();
-        const cohortProgramSubjects = [];
-        const cohortGeometrySubjects = [];
-        for (let i = 0; i < cohortSubjects.length; i += 1024) {
-          if (cookStale()) return cookSuperseded;
-          const part = uniqueAdmissionUnits(cohortSubjects, {
-            start: i, end: i + 1024,
-            seenMaterials: unitSeenMaterials,
-            seenGeometries: unitSeenGeometries,
-          });
-          if (part.programSubjects.length > 0) cohortProgramSubjects.push(...part.programSubjects);
-          if (part.geometrySubjects.length > 0) cohortGeometrySubjects.push(...part.geometrySubjects);
-          await paceCookStretch();
-        }
-        const units = {
-          programSubjects: cohortProgramSubjects,
-          geometrySubjects: cohortGeometrySubjects,
-          materialCount: unitSeenMaterials.size,
-          geometryCount: unitSeenGeometries.size,
-        };
+        const units = await collectAdmissionUnitsPaced(cohortSubjects, paceCookStretch, { isStale: cookStale });
+        if (!units) return cookSuperseded;
         // Compile and touch both consume this list front-to-back under one shared budget. Order it
         // by the opening submission plan so the exact first-picture leaves (player, background,
         // visible entities, pools) warm before any beyond-runway subject — a timed-out pass then
@@ -17510,8 +17440,6 @@ export const render = {
           || ((firstPictureOrder.has(a) ? firstPictureOrder.get(a) : openingSubjects.length)
             - (firstPictureOrder.has(b) ? firstPictureOrder.get(b) : openingSubjects.length))
         ));
-        const touch = (subject) => this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, subject, cam.obj, scene,
-          { scissorForWarmup: state.mode === 'loading' });
         // Ledger only: whether each subject's program had finished linking when it was drawn. A draw
         // against an unlinked program blocks the main thread in onFirstUse until ANGLE completes it.
         const subjectProgramAtTouch = (subject) => {
@@ -17710,6 +17638,9 @@ export const render = {
           const touchPace = createCookQueuePaceDebt();
           let touchPaces = 0;
           let touchPaceWaitMs = 0;
+          const drawableSession = state.mode === 'loading' && units.programSubjects.length
+            ? await mintTouchDrawableSession(scene) : null;
+          if (cookStale()) return cookSuperseded;
           for (let index = 0; index < units.programSubjects.length; index += 1) {
             const subject = units.programSubjects[index];
             if (cookOverBudget()) break;
@@ -17724,12 +17655,17 @@ export const render = {
             const leaves = group?.leaves || [subject];
             const restores = [];
             const drawStarted = cookNow();
+            const root = group ? leaves : subject;
+            let result;
             try {
               for (const leaf of leaves) restores.push(revealSubjectForCompile(leaf));
-              touch(group ? leaves : subject);
+              result = this._touchPostRoute(POST_PROCESS_ROUTE.GRAPH, root, cam.obj, scene, {
+                drawableSession, scissorForWarmup: state.mode === 'loading',
+              });
             } finally {
               for (let i = restores.length - 1; i >= 0; i--) restores[i]();
             }
+            rememberTouch(root, result);
             const drawMs = cookNow() - drawStarted;
             touchMs += drawMs;
             if (drawMs > maxTouchMs) maxTouchMs = drawMs;
@@ -18326,27 +18262,10 @@ export const render = {
         // Live geometry wins every tie. The hidden twins contribute only
         // missing draw variants and never take a live object's upload slot.
         if (fieldSpecimens) unitSubjects.push(...fieldSpecimens.leaves);
-        const unitSeenMaterials = new Set();
-        const unitSeenGeometries = new Set();
-        const programSubjects = [];
-        const geometrySubjects = [];
-        for (let i = 0; i < unitSubjects.length; i += 1024) {
-          const part = uniqueAdmissionUnits(unitSubjects, {
-            start: i, end: i + 1024,
-            seenMaterials: unitSeenMaterials,
-            seenGeometries: unitSeenGeometries,
-          });
-          if (part.programSubjects.length > 0) programSubjects.push(...part.programSubjects);
-          if (part.geometrySubjects.length > 0) geometrySubjects.push(...part.geometrySubjects);
-          if (cookStale()) return cookSuperseded;
-          await paceCookStretch();
-        }
-        const cookUnits = {
-          programSubjects,
-          geometrySubjects,
-          materialCount: unitSeenMaterials.size,
-          geometryCount: unitSeenGeometries.size,
-        };
+        const cookUnits = await collectAdmissionUnitsPaced(unitSubjects, paceCookStretch, {
+          isStale: cookStale, skipForSlice: skipPreparedForSlice,
+        });
+        if (!cookUnits) return cookSuperseded;
         const rockPoolsStarted = cookNow();
         // LOAD-2 measurement: name what the launch still links after the title's warms.
         // `readySkips` are subjects whose exact program was resident; `warmVariant` had a
@@ -18717,31 +18636,10 @@ export const render = {
             );
           } catch (_) { return false; }
         };
-        const seenMaterials = new Set();
-        const seenGeometries = new Set();
-        const programSubjects = [];
-        const geometrySubjects = [];
-        const stamps = getLoadSession(this).picture.preparedLeaves;
-        for (let i = 0; i < subjects.length; i += 256) {
-          const delta = openingPreparationDelta(subjects.slice(i, i + 256), stamps, openingResourceContext());
-          const part = uniqueAdmissionUnits(delta, {
-            seenMaterials,
-            seenGeometries,
-            liveSceneOnly: true,
-            skipReadyMaterial: skipReady,
-          });
-          if (part.programSubjects.length > 0) programSubjects.push(...part.programSubjects);
-          if (part.geometrySubjects.length > 0) geometrySubjects.push(...part.geometrySubjects);
-          if (await postPace()) {
-            return { superseded: true, programSubjects: [], geometrySubjects: [], materialCount: 0, geometryCount: 0 };
-          }
-        }
-        return {
-          programSubjects,
-          geometrySubjects,
-          materialCount: seenMaterials.size,
-          geometryCount: seenGeometries.size,
-        };
+        return (await collectAdmissionUnitsPaced(subjects, postPace, {
+          size: 256, liveSceneOnly: true, skipReadyMaterial: skipReady,
+          isStale: postSuperseded, skipForSlice: skipPreparedForSlice,
+        })) ?? { superseded: true, programSubjects: [], geometrySubjects: [], materialCount: 0, geometryCount: 0 };
       };
       // Re-run the common-rock variant warm: a bucket warmed before the rock surface library
       // decoded still binds the bare leaf material, and re-skinning makes live registrations

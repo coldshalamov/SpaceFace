@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { render, createOpeningSpecimenCohort } from '../src/render/renderer.js';
-import { admitOpeningUnitsAcrossSlices, uniqueAdmissionUnits } from '../src/render/residencyManager.js';
-import { openingCompileIssueKey } from '../src/render/runtime/openingAdmissionPlanning.js';
+import { admitOpeningUnitsAcrossSlices, collectAdmissionUnitsPaced, uniqueAdmissionUnits } from '../src/render/residencyManager.js';
+import { openingCompileIssueKey, recordOpeningDraws, openingPreparedFilter } from '../src/render/runtime/openingAdmissionPlanning.js';
 
 test('loading links pool and fallback variants behind one fence and releases temporary meshes only after drain', async () => {
   const scene = new THREE.Scene(), calls = [];
@@ -64,4 +64,30 @@ test('cancelled specimen collection releases its twins before the source geometr
   cohort.dispose();
   assert.equal(twin.parent, null);
   assert.deepEqual(order, ['twin', 'source']);
+});
+
+test('one paced census preserves variant and upload ownership across yields and invalidates changed draws', async () => {
+  const geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
+  const hull = new THREE.Mesh(geometry, material);
+  const instances = () => new THREE.InstancedMesh(geometry, material, 2);
+  const a = instances(), b = instances(), tint = instances();
+  tint.setColorAt(0, new THREE.Color());
+  const stamps = new WeakMap();
+  recordOpeningDraws([a, b], new Set([a.uuid]), stamps, 'sector');
+  let slices = 0;
+  const subjects = [a, hull, b, hull, tint, a];
+  const units = await collectAdmissionUnitsPaced(subjects, () => {
+    if (++slices === 2) a.instanceMatrix.needsUpdate = true;
+  }, { size: 2, skipForSlice: () => openingPreparedFilter(stamps, 'sector') });
+  assert.equal(slices, 3);
+  assert.equal(units.materialCount, 1);
+  assert.equal(units.geometryCount, 4);
+  assert.deepEqual(units.programSubjects.map(o => o.id), [hull.id, b.id, tint.id]);
+  assert.deepEqual(units.geometrySubjects.map(o => o.id), [hull.id, b.id, tint.id, a.id]);
+  let paced = 0;
+  assert.equal(await collectAdmissionUnitsPaced(subjects, () => paced++, {
+    size: 2, isStale: () => paced > 0,
+  }), null);
+  assert.equal(paced, 1);
+  for (const object of [a, b, tint, geometry, material]) object.dispose();
 });

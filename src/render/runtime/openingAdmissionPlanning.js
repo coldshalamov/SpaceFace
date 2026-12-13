@@ -277,12 +277,17 @@ export function recordOpeningDraws(root, drawnIds, stamps, context, actorProgram
 
 // Only a receipt from this leaf's own physical draw authorizes omission.
 // A material or program match says nothing about its independent buffers.
-export function openingPreparationDelta(subjects, stamps, context) {
-  if (!stamps) return subjects;
-  return subjects.filter(subject => {
+export function openingPreparedFilter(stamps, context) {
+  if (!stamps) return null;
+  return subject => {
     const prior = stamps.get(subject);
-    return !prior || prior !== openingPreparedLeafKey(subject, context);
-  });
+    return !!prior && prior === openingPreparedLeafKey(subject, context);
+  };
+}
+
+export function openingPreparationDelta(subjects, stamps, context) {
+  const prepared = openingPreparedFilter(stamps, context);
+  return prepared ? subjects.filter(subject => !prepared(subject)) : subjects;
 }
 
 /** Reuse a cook-owned drawable census only while it still belongs to this scene and generation. */

@@ -9001,9 +9001,32 @@ function admissionDrawVariantBit(object) {
   return 1;
 }
 
+// One accumulator across every yield. Draw variants share a material mask,
+// while per-object uploads keep their own slots, even across slice boundaries.
+export async function collectAdmissionUnitsPaced(subjects, pace, {
+  size = 1024, isStale, skipForSlice, liveSceneOnly, skipReadyMaterial,
+} = {}) {
+  const stride = Number.isInteger(size) && size > 0 ? size : 1024;
+  const window = {
+    seenMaterials: new Set(), seenGeometries: new Set(),
+    programSubjects: [], geometrySubjects: [], liveSceneOnly, skipReadyMaterial,
+  };
+  let units;
+  for (let i = 0; i < subjects.length; i += stride) {
+    if (isStale?.()) return null;
+    window.start = i;
+    window.end = i + stride;
+    window.skipLeaf = skipForSlice?.();
+    units = uniqueAdmissionUnits(subjects, window);
+    await pace();
+  }
+  if (isStale?.()) return null;
+  return units ?? uniqueAdmissionUnits([], window);
+}
+
 export function uniqueAdmissionUnits(subjects, options = {}) {
-  const programSubjects = [];
-  const geometrySubjects = [];
+  const programSubjects = options.programSubjects ?? [];
+  const geometrySubjects = options.geometrySubjects ?? [];
   // Callers driving the unit construction in slices pass their own dedupe sets —
   // the sets carry the cross-chunk seen state, so chunked accumulation produces
   // the same dedupe as one monolithic call.
@@ -9024,7 +9047,7 @@ export function uniqueAdmissionUnits(subjects, options = {}) {
   const listEnd = Number.isInteger(options.end) ? Math.min(list.length, options.end) : list.length;
   for (let listIndex = listStart; listIndex < listEnd; listIndex++) {
     const object = list[listIndex];
-    if (!object) continue;
+    if (!object || options.skipLeaf?.(object)) continue;
     // A temporary batching twin owns its own compile and is disposed when
     // that promise settles. A later scene census must never borrow its
     // material or geometry as the representative for a persistent body.
