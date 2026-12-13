@@ -60,8 +60,11 @@ const BEAT_KEYS = new Set([
 ]);
 const BRANCH_KEYS = new Set(['id', 'unlockedByBeat', 'policyId', 'summary', 'outcomeTags', 'lifecycle', 'worldFactEffects', 'resolutionPredicate']);
 const BRANCH_LIFECYCLE_KEYS = new Set(['offer', 'active', 'reminder', 'fail', 'abandon', 'complete', 'aftermath']);
-const DIALOGUE_KEYS = new Set(['id', 'beatId', 'speakerActorId', 'speaker', 'channel', 'text', 'presentationEventId']);
+const DIALOGUE_KEYS = new Set(['id', 'beatId', 'speakerActorId', 'speaker', 'channel', 'text', 'presentationEventId', 'speaksOn']);
 const DIALOGUE_CHANNELS = new Set(['comms', 'distress', 'official', 'system']);
+// A line with `speaksOn` waits for the moment it describes instead of its beat's clock:
+// the pilot's first undock, first rope, first tow (the runtime maps each to its live event).
+export const DIALOGUE_SPEAKS_ON = new Set(['undock', 'first_rope', 'first_tow']);
 const EFFECT_KEYS = new Set(['factId', 'op', 'value']);
 const BRANCH_PREDICATE_KEYS = new Set(['id', 'source', 'all']);
 const BRANCH_PREDICATE_CONDITION_KEYS = new Set([
@@ -225,6 +228,9 @@ function validateDialogue(value, issues, file) {
     requireString(line.text, `${path}.text`, issues, file);
     if (typeof line.text === 'string' && line.text.length > 150) {
       addIssue(issues, file, `${path}.text`, 'maxLength', 'dialogue text must be <= 150 characters');
+    }
+    if (line.speaksOn !== undefined && !DIALOGUE_SPEAKS_ON.has(line.speaksOn)) {
+      addIssue(issues, file, `${path}.speaksOn`, 'enum', `speaksOn must be one of ${[...DIALOGUE_SPEAKS_ON].join(', ')}`);
     }
     requireString(line.presentationEventId, `${path}.presentationEventId`, issues, file);
     if (typeof line.presentationEventId === 'string' && !CUE_PATTERN.test(line.presentationEventId)) {

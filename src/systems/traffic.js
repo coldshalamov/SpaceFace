@@ -173,7 +173,10 @@ import { trafficTugOps } from './trafficTugOps.js';
 import { trafficEscortOps } from './trafficEscortOps.js';
 import { trafficRecoveryOps } from './trafficRecoveryOps.js';
 import { trafficCausalChainOps } from './trafficCausalChainOps.js';
-import { trafficNearMissOps } from './trafficNearMiss.js';
+import { trafficNearMissOps, laneHornEligible } from './trafficNearMiss.js';
+import { openingQuiet } from '../onboarding/openingQuiet.js';
+import { bubblesFor } from '../data/stationBubbles.js';
+import { shipDisplayName } from '../data/ships.js';
 import { roadRageOps } from './roadRage.js';
 import { tailgaterOps } from './tailgater.js';
 import { rubberneckersOps } from './rubberneckers.js';
@@ -1947,6 +1950,8 @@ export const traffic = {
     this._initScramblePlant(ctx);
 
     this._unsubs.push(this.bus.on('sector:enter', (p) => this._onSectorEnter(p)));
+    // Fair start: harbour traffic that bumps the new pilot anyway owns it on the band.
+    this._unsubs.push(this.bus.on('physics:impact', (p) => this._onOpeningTrafficBump(p)));
     this._unsubs.push(this.bus.on('endgame:chosen', () => this._materializeEndingWorldPresence()));
     this._unsubs.push(this.bus.on('save:loaded', () => this._materializeEndingWorldPresence()));
     // Census arm: ambient traffic materialization lands inside the sector cook
@@ -4703,6 +4708,11 @@ export const traffic = {
         this._syncTrafficRecordToData(e, rec);
         continue;
       }
+      // Fair start: through the opening, harbour traffic gives the new pilot the lane.
+      if (this._yieldToOpeningPilot(e, rec, stations, state, player)) {
+        this._syncTrafficRecordToData(e, rec);
+        continue;
+      }
       // inf-lane-horn: a fast close pass by the player jinks the hull off the line and leans on
       // its horn. Ambient hulls fly the jink here; a job hull's jink is leased to npcJobsRuntime.
       if (this._reactPlayerNearMiss(e, rec, stations, state, player)) {
@@ -4857,6 +4867,51 @@ export const traffic = {
     this._dispatchYardTugs(state.world && state.world.currentSectorId);
     this._maintainYardTugJobs();
     this._publishTrafficCount(state);
+  },
+
+  /**
+   * Fair start (fh2-x-fair-start). Through the opening (openingQuiet) a civilian whose route runs
+   * through the new pilot while the pilot is inside a station's traffic shell gives way: it
+   * steers off its line around the pilot, and stands on its brakes when the pilot is close ahead.
+   * One O(1) test per hull already in the owner loop. Job hulls keep their one intent writer.
+   * Returns true while traffic is flying the yield this tick.
+   */
+  _yieldToOpeningPilot(e, rec, stations, state, player) {
+    if (!player || player.alive === false || !player.pos || !e || !e.pos) return false;
+    if (!openingQuiet(state) || (e.data && e.data.jobId)) return false;
+    if (!laneHornEligible(e, rec, state) || !insideTrafficShell(stations, player.pos)) return false;
+    const yieldMove = openingYieldFor(e, player);
+    if (!yieldMove) return false;
+    setIntent(e, yieldMove.strafe, yieldMove.thrust, false, false, null, yieldMove.aim);
+    e.data.intent.brake = yieldMove.brake;
+    return true;
+  },
+
+  /** A civilian that drove into the pilot during the opening says so: an apology, never a police line. */
+  _onOpeningTrafficBump(p) {
+    const state = this.state;
+    if (!p || !state || state.playerId == null || state.mode !== 'flight') return;
+    const otherId = p.aId === state.playerId ? p.bId : p.bId === state.playerId ? p.aId : null;
+    // Only the hull the physics owner names as the one that closed apologises.
+    if (otherId == null || p.causalActorId == null || p.causalActorId !== otherId) return;
+    if (!openingQuiet(state)) return;
+    const hull = state.entities && state.entities.get(otherId);
+    if (!hull || !laneHornEligible(hull, null, state)) return;
+    const said = this._openingApologies || (this._openingApologies = new Map());
+    const now = Number(state.simTime) || 0;
+    const last = said.get(hull.id);
+    if (last != null && now >= last && now - last < OPENING_APOLOGY_REPEAT_S) return;
+    said.set(hull.id, now);
+    const pilot = state.entities.get(state.playerId);
+    const pilotData = (pilot && pilot.data) || {};
+    const pilotName = shipDisplayName(pilotData.defId || pilotData.shipId || (pilot && pilot.shipId)) || 'pilot';
+    this.bus.emit('comms:popup', {
+      id: `traffic-apology:${hull.id}`,
+      sender: (hull.data && hull.data.trafficLabel) || 'TRAFFIC',
+      category: 'ambient',
+      ttl: 5,
+      text: `Sorry ${pilotName}, my fault.`,
+    });
   },
 
   _publishTrafficCount(state = this.state) {
@@ -5065,6 +5120,46 @@ export const traffic = {
 
 
 };
+
+// Fair start: how far ahead a civilian looks for the new pilot on its route, how wide the lane is
+// beyond both hulls, and how close ahead it stops instead of steering round.
+const OPENING_YIELD_LOOKAHEAD_WU = 260;
+const OPENING_YIELD_MARGIN_WU = 36;
+const OPENING_YIELD_BRAKE_WU = 90;
+const OPENING_YIELD_YAW_RAD = 0.7;
+const OPENING_APOLOGY_REPEAT_S = 20;
+
+function insideTrafficShell(stations, pos) {
+  if (!Array.isArray(stations)) return false;
+  for (let i = 0; i < stations.length; i++) {
+    const station = stations[i];
+    if (!station || station.alive === false || !station.pos) continue;
+    const dx = station.pos.x - pos.x;
+    const dz = station.pos.z - pos.z;
+    const shell = bubblesFor(station).traffic.radius;
+    if (dx * dx + dz * dz <= shell * shell) return true;
+  }
+  return false;
+}
+
+/** The yield a civilian flies when the pilot sits on the route ahead of its nose, or null. Pure. */
+export function openingYieldFor(hull, pilot) {
+  const heading = Number(hull.rot) || 0;
+  const fx = Math.cos(heading);
+  const fz = Math.sin(heading);
+  const rx = (Number(pilot.pos.x) || 0) - (Number(hull.pos.x) || 0);
+  const rz = (Number(pilot.pos.z) || 0) - (Number(hull.pos.z) || 0);
+  const ahead = rx * fx + rz * fz;
+  if (!(ahead > 0) || ahead > OPENING_YIELD_LOOKAHEAD_WU) return null;
+  const lateral = rx * -fz + rz * fx; // + : the pilot sits on the hull's strafe-positive side
+  const lane = Math.max(0, Number(hull.radius) || 0) + Math.max(0, Number(pilot.radius) || 0) + OPENING_YIELD_MARGIN_WU;
+  if (Math.abs(lateral) > lane) return null;
+  const away = lateral >= 0 ? -1 : 1;
+  if (ahead <= OPENING_YIELD_BRAKE_WU + lane) {
+    return { aim: heading, strafe: away, thrust: 0, brake: true };
+  }
+  return { aim: heading + away * OPENING_YIELD_YAW_RAD, strafe: away, thrust: 0.5, brake: false };
+}
 
 function heatChallengeBrakeToken(stamp) {
   return `${typeof stamp?.patrolId}:${stamp?.patrolId}:${stamp?.patrolGeneration ?? 'unknown'}:${stamp?.episodeId}:${stamp?.since}`;

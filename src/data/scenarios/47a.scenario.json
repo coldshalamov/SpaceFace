@@ -200,8 +200,9 @@
       "speakerActorId": "contact_kessler",
       "speaker": "KESSLER",
       "channel": "comms",
-      "text": "Kestrel, that pulse is the job. Tag the sealed mass. Do not open it.",
-      "presentationEventId": "scenario.comms.kessler"
+      "text": "Hitch, that pulse is the job. Tag the sealed mass. Do not open it.",
+      "presentationEventId": "scenario.comms.kessler",
+      "speaksOn": "undock"
     },
     {
       "id": "dialogue.47a.kessler.spindle",
@@ -209,8 +210,9 @@
       "speakerActorId": "contact_kessler",
       "speaker": "KESSLER",
       "channel": "comms",
-      "text": "Use the Line only. If the reading lies, trust the strain on the line.",
-      "presentationEventId": "scenario.comms.kessler"
+      "text": "Rope it. If the gauge lies, trust the strain.",
+      "presentationEventId": "scenario.comms.kessler",
+      "speaksOn": "first_rope"
     },
     {
       "id": "dialogue.47a.kessler.scavengers",
@@ -219,7 +221,8 @@
       "speaker": "KESSLER",
       "channel": "comms",
       "text": "Scavengers are shadowing the wreck. They want the sealed spindle. They are holding fire.",
-      "presentationEventId": "scenario.comms.kessler"
+      "presentationEventId": "scenario.comms.kessler",
+      "speaksOn": "first_tow"
     },
     {
       "id": "dialogue.47a.concord.recovery",

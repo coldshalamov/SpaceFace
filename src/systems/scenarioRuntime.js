@@ -25,6 +25,13 @@ export const scenarioRuntime = {
       this.bus.on('tether:attached', (payload) => {
         recordScenarioEvidenceEvent(this, 'tether:attached', payload || {});
         noteSafeOpeningTether(this, payload || {});
+        if (payload && payload.actorId != null && payload.actorId === this.state.playerId) speakCuedLine(this, 'first_rope');
+      }),
+      // Event-cued lines (fair start): Kessler speaks when the pilot does the thing the line is
+      // about, never on the scenario clock, so a pilot who sits still is not talked over.
+      this.bus.on('dock:undocked', () => speakCuedLine(this, 'undock')),
+      this.bus.on('tether:strain', (payload) => {
+        if (payload && Number(payload.ratio) > 0) speakCuedLine(this, 'first_tow');
       }),
       this.bus.on('tether:broken', (payload) => recordScenarioEvidenceEvent(this, 'tether:broken', payload || {})),
       this.bus.on('combat:damage', (payload) => noteSafeOpeningProvocation(this, payload || {})),
@@ -119,6 +126,7 @@ function activateScenario(runtime, contract) {
     actorBindings,
     unresolvedActorIds,
     enteredBeatIds: [],
+    spokenLineIds: [],
     evidence: { schemaVersion: SCENARIO_RUNTIME_SCHEMA_VERSION, events: [] },
     safeOpening: { spindleClaimed: false, demandIssuedAt: null, noFireUntilS: null, response: null, provoked: false },
   };
@@ -365,18 +373,42 @@ function normalizeScenarioEvidenceEvent(state, type, payload) {
 function emitBeatDialogue(runtime, contract, beat) {
   const lines = Array.isArray(contract.dialogue) ? contract.dialogue : [];
   for (const line of lines) {
-    if (!line || line.beatId !== beat.id) continue;
-    runtime.bus.emit('scenario:dialogueLine', {
-      scenarioId: contract.id,
-      beatId: beat.id,
-      lineId: line.id,
-      speakerActorId: line.speakerActorId,
-      speaker: line.speaker,
-      channel: line.channel,
-      text: line.text,
-      presentationEventId: line.presentationEventId,
-      source: 'scenario-dialogue',
-    });
+    // A line that speaksOn an event waits for it; only uncued lines ride the beat's clock.
+    if (!line || line.beatId !== beat.id || line.speaksOn) continue;
+    emitDialogueLine(runtime, contract, line);
+  }
+}
+
+function emitDialogueLine(runtime, contract, line) {
+  runtime.bus.emit('scenario:dialogueLine', {
+    scenarioId: contract.id,
+    beatId: line.beatId,
+    lineId: line.id,
+    speakerActorId: line.speakerActorId,
+    speaker: line.speaker,
+    channel: line.channel,
+    text: line.text,
+    presentationEventId: line.presentationEventId,
+    source: 'scenario-dialogue',
+  });
+}
+
+// Cued lines speak in authored order, one per event: the next unspoken cued line speaks when its
+// own cue arrives, so "first rope" means the first rope after the undock line, not the tutorial's
+// rock. Which lines have spoken is saved with the scenario, so a reload never repeats one.
+function speakCuedLine(runtime, cue) {
+  const contract = runtime._contract;
+  const state = runtime.state;
+  if (!contract || !state || state.mode !== 'flight') return;
+  const scenario = ensureScenarioState(state);
+  if (!scenario.active || scenario.active.id !== contract.id) return;
+  const spoken = scenario.spokenLineIds;
+  for (const line of contract.dialogue || []) {
+    if (!line || !line.speaksOn || spoken.includes(line.id)) continue;
+    if (line.speaksOn !== cue) return;
+    spoken.push(line.id);
+    emitDialogueLine(runtime, contract, line);
+    return;
   }
 }
 
@@ -744,6 +776,9 @@ function normalizeScenarioState(data) {
       : {},
     unresolvedActorIds: Array.isArray(src.unresolvedActorIds) ? src.unresolvedActorIds.filter((id) => typeof id === 'string') : [],
     enteredBeatIds: Array.isArray(src.enteredBeatIds) ? src.enteredBeatIds.filter((id) => typeof id === 'string') : [],
+    // Saves from before event-cued dialogue have none: a save always carries its contract hash,
+    // and a changed contract re-activates the scenario from scratch, so empty is the honest start.
+    spokenLineIds: Array.isArray(src.spokenLineIds) ? src.spokenLineIds.filter((id) => typeof id === 'string') : [],
     evidence: normalizeScenarioEvidence(src.evidence),
     safeOpening: src.safeOpening && typeof src.safeOpening === 'object' && !Array.isArray(src.safeOpening)
       ? clonePlain(src.safeOpening)

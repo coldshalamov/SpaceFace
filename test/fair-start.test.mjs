@@ -21,9 +21,12 @@ import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { heat } from '../src/systems/heat.js';
 import { factions } from '../src/systems/factions.js';
 import { missions, CONTRACT_47A_B0_TAG } from '../src/systems/missions.js';
+import { scenarioRuntime } from '../src/systems/scenarioRuntime.js';
+import { traffic, openingYieldFor } from '../src/systems/traffic.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { openingHostileQuiet, openingContactGrace, STORY_INSTALLED_MISSION_SOURCE } from '../src/onboarding/openingQuiet.js';
 import { suspicionLineText } from '../src/ui/wantedReason.js';
+import { readFileSync } from 'node:fs';
 import { applyFeatureConfigToMaps, PRODUCTION_FEATURES, restoreFeatureMaps, snapshotFeatureMaps } from '../src/data/featureFlags.js';
 
 const SECTOR = 'sector_helios_prime';
@@ -37,7 +40,7 @@ async function boot(t, { onboarding = OPENING(), towing = true, pilotVel = 0, pe
   const sim = createSimulation({
     seed: 4747, bus: createBus(),
     runtimeConfig: { profileId: 'production', features: PRODUCTION_FEATURES },
-    systems: [physics, combat, collisionConsequences, lawSecurity, heat, factions, missions],
+    systems: [physics, combat, collisionConsequences, lawSecurity, heat, factions, missions, traffic],
   });
   const { state, bus } = sim;
   state.mode = 'flight';
@@ -48,7 +51,7 @@ async function boot(t, { onboarding = OPENING(), towing = true, pilotVel = 0, pe
     vel: { x: pilotVel, z: 0 }, rot: 0, angVel: 0, hull: 200, hullMax: 200, mass: 16,
     flightModel: { inertia: 88 }, flags: {},
     physicsBody: { schemaVersion: 1, radius: 10, mass: 16, inertiaY: 88, dynamic: true, ccd: true, material: 'ship', revision: 0 },
-    data: { combatProfileId: 'combat_profile_standard_ship' },
+    data: { combatProfileId: 'combat_profile_standard_ship', defId: 'ship_kestrel' },
   });
   state.playerId = pilot.id;
   state.player.heat = 0;
@@ -70,7 +73,8 @@ async function boot(t, { onboarding = OPENING(), towing = true, pilotVel = 0, pe
   // The pilot is towing: the line's own record sits on the pilot's hull (the rope root the evidence
   // journal names), which used to turn any hauler that touched a towing pilot into the pilot's ram.
   if (towing) recordImpulseProvenance(pilot, { actorId: pilot.id, tag: 'massline', appliedTick: state.tick, magnitude: 400 });
-  const run = { sim, state, bus, pilot, pelican, heatPackets: [], incidents: [], impacts: [], damage: [] };
+  const run = { sim, state, bus, pilot, pelican, heatPackets: [], incidents: [], impacts: [], damage: [], comms: [] };
+  bus.on('comms:popup', (p) => run.comms.push(p));
   bus.on('heat:changed', (p) => run.heatPackets.push(p));
   bus.on('law:reportIncidentReceipt', (p) => run.incidents.push(p));
   bus.on('physics:impact', (p) => run.impacts.push(p));
@@ -109,6 +113,9 @@ test('opening: a Pelican drifting into a parked, towing pilot raises no heat, fi
   assert.deepEqual(run.heatPackets, [], 'no heat packet');
   assert.deepEqual(run.incidents, [], 'no incident');
   assert.deepEqual(rammedLines(run), [], 'no "Rammed Pelican" line');
+  const apology = run.comms.filter((p) => /my fault/.test(p.text || ''));
+  assert.equal(apology.length, 1, 'the Pelican owns the bump on the band, once');
+  assert.equal(apology[0].text, 'Sorry Hitch, my fault.');
 });
 
 test('after the dock beat the same drift-in is still not the pilot\'s ram', async (t) => {
@@ -129,6 +136,7 @@ test('after the dock beat a pilot who drives into a parked hauler still rams it'
   assert.ok(run.damage.some((p) => p.attackerId === run.pilot.id && p.origin && p.origin.kind === 'collision'),
     'the ram names the pilot');
   assert.ok(run.heatPackets.some((p) => p.rammed === true), 'the heat ledger prices the ram');
+  assert.equal(run.comms.filter((p) => /my fault/.test(p.text || '')).length, 0, 'nobody apologises for the pilot\'s ram');
 });
 
 test('a save from before the fair start keeps its grace: the cold-start job is restamped on load', async (t) => {
@@ -142,4 +150,80 @@ test('a save from before the fair start keeps its grace: the cold-start job is r
   const restored = run.state.missions.active.find((m) => m.storyTag === CONTRACT_47A_B0_TAG);
   assert.equal(restored.source, STORY_INSTALLED_MISSION_SOURCE);
   assert.equal(openingHostileQuiet(run.state), true);
+});
+
+function bootScenario() {
+  const contract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url), 'utf8'));
+  const sim = createSimulation({
+    seed: 47, bus: createBus(), systems: [scenarioRuntime],
+    helpers: { scenarioContract: contract, scenarioContractPath: 'src/data/scenarios/47a.scenario.json', scenarioContractHash: 'fair-start' },
+  });
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 10, data: {} });
+  state.playerId = pilot.id;
+  const lines = [];
+  bus.on('scenario:dialogueLine', (p) => lines.push(p.text));
+  const kessler = () => lines.filter((text) => /pulse is the job|Rope it|Scavengers/.test(text));
+  return { sim, state, bus, pilot, lines, kessler };
+}
+
+test('47-A speaks on the beat it describes, not on the clock: undock, first rope, first tow', () => {
+  const run = bootScenario();
+  try {
+    // A pilot who sits still through the old 75 s of timed lines hears nothing from the job.
+    for (let i = 0; i < 90 * 60; i += 30) { run.state.simTime = i / 60; run.sim.registry.get('scenarioRuntime').update(1 / 60, run.state); }
+    assert.deepEqual(run.kessler(), [], 'no Kessler line over the opening while the pilot sits still');
+    // The tutorial's first rope is not the job's: the job speaks after the pilot leaves Helios.
+    run.bus.emit('tether:attached', { actorId: run.pilot.id, targetId: 99 });
+    run.bus.emit('tether:strain', { ratio: 0.0001 });
+    assert.deepEqual(run.kessler(), []);
+    run.bus.emit('dock:undocked', { stationId: 'station_helios' });
+    assert.deepEqual(run.kessler(), ['Hitch, that pulse is the job. Tag the sealed mass. Do not open it.']);
+    run.bus.emit('tether:strain', { ratio: 0.0001 });
+    run.bus.emit('dock:undocked', { stationId: 'station_helios' });
+    assert.equal(run.kessler().length, 1, 'each line waits for its own beat, in order, once');
+    run.bus.emit('tether:attached', { actorId: 4242, targetId: 99 });
+    assert.equal(run.kessler().length, 1, 'somebody else\'s rope is not the pilot\'s');
+    run.bus.emit('tether:attached', { actorId: run.pilot.id, targetId: 99 });
+    assert.equal(run.kessler().at(-1), 'Rope it. If the gauge lies, trust the strain.', 'the F verb is Rope');
+    run.bus.emit('tether:strain', { ratio: 0.0002 });
+    assert.match(run.kessler().at(-1), /^Scavengers are shadowing the wreck/);
+    // The spoken set rides the save: a reload never repeats a line.
+    const saved = JSON.parse(JSON.stringify(run.sim.registry.get('scenarioRuntime').serialize()));
+    run.sim.registry.get('scenarioRuntime').deserialize(saved);
+    run.bus.emit('dock:undocked', {});
+    run.bus.emit('tether:attached', { actorId: run.pilot.id, targetId: 99 });
+    run.bus.emit('tether:strain', { ratio: 0.0003 });
+    assert.equal(run.kessler().length, 3);
+  } finally { run.sim.dispose(); }
+});
+
+test('harbour traffic gives the new pilot the lane: it steers round, and stops when the pilot is close ahead', () => {
+  const pilot = { pos: { x: 0, z: 0 }, radius: 10 };
+  const hull = (x, z, rot) => ({ pos: { x, z }, rot, radius: 14 });
+  const far = openingYieldFor(hull(-220, 0, 0), pilot);
+  assert.equal(far.brake, false, 'far ahead: steer off the line');
+  assert.ok(far.thrust > 0 && far.aim !== 0, 'turned off the route, still moving');
+  const near = openingYieldFor(hull(-80, 0, 0), pilot);
+  assert.deepEqual([near.brake, near.thrust], [true, 0], 'close ahead: stand on the brakes');
+  const left = openingYieldFor(hull(-200, -30, 0), pilot);
+  assert.equal(left.strafe, -1, 'it strafes away from the side the pilot is on');
+  assert.equal(openingYieldFor(hull(-200, 120, 0), pilot), null, 'a hull whose lane misses the pilot flies on');
+  assert.equal(openingYieldFor(hull(60, 0, 0), pilot), null, 'a hull past the pilot flies on');
+});
+
+test('the yield is the opening\'s and the harbour\'s only, flown by the traffic owner', async (t) => {
+  const run = await boot(t, { pelicanVel: 0 });
+  const owner = run.sim.registry.get('traffic');
+  run.pelican.pos = { x: -200, z: 0 };
+  run.pelican.rot = 0;
+  const helios = { id: 777, type: 'station', alive: true, pos: { x: 300, z: 0 }, radius: 60, data: { stationId: 'station_helios' } };
+  const rec = { id: run.pelican.id, role: 'hauler' };
+  assert.equal(owner._yieldToOpeningPilot(run.pelican, rec, [helios], run.state, run.pilot), true, 'inside the harbour, in the opening: yield');
+  assert.equal(run.pelican.data.intent.moveZ, 0.5);
+  assert.equal(owner._yieldToOpeningPilot(run.pelican, rec, [{ ...helios, pos: { x: 90000, z: 0 } }], run.state, run.pilot), false,
+    'outside any harbour the lane is ordinary');
+  run.state.onboarding = AFTER_DOCK();
+  assert.equal(owner._yieldToOpeningPilot(run.pelican, rec, [helios], run.state, run.pilot), false, 'after the opening, ordinary traffic');
 });

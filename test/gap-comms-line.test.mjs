@@ -175,6 +175,8 @@ test('the queue waits for a lull, puts authored dialogue first and drops chatter
   scenario.init({ state: h.state, bus: h.bus, helpers: { scenarioContract } });
   t.after(() => scenario.dispose());
   scenario.update();
+  // The job's opening line speaks on the pilot's undock, not on its beat's clock (fair start).
+  h.bus.emit('dock:undocked', {});
   assert.equal(h.line(), null);
   defeatBoss();
   h.doc.body.setAttribute('data-sf-voice-seat', 'deck');
