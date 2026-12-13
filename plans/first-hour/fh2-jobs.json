@@ -123,7 +123,11 @@
     {"id":"w2-crowd-draw","scope":"foundation","direction":"Crowds of ships, pickups and wrecks draw through one instance path. Design call in the brief (Astra R6-corrected).","parts":["fh2-x-crowd-draw"]},
     {"id":"w2-docs-current","scope":"foundation","direction":"One performance page and one rulings ledger. Design call in the brief (Astra R6-corrected).","parts":["fh2-x-docs-current"]},
     {"id":"w2-route-journeys","scope":"foundation","direction":"Both doors' first hour walk end to end on the real worker host. Design call in the brief (Astra R6-corrected).","parts":["fh2-x-route-journeys"]},
-    {"id":"traffic-brain","scope":"foundation","direction":"Migrate civilians and patrols as one vertical pass. Carry threat policy through the shared motor and firing decision, then delete the final private perception and doctrine loops. Try an escorted trader under attack. (Open parts superseded 12-13 by the w2- assignments.)","parts":["fh2-engine-sim-26","fh2-engine-sim-26b","fh2-engine-sim-27"]}
+    {"id":"traffic-brain","scope":"foundation","direction":"Migrate civilians and patrols as one vertical pass. Carry threat policy through the shared motor and firing decision, then delete the final private perception and doctrine loops. Try an escorted trader under attack. (Open parts superseded 12-13 by the w2- assignments.)","parts":["fh2-engine-sim-26","fh2-engine-sim-26b","fh2-engine-sim-27"]},
+    {"id":"w2-art-foundry","scope":"first-hour","direction":"Foundry gets its scuffed deck, toothed press and distant cranes.","parts":["fh2-x-art-foundry"]},
+    {"id":"w2-art-skies-helios","scope":"first-hour","direction":"Helios and Cryo get their own skies; the Helios dock and rescue rock get real surfaces.","parts":["fh2-x-art-skies-helios"]},
+    {"id":"w2-art-screens","scope":"first-hour","direction":"The title doors, Run Over lift, legendary cards and the 47-A release wear the new art.","parts":["fh2-x-art-screens"]},
+    {"id":"w2-read-the-enemy-2","scope":"first-hour","direction":"The camera never hitches and bolts never strobe; heavy guns keep their weight; hostile engines burn hot.","parts":["fh2-x-read-the-enemy-2"]}
   ],
   "briefs": [
   {
@@ -26248,6 +26252,109 @@
       "row": "Fire intents and contact timing",
       "target": "Exactly one legal firing decision per due hull"
     }
+  },
+  {
+    "id": "fh2-x-art-foundry",
+    "title": "Foundry gets its scuffed deck, toothed press and distant cranes",
+    "area": "feel",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-art-foundry.md",
+    "lane": "feel",
+    "seat": "opus",
+    "files": [
+      "src/render/arenaSets/foundrySet.js",
+      "src/render/arenaSets/foundryLevelArchitecture.js",
+      "src/render/arenaSets/foundryStencils.js"
+    ],
+    "dependsOn": [
+      "fh2-x-foundry-works"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 4,
+    "risk": 2
+  },
+  {
+    "id": "fh2-x-art-skies-helios",
+    "title": "Helios and Cryo get their own skies; the Helios dock and rescue rock get real surfaces",
+    "area": "engine-render",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-art-skies-helios.md",
+    "lane": "engine-render",
+    "seat": "opus",
+    "files": [
+      "src/render/deepSkyPlates.js",
+      "src/data/sectorVisualProfiles.js",
+      "src/render/look.js",
+      "src/render/renderer.js",
+      "src/render/harbourUnderlay.js",
+      "src/render/rockSurfaceLibrary.js",
+      "src/render/textureBank.js",
+      "src/runtime/adventureRockRecipes.js"
+    ],
+    "dependsOn": [
+      "fh2-x-load-memory"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 4,
+    "risk": 2
+  },
+  {
+    "id": "fh2-x-art-screens",
+    "title": "The title doors, Run Over lift, legendary cards and the 47-A release wear the new art",
+    "area": "screens",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-art-screens.md",
+    "lane": "screens",
+    "seat": "opus",
+    "files": [
+      "src/ui/views/menuFrames.js",
+      "src/ui/orrery/titleDoorsLayouts.js",
+      "src/ui/orrery/crucibleResultsLayouts.js",
+      "src/ui/screens/crucible.js",
+      "src/ui/pilotCards.js",
+      "src/ui/loadingPresenter.js"
+    ],
+    "dependsOn": [
+      "fh2-x-title-and-run-over",
+      "fh2-x-god-deck"
+    ],
+    "budgetMin": 90,
+    "wave": 3,
+    "playerValue": 4,
+    "risk": 2
+  },
+  {
+    "id": "fh2-x-read-the-enemy-2",
+    "title": "The camera never hitches and bolts never strobe; heavy guns keep their weight; hostile engines burn hot",
+    "area": "feel",
+    "side": "feel",
+    "kind": "build",
+    "brief": "plans/first-hour/briefs/fh2-x-read-the-enemy-2.md",
+    "lane": "feel",
+    "seat": "opus",
+    "files": [
+      "src/render/camera.js",
+      "src/render/cameraFraming.js",
+      "src/render/tabletopPolicy.js",
+      "src/render/partsLibrary.js",
+      "src/render/vfx.js",
+      "src/render/weapons/pixelFloor.js",
+      "src/render/weapons/energyBoltPool.js",
+      "src/render/thruster/volume/plumeNoiseVolume.js",
+      "test/one-chase-zoom.test.mjs"
+    ],
+    "dependsOn": [
+      "fh2-x-read-the-enemy"
+    ],
+    "budgetMin": 90,
+    "wave": 2,
+    "playerValue": 5,
+    "risk": 2
   }
   ]
 }
