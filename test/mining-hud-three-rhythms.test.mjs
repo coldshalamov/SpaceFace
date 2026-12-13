@@ -19,6 +19,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { bulkHaulTag } from '../src/ui/prompts/bulkHaulTag.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
   HEAT_VISIBLE_MIN_PCT,
@@ -226,6 +227,43 @@ function mountInstrument(state) {
     },
   };
 }
+
+test('the tow instruction follows the moving chunk through latch, release and delivery', () => {
+  const chunk = { id: 777, type: 'asteroid', pos: { x: 20, z: 0 }, data: { isChunk: true, bulkMassU: 25 } };
+  const state = flightState({ world: { currentSectorId: 'home', sectors: {
+    home: { stations: [{ id: 'cut', name: 'Ceres Refinery', type: 'refinery' }] },
+  } } });
+  state.entities.set(chunk.id, chunk);
+  const t = mountInstrument(state);
+  const sim = Object.create(bulkHaulTag);
+  const simBus = createBus();
+  for (const name of ['ui:bulkHaulTag', 'ui:bulkHaulTagCleared']) {
+    simBus.on(name, payload => t.bus.emit(name, structuredClone(payload)));
+  }
+  sim.init({ state: { ...state, ui: {} }, bus: simBus });
+  const draw = () => t.hud.update(1 / 60, state);
+  try {
+    const el = t.dom.haul;
+    simBus.emit('mining:bulkRequiresTether', { asteroidId: chunk.id });
+    draw();
+    assert.equal(el.textContent, 'TETHER TO HAUL · 25 units');
+    assert.match(el.style.transform, /740px/);
+    chunk.pos.x += 5;
+    simBus.emit('tether:attached', { targetId: chunk.id });
+    draw();
+    assert.match(el.style.transform, /750px/);
+    assert.equal(el.textContent, 'HAUL TO REFINERY · 25 units\nCeres Refinery');
+    simBus.emit('tether:released', { targetId: chunk.id });
+    draw();
+    assert.match(el.textContent, /^TETHER/);
+    simBus.emit('mining:bulkHaulDelivered', { chunkId: chunk.id });
+    draw();
+    assert.equal(el.hidden, true);
+  } finally {
+    sim.destroy();
+    t.cleanup();
+  }
+});
 
 const dashOf = (node) => node.attributes['stroke-dasharray'];
 const classesOf = (node) => node.className.split(/\s+/).filter(Boolean);

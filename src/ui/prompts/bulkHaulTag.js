@@ -1,10 +1,7 @@
 // bulkHaulTag.js -- T3-17 / TOW-THE-CHUNK prompt surface.
 //
-// Bulk-haul is already shipped in mining.js: oversized fracture chunks emit
-// `mining:bulkRequiresTether`, then a tethered chunk delivered at a refinery pays through
-// `bulkHaulPayoutForChunk` and `economy:grantCredits`. This module is only the surface layer:
-// it mirrors one guarded prompt into state.ui.bulkHaulTag and optionally renders a tiny DOM tag
-// when a browser HUD exists. It never mutates mining, tether, economy, cargo, or mission state.
+// Keep chunk identity and refinery selection on the simulation's full world.
+// The mining instrument paints the resulting tag on the displayed body.
 
 import { BULK_HAUL_MIN_U } from '../../systems/miningBeamTargetingRead.js';
 
@@ -132,9 +129,12 @@ export const bulkHaulTag = {
     this._ctx = ctx;
     this._bus = ctx && ctx.bus;
     this._state = ctx && ctx.state;
-    this._el = null;
     this._onRequires = (p) => this._show(p, 'tether');
     this._onTether = (p) => this._onTethered(p);
+    this._onRelease = (p) => {
+      const tag = this._state?.ui?.bulkHaulTag;
+      if (tag?.phase === 'hauling' && p?.targetId === tag.chunkId) this._show(p, 'tether');
+    };
     this._onDelivered = (p) => this._clearIfCurrent(p && (p.chunkId || p.asteroidId), 'delivered');
     this._onDestroyed = (p) => this._clearIfCurrent(p && (p.id || p.entityId || p.targetId), 'destroyed');
     this._onSector = () => this._clear('sector');
@@ -143,6 +143,7 @@ export const bulkHaulTag = {
       this._bus.on('mining:bulkRequiresTether', this._onRequires);
       this._bus.on('tether:latched', this._onTether);
       this._bus.on('tether:attached', this._onTether);
+      this._bus.on('tether:released', this._onRelease);
       this._bus.on('mining:bulkHaulDelivered', this._onDelivered);
       this._bus.on('asteroid:destroyed', this._onDestroyed);
       this._bus.on('entity:destroyed', this._onDestroyed, { presentation: true });
@@ -156,10 +157,15 @@ export const bulkHaulTag = {
 
   _show(payload, phase) {
     const state = this._state;
-    const chunkId = payload && (payload.asteroidId || payload.chunkId);
+    const chunkId = payload?.asteroidId ?? payload?.chunkId ?? payload?.targetId;
     const chunk = chunkId != null && state && state.entities && state.entities.get
       ? state.entities.get(chunkId)
       : null;
+    // Holding a beam can repeat the refusal every step. Do not search the
+    // sector graph again until the chunk, mass or instruction changes.
+    const active = state?.ui?.bulkHaulTag;
+    if (active && active.chunkId === chunkId && active.phase === phase
+        && active.massU === massFromChunk(chunk) && chunk?.alive !== false) return active;
     const tag = buildBulkHaulTag(chunk, state, { phase });
     if (!tag) return null;
     return this._publish(tag);
@@ -169,21 +175,14 @@ export const bulkHaulTag = {
     const targetId = payload && (payload.targetId || payload.bodyBId);
     const current = this._state && this._state.ui && this._state.ui.bulkHaulTag;
     if (!current || current.chunkId !== targetId) return null;
-    const chunk = this._state.entities && this._state.entities.get && this._state.entities.get(targetId);
-    const tag = buildBulkHaulTag(chunk, this._state, { phase: 'hauling' });
-    if (!tag) return null;
-    return this._publish(tag);
+    return this._show({ targetId }, 'hauling');
   },
 
   _publish(tag) {
     const state = this._state;
-    if (!state) return tag;
-    if (!state.ui || typeof state.ui !== 'object') state.ui = {};
-    const prev = state.ui.bulkHaulTag;
-    if (prev && prev.chunkId === tag.chunkId && prev.text === tag.text && prev.phase === tag.phase) return prev;
+    if (!state.ui) state.ui = {};
     state.ui.bulkHaulTag = tag;
     if (this._bus && this._bus.emit) this._bus.emit('ui:bulkHaulTag', tag);
-    this._render(tag);
     return tag;
   },
 
@@ -196,56 +195,9 @@ export const bulkHaulTag = {
   _clear(reason) {
     const state = this._state;
     const current = state && state.ui && state.ui.bulkHaulTag;
-    if (!current) {
-      this._removeDom();
-      return;
-    }
+    if (!current) return;
     state.ui.bulkHaulTag = null;
     if (this._bus && this._bus.emit) this._bus.emit('ui:bulkHaulTagCleared', { chunkId: current.chunkId, reason });
-    this._removeDom();
-  },
-
-  _render(tag) {
-    if (typeof document === 'undefined') return;
-    const host = document.getElementById('hud') || document.body;
-    if (!host) return;
-    let el = this._el;
-    if (!el || !el.parentNode) {
-      el = document.createElement('div');
-      el.id = 'sf-bulk-haul-tag';
-      el.setAttribute('role', 'status');
-      el.setAttribute('aria-live', 'polite');
-      el.style.cssText = [
-        'position:absolute',
-        'left:50%',
-        'top:58%',
-        'transform:translate(-50%,-50%)',
-        'padding:5px 8px',
-        'background:rgba(5,9,18,.88)',
-        'border:1px solid rgba(255,179,92,.58)',
-        'border-radius:4px',
-        'color:#ffb35c',
-        'font:12px/1.35 var(--mono,monospace)',
-        'letter-spacing:.06em',
-        'text-transform:uppercase',
-        'pointer-events:none',
-        'z-index:42',
-      ].join(';');
-      host.appendChild(el);
-      this._el = el;
-    }
-    el.dataset.chunkId = String(tag.chunkId);
-    if (tag.position) {
-      el.dataset.worldX = String(Math.round(tag.position.x));
-      el.dataset.worldZ = String(Math.round(tag.position.z));
-    }
-    el.textContent = tag.text;
-    el.title = tag.routeHint && tag.routeHint.text || '';
-  },
-
-  _removeDom() {
-    if (this._el && this._el.parentNode) this._el.parentNode.removeChild(this._el);
-    this._el = null;
   },
 
   destroy() {
@@ -255,6 +207,7 @@ export const bulkHaulTag = {
         this._bus.off('tether:latched', this._onTether);
         this._bus.off('tether:attached', this._onTether);
       }
+      this._bus.off('tether:released', this._onRelease);
       if (this._onDelivered) this._bus.off('mining:bulkHaulDelivered', this._onDelivered);
       if (this._onDestroyed) {
         this._bus.off('asteroid:destroyed', this._onDestroyed);
@@ -262,7 +215,7 @@ export const bulkHaulTag = {
       }
       if (this._onSector) this._bus.off('sector:enter', this._onSector);
     }
-    this._removeDom();
+    this._onRelease = null;
     this._ctx = this._bus = this._state = null;
     this._onRequires = this._onTether = this._onDelivered = this._onDestroyed = this._onSector = null;
   },

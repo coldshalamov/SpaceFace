@@ -161,6 +161,12 @@ function viewportExtent(primary, fallback, dflt) {
 
 export const MINING_HUD_CSS = `
 .sf-mining-root { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
+.sf-mining-haul {
+  position:absolute; left:0; top:0; translate:-50% 41px; text-align:center;
+  padding:4px 8px; background:rgb(6 12 20 / .89); color:var(--dp-lamp,#f2b950);
+  border-left:2px solid currentColor; white-space:pre; font:600 13px/1.4 var(--mono,monospace);
+}
+.sf-mining-haul[data-hauling="true"] { color:var(--dp-phos,#dfeeff); }
 .sf-mining-mark {
   position: absolute; left: 0; top: 0; display: none; width: 0; height: 0;
   pointer-events: none; will-change: transform;
@@ -246,7 +252,10 @@ export const miningHud = {
     this._cleanWordUntil = 0;
     this._anchor = null;    // { x, z } — latest beam contact / lock point
     this._writeCaches();
+    this._haul = null;
     this._handlers = {
+      haul: tag => { this._haul = tag; },
+      clearHaul: () => { this._haul = null; },
       start: (p) => this._onStart(p),
       stop: (p) => this._onStop(p),
       heat: (p) => this._onHeat(p),
@@ -261,6 +270,10 @@ export const miningHud = {
     };
     if (this._bus && this._bus.on) {
       this._bus.on('mining:start', this._handlers.start);
+      this._bus.on('ui:bulkHaulTag', this._handlers.haul);
+      this._bus.on('ui:bulkHaulTagCleared', this._handlers.clearHaul);
+      this._bus.on('save:loaded', this._handlers.clearHaul);
+      this._bus.on('game:started', this._handlers.clearHaul);
       this._bus.on('mining:stop', this._handlers.stop);
       this._bus.on('mining:heatChanged', this._handlers.heat);
       this._bus.on('mining:tick', this._handlers.tick);
@@ -275,6 +288,10 @@ export const miningHud = {
   destroy() {
     if (this._bus && this._bus.off && this._handlers) {
       this._bus.off('mining:start', this._handlers.start);
+      this._bus.off('ui:bulkHaulTag', this._handlers.haul);
+      this._bus.off('ui:bulkHaulTagCleared', this._handlers.clearHaul);
+      this._bus.off('save:loaded', this._handlers.clearHaul);
+      this._bus.off('game:started', this._handlers.clearHaul);
       this._bus.off('mining:stop', this._handlers.stop);
       this._bus.off('mining:heatChanged', this._handlers.heat);
       this._bus.off('mining:tick', this._handlers.tick);
@@ -385,7 +402,12 @@ export const miningHud = {
     // sim seconds spent docked, off-flight, or between HUD updates are already reflected in
     // the value the sim itself carries — nothing to catch up, nothing to reconcile.
     this._state = state;
-    if (state.mode !== 'flight' || (state.ui && state.ui.docked)) { this._hideAll(dom); return; }
+    const flight = state.mode === 'flight' && !state.ui?.docked;
+    if (this._haul || dom.haulTag) this._placeHaul(dom, flight ? this._haul : null, state);
+    if (!flight || (!this._beaming && !this._core && !this._cleanWordUntil)) {
+      if (this._visible) this._hideAll(dom);
+      return;
+    }
 
     const reducedMotion = !!(state.settings && state.settings.video && state.settings.video.motionReduce)
       || !!(state.settings && state.settings.accessibility
@@ -423,6 +445,30 @@ export const miningHud = {
     this._renderSeam(dom, seam, cleanWord);
     this._renderAria(dom, heat, coreCue, seam, cleanWord, noise);
     this._visible = true;
+  },
+
+  _placeHaul(dom, tag, state) {
+    // Follow the interpolated chunk, never an obsolete center-screen hint.
+    const chunk = tag && state.entities?.get(tag.chunkId);
+    const pos = chunk?.alive !== false && chunk?.pos;
+    const p = pos && this.helpers.worldToScreen?.(pos);
+    if (!p || p.onScreen === false || !Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+      if (dom.haulTag) { dom.haul.hidden = true; dom.haulTag = null; }
+      return;
+    }
+    const el = dom.haul;
+    if (tag !== dom.haulTag) {
+      dom.haulTag = tag;
+      const hauling = tag.phase === 'hauling';
+      el.setAttribute('data-hauling', String(hauling));
+      el.textContent = tag.text + (hauling && tag.routeHint?.stationName ? '\n' + tag.routeHint.stationName : '');
+      el.hidden = false;
+    }
+    const x = Math.round(p.x), y = Math.round(p.y);
+    if (x === dom.haulX && y === dom.haulY) return;
+    dom.haulX = x;
+    dom.haulY = y;
+    el.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
   },
 
   _renderNoise(dom, cue) {
@@ -729,9 +775,15 @@ export const miningHud = {
     noise.appendChild(noiseTick);
     mark.appendChild(noise);
 
+    const haul = document.createElement('div');
+    haul.id = 'sf-bulk-haul-tag';
+    haul.className = 'sf-mining-haul';
+    haul.hidden = true;
+    haul.setAttribute('role', 'status');
+    root.appendChild(haul);
     root.appendChild(mark);
     host.appendChild(root);
-    this._dom = { root, mark, dial, heat, heatBloom, head, coreWindow, coreFill, coreFillBloom, word, noise, noiseFill, reducedMotion: false };
+    this._dom = { root, mark, haul, dial, heat, heatBloom, head, coreWindow, coreFill, coreFillBloom, word, noise, noiseFill, reducedMotion: false };
     this._writeCaches();
     return this._dom;
   },

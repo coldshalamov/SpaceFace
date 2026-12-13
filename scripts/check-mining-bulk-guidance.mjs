@@ -93,7 +93,7 @@ function assertPureThreshold() {
 
   const tag = buildBulkHaulTag(big, sim.state);
   assert.equal(tag.kind, BULK_HAUL_TAG_KIND, 'tag kind is stable for future HUD/map consumers');
-  assert.equal(tag.text, `${BULK_HAUL_TAG_PREFIX} \u00b7 ${BULK_HAUL_MIN_U + 1}u`,
+  assert.equal(tag.text, `${BULK_HAUL_TAG_PREFIX} \u00b7 ${BULK_HAUL_MIN_U + 1} units`,
     'tag text tells the player to tether the oversized chunk');
   assert.equal(tag.routeHint.stationId, 'station_ceres', 'current-sector refinery is the route target');
   assert.equal(tag.routeHint.local, true, 'route hint marks same-sector refineries as local');
@@ -110,7 +110,7 @@ function assertMiningEventArmsTagOnce() {
   assert.equal(seen.length, 1, 'first mining:bulkRequiresTether surfaces exactly one UI tag');
   assert.equal(seen[0].chunkId, chunk.id);
   assert.equal(seen[0].massU, 25);
-  assert.equal(seen[0].text, 'TETHER TO HAUL \u00b7 25u');
+  assert.equal(seen[0].text, 'TETHER TO HAUL \u00b7 25 units');
   assert.equal(sim.state.ui.bulkHaulTag.chunkId, chunk.id, 'active prompt mirrors into state.ui.bulkHaulTag');
 
   sim.registry.get('mining').applyMining(chunk.id, 100, 1, sim.state.playerId);
@@ -142,7 +142,7 @@ function assertTetherAndDeliveryLifecycle() {
   sim.bus.emit('tether:latched', { targetId: chunk.id });
   assert.equal(updates.length, 2, 'tethering the tagged chunk updates the prompt once');
   assert.equal(state.ui.bulkHaulTag.phase, 'hauling', 'tag switches to hauling phase after tether latch');
-  assert.equal(state.ui.bulkHaulTag.text, 'HAUL TO REFINERY \u00b7 25u');
+  assert.equal(state.ui.bulkHaulTag.text, 'HAUL TO REFINERY \u00b7 25 units');
   assert.match(state.ui.bulkHaulTag.routeHint.text, /Ceres Refinery/, 'hauling tag carries the refinery hint');
 
   state.player.tether = { targetId: chunk.id };
