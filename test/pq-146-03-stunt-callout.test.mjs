@@ -29,8 +29,8 @@ import {
   createStuntCallout,
   ensureStuntCallout,
   releaseStuntCallout,
-  SPEED_DIAL_CLEARANCE_PX,
-  SPEED_DIAL_SELECTOR,
+  LINE_RATCHET_CLEARANCE_PX,
+  LINE_RATCHET_SELECTOR,
   PROMPT_DECK_CLEARANCE_PX,
   PROMPT_DECK_SELECTOR,
   STABLE_LOAD_CLEARANCE_PX,
@@ -380,12 +380,12 @@ test('the mount is node-inert and the singleton release is safe without a docume
   assert.doesNotThrow(() => releaseStuntCallout(), 'release is idempotent');
 });
 
-test('the callout column chooses the nearest vertical band clear of the HUD speed dial', () => {
+test('the callout column chooses the nearest vertical band clear of the HUD Line Ratchet', () => {
   const seat = (dialRect, stableLoadRect = null) => {
     const doc = fakeDocument();
     doc.defaultView = { innerHeight: 1080 };
     doc.querySelector = (selector) => {
-      if (selector === SPEED_DIAL_SELECTOR) return { getBoundingClientRect: () => dialRect };
+      if (selector === LINE_RATCHET_SELECTOR) return { getBoundingClientRect: () => dialRect };
       if (selector === STABLE_LOAD_SELECTOR && stableLoadRect) return { getBoundingClientRect: () => stableLoadRect };
       return null;
     };
@@ -400,12 +400,12 @@ test('the callout column chooses the nearest vertical band clear of the HUD spee
     return bottom;
   };
   assert.equal(seat({ left: 18, right: 225, top: 607, bottom: 815, height: 208 }),
-    `min(32vh, ${1080 - 815 - SPEED_DIAL_CLEARANCE_PX - 14}px)`,
+    `min(32vh, ${1080 - 815 - LINE_RATCHET_CLEARANCE_PX - 14}px)`,
     'the nearest full-height band below the dial stays inside the viewport');
   assert.equal(seat({ left: 760, right: 960, top: 860, bottom: 1060, height: 200 }), '',
     'a dial elsewhere leaves the authored seat alone');
   assert.equal(seat({ left: 18, right: 225, top: 607, bottom: 815, height: 208 }, { left: 22, right: 160, top: 540, bottom: 556, height: 16 }),
-    `min(32vh, ${1080 - 815 - SPEED_DIAL_CLEARANCE_PX - 14}px)`,
+    `min(32vh, ${1080 - 815 - LINE_RATCHET_CLEARANCE_PX - 14}px)`,
     'stable-load and dial bands are both considered without forcing the callout offscreen');
 });
 

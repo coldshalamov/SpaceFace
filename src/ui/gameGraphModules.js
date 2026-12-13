@@ -673,7 +673,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "orrery/motion.js",
   "orrery/instruments.js",
   "../render/worldFrame.js",
-  "orrery/speedDial.js",
   "../systems/mobile/instrument.js",
   "../systems/mobile/wheel.js",
   "../systems/mobile/view.js",

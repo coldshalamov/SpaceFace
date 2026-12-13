@@ -119,16 +119,18 @@ function instrument(id='ship_kestrel', compact=false) {
   return {host,stats,q,groups};
 }
 
-test('the live compact hull shows a percentage and only hull loss trips its critical words',()=>{
+test('the live compact hull prints no percentage: quiet bars, and a word only when the pilot must act',()=>{
   const i=instrument('ship_kestrel',true);
-  for(const [hull,shield,label] of [[100,100,'HULL'],[100,0,'HULL'],[19,100,'Hull critical'],[32,0,'HULL']]){
+  for(const [hull,shield,hullWord,shieldWord] of [[100,100,'',''],[100,0,'','OFFLINE'],[19,100,'CRITICAL',''],[32,0,'DAMAGED','OFFLINE']]){
     updateShipCondition(i.host,sample(hull,shield),1/60);
-    assert.equal(i.q('label').textContent,label);
-    assert.equal(i.q('hull-value').textContent,hull+'%');
+    assert.equal(i.q('label').textContent,'HULL');
+    assert.equal(i.q('hull-value').textContent,hullWord,`hull ${hull}`);
+    assert.equal(i.q('shield-value').textContent,shieldWord,`shield ${shield}`);
+    assert.doesNotMatch(i.q('hull-value').textContent+i.q('shield-value').textContent,/%|\d/,'Field Hardware: the bar is the amount');
   }
 });
 
-test('compact Hornet fills its actual silhouette and reports immediate percentages on the next occupant', () => {
+test('compact Hornet fills its actual silhouette and reports immediate states on the next occupant', () => {
   const markup=shipConditionMarkup('ship_hornet','compact-hornet',{compact:true});
   const nose=Number(markup.match(/sf-integrity__lamina" d="M([\d.]+)/)[1]);
   assert.ok(nose > 36 && nose < 37.9, 'the first slice intersects the Hornet nose');
@@ -138,15 +140,15 @@ test('compact Hornet fills its actual silhouette and reports immediate percentag
   assert.equal(updateShipCondition(i.host,p,1/60).hullState,'stable');
   p.hull=50;
   assert.equal(updateShipCondition(i.host,p,1/60).hullState,'damaged');
-  assert.equal(i.q('hull-value').textContent,'50%');
+  assert.equal(i.q('hull-value').textContent,'DAMAGED');
   p.occupantGeneration=2;
   p.hull=18;
   p.shield=0;
   const next=updateShipCondition(i.host,p,1/60);
   assert.equal(next.hullTrail,.18);
   assert.equal(next.hImpact,0);
-  assert.equal(i.q('hull-value').textContent,'18%');
-  assert.equal(i.q('shield-value').textContent,'0%');
+  assert.equal(i.q('hull-value').textContent,'CRITICAL');
+  assert.equal(i.q('shield-value').textContent,'OFFLINE');
   assert.equal(i.q('hull-readout').getAttribute('aria-valuenow'),'18');
 });
 test('10,000 steady-state updates cause zero DOM mutations, selectors or subtree replacements',()=>{

@@ -7,9 +7,8 @@
 //   hull/shield/armour  p.hull/hullMax · p.shield/shieldMax · p.armorHp/armorMax
 //   energy              p.cap/capMax                      (the live HUD reads cap, not energy)
 //   heat                weaponHeatSummary(p.data.weapons)
-//   speed / reference   |p.vel| · governed combat speed (legacy maxSpeed only when the hull has no drive)
-//   speed ceiling       state.input.travelDrive.ceiling, else resolveTravelCeiling(profile) — the V-MAX the
-//                       travel tape already prints, so the Speed Dial's last blade is the same number
+//   line class          state.lineProgression (systems/lineProgression.js mirror) — the Line Ratchet's
+//                       class and the teeth wound toward the next one
 //   boost               p.boost.energy / p.boost.max · p.flags.boosting (the afterburner is burning)
 //   drift               atan2(vel) − p.rot                 (same frame as playerDefeat.impactDirection)
 //   ordnance            readRailModel(state, simTime)     (slots 1..9, states ready/armed/cooling/…)
@@ -31,8 +30,6 @@ import { massDeclarationForTarget, physicalMassT } from '../../systems/cargoCust
 import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
-import { resolveGovernedCombatSpeed, resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
-import { resolveTravelCeiling } from '../../core/flight/propulsionKernel.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
 import { captureDisplayedLineIdentity, displayedPlayerLine } from '../../core/inputCapture.js';
 import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../data/inputBindingLabels.js';
@@ -397,34 +394,6 @@ function travelDriveOf(state) {
   return drive && typeof drive === 'object' ? drive : null;
 }
 
-/**
- * The hull's V-MAX: the speed the travel drive tops out at, which is where the Speed Dial ends. 0 when
- * the drive axis is off (the dial then draws its own overdrive band). Profile resolution allocates, so
- * the live mount reads this on the HUD's slow clock, never per frame.
- */
-export function readSpeedCeiling(state, p) {
-  const drive = travelDriveOf(state);
-  if (drive && Number.isFinite(drive.ceiling) && drive.ceiling > 0) return drive.ceiling;
-  try { return finite(resolveTravelCeiling(resolvePropulsionProfile(p, state))); } catch { return 0; }
-}
-
-/** True when the hull published a drive. Live ships stamp propulsion, not driveId. */
-function hullHasAuthoredDrive(p) {
-  if (!p) return false;
-  if (p.driveId || (p.data && p.data.driveId)) return true;
-  const derived = p.data && p.data.derived;
-  if (derived && (derived.driveId || derived.propulsion)) return true;
-  if (p.propulsion) return true;
-  if (p.flightModel && p.flightModel.propulsion) return true;
-  return false;
-}
-
-/** The dial's Ref mark is the speed the governor holds, not the legacy derived top speed. */
-function clusterSpeedRef(p, state) {
-  const governed = hullHasAuthoredDrive(p) ? resolveGovernedCombatSpeed(p, state) : 0;
-  return governed > 0 ? governed : (p && p.maxSpeed);
-}
-
 const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 
 /** A fitted gun as the pilot reads it: the live runtime's name (a Forge form overwrites it), else
@@ -440,7 +409,7 @@ function gunDisplayName(w) {
 }
 
 /** The Cluster's model. Only the caller's tracker and heat scratch are updated. */
-export function readClusterModel(state, p, { tracker = null, ordnance = null, bindings = null, speedMax = 0, weaponHeatScratch = null, weaponHeatSlotsScratch = null } = {}) {
+export function readClusterModel(state, p, { tracker = null, ordnance = null, bindings = null, weaponHeatScratch = null, weaponHeatSlotsScratch = null } = {}) {
   if (!p) return null;
   const drive = travelDriveOf(state);
   const vx = finite(p.vel && p.vel.x);
@@ -519,10 +488,12 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     heatWeaponName: heat.displayIndex >= 0 ? gunDisplayName(mounts[heat.displayIndex]) : null,
     heatPartialLock: heat.partialLock,
     heatSlots,
-    speed, speedRef: finite(clusterSpeedRef(p, state), 180), speedMax: finite(speedMax),
+    // Field Hardware: progress is the Line Ratchet's teeth, wound from the progression owner's bag
+    // (systems/lineProgression.js; the worker view mirrors it). The ratchet reads it, never writes it.
+    line: (state && state.lineProgression) || null,
     boost: p.boost && p.boost.max > 0 ? Math.max(0, Math.min(1, p.boost.energy / p.boost.max)) : 0,
     boosting: !!(p.flags && p.flags.boosting),
-    // burning, not recovering: the dial's DRIVE tag and halo belong to a spooling or engaged drive only
+    // burning, not recovering: the ratchet's DRIVE tag belongs to a spooling or engaged drive only
     driveActive: !!(drive && (drive.state === 'spooling' || drive.state === 'engaged')),
     drift,
     // Swarm hides the weight word. Adventure (and a docked or mapped cluster) may show Light
@@ -706,7 +677,6 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
   const ORDNANCE_LIVE_MS = 100; // 10 Hz refresh while a flash or aimed grip is live; edges rebuild at once
   let lastOrdnanceWall = -Infinity;
   let lastClaimedDigits = null;
-  let ceiling = null;
   // Refusals the matter tools publish reach the pilot as a toast and as the Pull tip's last line.
   let lastDenial = null;
   const offDenials = mountArsenalDenials(bus, { onDenial: (record) => { lastDenial = record; } });
@@ -836,8 +806,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
         lastOrdnanceWall = nowWall;
         lastClaimedDigits = claimedDigits;
       }
-      if (slow || ceiling == null) ceiling = readSpeedCeiling(liveState, p);
-      const model = readClusterModel(liveState, p, { ordnance, speedMax: ceiling, weaponHeatScratch, weaponHeatSlotsScratch });
+      const model = readClusterModel(liveState, p, { ordnance, weaponHeatScratch, weaponHeatSlotsScratch });
       if (model) {
         const device = liveState?.input?.promptDevice || getPromptDevice();
         model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
@@ -847,8 +816,8 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       }
     },
     // HUD-FRAME-BREADTH: the scheduler job calls exactly the reads the old `slow` flag armed —
-    // ring legend, hull, ordnance scan and the speed ceiling — so update(false) can run every
-    // frame without doing them twice.
+    // ring legend, hull and the ordnance scan — so update(false) can run every frame without
+    // doing them twice.
     updateSlow(liveState, p) {
       if (typeof cluster.setRingLegend === 'function') syncLegend(liveState, p);
       if (typeof cluster.setHull === 'function') syncHull(liveState, p);
@@ -861,7 +830,6 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
         { denial: lastDenial, firingUntil, held, nowWall, claimedDigits });
       lastOrdnanceWall = nowWall;
       lastClaimedDigits = claimedDigits;
-      ceiling = readSpeedCeiling(liveState, p);
     },
     dispose() {
       if (captionTimer) { clearTimeout(captionTimer); captionTimer = null; }

@@ -235,15 +235,16 @@ test('moving prograde projection retains exact per-HUD records at high refresh',
       // The HUD write-skip helpers now live in kit/bind.js and quantise opacity to hundredths;
       // 0.900 and 0.90 are the same CSS value — the canonical written string is '0.90'.
       assert.equal(prograde.style.opacity, '0.90', `${fps} FPS leaves the moving prograde cue visible`);
-      const heatValue = fixture.document.querySelector('[data-meter="heat"]')?.querySelector('.orr-value');
-      assert.ok(heatValue, 'the active visor mounts its weapon-heat reading');
+      // Field Hardware: the heat reading is its bar (no percentage), so the bar's fill is what repaints.
+      const heatFill = fixture.document.querySelector('[data-meter="heat"]')?.querySelector('.orr-visor__meter-fill');
+      assert.ok(heatFill, 'the active visor mounts its weapon-heat bar');
       fixture.player.data.weapons.push({ _heat: 87, heatMax: 100 });
       for (let i = 0; i < Math.ceil(fps * 0.5); i += 1) fixture.hud.frame(1 / fps);
-      assert.equal(heatValue?.textContent, '87%',
+      assert.equal(heatFill?.style.transform, 'translateX(-13.0%)',
         `${fps} FPS active heat instrument repaints a newly armed mount every frame`);
       fixture.player.data.weapons.length = 0;
       for (let i = 0; i < Math.ceil(fps * 0.5); i += 1) fixture.hud.frame(1 / fps);
-      assert.equal(heatValue?.textContent, '0%',
+      assert.equal(heatFill?.style.transform, 'translateX(-100.0%)',
         `${fps} FPS active heat instrument clears after the last mount is removed`);
     } finally {
       fixture.restore();

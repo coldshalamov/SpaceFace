@@ -15,7 +15,6 @@ import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
 import { CONTACT_MARK_KINDS } from '../src/render/weapons/contactMarks.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { readClusterModel } from '../src/ui/orrery/hudAdapter.js';
-import { speedPhase } from '../src/ui/orrery/speedDial.js';
 import { wantedAlertText } from '../src/ui/wantedReason.js';
 import { miningNoiseDangerCue } from '../src/audio/combatFeedbackEar.js';
 
@@ -220,21 +219,16 @@ test('seed 4242 bay tics wear the pose they name, a numbered beat stays the dish
   assert.equal(dish.trajectory, 'dish-sweep');
 });
 
-test('seed 4242 the speed dial Ref is the governed cruise, the wanted banner names the law, and a mayday says mayday', () => {
+test('seed 4242 the cluster reads the Line, never m/s; the wanted banner names the law, and a mayday says mayday', () => {
   const hitch = makeShipEntitySpec('ship_kestrel', { isPlayer: true });
-  hitch.vel = { x: 0, z: 0 };
-  assert.equal(hitch.driveId, undefined);
-  assert.equal(hitch.propulsion.combatSpeed, 195);
-  assert.ok(hitch.maxSpeed < 180);
-  const state = { playerId: hitch.id, entities: new Map(), simTime: 1, player: {} };
+  hitch.vel = { x: 120, z: 0 };
+  const lineProgression = { tonnageLoggedT: 2_400, classIndex: 2 };
+  const state = { playerId: hitch.id, entities: new Map(), simTime: 1, player: {}, lineProgression };
   const model = readClusterModel(state, hitch, { ordnance: {} });
-  assert.equal(model.speedRef, 195);
-  assert.equal(speedPhase(180, model.speedRef), 'flight');
-  const bare = readClusterModel(state, {
-    id: 1, type: 'ship', alive: true, maxSpeed: 150,
-    vel: { x: 0, z: 0 }, rot: 0, hull: 100, hullMax: 100, data: {},
-  }, { ordnance: {} });
-  assert.equal(bare.speedRef, 150);
+  // Field Hardware: an arcade HUD carries no speed reading; its left instrument is the Line Ratchet,
+  // wound from the progression owner's own bag.
+  for (const field of ['speed', 'speedRef', 'speedMax']) assert.equal(field in model, false, field);
+  assert.equal(model.line, lineProgression);
 
   // R18 (08 §5): the flight banner is a voice of eight words at most. It says hunters are coming
   // and how long the heat lasts; the law's tier ladder lives on the screens with room for it.

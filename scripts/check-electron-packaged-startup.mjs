@@ -584,8 +584,8 @@ function summarizePackagedWorldCadence(start, end) {
 
 function assessPackagedMovementWitness(witness, label, failures) {
   if (witness?.inputDispatched !== true) failures.push(`public movement input was not dispatched ${label}`);
-  if (witness?.hud?.visible !== true || witness?.hud?.response !== true) {
-    failures.push(`visible speed HUD did not respond to public movement input ${label}`);
+  if (witness?.hud?.visible !== true) {
+    failures.push(`the flight cluster was not on screen during public movement input ${label}`);
   }
   if (witness?.canvas?.visible !== true || witness?.canvas?.minimumDistinctColors < 2) {
     failures.push(`gameplay canvas was blank or unavailable ${label}`);
@@ -974,28 +974,27 @@ async function readPackagedSaveStorage(page) {
 }
 
 async function capturePackagedMovementWitness(page, reportPath, stage) {
-  const beforeHud = await readPackagedSpeedHud(page);
-  assert.equal(beforeHud.visible, true, `visible speed HUD was unavailable ${stage}`);
-  const numericSpeed = Number(beforeHud.value);
-  assert.ok(Number.isFinite(numericSpeed), `visible speed HUD had no numeric value ${stage}`);
-  const key = numericSpeed >= 1 ? 's' : 'w';
+  // The flight HUD reads no m/s (Field Hardware): the cluster's Line Ratchet is the visible
+  // witness that the flight glass is up, and the canvas change is the witness that the ship moved.
+  const beforeHud = await readPackagedFlightHud(page);
+  assert.equal(beforeHud.visible, true, `the flight cluster was unavailable ${stage}`);
+  const key = 'w';
   const beforePath = screenshotPath(reportPath, `recovery-${stage}-canvas-before`);
   const afterPath = screenshotPath(reportPath, `recovery-${stage}-canvas-after`);
   const beforeBytes = await captureCanvasOnly(page, beforePath);
   const pulse = await runBoundedPackagedKeyPulse(page, key);
   const afterBytes = await captureCanvasOnly(page, afterPath);
-  const afterHud = await readPackagedSpeedHud(page);
+  const afterHud = await readPackagedFlightHud(page);
   const pixels = summarizePackagedCanvasChange(beforeBytes, afterBytes);
   return {
     key,
-    binding: key === 'w' ? 'KeyW (default forward flight binding)' : 'KeyS (default reverse flight binding)',
+    binding: 'KeyW (default forward flight binding)',
     heldMs: pulse.heldMs,
     inputDispatched: pulse.inputDispatched,
     hud: {
       visible: beforeHud.visible && afterHud.visible,
       before: beforeHud,
       after: afterHud,
-      response: Number.isFinite(Number(afterHud.value)) && Number(afterHud.value) !== numericSpeed,
     },
     canvas: {
       ...pixels,
@@ -1100,10 +1099,10 @@ async function captureCanvasOnly(page, outputPath) {
   }
 }
 
-async function readPackagedSpeedHud(page) {
+async function readPackagedFlightHud(page) {
   return page.evaluate(() => {
-    const meter = document.querySelector('#hud .orr-speeddial[role="meter"][aria-label="Speed"]');
-    const numeral = meter?.querySelector('.orr-numeral');
+    const meter = document.querySelector('#hud .orr-ratchet[role="meter"][aria-label="Line class"]');
+    const numeral = meter?.querySelector('.orr-ratchet__numeral');
     const style = meter && getComputedStyle(meter);
     const rect = meter?.getBoundingClientRect();
     return {

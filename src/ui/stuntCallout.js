@@ -50,8 +50,8 @@ export const MAX_CALLOUT_LINES = 3;
 export const MAX_LINE_NAMES = 3;
 /** Style-sheet id for the layer's namespaced sheet. */
 export const STUNT_CALLOUT_STYLE_ID = 'sf-stuntcall-css';
-export const SPEED_DIAL_SELECTOR = '.orr-speeddial';
-export const SPEED_DIAL_CLEARANCE_PX = 48;
+export const LINE_RATCHET_SELECTOR = '.orr-ratchet';
+export const LINE_RATCHET_CLEARANCE_PX = 48;
 export const STABLE_LOAD_SELECTOR = '.sf-stableload--visible';
 export const STABLE_LOAD_CLEARANCE_PX = 12;
 /** Under 901 wide (or 621 tall) the prompt deck is a bottom sheet across the same left edge. */
@@ -460,7 +460,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       existing.pts.textContent = ptsText;
       existing.until = now + ttl;
       if (rarity) existing.node.setAttribute('data-rarity', calloutRarity(rarity));
-      if (!root.hidden) scheduleSeatClearOfSpeedDial();
+      if (!root.hidden) scheduleSeatClearOfRatchet();
       return;
     }
     const node = mk(doc, 'div', 'sf-stuntcall__line' + (isBank ? ' is-bank' : ''));
@@ -479,7 +479,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     // A decision card may have risen since the column was seated (e.g. IMPACT LOGGED over a
     // recovery choice); request a seat on new or refreshed lines. Worker-event bursts coalesce
     // into one pre-paint layout read.
-    if (!root.hidden) scheduleSeatClearOfSpeedDial();
+    if (!root.hidden) scheduleSeatClearOfRatchet();
   }
 
   function dismissLine(key, fallbackName = '') {
@@ -663,7 +663,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       if (!wasHidden) notifyFlightTextGeometryIfChanged();
       return false;
     }
-    if (wasHidden) seatClearOfSpeedDial();
+    if (wasHidden) seatClearOfRatchet();
     renderMeter(readout);
     return true;
   }
@@ -696,11 +696,11 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     return seatObstacleNodes;
   }
 
-  function seatClearOfSpeedDial(force = false) {
+  function seatClearOfRatchet(force = false) {
     const view = doc.defaultView;
     if (!view || typeof doc.querySelector !== 'function' || typeof root.getBoundingClientRect !== 'function') return;
     const obstacles = [
-      [SPEED_DIAL_SELECTOR, SPEED_DIAL_CLEARANCE_PX],
+      [LINE_RATCHET_SELECTOR, LINE_RATCHET_CLEARANCE_PX],
       [STABLE_LOAD_SELECTOR, STABLE_LOAD_CLEARANCE_PX],
       [PROMPT_DECK_SELECTOR, PROMPT_DECK_CLEARANCE_PX],
       [OBJECTIVE_SELECTOR, HUD_PRIORITY_CLEARANCE_PX],
@@ -795,12 +795,12 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
   // Worker replies can deliver several presentation events in one burst. Keep their text and
   // live-region receipts synchronous, but coalesce the shared HUD layout read to one pre-paint
   // callback so each event does not independently query and measure the same obstacles.
-  function scheduleSeatClearOfSpeedDial(force = false) {
+  function scheduleSeatClearOfRatchet(force = false) {
     if (destroyed || seatFramePending) return;
     const view = doc.defaultView;
     const raf = (view && view.requestAnimationFrame) || globalThis.requestAnimationFrame;
     if (typeof raf !== 'function') {
-      seatClearOfSpeedDial(force);
+      seatClearOfRatchet(force);
       return;
     }
     seatFramePending = true;
@@ -812,12 +812,12 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
       seatFramePending = false;
       seatFrameHandle = null;
       seatFrameCancel = null;
-      if (!destroyed && !root.hidden) seatClearOfSpeedDial(force);
+      if (!destroyed && !root.hidden) seatClearOfRatchet(force);
     });
   }
 
   const layoutResizeView = doc.defaultView;
-  const onLayoutResize = () => scheduleSeatClearOfSpeedDial(true);
+  const onLayoutResize = () => scheduleSeatClearOfRatchet(true);
   if (layoutResizeView && typeof layoutResizeView.addEventListener === 'function') {
     layoutResizeView.addEventListener('resize', onLayoutResize);
   }
@@ -869,7 +869,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
   }
   if (bus && typeof bus.on === 'function') {
     unsubs.push(bus.on('hud:layoutChanged', () => {
-      if (!root.hidden) scheduleSeatClearOfSpeedDial(true);
+      if (!root.hidden) scheduleSeatClearOfRatchet(true);
     }));
     unsubs.push(bus.on('stunt:trickDetected', (t) => onTrick(t)));
     unsubs.push(bus.on('stunt:trickAmended', (t) => onTrick(t)));

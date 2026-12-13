@@ -2258,6 +2258,9 @@ async function mountFlightHud(opts = {}) {
     };
     if (!state.entities.has(13)) { state.entities.set(13, held); state.entityList.push(held); }
     state.player.tether = { active: true, targetId: 13, phase: 'slack', restLength: 0, strain: 0, attachmentId: null };
+    // A pilot with a line out has hauled before: Line Class II, 5,500 of the 13,000 t to III wound
+    // onto the Line Ratchet, so the shot shows lit teeth in the class's cable colour.
+    state.lineProgression = { classIndex: 2, tonnageLoggedT: 7_500, benchSeeded: true };
     // A ballistic gun, or the lead pip (which only exists for projectile weapons) has nothing to draw.
     const shooter = state.entities.get(state.playerId);
     const mount = shooter && shooter.data && shooter.data.weapons && shooter.data.weapons[0];
@@ -2266,6 +2269,7 @@ async function mountFlightHud(opts = {}) {
     if (state.player.tether && state.player.tether.active) {
       state.player.tether = { active: false, targetId: null, phase: 'slack', restLength: 0 };
     }
+    if (state.lineProgression && state.lineProgression.benchSeeded) delete state.lineProgression;
     const shooter = state.entities.get(state.playerId);
     const mount = shooter && shooter.data && shooter.data.weapons && shooter.data.weapons[0];
     if (mount && mount.projSpeed === 320) delete mount.projSpeed;
@@ -3549,7 +3553,7 @@ function flightHudAudit() {
   // cluster, its power row and the minimap dock.
   const swarm = hud.querySelector('.sf-swhud:not([hidden])');
   const required = [
-    ['speed dial', '.orr-speeddial'],
+    ['line ratchet', '.orr-ratchet'],
     ['power row', '.orr-cluster__keys'],
     ['minimap dock', '.sf-rightdock'],
   ];

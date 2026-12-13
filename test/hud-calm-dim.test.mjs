@@ -17,7 +17,7 @@ import { shipConditionMarkup } from '../src/ui/views/hullIntegrity.js';
 import { playerImpulseCharges } from '../src/systems/powerVerbs.js';
 
 const HUD_SRC = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-const SPEED_DIAL_SRC = readFileSync(new URL('../src/ui/orrery/speedDial.js', import.meta.url), 'utf8');
+const LINE_RATCHET_SRC = readFileSync(new URL('../src/ui/orrery/lineRatchet.js', import.meta.url), 'utf8');
 const FLIGHT_CLUSTER_SRC = readFileSync(new URL('../src/ui/orrery/flightCluster.js', import.meta.url), 'utf8');
 const VISOR_SRC = readFileSync(new URL('../src/ui/orrery/visorInstruments.js', import.meta.url), 'utf8');
 const HULL_INTEGRITY_SRC = readFileSync(new URL('../src/ui/views/hullIntegrity.js', import.meta.url), 'utf8');
@@ -162,6 +162,8 @@ test('hud.js sets data-sf-quiet in runSlowTetherBlock before the lean-gated pain
 // ── CSS: the dim targets the live visor cluster readouts, at the brief's levels ─
 test('the quiet CSS dims the live cluster numerals and bars to .55, labels to .8, rise .12s fall .9s', () => {
   assert.match(HUD_CSS, /#hud\[data-sf-quiet="1"\] \.orr-hud-cluster :is\([^)]*\.orr-numeral[^)]*\) \{\s*\n?\s*opacity:\.55; transition:opacity 900ms ease; \}/);
+  assert.match(HUD_CSS, /#hud\[data-sf-quiet="1"\] \.orr-hud-cluster :is\([^)]*\.orr-ratchet__numeral[^)]*\) \{\s*\n?\s*opacity:\.55;/,
+    'the Line Class numeral dims with the other readings');
   assert.match(HUD_CSS, /#hud\[data-sf-quiet="1"\] \.orr-hud-cluster \.orr-visor__meter-fill \{\s*\n?\s*opacity:\.55; transition:opacity 900ms ease, transform 180ms/);
   assert.match(HUD_CSS, /#hud\[data-sf-quiet="1"\] \.orr-hud-cluster :is\([^)]*\.sf-integrity__label[^)]*\) \{\s*\n?\s*opacity:\.8; transition:opacity 900ms ease; \}/);
   assert.match(HUD_CSS, /#hud \.orr-hud-cluster :is\([^)]*\.orr-numeral[^)]*\) \{ transition:opacity 120ms ease; \}/,
@@ -188,9 +190,9 @@ test('every dimmed selector target is emitted by the live flight builders', () =
   assert.match(HULL_INTEGRITY_SRC, /data-meter="hull"/);
   assert.match(HULL_INTEGRITY_SRC, /data-meter="shield"/);
 
-  // Speed numeral + its labels: speedDial.js builds them into the cluster dial.
-  assert.match(SPEED_DIAL_SRC, /el\('b', 'orr-numeral'/);
-  assert.match(SPEED_DIAL_SRC, /orr-speeddial__lab/);
+  // Line Class numeral + its labels: lineRatchet.js builds them into the cluster's left instrument.
+  assert.match(LINE_RATCHET_SRC, /el\('b', 'orr-ratchet__numeral'/);
+  assert.match(LINE_RATCHET_SRC, /el\('span', 'orr-label orr-ratchet__word', 'Line'\)/);
 
   // Heat label/value: flightCluster builds .orr-label + .orr-value, visorInstruments
   // seats them in .orr-visor__line inside .orr-visor__reading[data-meter="heat"].

@@ -8,6 +8,8 @@ import { LINE_ENVELOPE } from '../src/core/constraints/masslineController.js';
 import { combat } from '../src/systems/combat.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { lineProgression } from '../src/systems/lineProgression.js';
+import { readClusterModel } from '../src/ui/orrery/hudAdapter.js';
+import { lineRatchetRead, LINE_RATCHET } from '../src/ui/orrery/lineRatchet.js';
 
 test('native heavy anchor carries the owner class and the line\'s load envelope through the worker view without an over-class verdict (R12), then clears and restores', async () => {
   const h = await bootRealPath({ seed: 10,
@@ -66,12 +68,17 @@ test('native heavy anchor carries the owner class and the line\'s load envelope 
     assert.equal(view.lineProgression.overClass, false);
     assert.equal(readLineVisualProfile(view).overClass, false);
     assert.equal(view.lineProgression.tonnageLoggedT, 960);
+    // The flight HUD's Line Ratchet winds from this same mirror: the cut line logged 960 of the
+    // 2,000 t to class II, so the wheel clicks on to 11 of its 24 teeth.
+    const wheel = lineRatchetRead(readClusterModel(view, view.entities.get(view.playerId), { ordnance: {} }).line);
+    assert.deepEqual([wheel.label, wheel.teeth, wheel.nextLabel], ['I', Math.floor(960 / 2_000 * LINE_RATCHET.teeth), 'II']);
 
     // An older build's save still carries rope heat and strain factors: it loads without them.
     h.runtime.getSystem('lineProgression').deserialize({ data: { tonnageLoggedT: 15000,
       grantedClassSteps: 1, trialClassSteps: 0, winchHeat: .7, overClassSnapTensionFactor: 1.35 } });
     h.step(1); view = sync();
     assert.equal(view.lineProgression.classIndex, 3);
+    assert.equal(lineRatchetRead(view.lineProgression).label, 'III', 'a loaded class seats its own wheel');
     assert.equal('winchHeat' in h.state.lineProgression, false);
     assert.equal('overClassSnapTensionFactor' in h.state.lineProgression, false);
     assert.equal(normalizeLineProgression(view.lineProgression).classIndex, 3,

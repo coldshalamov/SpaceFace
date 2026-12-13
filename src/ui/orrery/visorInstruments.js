@@ -22,7 +22,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster--visor::before {
   content:""; position:absolute; inset:-30px -104px -20px -28px; z-index:-1;
   /* The seat: smoked glass under the instruments, not a box over the fight. It is densest where the
-     type sits (the dial on the left, the vitals on the right, the key row along the foot) and its
+     type sits (the ratchet on the left, the vitals on the right, the key row along the foot) and its
      own edges dissolve, so the world reads straight through to the panel's middle. The smoke is the
      flight material (--visor-smoke); the instruments on it keep their wells, bezels and keycaps.
      No backdrop-filter. Contrast over bright Foundry/Helios scenes comes from the type's ink drop. */
@@ -45,37 +45,23 @@ export const VISOR_INSTRUMENTS_CSS = `
   position:relative; display:grid; grid-template-columns:max(26.85%, calc(var(--visor-dial-size) + 6px)) repeat(2, minmax(0, 1fr));
   align-items:start; min-height:var(--visor-readout-height);
 }
-.orr-visor__readouts .orr-speeddial {
+.orr-visor__readouts .orr-ratchet {
   position:absolute; inset:0 auto auto 0; zoom:var(--visor-dial-scale);
   --orr-lab:calc(var(--visor-type) / var(--visor-dial-scale));
 }
-.orr-visor__readouts .orr-speeddial__read { top:calc(50% - 10px); gap:9px; }
-/* The speed figure. No italic file ships, so an italic here was the browser shearing the upright
-   face ("sometimes looks off", owner 2026-12-01). It is the upright Archivo, a touch wide, with
-   tabular lining digits, set in a box as wide as three digits and leaned as one piece: the
-   figure's centre never moves as the digits change, and every digit leans by the same amount. */
-.orr-visor__readouts .orr-speeddial .orr-numeral {
-  display:inline-block; min-width:3.06ch; text-align:center; white-space:nowrap;
-  font-family:var(--dp-face-numeral); font-style:normal; font-weight:640; font-stretch:108%;
-  font-variation-settings:normal; font-variant-numeric:tabular-nums lining-nums; letter-spacing:-.03em;
-  transform:skewX(-8deg); transform-origin:50% 62%;
-  color:#f7f8f3; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)), 0 2px 6px rgb(6 16 26 / .7);
-  /* the dial is zoomed down by --visor-dial-scale; size the figure in on-screen pixels so it never reads under the token */
-  font-size:calc(var(--dp-fs-read) / var(--visor-dial-scale, 1));
+/* The Line Class numeral. The ratchet is zoomed down by --visor-dial-scale, so the figure is sized in
+   on-screen pixels: it reads at the readout token, never louder than the hull and never under 14 px. */
+.orr-visor__readouts .orr-ratchet__numeral { font-size:calc(var(--dp-fs-read) / var(--visor-dial-scale, 1)); }
+.orr-visor__readouts .orr-ratchet .orr-label {
+  font-family:var(--visor-font); font-weight:500; font-style:normal; line-height:1.1; letter-spacing:.08em; color:#dfe9ea;
 }
-/* four and five digits step down (never up) so the figure keeps to the same three-digit seat */
-.orr-visor__readouts .orr-speeddial .orr-numeral.is-l4 { font-size:max(calc(14px / var(--visor-dial-scale, 1)), calc(var(--dp-fs-read) * .92 / var(--visor-dial-scale, 1))); }
-.orr-visor__readouts .orr-speeddial .orr-numeral.is-l5 { font-size:max(calc(14px / var(--visor-dial-scale, 1)), calc(var(--dp-fs-read) * .85 / var(--visor-dial-scale, 1))); }
-.orr-visor__readouts .orr-speeddial__read .orr-label {
-  font-family:var(--visor-font); font-weight:500; font-style:normal; line-height:1.1; letter-spacing:.06em;
-  color:#dfe9ea;
+/* Narrow and short windows: the hub keeps the numeral, and the tag only while boost or drive burns. */
+@media (max-width:1200px) {
+  .orr-visor__readouts .orr-ratchet__word, .orr-visor__readouts .orr-ratchet__tag:not(.is-burning) { display:none; }
 }
-.orr-visor__readouts .orr-speeddial__lab,
-.orr-visor__readouts .orr-speeddial.is-rest:not(.is-boost) .orr-speeddial__tag { display:none; }
-.orr-visor__readouts .orr-speeddial__tag { top:74%; font-size:max(16px, calc(14px / var(--visor-dial-scale, 1))); letter-spacing:.08em; }
-/* the figure floats: one soft pool of shade inside the ring, a radial fade and never an edge */
-.orr-visor__readouts .orr-speeddial::before { inset:12px; opacity:1;
-  background:radial-gradient(closest-side, rgb(3 9 14 / .5), rgb(3 9 14 / .36) 52%, rgb(3 9 14 / .12) 74%, rgb(3 9 14 / 0) 86%); }
+@media (max-height:${HUD_COMPACT_MAX_HEIGHT}px) {
+  :root:not([data-sf-mobile-flight="1"]) .orr-visor__readouts :is(.orr-ratchet__word, .orr-ratchet__tag:not(.is-burning)) { display:none; }
+}
 .orr-visor__integrity.sf-schematic.sf-integrity, #hud .orr-visor__integrity.sf-schematic.sf-integrity {
   --si-blue:#92d9eb; --si-paper:#ecf3f3; --visor-lamina-edge:#93b9c6; --visor-lamina-core:#eff7f6;
   display:grid; grid-column:2 / 4; grid-template-columns:repeat(2, minmax(0, 1fr)); align-items:center;
@@ -495,7 +481,7 @@ function el(tag, className) {
   return node;
 }
 
-export function createVisorReadouts(dial, shipId, heatLabel, heatValue) {
+export function createVisorReadouts(instrument, shipId, heatLabel, heatValue) {
   ensureStyle(document, STYLE_ID, VISOR_INSTRUMENTS_CSS);
 
   const root = el('div', 'orr-visor__readouts is-fight');
@@ -515,7 +501,7 @@ export function createVisorReadouts(dial, shipId, heatLabel, heatValue) {
   meter.append(ghost, fill);
   heat.append(line, meter);
   condition.querySelector('.sf-integrity__compact-readouts').appendChild(heat);
-  root.append(dial, condition);
+  root.append(instrument, condition);
 
   let heatShown = -1, glintPulse, ghostPulse, wasHot = false;
   const heatSeat = (p) => `translateX(${(p - 100).toFixed(1)}%)`;

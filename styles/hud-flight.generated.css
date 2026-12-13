@@ -73,26 +73,26 @@
      900 ms, none under reduce-motion. Numerals and bars only — power icons and the ship art
      keep full strength, and no readout is folded into the hull silhouette. The targets are the
      visor cluster's real readouts (hull/shield/heat meter fills, hull/shield values, the heat
-     value, the speed numeral, ammo counts); the legacy .sf-bar rows are fixture-only markup
+     value, the Line Class numeral, ammo counts); the legacy .sf-bar rows are fixture-only markup
      (views/flightInstruments.hudBarMarkup has no live caller) and are not dimmed. */
-  #hud .orr-hud-cluster :is(.orr-numeral, .sf-integrity__hull-value, .sf-integrity__shield-value,
+  #hud .orr-hud-cluster :is(.orr-numeral, .orr-ratchet__numeral, .sf-integrity__hull-value, .sf-integrity__shield-value,
       .orr-visor__reading .orr-value, .orr-cluster__count) { transition:opacity 120ms ease; }
   #hud .orr-hud-cluster :is(.sf-integrity__label, .sf-integrity__shield-label,
-      .orr-visor__line .orr-label, .orr-speeddial .orr-label) { transition:opacity 120ms ease; }
+      .orr-visor__line .orr-label, .orr-ratchet .orr-label) { transition:opacity 120ms ease; }
   #hud .orr-hud-cluster .orr-visor__meter-fill {
     transition:opacity 120ms ease, transform 180ms var(--dp-ease-out, ease-out); }
-  #hud[data-sf-quiet="1"] .orr-hud-cluster :is(.orr-numeral, .sf-integrity__hull-value,
+  #hud[data-sf-quiet="1"] .orr-hud-cluster :is(.orr-numeral, .orr-ratchet__numeral, .sf-integrity__hull-value,
       .sf-integrity__shield-value, .orr-visor__reading .orr-value, .orr-cluster__count) {
     opacity:.55; transition:opacity 900ms ease; }
   #hud[data-sf-quiet="1"] .orr-hud-cluster .orr-visor__meter-fill {
     opacity:.55; transition:opacity 900ms ease, transform 180ms var(--dp-ease-out, ease-out); }
   #hud[data-sf-quiet="1"] .orr-hud-cluster :is(.sf-integrity__label, .sf-integrity__shield-label,
-      .orr-visor__line .orr-label, .orr-speeddial .orr-label) {
+      .orr-visor__line .orr-label, .orr-ratchet .orr-label) {
     opacity:.8; transition:opacity 900ms ease; }
-  html.sf-reduce-motion #hud .orr-hud-cluster :is(.orr-numeral, .sf-integrity__hull-value,
+  html.sf-reduce-motion #hud .orr-hud-cluster :is(.orr-numeral, .orr-ratchet__numeral, .sf-integrity__hull-value,
       .sf-integrity__shield-value, .orr-visor__reading .orr-value, .orr-cluster__count,
       .orr-visor__meter-fill, .sf-integrity__label, .sf-integrity__shield-label,
-      .orr-visor__line .orr-label, .orr-speeddial .orr-label) { transition:none; }
+      .orr-visor__line .orr-label, .orr-ratchet .orr-label) { transition:none; }
 
   /* Desktop audit (ui-bench --audit, 1536x864 + 1280x720): the speed numeral and the Heat label
      sat at 4.23:1 / 4.21:1 composited contrast over the bright floor; pure paper white clears
@@ -949,14 +949,13 @@
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-micro text {
       font-size: var(--dp-fs-read) !important;
     }
-    /* The readings (hull, shield, heat) are not zoomed: they take the body size as it is. Only the dial's
-       own legends sit inside the zoomed speed dial, so only they divide the floor by its scale. */
+    /* The readings (hull, shield, heat) are not zoomed: they take the body size as it is. Only the ratchet's
+       own legends sit inside the zoomed Line Ratchet, so only they divide the floor by its scale. */
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-label,
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-value {
       font-size: var(--dp-fs-body) !important;
     }
-    :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-speeddial .orr-label,
-    :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-speeddial .orr-value,
+    :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-ratchet .orr-label,
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-cluster__legend b,
     :root[data-sf-mobile="1"] #hud .orr-hud-cluster .orr-cluster__legend i {
       font-size: max(var(--dp-fs-body), calc(var(--dp-fs-data) / var(--visor-dial-scale, 1))) !important;

@@ -4,7 +4,7 @@
     "src/ui/hud.js": 34,
     "src/ui/masslineHud.js": 0,
     "src/ui/orrery/flightCluster.js": 5,
-    "src/ui/orrery/speedDial.js": 1,
+    "src/ui/orrery/lineRatchet.js": 1,
     "src/ui/flightHelm.js": 0,
     "src/ui/bandHud.js": 1,
     "src/ui/markerCanvas.js": 2,

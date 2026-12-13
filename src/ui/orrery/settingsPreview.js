@@ -156,7 +156,7 @@ const CSS = `
   --visor-value-type:max(clamp(14px, 1.2vw, 20px), calc(14px / var(--orr-set-k, 1)));
 }
 .orr-set-hud .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label, .sf-integrity__hull-value, .sf-integrity__shield-value) { font-size:max(15px, calc(13px / var(--orr-set-k, 1))); }
-.orr-set-hud .orr-visor__readouts .orr-speeddial__tag { font-size:max(16px, calc(12px / var(--orr-set-k, 1) / var(--visor-dial-scale, 1))); }
+.orr-set-hud .orr-visor__readouts .orr-ratchet .orr-label { font-size:max(16px, calc(12px / var(--orr-set-k, 1) / var(--visor-dial-scale, 1))); }
 .orr-set-hud .orr-cluster--visor .orr-cluster__key .orr-cluster__keytag { font-size:max(clamp(12px, .95vw, 15px), calc(12px / var(--orr-set-k, 1))); }
 .orr-set-hud .orr-cluster--visor .orr-visor__more { font-size:max(clamp(12px, .95vw, 14px), calc(12px / var(--orr-set-k, 1))); }
 .orr-set-hud .orr-cluster--visor .orr-cluster__count { font-size:max(12px, calc(12px / var(--orr-set-k, 1))); }
@@ -366,7 +366,8 @@ const FAN_COMPACT_RIGHT = 34;
 const FAN_COMPACT_SPILL = 16;   // the tick ring past the fan box (14% of 112)
 const DEMO = Object.freeze({
   hull: 86, hullMax: 100, shield: 64, shieldMax: 100, armor: 20, armorMax: 30,
-  energy: 80, energyMax: 100, heat: 0.22, speed: 149, speedRef: 180, boost: 0.7, drift: 0,
+  energy: 80, energyMax: 100, heat: 0.22, boost: 0.7, drift: 0,
+  line: Object.freeze({ classIndex: 2, tonnageLoggedT: 7_500 }),
 });
 // The five powers (owner 2026-10-22) and the Line, keyed as the shipped Pilot scheme prints them and
 // tinted per power like the live Cluster (hudAdapter.buildOrdnanceGroups is the live source).

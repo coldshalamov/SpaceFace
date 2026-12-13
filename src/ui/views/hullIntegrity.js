@@ -279,6 +279,8 @@ function meter(el, label, fraction, maximum, raw, available, absent = false) {
 }
 const HULL_WORDS = { stable:'STABLE', damaged:'DAMAGED', critical:'CRITICAL', destroyed:'DESTROYED', unavailable:'NO DATA' };
 const SHIELD_WORDS = { full:'FULL', online:'ONLINE', charging:'RECHARGING', offline:'OFFLINE', absent:'NOT FITTED', unavailable:'NO DATA' };
+/** Shield states the compact flight readout leaves to its bar alone. */
+const COMPACT_SHIELD_QUIET = new Set(['full', 'online']);
 
 /** Bench A/B: production default ON. A settled instrument skips its DOM compare pass. */
 let HULL_INTEGRITY_QUIET_LATCH = true;
@@ -335,13 +337,20 @@ export function updateShipCondition(host, entity, dt = 0, reducedMotion = false,
   attr(host, 'data-hull-id', shape); attr(host, 'data-unknown-hull', !known);
   attr(host, 'data-motion', m.motion); attr(host, 'data-flashes', m.flashes);
   const hullPercent = integrityPercent(m.hull, m.hullAvailable);
+  const hullWord = m.repair > 0 && m.hullState === 'stable' && m.hull < 1 ? 'REPAIRING' : HULL_WORDS[m.hullState];
   if (c.hullValue) {
-    text(c.hullLabel, m.hullState === 'critical' ? 'Hull critical' : 'HULL');
-    text(c.hullValue, m.hullAvailable ? `${hullPercent}%` : hullPercent);
-  } else figures(c, hullPercent);
-  text(c.hullState, m.repair > 0 && m.hullState === 'stable' && m.hull < 1 ? 'REPAIRING' : HULL_WORDS[m.hullState]);
+    // The flight glass (compact) is Field Hardware: the bar is the amount, so no percentage prints
+    // beside it. The value slot speaks only when the pilot must act: a hull that is hurt, a shield
+    // that is down, recharging or not fitted. A healthy ship reads as two quiet bars.
+    text(c.hullLabel, 'HULL');
+    text(c.hullValue, hullWord === HULL_WORDS.stable ? '' : hullWord);
+    text(c.shieldValue, COMPACT_SHIELD_QUIET.has(m.shieldState) ? '' : SHIELD_WORDS[m.shieldState]);
+  } else {
+    figures(c, hullPercent);
+    text(c.shieldValue, m.shieldAvailable ? integrityPercent(m.shield) + '%' : '—');
+  }
+  text(c.hullState, hullWord);
   text(c.shieldState, SHIELD_WORDS[m.shieldState]);
-  text(c.shieldValue, m.shieldAvailable ? integrityPercent(m.shield) + '%' : '—');
   barFill(c.hullFill, m.hullAvailable ? m.hull : 0);
   barFill(c.shieldFill, m.shieldAvailable ? m.shield : 0);
   const reading = c.hullFill?.parentNode?.parentNode;

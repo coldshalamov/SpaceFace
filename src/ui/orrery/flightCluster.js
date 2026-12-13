@@ -3,9 +3,9 @@
 // Everything in the bottom-left radiates from a single centre, like an orrery:
 //   · the hull's own plan view, as instrument light, at the pivot;
 //   · the ring stack — shield (segmented), armour (hairline), hull — with a swatch legend in the gap;
-//   · SPEED on the upper-left: the Speed Dial (speedDial.js) — a 240 degree sweep of lit blades with the
-//     numeral at its pivot, a reference gate, a needle and wake, BOOST as the charge arc inside it. Its
-//     colour is the speed's story: bone asleep, phos reading, ice at the gate, blue-shift above it;
+//   · the LINE RATCHET on the upper-left (lineRatchet.js) — Field Hardware, not a cockpit dial: a toothed
+//     sector whose pawl winds on one tooth per share of the tonnage to the next Line Class, the class
+//     numeral at its hub, BOOST as the escapement ticks inside it;
 //   · energy and heat on the lower-left flank, each read at its arc end;
 //   · the heading track over the nose with a velocity pip (where the ship is really going);
 //   · the ORDNANCE CRESCENT wrapping the right side: collapsed groups as small nodes, the armed group
@@ -21,7 +21,7 @@ import { clearAttr, setAttr, setClass, setCssVar, setHidden, setStyle, setText }
 import { svg, arcD, polar, circularText, ticksD } from './svg.js';
 import { arcGauge, orbitRing, ring } from './instruments.js';
 import { createSpring, reducedMotion } from './motion.js';
-import { createSpeedDial, SPEED_DIAL } from './speedDial.js';
+import { createLineRatchet, LINE_RATCHET } from './lineRatchet.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { nextFlightDecision, NEXT_DECISION_CLASS } from './nextDecision.js';
 import { ringLegendText } from './ringLegend.js';
@@ -42,9 +42,6 @@ export function flightClusterLive(el) {
   return entry ? entry.live === true : false;
 }
 
-// The colour phase is decided by the displayed reading (speedDial.js owns it; the contract is pinned here).
-export { speedPhase } from './speedDial.js';
-
 const STYLE_ID = 'sf-orrery-cluster-style';
 const ICON_ROOT = new URL('../../../assets/ui/kit/icons/48/', import.meta.url).href;
 
@@ -55,8 +52,8 @@ const R = Object.freeze({
   hull: 104, armor: 113, shield: 123, orbit: 145, heading: 154, flank: 170, rim: 177,
   crescent: 218, payload: 282,
 });
-// The Speed Dial's pivot: the upper-left of the canvas, clear of the ring stack and the tether.
-const DIAL_AT = Object.freeze({ x: 122, y: 140 });
+// The Line Ratchet's pivot: the upper-left of the canvas, clear of the ring stack and the tether.
+const RATCHET_AT = Object.freeze({ x: 122, y: 140 });
 const GAUGE_FROM = 225;
 const GAUGE_TO = 495;
 const KEY_R = 24;
@@ -84,7 +81,7 @@ const CSS = `
 .orr-cluster > svg { position:absolute; left:0; top:0; width:${W}px; height:${H}px; overflow:visible; }
 /* free type over a live world needs a soft, edge-less shadow — never a box. Every glyph also carries
    a tight halo of the void, so a label stays legible over a bright foundry floor or a sunlit hull */
-.orr-cluster__keytag, .orr-cluster__speedfoot, .orr-cluster__read, .orr-cluster__legend, .orr-cluster__payload, .orr-cluster__count, .orr-cluster__next {
+.orr-cluster__keytag, .orr-cluster__read, .orr-cluster__legend, .orr-cluster__payload, .orr-cluster__count, .orr-cluster__next {
   text-shadow:0 0 1px rgb(3 4 7 / .95), 0 0 3px rgb(3 4 7 / .85), 0 0 9px rgb(3 4 7 / .6); }
 /* small type gets its own pool of shadow, sized to the words, not the block — hugging the text */
 .orr-cluster__keytag::before { content:""; position:absolute; inset:-7px -18px; z-index:-1; pointer-events:none;
@@ -115,6 +112,15 @@ const CSS = `
   width:max-content; max-width:240px; padding:2px 8px; background:rgb(8 14 20 / .78); border-left:2px solid #ff644c;
   pointer-events:none; animation:none !important; }
 .orr-cluster__next[hidden] { display:none !important; }
+/* The heavy-stop cue ("Stop 340 m · rock 210 m"): hud.js seats it in this root. It reads as a red
+   stencil plate across the foot of the Line Ratchet's hub, where the eye already checks the
+   instrument. On the visor it starts at the cluster's own left edge, so the plate never runs off
+   the screen on the small ratchet of a narrow or short window. */
+.orr-cluster > .sf-heavy-stop { position:absolute; z-index:2; left:${RATCHET_AT.x}px; top:${RATCHET_AT.y + 74}px; transform:translateX(-50%);
+  padding:2px 10px; border:1px solid rgb(255 100 76 / .6); border-radius:2px; pointer-events:none;
+  background:linear-gradient(180deg, rgb(52 14 10 / .9), rgb(24 6 4 / .9)); box-shadow:0 2px 8px rgb(0 0 0 / .45); }
+.orr-cluster--visor > .sf-heavy-stop { left:0; transform:none; top:calc(var(--visor-dial-size, 194px) * .7); }
+.orr-cluster > .sf-heavy-stop[hidden] { display:none; }
 .orr-cluster__read { position:absolute; display:flex; flex-direction:column; gap:3px; }
 .orr-cluster__read .orr-value { font-size:15px; }
 .orr-cluster__heat-slots { display:flex; gap:3px; margin-top:1px; }
@@ -456,15 +462,13 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   setStyle(heatRead, 'left', `${htx - 70}px`);
   setStyle(heatRead, 'top', `${hty - 14}px`);
 
-  // ---- upper-left: the Speed Dial ------------------------------------------------------------------
-  // A library element (speedDial.js), seated clear of the ring stack and the tether. It owns the speed
-  // numeral, the reference gate, the needle and the boost charge arc; its tint is the speed's colour
-  // story (ORRERY §3.3): bone asleep, phos reading, ice at the gate, blue-shift above it. Red stays
-  // threat-only and amber stays the Hand's.
-  const dial = createSpeedDial({ visor });
+  // ---- upper-left: the Line Ratchet ---------------------------------------------------------------
+  // A library element (lineRatchet.js), seated clear of the ring stack and the tether. It owns the
+  // Line Class numeral, the toothed progress sector and its pawl, and the boost escapement ticks.
+  const ratchet = createLineRatchet({ visor });
   if (!visor) {
-    setStyle(dial.el, 'left', `${DIAL_AT.x - SPEED_DIAL.size / 2}px`);
-    setStyle(dial.el, 'top', `${DIAL_AT.y - SPEED_DIAL.size / 2}px`);
+    setStyle(ratchet.el, 'left', `${RATCHET_AT.x - LINE_RATCHET.size / 2}px`);
+    setStyle(ratchet.el, 'top', `${RATCHET_AT.y - LINE_RATCHET.size / 2}px`);
   }
 
   // ---- legend in the gap ---------------------------------------------------------------------------
@@ -485,33 +489,6 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   const hullRow = legendRow('hull', 'Hull');
   hullRow.val.classList.add('is-hull');
   const shieldRow = legendRow('shield', 'Shield');
-  // Heat counts to a new value over a beat. One text node beside a fixed percent mark
-  // and an optional lock countdown keeps the reading in place.
-  const rollPercent = (node) => {
-    const doc = globalThis.document;
-    if (!visor || !doc || typeof doc.createTextNode !== 'function') return null;
-    node.textContent = '';
-    const digits = doc.createTextNode('0');
-    const tail = doc.createTextNode('');
-    node.append(digits, el('i', null, '%'), tail);
-    let shown = 0;
-    let shownTail = '';
-    let seated = false;
-    const spring = createSpring({ value: 0, preset: 'snap', onUpdate: (v) => {
-      const n = Math.max(0, Math.min(100, Math.round(v)));
-      if (n !== shown) { shown = n; digits.data = String(n); }
-    } });
-    return {
-      set(n, suffix = '') {
-        const nextTail = suffix ? String(suffix) : '';
-        if (nextTail !== shownTail) { shownTail = nextTail; tail.data = nextTail; }
-        spring.set(n, { instant: !seated });
-        seated = true;
-      },
-      stop() { spring.stop(); },
-    };
-  };
-  const heatRoll = rollPercent(heatVal);
   const armorRow = legendRow('armor', 'Armor');
 
   const nextEl = el('p', NEXT_DECISION_CLASS);
@@ -794,10 +771,10 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
   // hidden by visibility, not opacity: the arrival animation drives opacity and would flash it
   payload.style.visibility = 'hidden';
 
-  const readouts = visor ? createVisorReadouts(dial.el, shipId, heatLabel, heatVal) : null;
+  const readouts = visor ? createVisorReadouts(ratchet.el, shipId, heatLabel, heatVal) : null;
   if (readouts) {
     root.append(readouts.el, keyLayer, captionEl, nextEl, payload);
-  } else root.append(dial.el, energyRead, heatRead, legend, nextEl, payload);
+  } else root.append(ratchet.el, energyRead, heatRead, legend, nextEl, payload);
 
   // The visor skin hides the field pill's cone label while the Rig socket is active. The page reads
   // that from one attribute on <body>, written here when a socket's state actually changes: a
@@ -1094,12 +1071,11 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     const lockLabel = d.heatPartialLock ? 'Gun venting' : 'Overheated';
     setText(heatLabel, heatLocked ? lockLabel : heatGun || 'Heat');
     setClass(heatLabel, 'is-naming-gun', heatLocked || !!heatGun);
-    const heatPct = Math.round(heatF * 100);
-    const heatLockSuffix = heatLocked && Number(d.heatLockRemainingS) > 0
-      ? ` (${Math.max(0.1, Number(d.heatLockRemainingS)).toFixed(1)}s)` : '';
-    const heatAutoSuffix = d.autoFire === true ? ' AUTO' : '';
-    if (heatRoll) heatRoll.set(heatPct, heatLockSuffix + heatAutoSuffix);
-    else setText(heatVal, `${heatPct}%${heatLockSuffix}${heatAutoSuffix}`);
+    // No percentage: the bar is the amount. The value slot carries only what the bar cannot say —
+    // the lock's countdown and the one word AUTO while the combat stick owns fire.
+    const heatLockWord = heatLocked && Number(d.heatLockRemainingS) > 0
+      ? `${Math.max(0.1, Number(d.heatLockRemainingS)).toFixed(1)}s` : '';
+    setText(heatVal, [heatLockWord, d.autoFire === true ? 'AUTO' : ''].filter(Boolean).join(' '));
     readouts?.setHeat(heatF, heatLocked);
     // Per-gun strip. Change detection covers pct + tone per slot so settled frames write nothing.
     const heatSlotList = Array.isArray(d.heatSlots) ? d.heatSlots : EMPTY_LIST;
@@ -1119,11 +1095,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
         }
       }
     }
-    // speed and boost live in the Speed Dial; it keeps its own change detection, so a settled frame
-    // writes nothing. `speedMax` is the travel drive's ceiling (V-MAX), the dial's last blade.
-    dial.update({
-      speed: d.speed, ref: d.speedRef, max: d.speedMax, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true,
-    });
+    // the Line's progress and the boost charge live on the Line Ratchet; it keeps its own change
+    // detection, so a settled frame writes nothing.
+    ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
     if (Number.isFinite(d.drift)) {
       setAttr(driftPip, 'transform', `rotate(${Math.max(-40, Math.min(40, Math.round(d.drift)))} ${P.x} ${P.y})`);
     }
@@ -1164,8 +1138,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
 
   function arrive() {
     setClass(root, 'is-arriving', true);
-    [dial.el, energyRead, heatRead, legend, payload].forEach((node, i) => setCssVar(node, '--orr-delay', `${160 + i * 50}ms`));
-    dial.arrive();
+    [ratchet.el, energyRead, heatRead, legend, payload].forEach((node, i) => setCssVar(node, '--orr-delay', `${160 + i * 50}ms`));
+    ratchet.arrive();
     setTimeout(() => setClass(root, 'is-arriving', false), 1500);
   }
 
@@ -1209,10 +1183,9 @@ export function createFlightCluster({ shipId = 'ship_kestrel', variantId = null,
     dispose() {
       if (rigMirror && typeof document !== 'undefined' && document.body) document.body.removeAttribute('data-sf-rig-active');
       rigMirror = false;
-      for (const g of [shield, armor, hull, energy, heat, strain, dial]) g.dispose();
+      for (const g of [shield, armor, hull, energy, heat, strain, ratchet]) g.dispose();
       handSpring.stop();
       for (const sk of sockets) sk.spring.stop();
-      heatRoll?.stop();
       if (pressHost) {
         const quiet = { capture: true };
         pressHost.removeEventListener('keydown', onPressDown, quiet);

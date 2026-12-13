@@ -6,7 +6,9 @@ import {
   buildOrdnanceGroups, createCooldownTracker, readOrdnanceModel, readClusterModel, mountOrreryCluster,
   shipUnderInstrumentBox,
 } from '../src/ui/orrery/hudAdapter.js';
-import { speedPhase } from '../src/ui/orrery/flightCluster.js';
+import { lineRatchetRead, lineRatchetValueText, LINE_RATCHET } from '../src/ui/orrery/lineRatchet.js';
+import { lineProgression } from '../src/systems/lineProgression.js';
+import { createBus } from '../src/core/eventBus.js';
 import { presentedEntityAnchorPos } from '../src/ui/hud.js';
 import { staticVerbSentence } from '../src/data/arsenalWords.js';
 import { LEAD_SLOTS, RAIL_SLOTS } from '../src/ui/powerRail.js';
@@ -52,8 +54,7 @@ test('the cluster model reads the same sources as the old instruments', () => {
   assert.equal(m.armor, 12);
   assert.equal(m.energy, 45, 'energy is the capacitor, as the live HUD reads it');
   assert.equal(m.energyMax, 90);
-  assert.equal(m.speed, 100);
-  assert.equal(m.speedRef, 150);
+  for (const field of ['speed', 'speedRef', 'speedMax']) assert.equal(field in m, false, `no ${field}: the HUD reads no m/s`);
   assert.equal(m.boost, 0.25);
   assert.equal(m.tether, null, 'no line, no tether instrument');
   // velocity along +z with the nose at rot 0 (+x): the ship is sliding 90° off its nose
@@ -91,17 +92,44 @@ test('the cooldown tracker turns time-left into a rising fraction', () => {
   assert.equal(frac(5, { state: 'cooling', cooldownMs: 2000 }), 0, 'a fresh cooldown restarts the sweep');
 });
 
-test('the speed Scale phases against the displayed reading: asleep, flight, above reference', () => {
-  assert.equal(speedPhase(0, 180), 'rest');
-  assert.equal(speedPhase(0.4, 180), 'rest', 'below a crawl the numeral reads 0 and the instrument sleeps');
-  assert.equal(speedPhase(0.5, 180), 'flight');
-  assert.equal(speedPhase(90, 180), 'flight');
-  assert.equal(speedPhase(180.4, 180), 'flight', 'the displayed numeral (180) is not above reference');
-  assert.equal(speedPhase(180.6, 180), 'over', 'the displayed numeral (181) is above reference — ice');
-  assert.equal(speedPhase(672, 400), 'over', 'travel and tether legitimately exceed the reference');
-  assert.equal(speedPhase(-12, 400), 'rest');
-  assert.equal(speedPhase(90, undefined), 'flight', 'a missing reference reads the 180 default');
-  assert.equal(speedPhase(NaN, 180), 'rest', 'no reading, no light');
+test('the Line Ratchet winds from the progression owner: a released hold clicks teeth, a class-up starts a new wheel', () => {
+  const { state, player } = fakeState();
+  const rock = { id: 40, alive: true, type: 'asteroid', mass: 1_000 };
+  state.entities.set(rock.id, rock);
+  const bus = createBus();
+  const owner = Object.create(lineProgression);
+  owner.init({ state, bus });
+  const reading = () => lineRatchetRead(readClusterModel(state, player, { ordnance: {} }).line);
+
+  let r = reading();
+  assert.deepEqual([r.label, r.teeth, r.nextLabel], ['I', 0, 'II'], 'a fresh line is class I with a bare wheel');
+  // A hold counts when the line lets go: the owner logs the tonnage on release, never mid-hold.
+  bus.emit('tether:latched', { targetId: rock.id });
+  assert.equal(reading().teeth, 0, 'nothing winds while the rock is still on the line');
+  bus.emit('tether:released', { targetId: rock.id });
+  r = reading();
+  assert.equal(state.lineProgression.tonnageLoggedT, 1_000);
+  assert.equal(r.teeth, Math.floor(1_000 / 2_000 * LINE_RATCHET.teeth), 'half the tonnage to II is half the teeth');
+  assert.equal(r.color, '#7bd7ff', 'the teeth light in class I cable colour');
+  assert.match(lineRatchetValueText(r), /^Line class I, Thread; 1,000 tonnes held to class II$/);
+
+  // a second hold carries the line over the class II mark: the wheel starts again in II's colour
+  bus.emit('tether:latched', { targetId: rock.id });
+  bus.emit('tether:released', { targetId: rock.id });
+  bus.emit('tether:latched', { targetId: rock.id });
+  bus.emit('tether:broke', { targetId: rock.id });
+  r = reading();
+  assert.equal(state.lineProgression.classIndex, 2);
+  assert.deepEqual([r.label, r.name, r.nextLabel, r.color], ['II', 'Cord', 'III', '#78d8c8']);
+  assert.equal(r.teeth, Math.floor((3_000 - 2_000) / (15_000 - 2_000) * LINE_RATCHET.teeth));
+
+  // the last class is a full wheel with nothing left to wind
+  const top = lineRatchetRead({ classIndex: 8, tonnageLoggedT: 12_000_000 });
+  assert.deepEqual([top.teeth, top.nextLabel, top.progress], [LINE_RATCHET.teeth, '', 1]);
+  assert.match(lineRatchetValueText(top), /the last class$/);
+  // no bag (a menu, a pre-init frame) reads as class I, never NaN
+  const none = lineRatchetRead(null);
+  assert.deepEqual([none.label, none.teeth], ['I', 0]);
 });
 
 test('every ordnance key explains itself: one plain name, one-line caption, live keys and state', () => {

@@ -23,11 +23,9 @@ const HUD_AVOID_SELECTORS = [
   // The station nameplate and its status line (a discovery card, not a world body): a pickup
   // receipt seats clear of it instead of printing over the name and distance.
   '.sf-discovery-plate',
-  // The flight cluster (speed dial, hull/shield, power ring): 'CONCUSSION CANNON S · 500' printed over the speed
-  // numeral in a Swarm fight (lead look, round 12).
-  '#hud .orr-speeddial',
-  // Dial labels can extend outside the instrument box.
-  '#hud .orr-speeddial__lab',
+  // The flight cluster (Line Ratchet, hull/shield, power ring): 'CONCUSSION CANNON S · 500' printed over the
+  // cluster's left instrument in a Swarm fight (lead look, round 12).
+  '#hud .orr-ratchet',
   '#hud .orr-cluster__legend',
   '#hud .orr-cluster',
   '#hud .sf-radar-wrap',

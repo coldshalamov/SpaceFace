@@ -36,7 +36,7 @@ const FLIGHT_FRAME_FILES = [
   'src/ui/hud.js',
   'src/ui/masslineHud.js',
   'src/ui/orrery/flightCluster.js',
-  'src/ui/orrery/speedDial.js',
+  'src/ui/orrery/lineRatchet.js',
   'src/ui/flightHelm.js',
   'src/ui/bandHud.js',
   'src/ui/markerCanvas.js',

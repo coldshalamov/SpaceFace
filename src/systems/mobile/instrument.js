@@ -5,7 +5,7 @@
 //   · the HAND, the one amber arm, runs from the pivot toward where the thumb points, carried past the
 //     thumb out to the ring so the heading stays readable with a finger on top of it;
 //   · the THRUST ARC lies on the ring facing the Hand and widens with the push. Its colour is the speed
-//     story from the flight dial (bone -> phos -> ice -> azure -> blue-shift), never amber and never red;
+//     story (bone -> phos -> ice -> azure -> blue-shift), never amber and never red;
 //   · the BOOST RING is the dashed outer scale. It brightens as the thumb approaches it and lights solid
 //     when boost latches;
 //   · BRAKE draws four chevrons closing on the pivot;
@@ -17,8 +17,18 @@
 // Pure presentation: this module reads a pointer's geometry and writes attributes. It owns no gesture,
 // no timers beyond the release fade, and nothing about the simulation.
 import { svg, arcD, polar, circularText } from '../../ui/orrery/svg.js';
-import { SPEED_RAMP } from '../../ui/orrery/speedDial.js';
 import { TUNING, clamp, shapeStick } from './model.js';
+
+/** The speed ramp, by position on the push. Warm bone asleep; cold light as the speed is earned. */
+export const SPEED_RAMP = Object.freeze([
+  [0.00, [226, 220, 206]],   // bone: the instrument asleep
+  [0.10, [223, 238, 255]],   // phos: a reading
+  [0.38, [178, 219, 255]],
+  [0.60, [143, 203, 255]],   // ice
+  [0.78, [92, 160, 255]],    // azure
+  [0.90, [142, 120, 255]],   // blue-shift
+  [1.00, [214, 190, 255]],   // ultraviolet white: boost
+]);
 
 /** The instrument is authored with the thrust ring at radius 100; CSS scales it to the real radius. */
 export const STICK_UNITS = Object.freeze({

@@ -4,8 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SPEED_RAMP } from '../src/ui/orrery/speedDial.js';
-import { rampRgb, pullToRamp, dialDeg, createStick, STICK_UNITS } from '../src/systems/mobile/instrument.js';
+import { SPEED_RAMP, rampRgb, pullToRamp, dialDeg, createStick, STICK_UNITS } from '../src/systems/mobile/instrument.js';
 import { sectorDeg, createWheel } from '../src/systems/mobile/wheel.js';
 import { shipOnScreen } from '../src/systems/mobile/model.js';
 import { isPhoneLayout } from '../src/ui/phoneLayout.js';

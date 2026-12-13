@@ -1,9 +1,9 @@
 // The ship dial, helm marks and band chip write the page only when a value moved
 // (fh2-engine-render-hud-bind-cluster).
 //
-// Drives the REAL flight cluster (+ speed dial), flight helm and band HUD update paths.
+// Drives the REAL flight cluster (+ Line Ratchet), flight helm and band HUD update paths.
 // Each phase settles, then runs 120 steady frames. Steady frames alternate sub-quantisation
-// nudges (speed by 0.01, strain/cooldown inside the same displayed hundredth, player x by
+// nudges (vitals by 0.01, strain/cooldown inside the same displayed hundredth, player x by
 // 0.001): the outer change keys roll or stay quiet while every rounded DOM value is
 // identical, so a correct binder writes nothing. A fresh ordnance object each frame defeats
 // the cluster's lean skip, exactly as the adapter rebuilds its model.
@@ -241,7 +241,8 @@ function clusterModel(nudge, overrides = {}) {
       { index: 0, frac: 0.3 + c, amber: false, locked: false },
       { index: 1, frac: 0.65 + c, amber: true, locked: false },
     ],
-    speed: 120 + s, speedRef: 180, speedMax: 405,
+    // the progression bag as the owner keeps it; a nudge inside one tooth winds nothing
+    line: { classIndex: 2, tonnageLoggedT: 3_000 + s },
     boost: 0.3 + c, boosting: false, driveActive: false,
     drift: 5 + s,
     perks: [{ id: 'scavenger', name: 'Scavenger', icon: 'credits' }],
@@ -258,7 +259,7 @@ function clusterModel(nudge, overrides = {}) {
   };
 }
 
-test('flight cluster + speed dial write nothing on steady nudged frames, and a real change still lands', (t) => {
+test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a real change still lands', (t) => {
   let now = 1000;
   t.mock.method(performance, 'now', () => (now += 16));
   const writes = [];
@@ -278,20 +279,22 @@ test('flight cluster + speed dial write nothing on steady nudged frames, and a r
     };
 
     settle();
-    const numeral = findByClass(root, 'orr-numeral')[0];
-    assert.ok(numeral, 'speed numeral mounted');
-    assert.equal(numeral.textContent, '120', `numeral changed: ${JSON.stringify(numeral.textContent)}`);
-    assert.equal(findByClass(root, 'orr-value').map((n) => n.textContent).join('|'), '60|25%',
-      'energy and heat readings landed');
+    const numeral = findByClass(root, 'orr-ratchet__numeral')[0];
+    assert.ok(numeral, 'Line Class numeral mounted');
+    assert.equal(numeral.textContent, 'II', `numeral changed: ${JSON.stringify(numeral.textContent)}`);
+    assert.equal(findByClass(root, 'orr-ratchet__tooth').filter((n) => n.classList.contains('is-lit')).length, 1,
+      '1,000 of the 13,000 tonnes to III light one tooth');
+    assert.equal(findByClass(root, 'orr-value').map((n) => n.textContent).join('|'), '60|',
+      'energy landed; heat is a bar with no percentage');
     const keys = findByClass(root, 'orr-cluster__key');
     assert.equal(keys.length, 2, 'both power sockets mounted');
     const cdPath = keys[1].querySelector('path');
     assert.match(cdPath.getAttribute('stroke-dasharray') || '', /^0\.5\d* 1$/, 'cooldown wipe painted');
-    steady120('cluster+dial cruising');
+    steady120('cluster+ratchet cruising');
 
     // A real change lands through the same live update path.
     const changedFrame = (i) => cluster.update(clusterModel(i % 2 === 1, {
-      speed: 240, energy: 30, heat: 0.9,
+      line: { classIndex: 3, tonnageLoggedT: 20_000 }, energy: 30, heat: 0.9,
       ordnance: {
         1: { state: 'ready', key: '1', label: 'Pull', tip: 'Pull things in' },
         2: { state: 'cooldown', cooldown: 0.25 + (i % 2 ? 0.0004 : 0), cooldownSec: 1, key: '2', label: 'Shove', tip: 'Shove things — recharging' },
@@ -300,14 +303,13 @@ test('flight cluster + speed dial write nothing on steady nudged frames, and a r
     writes.length = 0;
     changedFrame(0);
     assert.ok(writes.length > 0, 'a changed frame writes');
-    // Let the speed jump's acceleration wake decay fully before the steady window.
     for (let i = 0; i < 140; i++) changedFrame(i);
-    assert.equal(findByClass(root, 'orr-numeral')[0].textContent, '240', 'numeral followed the change');
-    assert.equal(findByClass(root, 'orr-value').map((n) => n.textContent).join('|'), '30|90%',
-      'energy and heat followed the change');
+    assert.equal(findByClass(root, 'orr-ratchet__numeral')[0].textContent, 'III', 'the class-up seated a new wheel');
+    assert.equal(findByClass(root, 'orr-value').map((n) => n.textContent).join('|'), '30|',
+      'energy followed the change');
     assert.match(keys[1].querySelector('path').getAttribute('stroke-dasharray') || '', /^0\.25\d* 1$/,
       'cooldown wipe followed the change');
-    steady120('cluster+dial after change', changedFrame);
+    steady120('cluster+ratchet after change', changedFrame);
 
     const lock = seconds => cluster.update(clusterModel(false, {
       heat: 0.95, heatLocked: true, heatLockRemainingS: seconds, heatWeaponName: 'Cinder',
@@ -316,12 +318,12 @@ test('flight cluster + speed dial write nothing on steady nudged frames, and a r
     const label = findByClass(root, 'orr-label').find(el => el.textContent === 'Overheated');
     assert.ok(label, 'a mixed battery shows its aggregate firing lock');
     const read = findByClass(root, 'orr-value')[1];
-    assert.equal(read.textContent, '95% (0.8s)');
+    assert.equal(read.textContent, '0.8s', 'the lock counts down; the bar carries the amount');
     lock(0.01);
-    assert.equal(read.textContent, '95% (0.1s)', 'a live lock never reads zero seconds');
+    assert.equal(read.textContent, '0.1s', 'a live lock never reads zero seconds');
     frame(0);
     assert.equal(label.textContent, 'Heat');
-    assert.equal(read.textContent, '25%');
+    assert.equal(read.textContent, '');
   } finally {
     cluster?.dispose();
     restore();
