@@ -1,3 +1,4 @@
+import { ensureStyle } from '../../kit/style.js';
 import { mountCinderglassJobContracts } from '../../../features/cinderglassJob/integration.js';
 import { briefingDiagramHtml, contractDossierView, termRow, commitWordHtml } from '../../views/contractPresentation.js';
 import { contractsFrameHtml } from '../../views/stationFrames.js';
@@ -859,9 +860,7 @@ function ensureContractsPickStyle(doc = globalThis.document) {
   const ROWS = `${P} .sx-ct__rows`;
   const PICK = '.sx-ct-row.is-pick';
   const OTHER = '.sx-ct-row:not(.is-pick)';
-  const style = doc.createElement('style');
-  style.id = PICK_STYLE_ID;
-  style.textContent = `
+  ensureStyle(doc, PICK_STYLE_ID, `
 ${ROWS} .sx-ct-row--episode, ${P} .sx-dossier--episode .sx-ct-commit {
   min-height:44px !important;
 }
@@ -917,8 +916,7 @@ ${ROWS}:has(.sx-ct-row${PICK}) .sx-ct-row${OTHER}:is(:hover, :focus-visible) .sx
 @media (forced-colors:active) {
   ${ROWS} .sx-ct-row${PICK} { outline:2px solid CanvasText !important; }
 }
-`;
-  doc.head.appendChild(style);
+`);
 }
 
 export function createContractsScreen(ctx) {

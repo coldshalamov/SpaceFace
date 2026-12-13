@@ -13,6 +13,7 @@
 //   - Tone: TONE_BIBLE §2 — deadpan clerk, understatement, every player-visible line ≤ 12 words.
 //   - Style: STATION_STANDARD — label + right-aligned mono figure, thin bar per quantity,
 //     hairline grouping, no new tokens.
+import { ensureStyle } from '../../kit/style.js';
 import { el } from '../../kit/dom.js';
 import {
   BRANCH_FACTION,
@@ -79,14 +80,9 @@ export function endingMeterModel(state) {
   };
 }
 
-function ensureStyle() {
-  if (typeof document === 'undefined' || !document.head) return;
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  // STATION_STANDARD: hairline panel, 13px labels, mono right-aligned figures, a quiet bar per
-  // quantity; amber only says a gate is met. All color through the shared --dp tokens.
-  style.textContent = ''
+// STATION_STANDARD: hairline panel, 13px labels, mono right-aligned figures, a quiet bar per
+// quantity; amber only says a gate is met. All color through the shared --dp tokens.
+const CSS = ''
     + '.dust-em{border:1px solid color-mix(in srgb,var(--dp-ink,#e8e4d8) 18%,transparent);'
     + 'border-radius:6px;padding:10px 12px;margin-top:10px;max-width:34ch}'
     + '.dust-em__head{margin:0;font:600 14px/1.3 var(--dp-face-ui,inherit);letter-spacing:.04em;'
@@ -106,8 +102,6 @@ function ensureStyle() {
     + '.dust-em__row[data-met="true"] .dust-em__fill{background:var(--dp-amber,#f2b950)}'
     + '.dust-em__foot{margin:8px 0 0;font:400 13px/1.4 var(--dp-face-ui,inherit);'
     + 'color:var(--dp-ink-dim,#b7b4a6)}';
-  document.head.appendChild(style);
-}
 
 /**
  * The rendered assessment. `el()` kit DOM (same builder every station screen uses), one bar row
@@ -115,7 +109,7 @@ function ensureStyle() {
  */
 export function createEndingMeter(state) {
   const model = endingMeterModel(state);
-  ensureStyle();
+  ensureStyle(globalThis.document, STYLE_ID, CSS);
   const section = el('section', 'dust-em');
   section.setAttribute('aria-label', 'Story progress');
   section.append(el('h3', 'dust-em__head', model.title));

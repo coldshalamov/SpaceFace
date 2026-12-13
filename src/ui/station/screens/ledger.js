@@ -11,6 +11,7 @@
 // evidence detail (one image) takes the right half when an evidence row is opened.
 // Field Hardware chrome (kit plates, keys, quiet type) is pinned from this module. Evidence,
 // paging and Back stay the same verbs.
+import { ensureStyle } from '../../kit/style.js';
 import { isTextEntryTarget } from '../../../input/textEntry.js';
 import { createShipLedgerPanel } from '../../shipLedgerPanel.js';
 import { createLedgerTape } from '../../orrery/ledgerTape.js';
@@ -45,12 +46,7 @@ const LOSS_TYPES = new Set(['loss', 'scar', 'patch']);
 
 function ensureLedgerStyle() {
   ensureInteriorStyle();
-  if (typeof document === 'undefined' || !document.head) return;
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent =
-    '.sx-ledger .k-word.fh-key::after{display:none!important}' +
+  ensureStyle(globalThis.document, STYLE_ID, '.sx-ledger .k-word.fh-key::after{display:none!important}' +
     '.sx-ledger .st-ledger-entry.fh-row{box-shadow:none!important;background-color:transparent!important}' +
     '.sx-ledger .fh-keyrack{gap:6px!important;align-items:center!important;flex-wrap:wrap!important}' +
     '.sx-ledger .st-ledger-entry[aria-selected="true"]{box-shadow:none!important}' +
@@ -63,8 +59,7 @@ function ensureLedgerStyle() {
     // settle, instant under the game's own reduce-motion class
     '.sx-ledger__read.is-settle{animation:sx-ledger-read-settle 140ms var(--dp-ease-out,ease-out) both}' +
     '@keyframes sx-ledger-read-settle{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}' +
-    'html.sf-reduce-motion .sx-ledger__read.is-settle{animation:none}';
-  document.head.appendChild(style);
+    'html.sf-reduce-motion .sx-ledger__read.is-settle{animation:none}');
 }
 
 /**

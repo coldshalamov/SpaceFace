@@ -2,6 +2,7 @@
 // Calm landing view over the 3D berth: station identity + character line, one news line,
 // one combined service bar with itemised Repair/Refuel/Rearm, and large numbered doors.
 
+import { ensureStyle } from '../../kit/style.js';
 import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
 import { stationDoorGlyphSvg } from '../dock.js';
@@ -26,11 +27,7 @@ const SERVICE_ROW_CSS =
   'html:root:root:root body #screens > .sx-berth.orr-station.orr-station .sx-concourse .sx-cc-svc__items .sx-cc-svc__item { flex: 0 1 auto; }';
 
 function ensureServiceRowStyle() {
-  if (typeof document === 'undefined' || !document.head || document.getElementById(SERVICE_ROW_STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = SERVICE_ROW_STYLE_ID;
-  style.textContent = SERVICE_ROW_CSS;
-  document.head.appendChild(style);
+  ensureStyle(globalThis.document, SERVICE_ROW_STYLE_ID, SERVICE_ROW_CSS);
 }
 
 function playerEntity(state) {

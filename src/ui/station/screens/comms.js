@@ -2,6 +2,7 @@
 // stationApp.js owns open/close and the receipt writer; this module pins kit plates and
 // keys onto that markup so the open history is engraved rows, not a word table.
 
+import { ensureStyle } from '../../kit/style.js';
 import {
   ensureInteriorStyle,
   paintKey,
@@ -17,15 +18,9 @@ const STYLE_ID = 'sf-station-comms-fh';
 
 function ensureCommsStyle() {
   ensureInteriorStyle();
-  if (typeof document === 'undefined' || !document.head) return;
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent =
-    '.sx-comms .k-word.fh-key::after,.sxb-help.k-word.fh-key::after{display:none!important}' +
+  ensureStyle(globalThis.document, STYLE_ID, '.sx-comms .k-word.fh-key::after,.sxb-help.k-word.fh-key::after{display:none!important}' +
     '.sx-comms-entry.fh-row{box-shadow:none!important;background-color:transparent!important}' +
-    '.sx-comms .fh-keyrack{gap:6px!important;align-items:center!important;flex-wrap:wrap!important}';
-  document.head.appendChild(style);
+    '.sx-comms .fh-keyrack{gap:6px!important;align-items:center!important;flex-wrap:wrap!important}');
 }
 
 function hostRoot(root) {

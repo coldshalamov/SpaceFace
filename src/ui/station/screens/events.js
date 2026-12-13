@@ -2,6 +2,7 @@
 // stationApp.js owns the writers; this module only pins kit type onto the articles
 // it already mounts. Strips keep their CSS legend plates — do not swap in a bench plate.
 
+import { ensureStyle } from '../../kit/style.js';
 import {
   ensureInteriorStyle,
   paintLegend,
@@ -13,15 +14,9 @@ const STYLE_ID = 'sf-station-events-fh';
 
 function ensureEventsStyle() {
   ensureInteriorStyle();
-  if (typeof document === 'undefined' || !document.head) return;
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent =
-    '.sxb-event .fh-legend{display:inline!important}' +
+  ensureStyle(globalThis.document, STYLE_ID, '.sxb-event .fh-legend{display:inline!important}' +
     '.sxb-event[data-tone="danger"] .sxb-event__badge.fh-legend{color:var(--fh-hazard,var(--k-bad))!important}' +
-    '.sxb-event[data-tone="good"] .sxb-event__badge.fh-legend{color:var(--k-good)!important}';
-  document.head.appendChild(style);
+    '.sxb-event[data-tone="good"] .sxb-event__badge.fh-legend{color:var(--k-good)!important}');
 }
 
 function hostRoot(root) {
