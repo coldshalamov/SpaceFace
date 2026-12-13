@@ -2,7 +2,7 @@
 //
 // Layout:
 //   bottom-left   : ORRERY hull / shield / armour / energy / heat / speed / ordnance Cluster
-//   bottom-right  : radar (radar.js) with target panel (targetPanel.js) above it
+//   bottom-right  : flight minimap (chart/chartMinimap.js) with target panel (targetPanel.js) above it
 //   top-center    : alert queue (alerts.js renders into #alerts directly)
 //   top-right     : active objective line + off-screen objective arrow
 //
@@ -18,7 +18,8 @@ import { drawnBodyForId, massTag } from './line/model.js';
 import { lineBodyMassT } from './lineRelation.js';
 import { adventureSenseFor, mirrorAdventureSense } from '../ai/adventureSenses.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isDoctrineDangerTellEnd, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../runtime/requiredCombatOutcomes.js';
-import { createRadar } from './radar.js';
+import { createFlightMinimap } from './chart/chartMinimap.js';
+import { installMapParityBridge } from './map/mapParityBridge.js';
 import { mountIonStormHud } from './ionStormHud.js';
 import { mountTravelVectorHud } from './travelVectorHud.js';
 import { createTargetPanel, projectHudContact, targetDisplayName, authoredSiteRosterDetail, isWorldSiteWorkTarget as isWorldSiteWorkTargetEntity } from './targetPanel.js';
@@ -113,7 +114,6 @@ import {
   recallObjective,
   objectiveVisible,
 } from './objectiveRecall.js';
-import { mountRadarKit } from './views/flightInstruments.js';
 import {
   createTargetTruth, projectTargetTruth, SELECTION_STATUS, TARGET_REASON,
 } from '../combat/targetTruth.js';
@@ -616,7 +616,7 @@ export function resolveObjectiveEdgePlacement(width, height, player, target, mar
 
   const w = Math.max(320, Number(width) || 1280);
   const h = Math.max(240, Number(height) || 720);
-  // Same transform as radar.js: +X appears left and +Z appears up in the fixed chase view.
+  // Same transform as the flight minimap: +X appears left and +Z appears up in the fixed chase view.
   const dx = -worldDx / length;
   const dy = -worldDz / length;
   const mx = Math.max(24, w / 2 - margin);
@@ -2421,7 +2421,7 @@ export function createHud(ctx, alerts) {
     setAttr(root, 'data-tether', selected && selected.status === 'ready' ? 'ready' : 'idle');
   }
 
-  // ---- bottom-right: target panel + radar ----
+  // ---- bottom-right: target panel + flight minimap ----
   const rightDock = document.createElement('div');
   rightDock.className = 'sf-rightdock';
   rightDock.setAttribute('tabindex', '0');
@@ -2434,7 +2434,9 @@ export function createHud(ctx, alerts) {
   const elOverview = document.createElement('div');
   elOverview.className = 'sf-overview';
   
-  const radar = createRadar(ctx);
+  const minimap = createFlightMinimap(ctx);
+  // The full chart's symbol key and objective bracket live as long as the HUD does.
+  const mapParityTeardown = installMapParityBridge();
   const visorDockCue = createVisorDockCue(root);
   // HUD-2 items 12-13: the one flight-mode chip and the "[E] Fly to berth" offer + approach lane.
   let helmDockInRange = false;
@@ -2450,8 +2452,7 @@ export function createHud(ctx, alerts) {
     const resizeFlightHelm = () => flightHelm.resize();
     hudUnsubscribers.push(ownListener(window, 'resize', resizeFlightHelm));
   }
-  mountRadarKit(radar.el);
-  rightDock.append(targetPanel.el, elOverview, radar.el);
+  rightDock.append(targetPanel.el, elOverview, minimap.el);
   root.appendChild(rightDock);
 
   // ORRERY is the sole owner of the bottom-left vitals, speed and ordnance instruments.
@@ -2459,7 +2460,6 @@ export function createHud(ctx, alerts) {
     bus: ctx.bus, helpers, rightDock,
     presentedAnchor: (liveState, body, out) => presentedEntityAnchorPos(liveState, body, out, true),
   });
-  if (orreryCluster && radar && typeof radar.setOrreryFrame === 'function') radar.setOrreryFrame(true);
   // The cluster's own element (the adapter appends it first into its host), read once at mount:
   // the lean power-rail gate asks it whether a socket is live.
   const orreryClusterEl = orreryCluster && orreryCluster.host ? orreryCluster.host.firstElementChild || null : null;
@@ -4739,7 +4739,7 @@ export function createHud(ctx, alerts) {
     const locked = !!(state.player && state.player.targetId != null);
     const swarmRound = hudLeanView.swarmGlass;
     if (!player || !player.pos) {
-      mountContactRoster(rightDock, elOverview, radar.el, false);
+      mountContactRoster(rightDock, elOverview, minimap.el, false);
       return;
     }
     const playerTeam = player.team;
@@ -4853,7 +4853,7 @@ export function createHud(ctx, alerts) {
       locked, pinned, eligibleContactCount: contacts.length, fight,
       opening: openingQuiet(state),
     });
-    if (!mountContactRoster(rightDock, elOverview, radar.el, visible)) return;
+    if (!mountContactRoster(rightDock, elOverview, minimap.el, visible)) return;
     // A lock mounts the list (G7), but a lock on something the roster cannot list — a target that
     // died, drifted past 5200 WU, or is not a ship/derelict — leaves nothing to show. The inline
     // display below would beat the stylesheet's `:empty { display:none }`, so an empty list would
@@ -5123,7 +5123,7 @@ export function createHud(ctx, alerts) {
   let targetPanelSlowDue = true;
   let targetPanelRuns = 0;
   let lastBudgetedTargetId;
-  const radarTask = hudTasks.register('scope', () => { radar.draw(); }, { hz: HUD_RATES.scope, priority: 2 });
+  const minimapTask = hudTasks.register('scope', () => { minimap.draw(); }, { hz: HUD_RATES.scope, priority: 2 });
   // Lean: a new selection or surrender still forces the paint (targetPanelSlowDue); otherwise
   // the card repaints when the target's id, condition, range or bearing moved (2 Hz floor).
   // While the subject carries timed statuses (their countdowns tick on the card) the family is
@@ -5277,9 +5277,9 @@ export function createHud(ctx, alerts) {
       // The chips this file owns (the utility row, the comms tape) are hidden above. The rest
       // are hidden here because their owner modules have no Swarm notion of their own and
       // nothing else can reach them:
-      //  · .sf-flight-chart__footer — radar.js's footer, whose own swarm gate covers the
-      //    non-orrery scope; in orrery mode the footer element is appended outside the canvas
-      //    wrapper's display gate, so the M·Chart and Survey keys survived a Swarm fight.
+      //  · .sf-flight-chart__footer — the flight minimap's footer (chart/chartMinimap.js). Its
+      //    own swarm gate hides it too; this keeps the M·Chart and Survey keys out of a Swarm
+      //    fight even when a skin paints the footer past that gate.
       //  · .sf-contact-hail__panel — contactHailPrompt.js mounts this on #ui-root, OUTSIDE
       //    #sf-contact-hail. Hiding the host chip (styles/crucible.css does) left a live hail
       //    card painting over the fight from its own fixed seat.
@@ -5835,7 +5835,7 @@ export function createHud(ctx, alerts) {
       lastBudgetedTargetId = tgtId;
       targetPanelSlowDue = true;
       targetPanelTask.request();
-      radarTask.request();
+      minimapTask.request();
     }
 
     // --- combat HUD: lock ring and target diamond ---
@@ -6406,7 +6406,7 @@ export function createHud(ctx, alerts) {
     }
     const elements = [
       ...queryReceiptGeometry(root, '#race-tape'),
-      ...queryReceiptGeometry(root, '#race-tape[data-options-open="true"] .race-tape-actions, .sf-mt-details:not([hidden]), .sf-radar-wrap--expanded'),
+      ...queryReceiptGeometry(root, '#race-tape[data-options-open="true"] .race-tape-actions, .sf-mt-details:not([hidden])'),
       ...touchOverlayAvoidEls(touch),
     ];
     const elementSet = new Set(elements);
@@ -6720,16 +6720,10 @@ export function createHud(ctx, alerts) {
         return [roundPanelElement(), swarmColumnElement()].filter(Boolean);
       case '.sf-mt-details:not([hidden])':
         return keptQueryList(scope, '.sf-mt-details').filter((el) => !el.hidden);
-      case '.sf-radar-wrap--expanded':
-        return keptQueryList(scope, '.sf-radar-wrap')
-          .filter((el) => el.classList.contains('sf-radar-wrap--expanded'));
-      case '#race-tape[data-options-open="true"] .race-tape-actions, .sf-mt-details:not([hidden]), .sf-radar-wrap--expanded': {
+      case '#race-tape[data-options-open="true"] .race-tape-actions, .sf-mt-details:not([hidden])': {
         const out = keptQueryList(scope, '.race-tape-actions')
           .filter((el) => el.closest('#race-tape')?.dataset?.optionsOpen === 'true');
         for (const el of keptQueryList(scope, '.sf-mt-details')) if (!el.hidden) out.push(el);
-        for (const el of keptQueryList(scope, '.sf-radar-wrap')) {
-          if (el.classList.contains('sf-radar-wrap--expanded')) out.push(el);
-        }
         return out;
       }
       case '.sf-command-deck, .sf-dock-prompt, .sf-tell.is-on, #sf-prompt-deck, #sf-tutorial-flight-card':
@@ -7713,7 +7707,7 @@ export function createHud(ctx, alerts) {
 
   function forceRefresh() {
     hudLean.invalidateAll();
-    radarTask.request();
+    minimapTask.request();
     targetPanelSlowDue = true;
     targetPanelTask.request();
     overviewTask.request();
@@ -7725,7 +7719,7 @@ export function createHud(ctx, alerts) {
     overlayPassArmed = true;
     slowPassTask.request();
     overlayPassTask.request();
-    if (radar.invalidate) radar.invalidate();
+    minimap.invalidate();
     if (targetPanel.forceRefresh) targetPanel.forceRefresh();
     updateFlightCargoBar();
   }
@@ -7806,7 +7800,8 @@ export function createHud(ctx, alerts) {
       externalFlightCaptions.clear();
       document.body?.classList.remove('sf-cargo-open');
       syncSwarmHudClass(false);
-      if (radar && typeof radar.destroy === 'function') radar.destroy();
+      minimap.destroy();
+      try { mapParityTeardown(); } catch (_) { /* observer teardown is best effort */ }
       if (floatingText && typeof floatingText.destroy === 'function') floatingText.destroy();
       if (hudMeta && typeof hudMeta.destroy === 'function') hudMeta.destroy();
       if (markerCanvas) {

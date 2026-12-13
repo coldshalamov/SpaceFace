@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fightBeat, readTarget, foldTargetRejections } from '../scripts/player-truth/driver.mjs';
-import { publishRadarHostileCourse } from '../src/ui/radar.js';
+import { publishHostileCourse } from '../src/ui/chart/chartMinimap.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 
 function canvas() {
@@ -39,8 +39,8 @@ for (const becomesReachable of [true, false]) test(becomesReachable
     targetVisible = true;
     state.entityList.push(target);
   };
-  const refreshRadar = () => publishRadarHostileCourse(radar, { baseLabel: 'Local tactical radar.',
-    courseText: 'Nearest hostile at 12 o\'clock, dial bearing 90 degrees.', mode: 'flight', simTime: state.simTime });
+  const refreshRadar = () => publishHostileCourse(radar, { baseLabel: 'Local tactical radar.',
+    courseText: 'Nearest hostile at 12 o\'clock, bearing 90 degrees.', mode: 'flight', simTime: state.simTime });
   const page = {
     evaluate: async (fn, arg) => { if (fn === readTarget) targetReads++; return fn(arg); },
     __ptOnTargetRead: read => { targetReceipt = foldTargetRejections(targetReceipt, read); },
@@ -65,7 +65,7 @@ for (const becomesReachable of [true, false]) test(becomesReachable
       ctx: { helpers: { worldToScreen: () => ({ x: 550, y: 300, onScreen: true, behind: false }) } } } };
     globalThis.document = {
       elementFromPoint: () => surface,
-      querySelector: selector => selector === '.sf-radar-semantic-canvas' ? radar : null,
+      querySelector: selector => selector === '.sf-flight-chart' ? radar : null,
     };
     refreshRadar();
     assert.equal((await readTarget()).none, true);

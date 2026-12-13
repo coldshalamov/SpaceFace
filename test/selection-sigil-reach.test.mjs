@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { selectionReach, REACH_IN, REACH_OUT, SelectionSigil, SIGIL_CLASS } from '../src/render/selectionSigil.js';
 import * as THREE from 'three';
 import { createTargetReticle } from '../src/render/targetReticle.js';
-import { lineReachForEntity } from '../src/ui/radar.js';
+import { lineReachForEntity } from '../src/ui/line/model.js';
 
 function world(kind, dist) {
   const player = { id: 1, pos: { x: 0, z: 0 }, data: {}, targetId: 7, targetKind: kind };

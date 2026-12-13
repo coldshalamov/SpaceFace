@@ -1,5 +1,5 @@
 // Owned flight presentation. The ACTIVE hull is drawn from the canonical silhouette table.
-// Kit gauges/radar are assembled here; no simulation state, event subscriptions or frame loops live here.
+// Kit gauges are assembled here; no simulation state, event subscriptions or frame loops live here.
 import { SHIP_SILHOUETTES } from '../../data/shipSilhouettes.js';
 import { escapeMarkup } from './identity.js';
 export { speedGaugeMarkup, setKitGauge } from './velocityRail.js';
@@ -25,28 +25,6 @@ export function hudBarMarkup(label, mod) {
       `<div class="sf-bar__fill"></div>${kitSegs()}` +
     `</div>` +
     `<span class="sf-barrow__num mono">0</span>`;
-}
-
-export function radarKitMarkup() {
-  return '<div class="sf-kit-radar__bezel" aria-hidden="true"></div>' +
-    '<div class="sf-kit-radar__face" aria-hidden="true"></div>' +
-    '<div class="sf-kit-radar__n" aria-hidden="true"></div>';
-}
-
-export function mountRadarKit(wrap) {
-  if (!wrap) return wrap;
-  const already = typeof wrap.querySelector === 'function' && wrap.querySelector('.sf-kit-radar__bezel');
-  if (already) return wrap;
-  if (wrap.classList && typeof wrap.classList.add === 'function') wrap.classList.add('sf-kit-radar');
-  const doc = wrap.ownerDocument || (typeof document !== 'undefined' ? document : null);
-  if (!doc || typeof doc.createElement !== 'function') return wrap;
-  for (const cls of ['sf-kit-radar__bezel', 'sf-kit-radar__face', 'sf-kit-radar__n']) {
-    const layer = doc.createElement('div');
-    layer.className = cls;
-    layer.setAttribute('aria-hidden', 'true');
-    wrap.appendChild(layer);
-  }
-  return wrap;
 }
 
 export function setKitBar(barEl, frac, kind) {

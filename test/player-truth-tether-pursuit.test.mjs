@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { fightBeat } from '../scripts/player-truth/driver.mjs';
 import { createMasslineInputGrammar } from '../src/systems/masslineInputGrammar.js';
 import { stepAnchorRelativeOrbitAssist } from '../src/core/flight/orbitAssist.js';
-import { radarHostileCourseText, publishRadarHostileCourse } from '../src/ui/radar.js';
+import { hostileCourseText, publishHostileCourse } from '../src/ui/chart/chartMinimap.js';
 
 for (const mode of ['latched', 'unlatched', 'phase-change', 'error']) {
   test(`offscreen public pursuit ${mode}: release the visible Massline before chasing, with normal tap grammar`, async () => {
@@ -33,8 +33,8 @@ for (const mode of ['latched', 'unlatched', 'phase-change', 'error']) {
     }
     const grammar = createMasslineInputGrammar();
     const held = new Set(), presses = [], chase = [], turnTaps = []; let cuts = 0;
-    const paintRadar = () => publishRadarHostileCourse(radar, { baseLabel: 'Local tactical radar.',
-      courseText: radarHostileCourseText([{ x: 50, y: 10 }], 50), mode: state.mode, simTime: state.simTime });
+    const paintRadar = () => publishHostileCourse(radar, { baseLabel: 'Local tactical radar.',
+      courseText: hostileCourseText([{ x: 50, y: 10 }], 50), mode: state.mode, simTime: state.simTime });
     const tapTick = down => {
       state.simTime += 1 / 60;
       const command = grammar.step(1 / 60, { attached: tether.active, held: down, source: 'keyboard' });
@@ -67,7 +67,7 @@ for (const mode of ['latched', 'unlatched', 'phase-change', 'error']) {
     } };
     try {
       globalThis.window = { SF: { THREE: { Vector3: class {} }, state } };
-      globalThis.document = { querySelector: selector => selector === '.sf-radar-semantic-canvas' ? radar
+      globalThis.document = { querySelector: selector => selector === '.sf-flight-chart' ? radar
         : selector === '.orr-cluster__payload' ? payload : null };
       globalThis.getComputedStyle = () => ({ display: 'block', visibility: tether.active ? 'visible' : 'hidden', opacity: '1' });
       paintRadar();

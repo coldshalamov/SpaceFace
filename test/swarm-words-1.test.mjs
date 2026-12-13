@@ -19,7 +19,7 @@ import {
   swarmRoundAnswer,
 } from '../src/ui/swarmJuiceHud.js';
 import { latchTargetWithinReach } from '../src/ui/line/model.js';
-import { lineReachForEntity } from '../src/ui/radar.js';
+import { lineReachForEntity } from '../src/ui/line/model.js';
 import { INPUT_WINDOWS } from '../src/data/inputWindows.js';
 import {
   readoutLevel,
@@ -175,7 +175,7 @@ test('a reinforcement tell names the receipt’s true arrival point', () => {
 
 // ── 4c. A latch caption never points past the Line’s reach ───────────────────────────────────
 
-test('the latch caption reads the radar’s live Line reach', () => {
+test('the latch caption reads the minimap’s live Line reach', () => {
   const state = { playerId: 1 };
   const player = { id: 1, pos: { x: 0, z: 0 }, data: { derived: { tetherSpoolMult: 1 } } };
   assert.equal(latchTargetWithinReach(state, player, { pos: { x: 380, z: 0 }, radius: 6 }), true);

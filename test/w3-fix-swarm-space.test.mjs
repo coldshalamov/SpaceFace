@@ -7,7 +7,7 @@
 //   3. campaign story plants stand down inside a Swarm arena;
 //   4. the wanted impound derives the lock pad from the admitted yard seat, removes the yard
 //      when the lock cannot stand, and stores the admitted seats;
-//   5. sector audio theme/radar boundary state resets on swarm:arenaEntered;
+//   5. sector audio theme/minimap boundary state resets on swarm:arenaEntered;
 //   6. spawn admission never mints a physics body on a dormant field rock.
 
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ import {
 } from '../src/systems/lawSecurity.js';
 import { spawnClearanceRadius, spawnPointIsClear } from '../src/systems/spawnClearance.js';
 import { audio } from '../src/audio/audioSystem.js';
-import { createRadar } from '../src/ui/radar.js';
+import { createFlightMinimap } from '../src/ui/chart/chartMinimap.js';
 import { arenaSectorForEntry } from '../src/render/renderer.js';
 
 const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
@@ -373,7 +373,7 @@ test('W3-fix: a failed lock spawn removes the yard and the retry leaves exactly 
 });
 
 // ---------------------------------------------------------------------------
-// 5. Audio and radar sector-enter resets
+// 5. Audio and minimap sector-enter resets
 // ---------------------------------------------------------------------------
 
 test('W3-fix: a Swarm arena enter resets the sector audio theme and encounter memory', t => {
@@ -404,9 +404,10 @@ test('W3-fix: a Swarm arena enter resets the sector audio theme and encounter me
   assert.equal(rt._doctrineThreatUntil, -1e9, 'departed doctrine threat is cleared');
 });
 
-test('W3-fix: the radar resets its boundary state on a Swarm arena enter too', () => {
-  // createRadar needs a real canvas/DOM; the subscription surface is the contract here.
-  assert.match(createRadar.toString(), /swarm:arenaEntered/);
+test('W3-fix: the minimap resets its boundary state on a Swarm arena enter too', () => {
+  // The live reset is driven through the bus in test/flight-minimap-instrument.test.mjs; the
+  // subscription surface is the contract here.
+  assert.match(createFlightMinimap.toString(), /swarm:arenaEntered/);
 });
 
 // ---------------------------------------------------------------------------

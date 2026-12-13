@@ -16,7 +16,6 @@ export const HUD_FURNITURE = [
   '#sf-touch-overlay .mf-wheel:not([hidden]) > *',
   '#hud > .sf-leftcontext > *',
   '#hud .sf-rightdock > *',
-  '#hud > .sf-radar-wrap--expanded',
   '#hud .sf-radar-orrery',
   '#race-tape:not([hidden])',
   '#alerts > *',

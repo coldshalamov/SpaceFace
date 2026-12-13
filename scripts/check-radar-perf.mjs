@@ -3,67 +3,66 @@ import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { SpatialHash } from '../src/core/spatialHash.js';
 
-const radarSource = readFileSync('src/ui/radar.js', 'utf8');
+// The flight minimap (src/ui/chart/chartMinimap.js) is the HUD's one scope on every device.
+const radarSource = readFileSync('src/ui/chart/chartMinimap.js', 'utf8');
 const coreSource = readFileSync('src/core/coreSystem.js', 'utf8');
 
 const requiredRadarFeatures = [
   ['DPI-scaled canvas', 'devicePixelRatio'],
-  ['expanded tactical radar', 'sf-radar--expanded'],
+  ['tactical/survey range toggle', 'setSurvey(!survey)'],
   ['single active-objective key', 'sf-radar-objective-key'],
-  ['station and gate blips', "type === 'station'"],
-  ['pickup blips', "type === 'pickup'"],
-  // 5bba14cd1 batched the per-rock drawAsteroidBlip calls into one path over nearRockSlots
-  ['asteroid blips', 'nearRockSlots[i]'],
-  ['ship colorblind shapes', 'semanticShape'],
+  ['station and gate marks', "type === 'station'"],
+  ['asteroid marks', 'rocks,'],
+  ['colorblind stance colours', 'semanticColor(stance, colorblindMode)'],
   ['lead marker', 'simLeadAim'],
   ['objective waypoint marker', 'state.nav'],
   ['objective waypoint label', 'waypointLabel'],
-  ['objective waypoint in-range diamond', 'drawWaypointDiamond'],
-  ['objective waypoint edge arrow', 'drawWaypointEdgeArrow'],
-  ['motion trails', 'drawTrail'],
-  ['off-range chevrons', 'hollow chevron'],
-  ['bounded trail sampling', 'MAX_TRAIL_UPDATES'],
+  ['objective rim notch', 'drawObjectiveRimNotch'],
+  ['off-range hostile rim pins', 'offRangeHostiles'],
+  ['course hits on the scope', 'findCourse'],
   ['spatial asteroid pass', 'nearbyAsteroidCandidates'],
-  ['adaptive spatial fallback', 'RADAR_QUERY_VISIT_RATIO_LIMIT'],
-  ['small-field full-scan fallback', 'RADAR_SPATIAL_MIN_ASTEROIDS'],
-  ['indexed contact buckets', 'indexedRadarContacts'],
+  ['adaptive spatial fallback', 'ASTEROID_QUERY_VISIT_RATIO_LIMIT'],
+  ['small-field full-scan fallback', 'ASTEROID_SPATIAL_MIN'],
+  ['indexed contact buckets', 'indexedContacts'],
   ['radar contact index consumption', 'index.radarContacts'],
+  ['census reuse inside 200 ms of game time', 'CENSUS_REUSE_S'],
 ];
 
 for (const [label, snippet] of requiredRadarFeatures) {
-  assert.ok(radarSource.includes(snippet), `radar quality/perf feature missing: ${label}`);
+  assert.ok(radarSource.includes(snippet), `minimap quality/perf feature missing: ${label}`);
 }
 
 const forbiddenQualityShortcuts = [
-  ['render-scale edits', /settings\.video|renderScale|pixelRatioCap/],
+  // settings.video.motionReduce is an accessibility read, not a render-scale edit.
+  ['render-scale edits', /settings\.video\.(?!motionReduce\b)|renderScale|pixelRatioCap/],
   ['bloom disable', /bloom\s*=\s*false|bloom:\s*false/],
   ['particle-quality downgrade', /particleQuality\s*=\s*['"]low|particleQuality:\s*['"]low/],
   ['radar-rate throttle below HUD contract', /radarTick\s*=|setInterval|requestAnimationFrame/],
 ];
 
 for (const [label, pattern] of forbiddenQualityShortcuts) {
-  assert.ok(!pattern.test(radarSource), `quality-reduction shortcut detected in radar.js: ${label}`);
+  assert.ok(!pattern.test(radarSource), `quality-reduction shortcut detected in chartMinimap.js: ${label}`);
 }
 
 assert.match(
   radarSource,
-  /estimatedVisits\s*>\s*asteroidCount\s*\*\s*RADAR_QUERY_VISIT_RATIO_LIMIT/,
-  'radar must fall back to full asteroid scan when spatial-query visit cost is too high',
+  /estimatedVisits\s*>\s*asteroidCount\s*\*\s*ASTEROID_QUERY_VISIT_RATIO_LIMIT/,
+  'the minimap must fall back to a full asteroid scan when spatial-query visit cost is too high',
 );
 assert.match(
   radarSource,
-  /asteroidCount\s*<\s*RADAR_SPATIAL_MIN_ASTEROIDS/,
-  'radar must use the cheap full-scan path for small asteroid fields',
+  /asteroidCount\s*<\s*ASTEROID_SPATIAL_MIN/,
+  'the minimap must use the cheap full-scan path for small asteroid fields',
 );
 assert.match(
   radarSource,
   /function\s+contactsFor[\s\S]*index\.radarContacts/,
-  'radar contacts should come from the core entity index when available',
+  'minimap contacts should come from the core entity index when available',
 );
 assert.match(
   radarSource,
   /function\s+asteroidsFor[\s\S]*index\.radarAsteroids/,
-  'radar asteroid contacts should come from the core entity index when available',
+  'minimap asteroid contacts should come from the core entity index when available',
 );
 assert.match(coreSource, /radarContacts:\s*\[\]/, 'core entity index should expose radarContacts');
 assert.match(coreSource, /radarAsteroids:\s*\[\]/, 'core entity index should expose radarAsteroids');
@@ -221,9 +220,9 @@ function checkSparseLargeRadiusBranch() {
 }
 
 function radarAdaptivePath(hash, x, z, range, asteroidCount) {
-  const minAsteroids = sourceNumber('RADAR_SPATIAL_MIN_ASTEROIDS');
-  const visitRatioLimit = sourceNumber('RADAR_QUERY_VISIT_RATIO_LIMIT');
-  const queryPad = sourceNumber('RADAR_QUERY_RADIUS_PAD');
+  const minAsteroids = sourceNumber('ASTEROID_SPATIAL_MIN');
+  const visitRatioLimit = sourceNumber('ASTEROID_QUERY_VISIT_RATIO_LIMIT');
+  const queryPad = sourceNumber('ASTEROID_QUERY_RADIUS_PAD');
   if (asteroidCount < minAsteroids) return { path: 'full-scan', reason: 'small-field' };
   const queryRadius = range + queryPad;
   const cell = Math.max(1, hash.cell || 64);
@@ -246,6 +245,6 @@ function radarAdaptivePath(hash, x, z, range, asteroidCount) {
 
 function sourceNumber(name) {
   const match = radarSource.match(new RegExp(`const\\s+${name}\\s*=\\s*([0-9.]+)`));
-  assert.ok(match, `radar constant missing: ${name}`);
+  assert.ok(match, `minimap constant missing: ${name}`);
   return Number(match[1]);
 }

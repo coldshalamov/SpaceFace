@@ -5,7 +5,7 @@ import { createComboState, recordTrick } from '../src/systems/stuntCombo.js';
 import { createStuntCallout, calloutTextFor } from '../src/ui/stuntCallout.js';
 import { applyOrreryHudSkin } from '../src/ui/orrery/hudSkin.js';
 import { planObjectiveCue, planUnresolvedObjectiveCue } from '../src/ui/map/tacticalMapGrammar.js';
-import { resolveRadarObjective } from '../src/ui/radar.js';
+import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 
 // Minimal DOM component host, matching the existing callout's Node-safe API. No CSS text pins,
 // browser/GPU or invented gameplay outcome: real combo accounting and receipt consumers run.
@@ -67,7 +67,7 @@ test('real stunt view suppresses retained score content when a new Adventure rec
   assert.equal(owner.root.parentNode, null);
 });
 
-test('default skin mount and radar objective models keep display changes separate from navigation truth', () => {
+test('default skin mount and minimap objective models keep display changes separate from navigation truth', () => {
   const doc = documentHost();
   const release = applyOrreryHudSkin(doc);
   assert.equal(doc.body.dataset.hudSkin, 'orrery');
@@ -87,8 +87,8 @@ test('default skin mount and radar objective models keep display changes separat
   assert.equal(missing.label, cue.label);
   assert.equal(planObjectiveCue({ ...input, label: 'Cracker Run' }).label, 'CRACKER RUN');
   const waypoint = { kind: 'local', sectorId: 'sector_helios_prime', label: input.label, pos: waypointPos };
-  const objective = resolveRadarObjective({ world: { currentSectorId: waypoint.sectorId }, nav: { waypoint } });
-  assert.equal(objective.label, 'TALA ROOK', 'the default radar key uses its actual 20-character budget');
+  const objective = resolveMinimapObjective({ world: { currentSectorId: waypoint.sectorId }, nav: { waypoint } });
+  assert.equal(objective.label, 'TALA ROOK', 'the minimap objective label uses its actual 20-character budget');
   assert.equal(objective.cueOwner, waypoint);
   assert.deepEqual(objective.waypointPos, waypointPos);
   assert.equal(waypoint.label, input.label, 'the clipped display name never replaces the canonical waypoint name');

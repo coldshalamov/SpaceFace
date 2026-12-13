@@ -135,17 +135,16 @@ const checks = [
 
   // ---- §4: Radar honesty --------------------------------------------------
   {
-    path: 'src/ui/radar.js',
-    label: 'Radar honesty — stations, gates, wrecks, objectives, unknown pings and off-screen hostiles remain distinguishable',
+    path: 'src/ui/chart/chartMinimap.js',
+    label: 'Minimap honesty — stations, gates, wrecks, objectives, unknown pings and off-screen hostiles remain distinguishable',
     needs: [
-      'fillRect',
       'isGate',
       "'wreck'",
-      'drawWaypointDiamond',
-      'drawWaypointEdgeArrow',
+      'drawOnChartObjective',
+      'drawObjectiveRimNotch',
       'waypointLabel',
-      "strokeText('?'",
-      'nearestOffRangeHostile',
+      'minimapPingCourses',
+      'offRangeHostiles',
     ],
   },
   {

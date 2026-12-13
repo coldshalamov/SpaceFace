@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { semanticColor, COLORBLIND_MODES } from '../src/ui/accessibility.js';
 
-// The radar legend re-tints its ship chips through semanticColor when a colorblind mode is on
-// (refreshLegendDots in radar.js). Every semantic state the legend uses must resolve to a plain
-// hex in every mode — the dot glow suffixes '59' onto the value, so a non-hex would poison it.
+// The flight minimap re-tints its ship marks through semanticColor when a colorblind mode is on
+// (contactColor in chart/chartMinimap.js). Every stance it uses must resolve to a plain hex in
+// every mode — a glow suffixes an alpha onto the value, so a non-hex would poison it.
 const LEGEND_SEMANTICS = ['hostile', 'friendly', 'neutral'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 

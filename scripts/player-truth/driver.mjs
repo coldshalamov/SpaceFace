@@ -488,17 +488,17 @@ export async function readTarget({ selectedOnly = false } = {}) {
   if (near) { const a = Math.atan2(me.pos.z - cz / near, me.pos.x - cx / near); away = a - me.rot; while (away > Math.PI) away -= 2 * Math.PI; while (away < -Math.PI) away += 2 * Math.PI; }
   const hull = me.hullMax ? me.hull / me.hullMax : 1;
   if (!best) {
-    // The off-screen hostile is a public radar glyph, not a hidden world target. Follow its
-    // accessible dial bearing until a real target is reachable by the gameplay canvas.
-    const radar = document.querySelector?.('.sf-radar-semantic-canvas');
+    // The off-screen hostile is a public minimap mark, not a hidden world target. Follow its
+    // accessible bearing until a real target is reachable by the gameplay canvas.
+    const radar = document.querySelector?.('.sf-flight-chart');
     const text = radar?.getAttribute('aria-label') || '';
-    const bearing = /Nearest hostile at \d+ o'clock, dial bearing (\d+) degrees\./.exec(text);
-    const stampText = radar?.getAttribute('data-radar-bearing-sim');
+    const bearing = /Nearest hostile at \d+ o'clock, bearing (\d+) degrees\./.exec(text);
+    const stampText = radar?.getAttribute('data-bearing-sim');
     const stamp = stampText == null ? NaN : Number(stampText);
     let radarRel = null;
     if (radar?.offsetParent && bearing && Number.isFinite(stamp) && Number.isFinite(st.simTime)
       && st.simTime - stamp >= 0 && st.simTime - stamp <= 0.5) {
-      // The radar's +X reads left, +Z reads up: a clockwise dial bearing maps to XZ heading.
+      // The minimap's +X reads left, +Z reads up: a clockwise bearing maps to XZ heading.
       radarRel = Math.PI / 2 + Number(bearing[1]) * Math.PI / 180 - me.rot;
       while (radarRel > Math.PI) radarRel -= 2 * Math.PI;
       while (radarRel < -Math.PI) radarRel += 2 * Math.PI;

@@ -1,5 +1,5 @@
 // INF-10 (WF-12): inside a nebula the radar really goes blind past close range. Presentation only:
-// the model below is the radar's own contact census. Seed 4242 (no RNG is involved).
+// the model below is the flight minimap's own contact census. Seed 4242 (no RNG is involved).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -9,18 +9,15 @@ import {
   VEIL_CLEAR,
   VEIL_GHOST,
   VEIL_HIDDEN,
-  censusRadarContactsStillLayer,
-  createRadarContactsStillCache,
   nebulaVeilActive,
   nebulaVeilBand,
-} from '../src/ui/radar.js';
-import { tacticalRadarMetrics } from '../src/ui/map/tacticalMapGrammar.js';
+} from '../src/ui/map/contactVisibility.js';
+import { censusMinimapContacts, createMinimapCensus } from '../src/ui/chart/chartMinimap.js';
 import { createSimulation } from '../src/core/sim.js';
 import { hazardHints } from '../src/data/hazardLanguage.js';
 
 const RANGE = 4000;
 const rangeSq = RANGE * RANGE;
-const metrics = tacticalRadarMetrics(false);
 
 // Named lane contacts are salient, so the close-band traffic dial draws them sector-wide.
 function ship(id, x, team = 0, named = false) {
@@ -44,34 +41,24 @@ const CONTACTS = [
   station,
 ];
 
-function census({ veil, targetId = null, cache = createRadarContactsStillCache(), contacts = CONTACTS } = {}) {
-  const hostile = [];
-  const infra = [];
-  const neutral = [];
-  const ghosts = [];
-  const result = censusRadarContactsStillLayer({
+function census({ veil, targetId = null, retained = createMinimapCensus(), contacts = CONTACTS } = {}) {
+  censusMinimapContacts(retained, {
     contacts,
     player: { id: 1, pos: { x: 0, z: 0 }, team: 0 },
-    playerTeam: 0,
     state: { playerId: 1, factions: {} },
     range: RANGE,
-    rangeSq,
-    metrics,
     targetId,
-    projectScratch: { x: 0, y: 0, dx: 0, dz: 0, distance: 0, offRange: false, angle: 0, scale: 0, resolved: true },
-    pushHostileMark: (entity) => hostile.push(entity.id),
-    pushInfrastructureMark: (entity) => infra.push(entity.id),
-    pushNeutralMark: (entity) => neutral.push(entity.id),
-    hostileMarks: { length: 0, set length(v) { hostile.length = v; }, get length() { return hostile.length; } },
-    infrastructureMarks: { set length(v) { infra.length = v; }, get length() { return infra.length; } },
-    neutralMarks: { set length(v) { neutral.length = v; }, get length() { return neutral.length; } },
-    cache,
     hostileOf: (entity) => entity.team === 1,
     veil,
-    ghostMarks: { set length(v) { ghosts.length = v; }, get length() { return ghosts.length; } },
-    pushGhostMark: (entity) => ghosts.push(entity.id),
   });
-  return { result, hostile, infra, neutral, ghosts };
+  const ids = (list) => list.map((row) => (row.entity || row).id);
+  return {
+    hostile: ids(retained.hostile),
+    infra: ids(retained.infrastructure),
+    neutral: ids(retained.neutral),
+    ghosts: ids(retained.ghosts),
+    offRange: ids(retained.offRangeHostiles),
+  };
 }
 
 test('the veil bands are 45 % and 75 % of the radar range', () => {
@@ -98,7 +85,7 @@ test('without a nebula the census is unchanged: every contact resolves normally 
   assert.deepEqual(clear.neutral.sort(), [10, 11, 12, 13, 14]);
   assert.deepEqual(clear.hostile.sort(), [15, 17]);
   assert.deepEqual(clear.ghosts, []);
-  assert.equal(clear.result.nearestOffRangeHostile.id, 16, 'the off-range hostile chevron works');
+  assert.deepEqual(clear.offRange, [16], 'the off-range hostile rim pin works');
 });
 
 test('inside a nebula far contacts ghost, farther ones vanish, near ones are untouched', () => {
@@ -108,7 +95,7 @@ test('inside a nebula far contacts ghost, farther ones vanish, near ones are unt
   assert.deepEqual(veiled.ghosts.sort(), [12, 13, 17], 'mid contacts, hostile ones too, become unknown ghosts');
   assert.ok(!veiled.ghosts.includes(18), 'ordinary traffic the dial hides is not revealed as a ghost');
   assert.deepEqual(veiled.hostile, [], 'a hostile past the veil is not drawn as a hostile');
-  assert.equal(veiled.result.nearestOffRangeHostile, null, 'and no rim chevron gives its bearing away');
+  assert.deepEqual(veiled.offRange, [], 'and no rim pin gives its bearing away');
   assert.deepEqual(veiled.infra, [50], 'a charted station keeps its mark');
 });
 
@@ -119,22 +106,22 @@ test('the locked target keeps its mark inside the reduced range and is only a gh
   assert.ok(far.ghosts.includes(12) && !far.neutral.includes(12), 'beyond the reduced range it is a ghost, not erased');
 });
 
-test('leaving the nebula restores every mark at once, even through the still-layer cache', () => {
-  const cache = createRadarContactsStillCache();
-  const inside = census({ veil: true, cache });
+test('leaving the nebula restores every mark at once on the same retained census', () => {
+  const retained = createMinimapCensus();
+  const inside = census({ veil: true, retained });
   assert.deepEqual(inside.ghosts.sort(), [12, 13, 17]);
-  const outside = census({ veil: false, cache });
+  const outside = census({ veil: false, retained });
   assert.deepEqual(outside.neutral.sort(), [10, 11, 12, 13, 14]);
   assert.deepEqual(outside.ghosts, []);
   assert.deepEqual(outside.hostile.sort(), [15, 17]);
-  const again = census({ veil: true, cache });
+  const again = census({ veil: true, retained });
   assert.deepEqual(again.ghosts.sort(), [12, 13, 17], 'and it veils again on re-entry');
 });
 
 test('the census is deterministic for the same contacts and veil', () => {
   const a = census({ veil: true });
   const b = census({ veil: true });
-  assert.deepEqual({ ...a, result: undefined }, { ...b, result: undefined });
+  assert.deepEqual(a, b);
 });
 
 test('the locked target is never erased: beyond the hide band it stays a ghost while it is on the dial', () => {

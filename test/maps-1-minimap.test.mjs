@@ -25,11 +25,8 @@ import {
 } from '../src/ui/map/tacticalMapGrammar.js';
 import { ENEMY_JOBS } from '../src/data/enemyJobs.js';
 import { contactDisplayName, createChartMinimap, intersectChamferRim, isRockRecord, resolveContactCaption } from '../src/ui/chart/chartMinimap.js';
-import {
-  gunRangeForEntity,
-  lineReachForEntity,
-  resolveMinimapTargetRange,
-} from '../src/ui/radar.js';
+import { gunRangeForEntity, resolveMinimapTargetRange } from '../src/ui/chart/chartMinimap.js';
+import { lineReachForEntity } from '../src/ui/line/model.js';
 
 test('every fighting kind draws by its job, with a distinct hue per job off the reserved channels', () => {
   for (const job of CONTACT_JOB_ORDER) {

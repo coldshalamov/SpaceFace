@@ -205,7 +205,8 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
       fx.entity('threat-1').data.ai.squadId = 'zone_ceres_derelict';
       fx.state.settings.ui.overviewOpen = true;
       fx.document.querySelector('.sf-radar').click();
-      assert.ok(fx.document.querySelector('.sf-radar--expanded'), 'expanded radar state exercised');
+      assert.equal(fx.document.querySelector('.sf-radar').getAttribute('aria-pressed'), 'true',
+        'a click on the minimap switches it to survey range in place');
       fx.step(24);
       const at = fx.state.simTime;
       injectHudCss();

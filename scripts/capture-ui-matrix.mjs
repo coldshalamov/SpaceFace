@@ -146,8 +146,8 @@ export const PRACTICE_ROOM_SEED = 39039;
  * Everything the INTERFACE itself draws is kept and photographed, including the parts that sit
  * between the plate and the panel: the `#screens::before` readability scrim and its vignette
  * composite over the neutral ground exactly as they composite over the plate, so a regression that
- * breaks the scrim is still a diff. Every canvas the interface owns is kept too — the radar dial
- * (src/ui/radar.js), the chart, the ship stage's hull preview, portrait art. The line is "is this the
+ * breaks the scrim is still a diff. Every canvas the interface owns is kept too — the flight minimap
+ * (src/ui/chart/chartMinimap.js), the chart, the ship stage's hull preview, portrait art. The line is "is this the
  * game's 3D world", not "is this a canvas" and not "is this a background".
  *
  * `opacity: 0` rather than `visibility: hidden` or `display: none`: the canvas keeps its box and its

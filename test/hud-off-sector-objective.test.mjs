@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flightDestinationSurface, resolveFlightObjectiveCommand, objectiveTravelReadout,
   objectiveBearingGlyph, objectiveBearingDeg, objectiveMarkerLine } from '../src/ui/hud.js';
-import { resolveRadarObjective } from '../src/ui/radar.js';
+import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
 
 const HELIOS = 'sector_helios_prime';
 const CERES = 'sector_ceres_belt';
@@ -30,7 +30,7 @@ test('a tracked objective in another sector names the route instead of a false l
   assert.equal(objectiveTravelReadout(state, waypoint).distanceWu, null);
   assert.equal(objectiveBearingGlyph(state, waypoint), '');
   assert.equal(objectiveBearingDeg(state, waypoint), null);
-  assert.equal(resolveRadarObjective(state), null, 'foreign coordinates must not point on the local radar');
+  assert.equal(resolveMinimapObjective(state), null, 'foreign coordinates must not point on the local minimap');
   assert.deepEqual(state.nav, navBefore, 'presentation never replaces the selected course');
 
   state.nav.route = { legs: [{ from: CERES, to: HELIOS }], totalHops: 1, totalFuel: 10 };
@@ -47,7 +47,7 @@ test('a tracked objective in another sector names the route instead of a false l
   // world-unit shorthand "11.4k u".
   assert.match(local.line, /11\.4 km/);
   assert.doesNotMatch(local.line, /Plot route|Next jump/);
-  assert.deepEqual(resolveRadarObjective(state).waypointPos, waypoint.pos);
+  assert.deepEqual(resolveMinimapObjective(state).waypointPos, waypoint.pos);
 });
 
 test('an explicitly selected local course owns the display without changing tracked mission', () => {
@@ -62,7 +62,22 @@ test('an explicitly selected local course owns the display without changing trac
   assert.doesNotMatch(destination.line, /Helios Prime|47a/);
   assert.equal(state.ui.trackedMissionId, '47a');
   assert.equal(state.nav.waypoint, waypoint);
-  assert.deepEqual(resolveRadarObjective(state).waypointPos, waypoint.pos);
+  assert.deepEqual(resolveMinimapObjective(state).waypointPos, waypoint.pos);
+});
+
+test('a resolved story waypoint names the local place and an unresolved bearing keeps its sector', () => {
+  const waypoint = { kind: 'story', sectorId: 'sector_tethys_junction', sectorName: 'Tethys Junction',
+    label: 'Scale 4 · weigh the delivered crate', pos: { x: 13008, z: 7212 } };
+  const state = stateFor(waypoint);
+
+  state.world.currentSectorId = waypoint.sectorId;
+
+  const resolved = resolveMinimapObjective(state);
+  assert.match(resolved.label, /^SCALE 4\b/);
+  assert.deepEqual(resolved.waypointPos, waypoint.pos);
+
+  state.nav.waypoint = { ...waypoint, pos: null };
+  assert.equal(resolveMinimapObjective(state).label, 'TETHYS JUNCTION');
 });
 
 test('a resolved story waypoint names the local place and an unresolved bearing keeps its sector', () => {
@@ -82,23 +97,23 @@ test('a resolved story waypoint names the local place and an unresolved bearing 
 
 // SWARM-LEAK-01 — the Adventure goal line ("GOAL · HELIOS STATION · 3.6k u · ETA —") painted
 // over a live Swarm round: a station 3.6k u away that the arena player cannot fly to. Both owners
-// (the HUD marker and the radar's objective key) ask one predicate; Adventure keeps its line.
+// (the HUD marker and the minimap's objective cue) ask one predicate; Adventure keeps its line.
 const swarmState = (waypoint) => ({ ...stateFor(waypoint), run: { kind: 'survival', phase: 'active', ruleset: 'swarm' } });
 
-test('a live Swarm run paints no GOAL marker line and no radar objective cue', () => {
+test('a live Swarm run paints no GOAL marker line and no minimap objective cue', () => {
   const waypoint = { kind: 'local', sectorId: CERES, label: 'Helios Prime', pos: { x: 3600, z: 0 } };
   const travel = { distanceWu: 3600, distanceText: '3.6k u', etaText: 'ETA —', etaS: null, closingSpeed: 0 };
   assert.equal(objectiveMarkerLine(swarmState(waypoint), 'Helios Prime', travel), null,
     'the Swarm round owns the only objective readout; no campaign goal line draws');
-  assert.equal(resolveRadarObjective(swarmState(waypoint)), null,
-    'the dial points at no campaign station inside a Swarm round');
+  assert.equal(resolveMinimapObjective(swarmState(waypoint)), null,
+    'the minimap points at no campaign station inside a Swarm round');
 });
 
-test('Adventure keeps the same goal line and radar cue the Swarm gate removed', () => {
+test('Adventure keeps the same goal line and minimap cue the Swarm gate removed', () => {
   const waypoint = { kind: 'local', sectorId: CERES, label: 'Helios Prime', pos: { x: 3600, z: 0 } };
   const state = stateFor(waypoint);
   const travel = objectiveTravelReadout(state, waypoint);
   assert.match(objectiveMarkerLine(state, 'Helios Prime', travel), /^GOAL · HELIOS PRIME · /);
-  assert.deepEqual(resolveRadarObjective(state).waypointPos, waypoint.pos);
+  assert.deepEqual(resolveMinimapObjective(state).waypointPos, waypoint.pos);
 });
 

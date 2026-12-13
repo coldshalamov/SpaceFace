@@ -1,0 +1,245 @@
+// The flight minimap is the HUD's one scope on every device. These tests mount the real
+// instrument (createFlightMinimap) on a real game state and the real event bus, then drive it
+// the way the game does: the HUD's scope task calls draw(), the combat and sector systems emit
+// on the bus, and a click or a tap lands on the scope.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createBus } from '../src/core/eventBus.js';
+import { createGameState } from '../src/core/gameState.js';
+import { core } from '../src/core/coreSystem.js';
+import { world as worldSystem } from '../src/systems/world.js';
+import { createFlightMinimap } from '../src/ui/chart/chartMinimap.js';
+
+// --- a small DOM: enough element, canvas and document for the instrument ---------------------
+
+function canvasContext() {
+  const gradient = () => ({ addColorStop() {} });
+  const target = {
+    measureText: (text) => ({ width: String(text).length * 6 }),
+    createLinearGradient: gradient,
+    createRadialGradient: gradient,
+    createPattern: () => null,
+    getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+    getLineDash: () => [],
+  };
+  return new Proxy(target, {
+    get(obj, key) { return key in obj ? obj[key] : () => {}; },
+    set(obj, key, value) { obj[key] = value; return true; },
+  });
+}
+
+class FakeElement {
+  constructor(doc, tagName) {
+    this.ownerDocument = doc;
+    this.tagName = String(tagName).toUpperCase();
+    this.nodeType = 1;
+    this.children = [];
+    this.parentNode = null;
+    this.attributes = {};
+    this.dataset = {};
+    this.listeners = {};
+    this.hidden = false;
+    this.style = { setProperty(name, value) { this[name] = value; } };
+    this.className = '';
+    this.rect = { left: 0, top: 0, width: 360, height: 204 };
+    this.width = 300;
+    this.height = 150;
+    this._text = null;
+    const el = this;
+    this.classList = {
+      add(...names) { const set = new Set(el.className.split(/\s+/).filter(Boolean)); for (const n of names) set.add(n); el.className = [...set].join(' '); },
+      remove(...names) { el.className = el.className.split(/\s+/).filter((n) => n && !names.includes(n)).join(' '); },
+      contains(name) { return el.className.split(/\s+/).includes(name); },
+      toggle(name, force) { const on = force ?? !this.contains(name); if (on) this.add(name); else this.remove(name); return on; },
+    };
+  }
+  get firstChild() { return this._text || this.children[0] || null; }
+  get textContent() { return (this._text ? this._text.nodeValue : '') + this.children.map((c) => c.textContent).join(''); }
+  set textContent(value) {
+    this.children.length = 0;
+    this._text = { nodeType: 3, nodeValue: String(value ?? ''), nextSibling: null, get textContent() { return this.nodeValue; } };
+  }
+  appendChild(child) {
+    if (child && child.nodeType === 3) { this._text = child; return child; }
+    child.parentNode = this; this.children.push(child); return child;
+  }
+  append(...kids) { for (const kid of kids) this.appendChild(kid); }
+  removeChild(child) { const i = this.children.indexOf(child); if (i >= 0) this.children.splice(i, 1); child.parentNode = null; return child; }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+  getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name) ? this.attributes[name] : null; }
+  hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attributes, name); }
+  removeAttribute(name) { delete this.attributes[name]; }
+  addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn); }
+  removeEventListener(name, fn) { this.listeners[name] = (this.listeners[name] || []).filter((f) => f !== fn); }
+  dispatch(name, event = {}) { for (const fn of [...(this.listeners[name] || [])]) fn({ preventDefault() {}, stopPropagation() {}, target: this, ...event }); }
+  getBoundingClientRect() { return { ...this.rect, right: this.rect.left + this.rect.width, bottom: this.rect.top + this.rect.height, x: this.rect.left, y: this.rect.top }; }
+  getContext() { return this.tagName === 'CANVAS' ? canvasContext() : null; }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+  querySelectorAll(selector) {
+    const classes = selector.split('.').filter(Boolean);
+    const out = [];
+    const walk = (node) => {
+      for (const child of node.children) {
+        if (classes.every((c) => child.classList.contains(c))) out.push(child);
+        walk(child);
+      }
+    };
+    walk(this);
+    return out;
+  }
+}
+
+function installDom({ touch = false } = {}) {
+  const saved = { document: globalThis.document, window: globalThis.window };
+  const doc = {
+    createElement: (tag) => new FakeElement(doc, tag),
+    createTextNode: (text) => ({ nodeType: 3, nodeValue: String(text), nextSibling: null, get textContent() { return this.nodeValue; } }),
+  };
+  doc.documentElement = new FakeElement(doc, 'html');
+  if (touch) doc.documentElement.setAttribute('data-sf-mobile-flight', '1');
+  doc.body = new FakeElement(doc, 'body');
+  const win = { devicePixelRatio: 1, innerWidth: touch ? 390 : 1920, innerHeight: touch ? 844 : 1080 };
+  doc.defaultView = win;
+  globalThis.document = doc;
+  globalThis.window = win;
+  return () => { globalThis.document = saved.document; globalThis.window = saved.window; };
+}
+
+// --- a real flight: the game state, the core entity index, the world and the bus -------------
+
+function flight() {
+  const state = createGameState(4242);
+  const bus = createBus();
+  const helpers = {};
+  const ctx = { state, bus, helpers, registry: null };
+  core.init(ctx);
+  const world = Object.assign(Object.create(worldSystem), {});
+  world.init(ctx);
+  world.newGame();
+  const player = helpers.spawnEntity({ type: 'ship', team: 1, pos: { x: 120, z: -40 }, radius: 4, mass: 12, hull: 100, hullMax: 100 });
+  state.playerId = player.id;
+  player.isPlayer = true;
+  state.mode = 'flight';
+  state.simTime = 10;
+  state.settings.video = { ...(state.settings.video || {}), motionReduce: true };
+  return { state, bus, helpers, player };
+}
+
+function mount(options) {
+  const restore = installDom(options);
+  const run = flight();
+  const minimap = createFlightMinimap({ state: run.state, bus: run.bus });
+  document.body.appendChild(minimap.el);
+  const dial = minimap.el.querySelector('.sf-radar');
+  const canvas = minimap.el.querySelector('.sf-flight-chart');
+  return { ...run, minimap, dial, canvas, restore };
+}
+
+function rangeOf(canvas) {
+  const match = /range (\d+(?:\.\d+)?) (k?m)/.exec(canvas.getAttribute('aria-label') || '');
+  assert.ok(match, `the scope announces its range: ${canvas.getAttribute('aria-label')}`);
+  return Number(match[1]) * (match[2] === 'km' ? 1000 : 1);
+}
+
+test('a touch phone gets the same minimap: the scope draws, a tap with no ping on it switches range in place', () => {
+  const fx = mount({ touch: true });
+  try {
+    assert.ok(fx.canvas, 'the minimap canvas is mounted inside the scope on a touch phone');
+    assert.equal(fx.canvas.parentNode, fx.dial);
+    fx.canvas.rect = { left: 0, top: 0, width: 96, height: 96 };
+    fx.minimap.draw(true);
+    assert.match(fx.canvas.getAttribute('aria-label'), /^Flight minimap, range /);
+    assert.equal(fx.dial.getAttribute('aria-pressed'), 'false');
+    const tactical = rangeOf(fx.canvas);
+
+    fx.dial.dispatch('click', { clientX: 4, clientY: 4 });
+    assert.equal(fx.dial.getAttribute('aria-pressed'), 'true', 'the tap switches to wide survey range');
+    assert.match(fx.dial.getAttribute('aria-label'), /wide survey range/);
+    assert.ok(rangeOf(fx.canvas) > tactical, 'survey reads farther than tactical');
+    assert.equal(fx.minimap.el.classList.contains('sf-radar-wrap--expanded'), false, 'no second panel opens');
+
+    fx.dial.dispatch('keydown', { key: 'Enter' });
+    assert.equal(fx.dial.getAttribute('aria-pressed'), 'false', 'Enter switches back for keyboard and controller');
+  } finally {
+    fx.minimap.destroy();
+    fx.restore();
+  }
+});
+
+test('a click on an unresolved ping sets its course through the bus; the sector change resets survey', () => {
+  const fx = mount();
+  try {
+    const sectorId = String(fx.state.world.currentSectorId);
+    fx.state.world.scanPings = {
+      ...(fx.state.world.scanPings || {}),
+      [sectorId]: [{ id: 'signal:4242-minimap', pos: { x: fx.player.pos.x + 20, z: fx.player.pos.z }, kind: 'unknown' }],
+    };
+    const courses = [];
+    fx.bus.on('ui:setCourse', (course) => courses.push(course));
+    fx.minimap.draw(true);
+    // The ship sits at the scope's centre; the ping 20 world units away is within a finger of it.
+    fx.dial.dispatch('click', { clientX: 180, clientY: 102 });
+    assert.equal(courses.length, 1, 'the ping under the pointer sets a course');
+    assert.equal(courses[0].targetEntityId, 'signal:4242-minimap');
+    assert.equal(courses[0].label, 'Unresolved contact');
+    assert.equal(fx.dial.getAttribute('aria-pressed'), 'false', 'a course hit does not also switch range');
+
+    fx.dial.dispatch('click', { clientX: 20, clientY: 190 });
+    assert.equal(courses.length, 1, 'an empty click sets no course');
+    assert.equal(fx.dial.getAttribute('aria-pressed'), 'true');
+    fx.bus.emit('swarm:arenaEntered', { sectorId: 'sector_vesta_forge', enterEpoch: 1 });
+    assert.equal(fx.dial.getAttribute('aria-pressed'), 'false', 'a Swarm arena enter resets the departed sector survey');
+    fx.dial.dispatch('click', { clientX: 20, clientY: 190 });
+    fx.bus.emit('sector:enter', { sectorId });
+    assert.equal(fx.dial.getAttribute('aria-pressed'), 'false', 'a sector enter resets it too');
+  } finally {
+    fx.minimap.destroy();
+    fx.restore();
+  }
+});
+
+test('a hostile on the scope is announced with its clock bearing and a fresh stamp', () => {
+  const fx = mount();
+  try {
+    const hostile = fx.helpers.spawnEntity({
+      type: 'ship', team: 3, pos: { x: fx.player.pos.x, z: fx.player.pos.z + 300 }, radius: 6, mass: 10, hull: 50, hullMax: 50,
+      data: { ai: { forcePlayerTarget: true } },
+    });
+    assert.ok(hostile.alive);
+    fx.minimap.draw(true);
+    const label = fx.canvas.getAttribute('aria-label');
+    assert.match(label, /Nearest hostile at (\d+) o'clock, bearing (\d+) degrees\./);
+    // +Z reads up on the scope: a hostile straight ahead in Z sits at twelve o'clock.
+    assert.match(label, /at 12 o'clock, bearing 0 degrees/);
+    assert.equal(fx.canvas.getAttribute('data-bearing-sim'), '10');
+
+    fx.bus.emit('mode:changed', { mode: 'menu' });
+    assert.doesNotMatch(fx.canvas.getAttribute('aria-label'), /Nearest hostile/, 'leaving flight clears the course');
+    assert.equal(fx.canvas.getAttribute('data-bearing-sim'), null);
+  } finally {
+    fx.minimap.destroy();
+    fx.restore();
+  }
+});
+
+test('a hull hit from combat tightens the scope to the fight range; destroy leaves the bus', () => {
+  const fx = mount();
+  try {
+    fx.minimap.draw(true);
+    const calm = rangeOf(fx.canvas);
+    fx.bus.emit('combat:damage', {
+      targetId: fx.state.playerId, hullDamage: 12, attackerPos: { x: fx.player.pos.x + 200, z: fx.player.pos.z },
+    });
+    fx.state.simTime += 0.1;
+    fx.minimap.draw(true);
+    const fight = rangeOf(fx.canvas);
+    assert.ok(fight < calm, `a hull hit reads at the fight range (${fight} < ${calm})`);
+
+    fx.minimap.destroy();
+    assert.doesNotThrow(() => fx.bus.emit('sector:enter', { sectorId: 'x' }), 'a destroyed minimap is off the bus');
+    assert.equal(fx.canvas.getAttribute('aria-label'), 'Flight minimap.');
+  } finally {
+    fx.restore();
+  }
+});

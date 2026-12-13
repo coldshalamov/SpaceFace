@@ -1,48 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  censusRadarContactsStillLayer,
-  createRadarContactsStillCache,
-  RADAR_TRAFFIC_RANGE_FRACTION,
-} from '../src/ui/radar.js';
-import { TACTICAL_MAP_PALETTE, tacticalRadarMetrics } from '../src/ui/map/tacticalMapGrammar.js';
+  censusMinimapContacts,
+  createMinimapCensus,
+  MINIMAP_TRAFFIC_RANGE_FRACTION,
+} from '../src/ui/chart/chartMinimap.js';
+import { TACTICAL_MAP_PALETTE } from '../src/ui/map/tacticalMapGrammar.js';
 
-// Owner 2026-10-03: the radar dial prioritises — infrastructure and hostiles read sector-wide,
+// Owner 2026-10-03: the flight minimap prioritises — infrastructure and hostiles read sector-wide,
 // ordinary small traffic only resolves inside the close band.
 
 const RANGE = 4000;
-const rangeSq = RANGE * RANGE;
-const metrics = tacticalRadarMetrics(false);
-const CLOSE = RANGE * RADAR_TRAFFIC_RANGE_FRACTION;
+const CLOSE = RANGE * MINIMAP_TRAFFIC_RANGE_FRACTION;
 
 function harness(contacts, targetId = null) {
   const player = { id: 1, pos: { x: 0, z: 0 }, team: 0 };
   const state = { playerId: 1, factions: {} };
-  const hostileMarks = [];
-  const infrastructureMarks = [];
-  const neutralMarks = [];
-  const cache = createRadarContactsStillCache();
-  const result = censusRadarContactsStillLayer({
-    contacts,
-    player,
-    playerTeam: 0,
-    state,
-    range: RANGE,
-    rangeSq,
-    metrics,
-    targetId,
-    projectScratch: {
-      x: 0, y: 0, dx: 0, dz: 0, distance: 0, offRange: false, angle: 0, scale: 0, resolved: true,
-    },
-    pushHostileMark: (entity, p, distanceSq) => hostileMarks.push({ entity, distanceSq }),
-    pushInfrastructureMark: (entity, p, gate, distanceSq) => infrastructureMarks.push({ entity, distanceSq }),
-    pushNeutralMark: (entity, p, distanceSq, meta) => neutralMarks.push({ entity, distanceSq, ...meta }),
-    hostileMarks,
-    infrastructureMarks,
-    neutralMarks,
-    cache,
-  });
-  return { result, hostileMarks, infrastructureMarks, neutralMarks };
+  const census = censusMinimapContacts(createMinimapCensus(), { contacts, player, state, range: RANGE, targetId });
+  return {
+    hostileMarks: census.hostile,
+    infrastructureMarks: census.infrastructure,
+    neutralMarks: census.neutral,
+  };
 }
 
 function ship(id, x, extra = {}) {
@@ -58,7 +37,7 @@ function ship(id, x, extra = {}) {
   };
 }
 
-test('ordinary traffic inside the close band draws; beyond it stays off the dial', () => {
+test('ordinary traffic inside the close band draws; beyond it stays off the minimap', () => {
   const near = ship(10, CLOSE * 0.5);
   const far = ship(11, CLOSE * 1.5);
   const { neutralMarks } = harness([near, far]);
@@ -66,8 +45,8 @@ test('ordinary traffic inside the close band draws; beyond it stays off the dial
   assert.ok(!neutralMarks.some((m) => m.entity === far), 'distant traffic hides');
 });
 
-test('band scales with the radar range fraction', () => {
-  assert.equal(RADAR_TRAFFIC_RANGE_FRACTION, 0.5);
+test('band scales with the minimap range fraction', () => {
+  assert.equal(MINIMAP_TRAFFIC_RANGE_FRACTION, 0.5);
 });
 
 test('salient ships ignore the band: mission target, named lane contact, capital, selected target', () => {
@@ -101,7 +80,7 @@ test('hostiles always draw and stations stay on the rim at any distance', () => 
     data: {},
   };
   const { hostileMarks, infrastructureMarks } = harness([farHostile, farStation]);
-  assert.ok(hostileMarks.some((m) => m.entity === farHostile), 'hostile inside radar range always draws');
+  assert.ok(hostileMarks.some((m) => m.entity === farHostile), 'hostile inside minimap range always draws');
   assert.ok(infrastructureMarks.some((m) => m.entity === farStation), 'distant station keeps its rim mark');
 });
 

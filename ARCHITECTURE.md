@@ -896,7 +896,7 @@ HUD (`#hud`) is visible **iff** `screenStack.length === 0 && ui.docked === false
 | `src/ui/screenManager.js` | screen stack, modal/HUD visibility, aggregate `ui:pausing-screen` request and pause/resume pair | `ScreenManager` | timeEffects |
 | `src/ui/input.js` | document keydown router (UI-owned keys, modal routing) | `uiInput` | eventBus, settings(keybinds) |
 | `src/ui/hud.js` | flight HUD (bars, throttle/speed/cargo/credits, weapon pips), 60Hz cheap path | `Hud` | render(worldToScreen) |
-| `src/ui/radar.js` | 180px radar canvas, blips by faction, off-range chevrons | `Radar` | core(queryRadius) |
+| `src/ui/chart/chartMinimap.js` | the flight minimap on every device: contact census, breathing range, course hits, rim hits, accessible bearing; paints over the chart ground | `createFlightMinimap` | core(entityIndex, queryRadius), chart |
 | `src/ui/targetPanel.js` | selected-target panel (hull/shield/dist/closing) | `TargetPanel` | core |
 | `src/ui/alerts.js` | contextual alert queue (dedupe, severity, ttl) | `Alerts` | — |
 | `src/ui/toasts.js` | transient toast stack | `Toasts` | — |

@@ -17,7 +17,6 @@ import {
   pickMapTargetAt,
   resolveGalaxyMapLayout,
 } from '../src/ui/chart/chartScreen.js';
-import { placeRadarObjectiveLabel } from '../src/ui/radar.js';
 import { save } from '../src/save/saveSystem.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -100,17 +99,6 @@ test('map label priority orders objectives over gates, stations and asteroids (t
   assert.ok(mapLabelPriority({ kind: 'objective', objective: true }) > mapLabelPriority({ kind: 'gate' }));
   assert.ok(mapLabelPriority({ kind: 'gate' }) > mapLabelPriority({ kind: 'station' }));
   assert.ok(mapLabelPriority({ kind: 'station' }) > mapLabelPriority({ kind: 'asteroid' }));
-});
-
-test('radar goal plates stay inside supported canvases', () => {
-  for (const size of [180, 260]) {
-    for (const [x, y] of [[6, size / 2], [size - 6, size / 2], [size / 2, 6], [size / 2, size - 6]]) {
-      const plate = placeRadarObjectiveLabel(92, x, y, size, size / 2, size / 2 - 8);
-      assert.ok(plate.x >= 0 && plate.y >= 0);
-      assert.ok(plate.x + plate.width <= size && plate.y + plate.height <= size,
-        `${size}px radar keeps objective label inside its canvas`);
-    }
-  }
 });
 
 test('inspector target persists across scale changes and refreshes', () => {

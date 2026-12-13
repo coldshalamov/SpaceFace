@@ -70,7 +70,7 @@ const storySrc = read('src/systems/story.js');
 const missionsSrc = ['missions', 'missionBoardOps', 'missionObjectiveOps', 'missionSpawningOps', 'missionStoryOps']
   .map((f) => read(`src/systems/${f}.js`)).join('\n');
 const hudSrc = read('src/ui/hud.js');
-const radarSrc = read('src/ui/radar.js');
+const radarSrc = read('src/ui/chart/chartMinimap.js');
 const hudAttentionSrc = read('src/ui/hudAttention.js');
 const tacticalMapGrammarSrc = read('src/ui/map/tacticalMapGrammar.js');
 const commsSrc = read('src/ui/comms.js');
@@ -260,13 +260,11 @@ check('active route has one dominant verb + destination + distance + matching ra
   assert.match(missionsSrc, /const destination = station && station\.name \|\| sector && sector\.name \|\| title/,
     'mission waypoint label must resolve to destination, not the mission title');
   assert.match(missionsSrc, /label: destination/, 'radar waypoint must carry the named destination');
-  // The key plate serves two modes: while a course is set it prints the amber-diamond
-  // objective (glyph + destination + distance); with no course it shows the semantic
-  // contact key that follows the dial's colorblind remap — never both at once.
-  assert.match(radarSrc, /`◆ \$\{label\} · \$\{distance\}`/,
-    'radar key must repeat the same unique glyph/color and current destination');
-  assert.match(radarSrc, /legendOn \? 'none' : ''/, 'objective readout and contact legend must stay mutually exclusive');
-  assert.match(radarSrc, /setObjectiveKeyMode\('objective'\)/, 'a live waypoint must switch the key plate to objective mode');
+  // The flight minimap draws the same amber diamond (in its corner brackets) at the objective, a
+  // rim notch when it is off the scope, and names the destination and distance in words.
+  assert.match(radarSrc, /function drawOnChartObjective/, 'the minimap must draw the amber-diamond objective mark');
+  assert.match(radarSrc, /fillStyle = COLOR_COURSE/, 'the objective mark paints in the one objective colour');
+  assert.match(radarSrc, /`Objective \$\{label\}/, 'the minimap must name the current destination in words');
 });
 
 check('active objective owns attention without suppressing combat/mining targeting', 'SOURCE', () => {
@@ -300,8 +298,8 @@ check('active objective owns attention without suppressing combat/mining targeti
 });
 
 check('objective hierarchy remains legible and quiet for assistive technology', 'SOURCE', () => {
-  assert.match(radarSrc, /drawObjectiveBracket/,
-    'radar must route objectives through the shared objective marker renderer');
+  assert.match(radarSrc, /drawOnChartObjective\(ctx/,
+    'the minimap must route objectives through its one objective marker renderer');
   assert.match(tacticalMapGrammarSrc, /g\.lineWidth = 2\.1/,
     'objective bracket must retain the strongest shared-map stroke');
   assert.match(tacticalMapGrammarSrc, /g\.arc\(0, 0, offRange \? 12 : 14/,

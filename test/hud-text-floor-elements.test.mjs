@@ -36,13 +36,12 @@ test('the marker canvas never draws a word under the HUD text floor', () => {
   assert.doesNotMatch(src, /dataSize \|\| 12\b/);
 });
 
-test('the radar canvases draw no literal word size: one helper sizes every word to the floor at its shown scale', () => {
-  for (const file of ['src/ui/radar.js', 'src/ui/chart/chartMinimap.js']) {
+test('the minimap canvas draws no literal word size: one helper sizes every word to the floor at its shown scale', () => {
+  for (const file of ['src/ui/chart/chartMinimap.js']) {
     const src = read(file);
     assert.doesNotMatch(src, /canvasFont\([^,()]+,\s*\d+(\.\d+)?\s*,/, `${file} has a literal canvas font size`);
     assert.doesNotMatch(src, /\.font\s*=\s*['"`]/, `${file} sets a literal font string`);
   }
-  assert.match(read('src/ui/radar.js'), /hudCanvasTextPx/);
   assert.match(read('src/ui/chart/chartMinimap.js'), /hudCanvasTextPx/);
   // the old private threat-tell size is gone from hud.js; the skin's tier variable is the only size
   assert.doesNotMatch(read('src/ui/hud.js'), /\.sf-tell__(kind|hint) \{[^}]*font-size/);

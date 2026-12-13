@@ -17,7 +17,7 @@ import {
 import {
   mapParityLegendModel,
   resolveMapObjectiveTarget,
-} from '../src/ui/radar.js';
+} from '../src/ui/map/mapParityBridge.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -114,7 +114,7 @@ test('the full chart teaches the exact vocabulary and brackets the actual live o
     assert.match(entry.svg, /<svg/);
   }
 
-  const bridge = read('../src/ui/radar.js');
+  const bridge = read('../src/ui/map/mapParityBridge.js');
   assert.match(bridge, /const rootStates = new WeakMap\(\)/);
   assert.doesNotMatch(bridge, /let installed = false/,
     'one process-global installed bit would strand a remounted chart');
@@ -122,7 +122,7 @@ test('the full chart teaches the exact vocabulary and brackets the actual live o
     'parity must reach the chart marker itself, not stop at a legend');
   assert.match(bridge, /screenModule\._clickTargets/,
     'the overlay must consume the chart authority instead of reimplementing projection');
-  assert.match(bridge, /import\('\.\/galaxyMap\.js'\)/);
+  assert.match(bridge, /import\('\.\.\/galaxyMap\.js'\)/);
   // The bracket follows the chart on the one UI frame clock (uiFrameClock.js), not a private rAF.
   assert.match(bridge, /requestUiFrame\(draw\)/);
   assert.match(bridge, /visibilityOwner\.style\.display === 'none'/,
@@ -160,27 +160,19 @@ test('chart objective resolution scans once and preserves canonical and fallback
   assert.equal(resolveMapObjectiveTarget([]), null);
 });
 
-test('the public radar is a native crisp renderer, not a blurred legacy canvas copy', () => {
-  const radar = read('../src/ui/radar.js');
+test('the flight minimap is the one native crisp scope, not a blurred legacy canvas copy', () => {
+  const radar = read('../src/ui/chart/chartMinimap.js');
 
-  assert.doesNotMatch(radar, /createRadar as createBaseRadar|radarBase\.js/);
-  assert.doesNotMatch(radar, /shadowBlur\s*=/, 'semantic radar must contain no canvas bloom');
+  assert.doesNotMatch(radar, /shadowBlur\s*=/, 'the scope must contain no canvas bloom');
   assert.doesNotMatch(radar, /g\.drawImage\(sourceCanvas/, 'no copied fuzzy compositor layer');
-  assert.match(radar, /drawHostileGlyph/);
+  assert.match(radar, /drawRoleGlyph/);
   assert.match(radar, /drawStationGlyph/);
-  assert.match(radar, /drawGateGlyph/);
-  assert.match(radar, /drawPlayerHull/);
-  assert.match(radar, /drawObjectiveCorridor/);
-  assert.match(radar, /planUnresolvedObjectiveCue/);
   assert.match(radar, /nearbyAsteroidCandidates/);
-  assert.match(radar, /simLeadAim/, 'the radar lead marker reads the sim lead (state.player.aimLead), it solves none of its own');
+  assert.match(radar, /simLeadAim/, 'the lead cross reads the sim lead (state.player.aimLead), it solves none of its own');
   assert.doesNotMatch(radar, /solveLeadSolution|playerProjSpeed/);
-  assert.match(radar, /drawTrail/);
-  assert.match(radar, /MAX_TRAIL_UPDATES/);
   assert.match(radar, /index\.radarContacts/);
   assert.match(radar, /index\.radarAsteroids/);
   assert.match(radar, /prefersReducedMotion\(\)/);
-  assert.match(radar, /The amber diamond marks your objective/);
 
   // Radar text is set through canvasFont(weight, size, role) (src/ui/canvasFonts.js), which also
   // clamps to 12px itself; literal CSS/canvas font strings are still read the old way.
@@ -216,7 +208,7 @@ test('every pushed menu, map, log, and future screen freezes through ScreenManag
 
 test('changed map UI obeys the repository-wide 12px text floor', () => {
   for (const path of [
-    '../src/ui/radar.js',
+    '../src/ui/chart/chartMinimap.js',
     '../src/ui/map/tacticalMapGrammar.js',
   ]) {
     const source = read(path);

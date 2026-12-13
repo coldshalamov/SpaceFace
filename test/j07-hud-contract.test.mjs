@@ -12,80 +12,15 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = (p) => fileURLToPath(new URL('../' + p, import.meta.url));
-const radarSrc = readFileSync(root('src/ui/radar.js'), 'utf8');
+const minimapSrc = readFileSync(root('src/ui/chart/chartMinimap.js'), 'utf8');
 const uiRootSrc = readFileSync(root('src/ui/uiRoot.js'), 'utf8');
 const hudCssSrc = readFileSync(root('src/ui/views/hudStyles.js'), 'utf8');
 const uiCssSrc = readFileSync(root('styles/ui.css'), 'utf8');
-
-const compactSize = Number(/const COMPACT_SIZE\s*=\s*(\d+)/.exec(radarSrc)[1]);
-
-// Strip every @media block so "the default value" means the one that applies at any viewport.
-// Matching on `#hud {` alone finds the narrow-breakpoint override first, because it appears
-// earlier in the file than the base block — which is how the first draft of this test read 132px
-// and reported the base dial as broken.
-function withoutMediaBlocks(css) {
-  let out = '';
-  for (let i = 0; i < css.length;) {
-    const at = css.indexOf('@media', i);
-    if (at < 0) { out += css.slice(i); break; }
-    out += css.slice(i, at);
-    let j = css.indexOf('{', at);
-    if (j < 0) break;
-    let depth = 0;
-    for (; j < css.length; j++) {
-      if (css[j] === '{') depth++;
-      else if (css[j] === '}' && --depth === 0) { j++; break; }
-    }
-    i = j;
-  }
-  return out;
-}
-const hudCssBase = withoutMediaBlocks(hudCssSrc);
 
 test('uiRoot uses the linked HUD stylesheet without importing its authored CSS text', () => {
   assert.match(uiRootSrc, /from '\.\/views\/hudStylesheet\.js'/);
   assert.match(uiRootSrc, /ensureHudStylesheet\(\)/);
   assert.doesNotMatch(uiRootSrc, /from '\.\/views\/hudStyles\.js'/);
-});
-
-test('the default radar dial is exactly the size the canvas is drawn at', () => {
-  // A 180px canvas centred in a 220px CSS circle is invisible to every unit test and obvious on
-  // screen. The BASE declaration (the one outside every @media block) is the pair that has to hold.
-  const base = /--sf-radar-size:\s*(\d+)px/.exec(hudCssBase);
-  assert.ok(base, 'injectHudCss no longer declares a base --sf-radar-size');
-  assert.equal(
-    Number(base[1]), compactSize,
-    `base --sf-radar-size (${base[1]}px) must equal radar.js COMPACT_SIZE (${compactSize}px)`,
-  );
-});
-
-test('every breakpoint that narrows the dial also scales the canvas', () => {
-  // radar.js always draws COMPACT_SIZE px. A breakpoint that shrinks .sf-radar without an
-  // equal-sized `.sf-radar canvas` override clips the drawing against the dial's overflow:hidden —
-  // and nothing else in the build can see that happen. This assertion caught it once already.
-  const dialSizes = [...hudCssSrc.matchAll(/--sf-radar-size:\s*(\d+)px/g)].map((m) => Number(m[1]));
-  const canvasSizes = new Set(
-    [...hudCssSrc.matchAll(/\.sf-radar canvas \{\s*width:\s*(\d+)px\s*!important/g)].map((m) => Number(m[1])),
-  );
-  assert.ok(dialSizes.length >= 2, 'expected a --sf-radar-size per breakpoint');
-  for (const size of dialSizes) {
-    if (size === compactSize) continue;   // natural size needs no override
-    assert.ok(
-      canvasSizes.has(size),
-      `--sf-radar-size:${size}px has no matching ".sf-radar canvas { width:${size}px !important }" — the canvas draws ${compactSize}px and would be clipped`,
-    );
-  }
-});
-
-test('radar ring radius stays inside the radar canvas', () => {
-  // COMPACT_R is hand-written, not derived from COMPACT_SIZE. Raising the size without raising the
-  // radius leaves the ring floating in a dead margin.
-  const size = Number(/const COMPACT_SIZE\s*=\s*(\d+)/.exec(radarSrc)[1]);
-  const r = Number(/const COMPACT_R\s*=\s*(\d+)/.exec(radarSrc)[1]);
-  assert.ok(r < size / 2, `COMPACT_R (${r}) must be under half of COMPACT_SIZE (${size / 2})`);
-  // …and not so far inside that the dial reads as a small circle in a large box. The pre-J07 pair
-  // was 86/90 = 0.955; anything below ~0.9 is a visible dead margin.
-  assert.ok(r / (size / 2) > 0.9, `COMPACT_R (${r}) leaves a dead margin inside COMPACT_SIZE (${size})`);
 });
 
 test('the right dock is one column: no surface hard-codes its own width', () => {
@@ -153,12 +88,6 @@ test('the target card does not duplicate health that the world already draws', (
   assert.match(panel, /elRangeFill\.style\.transform = rangeScale/, 'the range bar is never driven by distance');
 });
 
-test('the swarm threshold has exactly one owner', () => {
-  // SCREENS_A §6.1 caps behaviour at 8 hostiles. If a second surface re-derives that number with a
-  // literal, the roster and the radar can disagree about when a fight is a swarm.
-  assert.match(radarSrc, /export const SWARM_DENSITY_THRESHOLD\s*=\s*8\b/);
-});
-
 test('the contact roster does not wear a leftover instrument title', () => {
   // HUD attention: a title on an instrument means the instrument failed. Collapsed roster is the
   // count line; expanded roster is the rows. A "Local contacts" / "LOCAL CONTACTS" ::before was
@@ -167,11 +96,12 @@ test('the contact roster does not wear a leftover instrument title', () => {
   assert.match(hudCssSrc, /\.sf-overview::before\s*\{[^}]*content\s*:\s*none/);
 });
 
-test('the radar threat pulse is gated in JS, not by a CSS media query', () => {
+test('the minimap pulses are gated in JS, not by a CSS media query', () => {
   // A canvas cannot answer prefers-reduced-motion. Gating it in CSS looks correct and does nothing.
-  assert.match(radarSrc, /import \{ prefersReducedMotion \}/);
-  assert.match(radarSrc, /const reducedMotion = prefersReducedMotion\(\)/);
-  assert.match(radarSrc, /drawThreatRing\([^)]*reducedMotion/);
+  assert.match(minimapSrc, /import \{ prefersReducedMotion \}/);
+  assert.match(minimapSrc, /const reducedMotion = prefersReducedMotion\(\)/);
+  assert.match(minimapSrc, /const pingPhase = reducedMotion \? 0/);
+  assert.match(minimapSrc, /drawHitRimFlash\([^)]*reducedMotion/);
 });
 
 test('every de-boxed surface draws brackets from the one shared recipe', () => {

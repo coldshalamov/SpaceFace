@@ -42,7 +42,7 @@ export function createChartGroundViewport({ model, view }) {
 
 import { resolveCollisionProxyManifest, proxyWorldPrimitives, resolveDockAnchor } from '../../data/collisionProxyManifests.js';
 import { canvasFont } from '../canvasFonts.js';
-import { hudCanvasTextPx, RADAR_NAMES_MIN_BOX_PX } from '../hudSize.js';
+import { flightHudSize, hudCanvasTextPx, RADAR_NAMES_MIN_BOX_PX } from '../hudSize.js';
 import { formatDistance } from '../units.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../../data/enemies.js';
 import { isRockRecord } from '../map/rockFieldRegion.js';
@@ -61,6 +61,25 @@ import {
   sanitizeMapLabel,
   solveMinimapLabelPlacement,
 } from '../map/tacticalMapGrammar.js';
+import { semanticColor, getFlashReduced } from '../accessibility.js';
+import { entityIndexMarked } from '../../core/entityIndexRead.js';
+import { isHostileToPlayer } from '../../systems/scanner.js';
+import { heatZoneInCurrentSector } from '../../systems/heat.js';
+import { resolveWaypointPresentationEntity, resolveWaypointPresentationPosition, resolveObjectiveGatePresentation } from '../navigationWaypoint.js';
+import { objectiveIsOffSector } from '../objectiveSector.js';
+import { isSwarmGlass } from '../swarmGlass.js';
+import { resolveHudAttention } from '../hudAttention.js';
+import { activeFieldSnapshot } from '../../core/fields/fieldReadModel.js';
+import { FURNACE_INTAKE } from '../../data/furnace.js';
+import { SHIPS } from '../../data/ships.js';
+import { prefersReducedMotion } from '../effects/effectRuntime.js';
+import { canNavigateToKnowledge, discoveryKnowledge } from '../sim/discoveryKnowledge.js';
+import { resolveEntitySelection } from '../sim/stableSelection.js';
+import { chartContactRead, radarBoardBlind, nebulaVeilActive, nebulaVeilBand, VEIL_CLEAR, VEIL_GHOST } from '../map/contactVisibility.js';
+import { MAP_FOCUS, openGalaxyMap } from '../mapAuthority.js';
+import { contextUiAllowed } from '../../data/inputContexts.js';
+import { BINDINGS } from '../bindings.js';
+import { lineReachForEntity } from '../line/model.js';
 
 const TAU = Math.PI * 2;
 export const COLOR_WALL_STROKE = 'rgba(196, 236, 248, 0.90)';
@@ -1070,7 +1089,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   };
 
   // A sized HUD enlarges the chart with the CSS scale property, which does not resize the canvas, so at
-  // 1.5 a 1x bitmap was stretched and soft. radar.js passes the HUD's drawn size (hudSize.js
+  // 1.5 a 1x bitmap was stretched and soft. The flight instrument passes the HUD's drawn size (hudSize.js
   // flightHudSize) before each paint; the backing stores, sprites and caches follow it, held to the same
   // 2.5 pixel-ratio ceiling as the screen's own. Only a change rebuilds anything.
   const PIXEL_RATIO_CEIL = Math.max(2.5, Number(baseDpr) || 1);
@@ -1491,6 +1510,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     const rotation = 0;
     const scopeR = Math.min(width, height) * 0.43;
     const scale = scopeR / Math.max(100, range);
+    // The phone's 96 px box draws every mark smaller so a fight still reads as separate ships;
+    // the desktop box (204 px high and up) keeps full size.
+    const markScale = clamp(Math.min(width, height) / 180, 0.62, 1);
     const cx = width * 0.5;
     const cy = height * 0.5;
     const originX = player.pos.x;
@@ -1875,7 +1897,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         : (vel && Math.hypot(vel.x || 0, vel.z || 0) > 1e-3 ? Math.atan2(vel.z, vel.x) : 0);
       drawRoleGlyph(ctx, role, stance, at.x, at.y, worldHeading - Math.PI / 2 + rotation, {
         color,
-        scale: entry.scaleMul,
+        scale: entry.scaleMul * markScale,
         alpha,
         selected,
       });
@@ -1952,7 +1974,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         : (vel && Math.hypot(vel.x || 0, vel.z || 0) > 1e-3 ? Math.atan2(vel.z, vel.x) : 0);
       drawRoleGlyph(ctx, role, 'hostile', at.x, at.y, worldHeading - Math.PI / 2 + rotation, {
         color,
-        scale: entry.scaleMul,
+        scale: entry.scaleMul * markScale,
         alpha,
         selected,
         boss: isBoss,
@@ -1994,7 +2016,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     const pTailPx = pSpeed >= VELOCITY_MIN_SPEED ? clamp(pSpeed * scale * 0.85, 6, 16) : 0;
     const pVelX = pTailPx ? -(pVel.x / pSpeed) * pTailPx : 0;
     const pVelY = pTailPx ? -(pVel.z / pSpeed) * pTailPx : 0;
-    drawPlayerShip(ctx, cx, cy, (Number(player.rot) || 0) - Math.PI / 2 + rotation, pVelX, pVelY, width > 335 ? 1.1 : 0.96);
+    drawPlayerShip(ctx, cx, cy, (Number(player.rot) || 0) - Math.PI / 2 + rotation, pVelX, pVelY, (width > 335 ? 1.1 : 0.96) * markScale);
 
     // 11. Rim pins (sized by how close they are) + Objective bearing notch
     // Off-edge infrastructure pins
@@ -2419,4 +2441,876 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       }
     },
   };
+}
+
+// ---- The flight instrument ---------------------------------------------------------------------
+// The HUD's one minimap, bottom right, on every device: mouse, keyboard, controller and touch. It
+// decides who is on the scope (the contact census), how far it reads (the breathing range), what a
+// click or tap on it does (a ping course, otherwise the tactical/survey toggle), what it tells a
+// screen reader (range, objective, the nearest hostile's bearing) and which hits flash its rim.
+// createChartMinimap above paints it.
+
+/* Ordinary small traffic resolves only inside the close band (half the census range) instead of
+   fogging the scope. Stations and gates read sector-wide at the rim, hostiles always, and salient
+   ships (the selected target, mission targets, named lane contacts, POI anchors, capitals) ignore
+   the band (owner 2026-10-03). */
+export const MINIMAP_TRAFFIC_RANGE_FRACTION = 0.5;
+// The census reads past the shown range: the chamfered frame is wider than its scope circle, and
+// the rim pins need members.
+const CENSUS_RANGE_FACTOR = 2.15;
+// Who is on the scope is decided at most every 200 ms of game time. Positions are read live on every
+// paint, so a reused census never draws a contact where it was.
+const CENSUS_REUSE_S = 0.2;
+// Asteroids: a spatial-hash query when the field is big and the query is cheap, else the full list.
+const ASTEROID_QUERY_RADIUS_PAD = 32;
+const ASTEROID_SPATIAL_MIN = 96;
+const ASTEROID_QUERY_VISIT_RATIO_LIMIT = 0.4;
+const DEFAULT_GUN_RANGE_WU = 650;
+const PING_ARRIVAL_RADIUS = 44;
+
+const CAPITAL_ROLES = new Set(['battlecruiser', 'flagship', 'gunship', 'carrier', 'dreadnought']);
+const CAPITAL_DEFS = new Set(
+  SHIPS
+    .filter((ship) => (ship.tier != null && ship.tier >= 4) || CAPITAL_ROLES.has(ship.role))
+    .map((ship) => ship.id),
+);
+const SHIP_DEF_ROLE = new Map(SHIPS.map((ship) => [ship.id, String(ship.role || '').toLowerCase()]));
+// Unaligned traffic reads its trade: industrial hulls sage, lawful hulls (capitals included)
+// steel-blue, everything else the quiet neutral. Stance wins first; colourblind modes keep stance only.
+const WORKER_ROLES = new Set([
+  'hauler', 'freighter', 'heavy_hauler', 'ore_carrier', 'tug', 'tender',
+  'miner', 'mining', 'mining_barge', 'surveyor',
+]);
+const LAWFUL_ROLES = new Set([
+  'patrol', 'escort', 'courier', 'rescue',
+  'gunship', 'battlecruiser', 'flagship', 'carrier', 'dreadnought',
+]);
+// Ships of these factions read as allies (green) unless their stance is hostile.
+const ALLIED_FACTIONS = new Set([
+  'faction_scn', 'faction_mts', 'faction_dmc', 'faction_reach',
+  'faction_quiet', 'faction_vael', 'faction_free', 'faction_choir',
+]);
+
+function isCapitalContact(entity) {
+  const data = entity && entity.data;
+  if (!data) return false;
+  if (data.defId && CAPITAL_DEFS.has(data.defId)) return true;
+  return CAPITAL_ROLES.has(String(data.trafficRole || data.role || '').toLowerCase());
+}
+
+/* A ship too important to hide behind the traffic close band: the locked target, a mission
+   target, a named lane contact, a POI anchor, or a capital hull. */
+function isSalientShip(entity, targetId) {
+  if (!entity || entity.id === targetId) return true;
+  const data = entity.data;
+  if (!data) return false;
+  if (data.missionTargetSlot != null) return true;
+  if (data.namedLaneContactId) return true;
+  if (data.poiBehavior) return true;
+  return isCapitalContact(entity);
+}
+
+function trafficColor(entity) {
+  const type = entity && entity.type;
+  if (type === 'payload') return TACTICAL_MAP_PALETTE.worker;
+  if (type !== 'ship') return TACTICAL_MAP_PALETTE.neutral;
+  const data = entity.data || {};
+  const role = String(
+    data.trafficRole
+    || data.role
+    || data.presentationRole
+    || (data.defId && SHIP_DEF_ROLE.get(data.defId))
+    || (data.ai && data.ai.encounterRole)
+    || '',
+  ).toLowerCase();
+  if (WORKER_ROLES.has(role)) return TACTICAL_MAP_PALETTE.worker;
+  if (LAWFUL_ROLES.has(role)) return TACTICAL_MAP_PALETTE.lawful;
+  return TACTICAL_MAP_PALETTE.neutral;
+}
+
+function contactStance(entity, hostile) {
+  if (hostile) return 'hostile';
+  if (entity && entity.factionId && ALLIED_FACTIONS.has(entity.factionId)) return 'friendly';
+  return 'neutral';
+}
+
+function contactColor(entity, stance, colorblindMode) {
+  if (colorblindMode && colorblindMode !== 'none') return semanticColor(stance, colorblindMode);
+  if (stance === 'hostile') return TACTICAL_MAP_PALETTE.hostile;
+  if (stance === 'friendly') return TACTICAL_MAP_PALETTE.friendly;
+  return trafficColor(entity);
+}
+
+/** Live weapon or mining-beam range in world units for the minimap gun ring. */
+export function gunRangeForEntity(entity) {
+  const data = entity && entity.data;
+  let maxRange = 0;
+  const weapons = data && data.weapons;
+  if (Array.isArray(weapons)) {
+    for (let i = 0; i < weapons.length; i += 1) {
+      const r = weapons[i] && Number(weapons[i].range ?? weapons[i].maxRange ?? weapons[i].fireRange);
+      if (Number.isFinite(r) && r > maxRange) maxRange = r;
+    }
+  }
+  const miningRange = data && data.miningBeam && Number(data.miningBeam.range);
+  if (Number.isFinite(miningRange) && miningRange > maxRange) maxRange = miningRange;
+  if (maxRange > 0) return maxRange;
+  return Array.isArray(weapons) && weapons.length > 0 ? DEFAULT_GUN_RANGE_WU : 0;
+}
+
+/**
+ * Breathing minimap sensor range: tightens for a fight and eases wider with ship speed;
+ * `expanded` toggles between tight tactical and wide survey coverage in both modes.
+ */
+export function resolveMinimapTargetRange(state, {
+  attention = 'calm',
+  expanded = false,
+  speed = 0,
+  maxSpeed = 180,
+  gunRange = 0,
+} = {}) {
+  const sensorRange = state?.ui?.radarRange;
+  const shipRange = Number.isFinite(sensorRange) && sensorRange > 0 ? sensorRange : 4000;
+  const speedRatio = Math.max(0, Math.min(1, (Number(speed) || 0) / Math.max(80, Number(maxSpeed) || 180)));
+  // A fight is read at the ship's own gun range: the gun ring sits near the scope's edge, so the
+  // cast spreads across the instrument instead of clumping on the ship, and a Reach enemy beyond
+  // the guns still shows in the frame's wide flanks or pins to the rim.
+  const gun = Number(gunRange) > 0 ? Number(gunRange) : DEFAULT_GUN_RANGE_WU;
+  const fightRange = Math.max(340, Math.min(760, gun * 1.06));
+  if (isSwarmGlass(state)) {
+    if (expanded) return Math.round(Math.min(shipRange, 1120 + speedRatio * 240));
+    return Math.round(Math.min(shipRange, fightRange + speedRatio * 120));
+  }
+  if (expanded) {
+    return Math.round(Math.min(Math.max(shipRange, 2800) * 1.5, 6000));
+  }
+  if (attention === 'fight') {
+    return Math.round(Math.min(shipRange, fightRange + speedRatio * 160));
+  }
+  const calmFloor = Math.min(shipRange, 1450);
+  const calmCeil = Math.min(shipRange, 3400);
+  return Math.round(calmFloor + speedRatio * Math.max(0, calmCeil - calmFloor));
+}
+
+function waypointLabel(waypoint, hasLocalPosition) {
+  const placeLabel = waypoint?.label || waypoint?.mapLabel;
+  const sectorLabel = waypoint?.sectorName;
+  const raw = (hasLocalPosition ? placeLabel || sectorLabel : sectorLabel || placeLabel) || 'OBJECTIVE';
+  // Producers append a distance with a unit ("Beacon 419 u"). Require the unit in the strip: an
+  // optional group also swallowed a bare " 419" and glued the neighbours ("Beaconu").
+  const cleaned = String(raw || '').replace(/\s+\d+(?:\.\d+)?\s*(?:wu|u)\b/gi, '').trim();
+  return sanitizeMapLabel(cleaned || 'OBJECTIVE', 20);
+}
+
+/**
+ * The objective the minimap points at: `{ cueOwner, waypointPos, label }` or null. `sensors`
+ * (chartContactRead) keeps a ship objective the sensors cannot see at its last fix.
+ */
+export function resolveMinimapObjective(state, sensors = null) {
+  // A live Swarm round has no campaign objective to point at: the arena's round readout is the
+  // only goal, and a leftover Adventure waypoint is a station the player cannot dock at from here.
+  // Explicit Swarm-native objectives (`swarmObjective: true`, e.g. extraction / crate / boss fix)
+  // still resolve cleanly on the minimap.
+  const waypoint = state && state.nav && state.nav.waypoint;
+  if (isSwarmGlass(state) && !(waypoint && waypoint.swarmObjective === true)) return null;
+  // A foreign-sector coordinate is not a physical target on this local scope.
+  if (objectiveIsOffSector(state, waypoint)) return null;
+  let waypointPos = resolveWaypointPresentationPosition(state, waypoint);
+  if (sensors && waypoint) {
+    const entity = waypoint.stable ? resolveEntitySelection(state, waypoint.stable)
+      : resolveWaypointPresentationEntity(state, waypoint);
+    if ((entity?.type === 'ship' || entity?.type === 'drone') && !sensors.sees(entity)) {
+      waypointPos = waypoint.pos;
+    }
+  }
+  let cueOwner = waypoint;
+  if (!waypointPos) {
+    const gateFix = resolveObjectiveGatePresentation(state);
+    if (gateFix) {
+      cueOwner = { label: gateFix.label, kind: 'gate-fallback' };
+      waypointPos = gateFix.pos;
+    }
+  }
+  return cueOwner ? { cueOwner, waypointPos, label: waypointLabel(cueOwner, !!waypointPos) } : null;
+}
+
+/** Unresolved scanner pings in the current sector, as named courses. No exact wreck position. */
+export function minimapPingCourses(state) {
+  const sectorId = state && state.world && state.world.currentSectorId != null
+    ? String(state.world.currentSectorId)
+    : null;
+  const courses = [];
+  for (const entry of discoveryKnowledge(state).entries) {
+    if (!entry || entry.tier !== 'ping' || entry.source !== 'ping' || !entry.pos) continue;
+    if (canNavigateToKnowledge(entry)) continue;
+    if (sectorId && entry.sectorId !== sectorId) continue;
+    const prefix = `ping:${entry.sectorId}:`;
+    const pingId = entry.id.startsWith(prefix) ? entry.id.slice(prefix.length) : entry.id;
+    courses.push({
+      type: 'ping',
+      pos: { x: entry.pos.x, z: entry.pos.z },
+      label: entry.label || 'Unresolved contact',
+      reason: entry.label || 'Unresolved contact',
+      waypointKind: 'local',
+      arrivalRadius: PING_ARRIVAL_RADIUS,
+      autopilot: true,
+      targetEntityId: pingId,
+    });
+  }
+  return courses;
+}
+
+/**
+ * Clock bearing of the nearest hostile mark this paint actually drew. Marks are scope pixels;
+ * `center` is the ship's pixel on the same axes (0 when the marks are offsets from it).
+ */
+export function hostileCourseText(marks, center, offRangeMarker = null, drawnLimit = marks.length) {
+  let nearest = null; let distanceSq = Infinity;
+  const consider = (mark) => {
+    if (!mark || !Number.isFinite(mark.x) || !Number.isFinite(mark.y)) return;
+    const d = (mark.x - center) ** 2 + (mark.y - center) ** 2;
+    if (d >= 0.25 && d < distanceSq) { nearest = mark; distanceSq = d; }
+  };
+  for (let i = 0; i < Math.min(marks.length, drawnLimit); i++) consider(marks[i]);
+  consider(offRangeMarker);
+  if (!nearest) return '';
+  const degrees = Math.round((Math.atan2(nearest.x - center, center - nearest.y) * 180 / Math.PI + 360) % 360) % 360;
+  const clock = Math.round(degrees / 30) % 12 || 12;
+  return `Nearest hostile at ${clock} o'clock, bearing ${degrees} degrees.`;
+}
+
+/** The accessible copy follows the drawn instrument; menu and empty paints clear their old course. */
+export function publishHostileCourse(canvas, { baseLabel, courseText = '', mode, simTime }) {
+  const live = mode === 'flight' && courseText && Number.isFinite(simTime);
+  const label = live ? `${baseLabel} ${courseText}` : baseLabel;
+  if (canvas.getAttribute('aria-label') !== label) canvas.setAttribute('aria-label', label);
+  // The stamp is the actor's freshness check (0.5 s tolerance): a raw per-frame simTime write
+  // invalidated this subtree every frame. 0.1 s floor-quantized stays below simTime and cuts
+  // ~6/7 of the attribute churn; the label itself still turns on a real bearing change.
+  const stamp = live ? String(Math.floor(simTime * 10) / 10) : null;
+  const cur = canvas.getAttribute('data-bearing-sim');
+  if (stamp == null) { if (cur != null) canvas.removeAttribute('data-bearing-sim'); }
+  else if (cur !== stamp) canvas.setAttribute('data-bearing-sim', stamp);
+}
+
+/** The census's retained lists. Marks are pooled: `{ entity, distanceSq, gate, selected }`. */
+export function createMinimapCensus() {
+  return {
+    hostile: [],
+    infrastructure: [],
+    neutral: [],
+    ghosts: [],
+    offRangeHostiles: [],
+    mines: [],
+    roomWalls: [],
+    pool: [],
+    used: 0,
+  };
+}
+
+function censusMark(census, entity, distanceSq, gate = false, selected = false) {
+  let mark = census.pool[census.used];
+  if (!mark) {
+    mark = { entity: null, distanceSq: 0, gate: false, selected: false };
+    census.pool[census.used] = mark;
+  }
+  census.used += 1;
+  mark.entity = entity;
+  mark.distanceSq = distanceSq;
+  mark.gate = gate;
+  mark.selected = selected;
+  return mark;
+}
+
+/**
+ * Who is on the scope, in one walk of the contacts: hostiles (always), stations and gates
+ * (sector-wide; past `range` they are rim pins), nearby traffic and salvage (ordinary traffic only in
+ * the close band), nebula ghosts, hostile ships past the range (rim pins), mines and arena walls.
+ * A dead or jammed sensor bank keeps only the chart (stations, gates, walls). Inside a nebula far
+ * contacts ghost and farther ones vanish; the locked target stays a ghost while in range.
+ */
+export function censusMinimapContacts(census, {
+  contacts, player, state, range, targetId = null, hostileOf = null, veil = false,
+}) {
+  const { hostile, infrastructure, neutral, ghosts, offRangeHostiles, mines, roomWalls } = census;
+  hostile.length = 0;
+  infrastructure.length = 0;
+  neutral.length = 0;
+  ghosts.length = 0;
+  offRangeHostiles.length = 0;
+  mines.length = 0;
+  roomWalls.length = 0;
+  census.used = 0;
+  if (!player || !player.pos || !Array.isArray(contacts)) return census;
+  const playerX = player.pos.x;
+  const playerZ = player.pos.z;
+  const rangeSq = range * range;
+  const trafficRangeSq = rangeSq * MINIMAP_TRAFFIC_RANGE_FRACTION * MINIMAP_TRAFFIC_RANGE_FRACTION;
+  const blind = radarBoardBlind(state, player);
+  // A live Swarm round shows its room, gate flares and circuit marks, never the sector's own berths.
+  const crucible = state?.run?.kind === 'survival' && state.run.phase !== 'inactive';
+  for (let i = 0; i < contacts.length; i += 1) {
+    const entity = contacts[i];
+    if (!entity || !entity.pos || !entity.alive || entity === player) continue;
+    const type = entity.type;
+    const data = entity.data;
+    const station = type === 'station';
+    if (type === 'mine' && !blind) mines.push(entity);
+    if (station && data && data.roomOwner) roomWalls.push(entity);
+    if (crucible && (station || type === 'beacon')
+      && !(data && (data.roomOwner || data.swarmGateFlare || data.circuitCore || data.circuitMark))) continue;
+    // A dead bank drops everything the scope sensed. A berth is on the chart.
+    if (blind && !station) continue;
+    const dx = entity.pos.x - playerX;
+    const dz = entity.pos.z - playerZ;
+    const distanceSq = dx * dx + dz * dz;
+    const sensedHostile = !blind && (hostileOf ? hostileOf(entity) : isHostileToPlayer(entity, player.team, state));
+    const ship = type === 'ship' || type === 'drone';
+    const gate = station && !!(data && data.isGate);
+
+    if (veil && !station) {
+      const band = nebulaVeilBand(distanceSq, rangeSq);
+      if (band !== VEIL_CLEAR) {
+        // Only a contact the scope would draw may leave a ghost: the veil never reveals the traffic
+        // the close band already hides.
+        const hiddenTraffic = !sensedHostile && ship && !isSalientShip(entity, targetId) && distanceSq > trafficRangeSq;
+        // The locked target is never erased: beyond the hide band it stays a ghost while in range.
+        const lockedGhost = entity.id === targetId && distanceSq <= rangeSq;
+        if ((band === VEIL_GHOST || lockedGhost) && !hiddenTraffic) ghosts.push(censusMark(census, entity, distanceSq));
+        continue;
+      }
+    }
+
+    if (distanceSq > rangeSq) {
+      if (sensedHostile && ship) offRangeHostiles.push(entity);
+      if (station) infrastructure.push(censusMark(census, entity, distanceSq, gate));
+      continue;
+    }
+    if (!sensedHostile && !station && ship && !isSalientShip(entity, targetId) && distanceSq > trafficRangeSq) continue;
+    if (sensedHostile) hostile.push(censusMark(census, entity, distanceSq));
+    else if (station) infrastructure.push(censusMark(census, entity, distanceSq, gate));
+    else neutral.push(censusMark(census, entity, distanceSq, false, entity.id === targetId));
+  }
+  return census;
+}
+
+// The sim publishes one gun lead each flight tick (state.player.aimLead, an offset from the locked
+// target; combat/aimPoint.js). The minimap's lead cross reads it and solves none of its own; null
+// when the lead is invalid or belongs to another lock.
+const leadAimScratch = { x: 0, z: 0 };
+function simLeadAim(state, tgt) {
+  const rec = state.player && state.player.aimLead;
+  if (!rec || rec.valid !== true || !tgt || !tgt.pos || rec.targetId !== tgt.id || state.player.targetId !== tgt.id) return null;
+  leadAimScratch.x = tgt.pos.x + rec.dx;
+  leadAimScratch.z = tgt.pos.z + rec.dz;
+  return leadAimScratch;
+}
+
+const TACTICAL_LABEL = 'Flight minimap, tactical range. Activate to switch to wide survey range.';
+const SURVEY_LABEL = 'Flight minimap, wide survey range. Activate to switch to tactical range.';
+
+/**
+ * Mount the flight minimap. Returns `{ el, draw(force), invalidate(), destroy() }`; the HUD calls
+ * draw on its scope rate and the instrument halves a calm scope's paint rate itself.
+ */
+export function createFlightMinimap(ctx) {
+  const { state, bus } = ctx;
+  // The DOM classes are the HUD skin's: the dock, the frame (.sf-radar) and the canvases are styled
+  // by visorHudSkin.js on desktop and mobileFlightLayouts.js on a touch phone; .sf-kit-radar takes
+  // the instrument into the time-stop dim with the flight cluster (hudStyles.js).
+  const wrap = document.createElement('div');
+  wrap.className = 'sf-radar-wrap sf-radar-wrap--chart sf-kit-radar';
+  const dial = document.createElement('div');
+  dial.className = 'sf-radar';
+  dial.style.position = 'relative';
+  // The scope is a control (click or tap: set a ping course or switch range), so it takes the full
+  // interaction contract: keyboard reach, pressed state and an announced label.
+  dial.setAttribute('role', 'button');
+  dial.setAttribute('tabindex', '0');
+  dial.setAttribute('aria-pressed', 'false');
+  dial.setAttribute('aria-label', TACTICAL_LABEL);
+  wrap.appendChild(dial);
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const minimap = createChartMinimap(document, dpr, () => draw(true));
+  if (!minimap) return { el: wrap, draw() {}, invalidate() {}, destroy() {} };
+  dial.append(minimap.plate, minimap.canvas);
+
+  // The objective in words for a screen reader (the skin clips it off screen): the scope shows the
+  // same thing as its amber marker and rim notch.
+  const objectiveKey = document.createElement('div');
+  objectiveKey.className = 'sf-radar-objective-key mono';
+  objectiveKey.setAttribute('role', 'status');
+  objectiveKey.style.display = 'none';
+  wrap.appendChild(objectiveKey);
+
+  const footer = document.createElement('div');
+  footer.className = 'sf-flight-chart__footer';
+  const chartButton = document.createElement('button');
+  chartButton.type = 'button';
+  chartButton.className = 'sf-flight-chart__open';
+  const chartKey = document.createElement('kbd');
+  chartKey.textContent = BINDINGS.localmap.label;
+  chartButton.append(chartKey, document.createTextNode(' · Chart'));
+  chartButton.setAttribute('aria-label', `Open sector chart (${BINDINGS.localmap.label})`);
+  const onChartClick = () => {
+    if (contextUiAllowed(state, 'localmap')) openGalaxyMap(ctx, { focus: MAP_FOCUS.LOCAL, source: 'hud' });
+  };
+  chartButton.addEventListener('click', onChartClick);
+  const rangeButton = document.createElement('button');
+  rangeButton.type = 'button';
+  rangeButton.className = 'sf-flight-chart__range';
+  rangeButton.setAttribute('aria-pressed', 'false');
+  rangeButton.setAttribute('aria-label', 'Toggle minimap sensor range between tactical and survey');
+  rangeButton.textContent = 'Survey';
+  const onRangeClick = () => setSurvey(!survey);
+  rangeButton.addEventListener('click', onRangeClick);
+  footer.append(chartButton, rangeButton);
+  wrap.appendChild(footer);
+
+  let survey = false;
+  let footerHidden = false;
+
+  function syncFooter() {
+    // A Swarm run reads its arena from the round readout; the chart keys belong to Adventure.
+    const hidden = isSwarmGlass(state);
+    if (hidden !== footerHidden) {
+      footerHidden = hidden;
+      footer.hidden = hidden;
+    }
+  }
+  function syncRangeButton() {
+    const label = survey ? 'Tactical' : 'Survey';
+    if (rangeButton.textContent !== label) rangeButton.textContent = label;
+    const pressed = survey ? 'true' : 'false';
+    if (rangeButton.getAttribute('aria-pressed') !== pressed) rangeButton.setAttribute('aria-pressed', pressed);
+    if (dial.getAttribute('aria-pressed') !== pressed) dial.setAttribute('aria-pressed', pressed);
+    const dialLabel = survey ? SURVEY_LABEL : TACTICAL_LABEL;
+    if (dial.getAttribute('aria-label') !== dialLabel) dial.setAttribute('aria-label', dialLabel);
+  }
+  function setSurvey(value) {
+    survey = !!value;
+    syncRangeButton();
+    draw(true);
+  }
+
+  const livePlayer = () => (state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId)
+    : null);
+
+  // Click, tap or controller confirm on the scope: a ping under the pointer sets its course;
+  // anywhere else switches between tactical and survey range.
+  const onDialClick = (ev) => {
+    const player = livePlayer();
+    const hit = player && !radarBoardBlind(state, player) && minimap.findCourse(ev);
+    const course = hit && minimapPingCourses(state).find((candidate) => candidate.targetEntityId === hit.targetEntityId);
+    if (course && bus && contextUiAllowed(state, 'localmap')) {
+      bus.emit('ui:setCourse', course);
+      bus.emit('toast', { text: 'Autopilot set: ' + course.label, kind: 'info', ttl: 3 });
+      return;
+    }
+    setSurvey(!survey);
+  };
+  const onDialKeydown = (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'Spacebar') return;
+    ev.preventDefault();
+    setSurvey(!survey);
+  };
+  dial.addEventListener('click', onDialClick);
+  dial.addEventListener('keydown', onDialKeydown);
+
+  let contactList = [];
+  let asteroidList = [];
+  let contactsDirty = true;
+  let cachedEntityList = null;
+  let cachedLength = -1;
+  let cachedPlayerId = null;
+  let mergedAsteroids = null;
+  let cachedFieldVersion = -1;
+  let cachedLiveAsteroids = null;
+  let cachedLiveLen = -1;
+  const asteroidQueryScratch = [];
+  const census = createMinimapCensus();
+  const staticHazardScratch = [];
+  // One stance verdict per contact per paint: the census and the painter's colour and stance reads
+  // ask for the same entities. The memo is cleared each paint, so stance stays live.
+  const stanceMemo = new Map();
+  let stancePlayerTeam = null;
+  function hostileOf(entity) {
+    let verdict = stanceMemo.get(entity);
+    if (verdict === undefined) {
+      verdict = isHostileToPlayer(entity, stancePlayerTeam, state);
+      stanceMemo.set(entity, verdict);
+    }
+    return verdict;
+  }
+  let colorblindMode = 'none';
+  const stanceOf = (entity) => contactStance(entity, hostileOf(entity));
+  const colorOf = (entity) => contactColor(entity, stanceOf(entity), colorblindMode);
+  let lastPlayerHullHitAt = -Infinity;
+  let displayRange = null;
+  let lastRangeStepSimS = null;
+  let lastHostiles = 0;
+  let castAnnounce = null;
+  let lastCensusSimS = null;
+  let lastCensusTarget = null;
+  let lastCensusBucket = 0;
+  let quietTick = 0;
+  const unsubscribers = [];
+
+  function markContactsDirty() {
+    contactsDirty = true;
+    lastCensusSimS = null;
+  }
+
+  function recordPlayerDamageHit(payload) {
+    const player = livePlayer();
+    if (!payload || !player || !player.pos) return;
+    const hullHit = (Number(payload.hullDamage) > 0)
+      || (Number(payload.hullDelta) < 0)
+      || payload.hullHit === true
+      || payload.dominantLayer === 'hull'
+      || payload.kind === 'hull'
+      || (!payload.shieldHit && Number(payload.damage) > 0);
+    if (hullHit && Number.isFinite(state.simTime)) lastPlayerHullHitAt = state.simTime;
+    const attacker = payload.attackerId != null && state.entities?.get ? state.entities.get(payload.attackerId) : null;
+    const sourcePos = payload.attackerPos || payload.sourcePos || payload.hitPoint || payload.pos || attacker?.pos;
+    if (!sourcePos || !Number.isFinite(sourcePos.x) || !Number.isFinite(sourcePos.z)) return;
+    // The scope's projection: world +X reads left and +Z reads up.
+    const dxScreen = -(sourcePos.x - player.pos.x);
+    const dyScreen = -(sourcePos.z - player.pos.z);
+    if (Math.hypot(dxScreen, dyScreen) < 1e-3) return;
+    minimap.recordHit({
+      angle: Math.atan2(dyScreen, dxScreen),
+      atMs: (Number.isFinite(state.simTime) ? state.simTime : 0) * 1000,
+      strength: hullHit ? 1.0 : 0.62,
+      layer: hullHit ? 'hull' : 'shield',
+    });
+  }
+
+  function onSectorEnter() {
+    clearHostileCourse();
+    displayRange = null;
+    lastRangeStepSimS = null;
+    minimap.resetSector();
+    if (survey) setSurvey(false);
+    markContactsDirty();
+  }
+
+  if (bus && typeof bus.on === 'function') {
+    for (const [event, handler] of [
+      // Contact bookkeeping is aggregate: the dirty flag re-scans the live map, so the coalesced
+      // batch covers a materialization burst in one dispatch.
+      ['entity:spawnedBatch', markContactsDirty],
+      ['entity:destroyed', markContactsDirty],
+      ['game:started', markContactsDirty],
+      ['save:loaded', markContactsDirty],
+      ['sector:enter', onSectorEnter],
+      // Swarm arenas announce their own enter; range, hits and survey belong to the departed
+      // sector and reset exactly like an ordinary sector enter.
+      ['swarm:arenaEntered', onSectorEnter],
+      ['mode:changed', ({ mode } = {}) => { if (mode !== 'flight') clearHostileCourse(); }],
+      ['combat:damage', (p) => { if (p && p.targetId === state.playerId) recordPlayerDamageHit(p); }],
+      // A composed round names its cast before contact: the minimap shows the arriving jobs.
+      ['encounter:castAnnounced', (p) => {
+        const jobs = p && Array.isArray(p.jobs) ? p.jobs.filter((j) => typeof j === 'string') : [];
+        if (!jobs.length) return;
+        castAnnounce = { jobs: jobs.slice(0, 6), atS: Number.isFinite(state.simTime) ? state.simTime : 0 };
+      }],
+      ['physics:impact', (p) => {
+        if (!p || (p.aId !== state.playerId && p.bId !== state.playerId)) return;
+        if (!(Number(p.damage) > 0 || Number(p.hullDamage) > 0 || Number(p.impulse) > 120)) return;
+        const otherId = p.aId === state.playerId ? p.bId : p.aId;
+        const other = state.entities?.get ? state.entities.get(otherId) : null;
+        recordPlayerDamageHit({ hullHit: true, sourcePos: other?.pos || p.pos, hullDamage: p.hullDamage || p.damage || 1 });
+      }],
+    ]) {
+      const off = bus.on(event, handler);
+      if (typeof off === 'function') unsubscribers.push(off);
+    }
+  }
+
+  // The core entity index keeps the contact and asteroid buckets; without it the instrument walks
+  // the entity list once per membership change.
+  function indexedContacts() {
+    const index = state.entityIndex;
+    if (!entityIndexMarked(index)) return null;
+    if (!Array.isArray(index.radarContacts) || !Array.isArray(index.radarAsteroids)) return null;
+    return index;
+  }
+
+  function refreshContacts(player) {
+    const list = state.entityList;
+    if (!Array.isArray(list)) return;
+    if (!contactsDirty && cachedEntityList === list && cachedLength === list.length
+      && cachedPlayerId === state.playerId) return;
+    contactList = [];
+    asteroidList = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const entity = list[i];
+      if (!entity || entity === player || entity.type === 'projectile' || entity.type === 'fx') continue;
+      if (entity.type === 'asteroid') asteroidList.push(entity);
+      else contactList.push(entity);
+    }
+    cachedEntityList = list;
+    cachedLength = list.length;
+    cachedPlayerId = state.playerId;
+    contactsDirty = false;
+  }
+
+  function contactsFor(player) {
+    const index = indexedContacts();
+    if (index) return index.radarContacts;
+    refreshContacts(player);
+    return contactList;
+  }
+
+  function asteroidsFor(player) {
+    const index = indexedContacts();
+    const live = index ? index.radarAsteroids : (refreshContacts(player), asteroidList);
+    const field = state.world && state.world.asteroidField;
+    const rocks = field && Array.isArray(field.rocks) ? field.rocks : null;
+    if (!rocks || rocks.length === 0) return live;
+    if (mergedAsteroids && cachedFieldVersion === field.version
+      && cachedLiveAsteroids === live && cachedLiveLen === live.length) return mergedAsteroids;
+    mergedAsteroids = live.slice();
+    for (let i = 0; i < rocks.length; i++) {
+      const rec = rocks[i];
+      if (!rec || rec.alive === false || rec.liveEntityId != null) continue;
+      mergedAsteroids.push(rec);
+    }
+    cachedFieldVersion = field.version;
+    cachedLiveAsteroids = live;
+    cachedLiveLen = live.length;
+    return mergedAsteroids;
+  }
+
+  function nearbyAsteroidCandidates(playerX, playerZ, range, asteroidCount) {
+    const hash = state.spatialHash;
+    if (!hash || typeof hash.queryRadius !== 'function') return null;
+    if (!hash.diagnostics || !(hash.diagnostics.activeBuckets > 0)) return null;
+    if (asteroidCount < ASTEROID_SPATIAL_MIN) return null;
+    const queryRadius = range + ASTEROID_QUERY_RADIUS_PAD;
+    const cell = Math.max(1, hash.cell || 64);
+    const x0 = Math.floor((playerX - queryRadius) / cell);
+    const x1 = Math.floor((playerX + queryRadius) / cell);
+    const z0 = Math.floor((playerZ - queryRadius) / cell);
+    const z1 = Math.floor((playerZ + queryRadius) / cell);
+    const rectangularVisits = (x1 - x0 + 1) * (z1 - z0 + 1);
+    const activeBuckets = hash.diagnostics.activeBuckets
+      || (hash._activeBuckets && hash._activeBuckets.length)
+      || 0;
+    const estimatedVisits = rectangularVisits > activeBuckets * 3 ? activeBuckets : rectangularVisits;
+    if (estimatedVisits > asteroidCount * ASTEROID_QUERY_VISIT_RATIO_LIMIT) return null;
+    asteroidQueryScratch.length = 0;
+    hash.queryRadius(playerX, playerZ, queryRadius, asteroidQueryScratch, { countDiagnostics: false });
+    return asteroidQueryScratch;
+  }
+
+  let objectiveKeyText = '';
+  function updateObjectiveKey(label, distance) {
+    const text = label ? `Objective ${label}${Number.isFinite(distance) ? `, ${formatMinimapDistance(distance)}` : ''}.` : '';
+    if (text === objectiveKeyText) return;
+    objectiveKeyText = text;
+    // The reading changes in place on its one text node: a screen reader hears an update, not a
+    // removed and re-added node, and the HUD skips a child-list change.
+    const node = objectiveKey.firstChild;
+    if (node && node.nodeType === 3 && !node.nextSibling) node.nodeValue = text;
+    else objectiveKey.textContent = text;
+    objectiveKey.style.display = text ? '' : 'none';
+  }
+
+  function draw(force = false) {
+    stanceMemo.clear();
+    if (state.mode !== 'flight') clearHostileCourse();
+    syncFooter();
+    const nowMs = (Number.isFinite(state.simTime) ? state.simTime : 0) * 1000;
+    const reducedMotion = prefersReducedMotion()
+      || !!(state.settings && state.settings.video && state.settings.video.motionReduce)
+      || !!document.documentElement?.classList?.contains('sf-reduce-motion');
+    // The scope paints at the HUD's scope rate only while something hostile is on it or a hit is
+    // flashing; a calm scope paints every other tick. An explicit redraw (resize, range switch)
+    // always paints.
+    const hitFresh = Number.isFinite(state.simTime) && state.simTime - lastPlayerHullHitAt < 0.7;
+    quietTick = (lastHostiles > 0 || hitFresh) ? 0 : quietTick + 1;
+    if (!force && quietTick % 2 === 1) return;
+
+    const player = livePlayer();
+    if (!player || !player.pos) {
+      clearHostileCourse();
+      updateObjectiveKey(null, null);
+      return;
+    }
+    const playerX = player.pos.x;
+    const playerZ = player.pos.z;
+    const targetId = state.player && state.player.targetId;
+    stancePlayerTeam = player.team;
+    colorblindMode = (state.settings && state.settings.accessibility && state.settings.accessibility.colorblindMode) || 'none';
+
+    // The breathing range eases toward its target (fight, speed, survey) on game time.
+    const gunRange = gunRangeForEntity(player);
+    const targetRange = resolveMinimapTargetRange(state, {
+      attention: resolveHudAttention(state, { lastPlayerHullHitAt }),
+      expanded: survey,
+      speed: player.vel ? Math.hypot(player.vel.x || 0, player.vel.z || 0) : 0,
+      maxSpeed: Number(player.maxSpeed) || 180,
+      gunRange,
+    });
+    const simS = Number.isFinite(state.simTime) ? state.simTime : 0;
+    const dtS = lastRangeStepSimS != null ? simS - lastRangeStepSimS : 0;
+    lastRangeStepSimS = simS;
+    if (displayRange == null || reducedMotion || !(dtS > 0 && dtS < 2)) {
+      displayRange = targetRange;
+    } else {
+      displayRange += (targetRange - displayRange) * (1 - Math.exp(-dtS * 4.5));
+      if (Math.abs(displayRange - targetRange) < 4) displayRange = targetRange;
+    }
+    const range = displayRange;
+    syncRangeButton();
+
+    const censusRange = Math.round(range * CENSUS_RANGE_FACTOR);
+    const censusBucket = Math.round(censusRange / 25);
+    const contacts = contactsFor(player);
+    const reuseCensus = lastCensusSimS != null && simS >= lastCensusSimS && simS - lastCensusSimS < CENSUS_REUSE_S
+      && lastCensusTarget === targetId && lastCensusBucket === censusBucket;
+    if (!reuseCensus) {
+      lastCensusSimS = simS;
+      lastCensusTarget = targetId;
+      lastCensusBucket = censusBucket;
+      censusMinimapContacts(census, {
+        contacts, player, state, range: censusRange, targetId, hostileOf, veil: nebulaVeilActive(state),
+      });
+    }
+
+    const objective = resolveMinimapObjective(state, chartContactRead(state, player));
+    const blind = radarBoardBlind(state, player);
+    const isSwarm = isSwarmGlass(state);
+    const sectorId = String((state.world && state.world.currentSectorId) || '');
+
+    // Rocks (cover monoliths and throwable boulders).
+    const asteroidFallback = asteroidsFor(player);
+    const rocks = nearbyAsteroidCandidates(playerX, playerZ, censusRange, asteroidFallback.length) || asteroidFallback;
+    const field = state.world && state.world.asteroidField;
+    const asteroidVersion = (field && Number.isFinite(field.version) ? field.version : 0)
+      ^ ((state.entityIndex && state.entityIndex.version) || 0);
+
+    // Static sector hazards and the Ceres furnace intake.
+    staticHazardScratch.length = 0;
+    const sectorHazards = state.world && state.world.activeSector && state.world.activeSector.hazards;
+    if (Array.isArray(sectorHazards)) {
+      for (let i = 0; i < sectorHazards.length; i += 1) staticHazardScratch.push(sectorHazards[i]);
+    }
+    if (sectorId === FURNACE_INTAKE.sectorId) {
+      staticHazardScratch.push({ type: 'furnace', center: FURNACE_INTAKE.mouth, radius: FURNACE_INTAKE.mouthRadius });
+    }
+
+    let leadAimPos = null;
+    if (targetId != null && !blind) {
+      const tgt = state.entities.get(targetId);
+      if (tgt && tgt.alive && tgt.pos) leadAimPos = simLeadAim(state, tgt);
+    }
+
+    // The UI bench's deterministic rim-hit fixture.
+    const benchHit = state.ui && state.ui.minimapBenchHit;
+    if (benchHit && benchHit.fromPos) {
+      const hdx = -(benchHit.fromPos.x - playerX);
+      const hdz = -(benchHit.fromPos.z - playerZ);
+      if (Math.hypot(hdx, hdz) > 1e-3) {
+        minimap.recordHit({
+          angle: Math.atan2(hdz, hdx),
+          atMs: nowMs - (Number(benchHit.ageMs) || 120),
+          strength: 1,
+          layer: benchHit.layer || 'hull',
+        });
+      }
+    }
+
+    // The fly-to-berth autopilot (E): the scope draws its approach lane to the station.
+    let berthTarget = null;
+    const ap = state.nav && state.nav.autopilot;
+    if (ap && ap.active && ap.targetEntityId != null && state.ui?.berthAutopilotStationId === ap.targetEntityId) {
+      const st = state.entities && typeof state.entities.get === 'function' ? state.entities.get(ap.targetEntityId) : null;
+      if (st && st.pos && Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z)) berthTarget = st.pos;
+    }
+    const castLive = !!castAnnounce && Number.isFinite(state.simTime) && state.simTime - castAnnounce.atS < 6;
+
+    // The scope draws as sharp as the HUD is drawn large (a pure settings read; rebuilds only on a change).
+    minimap.setDisplayScale(flightHudSize(state.settings, window.innerWidth, window.innerHeight,
+      document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1'));
+    const { namedPort, market, wreck, visibleHostiles, edgeBearing, target } = minimap.paint({
+      player,
+      state,
+      range,
+      gunRange,
+      lineReach: lineReachForEntity(state, player),
+      objective,
+      infrastructure: census.infrastructure,
+      neutral: census.neutral,
+      hostile: census.hostile,
+      offRangeHostiles: census.offRangeHostiles,
+      ghosts: census.ghosts,
+      courses: blind ? [] : minimapPingCourses(state),
+      rocks,
+      roomWalls: census.roomWalls,
+      mines: census.mines,
+      activeFields: activeFieldSnapshot(state),
+      staticHazards: staticHazardScratch,
+      heatZone: heatZoneInCurrentSector(state),
+      targetId,
+      leadAimPos,
+      blind,
+      reducedMotion,
+      reduceFlash: getFlashReduced(),
+      nowMs,
+      sectorId,
+      asteroidVersion,
+      isSwarm,
+      expanded: survey,
+      stanceOf,
+      colorOf,
+      jobColors: colorblindMode === 'none',
+      berthTarget,
+      castAnnounce: castLive ? { jobs: castAnnounce.jobs, ageS: state.simTime - castAnnounce.atS } : null,
+    });
+
+    lastHostiles = visibleHostiles.length + census.offRangeHostiles.length + (castLive ? 1 : 0);
+    const objectiveDistance = target ? Math.hypot(target.x - playerX, target.z - playerZ) : null;
+    updateObjectiveKey(objective?.label, objectiveDistance);
+    const baseLabel = [
+      `Flight minimap, range ${formatMinimapDistance(range)}. The cyan heading mark is your ship.`,
+      blind ? 'Sensors blocked.' : '',
+      objective?.label ? `Objective ${objective.label}${target ? `, ${formatMinimapDistance(objectiveDistance)}` : ''}.` : '',
+      namedPort ? `${namedPort}${market ? ', market' : ''}.` : '',
+      wreck ? 'Wreck nearby.' : '',
+    ].filter(Boolean).join(' ');
+    publishHostileCourse(minimap.canvas, {
+      baseLabel,
+      mode: state.mode,
+      simTime: state.simTime,
+      courseText: hostileCourseText(visibleHostiles, 0, edgeBearing, visibleHostiles.length),
+    });
+  }
+
+  function clearHostileCourse() {
+    publishHostileCourse(minimap.canvas, { baseLabel: 'Flight minimap.', mode: 'menu' });
+  }
+
+  function invalidate() {
+    clearHostileCourse();
+    markContactsDirty();
+  }
+
+  function destroy() {
+    clearHostileCourse();
+    dial.removeEventListener('click', onDialClick);
+    dial.removeEventListener('keydown', onDialKeydown);
+    chartButton.removeEventListener('click', onChartClick);
+    rangeButton.removeEventListener('click', onRangeClick);
+    for (const unsubscribe of unsubscribers.splice(0)) {
+      try { unsubscribe(); } catch (_) { /* bus teardown is best effort */ }
+    }
+    minimap.dispose();
+  }
+
+  return { el: wrap, draw, invalidate, destroy };
 }

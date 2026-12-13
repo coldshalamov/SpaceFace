@@ -3,16 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  censusRadarContactsStillLayer,
-  createRadarContactsStillCache,
-  radarBoardBlind,
-} from '../src/ui/radar.js';
-import { tacticalRadarMetrics } from '../src/ui/map/tacticalMapGrammar.js';
+import { radarBoardBlind } from '../src/ui/map/contactVisibility.js';
+import { censusMinimapContacts, createMinimapCensus } from '../src/ui/chart/chartMinimap.js';
 
 const RANGE = 4000;
-const rangeSq = RANGE * RANGE;
-const metrics = tacticalRadarMetrics(false);
 
 function ship(id, x, team) {
   return {
@@ -56,40 +50,27 @@ function stateFor(mode) {
   };
 }
 
-function census(mode, cache = createRadarContactsStillCache()) {
+function census(mode, retained = createMinimapCensus()) {
   const player = { id: 1, pos: { x: 0, z: 0 }, team: 0 };
   const state = stateFor(mode);
-  const hostile = [];
-  const infra = [];
-  const neutral = [];
-  const ghosts = [];
-  const marks = (list) => ({
-    set length(v) { list.length = v; },
-    get length() { return list.length; },
-  });
-  const result = censusRadarContactsStillLayer({
+  censusMinimapContacts(retained, {
     contacts: CONTACTS,
     player,
-    playerTeam: 0,
     state,
     range: RANGE,
-    rangeSq,
-    metrics,
     targetId: 11,
-    projectScratch: { x: 0, y: 0, dx: 0, dz: 0, distance: 0, offRange: false, angle: 0, scale: 0, resolved: true },
-    pushHostileMark: (entity) => hostile.push(entity.id),
-    pushInfrastructureMark: (entity) => infra.push(entity.id),
-    pushNeutralMark: (entity) => neutral.push(entity.id),
-    hostileMarks: marks(hostile),
-    infrastructureMarks: marks(infra),
-    neutralMarks: marks(neutral),
-    cache,
     hostileOf: (entity) => entity.team === 1,
     veil: false,
-    ghostMarks: marks(ghosts),
-    pushGhostMark: (entity) => ghosts.push(entity.id),
   });
-  return { result, hostile, infra, neutral, ghosts, blind: radarBoardBlind(state, player) };
+  const ids = (list) => list.map((row) => (row.entity || row).id);
+  return {
+    hostile: ids(retained.hostile),
+    infra: ids(retained.infrastructure),
+    neutral: ids(retained.neutral),
+    ghosts: ids(retained.ghosts),
+    offRange: ids(retained.offRangeHostiles),
+    blind: radarBoardBlind(state, player),
+  };
 }
 
 test('seed 4242 a live sensor bank still paints the scope', () => {
@@ -99,7 +80,7 @@ test('seed 4242 a live sensor bank still paints the scope', () => {
   assert.ok(seen.neutral.includes(10));
   assert.ok(seen.neutral.includes(12));
   assert.deepEqual(seen.infra.sort(), [50, 51]);
-  assert.equal(seen.result.nearestOffRangeHostile.id, 16);
+  assert.deepEqual(seen.offRange, [16]);
 });
 
 test('seed 4242 a dead sensor bank clears sensed marks and keeps the chart', () => {
@@ -108,21 +89,19 @@ test('seed 4242 a dead sensor bank clears sensed marks and keeps the chart', () 
   assert.deepEqual(dead.hostile, []);
   assert.deepEqual(dead.neutral, []);
   assert.deepEqual(dead.ghosts, []);
-  assert.equal(dead.result.nearestOffRangeHostile, null);
+  assert.deepEqual(dead.offRange, []);
   assert.deepEqual(dead.infra.sort(), [50, 51]);
-  assert.equal(dead.result.hostileCount, 0);
 });
 
 test('seed 4242 a jammed bank clears the same marks, and the scope returns when the bank does', () => {
-  const cache = createRadarContactsStillCache();
-  const jammed = census('jammed', cache);
+  const retained = createMinimapCensus();
+  const jammed = census('jammed', retained);
   assert.equal(jammed.blind, true);
   assert.deepEqual(jammed.hostile, []);
   assert.deepEqual(jammed.neutral, []);
   assert.deepEqual(jammed.infra.sort(), [50, 51]);
-  const back = census('live', cache);
+  const back = census('live', retained);
   assert.equal(back.blind, false);
-  assert.equal(back.result.skipped, false);
   assert.deepEqual(back.hostile, [11]);
   assert.ok(back.neutral.includes(10));
 });

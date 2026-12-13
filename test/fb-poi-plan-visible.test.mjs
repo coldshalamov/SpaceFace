@@ -1,7 +1,6 @@
-// FB-035 — a living POI's plan, progress and guidance reach the local map and radar.
+// FB-035 — a living POI's plan, progress and guidance reach the local map.
 // The system publishes readouts on state.world.poiReadouts (single reader path, quiet when
-// absent); the local map carries mapLabel + progress on the zone marker's landmark metadata and
-// the radar carries radarKind as the blip class on its retained marks.
+// absent); the local map carries mapLabel + progress on the zone marker's landmark metadata.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,12 +8,6 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { livingPoiBehaviors } from '../src/systems/livingPoiBehaviors.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
-import {
-  censusRadarContactsStillLayer,
-  createRadarContactsStillCache,
-  setRadarContactsStillLayerForBench,
-} from '../src/ui/radar.js';
-import { tacticalRadarMetrics } from '../src/ui/map/tacticalMapGrammar.js';
 
 const SEED = 4242;
 const DAY_INDEX = 0; // "within the first cycle" — the plan must be visible the day it is cut.
@@ -130,66 +123,4 @@ test('progress and resolution resync the published readout (fresh rows, not a st
   const resolved = state.world.poiReadouts[liveZoneId];
   assert.equal(resolved.progress, 3);
   assert.equal(resolved.status, 'resolved');
-});
-
-test('the radar census carries radarKind as the blip class with the progress ratio; dormant anchors carry none', () => {
-  setRadarContactsStillLayerForBench(true);
-  const { system, state } = makeSystem();
-  system.planSector(SECTOR.id, { zones: ZONES, sector: SECTOR, dayIndex: DAY_INDEX });
-  const { row, liveZoneId, dormantZoneId } = liveAndDormant(state);
-  const readout = state.world.poiReadouts[liveZoneId];
-  const liveAnchor = state.entities.get(readout.anchorEntityId);
-  const dormantAnchor = state.entities.get(readout.anchorEntityId === 7 ? 8 : 7);
-  const player = state.entities.get(state.playerId);
-  const contacts = [liveAnchor, dormantAnchor];
-
-  system._interact(liveZoneId, 'mine', { pos: { x: row.zoneCenter.x, z: row.zoneCenter.z } });
-
-  const range = 4000;
-  const rangeSq = range * range;
-  const metrics = tacticalRadarMetrics(false);
-  const projectScratch = {
-    x: 0, y: 0, dx: 0, dz: 0, distance: 0, offRange: false, angle: 0, scale: 0, resolved: true,
-  };
-  const hostileMarks = [];
-  const infrastructureMarks = [];
-  const neutralMarks = [];
-  const cache = createRadarContactsStillCache();
-  const result = censusRadarContactsStillLayer({
-    contacts,
-    player,
-    playerTeam: 0,
-    state,
-    range,
-    rangeSq,
-    metrics,
-    targetId: null,
-    projectScratch,
-    pushHostileMark: (entity, projected, distanceSq) => {
-      hostileMarks.push({ entity, x: projected.x, y: projected.y, distanceSq });
-    },
-    pushInfrastructureMark: (entity, projected, gate, distanceSq, poi) => {
-      infrastructureMarks.push({ entity, x: projected.x, y: projected.y, gate, distanceSq, poi });
-    },
-    pushNeutralMark: (entity, projected, distanceSq, meta) => {
-      neutralMarks.push({ entity, x: projected.x, y: projected.y, distanceSq, ...meta });
-    },
-    hostileMarks,
-    infrastructureMarks,
-    neutralMarks,
-    cache,
-  });
-  assert.equal(result.skipped, false);
-
-  const liveMark = infrastructureMarks.find((mark) => mark.entity === liveAnchor);
-  assert.ok(liveMark, 'the live anchor produces an infrastructure mark');
-  assert.ok(liveMark.poi, 'the mark carries the readout');
-  assert.equal(liveMark.poi.radarKind, 'mining-field', 'radarKind is the blip class');
-  assert.equal(liveMark.poi.progress, 1);
-  assert.equal(liveMark.poi.required, 3);
-  assert.equal(liveMark.poi.zoneId, liveZoneId);
-
-  const dormantMark = infrastructureMarks.find((mark) => mark.entity === dormantAnchor);
-  assert.ok(dormantMark, 'the dormant station still marks as infrastructure');
-  assert.equal(dormantMark.poi, null, 'a dormant family carries no blip class');
 });

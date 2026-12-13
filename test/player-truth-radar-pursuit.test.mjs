@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { radarHostileCourseText, publishRadarHostileCourse } from '../src/ui/radar.js';
+import { hostileCourseText, publishHostileCourse } from '../src/ui/chart/chartMinimap.js';
 import { readTarget, fightBeat } from '../scripts/player-truth/driver.mjs';
 
 function radarCanvas() {
@@ -93,18 +93,18 @@ for (const releases of [true, false]) test(`visible-target fighter ${releases ? 
 test('the public radar describes only a currently painted hostile course and clears empty/menu readings', () => {
   const canvas = radarCanvas(); const baseLabel = 'Local tactical radar.';
   const marks = [{ x: 50, y: 10 }, { x: 51, y: 50 }];
-  const courseText = radarHostileCourseText(marks, 50, null, 1);
-  assert.equal(courseText, "Nearest hostile at 12 o'clock, dial bearing 0 degrees.", 'an unpainted closer mark cannot become a cue');
-  publishRadarHostileCourse(canvas, { baseLabel, courseText, mode: 'flight', simTime: 10 });
+  const courseText = hostileCourseText(marks, 50, null, 1);
+  assert.equal(courseText, "Nearest hostile at 12 o'clock, bearing 0 degrees.", 'an unpainted closer mark cannot become a cue');
+  publishHostileCourse(canvas, { baseLabel, courseText, mode: 'flight', simTime: 10 });
   assert.equal(canvas.getAttribute('aria-label'), `${baseLabel} ${courseText}`);
-  assert.equal(canvas.getAttribute('data-radar-bearing-sim'), '10');
-  publishRadarHostileCourse(canvas, { baseLabel, courseText: radarHostileCourseText([], 50), mode: 'flight', simTime: 11 });
+  assert.equal(canvas.getAttribute('data-bearing-sim'), '10');
+  publishHostileCourse(canvas, { baseLabel, courseText: hostileCourseText([], 50), mode: 'flight', simTime: 11 });
   assert.equal(canvas.getAttribute('aria-label'), baseLabel);
-  assert.equal(canvas.getAttribute('data-radar-bearing-sim'), null);
-  publishRadarHostileCourse(canvas, { baseLabel, courseText, mode: 'menu', simTime: 12 });
+  assert.equal(canvas.getAttribute('data-bearing-sim'), null);
+  publishHostileCourse(canvas, { baseLabel, courseText, mode: 'menu', simTime: 12 });
   assert.equal(canvas.getAttribute('aria-label'), baseLabel);
-  assert.equal(canvas.getAttribute('data-radar-bearing-sim'), null);
-  assert.equal(radarHostileCourseText([], 50, { x: 10, y: 50 }), "Nearest hostile at 9 o'clock, dial bearing 270 degrees.");
+  assert.equal(canvas.getAttribute('data-bearing-sim'), null);
+  assert.equal(hostileCourseText([], 50, { x: 10, y: 50 }), "Nearest hostile at 9 o'clock, bearing 270 degrees.");
 });
 
 test('the actor pursues the actual public radar bearing, then reacquires a canvas shot without hidden target coordinates', async () => {
@@ -125,8 +125,8 @@ test('the actor pursues the actual public radar bearing, then reacquires a canva
     state.simTime += seconds;
     if (held.has('KeyD')) player.rot += 4.5 * seconds;
     if (held.has('KeyA')) player.rot -= 4.5 * seconds;
-    publishRadarHostileCourse(radar, { baseLabel: 'Local tactical radar.',
-      courseText: radarHostileCourseText([{ x: 50, y: 10 }], 50), mode: 'flight', simTime: state.simTime });
+    publishHostileCourse(radar, { baseLabel: 'Local tactical radar.',
+      courseText: hostileCourseText([{ x: 50, y: 10 }], 50), mode: 'flight', simTime: state.simTime });
   };
   const page = { evaluate: async (fn, arg) => fn(arg), waitForTimeout: async () => step(0.2),
     keyboard: { down: async (key) => { held.add(key); keys.push(key); }, up: async (key) => held.delete(key),
@@ -138,9 +138,9 @@ test('the actor pursues the actual public radar bearing, then reacquires a canva
   try {
     globalThis.window = { SF: { THREE: { Vector3 }, state } };
     globalThis.document = { elementFromPoint: () => canvas,
-      querySelector: (selector) => selector === '.sf-radar-semantic-canvas' ? radar : null };
-    publishRadarHostileCourse(radar, { baseLabel: 'Local tactical radar.',
-      courseText: radarHostileCourseText([{ x: 50, y: 10 }], 50), mode: 'flight', simTime: 10 });
+      querySelector: (selector) => selector === '.sf-flight-chart' ? radar : null };
+    publishHostileCourse(radar, { baseLabel: 'Local tactical radar.',
+      courseText: hostileCourseText([{ x: 50, y: 10 }], 50), mode: 'flight', simTime: 10 });
     assert.equal((await readTarget()).radarRel, Math.PI / 2, 'the visible 12 oclock bearing maps to +Z');
     await fightBeat(page, 0);
     assert.equal(keys[0], 'KeyW');
@@ -188,8 +188,8 @@ test('slow radar observations cannot prolong yaw and the public course closes to
   // course, and receives the entity only once the ordinary canvas can present it.
   const refreshPublicPicture = () => {
     const dx = contact.pos.x - player.pos.x, dz = contact.pos.z - player.pos.z;
-    publishRadarHostileCourse(radar, { baseLabel: 'Local tactical radar.', mode: 'flight', simTime: state.simTime,
-      courseText: radarHostileCourseText([{ x: 50 - dx * 0.04, y: 50 - dz * 0.04 }], 50) });
+    publishHostileCourse(radar, { baseLabel: 'Local tactical radar.', mode: 'flight', simTime: state.simTime,
+      courseText: hostileCourseText([{ x: 50 - dx * 0.04, y: 50 - dz * 0.04 }], 50) });
     if (distance() <= 240 && state.entityList.length === 1) state.entityList.push(contact);
   };
   const step = seconds => {
@@ -223,7 +223,7 @@ test('slow radar observations cannot prolong yaw and the public course closes to
         onScreen: state.entityList.includes(contact), behind: false }),
     } } } };
     globalThis.document = { elementFromPoint: () => canvas,
-      querySelector: selector => selector === '.sf-radar-semantic-canvas' ? radar : null };
+      querySelector: selector => selector === '.sf-flight-chart' ? radar : null };
     refreshPublicPicture();
     const beforeDistance = distance(), beforeBearing = Math.abs((await readTarget()).radarRel);
     for (let beat = 0; beat < 3; beat++) await fightBeat(page, beat);
@@ -267,9 +267,9 @@ for (const interruption of ['stale', 'visible', 'error']) test(`sustained radar 
   try {
     globalThis.window = { SF: { THREE: { Vector3 }, state } };
     globalThis.document = { elementFromPoint: () => canvas,
-      querySelector: selector => selector === '.sf-radar-semantic-canvas' ? radar : null };
-    publishRadarHostileCourse(radar, { baseLabel: 'Local tactical radar.',
-      courseText: radarHostileCourseText([{ x: 50, y: 10 }], 50), mode: 'flight', simTime: 10 });
+      querySelector: selector => selector === '.sf-flight-chart' ? radar : null };
+    publishHostileCourse(radar, { baseLabel: 'Local tactical radar.',
+      courseText: hostileCourseText([{ x: 50, y: 10 }], 50), mode: 'flight', simTime: 10 });
     if (interruption === 'error') await assert.rejects(fightBeat(page, 1), /radar observation interrupted/);
     else await fightBeat(page, 1);
     assert.ok(boosted, 'an aligned public course uses held forward plus the default boost');
@@ -294,8 +294,8 @@ test('radar pursuit releases all public keys when a legitimate phase transition 
   try {
     globalThis.window = { SF: { THREE: { Vector3: class {} }, state } };
     globalThis.document = { elementFromPoint: () => canvas, querySelector: () => radar };
-    publishRadarHostileCourse(radar, { baseLabel: 'Local tactical radar.',
-      courseText: radarHostileCourseText([{ x: 50, y: 10 }], 50), mode: 'flight', simTime: 10 });
+    publishHostileCourse(radar, { baseLabel: 'Local tactical radar.',
+      courseText: hostileCourseText([{ x: 50, y: 10 }], 50), mode: 'flight', simTime: 10 });
     await fightBeat(page, 0);
     assert.equal(held.size, 0); assert.equal(state.simTime, 10);
   } finally {

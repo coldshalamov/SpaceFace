@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { fightBeat, readTarget } from '../scripts/player-truth/driver.mjs';
-import { publishRadarHostileCourse } from '../src/ui/radar.js';
+import { publishHostileCourse } from '../src/ui/chart/chartMinimap.js';
 import { applyWorldObjectSelection } from '../src/ui/worldObjectInteraction.js';
 
 const wrappedAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -51,7 +51,7 @@ test('public radar pursuit closes bearing and the fighter advances on a visible 
       render: { camera: {}, renderer: { domElement: canvas } } };
     const observe = async (fn, arg) => {
       globalThis.window = { SF: { state: facade, THREE: { Vector3 }, ctx: { helpers: { worldToScreen } } } };
-      globalThis.document = { querySelector: selector => selector === '.sf-radar-semantic-canvas' ? radar : null,
+      globalThis.document = { querySelector: selector => selector === '.sf-flight-chart' ? radar : null,
         elementFromPoint: () => canvas };
       try { return await fn(arg); } finally {
         if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow;
@@ -63,9 +63,9 @@ test('public radar pursuit closes bearing and the fighter advances on a visible 
     let nativeShots = 0;
     const wantedHeading = player.rot + Math.PI / 2;
     const degrees = Math.round((wantedHeading - Math.PI / 2) * 180 / Math.PI + 360) % 360;
-    const refreshRadar = () => publishRadarHostileCourse(radar, {
+    const refreshRadar = () => publishHostileCourse(radar, {
       baseLabel: 'Local tactical radar.', mode: 'flight', simTime: state.simTime,
-      courseText: `Nearest hostile at 12 o'clock, dial bearing ${degrees} degrees.`,
+      courseText: `Nearest hostile at 12 o'clock, bearing ${degrees} degrees.`,
     });
     lane.host.bus.on('combat:fire', receipt => { if (receipt.ownerId === player.id) nativeShots++; });
     const page = {

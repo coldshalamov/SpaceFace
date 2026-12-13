@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readTarget, fightBeat, fighterCombatChoice } from '../scripts/player-truth/driver.mjs';
 import { applyWorldObjectSelection, clearWorldObjectSelection } from '../src/ui/worldObjectInteraction.js';
-import { radarHostileCourseText, publishRadarHostileCourse } from '../src/ui/radar.js';
+import { hostileCourseText, publishHostileCourse } from '../src/ui/chart/chartMinimap.js';
 
 const drawnMeshes = rows => new Map(rows.map(e => [e.id, { visible: true, matrixWorld: e.pos }]));
 
@@ -88,8 +88,8 @@ for (const pickAccepted of [true, false, null, undefined]) test(pickAccepted == 
   const radar = { offsetParent: {}, getAttribute: key => attributes.get(key) ?? null,
     setAttribute: (key, value) => attributes.set(key, value), removeAttribute: key => attributes.delete(key) };
   const refreshRadar = () => {
-    if (pickAccepted === undefined) publishRadarHostileCourse(radar, { baseLabel: 'Local tactical radar.',
-      courseText: radarHostileCourseText([{ x: 10, y: 50 }], 50), mode: 'flight', simTime: state.simTime });
+    if (pickAccepted === undefined) publishHostileCourse(radar, { baseLabel: 'Local tactical radar.',
+      courseText: hostileCourseText([{ x: 10, y: 50 }], 50), mode: 'flight', simTime: state.simTime });
   };
   const pip = { classList: { contains: () => pipPainted }, offsetParent: {},
     getBoundingClientRect: () => ({ left: 600, top: 320, width: 22, height: 22 }) };
@@ -117,7 +117,7 @@ for (const pickAccepted of [true, false, null, undefined]) test(pickAccepted == 
   try {
     globalThis.window = { SF: { THREE: { Vector3 }, state } };
     globalThis.document = { elementFromPoint: () => canvas, querySelector: (selector) => selector === '.sf-leadpip.visible' ? pip
-      : selector === '.sf-radar-semantic-canvas' && pickAccepted === undefined ? radar : null };
+      : selector === '.sf-flight-chart' && pickAccepted === undefined ? radar : null };
     refreshRadar();
     await fightBeat(page, 1);
     assert.deepEqual(pressed, pickAccepted ? [] : ['Backspace', 'Tab']);
