@@ -1,9 +1,9 @@
-# fh2-x-billet-on-the-line — the roped billet is a hammer at ship height; the boss replays get their second act back
+# fh2-x-billet-on-the-line — the roped billet is a hammer at ship height; the round-12 tape matches today's hall
 
 **Tier 3** (simulation behaviour, moves Swarm replays on purpose).
 
 **Files:** src/core/sg02DynamicBodyOwner.js, src/systems/survivalArena.js, src/data/foundryArenaPlan.js,
-design/program/engine/replays/manifest.json, design/program/vm-fixtures/ (the round-12 tape), test/foundry-works.test.mjs,
+design/program/engine/replays/manifest.json (the r12-tape entry only), design/program/vm-fixtures/ (the round-12 tape), test/foundry-works.test.mjs,
 test/foundry-bridge-crane.test.mjs, test/foundry-billet-prop.test.mjs.
 Never edit src/systems/capitalBossEncounters.js, src/systems/aiEncounter.js or src/ai/ (Codex is rebuilding enemy brains there).
 
@@ -30,28 +30,26 @@ weighs less than a crate, so even a hit would feel light. That is a trap that lo
    billet that visibly lands on a boss's edge counts.
 4. **The bot is done.** Do not tune pilotBot to make floors pass.
 
-## The boss replays (do this first, it decides the rest)
+## The replays
 
-boss-iron_maw, boss-forge_regent and swarm-r12-tape refuse to record at HEAD before any change. Their floors need
-`ai:encounterPhase` and `ai:reinforcementScheduled`: the boss must reach its second act inside the window. Mirrorjaw
-reaches it at tick 2163 of 2200, so it flips on the next unrelated change.
+boss-iron_maw, boss-forge_regent and swarm-r12-tape refuse to record at HEAD before any change.
 
-1. Record iron_maw and forge_regent once in a private folder (`--dir=.devshots/lock/billet-on-the-line`) with a
-   long window (4000 ticks; use a private manifest copy if behaviour-lock has no ticks override).
-2. If the second act arrives, set each boss window in manifest.json to its arrival plus about 25%. Widen
-   mirrorjaw the same way.
-3. If it never arrives, read the event log: does the boss's own phase trigger fire at all (the Maw's mouth
-   window)? If it does not, that is a boss bug a player would hit. Write it up in your report with ticks and events;
-   it goes to the boss director job. Do not touch the boss files.
-4. swarm-r12-tape replays an input tape recorded against the hall before the Foundry rebuild, so it is invalid by
-   construction. First check whether scripts/perf-crowd.mjs or scripts/run-vm-lane.mjs reads the same tape as a
-   performance reference. Re-record the tape over the current hall at the same seed and round if a recorder exists;
-   otherwise move this replay to the bot driver (same seed and round) and leave the perf tape alone.
+- **The two bosses are not this job.** Their floors need the boss director's second act (`ai:encounterPhase`,
+  `ai:reinforcementScheduled`). Before e1d5427edb8 those came inside 500–800 ticks; now the director only builds on its
+  maximum-respite timer near tick 1870, or later (fh2-x-boss-director.md has the table). That is a regression a player
+  meets as a boss that never calls its screen. Codex fixes it in the one-brain job. **Do not widen manifest windows**:
+  that would hide the bug. Do record both once with a long window in your private folder and report the first phase
+  tick, so the one-brain job has today's numbers.
+- **swarm-r12-tape is.** It replays an input tape recorded against the hall before the Foundry rebuild, so it is
+  invalid by construction (it diverges from tick 10). First check whether scripts/perf-crowd.mjs or
+  scripts/run-vm-lane.mjs reads the same tape as a performance reference. Re-record the tape over the current hall at
+  the same seed and round if a recorder exists; otherwise move this replay to the bot driver (same seed and round) and
+  leave the perf tape alone.
 
 ## Acceptance
 
-- After your change, all four (boss-iron_maw, boss-mirrorjaw_foreman, boss-forge_regent, swarm-r12-tape) record
-  in your private folder with every floor met.
+- After your change, swarm-r12-tape and boss-mirrorjaw_foreman record in your private folder with every floor met;
+  the first phase tick of iron_maw and forge_regent at a long window is in your report.
 - Focused tests through the live producer: a pilot ropes the clamped billet, it reaches ship height, and a swing
   into a boss lands one blow of 25% of its hull. The crane's drop on a boss's edge counts.
 - `npm run -s check:sim:quick` through game-lock and own-tree.
