@@ -236,7 +236,28 @@ export async function stageOpeningMeshes(owner, entities, ids, enqueue, assertAc
     } finally { steps.return?.(); }
   };
   const openingQueue = [];
-  await drive(enqueue(entities, owner._meshes, new Set(), openingQueue));
+  function* enqueueOpeningMeshes() {
+    // A quick Again can retire before every staged ship has a combat packet. Those
+    // roots never entered the actor retirement ledger. A mounted id alone would
+    // cause both enqueue and the build drain to skip its new occupant.
+    const { state } = owner;
+    if (state?.mode === 'loading' && state.run?.kind === 'survival') {
+      for (const ship of entities) {
+        if (state.render.combatActors?.active) break; // packet ownership has taken over
+        if (ship.type !== 'ship' || ship.alive === false || state.entities.get(ship.id) !== ship) continue;
+        const root = owner._meshes.get(ship.id);
+        if (!root) continue;
+        if (root.parent === owner.scene && root.userData.presentationOccupantGeneration === ship.occupantGeneration) {
+          if (ship.mesh === root && ship.view?.root === root) continue;
+          if (owner._bindPresentationMesh(ship, root)) continue;
+        }
+        owner._detachDestroyedEntityMesh(ship.id, root);
+        yield;
+      }
+    }
+    yield* enqueue(entities, owner._meshes, new Set(), openingQueue);
+  }
+  await drive(enqueueOpeningMeshes());
   assertActive();
   const queue = owner._meshBuildQueue;
   const head = owner._meshBuildQueueHead;

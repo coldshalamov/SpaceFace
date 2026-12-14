@@ -103,6 +103,17 @@ function openingOwner(state) {
       entity.mesh = mesh;
       entity.view = { root: mesh };
     },
+    _detachDestroyedEntityMesh(id, mesh) {
+      assert.equal(this._meshes.get(id), mesh);
+      mesh.removeFromParent();
+      this._meshes.delete(id);
+    },
+    _bindPresentationMesh(entity, mesh) {
+      assert.equal(mesh.userData.presentationOccupantGeneration, entity.occupantGeneration);
+      entity.mesh = mesh;
+      entity.view = { root: mesh };
+      return true;
+    },
     // The build drain over the opening's own queue: a mounted id is already served.
     *_drainMeshBuildQueueSteps(budget, { openingQueue }) {
       assert.equal(budget, Infinity);
@@ -164,6 +175,37 @@ function openingOwner(state) {
       (fn) => { resolveWorldPresentationEntity = fn; });
   return { owner, builtLives };
 }
+
+test('Again replaces a mounted Wasp left by structural staging before its first combat picture', async () => {
+  const first = arena(1);
+  const state = { ...first.state, entityList: first.cast, mode: 'loading', run: { kind: 'survival' },
+    contextRestoreSeq: 0, render: { admissionRunGeneration: 1 } };
+  const { owner, builtLives } = openingOwner(state);
+  const open = async () => {
+    await state.render.beginOpeningLoadingAdmission();
+    await state.render.prepareRequiredOpeningShipMeshes({ isActive: () => true });
+  };
+  await open();
+  const oldRoot = owner._meshes.get(342);
+  assert.equal(oldRoot.parent, owner.scene);
+  // A rapid retirement can leave a staged structural root outside the actor retirement ledger.
+  // A refreshed mirror of the same life can instead bind the exact staged hull.
+  const next = arena(403);
+  state.render.admissionRunGeneration++;
+  state.world = next.state.world;
+  const retained = owner._meshes.get(341);
+  state.entities.set(341, arena(1).state.entities.get(341));
+  state.entities.set(342, next.state.entities.get(342));
+  state.entityList = [...state.entities.values()];
+  builtLives.length = 0;
+  await open();
+  assert.equal(oldRoot.parent, null);
+  assert.equal(state.entities.get(341).view.root, retained);
+  assert.deepEqual(builtLives, [[342, next.state.entities.get(342).occupantGeneration]]);
+  const wasp = state.entities.get(342);
+  assert.equal(owner._meshes.get(342), wasp.view.root);
+  assert.equal(wasp.mesh.parent, owner.scene);
+});
 
 test('three Agains in a row: each opening stages its own cast, never the finished arena\'s rows', async t => {
   const worker = await workerFixture(t);
