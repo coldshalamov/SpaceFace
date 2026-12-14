@@ -2,7 +2,7 @@
 //
 // Proves the pure contracts this leaf adds:
 //   • High performance / Balanced / High quality each select an adaptive-quality tier (render scale,
-//     pixel-ratio cap, particle density, render graph, adaptive floor) and never touch simulation
+//     pixel-ratio cap, particle density, adaptive floor) and never touch simulation
 //     content — no fewer actors. The chooser presses the mode whose tier the live video settings
 //     match exactly; one hand-tweak un-presses it (the Modified note's contract).
 //   • Frame cap 30 / 60 / 120 / off resolves against the live cap.
@@ -35,7 +35,7 @@ const SEED = 16500;
 const DISPLAY_HZ = 60;
 const PRESET_IDS = ['low', 'medium', 'high'];
 const CAP_VALUES = [30, 45, 60, 120, 0]; // 0 = off
-const PRESET_VIDEO_KEYS = ['renderScale', 'pixelRatioCap', 'bloom', 'bloomLevels', 'shadows', 'energyMaterials', 'renderGraph', 'engineTrails', 'particleQuality'];
+const PRESET_VIDEO_KEYS = ['renderScale', 'pixelRatioCap', 'bloom', 'bloomLevels', 'shadows', 'energyMaterials', 'engineTrails', 'particleQuality'];
 
 test('three presets each select an adaptive-quality tier (seed 16500)', () => {
   assert.equal(QUALITY_PRESETS.length, 6, 'the three picture presets plus Phone, iGPU 60 and Integrated GPU');
@@ -43,11 +43,13 @@ test('three presets each select an adaptive-quality tier (seed 16500)', () => {
   const rows = [];
   for (const presetId of PRESET_IDS) {
     const state = createGameState(SEED);
+    const savedGraph = state.settings.video.renderGraph;
     const applied = applyQualityPreset(state.settings, presetId);
     const tier = qualityTierForPreset(presetId);
     assert.ok(tier, `${presetId} must select a tier`);
     assert.equal(applied.tier, presetId, `${presetId} selects the ${presetId} tier`);
     assert.equal(state.settings.video.qualityPreset, presetId, 'preset id is persisted on video');
+    assert.equal(state.settings.video.renderGraph, savedGraph, 'the legacy graph flag stays untouched');
     for (const key of PRESET_VIDEO_KEYS) {
       assert.equal(state.settings.video[key], tier[key], `${presetId}.${key} matches its tier`);
     }

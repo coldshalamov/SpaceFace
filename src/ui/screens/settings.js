@@ -1110,13 +1110,6 @@ export const settingsScreen = {
         // HDR radiance into the bloom target. On by default for the beautiful flight look.
         if (vd.energyMaterials == null) vd.energyMaterials = true;
         rowToggle('HDR energy materials', () => !!vd.energyMaterials, (v) => this._set(ctx, 'video', 'energyMaterials', v));
-        // Modern render graph (spec §14.6 / INTEGRATION_MAP §8.1): multiscale bloom + ACES/grade
-        // composite, replacing the bloom path when on. Its GTAO contact shading only engages on
-        // the High quality preset (the renderer gates `ao` on qualityPreset === 'high'), so the
-        // row must not promise GTAO on Balanced.
-        if (vd.renderGraph == null) vd.renderGraph = false;
-        rowToggle('Render graph', () => !!vd.renderGraph, (v) => this._set(ctx, 'video', 'renderGraph', v));
-        build.note('GTAO needs High quality.');
         rowSlider('FOV', () => vd.fov, 35, 90, 1, (x) => Math.round(x) + '°', (v, persist) => this._set(ctx, 'video', 'fov', v, persist));
         rowSelect('Particle quality', () => vd.particleQuality, [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], (v) => this._set(ctx, 'video', 'particleQuality', v));
         rowToggle('Engine trails', () => vd.engineTrails !== false, (v) => this._set(ctx, 'video', 'engineTrails', v));

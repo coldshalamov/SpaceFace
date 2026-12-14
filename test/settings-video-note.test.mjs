@@ -115,14 +115,30 @@ test('Hardware preset None is a disabled placeholder, and a real preset still ap
     'None stays a disabled placeholder beside the applied preset');
 });
 
-test('Render graph row no longer promises GTAO on Balanced, and says GTAO needs High quality', (t) => {
+test('Advanced video has no Render graph switch or its GTAO note', (t) => {
   const state = createGameState(4242);
   const { root } = openVideo(t, state);
   root.querySelector('[data-sf-row="video-advanced"]').click();
-  const row = root.querySelector('[data-sf-row="render-graph"]');
-  assert.ok(row, 'the render graph row is there');
-  assert.ok(row.textContent.includes('Render graph'));
-  assert.ok(!row.textContent.includes('GTAO + bloom'), 'the label no longer promises GTAO it cannot give');
-  assert.ok(root.querySelector('#sf-settings-pane').textContent.includes('GTAO needs High quality.'),
-    'the short note says where GTAO lives');
+  const pane = root.querySelector('#sf-settings-pane');
+  assert.ok(pane.querySelector('[data-sf-row="hdr-energy-materials"]'), 'advanced controls are open');
+  assert.equal(pane.querySelector('[data-sf-row="render-graph"]'), null);
+  assert.doesNotMatch(pane.textContent, /GTAO needs High quality/);
+});
+
+test('a legacy Render graph value neither blanks the preset lamp nor changes when picking a preset', (t) => {
+  const state = createGameState(4242);
+  const profile = JSON.stringify({ settings: { video: { renderGraph: true } } });
+  const storage = { getItem: (key) => key === PROFILE_SETTINGS_KEY ? profile : null };
+  assert.equal(bootstrapProfileSettingsBeforeRegistry(state, storage), true);
+  const { root, bus } = openVideo(t, state);
+  const mode = (id) => root.querySelector('[data-sf-row="quality-mode"]')
+    .querySelectorAll('button').find((button) => button.dataset.action === 'choice:' + id);
+  const writes = [];
+  bus.on('settings:changed', (change) => writes.push(change.key));
+  assert.equal(mode('medium').getAttribute('aria-checked'), 'true');
+  mode('low').click();
+  assert.equal(mode('low').getAttribute('aria-checked'), 'true');
+  assert.equal(state.settings.video.qualityPreset, 'low');
+  assert.equal(state.settings.video.renderGraph, true);
+  assert.ok(!writes.includes('renderGraph'));
 });

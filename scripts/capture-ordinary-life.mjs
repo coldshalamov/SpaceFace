@@ -36,7 +36,6 @@ if (!Number.isInteger(requestedSeconds) || requestedSeconds < 1 || requestedSeco
 const OBSERVATION_SECONDS = requestedSeconds;
 const TICK_RATE_HZ = 60;
 const headed = !process.argv.includes('--headless');
-const graphRequested = process.argv.includes('--graph');
 const openingOnly = process.argv.includes('--opening-only');
 if (openingOnly && OBSERVATION_SECONDS !== 5) {
   throw new Error('--opening-only is diagnostic only and requires --seconds=5');
@@ -62,7 +61,6 @@ async function enterCeresReferencePocket(page) {
   if (await page.locator('#cinematic-splash').isVisible().catch(() => false)) await page.keyboard.press('Space');
   await waitForVisibleScreen(page, 'mainMenu');
   const tutorial = await disableCeresTutorialThroughPublicSettings(page);
-  const graph = await setRenderGraphThroughPublicSettings(page, graphRequested);
   await page.getByRole('button', { name: 'Sandbox', exact: true }).click({ timeout: 20_000 });
   await waitForVisibleScreen(page, 'sandbox');
   await page.getByRole('button', { name: /^Ceres Reference Pocket\b/ }).click({ timeout: 20_000 });
@@ -73,31 +71,7 @@ async function enterCeresReferencePocket(page) {
       && state?.meta?.seed === 47 && player?.alive !== false && Number(player?.hull) > 0
       && !document.body.classList.contains('ui-modal-open');
   }, null, { timeout: 180_000 });
-  return { tutorial, graph };
-}
-
-async function setRenderGraphThroughPublicSettings(page, enabled) {
-  if (!enabled) {
-    return { pass: true, source: 'default-settings', requested: false, changed: false, publicPath: [] };
-  }
-  await page.getByRole('button', { name: 'Settings', exact: true }).click({ timeout: 20_000 });
-  await waitForVisibleScreen(page, 'settings');
-  await page.getByRole('tab', { name: 'Video', exact: true }).click({ timeout: 20_000 });
-  const toggle = page.getByLabel('Render graph (GTAO + bloom)', { exact: true });
-  const before = await toggle.getAttribute('aria-pressed');
-  if (before !== 'true' && before !== 'false') throw new Error('public Render graph control lacks exact pressed state');
-  if ((before === 'true') !== enabled) await toggle.click({ timeout: 20_000 });
-  await page.waitForFunction((next) => window.SF?.state?.settings?.video?.renderGraph === next, enabled,
-    { timeout: 20_000 });
-  await page.getByRole('button', { name: 'Back', exact: true }).click({ timeout: 20_000 });
-  await waitForVisibleScreen(page, 'mainMenu');
-  return {
-    pass: true,
-    source: 'public-settings-ui',
-    requested: enabled,
-    changed: (before === 'true') !== enabled,
-    publicPath: ['Main Menu', 'Settings', 'Video', `Render graph (GTAO + bloom): ${enabled ? 'On' : 'Off'}`, 'Back'],
-  };
+  return { tutorial };
 }
 
 // Diagnostic-only: identify the exact instanced, normal-less object that creates a late normal
@@ -471,7 +445,7 @@ async function main() {
   const playerStoreDir = join(outputDir, 'player-store');
   const videoDir = join(outputDir, 'video');
   await Promise.all([mkdir(playerStoreDir, { recursive: true }), mkdir(videoDir, { recursive: true })]);
-  const manifest = { schema: 'spaceface.pq143.ordinaryLifeObservation.v1', runId, observationSeconds: OBSERVATION_SECONDS, source: computeProductionSourceIdentity(ROOT), route: 'public Main Menu > Settings > Sandbox > Ceres Reference Pocket', camera: 'default shipping camera; no camera override', hudText: 'off', setup: 'isolated SPACEFACE_PLAYER_STORE_DIR', graphRequested, openingOnly, acceptance: openingOnly ? 'diagnostic-only' : 'observation-candidate', errors: [], errorCount: 0, errorsDropped: 0 };
+  const manifest = { schema: 'spaceface.pq143.ordinaryLifeObservation.v1', runId, observationSeconds: OBSERVATION_SECONDS, source: computeProductionSourceIdentity(ROOT), route: 'public Main Menu > Settings > Sandbox > Ceres Reference Pocket', camera: 'default shipping camera; no camera override', hudText: 'off', setup: 'isolated SPACEFACE_PLAYER_STORE_DIR', openingOnly, acceptance: openingOnly ? 'diagnostic-only' : 'observation-candidate', errors: [], errorCount: 0, errorsDropped: 0 };
   const tracePath = join(outputDir, 'trace.ndjson');
   const traceSummary = createObservationSummary();
   let server; let browser; let context; let page; let video = null; let start = null; let end = null;
@@ -504,7 +478,7 @@ async function main() {
     page.on('pageerror', (error) => recordError('pageerror', error));
     page.on('console', (message) => { if (message.type() === 'error') recordError('console', message.text()); });
     await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-    if (graphRequested) {
+    if (openingOnly) {
       await page.waitForFunction(() => (
         typeof window.SF?.state?.render?.renderer?.renderBufferDirect === 'function'
       ), null, { timeout: 90_000 });
@@ -512,7 +486,6 @@ async function main() {
     }
     const routeSettings = await enterCeresReferencePocket(page);
     manifest.tutorial = routeSettings.tutorial;
-    manifest.graphSettings = routeSettings.graph;
     manifest.hardware = await page.evaluate(() => {
       const gl = window.SF.state.render?.renderer?.getContext?.();
       const debug = gl?.getExtension('WEBGL_debug_renderer_info');
@@ -560,13 +533,13 @@ async function main() {
     if (manifest.realtimeFraction < 0.6) throw new Error('Recorded ordinary-life window was below normal speed: ' + manifest.realtimeFraction);
     manifest.hudEnd = await sweepHudText(page);
     manifest.endOpening = await readOpeningLiveness(page);
-    if (graphRequested) manifest.graphNormalDraws = await readGraphNormalDrawDiagnostic(page, { restore: true });
+    if (manifest.graphNormalDiagnostic) manifest.graphNormalDraws = await readGraphNormalDrawDiagnostic(page, { restore: true });
     const screenshotPath = join(outputDir, 'final.png');
     await page.screenshot({ path: screenshotPath });
     manifest.screenshot = { path: relative(ROOT, screenshotPath).replaceAll('\\', '/'), bytes: (await stat(screenshotPath)).size };
   } catch (error) {
     manifest.endOpening = await readOpeningLiveness(page).catch(() => null);
-    if (graphRequested) manifest.graphNormalDraws = await readGraphNormalDrawDiagnostic(page, { restore: true });
+    if (manifest.graphNormalDiagnostic) manifest.graphNormalDraws = await readGraphNormalDrawDiagnostic(page, { restore: true });
     manifest.failure = { message: String(error?.message || error).slice(0, 1_000), stack: typeof error?.stack === 'string' ? error.stack.slice(0, 4_000) : null };
     const finalReceipts = await finishObserver(page);
     for (const receipt of finalReceipts) await appendTrace('receipt', receipt);

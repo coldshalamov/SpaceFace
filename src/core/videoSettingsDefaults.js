@@ -380,7 +380,7 @@ export const CANONICAL_QUALITY_PRESET_IDS = Object.freeze(['low', 'medium', 'hig
 const QUALITY_PRESET_IDS = new Set(QUALITY_PRESETS.map((p) => p.id));
 const PRESET_VIDEO_KEYS = Object.freeze([
   'renderScale', 'pixelRatioCap', 'bloom', 'bloomStrength', 'bloomLevels', 'shadows', 'energyMaterials',
-  'renderGraph', 'engineTrails', 'particleQuality', 'frameCap', 'dynamicResolution',
+  'engineTrails', 'particleQuality', 'frameCap', 'dynamicResolution',
   'postFx', 'sharpen',
   'nocturne', 'nocturneShadows', 'nocturneAtmosphere', 'nocturneQuality',
 ]);
