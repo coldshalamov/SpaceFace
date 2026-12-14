@@ -327,6 +327,58 @@ test('stone lungs vent on their exhale period', () => {
   assert.ok(emitLog.some((e) => e.type === 'alienEcology:vented'), 'vent event emitted');
 });
 
+// ── Row 6: the close pass at Harvest Deep renames the organisms in the same tick ─────
+// The close beat lifts revelation to 3 (deep-trace evidence). The cast in front of the
+// player must leave the lower-tier scanner term on that tick, not wait for a later scan.
+test('a close pass at Harvest Deep names the organisms on the same tick', () => {
+  const site = ALIEN_SITES.harvest_deep;
+  const state = makeState(site.sectorId);
+  const spawnLog = []; const emitLog = [];
+  const world = makeWorld(state, spawnLog, emitLog);
+  materializeSite(state, world, site, 'awake');
+  const player = fitModules(state, []);
+  player.pos = { x: site.center.x + 100, z: site.center.z };
+  const animals = state.entityList.filter((e) => e.type === 'fauna'
+    && e.data && e.data.ecology && e.data.ecology.siteId === site.siteId);
+  assert.ok(animals.length >= 1, 'the deep carries a cast');
+  assert.equal(animals.filter((a) => a.data.name === FAUNA_SPECIES[a.data.ecology.speciesId].name).length, 0,
+    'at tier 0 the board reads the scanner term, not the species name');
+
+  state.simTime += 0.5;
+  tickAlienEcology(world, 0.5);
+
+  const ae = ensureAlienEcologyState(state);
+  assert.equal(ae.revelation, 3, 'the close pass logged the deep trace');
+  for (const animal of animals) {
+    const species = FAUNA_SPECIES[animal.data.ecology.speciesId];
+    assert.equal(animal.data.name, species.name,
+      `${animal.data.ecology.speciesId} names itself the tick the deep trace lands`);
+  }
+});
+
+// ── Row 6: a filed evidence row that lifts the tier renames the cast on that tick ────
+test('an ecology:evidence row that lifts the tier renames the organisms on that tick', () => {
+  const site = ALIEN_SITES.harvest_deep;
+  const state = makeState(site.sectorId);
+  const spawnLog = []; const emitLog = [];
+  const world = makeWorld(state, spawnLog, emitLog);
+  materializeSite(state, world, site, 'awake');
+  fitModules(state, []);
+  const animals = state.entityList.filter((e) => e.type === 'fauna'
+    && e.data && e.data.ecology && e.data.ecology.siteId === site.siteId
+    && e.data.ecology.disguised !== true);
+  assert.ok(animals.length >= 1, 'the deep carries a cast');
+  assert.equal(ensureAlienEcologyState(state).revelation, 0);
+
+  handleAlienEcologyEvent(world, 'ecology:evidence', { id: 'P01', sectorId: site.sectorId });
+
+  assert.equal(ensureAlienEcologyState(state).revelation, 3, 'the deep row lifts the tier');
+  for (const animal of animals) {
+    assert.equal(animal.data.name, FAUNA_SPECIES[animal.data.ecology.speciesId].name,
+      `${animal.data.ecology.speciesId} names itself the tick the evidence lands`);
+  }
+});
+
 // ── AE-170 module rows exist and are fittable ────────────────────────────────────────
 test('the phase-17 instrument row exists in the module table', () => {
   for (const id of ['mod_filament_contrast_s', 'mod_host_cartography_s', 'mod_echo_recorder_s',

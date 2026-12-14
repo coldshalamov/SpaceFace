@@ -1476,7 +1476,8 @@ export function handleAlienEcologyEvent(world, type, payload) {
     case 'ecology:evidence': {
       // Phase 27 (L-table): anything may file an evidence row — machines, setpieces,
       // deep traces. The ledger gates revelation pacing (T2 = 3 rows, T3 = any deep row).
-      recordEvidence(state, payload.id, payload.sectorId || null);
+      // A filed row can lift the tier, so the cast refreshes on that same tick.
+      if (recordEvidence(state, payload.id, payload.sectorId || null)) refreshAlienLabels(world);
       break;
     }
     case 'ecology:quarantinePulse': {
@@ -2138,7 +2139,6 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
           text: (lines && lines.close) || 'A pulse rolls across the hull — the organisms answer it.',
           kind: 'discovery', ttl: 5.5,
         });
-        refreshAlienLabels(world);
         recordContaminationKnowledge(state, sectorId, `${site.name}: active biological site`);
         // AE-116/118 — deep-trace evidence: close read on a C4 site teaches the deep
         // ladder rung (Vethari-scale architecture) once, on top of the generic reveal.
@@ -2165,6 +2165,10 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
               : 'A knot of dense tissue replays the site’s construction — thermal signatures of a crew that stopped answering decades ago.',
           });
         }
+        // One label refresh after every revelation bump in this close beat (tier 1 generic,
+        // tier 3 deep-trace, tier 2 memory knot), so the organisms in front of the player
+        // rename on the same tick instead of waiting for the next unrelated scan.
+        refreshAlienLabels(world);
         if (mix.includes('mirror_membrane') && !rec.beats.membrane) {
           rec.beats.membrane = true;
           // Phantom echo: two mirrored anomaly pings surface near the site — the scanner
