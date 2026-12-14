@@ -4,7 +4,7 @@
 
 import { ensureStyle } from './kit/style.js';
 import { boxOf, rightOf } from './hudSeat.js';
-import { ENEMY_NAME_BY_ID } from '../data/enemies.js';
+import { ENEMY_KIND_WORD_BY_ID, ENEMY_NAME_BY_ID } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
@@ -46,6 +46,12 @@ export function resolveKillVictimName(payload, state) {
     ? state.entities.get(payload.id) : null;
   const type = (entity && entity.type) || payload.type || payload.victimType || null;
   if (type && NON_COMBAT_TYPES.has(type)) return null;
+  // Combat carries the enemy catalogue id even after the worker retires the hull.
+  // Swarm calls two different fighters Wasp and Lancer on the radar and edge tags.
+  if (isSwarmHudActive(state)) {
+    const kind = ENEMY_KIND_WORD_BY_ID.get(payload.lootTableId || entity?.data?.lootTableId);
+    if (kind) return kind;
+  }
   if (entity) {
     const d = entity.data || {};
     const ai = d.ai || {};

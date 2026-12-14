@@ -1096,6 +1096,11 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
       urgent: false,
       actLine,
     };
+    // A direct course can share the scope's painted range. Keep multi-stop guidance
+    // and the local workpoint's own readings intact.
+    if (!routeGuide && !localLesson && wp === state.nav?.waypoint && travel.distanceWu != null) {
+      dest.navTravel = travel;
+    }
     // The mission waypoint can reach the HUD before the tracked mission row
     // does, or stay selected after tracking is cleared.
     const compactAction = compactRecoveryAction(null, wp);
@@ -2455,7 +2460,20 @@ export function createHud(ctx, alerts) {
   const elOverview = document.createElement('div');
   elOverview.className = 'sf-overview';
   
-  const minimap = createFlightMinimap(ctx);
+  // Tracker and scope paint on staggered ticks. Keep the compact range on the
+  // scope's sample even when the HUD skips a calm sweep or the rock drifts.
+  // The tutorial reissues its waypoint with a stable marker id each step.
+  let scopeKey = null, scopeRange = '';
+  let trackerKey = null, trackerTravel = null;
+  function paintNavRange() {
+    const distance = scopeKey === trackerKey && scopeRange ? scopeRange : trackerTravel.distanceText;
+    setText(mtReadings, mtReadingsLine('', distance, trackerTravel.etaS == null ? '' : trackerTravel.etaText));
+  }
+  const minimap = createFlightMinimap(ctx, (wp, text) => {
+    scopeKey = wp?.markerId || wp;
+    scopeRange = text;
+    if (trackerTravel && trackerKey === scopeKey) paintNavRange();
+  });
   // The full chart's symbol key and objective bracket live as long as the HUD does.
   const mapParityTeardown = installMapParityBridge();
   const visorDockCue = createVisorDockCue(root);
@@ -4434,7 +4452,7 @@ export function createHud(ctx, alerts) {
     // Edge-of-screen threat indicators live on the overlay cadence: their inputs (hostile set,
     // projected edge placement) are refreshed at 30 Hz alongside the other world-anchored DOM.
     if (overlayTick) {
-      threatHalo.update(p, state, helpers.worldToScreen);
+      threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles());
       updateSensePips(p);
     }
     // Marks solve on the 'contact-marks' job; their transforms track the presented hulls every frame.
@@ -5502,6 +5520,7 @@ export function createHud(ctx, alerts) {
       : { action: '', line: '', readings: [], objective: '' };
     const showCaption = paintTutorialTrackerCaption(mtTime, temporaryCircuit ? null : state, words.line);
     if (!showCaption) setClass(mtTime, 'sf-mt-urgent', dest.urgent);
+    trackerTravel = null;
     if (!showObjective && !showCaption) {
       if (!mtDetails.hidden) setMissionDetails(false);
       setDisplay(missionTracker, false);
@@ -5536,10 +5555,16 @@ export function createHud(ctx, alerts) {
       // When the compass bearing dial (sf-mt-dial) is visible, omit the redundant leading
       // octant arrow from the compact reading line (at 14 px, ↙ reads like a checkmark on an
       // active step). The full `mtObj` line keeps the bearing glyph for non-dial surfaces.
-      const compactReadings = bearingDeg != null
-        ? readings.map((line, idx) => (idx === 0 ? line.replace(/^[↑↗→↘↓↙←↖•]\s*/, '') : line))
-        : readings;
-      setText(mtReadings, compactReadings.join('\n'));
+      if (dest.navTravel && objective === dest.line && bearingDeg != null) {
+        trackerKey = needleWp.markerId || needleWp;
+        trackerTravel = dest.navTravel;
+        paintNavRange();
+      } else {
+        const compactReadings = bearingDeg != null
+          ? readings.map((line, idx) => (idx === 0 ? line.replace(/^[↑↗→↘↓↙←↖•]\s*/, '') : line))
+          : readings;
+        setText(mtReadings, compactReadings.join('\n'));
+      }
       setText(mtDetailsText, [actFull, objective, showCaption ? mtTime.textContent : ''].filter(Boolean).join('\n\n'));
       setDisplay(missionTracker, true);
     }
@@ -5596,6 +5621,7 @@ export function createHud(ctx, alerts) {
     if (toastsLaneEl && !voiceToastCards && typeof toastsLaneEl.getElementsByClassName === 'function') {
       voiceToastCards = toastsLaneEl.getElementsByClassName('sf-toast');
     }
+    const deckWasOpen = voicePresent.deck;
     for (const k in voicePresent) voicePresent[k] = false;
     for (const slot of tellSlots) {
       if (slot.age < Infinity && slot.el.classList.contains('is-on')) { voicePresent.tell = true; break; }
@@ -5618,6 +5644,11 @@ export function createHud(ctx, alerts) {
     }
     const body = document.body;
     voicePresent.deck = !!body?.classList.contains('sf-flight-decision-open');
+    // On wide screens the prompt moves the row sideways without resizing it.
+    if (voicePresent.deck !== deckWasOpen) {
+      geometry.touch(utilityRow);
+      geometry.refreshTouched();
+    }
     const stage = getStage();
     voicePresent.speaker = !!(stage && stage.visible('speaker').length);
     const dialogOpen = !!((stage && stage.visible('dialog').length) || body?.classList.contains('ui-modal-open'));
@@ -6391,6 +6422,7 @@ export function createHud(ctx, alerts) {
         sig: `${el.getAttribute?.('class') ?? ''}|${el.style?.display ?? ''}|${el.style?.visibility ?? ''}|${el.style?.opacity ?? ''}` });
     };
     consider('objective', leftContext, measured.left);
+    consider('utility', utilityRow);
     consider('radar', rightDock, measured.right);
     consider('hud-rail', measured.railEl, measured.rail);
     consider('orrery', measured.orreryEl, measured.orrery);
@@ -6463,7 +6495,7 @@ export function createHud(ctx, alerts) {
       if (style && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse'
         || (!enteringOverlay && Number.parseFloat(style.opacity) === 0))) continue;
       // The dock alert's legacy readout writer runs after allocation and owns its fixed box.
-      const rect = cachedRect || (owner === 'alert' ? geometry.rect(el) : readReceiptRect(el));
+      const rect = cachedRect || (owner === 'alert' || owner === 'utility' ? geometry.rect(el) : readReceiptRect(el));
       if (!rect || !(rect.width > 0) || !(rect.height > 0)) continue;
       entries.push({ owner, rect });
     }

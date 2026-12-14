@@ -168,7 +168,7 @@ test('SF-166 wreck trail orders debris to the feature and never borrows a name o
   assert.equal(withSf(lone, 'SF-166').length, 0);
 });
 
-test('SF-168 a deep survey names a real buyer and a rescan cannot refill an empty hold', () => {
+test('SF-168 a buyer with zero stock is still trackable until the wreck runs out of salvage', () => {
   const t = boot('sector_ceres_belt');
   const hull = wreck(t, { x: 80, z: 0 }, { wreckClass: 'hauler', salvagePool: { cmdty_ore_iron: 4 } });
   pulse(t);
@@ -181,29 +181,37 @@ test('SF-168 a deep survey names a real buyer and a rescan cannot refill an empt
   assert.match(first.part.sentence, /Iron Ore/);
   assert.match(first.part.sentence, /Ceres Refinery/);
   assert.match(first.part.sentence, /memory, not profit/);
-  t.bus.emit('signal:track', { signalId: first.signal.id });
-  assert.ok(Math.hypot(t.events.courses[0].pos.x - refinery.x, t.events.courses[0].pos.z - refinery.z) < 1);
-  assert.equal(t.events.credits.length, 0);
+  assert.equal(first.signal.discovery.trackable, true);
+
+  t.state.player.marketMemory = {
+    station_ceres: { cmdty_ore_iron: { buy: 12, sell: 9, stock: 6, seenAt: t.state.simTime - 1000 } },
+  };
+  repulse(t, t.state.simTime + 9);
+  const stale = part(t, 'SF-168');
+  assert.equal(stale.part.staleQuote, true);
+  assert.equal(stale.part.available, true);
+  assert.equal(stale.part.guaranteesProfit, false);
+  assert.match(stale.part.sentence, /not a guarantee/);
 
   t.state.player.marketMemory = {
     station_ceres: { cmdty_ore_iron: { buy: 12, sell: 9, stock: 0, seenAt: t.state.simTime } },
   };
   repulse(t, t.state.simTime + 9);
-  const empty = withSf(t, 'SF-168').find((signal) => signal.entityId === hull.id);
-  assert.equal(empty.discovery.parts['SF-168'].available, false);
-  assert.equal(empty.discovery.parts['SF-168'].stockGone, true);
-  assert.match(empty.discovery.parts['SF-168'].sentence, /will not put stock back/);
-  assert.equal(empty.discovery.trackable, false);
+  const rescan = part(t, 'SF-168');
+  assert.equal(rescan.part.qty, 4);
+  assert.equal(rescan.part.available, true);
+  assert.equal(rescan.part.stockGone, false);
+  assert.doesNotMatch(rescan.part.sentence, /hold is empty/i);
+  assert.equal(rescan.signal.discovery.trackable, true);
+  t.bus.emit('signal:track', { signalId: rescan.signal.id });
+  assert.ok(Math.hypot(t.events.courses[0].pos.x - refinery.x, t.events.courses[0].pos.z - refinery.z) < 1);
+  assert.equal(t.events.credits.length, 0);
 
-  t.state.player.marketMemory.station_ceres.cmdty_ore_iron = {
-    buy: 12, sell: 9, stock: 6, seenAt: t.state.simTime - 1000,
-  };
+  // Tracking this nearby wreck completes its signal. Inspect the next actual pulse
+  // on the wreck itself, since a completed signal no longer enters the results list.
+  hull.data.salvagePool.cmdty_ore_iron = 0;
   repulse(t, t.state.simTime + 9);
-  const stale = withSf(t, 'SF-168').find((signal) => signal.entityId === hull.id);
-  assert.equal(stale.discovery.parts['SF-168'].staleQuote, true);
-  assert.equal(stale.discovery.parts['SF-168'].available, true);
-  assert.equal(stale.discovery.parts['SF-168'].guaranteesProfit, false);
-  assert.match(stale.discovery.parts['SF-168'].sentence, /not a guarantee/);
+  assert.ok(!hull.data.scanRevealed.discovery?.parts?.['SF-168']);
 });
 
 test('SF-171 moving metal confirms, a still hull and rock do not, and the lane is stable', () => {

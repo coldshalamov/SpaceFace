@@ -122,7 +122,8 @@ function boot(width, height, { missile = false, cmEffect = true, lean = false } 
       data: { kind: 'missile', targetId: player.id },
     }];
   }
-  const state = { tick: 10, simTime: 10 / 60, playerId: player.id, entityList };
+  const state = { tick: 10, simTime: 10 / 60, playerId: player.id, entityList,
+    entities: new Map(entityList.map(e => [e.id, e])) };
   const restore = () => { globalThis.document = oldDoc; globalThis.window = oldWin; };
   return { mock, halo, player, shooter, state, restore };
 }
@@ -130,6 +131,40 @@ function boot(width, height, { missile = false, cmEffect = true, lean = false } 
 const LOWER_LEFT = (sx, sy) => (world, out) => {
   out.x = sx; out.y = sy; out.onScreen = false; out.behind = false; return out;
 };
+
+test('a moving right-edge pack keeps its distance tag clear of a kill receipt and returns when it fades', () => {
+  const f = boot(1444, 814, { lean: true });
+  try {
+    const wing = { ...f.shooter, id: 8 };
+    f.state.entityList.push(wing);
+    f.state.entities.set(wing.id, wing);
+    const project = LOWER_LEFT(1500, 181);
+    const toast = { owner: 'receipt', left: 1142, top: 172, right: 1410, bottom: 218 };
+    f.halo.update(f.player, f.state, project, [toast]);
+    const mark = f.halo.leanRecords.hostiles.find(r => r.show);
+    assert.ok(mark?.tagShow && mark.tagDist);
+    assert.match(mark.tagKind, /×2/);
+    assert.ok(mark.y + 13 < toast.top || mark.y - 13 > toast.bottom);
+    f.halo.update(f.player, f.state, project, []);
+    assert.ok(mark.y > toast.top && mark.y < toast.bottom);
+  } finally { f.restore(); }
+});
+
+test('a top-edge pack slides clear of the whole utility row including Overhead', () => {
+  const f = boot(1540, 819, { lean: true });
+  try {
+    const wing = { ...f.shooter, id: 8 };
+    f.state.entityList.push(wing);
+    f.state.entities.set(wing.id, wing);
+    const row = { owner: 'utility', left: 924, top: 24, right: 1480, bottom: 54 };
+    f.halo.update(f.player, f.state, LOWER_LEFT(1180, -70), [row]);
+    const mark = f.halo.leanRecords.hostiles.find(r => r.show);
+    assert.ok(mark?.tagShow && mark.tagDist);
+    assert.match(mark.tagKind, /×2/);
+    assert.equal(mark.tagSide, 'in', 'a sideways tag would cover the second pointer');
+    assert.ok(f.halo.leanRecords.hostiles.filter(r => r.show).every(r => r.y - 19 > row.bottom));
+  } finally { f.restore(); }
+});
 
 test('RC-08: a lower-left off-screen hostile parks beside the visor power bar, never over it', () => {
   for (const [w, h, px, py] of [

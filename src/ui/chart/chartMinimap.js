@@ -2071,13 +2071,12 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // Objective marker & bright rim bearing notch
     let objectiveAnchor = null;
     let objectiveText = '';
-    let objectiveDistText = '';
+    const objectiveRange = target ? formatMinimapDistance(distance2d(player.pos, target)) : '';
     if (target) {
       const projT = project(target.x, target.z);
       const dx = projT.x - cx;
       const dy = projT.y - cy;
       const distPx = Math.hypot(dx, dy);
-      const distWorld = distance2d(player.pos, target);
       const onChart = pointInsideChamfer(projT.x, projT.y, width, height, 13, cut);
       // The notch's tip points outward 7.5 px from its anchor; an inset of 14 keeps the whole notch
       // inside the frame with a clear gap to the bezel.
@@ -2126,7 +2125,6 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       }
 
       // The objective's name fits whole or reads "OBJECTIVE"; the full line is in the mission card.
-      const distStr = formatMinimapDistance(distWorld);
       const budgetPx = width - 2 * (cut + 14) - 22;
       let cleanTitle = sanitizeMapLabel(objective?.label || 'Objective', 26);
       const fitKey = 'obj|' + cleanTitle + '|' + budgetPx;
@@ -2137,7 +2135,6 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       }
       if (!fits) cleanTitle = 'OBJECTIVE';
       objectiveText = cleanTitle;
-      objectiveDistText = distStr ? ` · ${distStr}` : '';
     }
 
     // 11b. Fly-to-berth autopilot: a thin dashed amber lane from the ship to the berth station
@@ -2279,7 +2276,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
 
     // Label priority 1: Objective (names are for boxes wide enough to hold them; the phone's shows icons only)
     if (showNames && objectiveAnchor && objectiveText) {
-      drawSmartLabel(objectiveText, objectiveDistText, objectiveAnchor, COLOR_COURSE, { tagged: true, markRadius: 11 });
+      drawSmartLabel(objectiveText, objectiveRange ? ` · ${objectiveRange}` : '', objectiveAnchor, COLOR_COURSE, { tagged: true, markRadius: 11 });
     }
 
     // Label priority 2: exactly ONE contact caption. The ladder lives in `resolveContactCaption`
@@ -2382,6 +2379,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       visibleHostiles,
       edgeBearing,
       target,
+      objectiveRange,
     };
   }
 
@@ -2823,7 +2821,7 @@ const SURVEY_LABEL = 'Flight minimap, wide survey range. Activate to switch to t
  * Mount the flight minimap. Returns `{ el, draw(force), invalidate(), destroy() }`; the HUD calls
  * draw on its scope rate and the instrument halves a calm scope's paint rate itself.
  */
-export function createFlightMinimap(ctx) {
+export function createFlightMinimap(ctx, onObjectiveRange = null) {
   const { state, bus } = ctx;
   // The DOM classes are the HUD skin's: the dock, the frame (.sf-radar) and the canvases are styled
   // by visorHudSkin.js on desktop and mobileFlightLayouts.js on a touch phone; .sf-kit-radar takes
@@ -3118,8 +3116,8 @@ export function createFlightMinimap(ctx) {
   }
 
   let objectiveKeyText = '';
-  function updateObjectiveKey(label, distance) {
-    const text = label ? `Objective ${label}${Number.isFinite(distance) ? `, ${formatMinimapDistance(distance)}` : ''}.` : '';
+  function updateObjectiveKey(label, rangeText) {
+    const text = label ? `Objective ${label}${rangeText ? `, ${rangeText}` : ''}.` : '';
     if (text === objectiveKeyText) return;
     objectiveKeyText = text;
     // The reading changes in place on its one text node: a screen reader hears an update, not a
@@ -3149,6 +3147,7 @@ export function createFlightMinimap(ctx) {
     if (!player || !player.pos) {
       clearHostileCourse();
       updateObjectiveKey(null, null);
+      onObjectiveRange?.(null, '');
       return;
     }
     const playerX = player.pos.x;
@@ -3247,7 +3246,7 @@ export function createFlightMinimap(ctx) {
     // The scope draws as sharp as the HUD is drawn large (a pure settings read; rebuilds only on a change).
     minimap.setDisplayScale(flightHudSize(state.settings, window.innerWidth, window.innerHeight,
       document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1'));
-    const { namedPort, market, wreck, visibleHostiles, edgeBearing, target } = minimap.paint({
+    const { namedPort, market, wreck, visibleHostiles, edgeBearing, objectiveRange } = minimap.paint({
       player,
       state,
       range,
@@ -3284,12 +3283,12 @@ export function createFlightMinimap(ctx) {
     });
 
     lastHostiles = visibleHostiles.length + census.offRangeHostiles.length + (castLive ? 1 : 0);
-    const objectiveDistance = target ? Math.hypot(target.x - playerX, target.z - playerZ) : null;
-    updateObjectiveKey(objective?.label, objectiveDistance);
+    updateObjectiveKey(objective?.label, objectiveRange);
+    onObjectiveRange?.(objective?.cueOwner, objectiveRange);
     const baseLabel = [
       `Flight minimap, range ${formatMinimapDistance(range)}. The cyan heading mark is your ship.`,
       blind ? 'Sensors blocked.' : '',
-      objective?.label ? `Objective ${objective.label}${target ? `, ${formatMinimapDistance(objectiveDistance)}` : ''}.` : '',
+      objective?.label ? `Objective ${objective.label}${objectiveRange ? `, ${objectiveRange}` : ''}.` : '',
       namedPort ? `${namedPort}${market ? ', market' : ''}.` : '',
       wreck ? 'Wreck nearby.' : '',
     ].filter(Boolean).join(' ');

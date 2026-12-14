@@ -11,7 +11,7 @@ import test from 'node:test';
 
 import { combat } from '../src/systems/combat.js';
 import { createSimEventRing } from '../src/core/simEventRing.js';
-import { WPN } from '../src/systems/enemySpawnSpec.js';
+import { makeEnemySpawnSpec, WPN } from '../src/systems/enemySpawnSpec.js';
 import { formatKillFeedEntry, killFeedSentence, resolveKillCauseLabel } from '../src/ui/killFeed.js';
 
 const vec = (x, z) => ({ x, y: 0, z, copy(o) { this.x = o.x; this.y = o.y || 0; this.z = o.z; return this; } });
@@ -56,6 +56,23 @@ function boot() {
 
 const weaponOfClass = (damageType) => [...WPN.values()].find((w) => w.damageType === damageType);
 const weaponLethal = (weapon) => ({ origin: { kind: 'weapon', weaponId: weapon.id }, packet: { source: { kind: 'weapon', weaponId: weapon.id } } });
+
+test('Swarm names each fighter like its edge tag, even after the worker retires it', () => {
+  const { state, kill } = boot();
+  state.mode = 'flight';
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'fight' };
+  for (const [id, name] of [['wasp_swarmer', 'Wasp'], ['lancer_sniper', 'Lancer']]) {
+    const spec = makeEnemySpawnSpec(id, 1, vec(0, 80));
+    const { payload, entry } = kill(weaponLethal(weaponOfClass('kinetic')), spec);
+    assert.equal(payload.victimClass, 'fighter');
+    assert.equal(entry.victim, name);
+    state.entities.delete(payload.id);
+    const ring = createSimEventRing({});
+    ring.producer.writeEvent('entity:killed', 5, payload);
+    const [record] = ring.consumer.drainAll();
+    assert.equal(killFeedSentence(formatKillFeedEntry(record.payload, state)), `You shot down the ${name}`);
+  }
+});
 
 test('a kinetic gun kill reads "shot down"', () => {
   const { kill } = boot();

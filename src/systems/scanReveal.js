@@ -664,22 +664,21 @@ function surveyTradeLesson(state, entity, reveal, now) {
   const quote = memory && memory[buyer.stationId] && memory[buyer.stationId][lot.id];
   const seenAt = quote && Number(quote.seenAt);
   const staleQuote = !!(quote && Number.isFinite(seenAt) && (now - seenAt) > QUOTE_STALE_S);
-  const stockGone = !!(quote && Number(quote.stock) === 0);
-  const available = lot.qty > 0 && !stockGone;
+  // salvageLots only returns cargo still in the wreck. A buyer's remembered shelf
+  // stock says nothing about that cargo or whether we can plot a course.
   let sentence = `Surveyed ${buyer.commodityName}. ${buyer.name} buys it. The quote is memory, not profit.`;
-  if (stockGone) sentence += ' The hold is empty. Scanning will not put stock back.';
-  else if (staleQuote) sentence += ' The remembered quote is old. It is still a decision, not a guarantee.';
+  if (staleQuote) sentence += ' The remembered quote is old. It is still a decision, not a guarantee.';
   else if (!quote) sentence += ' No remembered quote. The route is the decision.';
   return {
     sf: 'SF-168',
     sentence,
-    pos: available ? { x: buyer.pos.x, z: buyer.pos.z } : null,
-    trackable: available,
+    pos: { x: buyer.pos.x, z: buyer.pos.z },
+    trackable: true,
     paid: 0,
-    available,
+    available: true,
     guaranteesProfit: false,
     staleQuote,
-    stockGone,
+    stockGone: false,
     commodityId: lot.id,
     stationId: buyer.stationId,
     stationName: buyer.name,

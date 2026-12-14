@@ -500,11 +500,16 @@ ${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-dial__ring { fill:rgb(4
 }
 @media (min-width:1400px) and (min-height:780px) {
   ${S} #sf-prompt-deck { top:calc(26px + var(--sf-safe-inset-top, 0px)); }
+  ${S} #sf-prompt-deck:has([data-deck-id="shipbreaking-yard:decision"]) { max-height:min(56vh, 480px); }
   :root:not([data-sf-mobile-flight="1"]) ${S}[data-sf-prompt-open="1"][data-sf-prompt-open] #hud#hud .sf-visor-utility-row {
     right:calc(clamp(334px, 24.4vw, 405px) + 34px + var(--sf-safe-inset-x, 0px));
   }
 }
 @media (min-width:1100px) and (min-height:580px) {
+  /* In Swarm the purse starts at 34px and keeps two rows even at reveal. */
+  ${S}:is(.sf-swarm-hud,.sf-swarm-flight) #sf-prompt-deck {
+    top:calc(102px + var(--sf-safe-inset-top, 0px));
+  }
   ${S} .fb-pill-btn:not(#sf-visor-utility-row .fb-pill-btn) {
     position:fixed; left:auto; right:calc(294px + var(--sf-safe-inset-x,0px));
     top:calc(24px + var(--sf-safe-inset-top,0px)); z-index:15;
@@ -537,6 +542,10 @@ ${S} #sf-prompt-deck .sf-prompt--warn { --visor-prompt-edge:rgb(245 208 133 / .6
 ${S} #sf-prompt-deck .sf-prompt--danger { --visor-prompt-edge:var(--dp-danger-hot); }
 ${S} #sf-prompt-deck .sf-prompt__head { color:var(--visor-ice); border-bottom-color:rgb(172 213 230 / .25);
   font:400 clamp(var(--sf-hud-fs-label),1.075vw,18px)/1.15 var(--visor-font); letter-spacing:.012em; gap:14px; padding:0 0 6px 4px; margin-bottom:8px; }
+/* The yard sends a sentence (or remapped controls) as its flag. Give it its own line
+   so the sender can't collapse into a one-letter column above the actual ticket. */
+${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__head { flex-wrap:wrap; row-gap:4px; }
+${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__flag { flex-basis:100%; min-width:0; overflow-wrap:anywhere; }
 ${S} #sf-prompt-deck .sf-prompt__head::after {
   content:""; position:absolute; z-index:1; pointer-events:none; top:0; left:0; width:47px; height:18px;
   background:var(--visor-ice); clip-path:polygon(0 85%,31% 0,100% 0,100% 2px,34% 2px,0 100%);

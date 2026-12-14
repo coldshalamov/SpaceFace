@@ -570,10 +570,9 @@ export function layoutThreatHaloZones(width, height, hudSize, rects, clear) {
   band.x = width - band.width;
   band.y = 0;
 
-  // [5] Deliberately empty: nothing the live HUD paints reaches the bottom-centre marker
-  // band, and a phantom rect there wedges markers between itself and the Cluster or dock.
-  const free = rects[5];
-  free.x = 0; free.y = 0; free.width = 0; free.height = 0;
+  // [5] The live receipt stack, empty until the HUD publishes its measured boxes.
+  const stack = rects[5];
+  stack.x = 0; stack.y = 0; stack.width = 0; stack.height = 0;
 }
 
 function rectsOverlap(ax, ay, aw, ah, rect) {
@@ -1024,7 +1023,7 @@ export function createThreatHalo(root, busOrOpts) {
   let viewportH = 0;
   const clearRect = { x: 0, y: 0, width: 0, height: 0 };
   // Order: ORRERY cluster (rail + dial), right dock, one-voice floor, left context column,
-  // top-right band HUD, a deliberately empty sixth slot, the live objective marker —
+  // top-right utility row, right-edge receipts, the live objective marker —
   // re-projected every update, since it moves with the player — and [7] the Swarm teaching
   // card in the left margin (copied from teachLaneRect every update).
   const reservedRects = [
@@ -1346,15 +1345,47 @@ export function createThreatHalo(root, busOrOpts) {
     }, { committedPresentation: true });
   }
 
-  // The zones are rebuilt only when the window or the HUD's drawn size changes (a settings change
-  // moves the size without resizing the window).
+  // Reuse the HUD's immutable obstacle snapshot. Both the chevron and its tag need
+  // to move around a toast, even when only the tag reaches into the card.
   let layoutHudSize = 1;
-  function refreshLayout(width, height, hudSize) {
-    if (width === viewportW && height === viewportH && hudSize === layoutHudSize) return;
+  let layoutObstacles = null;
+  let utilityBottom = 0;
+  function refreshLayout(width, height, hudSize, obstacles) {
+    if (width === viewportW && height === viewportH && hudSize === layoutHudSize
+      && obstacles === layoutObstacles) return;
     viewportW = width;
     viewportH = height;
     layoutHudSize = hudSize;
+    layoutObstacles = obstacles;
+    utilityBottom = 0;
     layoutThreatHaloZones(width, height, hudSize, reservedRects, clearRect);
+    if (!obstacles) return;
+    const band = reservedRects[4], stack = reservedRects[5];
+    let top = height, bottom = 0, left = width;
+    for (const box of obstacles) {
+      if (box.owner === 'utility') {
+        band.x = Math.min(band.x, box.left - EDGE_GAP_PX);
+        band.width = width - band.x;
+        band.height = utilityBottom = box.bottom;
+        // Leave one line below these arrows. A sideways tag would cover the
+        // second chevron of a pair on a short screen.
+        const tagBottom = utilityBottom + EDGE_CENTER_PX + TAG_ARROW_HALF_PX + 2 + TAG_HEIGHT_PX;
+        if (tagBottom > clearRect.y) {
+          clearRect.height -= tagBottom - clearRect.y;
+          clearRect.y = tagBottom;
+        }
+      } else if (box.owner === 'receipt' && box.left >= width / 2) {
+        left = Math.min(left, box.left);
+        top = Math.min(top, box.top);
+        bottom = Math.max(bottom, box.bottom);
+      }
+    }
+    if (bottom <= top) return;
+    stack.x = left;
+    stack.width = width - left;
+    // Bridge an unusable slit so the solver cannot bounce between the two plates.
+    stack.y = top - band.height < ARC_SPAN_PX + 2 * EDGE_GAP_PX ? 0 : top;
+    stack.height = bottom - stack.y;
   }
 
   function resetOccupancy() {
@@ -1422,13 +1453,16 @@ export function createThreatHalo(root, busOrOpts) {
     // only turns in 90-degree steps, so it keeps its real half span. EDGE_CLEAR_PX (6) stays clear
     // past either reach.
     const alongReach = edgeMarkerAlongReachPx(missile, halfAlong);
-    const minAlong = Math.max(halfAlong + EDGE_GAP_PX, alongReach);
-    const maxAlong = axisLimit - Math.max(halfAlong + EDGE_GAP_PX, alongReach);
+    let minAlong = Math.max(halfAlong + EDGE_GAP_PX, alongReach);
+    let maxAlong = axisLimit - Math.max(halfAlong + EDGE_GAP_PX, alongReach);
     if (!(maxAlong > minAlong)) return false;
     along = clamp(along, minAlong, maxAlong);
 
+    // The utility row can run into the centre voice strip. Keep that bearing
+    // just below the buttons instead of bouncing between two adjacent boxes.
+    const underRow = edge === EDGE_TOP && utilityBottom && along + alongReach >= reservedRects[4].x;
     const fixedCross = horizontal
-      ? (edge === EDGE_TOP ? EDGE_CENTER_PX : viewportH - EDGE_CENTER_PX)
+      ? (edge === EDGE_TOP ? EDGE_CENTER_PX + (underRow ? utilityBottom : 0) : viewportH - EDGE_CENTER_PX)
       : (edge === EDGE_LEFT ? EDGE_CENTER_PX : viewportW - EDGE_CENTER_PX);
 
     for (let pass = 0; pass < 8; pass++) {
@@ -1455,6 +1489,12 @@ export function createThreatHalo(root, busOrOpts) {
         along = canLeft && canRight
           ? (Math.abs(along - left) <= Math.abs(right - along) ? left : right)
           : (canLeft ? left : right);
+        // Keep a pack on the chosen side of a toast. Otherwise the next arrow
+        // can bounce between its neighbour and the card and disappear.
+        if (rect === reservedRects[5]) {
+          if (along === left) maxAlong = left;
+          else minAlong = right;
+        }
         moved = true;
       }
 
@@ -1484,8 +1524,8 @@ export function createThreatHalo(root, busOrOpts) {
       if (pass === 7) return false;
     }
 
-    const x = horizontal ? along : (edge === EDGE_LEFT ? EDGE_CENTER_PX : viewportW - EDGE_CENTER_PX);
-    const y = horizontal ? (edge === EDGE_TOP ? EDGE_CENTER_PX : viewportH - EDGE_CENTER_PX) : along;
+    const x = horizontal ? along : fixedCross;
+    const y = horizontal ? fixedCross : along;
     const left = x - width * 0.5;
     const top = y - height * 0.5;
     if (overlapsReservedOrClear(left, top, width, height)) return false;
@@ -2242,7 +2282,7 @@ export function createThreatHalo(root, busOrOpts) {
       const rect = reservedRects[index];
       return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
     },
-    update(player, state, worldToScreen) {
+    update(player, state, worldToScreen, obstacles = null) {
       if (state) refreshWardScreenPublication(state);
       applyWardScreenMark(layer, state);
       if (!player || !state || typeof worldToScreen !== 'function' || !player.pos) {
@@ -2280,7 +2320,7 @@ export function createThreatHalo(root, busOrOpts) {
       // geometry, so the size is 1 there.
       const mobileFlight = typeof document !== 'undefined' && !!document.documentElement
         && document.documentElement.getAttribute('data-sf-mobile-flight') === '1';
-      refreshLayout(width, height, flightHudSize(state && state.settings, width, height, mobileFlight));
+      refreshLayout(width, height, flightHudSize(state && state.settings, width, height, mobileFlight), obstacles);
       updateObjectiveReservation(state, worldToScreen, width, height);
       updateTeachReservation();
       resetOccupancy();

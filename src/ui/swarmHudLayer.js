@@ -727,7 +727,8 @@ export function createSwarmHudLayer() {
       setHidden(d.roundSep, !hasStat);
       setHidden(d.roundStat, !hasStat);
       if (hasStat) {
-        setTextSwap(d.roundNum, view.roundNum, view.reduced, freshMount);
+        // Kills can outpace the title fade. Keep the count visible beside its unit.
+        setText(d.roundNum, view.roundNum);
         setText(d.roundUnit, view.roundUnit);
         setHidden(d.roundUnit, !view.roundUnit);
       }
