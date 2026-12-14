@@ -30,6 +30,10 @@ const CSS = `
 .sf-woi[data-beam="1"] .sf-woi__hint{color:var(--dp-phos, #dfeeff)}
 .sf-woi[data-sling="1"] .sf-woi__hint{color:var(--dp-lamp-hot, #ffdc90);background:rgb(6 12 18 / .94);
   padding:3px 7px;border-radius:3px;letter-spacing:.06em;font-weight:700;text-shadow:none}
+.sf-woi[data-compact="1"] .sf-woi__hint:not(:empty),.sf-woi[data-refused="1"] .sf-woi__hint{
+  color:var(--dp-ink,#e8e2d4);background:rgb(6 12 18 / .94);padding:4px 8px;border-radius:3px;
+  font-weight:700;letter-spacing:.06em;text-shadow:none}
+.sf-woi[data-refused="1"] .sf-woi__hint:not(:empty){color:var(--dp-lamp-hot,#ffdc90);border-left:2px solid currentColor}
 .sf-woi[data-selected="1"] .sf-woi__meta{color:var(--dp-hand, #f2b950)}
 /* relations: threat red is the only alarm; allies read in the rest light — the meta line names them */
 .sf-woi[data-relation="hostile"] .sf-woi__name{color:var(--dp-danger-hot, #ff8a70)}
@@ -48,7 +52,12 @@ const CSS = `
    strokes, geometry only (no filters in flight). Rest is bone; the selection hands it amber;
    a hostile marks the drop in threat red. */
 .sf-woi__leader{position:absolute;top:100%;left:50%;width:12px;height:14px;margin-left:-6px;
-  overflow:visible;color:var(--dp-line-hi, rgb(232 226 212 / .62));pointer-events:none}
+  overflow:visible;color:var(--dp-line-hi, rgb(232 226 212 / .62));pointer-events:none;transform-origin:50% 0}
+.sf-woi[data-point="up"] .sf-woi__leader{top:0;transform:rotate(180deg)}
+.sf-woi[data-point="right"] .sf-woi__leader{top:50%;left:100%;transform:rotate(-90deg)}
+.sf-woi[data-point="left"] .sf-woi__leader{top:50%;left:0;transform:rotate(90deg)}
+.sf-woi[data-compact="1"] .sf-woi__leader{color:var(--dp-ink,#e8e2d4)}
+.sf-woi[data-compact="1"] .sf-woi__leader-bloom{stroke:#05090c;stroke-opacity:.9}
 .sf-woi__leader .sf-woi__leader-bloom{stroke:currentColor;stroke-width:4;stroke-opacity:.18;fill:none;
   vector-effect:non-scaling-stroke;stroke-linecap:round}
 .sf-woi__leader .sf-woi__leader-core{stroke:currentColor;stroke-width:1.25;fill:none;
@@ -166,65 +175,38 @@ export function paintHoverTagVitals(tag, entity) {
   return true;
 }
 
-let placementMode = 'css';
-
-// Temporary within-session comparison control. The native pilot switches this module's
-// live placement path without a reload, pause, or second renderer.
-export function setHoverTagPlacementMode(mode) {
-  if (mode !== 'css' && mode !== 'measured') throw new RangeError('Unknown hover tag placement mode: ' + mode);
-  placementMode = mode;
-  return placementMode;
-}
-
-export function placeHoverTag(el, x, y, viewW, viewH) {
+// Percentages resolve against the current tag even as the range and vitals
+// change. No per-frame layout read or stale measured size.
+export function placeHoverTag(el, x, y, viewW, viewH, seat) {
   if (!el) return;
   const vw = Number.isFinite(viewW) && viewW > 0 ? viewW : 1024;
   const vh = Number.isFinite(viewH) && viewH > 0 ? viewH : 768;
   if (el.hidden) el.hidden = false;
-  // Cached writes only: a per-tick left/top/maxWidth write invalidates layout every pointer
-  // frame. maxWidth moves with the viewport alone.
-  const maxW = Math.max(96, vw - 24) + 'px';
+  const maxW = Math.max(96, seat ? seat.w - 28 : vw - 24) + 'px';
   if (el.__woiMaxW !== maxW) {
     el.__woiMaxW = maxW;
     el.style.maxWidth = maxW;
   }
-  if (placementMode === 'css') {
-    // previewFor changes the range text before placement. Measuring here would flush that
-    // tick's pending UI writes. Transform percentages resolve against the CURRENT border
-    // box during layout, so content/font/vital changes need no synchronous size read or
-    // asynchronous size cache. Keep the old 8px half-width floor and viewport width cap.
-    const halfW = 'max(8px,min(50%,' + ((vw - 24) / 2) + 'px))';
-    const tf = 'translate3d(clamp(calc(' + halfW + ' + 6px),' + x + 'px,calc(' + vw + 'px - ' + halfW + ' - 6px)),'
-      + 'clamp(calc(100% + 18px),' + y + 'px,' + (vh - 8) + 'px),0) translate(-50%,calc(-100% - 14px))';
-    if (el.__woiTf !== tf) {
-      el.__woiTf = tf;
-      el.style.transform = tf;
+  // Keep the 14px leader inside the reserved box, pointing back to the pick.
+  const point = !seat || seat.y + seat.h <= y ? 'down' : seat.y >= y ? 'up'
+    : seat.x >= x ? 'left' : 'right';
+  if (el.dataset && el.dataset.point !== point) el.dataset.point = point;
+  let tf;
+  if (point === 'down') {
+    if (seat) {
+      x = seat.x + seat.w / 2;
+      y = seat.y + seat.h;
     }
-    return;
+    const halfW = 'max(8px,min(50%,' + ((vw - 24) / 2) + 'px))';
+    tf = 'translate3d(clamp(calc(' + halfW + ' + 6px),' + x + 'px,calc(' + vw + 'px - ' + halfW + ' - 6px)),'
+      + 'clamp(calc(100% + 18px),' + y + 'px,' + (vh - 8) + 'px),0) translate(-50%,calc(-100% - 14px))';
+  } else if (point === 'up') {
+    tf = `translate3d(${seat.x + seat.w / 2}px,${seat.y + 14}px,0) translateX(-50%)`;
+  } else {
+    const left = point === 'left';
+    const px = left ? seat.x + 14 : seat.x + seat.w - 14;
+    tf = `translate3d(${px}px,${seat.y + seat.h / 2}px,0) translate(${left ? 0 : -100}%,-50%)`;
   }
-  // Retained measured baseline for the native pilot's single active comparison.
-  const fonts = (typeof document !== 'undefined' && document.fonts && document.fonts.status) || '';
-  const key = el.textContent + '|' + vw + 'x' + vh + '|' + fonts + '|' + ((el.dataset && el.dataset.bars) || '');
-  let size = el.__woiSize;
-  if (!size || size.key !== key) {
-    // The only offsetWidth/offsetHeight read: content, viewport, or font status actually
-    // changed, so the cached box is stale. Steady ticks reuse the cached dimensions and
-    // never force a synchronous layout.
-    size = el.__woiSize = { key, w: el.offsetWidth || 0, h: el.offsetHeight || 0 };
-  }
-  const w = Math.min(size.w, vw - 24);
-  const h = size.h;
-  const halfW = Math.max(8, w / 2);
-  const minX = halfW + 6;
-  const maxX = Math.max(minX, vw - halfW - 6);
-  const px = Math.min(Math.max(x, minX), maxX);
-  const minY = h + 18;
-  const maxY = Math.max(minY, vh - 8);
-  const py = Math.min(Math.max(y, minY), maxY);
-  // Position rides the compositor: translate3d to (px,py) composed with the stylesheet
-  // centering (translate(-50%,calc(-100% - 14px))) — the box lands exactly where the old
-  // left/top writes put it, without a layout invalidation per pointer frame.
-  const tf = 'translate3d(' + px + 'px,' + py + 'px,0) translate(-50%,calc(-100% - 14px))';
   if (el.__woiTf !== tf) {
     el.__woiTf = tf;
     el.style.transform = tf;

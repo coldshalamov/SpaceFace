@@ -21,6 +21,7 @@ import { DENIAL, denialText, intentDenial } from '../combat/contactClassifier.js
 import { isConfirmOpen } from './confirm.js';
 import { targetDisplayName } from './targetPanel.js';
 import { createHoverTag, placeHoverTag, paintHoverTagVitals } from './orrery/hoverTag.js';
+import { collectLiveHudPanelRects, placeBracketWords } from './masslineHud.js';
 import { laneInputWrite, laneSetComponentSelection, reconcileLaneComponentSelection } from '../core/simLaneCommands.js';
 import { formatDistance } from './units.js';
 import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
@@ -30,7 +31,7 @@ import { verbBindingLabel } from '../onboarding/verbSpeech.js';
 import { LINE_EDGE_PX, buildAcquisitionSnapshot, playerTetherSpoolOut } from '../systems/tetherGameplay.js';
 import { createMasslineRankScratch } from '../combat/masslineTargetScoring.js';
 import {
-  STANDARD_LINE, OUT_OF_REACH, bracketPaintText, lineAcquisition, publishedLineAcquisition, resolveMasslineBracketRead,
+  STANDARD_LINE, OUT_OF_REACH, bracketPaintText, latchTargetWithinReach, lineAcquisition, publishedLineAcquisition, resolveMasslineBracketRead,
 } from './line/model.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 
@@ -653,6 +654,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       const reach = receipt.cardDenial?.reach;
       return Number.isFinite(reach) ? `${lineWord} · rope ${formatDistance(reach)}` : lineWord;
     }
+    // A stick or locked pointer can use a worker preview between submissions.
+    if (!receipt.presentedPointer && !latchTargetWithinReach(state, player, entity, playerWorld, hoverWorld)) return OUT_OF_REACH;
     // OPENING-1b's hush: before the first throw lands, a body you would only swing round stays unlabelled
     // so the light lesson rock is the one thing that speaks.
     const hushed = !state.render?.linePointerAcquisition && openingHushesLatchVerb(state, entity);
@@ -779,44 +782,43 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       tag.el.dataset.sling = hint.sling ? '1' : '0';
       tag.el.dataset.selected = selected ? '1' : '0';
       tag.el.dataset.relation = relation.toLowerCase();
+      tag.el.dataset.compact = fight ? '1' : '0';
     }
+    const refused = state.render?.linePointerAcquisition?.cardDenial ? '1' : '0';
+    if (tag.el.dataset.refused !== refused) tag.el.dataset.refused = refused;
     tag.el.dataset.bars = paintHoverTagVitals(tag, entity) ? '1' : '0';
-    const width = typeof innerWidth === 'number' ? innerWidth : 1200;
-    const height = typeof innerHeight === 'number' ? innerHeight : 800;
+    const width = globalThis.window?.innerWidth || viewport.width;
+    const height = globalThis.window?.innerHeight || viewport.height;
     const projected = desktopVisor && entity.pos
       ? ctx.helpers?.worldToScreen?.(hoverWorld, hoverProjection) : null;
     const anchored = projected?.onScreen && projected.x >= 155 && projected.x <= width - 155
       && projected.y >= 128 && projected.y <= height - 20;
     const anchorMode = anchored ? '1' : '0';
     if (tag.el.dataset.visorAnchor !== anchorMode) tag.el.dataset.visorAnchor = anchorMode;
-    const pt = anchored ? projected : lastPoint || pointerPoint(null);
-    let anchorY = pt?.y;
-    if (pt && hint.sling) {
-      // The instrument shading sits above world tags. Lift the release chip clear of the
-      // whole cluster when the cursor is over the deck, using the HUD's retained geometry.
-      const panels = ctx.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.();
-      if (panels) for (const panel of panels) {
-        if ((panel.owner === 'orrery' || panel.owner === 'hud-rail' || panel.owner === 'radar')
-          && pt.x + 80 > panel.left && pt.x - 80 < panel.right) anchorY = Math.min(anchorY, panel.top);
-      }
+    const pointer = lastPoint || pointerPoint(null);
+    const pt = anchored ? projected : pointer;
+    if (!pt) { tag.el.hidden = true; return; }
+    // The same solver seats the caption, its short leader and the press result.
+    // Bound the type without forcing layout after each range update. Only move
+    // the glass: the original pick and its world coordinates still go to F.
+    const panels = collectLiveHudPanelRects(ctx.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.());
+    const chars = Math.max(tag.nameEl.textContent.length, tag.metaEl.textContent.length, hint.text.length);
+    const w = Math.min(width - 24, anchored ? 316 : 56 + chars * 12);
+    const h = fight ? 74 : 132;
+    if (anchored && pointer && Math.hypot(pointer.x - pt.x, pointer.y - pt.y) > 20) {
+      panels.push({ x: pointer.x - 20, y: pointer.y - 20, w: 40, h: 40 });
     }
-    if (pt) placeHoverTag(tag.el, pt.x, anchorY, width, height);
-    if (pt && displayedPlayerLine(state)) {
-      // Reserve the tag and drop leader at this picture's anchor. Like the Line
-      // caption, bound the type without a forced layout read after every move.
-      const chars = Math.max(tag.nameEl.textContent.length, tag.metaEl.textContent.length, hint.text.length);
-      const w = Math.min(width - 24, anchored ? 308 : 24 + chars * 12);
-      const h = anchored ? 128 : 96;
-      hoverBounds.x = Math.max(6, Math.min(pt.x - w / 2, width - w - 6));
-      hoverBounds.y = Math.max(4, Math.min(anchorY, height - 8) - h);
-      hoverBounds.w = w;
-      hoverBounds.h = h;
-    }
-    tag.el.hidden = false;
+    const seat = placeBracketWords(pt, { x: pt.x - 3, y: pt.y - 3, w: 6, h: 6 },
+      { w, h, leader: true }, { w: width, h: height }, panels, false, Infinity);
+    if (seat.hidden) { tag.el.hidden = true; return; }
+    Object.assign(hoverBounds, seat);
+    placeHoverTag(tag.el, pt.x, pt.y, width, height, seat);
   }
 
-  function pointerLatchReason(player, aim) {
+  function pointerLatchReason(player, entity, aim) {
     if (playerTetherSpoolOut(state, player)) return 'spool_out';
+    // Even a same-tick worker answer can precede the pose on this picture.
+    if (!latchTargetWithinReach(state, player, entity, playerWorld, hoverWorld)) return 'out-of-range';
     // The worker also knows about cooldowns and occupied sockets. Reuse its
     // answer for this exact pick, never the previous frame's local hover.
     const published = publishedLineAcquisition(state);
@@ -862,7 +864,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       const aim = { ...pick, active: true, screenX: pt.x, screenY: pt.y };
       let selected = null;
       if (entity?.pos) {
-        const reason = pointerLatchReason(player, aim);
+        const reason = pointerLatchReason(player, entity, aim);
         selected = { targetId: entity.id, occupantGeneration: pick.pickGeneration, pointerPick: true,
           hostileContext: isHostileToPlayer(entity, player.team, state),
           status: reason || 'ready', reason };
@@ -877,11 +879,12 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       // A refusal on this same body belongs in the card. Keep its identity and
       // distance visible and leave the separate press pill for misses or a new aim.
       const denial = state.masslineDenial;
-      if (tag && receipt?.selected?.reason && !isSwarmGlass(state)
+      if (tag && receipt?.selected?.reason
         && denial?.targetId === entity.id && denial.reason === receipt.selected.reason
         && (denial.occupantGeneration == null || denial.occupantGeneration === pick.pickGeneration)
         && state.simTime < denial.untilSimTime) receipt.cardDenial = denial;
       previewFor(entity);
+      if (receipt?.cardDenial && tag.el.hidden) delete receipt.cardDenial;
     }
     return receipt;
   }

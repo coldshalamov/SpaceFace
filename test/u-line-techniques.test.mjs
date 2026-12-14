@@ -10,6 +10,9 @@ import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
+import { createAlerts } from '../src/ui/alerts.js';
+import { wantedAlertText } from '../src/ui/wantedReason.js';
+import { installDom } from './helpers/hud-fake-dom.mjs';
 import { SWARM_LINE_TECHNIQUES, swarmJuice } from '../src/systems/swarmJuice.js';
 import {
   SWARM_LINE_TECHNIQUES_KEY,
@@ -233,35 +236,17 @@ test('near-misses card once per run, and never again once learned', (t) => {
   assert.equal(swarmJuiceHud._techCard, null, 'the HUD never cards a learned technique');
 });
 
-test('the card and the stamp paint in Adventure flight, alone', (t) => {
-  class FakeEl {
-    constructor(tag) {
-      this.tagName = tag; this.children = []; this.className = ''; this.textContent = '';
-      this.hidden = false; this.dataset = {}; this.style = {}; this.parentNode = null; this.id = '';
-    }
-    appendChild(child) { this.children.push(child); child.parentNode = this; return child; }
-    removeChild(child) {
-      const i = this.children.indexOf(child);
-      if (i >= 0) this.children.splice(i, 1);
-      child.parentNode = null;
-      return child;
-    }
-    setAttribute() {}
-    remove() { if (this.parentNode) this.parentNode.removeChild(this); }
-  }
-  const prevDoc = globalThis.document;
-  globalThis.document = {
-    head: new FakeEl('head'),
-    body: new FakeEl('body'),
-    createElement: (tag) => new FakeEl(tag),
-    getElementById: () => null,
-  };
+test('Adventure stacks the SLING instruction and stamp with WANTED, then frees the row', (t) => {
+  const { doc, restore } = installDom();
+  const lane = doc.body.appendChild(doc.createElement('div'));
+  lane.id = 'alerts';
   const h = boot({ kind: 'adventure', ruleset: null });
   t.after(() => {
     h.cleanup();
-    if (prevDoc === undefined) delete globalThis.document;
-    else globalThis.document = prevDoc;
+    restore();
   });
+  const alerts = createAlerts(h);
+  const wanted = alerts.raise({ key: 'wanted', sev: 'danger', text: wantedAlertText(1, '', false, h.state), ttl: Infinity });
 
   h.state.simTime = 10; latch(h);
   releaseRated(h, { ...SWING, classification: 'good', releaseScore: 0.5 });
@@ -272,6 +257,9 @@ test('the card and the stamp paint in Adventure flight, alone', (t) => {
   assert.equal(dom.root.hidden, false, 'the root shows for the card alone in Adventure');
   assert.equal(dom.techCard.hidden, false, 'the card paints in Adventure flight');
   assert.equal(dom.techCard.textContent, 'SLING · Release on the curve to keep the speed.');
+  assert.equal(dom.techCard.parentNode.parentNode, lane);
+  assert.equal(wanted.el.parentNode, lane);
+  assert.match(wanted.el.textContent, /WANTED/);
 
   h.state.simTime = 11; latch(h);
   releaseRated(h, { ...SWING, classification: 'razor', releaseScore: 0.9, releasedAtApex: true });
@@ -281,4 +269,8 @@ test('the card and the stamp paint in Adventure flight, alone', (t) => {
   assert.equal(dom.stamp.textContent, 'SLING');
   assert.equal(dom.techCard.hidden, true, 'learning the technique takes its card down');
   assert.equal(swarmJuiceHud._learnedTechniques.has('sling'), true, 'the lesson is learned ever');
+  h.state.simTime = 21;
+  swarmJuiceHud.update(1 / 60, h.state);
+  assert.equal(dom.col.parentNode, dom.root);
+  assert.equal(wanted.el.parentNode, lane, 'the status remains after the lesson expires');
 });

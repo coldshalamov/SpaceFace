@@ -332,6 +332,16 @@ function seatChapter(dom, active) {
   invalidateAvoidRects(dom.root.ownerDocument);
 }
 
+// In Adventure, put the instruction and stamp in the banner's own flex flow.
+// The stage can swap status lamps underneath without measuring either row.
+function seatAdventureInstruction(dom, active) {
+  if (!dom) return;
+  const lane = active && document.getElementById('alerts') || dom.root;
+  if (dom.col.parentNode === lane) return;
+  lane.appendChild(dom.col);
+  invalidateAvoidRects(dom.root.ownerDocument);
+}
+
 function setScaleX(el, value) {
   if (!el) return;
   const raw = Number.isFinite(value) ? value : 0;
@@ -393,6 +403,7 @@ export const swarmJuiceHud = {
 
   destroy() {
     seatChapter(this._dom, false);
+    seatAdventureInstruction(this._dom, false);
     this._clearImpactPopups();
     this._releaseStageBanner();
     if (swarmChainBridge.owner === 'juice') swarmChainBridge.owner = null;
@@ -410,6 +421,7 @@ export const swarmJuiceHud = {
 
   _resetModel() {
     seatChapter(this._dom, false);
+    seatAdventureInstruction(this._dom, false);
     resetCalloutVoice();
     this._releaseStageBanner();
     // The shared lane bridge is a singleton: a fresh run must not inherit the previous run's
@@ -531,6 +543,7 @@ export const swarmJuiceHud = {
       if (!dom) return;
       this._show(dom);
       seatChapter(dom, false);
+      seatAdventureInstruction(dom, run.kind === 'adventure' && (showTech || showStamp));
       for (const item of [dom.hero, dom.calls, dom.shatter, dom.slam, dom.tally, dom.card, dom.boss, dom.bossDown]) {
         setHidden(item, true);
       }
@@ -550,6 +563,7 @@ export const swarmJuiceHud = {
     const dom = this._ensureDom();
     if (!dom) return;
     this._show(dom);
+    seatAdventureInstruction(dom, false);
     if (swarmChainBridge.owner !== 'layer' && swarmChainBridge.owner !== 'juice') {
       swarmChainBridge.owner = 'juice';
     }
@@ -1273,6 +1287,7 @@ export const swarmJuiceHud = {
 
   _hide() {
     seatChapter(this._dom, false);
+    seatAdventureInstruction(this._dom, false);
     if (this._dom && this._dom.root) this._dom.root.hidden = true;
     this._releaseStageBanner();
     swarmChainBridge.bannerActive = false;
@@ -1475,6 +1490,8 @@ const CSS = `
 body.sf-swarm-hud .sf-sj { z-index:16; }
 .sf-sj__col { position:absolute; top:calc(28px + var(--sf-safe-inset-top, 0px)); left:50%; transform:translateX(-50%);
   width:max-content; max-width:min(520px, 78vw); display:flex; flex-direction:column; align-items:center; gap:4px; }
+#alerts > .sf-sj__col { position:static; transform:none; order:-2; max-width:min(100%, 48vw); pointer-events:none; }
+#alerts > .sf-sj__col .sf-sj__techcard { order:-1; max-width:100%; box-sizing:border-box; white-space:normal; text-wrap:balance; }
 /* When swarmHudLayer owns the Round/Boss Plate and only a transient call/shatter is firing,
    seat it cleanly directly beneath the plate regardless of update order. */
 body.sf-swarm-hud .sf-sj__col[data-beat="call"],

@@ -208,7 +208,7 @@ function rectsOverlap(a, b) {
 export function placeBracketWords(mark, hull, label, viewport, hudObstacles = [], lifted = false, maxDistance = 200) {
   const w = Math.max(1, Number(label && label.w) || 1);
   const h = Math.max(1, Number(label && label.h) || 1);
-  const gap = 16;
+  const gap = label?.leader ? 4 : 16;
   const vw = viewport && viewport.w > 0 ? viewport.w : 1440;
   const vh = viewport && viewport.h > 0 ? viewport.h : 900;
   const clamp = (rect) => ({
@@ -235,10 +235,16 @@ export function placeBracketWords(mark, hull, label, viewport, hudObstacles = []
   const bounds = (box) => ({ x: Number(box?.x ?? box?.left), y: Number(box?.y ?? box?.top),
     w: Number(box?.w ?? box?.width), h: Number(box?.h ?? box?.height) });
   const clear = (rect) => blockers.every((box) => !rectsOverlap(rect, box));
+  let clamped = null;
   for (const candidate of candidates) {
     const rect = clamp(candidate);
-    if (clear(rect)) return rect;
+    if (!clear(rect)) continue;
+    // A centre leader would point at the wrong body after a sideways clamp.
+    // Try the other sides first, keeping the clamped slot for tight corners.
+    if (!label?.leader || (rect.x === candidate.x && rect.y === candidate.y)) return rect;
+    clamped ??= rect;
   }
+  if (clamped) return clamped;
   if (extra.length) {
     let best = null, bestDistance = Infinity;
     const consider = (x, y) => {
@@ -459,14 +465,16 @@ function higherWorldPromptActive() {
   return false;
 }
 
-export const LIVE_HUD_PANEL_SELECTORS = '.orr-hud-cluster, #hud .orr-cluster__legend, .sf-rightdock, .sf-leftcontext, #sf-prompt-deck, .sf-visor-utility-row, .sf-sj__col';
+// Use the cluster element registered at HUD mount. Its outer host has no
+// cached bounds when the first pointer hint arrives.
+export const LIVE_HUD_PANEL_SELECTORS = '.orr-hud-cluster .orr-cluster, #hud .orr-cluster__legend, .sf-rightdock, .sf-leftcontext, #sf-prompt-deck, .sf-visor-utility-row, .sf-sj__col, #alerts .sf-alert';
 
 // One cached snapshot of the live HUD panels (TTL, resize and HUD layout invalidation) per
 // document: the acquisition preview re-places every frame and used to query + measure the panels
 // each time (forced layout inside the frame).
 let liveHudPanelRects = null;
 let liveHudPanelDoc = null;
-function collectLiveHudPanelRects(baseObstacles) {
+export function collectLiveHudPanelRects(baseObstacles) {
   const out = Array.isArray(baseObstacles) ? baseObstacles.slice() : [];
   if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return out;
   if (!liveHudPanelRects || liveHudPanelDoc !== document) {
@@ -474,9 +482,7 @@ function collectLiveHudPanelRects(baseObstacles) {
     liveHudPanelRects = createSelectorRects(document, LIVE_HUD_PANEL_SELECTORS,
       { exclude: (el) => el.style?.display === 'none' });
   }
-  for (const r of liveHudPanelRects.get()) {
-    out.push({ left: r.x, top: r.y, width: r.w, height: r.h });
-  }
+  out.push(...liveHudPanelRects.get());
   return out;
 }
 
@@ -577,6 +583,10 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-preview.ml2-preview-protected,
 #sf-ml2 .ml2-preview.ml2-preview-out-of-range,
 #sf-ml2 .ml2-preview.ml2-preview-invalid { border-style:dashed; color:#ffd08a; }
+#hud #sf-ml2 .ml2-preview.ml2-preview-invalid[data-tether-cue="denial"] {
+  background:rgb(6 12 18 / .96); color:var(--dp-lamp-hot,#ffdc90); font-weight:700;
+  border:0; border-left:2px solid currentColor; border-radius:3px; padding:4px 8px;
+  clip-path:none; text-shadow:none; }
 #sf-ml2 .ml2-preview.ml2-preview-offscreen { border-style:dashed; }
 #hud #sf-ml2 .ml2-preview.ml2-ready-detonator {
   color:var(--dp-phos, #dfeeff); font-weight:700; text-shadow:0 1px 4px #02060b, 0 0 5px #02060b;
@@ -949,16 +959,22 @@ export const masslineHud = {
     if (typeof document !== 'undefined' && ctx.bus && typeof ctx.bus.on === 'function') {
       ctx.bus.on('tether:latchDenied', (p) => {
         if (!this.state) return;
+        const press = this._linePressAck?.mark;
         this._clearLinePress();
         const reason = p && p.reason;
         const targetId = p && p.targetId;
         // Only a Rope press carries its action receipt. Whether the pilot asked is decided once per denial and
         // stored on it, so the TOO FAR words last the whole pill and never speak for a refusal nobody asked for.
         const asked = !!(p && p.lineActionReceipt);
+        // Some failures (including a lost life) carry the id but no aim.
+        // Keep the worker's reason, using the submitted press only for placement.
+        const pointer = press?.aim || this.state.render?.linePointerAcquisition?.aim;
+        const aim = p?.aim ?? (asked && pointer?.active
+          && (targetId == null || targetId === pointer.pickId || reason === 'target-lost') ? pointer : null);
         const now = finite(this.state.simTime);
         const current = this.state.masslineDenial;
         if (current && Number.isFinite(current.untilSimTime) && current.untilSimTime > now
-          && current.reason === reason && current.targetId === targetId && !p?.aim) {
+          && current.reason === reason && current.targetId === targetId && !aim) {
           if (asked) current.asked = true;
           return;
         }
@@ -971,7 +987,7 @@ export const masslineHud = {
             && Number.isFinite(p?.aim?.pickDistance) ? p.aim.pickDistance : p?.distance,
           reach: p?.reach,
           occupantGeneration: p?.occupantGeneration,
-          aim: p?.aim,
+          aim,
           untilSimTime: now + MASSLINE_DENIAL_PILL_S,
           asked,
         };
@@ -1634,16 +1650,19 @@ export const masslineHud = {
     const cueX = pinned ? pinned.x : screen.x;
     const cueY = pinned ? pinned.y : screen.y;
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);
+    const hover = this.registry?.get?.('ui')?.worldObject?.hoverCardBounds?.();
+    if (hover) liveObstacles.push(hover);
     const read = resolveMasslineBracketRead('invalid', denial.reason);
     const asked = denial.asked === true;
     const outOfReach = denial.reason === 'out-of-range' && Number.isFinite(denial.distance) && Number.isFinite(denial.reach);
-    const paint = outOfReach
-      ? `${OUT_OF_REACH} · ${denied && targetDisplayName(denied) || 'Target'} ${formatDistance(denial.distance)} · rope ${formatDistance(denial.reach)}`
-      : asked ? denialPillPaintText(read, false) : bracketPaintText(read);
+    const paint = read.state === 'OUT OF RANGE' && aim?.pickId != null ? OUT_OF_REACH
+      : outOfReach ? `${OUT_OF_REACH} · ${denied && targetDisplayName(denied) || 'Target'} ${formatDistance(denial.distance)} · rope ${formatDistance(denial.reach)}`
+      : asked || aim?.active ? denialPillPaintText(read, false) : bracketPaintText(read);
     const text = paint || bracketReadText(read);
+    resetPreviewStyles(dom, false, false, 'denial');
     const placed = placeHudBracketWords(dom.previewEl, paint || text,
       { x: cueX, y: cueY }, player, w2s, { w: viewportWidth, h: viewportHeight }, liveObstacles, false,
-      offscreen || aim?.active ? null : denied);
+      offscreen || aim?.active ? null : denied, Infinity);
     const labelX = placed.x;
     const labelY = placed.y;
     const markClear = denied && !aim?.active && !pointUnderHud(cueX, cueY, liveObstacles, 14);
@@ -1663,7 +1682,7 @@ export const masslineHud = {
     setStyle(dom.previewSvg, 'display', 'none');
     setStyle(dom.previewEl, 'display', placed.hidden || !paint ? 'none' : 'block');
     setClass(dom.previewEl, 'ml2-preview-snare', false);
-    resetPreviewStyles(dom);
+    setAttr(dom.previewEl, 'data-throw-cue', '0');
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(labelX)}px, ${Math.round(labelY)}px, 0)`);
     setText(dom.previewEl, paint);
     setAttr(dom.previewEl, 'data-bracket-state', read.state);

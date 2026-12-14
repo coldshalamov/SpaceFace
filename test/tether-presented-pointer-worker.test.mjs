@@ -238,6 +238,46 @@ test('worker F and the card follow the mouse across the HUD and forget it on a r
   }
 });
 
+test('the hint points back at a body behind the instruments without changing what F catches', async t => {
+  const { ui, targets, state, card, hint, move, draw, press } = await pointerScene(t, spawn => ({
+    rock: spawn('asteroid', -180, 96, 12),
+    edge: spawn('asteroid', -296, 0, 12),
+  }), 2);
+  const panel = { owner: 'hud-rail', left: 40, top: 480, width: 690, height: 210 };
+  ui.hud = { getFlightTextObstacles: () => [panel] };
+  move(targets.edge.pos.x, targets.edge.pos.z);
+  draw();
+  assert.match(hint(), /F · ROPE/);
+  assert.equal(card.dataset.point, 'left', 'at x=48 the leader points back from the right, not down at a different pick');
+  const edge = ui.worldObject.hoverCardBounds();
+  assert.equal(Math.round(edge.y + edge.h / 2), 360);
+  move(targets.rock.pos.x, targets.rock.pos.z);
+  draw();
+  const box = ui.worldObject.hoverCardBounds();
+  assert.match(hint(), /F · ROPE/);
+  assert.equal(card.dataset.point, 'down');
+  assert.ok(box.y + box.h < panel.top, 'the tag and leader both clear the ship outline');
+  await press();
+  assert.equal(state.player.tether.targetId, targets.rock.id);
+});
+
+test('the drawn body crossing the reach limit invalidates even a same-tick ready preview', async t => {
+  const { targets, main, move, draw, hint, meta, flush, state } = await pointerScene(t, spawn => ({
+    far: spawn('asteroid', 400, 0, 12),
+  }));
+  move(targets.far.pos.x, 0);
+  draw();
+  await flush();
+  const standing = state.masslineAcquisition;
+  assert.equal(standing.selected.status, 'ready');
+  main.masslineAcquisition = structuredClone(standing);
+  draw(454); // Outside the 390 m line plus its acquisition margin and the rock's radius.
+  assert.equal(standing.publishedTick, main.tick);
+  assert.match(meta(), /454 m/);
+  assert.match(hint(), /Out of reach/);
+  assert.doesNotMatch(hint(), /F · ROPE/);
+});
+
 test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, including a move between pictures', async t => {
   const scene = await pointerScene(t, (spawn, player) => {
     const rock = spawn('asteroid', 90, 0, 18);
@@ -353,11 +393,13 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   assert.equal(card.hidden, false);
   assert.match(meta(), /520 m/);
   assert.match(hint(), /Out of reach · rope 390 m/);
+  assert.equal(card.dataset.refused, '1', 'the press highlights the reason in the existing card');
   // A shelf row may trail its draw. The authority still sees 520 m, but
   // the response must repeat the distance printed on the card at the press.
   await turn(75);
   move(558, 0);
   draw(558);
+  assert.equal(card.dataset.refused, '0', 'the transient emphasis expires');
   assert.match(hudRoot.querySelector('.sf-woi__meta').textContent, /558 m/);
   await press();
   assert.equal(denied.at(-1).targetId, far.id);
@@ -402,7 +444,13 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   draw();
   assert.equal(scene.mark?.selected.targetId, rock.id, 'the last miss cannot hide the next pick');
   assert.match(hint(), /F · ROPE/);
-  assert.equal(hudRoot.querySelector('.ml2-preview').textContent, 'Nothing to rope');
+  const miss = hudRoot.querySelector('.ml2-preview');
+  assert.equal(miss.textContent, 'Nothing to rope');
+  assert.equal(miss.style.display, 'block');
+  const [x, y] = miss.style.transform.match(/-?\d+(?=px)/g).map(Number);
+  const box = ui.worldObject.hoverCardBounds();
+  assert.ok(x + 140 <= box.x || x >= box.x + box.w || y + 30 <= box.y || y >= box.y + box.h,
+    'the next card leaves the press result readable');
   move(330, 240);
   draw();
   await press('Tab', true);

@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import test, { beforeEach } from 'node:test';
+import test from 'node:test';
 
-import { placeHoverTag, setHoverTagPlacementMode } from '../src/ui/orrery/hoverTag.js';
-
-beforeEach(() => setHoverTagPlacementMode('css'));
+import { placeHoverTag } from '../src/ui/orrery/hoverTag.js';
 
 function stubTag(w, h, text = 'Rock') {
   return { hidden: true, style: {}, textContent: text, offsetWidth: w, offsetHeight: h };
@@ -92,17 +90,14 @@ test('a long name caps width to the viewport minus margins', () => {
   assert.ok(px + 488 <= 1000, 'right edge stays inside');
 });
 
-test('measured size is cached until text or viewport changes', () => {
-  setHoverTagPlacementMode('measured');
-  const el = stubTag(100, 40);
-  placeHoverTag(el, 500, 300, 1000, 800);
-  assert.equal(el.__woiSize.w, 100);
-  el.offsetWidth = 400;
-  placeHoverTag(el, 510, 300, 1000, 800);
-  assert.equal(el.__woiSize.w, 100, 'same text + viewport skips the layout read');
-  el.textContent = 'Different Subject Name';
-  placeHoverTag(el, 510, 300, 1000, 800);
-  assert.equal(el.__woiSize.w, 400, 'new text re-measures');
+test('a displaced hint keeps its leader inside the reserved side of the HUD panel', () => {
+  const el = { ...stubTag(100, 40), dataset: {} };
+  placeHoverTag(el, 500, 500, 1000, 800, { x: 400, y: 300, w: 200, h: 80 });
+  assert.equal(el.dataset.point, 'down');
+  assert.deepEqual(tagPos(el), { px: 500, py: 380 });
+  placeHoverTag(el, 500, 20, 1000, 800, { x: 400, y: 24, w: 200, h: 80 });
+  assert.equal(el.dataset.point, 'up');
+  assert.deepEqual(tagPos(el), { px: 500, py: 38 });
 });
 
 test('CSS placement never reads content or dimensions and skips unchanged style writes', () => {
@@ -134,31 +129,19 @@ test('CSS clamp follows current content dimensions without waiting for another p
   assert.equal(el.style.transform, transform, 'the browser resolves percentages against the new box');
 });
 
-test('CSS placement matches measured clamping for edges, resizes and oversized tags', () => {
+test('CSS placement respects the border box at edges, on resize and for oversized tags', () => {
   for (const [vw, vh] of [[1000, 800], [360, 640], [100, 80]]) {
     for (const [w, h] of [[4, 20], [120, 40], [320, 100], [1600, 900]]) {
       for (const [x, y] of [[-100, -100], [2, 2], [vw / 2, vh / 2], [vw - 2, vh - 2], [vw + 100, vh + 100]]) {
         const el = stubTag(w, h);
-        setHoverTagPlacementMode('css');
         placeHoverTag(el, x, y, vw, vh);
-        const css = tagPos(el);
-        setHoverTagPlacementMode('measured');
-        // The stub's width reflects CSS max-width, just as offsetWidth would in a browser.
-        el.offsetWidth = Math.min(w, parseFloat(el.style.maxWidth));
-        placeHoverTag(el, x, y, vw, vh);
-        assert.deepEqual(css, tagPos(el), `viewport ${vw}x${vh}, box ${w}x${h}, point ${x},${y}`);
+        const inset = Math.max(8, Math.min(w, vw - 24) / 2) + 6;
+        assert.deepEqual(tagPos(el), {
+          px: Math.max(inset, Math.min(x, vw - inset)),
+          py: Math.max(h + 18, Math.min(y, vh - 8)),
+        }, `viewport ${vw}x${vh}, box ${w}x${h}, point ${x},${y}`);
       }
     }
-  }
-});
-
-test('comparison modes reject typos and can switch on an already-visible tag', () => {
-  assert.throws(() => setHoverTagPlacementMode('typo'), /placement mode/i);
-  const el = stubTag(200, 60);
-  for (const mode of ['measured', 'css', 'measured', 'css']) {
-    assert.equal(setHoverTagPlacementMode(mode), mode);
-    placeHoverTag(el, 2, 2, 1000, 800);
-    assert.deepEqual(tagPos(el), { px: 106, py: 78 });
   }
 });
 
