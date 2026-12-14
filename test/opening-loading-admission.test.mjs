@@ -1,4 +1,5 @@
 import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
+import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -82,11 +83,13 @@ function loadingOwnerFixture() {
   new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ',
     'rendererGenerationIsActive', 'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission',
     'stageOpeningMeshes', 'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser',
-    'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene', source.slice(start, end))
+    'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene',
+    'syncRepresentativeCombatActors', source.slice(start, end))
     .call(owner, state, { obj: { updateMatrixWorld() {} } }, THREE,
       () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, () => {},
       createOpeningLoadingAdmission, stageOpeningMeshes, enqueueMissingMeshBuildsSteps, promise => promise,
-      () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene);
+      () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene,
+      syncRepresentativeCombatActors);
   let loadingListener;
   const listenerStart = source.indexOf("onBus('mode:changed', ({ mode } = {}) => {");
   const listenerEnd = source.indexOf("onBus('jump:arrive'", listenerStart);

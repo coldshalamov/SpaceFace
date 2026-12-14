@@ -11906,6 +11906,10 @@ export const render = {
       if (state.mode === 'loading') resumeAuthoredUpgradeQueueForLoadingHulls(scene);
       const existing = getLoadSession(this).opening.loadingAdmission;
       if (existing?.owns(state.entities?.get(state.playerId))) return getLoadSession(this).opening.loadingMeshesReady;
+      // Stage the cast against the combat-actor view as it stands now. When Launch retired a finished
+      // arena's picture (Again), its rows' roots still hold the reissued ids until the next frame's
+      // sync, and the enqueue below skips every mounted id; retire them first so the cast builds.
+      syncRepresentativeCombatActors(state, this);
       const world = state.world;
       const renderState = state.render;
       const generation = state.render.admissionRunGeneration;
