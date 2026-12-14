@@ -1205,12 +1205,6 @@ export const settingsScreen = {
       build.note('Off: every power acts the moment you press its key, at the cursor. On: hold Pull, Pin or Bomb to see what it will move, and let go to use it. Shove and Plow always act on the press.');
       rowToggle('Velocity vectoring assist', () => g.velocityVectoring !== false, (v) => this._set(ctx, 'gameplay', 'velocityVectoring', v));
       build.note('Turn your drift toward the nose while thrusting. Off leaves momentum unassisted.');
-      rowSelect('Line release assist', () => g.masslineReleaseAssist || 'snap', [
-        ['arm', 'Auto-release on solution'],
-        ['snap', 'Snap window on manual release (default)'],
-        ['off', 'Off — raw physics'],
-      ], (v) => { this._set(ctx, 'gameplay', 'masslineReleaseAssist', v); });
-      build.note('The release marker reads RELEASE when the timing window opens; motion and color are optional reinforcement.');
       rowSelect('Autosave', () => String(g.autosaveIntervalS), [['0', 'Off'], ['60', '60s'], ['120', '120s'], ['300', '300s']], (v) => this._set(ctx, 'gameplay', 'autosaveIntervalS', parseInt(v, 10)));
       rowToggle('Tutorial hints', () => g.tutorialHints, (v) => this._set(ctx, 'gameplay', 'tutorialHints', v));
       // Damage numbers are on by default; floatingText suppresses on `=== false`.
@@ -1408,7 +1402,6 @@ export const settingsScreen = {
         ['boost', 'Boost / dash'],
         ['brake', 'Brake / reverse'],
         ['gyreSnare', 'Gather (hold to gather)'],
-        ['massline', 'Line hold'],
         ['reelIn', 'Reel the Line in'],
         ['reelOut', 'Reel the Line out'],
       ];

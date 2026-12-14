@@ -2227,26 +2227,12 @@ export function createSimHost({ onAsyncSaveReady, onStep, onFlightCommit, onFlig
       ['physicsPrep', (args) => preparePhysicsBackend(registry, state, (args && args.backend) || 'rapier-dynamic')],
       // Sandbox/lab ops converted off the direct-call surface. Each replays the
       // same sequence the call site ran synchronously under SIM_LANE=main.
-      ['crucibleThrowStep', () => {
-        const system = registry.get('masslineThrow');
-        if (!system || typeof system.update !== 'function') return { released: false, reason: 'unavailable' };
-        state.input = state.input || {};
-        state.input.actions = state.input.actions || {};
-        const acts = state.input.actions;
-        acts.throwArm = false;
-        system.update(1 / 60, state);
-        if (!state.player || !state.player.tether || !state.player.tether.active) {
-          return { released: false, reason: 'no-tether' };
-        }
-        acts.throwArm = true;
-        system.update(1 / 60, state);
-        acts.throwArm = false;
-        const last = state.massline2 && state.massline2.throw && state.massline2.throw.lastThrow;
-        if (last && last.tick === state.tick) {
-          return { released: true, releaseId: last.releaseId, payloadId: last.payloadId };
-        }
-        if (system._pendingSnap) return { released: false, queued: true };
-        return { released: false, reason: 'late' };
+      // The lab's Let go: the same cut F makes. The body keeps its own momentum.
+      ['crucibleLetGo', () => {
+        const tether = registry.get('tetherGameplay');
+        if (!tether || typeof tether.letGo !== 'function') return { released: false, reason: 'unavailable' };
+        const payloadId = state.player && state.player.tether ? state.player.tether.targetId : null;
+        return tether.letGo(state) ? { released: true, payloadId } : { released: false, reason: 'no-tether' };
       }],
       ['sandboxPreAttachTether', (args) => {
         const kernel = (registry.get('actions') || {}).kernel

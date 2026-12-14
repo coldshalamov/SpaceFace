@@ -1,6 +1,6 @@
 // Live finding 2026-12-07 (T4): a WRECK is selectable and ropeable like an asteroid. Shift-Tab a drifting wreck 73 wu away with a
 // second wreck nearer the nose, hold F: the Line must latch THE SELECTED wreck. Then Tab-lock a hostile during the hold and
-// release: the wreck must leave at the launch speed toward the lock. Whole route, sibling of line-shift-tab-hold-f-worker.test.mjs.
+// let F up: the wreck stays on the line (owner ruling 2026-12-13: F has no hold and no throw). Whole route.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -71,11 +71,9 @@ for(const scene of [{name:'drifting wreck, cursor idle',vel:{x:0,z:-43.75},settl
   assert.ok(tether?.active,'F latched the rock; tether='+JSON.stringify(tether)+' events='+evs.join(' | '));assert.equal(tether.targetId,intended.id,'the intended wreck is still held');
   key('keyup','KeyF');await flush();
 
+  // Owner ruling 2026-12-13: F has no hold and no throw. Letting the key up keeps the wreck on the line.
   for(let i=0;i<6;i++){await asWorker(()=>host.tick({tick:++seq,steps:1,commands:[],generation:0}));}
-  const r=state.entities.get(intended.id);
-  const sp=Math.hypot(r.vel.x,r.vel.z);
-  const fo=state.entities.get(foe.id);const want=Math.atan2(fo.pos.z-r.pos.z,fo.pos.x-r.pos.x);let off=Math.abs(Math.atan2(r.vel.z,r.vel.x)-want);if(off>Math.PI)off=2*Math.PI-off;
-  assert.ok(sp>125&&sp<155,'the released wreck leaves at about the 140 launch (the reel spring still adds or takes a few wu/s), speed='+sp+' '+evs.join(' | '));assert.ok(off<0.12,'toward the lock, off by '+off+' rad');
+  assert.ok(state.player.tether?.active&&state.player.tether.targetId===intended.id,'letting F up keeps the wreck on the line '+evs.join(' | '));
   void held;
  }finally{input?.dispose();lane?.close();host.shutdown();globalThis.document=oldDoc;globalThis.window=oldWin;}
 });

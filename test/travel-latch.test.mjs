@@ -182,27 +182,6 @@ test('PQ-003: a migrated legacy profile keeps Space brake and F-primary Massline
   assert.equal(state.input.travelDrive.breakReason, 'brake');
 });
 
-test('PQ-003: the line-control threshold arbitrates pay-out before Travel Burn reads brake intent', () => {
-  const host = makeInput();
-  const state = makeState();
-  burnTap(host, state);
-  runTicks(host, state, 2.0);
-  assert.equal(state.input.travelDrive.state, 'engaged');
-
-  state.player.tether = { active: true, targetId: 'rock' };
-  // G18-02: the Line is RMB — hold it past the grammar's 0.16 s line-control threshold, then
-  // pay out with reverse. The hold must outlive MASSLINE_HOLD_S for the control phase to open.
-  host._keys.KeyF = true;
-  runTicks(host, state, 12 * DT);
-  host._keys.ArrowDown = true;
-  host.update(DT, state);
-
-  assert.equal(state.input.actions.massline.lineControl, true);
-  assert.equal(state.input.actions.massline.payOut, 1);
-  assert.equal(state.input.travelDrive.state, 'engaged', 'pay-out is not also a Travel Burn brake');
-  host._keys.KeyF = false;
-});
-
 test('W1-5: STEERING DOES NOT BREAK THE LATCH — the asymmetry is the feel of the feature', () => {
   const host = makeInput();
   const state = makeState();

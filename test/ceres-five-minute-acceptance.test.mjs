@@ -2746,16 +2746,18 @@ test('public toolkit actions cross fixed ticks and reject stale observer events'
     attached: true,
     source: null,
   }).cut, false, 'the latch press release is published before beginning a distinct cut press');
+  // Owner ruling 2026-12-13: the second press lets go at once, on the press tick; its release adds
+  // nothing.
   assert.equal(sampledGrammar.step(1 / 60, {
     held: true,
     attached: true,
     source: 'keyboard',
-  }).cut, false, 'the cut press must remain held for a sampled attached tick');
+  }).cut, true, 'a sampled press on a live line publishes the cut edge at once');
   assert.equal(sampledGrammar.step(1 / 60, {
     held: false,
     attached: true,
     source: null,
-  }).cut, true, 'the following sampled release publishes the exact cut edge');
+  }).cut, false, 'the following sampled release publishes nothing');
 
   const harness = fixedTickToolkitActionPage();
   const attached = await triggerCeresPublicFlightAction(harness.page, {

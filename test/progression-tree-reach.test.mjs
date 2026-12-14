@@ -70,8 +70,16 @@ for (const door of ['swarm', 'adventure']) {
 test('every live id is a real node or evolution, and every combat capstone is live', () => {
   const ids = new Set([...PILOT_NODES.map((n) => n.id), ...PILOT_EVOLUTIONS.map((e) => e.id)]);
   for (const id of PILOT_LIVE_NODE_IDS) assert.ok(ids.has(id), `${id} is in the tree`);
+  // The Line's Hurricane capstone (and Sweet Spot, Whip Snap, Slingshot) were pushes the Rope added on
+  // release; the 2026-12-13 ruling (the Rope only lets go) cut them, and no replacement is authored
+  // yet. The Line is the one combat branch with an open capstone until one is: adding it closes this.
+  const OPEN_CAPSTONE = new Set(['rigger']);
   for (const branch of PILOT_BRANCHES.filter((b) => !b.adventureOnly)) {
     const cap = PILOT_NODES.find((n) => n.branch === branch.id && n.tier === 'capstone');
+    if (OPEN_CAPSTONE.has(branch.id)) {
+      assert.equal(cap, undefined, `${branch.name}: a new capstone is authored — drop it from OPEN_CAPSTONE`);
+      continue;
+    }
     assert.ok(cap && PILOT_LIVE_NODE_IDS.has(cap.id), `${branch.name}: a live capstone`);
   }
 });

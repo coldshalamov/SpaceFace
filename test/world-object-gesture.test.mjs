@@ -393,7 +393,7 @@ test('the sling arm dies with its rope and a replacement requires a new press', 
   });
 });
 
-test('a visible held throw cue takes priority over the same rock hover verb', () => {
+test('a visible held let-go cue takes priority over the same rock hover verb', () => {
   withWorldObjectHarness(({ state, win, doc, canvas, tick, pointOn, rock, hostile, hudEl }) => {
     const cue = { style: { display: 'block' }, textContent: throwActionCue(state) };
     doc.querySelector = () => cue;
@@ -406,22 +406,24 @@ test('a visible held throw cue takes priority over the same rock hover verb', ()
     const tag = hudEl.children[0];
     const hint = tag.children.find((c) => c.className === 'sf-woi__hint');
     assert.equal(hint.textContent, '');
-    // One voice on the body (08 §4): while the held body's F · THROW tag is painted, the hover
+    // One voice on the body (08 §4): while the held body's F · LET GO tag is painted, the hover
     // card steps aside instead of printing a second card over the same spot.
     assert.equal(tag.hidden, true, 'the card steps aside for the held body aim tag');
     cue.style.display = 'none';
     tick(1);
     assert.equal(tag.hidden, false, 'the card returns when the held cue is hidden');
     assert.ok(tag.children[0].textContent, 'the object name is back');
-    assert.match(hint.textContent, /F · THROW/i, 'the hover hint fills in when the held cue is hidden');
+    assert.match(hint.textContent, /F · LET GO/i, 'the hover hint fills in when the held cue is hidden');
     cue.style.display = 'block';
     state.player.tether.targetId = hostile.id;
     tick(1);
-    assert.match(hint.textContent, /F · THROW/i, 'aiming at the rock keeps the real throw action visible');
+    // Owner ruling 2026-12-13: the Rope has no aimed throw; any body under the pointer while the line
+    // holds something names the one press there is.
+    assert.match(hint.textContent, /F · LET GO/i, 'pointing at another rock names the let-go press');
   });
 });
 
-test('a depleted rock shows mining status until the active Line offers an aimed throw', () => {
+test('a depleted rock shows mining status until the active Line holds a body', () => {
   withWorldObjectHarness(({ state, win, canvas, tick, pointOn, rock, hostile, hudEl }) => {
     rock.data.respawnAt = state.simTime + 999;
     const pt = pointOn(rock);
@@ -435,7 +437,7 @@ test('a depleted rock shows mining status until the active Line offers an aimed 
     assert.match(hintEl.textContent, /depleted/i);
     state.player.tether = { active: true, targetId: hostile.id, phase: 'taut' };
     tick(1);
-    assert.match(hintEl.textContent, /F · THROW/i);
+    assert.match(hintEl.textContent, /F · LET GO/i);
   });
 });
 

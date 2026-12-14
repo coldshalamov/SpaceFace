@@ -1,6 +1,7 @@
-// fh2-wayfinding-tether-cue-three-states — the held cue answers latched / throw-ready /
-// cut-free from live rope custody, teaching the throw action through the current binding
-// on kbm, gamepad and touch. Drives the real masslineHud update + submitted-mark paint.
+// fh2-wayfinding-tether-cue — the held cue answers latched / cut-free from live rope custody,
+// naming the let-go press through the current binding on kbm, gamepad and touch (owner ruling
+// 2026-12-13: the Rope key lets go, there is no throw and no release window). Drives the real
+// masslineHud update + submitted-mark paint.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -69,7 +70,7 @@ test('tetherCueRead: only a live sever is cut-free; grades, breaks and expiry re
   assert.equal(cut.ariaLabel, 'Line cut.');
 });
 
-test('held cue progresses latched → throw-ready → cut-free on the live binding per device', (t) => {
+test('held cue progresses latched → cut-free and names the let-go press per device', (t) => {
   const prevDoc = globalThis.document, prevWin = globalThis.window;
   const document = fakeDocument();
   globalThis.document = document;
@@ -85,16 +86,13 @@ test('held cue progresses latched → throw-ready → cut-free on the live bindi
     pos: { x: 0, z: 0 }, vel: { x: 70, z: 0 }, rot: 0, radius: 8, mass: 200, data: { combat: {}, weapons: [] } };
   const payload = { id: 21, type: 'payload', alive: true, team: 0, occupantGeneration: 121,
     pos: { x: 200, z: 155 }, vel: { x: 0, z: 0 }, radius: 7, mass: 20, data: {} };
-  const solution = { valid: true, onSolution: false, errorRad: 0.4, tolRad: 0.1, interceptAngle: 0,
-    predicted: { x: 200, z: 0 }, degraded: false, sampleTick: 1 };
   const state = {
     mode: 'flight', simTime: 10, playerId: 1,
     player: { targetId: null, tether: { active: true, targetId: 21, restLength: 180, strain: 0.1 } },
     entities: new Map([[1, pilot], [21, payload]]),
     settings: { controls: { bindings: { tether: ['KeyQ'] } },
       video: { motionReduce: true, fov: 60 }, accessibility: { motionPreference: 'reduce' } },
-    massline2: { cloak: { active: false, available: false, energy: 0.5, radius: 0 },
-      throw: { armed: true, payloadId: 21, aimTargetId: null, solution } },
+    massline2: { cloak: { active: false, available: false, energy: 0.5, radius: 0 } },
     masslineAcquisition: null, masslineDenial: null, masslineReleaseVerdict: null,
   };
   const hud = Object.assign({}, masslineHud);
@@ -108,42 +106,29 @@ test('held cue progresses latched → throw-ready → cut-free on the live bindi
   };
 
   try {
-    // 1. Latched without throwing: held cargo, window shut — says so, names the live key,
-    //    and never implies the perfect frame is required.
+    // 1. Latched: held cargo, the live key, and the let-go words — never THROW, never a window.
     frame();
-    assert.equal(preview().textContent, 'LATCHED · Q · THROW ANYTIME');
+    assert.equal(preview().textContent, 'LATCHED · Q · LET GO');
     assert.equal(preview().attributes['data-tether-cue'], 'latched');
-    assert.equal(preview().attributes['data-window'], '0');
-    assert.match(preview().attributes['aria-label'], /any time/);
+    assert.equal(preview().attributes['aria-label'], 'Latched. Q · LET GO.');
 
-    // 2. The release window opens: same binding, ready state.
-    solution.onSolution = true;
-    solution.errorRad = 0;
-    frame();
-    assert.equal(preview().textContent, 'ON TARGET · Q · THROW ANYTIME');
-    assert.equal(preview().attributes['data-tether-cue'], 'throw-ready');
-    assert.equal(preview().attributes['data-window'], '1');
-    assert.match(preview().attributes['aria-label'], /On target.*any time/);
-
-    // 3. Touch teaches the flick gesture, not a tapped key.
+    // 2. Touch taps the Rope again; a flick is no throw.
     setPromptDevice('touch');
-    solution.onSolution = false;
     pilot.pos.x += 0.301; // roll the HUD signature so the caption repaints
     frame();
-    assert.equal(preview().textContent, 'LATCHED · FLICK · THROW ANYTIME');
+    assert.equal(preview().textContent, 'LATCHED · TAP · LET GO');
 
-    // 4. Gamepad teaches its own glyph for the same action.
+    // 3. Gamepad names its own glyph for the same press.
     setPromptDevice('gamepad');
     pilot.pos.x += 0.301;
     frame();
-    assert.match(preview().textContent, /^LATCHED · .+ · THROW ANYTIME$/,
+    assert.match(preview().textContent, /^LATCHED · .+ · LET GO$/,
       `gamepad cue must name the pad glyph: ${preview().textContent}`);
-    assert.doesNotMatch(preview().textContent, /FLICK|Q ·/);
+    assert.doesNotMatch(preview().textContent, /TAP|Q ·|THROW/);
 
-    // 5. A real cut: custody gone, the severed verdict pill is the cut-free instant.
+    // 4. A real cut: custody gone, the severed verdict pill is the cut-free instant.
     setPromptDevice('kbm');
     state.player.tether = { active: false, targetId: null };
-    state.massline2.throw = { armed: false, payloadId: null, solution: { valid: false } };
     state.masslineReleaseVerdict = { severed: true, targetId: 21, targetGeneration: 121,
       atX: 200, atZ: 155, untilSimTime: state.simTime + 1.8 };
     frame();

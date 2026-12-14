@@ -10,23 +10,21 @@ for (const duration of [10, 11, 60, 600]) test(`hold ${duration} ticks never cut
   const g = grammar(); for (let i = 0; i < duration; i++) g.step(dt, { held: true, attached: true });
   assert.equal(g.step(dt, { held: false, attached: true }).cut, false);
 });
-test('tap cuts once; initial latch release never cuts', () => {
+// Owner ruling 2026-12-13: the Rope key is a plain toggle. A press latches, the next press lets go
+// on the press itself, and no hold ever reels, draws or buffers line.
+test('the press latches; the next press cuts once, on the press; key-ups never cut', () => {
   const g = grammar(); assert.equal(g.step(dt, { held: true }).latch, true);
   assert.equal(g.step(dt, { held: false, attached: true }).cut, false);
-  g.step(dt, { held: true, attached: true });
-  assert.equal(g.step(dt, { held: false, attached: true }).cut, true);
+  assert.equal(g.step(dt, { held: true, attached: true }).cut, true);
+  assert.equal(g.step(dt, { held: true, attached: true }).cut, false);
   assert.equal(g.step(dt, { held: false, attached: true }).cut, false);
 });
-test('neutral after drawing is immediate, without a 220ms ghost command', () => {
-  const g = grammar(); for (let i = 0; i < 12; i++) g.step(dt, { held: true, attached: true, lineLength: -1 });
-  assert.equal(g.step(dt, { held: true, attached: true, lineLength: 0 }).lineLength, 0);
-  assert.equal(g.step(dt, { held: true, attached: true, lineLength: 1 }).lineLength, 1);
-});
-test('pre-gesture memory is consumed once at activation', () => {
-  const g = grammar(); g.step(dt, { held: true, attached: true, lineLength: -1 });
-  for (let i = 1; i < 10; i++) g.step(dt, { held: true, attached: true });
-  assert.equal(g.snapshot().buffered, true);
-  assert.equal(g.step(dt, { held: true, attached: true }).lineLength, 0);
+test('a hold with a line axis never draws or reels', () => {
+  const g = grammar();
+  for (let i = 0; i < 30; i++) {
+    const c = g.step(dt, { held: true, attached: true, lineLength: -1 });
+    assert.equal(c.lineControl, false); assert.equal(c.lineLength, 0); assert.equal(c.reelIn, 0);
+  }
 });
 test('reset blocks a held input until release; zero dt cannot consume an edge', () => {
   const g = grammar(); g.reset(true);

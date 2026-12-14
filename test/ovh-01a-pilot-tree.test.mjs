@@ -167,7 +167,6 @@ test('capstones and evolutions: named builds with plain one-line text', () => {
   const spots = [
     ['gunner_gold_thread', 'capstone', 'Gold Thread'],
     ['bruiser_newtons_cradle', 'capstone', "Newton's Cradle"],
-    ['rigger_hurricane', 'capstone', 'Hurricane'],
     ['conjurer_avalanche', 'capstone', 'Landslide'],
     ['juggernaut_juggernaut', 'capstone', 'Juggernaut'],
     ['ghost_phantom', 'capstone', 'Phantom'],
@@ -190,7 +189,6 @@ test('evolutions: two branches at 4 points each open a named build', () => withA
     ['evolution_freight_train', ['juggernaut', 'rigger']],
     ['evolution_meteor_shower', ['conjurer', 'gunner']],
     ['evolution_black_hole', ['conjurer', 'ghost']],
-    ['evolution_slingshot', ['rigger', 'conjurer']],
     ['evolution_pile_driver', ['juggernaut', 'conjurer']],
   ]);
   assert.equal(PILOT_EVOLUTION_TOTAL_POINTS_FLOOR, 8);
@@ -326,7 +324,7 @@ test('draw rule: Swarm never deals Ricochet or Gold Thread, even to a deep Guns 
 test('draw rule: an evolution needs both branches at 4', () => withAllCardsLive(() => {
   const at = (points, nodes) => ({ points, nodes, banked: 0, offer: null });
   const gunnerFour = ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up'];
-  const riggerFour = ['rigger_long_reel', 'rigger_quick_latch', 'rigger_sweet_spot', 'rigger_crane'];
+  const riggerFour = ['rigger_long_reel', 'rigger_quick_latch', 'rigger_hummingbird', 'rigger_crane'];
   for (let seed = 1; seed <= 40; seed++) {
     const harness = boot(seed);
     beginSwarm(harness, seed);
@@ -355,12 +353,13 @@ test('draw rule: an evolution needs both branches at 4', () => withAllCardsLive(
 test('CX-144 rule 2: the partner table is the named evolutions, and live hardware names its branches', () => {
   // The two-branch builds in CX-022's table, read from PILOT_EVOLUTIONS: Orbital Saw (Guns +
   // Line), Wrecking Ball (Knockback + Line), Freight Train (Ramming + Line), Meteor Shower
-  // (Powers + Guns), Black Hole (Powers + Stealth), and fh2-x-god-deck's Slingshot (Line +
-  // Powers) and Pile Driver (Ramming + Powers): rope, mind and ram each pair with the other two.
+  // (Powers + Guns), Black Hole (Powers + Stealth), and fh2-x-god-deck's Pile Driver (Ramming +
+  // Powers). Slingshot (Line + Powers) was a release push the 2026-12-13 Rope ruling cut, so the
+  // Line and Powers no longer partner.
   assert.deepEqual(PILOT_BUILD_PARTNERS.gunner, ['rigger', 'conjurer'], 'Guns partners with Line and Powers');
   assert.deepEqual(PILOT_BUILD_PARTNERS.bruiser, ['rigger'], 'Knockback partners with Line');
-  assert.deepEqual(PILOT_BUILD_PARTNERS.rigger, ['gunner', 'bruiser', 'juggernaut', 'conjurer'], 'Line partners with Guns, Knockback, Ramming and Powers');
-  assert.deepEqual(PILOT_BUILD_PARTNERS.conjurer, ['gunner', 'ghost', 'rigger', 'juggernaut'], 'Powers partner with Guns, Stealth, Line and Ramming');
+  assert.deepEqual(PILOT_BUILD_PARTNERS.rigger, ['gunner', 'bruiser', 'juggernaut'], 'Line partners with Guns, Knockback and Ramming');
+  assert.deepEqual(PILOT_BUILD_PARTNERS.conjurer, ['gunner', 'ghost', 'juggernaut'], 'Powers partner with Guns, Stealth and Ramming');
   assert.deepEqual(PILOT_BUILD_PARTNERS.juggernaut, ['rigger', 'conjurer'], 'Ramming partners with Line and Powers');
   assert.deepEqual(PILOT_BUILD_PARTNERS.ghost, ['conjurer'], 'Stealth partners with Powers');
 
@@ -433,7 +432,7 @@ test('CX-144 rule 2: a gun build always gets a Line or Powers card, over 120 see
   }
 }));
 
-test('CX-144 rule 2: a Powers build always gets a partner card (Guns, Stealth, Line or Ramming), over 80 seeds', () => withAllCardsLive(() => {
+test('CX-144 rule 2: a Powers build always gets a partner card (Guns, Stealth or Ramming), over 80 seeds', () => withAllCardsLive(() => {
   const pilot = {
     points: { conjurer: 4 },
     nodes: ['conjurer_quick_cast', 'conjurer_wide_bore', 'conjurer_implode', 'conjurer_heavy_shove'],
@@ -448,8 +447,8 @@ test('CX-144 rule 2: a Powers build always gets a partner card (Guns, Stealth, L
     assert.equal(cards.length, 3, `seed ${seed}: three cards`);
     assert.equal(getPilotCard(cards[0]).branch, 'conjurer', `seed ${seed}: rule 1 reserves the invested Powers branch`);
     const second = getPilotCard(cards[1]);
-    assert.ok(second && ['gunner', 'ghost', 'rigger', 'juggernaut'].includes(second.branch),
-      `seed ${seed}: rule 2 must offer a different branch that partners the Powers build (Guns, Stealth, Line or Ramming), got ${cards[1]} (${second && second.branch})`);
+    assert.ok(second && ['gunner', 'ghost', 'juggernaut'].includes(second.branch),
+      `seed ${seed}: rule 2 must offer a different branch that partners the Powers build (Guns, Stealth or Ramming), got ${cards[1]} (${second && second.branch})`);
     assert.ok(isPilotCardEligible(second, pilot, 'swarm'), `seed ${seed}: ${second.id} is legal for this pilot`);
     assert.ok(!pilot.nodes.includes(second.id), `seed ${seed}: ${second.id} is not already taken`);
   }
@@ -959,12 +958,13 @@ test('ranked hand: choosing a ranked card twice stacks two records and a branch 
   assert.equal(harness.state.run.pilot.points.gunner, 2);
 }));
 
-// fh2-x-god-deck — the rope x mind and ram x mind pairs reach a player on the live route: with the
-// live node set (no test override), the pick that brings Powers to its fourth point deals the pair
-// that just opened, and the card intent applies it, so the sim readers (pilotHas) switch on.
-test('fh2-x-god-deck: crossing Powers 4 beside Line 4 deals Slingshot, beside Ramming 4 deals Pile Driver, and the pick applies it', () => {
+// fh2-x-god-deck — the ram x mind pair reaches a player on the live route: with the live node set
+// (no test override), the pick that brings Powers to its fourth point deals the pair that just
+// opened, and the card intent applies it, so the sim readers (pilotHas) switch on. Slingshot (rope x
+// mind) is out of the live set: it was a push on Rope release, and the Rope no longer throws
+// (owner ruling 2026-12-13).
+test('fh2-x-god-deck: crossing Powers 4 beside Ramming 4 deals Pile Driver, and the pick applies it', () => {
   for (const [partner, partnerNodes, evolution] of [
-    ['rigger', Array(4).fill('rigger_long_reel_rank'), 'evolution_slingshot'],
     ['juggernaut', Array(4).fill('juggernaut_plating'), 'evolution_pile_driver'],
   ]) {
     for (let seed = 1; seed <= 12; seed += 1) {

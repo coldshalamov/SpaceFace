@@ -38,11 +38,8 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   // Line
   'rigger_long_reel',
   'rigger_quick_latch',
-  'rigger_sweet_spot',
   'rigger_hummingbird',
   'rigger_crane',
-  'rigger_whip_snap',
-  'rigger_hurricane',
   // Powers
   'conjurer_quick_cast',
   'conjurer_wide_bore',
@@ -109,7 +106,6 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'evolution_freight_train',
   'evolution_meteor_shower',
   'evolution_black_hole',
-  'evolution_slingshot',
   'evolution_pile_driver',
 ]));
 

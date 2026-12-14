@@ -48,7 +48,7 @@ export const ACHIEVEMENT_COUNTERS = Object.freeze({
   contracts: counter('mission:completed', 'src/systems/missions.js', 'a contract settles as completed'),
   jumps: counter('jump:arrive', 'src/systems/world.js', 'the player arrives in another system'),
   latches: counter('tether:latched', 'src/systems/tetherGameplay.js', 'the Massline latches a body'),
-  throws: counter('massline:throw', 'src/systems/masslineThrow.js', 'an armed Massline throw releases its payload'),
+  throws: counter('massline:throw', 'src/systems/masslineThrow.js', 'the Line lets go of a body swinging fast enough to fly on its own'),
   razorReleases: counter('tether:releaseRated', 'src/systems/tetherGameplay.js', 'a swing release is rated razor'),
   crushingImpacts: counter('tether:whipImpact', 'src/systems/masslineImpacts.js', 'a whipped mass strikes a body at crushing speed'),
   wantedTimes: counter('heat:changed', 'src/systems/heat.js', 'heat crosses the WANTED threshold'),

@@ -664,6 +664,7 @@ const THROW_SWING_GIVE_UP_TICKS = 60 * 12;
 const THROW_FLIGHT_WATCH_TICKS = 60 * 8;
 const THROW_FOLLOW_STANDOFF_WU = 200;
 const THROW_SETTLE_TICKS = 60 * 12;
+// The pilot lets go when the hull's own velocity points inside this share of the rock's disk.
 const THROW_CENTRE_FRACTION = 0.4;
 // About 0.65 of a Wasp's cruise: the swing has to have earned a throw a rock will notice.
 const THROW_MIN_SPEED_WU = 70;
@@ -680,10 +681,12 @@ function wrapAngle(a) {
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
 /**
- * A closed-loop pilot for one or more real throws. It reads what a player reads (where the hulls
- * are, whether the line is on, the release-window marker) and writes only what a player writes:
- * the Massline key, thrust, turn, the cursor and the throw key. `aimAt(state)` names the cursor
- * position (a rock). Counters report the inputs the pilot needed.
+ * A closed-loop pilot for one or more real swing-and-let-go throws. It reads what a player reads
+ * (where the hulls are, which way the swung hull is flying, whether the line is on) and writes only
+ * what a player writes: the Massline key, thrust, turn and the cursor. There is no throw key and no
+ * release window (owner ruling 2026-12-13): the pilot presses the Massline key again to let go when
+ * the hull is flying at the rock. `aimAt(state)` names the cursor position (a rock). Counters report
+ * the inputs the pilot needed.
  */
 function makeThrowPilot({ aimAt, turnDir = 1 }) {
   const grammar = createMasslineInputGrammar();
@@ -698,20 +701,17 @@ function makeThrowPilot({ aimAt, turnDir = 1 }) {
   let finishedTick = null;
   const flights = [];
 
-  function write(state, { moveZ = 0, turn = 0, massHeld = false, throwArm = false, cursor = null }) {
+  function write(state, { moveZ = 0, turn = 0, massHeld = false, cursor = null }) {
     writeRealPathInput(state, { moveZ, turnIntent: turn });
     const acts = state.input.actions;
     const attached = !!(state.player && state.player.tether && state.player.tether.active);
     // The real grammar turns the Massline key into latch / cut / line-control, so a one-tick tap
     // while unattached is a latch and nothing else, exactly as at the keyboard.
-    const command = grammar.step(DT, {
-      attached, held: massHeld, lineLength: 0, orbitDirection: turn, pump: false, source: 'keyboard',
-    });
+    const command = grammar.step(DT, { attached, held: massHeld, source: 'keyboard' });
     acts.massline = command;
     acts.tetherFire = command.latch;
     acts.tetherCut = command.cut;
     acts.reelDelta = 0;
-    acts.throwArm = !!throwArm && attached;
     state.input.aimIntentActive = !!cursor;
     if (cursor) {
       const w = state.input.aimWorld || (state.input.aimWorld = { x: 0, z: 0 });
@@ -720,10 +720,10 @@ function makeThrowPilot({ aimAt, turnDir = 1 }) {
       inputs.cursorTicks++;
     }
     if (massHeld && !attached) { inputs.latchPresses++; inputs.keyEvents++; }
-    if (acts.throwArm && !pressLast) { inputs.releasePresses++; inputs.keyEvents++; }
+    if (massHeld && attached && !pressLast) { inputs.releasePresses++; inputs.keyEvents++; }
     if (moveZ !== 0) inputs.thrustTicks++;
     if (turn !== 0) inputs.turnTicks++;
-    pressLast = acts.throwArm;
+    pressLast = massHeld;
   }
 
   function steer(player, pos, standoff = 0) {
@@ -787,15 +787,21 @@ function makeThrowPilot({ aimAt, turnDir = 1 }) {
         write(state, { massHeld: true });
         return;
       } else {
-        const sol = state.massline2 && state.massline2.throw && state.massline2.throw.solution;
-        // The marker lights anywhere inside the tolerance band, and a release at its edge only
-        // grazes the rock. A pilot presses near the middle of the band, where the marker is
-        // brightest, so the throw is aimed and not merely permitted.
-        // A pilot also keeps swinging until the hull is really moving: a slow throw lands as a nudge.
-        const on = !!(sol && sol.valid === true && sol.onSolution === true
-          && finite(sol.relativeSpeed) >= THROW_MIN_SPEED_WU
-          && Math.abs(finite(sol.errorRad, Infinity)) <= THROW_CENTRE_FRACTION * finite(sol.tolRad, 0));
-        write(state, { moveZ: 1, turn: turnDir, cursor: aimAt(state), throwArm: on && !pressLast });
+        // A pilot keeps swinging until the hull is really moving (a slow fling lands as a nudge),
+        // then lets go when its own heading runs through the middle of the rock it means to hit.
+        const aim = aimAt(state);
+        const vx = finite(payload.vel && payload.vel.x);
+        const vz = finite(payload.vel && payload.vel.z);
+        const speed = Math.hypot(vx, vz);
+        let on = false;
+        if (aim && speed >= THROW_MIN_SPEED_WU) {
+          const dx = aim.x - payload.pos.x;
+          const dz = aim.z - payload.pos.z;
+          const dist = Math.hypot(dx, dz);
+          const halfDisk = Math.atan2(finite(aim.radius, 20) + finite(payload.radius, 10), Math.max(1, dist));
+          on = Math.abs(wrapAngle(Math.atan2(vz, vx) - Math.atan2(dz, dx))) <= THROW_CENTRE_FRACTION * halfDisk;
+        }
+        write(state, { moveZ: 1, turn: turnDir, cursor: aim, massHeld: on && !pressLast });
         return;
       }
     }
@@ -1069,7 +1075,7 @@ export const scenario = {
 
     // --- the real-throw arms ---
     const pilotNote = (pilot) => (pilot
-      ? `pilot: ${pilot.latchPresses} latch press, ${pilot.releasePresses} throw press, ${pilot.thrustTicks} thrust ticks, ${pilot.turnTicks} turn ticks, cursor on the rock ${pilot.cursorTicks} ticks`
+      ? `pilot: ${pilot.latchPresses} latch press, ${pilot.releasePresses} let-go press, ${pilot.thrustTicks} thrust ticks, ${pilot.turnTicks} turn ticks, cursor on the rock ${pilot.cursorTicks} ticks`
       : 'no pilot');
     const throwNote = (h) => `${h.throwMode || 'no throw'} release at ${h.releaseSpeed} wu/s; flight ${h.flightSeconds} s; hit rock ${h.hitRock}; loose at contact ${h.stillLooseAtContact}; killed ${h.killed}; killer ${h.killerId}; collision provenance ${h.collisionProvenance ? `${h.collisionProvenance.tag}/actor ${h.collisionProvenance.actorId}` : 'none'}; kill_burst loot ${h.killBurstDrops}`;
     if (throwShort.measured) {

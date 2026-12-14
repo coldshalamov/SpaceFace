@@ -5,7 +5,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createDamageRouter } from '../src/combat/damage.js';
 import { createCombatCatalog } from '../src/combat/runtime.js';
-import { masslineThrow, selfSlingBonusDv } from '../src/systems/masslineThrow.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { rateRelease, tetherGameplay } from '../src/systems/tetherGameplay.js';
 
 // CV-THROW — a throw is a decision the player made. The solver may NAME the release and predict
@@ -89,11 +89,6 @@ test('a slack or radial cut throws nothing and books nothing', () => {
     assert.equal(outcome.releaseRead.classification, 'messy',
       `${release}: the release read says so honestly`);
   }
-});
-
-test('the release earns no free speed — selfSlingBonusDv stays zero', () => {
-  assert.equal(selfSlingBonusDv(160, 1, true), 0, 'the cut adds nothing the swing did not earn');
-  assert.equal(selfSlingBonusDv(160, 1, false), 0);
 });
 
 function drive(seed, layout, options = {}) {

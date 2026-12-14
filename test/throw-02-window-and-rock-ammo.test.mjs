@@ -1,9 +1,6 @@
-// THROW-02 — two proofs on the real masslineThrow + real input:
-// 1. A fast swing lights the F · THROW cue only while its current tangent can hit.
-//    A late tap still throws along the tangent without receiving the snap grade.
-// 2. Every loose free-floating rock the Swarm arena spawns (swarmArenaDebris asteroids and the
-//    wreck-material ballast bodies) arms the throw; an Adventure field asteroid still cuts.
-//    The arena's own spawn stamps the flag — proven through run:wavePlanned, not a fixture.
+// THROW-02 — on the real masslineThrow + real input: every loose free-floating rock the Swarm arena
+// spawns (swarmArenaDebris asteroids and the wreck-material ballast bodies) is light enough to fly as
+// ammunition, and a tap on the Rope lets it go (owner ruling 2026-12-13: no throw window, no F THROW cue).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -13,8 +10,6 @@ import { input, domPointerMoveEvent } from '../src/systems/input.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { isThrowArmPayload, isThrowableRock } from '../src/systems/masslineThrow.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
-import { solveCadenceRelease } from '../src/combat/masslineReleaseGeometry.js';
-import { releaseWindowOpen } from '../src/ui/throwCue.js';
 import { entityOverLineClass } from '../src/data/lineProgression.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
@@ -94,113 +89,9 @@ function world({ payloadType = 'hostile', payloadData = null, swingOmega = 3.0, 
   return w;
 }
 
-function windowPairs(events) {
-  const pairs = [];
-  let open = null;
-  for (const e of events.releaseWindow) {
-    if (e.open === true) { assert.equal(open, null, 'a new window cannot open while one is lit'); open = e; }
-    else if (open) { pairs.push({ open, close: e }); open = null; }
-  }
-  return pairs;
-}
-
-test('the Raider lesson lights its throw cue only for impact speed that can complete the lesson', () => {
-  for (const [swingOmega, expectedReady] of [[0.35, false], [1, true]]) {
-    const w = world({ swingOmega });
-    const rock = w.state.entities.get(3);
-    rock.type = 'asteroid';
-    rock.data = { onboarding: true, raidRole: 'throwRock', typeId: 'ast_raid_throw_rock' };
-    rock.radius = 48;
-    rock.physicsBody = { dynamic: false, radius: 55.68 };
-    w.payload.data.onboardingRaid = true;
-    w.state.onboarding = { raid: { active: true, ids: { raider: w.payload.id, throwRock: rock.id } } };
-    w.host.helpers.raycastToPlane = () => rock.pos;
-    w.latch();
-    const phase = Math.atan2(w.payload.pos.z, w.payload.pos.x) + swingOmega * DT;
-    // The faster trajectory clips the actual shell beyond the nominal display radius.
-    const offset = expectedReady ? 66 : 0;
-    const along = 120 * swingOmega * 1.5;
-    rock.pos = { x: (120 + offset) * Math.cos(phase) - along * Math.sin(phase),
-      z: (120 + offset) * Math.sin(phase) + along * Math.cos(phase) };
-    w.tick(1);
-
-    const { aimTargetId, solution } = w.state.massline2.throw;
-    assert.equal(aimTargetId, rock.id);
-    assert.equal(solution.valid, true, 'the trajectory is measurable at both speeds');
-    assert.equal(solution.onSolution, expectedReady);
-    assert.equal(releaseWindowOpen(w.state, rock.id), expectedReady);
-    w.system.destroy();
-  }
-});
-
-test('a one-tick band crossing only lights the throw cue while the payload can hit', () => {
-  // omega 6 rad/s puts the contact band under ~1.5 ticks wide — the Swarm sub-frame case.
-  const w = world({ swingOmega: 6.0 });
-  w.latch();
-  let litTicks = 0;
-  for (let i = 0; i < 260; i++) {
-    w.tick(1);
-    const sol = w.state.massline2.throw.solution;
-    const canHit = !!(sol?.valid && sol.onSolution && !sol.decisionStale && !sol.degraded);
-    assert.equal(releaseWindowOpen(w.state, 3), canHit, `cue at tick ${w.state.tick}`);
-    if (canHit) litTicks += 1;
-  }
-  const pairs = windowPairs(w.events);
-  assert.ok(pairs.length >= 2, `expected several band crossings over ~4 s of swing, saw ${JSON.stringify(w.events.releaseWindow)}`);
-  assert.ok(pairs.some(({ open, close }) => close.tick - open.tick === 1), 'the fixture crosses the band in one tick');
-  assert.ok(litTicks >= pairs.length);
-});
-
-test('an Easy tap just after the intercept closes immediately cuts along the actual tangent', () => {
-  const w = world({ swingOmega: 6.0 });
-  w.state.settings.gameplay.difficulty = 'casual';
-  w.latch();
-  let sawIntercept = false;
-  let tappedAfterIntercept = false;
-  for (let i = 0; i < 400 && !tappedAfterIntercept; i++) {
-    w.tick(1);
-    const sol = w.state.massline2.throw.solution;
-    if (sol?.onSolution) sawIntercept = true;
-    if (sawIntercept && sol?.onSolution === false) {
-      lineDown(w.host); w.tick(2); lineUp(w.host); w.tick(1);
-      tappedAfterIntercept = true;
-    }
-  }
-  assert.ok(tappedAfterIntercept, 'no crossing ended during the swing');
-  assert.equal(w.events.throw.length, 1);
-  const release = w.events.throw[0];
-  assert.equal(release.tick, w.state.tick, 'the cut still happens on key-up');
-  assert.equal(release.mode, 'snap-manual');
-  assert.equal(release.windowOpen, false);
-  assert.equal(release.prediction.onSolution, false);
-  assert.equal(release.payloadId, w.payload.id);
-  assert.equal(release.aimTargetId, 3);
-  assert.equal(release.exitAngle, Math.atan2(w.payload.vel.z, w.payload.vel.x));
-  const shot = solveCadenceRelease(w.payload, w.state.entities.get(3));
-  assert.equal(shot.hit, false);
-  assert.ok(shot.missDistance > 200, 'the held cue used to grant snap to this wide miss');
-});
-
-test('a tap outside the release buffer still cuts immediately', () => {
-  const off = world({ swingOmega: 6.0 });
-  off.latch();
-  let tappedOutside = false;
-  for (let i = 0; i < 400 && !tappedOutside; i++) {
-    off.tick(1);
-    const sol = off.state.massline2?.throw?.solution;
-    const enterS = sol && sol.window && sol.window.enterS;
-    if (sol && sol.windowOpen !== true && (enterS == null || enterS > 0.35)) {
-      lineDown(off.host); off.tick(1); lineUp(off.host); off.tick(1);
-      tappedOutside = true;
-    }
-  }
-  assert.ok(tappedOutside, 'no clearly out-of-window tick arrived to tap on');
-  assert.equal(off.events.throw.length, 1);
-  assert.equal(off.events.throw[0].tick, off.state.tick, 'the cut happens on key-up');
-  assert.equal(off.events.throw[0].mode, 'snap-manual', 'a tap outside the window still throws, unassisted');
-});
-
-test('a Swarm arena debris rock arms the throw; a wreck-material one too; an anchor-mass rock cuts', () => {
+// Owner ruling 2026-12-13: the tap lets go; a light swung body flying off the line is announced as a
+// throw, an anchor-mass rock is simply let go.
+test('a Swarm arena debris rock flies as a throw when let go; a wreck-material one too; an anchor-mass rock just lets go', () => {
   for (const [payloadType, data, label] of [
     ['asteroid', { swarmArenaDebris: true, terrainAnchor: true }, 'debris rock'],
     ['wreck', { swarmArenaDebris: true, terrainAnchor: true }, 'ballast wreck'],
@@ -211,8 +102,8 @@ test('a Swarm arena debris rock arms the throw; a wreck-material one too; an anc
     assert.equal(isThrowArmPayload(w.state), true, `${label}: its mass arms the throw`);
     w.tick(20);
     lineDown(w.host); w.tick(5); lineUp(w.host); w.tick(30);
-    assert.equal(w.events.throw.length, 1, `${label}: the tap threw it`);
-    assert.equal(w.events.cut.length, 0, `${label}: no plain tether_cut`);
+    assert.equal(w.events.cut.length, 1, `${label}: the tap let go`);
+    assert.equal(w.events.throw.length, 1, `${label}: it flew off the line as a throw`);
   }
 
   const adv = world({ payloadType: 'asteroid', payloadData: {}, payloadMass: 5000 });

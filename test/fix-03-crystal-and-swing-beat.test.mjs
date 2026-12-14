@@ -312,13 +312,10 @@ test('the swing objective follows a live latch and returns to the rock after a b
   h.bus.emit('tether:latched', { targetId: rock.id });
   tickRail(h);
   assert.equal(h.state.nav.waypoint.markerId, 'rescue:swing');
-  assert.equal(h.state.nav.waypoint.reason, 'Aim at the wreck. Tap Q to throw.');
+  // Owner ruling 2026-12-13: the Rope key lets go, it never throws.
+  assert.equal(h.state.nav.waypoint.reason, 'Swing the rock at the wreck. Q again lets go.');
   assert.deepEqual(h.state.nav.waypoint.pos, { x: wreck.pos.x, z: wreck.pos.z });
   assert.equal(h.state.onboarding.rescue.beats.swing.state, 'current');
-
-  h.state.settings.gameplay.masslineReleaseAssist = 'arm';
-  tickRail(h);
-  assert.equal(h.state.nav.waypoint.reason, 'Aim at the wreck. Hold Q to throw.');
 
   delete attachments.lesson;
   h.bus.emit('tether:broke', { targetId: rock.id });

@@ -311,7 +311,7 @@ test('B012 the scroll wheel drives no flight input', () => {
 });
 
 test('B012 sustained holds have the toggle latch, so no chain verb requires a sustained grip', () => {
-  // FB-113's hold-to-toggle latches: boost, brake, bulletTime, massline, reelIn, reelOut.
+  // FB-113's hold-to-toggle latches: boost, brake, bulletTime, reelIn, reelOut.
   for (const verb of ['boost', 'brake', 'bulletTime', 'reelIn', 'reelOut']) {
     assert.ok(HOLD_TO_TOGGLE_ACTIONS.includes(verb),
       `${verb} can be latched instead of held (accessibility.holdToToggle)`);

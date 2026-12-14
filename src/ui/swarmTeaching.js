@@ -200,20 +200,20 @@ export function buildSwarmRoundCard(state, wave, verb = null) {
   }
 
   if (v === 'throw') {
-    const lineKey = verbChipKey(state, 'tether');
+    // Throwing on purpose is Telekinesis; the Rope only lets a swung rock go (owner ruling
+    // 2026-12-13), so the kicker names the Telekinesis key alone.
     const tkKey = verbChipKey(state, 'telekinesis');
-    const throwKeys = [lineKey, tkKey].filter(Boolean).join(' / ');
     if (device === 'touch') {
-      return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit, kicker: 'Rope / Telekinesis · Throw',
-        line: 'Throw any rock into an enemy with Rope or Telekinesis.', sticky, repeat };
+      return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit, kicker: 'Telekinesis · Throw',
+        line: 'Throw any rock into an enemy with Telekinesis, or swing one on the Rope and let go.', sticky, repeat };
     }
     if (device === 'gamepad') {
       return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit,
-        kicker: throwKeys ? `${throwKeys} · Throw` : 'Throw',
-        line: 'Throw any rock into an enemy with Rope or Telekinesis.', sticky, repeat };
+        kicker: tkKey ? `${tkKey} · Throw` : 'Throw',
+        line: 'Throw any rock into an enemy with Telekinesis, or swing one on the Rope and let go.', sticky, repeat };
     }
     return { id, mechanic: SWARM_TEACH_MECHANIC.throwHit,
-      kicker: throwKeys ? `${throwKeys} · Throw` : 'Throw',
+      kicker: tkKey ? `${tkKey} · Throw` : 'Throw',
       line: 'Throw any rock into an enemy. Rope one and let go, or RIGHT-drag a box and LEFT-drag to throw.', sticky, repeat };
   }
 

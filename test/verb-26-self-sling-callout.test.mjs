@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { selfSlingBonusDv } from '../src/systems/masslineThrow.js';
 import { selfSlingCalloutText } from '../src/ui/stuntCallout.js';
 import { combatVerbRecipe } from '../src/audio/combatVerbCues.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 
 test('a self-sling draws no score line — the Line speaks one grammar, director 2026-11-23', () => {
-  const earned = selfSlingBonusDv(100, 0.55, true);
-  assert.equal(earned, 0, 'the bonus law stays zero free energy');
+  const earned = 0; // the Rope adds no free speed on release (owner ruling 2026-12-13)
   assert.equal(selfSlingCalloutText(earned), '');
   assert.equal(selfSlingCalloutText(12.6), '');
   assert.equal(selfSlingCalloutText(-0.4), '');

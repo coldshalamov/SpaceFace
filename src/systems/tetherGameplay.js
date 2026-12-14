@@ -457,10 +457,9 @@ export const tetherGameplay = {
     // The normalized input grammar has already resolved tap vs hold. Execute its cut in this same
     // tether tick.
     if (!this._active) this._roundBoundaryCut = false;
-    // A second tap aimed at another hull hands off a Coupler. Holding
-    // and releasing still throws. Empty space keeps the normal cut.
+    // A second tap aimed at another hull hands off a Coupler. Empty space keeps the normal cut.
     if (this._active && !this._drillApproach && !this._roundBoundaryCut
-        && (actions?.tetherFire || masslineCommand?.cut || (actions?.throwTap && !actions.throwLaunch))) {
+        && (actions?.tetherFire || masslineCommand?.cut)) {
       const head = playerLineHeadId(state);
       if ((head === 'head_coupler' || head === 'head_evidence_clamp')
           && this._tryCouple(state, kernel, player, now, head)) return;
@@ -2330,6 +2329,18 @@ export const tetherGameplay = {
     const mass = positive(player.physicsBody && player.physicsBody.mass, positive(player.mass, 1));
     queuePhysicsImpulse(player, { x: mass * Math.cos(bearing) * LINE_DETACH_BOOST_DV, y: 0,
       z: mass * Math.sin(bearing) * LINE_DETACH_BOOST_DV });
+  },
+
+  /** Let go of the player's line the way F does (the Combat Lab's Let go button). */
+  letGo(state) {
+    const player = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
+    const attachments = combatKernel(this)?.attachments;
+    if (!this._active || !player || !attachments || state.mode !== 'flight') return false;
+    const now = Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
+    const inside = this._insideTetherUpdate;
+    this._insideTetherUpdate = true;
+    try { return this._cutActive(attachments, state, player, now); }
+    finally { this._insideTetherUpdate = inside; }
   },
 
   _cutActive(attachments, state, player, now, lineActionFields = null) {

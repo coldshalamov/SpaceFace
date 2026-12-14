@@ -44,54 +44,38 @@ test('INF-050: attach, release, and break keep distinct endings', () => {
   assert.ok(distinct.releaseVsBreak, 'release and break differ in recipe and caption');
 });
 
-function throwHost(tether, seen) {
-  return Object.assign(Object.create(masslineThrow), {
-    bus: { emit: (event, payload) => seen.push({ event, payload }) },
-    registry: {
-      get: () => ({ kernel: { attachments: { cut: () => ({ ok: true }) } } }),
-    },
-    state: null,
-    _releaseAttemptTick: -1,
-    _armAuthorized: false,
-    _pendingSnap: null,
-    _pendingReleaseValidation: null,
-    _tetherForCue: tether,
-  });
-}
-
+// Owner ruling 2026-12-13: the Rope only lets go. masslineThrow hears the pilot's own cut and voices
+// the body flying off the line, bent by the strain and load the line let go with.
 function throwState(tether, tick) {
   const player = {
     id: 1, alive: true, type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 40, z: 0 },
   };
   return {
+    mode: 'flight',
     tick,
     simTime: tick / 60,
     playerId: 1,
     player: { tether },
     entities: new Map([[1, player], [9, {
-      id: 9, alive: true, type: 'asteroid', pos: { x: 30, z: 0 }, vel: { x: 120, z: 0 },
+      id: 9, alive: true, type: 'asteroid', mass: 20, pos: { x: 30, z: 0 }, vel: { x: 120, z: 0 },
     }]]),
   };
 }
 
-const SOLUTION = {
-  valid: true, errorRad: 0.01, tolRad: 0.05, payloadSpeed: 120, interceptAngle: 0.3,
-  relativeSpeed: 80, missDistance: 2, clearance: 10, impactTime: 1.2, turnRate: 0,
-};
-
-function execute(tether, tick, payloadId) {
+function execute(tether, tick) {
   const seen = [];
-  const host = throwHost(tether, seen);
-  const state = throwState(tether, tick);
-  host.state = state;
-  const player = state.entities.get(1);
-  const payload = state.entities.get(9);
-  const out = masslineThrow._executeThrow.call(
-    host, state, player,
-    { id: payloadId, pos: { x: 30, z: 0 }, vel: { x: 120, z: 0 } },
-    { entity: payload }, SOLUTION, 'snap',
-  );
-  assert.equal(out, true, 'the stubbed cut must release');
+  const handlers = new Map();
+  const bus = {
+    on: (event, fn) => { handlers.set(event, [...(handlers.get(event) || []), fn]); return () => {}; },
+    emit: (event, payload) => {
+      seen.push({ event, payload });
+      for (const fn of handlers.get(event) || []) fn(payload);
+    },
+  };
+  const host = Object.create(masslineThrow);
+  host.init({ state: throwState(tether, tick), bus });
+  bus.emit('tether:cut', { targetId: 9, attachmentId: tether.attachmentId, reason: 'player' });
+  host.destroy();
   return seen;
 }
 
@@ -102,9 +86,9 @@ test('INF-050: the throw cue carries the line tension it let go with', () => {
   const slackTether = {
     attachmentId: 'att-2', strain: 0.05, load: 0.1, active: true, phase: 'slack',
   };
-  const tautCue = execute(tautTether, 100, 'p-taut')
+  const tautCue = execute(tautTether, 100)
     .find((e) => e.event === 'audio:cue' && e.payload.id === 'massline.throw');
-  const slackCue = execute(slackTether, 200, 'p-slack')
+  const slackCue = execute(slackTether, 200)
     .find((e) => e.event === 'audio:cue' && e.payload.id === 'massline.throw');
   assert.ok(tautCue && slackCue, 'both releases voice the throw');
   const expectTaut = resolveThrowWhoosh({ strain: 0.95, load: 0.9 });

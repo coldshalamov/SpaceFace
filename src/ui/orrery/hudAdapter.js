@@ -182,7 +182,7 @@ function activeLineControlHint(state, claimedDigits, device) {
   const player = state.player || {};
   const tether = player.tether?.active ? player.tether : player.remoteMassline;
   if (!masslineInstrumentReadout(tether)) return '';
-  if (device === 'touch') return 'Slide Rope up to reel in · Down to pay out · Flick to throw';
+  if (device === 'touch') return 'Slide Rope up to reel in · Down to pay out · Tap Rope to let go';
   if (device === 'gamepad') {
     const key = controlPrompt('tether', device, state);
     return key ? `Press ${key} again to let go` : '';

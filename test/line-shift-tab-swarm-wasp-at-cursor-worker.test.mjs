@@ -69,9 +69,8 @@ for(const scene of [{name:'cursor on the rock',vel:{x:0,z:0},settle:240,swarm:tr
   assert.equal(state.player.targetId,picked.id,'F leaves the Shift-Tab selection alone');
     key('keyup','KeyF');await flush();
 
+  // Owner ruling 2026-12-13: F has no hold and no throw. Letting the key up throws nothing.
   for(let i=0;i<6;i++){await asWorker(()=>host.tick({tick:++seq,steps:1,commands:[],generation:0}));}
-  const released=evs.find(e=>e.startsWith('massline:throw:'));
-  assert.ok(released,'release throws what F latches, even if it hits something before the next read: '+evs.join(' | '));
-  assert.match(released,new RegExp('"payloadId":'+intended.id+'[,}]'));
+  assert.equal(evs.find(e=>e.startsWith('massline:throw:')),undefined,'letting F up throws nothing: '+evs.join(' | '));
  }finally{input?.dispose();lane?.close();host.shutdown();globalThis.document=oldDoc;globalThis.window=oldWin;}
 });

@@ -81,17 +81,6 @@ const ART_BY_ID = Object.freeze({
     + `<polyline points="126,66 142,54 128,50" fill="none" stroke="var(--pc2, #9fb6dc)" stroke-width="2.2"/>`
     + `<polyline points="182,66 166,54 180,50" fill="none" stroke="var(--pc2, #9fb6dc)" stroke-width="2.2"/>`
   ),
-  evolution_slingshot: () => wrap(
-    // The Line swings a rock round the ship; the mind's box closes on it and hurls it, faster.
-    SHIP(34, 60, 1.05, '#f6f4ee')
-    + `<path d="M46 58 Q70 18 104 30" fill="none" stroke="var(--pc, #4fd3e8)" stroke-width="2.4" stroke-dasharray="6 4"/>`
-    + `<polygon points="104,22 116,26 118,38 106,42 98,34" fill="var(--pc, #4fd3e8)"/>`
-    + `<path d="M90 16h-6v6M126 16h6v6M90 48h-6v-6M126 48h6v-6" fill="none" stroke="var(--pc2, #b68cff)" stroke-width="2"/>`
-    + `<path d="M130 32 L206 46" stroke="var(--pc2, #b68cff)" stroke-width="3"/>`
-    + `<path d="M136 42 L180 50M140 24 L176 30" stroke="var(--pc, #4fd3e8)" stroke-width="1.4" stroke-opacity=".6"/>`
-    + `<polyline points="196,36 210,46 196,56" fill="none" stroke="var(--pc2, #b68cff)" stroke-width="2.4"/>`
-    + ENEMY(224, 48, 0.85, '#f6f4ee')
-  ),
   evolution_pile_driver: () => wrap(
     // The hull rams the first ship; the mind's box takes it and drives it through the next.
     `<polygon points="70,44 30,26 40,44 30,62" fill="var(--pc, #86d96f)"/>`
@@ -213,22 +202,6 @@ const ART_BY_ID = Object.freeze({
   ),
 
   // ── Line (rigger) ───────────────────────────────────────────────────────────────────────────
-  rigger_hurricane: () => wrap(
-    // Whip-curved Line launching a heavy body at 2× speed with triple thrust chevrons
-    `<rect x="28" y="54" width="12" height="12" transform="rotate(45 34 60)" fill="#f6f4ee"/>`
-    + `<path d="M40 58 C66 20, 108 18, 134 40" fill="none" stroke="var(--pc)" stroke-width="2.8"/>`
-    + `<path d="M134 40 L214 40" stroke="var(--pc)" stroke-width="2.4" stroke-dasharray="6 4"/>`
-    + `<polyline points="154,28 168,40 154,52" fill="none" stroke="var(--pc)" stroke-width="2.2"/>`
-    + `<polyline points="170,28 184,40 170,52" fill="none" stroke="var(--pc)" stroke-width="2.2"/>`
-    + `<polyline points="186,28 200,40 186,52" fill="none" stroke="#f6f4ee" stroke-width="2.4"/>`
-    + `<polygon points="216,30 228,40 216,50 204,40" fill="var(--pc)"/>`
-  ),
-  rigger_whip_snap: () => wrap(
-    `<path d="M24 66 Q76 16 122 44 T208 32" fill="none" stroke="var(--pc)" stroke-width="2.8"/>`
-    + `<polyline points="194,24 210,31 198,44" fill="none" stroke="#f6f4ee" stroke-width="2.4"/>`
-    + `<polygon points="122,36 130,44 122,52 114,44" fill="#f6f4ee"/>`
-    + `<path d="M148 26l10 8M156 54l12-4" stroke="var(--pc)" stroke-width="1.8"/>`
-  ),
   rigger_crane: () => wrap(
     // Heavy grapple clamp locking onto a dense cargo/ship mass with twin weight arrows
     SHIP(34, 44, 1.05, '#f6f4ee')

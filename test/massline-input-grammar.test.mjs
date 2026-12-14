@@ -449,28 +449,20 @@ test('an F tap still cuts a live remote Line', () => {
   assert.equal(state.input.actions.throwTap, undefined);
 });
 
-test('a touch throw reaches the fixed step once and cannot target a replacement attachment', (t) => {
+// Owner ruling 2026-12-13: a flick on the held body is no throw — it publishes nothing and the
+// Rope tap stays the only way to let go.
+test('a touch flick on the held body publishes no throw and cuts nothing', () => {
   const host = makeInput();
   const state = makeState();
   host.state = state;
   state.entities.get('rock').data = { isChunk: true };
   const line = state.player.tether;
   Object.assign(line, { active: true, targetId: 'rock', attachmentId: 8 });
-  const flick = () => host.ingestLaneDomEvent({ type: 'touchThrow',
+  host.ingestLaneDomEvent({ type: 'touchThrow',
     x: 0.5, z: 0, targetId: line.targetId, attachmentId: line.attachmentId });
-  flick();
-  step(host, state);
-  assert.equal(state.input.actions.touchThrow.x, 1);
   step(host, state);
   assert.equal(state.input.actions.touchThrow, undefined);
-  flick();
-  line.attachmentId = 9;
-  step(host, state);
-  assert.equal(state.input.actions.touchThrow, undefined);
-  flick();
-  host.releaseHeldControls('blur');
-  step(host, state);
-  assert.equal(state.input.actions.touchThrow, undefined);
+  assert.notEqual(state.input.actions.tetherCut, true);
 });
 
 

@@ -93,7 +93,7 @@ test('FB-113: players who leave the option off keep the shipped physical hold', 
 
 test('FB-113: every whitelisted verb latches; the winch latches the reel direction', () => {
   assert.deepEqual([...HOLD_TO_TOGGLE_ACTIONS].sort(),
-    ['boost', 'brake', 'gyreSnare', 'massline', 'reelIn', 'reelOut'].sort());
+    ['boost', 'brake', 'gyreSnare', 'reelIn', 'reelOut'].sort());
 
   const state = flightState({ brake: true, reelIn: true });
   const host = makeHost();
@@ -167,35 +167,21 @@ test('FB-113: death clears the latches before the death screen even mounts', () 
   assert.equal(state.input.boost, false, 'a dead pilot is not still boosting the wreck');
 });
 
-test('FB-113: the Massline hold toggles — a toggled tap never cuts, a long stay opens the winch', () => {
-  // Baseline cadence without the option: a tap shorter than the hold window still cuts.
-  const plain = flightState();
-  plain.player.tether.active = true; // latched rope — a tap means "let go"
-  const plainHost = makeHost();
-  plainHost._keys.Space = true; step(plainHost, plain); plainHost._keys.Space = false;
-  step(plainHost, plain);
-  assert.equal(plain.input.actions.tetherCut, true, 'shipped cadence: the tap cuts');
-
-  // With massline toggled the same physical tap latches the hold — no cut ever reaches the line.
+test('FB-113: the Rope key has no hold latch — every tap toggles the line (owner ruling 2026-12-13)', () => {
+  // Even with a stale saved option on, a tap on a live line lets go at once.
   const state = flightState({ massline: true });
-  state.player.tether.active = true;
+  state.player.tether.active = true; // latched rope — a tap means "let go"
   const host = makeHost();
-  host._keys.Space = true; step(host, state); host._keys.Space = false;
-  step(host, state, 3);
-  assert.equal(state.input.actions.tetherCut, false, 'a toggled tap does not cut the rope');
-  assert.equal(state.input.actions.massline.phase, 'latched', 'still on the line');
+  host._keys.Space = true; step(host, state);
+  assert.equal(state.input.actions.tetherCut, true, 'the press lets go at once');
+  host._keys.Space = false; step(host, state);
+  assert.equal(state.input.actions.tetherCut, false, 'the release adds nothing');
 
-  // The latch holds past the 0.16 s window — the winch opens exactly as a held line does.
-  step(host, state, 12);
-  assert.equal(state.input.actions.massline.phase, 'line-control');
-  assert.equal(state.input.actions.massline.lineControl, true, 'reel control from a toggle');
-
-  // A second tap lets go. To the grammar it is one long hold ending — and a hold NEVER cuts on
-  // release (the standing cadence rule), so nothing about tap-to-cut changes for anyone.
-  host._keys.Space = true; step(host, state); host._keys.Space = false;
-  step(host, state);
-  assert.equal(state.input.actions.massline.lineControl, false, 'the second tap releases');
-  assert.equal(state.input.actions.tetherCut, false, 'a hold never cuts on release');
+  // The next tap on a free line ropes; no latched second press is swallowed.
+  state.player.tether.active = false;
+  host._keys.Space = true; step(host, state);
+  assert.equal(state.input.actions.tetherFire, true, 'the next press ropes');
+  host._keys.Space = false; step(host, state);
 });
 
 test('FB-113: raw action edges are unchanged — a toggle never invents or eats an edge', () => {

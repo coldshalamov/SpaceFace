@@ -660,7 +660,7 @@ test('fh2-09b: the pilot evolutions stand alone — no retired recipe id touched
   const { PILOT_EVOLUTIONS } = await import('../src/data/pilotTree.js');
   const gone = await import('../src/data/survivalEvolutions.js').then(() => false, () => true);
   assert.equal(gone, true, 'survivalEvolutions.js is deleted — the Bench sells gear only');
-  assert.equal(PILOT_EVOLUTIONS.length, 7, 'the seven pilot evolutions (fh2-x-god-deck added Slingshot and Pile Driver)');
+  assert.equal(PILOT_EVOLUTIONS.length, 6, 'the six pilot evolutions (fh2-x-god-deck added Pile Driver; the 2026-12-13 Rope ruling cut Slingshot)');
   // The 15 retired shelf-recipe ids (the set survivalEvolutions.js used to export).
   const retiredRecipeIds = [
     'storm_carom', 'long_gravity', 'long_lance', 'long_grip', 'kicked_charges', 'forked_volley',

@@ -21,7 +21,7 @@ import {
   isThrownKillPayload,
 } from '../src/systems/gamepad.js';
 import { input } from '../src/systems/input.js';
-import { createMasslineInputGrammar, MASSLINE_HOLD_S } from '../src/systems/masslineInputGrammar.js';
+import { createMasslineInputGrammar } from '../src/systems/masslineInputGrammar.js';
 import {
   promptLabel,
   setGamepadGlyphSet,
@@ -149,7 +149,7 @@ test('RT fires', () => {
   });
 });
 
-test('LT is the Line — tap latches, hold reels, tap again throws', () => {
+test('LT is the Line — tap latches, tap again lets go, a hold does nothing more (owner ruling 2026-12-13)', () => {
   // The pad's own seat.
   withPad((pad) => press(pad, BTN.l2), (state, gp) => {
     assert.equal(gp.actions.massline.held, true, 'LT drives the Line action');
@@ -157,29 +157,22 @@ test('LT is the Line — tap latches, hold reels, tap again throws', () => {
     assert.equal(state.input.actions.tetherFire, true, 'LT latches in flight');
   });
 
-  // The grammar itself: a fresh press with nothing attached latches; a second tap on an attached
-  // line throws; holding past the threshold opens line control with no cut on release.
+  // The grammar itself: a fresh press with nothing attached latches; the next press on an attached
+  // line lets go on the press, and holding it opens no line control and no reel.
   const grammar = createMasslineInputGrammar();
   let cmd = grammar.step(1 / 60, { held: true, attached: false, source: 'gamepad' });
   assert.equal(cmd.latch, true, 'tap with nothing attached latches');
   cmd = grammar.step(1 / 60, { held: false, attached: false, source: 'gamepad' });
   assert.equal(cmd.cut, false, 'the latch tap does not cut');
-  cmd = grammar.step(1 / 60, { held: true, attached: true, source: 'gamepad', pressS: 0.05 });
-  assert.equal(cmd.phase, 'latched', 'a short tap on an attached line is a throw, not a reel');
-  cmd = grammar.step(1 / 60, {
-    held: false, attached: true, source: 'gamepad', pressS: 0.05,
-  });
-  assert.equal(cmd.cut, true, 'a tap under the hold threshold throws/lets go');
-
-  const held = createMasslineInputGrammar();
-  const ticks = Math.ceil((MASSLINE_HOLD_S + 0.05) * 60);
-  for (let i = 0; i < ticks; i++) {
-    cmd = held.step(1 / 60, { held: true, attached: true, source: 'gamepad', lineLength: -1 });
+  cmd = grammar.step(1 / 60, { held: true, attached: true, source: 'gamepad' });
+  assert.equal(cmd.cut, true, 'the next press lets go at once');
+  for (let i = 0; i < 30; i++) {
+    cmd = grammar.step(1 / 60, { held: true, attached: true, source: 'gamepad' });
+    assert.equal(cmd.cut, false, 'holding LT cuts once, not every tick');
+    assert.equal(cmd.lineControl, false, 'holding LT never reels');
   }
-  assert.equal(cmd.lineControl, true, 'holding LT past the threshold reels in');
-  assert.ok(cmd.reelIn > 0, 'the winch pulls');
-  cmd = held.step(1 / 60, { held: false, attached: true, source: 'gamepad', pressS: MASSLINE_HOLD_S + 0.05 });
-  assert.equal(cmd.cut, false, 'a hold NEVER cuts on release');
+  cmd = grammar.step(1 / 60, { held: false, attached: true, source: 'gamepad' });
+  assert.equal(cmd.cut, false, 'letting LT up does nothing more');
 });
 
 test('RB boosts (a tap plus a direction is a dash)', () => {

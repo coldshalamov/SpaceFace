@@ -365,7 +365,7 @@ async function latch(h, cell) {
   return result.attachment;
 }
 
-test('physical cell latches through the real service and throws with a fresh input edge without changing motion', async () => {
+test('physical cell latches through the real service and flies on its own momentum when the line lets go', async () => {
   const h = harness({ native: true }); stopRegen(h); h.player.cap = 1;
   const { cell } = massKill(h);
   const attachment = await latch(h, cell);
@@ -374,13 +374,8 @@ test('physical cell latches through the real service and throws with a fresh inp
   h.step(16);
   assert.equal(cell.alive, true, 'active line preserves physical custody');
   const velocity = { x: cell.vel.x, z: cell.vel.z };
-  const throwOwner = h.sim.registry.get('masslineThrow');
-  h.state.settings.gameplay.masslineReleaseAssist = 'off';
-  h.state.player.targetId = null;
-  h.state.input.actions.throwArm = false;
-  throwOwner.update(DT, h.state);
-  h.state.input.actions.throwArm = true;
-  throwOwner.update(DT, h.state);
+  // Owner ruling 2026-12-13: the Rope key lets go; the cell keeps the velocity it already had.
+  assert.equal(h.sim.registry.get('tetherGameplay').letGo(h.state), true);
   assert.equal(h.state.massline2.throw.lastThrow.payloadId, cell.id);
   assert.equal(attachment.state, 'broken');
   assert.deepEqual({ x: cell.vel.x, z: cell.vel.z }, velocity);

@@ -1171,7 +1171,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     // emit time (a muted pad never queues a beat to resume later); `low` still halves
     // the motors in computeHapticFrame. hero:beat already carries heroBeat's 0.8 s
     // rearm, so no second gate lives here. massline:throw is the player's own Line
-    // throw by construction (masslineThrow emits it only for the player).
+    // letting go of a fast body by construction (masslineThrow emits it only for the player).
     unsubs.push(bus.on('hero:beat', () => {
       if (!hapticsAcceptingFeedback()) return;
       startPulse(HAPTIC_VERB_PULSES['hero:beat'], 'hero:beat');

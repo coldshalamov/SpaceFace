@@ -78,8 +78,9 @@ test('the recipe dataset left the tree, and no pilot evolution id collides with 
   assert.equal(gone, true, 'survivalEvolutions.js is deleted — the Bench sells gear only');
   // The pilot evolutions in pilotTree.js are a different data set: no recipe ever touched one,
   // and no former recipe id wears a pilot evolution id. fh2-x-god-deck added the rope x mind
-  // (Slingshot) and ram x mind (Pile Driver) pairs, so seven now.
-  assert.equal(PILOT_EVOLUTIONS.length, 7, 'the seven pilot evolutions');
+  // (Slingshot) and ram x mind (Pile Driver) pairs; the 2026-12-13 Rope ruling cut Slingshot (a
+  // release push), so six now.
+  assert.equal(PILOT_EVOLUTIONS.length, 6, 'the six pilot evolutions');
   const pilotIds = new Set(PILOT_EVOLUTIONS.map((row) => row.id));
   for (const recipeId of RETIRED_RECIPE_IDS) {
     assert.equal(pilotIds.has(recipeId), false, `recipe id ${recipeId} is not a pilot evolution`);

@@ -1,5 +1,6 @@
-// src/ui/pointerToolLane.js — which tool the mouse means right now: 'sling' (an aimed Massline
-// release), 'beam' (the mining/weld beam), or 'inspect'. Extracted leafward from
+// src/ui/pointerToolLane.js — which tool the mouse means right now: 'sling' (a held body the
+// Rope key lets go; there is no aimed throw, owner ruling 2026-12-13), 'beam' (the mining/weld
+// beam), or 'inspect'. Extracted leafward from
 // src/systems/input.js: this is a presentation read of sim state with no input-tick coupling —
 // the input system never consumed it, so the title thread must not evaluate the input system
 // to answer it (boot-diet gate, scripts/build-bundle.mjs).
@@ -26,7 +27,7 @@ function canAimAttachedThrow(state) {
 }
 
 export function initialMouseToolLane(state, id) {
-  // The active line offers an aimed release regardless of the object at the aim point.
+  // A held body: whatever the pointer is on, the Rope key lets it go.
   if (canAimAttachedThrow(state)) return 'sling';
   if (id != null) {
     const entity = resolveWorldPresentationEntity(state, id);

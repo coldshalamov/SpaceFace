@@ -21,7 +21,6 @@ const MASSLINE_ARTIFACT_ROOT = join(ROOT, '.devshots', 'massline-live');
 const SCREENSHOT = join(OUT_DIR, 'massline2-live.png');
 const ORBIT_SCREENSHOT = join(OUT_DIR, 'massline-orbit-assist-live.png');
 const RELEASE_SCREENSHOT = join(OUT_DIR, 'massline-release-window-live.png');
-const RELEASE_REDUCED_SCREENSHOT = join(OUT_DIR, 'massline-release-window-reduced-live.png');
 const START_TIMEOUT_MS = 120_000;
 const WIDTH = 1440;
 const HEIGHT = 900;
@@ -127,17 +126,10 @@ try {
   assertRapierV3(physicsBefore);
 
   if (RELEASE_ONLY) {
-    const release = await exerciseReleasePredictor(page, fixture.anchorId, fixture.secondAnchorId);
-    assert.equal(release.cue.visible, true, 'the self-sling release cue must remain visible on the player route');
-    assert.match(release.cue.label, /^(ALIGN|RELEASE)$/,
-      'the release cue must name its state without relying on color or animation');
-    assert.match(release.cue.ariaLabel, /Massline self-sling waypoint release window/,
-      'the same cue must expose an accessible release-window announcement');
-    assert.equal(release.reduced.motionReduced, true, 'reduced motion must select the static cue path');
-    assert.equal(release.reduced.flashReduced, true, 'reduced flash must select the static cue path');
+    const release = await exerciseSelfSlingLetGo(page, fixture.anchorId, fixture.secondAnchorId);
     assert.equal(release.selfSling.source, 'massline', 'earned-speed provenance must name Massline');
     assert.equal(release.selfSling.physicsEarned, true, 'the camera cue must be gated by physics-earned speed');
-    assert.ok(release.selfSling.bonusDv > 0, 'the real authority path must grant positive earned speed');
+    assert.deepEqual(release.selfSling.impulses, [], 'letting go adds no release impulse (owner ruling 2026-12-13)');
     assert.equal(release.validation.releaseId, release.selfSling.releaseId,
       'post-authority validation must settle the same release receipt');
     assert.equal(release.camera.releaseId, release.selfSling.releaseId,
@@ -150,23 +142,18 @@ try {
       normalRootRoute: new URL(page.url()).search === '',
       rapierDynamicV3: physicsAfter.backend === 'rapier-dynamic' && physicsAfter.rapierReady
         && physicsAfter.sg02Ready && physicsAfter.flightIsV3,
-      accessibleReleaseWindow: release.cue.visible && /^(ALIGN|RELEASE)$/.test(release.cue.label)
-        && /Massline self-sling waypoint release window/.test(release.cue.ariaLabel),
-      reducedMotionAndFlash: release.reduced.motionReduced && release.reduced.flashReduced
-        && release.reduced.animationName === 'none',
       earnedSpeedReceipt: release.selfSling.source === 'massline' && release.selfSling.physicsEarned
-        && release.selfSling.bonusDv > 0 && release.validation.releaseId === release.selfSling.releaseId,
+        && release.selfSling.impulses.length === 0 && release.validation.releaseId === release.selfSling.releaseId,
       boundedCameraCue: release.camera.releaseId === release.selfSling.releaseId
         && release.camera.zoomFactor >= 0.06 && release.camera.zoomFactor <= 0.14,
-      firstAnchorToSecondWaypoint: release.firstLatch.targetId === fixture.anchorId
-        && /waypoint/.test(release.cue.ariaLabel),
+      firstAnchorLatchedByF: release.firstLatch.targetId === fixture.anchorId,
       noPageErrorsOrWarnings: issues.length === 0,
     };
     report = {
       schema: REPORT_SCHEMA,
       ok: Object.values(checks).every(Boolean),
       route: server.baseUrl,
-      screenshots: [RELEASE_SCREENSHOT, RELEASE_REDUCED_SCREENSHOT],
+      screenshots: [RELEASE_SCREENSHOT],
       fixedSeed: FIXED_SEED,
       recordedSeed,
       checks,
@@ -236,8 +223,8 @@ try {
     assert.deepEqual(issues, [], 'normal player route must produce no page errors or warnings');
     assert.ok(report.ok, 'all live PQ-005 orbit-assist checks must pass');
   } else {
-  // Case A: the real F edge latches the selected hostile. Holding F after the latch grace reels
-  // the live joint; LMB is routed through weapons and tether-lock fire control.
+  // Case A: the real F edge latches the selected hostile; LMB is routed through weapons and
+  // tether-lock fire control while the line holds.
   await aimAt(page, fixture.hostileId);
   await page.keyboard.press('KeyF');
   await waitForProbeEvent(page, 'tether:latched', 8_000, { payloadField: 'targetId', payloadValue: fixture.hostileId });
@@ -247,28 +234,11 @@ try {
   assert.equal(latch.targetId, fixture.hostileId, 'the selected hostile must be the latch target');
   assert.ok(latch.attachment && latch.attachment.physicsHandle, 'live tether must own a Rapier attachment handle');
 
+  // F never holds (owner ruling 2026-12-13): a second F lets go, so there is no held-F reel step.
   await page.waitForTimeout(650);
-  const restBefore = (await tetherEvidence(page)).attachment.restLength;
-  // Cadence grammar (authored, massline-input-grammar.test): a motionless F hold is line
-  // control holding POSITION — it commands no reel axis. The shipped reel-in gesture is
-  // F held to keep line control + W on the forward axis (lineLength < 0). Drive that.
-  await page.keyboard.down('KeyF');
-  await waitForSimTicks(page, 12); // > 0.16 s hold window: line control must be entered first
-  await page.keyboard.down('KeyW');
-  await waitForSimTicks(page, 4); // reelRate 69 u/s: ~4 ticks >> the 1 u assertion margin
-  const reelDuringHold = await tetherEvidence(page);
-  await page.keyboard.up('KeyW');
-  await page.keyboard.up('KeyF');
-  await waitForSimTicks(page, 3);
   const reel = await tetherEvidence(page);
-  const reelReleaseDiagnostics = await reelFailureEvidence(page, latch.attachment.id, fixture.hostileId);
-  assert.equal(reelDuringHold.active, true, 'holding F must keep the line live while it reels');
-  assert.ok(reelDuringHold.attachment.restLength < restBefore - 1,
-    `the reel-in gesture (F held + W) must shorten the real joint (${restBefore} -> ${reelDuringHold.attachment.restLength})`);
-  assert.equal(reel.active, true,
-    `releasing a completed reel gesture must not cut the line: ${JSON.stringify(reelReleaseDiagnostics)}`);
-  assert.ok(reel.mirror && reel.mirror.reeling === false && reel.mirror.phase,
-    'the player-facing tether mirror must expose the settled physical phase');
+  assert.equal(reel.active, true, 'the line stays live while F is up');
+  assert.ok(reel.mirror && reel.mirror.phase, 'the player-facing tether mirror must expose the physical phase');
 
   const firesBefore = await probeEventCount(page, 'combat:fire');
   await aimAt(page, fixture.hostileId);
@@ -283,14 +253,14 @@ try {
   assert.ok(fire.count > firesBefore, 'held LMB must release player rounds while tethered');
   assert.ok(fire.targetStillTethered, 'tether-lock fire evidence must be sampled while the target is still constrained');
 
-  // Case D: switch the throw aim to the large anchor and use the actual RMB arbitration. The
-  // release assist is set to OFF only to make the browser probe deterministic; OFF is a shipped
-  // player option and still executes the requested throw through masslineThrow.
+  // Case D: swing the roped hostile and press F again to let go (owner ruling 2026-12-13: there is
+  // no scripted throw). The hull keeps the speed the swing gave it and the release is announced as
+  // a throw by masslineThrow, with no impulse of its own. The anchor stays on the glass as the rock
+  // a player would swing it at.
   await page.evaluate((anchorId) => {
     const sf = window.SF;
     const state = sf.state;
     state.player.targetId = anchorId;
-    state.settings.gameplay.masslineReleaseAssist = 'off';
     // A player can only hold the reticle on an anchor that is on the glass. The fixed-tilt
     // chase view follows the player while the spin-up slings the tethered pair, so an anchor
     // parked at spawn distance can leave the viewport mid-press. Move the fixture anchor to a
@@ -349,11 +319,11 @@ try {
     const tetherTarget = state.entities.get(state.player.tether.targetId);
     if (tetherTarget && sf.helpers.combatPhysics && typeof sf.helpers.combatPhysics.applyImpulse === 'function') {
       const speed = Math.hypot(tetherTarget.vel.x || 0, tetherTarget.vel.z || 0);
-      if (speed < 38) {
+      if (speed < 60) {
         const mass = Math.max(1, tetherTarget.mass || 1);
         sf.helpers.combatPhysics.applyImpulse({
           entityId: tetherTarget.id,
-          impulse: { x: 0, z: (24 - (tetherTarget.vel.z || 0)) * mass },
+          impulse: { x: 0, z: (60 - (tetherTarget.vel.z || 0)) * mass },
           point: null,
           reason: 'massline_live_probe_spinup',
           tick: state.tick,
@@ -361,65 +331,33 @@ try {
       }
     }
   }, fixture.anchorId);
-  // The spin-up slings the tethered pair — a parked cursor goes stale while the view
-  // scrolls, exactly like a real player's would. A real player keeps the reticle on
-  // the aim target through the throw, so the probe tracks the anchor with the real
-  // cursor until the release lands instead of trusting a one-shot projection.
-  let tracking = true;
-  const tracker = (async () => {
-    while (tracking) {
-      try {
-        await moveCursorToEntity(page, fixture.anchorId);
-        await waitForSimTicks(page, 2);
-      } catch (_) { /* a transient mid-swing read must not kill the press window */ }
-    }
-  })();
+  await waitForSimTicks(page, 3);
   const hudBeforeThrow = await hudEvidence(page);
+  await page.keyboard.press('KeyF');
   try {
-    await page.mouse.down({ button: 'right' });
-    try {
-      await waitForProbeEvent(page, 'massline:throw', 8_000);
-    } catch (error) {
-      // Under host dilation 8 s wall is <1 sim-second — name the stalled lane (input vs arm vs emit)
-      // instead of a bare timeout, so flake vs product is decidable from the report alone.
-      const diagnostic = await page.evaluate(() => {
-        const state = window.SF && window.SF.state;
-        const tether = state && state.player && state.player.tether;
-        const target = tether && tether.targetId != null && state.entities.get(tether.targetId);
-        const inp = state && state.input;
-        const player = state && state.entities && state.entities.get(state.playerId);
-        return {
-          simTime: state && state.simTime,
-          tick: state && state.tick,
-          tetherActive: tether && tether.active,
-          tetherPhase: tether && tether.phase,
-          tetherStrain: tether && Number(tether.strain != null ? tether.strain.toFixed(3) : tether.strain),
-          targetId: tether && tether.targetId,
-          targetAlive: target && target.alive,
-          targetType: target && target.type,
-          targetTeam: target && target.team,
-          targetAi: target && target.data && JSON.stringify(target.data.ai),
-          playerTeam: player && player.team,
-          playerTargetId: state && state.player && state.player.targetId,
-          fireGroup: inp && inp.fireGroup,
-          aimedMine: inp && inp.actions && inp.actions.aimedMine,
-          throwArm: inp && inp.actions && inp.actions.throwArm,
-          events: (window.__SF_MASSLINE_LIVE_EVENTS__ || []).slice(-16).map((e) => `${Number(e.simTime).toFixed(1)} ${e.type}`),
-        };
-      }).catch(() => null);
-      throw new Error(`RMB throw wait stalled: ${JSON.stringify(diagnostic)}; ${error.message}`);
-    }
-  } finally {
-    tracking = false;
-    await tracker.catch(() => {});
-    await page.mouse.up({ button: 'right' });
+    await waitForProbeEvent(page, 'massline:throw', 8_000);
+  } catch (error) {
+    const diagnostic = await page.evaluate(() => {
+      const state = window.SF && window.SF.state;
+      const tether = state && state.player && state.player.tether;
+      const target = tether && tether.targetId != null && state.entities.get(tether.targetId);
+      return {
+        simTime: state && state.simTime,
+        tick: state && state.tick,
+        tetherActive: tether && tether.active,
+        tetherPhase: tether && tether.phase,
+        targetId: tether && tether.targetId,
+        targetSpeed: target && target.vel ? Math.hypot(target.vel.x, target.vel.z) : null,
+        events: (window.__SF_MASSLINE_LIVE_EVENTS__ || []).slice(-16).map((e) => `${Number(e.simTime).toFixed(1)} ${e.type}`),
+      };
+    }).catch(() => null);
+    throw new Error(`F let-go wait stalled: ${JSON.stringify(diagnostic)}; ${error.message}`);
   }
   await waitForSimTicks(page, 5);
   const thrown = await throwEvidence(page, fixture.anchorId);
-  assert.equal(thrown.tetherActive, false, 'RMB throw must cut the live tether');
-  assert.equal(thrown.lastThrow.payloadId, fixture.hostileId, 'RMB must throw THEM, not the player');
-  assert.equal(thrown.lastThrow.aimTargetId, fixture.anchorId,
-    `throw must preserve the selected large-anchor aim (aim=${JSON.stringify(thrown.aim)} placed=${JSON.stringify(thrown.anchorPlacement)} anchor=${JSON.stringify(thrown.anchorNow)} player=${JSON.stringify(thrown.playerPos)} lastThrow={synthetic:${thrown.lastThrow.aimSynthetic},mode:${thrown.lastThrow.mode}})`);
+  assert.equal(thrown.tetherActive, false, 'a second F must let the line go');
+  assert.equal(thrown.lastThrow.payloadId, fixture.hostileId, 'the swung hostile flies, not the player');
+  assert.deepEqual(thrown.lastThrow.impulses, [], 'letting go adds no impulse to the hull');
 
   // A second actual combat target proves hostile kill -> loot:drop -> pickup magnetism. It is
   // deliberately fragile and broad, but still dies only from the player's real LMB weapon path.
@@ -492,9 +430,9 @@ try {
     rapierDynamicV3: physicsAfter.backend === 'rapier-dynamic' && physicsAfter.rapierReady && physicsAfter.sg02Ready && physicsAfter.flightIsV3,
     latchViaKeyF: latch.active && latch.targetId === fixture.hostileId,
     physicalAttachment: !!(latch.attachment && latch.attachment.physicsHandle),
-    reelViaHeldF: reelDuringHold.attachment.restLength < restBefore - 1, // F-held line control + W axis (Cadence grammar)
     tetheredFireViaLmb: fire.count > firesBefore && fire.targetStillTethered,
-    throwViaRmb: thrown.lastThrow && thrown.lastThrow.payloadId === fixture.hostileId,
+    letGoViaSecondF: !thrown.tetherActive && thrown.lastThrow && thrown.lastThrow.payloadId === fixture.hostileId
+      && thrown.lastThrow.impulses.length === 0,
     hostileKillLoot: loot.dropCount > 0 && (loot.spawnedPickupCount > 0 || loot.collectedCount > 0),
     cloakDetectionAndCustoms: cloak.active && !cloak.outsideSensorSeesPlayer && cloak.insideSensorSeesPlayer
       && !cloak.outsidePatrolCanScan && cloak.insidePatrolCanScan,
@@ -512,7 +450,7 @@ try {
     recordedSeed,
     checks,
     physics: { before: physicsBefore, after: physicsAfter },
-    latch: { ...latch, restBefore, restDuringHold: reelDuringHold.attachment.restLength, restAfter: reel.attachment.restLength, phaseAfter: reel.mirror && reel.mirror.phase },
+    latch: { ...latch, phaseAfter: reel.mirror && reel.mirror.phase },
     fire,
     throw: { hudBeforeThrow, ...thrown },
     loot,
@@ -562,7 +500,6 @@ async function installFixture(page, releaseOnly = false) {
     state.settings.gameplay.physicsBackend = 'rapier-dynamic';
     state.settings.gameplay.controlScheme = 'pilot';
     state.settings.controls.flightMode = 'newtonian';
-    state.settings.gameplay.masslineReleaseAssist = releaseOnly ? 'arm' : 'off';
     state.physicsRuntime = state.physicsRuntime || {};
     state.physicsRuntime.publishSg02Snapshot = true;
     sf.eventTrace && sf.eventTrace.clear && sf.eventTrace.clear();
@@ -661,7 +598,9 @@ async function installFixture(page, releaseOnly = false) {
   }, releaseOnly);
 }
 
-async function exerciseReleasePredictor(page, anchorId, secondAnchorId) {
+// Owner ruling 2026-12-13: the pilot swings on a heavy anchor and presses F again to let go. The
+// exit is a receipt and a sound, never free speed: the self-sling carries no impulse of its own.
+async function exerciseSelfSlingLetGo(page, anchorId, secondAnchorId) {
   assert.ok(secondAnchorId, 'PQ-006 fixture requires a second physical anchor');
 
   // First anchor: enter through the shipped terrain-latch grammar. The fixture then supplies only
@@ -704,7 +643,6 @@ async function exerciseReleasePredictor(page, anchorId, secondAnchorId) {
       arrivalRadius: second.radius,
       label: 'PQ-006 second anchor',
     };
-    state.settings.gameplay.masslineReleaseAssist = 'arm';
     state.settings.video.motionReduce = false;
     state.settings.accessibility.motionPreference = 'full';
     state.settings.accessibility.flashReduce = false;
@@ -720,37 +658,8 @@ async function exerciseReleasePredictor(page, anchorId, secondAnchorId) {
   }, secondAnchorId);
   assert.equal(arranged.accepted, true, 'release fixture impulse must enter the live physics queue');
 
-  await page.waitForFunction(() => {
-    const state = window.SF && window.SF.state;
-    const solution = state && state.massline2 && state.massline2.throw && state.massline2.throw.selfSolution;
-    const cue = document.querySelector('#sf-ml2 .ml2-self');
-    return !!(solution && solution.valid && solution.targetKind === 'waypoint'
-      && solution.anticipatedBonusDv > 0 && solution.sampleIntervalTicks === 4
-      && cue && getComputedStyle(cue).display !== 'none');
-  }, null, { timeout: 90_000 }); // starved hosts still need the real sim beats to land
-  const cue = await releaseCueEvidence(page);
+  await waitForSimTicks(page, 30);
   await page.screenshot({ path: RELEASE_SCREENSHOT });
-
-  await page.emulateMedia({ reducedMotion: 'reduce', forcedColors: 'active' });
-  await page.evaluate(() => {
-    const settings = window.SF.state.settings;
-    settings.accessibility.motionPreference = 'reduce';
-    settings.accessibility.flashReduce = true;
-  });
-  await page.waitForFunction(() => {
-    const root = document.getElementById('sf-ml2');
-    return !!(root && root.classList.contains('ml2-reduced-motion')
-      && root.classList.contains('ml2-reduced-flash'));
-  }, null, { timeout: 5_000 });
-  const reduced = await releaseCueEvidence(page);
-  await page.screenshot({ path: RELEASE_REDUCED_SCREENSHOT });
-  await page.emulateMedia({ reducedMotion: 'no-preference', forcedColors: 'none' });
-  await page.evaluate(() => {
-    const settings = window.SF.state.settings;
-    settings.video.motionReduce = false;
-    settings.accessibility.motionPreference = 'full';
-    settings.accessibility.flashReduce = false;
-  });
 
   // A fresh F edge performs the real cut. Wait on event/authority conditions rather than a wall
   // delay so this remains stable under slow CI frame pacing.
@@ -774,8 +683,6 @@ async function exerciseReleasePredictor(page, anchorId, secondAnchorId) {
   return {
     arranged,
     firstLatch,
-    cue,
-    reduced,
     selfSling: settled.selfSling,
     validation: settled.validation,
     camera: settled.camera,
@@ -807,27 +714,6 @@ async function latchTerrainAnchor(page, anchorId) {
   }
   const evidence = await tetherEvidence(page);
   throw new Error(`terrain latch did not settle after three public-input attempts: ${JSON.stringify(evidence)}; ${lastError && lastError.message}`);
-}
-
-async function releaseCueEvidence(page) {
-  return page.evaluate(() => {
-    const root = document.getElementById('sf-ml2');
-    const cue = root && root.querySelector('.ml2-self');
-    const label = cue && cue.querySelector('.ml2-mark-label');
-    const style = cue ? getComputedStyle(cue) : null;
-    return {
-      visible: !!(cue && style && style.display !== 'none'),
-      label: label ? (label.textContent || '').trim() : '',
-      ariaLabel: cue ? cue.getAttribute('aria-label') || '' : '',
-      state: cue ? cue.getAttribute('data-window-state') || '' : '',
-      direction: cue ? cue.getAttribute('data-direction') || '' : '',
-      offscreen: !!(cue && cue.classList.contains('ml2-offscreen')),
-      motionReduced: !!(root && root.classList.contains('ml2-reduced-motion')),
-      flashReduced: !!(root && root.classList.contains('ml2-reduced-flash')),
-      animationName: style ? style.animationName : '',
-      forcedColors: matchMedia('(forced-colors: active)').matches,
-    };
-  });
 }
 
 async function installLootTarget(page) {
@@ -983,7 +869,6 @@ async function throwEvidence(page, anchorId) {
   return page.evaluate((anchorId) => {
     const state = window.SF.state;
     const inp = state.input || {};
-    const rt = state.massline2 && state.massline2.throw && state.massline2.throw.releaseTarget;
     const anchor = state.entities.get(anchorId);
     const anchorScreen = anchor && anchor.pos && window.SF.helpers && window.SF.helpers.worldToScreen
       ? window.SF.helpers.worldToScreen({ x: anchor.pos.x, y: 0, z: anchor.pos.z }) : null;
@@ -991,14 +876,9 @@ async function throwEvidence(page, anchorId) {
       tetherActive: !!(state.player.tether && state.player.tether.active),
       lastThrow: state.massline2 && state.massline2.throw && state.massline2.throw.lastThrow,
       events: (window.__SF_MASSLINE_LIVE_EVENTS__ || []).filter((event) => event.type === 'massline:throw'),
-      // Aim-lane diagnosis: which half of the cursor-aim chain was live at read time.
-      // aimIntentActive=false means the pointer was never registered; a point-kind
-      // releaseTarget means the cursor landed but no entity was within grace.
       aim: {
         aimIntentActive: inp.aimIntentActive === true,
         aimWorld: inp.aimWorld ? { x: Number(inp.aimWorld.x && inp.aimWorld.x.toFixed(1)), z: Number(inp.aimWorld.z && inp.aimWorld.z.toFixed(1)) } : null,
-        pointerScreen: inp.pointerScreen ? { x: Number(inp.pointerScreen.x), y: Number(inp.pointerScreen.y), active: inp.pointerScreen.active === true } : null,
-        releaseTarget: rt ? { kind: rt.kind, source: rt.source, targetId: rt.targetId, pos: rt.pos ? { x: Number(rt.pos.x && rt.pos.x.toFixed(1)), z: Number(rt.pos.z && rt.pos.z.toFixed(1)) } : null } : null,
       },
       anchorPlacement: window.__SF_MASSLINE_ANCHOR_PLACED__ || null,
       anchorNow: anchor && anchor.pos

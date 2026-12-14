@@ -1,6 +1,6 @@
 import { isSwarmGlass } from './swarmGlass.js';
 import { isAdventureFlight } from './attentionGlass.js';
-import { releaseWindowOpen, throwActionCue } from './throwCue.js';
+import { throwActionCue } from './throwCue.js';
 import { verbChip } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from './navigationWaypoint.js';
@@ -91,17 +91,6 @@ export function classWord(entity) {
     return t.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   }
   return 'Contact';
-}
-
-/** The entity the Massline release solver is currently aiming at, while a throw is armed. */
-export function masslineThrowAimTargetId(state) {
-  const throwState = state && state.massline2 && state.massline2.throw;
-  if (!throwState || throwState.armed !== true) return null;
-  if (throwState.aimTargetId != null) return throwState.aimTargetId;
-  const releaseTarget = throwState.releaseTarget;
-  return releaseTarget && !releaseTarget.stable && releaseTarget.targetId != null
-    ? releaseTarget.targetId
-    : null;
 }
 
 function presentableSubject(state, id) {
@@ -651,16 +640,12 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // vitals here, and keep the ordinary hint if the cue is hidden by another HUD message.
     const tether = state.player && state.player.tether;
     const heldHere = isAdventureFlight(state) && tether?.active && tether.targetId === entity.id;
-    const throwAimHere = masslineThrowAimTargetId(state) === entity.id;
-    const throwCue = heldHere || throwAimHere ? ml2ThrowCueElement() : null;
-    // The Massline throw tag already names this press on this body. The hover card is the SAME
-    // instruction, so it steps aside while that tag is painted — matching the copy was too fragile
-    // (a key-label refresh could leave both "THROW" tags on one rock).
+    const throwCue = heldHere ? ml2ThrowCueElement() : null;
+    // The held body's tag already names the let-go press on this body. The hover card is the SAME
+    // instruction, so it steps aside entirely while that tag is painted — matching the copy was too
+    // fragile (a key-label refresh could leave two tags on one rock).
     const throwShown = !!(throwCue && throwCue.style.display !== 'none');
-    // The held body's throw tag sits where this card would, so that card steps aside entirely while
-    // the tag is painted. The body the throw is aimed at keeps its name, range and vitals; only its
-    // own THROW hint goes (below), because the tag already names that press.
-    if (throwShown && heldHere) { tag.el.hidden = true; return; }
+    if (throwShown) { tag.el.hidden = true; return; }
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
     const desktopVisor = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
@@ -704,9 +689,6 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       tag.el.dataset.selected = selected ? '1' : '0';
       tag.el.dataset.relation = relation.toLowerCase();
     }
-    // The hover cue lights only for the body selected by the release solver.
-    const throwReadyHere = tag.el.dataset.sling === '1' && releaseWindowOpen(state, entity.id);
-    tag.el.dataset.window = throwReadyHere ? '1' : '0';
     tag.el.dataset.bars = paintHoverTagVitals(tag, entity) ? '1' : '0';
     const width = typeof innerWidth === 'number' ? innerWidth : 1200;
     const height = typeof innerHeight === 'number' ? innerHeight : 800;

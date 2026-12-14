@@ -358,23 +358,7 @@ test('INF-011: dead, out-of-range, or disallowed bodies drop at once', () => {
 });
 
 // --- INF-012: self-sling vs payload throw readout -----------------------------------------
-import { masslineHud } from '../src/ui/masslineHud.js';
 import { resolveReleaseCue } from '../src/ui/line/model.js';
-
-function fakeEl() {
-  return {
-    style: { setProperty() {} },
-    textContent: '',
-    classList: { toggle() {} },
-    setAttribute() {},
-  };
-}
-
-function fakeDom() {
-  return { throwEl: fakeEl(), throwLabel: fakeEl(), selfEl: fakeEl(), selfLabel: fakeEl() };
-}
-
-const w2sCenter = () => ({ x: 720, y: 450, onScreen: true });
 
 test('INF-012: both exits say THROW — the Line speaks one grammar, director 2026-11-23', () => {
   const self = resolveReleaseCue({ x: 100, y: 100, onScreen: true }, { kind: 'self', onSolution: true });
@@ -384,31 +368,6 @@ test('INF-012: both exits say THROW — the Line speaks one grammar, director 20
   assert.match(self.ariaLabel, /throw window open/);
   assert.match(thrown.ariaLabel, /throw window lining-up/);
   assert.doesNotMatch(`${self.label} ${self.ariaLabel} ${thrown.ariaLabel}`, /ALIGN|RELEASE|LET GO|SELF-SLING/i);
-});
-
-test('INF-012: arming the throw swaps the cue without overlap or stale targets', () => {
-  const dom = fakeDom();
-  const entities = new Map();
-  const state = { entities };
-  // Armed: the throw diamond shows, the self chevron hides.
-  const armedThrow = {
-    armed: true,
-    solution: { valid: true, onSolution: true, errorRad: 0, tolRad: 0.1, interceptAngle: 0 },
-    selfSolution: { onSolution: true, errorRad: 0, tolRad: 0.1, targetId: 7, targetPos: { x: 10, z: 20 } },
-    releaseTarget: { kind: 'point', pos: { x: 50, z: 60 } },
-  };
-  masslineHud._updateThrowMark(dom, armedThrow, state, w2sCenter);
-  masslineHud._updateSelfMark(dom, armedThrow, state, w2sCenter);
-  assert.equal(dom.throwEl.style.display, 'block');
-  assert.equal(dom.selfEl.style.display, 'none');
-  // Merely latched: the self chevron shows, the throw diamond hides.
-  const latchedSelf = { ...armedThrow, armed: false, solution: { valid: false } };
-  masslineHud._updateThrowMark(dom, latchedSelf, state, w2sCenter);
-  masslineHud._updateSelfMark(dom, latchedSelf, state, w2sCenter);
-  assert.equal(dom.throwEl.style.display, 'none');
-  assert.equal(dom.selfEl.style.display, 'block');
-  assert.equal(dom.selfLabel.textContent, 'THROW', 'the Line speaks one grammar, director 2026-11-23');
-  assert.doesNotMatch(dom.selfLabel.textContent, /RELEASE|ALIGN|SELF-SLING|LET GO/);
 });
 
 // --- INF-013: relative-mass interpretation --------------------------------------------------

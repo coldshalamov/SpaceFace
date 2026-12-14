@@ -1,5 +1,5 @@
-// Swarm rock regression, whole worker route (sibling of line-shift-tab-hold-f-worker.test.mjs): the pilot Shift-Tabs a rock, ropes it with F and lets F go,
-// so the Line throws it. The thrown rock is spent: its pick is let go (targetId no longer names it, the assist switch did not flip), so the NEXT F
+// Swarm rock regression, whole worker route: the pilot Shift-Tabs a rock, ropes it with F and presses F again, so the Line lets it go
+// (owner ruling 2026-12-13: no throw, the rock keeps its own momentum). The let-go rock is spent: its pick is let go (targetId no longer names it, the assist switch did not flip), so the NEXT F
 // ropes the rock under the cursor, not the rock already flying away. Before commit 0c72ed038f4 the stale pick kept the thrown rock selected and F
 // went back to it. Key down, held ticks and key up ship through the lane exactly as the sibling does.
 import test from 'node:test';
@@ -61,16 +61,17 @@ for(const scene of [{name:'asleep',vel:{x:0,z:0},settle:240}])test('Swarm: Shift
   const tether=state.player?.tether;
   assert.ok(tether?.active,'F latched the rock; tether='+JSON.stringify(tether)+' events='+evs.join(' | '));assert.equal(tether.targetId,picked.id,'the selected rock is what F roped');
   key('keyup','KeyF');await flush();
-
   for(let i=0;i<6;i++){await asWorker(()=>host.tick({tick:++seq,steps:1,commands:[],generation:0}));}
-  const r=state.entities.get(picked.id);
-  const sp=Math.hypot(r.vel.x,r.vel.z);
-  assert.ok(sp>100,'the released rock is launched, speed='+sp+' '+evs.join(' | '));
+  assert.ok(state.player.tether?.active,'letting F up keeps the rock on the line');
+  // The second press lets go.
+  key('keydown','KeyF');await flush();
+  for(let i=0;i<6;i++){await asWorker(()=>host.tick({tick:++seq,steps:1,commands:[],generation:0}));}
+  key('keyup','KeyF');await flush();
   const assistBefore=state.player.targetAssistDisabled;
   for(let i=0;i<20;i++){await asWorker(()=>host.tick({tick:++seq,steps:1,commands:[],generation:0}));if(i%5===0)await flush();}
-  assert.ok(!state.player.tether?.active,'letting go of F ended the Line; tether='+JSON.stringify(state.player.tether)+' events='+evs.join(' | '));
-  assert.notEqual(state.player.targetId,rock.id,'the thrown rock is no longer the pick (selection '+state.player.targetId+')');
-  assert.equal(state.player.targetAssistDisabled,assistBefore,'the throw left the assist switch as the pilot had it');
+  assert.ok(!state.player.tether?.active,'the second F ended the Line; tether='+JSON.stringify(state.player.tether)+' events='+evs.join(' | '));
+  assert.notEqual(state.player.targetId,rock.id,'the let-go rock is no longer the pick (selection '+state.player.targetId+')');
+  assert.equal(state.player.targetAssistDisabled,assistBefore,'letting go left the assist switch as the pilot had it');
   // The cursor goes over the OTHER rock and F is pressed again: the new rope must take the rock under the cursor.
   const op=state.entities.get(other.id).pos;
   win.dispatch('mousemove',{type:'mousemove',clientX:(op.x/250+1)*640,

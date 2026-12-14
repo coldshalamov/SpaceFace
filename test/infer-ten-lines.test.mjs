@@ -37,11 +37,9 @@ import {
   settingsInUseLabel,
   settingsPackRestartNote,
   settingsQualityKeepsNote,
-  settingsScreen,
   settingsWorkshopSubscribedNote,
   settingsWorkshopSyncedNote,
 } from '../src/ui/screens/settings.js';
-import { fakeDom, findAll } from './helpers/fake-dom.mjs';
 
 const SEED = 4242;
 const ARENA = 'helios_core';
@@ -209,91 +207,6 @@ test('PRO-05 In-use, Keeps, restart and Local Map resolve through placeholders i
   });
   assert.equal(action.hint, local.hint);
   assert.equal(action.label, local.label);
-});
-
-function shimDocument() {
-  const doc = fakeDom();
-  const realMake = doc._make;
-  doc.createElement = (tag) => {
-    const node = realMake(tag);
-    node.ownerDocument = doc;
-    const origAppendChild = node.appendChild.bind(node);
-    const origAppend = node.append.bind(node);
-    node.appendChild = (child) => {
-      const result = origAppendChild(child);
-      return result;
-    };
-    node.append = (...kids) => {
-      origAppend(...kids);
-    };
-    node.insertBefore = (child, ref) => {
-      child.parentNode = node;
-      const index = node.children.indexOf(ref);
-      node.children.splice(index < 0 ? node.children.length : index, 0, child);
-      return child;
-    };
-    node.contains = (other) => !!(other && (other === node || node.children.some(
-      (child) => child === other || (typeof child.contains === 'function' && child.contains(other)),
-    )));
-    const matchSel = (el, sel) => {
-      if (sel.startsWith('.')) return el.classList.contains(sel.slice(1));
-      return el.tagName === sel;
-    };
-    node.matches = (sel) => matchSel(node, sel);
-    node.querySelectorAll = (sel) => findAll(node, (child) => child !== node && matchSel(child, sel));
-    node.querySelector = (sel) => node.querySelectorAll(sel)[0] || null;
-    return node;
-  };
-  return doc;
-}
-
-function mountGameplay() {
-  const prev = globalThis.document;
-  const doc = shimDocument();
-  globalThis.document = doc;
-  const settings = {
-    audio: {}, video: {}, gameplay: {}, uiScale: 1, accessibility: {}, controls: {},
-  };
-  const bus = { emit() {}, on() { return () => {}; } };
-  const ctx = { state: { settings }, bus, registry: { get: () => null }, helpers: {} };
-  const root = doc.createElement('div');
-  try {
-    settingsScreen.mount(root, ctx);
-    settingsScreen._select(ctx, 'Gameplay');
-  } finally {
-    globalThis.document = prev;
-  }
-  return { root, ctx };
-}
-
-function releaseAssistRow(root) {
-  const row = findAll(root, (node) => node.tagName === 'li'
-    && findAll(node, (child) => child.textContent === 'Line release assist').length > 0)[0] || null;
-  const select = row && row.querySelector ? row.querySelector('select') : null;
-  const notes = findAll(root, (node) => typeof node.textContent === 'string'
-    && node.textContent.includes('Line release assist'));
-  return { row, select, notes };
-}
-
-test('PRO-12 the Massline release-assist row lets the player choose a timing assist', () => {
-  const off = mountGameplay();
-  const prev = globalThis.document;
-  const doc = shimDocument();
-  globalThis.document = doc;
-  const root = doc.createElement('div');
-  try {
-    settingsScreen.mount(root, off.ctx);
-    settingsScreen._select(off.ctx, 'Gameplay');
-  } finally {
-    globalThis.document = prev;
-  }
-  const on = releaseAssistRow(root);
-  assert.ok(on.row, 'row exists while the family is on');
-  assert.ok(on.select);
-  assert.notEqual(on.select.disabled, true);
-  const plate = findAll(root, (node) => typeof node.textContent === 'string' && node.textContent.includes('RELEASE'));
-  assert.ok(plate.length > 0, 'the enabled row names the release marker');
-  assert.equal(on.notes.some((node) => node.textContent.includes('Line family is off')), false);
 });
 
 function bootDraft() {

@@ -236,7 +236,7 @@ function baseState() {
   };
 }
 
-test('rope readouts write nothing on steady frames through the live update (ready, passive, held+throw, released)', (t) => {
+test('rope readouts write nothing on steady frames through the live update (ready, passive, held, released)', (t) => {
   let now = 1000;
   t.mock.method(performance, 'now', () => (now += 100));
   const previousDocument = globalThis.document;
@@ -291,34 +291,19 @@ test('rope readouts write nothing on steady frames through the live update (read
     assert.equal(preview().style.display, 'none', 'passive invalid aim stays quiet');
     steady120('passive invalid');
 
-    // Phase 3: held rope, throw armed (held-throw caption + release diamond label).
+    // Phase 3: held rope (the held caption names the let-go press; owner ruling 2026-12-13).
     const payload = state.entities.get(21);
     state.player.tether = { active: true, targetId: 21, restLength: 180, strain: 0.1 };
-    state.massline2 = {
-      cloak: { active: false, available: false, energy: 0.5, radius: 0 },
-      throw: {
-        armed: true, payloadId: 21, aimTargetId: null,
-        releaseTarget: { kind: 'point', pos: { x: 200, z: 0 } },
-        solution: {
-          valid: true, onSolution: true, errorRad: 0, tolRad: 0.1, interceptAngle: 0,
-          predicted: { x: 200, z: 0 }, degraded: false, sampleTick: 1,
-        },
-      },
-    };
+    state.massline2 = { cloak: { active: false, available: false, energy: 0.5, radius: 0 } };
     settle();
-    assert.equal(preview().getAttribute('data-throw-cue'), '1', 'held payload shows the throw cue');
-    assert.match(preview().textContent, /THROW/, `held caption changed: ${JSON.stringify(preview().textContent)}`);
-    const throwLabel = findByClass(root(), 'ml2-throw').children[0];
-    assert.ok(throwLabel.textContent.length > 0, `throw diamond label changed: ${JSON.stringify(throwLabel.textContent)}`);
+    assert.equal(preview().getAttribute('data-throw-cue'), '1', 'held payload shows the held cue');
+    assert.match(preview().textContent, /LET GO$/, `held caption changed: ${JSON.stringify(preview().textContent)}`);
     assert.ok(payload.alive, 'payload still live');
-    steady120('held rope + armed throw');
+    steady120('held rope');
 
     // Phase 4: release — rope down, throw disarmed, ready acquisition again.
     state.player.tether = { active: false, targetId: null };
-    state.massline2 = {
-      cloak: { active: false, available: false, energy: 0.5, radius: 0 },
-      throw: { armed: false, payloadId: null, solution: { valid: false } },
-    };
+    state.massline2 = { cloak: { active: false, available: false, energy: 0.5, radius: 0 } };
     state.masslineAcquisition = {
       id: 'm-released',
       validUntil: 999,
@@ -337,63 +322,3 @@ test('rope readouts write nothing on steady frames through the live update (read
   }
 });
 
-test('non-lean throw mark (diamond label + ghost path) writes nothing on a repeated frame', () => {
-  const writes = [];
-  const fakeEl = () => {
-    const el = {
-      style: {},
-      attrs: {},
-      classes: new Set(),
-      firstChild: null,
-      lastChild: null,
-    };
-    let text = '';
-    Object.defineProperty(el, 'textContent', {
-      get() { return text; },
-      set(v) { writes.push('text'); text = String(v ?? ''); },
-    });
-    el.classList = {
-      toggle(name, on) { writes.push('class'); if (on) el.classes.add(name); else el.classes.delete(name); },
-      contains(name) { return el.classes.has(name); },
-    };
-    el.setAttribute = (name, value) => { writes.push('attr'); el.attrs[name] = String(value); };
-    el.style = new Proxy({}, {
-      get(o, p) {
-        if (p === 'setProperty') return (n, v) => { writes.push('style'); o[n] = String(v); };
-        return o[p];
-      },
-      set(o, p, v) { writes.push('style'); o[p] = v; return true; },
-    });
-    return el;
-  };
-  const dom = {
-    throwEl: fakeEl(), throwLabel: fakeEl(), selfEl: fakeEl(), selfLabel: fakeEl(),
-    ghostSvg: fakeEl(), ghostPath: fakeEl(), ghostD: null,
-  };
-  const entities = new Map([[5, {
-    id: 5, type: 'asteroid', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 6,
-  }]]);
-  const state = { entities, playerId: 1 };
-  const armed = {
-    armed: true, payloadId: 5, aimTargetId: null,
-    releaseTarget: { kind: 'point', pos: { x: 200, z: 0 } },
-    solution: {
-      valid: true, onSolution: true, errorRad: 0, tolRad: 0.1, interceptAngle: 0,
-      predicted: { x: 200, z: 0 }, fieldAware: true,
-      projectedPath: [{ x: 0, z: 0 }, { x: 100, z: 20 }, { x: 200, z: 0 }],
-    },
-  };
-  const previousLean = masslineHud._lean;
-  masslineHud._lean = false;
-  try {
-    masslineHud._updateThrowMark(dom, armed, state, w2s);
-    assert.equal(dom.ghostSvg.style.display, 'block', 'armed throw shows the ghost');
-    assert.match(dom.ghostPath.attrs.d, /^M720 450/, 'ghost path painted');
-    assert.ok(dom.throwLabel.textContent.length > 0, 'diamond label painted');
-    writes.length = 0;
-    masslineHud._updateThrowMark(dom, armed, state, w2s);
-    assert.equal(writes.length, 0, `repeated throw-mark frame must write nothing, got (${writes.join(',')})`);
-  } finally {
-    masslineHud._lean = previousLean;
-  }
-});

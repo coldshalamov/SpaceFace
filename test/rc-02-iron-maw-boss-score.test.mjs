@@ -23,7 +23,6 @@ import { circleIntersectsBossShape, readIronMawMouth } from '../src/combat/capit
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { stampAssistChain } from '../src/combat/impulseKernel.js';
 import { capitalBossReadouts } from '../src/presentation/capitalBossPresentation.js';
-import { solveCadenceRelease } from '../src/combat/masslineReleaseGeometry.js';
 import { combat } from '../src/systems/combat.js';
 import { physics } from '../src/core/physics.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
@@ -357,7 +356,7 @@ test('the Iron Maw bow avoids the locked broadside and recovery opens a mass win
   } finally { sim.dispose(); }
 });
 
-test('an aimed miss leaves Iron Maw intact and a physical recovery hit pays once', async (t) => {
+test('a rock let go away from Iron Maw leaves it intact and a physical recovery hit pays once', async (t) => {
   const capital = createProductionCapitalBossEncounters();
   const sim = createSimulation({ seed: SEED, systems: [spawnBudget, physics, combat, survivalWave, masslineThrow, capital] });
   try {
@@ -376,7 +375,6 @@ test('an aimed miss leaves Iron Maw intact and a physical recovery hit pays once
     const kernel = sim.registry.get('combat').kernel;
     const wave = sim.registry.get('survivalWave');
     const scores = sim.registry.get('capitalBossEncounters');
-    const releaser = sim.registry.get('masslineThrow');
     let recovery;
     bus.on('capitalBoss:recovery', (event) => { if (event.beatId === 'port_battery') recovery = event; });
     bus.emit('run:wavePlanned', { wave: 5, plan: planFor(5) });
@@ -408,13 +406,17 @@ test('an aimed miss leaves Iron Maw intact and a physical recovery hit pays once
       radius: 15, mass: 50, hull: 200, hullMax: 200, data: {},
     });
     assert.equal(await bodies.prepareBackend(state), true);
+    // Owner ruling 2026-12-13: the Rope only lets go. The line is cut through the attachment owner
+    // and the tether owner's cut receipt announces the release; the rock keeps its own velocity.
     function throwRock() {
       const made = kernel.attachments.create({ defId: 'tether_standard', ownerId: player.id, targetId: rock.id });
       assert.equal(made.ok, true, made.reason);
       Object.assign(state.player.tether ??= {}, { active: true, targetId: rock.id, attachmentId: made.attachment.id });
-      const solution = solveCadenceRelease(rock, boss);
-      assert.ok(releaser._executeThrow(state, player, rock, { entity: boss }, solution, 'off'));
-      assert.equal(release.aimTargetId, boss.id);
+      const before = { x: rock.vel.x, z: rock.vel.z };
+      assert.equal(kernel.attachments.cut(made.attachment.id, player.id, 'tether_cut')?.ok, true);
+      bus.emit('tether:cut', { targetId: rock.id, attachmentId: made.attachment.id });
+      assert.equal(release.payloadId, rock.id);
+      assert.deepEqual({ x: rock.vel.x, z: rock.vel.z }, before, 'letting go adds nothing to the rock');
       state.player.tether.active = false;
     }
     for (let i = 0; i < 1200 && !recovery; i++) step();
@@ -424,7 +426,6 @@ test('an aimed miss leaves Iron Maw intact and a physical recovery hit pays once
     const startingShield = boss.shield;
     const startingHull = boss.hull;
     throwRock();
-    assert.equal(release.prediction.onSolution, false);
     for (let i = 0; i < 5; i++) step(true);
     assert.equal(hits.length, 0, 'a release directly away from the boss leaves its parts alone');
     assert.equal(boss.shield, startingShield);

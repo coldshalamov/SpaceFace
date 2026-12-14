@@ -96,11 +96,15 @@ export function readPilotTree(state) {
   const shownBranches = new Set(nodes.map((n) => n.branch));
   for (const evo of PILOT_EVOLUTIONS) {
     if (!live.has(evo.id) || !evo.requires.every((b) => shownBranches.has(b))) continue;
-    // The bridge: the evolution stands at the rim of its first branch, a beam from the last
-    // tier-3 node of each branch.
+    // The bridge: the evolution stands at the rim of its first branch, a beam from the last node
+    // of each branch's deepest tier below the capstone (tier 3; the Line has no tier 3 since the
+    // 2026-12-13 Rope ruling cut its release perks, so its beam leaves from tier 2).
     const pre = evo.requires.map((b) => {
-      const t3 = nodes.filter((n) => n.branch === b && n.card.tier === 3);
-      return t3.length ? t3[t3.length - 1].id : null;
+      for (const tier of [3, 2, 1]) {
+        const row = nodes.filter((n) => n.branch === b && n.card.tier === tier);
+        if (row.length) return row[row.length - 1].id;
+      }
+      return null;
     }).filter(Boolean);
     nodes.push({ id: evo.id, name: evo.name, branch: evo.requires[0], prereqs: pre, card: evo });
   }

@@ -233,8 +233,8 @@ test('Wave B11: practice launch applies through the sandbox hook without a dev f
     assert.ok(doc.body.children.length > 0, 'lab controls stay on screen after launch');
     const spawnBtn = findText(doc.body, 'Spawn bodies');
     const latchBtn = findText(doc.body, 'Rope');
-    const throwBtn = findText(doc.body, 'Throw');
-    assert.ok(spawnBtn && latchBtn && throwBtn, 'spawn, rope, and throw are visible controls');
+    const letGoBtn = findText(doc.body, 'Let go');
+    assert.ok(spawnBtn && latchBtn && letGoBtn, 'spawn, rope, and let go are visible controls');
     bus.emit('game:exitToMenu');
   } finally {
     globalThis.document = prevDoc;
@@ -490,7 +490,7 @@ function createToyHarness(seed = 4242) {
   return { sim, state, bus, player, ctx, timeEffects };
 }
 
-test('Wave B11: Spawn, latch, throw, and reset work from the lab controls', () => {
+test('Wave B11: Spawn, latch, let go, and reset work from the lab controls', () => {
   const { doc } = createDomStub();
   const prevDoc = globalThis.document;
   globalThis.document = doc;
@@ -503,9 +503,9 @@ test('Wave B11: Spawn, latch, throw, and reset work from the lab controls', () =
     try {
       const spawnBtn = findText(host, 'Spawn bodies');
       const latchBtn = findText(host, 'Rope');
-      const throwBtn = findText(host, 'Throw');
+      const letGoBtn = findText(host, 'Let go');
       const resetBtn = findText(host, 'Reset room');
-      assert.ok(spawnBtn && latchBtn && throwBtn && resetBtn);
+      assert.ok(spawnBtn && latchBtn && letGoBtn && resetBtn);
       assert.equal(spawnBtn.disabled, false, 'spawn is a live control in the toy');
 
       press(spawnBtn);
@@ -519,12 +519,13 @@ test('Wave B11: Spawn, latch, throw, and reset work from the lab controls', () =
       const target = state.entities.get(state.player.tether.targetId);
       assert.ok(target && target.id !== player.id);
 
-      press(throwBtn);
-      assert.equal(throws, 1, 'throw is the real massline release');
+      // Owner ruling 2026-12-13: the Rope only lets go. A body at rest is set down, not thrown.
+      press(letGoBtn);
       assert.equal(state.player.tether.active, false, 'the rope lets go');
       assert.equal(Math.hypot(target.vel.x, target.vel.z), speedBefore[spawnedTargets.indexOf(target)],
-        'a throw does not invent speed');
-      assert.equal(applyCrucibleLabControl(ctx, requestThrow()), false, 'a second throw needs a rope');
+        'letting go does not invent speed');
+      assert.equal(throws, 0, 'a body at rest leaves the line as no throw');
+      assert.equal(applyCrucibleLabControl(ctx, requestThrow()), false, 'a second let-go needs a rope');
 
       press(resetBtn);
       const stillThere = [...state.entities.values()].filter((entity) => entity && entity.id !== player.id && entity.alive !== false);

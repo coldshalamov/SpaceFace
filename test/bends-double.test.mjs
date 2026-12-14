@@ -78,7 +78,9 @@ function tick(h, { fire = false, aim = null, tap = false } = {}) {
     h.state.input.aimWorld = { ...aim };
     h.state.input.tetherPointer = { ...aim, active: true };
   }
-  h.state.input.actions = { tetherFire: fire, throwTap: tap, tetherCut: false, reelDelta: 0 };
+  // A second Rope tap on a live line reaches tetherGameplay as the grammar's cut (owner ruling
+  // 2026-12-13: the tap lets go; aimed at another hull, a Coupler or Clamp hands it off instead).
+  h.state.input.actions = { tetherFire: fire, tetherCut: tap, reelDelta: 0, ...(tap ? { massline: { cut: true } } : {}) };
   h.system.update(DT, h.state);
   h.attachments.breakOrphans();
   h.snares.update(DT, h.state);

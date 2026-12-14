@@ -20,7 +20,7 @@ import {
   solutionToleranceRad, tetherPairKinematics,
 } from '../src/combat/tetherFireControl.js';
 import { solveLeadAngle, weapons } from '../src/systems/weapons.js';
-import { masslineThrow, releaseAssistMode, throwAssistFor, THROW_ASSIST_BY_DIFFICULTY } from '../src/systems/masslineThrow.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
 import { cloak } from '../src/systems/cloak.js';
@@ -127,33 +127,15 @@ section('registry order: cloak<aiSlot, aiPorts<tumbleStates<weapons, masslineImp
   assert.ok(at('masslineImpacts') < at('masslineThrow'), 'throw reads settled massline mirrors');
 });
 
-section('release-assist setting and slow-time indicator presentation are reachable and motion-safe', () => {
-  // CADENCE pin repair: an unset setting now fails closed to 'snap' (release on the player's
-  // press, 90 ms forgiveness). The old pin expected the pre-M5 'arm' fallback — the exact
-  // silent-solution-frame release M5 and Cadence both forbid as a default.
-  assert.equal(releaseAssistMode({ settings: { gameplay: {} } }), 'snap');
-  assert.equal(releaseAssistMode({ settings: { gameplay: { masslineReleaseAssist: 'snap' } } }), 'snap');
-  assert.equal(releaseAssistMode({ settings: { gameplay: { masslineReleaseAssist: 'arm' } } }), 'arm');
-  assert.equal(releaseAssistMode({ settings: { gameplay: { masslineReleaseAssist: 'off' } } }), 'off');
-  // CX-010 gap 2 — the difficulty table owns both release-help windows in one place.
-  assert.deepEqual(THROW_ASSIST_BY_DIFFICULTY.casual, { snapWindowMs: 140, aimTargetGraceWu: 72 });
-  assert.equal(throwAssistFor({ settings: { gameplay: { difficulty: 'casual' } } }).aimTargetGraceWu, 72);
-  assert.equal(throwAssistFor({ settings: { gameplay: { difficulty: 'easy' } } }).snapWindowMs, 140);
-  assert.equal(throwAssistFor({ settings: { gameplay: { difficulty: 'standard' } } }).aimTargetGraceWu, 48);
-  assert.deepEqual(
-    { ...throwAssistFor({ settings: { gameplay: { difficulty: 'veteran' } } }) },
-    { snapWindowMs: 90, aimTargetGraceWu: 48 },
-    'Hard and above keep the shipped windows',
-  );
-  assert.deepEqual({ ...throwAssistFor({ settings: { gameplay: {} } }) },
-    { snapWindowMs: 90, aimTargetGraceWu: 48 }, 'absent difficulty fails closed to Standard');
+section('no release assist survives and the line marks stay motion-safe', () => {
+  // Owner ruling 2026-12-13: the Rope has no release window, so there is no assist to choose.
   const settingsSrc = readFileSync(new URL('../src/ui/screens/settings.js', import.meta.url), 'utf8');
-  assert.match(settingsSrc, /Line release assist/);
+  assert.doesNotMatch(settingsSrc, /Line release assist/, 'no settings row offers a release window');
   assert.doesNotMatch(settingsSrc.match(/const REBINDABLE = \[[\s\S]*?\];/)?.[0] || '', /throwArm/,
-    'contextual RMB throw arm must not become a fake key-binding row');
+    'there is no throw-arm key-binding row');
   const hudSrc = readFileSync(new URL('../src/ui/masslineHud.js', import.meta.url), 'utf8');
   assert.match(hudSrc, /transition:transform 60ms linear/,
-    'throw/self marks must tween between slow-time sim updates');
+    'the line marks must tween between slow-time sim updates');
   assert.match(hudSrc, /html\.sf-reduce-motion #sf-ml2 \.ml2-mark[^{]*\{[^}]*transition:\s*none/,
     'the Motion setting must disable the mark transition — owner rule (advisor call 3)');
   assert.match(hudSrc, /html\.sf-reduce-motion #sf-ml2 \.ml2-preview \{[^}]*animation:\s*none/,
@@ -279,73 +261,34 @@ section('throw solution opens once per revolution with size-honest tolerance', (
       'immovable terrain keeps the readable surface endpoint');
   });
 
-  section('armed throw auto-cuts on the solution frame and announces massline:throw', () => {
+  section('letting go of a swung rock announces massline:throw and leaves its velocity alone', () => {
     const bus = makeBus();
     const state = makeState();
-    addEntity(state, { id: 1, type: 'ship', team: 0, mass: 20 });
+    addEntity(state, { id: 1, type: 'ship', team: 0, mass: 20, vel: { x: 0, z: 40 } });
     const rock = addEntity(state, { id: 2, type: 'asteroid', pos: { x: 80, z: 0 }, vel: { x: 0, z: 90 }, mass: 640, radius: 9 });
-    addEntity(state, { id: 3, type: 'ship', team: 2, pos: { x: 80, z: 400 }, vel: { x: 0, z: 0 }, radius: 10 });
-    state.player.tether = { active: true, targetId: 2, attachmentId: 'att_7', phase: 'loaded', reeling: false };
-    state.player.targetId = 3;
-    state.input.actions.throwArm = true;
-    const cuts = [];
-    const registry = {
-      get: (name) => (name === 'actions'
-        ? { kernel: { attachments: { cut: (...args) => { cuts.push(args); return { ok: true }; } } } }
-        : null),
-    };
-    initSystem(masslineThrow, state, bus, { combatPhysics: null }, registry);
-    // The rock's velocity points almost exactly at the aim target (small x-drift over the gap is
-    // inside the tolerance for a radius-10 target at ~400) — the arm must fire on this frame.
-    masslineThrow.update(1 / 60, state);
-    assert.equal(cuts.length, 1, 'attachment must be cut exactly once');
-    assert.equal(cuts[0][2], 'tether_cut', 'cut reason must ride the canonical released path');
+    const slow = addEntity(state, { id: 4, type: 'asteroid', pos: { x: -80, z: 0 }, vel: { x: 3, z: 0 }, mass: 640, radius: 9 });
+    state.player.tether = { active: true, targetId: 2, attachmentId: 'att_7', phase: 'loaded', strain: 0.6, load: 0.5 };
+    initSystem(masslineThrow, state, bus, {}, null);
+    bus.emit('tether:cut', { targetId: 2, attachmentId: 'att_7', reason: 'player' });
+    assert.deepEqual(rock.vel, { x: 0, z: 90 }, 'letting go never touches the body velocity');
     const thrown = bus.events.find((e) => e.name === 'massline:throw');
-    assert.ok(thrown, 'massline:throw must be announced');
+    assert.ok(thrown, 'a body flying on its own momentum is announced as a throw');
     assert.equal(thrown.payload.payloadId, 2);
-    assert.equal(thrown.payload.aimTargetId, 3);
-    assert.ok(bus.events.some((e) => e.name === 'audio:cue' && e.payload.id === 'massline.solutionLock'),
-      'solution-lock cue fires on the rising edge');
-  });
-
-  section('throw assist modes stay distinct and self-sling reads the live nav waypoint', () => {
-    const makeThrowFixture = (mode) => {
-      const bus = makeBus();
-      const state = makeState({
-        nav: { waypoint: { kind: 'local', pos: { x: -240, z: 80 }, label: 'TEST FIX' } },
-      });
-      state.settings.gameplay.masslineReleaseAssist = mode;
-      const player = addEntity(state, { id: 1, type: 'ship', team: 0, mass: 20, vel: { x: 0, z: 70 } });
-      addEntity(state, { id: 2, type: 'asteroid', pos: { x: 80, z: 0 }, vel: { x: 70, z: 0 }, mass: 640, radius: 9 });
-      state.player.tether = { active: true, targetId: 2, attachmentId: 'att_mode', phase: 'loaded' };
-      state.input.aimWorld = { x: 500, z: 500 };
-      state.input.actions.throwArm = true;
-      const cuts = [];
-      const registry = { get: (name) => (name === 'actions'
-        ? { kernel: { attachments: { cut: (...args) => { cuts.push(args); return { ok: true }; } } } }
-        : null) };
-      const system = Object.create(masslineThrow);
-      initSystem(system, state, bus, { combatPhysics: { applyImpulse: () => true } }, registry);
-      system.update(1 / 60, state);
-      return { state, bus, player, cuts, system };
-    };
-
-    const off = makeThrowFixture('off');
-    assert.equal(off.cuts.length, 1,
-      'assist=off must still perform the player-requested manual throw instead of swallowing RMB');
-    assert.equal(off.bus.events.find((e) => e.name === 'massline:throw')?.payload.mode, 'off');
-
-    const snap = makeThrowFixture('snap');
-    assert.equal(snap.cuts.length, 1,
-      'assist=snap outside the snap window must remain a manual throw, not arm indefinitely');
-    assert.equal(snap.bus.events.find((e) => e.name === 'massline:throw')?.payload.mode, 'snap-manual');
-
-    const arm = makeThrowFixture('arm');
-    assert.equal(arm.cuts.length, 0,
-      'assist=arm may wait for the next solution frame');
-    assert.ok(arm.state.massline2.throw.selfSolution,
-      'self-sling must resolve a local nav waypoint even without a combat target');
-    assert.equal(arm.state.massline2.throw.selfSolution.targetKind, 'waypoint');
+    assert.equal(thrown.payload.payloadSpeed, 90);
+    assert.deepEqual(thrown.payload.impulses, [], 'no impulse rides the receipt');
+    assert.ok(bus.events.some((e) => e.name === 'audio:cue' && e.payload.id === 'massline.throw'), 'the whoosh plays');
+    assert.ok(bus.events.some((e) => e.name === 'massline:selfSling'), 'the pilot left a taut swing at speed');
+    state.tick += 1;
+    masslineThrow.update(1 / 60, state);
+    const validated = bus.events.find((e) => e.name === 'massline:releaseValidated');
+    assert.equal(validated?.payload.entityId, 2);
+    assert.equal(validated.payload.prediction.valid, false, 'nothing aimed the release');
+    state.player.tether = { active: true, targetId: 4, attachmentId: 'att_8', phase: 'slack' };
+    const before = bus.events.filter((e) => e.name === 'massline:throw').length;
+    bus.emit('tether:cut', { targetId: 4, attachmentId: 'att_8', reason: 'player' });
+    assert.equal(bus.events.filter((e) => e.name === 'massline:throw').length, before, 'a rock set down is no throw');
+    assert.deepEqual(slow.vel, { x: 3, z: 0 });
+    masslineThrow.destroy();
   });
 
   section('tether fire control matches aim-true ballistics per projectile speed', () => {

@@ -140,20 +140,19 @@ test('the bridge sends the browser Line descriptor with the displayed target at 
   assert.equal(edge.tetherPreview.selected.occupantGeneration, 3);
 });
 
-test('a same-frame hold-to-tap transition throws on a two-frame release despite busy pointer input', (t) => {
+// Owner ruling 2026-12-13: the Line key has no hold and no throw. A press on a live line lets go on
+// its own frame, however busy the pointer and the other keys are, and the body is never thrown.
+test('a Line press on a held line lets go on its own frame despite busy pointer input', (t) => {
   const { state, bridge, frame } = makeLineBridge(t);
   state.player.tether = { active: true, targetId: 44, attachmentId: 8 };
-  for (let i = 0; i < 20; i++) frame(['KeyF', 'KeyW']);
-  assert.equal(state.input.actions.massline.reelIn, 1, 'the prior legitimate hold reels in');
+  frame(['KeyW'], { x: 369, z: 0 });
   bridge.pressOneShot('KeyF');
-  assert.notEqual(frame(['KeyD', 'KeyS', 'ShiftLeft'], { x: 369, z: 1 }, true).throwTap, true,
-    'the long hold release is not itself a throw');
-  assert.notEqual(frame(['KeyA', 'KeyX', 'KeyW'], { x: 369, z: 2 }).throwTap, true,
-    'the new F press does not throw yet');
-  assert.equal(frame(['KeyS', 'ShiftLeft'], { x: 369, z: 3 }, true).throwTap, true,
-    'the short release throws even after many device descriptors');
-  assert.deepEqual(state.input.aimWorld, { x: 369, z: 3 });
-  assert.equal(state.input.actions.tetherCut, false, 'a physical throw is distinct from a cut');
+  const acts = frame(['KeyD', 'KeyS', 'ShiftLeft'], { x: 369, z: 1 }, true);
+  assert.equal(acts.tetherCut, true, 'the press lets go');
+  assert.notEqual(acts.throwTap, true, 'letting go is never a throw');
+  assert.equal(acts.massline.reelIn, 0, 'the Line key never reels');
+  assert.notEqual(frame(['KeyA', 'KeyX', 'KeyW'], { x: 369, z: 2 }).tetherCut, true,
+    'one press lets go once');
 });
 
 test('the pilot keeps a Maw dart for the mouth instead of spending it closed', () => {

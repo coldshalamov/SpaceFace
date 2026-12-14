@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createUiInput } from '../src/ui/input.js';
-import { MASSLINE_HOLD_S } from '../src/systems/masslineInputGrammar.js';
+// The Rope key has no hold threshold any more (owner ruling 2026-12-13); a fixed short tick stands in.
+const LINE_TICK_S = 0.04;
 
 // The bomb key is BOMB (4) since the five powers (owner 2026-10-22); with no impulse charge aboard
 // it drops the selected drift bomb, the `dropBomb` edge these samples read. These samples count
@@ -211,8 +212,7 @@ test('a tap sampled as a screen opens does not fire on the way out', () => {
 });
 
 test('releasing a tether alias does not drop a different key that is still held', () => {
-  const tick = MASSLINE_HOLD_S / 4;
-  assert.ok(tick > 0 && tick < MASSLINE_HOLD_S);
+  const tick = LINE_TICK_S;
   const host = boot();
   host.player.tether.active = true;
   key(host.owner, 'Space', true);
@@ -267,8 +267,7 @@ test('a direct key-map harness still gets one rising edge', () => {
 });
 
 test('tether release is consumed before the next latch and never shares its command', () => {
-  const tick = MASSLINE_HOLD_S / 4;
-  assert.ok(tick > 0 && tick < MASSLINE_HOLD_S);
+  const tick = LINE_TICK_S;
   const host = boot();
   host.player.tether.active = true;
   key(host.owner, 'Space', true);

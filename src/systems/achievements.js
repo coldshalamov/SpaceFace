@@ -545,7 +545,7 @@ export function applyCareerEvent(bag, event, payload, context = {}) {
  */
 export const CAREER_MAX_EVENT_HANDLERS = Object.freeze({
   // massline:throw payload is runtime.lastThrow (masslineThrow.js): `payloadSpeed` is the
-  // release solution's speed. Rounded to whole WU/s so the integer bag holds it honestly.
+  // body's own speed at the moment the Line let go. Rounded to whole WU/s so the integer bag holds it honestly.
   'massline:throw': (p) => ({
     key: 'biggestThrowSpeed',
     value: Math.floor(Number(p && p.payloadSpeed) || 0),

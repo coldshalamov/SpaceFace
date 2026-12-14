@@ -121,11 +121,10 @@ const RIGGER = branchNodes('rigger', [
   [1, 'Long Reel', 'Your Line reaches half again as far.', { adventureOnly: true }],
   [1, 'Long Reel', SWARM_RANK_STEPS[SWARM_RANK_LONG_REEL_ID][0], rankedExtra(SWARM_RANK_LONG_REEL_ID)],
   [1, 'Quick Latch', 'Up close, your Line grabs the instant you press.'],
-  [2, 'Sweet Spot', 'The lit window lasts twice as long; throws inside leave faster.'],
   [2, 'Hummingbird', 'Orbiting an anchor, your ship moves and fires a third faster.'],
   [2, 'Crane', 'On your Line, everything hits twice as heavy.'],
-  [3, 'Whip Snap', 'Throw mid-whip and it leaves half again as fast.'],
-  ['capstone', 'Hurricane', 'Anything you throw with the Line leaves twice as fast.'],
+  // Sweet Spot, Whip Snap and the Hurricane capstone were cut 2026-12-13: each was a push the Rope
+  // added on release, and the Rope only lets go now (owner ruling). Saved ids stay inert.
 ]);
 
 const CONJURER = branchNodes('conjurer', [
@@ -221,7 +220,6 @@ export const PILOT_EVOLUTIONS = Object.freeze([
   Object.freeze({ id: 'evolution_black_hole', kind: 'evolution', name: 'Black Hole', build: 'a ghost that leaves a trap where it vanished', text: 'Going dark leaves a strong Pull well where you stood. The pack falls in.', requires: Object.freeze(['conjurer', 'ghost']) }),
   // fh2-x-god-deck — the rope x mind and ram x mind pairs (Freight Train is rope x ram). Each
   // reads the telekinesis level, so every Strong Mind rank makes the combination hit harder.
-  Object.freeze({ id: 'evolution_slingshot', kind: 'evolution', name: 'Slingshot', build: 'a Line your mind throws', text: 'Line throws leave a fifth faster per telekinesis level: Strong Mind throws the Line too.', requires: Object.freeze(['rigger', 'conjurer']) }),
   Object.freeze({ id: 'evolution_pile_driver', kind: 'evolution', name: 'Pile Driver', build: 'a ram that throws what it hits', text: 'Ram a ship and your mind throws it: it leaves at telekinesis speed and smashes the next.', requires: Object.freeze(['juggernaut', 'conjurer']) }),
 ]);
 

@@ -219,7 +219,7 @@ test('MOB-03: First-use captions appear for each control and show once per playe
     // 2. TETHER: Tap: grab / cut · hold + slide: reel
     w.finger.down(3, 221, 787, w.q('.mf-tether'));
     assert.equal(caption.hidden, false, 'tether touch shows caption');
-    assert.equal(caption.textContent, 'Tap: latch / throw · hold + slide: reel');
+    assert.equal(caption.textContent, 'Tap: latch / let go · hold + slide: reel');
     w.finger.up(3, 221, 787, w.q('.mf-tether'));
 
     // Tether touch again: does not show again

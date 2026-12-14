@@ -2,7 +2,7 @@
 // Design: design/overhaul/06_PROGRESSION_AND_ECONOMY.md §2, 03_COMBAT.md §2/§4, 00_RULINGS.md R12.
 //
 // Every built node gets a seeded with/without pair on its row's threshold, driven through the
-// real owner systems (tetherGameplay's latch flow, masslineThrow's release/cut, masslineImpacts'
+// real owner systems (tetherGameplay's latch flow, masslineImpacts'
 // whip receipt, the fields deploy path, the massSeed launch plan, the bombs bay, the real
 // impulseCharges blast), plus one test that an NPC gets nothing. The pilot record is built the
 // way test/ovh-01a-pilot-tree.test.mjs builds one: { points, nodes, banked, offer } on state.run.
@@ -27,7 +27,6 @@ import { massSeed, massSeedLaunchPlan } from '../src/systems/massSeed.js';
 import { bombs } from '../src/systems/bombs.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { tetherGameplay, TWIN_BRIDLE_HEAD_ID } from '../src/systems/tetherGameplay.js';
-import { masslineThrow, releaseWindowHoldMinS } from '../src/systems/masslineThrow.js';
 import { masslineImpacts } from '../src/systems/masslineImpacts.js';
 import {
   PILOT_ECHO_DELAY_S,
@@ -372,87 +371,10 @@ test('rigger_quick_latch: a challenger inside 120 WU takes the selection the tic
     'a near-tie under the halved margin still holds the standing pick with the node');
 });
 
-test('rigger_sweet_spot: the release window doubles and an in-window release adds 25% speed', () => {
-  const base = { tick: 5, run: runWithPilot(null) };
-  const node = { tick: 5, run: runWithPilot(['rigger_sweet_spot']) };
-  assert.equal(releaseWindowHoldMinS(base), 0.20, 'THROW-02\'s shipped floor');
-  assert.equal(releaseWindowHoldMinS(node), 0.40, 'the node doubles the window');
-
-  // The burst: the real _executeThrow, through the real attachment service's cut.
-  const throwHarness = (pilotNodes, mode) => (() => {
-    const h = ropeHarness({ pilotNodes });
-    const payload = h.spawn(2, 'asteroid', 100, 0, {
-      mass: 40, vel: { x: 60, z: 0 }, physicsBody: { dynamic: true, mass: 40 },
-    });
-    const created = h.attachments.create({
-      defId: 'tether_standard', ownerId: h.player.id, targetId: payload.id,
-      sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 84, y: 0, z: 0 },
-    });
-    assert.ok(created.ok, 'the line is up');
-    h.state.player.tether = {
-      active: true, attachmentId: created.attachment.id, targetId: payload.id,
-      phase: 'loaded', strain: 0.3, load: 0.5, restLength: 100,
-    };
-    const system = Object.create(masslineThrow);
-    system.init({ state: h.state, bus: h.bus, helpers: {}, registry: h.registry });
-    const ok = system._executeThrow(h.state, h.player, payload, { entity: null }, {
-      valid: true, errorRad: 0, tolRad: 1, onSolution: true,
-      interceptAngle: 0, payloadSpeed: 60, timeOfFlight: 1,
-    }, mode);
-    assert.equal(ok, true);
-    const command = consumePhysicsCommand(payload);
-    const dv = command && command.impulses.length === 1
-      ? Math.hypot(command.impulses[0].x, command.impulses[0].z) / 40 : 0;
-    return { dv, receipt: h.state.massline2.throw.lastThrow };
-  })();
-
-  const plain = throwHarness(null, 'snap');
-  assert.equal(plain.dv, 0, 'without the node a perfect release adds no free speed');
-  assert.equal(plain.receipt.sweetSpotDv, 0);
-
-  const sweet = throwHarness(['rigger_sweet_spot'], 'snap');
-  assert.ok(Math.abs(sweet.dv - 15) < 1e-6, `+25% of 60 WU/s ≈ 15, got ${sweet.dv}`);
-  assert.ok(Math.abs(sweet.receipt.sweetSpotDv - 15) < 1e-6, 'the throw receipt states the burst');
-
-  const outside = throwHarness(['rigger_sweet_spot'], 'snap-manual');
-  assert.equal(outside.dv, 0, 'a release outside the window is the plain throw it always was');
-});
-
 // Rewritten 2026-11-20 to the one-button Line: a tap on a held body now THROWS it (the old
 // tap-cut that Whip Snap rode is gone), so Whip Snap rides the throw: a body already whipping
 // round fast (twice the throw floor) leaves half again as fast. Hurricane (the Line capstone)
 // doubles every Line throw.
-test('rigger_whip_snap / rigger_hurricane: a fast throw leaves ×1.5; the capstone doubles every throw', () => {
-  const throwAt = (pilotNodes, speed) => (() => {
-    const h = ropeHarness({ pilotNodes });
-    const payload = h.spawn(2, 'asteroid', 100, 0, {
-      mass: 40, vel: { x: speed, z: 0 }, physicsBody: { dynamic: true, mass: 40 },
-    });
-    const created = h.attachments.create({
-      defId: 'tether_standard', ownerId: h.player.id, targetId: payload.id,
-      sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 84, y: 0, z: 0 },
-    });
-    assert.ok(created.ok, 'the line is up');
-    h.state.player.tether = {
-      active: true, attachmentId: created.attachment.id, targetId: payload.id,
-      phase: 'loaded', strain: 0.3, load: 0.5, restLength: 100,
-    };
-    const system = Object.create(masslineThrow);
-    system.init({ state: h.state, bus: h.bus, helpers: {}, registry: h.registry });
-    const ok = system._executeThrow(h.state, h.player, payload, { entity: null }, {
-      valid: true, errorRad: 0, tolRad: 1, onSolution: true,
-      interceptAngle: 0, payloadSpeed: speed, timeOfFlight: 1,
-    }, 'snap-manual');
-    assert.equal(ok, true);
-    const command = consumePhysicsCommand(payload);
-    return command ? command.impulses.reduce((sum, imp) => sum + Math.hypot(imp.x, imp.z) / 40, 0) : 0;
-  })();
-  assert.equal(throwAt(null, 60), 0, 'without a node the throw is the swing it earned');
-  assert.ok(Math.abs(throwAt(['rigger_whip_snap'], 60) - 30) < 1e-6, 'a fast body leaves ×1.5');
-  assert.equal(throwAt(['rigger_whip_snap'], 40), 0, 'a slow body is not whipping: no snap');
-  assert.ok(Math.abs(throwAt(['rigger_hurricane'], 40) - 40) < 1e-6, 'Hurricane doubles any throw');
-});
-
 test('rigger_crane: a body on your line hits as if it were twice as heavy', () => {
   const run = (pilotNodes) => {
     const player = {
@@ -977,95 +899,3 @@ test('the player\'s ship only: an NPC never reads the pilot record', () => {
     'the record itself still answers for the player — the owner gates it, the record does not');
 });
 
-test('line launch (owner 2026-12-07): the released body leaves at 140 wu/s toward the lock whatever the rope was doing', () => {
-  const launch = (vel, pilotNodes = null) => (() => {
-    const h = ropeHarness({ pilotNodes });
-    const payload = h.spawn(2, 'asteroid', 100, 0, {
-      mass: 40, vel, physicsBody: { dynamic: true, mass: 40 },
-    });
-    const created = h.attachments.create({
-      defId: 'tether_standard', ownerId: h.player.id, targetId: payload.id,
-      sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 84, y: 0, z: 0 },
-    });
-    assert.ok(created.ok, 'the line is up');
-    h.state.player.tether = {
-      active: true, attachmentId: created.attachment.id, targetId: payload.id,
-      phase: 'loaded', strain: 0.3, load: 0.5, restLength: 100,
-    };
-    const system = Object.create(masslineThrow);
-    system.init({ state: h.state, bus: h.bus, helpers: {}, registry: h.registry });
-    // The lock sits behind the player (the body is 100 wu out on +x; the target is at -x, z-offset).
-    const aim = { entity: null, target: { pos: { x: -300, z: 200 }, vel: { x: 0, z: 0 } } };
-    assert.equal(system._executeThrow(h.state, h.player, payload, aim, {
-      valid: true, errorRad: 0, tolRad: 1, onSolution: true, interceptAngle: 0, payloadSpeed: 0, timeOfFlight: 1,
-    }, 'launch'), true);
-    const command = consumePhysicsCommand(payload);
-    assert.equal(command.impulses.length, 1, 'one queued impulse, no direct velocity write');
-    const imp = command.impulses[0];
-    const out = { x: vel.x + imp.x / 40, z: vel.z + imp.z / 40 };
-    const want = Math.atan2(200 - payload.pos.z, -300 - payload.pos.x);
-    return { speed: Math.hypot(out.x, out.z), off: Math.abs(Math.atan2(Math.sin(Math.atan2(out.z, out.x) - want),
-      Math.cos(Math.atan2(out.z, out.x) - want))) };
-  })();
-  const cases = [[null, 140], [['rigger_whip_snap'], 210], [['rigger_hurricane'], 280], [['rigger_whip_snap', 'rigger_hurricane'], 350]];
-  for (const [nodes, want] of cases) {
-    for (const vel of [{ x: 0, z: 0 }, { x: -150, z: 0 }, { x: 0, z: 140 }, { x: 90, z: -90 }]) {
-      const r = launch(vel, nodes);
-      // Whip snap needs a body already whipping (twice the throw floor); a slow one gets no bonus.
-      const slow = nodes && nodes.includes('rigger_whip_snap') && !nodes.includes('rigger_hurricane') && Math.hypot(vel.x, vel.z) < 50;
-      const expect = slow ? 140 : (nodes && nodes.length === 2 && Math.hypot(vel.x, vel.z) < 50 ? 280 : want);
-      const tag = `(nodes=${nodes}, v=${JSON.stringify(vel)})`;
-      assert.ok(Math.abs(r.speed - expect) < 0.01, `leaves at the launch speed, not v + launch ${tag}: ${r.speed}`);
-      assert.ok(r.off < 0.02, `points at the lock within a degree ${tag}: ${r.off} rad`);
-    }
-  }
-});
-
-test('evolution_slingshot (Line x Powers): Line throws leave a fifth faster per telekinesis level', () => {
-  const launchSpeed = (pilotNodes) => {
-    const h = ropeHarness({ pilotNodes });
-    const payload = h.spawn(2, 'asteroid', 100, 0, { mass: 40, vel: { x: 0, z: 0 }, physicsBody: { dynamic: true, mass: 40 } });
-    const created = h.attachments.create({
-      defId: 'tether_standard', ownerId: h.player.id, targetId: payload.id,
-      sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 84, y: 0, z: 0 },
-    });
-    assert.ok(created.ok, 'the line is up');
-    h.state.player.tether = { active: true, attachmentId: created.attachment.id, targetId: payload.id,
-      phase: 'loaded', strain: 0.3, load: 0.5, restLength: 100 };
-    const system = Object.create(masslineThrow);
-    system.init({ state: h.state, bus: h.bus, helpers: {}, registry: h.registry });
-    const aim = { entity: null, target: { pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 } } };
-    assert.equal(system._executeThrow(h.state, h.player, payload, aim, {
-      valid: true, errorRad: 0, tolRad: 1, onSolution: true, interceptAngle: 0, payloadSpeed: 0, timeOfFlight: 1,
-    }, 'launch'), true);
-    const imp = consumePhysicsCommand(payload).impulses[0];
-    return Math.hypot(imp.x, imp.z) / 40;
-  };
-  assert.ok(Math.abs(launchSpeed(null) - 140) < 0.01, 'the plain launch');
-  assert.ok(Math.abs(launchSpeed(['evolution_slingshot']) - 140 * 1.2) < 0.01, 'telekinesis level 1: a fifth faster');
-  const strong = ['evolution_slingshot', 'conjurer_strong_mind', 'conjurer_strong_mind', 'conjurer_strong_mind', 'conjurer_strong_mind'];
-  assert.ok(Math.abs(launchSpeed(strong) - 140 * 2) < 0.01, 'Strong Mind at its top rank doubles the Line throw');
-  assert.ok(Math.abs(launchSpeed(['conjurer_strong_mind', 'conjurer_strong_mind']) - 140) < 0.01,
-    'Strong Mind alone never touches the Line');
-
-  const snapGain = (pilotNodes) => {
-    const h = ropeHarness({ pilotNodes });
-    const payload = h.spawn(2, 'asteroid', 100, 0, { mass: 40, vel: { x: 60, z: 0 }, physicsBody: { dynamic: true, mass: 40 } });
-    const created = h.attachments.create({
-      defId: 'tether_standard', ownerId: h.player.id, targetId: payload.id,
-      sourceWorld: { x: 0, y: 0, z: 0 }, targetWorld: { x: 84, y: 0, z: 0 },
-    });
-    h.state.player.tether = { active: true, attachmentId: created.attachment.id, targetId: payload.id,
-      phase: 'loaded', strain: 0.3, load: 0.5, restLength: 100 };
-    const system = Object.create(masslineThrow);
-    system.init({ state: h.state, bus: h.bus, helpers: {}, registry: h.registry });
-    assert.equal(system._executeThrow(h.state, h.player, payload, { entity: null }, {
-      valid: true, errorRad: 0, tolRad: 1, onSolution: true, interceptAngle: 0, payloadSpeed: 60, timeOfFlight: 1,
-    }, 'snap-manual'), true);
-    const command = consumePhysicsCommand(payload);
-    return command ? command.impulses.reduce((sum, imp) => sum + Math.hypot(imp.x, imp.z) / 40, 0) : 0;
-  };
-  assert.equal(snapGain(null), 0, 'a swing release keeps the swing it earned');
-  assert.ok(Math.abs(snapGain(['evolution_slingshot', 'conjurer_strong_mind']) - 60 * 0.4) < 1e-6,
-    'telekinesis level 2: a swing release leaves two fifths faster');
-});

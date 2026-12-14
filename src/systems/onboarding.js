@@ -38,7 +38,7 @@ import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { activeFieldSnapshot } from './fields.js';
 import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
 import { CONTRACT_47A_B0_TAG } from './missionShared.js';
-import { isThrowableRock, releaseAssistMode } from './masslineThrow.js';
+import { isThrowableRock } from './masslineThrow.js';
 import { WHIP_IMPACT_SOLID } from './masslineImpacts.js';
 import { MODULES } from '../data/modules.js';
 import { DROP_KICK_CRUISE_SPEED } from './jettisonImpulse.js';
@@ -2662,9 +2662,9 @@ export const onboarding = {
     let instruction = SWING_CLINIC_LINE;
     if (lesson === 'raid' && this._raid()) {
       // A pilot can reattach during the preceding attempt's miss timer.
-      // Keep that live line and cast. The diamond guides them back to the rock.
+      // Keep that live line and cast. The waypoint guides them back to the rock.
       if (!this.state.player?.tether?.active) this._spawnRaidCast({ clinic: true });
-      instruction = 'Swing Clinic. Reel in and swing the Raider. Use the lit throw cue.';
+      instruction = 'Swing Clinic. Reel in, swing the Raider, and let go facing the rock.';
     } else if (lesson === 'rescue' && this._rescueCurrentKey() === 'swing') {
       this._respawnRescueSlot('swing');
       ob.rescue.rockLatched = false;
@@ -3305,11 +3305,12 @@ export const onboarding = {
       return latch ? `Rope the loose rock with ${latch}.` : 'Rope the loose rock.';
     }
     if (device === 'gamepad') return rescueBeatLine(key);
-    if (device === 'touch') return 'Flick the rock toward the wreck.';
+    // Owner ruling 2026-12-13: no throw on the Rope. Swing it at the wreck and let go; the rock
+    // flies on the swing's own momentum.
+    if (device === 'touch') return 'Swing the rock at the wreck. Tap TETHER again to let go.';
     const lineKey = taughtLatchKey(st, device);
     if (!lineKey) return rescueBeatLine(key);
-    const gesture = releaseAssistMode(st) === 'arm' ? 'Hold' : 'Tap';
-    return `Aim at the wreck. ${gesture} ${lineKey} to throw.`;
+    return `Swing the rock at the wreck. ${lineKey} again lets go.`;
   },
 
   // The marker identity stays beat-stable while onboarding owns nav; active player courses win.
@@ -5020,16 +5021,6 @@ function onboardingRandom(state) {
     ? state.onboarding
     : {};
   return drawSeeded(onboardingState, '_rngSeed', hash32(state && state.meta && state.meta.seed, 'onboarding'));
-}
-
-function masslineThrowHint(state) {
-  const device = state?.input?.promptDevice || getPromptDevice();
-  if (device === 'touch') return 'Flick toward the target to release.';
-  const key = taughtLatchKey(state, device) || 'the Line';
-  const mode = releaseAssistMode(state);
-  if (mode === 'snap') return `Tap ${key} when the throw cue lights.`;
-  if (mode === 'off') return `Tap ${key} to release on the current vector.`;
-  return `Hold ${key} for automatic release when the throw cue lights.`;
 }
 
 // The mass the line actually feels: the physics body's authored mass, else the record's.

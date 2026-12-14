@@ -137,7 +137,6 @@ const BUILD_PLAY = {
   evolution_freight_train: 'Tow a wreck through their flank.',
   evolution_meteor_shower: 'Fire your wall of rock.',
   evolution_black_hole: 'Cloak. Leave a well behind.',
-  evolution_slingshot: 'Swing a rock. Let your mind throw it.',
   evolution_pile_driver: 'Ram one ship through the pack.',
 };
 function nextBuild(pilot, card) {

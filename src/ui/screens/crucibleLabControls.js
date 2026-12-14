@@ -4,7 +4,7 @@
 // Speed (timeEffects), clear-enemies (removeEntity + spawnBudget), refill/invulnerable
 // (bus intents owned by combat/weapons), and Step (ctx.simStep).
 // The physics toy (spawn, latch, throw, reset) uses the same owners as flight: spawnEntity,
-// the combat attachment service, tetherGameplay, and masslineThrow.
+// the combat attachment service and tetherGameplay. Let go is the same cut F makes.
 //
 // The DOM layer is kit rows (styles/kit.css, src/ui/kit/) — Frontend Task D §1.4. The rack's own
 // presentation (the live speed reading, the flight glass) lives in the layout home
@@ -14,7 +14,6 @@
 import { createTimeEffects, LAB_SPEED_MAX } from '../../core/timeEffects.js';
 import { getCombatKernel } from '../../combat/kernel.js';
 import { isAttachable } from '../../systems/tetherGameplay.js';
-import { releaseAssistMode } from '../../systems/masslineThrow.js';
 import { hasPendingPhysicsToyLaunch, installSandboxGameStartedHook, spawnTargetsNow } from '../sandbox/sandboxSetup.js';
 import { el } from '../kit/index.js';
 import { injectCrucibleLabLayouts } from '../orrery/crucible-labLayouts.js';
@@ -374,39 +373,21 @@ function applyLatch(ctx) {
   return { kind: 'latch', targetId: target.id, attachmentId: created.attachment.id };
 }
 
-function ensureActions(state) {
-  state.input = state.input || {};
-  state.input.actions = state.input.actions || {};
-  return state.input.actions;
-}
-
 function applyThrow(ctx) {
   if (!physicsToySession(ctx)) return false;
   const state = ctx.state;
   const tether = state && state.player && state.player.tether;
   if (!tether || !tether.active || tether.targetId == null) return false;
   const registry = ctx && ctx.registry;
-  const system = registry && typeof registry.get === 'function' ? registry.get('masslineThrow') : null;
-  if (!system || typeof system.update !== 'function' || state.mode !== 'flight') return false;
-  // The arm/update interleave must run inside the sim lane: under a worker it is one
-  // correlated rpc, under SIM_LANE=main it stays the synchronous sequence below.
+  const system = registry && typeof registry.get === 'function' ? registry.get('tetherGameplay') : null;
+  if (!system || typeof system.letGo !== 'function' || state.mode !== 'flight') return false;
+  // Under a worker the cut runs inside the sim lane as one rpc; under SIM_LANE=main it is direct.
   if (laneCommandSink()) {
-    laneRpc('crucibleThrowStep', {});
-    return { kind: 'throw', queued: true, payloadId: tether.targetId };
+    laneRpc('crucibleLetGo', {});
+    return { kind: 'throw', released: true, payloadId: tether.targetId };
   }
-  const actions = ensureActions(state);
-  actions.throwArm = false;
-  system.update(1 / 60, state);
-  if (!state.player || !state.player.tether || !state.player.tether.active) return false;
-  actions.throwArm = true;
-  system.update(1 / 60, state);
-  actions.throwArm = false;
-  const last = state.massline2 && state.massline2.throw && state.massline2.throw.lastThrow;
-  if (last && last.tick === state.tick) {
-    return { kind: 'throw', released: true, releaseId: last.releaseId, payloadId: last.payloadId };
-  }
-  if (system._pendingSnap) return { kind: 'throw', released: false, queued: true, payloadId: tether.targetId };
-  return { kind: 'throw', released: false, reason: releaseAssistMode(state) };
+  const payloadId = tether.targetId;
+  return system.letGo(state) ? { kind: 'throw', released: true, payloadId } : { kind: 'throw', released: false };
 }
 
 function removeNotedBodies(ctx) {
@@ -666,8 +647,8 @@ export function mountCrucibleLabControls(ctx, hostEl, options = {}) {
     'Put three practice targets in reach of the rope');
   const latchBtn = addWord(bodyWords, 'Rope', 'k-word--body',
     'Grab the nearest body with the rope');
-  const throwBtn = addWord(bodyWords, 'Throw', 'k-word--body',
-    'Let the roped body go, using your release setting');
+  const throwBtn = addWord(bodyWords, 'Let go', 'k-word--body',
+    'Let the roped body go. It keeps the speed it already had');
   const resetBtn = addWord(bodyWords, 'Reset room', 'k-word--body',
     'Remove bodies you spawned, cut the rope, and restore normal time');
 
@@ -802,11 +783,8 @@ export function mountCrucibleLabControls(ctx, hostEl, options = {}) {
     if (throwBtn.disabled) return;
     const result = applyCrucibleLabControl(ctx, requestThrow());
     if (!result) say('Nothing is on the rope.');
-    else if (result.released) say('Thrown. The rope let go. The body keeps the speed it already had.');
-    else if (result.queued) say('Throw is waiting for the release window.');
-    else if (result.reason === 'unavailable') say('Throw is not available in this flight.');
-    else if (result.reason === 'arm') say('Armed release did not let go. The body has to be moving and on the window.');
-    else say('The throw did not let go.');
+    else if (result.released) say('The rope let go. The body keeps the speed it already had.');
+    else say('The rope did not let go.');
   });
   resetBtn.addEventListener('click', () => {
     if (resetBtn.disabled) return;

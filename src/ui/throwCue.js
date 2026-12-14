@@ -1,17 +1,7 @@
-import { getPromptDevice } from './bindings.js';
 import { verbChip } from './controlPrompts.js';
 
-// The aimed release names the live Line binding or the touch flick gesture.
+// The Rope key on a held body lets it go (owner ruling 2026-12-13): 'F · LET GO' with the live
+// binding, 'TAP · LET GO' on touch. There is no throw on the Rope and no release window to light.
 export function throwActionCue(state) {
-  const device = getPromptDevice();
-  if (device === 'touch') return 'FLICK · THROW';
-  return verbChip(state, 'tether', 'THROW');
-}
-
-// The same tag can light up when the rope's release window opens on the aimed target.
-export function releaseWindowOpen(state, targetId) {
-  const throwState = state?.massline2?.throw;
-  if (!throwState || (targetId !== undefined && throwState.aimTargetId !== targetId)) return false;
-  const sol = throwState.solution;
-  return !!(sol?.valid && sol.onSolution && !sol.decisionStale && !sol.degraded && sol.windowOpen !== false);
+  return verbChip(state, 'tether', 'LET GO');
 }

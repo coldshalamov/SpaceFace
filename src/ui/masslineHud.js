@@ -22,7 +22,7 @@
 // Reads only: state.massline2.*, state.player.tether, entities, helpers.worldToScreen. Writes
 // nothing but its own DOM. Runs late in UPDATE_ORDER; updates exit immediately when the DOM is absent.
 import { ensureStyle } from './kit/style.js';
-import { setAttr, setClass, setCssVar, setStyle, setText } from './kit/bind.js';
+import { setAttr, setClass, setStyle, setText } from './kit/bind.js';
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { filamentCurrent } from '../core/fields/fieldReadModel.js';
@@ -58,11 +58,6 @@ import {
   resolveTetherShareHud,
   masslineSeedPreviewText,
   resolveLineLoadWarning,
-  resolveReleaseCue,
-  meetingDiamondHidden,
-  resolveThrowMarkWorldPoint,
-  throwPayloadPoint,
-  throwPayloadRadius,
   EMPTY_HUD_OBJECT,
   lineAcquisition,
   acquisitionDisplayTarget,
@@ -76,22 +71,16 @@ import {
   finite,
   clamp01,
   MASSLINE_VERDICT_PILL_S,
-  throwArcRead,
 } from './line/model.js';
 import { createMasslineCadenceReadout } from './masslineCadenceReadout.js';
-// INF-078: the throw preview names protected bodies inside the predicted corridor using
-// the law's own protected definition and the release geometry's advisory corridor. Read
-// only on both sides — the cue never touches release authority.
-import { isLawProtectedBody } from '../law/protectedBodies.js';
 import { isWreckLike } from '../systems/scanner.js';
 import { isThrowArmPayload } from '../systems/masslineThrow.js';
 import { targetDisplayName } from './targetPanel.js';
 import { massSeedLatchPreview } from '../systems/massSeed.js';
-import { resolveThrowCollateral, resolveThrowOwnRouteRisk } from '../combat/masslineReleaseGeometry.js';
 import { formatSpeed } from './units.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { verbChip } from './controlPrompts.js';
-import { releaseWindowOpen, throwActionCue } from './throwCue.js';
+import { throwActionCue } from './throwCue.js';
 import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
@@ -151,11 +140,11 @@ export function releaseVerdictCopy(rating, { plain = false } = {}) {
   return `${grade} · ${cause}`;
 }
 
-// fh2-wayfinding-tether-cue-three-states — one custody read answers latched / throw-ready /
-// cut-free on the existing held cue and verdict pill. Custody is the live displayed line;
-// the verb is throwActionCue, so kbm, gamepad and touch teach the same action through the
-// current binding. READY and LATCHED both carry ANYTIME: a launch never needs the perfect
-// frame. Only a real sever is cut-free; a grade or a break keeps the verdict's own words.
+// fh2-wayfinding-tether-cue — one custody read answers latched / cut-free on the existing held
+// cue and verdict pill. Custody is the live displayed line; the verb is throwActionCue, so kbm,
+// gamepad and touch name the same let-go press through the current binding (owner ruling
+// 2026-12-13: the Rope key lets go, there is no throw and no window). Only a real sever is
+// cut-free; a grade or a break keeps the verdict's own words.
 export function tetherCueRead(state) {
   if (!state || typeof state !== 'object') return null;
   const line = displayedPlayerLine(state);
@@ -164,19 +153,12 @@ export function tetherCueRead(state) {
   const targetId = !remoteActive && line && line.targetId != null ? line.targetId : null;
   if (targetId != null && isThrowArmPayload(state)) {
     const verb = throwActionCue(state);
-    const ready = releaseWindowOpen(state);
-    const text = ready ? `ON TARGET · ${verb} ANYTIME` : `LATCHED · ${verb} ANYTIME`;
-    return {
-      phase: ready ? 'throw-ready' : 'latched', targetId, windowOpen: ready, text,
-      ariaLabel: ready
-        ? `On target. ${verb} any time.`
-        : `Latched. ${verb} throws at any time.`,
-    };
+    return { phase: 'latched', targetId, text: `LATCHED · ${verb}`, ariaLabel: `Latched. ${verb}.` };
   }
   const verdict = state.masslineReleaseVerdict;
   if (verdict && verdict.severed === true && finite(state.simTime) < finite(verdict.untilSimTime)) {
     const text = releaseVerdictCopy(verdict, { plain: true });
-    return { phase: 'cut-free', targetId: verdict.targetId ?? null, windowOpen: false, text, ariaLabel: 'Line cut.' };
+    return { phase: 'cut-free', targetId: verdict.targetId ?? null, text, ariaLabel: 'Line cut.' };
   }
   return null;
 }
@@ -608,21 +590,6 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-preview-mark.ml2-verdict-messy { color:#ffd08a; }
 #sf-ml2 .ml2-preview-mark.ml2-verdict-break { color:#ff8d7a; }
 @keyframes ml2preview { 0%,100% { opacity:0.78; } 50% { opacity:1; } }
-/* §22 F1 — the release ghost: a thin predicted arc of the payload's own post-release path,
-   drawn from the same solution the diamond reads. Cooler and thinner than the intercept mark —
-   it is the future, not the target — and it warms to the same amber when the window opens. */
-#sf-ml2 svg.ml2-ghost { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
-#sf-ml2 .ml2-ghost-path { fill:none; stroke:rgba(140,190,235,0.5); stroke-width:1.4;
-  stroke-dasharray:3 7; stroke-linecap:round; vector-effect:non-scaling-stroke; }
-#sf-ml2 svg.ml2-ghost.ml2-hot .ml2-ghost-path { stroke:rgba(255,217,140,0.85); }
-/* The throw and self-sling aims are words only ('F · THROW'): no ring, diamond or tick sits on
-   the target. The release ghost path draws where the throw will fly; the tag's colour names the
-   timing. A degraded solution paints nothing at all. */
-#sf-ml2 .ml2-throw, #sf-ml2 .ml2-self { width:0; height:0; }
-#sf-ml2 .ml2-self { opacity:0.8; }
-#sf-ml2 .ml2-self.ml2-hot { opacity:1; }
-/* The open window reads without colour too: the tag itself gains a second frame. */
-#sf-ml2 .ml2-throw.ml2-hot .ml2-mark-label, #sf-ml2 .ml2-self.ml2-hot .ml2-mark-label { outline:1px solid currentColor; outline-offset:2px; }
 /* PB-MASS-A SF-023: the cutter-commit mark sits ON the player's rope at the bite point. A bare
    hot X with no enclosing shape — an X inside a diamond already means "denied", so the bite mark
    must not wear that silhouette. */
@@ -701,53 +668,6 @@ function projectWorld(w2s, x, z) {
   return w2s(SCREEN_QUERY);
 }
 
-const COLLATERAL_SPOTS = [];
-// §22 F1 — the release ghost decimates a long projected path to a bounded polyline and always
-// keeps the final point so the arc reaches the predicted contact, not a decimated shortfall.
-const GHOST_MAX_POINTS = 48;
-
-function ghostScreenPoint(w2s, p) {
-  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
-  const s = projectWorld(w2s, p.x, p.z);
-  if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.y)) return null;
-  return `${Math.round(s.x * 10) / 10} ${Math.round(s.y * 10) / 10}`;
-}
-
-function throwCollateralSpots(state, throwState) {
-  const spots = COLLATERAL_SPOTS;
-  let count = 0;
-  const entities = state && state.entities;
-  if (!entities || typeof entities.forEach !== 'function') {
-    spots.length = 0;
-    return spots;
-  }
-  const releaseTarget = throwState && throwState.releaseTarget;
-  const aimId = throwState && throwState.aimTargetId != null
-    ? throwState.aimTargetId
-    : releaseTarget && releaseTarget.targetId;
-  entities.forEach((entity) => {
-    if (!entity || entity.id === (throwState && throwState.payloadId)
-        || entity.id === state.playerId || entity.id === aimId) return;
-    if (entity.alive === false || !entity.pos
-        || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)
-        || !Number.isFinite(entity.radius)) return;
-    if (!isLawProtectedBody(entity)) return;
-    const data = entity.data || {};
-    // Scan-only identity stays concealed until resolved — same rule as the roster/panel.
-    const raw = isWreckLike(entity) ? targetDisplayName(entity)
-      : (data.displayName || data.name || data.label || entity.type || 'body');
-    let spot = spots[count];
-    if (!spot) spot = spots[count] = { x: 0, z: 0, r: 0, label: '' };
-    spot.x = entity.pos.x;
-    spot.z = entity.pos.z;
-    spot.r = entity.radius;
-    spot.label = String(raw).slice(0, 28).toUpperCase();
-    count += 1;
-  });
-  spots.length = count;
-  return spots;
-}
-
 function appendEntityFields(fields, cursor, state, id, entity = state.entities?.get?.(id)) {
   if (id == null) return cursor;
   fields[cursor++] = id;
@@ -766,9 +686,6 @@ function appendEntityFields(fields, cursor, state, id, entity = state.entities?.
  * deliberately absent: it changes on every fixed step even while the displayed values are equal. */
 function writeMasslineHudFields(fields, state, player) {
   const ml2 = state.massline2 || EMPTY_HUD_OBJECT;
-  const throwState = ml2.throw || EMPTY_HUD_OBJECT;
-  const solution = throwState.solution || EMPTY_HUD_OBJECT;
-  const selfSolution = throwState.selfSolution || EMPTY_HUD_OBJECT;
   const cloak = ml2.cloak || EMPTY_HUD_OBJECT;
   const playerState = state.player || EMPTY_HUD_OBJECT;
   const receipt = state.masslineAcquisition || EMPTY_HUD_OBJECT;
@@ -780,7 +697,7 @@ function writeMasslineHudFields(fields, state, player) {
   const video = settings.video || EMPTY_HUD_OBJECT;
   const access = settings.accessibility || EMPTY_HUD_OBJECT;
   let index = 0;
-  // Quiescent fast-path: with no throw armed, no preview/snare/bridle/denial and
+  // Quiescent fast-path: with no preview/snare/bridle/denial and
   // no tether, every world-anchored element is absent, so player pos and camera
   // churn cannot move a pixel — don't pay ~60 field writes to rediscover that.
   // Only settings-level scalars and always-on meters can still change the DOM.
@@ -788,11 +705,7 @@ function writeMasslineHudFields(fields, state, player) {
   // CV-THROW-1: a live release verdict is world-anchored DOM work — it must leave the
   // quiescent path or the grade would never paint (post-release IS the idle case).
   const verdict0 = state.masslineReleaseVerdict;
-  const quiescent = !throwState.armed && !solution.valid && !solution.onSolution
-    && !selfSolution.onSolution && selfSolution.targetId == null
-    && throwState.payloadId == null && throwState.aimTargetId == null
-    && !(throwState.releaseTarget && throwState.releaseTarget.targetId != null)
-    && selected.targetId == null && selected.status == null && receipt.id == null
+  const quiescent = selected.targetId == null && selected.status == null && receipt.id == null
     && bridle.phase == null && bridle.sourceId == null && bridle.lastDenial == null
     && snare.receiptId == null && !snare.valid
     && !(playerState.remoteMassline && playerState.remoteMassline.active)
@@ -822,44 +735,7 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = !!video.motionReduce;
   fields[index++] = access.motionPreference;
   fields[index++] = !!access.flashReduce;
-  fields[index++] = !!throwState.armed;
-  fields[index++] = !!solution.valid;
-  fields[index++] = !!solution.onSolution;
-  fields[index++] = solution.interceptAngle;
-  fields[index++] = solution.errorRad;
-  fields[index++] = solution.tolRad;
-  fields[index++] = throwState.payloadId;
-  fields[index++] = throwState.aimTargetId;
-  fields[index++] = throwState.releaseTarget && throwState.releaseTarget.targetId;
-  fields[index++] = throwState.releaseTarget && throwState.releaseTarget.pos && throwState.releaseTarget.pos.x;
-  fields[index++] = throwState.releaseTarget && throwState.releaseTarget.pos && throwState.releaseTarget.pos.z;
-  fields[index++] = throwState.releaseTarget && throwState.releaseTarget.kind;
-  fields[index++] = !!selfSolution.onSolution;
-  fields[index++] = selfSolution.errorRad;
-  fields[index++] = selfSolution.tolRad;
-  fields[index++] = selfSolution.targetId;
-  fields[index++] = selfSolution.targetPos && selfSolution.targetPos.x;
-  fields[index++] = selfSolution.targetPos && selfSolution.targetPos.z;
-  // Cadence readout strip: the panel repaints only when this signature rolls, so every value it
-  // renders rides here. (Massline Cadence overlay — solution mirror gained payloadSpeed,
-  // clearance, decisionStale, fieldAware and the conditional coast `window`.)
-  fields[index++] = solution.payloadSpeed;
-  fields[index++] = solution.clearance;
-  fields[index++] = !!solution.decisionStale;
-  fields[index++] = !!solution.fieldAware;
-  // INF-016: degraded confidence repaints the diamond the tick the target's turn trips it.
-  fields[index++] = !!solution.degraded;
-  fields[index++] = Math.round((Number(solution.turnRate) || 0) * 20) / 20;
-  fields[index++] = !!(selfSolution && selfSolution.degraded);
-  // §22 F1: the release ghost repaints with every fresh prediction sample — sampleTick rolls
-  // when `predicted`/`projectedPath` change even if the scalars above happen to hold.
-  fields[index++] = solution.sampleTick;
-  fields[index++] = selfSolution.sampleTick;
-  const cadenceWindow = solution.window;
-  fields[index++] = !!cadenceWindow && !!cadenceWindow.reliable;
-  fields[index++] = cadenceWindow && cadenceWindow.enterS;
-  fields[index++] = cadenceWindow && cadenceWindow.exitS;
-  fields[index++] = cadenceWindow ? cadenceWindow.reason : null;
+  // Cadence readout strip: the panel repaints only when this signature rolls.
   fields[index++] = playerState.tether && playerState.tether.cadence
     ? playerState.tether.cadence.phase : null;
   fields[index++] = playerState.tether && playerState.tether.restLength;
@@ -981,15 +857,6 @@ function writeMasslineHudFields(fields, state, player) {
     : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerWidth : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerHeight : '';
-  index = appendEntityFields(fields, index, state, throwState.payloadId);
-  index = appendEntityFields(fields, index, state, throwState.aimTargetId);
-  index = appendEntityFields(
-    fields,
-    index,
-    state,
-    throwState.releaseTarget && throwState.releaseTarget.targetId,
-  );
-  index = appendEntityFields(fields, index, state, selfSolution.targetId);
   index = appendEntityFields(fields, index, state, selected.targetId, acquisitionDisplayTarget(state, selected));
   index = appendEntityFields(fields, index, state, bridle.sourceId);
   // A release receipt follows its original body, including its movement or retirement.
@@ -1307,8 +1174,6 @@ export const masslineHud = {
       masslineMarkRecord.active = true;
       masslineMarkRecord.reducedMotion = reducedMotion;
     }
-    this._updateThrowMark(dom, ml2.throw, state, w2s);
-    this._updateSelfMark(dom, ml2.throw, state, w2s);
     this._updateThreatMark(dom, state, w2s);
     this._updateCloakRing(dom, ml2.cloak, player, w2s);
     this._updateOrbitRing(dom, player, state, w2s);
@@ -1621,7 +1486,6 @@ export const masslineHud = {
     setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'data-bracket-state', 'CAN');
     setAttr(dom.previewEl, 'data-throw-cue', '1');
-    setAttr(dom.previewEl, 'data-window', read.windowOpen ? '1' : '0');
     setAttr(dom.previewEl, 'aria-label', read.ariaLabel);
   },
 
@@ -1816,7 +1680,6 @@ export const masslineHud = {
     setText(dom.previewEl, '');
     setAttr(dom.previewEl, 'data-throw-cue', '0');
     setAttr(dom.previewEl, 'data-tether-cue', '');
-    setAttr(dom.previewEl, 'data-window', '0');
     setBracketShape(dom.previewMark, '');
     setAttr(dom.previewMark, 'aria-hidden', 'true');
     setAttr(dom.previewMark, 'aria-label', '');
@@ -1962,166 +1825,6 @@ export const masslineHud = {
     for (const name of ['ready', 'blocked', 'protected', 'out-of-range', 'cooldown', 'invalid']) {
       setClass(dom.previewEl, `ml2-preview-${name}`, visualStatus === name);
     }
-  },
-
-  _updateThrowMark(dom, throwState, state, w2s) {
-    const solution = throwState && throwState.armed ? throwState.solution : null;
-    if (!solution || !solution.valid || meetingDiamondHidden(throwState, state)) {
-      setStyle(dom.throwEl, 'display', 'none');
-      this._hideGhost(dom);
-      return;
-    }
-    // Place the diamond on the intercept ray at either the aim entity or a fixed reach — the
-    // POSITION names the consequence ("the rock goes THERE"), the COLOR names the timing.
-    const mark = resolveThrowMarkWorldPoint(throwState, state);
-    if (!mark) {
-      setStyle(dom.throwEl, 'display', 'none');
-      this._hideGhost(dom);
-      return;
-    }
-    const proj = projectWorld(w2s, mark.x, mark.z);
-    const cue = resolveReleaseCue(proj, {
-      viewportWidth: viewportExtent('innerWidth', 'clientWidth', 1440),
-      viewportHeight: viewportExtent('innerHeight', 'clientHeight', 900),
-      kind: 'throw',
-      onSolution: solution.onSolution,
-      targetKind: mark.targetKind,
-    });
-    // A degraded solution (the target turned out of it) promises nothing, so it paints nothing:
-    // no tag, no path. The aim comes back the moment the solution does.
-    if (!cue.visible || solution.degraded === true) {
-      setStyle(dom.throwEl, 'display', 'none');
-      this._hideGhost(dom);
-      return;
-    }
-    setStyle(dom.throwEl, 'display', 'block');
-    this._placeMarkEl(dom.throwEl, cue.x, cue.y);
-    const hot = !!solution.onSolution;
-    setClass(dom.throwEl, 'ml2-hot', hot);
-    setClass(dom.throwEl, 'ml2-offscreen', cue.offscreen);
-    setCssVar(dom.throwEl, '--ml2-c', rampColor(solution.errorRad, solution.tolRad, hot));
-    applyCueState(dom.throwEl, dom.throwLabel, cue);
-    // §22 F1 — the release ghost: the payload's predicted post-release path, read-only off the
-    // same mirrored solution the diamond and the cadence readout consume. A stale/degraded
-    // solution promises nothing, so it paints no path.
-    this._updateThrowGhost(dom, solution, throwPayloadPoint(throwState, state), w2s, hot);
-    // INF-078: one advisory collateral cue. A known protected body inside the predicted
-    // corridor is NAMED, never vetoed: this only extends the caption, release authority
-    // and law adjudication are untouched. Stale/degraded solutions and unknown bodies
-    // stay silent via the corridor helper's own suppression.
-    // SF-027: the pilot's own route is the one victim class the protected-body spots cannot
-    // carry; it joins the SAME single advisory and the nearer of the two wins — still one
-    // named victim, still no veto.
-    {
-      const payloadPoint = throwPayloadPoint(throwState, state);
-      let collateral = resolveThrowCollateral(solution,
-        payloadPoint, throwPayloadRadius(throwState, state),
-        throwCollateralSpots(state, throwState));
-      const pilot = state && state.entities && state.entities.get
-        ? state.entities.get(state.playerId) : null;
-      const ownRoute = pilot && pilot.pos
-        ? resolveThrowOwnRouteRisk(solution, payloadPoint, throwPayloadRadius(throwState, state),
-          pilot.pos, pilot.vel, pilot.radius)
-        : null;
-      if (ownRoute && (!collateral || ownRoute.clearance < collateral.clearance)) {
-        collateral = ownRoute;
-      }
-      if (collateral) {
-        const advisory = cue.label
-          ? `${cue.label} · COLLATERAL RISK · ${collateral.label}`
-          : `COLLATERAL RISK · ${collateral.label}`;
-        setText(dom.throwLabel, advisory);
-        setAttr(dom.throwEl, 'aria-label',
-          `${cue.ariaLabel}, possible collateral risk near ${collateral.label.toLowerCase()}`);
-      }
-    }
-  },
-
-  // §22 F1 — the release ghost. The field-aware solution already carries its own
-  // `projectedPath` (the semi-implicit integration the throw will fly); the constant-velocity
-  // model carries only `predicted`, so its ghost is the straight segment payload -> intercept.
-  // Both read the mirrored solution — no second predictor, no steering. Stale or degraded
-  // solutions paint nothing: a prediction that cannot be trusted must not draw one.
-  _updateThrowGhost(dom, solution, from, w2s, hot) {
-    const svg = dom.ghostSvg;
-    if (!svg) return;
-    const arc = throwArcRead(solution, from);
-    if (!arc) { this._hideGhost(dom); return; }
-    const { points, last, stopsAtContact } = arc;
-    const stride = Math.max(1, Math.ceil((last + 1) / GHOST_MAX_POINTS));
-    if (this._lean) {
-      // The same decimated world samples, re-projected by the canvas on every frame.
-      const ghost = masslineMarkRecord.ghost;
-      let n = 0;
-      const keep = (p) => {
-        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
-        const slot = ghost.points[n] || (ghost.points[n] = { x: 0, z: 0 });
-        slot.x = p.x;
-        slot.z = p.z;
-        n += 1;
-      };
-      for (let i = 0; i < last; i += stride) keep(points[i]);
-      keep(stopsAtContact ? solution.predicted : points[last]);
-      ghost.count = n;
-      ghost.hot = !!hot;
-      ghost.show = n >= 2;
-      return;
-    }
-    let d = '';
-    let count = 0;
-    for (let i = 0; i < last; i += stride) {
-      const seg = ghostScreenPoint(w2s, points[i]);
-      if (!seg) continue;
-      d += `${count === 0 ? 'M' : 'L'}${seg}`;
-      count += 1;
-    }
-    // Keep the exact contact between samples, even when the path is decimated.
-    const tip = ghostScreenPoint(w2s, stopsAtContact ? solution.predicted : points[last]);
-    if (tip) {
-      d += `${count === 0 ? 'M' : 'L'}${tip}`;
-      count += 1;
-    }
-    if (count < 2) { setStyle(svg, 'display', 'none'); return; }
-    setAttr(dom.ghostPath, 'd', d);
-    setClass(svg, 'ml2-hot', !!hot);
-    setStyle(svg, 'display', 'block');
-  },
-
-  _updateSelfMark(dom, throwState, state, w2s) {
-    const playerMoves = meetingDiamondHidden(throwState, state);
-    const selfDomain = playerMoves || !throwState || !throwState.armed;
-    const self = throwState && selfDomain ? throwState.selfSolution : null;
-    // Only the self domain owns the ghost here — when the armed throw's diamond is up, the
-    // throw path painted it in _updateThrowMark and this mark must leave it alone.
-    const hideSelf = () => {
-      setStyle(dom.selfEl, 'display', 'none');
-      if (selfDomain) this._hideGhost(dom);
-    };
-    if (!self) { hideSelf(); return; }
-    const target = self.targetId != null ? state.entities.get(self.targetId) : null;
-    const targetPos = target && target.pos ? target.pos : self.targetPos;
-    if (!targetPos) { hideSelf(); return; }
-    const proj = projectWorld(w2s, targetPos.x, targetPos.z);
-    const cue = resolveReleaseCue(proj, {
-      viewportWidth: viewportExtent('innerWidth', 'clientWidth', 1440),
-      viewportHeight: viewportExtent('innerHeight', 'clientHeight', 900),
-      kind: 'self',
-      onSolution: self.onSolution,
-      targetKind: self.targetKind,
-    });
-    // The self-sling degrades exactly like the throw: a degraded solution paints nothing.
-    if (!cue.visible || self.degraded === true) { hideSelf(); return; }
-    setStyle(dom.selfEl, 'display', 'block');
-    this._placeMarkEl(dom.selfEl, cue.x, cue.y - 26);
-    setClass(dom.selfEl, 'ml2-hot', !!self.onSolution);
-    setClass(dom.selfEl, 'ml2-offscreen', cue.offscreen);
-    setCssVar(dom.selfEl, '--ml2-c', rampColor(self.errorRad, self.tolRad, self.onSolution));
-    applyCueState(dom.selfEl, dom.selfLabel, cue);
-    // The self-sling is a throw whose payload is the player — the same ghost reads the same
-    // mirrored fields, from the player's own position rather than the tethered anchor's.
-    const selfFrom = state.entities && state.entities.get
-      ? state.entities.get(state.playerId) : null;
-    this._updateThrowGhost(dom, self, selfFrom && selfFrom.pos, w2s, !!self.onSolution);
   },
 
   // PB-MASS-A live-line marks. SF-023: the threat mark rides the rope at the bite point a
@@ -2361,12 +2064,6 @@ export const masslineHud = {
     this._cadenceReadout.update(state);
   },
 
-  // Lean: the ghost is a canvas record; legacy hides its SVG.
-  _hideGhost(dom) {
-    if (this._lean) { masslineMarkRecord.ghost.show = false; return; }
-    if (dom.ghostSvg) setStyle(dom.ghostSvg, 'display', 'none');
-  },
-
   // A mark element's seat. Lean writes the transform only after a half-pixel move.
   _placeMarkEl(el, x, y, rounded = false) {
     if (!el) return false;
@@ -2391,9 +2088,6 @@ export const masslineHud = {
     // hash there). Forget the last visible signature so re-entering flight repaints a recreated or
     // previously hidden tree even when the underlying values happen to be unchanged.
     clearHudSignature(this.state, 'masslineHud');
-    setStyle(dom.throwEl, 'display', 'none');
-    if (dom.ghostSvg) setStyle(dom.ghostSvg, 'display', 'none');
-    setStyle(dom.selfEl, 'display', 'none');
     setStyle(dom.threatMark, 'display', 'none');
     setStyle(dom.snagMark, 'display', 'none');
     setStyle(dom.ringSvg, 'display', 'none');
@@ -2479,39 +2173,6 @@ export const masslineHud = {
     previewEl.setAttribute('aria-live', 'polite');
     previewEl.setAttribute('aria-atomic', 'true');
     root.appendChild(previewEl);
-
-    // Release ghost (§22 F1): the predicted arc rides the same fullscreen-SVG pattern as the
-    // preview link and sits UNDER the intercept diamond it predicts toward.
-    const ghostSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    ghostSvg.setAttribute('class', 'ml2-ghost');
-    ghostSvg.style.display = 'none';
-    ghostSvg.setAttribute('aria-hidden', 'true');
-    const ghostPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    ghostPath.setAttribute('class', 'ml2-ghost-path');
-    ghostSvg.appendChild(ghostPath);
-    root.appendChild(ghostSvg);
-
-    const throwEl = document.createElement('div');
-    throwEl.className = 'ml2-mark ml2-throw';
-    throwEl.style.display = 'none';
-    const throwLabel = document.createElement('span');
-    throwLabel.className = 'ml2-mark-label';
-    throwEl.appendChild(throwLabel);
-    throwEl.setAttribute('role', 'status');
-    throwEl.setAttribute('aria-live', 'polite');
-    throwEl.setAttribute('aria-atomic', 'true');
-    root.appendChild(throwEl);
-
-    const selfEl = document.createElement('div');
-    selfEl.className = 'ml2-mark ml2-self';
-    selfEl.style.display = 'none';
-    const selfLabel = document.createElement('span');
-    selfLabel.className = 'ml2-mark-label';
-    selfEl.appendChild(selfLabel);
-    selfEl.setAttribute('role', 'status');
-    selfEl.setAttribute('aria-live', 'polite');
-    selfEl.setAttribute('aria-atomic', 'true');
-    root.appendChild(selfEl);
 
     // PB-MASS-A live-line marks: the threat mark (SF-023) rides the rope at the sweep-commit
     // bite point; the snag mark (SF-024) rides the body/point fouling the line. Both mirror
@@ -2612,8 +2273,7 @@ export const masslineHud = {
     host.appendChild(root);
     this._dom = {
       root, filament, fork, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
-      ghostSvg, ghostPath,
-      throwEl, throwLabel, selfEl, selfLabel, ringSvg, ringCircle,
+      ringSvg, ringCircle,
       orbitSvg, orbitCircle,
       threatMark, threatMarkLabel, snagMark, snagMarkLabel,
       ckPill: ck.pill, ckFill: ck.bar,
@@ -2627,14 +2287,6 @@ export const masslineHud = {
   },
 };
 
-// Cool cyan (far from solution) -> hot amber (near) -> white pulse handled by the .ml2-hot class.
-function rampColor(errorRad, tolRad, hot) {
-  if (hot) return '#ffffff';
-  const tol = Math.max(0.02, Number(tolRad) || 0.02);
-  const frac = clamp01(Math.abs(Number(errorRad) || Math.PI) / (tol * 6)); // 0 = nearly there
-  const hue = 38 + (195 - 38) * frac;   // 38 amber .. 195 cyan
-  return `hsl(${Math.round(hue)}, 95%, 62%)`;
-}
 
 function worldEntityLabel(entity) {
   const data = entity && entity.data;
@@ -2684,17 +2336,9 @@ function pinToCueRing(rawX, rawY, viewportWidth, viewportHeight) {
   return { x: cx + dx * scale, y: cy + dy * scale };
 }
 
-function applyCueState(element, label, cue) {
-  setText(label, cue.label);
-  setAttr(element, 'aria-label', cue.ariaLabel);
-  setAttr(element, 'data-window-state', cue.state);
-  setAttr(element, 'data-direction', cue.direction);
-}
-
 function clearMasslineMarkRecord() {
   const rec = masslineMarkRecord;
   rec.active = false;
-  rec.ghost.show = false;
   rec.threat.show = false;
   rec.snag.show = false;
   rec.cloak.show = false;

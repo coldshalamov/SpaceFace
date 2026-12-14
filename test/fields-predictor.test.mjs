@@ -6,6 +6,7 @@
  *  • solveThrowSolution is byte-identical when NO field sampler is injected (existing throw feel)
  *  • with a field active, the release predictor shows the BENT path (fieldAware + projectedPath +
  *    distortion), and a throw that would miss ballistically can read on-solution once bent
+ *  (The Rope's own release sampler is gone with the scripted throw, owner ruling 2026-12-13.)
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -15,9 +16,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import { createFieldKernel, sampleFieldAcceleration, projectFieldTrajectory, fieldsRelevantAlongCorridor, fieldCanApplyTo } from '../src/core/fields/fieldKernel.js';
-import { fieldBodyProfile, fieldEntityIsPrimed, fieldVelocityTermApplies } from '../src/systems/fields.js';
 import { solveThrowSolution } from '../src/combat/tetherFireControl.js';
-import { masslineThrow } from '../src/systems/masslineThrow.js';
 
 const LIGHT = { mass: 2, type: 'wreck', team: 9, marked: false, id: 1 };
 
@@ -161,7 +160,6 @@ test('a throw that misses ballistically can go on-solution when the well bends i
 
 const C4_PAYLOAD = { pos: { x: 0, z: 0 }, vel: { x: 60, z: 0 }, type: 'wreck', id: 77, mass: 2 };
 // Entry at (296-4)/60 = 4.8667 s — the ~4.87 s ballistic contact the C4 acceptance cites.
-const C4_AIM = { pos: { x: 296, z: 0 }, vel: { x: 0, z: 0 }, radius: 4 };
 const C4_CORRIDOR_END = { x: 0 + 60 * 6, z: 0 }; // ballistic corridor over the 6 s solve horizon
 
 function c4KernelField(spec) {
@@ -222,154 +220,4 @@ test('C4: a hitch lock with no strength still counts when the body is hitched', 
     'an unhitched body ignores a lock-only field');
   assert.equal(fieldsRelevantAlongCorridor(lock, C4_PAYLOAD.pos, C4_CORRIDOR_END, c4Profile({ hitchedTo: 'src7' })).length, 1,
     'the hitched body counts the lock');
-});
-
-test('C4: the release sampler returns null for irrelevant fields — the ~4.87 s contact survives', () => {
-  const ballistic = solveThrowSolution(C4_PAYLOAD, C4_AIM, {});
-  assert.ok(ballistic.onSolution && Math.abs(ballistic.impactTime - 4.866) < 0.08,
-    `fixture contact should land ~4.87 s out, got ${ballistic.impactTime}`);
-  // A disjoint well exists in the world but cannot touch this throw: no sampler → ballistic.
-  const disjoint = c4KernelField({ id: 'far', kind: 'well', center: { x: 60, z: 900 }, radius: 200, strength: 500 });
-  const zero = c4KernelField({ id: 'zero', kind: 'repulsor', center: { x: 100, z: 0 }, radius: 200, strength: 0 });
-  const state = { fields: { snapshot: [...disjoint, ...zero] }, player: {}, simTime: 0 };
-  const sampler = masslineThrow._buildFieldSampler(state, C4_PAYLOAD);
-  assert.equal(sampler, null, 'irrelevant fields must not build a field sampler');
-  const sol = solveThrowSolution(C4_PAYLOAD, C4_AIM, { fieldSampler: sampler ?? undefined });
-  assert.ok(sol.onSolution && Math.abs(sol.impactTime - 4.866) < 0.08,
-    'the ballistic 4.87 s contact stands — no 1.5 s downgrade without a relevant field');
-});
-
-test('C4: an intersecting ahead-field still downgrades the read honestly', () => {
-  // A real well on the lane means the ballistic 4.87 s claim is genuinely uncertain — the
-  // frozen-field solve (bounded at its own integration window) takes over instead.
-  const onLane = c4KernelField({ id: 'lane', kind: 'well', center: { x: 200, z: 40 }, radius: 120, strength: 500 });
-  const state = { fields: { snapshot: onLane }, player: {}, simTime: 0 };
-  const sampler = masslineThrow._buildFieldSampler(state, C4_PAYLOAD);
-  assert.equal(typeof sampler, 'function', 'a corridor field builds the field sampler');
-  const sol = solveThrowSolution(C4_PAYLOAD, C4_AIM, { fieldSampler: sampler });
-  assert.equal(sol.fieldAware, true, 'the read declares itself field-aware');
-  assert.ok(!(sol.impactTime > 1.6),
-    `the honest downgrade: no 4.87 s contact claim survives (impactTime=${sol.impactTime})`);
-});
-
-// ── RELEASE-TRUTH C2 — the sampler shares production's actual-body semantics ─────────────────
-// For every body class the force loop sees, the preview's first-step acceleration must equal
-// the acceleration production queues as an impulse that same tick: same profile builder,
-// same primed observation, same velocity-term gate. These cases build the production side
-// exactly the way fields._applyForces does and compare raw kernel accelerations.
-
-function c2State(entity, extra = {}) {
-  return {
-    simTime: 0,
-    player: {},
-    playerId: 1,
-    entityList: [],
-    entities: new Map([[entity.id, entity]]),
-    combat: { entities: {} },
-    fields: {
-      hitches: {},
-      snapshot: [
-        { id: 'w', kind: 'well', center: { x: 0, z: 0 }, radius: 300, strength: 300,
-          damping: 0.4, falloff: 1.2, filters: null, team: null, sourceId: 'wellsrc',
-          lockStrength: 60, halfAngleRad: 1, edgeSoftRad: 0, innerRadius: 0, innerSoft: 0,
-          frame: { x: 0, z: 0 }, dir: { x: 1, z: 0 }, volume: 'sphere' },
-      ],
-    },
-    ...extra,
-  };
-}
-
-function productionAccel(state, entity, registry) {
-  const profile = fieldBodyProfile(entity, state);
-  profile.primed = fieldEntityIsPrimed(registry, state, entity);
-  const vel = fieldVelocityTermApplies(entity, profile) ? entity.vel : null;
-  return sampleFieldAcceleration(entity.pos, vel, state.fields.snapshot, state.simTime, profile, { ax: 0, az: 0 });
-}
-
-function samplerAccel(state, entity, registry) {
-  const sampler = masslineThrow._buildFieldSampler.call({ registry }, state, entity);
-  if (sampler == null) return null;
-  return sampler(entity.pos.x, entity.pos.z, entity.vel.x, entity.vel.z);
-}
-
-test('C2: predictor first-step accel equals production accel for every body class', () => {
-  const base = {
-    id: 42, type: 'ship', team: 9, pos: { x: 60, z: 20 }, vel: { x: 10, z: -4 }, radius: 8,
-    flags: {}, physicsBody: { schemaVersion: 1, radius: 8, mass: 30, dynamic: true },
-  };
-  const cases = [
-    ['ordinary', {}, {}],
-    // Earned Gravity Mark — the combat runtime's coupling multiplier, not a click target.
-    ['marked', { combatMult: { fieldCoupling: 3 } }, {}],
-    // Authored resistance — physicsBody.fieldResponseMult < 1 shrinks the pull honestly.
-    ['resistant', {}, { physicsBody: { schemaVersion: 1, radius: 8, mass: 30, dynamic: true, fieldResponseMult: 0.4 } }],
-    // Boost shrugs the field — flags.boosting feeds the kernel's boostCouple shrink.
-    ['boosted', {}, { flags: { boosting: true } }],
-    // A hitched body picks up the lock pull production applies.
-    ['hitched', { hitchSource: 'wellsrc' }, {}],
-    // A scripted/kinematic body feels no field — the preview must stay ballistic.
-    ['kinematic', {}, { physicsBody: { schemaVersion: 1, radius: 8, mass: 30, dynamic: false } }],
-    // A wreck-type body: production withholds the velocity term for non-ship/drone types.
-    ['wreck', {}, { type: 'wreck' }],
-  ];
-  for (const [label, stateMod, entityMod] of cases) {
-    const entity = { ...base, ...entityMod, physicsBody: { ...base.physicsBody, ...(entityMod.physicsBody || {}) } };
-    const state = c2State(entity);
-    if (stateMod.combatMult) {
-      state.combat.entities[String(entity.id)] = { multipliers: stateMod.combatMult };
-    }
-    if (stateMod.hitchSource) state.fields.hitches[entity.id] = { sourceId: stateMod.hitchSource };
-    const production = productionAccel(state, entity, null);
-    const preview = samplerAccel(state, entity, null);
-    if (label === 'kinematic') {
-      assert.equal(preview, null, 'a kinematic payload keeps the ballistic preview');
-      continue;
-    }
-    assert.ok(preview, `${label}: a relevant well must build a sampler`);
-    assert.ok(Math.abs(preview.ax - production.ax) < 1e-9 && Math.abs(preview.az - production.az) < 1e-9,
-      `${label}: preview accel (${preview.ax.toFixed(4)},${preview.az.toFixed(4)}) must equal production accel (${production.ax.toFixed(4)},${production.az.toFixed(4)})`);
-  }
-});
-
-test('C2: a primed light loses the well velocity term in the preview exactly as production', () => {
-  const entity = {
-    id: 55, type: 'ship', team: 9, pos: { x: 60, z: 20 }, vel: { x: 10, z: -4 }, radius: 8,
-    flags: {}, physicsBody: { schemaVersion: 1, radius: 8, mass: 30, dynamic: true },
-  };
-  const state = c2State(entity);
-  // Armed charge riding the hull — the fallback scan production uses when no charges system
-  // is registered. fieldEntityIsPrimed must observe it the same way.
-  const charge = { id: 900, type: 'charge', alive: true, data: { armed: true, hostId: entity.id } };
-  state.entityList.push(charge);
-  state.entities.set(charge.id, charge);
-  const primedProfile = fieldBodyProfile(entity, state);
-  assert.equal(fieldVelocityTermApplies(entity, { ...primedProfile, primed: true }), false,
-    'a primed ship takes no velocity term');
-  const production = productionAccel(state, entity, null);
-  const preview = samplerAccel(state, entity, null);
-  assert.ok(preview, 'the well still applies — only the velocity term is withheld');
-  assert.ok(Math.abs(preview.ax - production.ax) < 1e-9 && Math.abs(preview.az - production.az) < 1e-9,
-    `primed preview (${preview.ax.toFixed(4)},${preview.az.toFixed(4)}) equals production (${production.ax.toFixed(4)},${production.az.toFixed(4)})`);
-  // And it must differ from the unprimed read — the convergence term really was withheld.
-  const unprimedState = c2State(entity);
-  const unprimed = productionAccel(unprimedState, entity, null);
-  assert.ok(Math.hypot(production.ax - unprimed.ax, production.az - unprimed.az) > 1e-6,
-    'the primed accel differs from the unprimed accel — the withheld term is observable');
-});
-
-test('C2: the preview never reads target selection for earned field status', () => {
-  // The old hand-built profile let state.player.targetId stand in for the earned Gravity
-  // Mark. Clicking a body must neither grant nor strip the 3× response — parity is now
-  // constructional: the sampler builds its profile through fieldBodyProfile, which reads the
-  // combat runtime multiplier only.
-  const entity = {
-    id: 66, type: 'ship', team: 9, pos: { x: 60, z: 20 }, vel: { x: 10, z: -4 }, radius: 8,
-    flags: {}, physicsBody: { schemaVersion: 1, radius: 8, mass: 30, dynamic: true },
-  };
-  const state = c2State(entity);
-  state.player.targetId = entity.id; // selected, but NOT marked — must change nothing
-  const preview = samplerAccel(state, entity, null);
-  const production = productionAccel(state, entity, null);
-  assert.ok(Math.abs(preview.ax - production.ax) < 1e-9 && Math.abs(preview.az - production.az) < 1e-9,
-    'selection alone cannot fabricate the earned coupling');
 });

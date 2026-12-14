@@ -63,8 +63,10 @@ function flight(t) {
   return { state, bus, helpers, rock, touch, finger, step: () => host.update(1 / 60, state) };
 }
 
-test('a faster flick on the held body queues a stronger impulse along the flick, capped at full launch', t => {
-  const launch = elapsed => {
+// Owner ruling 2026-12-13: a flick on the held body is no throw. It neither cuts the line nor pushes
+// the body; the Rope tap lets go and right-drag telekinesis throws on purpose.
+test('a flick on the held body cuts nothing and pushes nothing', t => {
+  for (const elapsed of [40, 100, 250]) {
     const h = flight(t);
     h.state.player.tether = { active: true, targetId: h.rock.id, attachmentId: 4, phase: 'slack' };
     const cuts = [];
@@ -76,14 +78,10 @@ test('a faster flick on the held body queues a stronger impulse along the flick,
     h.finger('up', 1, 720, 200, elapsed);
     h.step();
     system.update(1 / 60, h.state);
-    assert.deepEqual(cuts, [4]);
-    const [kick] = consumePhysicsCommand(h.rock).impulses;
-    assert.ok(kick.x > 0 && Math.abs(kick.z) < 1e-5);
-    return kick.x / h.rock.mass;
-  };
-  const fast = launch(100);
-  assert.ok(launch(250) < fast);
-  assert.equal(launch(40), fast);
+    assert.deepEqual(cuts, [], `a ${elapsed} ms flick does not cut the line`);
+    assert.equal(consumePhysicsCommand(h.rock)?.impulses?.length ?? 0, 0, `a ${elapsed} ms flick queues no impulse`);
+    assert.equal(h.state.input.actions.touchThrow, undefined, 'no flick throw is published');
+  }
 });
 
 test('two gun-side fingers place one real telekinesis box, cancellation leaves no pending press', t => {

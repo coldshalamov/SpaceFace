@@ -243,7 +243,8 @@ test('CX-018 Gap 2: gun-killed Wasp leaves a latchable, throwable hulk within 1 
     const hulk = hulks[0];
     assert.ok(isThrowableRock(hulk), 'survival hulk is light enough to throw (mass, not a flag)');
 
-    // Latch the hulk and verify masslineThrow offers an aimed throw solution.
+    // Latch the hulk. The Rope offers no aim and no solution (owner ruling 2026-12-13): the held
+    // hulk is ammunition because it will fly on the momentum the swing gives it.
     rig.state.player.tether = {
       active: true,
       targetId: hulk.id,
@@ -260,16 +261,11 @@ test('CX-018 Gap 2: gun-killed Wasp leaves a latchable, throwable hulk within 1 
     rig.state.player.targetId = wasp2.id;
     rig.state.input.aimWorld = { x: wasp2.pos.x, z: wasp2.pos.z };
 
-    assert.equal(isThrowArmPayload(rig.state), true, 'latched survival hulk arms the aimed throw');
+    assert.equal(isThrowArmPayload(rig.state), true, 'the latched survival hulk is ammunition');
     rig.state.tick += 1;
     rig.state.simTime += DT;
     rig.impactsSys.update(DT, rig.state);
     rig.throwSys.update(DT, rig.state);
-
-    const throwState = rig.state.massline2?.throw;
-    assert.equal(throwState?.payloadId, hulk.id, 'masslineThrow tracks the latched hulk');
-    assert.equal(throwState?.aimTargetId, wasp2.id, 'masslineThrow locks onto Wasp #2 as throw aim target');
-    assert.equal(throwState?.solution?.valid, true, 'throw solution is offered for the latched hulk');
 
     // Release the hulk into Wasp #2 at >= 95 WU/s (crushing tier).
     rig.state.player.tether.active = false;

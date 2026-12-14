@@ -125,9 +125,9 @@ function buildPadPrompts() {
 }
 
 const TOUCH_PROMPTS = Object.freeze({
-  flight: 'Left side: drag to fly  •  Right side: drag to aim and fire  •  Rope key: tap to rope or throw, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
+  flight: 'Left side: drag to fly  •  Right side: drag to aim and fire  •  Rope key: tap to rope, tap again to let go, hold and slide up to reel in  •  Boost key  •  Dock key when a station is in range  •  Pause  •  More: maps and missions',
   mining: 'Drag the right side to aim at a rock and hold to fire  •  Fly through the cargo drift  •  Rope key ropes a rock to tow it',
-  combat: 'Right side: drag to aim and fire  •  Rope key: tap to rope or throw  •  Boost key to dodge',
+  combat: 'Right side: drag to aim and fire  •  Rope key: tap to rope, tap again to let go  •  Boost key to dodge',
   station: 'Dock key docks near stations  •  Hub: tap tabs/actions  •  Tap Undock when ready',
   gate: 'More → Star map opens the chart  •  Select destination  •  Jump to travel between systems',
   tutorialFlight: 'Follow the yellow nav arrow to the bad reading. Drag the left side to fly and the right side to aim.',

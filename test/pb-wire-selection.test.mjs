@@ -24,7 +24,6 @@ import { scanner } from '../src/systems/scanner.js';
 import { resolveAutopilotTarget } from '../src/systems/flightV3.js';
 import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
 import { captureEntitySelection, resolveEntitySelection } from '../src/ui/sim/stableSelection.js';
-import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { resolveGateApproachTarget } from '../src/render/cameraDirector.js';
 import { save } from '../src/save/saveSystem.js';
 
@@ -242,7 +241,7 @@ test('PB-285: a signal record emits the body it still proves, never a stale or r
   assert.deepEqual(course.pos, { x: 60, z: 40 }, 'the recorded fix stays the honest aim');
 });
 
-test('PB-285: a re-materialized gate keeps the armed burn, the throw aim and the warm prediction', () => {
+test('PB-285: a re-materialized gate keeps the armed burn and the approach read', () => {
   const state = boot();
   state.world.currentSectorId = 'sector_a';
   const player = state.entities.get(0);
@@ -261,18 +260,13 @@ test('PB-285: a re-materialized gate keeps the armed burn, the throw aim and the
   despawn(state, gate);
   spawn(state, { ...gate, id: 12 });
 
-  // The throw resolver aims at the re-materialized body, not the dead slot.
-  const aim = masslineThrow._resolveSelfAim(state);
-  assert.equal(aim.kind, 'waypoint');
-  assert.equal(aim.targetId, 12);
-
   // The camera director's approach instrument reads the same new instance.
   const approach = resolveGateApproachTarget(state, player);
   assert.ok(approach, 'the armed gate still resolves');
   assert.equal(approach.gate.id, 12);
 });
 
-test('PB-285: a mid-burn recycle closes the throw and the approach read', () => {
+test('PB-285: a mid-burn recycle closes the approach read', () => {
   const state = boot();
   state.world.currentSectorId = 'sector_a';
   const player = state.entities.get(0);
@@ -280,9 +274,6 @@ test('PB-285: a mid-burn recycle closes the throw and the approach read', () => 
   const bind = captureEntitySelection(pirate);
   state.nav.waypoint = { pos: { x: 300, z: 0 }, targetEntityId: 7, stable: bind };
   state.nav.autopilot = { active: true, targetEntityId: 7, stable: bind };
-
-  // While the pirate lives the throw aims at it.
-  assert.equal(masslineThrow._resolveSelfAim(state).targetId, 7);
 
   // It dies; the pool reissues id 7 onto an unrelated skiff.
   pirate.alive = false;
@@ -293,78 +284,8 @@ test('PB-285: a mid-burn recycle closes the throw and the approach read', () => 
     data: { name: 'Unrelated skiff', role: 'hauler', kind: 'mule' },
   });
 
-  // The stamp resolves closed: the throw falls back to the recorded fix rather than throwing
-  // the line at the body that inherited the id.
-  const aim = masslineThrow._resolveSelfAim(state);
-  assert.equal(aim.kind, 'waypoint');
-  assert.equal(aim.targetId, null);
-  assert.deepEqual({ x: aim.target.pos.x, z: aim.target.pos.z }, { x: 300, z: 0 });
-
-  // The approach read closes the same way — never onto the recycler.
+  // The approach read closes — never onto the recycler.
   assert.equal(resolveGateApproachTarget(state, player), null);
-});
-
-test('PB-285 REV: a seeded throw re-proves its stamped bind every tick, then chases the fix', () => {
-  const state = boot();
-  const player = state.entities.get(0);
-  const payload = { id: 99, type: 'payload' };
-  const gate = spawn(state, {
-    id: 5, type: 'station', alive: true,
-    pos: { x: 200, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0,
-    data: { stationId: 'aurelia_gate', isGate: true, name: 'Aurelia Gate' },
-  });
-  const bind = captureEntitySelection(gate);
-  state.nav.waypoint = { pos: { x: 200, z: 0 }, targetEntityId: 5, stable: bind, arrivalRadius: 40 };
-  // The seeded record is what the latch wrote at seed time — stamp and all.
-  const runtime = {
-    releaseTarget: { kind: 'entity', source: 'waypoint', targetId: 5, pos: null, radius: 0, stable: bind },
-  };
-
-  // While the bind lives the release aims at the holder.
-  let aim = masslineThrow._resolveThrowAim(state, player, payload, runtime);
-  assert.equal(aim.entity.id, 5);
-
-  // A post-seed rematerialize under a new id — the stamped bind follows the live body instead
-  // of stranding the seeded targetId on a dead slot.
-  despawn(state, gate);
-  const gate2 = spawn(state, { ...gate, id: 12 });
-  aim = masslineThrow._resolveThrowAim(state, player, payload, runtime);
-  assert.equal(aim.entity.id, 12, 'the release followed the re-materialized gate');
-
-  // The durable identity is gone for good — the bind closes and the throw keeps the recorded
-  // fix as a point aim rather than dropping the release or trusting the dead slot.
-  despawn(state, gate2);
-  aim = masslineThrow._resolveThrowAim(state, player, payload, runtime);
-  assert.equal(aim.entity, null);
-  assert.deepEqual({ x: aim.target.pos.x, z: aim.target.pos.z }, { x: 200, z: 0 });
-  assert.equal(runtime.releaseTarget.targetId, null, 'the record degraded to its point fix');
-});
-
-test('PB-285 REV: a recycled seeded bind falls back to the fix, never the new occupant', () => {
-  const state = boot();
-  const player = state.entities.get(0);
-  const payload = { id: 99, type: 'payload' };
-  const pirate = spawn(state, hostileMule(7, { pos: { x: 300, y: 0, z: 0 } }));
-  const bind = captureEntitySelection(pirate);
-  state.nav.waypoint = { pos: { x: 300, z: 0 }, targetEntityId: 7, stable: bind, arrivalRadius: 20 };
-  const runtime = {
-    releaseTarget: { kind: 'entity', source: 'waypoint', targetId: 7, pos: null, radius: 0, stable: bind },
-  };
-
-  assert.equal(masslineThrow._resolveThrowAim(state, player, payload, runtime).entity.id, 7);
-
-  // The pirate dies; the pool reissues id 7 onto an unrelated skiff.
-  pirate.alive = false;
-  spawn(state, {
-    id: 7, type: 'ship', alive: true,
-    pos: { x: 900, y: 0, z: 900 }, vel: { x: 0, y: 0, z: 0 }, rot: 0,
-    factionId: 'vagrant_combine',
-    data: { name: 'Unrelated skiff', role: 'hauler', kind: 'mule' },
-  });
-
-  const aim = masslineThrow._resolveThrowAim(state, player, payload, runtime);
-  assert.equal(aim.entity, null, 'the stamp resolved closed — the occupant is not the target');
-  assert.deepEqual({ x: aim.target.pos.x, z: aim.target.pos.z }, { x: 300, z: 0 });
 });
 
 test('PB-285 REV: a stable-resolved gate without a pos never reaches the approach math', () => {
@@ -540,11 +461,6 @@ test('PB-285: the live route consumes the model — draw reconciles, every commi
     'HUD/radar/map instruments share the stamped bind');
   // The bare-id readers downstream of the armed course read the stamp too — never the recycled
   // slot a bare targetEntityId would name after a death or an instance swap.
-  const throwSrc = readFileSync(join(ROOT, 'src/systems/masslineThrow.js'), 'utf8');
-  assert.ok(throwSrc.split('resolveEntitySelection(state, waypoint.stable)').length - 1 >= 2,
-    'the self-throw resolver and the release seed both read the stamped waypoint bind');
-  assert.ok(throwSrc.includes('resolveEntitySelection(state, releaseTarget.stable)'),
-    'a seeded release re-proves its stamp every tick instead of trusting the seeded id');
   const tetherSrc = readFileSync(join(ROOT, 'src/systems/tetherGameplay.js'), 'utf8');
   assert.ok(tetherSrc.includes('resolveEntitySelection(state, waypoint.stable)') &&
     tetherSrc.includes('resolveEntitySelection(state, autopilot.stable)'),
