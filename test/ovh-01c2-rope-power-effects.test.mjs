@@ -11,6 +11,7 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { createSimulation } from '../src/core/sim.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
@@ -318,6 +319,36 @@ test('conjurer_echo: a rack bomb echoes past the bay cooldown at half strength, 
     'the echo never overwrites or restarts the bay cooldown');
   h.tick(31);
   assert.equal(h.dropped.length, 2, 'exactly one echo per fire');
+});
+
+test('conjurer_echo: the last Frag leaves Goo selected and spends none of it', () => {
+  const sim = createSimulation({ seed: 47, bus: createBus(), systems: [bombs] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    state.run = runWithPilot(['conjurer_echo']);
+    state.playerId = sim.spawn({
+      type: 'ship', team: 0, rot: 0, mass: 32, radius: 6,
+      pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+    }).id;
+    const { rack } = state.bombs;
+    assert.deepEqual(rack.cells.map((c) => c.id), ['bomb_frag', 'bomb_goo']);
+    rack.cells[0].count = 1;
+    const gooBefore = rack.cells[1].count;
+    assert.ok(gooBefore > 0);
+    const dropped = [];
+    sim.bus.on('bombs:dropped', (p) => dropped.push(p.payloadId));
+
+    state.input.actions = { dropBomb: true };
+    sim.step();
+    assert.equal(rack.cells[0].count, 0);
+    assert.equal(state.bombs.selectedId, 'bomb_goo', 'the next press can still use Goo');
+    for (let i = 0; i < 31; i++) sim.step();
+    assert.deepEqual(dropped, ['bomb_frag'], 'an empty magazine cannot echo');
+    assert.equal(rack.cells[1].count, gooBefore);
+  } finally {
+    sim.dispose();
+  }
 });
 
 test('rigger_quick_latch: a challenger inside 120 WU takes the selection the tick it appears', () => {

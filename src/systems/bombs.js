@@ -785,7 +785,9 @@ export const bombs = {
       actions.dropBomb = false;
       if (!blocked(state, player)) {
         if (rt.selectedId) {
-          const dropped = this.drop(player, rt.selectedId, state);
+          // Dropping the last unit advances the selection before Echo is queued.
+          const payloadId = rt.selectedId;
+          const dropped = this.drop(player, payloadId, state);
           // A live bomb means the empty latch must not re-arm until the bay drains.
           this._bombsQuiet = null;
           // OVH-01c2 conjurer_echo — the Bomb key fires twice: the second drop leaves 0.5 s of
@@ -796,7 +798,7 @@ export const bombs = {
           if (dropped && pilotHas(state, 'conjurer_echo')) {
             const queue = this._pilotEcho || (this._pilotEcho = []);
             if (queue.length >= 4) queue.shift();
-            queue.push({ payloadId: rt.selectedId, at: simNow(state) });
+            queue.push({ payloadId, at: simNow(state) });
           }
         } else {
           this.bus.emit('toast', { text: 'Bomb rack empty — rearm at a station shipworks.', kind: 'info', ttl: 1.6 });
