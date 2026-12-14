@@ -799,7 +799,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       thrust = await watchThrust(door, before, pressedAtMs);
       after = thrust.after;
     }
-    if (door === 'ADVENTURE' && openingEvidence[door]) {
+    if (door === 'ADVENTURE' && openingEvidence?.[door]) {
       openingEvidence[door].firstBurn = { simTime: after.time, player: after.player, neighbours: after.neighbours };
     }
     second = await flightPicture(afterFrame);
