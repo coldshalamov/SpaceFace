@@ -33,11 +33,14 @@ function recordingContext() {
   const programValues = new Map();
   const draws = [];
   let current = null;
+  let framebuffer = null;
   const valuesOf = (program) => {
     if (!programValues.has(program)) programValues.set(program, {});
     return programValues.get(program);
   };
-  const draw = () => draws.push({ program: current, mode: valuesOf(current).sfEffectMode });
+  const draw = () => draws.push({
+    program: current, mode: valuesOf(current).sfEffectMode, canvas: framebuffer === null,
+  });
   const context = new Proxy({
     canvas,
     drawingBufferWidth: 64,
@@ -67,6 +70,7 @@ function recordingContext() {
     checkFramebufferStatus: () => constant('FRAMEBUFFER_COMPLETE'),
     isContextLost: () => false,
     useProgram(program) { current = program; },
+    bindFramebuffer(_target, value) { framebuffer = value ?? null; },
     uniform1i(location, value) { valuesOf(current)[location] = value; },
     drawArrays: draw,
     drawElements: draw,
@@ -92,6 +96,7 @@ function compositeFixture() {
   const atmosphere = { dusty: false };
   graph.attachAtmosphere({
     setScaleCap() {}, setSize() {}, invalidateHistory() {},
+    hasRenderWork: () => false, render: () => null,
     bindComposite(u) { u.uNocturneAtmosphere.value = atmosphere.dusty ? 1 : 0; },
   });
   const bloomTarget = graph.bloomTargets[0];
@@ -104,7 +109,7 @@ function compositeFixture() {
     return { bloomDraw, compositeDraw: draws.at(-1) };
   };
   return {
-    graph, atmosphere, presentFrame,
+    graph, atmosphere, presentFrame, draws,
     dispose() { graph.dispose(); renderer.dispose(); },
   };
 }
@@ -141,3 +146,18 @@ for (const [define, event, set] of ROUND_TRIPS) {
     h.dispose();
   });
 }
+
+test('a frame whose world pass did not complete leaves the last picture on screen', () => {
+  const h = compositeFixture();
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const canvasDraws = () => h.draws.filter(draw => draw.canvas);
+
+  assert.equal(h.graph.render(scene, camera, {}), true);
+  assert.equal(canvasDraws().length, 1, 'a completed frame presents exactly one picture');
+
+  assert.equal(h.graph.render(scene, camera, { confirmWorld: () => false }), false);
+  assert.equal(canvasDraws().length, 1,
+    'a refused world pass draws nothing to the screen, so the previous world picture stays up');
+  h.dispose();
+});
