@@ -23,7 +23,23 @@
 // moves when behaviour changes). A cheap order-insensitive `pulse` of every body's pose is chained per
 // tick and stored every PULSE_EVERY ticks, which narrows the first diverging tick to <= 10 ticks.
 // Replays with `reloadAt` also run a second child that saves at that tick, loads the envelope and
-// continues; the continuation must match the straight run (or the recorded known gap).
+// continues. Three things are proven about that reload: the stable persistent set at the reload tick
+// matches the straight run; the continuation is deterministic (the `reload` and `reload2` children
+// agree); and from expected-file schema v2 the continuation is STORED (the reload run's state and
+// event digests at every checkpoint after the load) and `check` compares the reload run to it, so a
+// save/load bug that is deterministic (both repeats agree on the wrong result) still fails against
+// the recorded good run. A v1 file checks its old fields and prints "continuation not recorded".
+//
+// Two more promises a manifest entry can make:
+//   mustHappenInOrder  [event, ...]  some occurrence of each fires after the one matched before it
+//                                     (death, run over, new game, round 1 again)
+//   custody            [kind, ...]   what the player holds when the save is taken: `tow`, `cargo`,
+//                                     `drillCharge`. It must be held, and the reloaded run must hold
+//                                     the same thing (the same body on the line, the same hold, the
+//                                     same rock)
+// `record` REFUSES, naming the reason, when a promise is short, the selection is empty or names an
+// unknown replay, or the reload repeat disagrees. `check --only=<unknown id>` fails the same way.
+// Nothing is ever auto-updated on `check`.
 //
 // Drivers: bot (seeded pilot bot from src/testing/bots, headless public-snapshot only), tape (recorded
 // domEvent input tape), route (Adventure first-hour route bot), idle (scripted ops only), and
@@ -105,6 +121,33 @@ function familyCounts(state) {
   const sorted = {};
   for (const k of Object.keys(counts).sort()) sorted[k] = counts[k];
   return sorted;
+}
+
+// What the player holds, by kind, at one instant of a run: the body on the line, the hold, the paid
+// bore charge set on a rock (the only drill state that crosses a save). A body is named by its stable
+// key where it has one: entity ids are allocator state and a reload can hand the same number to a
+// different actor.
+export function custodySnapshot(state) {
+  const out = {};
+  const player = state && (state.player || (state.playerId != null ? state.entities.get(state.playerId) : null));
+  if (!player) return out;
+  const body = (id) => {
+    const e = id != null ? state.entities.get(id) : null;
+    if (!e || e.alive === false) return `#${id} gone`;
+    return `${e.type}:${stableEntityKeyOf(e) ?? `#${id}`}`;
+  };
+  const tether = player.tether;
+  if (tether && tether.active && tether.targetId != null) out.tow = { holder: 'player', body: body(tether.targetId) };
+  const items = {};
+  const held = (player.cargo && player.cargo.items) || {};
+  for (const id of Object.keys(held).sort()) {
+    const n = Number(held[id]) || 0;
+    if (n > 0) items[id] = n;
+  }
+  if (Object.keys(items).length) out.cargo = { holder: 'player', items };
+  const drill = state.drill;
+  if (drill && drill.charge) out.drillCharge = { holder: body(drill.asteroidId), col: drill.charge.col, row: drill.charge.row, payload: drill.charge.payload };
+  return out;
 }
 
 async function loadHarness() {
@@ -257,6 +300,11 @@ export async function runChild(spec, variant = 'main', outPath = null) {
 
   // Event log: wrap emit so every system's emission is seen in order. Presentation noise is skipped.
   const evByName = {};
+  // The loop ticks each promised-ordered event fired on (manifest `mustHappenInOrder`): the proof of
+  // order. [loopTick, index in the locked event log]: a reboot emits its whole sequence in one step,
+  // so order is read from the index and the tick is for people.
+  const orderEvents = new Set(spec.mustHappenInOrder || []);
+  const eventTicks = {};
   const ai = createAIEvents();
   let evHash = 0x811c9dc5; let evCount = 0;
   const evDump = process.env.BL_EVLOG ? [] : null; // debugging aid: BL_EVLOG=<file> writes the full ordered event log
@@ -272,6 +320,7 @@ export async function runChild(spec, variant = 'main', outPath = null) {
       evHash = strHash(evHash, `${state.tick}|${event}|${body}\n`);
       evCount++;
       evByName[event] = (evByName[event] || 0) + 1;
+      if (orderEvents.has(event)) (eventTicks[event] ||= []).push([(ctx.step ?? -1) + 1, evCount - 1]);
       ai.observe(event, payload, state.tick);
     }
     return origEmit.apply(this, arguments);
@@ -313,6 +362,8 @@ export async function runChild(spec, variant = 'main', outPath = null) {
   const persistentTick = spec.reloadAt ?? null;
   let persistentAtReload = null;
   let reloaded = null;
+  let custodyBefore = null; // what the player holds the instant the save is taken
+  let custodyAfter = null; // what the player holds the instant the save is back
 
   for (let i = 0; i < ticks; i++) {
     ctx.step = i;
@@ -321,9 +372,11 @@ export async function runChild(spec, variant = 'main', outPath = null) {
       await OPS[op.op](ctx, op);
     }
     if (reloadTick != null && i === reloadTick && !reloaded) {
+      custodyBefore = custodySnapshot(state);
       const saveSys = rt.getSystem('save');
       const envelope = saveSys.serialize('behaviour-lock');
       const reloadResult = await rt.simHost.reload(envelope, 'behaviour-lock');
+      custodyAfter = custodySnapshot(state);
       reloaded = { ok: reloadResult.ok, tick: state.tick };
       // Held keys survive in the bridge exactly as they would for a player who keeps holding them.
     }
@@ -371,7 +424,6 @@ export async function runChild(spec, variant = 'main', outPath = null) {
       });
       if (i === ticks - 1) checkpoints.at(-1).pop.families = fam;
     }
-    if (spec.driver.kind === 'route' && false) break;
   }
   const player = state.entities.get(state.playerId);
   const result = {
@@ -387,7 +439,10 @@ export async function runChild(spec, variant = 'main', outPath = null) {
     },
     ai: ai.finish(evByName),
     eventsByName: Object.fromEntries(Object.keys(evByName).sort().map((k) => [k, evByName[k]])),
+    eventTicks: orderEvents.size ? eventTicks : undefined,
     persistentAtReload,
+    custodyBefore: reloadTick != null ? custodyBefore : undefined,
+    custodyAfter: reloadTick != null ? custodyAfter : undefined,
     reloaded,
     notes,
   };
@@ -494,9 +549,10 @@ function diffRuns(expected, actual) {
 }
 
 
-// Reload correctness has two separate parts: the stable persistent set must match the
-// uninterrupted run at the reload tick, and the post-load continuation must be deterministic
-// run-to-run. The ambient regenerated world is deliberately not compared wholesale.
+// Reload correctness has three separate parts: the stable persistent set must match the
+// uninterrupted run at the reload tick, the post-load continuation must be deterministic
+// run-to-run, and it must equal the stored continuation (judgeReplay). The ambient regenerated
+// world is deliberately not compared wholesale.
 function reloadVerdict(main, rel, rel2, atTick) {
   const persistent = comparePersistentSnapshots(main && main.persistentAtReload, rel && rel.persistentAtReload);
   const repeatDiff = rel2 ? diffRuns(rel, rel2) : { fields: ['missing-repeat'], tick: atTick };
@@ -524,21 +580,109 @@ export function describeGaps(gaps) {
   return gaps.map((g) => `${g.event} ${g.have} < ${g.min}`).join(', ');
 }
 
-// One replay's verdict from its finished runs. record: writes <dir>/<id>.expected.json unless a floor is
-// short (then the old file, if any, stays byte-for-byte). check: digests against that file, plus floors.
+// Manifest `mustHappenInOrder`: some occurrence of each event must fire after the one matched before
+// it. Returns the events that never fired after their predecessor, with that predecessor's tick.
+export function orderGaps(spec, eventTicks) {
+  const gaps = [];
+  let after = null; // [tick, index] of the occurrence matched just before
+  for (const event of (spec && spec.mustHappenInOrder) || []) {
+    const fired = (eventTicks && eventTicks[event]) || [];
+    const at = after ? fired.find((f) => f[1] > after[1]) : fired[0];
+    if (!at) gaps.push({ event, after });
+    else after = at;
+  }
+  return gaps;
+}
+
+export function describeOrderGaps(gaps) {
+  return gaps.map((g) => `${g.event} never after ${g.after ? `tick ${g.after[0]}` : 'the start'}`).join(', ');
+}
+
+// The stored continuation (expected-file schema v2): the reload run's state and event digests at
+// every checkpoint after the load. One function makes it for `record` and reads it back for `check`,
+// so what is stored and what is compared cannot drift apart.
+export function continuationOf(run, atTick) {
+  if (!run || atTick == null) return null;
+  return { from: atTick, at: (run.checkpoints || []).filter((c) => c.tick > atTick)
+    .map((c) => ({ tick: c.tick, state: c.state, events: c.ev })) };
+}
+
+// First checkpoint after the load where a reloaded run left the stored continuation, and which digest
+// moved. Null when it holds.
+export function diffContinuation(expected, actual) {
+  if (!expected || !actual) return { fields: ['missing-continuation'], tick: null };
+  const fields = new Set(); let tick = null;
+  const note = (f, t) => { fields.add(f); if (tick == null || t < tick) tick = t; };
+  if (expected.from !== actual.from) note('reloadAt', expected.from);
+  const ec = expected.at || []; const ac = actual.at || [];
+  for (let i = 0; i < Math.max(ec.length, ac.length); i++) {
+    const e = ec[i]; const a = ac[i];
+    if (!e || !a) { note('length', (e || a).tick); break; }
+    if (e.tick !== a.tick) { note('tick', Math.min(e.tick, a.tick)); break; }
+    if (e.state !== a.state) note('state', a.tick);
+    if (e.events.digest !== a.events.digest || e.events.n !== a.events.n) note('events', a.tick);
+  }
+  return fields.size ? { fields: [...fields], tick } : null;
+}
+
+// Manifest `custody`: every named kind must be held when the save is taken, and the reloaded run
+// must hold the same thing. Returns what is wrong, as readable lines; empty when the custody holds.
+export function custodyGaps(spec, before, after) {
+  const gaps = [];
+  for (const kind of (spec && spec.custody) || []) {
+    const b = before && before[kind];
+    const a = after && after[kind];
+    if (!b) gaps.push(`${kind} is not held when the save is taken`);
+    else if (!a) gaps.push(`${kind} lost: ${JSON.stringify(b)}`);
+    else if (JSON.stringify(b) !== JSON.stringify(a)) gaps.push(`${kind} changed: ${JSON.stringify(b)} -> ${JSON.stringify(a)}`);
+  }
+  return gaps;
+}
+
+const EXPECTED_SCHEMA = 'spaceface.behaviourLock.expected.v2';
+
+// One replay's verdict from its finished runs. record: writes <dir>/<id>.expected.json unless a
+// promise is short, saved custody is broken or the reload repeat disagrees (then the old file, if
+// any, stays byte-for-byte). check: digests against that file, the stored continuation when the file
+// carries one, and every promise. A check verdict may carry `warn`: a named line that is not a failure.
 export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = EXPECTED_DIR, secs = '-' } = {}) {
   const gaps = floorGaps(spec, main.eventsByName);
   const floorNote = gaps.length ? `  mustHappen short: ${describeGaps(gaps)}` : '';
+  const order = orderGaps(spec, main.eventTicks);
+  const orderNote = order.length ? `  out of order: ${describeOrderGaps(order)}` : '';
   const reload = rel ? reloadVerdict(main, rel, rel2, spec.reloadAt) : null;
+  // Saved custody is judged on both reload runs: a hold that only the second repeat loses is broken too.
+  const custody = [];
+  if (spec.reloadAt && rel) {
+    for (const [label, run] of [['reload', rel], ['repeat', rel2]]) {
+      if (run) custody.push(...custodyGaps(spec, run.custodyBefore, run.custodyAfter).map((g) => `${label}: ${g}`));
+    }
+  }
+  const custodyNote = custody.length ? `  ${custody.join('; ')}` : '';
+  const continuation = rel ? continuationOf(rel, spec.reloadAt) : null;
+  const held = spec.custody && rel ? spec.custody.filter((kind) => rel.custodyBefore && rel.custodyBefore[kind]) : [];
   const file = join(dir, `${spec.id}.expected.json`);
   if (mode === 'record') {
-    if (gaps.length) return { ok: false, line: `FAIL ${spec.id}  NOT RECORDED, a promised event vanished:${floorNote}  ${secs}s` };
-    const doc = { schema: 'spaceface.behaviourLock.expected.v1', id: spec.id, spec,
-      ...stripVolatile(main), reload,
-      reloadRun: rel ? stripVolatile(rel) : undefined };
+    const repeat = reload && !reload.deterministic
+      ? `  divergence at tick ${reload.repeatDivergenceTick} (${reload.repeatDivergenceFields.join('+')})` : '';
+    const noContinuation = spec.reloadAt && !(continuation && continuation.at.length)
+      ? `  the reload at tick ${spec.reloadAt} has no checkpoint after it to continue from` : '';
+    if (gaps.length || order.length || repeat || noContinuation || custody.length) {
+      const why = gaps.length ? 'a promised event vanished'
+        : order.length ? 'promised events are out of order'
+          : repeat ? 'the reload repeat disagrees'
+            : custody.length ? 'saved custody is broken across the reload'
+              : 'the reload has no continuation to record';
+      return { ok: false, line: `FAIL ${spec.id}  NOT RECORDED, ${why}:${floorNote}${orderNote}${repeat}${noContinuation}${custodyNote}  ${secs}s` };
+    }
+    const mainRun = stripVolatile(main);
+    delete mainRun.schema; delete mainRun.id; // the result's own; the file states its schema here
+    const doc = { schema: EXPECTED_SCHEMA, id: spec.id, spec, ...mainRun, reload,
+      reloadRun: rel ? stripVolatile(rel) : undefined, continuation };
     mkdirSync(dir, { recursive: true });
     writeFileSync(file, JSON.stringify(doc) + '\n');
-    const rl = reload ? ` reload@${spec.reloadAt}=${reload.identical ? 'identical' : `DIVERGES@${reload.repeatDivergenceTick ?? 'persistent-set'}`}` : '';
+    const rl = reload ? ` reload@${spec.reloadAt}=${reload.identical ? 'identical' : `DIVERGES@${reload.repeatDivergenceTick ?? 'persistent-set'}`}`
+      + (held.length ? `, custody ${held.join('+')} held` : '') : '';
     const last = main.checkpoints.at(-1);
     return { ok: true, line: `REC  ${spec.id}  ${main.checkpoints.length} checkpoints, ${last.ev.n} events, ${last.pop.n} bodies${rl}  ${secs}s` };
   }
@@ -547,6 +691,7 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = E
   const d = diffRuns(expected, main);
   let relNote = '';
   let relBad = false;
+  let warn = null;
   if (reload) {
     if (!reload.persistentIdentical) {
       relBad = true;
@@ -554,20 +699,46 @@ export function judgeReplay(mode, spec, main, rel = null, rel2 = null, { dir = E
     } else if (!reload.deterministic) {
       relBad = true;
       relNote = ` reload@${spec.reloadAt} continuation moved run-to-run at tick ${reload.repeatDivergenceTick} (${reload.repeatDivergenceFields.join('+')})`;
-    }
+    } else if (expected.schema === EXPECTED_SCHEMA) {
+      // A save/load bug that is deterministic repeats itself exactly; only the recorded good run shows it.
+      const moved = diffContinuation(expected.continuation, continuation);
+      if (moved) {
+        relBad = true;
+        relNote = ` reload@${spec.reloadAt} continuation moved from the recorded one at tick ${moved.tick ?? '-'} (${moved.fields.join('+')})`;
+      }
+    } else warn = `continuation not recorded: ${spec.id}.expected.json is an older file; the lead re-records to store it`;
+    if (custody.length) { relBad = true; relNote += ` reload@${spec.reloadAt} saved custody broken: ${custody.join('; ')}`; }
   }
   if (d || relBad) {
-    return { ok: false, line: `FAIL ${spec.id}  first diverging tick ${d ? d.tick : relNote.match(/tick (\d+)/)?.[1] ?? '-'} (${d ? d.fields.join('+') : 'reload'})${relNote}${floorNote}  ${secs}s` };
+    return { ok: false, line: `FAIL ${spec.id}  first diverging tick ${d ? d.tick : relNote.match(/tick (\d+)/)?.[1] ?? '-'} (${d ? d.fields.join('+') : 'reload'})${relNote}${floorNote}${orderNote}  ${secs}s` };
   }
-  if (gaps.length) return { ok: false, line: `FAIL ${spec.id}  matches its recorded file but a promised event is missing:${floorNote}  ${secs}s` };
-  return { ok: true, line: `PASS ${spec.id}  ${main.checkpoints.length} checkpoints${reload ? `, reload@${spec.reloadAt} persistent-set ${reload.persistentIdentical ? 'exact' : 'mismatch'}, continuation ${reload.deterministic ? 'deterministic' : 'nondeterministic'}` : ''}  ${secs}s` };
+  if (gaps.length || order.length) return { ok: false, line: `FAIL ${spec.id}  matches its recorded file but ${gaps.length ? 'a promised event is missing' : 'promised events are out of order'}:${floorNote}${orderNote}  ${secs}s` };
+  const stored = reload && expected.schema === EXPECTED_SCHEMA;
+  return { ok: true, warn, line: `PASS ${spec.id}  ${main.checkpoints.length} checkpoints${reload ? `, reload@${spec.reloadAt} persistent-set exact, continuation ${stored ? 'recorded, exact' : 'deterministic (not recorded)'}${held.length ? `, custody ${held.join('+')} held` : ''}` : ''}  ${secs}s` };
+}
+
+// --only=id,id picks replays by id. An id the manifest does not know, a bare --only and a selection
+// with nothing in it are all reported and fail the command: a typo can never shrink a run, and no
+// run is green and empty.
+export function selectReplays(replays, only) {
+  if (only == null) return { specs: replays, unknown: [], bare: false };
+  if (only === true) return { specs: [], unknown: [], bare: true };
+  const names = String(only).split(',').map((s) => s.trim()).filter(Boolean);
+  const known = new Set(replays.map((s) => s.id));
+  return { specs: replays.filter((s) => names.includes(s.id)), unknown: names.filter((n) => !known.has(n)), bare: false };
 }
 
 async function runAll(mode) {
   const manifest = readJson(MANIFEST);
-  const only = typeof argv.only === 'string' ? new Set(argv.only.split(',')) : null;
-  const specs = manifest.replays.filter((s) => !only || only.has(s.id));
-  if (!specs.length) { console.error('no replays selected'); process.exit(2); }
+  const picked = selectReplays(manifest.replays, argv.only);
+  if (picked.bare || picked.unknown.length || !picked.specs.length) {
+    if (picked.bare) console.error(`FAIL --only takes =id,id (${mode} refuses a selection that names nothing)`);
+    for (const id of picked.unknown) console.error(`FAIL --only names no known replay: "${id}" (${mode} refuses an unknown id)`);
+    if (!picked.bare && !picked.unknown.length) console.error(`FAIL --only selects no replay (${mode} refuses an empty selection)`);
+    console.error(`  known replays: ${manifest.replays.map((s) => s.id).join(', ')}`);
+    process.exit(2);
+  }
+  const specs = picked.specs;
   mkdirSync(WORK_DIR, { recursive: true });
   // Inside a shared heavy slot (own-tree / game-lock) other agents are running too: two children, not five.
   const limit = Math.max(1, Number(argv.jobs) || Math.min(process.env.SPACEFACE_HEAVY_SLOT ? 2 : 5, Math.max(1, os.cpus().length - 2)));
@@ -588,6 +759,7 @@ async function runAll(mode) {
   const done = await pool(sorted, limit);
   const byKey = new Map(done.map((d) => [`${d.id}/${d.variant}`, d]));
   let failures = 0;
+  let warnings = 0;
   const lines = [];
   for (const s of specs) {
     const m = byKey.get(`${s.id}/main`);
@@ -598,6 +770,7 @@ async function runAll(mode) {
       failures++; lines.push(`FAIL ${s.id}  crashed: ${(m.error || r?.error || r2?.error || '').slice(0, 300)}`); continue;
     }
     const verdict = judgeReplay(mode, s, m.result, r ? r.result : null, r2 ? r2.result : null, { secs });
+    if (verdict.warn) { warnings++; lines.push(`WARN ${s.id}  ${verdict.warn}`); }
     if (!verdict.ok) failures++;
     lines.push(verdict.line);
   }
@@ -620,7 +793,7 @@ async function runAll(mode) {
   }
   for (const l of lines) console.log(l);
   const total = ((Date.now() - t0) / 1000).toFixed(0);
-  console.log(`${mode.toUpperCase()} ${specs.length} replays, ${failures} failures, ${total}s wall (${limit} parallel)`);
+  console.log(`${mode.toUpperCase()} ${specs.length} replays, ${failures} failures${warnings ? `, ${warnings} warnings` : ''}, ${total}s wall (${limit} parallel)`);
   process.exit(failures ? 1 : 0);
 }
 
@@ -644,7 +817,9 @@ if (!isMain) {
 } else if (command === 'list') {
   for (const s of readJson(MANIFEST).replays) {
     const floors = Object.entries(s.mustHappen || {}).map(([e, n]) => `${e}>=${n}`).join(' ');
-    console.log(`${s.id.padEnd(28)} ${String(s.ticks).padStart(6)} ticks  ${s.covers || ''}${floors ? `\n${' '.repeat(37)}must happen: ${floors}` : ''}`);
+    const order = (s.mustHappenInOrder || []).join(' then ');
+    console.log(`${s.id.padEnd(28)} ${String(s.ticks).padStart(6)} ticks  ${s.covers || ''}${floors ? `\n${' '.repeat(37)}must happen: ${floors}` : ''}`
+      + `${order ? `\n${' '.repeat(37)}in order: ${order}` : ''}${s.custody ? `\n${' '.repeat(37)}held across reload@${s.reloadAt}: ${s.custody.join(', ')}` : ''}`);
   }
 } else if (command === 'record' || command === 'check') {
   // A private manifest records into a private folder only: its floors must never write the shared goldens.

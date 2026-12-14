@@ -185,7 +185,10 @@
     "swarm:announce": 1,
     "swarm:bossHp": 1,
     "run:waveMaterialized": 4,
-    "combat:damage": 1
+    "combat:damage": 1,
+    "capitalBoss:started": 1,
+    "capitalBoss:actChanged": 1,
+    "ai:encounterPhase": 1
    }
   },
   {
@@ -281,7 +284,16 @@
     "run:started": 1,
     "run:waveStarted": 1,
     "run:waveMaterialized": 1
-   }
+   },
+   "mustHappenInOrder": [
+    "player:death",
+    "run:ended",
+    "run:resultsReady",
+    "game:newGame",
+    "run:started",
+    "run:waveStarted",
+    "run:waveMaterialized"
+   ]
   },
   {
    "id": "swarm-tether-throw",
@@ -318,6 +330,9 @@
    },
    "covers": "Adventure sector traffic + flight (first-hour route bot) + save/load mid-flight",
    "reloadAt": 450,
+   "custody": [
+    "cargo"
+   ],
    "mustHappen": {
     "scenario:loaded": 1,
     "npcjobs:commission": 1,
@@ -402,6 +417,9 @@
    },
    "covers": "mining + cargo + market buy/sale + station dock/undock",
    "reloadAt": 350,
+   "custody": [
+    "cargo"
+   ],
    "script": [
     {
      "tick": 5,
