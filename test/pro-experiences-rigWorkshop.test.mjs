@@ -127,9 +127,9 @@ test('workshop decisions use the existing prompt deck slots, disable invalid edi
   bus.emit('rigWorkshop:prompt', payload);
   const spec = entries.get('rig-workshop:confirm');
   assert.ok(spec);
-  assert.deepEqual(routeDigit([...entries.values()], spec.id, 'Digit6'), {
+  assert.deepEqual(routeDigit([...entries.values()], spec.id, 'Digit0'), {
     type: 'choose', id: spec.id, choiceId: 'cancel',
-  });
+  }, 'the cancel choice answers on the last answer key, 0');
   assert.deepEqual(planSlotClaim([...entries.values()], spec.id), {
     slots: [1], answers: ['Keep the original rig'],
   });
