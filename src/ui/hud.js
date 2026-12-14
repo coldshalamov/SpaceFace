@@ -3156,6 +3156,43 @@ export function createHud(ctx, alerts) {
   lockMassTag.innerHTML = '<span class="sf-aimtag__text"></span>';
   const lockMassText = lockMassTag.querySelector('.sf-aimtag__text');
   root.appendChild(lockMassTag);
+  // fix-tab-select: a Tab (or Shift-Tab) that finds nothing of its kind in sensor range says so for
+  // a beat under the hull, in the same aimtag voice as the lock's own tags, instead of doing
+  // nothing. The sim sends the miss (targetSelect -> autoTargetAssist -> target:noneInReach).
+  const TAB_CUE_MS = 1100;
+  const tabCue = document.createElement('div');
+  tabCue.className = 'sf-aimtag sf-tabcue';
+  tabCue.setAttribute('aria-hidden', 'true');
+  tabCue.innerHTML = '<span class="sf-aimtag__text"></span>';
+  const tabCueText = tabCue.querySelector('.sf-aimtag__text');
+  root.appendChild(tabCue);
+  const tabCueWorld = { x: 0, y: 0, z: 0 };
+  const tabCueScreen = {};
+  let tabCueTimer = 0;
+  on('target:noneInReach', (p) => {
+    if (state.mode !== 'flight') return;
+    const text = p && p.kind === 'object' ? 'NO ROCK OR WRECK IN RANGE' : 'NO HOSTILE IN RANGE';
+    const player = state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
+    const anchor = player ? presentedEntityAnchorPos(state, player, tabCueWorld) : null;
+    let x = (typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1280) / 2;
+    let y = (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 720) / 2;
+    if (anchor && helpers && typeof helpers.worldToScreen === 'function') {
+      tabCueWorld.x = anchor.x; tabCueWorld.y = 0; tabCueWorld.z = anchor.z;
+      const at = helpers.worldToScreen(tabCueWorld, tabCueScreen);
+      if (at && at.onScreen) { x = at.x; y = at.y; }
+    }
+    setText(tabCueText, text);
+    setHudScreenTransform(tabCue, x, y + 46, { offset: 'translate(-50%,0)' });
+    setClass(tabCue, 'visible', true);
+    root.setAttribute('data-tab-cue', p && p.kind === 'object' ? 'object' : 'hostile');
+    livePolite.textContent = '';
+    livePolite.textContent = text.charAt(0) + text.slice(1).toLowerCase() + '.';
+    clearTimeout(tabCueTimer);
+    tabCueTimer = setTimeout(() => {
+      setClass(tabCue, 'visible', false);
+      root.removeAttribute('data-tab-cue');
+    }, TAB_CUE_MS);
+  });
   // A world tag's box, estimated from its words (no layout read): the mark, the gap and the
   // tracked capitals of the data face. Clear means inside the screen's safe margin and off every
   // HUD panel a world label must not sit in (the shared cached avoid snapshot: read after the

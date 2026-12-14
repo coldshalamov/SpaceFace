@@ -269,7 +269,10 @@ export const autoTargetAssist = {
     // is sim truth: it must not wait on pointer-lock legitimacy or window focus (an unfocused or
     // automated page never locks), so it runs in flight before the lock gate below.
     if (live && (!live.mode || live.mode === 'flight')) {
-      tickSelection(live, () => recordFirstHourVerb('tab'));
+      // A Tab (or Shift-Tab) with nothing of its kind in sensor range is said on the HUD, never a
+      // silent no-op: the bus carries the miss to the presenting lane (src/ui/hud.js).
+      tickSelection(live, () => recordFirstHourVerb('tab'),
+        (kind) => this.bus?.emit?.('target:noneInReach', { kind }));
       publishAimLead(live);
     }
     if (!inPureFlightForLock(live)) {

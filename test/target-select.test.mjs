@@ -28,19 +28,37 @@ function step(state, edges = []) {
   state.input.selectEdges = [];
 }
 
-test('first Tab takes the hostile nearest the pointer; more Tabs walk the frozen list by distance from the ship', () => {
-  const s = world([ship(10, 100, 0), ship(11, 200, 0), ship(12, 300, 0), rock(20, 50, 50)]);
+test('first Tab takes the top of the threat order (the hull firing at the ship, then the aim line); more Tabs walk that order', () => {
+  // fix-tab-select (12-13): Tab ranks by threat, not by distance to the pointer. Ship 12 is firing at
+  // the ship; 10 sits on the aim line; 11 is just off it.
+  const gunner = ship(12, 300, -120);
+  gunner.data.combat.targetId = 1;
+  gunner.data.intent = { fire: true };
+  const s = world([ship(10, 100, 0), ship(11, 200, 40), gunner, rock(20, 50, 50)]);
   step(s, [{ kind: 'tab', x: 210, z: 0 }]);
-  assert.equal(s.player.targetId, 11);
+  assert.equal(s.player.targetId, 12, 'the hull shooting at the ship first');
   assert.equal(s.player.targetKind, 'hostile');
   step(s, [{ kind: 'tab', x: -999, z: 0 }]);
-  assert.equal(s.player.targetId, 12, 'walks on from the first pick, ignoring the pointer');
+  assert.equal(s.player.targetId, 10, 'walks the frozen order, ignoring where the pointer went');
   step(s, [{ kind: 'tab', x: 0, z: 0 }]);
-  assert.equal(s.player.targetId, 10, 'wraps');
-  // After the window a Tab starts again from the pointer.
+  assert.equal(s.player.targetId, 11);
+  step(s, [{ kind: 'tab', x: 0, z: 0 }]);
+  assert.equal(s.player.targetId, 12, 'wraps');
+  // After the window a Tab ranks afresh; the top is already locked, so it steps to the next.
   s.simTime += SELECT_CYCLE_WINDOW_S + 0.5;
-  step(s, [{ kind: 'tab', x: 305, z: 0 }]);
-  assert.equal(s.player.targetId, 12);
+  step(s, [{ kind: 'tab', x: 210, z: 0 }]);
+  assert.equal(s.player.targetId, 10);
+});
+
+test('a hostile the pilot can see outranks one off the frame, even one firing at the ship', () => {
+  const sniper = ship(31, 2000, 0);
+  sniper.data.combat.targetId = 1;
+  sniper.data.intent = { fire: true };
+  const s = world([ship(30, 120, 300), sniper]);
+  step(s, [{ kind: 'tab', x: 1990, z: 0, seen: [30] }]);
+  assert.equal(s.player.targetId, 30, 'never the unseen hull while a visible hostile exists');
+  step(s, [{ kind: 'tab', x: 1990, z: 0, seen: [30] }]);
+  assert.equal(s.player.targetId, 31);
 });
 
 test('Shift-Tab selects objects only, and sets targetKind object', () => {

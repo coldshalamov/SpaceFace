@@ -94,6 +94,7 @@ import {
   POWER_VERBS, bombUsesCharge, powerVerbFor, powerUsesReleasePreview, savedCodesForPower, setHeldPower,
 } from './powerVerbs.js';
 import { applyAimAssist, coneAimAssistTarget } from '../combat/aimAssist.js';
+import { isSelectableHostile } from '../combat/targetSelect.js';
 
 // R17: S held above this forward speed (wu/s) is a brake; below it, S reverses.
 const S_BRAKE_MIN_FORWARD_SPEED = 25;
@@ -1019,8 +1020,13 @@ const SELECT_EDGE_CAP = 16;
 function pushSelectEdge(host, kind) {
   const pending = host._selPending || (host._selPending = []);
   if (pending.length >= SELECT_EDGE_CAP) return;
-  const at = telekinesisCursor(host);
-  pending.push({ kind, x: at.x, z: at.z });
+  // Before the pointer has ever been projected the cursor is unknown, not the world origin: the
+  // edge then carries no point and Tab aims its pick along the nose.
+  const lane = host._laneCursorProjection;
+  const known = !!(host.helpers?.raycastToPlane && host._ndc)
+    || !!(lane && Number.isFinite(lane.x) && Number.isFinite(lane.z));
+  const at = known ? telekinesisCursor(host) : null;
+  pending.push({ kind, x: at ? at.x : null, z: at ? at.z : null });
 }
 
 function publishSelectEdges(host, state) {
@@ -1033,6 +1039,55 @@ function publishSelectEdges(host, state) {
     for (let i = 0; i < pending.length; i++) out.push(pending[i]);
     pending.length = 0;
   }
+  stampSeenHostiles(host, state, out);
+}
+
+// Tab ranks a hostile the pilot can see before any off the frame (combat/targetSelect.js
+// rankHostilesForTab), so each Tab edge carries what was on the glass: the ids of the lockable
+// hostiles that project inside the frame, less a thin margin a hull only grazes. Both producers
+// (the keyboard queue above, the pad cycle in _deviceSelect) are stamped; a pad flick (coneDeg)
+// is a directional pick and needs no picture. No projector (a bare test host) leaves the edge
+// unstamped, and the sim then counts every hostile as seen.
+const SELECT_SEEN_MARGIN = 0.03;
+
+function stampSeenHostiles(host, state, edges) {
+  if (!edges || !edges.length) return;
+  let seen;
+  for (let i = 0; i < edges.length; i++) {
+    const edge = edges[i];
+    if (!edge || edge.kind !== 'tab' || edge.coneDeg != null || edge.seen !== undefined) continue;
+    if (seen === undefined) seen = seenHostileIds(host, state);
+    if (!seen) return;
+    edge.seen = seen;
+  }
+}
+
+function seenHostileIds(host, state) {
+  const project = host.helpers && host.helpers.worldToScreen;
+  const player = state && state.entities && typeof state.entities.get === 'function'
+    ? state.entities.get(state.playerId) : null;
+  if (typeof project !== 'function' || !player || !player.pos) return null;
+  const { width, height } = stickViewport();
+  const at = host._seenAt || (host._seenAt = { x: 0, y: 0, z: 0 });
+  const shot = host._seenShot || (host._seenShot = {});
+  const ndcEdge = 1 - 2 * SELECT_SEEN_MARGIN;
+  const ids = [];
+  for (const e of state.entities.values()) {
+    if (!isSelectableHostile(state, player, e)) continue;
+    at.x = e.pos.x; at.y = 0; at.z = e.pos.z;
+    const s = project(at, shot);
+    if (!s || s.onScreen !== true) continue;
+    // The lane projector reports ndc; the renderer's reports pixels in the window.
+    if (Number.isFinite(s.ndcX) && Number.isFinite(s.ndcY)) {
+      if (Math.abs(s.ndcX) > ndcEdge || Math.abs(s.ndcY) > ndcEdge) continue;
+    } else if (width > 1 && height > 1 && Number.isFinite(s.x) && Number.isFinite(s.y)) {
+      const mx = width * SELECT_SEEN_MARGIN;
+      const my = height * SELECT_SEEN_MARGIN;
+      if (s.x < mx || s.x > width - mx || s.y < my || s.y > height - my) continue;
+    }
+    ids.push(e.id);
+  }
+  return ids;
 }
 
 /** A blur, pause or screen over an open cast ends it: the sim sees a cancel, nothing fires. */
@@ -2575,6 +2630,7 @@ export const input = {
     // After the stick-aim block: the pad flick reads this tick's aimAngle, and the cycle edges
     // read the freshly aimed (assist-shaped) aimWorld. Nothing above reads selectEdges.
     this._deviceSelect(gp, inp, p);
+    stampSeenHostiles(this, state, inp.selectEdges);
 
     // Middle-click has no flight authority (the hull burst's old middle-click trigger is gone; the
     // upgrade rides the boost). G auto-target is owned by autoTargetAssist.
