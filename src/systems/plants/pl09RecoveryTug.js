@@ -69,6 +69,14 @@ export const pl09RecoveryTug = {
     on('tether:broken', (p) => this._onLineEvent(p, 'broken'));
     on('sector:exit', () => this._releaseLease('sector_exit'));
     on('run:ended', () => this._releaseLease('run_ended'));
+    // The tug's memory belongs to one campaign. A New Game replaces the world and rewinds the
+    // clock; npcJobsRuntime.newGame has already dropped every lease by the time this fires, so
+    // the stale lease is cleared here rather than released.
+    on('game:newGame', () => {
+      this._lease = null;
+      this._resolved.clear();
+      this._nextScanAt = -Infinity;
+    });
   },
 
   _npcJobs() {
@@ -129,7 +137,9 @@ export const pl09RecoveryTug = {
     }
 
     // ── No lease: scan for an aged loose wreck and dispatch, one tug per sector at a time. ──
-    if (now < this._nextScanAt) return;
+    // A stamp more than one period ahead can only come from a rewound clock (a same-clock
+    // reload or an earlier save), so the scan runs rather than waiting out the old timeline.
+    if (now < this._nextScanAt && this._nextScanAt - now <= PL09_TUNING.scanPeriodS) return;
     this._nextScanAt = now + PL09_TUNING.scanPeriodS;
     const rt = this._npcJobs();
     if (!rt) return;
