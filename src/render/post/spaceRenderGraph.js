@@ -44,6 +44,16 @@ import {
 
 export const RETRY_WORLD_DRAW = Symbol('retry-world-draw');
 
+// Three includes define insertion order in both its key and the compiled source.
+// Dust, TK aim and the photo filter can turn on in any order during a flight.
+const COMPOSITE_SWITCHES = ['SF_ATMOSPHERE', 'SF_SLOW_TIME_MASK', 'SF_PHOTO_GRADE'];
+function setCompositeMask(defines, mask) {
+  for (const name of COMPOSITE_SWITCHES) delete defines[name];
+  for (let i = 0; i < COMPOSITE_SWITCHES.length; i++) {
+    if (mask & (1 << i)) defines[COMPOSITE_SWITCHES[i]] = 1;
+  }
+}
+
 const POST_DEFAULTS = Object.freeze({
   bloom: true,
   bloomThreshold: 1.0,
@@ -629,8 +639,12 @@ export class SpaceRenderGraph {
   _setCompositeDefine(name, enabled) {
     const defines = this.compositeMaterial.defines;
     if (enabled === (defines[name] === 1)) return;
-    if (enabled) defines[name] = 1;
-    else delete defines[name];
+    let mask = 0;
+    for (let i = 0; i < COMPOSITE_SWITCHES.length; i++) {
+      const key = COMPOSITE_SWITCHES[i];
+      if (key === name ? enabled : defines[key] === 1) mask |= 1 << i;
+    }
+    setCompositeMask(defines, mask);
     this.compositeMaterial.needsUpdate = true;
   }
 
@@ -738,6 +752,37 @@ export class SpaceRenderGraph {
     const onPreparationStep = options.onPreparationStep;
     let atmosphereTargets = 0;
     const screenPrograms = [];
+    if (renderer.compile && this.compositeMaterial.defines) {
+      const material = this.compositeMaterial;
+      const defines = material.defines;
+      // Bind on the live material so releases of temporary warm subjects cannot
+      // discard these links. Restore the quad and destination before each yield.
+      for (let mask = 0; mask < (1 << COMPOSITE_SWITCHES.length); mask++) {
+        assertActive();
+        try {
+          material.defines = { ...defines };
+          setCompositeMask(material.defines, mask);
+          material.needsUpdate = true;
+          this.quad.mesh.material = material;
+          for (const target of [this.distortionTarget, null]) {
+            renderer.setRenderTarget(target);
+            renderer.compile(this.quad.scene, this.quad.camera);
+            const program = renderer.properties?.get(material)?.currentProgram;
+            if (program && !screenPrograms.includes(program)) screenPrograms.push(program);
+          }
+        } finally {
+          material.defines = defines;
+          material.needsUpdate = true;
+          this.quad.mesh.material = previousMaterial;
+          renderer.setRenderTarget(previousTarget);
+        }
+        await yieldToMain();
+      }
+      assertActive();
+      if (options.camera && this.slowTimeMask) {
+        this.slowTimeMask.prepare(options.camera, this.readSlowTimeMask()?.selectionInk);
+      }
+    }
     try {
       if (this.atmosphere) {
         onPreparationStep?.('prepare-atmosphere');

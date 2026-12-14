@@ -92,6 +92,7 @@ function compositeFixture() {
   const atmosphere = { dusty: false };
   graph.attachAtmosphere({
     setScaleCap() {}, setSize() {}, invalidateHistory() {},
+    prepareResources() {}, getDiagnostics: () => ({ targets: 0 }),
     bindComposite(u) { u.uNocturneAtmosphere.value = atmosphere.dusty ? 1 : 0; },
   });
   const bloomTarget = graph.bloomTargets[0];
@@ -104,7 +105,7 @@ function compositeFixture() {
     return { bloomDraw, compositeDraw: draws.at(-1) };
   };
   return {
-    graph, atmosphere, presentFrame,
+    graph, atmosphere, presentFrame, renderer,
     dispose() { graph.dispose(); renderer.dispose(); },
   };
 }
@@ -116,6 +117,23 @@ const ROUND_TRIPS = [
   ['SF_SLOW_TIME_MASK', 'telekinesis aim ends', (h, on) => { h.mask = on ? new THREE.Texture() : null; }],
   ['SF_PHOTO_GRADE', 'the photo filter closes', (h, on) => { h.graph.setPhotoFilters({ enabled: on }); }],
 ];
+
+test('entering dust, TK aim and photo grade in either order uses links from the loading veil', async () => {
+  const h = compositeFixture();
+  await h.graph.prepareResources({ camera: new THREE.PerspectiveCamera() });
+  const links = [];
+  h.renderer.onFlightGpuSubmission = (kind, name) => { if (kind === 'programLinks') links.push(name); };
+  for (const order of [ROUND_TRIPS, ROUND_TRIPS.slice().reverse()]) {
+    for (let mask = 0; mask < 8; mask++) {
+      for (const [, , toggle] of order) toggle(h, false);
+      for (const [i, [, , toggle]] of order.entries()) toggle(h, !!(mask & (1 << i)));
+      h.presentFrame(h.mask);
+      assert.ok(h.graph._renderComposite(h.graph.distortionTarget, h.mask));
+    }
+  }
+  assert.deepEqual(links, []);
+  h.dispose();
+});
 
 for (const [define, event, set] of ROUND_TRIPS) {
   test(`the composite draws the world again after ${event} (${define} round trip)`, () => {
