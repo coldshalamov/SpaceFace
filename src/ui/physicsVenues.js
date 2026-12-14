@@ -60,7 +60,13 @@ export function installPhysicsVenueHooks(bus, getContext) {
   return () => { for (const off of offs) off(); };
 }
 export function venueResultText(view) {
-  if (view?.result) return `${view.result.won ? 'Challenge complete' : 'Try again'} · ${view.result.reason || ''}${view.result.score ? ` · ${view.result.score.total} points` : ''}`;
+  if (view?.result) {
+    // Gallery results carry { reason, score: { total } }; league results carry { score: goals }.
+    const r = view.result;
+    const total = typeof r.score === 'number' ? r.score : r.score?.total;
+    return [r.won ? 'Challenge complete' : 'Try again', r.reason || null,
+      Number.isFinite(total) ? `${total} points` : null].filter(Boolean).join(' · ');
+  }
   const progress = view?.progress;
   if (progress && view.phase !== 'play') return `${progress.solved ? 'Event complete' : 'Try again'} · ${progress.points || progress.score || 0} points`;
   return `${Math.ceil(view?.remainingSeconds || 0)}s remaining${view?.target ? ` · ${view.shots || 0}/${view.target} deliveries` : ''}`;
