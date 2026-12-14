@@ -7,16 +7,14 @@
 //     registers the read port below, so systems that cannot import it (ships.js sits upstream
 //     of survivalMutators → survivalRecords) still answer "earned?" off the one bag.
 //
-//   * THE FIRST ENTRY is the Saucer: earnable ONLY in Swarm — the Adventure research route is
-//     retired (§11 decision 3) — and the earn is the Zone 3 boss: the wave-30 champion falls
-//     inside the run's cleared span. Once the ledger carries it, Adventure shipyards sell the
-//     hull like any other earned line. Credits never cross.
+//   * THE FIRST ENTRY is the Saucer. Clearing Round 30 in Swarm earns the hull. The Adventure
+//     research route is retired (§11 decision 3). Once the ledger carries it, Adventure
+//     shipyards sell the hull like any other earned line. Credits never cross.
 //
-//   * THE SECOND ENTRY is the Yard Chit: the Zone 2 boss (wave 20) proves a pilot every
-//     Adventure berth can read off the same ledger. The chit is a credential, not a credit
-//     transfer — a docked yard's service rate (economy.serviceUnitCr, repair and refuel, the
-//     one number quote and charge share) comes down the row's tenth on top of whatever
-//     standing already earns. Off-station work never sees it.
+//   * THE SECOND ENTRY is the Yard Chit. Clearing Round 20 in Swarm earns a credential
+//     that every Adventure berth can read from the same ledger. Docked yards take a tenth
+//     off the service rate (economy.serviceUnitCr, shared by repair and refuel quotes and
+//     charges) on top of any standing discount. Off-station work never sees it.
 //
 //   * THE MILESTONE BLUEPRINTS (fh2-feel-swarm-curve-29): reaching a round in Swarm stocks
 //     one named Adventure fitting at Helios Shipworks earlier than its Adventure route
@@ -92,7 +90,7 @@ export const SWARM_CROSSOVER_CATALOG = Object.freeze([
     defId: 'ship_saucer',
     name: 'Saucer',
     earnWave: SWARM_SAUCER_EARN_WAVE,
-    blurb: 'Fell the Zone 3 boss — the disc answers at any Adventure shipyard.',
+    blurb: 'Clear Round 30 in Swarm — the disc answers at any Adventure shipyard.',
   }),
   Object.freeze({
     id: 'permit:yard_chit',
@@ -100,7 +98,7 @@ export const SWARM_CROSSOVER_CATALOG = Object.freeze([
     name: 'Yard Chit',
     earnWave: SWARM_YARD_CHIT_EARN_WAVE,
     serviceDiscount: SWARM_YARD_CHIT_SERVICE_DISCOUNT,
-    blurb: 'Fell the Zone 2 boss — docked yards take a tenth off the service rate for the pilot who proved it.',
+    blurb: 'Clear Round 20 in Swarm — docked yards take a tenth off the service rate for the pilot who proved it.',
   }),
   ...SWARM_MILESTONE_BLUEPRINTS,
 ]);
@@ -236,11 +234,9 @@ export function swarmShopWindowEntries(crossover) {
 }
 
 /**
- * The earn facts a settled run supplies. The boss of Zone 3 sits on wave 30 (the ten-round
- * zones the ladder names are the same rounds the run counts), so the clause is the SPAN:
- * the run must have started at or before wave 30 and finished wave 30 clear. A checkpoint
- * start at Round 21 that kills the Zone 3 boss honestly earns — it fought the fight. A run
- * that opened at Round 31 never met that boss. Practice runs earn nothing.
+ * A settled Swarm run earns each reward whose round it cleared. A checkpoint start at
+ * Round 21 that clears Round 30 earns the Saucer but skips Round 20 and the Yard Chit.
+ * A run starting at Round 31 skips both. Practice runs earn nothing.
  */
 export function crossoverFactsFor(result = {}) {
   const src = result && typeof result === 'object' ? result : {};
