@@ -77,6 +77,14 @@ function arcPoint(pct) {
   return { x: ARC_CX - ARC_R * Math.cos(a), y: ARC_CY - ARC_R * Math.sin(a) };
 }
 
+// The header chip pairs the site's daily output with how well its rock was dug, in the same
+// words the rock report uses ("Dug: grade D"), never a bare letter beside "Dug".
+export function industryChipText(projection) {
+  if (!projection) return '';
+  const grade = projection.seating && projection.seating.grade;
+  return `${industryReadout({ sites: [projection] }).crest}${grade ? ` · Dug: grade ${grade}` : ''}`;
+}
+
 // Worker-backed controls can settle after a screen has been hidden.  Keep the lifecycle fence
 // tiny and local to this screen: a token is invalidated on teardown/re-entry, while a settled
 // value remains available to the caller without allowing stale UI feedback to run.
@@ -1060,9 +1068,7 @@ export const asteroidScreen = {
       hudEls.industry.style.display = projection ? '' : 'none';
       // The grade for how well the rock is dug rides the header, so wasting a contact or
       // packing one back shows at once, here, and not only on the belt view afterwards.
-      const dug = projection && projection.seating && projection.seating.grade;
-      hudEls.industry.textContent = projection
-        ? `${industryReadout({ sites: [projection] }).crest}${dug ? ` · Dug ${dug}` : ''}` : '';
+      hudEls.industry.textContent = industryChipText(projection);
     }
 
     // Consume projDirty first (a tick can mutate rates/progress without replacing identity),

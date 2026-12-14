@@ -416,11 +416,11 @@ test('the onboarding "Dock at Helios" arrow points at the berth anchor, not the 
     assert.notDeepEqual(arrowSeat(arrow), { x: 960, y: 540 + STATION_CENTRE.z },
       'the arrow no longer swaps the berth anchor for the live station centre');
     assert.equal(arrow.querySelector('.sf-objarrow__label').textContent,
-      'GOAL · HELIOS STATION · 235 m · ETA —',
-      'the tracker quotes the berth distance the dock gate measures');
+      'GOAL · HELIOS STATION · 235 m',
+      'the strip quotes the berth distance and hides the unknown ETA instead of printing a dash');
     assert.equal(arrow.getAttribute('aria-label'),
-      'Current objective: HELIOS STATION, 235 m, ETA —',
-      'the accessible objective names the berth distance');
+      'Current objective: HELIOS STATION, 235 m',
+      'the accessible objective names the berth distance with no placeholder ETA');
   } finally {
     fx.restore();
   }
@@ -450,7 +450,8 @@ test('the first-trade freight course keeps its authored dock anchor too', () => 
     assert.deepEqual(arrowSeat(arrow), { x: 960, y: 540 + BERTH_ANCHOR.z },
       'the freight arrow keeps the dock anchor the mission authored');
     assert.equal(arrow.getAttribute('aria-label'),
-      'Current objective: HELIOS STATION, 235 m, ETA —');
+      'Current objective: HELIOS STATION, 235 m',
+      'the accessible objective hides the unknown ETA');
   } finally {
     fx.restore();
   }
@@ -474,8 +475,8 @@ test('a station-bound waypoint with no own fix still follows the live station ce
     assert.deepEqual(arrowSeat(arrow), { x: 960, y: 540 + STATION_CENTRE.z },
       'a waypoint with no authored fix follows the station entity');
     assert.equal(arrow.getAttribute('aria-label'),
-      'Current objective: HELIOS STATION, 300 m, ETA —',
-      'the distance is measured to the live station centre');
+      'Current objective: HELIOS STATION, 300 m',
+      'the distance is measured to the live station centre, with the unknown ETA hidden');
   } finally {
     fx.restore();
   }

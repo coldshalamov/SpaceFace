@@ -27,6 +27,13 @@ const STYLE_ID = 'sf-helm-css';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Cadence of the lane's corridor resolve (the projection itself runs every overlay frame). */
 const LANE_RESOLVE_S = 0.2;
+/** Mirrors styles/prompt-deck.css: the numbered-replies column on the right, plus its gap. */
+const REPLY_COLUMN_INSET = 20;
+const REPLY_COLUMN_GAP = 8;
+function replyColumnLeft(w) {
+  const width = Math.max(334, Math.min(405, w * 0.244));
+  return w - REPLY_COLUMN_INSET - width - REPLY_COLUMN_GAP;
+}
 
 
 const undockBerthQuiet = new WeakMap();
@@ -204,6 +211,7 @@ export function createFlightHelm(root, state, hooks = {}) {
   let offerResolveIn = 0;
   let offerW = 0;
   let offerH = 0;
+  let offerShown = false;
   let laneResolveIn = 0;
   const laneWorld = { mouth: null, berth: { x: 0, y: 0, z: 0 } };
   const scratchWorld = { x: 0, y: 0, z: 0 };
@@ -229,7 +237,7 @@ export function createFlightHelm(root, state, hooks = {}) {
     return at && Number.isFinite(at.x) && Number.isFinite(at.y) ? at : null;
   }
 
-  function hideOffer() { setHidden(offer, true); }
+  function hideOffer() { offerShown = false; setHidden(offer, true); }
 
   function updateOffer(dt, w, h) {
     const fight = typeof hooks.attention === 'function' && hooks.attention() === 'fight';
@@ -266,10 +274,19 @@ export function createFlightHelm(root, state, hooks = {}) {
     scratchWorld.x = station.pos.x; scratchWorld.y = station.pos.y || 0; scratchWorld.z = station.pos.z;
     const at = project(scratchWorld, sOffer);
     if (!at) { hideOffer(); return; }
-    setHidden(offer, false);
+    // A new wording needs one layout read. Keep a first show invisible for that read and
+    // place it before it is painted; a re-show with a known width is positioned before
+    // its hidden attribute is cleared, so the chip never paints at (0,0) or the old spot.
+    let shownForMeasure = false;
     if (!offerW) {
       // Reserve the bearing arrow even if the previous station was on screen.
       clearAttr(arrow, 'hidden');
+      if (!offerShown) {
+        setStyle(offer, 'visibility', 'hidden');
+        setHidden(offer, false);
+        offerShown = true;
+        shownForMeasure = true;
+      }
       offerW = offer.offsetWidth || 200;
       offerH = offer.offsetHeight || 32;
     }
@@ -280,10 +297,19 @@ export function createFlightHelm(root, state, hooks = {}) {
     const left = 24;
     const right = w - 24;
     const onScreen = at.onScreen !== false && at.x >= left && at.x <= right && at.y >= top && at.y <= bottom;
+    const reserveLeft = w >= 1100 && h >= 580 ? replyColumnLeft(w) : -Infinity;
     let x; let y; let rot = null;
     if (onScreen) {
-      // Beside the station, never on it: to the right, else to the left.
-      x = at.x + 34 + offerW <= right ? at.x + 34 : at.x - 34 - offerW;
+      // Beside the station, never on it. Prefer the right, except that the right-hand
+      // numbered-replies column is kept clear from the first placement: opening a decision
+      // then never flips the hint across the station.
+      const rightX = at.x + 34;
+      const leftX = at.x - 34 - offerW;
+      const fitsRight = rightX + offerW <= right;
+      const fitsLeft = leftX >= left;
+      const rightClear = fitsRight && rightX + offerW <= reserveLeft;
+      const leftClear = fitsLeft && leftX + offerW <= reserveLeft;
+      x = rightClear ? rightX : (leftClear ? leftX : (fitsRight ? rightX : leftX));
       y = at.y - offerH - 14;
       if (y < top) y = at.y + 16;
     } else {
@@ -317,10 +343,23 @@ export function createFlightHelm(root, state, hooks = {}) {
     const deck = hooks.decisionRect?.();
     if (deck && y < deck.bottom + 8 && y + offerH > deck.top - 8
       && x < deck.right + 8 && x + offerW > deck.left - 8) {
-      const limit = Math.floor(deck.left - 8 - offerW);
-      const beside = onScreen ? Math.round(at.x - 34 - offerW) : limit;
-      const minX = y < 320 ? column + 8 : left;
-      x = Math.max(left, Math.min(limit, Math.max(minX, beside)));
+      // Step around the reply stack on the same side of the station first: moving down or
+      // up past it keeps the hint beside the station instead of flipping it ~380 px across.
+      const belowY = Math.ceil(deck.bottom + 8);
+      const aboveY = Math.floor(deck.top - 8 - offerH);
+      const clearsFurniture = (candidateY) => !(x < column && candidateY < 320);
+      const seats = [];
+      if (belowY >= top && belowY + offerH <= bottom && clearsFurniture(belowY)) seats.push(belowY);
+      if (aboveY >= top && aboveY + offerH <= bottom && clearsFurniture(aboveY)) seats.push(aboveY);
+      if (seats.length > 0) {
+        seats.sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
+        y = seats[0];
+      } else {
+        const limit = Math.floor(deck.left - 8 - offerW);
+        const beside = onScreen ? Math.round(at.x - 34 - offerW) : limit;
+        const minX = y < 320 ? column + 8 : left;
+        x = Math.max(left, Math.min(limit, Math.max(minX, beside)));
+      }
     }
     setStyle(offer, 'transform', `translate3d(${x}px,${y}px,0)`);
     if (rot != null) {
@@ -329,6 +368,8 @@ export function createFlightHelm(root, state, hooks = {}) {
     } else {
       setAttr(arrow, 'hidden', '');
     }
+    if (shownForMeasure) setStyle(offer, 'visibility', '');
+    else if (!offerShown) { setHidden(offer, false); offerShown = true; }
   }
 
   function hideLane() { setAttr(lane, 'hidden', ''); }

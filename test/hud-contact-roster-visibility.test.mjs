@@ -430,8 +430,9 @@ test('moving waypoint marker retains its projection record and exact edge presen
         edgeClass: true,
         onScreenClass: false,
         // Tests follow df01ea648d: plain units — the goal line prints km, not the "k u" shorthand.
-        label: 'GOAL · TEST VECTOR · 1.0 km · ETA —',
-        aria: 'Current objective: TEST VECTOR, 1.0 km, ETA —',
+        // TIDY-3: an unknown ETA is hidden instead of printing the placeholder dash.
+        label: 'GOAL · TEST VECTOR · 1.0 km',
+        aria: 'Current objective: TEST VECTOR, 1.0 km',
       });
       if (expectedPresentation == null) expectedPresentation = presentation;
       else assert.deepEqual(presentation, expectedPresentation,

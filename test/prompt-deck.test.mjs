@@ -109,7 +109,7 @@ test('mounted 900 px deck gives Scan Return the full card, routes Digit1, and ke
   }
 });
 
-test('an open Cargo hold keeps a timed decision and its digits without donating Escape', () => {
+test('Escape is never consumed by the deck: it does not choose a cancel choice and leaves Cargo/Pause to ui/input', () => {
   const doc = promptDeckDocument(1500, 900);
   const state = { mode: 'flight', simTime: 20, ui: { cargoPanelOpen: true } };
   const chosen = [];
@@ -123,7 +123,7 @@ test('an open Cargo hold keeps a timed decision and its digits without donating 
     assert.equal(deck.el.hidden, false);
     assert.equal(doc.body.classList.contains('sf-flight-decision-open'), true);
     doc.dispatch('keydown', { key: 'Escape', code: 'Escape' });
-    assert.deepEqual(chosen, [], 'Cargo can close before the decision receives a cancel');
+    assert.deepEqual(chosen, [], 'Escape with Cargo open is left to ui/input.js and does not choose the cancel choice');
     assert.equal(deck.hasDecision('custody'), true);
     assert.equal(deck.claimedDigits, null, 'R17: no power key is borrowed');
     doc.dispatch('keydown', { key: '6', code: 'Digit6' });
@@ -131,7 +131,12 @@ test('an open Cargo hold keeps a timed decision and its digits without donating 
     offer();
     state.ui.cargoPanelOpen = false;
     doc.dispatch('keydown', { key: 'Escape', code: 'Escape' });
-    assert.deepEqual(chosen, [{ id: 'help', source: 'keyboard' }, { id: 'decline', source: 'keyboard' }]);
+    assert.deepEqual(chosen, [{ id: 'help', source: 'keyboard' }],
+      'Escape in flight is left for ui/input.js to open Pause and does not choose the cancel choice');
+    assert.equal(deck.hasDecision('custody'), true);
+    doc.dispatch('keydown', { key: '7', code: 'Digit7' });
+    assert.deepEqual(chosen, [{ id: 'help', source: 'keyboard' }, { id: 'decline', source: 'keyboard' }],
+      'an explicit choice still answers the decision');
     deck.clearAll();
     assert.equal(doc.body.classList.contains('sf-flight-decision-open'), false);
   } finally { deck.destroy(); }

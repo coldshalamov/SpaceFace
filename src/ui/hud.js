@@ -893,15 +893,96 @@ export function resolveFlightObjectiveCommand(
  * can be flown to. Owned here so the arrow, its label and its accessible name share one gate.
  */
 export function objectiveMarkerLabel(label) {
-  return sanitizeObjectiveLabel(label).toUpperCase().slice(0, 28) || 'OBJECTIVE';
+  return sanitizeObjectiveLabel(label).toUpperCase().slice(0, 28).trim() || 'OBJECTIVE';
+}
+
+function normalizeObjectiveStepText(value) {
+  return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().replace(/[.!]+$/, '').trim();
+}
+
+function objectiveMarkerMission(state) {
+  const active = state && state.missions && Array.isArray(state.missions.active)
+    ? state.missions.active : [];
+  const trackedId = state && state.ui && state.ui.trackedMissionId;
+  const live = (mission) => mission && (mission.status == null || mission.status === 'active');
+  return (trackedId != null ? active.find((mission) => live(mission) && mission.id === trackedId) : null)
+    || active.find(live) || null;
+}
+
+/**
+ * The goal strip names the NEXT step, never the mission card's title (TIDY-3): the physical gate
+ * the card says "Next: Gate → …", the plotted route's next hop, else the waypoint's own short
+ * label/reason, else the mission's action from the tracker projection. Swarm is gated by the
+ * caller. Pure read; returns a plain string.
+ */
+export function objectiveMarkerStep(state, label) {
+  const waypoint = state && state.nav && state.nav.waypoint ? state.nav.waypoint : null;
+  const mission = objectiveMarkerMission(state);
+  const episode = !!(mission && (mission.episodeId != null
+    || (mission.params && mission.params.episodeId != null) || mission.type === 'episode'));
+  if (state) {
+    const gateFix = resolveObjectiveGatePresentation(state);
+    if (gateFix && gateFix.label) return gateFix.label;
+    if (!episode) {
+      const routeGuide = mtRouteGuidance(state, waypoint);
+      const routeStep = routeGuide && (routeGuide.next || routeGuide.destination);
+      if (routeStep) return routeStep;
+    }
+  }
+  if (episode) {
+    const step = normalizeObjectiveStepText(label)
+      || normalizeObjectiveStepText(mission && (mission.name || mission.title));
+    if (step) return step;
+  }
+  const missionWaypoint = mission && mission.waypoint && typeof mission.waypoint === 'object'
+    ? mission.waypoint : null;
+  const title = normalizeObjectiveStepText(mission && (mission.title || mission.name)).toLowerCase();
+  const repeatsTitle = (text) => !!title && !episode
+    && normalizeObjectiveStepText(text).toLowerCase() === title;
+  const sources = [];
+  if (waypoint) sources.push(waypoint.label, waypoint.reason, waypoint.sectorName);
+  if (missionWaypoint) sources.push(missionWaypoint.label, missionWaypoint.reason);
+  sources.push(label);
+  for (const source of sources) {
+    const step = normalizeObjectiveStepText(source);
+    if (step && !repeatsTitle(step)) return step;
+  }
+  if (mission && !episode) {
+    const action = normalizeObjectiveStepText(mtObjectiveText(mission));
+    if (action && !repeatsTitle(action) && !/^(?:contract|episode|mission)$/i.test(action)) return action;
+  }
+  return 'OBJECTIVE';
+}
+
+function objectiveMarkerDistanceText(travel) {
+  return travel && travel.distanceText != null ? String(travel.distanceText) : '—';
+}
+
+/** ETA only while the ship is closing; never the placeholder dash. */
+function objectiveMarkerEtaText(travel) {
+  if (!travel) return '';
+  if (travel.etaS === null) return '';
+  if (travel.etaS !== undefined && !(Number.isFinite(Number(travel.etaS)) && Number(travel.etaS) > 0)) return '';
+  const etaText = String(travel.etaText || '').trim();
+  if (!etaText || /^(?:ETA\s*)?[—–-]+$/i.test(etaText) || /^ETA$/i.test(etaText)) return '';
+  return etaText;
 }
 
 export function objectiveMarkerLine(state, label, travel, parts = null) {
   if (isSwarmGlass(state)) return null;
-  const name = `GOAL · ${objectiveMarkerLabel(label)}`;
-  const readings = ` · ${travel.distanceText} · ${travel.etaText}`;
+  const name = `GOAL · ${objectiveMarkerLabel(objectiveMarkerStep(state, label))}`;
+  const etaText = objectiveMarkerEtaText(travel);
+  const readings = ` · ${objectiveMarkerDistanceText(travel)}${etaText ? ` · ${etaText}` : ''}`;
   if (parts) { parts.name = name; parts.readings = readings; }
   return name + readings;
+}
+
+/** Accessible name for the same step, distance and closing-only ETA the strip paints. */
+export function objectiveMarkerAria(state, label, travel) {
+  if (isSwarmGlass(state)) return '';
+  const step = objectiveMarkerLabel(objectiveMarkerStep(state, label));
+  const etaText = objectiveMarkerEtaText(travel);
+  return `Current objective: ${step}, ${objectiveMarkerDistanceText(travel)}${etaText ? `, ${etaText}` : ''}`;
 }
 
 /**
@@ -1717,6 +1798,53 @@ const TELL_OBSTACLE_OWNERS = new Set([
   'vitals', 'hud-rail', 'orrery', 'radar', 'caption', 'flight-caption',
   'receipt', 'alert', 'swarm-callout', 'touch-control', 'responsive-overlay',
 ]);
+const HALO_TAG_H = 20; // markerCanvas.js drawHaloTag plate height
+const HALO_TAG_CHAR_W = 8; // generous 12px glyph advance; no canvas measure on the HUD path
+const HALO_TAG_TELL_PAD = 4;
+
+/**
+ * The screen box of a visible threat-halo edge tag, from the lean record markerCanvas paints
+ * (mirrors haloTagBox/drawHaloTag in markerCanvas.js). The HUD tell placer reserves it so a
+ * doctrine chip never covers the tag. Pure; no layout reads.
+ */
+export function haloEdgeTagScreenBox(rec, pad = 0) {
+  if (!rec || !rec.show || !rec.tagShow) return null;
+  const x = Number(rec.x);
+  const y = Number(rec.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const kind = String(rec.tagKind || '');
+  const dist = String(rec.tagDist || '');
+  // drawHaloTag width is ceil(8 + kw + 6 + dw + 8); 8 px/char over-estimates 12px bold text.
+  const w = Math.ceil(8 + kind.length * HALO_TAG_CHAR_W + 6 + dist.length * HALO_TAG_CHAR_W + 8);
+  const side = rec.tagSide || 'in';
+  const edge = rec.edge || 'top';
+  let left;
+  let top;
+  if (side === 'after') {
+    left = x + 17;
+    top = y - HALO_TAG_H / 2;
+  } else if (side === 'before') {
+    left = x - 17 - w;
+    top = y - HALO_TAG_H / 2;
+  } else if (side === 'in-after' || side === 'in-before') {
+    left = side === 'in-after' ? x - 13 : x + 13 - w;
+    top = edge === 'bottom' ? y - 15 - HALO_TAG_H : y + 15;
+  } else if (edge === 'bottom') {
+    left = x - w / 2;
+    top = y - 15 - HALO_TAG_H;
+  } else if (edge === 'left') {
+    left = x + 17;
+    top = y - HALO_TAG_H / 2;
+  } else if (edge === 'right') {
+    left = x - 17 - w;
+    top = y - HALO_TAG_H / 2;
+  } else {
+    left = x - w / 2;
+    top = y + 15;
+  }
+  const p = Math.max(0, Number(pad) || 0);
+  return { x: left - p, y: top - p, width: w + p * 2, height: HALO_TAG_H + p * 2 };
+}
 export function doctrineTellKind(payload) {
   if (!payload) return null;
   // Hostile-hands phases specialize the shared kinds: a charging enemy's throw and the mass it
@@ -3833,6 +3961,16 @@ export function createHud(ctx, alerts) {
     const measuredLeft = objectiveEdgeObstacles().left;
     if (measuredLeft) reserved.push(measuredLeft);
     if (targetEdge.style.display !== 'none') reserved.push(targetMarkerRecord.bounds);
+    // The marker canvas paints off-screen threat tags (e.g. "Wasp ×3 · 780 m") after this pass;
+    // reserve their screen boxes so a FLYBY chip sits clear of them instead of over the words.
+    const haloRecords = threatHalo.leanRecords;
+    if (haloRecords && Array.isArray(haloRecords.hostiles)) {
+      const hostiles = haloRecords.hostiles;
+      for (let i = 0; i < hostiles.length; i++) {
+        const box = haloEdgeTagScreenBox(hostiles[i], HALO_TAG_TELL_PAD);
+        if (box) reserved.push(tellBlockerAt(reserved.length, box.x, box.y, box.width, box.height));
+      }
+    }
     const floorLabelStart = reserved.length;
     const floorLabels = swarm ? floatingText.getFloorPadLabelRects() : null;
     if (floorLabels) {
@@ -6195,7 +6333,8 @@ export function createHud(ctx, alerts) {
       ? ((Number(p.vel.x) || 0) * (wp.x - p.pos.x) + (Number(p.vel.z) || 0) * (wp.z - p.pos.z)) / dist
       : 0;
     const etaDisp = closing > 5 ? dist / closing : null;
-    const objectiveSig = label
+    const markerStep = objectiveMarkerStep(state, label);
+    const objectiveSig = markerStep
       + '|' + (dist >= 1000 ? Math.round(dist / 100) : Math.round(dist))
       + '|' + (etaDisp == null ? -1 : etaDisp < 60 ? Math.max(1, Math.round(etaDisp)) : Math.round(etaDisp / 60));
     if (objectiveSig !== lastObjectiveSig) {
@@ -6206,7 +6345,7 @@ export function createHud(ctx, alerts) {
         setText(goalName, goalParts.name);
         setText(goalReadings, goalParts.readings);
         applyDistanceSpeech(arrowLabel, travel.distanceText);
-        setAttr(arrow, 'aria-label', `Current objective: ${objectiveMarkerLabel(label)}, ${travel.distanceText}, ${travel.etaText}`);
+        setAttr(arrow, 'aria-label', objectiveMarkerAria(state, label, travel));
         lastObjectiveMarkerText = markerText;
       }
     }

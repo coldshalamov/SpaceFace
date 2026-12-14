@@ -108,6 +108,18 @@ function liveLineLabel(state) {
   return resolveActionLabel(state, 'tether', { sep: ' / ' }) || UNBOUND_BY_PLAYER;
 }
 
+const POWER_SUMMARY_ACTIONS = Object.freeze(['pull', 'shove', 'pin', 'bomb', 'rig']);
+
+// The Powers summary row names the five live power keys in order: the default 1–5 reads as one
+// range, any rebound mix prints each key, and an unbound power says so instead of keeping a
+// phantom key.
+function livePowersLabel(state) {
+  const labels = POWER_SUMMARY_ACTIONS.map((action) => resolveActionLabel(state, action, { sep: ' / ' }));
+  if (labels.every((label, i) => label === String(i + 1))) return '1–5';
+  if (!labels.some(Boolean)) return UNBOUND_BY_PLAYER;
+  return labels.map((label) => label || 'not set').join(' / ');
+}
+
 // INF-059: the gamepad section printed stock button names as literals, so a pad remap
 // (Settings → Controls, PQ-164.01) re-labeled the dock chip and the pad itself while the game's
 // own instructions kept teaching the old buttons. The section is now a projection of the resolved
@@ -343,8 +355,8 @@ export function controlSections(state) {
       // The five powers (owner 2026-10-22): one row each, in number-row order. Row 493: how a
       // power key behaves follows Settings → Gameplay → Powers.
       powersFireOnPress(state)
-        ? ['Powers: each acts the moment you press its key, at the cursor', null, '1–5']
-        : ['Powers (aim first is on): hold Pull, Pin or Bomb to see what it moves, let go to use it', null, '1–5'],
+        ? ['Powers: each acts the moment you press its key, at the cursor', null, livePowersLabel(state)]
+        : ['Powers (aim first is on): hold Pull, Pin or Bomb to see what it moves, let go to use it', null, livePowersLabel(state)],
       power('pull', 'pull'),
       power('shove', 'shove'),
       power('pin', 'pin'),
@@ -530,9 +542,9 @@ export function rigStations(state) {
     } else {
       const codes = resolveActionCodes(state, s.action);
       // A wheel slice with no key seat stays reachable — the card names the wheel. A core verb
-      // the player unbound (forward, boost…) has no wheel seat and stays a dead "not bound".
-      if (!codes.length && (s.action === 'yawLeft' || s.action === 'yawRight')) kb = { main: 'Mouse', alt: '' };
-      else if (!codes.length) kb = s.action === 'fire'
+      // the player unbound (forward, boost, steer…) has no wheel seat and stays a dead "not bound";
+      // the steer stations remain on the rig through their left stick.
+      if (!codes.length) kb = s.action === 'fire'
         ? { main: resolveActionLabel(state, 'fire') }
         : WHEEL_SLICE_ACTIONS.has(s.action)
           ? { main: `hold ${wheelKey}`, alt: 'wheel' }

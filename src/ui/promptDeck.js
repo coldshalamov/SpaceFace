@@ -695,17 +695,8 @@ export function createPromptDeck(ctx = {}) {
     if (destroyed || ev.ctrlKey || ev.altKey || ev.metaKey) return;
     if (!entries.size || !root || root.hidden) return;
     if (fenced() || modalOpen() || !inFlight()) return;
-    // Escape has the same safe meaning as gamepad Back: only an explicitly supplied
-    // cancel choice. It never guesses a destructive refusal or pauses behind a live overlay.
-    if (ev.key === 'Escape') {
-      if (state.ui?.cargoPanelOpen) return;
-      const cancel = entries.get(raisedId)?.spec.choices?.find(choice => choice.cancel && !choice.disabled);
-      if (!cancel) return;
-      ev.preventDefault?.();
-      ev.stopImmediatePropagation?.();
-      if (!ev.repeat) choose(raisedId, cancel.id, 'keyboard');
-      return;
-    }
+    // Escape is never captured here: ui/input.js owns it for Pause and overlay close, even while a
+    // decision with a cancel choice is live. The gamepad Back verb (gamepadCapture) still cancels.
     const route = routeDigit(
       visibleEntries().map((e) => ({ id: e.spec.id, deadlineAt: e.spec.deadlineAt, ttlAt: e.spec.ttlAt, seq: e.seq, choices: e.spec.choices })),
       raisedId, ev.code || ev.key, currentFullSlots,

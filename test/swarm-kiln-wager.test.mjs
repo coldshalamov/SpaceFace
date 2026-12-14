@@ -74,6 +74,9 @@ test('damage before acceptance still counts, and an explicit pass incurs no pena
   assert.equal(round.state.run.telemetry.kilnWager.status, 'lost');
   const pass = play(t);
   pass.document.dispatch('keydown', { key: 'Escape' });
+  assert.equal(pass.deck.hasDecision('swarm:kiln'), true, 'Escape no longer passes the wager; ui/input.js opens Pause');
+  assert.equal(pass.deck.size, 1);
+  assert.equal(pass.deck.choose('swarm:kiln', 'pass', 'keyboard'), true, 'the explicit Pass choice still answers');
   assert.equal(pass.deck.size, 0);
   pass.clear();
   assert.equal(pass.state.run.telemetry.kilnWager, undefined);

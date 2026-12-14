@@ -224,9 +224,15 @@ test('ordinary objectives are unchanged: no episode taken, no episode goal', () 
   });
   assert.deepEqual(episodeRingMarkers({ state }), []);
   assert.equal(episodeObjectiveSource(state), null, 'an ordinary contract never gains an episode goal');
-  // The ordinary GOAL line itself is untouched.
-  const line = objectiveMarkerLine(state, ordinary.title, { distanceText: '2.1 km', etaText: 'ETA 03:30' });
-  assert.match(line, /^GOAL · ICE VOLATILES FOR CERES REFI · 2\.1 km · ETA 03:30$/, 'the 28-char truncated ordinary label, as before');
+  // TIDY-3: the ordinary GOAL strip names the next step (the cross-sector gate here), never the
+  // mission card's title; a closing ETA still rides after the distance.
+  const line = objectiveMarkerLine(state, ordinary.title, { distanceText: '2.1 km', etaText: 'ETA 03:30', etaS: 210 });
+  assert.equal(line, 'GOAL · GATE → CERES BELT · 2.1 km · ETA 03:30',
+    'the strip shows the next step (gate), distance and closing ETA instead of repeating the mission title');
+  assert.doesNotMatch(line, /ICE VOLATILES/, 'the strip never repeats the mission title');
+  const noEta = objectiveMarkerLine(state, ordinary.title, { distanceText: '2.1 km', etaText: 'ETA —', etaS: null });
+  assert.equal(noEta, 'GOAL · GATE → CERES BELT · 2.1 km',
+    'an unknown ETA is hidden entirely — no placeholder dash in the goal strip');
 });
 
 test('the chart ribbon model carries the live marker (galaxyMap draw-site producer)', () => {
