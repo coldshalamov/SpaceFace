@@ -166,7 +166,8 @@ export function buildShieldBellVisual(entity) {
   // The surface sheets: one instanced draw, every slot dark until a contact lights it.
   const group = new THREE.Group();
   group.name = 'hazard-bell-fx';
-  const sheetMat = s.sheetFor();
+  // Only instance colours and matrices vary between bells.
+  const sheetMat = s.sheetMat ??= s.sheetFor();
   const sheets = new THREE.InstancedMesh(s.sheet, sheetMat, SHEET_POOL);
   sheets.name = 'bell-sheets';
   sheets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -209,7 +210,6 @@ export function buildShieldBellVisual(entity) {
   root.userData.hazardTotem = 'shield_bell';
   root.userData.generatedVisualProducer = 'visual-factory-procedural';
   root.userData.disposeOwned = () => {
-    sheetMat.dispose();
     coreMat.dispose();
     sheets.dispose();
     if (stencil) { stencil.geometry.dispose(); stencil.material.dispose(); stencilTexture.dispose(); }
@@ -218,7 +218,7 @@ export function buildShieldBellVisual(entity) {
   canonicalizeObjectSurfaceProgramKeys(root);
   roots.set(entity.id, { root, coreMat, surfaceId: `bell_${entity.id}`, detachedAt: 0,
     fx: { group, sheets, ages, stencil, stencilTexture, comboUntil: -Infinity,
-      next: 0, reach: SHIELD_BELL.dormant.reachWu, up: 1 } });
+      next: 0, pending: 0, reach: SHIELD_BELL.dormant.reachWu, up: 1 } });
   return root;
 }
 
@@ -236,6 +236,7 @@ function bind(bus) {
       if (!rec) return;
       const fx = rec.fx;
       fx.comboUntil = clock + 1.65;
+      fx.pending = SHEET_POOL;
       if (fx.stencil) {
         const canvas = fx.stencil.userData.canvas;
         const context = canvas.getContext('2d');
@@ -263,6 +264,7 @@ function bind(bus) {
       if (!rec || !(p.nx * p.nx + p.nz * p.nz > 0.5)) return;
       const fx = rec.fx;
       const i = fx.next;
+      fx.pending = Math.max(fx.pending, i + 1);
       fx.next = (i + 1) % SHEET_POOL;
       fx.ages[i] = clock;   // born on the frame's clock; it eases away from the next frame on
       // On the surface at the contact, at hull height; its face is turned back along the shot and
@@ -288,6 +290,7 @@ function bind(bus) {
 function reset() {
   for (const rec of roots.values()) {
     rec.fx.ages.fill(Infinity);
+    rec.fx.pending = rec.fx.next = rec.fx.sheets.count = 0;
     rec.fx.reach = SHIELD_BELL.dormant.reachWu;
     rec.fx.up = 1;
     rec.fx.comboUntil = -Infinity;
@@ -295,19 +298,23 @@ function reset() {
 }
 
 function writeSlots(fx, now, reduced) {
-  let dirty = false;
-  for (let i = 0; i < SHEET_POOL; i++) {
+  // Keep the draw range empty between contacts. Start each burst at
+  // slot zero so a lone hit doesn't submit the other 23 patches.
+  let count = 0;
+  for (let i = 0; i < fx.pending; i++) {
     const age = now - fx.ages[i];
-    if (!(age >= 0)) continue;
+    if (fx.ages[i] === Infinity) continue;
     const t = age / SHEET_LIFE_S;
     if (t >= 1) fx.ages[i] = Infinity;
+    else count = i + 1;
     // White-hot at the stop, easing away: the instance colour is only the fade (the material holds the hue).
-    const k = t >= 1 ? 0 : (1 - t) * (1 - t) * (reduced ? 0.45 : 1);
+    const k = t < 0 || t >= 1 ? 0 : (1 - t) * (1 - t) * (reduced ? 0.45 : 1);
     tint.setScalar(k);
     fx.sheets.setColorAt(i, tint);
-    dirty = true;
   }
-  if (dirty) fx.sheets.instanceColor.needsUpdate = true;
+  fx.sheets.count = fx.pending = count;
+  if (count) fx.sheets.instanceColor.needsUpdate = true;
+  else fx.next = 0;
 }
 
 /** Once per drawn frame. Cheap when no bell exists. */

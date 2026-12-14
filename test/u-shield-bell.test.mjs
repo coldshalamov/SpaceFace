@@ -319,9 +319,11 @@ test('the stopped shot reads as a sheet on the bubble, from the receipt the sim 
     return n;
   };
   assert.equal(lit(), 0, 'nothing is lit before a shot lands');
+  assert.equal(sheets.count, 0, 'an idle bell submits no contact patches');
   bus.emit('shieldPylon:contact', { ...receipt.p });
   run(0.08);
   assert.equal(lit(), 1, 'the stopped shot lit one sheet');
+  assert.equal(sheets.count, 1, 'only that patch is submitted');
   // The sheet lies ON the bubble's surface at the contact, facing back along the shot.
   const matrix = new THREE.Matrix4(); const at = new THREE.Vector3(); const quat = new THREE.Quaternion(); const scale = new THREE.Vector3();
   let slot = -1; const color = new THREE.Color();
@@ -337,6 +339,7 @@ test('the stopped shot reads as a sheet on the bubble, from the receipt the sim 
   // (The sheet's facing is judged on the still: .devshots/world-stills/totem-bell-lagrange.png.)
   run(1);
   assert.equal(lit(), 0, 'and it fades');
+  assert.equal(sheets.count, 0, 'expired patches leave the draw range');
 });
 
 
