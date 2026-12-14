@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
 import { ensureHitchRecorder } from '../src/core/hitchRecorder.js';
@@ -180,15 +182,33 @@ test('colour submission, including a refused draw, drives both the player ring a
   draw(0);
   batch.dispose();
   draw(120);
-  // A newly spawned ship can legitimately begin its life on screen.
-  stampOccupantGeneration(state, {});
+  // A worker can publish a new body without mirroring the allocator cursor.
+  const world = owner._presentationWorld = createPresentationWorld();
+  world.allocateEntity(body);
+  const worker = { nextOccupantGeneration: body.occupantGeneration + 1 };
   draw(120);
   body.id = 5;
-  stampOccupantGeneration(state, body);
+  stampOccupantGeneration(worker, body);
+  world.allocateEntity(body);
   draw(1);
   body.id = 6;
   body.type = 'fx';
   draw(1);
+  const crowd = createCrowdDraw(owner.scene);
+  const mate = root.clone();
+  owner.scene.add(mate);
+  body.type = 'wreck';
+  body.id = 7;
+  draw(120);
+  draw(80);
+  root.position.x = 0;
+  crowd.sync([root, mate]);
+  assert.equal(leaf.visible, false);
+  list.opaque[0].object = owner.scene.children.find(child => child.isInstancedMesh && child.count);
+  present.capture(crowd);
+  crowd.end();
+  present();
+  crowd.dispose();
   const { drawMisses } = ring.ringReport().proof;
   assert.equal(drawMisses.lateFirstDraw, 1);
   assert.equal(drawMisses.disappeared, 1);

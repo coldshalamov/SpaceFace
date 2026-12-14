@@ -452,7 +452,7 @@ function WebGLAttributes( gl, info ) {
 	// A residency pass brings a group of primitives in together. Keep their
 	// vertex and index data in separate, aligned stores (WebGL forbids mixing
 	// those targets). Dynamic and externally owned attributes stay independent.
-	function uploadPages( geometries ) {
+	function uploadPages( geometries, instances ) {
 
 		const vertices = new Set(), indices = new Set();
 		function collect( attribute, set ) {
@@ -473,9 +473,25 @@ function WebGLAttributes( gl, info ) {
 		uploadPage( vertices, gl.ARRAY_BUFFER );
 		uploadPage( indices, gl.ELEMENT_ARRAY_BUFFER );
 
+		// Frequently updated instance lanes get their own dynamic page. Their
+		// partial writes use the same byte offsets as the static attribute path.
+		if ( instances.length ) {
+
+			const lanes = new Set();
+			for ( const { object } of instances ) {
+
+				if ( ! object.isInstancedMesh || ! object.instanceMatrix?.count ) continue;
+				if ( ! buffers.has( object.instanceMatrix ) ) lanes.add( object.instanceMatrix );
+				if ( object.instanceColor && ! buffers.has( object.instanceColor ) ) lanes.add( object.instanceColor );
+
+			}
+			uploadPage( lanes, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW );
+
+		}
+
 	}
 
-	function uploadPage( entries, target ) {
+	function uploadPage( entries, target, usage = gl.STATIC_DRAW ) {
 
 		if ( entries.size < 2 ) return;
 		let bytes = 0;
@@ -492,7 +508,7 @@ function WebGLAttributes( gl, info ) {
 
 		const page = { buffer: gl.createBuffer(), refs: entries.size };
 		gl.bindBuffer( target, page.buffer );
-		gl.bufferData( target, data, gl.STATIC_DRAW );
+		gl.bufferData( target, data, usage );
 		info.spacefaceSubmission( 'bufferUploads' );
 		offset = 0;
 		for ( const entry of entries ) {
@@ -772,7 +788,7 @@ var aomap_fragment = "#ifdef USE_AOMAP\n\tfloat ambientOcclusion = ( texture2D( 
 
 var aomap_pars_fragment = "#ifdef USE_AOMAP\n\tuniform sampler2D aoMap;\n\tuniform float aoMapIntensity;\n#endif";
 
-var batching_pars_vertex = "#ifdef USE_BATCHING\n\t#if ! defined( GL_ANGLE_multi_draw )\n\t#define gl_DrawID _gl_DrawID\n\tuniform int _gl_DrawID;\n\t#endif\n\tuniform highp sampler2D batchingTexture;\n\tuniform highp mat4 sfBatchPose[gl_MaxVertexUniformVectors >= 512 ? 64 : 16];\n\tuniform bool sfBatchInline;\n\tuniform highp usampler2D batchingIdTexture;\n\tmat4 getBatchingMatrix( const in float i ) {\n\t\tif ( sfBatchInline ) return sfBatchPose[int(i)];\n\t\tint size = textureSize( batchingTexture, 0 ).x;\n\t\tint j = int( i ) * 4;\n\t\tint x = j % size;\n\t\tint y = j / size;\n\t\tvec4 v1 = texelFetch( batchingTexture, ivec2( x, y ), 0 );\n\t\tvec4 v2 = texelFetch( batchingTexture, ivec2( x + 1, y ), 0 );\n\t\tvec4 v3 = texelFetch( batchingTexture, ivec2( x + 2, y ), 0 );\n\t\tvec4 v4 = texelFetch( batchingTexture, ivec2( x + 3, y ), 0 );\n\t\treturn mat4( v1, v2, v3, v4 );\n\t}\n\tfloat getIndirectIndex( const in int i ) {\n\t\tint size = textureSize( batchingIdTexture, 0 ).x;\n\t\tint x = i % size;\n\t\tint y = i / size;\n\t\treturn float( texelFetch( batchingIdTexture, ivec2( x, y ), 0 ).r );\n\t}\n#endif\n#ifdef USE_BATCHING_COLOR\n\tuniform sampler2D batchingColorTexture;\n\tvec4 getBatchingColor( const in float i ) {\n\t\tint size = textureSize( batchingColorTexture, 0 ).x;\n\t\tint j = int( i );\n\t\tint x = j % size;\n\t\tint y = j / size;\n\t\treturn texelFetch( batchingColorTexture, ivec2( x, y ), 0 );\n\t}\n#endif";
+var batching_pars_vertex = "#ifdef USE_BATCHING\n\t#if ! defined( GL_ANGLE_multi_draw )\n\t#define gl_DrawID _gl_DrawID\n\tuniform int _gl_DrawID;\n\t#endif\n\tuniform highp sampler2D batchingTexture;\n\tuniform highp mat4 sfBatchPose[gl_MaxVertexUniformVectors >= 512 ? 64 : 16];\n\tuniform bool sfBatchInline;\n\tuniform highp uint sfBatchIds[gl_MaxVertexUniformVectors >= 512 ? 64 : 16];\n\tuniform highp usampler2D batchingIdTexture;\n\tmat4 getBatchingMatrix( const in float i ) {\n\t\tif ( sfBatchInline ) return sfBatchPose[int(i)];\n\t\tint size = textureSize( batchingTexture, 0 ).x;\n\t\tint j = int( i ) * 4;\n\t\tint x = j % size;\n\t\tint y = j / size;\n\t\tvec4 v1 = texelFetch( batchingTexture, ivec2( x, y ), 0 );\n\t\tvec4 v2 = texelFetch( batchingTexture, ivec2( x + 1, y ), 0 );\n\t\tvec4 v3 = texelFetch( batchingTexture, ivec2( x + 2, y ), 0 );\n\t\tvec4 v4 = texelFetch( batchingTexture, ivec2( x + 3, y ), 0 );\n\t\treturn mat4( v1, v2, v3, v4 );\n\t}\n\tfloat getIndirectIndex( const in int i ) {\n\t\tif ( sfBatchInline ) return float( sfBatchIds[i] );\n\t\tint size = textureSize( batchingIdTexture, 0 ).x;\n\t\tint x = i % size;\n\t\tint y = i / size;\n\t\treturn float( texelFetch( batchingIdTexture, ivec2( x, y ), 0 ).r );\n\t}\n#endif\n#ifdef USE_BATCHING_COLOR\n\tuniform sampler2D batchingColorTexture;\n\tvec4 getBatchingColor( const in float i ) {\n\t\tint size = textureSize( batchingColorTexture, 0 ).x;\n\t\tint j = int( i );\n\t\tint x = j % size;\n\t\tint y = j / size;\n\t\treturn texelFetch( batchingColorTexture, ivec2( x, y ), 0 );\n\t}\n#endif";
 
 var batching_vertex = "#ifdef USE_BATCHING\n\tmat4 batchingMatrix = getBatchingMatrix( getIndirectIndex( gl_DrawID ) );\n#endif";
 
@@ -5187,7 +5203,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 		// Never bind a new index into a live draw's vertex array.
 		bindingStates.reset();
-		attributes.uploadPages( buffers );
+		attributes.uploadPages( buffers, work );
 
 		for ( const geometry of buffers ) {
 
@@ -5572,6 +5588,9 @@ function WebGLOutput( type, width, height, depth, stencil ) {
 
 
 const emptyTexture = /*@__PURE__*/ new Texture();
+// The inactive unsigned sampler still requires a complete integer binding.
+const emptyBatchIds = new DataTexture( new Uint32Array( 1 ), 1, 1, RedIntegerFormat, UnsignedIntType );
+emptyBatchIds.needsUpdate = true;
 
 const emptyShadowTexture = /*@__PURE__*/ new DepthTexture( 1, 1 );
 
@@ -20689,14 +20708,33 @@ class WebGLRenderer {
 				// Per-frame small rigid transforms already live in a packed mat4
 				// array. Let the linked shader's uniform capacity choose the carrier.
 				// Large cohorts still use the full-size matrix texture.
-				const poses = object._matricesTexture.image.data;
-				const inline = poses.length <= ( p_uniforms.map.sfBatchPose?.size || 0 ) * 16;
+				const poses = object._matricesTexture, ids = object._indirectTexture;
+				const inline = poses?.image?.data?.length <= ( p_uniforms.map.sfBatchPose?.size || 0 ) * 16
+					&& ids?.image?.data?.length <= ( p_uniforms.map.sfBatchIds?.size || 0 );
 				p_uniforms.setValue( _gl, 'sfBatchInline', inline );
-				if ( inline ) p_uniforms.setValue( _gl, 'sfBatchPose', poses );
-				p_uniforms.setValue( _gl, 'batchingTexture', inline ? null : object._matricesTexture, textures );
+				if ( inline ) {
 
-				p_uniforms.setOptional( _gl, object, 'batchingIdTexture' );
-				p_uniforms.setValue( _gl, 'batchingIdTexture', object._indirectTexture, textures );
+					// Keep the last binding on the actual linked program. No object
+					// references are pinned across a disposal or context restore.
+					if ( p_uniforms.sfPoseId !== poses.id || p_uniforms.sfPoseVersion !== poses.version ) {
+
+						p_uniforms.setValue( _gl, 'sfBatchPose', poses.image.data );
+						p_uniforms.sfPoseId = poses.id;
+						p_uniforms.sfPoseVersion = poses.version;
+
+					}
+					if ( p_uniforms.sfIdsId !== ids.id || p_uniforms.sfIdsVersion !== ids.version ) {
+
+						p_uniforms.setValue( _gl, 'sfBatchIds', ids.image.data );
+						p_uniforms.sfIdsId = ids.id;
+						p_uniforms.sfIdsVersion = ids.version;
+
+					}
+
+				}
+
+				p_uniforms.setValue( _gl, 'batchingTexture', inline ? null : poses, textures );
+				p_uniforms.setValue( _gl, 'batchingIdTexture', inline ? emptyBatchIds : ids, textures );
 
 				p_uniforms.setValue( _gl, 'sfBatchTint', object._colorsTexture !== null );
 				p_uniforms.setOptional( _gl, object, 'batchingColorTexture' );

@@ -30755,8 +30755,13 @@ export const render = {
       crowd.end();
       stormWarn('render:crowd', '[render] retaining source draws after crowd submission failure', error);
     }
-    try { return this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard); }
-    finally { crowd.end(); }
+    try {
+      const result = this._renderGraph.render(scene, camera, frame, graphTimers, gpuOrigin, guard);
+      // end() retires the temporary instance counts and returns direct
+      // leaves. Capture membership now, count only on successful present.
+      this._noteFlightPicture?.capture(crowd);
+      return result;
+    } finally { crowd.end(); }
   },
 
   _disarmDrawHistogram() {

@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
+import { createDrawMisses, createFlightVisibility } from '../src/render/flightVisibility.js';
 import { createSimulation } from '../src/core/sim.js';
 import { asteroidInstanceMembership, createAsteroidInstancePool, disposeAsteroidInstancePool,
   syncAsteroidInstancePool } from '../src/render/instanceLayer/instanceLayer.js';
@@ -454,6 +455,21 @@ test('dormant metallic rock reaches its bucket before the next poll when the liv
     syncAsteroidInstancePool(pool, { camera });
     assert.equal(asteroidInstanceMembership(pool, onGlass.id).submitted, true);
     assert.equal(state.entities.has(onGlass.id), false, 'presentation never materializes authority bodies');
+    // The pool is the only representation before sim promotion. Centre the
+    // camera and then lose the colour draw while the field row stays live.
+    camera.position.x = 259;
+    camera.updateMatrixWorld();
+    const { bucket } = pool.byEntity.get(onGlass.id);
+    const list = { opaque: [{ object: bucket.mesh }], transmissive: [], transparent: [] };
+    Object.assign(owner, { cam: { obj: camera }, _entityFrame: { records: [] },
+      renderer: { renderLists: { get: () => list } }, viewport: { width: 1920, height: 1080 } });
+    owner._frameMembrane.origin = origin;
+    const counts = createDrawMisses();
+    const present = createFlightVisibility(owner, counts);
+    present();
+    list.opaque.length = 0;
+    present();
+    assert.equal(counts.disappeared, 1, 'a drawn dormant rock is part of the flight picture');
   } finally {
     disposeAsteroidInstancePool(pool);
     geometry.dispose(); material.dispose(); sim.dispose();

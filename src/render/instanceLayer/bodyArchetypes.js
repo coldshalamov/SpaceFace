@@ -388,6 +388,9 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
   }
 
   return { bind, release, sync, end, warm, buckets, stats,
+    visitSubmitted(visit) {
+      for (const row of hidden) visit(row.actor.root, row.range.mesh);
+    },
     shares(leaf) { return byLeaf.get(leaf)?.range?.refs > 1; },
     contextLost() {
       end();

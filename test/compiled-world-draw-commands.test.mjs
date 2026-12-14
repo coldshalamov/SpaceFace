@@ -177,6 +177,40 @@ test('after the first observation, only the unlinked variant misses the draw, in
   renderer.dispose();
 });
 
+test('a compact batch sends its real draw ids and matrices once per changed binding', () => {
+  const { canvas, context } = createContext();
+  const inputs = [
+    { name: 'sfBatchIds[0]', type: 0x1405, size: 16 },
+    { name: 'sfBatchPose[0]', type: 0x8b5c, size: 16 },
+  ];
+  const get = context.getProgramParameter;
+  context.getProgramParameter = (program, key) => key === context.ACTIVE_UNIFORMS ? inputs.length : get(program, key);
+  context.getActiveUniform = (program, i) => inputs[i];
+  const poses = [], ids = [];
+  context.uniform1uiv = (_, v) => ids.push(v.slice());
+  context.uniformMatrix4fv = (_, transpose, v) => poses.push(v.slice());
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const scene = new THREE.Scene();
+  const batch = new THREE.BatchedMesh(2, 4, 6, new THREE.MeshBasicMaterial());
+  batch.frustumCulled = batch.perObjectFrustumCulled = batch.sortObjects = false;
+  const id = batch.addGeometry(new THREE.PlaneGeometry());
+  batch.setVisibleAt(batch.addInstance(id), false);
+  const shown = batch.addInstance(id);
+  scene.add(batch);
+  renderer.render(scene, camera);
+  renderer.render(scene, camera);
+  batch.setMatrixAt(shown, new THREE.Matrix4().makeTranslation(7, 0, 0));
+  renderer.render(scene, camera);
+  assert.equal(ids.length, 1);
+  assert.equal(ids[0][0], shown);
+  assert.equal(poses.length, 2);
+  assert.equal(poses[1][16 * shown + 12], 7);
+  batch.dispose();
+  renderer.dispose();
+});
+
 test('a geometry admission uploads two shared stores and preserves each draw and edit offset', () => {
   const { canvas, context, draws } = createContext();
   context.STATIC_DRAW = THREE.StaticDrawUsage;
@@ -209,6 +243,17 @@ test('a geometry admission uploads two shared stores and preserves each draw and
   assert.equal(draws.at(-1)[3], 12);
   b.dispose();
   assert.equal(releases.length, 2);
+  const left = new THREE.InstancedMesh(new THREE.PlaneGeometry(), material, 1);
+  const right = new THREE.InstancedMesh(left.geometry, material, 1);
+  renderer.initGeometryBuffers([], [{ object: left }, { object: right }]);
+  assert.deepEqual(uploads.at(-1), [context.ARRAY_BUFFER, 128]);
+  left.dispose();
+  assert.equal(releases.length, 2);
+  right.instanceMatrix.needsUpdate = true;
+  renderer.initGeometryBuffers([], [{ object: right }]);
+  assert.deepEqual(updates.at(-1), [context.ARRAY_BUFFER, 64]);
+  right.dispose();
+  assert.equal(releases.length, 3);
   renderer.dispose();
 });
 

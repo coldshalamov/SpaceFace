@@ -190,6 +190,7 @@ export function createPresentationWorld(options = {}) {
     slotGenerations: new Uint32Array(0),
     sourceGenerations: new Uint32Array(0),
     spawnSequences: new Float64Array(0),
+    nextOccupantGeneration: 1,
     occupantGenerations: new Float64Array(0),
     revisions: new Uint32Array(0),
     visualRevisions: new Uint32Array(0),
@@ -704,6 +705,9 @@ export function createPresentationWorld(options = {}) {
     world.sourceGenerations[slot] = sourceGeneration(record);
     world.spawnSequences[slot] = record.sequence || 0;
     world.occupantGenerations[slot] = entity?.occupantGeneration || 0;
+    // Worker snapshots mirror the token on the entity but do not carry the
+    // allocator cursor. Advance it on publication, independently of mesh builds.
+    world.nextOccupantGeneration = Math.max(world.nextOccupantGeneration, world.occupantGenerations[slot] + 1);
     world.revisions[slot] = sourceRevision(record);
     world.visualRevisions[slot] = Number.isSafeInteger(record && record.visualRevision)
       ? record.visualRevision >>> 0
@@ -1079,6 +1083,7 @@ export function createPresentationWorld(options = {}) {
   function clear() {
     ensureAlive();
     maxRadius = 0;
+    world.nextOccupantGeneration = 1;
     while (activeCount > 0) retireSlot(world.activeSlots[activeCount - 1]);
     gridColumns.clear();
     specialCount = 0;
