@@ -1,7 +1,6 @@
 import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import { weaponDrawKey, isWeaponDrawKey } from '../data/vfxProfiles.js';
-import { coastAlpha } from '../core/math.js';
 import { projectileStore as store } from '../core/projectileFlight.js';
 
 export const PROJECTILE_DRAW_SCOPE = 1;
@@ -92,19 +91,12 @@ export function createProjectileDrawWriter() {
   };
 }
 
-// Each bolt keeps a short flight record so it can be drawn at whatever sim moment the picture is
-// on. The snapshot fence draws ships 33-100 ms behind the newest commit (and the player's ship at
-// the stream's estimated now), so a view that only knew its two newest samples could not follow
-// either clock: it pinned bolts to a stale sample and hopped them once per packet.
+// Keep the committed path across coalesced deliveries and late hit receipts.
+// The snapshot fence supplies one moment for both ships and projectiles.
 const TRACK_SAMPLES = 32;
 const SAMPLE = 8; // t, x, y, z, vx, vy, vz, snap
 const CLOCK_SAMPLES = 32;
 const TICK_S = 1 / 60;
-// A live bolt flies straight, so drawing it a little past its newest sample is exact until the
-// next packet says otherwise. On the fence's clocks the coast is bounded like the fence's own
-// extrapolation window and eased the same way, so a silent stream glides bolts to rest beside
-// the ships instead of flinging them across the arena. On the view's own clock it is one step.
-const COAST_MAX_S = 1;
 // A bolt that has left the newest commit flies on to its last tick, but never further than this.
 const ENDED_COAST_MAX_S = 0.25;
 // A bolt first seen mid-flight (first packet of a run, or a coalesced birth) is drawn back along
@@ -118,7 +110,7 @@ function createTrack() {
     projectedAt: NaN, hitX: NaN, hitZ: NaN,
     samples: new Float64Array(TRACK_SAMPLES * SAMPLE),
     start: 0, count: 0,
-    generation: 0, ownerId: 0, fromTick: 0, firstTimeS: 0, lastTick: 0, lastTimeS: 0, endTick: -1, impactTick: -1,
+    generation: 0, fromTick: 0, firstTimeS: 0, lastTick: 0, lastTimeS: 0, endTick: -1, impactTick: -1,
     originX: 0, originY: 0, originZ: 0, seen: 0,
   };
 }
@@ -141,10 +133,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
   let receivedTick = 0;
   let applied = 0;
   let presented = false;
-  let othersTimeS = NaN;
-  let leadTimeS = NaN;
-  let leadOwnerId = null;
-  let easedCoast = false;
+  let presentedTimeS = NaN;
   let projectionDirty = false;
 
   function clear() {
@@ -156,7 +145,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     receivedSequence = 0;
     receivedTick = 0;
     presented = false;
-    othersTimeS = leadTimeS = NaN;
+    presentedTimeS = NaN;
     projectionDirty = false;
   }
 
@@ -282,13 +271,18 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       const snap = sameLife && (rows[at + ROW.FLAGS] !== 0 || receivedTick >= tick);
       if (snap) track.projectedAt = NaN;
       const span = rows[at + SEGMENT_TICKS];
-      if (span > 0 && span <= 1 && !snap) {
+      // Interpolate surviving rounds across the same publications as the
+      // hulls. Only a birth or a mid-step bank needs a segment inside them.
+      if (span > 0 && span <= 1 && !snap && (!sameLife || span < 1)) {
         const startTime = time - tickDuration * span;
         if (!sameLife || startTime > track.lastTimeS + 1e-8) {
           pushSample(track, startTime, rows, at, false, true);
-          if (!sameLife && span < 1) {
+          if (!sameLife && (span < 1 || track.fromTick === tick)) {
+            // Weapons spawn before physics. The first publication already
+            // includes a step of travel. Its previous position is the socket.
             track.originX = rows[at + PREV_X];
             track.originZ = rows[at + PREV_Z];
+            if (span === 1 && tickDuration > 0) track.fromTick = tick - 1;
           }
         }
       }
@@ -296,14 +290,13 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       track.lastTick = tick;
       track.lastTimeS = time;
       track.seen = applied;
-      track.ownerId = rows[at + ROW.OWNER_ID];
       const { entity } = track;
       entity.id = id;
       entity.occupantGeneration = generation;
       entity.worldEpoch = frame.worldEpoch ?? frame.epoch;
       entity.radius = rows[at + ROW.RADIUS];
       entity.team = rows[at + ROW.TEAM];
-      entity.ownerId = track.ownerId;
+      entity.ownerId = rows[at + ROW.OWNER_ID];
       entity.weaponDrawKey = key;
       entity.foldCount = rows[at + FOLD_COUNT] | 0;
     }
@@ -315,7 +308,7 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     receivedEpoch = frame.epoch;
     receivedSequence = frame.sequence;
     receivedTick = tick;
-    if (!presented) othersTimeS = leadTimeS = time;
+    if (!presented) presentedTimeS = time;
     project();
     return true;
   }
@@ -362,13 +355,9 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     let dt = 0;
     let to = -1;
     if (timeS >= samples[newest]) {
-      // An ended bolt flies the real interval up to its last tick. A live bolt past the newest
-      // commit coasts; on the fence's clocks it uses the fence's own easing, so it stays with the
-      // ship coasting beside it.
-      dt = timeS - samples[newest];
-      if (track.endTick >= 0) dt = Math.min(dt, ENDED_COAST_MAX_S);
-      else if (easedCoast) dt = coastAlpha(Math.min(dt, COAST_MAX_S), 1) - 1;
-      else dt = Math.min(dt, TICK_S);
+      // A live bolt stops at the newest publication, just like a hull.
+      // A disappearance bounds the final segment when no contact was sent.
+      if (track.endTick >= 0) dt = Math.min(timeS - samples[newest], ENDED_COAST_MAX_S);
     } else {
       from = -1;
       for (let index = track.count - 2; index >= 0; index--) {
@@ -392,6 +381,15 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       pos.x = track.hitX;
       pos.z = track.hitZ;
       pos.y = samples[from + 2];
+    } else if (from === newest && track.impactTick > track.lastTick
+        && Number.isFinite(track.hitX) && Number.isFinite(track.hitZ)) {
+      // The sweep stopped partway through this step. Extrapolating at
+      // launch speed would cross the hull and snap back to the impact.
+      const span = timeAtTick(track.impactTick) - samples[from];
+      const k = span <= 0 ? 1 : Math.min(1, (timeS - samples[from]) / span);
+      pos.x = samples[from + 1] + (track.hitX - samples[from + 1]) * k;
+      pos.z = samples[from + 3] + (track.hitZ - samples[from + 3]) * k;
+      pos.y = samples[from + 2];
     } else if (to >= 0) {
       const k = (timeS - samples[from]) / (samples[to] - samples[from]);
       pos.x = samples[from + 1] + (samples[to + 1] - samples[from + 1]) * k;
@@ -414,16 +412,13 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
   }
 
   function project() {
-    const othersTick = tickAt(othersTimeS);
-    const leadTick = tickAt(leadTimeS);
+    const timeS = presentedTimeS;
+    const tick = tickAt(timeS);
     let count = 0;
     // values(), not entries(): this runs every presented frame over every live bolt, and a
     // destructured [id, track] pair is a fresh array per bolt per frame. A track's entity.id is
     // its key (apply writes both together).
     for (const track of tracks.values()) {
-      const lead = leadOwnerId != null && track.ownerId === leadOwnerId;
-      const tick = lead ? leadTick : othersTick;
-      const timeS = lead ? leadTimeS : othersTimeS;
       const entity = track.entity;
       // Use the existing card for the contact interval only. A timeout or an
       // outcome without a position cannot supply a terminal segment.
@@ -443,8 +438,10 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
       }
       place(track, timeS);
       if (!swept && timeS !== track.projectedAt) {
-        entity.sweepFrom.x = entity.pos.x;
-        entity.sweepFrom.z = entity.pos.z;
+        const launch = !Number.isFinite(track.projectedAt) && track.firstTimeS === track.lastTimeS
+          && timeS <= track.firstTimeS && track.fromTick === track.lastTick - 1;
+        entity.sweepFrom.x = launch ? track.originX : entity.pos.x;
+        entity.sweepFrom.z = launch ? track.originZ : entity.pos.z;
       }
       track.projectedAt = timeS;
       entities[count++] = entity;
@@ -453,34 +450,20 @@ export function createProjectileDrawView({ scope = PROJECTILE_DRAW_SCOPE, isActo
     projectionDirty = false;
   }
 
-  /**
-   * Draw every bolt at a presented sim moment. Bolts owned by `leadOwner` (the player) use
-   * `leadS`, the moment the player's own ship is drawn at; every other bolt uses `timeS`.
-   * `fenceCoast` is set when those moments are the snapshot fence's.
-   */
-  function presentAt(timeS, leadS = timeS, leadOwner = null, fenceCoast = false) {
+  function presentAt(timeS) {
     if (!Number.isFinite(timeS)) return;
-    const lead = Number.isFinite(leadS) ? leadS : timeS;
-    const ease = fenceCoast === true;
-    // apply() already projects new history at the held draw clocks. A presentation
-    // on that same clock can reuse the result until a late impact changes the track.
-    if (presented && !projectionDirty && timeS === othersTimeS && lead === leadTimeS
-        && leadOwner === leadOwnerId && ease === easedCoast) return;
+    if (presented && !projectionDirty && timeS === presentedTimeS) return;
     presented = true;
-    easedCoast = ease;
-    othersTimeS = timeS;
-    leadTimeS = lead;
-    leadOwnerId = leadOwner;
+    presentedTimeS = timeS;
     project();
   }
 
   /** Two-sample form kept for callers that blend the newest commit pair. */
-  function presentSample(alpha, coastSeconds) {
+  function presentSample(alpha) {
     if (!clockCount) return;
     const newest = clockTimes[clockAt(clockCount - 1)];
     const previous = clockCount > 1 ? clockTimes[clockAt(clockCount - 2)] : newest;
-    const coast = Math.max(0, Math.min(TICK_S, Number.isFinite(coastSeconds) ? coastSeconds : 0));
-    presentAt(previous + (newest - previous) * alpha + coast);
+    presentAt(previous + (newest - previous) * Math.max(0, Math.min(1, alpha)));
   }
 
   return {

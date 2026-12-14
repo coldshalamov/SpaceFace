@@ -4124,12 +4124,6 @@ export const vfx = {
       scene: this._scene,
       helpers: this.helpers,
       toLocalXZ: this._weaponPresenterLocalizer,
-      coastBolt: (tail, life) => {
-        if (!this._leanEffects) return;
-        const carry = this._isReduced() ? .08 : .28;
-        this._spawnLeanStreak(tail.x, .32, tail.z, life, tail.width, tail.length, .72, tail.color,
-          tail.vx * carry, tail.vz * carry, tail.vx, tail.vz, .65);
-      },
     });
     const graph = this.state && this.state.render && this.state.render.renderGraph;
     if (graph) this._weaponPresenter.attachGraph(graph);

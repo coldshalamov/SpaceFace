@@ -1,4 +1,5 @@
 import { solveLeadAngle } from '../combat/leadAngle.js';
+import { solveMountLead } from '../combat/aimAssist.js';
 import {
   entityIndexLane, entityIndexObject, entityIndexReady, entityIndexVersion,
 } from '../core/entityIndexRead.js';
@@ -428,6 +429,19 @@ function arcadeGunTarget(e, target, state) {
   return !!(e && target && target.alive !== false && target.pos && e.id === state.playerId
     && state.input?.autoFire && state.input.autoAim?.targetId === target.id
     && isHostileToPlayer(target, e.team, state));
+}
+
+// Only a live pointer supplies a distance. A stick, a replay bearing or the
+// default (0, 0) in an untouched input record must remain a direction.
+function freeAimPoint(input) {
+  const point = input?.aimWorld;
+  return input?.aimIntentActive && !input.aimFromStick && !input.autoFire
+    && Number.isFinite(point?.x) && Number.isFinite(point.z) ? point : null;
+}
+
+function bearingFrom(origin, point, fallback) {
+  const dx = point.x - origin.x, dz = point.z - origin.z;
+  return dx || dz ? Math.atan2(dz, dx) : fallback;
 }
 
 
@@ -1765,16 +1779,14 @@ export const weapons = {
     const arcadeAim = arcadeGunTarget(e, arcadeTarget, state);
     const pilotAim = e.id === state.playerId && state.settings?.gameplay?.controlScheme !== 'classic';  // R17: mouse-aimed fire in Standard and Pilot
     let solutionBlocked = false;
-    if (!fireGate && forceTarget && forceTarget.pos) {
-      // Hitscan has no travel time. A mixed battery may have computed the ship-level aim angle for
-      // a slow projectile; carrying that lead into a beam knowingly fires ahead of the target.
-      beamAim = Math.atan2(forceTarget.pos.z - e.pos.z, forceTarget.pos.x - e.pos.x);
-    } else if (fireGate && fireGate.target && fireGate.target.pos) {
-      beamAim = Math.atan2(fireGate.target.pos.z - e.pos.z, fireGate.target.pos.x - e.pos.x);
+    const origin = this._muzzle(e, w, aimAngle);
+    // Hitscan meets the current position, even in a mixed battery.
+    const point = arcadeTarget?.pos || (e.id === state.playerId && freeAimPoint(state.input));
+    if (point) beamAim = bearingFrom(origin, point, aimAngle);
+    if (fireGate?.target?.pos) {
       const bareDir = this._hardpointDir(e, w, beamAim, 0);
       solutionBlocked = !arcadeAim && !pilotAim && def.id !== 'wpn_incinerator_m' && Math.abs(wrapAngle(bareDir - beamAim)) > fireGate.tolRad;
     }
-    if (arcadeAim) beamAim = this._arcadeMountAngle(e, w, arcadeTarget, 0);
     const canFire = firing && !solutionBlocked && !overheated && capLeft >= energyCost * dt;
     if (e.id === state.playerId && firing && !solutionBlocked && !overheated
       && energyCost > 0 && capLeft < energyCost * dt) {
@@ -1802,7 +1814,6 @@ export const weapons = {
     // A continuous beam still originates from its hardpoint facing and gimbal-assists toward aim.
     const twinThermal = def.id === 'wpn_incinerator_m';
     const dir = twinThermal ? (Number.isFinite(e.rot) ? e.rot : 0) : (arcadeAim || pilotAim ? beamAim : this._hardpointDir(e, w, beamAim != null ? beamAim : e.rot, 0));
-    const origin = this._muzzle(e, w, dir);
     const to = { x: origin.x + Math.cos(dir) * range, z: origin.z + Math.sin(dir) * range };
     // RW-01: a siege-class beam pushes its firing hull backward for as long as it holds the beam.
     // Continuous player_maneuver provenance — full strength, braceable through a taut winch line.
@@ -2071,11 +2082,12 @@ export const weapons = {
     }
 
     // Targeting: missiles/turrets need a target (the forced auto-fire target, else the ship's selected).
-    let tgt = (isMissile || isTurret) ? (forceTarget || this._resolveTarget(e)) : null;
+    const pointer = isPlayer && !isMissile && !forceTarget && !mountGate && freeAimPoint(state.input);
+    let tgt = (isMissile || isTurret) && !pointer ? (forceTarget || this._resolveTarget(e)) : null;
     // Player turret with no selected target: synthesize a point-target along the aim direction at
     // weapon range so manual LMB still fires the turret toward the cursor (a fixed gun would gimbal
     // there; a turret should too). Missiles still require a real lockable target.
-    if (!tgt && isTurret && isPlayer && !isMissile) {
+    if (!tgt && !pointer && isTurret && isPlayer && !isMissile) {
       const r = (w.range != null ? w.range : def.range || 600);
       tgt = { pos: { x: e.pos.x + Math.cos(aimAngle) * r, z: e.pos.z + Math.sin(aimAngle) * r }, vel: { x: 0, z: 0 } };
     }
@@ -2096,14 +2108,13 @@ export const weapons = {
       }
       dir = Math.atan2(tgt.pos.z - e.pos.z, tgt.pos.x - e.pos.x);
     } else if (isTurret) {
-      if (!tgt) return capLeft;
+      if (!tgt && !pointer) return capLeft;
       // Tether-lock (massline2.fireControl): the constrained solution replaces the linear lead
       // when the turret is engaging the tethered hostile — one solver everywhere it matters.
       const aim = (mountGate && tgt && tgt.id != null && String(tgt.id) === String(mountGate.targetId))
         ? mountGate.muzzleAngle
-        : (isPlayer
-          ? this._leadAngle(e, tgt, mountProjSpeed)
-          : (turretSolution != null ? turretSolution : this._arcadeMountAngle(e, w, tgt, mountProjSpeed)));
+        : pointer ? bearingFrom(this._muzzle(e, w, aimAngle), pointer, aimAngle)
+          : turretSolution ?? this._arcadeMountAngle(e, w, tgt, mountProjSpeed);
       const arc = w.gimbalArc != null ? w.gimbalArc : (def.turretArcDeg ? def.turretArcDeg * RAD : Math.PI);
       // turret arc is measured about the hull centre; outside it the mount can't bear.
       if (!arcadeAim && Math.abs(wrapAngle(aim - e.rot)) > arc / 2) return capLeft;
@@ -2117,7 +2128,7 @@ export const weapons = {
         if (Math.abs(wrapAngle(w._turretAngle - turretSolution)) > tol) return capLeft;
         dir = w._turretAngle + (spreadDeg ? this._spread(spreadDeg) : 0);
       } else {
-        dir = arcadeAim && !mountGate ? this._arcadeMountAngle(e, w, arcadeTarget, mountProjSpeed) : aim;
+        dir = aim;
       }
     } else {
       // Tether-lock solution gate (massline2.fireControl, player only): withhold the round unless
@@ -2146,11 +2157,15 @@ export const weapons = {
         // muzzle + launch-model solve for NPC shots so hardpoint offsets do not move the physical
         // line off an intercept. Player-directed fixed fire still follows its manual aim below.
         fixedAim = this._arcadeMountAngle(e, w, forceTarget, mountProjSpeed);
+      } else if (pointer) {
+        // The ship-centre bearing is parallel to the cursor ray only for a
+        // centred mount. Converge each socket on the actual combat-plane point.
+        fixedAim = bearingFrom(this._muzzle(e, w, fixedAim), pointer, fixedAim);
       }
       // G trades manual barrel alignment for independent dodging. Use the same physical shot
       // model, but no cone clamp or random aim error on this explicit hostile solution.
       dir = arcadeAim
-        ? (mountGate ? fixedAim : this._arcadeMountAngle(e, w, arcadeTarget, mountProjSpeed))
+        ? fixedAim
         // Pilot means keyboard flight plus independent mouse fire. Keep the physical muzzle,
         // projectile travel and spread; only the obsolete nose-cone restriction is removed.
         : pilotAim ? fixedAim + (spreadDeg ? this._spread(spreadDeg) : 0)
@@ -3282,24 +3297,10 @@ export const weapons = {
     return solveLeadAngle(shooter, tgt, projSpeed);
   },
 
-  // The hull centre is NOT the launch point. Resolve each battery member at its own speed
-  // and real muzzle; fixed iteration count also accounts for the radial muzzle offset changing
-  // with aim. speed=0 is hitscan and intentionally carries no projectile lead.
+  // The socket moves with the hull, independent of gun bearing.
   _arcadeMountAngle(e, w, target, speed) {
-    let angle = speed > 0 ? this._leadAngle(e, target, speed)
-      : Math.atan2(target.pos.z - e.pos.z, target.pos.x - e.pos.x);
-    for (let i = 0; i < 3; i++) {
-      const origin = this._muzzle(e, w, angle);
-      angle = speed > 0 ? this._leadAngle({ pos: origin, vel: e.vel }, target, speed)
-        : Math.atan2(target.pos.z - origin.z, target.pos.x - origin.x);
-    }
-    // The relative-frame lead assumes the round leaves at projSpeed relative to the shooter.
-    // The real launch (_spawnProjectile) only compensates lateral shooter velocity while that
-    // is below projSpeed; a hull sliding sideways faster than its own rounds (boost, dash) gets
-    // a round at projSpeed in WORLD space instead, and the relative solve misses by degrees.
-    // Re-solve against the round's actual world velocity until the two agree.
-    if (speed > 0) angle = refineLeadForLaunch(angle, speed, e.vel, target, (a) => this._muzzle(e, w, a));
-    return angle;
+    const origin = this._muzzle(e, w, e.rot);
+    return speed > 0 ? solveMountLead(origin, e.vel, target, speed) : bearingFrom(origin, target.pos, e.rot);
   },
 
   // Approx gaussian spread (sum of two uniforms) in radians, from our own deterministic stream.
@@ -3442,25 +3443,6 @@ function liveVectorMineList(state) {
 /** World velocity of a bullet launched along `angle` (the model _spawnProjectile uses). */
 export function launchVelocity(angle, projSpeed, shooterVel) {
   return aimTrueProjectileVelocity(angle, projSpeed, shooterVel);
-}
-
-/**
- * Fixed-point refinement of a lead angle against the real launch model: solve the intercept in
- * the world frame at the round's actual world speed from the muzzle that angle implies. Exact
- * where the relative solve already is (lateral shooter speed below projSpeed); fixes it where
- * the launch stops compensating.
- */
-export function refineLeadForLaunch(angle, projSpeed, shooterVel, target, muzzleAt, iterations = 4) {
-  let a = angle;
-  for (let i = 0; i < iterations; i++) {
-    const origin = muzzleAt(a);
-    const u = launchVelocity(a, projSpeed, shooterVel);
-    const worldSpeed = Math.hypot(u.x, u.z);
-    if (!(worldSpeed > 1e-6)) break;
-    const offset = wrapAngle(Math.atan2(u.z, u.x) - a);
-    a = solveLeadAngle({ pos: origin, vel: { x: 0, z: 0 } }, target, worldSpeed) - offset;
-  }
-  return a;
 }
 
 /** A missile may finish its old solution. It may not adopt a body that reused the target id. */

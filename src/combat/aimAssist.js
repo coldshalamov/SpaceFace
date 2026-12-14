@@ -1,7 +1,8 @@
 // The one owner for player gun-aim help. Device policy lives here, not in input
 // handlers or the combat-stick mode: mouse is unassisted unless a target lock exists,
 // pad gets cone magnetism plus inside-cone friction, and touch uses the strongest pull.
-import { solveLeadAngle } from './leadAngle.js';
+import { solveLeadAngle, solveLeadSolution } from './leadAngle.js';
+import { aimTrueProjectileVelocity } from './tetherFireControl.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { wrapAngle } from '../core/rng.js';
 
@@ -18,16 +19,36 @@ export function aimAssistProfile(device, targetLockOn = false) {
   return AIM_ASSIST_PROFILES[device] || null;
 }
 
-export function playerAimLeadSpeed(state) {
+export function primaryProjectileMount(state) {
   const player = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
   const weapons = player && player.data && player.data.weapons;
   if (weapons && weapons.length) {
     for (const weapon of weapons) {
       const speed = weapon.projSpeed != null ? weapon.projSpeed : 0;
-      if (speed > 0) return speed;
+      if (speed > 0) return weapon;
     }
   }
-  return 360;
+  return null;
+}
+
+export function playerAimLeadSpeed(state) {
+  return primaryProjectileMount(state)?.projSpeed ?? 360;
+}
+
+// A boosted ship can outrun lateral launch compensation. Refine against
+// the speed the round actually gets, from the same socket for pip and gun.
+// Only the pip needs the full intercept record.
+export function solveMountLead(origin, shooterVel, target, speed, withPoint = false) {
+  let angle = solveLeadAngle({ pos: origin, vel: shooterVel }, target, speed);
+  const world = { pos: origin, vel: { x: 0, z: 0 } };
+  for (let i = 0; i < 4; i++) {
+    const u = aimTrueProjectileVelocity(angle, speed, shooterVel);
+    const worldSpeed = Math.hypot(u.x, u.z);
+    if (withPoint && i === 3) return solveLeadSolution(world, target, worldSpeed);
+    const offset = wrapAngle(Math.atan2(u.z, u.x) - angle);
+    angle = solveLeadAngle(world, target, worldSpeed) - offset;
+  }
+  return angle;
 }
 
 export function solveAimLeadPoint(player, target, projSpeed) {

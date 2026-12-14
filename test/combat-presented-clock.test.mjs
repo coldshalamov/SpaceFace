@@ -80,22 +80,20 @@ test('actors sample once per clock and keep exact lives through reorder and reus
   assert.equal(view.owns(b.id, 8), false);
 });
 
-test('the fight is drawn on the fence clocks: the player\'s bolts on the lead, the rest on the presented time', () => {
+test('the player and enemy bolts and their impact cues share one presented time', () => {
   const { view, commit, x, TICK_OFFSET } = harness();
   for (let tick = 10; tick <= 20; tick++) commit(tick);
 
-  // The snapshot fence presents 33-100 ms behind the newest commit. The view follows that
-  // moment through its sample history instead of pinning to its previous sample.
+  // Even if a caller supplies the former player lead argument it cannot advance a bolt.
   for (const tick of [14, 14.25, 14.5, 15.75, 16]) {
     assert.equal(view.presentOnClock(tick / 60, 19.5 / 60), true);
     assert.ok(Math.abs(x(25) - (tick - 10)) < 1e-9, `enemy bolt at presented tick ${tick}: ${x(25)}`);
-    assert.ok(Math.abs(x(24) - 9.5) < 1e-9, `the player's bolt rides the lead clock: ${x(24)}`);
+    assert.equal(x(24), x(25));
     assert.equal(view.presentedTimeS, tick / 60);
-    assert.equal(view.leadTimeS, 19.5 / 60);
   }
   const coverage = view.outcomeCoverage();
   assert.equal(coverage.presentedTick, TICK_OFFSET + 16, 'cue ticks come from the committed samples');
-  assert.equal(coverage.leadTick, TICK_OFFSET + 19);
+  assert.equal(coverage.leadTick, coverage.presentedTick);
   assert.equal(view.onDrawnClock, true);
 });
 

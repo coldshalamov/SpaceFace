@@ -1327,13 +1327,11 @@ export function createSimLaneRuntime({
     return combatFrameView.outcomeCoverage(coverage);
   }
 
-  // One presentation clock for the fight. The renderer has just sampled its snapshot fence for
-  // this frame: ships are drawn at the fence's presented time and the player's ship at its lead
-  // time. Bolts, combat actors and impact cues take those same two clocks here, before the VFX
-  // update reads them, so a bolt leaves the gun that is drawn and its flash lands with it.
+  // The fence has just sampled the ship pair. Use its exact moment for
+  // every bolt, combat actor and impact cue before the VFX update.
   function presentCombatOnDrawnClock(fence = getLatestSnapshotFence()) {
     if (!combatFrameView || !fence || state.mode !== 'flight') return;
-    if (!combatFrameView.presentOnClock(fence.presentedTimeS, fence.leadTimeS)) return;
+    if (!combatFrameView.presentOnClock(fence.presentedTimeS)) return;
     if (combatDrawObservation && requiredOutcomes && state.render?.contextRecovery?.pending !== true
         && requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) {
       acknowledgeRequiredOutcomes();

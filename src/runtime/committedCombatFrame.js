@@ -95,7 +95,6 @@ export function createCommittedCombatFrameView() {
   let sourceWallMs = 0;
   let sourceSimTime = 0;
   let presentedSimTime = 0;
-  let leadSimTime = 0;
   let drawnClock = false;
   let drawnClockIdleMs = 0;
   let lastPresentMs = NaN;
@@ -130,7 +129,7 @@ export function createCommittedCombatFrameView() {
 
   function resetSampleClock() {
     previousWallMs = sourceWallMs = previousSimTime = sourceSimTime = presentedSimTime = suspendedSequence = 0;
-    leadSimTime = drawnClockIdleMs = 0;
+    drawnClockIdleMs = 0;
     drawnClock = false;
     resumedSample = false;
     projectileProjectionPending = false;
@@ -245,23 +244,22 @@ export function createCommittedCombatFrameView() {
     get observation() { return shown ? observation : null; },
     get acquisition() { return shownAcquisition; },
     get presentedTimeS() { return shown ? presentedSimTime : NaN; },
-    /** The moment the player's own ship, muzzle and bolts are drawn at; equals presentedTimeS without a lead. */
-    get leadTimeS() { return shown ? leadSimTime : NaN; },
     /** True while the drawing surface's clock (the snapshot fence) is timing this view. */
     get onDrawnClock() { return drawnClock; },
     /**
-     * Stamp a commit coverage with the clocks the picture is on, as committed ticks. Cues compare
-     * these same integers that end a bolt, so a hit flash and its bolt change on one frame. Ticks
+     * Stamp both cue channels with the tick that ends a bolt, so the
+     * hit flash and its bolt change on one frame. Ticks
      * come from the sample history: the tick counter also runs through frozen steps, so
      * `time * 60` is not a tick.
      */
     outcomeCoverage(coverage = shown ? observation : null) {
       if (!coverage || !shown) return coverage;
+      const presentedTick = projectiles.tickAt(presentedSimTime);
       return {
         ...coverage,
         presentedTimeS: presentedSimTime,
-        presentedTick: projectiles.tickAt(presentedSimTime),
-        leadTick: projectiles.tickAt(leadSimTime),
+        presentedTick,
+        leadTick: presentedTick,
       };
     },
     /**
@@ -276,17 +274,13 @@ export function createCommittedCombatFrameView() {
     presentPendingProjectiles() {
       if (!projectileProjectionPending) return;
       projectileProjectionPending = false;
-      projectiles.presentAt(presentedSimTime, leadSimTime, observation.playerId, drawnClock);
+      projectiles.presentAt(presentedSimTime);
     },
     /**
-     * Put the whole fight on the drawing surface's clocks: `presentedTimeS` is the sim moment the
-     * snapshot fence draws ships at this frame, `leadTimeS` the moment it draws the player's ship
-     * at. The player's own bolts ride the lead so gun and bolt never slide apart; everything else
-     * rides the presented time. The surface owns pacing, pause and re-seats; this view follows it
-     * exactly, with no hold of its own. Returns false (and keeps its own clock) when the supplied
-     * clock is not about this stream.
+     * Follow the snapshot fence for every participant, including the player.
+     * Reject moments from another stream and never predict past the commit.
      */
-    presentOnClock(presentedTimeS, leadTimeS = presentedTimeS) {
+    presentOnClock(presentedTimeS) {
       if (!shown || !Number.isFinite(presentedTimeS)
           || Math.abs(presentedTimeS - sourceSimTime) > DRAWN_CLOCK_WINDOW_S) {
         // A refused clock must not leave the fight parked on the last accepted one.
@@ -298,11 +292,10 @@ export function createCommittedCombatFrameView() {
       }
       drawnClock = true;
       drawnClockIdleMs = 0;
-      presentedSimTime = presentedTimeS;
-      leadSimTime = Number.isFinite(leadTimeS) ? Math.max(leadTimeS, presentedTimeS) : presentedTimeS;
+      presentedSimTime = Math.min(presentedTimeS, sourceSimTime);
       projectileProjectionPending = false;
-      projectiles.presentAt(presentedSimTime, leadSimTime, observation.playerId, true);
-      actors.presentAt(presentedSimTime, leadSimTime, observation.playerId);
+      projectiles.presentAt(presentedSimTime);
+      actors.presentAt(presentedSimTime);
       return true;
     },
     present(nowMs, timeScale = 1, projectProjectilePose = true) {
@@ -317,9 +310,9 @@ export function createCommittedCombatFrameView() {
           // the same moment from the new history; the clock itself only moves in presentOnClock.
           if (projectProjectilePose) {
             projectileProjectionPending = false;
-            projectiles.presentAt(presentedSimTime, leadSimTime, observation.playerId, true);
+            projectiles.presentAt(presentedSimTime);
           } else projectileProjectionPending = true;
-          actors.presentAt(presentedSimTime, leadSimTime, observation.playerId);
+          actors.presentAt(presentedSimTime);
           return;
         }
         // The surface stopped supplying a clock: carry on from the newest commit without a hold.
@@ -330,28 +323,26 @@ export function createCommittedCombatFrameView() {
         suspendedSequence = observation.sequence;
         return;
       }
-      // Wait for a new commit before coasting again after a pause.
+      // Wait for a new commit after a pause.
       if (suspendedSequence === observation.sequence) return;
       const wallAgeMs = nowMs - sourceWallMs;
       const delayMs = TICK_MS / timeScale;
       const wallSpanMs = sourceWallMs - previousWallMs;
       const simSpan = sourceSimTime - previousSimTime;
       // Without a drawing surface clock, stay one fixed step behind the source on its wall
-      // clock. Only the coast after the latest commit converts elapsed wall time to sim time.
+      // clock. A late publication holds at the end of the same pair.
       // Play the first step after a pause over one tick, excluding paused time.
       const phase = resumedSample ? wallAgeMs * timeScale / TICK_MS
         : previousWallMs > 0 && wallSpanMs > 0 ? 1 + (wallAgeMs - delayMs) / wallSpanMs : 1;
       const alpha = Math.max(0, Math.min(1, phase));
-      const coast = Math.max(0, Math.min(TICK_SECONDS, wallAgeMs * timeScale / 1000 - TICK_SECONDS));
-      const candidate = sourceSimTime - (1 - alpha) * simSpan + coast;
+      const candidate = sourceSimTime - (1 - alpha) * simSpan;
       // The presentation clock is monotonic; there is no independent combat hold.
       presentedSimTime = Math.max(presentedSimTime, candidate);
-      leadSimTime = presentedSimTime;
       if (projectProjectilePose) {
         projectileProjectionPending = false;
-        projectiles.presentAt(presentedSimTime, leadSimTime, observation.playerId);
+        projectiles.presentAt(presentedSimTime);
       } else projectileProjectionPending = true;
-      actors.presentAt(presentedSimTime, leadSimTime, observation.playerId);
+      actors.presentAt(presentedSimTime);
     },
     clear() {
       projectiles.clear();

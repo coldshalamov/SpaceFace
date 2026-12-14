@@ -723,7 +723,7 @@ export function createRepresentativeCombatActorView() {
   let epoch = 0;
   let sequence = 0;
   let coverageTick = 0;
-  let sampledTime = NaN, sampledLead = NaN, sampledPlayer = null;
+  let sampledTime = NaN;
 
   function clear() {
     entities.length = 0;
@@ -876,18 +876,10 @@ export function createRepresentativeCombatActorView() {
     }
   }
 
-  /**
-   * Read every actor at a presented sim moment. The actor `leadId` (the player's ship) is read
-   * at `leadS`, the moment the fence draws it at; every other actor at `timeS`.
-   */
-  function presentAt(timeS, leadS = timeS, leadId = null) {
-    if (!Number.isFinite(timeS)) return;
-    const lead = Number.isFinite(leadS) ? leadS : timeS;
-    if (sampledTime === timeS && sampledLead === lead && sampledPlayer === leadId) return;
-    for (const e of entities) presentPoseAt(e, leadId != null && e.id === leadId ? lead : timeS);
+  function presentAt(timeS) {
+    if (!Number.isFinite(timeS) || sampledTime === timeS) return;
+    for (const e of entities) presentPoseAt(e, timeS);
     sampledTime = timeS;
-    sampledLead = lead;
-    sampledPlayer = leadId;
   }
 
   return {

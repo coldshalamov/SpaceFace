@@ -186,10 +186,6 @@ export class WeaponVfxPresenter {
         return target;
       };
     this.bolts = new EnergyBoltPool(this.scene);
-    this._coastBolt = options.coastBolt;
-    this._tailRead = [];
-    this._tailWrite = [];
-    this._tailCount = 0;
     this.discharges = new WeaponDischargePool(this.scene);
     this.heavyImpacts = new HeavyImpactVfx(this.scene);
     this._motorMeshes = new WeakSet();
@@ -561,7 +557,6 @@ export class WeaponVfxPresenter {
     // Spatial transients belong to the departed world; durable hull scars remain target-bound.
     // Rebuild active field distortion from simulation on the next update instead of retaining
     // an old lens over reused scene coordinates. No simulation fields or damage history change.
-    this._tailCount = 0;
     if (this.state?.render) this.state.render.projectilePressure = false;
     this.bolts.beginFrame();
     this.bolts.commit();
@@ -722,12 +717,10 @@ export class WeaponVfxPresenter {
       ? state.entities.get(state.playerId)
       : null;
     const ribbonDrawWu = tableVfxDrawWuFromState(state);
-    // Only the already presented, visible hot ends can leave light behind.
-    // Never extend a gameplay lifetime or send a retirement packet per bolt.
     const budget = POOL_CAPS.bolts;
     const busyAt = budget.cap * budget.busyFraction;
     const crowded = entities.length > busyAt;
-    let hostileCount = 0, tailCount = 0;
+    let hostileCount = 0;
     // Owned exceptional-speed scalar, shared per update: the player's own fire earns a
     // longer, wider connected wake (the same contract the trail-plan path applies).
     const exceptionalSpeed = this._contextExceptionalSpeed
@@ -752,7 +745,7 @@ export class WeaponVfxPresenter {
       const currX = committed ? entity.pos.x : interpolate(prev, entity.pos, alpha, 'x');
       const currZ = committed ? entity.pos.z : interpolate(prev, entity.pos, alpha, 'z');
       const currLocal = this.toLocalXZ(currX, currZ, _local);
-      const y = 0.32;
+      const y = committed ? finiteOr(entity.pos.y, 0) : interpolate(prev, entity.pos, alpha, 'y');
       const from = entity.sweepFrom ?? (committed || entity.flags?.noInterp ? entity.pos : prev);
       _ribbonWorld.x = currX;
       _ribbonWorld.z = currZ;
@@ -885,28 +878,9 @@ export class WeaponVfxPresenter {
         bolt.x -= vx / speed * rear; bolt.z -= vz / speed * rear;
         bolt.prevX = bolt.x; bolt.prevZ = bolt.z;
       }
-      const index = this.bolts.writeBolt(bolt);
-      if (index >= 0 && hostile && this._coastBolt) {
-        const tail = this._tailWrite[tailCount++] ??= {};
-        tail.id = entity.id;
-        tail.x = currX; tail.z = currZ;
-        tail.vx = vx; tail.vz = vz;
-        tail.width = bolt.width;
-        tail.length = Math.min(_headCap.length, Math.max(recipe.flight.dashLength, speed * .018));
-        tail.color = this._flightColors.core;
-      }
+      this.bolts.writeBolt(bolt);
     }
     if (state?.render) state.render.projectilePressure = hostileCount > busyAt;
-    if (this._tailCount && hostileCount >= budget.cap) {
-      for (let i = 0; i < this._tailCount; i++) {
-        const tail = this._tailRead[i];
-        if (!this.bolts.byEntity.has(tail.id)) this._coastBolt(tail, budget.fadeSec);
-      }
-    }
-    const reuse = this._tailRead;
-    this._tailRead = this._tailWrite;
-    this._tailWrite = reuse;
-    this._tailCount = tailCount;
     this._boltFirerRadius = firerRadiusNext;
     this._boltFirerRadiusNext = firerRadius;
     this._boltFirerGeneration = firerGenerationNext;

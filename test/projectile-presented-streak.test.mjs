@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
+import { createDisplaySample, applySnapshotPoseToMesh } from '../src/render/snapshotFence.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
 
 import { WeaponVfxPresenter, resolveWeaponRecipe } from '../src/render/weapons/index.js';
 import {
@@ -128,8 +131,7 @@ test('a coalesced tick 10 to 13 packet plays continuous bounded projectile motio
   }
 
   view.presentAt(13 / 60 + 0.2);
-  assert.ok(Math.abs(entity.pos.x - 181) < 1e-9,
-    'extrapolation uses the last velocity but is bounded to one tick');
+  assert.equal(entity.pos.x, 180, 'a late frame holds at the newest committed position');
 });
 
 test('a bolt is drawn at any presented moment inside its flight record, born and ended on its ticks', () => {
@@ -179,31 +181,55 @@ test('a bolt is drawn at any presented moment inside its flight record, born and
   assert.equal(view.entities.length, 0, 'gone on the tick its hit cue is released');
 });
 
-test("the lead owner's bolts are drawn at the lead moment and everyone else's at the presented moment", () => {
-  const view = createProjectileDrawView();
-  const fill = createProjectileDrawWriter();
-  const columns = { rows: new Float64Array(ROW.STRIDE * 2), capacity: 2 };
-  const make = (id, ownerId) => ({
-    type: 'projectile', alive: true, id, occupantGeneration: 1, team: 0, radius: 0.5, ownerId,
-    pos: { x: 0, y: 0, z: 0 }, vel: { x: 60, y: 0, z: 0 },
-    data: { weaponId: 'wpn_pulse_laser_m', damageType: 'energy' },
-  });
-  const mine = make(31, 1);
-  const theirs = make(32, 2);
-  const source = { tick: 10, entityList: [mine, theirs] };
-  for (let tick = 10; tick <= 20; tick++) {
-    source.tick = tick;
-    mine.pos.x = theirs.pos.x = tick - 10;
-    const counts = fill(source, columns);
-    assert.equal(view.apply({
-      ...columns, ...counts, scope: PROJECTILE_DRAW_SCOPE,
-      epoch: 1, sequence: tick, coverageTick: tick, simTime: tick / 60,
-    }), true);
+test('the enemy mesh and player bolt buffer use the same render-table pair and alpha through contact', t => {
+  const { scene, state, presenter, camera } = presenterHarness();
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table, { groups: { projectiles: createProjectileDrawWriter() } });
+  const reader = createRenderTableReader(table);
+  const world = createPresentationWorld({ capacity: 4 });
+  const fence = createDisplaySample();
+  const bolts = createProjectileDrawView();
+  const mesh = new THREE.Group();
+  t.after(() => { fence.dispose(); presenter.dispose(); });
+  const enemy = { id: 2, type: 'ship', alive: true, occupantGeneration: 1, pos: { x: 10, y: 0, z: 0 } };
+  const shot = { id: 3, type: 'projectile', alive: true, occupantGeneration: 1, team: 0, ownerId: 1,
+    pos: { x: -5, y: 1.25, z: 0 }, vel: { x: 600, y: 0, z: 0 }, radius: 0.5,
+    data: { weaponId: 'wpn_pulse_laser_s' } };
+  state.entities.set(enemy.id, enemy);
+  state.playerId = 1;
+  state.weaponVfxProjectiles = bolts.entities;
+  const publish = (tick, hullX, boltX) => {
+    enemy.pos.x = hullX;
+    shot.pos.x = boltX;
+    state.tick = tick;
+    state.entityIndex = { ready: true, projectiles: boltX == null ? [] : [shot] };
+    world.updateFromEntities([enemy]);
+    writer.writeTick(state, tick, tick / 60, tick);
+    const { snapshot } = reader.read(tick);
+    world.applySharedPoseTable(snapshot, true, reader);
+    fence.publish(world, tick / 60, 1, { active: true, tableReader: reader, snapshot });
+    assert.equal(bolts.applyTable(snapshot), true);
+  };
+  const { head } = boltAttributes(scene);
+  function draw(tick) {
+    const alpha = fence.sample(tick / 60);
+    assert.ok(applySnapshotPoseToMesh(mesh, fence, enemy.id, null, alpha));
+    bolts.presentAt(fence.presentedTimeS);
+    presenter.update(1 / 60, { state, camera, interpolationAlpha: 0, viewportHeight: 720 });
+    assert.equal(presenter.bolts.writeCount, 1);
+    assert.equal(head.getY(0), 1.25);
+    return head.getX(0);
   }
-  view.presentAt(15 / 60, 19.5 / 60, 1);
-  const byId = new Map(view.entities.map(entity => [entity.id, entity]));
-  assert.ok(Math.abs(byId.get(31).pos.x - 9.5) < 1e-9);
-  assert.ok(Math.abs(byId.get(32).pos.x - 5) < 1e-9);
+  publish(10, 10, -5);
+  publish(11, 8, 5);
+  assert.equal(draw(10.25), -2.5);
+  assert.ok(Math.abs(mesh.position.x - 9.5) < 1e-6);
+  assert.equal(draw(11), 5);
+  bolts.noteImpact(shot.id, 12, { x: 6, z: 0 });
+  publish(12, 7, null);
+  assert.equal(draw(11.5), 5.5, 'no overshoot and snap back on a short final sweep');
+  assert.ok(Math.abs(mesh.position.x - 7.5) < 1e-6);
+  assert.equal(draw(12), mesh.position.x - 1, 'the head stops on the hit surface');
 });
 
 test('a committed bolt reuses its projection only while the draw clocks and track stay unchanged', () => {
@@ -227,7 +253,7 @@ test('a committed bolt reuses its projection only while the draw clocks and trac
   };
 
   publish(10, 0);
-  view.presentAt(10 / 60, 10 / 60, 9, true);
+  view.presentAt(10 / 60);
   const bolt = view.entities[0];
   let x = bolt.pos.x;
   let writes = 0;
@@ -238,31 +264,24 @@ test('a committed bolt reuses its projection only while the draw clocks and trac
 
   publish(13, 180);
   assert.equal(writes, 1, 'a new packet projects its updated track at the held draw clock');
-  view.presentAt(10 / 60, 10 / 60, 9, true);
+  view.presentAt(10 / 60);
   assert.equal(writes, 1, 'same-clock host preparation does not rewrite the drawn position');
   assert.equal(bolt.pos.x, 0);
-  view.presentAt(10 / 60, 12 / 60, 9, true);
-  assert.ok(Math.abs(bolt.pos.x - 120) < 1e-9, 'the new player lead changes this same packet’s draw');
-  view.presentAt(10 / 60, 12 / 60, 7, true);
-  assert.equal(bolt.pos.x, 0, 'changing the lead owner changes the clock used for the bolt');
-
-  view.presentAt(14 / 60, 14 / 60, 9, true);
-  const eased = bolt.pos.x;
-  view.presentAt(14 / 60, 14 / 60, 9, false);
-  assert.ok(eased < bolt.pos.x, 'a different coast mode projects even on matching clock values');
-  view.presentAt(11 / 60, 11 / 60, 9, true);
+  view.presentAt(12 / 60);
+  assert.ok(Math.abs(bolt.pos.x - 120) < 1e-9);
+  view.presentAt(11 / 60);
   assert.ok(Math.abs(bolt.pos.x - 60) < 1e-9, 'an earlier draw clock still re-seats the same packet');
 
-  view.presentAt(14 / 60, 14 / 60, 9, true);
+  view.presentAt(14 / 60);
   publish(16, null);
   assert.equal(view.entities[0], bolt, 'the coalesced packet holds the bolt until its upper end bound');
   view.noteImpact(21, 14);
-  view.presentAt(14 / 60, 14 / 60, 9, true);
+  view.presentAt(14 / 60);
   assert.equal(view.entities.length, 0, 'a late impact ends the track at the unchanged draw clock');
 
   shot.occupantGeneration = 2;
   publish(14, 500, 2);
-  view.presentAt(14 / 60, 14 / 60, 9, true);
+  view.presentAt(14 / 60);
   assert.equal(view.entities[0].worldEpoch, 2);
   assert.equal(view.entities[0].occupantGeneration, 2);
   assert.equal(view.entities[0].pos.x, 500, 'replacement epoch projects its own life even at the same clock');

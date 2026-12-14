@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { launchVelocity, refineLeadForLaunch, solveLeadAngle, weapons } from '../src/systems/weapons.js';
+import { launchVelocity, solveLeadAngle, weapons } from '../src/systems/weapons.js';
+import { solveMountLead } from '../src/combat/aimAssist.js';
 
 // Straight round vs constant-velocity target: exact closest approach of the relative motion.
 function closestApproach(origin, angle, projSpeed, shooterVel, target) {
@@ -18,7 +19,7 @@ test('launch refinement is a no-op where the relative lead is already exact', ()
   const shooterVel = { x: 60, z: 40 };           // lateral speed well under projSpeed
   const target = { pos: { x: 180, z: 70 }, vel: { x: -30, z: 55 } };
   const plain = solveLeadAngle({ pos: origin, vel: shooterVel }, target, 320);
-  const refined = refineLeadForLaunch(plain, 320, shooterVel, target, () => origin);
+  const refined = solveMountLead(origin, shooterVel, target, 320);
   assert.ok(Math.abs(plain - refined) < 1e-6, `refinement moved an exact solve: ${plain} -> ${refined}`);
   assert.ok(closestApproach(origin, refined, 320, shooterVel, target) < 1e-3);
 });
@@ -28,7 +29,7 @@ test('a hull sliding faster than its own rounds still lands the solve (boost, da
   const shooterVel = { x: 0, z: 400 };           // lateral to the shot, above projSpeed 320
   const target = { pos: { x: 200, z: 20 }, vel: { x: 10, z: -40 } };
   const plain = solveLeadAngle({ pos: origin, vel: shooterVel }, target, 320);
-  const refined = refineLeadForLaunch(plain, 320, shooterVel, target, () => origin);
+  const refined = solveMountLead(origin, shooterVel, target, 320);
   const plainMiss = closestApproach(origin, plain, 320, shooterVel, target);
   const refinedMiss = closestApproach(origin, refined, 320, shooterVel, target);
   assert.ok(plainMiss > 5, `the relative-frame solve should miss once compensation saturates, got ${plainMiss}`);

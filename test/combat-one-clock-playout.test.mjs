@@ -51,8 +51,10 @@ function createFight({ tickOrigin = 0, simOrigin = 0 } = {}) {
         const bolt = live[i];
         bolt.pos.x += bolt.vel.x * DT;
         const victim = bolt.ownerId === PLAYER ? TARGET : PLAYER;
-        const reached = bolt.ownerId === PLAYER
-          ? bolt.pos.x >= shipX(TARGET, t) : bolt.pos.x <= shipX(PLAYER, t);
+        // This fixture meets exactly after 41 steps. Round-off in shipX
+        // must not schedule a spurious extra step past the contact.
+        const gap = shipX(victim, t) - bolt.pos.x;
+        const reached = bolt.ownerId === PLAYER ? gap <= 1e-9 : gap >= -1e-9;
         if (!reached) continue;
         live.splice(i, 1);
         shots.get(bolt.id).hitStep = step;
@@ -174,7 +176,7 @@ function measure(hz, {
     }
     cover();
     // The drawn-clock seam between prepareFrame and the VFX update.
-    if (view.presentOnClock(fence.presentedTimeS, fence.leadTimeS)) cover();
+    if (view.presentOnClock(fence.presentedTimeS)) cover();
 
     if (!delivered) continue;
     const presented = fence.presentedTimeS;
