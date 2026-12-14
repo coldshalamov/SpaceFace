@@ -133,6 +133,6 @@ export function snapshotYardState(row) { return clone(normalizeYardState(row, ro
 export function isYardAdventure(state) {
   return !!state && (!state.run || state.run.kind === 'adventure') && !state.survival?.active
     && !state.racing?.active && !state.race?.active && !state.orbitalGallery?.active
-    && !state.kineticLeague?.active && !state.tutorial?.active && !state.replay?.active && !state._ephemeralRacing
+    && !state.tutorial?.active && !state.replay?.active && !state._ephemeralRacing
     && !state.physicsVenueSession && !state.physicsVenue?.active;
 }

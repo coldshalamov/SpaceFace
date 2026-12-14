@@ -63,7 +63,7 @@ export function isWorkshopAdventure(state) {
   return state.mode === 'flight' && !state.ui?.docked && state.timeScale !== 0
     && (!state.run?.kind || ['adventure', 'campaign'].includes(state.run.kind))
     && !state.survival?.active && !state.racing?.active && !state.race?.active
-    && !state.orbitalGallery?.active && !state.kineticLeague?.active
+    && !state.orbitalGallery?.active
     && !state.tutorial?.active && !state.replay?.active && !state._ephemeralRacing
     && !state.physicsVenueSession && !state.physicsVenue?.active && !isRacingCorridorSession(state);
 }

@@ -23,7 +23,7 @@ export const currentSector = state => state.world?.currentSectorId || null;
 export function isBlackFlagAdventure(state) {
   return !!state && (!state.run || state.run.kind === 'adventure')
     && !state.survival?.active && !state.racing?.active && !state.race?.active
-    && !state.orbitalGallery?.active && !state.kineticLeague?.active
+    && !state.orbitalGallery?.active
     && !state.tutorial?.active && !state.replay?.active && !state._ephemeralRacing
     && !state.physicsVenueSession && !state.physicsVenue?.active;
 }
