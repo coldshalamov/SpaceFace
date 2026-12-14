@@ -2616,6 +2616,7 @@ export const missionStoryOps = {
   _advanceStory(beat, options = {}) {
     const story = this.state.story;
     if (story.beatIndex !== beat.beat) return; // already advanced
+    if (beat.next == null && story.flags?.[`beat_${beat.beat}_done`]) return;
     const fromIndex = story.beatIndex;
     // Grant beat reward (credits + rep + research + unlock flag).
     if (beat.reward) {
