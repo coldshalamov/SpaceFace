@@ -12,7 +12,7 @@ import { entityIndexObject } from '../core/entityIndexRead.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { CONTESTED_SECTOR_BY_PAIR, contestedSectorForPair } from '../data/conflictZones.js';
-import { SECTORS, stationGrowthLadderFor } from '../data/sectors.js';
+import { SECTORS, SECTOR_BY_ID, stationGrowthLadderFor } from '../data/sectors.js';
 import { KillCause, compactKillCausality } from '../combat/killCausality.js';
 import { forEachLivingWorldActor } from '../world/livingWorldViews.js';
 import { activeTreatyBetween, treatyForFlag } from '../data/factionTreaties.js';
@@ -91,6 +91,16 @@ const LOGISTICS_ARCHETYPES = new Set(['passive', 'fleeing_trader']);
 
 // Contested sectors flippable in war: pairKey → sectorId (spec CONTESTED SECTORS, sector_ ids).
 const CONTESTED = CONTESTED_SECTOR_BY_PAIR;
+
+// Keep eligible fronts in pair-key order so equal distances always favor the same pair.
+const KILL_FRONTS_BY_FACTION = Object.create(null);
+for (const key of Object.keys(CONTESTED).sort()) {
+  const [a, b] = key.split(':');
+  const sectorId = CONTESTED[key];
+  // Shooting A favors B (positive lean), and vice versa.
+  (KILL_FRONTS_BY_FACTION[a] ??= []).push({ key, sectorId, lean: 1 });
+  (KILL_FRONTS_BY_FACTION[b] ??= []).push({ key, sectorId, lean: -1 });
+}
 
 // ── Static lookups derived from FACTION_META once at module load ────────────────────────────
 const FACTION_IDS = FACTION_META.map((f) => f.id);
@@ -508,7 +518,7 @@ export const factions = {
           }
         }
         // Pirate/law kills feed inter-faction tension around contested space.
-        this._feedTensionForKill(victim, p.pos);
+        this._feedTensionForKill(victim);
         // PQ-170.00: the same kill ON a contested front is a physical tilt of the war — blockade
         // lanes, siege kills and wrecking-ball throws bank momentum toward the flip.
         this._feedFrontForKill(victim, p);
@@ -528,7 +538,7 @@ export const factions = {
       if (p.killerId === state.playerId) return; // handled by the rep listener above
       const causality = compactKillCausality(p, state.playerId);
       if (!causality.playerCaused) return;
-      this._feedTensionForKill(p.factionId, p.pos);
+      this._feedTensionForKill(p.factionId);
       this._feedFrontForKill(p.factionId, p, causality);
     });
 
@@ -966,16 +976,30 @@ export const factions = {
 
   /** Bump tension on the pair owning the contested sector nearest the kill, leaning the player
    *  away from the side they shot at. */
-  _feedTensionForKill(victim, pos) {
-    for (const key in CONTESTED) {
-      const [a, b] = key.split(':');
-      if (victim !== a && victim !== b) continue;
-      const c = this._ensureConflict(key);
-      c.tension = Math.max(0, Math.min(100, c.tension + 1.5));
-      const lean = victim === a ? 1 : -1; // shooting A banks momentum for B (positive favors B)
-      c.playerLean = Math.max(-1, Math.min(1, c.playerLean + lean * 0.1));
-      this._refreshConflictState(key, c);
+  _feedTensionForKill(victim) {
+    const fronts = KILL_FRONTS_BY_FACTION[victim];
+    if (!fronts) return;
+    const sectorId = (this.state || _state)?.world?.currentSectorId;
+    const origin = SECTOR_BY_ID.get(sectorId)?.position;
+    let nearest = fronts[0];
+    let bestDistanceSq = Infinity;
+    for (const front of fronts) {
+      if (front.sectorId === sectorId) {
+        nearest = front;
+        break;
+      }
+      const position = SECTOR_BY_ID.get(front.sectorId)?.position;
+      if (!origin || !position) continue;
+      const distanceSq = (position.x - origin.x) ** 2 + (position.y - origin.y) ** 2;
+      if (distanceSq < bestDistanceSq) {
+        nearest = front;
+        bestDistanceSq = distanceSq;
+      }
     }
+    const c = this._ensureConflict(nearest.key);
+    c.tension = Math.max(0, Math.min(100, c.tension + 1.5));
+    c.playerLean = Math.max(-1, Math.min(1, c.playerLean + nearest.lean * 0.1));
+    this._refreshConflictState(nearest.key, c);
   },
 
   // PQ-170.00 — the front is a physical situation. A kill that happens inside the pair's
@@ -989,12 +1013,9 @@ export const factions = {
     const sectorId = state && state.world && state.world.currentSectorId;
     if (!sectorId) return;
     const victimEntity = this._entityById(payload && payload.id);
-    for (const key in CONTESTED) {
-      const [a, b] = key.split(':');
-      if (victim !== a && victim !== b) continue;
-      if (CONTESTED[key] !== sectorId) continue;
+    for (const { key, sectorId: frontSector, lean } of KILL_FRONTS_BY_FACTION[victim] || []) {
+      if (frontSector !== sectorId) continue;
       const c = this._ensureConflict(key);
-      const lean = victim === a ? 1 : -1; // killing A's hulls on the front favors B
       c.playerLean = Math.max(-1, Math.min(1, c.playerLean + lean * FRONT_KILL_LEAN));
       c.tension = Math.max(0, Math.min(100, c.tension + FRONT_KILL_TENSION));
       const front = c.front;
