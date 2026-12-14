@@ -4,9 +4,7 @@ import test from 'node:test';
 
 import * as flightV3Module from '../src/systems/flightV3.js';
 import {
-  ORBIT_ASSIST_ENGAGE_V1,
   ORBIT_LINE_YAW_LOCK,
-  orbitHeadingThrustGate,
   orbitSwingThrottleScale,
   stepAnchorRelativeOrbitAssist,
 } from '../src/core/flight/orbitAssist.js';
@@ -15,21 +13,16 @@ import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.j
 
 const DT = 1 / 60;
 
-// A chord that has been held well past the engagement dwell, on a hull with no prior grace:
-// fresh engagement then depends only on the live swing test.
-const ENGAGED = { chordT: 5, graceT: 0, direction: 0 };
-
 // Ship at +x of the anchor on a line of `radius`, moving +z (counter-clockwise) at `speed`, nose
 // on the CCW tangent unless `rot` is given.
-function orbitStep({ radius = 36, speed = 200, lateral = 1, fromAim = false, engage = ENGAGED, rot = Math.PI / 2,
+function orbitStep({ radius = 36, speed = 200, lateral = 0, rot = Math.PI / 2,
   hullYaw = 2.646, hostMass = 20, anchorMass = 2000, phase = 'loaded', restLength = radius } = {}) {
   return stepAnchorRelativeOrbitAssist({
     dt: DT,
     host: { pos: { x: radius, z: 0 }, vel: { x: 0, z: speed }, rot, mass: hostMass },
     anchor: { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: anchorMass, alive: true },
     tether: { active: true, targetId: 'anchor', restLength, phase },
-    flightIntent: { forward: 1, lateral, lateralFromAim: fromAim },
-    engage,
+    flightIntent: { forward: 1, lateral },
     input: { throttle: 1, strafe: 0, turn: lateral, boost: false, brake: false },
     profile: { maxYawRate: hullYaw },
     strength: 'standard',
@@ -48,7 +41,6 @@ test('a fast short-line swing retains the fitted hull yaw ceiling', () => {
   assert.equal(r.active, true);
   const omega = 200 / 36;
   assert.ok(Math.abs(r.telemetry.orbitalYawRate - omega) < 1e-9);
-  assert.equal(r.telemetry.lentYawRate, null);
   assert.equal(r.telemetry.maxYawRate, r.telemetry.hullMaxYawRate);
   assert.equal(r.telemetry.hullMaxYawRate, 2.646);
   assert.equal(r.telemetry.desiredYawRate, r.telemetry.hullMaxYawRate,
@@ -59,20 +51,22 @@ test('a fast short-line swing retains the fitted hull yaw ceiling', () => {
 
 test('a swing the hull can already follow borrows nothing', () => {
   const r = orbitStep({ radius: 220, speed: 150 });    // 0.68 rad/s
-  assert.equal(r.telemetry.lentYawRate, null);
   assert.equal(r.telemetry.maxYawRate, 2.646);
 });
 
 test('a slack line cannot lend yaw or the loaded-line speed allowance', () => {
   const r = orbitStep({ radius: 36, speed: 200, phase: 'slack', restLength: 120 });
-  assert.equal(r.active, true, 'ordinary tangent steering remains available');
+  assert.equal(r.active, false);
   assert.equal(r.telemetry.reason, 'line-slack');
-  assert.equal(r.telemetry.lentYawRate, null);
-  assert.equal(r.telemetry.maxYawRate, r.telemetry.hullMaxYawRate);
-  assert.equal(r.telemetry.yawCeiling, null);
-  assert.equal(r.telemetry.saturated, true, 'yaw stays inside the hull envelope');
-  assert.ok(orbitSwingThrottleScale(r.telemetry, 200) < 0.5,
-    'a slack rope cannot authorize the loaded-line swing speed');
+  assert.equal(r.input.throttle, 1);
+  assert.equal(r.input.turn, 0);
+});
+
+test('a fast hull still respects the absolute physics yaw ceiling', () => {
+  const r = orbitStep({ radius: 36, speed: 350, hullYaw: 7.192 });
+  assert.equal(r.input.orbitYawRate, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
+  assert.equal(r.telemetry.yawCeiling, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
+  assert.ok(orbitSwingThrottleScale(r.telemetry, 487.2) < 1);
 });
 
 test('the yaw helper still never touches thrust', () => {
@@ -89,57 +83,13 @@ test('line-locked swing governor holds the orbit under the physics ceiling in th
   assert.equal(orbitSwingThrottleScale({ ...t, radius: 0 }, 300), 1, 'fails open');
 });
 
-test('the heading thrust gate follows cos(heading error) and never reverses thrust', () => {
-  assert.equal(orbitHeadingThrustGate({ headingError: 0 }), 1);
-  assert.ok(Math.abs(orbitHeadingThrustGate({ headingError: Math.PI / 3 }) - 0.5) < 1e-12);
-  assert.equal(orbitHeadingThrustGate({ headingError: Math.PI * 0.75 }), 0);
-  assert.equal(orbitHeadingThrustGate({}), 1);
-  assert.equal(orbitHeadingThrustGate(null), 1);
-});
-
-test('a live swing always tracks the physical line direction — an aim sign flip cannot redirect it', () => {
-  // +z motion at +x is a +1 (counter-clockwise) swing. A helm-cursor intent reading -1 is the
-  // classic mid-orbit sweep behind the hull; the line, not the cursor, owns the tangent.
-  const aimed = orbitStep({ radius: 120, speed: 150, lateral: -1, fromAim: true });
-  assert.equal(aimed.active, true);
-  assert.equal(aimed.telemetry.direction, 1);
-  assert.equal(aimed.telemetry.selectedDirection, -1, 'the held intent is reported, never obeyed');
-  assert.ok(aimed.telemetry.desiredYawRate > 0);
-});
-
-test('a held counter-key during a live swing is manual yaw, not a flipped assist', () => {
-  const reversed = orbitStep({ radius: 120, speed: 150, lateral: -1 });
-  assert.equal(reversed.active, false, 'countersteering belongs to the pilot');
-  assert.equal(reversed.telemetry.reason, 'manual-override');
-  assert.equal(reversed.input.turn, -1, 'the raw key reaches the hull untouched');
-});
-
-test('a brief swing stall keeps the established rate and direction while the turn is held', () => {
-  const captured = orbitStep({ radius: 120, speed: 60 });
-  const stalled = orbitStep({ radius: 120, speed: 1, engage: captured.telemetry.engage });
-  assert.equal(stalled.active, true);
-  assert.equal(stalled.telemetry.direction, 1);
-  assert.equal(stalled.telemetry.targetAngularRate, captured.telemetry.targetAngularRate);
-  assert.ok(stalled.telemetry.targetAngularRate > stalled.telemetry.orbitalYawRate);
-});
-
-test('a chord held on a non-swinging line is ordinary yaw — towing never reads as an orbit', () => {
-  // Hull moving directly away from the anchor on a taut line: relative motion runs along the
-  // rope, not around it, so the line rotation test never engages no matter how long W+A is held.
-  const tow = stepAnchorRelativeOrbitAssist({
-    dt: DT,
-    host: { pos: { x: 120, z: 0 }, vel: { x: 80, z: 0 }, rot: 0, mass: 20 },
-    anchor: { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 2000, alive: true },
-    tether: { active: true, targetId: 'anchor', restLength: 120, phase: 'loaded' },
-    flightIntent: { forward: 1, lateral: 1 },
-    engage: { chordT: 60, graceT: 0, direction: 0 },
-    input: { throttle: 1, strafe: 0, turn: 1, boost: false, brake: false },
-    profile: { maxYawRate: 2.646 },
-    strength: 'standard',
-  });
-  assert.equal(tow.active, false);
-  assert.equal(tow.telemetry.reason, 'swing-absent');
-  assert.equal(tow.input.turn, 1, 'manual yaw is never adjusted on a non-orbiting tether');
+test('the helm overrides a fast swing in either direction even with thrust held', () => {
+  for (const lateral of [-1, 1]) {
+    const result = orbitStep({ lateral });
+    assert.equal(result.active, false);
+    assert.equal(result.telemetry.reason, 'manual-override');
+    assert.equal(result.input.turn, lateral);
+  }
 });
 
 function harness() {

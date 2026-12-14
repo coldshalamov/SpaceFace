@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { stepAnchorRelativeOrbitAssist } from '../src/core/flight/orbitAssist.js';
+import { ORBIT_LINE_YAW_LOCK, orbitSwingThrottleScale } from '../src/core/flight/orbitAssist.js';
+import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
+import { applyFeelEnvelope, hullIdFromEntity } from '../src/data/flightFeelEnvelopes.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { actions } from '../src/systems/actions.js';
 import { combat } from '../src/systems/combat.js';
@@ -15,7 +17,7 @@ function wrap(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
-async function flightFixture(t, { direction = 1, tethered = true, bindings = null, speed = 76 } = {}) {
+async function flightFixture(t, { direction = 1, tethered = true, error = 0, speed = 76, ship = 'ship_kestrel' } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
   const { state, registry } = sim;
   state.mode = 'flight';
@@ -23,10 +25,9 @@ async function flightFixture(t, { direction = 1, tethered = true, bindings = nul
   // Stored 'helm-assist' resolves to Pilot (the scheme is deleted); set it here so the
   // fixture also proves a legacy stored value flies the keyboard scheme.
   state.settings.gameplay.controlScheme = 'helm-assist';
-  if (bindings) state.settings.controls.bindings = bindings;
-  const player = sim.spawn(makeShipEntitySpec('ship_kestrel', {
+  const player = sim.spawn(makeShipEntitySpec(ship, {
     team: 0, isPlayer: true, player: state.player, pos: { x: 120, z: 0 },
-    rot: direction * Math.PI / 2,
+    rot: direction * (Math.PI / 2 - error),
   }));
   const anchor = sim.spawn({
     type: 'payload', pos: { x: 0, z: 0 }, radius: 6, mass: 5000, collides: true,
@@ -50,97 +51,80 @@ async function flightFixture(t, { direction = 1, tethered = true, bindings = nul
   }
   const helm = registry.get('input');
   const key = (code, pressed) => helm.ingestLaneDomEvent({ type: pressed ? 'keydown' : 'keyup', code, pressed });
-  return { sim, player, anchor, key, helm };
+  const profile = applyFeelEnvelope(resolvePropulsionProfile(player, state), hullIdFromEntity(player), player.flightClass);
+  return { sim, player, anchor, key, helm, profile };
 }
 
-for (const direction of [-1, 1]) {
-    test(`a held ${direction < 0 ? 'clockwise' : 'counterclockwise'} turn keeps its orbit for 12 seconds (direct turn)`, async (t) => {
-      const { sim, player, anchor, key } = await flightFixture(t, { direction });
-      const turn = direction > 0 ? 'ArrowRight' : 'ArrowLeft';
-      key(turn, true);
-      const samples = [];
-      for (let tick = 0; tick < 1080; tick++) {
-        sim.step(SIM_DT);
-        const assist = player._flightFrame.orbitAssist;
-        if (assist.targetRadius != null) {
-          const x = player.pos.x - anchor.pos.x;
-          const z = player.pos.z - anchor.pos.z;
-          const vx = player.vel.x - anchor.vel.x;
-          const vz = player.vel.z - anchor.vel.z;
-          const radius = Math.hypot(x, z);
-          samples.push({
-            tick, radius, targetRadius: assist.targetRadius, rate: (x * vz - z * vx) / (radius * radius),
-            targetRate: assist.targetAngularRate, headingError: wrap(player.rot - Math.atan2(direction * x, -direction * z)),
-          });
-        }
+for (const ship of ['ship_kestrel', 'ship_wasp']) {
+  test(`${ship} cruise and boost swing demand at ordinary radii`, async (t) => {
+    const { profile } = await flightFixture(t, { ship });
+    for (const boost of [false, true]) {
+      const speed = profile.combatSpeed * (boost ? profile.boostSpeedMult : 1);
+      const rates = [60, 90, 120].map(radius => speed / radius);
+      t.diagnostic(`${ship} ${boost ? 'boost' : 'cruise'} ${speed} m/s, yaw ${profile.maxYawRate} rad/s, `
+        + `60/90/120 m demand ${rates.map(rate => rate.toFixed(3)).join('/')}`);
+      const yawCeiling = Math.min(profile.maxYawRate, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
+      for (const radius of [60, 90, 120]) {
+        const scale = orbitSwingThrottleScale({ yawCeiling, radius, tangentialSpeed: 76 }, speed);
+        assert.ok(speed * scale / radius < yawCeiling);
+        if (boost && radius === 60) assert.ok(speed / radius > yawCeiling && scale < 1);
       }
-      assert.ok(samples.length >= 960, `held on ${samples.length}/1080 ticks; last result ${JSON.stringify(player._flightFrame.orbitAssist)}`);
-      assert.equal(sim.state.input.turnIntentFromAim, false, 'a direct hand turn, never an aim-derived one');
-      const settled = samples.slice(-720);
-      const first = settled[0];
-      assert.equal(settled.at(-1).tick - first.tick, 719, 'hold stays engaged for 12 consecutive seconds');
-      assert.equal(Math.sign(first.targetRate), direction);
-      assert.equal(sim.state.player.tether.active, true);
-      const radiusError = Math.max(...settled.map(s => Math.abs(s.radius / first.targetRadius - 1)));
-      const rateError = Math.max(...settled.map(s => Math.abs(s.rate / first.targetRate - 1)));
-      const headingError = Math.max(...settled.map(s => Math.abs(s.headingError)));
-      assert.ok(radiusError < 0.04, `radius error ${radiusError}`);
-      assert.ok(rateError < 0.04, `angular rate error ${rateError}`);
-      assert.ok(headingError < 0.08, `tangent error ${headingError} rad`);
-      assert.ok(Math.abs(settled.at(-1).headingError - first.headingError) < 0.025, `heading error does not accumulate: ${first.headingError} to ${settled.at(-1).headingError}`);
-      t.diagnostic(`12 s hold: radius ${(100 * radiusError).toFixed(2)}%, rate ${(100 * rateError).toFixed(2)}%, tangent ${(headingError * 180 / Math.PI).toFixed(2)} degrees`);
-      key(turn, false);
-      sim.step(SIM_DT);
-      assert.equal(player._flightFrame.orbitAssist.targetRadius, undefined, 'release clears the held radius');
-    });
-}
-
-test('a slow orbit carries its hold through a parked aim bearing', () => {
-  const radius = 120;
-  const rate = 0.08;
-  const aimAngle = Math.PI / 2 + 0.30;
-  const anchor = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
-  const tether = { active: true, targetId: 2, attachmentId: 'line', phase: 'loaded', restLength: radius };
-  let engage;
-  let neutralTicks = 0;
-  let capturedRate;
-  for (let tick = 0; tick < 480; tick++) {
-    const angle = tick * SIM_DT * rate;
-    const rot = angle + Math.PI / 2;
-    const host = { pos: { x: radius * Math.cos(angle), z: radius * Math.sin(angle) },
-      vel: { x: -rate * radius * Math.sin(angle), z: rate * radius * Math.cos(angle) }, rot };
-    const error = wrap(aimAngle - rot);
-    const lateral = Math.abs(error) < 0.012 ? 0 : error / 0.55;
-    const step = stepAnchorRelativeOrbitAssist({ dt: SIM_DT, host, anchor, tether, engage,
-      flightIntent: { forward: 1, lateral, lateralFromAim: true, aimAngle }, input: { throttle: 1, turn: lateral } });
-    engage = step.telemetry.engage;
-    if (lateral === 0) neutralTicks++;
-    if (capturedRate != null) assert.equal(step.telemetry.targetAngularRate, capturedRate, `tick ${tick}`);
-    capturedRate ??= step.telemetry.targetAngularRate;
-  }
-  assert.ok(neutralTicks * SIM_DT > 0.25, 'the parked aim stayed in the helm deadband for over a quarter second');
-  assert.ok(capturedRate > 0);
-});
-
-for (const [name, code, axis, sign, bindings] of [
-  ['reverse', 'KeyS', 'moveZ', -1, null],
-  // Pilot leaves strafe keyless by default (wheel slices); bind it for this leg.
-  ['strafe', 'KeyL', 'moveX', 1, { strafeRight: ['KeyL'] }],
-]) {
-  test(`${name} takes the thrusters back while the direct turn key stays held`, async (t) => {
-    const { sim, player, key } = await flightFixture(t, { bindings, speed: name === 'reverse' ? 18 : 76 });
-    key('ArrowRight', true);
-    for (let tick = 0; tick < 300; tick++) sim.step(SIM_DT);
-    assert.ok(player._flightFrame.orbitAssist.targetRadius > 0, 'the orbit was held');
-    key(code, true);
-    for (let tick = 0; tick < 30; tick++) {
-      sim.step(SIM_DT);
-      assert.equal(Math.sign(sim.state.input[axis]), sign, 'the input reducer publishes the manual translation');
-      assert.equal(player._flightFrame.orbitAssist.active, false, 'the orbit stopped commanding the thrusters');
-      assert.equal(player._flightFrame.orbitAssist.reason, 'manual-override');
     }
   });
 }
+
+const DEG = Math.PI / 180;
+for (const direction of [-1, 1]) {
+  for (const degrees of [30, 90, 150]) {
+    test(`W catches and holds a taut swing from ${degrees}° off tangent (sign ${direction})`, async t => {
+      const error = degrees * DEG;
+      const { sim, player, anchor, key, profile } = await flightFixture(t, { direction, error });
+      const ceiling = Math.min(profile.maxYawRate, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
+      const deadline = error / ceiling + 0.4;
+      key('KeyW', true);
+      let initialRate, rate, start, lastOutside = 0, peak = 0;
+      for (let tick = 0; tick < 360; tick++) {
+        sim.step(SIM_DT);
+        const assist = player._flightFrame.orbitAssist;
+        if (start == null && !assist.active) continue;
+        start ??= tick;
+        assert.ok(assist.active, `tick ${tick}: ${assist.reason}`);
+        const x = player.pos.x - anchor.pos.x, z = player.pos.z - anchor.pos.z;
+        const vx = player.vel.x - anchor.vel.x, vz = player.vel.z - anchor.vel.z;
+        rate = direction * (x * vz - z * vx) / (x * x + z * z);
+        initialRate ??= rate;
+        const offset = Math.abs(wrap(player.rot - Math.atan2(direction * x, -direction * z))) / DEG;
+        const elapsed = (tick - start + 1) * SIM_DT;
+        if (offset >= 5) lastOutside = elapsed;
+        if (elapsed >= deadline) peak = Math.max(peak, offset);
+        assert.ok(Math.abs(player._flightFrame.targetYawRate) <= ceiling);
+      }
+      assert.ok(start < 30, 'the attachment took load and W engaged');
+      t.diagnostic(`settled by ${(lastOutside + SIM_DT).toFixed(3)} s / ${deadline.toFixed(3)} s, `
+        + `peak after deadline ${peak.toFixed(2)}°, spin ${initialRate.toFixed(3)} → ${rate.toFixed(3)} rad/s`);
+      assert.ok(lastOutside + SIM_DT <= deadline && peak < 5);
+      assert.ok(rate > initialRate);
+    });
+  }
+}
+
+test('a held turn overrides W immediately and releasing it resumes steering', async t => {
+  const { sim, player, key } = await flightFixture(t);
+  key('KeyW', true);
+  for (let i = 0; i < 60; i++) sim.step(SIM_DT);
+  assert.equal(player._flightFrame.orbitAssist.active, true);
+  for (const code of ['KeyA', 'KeyD']) {
+    key(code, true);
+    sim.step(SIM_DT);
+    assert.equal(player._flightFrame.orbitAssist.reason, 'manual-override');
+    key(code, false);
+    sim.step(SIM_DT);
+    assert.equal(player._flightFrame.orbitAssist.active, true);
+  }
+  key('KeyW', false);
+  sim.step(SIM_DT);
+  assert.equal(player._flightFrame.orbitAssist.active, false);
+});
 
 test('untethered flight replay keeps the pre-change trajectory', async (t) => {
   const { sim, player, key } = await flightFixture(t, { tethered: false });

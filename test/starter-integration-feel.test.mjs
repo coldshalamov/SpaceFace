@@ -1,11 +1,9 @@
 // SR-04: the swing the hands asked for, and the meeting the camera should keep in frame.
-// The first dash impulse stays the pinned tangent shove. What changes is the next forward
-// command on a still-slack line, and the chase bias toward a solution the throw owner already named.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { orbitHeadingThrustGate, stepAnchorRelativeOrbitAssist } from '../src/core/flight/orbitAssist.js';
+import { stepAnchorRelativeOrbitAssist } from '../src/core/flight/orbitAssist.js';
 import { STARTER_FIELD_ID, STARTER_FIELD_MACHINE, STARTER_FIELD_SECTOR_ID } from '../src/data/environmentalMachinery.js';
 import { SECTOR_ANCHORS } from '../src/data/sectorAnchors.js';
 import { zoneAt } from '../src/data/sectorZones.js';
@@ -70,7 +68,7 @@ function slackOrbit(commitDirection, flightIntent = { forward: 1, lateral: 0 }, 
   });
 }
 
-test('swing drive: the tangent dash is unchanged, then forward on a slack line keeps that tangent', () => {
+test('swing drive: the tangent dash is unchanged, a slack line leaves the helm free', () => {
   const { system, player, state, bus } = dashRig(true);
   const fired = system._triggerDash(player, player.boost, state);
   assert.equal(fired, true);
@@ -84,14 +82,10 @@ test('swing drive: the tangent dash is unchanged, then forward on a slack line k
   assert.ok(system._swingCommit.until - state.simTime > 1);
 
   const committed = slackOrbit(system._swingCommit.direction);
-  assert.equal(committed.active, true);
-  assert.equal(committed.telemetry.intentSource, 'swing-drive');
+  assert.equal(committed.active, false);
   assert.equal(committed.telemetry.reason, 'line-slack');
-  assert.ok(committed.input.turn > 0.2, `nose yaws toward the +z tangent (turn=${committed.input.turn})`);
-  assert.ok(Math.abs(committed.telemetry.headingError - Math.PI / 2) < 0.05);
-  assert.equal(committed.input.throttle, 1, 'the helper does not add or spend thrust');
-  const gate = orbitHeadingThrustGate(committed.telemetry);
-  assert.ok(gate < 0.05, `radial thrust stays gated until the nose is on the tangent (gate=${gate})`);
+  assert.equal(committed.input.turn, 0);
+  assert.equal(committed.input.throttle, 1);
 
   const bare = slackOrbit(0);
   assert.equal(bare.active, false);
@@ -99,10 +93,10 @@ test('swing drive: the tangent dash is unchanged, then forward on a slack line k
   assert.equal(bare.input.turn, 0);
 });
 
-test('swing drive: a loaded line still carries with no commit, and a reversal or brake drops the window', () => {
+test('swing drive: a loaded line requires forward thrust, and a reversal or brake drops the window', () => {
   const carried = slackOrbit(0, { forward: 0, lateral: 0 }, 'loaded');
-  assert.equal(carried.active, true);
-  assert.equal(carried.telemetry.intentSource, 'swing-carry');
+  assert.equal(carried.active, false);
+  assert.equal(slackOrbit(0, { forward: 1 }, 'loaded').active, true);
 
   const { system, player, state } = dashRig(true);
   system._triggerDash(player, player.boost, state);

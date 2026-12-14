@@ -654,9 +654,7 @@ test('H4: pointer distance has no cutoff for a body in Line reach', () => {
   }
 });
 
-// ── H5: Denied-candidate ranking pool is id-sorted ───────────────────────────────────────────
-
-test('H5: when all candidates are blocked, the receipt names the blocked candidate the aim points at', () => {
+test('H5: when all candidates are blocked the cursor promises no latch', () => {
   const p = player();
   const rockA = asteroid(50, 100, 0, { mass: 640, radius: 14 });
   const rockB = asteroid(51, 200, 0, { mass: 640, radius: 14 });
@@ -672,12 +670,10 @@ test('H5: when all candidates are blocked, the receipt names the blocked candida
   settleReceipt(h);
   const receipt = h.state.masslineAcquisition;
   assert.ok(receipt, 'receipt must exist');
-  // Both candidates are blocked. The refusal names the body the pilot most likely meant: the one
-  // under the cursor, not the one with the smallest id.
-  assert.equal(receipt.selected?.targetId, 51,
-    'the blocked candidate under the cursor is shown as selected');
-  assert.equal(receipt.selected?.status, 'blocked',
-    'the selected candidate must be blocked');
+  assert.equal(receipt.selected, null);
+  fireLatch(h);
+  assert.equal(h.events.latched.length, 0);
+  assert.equal(h.events.denied[0]?.reason, 'no-target');
 });
 
 // ── Clutter matrix: 8 candidates, scripted aim, intent-truth assertions ──────────────────────
@@ -688,7 +684,7 @@ test('clutter matrix: each scripted aim case latches the geometrically correct t
     { name: 'cursor on cargo pod 10', aim: { x: 70, z: -15 }, expected: 10, cursor: true },
     { name: 'cursor on wreck 11', aim: { x: 65, z: 20 }, expected: 11, cursor: true },
     { name: 'cursor on enemy 12', aim: { x: 120, z: 5 }, expected: 12, cursor: true },
-    { name: 'cursor on asteroid 14 (hull-blocked by wreck 11)', aim: { x: 180, z: 60 }, denied: 14, cursor: true },
+    { name: 'cursor on asteroid 14 past loose wreck 11', aim: { x: 180, z: 60 }, expected: 14, cursor: true },
     { name: 'cursor on asteroid 18', aim: { x: 200, z: 0 }, expected: 18, cursor: true },
     { name: 'cursor on cargo pod 17', aim: { x: 160, z: 0 }, expected: 17, cursor: true },
     { name: 'cursor on enemy 16', aim: { x: 175, z: -55 }, expected: 16, cursor: true },
@@ -707,14 +703,8 @@ test('clutter matrix: each scripted aim case latches the geometrically correct t
     // Then press.
     fireLatch(h);
     const latched = h.events.latched[0]?.targetId;
-    if (c.denied != null) {
-      assert.equal(latched, undefined, c.name);
-      assert.equal(h.events.denied[0]?.targetId, c.denied, c.name);
-      assert.equal(h.events.denied[0]?.reason, 'blocked', c.name);
-    } else {
-      assert.equal(latched, c.expected,
-        `case "${c.name}": expected latch on ${c.expected}, got ${latched} (published ${published})`);
-    }
+    assert.equal(published, c.expected, c.name);
+    assert.equal(latched, c.expected, c.name);
   }
 });
 

@@ -13,7 +13,7 @@ import { fittingsFromDefaultModules, makeShipEntitySpec } from '../src/systems/s
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { weapons } from '../src/systems/weapons.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
-import { lineAcquisition } from '../src/ui/line/model.js';
+import { lineAcquisition, lineMarkSuppressed } from '../src/ui/line/model.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 
 async function latchFixture(t, { far = false, blocked = false, touch = false, outside = false,
@@ -75,7 +75,8 @@ async function latchFixture(t, { far = false, blocked = false, touch = false, ou
     defId: 'tether_standard', ownerId: p.id, targetId: target.id,
     sourceWorld: { ...p.pos, y: 0 }, targetWorld: { ...target.pos, y: 0 },
   });
-  return { state, p, near, pointed, hostile, shots, denials, throws, aimAt, press, lift, step, send, publishLineMark, attach };
+  return { state, p, near, pointed, hostile, shots, denials, throws, aimAt, press, lift, step, send, publishLineMark, attach,
+    bus, helpers: sim.helpers };
 }
 
 test('F latches the painted body while the nearer Shift-Tab target keeps its selection circle', async (t) => {
@@ -89,6 +90,7 @@ test('F latches the painted body while the nearer Shift-Tab target keeps its sel
   const mark = h.publishLineMark();
   assert.equal(mark.selected.targetId, h.pointed.id);
   assert.equal(mark.selected.pointerPick, true);
+  assert.equal(lineMarkSuppressed(h.state), false, 'the other Tab selection leaves the actual F mark visible');
   const sigil = resolveSelectionSigil(h.state);
   assert.equal(sigil.id, h.near.id);
   assert.equal(sigil.fKey, false, 'the Tab ring does not advertise F on a different body');
@@ -131,19 +133,75 @@ for (const [name, options, point] of [
   });
 }
 
-for (const [option, reason] of [['outside', 'out-of-range'], ['blocked', 'blocked']]) {
-  test(`the Line reports ${reason} for the chosen body`, async (t) => {
-    const h = await latchFixture(t, { [option]: true });
-    const target = option === 'outside' ? h.near : h.pointed;
-    h.aimAt(target.pos);
+for (const [name, options, point, expected] of [
+  ['a far hostile exactly on the ray cannot steal a rock under the pointer',
+    { hostilePos: { x: 792, z: 864 } }, { x: 99, z: 108 }, 'pointed'],
+  ['equal cursor distances prefer the closer body to the ship, even at higher id',
+    { nearPos: { x: 205, z: 108 } }, { x: 150, z: 108 }, 'pointed'],
+  ['a blocked body yields to the nearest latchable neighbour',
+    { blocked: true }, { x: 95, z: 108 }, 'near'],
+  ['screen distance resolves a tilted view where world distance would disagree',
+    { nearPos: { x: 125, z: 38 }, tilted: true }, { x: 95, z: 38 }, 'pointed'],
+]) {
+  test(name, async t => {
+    const h = await latchFixture(t, options);
+    if (options.tilted) h.helpers.worldToScreen = ({ x, z }) => ({ x, y: z / 4, onScreen: true });
+    h.aimAt(point, 990, h.hostile.pos);
     h.step();
-    assert.equal(h.publishLineMark()?.selected?.reason, reason);
+    assert.equal(h.publishLineMark().selected.targetId, h[expected].id);
     h.press('KeyF');
-    assert.equal(h.state.player.tether.active, false);
-    assert.deepEqual(h.denials.map(({ targetId, reason }) => ({ targetId, reason })),
-      [{ targetId: target.id, reason }]);
+    h.step();
+    assert.equal(h.state.player.tether.targetId, h[expected].id, JSON.stringify(h.denials));
+    assert.equal(h.denials.length, 0);
   });
 }
+
+test('a small motion across the midpoint moves the mark on the next frame', async t => {
+  const h = await latchFixture(t, { nearPos: { x: 125, z: 108 } });
+  h.aimAt({ x: 111, z: 108 });
+  h.step();
+  assert.equal(h.publishLineMark().selected.targetId, h.near.id);
+  h.aimAt({ x: 109, z: 108 }, 988);
+  h.step();
+  assert.equal(h.publishLineMark().selected.targetId, h.pointed.id);
+  h.press('KeyF');
+  h.step();
+  assert.equal(h.state.player.tether.targetId, h.pointed.id);
+});
+
+test('F with only distant bodies leaves the line empty and briefly answers at the press pixel', async t => {
+  const h = await latchFixture(t, { outside: true });
+  const hud = Object.create(masslineHud);
+  // Subscribe the presentation owner to the real denial from this simulation.
+  globalThis.document = {};
+  try { hud.init({ state: h.state, bus: h.bus, helpers: {} }); }
+  finally { delete globalThis.document; }
+  h.aimAt(h.near.pos);
+  h.step();
+  assert.equal(lineAcquisition(h.state).selected, null);
+  h.press('KeyF');
+  h.step();
+  assert.equal(h.state.player.tether.active, false);
+  assert.equal(h.denials.length, 1);
+  assert.equal(h.denials[0].reason, 'no-target');
+  assert.equal(h.denials[0].targetId, undefined);
+  assert.equal(h.denials[0].lineActionReceipt.phase, 'latch');
+  const el = () => ({ style: {}, attrs: {}, textContent: '',
+    setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; },
+    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 140, height: 20 }; } });
+  const dom = { previewEl: el(), previewMark: el(), previewSourceMark: el(), previewSvg: el() };
+  const draw = () => hud._updateAcquisitionPreview(dom, h.state, h.p, () => ({ x: 200, y: 400, onScreen: true }));
+  draw();
+  assert.equal(dom.previewEl.textContent, 'Nothing in reach');
+  assert.equal(dom.previewEl.style.display, 'block');
+  assert.equal(dom.previewMark.style.display, 'none');
+  const [x, y] = dom.previewEl.style.transform.match(/-?\d+(?=px)/g).map(Number);
+  assert.ok(Math.abs(x - 990) < 180 && Math.abs(y - 320) < 80, dom.previewEl.style.transform);
+  for (let tick = 0; tick < 90; tick++) h.step();
+  draw();
+  assert.equal(dom.previewEl.style.display, 'none');
+});
 
 for (const type of ['tetherPointerLeave', 'blur']) {
   test(`${type} invalidates Line aim independently of the last weapon projection`, async (t) => {

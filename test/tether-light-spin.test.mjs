@@ -37,21 +37,21 @@ test('countersteering without forward thrust retains manual yaw even on a fast l
   }
 });
 
-test('a sustained keyboard spin around a very light body stays on the tangent in real tether physics', async () => {
-  const { runScenario } = await import('../scripts/lib/masslineControlLab.mjs');
+test('W never takes the helm when towing the lighter body, even at high relative speed', () => {
   for (const direction of [-1, 1]) {
-    const run = await runScenario({
-      seed: 47, ticks: 1800, lineLength: 90, entrySpeed: 80,
-      anchorMass: 0.5, productionOrbitAssist: true, productionOrbitDirection: direction,
-      initialOrbitHeadingOffsetRad: 0,
+    const step = (mass, dynamic = true) => stepAnchorRelativeOrbitAssist({
+      host: { pos: { x: 90, z: 0 }, vel: { x: 0, z: direction * 30 }, rot: 0, mass: 40 },
+      anchor: { pos: { x: 0, z: 0 }, vel: { x: 0, z: -direction * 420 }, mass, physicsBody: { dynamic } },
+      tether: { active: true, targetId: 'anchor', phase: 'loaded' },
+      input: { throttle: 1, turn: 0 },
+      profile: { maxYawRate: 2.646 },
     });
-    assert.equal(run.live.sg02Ready, true);
-    assert.equal(run.live.attachmentActiveAtEnd, true);
-    const settled = run.trace.slice(600);
-    const worstHeading = Math.max(...settled.map((sample) => Math.abs(sample.orbitHeadingError)));
-    assert.ok(worstHeading < Math.PI / 12,
-      `${direction}: modest tangent trim must hold the light-body swing within 15 degrees`);
-    assert.ok(settled.every((sample) => !sample.orbitSaturated), 'the swing must fit inside yaw authority');
-    assert.ok(Math.abs(settled.at(-1).tangentialSpeed) > 80, 'the repaired assist still builds a physical spin');
+    for (const mass of [0.5, 39.99]) {
+      const result = step(mass);
+      assert.equal(result.active, false);
+      assert.deepEqual(result.input, { throttle: 1, turn: 0 });
+    }
+    assert.equal(step(40).telemetry.armShare, 0.5);
+    assert.equal(step(0.5, false).telemetry.armShare, 1);
   }
 });

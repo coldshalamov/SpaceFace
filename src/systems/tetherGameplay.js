@@ -3,10 +3,8 @@
 // service into player flight. SG-02 owns momentum exchange; this system only targets,
 // reels, cuts, and emits player-facing gameplay events.
 //
-// T04/PQ-004: latch eligibility and the visible pre-latch receipt consume one pure ranking in
-// combat/masslineTargetScoring.js — which body does the pilot MEAN: cursor aim (point and
-// depth-compatible pointing cone) weighted continuously against surface proximity and flyby
-// approach by aim decisiveness, with physical gates always enforced.
+// The preview and the press share one pick. A physical pointer chooses the
+// nearest reachable centre on screen. Hands without a pointer use flight intent.
 // AL-HF-08: rock obstruction is answered by the production provider in world/asteroidField.js for
 // ADMISSION only (selection and the fresh press both fail closed with the same blocked reason the
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
@@ -160,11 +158,6 @@ const STRONG_TURN_THRESHOLD = 0.42;
 // affinity (about two ship-lengths of cursor miss). Below it the cursor is pointing elsewhere.
 const SWARM_AIM_FLOOR = 0.25;
 const SWARM_PAINT_MARGIN = 0.30;
-// Margin-scaled preview stability: near-ties wait briefly to avoid HUD flicker; a decisive aim
-// shift (or flying clearly past a body) switches on the spot.
-// Moving the cursor at least this far wakes the preview on the next tick instead of waiting out
-// the idle ACQUISITION_REFRESH_S throttle.
-const ACQUISITION_CURSOR_WAKE_WU = 10;
 const SLINGSHOT_STATE_S = 1.0;
 const SLINGSHOT_SPEED_MULT = 1.4;
 const DRILL_APPROACH_CLEARANCE_WU = 12;
@@ -620,16 +613,16 @@ export const tetherGameplay = {
     const nearestOnly = state.input?.tetherMode === 'nearest' || !!drillIntent;
     const captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
     let marked = captured?.selected;
-    if (marked?.pointerPick && def) {
+    if (marked && def) {
       const body = state.entities.get(marked.targetId);
       const reach = positive(def.maxLength, positive(def.break?.maxLength, 390)) * tetherReachScale(state, player);
       const sameLife = body?.pos && (marked.occupantGeneration == null
         || marked.occupantGeneration === occupantGenerationOf(body));
       if (sameLife && (marked.reason === 'out-of-range' || acquisitionOutOfRange(player, body, reach))) marked = null;
-    }
-    if (marked && !marked.pointerPick && state.player?.targetKind === 'object') {
-      const selectedObject = lockedBody(state);
-      if (selectedObject && marked.targetId !== selectedObject.id) marked = null;
+      if (marked && !marked.pointerPick && state.player?.targetKind === 'object') {
+        const lock = lockedBody(state);
+        if (lock && marked.targetId !== lock.id && !acquisitionOutOfRange(player, lock, reach)) marked = null;
+      }
     }
     let selectionReceipt = marked ? captured : null;
     const tickNow = Math.trunc(finite(state.tick));
@@ -680,9 +673,9 @@ export const tetherGameplay = {
     let target = latch && latch.entity;
     if (!target) {
       const denial = this._lastLatchDenial || { reason: 'no-target' };
-      // A refusal for the pilot's own Shift-Tab pick names that body, so the glass marks it and says why
-      // (a pick past the Line's reach arrives with no ranked target to quote).
-      if (denial.targetId == null && selectionReceipt?.aim?.active !== true && state.player?.targetKind === 'object') {
+      // An empty reach set has no body to mark, even with a scanner lock.
+      if (denial.reason !== 'no-target' && denial.targetId == null
+          && selectionReceipt?.aim?.active !== true && state.player?.targetKind === 'object') {
         const pick = lockedBody(state);
         if (pick) denial.targetId = pick.id;
       }
@@ -1341,9 +1334,8 @@ export const tetherGameplay = {
       stable.selected,
       (now < this._noRelatchUntil && (this._noRelatchTargetId == null
         || stable.selected?.id === this._noRelatchTargetId) ? 'cooldown' : null)
-        || snapshot.pointerDenial
         // THROW-01: the tag asks the same question the latch will: no free target socket = denied now.
-        || (stable.selected && def ? (combatKernel(this)?.attachments?.targetSocketBlocker?.(def.id, stable.selected.id) || null) : null),
+        || (!snapshot.pointerPick && def ? combatKernel(this)?.attachments?.targetSocketBlocker?.(def.id, stable.selected.id) : null),
     );
     return state.masslineAcquisition;
   },
@@ -1352,6 +1344,7 @@ export const tetherGameplay = {
     const selected = receipt && receipt.selected;
     if (!selected) {
       this._lastLatchDenial = { reason: receipt?.reason || 'no-target' };
+      if (receipt?.aim?.active) this._lastLatchDenial.aim = receipt.aim;
       return null;
     }
     // A mark can still be on the glass after the worker's provisional preview expires.
@@ -1374,7 +1367,7 @@ export const tetherGameplay = {
     const denial = (selected.occupantGeneration != null && occupantGenerationOf(target) !== selected.occupantGeneration)
       ? 'target-lost'
       : validateAcquisitionTarget(this, player, target, def, state, null, admissionSource,
-        acquisitionModeFor(state, target, admissionSource));
+        selected.pointerPick ? 'named' : acquisitionModeFor(state, target, admissionSource));
     if (denial) {
       this._lastLatchDenial = { reason: denial, targetId: selected.targetId };
       if (state.masslineAcquisition?.id === receipt.id) invalidateAcquisitionReceipt(state, denial);
@@ -1463,7 +1456,8 @@ export const tetherGameplay = {
       return null;
     }
     const target = snapshot.byId.get(selected.id);
-    const denial = snapshot.pointerDenial || validateAcquisitionTarget(this, player, target, def, state, null, null, acquisitionModeFor(state, target, null));
+    const denial = validateAcquisitionTarget(this, player, target, def, state, null, null,
+      snapshot.pointerPick ? 'named' : acquisitionModeFor(state, target, null));
     if (denial) {
       this._lastLatchDenial = { reason: denial, targetId: selected && selected.id };
       return null;
@@ -3349,24 +3343,33 @@ function intentWorldDirection(player, intent) {
   return length > 1e-6 ? { x: x / length, z: z / length } : { x: fx, z: fz };
 }
 
-// Only reach and tetherability constrain the physical pointer's ranking. An obstruction on
-// the chosen body is reported as a refusal. Out-of-reach bodies only explain an empty reach set.
-export function pickTetherPointerTarget(candidates, point, player, maxLength, state) {
+// Compare centres, not hull edges or bearings. Project both the sampled world
+// point and the bodies through the same displayed camera (including tilt).
+// The headless flight plane has no camera and uses X/Z directly.
+export function pickTetherPointerTarget(candidates, point, player, maxLength, state, project, canLatch) {
+  const scratch = {};
+  const cursor = project?.(point, scratch);
+  const screen = Number.isFinite(cursor?.x) && Number.isFinite(cursor?.y) && !cursor.behind;
+  const px = screen ? cursor.x : point.x;
+  const py = screen ? cursor.y : point.z;
   let best = null;
   let bestDistance = Infinity;
-  let bestInReach = false;
+  let bestRange = Infinity;
   for (const candidate of candidates) {
-    if (!isAttachable(candidate, player.id, state)) continue;
-    const inReach = !acquisitionOutOfRange(player, candidate, maxLength);
-    if (bestInReach && !inReach) continue;
-    const distance = Math.max(0, Math.hypot(candidate.pos.x - point.x, candidate.pos.z - point.z)
-      - Math.max(0, finite(candidate.radius)));
-    if (!best || inReach !== bestInReach || distance < bestDistance
-        || (distance === bestDistance && compareEntityIds(candidate, best) < 0)) {
-      best = candidate;
-      bestDistance = distance;
-      bestInReach = inReach;
-    }
+    if (!isAttachable(candidate, player.id, state) || acquisitionOutOfRange(player, candidate, maxLength)) continue;
+    const pos = screen ? project(candidate.pos, scratch) : candidate.pos;
+    if (!pos || pos.behind) continue;
+    const dx = pos.x - px, dy = (screen ? pos.y : pos.z) - py;
+    const distance = dx * dx + dy * dy;
+    if (!Number.isFinite(distance) || distance > bestDistance) continue;
+    const range = distance2d(player.pos, candidate.pos);
+    if (distance === bestDistance && (range > bestRange
+        || (range === bestRange && compareEntityIds(candidate, best) >= 0))) continue;
+    // Only a challenger can need an obstruction or socket check.
+    if (canLatch && !canLatch(candidate)) continue;
+    best = candidate;
+    bestDistance = distance;
+    bestRange = range;
   }
   return best;
 }
@@ -3435,21 +3438,19 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   appendExactCandidate(candidates, lockedKind(state, lockedBody(state)) === 'object' ? lockedBody(state) : null);
   appendExactCandidate(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null);
 
-  if (pointerActive) {
-    const pointed = pickTetherPointerTarget(candidates, pointer, player, maxLength, state);
-    if (!pointed) {
-      const reason = distance2d(player.pos, pointer) > reach ? 'out-of-range' : 'no-target';
-      return { ...emptyAcquisitionSnapshot(reason, intent), aim: aimSample };
-    }
-    const obstacles = typeof host.helpers?.isMasslineObstructed === 'function'
-      ? collectAcquisitionObstacles(host, state, player, candidates, maxLength) : null;
-    return pointerAcquisitionSnapshot(host, player, pointed, def, state, { maxLength, intent, aim: aimSample, obstacles });
-  }
-
   // One obstacle batch for every candidate's prospective segment: the dormant field is walked
   // once per snapshot instead of once per candidate. In Twin Bridle's second press the segments
   // are the remote A→candidate pairs the bridle will actually span.
   const obstacles = collectAcquisitionObstacles(host, state, player, candidates, maxLength, admissionSource);
+  if (pointerActive) {
+    const attachments = combatKernel(host)?.attachments;
+    const pointed = pickTetherPointerTarget(candidates, pointer, player, maxLength, state,
+      host.helpers?.worldToScreen, candidate =>
+        !validateAcquisitionTarget(host, player, candidate, def, state, obstacles, null, 'named')
+        && !attachments?.targetSocketBlocker?.(def.id, candidate.id));
+    if (!pointed) return { ...emptyAcquisitionSnapshot('no-target', intent), aim: aimSample };
+    return pointerAcquisitionSnapshot(host, player, pointed, state, { maxLength, intent, aim: aimSample });
+  }
 
   const physicallyEligible = host._eligibleScratch || (host._eligibleScratch = []);
   const deniedCandidates = host._deniedScratch || (host._deniedScratch = []);
@@ -3470,6 +3471,7 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     byId.set(entity.id, entity);
     const denial = validateAcquisitionTarget(host, player, entity, def, state, obstacles, admissionSource,
       acquisitionModeFor(state, entity, admissionSource));
+    if (!admissionSource && denial === 'out-of-range') continue;
     denialById.set(entity.id, denial);
     if (denial) deniedCandidates.push(entity);
     else {
@@ -3479,10 +3481,8 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   }
   physicallyEligible.sort(compareEntityIds);
   deniedCandidates.sort(compareEntityIds);
-  // The Shift-Tab object is the selection and the Line takes exactly it or says why not. Shift-Tab reads the
-  // whole scanner range while the Line reaches a few hundred wu, so a selection past reach (or behind a
-  // station hull) must refuse with its reason, never fall through to the nearest other body (cloud playtest
-  // 2026-12-07: rock 363 selected, F roped 215). A named admission (Twin Bridle, rover drill) keeps its request.
+  // Without a pointer an in-reach Shift-Tab pick can still report a real
+  // obstruction. A scanner lock outside the line's reach has no claim on F.
   if (!admissionSource && state.player && state.player.targetKind === 'object') {
     const selected = lockedBody(state);
     const selectedDenial = selected ? denialById.get(selected.id) : null;
@@ -3577,15 +3577,12 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   return { ranked, byId, context, intent, aim: aimSample, maxLength, denial: null };
 }
 
-function pointerAcquisitionSnapshot(host, player, picked, def, state, { maxLength, intent, aim, obstacles }) {
-  const denial = validateAcquisitionTarget(host, player, picked, def, state, obstacles, null,
-    acquisitionModeFor(state, picked, null));
+function pointerAcquisitionSnapshot(host, player, picked, state, { maxLength, intent, aim }) {
   const aimField = createAimField(player, { active: true, point: aim, heading: intent.dir },
     host._aimFieldScratch ||= {});
   const ranked = rankMasslineIntent(player, [picked], {
     maxRange: maxLength, aimField, scratch: host._rankScratch, selectedId: picked.id,
     isHostile: (entity) => isHostileToPlayer(entity, player.team, state),
-    isObstructed: () => denial === 'blocked',
     ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
     reachAllowanceOf: (entity) => Math.max(0, finite(entity.radius)) + maxLength * INPUT_WINDOWS.rangeMarginFrac,
   });
@@ -3596,7 +3593,7 @@ function pointerAcquisitionSnapshot(host, player, picked, def, state, { maxLengt
   byId.set(picked.id, picked);
   return {
     ranked, byId, context: { ...context, forceId: picked.id }, intent, aim,
-    maxLength, denial: null, pointerPick: true, pointerDenial: denial,
+    maxLength, denial: null, pointerPick: true,
   };
 }
 
@@ -3655,7 +3652,9 @@ function acquisitionCursorMoved(host, state, capturedAim) {
   if (active !== prev.active) return true;
   if (!active) return false;
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return false;
-  return Math.hypot(point.x - prev.x, point.z - prev.z) >= ACQUISITION_CURSOR_WAKE_WU;
+  // A tiny pointer move can cross the midpoint between overlapping hulls.
+  // The idle refresh interval applies only while the world point is still.
+  return point.x !== prev.x || point.z !== prev.z;
 }
 
 function recordAcquisitionAim(host, aimPoint) {

@@ -42,7 +42,7 @@ import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propuls
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
-import { ORBIT_ASSIST_TUNING_V1, orbitHeadingThrustGate, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
+import { orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { createPursuitSlot, stepPursuitSlotAssist } from '../core/flight/pursuitSlotAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -497,9 +497,6 @@ export const flightV3 = {
     }
     this._driveAuthority = driveAuthority;
     if (isPlayer) this._playerDriveAuthority = driveAuthority;
-    // Hoisted above the player boost block: the boost state machine only queues impulses and
-    // spends energy, so this snapshot is identical to one taken after it. The orbit-chord probe
-    // below needs it to ask the assist itself whether it will own yaw this tick.
     const body = bodySnapshotInto(entity, profile, _stepBody);
     const orbitAnchor = isPlayer && tether && tether.targetId != null && state.entities
       && typeof state.entities.get === 'function'
@@ -597,39 +594,19 @@ export const flightV3 = {
     let orbitSwingScale = 1;
     let pursuitSlot = null;
     if (isPlayer) {
-      // Same step the pre-boost probe ran; re-run with the post-boost input so the returned
-      // packet carries the resource-gated boost flag and the keys the boost block attached.
-      const swingCommit = this._liveSwingCommit(entity, state, rawInput, input);
-      orbitAssist = craftOrbitAssistStep(
-        state, entity, body, orbitAnchor, rawInput, input, tether, profile, dt, swingCommit, heroManeuverActive,
-      );
-      // Engagement memory (chord dwell, grace, tracked direction) lives on the entity and is
-      // written only after this steering call, so both calls read the same previous-tick state.
-      entity._orbitAssistEngage = orbitAssist.telemetry && orbitAssist.telemetry.engage
-        ? orbitAssist.telemetry.engage
-        : null;
+      this._liveSwingCommit(entity, state, rawInput, input);
+      orbitAssist = stepAnchorRelativeOrbitAssist({
+        host: body, anchor: orbitAnchor, tether, input, profile,
+        strength: state.settings?.gameplay?.orbitAssistStrength,
+        controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
+          || !playerFlightControlsActive(state, entity),
+      });
       if (orbitAssist.active) {
         input = orbitAssist.input;
-        input.orbitYawRate = orbitAssist.telemetry.desiredYawRate;
-        if (!input.orbitAcceleration) {
-          // A nose still swinging onto the tangent must not thrust across (or against) the orbit
-          // it is chasing: forward throttle follows cos(heading error) while the assist steers.
-          const headingGate = orbitHeadingThrustGate(orbitAssist.telemetry);
-          if (headingGate < 1 && input.throttle > 0) {
-            input = { ...input, throttle: input.throttle * headingGate };
-          }
-          // Swing/yaw coordination: the yaw helper is exact only while the nose can turn as fast
-          // as the line swings. Past that (short rope, boost, fast hull) an unthrottled orbit pegs
-          // yaw at the envelope while the nose lags 100°+ behind the tangent — uncontrolled
-          // circling. Holding forward thrust at the trackable swing keeps the requested rate the
-          // exact inverse-radius feed-forward. Unsaturated orbits read scale 1: untouched.
-          orbitSwingScale = orbitSwingThrottleScale(
-            orbitAssist.telemetry, commandedTranslationSpeed(input, profile),
-          );
-          if (orbitSwingScale < 1 && input.throttle > 0) {
-            input = { ...input, throttle: input.throttle * orbitSwingScale };
-          }
-        }
+        orbitSwingScale = orbitSwingThrottleScale(
+          orbitAssist.telemetry, commandedTranslationSpeed(input, profile),
+        );
+        input.throttle *= orbitSwingScale;
       }
       // Only a held moving lock in manual flight qualifies for the opt-in chase assist.
       // The module returns ONE bounded additive impulse from thrust the hull already has —
@@ -721,7 +698,7 @@ export const flightV3 = {
       // The runtime leaf is transient; no entity/save record gains a steering exemption.
       state.flightRuntime.angularIntent = {
         version: 1, source: helmCommand.source, active: true,
-        kind: orbitAssist.telemetry.carry === true ? 'swing-carry' : 'orbit-assist',
+        kind: 'orbit-assist',
         reason: orbitAssist.telemetry.reason,
         playerId: entity.id,
         occupantGeneration: Number.isSafeInteger(entity.occupantGeneration) ? entity.occupantGeneration : null,
@@ -1420,39 +1397,6 @@ const _diagBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1
 const _diagControl = { telemetry: null };
 const _diagArgs = { body: null, profile: null, control: _diagControl };
 
-/**
- * One argument-binding for the tether orbit helper, shared by the pre-boost suppression probe
- * and the post-boost steering call. The two calls differ only in `input` (pre- vs post-boost
- * packet, and the helper reads just `brake` from it, which the boost block never touches), so
- * the probe's `.active` is always the steering call's `.active`: suppression owns exactly the
- * ticks the assist owns.
- */
-function craftOrbitAssistStep(state, entity, body, anchor, rawInput, input, tether, profile, dt, swingCommit, maneuverActive = false) {
-  const forward = finite(rawInput && (rawInput.moveZ ?? rawInput.throttle));
-  const commitDirection = swingCommit && forward > ORBIT_ASSIST_TUNING_V1.minIntent
-    ? swingCommit.direction
-    : 0;
-  return stepAnchorRelativeOrbitAssist({
-    dt,
-    host: body,
-    anchor,
-    tether,
-    flightIntent: {
-      forward,
-      lateral: finite(rawInput && (rawInput.turnIntent ?? rawInput.turn)),
-      lateralFromAim: !!(rawInput && rawInput.turnIntentFromAim),
-      aimAngle: Number.isFinite(rawInput?.aimAngle) ? rawInput.aimAngle : null,
-    },
-    commitDirection,
-    engage: entity._orbitAssistEngage || null,
-    input,
-    profile,
-    strength: state.settings && state.settings.gameplay
-      && state.settings.gameplay.orbitAssistStrength,
-    controlsBlocked: maneuverActive || !playerFlightControlsActive(state, entity),
-  });
-}
-
 function publishSwingCommit(commit, state) {
   if (!commit) return { active: false, direction: 0, targetId: null, remainingS: 0 };
   const remainingS = commit.until - finite(state && state.simTime, 0);
@@ -1524,7 +1468,6 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   // input owner marks an aim-steered turn; the kernel then skips the
   // nose-follows-path bound and the coast-helm bonus (mass and size alone set the turn rate).
   o.aimSteered = isPlayer && raw.turnIntentFromAim === true;
-  o.orbitAcceleration = undefined;
   o.orbitYawRate = undefined;
   // Job guidance uses the existing bounded moving-frame controller, never a pose writer.
   o.rendezvous = !isPlayer && raw.rendezvous ? raw.rendezvous : undefined;

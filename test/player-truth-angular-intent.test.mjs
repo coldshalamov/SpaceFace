@@ -23,7 +23,7 @@ function harness() {
     player: { tether: { active: true, targetId: anchor.id, restLength: 36, phase: 'loaded' } },
     settings: { gameplay: { physicsBackend: 'rapier-dynamic', orbitAssistStrength: 'standard' },
       controls: { flightMode: 'assisted' } },
-    input: { moveX: 0, moveZ: 0, turnIntent: 0, boost: false, brake: false, actions: {} },
+    input: { moveX: 0, moveZ: 1, turnIntent: 0, boost: false, brake: false, actions: {} },
     ui: { screenStack: [] }, world: {}, nav: {}, flight: { mode: 'manual' },
     entities: new Map([[player.id, player], [anchor.id, anchor]]), entityList: [player, anchor] };
   const bus = createBus(); const system = Object.create(flightV3);
@@ -72,15 +72,15 @@ function spinTrace(sample, change = () => {}) {
   return { meta: { mode: 'adventure' }, samples, events: [], rounds: [] };
 }
 
-test('actual swing-carry command reaches native physics, hot worker transport and detached reader samples', async () => {
+test('actual orbit-assist command reaches native physics, hot worker transport and detached reader samples', async () => {
   const h = harness();
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   try {
     owner.syncFromEntities(h.state.entityList);
     h.step();
     const receipt = h.state.flightRuntime.angularIntent;
-    assert.equal(h.player._flightFrame.orbitAssist.carry, true, 'no A/D input: actual assist owns swing carry');
-    assert.equal(receipt.source, 'player-flight-v3'); assert.equal(receipt.kind, 'swing-carry');
+    assert.equal(h.player._flightFrame.orbitAssist.active, true, 'W alone drives the assist');
+    assert.equal(receipt.source, 'player-flight-v3'); assert.equal(receipt.kind, 'orbit-assist');
     assert.equal(receipt.playerId, h.player.id); assert.equal(receipt.occupantGeneration, h.player.occupantGeneration);
     assert.equal(receipt.tick, h.state.tick); assert.equal(receipt.sim, h.state.simTime);
     assert.equal(receipt.targetYawRate, h.player._flightFrame.targetYawRate, 'rate is from the final kernel command');
@@ -177,7 +177,7 @@ test('reader millisecond timestamps retain a same-tick angular command without a
     s.sim = +rawSim.toFixed(3);
     s.p.angularIntent.sim = rawSim;
   });
-  assert.equal(checkTumble(roundedTrace()).status, 'PASS', 'a valid swing-carry command survives the reader clock representation');
+  assert.equal(checkTumble(roundedTrace()).status, 'PASS', 'a valid orbit-assist command survives the reader clock representation');
   const adjacentMillisecond = roundedTrace();
   for (const s of adjacentMillisecond.samples) s.p.angularIntent.sim -= 0.001;
   assert.equal(checkTumble(adjacentMillisecond).status, 'FAIL', 'a different recorded millisecond remains stale');

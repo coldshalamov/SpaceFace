@@ -73,7 +73,7 @@ export const DENIAL_NEXT_ACTION = Object.freeze({
   'ONE HEAVY ENDPOINT MAX': 'PICK A LIGHTER PAIR',
   'WOULD FORM LOOP': 'CUT THE ACTIVE LINE FIRST',
   'CUT ACTIVE LINE': 'CUT THE ACTIVE LINE FIRST',
-  'Aim at something to grab it': 'AIM AT A BODY',
+  'Nothing in reach': 'MOVE CLOSER',
   'LINE FAILED': 'CHECK THE FIT AND RETRY',
   'MACHINE, NOT CARGO': 'HAUL THE LOOSE FREIGHT INSTEAD',
   'SCRIPTED MOTION': 'PICK A PHYSICAL BODY',
@@ -98,7 +98,7 @@ export const BRACKET_DENIAL_REASON = Object.freeze({
   'ONE HEAVY ENDPOINT MAX': 'ONE FIXTURE MAX',
   'WOULD FORM LOOP': 'WOULD FORM LOOP',
   'CUT ACTIVE LINE': 'CUT ACTIVE LINE',
-  'Aim at something to grab it': 'Aim at something to grab it',
+  'Nothing in reach': 'Nothing in reach',
   'LINE FAILED': 'NO LINE FORMED',
   'MACHINE, NOT CARGO': 'MACHINERY · ROPE LOOSE CARGO',
   'SCRIPTED MOTION': 'FIXED IN PLACE · PICK ANOTHER',
@@ -143,16 +143,17 @@ export function denialPillPaintText(read, hasMark) {
   return read.state === 'OUT OF RANGE' ? DENIAL_TOO_FAR_WORDS : '';
 }
 
-/**
- * One rope mark (12-08 ruling): while the pilot holds a Tab lock, or aims inside the
- * telekinesis freeze, the Line paints no diamond and no pill — the selection sigil
- * already carries the F glyph and the reach, so a second mark only repeats it.
- * With no lock the Line mark behaves as today.
- */
-export function lineMarkSuppressed(state) {
+// The lock sigil can stand in for the Line only when it names the same
+// body. A different pointer pick or a targetless press needs its own cue.
+export function lineMarkSuppressed(state, receipt = lineAcquisition(state || {})) {
   const player = state && state.player;
   if (!player) return false;
-  return player.targetId != null || player.telekinesis?.phase === 'aim';
+  if (player.telekinesis?.phase === 'aim') return true;
+  if (player.targetId == null) return false;
+  const denial = state.masslineDenial;
+  if (denial?.reason === 'no-target' && state.simTime < denial.untilSimTime) return false;
+  const pick = receipt?.selected;
+  return pick?.status !== 'ready' || pick.targetId === player.targetId;
 }
 
 // VERB-25 — a mass-seed anchor says its own state on the latch preview, so the pilot aiming at it
@@ -561,7 +562,7 @@ export function previewStatusCopy(status, reason) {
   if (r === 'attachment_cycle') return 'WOULD FORM LOOP';
   if (r === 'controller_attachment_limit' || r === 'owner_attachment_limit') return 'CUT ACTIVE LINE';
   // M3: the previously-silent denials. "no words" was the bug — never fall through to nothing.
-  if (r === 'no-target' || r === 'no_target') return 'Aim at something to grab it';
+  if (r === 'no-target' || r === 'no_target') return 'Nothing in reach';
   if (r === 'create_failed' || r === 'unknown_attachment_def'
     || r === 'attachment_authority_unavailable' || r === 'authority_unavailable') {
     return 'LINE FAILED';

@@ -466,7 +466,7 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
   const controlLimits = input.brake ? reactionBrakeLimits(profile) : limits;
   const localVelocity = body.localVelocity;
 
-  const manualLocal = manualThrustLocal(input, limits, profile, axes, stepResult.telemetry.manualLocal);
+  const manualLocal = manualThrustLocal(input, limits, profile, stepResult.telemetry.manualLocal);
   const governor = applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt);
 
   const assist = reactionAssistAcceleration(body, axes, input, profile, false,
@@ -531,7 +531,6 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
 // Mutates manualLocal.forward in place and returns telemetry (null when the governor has no
 // opinion this tick).
 function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt) {
-  if (input.orbitAcceleration) return null;
   const reverseCap = manualReverseCap(input, profile);
   if (reverseCap > 0) {
     const speed = Math.hypot(localVelocity.forward, localVelocity.lateral);
@@ -681,7 +680,7 @@ function controlMadeSpeedLimit(governor, profile) {
 function poweredTurnLead(body, input, profile, dt) {
   if (!profile.turnLeadS || !input.turn || input.throttle <= 0.025 || input.strafe
     || input.aimSteered || input.physicsEarnedMomentum || input.anchoredOrbit
-    || input.orbitYawRate != null || input.orbitAcceleration) return 0;
+    || input.orbitYawRate != null) return 0;
   const demand = input.turn * profile.maxYawRate;
   const step = profile.yawAccel * channelScale('yaw') * dt;
   const rate = body.angVel + clamp(demand - body.angVel, -step, step);
@@ -698,7 +697,7 @@ function stepGravimetric(body, input, profile, runtime, environment, dt) {
     : positive(profile.maxSpeed, 150);
   const desiredLocal = clampMagnitude({ x: input.throttle, z: input.strafe }, 1);
   const manual = profile.turnLeadS && input.velocityVectoring && input.assistMode === 'assisted'
-    && !input.brake && !input.anchoredOrbit && input.orbitYawRate == null && !input.orbitAcceleration;
+    && !input.brake && !input.anchoredOrbit && input.orbitYawRate == null;
   const coast = manual && profile.coastTimeS && !desiredLocal.x && !desiredLocal.z;
   let targetVelocity;
 
@@ -726,12 +725,12 @@ function stepGravimetric(body, input, profile, runtime, environment, dt) {
   }
   const error = sub2(targetVelocity, body.vel);
   const response = coast ? 1 / profile.coastTimeS : positive(profile.responseHz, 4.5);
-  const raw = input.orbitAcceleration ? { ...input.orbitAcceleration } : scale2(error, response);
+  const raw = scale2(error, response);
   const speed = body.speed;
   // A lowered boost cap must not turn a gravimetric velocity servo into an automatic brake.
   // Keep lateral steering authority, but let existing overspeed coast unless the pilot commands
   // a turn past 90 degrees or presses the brake.
-  if (!input.orbitAcceleration && !input.brake && speed > maxSpeed && speed > EPS
+  if (!input.brake && speed > maxSpeed && speed > EPS
     && dot2(targetVelocity, body.vel) >= -EPS) {
     const along = dot2(raw, body.vel) / speed;
     if (along < 0) {
@@ -795,7 +794,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
   rcsProfile.assist.lateralKillFraction = input.assistMode === 'assisted' ? 0.12 : 0;
   const limits = reactionLimits(rcsProfile, 1);
   const localVelocity = body.localVelocity;
-  const manualLocal = manualThrustLocal(manualInput, limits, rcsProfile, axes);
+  const manualLocal = manualThrustLocal(manualInput, limits, rcsProfile);
   const governor = manualReverseCap(manualInput, rcsProfile) > 0
     ? applySpeedGovernor(manualLocal, manualInput, limits, localVelocity, rcsProfile, dt) : null;
   const assist = reactionAssistAcceleration(body, axes, manualInput, rcsProfile, false);
@@ -866,9 +865,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
 }
 
 function stepTorch(body, input, profile, runtime, environment, dt) {
-  const orbitForward = input.orbitAcceleration
-    ? Math.max(0, worldToLocal(input.orbitAcceleration, body.axes).forward) / positive(profile.mainAccel, 60) : 0;
-  const desiredSpool = clamp(Math.max(Math.abs(input.throttle), input.boost ? 1 : 0, orbitForward), 0, 1);
+  const desiredSpool = clamp(Math.max(Math.abs(input.throttle), input.boost ? 1 : 0), 0, 1);
   const spool = approach(
     clamp(finite(runtime.spool, 0), 0, 1),
     desiredSpool,
@@ -891,7 +888,7 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
   const controlLimits = input.brake ? reactionBrakeLimits(effective) : limits;
   const localVelocity = body.localVelocity;
   const assist = reactionAssistAcceleration(body, axes, input, effective, false);
-  const manualLocal = manualThrustLocal(input, limits, effective, axes);
+  const manualLocal = manualThrustLocal(input, limits, effective);
   const governor = applySpeedGovernor(manualLocal, input, limits, localVelocity, effective, dt);
   const local = clampLocalAcceleration({
     forward: manualLocal.forward + assist.local.forward,
@@ -963,9 +960,7 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
     trimLocal.forward = clamp(-localVelocity.forward / horizon, -limits.reverse, limits.forward);
     trimLocal.lateral = clamp(-localVelocity.lateral / horizon, -limits.strafe, limits.strafe);
   }
-  const trim = input.orbitAcceleration
-    ? localToWorld(clampLocalAcceleration(worldToLocal(sub2(input.orbitAcceleration, sailWorld), axes), limits), axes)
-    : localToWorld(trimLocal, axes);
+  const trim = localToWorld(trimLocal, axes);
   let accel = add2(add2(sailWorld, trim), environmentalDragAcceleration(body, environment));
 
   const yaw = computeYawControl(body, input, profile, dt);
@@ -987,11 +982,6 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
 const _assistScratch = { accel: { x: 0, z: 0 }, local: { forward: 0, lateral: 0 }, reason: '' };
 const _assistLimits = { forward: 0, reverse: 0, strafe: 0 };
 function reactionAssistAcceleration(body, axes, input, profile, forceBrake, available = null) {
-  if (input.orbitAcceleration && !forceBrake) {
-    _assistScratch.accel.x = _assistScratch.accel.z = 0;
-    _assistScratch.local.forward = _assistScratch.local.lateral = 0;
-    _assistScratch.reason = 'orbit-hold'; return _assistScratch;
-  }
   const mode = normalizeAssistMode(input.assistMode);
   const settings = profile.assist || {};
   const deadInput = positive(settings.deadInput, 0.025);
@@ -1359,8 +1349,7 @@ function reactionLimits(profile, boostMult, out = _driveLimits) {
   return scaleTranslationLimits(reactionLimitsUnscaled(profile, boostMult, out));
 }
 
-function manualThrustLocal(input, limits, profile, axes, out = {}) {
-  if (input.orbitAcceleration) return clampLocalAcceleration(worldToLocal(input.orbitAcceleration, axes), limits);
+function manualThrustLocal(input, limits, profile, out = {}) {
   const deadInput = positive(profile.assist?.deadInput, 0.025);
   let throttle = input.throttle;
   let strafe = input.strafe;
@@ -1635,8 +1624,6 @@ function normalizeInput(input = {}, out = null, subs = null) {
   // Aim-steered (pad twin-stick): thrust never slows the turn (listed here so the rebuilt
   // packet keeps it).
   o.aimSteered = input.aimSteered === true;
-  o.orbitAcceleration = Number.isFinite(input.orbitAcceleration?.x) && Number.isFinite(input.orbitAcceleration?.z)
-    ? input.orbitAcceleration : null;
   o.orbitYawRate = Number.isFinite(input.orbitYawRate) ? input.orbitYawRate : null;
   return o;
 }

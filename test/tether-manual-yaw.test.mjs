@@ -2,19 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { ORBIT_ASSIST_TUNING_V1 } from '../src/core/flight/orbitAssist.js';
 
 const DT = 1 / 60;
 
 function fixture({ direction = 1, radius = 120, speed = 30, rot = Math.PI / 2,
-  forward = 1, turn = direction } = {}) {
+  forward = 1, turn = 0 } = {}) {
   const player = { id: 'player', type: 'ship', alive: true,
     pos: { x: radius, z: 0 }, vel: { x: 0, z: speed * direction }, rot, angVel: 0,
     mass: 20, radius: 10, maxSpeed: 180, flags: {}, data: {},
     physicsBody: { mass: 20, inertiaY: 100, radius: 10 },
-    // An orbit chord already held past the dwell: engagement is established, so each test
-    // steps straight into the behavior it asserts rather than the 0.4 s arming edge.
-    _orbitAssistEngage: { chordT: 5, graceT: 0.6, direction } };
+  };
   const anchor = { id: 'anchor', type: 'asteroid', alive: true,
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 2000, radius: 40 };
   const state = { mode: 'flight', tick: 20, simTime: 1, playerId: player.id,
@@ -38,7 +35,7 @@ function fixture({ direction = 1, radius = 120, speed = 30, rot = Math.PI / 2,
 
 test('live forward-plus-turn reversal immediately obeys the held key across the heading wrap', () => {
   for (const direction of [-1, 1]) {
-    const run = fixture({ direction, rot: direction * Math.PI / 2, radius: 30, speed: 150 });
+    const run = fixture({ direction, rot: direction * Math.PI / 2, radius: 30, speed: 150, turn: direction });
     run.step();
     run.state.input.turnIntent = -direction;
     const reversed = run.step();
@@ -58,9 +55,8 @@ test('a backwards-facing tethered swing trims onto the tangent, bounded and the 
       'a real swing keeps tracking at any heading error — no cone can drop it');
     assert.ok(Math.abs(result.assist.headingError) <= Math.PI + 1e-9,
       'the wrapped error never opens past a half turn');
-    assert.ok(Math.abs(result.assist.alignmentYawRate)
-      <= result.assist.hullMaxYawRate * ORBIT_ASSIST_TUNING_V1.maxHeadingCorrectionRateFraction + 1e-9,
-      'the far-off correction stays inside the bounded takeover fraction');
+    assert.equal(Math.sign(result.assist.alignmentYawRate), Math.sign(result.assist.headingError));
+    assert.ok(Math.abs(result.assist.alignmentYawRate) <= result.assist.yawCeiling);
   }
 });
 
@@ -70,36 +66,25 @@ test('near-tangent orbital trim remains useful, bounded, and inside the hull yaw
     const { assist } = run.step();
     assert.equal(assist.active, true);
     assert.equal(Math.sign(assist.desiredYawRate), direction);
-    assert.ok(Math.abs(assist.alignmentYawRate)
-      <= assist.hullMaxYawRate * ORBIT_ASSIST_TUNING_V1.maxHeadingCorrectionRateFraction + 1e-9);
-    assert.equal(assist.maxYawRate, assist.hullMaxYawRate);
-    assert.equal(assist.lentYawRate, null);
+    assert.ok(Math.abs(assist.alignmentYawRate) <= assist.yawCeiling);
     const fast = fixture({ direction, rot: direction * Math.PI / 2, radius: 30, speed: 150 }).step();
     assert.ok(Math.abs(fast.assist.desiredYawRate) <= fast.assist.hullMaxYawRate + 1e-9,
       'the rope does not change the fitted hull turn rate');
   }
 });
 
-test('a counter-turn clears the hold and the re-held turn captures without thrust', () => {
+test('turning without thrust never arms a hold, even after an assisted swing', () => {
   for (const direction of [-1, 1]) {
     const run = fixture({ direction, rot: direction * Math.PI / 2 });
     assert.equal(run.step().assist.active, true);
     run.state.input.moveZ = 0;
-    run.state.input.turnIntent = -direction;
-    const counter = run.step();
-    assert.equal(counter.assist.active, false);
-    assert.equal(Math.sign(counter.command.control.torque.y), -direction);
-
-    run.state.input.turnIntent = direction;
-    const arming = run.step();
-    assert.equal(arming.assist.active, false, 'changing directions restarts the hold dwell');
-    let held;
-    for (let i = 0; i < 9; i++) held = run.step();
-    assert.equal(held.assist.targetAngularRate, direction * 30 / 120);
-
-    run.state.input.turnIntent = 0;
-    const released = run.step();
-    assert.equal(released.assist.carry, true, 'unsteered carry follows the swing');
-    assert.equal(released.assist.targetAngularRate, undefined, 'releasing the turn clears the held rate');
+    for (const turn of [-direction, direction, 0]) {
+      run.state.input.turnIntent = turn;
+      const { assist, command } = run.step();
+      assert.equal(assist.active, false);
+      assert.equal(Math.sign(command.control.torque.y), turn);
+    }
+    run.state.input.moveZ = 0.5;
+    assert.equal(run.step().assist.active, true);
   }
 });

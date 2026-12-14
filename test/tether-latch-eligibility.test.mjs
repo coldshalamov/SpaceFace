@@ -369,9 +369,7 @@ test('T04 §1: scoring stays explainable while direct Massline attachment accept
     assert.equal(h.events.latched[0].targetId, rockSurf.id);
   }
   {
-    // Beyond the reach ring (436.8 + 20 = 456.8): exclusive Focus lease keeps the denial as
-    // out-of-range (ordinary pool pre-filter would drop it as no-target; Focus is exclusive
-    // past the ring).
+    // An exclusive Focus lease cannot claim a body outside the reach ring.
     const foeBeyond = hostileShip(17, { pos: { x: 460, z: 0 }, radius: 20, mass: 500 });
     const h = buildHarness([foeBeyond], {
       aimWorld: { x: 460, z: 0 },
@@ -382,8 +380,8 @@ test('T04 §1: scoring stays explainable while direct Massline attachment accept
     });
     fireLatch(h);
     assert.equal(h.events.latched.length, 0);
-    assert.equal(h.events.denied[0]?.reason, 'out-of-range');
-    assert.equal(h.events.denied[0]?.targetId, foeBeyond.id);
+    assert.equal(h.events.denied[0]?.reason, 'no-target');
+    assert.equal(h.events.denied[0]?.targetId, undefined);
   }
 
   // Nearest-mode remains the same physical fallback and does not add policy gates.
@@ -670,7 +668,7 @@ test('T04 §2: F while attached cuts (toggle); second create hits owner_attachme
 
 // ── §3 denial-reason events ────────────────────────────────────────────────────────────────────
 
-test('T04 §3: denial reasons for cooldown, no-target, out-of-range, and create passthrough', () => {
+test('T04 §3: cooldown, empty reach including distant Focus, and create passthrough', () => {
   // cooldown
   {
     const rock = asteroid(30, { pos: { x: 100, z: 0 } });
@@ -697,7 +695,7 @@ test('T04 §3: denial reasons for cooldown, no-target, out-of-range, and create 
     assert.equal(h.events.latched[0]?.targetId, stn.id);
   }
 
-  // out-of-range via exclusive Focus lease beyond tether reach
+  // A Focus lease beyond tether reach cannot manufacture a target.
   {
     const foe = hostileShip(32, { pos: { x: 500, z: 0 } });
     const h = buildHarness([foe], {
@@ -708,8 +706,8 @@ test('T04 §3: denial reasons for cooldown, no-target, out-of-range, and create 
       },
     });
     fireLatch(h);
-    assert.equal(h.events.denied[0]?.reason, 'out-of-range');
-    assert.equal(h.events.denied[0]?.targetId, foe.id);
+    assert.equal(h.events.denied[0]?.reason, 'no-target');
+    assert.equal(h.events.denied[0]?.targetId, undefined);
     assert.equal(h.events.latched.length, 0);
   }
 
@@ -1001,7 +999,7 @@ test('Massline Spools snapshot their authored payout ceiling without changing la
   fireLatch(longSpool);
   assert.equal(longSpool.events.latched.length, 0,
     'a long spool does not extend the 12% reach ring');
-  assert.equal(longSpool.events.denied.at(-1)?.reason, 'out-of-range');
+  assert.equal(longSpool.events.denied.at(-1)?.reason, 'no-target');
 });
 
 test('Massline Spool payout and controller share the saved policy ceiling', () => {
@@ -1313,10 +1311,7 @@ test('direct line outcomes retain only the matching current input receipt', () =
   assert.deepEqual(h.events.cut.at(-1).lineActionReceipt, receipt);
 });
 
-// Swarm round 1 lane report: F on a selected rock out of rope reach said nothing. A Shift-Tab pick
-// (targetKind 'object') past the Line's reach must always refuse out loud: the denial event with
-// reason out-of-range (it drives the deny cue and the pill) and the pill's TOO FAR words.
-test('F on a selected object beyond rope reach refuses out-of-range and the pill says TOO FAR', () => {
+test('a selected rock beyond reach leaves F empty and the pill says Nothing in reach', () => {
   for (const x of [560, 694, 1500]) {
     const rock = asteroid(40, { pos: { x, z: 0 }, radius: 20, mass: 640 });
     const h = buildHarness([rock], {
@@ -1327,10 +1322,10 @@ test('F on a selected object beyond rope reach refuses out-of-range and the pill
     fireLatch(h);
     assert.equal(h.events.latched.length, 0, `rock at ${x} is out of reach`);
     assert.equal(h.events.denied.length, 1, `a selected rock ${x} wu away gets a refusal; got ${JSON.stringify(h.events.denied)}`);
-    assert.equal(h.events.denied[0].reason, 'out-of-range', JSON.stringify(h.events.denied));
-    assert.equal(h.events.denied[0].targetId, rock.id, JSON.stringify(h.events.denied));
-    assert.equal(denialPillPaintText(resolveMasslineBracketRead('out-of-range', h.events.denied[0].reason), false),
-      'TOO FAR · FLY CLOSER');
+    assert.equal(h.events.denied[0].reason, 'no-target');
+    assert.equal(h.events.denied[0].targetId, undefined);
+    assert.equal(denialPillPaintText(resolveMasslineBracketRead('invalid', h.events.denied[0].reason), false),
+      'Nothing in reach');
   }
 });
 
@@ -1351,9 +1346,7 @@ test('F on a selected rock 286 wu away ropes it when clear and refuses blocked, 
   assert.equal(b.events.denied[0]?.targetId, behind.id);
 });
 
-// Crowded round: loose rocks inside reach never stand in for a far Shift-Tab pick, and a loose rock
-// on the line to a near pick does not turn a reachable pick into "blocked".
-test('F on a far pick in a crowded live round refuses out-of-range, naming it, and ropes no neighbour', () => {
+test('F ignores a distant Shift-Tab pick when neighbours are in reach', () => {
   const far = asteroid(50, { pos: { x: 694, z: 0 }, radius: 20, mass: 640 });
   const near1 = asteroid(51, { pos: { x: 120, z: 30 }, radius: 14, mass: 300 });
   const near2 = asteroid(52, { pos: { x: 200, z: -40 }, radius: 14, mass: 300 });
@@ -1361,9 +1354,8 @@ test('F on a far pick in a crowded live round refuses out-of-range, naming it, a
     playerState: { targetKind: 'object' } });
   h.state.run = { kind: 'survival', phase: 'active' };
   fireLatch(h);
-  assert.equal(h.events.latched.length, 0, 'no neighbour is roped in place of the pick');
-  assert.equal(h.events.denied[0]?.reason, 'out-of-range', JSON.stringify(h.events.denied));
-  assert.equal(h.events.denied[0]?.targetId, far.id);
+  assert.ok([near1.id, near2.id].includes(h.events.latched[0]?.targetId));
+  assert.equal(h.events.denied.length, 0);
 });
 
 test('F on a reachable pick with a loose rock on the line ropes the pick, not blocked', () => {

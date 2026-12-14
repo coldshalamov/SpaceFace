@@ -768,6 +768,8 @@ function writeMasslineHudFields(fields, state, player) {
   const denial = state.masslineDenial;
   fields[index++] = denial ? denial.reason : null;
   fields[index++] = denial ? denial.targetId : null;
+  fields[index++] = denial?.aim?.screenX;
+  fields[index++] = denial?.aim?.screenY;
   fields[index++] = denial ? denial.asked === true : false;
   fields[index++] = denial ? Math.max(0, Math.ceil((finite(denial.untilSimTime) - finite(state.simTime)) * 4)) : 0;
   // CV-THROW-1 verdict pill: the same quantized expiry keeps a stale grade from surviving
@@ -950,13 +952,14 @@ export const masslineHud = {
         const now = finite(this.state.simTime);
         const current = this.state.masslineDenial;
         if (current && Number.isFinite(current.untilSimTime) && current.untilSimTime > now
-          && current.reason === reason && current.targetId === targetId) {
+          && current.reason === reason && current.targetId === targetId && !p?.aim) {
           if (asked) current.asked = true;
           return;
         }
         this.state.masslineDenial = {
           reason,
           targetId,
+          aim: p?.aim,
           untilSimTime: now + MASSLINE_DENIAL_PILL_S,
           asked,
         };
@@ -1200,7 +1203,7 @@ export const masslineHud = {
     // One rope mark: while a lock is held or telekinesis is aiming, the sigil carries
     // the Rope prompt — clear any cached rope mark/pill so it cannot linger behind
     // the early returns below. Other preview lanes still paint via the call below.
-    if (lineMarkSuppressed(state)
+    if (lineMarkSuppressed(state, acquisition)
       && (previousMark || dom.previewEl?.style?.display === 'block' || dom.previewMark?.style?.display === 'block')) {
       this.clearSubmittedLineMark();
       previousMark = null;
@@ -1324,7 +1327,7 @@ export const masslineHud = {
     if (tethered && isAdventureFlight(state) && isThrowArmPayload(state)) {
       return this._renderHeldThrowCue(dom, state, player, w2s);
     }
-    if (!selected || tethered || higherWorldPromptActive() || lineMarkSuppressed(state)) return this._hideAcquisitionPreview(dom);
+    if (!selected || tethered || higherWorldPromptActive() || lineMarkSuppressed(state, receipt)) return this._hideAcquisitionPreview(dom);
     const target = acquisitionDisplayTarget(state, selected);
     // During the opening, the lesson body owns the passive aim cue. Denials from
     // a real press are still painted by the earlier receipt path.
@@ -1545,17 +1548,19 @@ export const masslineHud = {
     });
   },
 
-  // M3 denial pill: a 1.2 s floor caption at the denied target (or just under the ship when the
-  // latch had no target at all). Reuses the preview caption DOM — the denial replaces, never
-  // stacks on, the acquisition preview.
+  // Keep a miss beside the press pixel even as the camera moves. Stick and
+  // touch samples without screen coordinates still carry a world point.
   _renderDenialPill(dom, state, player, w2s, denial) {
     // One rope mark: no pill while a lock is held or telekinesis is aiming.
     if (lineMarkSuppressed(state)) return this._hideAcquisitionPreview(dom);
     // The authority emits target-lost when the marked life is gone. Its id may now name another body.
     const denied = denial.reason !== 'target-lost' && denial.targetId != null
       ? state.entities?.get?.(denial.targetId) : null;
-    const anchor = denied && denied.pos ? denied.pos : player.pos;
-    const screen = projectWorld(w2s, anchor.x, anchor.z);
+    const aim = denial.aim;
+    const anchor = denied?.pos || aim || player.pos;
+    const screen = Number.isFinite(aim?.screenX) && Number.isFinite(aim?.screenY)
+      ? { x: aim.screenX, y: aim.screenY, onScreen: true }
+      : projectWorld(w2s, anchor.x, anchor.z);
     if (!finiteProjection(screen)) return this._hideAcquisitionPreview(dom);
     const viewportWidth = viewportExtent('innerWidth', 'clientWidth', 1440);
     const viewportHeight = viewportExtent('innerHeight', 'clientHeight', 900);

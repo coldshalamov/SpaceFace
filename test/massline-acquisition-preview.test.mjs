@@ -317,9 +317,8 @@ test('worker acquisition reaches the main HUD and clears when its owner resets',
   globalThis.window = { innerWidth: 1440, innerHeight: 900 };
   let hud;
   try {
-    // One rope mark: the harness pilot holds a decoy Tab lock, which now hides the Line
-    // diamond (the sigil carries the prompt). Unlock so this test measures the mirror.
-    const main = { ...h.state, player: { ...h.state.player, targetId: null },
+    // A separate Tab lock must leave the actual keyboard latch preview visible.
+    const main = { ...h.state, player: { ...h.state.player, targetId: h.decoy.id },
       massline2: {}, masslineAcquisition: mirrored,
       settings: { video: { motionReduce: true }, accessibility: { motionPreference: 'reduce' } } };
     hud = Object.assign({}, masslineHud);
@@ -750,7 +749,7 @@ test('a marked F edge explicitly refuses an expired, recycled or obstructed life
     if (reason === 'target-lost') h.right.occupantGeneration = 27;
     else if (reason === 'preview-stale') h.state.simTime = tetherPreview.validUntil + 0.1;
     else {
-      const obstacle = target(4, 'asteroid', 60, 75, { radius: 25 });
+      const obstacle = target(4, 'station', 60, 75, { radius: 25 });
       h.state.entities.set(obstacle.id, obstacle);
       h.state.entityList.push(obstacle);
     }
@@ -815,7 +814,7 @@ test('an F press explains a lost target beside the pilot without marking its rep
         h.state.entities.set(replacement.id, replacement);
         h.state.entityList[h.state.entityList.indexOf(h.right)] = replacement;
       } else {
-        const obstacle = target(4, 'asteroid', 60, 75, { radius: 25 });
+        const obstacle = target(4, 'station', 60, 75, { radius: 25 });
         h.state.entities.set(obstacle.id, obstacle);
         h.state.entityList.push(obstacle);
       }
@@ -897,7 +896,7 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
           state.input.aimWorld = seed.pos;
         });
         assert.equal(state.masslineAcquisition.selected, null);
-        assert.equal(state.masslineAcquisition.reason, 'out-of-range');
+        assert.equal(state.masslineAcquisition.reason, 'no-target');
       }
       const packet = outcome === 'no packet' ? null : state.masslineAcquisition;
       if (outcome === 'reused before paint') seed.occupantGeneration++;
@@ -932,7 +931,9 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
           state.input.actions.tetherPreview = tetherPreview;
         });
         if (outcome === 'attached' || outcome === 'no packet') assert.equal(h.created[0]?.targetId, seed.id);
-        else if (outcome === 'locking' || hidden) {
+        else if (outcome === 'out-of-range') {
+          assert.ok([h.left.id, h.right.id].includes(h.created[0]?.targetId), 'F falls back inside reach');
+        } else if (outcome === 'locking' || hidden) {
           assert.notEqual(h.created[0]?.targetId, seed.id, 'an unshown seed is never what F takes');
         } else {
           assert.equal(h.created.length, 0);
