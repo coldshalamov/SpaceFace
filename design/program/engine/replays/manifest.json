@@ -24,7 +24,7 @@
   },
   {
    "id": "swarm-r3",
-   "ticks": 600,
+   "ticks": 900,
    "interval": 100,
    "boot": {
     "kind": "swarm",
@@ -35,7 +35,7 @@
     "kind": "bot",
     "persona": "gunner:ordinary"
    },
-   "covers": "Swarm Foundry round 3",
+   "covers": "Swarm Foundry round 3 through the combat callout and the reinforcement surge",
    "mustHappen": {
     "run:waveMaterialized": 6,
     "combat:damage": 1,
@@ -338,9 +338,9 @@
    },
    "driver": {
     "kind": "bot",
-    "persona": "gunner:ordinary"
+    "persona": "bruiser:ordinary"
    },
-   "covers": "Swarm Foundry round 1",
+   "covers": "Swarm Foundry round 1 through three Wasp batches after the opening kill and the round clear",
    "mustHappen": {
     "combat:damage": 1,
     "entity:killed": 1,
