@@ -169,12 +169,6 @@ export function createContextWheel(ctx) {
     return !!(latches && latches[slice.action]);
   }
 
-  // The slices usable right now. A wheel that re-sorts while held would move the aim off the
-  // pilot's slice, so the layout is captured at open and only the ON lamps refresh per tick.
-  function liveSlices() {
-    return SLICES.filter((slice) => sliceAllowed(state, slice, callinPending));
-  }
-
   function buildWedges() {
     wedgeHost.replaceChildren();
     wedgeEls = [];
@@ -306,7 +300,11 @@ export function createContextWheel(ctx) {
 
   function openWheel() {
     if (open || destroyed) return false;
-    const slices = liveSlices();
+    // The drawn ring IS contextWheelSlices' ring: contextual seats (site beam, scoop, call-in)
+    // first, capped at WHEEL_MAX_SLICES, so the slice labels never crowd and the pylon/jettison
+    // overflow stays off. A wheel that re-sorts while held would move the aim off the pilot's
+    // slice, so the layout is captured at open and only the ON lamps refresh per tick.
+    const slices = contextWheelSlices(state, callinPending);
     if (!slices.length) return false;
     open = true;
     wedgeSlices = slices;
