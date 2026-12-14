@@ -325,8 +325,12 @@ test('the scene cohort warms the same rows the first cook pays', () => {
   assert.match(runBlock, /ROCK_BODIES/);
   // Post resources: the cook's opening.postResources row.
   // PLAY joins the same in-flight work: pending promises register in _rosterPrewarmPending,
-  // which the cook's settle hold covers — no duplicate compiles.
-  assert.match(runBlock, /this\._rosterPrewarmPending\.add\(settled\)/);
+  // which the cook's settle hold covers — no duplicate compiles. One tracker owns that
+  // registration for every warm (roster, door-staged top-up, menu scene).
+  assert.match(runBlock, /this\._trackRosterPrewarm\(promise, label\)/);
+  const trackDef = RENDERER_SOURCE.indexOf('_trackRosterPrewarm(promise, label = \'warm\') {');
+  assert.ok(trackDef > 0, 'the shared tracker exists');
+  assert.match(RENDERER_SOURCE.slice(trackDef, trackDef + 600), /this\._rosterPrewarmPending\.add\(settled\)/);
   // Pacing: the menu-dwell budget is the shared paced ledger + browser yields — no
   // synchronous waits anywhere in the cohort.
   assert.match(runBlock, /PACED_FRAME_BUDGET_MS/);
@@ -398,4 +402,30 @@ test('a checkpoint armory keeps a warm scoped to the bought round', () => {
   owner._beginEarlyCrucibleRosterWarm();
 
   assert.equal(owner._earlyCrucibleWarm, roster);
+});
+
+test('a door-staged warm tops up the player hull without a track of its own (release smoke 12-14)', async () => {
+  // The title stages the warm object; it never carried warm.track, so the top-up threw
+  // "e.track is not a function" and the player hull composed inside the first round.
+  let upgradeCalls = 0;
+  const shipGroup = new THREE.Group();
+  shipGroup.userData.requestAuthoredUpgrade = () => { upgradeCalls += 1; return Promise.resolve({ status: 'ready' }); };
+  const staged = {
+    root: new THREE.Group(), playerSpecDefId: 'ship_kestrel', shipSpecs: [], boundaryKicks: [],
+    launchHullFiles: new Set(), building: true,
+  };
+  const owner = menuOwner({
+    vf: { build: () => shipGroup },
+    state: {
+      mode: 'loading', render: {}, entityList: [], world: { currentSectorId: 'sector_helios_prime' },
+      player: { ownedShips: [{ defId: 'ship_wasp' }], activeShipIndex: 0 },
+    },
+  });
+  assert.equal(typeof staged.track, 'undefined', 'the staged warm has no track of its own');
+  assert.doesNotThrow(() => owner._topUpEarlyCrucibleWarmPlayerSpec(staged));
+  assert.equal(staged.playerSpecDefId, 'ship_wasp', 'the resolved player hull joined the warm');
+  assert.equal(staged.boundaryKicks.length, 1, 'its authored compose was kicked');
+  assert.equal(upgradeCalls, 1);
+  assert.equal(owner._rosterPrewarmPending.size, 1, 'the kick rides the shared settle hold');
+  await Promise.all([...owner._rosterPrewarmPending]);
 });
