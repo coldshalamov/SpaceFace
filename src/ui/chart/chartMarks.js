@@ -3030,9 +3030,9 @@ export class ChartMarks {
 
   // --- SYSTEM DRAW ---
   _drawSystem(g, state, w, h) {
-    const model = this._read.buildSystemModel(state, null, { claimsSystem: this._host._claimsSystem() });
+    const model = this._read.buildSystemModel(state, this._host._surveyedSectorId(state), { claimsSystem: this._host._claimsSystem() });
     const wp = state.nav && state.nav.waypoint;
-    const wpPos = this._read.localMapWaypointPosition(state, wp);
+    const wpPos = this._read.localMapWaypointPosition(state, wp, model.sectorId);
     let span = 3000;
     const pts = [];
     for (const z of model.zones) pts.push({ x: z.x, z: z.z, r: z.radius });
@@ -3075,7 +3075,7 @@ export class ChartMarks {
     const pxPerWU = pixelsPerWU(camera, viewport);
     const cam = this._host._cams.system;
 
-    this._host._view = { level: 'system', baseScale: pxPerWU, pxPerWU, camera, contentSpanWU: span };
+    this._host._view = { level: 'system', sectorId: model.sectorId, baseScale: pxPerWU, pxPerWU, camera, contentSpanWU: span };
     const sx = (x) => viewport.x + w / 2 + MAP_SCREEN_AXIS * (x - cam.cx) * pxPerWU;
     const sz = (z) => viewport.y + h / 2 + MAP_SCREEN_AXIS * (z - cam.cy) * pxPerWU;
     const labelCandidates = [];
@@ -3401,7 +3401,7 @@ export class ChartMarks {
         sx: x, sy: y, radiusPx: Math.max(pointMark.pipPx, isStation || isGate ? 14 : 10), kind: p.kind, id: p.id, x: p.x, z: p.z,
         entityId: p.entityId, stationId: p.stationId, stable: p.stable || null, targetSectorId: p.targetSectorId,
         name: displayName, factionId: p.factionId,
-        sectorId: p.sectorId, drawPos: p.drawPos, poiType: p.poiType, chartNote: p.chartNote,
+        sectorId: model.sectorId, drawPos: p.drawPos, poiType: p.poiType, chartNote: p.chartNote,
         mapKind: p.mapKind, stageId: p.stageId, stageLabel: p.stageLabel,
         coursePos: p.coursePos, courseLabel: p.courseLabel,
         courseArrivalRadius: p.courseArrivalRadius, statusLine: p.statusLine,
@@ -3545,7 +3545,7 @@ export class ChartMarks {
     let wpScreen = null;
     if (wpDraw && (this._host._layers.route || this._host._layers.mission)) {
       let wx = sx(wpDraw.x), wy = sz(wpDraw.z);
-      const target = this._read.waypointClickTarget(wp, wpPos, wx, wy, state);
+      const target = this._read.waypointClickTarget(wp, wpPos, wx, wy, state, model.sectorId);
       if (!inField(wx, wy, 6)) {
         // The goal off the clear field: its tick on the field's border, pointing the way, and its
         // words beside the tick — never printed under the rails or the tape.

@@ -49,7 +49,10 @@ const VOID_TAGS = new Set(['input', 'br', 'img', 'hr', 'meta', 'link', 'source',
 class El {
   constructor(tag = 'div') {
     this.tagName = String(tag).toUpperCase();
-    this.style = {};
+    this.style = {
+      setProperty(name, value) { this[name] = value; },
+      removeProperty(name) { delete this[name]; },
+    };
     this.dataset = {};
     this.children = [];
     this.parent = null;
@@ -138,6 +141,13 @@ class El {
     }
   }
   appendChild(c) { c.parent = this; this.children.push(c); return c; }
+  append(...children) { for (const child of children) this.appendChild(child); }
+  insertAdjacentElement(position, child) {
+    assert.equal(position, 'afterend');
+    child.parent = this.parent;
+    this.parent.children.splice(this.parent.children.indexOf(this) + 1, 0, child);
+    return child;
+  }
   replaceChild(next, prev) {
     const idx = this.children.indexOf(prev);
     if (idx < 0) throw new Error('harness: replaceChild missing old child');
@@ -294,12 +304,14 @@ if (typeof globalThis.Path2D !== 'function') {
 
 const {
   chartScreen,
+  buildSystemModel,
   resolveRouteEngageAction,
   resolveInspectorTabAvailability,
   readRouteExecutorForMap,
   MAP_INSPECTOR_TAB_IDS,
 } = await import('../src/ui/chart/chartScreen.js');
 const { resolveRouteRibbon, RIBBON_ACTION_IDS } = await import('../src/ui/chart/chartObjective.js');
+const { setMapOpenIntent } = await import('../src/ui/mapAuthority.js');
 const { ROUTE_EXECUTOR_STATUS } = await import('../src/systems/routeFollower.js');
 
 const MAP_SOURCE = ['chartScreen.js', 'chartMarks.js'].map((f) => readFileSync(new URL('../src/ui/chart/' + f, import.meta.url), 'utf8')).join('\n');
@@ -949,17 +961,16 @@ function mountWith(state, { busEvents = [] } = {}) {
 // =============================================================================================
 {
   const busEvents = [];
-  const state = makeState({ sectorId: TETHYS });
-  const { root } = mountWith(state, { busEvents });
+  const state = makeState({ sectorId: HELIOS, playerPos: { x: 620, z: -510 } });
+  const { root, ctx } = mountWith(state, { busEvents });
+  chartScreen.onShow(ctx);
   // With nothing selected there must be no place-action row at all.
   chartScreen._updateInspector();
   assert.equal(root.querySelector('#gm-place-actions').children.length, 0,
     'place actions must not render for a selection that does not exist');
 
-  chartScreen._selectedTarget = {
-    id: TETHYS, kind: 'sector', sectorId: TETHYS, name: 'Tethys Junction', x: 3, y: 2,
-  };
-  chartScreen._updateInspector();
+  const homeSpan = chartScreen._systemSpan();
+  chartScreen._focusSectorById(TETHYS);
   const acts = root.querySelectorAll('[data-place-action]');
   assert.ok(acts.length >= 4, 'inspect/plot/frame/bookmark/open-system must be offered');
   for (const a of acts) {
@@ -969,21 +980,50 @@ function mountWith(state, { busEvents = [] } = {}) {
 
   // FRAME is a real camera verb: it must actually move the camera, in the GLOBAL frame, to the
   // sector's authored origin — not to its graph coordinates.
-  const before = chartScreen._cameraOrInit().focusGlobal;
-  assert.ok(Math.hypot(before.x - TETHYS_ORIGIN.x, before.z - TETHYS_ORIGIN.z) > 1
-    || true, 'sanity placeholder — the assertion that matters is the post-condition below');
   assert.equal(chartScreen._activatePlaceAction('open-system'), true);
   const after = chartScreen._cameraOrInit().focusGlobal;
   assert.ok(Math.abs(after.x - TETHYS_ORIGIN.x) < 1e-6 && Math.abs(after.z - TETHYS_ORIGIN.z) < 1e-6,
     'open-system must frame the sector ORIGIN in the global frame (ADR D2.1), not its graph coords');
 
+  function assertSystem(id, stationId) {
+    const model = buildSystemModel(state, chartScreen._surveyedSectorId(state));
+    assert.equal(model.sectorId, id);
+    assert.equal(model.player.inSector, id === HELIOS);
+    assert.equal(chartScreen._view.level, 'system');
+    assert.equal(chartScreen._view.sectorId, id, 'the actual draw must use the surveyed model');
+    assert.equal(root.querySelector('.gm-title').textContent, model.sectorName);
+    assert.equal(root.querySelector('[data-level]').textContent, `SYSTEM · ${model.sectorName}`);
+    assert.ok(chartScreen._clickTargets.some(t => t.stationId === stationId && t.sectorId === id && !t.edgeTick),
+      'the surveyed station must be on the chart and clickable');
+    assert.equal(!!chartScreen._youScreen, id === HELIOS, 'the ship stays in Helios');
+  }
+  assertSystem(TETHYS, 'station_tethys');
+  assert.equal(chartScreen._cams.system.cx, 0);
+  assert.equal(chartScreen._cams.system.cy, 0);
+  assert.ok(homeSpan > 0 && chartScreen._systemSpan() > homeSpan,
+    'Tethys has a wider gate ring than Helios and needs a wider fit');
+
   // BOOKMARK is screen-owned and must not touch sim state.
   const navBefore = JSON.stringify(state.nav);
   assert.equal(chartScreen._activatePlaceAction('bookmark'), true);
   assert.equal(chartScreen._bookmarks.length, 1);
+  assert.equal(chartScreen._bookmarks[0].label, 'SYSTEM · Tethys Junction');
+  assert.equal(chartScreen._activateFraming('return-to-ship'), true);
+  assertSystem(HELIOS, 'station_helios');
+  const bookmarks = root.querySelector('[data-rail-sec="bookmarks"]');
+  bookmarks.open = true;
+  bookmarks.dispatch('toggle');
+  root.querySelector('[data-rail-bookmark="0"]').dispatch('click');
+  assertSystem(TETHYS, 'station_tethys');
   assert.equal(JSON.stringify(state.nav), navBefore,
-    'a bookmark is a saved VIEW, not a fact about the universe — it must not write sim state');
-  ok('place actions carry reasons, frame in the global frame, and bookmark without touching sim state');
+    'bookmarking and returning to a survey must leave navigation untouched');
+  chartScreen.onHide();
+  setMapOpenIntent(state, { focus: 'system', sectorId: state.world.currentSectorId, source: 'keyboard' });
+  chartScreen.onShow(ctx);
+  chartScreen._draw();
+  assertSystem(HELIOS, 'station_helios');
+  chartScreen.onHide();
+  ok('Open system and bookmarks survey Tethys from Helios; returning to ship and reopening restore Helios');
 }
 
 // =============================================================================================

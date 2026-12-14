@@ -365,11 +365,14 @@ export function mapWaypointSector(state, waypoint) {
   return null;
 }
 
-export function localMapWaypointPosition(state, waypoint) {
+export function localMapWaypointPosition(state, waypoint, sectorId = currentSectorId(state)) {
   if (!waypoint) return null;
   const sector = mapWaypointSector(state, waypoint);
-  const current = currentSectorId(state);
-  if (sector && current && sector !== current) return null;
+  if (sector && sector !== sectorId) return null;
+  // A remote survey can show a saved global fix, never a live contact from the ship's sector.
+  if (sectorId !== currentSectorId(state)) {
+    return sector && Number.isFinite(waypoint.pos?.x) && Number.isFinite(waypoint.pos?.z) ? waypoint.pos : null;
+  }
   const target = waypoint.stable ? resolveEntitySelection(state, waypoint.stable)
     : resolveWaypointPresentationEntity(state, waypoint);
   if ((target?.type === 'ship' || target?.type === 'drone')
@@ -4267,6 +4270,7 @@ export const chartScreen = {
   // half-migrated state, because the legacy state is never stale — `_syncLegacyFromCamera` rewrites
   // it from the camera on every camera change.
   _camera: null,
+  _systemSectorId: null, // null follows the ship; Open system holds a specific survey.
   _lastNavContext: null,
   _navContextKey: null,
   // Display-only planner preview toward an accepted contract's destination, memoised on
@@ -4432,7 +4436,7 @@ export const chartScreen = {
     const level = levelForZoom(view && Number.isFinite(view.zoom) ? view.zoom : this._zoom);
     const player = state ? playerEntity(state) : null;
     const playerGlobal = player && player.pos ? { x: player.pos.x, z: player.pos.z } : null;
-    const sid = state ? currentSectorId(state) : null;
+    const sid = state ? this._surveyedSectorId(state) : null;
     const cams = (view && view.cams) || this._cams;
 
     let focusGlobal = null;
@@ -4504,7 +4508,7 @@ export const chartScreen = {
     const player = state ? playerEntity(state) : null;
     const preset = framePreset(level, {
       playerGlobal: player && player.pos ? { x: player.pos.x, z: player.pos.z } : null,
-      sectorId: state ? currentSectorId(state) : null,
+      sectorId: state ? this._surveyedSectorId(state) : null,
     });
     this._camera = createMapCamera({
       focusGlobal: preset.focusGlobal,
@@ -4549,7 +4553,7 @@ export const chartScreen = {
         // camera.
         const local = globalToSectorLocalForSector(
           { x: focus.x, z: focus.z },
-          state ? currentSectorId(state) : null,
+          state ? this._surveyedSectorId(state) : null,
         );
         target.cx = local.x;
         target.cy = local.z;
@@ -5048,7 +5052,7 @@ export const chartScreen = {
         const bm = closest('[data-rail-bookmark]');
         if (bm) {
           const entry = chartScreen._bookmarks[Number(bm.getAttribute('data-rail-bookmark'))];
-          if (entry) chartScreen._setCameraFraming({ focusGlobal: entry.focusGlobal, spanWU: entry.spanWU });
+          if (entry) chartScreen._jumpToBookmark(entry);
           return;
         }
 
@@ -5361,6 +5365,7 @@ export const chartScreen = {
   },
 
   onShow(ctx) {
+    this._systemSectorId = null;
     this._labelSolveReuse = null;
     this._clearFieldCache = null;
     if (ctx) this._ctx = ctx;
@@ -5679,6 +5684,7 @@ export const chartScreen = {
    * centroid at lattice extent.
    */
   _setScaleFocus(focus, { draw = true, animate = true } = {}) {
+    this._systemSectorId = null;
     const before = levelForZoom(this._zoom);
     const zoom = zoomForMapFocus(focus);
     const level = levelForZoom(zoom);
@@ -5686,7 +5692,7 @@ export const chartScreen = {
     const player = state ? playerEntity(state) : null;
     const preset = framePreset(level, {
       playerGlobal: player && player.pos ? { x: player.pos.x, z: player.pos.z } : null,
-      sectorId: state ? currentSectorId(state) : null,
+      sectorId: state ? this._surveyedSectorId(state) : null,
       focusGlobal: this._camera ? this._camera.focusGlobal : null,
     });
     // GALAXY frames the space you know (charted sectors and your route), centred in the clear field.
@@ -5741,13 +5747,14 @@ export const chartScreen = {
     if (!stamp) return;
     const label = mapOperatorLabel(state);
     const identity = label === 'OPERATOR: UNKNOWN' ? `${label} / Quiet routing` : '';
-    // The title block names the SELECTED place — or the sector the ship is in when nothing is
-    // selected — over one sentence: type · authority · distance. Where the route arrives is the
-    // foot's DESTINATION row and the ribbon; copying "Arrive …" here answered it again.
-    const t = this._selectedTarget;
+    // A bookmark or a return to ship can change systems without changing the inspector selection.
+    // At system scale the heading belongs to the survey; the inspector still names the selection.
     const curSector = currentSectorId(state);
+    const system = this._activeLevel() === 'system';
+    const sectorId = system ? this._surveyedSectorId(state) : curSector;
+    const t = system ? null : this._selectedTarget;
     const titleEl = this._root.querySelector('.gm-title');
-    const title = t && t.name ? String(t.name) : (curSector ? sectorNameOf(state, curSector) : 'Star Chart');
+    const title = t && t.name ? String(t.name) : (sectorId ? sectorNameOf(state, sectorId) : 'Star Chart');
     if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
     const bits = [];
     if (t) {
@@ -5762,9 +5769,9 @@ export const chartScreen = {
       }
     } else {
       bits.push('Sector');
-      const rec = curSector ? sectorRecordById(state, curSector) : null;
+      const rec = sectorId ? sectorRecordById(state, sectorId) : null;
       if (rec && rec.factionId) bits.push(factionNameOf(rec.factionId));
-      bits.push('you are here');
+      bits.push(sectorId === curSector ? 'you are here' : 'other sector');
     }
     if (identity) bits.push(identity);
     const text = bits.join(' · ');
@@ -6736,12 +6743,13 @@ _stepAnimation(now) {
   },
 
   /**
-   * Gather the top actionable markers in the pilot's current sector/near-field for the default
+   * Gather the top actionable markers in the surveyed sector or the pilot's near-field for the default
    * Overview briefing so the player can immediately see and click what every marker on the map is.
    */
   _overviewMarkersForState(state) {
     if (!state) return [];
-    const sectorId = currentSectorId(state);
+    const here = currentSectorId(state);
+    const sectorId = this._activeLevel() === 'system' ? this._surveyedSectorId(state) : here;
     const player = playerEntity(state);
     const px = player && player.pos && Number.isFinite(player.pos.x) ? player.pos.x : 0;
     const pz = player && player.pos && Number.isFinite(player.pos.z) ? player.pos.z : 0;
@@ -6750,12 +6758,12 @@ _stepAnimation(now) {
 
     // 1. Active Waypoint / Goal Pin
     const wp = state.nav && state.nav.waypoint;
-    const wpPos = localMapWaypointPosition(state, wp);
+    const wpPos = localMapWaypointPosition(state, wp, sectorId);
     if (wp && wpPos && Number.isFinite(wpPos.x) && Number.isFinite(wpPos.z)) {
       const dist = Math.round(Math.hypot(wpPos.x - px, wpPos.z - pz));
       const brg = compassOctant(wpPos.x - px, wpPos.z - pz);
       const isMissionWp = !!(wp.missionId || wp.onboarding || wp.markerKind === 'mission-objective');
-      const target = waypointClickTarget(wp, wpPos, 0, 0, state) || {
+      const target = waypointClickTarget(wp, wpPos, 0, 0, state, sectorId) || {
         id: 'active-waypoint',
         kind: 'waypoint',
         name: waypointMapLabel(wp),
@@ -6777,7 +6785,7 @@ _stepAnimation(now) {
     }
 
     // 2. Local contacts (stations, gates, hostiles, named hulls) + system points
-    const localModel = this._localModelForState(state);
+    const localModel = sectorId === here ? this._localModelForState(state) : null;
     const contacts = (localModel && Array.isArray(localModel.contacts)) ? localModel.contacts : [];
     for (const c of contacts) {
       if (!c || c.remembered || c.foreign || c.kind === 'asteroid') continue;
@@ -7010,6 +7018,7 @@ _stepAnimation(now) {
 
     // Section 3: Markers in Range & Symbol Key
     const markerEntries = this._overviewMarkersForState(state);
+    const remote = this._activeLevel() === 'system' && this._surveyedSectorId(state) !== sectorId;
     this._overviewTargets = markerEntries.map((entry) => entry.target);
     const markersHtml = markerEntries.length
       ? `<div class="gm-ov-markers">${markerEntries.map((m, idx) => {
@@ -7038,11 +7047,11 @@ _stepAnimation(now) {
         ${missionHtml}
       </div>
       <div class="gm-ins-section gm-ov-near">
-        <div class="gm-ins-title">Nearby${markerEntries.length > 1 ? `<span class="gm-ov-near-count" hidden>${markerEntries.length} · scroll</span>` : ''}</div>
+        <div class="gm-ins-title">${remote ? 'In this system' : 'Nearby'}${markerEntries.length > 1 ? `<span class="gm-ov-near-count" hidden>${markerEntries.length} · scroll</span>` : ''}</div>
         ${markersHtml}
       </div>
       <div class="gm-ins-section" role="group" aria-label="${escapeMapHtml(`You are here: ${sectorName}`)}">
-        <div class="gm-ins-title">You are here</div>
+        <div class="gm-ins-title">${remote ? escapeMapHtml(`Ship · ${sectorName}`) : 'You are here'}</div>
         <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span> · ${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
         <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneLine)}</span></div>
         ${hereChatterHtml}
@@ -7548,7 +7557,9 @@ _stepAnimation(now) {
       }
       if (!focus) return false;
       const spanWU = id === 'open-system' ? MAP_PRESET_SPAN_WU.system : MAP_PRESET_SPAN_WU.local;
-      return this._setCameraFraming({ focusGlobal: focus, spanWU });
+      return this._setCameraFraming({ focusGlobal: focus, spanWU }, {
+        systemSectorId: id === 'open-system' ? sectorId : null,
+      });
     }
     return false;
   },
@@ -8317,13 +8328,20 @@ _stepAnimation(now) {
     };
   },
 
+  _jumpToBookmark(entry) {
+    const sectorId = sectorMembershipAtGlobal(entry.focusGlobal);
+    return this._setCameraFraming(entry, {
+      systemSectorId: sectorId === currentSectorId(this._ctx.state) ? null : sectorId,
+    });
+  },
+
   /** Save the current camera as a named bookmark. Screen-owned, never written to sim state. */
   _addBookmark() {
     const state = this._ctx && this._ctx.state;
     const cam = this._cameraOrInit();
     if (!cam) return false;
     const level = this._activeLevel();
-    const sid = state ? currentSectorId(state) : null;
+    const sid = level === 'system' ? this._surveyedSectorId(state) : currentSectorId(state);
     const label = `${level.toUpperCase()} · ${sid ? sectorNameOf(state, sid) : 'Chart'}`;
     this._bookmarks = this._bookmarks
       .filter((b) => !(Math.abs(b.focusGlobal.x - cam.focusGlobal.x) < 1
@@ -8557,7 +8575,7 @@ _stepAnimation(now) {
         if (btn && typeof btn.click === 'function') btn.click();
       } });
     }
-    (this._bookmarks || []).slice(-4).reverse().forEach((b) => items.push({ group: 'Bookmarks', label: b.label, run: () => this._setCameraFraming(b) }));
+    (this._bookmarks || []).slice(-4).reverse().forEach((b) => items.push({ group: 'Bookmarks', label: b.label, run: () => this._jumpToBookmark(b) }));
     items.push({ group: 'Remember', label: 'Bookmark this view', run: () => this._addBookmark() });
     return items;
   },
@@ -8733,12 +8751,13 @@ _stepAnimation(now) {
    * Today it translates the GLOBAL descriptor into whichever legacy per-level camera frame the
    * target level uses; that translation is the thing Slice B deletes, not the callers.
    */
-  _setCameraFraming(framing, { draw = true } = {}) {
+  _setCameraFraming(framing, { draw = true, systemSectorId = null } = {}) {
     if (!framing || !framing.focusGlobal) return false;
     const focus = framing.focusGlobal;
     if (!Number.isFinite(focus.x) || !Number.isFinite(focus.z)) return false;
     const spanWU = Number.isFinite(framing.spanWU) ? framing.spanWU : MAP_PRESET_SPAN_WU.system;
 
+    this._systemSectorId = systemSectorId;
     this._camera = setSpan(setFocus(this._cameraOrInit(), focus), spanWU);
     this._syncLegacyFromCamera();
     if (draw && HAS_DOC && this._canvas) {
@@ -8800,6 +8819,7 @@ _stepAnimation(now) {
     const state = this._ctx && this._ctx.state;
     if (!state) return;
 
+    this._systemSectorId = null;
     this._selectedTarget = target;
     this._pinCardSoon = true;
 
@@ -9406,16 +9426,17 @@ _draw() {
       this._legendBand = band;
       this._syncLensChips?.();
     }
-    if (this._lastDrawLevel !== level) {
+    const systemId = level === 'system' ? this._surveyedSectorId(state) : null;
+    if (this._lastDrawLevel !== level || (systemId && this._view?.sectorId !== systemId)) {
       this._lastDrawLevel = level;
       this._domRefreshPending = true;
+      this._inspectorPending = true;
       this._labelFades = null;
+      this._syncPublicIdentity(state);
+      if (this._levelEl) this._levelEl.textContent = systemId
+        ? `SYSTEM · ${sectorNameOf(state, systemId)}` : level.toUpperCase();
     }
 
-    const levelLabel = level.toUpperCase();
-    if (this._levelEl && this._levelEl.textContent !== levelLabel) {
-      this._levelEl.textContent = levelLabel;
-    }
     if (this._root && this._root.dataset && this._root.dataset.scale !== level) this._root.dataset.scale = level;
 
     // Contact memory and the terrain tile index sync at every scale: the
@@ -9568,6 +9589,10 @@ _draw() {
     };
   },
 
+  _surveyedSectorId(state) {
+    return this._systemSectorId || currentSectorId(state);
+  },
+
   /**
    * SYSTEM's span: the sector's gate ring (where its doors stand) fitted to the clear field with a
    * margin, kept inside the system level. Null headless or for a sector with no gates.
@@ -9578,7 +9603,7 @@ _draw() {
     const ch = this._canvas ? this._canvas.height / (this._dpr || 1) : 0;
     if (!state || !(cw > 0 && ch > 0)) return null;
     let model = null;
-    try { model = buildSystemModel(state, null, { claimsSystem: this._claimsSystem() }); } catch (_) { return null; }
+    try { model = buildSystemModel(state, this._surveyedSectorId(state), { claimsSystem: this._claimsSystem() }); } catch (_) { return null; }
     const radii = [];
     for (const pnt of (model && model.points) || []) {
       if (pnt.kind === 'gate' && pnt.drawPos) radii.push(Math.hypot(pnt.drawPos.x, pnt.drawPos.z));
@@ -9720,7 +9745,7 @@ function stampWaypointTarget(state, target) {
   return target;
 }
 
-function waypointClickTarget(wp, pos, sx, sy, state) {
+function waypointClickTarget(wp, pos, sx, sy, state, sectorId = null) {
   if (!wp || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return null;
   const label = waypointMapLabel(wp);
   return stampWaypointTarget(state, {
@@ -9728,6 +9753,7 @@ function waypointClickTarget(wp, pos, sx, sy, state) {
     sy,
     radiusPx: 22,
     kind: 'waypoint',
+    ...(sectorId ? { sectorId } : {}),
     objective: true,
     markerKind: wp.markerKind || (wp.missionId || wp.onboarding ? 'mission-objective' : 'navigation'),
     id: 'active-waypoint',
