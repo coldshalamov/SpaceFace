@@ -846,6 +846,9 @@ const SPRITE_CAP = 256;
 // `SMOKE_NEAR_BODY_MIN_OPACITY` is the floor a smoke body keeps while its disc overlaps a
 // protected hull — enough to still read as matter, never enough to hide what the player is shooting.
 const SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
+// Status residue on hulls beyond the table draw range is re-checked this often (world seconds)
+// instead of every frame; a victim closing from the edge of that range is still off screen.
+const STATUS_ATTACHED_FAR_RECHECK_S = 0.25;
 /** A hull a smoke body may never bury: the player, and any hull the wave stamped as its champion. */
 function smokeProtectedHull(state, id) {
   if (id == null || !state || !state.entities) return null;
@@ -15049,15 +15052,30 @@ export const vfx = {
       && pendingSeq === this._statusAttachedQuietSeq) {
       return;
     }
+    // Far latch: every live victim sat beyond the table draw range (the submit-cull box with its
+    // speed lookahead, so off screen). Nothing of theirs is drawn; re-collect when a new status
+    // lands or STATUS_ATTACHED_FAR_RECHECK_S of world time has passed, not on every frame.
+    const worldNow = worldNowFor(this.state);
+    const nowS = Number.isFinite(worldNow) ? worldNow : this._t;
+    if (this._statusAttachedFarSeq === pendingSeq
+      && nowS >= this._statusAttachedFarFrom && nowS < this._statusAttachedFarUntil) {
+      return;
+    }
     const acc = statusAttachedAccessibility(this.state.settings);
     const victims = collectStatusAttachedVictims(this.state, this._statusAttachedVictims);
     const live = this._statusAttachedLive || (this._statusAttachedLive = new Set());
     live.clear();
     const cd = this._statusAttachedCd;
     const frameDt = Math.max(0, dt || 0);
+    const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(this.state);
+    const draw2 = drawWu * drawWu;
+    let inRange = 0;
     this._spawnFlashAccessibilityBypass = true;
     for (let i = 0; i < victims.length; i++) {
       const victim = victims[i];
+      // Beyond the draw range the residue would only be drawn off screen: no cadence, no slot.
+      if (victim.dist2 > draw2) continue;
+      inRange++;
       const key = victim.key;
       live.add(key);
       const plan = planStatusAttachedEmit(victim, cd.get(key) || 0, acc, frameDt);
@@ -15075,8 +15093,16 @@ export const vfx = {
     if (victims.length === 0 && cd.size === 0) {
       this._statusAttachedQuietEmpty = true;
       this._statusAttachedQuietSeq = pendingSeq;
+      this._statusAttachedFarSeq = -1;
     } else {
       this._statusAttachedQuietEmpty = false;
+      if (inRange === 0 && cd.size === 0) {
+        this._statusAttachedFarSeq = pendingSeq;
+        this._statusAttachedFarFrom = nowS;
+        this._statusAttachedFarUntil = nowS + STATUS_ATTACHED_FAR_RECHECK_S;
+      } else {
+        this._statusAttachedFarSeq = -1;
+      }
     }
   },
 

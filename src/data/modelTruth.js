@@ -586,19 +586,31 @@ export function modelTruthFlashOrigin(entity, weapon) {
   return modelTruthShotOrigin(entity, weapon);
 }
 
+// Socket names are a pure function of the row's socket list, and effects ask for them every
+// frame per hull: resolve each row once (the name filter and sort allocate).
+const _plumeSocketNameByRow = new WeakMap();
+const _trailSocketNameByRow = new WeakMap();
+
+function cachedRowSocketName(cache, row, pick) {
+  const sockets = row.sockets;
+  const hit = cache.get(row);
+  if (hit && hit.sockets === sockets) return hit.name;
+  const name = pick((sockets || []).map((socket) => socket && socket.name));
+  cache.set(row, { sockets, name });
+  return name;
+}
+
 export function modelTruthPlumeSocketName(entity) {
   const row = rowFor(entity);
   if (!row) return null;
-  const names = (row.sockets || []).map((socket) => socket && socket.name);
-  return plumeSocketNameFromNames(names);
+  return cachedRowSocketName(_plumeSocketNameByRow, row, plumeSocketNameFromNames);
 }
 
 /** The recorded-wake anchor: authored SOCKET_Trail_* stations first, nozzle as fallback. */
 export function modelTruthTrailSocketName(entity) {
   const row = rowFor(entity);
   if (!row) return null;
-  const names = (row.sockets || []).map((socket) => socket && socket.name);
-  return trailSocketNameFromNames(names);
+  return cachedRowSocketName(_trailSocketNameByRow, row, trailSocketNameFromNames);
 }
 
 export function modelTruthPlumeOrigin(entity) {
