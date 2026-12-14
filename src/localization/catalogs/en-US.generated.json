@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "efab55c19ed5de2e3ecba8b69638d5c9f5275d083f127f33e3f9cf504e7db2a6",
+  "inventoryDigest": "49437b6d04aadf5f9ee16ee1f6ebd9f5696baab5c0a641af5770a35b9a0cf28e",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -12786,8 +12786,8 @@
     "loc.src.systems.onboarding.field.line.073753e88974": "Take your ticket.",
     "loc.src.systems.onboarding.field.line.377d73b7847f": "Rope it.",
     "loc.src.systems.onboarding.field.line.3e5d3160744a": "Dock at Helios Station.",
+    "loc.src.systems.onboarding.field.line.417c35af24e6": "Swing it at the rock. Press the Rope key again to let go.",
     "loc.src.systems.onboarding.field.line.4a6766f4070b": "The board's holding work that fits.",
-    "loc.src.systems.onboarding.field.line.96daa1bf2383": "Build speed. Aim at the rock, then throw.",
     "loc.src.systems.onboarding.field.line.98d125cc2c52": "Rope the loose rock.",
     "loc.src.systems.onboarding.field.line.bf0d42fc2ebc": "Rope the raider or fly away.",
     "loc.src.systems.onboarding.field.line.cfb3b8ceaf3e": "Ease off. Let the line settle.",
@@ -16049,8 +16049,8 @@
     "loc.src.ui.pirateparleyprompt.field.label.ca7b731d133d": "COMPLY",
     "loc.src.ui.planethud.field.name.c0bf23565bde": "planetHud",
     "loc.src.ui.powerrail.field.description.299e2e83802f": "{dry_name} ×0. {dry_sentence} {armedCount} armed; {fields} active fields. Friendly fire applies.",
-    "loc.src.ui.powerrail.field.line.af5e7e7d36e1": "Rope a ship or rock. Swing on heavy things, throw light ones.",
     "loc.src.ui.powerrail.field.line.b193c80bfdc7": "Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go. A boxed kill plate orbits your ship as a shield instead: throw the orbit with a left-drag throw, or by HOLDING right mouse with nothing boxed — a right-mouse tap only peeks, it never throws.",
+    "loc.src.ui.powerrail.field.line.b46829629d5c": "Rope a ship or rock. Swing on heavy things. Swing light ones and let go: they keep flying.",
     "loc.src.ui.powerrail.field.name.50915f0c3b1d": "Bomb",
     "loc.src.ui.powerrail.field.name.5f1beb2d2867": "Plow",
     "loc.src.ui.powerrail.field.name.a242715c46c4": "Burn",
