@@ -99,7 +99,7 @@ test('X-02 a normal stage spawns one wing on hold_fire; a clinic stage spawns no
   assert.equal(craid.ids.wing == null, true, 'the clinic keeps its unarmed tableau');
 });
 
-test('the Raid waypoint guides the held Raider and resets after a simple cut', () => {
+test('the Raid waypoint asks for the rope, and the live latch ends the lesson with no throw cue', () => {
   const h = rig();
   const raid = stage(h);
   const raider = h.entities.get(raid.ids.raider);
@@ -111,54 +111,27 @@ test('the Raid waypoint guides the held Raider and resets after a simple cut', (
   assert.deepEqual(h.state.nav.waypoint.pos, raider.pos);
   assert.match(h.state.nav.waypoint.reason, /^Rope the raider/);
 
-  // The tow cues read the live line. (A raid:latched beat event ends the beat under R16, so the
-  // line is held here without one: these are the cues the tow shows while the beat is open.)
-  h.state.player.tether = { active: true, targetId: raider.id, restLength: 36.8 };
-  updateWaypoint();
-  assert.deepEqual(h.state.nav.waypoint.pos, rock.pos);
-  assert.equal(h.state.nav.waypoint.label, 'Target rock');
-  // Owner ruling 2026-12-13: the Rope key only latches and lets go. A short line asks for no hold
-  // and no pay-out (a press would cut the Raider loose): the pilot flies past the rock to swing it.
-  const swingCue = /^Thrust.*past one side of the rock to swing the Raider into it\.$/;
-  assert.match(h.state.nav.waypoint.reason, swingCue);
-  h.state.player.tether.restLength = 100;
-  updateWaypoint();
-  assert.match(h.state.nav.waypoint.reason, swingCue);
-  raider.vel = { x: 60, z: 0 };
-  updateWaypoint();
-  assert.match(h.state.nav.waypoint.reason, /^Swing it at the rock\. Press .*F again to let go\.$/,
-    'a swinging Raider is let go with the Rope key; nothing throws');
-  h.state.input.promptDevice = 'touch';
-  updateWaypoint();
-  assert.equal(h.state.nav.waypoint.reason, 'Swing it at the rock. Tap Rope again to let go.');
-  h.state.input.promptDevice = 'gamepad';
-  updateWaypoint();
-  assert.equal(h.state.nav.waypoint.reason, 'Swing it at the rock. Press LT again to let go.');
-
-  const originalRockPos = rock.pos;
-  rock.pos = { x: raider.pos.x + 5100, z: raider.pos.z };
-  updateWaypoint();
-  assert.deepEqual(h.state.nav.waypoint.pos, rock.pos);
-  assert.equal(h.state.nav.waypoint.reason, 'Tow back to the rock, or let go and fly away.');
-  assert.equal(h.state.player.tether.targetId, raider.id);
-  assert.equal(h.state.onboarding.beatDoneAt.raid, undefined);
-  rock.pos = originalRockPos;
-
   h.state.player.tether = { active: true, targetId: rock.id };
   updateWaypoint();
   assert.deepEqual(h.state.nav.waypoint.pos, raider.pos);
   assert.equal(h.state.nav.waypoint.reason, 'Let go of the current rope. Rope the raider.');
 
   h.state.player.tether = { active: false };
-  h.bus.emit('tether:released', { targetId: raider.id });
+  h.bus.emit('tether:released', { targetId: rock.id });
   updateWaypoint();
-  assert.deepEqual(h.state.nav.waypoint.pos, raider.pos);
   assert.match(h.state.nav.waypoint.reason, /^Rope the raider/);
-  assert.equal(h.state.onboarding.beatDoneAt.raid, undefined);
+  assert.equal(h.state.onboarding.beatDoneAt.raider, undefined);
 
-  h.bus.emit('tether:whipImpact', { targetId: raider.id, victimId: rock.id, rating: 'solid' });
+  // R16: roped is the answer. The live latch completes the beat, the marker clears, and nothing
+  // the rail says asks for a hold, a pay-out, an aim or a throw (owner ruling 2026-12-13).
+  h.state.player.tether = { active: true, targetId: raider.id, restLength: 36.8 };
+  h.bus.emit('tether:latched', { targetId: raider.id });
   updateWaypoint();
-  assert.equal(h.state.nav.waypoint, null, 'the completed lesson leaves no stale latch cue');
+  assert.equal(typeof h.state.onboarding.beatDoneAt.raider, 'number', 'the latch completes the raid beat');
+  assert.equal(h.state.nav.waypoint, null, 'the completed lesson leaves no stale tow cue');
+  for (const line of [...h.said.map((p) => p.text || ''), ...h.comms.map((p) => p.text || '')]) {
+    assert.doesNotMatch(line, /throw|flick|aim at|hold .* to|let out the line/i, line);
+  }
 });
 
 test('the staged and rebuilt Raid target stays at its mark after real contact', async (t) => {
