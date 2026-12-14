@@ -4,8 +4,8 @@
 // per-entity pass calls `syncHullHitFlash` for the entity's mesh group. The book reads the
 // impact-chain timing and the authored look returns after the two-frame flash.
 //
-// One private material per unique paint on this hull, warmed ahead of impact.
-// The original materials return as soon as both the flash and heat have ended.
+// Resident fittings take an additive colour in the crowd stream. Only private
+// draws and parts still waiting for admission need a material swap.
 //
 // Presentation only: nothing here reads or writes the simulation, and nothing uses randomness.
 //
@@ -16,7 +16,7 @@
 import { createHitFlashBook } from './vfx/bodyHitRead.js';
 import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY as HULL_FLASH_INTENSITY,
-  createAppearance, isInstanceFlashable } from './instanceLayer/instanceAppearance.js';
+  createAppearance, isInstanceFlashable, setSurfaceFlash, surfaceTakesFlash } from './instanceLayer/instanceAppearance.js';
 import { setRockHitFlash } from './forceLanguage/plowRim.js';
 
 /** One book for the renderer's lifetime; vfx.js feeds it, the renderer pass reads it. */
@@ -65,9 +65,7 @@ export function rankUpFlareState(entityId, now, reducedFlash = false, generation
   return { level, rgb: flare.rgb || INSTANCE_FLASH_COLOR, family: flare.family };
 }
 
-// A ship gets one private paint per distinct source material. Shared plates
-// on this ship stay batch-compatible, while another ship using the same base
-// can flash independently. Re-index on activation for late fittings and LOD.
+// Re-index on activation for late fittings and LOD.
 function recordFor(group) {
   let rec = records.get(group);
   if (!rec) {
@@ -94,9 +92,7 @@ function collectFlashMesh(node) {
   const base = node.material;
   let paint = collecting.get(base);
   if (!paint) {
-    const clone = cloneMaterialPreservingShaderHooks(base);
-    clone.userData.sfHitFlashClone = true;
-    paint = { clone, parts: [], band: (collecting.size % 4) / 3 };
+    paint = { clone: null, privateFinish, parts: [], band: (collecting.size % 4) / 3, r: 0, g: 0, b: 0 };
     collecting.set(base, paint);
   }
   paint.parts.push(node);
@@ -111,11 +107,18 @@ function prepare(group, rec, activate) {
   for (const [base, paint] of paints) {
     if (!paint.parts.length) {
       paints.delete(base);
-      paint.clone.dispose();
+      paint.clone?.dispose();
       continue;
     }
     count += paint.parts.length;
-    if (activate) for (const part of paint.parts) part.material = paint.clone;
+    for (const part of paint.parts) {
+      if (surfaceTakesFlash(part, activate)) {
+        if (activate) setSurfaceFlash(part, paint);
+        continue;
+      }
+      const finish = paint.privateFinish(base);
+      if (activate) part.material = finish;
+    }
   }
   rec.active = activate;
   return count;
@@ -124,7 +127,8 @@ function prepare(group, rec, activate) {
 function swapOut(rec) {
   for (const [base, paint] of rec.paints) {
     for (const mesh of paint.parts) {
-      if (mesh.material === paint.clone || mesh.material?.userData?.sfHitFlashClone === true) {
+      setSurfaceFlash(mesh, null);
+      if (paint.clone && (mesh.material === paint.clone || mesh.material?.userData?.sfHitFlashClone === true)) {
         mesh.material = base;
       }
     }
@@ -157,12 +161,29 @@ function paintMaterial(paint, base) {
   const { clone, band } = paint, a = this;
   // Plates cool in staggered bands. Preserve authored trim and surface maps.
   const molten = a.glow * Math.max(0, Math.min(1, 1 + band - 2 * a.dissolve));
+  paint.r = a.r * a.flash + molten;
+  paint.g = a.g * a.flash + molten * .21;
+  paint.b = a.b * a.flash + molten * .035;
+  if (clone) writePrivateFinish(clone, base, paint);
+}
+
+// Also used during a capacity handoff when a hit part must draw on its own.
+function privateFinish(base) {
+  if (!this.clone) {
+    this.clone = cloneMaterialPreservingShaderHooks(base);
+    this.clone.userData.sfHitFlashClone = true;
+    writePrivateFinish(this.clone, base, this);
+  }
+  return this.clone;
+}
+
+function writePrivateFinish(clone, base, paint) {
   if (base.color) clone.color.copy(base.color);
   const e = base.emissive, intensity = base.emissiveIntensity;
   clone.emissive.setRGB(
-    e.r * intensity + a.r * a.flash + molten,
-    e.g * intensity + a.g * a.flash + molten * .21,
-    e.b * intensity + a.b * a.flash + molten * .035,
+    e.r * intensity + paint.r,
+    e.g * intensity + paint.g,
+    e.b * intensity + paint.b,
   );
   clone.emissiveIntensity = 1;
 }
@@ -201,9 +222,7 @@ export function syncHullHitFlash(entityId, group, now, reducedFlash = false, boo
 }
 
 /**
- * Pre-warm a group's flash record: builds the WeakMap entry and pre-allocates every material
- * clone once, without swapping any mesh material and leaving the record inactive. The first
- * combat hit then costs zero material clones — the clone is already warm on the shelf.
+ * Index the group and pre-warm private draws without changing the visible paint.
  */
 export function warmHullHitFlash(group) {
   if (!group || group.userData?.asteroidInstanceBody?.userData?.asteroidInstanceAdopted) return 0;

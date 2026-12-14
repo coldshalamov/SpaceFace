@@ -9278,10 +9278,10 @@ function createRigidOpaqueBatchProbe(owner, scene, options = {}) {
   owner._rigidOpaqueBatchShipLifetimes = shipLifetimes;
   const selectSource = defaultCohort
     ? (source) => {
+      // One submission owner per part, including the fitted player assembly.
+      if (owner._crowdDraw?.shares(source)) return false;
       if (RIGID_KESTREL_COHORT_SOURCE_NAMES.has(source?.name)
           && isRigidOpaqueKestrelPlayerSource(owner, source)) return true;
-      // Only heterogeneous remainders need the retained multi-draw planner.
-      if (owner._crowdDraw?.shares(source)) return false;
       const root = rigidOpaqueAshlineSourceRoot(owner, source), life = root && ashlineLifetimes.get(root);
       if (life) {
         return life.id === root.userData.presentationEntityId
@@ -22330,7 +22330,7 @@ export const render = {
         }
         const isActive = () => !mesh.userData.crowdRetired;
         const admit = () => isActive() && admitSubjectPipelines(mesh, {
-          debugBy: 'crowd-instances', openingRequired: state.mode === 'loading', isActive,
+          debugBy: 'crowd-instances', openingRequired: state.mode === 'loading', urgent: state.mode === 'flight', isActive,
         });
         // Flight discovers repeats during submission. Let the graph finish
         // before staging new subjects on the ordinary paced admission lane.
@@ -22451,7 +22451,7 @@ export const render = {
       delete mesh.userData.fieldRockOrigin;
     }
     syncPooledPresentationIdentity(mesh, entity.id, this);
-    if (crowdBodyType(entity.type) || entity.type === 'mine' || entity.type === 'vectormine' || entity.type === 'beacon') {
+    if (crowdBodyType(entity.type)) {
       this._crowdDraw?.bind(mesh, this.state.world, entity.id, mesh.userData.presentationOccupantGeneration,
         entity.type, this.state.run);
     }

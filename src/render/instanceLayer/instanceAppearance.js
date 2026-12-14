@@ -32,6 +32,9 @@
 // diffuse alpha instead. Only chunk-based materials (Standard / Physical / Phong / Lambert) are
 // patched; a hand-written ShaderMaterial keeps its own program and ignores the attributes.
 import * as THREE from 'three';
+import { canonicalizeSurfaceProgramFamilyKey } from '../illustratedSurface.js';
+import { FOUNDRY_BODY_LIGHT_PROGRAM, retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
+import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
 
 export const INSTANCE_PARAMS_ATTRIBUTE = 'aInstParams';
 export const INSTANCE_PARAMS2_ATTRIBUTE = 'aInstParams2';
@@ -140,6 +143,156 @@ export function installInstanceAppearance(material, { glowColor = DEFAULT_GLOW }
     const base = ownKey ? ownKey.call(this) : previousKeyText;
     return `${base}|sfInstApp2${transparent ? 'T' : 'O'}${flashable ? 'F' : ''}`;
   };
+  material.needsUpdate = true;
+  return material;
+}
+
+// The fitted graph has already evaluated damage, paint, lamp and nozzle drivers.
+// Carry their final linear values, including the *coloured* rank-up flash, through
+// the same surface program on both repeated parts and multi-draw fittings.
+export const SURFACE_ATTRIBUTES = ['sfBodyPaint', 'sfBodyLight', 'sfBodyFinish', 'sfBodyMark'];
+export const SURFACE_STRIDE = SURFACE_ATTRIBUTES.length * 4;
+const surfaceRows = new WeakMap();
+const surfaceFlashes = new WeakMap();
+export function bindSurfaceRow(leaf, row) {
+  if (row) {
+    row.flash = surfaceFlashes.get(leaf);
+    surfaceRows.set(leaf, row);
+  }
+  else surfaceRows.delete(leaf);
+}
+
+export function surfaceTakesFlash(leaf, active) {
+  const row = surfaceRows.get(leaf);
+  if (!active) return !!row;
+  return !!(row?.range?.mesh && row.source === leaf.material && row.range.mesh.parent
+    && !row.range.mesh.userData.pipelinesPending);
+}
+
+// A program alone is not a finish. Share only the physical shader families whose
+// object inputs we carry below. Other authored hooks keep exact resource keys.
+export function surfaceKey(m) {
+  if (!m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.opacity !== 1
+      || m.blending !== THREE.NormalBlending || m.alphaTest || m.alphaHash || m.stencilWrite
+      || m.polygonOffset || m.clippingPlanes || m.displacementMap || m.bumpMap || m.lightMap
+      || m.alphaMap || m.wireframe || m.userData.sfHitFlashClone) return null;
+  const d = m.userData;
+  const native = THREE.Material.prototype;
+  // Foundry wraps hulls after binding. Its light and flare maps are per
+  // hall, and the shader already transforms each instance's seat.
+  const hall = retainedFoundryBodyLightOwnerKey(m.onBeforeCompile);
+  const family = m.onBeforeCompile === native.onBeforeCompile ? ''
+    : canonicalizeSurfaceProgramFamilyKey(m.customProgramCacheKey());
+  if (m.onBeforeCompile !== native.onBeforeCompile && (!isKnownGeometryPreservingShaderHook(m.onBeforeCompile)
+      || !family || !family.split('|').every(token => token === d.spacefaceIllustratedSurface
+        || (hall !== undefined && token === FOUNDRY_BODY_LIGHT_PROGRAM)
+        || token === 'spaceface-packed-orm-single-sample-v1' || token === 'spaceface-lamp-bus-v1'))) return null;
+  if (m.onBeforeRender !== native.onBeforeRender && !d.spacefaceIllustratedSurface) return null;
+  const stencil = d.spacefaceHullStencils, wear = d.spacefaceHullWear;
+  return JSON.stringify([
+    family, hall, m.envMap?.id, m.envMap && m.envMapIntensity, m.envMap && m.envMapRotation.toArray(),
+    m.defines, m.side, m.depthTest, m.depthWrite, m.depthFunc, m.colorWrite, m.vertexColors,
+    m.flatShading, m.fog, m.toneMapped, m.dithering, m.premultipliedAlpha, m.normalMapType,
+    m.normalScale.x, m.normalScale.y, m.aoMapIntensity, m.map?.id, m.normalMap?.id, m.roughnessMap?.id,
+    m.metalnessMap?.id, m.aoMap?.id, m.emissiveMap?.id, d.spacefaceLampChannel,
+    d.sfHostile, d.sfHostileWeight, d.spacefaceIllustratedPigment, d.spacefaceHullLayout?.center, d.spacefaceHullLayout?.size,
+    d.spacefaceSharedMaterialRole === 'rock' || (!d.spacefaceSharedMaterialRole && d.spacefaceMaterialRole === 'geology'),
+    stencil?.texture?.id, stencil?.center, stencil?.size, stencil?.strength,
+    wear?.texture?.id, wear?.center, wear?.size, wear?.strength,
+  ]);
+}
+
+export function writeSurface(values, slot, row) {
+  const m = row.source, color = m.color, light = m.emissive, gain = m.emissiveIntensity;
+  const hit = row.flash;
+  let i = slot * SURFACE_STRIDE;
+  values[i++] = color.r;
+  values[i++] = color.g;
+  values[i++] = color.b;
+  values[i++] = m.roughness;
+  values[i++] = light.r * gain + (hit?.r || 0);
+  values[i++] = light.g * gain + (hit?.g || 0);
+  values[i++] = light.b * gain + (hit?.b || 0);
+  values[i++] = m.metalness;
+  values[i++] = row.leaf.userData.powerPlowRim || 0;
+  values[i++] = row.actor.root.userData.cryoFrost || 0;
+  values[i++] = m.envMapIntensity;
+  values[i++] = row.phase;
+  values[i++] = row.accent?.r ?? 1;
+  values[i++] = row.accent?.g ?? 1;
+  values[i++] = row.accent?.b ?? 1;
+  values[i] = m.userData.spacefaceHullLayout?.kind || 0;
+}
+
+export function setSurfaceFlash(leaf, flash) {
+  const row = surfaceRows.get(leaf);
+  if (flash) surfaceFlashes.set(leaf, flash);
+  else surfaceFlashes.delete(leaf);
+  if (row) row.flash = flash;
+}
+
+const SURFACE_VARYINGS = `
+  varying vec4 vBodyPaint;
+  varying vec4 vBodyLight;
+  varying vec4 vBodyFinish;
+  varying vec4 vBodyMark;
+`;
+
+export function installSurfaceAppearance(material, palette) {
+  const hook = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = function (shader, renderer) {
+    hook.call(this, shader, renderer);
+    // Native multi-draw sorts/culls through its indirect table. The same slot
+    // must select the matrix and the finish, including after an LOD switch.
+    if (palette) shader.uniforms.sfBodyPalette = { value: palette };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        ${SURFACE_VARYINGS}
+        #ifdef USE_BATCHING
+          uniform highp sampler2D sfBodyPalette;
+        #else
+          attribute vec4 sfBodyPaint;
+          attribute vec4 sfBodyLight;
+          attribute vec4 sfBodyFinish;
+          attribute vec4 sfBodyMark;
+        #endif`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+        #ifdef USE_BATCHING
+          int body = int(getIndirectIndex(gl_DrawID));
+          vBodyPaint = texelFetch(sfBodyPalette, ivec2(0, body), 0);
+          vBodyLight = texelFetch(sfBodyPalette, ivec2(1, body), 0);
+          vBodyFinish = texelFetch(sfBodyPalette, ivec2(2, body), 0);
+          vBodyMark = texelFetch(sfBodyPalette, ivec2(3, body), 0);
+        #else
+          vBodyPaint = sfBodyPaint;
+          vBodyLight = sfBodyLight;
+          vBodyFinish = sfBodyFinish;
+          vBodyMark = sfBodyMark;
+        #endif`)
+      .replace('vPlowRim = sfPlowRim;', 'vPlowRim = vBodyFinish.x;');
+    // Packed ORM expands both of these chunks itself. Keep its single fetch
+    // and all illustrated/stencil work, replacing only the four input factors.
+    shader.fragmentShader = SURFACE_VARYINGS + shader.fragmentShader
+      .replace('vec4( diffuse, opacity )', 'vec4( vBodyPaint.rgb, opacity )')
+      .replace('totalEmissiveRadiance = emissive;', 'totalEmissiveRadiance = vBodyLight.rgb;')
+      .replace('#include <roughnessmap_fragment>', THREE.ShaderChunk.roughnessmap_fragment)
+      .replace('#include <metalnessmap_fragment>', THREE.ShaderChunk.metalnessmap_fragment)
+      .replace('roughnessFactor = roughness;', 'roughnessFactor = vBodyPaint.w;')
+      .replace('metalnessFactor = metalness;', 'metalnessFactor = vBodyLight.w;')
+      .replace('float phase = sfLampShape.w;', 'float phase = vBodyFinish.w;')
+      .replaceAll('sfAuthoredEnv *', material.envMap ? '1.0 *' : 'vBodyFinish.z *')
+      .replace('uniform float sfLayoutKind;', '')
+      .replace('uniform vec3 sfLayoutAccent;', '')
+      .replace('uniform float sfLayoutStrength;', '')
+      .replaceAll('sfLayoutKind', 'vBodyMark.w')
+      .replaceAll('sfLayoutAccent', 'vBodyMark.rgb')
+      .replaceAll('sfLayoutStrength', 'vBodyFinish.w')
+      .replace('uniform float sfFrost;', '')
+      .replaceAll('sfFrost', 'vBodyFinish.y');
+  };
+  registerGeometryPreservingShaderHook(material.onBeforeCompile, hook);
+  material.customProgramCacheKey = () => key + '|sf-body-surface-v1';
   material.needsUpdate = true;
   return material;
 }

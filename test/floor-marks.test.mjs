@@ -1,7 +1,7 @@
 // CX-182 — Unit & performance tests for src/render/floorMarks.js
 // Covers: 512-mark ring (reuse, 2 s fade, zero pop over a 10-minute run), the 6x6 mark atlas and
 // what each kind must read as, cooling timelines, the light seam (CX-181 field -> hall lamps -> key
-// light), laid shadows (eligibility, own-mesh footprint, one draw per kind, sweep, tumble, throw),
+// light), laid shadows (eligibility, own-mesh footprint, one draw across kinds, sweep, tumble, throw),
 // event wiring, steady buffer identity, optional retained heap, and the reported 0.3 ms CPU target.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -665,7 +665,7 @@ test('footprint bakes preserve canvas and offscreen rectangles at fractional DPR
   }
 });
 
-test('laid shadows: who casts, the footprint from the body own mesh, one draw per kind, sweep, tumble and throw', () => {
+test('laid shadows: who casts, the footprint from the body own mesh, one draw across kinds, sweep, tumble and throw', () => {
   assert.equal(isShadowCasterEntity({ alive: true, type: 'ship', radius: 12 }), true);
   assert.equal(isShadowCasterEntity({ alive: true, type: 'asteroid', radius: 16 }), true);
   assert.equal(isShadowCasterEntity({ alive: true, type: 'wreck', radius: 14 }), true);
@@ -742,7 +742,7 @@ test('laid shadows: who casts, the footprint from the body own mesh, one draw pe
     && Math.abs(Math.hypot(...edge.worldSweep) - reach) < 1e-4, 'the sweep still runs from under the hull, away from the light');
 });
 
-test('laid shadows in the system: ships of one kind share one footprint and one draw, the pool casts too, the opening plan stays complete', () => {
+test('laid shadows in the system: ships and pooled rocks share a draw with distinct footprint tiles, the opening plan stays complete', () => {
   const scene = new THREE.Scene();
   const baker = makeStubBaker(4);
   const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
@@ -815,29 +815,30 @@ test('laid shadows in the system: ships of one kind share one footprint and one 
 
   fm.update(1 / 60, ctx);
   assert.equal(fm.stats.shadowBodies, 15, '10 Wasps + 3 Bruisers + 2 rocks (the third is a detail leaf)');
-  assert.equal(fm.stats.shadowDraws, 3, 'one extra instanced draw per body kind');
+  assert.equal(fm.stats.shadowDraws, 1, 'one instanced draw across all body kinds');
   assert.equal(fm.bucketList.length, 3);
   assert.equal(baker.baked.length, 3, 'a kind is baked once');
 
   const waspBucket = fm.bucketList.find(bucket => bucket.key.startsWith('ship:wasp#'));
   const bruiserBucket = fm.bucketList.find(bucket => bucket.key.startsWith('ship:bruiser#'));
-  assert.equal(waspBucket.mesh.count, 10);
-  assert.equal(bruiserBucket.mesh.count, 3);
-  assert.ok(waspBucket.mesh !== bruiserBucket.mesh);
-  assert.equal(fm.bucketList.find(bucket => bucket.key.startsWith('pool#')).mesh.count, 2);
-  assert.equal(waspBucket.mesh.material.uniforms.uFootprints, bruiserBucket.mesh.material.uniforms.uFootprints,
-    'every kind reads one shared footprint atlas');
-  assert.notEqual(waspBucket.mesh.material.uniforms.uSlot, bruiserBucket.mesh.material.uniforms.uSlot, 'each kind reads its own slot');
-  assert.ok(waspBucket.mesh.renderOrder > fm.marksMesh.renderOrder, 'marks first, then shadows over them');
-  assert.equal(waspBucket.mesh.instanceMatrix.usage, THREE.DynamicDrawUsage);
-  assert.deepEqual(waspBucket.mesh.instanceMatrix.updateRanges, [{ start: 0, count: 10 * 16 }]);
-  assert.deepEqual(bruiserBucket.mesh.instanceMatrix.updateRanges, [{ start: 0, count: 3 * 16 }]);
+  const shadows = fm.shadowMesh;
+  assert.equal(shadows.count, 15);
+  assert.equal(shadows.material, warm);
+  assert.ok(shadows.renderOrder > fm.marksMesh.renderOrder, 'marks first, then shadows over them');
+  assert.equal(shadows.instanceMatrix.usage, THREE.DynamicDrawUsage);
+  assert.deepEqual(shadows.instanceMatrix.updateRanges, [{ start: 0, count: 15 * 16 }]);
 
-  // Instance 0 is the tumbling, thrown Wasp: its footprint keeps the share of each hull axis the
-  // deck sees, at the hull's own size, and it is stretched +40%.
-  const arr = waspBucket.mesh.instanceMatrix.array;
-  const tumbling = decodeInstance(arr, 0);
-  const resting = decodeInstance(arr, 1);
+  // The pool writes its two rocks first, then the ships in presentation order.
+  const arr = shadows.instanceMatrix.array;
+  const tile = i => [arr[i * 16 + 3], arr[i * 16 + 13]];
+  const pool = fm.bucketList.find(bucket => bucket.key.startsWith('pool#'));
+  assert.deepEqual(tile(0), baker.slotUniform(pool.slot).slice(0, 2));
+  assert.deepEqual(tile(2), baker.slotUniform(waspBucket.slot).slice(0, 2));
+  assert.deepEqual(tile(11), tile(2));
+  assert.deepEqual(tile(12), baker.slotUniform(bruiserBucket.slot).slice(0, 2));
+  assert.notDeepEqual(tile(2), tile(12));
+  const tumbling = decodeInstance(arr, 2);
+  const resting = decodeInstance(arr, 3);
   const pose = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.6, 0, 1.1));
   const planShare = (i0, i1, i2) => Math.hypot(pose.elements[i0], pose.elements[i2])
     / Math.hypot(pose.elements[i0], pose.elements[i1], pose.elements[i2]);
@@ -854,8 +855,7 @@ test('laid shadows in the system: ships of one kind share one footprint and one 
   assert.ok(Math.abs(tumbling.bx[1] / bxLen - 0.743) < 0.01, 'the shadow outline turns with the hull');
 
   // The pool's rock casts from the pool matrix, with its footprint under the rock itself.
-  const poolShadow = fm.bucketList.find(bucket => bucket.key.startsWith('pool#')).mesh.instanceMatrix.array;
-  const rockShadow = decodeInstance(poolShadow, 0);
+  const rockShadow = decodeInstance(arr, 0);
   assert.ok(Math.abs(rockShadow.body[0] - 700) < 1e-4 && Math.abs(rockShadow.body[1] - 300) < 1e-4,
     'the rock\'s footprint sits under the pooled rock');
   assert.ok(Math.abs(rockShadow.tileX - fm.bucketList.find(bucket => bucket.key.startsWith('pool#')).box.span) < 1e-4,
@@ -863,7 +863,7 @@ test('laid shadows in the system: ships of one kind share one footprint and one 
 
   // A new run has empty marks. Their shader warms, and only the live shadows enter the draw plan.
   const subjects = fm.getCompileSubjects().filter(mesh => mesh.visible);
-  assert.equal(subjects.length, 3, 'the opening draws the three laid-shadow kinds');
+  assert.deepEqual(subjects, [shadows], 'all three kinds use the opening shadow carrier');
   assert.equal(fm.marksMesh.visible, false, 'a clean floor has no mark draw at the opening');
   assert.ok(fm.getCompileSubjects().includes(fm.marksMesh));
   const producerCensus = combineOpeningProducerCensuses(subjects.map(root => createOpeningProducerCensus(root)));
@@ -1087,7 +1087,7 @@ test('pooled rocks cast from their own submitted matrices', (t) => {
 
   assert.equal(fm.stats.shadowDraws, 1);
   assert.equal(fm.stats.shadowBodies, 2);
-  const instances = fm.bucketList[0].mesh.instanceMatrix.array;
+  const instances = fm.shadowMesh.instanceMatrix.array;
   assert.ok(Math.abs(decodeInstance(instances, 0).body[0] - 100) < 1e-6 && Math.abs(decodeInstance(instances, 0).body[1] - 200) < 1e-6,
     'the first rock\'s footprint sits under the rock');
   assert.ok(Math.abs(decodeInstance(instances, 1).body[0] - 700) < 1e-6 && Math.abs(decodeInstance(instances, 1).body[1] - 320) < 1e-6,
@@ -1172,7 +1172,7 @@ test("a kind's shadows fade in over 0.15 s once its footprint is published, and 
   assert.equal(fm.stats.shadowBodies, 0, 'a kind casts nothing before its footprint is baked');
 
   fm.flushPendingFootprints();
-  const strengthOf = () => decodeInstance(fm.bucketList[0].mesh.instanceMatrix.array, 0).strength;
+  const strengthOf = () => decodeInstance(fm.shadowMesh.instanceMatrix.array, 0).strength;
   fm.update(1 / 60, ctx);
   assert.ok(strengthOf() > 0 && strengthOf() < 0.2, `the first frame after the bake starts a fade, not a pop (${strengthOf().toFixed(3)})`);
   assert.equal(fm.stats.shadowBodies, 1, 'the body no light reaches lays no quad');
@@ -1590,10 +1590,10 @@ test('40 shadow casters and 512 marks reuse their buffers through a sustained wo
   const markAttributes = ['aMarkRect', 'aMarkParams', 'aMarkState'].map(name => fm.marksMesh.geometry.getAttribute(name));
   const markBuffers = markAttributes.map(attribute => attribute.array);
   const markStateVersion = markAttributes[2].version;
-  const shadowBuffers = fm.bucketList.map(bucket => bucket.mesh.instanceMatrix.array);
+  const shadowBuffer = fm.shadowMesh.instanceMatrix.array;
   assert.equal(fm.stats.shadowBodies, 40, 'all warmed casters submit');
-  assert.deepEqual(fm.bucketList.map(bucket => bucket.mesh.count).sort((a, b) => a - b), [10, 30]);
-  assert.equal(fm.stats.shadowDraws, 2, '40 ships of 2 kinds draw in 2 shadow calls');
+  assert.equal(fm.shadowMesh.count, 40);
+  assert.equal(fm.stats.shadowDraws, 1, '40 ships of 2 kinds draw in 1 shadow call');
   assert.equal(fm.stats.marksDraws, 1, '512 marks draw in 1 call');
 
   const frames = 900;
@@ -1604,12 +1604,12 @@ test('40 shadow casters and 512 marks reuse their buffers through a sustained wo
   const cpuTime = cpuStart ? process.threadCpuUsage(cpuStart) : null;
   assert.equal(fm.buckets.size, bucketsAfterWarm, 'steady-state frames allocate no new shadow buckets');
   assert.equal(fm.stats.shadowBodies, 40);
-  assert.equal(fm.stats.shadowDraws, 2);
+  assert.equal(fm.stats.shadowDraws, 1);
   assert.equal(fm.stats.marksDraws, 1);
   assert.equal(fm.stats.marksActive, FLOOR_MARK_CAPACITY, 'the ring stays full while marks keep coming');
   assert.equal(markAttributes[2].version - markStateVersion, frames, 'the hot trail refreshes the marks every measured frame');
   markAttributes.forEach((attribute, i) => assert.equal(attribute.array, markBuffers[i], 'mark buffers are retained'));
-  fm.bucketList.forEach((bucket, i) => assert.equal(bucket.mesh.instanceMatrix.array, shadowBuffers[i], 'shadow buffers are retained'));
+  assert.equal(fm.shadowMesh.instanceMatrix.array, shadowBuffer, 'the shadow buffer is retained');
   t.diagnostic(`Local wall mean ${avgMs.toFixed(4)} ms for ${frames} frames against the 0.3 ms target`);
   if (cpuTime) {
     const avgThreadMs = (cpuTime.user + cpuTime.system) / (1000 * frames);

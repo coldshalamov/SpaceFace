@@ -3223,15 +3223,16 @@ export function buildFoundryBillet(e) {
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-  const rimGeometry = getGeometry('foundry:billet-rim', () => new THREE.BoxGeometry(1, 1, 1));
   const ember = getMaterial('foundry:ember', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8a3c).multiplyScalar(4) }));
   const t = Math.max(1, 0.07 * R);
-  for (const [x, z, sx, sz] of [[0, hz, 2 * hx, t], [0, -hz, 2 * hx, t], [hx, 0, t, 2 * hz], [-hx, 0, t, 2 * hz]]) {
-    const rim = new THREE.Mesh(rimGeometry, ember);
-    rim.position.set(x, hy, z);
-    rim.scale.set(sx + t, t, sz + t);
-    g.add(rim);
-  }
+  // The four strips always move together, including on the returning trolley.
+  const rim = getGeometry('foundry:billet-rim:' + R, () => mergeCompatibleGeometries([
+    new THREE.BoxGeometry(2 * hx + t, t, 2 * t).translate(0, hy, hz),
+    new THREE.BoxGeometry(2 * hx + t, t, 2 * t).translate(0, hy, -hz),
+    new THREE.BoxGeometry(2 * t, t, 2 * hz + t).translate(hx, hy, 0),
+    new THREE.BoxGeometry(2 * t, t, 2 * hz + t).translate(-hx, hy, 0),
+  ]));
+  g.add(new THREE.Mesh(rim, ember));
   g.userData.kind = 'prop';
   g.userData.roomToy = 'billet';
   return g;

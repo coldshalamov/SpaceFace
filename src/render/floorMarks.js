@@ -5,7 +5,7 @@
 //      footprint (an off-frame bake, never on a presented frame). Every frame each body is one
 //      instanced quad that sweeps that footprint from directly under the body out along the light:
 //      55% dark at the body, 0 at the tip, the outline crisp (2 WU) at the body and dissolved (8 WU)
-//      at the tip. One draw per body kind; a pixel is darkened once, never twice.
+//      at the tip. All kinds share a single draw and a footprint atlas.
 //   2. Floor marks. One capped instanced batch of quads, one draw, alive for the whole run. When full,
 //      the oldest mark fades over 2 s and its slot is reused. Six code-baked shapes per kind. A
 //      scorch is soot and never glows; only slag, the glow trail and the press rim carry heat.
@@ -139,7 +139,7 @@ const SHADOW_FOOTPRINT_GUARD_PX = (SHADOW_FOOTPRINT_SLOT_PX - SHADOW_FOOTPRINT_P
 const SHADOW_FOOTPRINT_PAD = 0.05;
 const SHADOW_MAX_BUCKETS = 60;
 const SHADOW_SWEEP_TAPS = 8;
-const SHADOW_BUCKET_CAPACITY = 48;
+const INITIAL_SHADOW_CAPACITY = 512;
 const SHADOW_MAX_LOD = 3.8;
 // An axis seen edge-on still lays this share of its footprint, so a flat hull lays a thin line.
 const SHADOW_MIN_PLAN_SHARE = 0.08;
@@ -1864,6 +1864,7 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
 const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
   uniform float uShadowY;
   uniform float uTileTexels;   // texels across one footprint tile
+  varying vec2 vSlot;
 
   varying vec2 vLocal;
   varying vec2 vSweep;
@@ -1878,6 +1879,7 @@ const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
     vec4 c1 = instanceMatrix[1];
     vec4 c2 = instanceMatrix[2];
     vec4 c3 = instanceMatrix[3];
+    vSlot = vec2(c0.w, c3.y);
     vec2 b0 = c0.xz;
     vec2 b2 = c2.xz;
     vec2 sweep = c1.xy;
@@ -1904,7 +1906,7 @@ const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
 
 const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
   uniform sampler2D uFootprints;
-  uniform vec4 uSlot;         // the kind's footprint inside the atlas
+  varying vec2 vSlot;         // the kind's guarded tile origin in the atlas
   uniform vec3 uShadowColor;
   uniform float uMaxDarkness;
 
@@ -1918,7 +1920,7 @@ const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
 
   float footprint(vec2 s, float lod) {
     vec2 q = clamp(vec2(s.x + 0.5, 0.5 - s.y), vec2(0.0), vec2(1.0));
-    return textureLod(uFootprints, uSlot.xy + q * uSlot.zw, lod).r;
+    return textureLod(uFootprints, vSlot + q * ${SHADOW_FOOTPRINT_PX / SHADOW_FOOTPRINT_ATLAS_PX}, lod).r;
   }
 
   void main() {
@@ -1973,17 +1975,9 @@ function shadowQuadGeometry() {
   return geometry;
 }
 
-function shadowMaterialFor(slotUniform, shared) {
+function shadowMaterialFor(uniforms) {
   const material = new THREE.ShaderMaterial({
-    // Uniform objects are shared by reference: one texture, one colour, one deck height for every kind.
-    uniforms: {
-      uFootprints: shared.uFootprints,
-      uSlot: { value: new THREE.Vector4(slotUniform[0], slotUniform[1], slotUniform[2], slotUniform[3]) },
-      uShadowColor: shared.uShadowColor,
-      uMaxDarkness: shared.uMaxDarkness,
-      uShadowY: shared.uShadowY,
-      uTileTexels: shared.uTileTexels,
-    },
+    uniforms,
     vertexShader: LAID_SHADOW_VERTEX_SHADER,
     fragmentShader: LAID_SHADOW_FRAGMENT_SHADER,
     transparent: true,
@@ -2088,7 +2082,7 @@ export function createFloorMarksSystem(scene, options = {}) {
   stampFloorPool(marksMesh, 'floor-marks-batch', capacity);
   root.add(marksMesh);
 
-  // ---- Laid shadows: one instanced draw per body kind ----
+  // ---- Laid shadows: one draw for every visible footprint ----
   const sharedShadowUniforms = {
     uFootprints: { value: blank },
     uShadowColor: { value: new THREE.Color(FLOOR_MARK_SHADOW_COLOR_HEX) },
@@ -2184,7 +2178,7 @@ export function createFloorMarksSystem(scene, options = {}) {
     lastPublishMs: 0,
     maxPublishMs: 0,
     maxPublishKey: '',
-    // ...and of that, the renderer's own admission of the new mesh (the synchronous part).
+    // Capacity growth is the only time a new shadow mesh needs admission.
     lastAdmitMs: 0,
     maxAdmitMs: 0,
     maxAdmitKey: '',
@@ -2253,19 +2247,19 @@ export function createFloorMarksSystem(scene, options = {}) {
     publishAtlas();
   }
 
-  // ---- Shadow buckets: one footprint and one instanced draw per body kind ----
+  // ---- Shadow buckets cache the bake only. Every caster appends to the same range. ----
 
   function makeBucket(key, box) {
     return {
-      key, box, slot: -1, ready: false, failed: false, used: 0, material: null, mesh: null, capacity: 0, count: 0,
+      key, box, slot: -1, ready: false, failed: false, used: 0, tile: null,
       // The run time its shadows first drew, for the fade-in.
       appearedAt: 0,
     };
   }
 
-  function publishBucket(bucket) {
-    const mesh = new THREE.InstancedMesh(shadowQuadGeometry(), bucket.material, bucket.capacity);
-    mesh.name = `SF_LaidShadow_${bucket.key}`;
+  function publishShadows(size, previous) {
+    const mesh = new THREE.InstancedMesh(shadowQuadGeometry(), shadowMaterial, size);
+    mesh.name = 'SF_LaidShadows';
     mesh.count = 0;
     mesh.frustumCulled = false;
     mesh.castShadow = false;
@@ -2274,17 +2268,22 @@ export function createFloorMarksSystem(scene, options = {}) {
     mesh.renderOrder = 3;
     mesh.visible = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    bucket.publishShadow = createAttributePublisher(mesh.instanceMatrix);
+    publishShadow = createAttributePublisher(mesh.instanceMatrix);
     mesh.userData.floorMarksSystem = true;
     root.add(mesh);
-    stampFloorPool(mesh, bucket.key, bucket.capacity);
-    if (onMeshCreated) {
+    stampFloorPool(mesh, 'laid-shadows', size);
+    if (previous) {
+      mesh.instanceMatrix.array.set(previous.instanceMatrix.array);
+      root.remove(previous);
+      previous.dispose();
+    }
+    if (previous && onMeshCreated) {
       const admitStarted = clockNow();
       onMeshCreated(mesh);
       stats.lastAdmitMs = clockNow() - admitStarted;
       if (stats.lastAdmitMs > stats.maxAdmitMs) {
         stats.maxAdmitMs = stats.lastAdmitMs;
-        stats.maxAdmitKey = bucket.key;
+        stats.maxAdmitKey = mesh.name;
       }
     }
     return mesh;
@@ -2328,16 +2327,12 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
     }
     if (!baker.bake(bucket.box, bucket.slot)) return giveUp();
-    // One kind, one uniform object of its own (its slot in the atlas): every body of the kind shares it.
     const publishStarted = clockNow();
-    bucket.material = shadowMaterialFor(baker.slotUniform(bucket.slot), sharedShadowUniforms);
-    bucket.capacity = bucket.wantedCapacity || SHADOW_BUCKET_CAPACITY;
-    bucket.mesh = publishBucket(bucket);
+    bucket.tile = baker.slotUniform(bucket.slot);
     bucket.ready = true;
     bucket.appearedAt = runClockS;
     bucketList.push(bucket);
     stats.shadowKinds = bucketList.length;
-    // Publishing a kind's mesh hands it to the renderer, which admits its pipeline.
     stats.lastPublishMs = clockNow() - publishStarted;
     if (stats.lastPublishMs > stats.maxPublishMs) {
       stats.maxPublishMs = stats.lastPublishMs;
@@ -2475,16 +2470,10 @@ export function createFloorMarksSystem(scene, options = {}) {
     const index = bucketList.indexOf(bucket);
     if (index >= 0) bucketList.splice(index, 1);
     if (buckets.get(bucket.key) === bucket) buckets.delete(bucket.key);
-    if (bucket.mesh) {
-      root.remove(bucket.mesh);
-      bucket.mesh.dispose();
-      bucket.material.dispose();
-    }
     if (baker && bucket.slot >= 0) baker.releaseSlot(bucket.slot);
     bucket.slot = -1;
     bucket.ready = false;
-    bucket.mesh = null;
-    bucket.material = null;
+    bucket.tile = null;
     stats.shadowKinds = bucketList.length;
   }
 
@@ -2532,7 +2521,6 @@ export function createFloorMarksSystem(scene, options = {}) {
     let bucket = buckets.get(key);
     if (bucket === undefined) {
       bucket = makeBucket(key, box);
-      bucket.wantedCapacity = Math.max(SHADOW_BUCKET_CAPACITY, poolBucket.capacity || 0) | 0;
       buckets.set(key, bucket);
       requestBake(bucket);
     }
@@ -2540,27 +2528,19 @@ export function createFloorMarksSystem(scene, options = {}) {
     return bucket.ready && !bucket.failed ? bucket : null;
   }
 
-  function growBucket(bucket, needed) {
-    let next = bucket.capacity;
-    while (next < needed) next *= 2;
-    const old = bucket.mesh;
-    bucket.capacity = next;
-    const mesh = publishBucket(bucket);
-    mesh.instanceMatrix.array.set(old.instanceMatrix.array);
-    root.remove(old);
-    old.dispose();
-    bucket.mesh = mesh;
-  }
-
   function pushShadow(bucket, matrix, sourceOffset, vx, vz) {
     // A kind's first frames fade its shadows in (`_light` is scratch, filled again for the next body).
     _light.strength *= clamp01((runClockS - bucket.appearedAt) / SHADOW_APPEAR_S);
     if (_light.strength <= SHADOW_MIN_STRENGTH) return false;
     if (!computeShadowInstance(matrix, bucket.box, vx, vz, _light, floorY, _instance, 0, sourceOffset)) return false;
-    const index = bucket.count;
-    if (index >= bucket.capacity) growBucket(bucket, index + 1);
-    bucket.mesh.instanceMatrix.array.set(_instance, index * 16);
-    bucket.count = index + 1;
+    if (shadowCount === shadowMesh.instanceMatrix.count) {
+      shadowMesh = publishShadows(shadowCount * 2, shadowMesh);
+    }
+    // The shader projects XZ only. Store the atlas origin in the spare basis
+    // and height lanes, alongside the throw, light and sweep of this caster.
+    _instance[3] = bucket.tile[0];
+    _instance[13] = bucket.tile[1];
+    shadowMesh.instanceMatrix.array.set(_instance, shadowCount++ * 16);
     return true;
   }
 
@@ -3375,7 +3355,7 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function syncShadows(entityFrame, asteroidPool) {
     frameStamp += 1;
-    for (let i = 0; i < bucketList.length; i++) bucketList[i].count = 0;
+    shadowCount = 0;
     lightSamples = 0;
     stats.shadowStrengthAvg = 0;
     stats.shadowStrengthMin = 1;
@@ -3412,20 +3392,11 @@ export function createFloorMarksSystem(scene, options = {}) {
       }
     }
 
-    let bodies = 0;
-    let draws = 0;
-    for (let i = 0; i < bucketList.length; i++) {
-      const bucket = bucketList[i];
-      bodies += bucket.count;
-      bucket.mesh.count = bucket.count;
-      bucket.mesh.visible = bucket.count > 0;
-      if (bucket.count > 0) {
-        bucket.publishShadow(0, bucket.count);
-        draws += 1;
-      }
-    }
-    stats.shadowBodies = bodies;
-    stats.shadowDraws = draws;
+    shadowMesh.count = shadowCount;
+    shadowMesh.visible = shadowCount > 0;
+    if (shadowCount) publishShadow(0, shadowCount);
+    stats.shadowBodies = shadowCount;
+    stats.shadowDraws = shadowCount ? 1 : 0;
   }
 
   // ---- Lifecycle ----
@@ -3442,10 +3413,8 @@ export function createFloorMarksSystem(scene, options = {}) {
     if (baker && flag) sharedShadowUniforms.uFootprints.value = baker.texture;
     if (!flag) {
       marksMesh.visible = false;
-      for (let i = 0; i < bucketList.length; i++) {
-        bucketList[i].mesh.count = 0;
-        bucketList[i].mesh.visible = false;
-      }
+      shadowMesh.count = 0;
+      shadowMesh.visible = false;
       stats.shadowBodies = 0;
       stats.shadowDraws = 0;
       stats.marksDraws = 0;
@@ -3543,23 +3512,14 @@ export function createFloorMarksSystem(scene, options = {}) {
     if (lightSamples > 0) stats.shadowStrengthAvg /= lightSamples;
   }
 
-  // A program for the laid shadows is linked before the first playable frame, so no kind's first
-  // shadow compiles on a presented frame: one kept subject with the shared shader.
-  const warmShadow = shadowMaterialFor([0, 0, 1, 1], sharedShadowUniforms);
-  warmShadow.name = 'sf-laid-shadow-material-warm';
-  const warmShadowMesh = new THREE.InstancedMesh(shadowQuadGeometry(), warmShadow, 1);
-  warmShadowMesh.name = 'SF_LaidShadow_Warm';
-  warmShadowMesh.count = 0;
-  warmShadowMesh.frustumCulled = false;
-  warmShadowMesh.visible = false;
-  warmShadowMesh.userData.floorMarksSystem = true;
-  root.add(warmShadowMesh);
-  stampFloorPool(warmShadowMesh, 'shadow-warm', 1);
+  // Warm the actual carrier. A new kind needs a tile, never a new pipeline.
+  const shadowMaterial = shadowMaterialFor(sharedShadowUniforms);
+  let shadowCount = 0;
+  let publishShadow;
+  let shadowMesh = publishShadows(INITIAL_SHADOW_CAPACITY, null);
 
   function getCompileSubjects() {
-    const out = [marksMesh, warmShadowMesh];
-    for (let i = 0; i < bucketList.length; i++) out.push(bucketList[i].mesh);
-    return out;
+    return [marksMesh, shadowMesh];
   }
 
   function dispose() {
@@ -3570,7 +3530,8 @@ export function createFloorMarksSystem(scene, options = {}) {
     markGeo.dispose();
     marksMaterial.dispose();
     blank.dispose();
-    warmShadow.dispose();
+    shadowMesh.dispose();
+    shadowMaterial.dispose();
     for (let i = bucketList.length - 1; i >= 0; i--) retireBucket(bucketList[i]);
     buckets.clear();
     pendingBakes.length = 0;
@@ -3587,7 +3548,8 @@ export function createFloorMarksSystem(scene, options = {}) {
     ring,
     marksMesh,
     marksMaterial,
-    shadowMaterial: warmShadow,
+    shadowMaterial,
+    get shadowMesh() { return shadowMesh; },
     buckets,
     bucketList,
     baker,

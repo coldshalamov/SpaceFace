@@ -1,5 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { syncHullHitFlash, hullHitFlashBook } from '../src/render/hullHitFlash.js';
+import { instanceLampPhase } from '../src/render/lampBus.js';
+import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
+import { FOUNDRY_BODY_LIGHT_PROGRAM } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
+import { createProjectileMotionTracker } from '../src/render/projectileMotionPresentation.js';
+import { SURFACE_STRIDE } from '../src/render/instanceLayer/instanceAppearance.js';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -54,6 +61,30 @@ async function loadHull(t, name) {
 
 // Inspect what the live post route actually hands the graph. Count each material
 // group, then expand instance slots to compare every source pose and finish.
+function partShape(geometry, span) {
+  const hash = createHash('sha256');
+  const start = span?.vertexStart || 0;
+  const count = span?.vertexCount ?? geometry.attributes.position.count;
+  for (const name of Object.keys(geometry.attributes).sort()) {
+    const attr = geometry.attributes[name];
+    if (attr.isInstancedBufferAttribute || attr.data?.isInstancedInterleavedBuffer) continue;
+    const a = attr.isInterleavedBufferAttribute ? attr.data : attr;
+    const stride = a.stride || attr.itemSize;
+    const offset = attr.offset || 0;
+    const values = new a.array.constructor(count * attr.itemSize);
+    for (let i = 0; i < count; ++i) for (let j = 0; j < attr.itemSize; ++j) {
+      values[i * attr.itemSize + j] = a.array[(start + i) * stride + offset + j];
+    }
+    hash.update(name).update(values);
+  }
+  if (geometry.index) {
+    const indices = new Uint32Array(span?.indexCount ?? geometry.index.count);
+    for (let i = 0; i < indices.length; i++) indices[i] = geometry.index.array[(span?.indexStart || 0) + i] - start;
+    hash.update(indices);
+  }
+  return hash.digest('hex');
+}
+
 function submissions(scene, camera) {
   let calls = 0;
   const parts = [];
@@ -66,10 +97,32 @@ function submissions(scene, camera) {
     if (!groups || (node.isInstancedMesh && !node.count)) return;
     calls += groups;
     const matrix = new THREE.Matrix4();
-    for (let i = 0; i < (node.isInstancedMesh ? node.count : 1); i++) {
-      if (node.isInstancedMesh) node.getMatrixAt(i, matrix);
+    const batched = node.isBatchedMesh;
+    const slots = batched ? node.maxInstanceCount : node.isInstancedMesh ? node.count : 1;
+    let values = geometry.attributes.sfBodyPaint?.data.array;
+    if (batched) {
+      const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+      material.onBeforeCompile(shader);
+      values = shader.uniforms.sfBodyPalette.value.image.data;
+    }
+    const shapes = new Map();
+    for (let i = 0; i < slots; i++) {
+      if (batched && !node.getVisibleAt(i)) continue;
+      if (node.isInstancedMesh || batched) node.getMatrixAt(i, matrix);
       else matrix.copy(node.matrixWorld);
-      const ids = [geometry.id, material.id, node.castShadow, node.receiveShadow, node.renderOrder];
+      const shape = batched ? node.getGeometryIdAt(i) : 0;
+      if (!shapes.has(shape)) shapes.set(shape, partShape(geometry, batched ? node.getGeometryRangeAt(shape, {}) : null));
+      const ids = [shapes.get(shape), node.castShadow, node.receiveShadow, node.renderOrder];
+      if (material.isMeshStandardMaterial) {
+        const layout = material.userData.spacefaceHullLayout;
+        const finish = values ? values.slice(i * SURFACE_STRIDE, (i + 1) * SURFACE_STRIDE) : [
+          ...material.color.toArray(), material.roughness,
+          ...material.emissive.toArray().map(x => x * material.emissiveIntensity), material.metalness,
+          node.userData.powerPlowRim || 0, 0, material.envMapIntensity, instanceLampPhase(material) ?? layout?.strength ?? 0,
+          ...new THREE.Color(layout?.accent || '#ffffff').toArray(), layout?.kind || 0,
+        ];
+        ids.push(material.map?.id, material.aoMap?.id, material.normalMap?.id, material.emissiveMap?.id, ...finish.map(Math.fround));
+      } else ids.push(material.id);
       parts.push(ids.concat(matrix.elements.map(Math.fround)).join('/'));
     }
   });
@@ -103,6 +156,7 @@ function liveScene(t, onMeshCreated, admit) {
   function draw() {
     beginRenderEntityFrame(owner._entityFrame);
     for (const [id, mesh] of owner._meshes) classifyRenderEntity(owner._entityFrame, state.entities.get(id), mesh);
+    owner._foundrySet?.tintBodies(owner._entityFrame.shipAux);
     return owner._renderPostRoute(POST_PROCESS_ROUTE.GRAPH, scene, camera);
   }
   return { owner, state, scene, bind, draw };
@@ -244,13 +298,14 @@ test('wreck fractures, private paint, glass and occupant reuse follow the bound 
   }
   for (let i = 0; i < 4; i++) salvage.push(spawn(i + 10, 10 + i));
   assert.equal(draw().calls, 5);
-  const carrier = scene.children.find(mesh => mesh.isInstancedMesh && mesh.geometry === plate);
+  const carrier = scene.children.find(mesh => mesh.isInstancedMesh && mesh.geometry.attributes.position === plate.attributes.position);
   carrier.instanceMatrix.onUploadCallback();
   const version = carrier.instanceMatrix.version;
   assert.equal(draw().calls, 5);
   assert.equal(carrier.instanceMatrix.version, version, 'stationary crowd poses stay resident');
   salvage[0].joint.rotation.y = 0.85;
   salvage[1].body.material = steel.clone();
+  salvage[1].body.material.color.setHex(0x702020);
   salvage[2].joint.add(new THREE.Mesh(plate, steel));
   const prior = salvage[3];
   owner._unbindPresentationMesh(13, prior.root, true);
@@ -264,7 +319,7 @@ test('wreck fractures, private paint, glass and occupant reuse follow the bound 
   const original = draw();
   load.holds.graphPublicationFrozen = false;
   const live = draw();
-  assert.equal(live.calls, 7);
+  assert.equal(live.calls, 6, 'same geometry and paint across material clones share a range');
   assert.deepEqual(live.parts, original.parts);
   state.world.enterSerial++;
   state.run = {};
@@ -330,4 +385,130 @@ test('digging drones retain native poses until color and shadow staging both fin
   assert.notDeepEqual(next.parts, first.parts);
   getLoadSession(state).holds.graphPublicationFrozen = true;
   assert.deepEqual(next.parts, draw().parts);
+});
+
+test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and a single struck hull', async t => {
+  const { owner, state, scene, bind, draw } = liveScene(t);
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async path => /^\/assets\/background\/foundry-light-bake\.(bin|json)$/.test(path)
+    ? new Response(readFileSync(new URL('..' + path, import.meta.url))) : new Response('', { status: 404 });
+  t.after(() => { globalThis.fetch = previousFetch; });
+  const hall = owner._foundrySet = createFoundrySet(new THREE.Scene(), {
+    renderer: { initTexture() {} }, loadPart: async () => null, loadDeckTexture: async () => new THREE.Texture(),
+  });
+  t.after(() => hall.dispose());
+  await hall.ready;
+  const kits = new Map([['hull', [await loadHull(t, 'kestrel'), await loadHull(t, 'ashline-dart')]]]);
+  const ships = [];
+  for (let id = 1; id <= 5; id++) {
+    const player = id === 1;
+    const ship = { id, type: 'ship', team: player ? 0 : 2, isPlayer: player, alive: true,
+      radius: 12, occupantGeneration: 10 + id, pos: { x: 40 * id, y: 0, z: id }, vel: { x: 0, y: 0, z: 0 },
+      data: player ? { defId: 'ship_kestrel' } : { defId: 'ship_wasp', lootTableId: 'wasp_swarmer' } };
+    const boundary = new THREE.Group();
+    boundary.userData.kind = 'ship';
+    const { root } = buildComposedShip(ship, kits, scene, boundary, { requiredWholeShip: true });
+    boundary.add(root);
+    boundary.position.copy(ship.pos);
+    bind(ship, boundary);
+    ships.push(boundary);
+  }
+  const load = getLoadSession(state);
+  load.holds.graphPublicationFrozen = true;
+  draw(); // the round tints the bound ships before submission
+  load.holds.graphPublicationFrozen = false;
+  const joint = ships[0].getObjectByName('MOTION_KESTREL_IRIS_2');
+  const hull = ships[1].getObjectByName('LOD0_MOTION_HULL_CORE_Hull');
+  const wing = ships[2].getObjectByName(hull.name);
+  const original = hull.material;
+  assert.ok(joint && hull && wing);
+  assert.ok(original.customProgramCacheKey().includes(FOUNDRY_BODY_LIGHT_PROGRAM));
+  const compare = () => {
+    load.holds.graphPublicationFrozen = true;
+    const direct = draw();
+    load.holds.graphPublicationFrozen = false;
+    const submitted = draw();
+    assert.deepEqual(submitted.parts, direct.parts);
+    assert.ok(submitted.calls < direct.calls / 2);
+    return [direct.calls, submitted.calls];
+  };
+  const [before, after] = compare();
+  t.diagnostic('Kestrel and four Wasps, colour submissions ' + before + ' -> ' + after);
+  const oldPose = joint.matrixWorld.clone();
+  joint.rotation.y += 0.43;
+  compare();
+  assert.ok(!oldPose.equals(joint.matrixWorld));
+  const carrier = scene.children.find(m => m.isInstancedMesh
+    && m.geometry.attributes.position === hull.geometry.attributes.position);
+  const playerBatch = scene.children.find(m => m.isBatchedMesh && m.name.startsWith('SF_Crowd_LOD0_'));
+  const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+  playerBatch.material.onBeforeCompile(shader);
+  assert.ok(shader.uniforms.foundryLayers && shader.uniforms.sfBodyPalette);
+  const paint = carrier.geometry.attributes.sfBodyLight;
+  const initial = paint.getX(0);
+  hullHitFlashBook.noteHit(2, 3, 1, 12);
+  assert.ok(syncHullHitFlash(2, ships[1], 3) > 0);
+  draw();
+  assert.equal(hull.material, original, 'no per-ship flash clone on a resident part');
+  assert.ok(paint.getX(0) > initial);
+  assert.equal(paint.getX(1), initial, 'the other Wasp keeps its resting finish');
+  syncHullHitFlash(2, ships[1], 4);
+  draw();
+  assert.equal(paint.getX(0), initial);
+});
+
+test('a hit stays on the last arrival while the resident carrier grows', async t => {
+  let admit;
+  const { bind, draw } = liveScene(t, mesh => {
+    if (mesh.instanceMatrix.count > 16) return new Promise(resolve => { admit = resolve; });
+  });
+  const plate = new THREE.BoxGeometry();
+  const steel = new THREE.MeshStandardMaterial();
+  let last;
+  for (let id = 101; id <= 117; id++) {
+    last = new THREE.Group();
+    last.position.x = id;
+    last.add(new THREE.Mesh(plate, steel));
+    bind({ id, type: 'wreck', occupantGeneration: id, pos: { x: id, y: 0, z: 0 },
+      data: { salvageId: 'scrap-' + id } }, last);
+    if (id === 116) assert.equal(draw().calls, 1);
+  }
+  const resting = draw();
+  assert.equal(resting.calls, 2);
+  hullHitFlashBook.noteHit(117, 7, 1, 117);
+  assert.ok(syncHullHitFlash(117, last, 7) > 0);
+  const growing = draw();
+  assert.notDeepEqual(growing.parts, resting.parts);
+  assert.equal(last.children[0].material, steel, 'restore the source after the pass');
+  admit();
+  await Promise.resolve();
+  const ready = draw();
+  assert.equal(ready.calls, 1);
+  assert.deepEqual(ready.parts, growing.parts, 'admission preserves the exact hit colour and pose');
+  syncHullHitFlash(117, last, 8);
+  assert.deepEqual(draw().parts, resting.parts);
+});
+
+test('live torpedo bodies batch with independent arming light and attached transparent exhausts', t => {
+  const { state, bind, draw } = liveScene(t);
+  const factory = createVisualFactory();
+  const tracker = createProjectileMotionTracker();
+  const tips = [];
+  for (let i = 0; i < 3; i++) {
+    const entity = { id: i + 2, type: 'projectile', team: 2, radius: 1.2, spawnTime: i * .05,
+      pos: { x: 40 + i * 14, y: 0, z: i }, data: { kind: 'missile', weaponId: 'wpn_torpedo_l' } };
+    const root = factory.build(entity);
+    root.position.copy(entity.pos);
+    bind(entity, root);
+    tracker.updateProjectileMotion(entity, root, 0.11, 1 / 60);
+    tips.push(root.userData.warhead);
+  }
+  assert.notEqual(tips[0].material.emissiveIntensity, tips[2].material.emissiveIntensity);
+  const load = getLoadSession(state);
+  load.holds.graphPublicationFrozen = true;
+  const originals = draw();
+  load.holds.graphPublicationFrozen = false;
+  const submitted = draw();
+  assert.ok(submitted.calls < originals.calls);
+  assert.deepEqual(submitted.parts, originals.parts);
 });

@@ -52,11 +52,13 @@ import * as THREE from 'three';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
   INSTANCE_PARAMS_ATTRIBUTE, INSTANCE_PARAMS_STRIDE, INSTANCE_PARAMS2_ATTRIBUTE, INSTANCE_PARAMS2_STRIDE,
-  installInstanceAppearance,
+  installInstanceAppearance, installSurfaceAppearance, SURFACE_ATTRIBUTES, SURFACE_STRIDE, writeSurface,
 } from './instanceAppearance.js';
 import { installPlowRimMaterial, ROCK_APPEARANCE, markPlowRim, setRockHitFlash } from '../forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from '../openingSubmissionPlan.js';
 import { dedupWarn } from '../../core/warnDedup.js';
+import { assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries,
+  retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { composePoseOffset } from './poseOffsets.js';
 import {
   assertDynamicBufferOwnerWritable,
@@ -694,10 +696,107 @@ function checkOverrides(arch, o) {
 
 export function createInstanceLayer(options) { return new InstanceLayer(options); }
 
-// A cooked draw uses the asset's own material, geometry and program contract.
-// The presentation pass already has each part's final world matrix. Stream
-// these dense ranges directly, without building an appearance clone, a second
-// pose table or a slot for every possible fitting on every ship.
+// A repeated shape uses vertex attributes. A fitting with several different
+// shapes uses Three's native multi-draw indirection, keeping one private matrix
+// per joint and one shared copy of each piece of geometry. Both take the same
+// packed surface values and the same admission and lifetime path below.
+const surfaceStream = Symbol('crowdSurface');
+
+function createSurfaceCarrier(geometries, base, capacity) {
+  const material = cloneMaterialPreservingShaderHooks(base);
+  const values = new Float32Array(capacity * SURFACE_STRIDE);
+  if (geometries.length === 1) {
+    const geometry = shallowKeyGeometry(geometries[0]);
+    const buffer = new THREE.InstancedInterleavedBuffer(values, SURFACE_STRIDE).setUsage(THREE.DynamicDrawUsage);
+    SURFACE_ATTRIBUTES.forEach((name, i) => {
+      geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4));
+    });
+    const mesh = new THREE.InstancedMesh(geometry, installSurfaceAppearance(material, null), capacity);
+    mesh[surfaceStream] = { values, publish: createAttributePublisher(buffer) };
+    return mesh;
+  }
+  let vertices = 0, indices = 0;
+  for (const g of geometries) {
+    vertices += g.attributes.position.count;
+    indices += g.index?.count || 0;
+  }
+  const palette = new THREE.DataTexture(values, SURFACE_ATTRIBUTES.length, capacity, THREE.RGBAFormat, THREE.FloatType);
+  palette.needsUpdate = true;
+  const mesh = new THREE.BatchedMesh(capacity, vertices, indices, installSurfaceAppearance(material, palette));
+  for (const g of geometries) mesh.addGeometry(g);
+  // Keep a valid specimen for colour and depth staging. Later rows take
+  // their geometry ids from the same admission-time table.
+  for (let i = 0; i < capacity; i++) {
+    mesh.addInstance(0);
+    if (i) mesh.setVisibleAt(i, false);
+  }
+  mesh.sortObjects = false;
+  mesh[surfaceStream] = {
+    values, palette, count: 1,
+    publish: texturePublisher(palette, SURFACE_STRIDE),
+    publishPoses: texturePublisher(mesh._matricesTexture, MAT),
+  };
+  return mesh;
+}
+
+// Batch textures can also be served as inline uniforms by the renderer.
+// Publish only on a change, with row-aligned subuploads for a sparse edit.
+// A moving formation uses one upload instead of a call per matrix.
+function texturePublisher(texture, itemSize) {
+  const { data, width } = texture.image;
+  const shadow = new Float32Array(data.length);
+  const stride = width * 4;
+  const row = { start: 0, count: stride };
+  let first = true, pending = false;
+  texture.onUpdate = () => { pending = false; };
+  return (_, count) => {
+    const end = count * itemSize;
+    let lo = 0, hi = end - 1;
+    if (!first) {
+      while (lo < end && data[lo] === shadow[lo]) lo++;
+      if (lo === end) return;
+      while (hi > lo && data[hi] === shadow[hi]) hi--;
+    }
+    for (let i = lo; i <= hi; i++) shadow[i] = data[i];
+    const start = lo - lo % stride;
+    if (!first && !pending && hi < start + stride && !texture.updateRanges.length) {
+      row.start = start;
+      texture.updateRanges.push(row);
+    } else texture.clearUpdateRanges();
+    first = false;
+    pending = true;
+    texture.needsUpdate = true;
+  };
+}
+
+function disposeCarrier(mesh) {
+  const stream = mesh[surfaceStream];
+  if (stream) {
+    if (mesh.isInstancedMesh) {
+      // Detach borrowed buffers before disposing the wrapper's own attributes.
+      const geometry = mesh.geometry;
+      geometry.setIndex(null);
+      for (const name of Object.keys(geometry.attributes)) {
+        if (!SURFACE_ATTRIBUTES.includes(name)) geometry.deleteAttribute(name);
+      }
+      geometry.dispose();
+    }
+    stream.palette?.dispose();
+    mesh.material.dispose();
+  }
+  mesh.dispose();
+}
+
+export function writeCrowdPart(mesh, slot, row) {
+  const stream = mesh[surfaceStream];
+  if (stream) writeSurface(stream.values, slot, row);
+  if (mesh.isBatchedMesh) {
+    if (mesh.getGeometryIdAt(slot) !== row.part) mesh.setGeometryIdAt(slot, row.part);
+    if (slot >= stream.count) mesh.setVisibleAt(slot, true);
+    row.leaf.matrixWorld.toArray(mesh._matricesTexture.image.data, slot * MAT);
+  } else mesh.setMatrixAt(slot, row.leaf.matrixWorld);
+}
+
 export function createCrowdRange(scene, geometry, material, label, options) {
   const range = {
     geometry, material, label, mesh: null, pending: null, capacity: 0,
@@ -716,12 +815,14 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     // A compile/touch can still own a carrier when the last actor goes away.
     // Detach now, release its instance buffers once that exact work settles.
     const work = mesh[rangeAdmission];
-    if (work) work.then(() => mesh.dispose(), () => mesh.dispose());
-    else mesh.dispose();
+    if (work) work.then(() => disposeCarrier(mesh), () => disposeCarrier(mesh));
+    else disposeCarrier(mesh);
   }
 
   function allocate(capacity) {
-    const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    const mesh = options.surfaces
+      ? createSurfaceCarrier(options.surfaces, material, capacity)
+      : new THREE.InstancedMesh(geometry, material, capacity);
     mesh.name = label;
     mesh.count = 0;
     mesh.visible = false;
@@ -730,19 +831,21 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     mesh.receiveShadow = range.receive;
     mesh.castShadow = range.cast;
     mesh.renderOrder = range.order;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceMatrix?.setUsage(THREE.DynamicDrawUsage);
     if (range.pulse) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * COL), COL)
       .setUsage(THREE.DynamicDrawUsage);
     const data = mesh.userData;
     data.borrowedGeometryMaterial = true;
     data.instanceLayerKey = label;
+    if (options.category) data.sfCategory = options.category;
     if (range.chip) data.creditChipInstances = true;
     if (options.pickup) data.pickupInstances = true;
     stampOpeningSubmissionPackage(mesh, {
       schema: 'spaceface.crowdInstances.v1', producer: 'crowd-instances', part: label,
       geometry: { type: geometry.type },
       material: { type: material.type || 'MaterialArray', transparent: material.transparent === true },
-      instanceAbi: range.pulse ? ['instanceMatrix', 'instanceColor'] : ['instanceMatrix'],
+      instanceAbi: options.surfaces ? [mesh.isBatchedMesh ? 'batchingTexture' : 'instanceMatrix', ...SURFACE_ATTRIBUTES]
+        : range.pulse ? ['instanceMatrix', 'instanceColor'] : ['instanceMatrix'],
     }, { assetId: label, producer: 'crowd-instances' });
     scene.add(mesh);
     scene.userData.shadowMeshNotes?.added?.(mesh);
@@ -768,15 +871,43 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     return mesh;
   }
 
+  let refill = null;
+  function stage(capacity) {
+    const next = allocate(capacity);
+    retire(range.pending);
+    range.pending = next;
+  }
+
+  // Multi-draw copies vertex bytes. A package may already have returned its
+  // CPU copy after upload. Refill under the normal lease, leaving its current
+  // draw live until the copy is built and admitted.
+  function refillAndStage(capacity) {
+    const sources = options.surfaces;
+    const release = retainPackageGeometryCpu(sources);
+    const task = rehydrateDetachedGeometries(sources).then(receipt => {
+      if (refill !== task || !range.refs) return;
+      assertPackageGeometryRefillReady(sources, receipt);
+      stage(capacity);
+    }).catch(error => {
+      if (refill !== task) return;
+      range.retryAt = range.lastUse + 60;
+      dedupWarn('crowd.refill', '[render] keeping source fitting during geometry refill', error);
+    }).finally(() => {
+      release();
+      if (refill === task) refill = null;
+    });
+    refill = task;
+  }
+
   range.reserve = (count) => {
     // Keep the old carrier drawable until its replacement has passed the
     // pipeline, exact-target and shadow gates. Overspill stays in the same
     // list as unique leaves and keeps its own draw until then.
-    if (count > range.capacity && range.lastUse >= range.retryAt
-        && (!range.pending || count > range.pending.instanceMatrix.count)) {
-      const next = allocate(THREE.MathUtils.ceilPowerOfTwo(Math.max(range.chip ? 64 : 16, count)));
-      retire(range.pending);
-      range.pending = next;
+    if (!refill && count > range.capacity && range.lastUse >= range.retryAt
+        && (!range.pending || count > (range.pending.maxInstanceCount ?? range.pending.instanceMatrix.count))) {
+      const capacity = THREE.MathUtils.ceilPowerOfTwo(Math.max(range.chip ? 64 : 16, count));
+      if (options.surfaces?.some(isPackageGeometryDetached)) refillAndStage(capacity);
+      else stage(capacity);
     }
     if (range.pending?.parent === scene && !range.pending[rangeAdmission] && poolBatchDrawReady(range.pending)
         && (!range.cast || range.pending.castShadow)) {
@@ -784,8 +915,9 @@ export function createCrowdRange(scene, geometry, material, label, options) {
       range.mesh = range.pending;
       range.mesh.count = 0;
       range.pending = null;
-      range.capacity = range.mesh.instanceMatrix.count;
-      range.publishMatrices = createAttributePublisher(range.mesh.instanceMatrix);
+      range.capacity = range.mesh.maxInstanceCount ?? range.mesh.instanceMatrix.count;
+      range.publishMatrices = range.mesh[surfaceStream]?.publishPoses
+        || createAttributePublisher(range.mesh.instanceMatrix);
       range.publishColors = range.pulse ? createAttributePublisher(range.mesh.instanceColor) : null;
     }
     return range.mesh?.parent === scene && poolBatchDrawReady(range.mesh)
@@ -799,12 +931,21 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     mesh.count = count;
     mesh.visible = count > 0;
     if (count) {
+      const stream = mesh[surfaceStream];
+      if (stream) {
+        if (mesh.isBatchedMesh) {
+          for (let i = count; i < stream.count; i++) mesh.setVisibleAt(i, false);
+          stream.count = count;
+        }
+        stream.publish(0, count);
+      }
       range.publishMatrices(0, count);
       if (range.publishColors) range.publishColors(0, count);
     }
   };
 
   range.dispose = () => {
+    refill = null;
     retire(range.pending);
     retire(range.mesh);
     range.mesh = range.pending = null;
