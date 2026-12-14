@@ -2177,6 +2177,7 @@ export const missionBoardOps = {
       factionId: info.factionId,
       reward_cr: 0,
       time_limit_s,
+      duration_s: time_limit_s,
       collateral_cr: 0,
       riskTier,
       destStationId: dest.id,
