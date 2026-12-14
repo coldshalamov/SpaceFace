@@ -532,6 +532,11 @@ function createEntries(options) {
 }
 // </generated:system-bindings>
 
+import { setScannerSiteProjectionSource } from '../systems/scanner.js';
+import { findAsteroidSiteFromState, projectAsteroidSiteFromState } from '../systems/asteroidSiteReadModel.js';
+import { setDeadDropWitnessSource } from '../systems/boreDeadDrop.js';
+import { lawWitnessesNear } from '../systems/lawSecurity.js';
+
 /** @param {{ aiSlot?: object, flightSlot?: object }} [options] */
 export function getNodeSystemFactoryTable(options = {}) {
   const lookup = new Map();
@@ -541,6 +546,8 @@ export function getNodeSystemFactoryTable(options = {}) {
   }
   lookup.set('ai', lookup.get('aiSlot'));
   lookup.set('flight', lookup.get('flightSlot'));
+  setScannerSiteProjectionSource({ find: findAsteroidSiteFromState, project: projectAsteroidSiteFromState });
+  setDeadDropWitnessSource(lawWitnessesNear);
   return lookup;
 }
 

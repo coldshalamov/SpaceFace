@@ -161,7 +161,6 @@ import {
 } from '../sandbox/sandboxSetup.js';
 import { ensurePhysicsLabRoute, notePracticeLaunch } from './crucibleLabControls.js';
 import { SURVIVAL_MUTATOR_BY_ID, SURVIVAL_TRIAL_BY_RULESET, POWERED_CONVEYOR_RULESET } from '../../data/survivalMutators.js';
-import { clearQueuedChallenge, queueGhostPlayback, queueSurvivalChallenge } from '../../systems/survivalMutators.js';
 import {
   availableOptions,
   isModeAvailable,
@@ -1987,7 +1986,6 @@ export const crucibleScreen = {
           return;
         }
         launching = true;
-        clearQueuedChallenge();
         cue('confirm');
         if (!requestSharedCrucibleRun(ctx.bus, request.setup, request.ruleset)) {
           launching = false;
@@ -2430,25 +2428,15 @@ export const crucibleScreen = {
       if (ghostHash != null) payload.ghostHash = ghostHash;
       payload.openingLesson = !conveyor && trainingOpening && trainingApplies();
       if (!conveyor && pendingShare?.wreck) payload.wreck = pendingShare.wreck;
-      const {
-        shareMutators, weeklyMutatorId, challengeMutators, shareDailyKey,
-      } = conveyor ? { challengeMutators: [] } : doorChallengeTerms();
+      const { weeklyMutatorId, challengeMutators, shareDailyKey } = conveyor
+        ? { challengeMutators: [] } : doorChallengeTerms();
+      payload.challengeMutators = challengeMutators;
+      if (!conveyor && practiceQueued) payload.practice = true;
       if (weeklyMutatorId) payload.weeklyMutatorId = weeklyMutatorId;
       if (!conveyor && (daily || weeklyMutatorId || challengeMutators.length || shareDailyKey)) {
         const dateKey = daily ? dailySnapshot.dateKey : shareDailyKey;
         if (dateKey) payload.dailyDateKey = dateKey;
-        queueSurvivalChallenge({
-          seed: payload.seed,
-          ruleset: daily ? SWARM_RULESET : ruleset,
-          mutators: challengeMutators,
-          dailyDateKey: dateKey,
-          weeklyMutatorId,
-          ghostHash,
-        });
-      } else {
-        clearQueuedChallenge();
-        if (ghostHash != null) queueGhostPlayback(ghostHash);
-        if (!conveyor && practiceQueued) payload.practice = true;
+        payload.challengeRuleset = daily ? SWARM_RULESET : ruleset;
       }
       requestSharedCrucibleRun(ctx.bus, payload, launchRuleset);
     }
@@ -2581,7 +2569,6 @@ export const crucibleScreen = {
         cue('confirm');
         rememberSwarmStake(stake);
         rememberSwarmDoorPick({ arenaId: setup.arenaId, hullId, gunDefId: setup.retryOpeningEquipment?.gun?.defId || null });
-        clearQueuedChallenge();
         if (!requestSharedCrucibleRun(ctx.bus, setup, SWARM_RULESET)) launching = false;
       };
       this._resetLaunching = () => { launching = false; };
@@ -4145,17 +4132,6 @@ function startRunOverAgain(screenDef, rootEl, ctx, doc, retry, button, result = 
   }
   if (button) button.disabled = true;
   const setup = retry.setup;
-  if (setup.dailyDateKey || setup.weeklyMutatorId) {
-    queueSurvivalChallenge({
-      seed: setup.seed, ruleset: retry.ruleset,
-      mutators: setup.weeklyMutatorId ? [setup.weeklyMutatorId] : [],
-      dailyDateKey: setup.dailyDateKey, weeklyMutatorId: setup.weeklyMutatorId, ghostHash: setup.ghostHash,
-    });
-  } else if (setup.ghostHash != null) {
-    queueGhostPlayback(setup.ghostHash);
-  } else {
-    clearQueuedChallenge();
-  }
   cue('confirm');
   queueSwarmRetryCounter(result, setup);
   if (!requestSharedCrucibleRun(ctx.bus, setup, retry.ruleset)) {
@@ -4500,18 +4476,6 @@ export const crucibleResultsScreen = {
       // Restart is a real New Game: runSession.newGame resets the envelope to inactive, so the
       // begin below is accepted exactly as it was the first time.
       // Replay the run as it BEGAN, ruleset included — a swarm death must not restart as a gauntlet.
-      if (setup.dailyDateKey || setup.weeklyMutatorId) {
-        queueSurvivalChallenge({
-          seed: setup.seed,
-          ruleset: retry.ruleset,
-          mutators: setup.weeklyMutatorId ? [setup.weeklyMutatorId] : [],
-          dailyDateKey: setup.dailyDateKey,
-          weeklyMutatorId: setup.weeklyMutatorId,
-          ghostHash: setup.ghostHash,
-        });
-      } else if (setup.ghostHash != null) {
-        queueGhostPlayback(setup.ghostHash);
-      }
       if (!requestSharedCrucibleRun(ctx.bus, setup, retry.ruleset)) { again.disabled = false; return; }
       ctx.bus.emit('ui:closeAll', {});
     });

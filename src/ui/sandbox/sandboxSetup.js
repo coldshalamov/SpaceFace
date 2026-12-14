@@ -36,7 +36,10 @@ import { getCombatKernel } from '../../combat/kernel.js';
 import { mulberry32 } from '../../core/rng.js';
 import { validateCombatLabSetup } from '../../contracts/combatLabSetupSchema.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
-import { normalizeCrucibleRuleset, swarmRunsStarted } from '../crucibleLaunch.js';
+import { crucibleChallengeMutators, normalizeCrucibleRuleset, swarmRunsStarted } from '../crucibleLaunch.js';
+import {
+  clearQueuedChallenge, queueGhostPlayback, queuePracticeRun, queueSurvivalChallenge,
+} from '../../systems/survivalMutators.js';
 import { normalizeSwarmStake, swarmStakeFor } from '../../data/swarmStakes.js';
 import { swarmThreatPurseMult } from '../../data/swarmThreats.js';
 import { swarmCheckpointPurseFor, swarmZoneIndexFor } from '../../data/swarmLadder.js';
@@ -211,6 +214,10 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
       if (overrides.bootRehearsal === true) out.bootRehearsal = true;
       if (typeof overrides.dailyDateKey === 'string') out.dailyDateKey = overrides.dailyDateKey;
       if (typeof overrides.weeklyMutatorId === 'string') out.weeklyMutatorId = overrides.weeklyMutatorId;
+      if (Array.isArray(overrides.challengeMutators)) {
+        out.challengeMutators = crucibleChallengeMutators(overrides.challengeMutators);
+      }
+      if (typeof overrides.challengeRuleset === 'string') out.challengeRuleset = overrides.challengeRuleset;
       if (Number.isInteger(overrides.ghostHash)) out.ghostHash = overrides.ghostHash;
       // S4 quick-start: when a launch explicitly opts out of the opening armory, the flag
       // rides beside the setup and reaches run telemetry through the begin request — the
@@ -417,6 +424,8 @@ function gameNewOptionsForSandboxConfig(config) {
       practice: config.practice,
       dailyDateKey: config.dailyDateKey,
       weeklyMutatorId: config.weeklyMutatorId,
+      challengeMutators: config.challengeMutators,
+      challengeRuleset: config.challengeRuleset,
       ghostHash: config.ghostHash,
       // S4 quick-start: the worker lane never reads pendingConfig — the opt-out must ride
       // the serialized setup too or a one-press launch silently re-opens the armory.
@@ -1410,6 +1419,24 @@ export function applySandboxSetup(ctx, config) {
       //    what stops an arena position and a run loadout from landing in the Adventure slot.
       //    runSession accepts a begin only from phase inactive, i.e. only off a real New Game.
       if (ctx.bus && typeof ctx.bus.emit === 'function') {
+        // The queue is local to the simulation. survivalRun consumes it synchronously on run:started.
+        if (cfg.swarmResume) {
+          clearQueuedChallenge(); // The checkpoint owns its saved mutators.
+        } else if (cfg.challengeMutators?.length || cfg.dailyDateKey || cfg.weeklyMutatorId) {
+          queueSurvivalChallenge({
+            seed: setup.seed,
+            ruleset: cfg.challengeRuleset || launchRuleset,
+            mutators: cfg.challengeMutators || [],
+            dailyDateKey: cfg.dailyDateKey,
+            weeklyMutatorId: cfg.weeklyMutatorId,
+            ghostHash: cfg.ghostHash,
+            practice: cfg.practice === true,
+          });
+        } else {
+          clearQueuedChallenge();
+          if (cfg.ghostHash != null) queueGhostPlayback(cfg.ghostHash);
+          if (cfg.practice === true) queuePracticeRun();
+        }
         ctx.bus.emit('run:beginRequested', {
           kind: 'survival',
           ruleset: launchRuleset,

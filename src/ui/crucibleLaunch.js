@@ -25,7 +25,6 @@ import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine } from '../system
 import { isModeAvailable } from '../systems/survivalUnlocks.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
-import { clearQueuedChallenge } from '../systems/survivalMutators.js';
 import { swarmArcadeSeedFor, swarmRoomFor } from '../data/swarmLadder.js';
 import {
   rememberedSwarmArenaId, rememberedSwarmStakeId, storedSwarmStakeId, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
@@ -70,6 +69,11 @@ export const CRUCIBLE_RULESETS = Object.freeze([SWARM_RULESET, 'boss_circuit', B
 export function normalizeCrucibleRuleset(ruleset) {
   return CRUCIBLE_RULESETS.includes(ruleset) ? ruleset : CRUCIBLE_DEFAULT_RULESET;
 }
+
+export function crucibleChallengeMutators(ids) {
+  return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string' && id).slice(0, 16) : [];
+}
+
 export const CRUCIBLE_SEED_MIN = 1;
 export const CRUCIBLE_SEED_MAX = 0xffffffff;
 
@@ -250,6 +254,8 @@ export function crucibleLaunchConfig(setup, ruleset = CRUCIBLE_DEFAULT_RULESET, 
     practice: extras.practice === true,
     dailyDateKey: extras.dailyDateKey,
     weeklyMutatorId: extras.weeklyMutatorId,
+    challengeMutators: extras.challengeMutators,
+    challengeRuleset: extras.challengeRuleset,
     ghostHash: extras.ghostHash,
     zeroScrapOpening: extras.zeroScrapOpening,
     retryOpeningEquipment: extras.retryOpeningEquipment,
@@ -299,6 +305,11 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   const weeklyMutatorId = typeof setup.weeklyMutatorId === 'string' && setup.weeklyMutatorId
     ? setup.weeklyMutatorId
     : null;
+  const challengeMutators = crucibleChallengeMutators(setup.challengeMutators);
+  // A shared challenge cannot re-enable a locked Circuit when survivalRun consumes it.
+  const challengeRuleset = setup.challengeRuleset === 'boss_circuit'
+    ? resolved
+    : (typeof setup.challengeRuleset === 'string' ? setup.challengeRuleset : null);
   const ghostHash = Number.isInteger(setup.ghostHash)
     ? (setup.ghostHash >>> 0)
     : (typeof setup.ghostHash === 'string' && /^\d+$/.test(setup.ghostHash)
@@ -309,6 +320,8 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   delete launchSetup.practice;
   delete launchSetup.dailyDateKey;
   delete launchSetup.weeklyMutatorId;
+  delete launchSetup.challengeMutators;
+  delete launchSetup.challengeRuleset;
   delete launchSetup.ghostHash;
   delete launchSetup.swarmStake;
   delete launchSetup.swarmThreats;
@@ -332,7 +345,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   const practice = setup.practice === true;
   const zeroScrapOpening = resolved === SWARM_RULESET && setup.zeroScrapOpening === true;
   const openingLesson = resolved === SWARM_RULESET && setup.openingLesson === true && !practice
-    && !dailyDateKey && !weeklyMutatorId && ghostHash == null;
+    && !dailyDateKey && !weeklyMutatorId && !challengeMutators.length && ghostHash == null;
   lastSetup = {
     ...launchSetup,
     ruleset: resolved,
@@ -342,6 +355,8 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   };
   if (dailyDateKey) lastSetup.dailyDateKey = dailyDateKey;
   if (weeklyMutatorId) lastSetup.weeklyMutatorId = weeklyMutatorId;
+  if (Array.isArray(setup.challengeMutators)) lastSetup.challengeMutators = challengeMutators;
+  if (challengeRuleset) lastSetup.challengeRuleset = challengeRuleset;
   if (ghostHash != null) lastSetup.ghostHash = ghostHash;
   if (swarmStake) lastSetup.swarmStake = swarmStake;
   // The wager is part of what a retry replays — a threat-less retry of a wagered run would
@@ -358,6 +373,8 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     practice,
     dailyDateKey,
     weeklyMutatorId,
+    challengeMutators: lastSetup.challengeMutators,
+    challengeRuleset,
     ghostHash,
     swarmStake,
     swarmThreats: swarmThreats.length ? swarmThreats : undefined,
@@ -576,6 +593,7 @@ function copyOpeningEquipment({ hullId, gun }) {
 export function lastCrucibleSetup() {
   if (!lastSetup) return null;
   const copy = { ...lastSetup, loadout: lastSetup.loadout.map((entry) => ({ ...entry })) };
+  if (copy.challengeMutators) copy.challengeMutators = copy.challengeMutators.slice();
   if (copy.retryOpeningEquipment) copy.retryOpeningEquipment = copyOpeningEquipment(copy.retryOpeningEquipment);
   return copy;
 }
