@@ -2744,6 +2744,9 @@ export const survivalWave = {
 
   _teardown() {
     this._resetWave();
+    // The pack-call counter belongs to one run, not one wave: a same-seed retry must replay the
+    // first run's calls. Resetting it in _resetWave would move wave 2+ pack seeds inside a run.
+    this._packCallIndex = 0;
     const budget = this.ctx && this.ctx.helpers && this.ctx.helpers.spawnBudget;
     if (budget && typeof budget.release === 'function') {
       for (const ownerId of this._owners || []) budget.release(ownerId);

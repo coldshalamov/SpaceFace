@@ -880,6 +880,7 @@ export const swarmArena = {
     this._pressureWave = 0;
     this._lastTerrainAnchor = null;
     this._nextTerrainCheck = 0;
+    this._nextReleaseHold = 0;
     this._terrainRetry = false;
     this._lessonRockId = null;
     this._wallWave = 0;
@@ -962,6 +963,11 @@ export const swarmArena = {
 
   _onRunBoundary(reason) {
     this._slingshotPasses = new WeakMap();
+    // Both housekeeping stamps belong to one run. "Play again" carries simTime back to 0, so a
+    // deadline left over from the finished run would keep the terrain top-up and the in-view
+    // release hold silent until the new clock passed the old run's end.
+    this._nextTerrainCheck = 0;
+    this._nextReleaseHold = 0;
     this._broodHeldUntil = null;
     this._beatHold = null;
     this._lessonHoldS = null;
@@ -977,6 +983,7 @@ export const swarmArena = {
     this._opticAnchor = null;
     this._lastTerrainAnchor = null;
     this._nextTerrainCheck = 0;
+    this._nextReleaseHold = 0;
     this._terrainRetry = false;
     this._lessonRockId = null;
     this._wallWave = 0;
