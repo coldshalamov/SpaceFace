@@ -254,6 +254,9 @@ function freshRuntime(event, opts) {
     railAt: {},
     bankContacts: 0,
     postHits: 0,
+    // The goal gate is per serve: a post graze only voids the shot it happened on.
+    // postHits stays match-long for the clean-check in resultView.
+    postHitsAtServe: 0,
     bumperHits: 0,
     guardHits: 0,
     keeperTouches: 0,
@@ -445,6 +448,7 @@ function serveNext(session) {
   session.phase = 'play';
   session.railsHit = [];
   session.railAt = {};
+  session.postHitsAtServe = session.postHits;
   session.rival = null;
   placeShip(session);
   const keeper = session.bodies.find((b) => b.role === 'keeper' && b.alive);
@@ -496,7 +500,7 @@ function evaluateKeeper(session, prevMap, dt) {
   const cross = prev ? sweptDiskCross(prev, ball, ball.radius, { ...spec, maxSpeed: ball.maxSpeed, dt }) : null;
   const displacement = Math.hypot(ball.x - session.servePos.x, ball.z - session.servePos.z);
   const legal = legalShot(session.touchAt, session.simTime, displacement, speedOf(ball));
-  if (cross && legal && session.postHits === 0) {
+  if (cross && legal && session.postHits === session.postHitsAtServe) {
     shotGoal(session, { x: cross.x, z: cross.z });
     return;
   }
@@ -947,6 +951,7 @@ export function serializeSession(session) {
     railsHit: session.railsHit.slice(),
     bankContacts: session.bankContacts,
     postHits: session.postHits,
+    postHitsAtServe: session.postHitsAtServe,
     bumperHits: session.bumperHits,
     guardHits: session.guardHits,
     keeperTouches: session.keeperTouches,
@@ -997,6 +1002,9 @@ export function deserializeSession(raw, opts = {}) {
   session.railsHit = Array.isArray(raw.railsHit) ? raw.railsHit.slice() : [];
   session.bankContacts = raw.bankContacts || 0;
   session.postHits = raw.postHits || 0;
+  // Old league saves carry no per-serve mark; 0 keeps the gate open for the shot in
+  // flight rather than voiding it (nothing they can see changes at load).
+  session.postHitsAtServe = raw.postHitsAtServe || 0;
   session.bumperHits = raw.bumperHits || 0;
   session.guardHits = raw.guardHits || 0;
   session.keeperTouches = raw.keeperTouches || 0;

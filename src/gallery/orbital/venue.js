@@ -30,6 +30,18 @@ export function createPhysicalVenue(ctx, { id, bodies, solids = [], fields = [],
   const venue = {
     ok: true, id, center: anchor, ids, owned, kernel, returnPosition,
     entity(key) { return state.entities.get(ids.get(key)); },
+    // Scripted presentation markers (a moving pen) are posed by their owner venue, never
+    // by the physics authority. The venue spawned the beacon, so it stays the one writer.
+    moveMarker(markerId, x, z) {
+      if (closed || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+      const entity = state.entities.get(ids.get(`goal:${markerId}`));
+      if (!entity || entity.alive === false) return false;
+      entity.pos.x = anchor.x + x;
+      entity.pos.z = anchor.z + z;
+      entity.vel.x = 0;
+      entity.vel.z = 0;
+      return true;
+    },
     key(entityId) {
       if (entityId === state.playerId) return 'ship';
       for (const [key, value] of ids) if (value === entityId) return key;
@@ -215,7 +227,7 @@ export function venueEntitySpec(venueId, key, view, anchor) {
     vel: { x: view.vx || 0, z: view.vz || 0 }, rot: view.rot || 0,
     radius, mass, hull: 100000, hullMax: 100000, collides: !view.marker,
     flags: { invuln: true }, collisionMask: 1 | 2 | 4 | 8 | 32 | 64 | 128,
-    physicsBody: { schemaVersion: 1, dynamic: !view.marker, shape: 'ball', radius, mass,
+    physicsBody: view.marker && view.moving === true ? false : { schemaVersion: 1, dynamic: !view.marker, shape: 'ball', radius, mass,
       inertiaY: mass * radius * radius * 0.4, ccd: true,
       material: view.marker ? 'massline_sensor' : 'debris',
       useMeasuredSkin: false, impactDamageScale: 0,

@@ -2,7 +2,7 @@
 import { createPhysicalVenue } from '../../gallery/orbital/venue.js';
 import { EVENTS, eventById } from './circuit.js';
 import { noteBracketDiscovery, nextUnlockedEvent } from './discover.js';
-import { createSession, judgeAuthoritativeSession, resultView,
+import { createSession, judgeAuthoritativeSession, regionCenter, resultView,
   serializeSession, deserializeSession } from './session.js';
 import { freshLeagueMemory, normalizeLeagueMemory, claimPurse, tierUnlocked, noteAttempt } from './memory.js';
 import { ARENAS } from './arenas.js';
@@ -30,7 +30,6 @@ export function createLiveKineticLeague() {
       on('bracket:matchFinished', () => this._discover('match-finished'));
       on('kinetic-league:enter', payload => this.beginMatch(payload?.eventId));
       on('kinetic-league:retry', () => this.retry());
-      on('kinetic-league:next', () => this.next());
       on('kinetic-league:leave', () => this.leave());
       on('physics-venues:records', payload => {
         this.state.kineticLeague = normalizeLeagueMemory(payload?.league);
@@ -48,7 +47,6 @@ export function createLiveKineticLeague() {
       if (result.ok) this.bus?.emit('kinetic-league:discovered', result);
       return result;
     },
-    _enterNext() { return this.beginMatch(); },
     beginMatch(eventId, opts = {}) {
       const event = eventById(eventId || nextUnlockedEvent(this.state.kineticLeague)?.id || EVENTS[0].id);
       if (!event) return { ok: false, reason: 'unknown-event' };
@@ -78,7 +76,7 @@ export function createLiveKineticLeague() {
       const arena = session.arena;
       const markers = session.event.sport === 'curl' ? arena.pads
         : session.event.sport === 'magnet' ? [{ id: 'pocket', ...arena.pocket }]
-          : session.event.sport === 'contain' ? [{ id: 'pen', ...arena.pen }]
+          : session.event.sport === 'contain' ? [{ id: 'pen', ...arena.pen, moving: true }]
             : [{ id: 'goal', x: arena.goal.center || 0, z: arena.goal.plane,
               radius: arena.goal.aperture }, ...(arena.zones || [])];
       this._venue = createPhysicalVenue(this.ctx, { id: 'kinetic-league', bodies: session.bodies,
@@ -159,6 +157,12 @@ export function createLiveKineticLeague() {
       const poses = venue.snapshot(session.bodies);
       const previousPhase = session.phase;
       judgeAuthoritativeSession(session, poses, dt, this._contacts.splice(0));
+      // The pen the rules score against is the pen the player sees: the beacon follows
+      // the same moving centre regionCenter gives evaluateContain, every tick.
+      if (session.event.sport === 'contain') {
+        const pen = regionCenter(session);
+        venue.moveMarker('pen', pen.x, pen.z);
+      }
       venue.reconcile(session.bodies);
       if (previousPhase === 'result' && session.phase === 'play') {
         this.ctx.registry?.get('world')?.relocatePlayerInSector?.({
@@ -178,7 +182,6 @@ export function createLiveKineticLeague() {
       return this.beginMatch(this.session.event.id, { seed: this.session.seed,
         practice: opts.practice ?? this.session.practice });
     },
-    next() { return this.beginMatch(); },
     leave() {
       this._venue?.close(); this._venue = null; this._pending = null;
       if (this.session && ['play', 'result'].includes(this.session.phase)) {

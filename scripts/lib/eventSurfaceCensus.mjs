@@ -515,7 +515,7 @@ const DYNAMIC_FORWARD = [
     type, emitters: ['src/ui/towlineTablePrompt.js'], note: 'finite Towline decision adapter dynamic dispatch; subscribed by towlineTable',
   })),
   ...['orbital-gallery:retry', 'orbital-gallery:next', 'orbital-gallery:leave',
-    'kinetic-league:retry', 'kinetic-league:next', 'kinetic-league:leave'].map(type => ({
+    'kinetic-league:retry', 'kinetic-league:leave'].map(type => ({
     type, emitters: ['src/ui/physicsVenues.js'], note: 'public venue instrument dynamic dispatch',
   })),
   ...['mercyService:order', 'mercyService:tool', 'wreckCourt:action', 'spectrum:focus'].map(type => ({

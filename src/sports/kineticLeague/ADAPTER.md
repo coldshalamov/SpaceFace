@@ -5,7 +5,7 @@ in both factory tables. Add `kineticLeague` before `flightSlot` to production in
 clock membership. The system reads completed authoritative poses and queues rival/friction impulses;
 Flight V3, Rapier, the field owner and actions/Massline remain the single gameplay owners.
 
-Methods: `beginMatch(eventId, {seed, practice})`, `enterMatch` (alias), `retry()`, `next()`, `leave()`,
+Methods: `beginMatch(eventId, {seed, practice})`, `enterMatch` (alias), `retry()`, `leave()`,
 `status()`, `serialize()`, `deserialize(raw)`. Requests: `kinetic-league:enter` with `{eventId}`,
 `:retry`, `:leave`. `:started` and `:finished` emit status. Entry and retry create an unsolved live
 match; they never call `runMatch`, `stepSession` or the private exhibit integrator.

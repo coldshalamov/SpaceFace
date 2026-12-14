@@ -85,7 +85,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'industrialDisasters:requirePresentation',
   'kinetic-league:enter',
   'kinetic-league:leave',
-  'kinetic-league:next',
   'kinetic-league:retry',
   'lastShift:archive',
   'lastShift:cancelRecovery',
