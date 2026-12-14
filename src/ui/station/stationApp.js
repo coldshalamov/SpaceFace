@@ -681,12 +681,13 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         try { unit = holdUnitSellPrice(s, sid, id); } catch (_) { unit = null; }
       }
       const legality = titleCaseWords(def.legality || 'legal');
-      // One row per commodity: name · category, quantity, the station's quote, and Sell as a word.
-      return `<li><button type="button" ${stationControlAttrs('hold-row')} class="k-row sx-holdrow" data-hold-item="${escapeHtml(id)}" data-hold-volume="${volume.toFixed(2)}" aria-label="Sell ${escapeHtml(COMMODITY_NAME_BY_ID.get(id) || id)}. ${fmtCr(qty)} units, ${fmtCr(volume)} hold units, ${unit != null ? fmtCr(unit * qty) + ' credits' : 'no quote'}.">` +
+      // One row per commodity: name · category, quantity, the station's quote, and the one press
+      // that opens the Market's sell view for that good (the manifest itself never sells).
+      return `<li><button type="button" ${stationControlAttrs('hold-row')} class="k-row sx-holdrow" data-hold-item="${escapeHtml(id)}" data-hold-volume="${volume.toFixed(2)}" aria-label="Open the Market to sell ${escapeHtml(COMMODITY_NAME_BY_ID.get(id) || id)}. ${fmtCr(qty)} units, ${fmtCr(volume)} hold units, ${unit != null ? fmtCr(unit * qty) + ' credits' : 'no quote'}.">` +
         `<span class="sx-holdrow__body"><span class="k-row__name">${escapeHtml(COMMODITY_NAME_BY_ID.get(id) || id)}</span><span class="k-row__sub">${escapeHtml(titleCaseWords(def.category || 'cargo'))} · ${escapeHtml(legality)} · ${fmtCr(volume)} units · ${fmtCr(mass)} t</span></span>` +
         `<span class="k-row__num sx-holdrow__load">${fmtCr(qty)}<span class="k-t-data k-38"> units</span></span>` +
         `<span class="k-row__num sx-holdrow__quote">${unit != null ? fmtCr(unit * qty) : '—'}<span class="k-t-data k-38">${unit != null ? ' cr · ' + fmtCr(unit) + ' / unit' : ' no local quote'}</span></span>` +
-        `<span class="k-word k-word--fine k-word--primary sx-holdrow__go" aria-hidden="true">Sell</span></button></li>`;
+        `<span class="k-word k-word--fine k-word--primary sx-holdrow__go" aria-hidden="true">Sell in Market</span></button></li>`;
     }).join('');
     const used = Number(cargo.usedVolume) || 0;
     const cap = Number(cargo.capVolume) || 0;

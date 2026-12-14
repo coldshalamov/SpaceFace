@@ -1133,14 +1133,11 @@ export const pauseScreen = {
     // Achievements (PQ-033.03): the local ledger — the same screen the title's fine line opens.
     if (!inRun) mk(ACHIEVEMENTS_LABEL, () => nav(ctx, 'pushScreen', 'achievements'), { group: 'Reference', bank: true, icon: 'ready' });
     mk('Records Wall', () => nav(ctx, 'pushScreen', 'statistics'), { group: inRun ? 'Run' : 'Reference', bank: true, icon: 'info' });
-    // Photo (fh2-converge-photo-mode-way-in): an ordinary banked word in the kit column, so the
-    // pad and keyboard reach it exactly like every other verb — the reason it was taken off the
-    // sheet in 12-06 was that its overlay had no pad focus; the bar now traps focus itself.
-    mk(PHOTO_LABEL, () => enterPhoto(rootEl, ctx), { group: inRun ? 'Run' : 'Media', bank: true, icon: 'scan', hint: 'P', keys: 'P' });
     // Ending Archive (B7): once the story owner has filed the written ending
     // (state.story.writtenFinale — the same record its ui:endingArchiveOpen handler serves), the
     // manuscript re-opens on demand. The codex deep-links to its Archive tab and the story owner
     // re-emits `endgame:archive`, so the just-opened codex refreshes to the filed ending.
+    // Seated before Photo so the Reference verbs stay one contiguous run and one REFERENCE legend.
     const endingArchive = writtenEndingArchive(ctx && ctx.state && ctx.state.story ? ctx.state.story.writtenFinale : null);
     // The sheet stays mounted across pause opens, so the row's gate must be re-checkable later:
     // onShow remounts once if a finale gets filed after this mount.
@@ -1150,6 +1147,10 @@ export const pauseScreen = {
       nav(ctx, 'pushScreen', 'codex');
       if (ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:endingArchiveOpen');
     }, { group: 'Reference', bank: true, icon: 'ledger' });
+    // Photo (fh2-converge-photo-mode-way-in): an ordinary banked word in the kit column, so the
+    // pad and keyboard reach it exactly like every other verb — the reason it was taken off the
+    // sheet in 12-06 was that its overlay had no pad focus; the bar now traps focus itself.
+    mk(PHOTO_LABEL, () => enterPhoto(rootEl, ctx), { group: inRun ? 'Run' : 'Media', bank: true, icon: 'scan', hint: 'P', keys: 'P' });
     // DEV ONLY — Sandbox testing harness (grant weapon now, spawn enemy now, etc.). Never appears
     // in packaged builds. Same screen as the main-menu Sandbox button.
     // TITLE-02: practice and test modes (Physics challenges, Circuits, Sandbox) are not on a player's
@@ -1479,6 +1480,12 @@ export const pauseScreen = {
   // modal, and a live Swarm run has no chart row to promise.
   onKey(ev, ctx) {
     if (photo || ev.repeat || isTextEntryTarget(ev.target)) return false;
+    // Pilot Tree (T): the row's printed keycap; opens the screen the row pushes. The row is on the
+    // sheet in a Swarm run too (read-only), so this is not gated to Adventure.
+    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && mapKeyMatches(ev, BINDINGS.techTree)) {
+      nav(ctx, 'pushScreen', 'pilotTree');
+      return true;
+    }
     if (pauseSurvivalRunActive(ctx && ctx.state)) return false;
     const mapAction = pauseMapAction(ctx && ctx.state);
     if (!mapAction) return false;

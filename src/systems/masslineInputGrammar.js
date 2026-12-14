@@ -6,7 +6,7 @@
 
 /** Shown on an unbound reel rebind row: the Rope key does not reel, so a reel key has to be bound. */
 export function reelUnboundHoldSentence() {
-  return 'The Line key only latches and lets go (owner 2026-12-13). Bind a key here to reel the line in or out.';
+  return 'The Line key only latches and lets go. Bind a key here to reel the line in or out.';
 }
 
 /** Unbound reel rows name the missing binding. A bound row returns '' so the key label wins. */

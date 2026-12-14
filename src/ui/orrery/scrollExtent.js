@@ -10,6 +10,21 @@
 const MARK = 'orr-extent';
 const bound = new WeakMap();
 
+// The rendered bottom band of the frame the scroller lives in: a Deckplate frame foot or the
+// station ops bar. Unlike the sibling scan in paint, this band sits outside the scroller's own box,
+// often many levels up the screen (the Market register's MORE pill). Resolved once per scroller
+// and re-resolved only when the cached node leaves the document.
+function frameFoot(el) {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const cls = node.classList;
+    if (!cls || typeof cls.contains !== 'function') continue;
+    if (!(cls.contains('dp-frame') || cls.contains('screen') || cls.contains('k-screen'))) continue;
+    if (typeof node.querySelector !== 'function') return null;
+    return node.querySelector('.dp-frame__foot, .sxb-ops');
+  }
+  return null;
+}
+
 function paint(el) {
   const mark = el.querySelector(`:scope > .${MARK}`);
   if (!mark) return;
@@ -61,6 +76,23 @@ function paint(el) {
     };
     scanSiblings(el.nextElementSibling);
     if (el.parentElement) scanSiblings(el.parentElement.nextElementSibling);
+    // The frame's own bottom band (the station footer `.sxb-ops`, a `.dp-frame__foot`) is not a
+    // sibling of the rail: the Market register sits deep inside the screen, so its MORE pill's
+    // rendered box hid its bottom half behind the station footer at 1280x720. Clamp against the
+    // rendered band whenever it overlaps the scroller's bottom region.
+    const binding = bound.get(el);
+    let band = binding ? binding.footBand : null;
+    if (!band || band.isConnected === false) {
+      band = frameFoot(el);
+      if (binding) binding.footBand = band;
+    }
+    if (band && typeof band.getBoundingClientRect === 'function') {
+      const br = band.getBoundingClientRect();
+      if (br && br.height > 0 && br.width > 0 && br.top < rim && br.top > r.top + 40) {
+        rim = br.top;
+        clampedBySibling = true;
+      }
+    }
     // Seat flush on the scroller's bottom fade rim rather than 38px up inside the last text row
     const seatTop = Math.max(r.top + 8, Math.min(rim - 26, vh - 98));
     // Reserve the left seat only near the bottom-right station controls. When clamped above a
@@ -78,9 +110,30 @@ function paint(el) {
     // Log, Research and Achievements zoom 1.12 at 1080p) multiplies its own top/left by that zoom:
     // unscaled, the Codex cue landed 75px below its list, floating by the Close key (bench 1920x1080).
     const zoom = Number(foot.currentCSSZoom) > 0 ? Number(foot.currentCSSZoom) : 1;
+    // A transformed screen root (`.screen` carries transform:translateY(0)) is the fixed cue's
+    // containing block, so its rendered box can start offset from the viewport coordinate we write
+    // (the station root rendered a 622px top at 638px). Measure that offset from the cue's own last
+    // box (one rect read, before any style write) and subtract it before scaling by zoom. Hidden
+    // cues (zero rect at the origin, e.g. `.orr-extent--foot { display:none }`) leave it at 0.
+    let offX = 0;
+    let offY = 0;
+    if (binding && Number.isFinite(binding.footTop) && typeof foot.getBoundingClientRect === 'function') {
+      const fr = foot.getBoundingClientRect();
+      if (fr && (fr.top !== 0 || fr.left !== 0 || fr.width !== 0 || fr.height !== 0)) {
+        offY = fr.top - binding.footTop * binding.footZoom;
+        offX = fr.left - binding.footLeft * binding.footZoom;
+      }
+    }
     const seatLeft = leftSeat ? r.left + 14 : Math.max(r.left + 8, r.right - 92);
-    foot.style.top = `${Math.max(0, Math.round(seatTop / zoom))}px`;
-    foot.style.left = `${Math.max(0, Math.round(seatLeft / zoom))}px`;
+    const nextTop = Math.max(0, Math.round((seatTop - offY) / zoom));
+    const nextLeft = Math.max(0, Math.round((seatLeft - offX) / zoom));
+    foot.style.top = `${nextTop}px`;
+    foot.style.left = `${nextLeft}px`;
+    if (binding) {
+      binding.footTop = nextTop;
+      binding.footLeft = nextLeft;
+      binding.footZoom = zoom;
+    }
   }
 }
 
@@ -114,7 +167,7 @@ export function syncScrollExtent(el) {
     const onScroll = () => paint(el);
     el.addEventListener('scroll', onScroll, { passive: true });
     let ro = null;
-    if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => paint(el)); ro.observe(el); }
+    if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => paint(el)); ro.observe(el); if (el.parentElement) ro.observe(el.parentElement); }
     binding = { onScroll, ro, paintQueued: false };
     bound.set(el, binding);
   }
@@ -126,6 +179,15 @@ export function syncScrollExtent(el) {
       binding.paintQueued = false;
       paint(el);
     });
+  }
+  // A screen arrives with a transform (the station sheet slides into place). A transform moves the
+  // scroller's viewport rect without resizing it, so neither ResizeObserver nor the rAF above sees
+  // the final seat: the Market's MORE pill stayed at the height the sheet had mid-slide. Seat the
+  // cue once more after the sheet has landed. One timer per scroller; a re-render resets it.
+  const later = globalThis.setTimeout;
+  if (typeof later === 'function') {
+    if (binding.settleTimer) globalThis.clearTimeout(binding.settleTimer);
+    binding.settleTimer = later(() => { binding.settleTimer = 0; paint(el); }, 700);
   }
 }
 

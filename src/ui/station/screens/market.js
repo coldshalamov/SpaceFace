@@ -397,9 +397,12 @@ export function trackedCargoGuidance(state, cmdtyId, commodityName) {
   if (settlement) {
     const shortfall = Math.max(0, Math.floor(Number(settlement.shortfallUnits) || 0));
     const fullCr = Math.max(0, Math.round(Number(mission.reward_cr) || 0));
+    const settleText = settlement.tracked === true
+      ? `The sealed manifest is fixed and cannot be topped up here (${fmt(shortfall)} units short); undock and deliver what remains aboard — the dock settles at the recorded rate.`
+      : `Load ${fmt(shortfall)} units more to settle in full.`;
     return {
       state: 'partial',
-      text: `Delivers ${fmt(settlement.deliverQty)} of ${fmt(settlement.needQty)} units as held — the dock pays ${fmt(settlement.payCr)} cr, not the full ${fmt(fullCr)} cr. Load ${fmt(shortfall)} units more to settle in full.`,
+      text: `Delivers ${fmt(settlement.deliverQty)} of ${fmt(settlement.needQty)} units as held — the dock pays ${fmt(settlement.payCr)} cr, not the full ${fmt(fullCr)} cr. ${settleText}`,
     };
   }
   let aboard = held >= requested;

@@ -314,7 +314,7 @@ export const REBIND_LABELS = {
   // The Gather is a held verb: grip to beam/hold, release to throw the clump.
   gyreSnare: 'Gather: hold to gather, release to throw',
   deployShieldPylon: 'Shield pylons: place, link, or recall (needs a Pylon Projector)',
-  autoFire: 'Auto-fire toggle',
+  autoFire: 'Combat stick toggle',
   cycleBomb: 'Cycle bombs (the sticky charge, then your loaded bombs)',
   // Labels mirror the pad grid's names for the same verbs (one verb, one name across devices).
   countermeasure: 'Countermeasure',
@@ -347,7 +347,7 @@ export const GAMEPAD_REBIND_LABELS = {
   brake: 'Brake / reverse thrust',
   cycleTarget: 'Target enemy (Tab)',
   cycleObject: 'Target object (Shift-Tab)',
-  autoTarget: 'Auto-target toggle',
+  autoTarget: 'Combat stick toggle',
   map: 'Star map',
   steeringView: 'Chase / overhead camera',
   codex: 'Codex / journal',

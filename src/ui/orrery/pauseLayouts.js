@@ -141,6 +141,29 @@ ${P} .orr-arcrail-host .dp-lit__item--danger:not([data-awake]) {
 @media (forced-colors:active) {
   ${P} .orr-arcrail-host .dp-lit__item {
     color:CanvasText !important; text-shadow:none !important; }
+  ${BOTH} .sf-pause-words .dp-lit__item[data-hint]::after {
+    color:CanvasText !important; border:1px solid CanvasText !important;
+    background:Canvas !important; box-shadow:none !important; }
+}
+/* verb-row key hints (Resume Esc, Pilot Tree T, Photo P, Save F5 / Load F9): the same machine
+   keycap as the foot strip, always present so the row's width is measured with it and never jumps.
+   Outranks the rail's ::after reset (which hides the primary's lamp bead) and the light system's
+   absolute primary bead, so the cap sits in flow after the label. */
+${BOTH} .sf-pause-words .dp-lit__item[data-hint]::after {
+  content:attr(data-hint) !important;
+  display:inline-grid !important; place-items:center !important; flex:0 0 auto !important;
+  position:static !important; left:auto !important; top:auto !important;
+  translate:none !important; transform:none !important; width:auto !important;
+  box-sizing:border-box !important; min-width:var(--dp-hint-h, 22px) !important; height:var(--dp-hint-h, 22px) !important;
+  margin:0 !important; padding:0 6px !important;
+  font-family:var(--dp-face-num, "Spline Sans Mono", ui-monospace, Consolas, monospace) !important;
+  font-stretch:100% !important; font-variation-settings:normal !important; font-weight:500 !important;
+  font-size:12px !important; line-height:1 !important; letter-spacing:.03em !important; text-transform:none !important;
+  color:rgb(${BONE} / .82) !important;
+  background:linear-gradient(180deg, rgb(${BONE} / .09), rgb(${BONE} / .045)), rgb(6 8 11 / .78) !important;
+  border:1px solid rgb(${BONE} / .42) !important; border-image:none !important; border-radius:2px !important;
+  box-shadow:inset 0 -1px 0 rgb(0 0 0 / .4) !important;
+  opacity:1 !important; text-shadow:none !important;
 }
 ${P} .orr-svg text.orr-arcrail__legend { fill:rgb(${BONE} / .92) !important; }
 ${P} .orr-svg .orr-arcrail__head.is-lit text.orr-arcrail__legend { fill:rgb(255 253 248) !important; }
@@ -510,6 +533,13 @@ ${PF} > .sf-pause-foot .sf-pause-key.dp-kbd {
   box-shadow:var(--dp-fin-key) !important;
   color:#f4f5f7 !important; }
 ${PF} > .sf-pause-foot .sf-pause-key-verb { text-shadow:var(--dp-fin-ink-drop) !important; }
+/* verb-row key hints take the same smoked keycap finish as the foot strip */
+${PF} .sf-pause-words .dp-lit__item[data-hint]::after {
+  background:var(--dp-fin-key-face), #16181f !important;
+  border:1px solid rgb(255 255 255 / .18) !important;
+  border-radius:4px !important;
+  box-shadow:var(--dp-fin-key) !important;
+  color:rgb(242 240 234 / .78) !important; }
 /* the phone column's words are keys: the current one by its gold edge */
 ${PFN} .sf-pause-words :is(.k-word, .dp-lit__item)[aria-current="true"] {
   background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important;

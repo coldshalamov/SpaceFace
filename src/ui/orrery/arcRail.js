@@ -1216,15 +1216,17 @@ export function createArcRail({ host, list, frame = null, extra = [], emblemUrl 
     const ri0 = active ? indexOf(active) : -1;
     if (ri0 < 0) return;
     const buttons = rowButtons;
-    const flat = all.flatMap(buttons);
-    const at = flat.indexOf(buttonOf(active) || active);
+    // Left/Right stay inside the focused category row and stop at its ends, as the foot strip prints
+    // ("←→ Item"); stepping past the row's edge would cross into the next category.
+    const rowItems = buttons(all[ri0]);
+    const at = rowItems.indexOf(buttonOf(active) || active);
     let target = null;
     if (e.key === 'Home') target = buttons(all[0])[0];
     else if (e.key === 'End') target = buttons(all[all.length - 1])[0];
     else if (e.key === 'ArrowDown' && ri0 < all.length - 1) target = buttons(all[ri0 + 1])[0];
     else if (e.key === 'ArrowUp' && ri0 > 0) target = buttons(all[ri0 - 1])[0];
-    else if (e.key === 'ArrowRight' && at >= 0 && at < flat.length - 1) target = flat[at + 1];
-    else if (e.key === 'ArrowLeft' && at > 0) target = flat[at - 1];
+    else if (e.key === 'ArrowRight' && at >= 0 && at < rowItems.length - 1) target = rowItems[at + 1];
+    else if (e.key === 'ArrowLeft' && at > 0) target = rowItems[at - 1];
     // an edge of the grid is a held key, not a dead one: the needle keeps turning the short way
     // from the row the dial would have wrapped to, so Up at the top walks back down the list.
     if (!target) {

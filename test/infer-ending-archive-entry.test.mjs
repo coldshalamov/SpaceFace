@@ -3,7 +3,7 @@
 // `ui:endingArchiveOpen` was the last dead world-seam intent: the story owner answered it
 // (story.js re-emits `endgame:archive` for a filed manuscript) and the Codex Archive tab read
 // it — but nothing on the player route ever SENT the intent, and nothing opened the codex on
-// demand. The player route is now the pause menu's 'Ending Archive' entry (Media group), shown
+// demand. The player route is now the pause menu's 'Ending Archive' entry (Reference group), shown
 // only once the story owner has filed the written ending (state.story.writtenFinale).
 //
 // This test pins both ends of that seam:
@@ -253,6 +253,11 @@ test('pause offers Ending Archive only when the ending is filed, and picking it 
   const entry = byLabel(withEnding, ENDING_ARCHIVE_LABEL);
   assert.ok(entry, 'Ending Archive is reachable when a written finale exists');
   assert.ok(byLabel(withEnding, 'Photo'), 'Photo is on the sheet beside Ending Archive (fh2-converge-photo-mode-way-in)');
+  // WONKY-3 item 6: Reference verbs form one contiguous run, so the sheet prints one REFERENCE
+  // legend even when the Ending Archive row is present.
+  const referenceLegends = withEnding.root.querySelectorAll('.dp-lit__group')
+    .filter((head) => head.textContent.trim() === 'Reference');
+  assert.equal(referenceLegends.length, 1, 'one REFERENCE legend after an ending is filed');
   assert.deepEqual(
     withEnding.emitted.filter((e) => e.event === 'ui:endingArchiveOpen'),
     [],

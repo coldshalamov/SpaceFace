@@ -116,6 +116,13 @@ test('M and N on the pause sheet open the chart with the action the row names', 
   });
 });
 
+test('T on the pause sheet opens the Pilot Tree its row keycap advertises', () => {
+  withPauseInput(pauseState(), ({ press, opened }) => {
+    press('t');
+    assert.deepEqual(opened, ['pilotTree'], "T reaches the Pilot Tree through the row's own push");
+  });
+});
+
 test('the pause chart key stays quiet for repeats, typing, Swarm runs, no marker and other keys', () => {
   const state = pauseState();
   withPauseInput(state, ({ doc, press, opened }) => {

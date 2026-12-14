@@ -39,6 +39,12 @@ ${SL} .sf-save-ledger .sf-slot-label .k-input:disabled { border-bottom-color:var
 /* the placeholder leaves the legacy grey for the field's own ink at a whisper */
 ${SL} .sf-save-ledger .sf-slot-label .k-input::placeholder { color:color-mix(in srgb, var(--dp-ink, #e8e2d4) 40%, transparent); opacity:1; }
 
+/* keycap hints on the save verbs: the console-standard .dp-kbd chip sits after its word, never
+   shrinking inside the word's flex row. Back keeps the sheet's own ESC cap (saveLayouts ::after).
+   The unprefixed root keeps the same gap on the forced-colours kit page. */
+html body #screens > .k-screen.of-saveload .sf-save-actions .k-word > .dp-kbd,
+html body #screens > .k-screen.of-saveload > .k-foot .k-word > .dp-kbd { margin-left:7px; flex:none; }
+
 /* reading ledger: promise-scale hairline card (overrides saveLayouts' .12 / radius-2 plate).
    The first alphas (.18/.025) vanished against the lit backdrop — the Records Wall finding —
    so the face sits on the house E0 tokens (bench 2026-11-15). */

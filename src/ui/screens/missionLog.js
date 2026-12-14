@@ -2401,6 +2401,8 @@ export const missionLogScreen = {
   _listEl: null,
   _stageEl: null,
   _compListEl: null,
+  _corrListEl: null,
+  _corrToggle: null,
   _recommendEl: null,
   _focusedId: null,
   _subbed: false,
@@ -2572,13 +2574,11 @@ export const missionLogScreen = {
     corrList.hidden = true;
     body.appendChild(corrList);
     this._corrListEl = corrList;
+    this._corrToggle = corrToggle;
     this._corrVisible = false;
 
     corrToggle.addEventListener('click', () => {
-      this._corrVisible = !this._corrVisible;
-      corrList.hidden = !this._corrVisible;
-      corrToggle.textContent = this._corrVisible ? 'Hide' : 'Show';
-      corrToggle.setAttribute('aria-expanded', this._corrVisible ? 'true' : 'false');
+      this._setCorridorLogOpen(!this._corrVisible);
       cue('confirm');
       if (this._corrVisible) this._renderCorridorLog();
       this._placeHand(true);
@@ -2767,7 +2767,10 @@ export const missionLogScreen = {
 
   onShow(ctx) {
     if (ctx) this._ctx = ctx;
+    // One fold rule for both ledger sections: Settled and the Corridor log arrive closed on every
+    // visit, and each toggle/list pair says so before the first frame is drawn.
     this._compVisible = false;
+    this._setCorridorLogOpen(false);
     this._render();
     this._arrive();
     cue('open');
@@ -3843,6 +3846,24 @@ export const missionLogScreen = {
       frag.appendChild(totals);
     }
     this._compListEl.appendChild(frag);
+  },
+
+  /**
+   * Fold or unfold the corridor log in one place: state, list visibility and the Show/Hide word
+   * (with its aria-expanded) move together, so the section can never read "Hide" while closed.
+   * The ledger list is emptied on fold; opening re-renders it from the saved ring.
+   */
+  _setCorridorLogOpen(open) {
+    this._corrVisible = !!open;
+    if (this._corrListEl) {
+      this._corrListEl.hidden = !this._corrVisible;
+      if (!this._corrVisible) this._corrListEl.innerHTML = '';
+    }
+    const toggle = this._corrToggle;
+    if (toggle) {
+      toggle.textContent = this._corrVisible ? 'Hide' : 'Show';
+      toggle.setAttribute('aria-expanded', this._corrVisible ? 'true' : 'false');
+    }
   },
 
   // U9 — the corridor log: the encounter director's saved receipts ring, newest first.

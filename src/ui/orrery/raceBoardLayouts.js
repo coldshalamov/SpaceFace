@@ -66,7 +66,7 @@ ${R} .race-board-result > label.k-sentence { display:flex !important; flex-direc
 ${R} .race-board-tools > label.k-sentence { flex:1 1 150px !important; min-width:140px !important; max-width:240px !important; }
 ${R} .race-board-result > label.k-sentence { max-width:320px !important; margin:10px 0 6px !important; }
 ${R} select.k-word { appearance:none !important; -webkit-appearance:none !important; box-sizing:border-box !important;
-  width:100% !important; min-height:40px !important; margin:0 !important; padding:8px 32px 8px 12px !important;
+  width:100% !important; min-height:40px !important; margin:0 !important; padding:8px 32px 8px 14px !important;
   ${READ} font-size:15px !important; font-weight:500 !important; line-height:1.2 !important; color:var(--dp-ink, #e8e2d4) !important;
   background:rgb(6 8 11 / .72) ${CHEVRON} no-repeat right 12px center / 10px 6px !important;
   border:1px solid rgb(${BONE} / .2) !important; border-radius:6px !important; cursor:pointer; }
@@ -76,7 +76,7 @@ ${R} select.k-word:disabled { opacity:.5 !important; cursor:not-allowed; }
 ${R} :is(select, button).k-word:focus-visible { outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:2px !important; }
 ${R} .race-board-tools > button.k-word,
 ${R} .race-board-result > button.k-word { display:inline-flex !important; align-items:center !important; box-sizing:border-box !important;
-  min-height:40px !important; margin:0 !important; padding:0 14px !important; white-space:nowrap !important;
+  min-height:40px !important; margin:0 !important; padding:0 16px !important; white-space:nowrap !important;
   ${ETCH} font-size:12.5px !important; letter-spacing:.12em !important; line-height:1 !important;
   color:var(--dp-ink, #e8e2d4) !important; background:rgb(6 8 11 / .55) !important;
   border:1px solid rgb(${BONE} / .2) !important; border-radius:6px !important; box-shadow:none !important; text-shadow:none !important; }
@@ -87,7 +87,7 @@ ${R} .race-board-tools > button.k-word[aria-pressed="true"] { color:var(--dp-lam
    control that fires it, in the fit rail, not floating over the cards. */
 ${R} .race-board-tools > button.k-word > .dp-kbd { margin-left:9px; flex:none; }
 ${R} .race-board-tools > button.k-word:last-child { margin-left:auto !important; border-color:transparent !important; background:none !important;
-  color:var(--dp-ink-mute, #b0aea6) !important; padding:0 6px !important; }
+  color:var(--dp-ink-mute, #b0aea6) !important; padding:0 16px !important; }
 ${R} .race-board-tools > button.k-word:last-child::before { content:"\\2039" / ""; margin-right:8px; font-size:18px; line-height:0; }
 ${R} .race-board-tools > button.k-word:last-child:hover { color:var(--dp-ink, #e8e2d4) !important; }
 ${R} > p.k-sentence { ${READ} font-size:13.5px !important; line-height:1.5 !important; color:rgb(${BONE} / .74) !important;
@@ -194,7 +194,7 @@ ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
   ${R} > .k-title > .k-display { font-size:clamp(22px, 3.2vw, 42px) !important; margin:0 0 4px !important; }
   ${R} > .k-title > .k-sentence:last-child { font-size:12.5px !important; line-height:1.35 !important; }
   ${R} > .race-board-tools { padding:8px 12px !important; gap:8px 10px !important; margin:0 0 6px !important; }
-  ${R} select.k-word { min-height:34px !important; padding:6px 28px 6px 10px !important; font-size:14px !important; }
+  ${R} select.k-word { min-height:34px !important; padding:6px 28px 6px 14px !important; font-size:14px !important; }
   ${R} .race-board-tools > button.k-word,
   ${R} .race-board-result > button.k-word { min-height:34px !important; }
   ${R} > p.k-sentence { font-size:12.5px !important; line-height:1.35 !important; margin:0 0 8px !important; }
@@ -227,7 +227,7 @@ ${R}:has(> .race-board-start) { scroll-padding-top:128px; }
      free) it rides the head's top-right corner beside the kicker, clear of the display line, framed like the
      other phone screens' Back, and the fit rail ends at its last control. */
   ${R} .race-board-tools:not(:has(> button:only-child)) > button.k-word:last-child { position:absolute !important;
-    top:12px; right:16px; min-height:32px !important; padding:0 12px 0 8px !important;
+    top:12px; right:16px; min-height:32px !important; padding:0 16px !important;
     border-color:rgb(${BONE} / .26) !important; border-radius:6px !important; background:rgb(${BONE} / .03) !important; }
 }
 /* 1080p band: lift the whole flow (no getBoundingClientRect positioning on this board). */
@@ -253,10 +253,18 @@ ${RF} :is(.race-board-tools, .race-board-result) { background:#141416 !important
   border-radius:10px !important; box-shadow:none !important; }
 ${RF} .race-board-tools :is(select.k-word, button.k-word) { background:#1a1a1d !important; background-image:none !important; border:1px solid rgb(255 255 255 / .13) !important;
   border-radius:6px !important; clip-path:none !important; box-shadow:none !important; color:#f2f0ea !important; font-size:14px !important; font-weight:600 !important;
-  min-height:36px !important; padding:0 14px !important; text-decoration:none !important; }
-${RF} .race-board-tools select.k-word { padding-right:34px !important; appearance:none !important;
+  min-height:36px !important; padding:0 16px !important; text-decoration:none !important; }
+${RF} .race-board-tools select.k-word { padding-left:14px !important; padding-right:34px !important; appearance:none !important;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f2f0ea' stroke-opacity='.7' stroke-width='1.6'/%3E%3C/svg%3E") !important;
   background-repeat:no-repeat !important; background-position:right 12px center !important; background-size:10px 6px !important; }
+/* The 14px key face puts its text run 10px inside the 36px fill, under the screen audit's 12px
+   inset floor. A 40px face gives 12px; the -2px block margins bleed it into the rail's vertical
+   padding so the rail rows and the short-height START fold keep their exact heights. */
+${RF} .race-board-tools button.k-word { min-height:40px !important; margin-block:-2px !important; }
+@media (max-width: 440px) {
+  /* phone Back is absolutely seated in the head corner: keep its top offset clean */
+  ${RF} .race-board-tools:not(:has(> button:only-child)) > button.k-word:last-child { margin-block:0 !important; }
+}
 ${RF} .race-board-tools button.k-word[aria-pressed="true"] { background:rgb(242 185 80 / .14) !important; border-color:#f2b950 !important; color:#ffd98c !important; }
 ${RF} .race-board-tools :is(select.k-word, button.k-word):is(:hover, :focus-visible) { background-color:#26262a !important; color:#f2f0ea !important; }
 ${RF} .race-board-tools button.k-word[aria-pressed="true"]:is(:hover, :focus-visible) { background-color:rgb(242 185 80 / .14) !important; color:#ffd98c !important; }

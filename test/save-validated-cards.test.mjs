@@ -190,6 +190,38 @@ test('mounted Load screen repaints from the validated cards after the receipt', 
     'the count line now flies from the validated slot, not the corrupt newest index card');
 });
 
+test('the Load screen keys match the words they print and reach the same verbs', async (t) => {
+  const payload = await validatedPayload(t);
+  const keys = ['document', 'matchMedia', 'Worker'];
+  const previous = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
+  const doc = saveDom();
+  Object.assign(globalThis, { document: doc, Worker: undefined,
+    matchMedia: () => ({ matches: true }) });
+  const ctx = facadeCtx();
+  const root = doc.createElement('div');
+  t.after(() => {
+    saveLoadScreen.dispose?.();
+    keys.forEach((key, i) => {
+      if (previous[i]) Object.defineProperty(globalThis, key, previous[i]);
+      else delete globalThis[key];
+    });
+  });
+  saveLoadScreen.mount(root, ctx);
+  ctx.bus.emit('save:slotsValidated', payload);
+  const footWord = (action) => findAll(root, node => node.dataset?.action === action)[0];
+  const exportBtn = footWord('export');
+  assert.equal(exportBtn?.getAttribute('aria-keyshortcuts'), 'E', 'Export prints its key');
+  const exportCap = findAll(exportBtn, node => node.classList?.contains('dp-kbd'))[0];
+  assert.equal(exportCap?.textContent, 'E', 'the E cap is on the Export word');
+  let exports = 0;
+  const original = saveLoadScreen._export;
+  saveLoadScreen._export = () => { exports += 1; };
+  t.after(() => { saveLoadScreen._export = original; });
+  assert.equal(saveLoadScreen.onKey({ key: 'e', target: doc.body }, ctx), true,
+    'E is claimed while the Load screen is top');
+  assert.equal(exports, 1, 'E runs the Export verb, not a second path');
+});
+
 test('a shared-store sync invalidates the facade validated-card map', async (t) => {
   const payload = await validatedPayload(t);
   const ctx = facadeCtx();

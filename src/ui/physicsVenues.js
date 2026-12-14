@@ -60,15 +60,27 @@ export function installPhysicsVenueHooks(bus, getContext) {
   return () => { for (const off of offs) off(); };
 }
 export function venueResultText(view) {
+  const league = view?.kind === 'league';
   if (view?.result) {
     // Gallery results carry { reason, score: { total } }; league results carry { score: goals }.
     const r = view.result;
     const total = typeof r.score === 'number' ? r.score : r.score?.total;
-    return [r.won ? 'Challenge complete' : 'Try again', r.reason || null,
-      Number.isFinite(total) ? `${total} points` : null].filter(Boolean).join(' · ');
+    const outcome = r.won ? (league ? 'Event complete' : 'Challenge complete') : 'Try again';
+    const scoreText = Number.isFinite(total)
+      ? (league ? `${total} ${total === 1 ? 'goal' : 'goals'}` : `${total} points`)
+      : null;
+    return [outcome, r.reason || null, scoreText].filter(Boolean).join(' · ');
   }
   const progress = view?.progress;
-  if (progress && view.phase !== 'play') return `${progress.solved ? 'Event complete' : 'Try again'} · ${progress.points || progress.score || 0} points`;
+  if (progress && view.phase !== 'play') {
+    if (league) {
+      const won = progress.won === true || progress.solved === true;
+      const goals = typeof progress.score === 'number' ? progress.score
+        : (typeof progress.points === 'number' ? progress.points : 0);
+      return `${won ? 'Event complete' : 'Try again'} · ${goals} ${goals === 1 ? 'goal' : 'goals'}`;
+    }
+    return `${progress.solved ? 'Event complete' : 'Try again'} · ${progress.points || progress.score || 0} points`;
+  }
   return `${Math.ceil(view?.remainingSeconds || 0)}s remaining${view?.target ? ` · ${view.shots || 0}/${view.target} deliveries` : ''}`;
 }
 export function mountPhysicsVenueHud({ root, state, bus, screens }) {

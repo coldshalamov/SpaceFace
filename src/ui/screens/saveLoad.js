@@ -26,7 +26,8 @@ import { removeSaveBlobKey } from '../../save/saveBlobStore.js';
 import { boundSlotThumbnail, captureSlotStill } from '../../save/slotStill.js';
 import { WANTED_TIER, wantedTierInfo } from '../../systems/heat.js';
 import { wantedClearClause } from '../wantedReason.js';
-import { confirm } from '../confirm.js';
+import { confirm, isConfirmOpen } from '../confirm.js';
+import { isTextEntryTarget } from '../../input/textEntry.js';
 import { el, rows, words, hero, settle, cue, stack, grid } from '../kit/index.js';
 import { bindDestructiveHold, DESTRUCTIVE_HOLD_MS } from '../kit/holdVerb.js';
 import { decorateEntityNode } from '../entityResolver.js';
@@ -553,6 +554,33 @@ export function shouldOfferNewGameShortcut(meta, saveAllowed) {
   // Empty-slot New Game is a title/no-active-run convenience. During a live run, Save/Load is a
   // preservation surface; do not offer a shortcut that routes toward replacing current progress.
   return !isOccupied(meta) && !saveAllowed;
+}
+
+/** The stage's verb row for a slot: Load, Save here, Delete — or New game on an empty slot at the
+ *  title. One list feeds both the rendered words and the screen's key handler, so a shortcut can
+ *  never answer a verb the slot does not offer. */
+function stageActions(meta, occupied, saveAllowed) {
+  const items = [];
+  if (occupied) {
+    if (meta.reason !== 'newer_version') items.push({ action: 'load', label: 'Load', primary: true });
+    if (saveAllowed && meta.reason !== 'newer_version') items.push({ action: 'save', label: 'Save here' });
+    items.push({ action: 'delete', label: 'Delete', danger: true });
+  } else if (saveAllowed) {
+    items.push({ action: 'save', label: 'Save here', primary: true });
+  } else if (shouldOfferNewGameShortcut(meta, saveAllowed)) {
+    items.push({ action: 'newGame', label: 'New game', primary: true });
+  }
+  return items;
+}
+
+/** A decorative keycap inside a verb: the control's accessible name stays its word. */
+function addKeyHint(button, shortcut, label = shortcut) {
+  if (!button || typeof button.setAttribute !== 'function') return;
+  button.setAttribute('aria-keyshortcuts', shortcut);
+  if (!label) return;
+  const cap = el('span', 'dp-kbd', label);
+  cap.setAttribute('aria-hidden', 'true');
+  if (typeof button.appendChild === 'function') button.appendChild(cap);
 }
 
 /** The save's hull id (the index stores the def id under shipName); the starter when a save has
@@ -1103,7 +1131,8 @@ export const saveLoadScreen = {
     rootEl.classList.add('k-screen', 'of-saveload');
     rootEl.dataset.kReady = '0';
     rootEl.setAttribute('aria-label', 'Load');
-    if (orr) { injectSaveLayouts(); injectSaveLoadLayouts(); rootEl.classList.add('orr-saveload'); } else installShell(rootEl);
+    if (orr) { injectSaveLayouts(); injectSaveLoadLayouts(); rootEl.classList.add('orr-saveload'); }
+    else { injectSaveLoadLayouts(); installShell(rootEl); }
 
     // Title: "Load" and the count.
     const title = el('header', 'k-title');
@@ -1311,31 +1340,56 @@ export const saveLoadScreen = {
       return b;
     };
     const bExport = footWord('Export');
+    addKeyHint(bExport, 'E');
     if (!orr) paintKey(bExport, 'small');
     const bImport = footWord('Import');
+    addKeyHint(bImport, 'I');
     if (!orr) paintKey(bImport, 'small');
     const fileIn = el('input'); fileIn.type = 'file'; fileIn.accept = '.json,application/json'; fileIn.hidden = true;
     foot.appendChild(fileIn);
     const back = footWord('Back');
     back.classList.add('sf-back');
+    // Back already prints its ESC cap from the sheet's ::after; only wire the shortcut.
+    addKeyHint(back, 'Escape', null);
     rootEl.appendChild(foot);
 
-    bExport.addEventListener('click', () => { cue('confirm'); this._export(ctx); });
-    bImport.addEventListener('click', () => { cue('confirm'); fileIn.click(); });
+    const exportAction = () => { cue('confirm'); this._export(ctx); };
+    const importAction = () => { cue('confirm'); fileIn.click(); };
+    const backAction = () => { cue('confirm'); nav(ctx, 'popScreen'); };
+    bExport.addEventListener('click', exportAction);
+    bImport.addEventListener('click', importAction);
     fileIn.addEventListener('change', () => this._import(ctx, fileIn));
-    back.addEventListener('click', () => { cue('confirm'); nav(ctx, 'popScreen'); });
+    back.addEventListener('click', backAction);
 
     refs = {
-      root: rootEl, title, heading, sub, hang, stage, foot, bExport, unsubHealth, list: null, orr, factCells: null, arrive: false,
+      root: rootEl, title, heading, sub, hang, stage, foot, bExport, bImport, fileIn, unsubHealth, list: null, orr, factCells: null, arrive: false,
       caption, captionStack, shipName, portrait, scars, repairs, titles, standing, rapSheet, grudge,
       objective, credits, fine, actions, facts, failPlate,
-      _loadFailure: null, _failPlateSig: '', _deleteHold: null, _deleteHoldVerb: null,
+      _exportAction: exportAction, _importAction: importAction, _backAction: backAction,
+      _loadFailure: null, _failPlateSig: '', _deleteHold: null, _deleteHoldVerb: null, _deleteKeyHeld: false,
       selected: null, shownShipId: null, ids: [], slots: {},
       saveSys: ctx && ctx.registry && ctx.registry.get ? ctx.registry.get('save') : null,
       cancelHullRelease, unsubLoading, unsubStartFailed, unsubLoadFailed, unsubSynced, unsubValidated, unsubCompleted, unsubDeleted,
       unsubRecovered, unsubBackup, unsubRecoveryFailed, unsubProfile, unsubSpecPrepared,
       markLoadRequested: () => { loadRequested = true; },
       clearLoadRequest: () => { loadRequested = false; },
+    };
+    // A held Delete key drives the same hold verb as the Delete word; releasing it (or leaving the
+    // window / screen) cancels the hold before it fires. The hold itself only commits at 1.2 s.
+    const releaseDeleteKey = () => {
+      if (!refs || !refs._deleteKeyHeld) return;
+      refs._deleteKeyHeld = false;
+      refs._deleteHoldVerb?.feed(false);
+    };
+    const onKeyUp = (event) => { if (event && event.key === 'Delete') releaseDeleteKey(); };
+    const doc = typeof document !== 'undefined' ? document : null;
+    if (doc && typeof doc.addEventListener === 'function') doc.addEventListener('keyup', onKeyUp);
+    const win = typeof window !== 'undefined' ? window : null;
+    if (win && typeof win.addEventListener === 'function') win.addEventListener('blur', releaseDeleteKey);
+    refs.releaseDeleteKey = releaseDeleteKey;
+    refs._keyReleaseCleanup = () => {
+      if (doc && typeof doc.removeEventListener === 'function') doc.removeEventListener('keyup', onKeyUp);
+      if (win && typeof win.removeEventListener === 'function') win.removeEventListener('blur', releaseDeleteKey);
     };
     // Record Tab travel for the slot focusin above (see _render): the capture listener runs
     // before the Tab default moves focus, so the focusin knows this landing came by Tab.
@@ -1710,16 +1764,7 @@ export const saveLoadScreen = {
     }
 
     // The save's words: Load, Save here, Delete — or New game on an empty slot at the title.
-    const items = [];
-    if (occupied) {
-      if (meta.reason !== 'newer_version') items.push({ action: 'load', label: 'Load', primary: true });
-      if (saveAllowed && meta.reason !== 'newer_version') items.push({ action: 'save', label: 'Save here' });
-      items.push({ action: 'delete', label: 'Delete', danger: true });
-    } else if (saveAllowed) {
-      items.push({ action: 'save', label: 'Save here', primary: true });
-    } else if (shouldOfferNewGameShortcut(meta, saveAllowed)) {
-      items.push({ action: 'newGame', label: 'New game', primary: true });
-    }
+    const items = stageActions(meta, occupied, saveAllowed);
     if (refs._actCtx?.id !== id || !occupied) {
       refs._deleteHold?.cancel();
       refs._deletePadSlot = null;
@@ -1764,6 +1809,11 @@ export const saveLoadScreen = {
       row: true, size: 'emph', ariaLabel: slotLabel(id) + ' actions',
       onPick: (action) => { const live = refs._actCtx; this._act(ctx, action, live.id, live.meta, live.occupied); },
     });
+    const actionKeys = { load: 'L', save: 'S', delete: 'Delete' };
+    for (const button of list.querySelectorAll('.k-word')) {
+      const key = actionKeys[button.dataset.action];
+      if (key) addKeyHint(button, key, key === 'Delete' ? 'Del' : key);
+    }
     if (refs.orr) {
       // The save's one primary verb is the screen's Lamp Key; the rest are small verbs with a notch.
       for (const button of list.querySelectorAll('.k-word')) {
@@ -2134,6 +2184,67 @@ export const saveLoadScreen = {
     reader.readAsText(f);
   },
 
+  /**
+   * Keys promised in the header: L Load, S Save here, Delete (held) Delete, E Export, I Import,
+   * Escape Back. The header comment, the visible keycaps and this handler are one list. Load and
+   * Save call the same `_act` the stage words' pick calls; Export, Import and Back call the foot
+   * buttons' own click actions; Delete feeds the same hold verb as the Delete word, so a press
+   * alone never deletes. The input router calls this only while this screen is top and no
+   * confirm is open; the guards keep direct/synthetic callers on the same contract.
+   */
+  onKey(ev, ctx) {
+    if (!ev || ev.defaultPrevented || ev.repeat) return false;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+    if (isTextEntryTarget(ev.target)) return false;
+    if (isConfirmOpen() || !ctx || !refs) return false;
+    const mgr = getManager(ctx);
+    if (mgr && typeof mgr.top === 'function' && mgr.top() !== this.id) return false;
+    const key = typeof ev.key === 'string' ? ev.key : '';
+    if (key === 'Escape') {
+      if (typeof refs._backAction === 'function') refs._backAction();
+      else nav(ctx, 'popScreen');
+      return true;
+    }
+    const id = refs.selected;
+    if (!id || !Array.isArray(refs.ids) || !refs.ids.includes(id)) return false;
+    const live = refs._actCtx;
+    if (!live || live.id !== id) return false;
+    const actions = new Set(stageActions(live.meta, live.occupied, canSave(ctx)).map((item) => item.action));
+    const letter = key.toLowerCase();
+    if (letter === 'l') {
+      if (!actions.has('load')) return false;
+      cue('confirm');
+      this._act(ctx, 'load', live.id, live.meta, live.occupied);
+      return true;
+    }
+    if (letter === 's') {
+      if (!actions.has('save')) return false;
+      cue('confirm');
+      this._act(ctx, 'save', live.id, live.meta, live.occupied);
+      return true;
+    }
+    if (key === 'Delete') {
+      if (!actions.has('delete')) return false;
+      if (refs._deleteHoldVerb) {
+        refs._deleteKeyHeld = true;
+        refs._deleteHoldVerb.feed(true);
+      } else {
+        // No bound word in a synthetic mount: take the same tap path as the Delete word.
+        this._act(ctx, 'delete', live.id, live.meta, live.occupied);
+      }
+      return true;
+    }
+    if (letter === 'e') {
+      if (typeof refs._exportAction === 'function') refs._exportAction();
+      return true;
+    }
+    if (letter === 'i') {
+      if (typeof refs._importAction === 'function') refs._importAction();
+      return true;
+    }
+    return false;
+  },
+
   onShow(ctx) {
     if (!refs) return;
     // Screen instances outlive runs. Only the save authority's current receipt
@@ -2175,6 +2286,7 @@ export const saveLoadScreen = {
     } catch (e) {}
   },
   onHide() {
+    refs?.releaseDeleteKey?.();
     cue('close');
     // A pick armed 150ms before exit must not keep its parked dispatch — drop the arm so
     // the clone + worker parse + visual warm don't land inside the next screen's window.
@@ -2202,6 +2314,8 @@ export const saveLoadScreen = {
   },
   dispose() {
     if (refs) {
+      refs.releaseDeleteKey?.();
+      try { refs._keyReleaseCleanup?.(); } catch (e) { /* listeners already gone */ }
       refs.cancelHullRelease();
       try { refs.unsubLoading(); } catch (e) { /* bus already gone */ }
       try { refs.unsubStartFailed(); } catch (e) { /* bus already gone */ }

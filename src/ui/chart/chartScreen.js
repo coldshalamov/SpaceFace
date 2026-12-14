@@ -8369,7 +8369,10 @@ _stepAnimation(now) {
       tool: (id) => screen._hubTool(id),
       toolState: () => {
         const a = screen._lastFramingActions;
-        return { fit: !!(a && a.frameShipAndDestination && a.frameShipAndDestination.available), ship: !!(a && a.returnToShip && a.returnToShip.available), shipCentred: a?.returnToShip?.centred === true };
+        // Fit is always live. `_hubTool('fit')` frames ship and destination when that framing
+        // exists and otherwise falls back to the galaxy frame — the same place 0, a double-click
+        // and pad Y land — so greying the button would refuse a click the verb honours.
+        return { fit: true, ship: !!(a && a.returnToShip && a.returnToShip.available), shipCentred: a?.returnToShip?.centred === true };
       },
       situations: () => screen._situations(),
       focusSector: (id) => screen._focusSectorById(id),
@@ -8472,7 +8475,14 @@ _stepAnimation(now) {
       return { title: t.name || 'Mark', items };
     }
     const level = this._activeLevel();
-    items.push({ glyph: 'fit', label: 'Zoom: ship and destination', key: '0', disabled: !(frames.frameShipAndDestination && frames.frameShipAndDestination.available), reason: frames.frameShipAndDestination && frames.frameShipAndDestination.reason, run: () => this._activateFraming('frame-both') });
+    const fit = frames.frameShipAndDestination;
+    // Same verb as the toolbar Fit button, key 0, double-click and pad Y — so it stays live when
+    // no destination is tracked and fits the galaxy instead of going grey. The word says which.
+    items.push({
+      glyph: 'fit', label: fit && fit.available ? 'Zoom: ship and destination' : 'Zoom: charted space', key: '0',
+      reason: fit && fit.available ? fit.reason : 'No destination tracked — fits the galaxy instead',
+      run: () => this._hubTool('fit'),
+    });
     items.push({ glyph: 'ship', label: 'Return to ship', disabled: !(frames.returnToShip && frames.returnToShip.available), reason: frames.returnToShip && frames.returnToShip.reason, run: () => this._activateFraming('return-to-ship') });
     for (const [focus, label] of [['galaxy', 'Galaxy'], ['system', 'System'], ['local', 'Local']]) {
       if (level !== focus) items.push({ glyph: 'scale', label: `View · ${label}`, sepBefore: items.length === 2, run: () => this._setScaleFocus(focus) });
