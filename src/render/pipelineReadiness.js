@@ -160,14 +160,15 @@ export function createOpeningLoadingAdmission({ entities = [], isRequired = () =
 // A ship publishes its hull on root readiness and moves each pooled part onto its instanced
 // chunk as that chunk's own preparation lands. A move inside the capture changes the drawn leaves
 // between the plan's walk and its producer census, and the census refuses the plan, so every
-// capture starts only once the promotions in flight have landed.
-async function settleOpeningPoolPromotions(render, assertActive) {
-  for (;;) {
-    const pending = typeof render.pendingPoolPromotions === 'function' ? render.pendingPoolPromotions() : null;
-    if (!pending || pending.length === 0) return;
-    await Promise.allSettled(pending);
+// capture starts only once the promotions in flight have landed. With none in flight it returns
+// null, so the capture keeps its place in the opening's turn order.
+function settleOpeningPoolPromotions(render, assertActive) {
+  const pending = typeof render.pendingPoolPromotions === 'function' ? render.pendingPoolPromotions() : null;
+  if (!pending || pending.length === 0) return null;
+  return Promise.allSettled(pending).then(() => {
     assertActive();
-  }
+    return settleOpeningPoolPromotions(render, assertActive);
+  });
 }
 
 /** Admit the opening roster's actual ship boundaries before the picture is sealed. */
@@ -492,7 +493,8 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       }
       assertActive();
       startPhase('capture');
-      await awaited(settleOpeningPoolPromotions(render, assertActive));
+      const promotions = settleOpeningPoolPromotions(render, assertActive);
+      if (promotions) await awaited(promotions);
       render.openingFirstPicturePlanFailure = null;
       let plan;
       if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {
@@ -761,7 +763,8 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
       throw new Error('mobile opening first-picture preparation failed');
     }
     assertActive();
-    await settleOpeningPoolPromotions(render, assertActive);
+    const promotions = settleOpeningPoolPromotions(render, assertActive);
+    if (promotions) await promotions;
     if (strict) render.openingFirstPicturePlanFailure = null;
     let plan;
     if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {
