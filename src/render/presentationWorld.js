@@ -587,8 +587,16 @@ export function createPresentationWorld(options = {}) {
   function refreshMetadata(slot, entity, visualRadius = null) {
     if (!entity || typeof entity !== 'object') return false;
     let changed = false;
-    if (world.entityRefs[slot] !== entity && world.meshRefs[slot] && world.boundEntityRefs[slot] !== entity) {
-      world.pendingMeshBindings.add(slot);
+    const previous = world.entityRefs[slot];
+    if (previous !== entity) {
+      if (world.meshRefs[slot] && world.boundEntityRefs[slot] !== entity) world.pendingMeshBindings.add(slot);
+      // A dormant rock can hand its bound slot directly to the promoted body.
+      // Use that body's life on subsequent pose packets, just as a new slot would.
+      if (previous?.fieldResident === true && entity.type === 'asteroid' && entity.id === world.entityIds[slot]
+          && !world.occupantGenerations[slot] && entity.occupantGeneration > 0) {
+        world.occupantGenerations[slot] = entity.occupantGeneration;
+        world.nextOccupantGeneration = Math.max(world.nextOccupantGeneration, entity.occupantGeneration + 1);
+      }
     }
     world.entityRefs[slot] = entity;
     const nextType = typeCode(entity.type);
@@ -922,10 +930,13 @@ export function createPresentationWorld(options = {}) {
         if (exact ? occupant <= occupantGen : generation <= sourceGen) continue;
       } else if (cell < 0 && !(occupantGen > 0 && rows[-cell] > occupantGen)) continue;
       if (!retire || world.doomed[slot] === 1) continue;
+      const entity = world.entityRefs[slot];
+      // The worker's first mobile pose can beat the field removal to the renderer.
+      // Until the field hands off this ID it owns the already-drawn static body.
+      if (entity?.fieldResident === true && entity.alive !== false && entity.liveEntityId == null) continue;
       if (cell === 0) {
         // Adventure dressing is published by its own table. The live pose
         // roster can omit those rows even when it covers their spawn sequence.
-        const entity = world.entityRefs[slot];
         if (entity?.dressingResident === true && entity.alive !== false) continue;
         // A structural spawn can reach the renderer ahead of the pose feed. Absence is
         // only evidence for lives already covered by this complete roster.

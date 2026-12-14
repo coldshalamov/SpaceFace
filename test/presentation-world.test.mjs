@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
+import { applyAsteroidFieldPresentationDelta } from '../src/world/asteroidField.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import {
@@ -114,6 +115,39 @@ test('live pose bindings follow reordered rows, late births, remints and reused 
   send(6, [{ ...b, occupantGeneration: 22, pos: { x: 90, y: 0, z: 0 } }]);
   assert.equal(world.x[second], 24);
   assert.equal(world.doomed[second], 1, 'observed replacement hides the old life');
+});
+
+test('a worker promotion arriving before the field handoff keeps the same rock visible through both packets', () => {
+  const state = { world: {} };
+  applyAsteroidFieldPresentationDelta(state, [{ kind: 'rock', id: 90, x: 10, z: 0, radius: 8 }]);
+  const dormant = state.world.asteroidField.byId.get(90);
+  const world = createPresentationWorld();
+  const { slot } = world.allocateEntity(dormant);
+  const { handle, mesh } = bind(world, dormant);
+  const queries = createPresentationQueries(world);
+  const visible = () => queries.query({ bounds: { x: 0, z: 0, halfX: 40, halfZ: 40 } })
+    .visibleSlots.map(i => world.meshRefs[i]);
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const send = (tick, rock) => {
+    writer.writeTick(stateFor([rock]), tick, tick / 60, tick);
+    world.applySharedPoseTable(reader.read(tick).snapshot, true, reader);
+  };
+  const live = { ...entity(90, { type: 'asteroid', x: 11, radius: 8 }), occupantGeneration: 3516 };
+  assert.deepEqual(visible(), [mesh]);
+  send(1, live);
+  assert.deepEqual(visible(), [mesh], 'the mobile roster cannot hide the independent field owner');
+  assert.equal(world.x[slot], 10);
+  applyAsteroidFieldPresentationDelta(state, [], [90]);
+  world.refreshVisibleEntity(slot, live);
+  assert.equal(world.bindMesh(handle, mesh, live), true);
+  live.pos.x = 13;
+  send(2, live);
+  assert.deepEqual(visible(), [mesh], 'the next mobile packet keeps the promoted slot');
+  assert.equal(world.x[slot], 13);
+  send(3, { ...live, occupantGeneration: 3517 });
+  assert.deepEqual(visible(), [], 'an actual replacement still retires the old body');
 });
 
 test('a complete live pose roster keeps independently published dressing on the glass', () => {
