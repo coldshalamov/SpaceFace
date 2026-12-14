@@ -457,7 +457,7 @@ export const tetherGameplay = {
       if ((head === 'head_coupler' || head === 'head_evidence_clamp')
           && this._tryCouple(state, kernel, player, now, head)) return;
     }
-    if (this._active && !this._drillApproach && ((masslineCommand && masslineCommand.cut) || this._roundBoundaryCut)) {
+    if (this._active && ((masslineCommand && masslineCommand.cut) || this._roundBoundaryCut)) {
       this._roundBoundaryCut = false;
       const lineActionFields = masslineCommand?.cut ? this._lineActionFields(state, 'cut') : null;
       this._cutActive(attachments, state, player, now, lineActionFields);
@@ -468,7 +468,7 @@ export const tetherGameplay = {
       // Row 484 ROCK-FLAIL: a second catch while the Line is already thrown never reaches the
       // acquisition path below, so the per-owner limit cannot deny it there. Offer the aimed
       // body to rockCore's flail chain directly; an accepted link latched flail-side returns.
-      if (actions && actions.tetherFire && this.bus && typeof this.bus.emit === 'function') {
+      if (actions && actions.tetherFire && !this._drillApproach && this.bus && typeof this.bus.emit === 'function') {
         const second = state.entities.get(state.masslineAcquisition?.selected?.targetId);
         if (second && second.id !== this._active.targetId) {
           const offer = { targetId: second.id, ownerId: player.id, accepted: false };
@@ -481,7 +481,7 @@ export const tetherGameplay = {
       }
       // OWNER RULING 2026-12-13: a Line press on a live line detaches it, whatever the mirror the input
       // layer read said a tick ago. This is what keeps F from ever being "stuck".
-      if (actions && actions.tetherFire && !this._drillApproach) {
+      if (actions && actions.tetherFire) {
         this._cutActive(attachments, state, player, now, this._lineActionFields(state, 'latch'));
         return;
       }

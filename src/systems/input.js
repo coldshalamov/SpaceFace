@@ -510,10 +510,15 @@ function rejectFlightEdge(host, edge, reason) {
   host._flightActions?.reject(edge.actionSequence, host.state?.tick ?? 0, reason);
 }
 
-function clearFlightEdges(host, reason) {
-  if (!host._keyEdgeQueue) return;
-  for (const edge of host._keyEdgeQueue) rejectFlightEdge(host, edge, reason);
-  host._keyEdgeQueue.length = 0;
+function clearFlightEdges(host, reason, keepTether = false) {
+  const queue = host._keyEdgeQueue;
+  if (!queue) return;
+  let kept = 0;
+  for (const edge of queue) {
+    if (keepTether && edge.action === 'tether') queue[kept++] = edge;
+    else rejectFlightEdge(host, edge, reason);
+  }
+  queue.length = kept;
 }
 
 function issueFlightEdge(host, edge) {
@@ -632,6 +637,7 @@ export function applyFlightKeyEvent(host, event = {}) {
   // overlay transition) is buffered for a short window instead of dying silently — it replays
   // the first tick flight owns input again. The clock is simTime: deterministic, never wall.
   if (pressed && BUFFERED_FLIGHT_VERBS.includes(action) && host.state
+      && !(action === 'tether' && host.state.input?.autopark === true)
       && shouldNeutralizeFlightInput(host.state, modalInputActive())) {
     const nowS = Number.isFinite(host.state.simTime) ? host.state.simTime : 0;
     if (!host._edgeBuffer) host._edgeBuffer = createInputEdgeBuffer();
@@ -1560,6 +1566,96 @@ export const input = {
     this._canvas = null;
   },
 
+  // The rover flies the ship during autopark, but a Rope press still belongs to the pilot.
+  _sampleRope(dt, state, gp, masslineGrammar) {
+    const inp = state.input;
+    const acts = inp.actions;
+    const tetherActive = !!activePlayerLine(state);
+    // A press belongs to the attachment present when it was sampled: a press made on a live line
+    // lets it go and never re-latches, even if the line broke before this tick.
+    let localTouchSequence = 0;
+    const tetherEdge = takeOldestTetherEdge(this, state);
+    const keyLineHeld = tetherEdge
+      ? !tetherEdge.tap && (tetherEdge.pressed || (tetherEdge.source === 'touch'
+        ? input._held.call(this, state, 'tether')
+        : this._heldExcept(state, 'tether', tetherEdge.code)))
+      : this._held(state, 'tether');
+    const localTouchPress = !tetherEdge && keyLineHeld && this.touch?.actions?.tether?.held;
+    if ((tetherEdge?.pressed || localTouchPress) && this._keyLineAtPress === undefined) {
+      this._keyLineAtPress = localTouchPress ? captureDisplayedLineIdentity(state) : tetherEdge.attachment;
+      if (localTouchPress) {
+        // A held touch with no queued edge is still a real Rope press. Mint its action here so the
+        // denial it may provoke carries the receipt the TOO FAR words are gated on.
+        const sequence = issueFlightEdge(this, { action: 'tether', pressed: true, source: 'touch' });
+        if (!sequence) {
+          faultFlightActions(this, 'Flight action receipt capacity exceeded');
+          throw this._flightEdgeFault;
+        }
+        this._flightActions?.take(sequence, state.tick);
+        localTouchSequence = sequence;
+      }
+    }
+    if (!keyLineHeld && this._keyLineAtPress !== undefined) this._keyLineAtPress = undefined;
+    // One alias releasing must not drop a second held seat while it is still down (the edge's own
+    // code is excluded above). The legacy trackpad gesture also uses this held-state seam.
+    const tetherHeld = keyLineHeld;
+    const gpMassline = gp && gp.isConnected() && gp.actions.massline;
+    // Dock is its own button (§22 E1). A stay on the rope even while the dock prompt is up.
+    const sampledPadLine = gp?.takeLaneMasslineTransition?.();
+    const gamepadLineAllowed = this._gamepadLifecycleActionAllowed('massline');
+    const gpMasslineHeld = !!(gamepadLineAllowed && gpMassline
+      && (gp.getLaneMasslineHeld?.() ?? gpMassline.held));
+    if (gpMasslineHeld && this._padLineAtPress === undefined) {
+      const attachment = sampledPadLine ? sampledPadLine.tetherAttachment : this._padLineSample;
+      this._padLineAtPress = attachment === undefined ? captureDisplayedLineIdentity(state) : attachment;
+    }
+    let releasedPadLine;
+    if (!gpMasslineHeld && this._padLineAtPress !== undefined) {
+      releasedPadLine = this._padLineAtPress;
+      this._padLineAtPress = undefined;
+    }
+    const padTransitions = gp?.laneActionTransitions?.();
+    let padLineSequence = 0;
+    if (padTransitions && this._flightActions) {
+      for (const edge of padTransitions.edges) {
+        const action = edge.action === 'massline' ? 'tether' : edge.action;
+        if (!SAMPLED_EDGE_ACTIONS.has(action) || (inp.autopark === true && action !== 'tether')) continue;
+        const sequence = issueFlightEdge(this, { action, pressed: edge.pressed, source: 'gamepad',
+          capturedAt: padTransitions.sampledAtMs,
+          attachment: edge.pressed ? padTransitions.tetherAttachment : releasedPadLine });
+        if (sequence === 0) {
+          faultFlightActions(this, 'Flight action receipt capacity exceeded');
+          throw this._flightEdgeFault;
+        }
+        if (this._gamepadLifecycleActionAllowed(edge.action)) {
+          this._flightActions.take(sequence, state.tick);
+          if (action === 'tether') padLineSequence = sequence;
+        } else this._flightActions.reject(sequence, state.tick, 'input-context-changed');
+      }
+    }
+    // The grammar answers only the press (owner ruling 2026-12-13), so the Rope has no hold latch.
+    const masslineHeld = tetherHeld || gpMasslineHeld;
+    const masslineSource = tetherHeld ? (tetherEdge?.source || 'keyboard')
+      : (gpMasslineHeld ? 'gamepad' : null);
+    const masslineCommand = masslineGrammar.step(dt, {
+      attached: tetherActive, held: masslineHeld, tap: tetherEdge?.tap, source: masslineSource,
+    });
+    if (masslineCommand.latch && (this._keyLineAtPress || this._padLineAtPress)) masslineCommand.latch = false;
+    // R17: no hidden modifier. The Line always picks what the cursor is on (the old Ctrl = nearest
+    // switch is gone; acquisition's own fallback still helps a near miss).
+    const nearestTetherMode = false;
+    acts.massline = masslineCommand;
+    acts.tetherFire = masslineCommand.latch;
+    acts.tetherCut = masslineCommand.cut;
+    const lineSequence = tetherEdge?.actionSequence || padLineSequence || localTouchSequence;
+    const actionPhase = acts.tetherFire ? 'latch' : acts.tetherCut ? 'cut' : null;
+    if (lineSequence && actionPhase) this._lineActionReceipt = {
+      sequence: lineSequence, tick: state.tick, phase: actionPhase, context: this.getFlightActionContext(),
+    };
+    inp.tetherMode = masslineCommand.latch && nearestTetherMode ? 'nearest' : null;
+    if (masslineCommand.latch && !nearestTetherMode) acts.tetherPreview = tetherEdge?.tetherPreview || null;
+  },
+
   _clearKeyboardLineGesture() {
     this._keyLineAtPress = undefined;
     this._lineMouseDown = null;
@@ -2186,13 +2282,15 @@ export const input = {
       // mode/modal transitions as well as the presentation runner's blur release, and leaves the
       // raw gamepad actions/axes untouched for UI ownership and reconnect detection.
       this._quarantineContinuousGamepadControls();
-      sampledGamepad?.cancelLaneTransitions?.();
+      const autopark = inp.autopark === true && state.mode === 'flight'
+        && !state.ui?.screenStack?.length && !modalInputActive() && !state.render?.contextRecovery?.simPaused;
+      if (!autopark) sampledGamepad?.cancelLaneTransitions?.();
       this._screen.active = false;
       if (inp.pointerScreen) inp.pointerScreen.active = false;
       // No flight input while docked/modal: zero thrust/turn/fire but keep aim so the reticle rests.
       inp.moveX = 0; inp.moveZ = 0; inp.turnIntent = 0;
       inp.fire = false; inp.boost = false; inp.brake = false; inp.fireGroup = null;
-      acts.brake = false; acts.cruise = false; acts.tetherFire = false; acts.tetherCut = false;
+      acts.brake = false; acts.cruise = false;
       acts.reelDelta = 0; acts.chargeThrow = false; acts.chargeDetonate = false; acts.scanPulse = false; acts.autopursuit = false;
       acts.deployBeacon = false;
       acts.deployShieldPylon = false;
@@ -2218,19 +2316,28 @@ export const input = {
       // through the overlay exactly like the tether does.
       const gyreHeldThroughModal = this._held(state, 'gyreSnare')
         || !!(gp && gp.isConnected() && gp.actions.gyreSnare && gp.actions.gyreSnare.held);
-      acts.gyreSnare = gyreHeldThroughModal;
+      acts.gyreSnare = !autopark && gyreHeldThroughModal;
       const masslineHeldThroughModal = this._held(state, 'tether')
         || !!(gp && gp.isConnected() && gp.actions.massline && gp.actions.massline.held);
-      acts.massline = masslineGrammar.reset(masslineHeldThroughModal);
-      inp.tetherMode = null;
+      if (autopark) {
+        // These edge lists publish before neutralization. Only the Rope can act under the veil.
+        inp.selectEdges.length = 0;
+        inp.telekinesisEdges.length = 0;
+        this._sampleRope(dt, state, gp, masslineGrammar);
+      } else {
+        acts.massline = masslineGrammar.reset(masslineHeldThroughModal);
+        acts.tetherFire = false;
+        acts.tetherCut = false;
+        inp.tetherMode = null;
+        this._clearKeyboardLineGesture();
+      }
       discardCombatStick(this);
-      this._clearKeyboardLineGesture();
       abandonTelekinesisGesture(this);
       this._m0 = false; this._m1 = false;
       this._edgePrev = this._edgePrev || {};
       // A tap sampled in the same gap the screen opened must not wait in the queue and fire
       // on the way out. A key that stays down is already held, so it is not a new press later.
-      clearFlightEdges(this, 'flight-unavailable');
+      clearFlightEdges(this, 'flight-unavailable', autopark);
       for (const action of SAMPLED_EDGE_ACTIONS) {
         if (action === 'tether') continue;
         this._edgePrev[action] = this._held(state, action);
@@ -2505,32 +2612,6 @@ export const input = {
     const mineHeld = siteBeamHeld || aimedMineHeld;
     acts.siteBeam = siteBeamHeld;
     acts.aimedMine = aimedMineHeld;
-    const tetherActive = !!activePlayerLine(state);
-    // A press belongs to the attachment present when it was sampled: a press made on a live line
-    // lets it go and never re-latches, even if the line broke before this tick.
-    let localTouchSequence = 0;
-    const tetherEdge = takeOldestTetherEdge(this, state);
-    const keyLineHeld = tetherEdge
-      ? !tetherEdge.tap && (tetherEdge.pressed || (tetherEdge.source === 'touch'
-        ? input._held.call(this, state, 'tether')
-        : this._heldExcept(state, 'tether', tetherEdge.code)))
-      : this._held(state, 'tether');
-    const localTouchPress = !tetherEdge && keyLineHeld && this.touch?.actions?.tether?.held;
-    if ((tetherEdge?.pressed || localTouchPress) && this._keyLineAtPress === undefined) {
-      this._keyLineAtPress = localTouchPress ? captureDisplayedLineIdentity(state) : tetherEdge.attachment;
-      if (localTouchPress) {
-        // A held touch with no queued edge is still a real Rope press. Mint its action here so the
-        // denial it may provoke carries the receipt the TOO FAR words are gated on.
-        const sequence = issueFlightEdge(this, { action: 'tether', pressed: true, source: 'touch' });
-        if (!sequence) {
-          faultFlightActions(this, 'Flight action receipt capacity exceeded');
-          throw this._flightEdgeFault;
-        }
-        this._flightActions?.take(sequence, state.tick);
-        localTouchSequence = sequence;
-      }
-    }
-    if (!keyLineHeld && this._keyLineAtPress !== undefined) this._keyLineAtPress = undefined;
     // Countermeasure deploy (P1-7): edge-triggered flag consumed by systems/countermeasures.js.
     // We set a flag (not deploy directly) so the countermeasures system owns the cooldown/equip
     // logic + AI auto-deploy in one place. A wheel tap rides the same sampled queue as a key.
@@ -2668,70 +2749,13 @@ export const input = {
       // One press per update. A second press sampled in the same gap stays queued.
       return sampled || (held && !was);
     };
-    // One alias releasing must not drop a second held seat while it is still down (the edge's own
-    // code is excluded above). The legacy trackpad gesture also uses this held-state seam.
-    const tetherHeld = keyLineHeld;
-    const gpMassline = gp && gp.isConnected() && gp.actions.massline;
-    // Dock is its own button (§22 E1). A stay on the rope even while the dock prompt is up.
-    const sampledPadLine = gp?.takeLaneMasslineTransition?.();
-    const gamepadLineAllowed = this._gamepadLifecycleActionAllowed('massline');
-    const gpMasslineHeld = !!(gamepadLineAllowed && gpMassline
-      && (gp.getLaneMasslineHeld?.() ?? gpMassline.held));
-    if (gpMasslineHeld && this._padLineAtPress === undefined) {
-      const attachment = sampledPadLine ? sampledPadLine.tetherAttachment : this._padLineSample;
-      this._padLineAtPress = attachment === undefined ? captureDisplayedLineIdentity(state) : attachment;
-    }
-    let releasedPadLine;
-    if (!gpMasslineHeld && this._padLineAtPress !== undefined) {
-      releasedPadLine = this._padLineAtPress;
-      this._padLineAtPress = undefined;
-    }
-    const padTransitions = gp?.laneActionTransitions?.();
-    let padLineSequence = 0;
-    if (padTransitions && this._flightActions) {
-      for (const edge of padTransitions.edges) {
-        const action = edge.action === 'massline' ? 'tether' : edge.action;
-        if (!SAMPLED_EDGE_ACTIONS.has(action)) continue;
-        const sequence = issueFlightEdge(this, { action, pressed: edge.pressed, source: 'gamepad',
-          capturedAt: padTransitions.sampledAtMs,
-          attachment: edge.pressed ? padTransitions.tetherAttachment : releasedPadLine });
-        if (sequence === 0) {
-          faultFlightActions(this, 'Flight action receipt capacity exceeded');
-          throw this._flightEdgeFault;
-        }
-        if (this._gamepadLifecycleActionAllowed(edge.action)) {
-          this._flightActions.take(sequence, state.tick);
-          if (action === 'tether') padLineSequence = sequence;
-        } else this._flightActions.reject(sequence, state.tick, 'input-context-changed');
-      }
-    }
-    // The grammar answers only the press (owner ruling 2026-12-13), so the Rope has no hold latch.
-    const masslineHeld = tetherHeld || gpMasslineHeld;
+    this._sampleRope(dt, state, gp, masslineGrammar);
     const reelInHeld = applyHoldToggle(holdLatches, holdEdges, 'reelIn',
       this._held(state, 'reelIn'), toggleLive('reelIn')) || wheelOn('reelIn');
     const reelOutHeld = applyHoldToggle(holdLatches, holdEdges, 'reelOut',
       this._held(state, 'reelOut'), toggleLive('reelOut')) || wheelOn('reelOut');
     // The Line key never reels: the dedicated reel keys (and the wheel) do.
     const dedicatedLineLength = (reelOutHeld ? 1 : 0) - (reelInHeld ? 1 : 0);
-    const masslineSource = tetherHeld ? (tetherEdge?.source || 'keyboard')
-      : (gpMasslineHeld ? 'gamepad' : null);
-    const masslineCommand = masslineGrammar.step(dt, {
-      attached: tetherActive, held: masslineHeld, tap: tetherEdge?.tap, source: masslineSource,
-    });
-    if (masslineCommand.latch && (this._keyLineAtPress || this._padLineAtPress)) masslineCommand.latch = false;
-    // R17: no hidden modifier. The Line always picks what the cursor is on (the old Ctrl = nearest
-    // switch is gone; acquisition's own fallback still helps a near miss).
-    const nearestTetherMode = false;
-    acts.massline = masslineCommand;
-    acts.tetherFire = masslineCommand.latch;
-    acts.tetherCut = masslineCommand.cut;
-    const lineSequence = tetherEdge?.actionSequence || padLineSequence || localTouchSequence;
-    const actionPhase = acts.tetherFire ? 'latch' : acts.tetherCut ? 'cut' : null;
-    if (lineSequence && actionPhase) this._lineActionReceipt = {
-      sequence: lineSequence, tick: state.tick, phase: actionPhase, context: this.getFlightActionContext(),
-    };
-    inp.tetherMode = masslineCommand.latch && nearestTetherMode ? 'nearest' : null;
-    if (masslineCommand.latch && !nearestTetherMode) acts.tetherPreview = tetherEdge?.tetherPreview || null;
     // FB-003: every verb below also listens on its pad binding (stock chords or a player remap)
     // through the same quarantine gate the stock pad verbs already used. `_padEdge`/`_padHeld`
     // read gp.actions.<name>, which the chord layer resolves before this merge runs.

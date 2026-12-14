@@ -756,6 +756,54 @@ export function recordSwarmBuild(state, bus, payload) {
 export const ui = {
   name: 'ui',
 
+  _wireDrillApproach({ showDockFade, hideDockFade, armDockFadeWatchdog }) {
+    const setAutopark = (active) => {
+      laneInputWrite(this.state, 'input.blocked', active);
+      laneInputWrite(this.state, 'input.autopark', active);
+    };
+    let activeDrillApproach = null;
+    const sameDrillApproach = (payload) => !!(activeDrillApproach && payload
+      && payload.asteroidId === activeDrillApproach.asteroidId
+      && payload.attachmentId === activeDrillApproach.attachmentId);
+
+    this.bus.on('drill:approachStarted', ({ asteroidId, attachmentId }) => {
+      if (asteroidId == null || attachmentId == null) return;
+      if (this._pendingScreenRetry?.id === 'drill') this._cancelPendingScreenRetry();
+      activeDrillApproach = { asteroidId, attachmentId };
+      setAutopark(true);
+      showDockFade('drill');
+      armDockFadeWatchdog(2_200, 'drill');
+      this._ensureDrillScreenRegistered().catch(() => {});
+
+      const camCtrl = this.state.render && this.state.render.cameraCtrl;
+      if (camCtrl && typeof camCtrl.pushZoom === 'function') camCtrl.pushZoom(-0.45, 1.2);
+      this.bus.emit('audio:cue', { id: 'ui_confirm' });
+    });
+
+    this.bus.on('drill:approachCompleted', (payload) => {
+      if (!sameDrillApproach(payload)) return;
+      activeDrillApproach = null;
+      if (!this.state.ui) this.state.ui = {};
+      this.state.ui.pendingDrillAsteroidId = payload.asteroidId;
+      const settle = (opened) => {
+        if (!opened && this.state.ui?.pendingDrillAsteroidId === payload.asteroidId) {
+          this.state.ui.pendingDrillAsteroidId = null;
+          this.bus.emit('toast', { text: 'Drill controls unavailable. Try again.', kind: 'warn', ttl: 4 });
+        }
+        setAutopark(false);
+        hideDockFade('drill');
+      };
+      this._pushScreenWhenRegistered('drill', 200, { onSettled: settle });
+    });
+
+    this.bus.on('drill:approachCancelled', (payload) => {
+      if (!sameDrillApproach(payload)) return;
+      activeDrillApproach = null;
+      setAutopark(false);
+      hideDockFade('drill');
+    });
+  },
+
   init(ctx) {
     this.proExperiences?.destroy();
     this.proExperiences = null;
@@ -1599,47 +1647,7 @@ export const ui = {
       }, 180);
     });
 
-    let activeDrillApproach = null;
-    const sameDrillApproach = (payload) => !!(activeDrillApproach && payload
-      && payload.asteroidId === activeDrillApproach.asteroidId
-      && payload.attachmentId === activeDrillApproach.attachmentId);
-
-    this.bus.on('drill:approachStarted', ({ asteroidId, attachmentId }) => {
-      if (asteroidId == null || attachmentId == null) return;
-      if (this._pendingScreenRetry?.id === 'drill') this._cancelPendingScreenRetry();
-      activeDrillApproach = { asteroidId, attachmentId };
-      laneInputWrite(this.state, 'input.blocked', true);
-      showDockFade('drill');
-      armDockFadeWatchdog(2_200, 'drill');
-      this._ensureDrillScreenRegistered().catch(() => {});
-
-      const camCtrl = this.state.render && this.state.render.cameraCtrl;
-      if (camCtrl && typeof camCtrl.pushZoom === 'function') camCtrl.pushZoom(-0.45, 1.2);
-      this.bus.emit('audio:cue', { id: 'ui_confirm' });
-    });
-
-    this.bus.on('drill:approachCompleted', (payload) => {
-      if (!sameDrillApproach(payload)) return;
-      activeDrillApproach = null;
-      if (!this.state.ui) this.state.ui = {};
-      this.state.ui.pendingDrillAsteroidId = payload.asteroidId;
-      const settle = (opened) => {
-        if (!opened && this.state.ui?.pendingDrillAsteroidId === payload.asteroidId) {
-          this.state.ui.pendingDrillAsteroidId = null;
-          this.bus.emit('toast', { text: 'Drill controls unavailable. Try again.', kind: 'warn', ttl: 4 });
-        }
-        laneInputWrite(this.state, 'input.blocked', false);
-        hideDockFade('drill');
-      };
-      this._pushScreenWhenRegistered('drill', 200, { onSettled: settle });
-    });
-
-    this.bus.on('drill:approachCancelled', (payload) => {
-      if (!sameDrillApproach(payload)) return;
-      activeDrillApproach = null;
-      laneInputWrite(this.state, 'input.blocked', false);
-      hideDockFade('drill');
-    });
+    this._wireDrillApproach({ showDockFade, hideDockFade, armDockFadeWatchdog });
 
     // mode → boot screen: show Main Menu only if state.mode==='menu' (it's 'flight' now → just HUD).
     // Preload station code during idle Adventure flight. The dock veil owns mounting and layout.
