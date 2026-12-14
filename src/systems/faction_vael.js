@@ -482,6 +482,17 @@ export const vaelLiens = {
     }
   },
 
+  newGame() {
+    this.state.vael = null;
+    ensureVaelState(this.state);
+    this._restoredFromSave = false;
+    // New Game reuses the state object, but its hulls and their ids belong to a new roster.
+    this._lienHolders = null;
+    this._lienHoldersState = null;
+    this._scanCache = null;
+    this._scanState = null;
+  },
+
   destroy() {
     for (const off of this._subs || []) { try { off && off(); } catch (_) { /* listener hygiene */ } }
     this._subs = [];

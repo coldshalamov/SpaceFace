@@ -309,6 +309,21 @@ test('retained production owners discard the previous campaign before the openin
       assert.deepEqual(state.verge.violations, []);
       assert.equal(state.verge.court, null);
     }],
+    ['vaelLiens', owner => {
+      owner.update(1 / 60, state);
+      const anchor = owner._clampLien(state, pilot, null);
+      owner._paidOnce(state.vael, 'debtor:old');
+      assert.ok(state.vael.visits[sectorId].nextPatrolAt > state.simTime);
+      assert.ok(state.vael.liens[anchor.id] && owner._lienHolders.has(pilot));
+      assert.equal(owner._scanCache.player, pilot);
+    }, owner => {
+      assert.deepEqual(state.vael.visits, {});
+      assert.deepEqual(state.vael.liens, {});
+      assert.deepEqual(state.vael.paid, {});
+      assert.equal(owner._lienHolderSet(state).size, 0);
+      assert.equal(owner._scanCache, null);
+      assert.equal(owner._restoredFromSave, false);
+    }],
   ];
 
   for (const [id, prepare] of cases) {
