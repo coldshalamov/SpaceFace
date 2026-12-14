@@ -9,6 +9,7 @@ The [build map](../build_map.md) explains the [production plan](../plans/first-h
 
 | Question | Existing tool | What it answers |
 |---|---|---|
+| Can this commit land? | `npm run gate` | Checks committed HEAD against the last green ancestor, runs focused contracts and the quick 47-A replay against its golden, then verifies the retail bundle and flies both doors. Only the player boot takes game-lock. See `.devshots/fleet/gate-last.txt` for the verdict. Play stays pinned. |
 | Did the producer change its result? | `node scripts/test-kit/own-tree.mjs --own=src/file.js,test/file.test.mjs -- node --test test/file.test.mjs` with your exact paths | Behaviour with other dirty module imports served at HEAD. Raw filesystem reads still see the checkout. |
 | Where does a crowded tick go? | `node scripts/bench-sim-fight.mjs --scene=swarm12 --warm=120 --steps=420 --profile --tail` | Simulation time, allocation and burst breakdown. No renderer or frame-rate claim. |
 | Did a replay move? | `npm run -s check:sim` and the affected `node scripts/engine/behaviour-lock.mjs check` scenarios | Deterministic gameplay changes. Follow root instructions for recording. |

@@ -1,9 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { uptime } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const GAME_LOCK_DIR = fileURLToPath(new URL('../../.devshots/fleet', import.meta.url));
+// A committed export runs its own verifier, but must contend with boots in the
+// checkout. Keep the actual path (Windows scratch cleanup rejects junctions).
+const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
+const staging = dirname(root);
+const exported = basename(root) === 'source' && /^\.rc-[a-f0-9]{12}-[\w-]+$/.test(basename(staging))
+  && basename(dirname(staging)) === 'build';
+export const GAME_LOCK_DIR = join(exported ? dirname(dirname(staging)) : root, '.devshots', 'fleet');
 export const GAME_LOCK_PATH = join(GAME_LOCK_DIR, 'game.lock');
 export const GAME_LOCK_OWNER_ENV = 'SPACEFACE_GAME_LOCK_OWNER';
 const windows = process.platform === 'win32';

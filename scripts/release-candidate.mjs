@@ -2,15 +2,14 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
 
-import { acquireReleaseBuildLock, assertReleasePathSafe, renameReleasePathWithRetry } from './lib/releasePackaging.mjs';
-import { assertBundleBytes, RELEASE_CANDIDATE_SCHEMA, requireBundleDigest, webReleaseVerificationSteps } from './deploy-web.mjs';
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// The landing bootstrap loads this one module from a Git blob before an export
+// exists. It supplies projectRoot explicitly and imports project code after export.
+const ROOT = import.meta.dirname && resolve(import.meta.dirname, '..');
 const BUILD_LIMIT_MS = (Number(process.env.RC_BUILD_LIMIT_MIN) || 6) * 60_000;
 const VERIFY_LIMIT_MS = (Number(process.env.RC_VERIFY_LIMIT_MIN) || 15) * 60_000;
 const windows = process.platform === 'win32';
@@ -28,17 +27,21 @@ function stopOwnedTree(child) {
   catch (error) { if (error.code !== 'ESRCH') child.kill('SIGKILL'); }
 }
 
-async function runStep(name, jobs, { deadline, capture = false, streamTar = false }) {
+export async function runStep(name, jobs, { deadline, capture = false, streamTar = false, log }) {
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw new Error(`${name}: time limit reached before the step started`);
   console.log(`[release] ${name}`);
-  const children = jobs.map(({ command, args, cwd }, index) => spawn(command, args, {
-    cwd, windowsHide: true, detached: !windows,
+  const children = jobs.map(({ command, args, cwd, env }, index) => spawn(command, args, {
+    cwd, env, windowsHide: true, detached: !windows,
     stdio: [streamTar && index === 1 ? 'pipe' : 'ignore',
-      capture || (streamTar && index === 0) ? 'pipe' : 'inherit', 'inherit'],
+      capture || log || (streamTar && index === 0) ? 'pipe' : 'inherit', log ? 'pipe' : 'inherit'],
   }));
   let output = '';
   if (capture) children[0].stdout.setEncoding('utf8').on('data', data => { output += data; });
+  if (log) {
+    children[0].stdout.on('data', log);
+    children[0].stderr.on('data', log);
+  }
   const stop = () => { for (const child of children) stopOwnedTree(child); };
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; stop(); }, remaining);
@@ -52,17 +55,24 @@ async function runStep(name, jobs, { deadline, capture = false, streamTar = fals
   if (streamTar) completed.push(pipeline(children[0].stdout, children[1].stdin));
   try {
     const results = await Promise.allSettled(completed);
-    if (timedOut) throw new Error(`${name}: exceeded the available time limit`);
+    if (timedOut || Date.now() >= deadline) throw new Error(`${name}: exceeded the available time limit`);
     const failure = results.find(result => result.status === 'rejected');
     if (failure) throw new Error(`${name}: ${failure.reason.message}`, { cause: failure.reason });
-    return output.trim();
+    return output;
   } finally {
     clearTimeout(timer);
   }
 }
 
-function nodeJob(cwd, script, args = []) {
-  return { command: process.execPath, args: [join(cwd, 'scripts', script), ...args], cwd };
+export async function buildCleanBundle({ root, cleanRoot, deadline, env, log }) {
+  const { assertReleasePathSafe } = await import('./lib/releasePackaging.mjs');
+  const { requireBundleDigest } = await import('./deploy-web.mjs');
+  await runStep('Build clean bundle', [{
+    command: process.execPath, args: ['scripts/build-bundle.mjs'], cwd: cleanRoot, env,
+  }], { deadline, log });
+  const webRoot = join(cleanRoot, 'build', 'web');
+  await assertReleasePathSafe({ root, path: webRoot, label: 'clean bundle' });
+  return { webRoot, digest: requireBundleDigest(webRoot) };
 }
 
 // The build-only gate and the release candidate use the same committed tree and bundler.
@@ -71,19 +81,29 @@ export async function buildCommittedHead({
   projectRoot = ROOT,
   publish = false,
   buildTimeoutMs = BUILD_LIMIT_MS,
+  // A landing owns the checks around buildCleanBundle in the same temporary export.
+  checks,
   // Any committed revision, e.g. origin/master when this checkout carries unpublished commits.
   revision = 'HEAD',
 } = {}) {
   const root = resolve(projectRoot);
   const deadline = Date.now() + buildTimeoutMs;
-  const commit = await runStep('Resolve committed HEAD', [{ command: 'git', args: ['rev-parse', '--verify', `${revision}^{commit}`], cwd: root }],
-    { deadline, capture: true });
+  if (checks && publish) throw new Error('Landing checks cannot publish a candidate');
+  const commit = (await runStep('Resolve committed HEAD', [{ command: 'git', args: ['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`], cwd: root }],
+    { deadline, capture: true })).trim();
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw new Error('Resolve committed HEAD: invalid Git object ID');
   const short = commit.slice(0, 12);
   const buildRoot = join(root, 'build');
-  // The bundler runs inside a unique export with its own lock. Reserve the checkout's
-  // release lane as well so competing callers fail before staging or launching a build.
-  const lock = await acquireReleaseBuildLock({ projectRoot: root, buildRoot });
+  // releasePackaging imports game code. The gate loads it only from the export,
+  // including for the checkout's release lock. No dirty game imports at startup.
+  let lock;
+  if (checks) {
+    await mkdir(buildRoot, { recursive: true });
+    if (!(await lstat(buildRoot)).isDirectory()) throw new Error('Unsafe release build root');
+  } else {
+    const { acquireReleaseBuildLock } = await import('./lib/releasePackaging.mjs');
+    lock = await acquireReleaseBuildLock({ projectRoot: root, buildRoot });
+  }
   let staging;
   try {
     const target = join(buildRoot, `rc-${short}`);
@@ -93,28 +113,34 @@ export async function buildCommittedHead({
     await mkdir(cleanRoot);
     await runStep(`Export ${short}`, [
       { command: 'git', args: ['archive', '--format=tar', commit], cwd: root },
-      { command: 'tar', args: ['-xf', '-', '-C', cleanRoot], cwd: root },
+      { command: 'tar', args: ['-xf', '-'], cwd: cleanRoot },
     ], { deadline, streamTar: true });
-    await runStep('Build clean bundle', [nodeJob(cleanRoot, 'build-bundle.mjs')], { deadline });
-
-    const webRoot = join(cleanRoot, 'build', 'web');
-    await assertReleasePathSafe({ root, path: webRoot, label: 'clean bundle' });
-    const digest = requireBundleDigest(webRoot);
+    if (checks) {
+      const fromExport = file => import(pathToFileURL(join(cleanRoot, 'scripts', file)).href);
+      const { acquireReleaseBuildLock } = await fromExport('lib/releasePackaging.mjs');
+      lock = await acquireReleaseBuildLock({ projectRoot: root, buildRoot });
+      const { buildCleanBundle: build } = await fromExport('release-candidate.mjs');
+      return await checks({ root, commit, cleanRoot, deadline, fromExport,
+        build: options => build({ root, cleanRoot, deadline, ...options }) });
+    }
+    const { webRoot, digest } = await buildCleanBundle({ root, cleanRoot, deadline });
     if (!publish) return { commit, digest };
 
+    const { assertReleasePathSafe, renameReleasePathWithRetry } = await import('./lib/releasePackaging.mjs');
+    const { assertBundleBytes, RELEASE_CANDIDATE_SCHEMA, webReleaseVerificationSteps } = await import('./deploy-web.mjs');
     const policyPath = join(cleanRoot, 'vercel.json');
     await assertReleasePathSafe({ root, path: policyPath, label: 'committed Vercel policy' });
     const policy = await readFile(policyPath);
     const verifyDeadline = Date.now() + VERIFY_LIMIT_MS;
-    const checks = [{ name: 'clean bundle', outcome: 'passed' }];
+    const verified = [{ name: 'clean bundle', outcome: 'passed' }];
     const label = basename(staging).slice(1);
     for (const { name, cwd, argv } of webReleaseVerificationSteps({ projectRoot: root, sourceRoot: cleanRoot, webRoot, label })) {
       await runStep(name, [{ command: process.execPath, args: argv, cwd }], { deadline: verifyDeadline });
-      checks.push({ name, outcome: 'passed' });
+      verified.push({ name, outcome: 'passed' });
     }
     if (!policy.equals(await readFile(policyPath))) throw new Error('production headers: committed Vercel policy changed during verification');
     await assertBundleBytes(webRoot, digest);
-    checks.push({ name: 'bundle digest', outcome: 'passed' });
+    verified.push({ name: 'bundle digest', outcome: 'passed' });
 
     const candidate = join(staging, 'candidate');
     await mkdir(candidate);
@@ -124,7 +150,7 @@ export async function buildCommittedHead({
       sourceCommit: commit,
       buildDigest: digest,
       vercelConfigDigest: createHash('sha256').update(policy).digest('hex'),
-      checks,
+      checks: verified,
       verifiedAt: new Date().toISOString(),
       webRoot: 'web',
     };
@@ -137,16 +163,18 @@ export async function buildCommittedHead({
   } finally {
     try {
       if (staging) {
-        await assertReleasePathSafe({ root: buildRoot, path: staging, label: 'release staging' });
+        if (!(await lstat(buildRoot)).isDirectory() || !(await lstat(staging)).isDirectory()) {
+          throw new Error('Unsafe release staging path');
+        }
         await rm(staging, { recursive: true, force: true });
       }
     } finally {
-      await lock.release();
+      await lock?.release();
     }
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   try {
     const args = process.argv.slice(2);
     if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
