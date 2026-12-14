@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createSimulation } from '../src/core/sim.js';
+import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { collectEntityVitals } from '../scripts/lib/simWorkerHost.mjs';
+import { createReadModel, applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { normalizeActivity } from '../src/ai/doctrine.js';
+import { MOTHLIGHT, MOTH_ENEMY } from '../src/data/mothlight.js';
+import { mothlight, mothlightPresentation } from '../src/systems/mothlight.js';
+import { createMothlightVisualDriver, MOTHLIGHT_MOTION_NODES } from '../src/render/mothlightVisuals.js';
+
+const dt = 1 / 60;
+const roundTrip = value => JSON.parse(JSON.stringify(value));
+
+function worker(t, owner, native = null) {
+  const physics = { name: 'physics', init() { this._sg02 = native; } };
+  const sim = createSimulation({ seed: 10, systems: [physics, owner] });
+  t.after(() => { sim.dispose(); native?.dispose?.(); });
+  const state = sim.state;
+  Object.assign(state, { mode: 'flight', tick: 120, simTime: 2 });
+  state.settings.gameplay.physicsBackend = native ? 'rapier-dynamic' : 'legacy';
+  return { sim, state, system: sim.registry.get(owner.name) };
+}
+
+// Only spawn identity and pose are seeded here. In particular an ordinary page
+// entity has no native physics body, worker owner, or encounter memory.
+function page(t, workerState) {
+  const model = createReadModel(), shadow = new Map(), scene = new THREE.Scene();
+  const state = { mode: 'flight', entities: model.entities, render: { scene },
+    world: { frameOrigin: { x: 0, z: 0 } } };
+  function mount(source, names, metadata, createDriver, prepare = null) {
+    const root = new THREE.Group();
+    Object.assign(root.userData, metadata);
+    for (const name of names) { const node = new THREE.Group(); node.name = name; root.add(node); }
+    prepare?.(root);
+    scene.add(root);
+    const { id, type, alive, occupantGeneration, data, pos, rot, vel, radius } = source;
+    const live = { id, type, alive, occupantGeneration, data: roundTrip(data), pos: { ...pos },
+      rot, vel: { ...vel }, radius, mesh: root };
+    model.entities.set(id, live);
+    const driver = createDriver(root, live);
+    assert.ok(driver, 'the authored driver mounted');
+    t.after(() => driver.dispose());
+    return { root, live, draw() { driver.update(live, state.simTime, {}, state); } };
+  }
+  function clock(ahead = 0) {
+    state.tick = workerState.tick + ahead;
+    state.simTime = workerState.simTime + ahead * dt;
+  }
+  function publish() {
+    clock();
+    applyEntityVitals(model, roundTrip(collectEntityVitals(workerState, shadow)));
+  }
+  return { state, mount, clock, publish };
+}
+
+function checkFrame(source, view, field, mirror, read, maxAge = 3) {
+  const raw = source[field];
+  assert.ok(typeof raw === 'string' && raw.length <= 4096);
+  assert.equal(view.live[field], raw);
+  assert.equal(Object.prototype.propertyIsEnumerable.call(source, field), false, 'omitted by the entity save walk');
+  const { state, clock } = mirror;
+  clock(maxAge);
+  const current = read(state, view.live);
+  assert.equal(current.tick, state.tick);
+  if ('simTime' in current) assert.equal(current.simTime, state.simTime);
+  clock(maxAge + 1);
+  assert.equal(read(state, view.live), null, 'stale');
+  clock(-1);
+  assert.equal(read(state, view.live), null, 'from the future');
+  clock();
+  assert.equal(read(state, { ...view.live, occupantGeneration: source.occupantGeneration + 1 }), null);
+  assert.equal(read(state, { ...view.live, id: source.id + 1 }), null);
+}
+
+test('worker Mothlight lights the false lamp and opens the real iris on the page, then goes quiet', async t => {
+  const native = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  const { sim, state, system } = worker(t, mothlight, native);
+  state.world.currentSectorId = MOTHLIGHT.sectorId;
+  const player = sim.spawn({ type: 'ship', team: 0, hull: 1000, mass: 40, radius: 4, pos: { x: 400, z: 0 },
+    physicsBody: { schemaVersion: 1, shape: 'ball', dynamic: true, radius: 4, mass: 40, inertiaY: 80 }, data: {} });
+  state.playerId = player.id; player.isPlayer = true;
+  const spec = makeEnemySpawnSpec(MOTHLIGHT.enemyId, 5, { x: 0, z: 0 });
+  Object.assign(spec.data.ai, { activity: normalizeActivity({ kind: 'attack_run', startedTick: 0 }),
+    roe: 'weapons_free', motive: 'industrial_interdiction', engagementTrigger: 'mothlight_lane',
+    zoneId: 'visual:mothlight', approachTelegraph: MOTH_ENEMY.telegraph.line, noFireResponseWindowS: 1 });
+  spec.data.encounter = { id: 'visual:mothlight' };
+  const tender = sim.spawn(spec), row = system.bind(tender, 'visual');
+  const untilCharged = phase => {
+    for (let i = 0; i < 300; i++) {
+      native.syncFromEntities(state.entityList); native.step(dt, state.tick);
+      state.tick++; state.simTime = state.tick * dt;
+      system.update(dt, state);
+      if (row.phase === phase && state.tick - row.phaseStartTick >= MOTHLIGHT.chargeTicks / 2) return;
+    }
+    assert.fail(`Mothlight stayed in ${row.phase}`);
+  };
+  const mirror = page(t, state);
+  const main = mirror.mount(tender, MOTHLIGHT_MOTION_NODES, { mothlightAuthoredSource: {
+    assetId: 'SF_SHIP_MOTHLIGHT_TENDER', file: 'assets/ships/release/parts/wholeships/mothlight.glb' } },
+  createMothlightVisualDriver);
+  untilCharged('false_charge');
+  const lamp = system._find(row.key, row.falseLampId);
+  const glow = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ emissiveIntensity: 6 }));
+  glow.material.name = 'Material_Emissive_Amber';
+  const light = mirror.mount(lamp, [], { mothlightAuthoredSource: {
+    assetId: 'SF_PROP_MOTHLIGHT_LAMP', file: 'assets/ships/release/parts/wholeships/mothlight_lamp.glb' } },
+  createMothlightVisualDriver, root => root.add(glow));
+  mirror.publish();
+  checkFrame(lamp, light, 'mothlightMotionFrame', mirror, mothlightPresentation);
+  light.draw(); main.draw();
+  assert.ok(glow.material.emissiveIntensity > 0 && glow.material.emissiveIntensity < 6);
+  const iris = main.root.getObjectByName('MOTION_MOTHLIGHT_IRIS_1');
+  assert.equal(iris.rotation.y, 0);
+  untilCharged('true_charge');
+  mirror.publish();
+  checkFrame(tender, main, 'mothlightMotionFrame', mirror, mothlightPresentation);
+  light.draw(); main.draw();
+  assert.equal(glow.material.emissiveIntensity, 0);
+  assert.ok(iris.rotation.y > .1);
+  sim.bus.emit('entity:killed', { id: tender.id, killerId: player.id, type: tender.type, pos: tender.pos });
+  mirror.publish(); main.draw();
+  assert.equal(main.live.mothlightMotionFrame, null);
+  assert.equal(iris.rotation.y, 0);
+  glow.geometry.dispose(); glow.material.dispose();
+});

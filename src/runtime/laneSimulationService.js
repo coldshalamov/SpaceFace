@@ -277,7 +277,11 @@ const VITAL_FIELDS = [
 const VITAL_ROT_INDEX = VITAL_FIELDS.indexOf('rot');
 const SWARM_SHADOW_INDEX = VITAL_FIELDS.length + 7;
 const RIDER_SHADOW_INDEX = SWARM_SHADOW_INDEX + 1;
-const AUTHORED_MOTION_FRAME_FIELDS = Object.freeze(['palletJackMotionFrame', 'kilnbackMotionFrame', 'ilexArkMotionFrame']);
+const AUTHORED_MOTION_FRAME_FIELDS = Object.freeze([
+  'palletJackMotionFrame', 'kilnbackMotionFrame', 'ilexArkMotionFrame',
+  'mothlightMotionFrame', 'scissorwakeMotionFrame', 'secondRinseMotionFrame',
+  'redKiteMotionFrame', 'towlineMotionFrame', 'borrowedVoiceMotionFrame',
+]);
 const SURVEYOR_SCAN_DEPLOY_AT = (machineKindById('surveyor_prism')?.scanPeriodS || 14) * 0.55;
 
 // These are presentation selectors, not simulation state. Send only changes;

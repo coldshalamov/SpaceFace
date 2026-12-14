@@ -155,6 +155,7 @@ _syncBody(e, row) {
   if (!row || e.data.persistenceOwner !== C.persistenceOwner) return;
   const part = e.data.mothlightLampId || 'tender', binding = this._bindings.get(token(row.key, part));
   if (!binding || binding.entity !== e || binding.life !== e.occupantGeneration) return;
+  if (Object.hasOwn(e, 'mothlightMotionFrame')) e.mothlightMotionFrame = null;
   if (part === 'tender') {
     row.phase = 'lost'; row.nextAttackTick = null;
     for (const lamp of Object.values(row.lamps)) if (['stowed', 'releasing'].includes(lamp.status)) lamp.status = 'destroyed';
@@ -202,6 +203,8 @@ _phase(e, row, phase) {
   row.acceptedAttack = { attack: row.attack, tick: this.state.tick, ownerLife: e.occupantGeneration,
     receiptId: `${row.key}:shot:${row.attack}`, weaponId: p.weaponId, hardpointIdx: p.hardpointIdx };
   this._milestone(row, 'true_shot'); this._phase(e, row, 'reload');
+  // Weapons can accept the shot later in the same step.
+  writeMothlightMotionFrame(this.state, e);
 }, scannerReading(e) {
   const row = this._actors.get(e?.data?.mothlightKey), id = e?.data?.mothlightLampId;
   if (!id || row?.lamps[id]?.scanned !== true || this._find(row.key, id) !== e || !this._ready(e)) return null;
@@ -290,6 +293,9 @@ _phase(e, row, phase) {
     else if (row.phase !== 'lost') { row.phase = 'lost'; row.nextAttackTick = null;
       for (const lamp of Object.values(row.lamps)) if (['stowed', 'releasing'].includes(lamp.status)) lamp.status = 'destroyed'; }
   }
+  for (const { entity, life } of this._bindings.values()) {
+    if (entity.occupantGeneration === life) writeMothlightMotionFrame(state, entity);
+  }
   this._introduce();
 }, serialize() {
   for (const row of this._actors.values()) for (const id of mothlightActiveLampIds(row)) {
@@ -322,6 +328,7 @@ _phase(e, row, phase) {
 };
 
 export function mothlightPresentation(state, entity) {
+  if (!owners.has(state)) return readMothlightMotionFrame(state, entity);
   const owner = owners.get(state), row = owner?._actors.get(entity?.data?.mothlightKey), id = entity?.data?.mothlightLampId;
   if (!row || state.mode !== 'flight' || row.phaseStartTick > state.tick || owner._find(row.key, id || 'tender') !== entity) return null;
   return { sourceKey: row.key, phase: row.phase, phaseStartTick: row.phaseStartTick, tick: state.tick,
@@ -335,4 +342,38 @@ export function mothlightPresentation(state, entity) {
     falseLampId: row.falseLampId || null, nextAttackTick: row.nextAttackTick,
     acceptedAttack: row.acceptedAttack && row.acceptedAttack.tick <= state.tick ? { ...row.acceptedAttack } : null,
     milestones: [...row.milestones] };
+}
+
+function writeMothlightMotionFrame(state, entity) {
+  // Vitals read the property by name. plainEntity saves enumerable fields only.
+  if (!Object.hasOwn(entity, 'mothlightMotionFrame')) {
+    Object.defineProperty(entity, 'mothlightMotionFrame', { writable: true, configurable: true });
+  }
+  entity.mothlightMotionFrame = encodeMothlightMotionFrame(entity.id, mothlightPresentation(state, entity));
+}
+
+function encodeMothlightMotionFrame(actorId, frame) {
+  if (!frame) return null;
+  const raw = JSON.stringify({ v: 1, actorId, ...frame });
+  return raw.length <= 4096 ? raw : null;
+}
+
+function readMothlightMotionFrame(state, entity) {
+  if (state?.mode !== 'flight' || !entity?.alive) return null;
+  const raw = entity.mothlightMotionFrame;
+  if (typeof raw !== 'string' || raw.length > 4096) return null;
+  try {
+    const { v, actorId, ...frame } = JSON.parse(raw);
+    const age = state.tick - frame.tick;
+    if (v !== 1 || actorId !== entity.id || frame.ownerLife !== entity.occupantGeneration
+      || !Number.isSafeInteger(frame.tick) || !(age >= 0 && age <= 3)
+      || !Number.isSafeInteger(frame.phaseStartTick) || frame.phaseStartTick > frame.tick
+      || !Number.isSafeInteger(frame.sourceRevision)) return null;
+    // Ordinary page rows omit physicsBody. Native readiness already checks the
+    // revision on the worker. Compare locally too when a body is present.
+    if (!entity.physicsBody) frame.sourceRevision = undefined;
+    frame.tick = state.tick;
+    frame.simTime = state.simTime;
+    return frame;
+  } catch { return null; }
 }
