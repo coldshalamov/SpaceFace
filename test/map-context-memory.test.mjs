@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 
 import { createScreenMemory } from '../src/ui/screenMemory.js';
 import { chartScreen } from '../src/ui/chart/chartScreen.js';
+import { setMapOpenIntent } from '../src/ui/mapAuthority.js';
 
 function stateWith(sectorId) {
   return { ui: {}, world: { currentSectorId: sectorId }, simTime: 100 };
@@ -55,6 +56,29 @@ test('chart: switching to an empty save resets singleton state back to authored 
   screen._ctx = { state: stateWith('sector_ceres_belt'), screenMemory: memB };
   screen._restoreScreenState();
   assert.equal(screen._activeTab, 'place', 'fresh save restores authored default tab');
+});
+
+test('chart: a bookmark belongs only to the save where the player made it', () => {
+  const a = stateWith('sector_helios_prime');
+  const b = stateWith('sector_ceres_waypoint');
+  const saveA = { state: a, screenMemory: createScreenMemory(a) };
+  const saveB = { state: b, screenMemory: createScreenMemory(b) };
+
+  setMapOpenIntent(a, { focus: 'system', sectorId: a.world.currentSectorId, stationId: 'station_helios' });
+  chartScreen.onShow(saveA);
+  assert.equal(chartScreen._activatePlaceAction('bookmark'), true);
+  const [bookmark] = chartScreen._bookmarks;
+  assert.ok(bookmark);
+  chartScreen.onHide();
+
+  chartScreen.onShow(saveB);
+  assert.deepEqual(chartScreen._bookmarks, [], 'a fresh save starts with an empty rail');
+  chartScreen.onHide();
+  assert.deepEqual(saveB.screenMemory.get('galaxyMap').bookmarks, [], 'closing cannot copy A into B');
+
+  chartScreen.onShow(saveA);
+  assert.deepEqual(chartScreen._bookmarks, [bookmark], 'opening A restores its own view');
+  chartScreen.onHide();
 });
 
 test('chart: remembered context rides the save round-trip like the rest of screenMemory', () => {

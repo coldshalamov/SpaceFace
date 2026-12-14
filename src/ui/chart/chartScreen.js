@@ -5567,6 +5567,7 @@ export const chartScreen = {
     }
     // Bookmarks are rehydrated to their live nested shape. A bookmark that cannot be clicked back
     // to is not a bookmark, so the coordinates are restored, not just the name.
+    this._bookmarks = [];
     if (Array.isArray(bag.bookmarks) && bag.bookmarks.length) {
       this._bookmarks = bag.bookmarks
         .filter((b) => b && Number.isFinite(b.x) && Number.isFinite(b.z))
