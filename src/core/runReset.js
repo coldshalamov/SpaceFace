@@ -44,6 +44,8 @@ export const FRESH_RUN_SYSTEMS = Object.freeze([
   // The Line's tonnage ledger and any held-target strain state are run-scoped: a fresh
   // run starts at class I with no winch heat and no held body.
   'lineProgression',
+  // Bloom tide, Slow Gray index and audit gates are run-scoped. Clear them before world entry.
+  'worldPressure',
   'world',
   'livingPoiBehaviors',
   'reactiveMatter', 'spectrum', 'orbitalGallery', 'kineticLeague', 'mercyService', 'wreckCourt',
