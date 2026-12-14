@@ -2358,6 +2358,31 @@ function sectionHeader(text, cls = '') {
   return header;
 }
 
+/**
+ * The Mission Log's abandon confirmation copy, as one testable object.
+ *
+ * The generic forfeit wording ("lose all progress", "no payout") is true for an ordinary contract,
+ * but not for an unsettled Counterweight watch: the sim's own abandon path
+ * (systems/missions.js `abandonMission`) settles the watch at once — the yard pays for the crates
+ * the pad already logged and the rest of the watch is dropped (SF-143). Telling the player "no
+ * payout will be issued" there would be a lie, so that case gets one honest sentence in place of
+ * the progress and no-payout pair. Every other contract keeps the ordinary forfeit wording.
+ */
+export function abandonConfirmation(m, state) {
+  const title = (m && (m.title || m.name)) || 'this mission';
+  const consequences = m ? missionConsequenceSummary(m, state) : null;
+  const loss = [];
+  if (m && m.counterweight && !m.counterweight.settled) {
+    loss.push('The yard settles now: logged crates are paid, the rest of the watch is dropped.');
+  } else {
+    loss.push('You will lose all progress on this contract.');
+    if (consequences && consequences.collateral > 0) loss.push(formatCredits(consequences.collateral) + ' stake forfeited');
+    if (consequences && consequences.repPenalty < 0) loss.push(consequences.repPenalty + ' contract standing');
+    loss.push('No payout will be issued.');
+  }
+  return { title: 'Abandon ' + title + '?', body: loss.join(' '), confirmLabel: 'Abandon', danger: true };
+}
+
 export const missionLogScreen = {
   id: 'missionLog',
   _ctx: null,
@@ -2713,19 +2738,11 @@ export const missionLogScreen = {
         ctx.bus.emit('ui:abandonMission', { missionId, keepTow: true });
       } else if (act === 'abandon') {
         // Abandoning a mission forfeits progress + any standing/reputation gain — confirm (UX-2).
+        // The words come from `abandonConfirmation`: a Counterweight watch settles instead of
+        // forfeiting, so the generic "no payout" pair would misstate what the sim does next.
         const active = (ctx.state.missions && ctx.state.missions.active) || [];
         const m = active.find((x) => x.id === missionId);
-        const title = (m && (m.title || m.name)) || 'this mission';
-        const consequences = m ? missionConsequenceSummary(m, ctx.state) : null;
-        const loss = ['You will lose all progress on this contract.'];
-        if (consequences && consequences.collateral > 0) loss.push(formatCredits(consequences.collateral) + ' stake forfeited');
-        if (consequences && consequences.repPenalty < 0) loss.push(consequences.repPenalty + ' contract standing');
-        loss.push('No payout will be issued.');
-        const ok = await confirm({
-          title: 'Abandon ' + title + '?',
-          body: loss.join(' '),
-          confirmLabel: 'Abandon', danger: true,
-        });
+        const ok = await confirm(abandonConfirmation(m, ctx.state));
         if (!ok) return;
         ctx.bus.emit('ui:abandonMission', { missionId });
       }
