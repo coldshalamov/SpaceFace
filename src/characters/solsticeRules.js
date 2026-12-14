@@ -12,9 +12,18 @@ export const wrapAngle = a => Math.atan2(Math.sin(a), Math.cos(a));
  * Three focal nodes spaced at 120° (2π/3 radians).
  */
 export function prismFocalGoal(index, baseAngle = 0, center = C.anchor, out = {}) {
-  const angle = wrapAngle(baseAngle + (index * (Math.PI * 2 / 3)));
-  out.x = center.x + Math.cos(angle) * C.focalRadius;
-  out.z = center.z + Math.sin(angle) * C.focalRadius;
+  return prismSlot(index, baseAngle, center, C.focalRadius, out);
+}
+
+// Loose mirrors idle halfway between the three moving focal nodes.
+export function prismRestGoal(index, baseAngle = 0, center = C.anchor, out = {}) {
+  return prismSlot(index, baseAngle + Math.PI / 3, center, C.orbitRadius, out);
+}
+
+function prismSlot(index, baseAngle, center, radius, out) {
+  const angle = wrapAngle(baseAngle + index * (Math.PI * 2 / 3));
+  out.x = center.x + Math.cos(angle) * radius;
+  out.z = center.z + Math.sin(angle) * radius;
   return out;
 }
 

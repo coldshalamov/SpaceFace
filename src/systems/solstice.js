@@ -7,13 +7,13 @@ import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { farActorTableRadius } from '../world/farActorTable.js';
 import {
   finiteXZ, clamp, distanceXZ, wrapAngle,
-  prismFocalGoal, isPrismInFocalZone, boundedPrismServo,
+  prismFocalGoal, prismRestGoal, isPrismInFocalZone, boundedPrismServo,
   isPlayerInBeam, playerOwnsPrismTether, wispFollowServo,
 } from '../characters/solsticeRules.js';
 
 export const SOLSTICE_GLOBAL_ANCHOR = Object.freeze(sectorLocalToGlobalForSector(C.anchor, C.sectorId));
 
-export function solsticeEntitySpec(part = 'core', index = 0, memory = freshSolsticeMemory()) {
+export function solsticeEntitySpec(part = 'core', index = 0, memory = freshSolsticeMemory(), beamAngle = 0) {
   const isCore = part === 'core';
   const isPrism = part === 'prism';
   const isWisp = part === 'wisp';
@@ -23,7 +23,7 @@ export function solsticeEntitySpec(part = 'core', index = 0, memory = freshSolst
   const pos = isCore
     ? { ...SOLSTICE_GLOBAL_ANCHOR }
     : isPrism
-      ? prismFocalGoal(index, 0, SOLSTICE_GLOBAL_ANCHOR)
+      ? prismRestGoal(index, beamAngle, SOLSTICE_GLOBAL_ANCHOR)
       : { x: SOLSTICE_GLOBAL_ANCHOR.x + 25, z: SOLSTICE_GLOBAL_ANCHOR.z + 25 };
 
   return {
@@ -79,7 +79,7 @@ export function solsticeEntitySpec(part = 'core', index = 0, memory = freshSolst
       solsticePose: {
         simTime: 0,
         phase: memory.bloomed ? 'resonance' : memory.met ? 'awake' : 'sleep',
-        beamAngle: 0,
+        beamAngle,
         beamActive: true,
         beamIntensity: 1.0,
         bloomProgress: 0,
@@ -134,7 +134,7 @@ export function createSolstice() {
       this._beamSweepDir = 1;
       this._beamInPlayer = false;
       this._beamContinuousTime = 0;
-      this._bloomHoldTime = 0;
+      this._clearResonance();
       this._bloomFxTime = 0;
       this._lastVoice = -100;
       this._scanSeq = 0;
@@ -142,8 +142,14 @@ export function createSolstice() {
       this._discovered = false;
       this._foldedUntil = 0;
       this._quietSeconds = 0;
-      this._alignedPrisms = [false, false, false];
+      this._goal = { x: 0, z: 0 };
       this._outImpulse = { x: 0, z: 0 };
+    },
+
+    _clearResonance() {
+      this._bloomHoldTime = 0;
+      this._locked = [false, false, false];
+      this._alignedPrisms = [false, false, false];
     },
 
     _entity(ref) {
@@ -179,6 +185,7 @@ export function createSolstice() {
     },
 
     _removeOwned() {
+      this._clearResonance();
       // Snapshot: removeEntity may splice the live list mid-walk, which would strand every other part.
       for (const e of (this.state?.entityList || []).slice()) {
         if (e?.alive && e.data?.solsticePart) this.helpers?.removeEntity?.(e.id);
@@ -232,7 +239,11 @@ export function createSolstice() {
 
       if (!core) core = this.helpers.spawnEntity?.(solsticeEntitySpec('core', 0, m)) || null;
       for (let i = 0; i < 3; i++) {
-        if (!prisms[i]) prisms[i] = this.helpers.spawnEntity?.(solsticeEntitySpec('prism', i, m)) || null;
+        if (!prisms[i]) prisms[i] = this.helpers.spawnEntity?.(solsticeEntitySpec('prism', i, m, this._beamAngle)) || null;
+        if (prisms[i] !== this._prisms[i]) {
+          this._locked[i] = this._alignedPrisms[i] = false;
+          this._bloomHoldTime = 0;
+        }
       }
       if (m.wispActive && !wisp) {
         wisp = this.helpers.spawnEntity?.(solsticeEntitySpec('wisp', 0, m)) || null;
@@ -379,10 +390,11 @@ export function createSolstice() {
       const now = this.state.simTime || 0;
 
       p.simTime = now;
+      p.phase = m.bloomed ? 'resonance' : m.met ? 'awake' : 'sleep';
       p.beamAngle = this._beamAngle;
       p.beamActive = now > this._foldedUntil;
       p.beamIntensity = this._beamInPlayer ? 1.4 : 1.0;
-      p.bloomProgress = clamp(this._bloomHoldTime / C.bloomHoldTime, 0, 1);
+      p.bloomProgress = m.bloomed ? 1 : clamp(this._bloomHoldTime / C.bloomHoldTime, 0, 1);
       p.prismResonance = [...this._alignedPrisms];
       p.bloomed = m.bloomed;
       p.folded = now <= this._foldedUntil;
@@ -392,6 +404,7 @@ export function createSolstice() {
         const prism = this._entity(this._prisms[i]);
         if (prism?.data?.solsticePose) {
           prism.data.solsticePose.simTime = now;
+          prism.data.solsticePose.phase = p.phase;
           prism.data.solsticePose.aligned = this._alignedPrisms[i];
           prism.data.solsticePose.beamAngle = this._beamAngle;
         }
@@ -461,34 +474,36 @@ export function createSolstice() {
 
       // 3. Prism mechanics & Harmonic alignment
       let allAligned = true;
-      const targetGoals = [];
       for (let i = 0; i < 3; i++) {
-        const goal = prismFocalGoal(i, this._beamAngle, core.pos);
-        targetGoals.push(goal);
         const prism = this._entity(this._prisms[i]);
         if (!prism) {
+          this._locked[i] = this._alignedPrisms[i] = false;
           allAligned = false;
           continue;
         }
 
+        const goal = prismFocalGoal(i, this._beamAngle, core.pos, this._goal);
         const isTethered = playerOwnsPrismTether(this.state, prism);
-        const aligned = isPrismInFocalZone(prism.pos, goal, C.focalTolerance);
-        this._alignedPrisms[i] = aligned;
-        if (!aligned) allAligned = false;
+        const inside = isPrismInFocalZone(prism.pos, goal);
+        if (!m.bloomed && isTethered && inside) this._locked[i] = true;
+        this._alignedPrisms[i] = this._locked[i] && inside;
+        if (!this._alignedPrisms[i]) allAligned = false;
 
-        // Physical spring restoration when not actively towed by player
+        // The line has full control until release. An earned lock follows its moving node.
         if (!isTethered) {
+          if (!this._locked[i]) prismRestGoal(i, this._beamAngle, core.pos, goal);
           const force = boundedPrismServo(prism, goal, dt);
           if (force) this._impulse(prism, force);
         }
       }
 
       // 4. Supernova Bloom Trigger
-      if (allAligned && now > this._foldedUntil) {
+      if (m.met && !m.bloomed && allAligned && now > this._foldedUntil) {
         this._bloomHoldTime += dt;
-        if (this._bloomHoldTime >= C.bloomHoldTime && !m.bloomed) {
+        if (this._bloomHoldTime >= C.bloomHoldTime) {
           m.bloomed = true;
           m.bloomsCount++;
+          this._clearResonance();
           this._bloomFxTime = now;
           this._say('bloom', true);
           this._sound('sfx_solstice_bloom');

@@ -209,12 +209,12 @@ test('beam riding recharges shields and energy, and grants Lumen Charge buff', (
   f.system.destroy();
 });
 
-test('aligning focus prisms triggers Supernova Bloom and drops rare crystal reward', () => {
+test('even after a hail, passing through all three nodes without a Massline earns no bloom', () => {
   const f = createFixture();
   f.scan();
   assert.equal(f.state.solstice.bloomed, false);
 
-  // Hold prisms aligned with the beam during the bloom hold window
+  // Reproduce the old automatic alignment for longer than a full hold.
   const steps = Math.ceil((C.bloomHoldTime + 0.2) * 60);
   for (let s = 0; s < steps; s++) {
     for (let i = 0; i < 3; i++) {
@@ -228,13 +228,11 @@ test('aligning focus prisms triggers Supernova Bloom and drops rare crystal rewa
     f.step();
   }
 
-  assert.equal(f.state.solstice.bloomed, true);
-  assert.ok(f.events.some(x => x[0] === 'solstice:bloom'), 'solstice:bloom event fired');
-
-  const crystals = f.state.entityList.filter(e => e.type === 'pickup');
-  assert.ok(crystals.length >= 3, 'Reward crystals spawned');
-  assert.equal(crystals[0].data?.kind, 'ore');
-  assert.equal(crystals[0].data?.commodityId, 'cmdty_crystal_lumin');
+  assert.equal(f.state.solstice.bloomed, false);
+  assert.equal(f.system._core().data.solsticePose.bloomProgress, 0);
+  assert.deepEqual(f.system._core().data.solsticePose.prismResonance, [false, false, false]);
+  assert.ok(!f.events.some(x => x[0] === 'solstice:bloom'));
+  assert.ok(!f.state.entityList.some(e => e.type === 'pickup'));
 
   f.system.destroy();
 });
