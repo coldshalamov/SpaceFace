@@ -161,6 +161,14 @@ function nav(ctx, method, arg) {
   ctx.bus.emit('ui:' + method, { id: arg });
 }
 
+// The same rule ui/input.js's private matchesBinding applies: the chart row next to this screen
+// advertises M/N, so the sheet answers exactly the keys it names (key, printed label or code).
+function mapKeyMatches(ev, binding) {
+  if (!binding) return false;
+  const shiftMatches = binding.shift == null || !!ev.shiftKey === !!binding.shift;
+  return shiftMatches && (ev.key === binding.key || ev.key === binding.label || ev.code === binding.code);
+}
+
 /** Open the pause map review CTA through mapAuthority (never pushScreen localmap|starmap). */
 function openPauseMapReview(ctx, mapAction) {
   if (!mapAction) return false;
@@ -1466,4 +1474,16 @@ export const pauseScreen = {
     cue('close');
   },
   refresh(ctx) { renderFlightBrief(ctx); syncPauseRunSeed(ctx); paintPauseResumeVerb(ctx); },
+  // The map row carries a keycap (and aria-keyshortcuts) for M/N; the modal input router asks this
+  // handler first, so the sheet answers the key it advertises. The chart is a pushScreen over this
+  // modal, and a live Swarm run has no chart row to promise.
+  onKey(ev, ctx) {
+    if (photo || ev.repeat || isTextEntryTarget(ev.target)) return false;
+    if (pauseSurvivalRunActive(ctx && ctx.state)) return false;
+    const mapAction = pauseMapAction(ctx && ctx.state);
+    if (!mapAction) return false;
+    if (!mapKeyMatches(ev, BINDINGS.localmap) && !mapKeyMatches(ev, BINDINGS.starmap)) return false;
+    openPauseMapReview(ctx, mapAction);
+    return true;
+  },
 };
