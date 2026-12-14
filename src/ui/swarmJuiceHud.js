@@ -232,6 +232,19 @@ export function swarmZonePlate(zone) {
 }
 
 /**
+ * PLANT-REWARDS-1 — PL-93 tows KILN 7 to the Forge and the host goes quiet: the plant writes
+ * `run.telemetry.kilnSilentUntilWave`, and every Kiln line this layer speaks skips while the
+ * round is at or under that wave. Absent, zero or malformed telemetry leaves her speaking —
+ * exactly yesterday's behaviour. Pure and DOM-free: the headless lane reads it too.
+ */
+export function kilnSilentFor(state, wave) {
+  const until = state?.run?.telemetry?.kilnSilentUntilWave;
+  if (!Number.isFinite(until) || until <= 0) return false;
+  if (!Number.isFinite(wave)) return false;
+  return wave <= until;
+}
+
+/**
  * The round-slam card's words. The persistent Round Plate already reads `ROUND N · <Name> · N
  * left`, so the card below it must not repeat the kicker or the name; it carries the round's one
  * subtitle and any host line. Round one's host line belongs to its clear. Later cards add her
@@ -1083,7 +1096,10 @@ export const swarmJuiceHud = {
     // A zone start additionally carries the chapter row (zone name + banked stars),
     // held for the chapter plate's own 2.2 s; `swarmJuice` puts that zone on the
     // payload only at rounds 1, 11 and 21 (zone-plate-data).
-    const banner = swarmSlamBanner({ ...p, wave, arenaId });
+    const banner = { ...swarmSlamBanner({ ...p, wave, arenaId }) };
+    // PLANT-REWARDS-1 — with KILN 7 at the Forge the host says nothing this round; the rest
+    // of the slam (sub, answer, chapter) still speaks, exactly as before.
+    if (kilnSilentFor(this.state, wave)) banner.kiln = null;
     this._slam = {
       wave: p.wave,
       ...banner,
@@ -1131,8 +1147,9 @@ export const swarmJuiceHud = {
       lastOne: p.lastOne === true,
       at: now,
       shownAt: null,
-      // SWARM-FIRST-RUN-1 — the host claps the round from under the tally.
-      kiln: kilnMomentLine('clear', { wave: p.wave || 0 }),
+      // SWARM-FIRST-RUN-1 — the host claps the round from under the tally. PLANT-REWARDS-1:
+      // KILN 7 at the Forge keeps her quiet for the round; rows and title are untouched.
+      kiln: kilnSilentFor(this.state, p.wave) ? null : kilnMomentLine('clear', { wave: p.wave || 0 }),
     };
   },
 
@@ -1144,12 +1161,15 @@ export const swarmJuiceHud = {
   _onBossIntro(p) {
     if (!p || typeof p.name !== 'string' || !p.name) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
+    // PLANT-REWARDS-1 — KILN 7 at the Forge mutes the host, never the boss's arrival: the card
+    // keeps its title and line, and the phone clause falls back to the intro's own words.
+    const silent = kilnSilentFor(this.state, p.wave);
     // Phone: no separate boss card. The intro line becomes one compact clause on the boss bar for
     // the card's duration (the bar already names the boss). The DOM probe is guarded — a
     // DOM-less lane (the sim worker, a headless Node runtime) must never read `document`.
     if (typeof document !== 'undefined'
         && document.documentElement?.getAttribute?.('data-sf-mobile-flight') === '1') {
-      const kiln = kilnMomentLine('boss', { wave: Number.isInteger(p.wave) ? p.wave : 0 });
+      const kiln = silent ? null : kilnMomentLine('boss', { wave: Number.isInteger(p.wave) ? p.wave : 0 });
       const clause = kiln || String(p.line || '').split(/[.—–:]/)[0].trim();
       this._card = null;
       this._bossMove = clause.length > 34 ? `${clause.slice(0, 33).trim()}…` : clause;
@@ -1162,7 +1182,7 @@ export const swarmJuiceHud = {
         shownAt: null,
         until: now + CARD_TTL_S,
         // SWARM-FIRST-RUN-1 — the boss's host line rides the boss card.
-        kiln: kilnMomentLine('boss', { wave: Number.isInteger(p.wave) ? p.wave : 0 }),
+        kiln: silent ? null : kilnMomentLine('boss', { wave: Number.isInteger(p.wave) ? p.wave : 0 }),
       };
     }
     this._bossHp = { name: p.name, frac: 1, alive: 1, total: 1 };

@@ -6,15 +6,25 @@
 // src/systems/survivalArena.js:323 — helios fire phases; with no furnace on the floor the row is
 // honestly inert). Scrounging is collecting a floor drop (swarm:dropCollected) close enough to
 // the furnace to count as feeding it. Three feeds earn the free slot: the NEXT accepted purchase
-// (run:purchaseResolved, `accepted` — runSession.js:334) is refunded in floor-scrap credit chips
-// minted at your hull, wallet 'run' — the upgrade runs free through the ordinary pickup route.
-// Buy before you have earned it and the ledger refuses: the free slot never arms this run.
+// (run:purchaseResolved, `accepted` — runSession's purchase resolution) is refunded in floor-scrap
+// credit chips minted at your hull, wallet 'run' — the upgrade runs free through the ordinary
+// pickup route. Buy before you have earned it and the ledger refuses: the free slot never arms this
+// run.
+//
+// PL-69's gold Wasp arms the same refund a second way: run.telemetry.freeForgeCharges holds the
+// charges catching the tip won you (PL-69 owns that row). One charge = one free upgrade: the next
+// accepted purchase is refunded through the same chip route and exactly one charge is spent. A
+// charge is not the Forge's earned slot — the earned slot stays unspent — and buying before you
+// earned the slot never cancels a charge. A purchase is refunded at most once, and the charge path
+// settles a receipt before the armed slot does.
 //
 // Invariants:
 // - Deterministic: state.simTime / hash32 only; no Math.random/Date.now.
-// - Observes via bus events + polling; zero edits to swarm files; never writes state.run.
-//   The refund is ordinary 'pickup' credit-chip bodies (wallet 'run'), never a wallet write.
-// - Bounded state; one free slot per run; per-run reset on run:ended.
+// - Observes via bus events + polling; zero edits to swarm files. The one run write is the Wasp
+//   charge this plant spends (state.run.telemetry.freeForgeCharges). The refund is ordinary
+//   'pickup' credit-chip bodies (wallet 'run'), never a wallet write.
+// - Bounded state; one earned free slot per run; a bounded ledger of already-refunded receipts;
+//   per-run reset on run:ended.
 
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
@@ -29,7 +39,7 @@ export const FREE_FORGE_TUNING = Object.freeze({
   refundTtlS: 30,
   refundEjectWuS: 22,
   furnaceScanCap: 32,
-  memoryCap: 8,
+  memoryCap: 8,               // already-refunded receipts kept (bounded ledger)
 });
 
 /** Pure: is the free slot earned? */
@@ -102,10 +112,39 @@ export const freeForgePlant = {
     this._armed = false;
     this._given = false;
     this._refusedReported = false;
+    this._refunded = new Set(); // requestIds already refunded (bounded by memoryCap)
   },
 
   _reset() {
     this._resetRun();
+  },
+
+  _charges() {
+    const telemetry = this.state && this.state.run && this.state.run.telemetry;
+    const charges = telemetry && typeof telemetry === 'object' ? telemetry.freeForgeCharges : 0;
+    return Number.isSafeInteger(charges) && charges > 0 ? charges : 0;
+  },
+
+  _spendCharge() {
+    const telemetry = this.state && this.state.run && this.state.run.telemetry;
+    const charges = telemetry && typeof telemetry === 'object' ? telemetry.freeForgeCharges : 0;
+    if (!Number.isSafeInteger(charges) || charges <= 0) return false;
+    telemetry.freeForgeCharges = charges - 1;
+    return true;
+  },
+
+  _alreadyRefunded(requestId) {
+    return requestId != null && this._refunded.has(requestId);
+  },
+
+  _rememberRefund(requestId) {
+    if (requestId == null) return;
+    while (this._refunded.size >= FREE_FORGE_TUNING.memoryCap) {
+      const oldest = this._refunded.values().next();
+      if (oldest.done) break;
+      this._refunded.delete(oldest.value);
+    }
+    this._refunded.add(requestId);
   },
 
   _furnace() {
@@ -150,11 +189,35 @@ export const freeForgePlant = {
   _onPurchase(receipt) {
     const run = this._liveRun();
     if (!run || !receipt || receipt.accepted !== true) return;
+    const requestId = receipt.requestId != null ? receipt.requestId : null;
+    if (this._alreadyRefunded(requestId)) return; // this purchase already settled the ledger
+
+    // PL-69's gold Wasp charge: one charge, one free upgrade, through the same ordinary chips.
+    // A charge is not the Forge's earned slot (`_given` stays false) and buying before earning
+    // never cancels it. This settles the receipt before the armed slot can, so one purchase is
+    // never refunded twice.
+    if (this._charges() > 0) {
+      const refunded = this._mintRefund(receipt.credits, run);
+      if (refunded > 0) {
+        this._spendCharge();
+        this._rememberRefund(requestId);
+        this.bus.emit(PLANTS_FREE_FORGE_EVENT, {
+          kind: 'upgrade_free',
+          source: 'wasp_charge',
+          requestId,
+          refundedCredits: refunded,
+          t: this._now(),
+        });
+        return;
+      }
+    }
+
     if (this._armed && !this._given) {
       // One upgrade runs free: the cost comes back as scrounged floor chips at your hull.
       const refunded = this._mintRefund(receipt.credits, run);
       if (refunded > 0) {
         this._given = true;
+        this._rememberRefund(requestId);
         this.bus.emit(PLANTS_FREE_FORGE_EVENT, {
           kind: 'upgrade_free',
           requestId: receipt.requestId,

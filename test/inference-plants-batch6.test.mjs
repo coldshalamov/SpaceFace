@@ -4,6 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
 import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { createBus } from '../src/core/eventBus.js';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 
 import { pl02FenderBender, PL02_ALARM_EVENT, PL02_DESCRIBED_EVENT } from '../src/systems/plants/pl02FenderBender.js';
 import { pl08Applause, PL08_APPLAUSE_EVENT } from '../src/systems/plants/pl08Applause.js';
@@ -455,16 +459,86 @@ test('Batch 7: canonical throw stamps (lastThrowerId / energisedBy) trigger PL-1
   h67.inst.destroy();
 });
 
-test('Batch 7: tether:releaseRated stamps canonical throw attribution regardless of line head', async () => {
-  // Pin the wiring contract at its source: the handler stamps thrownByPlayerUntil and
-  // lastThrowerId on the live target for ANY player release.
-  const src = (await import('node:fs')).readFileSync(
-    new URL('../src/systems/tetherGameplay.js', import.meta.url), 'utf8');
-  assert.ok(/thrownByPlayerUntil = \(Number\(st\.simTime\) \|\| 0\) \+ 4/.test(src), 'thrownByPlayerUntil stamped');
-  assert.ok(/lastThrowerId = st\.playerId/.test(src), 'lastThrowerId stamped');
-  const stampIdx = src.indexOf('thrownByPlayerUntil = (Number(st.simTime)');
-  const headGateIdx = src.indexOf("if (head !== 'head_breaker' && head !== 'head_bell') return;", stampIdx);
-  assert.ok(stampIdx >= 0 && headGateIdx > stampIdx, 'the stamp lands before the line-head gate');
+test('Batch 7: the live Line release stamps canonical throw attribution on the body', () => {
+  // Drive the real system: latch the pebble with a Line press, then a second press is the
+  // deliberate cut. The release handler is the live tether:releaseRated consumer; the stamp
+  // must land on the released body (thrownByPlayerUntil + lastThrowerId + carry).
+  const DT = 1 / 60;
+  function pebble(id, x, z) {
+    return { id, type: 'asteroid', team: null, alive: true, pos: { x, z }, vel: { x: 0, z: 0 },
+      radius: 12, mass: 12, collides: true, data: {} };
+  }
+  function ship() {
+    return { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+      radius: 8, mass: 16, maxSpeed: 218, flags: {}, data: {} };
+  }
+  function harness(contacts) {
+    const player = ship();
+    const entityList = [player, ...contacts];
+    const entities = new Map(entityList.map((e) => [e.id, e]));
+    const state = {
+      mode: 'flight', simTime: 1, tick: 60, playerId: player.id,
+      player: { heat: 0, targetId: null,
+        tether: { active: false, targetId: null, strain: 0, load: 0, attachmentId: null, restLength: 0, phase: 'slack' } },
+      entities, entityList,
+      spatialHash: {
+        diagnostics: { activeBuckets: 1 },
+        queryRadius(x, z, radius, out) {
+          for (const e of entityList) {
+            if (!e || e.alive === false) continue;
+            if (Math.hypot(e.pos.x - x, e.pos.z - z) <= radius + (e.radius || 0)) out.push(e);
+          }
+        },
+      },
+      input: { aimWorld: { x: 80, z: 5 }, aimIntentActive: true, aimAngle: 0,
+        actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
+      run: { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 },
+      combat: null,
+    };
+    ensureCombatState(state);
+    const bus = createBus();
+    const events = { latched: [], rated: [] };
+    bus.on('tether:latched', (e) => events.latched.push(e));
+    bus.on('tether:releaseRated', (e) => events.rated.push(e));
+    const catalog = createCombatCatalog();
+    const helpers = {
+      combatPhysics: {
+        createAttachment: (i) => ({ id: i.attachmentId, attachmentId: i.attachmentId, ownerId: i.ownerId, targetId: i.targetId }),
+        cutAttachment: () => true, setAttachmentReel: () => true, getAttachmentTelemetry: () => null,
+      },
+    };
+    const attachments = createAttachmentService({ state, catalog, helpers, bus });
+    const kernel = { attachments, catalog: { attachments: catalog.attachments } };
+    const registry = { get: (n) => (n === 'actions' || n === 'combat' ? { kernel } : null) };
+    const system = Object.assign({}, tetherGameplay);
+    system.init({ state, bus, helpers, registry });
+    return { state, bus, events, system };
+  }
+  const settle = (h, ticks = 6) => {
+    for (let i = 0; i < ticks; i++) {
+      h.state.tick += 1; h.state.simTime += DT;
+      h.system.update(DT, h.state);
+    }
+  };
+  const press = (h) => {
+    h.state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
+    h.state.tick += 1; h.state.simTime += DT;
+    h.system.update(DT, h.state);
+    h.state.input.actions = { tetherFire: false, tetherCut: false, reelDelta: 0 };
+  };
+
+  const h = harness([pebble(12, 80, 5)]);
+  settle(h);
+  press(h);
+  assert.equal(h.events.latched[0]?.targetId, 12, 'the Line takes the pebble');
+  const rock = h.state.entities.get(12);
+  press(h);
+  assert.equal(h.events.rated.length, 1, 'the second press is a deliberate release');
+  assert.equal(h.events.rated[0].deliberate, true);
+  assert.equal(h.events.rated[0].targetId, 12);
+  assert.ok(rock.data.thrownByPlayerUntil > h.state.simTime, 'thrownByPlayerUntil stamped on the body');
+  assert.equal(rock.data.lastThrowerId, 1, 'lastThrowerId stamped on the body');
+  assert.ok(Number.isFinite(rock.carry?.expiresTick), 'the throw carry snapshot rides the same body');
 });
 
 test('plantsRuntime still loads with the batch registered', () => {

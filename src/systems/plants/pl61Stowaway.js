@@ -277,7 +277,7 @@ export const pl61Stowaway = {
     const aId = p.aId != null ? p.aId : p.entityId;
     const bId = p.bId != null ? p.bId : p.otherId;
     if (aId == null || bId == null) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed ?? p.closingSpeed ?? p.speed) || 0;
     if (closing < PL61_TUNING.dislodgeMinClosingWuS) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     for (const containerId of [aId, bId]) {

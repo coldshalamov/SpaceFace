@@ -54,6 +54,9 @@ export const pl70HadEnough = {
     this.helpers = ctx.helpers || {};
     this._unsubs = [];
     this._returnedForWave = new Set();
+    if (!this.bus || typeof this.bus.on !== 'function') return;
+    const offRunStarted = this.bus.on('run:started', () => this._returnedForWave.clear());
+    if (typeof offRunStarted === 'function') this._unsubs.push(offRunStarted);
   },
 
   update(dt, state) {

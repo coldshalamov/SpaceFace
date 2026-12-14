@@ -38,19 +38,24 @@ export const pl64TheHeckler = {
     this._unsubs = [];
     this._droneId = null;
     this._wave = -1;
+    this._knockedOutWave = null; // the wave it was silenced on: stays off the rail for that round
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
       const off = this.bus.on(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
     };
     on('physics:impact', (p) => this._onImpact(p));
-    on('run:ended', () => { this._droneId = null; });
+    on('run:ended', () => { this._droneId = null; this._knockedOutWave = null; });
+    on('run:started', () => { this._knockedOutWave = null; });
   },
 
   update(dt, state) {
     if (!state || !state.run || state.run.kind !== 'survival') return;
     if (state.run.phase === 'ended' || state.run.phase === 'victory') return;
     const wave = Number(state.run.wave) || 0;
+    // Silence lasts the round: no respawn, taped or otherwise, until the wave changes. The
+    // taped-up return belongs to the next round.
+    if (this._knockedOutWave !== null && wave === this._knockedOutWave) return;
     const droneGone = this._droneId == null
       || !state.entities || !state.entities.get(this._droneId)
       || state.entities.get(this._droneId).alive === false;
@@ -114,6 +119,7 @@ export const pl64TheHeckler = {
     this.bus.emit('vfx:burst', { kind: 'drone_pop', pos: drone && drone.pos ? { x: drone.pos.x, z: drone.pos.z } : null });
     this.bus.emit('audio:sfx', { id: 'heckler_pop' });
     this._droneId = null;
+    this._knockedOutWave = Number(s.run?.wave) || 0;
   },
 
   destroy() {
@@ -122,5 +128,6 @@ export const pl64TheHeckler = {
     this.state = null;
     this.bus = null;
     this._droneId = null;
+    this._knockedOutWave = null;
   },
 };
