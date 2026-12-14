@@ -254,6 +254,30 @@ test('retained production owners discard the previous campaign before the openin
       assert.equal(owner._ringAt.size, 0);
       assert.equal(owner._bellSpoke.size, 0);
     }],
+    ['archiveRedaction', owner => {
+      state.playerId = runtime.spawn({ type: 'ship', team: 0, isPlayer: true }).id;
+      runtime.spawn({ type: 'ship', team: 1, factionId: 'faction_archive', data: { censorFrigate: true } });
+      state.story.quillLedger = { schema: 1, folios: [
+        { id: 'folio_1', kind: 'manifest', grade: 2, impression: 1, status: 'held', copiedAt: 0 },
+      ] };
+      owner.update(1 / 60, state);
+      assert.ok(state.archive.desk.nextBuyAt > state.simTime);
+      assert.ok(state.archive.errands.nextPostAt > state.simTime);
+      assert.ok(owner._pulseAt.size && owner._pulseBody.size && owner._deskHinted);
+      state.archive.expungedUntil = state.simTime + 30;
+      owner._tickMarks(state);
+      assert.ok(owner._expungedWas);
+    }, owner => {
+      assert.equal(state.archive.desk.nextBuyAt, 0);
+      assert.equal(state.archive.errands.nextPostAt, -1);
+      assert.deepEqual(state.archive.errands.open, []);
+      assert.deepEqual(state.archive.copiedLogs, []);
+      assert.deepEqual(state.archive.marks, []);
+      assert.equal(owner._pulseAt.size, 0);
+      assert.equal(owner._pulseBody.size, 0);
+      assert.equal(owner._deskHinted, false);
+      assert.equal(owner._expungedWas, false);
+    }],
   ];
 
   for (const [id, prepare] of cases) {

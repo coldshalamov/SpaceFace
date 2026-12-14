@@ -625,6 +625,15 @@ export const archiveRedaction = {
     ensureArchiveState(this.state);
   },
 
+  newGame() {
+    this.state.archive = null;
+    ensureArchiveState(this.state);
+    this._pulseAt.clear();
+    this._pulseBody.clear();
+    this._deskHinted = false;
+    this._expungedWas = false;
+  },
+
   destroy() {
     for (const off of this._subs || []) { try { off && off(); } catch (_) { /* listener hygiene */ } }
     this._subs = [];
