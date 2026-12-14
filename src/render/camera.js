@@ -33,6 +33,7 @@ import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
   createCameraFramingState,
+  hudSafeLeadScale,
   noteThrowImpact,
   noteThrowRelease,
   resetCameraFramingState,
@@ -467,6 +468,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // Settings UI (CX-058) can bind straight to it without modifying UI files yet.
   c.options = normalizeCameraFramingOptions(c.options || c.framingOptions);
   const tiltRad = (c.tilt || 60) * Math.PI / 180;
+  let cssHeight = viewport.innerHeight;
   const offset = new THREE.Vector3();
   const computeOffset = (D) => {
     const distance = finiteOr(D, DEFAULT_ZOOM);
@@ -1252,8 +1254,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         } else {
           fx = framingOut.focusX;
           fz = framingOut.focusZ;
-          // The player's hull must never enter the instrument panel or minimap boxes because of
-          // the camera's own offset (CX-019 proof 3). This is the shipped safe-rect owner, restored.
+          // Keep the calibrated chase travel limits. Actual HUD clearance depends on the
+          // final distance and the presented hull, so it is applied after zoom below.
           // A live Line owns the frame (both ends must stay in view), so its swing is exempt: the
           // Line framing test is the stronger containment there. A flyby pair fit is exempt the
           // same way (fh2-feel-frame-06): it is solved at the framing's own clamped focus, and
@@ -1384,6 +1386,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         cam.near = _dynamicNear;
         cam.updateProjectionMatrix();
       }
+      const hullRadius = p && Number.isFinite(p.radius) ? Math.max(0, p.radius) : 0;
       if (p && p.pos && !directorOwnsComposition) {
         // CX-019: final central-70% player containment clamp at the actual applied zoom. It must
         // run under a live containment floor too: the solver clamps at its own zoom spring before
@@ -1430,6 +1433,20 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
             c.focus.z = cappedFocus.z;
           }
         }
+        // Fit the complete chase lead, including overspeed and the follow spring's
+        // turn lag. As above, leave authored Line and flyby compositions alone.
+        if (!_framing.output.lineActive || _framing.output.lockFit) {
+          const dx = c.focus.x - _playerLocalScratch.x;
+          const dz = c.focus.z - _playerLocalScratch.z;
+          // Lead is authored at baseZoom. Don't spend an automatic zoom-out on
+          // extra lead (that can reverse a settling offset), but honour any closer view.
+          const leadZoom = Math.min(baseZoom, _dynamicZoom);
+          const scale = hudSafeLeadScale(dx, dz, hullRadius, leadZoom, cam.fov, cam.aspect, tiltRad, cssHeight);
+          if (scale < 1) {
+            c.focus.x = _playerLocalScratch.x + dx * scale;
+            c.focus.z = _playerLocalScratch.z + dz * scale;
+          }
+        }
       }
       if (!directorOwnsComposition) {
         _directorFrame = cameraDirector.syncFollow(c.focus.x, c.focus.z, _dynamicZoom);
@@ -1460,7 +1477,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _overheadPose.lookX = c.focus.x + panX;
       _overheadPose.lookZ = c.focus.z + panZ;
       racingRigOf(state && state.settings, _racingRig);
-      const hullRadius = p && Number.isFinite(p.radius) ? Math.max(0, p.radius) : 0;
       _racingRig.distance = Math.max(_racingRig.distance, hullRadius * 2.2);
       _racingRig.height = Math.max(_racingRig.height, hullRadius * 0.8);
       _racingMotion.vx = p && p.vel ? p.vel.x : NaN;
@@ -1515,7 +1531,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       stampDisplayedPose(stern ? 'racing' : 'overhead', _racingBlend.mix);
     },
     onResize() {
-      cam.aspect = viewport.innerWidth / viewport.innerHeight;
+      cssHeight = viewport.innerHeight;
+      cam.aspect = viewport.innerWidth / cssHeight;
       cam.updateProjectionMatrix();
     },
   };

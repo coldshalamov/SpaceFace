@@ -14,7 +14,7 @@ import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { presentedXZ } from './frameView.js';
 import { selectionSigilDrawn } from './selectionSigil.js';
-import { getFrameInsets } from '../core/frameInsets.js';
+import { frameInsetNdcRect, getFrameInsets } from '../core/frameInsets.js';
 // Group-fit solver (fh2-feel-frame-07): the pure pack-fit math is exported from
 // tabletopPolicy (the Three-free policy module the sim-lane projector shares) because a
 // static tabletopPolicy -> cameraFraming edge reorders module init and breaks contactHail
@@ -358,6 +358,47 @@ export function requiredLineSwingZoom(
   dst.zoom = hi;
   dst.fitsAtBase = false;
   return dst;
+}
+
+const HUD_CLEARANCE_PX = 24;
+const hudRect = {};
+
+// A padded screen edge is a plane through the eye. Keep the hull sphere on
+// its inside: lateral + r * |plane normal| <= slope * depth. Scaling the
+// focus offset changes both lateral and depth linearly, even on a turn.
+function edgeLeadScale(lateral, approach, slope, zoom, radius, turnRoom) {
+  const travel = Math.max(turnRoom, lateral + slope * approach);
+  return Math.max(0, slope * zoom - radius * Math.sqrt(1 + slope * slope)) / travel;
+}
+
+/** Shorten the already sprung chase offset along its own ray. */
+export function hudSafeLeadScale(dx, dz, radius, zoom, fov, aspect, tiltRad, cssHeight) {
+  if (!(cssHeight > 0) || (!dx && !dz)) return 1;
+  const rect = frameInsetNdcRect(hudRect);
+  const halfY = Math.tan(fov * Math.PI / 360);
+  const halfX = halfY * aspect;
+  const pixel = 2 * halfY / cssHeight;
+  const pad = HUD_CLEARANCE_PX * pixel;
+  // Chase mirrors world X. Forward (+Z) lead brings the ship closer and lower.
+  const approach = dz * Math.cos(tiltRad);
+  const down = dz * Math.sin(tiltRad);
+  // At close zoom the centred hull can fill a whole edge. Reserve a little
+  // room to turn even parallel to it, so the lead fades to zero from both
+  // directions instead of disappearing the instant the heading crosses it.
+  const length = Math.hypot(dx, down);
+  const turnRoom = length * 0.1;
+  const limit = Math.min(
+    edgeLeadScale(-dx, approach, -rect.left * halfX - pad, zoom, radius, turnRoom),
+    edgeLeadScale(dx, approach, rect.right * halfX - pad, zoom, radius, turnRoom),
+    edgeLeadScale(-down, approach, rect.top * halfY - pad, zoom, radius, turnRoom),
+    edgeLeadScale(down, approach, -rect.bottom * halfY - pad, zoom, radius, turnRoom),
+  );
+  // Round the corner of min(1, limit) over a few CSS pixels. The existing
+  // springs ease in and out without a second lag that could overshoot the HUD.
+  const ease = Math.min(0.1, 6 * pixel * zoom / length);
+  if (limit >= 1 + ease) return 1;
+  if (limit <= 1 - ease) return limit;
+  return 1 - (1 + ease - limit) ** 2 / (4 * ease);
 }
 
 /**
