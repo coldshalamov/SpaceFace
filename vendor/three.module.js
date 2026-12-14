@@ -18320,12 +18320,12 @@ class WebGLRenderer {
 			if ( program === null ) {
 
 				_sfUnreadyDrawSerial ++;
-				currentRenderList?.refused.add( object );
+				currentRenderList?.refused?.add( object );
 				return false;
 
 			}
 
-			if ( currentRenderList?.refused.size ) currentRenderList.refused.delete( object );
+			if ( currentRenderList?.refused?.size ) currentRenderList.refused.delete( object );
 			state.setMaterial( material, frontFaceCW );
 
 			// Texture uploads during program setup can call an onUpdate hook.
@@ -19148,6 +19148,7 @@ class WebGLRenderer {
 					// Persistent shell: the captured arrays are consumed before the next
 					// capture on this renderer, so reusing them drops ~6 allocs/frame (W140-F2).
 					const shell = _sfCapturedShell;
+					shell.refused = currentRenderList.refused;
 					_sfCapturedInstances.length = 0;
 					const instances = capturePublication ? _sfCapturedInstances : null;
 					copyCaptureRows( currentRenderList.opaque, shell.opaque, instances );

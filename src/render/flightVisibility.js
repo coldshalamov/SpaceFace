@@ -134,7 +134,8 @@ export function createFlightVisibility(owner, counts) {
   }
   function stillInside(id, row) {
     const e = row.entity;
-    if (!e?.pos || e.alive === false || e._noMesh || e.mesh?.userData?.presentationConcealed) return false;
+    if (!e?.pos || e.id !== id || e.occupantGeneration !== row.life || e.alive === false
+        || e._noMesh || e.mesh?.userData?.presentationConcealed) return false;
     const origin = owner._frameMembrane?.origin;
     position.set(e.pos.x - (origin?.x || 0), 0, e.pos.z - (origin?.z || 0));
     return project(position, e.radius || 1) === 1;
