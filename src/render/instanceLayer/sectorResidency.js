@@ -1,7 +1,7 @@
 // Adventure uses the same sector manifest as jump-charge prefetch. A decoded
 // package alone does not own a GPU picture. Lease its actual buffers and bind
 // its materials against the flight target before releasing the transition.
-import { Group } from 'three';
+import { Group, InstancedMesh } from 'three';
 import { createAuthoredAssetLease, authoredPartCacheKey } from '../assetLoader.js';
 import { collectSectorCastSpecs, resolveSectorCastItemLoadSpec } from '../sectorArchetypeBank.js';
 import {
@@ -52,7 +52,18 @@ export function adventureSectorRequests(state, sectorId) {
 
 async function admit(owner, subjects, isActive, pace) {
   const { renderer, scene, cam } = owner;
-  const result = await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, subjects, {
+  // The second copy of a packaged part promotes both owners to an instance
+  // pool. Bind that vertex layout against the actual material now. These
+  // zero-capacity exemplars are compile inputs only, never extra GPU stores.
+  const layouts = subjects.slice();
+  const seen = new Set();
+  for (const subject of subjects) subject.traverse(draw => {
+    if (!draw.isMesh || draw.isInstancedMesh || draw.isSkinnedMesh || !draw.material
+        || draw.material.transparent || seen.has(draw.material)) return;
+    seen.add(draw.material);
+    layouts.push(new InstancedMesh(draw.geometry, draw.material, 0));
+  });
+  const result = await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts, {
     isActive, yieldToMain: pace,
     upload: () => prepareStartupGpuResidency(renderer, subjects, {
       isActive, yieldToMain: pace, includeGeometry: true, includeEmpty: true, adoptCurrentTextureUploads: true,

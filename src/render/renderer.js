@@ -14006,7 +14006,17 @@ export const render = {
                   && typeof combatSpawnableExemplarSpecs === 'function'
                   && typeof this._drainRosterPrewarmCohort === 'function') {
                 const spawnSpecs = combatSpawnableExemplarSpecs('opening-spawn-warm:')
-                  .filter((spec) => spec && spec.data && spec.data.laneVariant != null);
+                  .filter(spec => spec?.data && (spec.data.laneVariant != null
+                    || (state.run?.kind === 'adventure' && !spec.data.broodRemain)));
+                if (state.run?.kind === 'adventure') {
+                  // Force the same paired promotion and fit-specific shader hooks
+                  // that the first two roster members will use in flight.
+                  for (const spec of openingWarmShipSpecsForState(state)) {
+                    if (spec.type === 'ship' && typeof spec.id === 'string' && spec.id.startsWith('opening-warm:')) {
+                      spawnSpecs.push(spec);
+                    }
+                  }
+                }
                 openingWarm.push(this._drainRosterPrewarmCohort(spawnSpecs, [],
                   (subject) => (openingWarmActive()
                       && state.render && typeof state.render.compileObjectPipelines === 'function'
