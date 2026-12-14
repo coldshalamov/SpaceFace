@@ -855,7 +855,7 @@ export const footprintScreen = {
     // render stale.
     const verbPlayer = state.player || {};
     const verbFaction = chain ? findChainStandingFaction(chain) : null;
-    const verbBribe = verbFaction ? bribeCost(verbFaction) : 0;
+    const verbBribe = verbFaction ? bribeCost(verbFaction, state) : 0;
     parts.push('cr=' + Math.max(0, Math.round(asNumber(verbPlayer.credits, 0)))
       + ':' + (Number.isFinite(verbBribe) ? Math.round(verbBribe) : 'inf'));
     const aggro = state.factions && typeof state.factions === 'object'
@@ -1259,7 +1259,7 @@ export const footprintScreen = {
     const credits = Math.max(0, asNumber(player.credits, 0));
     const incident = chain ? findChainIncident(chain) : null;
     const factionId = chain ? findChainStandingFaction(chain) : null;
-    const bribe = factionId ? bribeCost(factionId) : 0;
+    const bribe = factionId ? bribeCost(factionId, state) : 0;
 
     const payBounty = bounty <= 0
       ? { enabled: false, reason: 'No bounty stands against you.' }

@@ -1435,8 +1435,8 @@ export function ninerBastionReadout(state, sectorId) {
 }
 
 /** Bribe cost to clear minor hostility to the -29 floor; Infinity if too hated to bribe (spec). */
-export function bribeCost(factionId) {
-  const rec = _state && _state.factions ? _state.factions[factionId] : null;
+export function bribeCost(factionId, state = _state) {
+  const rec = state && state.factions ? state.factions[factionId] : null;
   if (!rec) return 0;
   if (rec.rep > -30) return 0;            // not hostile → n/a
   if (rec.rep <= -400) return Infinity;   // Hated tier or worse → unbribeable
