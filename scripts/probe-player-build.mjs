@@ -71,7 +71,7 @@ if (values.help) {
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
   console.log('  Add --baseline-source=.devshots/<overlay>.json.gz --title-dwell-ms=6000 --setup-dwell-ms=4000 to measure cold Launch to submitted thrust.');
   console.log('  --route-only --swarm-again-only [--again-cycles=10] measures public retirement and Again in one session.');
-  console.log('  On a player bundle (no source) each cycle retires from the pause, presses Again and checks the HUD speed rises under W.');
+  console.log('  On a player bundle (no source) each cycle retires from the pause, presses Again and checks the HUD speed reaches 20 within 3 s of W.');
   console.log('  Add --again-pad-trace to record the exact opening seal and packaged shop-pad admission phases.');
   console.log('  --route-only --swarm-menu-cycles=3 retires each run, goes to the Menu, opens the Swarm door and launches round 1 again.');
   console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
@@ -97,6 +97,12 @@ const againPadTrace = values['again-pad-trace'] === true;
 if (againPadTrace && !swarmAgainOnly) throw new Error('--again-pad-trace requires --swarm-again-only');
 const againCycles = Number(values['again-cycles'] ?? 1);
 const againFlySeconds = Math.max(0, Number(values['again-fly-s'] ?? 0) || 0);
+// The player-bundle thrust line: a ship under real thrust gains ~25 speed per 250 ms sample, so the
+// HUD must read at least 20 within 3 s of W. A 1 or a 9 near a long deadline is a bump, not flight.
+const THRUST_PASS_SPEED = 20;
+const THRUST_PASS_MS = 3000;
+// A miss keeps W down (re-pressed at the line, as a keyboard's auto-repeat would) to time the late start.
+const THRUST_WATCH_MS = 10000;
 const menuCycles = values['swarm-menu-cycles'] === undefined ? 0 : Number(values['swarm-menu-cycles']);
 const swarmArena = values['swarm-arena'];
 if (swarmArena !== undefined && !['lagrange_crucible', 'cryo_drift'].includes(swarmArena)) {
@@ -298,6 +304,8 @@ const liveFootageAblation = flightCadence ? {
   status: noLiveFootage ? 'pending' : 'not-requested',
   checks: [],
 } : undefined;
+// One row per player-bundle thrust check: the sampled speed and control witness while W was held.
+const controlTraces = [];
 const consoleErrors = [];
 // The game's own startup and render warnings ([SpaceFace]/[boot]/[startup]/[render]) carry the loading verdict a
 // player bundle cannot expose any other way (no debug hook): a stalled launch names its blocker here.
@@ -368,12 +376,60 @@ function readFlightState() {
     if (entity !== player && entity.alive
       && (entity.type === 'ship' || entity.type === 'asteroid' || entity.type === 'station')) bodies++;
   }
-  return { speed, nose, time: state?.simTime ?? null, wallAtMs: performance.now(), bodies,
+  // What a player-bundle page shows about who holds the controls: a time-stop dim, the presented mode,
+  // a modal body, the focused element, window focus and presented frames (armControlWitness).
+  const body = document.body;
+  const active = document.activeElement;
+  const control = {
+    timestop: hudRoot?.getAttribute('data-sf-timestop') ?? null,
+    // A held lock's screen point moves with the world: it shows a live sim while the speed reads 0.
+    target: hudRoot?.getAttribute('data-target-xy') || null,
+    gameMode: body?.dataset?.gameMode ?? null,
+    modal: !!(body?.classList.contains('ui-modal-open') || body?.classList.contains('ui-live-screen')),
+    active: active && active !== body ? `${active.tagName}${active.id ? '#' + active.id : ''}` : null,
+    focus: document.hasFocus(), visibility: document.visibilityState,
+    worldHold: !!document.getElementById('sf-world-hold'),
+    frames: window.__sfProbeControl?.frames ?? null,
+  };
+  return { speed, nose, control, time: state?.simTime ?? null, wallAtMs: performance.now(), bodies,
     neighbours: neighbours.sort((a, b) => a.gap - b.gap).slice(0, 6),
     incident: state?.player?.heatLastIncident ?? null,
     arenaId: state?.run?.arenaId ?? null, round: state?.run?.wave ?? null,
     player: player?.alive && player.hullMax > 0 && Number.isFinite(player.pos?.x) && Number.isFinite(player.pos?.z)
       ? { x: player.pos.x, z: player.pos.z, speed: Math.hypot(player.vel?.x ?? 0, player.vel?.z ?? 0) } : null };
+}
+
+// Serialized into the page before W goes down: a log of what the page itself saw while W was held
+// (window focus, visibility, focus moves, keys and their targets, main-thread long tasks) plus a
+// presented-frame count, so a ship that does not answer W names its cause, not only its speed.
+function armControlWitness() {
+  const witness = window.__sfProbeControl ??= (() => {
+    const own = { log: [], frames: 0, t0: performance.now() };
+    const name = (el) => (el && el !== document.body ? `${el.tagName}${el.id ? '#' + el.id : ''}` : 'body');
+    const note = (kind, extra) => {
+      if (own.log.length < 300) own.log.push({ t: Math.round(performance.now() - own.t0), kind, ...extra });
+    };
+    addEventListener('blur', () => note('blur'));
+    addEventListener('focus', () => note('focus'));
+    document.addEventListener('visibilitychange', () => note('visibility', { state: document.visibilityState }));
+    document.addEventListener('focusin', e => note('focusin', { target: name(e.target) }), true);
+    addEventListener('keydown', e => note('keydown', { code: e.code, repeat: e.repeat, target: name(e.target) }), true);
+    addEventListener('keyup', e => note('keyup', { code: e.code, target: name(e.target) }), true);
+    try {
+      new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+          note('longtask', { at: Math.round(entry.startTime - own.t0), ms: Math.round(entry.duration) });
+        }
+      }).observe({ type: 'longtask' });
+    } catch { /* the frame count still shows a stalled main thread */ }
+    const tick = () => { own.frames++; requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    return own;
+  })();
+  witness.log.length = 0;
+  witness.frames = 0;
+  witness.t0 = performance.now();
+  return witness.t0;
 }
 
 async function selectSwarmArena() {
@@ -602,6 +658,52 @@ async function captureCadence(door, wait, frameLedgerEvidence = null) {
   }
 }
 
+// Player bundle, W already down: read the HUD's speed every 250 ms. The check passes on the first
+// reading of THRUST_PASS_SPEED within THRUST_PASS_MS. A miss presses W again at the line (Playwright
+// sends no auto-repeat; this arrives as the repeat a held key sends) and keeps watching to time the
+// start, so the trace separates a lost key (the repeat starts the ship) from a held world (it does not).
+async function watchThrust(door, before, pressedAtMs) {
+  const nodePressedAt = performance.now();
+  const atMs = (sample) => Math.round(Number.isFinite(pressedAtMs) && Number.isFinite(sample.wallAtMs)
+    ? sample.wallAtMs - pressedAtMs : performance.now() - nodePressedAt);
+  const series = [];
+  let after = before;
+  let passedAtMs = null;
+  let repressedAtMs = null;
+  let lastAtMs = 0;
+  for (const stopAt = nodePressedAt + T(THRUST_WATCH_MS); ;) {
+    await page.waitForTimeout(250);
+    after = await page.evaluate(readFlightState);
+    lastAtMs = atMs(after);
+    series.push({ t: lastAtMs, speed: after.speed, ...after.control });
+    if (after.speed >= THRUST_PASS_SPEED && after.speed > before.speed) { passedAtMs = lastAtMs; break; }
+    if (performance.now() >= stopAt) break;
+    if (repressedAtMs === null && lastAtMs >= THRUST_PASS_MS) {
+      await page.keyboard.down('KeyW');
+      repressedAtMs = lastAtMs;
+    }
+  }
+  const witness = await page.evaluate(() => {
+    const own = window.__sfProbeControl;
+    return own ? { frames: own.frames, log: own.log.slice() } : null;
+  }).catch(() => null);
+  const row = { door, beforeSpeed: before.speed, passedAtMs, repressedAtMs, lastAtMs, series, witness };
+  controlTraces.push(row);
+  return { ...row, after };
+}
+
+function describeThrustTrace(thrust) {
+  const samples = thrust.series.map(s => `${s.t}:${s.speed}${s.timestop === '1' ? ' timestop' : ''}`
+    + `${s.gameMode && s.gameMode !== 'flight' ? ` mode=${s.gameMode}` : ''}${s.modal ? ' modal' : ''}`
+    + `${s.active ? ` focus=${s.active}` : ''}${s.focus ? '' : ' unfocused'}${s.visibility === 'visible' ? '' : ` ${s.visibility}`}`
+    + `${s.worldHold ? ' world-hold' : ''}${s.target ? ` lock@${s.target}` : ''} f${s.frames ?? '?'}`).join(' | ');
+  const events = (thrust.witness?.log ?? []).filter(e => e.kind !== 'longtask' || e.ms >= 200)
+    .map(e => `${e.t}:${e.kind}${e.code ? ` ${e.code}${e.repeat ? ' repeat' : ''}` : ''}${e.target ? ` ${e.target}` : ''}`
+      + `${e.ms ? ` ${e.ms}ms` : ''}${e.state ? ` ${e.state}` : ''}`).join(' | ');
+  return `${samples}${thrust.repressedAtMs !== null ? ` || W re-pressed at ${thrust.repressedAtMs} ms` : ''}`
+    + ` || page: ${events || 'no events'}`;
+}
+
 async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   await observeFlightOpening(door, beforeLaunch);
   if (matureSwarmCadence) await engageSwarm();
@@ -672,20 +774,19 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   });
   const first = await flightPicture(beforeFrame);
   await page.mouse.move(routeOnly ? (viewport.width / 2 + 8) : 520, routeOnly ? (viewport.height / 2 + 2) : 290);
+  if (!sourceRoot) await page.evaluate(armControlWitness).catch(() => null);
   await page.keyboard.down('KeyW');
   const pressedAtMs = await page.evaluate(() => performance.now()).catch(() => null);
   let after;
   let second;
+  let thrust = null;
   try {
-    await page.waitForTimeout(T(1600));
-    after = await page.evaluate(readFlightState);
-    // A player bundle reads the HUD's 10 Hz speed. On a loaded host the sim worker can sit silent for
-    // a second or two, so one sample at 1.6 s judged a flying ship dead: keep W held and read again
-    // until the speed rises, within a bound. A HUD or ship that never moves still fails.
-    for (const giveUpAt = performance.now() + T(8000); !sourceRoot && !(after.speed > before.speed)
-      && performance.now() < giveUpAt;) {
-      await page.waitForTimeout(250);
+    if (sourceRoot) {
+      await page.waitForTimeout(T(1600));
       after = await page.evaluate(readFlightState);
+    } else {
+      thrust = await watchThrust(door, before, pressedAtMs);
+      after = thrust.after;
     }
     if (door === 'ADVENTURE' && openingEvidence[door]) {
       openingEvidence[door].firstBurn = { simTime: after.time, player: after.player, neighbours: after.neighbours };
@@ -711,9 +812,11 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
     record(`${door}_THRUST`, move !== null && move > 1 && after.player.speed > before.player.speed + 0.5,
       `moved ${move?.toFixed(2) ?? 'unknown'}, speed ${before.player?.speed.toFixed(1)} → ${after.player?.speed.toFixed(1)}`);
   } else {
-    record(`${door}_THRUST`, Number.isFinite(before.speed) && Number.isFinite(after.speed) && after.speed > before.speed,
-      `HUD speed ${before.speed} → ${after.speed} ${Number.isFinite(pressedAtMs)
-        ? `${Math.round(after.wallAtMs - pressedAtMs)} ms into W` : ''}, nose ${before.nose} → ${after.nose}`);
+    const pass = Number.isFinite(before.speed) && thrust.passedAtMs !== null && thrust.passedAtMs <= THRUST_PASS_MS;
+    record(`${door}_THRUST`, pass, `HUD speed ${before.speed} → ${after.speed} ${thrust.passedAtMs !== null
+      ? `${thrust.passedAtMs} ms into W` : `still under ${THRUST_PASS_SPEED} after ${thrust.lastAtMs} ms of W`}`
+      + ` (line: ${THRUST_PASS_SPEED} within ${THRUST_PASS_MS} ms), nose ${before.nose} → ${after.nose}`);
+    if (!pass) trace(`${door}_THRUST trace: ${describeThrustTrace(thrust)}`);
   }
   // A kill can deal a hand between the screenshot and Escape. Wait on both
   // visible outcomes so the probe still exercises an actual pause after taking it.
@@ -1093,7 +1196,7 @@ async function recoverAgainRoute() {
 }
 
 // A player bundle has no debug hook, so Again is checked the way a player meets it: fly, pause,
-// retire to the Run over plate, press Again, and the next run must fly (HUD speed rises under W).
+// retire to the Run over plate, press Again, and the next run must fly (HUD speed reaches 20 within 3 s of W).
 async function runPlayerAgainCycles(beforeLaunch) {
   await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeLaunch);
   for (let cycle = 1; cycle <= againCycles; cycle++) {
@@ -1609,7 +1712,7 @@ function writeReport(ok) {
       swarmLaunchEvidence: swarmLaunchEvidence ?? { status: 'unavailable', reason: 'Cold launch was not reached' } } : {}),
     swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
     ...(inputLatencyRate === null ? {} : { inputLatencyEvidence: inputLatencyEvidence ?? null }),
-    doorTimes,
+    doorTimes, controlTraces,
     scope: adventureOnly ? 'adventure' : inputLatencyRate !== null ? 'swarm-input-latency' : swarmAgainOnly ? 'swarm-again' : menuCycles ? 'swarm-menu' : swarmLaunchOnly ? 'swarm-launch' : swarmArena ? 'swarm-arena' : ablation ? 'flight-cadence-ablation'
       : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
     consoleErrors, consoleWarnings, pageErrors, failedRequests, httpErrors, serverLog,
