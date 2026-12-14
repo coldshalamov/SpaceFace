@@ -12,6 +12,7 @@ import {
   retireDisposedRigidOpaqueBatchBeforeSceneDraw,
 } from '../src/render/rigidOpaqueBatch.js';
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
+import { setBackgroundIntake } from '../src/render/compilePresentSlice.js';
 import { warmScenePipelinesForRenderTarget } from '../src/render/pipelineReadiness.js';
 import { createShadowDepthStagingSession } from '../src/render/residencyManager.js';
 import {
@@ -810,6 +811,37 @@ function makeDefaultKestrelOwner(compile) {
     a.geometry.dispose(); b.geometry.dispose(); a.material.dispose(); b.material.dispose();
   } };
 }
+
+test('the first visible ship frame keeps direct draws and schedules one live batch build outside present', async () => {
+  const tasks = [];
+  let compiles = 0;
+  const f = makeDefaultKestrelOwner(() => { compiles++; return { pipelines: {}, gpuResidency: {} }; });
+  const { state, owner, a, b } = f;
+  try {
+    state.mode = 'flight';
+    applyFirstPlayablePaintRelease(owner);
+    releaseOpeningGraphPublication(owner);
+    setBackgroundIntake(task => { tasks.push(task); return true; });
+    owner._syncAuthoredInstanceSubmission(100);
+    owner._syncAuthoredInstanceSubmission(100);
+    await Promise.resolve();
+    assert.equal(tasks.length, 1);
+    assert.equal(compiles, 0);
+    assert.equal(a.layers.mask, 1);
+    assert.equal(b.layers.mask, 1);
+    tasks.shift()();
+    await Promise.resolve();
+    assert.equal(compiles, 1);
+    await owner._syncRigidOpaqueBatchProbe();
+    assert.equal(a.layers.mask, 0);
+    assert.equal(b.layers.mask, 0);
+    owner._syncAuthoredInstanceSubmission(100);
+    assert.equal(tasks.length, 0, 'an active batch updates in place');
+  } finally {
+    setBackgroundIntake(null);
+    f.dispose();
+  }
+});
 
 test('default batch waits for the first picture and promotes only a current prepared candidate', async () => {
   const pending = [];

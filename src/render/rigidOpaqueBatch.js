@@ -1420,10 +1420,17 @@ export function createRetainedRigidOpaqueBatchController(options = {}) {
           || ++preparationRetry.frames < RETAINED_BATCH_MEMBERSHIP_QUIET_FRAMES) {
         return refreshDiagnostics();
       }
-      preparationRetry.used = true;
     } else {
       preparationRetry = null;
     }
+    // Keep the live batch's transforms synchronous. A new plan walks every
+    // selected hull and copies vertex buffers, so split that work out of the
+    // first visible frame. Until the prepared batch commits, direct draws own it.
+    if (requestOptions.presented && options.schedulePlan && normalized.length) {
+      options.schedulePlan();
+      return refreshDiagnostics();
+    }
+    if (preparationRetry) preparationRetry.used = true;
     lastSignature = signature;
     lastRoots = normalized.slice();
     lastTopology = captureTopology(normalized);
