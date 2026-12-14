@@ -676,8 +676,11 @@ export function resolveTumbleRecoverPose(input = {}, out = {}) {
  * A first packet may arrive before its line. After the first latch the
  * committed cut wins over a lagging player mirror, including on repeat frames.
  */
-export function resolveTetherCableView(playerTether, remoteTether, committed) {
-  if (committed?.managed && committed.cut) return { tether: null, remote: false, committed: false };
+export function resolveTetherCableView(playerTether, remoteTether, committed, out = {}) {
+  if (committed?.managed && committed.cut) {
+    out.tether = null; out.remote = false; out.committed = false;
+    return out;
+  }
   const committedTether = committed && committed.managed === true && committed.tether
     ? committed.tether
     : null;
@@ -685,11 +688,10 @@ export function resolveTetherCableView(playerTether, remoteTether, committed) {
     ? committedTether.remote === true
     : !!(remoteTether && remoteTether.active
       && remoteTether.sourceId != null && remoteTether.targetId != null);
-  return {
-    tether: committedTether || (remote ? remoteTether : playerTether) || null,
-    remote,
-    committed: committedTether !== null,
-  };
+  out.tether = committedTether || (remote ? remoteTether : playerTether) || null;
+  out.remote = remote;
+  out.committed = committedTether !== null;
+  return out;
 }
 
 export function tetherEndpointIsStale({

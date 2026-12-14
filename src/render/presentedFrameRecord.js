@@ -129,6 +129,10 @@ function drawnPose(entity, slotHint, state) {
     out.x = actor.pos.x; out.z = actor.pos.z; out.rot = actor.rot || 0;
     return out;
   }
+  // A batched rock can still have a structural mesh from a previous draw.
+  // Its instance and its Line must both follow the selected display sample.
+  const sample = fencePresentedPose(entity, slotHint, state);
+  if (sample || frame?.display) return sample;
   const root = posedStructuralLineRoot(state, entity);
   if (root) {
     const origin = frame?.origin ?? readFrameOrigin(state, out);
@@ -137,7 +141,7 @@ function drawnPose(entity, slotHint, state) {
     out.rot = Number.isFinite(root.rotation?.y) ? -root.rotation.y : entity.rot || 0;
     return out;
   }
-  return fencePresentedPose(entity, slotHint, state);
+  return null;
 }
 
 function fallbackPosition(entity, alpha, out) {
@@ -184,6 +188,27 @@ export function readPresentedXZ(entity, alpha, out, slotHint = -1, state = null)
 export function readPresentedRot(entity, alpha, slotHint = -1, state = null) {
   return drawnPose(entity, slotHint, state)?.rot
     ?? fallbackHeading(entity, state?.render?.frameRecord?.transferring ? 1 : alpha);
+}
+
+// A cable needs position and heading from one sample. Only bridge a missing
+// display row for the same attachment, never a new latch or a world transfer.
+export function readPresentedLinePose(entity, alpha, state, out) {
+  const frame = state?.render?.frameRecord;
+  const pose = drawnPose(entity, -1, state);
+  if (pose) {
+    out.x = pose.x; out.z = pose.z; out.rot = pose.rot;
+    out.misses = 0;
+  } else {
+    if (frame?.display && !frame.transferring && out.misses < 3) {
+      out.misses++;
+      return out;
+    }
+    out.misses = 3;
+    const t = frame?.transferring || frame?.display ? 1 : alpha;
+    fallbackPosition(entity, t, out);
+    out.rot = fallbackHeading(entity, t);
+  }
+  return out;
 }
 
 function readPresented(rec, id, out) {

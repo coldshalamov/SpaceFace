@@ -1,4 +1,6 @@
 import { entityLocalPointToWorld } from '../combat/geometry.js';
+import { modelTruthRowForEntity } from '../data/modelTruth.js';
+import { ropeEndFromRow } from '../data/modelTruthMounts.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import {
   COMBAT_DRAW_ACQUISITION_CAPACITY, COMBAT_DRAW_ATTACHMENT as A, COMBAT_DRAW_ROW as ROW,
@@ -12,6 +14,39 @@ const HAS_LOAD = 4;
 const BOLUS = 64;
 const PHASES = [null, 'slack', 'capture', 'loaded', 'overload'];
 const finite = (value) => Number.isFinite(value) ? value : 0;
+
+// The joint and the visible fitting have different jobs. Never move the joint to
+// draw the cable. Both the table writer and the in-process presenter use this fit.
+const towMounts = new WeakMap();
+export function visualLineMount(body, local, tow) {
+  if (tow && body.type === 'ship' && !local?.x && !local?.z) {
+    // A centre-of-mass joint avoids steering the ship. Draw from its authored
+    // socket (or measured aft hardpoint), in hull space before presentation.
+    const row = modelTruthRowForEntity(body);
+    if (!row) return local;
+    let cached = towMounts.get(body);
+    if (cached?.row !== row || cached.radius !== body.radius) {
+      const mount = ropeEndFromRow(row, { radius: body.radius, data: body.data });
+      cached = { row, radius: body.radius, mount };
+      towMounts.set(body, cached);
+    }
+    return cached.mount || local;
+  }
+  if (body.type === 'asteroid' && local && Math.hypot(local.x, local.z) > body.radius) {
+    // Procedural rock bounds are already in WU at the census radius. The generic
+    // socketless hardpoint fit can apply drawScale a second time. Undo just that
+    // fit, preserving the actual bite angle and every ordinary surface latch.
+    const row = modelTruthRowForEntity(body);
+    if (row?.family === 'rock' && row.drawScale > 1 && row.gameplay?.entityRadius > 0) {
+      const scale = body.radius / row.gameplay.entityRadius;
+      const minX = row.bounds.min[0] * scale;
+      if (Math.abs(local.x - minX * row.drawScale) < 1e-4) {
+        return { x: minX, z: local.z / row.drawScale };
+      }
+    }
+  }
+  return local;
+}
 
 export function tetherVisualRadius(entity) {
   if (entity?.packetLineEndpoint) return entity.lineRadius;
@@ -53,8 +88,10 @@ export function fillCommittedLine(state, columns, rowCount) {
   if (attachment.state !== 'active' || source?.alive !== true || target?.alive !== true
     || source.id !== (remote ? tether.sourceId : state.playerId) || target.id !== tether.targetId
     || source.occupantGeneration !== attachment.ownerGeneration || target.occupantGeneration !== attachment.targetGeneration) return 0;
-  const sourceAnchor = entityLocalPointToWorld(source, attachment.sourceAnchorLocal);
-  const targetAnchor = entityLocalPointToWorld(target, attachment.targetAnchorLocal);
+  const sourceMount = visualLineMount(source, attachment.sourceAnchorLocal, !remote);
+  const targetMount = visualLineMount(target, attachment.targetAnchorLocal, false);
+  const sourceAnchor = entityLocalPointToWorld(source, sourceMount);
+  const targetAnchor = entityLocalPointToWorld(target, targetMount);
   attachments[A.ID] = id;
   attachments[A.KIND] = COMMITTED_LINE;
   attachments[A.SOURCE_ID] = source.id;
@@ -62,10 +99,10 @@ export function fillCommittedLine(state, columns, rowCount) {
   attachments[A.TARGET_ID] = target.id;
   attachments[A.TARGET_GENERATION] = attachment.targetGeneration;
   attachments[A.AX] = sourceAnchor.x;
-  attachments[A.AY] = finite(source.pos.y);
+  attachments[A.AY] = finite(source.pos.y) + finite(sourceMount?.y);
   attachments[A.AZ] = sourceAnchor.z;
   attachments[A.BX] = targetAnchor.x;
-  attachments[A.BY] = finite(target.pos.y);
+  attachments[A.BY] = finite(target.pos.y) + finite(targetMount?.y);
   attachments[A.BZ] = targetAnchor.z;
   const phase = Math.max(0, PHASES.indexOf(tether.phase));
   attachments[A.FLAGS] = (remote ? REMOTE : 0) | (tether.reeling ? REELING : 0)
@@ -85,6 +122,7 @@ export function fillCommittedLine(state, columns, rowCount) {
   attachments[A.SOURCE_LINE_RADIUS] = tetherVisualRadius(source);
   attachments[A.TARGET_X] = target.pos.x;
   attachments[A.TARGET_Z] = target.pos.z;
+  attachments[A.TARGET_ROT] = finite(target.rot);
   attachments[A.TARGET_LINE_RADIUS] = tetherVisualRadius(target);
   for (let index = 0; index < rowCount; index++) {
     const at = index * ROW.STRIDE;
@@ -181,7 +219,7 @@ export function createCommittedLineView() {
       source.radius = attachments[A.SOURCE_RADIUS];
       source.lineRadius = attachments[A.SOURCE_LINE_RADIUS];
       advanceEndpoint(target, line.targetId, line.targetGeneration, frame.epoch,
-        attachments[A.TARGET_X], attachments[A.TARGET_Z]);
+        attachments[A.TARGET_X], attachments[A.TARGET_Z], attachments[A.TARGET_ROT]);
       target.lineRadius = attachments[A.TARGET_LINE_RADIUS];
       target.data.bolus = flags & BOLUS ? bolus : null;
       lastTick = frame.tick;

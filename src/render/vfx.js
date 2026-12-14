@@ -93,12 +93,13 @@ import { createBroodPresentation } from './broodPresentation.js';
 import {
   beginPresentedAnchorFrame, endPresentedAnchorFrame, presentedAnchorRot, presentedAnchorXZ,
 } from './presentedAnchor.js';
+import { readPresentedLinePose } from './presentedFrameRecord.js';
 import { structuralActorIsSuperseded, representativeActorForId } from './representativeCombatActors.js';
 import { drawnBody } from './frameView.js';
 const _hitDrawnBody = { pos: { x: 0, z: 0 } };
 const _settleDrawnBody = { pos: { x: 0, z: 0 } };
 const _trailDrawnBody = { pos: { x: 0, z: 0 } };
-import { tetherVisualRadius } from '../runtime/combatLineFrames.js';
+import { tetherVisualRadius, visualLineMount } from '../runtime/combatLineFrames.js';
 import { ACTIVE_COMBAT_BEAM_CAPACITY } from '../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { lockCueGain, lockCueRecipe } from '../audio/combatVerbCues.js';
@@ -924,7 +925,6 @@ const TURN_PUFF_PERIOD_S = 0.25;        // at most 4 side-thruster puffs a secon
 const TURN_PUFF_YAW_FRACTION = 0.7;     // a hard turn is yaw rate above 70% of the hull's max
 const ENERGY_PLUME_NOZZLE_CLEARANCE = 1.15;
 const ENERGY_PLUME_WIDTH_CLEARANCE = 1.05;
-const TETHER_MARKER_SURFACE_EPS = 0.12;
 
 // ---- HDR energy radiance vs. the bloom setting (see _bloomRadianceScale) ----
 // Bloom strength is a compositor SPILL control. Source radiance stays at one named authored baseline
@@ -7235,6 +7235,10 @@ export const vfx = {
       lastTargetGeneration: null,
       lastAttachmentId: null,
       lastRemote: false,
+      lastEpoch: null,
+      view: {},
+      sourcePose: { misses: 3 },
+      targetPose: { misses: 3 },
       endpointScratch: {
         ax: 0, az: 0, bx: 0, bz: 0,
         dirX: 1, dirZ: 0, chord: 0, targetRadius: 4,
@@ -9569,27 +9573,29 @@ export const vfx = {
     const playerTether = this.state.player && this.state.player.tether;
     const remoteTether = this.state.player && this.state.player.remoteMassline;
     // The shared resolver distinguishes a late first packet from an explicit cut.
-    const view = resolveTetherCableView(playerTether, remoteTether, committed);
+    const view = resolveTetherCableView(playerTether, remoteTether, committed, cable.view);
     const { remote, committed: committedLine } = view;
     const tether = view.tether;
     const player = (this.helpers && this.helpers.player ? this.helpers.player() : this._ent(this.state.playerId))
       || (committedLine && !remote ? tether?.source : null);
     const source = committedLine ? committedLineEntity(this.state, tether.source)
       : remote ? this._ent(tether.sourceId) : player;
-    const active = !!(tether && tether.active && player && player.alive && source && source.alive);
+    const active = !!(tether?.active && (committedLine || player?.alive) && source?.alive);
     const target = active ? (committedLine ? committedLineEntity(this.state, tether.target)
       : exactLineEntity(this, tether.targetId, tether.targetGeneration)) : null;
-    const live = active && target && target.alive;
+    const live = !!(active && target?.alive);
     const sourceId = live ? source.id : null;
     const targetId = live ? target.id : null;
     const sourceGeneration = live ? source.occupantGeneration ?? null : null;
     const targetGeneration = live ? target.occupantGeneration ?? null : null;
     const attachmentId = live && tether.attachmentId != null ? tether.attachmentId : null;
+    const epoch = tether?.worldEpoch ?? this.state.render?.admissionRunGeneration ?? null;
     const identityChanged = live && (cable.lastSourceId !== sourceId
       || cable.lastTargetId !== targetId
       || cable.lastSourceGeneration !== sourceGeneration
       || cable.lastTargetGeneration !== targetGeneration
       || cable.lastAttachmentId !== attachmentId
+      || cable.lastEpoch !== epoch
       || cable.lastRemote !== remote);
 
     if (live && (!cable.wasActive || identityChanged)) {
@@ -9601,6 +9607,8 @@ export const vfx = {
       cable.lastTargetGeneration = targetGeneration;
       cable.lastAttachmentId = attachmentId;
       cable.lastRemote = remote;
+      cable.lastEpoch = epoch;
+      cable.sourcePose.misses = cable.targetPose.misses = 3;
     }
     cable.wasActive = live;
     cable.latchAge += dt;
@@ -9609,7 +9617,7 @@ export const vfx = {
     // because a cable that simply disappears at the instant of the most violent event in the game
     // is the single biggest missed beat in the whole massline presentation.
     cable.fade = live ? 1 : Math.max(0, cable.fade - dt * (cable.fadeRate || TETHER_RELEASE_FADE_RATE));
-    if (cable.fade <= 0 || !player) {
+    if (cable.fade <= 0 || (!live && !player)) {
       if (cable.mesh.visible) setTetherCableVisible(cable, false);
       return;
     }
@@ -9637,14 +9645,11 @@ export const vfx = {
     const bolusStyle = live && !remote && anchorEnt.data?.bolus?.role === 'uvula'
       ? bolusCableStyle(this.state) : null;
 
-    // Ordinary line: player nose -> target surface. Remote heads: source surface -> target surface;
-    // the player remains the controller but is never smuggled in as a physical third endpoint.
-    // Stations use a small collision radius so docking feels sane, but their visible body/ring is
-    // much larger. Using the collision radius made lines attach to empty space in station centers.
-    // Chord math stays galactic-global; mesh buffer writes are frame-local.
+    // Resolve each fitting once on the displayed bodies. The ribbon and hitch
+    // share those two points, including through a floating-origin jump.
     const endpoints = cable.endpointScratch;
     if (!writeTetherVisualEndpoints(sourceEnt, anchorEnt, cable.lastRemote, endpoints,
-      this._renderInterpolationAlpha(), this.state)) {
+      this._renderInterpolationAlpha(), this.state, cable)) {
       setTetherCableVisible(cable, false);
       return;
     }
@@ -9653,19 +9658,12 @@ export const vfx = {
     const bxG = endpoints.bx;
     const bzG = endpoints.bz;
     const tr = endpoints.targetRadius;
-    // The cable chord remains slightly inset for a firm latch, while the attachment markers sit
-    // just outside the target surface. This bounded offset clears coplanar skin without pulling
-    // the markers through unrelated foreground geometry.
-    const mxG = endpoints.socket ? bxG : anchorEnt.pos.x - endpoints.dirX * (tr + TETHER_MARKER_SURFACE_EPS);
-    const mzG = endpoints.socket ? bzG : anchorEnt.pos.z - endpoints.dirZ * (tr + TETHER_MARKER_SURFACE_EPS);
-    let dx = bxG - axG; let dz = bzG - azG;
     const chord = endpoints.chord;
     const aLocal = this._toLocalXZ(axG, azG, this._spawnLocalXZ);
+    const ax = aLocal.x, az = aLocal.z;
     const bLocal = this._toLocalXZ(bxG, bzG, this._entityLocalXZ);
     const bx = bLocal.x, bz = bLocal.z;
-    const mLocal = this._toLocalXZ(mxG, mzG, this._entityLocalXZ);
-    const ax = aLocal.x, az = aLocal.z;
-    const mx = mLocal.x, mz = mLocal.z;
+    const dx = bx - ax, dz = bz - az;
     const visualTime = Number.isFinite(this.state && worldNowFor(this.state))
       ? worldNowFor(this.state)
       : (this._t || 0);
@@ -9837,13 +9835,14 @@ export const vfx = {
     curve.shiverPhase = shiverPhase;
     curve.shiverPhaseFast = shiverPhaseFast;
     writeMasslineCenterline(cable.centerline, curve);
-    writeMasslineRibbonSurface(cable.core, cable.centerline, profile.coreHalfWidth, 1.5);
-    writeMasslineRibbonSurface(cable.sheath, cable.centerline, profile.sheathHalfWidth, 1.4);
+    const eye = this.state.render?.camera?.matrixWorld?.elements;
+    writeMasslineRibbonSurface(cable.core, cable.centerline, profile.coreHalfWidth, 0, eye);
+    writeMasslineRibbonSurface(cable.sheath, cable.centerline, profile.sheathHalfWidth, 0, eye);
     // Strain ladder. These used to be short wide rectangles wider than the rope itself, which read
     // as loose rungs floating alongside the cable. They are now machined rings threaded on the line
     // and spaced by ARC LENGTH, so slack visibly puts more rope between the anchors and pulling it
     // straight draws the same ten rings together.
-    writeMasslineCollarSurface(cable.collars, cable.centerline, profile, 1.55);
+    writeMasslineCollarSurface(cable.collars, cable.centerline, profile, 0);
     const isLargeAnchor = tr >= 18 || anchorEnt.type === 'station';
     const anchorScale = isLargeAnchor
       ? Math.max(4.5, Math.min(14, tr * 0.16))
@@ -9853,7 +9852,7 @@ export const vfx = {
     // marker now — no ring, so no lasso read (owner direction 2026-09-17).
     const hitchBreath = 1 + l * 0.16
       + Math.sin(motionTime * (6 + l * 9)) * (0.03 + s * 0.09) * masslineA11y.motionAmplitudeScale;
-    cable.anchorCore.position.set(mx, 1.64 + endpoints.by, mz);
+    cable.anchorCore.position.set(bx, endpoints.by, bz);
     // A small near-white point marks the bite at the hull.
     cable.anchorCore.scale.setScalar(Math.max(1.4, anchorScale * (0.44 + l * 0.16)) * hitchBreath);
     cable.anchorCore.rotation.y = -motionTime * (2.4 + l * 3.2);
@@ -9877,7 +9876,7 @@ export const vfx = {
         fray.offset * profile.sheathHalfWidth * 0.62, fray.turns,
         masslineA11y.animatePulse ? motionTime * 2.4 : 0);
       writeMasslineRibbonSurface(strand.surface, cable.strandLine,
-        profile.coreHalfWidth * 0.4, 1.62);
+        profile.coreHalfWidth * 0.4, 0, eye);
       strand.mesh.visible = true;
     }
     if (fray.count > 0) {
@@ -11913,9 +11912,9 @@ export const vfx = {
       this._syncFrameMembrane();
       if (this._wakeRegistry) this._wakeFrozenLast = true;
       const freezeDt = this._worldStep(frameDt);
+      if (this._tetherCableActive()) this._updateTetherCable(freezeDt || 0);
       if (freezeDt > 0) {
         this._t += freezeDt;
-        if (this._tetherCableActive()) this._updateTetherCable(freezeDt);
         this._npcCableFx?.update(this.state);
       }
       return;
@@ -11935,7 +11934,11 @@ export const vfx = {
     // A held world (dt 0) holds all of it; nothing here reads the wall clock or the state mirror.
     const dt = this._worldStep(frameDt);
     noteWorldLayer('vfx', dt);
-    if (!(dt > 0)) return;
+    if (!(dt > 0)) {
+      // A held clock can still present a new camera, latch or restored Line.
+      if (this._tetherCableActive()) this._updateTetherCable(0);
+      return;
+    }
     this._t += dt;
     this._materialFieldLocalizer ||= ((x,z,out)=>this._toLocalXZ(x,z,out));
     publishMaterialFields(this._scene,this.state,this._materialFieldLocalizer);
@@ -12864,6 +12867,7 @@ export const vfx = {
       this.state.player && this.state.player.tether,
       this.state.player && this.state.player.remoteMassline,
       this.state.render?.combatLine,
+      cable.view,
     );
     return !!(view.tether && view.tether.active);
   },
@@ -17884,35 +17888,47 @@ const TETHER_SOCKET = {};
 
 // The worker packet already carries each solved anchor in world space.
 // Recover its local lever once and pose it exactly as the local-path socket.
-function presentedLineSocket(state, entity, remote, source, alpha) {
+function presentedLineSocket(state, entity, remote, source, pose, cable) {
   if (!state || entity.id == null) return null;
   const committed = state.render?.combatLine;
-  const line = committed?.managed ? committed.tether : remote ? state.player?.remoteMassline : state.player?.tether;
-  if (!line?.active || line.targetId == null) return null;
-  let x, z;
-  if (committed?.managed) {
+  const packet = committed?.managed && committed.tether;
+  const line = packet || (remote ? state.player?.remoteMassline : state.player?.tether);
+  let x, y, z;
+  if (cable && !cable.wasActive) {
+    // The guarded release fade still belongs to the just-cut fittings.
+    x = pose.mountX; y = pose.mountY; z = pose.mountZ;
+  } else if (committed?.cut || !line?.active || line.targetId == null) {
+    return null;
+  } else if (packet) {
     const end = source ? line.source : line.target;
     const world = source ? line.sourceAnchor : line.targetAnchor;
     if (!world || end?.id !== entity.id || end.occupantGeneration !== entity.occupantGeneration) return null;
     const dx = world.x - end.pos.x, dz = world.z - end.pos.z;
-    const yaw = end.rot ?? entity.rot ?? 0;
+    const yaw = end.rot ?? 0;
     const c = Math.cos(yaw), s = Math.sin(yaw);
     x = c * dx + s * dz;
+    y = world.y;
     z = c * dz - s * dx;
   } else {
     const a = state.combat?.attachments?.byId?.[line.attachmentId];
-    if (!a || a.state !== 'active' || (source ? a.ownerId : a.targetId) !== entity.id) return null;
-    const generation = source ? a.ownerGeneration : a.targetGeneration;
-    if (generation != null && generation !== entity.occupantGeneration) return null;
-    const local = source ? a.sourceAnchorLocal : a.targetAnchorLocal;
-    x = local?.x; z = local?.z;
+    const id = source ? (remote ? line.sourceId : state.playerId) : line.targetId;
+    if (id != null && entity.id !== id) return null;
+    if (a) {
+      if (a.state !== 'active' || (source ? a.ownerId : a.targetId) !== entity.id) return null;
+      const generation = source ? a.ownerGeneration : a.targetGeneration;
+      if (generation != null && generation !== entity.occupantGeneration) return null;
+    }
+    const local = visualLineMount(entity, source ? a?.sourceAnchorLocal : a?.targetAnchorLocal, source && !remote);
+    x = local?.x; y = local?.y; z = local?.z;
+  }
+  if (cable?.wasActive) {
+    pose.mountX = x; pose.mountY = y; pose.mountZ = z;
   }
   if (!Number.isFinite(x) || !Number.isFinite(z) || x * x + z * z < 1e-6) return null;
   const rec = globalShipMicroMotion.peekRecord(entity.id);
   const local = rec && rec.generation === entity.occupantGeneration && (rec.mountHull || rec.fragmentPose)
     ? rec.localPose : null;
-  return projectHullSocket(TETHER_SOCKET, x, z, presentedAnchorRot(entity, alpha, -1, state),
-    entity.presentation?.tumble || entity, local);
+  return projectHullSocket(TETHER_SOCKET, x, z, pose.rot, entity.presentation?.tumble || entity, local, y || 0);
 }
 
 /**
@@ -17922,20 +17938,19 @@ function presentedLineSocket(state, entity, remote, source, alpha) {
  * hull and sawtooths against it every tick (the visible detach-and-stab on a taut line). Statics
  * and teleports fall through to the live pose; see presentedAnchor.js.
  */
-export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 1, state = null) {
+export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 1, state = null, cable = null) {
   if (!source || !target || !out || !source.pos || !target.pos) return false;
-  presentedAnchorXZ(source, alpha, TETHER_SOURCE_ANCHOR, -1, state);
-  presentedAnchorXZ(target, alpha, TETHER_TARGET_ANCHOR, -1, state);
-  const sourceX = TETHER_SOURCE_ANCHOR.x;
-  const sourceZ = TETHER_SOURCE_ANCHOR.z;
-  const targetX = TETHER_TARGET_ANCHOR.x;
-  const targetZ = TETHER_TARGET_ANCHOR.z;
+  if (!cable) TETHER_SOURCE_ANCHOR.misses = TETHER_TARGET_ANCHOR.misses = 3;
+  const a = readPresentedLinePose(source, alpha, state, cable?.sourcePose || TETHER_SOURCE_ANCHOR);
+  const b = readPresentedLinePose(target, alpha, state, cable?.targetPose || TETHER_TARGET_ANCHOR);
+  const sourceX = a.x, sourceZ = a.z;
+  const targetX = b.x, targetZ = b.z;
   if (!Number.isFinite(sourceX) || !Number.isFinite(sourceZ)
     || !Number.isFinite(targetX) || !Number.isFinite(targetZ)) return false;
 
   let ax;
   let az;
-  const socketA = presentedLineSocket(state, source, remote, true, alpha);
+  const socketA = presentedLineSocket(state, source, remote, true, a, cable);
   out.ay = socketA?.y || 0;
   if (socketA) {
     ax = sourceX + socketA.x;
@@ -17944,35 +17959,37 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
     const sourceDx = targetX - sourceX;
     const sourceDz = targetZ - sourceZ;
     const sourceDistance = Math.hypot(sourceDx, sourceDz);
-    if (!(sourceDistance > 1e-6)) return false;
-    const sourceRadius = tetherVisualRadius(source);
-    ax = sourceX + (sourceDx / sourceDistance) * sourceRadius * 0.88;
-    az = sourceZ + (sourceDz / sourceDistance) * sourceRadius * 0.88;
+    if (!cable && !(sourceDistance > 1e-6)) return false;
+    const reach = tetherVisualRadius(source) * 0.88;
+    const scale = cable ? Math.min(0.5, reach / sourceDistance) : reach / sourceDistance;
+    ax = sourceX + sourceDx * scale;
+    az = sourceZ + sourceDz * scale;
   } else {
-    const rot = presentedAnchorRot(source, alpha, -1, state);
-    const noseRadius = Number.isFinite(source.radius) && source.radius > 0 ? source.radius : 6;
-    ax = sourceX + Math.cos(rot) * noseRadius;
-    az = sourceZ + Math.sin(rot) * noseRadius;
+    const radius = Number.isFinite(source.radius) && source.radius > 0 ? source.radius : 6;
+    const offset = cable ? -radius : radius;
+    ax = sourceX + Math.cos(a.rot) * offset;
+    az = sourceZ + Math.sin(a.rot) * offset;
   }
 
   const targetDx = targetX - ax;
   const targetDz = targetZ - az;
   const targetDistance = Math.hypot(targetDx, targetDz);
-  if (!(targetDistance > 1e-6)) return false;
-  const dirX = targetDx / targetDistance;
-  const dirZ = targetDz / targetDistance;
+  if (!cable && !(targetDistance > 1e-6)) return false;
+  const dirX = targetDistance > 0 ? targetDx / targetDistance : 1;
+  const dirZ = targetDistance > 0 ? targetDz / targetDistance : 0;
   const targetRadius = tetherVisualRadius(target);
-  const socketB = presentedLineSocket(state, target, remote, false, alpha);
+  const socketB = presentedLineSocket(state, target, remote, false, b, cable);
   out.by = socketB?.y || 0;
   out.socket = !!socketB;
-  const bx = targetX + (socketB ? socketB.x : -dirX * targetRadius * 0.88);
-  const bz = targetZ + (socketB ? socketB.z : -dirZ * targetRadius * 0.88);
+  const inset = cable ? Math.min(targetRadius * 0.88, targetDistance * 0.95) : targetRadius * 0.88;
+  const bx = targetX + (socketB ? socketB.x : -dirX * inset);
+  const bz = targetZ + (socketB ? socketB.z : -dirZ * inset);
   const chordX = bx - ax;
   const chordZ = bz - az;
-  const chord = Math.hypot(chordX, chordZ);
+  const chord = Math.max(1e-6, Math.hypot(chordX, chordZ));
   // Overlapping visual radii can reverse the surface chord even though its magnitude is non-zero.
   // Treat that as degenerate so the break cannot emit two stacked or inverted endpoint bursts.
-  if (!(chord > 1e-6) || chordX * dirX + chordZ * dirZ <= 1e-6) return false;
+  if (!cable && chordX * dirX + chordZ * dirZ <= 1e-6) return false;
 
   out.ax = ax;
   out.az = az;

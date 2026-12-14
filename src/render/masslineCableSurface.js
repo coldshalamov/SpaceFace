@@ -177,7 +177,7 @@ export function createMasslineRibbonSurface(capacity = MASSLINE_CABLE_SEGMENT_CA
 }
 
 /** Sweep a constant-half-width strip along the shared centreline and commit its draw range. */
-export function writeMasslineRibbonSurface(surface, line, halfWidth, y) {
+export function writeMasslineRibbonSurface(surface, line, halfWidth, y, cameraWorld = null) {
   if (!surface || !line) return surface;
   const segments = Math.min(clampInt(line.segments, 0, surface.capacity), surface.capacity);
   if (segments < 1) {
@@ -204,17 +204,25 @@ export function writeMasslineRibbonSurface(surface, line, halfWidth, y) {
     let tz = zs[next] - zs[previous];
     const tangent = Math.hypot(tx, tz);
     if (tangent > 1e-6) { tx /= tangent; tz /= tangent; } else { tx = 1; tz = 0; }
-    const nx = -tz;
-    const nz = tx;
     const x = xs[i];
     const z = zs[i];
     const offset = i * 6;
     const height = baseHeight + line.along[i] * dy;
+    let nx = -tz, ny = 0, nz = tx;
+    if (cameraWorld && tangent > 1e-6) {
+      // The flight plane is nearly edge-on in Chase. Sweep the same width
+      // perpendicular to both the 3D tangent and this station's view ray.
+      const ty = (line.along[next] - line.along[previous]) * dy / tangent;
+      const vx = cameraWorld[12] - x, vy = cameraWorld[13] - height, vz = cameraWorld[14] - z;
+      const cx = ty * vz - tz * vy, cy = tz * vx - tx * vz, cz = tx * vy - ty * vx;
+      const size = Math.hypot(cx, cy, cz);
+      if (size > 1e-6) { nx = cx / size; ny = cy / size; nz = cz / size; }
+    }
     positions[offset] = x + nx * w;
-    positions[offset + 1] = height;
+    positions[offset + 1] = height + ny * w;
     positions[offset + 2] = z + nz * w;
     positions[offset + 3] = x - nx * w;
-    positions[offset + 4] = height;
+    positions[offset + 4] = height - ny * w;
     positions[offset + 5] = z - nz * w;
     const t = line.along[i];
     along[i * 2] = t;
