@@ -1604,7 +1604,7 @@ export const fields = {
       ? { fieldId, kind, sourceId: emitter.id, center: { x: cx, z: cz }, radius: def.radius, expireAt, collector: true }
       : { fieldId, kind, sourceId: emitter.id, center: { x: cx, z: cz }, radius: spec.radius, expireAt });
     this._emitDeployCue(kind, cx, cz, spec.radius);
-    if (kind === 'well') this._pullMarkLockedTarget(state, player, cx, cz, def.radius, fieldId);
+    if (kind === 'well') this._pullMarkLockedTarget(state, player, cx, cz, spec.radius, fieldId);
     if (collector) this._knots.publish(state, true);
     // OVH-01c2 conjurer_echo — the key's own fire schedules its second: half strength, 0.5 s of
     // sim time later, at this same aim point. The queue is bounded and dies on every boundary.

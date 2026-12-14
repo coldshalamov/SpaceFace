@@ -24,6 +24,36 @@ function ship(sim, x, z, team) {
   });
 }
 
+test('Gravity Mark follows the deployed Pull radius for Implode at 150 WU and Wide Bore at 230 WU', () => {
+  for (const [node, distance, marked] of [['conjurer_implode', 150, false], ['conjurer_wide_bore', 230, true]]) {
+    const sim = createSimulation({ seed: 4242, bus: createBus(), systems: [fields, combat] });
+    try {
+      const { state } = sim;
+      state.mode = 'flight';
+      state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active', pilot: { nodes: [node], points: {} } };
+      state.playerId = ship(sim, 0, 0, 0).id;
+      const target = ship(sim, 200, distance, 1);
+      state.input.selectEdges = [{ kind: 'pick', ...target.pos }];
+      tickSelection(state);
+      state.input.selectEdges.length = 0;
+      assert.equal(state.player.targetId, target.id, 'picked the hostile before aiming away');
+
+      const marks = [];
+      sim.bus.on('fields:pullMarked', (p) => marks.push(p.targetId));
+      state.input.aimWorld = { x: 200, z: 0 };
+      state.input.actions = { deployWell: true };
+      sim.step();
+      const well = state.fields.snapshot.find((f) => f.kind === FIELD_KINDS.WELL);
+      assert.ok(well, 'the press deployed a well');
+      assert.deepEqual(well.center, state.input.aimWorld);
+      assert.equal(distance <= well.radius, marked, node);
+      assert.deepEqual(marks, marked ? [target.id] : [], node);
+    } finally {
+      sim.dispose();
+    }
+  }
+});
+
 test('Pull accelerates the locked tow harder than a free twin and leaves the Pin anchored', async () => {
   const sim = createSimulation({ seed: 4242, bus: createBus(), systems: [massSeed, fields, actions, physics, combat, tetherGameplay] });
   const { state } = sim;
