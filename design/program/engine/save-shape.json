@@ -26,6 +26,7 @@
     "crew": 1,
     "derelictExpedition": 1,
     "docket": 1,
+    "drill": 1,
     "economy": 1,
     "economyContracts": 1,
     "encounterDirector": 1,
@@ -234,6 +235,9 @@
     ],
     "docket": [
       "docket: object"
+    ],
+    "drill": [
+      "drill: null"
     ],
     "economy": [
       "economy: object"

@@ -773,6 +773,12 @@ export function migrateCinderglassJob(data) {
   if (!validateCinderglassJob(data?.world?.cinderglassJob)) throw new Error('cinderglass_invalid_save');
 }
 
+// Drill section v1 is additive within the same envelope version. Older captures
+// already settled any planted charge and have no outstanding payment to resolve.
+export function migrateDrillSection(data) {
+  if (!Object.hasOwn(data, 'drill')) data.drill = null;
+}
+
 // v23→v24 lookup: authored stack size per static commodity; persistent story items stack 1.
 const PERSISTENT_STACK_IDS = new Set(PERSISTENT_CARGO.map((c) => c.id));
 

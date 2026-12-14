@@ -91,6 +91,11 @@ export function registerBaseSaveSections({ clonePlain }) {
   // a save between impulse submission and solve has to preserve that impulse.
   def('industrialDisasters', null, (save, state) => captureIndustrialDisasters({ state, registry: save.registry }));
   def('world', null, (save, state, links) => save._callSerialize('world', links) || {});
+  def('drill', null, (save, state, links) => {
+    const pending = save._callSerialize('drill');
+    if (pending) links.drillAsteroidId = pending.asteroidId;
+    return pending;
+  });
   def('entities', null, (save, state, links) => save._serializeEntities(links));
   def('combat', null, (save, state, links) => serializeCombatState(state, links?.carriers));
   // Rig Workshop: this same slot immediately after the combat slot in both capture

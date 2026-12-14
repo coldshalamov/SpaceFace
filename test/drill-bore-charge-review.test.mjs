@@ -1,5 +1,5 @@
 // Bore-charge review fixes (commit 0b0e95c adversarial pass). Each case pins a defect the
-// review proved by scratch run — quote-vs-bank truth, the paid-charge save settle, the
+// review proved by scratch run — quote-vs-bank truth, the paid-charge snapshot, the
 // visible quote at arm time, and the exit report counting blast ore.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -187,9 +187,9 @@ function quoteCoveringVein() {
   console.log('B1 quote-equality ok');
 }
 
-// B2 — a paid, cooking charge settles inside the capture seam, never vanishing with the debit.
+// B2 — capture is a detached read. The real write and load routes are in drill-charge-save.
 {
-  const { state, bus } = setup();
+  const { state } = setup();
   const d = state.drill;
   drill.armCharge();
   const aimed = quoteCoveringVein();
@@ -201,20 +201,15 @@ function quoteCoveringVein() {
   stepSeconds(state, 20 * STEP); // ~0.33s — mid-fuse, the charge is still cooking
   assert.ok(d.charge, 'the charge is still live 20 ticks in');
 
-  // The real pre-capture seam: saveSystem emits save:started BEFORE the envelope is built
-  // on every write, and the unload/exit flush uses reason 'exit_to_menu'. An ordinary save
-  // must not spend the fuse; the exit save must settle it inside the boundary.
-  bus.emit('save:started', { slot: 'slot1', reason: 'manual', autosave: false });
-  assert.equal(d.charge, null,
-    'a quicksave cooks the charge off — the listener settles on EVERY reason, F5/F9 included');
-  assert.ok((d.yieldLog[vein.ore] || 0) > 0,
-    'the quicksave-captured state holds the blast for the debit');
-  bus.emit('save:started', { slot: 'auto', reason: 'exit_to_menu', autosave: true });
-  assert.equal(drill.serialize(), null, 'the session stays transient — no saved drill slice');
-  assert.ok((d.yieldLog[vein.ore] || 0) > 0,
-    'the debit has a matching cook-off result inside the captured state');
-  assert.ok(d.tilesCleared > 0, 'the blast resolved against the field the save records');
-  console.log('B2 save-settle ok');
+  const fuse = d.charge.fuse;
+  const snapshot = drill.serialize();
+  assert.equal(d.charge.fuse, fuse);
+  assert.equal(d.yieldLog[vein.ore], undefined);
+  assert.notEqual(snapshot.charge.pattern[0], d.charge.pattern[0]);
+  stepSeconds(state, CHARGE_FUSE_S);
+  assert.equal(snapshot.charge.fuse, fuse);
+  assert.ok(d.yieldLog[vein.ore] > 0, 'the live fuse still finishes normally');
+  console.log('B2 detached charge ok');
 }
 
 // B4 — the quote is player-visible at arm time through the screen's own surface.

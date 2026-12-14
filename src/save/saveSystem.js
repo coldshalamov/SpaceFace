@@ -53,7 +53,7 @@ import { FENCES } from '../data/fences.js';
 // Three already ships fflate (MIT). The existing gzip save wrapper lets the exit lane
 // compress synchronously when localStorage is full; unload cannot await a worker.
 import { gzipSaveEnvelopeSync, decodeSaveEnvelopeForWriter } from './saveSyncGzip.js';
-import { MIGRATIONS, CURRENT_VERSION, migrateCinderglassJob } from './migrations.js';
+import { MIGRATIONS, CURRENT_VERSION, migrateCinderglassJob, migrateDrillSection } from './migrations.js';
 import { createScreenMemory } from '../ui/screenMemory.js';
 import { normalizeWatchlist } from './watchlist.js';
 import { playerFacingContractTitle } from '../ui/sim/missionRecap.js';
@@ -1688,6 +1688,9 @@ export const save = {
   // the multi-MB serialize into paint-seamed chunks without changing a single byte of the
   // snapshot. It only stays coherent while the freeze holds — every yield re-checks.
   async _serializeDataFrozenAsync(frozenBoundary) {
+    // The board pauses flight but still processes drill input. Read the wallet,
+    // hold, rock and fuse on the same turn, then pace encoding and storage as usual.
+    if (this.state.drill?.active) return this.serializeData();
     // An explicit boundary predicate extends the freeze contract past the pause/dock
     // surfaces — a deferred capture inside an open restore session relies on its
     // scale-0 + _restoring gates instead of _frozenTickBoundary().
@@ -2113,7 +2116,9 @@ export const save = {
       // A torn plate is finite physical salvage. Save its current body, not a fresh
       // recipe from the score's attached:false receipt; keep sector retirement intact.
       const capitalPlate = isDetachedCapitalPlate(e);
-      const deltaActor = !isPlayer && adventureDeltaEntityPersistent(state, e);
+      // Even an untouched belt rock must return with its planted charge. The
+      // ordinary persistent row supplies the saved-id bridge on load.
+      const deltaActor = !isPlayer && (e.id === links?.drillAsteroidId || adventureDeltaEntityPersistent(state, e));
       if (!isPlayer && !liveProjectile && !gyreBall && !capitalPlate && !deltaActor && !(e.flags && e.flags.persistent) && !stuntBodies.has(e.id) && !ceresHostileOwners.has(e.id)) continue;
       // Validation metadata for dependent saved cognition, never authority to reuse a live life.
       const row = { ...plainEntity(e, isPlayer), occupantGeneration: e.occupantGeneration ?? null };
@@ -8702,6 +8707,8 @@ export const save = {
         && Number.isFinite(restoredEntity.pos?.x) && Number.isFinite(restoredEntity.pos?.z)
         && Number.isFinite(restoredEntity.vel?.x) && Number.isFinite(restoredEntity.vel?.z);
       if (!validMotion && flightAdmissionPending) throw new Error('Save has no flyable pilot after physics restore');
+      // The board has closed and save:loaded has finished rebuilding claimed rocks.
+      if (data.drill) this._callDeserialize('drill', data.drill, { entityIdRemap });
       if (validMotion && options?.rollback !== true) {
         // Native adoption and restore listeners have finished, but gameplay is still frozen.
         // The later main-side mirror can include collisions or braking before event replay.
@@ -10105,6 +10112,7 @@ function hasRestorablePlayer(data) {
 function normalizeRestorableData(data) {
   if (!data || typeof data !== 'object') return { ok: false, reason: 'no_data' };
   if (!hasRestorablePlayer(data)) return { ok: false, reason: 'no_player' };
+  migrateDrillSection(data);
   // Contradictory copies of one authored station cannot choose a body by array order.
   // Validate on the detached candidate, before restore events, transitions or rollback capture.
   try { createCatalogStationRestore(data.entities?.persistent, data); }

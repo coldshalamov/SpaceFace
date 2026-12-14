@@ -43,6 +43,7 @@ Current save version: `32`
 - `wreckCourt`
 - `industrialDisasters`
 - `world`
+- `drill`
 - `entities`
 - `combat`
 - `rigWorkshop`
@@ -262,6 +263,7 @@ Current save version: `32`
 | `$.crew` | object | {} |
 | `$.derelictExpedition` | null | null |
 | `$.docket` | object | {} |
+| `$.drill` | null | null |
 | `$.economy` | object | {} |
 | `$.economyContracts` | object | {} |
 | `$.encounterDirector` | object | {} |

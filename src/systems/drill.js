@@ -804,6 +804,11 @@ function sessionResult(d, reason) {
 const drillSessionTargets = new WeakMap();
 const drillEndSessions = new WeakMap();
 
+function validDrillCell(cell) {
+  return Number.isInteger(cell?.col) && cell.col >= 0 && cell.col < COLS
+    && Number.isInteger(cell.row) && cell.row >= 0 && cell.row < ROWS;
+}
+
 // The site owner consumes live drill events and the end receipt after state.drill is cleared.
 // Undefined means an untracked session/receipt, not a supported restored authoritative visit;
 // null means a tracked target was lost. Drill persistence deliberately accepts neither.
@@ -821,33 +826,11 @@ export const drill = {
   init(ctx) {
     this.state = ctx.state;
     this.bus = ctx.bus;
+    this.registry = ctx.registry;
     this.ctx = ctx;
     ctx.drill = this;
     // live drill state; null when inactive (no asteroid being drilled)
     this.state.drill = null;
-    // A paid, cooking charge must never vanish into an exit save: saveSystem emits
-    // 'save:started' BEFORE the envelope capture on every write, and 'exit_to_menu' is the
-    // reason both the unload flush (pagehide/beforeunload) and the in-app exit use for the
-    // final autosave. Settle the charge here — the same cook-off an early retract performs —
-    // so the captured state always carries the blast for the debit. Ordinary saves leave
-    // the fuse alone; serialize() settles too, as inert-looking defense in depth.
-    this._onSaveStarted = () => {
-      // Any save — quick F5/F9 over the drill modal, periodic autosave, or the exit flush —
-      // must never capture a paid charge without its blast. Cook it off at the boundary the
-      // save owner emits before the envelope is built, the same settle an early retract runs.
-      const d = this.state && this.state.drill;
-      if (d && d.charge) this._detonateCharge(d);
-    };
-    if (this.bus && typeof this.bus.on === 'function') {
-      this.bus.on('save:started', this._onSaveStarted);
-    }
-  },
-
-  destroy() {
-    if (this.bus && typeof this.bus.off === 'function' && this._onSaveStarted) {
-      this.bus.off('save:started', this._onSaveStarted);
-    }
-    this._onSaveStarted = null;
   },
 
   // Each rock remembers how much deep-core yield remains and refills slowly over sim time, so
@@ -1035,6 +1018,9 @@ export const drill = {
   end({ reason = 'retracted', requestId } = {}) {
     const d = this.state.drill;
     if (!d || (requestId !== undefined && requestId !== d._requestId)) return null;
+    // Exit to menu closes the screen while the paced save can still be capturing the rock.
+    // Keep its paid fuse intact until Continue or newGame replaces this visit.
+    if (d.charge && requestId !== undefined && this.state.mode === 'menu') return null;
     // A paid charge is never lost to a retract: it cooks off as the rig comes home, against the
     // field exactly as it stands. The blast owns the cells; the receipt still names the exit.
     if (d.charge) this._detonateCharge(d);
@@ -1106,20 +1092,42 @@ export const drill = {
     this.state.drill = null;
   },
 
-  // Drill sessions are intentionally transient. Cargo already lives under the canonical cargo
-  // writer; resuming a half-cleared procedural bore after load would duplicate authority.
-  // A paid, cooking charge is never carried silently into a capture: the envelope is written
-  // after this runs, so settling it here — the same cook-off an early retract performs —
-  // means the debit inside any written save always has its blast, never a missing charge.
+  // Only a planted charge crosses a save. Its payment already lives in the wallet or
+  // stock record. The rock carries its own seed, excavation and remaining ore.
   serialize() {
     const d = this.state.drill;
-    if (d && d.charge) this._detonateCharge(d);
-    if (d) this._persistSessionProgress(d);
-    return null;
+    if (!d?.charge || !drillSessionTarget(this.state, d)) return null;
+    const { col, row, payload, fuse, pattern } = d.charge;
+    return {
+      asteroidId: d.asteroidId,
+      avatar: { col: d.avatar.col, row: d.avatar.row },
+      charge: { col, row, payload, fuse, paid: true, pattern: pattern.map(cell => ({ ...cell })) },
+    };
   },
 
-  deserialize() {
+  // Continue closes the board, so there is no drill input clock to run a remaining
+  // fuse. Rebuild the saved rock and use the ordinary retract exactly once, after
+  // the site and cargo owners have restored. Never plant or debit a second time.
+  deserialize(saved, { entityIdRemap } = {}) {
     this.state.drill = null;
+    const charge = saved?.charge;
+    if (charge?.paid !== true || !CHARGE_PAYLOAD_ORDER.includes(charge.payload)
+        || !Number.isFinite(charge.fuse) || charge.fuse <= 0
+        || !validDrillCell(charge) || !validDrillCell(saved.avatar)
+        || !Array.isArray(charge.pattern) || !charge.pattern.length
+        || charge.pattern.length > (2 * CHARGE_SEISMIC_RADIUS + 1) ** 2
+        || !charge.pattern.every(validDrillCell)) return;
+    const id = entityIdRemap?.get(String(saved.asteroidId));
+    const rock = this.state.entities.get(id);
+    if (!rock?.alive || rock.type !== 'asteroid' || !rock.data) return;
+    // Time spent on the board was never time away from this rock.
+    rock.data.lastDrillT = this.state.simTime;
+    rock.data.drillAvatarCol = saved.avatar.col;
+    rock.data.drillAvatarRow = saved.avatar.row;
+    if (!this.begin(id, { asteroidGeneration: rock.occupantGeneration ?? null })) return;
+    this.state.drill.charge = charge;
+    this.state.drill.chargesSet = 1;
+    this.end({ reason: 'load' });
   },
 
   // Legacy API wrapper for horizontal moves (if needed by external systems)
