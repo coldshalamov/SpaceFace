@@ -22,12 +22,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createBus } from '../src/core/eventBus.js';
 import {
+  readRouteExecutorForMap,
   resolveRouteEngageAction,
   emitRouteEngageAction,
   emitGalaxyMapPrimaryAction,
 } from '../src/ui/chart/chartScreen.js';
-import { ROUTE_EXECUTOR_SCHEMA, ROUTE_EXECUTOR_STATUS, summarizeExecutor } from '../src/systems/routeFollower.js';
+import { resolveRouteRibbon } from '../src/ui/chart/chartObjective.js';
+import { resolveMapNavContext } from '../src/ui/mapAuthority.js';
+import { routeFollower, ROUTE_EXECUTOR_SCHEMA, ROUTE_EXECUTOR_STATUS, summarizeExecutor } from '../src/systems/routeFollower.js';
 import { computeDiscoveredRoute } from '../src/systems/routePlanner.js';
 import { world } from '../src/systems/world.js';
 
@@ -170,6 +174,7 @@ test('the Ceres drive route reports its empty tank and leaves the paid Tethys ga
   assert.equal(state.nav.route, drive, 'a readiness read must preserve the chosen route');
   state.nav.executor = {
     status: ROUTE_EXECUTOR_STATUS.INTERRUPTED, legIndex: 0,
+    destinationSectorId: tethys,
     legs: [{ fromSectorId: ceres, toSectorId: tethys, via: 'drive' }],
   };
   const resume = resolveRouteEngageAction(state);
@@ -189,6 +194,45 @@ test('the Ceres drive route reports its empty tank and leaves the paid Tethys ga
   state.playerId = 1;
   state.entities = new Map([[1, { data: { derived: { jumpDriveTier: 'jump_t2' } } }]]);
   assert.equal(resolveRouteEngageAction(state).enabled, true, 'the live drive refit lowers the cost without replotting');
+});
+
+test('the chart resumes an interrupted flight but engages a replacement plot as a new route', () => {
+  const helios = 'sector_helios_prime', tethys = 'sector_tethys_junction', ceres = 'sector_ceres_belt';
+  const state = {
+    nav: {},
+    world: { currentSectorId: helios, sectors: {}, discovery: {
+      [tethys]: { discovered: true }, [ceres]: { discovered: true },
+    } },
+  };
+  const bus = createBus();
+  const planner = Object.assign(Object.create(world), { state, bus });
+  const follower = Object.create(routeFollower);
+  follower.init({ state, bus });
+  const press = () => assert.equal(emitRouteEngageAction(bus, resolveRouteEngageAction(state)), true);
+
+  planner._onRequestRoute({ targetSectorId: tethys, mode: 'fuel' });
+  press();
+  follower.update(1 / 60, state);
+  assert.equal(resolveRouteEngageAction(state).label, 'Disengage');
+  press();
+  assert.equal(state.nav.executor.interruptReason, 'manual');
+  assert.equal(resolveRouteEngageAction(state).label, 'Resume Route');
+  press();
+
+  planner._onRequestRoute({ targetSectorId: ceres, mode: 'fuel' });
+  assert.equal(resolveRouteEngageAction(state).label, 'Engage Route', 'the new plot wins even before the next tick');
+  follower.update(1 / 60, state);
+  assert.equal(state.nav.executor.interruptReason, 'route-changed');
+  const action = resolveRouteEngageAction(state);
+  assert.equal(action.label, 'Engage Route');
+  assert.equal(action.reason, '1 leg plotted — ready to fly');
+  const input = { route: state.nav.route, executor: readRouteExecutorForMap(state.nav.executor) };
+  assert.equal(resolveRouteRibbon(input).interruption, null);
+  const context = resolveMapNavContext(input);
+  assert.equal(context.destination.sectorId, ceres);
+  assert.notEqual(context.nextLeg.label, input.executor.legLabel, 'the old gate cannot name the new leg');
+  press();
+  assert.equal(state.nav.executor.destinationSectorId, ceres);
 });
 
 test('while transiting, the control becomes the way OUT so a pilot is never trapped', () => {

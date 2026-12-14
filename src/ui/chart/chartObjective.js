@@ -19,7 +19,7 @@
 // note, front marks are the border posts where a lane crosses between holders.
 
 import { counted, pluralWord } from '../numberFormat.js';
-import { formatDistanceWU } from '../mapAuthority.js';
+import { executorForPlottedRoute, formatDistanceWU } from '../mapAuthority.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../../data/adventureEpisodes.js';
 import { ADVENTURE_ARENA_SITES } from '../../data/adventureArenaSites.js';
 import { contaminationBandFor } from '../../data/alienEcology.js';
@@ -370,20 +370,6 @@ function sectorName(names, id) {
   return String(id);
 }
 
-/** True while the executor's decomposed legs describe this exact plotted itinerary — the same
- *  from/to contract routeFollower's legsMatchRoute enforces on the sim side. When it fails, the
- *  executor is a leftover from an abandoned or completed trip and must not shadow the live route. */
-function executorLegsMatchRoute(executor, planLegs) {
-  const stored = executor && Array.isArray(executor.legs) ? executor.legs : null;
-  if (!stored || stored.length !== planLegs.length) return false;
-  for (let i = 0; i < stored.length; i++) {
-    const plan = planLegs[i], leg = stored[i];
-    if (!plan || !leg) return false;
-    if (plan.from !== leg.fromSectorId || plan.to !== leg.toSectorId) return false;
-  }
-  return true;
-}
-
 export function hazardBandFor(interdict) {
   const p = finite(interdict, 0);
   if (p >= HAZARD_CONTESTED_AT) return RIBBON_HAZARD.CONTESTED;
@@ -532,24 +518,12 @@ export function episodeRingMarkers(input = {}) {
 export function resolveRouteRibbon(input = {}) {
   const src = input || {};
   const route = src.route && typeof src.route === 'object' ? src.route : null;
-  const executor = src.executor && typeof src.executor === 'object' ? src.executor : null;
+  const exec = executorForPlottedRoute(src.executor, route);
   const names = src.sectorNames || null;
   const playerGlobal = hasXZ(src.playerGlobal) ? { x: src.playerGlobal.x, z: src.playerGlobal.z } : null;
   const speed = finite(src.playerSpeedWUs, 0);
 
   const planLegs = route && Array.isArray(route.legs) ? route.legs : [];
-  // A replot rewrites nav.route while nav.executor still names the abandoned (or already-flown)
-  // itinerary — interrupt clears engagement but keeps the old destination stamped. When both
-  // exist and disagree, the plotted route is the committed answer and the executor is treated
-  // as absent; a routeless executor (arrival already consumed the route) keeps its own answers.
-  const routeTerminal = planLegs.length ? planLegs[planLegs.length - 1].to : null;
-  const exec = executor
-    && (!routeTerminal
-      || (executor.destinationSectorId === routeTerminal
-        && (!Array.isArray(executor.legs) || executorLegsMatchRoute(executor, planLegs))))
-    ? executor
-    : null;
-
   const status = exec && exec.status ? String(exec.status) : null;
   const engaged = !!(exec && exec.engaged);
   const live = !!status && status !== 'idle' && status !== 'arrived';

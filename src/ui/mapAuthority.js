@@ -269,9 +269,7 @@ function sectorDisplayName(sectorId, sectorNames) {
   return String(sectorId);
 }
 
-/** True while the executor's decomposed legs describe this exact plotted itinerary — the same
- *  from/to contract routeFollower's legsMatchRoute enforces on the sim side. When it fails, the
- *  executor is a leftover from an abandoned or completed trip and must not shadow the live route. */
+/** Compare the ordered sector pairs, including intermediate stops on the way to the same destination. */
 function executorLegsMatchRoute(executor, plottedLegs) {
   const stored = executor && Array.isArray(executor.legs) ? executor.legs : null;
   if (!stored || stored.length !== plottedLegs.length) return false;
@@ -281,6 +279,17 @@ function executorLegsMatchRoute(executor, plottedLegs) {
     if (plan.from !== leg.fromSectorId || plan.to !== leg.toSectorId) return false;
   }
   return true;
+}
+
+/** Replotting replaces nav.route before the follower retires the old itinerary. Summaries without
+ *  legs can only be checked by destination. After arrival the route may already be consumed. */
+export function executorForPlottedRoute(executor, route) {
+  if (!executor || typeof executor !== 'object') return null;
+  const legs = route && Array.isArray(route.legs) ? route.legs : [];
+  const terminal = legs.length ? legs[legs.length - 1]?.to : null;
+  if (terminal && (executor.destinationSectorId !== terminal
+    || (Array.isArray(executor.legs) && !executorLegsMatchRoute(executor, legs)))) return null;
+  return executor;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -415,7 +424,7 @@ export function resolveMapNavContext(input = {}) {
   // row says in words that no course is laid yet.
   const route = src.route && typeof src.route === 'object' ? src.route : null;
   const plottedLegs = route && Array.isArray(route.legs) ? route.legs.filter(Boolean) : [];
-  const executor = src.executor && typeof src.executor === 'object' ? src.executor : null;
+  const executorForRoute = executorForPlottedRoute(src.executor, route);
 
   // A non-committal planner preview toward the mission destination. It is DISPLAY-ONLY: this
   // module never writes `nav.route`, and the caller must not either — auto-plotting on map open
@@ -428,20 +437,9 @@ export function resolveMapNavContext(input = {}) {
     : null;
   const missionDestSectorId = missionDest && missionDest.sectorId ? String(missionDest.sectorId) : null;
 
-  // A replot rewrites nav.route while nav.executor still names the abandoned (or already-flown)
-  // itinerary — the follower's route-changed interrupt clears engagement but keeps the old
-  // destination stamped. When both exist and disagree, the plotted route is the committed answer:
-  // the executor may speak for progress only while its legs still describe this itinerary. A
-  // routeless executor (arrival already consumed the route) keeps its own stamped answers.
   const routeTerminal = plottedLegs.length ? plottedLegs[plottedLegs.length - 1].to : null;
-  const executorForRoute = executor
-    && (!routeTerminal
-      || (executor.destinationSectorId === routeTerminal
-        && (!Array.isArray(executor.legs) || executorLegsMatchRoute(executor, plottedLegs))))
-    ? executor
-    : null;
   const plottedDestSectorId = routeTerminal
-    || (executor && executor.destinationSectorId)
+    || (executorForRoute && executorForRoute.destinationSectorId)
     || null;
   const destSectorId = plottedDestSectorId || missionDestSectorId;
   const planned = !!plottedDestSectorId;
@@ -512,7 +510,7 @@ export function resolveMapNavContext(input = {}) {
         toSectorId: leg.to,
         fromSectorName: sectorDisplayName(leg.from, sectorNames),
         toSectorName: sectorDisplayName(leg.to, sectorNames),
-        label: (planned && executor && executor.legLabel)
+        label: (planned && executorForRoute && executorForRoute.legLabel)
           || `${sectorDisplayName(leg.from, sectorNames)} → ${sectorDisplayName(leg.to, sectorNames)}`,
         globalPos: toGlobal ? Object.freeze({ x: toGlobal.x, z: toGlobal.z }) : null,
         distanceWU: toGlobal && playerGlobal ? distanceWU(playerGlobal, toGlobal) : null,

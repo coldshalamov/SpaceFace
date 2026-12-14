@@ -85,7 +85,7 @@ import { computePreviewRoute as computePreviewRouteFromSectors, formatRoutePlanC
 import {
   createMapCamera, levelForSpan, zoomForSpan, spanForZoom, setSpan, setFocus, panBy, zoomAt, cameraLevel, pixelsPerWU, screenToGlobal, MAP_SCREEN_AXIS, framePreset, MAP_PRESET_SPAN_WU, MAP_SPAN_MIN_WU, MAP_SPAN_MAX_WU, LEVEL_SYSTEM_AT_SPAN_WU, LEVEL_LOCAL_AT_SPAN_WU,
 } from './chartInput.js';
-import { resolveMapNavContext, resolveMapFramingActions, formatDistanceWU, NAV_ROW_TONE } from '../mapAuthority.js';
+import { executorForPlottedRoute, resolveMapNavContext, resolveMapFramingActions, formatDistanceWU, NAV_ROW_TONE } from '../mapAuthority.js';
 import { formatSpeed } from '../units.js';
 import { resolveRouteRibbon, RIBBON_LEG_STATE, RIBBON_ACTION_IDS } from './chartObjective.js';
 import { counted } from '../numberFormat.js';
@@ -3099,7 +3099,7 @@ export function emitGalaxyMapPrimaryAction(bus, action) {
  */
 export function resolveRouteEngageAction(state) {
   const nav = state && state.nav;
-  const executor = nav && nav.executor;
+  const executor = executorForPlottedRoute(nav && nav.executor, nav && nav.route);
   const status = executor && executor.status;
   const hidden = { visible: false, enabled: false, label: mapControlLabel('engage'), reason: '', event: null };
   if (!nav) return hidden;
