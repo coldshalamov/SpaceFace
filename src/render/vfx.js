@@ -1979,6 +1979,7 @@ export const vfx = {
     // renderer/VFX ownership boundary.
     this._collectVfxGpuResidencyRoots = () => this._vfxOwnerRoots();
     this._collectVfxContextLossResources = () => this._vfxContextLossResources();
+    this._prepareOpeningLineHardware = () => this._playerLineHardware().ready;
     this._prepareOpeningVfxFrame = () => this._publishOpeningPersistentVfx();
     this._warmupLiveFlightEffects = () => this.warmupLiveFlightEffectsForLoading();
     this._restLiveFlightEffectsAfterCook = () => this.restLiveFlightEffectsAfterCook();
@@ -1987,6 +1988,7 @@ export const vfx = {
     if (ctx.state && ctx.state.render) {
       ctx.state.render.collectVfxGpuResidencyRoots = this._collectVfxGpuResidencyRoots;
       ctx.state.render.collectVfxContextLossResources = this._collectVfxContextLossResources;
+      ctx.state.render.prepareOpeningLineHardware = this._prepareOpeningLineHardware;
       ctx.state.render.prepareOpeningVfxFrame = this._prepareOpeningVfxFrame;
       ctx.state.render.warmupLiveFlightEffects = this._warmupLiveFlightEffects;
       ctx.state.render.restLiveFlightEffectsAfterCook = this._restLiveFlightEffectsAfterCook;
@@ -2034,6 +2036,9 @@ export const vfx = {
       }
       if (render.collectVfxContextLossResources === this._collectVfxContextLossResources) {
         delete render.collectVfxContextLossResources;
+      }
+      if (render.prepareOpeningLineHardware === this._prepareOpeningLineHardware) {
+        delete render.prepareOpeningLineHardware;
       }
       if (render.prepareOpeningVfxFrame === this._prepareOpeningVfxFrame) {
         delete render.prepareOpeningVfxFrame;
@@ -2280,6 +2285,7 @@ export const vfx = {
     this._vfxReprojectFramePort = null;
     this._collectVfxGpuResidencyRoots = null;
     this._collectVfxContextLossResources = null;
+    this._prepareOpeningLineHardware = null;
     this._prepareOpeningVfxFrame = null;
     this._warmupLiveFlightEffects = null;
     this._restLiveFlightEffectsAfterCook = null;
@@ -2440,8 +2446,15 @@ export const vfx = {
     return resources;
   },
 
+  _playerLineHardware() {
+    return this._lineHardware ??= createLineHardware(this.state);
+  },
+
   _publishOpeningPersistentVfx() {
     if (!this._scene) return false;
+    // Mount on the current hull before the opening pass applies Foundry
+    // lighting. The first flight update reuses this same winch and pads.
+    this._lineHardware?.update(this.helpers?.player?.() || this._ent(this.state.playerId));
     // Continue can restore a moving ship. Publish the persistent propulsion picture at zero
     // elapsed time before renderer freezes its exact opening census; otherwise the first flight
     // update creates the real plume geometry after the receipt. This does not emit transient trail
@@ -11986,8 +11999,7 @@ export const vfx = {
       this._weaponPresenter.update(dt, context);
     }
     this._updateDamageVenting(dt);
-    if (!this._lineHardware) this._lineHardware = createLineHardware(this.state);
-    this._lineHardware.update(this.helpers?.player?.() || this._ent(this.state.playerId));
+    this._playerLineHardware().update(this.helpers?.player?.() || this._ent(this.state.playerId));
     const sub = this._vfxSubsystemLast;
     sub.trails = this._emitTrails(dt) ? 1 : 0;
     this._updateEngineFeelPuffs(dt);

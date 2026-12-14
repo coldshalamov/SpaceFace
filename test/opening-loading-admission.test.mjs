@@ -108,6 +108,56 @@ function loadingOwnerFixture() {
   return { state, owner, player, spindle, pelican, distant, built, loadingListener };
 }
 
+test('busy loading slices use one film handoff while idle polls service the driver on a bounded frame', async () => {
+  const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  const start = source.indexOf('const yieldLiveSectorGpuSlice =');
+  const end = source.indexOf('const yieldLiveSectorGpu =', start);
+  assert.ok(start > 0 && end > start);
+  const code = source.slice(start, end);
+  const evaluate = (code, owner, deps) =>
+    new Function(...Object.keys(deps), code + '\nreturn yieldLiveSectorGpuSlice;').call(owner, ...Object.values(deps));
+  for (const [working, mode, losesContext, usesTimeout] of [
+    [false, 'loading', false, false],
+    [true, 'loading', false, false],
+    [true, 'flight', false, false],
+    [false, 'loading', false, true],
+    [true, 'loading', true, false],
+  ]) {
+    const calls = [];
+    const state = { mode };
+    let present;
+    let resume;
+    let timeout;
+    const yieldLive = evaluate(code, {
+      _drainHiddenFreezeQueue: () => calls.push('freeze'),
+      _drainHiddenUnfreezeQueue: () => calls.push('unfreeze'),
+      _drainFoundryEnvPending: () => calls.push('foundry-env'),
+    }, {
+      state,
+      renderer: { getContext: () => ({ flush: () => calls.push('flush'), isContextLost: () => losesContext }) },
+      globalThis: { requestAnimationFrame: (callback) => { present = callback; } },
+      setTimeout: (callback) => { timeout = callback; },
+      postTaskAtBackgroundPriorityBounded: (callback) => { calls.push('background'); resume = callback; },
+      yieldToBrowser: async () => { calls.push('browser-yield'); },
+    });
+    const pending = yieldLive(working);
+    const paced = working && mode === 'loading';
+    if (paced) {
+      assert.equal(present, undefined, 'the film already owns the handoff');
+    } else {
+      if (usesTimeout) timeout();
+      present();
+      assert.deepEqual(calls, ['flush', 'background']);
+      resume();
+    }
+    if (losesContext) await assert.rejects(pending, /webgl-context-lost-during-live-sector-cook/);
+    else await pending;
+    const expected = ['flush', paced ? 'browser-yield' : 'background'];
+    if (!losesContext) expected.push('freeze', 'unfreeze', 'foundry-env');
+    assert.deepEqual(calls, expected);
+  }
+});
+
 for (const kind of ['survival', 'adventure']) test(
   kind === 'survival' ? 'Swarm can drain a queued arena prop when the exact picture rejoins without a world frame'
     : 'Continue keeps ambient jobs out of the exact handoff when it rejoins the opening cohort', async t => {

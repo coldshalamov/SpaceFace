@@ -14340,36 +14340,26 @@ export const render = {
       releaseOpeningGraphPublication(this);
       if (cookStale()) return cookSuperseded;
       state.render.liveSectorGpuAdmission = true;
-      const yieldLiveSectorGpuSlice = async (reusePresent = false) => {
-        // GLB/KTX2 decode, ANGLE links, and 1x1 buffer uploads do not retire
-        // while the loading await owns the thread and no frame is presented.
-        const sawPresent = await new Promise((resolve) => {
-          const raf = globalThis.requestAnimationFrame;
-          let fired = false;
-          const finish = (fromPresent) => {
-            if (fired) return;
-            fired = true;
-            try {
-              const gl = renderer.getContext && renderer.getContext();
-              if (gl && typeof gl.flush === 'function') gl.flush();
-            } catch { /* context may already be lost */ }
-            // Resolving inline would resume the next leg inside this rAF/timer
-            // task — post-present at background priority, bounded, like
-            // composeYield's fire() (a presented frame's timer arm must not
-            // land the whole next leg mid-frame).
-            postTaskAtBackgroundPriorityBounded(() => resolve(fromPresent));
-          };
-          if (typeof raf === 'function') {
-            raf(() => finish(true));
-            // A starved rAF — occluded or minimized window — must not park the
-            // cook until the outer budget trips; same unstick the resume lane
-            // uses in armCallbackAfterPresent.
-            setTimeout(() => finish(false), 48);
-          } else setTimeout(() => finish(false), 16);
-        });
-        // The loading rock-pool slice can resume from this bounded post-present task.
-        // yieldToBrowser can wait for another compositor frame while the veil is visible.
-        if (reusePresent !== true || !sawPresent || state.mode !== 'loading') await yieldToBrowser();
+      const yieldLiveSectorGpuSlice = async (working = false) => {
+        // Busy slices share the film's existing handoff. Only an idle poll
+        // needs to wait for a frame so the decoder or driver can make progress.
+        try { renderer.getContext?.()?.flush?.(); } catch { /* context may already be lost */ }
+        if (working && state.mode === 'loading') {
+          await yieldToBrowser();
+        } else {
+          await new Promise(resolve => {
+            let fired = false;
+            const finish = () => {
+              if (fired) return;
+              fired = true;
+              postTaskAtBackgroundPriorityBounded(resolve);
+            };
+            if (typeof globalThis.requestAnimationFrame === 'function') {
+              globalThis.requestAnimationFrame(finish);
+              setTimeout(finish, 48);
+            } else setTimeout(finish, 16);
+          });
+        }
         const gl = renderer.getContext && renderer.getContext();
         if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
           throw new Error('webgl-context-lost-during-live-sector-cook');
@@ -14386,6 +14376,7 @@ export const render = {
         this._drainFoundryEnvPending?.();
       };
       const yieldLiveSectorGpu = () => yieldLiveSectorGpuSlice();
+      const yieldCookWork = () => yieldLiveSectorGpuSlice(true);
       // Infinity drain skipped the admission clock and blocked New Game at gpu-resources
       // (RAF/timeout never ran). Slice the queue so the loading shell can present.
       // The named playable check also gives Launch only 90s; an 18+25+10+18+cook+20
@@ -14418,7 +14409,7 @@ export const render = {
         let capped = false;
         // Several builds share a frame until ~8 ms is spent instead of one build per frame. A pass the
         // late-present gate held (the queue head did not move) still waits for a real frame.
-        const buildYield = createSlicedYield(yieldLiveSectorGpu, {
+        const buildYield = createSlicedYield(yieldCookWork, {
           shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
           debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
         });
@@ -14516,7 +14507,7 @@ export const render = {
       // The envMap stamp walk is a full-scene traverse — drive its chunked twin
       // on the cook's slice clock instead of one atomic block behind the shell.
       if (scene.environment) {
-        const envBindYield = createSlicedYield(yieldLiveSectorGpu, {
+        const envBindYield = createSlicedYield(yieldCookWork, {
           shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
           debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
         });
@@ -14576,7 +14567,7 @@ export const render = {
       // The enqueue is a generator slice on the same clock as the drains around
       // it — the two list-wide classify passes used to run atomic between census
       // and the shell drain.
-      const openingEnqueueYield = createSlicedYield(yieldLiveSectorGpu, {
+      const openingEnqueueYield = createSlicedYield(yieldCookWork, {
         shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
         debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
       });
@@ -14738,12 +14729,12 @@ export const render = {
             // pace the burst or the cook's slice clock parks for the whole tail.
             if ((++rockPromotesSinceYield % 4) === 0) {
               if (cookStale()) return cookSuperseded;
-              await yieldLiveSectorGpu();
+              await yieldCookWork();
             }
           }
           if (rockDone) break;
           if (cookStale()) return cookSuperseded;
-          await yieldLiveSectorGpu();
+          await yieldCookWork();
         }
       }
       // Same deterministic arm as the jump census: registered sector:enter spawners fire
@@ -14779,7 +14770,7 @@ export const render = {
                   if (openingSliceArmed) {
                     notePacedFrameSpend(openingProviderNow() - openingSliceStart);
                   }
-                  await yieldLiveSectorGpu();
+                  await yieldCookWork();
                   openingSliceStart = openingProviderNow();
                   openingSliceArmed = state.mode === 'flight';
                 }
@@ -14814,7 +14805,7 @@ export const render = {
             if (openingSliceArmed) {
               notePacedFrameSpend(openingProviderNow() - openingSliceStart);
             }
-            await yieldLiveSectorGpu();
+            await yieldCookWork();
             openingSliceStart = openingProviderNow();
             openingSliceArmed = state.mode === 'flight';
           }
@@ -14852,7 +14843,7 @@ export const render = {
               if (censusSliceArmed) {
                 notePacedFrameSpend(openingProviderNow() - censusSliceStart);
               }
-              await yieldLiveSectorGpu();
+              await yieldCookWork();
               censusSliceStart = openingProviderNow();
               censusSliceArmed = state.mode === 'flight';
             }
@@ -14898,7 +14889,7 @@ export const render = {
             if (survivalSliceArmed) {
               notePacedFrameSpend(openingProviderNow() - survivalSliceStart);
             }
-            await yieldLiveSectorGpu();
+            await yieldCookWork();
             survivalSliceStart = openingProviderNow();
             survivalSliceArmed = state.mode === 'flight';
             if (cookStale()) return cookSuperseded;
@@ -14950,7 +14941,7 @@ export const render = {
               if (widenSliceArmed) {
                 notePacedFrameSpend(openingProviderNow() - widenSliceStart);
               }
-              await yieldLiveSectorGpu();
+              await yieldCookWork();
               widenSliceStart = openingProviderNow();
               widenSliceArmed = state.mode === 'flight';
             }
@@ -14979,7 +14970,7 @@ export const render = {
               if (widenSliceArmed) {
                 notePacedFrameSpend(openingProviderNow() - widenSliceStart);
               }
-              await yieldLiveSectorGpu();
+              await yieldCookWork();
               widenSliceStart = openingProviderNow();
               widenSliceArmed = state.mode === 'flight';
               if (cookStale()) {
@@ -15007,7 +14998,7 @@ export const render = {
             if (widenSliceArmed) {
               notePacedFrameSpend(openingProviderNow() - widenSliceStart);
             }
-            await yieldLiveSectorGpu();
+            await yieldCookWork();
             widenSliceStart = openingProviderNow();
             widenSliceArmed = state.mode === 'flight';
             if (cookStale()) return cookSuperseded;
@@ -15066,7 +15057,7 @@ export const render = {
               if (leftoverSliceArmed) {
                 notePacedFrameSpend(openingProviderNow() - leftoverSliceStart);
               }
-              await yieldLiveSectorGpu();
+              await yieldCookWork();
               leftoverSliceStart = openingProviderNow();
               leftoverSliceArmed = state.mode === 'flight';
               if (cookStale()) return cookSuperseded;
@@ -15078,7 +15069,7 @@ export const render = {
             if (leftoverSliceArmed) {
               notePacedFrameSpend(openingProviderNow() - leftoverSliceStart);
             }
-            await yieldLiveSectorGpu();
+            await yieldCookWork();
             leftoverSliceStart = openingProviderNow();
             leftoverSliceArmed = state.mode === 'flight';
             if (cookStale()) return cookSuperseded;
@@ -15087,7 +15078,7 @@ export const render = {
       } finally {
         this._meshReleaseBatchEnd?.();
       }
-      const leftoverEnqueueYield = createSlicedYield(yieldLiveSectorGpu, {
+      const leftoverEnqueueYield = createSlicedYield(yieldCookWork, {
         shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
         debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
       });
@@ -15146,7 +15137,7 @@ export const render = {
           skipBuffers: true,
           holdLeftoverFx: true,
           warmFirstFlightFx: true,
-          yieldToMain: yieldLiveSectorGpu,
+          yieldToMain: yieldCookWork,
           isActive: () => !cookStale(),
           // Survival: the pool-warm/stamp/depth steps at the tail of the cook are what keep
           // mid-round registrations from creating cold chunks inside the fight — a 20 s
@@ -27738,6 +27729,7 @@ export const render = {
     // roots may finish their authored child swap below; no new residency/build pass can introduce a
     // different root after capture and before the first draw.
     try {
+      const lineHardware = renderState?.prepareOpeningLineHardware?.();
       await renderState?.beginOpeningLoadingAdmission?.();
       assertOwnerCurrent();
       preparationStage = 'adventure-flight-stock';
@@ -27750,6 +27742,10 @@ export const render = {
       // recoverable deadline; a timed-out map is never silently replaced after flight starts.
       preparationStage = 'rock-surfaces';
       if (this.rockSurfaceLibraryReady) await this.rockSurfaceLibraryReady;
+      if (lineHardware) {
+        preparationStage = 'line-hardware';
+        await lineHardware;
+      }
       assertOwnerCurrent();
       parallaxLayers.seatReadyRockSurfaceTextures();
       const foundrySurfaces = this._foundrySet?.ready;

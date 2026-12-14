@@ -1335,48 +1335,6 @@ function preflightFixture() {
   return { ...f, opening, preflight };
 }
 
-test('rock-pool yield keeps the GL flush and queue service after one loading present', async () => {
-  const declaration = preflightNode.body.body.find((node) => node.type === 'TryStatement')?.block.body
-    .find((node) => node.declarations?.some(({ id }) => id.name === 'yieldLiveSectorGpuSlice'));
-  const { start, end } = declaration.declarations[0].init;
-  const code = source.slice(start, end);
-  for (const [reuse, mode, losesContext, usesTimeout, expected] of [
-    [false, 'loading', false, false, ['flush', 'background', 'browser-yield', 'freeze', 'unfreeze', 'foundry-env']],
-    [true, 'loading', false, false, ['flush', 'background', 'freeze', 'unfreeze', 'foundry-env']],
-    [true, 'flight', false, false, ['flush', 'background', 'browser-yield', 'freeze', 'unfreeze', 'foundry-env']],
-    [true, 'loading', false, true, ['flush', 'background', 'browser-yield', 'freeze', 'unfreeze', 'foundry-env']],
-    [true, 'loading', true, false, ['flush', 'background']],
-  ]) {
-    const calls = [];
-    const state = { mode: 'loading' };
-    let present;
-    let resume;
-    let timeout;
-    const yieldLive = evaluate(code, {
-      _drainHiddenFreezeQueue: () => calls.push('freeze'),
-      _drainHiddenUnfreezeQueue: () => calls.push('unfreeze'),
-      _drainFoundryEnvPending: () => calls.push('foundry-env'),
-    }, {
-      state,
-      renderer: { getContext: () => ({ flush: () => calls.push('flush'), isContextLost: () => losesContext }) },
-      globalThis: { requestAnimationFrame: (callback) => { present = callback; } },
-      setTimeout: (callback) => { timeout = callback; },
-      postTaskAtBackgroundPriorityBounded: (callback) => { calls.push('background'); resume = callback; },
-      yieldToBrowser: async () => { calls.push('browser-yield'); },
-    });
-    const pending = yieldLive(reuse);
-    assert.deepEqual(calls, []);
-    if (usesTimeout) timeout();
-    present();
-    assert.deepEqual(calls, ['flush', 'background']);
-    state.mode = mode;
-    resume();
-    if (losesContext) await assert.rejects(pending, /webgl-context-lost-during-live-sector-cook/);
-    else await pending;
-    assert.deepEqual(calls, expected);
-  }
-});
-
 test('the actual preflight owner stops at its next await after loading admission is cancelled', async () => {
   const f = preflightFixture();
   let active = true;

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
+import { vfx } from '../src/render/vfx.js';
 import { createLineHardware, lineHardwarePart, LINE_HARDWARE_PARTS } from '../src/render/lineHardware.js';
 
 function fixture() {
@@ -36,6 +37,29 @@ function meshes(root) {
   root.traverse((object) => { if (object.isMesh) result.push(object); });
   return result;
 }
+
+test('the opening VFX pose mounts the admitted winch and pads on the current pilot before flight', async t => {
+  const live = state(1);
+  live.mode = 'loading';
+  const pilot = { alive: true, view: { root: new THREE.Group() } };
+  live.entities.set(live.playerId, pilot);
+  const rig = createLineHardware(live, { loadPart: fixture().loadPart });
+  t.after(() => rig.dispose());
+  const effects = Object.assign(Object.create(vfx), {
+    _lineHardware: rig, _scene: new THREE.Scene(), state: live,
+    helpers: { player: () => pilot }, _syncFrameMembrane() {}, _updateEnergy() {},
+    _fieldGeomInitialized: false, _fieldFlowRelevant: () => false,
+  });
+  assert.equal(await effects._playerLineHardware().ready, true);
+  effects._publishOpeningPersistentVfx();
+  assert.equal(pilot.view.root.getObjectByName('LineClassHardware'), rig.root);
+  assert.equal(meshes(pilot.view.root).length, 18);
+  const first = pilot.view.root;
+  pilot.view.root = new THREE.Group();
+  effects._publishOpeningPersistentVfx();
+  assert.equal(first.children.length, 0);
+  assert.equal(pilot.view.root.getObjectByName('LineClassHardware'), rig.root);
+});
 
 test('a rig shares repeated private materials without coupling another rig or its sources', async () => {
   const f = fixture();
