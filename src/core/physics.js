@@ -33,7 +33,7 @@ import {
 } from './pickupAcceptance.js';
 import { pickupCustodyAllowsCollector } from './pickupCustody.js';
 import { isRepairCanisterEntity } from './pickupKind.js';
-import { arenaFloorLawFor } from '../data/arenaFloorLaw.js';
+import { arenaFloorLawFor, isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { activeFoundryHall } from '../systems/foundryHallRuntime.js';
 import {
   ensureActivityClassified,
@@ -1539,7 +1539,7 @@ export const physics = {
           const hull = entry.target;
           if (!hull.alive || !hull.collides || hull.occupantGeneration !== entry.life
             || hull.id !== entry.id || state.entities.get(hull.id) !== hull
-            || !projectileHullHit(this._segmentHitScratch, proj, hull, start, start, radius)) continue;
+            || !projectileHullHit(this._segmentHitScratch, proj, hull, start, start, radius, this._sg02)) continue;
           crossings[retained++] = entry;
           visited.push(hull);
         }
@@ -1767,7 +1767,8 @@ export const physics = {
         if (!full && seen.get(entity) === generation) continue;
         seen?.set(entity, generation);
         const manifest = resolveCollisionProxyManifest(entity);
-        pad = Math.max(pad, projectileProxyRadius(entity, manifest) - (entity.radius || 0));
+        const bound = this._sg02?.floorBodyBound(entity) || projectileProxyRadius(entity, manifest);
+        pad = Math.max(pad, bound - (entity.radius || 0));
         additions++;
       }
       this._projectileHullPadding = pad;
@@ -1794,10 +1795,6 @@ export const physics = {
       // A kinematic bomb proxy stands in for its owner's own ordnance: the owner's fire
       // passes through it (PQ-205.02) exactly as if it had hit the owner ship itself.
       if (tgt.type === 'bomb' && tgt.data && tgt.data.ownerId === ownerId) continue;
-      // A load clamped under the Foundry crane hangs at its clearance above the ships' plane
-      // (sg02DynamicBodyOwner floorSpawnY): rounds fly under it. It joins the plane, and the
-      // fight, when the latch trips or a pilot's line snatches it (both clear craneHeld).
-      if (tgt.data && tgt.data.craneHeld === true) continue;
       // fh2-u-plate-orbit fix (D1): a plate HELD IN ORBIT (the telekinesis stamp) is a
       // projectile-blocking body for HOSTILE rounds only — the smallest admission change in
       // this sweep, keyed on the flag, so no other body's behaviour moves. Enemy rounds meet
@@ -1812,7 +1809,7 @@ export const physics = {
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
       if (!orbitBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
       if (padReject >= 0 && !segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
-      if (!projectileHullHit(hit, proj, tgt, start, end, radius)) continue;
+      if (!projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02)) continue;
       if (!bestTarget || hit.t < bestHit.t) {
         bestTarget = tgt;
         copySegmentHit(bestHit, hit);
@@ -2395,6 +2392,9 @@ function createDeferredSg02CombatPhysicsPort(host) {
       const runtime = owner();
       return runtime ? runtime.cutAttachment(input) : false;
     },
+    sweepFloorBody(out, entity, start, end, radius) {
+      return owner()?.sweepFloorBody(out, entity, start, end, radius) ?? false;
+    },
     sampleSolidContacts(entityId, options) {
       const runtime = owner();
       return runtime ? runtime.sampleSolidContacts(entityId, options) : [];
@@ -2844,7 +2844,8 @@ function projectileSweepLimitInto(out, projectile, start, end) {
 // A point test for an ongoing crossing must use exactly the same solid
 // as the entry sweep. Shields and authored optic receivers use the sphere.
 // A proxy's broad circle can contain open mouths and corridors.
-function projectileHullHit(hit, proj, tgt, start, end, radius) {
+function projectileHullHit(hit, proj, tgt, start, end, radius, owner) {
+  if (isFloorLawBody(tgt) && owner) return owner.sweepFloorBody(hit, tgt, start, end, radius);
   const manifest = tgt.shield > 0 || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
   return segmentCircleHitInto(hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))
     && (!manifest || sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius));

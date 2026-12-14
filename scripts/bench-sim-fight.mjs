@@ -19,6 +19,7 @@
 //        [--reference-tape=<json>] reuse one recorded Swarm input tape through the live input owner
 //        [--emit-result]        source comparison child output, result JSON last line
 //        [--arena=<id>]         Swarm arena (default the Foundry, helios_core); e.g. cryo_drift for a space room
+//        [--parity]             classify aimed player rounds (also on for a plain --arena run)
 //        [--floor-stats]        FLOOR-GRAVITY-1: floor bodies, sleep, lowest/highest, escapes, landings, kills by cause
 //        [--pay]                every paid kill's cause phrase and experience per kill (room kills pay 2.5x)
 //        [--weapon=<id>]        fit one named weapon through the ships owner before the fight
@@ -67,6 +68,7 @@ if (argv.help === true) {
                                   and GC pauses mapped to the steps they landed in
   --full-replies                 Full detail on every reply (old bench shape); default is the player build's cadence
   --arena=<id> --mortal           Arena selection and player mortality
+  --parity                        Aimed player hit ratio and first contact of each round
   --reference-tape=<json>         Recorded public input tape
   --rounds=2                      Alternating revision pairs
   --source-baseline=<ref> --source-modules=src/a.js,src/b.js
@@ -105,6 +107,7 @@ const SOURCE_AB = argv['source-baseline'] != null || argv['source-modules'] != n
 const EMIT_RESULT = argv['emit-result'] === true;
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
+const PARITY = argv.parity === true || (ARENA && Object.keys(argv).every(k => ['arena', 'out'].includes(k)));
 const CROWD = SOAK ? 12 : Number(argv.crowd ?? (SCENE === 'swarm12' && argv.profile === true ? 30 : 0));
 const FLOOR_STATS = argv['floor-stats'] === true;
 const PAY = argv.pay === true;
@@ -138,6 +141,7 @@ const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAUL
 const { swarmStartAtRound, swarmArcadeSeedFor } = await loadArmModule('../src/data/swarmLadder.js');
 const { getSimStepProfiler } = await loadArmModule('../src/core/simStepProfiler.js');
 const { resolveArenaFloorLaw } = await loadArmModule('../src/core/physics.js');
+const { FLOOR_LAW_LOOSE_TYPES } = await loadArmModule('../src/data/arenaFloorLaw.js');
 const { fieldContainsPoint } = await loadArmModule('../src/core/fields/fieldKernel.js');
 const { materializeWaveBatch, SURVIVAL_COHORT_TAG } = await loadArmModule('../src/systems/waveMaterialization.js');
 const { waveOwnerId } = await loadArmModule('../src/systems/survivalWave.js');
@@ -692,6 +696,56 @@ async function soakSampler(h) {
   };
 }
 
+// Aimed = a player gun round launched with the bench's cursor on a live enemy in
+// engagement range. Count first contact once, even for banks and penetrators.
+// Include warm-up: a short round can end before the timed performance window.
+function aimedShotTally(bus, state) {
+  const shots = [], pending = new Map();
+  let aim;
+  bus.on('entity:spawned', ({ entity: e }) => {
+    if (e?.type !== 'projectile' || e.ownerId !== state.playerId || !e.data?.weaponId
+      || !aim?.alive || state.entities.get(aim.id) !== aim) return;
+    if (Math.hypot(e.pos.x - aim.pos.x, e.pos.z - aim.pos.z) > e.data.maxDistance) return;
+    if (pending.has(e.id)) finish(e.id, 'expired');
+    const shot = { tick: state.tick, id: e.id, life: e.occupantGeneration, aim: aim.id };
+    pending.set(e.id, shot);
+    shots.push(shot);
+  });
+  function finish(id, fate, target) {
+    const shot = pending.get(id);
+    if (!shot) return;
+    shot.fate = fate;
+    shot.target = target;
+    pending.delete(id);
+  }
+  bus.on('projectile:hit', hit => {
+    const shot = pending.get(hit.projectileId);
+    if (!shot || hit.bolt?.life !== shot.life) return;
+    const type = hit.impactTarget?.type;
+    const fate = type === 'ship' || type === 'drone' || String(hit.targetId).startsWith('brood:') ? 'ship'
+      : FLOOR_LAW_LOOSE_TYPES.has(type) ? 'loose' : type === 'floor' ? 'floor' : 'scenery';
+    finish(shot.id, fate, hit.targetId);
+  });
+  bus.on('shieldPylon:intercepted', hit => finish(hit.projectileId, 'scenery', hit.pairId));
+  return {
+    aimAt(target) { aim = target; },
+    get pending() { return pending.size; },
+    afterStep() {
+      for (const [id, shot] of pending) {
+        const live = state.entities.get(id);
+        if (!live?.alive || live.occupantGeneration !== shot.life) finish(id, 'expired');
+      }
+    },
+    report() {
+      if (!shots.length || pending.size) throw new Error(`Parity incomplete: ${shots.length} aimed, ${pending.size} still flying`);
+      const fates = { ship: 0, scenery: 0, loose: 0, floor: 0, expired: 0 };
+      for (const shot of shots) fates[shot.fate]++;
+      return { arena: state.run.arenaId, aimed: shots.length, fates,
+        hitPct: r2(100 * fates.ship / shots.length), shots };
+    },
+  };
+}
+
 async function runArm(label) {
   let soak;
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
@@ -733,13 +787,14 @@ async function runArm(label) {
     const burstHold = Boolean(swarmRound && !TAPE && (PROFILE || argv.p99 === true));
     const crowdTarget = CROWD > 0 ? CROWD : (burstHold ? 12 : 0);
     if (swarmRound) for (let i = 0; i < (TAPE ? 960 : 240) && state.run && state.run.phase !== 'active'; i++) {
-      if (crowdTarget > 0 && state.run.phase === 'draft') {
+      if ((crowdTarget > 0 || PARITY) && state.run.phase === 'draft') {
         const choice = circuitChoicesFor(state.run)[0];
         await send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: choice?.id ?? null } },
           { kind: 'busEmit', emit: 'run:breathEndRequested', payload: {} });
       }
       await send(TAPE ? 1 : 4);
     }
+    if (PARITY && state.run?.phase !== 'active') throw new Error('Parity requires an active Swarm round');
     if (swarmRound && crowdTarget > 0) {
       if (state.run?.phase !== 'active') {
         if (CROWD > 0) throw new Error('Crowd bench could not start an active run: ' + JSON.stringify({ phase: state.run?.phase, wave: state.run?.wave, mode: state.mode, timeScale: state.timeScale, pilot: state.run?.pilot, draft: lane.host.registry.get('survivalDraft')?.lastNotice(), owner: { resolved: lane.host.registry.get('survivalRun')?._draftResolved, breath: lane.host.registry.get('survivalRun')?._breathEnded } }));
@@ -762,6 +817,7 @@ async function runArm(label) {
 
     const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
     const player = () => state.entities.get(state.playerId);
+    const parity = PARITY ? aimedShotTally(lane.host.bus, state) : null;
     const aim = () => {
       const p0 = player();
       let best = null; let bestD = Infinity;
@@ -771,6 +827,7 @@ async function runArm(label) {
         const d = (e.pos.x - p0.pos.x) ** 2 + (e.pos.z - p0.pos.z) ** 2;
         if (d < bestD) { bestD = d; best = e; }
       }
+      parity?.aimAt(best);
       const p = best ? best.pos : (p0 && p0.pos) || { x: 0, z: 0 };
       return { kind: 'domEvent', d: { type: 'cursorProjection', x: p.x, z: p.z } };
     };
@@ -889,7 +946,7 @@ async function runArm(label) {
       const sub = i % 12;
       const commands = [];
       if (!TAPE) {
-        if (sub === 0 || sub === 6) commands.push(aim());
+        if (parity || sub === 0 || sub === 6) commands.push(aim());
         const turn = beat % 4 === 0 ? 'KeyA' : beat % 4 === 2 ? 'KeyD' : null;
         const power = powers[beat % powers.length];
         if (sub === 0) { if (turn) commands.push(key('keydown', turn)); if (beat % 3 === 0) commands.push(key('keydown', power)); }
@@ -903,6 +960,7 @@ async function runArm(label) {
       const c0 = SOAK ? null : process.cpuUsage();
       const reply = await send(1, ...commands);
       const dt = now() - t0;
+      parity?.afterStep();
       if (soak) {
         soak.step(i + 1, dt);
         if (i % 60 === 59) await new Promise(ok => setImmediate(ok));
@@ -1131,6 +1189,20 @@ async function runArm(label) {
         [id, rows.find((row) => row.id === id)?.meanMsPerTick ?? 0]));
     }
     out.wallS = r2((now() - measuredFrom) / 1000);
+    if (parity) {
+      // Release the trigger after the timed span. Give outstanding rounds their
+      // actual remaining flight, so the window never turns a late hit into a miss.
+      parity.aimAt(null);
+      if (parity.pending) await send(0, { kind: 'domEvent', d: { type: 'mouseup', button: 0 } });
+      for (let tick = 0; tick < 1800 && parity.pending; tick++) {
+        keepAlive();
+        await send(1);
+        parity.afterStep();
+      }
+      out.parity = parity.report();
+      const { shots, ...summary } = out.parity;
+      console.log('PARITY ' + JSON.stringify(summary));
+    }
   } finally {
     for (const row of rowCollectors) row.dispose?.();
     try { if (h) h.dispose(); } catch (_) { /* bench teardown */ }

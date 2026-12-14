@@ -1923,7 +1923,9 @@ export class Sg02DynamicBodyOwner {
     const targetWorld = this._globalPointToFrameLocal(input.targetWorld, bodyTranslation(target.body));
     const sourceAnchorLocal = normalizeLocalAnchor(input.sourceAnchorLocal);
     const targetAnchorLocal = normalizeLocalAnchor(input.targetAnchorLocal);
-    const restLength = Number.isFinite(input.restLength) && input.restLength >= 0 ? input.restLength : distance2d(sourceWorld, targetWorld);
+    if (owner.floorBody) sourceWorld.y = bodyTranslation(owner.body).y;
+    if (target.floorBody) targetWorld.y = bodyTranslation(target.body).y;
+    const restLength = Number.isFinite(input.restLength) && input.restLength >= 0 ? input.restLength : anchorDistance(sourceWorld, targetWorld);
     const attachment = {
       id: attachmentId,
       defId: String(input.defId || 'unknown'),
@@ -2001,18 +2003,12 @@ export class Sg02DynamicBodyOwner {
   getAttachmentTelemetry(input = {}) {
     const attachment = this._findAttachment(input);
     if (!attachment) return null;
-    const sourceLocal = worldAnchor(attachment.owner, attachment.anchorA);
-    const targetLocal = worldAnchor(attachment.target, attachment.anchorB);
-    const dx = targetLocal.x - sourceLocal.x;
-    const dz = targetLocal.z - sourceLocal.z;
-    const distance = Math.hypot(dx, dz);
-    const nx = distance > 1e-9 ? dx / distance : 1;
-    const nz = distance > 1e-9 ? dz / distance : 0;
+    const { source: sourceLocal, target: targetLocal, distance, nx, ny, nz } = lineGeometry(attachment);
     const ownerVelocity = bodyLinvel(attachment.owner.body);
     const targetVelocity = bodyLinvel(attachment.target.body);
     const relativeVelocityX = targetVelocity.x - ownerVelocity.x;
     const relativeVelocityZ = targetVelocity.z - ownerVelocity.z;
-    const relativeSpeed = relativeVelocityX * nx + relativeVelocityZ * nz;
+    const relativeSpeed = relativeVelocityX * nx + relativeVelocityZ * nz + (targetVelocity.y - ownerVelocity.y) * ny;
     const stretch = Math.max(0, distance - attachment.restLength);
     const springState = attachment.springState || createSpringState();
     const yank = finite(springState.lastYank || 0, 0);
@@ -2033,11 +2029,8 @@ export class Sg02DynamicBodyOwner {
       : Math.max(0, springState.lastImpulse || telemetryTension * this.fixedDt);
     const source = frameToGlobal(sourceLocal, this._frameOrigin);
     const target = frameToGlobal(targetLocal, this._frameOrigin);
-    // Coordinate conversion is intentionally XZ-only, but the SG-02 attachment telemetry schema
-    // is a 3D point contract. Restore the gameplay plane explicitly instead of leaking undefined
-    // y values to checks and downstream physics diagnostics.
-    source.y = 0;
-    target.y = 0;
+    source.y = sourceLocal.y;
+    target.y = targetLocal.y;
     return Object.freeze({
       schemaVersion: SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION,
       attachmentId: attachment.id,
@@ -2675,7 +2668,7 @@ export class Sg02DynamicBodyOwner {
         if (!clamped && held && this._floorLaw) dropOntoLine(rec, this._floorLaw);
         rec._craneHeld = clamped;
       }
-      const carried = held && !clamped;
+      const carried = (held || rec.entity.data?.orbitHeld === true) && !clamped;
       if ((rec._floorCarried === true) !== carried) {
         rec._floorCarried = carried;
         if (typeof rec.body.setGravityScale === 'function') rec.body.setGravityScale(carried ? 0 : 1, true);
@@ -3632,7 +3625,7 @@ export class Sg02DynamicBodyOwner {
     let poolGeo;
     let poolKey;
     // FLOOR-GRAVITY-1: under an arena floor law a loose body is a free 3D rigid body that falls to
-    // the floor; a craft keeps its plane and grows a keel that reaches floor-level bodies.
+    // the floor. Craft keep their plane and use a height-bounded keel for loose bodies.
     const law = this._floorLaw;
     let floorBody = false;
     let keel = false;
@@ -5178,6 +5171,11 @@ export class Sg02DynamicBodyOwner {
     for (const impulse of command.impulses || []) {
       const before = journalFor() ? bodyLinvel(rec.body) : null;
       applyBodyImpulse(rec.body, planeForceInto(impulse, _planeForceScratch), true);
+      // A TK release arrives through the queued impulse lane. A held orbit
+      // rides the carry spring, and a grip that stops a body has no launch speed.
+      if (rec.floorBody && this._floorLaw && impulse.kind === 'telekinesis' && !rec._floorCarried) {
+        loftFloorBodyOnRelease(rec, this._floorLaw);
+      }
       // S1: impulse provenance — a queued impulse moved this body, so it reads as "thrown"
       // for the bowling-pin rule inside the provenance window. Cost is one int per impulse.
       if (Math.hypot(finite(impulse.x), finite(impulse.z)) > 0) rec._impulseStampTick = this.tick;
@@ -5245,7 +5243,7 @@ export class Sg02DynamicBodyOwner {
   // One law per arena (src/data/arenaFloorLaw.js). Null keeps the planar owner exactly as it was:
   // world gravity 0, every body's Y locked, no floor. A law turns on world gravity (Y-locked
   // bodies cannot feel it), lays a static floor slab under the hall, rebuilds loose bodies as free
-  // 3D bodies and gives every craft a keel down to the floor. Returns true when the law changed.
+  // 3D bodies and gives every craft a bounded keel. Returns true when the law changed.
   setFloorLaw(law) {
     const next = law && Number.isFinite(law.gravity) && law.gravity > 0 && law.at
       && Number.isFinite(law.at.x) && Number.isFinite(law.at.z) ? law : null;
@@ -5272,6 +5270,45 @@ export class Sg02DynamicBodyOwner {
   }
 
   floorLaw() { return this._floorLaw; }
+
+  // A floor body can tumble onto any corner. Reserve its enclosing sphere in the
+  // shared XZ broad phase, then cast only against the actual rounded box below.
+  floorBodyBound(entity) {
+    if (!this._floorLaw) return 0;
+    const rec = this.records.get(entity.id);
+    if (!rec?.floorBody || rec.entity !== entity) return 0;
+    const { hx, hy, hz, border } = floorBodyHalfExtents(entity, rec.spec);
+    return Math.hypot(hx - border, hy - border, hz - border) + border;
+  }
+
+  sweepFloorBody(out, entity, start, end, radius) {
+    const rec = this.records.get(entity.id);
+    if (!rec?.floorBody || rec.entity !== entity || !this._floorLaw) return false;
+    const cast = this._floorShot || (this._floorShot = {
+      ball: new this.RAPIER.Ball(radius), start: zero3(), delta: zero3(),
+      still: zero3(), identity: { x: 0, y: 0, z: 0, w: 1 },
+    });
+    cast.ball.radius = radius;
+    cast.start.x = start.x - this._frameOrigin.x;
+    cast.start.y = this._floorLaw.hoverY;
+    cast.start.z = start.z - this._frameOrigin.z;
+    const dx = cast.delta.x = end.x - start.x;
+    const dz = cast.delta.z = end.z - start.z;
+    const hit = rec.collider.castShape(cast.still, cast.ball, cast.start, cast.identity, cast.delta, 0, 1, true);
+    if (!hit) return false;
+    out.hit = true;
+    out.t = hit.time_of_impact;
+    out.x = start.x + dx * out.t;
+    out.z = start.z + dz * out.t;
+    // The second shape is unrotated. Its inward normal is the surface normal
+    // in world space. A vertical graze has no planar bank direction.
+    const n = hit.normal2;
+    const length = Math.hypot(n.x, n.z);
+    const travel = Math.hypot(dx, dz) || 1;
+    out.nx = length > 1e-6 ? -n.x / length : -dx / travel;
+    out.nz = length > 1e-6 ? -n.z / length : -dz / travel;
+    return true;
+  }
 
   _convertFloorRecords() {
     const law = this._floorLaw;
@@ -5760,13 +5797,7 @@ export class Sg02DynamicBodyOwner {
     const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
     const spring = attachment.spring || (attachment.spring = normalizeSpring(null, attachment.defId, attachment.break));
     let restLength = positive(attachment.restLength, 0);
-    const source = worldAnchorInto(scratch.source, attachment.owner, attachment.anchorA);
-    const target = worldAnchorInto(scratch.target, attachment.target, attachment.anchorB);
-    const dx = target.x - source.x;
-    const dz = target.z - source.z;
-    const distance = Math.hypot(dx, dz);
-    const nx = distance > 1e-9 ? dx / distance : 1;
-    const nz = distance > 1e-9 ? dz / distance : 0;
+    const { source, target, distance, nx, ny, nz } = lineGeometry(attachment);
     let stretch = Math.max(0, distance - restLength);
 
     const maxStretchRatio = positive(spring.maxStretchRatio, MAX_STRETCH_RATIO);
@@ -5783,7 +5814,7 @@ export class Sg02DynamicBodyOwner {
 
     if (usesFrameCoupler(spring)) {
       this._applyFrameCoupler(attachment, state, scratch, {
-        source, target, distance, restLength, stretch, maxStretchRatio, nx, nz,
+        source, target, distance, restLength, stretch, maxStretchRatio, nx, ny, nz,
       });
       return;
     }
@@ -5807,7 +5838,10 @@ export class Sg02DynamicBodyOwner {
 
     velocityAtPointInto(scratch.velocityA, attachment.owner, source);
     velocityAtPointInto(scratch.velocityB, attachment.target, target);
-    const relativeSpeed = (scratch.velocityB.x - scratch.velocityA.x) * nx + (scratch.velocityB.z - scratch.velocityA.z) * nz;
+    const rvx = scratch.velocityB.x - scratch.velocityA.x;
+    const rvy = scratch.velocityB.y - scratch.velocityA.y;
+    const rvz = scratch.velocityB.z - scratch.velocityA.z;
+    const relativeSpeed = rvx * nx + rvz * nz + rvy * ny;
     const prevRel = finite(state.lastRelativeSpeed, 0);
     const yank = (relativeSpeed - prevRel) / this.fixedDt;
     const mu = transportClampAnchorMass(attachment, source, target, nx, nz, scratch);
@@ -5830,9 +5864,7 @@ export class Sg02DynamicBodyOwner {
     // the load where that matters the authored K is the floor, so gentle play and the soft catch
     // are bit-identical to before. Damping follows the effective stiffness so the line stays at
     // its authored damping ratio instead of ringing when it stiffens.
-    const rvx = scratch.velocityB.x - scratch.velocityA.x;
-    const rvz = scratch.velocityB.z - scratch.velocityA.z;
-    const tangentialSq = Math.max(0, rvx * rvx + rvz * rvz - relativeSpeed * relativeSpeed);
+    const tangentialSq = Math.max(0, rvx * rvx + rvz * rvz + rvy * rvy - relativeSpeed * relativeSpeed);
     const coupledLoad = mu * tangentialSq / Math.max(distance, STRETCH_EPSILON);
     const loadStiffness = coupledLoad
       / Math.max(positive(spring.loadStretchRatio, LOAD_STRETCH_RATIO) * restLength, STRETCH_EPSILON);
@@ -5903,13 +5935,7 @@ export class Sg02DynamicBodyOwner {
     const forceImpulse = force * this.fixedDt;
     const impulse = forceImpulse * (scratch.clampHasOffset ? 1 : forceScale);
     if (impulse > 0) {
-      scratch.impulseA.x = nx * impulse;
-      scratch.impulseA.y = 0;
-      scratch.impulseA.z = nz * impulse;
-      scratch.impulseB.x = -scratch.impulseA.x;
-      scratch.impulseB.y = 0;
-      scratch.impulseB.z = -scratch.impulseA.z;
-      applyAttachmentImpulse(attachment, scratch.impulseA, scratch.impulseB, source, target);
+      applyLineImpulse(attachment, impulse);
       accumulateForce(attachment.owner, scratch.impulseA, this.fixedDt);
       accumulateForce(attachment.target, scratch.impulseB, this.fixedDt);
     }
@@ -5935,7 +5961,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   _applyFrameCoupler(attachment, state, scratch, geometry) {
-    const { source, target, distance, restLength, stretch, maxStretchRatio, nx, nz } = geometry;
+    const { distance, restLength, stretch, maxStretchRatio, nx, ny, nz } = geometry;
     const spring = attachment.spring;
     state.breakRequested = false;
     state.lastStretch = stretch;
@@ -5960,7 +5986,7 @@ export class Sg02DynamicBodyOwner {
     const velocityB = bodyLinvel(attachment.target.body);
     const rvx = finite(velocityB.x) - finite(velocityA.x);
     const rvz = finite(velocityB.z) - finite(velocityA.z);
-    const relativeSpeed = rvx * nx + rvz * nz;
+    const relativeSpeed = rvx * nx + rvz * nz + (finite(velocityB.y) - finite(velocityA.y)) * ny;
     const openingSpeed = Math.max(0, relativeSpeed);
     const previousRelativeSpeed = finite(state.lastRelativeSpeed, 0);
     const yank = (relativeSpeed - previousRelativeSpeed) / this.fixedDt;
@@ -5988,13 +6014,7 @@ export class Sg02DynamicBodyOwner {
     if (impulse > 0) {
       // A Frame Coupler changes how a taut rope damps separation; it does not gain a
       // sideways velocity controller. Equal/opposite impulses therefore stay on the line.
-      scratch.impulseA.x = nx * impulse;
-      scratch.impulseA.y = 0;
-      scratch.impulseA.z = nz * impulse;
-      scratch.impulseB.x = -scratch.impulseA.x;
-      scratch.impulseB.y = 0;
-      scratch.impulseB.z = -scratch.impulseA.z;
-      applyAttachmentImpulse(attachment, scratch.impulseA, scratch.impulseB, source, target);
+      applyLineImpulse(attachment, impulse);
       accumulateForce(attachment.owner, scratch.impulseA, this.fixedDt);
       accumulateForce(attachment.target, scratch.impulseB, this.fixedDt);
     }
@@ -6027,14 +6047,7 @@ export class Sg02DynamicBodyOwner {
     const state = attachment.springState || (attachment.springState = createSpringState());
     const energy = Math.max(0, finite(state.lastStoredEnergy, 0));
     if (!(energy > 0)) return 0;
-    const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
-    const source = worldAnchorInto(scratch.source, attachment.owner, attachment.anchorA);
-    const target = worldAnchorInto(scratch.target, attachment.target, attachment.anchorB);
-    const dx = target.x - source.x;
-    const dz = target.z - source.z;
-    const distance = Math.hypot(dx, dz);
-    const nx = distance > 1e-9 ? dx / distance : 1;
-    const nz = distance > 1e-9 ? dz / distance : 0;
+    lineGeometry(attachment);
     const mu = reducedMass(attachment.owner, attachment.target);
     if (!(mu > 0)) {
       state.lastSpentEnergy = energy;
@@ -6042,13 +6055,7 @@ export class Sg02DynamicBodyOwner {
       return 0;
     }
     const impulse = mu * Math.sqrt((2 * energy) / mu);
-    scratch.impulseA.x = nx * impulse;
-    scratch.impulseA.y = 0;
-    scratch.impulseA.z = nz * impulse;
-    scratch.impulseB.x = -scratch.impulseA.x;
-    scratch.impulseB.y = 0;
-    scratch.impulseB.z = -scratch.impulseA.z;
-    applyAttachmentImpulse(attachment, scratch.impulseA, scratch.impulseB, source, target);
+    applyLineImpulse(attachment, impulse);
     writeEntityVelFromBody(attachment.owner);
     writeEntityVelFromBody(attachment.target);
     state.lastSpentEnergy = energy;
@@ -6106,18 +6113,6 @@ function localAnchorFromWorld(rec, world) {
 function normalizeLocalAnchor(value) {
   if (!value || typeof value !== 'object' || !Number.isFinite(value.x) || !Number.isFinite(value.z)) return null;
   return { x: value.x, y: Number.isFinite(value.y) ? value.y : 0, z: value.z };
-}
-
-function worldAnchor(rec, local) {
-  const p = bodyTranslation(rec.body);
-  const yaw = yawFromQuat(bodyRotation(rec.body));
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  return {
-    x: p.x + c * local.x - s * local.z,
-    y: 0,
-    z: p.z + s * local.x + c * local.z,
-  };
 }
 
 function normalizeBreak(value = {}) {
@@ -6244,16 +6239,16 @@ function safeReelRestLength(attachment, requested, dt = SG02_DYNAMIC_BODY_OWNER_
   const state = attachment.springState;
   const activeReel = !!(state && state.reelSlip);
   const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
-  const source = worldAnchorInto(scratch.source, attachment.owner, attachment.anchorA);
-  const target = worldAnchorInto(scratch.target, attachment.target, attachment.anchorB);
-  const distance = distance2d(source, target);
+  const { source, target, distance } = lineGeometry(attachment);
   const dx = target.x - source.x;
+  const dy = target.y - source.y;
   const dz = target.z - source.z;
   const invD = distance > 1e-9 ? 1 / distance : 0;
   velocityAtPointInto(scratch.velocityA, attachment.owner, source);
   velocityAtPointInto(scratch.velocityB, attachment.target, target);
   const openingSpeed = invD > 0
-    ? Math.max(0, (scratch.velocityB.x - scratch.velocityA.x) * dx * invD + (scratch.velocityB.z - scratch.velocityA.z) * dz * invD)
+    ? Math.max(0, (scratch.velocityB.x - scratch.velocityA.x) * dx * invD + (scratch.velocityB.z - scratch.velocityA.z) * dz * invD
+      + (scratch.velocityB.y - scratch.velocityA.y) * dy * invD)
     : 0;
   // Active winch: shorten steadily against tension. Only the snap-break edge may veto a shorten —
   // the softer reelSafeStretch guard made haul-in impossible whenever the line was loaded and the
@@ -6319,8 +6314,33 @@ function dampingForStiffness(k, spring, mu) {
   return mu > 0 ? 2 * positive(spring && spring.zeta, 0.95) * Math.sqrt(positive(k, 1) * mu) : 0;
 }
 
-function distance2d(a, b) {
-  return Math.hypot(finite(b.x) - finite(a.x), finite(b.z) - finite(a.z));
+function anchorDistance(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+  return dy ? Math.hypot(dx, dz, dy) : Math.hypot(dx, dz);
+}
+
+// All line readers use the same endpoints as the drawing: a planar socket
+// riding at the body's current height, including during lift and release.
+function lineGeometry(attachment) {
+  const scratch = attachment.springScratch;
+  const a = worldAnchorInto(scratch.source, attachment.owner, attachment.anchorA);
+  const b = worldAnchorInto(scratch.target, attachment.target, attachment.anchorB);
+  const d = scratch.distance = anchorDistance(a, b);
+  scratch.nx = d > 1e-9 ? (b.x - a.x) / d : 1;
+  scratch.ny = d > 1e-9 ? (b.y - a.y) / d : 0;
+  scratch.nz = d > 1e-9 ? (b.z - a.z) / d : 0;
+  return scratch;
+}
+
+function applyLineImpulse(attachment, impulse) {
+  const { impulseA: a, impulseB: b, nx, ny, nz, source, target } = attachment.springScratch;
+  a.x = nx * impulse;
+  a.y = ny * impulse;
+  a.z = nz * impulse;
+  b.x = -a.x;
+  b.y = -a.y;
+  b.z = -a.z;
+  applyAttachmentImpulse(attachment, a, b, source, target);
 }
 
 function worldAnchorInto(out, rec, local) {
@@ -6329,7 +6349,7 @@ function worldAnchorInto(out, rec, local) {
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   out.x = p.x + c * local.x - s * local.z;
-  out.y = 0;
+  out.y = rec.floorBody ? p.y : 0;
   out.z = p.z + s * local.x + c * local.z;
   return out;
 }
@@ -6338,13 +6358,13 @@ function velocityAtPointInto(out, rec, point) {
   if (rec.body && typeof rec.body.velocityAtPoint === 'function') {
     const v = rec.body.velocityAtPoint(point);
     out.x = finite(v.x);
-    out.y = 0;
+    out.y = rec.floorBody ? finite(v.y) : 0;
     out.z = finite(v.z);
     return out;
   }
   const v = bodyLinvel(rec.body);
   out.x = finite(v.x);
-  out.y = 0;
+  out.y = rec.floorBody ? finite(v.y) : 0;
   out.z = finite(v.z);
   return out;
 }
@@ -6973,14 +6993,9 @@ const FLOOR_CARRY_DAMPING = 2 * FLOOR_CARRY_RATE;
 // A carried body's lowest ride: this far (WU) over its resting height, so its box never drags on the deck.
 const FLOOR_CARRY_DECK_GAP = 2;
 const FLOOR_LIFT_MAX = 100;
-// A craft's keel column: from well under the floor up to the craft's own top (its authored height
-// proportion x radius, floored at KEEL_MIN_TOP so even a flat hull has a roof). The box is solid:
-// its top face is the hull's roof, a body under it is ejected sideways (never pressed into the
-// floor), and a body flying above the roof passes over — the packet's "what you see is what
-// collides". Continue #3 measured an unaimed lob meeting a fixed 200-WU top 39 WU over the plane
-// (a phantom hit); the top is now the hull's visible height.
-const KEEL_MIN_TOP = 6;
-const KEEL_BELOW_FLOOR = 150;
+// Loose bodies meet the craft between its belly and roof. The ordinary hull
+// proxy is a planar extrusion and has no reliable vertical extent.
+const KEEL_MIN_HALF_HEIGHT = 6;
 // The deck slab's least half extent (WU) and the depth below the deck at which a body has left
 // the world and is put back on it.
 const FLOOR_SLAB_MIN_HALF = 16000;
@@ -7074,8 +7089,7 @@ function floorSpawnQuat(entity) {
 function floorLawCollisionGroups(entity, spec, material) {
   const base = computeCollisionGroups(entity, spec, material);
   const member = ((base >>> 16) & 0xffff) | COLLISION_GROUP_FLOOR_BODY;
-  // A floor body meets a craft through its keel column only: the column's walls push it out
-  // sideways, where a hull's rounded underside would press it into the floor.
+  // Only the keel has the hull's vertical extent.
   const filter = ((base & 0xffff) & ~COLLISION_GROUP_CRAFT) | (entity?.data?.collisionTearOff === true ? 0 : COLLISION_GROUP_FLOOR_BODY) | COLLISION_GROUP_KEEL | COLLISION_GROUP_FLOOR;
   return (member << 16) | filter;
 }
@@ -7095,12 +7109,7 @@ function buildFloorBodyColliderDesc(R, entity, spec, material, law, captureConta
   return desc;
 }
 
-/**
- * A hovering craft's reach down to the floor: a column under the hull's footprint, from below the
- * floor to well above anything a blast can pop. It meets only loose floor bodies (craft-craft
- * contact keeps the hull alone), so a crate on the floor still smashes into a ship and a skidding
- * slab still hits; its walls push bodies out sideways (never into the floor, never onto the roof).
- */
+/** Loose-body contacts use the craft's footprint and height. Craft-craft contacts keep the hull. */
 function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImpacts = true) {
   const proportions = resolveCraftProportions(entity, spec);
   const R_ref = positive(spec && spec.radius, positive(entity && entity.radius, 14));
@@ -7109,15 +7118,9 @@ function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImp
   const com = (spec && spec.centerOfMass) || {};
   const cx = finite(com.x, 0);
   const cz = finite(com.z, 0);
-  const bottom = law.floorTopY - KEEL_BELOW_FLOOR - law.hoverY;
-  // Continue #3: the column's top is the craft's own visual top (its authored height proportion),
-  // so its top face is the hull's roof. A body above that roof passes over the ship (the packet's
-  // "what you see is what collides"); the old fixed 200-WU top met unaimed lobs 39 WU overhead.
-  const top = Math.max(KEEL_MIN_TOP, positive(proportions && proportions.height, 0.35) * R_ref);
-  // A box: box-box contact separates along the true least-overlap axis even from deep inside
-  // (a wreck minted where another hull hovers is put out beside it, never left inside).
-  const desc = R.ColliderDesc.cuboid(hl, (top - bottom) * 0.5, hw)
-    .setTranslation(cx, (top + bottom) * 0.5, cz)
+  const halfHeight = Math.max(KEEL_MIN_HALF_HEIGHT, positive(proportions && proportions.height, 0.35) * R_ref);
+  const desc = R.ColliderDesc.cuboid(hl, halfHeight, hw)
+    .setTranslation(cx, law.hoverY, cz)
     .setDensity(0)
     .setFriction(0)
     .setFrictionCombineRule(R.CoefficientCombineRule.Min)
@@ -7159,7 +7162,12 @@ function loftFloorBodyOnRelease(rec, law, aim = null) {
     const rest = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy;
     const drop = Math.max(0, finite(p.y) - rest);
     const airtime = THROW_CARRY_WU / planar;
-    const carry = Math.max(0, g * airtime * 0.5 - drop / airtime);
+    // A directional throw has no target. Rise to the flight plane by the
+    // midpoint of its carry, or at the apex if it comes sooner.
+    const rise = Math.max(0, law.hoverY - finite(p.y));
+    const climbTime = Math.min(airtime * 0.5, Math.sqrt(2 * rise / g));
+    const climb = climbTime > 0 ? rise / climbTime + 0.5 * g * climbTime : 0;
+    const carry = Math.max(climb, g * airtime * 0.5 - drop / airtime);
     const ramp = Math.min(1, (planar - THROW_LOFT_FROM) / (THROW_LOFT_FULL - THROW_LOFT_FROM));
     loft = Math.min(THROW_LOFT_MAX, carry) * ramp;
   }

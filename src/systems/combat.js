@@ -1560,7 +1560,8 @@ export const combat = {
       const beamOrigin = BEAM_ADMISSION_ORIGIN;
       beamOrigin.id = beamOrigin.weaponId = beam.weaponId || null;
       const beamFlags = beam.damagePacket ? beam.damagePacket.flags : null;
-      let bestT = Infinity, bestE = null;
+      const physics = this.helpers?.combatPhysics;
+      let bestT = Infinity, bestE = null, bestHit = null;
       const damageables = beamDamageCandidates(this, state, beam, dx, dz);
       for (const e of damageables) {
         if (!e.alive) continue;
@@ -1572,8 +1573,8 @@ export const combat = {
         if (e.id === beam.ownerId) continue;
         if (e.id === state.playerId && this.playerIsDockProtected()) continue;
         if (friendlyFireRefuses(state, owner, e, beamOrigin, beamFlags)) continue; // no friendly fire
-        const hit = opticBeamHit(beam, e);
-        if (hit && hit.t < bestT) { bestT = hit.t; bestE = e; }
+        const hit = opticBeamHit(beam, e, physics);
+        if (hit && hit.t < bestT) { bestT = hit.t; bestE = e; bestHit = hit; }
       }
       // Compact field rocks participate in the same first-skin race before promotion. Choosing
       // from a budget-limited set of live bodies lets crowded rays shoot through foreground cover.
@@ -1581,8 +1582,8 @@ export const combat = {
       for (const e of envBlockers) {
         if (!e.alive) continue;
         if (e.id === beam.ownerId) continue;
-        const hit = opticBeamHit(beam, e);
-        if (hit && hit.t < bestT) { bestT = hit.t; bestE = e; }
+        const hit = opticBeamHit(beam, e, physics);
+        if (hit && hit.t < bestT) { bestT = hit.t; bestE = e; bestHit = hit; }
       }
       // §24 "Beams and missiles": an energy beam also answers to the optic lattice — stone,
       // metal, and diamond surfaces were never hulls, but the first optic body on the ray owns
@@ -1595,22 +1596,23 @@ export const combat = {
         // A compact winner is absent from the live collider query below, but retains its optic
         // material grammar when admitted. Consider its skin without promoting any deeper rocks.
         if (bestE && opticMaterialOf(bestE)) {
-          opticHit = opticBeamHit(beam, bestE);
-          if (opticHit) { opticT = opticHit.t; opticE = bestE; }
+          opticHit = bestHit;
+          opticT = bestT;
+          opticE = bestE;
         }
         const optics = beamOpticCandidates(this, state, beam, dx, dz);
         for (const e of optics) {
-          if (!e || e.alive === false || e.id === beam.ownerId) continue;
+          if (!e || e === bestE || e.alive === false || e.id === beam.ownerId) continue;
           if (!opticMaterialOf(e)) continue;
-          const hit = opticBeamHit(beam, e);
+          const hit = opticBeamHit(beam, e, physics);
           if (hit && hit.t < opticT) { opticT = hit.t; opticE = e; opticHit = hit; }
         }
       }
-      if (opticE && bestE) {
+      if (opticE && bestT < opticT) {
         // Same entry-crossing convention on both sides: whichever skin the ray meets first
         // owns the contact — a hull in front of the lattice takes the hit, not the rock.
-        const hullHit = opticBeamHit(beam, bestE);
-        if (hullHit && hullHit.t < opticT) { opticE = null; opticHit = null; }
+        opticE = null;
+        opticHit = null;
       }
       // Linked shield pylons (packet 06): a hostile ray ends at the first panel crossing on this same
       // path, ahead of any hull or optic surface beyond it. The shared geometry read decides; the

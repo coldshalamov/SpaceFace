@@ -168,7 +168,7 @@ test('a body dropped hard onto the floor stays above it (max-speed slam)', async
   } finally { owner.dispose(); }
 });
 
-test('a crate on the floor still smashes into a hovering ship (the keel)', async (t) => {
+test('a hovering hull clears a crate whose top stays below the belly', async (t) => {
   const crate = rock(50, 6, 0, 0);
   const hull = ship(51, -120, 0);
   const owner = await world([crate, hull]);
@@ -181,8 +181,9 @@ test('a crate on the floor still smashes into a hovering ship (the keel)', async
       for (const c of owner.drainContactImpacts()) if ((c.aId === 50 && c.bId === 51) || (c.aId === 51 && c.bId === 50)) hit = true;
     });
     t.diagnostic(`crate pushed to ${Math.hypot(crate.pos.x, crate.pos.z).toFixed(1)} WU, contact receipt ${hit}`);
-    assert.ok(hit, 'no contact receipt between the ship and the floor crate');
-    assert.ok(Math.hypot(crate.pos.x, crate.pos.z) > 20, 'the crate did not move');
+    assert.ok(hull.pos.x > 50, 'the ship crossed the crate');
+    assert.equal(hit, false, 'no contact through empty air');
+    assert.ok(Math.hypot(crate.pos.x, crate.pos.z) < 1, 'the crate stays on the floor');
   } finally { owner.dispose(); }
 });
 
@@ -340,7 +341,7 @@ test('placed bodies start resting on the floor; a body with no height never drop
   } finally { owner.dispose(); }
 });
 
-test('a big hull sweeping over small bodies pushes them aside, never into the floor', async (t) => {
+test('a big hull sweeping over low debris clears it without pushing it into the floor', async (t) => {
   const smalls = [];
   for (let i = 0; i < 10; i++) smalls.push(rock(200 + i, 4, 60 + i * 18, (i % 3 - 1) * 10));
   const big = ship(220, -60, 0);
@@ -349,17 +350,18 @@ test('a big hull sweeping over small bodies pushes them aside, never into the fl
   try {
     run(owner, [...smalls, big], 1);
     let lowest = Infinity; let moved = 0;
-    const x0 = smalls.map((e) => e.pos.x);
+    const start = smalls.map(e => ({ x: e.pos.x, z: e.pos.z }));
     for (let s = 0; s < 150; s++) {
       owner.records.get(220).body.setLinvel({ x: 260, y: 0, z: 0 }, true);
       run(owner, [...smalls, big], DT, () => {
         for (const e of smalls) lowest = Math.min(lowest, e.pos.y - halfHeight(4));
       });
     }
-    for (const [i, e] of smalls.entries()) if (Math.hypot(e.pos.x - x0[i], e.pos.z) > 8) moved++;
+    for (const [i, e] of smalls.entries()) if (Math.hypot(e.pos.x - start[i].x, e.pos.z - start[i].z) > 0.1) moved++;
     t.diagnostic(`hull r34 at 260 WU/s over ten r4 bodies: lowest bottom ${lowest.toFixed(2)} (floor ${FLOOR}), ${moved}/10 shoved aside`);
     assert.ok(lowest > FLOOR - 0.5, `a body was pressed into the floor (${lowest})`);
-    assert.ok(moved >= 8, `only ${moved}/10 bodies were shoved`);
+    assert.ok(big.pos.x > 240, 'the hull passed all ten bodies');
+    assert.equal(moved, 0, 'the keel ends above these bodies');
   } finally { owner.dispose(); }
 });
 

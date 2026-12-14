@@ -8,6 +8,7 @@
 // pass with no optic contact on it, when it rekindles to live crystal.
 
 import { occupantGenerationOf } from '../core/entity.js';
+import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { applyReflectedVelocity, reflectVelocity } from '../core/surfaceContact.js';
 import { armAttackContinue, requestAttackContinue } from './attackHit.js';
 
@@ -555,16 +556,21 @@ export function settleOpticContact(projectile, target, payload, book, ctx) {
  * (radius + OPTIC_RAY_RADIUS), not the closest-approach point inside the rock, so a beam
  * that terminates here visibly stops at the skin. Returns { t, pos, normal } or null.
  */
-export function opticBeamHit(beam, target) {
+export function opticBeamHit(beam, target, physics) {
   if (!beam || !beam.from || !beam.to || !target || !target.pos) return null;
+  const rayRadius = Number.isFinite(beam.rayRadius) ? Math.max(0, beam.rayRadius) : OPTIC_RAY_RADIUS;
+  if (isFloorLawBody(target) && physics?.sweepFloorBody) {
+    const hit = {};
+    if (!physics.sweepFloorBody(hit, target, beam.from, beam.to, rayRadius)) return null;
+    return { t: hit.t, pos: { x: hit.x, z: hit.z }, normal: { x: hit.nx, z: hit.nz } };
+  }
   const fx = Number(beam.from.x) || 0;
   const fz = Number(beam.from.z) || 0;
   const tx = Number(beam.to.x) || 0;
   const tz = Number(beam.to.z) || 0;
   const cx = Number(target.pos.x) || 0;
   const cz = Number(target.pos.z) || 0;
-  const radius = (Number(target.radius) || 0) + (Number.isFinite(beam.rayRadius)
-    ? Math.max(0, beam.rayRadius) : OPTIC_RAY_RADIUS);
+  const radius = (Number(target.radius) || 0) + rayRadius;
   // A muzzle already inside the skin contacts where it stands, not at the far exit.
   const relX = fx - cx;
   const relZ = fz - cz;

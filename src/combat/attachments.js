@@ -1,4 +1,5 @@
 import { orchardAttachmentRefusal } from '../world/anvilOrchardTowAssist.js';
+import { isFloorLawBody } from '../data/arenaFloorLaw.js';
 import { entityLocalPointToWorld, socketLocalPosition, socketWorldPosition, worldPointToEntityLocal } from './geometry.js';
 import { ensureCombatant, entityKey, noteAttachmentRosterChanged } from './runtime.js';
 import { appendCombatTrace } from './trace.js';
@@ -178,6 +179,14 @@ export function headLoadCapacityMultiplier(def, owner) {
   const raw = owner && owner.data && owner.data.derived && owner.data.derived.masslineLoadCapacityMult;
   return clampTetherRatingMult(raw);
 }
+// Pointer and socket requests are projected on XZ. Pay out the actual drop to
+// each loose body at latch time, before the carry spring starts lifting it.
+function anchorDistance(owner, target, sourceWorld, targetWorld) {
+  const dy = (isFloorLawBody(target) ? target.pos.y : 0) - (isFloorLawBody(owner) ? owner.pos.y : 0);
+  const dx = targetWorld.x - sourceWorld.x, dz = targetWorld.z - sourceWorld.z;
+  return dy ? Math.hypot(dx, dz, dy) : Math.hypot(dx, dz);
+}
+
 function baseTetherMaxLength(def) {
   return Number.isFinite(def && def.maxLength) && def.maxLength > 0 ? def.maxLength : null;
 }
@@ -486,7 +495,7 @@ export function createAttachmentService(context) {
     const targetWorld = entityLocalPointToWorld(target, targetAnchor);
     const scratch = { ...attachment, tetherPolicy: cloneSerializableRecord(attachment.tetherPolicy) };
     return physicsPolicy(scratch, def, owner, target,
-      Math.hypot(targetWorld.x - sourceWorld.x, targetWorld.z - sourceWorld.z));
+      anchorDistance(owner, target, sourceWorld, targetWorld));
   }
 
   function create(spec) {
@@ -520,7 +529,7 @@ export function createAttachmentService(context) {
     const requestedTargetWorld = validWorldPoint(spec && spec.targetWorld);
     const sourceWorld = requestedSourceWorld || socketWorldPosition(owner, sourceSocket);
     const targetWorld = requestedTargetWorld || socketWorldPosition(target, targetSocket);
-    const restLength = Math.hypot(targetWorld.x - sourceWorld.x, targetWorld.z - sourceWorld.z);
+    const restLength = anchorDistance(owner, target, sourceWorld, targetWorld);
     const attachment = {
       id,
       defId: def.id,
@@ -981,7 +990,7 @@ export function createAttachmentService(context) {
       ? worldPointToEntityLocal(nextTarget, targetWorld)
       : targetAnchorLocal || socketLocalPosition(nextTarget, targetSocket);
     attachment.restLength = Number.isFinite(spec.restLength) && spec.restLength >= 0
-      ? spec.restLength : Math.hypot(targetWorld.x - sourceWorld.x, targetWorld.z - sourceWorld.z);
+      ? spec.restLength : anchorDistance(nextOwner, nextTarget, sourceWorld, targetWorld);
     attachment.physicsHandle = null;
     const carrySocket = spec.carrySocket === true && nextDef.id === previous.defId
       && nextOwner.id === previous.ownerId && nextTarget.type === 'wreck';
@@ -1259,7 +1268,7 @@ export function createAttachmentService(context) {
     const targetAnchorLocal = validLocalPoint(attachment.targetAnchorLocal) || socketLocalPosition(target, targetSocket);
     const sourceWorld = entityLocalPointToWorld(owner, sourceAnchorLocal);
     const targetWorld = entityLocalPointToWorld(target, targetAnchorLocal);
-    const fallbackRestLength = Math.hypot(targetWorld.x - sourceWorld.x, targetWorld.z - sourceWorld.z);
+    const fallbackRestLength = anchorDistance(owner, target, sourceWorld, targetWorld);
     const policy = physicsPolicy(attachment, def, owner, target, fallbackRestLength);
     try {
       const physicsHandle = physics.createAttachment({
