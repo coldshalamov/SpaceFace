@@ -59,6 +59,7 @@ export function rubricEntitySpec(part = 'body', memory = freshRubricMemory(), ex
     physicsBody: { dynamic: true, shape: 'ball', radius: C.radius, mass: C.mass, useMeasuredSkin: false,
       material: 'debris', ccd: true, contact: { friction: 0.1, restitution: 0.2, linearDamping: 0.5, angularDamping: 2 } },
     data: { rubricPart: 'body', identityKey: C.id, ai: { passive: true }, homeSectorId: C.sectorId,
+      authoredCharacter: C.id, persistenceOwner: 'rubric',
       callsign: C.callsign, scanLabel: 'RUBRIC · hull marker · scan to read its work',
       scannerSignalKind: 'anomaly', visualRadius: 40,
       rubricPose: { mode: 'idle', simTime: 0, wheel: WHEEL.calm, progress: 0, smear: 0, clamp: 0, spray: 0,

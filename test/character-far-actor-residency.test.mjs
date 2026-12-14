@@ -14,18 +14,23 @@ import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { createSolstice, SOLSTICE_GLOBAL_ANCHOR } from '../src/systems/solstice.js';
 import { createRavel, RAVEL_GLOBAL_ANCHOR } from '../src/systems/ravel.js';
+import { createRubric, RUBRIC_GLOBAL_ANCHOR } from '../src/systems/rubric.js';
 import { createVesper } from '../src/systems/vesper.js';
 import { createBracket } from '../src/systems/bracket.js';
 import { createRuud } from '../src/systems/ruud.js';
 import { SOLSTICE } from '../src/data/solstice.js';
 import { RAVEL } from '../src/data/ravel.js';
+import { RUBRIC } from '../src/data/rubric.js';
 import { VESPER } from '../src/data/vesper.js';
 import { BRACKET } from '../src/data/bracket.js';
 import { RUUD } from '../src/data/ruud.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
-import { farActorCensus, farActorTableRadius, shouldVirtualizeFarActor, tickFarActors } from '../src/world/farActorTable.js';
+import { farActorCensus, farActorTableRadius, insertFarActor, promoteFarActor,
+  shouldVirtualizeFarActor, tickFarActors } from '../src/world/farActorTable.js';
 
 const CHARACTERS = [
+  { name: 'rubric', make: createRubric, sectorId: RUBRIC.sectorId, owns: (e) => !!e.data?.rubricPart,
+    anchor: RUBRIC_GLOBAL_ANCHOR, owner: 'rubric', streamed: true, body: e => e.data?.rubricPart === 'body' },
   { name: 'solstice', make: createSolstice, sectorId: SOLSTICE.sectorId, owns: (e) => !!e.data?.solsticePart,
     anchor: SOLSTICE_GLOBAL_ANCHOR, owner: 'solstice', streamed: true },
   { name: 'ravel', make: createRavel, sectorId: RAVEL.sectorId, owns: (e) => !!e.data?.ravelPart,
@@ -144,12 +149,15 @@ for (const c of CHARACTERS) {
   }
 
   test(`${c.name}: every body carries the authored-character stamp the far-actor table honours`, () => {
-    const { state, bus, helpers } = boot(c.sectorId);
+    const { state, bus, helpers, player } = boot(c.sectorId);
+    if (c.streamed) Object.assign(player.pos, c.anchor);
     const system = c.make();
     system.init({ state, bus, helpers });
     bus.emit('sector:enter', {});
     system.update(1 / 60, state);
-    for (const e of parts(state, c.owns)) {
+    const bodies = parts(state, c.body || c.owns);
+    assert.ok(bodies.length, 'inspect the character while in range');
+    for (const e of bodies) {
       assert.ok(e.data.authoredCharacter, `${c.name} body ${e.data.identityKey || e.name} is stamped`);
       e.activity = { simTier: SIM_TIER.S3_DORMANT, pinnedExact: false };
       assert.equal(shouldVirtualizeFarActor(e, state), false);
@@ -157,6 +165,28 @@ for (const c of CHARACTERS) {
     system.destroy();
   });
 }
+
+test('Rubric adopts the marker and removes an anonymous body promoted by the far table', () => {
+  const { state, bus, helpers, player } = boot(RUBRIC.sectorId);
+  Object.assign(player.pos, RUBRIC_GLOBAL_ANCHOR);
+  const system = createRubric();
+  system.init({ state, bus, helpers });
+  bus.emit('sector:enter', {});
+  const body = system._body();
+  assert.equal(body.data.persistenceOwner, 'rubric');
+  // Force the shelf transition even though the new stamp prevents normal admission.
+  const row = insertFarActor(state, body, state.simTime, helpers);
+  helpers.removeEntity(body.id, { immediate: true, reason: 'virtualize' });
+  bus.emit('sector:enter', {});
+  const replacement = system._body();
+  const shell = promoteFarActor(state, row.id, helpers);
+  assert.ok(shell?.alive && !shell.data.rubricPart);
+  bus.emit('sector:enter', {});
+  assert.equal(system._body(), replacement);
+  assert.equal(shell.alive, false);
+  assert.deepEqual(state.entityList.filter(e => e.alive && e.type === 'drone'), [replacement]);
+  system.destroy();
+});
 
 test('the stamp is narrow: an ordinary far drone is still shelved', () => {
   const { state, helpers } = boot('sector_ceres_belt');
