@@ -278,6 +278,22 @@ test('retained production owners discard the previous campaign before the openin
       assert.equal(owner._deskHinted, false);
       assert.equal(owner._expungedWas, false);
     }],
+    ['pitbornCull', owner => {
+      runtime.spawn({ type: 'ship', hull: 200, hullMax: 200, data: { yardmaster: true } });
+      owner.update(1 / 60, state);
+      owner._fileClaim(state, { x: 800, z: 900, financed: true });
+      owner._fileSuspicion(state, 'theft', 10);
+      assert.ok(state.pitborn.nextClaimPostAt > state.simTime && state.pitborn.nextQuotaAt > state.simTime);
+      assert.ok(state.pitborn.claims.length && state.pitborn.suspicion && owner._yardHull.size);
+    }, owner => {
+      assert.equal(state.pitborn.nextClaimPostAt, 0);
+      assert.equal(state.pitborn.nextQuotaAt, 0);
+      assert.deepEqual(state.pitborn.claims, []);
+      assert.equal(state.pitborn.suspicion, 0);
+      assert.equal(state.pitborn.blacklistedUntil, 0);
+      assert.equal(state.pitborn.debt, null);
+      assert.equal(owner._yardHull.size, 0);
+    }],
   ];
 
   for (const [id, prepare] of cases) {

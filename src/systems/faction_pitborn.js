@@ -650,6 +650,12 @@ export const pitbornCull = {
     ensurePitbornState(this.state);
   },
 
+  newGame() {
+    this.state.pitborn = null;
+    ensurePitbornState(this.state);
+    this._yardHull.clear();
+  },
+
   destroy() {
     for (const off of this._subs || []) { try { off && off(); } catch (_) { /* unsubscribe only */ } }
     this._subs = [];
