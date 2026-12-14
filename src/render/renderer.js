@@ -33,7 +33,7 @@ import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterw
 import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore } from './uiStage.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { createYieldGateLane } from './titleDwellLanes.js';
-import { disposePresentedSceneMatrices, updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
+import { updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
 import { notePresentationBind, presentationBindIsCurrent } from './presentationBindMemo.js';
 import { spawnBatchNeedsMeshReconcile } from './spawnReconcileGate.js';
 import { createOpaqueStateSort, createTransparentStateSort } from './opaqueStateSort.js';
@@ -238,7 +238,6 @@ import {
   authoredAdmissionRetriableStatus,
   AUTHORED_ADMISSION_RETRY_MAX,
   syncAuthoredInstancePools,
-  authoredInstanceWorkDue,
   warmRenderPackageShipPool,
   poolWitnessPalettesForState,
   swarmRosterShipExemplarSpecs,
@@ -322,7 +321,6 @@ import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
 import {
   beginRenderEntityFrame,
   classifyRenderEntity,
-  retainRenderEntity,
   createRenderEntityFrame,
   endRenderEntityFrame,
 } from './renderEntityFrame.js';
@@ -3853,10 +3851,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   // snapshotted scratch rows belong to a window that no longer drives beats.
   abandonHoldExemptCollect(owner);
   abandonHoldExemptCommit(owner);
-  // After reveal only a view transition requests discovery. An unfinished
-  // upload or disposal may wake this service without requesting a new poll.
-  const maintenance = owner.state?.mode === 'flight' && owner._flightMaintenance;
-  if (!maintenance) owner._renderResidencyPollS -= dt;
+  owner._renderResidencyPollS -= dt;
   let pollDue = false;
   const pollCamera = owner.state && owner.state.camera || {};
   const pollZoom = tablePrefetchZoomFromState(owner.state);
@@ -3867,7 +3862,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     && pollZoom > owner._residencyPollZoom + 12;
   const focusMoved = Number.isFinite(owner._residencyPollFocusX)
     && Math.hypot(pollFocusX - owner._residencyPollFocusX, pollFocusZ - owner._residencyPollFocusZ) > 80;
-  if (maintenance ? maintenance.pollOwed === true : owner._renderResidencyPollS <= 0
+  if (owner._renderResidencyPollS <= 0
       || ((zoomOpened || focusMoved) && owner._renderResidencyPollS <= RENDER_RESIDENCY_EARLY_POLL_FLOOR_S)) {
     owner._renderResidencyPollS = RENDER_RESIDENCY_POLL_SECONDS;
     owner._residencyPollZoom = pollZoom;
@@ -4112,8 +4107,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   // A retained reconcile or poll can spend this frame walking rows without enqueueing any.
   // Give an empty queue its current-glass slice before either early return. A nonempty queue
   // uses the same discovery in its drain so due arrivals can still be hoisted ahead of the tail.
-  if (owner.state?.mode === 'flight' && (!maintenance || pollDue)
-      && owner._meshBuildQueueHead >= owner._meshBuildQueue.length) {
+  if (owner.state?.mode === 'flight' && owner._meshBuildQueueHead >= owner._meshBuildQueue.length) {
     const discoveryStart = now();
     runGlassSweptMeshDiscovery(owner, makeHoldExemptScanContext(owner.state));
     notePacedFrameSpend(now() - discoveryStart);
@@ -4158,8 +4152,6 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       // resume under a newer stamp (the refreshOnNewerBeat mechanism).
       owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
       const reconcileSliceStart = now();
-      const budget = owner.state.mode === 'flight' ? 0.65 : 4;
-      let stride = 0;
       for (;;) {
         const iterator = owner._reconcileIter;
         if (!iterator) break;
@@ -4191,9 +4183,11 @@ export function serviceRenderMeshResidency(owner, frameDt) {
           }
           break;
         }
-        // Check the shared ledger per small block. Loading can afford a wider slice.
-        if ((++stride & 7) === 0 && (now() - reconcileSliceStart >= budget
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) break;
+        // Private 4ms clock plus the shared paced ledger — a frame that already
+        // spent its paced budget doesn't get this slicer's whole wallet too.
+        // The check sits post-step so every frame still advances ≥1 pass.
+        if (now() - reconcileSliceStart >= 4
+            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
       }
       // Completing slices debit too — the ledger is the frame's spend record, not
       // a suspension receipt.
@@ -4218,9 +4212,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     // Same bounded in-epoch retry as the reconcile lane.
     const pollParked = owner._residencyPollFaultEpoch === serviceFaultEpoch(owner.state)
       && ((owner._residencyPollFaultRetries | 0) >= 3 || now() < (owner._residencyPollRetryAt || 0));
-    if (maintenance && pollParked && owner._residencyPollFaultRetries >= 3) maintenance.pollOwed = false;
     if (pollDue && !owner._residencyPollIter && !pollParked) {
-      if (maintenance) maintenance.pollOwed = false;
       if (typeof owner._reconcileMeshResidencySteps === 'function') {
         owner._residencyPollIter = owner._reconcileMeshResidencySteps();
         owner._residencyPollEpoch = liveEpoch;
@@ -4231,8 +4223,6 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     if (owner._residencyPollIter) {
       owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
       const pollSliceStart = now();
-      const budget = owner.state.mode === 'flight' ? 0.65 : 4;
-      let stride = 0;
       for (;;) {
         const iterator = owner._residencyPollIter;
         if (!iterator) break;
@@ -4260,8 +4250,8 @@ export function serviceRenderMeshResidency(owner, frameDt) {
           }
           break;
         }
-        if ((++stride & 7) === 0 && (now() - pollSliceStart >= budget
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) break;
+        if (now() - pollSliceStart >= 4
+            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
       }
       // Completing slices debit too — see the reconcile pump above.
       notePacedFrameSpend(now() - pollSliceStart);
@@ -4984,23 +4974,21 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null) {
       || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) return false;
   const player = playerEntityForRenderState(state);
   if (!player || !player.pos || !entity.pos) return false;
-  return insideContactReach(entity, player, root || entity.mesh);
-}
-
-// Radius belongs to the placed body. Only relative motion changes the reach.
-// The query already owns the current size, player and membership set.
-function insideContactReach(entity, player, mesh, placedRadius) {
-  const dx = (entity.pos.x || 0) - (player.pos.x || 0);
-  const dz = (entity.pos.z || 0) - (player.pos.z || 0);
-  const squared = dx * dx + dz * dz;
-  if (squared <= STREAM_CENSUS_CONTACT_WU * STREAM_CENSUS_CONTACT_WU) return true;
-  if (!Number.isFinite(squared)) return false;
-  const radius = placedRadius ?? entityVisualCullRadius(entity, mesh);
-  if (squared <= radius * radius) return true;
+  const dx = (Number(entity.pos.x) || 0) - (Number(player.pos.x) || 0);
+  const dz = (Number(entity.pos.z) || 0) - (Number(player.pos.z) || 0);
+  const distance = Math.hypot(dx, dz);
+  if (!Number.isFinite(distance)) return false;
+  const radius = Math.max(0, Number(entityVisualCullRadius(entity, root || entity.mesh)) || Number(entity.radius) || 0);
+  if (distance <= Math.max(STREAM_CENSUS_CONTACT_WU, radius)) return true;
+  if (distance <= 0) return true;
   const relVx = (Number(player.vel && player.vel.x) || 0) - (Number(entity.vel && entity.vel.x) || 0);
   const relVz = (Number(player.vel && player.vel.z) || 0) - (Number(entity.vel && entity.vel.z) || 0);
-  const closing = dx * relVx + dz * relVz;
-  return closing > 0 && squared <= closing * RESIDENCY_LOOKAHEAD_S + radius * Math.sqrt(squared);
+  const closingSpeed = (dx * relVx + dz * relVz) / distance;
+  const reach = Math.max(
+    STREAM_CENSUS_CONTACT_WU,
+    Math.max(0, closingSpeed) * RESIDENCY_LOOKAHEAD_S + radius,
+  );
+  return distance <= reach;
 }
 
 /**
@@ -5016,13 +5004,10 @@ function insideContactReach(entity, player, mesh, placedRadius) {
 function collectContactHorizonIds(owner, world) {
   const state = owner.state;
   const target = owner._contactHorizonIds ||= new Set();
-  const player = state.mode !== 'menu' && playerEntityForRenderState(state);
-  const anchor = owner._contactAnchor ||= {};
-  if (!player?.pos) {
-    target.clear();
-    anchor.ready = false;
-    return target;
-  }
+  target.clear();
+  if (state.mode === 'menu') return target;
+  const player = playerEntityForRenderState(state);
+  if (!player?.pos) return target;
 
   // Share the presentation grid. Static bodies can enter the band by the
   // player's travel alone. Keep fast closing bodies outside that rectangle
@@ -5038,31 +5023,14 @@ function collectContactHorizonIds(owner, world) {
   }
   const slots = reset ? world.activeSlots : world.dirtySlots;
   const count = reset ? world.activeCount : world.dirtyCount;
-  const x = player.pos.x, z = player.pos.z;
-  // A stationary observer retains membership. An approaching body, rebind
-  // or size change only updates its own entry. Retirements invalidate the
-  // set because a freed slot no longer carries the departing entity id.
-  const held = !reset && anchor.ready && anchor.id === state.playerId
-    && anchor.x === x && anchor.z === z && anchor.vx === player.vel?.x && anchor.vz === player.vel?.z
-    && anchor.retired === world.diagnostics?.retirements && anchor.bound === world.boundCount;
   for (let i = 0; i < count; i++) {
     const slot = slots[i], entity = world.entityRefs[slot];
     if (entity?.vel && (entity.vel.x || entity.vel.z) && entity.collides !== false
         && STREAM_CENSUS_SOLID_TYPES.has(entity.type)) movers.add(slot);
     else movers.delete(slot);
-    if (held) updateContactEntry(target, world, slot, player, state.playerId);
   }
-  if (held) return target;
-  anchor.id = state.playerId;
-  anchor.x = x;
-  anchor.z = z;
-  anchor.vx = player.vel?.x;
-  anchor.vz = player.vel?.z;
-  anchor.retired = world.diagnostics?.retirements;
-  anchor.bound = world.boundCount;
-  anchor.ready = true;
-  target.clear();
   candidates.length = 0;
+  const x = player.pos.x, z = player.pos.z;
   const reach = Math.max(STREAM_CENSUS_CONTACT_WU, world.maxRadius
     + Math.hypot(player.vel?.x || 0, player.vel?.z || 0) * RESIDENCY_LOOKAHEAD_S);
   world.collectSpatialBounds(x - reach, x + reach, z - reach, z + reach, candidates);
@@ -5071,17 +5039,11 @@ function collectContactHorizonIds(owner, world) {
     else if (Math.abs(world.x[slot] - x) > reach || Math.abs(world.z[slot] - z) > reach) candidates.push(slot);
   }
   for (let i = 0; i < candidates.length; i++) {
-    updateContactEntry(target, world, candidates[i], player, state.playerId);
+    const slot = candidates[i], entity = world.entityRefs[slot];
+    if (!entity || entity.id === state.playerId) continue;
+    if (entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot])) target.add(entity.id);
   }
   return target;
-}
-
-function updateContactEntry(target, world, slot, player, playerId) {
-  const entity = world.entityRefs[slot], mesh = world.meshRefs[slot];
-  if (mesh && entity?.pos && entity.id !== playerId && entity.alive !== false
-      && entity.collides !== false && STREAM_CENSUS_SOLID_TYPES.has(entity.type)
-      && insideContactReach(entity, player, mesh, world.radii[slot])) target.add(entity.id);
-  else target.delete(world.entityIds[slot]);
 }
 
 function entityPredictedOnDeadlineGlass(entity, state, env = null) {
@@ -8692,7 +8654,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._presentationPublisher = null;
   owner._presentationQueries = null;
   owner._contactWorld = null;
-  owner._viewPlacement = null;
   owner._contactMovers?.clear();
   owner._snapshotFence?.dispose?.();
   owner._snapshotFence = null;
@@ -8713,7 +8674,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._meshBuildQueue = [];
   owner._meshBuildQueuedIds = null;
   owner._meshes = null;
-  disposePresentedSceneMatrices(owner.scene);
   owner.renderer = null;
   owner.scene = null;
   owner.cam = null;
@@ -22171,15 +22131,7 @@ export const render = {
     // and generation in _bindPublishedPresentationMeshes.
     const queued = enqueueSpawnedEntityMesh(this, entity, this.state);
     kickSpawnedEntityDecode(this, entity);
-    if (queued || this.state.mode !== 'flight' || !this._meshBuildQueue
-        || !Number.isFinite(getLoadSession(this).paint.firstPlayableFrameAt)) return queued;
-    // A resolved spawn is one membership change. Keep unknown and reused
-    // identities on the full repair path, but never scan every hull for a pod.
-    if (resolveWorldPresentationEntity(this.state, entity.id) !== entity) return false;
-    if (isEntityRenderRelevant(entity, this.state)) {
-      enqueueMeshBuildCandidate(entity, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
-    }
-    return true;
+    return queued;
   },
 
   _tryMountPreparedFlightStock(entity, previous = null) {
@@ -25588,31 +25540,6 @@ export const render = {
     }
     // Swarm threat marks face the lens; every hostile on the glass wants the same quaternion.
     // Read once per pass, at the first marked hull (the camera cannot move inside a pass).
-    // Visibility depends on the solved camera as well as pose. A pan or a
-    // changed lens invalidates the retained glass verdict even on a held tick.
-    const lastView = this._viewPlacement ||= { matrix: new THREE.Matrix4() };
-    const sameView = !paced && !worldFrame.jumped && lastView.world === world
-      && lastView.mode === this.state.mode && lastView.shadows === this._shadowSettingOn
-      && lastView.playerX === this._framePlayerLocalX && lastView.playerZ === this._framePlayerLocalZ
-      && lastView.shadowRadius === this._frameShadowCastRadius
-      && lastView.x === bounds.x && lastView.z === bounds.z && lastView.w === bounds.glassHalfX
-      && lastView.h === bounds.glassHalfZ && lastView.width === this.viewport?.width
-      && lastView.height === this.viewport?.height && lastView.camera === liveCam
-      && (!liveViewFrustum || lastView.matrix.equals(_liveViewProjView));
-    lastView.world = world;
-    lastView.playerX = this._framePlayerLocalX;
-    lastView.playerZ = this._framePlayerLocalZ;
-    lastView.shadowRadius = this._frameShadowCastRadius;
-    lastView.mode = this.state.mode;
-    lastView.shadows = this._shadowSettingOn;
-    lastView.x = bounds.x;
-    lastView.z = bounds.z;
-    lastView.w = bounds.glassHalfX;
-    lastView.h = bounds.glassHalfZ;
-    lastView.width = this.viewport?.width;
-    lastView.height = this.viewport?.height;
-    lastView.camera = liveCam;
-    if (liveViewFrustum) lastView.matrix.copy(_liveViewProjView);
     const survivalRun = !!(this.state.run && this.state.run.kind === 'survival');
     globalAsteroidMotion.beginVeinFrame(survivalRun ? 'survival' : null);
 
@@ -25682,7 +25609,7 @@ export const render = {
         // solid inside collision reach can be hit there anyway — an off-screen hull with a
         // safe drawable (marker, stand-in, resident body) must stay submitted instead of
         // becoming the invisible body the player rams.
-        const contactSolid = queryOptions.contactIds.has(entityId);
+        const contactSolid = entityInsideContactHorizon(entity, this.state, mesh);
         const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, cullRadius);
         _submitVisibilityOptions.hidden = contactSolid !== true && !onFrustum;
         if (concealed) _submitVisibilityOptions.hidden = true;
@@ -25787,14 +25714,8 @@ export const render = {
         const viewRadius = (entity && entity.alive !== false)
           ? entityVisualCullRadius(entity, mesh)
           : 0;
-        if (entity && (world.dirtyMasks[slot] || viewRadius !== world.radii[slot]
-            || !world.poseOffsets?.[slot] || !this._snapshotFence?.reader)) {
-          const resized = viewRadius !== world.radii[slot];
+        if (entity && entity.alive !== false) {
           refreshEntityViewSlot(this, world, slot, entity, mesh, viewRadius, retainPacketView);
-          if (resized) {
-            if (entityInsideContactHorizon(entity, this.state, mesh)) queryOptions.contactIds.add(entityId);
-            else queryOptions.contactIds.delete(entityId);
-          }
         }
         const dirty = world.dirtyMasks[slot];
         // An additive motion callback needs the hull's base bank again
@@ -25802,344 +25723,290 @@ export const render = {
         const isPlayer = !!(packedFlags & PRESENTATION_FLAGS.PLAYER)
           || entityId === this.state.playerId
           || !!(entity && entity.id === this.state.playerId);
-        const typeName = (entity && entity.type) || (world.getTypeName && world.getTypeName(slot)) || '';
-        const shipFamily = typeName === 'ship' && userData.wholeShipLodFamilyInstalled === true;
-        const contact = queryOptions.contactIds.has(entityId);
-        const previous = sameView && !dirty && !isPlayer && this._entityFrame?.byId.get(entityId);
-        // A presentation record may outlive a replacement or a gap in the
-        // delayed pose pair. Reuse only the same fully admitted occupant.
-        // Timed motion, hit feedback and damage still tick below this block.
-        let lodLevel, runClosures;
-        if (previous?.settled && previous.seenFrame + 1 === this._entityFrame.frameId
-            && previous.mesh === mesh && previous.entity === entity && previous.visible === mesh.visible
-            && previous.generation === generation && previous.contact === contact
-            && previous.flags === packedFlags && previous.viewLod === (userData.lod?.level ?? null)
-            && previous.visualRevision === world.visualRevisions?.[slot]
-            && previous.asset === userData.authoredAssetState && previous.hullRoot === userData.hull
-            && previous.type === typeName && previous.radius === viewRadius && !world.poseHasDelta(slot)
-            && previous.x === mesh.position.x && previous.y === mesh.position.y && previous.z === mesh.position.z
-            && previous.sx === mesh.scale.x && previous.sy === mesh.scale.y && previous.sz === mesh.scale.z
-            && previous.rx === mesh.rotation.x && previous.ry === mesh.rotation.y && previous.rz === mesh.rotation.z
-            && !userData.lod?.pending && !userData.geometryPending && !userData.pipelinesPending
-            && !userData.fieldPromotionPose && !userData.sfHiddenFrozen && !userData.updateCeresCradleLayout
-            && !userData.updateAuthoredMotion && !entity.data?.warmFreighterVisualPose
-            && !entity.vel?.x && !entity.vel?.z && !bandCamVX && !bandCamVZ
-            && previous.concealed === entityRidesConcealed(entity, this.state)
-            && this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot)) {
-          lodLevel = previous.viewLod;
-          runClosures = shouldRunEntityClosures(previous.band, this._viewSyncSeq, slot, previous);
-          if (living) {
-            if (userData.livingMachineAwake) living.awake++;
-            else living.asleep++;
-          }
-          if (this._assetResidency?.noteOwnerVisibility) {
-            this._assetResidency.noteOwnerVisibility(mesh, previous.glass);
-            this._assetResidency.noteOwnerVisibility(entity, previous.glass);
-          }
-          retainRenderEntity(this._entityFrame, previous);
+        const forceRender = !!(packedFlags & PRESENTATION_FLAGS.FORCE_RENDER)
+          || !!(entity && entity.flags && entity.flags.forceRender);
+        const neverCull = !!(packedFlags & PRESENTATION_FLAGS.NEVER_CULL)
+          || !!(entity && entity.flags && entity.flags.neverCull);
+        _protectedRootOptions.isPlayer = isPlayer;
+        _protectedRootOptions.forceRender = forceRender;
+        _protectedRootOptions.neverCull = neverCull;
+        const protectedRoot = isProtectedEntityMesh(_protectedRootOptions);
+        // Instanced rocks are posed in the pool. Admission, detail and
+        // culling must see that same pose even while the root is frozen.
+        const rockPosition = userData.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
+        const drawPosition = rockPosition || mesh.position;
+        let posed;
+        let poseApplied = false;
+        // Packed flags can name a protected root the bind-time entity flags did not; latch it
+        // here so the draw guard/manager can never hide it for the rest of this binding.
+        if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
+        if ((dirty & (PRESENTATION_DIRTY.TRANSFORM | PRESENTATION_DIRTY.BINDING
+          | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot)
+            || (userData.hull && userData.updateAuthoredMotion)) {
+          posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedAlpha);
+          poseApplied = !!posed;
+          transformed++;
         } else {
-          const forceRender = !!(packedFlags & PRESENTATION_FLAGS.FORCE_RENDER)
-            || !!(entity && entity.flags && entity.flags.forceRender);
-          const neverCull = !!(packedFlags & PRESENTATION_FLAGS.NEVER_CULL)
-            || !!(entity && entity.flags && entity.flags.neverCull);
-          _protectedRootOptions.isPlayer = isPlayer;
-          _protectedRootOptions.forceRender = forceRender;
-          _protectedRootOptions.neverCull = neverCull;
-          const protectedRoot = isProtectedEntityMesh(_protectedRootOptions);
-          // Instanced rocks are posed in the pool. Admission, detail and
-          // culling must see that same pose even while the root is frozen.
-          const rockPosition = userData.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
-          const drawPosition = rockPosition || mesh.position;
-          let posed;
-          let poseApplied = false;
-          // Packed flags can name a protected root the bind-time entity flags did not; latch it
-          // here so the draw guard/manager can never hide it for the rest of this binding.
-          if (protectedRoot && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
-          if ((dirty & (PRESENTATION_DIRTY.TRANSFORM | PRESENTATION_DIRTY.BINDING
-            | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot)
-              || (userData.hull && userData.updateAuthoredMotion)) {
-            posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedAlpha);
-            poseApplied = !!posed;
-            transformed++;
-          } else {
-            // The writer already checks the occupant when it applies a pose. Clean roots still
-            // need a current-generation pose in the completed fence before they can submit.
-            posed = !!rockPosition || this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot);
-          }
-          if (userData.fieldPromotionPose) posed = this._keepFieldPromotionPose(slot, mesh, entity, posed) || posed;
-          // Table-row motion arrives on the bounded aux channel, not the ordinary
-          // entity transform journal. Its live facade can change while the snapshot is clean.
-          if (posed && entity?.data?.warmFreighterVisualPose
-              && applyWarmFreighterDressingPose(mesh, entity, this._frameMembrane)) {
-            poseApplied = true;
-          }
-          if (userData.asteroidInstanceBody) userData.asteroidInstanceViewCulled = false;
-
-          // Visible ships retain their authored body. Props still resolve their
-          // detail from projected size after the latest completed pose is applied.
-          _viewBandOptions.isPlayer = isPlayer;
-          _viewBandOptions.dx = drawPosition.x - bounds.x;
-          _viewBandOptions.dz = drawPosition.z - bounds.z;
-          _viewBandOptions.innerHalfX = innerView.halfX;
-          _viewBandOptions.innerHalfZ = innerView.halfZ;
-          _viewBandOptions.radius = viewRadius;
-          _viewBandOptions.forceInner = forceRender || neverCull;
-          _viewBandOptions.frameDt = (packedFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) ? 0 : bandDt;
-          _viewBandOptions.vx = (entity?.vel?.x || 0) - bandCamVX;
-          _viewBandOptions.vz = (entity?.vel?.z || 0) - bandCamVZ;
-          const viewBand = classifyEntityViewBand(_viewBandOptions);
-          // _viewBandOptions already carries forceInner; a middle band can only exist with it
-          // false, so the pooled struct answers exactly like the callee's `{}` default.
-          // Off-glass runway closures are throttled on the RENDER frame counter, never the mirror
-          // tick: the mirror stalls with worker replies and froze these in step with it.
-          runClosures = shouldRunEntityClosures(viewBand, this._viewSyncSeq, slot, _viewBandOptions);
-          lodLevel = userData.lod ? userData.lod.level : null;
-          const hlodVisualRadius = userData.hlod && Number(userData.hlod.visualRadius);
-          // Projected size must measure the drawn envelope, not the presence proxy: a station's
-          // authored hull outgrows entityPresenceRadius and would resolve a coarser LOD while its
-          // visible footprint is still large on screen.
-          // The attach-time hlod stamp is a declared class, not the drawn envelope: a hull that
-          // outgrows it (stations whose authored body exceeds dockRadius) would resolve a coarser
-          // LOD while its visible footprint is still large — union it with the measured cull radius.
-          const cullRadius = viewRadius || entityVisualCullRadius(entity, mesh) || world.radii[slot] || 0;
-          const lodRadius = Number.isFinite(hlodVisualRadius) && hlodVisualRadius > 0
-            ? Math.max(hlodVisualRadius, cullRadius)
-            : cullRadius;
-          const sampledShip = typeName === 'ship' && !!entity && !isPlayer
-            && posed && shipMayStepDown(entity);
-          const projectedPx = shipFamily && !posed ? Infinity : (shipFamily || sampledShip) ? projectedShipDiameterPx(
-            drawPosition, shipLodSphereRadius(entity?.radius, lodRadius), this.cam && this.cam.obj, this.viewport,
-          ) : presentedLodWidthPx(
-            userData,
-            drawPosition,
-            lodRadius,
-            this.cam && this.cam.obj,
-            this.viewport,
-            isPlayer,
-            typeName,
-          );
-          if (sampledShip) {
-            const sample = userData.initialShipLodSample || (userData.initialShipLodSample = {});
-            sample.entity = entity;
-            sample.px = projectedPx;
-            sample.at = performance.now();
-            sample.protectedBody = entityIsMissionCritical(entity, this.state);
-            sample.camera = this.cam?.obj || null;
-            sample.viewport = this.viewport;
-            sample.width = this.viewport?.width;
-            sample.height = this.viewport?.height;
-            const view = sample.camera?.matrixWorldInverse?.elements;
-            const projection = sample.camera?.projectionMatrix?.elements;
-            if (view && projection) {
-              if (!sample.view) sample.view = new Float64Array(16);
-              if (!sample.projection) sample.projection = new Float64Array(16);
-              sample.view.set(view);
-              sample.projection.set(projection);
-            }
-          } else if (typeName === 'ship' && userData.initialShipLodSample) {
-            userData.initialShipLodSample = null;
-          }
-          if (userData.lod && userData.updateLod) {
-            lodChecked++;
-            // In-file tiers (Swarm, partsLibrary IN-FILE SHIP TIERS): the body carries its own lower
-            // levels as pooled leaves, so the same selector and dwell pick the level and updateLod
-            // flips which leaves are shown; no sibling body is loaded.
-            const inFileTiers = !shipFamily && sampledShip && userData.inFileShipTiers === true;
-            const shipTiered = shipFamily || inFileTiers;
-            const protectedShip = shipTiered && (isPlayer || !shipMayStepDown(entity)
-              || entityIsMissionCritical(entity, this.state));
-            if (shipTiered && !userData.shipLodSelection) userData.shipLodSelection = createShipLodState(userData.wholeShipLodActiveLevel);
-            const desiredLod = shipTiered
-              ? userData.shipLodSelection.resolve(projectedPx, simNow, protectedShip)
-              : resolvePresentedLodLevel(userData.lod, projectedPx, simNow, isPlayer, typeName);
-            if (inFileTiers) userData.inFileShipTierLevel = desiredLod;
-            // Retain: same hysteresis band ⇒ updateLod is a no-op for picture. Asteroid/station
-            // paths otherwise re-traverse detail surfaces every frame; ships already self-retain.
-            if (SYNC_ENTITY_LOD_RETAIN === false || userData._appliedLodLevel !== desiredLod
-                || (shipFamily && !userData.wholeShipLodTransitionPromise
-                  && userData.wholeShipLodActiveLevel !== desiredLod
-                  && performance.now() >= (userData.wholeShipLodRetryAfter || 0))) {
-              userData.updateLod(desiredLod);
-              userData._appliedLodLevel = desiredLod;
-            }
-            lodLevel = shipFamily ? (userData.wholeShipLodActiveLevel || 'lod0') : desiredLod;
-          }
-          // Keeper masks remain correctness at every LOD and decorative sleep cadence.
-          if (entity && userData.updateCeresCradleLayout) userData.updateCeresCradleLayout(entity, this.state);
-          // Local shadow-map caster membership: only nearby LOD0 (and the player) enter the
-          // directional depth pass. Far / low-LOD roots keep receiveShadow + contact shadows.
-          // 'place' covers the landmark casters (hub, refinery, wreck cathedral) — the same
-          // cast-radius + LOD gate as stations bounds them to the shadow ortho.
-          let shadowPolicyRefreshed = false;
-          if (this._shadowSettingOn === true && (typeName === 'ship' || typeName === 'station' || typeName === 'place')) {
-            // entity may be null for a world-record row; the retained stand-in keeps the old
-            // `{ type: typeName }` verdict (non-player, distance-checked) without the allocation.
-            const policyResult = this._syncShadowCasterPolicyChecked(mesh, lodLevel, entity || _shadowFallbackEntity, _shadowPolicyFrameExtra);
-            if (policyResult) {
-              shadowPolicyRefreshed = true;
-              shadowPolicyRefreshes++;
-              // The caster set changed so the map re-renders — but receiveShadow only
-              // moves on visible/material/userData flips, which the traverse summed
-              // itself. A zero delta settles the tally with no whole-scene recount.
-              this._shadowMapDirty = true;
-              if (!noteShadowPolicyChanged(this._shadowReceiverTally, policyResult)) {
-                this._shadowReceiversDirty = true;
-              }
-            }
-          }
-
-          // The sim-side activity frame classifies glass/runway at the requested zoom and a fixed
-          // aspect; the live camera can be zoomed out further, putting a runway-classed hull on the
-          // real screen. The presented pose inside the live glass extents wins over the runway deny.
-          const glassRadius = Math.max(lodRadius, world.radii[slot] || 0);
-          const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius);
-          const glassSpan = Math.max(bounds.glassHalfX || 0, bounds.glassHalfZ || 0, 1);
-          let planarSpeed = 0;
-          if (entity) {
-            if (Number.isFinite(entity.speed)) planarSpeed = entity.speed;
-            else if (entity.vel) planarSpeed = Math.hypot(Number(entity.vel.x) || 0, Number(entity.vel.z) || 0);
-          }
-          _livingMachineOptions.isPlayer = isPlayer;
-          _livingMachineOptions.onGlass = onLiveGlass;
-          _livingMachineOptions.distanceWu = Math.hypot(
-            (drawPosition ? drawPosition.x : 0) - (bounds.x || 0),
-            (drawPosition ? drawPosition.z : 0) - (bounds.z || 0),
-          );
-          _livingMachineOptions.speedWu = planarSpeed;
-          _livingMachineOptions.role = typeName;
-          _livingMachineOptions.glassRadiusWu = glassSpan;
-          const machineScore = livingMachineScore(_livingMachineOptions);
-          userData.livingMachineScore = machineScore;
-          userData.livingMachineAwake = livingMachineStaysInMotion(machineScore);
-          if (living) {
-            if (userData.livingMachineAwake) living.awake += 1;
-            else living.asleep += 1;
-          }
-          // Pin the asset key the glass boundary already retains. An entity id is
-          // not that key, so eviction (which looks up entry.key) would ignore it.
-          if (this._assetResidency && typeof this._assetResidency.noteOwnerVisibility === 'function') {
-            if (mesh) this._assetResidency.noteOwnerVisibility(mesh, onLiveGlass);
-            if (entity && entity !== mesh) this._assetResidency.noteOwnerVisibility(entity, onLiveGlass);
-          }
-          // The live-glass deadline only exists once the live screen does: a root
-          // pending behind the loading shell is not on glass yet — its clock starts
-          // at the first playable frame, same gate the admission lane serves.
-          const liveScreen = this.state.mode === 'flight'
-            && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
-          if (userData.geometryPending === true && onLiveGlass && liveScreen) {
-            if (!Number.isFinite(userData.onGlassPendingSince)) userData.onGlassPendingSince = now;
-            const pendingS = now - userData.onGlassPendingSince;
-            if (pendingS > onGlassPendingMaxS) onGlassPendingMaxS = pendingS;
-            onGlassPendingCount++;
-            if (onGlassPendingIds.length < 16) {
-              const flags = `${userData.spacefaceGeometryResident === true ? 'R' : '-'}` +
-                `${entity && entity.mesh === mesh ? '' : ':stalemesh'}`;
-              onGlassPendingIds.push(
-                `${entityId}:${pendingS.toFixed(1)}:${entity ? 'e' : 'noent'}:${flags}`,
-              );
-            }
-          } else if (userData.onGlassPendingSince != null) {
-            userData.onGlassPendingSince = null;
-          }
-          const concealed = !isPlayer && entityRidesConcealed(entity, this.state);
-          if ((userData.presentationConcealed === true) !== concealed) userData.presentationConcealed = concealed;
-          syncResolvingMarker(mesh, this.state);
-          _submitVisibilityOptions.isPlayer = isPlayer;
-          _submitVisibilityOptions.forceRender = forceRender;
-          _submitVisibilityOptions.neverCull = neverCull;
-          _submitVisibilityOptions.hidden = false;
-          // A rider inside another body is never submitted (an ordinary, unprotected root).
-          if (concealed) _submitVisibilityOptions.hidden = true;
-          _submitVisibilityOptions.middleBand = viewBand === 'middle';
-          _submitVisibilityOptions.type = typeName;
-          _submitVisibilityOptions.projectedPx = projectedPx;
-          _submitVisibilityOptions.allowShadowCast = false;
-          _submitVisibilityOptions.snapshotMissing = !posed;
-          _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId);
-          _submitVisibilityOptions.activityFrame = this._activityFrame;
-          _submitVisibilityOptions.entityId = entityId;
-          _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
-          _submitVisibilityOptions.presentationTier = entity && entity.activity && entity.activity.presentationTier;
-          _submitVisibilityOptions.onLiveGlass = onLiveGlass;
-          _submitVisibilityOptions.contactHorizon = contact;
-          _submitVisibilityOptions.entity = entity;
-          const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
-          const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, bodyDrawn(entityId) ? this.state.render?.drawMisses : null,
-              concealed || !onLiveGlass || (entity && entity.alive === false));
-          noteBodyDrawn(entityId, mesh.visible !== false);
-          // Live-geometry admission, submitted roots only: this arm runs after the
-          // submit verdict above (onLiveGlass included), so runway and other
-          // non-submitted visible-query roots never enqueue from here — latched
-          // roots still entered the lane at bind time. On-glass builds are not
-          // latched pending, so without the unresident arm their fresh buffers
-          // would never upload (the stranded switchyard rails). The subtree walk
-          // behind the verdict is cached per root (see the pooled helper by
-          // _livingMachineOptions): steady state is one flag read per frame.
-          if (entity && wantsVisible === true) {
-            _liveGeometryAdmissionOptions.mode = this.state.mode;
-            _liveGeometryAdmissionOptions.firstPlayableFinite = Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt);
-            _liveGeometryAdmissionOptions.geometryPending = userData.geometryPending === true;
-            _liveGeometryAdmissionOptions.resident = userData.spacefaceGeometryResident === true;
-            _liveGeometryAdmissionOptions.unresidentGeometry = _liveGeometryAdmissionOptions.geometryPending !== true
-              && _liveGeometryAdmissionOptions.resident !== true
-              && cachedHasUnresidentGeometry(mesh, simNow);
-            if (liveGeometryAdmissionDue(_liveGeometryAdmissionOptions)) {
-              if (_liveGeometryAdmissionOptions.geometryPending === true) this._noteArrivalRosterMiss(entity);
-              void this._liveGeometryAdmissions?.enqueue(entity, mesh);
-            }
-          }
-          // A collected chip belongs to the flight ghost for this exact occupant.
-          if (wantsVisible && typeName === 'pickup' && userData.pickupVisual === 'credit_chip'
-              && this._scrapClearFlight?.isClaimed(entityId, userData.presentationOccupantGeneration)) {
-            applyEntityMeshVisibility(mesh, false);
-            noteBodyDrawn(entityId, false);
-          }
-          // D38 — a latched root on the live glass is a hole in the picture: whatever lane queued
-          // its compile/residency while it was still off-glass must not finish under ambient FIFO
-          // rules. The deadline-band clause catches the same root one band early — the pending
-          // latch already hides it, so waiting for the measured crossing only adds frames.
-          if (userData.pipelinesPending === true && liveScreen
-              && (onLiveGlass === true || (entity && entityIsOnDeadlineGlass(entity, this.state)))) {
-            promoteOnGlassPipelineLatch(this, mesh);
-          }
-          if (typeName === 'ship' || typeName === 'station' || typeName === 'place') {
-            // Quiet parked cast-band roots: root TRS unchanged → skip sub-texel compare.
-            // (In-function bit-identical early-out held ~0.87×; call-site skip is the cut.)
-            _shadowCastPoseGate.poseApplied = poseApplied;
-            _shadowCastPoseGate.visibilityChanged = visibilityChanged;
-            _shadowCastPoseGate.policyRefreshed = shadowPolicyRefreshed;
-            if (shouldNoteRealtimeShadowCasterPose(mesh, _shadowCastPoseGate)) {
-              _shadowCasterPoseOptions.visualRadius = lodRadius;
-              _shadowCasterPoseOptions.extent = this._shadowOrthoExtent;
-              _shadowCasterPoseOptions.mapSize = this._keyLight?.shadow?.mapSize?.x;
-              if (noteRealtimeShadowCasterPose(mesh, _shadowCasterPoseOptions)) {
-                this._shadowMapDirty = true;
-              }
-            }
-          }
-
-          const row = entity && classifyRenderEntity(this._entityFrame, entity, mesh, false);
-          if (row) {
-            row.settled = posed && !isPlayer && !shipFamily && !userData.inFileShipTiers
-              && !userData.geometryPending && !userData.pipelinesPending && !userData.fieldPromotionPose
-              && !entity.vel?.x && !entity.vel?.z && !bandCamVX && !bandCamVZ
-              && !userData.updateAuthoredMotion && typeName !== 'pickup';
-            row.generation = generation;
-            row.flags = packedFlags;
-            row.forceInner = forceRender || neverCull;
-            row.visualRevision = world.visualRevisions?.[slot];
-            row.contact = contact;
-            row.asset = userData.authoredAssetState;
-            row.hullRoot = userData.hull;
-            row.type = typeName;
-            row.radius = viewRadius;
-            row.concealed = concealed;
-            row.viewLod = lodLevel;
-            row.glass = onLiveGlass;
-            row.band = viewBand;
-          }
-          fullSynced++;
+          // The writer already checks the occupant when it applies a pose. Clean roots still
+          // need a current-generation pose in the completed fence before they can submit.
+          posed = !!rockPosition || this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot);
         }
+        if (userData.fieldPromotionPose) posed = this._keepFieldPromotionPose(slot, mesh, entity, posed) || posed;
+        // Table-row motion arrives on the bounded aux channel, not the ordinary
+        // entity transform journal. Its live facade can change while the snapshot is clean.
+        if (posed && entity?.data?.warmFreighterVisualPose
+            && applyWarmFreighterDressingPose(mesh, entity, this._frameMembrane)) {
+          poseApplied = true;
+        }
+        if (userData.asteroidInstanceBody) userData.asteroidInstanceViewCulled = false;
+
+        // Visible ships retain their authored body. Props still resolve their
+        // detail from projected size after the latest completed pose is applied.
+        _viewBandOptions.isPlayer = isPlayer;
+        _viewBandOptions.dx = drawPosition.x - bounds.x;
+        _viewBandOptions.dz = drawPosition.z - bounds.z;
+        _viewBandOptions.innerHalfX = innerView.halfX;
+        _viewBandOptions.innerHalfZ = innerView.halfZ;
+        _viewBandOptions.radius = viewRadius;
+        _viewBandOptions.forceInner = forceRender || neverCull;
+        _viewBandOptions.frameDt = (packedFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) ? 0 : bandDt;
+        _viewBandOptions.vx = (entity?.vel?.x || 0) - bandCamVX;
+        _viewBandOptions.vz = (entity?.vel?.z || 0) - bandCamVZ;
+        const viewBand = classifyEntityViewBand(_viewBandOptions);
+        // _viewBandOptions already carries forceInner; a middle band can only exist with it
+        // false, so the pooled struct answers exactly like the callee's `{}` default.
+        // Off-glass runway closures are throttled on the RENDER frame counter, never the mirror
+        // tick: the mirror stalls with worker replies and froze these in step with it.
+        const runClosures = shouldRunEntityClosures(viewBand, this._viewSyncSeq, slot, _viewBandOptions);
+        const typeName = (entity && entity.type) || (world.getTypeName && world.getTypeName(slot)) || '';
+        let lodLevel = userData.lod ? userData.lod.level : null;
+        const hlodVisualRadius = userData.hlod && Number(userData.hlod.visualRadius);
+        // Projected size must measure the drawn envelope, not the presence proxy: a station's
+        // authored hull outgrows entityPresenceRadius and would resolve a coarser LOD while its
+        // visible footprint is still large on screen.
+        // The attach-time hlod stamp is a declared class, not the drawn envelope: a hull that
+        // outgrows it (stations whose authored body exceeds dockRadius) would resolve a coarser
+        // LOD while its visible footprint is still large — union it with the measured cull radius.
+        const cullRadius = viewRadius || entityVisualCullRadius(entity, mesh) || world.radii[slot] || 0;
+        const lodRadius = Number.isFinite(hlodVisualRadius) && hlodVisualRadius > 0
+          ? Math.max(hlodVisualRadius, cullRadius)
+          : cullRadius;
+        const shipFamily = typeName === 'ship' && userData.wholeShipLodFamilyInstalled === true;
+        const sampledShip = typeName === 'ship' && !!entity && !isPlayer
+          && posed && shipMayStepDown(entity);
+        const projectedPx = shipFamily && !posed ? Infinity : (shipFamily || sampledShip) ? projectedShipDiameterPx(
+          drawPosition, shipLodSphereRadius(entity?.radius, lodRadius), this.cam && this.cam.obj, this.viewport,
+        ) : presentedLodWidthPx(
+          userData,
+          drawPosition,
+          lodRadius,
+          this.cam && this.cam.obj,
+          this.viewport,
+          isPlayer,
+          typeName,
+        );
+        if (sampledShip) {
+          const sample = userData.initialShipLodSample || (userData.initialShipLodSample = {});
+          sample.entity = entity;
+          sample.px = projectedPx;
+          sample.at = performance.now();
+          sample.protectedBody = entityIsMissionCritical(entity, this.state);
+          sample.camera = this.cam?.obj || null;
+          sample.viewport = this.viewport;
+          sample.width = this.viewport?.width;
+          sample.height = this.viewport?.height;
+          const view = sample.camera?.matrixWorldInverse?.elements;
+          const projection = sample.camera?.projectionMatrix?.elements;
+          if (view && projection) {
+            if (!sample.view) sample.view = new Float64Array(16);
+            if (!sample.projection) sample.projection = new Float64Array(16);
+            sample.view.set(view);
+            sample.projection.set(projection);
+          }
+        } else if (typeName === 'ship' && userData.initialShipLodSample) {
+          userData.initialShipLodSample = null;
+        }
+        if (userData.lod && userData.updateLod) {
+          lodChecked++;
+          // In-file tiers (Swarm, partsLibrary IN-FILE SHIP TIERS): the body carries its own lower
+          // levels as pooled leaves, so the same selector and dwell pick the level and updateLod
+          // flips which leaves are shown; no sibling body is loaded.
+          const inFileTiers = !shipFamily && sampledShip && userData.inFileShipTiers === true;
+          const shipTiered = shipFamily || inFileTiers;
+          const protectedShip = shipTiered && (isPlayer || !shipMayStepDown(entity)
+            || entityIsMissionCritical(entity, this.state));
+          if (shipTiered && !userData.shipLodSelection) userData.shipLodSelection = createShipLodState(userData.wholeShipLodActiveLevel);
+          const desiredLod = shipTiered
+            ? userData.shipLodSelection.resolve(projectedPx, simNow, protectedShip)
+            : resolvePresentedLodLevel(userData.lod, projectedPx, simNow, isPlayer, typeName);
+          if (inFileTiers) userData.inFileShipTierLevel = desiredLod;
+          // Retain: same hysteresis band ⇒ updateLod is a no-op for picture. Asteroid/station
+          // paths otherwise re-traverse detail surfaces every frame; ships already self-retain.
+          if (SYNC_ENTITY_LOD_RETAIN === false || userData._appliedLodLevel !== desiredLod
+              || (shipFamily && !userData.wholeShipLodTransitionPromise
+                && userData.wholeShipLodActiveLevel !== desiredLod
+                && performance.now() >= (userData.wholeShipLodRetryAfter || 0))) {
+            userData.updateLod(desiredLod);
+            userData._appliedLodLevel = desiredLod;
+          }
+          lodLevel = shipFamily ? (userData.wholeShipLodActiveLevel || 'lod0') : desiredLod;
+        }
+        // Keeper masks remain correctness at every LOD and decorative sleep cadence.
+        if (entity && userData.updateCeresCradleLayout) userData.updateCeresCradleLayout(entity, this.state);
+        // Local shadow-map caster membership: only nearby LOD0 (and the player) enter the
+        // directional depth pass. Far / low-LOD roots keep receiveShadow + contact shadows.
+        // 'place' covers the landmark casters (hub, refinery, wreck cathedral) — the same
+        // cast-radius + LOD gate as stations bounds them to the shadow ortho.
+        let shadowPolicyRefreshed = false;
+        if (this._shadowSettingOn === true && (typeName === 'ship' || typeName === 'station' || typeName === 'place')) {
+          // entity may be null for a world-record row; the retained stand-in keeps the old
+          // `{ type: typeName }` verdict (non-player, distance-checked) without the allocation.
+          const policyResult = this._syncShadowCasterPolicyChecked(mesh, lodLevel, entity || _shadowFallbackEntity, _shadowPolicyFrameExtra);
+          if (policyResult) {
+            shadowPolicyRefreshed = true;
+            shadowPolicyRefreshes++;
+            // The caster set changed so the map re-renders — but receiveShadow only
+            // moves on visible/material/userData flips, which the traverse summed
+            // itself. A zero delta settles the tally with no whole-scene recount.
+            this._shadowMapDirty = true;
+            if (!noteShadowPolicyChanged(this._shadowReceiverTally, policyResult)) {
+              this._shadowReceiversDirty = true;
+            }
+          }
+        }
+
+        // The sim-side activity frame classifies glass/runway at the requested zoom and a fixed
+        // aspect; the live camera can be zoomed out further, putting a runway-classed hull on the
+        // real screen. The presented pose inside the live glass extents wins over the runway deny.
+        const glassRadius = Math.max(lodRadius, world.radii[slot] || 0);
+        const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius);
+        const glassSpan = Math.max(bounds.glassHalfX || 0, bounds.glassHalfZ || 0, 1);
+        let planarSpeed = 0;
+        if (entity) {
+          if (Number.isFinite(entity.speed)) planarSpeed = entity.speed;
+          else if (entity.vel) planarSpeed = Math.hypot(Number(entity.vel.x) || 0, Number(entity.vel.z) || 0);
+        }
+        _livingMachineOptions.isPlayer = isPlayer;
+        _livingMachineOptions.onGlass = onLiveGlass;
+        _livingMachineOptions.distanceWu = Math.hypot(
+          (drawPosition ? drawPosition.x : 0) - (bounds.x || 0),
+          (drawPosition ? drawPosition.z : 0) - (bounds.z || 0),
+        );
+        _livingMachineOptions.speedWu = planarSpeed;
+        _livingMachineOptions.role = typeName;
+        _livingMachineOptions.glassRadiusWu = glassSpan;
+        const machineScore = livingMachineScore(_livingMachineOptions);
+        userData.livingMachineScore = machineScore;
+        userData.livingMachineAwake = livingMachineStaysInMotion(machineScore);
+        if (living) {
+          if (userData.livingMachineAwake) living.awake += 1;
+          else living.asleep += 1;
+        }
+        // Pin the asset key the glass boundary already retains. An entity id is
+        // not that key, so eviction (which looks up entry.key) would ignore it.
+        if (this._assetResidency && typeof this._assetResidency.noteOwnerVisibility === 'function') {
+          if (mesh) this._assetResidency.noteOwnerVisibility(mesh, onLiveGlass);
+          if (entity && entity !== mesh) this._assetResidency.noteOwnerVisibility(entity, onLiveGlass);
+        }
+        // The live-glass deadline only exists once the live screen does: a root
+        // pending behind the loading shell is not on glass yet — its clock starts
+        // at the first playable frame, same gate the admission lane serves.
+        const liveScreen = this.state.mode === 'flight'
+          && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
+        if (userData.geometryPending === true && onLiveGlass && liveScreen) {
+          if (!Number.isFinite(userData.onGlassPendingSince)) userData.onGlassPendingSince = now;
+          const pendingS = now - userData.onGlassPendingSince;
+          if (pendingS > onGlassPendingMaxS) onGlassPendingMaxS = pendingS;
+          onGlassPendingCount++;
+          if (onGlassPendingIds.length < 16) {
+            const flags = `${userData.spacefaceGeometryResident === true ? 'R' : '-'}` +
+              `${entity && entity.mesh === mesh ? '' : ':stalemesh'}`;
+            onGlassPendingIds.push(
+              `${entityId}:${pendingS.toFixed(1)}:${entity ? 'e' : 'noent'}:${flags}`,
+            );
+          }
+        } else if (userData.onGlassPendingSince != null) {
+          userData.onGlassPendingSince = null;
+        }
+        const concealed = !isPlayer && entityRidesConcealed(entity, this.state);
+        if ((userData.presentationConcealed === true) !== concealed) userData.presentationConcealed = concealed;
+        syncResolvingMarker(mesh, this.state);
+        _submitVisibilityOptions.isPlayer = isPlayer;
+        _submitVisibilityOptions.forceRender = forceRender;
+        _submitVisibilityOptions.neverCull = neverCull;
+        _submitVisibilityOptions.hidden = false;
+        // A rider inside another body is never submitted (an ordinary, unprotected root).
+        if (concealed) _submitVisibilityOptions.hidden = true;
+        _submitVisibilityOptions.middleBand = viewBand === 'middle';
+        _submitVisibilityOptions.type = typeName;
+        _submitVisibilityOptions.projectedPx = projectedPx;
+        _submitVisibilityOptions.allowShadowCast = false;
+        _submitVisibilityOptions.snapshotMissing = !posed;
+        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId);
+        _submitVisibilityOptions.activityFrame = this._activityFrame;
+        _submitVisibilityOptions.entityId = entityId;
+        _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
+        _submitVisibilityOptions.presentationTier = entity && entity.activity && entity.activity.presentationTier;
+        _submitVisibilityOptions.onLiveGlass = onLiveGlass;
+        _submitVisibilityOptions.contactHorizon = entityInsideContactHorizon(entity, this.state, mesh);
+        _submitVisibilityOptions.entity = entity;
+        const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
+        const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, bodyDrawn(entityId) ? this.state.render?.drawMisses : null,
+            concealed || !onLiveGlass || (entity && entity.alive === false));
+        noteBodyDrawn(entityId, mesh.visible !== false);
+        // Live-geometry admission, submitted roots only: this arm runs after the
+        // submit verdict above (onLiveGlass included), so runway and other
+        // non-submitted visible-query roots never enqueue from here — latched
+        // roots still entered the lane at bind time. On-glass builds are not
+        // latched pending, so without the unresident arm their fresh buffers
+        // would never upload (the stranded switchyard rails). The subtree walk
+        // behind the verdict is cached per root (see the pooled helper by
+        // _livingMachineOptions): steady state is one flag read per frame.
+        if (entity && wantsVisible === true) {
+          _liveGeometryAdmissionOptions.mode = this.state.mode;
+          _liveGeometryAdmissionOptions.firstPlayableFinite = Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt);
+          _liveGeometryAdmissionOptions.geometryPending = userData.geometryPending === true;
+          _liveGeometryAdmissionOptions.resident = userData.spacefaceGeometryResident === true;
+          _liveGeometryAdmissionOptions.unresidentGeometry = _liveGeometryAdmissionOptions.geometryPending !== true
+            && _liveGeometryAdmissionOptions.resident !== true
+            && cachedHasUnresidentGeometry(mesh, simNow);
+          if (liveGeometryAdmissionDue(_liveGeometryAdmissionOptions)) {
+            if (_liveGeometryAdmissionOptions.geometryPending === true) this._noteArrivalRosterMiss(entity);
+            void this._liveGeometryAdmissions?.enqueue(entity, mesh);
+          }
+        }
+        // A collected chip belongs to the flight ghost for this exact occupant.
+        if (wantsVisible && typeName === 'pickup' && userData.pickupVisual === 'credit_chip'
+            && this._scrapClearFlight?.isClaimed(entityId, userData.presentationOccupantGeneration)) {
+          applyEntityMeshVisibility(mesh, false);
+          noteBodyDrawn(entityId, false);
+        }
+        // D38 — a latched root on the live glass is a hole in the picture: whatever lane queued
+        // its compile/residency while it was still off-glass must not finish under ambient FIFO
+        // rules. The deadline-band clause catches the same root one band early — the pending
+        // latch already hides it, so waiting for the measured crossing only adds frames.
+        if (userData.pipelinesPending === true && liveScreen
+            && (onLiveGlass === true || (entity && entityIsOnDeadlineGlass(entity, this.state)))) {
+          promoteOnGlassPipelineLatch(this, mesh);
+        }
+        if (typeName === 'ship' || typeName === 'station' || typeName === 'place') {
+          // Quiet parked cast-band roots: root TRS unchanged → skip sub-texel compare.
+          // (In-function bit-identical early-out held ~0.87×; call-site skip is the cut.)
+          _shadowCastPoseGate.poseApplied = poseApplied;
+          _shadowCastPoseGate.visibilityChanged = visibilityChanged;
+          _shadowCastPoseGate.policyRefreshed = shadowPolicyRefreshed;
+          if (shouldNoteRealtimeShadowCasterPose(mesh, _shadowCastPoseGate)) {
+            _shadowCasterPoseOptions.visualRadius = lodRadius;
+            _shadowCasterPoseOptions.extent = this._shadowOrthoExtent;
+            _shadowCasterPoseOptions.mapSize = this._keyLight?.shadow?.mapSize?.x;
+            if (noteRealtimeShadowCasterPose(mesh, _shadowCasterPoseOptions)) {
+              this._shadowMapDirty = true;
+            }
+          }
+        }
+
+        if (entity) classifyRenderEntity(this._entityFrame, entity, mesh, false);
+        fullSynced++;
 
         // Visible interactive and hero roots retain their authored per-frame presentation closures.
         // Distant LOD2 traffic is a speck: runtime/damage closures cannot change a readable pixel.
@@ -28125,19 +27992,15 @@ export const render = {
         const first = task.checkedAt === -Infinity;
         const mounted = task.meshes !== this._meshesVersion;
         const jumped = this._leanResidencyCameraMoved();
-        const focus = state.camera?.focus;
-        task.cellX = Math.floor((focus?.x || 0) / 64);
-        task.cellZ = Math.floor((focus?.z || 0) / 64);
-        if (first || jumped) task.zoom = tablePrefetchZoomFromState(state);
         task.checkedAt = now;
         task.meshes = this._meshesVersion;
         if (first || jumped || !this._activityFrame || this._activityFrameIndexVersion !== entityIndexVersion(state)
             || this._activityFrameListLen !== (state.entityList?.length ?? -1)
-            || task.activityDirty) {
-          task.activityDirty = false;
+            || (this._activityFrameTick !== state.tick && now - task.activityAt >= 250)) {
+          task.activityAt = now;
           tryPresentedCall(this, 'activity-frame', tailActivityFrame);
         }
-        if (first || jumped) task.pollOwed = true;
+        if (jumped) this._renderResidencyPollS = 0;
         if (!first && !mounted && !jumped && !this._leanResidencyServiceDue(elapsed)) {
           this._residencyManager?.noteLeanServiceSkip?.();
           return;
@@ -28149,43 +28012,11 @@ export const render = {
       }, { boundMs: 8, label: 'flight-residency' });
     }
     const now = performance.now();
-    // A parked camera can still meet inbound traffic. Check changed slots
-    // before the view consumes their dirty bits, including unbound neighbours.
-    if (world?.dirtyCount) {
-      const slots = world.dirtySlots;
-      for (let i = 0; i < world.dirtyCount; i++) {
-        const slot = slots[i];
-        const entry = world.visCache[slot];
-        const x = Math.floor(world.x[slot] / 64), z = Math.floor(world.z[slot] / 64);
-        if (entry.activityX === x && entry.activityZ === z
-            && entry.activityGeneration === world.slotGenerations[slot]
-            && entry.activityRevision === world.visualRevisions[slot]) continue;
-        entry.activityX = x;
-        entry.activityZ = z;
-        entry.activityGeneration = world.slotGenerations[slot];
-        entry.activityRevision = world.visualRevisions[slot];
-        const entity = world.entityRefs[slot];
-        if (!entity || entity.alive === false || entity._noMesh || world.doomed[slot]) continue;
-        task.activityDirty = true;
-        if (!world.meshRefs[slot] && this._meshBuildQueue && this._meshBuildQueuedIds
-            && !this._meshBuildQueuedIds.has(entity.id) && !this._meshes.has(entity.id)
-            && isEntityRenderRelevant(entity, state)) {
-          enqueueMeshBuildCandidate(entity, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
-        }
-      }
-    }
     // No background dispatch for a settled frame. Mounts, sector jumps,
     // uploads and pending slices are signalled independently of the poll.
-    if (this._activityFrame && task.meshes === this._meshesVersion && !task.activityDirty
-        && this._activityFrameIndexVersion === entityIndexVersion(state)
-        && this._activityFrameListLen === (state.entityList?.length ?? -1)
+    if (this._activityFrame && task.meshes === this._meshesVersion && now - task.checkedAt < 250
         && !this._leanResidencyCameraMoved() && !this._leanResidencyOwed()
-        && !this._residencyManager?.serviceOwed?.()
-        && !(this._leanPassesOn() && manifestProofLedger().missPending())
-        && !counterweightPreparation(state)
-        && !(load.holds.firstFlightDeferred && !load.veil.holdsSim
-          && typeof state.render.resumeDeferredPipelineAdmissions === 'function'
-          && (load.holds.firstFlightDeferredUntil == null || state.simTime >= load.holds.firstFlightDeferredUntil))) {
+        && !this._residencyManager?.serviceOwed?.()) {
       const urgency = this._residencyServiceUrgency();
       if (!urgency || (urgency === 1 && now - task.checkedAt < 33)) return;
     }
@@ -28227,15 +28058,21 @@ export const render = {
   },
 
   /**
-   * A new camera cell or a wider lens opens a new discovery strip immediately.
+   * LEAN PASSES C2: the camera moved or zoomed out enough since the last distance poll that the
+   * service body would run its early poll (same thresholds as serviceRenderMeshResidency): the
+   * lean service then runs now instead of waiting for its heartbeat, so a body entering the
+   * runway is admitted on the same beat it is today.
    */
   _leanResidencyCameraMoved() {
-    const task = this._flightMaintenance;
-    const focus = this.state?.camera?.focus;
-    if (!task || task.checkedAt === -Infinity) return false;
-    return Math.floor((focus?.x || 0) / 64) !== task.cellX
-      || Math.floor((focus?.z || 0) / 64) !== task.cellZ
-      || tablePrefetchZoomFromState(this.state) > task.zoom + 12;
+    if (!Number.isFinite(this._residencyPollZoom)) return false;
+    const state = this.state;
+    const camera = (state && state.camera) || {};
+    const focus = camera.focus || {};
+    const zoom = tablePrefetchZoomFromState(state);
+    if (zoom > this._residencyPollZoom + 12) return true;
+    const x = Number(focus.x) || 0;
+    const z = Number(focus.z) || 0;
+    return Math.hypot(x - this._residencyPollFocusX, z - this._residencyPollFocusZ) > 80;
   },
 
   // All published worlds use the same event-driven service, including
@@ -28252,8 +28089,9 @@ export const render = {
       manifestMiss: this._leanPassesOn() && manifestProofLedger().missPending(),
       // Only Swarm rounds announce every body by a spawn event; every other world streams
       // neighbours the poll has to find.
-      viewChanged: this._leanResidencyCameraMoved(),
-      managerOwesWork: this._residencyManager?.serviceOwed?.() === true || this._leanResidencyOwed(),
+      worldStreams: !(state.run && state.run.ruleset === SWARM_RULESET),
+      managerOwesWork: this._residencyManager?.serviceOwed?.() === true || this._leanResidencyOwed()
+        || this._leanResidencyCameraMoved(),
       sinceLastRunMs,
     });
   },
@@ -28267,8 +28105,7 @@ export const render = {
     if (builds && (this._meshBuildQueueHead | 0) < builds.length) return 2;
     const dead = this._despawnDisposeQueue;
     if (dead && (this._despawnDisposeHead | 0) < dead.length) return 2;
-    if ((this._flightMaintenance?.pollOwed && !getLoadSession(this).holds.deferMeshStreaming)
-        || this._meshReconcileDirty || this._seamDeferredDrain === true
+    if (this._meshReconcileDirty || this._seamDeferredDrain === true
         || this._sectorHandoffStreamHoldS > 0 || getLoadSession(this).keepGpu === true
         || (this._meshReleasePending && this._meshReleasePending.size > 0)
         || holdFirstFlightStreaming(this.state)) return 2;
@@ -28507,30 +28344,14 @@ export const render = {
     this._advanceFoundrySet(worldDt);
     const pose = this._flightPose;
     const owners = this._entityFrame?.authored;
-    const camera = this.cam?.obj;
-    const player = this.state.playerId && this.state.entities?.get(this.state.playerId);
-    if (live && (!pose || pose.moving || this._cameraOccluderState?.sinksDirty
+    if (live && (!pose || pose.dirty || this._cameraOccluderState?.sinksDirty
         || pose.ownerCount !== owners?.length || pose.shadowRadius !== shadowRadius
-        || pose.castX !== player?.pos?.x || pose.castZ !== player?.pos?.z
-        || pose.instanceZoom !== (this.state.camera?.liveZoom ?? this.state.camera?.zoom) || pose.instanceTilt !== this.state.camera?.tilt
-        || (camera?.isCamera && (!pose.instanceProjection?.equals(camera.projectionMatrix)
-          || !pose.instanceView?.equals(camera.matrixWorldInverse)))
-        || authoredInstanceWorkDue(this.scene, owners))) {
+        || owners?.some(row => row.renderDirty))) {
       tryPresentedCall(this, 'authored-instances', tailAuthoredInstances, undefined, shadowRadius);
       if (pose) {
         pose.ownerCount = owners?.length;
         pose.shadowRadius = shadowRadius;
-        pose.castX = player?.pos?.x;
-        pose.castZ = player?.pos?.z;
-        pose.instanceZoom = this.state.camera?.liveZoom ?? this.state.camera?.zoom;
-        pose.instanceTilt = this.state.camera?.tilt;
-        if (camera?.isCamera) {
-          (pose.instanceProjection ||= new THREE.Matrix4()).copy(camera.projectionMatrix);
-          (pose.instanceView ||= new THREE.Matrix4()).copy(camera.matrixWorldInverse);
-        }
       }
-    } else if (live && this._rigidOpaqueBatchProbeEnabled === true) {
-      tryPresentedCall(this, 'rigid-opaque-batch', this._syncRigidOpaqueBatchProbe, undefined, PRESENTED_RIGID_BATCH);
     }
     return shadowRadius;
   },
@@ -30924,7 +30745,7 @@ export const render = {
     // (scene.matrixWorldAutoUpdate is false; bloom, the graph scene pass, and the internal
     // shadow-map pass all reuse this result). No force flag: clean subtrees keep their
     // matrixWorldNeedsUpdate skip, matching the old per-pass call's multiply work.
-    updatePresentedSceneMatrices(scene, camera);
+    updatePresentedSceneMatrices(scene);
     if (scene === this.scene && this._foundrySet) {
       const pickingLiveSectors = camera === this.cam?.obj && this.state?.mode === 'flight'
         && Number.isFinite(getLoadSession(this.state)?.paint.firstPlayableFrameAt)
