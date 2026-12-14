@@ -14,6 +14,13 @@ import {
 } from '../data/missions.js';
 import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
+import { activeOwnedShip, starterJobForShip, shipCarriesModule } from '../data/starterJobs.js';
+import { PQ019_FACILITIES } from '../data/heistFacilities.js';
+import {
+  PQ019C_HEIST_TYPE,
+  BREAKAWAY_RECOVERY_TYPE,
+  COUNTERWEIGHT_WATCH_TYPE,
+} from '../data/heistMission.js';
 import { missionConditionById } from '../data/missionConditions.js';
 import { SECTORS, STATION_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
 import { stationBerthRefusal } from '../data/frontierRumors.js';
@@ -842,6 +849,34 @@ export function missionPreflight(m, state) {
   if (destBerth) {
     blockers.push(destBerth.blocker);
     chips.push(destBerth.chip);
+  }
+
+  // Mirror of _acceptPreflight's five dock refusals — an active run, the wrong hull, the wrong
+  // fit, a committed launcher and an occupied yard. The sim says each one AFTER Accept, so the
+  // dossier must say the same words here; otherwise it offers an Accept the dock will refuse.
+  const liveMissions = (state && state.missions && Array.isArray(state.missions.active))
+    ? state.missions.active.filter((active) => active && active.status === 'active')
+    : [];
+  if (m && m.type === 'race' && liveMissions.some((active) => active.type === 'race')) {
+    blockers.push('Finish or leave the current run before accepting another.');
+  }
+  if (m && m.params && m.params.starterEncounter
+    && starterJobForShip(activeOwnedShip(state)?.defId)?.id !== m.params.starterJobId) {
+    blockers.push('Switch back to the starter hull named on this ticket.');
+  }
+  if (m && m.params && m.params.requiredModule
+    && !shipCarriesModule(activeOwnedShip(state), m.params.requiredModule)) {
+    blockers.push('This job needs the fit you woke up in');
+  }
+  // The Tethys launcher holds exactly one schedule and the yard runs one watch at a time; a
+  // second contract accepted while one is live is denied at the dock, so refuse it at the board.
+  if (m && (m.type === PQ019C_HEIST_TYPE || m.type === BREAKAWAY_RECOVERY_TYPE)
+    && liveMissions.some((active) => active.heist)) {
+    blockers.push(`${PQ019_FACILITIES.heist_launcher.name} is committed to another run`);
+  }
+  if (m && m.type === COUNTERWEIGHT_WATCH_TYPE
+    && liveMissions.some((active) => active.counterweight)) {
+    blockers.push('The yard is already under a watch contract');
   }
 
   // W-TENDER prints its own one-jump route chip below (both ends named), so the shared scope chip
