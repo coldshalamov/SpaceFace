@@ -107,14 +107,10 @@ export function createFlightVisibility(owner, counts) {
     return margin < -diameter ? -1 : margin > diameter ? 1 : 0;
   }
   const priorView = new Matrix4(), priorProjection = new Matrix4(), priorOrigin = new Vector3();
-  const tableRoots = new Set();
+  const tableRoots = new Map();
   let captured = false, priorTime;
-  function markRoot(root) {
-    markParents(root, stamp);
-    if (root?.userData?.fieldRockOrigin) tableRoots.add(root);
-  }
   function markCrowd(root, batch) {
-    if (batch?.__sfColourFrame === stamp) markRoot(root);
+    if (batch?.__sfColourFrame === stamp) markParents(root, stamp);
   }
   function markList(list, refused) {
     const residency = owner._residencyManager, pool = owner._asteroidInstancePool;
@@ -132,7 +128,14 @@ export function createFlightVisibility(owner, counts) {
       const bucket = data.asteroidInstanceBucket || pool.variants[data.asteroidInstanceVariant | 0];
       const rows = bucket?.mesh === object ? bucket.submittedRecords
         : bucket?.retiring?.mesh === object ? bucket.retiring.instanceRecords : null;
-      if (rows) for (let slot = 0; slot < object.count; slot++) markRoot(rows[slot]?.ownerRoot);
+      if (rows) for (let slot = 0; slot < object.count; slot++) {
+        const record = rows[slot];
+        if (!record?.ownerRoot) continue;
+        markParents(record.ownerRoot, stamp);
+        // The slot can precede a presentation-world binding, so its owner
+        // identity comes from the submitted range itself.
+        tableRoots.set(record.entityId, record.ownerRoot);
+      }
     }
   }
   function capture(crowd) {
@@ -206,12 +209,12 @@ export function createFlightVisibility(owner, counts) {
     meter.begin(Math.max(state.nextOccupantGeneration || 0, owner._presentationWorld?.nextOccupantGeneration || 0));
     for (let i = 0; i < records.length; ++i) {
       const { entity, mesh } = records[i];
-      if (mesh.userData.fieldRockOrigin) tableRoots.delete(mesh);
+      if (entity.type === 'asteroid') tableRoots.delete(entity.id);
       observe(entity, mesh);
     }
     const field = state.world?.asteroidField;
-    for (const mesh of tableRoots) {
-      const row = field?.byId?.get(mesh.userData.presentationEntityId);
+    for (const [id, mesh] of tableRoots) {
+      const row = field?.byId?.get(id);
       if (row && row.liveEntityId == null) observe(row, mesh);
     }
     meter.end(stillInside);
