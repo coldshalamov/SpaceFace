@@ -193,17 +193,20 @@ function activeLineControlHint(state, claimedDigits, device) {
     if (available.length === codes.length) return resolveActionLabel(state, action);
     return available.map(code => formatBindingCode(code)).join('/') || MOUSE_ACTION_LABELS[action] || '';
   };
-  const hold = label('tether');
-  if (!hold) return '';
-  const first = action => formatBindingCode(availableCodes(resolveActionCodes(state, action), claimedDigits)[0]);
-  const reverse = first('reverse');
-  const orbit = [first('yawLeft'), first('yawRight')].filter(Boolean).join('/');
-  const boost = label('boost');
-  const parts = [];
-  if (reverse) parts.push(`${reverse} PAY OUT`);
-  if (orbit) parts.push(`${orbit} ORBIT`);
-  if (boost) parts.push(`${boost} PUMP`);
-  return `Hold ${hold} to reel in${parts.length ? ` · ${parts.join(' · ')}` : ''}`;
+  const key = label('tether');
+  if (!key) return '';
+  // The Rope key only latches and lets go (owner 2026-12-13). Reeling lives on the dedicated reel
+  // keys, unbound by default: a pilot who bound them sees them named here.
+  const first = action => {
+    const code = availableCodes(resolveActionCodes(state, action), claimedDigits)[0];
+    return code ? formatBindingCode(code) : '';
+  };
+  const parts = [`Press ${key} again to let go`];
+  const reelIn = first('reelIn');
+  const reelOut = first('reelOut');
+  if (reelIn) parts.push(`${reelIn} REEL IN`);
+  if (reelOut) parts.push(`${reelOut} PAY OUT`);
+  return parts.join(' · ');
 }
 
 const TK_SLOT = ALL_SLOTS.find((slot) => slot.index === TK_SLOT_INDEX);

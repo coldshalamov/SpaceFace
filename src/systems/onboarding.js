@@ -293,7 +293,6 @@ const RAID_ROCK_COLLIDER_RADIUS_WU = asteroidColliderRadius('ast_raid_throw_rock
 const RAID_THROW_PRACTICE_RANGE_WU = 350;
 const RAID_WITHDRAW_RADIUS_WU = 700;
 const RAID_WITHDRAW_SPEED_WU = 12;
-const RAID_SWING_ROOM_WU = 72;
 const RAID_HAULER_OFFSET_WU = 190;   // the civilian the raider is working over (scene dressing)
 // INF-062 — consecutive genuine latch denials before the one contextual hint.
 const LATCH_DENIAL_HINT_AFTER = 3;
@@ -328,7 +327,7 @@ const RAID_WHIP_KILL_WINDOW_S = 12;  // kill credited to the throw inside this w
 export const BEATS = [
   { // 1. ROPE — the signature verb, first. The game opens in sight of Helios with the light loose
     // rock already on screen beside the seat; the first latch is the lesson and hands to the swing.
-    // Flight needs no drill: the rock teaches thrust and brake by being roped, reeled and thrown.
+    // Flight needs no drill: the rock teaches thrust and brake by being roped, swung and let go.
     key: 'rope',
     line: 'Rope the loose rock.',
     followups: [
@@ -338,13 +337,14 @@ export const BEATS = [
     ],
     done: 'tether:released',
   },
-  { // 2. RAIDER — a real hostile hull: rope it and throw it into the rock, or fly away. The beat
+  { // 2. RAIDER — a real hostile hull: rope it and swing it into the rock, or fly away. The beat
     // ends the moment the rope latches the raider or the raider is out of range (R16: the pilot
-    // chooses the fight; nothing waits for a kill).
+    // chooses the fight; nothing waits for a kill). The Rope never throws (owner 2026-12-13): a
+    // let-go Raider flies on its own swing.
     key: 'raider',
     line: 'Rope the raider or fly away.',
     followups: [
-      { on: 'raid:latched', line: 'Build speed. Aim at the rock, then throw.' },
+      { on: 'raid:latched', line: 'Swing it at the rock. Press the Rope key again to let go.' },
     ],
     done: 'raidKill',
   },
@@ -408,19 +408,20 @@ const TAUGHT_VERB_LINE_ACTIONS = Object.freeze({
   'rope:target:acquired': (state, line) => latchTaughtLine(state, line),
   // The Line key is a plain toggle (owner 2026-12-13): press to latch, press again to let go.
   'rope:tether:latched': (state) => {
-    const hold = verbBindingLabel(state, 'tether');
-    if (!hold) return null;
-    const reelOut = verbBindingLabel(state, 'reverse', undefined, { keyboardFallback: false });
-    return `Press ${hold} again to let go.`;
+    const key = verbBindingLabel(state, 'tether');
+    return key ? `Press ${key} again to let go.` : null;
   },
   raider: (state) => {
     const latch = taughtLatchKey(state);
     return latch ? `Rope the raider (${latch}) or fly away.` : null;
   },
-  'raider:raid:latched': (state, line) => {
+  // The Raider on the line: swing it at the rock and let go; it flies on its own swing. Touch
+  // names the Rope button, the other devices the live Rope key.
+  'raider:raid:latched': (state) => {
     const device = state?.input?.promptDevice || getPromptDevice();
-    const action = device === 'touch' ? 'Flick' : taughtLatchKey(state, device);
-    return action ? `${line} (${action})` : line;
+    if (device === 'touch') return 'Swing it at the rock. Tap Rope again to let go.';
+    const key = taughtLatchKey(state, device);
+    return key ? `Swing it at the rock. Press ${key} again to let go.` : null;
   },
 });
 
@@ -4712,40 +4713,26 @@ export const onboarding = {
         }
         return;
       }
+      // The Rope never throws (owner 2026-12-13): towing, the pilot thrusts past the rock so the
+      // Raider swings into it, and a let-go Raider flies on its own swing.
       const line = st.player?.tether;
       const towingRaider = line?.active && line.targetId === raider.id;
-      const release = towingRaider ? null : st.massline2?.throw?.lastThrow;
-      const age = release ? st.simTime - release.time : Infinity;
-      const releaseHeadingForRock = release?.payloadId === raider.id && release.payloadGeneration != null
-        && release.payloadGeneration === occupantGenerationOf(raider) && release.prediction?.onSolution === true
-        && age >= 0 && age <= release.prediction.timeOfFlight;
-      const markedRock = towingRaider || releaseHeadingForRock ? this._raidActor('throwRock') : null;
-      const watchingImpact = releaseHeadingForRock && markedRock && release.aimTargetId === markedRock.id
-        && release.aimTargetGeneration != null && release.aimTargetGeneration === occupantGenerationOf(markedRock);
-      const rock = towingRaider || watchingImpact ? markedRock : null;
+      const rock = towingRaider ? this._raidActor('throwRock') : null;
       const target = rock || raider;
       let reason = taughtVerbLine(st, beat.key, beat.line);
-      if (watchingImpact) reason = 'Raider released. Watch the marked rock.';
-      else if (rock) {
+      if (rock) {
         const rockDistance = Math.hypot(raider.pos.x - rock.pos.x, raider.pos.z - rock.pos.z);
-        if (rockDistance > RAID_THROW_PRACTICE_RANGE_WU) reason = 'Tow back to the rock, or release and fly away.';
+        if (rockDistance > RAID_THROW_PRACTICE_RANGE_WU) reason = 'Tow back to the rock, or let go and fly away.';
         else if (Math.hypot(raider.vel?.x || 0, raider.vel?.z || 0) < WHIP_IMPACT_SOLID) {
-          if (line.restLength > 0 && line.restLength < RAID_SWING_ROOM_WU) {
-            const hold = verbBindingLabel(st, 'tether');
-            const payOut = verbBindingLabel(st, 'reverse', undefined, { keyboardFallback: false });
-            reason = hold && payOut ? `Hold ${hold} and ${payOut} to let out the line.`
-              : 'Use Winch Out to give the Raider room to swing.';
-          } else {
-            const thrust = verbBindingLabel(st, 'forward');
-            reason = `Thrust${thrust ? ` (${thrust})` : ''} past one side of the rock. Aim at it as the Raider swings.`;
-          }
-        } else reason = taughtVerbLine(st, 'raid:raid:latched', beat.followups[0].line);
+          const thrust = verbBindingLabel(st, 'forward');
+          reason = `Thrust${thrust ? ` (${thrust})` : ''} past one side of the rock to swing the Raider into it.`;
+        } else reason = taughtVerbLine(st, 'raider:raid:latched', beat.followups[0].line);
       } else if (towingRaider) reason = 'Keep the Raider on the line.';
       else if (line?.active && line.targetId != null) reason = 'Let go of the current rope. Rope the raider.';
       st.nav.waypoint = {
         onboarding: true,
         pos: { x: target.pos.x, z: target.pos.z },
-        label: rock ? 'Throw target' : 'Raider',
+        label: rock ? 'Target rock' : 'Raider',
         reason,
         markerId: 'onboarding:raid',
         markerKind: ONBOARDING_OBJECTIVE_MARKER.markerKind,

@@ -1586,7 +1586,7 @@ async function adventureRoute() {
   }
   if (argv['raid-checkpoint']) {
     await page.locator('#gl-canvas').focus();
-    await page.waitForFunction(() => window.SF.state.nav?.waypoint?.label === 'Throw target', null, { timeout: 8000 });
+    await page.waitForFunction(() => window.SF.state.nav?.waypoint?.label === 'Target rock', null, { timeout: 8000 });
     await raidCheckpoint();
     return;
   }
@@ -1863,7 +1863,7 @@ async function adventureRoute() {
       }
       continue;
     }
-    if (towingRaider && a.wp.label === 'Throw target' && aim.on && aim.dist < 350
+    if (towingRaider && a.wp.label === 'Target rock' && aim.on && aim.dist < 350
         && aim.x > 40 && aim.x < VW - 40 && aim.y > 40 && aim.y < VH - 40
         && Date.now() - lastRaiderAction > 1100) {
       if (!R.screens.some((screen) => screen.label === 'latched-raider')) await shot('latched-raider', { gameplay: true });

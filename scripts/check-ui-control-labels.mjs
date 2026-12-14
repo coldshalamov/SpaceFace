@@ -93,10 +93,10 @@ const tether = resolveActionLabel(PILOT_STATE, 'tether');
 const brake = resolveActionLabel(PILOT_STATE, 'brake');
 const forward = resolveActionLabel(PILOT_STATE, 'forward');
 const line = readOrdnanceModel({ ...PILOT_STATE, player: { cargo: { items: {} }, tether: { active: true } }, entities: new Map() }, null)[String(POWER_SLOT.line)];
-assert.ok(line.tip.includes(`${tether} to reel in`),
-  'the active Line reveal must name the resolved Line key');
-assert.ok(line.tip.includes(`${resolveActionLabel(PILOT_STATE, 'reverse').split('/')[0]} PAY OUT`),
-  'the active Line reveal must name the resolved reverse key as pay-out');
+// Owner ruling 2026-12-13: the Rope key only latches and lets go. The reel keys are unbound by
+// default, so the default reveal is the let-go line alone.
+assert.equal(line.tip.split('\n').at(-1), `Press ${tether} again to let go`,
+  'the active Line reveal must name the resolved Line key as the let-go key, and promise no reel');
 // G18-02 (b931aac8) moved the Line to RMB in every door — "a key seat stays rebindable" — with
 // test/swarm-controls.test.mjs pinning the compact set. The live resolver's answer is the contract.
 assert.equal(tether, 'F', 'the Line resolves to the mouse seat and the restored keyboard label');

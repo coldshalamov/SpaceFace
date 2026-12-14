@@ -124,7 +124,8 @@ const RIGGER = branchNodes('rigger', [
   [2, 'Hummingbird', 'Orbiting an anchor, your ship moves and fires a third faster.'],
   [2, 'Crane', 'On your Line, everything hits twice as heavy.'],
   // Sweet Spot, Whip Snap and the Hurricane capstone were cut 2026-12-13: each was a push the Rope
-  // added on release, and the Rope only lets go now (owner ruling). Saved ids stay inert.
+  // added on release, and the Rope only lets go now (owner ruling). The v31->v32 save migration
+  // drops their saved ids (and Slingshot's) and gives each paid point back to the bank.
 ]);
 
 const CONJURER = branchNodes('conjurer', [

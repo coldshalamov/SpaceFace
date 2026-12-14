@@ -38,18 +38,34 @@ test('no label resolves to no suffix — the authored line stands', () => {
   assert.equal(taughtVerbLine({}, 'rope', ''), '');
 });
 
-test('SEED-ST-05: the winch line names the whole reel chord with live labels', () => {
+// Owner ruling 2026-12-13: the Rope key only latches and lets go. Nothing on it reels or throws,
+// so the latched line names the live let-go key and the Raider line says swing it, then let go.
+test('the latched Rope line names the live let-go key, never a reel or a throw', () => {
   const st = stateWithBindings({});
-  assert.equal(taughtVerbLine(st, 'rope:tether:latched', 'Hold tether to reel.'),
-    'Hold F to reel in or hold S/↓ with it to pay out.');
-  const rebound = stateWithBindings({ tether: ['KeyQ'], forward: ['KeyT'], reverse: ['KeyZ'] });
-  assert.equal(taughtVerbLine(rebound, 'rope:tether:latched', 'Hold tether to reel.'),
-    'Hold Q to reel in or hold Z with it to pay out.');
-  assert.equal(taughtVerbLine(stateWithBindings({}, 'touch'), 'rope:tether:latched', 'Hold tether to reel.'),
-    'Hold tether to reel.', 'touch resolves no labels — the authored line stands');
+  assert.equal(taughtVerbLine(st, 'rope:tether:latched', 'Press the Rope key again to let go.'),
+    'Press F again to let go.');
+  const rebound = stateWithBindings({ tether: ['KeyQ'] });
+  assert.equal(taughtVerbLine(rebound, 'rope:tether:latched', 'Press the Rope key again to let go.'),
+    'Press Q again to let go.');
+  assert.equal(taughtVerbLine(stateWithBindings({}, 'touch'), 'rope:tether:latched', 'Press the Rope key again to let go.'),
+    'Press the Rope key again to let go.', 'touch resolves no labels — the authored line stands');
+});
+
+test('the roped Raider line says swing it at the rock and let go, on every device', () => {
+  const line = BEATS.find((b) => b.key === 'raider').followups[0].line;
+  assert.equal(taughtVerbLine(stateWithBindings({}), 'raider:raid:latched', line),
+    'Swing it at the rock. Press F again to let go.');
+  assert.equal(taughtVerbLine(stateWithBindings({ tether: ['KeyQ'] }), 'raider:raid:latched', line),
+    'Swing it at the rock. Press Q again to let go.');
+  assert.equal(taughtVerbLine(stateWithBindings({}, 'touch'), 'raider:raid:latched', line),
+    'Swing it at the rock. Tap Rope again to let go.', 'touch taps the Rope button; there is no flick');
+  for (const device of ['keyboard', 'gamepad', 'touch']) {
+    assert.doesNotMatch(taughtVerbLine(stateWithBindings({}, device), 'raider:raid:latched', line), /throw|flick|aim/i);
+  }
 });
 
 test('the beat table itself is untouched — lines stay authored, keys join at speak time', () => {
   assert.equal(BEATS.find((b) => b.key === 'rope').line, 'Rope the loose rock.');
-  assert.equal(BEATS.find((b) => b.key === 'raider').followups[0].line, 'Build speed. Aim at the rock, then throw.');
+  assert.equal(BEATS.find((b) => b.key === 'raider').followups[0].line,
+    'Swing it at the rock. Press the Rope key again to let go.');
 });

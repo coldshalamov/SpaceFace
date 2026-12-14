@@ -145,7 +145,7 @@ test('every ordnance key explains itself: one plain name, one-line caption, live
   assert.equal(ord['4'].tip, 'Bomb — Sticks a charge. Press again to detonate (4 · Y)');
   assert.equal(ord['4'].briefTip, 'Bomb · 4\nSticks a charge. Press again to detonate');
   assert.equal(ord['6'].key, 'Space');
-  assert.equal(ord['6'].tip, 'Rope — Hook anything: swing on heavy things, throw light ones (Space)');
+  assert.equal(ord['6'].tip, 'Rope — Hook anything: swing on heavy things, swing light ones and let go (Space)');
   assert.equal(ord['2'].tip, 'Shove — Blasts everything ahead of you away (2 · R)');
   const groups = buildOrdnanceGroups(bindings);
   const shove = groups.find((g) => g.name === 'Shove');
@@ -159,7 +159,7 @@ test('every ordnance key explains itself: one plain name, one-line caption, live
 test('the mounted Cluster follows live rebinds, prompt key ownership, and an intentionally unbound Line', () => {
   const { document: doc, restore } = installDom();
   const { state, player } = fakeState({ settings: { gameplay: { controlScheme: 'pilot' }, controls: { bindings: {
-    tether: ['KeyP'], forward: ['KeyI'], reverse: ['KeyK'], yawLeft: ['KeyJ'], yawRight: ['KeyL'], boost: ['KeyB'],
+    tether: ['KeyP'], reelIn: ['KeyI'], reelOut: ['KeyK'],
     pull: ['Digit3'], shove: ['Digit2', 'KeyR'],
   } } } });
   state.player.tether = { active: true, targetId: 8, load: 0.2 };
@@ -173,15 +173,16 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
     mounted = mountOrreryCluster(root, state, { bindings: DEFAULTS.BINDINGS });
     mounted.update(state, player, true);
     assert.equal(key(), 'P');
-    assert.match(socket().getAttribute('data-why'), /Hold P to reel in.*K PAY OUT.*J\/L ORBIT.*B PUMP/);
-    assert.match(socket().getAttribute('aria-label'), /Hold P to reel in/);
+    // Owner ruling 2026-12-13: the Rope key only latches and lets go; reeling is the bound reel keys.
+    assert.match(socket().getAttribute('data-why'), /Press P again to let go · I REEL IN · K PAY OUT/);
+    assert.match(socket().getAttribute('aria-label'), /Press P again to let go/);
     assert.equal(socket().getAttribute('tabindex'), '0', 'the contextual controls remain focusable');
     state.settings.controls.bindings.tether = ['KeyU'];
-    state.settings.controls.bindings.forward = ['KeyO'];
+    state.settings.controls.bindings.reelIn = [];
     mounted.update(state, player, true);
     assert.equal(key(), 'U', 'a rebind after mount updates the visible key as well as its tip');
-    assert.match(socket().getAttribute('data-why'), /Hold U to reel in/);
-    assert.doesNotMatch(socket().getAttribute('data-why'), /I REEL|\(Space · F\)/);
+    assert.match(socket().getAttribute('data-why'), /Press U again to let go · K PAY OUT/);
+    assert.doesNotMatch(socket().getAttribute('data-why'), /I REEL|\(Space · F\)/, 'an unbound reel key is never named');
     const settled = socket();
     mounted.update(state, player, false);
     assert.equal(socket(), settled, 'an unchanged frame does not rebuild the sockets');
@@ -205,7 +206,7 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
     state.settings.controls.bindings.tether = ['KeyU'];
     state.player.tether.active = false;
     mounted.update(state, player, true);
-    assert.doesNotMatch(socket().getAttribute('data-why'), /REEL|PAY OUT|ORBIT|PUMP/,
+    assert.doesNotMatch(socket().getAttribute('data-why'), /again to let go|REEL|PAY OUT/,
       'the active-line context disappears when the line is cut');
   } finally { setPromptDeck(null); mounted?.dispose(); restore(); }
 });

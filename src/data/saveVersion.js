@@ -42,4 +42,7 @@
 //      already carried, while the active ship's trait rigs stay hull fittings
 //      (fh2-feel-swarm-curve-27, corrected by CX-fh2-fix-v29-rig-migration).
 // v31: practice yard records live in player.practiceYard.
-export const CURRENT_VERSION = 31;
+// v32: the Rope only lets go (owner ruling 2026-12-13) — the cut Line nodes Sweet Spot, Whip
+//      Snap and Hurricane and the Slingshot evolution leave player.pilot and their points come
+//      back to the bank (fix:rope-ruling).
+export const CURRENT_VERSION = 32;

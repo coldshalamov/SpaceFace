@@ -74,11 +74,12 @@ assert.match(hudSource, /mountOrreryCluster\(/,
 assert.match(clusterSource, /if \(tip\) sk\.el\.setAttribute\('data-why', tip\)/,
   'the active Line control context must reach the existing hover/focus reveal');
 const line = readOrdnanceModel({ settings: { gameplay: { controlScheme: 'pilot' }, controls: { bindings: {
-  tether: ['KeyP'], forward: ['KeyI'], reverse: ['KeyK'], yawLeft: ['KeyJ'], yawRight: ['KeyL'], boost: ['KeyB'],
+  tether: ['KeyP'], reelIn: ['KeyI'], reelOut: ['KeyK'],
 } } }, player: { cargo: { items: {} }, tether: { active: true } }, entities: new Map() }, null)[String(POWER_SLOT.line)];
 assert.equal(line.key, 'P', 'the Line socket must name the actual rebound key');
-assert.match(line.tip, /Hold P to reel in.*K PAY OUT.*J\/L ORBIT.*B PUMP/,
-  'the active tether HUD must teach the live line-control axes');
+// Owner ruling 2026-12-13: the Rope key only latches and lets go; reeling is the bound reel keys.
+assert.match(line.tip, /\nPress P again to let go · I REEL IN · K PAY OUT$/,
+  'the active tether HUD must teach the rebound let-go key and the bound reel keys');
 assert.match(promptSource, /resolveActionLabel/,
   'Persistent keyboard hints must resolve flight keys from input.js');
 

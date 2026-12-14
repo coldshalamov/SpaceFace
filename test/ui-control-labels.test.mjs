@@ -107,19 +107,21 @@ test('interface keys stay on the UI registry and do not drift from README-facing
   assert.equal(BINDINGS.missionLog.label, 'J');
 });
 
-test('active ORRERY line controls name the Line key (never RMB) from the binding table and omit unbound axes', () => {
-  const state = pilotState({ forward: ['KeyI'], reverse: [], yawLeft: ['KeyJ'], yawRight: [], boost: [] });
+// Owner ruling 2026-12-13: the Rope key only latches and lets go. The default reveal names the let-go
+// key alone: the reel keys are unbound by default, and nothing on the Line orbits, pumps or throws.
+test('active ORRERY line controls name the Line key (never RMB) as the let-go key and omit unbound reel keys', () => {
+  const state = pilotState({ forward: ['KeyI'], reverse: ['KeyK'], yawLeft: ['KeyJ'], yawRight: [], boost: ['ShiftLeft'] });
   state.player = { cargo: { items: {} }, tether: { active: true } };
   state.entities = new Map();
   const line = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];
   assert.equal(line.key, 'F', 'the rail reads the binding table: the Line is F, right mouse is telekinesis');
-  assert.match(line.tip, /Hold F to reel in · J ORBIT/);
-  assert.doesNotMatch(line.tip, /PAY OUT|PUMP|Space|SHIFT|KeyI/);
+  assert.match(line.tip, /\nPress F again to let go$/);
+  assert.doesNotMatch(line.tip, /Hold|reel in|PAY OUT|ORBIT|PUMP|Space|SHIFT|KeyI/);
 
   state.settings.controls.bindings.tether = ['KeyG'];
   const remapped = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];
   assert.equal(remapped.key, 'G', 'a rebound Line key moves the rail label');
-  assert.match(remapped.tip, /Hold G to reel in/);
+  assert.match(remapped.tip, /Press G again to let go/);
 
   // R17: "No prompt prints a blank or the word unbound" — the Line keeps right mouse when its
   // keyboard seat is cleared.

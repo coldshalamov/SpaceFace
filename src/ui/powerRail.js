@@ -88,7 +88,7 @@ export const FLIGHT_POWER_COPY = Object.freeze({
   3: Object.freeze({ power: 'pin',   name: 'Pin',   caption: 'Nails a ship, or a point in space, in place' }),
   4: Object.freeze({ power: 'bomb',  name: 'Bomb',  caption: 'Sticks a charge. Press again to detonate' }),
   5: Object.freeze({ power: 'plow',  name: 'Plow',  caption: 'Gathers rocks at your bow. Press again to launch' }),
-  6: Object.freeze({ power: 'line',  name: 'Rope',  caption: 'Hook anything: swing on heavy things, throw light ones' }),
+  6: Object.freeze({ power: 'line',  name: 'Rope',  caption: 'Hook anything: swing on heavy things, swing light ones and let go' }),
 });
 
 /**
@@ -101,7 +101,7 @@ export const POWER_STRIP = Object.freeze([
   Object.freeze({ id: 'telekinesis', name: 'Telekinesis', action: 'telekinesis', fallback: 'RMB', icon: 'target',
     line: 'Time almost stops. RIGHT-drag a box over what you want to throw. LEFT-drag the way it goes, and let go. A boxed kill plate orbits your ship as a shield instead: throw the orbit with a left-drag throw, or by HOLDING right mouse with nothing boxed — a right-mouse tap only peeks, it never throws.' }),
   Object.freeze({ id: 'line', name: FLIGHT_POWER_COPY[6].name, action: 'tether', fallback: 'F', icon: 'line',
-    line: 'Rope a ship or rock. Swing on heavy things, throw light ones.' }),
+    line: 'Rope a ship or rock. Swing on heavy things. Swing light ones and let go: they keep flying.' }),
   Object.freeze({ id: 'pull', name: FLIGHT_POWER_COPY[1].name, action: 'pull', fallback: '1', icon: 'well', line: FLIGHT_POWER_COPY[1].caption }),
   Object.freeze({ id: 'shove', name: FLIGHT_POWER_COPY[2].name, action: 'shove', fallback: '2', icon: 'repel', line: FLIGHT_POWER_COPY[2].caption }),
   Object.freeze({ id: 'pin', name: FLIGHT_POWER_COPY[3].name, action: 'pin', fallback: '3', icon: 'seed', line: FLIGHT_POWER_COPY[3].caption }),
