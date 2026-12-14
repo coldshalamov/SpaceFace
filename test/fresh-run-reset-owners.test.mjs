@@ -142,6 +142,9 @@ test('retained production owners discard the previous campaign before the openin
   state.mode = 'flight';
   state.run.kind = 'adventure';
 
+  const pilot = runtime.spawn({ type: 'ship', team: 0, isPlayer: true });
+  state.playerId = pilot.id;
+
   // Each row leaves a real receipt or pending operation on the retained instance.
   const cases = [
     ['mail', owner => {
@@ -255,7 +258,6 @@ test('retained production owners discard the previous campaign before the openin
       assert.equal(owner._bellSpoke.size, 0);
     }],
     ['archiveRedaction', owner => {
-      state.playerId = runtime.spawn({ type: 'ship', team: 0, isPlayer: true }).id;
       runtime.spawn({ type: 'ship', team: 1, factionId: 'faction_archive', data: { censorFrigate: true } });
       state.story.quillLedger = { schema: 1, folios: [
         { id: 'folio_1', kind: 'manifest', grade: 2, impression: 1, status: 'held', copiedAt: 0 },
@@ -293,6 +295,19 @@ test('retained production owners discard the previous campaign before the openin
       assert.equal(state.pitborn.blacklistedUntil, 0);
       assert.equal(state.pitborn.debt, null);
       assert.equal(owner._yardHull.size, 0);
+    }],
+    ['vergeCourt', owner => {
+      const patrol = runtime.spawn({ type: 'ship', team: 1, factionId: 'faction_verge' });
+      assert.ok(owner._orderScan(state, state.verge, patrol, 'border', true));
+      owner._recordViolation(state, patrol, pilot, 'HOLD');
+      assert.equal(state.verge.scans.lastAt, state.simTime);
+      assert.ok(state.verge.violations.length);
+    }, () => {
+      assert.equal(state.verge.scans.lastAt, -1e9);
+      assert.equal(state.verge.scans.pendingPatrol, null);
+      assert.equal(state.verge.scans.total, 0);
+      assert.deepEqual(state.verge.violations, []);
+      assert.equal(state.verge.court, null);
     }],
   ];
 

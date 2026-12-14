@@ -448,6 +448,11 @@ export const vergeCourt = {
     on('contraband:scanned', (p) => this._onContrabandScanned(p));
   },
 
+  newGame() {
+    this.state.verge = null;
+    ensureVergeState(this.state);
+  },
+
   destroy() {
     for (const off of this._unsubs || []) {
       try { off && off(); } catch { /* listener hygiene */ }
