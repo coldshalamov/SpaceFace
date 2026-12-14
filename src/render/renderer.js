@@ -1781,26 +1781,6 @@ export function enqueueMissingMeshBuilds(entityList, meshes, queuedIds, queue, s
 }
 
 /**
- * The opening's own staging enqueue. A new run reissues the numeric ids a finished opening's roots
- * are still keyed by (Again rebuilds the same arena from id 1), and the plain enqueue skips every
- * mounted id, so Again's whole cast waited unbuilt behind the loading screen. A root that belongs
- * to another occupant leaves through the ordinary destroyed-mesh owner first; each opening then
- * builds its own cast, and nothing a finished opening left mounted can block the next one.
- */
-export function openingCastEnqueue(owner) {
-  return function* enqueueOpeningCast(entityList, meshes, queuedIds, queue) {
-    for (const entity of entityList) {
-      const root = entity && meshes.get(entity.id);
-      if (!root || presentationMeshMatchesEntity(entity, root, owner.state)) continue;
-      releaseAsteroidInstancesForEntity(owner._asteroidInstancePool, entity.id, root);
-      owner._detachDestroyedEntityMesh(entity.id, root);
-      yield;
-    }
-    return yield* enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, queue);
-  };
-}
-
-/**
  * Generator twin of enqueueMissingMeshBuilds — yields once per row inside each
  * walk and once per enqueue, so a cook/poll driver can spread the two list-wide
  * classify passes + two sorts across the slice clock instead of paying them
@@ -11965,7 +11945,7 @@ export const render = {
       if (!keepSectorProofs) getLoadSession(this).picture.preparedLeaves = new WeakMap();
       const entities = cohort.entities();
       const ready = stageOpeningMeshes(this, entities, new Set(entities.map(e => e.id)),
-        openingCastEnqueue(this), () => {
+        enqueueMissingMeshBuildsSteps, () => {
           if (!active()) throw new Error('opening mesh preparation was superseded');
         }, yieldToBrowser).then(() => true);
       this._openingCastStage = 'staging';

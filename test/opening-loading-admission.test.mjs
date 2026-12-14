@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { prepareAuthoredVisualPipelines, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls } from '../src/render/partsLibrary.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { applyFirstPlayablePaintRelease, releaseDeferredPipelineAdmissionsAfterVeil, releaseOpeningGraphPublication, openingCastEnqueue, preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
+import { applyFirstPlayablePaintRelease, releaseDeferredPipelineAdmissionsAfterVeil, releaseOpeningGraphPublication, enqueueMissingMeshBuildsSteps, preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
 import { openingPreparedLeafKey, openingAdmissionSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { collectFirstFlightLayerDrawables } from '../src/render/residencyManager.js';
@@ -81,11 +81,11 @@ function loadingOwnerFixture() {
   assert.ok(start > 0 && end > start, 'the real opening admission owner exists');
   new Function('state', 'cam', 'THREE', 'openingSubmissionCamera', '_meshLocalXZ',
     'rendererGenerationIsActive', 'releaseOpeningGraphPublication', 'createOpeningLoadingAdmission',
-    'stageOpeningMeshes', 'openingCastEnqueue', 'observePipelineAdmission', 'yieldToBrowser',
+    'stageOpeningMeshes', 'enqueueMissingMeshBuildsSteps', 'observePipelineAdmission', 'yieldToBrowser',
     'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene', source.slice(start, end))
     .call(owner, state, { obj: { updateMatrixWorld() {} } }, THREE,
       () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, () => {},
-      createOpeningLoadingAdmission, stageOpeningMeshes, openingCastEnqueue, promise => promise,
+      createOpeningLoadingAdmission, stageOpeningMeshes, enqueueMissingMeshBuildsSteps, promise => promise,
       () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene);
   let loadingListener;
   const listenerStart = source.indexOf("onBus('mode:changed', ({ mode } = {}) => {");
