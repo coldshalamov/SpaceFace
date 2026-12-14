@@ -74,7 +74,7 @@ const CRUCIBLE_RULESET_DISPLAY_NAMES = Object.freeze({ [SWARM_RULESET]: 'Swarm',
 // (owner, 2026-12-14: the video belongs on every loading screen, not only the cold boot).
 export const LOADING_SCENE_LINE = Object.freeze({
   // The launch's own words (setScene) win over these kind defaults; the swarm entry is the
-  // fallback for a launch that names no room (the picture falls back to the Foundry with it).
+  // fallback for a launch that names no room (the caption falls back to the Foundry with it).
   swarm: 'Round 1 · Madame Kiln’s Foundry',
   adventure: 'The Helios harbor',
   restore: 'Back where you left off',
