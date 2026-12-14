@@ -1,5 +1,5 @@
 // Continuous flight instrument. Mission receipts still belong to the shared toast floor.
-import { raceGateGlobals, startLineFor } from '../data/raceLevels.js';
+import { raceContractById, raceGateGlobals, startLineFor } from '../data/raceLevels.js';
 import { activeAuthoredRace, activeRaceMission, activeSteerLock, readRaceTape, resolveSteeringView } from '../systems/racingSteer.js';
 import { injectDeckplate } from './deckplate/index.js';
 import { BINDINGS, promptLabel } from './bindings.js';
@@ -201,7 +201,7 @@ export function mountRacingHud({ root, bus, state, screens }) {
       contractId: payload?.racingContractId, queued: false };
     tryShowResult();
   };
-  listen('mission:completed',p=>{ if(p?.racingContractId) {
+  listen('mission:completed',p=>{ if (!p?.racingContractId || !raceContractById(p.racingContractId)) return;
     rememberRacingResult(p);
     let storage=null;try{storage=globalThis.localStorage;}catch{}
     finishRacingCupHeat(p,storage);
@@ -212,8 +212,12 @@ export function mountRacingHud({ root, bus, state, screens }) {
     }
     live.textContent=`Circuit complete in ${formatRaceTime(p.raceElapsedS)}`;
     showResult(p);
-  } });
-  listen('race:ended',p=>{rememberRacingResult(p);releaseRacingCupHeat(p);showResult(p);});
+  });
+  listen('race:ended',p=>{
+    // The same rule on the DNF door: a failed speed job is not a circuit result either.
+    if (!p?.racingContractId || !raceContractById(p.racingContractId)) return;
+    rememberRacingResult(p);releaseRacingCupHeat(p);showResult(p);
+  });
   listen('race:launchFailed',()=>releaseRacingCupHeat());
   listen('race:armed',()=>{ pulse=''; lastTick=-Infinity; lastTapeFrame=-2; });
   listen('mission:updated',()=>{lastTick=-Infinity;lastTapeFrame=-2;tryShowResult();});

@@ -249,11 +249,11 @@ test('temporary result waits for the matching terminal mission projection before
   try {
     const root = document.createElement('div'), state = flightState(), bus = busStub();
     const pushed = [];
-    const mission = { id: 'm_2', type: 'race', status: 'active', params: { racingContractId: 'circuit-a' } };
+    const mission = { id: 'm_2', type: 'race', status: 'active', params: { racingContractId: 'contract_textile_qual' } };
     state.missions = { active: [mission] };
     hud = mountRacingHud({ root, state, bus, screens: { pushScreen: (id) => pushed.push(id) } });
     bus.emit('game:new', { racingSession: true });
-    bus.emit('mission:completed', { missionId: 'm_2', racingContractId: 'circuit-a', raceMode: 'time-trial', raceElapsedS: 42 });
+    bus.emit('mission:completed', { missionId: 'm_2', racingContractId: 'contract_textile_qual', raceMode: 'time-trial', raceElapsedS: 42 });
     await Promise.resolve();
     assert.deepEqual(pushed, [], 'forwarded completion cannot pause the stale active projection');
     bus.emit('mission:updated', { missionId: 'm_2' });
@@ -274,10 +274,10 @@ test('a pending DNF result is canceled by a new run before its terminal projecti
   let hud;
   try {
     const state = flightState(), bus = busStub(), pushed = [];
-    state.missions = { active: [{ id: 'm_2', type: 'race', status: 'active', params: { racingContractId: 'circuit-a' } }] };
+    state.missions = { active: [{ id: 'm_2', type: 'race', status: 'active', params: { racingContractId: 'contract_textile_qual' } }] };
     hud = mountRacingHud({ root: document.createElement('div'), state, bus, screens: { pushScreen: (id) => pushed.push(id) } });
     bus.emit('game:new', { racingSession: true });
-    bus.emit('race:ended', { racingContractId: 'circuit-a', status: 'dnf' });
+    bus.emit('race:ended', { racingContractId: 'contract_textile_qual', status: 'dnf' });
     await Promise.resolve();
     assert.deepEqual(pushed, []);
     bus.emit('game:new', {});
