@@ -2,6 +2,7 @@ import { Color } from 'three';
 import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { worldNowFor } from '../../worldFrame.js';
+import { entityIndexLane } from '../../../core/entityIndexRead.js';
 import { TAU, unit, emitSheet, emitSustainedSheet, powerLight, powerDeckY, hasPowerDeck } from './powerVisualShared.js';
 
 export const PIN_COLOR = '#9ff7ff';
@@ -206,7 +207,8 @@ export function bombLampBrightness(time) {
 }
 
 export function sustainLiveCharges(fx, state) {
-  const list = state?.entityList;
+  // Charges have their own index lane: read it, not the sector's whole entity list, every frame.
+  const list = entityIndexLane(state, 'charges') || state?.entityList;
   const time = fx.time;
   fx._chargeHosts ||= new Map();
   if (Array.isArray(list)) for (const body of list) {
