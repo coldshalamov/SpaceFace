@@ -30,6 +30,13 @@ import { getCombatKernel } from '../src/combat/kernel.js';
 import { towlineTable, towlineCrewPresentation } from '../src/systems/towlineTable.js';
 import { TOWLINE_TABLE, TOWLINE_MEMBERS } from '../src/data/towlineTable.js';
 import { createTowlineTableVisualDriver, TOWLINE_MOTION_NODES } from '../src/render/towlineTableVisuals.js';
+import { readFileSync } from 'node:fs';
+import { setPresentationAdmission, PRESENTATION_ADMISSION } from '../src/core/presentationAdmission.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { BORROWED_VOICE } from '../src/data/borrowedVoice.js';
+import { borrowedVoice, borrowedVoicePresentation } from '../src/systems/borrowedVoice.js';
+import { createBorrowedVoiceVisualDriver, BORROWED_VOICE_FAN_NODES,
+  BORROWED_VOICE_RECEIVER_NODE } from '../src/render/borrowedVoiceVisuals.js';
 
 const dt = 1 / 60;
 const roundTrip = value => JSON.parse(JSON.stringify(value));
@@ -320,4 +327,55 @@ test('worker Towline Table closes Mara’s jaws on a live joint and parks them o
   mirror.publish(); view.draw();
   assert.equal(view.live.towlineMotionFrame, null);
   assert.equal(jaw.rotation.y, 0);
+});
+
+test('worker Borrowed Voice moves both receiver and ring between signal samples and parks on loss', t => {
+  const native = { tick: 880, _simTick: 120, records: new Map() };
+  const { sim, state, system } = worker(t, borrowedVoice, native);
+  state.world.currentSectorId = BORROWED_VOICE.sectorId;
+  state.world.alienEcology = { revelation: BORROWED_VOICE.revelation };
+  const center = sectorLocalToGlobalForSector(BORROWED_VOICE.center, BORROWED_VOICE.sectorId);
+  state.playerId = sim.spawn({ type: 'ship', radius: 1, mass: 12, hull: 100,
+    pos: { x: center.x + 3, z: center.z - 6 }, data: {} }).id;
+  system.update(dt, state);
+  const ring = system._find('ring'), recorder = system._find('a');
+  recorder.pos.set(ring.pos.x + 7, 0, ring.pos.z); recorder.rot = Math.PI;
+  for (const entity of state.entityList) {
+    if (entity.data?.persistenceOwner !== BORROWED_VOICE.owner) continue;
+    setPresentationAdmission(entity, PRESENTATION_ADMISSION.ready);
+    native.records.set(entity.id, { entity, body: { handle: entity.id + 40 }, _postStepReadTick: native.tick,
+      proxyId: entity.physicsBody.collisionProxyManifest?.id, revision: entity.physicsBody.revision });
+  }
+  const mirror = page(t, state);
+  function instrument(key, source, name) {
+    const path = new URL(`../assets/ships/motions/borrowed-voice-${key}.motion.json`, import.meta.url);
+    const bank = JSON.parse(readFileSync(path, 'utf8'));
+    const view = mirror.mount(source, bank.bindings.map(b => b.node), { borrowedVoiceAuthoredSource: {
+      assetId: source.data.authoredAssetId, file: `assets/ships/release/parts/wholeships/borrowed_voice_${key}.glb` } },
+    createBorrowedVoiceVisualDriver, root => {
+      for (const { node, restPose } of bank.bindings) {
+        const pivot = root.getObjectByName(node);
+        pivot.position.fromArray(restPose.translation); pivot.quaternion.fromArray(restPose.rotation);
+      }
+    });
+    const pivot = view.root.getObjectByName(name);
+    return { ...view, pivot, rest: pivot.quaternion.clone(), source };
+  }
+  const views = [instrument('a', recorder, BORROWED_VOICE_RECEIVER_NODE),
+    instrument('ring', ring, BORROWED_VOICE_FAN_NODES[0])];
+  state.tick += Math.ceil(BORROWED_VOICE.sampleSeconds / dt);
+  native._simTick = state.tick;
+  state.simTime = state.tick * dt; system.update(dt, state);
+  state.tick++; state.simTime = state.tick * dt; system.update(dt, state);
+  mirror.publish();
+  for (const view of views) {
+    checkFrame(view.source, view, 'borrowedVoiceMotionFrame', mirror, borrowedVoicePresentation);
+    assert.ok(borrowedVoicePresentation(mirror.state, view.live).quality > .9);
+    mirror.clock(2); view.draw();
+    assert.ok(view.pivot.quaternion.angleTo(view.rest) > .01);
+    sim.bus.emit('entity:killed', { id: view.source.id, type: view.source.type, pos: view.source.pos, killerId: state.playerId });
+    mirror.publish(); view.draw();
+    assert.equal(view.live.borrowedVoiceMotionFrame, null);
+    assert.ok(view.pivot.quaternion.angleTo(view.rest) < 1e-6);
+  }
 });

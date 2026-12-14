@@ -8,6 +8,7 @@ import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmiss
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 
 const owners=new WeakMap(), terminal=new Set(['destroyed','lost']);
+const instrumentIds=['ring',...RECORDERS.map(r=>r.id)];
 // Authored constants stay sector-local. Runtime/default and saved body poses are world XZ.
 const WORLD_CENTER=Object.freeze(sectorLocalToGlobalForSector(C.center,C.sectorId));
 const distance=(a,b)=>a&&b?Math.hypot(a.x-b.x,a.z-b.z):Infinity;
@@ -44,7 +45,7 @@ export const borrowedVoice={name:'borrowedVoice',init(ctx){
   on('entity:destroyed',p=>this._lost(p?.id,p?.entity));
   on('sector:exit',()=>this._shelve());
   on('sector:enter',()=>{this._nextSample=0;this._signals.clear();});
-  on('save:restoring',()=>{this._restoring=true;this._bindings.clear();this._signals.clear();});
+  on('save:restoring',()=>{this._restoring=true;this._clearMotion();this._bindings.clear();this._signals.clear();});
   on('save:loaded',()=>this.afterContinue());
 },
 _player(){const p=this.state.entities.get(this.state.playerId);return p?.alive?p:null;},
@@ -163,50 +164,95 @@ _lost(entityId,entity=null){if(this._restoring||entityId==null)return;
   const ring=this._bindings.get('ring');
   if(ring&&ring.e.id===entityId&&(!entity||entity===ring.e)&&ring.life===ring.e.occupantGeneration){
     if(terminal.has(this._row.ringOutcome))return;
+    if(Object.hasOwn(ring.e,'borrowedVoiceMotionFrame'))ring.e.borrowedVoiceMotionFrame=null;
     this._worldCenter=worldPoint(ring.e.pos)||this._worldCenter;
     this._row.ringOutcome='destroyed';this._row.evidenceRevision++;this._signals.clear();return;}
   for(const r of RECORDERS){const b=this._bindings.get(r.id);if(!b||b.e.id!==entityId||(entity&&b.e!==entity)
     ||b.life!==b.e.occupantGeneration)continue;
     const row=this._row.recorderOutcomeIds[r.id];if(terminal.has(row.status))return;
+    if(Object.hasOwn(b.e,'borrowedVoiceMotionFrame'))b.e.borrowedVoiceMotionFrame=null;
     row.status='destroyed';row.pose=pose(b.e);this._row.evidenceRevision++;this._signals.delete(r.id);
   }
 },
 _capture(){const ring=this._find('ring');if(ring)this._worldCenter=worldPoint(ring.pos)||this._worldCenter;
   for(const r of RECORDERS){const e=this._find(r.id);if(e){const row=this._row.recorderOutcomeIds[r.id];row.pose=pose(e);if(!terminal.has(row.status))row.status='live';}}},
-_shelve(){if(this._restoring)return;this._capture();
+_clearMotion(){
+  for(const {e,life} of this._bindings.values()){
+    if(e.occupantGeneration===life&&Object.hasOwn(e,'borrowedVoiceMotionFrame'))e.borrowedVoiceMotionFrame=null;
+  }
+},
+_shelve(){if(this._restoring)return;this._capture();this._clearMotion();
   for(const [id,b]of this._bindings){if(this.state.entities.get(b.e.id)!==b.e)continue;
     if(id!=='ring'&&!terminal.has(this._row.recorderOutcomeIds[id].status))this._row.recorderOutcomeIds[id].status='shelved';
     if(id==='ring'&&!terminal.has(this._row.ringOutcome))this._row.ringOutcome='shelved';
     this._bindings.delete(id);this.helpers.removeEntity(b.e.id);}
   this._signals.clear();
 },
-update(dt,state){if(!this._active())return;for(const id of ['ring',...RECORDERS.map(r=>r.id)])this._spawn(id);
-  if(state.simTime<this._nextSample)return;this._nextSample=state.simTime+C.sampleSeconds;
-  if(this._row.disposition!=='quarantine')this._sample();
+update(dt,state){
+  if(!this._active()){if(this._bindings.size)this._clearMotion();return;}
+  for(const id of instrumentIds)this._spawn(id);
+  if(state.simTime>=this._nextSample){
+    this._nextSample=state.simTime+C.sampleSeconds;
+    if(this._row.disposition!=='quarantine')this._sample();
+  }
+  // Signal sampling is slower than the motion clock. Publish the current
+  // reception and fragment revision even between samples.
+  for(const {e,life} of this._bindings.values()){
+    if(e.occupantGeneration!==life)continue;
+    if(!Object.hasOwn(e,'borrowedVoiceMotionFrame')){
+      Object.defineProperty(e,'borrowedVoiceMotionFrame',{writable:true,configurable:true});
+    }
+    e.borrowedVoiceMotionFrame=encodeBorrowedVoiceMotionFrame(e.id,borrowedVoicePresentation(state,e));
+  }
 },
 serialize(){this._capture();return {...clone(normalizeBorrowedVoice(this._row)),
   placement:{schema:1,frame:'galactic-global',center:{...this._worldCenter}}};},
 deserialize(raw){this._row=normalizeBorrowedVoice(raw);this._worldCenter=restoredCenter(raw,this._row);
   this.state.borrowedVoice=this._row;this._bindings.clear();this._signals.clear();this._nextSample=0;},
 afterContinue(){this._restoring=false;this._bindings.clear();this._signals.clear();this._nextSample=0;this._scanSeq=-1;},
-newGame(){this._restoring=true;for(const e of [...this.state.entityList])if(e.data?.persistenceOwner===C.owner)this.helpers.removeEntity(e.id);
+newGame(){this._restoring=true;this._clearMotion();for(const e of [...this.state.entityList])if(e.data?.persistenceOwner===C.owner)this.helpers.removeEntity(e.id);
   this.deserialize(freshBorrowedVoice());this._restoring=false;this._scanSeq=-1;},
 destroy(){for(const off of this._subs||[])off();owners.delete(this.state);this._bindings.clear();this._signals.clear();},
 };
 
-export function borrowedVoicePresentation(state,entity){const owner=owners.get(state),kind=entity?.data?.borrowedVoiceKind;
+export function borrowedVoicePresentation(state,entity){
+  if(!owners.has(state))return readBorrowedVoiceMotionFrame(state,entity);
+  const owner=owners.get(state),kind=entity?.data?.borrowedVoiceKind;
   const id=kind==='ring'?'ring':entity?.data?.borrowedVoiceRecorderId;
-  if(!owner?._active()||owner._find(id)!==entity)return null;
+  if(!owner._active()||projectedSource(owner,id)!==entity
+    ||terminal.has(kind==='ring'?owner._row.ringOutcome:owner._row.recorderOutcomeIds[id]?.status))return null;
   const signal=owner._signals.get(id),fresh=signal?.entity===entity&&signal.life===entity.occupantGeneration
     &&signal.at<=state.simTime&&state.simTime-signal.at<=C.sampleSeconds*2.1;
-  const qualities=kind==='ring'?RECORDERS.map(r=>{const e=owner._find(r.id),s=owner._signals.get(r.id);
+  const qualities=kind==='ring'?RECORDERS.map(r=>{const e=projectedSource(owner,r.id),s=owner._signals.get(r.id);
     return e&&s?.entity===e&&s.life===e.occupantGeneration&&owner._native(e)&&s.at<=state.simTime
       &&state.simTime-s.at<=C.sampleSeconds*2.1?s.quality:0;}):[];
   return {kind,recorderId:kind==='ring'?null:id,ownerLife:entity.occupantGeneration,tick:state.tick,simTime:state.simTime,
     nativeBodyReady:!!owner._native(entity),quality:owner._row.disposition==='quarantine'?0
       :kind==='ring'?Math.max(0,...qualities):fresh?signal.quality:0,
-    fragmentRevision:owner._row.recoveredFragmentIds.length,disposition:owner._row.disposition,
+    qualities,fragmentRevision:owner._row.recoveredFragmentIds.length,disposition:owner._row.disposition,
     phase:owner._row.disposition==='quarantine'?'quarantine':fresh&&signal.above?'clear':'interference'};
+}
+
+function encodeBorrowedVoiceMotionFrame(actorId, frame) {
+  if (!frame) return null;
+  const raw = JSON.stringify({ v: 1, actorId, ...frame });
+  return raw.length <= 4096 ? raw : null;
+}
+
+function readBorrowedVoiceMotionFrame(state, entity) {
+  if (state?.mode !== 'flight' || !entity?.alive) return null;
+  const raw = entity.borrowedVoiceMotionFrame;
+  if (typeof raw !== 'string' || raw.length > 4096) return null;
+  try {
+    const { v, actorId, ...frame } = JSON.parse(raw);
+    const age = state.tick - frame.tick;
+    if (v !== 1 || actorId !== entity.id || frame.ownerLife !== entity.occupantGeneration
+      || !Number.isSafeInteger(frame.tick) || !(age >= 0 && age <= 3)
+      || frame.kind !== entity.data?.borrowedVoiceKind || frame.recorderId !== entity.data?.borrowedVoiceRecorderId) return null;
+    frame.tick = state.tick;
+    frame.simTime = state.simTime;
+    return frame;
+  } catch { return null; }
 }
 
 // Unlike _find, this lookup never acquires a binding while formatting a readout.
