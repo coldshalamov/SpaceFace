@@ -1,4 +1,4 @@
-import { paneBuilder } from '../views/settingsControls.js';
+import { paneBuilder, syncChecklistBead } from '../views/settingsControls.js';
 import { preferredSteeringView } from '../../systems/racingSteer.js';
 export { bindCommittedRange } from '../views/settingsControls.js';
 // Settings — Field Hardware BENCH (P04/P37). World held behind smoked glass; section keys on the
@@ -42,7 +42,6 @@ import { ironmanChoiceChange } from '../../save/ironmanChoice.js';
 import { LANGUAGE_OPTIONS, currentGameLocale, ensureLocaleReady, localizeText, setGameLocale } from '../../localization/sourceText.js';
 import {
   ACCESSIBILITY_STATEMENT_ID,
-  CHECKLIST_ITEMS,
   evaluateChecklist,
 } from '../accessibilityChecklist.js';
 import { recordMotionChoice, applyTextScaleFromSettings, applyFirstLightPreset, FIRST_LIGHT_PRESET, applyAccessibility, normalizeFlashIntensity, REDUCED_FLASH_INTENSITY, REDUCED_SHAKE_PERCENT } from '../accessibility.js';
@@ -824,8 +823,15 @@ export const settingsScreen = {
     ctx.bus.emit('settings:changed', payload);
     try { if (refs && refs.preview) refs.preview.changed(section, key, s); } catch (e) { /* the preview is cosmetic */ }
     // The calm preset's "· on" follows every value it bundles, the moment any one of them changes.
-    if (refs && refs.calmPreset && (section === 'accessibility' || (section === 'video' && key === 'motionReduce'))) {
+    const accessChanged = section === 'accessibility' || (section === 'video' && key === 'motionReduce');
+    if (refs && refs.calmPreset && accessChanged) {
       refs.calmPreset.textContent = this._calmPresetOn(s) ? 'Calm preset · on' : 'Calm preset';
+    }
+    if (refs && refs.checklistBeads && (accessChanged
+      || (section === 'gameplay' && (key === 'controlScheme' || key === 'orbitAssistStrength')))) {
+      for (const row of evaluateChecklist(s).rows) {
+        syncChecklistBead(refs.checklistBeads.get(row.id), row.ok);
+      }
     }
   },
 
@@ -957,6 +963,8 @@ export const settingsScreen = {
     const held = keepFocus && settingsLadder ? settingsLadder.remember(pane) : null;
     pane.innerHTML = '';
     refs.familyValue = null;
+    refs.calmPreset = null;
+    refs.checklistBeads = null;
     const s = ctx.state.settings;
     const build = paneBuilder(pane);
     currentCtx = ctx;
@@ -1424,11 +1432,10 @@ export const settingsScreen = {
       keyCapRow('handDeal', 'Hand-deal caption');
       const statement = build.note('Accessibility statement: contrast, motion, remapping, text size, assists and captions are all below. Voiced lines are captioned when Gameplay captions is on.');
       statement.id = ACCESSIBILITY_STATEMENT_ID;
-      const checklist = evaluateChecklist(s);
       build.header('Accessibility checklist');
-      for (const row of CHECKLIST_ITEMS) {
-        const live = checklist.rows.find((item) => item.id === row.id);
-        build.checklistRow(row.label, !!(live && live.ok));
+      refs.checklistBeads = new Map();
+      for (const row of evaluateChecklist(s).rows) {
+        refs.checklistBeads.set(row.id, build.checklistRow(row.label, row.ok));
       }
       rowSelect('Caption size', () => ac.captionSize || 'medium',
         [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']],

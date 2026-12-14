@@ -66,6 +66,13 @@ function markChoice(b, on) {
   b.setAttribute('aria-pressed', String(!!on));
 }
 
+export function syncChecklistBead(bead, ok) {
+  const state = ok ? 'ready' : 'off';
+  if (bead.dataset.state === state) return;
+  bead.textContent = state;
+  bead.dataset.state = state;
+}
+
 export function paneBuilder(pane) {
   let list = null;
   const rowsList = () => {
@@ -202,11 +209,11 @@ export function paneBuilder(pane) {
       const p = el('p', 'k-sentence orr-set-check');
       p.appendChild(el('span', 'orr-set-check__label', labelText));
       p.appendChild(el('span', 'orr-set-check__sep', ': '));
-      const state = el('span', 'orr-set-check__state', ok ? 'ready' : 'off');
-      state.dataset.state = ok ? 'ready' : 'off';
-      p.appendChild(state);
+      const bead = el('span', 'orr-set-check__state');
+      syncChecklistBead(bead, ok);
+      p.appendChild(bead);
       pane.appendChild(p);
-      return p;
+      return bead;
     },
     /** A quiet sentence between lists. */
     note(text) {
