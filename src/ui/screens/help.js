@@ -941,7 +941,7 @@ export const helpScreen = {
     const findSec = (prefix) => sections.findIndex(([h]) => String(h).startsWith(prefix));
     const padSecIndex = findSec('Gamepad');
     const navEntries = [
-      ['Flight', 0],
+      ['Flight', findSec('Flight')],
       ['Interface', findSec('Interface')],
       ['Pad', padSecIndex],
       ['Touch', findSec('Touch')],
