@@ -567,15 +567,15 @@ function upsertUnknownPing(state, sectorId, ping) {
   return true;
 }
 
-// A ping row may exist only while its source POI still qualifies for one (hidden or an anomaly,
-// triangulation answered, cache signal live) — the SAME predicate the upsert in
-// _pingHiddenPois grants, minus the pulse radius, so an out-of-range fix stays remembered.
-// When the source is answered — the POI discovered (world.js poi:discovered flips .hidden),
-// a named cache consumed, an untriangulated anomaly regressed — the row would otherwise live
-// forever (upsert is create-only; the bucket rides the save), and every map surface would keep
-// offering an 'Unresolved contact' course to a question that has been answered. Runs on the
-// pulse that refreshes the bucket, in this single-writer file; keyed on the POI identity
-// (poi.poiId || poi_<entity id>), never on a signal-string namespace.
+function pingAnswered(state, sectorId, poi) {
+  // A sweep or triangulation can discover the contact before the pilot identifies it.
+  const rec = state.world.discovery?.[sectorId]?.pois?.[poi.poiId];
+  return rec?.identified === true || rec?.investigated === true;
+}
+
+// Mirror _pingHiddenPois without its radius so out-of-range fixes stay remembered.
+// Identification or investigation answers a ping even when the POI remains an anomaly.
+// Also retire revealed non-anomalies, consumed caches and fixes that lost triangulation.
 function pruneResolvedPings(state, sectorId, pois) {
   const bucket = state.world && state.world.scanPings;
   const list = bucket && bucket[sectorId];
@@ -583,6 +583,7 @@ function pruneResolvedPings(state, sectorId, pois) {
   const live = new Set();
   for (const poi of pois || []) {
     if (!poi || !(poi.hidden || poi.type === 'anomaly')) continue;
+    if (pingAnswered(state, sectorId, poi)) continue;
     const entity = state.entities && state.entities.get && state.entities.get(poi.id);
     if (entity && entity.data && entity.data.requiresTriangulation && !entity.data.anomalyTriangulated) continue;
     if (!vestaOreCacheSignalAvailable(state, poi.poiId || poi.id)
@@ -1432,6 +1433,7 @@ export const scanner = {
     pruneResolvedPings(state, sectorId, pois);
     for (const poi of pois) {
       if (!poi || !(poi.hidden || poi.type === 'anomaly')) continue;
+      if (pingAnswered(state, sectorId, poi)) continue;
       const entity = state.entities && state.entities.get && state.entities.get(poi.id);
       if (entity && entity.data && entity.data.requiresTriangulation && !entity.data.anomalyTriangulated) continue;
       if (!vestaOreCacheSignalAvailable(state, poi.poiId || poi.id)
@@ -1617,7 +1619,6 @@ export const scanner = {
       this._noteClue(own, candidate, record, now);
       if (candidate.discovery && candidate.discovery.sentence) {
         record.discovery = candidate.discovery;
-        if (candidate.discovery.lesson === true) record.discoveryLesson = true;
         record.detail = candidate.discovery.sentence;
         if (candidate.discovery.trackable === false) record.trackable = false;
       } else if (candidate.kind === 'anomaly' && !resonanceSignal && !discoveryCopy) {
@@ -2401,7 +2402,8 @@ export const scanner = {
     const state = this.state;
     const own = state && ensureSignalState(state);
     if (!own || !record || own.completed[record.id]) return false;
-    if (record.discovery && record.discovery.lesson === true) return false;
+    // Archive places stay repeatable. A lesson on a live contact still allows investigation.
+    if (record.discovery?.lesson === true && record.entityId == null) return false;
     const receipt = {
       id: `signal-receipt:${record.id}`,
       signalId: record.id,
