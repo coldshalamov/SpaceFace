@@ -42,7 +42,7 @@ export function createBracket() {
       this._reset(); this._unsubs = [];
       const on = (name, fn) => { const off = this.bus?.on(name, fn); if (typeof off === 'function') this._unsubs.push(off); };
       on('scan:pulse', p => this._scan(p));
-      on('collision', p => this._contact(p));
+      on('physics:impact', p => this._contact(p));
       on('tether:attached', p => this._tether(p));
       on('combat:damage', p => this._damage(p));
       on('entity:killed', p => this._killed(p));

@@ -7,7 +7,7 @@ import { BRACKET as C } from '../../src/data/bracket.js';
 import { createBus } from '../../src/core/eventBus.js';
 import { makeEntity } from '../../src/core/entity.js';
 import { writePhysicsControl, queuePhysicsImpulse } from '../../src/core/physicsAuthority.js';
-import { createSg02DynamicBodyOwner } from '../../src/core/sg02DynamicBodyOwner.js';
+import { physics } from '../../src/core/physics.js';
 import { freezeStaticChildMatrices } from '../../src/render/staticChildMatrices.js';
 
 const quote=document.querySelector('#quote'), score=document.querySelector('#score'),help=document.querySelector('#help');
@@ -42,8 +42,8 @@ const light=new THREE.Mesh(new THREE.OctahedronGeometry(1.1),new THREE.MeshStand
 const tetherGeo=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(6),3));
 const tetherLine=new THREE.Line(tetherGeo,new THREE.LineBasicMaterial({color:0xffca79}));tetherLine.frustumCulled=false;scene.add(tetherLine);
 const sys=createBracket();sys.init({state,bus,helpers});
-let physics;
-try{physics=await createSg02DynamicBodyOwner({publishTelemetry:false});}catch(err){const box=document.querySelector('#error');box.style.display='block';box.textContent=err.message;throw err;}
+const world=Object.create(physics);world.init({state,bus,helpers});
+try{if(!await world.prepareBackend(state))throw Error('BRACKET workshop physics unavailable');}catch(err){const box=document.querySelector('#error');box.style.display='block';box.textContent=err.message;throw err;}
 const keys=new Set();
 const hail=()=>{bus.emit('scan:pulse',{source:'player-scanner',scannerId:player.id,seq:++seq,pos:{x:player.pos.x,z:player.pos.z},radius:300});};
 const release=()=>{state.player.tether={active:false};};
@@ -63,7 +63,7 @@ function tick(){
  writePhysicsControl(player,{source:'bracket-bench-input',mode:'piloted',maxSpeed:100,force:{x:ax*1400-player.vel.x*(brake?220:8),y:0,z:az*1400-player.vel.z*(brake?220:8)}});
  const b=sys._entity('ball');if(state.player.tether.active&&b){const dx=b.pos.x-player.pos.x,dz=b.pos.z-player.pos.z,d=Math.hypot(dx,dz);if(d>150)release();else if(d>18){const f=Math.min(4000,(d-18)*180+(b.vel.x-player.vel.x)*dx/d*25+(b.vel.z-player.vel.z)*dz/d*25);if(f>0){queuePhysicsImpulse(b,{x:-dx/d*f*dt,z:-dz/d*f*dt});queuePhysicsImpulse(player,{x:dx/d*f*dt,z:dz/d*f*dt});}}}
  else if(state.player.tether.active)release();
- sys.update(dt,state);physics.syncFromEntities(state.entityList);physics.step(dt);for(const p of physics.drainContactImpacts())bus.emit('collision',p);
+ sys.update(dt,state);world.update(dt,state);
 }
 function draw(){
  const live=new Set();for(const e of state.entityList){if(!e.data?.bracketPart)continue;live.add(e.id);let root=visuals.get(e.id);if(!root){root=buildBracketVisual(e);freezeStaticChildMatrices(root);visuals.set(e.id,root);scene.add(root);}

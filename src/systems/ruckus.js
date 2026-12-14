@@ -56,7 +56,7 @@ export function createRuckus() {
       this.state.ruckus = normalizeRuckusMemory(this.state.ruckus); this._unsubs = []; this._reset();
       const on = (key, fn) => { const off = this.bus?.on(key, fn); if (typeof off === 'function') this._unsubs.push(off); };
       on('scan:pulse', p => this._scan(p));
-      on('collision', p => this._collision(p));
+      on('physics:impact', p => this._collision(p));
       on('combat:damage', p => this._damage(p));
       on('entity:killed', p => this._killed(p));
       on('game:newGame', () => this.newGame());

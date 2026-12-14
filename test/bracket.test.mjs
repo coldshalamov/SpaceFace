@@ -7,8 +7,8 @@ import { BRACKET as C, BRACKET_AUDIO_RECIPES, freshBracketMemory, normalizeBrack
 import { goalCrossing, predictKeeperTarget, legalShot, keeperControl } from '../src/characters/bracketRules.js';
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
-import { consumePhysicsCommand, resolvePhysicsBodySpec, queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
-import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { consumePhysicsCommand, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
+import { physics } from '../src/core/physics.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
 import { save } from '../src/save/saveSystem.js';
 
@@ -32,12 +32,26 @@ function fixture(memory) {
   const start=()=>{scan();advance(C.serveSeconds+.05);assert.equal(system._phase,'play');return system._entity('ball');};
   return{state,bus,helpers,player,events,system,step,advance,scan,start};
 }
-function scriptedGoal(f,bank=false) {
+async function physicsStep(t,f) {
+ const world=Object.create(physics);
+ world.init(f);
+ t.after(()=>{world._disableSg02DynamicAuthority();world.destroy();});
+ assert.ok(await world.prepareBackend(f.state));
+ return ()=>{f.step();world.update(1/60,f.state);};
+}
+async function hitBumper(t,f) {
+ const b=f.system._entity('ball');
+ b.pos.set(C.anchor.x+C.bumperX-25,0,C.anchor.z+C.bumperZ);
+ f.player.pos.set(b.pos.x-12,0,b.pos.z);f.player.vel.set(45,0,0);
+ const step=await physicsStep(t,f);
+ for(let i=0;i<60;i++)step();
+ assert.ok(f.system._bank);
+}
+function scriptedGoal(f) {
  const b=f.system._entity('ball');assert.ok(b);
  f.bus.emit('tether:attached',{actorId:f.player.id,targetId:b.id});
  b.pos.set(C.anchor.x+39,0,C.anchor.z+C.goalZ-C.ballRadius+1);b.vel.set(0,0,-120);
  f.system._previousBall={x:39,z:C.goalZ-C.ballRadius+3};f.step();
- if(bank)f.bus.emit('collision',{aId:b.id,bId:f.system._ids['bumper-left']});
  b.pos.z-=2;f.step();assert.equal(f.system._phase,'result');
 }
 
@@ -107,16 +121,16 @@ test('station keeping crosses physics membrane without writing transforms',()=>{
  assert.ok(Math.abs(c.control.force.x)<=C.keeperMass*72);assert.equal(c.impulses.length,0);
  assert.ok(Number.isFinite(keeperControl(e,0,0,2).torque.y));
 });
-test('five shots form a completed match, persist score, and raise difficulty only after wins',()=>{
- const f=fixture();f.start();
- for(let i=0;i<5;i++){scriptedGoal(f,i===0);f.advance(C.resultSeconds+.05);if(i<4)f.advance(C.serveSeconds+.05);}
+test('five shots form a completed match, persist score, and raise difficulty only after wins',async t=>{
+ const f=fixture();f.start();await hitBumper(t,f);
+ for(let i=0;i<5;i++){scriptedGoal(f);f.advance(C.resultSeconds+.05);if(i<4)f.advance(C.serveSeconds+.05);}
  assert.equal(f.system._phase,'finished');assert.equal(f.state.bracket.matches,1);assert.equal(f.state.bracket.wins,1);
  assert.equal(f.state.bracket.best,5);assert.equal(f.state.bracket.bankGoals,1);assert.equal(f.state.bracket.perfect,true);
  assert.equal(f.system._gesture,'no-hands');assert.equal(f.events.filter(x=>x[0]==='bracket:matchFinished').length,1);
  f.scan();assert.equal(f.system._tier,1);
 });
-test('canceled match cannot carry bank credit into another match',()=>{
- const f=fixture();f.start();scriptedGoal(f,true);assert.equal(f.system._matchBanks,1);f.scan();f.scan();
+test('canceled match cannot carry bank credit into another match',async t=>{
+ const f=fixture();f.start();await hitBumper(t,f);scriptedGoal(f);assert.equal(f.system._matchBanks,1);f.scan();f.scan();
  assert.equal(f.system._matchBanks,0);assert.equal(f.state.bracket.matches,0);assert.equal(f.state.bracket.bankGoals,0);
 });
 test('timeout serves a fresh object; old tether cannot claim the new ball',()=>{
@@ -176,30 +190,18 @@ test('deterministic transcript repeats with ambient RNG forbidden',()=>{
  const old=Math.random;Math.random=()=>{throw Error('ambient RNG');};
  try{const run=()=>{const f=fixture();f.start();scriptedGoal(f);f.advance(7);return JSON.stringify({memory:f.system.serialize(),events:f.events,phase:f.system._phase});};assert.equal(run(),run());}finally{Math.random=old;}
 });
-test('real Rapier: player contact launches ball and produces authored-contact receipt',async()=>{
- const f=fixture(),b=f.start(),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});
- try{
-  f.player.pos.set(b.pos.x,0,b.pos.z+12);f.player.vel.set(0,0,-45);
-  let touched=false,moved=false;
-  for(let i=0;i<45;i++){f.step();owner.syncFromEntities(f.state.entityList);owner.step(1/60);
-   for(const hit of owner.drainContactImpacts()){f.bus.emit('collision',hit);if((hit.aId===b.id&&hit.bId===f.player.id)||(hit.bId===b.id&&hit.aId===f.player.id))touched=true;}
-   moved ||= b.vel.z < -10;
-  }
-  assert.ok(touched,'Rapier produced a player/ball contact');assert.ok(moved,'ball really accelerates');assert.ok(f.system._launched);
- }finally{owner.dispose();f.system.destroy();}
+test('real Rapier: player contact launches ball and produces authored-contact receipt',async t=>{
+ const f=fixture(),b=f.start();
+ f.player.pos.set(b.pos.x,0,b.pos.z+12);f.player.vel.set(0,0,-45);
+ const step=await physicsStep(t,f);
+ for(let i=0;i<45;i++)step();
+ assert.ok(f.system._touchAt>0);assert.ok(b.vel.z< -10,'ball really accelerates');assert.ok(f.system._launched);
+ f.system.destroy();
 });
-test('real Rapier: bumper rebounds ball, keeper moves by force, scene remains finite',async()=>{
- const f=fixture(),b=f.start(),keeper=f.system._entity('keeper'),owner=await createSg02DynamicBodyOwner({publishTelemetry:false});
- try{
-  b.pos.set(C.anchor.x+C.bumperX-25,0,C.anchor.z+C.bumperZ);b.vel.set(75,0,0);
-  const x0=keeper.pos.x;let hit=false,rebounded=false;
-  f.bus.emit('tether:attached',{actorId:f.player.id,targetId:b.id});
-  for(let i=0;i<60;i++){
-   f.system._keeperPhase='dash';f.system._keeperUntil=f.state.simTime+1;f.system._targetX=28;
-   f.step();owner.syncFromEntities(f.state.entityList);owner.step(1/60);
-   for(const p of owner.drainContactImpacts()){f.bus.emit('collision',p);if(p.aId===b.id||p.bId===b.id)hit=true;}
-   rebounded ||= b.vel.x< -5; 
-  }
-  assert.ok(hit);assert.ok(rebounded);assert.ok(keeper.pos.x>x0+5);assert.ok(Number.isFinite(keeper.pos.z));
- }finally{owner.dispose();f.system.destroy();}
+test('real Rapier: bumper rebounds ball, keeper moves by force, scene remains finite',async t=>{
+ const f=fixture(),b=f.start(),keeper=f.system._entity('keeper'),x0=keeper.pos.x;
+ f.system._keeperPhase='dash';f.system._keeperUntil=f.state.simTime+1;f.system._targetX=28;
+ await hitBumper(t,f);
+ assert.ok(b.vel.x< -5);assert.ok(keeper.pos.x>x0+5);assert.ok(Number.isFinite(keeper.pos.z));
+ f.system.destroy();
 });

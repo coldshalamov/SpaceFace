@@ -3,7 +3,7 @@
  */
 import { createBus } from '../../src/core/eventBus.js';
 import { makeEntity, occupantGenerationOf } from '../../src/core/entity.js';
-import { createSg02DynamicBodyOwner } from '../../src/core/sg02DynamicBodyOwner.js';
+import { physics } from '../../src/core/physics.js';
 import { queuePhysicsImpulse, writePhysicsControl } from '../../src/core/physicsAuthority.js';
 import { createRuckus, RUCKUS_GLOBAL_ANCHOR as HOME } from '../../src/systems/ruckus.js';
 import { RUCKUS as C } from '../../src/data/ruckus.js';
@@ -24,7 +24,12 @@ export async function createRuckusFixture(memory = null, options = {}) {
   state.playerId = player.id;
   for (const name of ['ruckus:voice','ruckus:state','ruckus:retrieved','ruckus:pulse','audio:cue','save:dirty']) bus.on(name, p => events.push([name, p]));
   const system = createRuckus(); system.init({ state, bus, helpers });
-  const owner = options.physics === false ? null : await createSg02DynamicBodyOwner({ publishTelemetry: false, captureContactImpacts: true });
+  const world = options.physics === false ? null : Object.create(physics);
+  if (world) {
+    world.init({ state, bus, helpers });
+    if (!await world.prepareBackend(state)) throw Error('RUCKUS workshop physics unavailable');
+  }
+  const owner = world?._sg02;
   let pilotInput = { x: 0, z: 0 }, brake = options.brake !== false;
   const f = { state, bus, helpers, system, owner, player, events,
     body: () => system._entity('body'), core: () => system._entity('core'),
@@ -35,8 +40,7 @@ export async function createRuckusFixture(memory = null, options = {}) {
       if (owner) {
         if (brake) writePhysicsControl(player, { mode: 'uncontrolled', source: 'ruckus-workshop-pilot', maxSpeed: 200,
           force: { x: (pilotInput.x * 110 - player.vel.x * 2.5) * player.mass, y: 0, z: (pilotInput.z * 110 - player.vel.z * 2.5) * player.mass } });
-        owner.syncFromEntities(state.entityList); owner.step(dt);
-        for (const impact of owner.drainContactImpacts()) bus.emit('collision', impact);
+        world.update(dt, state);
       }
     },
     run(seconds) { for (let i = 0; i < Math.ceil(seconds * 60); i++) f.step(); },
@@ -60,7 +64,7 @@ export async function createRuckusFixture(memory = null, options = {}) {
         queuePhysicsImpulse(target, { x: direction.x / d * launchSpeed * target.mass, y: 0, z: direction.z / d * launchSpeed * target.mass }); }
     },
     throwCore(direction = { x: 1, z: 0 }, speed = 52) { f.hold(); f.run(.12); f.release(direction, speed); },
-    destroy() { system.destroy(); owner?.dispose(); },
+    destroy() { system.destroy(); world?._disableSg02DynamicAuthority(); world?.destroy(); },
   };
   f.step(); return f;
 }

@@ -85,7 +85,10 @@ test('scanner requires actual nearby player pulse and monotonically increasing s
 });
 test('no automatic invitation/reward without a legal player throw',async()=>{
   const f=await createRuckusFixture();try{f.run(5);assert.equal(f.system._phase,'sleep');assert.equal(f.state.ruckus.returns,0);
-    f.scan();queuePhysicsImpulse(f.core(),{x:30*f.core().mass,y:0,z:0});f.run(3);assert.equal(f.system._phase,'offer');assert.equal(f.state.ruckus.returns,0);
+    f.scan();const origin={...f.system._origin};
+    queuePhysicsImpulse(f.core(),{x:30*f.core().mass,y:0,z:0});f.run(3);
+    assert.deepEqual(f.system._origin,origin,'a drifting core is not a player throw');
+    assert.equal(f.system._phase,'offer');assert.equal(f.state.ruckus.returns,0);
     assert.equal(legalFetch({now:1,touchedAt:0,displacement:100,speed:50,held:true}),false);
   }finally{f.destroy();}
 });
