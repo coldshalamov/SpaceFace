@@ -83,7 +83,7 @@ export const LOADING_SCENE_LINE = Object.freeze({
 /** The caption follows the launch, the way the picture already does: a Swarm run names the room it
  *  is entering, and a Gauntlet names itself — never a Foundry round. The default room keeps its
  *  authored fiction name (the title's Swarm door already says it); every other room says the arena
- *  row's own display name. An unknown room falls back to the Foundry pair with the picture. */
+ *  row's own display name. An unknown room falls back to the Foundry pair. */
 const SWARM_ARENA_LINE_NAMES = Object.freeze({ helios_core: 'Madame Kiln’s Foundry' });
 /** `startWave` is the setup's entry round: a resumed or checkpoint run names its own round, not Round 1. */
 export function swarmSceneLine(ruleset, arenaId, startWave = 1) {
